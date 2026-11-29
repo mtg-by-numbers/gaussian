@@ -240,6 +240,9 @@ impl Face {
         toughness: 2,
         name: 0,
         mana_value: 0,
+        attach: 0,
+        enchant: 0,
+        protection: 0,
     };
 }
 

@@ -63,40 +63,12 @@ pub const SLOT_INPUTS: FacetSet = facet::ZONE
 const MAX_WORDS: usize = gx_state::store::n8::SET_WORDS;
 
 /// `ChEntry.flags` bits (06-ch-entry.toml).
-pub mod ch_flag {
-    /// Every creature type (not built).
-    pub const ALL_CREATURE_TYPES: u8 = 1;
-    /// Lost all abilities (layer 6).
-    pub const LOST_ALL: u8 = 2;
-    /// Face-down (not built).
-    pub const FACE_DOWN: u8 = 4;
-}
+pub mod ch_flag;
 
 // ---------------------------------------------------------------- signature
 
 /// Signature field bit positions, in 02-signature.toml's field order.
-pub mod sig {
-    /// Card types: 16 bits.
-    pub const TYPES: u32 = 0;
-    /// Supertypes: 8 bits.
-    pub const SUPER: u32 = TYPES + 16;
-    /// Colours: 8 bits.
-    pub const COLOURS: u32 = SUPER + 8;
-    /// Controller, one-hot: 8 bits.
-    pub const CTL: u32 = COLOURS + 8;
-    /// Owner, one-hot: 8 bits.
-    pub const OWNER: u32 = CTL + 8;
-    /// Zone, one-hot: 8 bits.
-    pub const ZONE: u32 = OWNER + 8;
-    /// Spare: 8 bits.
-    pub const SPARE: u32 = ZONE + 8;
-    /// Status: 16 bits.
-    pub const STATUS: u32 = SPARE + 8;
-    /// Keywords: 48 bits.
-    pub const KEYWORDS: u32 = STATUS + 16;
-    const _: () = assert!(KEYWORDS + 48 == 128);
-    const _: () = assert!(KEYWORDS == super::kw::AT);
-}
+pub mod sig;
 
 mod copy;
 mod keyword;
