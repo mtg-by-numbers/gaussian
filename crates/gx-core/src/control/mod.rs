@@ -57,7 +57,7 @@ use core::marker::PhantomData;
 
 use gx_state::event::emit::{DECISION_PENDING, frame, frame_set, set_decision};
 use gx_state::event::{EmitDerived, EmitError, EmitStore, Event, EventKind as K, emit, facet};
-use gx_state::journal::{CapacityExceeded, FullLog, Journal};
+use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d13_multiplayer::SeatHeader;
@@ -95,6 +95,41 @@ fn stall(c: CapacityExceeded) -> StepError {
 /// Whether `e` is a capacity stall (counted by `step` and `apply`).
 pub const fn is_stall(e: &StepError) -> bool {
     matches!(e, StepError::Stall(_) | StepError::NoSlot)
+}
+
+/// A derive failure as a step error: a view's capacity stall stays a
+/// counted stall (D6, D9; REVIEW-main-c078104 F30), anything else is
+/// [`StepError::Derive`].
+pub const fn derive_error(e: gx_view::derive::DeriveError) -> StepError {
+    match e {
+        gx_view::derive::DeriveError::Capacity(v) => StepError::Stall(CapacityExceeded {
+            what: Capacity::View,
+            need: v as u32,
+            free: 0,
+        }),
+        _ => StepError::Derive,
+    }
+}
+
+/// An `act` failure as a step error, one mapping for every frame (F30): a
+/// full staging or a view's capacity stall in phase 1 is a counted stall, any
+/// other phase-1 failure is `bad` (the caller's frame error); emit, batch and
+/// trigger failures keep their own mapping.
+pub fn act_error(e: crate::act::ActError, bad: StepError) -> StepError {
+    use crate::act::ActError;
+    use crate::replace::ReplError;
+    match e {
+        ActError::Frame(e) => e,
+        ActError::Replace(ReplError::Staging) => StepError::Stall(CapacityExceeded {
+            what: Capacity::Staging,
+            need: 1,
+            free: 0,
+        }),
+        ActError::Replace(ReplError::Derive(d)) if is_stall(&derive_error(d)) => derive_error(d),
+        ActError::Replace(_) => bad,
+        ActError::Emit { err, .. } | ActError::Batch(err) => err.into(),
+        ActError::Trigger(t) => crate::trigger::step_error(t),
+    }
 }
 
 // ---------------------------------------------------------------- errors, outcomes
@@ -525,7 +560,7 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         self.env
             .derive
             .pull(&*self.g, &mut *self.d, v)
-            .map_err(|_| StepError::Derive)
+            .map_err(derive_error)
     }
 }
 

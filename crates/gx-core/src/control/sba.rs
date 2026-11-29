@@ -97,7 +97,7 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut body = {
         let env = &mut *cx.env;
         let cand = sba_cand::pull(&*cx.g, &mut *cx.d, &env.derive.prog, &mut env.derive.work)
-            .map_err(|_| StepError::Derive)?;
+            .map_err(super::derive_error)?;
         if cand.summary() == 0 {
             return Ok(false);
         }
@@ -516,10 +516,5 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 fn act_error(e: ActError, f: FrameRef) -> StepError {
-    match e {
-        ActError::Frame(e) => e,
-        ActError::Replace(_) => StepError::BadFrame(f.at),
-        ActError::Emit { err, .. } | ActError::Batch(err) => err.into(),
-        ActError::Trigger(t) => crate::trigger::step_error(t),
-    }
+    super::act_error(e, StepError::BadFrame(f.at))
 }

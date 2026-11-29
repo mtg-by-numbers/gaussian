@@ -162,7 +162,7 @@ fn stage_steps<G: GameStore>(
     rows: &mut Rows<'_>,
 ) -> Result<bool, StepError> {
     pcx.pull(&*g, d, gx_view::derive::ViewId::Chars)
-        .map_err(|_| StepError::Derive)?;
+        .map_err(super::derive_error)?;
     lv.owned(g, rows, Place::Shared, usize::MAX)?;
     let mut count = Rows {
         out: &mut [],
@@ -410,11 +410,34 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     match crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows, &[], &[]) {
         Ok(crate::act::Acted::Done { .. }) => {
             while leave_rest(cx)? {}
+            withdraw(cx)?;
             Ok(true)
         }
-        Ok(_) => Ok(true),
+        Ok(_) => withdraw(cx).map(|()| true),
         Err(e) => Err(super::game::act_error(e)),
     }
+}
+
+/// `ChoiceMade`'s code for a priority decision withdrawn because its
+/// answerer left the game: no action of the legal list.
+pub const WITHDRAWN: u32 = u32::MAX;
+
+/// CR 104.3a, 800.4a, 117.5: a priority decision whose answerer left is
+/// withdrawn (one `ChoiceMade` with [`WITHDRAWN`], the frame unchanged), so
+/// the `Priority` frame runs again: its departure step clears the loop-done
+/// flag and gives priority to the next live seat after CR 117.5's loop. Any
+/// other pending decision, or one whose answerer is still in the game, is
+/// left as it is. One header read when no decision is pending.
+fn withdraw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    let Some(d) = cx.decision()? else {
+        return Ok(());
+    };
+    if d.kind != super::DecisionKind::Priority || seat_in(cx.live_mask(), d.answerer) {
+        return Ok(());
+    }
+    cx.answer(d.frame, WITHDRAWN)
 }
 
 /// The left seats that still own a card in their own library, hand or

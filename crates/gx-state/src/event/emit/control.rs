@@ -436,17 +436,19 @@ impl<B: MarkOps> Regions<'_, B> {
         if step > 0xff {
             return Err(EmitError::BadOperand(k));
         }
+        let mut t = Touched::default();
         if begin {
             self.save_plan(ev.batch)?;
             // The combat header's save may refuse: it runs before the plan's
-            // write (D4; REVIEW-main-c078104 F8).
+            // write (D4; REVIEW-main-c078104 F8). `COMBAT` is bumped only
+            // when the header was cleared (`emit`'s `COND_COMBAT`).
             if step == super::combat::BEGIN_COMBAT {
-                self.combat_begins(ev)?;
+                t.combat = self.combat_begins(ev)?;
             }
             self.turn_plan.cursor = step as u8;
             self.turn_plan.step_no = self.turn_plan.step_no.wrapping_add(1);
         }
-        Ok((ObjRef::NONE, Touched::default()))
+        Ok((ObjRef::NONE, t))
     }
 
     /// `AddTurn` (CR 500.7): queues an extra turn for `seat`, newest first;

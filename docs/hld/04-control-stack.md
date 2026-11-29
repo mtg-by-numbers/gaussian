@@ -563,6 +563,7 @@ and new holders, and no `chars`, `ce` or index entry moves.
 | A cast fails after a mana ability moved, shuffled or revealed library cards | 734.1 | that mana ability is not reversible: rollback re-emits the keep records ([05](05-cast-resolve.md)); a hand reveal is reversible and is undone |
 | Frame bytes over capacity, a large staged batch at a replacement choice included | none | capacity stall, counted as a declared limit |
 | Undo mark buffer overflows | 734 | capacity stall ([D6](00-decisions.md)), never a fork |
+| A view's pool runs out (`DeriveError::Capacity`), or a transition's staged rows or the replacement staging are full (`ReplError::Staging`) | none | capacity stall (`Capacity::View`, `Capacity::Staging`), counted in `env.stalls` like every other: one mapping, `control::derive_error` and `control::act_error`, for every frame ([D6, D9](00-decisions.md)) |
 | An effect ends the turn during cleanup | 725.1d | a new cleanup step: the cursor stays at Cleanup and `Step.repeat` rises |
 
 ## How the reference engines do it

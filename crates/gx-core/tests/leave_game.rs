@@ -425,3 +425,30 @@ fn leave_splits_a_large_departure_across_batches() {
         assert!(b >= first && b <= last);
     }
 }
+
+/// CR 104.3a, 800.4a, 117.5 (REVIEW-main-c078104 F27): the priority holder
+/// concedes while its priority decision is pending. The decision is
+/// withdrawn, the next live seat in turn order gets priority, and CR 117.5's
+/// state-based actions run before it does (704.5g: a creature with lethal
+/// damage is destroyed), rather than the left seat's decision staying pending
+/// with the loop-done flag still set.
+#[test]
+fn a_conceding_holder_gives_priority_on_after_the_sba_check() {
+    let mut w = W::new(21);
+    let Outcome::Decision(d) = w.step() else {
+        panic!("no decision");
+    };
+    assert_eq!(d.kind, DecisionKind::Priority);
+    let bear = w.create(2, 2);
+    w.em(Event::new(K::MarkDamage, 0).with_a(bear.to_u32()).with_c(2));
+    assert!(w.leave(1 << d.answerer));
+    let armed = gx_alloc::check::arm();
+    let o = w.step();
+    assert_eq!(armed.disarm(), 0);
+    let Outcome::Decision(e) = o else {
+        panic!("{o:?}");
+    };
+    assert_eq!(e.kind, DecisionKind::Priority);
+    assert_ne!(e.answerer, d.answerer, "the left seat is asked nothing");
+    assert_eq!(w.zone(bear), zone::graveyard(2), "704.5g ran first");
+}

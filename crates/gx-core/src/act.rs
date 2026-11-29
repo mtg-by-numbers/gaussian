@@ -514,7 +514,7 @@ const _: () = assert!(
 /// a facet the index reads, so after phase 3 it is still fresh with the same
 /// mask (phase 4 matches nothing). Replacements were settled in phase 1.
 fn unheard<D: Buffer + EmitDerived + ?Sized>(d: &mut D, rows: &[Event]) -> bool {
-    if rows.iter().any(|e| e.write_set() & TRIG_READS != 0)
+    if rows.iter().any(|e| e.may_write() & TRIG_READS != 0)
         || !gx_view::derive::is_fresh(&d.regions(), ViewId::TrigIndex)
     {
         return false;

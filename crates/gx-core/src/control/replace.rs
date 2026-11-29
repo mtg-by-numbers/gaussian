@@ -495,19 +495,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 pub(super) fn step_error(e: act::ActError, f: FrameRef) -> StepError {
-    match e {
-        act::ActError::Frame(e) => e,
-        act::ActError::Replace(crate::replace::ReplError::Staging) => {
-            StepError::Stall(CapacityExceeded {
-                what: Capacity::Frames,
-                need: MAX_ROWS as u32 + 1,
-                free: MAX_ROWS as u32,
-            })
-        }
-        act::ActError::Replace(_) => StepError::BadFrame(f.at),
-        act::ActError::Emit { err, .. } | act::ActError::Batch(err) => err.into(),
-        act::ActError::Trigger(t) => crate::trigger::step_error(t),
-    }
+    super::act_error(e, StepError::BadFrame(f.at))
 }
 
 /// Answers the `Replace` frame on top with entry `entry` without `step` and

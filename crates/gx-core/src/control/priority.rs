@@ -250,7 +250,9 @@ pub fn passes_after(passes: u8, live: u8, gone: u8, h: u8, n: usize) -> u8 {
 }
 
 /// Step 1 of the handler: brings the frame's `live` and pass counter up to
-/// date with seats that left; returns the counter.
+/// date with seats that left, and clears the loop-done flag so CR 117.5's
+/// loop runs before anyone gets priority after a departure (800.4a; F27);
+/// returns the counter. All three in the one 4-byte `FrameSet`.
 fn departures<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
@@ -266,7 +268,8 @@ fn departures<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let n = cx.seats();
     let p = passes_after(passes, was, gone, h, n);
     let w = cx.read(at + PASSES, 4) as u32;
-    let w = (w & !0xffff) | u32::from(p) | u32::from(live) << 8;
+    let w =
+        (w & !0xffff & !(u32::from(flag::LOOP_DONE) << 16)) | u32::from(p) | u32::from(live) << 8;
     cx.set(at + PASSES, 4, w as u64)?;
     Ok(p)
 }

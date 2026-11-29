@@ -370,6 +370,19 @@ impl Event {
         WRITES[(self.kind & 0x7f) as usize]
     }
 
+    /// The facets this row can write: [`Self::write_set`] less the
+    /// conditional facets its operands rule out. `StepBegin` writes `COMBAT`
+    /// only at the beginning of combat step (CR 507.1), so any other step's
+    /// row does not reach a view keyed on it (`act`'s no-listener test).
+    pub const fn may_write(&self) -> facet::FacetSet {
+        let w = self.write_set();
+        if self.kind == EventKind::StepBegin as u8 && self.c() != emit::combat_begin_step() {
+            w & !facet::COMBAT
+        } else {
+            w
+        }
+    }
+
     /// With operand `a` (subject: an ObjRef or record id).
     pub const fn with_a(mut self, a: u32) -> Self {
         self.a = a;
