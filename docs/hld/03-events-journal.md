@@ -197,7 +197,7 @@ effect, type loss (the combat check), phasing and regeneration.
 
 | # | Event group | Kind | Payload (a, b, c, cause, flags) | Write-set | CR actions and names used elsewhere |
 |---:|---|---|---|---|---|
-| 0 | zone | `ZoneMove` | a obj (with cause `Create`: slot in the low 16 bits, `base` card in the high 16), b with cause `Create`: card (bits 0 to 15), face (16 to 23), owner (24 to 31), c to zone and position, cause, flags with cause `Create`: token 1, copy 2 (D20) | MOVE | destroy (701.8), sacrifice (701.21), exile (701.13), discard (701.9), mill (701.17), counter (701.6), return, put onto the battlefield; `Destroy`, `Discard`, `Sacrifice`, `CeaseToExist` |
+| 0 | zone | `ZoneMove` | a obj (with cause `Create`: slot in the low 16 bits, `base` card in the high 16), b with cause `Create`: card (bits 0 to 15), face (16 to 23), owner (24 to 31), c to zone and position, cause, flags with cause `Create`: token 1, copy 2 (D20) | MOVE, `PENDING` | destroy (701.8), sacrifice (701.21), exile (701.13), discard (701.9), mill (701.17), counter (701.6), return, put onto the battlefield; `Destroy`, `Discard`, `Sacrifice`, `CeaseToExist`; frees the trigger records naming the departing object (08) |
 | 1 | zone | `Draw` | seat, a obj (none when the library is empty) | MOVE, `DRAW_TALLY`, `SEAT_STATUS` | draw (121); from an empty library it moves nothing and sets the seat's drew-from-empty flag (704.5b) |
 | 2 | zone | `Shuffle` | seat, c payload offset of the new order, flags source | `ORDER`, `KNOWN`, `CHARS_BASE`, `INCARNATION`, `RNG`, `CONTROL` | shuffle (701.24); `Shuffled` |
 | 3 | zone | `LibraryOrder` | seat, c payload offset of the chosen order | `ORDER`, `KNOWN` | scry (701.22), surveil (701.25) order part |
@@ -235,7 +235,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 35 | control | `FramePush` | c frame kind (bits 0 to 7), size in 8-byte units (8 to 19), header flags (20 to 23); a payload offset of the body, or `0xFFFFFFFF` for a zero body; b pc | `CONTROL` | none |
 | 36 | control | `FramePop` | none | `CONTROL` | none |
 | 37 | control | `FrameSet` | c frame-byte offset (bits 0 to 15) and width (16 to 17: 1, 2, 4 or 8 bytes), b value, a the high word of an 8-byte value | `CONTROL` | pass counter (117.4) |
-| 38 | turn | `TurnBegin` | seat, flags 1 = the newest queued extra turn | `TURN`, `CONTROL`, `TURN_PLAN`, `CONTROL_SINCE`, `TALLY` | 500.1; `BeginTurn`; clears summoning sickness of every permanent the seat controls (302.6) and the seat's `lands_played` (305.2) |
+| 38 | turn | `TurnBegin` | seat, flags 1 = the newest queued extra turn | `TURN`, `CONTROL`, `TURN_PLAN`, `CONTROL_SINCE`, `TALLY`, `PENDING` | 500.1; `BeginTurn`; frees the once-each-turn trigger records off the stack (603.2h, 08); clears summoning sickness of every permanent the seat controls (302.6) and the seat's `lands_played` (305.2) |
 | 39 | turn | `StepBegin` | c step id (the plan's cursor) | `TURN`, `TURN_PLAN` | 500.1; `BeginPhase`, `BeginStep` |
 | 40 | turn | `StepEnd` | c step id (no store bytes; the step is the `Step` frame's) | `TURN` | 500.2 |
 | 41 | turn | `PriorityTo` | seat | `CONTROL`, `TURN` | 117.3 |

@@ -15,5 +15,6 @@ fields = [
   { name = "nest_depth", short = "nest", bytes = 1, type = "u8", kind = "control", note = "15's carve: subgame depth, 0 in a main game (CR 730.6)" },
   { name = "markers", bytes = 2, type = "u16 seat mask", kind = "seats", note = "15's carve: Grand Melee turn markers (CR 807.4)" },
   { name = "marker_drop", short = "drop", bytes = 2, type = "u16 seat mask", kind = "seats", note = "15's carve: markers designated for removal (CR 807.4e)" },
-  { name = "reserve", bytes = 8, kind = "reserve" },
+  { name = "slot_high", short = "slot hw", bytes = 2, type = "u16", kind = "objects", note = "slot high-water mark: one past the highest slot allocated this game; every slot at or above it is a never-used free slot (01 \"Slot high-water mark\")" },
+  { name = "reserve", bytes = 6, kind = "reserve" },
 ]

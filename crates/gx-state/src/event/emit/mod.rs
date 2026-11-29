@@ -66,7 +66,8 @@ pub use control::{
     set_decision,
 };
 pub use derived::{
-    ANY_READ, CE_RECORDS, DerivedRegions, FRESH_WORD, STALES, VIEW_READS, VIEWS, stale_of,
+    ANY_READ, CE_RECORDS, DerivedRegions, FRESH_WORD, SLOT_HIGH, STALES, VIEW_READS, VIEWS,
+    stale_of,
 };
 pub use marks::{
     Guard, close_mark, commit_guard, guard, keep, mark_state, open_mark, rollback, undo_guard,
@@ -144,6 +145,8 @@ pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     pub next_ts: &'a mut u32,
     /// The header's next batch id.
     pub batch_next: &'a mut u16,
+    /// The header's slot high-water mark (01 "Slot high-water mark").
+    pub slot_high: &'a mut u16,
     /// The seat records.
     pub seats: &'a mut [Seat],
     /// The counter spill cells.
@@ -223,6 +226,7 @@ impl<'a, B: MarkOps + 'static> Regions<'a, B> {
             rng,
             next_ts,
             batch_next,
+            slot_high,
             seats,
             counter_spill,
             cmd_damage,
@@ -265,6 +269,7 @@ impl<'a, B: MarkOps + 'static> Regions<'a, B> {
             rng,
             next_ts,
             batch_next,
+            slot_high,
             seats,
             counter_spill,
             cmd_damage,
@@ -335,6 +340,7 @@ macro_rules! layout {
                     rng: &mut self.header.rng,
                     next_ts: &mut self.header.next_ts,
                     batch_next: &mut self.header.batch_next,
+                    slot_high: &mut self.header.slot_high,
                     seats: &mut self.seats,
                     counter_spill: &mut self.counter_spill,
                     cmd_damage: self.cmd_damage.as_flattened_mut(),
@@ -396,9 +402,10 @@ mod header_at {
     pub const RNG: usize = 8;
     pub const NEXT_TS: usize = 40;
     pub const BATCH_NEXT: usize = 44;
+    pub const SLOT_HIGH: usize = 56;
     /// End of the header bytes a fold may write and rollback restores: every
-    /// field up to the 8-byte reserve (01-header.toml, 56).
-    pub const END: usize = 56;
+    /// field up to the 6-byte reserve (01-header.toml, 58).
+    pub const END: usize = 58;
 }
 
 /// What a fold changed, for set-dirty.
@@ -443,6 +450,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             zones: self.zones,
             index: self.index,
             next_ts: self.next_ts,
+            slot_high: self.slot_high,
             seats: self.seats,
             counter_spill: self.counter_spill,
             counter_free: self.counter_free,
@@ -456,6 +464,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
         b[8..40].copy_from_slice(self.rng);
         b[40..44].copy_from_slice(&self.next_ts.to_le_bytes());
         b[44..46].copy_from_slice(&self.batch_next.to_le_bytes());
+        b[56..58].copy_from_slice(&self.slot_high.to_le_bytes());
         b
     }
 
@@ -464,6 +473,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
         self.rng.copy_from_slice(&b[8..40]);
         *self.next_ts = u32::from_le_bytes([b[40], b[41], b[42], b[43]]);
         *self.batch_next = u16::from_le_bytes([b[44], b[45]]);
+        *self.slot_high = u16::from_le_bytes([b[56], b[57]]);
     }
 
     // ------------------------------------------------ resolve

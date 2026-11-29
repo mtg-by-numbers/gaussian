@@ -209,7 +209,7 @@ record! {
     }
     Header = Header::ZERO => {
         seat_fields, rng, next_ts, batch_next, spells_prev_active, spells_prev_max,
-        day_night, options, planar_ctl, nest_depth, markers, marker_drop, reserve
+        day_night, options, planar_ctl, nest_depth, markers, marker_drop, slot_high, reserve
     }
     Seat = Seat::ZERO => {
         mana_pool, commander, life, poison, rad, energy, speed, designations, flags,

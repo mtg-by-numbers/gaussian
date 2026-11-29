@@ -342,6 +342,9 @@ pub struct Parts<'a> {
     pub index: &'a [u8; 256],
     /// The store header's next CR 613.7 timestamp.
     pub next_ts: &'a mut u32,
+    /// The store header's slot high-water mark (01 "Slot high-water
+    /// mark"): one past the highest slot allocated this game.
+    pub slot_high: &'a mut u16,
     /// The seat records.
     pub seats: &'a mut [Seat],
     /// The counter spill pool's cells and free mask (set when free).
@@ -621,6 +624,11 @@ impl Parts<'_> {
         }
         self.slots[si] = s;
         set_bit(self.free, si, to == NONE);
+        // The allocation fold keeps the high-water mark (01 "Slot
+        // high-water mark"): a slot leaving `NONE` at or past it raises it.
+        if from == NONE && to != NONE && slot >= *self.slot_high {
+            *self.slot_high = slot.saturating_add(1);
+        }
         Ok(ObjRef {
             slot,
             incarnation: s.incarnation,

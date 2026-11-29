@@ -188,6 +188,22 @@ macro_rules! oracle {
                     && a.sba_cand == b.sba_cand
             }
 
+            /// Every slot-indexed byte at or past a mark is as `ZERO` left it:
+            /// the store's slots past its mark, `derived`'s `chars` entries,
+            /// slot dirty masks and slot summaries past its own; and
+            /// `derived`'s mark covers the store's (01 "Slot high-water
+            /// mark"). The fork copies up to the marks on this ground.
+            fn past_marks_pristine(g: &St, d: &mut Dv) -> bool {
+                let hs = usize::from(g.header.slot_high);
+                let store = (hs..S).all(|i| g.slots[i] == St::EMPTY.slots[i]);
+                let hd = gx_state::event::EmitDerived::regions(d).high();
+                let bit = |b: &[u8], i: usize| b[i / 8] & (1 << (i % 8)) != 0;
+                let derived = d.chars[48 * hd..].iter().all(|&b| b == 0)
+                    && d.dirty[8 * hd..8 * S].iter().all(|&b| b == 0)
+                    && (hd..S).all(|i| !bit(&d.slot_marks, i) && !bit(&d.slot_marks, S + i));
+                store && derived && hd >= hs
+            }
+
             /// The dirty summary names every slot whose mask holds a facet
             /// some view reads (03 "Incremental behaviour").
             fn summary_covers(d: &mut Dv) -> bool {
@@ -268,7 +284,7 @@ macro_rules! oracle {
                     let s = *z.get(rng.below(z.len().max(1) as u32) as usize)?;
                     g.obj(s).map(|o| o.to_u32())
                 };
-                Some(match rng.below(12) {
+                Some(match rng.below(14) {
                     0 if (*next as usize) < S / 2 => {
                         let to = if rng.below(2) == 0 {
                             zone::battlefield(N)
@@ -331,7 +347,29 @@ macro_rules! oracle {
                     }
                     9 => Event::new(EventKind::ClearDamage, 0).with_a(pick(rng, bf)?),
                     10 => Event::lose_life(0, seat, rng.below(6), 0),
-                    _ => Event::gain_life(0, seat, rng.below(6), 0),
+                    11 => Event::gain_life(0, seat, rng.below(6), 0),
+                    // A slot freed (CR 111.7) and the lowest free slot
+                    // reused, below the high-water mark (01 "Slot
+                    // high-water mark").
+                    12 => {
+                        let z = if rng.below(2) == 0 {
+                            bf
+                        } else {
+                            g.zone_slots(zone::graveyard(seat as usize))
+                        };
+                        let o = pick(rng, z)?;
+                        Event::zone_move(0, o, pack_dest(zone::NONE, Pos::Top), Cause::Cease)
+                    }
+                    _ => {
+                        let slot = g.alloc_slot()?;
+                        Event::zone_move(
+                            0,
+                            u32::from(slot),
+                            pack_dest(zone::battlefield(N), Pos::Bottom),
+                            Cause::Create,
+                        )
+                        .with_b(card_of(rng, u32::from(slot)) | u32::from(seat) << 24)
+                    }
                 })
             }
 
@@ -397,6 +435,14 @@ macro_rules! oracle {
                         *full = Dv::ZERO;
                         pull_all(&g, &mut full, &mut w);
                         assert!(same(&d, &full), "seed {seed} step {step}");
+                        assert!(
+                            past_marks_pristine(&g, &mut d),
+                            "seed {seed} step {step}: marks"
+                        );
+                        assert!(
+                            past_marks_pristine(&g, &mut full),
+                            "seed {seed} step {step}: full"
+                        );
                     }
                     if let Some(h) = mark {
                         rollback::<Undo, (), St>(&mut g, &mut d, &mut (), h, &mut [], &[])

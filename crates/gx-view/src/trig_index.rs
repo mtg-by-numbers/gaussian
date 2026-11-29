@@ -620,7 +620,7 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError>
     };
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
     let ch = &*r.parts.chars;
-    for (si, slot) in facts.slots.iter().enumerate() {
+    for (si, slot) in facts.slots.iter().take(facts.slot_high).enumerate() {
         // An object that lost all its abilities in layer 6 has no triggered
         // ability (CR 613.1f, 603.2; F10), as in `repl_index`.
         if slot.zone != bf || slot.status & hidden != 0 {

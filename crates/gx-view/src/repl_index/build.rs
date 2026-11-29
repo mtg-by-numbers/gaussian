@@ -51,7 +51,7 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError>
     };
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
     let ch = &*r.parts.chars;
-    for (si, slot) in facts.slots.iter().enumerate() {
+    for (si, slot) in facts.slots.iter().take(facts.slot_high).enumerate() {
         // An object that lost all its abilities in layer 6 offers no
         // replacement (CR 613.1f, 614.4; REVIEW-main F8).
         let lost = || crate::chars::flags_at(ch, si) & crate::chars::ch_flag::LOST_ALL != 0;

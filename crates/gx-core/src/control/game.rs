@@ -149,7 +149,9 @@ fn no_slot() -> StepError {
 
 fn free_slot<G: EmitStore>(g: &mut G) -> Option<u16> {
     let r = g.regions();
-    (0..r.slots.len())
+    // The lowest free slot is at most the high-water mark (01).
+    let hi = usize::from(*r.slot_high) + 1;
+    (0..r.slots.len().min(hi))
         .find(|&i| zone::bit(r.free, i))
         .map(|i| i as u16)
 }

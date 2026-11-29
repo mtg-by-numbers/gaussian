@@ -145,7 +145,7 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 
 | Record | Holds | Owner | Size | 4 seats | 8 seats | Why |
 |---|---|---|---|---:|---:|---|
-| header | seat fields (with `winners` and `game_over`), RNG, next timestamp, `batch_next`, day and night | [01](#store-header), seat fields [13](13-multiplayer.md) | 64 B | 64 | 64 | one line of game-wide fields; the end of a game is state (CR 104.2) |
+| header | seat fields (with `winners` and `game_over`), RNG, next timestamp, `batch_next`, day and night, slot high-water mark (u16, from the reserve) | [01](#store-header), seat fields [13](13-multiplayer.md), mark [01](#slot-high-water-mark) | 64 B | 64 | 64 | one line of game-wide fields; the end of a game is state (CR 104.2); the mark is 2 of the 8 reserve bytes, so every slot-sized walk and the fork cost what the game uses, not S (no layout per seat count) |
 | seat records | mana pool, commander part, life, `SEAT_COUNTERS`, lands played, speed | [01](#seat-record); pool [05](05-cast-resolve.md), commander [13](13-multiplayer.md) | 96 B x N | 384 | 768 | one per seat (CR 102.1) |
 | commander damage | `cmd_damage[victim][2 x owner + index]` | [13](13-multiplayer.md) | 1 B x N x 2N | 32 | 128 | per victim, per commander, two a seat (CR 903.10a, 702.124) |
 | padding | slots start on a 64-byte line | 01 | to 64 B | 32 | 0 | hot regions on lines ([14](14-speed-alloc.md#hot-region-layout)) |
@@ -465,6 +465,39 @@ zones whose `known` lacks d; per owner, sample a permutation of their `card`/`fa
 values (or draws from a card-pool prior); write them back; mark those slots'
 `CHARS_BASE` dirty. O(hidden slots); nothing else in the store changes.
 
+<a id="slot-high-water-mark"></a>**Slot high-water mark** (header `slot_high`, u16).
+One past the highest slot allocated this game. The allocation fold
+(`Parts::move_slot`, a move out of `NONE`: `Create` and `PushAbility`) raises
+it when the slot is at or past it; nothing else writes it, and freeing a slot
+(`Cease`, a stack object leaving) never lowers it. `emit` journals its two
+bytes with the move, so rollback restores it, and the blob carries it with the
+header. The lowest free slot is always at or below it, so a new object reuses a
+freed slot before it raises the mark.
+
+- **Invariant.** Every slot at or past the mark holds `ZERO`'s free slot, byte
+  for byte. A load refuses a blob with a live slot at or past it.
+- **`derived`'s own mark** (gx-state `SLOT_HIGH`, the free view-generation
+  word 14; no ledger row). One past the highest slot whose dirty mask, summary
+  bits, `chars` entry or view rows were written in this `derived`. Every slot
+  marking raises it, and a pull raises it to the store's mark. It only goes up
+  (D11), so after a rollback lowers the store's mark it still covers the rows
+  the rolled-back slots left, and they are re-tested. Every slot-indexed byte
+  of `derived` at or past it is as `ZERO` left it. A new epoch zeroes the whole
+  `derived` ([D11](00-decisions.md)), not only its generations.
+- **What it bounds.**
+  - The dirty-summary and `chars`-moves walks run to `derived`'s mark in
+    64-slot words (`DerivedRegions::slot_words`), and so does `take_slots`.
+  - `chars`' full R is the slots below `derived`'s mark.
+  - The rebuilds that collect from live slots (`ce` statics, `trig_index`,
+    `repl_index`, the `sba_cand` object sets and legend groups) and `TurnBegin`'s
+    summoning-sickness walk run to the store's mark.
+  - The lowest-free-slot search stops at the store's mark.
+  - The fork copies slots, `chars`, slot dirty masks and summaries only up to
+    the marks ([14](14-speed-alloc.md#live-fork)).
+- **Cost.** One compare and, rarely, a 2-byte journal record per allocation,
+  and one compare per slot marking and per pull. A game that never uses a slot
+  past k pays nothing for the slots from k to S.
+
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |
@@ -510,6 +543,7 @@ their read-set includes `ZONE` counts (for example "for each card in your gravey
 
 - Each live slot appears in exactly one segment, the one its `zone` byte names; segments tile `order` without gaps.
 - The free bitmap is exactly the slots with `zone == NONE`.
+- Every slot at or past the header's `slot_high` is a never-used free slot, and `derived`'s mark is at least the store's ([slot high-water mark](#slot-high-water-mark)).
 - Every ObjRef stored in `targets`, `ce`, `pending`, `control` and `attached` either resolves or is one an LKI record names as `old`.
 - A slot in a hidden zone has `known` consistent with the events since it entered (rebuilt from the journal under `Full`).
 - `chars` entries recomputed from scratch equal the incremental ones (shared with [06](06-layers.md)).

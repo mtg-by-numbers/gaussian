@@ -29,6 +29,7 @@ macro_rules! layout {
                     active: self.header.seat_fields[ACTIVE_AT],
                     format: self.header.seat_fields[FORMAT_AT],
                     slots: &self.slots,
+                    slot_high: usize::from(self.header.slot_high).min(gx_state::store::$m::S),
                     ce: &self.ce,
                     ce_free: &self.ce_free,
                     locked: self.locked.as_flattened(),

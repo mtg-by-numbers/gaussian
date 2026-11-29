@@ -516,7 +516,10 @@ macro_rules! suite {
                 pull(&g, &mut d).unwrap();
                 d.ce_entries.fill(0xA5);
                 d.ce_orders.fill(0xFF);
-                for b in d.chars.iter_mut().skip(16) {
+                // Stale entries below the slot high-water mark (two slots):
+                // a slot past it was never built, so its bytes are ZERO's (01
+                // "Slot high-water mark").
+                for b in d.chars.iter_mut().take(2 * 48).skip(16) {
                     *b = 0xFE;
                 }
                 d.generations.fill(0);
@@ -628,7 +631,8 @@ macro_rules! suite {
                     }
                 };
                 assert_eq!(tapped(&mut g, &mut d, objs[3]), 1, "slot 3 is no member");
-                assert_eq!(tapped(&mut g, &mut d, objs[2]), S as u32, "a member");
+                // Every slot below the slot high-water mark (five created; 01).
+                assert_eq!(tapped(&mut g, &mut d, objs[2]), 5, "a member");
                 full_equals(&g, &mut d);
                 assert_eq!(armed.disarm(), 0);
             }

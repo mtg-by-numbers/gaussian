@@ -14,6 +14,15 @@
 //! activation sets (gx-view `act_sets`) and are copied.
 //! A const assert holds that the copied and skipped regions sum to each
 //! record's size, so a new region cannot be missed silently.
+//!
+//! The slot-sized regions are copied up to a slot high-water mark only (01
+//! "Slot high-water mark"; 14 "Capacity fixed, cost follows use"): the
+//! store's slots up to the larger of both stores' marks, and `derived`'s
+//! `chars` entries, slot dirty masks and slot summaries up to the larger of
+//! both `derived` marks. Each buffer keeps every slot-indexed byte at or past
+//! its own mark as in `ZERO` (a never-used free slot, a never-marked
+//! `derived` row), so the bytes past both marks already agree and the fork
+//! equals a whole copy byte for byte, as the frames past both `used` do.
 
 macro_rules! copy {
     ($d:expr, $s:expr; $($f:ident),* $(,)?) => { $( $d.$f = $s.$f; )* };
@@ -27,7 +36,7 @@ macro_rules! eq {
 macro_rules! store_fields {
     ($mac:ident!($($pre:tt)*)) => {
         $mac!($($pre)*
-            header, seats, cmd_damage, pad_slots, slots, free, pad_order, order,
+            header, seats, cmd_damage, pad_slots, free, pad_order, order,
             zones, lki, lki_free, lki_spill_pool, lki_spill, pad_control, control,
             turn_plan, pending, pending_free, delayed, delayed_free, trig_records,
             trig_free, shields, shields_free, ce, ce_free, locked, locked_free,
@@ -40,10 +49,15 @@ macro_rules! store_fields {
 macro_rules! derived_fields {
     ($mac:ident!($($pre:tt)*)) => {
         $mac!($($pre)*
-            dirty, generations, slot_marks, chars, chars_spill, ce_entries, ce_members,
+            generations, chars_spill, ce_entries, ce_members,
             ce_orders, repl_index, pad_repl, trig_index, pad_trig, sba_cand, pad_sba,
         )
     };
+}
+
+/// 64-slot words covering slots `0..h`.
+const fn words(h: usize) -> usize {
+    h.div_ceil(64)
 }
 
 /// Size of the field `f` reads.
@@ -55,7 +69,7 @@ macro_rules! layout {
     ($m:ident) => {
         /// The fork of this layout.
         pub mod $m {
-            use super::size;
+            use super::{size, words};
             use crate::store::$m::{Derived, N, S, Store};
 
             /// Bytes of `mana_potential` the activation sets use (gx-view
@@ -66,12 +80,16 @@ macro_rules! layout {
             // buffer; the three unbuilt views).
             const _: () = assert!(
                 store_fields!(sum!(Store;))
+                    + size(|x: &Store| &x.slots)
                     + size(|x: &Store| &x.frames)
                     + size(|x: &Store| &x.mark_buffer)
                     == core::mem::size_of::<Store>()
             );
             const _: () = assert!(
                 derived_fields!(sum!(Derived;))
+                    + size(|x: &Derived| &x.dirty)
+                    + size(|x: &Derived| &x.slot_marks)
+                    + size(|x: &Derived| &x.chars)
                     + size(|x: &Derived| &x.mana_potential)
                     + size(|x: &Derived| &x.cast_cand)
                     + size(|x: &Derived| &x.seat_view)
@@ -89,7 +107,20 @@ macro_rules! layout {
                     to.copy_from_slice(from);
                 }
                 dg.mark_buffer.fork_from(&g.mark_buffer);
+                // Slots up to both marks (read before the header is copied).
+                let hi = usize::from(g.header.slot_high.max(dg.header.slot_high)).min(S);
+                if let (Some(to), Some(from)) = (dg.slots.get_mut(..hi), g.slots.get(..hi)) {
+                    to.copy_from_slice(from);
+                }
                 store_fields!(copy!(dg, g;));
+                // `derived`'s slot regions up to both of its marks.
+                let dh = derived_high(d).max(derived_high(dd)).min(S);
+                copy_to(&mut dd.chars, &d.chars, 0, 48 * dh);
+                copy_to(&mut dd.dirty, &d.dirty, 0, 8 * dh);
+                copy_to(&mut dd.dirty, &d.dirty, 8 * S, d.dirty.len());
+                let sw = 8 * words(dh);
+                copy_to(&mut dd.slot_marks, &d.slot_marks, 0, sw);
+                copy_to(&mut dd.slot_marks, &d.slot_marks, S / 8, S / 8 + sw);
                 derived_fields!(copy!(dd, d;));
                 if let (Some(to), Some(from)) = (
                     dd.mana_potential.get_mut(..ACT_SETS),
@@ -99,10 +130,26 @@ macro_rules! layout {
                 }
             }
 
+            /// `derived`'s slot high-water mark (gx-state `SLOT_HIGH`).
+            fn derived_high(d: &Derived) -> usize {
+                let at = 4 * (64 + crate::event::emit::SLOT_HIGH);
+                d.generations
+                    .get(at..at + 4)
+                    .and_then(|b| b.try_into().ok())
+                    .map_or(S, |b| u32::from_le_bytes(b) as usize)
+            }
+
+            fn copy_to(to: &mut [u8], from: &[u8], a: usize, b: usize) {
+                if let (Some(t), Some(f)) = (to.get_mut(a..b), from.get(a..b)) {
+                    t.copy_from_slice(f);
+                }
+            }
+
             /// Whether two stores hold the same live bytes: every region
             /// equal, the mark buffer compared below its head.
             pub fn live_eq(a: &Store, b: &Store) -> bool {
                 store_fields!(eq!(a, b;))
+                    && a.slots == b.slots
                     && a.frames == b.frames
                     && a.mark_buffer.live_eq(&b.mark_buffer)
             }

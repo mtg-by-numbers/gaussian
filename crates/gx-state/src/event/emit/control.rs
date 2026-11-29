@@ -362,8 +362,11 @@ impl<B: MarkOps> Regions<'_, B> {
         if lands != 0 {
             self.save_seat(s, seat_at::LANDS_PLAYED, 1, ev.batch)?;
         }
+        // CR 603.2h: a once-each-turn row off the stack is spent (08 "Lifetimes", F24).
+        self.marks_sweep_save(Some(super::triggers::Sweep::Spent), ev.batch)?;
         *self.turn_plan = p;
         self.clear_sick(s);
+        self.marks_sweep_put(Some(super::triggers::Sweep::Spent));
         if let Some(x) = self.seats.get_mut(s) {
             x.lands_played = 0;
         }
@@ -381,7 +384,8 @@ impl<B: MarkOps> Regions<'_, B> {
     /// controls (the bits [`Self::clear_sick`] writes).
     fn clear_sick_save(&mut self, s: usize, ev: u16) -> Result<(), EmitError> {
         let bf = zone::battlefield(self.n);
-        for i in 0..self.slots.len() {
+        // Slots past the high-water mark were never used (01).
+        for i in 0..usize::from(*self.slot_high).min(self.slots.len()) {
             let sick = self.slots.get(i).is_some_and(|x| {
                 x.zone == bf && x.controller() as usize == s && x.status & status::SICK != 0
             });
@@ -396,7 +400,8 @@ impl<B: MarkOps> Regions<'_, B> {
     /// been under its control continuously since then (`CONTROL_SINCE`).
     fn clear_sick(&mut self, s: usize) {
         let bf = zone::battlefield(self.n);
-        for x in self.slots.iter_mut() {
+        let hi = usize::from(*self.slot_high);
+        for x in self.slots.iter_mut().take(hi) {
             if x.zone == bf && x.controller() as usize == s {
                 x.status &= !status::SICK;
             }

@@ -300,6 +300,32 @@ fn trigger_state_record_is_freed_after_it_resolves() {
     assert_ne!(w.g.trig_free[0] & 1, 0, "the record is free again");
 }
 
+/// F24, 08 "Lifetimes" (CR 400.7, 603.8): a state trigger's record is freed
+/// when its source leaves, in the source's `ZoneMove` fold, though its
+/// ability is still on the stack; the ability then resolves with no record
+/// to clear. Failed before: the row stayed held until the pool stalled.
+#[test]
+fn trigger_state_record_is_freed_when_its_source_leaves() {
+    let mut w = world(&PROG);
+    let src = w.create(0, stub::NO_CREATURES);
+    w.place();
+    assert_eq!(w.stack().len(), 1);
+    assert_eq!(w.g.trig_free[0] & 1, 0, "the record is held on the stack");
+    let armed = gx_alloc::check::arm();
+    w.act(&[destroy(src, 0)]);
+    assert_ne!(w.g.trig_free[0] & 1, 0, "the record left with its source");
+    assert_eq!(
+        w.g.trig_records[0],
+        gx_state::store::d08_triggers::TrigMark::ZERO
+    );
+    let top = w.top();
+    let mut pcx = PullCx::new(&PROG, &mut *w.x);
+    let _ = trigger::resolve::<NoJournal, (), St>(&mut w.g, &mut w.d, &mut (), &mut pcx, top);
+    assert_eq!(armed.disarm(), 0);
+    assert!(w.stack().is_empty());
+    assert_ne!(w.g.trig_free[0] & 1, 0);
+}
+
 /// W4B-10, W4B-7 item 6: the `TriggerOrder` frame is its header: the
 /// pending area is canonical (D1) and nothing is kept in the frame.
 #[test]
