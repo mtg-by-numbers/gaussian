@@ -1,3 +1,91 @@
 //! `gx-state::scratch`: the per-thread Scratch layout: walk, solver, staging (D2).
 //!
 //! Design: [14-speed-alloc.md](../../../docs/hld/14-speed-alloc.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+//!
+//! One buffer of transient working memory per thread, owned by the caller of
+//! `step()` and `apply()`, never forked, never part of the store or `derived`
+//! (D2; 14, "Scratch"). Its regions are the "Scratch" rows of 01's byte ledger,
+//! in ledger order; [`n4`] and [`n8`] are the four- and eight-seat layouts,
+//! named generically as [`Scratch<N, S>`].
+
+use crate::store::{Dims, Layout};
+
+/// `Scratch` at N seats and S slots: `Scratch<4, 512>` or `Scratch<8, 1024>`.
+pub type Scratch<const N: usize, const S: usize> = <Dims<N, S> as Layout>::Scratch;
+
+macro_rules! scratch {
+    ($m:ident, $s:literal) => {
+        #[doc = concat!("`Scratch` at S=", stringify!($s), " (01 ledger, \"Scratch\").")]
+        pub mod $m {
+            use crate::store::d03_events_journal::Event;
+            use crate::store::d06_layers::{CeEntry, ChEntry};
+            use crate::store::d10_combat::{FlowArc, FlowNode};
+
+            /// Slot count.
+            pub const S: usize = $s;
+
+            /// Per-thread working memory; nothing in it survives a decision (D2).
+            #[repr(C)]
+            #[derive(Clone, Copy)]
+            pub struct Scratch {
+                /// Layer walk copies: working `ChEntry` per object in R (06): 48 B x S.
+                pub walk: [ChEntry; S],
+                /// Layer walk started bits (06): S/2 bits.
+                pub walk_started: [u32; S / 64],
+                /// Walk-made entries (06): 32 B x 64.
+                pub walk_made: [CeEntry; 64],
+                /// Walk member sets (06): S bits x 64.
+                pub walk_members: [[u32; S / 32]; 64],
+                /// Can't-have masks per object in R (06): 16 B x S.
+                pub cant_have: [[u32; 4]; S],
+                /// Combat solver nodes (10): 12 B x S.
+                pub nodes: [FlowNode; S],
+                /// Combat solver arcs (10): 12 B x 8S.
+                pub arcs: [FlowArc; 8 * S],
+                /// ETB projection (07): 48 B x S/32.
+                pub etb: [ChEntry; S / 32],
+                /// Legal list action codes (04): 4 B x 1,024.
+                pub legal: [u32; 1024],
+                /// Legal list tag (04): 16 B.
+                pub legal_tag: [u8; 16],
+                /// Loop-check ranks (04): 4 B x (S + S/4).
+                pub ranks: [u32; S + S / 4],
+                /// Payload staging: shuffle orders, multi-object lists (03): 2 B x S.
+                pub staging: [u16; S],
+                /// Batch phase 1 staged rows (03): 16 B x S/2.
+                pub staged: [Event; S / 2],
+                /// Batch phase 2 LKI copies (03, 08): 48 B x S/8.
+                pub lki_copies: [ChEntry; S / 8],
+                /// Batch phase 2 look-back matches: entry, member, LKI index (08): 8 B x S/8.
+                pub matches: [[u16; 4]; S / 8],
+                /// Hall-test zeta tables: four attribute bins and demand (05): 5 x 64 x 2 B.
+                pub zeta: [[u16; 64]; 5],
+            }
+
+            impl Scratch {
+                /// Every byte zero.
+                pub const ZERO: Self = Self {
+                    walk: [ChEntry::ZERO; S],
+                    walk_started: [0; S / 64],
+                    walk_made: [CeEntry::ZERO; 64],
+                    walk_members: [[0; S / 32]; 64],
+                    cant_have: [[0; 4]; S],
+                    nodes: [FlowNode::ZERO; S],
+                    arcs: [FlowArc::ZERO; 8 * S],
+                    etb: [ChEntry::ZERO; S / 32],
+                    legal: [0; 1024],
+                    legal_tag: [0; 16],
+                    ranks: [0; S + S / 4],
+                    staging: [0; S],
+                    staged: [Event::ZERO; S / 2],
+                    lki_copies: [ChEntry::ZERO; S / 8],
+                    matches: [[0; 4]; S / 8],
+                    zeta: [[0; 64]; 5],
+                };
+            }
+        }
+    };
+}
+
+scratch!(n4, 512);
+scratch!(n8, 1024);
