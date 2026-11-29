@@ -56,7 +56,7 @@ pub enum DeckError {
     Chosen(Identity),
     /// The deck has this many cards, outside the row's size (CR 100.2a, 903.5a, 903.12d).
     Size(u32),
-    /// The sideboard has this many cards, over the row's limit (CR 100.4a, 903.5e).
+    /// The sideboard has this many cards, over the row's limit (CR 100.4a, 903.5f).
     Sideboard(u32),
     /// More copies of this card's name than the row or its restriction allow
     /// (CR 100.2a, 100.4a, 903.5b).

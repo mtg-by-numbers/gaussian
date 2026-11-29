@@ -291,10 +291,10 @@ each reservation is for. The ledger above already counts them.
 
 | Reservation | Where | Bytes, 4 seats | 8 seats | For ([15](15-everything-in.md)) |
 |---|---|---:|---:|---|
-| zone headers: ante, subgame held, extra stacks 2 to 4 (one each); Attraction deck, junkyard, scheme deck, planar deck, Contraption deck, scrapheap (one each per seat) | zone headers; numbers 64 to 68 and 16-number blocks from 80 ([03](03-events-journal.md)) | 116 | 212 | CR 407, 729, 807.5, 717, 701.51 and 701.52, 314, 311 and 901, 701.45 |
+| zone headers: ante, subgame held, extra stacks 2 to 4 (one each); Attraction deck, junkyard, scheme deck, planar deck, Contraption deck, scrapheap (one each per seat) | zone headers; numbers 64 to 68 and 16-number blocks from 80 ([03](03-events-journal.md)) | 116 | 212 | CR 407, 730, 807.5, 718, 701.51 and 701.52, 314, 311 and 901, 701.45 |
 | team (seat), range (u8), hand-size modifier (i8), life modifier (i16) | seat record, 7 reserve bytes, 2 left | 0 | 0 | CR 801, 805 to 810 (teams, range), 902 (Vanguard modifiers) |
-| options, planar controller, nest depth, turn markers, markers to drop | store header, 15 reserve bytes, 8 left | 0 | 0 | CR 801 to 807, 311, 901, 729 |
-| subgame `origin` (u16) | slot reserve | 0 | 0 | CR 729.2, 729.5 |
+| options, planar controller, nest depth, turn markers, markers to drop | store header, 15 reserve bytes, 8 left | 0 | 0 | CR 801 to 807, 311, 901, 730 |
+| subgame `origin` (u16) | slot reserve | 0 | 0 | CR 730.2, 730.5 |
 | sticker pool, 8 records per seat (32 at four seats, 64 at eight) and a free mask | store | 516 | 1,032 | CR 123 stickers |
 | event kinds 96 to 127 | [03](03-events-journal.md)'s catalogue, a u128 kind mask | 0 | 0 | deferred mechanics' events |
 
@@ -324,7 +324,7 @@ reserve.
 | Asked by | Bytes | Answer | Reason |
 |---|---:|---|---|
 | [11](11-copy-faces.md) face state | 6 | yes | Canonical, per slot, reset by the same `ZoneMove` fold as the slot; a side array of S x 6 bytes would cost a second cache line per move. |
-| [15](15-everything-in.md) subgame origin | 2 | yes | Physical (D20): the outer game's slot a card came from must survive `Shuffle` and every zone move inside the subgame (CR 729.2, 729.5). |
+| [15](15-everything-in.md) subgame origin | 2 | yes | Physical (D20): the outer game's slot a card came from must survive `Shuffle` and every zone move inside the subgame (CR 730.2, 730.5). |
 | [13](13-multiplayer.md) commander marker `cmdr` | 2 bits | yes | Physical (D20): 903.3d asks about the card in any zone, and a status bit resets on a zone move. |
 | [10](10-combat.md) combat row index | 2 | no | 10 finds a slot's row by scanning a few dozen live rows and its role from the `attacking` and `blocking` status bits. A back-index would duplicate state that `verify` and undo must keep equal, for a scan that is already cheap. |
 | [06](06-layers.md) keyword-counter stamps | 8 to 20 | no | Keyword counters are rare. Every keyword counter goes to the counter spill pool, whose 12-byte cell carries a stamp, so the slot keeps its three inline cells at 4 bytes each. |
@@ -386,7 +386,7 @@ attacking, blocking, revealed on top (CR 401.5), face-down in a pile
 | Field | Ids |
 |---|---|
 | seat counter (`AddCounters`, `RemoveCounters` with `seat` set; `SEAT_COUNTERS`) | poison 1 (CR 122.1f), rad 2 (CR 122.1i), energy 3 (CR 122.1g); 0 is an empty cell |
-| seat designation (`Designate`, `Undesignate`; `DESIGNATION`) | `designations` bits: monarch 0 (CR 725), initiative 1 (CR 726), city's blessing 2 (CR 702.131), 3 to 7 free; speed 8 writes the `speed` byte (CR 702.179) |
+| seat designation (`Designate`, `Undesignate`; `DESIGNATION`) | `designations` bits: monarch 0 (CR 726), initiative 1 (CR 727), city's blessing 2 (CR 702.131), 3 to 7 free; speed 8 writes the `speed` byte (CR 702.179) |
 | tally (`history`, 64 per seat) | life gained 0, life lost 1 (`LIFE_TALLY`); cards drawn 2 (`DRAW_TALLY`); spells cast 3, commander casts 4 (`CAST_TALLY`, CR 903.8); 5 to 47 `TALLY`, the only ids the `Tally` kind writes; 48 to 63 `HISTORY` |
 
 ### Algorithms

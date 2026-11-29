@@ -48,6 +48,7 @@ the cast frame. Mechanisms: [events](../hld/03-events-journal.md),
 | 700.14 | Expending N | `gx-state::store` seat mana-spent-this-turn counter; `Expend` event | `event` | follows |
 | 700.15 | "Enter" means enter the battlefield | none: front-end vocabulary | `definition` | n/a |
 | 700.16 | "Worthy" creatures | `gx-compile::filter` signature bits and residual ops | `compile` | follows |
+| 700.17 | Facing a dilemma: choosing one or more modes for a spell or ability; "this turn" and counts read the modal choices made (new at the 2026-11-06 pin) | `gx-state::store` seat turn counter bumped by the mode choice of 601.2b and 602.2b; trigger on that choice | `event` | unknown: not located |
 
 ## How the reference engines do it
 

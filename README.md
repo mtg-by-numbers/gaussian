@@ -1,7 +1,7 @@
 # gaussian
 
 A rules-first Magic: The Gathering engine suite in Rust. Every rule of the
-Comprehensive Rules (edition 2026-09-25) has exactly one home in the engine, and
+Comprehensive Rules (edition 2026-11-06) has exactly one home in the engine, and
 every design decision is written down before the code.
 
 - **Design:** [docs/README.md](docs/README.md): the glossary, the lead decisions,

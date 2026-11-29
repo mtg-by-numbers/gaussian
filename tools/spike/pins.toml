@@ -1,8 +1,8 @@
 # Pins: the exact sources every reference in docs/ is written against.
 # Local checkout paths live in pins.local.toml (gitignored).
 [cr]
-effective = "2026-09-25"
-url = "https://media.wizards.com/2026/downloads/MagicCompRules%2020260925.txt"
+effective = "2026-11-06"
+url = "https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt"
 
 [gorge]
 sha = "28d54c578e2addac839f9cc5b159087290a9160e"

@@ -9,7 +9,7 @@ fields = [
   { name = "flags", short = "fl", bytes = 1, type = "u8", kind = "control", note = "a decision is pending" },
   { name = "reserve", bytes = 2, kind = "reserve" },
   { name = "seat", bytes = 1, type = "u8", kind = "seats", note = "whose decision it is" },
-  { name = "answerer", short = "ans", bytes = 1, type = "u8", kind = "seats", note = "the answering seat, which differs while one player controls another (CR 723.5)" },
+  { name = "answerer", short = "ans", bytes = 1, type = "u8", kind = "seats", note = "the answering seat, which differs while one player controls another (CR 724.5)" },
   { name = "dkind", bytes = 1, type = "u8", kind = "stack", note = "decision kind: priority, choose, trigger order, declare" },
   { name = "dflags", short = "df", bytes = 1, type = "u8", kind = "stack" },
   { name = "frame", bytes = 2, type = "u16", kind = "control", note = "byte offset of the frame that posed the decision" },

@@ -97,6 +97,7 @@ residual routine and its read-sets.
 | Context-relative atoms | the signature carries one-hot controller and owner bits, so "you control" and "an opponent controls" patch `mask` and `want` from the context at test time | always residual | "you control" is in most battlefield filters; one OR per patch keeps it in the signature. |
 | Keywords | expanded at compile time into templates in the program; a granted keyword is a template id plus a parameter index | a keyword interpreter at run time | one contract, one place per keyword; grants (CR 613 layer 6) need no new code. |
 | Program scope | per game: the linked cards of every deck and sideboard, all keyword templates, token definitions they create, and the shared name table | the whole card library | locality: about 100 card definitions instead of about 30,000; the name table serves CR 201.4 choices. |
+| Mana-ability bit | `gx-compile::routine` sets it once per activated ability from the IR: no target, could add mana, no loyalty cost, and no library move in its own cost parts or routine ops; replacement effects are never read, its own self-replacement steps are | decide at run time from the board; trust a keyword or a front-end label | CR 605.1a as changed for the 2026-11-06 pin ([rules blog post](https://magic.wizards.com/en/news/feature/magic-rules-blog-mana-abilities), [Hobbit update bulletin](https://magic.wizards.com/en/news/announcements/the-hobbit-update-bulletin)) makes the test a fact of the card's own text, so a static bit is exact and free at run time |
 | Op width | 8 bytes, fixed; three u16 operands | variable length; 16 bytes | fixed width decodes with one load; operands that do not fit go to the routine's constant pool. |
 | Op set | 109 ops in nine op groups with frozen opcodes, 0xC0 to 0xFF reserved for deferred groups ([Op catalogue](#op-catalogue)) | one op per oracle-grammar operation (161) or per Forge `ApiType` (204) | composite actions are routines of a few ops, so `verify` and the scenarios can cover every op; reserved blocks keep a deferred landing additive (D23, D24). |
 | Op result | ops write results to a `dst` register; a predicate returns its `RETURN` operand | a condition flag in the frame | a flag must survive a suspension, so it would need frame bytes ([04](04-control-stack.md)); a register already does. |
@@ -264,9 +265,33 @@ table holds every face the CR treats as a set of characteristics.
 | flip | 2 (unflipped, flipped) | CR 710 |
 | transforming DFC, modal DFC | 2 | back face mana value from the front (CR 202.3b) |
 | meld piece, melded | 1 each; the melded card is its own card definition that names its two pieces | CR 713, 202.3c |
-| adventurer (CR 715), omen, preparer | 2 (the card, the spell part) | layouts as oracle-grammar names them |
+| adventurer (CR 716), omen, preparer | 2 (the card, the spell part) | layouts as oracle-grammar names them |
 | room | 2 doors | a split layout (CR 709) |
 | dungeon, plane, phenomenon, scheme, vanguard, conspiracy | 1 | command-zone cards, CR 309 to 315 |
+
+**Mana-ability bit** (`gx-compile::routine`), once per activated ability:
+
+```mermaid
+flowchart LR
+  A[("ability IR")] --> T{"target slot?"}
+  T -- no --> M{"ADD_MANA op?"}
+  M -- yes --> L{"loyalty cost part?"}
+  L -- no --> Z{"library move in<br/>cost or ops?"}
+  Z -- no --> S["bit set"]
+  T -- yes --> C["bit clear"]
+  M -- no --> C
+  L -- yes --> C
+  Z -- yes --> C
+```
+
+The library test is a scan of the cost parts and the routine's ops, including
+the branches of its own self-replacement steps, for a move whose source or
+destination zone is a library (draw, mill, search, put on top or bottom,
+exile from the top, a library card as a cost). Reveal, look and shuffle ops
+move no card. The scan never reads `repl_index`: another object's replacement
+that would turn a move into a library move does not change the bit (605.1a).
+A cleared bit makes the ability an ordinary activated ability (602), which uses
+the stack and is activated only with priority.
 
 ### Evaluation model
 
@@ -451,7 +476,7 @@ the design doc of the op's rules; **Named** cites where the op is first named,
 | `CREATE_TOKEN_COPY` | 0x51 | `dst` | `obj` copied | `obj` controller | `LKI`, `CHARS_BASE`, `CHARS_COPY` | `ZoneMove` | [111](../rules/109-111-objects-permanents-tokens.md) | [111](../rules/109-111-objects-permanents-tokens.md) |
 | `CREATE_EMBLEM` | 0x52 | `card` | `obj` seat | - | `ZONE` | `ZoneMove` | [114](../rules/114-emblems.md) | [114](../rules/114-emblems.md) |
 | `COPY_STACK_OBJECT` | 0x53 | `dst` | `obj` copied | `obj` controller | `STACK`, `CHARS_COPY` | `PushSpell`, `PushAbility` | [707](../rules/707-copying.md) | [707](../rules/707-copying.md) |
-| `MELD` | 0x54 | `obj` | `obj` | `card` melded | `ZONE`, `PILE` | `ZoneMove` | [712](../rules/712-713-double-faced.md) | [712](../rules/712-713-double-faced.md) |
+| `MELD` | 0x54 | `obj` | `obj` | `card` melded | `ZONE`, `PILE` | `ZoneMove` | [712](../rules/712-714-double-faced.md) | [712](../rules/712-714-double-faced.md) |
 | `MANIFEST` | 0x55 | `dst` | `obj` seat | `index` manifest or cloak | `ZONE`, `ORDER` | `ZoneMove`, `TurnFaceDown` | [708](../rules/708-face-down.md) | new |
 | `TAP` | 0x60 | `obj` | - | - | `TAPPED` | `Tap` | [701](../rules/701-choices-and-faces.md) | new |
 | `UNTAP` | 0x61 | `obj` | - | - | `TAPPED` | `Untap` | [701](../rules/701-choices-and-faces.md) | new |
@@ -462,8 +487,8 @@ the design doc of the op's rules; **Named** cites where the op is first named,
 | `ATTACH_TO` | 0x66 | `obj` | `obj` host | - | `ATTACH`, `ZONE` | `Attach` | [701](../rules/701-counters-and-marks.md) | [702](../rules/702-b-triggers.md) |
 | `UNATTACH` | 0x67 | `obj` | - | - | `ATTACH` | `Unattach` | [701](../rules/701-counters-and-marks.md) | new |
 | `EXCHANGE_CONTROL` | 0x68 | `obj` | `obj` | - | `CHARS_CONTROLLER`, `TIMESTAMP` | `CeAdd`, `ControlChange` | [701](../rules/701-counters-and-marks.md) | new |
-| `DESIGNATE` | 0x69 | `obj` | `designation` | `val` value | `DESIGNATION` | `Designate` | [723](../rules/723-729-control-designations-subgames.md) | new |
-| `UNDESIGNATE` | 0x6A | `obj` | `designation` | - | `DESIGNATION` | `Undesignate` | [723](../rules/723-729-control-designations-subgames.md) | new |
+| `DESIGNATE` | 0x69 | `obj` | `designation` | `val` value | `DESIGNATION` | `Designate` | [724](../rules/724-730-control-designations-subgames.md) | new |
+| `UNDESIGNATE` | 0x6A | `obj` | `designation` | - | `DESIGNATION` | `Undesignate` | [724](../rules/724-730-control-designations-subgames.md) | new |
 | `ADD_COUNTERS` | 0x70 | `obj` | `counter` | `val` count | `COUNTERS`, `SEAT_COUNTERS` | `AddCounters` | [122](../rules/122-123-counters-stickers.md) | new |
 | `REMOVE_COUNTERS` | 0x71 | `obj` | `counter` | `val` count | `COUNTERS`, `SEAT_COUNTERS` | `RemoveCounters` | [122](../rules/122-123-counters-stickers.md) | new |
 | `MOVE_COUNTERS` | 0x72 | `obj` from | `obj` to | `counter` | `COUNTERS` | `RemoveCounters`, `AddCounters` | [122](../rules/122-123-counters-stickers.md) | [122](../rules/122-123-counters-stickers.md) |
@@ -486,14 +511,14 @@ the design doc of the op's rules; **Named** cites where the op is first named,
 | `ADD_TURN` | 0x90 | `obj` seat | - | - | `TURN_PLAN` | `AddTurn` | [500](../rules/500-505-turn-beginning-main.md) | new |
 | `ADD_STEP` | 0x91 | `step` | `obj` seat | - | `TURN`, `TURN_PLAN` | `AddStep` | [500](../rules/500-505-turn-beginning-main.md) | [500](../rules/500-505-turn-beginning-main.md) |
 | `SKIP_NEXT` | 0x92 | `obj` seat | `step` | - | `TURN_PLAN` | `SkipNext` | [500](../rules/500-505-turn-beginning-main.md) | new |
-| `END_TURN` | 0x93 | - | - | - | `STACK`, `PENDING`, `TURN` | `ZoneMove`, `PopStack`, `TriggerPut` | [724](../rules/723-729-control-designations-subgames.md) | [724](../rules/723-729-control-designations-subgames.md) |
-| `END_COMBAT` | 0x94 | - | - | - | `STACK`, `PENDING`, `COMBAT` | `ZoneMove`, `PopStack`, `TriggerPut`, `RemoveFromCombat` | [724](../rules/723-729-control-designations-subgames.md) | [724](../rules/723-729-control-designations-subgames.md) |
+| `END_TURN` | 0x93 | - | - | - | `STACK`, `PENDING`, `TURN` | `ZoneMove`, `PopStack`, `TriggerPut` | [725](../rules/724-730-control-designations-subgames.md) | [725](../rules/724-730-control-designations-subgames.md) |
+| `END_COMBAT` | 0x94 | - | - | - | `STACK`, `PENDING`, `COMBAT` | `ZoneMove`, `PopStack`, `TriggerPut`, `RemoveFromCombat` | [725](../rules/724-730-control-designations-subgames.md) | [725](../rules/724-730-control-designations-subgames.md) |
 | `ENTER_ATTACKING` | 0x95 | `obj` | `obj` attacked | - | `COMBAT`, `ZONE` | `DeclareAttacker` | [508](../rules/507-508-declare-attackers.md) | [508](../rules/507-508-declare-attackers.md) |
 | `REMOVE_FROM_COMBAT` | 0x96 | `obj` | - | - | `COMBAT` | `RemoveFromCombat` | [506](../rules/506-combat-phase.md) | new |
 | `LOSE_GAME` | 0x97 | `obj` seat | - | - | `SEAT_STATUS` | `SeatLeaves` | [104](../rules/100-105-general.md) | [104](../rules/100-105-general.md) |
 | `WIN_GAME` | 0x98 | `obj` seat | - | - | `SEAT_STATUS` | `GameOver` | [104](../rules/100-105-general.md) | new |
 | `DRAW_GAME` | 0x99 | - | - | - | `SEAT_STATUS` | `GameOver` | [104](../rules/100-105-general.md) | [104](../rules/100-105-general.md) |
-| `RESTART` | 0x9A | - | - | - | `GAME` | `Restart` | [727](../rules/723-729-control-designations-subgames.md) | new |
+| `RESTART` | 0x9A | - | - | - | `GAME` | `Restart` | [728](../rules/724-730-control-designations-subgames.md) | new |
 
 ```mermaid
 xychart-beta
@@ -742,6 +767,7 @@ hand-written and its `Effect` and `TargetFilter` trees are walked at run time.
 | A creature gains cycling from an effect; it can cycle from the hand only while the effect applies to it there | keyword templates, 113.6, 702.29 |
 | Two cycling instances on one card: two activated abilities, either usable | 113.2c, keyword `independent` |
 | Two flying instances: one flying | keyword `redundant` |
+| Planned: an invented "tap: add one mana, then mill a card" ability compiles with the mana-ability bit clear and uses the stack; "tap: add one mana, then reveal the top card of your library" keeps it | mana-ability bit, 605.1a |
 | A split card off the stack: mana value is the sum; on the stack, the half cast | face table, 202.3d |
 | A card whose readings differ and have no selection entry is refused and listed | front refusal, multiple readings |
 | Ward triggers when an opponent's ability targets the permanent, not when its controller's does | keyword expansion to a triggered ability, 702.21 |
@@ -769,7 +795,9 @@ hand-written and its `Effect` and `TargetFilter` trees are walked at run time.
    first Standard sets should decide, not this list.
 3. Do we fork oracle-grammar to add constructs it refuses, or file upstream and
    wait? The front-end rule says one front end, ours or a fork; the cost of a
-   fork is re-releasing faces.
+   fork is re-releasing faces. **Decided 2026-11-29:** fork now and offer the
+   patches upstream; re-evaluate once the first card pool compiles
+   ([open questions](../open-questions.md), L2).
 4. Is a game's program linked per game (locality) or shared across all games of
    a server process (one copy)? Both are immutable; the choice is cache against
    memory.

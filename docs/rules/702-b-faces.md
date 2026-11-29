@@ -37,7 +37,7 @@ stateDiagram-v2
 |---|---|---|
 | object face state (`cast_as`, face-down profile) | yes, by `chars` layer 1 | at 601.2a and by `TurnFaceUp` |
 | bestowed bit, `ATTACH` | yes, by the layer 4 and 6 entry and by the 704.5m check | resolution, SBA |
-| pile record | yes, by `chars` (730) | `SetFace` (merge) |
+| pile record | yes, by `chars` (731) | `SetFace` (merge) |
 
 Cost per transition: zero beyond the `chars` refresh of the object whose
 face state changed; a bestowed Aura's SBA exception is one bit test inside
@@ -76,10 +76,10 @@ fixed store records.
 | 702.140b | Mutate: illegal target, it resolves as a creature spell | `gx-core::control::resolve` 608.3b branch | `frame` | follows |
 | 702.140c | Mutate: legal target, merge over or under into one permanent | `gx-state::event` `SetFace` (merge) writes the pile record; owner's choice in `control::choose` | `event` | deviates |
 | 702.140d | Mutate: "whenever this creature mutates" | `trig_index` on `SetFace` (merge) | `index` | partial: Merged permanent takes top card plus all abilities, keyword abilities and an under card's |
-| 702.140e | Mutate: all abilities of every component; other characteristics from the top | `gx-view::chars` pile rule (730) | `view` | partial: Merged permanent takes top card plus all abilities, keyword abilities and an under card's |
+| 702.140e | Mutate: all abilities of every component; other characteristics from the top | `gx-view::chars` pile rule (731) | `view` | partial: Merged permanent takes top card plus all abilities, keyword abilities and an under card's |
 | 702.140f | Mutate: effects on the mutating spell apply to the merged permanent | `LINK` from the spell ObjRef to the pile's ObjRef | `table` | partial: Merged permanent takes top card plus all abilities, keyword abilities and an under card's |
 | 702.160 | Prototype: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.160a | Prototype: cast with the secondary mana cost, power and toughness | `gx-core::control::cast` 601.2a face choice `prototype` (718) | `decision` | follows |
+| 702.160a | Prototype: cast with the secondary mana cost, power and toughness | `gx-core::control::cast` 601.2a face choice `prototype` (719) | `decision` | follows |
 | 702.162 | More Than Meets the Eye: group title | `gx-compile::keyword` keyword row | `compile` | none |
 | 702.162a | More Than Meets the Eye: cast converted for its cost | `gx-core::control::cast` 601.2b alternative cost, `cast_as = transformed` | `decision` | follows |
 | 702.168 | Disguise: group title | `gx-compile::keyword` keyword row | `compile` | follows |
@@ -101,8 +101,8 @@ xychart-beta
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
 | gorge | [`mutatePlaceAsk`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/mutate.go), [`resolveMutate`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/mutate.go), [`bestowCost`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/bestow.go) | follows 24 of 31 ids, deviates 1, partial 3 | Mutate: the over-or-under placement deviates (702.140c); the merged permanent takes the top card and all abilities but only some trigger kinds of the cards under it (702.140d-f). Bestow and disguise follow. |
-| Forge | [merged-card transform](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/card/Card.java#L679) | mutate partial; merge model correct | A mutated permanent keeps its merged cards as a list on the host card; transforming the permanent flips every transformable component with one new timestamp, as 730 and 712 ask. How triggers of the under cards are kept was not read. |
-| XMage | [`PermanentImpl.mutate`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/permanent/PermanentImpl.java#L749), [`applyMutate`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/permanent/PermanentImpl.java#L776) | mutate partial | The mutating card is moved to the outside-the-game zone and its abilities are copied onto the existing permanent; when placed over, the top card's name, cost, colour and types are copied over the permanent's own fields. The pile exists only as id lists, so the cards under it are not on the battlefield as CR 730 describes. |
+| Forge | [merged-card transform](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/card/Card.java#L679) | mutate partial; merge model correct | A mutated permanent keeps its merged cards as a list on the host card; transforming the permanent flips every transformable component with one new timestamp, as 731 and 712 ask. How triggers of the under cards are kept was not read. |
+| XMage | [`PermanentImpl.mutate`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/permanent/PermanentImpl.java#L749), [`applyMutate`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/permanent/PermanentImpl.java#L776) | mutate partial | The mutating card is moved to the outside-the-game zone and its abilities are copied onto the existing permanent; when placed over, the top card's name, cost, colour and types are copied over the permanent's own fields. The pile exists only as id lists, so the cards under it are not on the battlefield as CR 731 describes. |
 | phase.rs | [`AlternativeCastKeyword::Mutate`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/game_state.rs#L12413) | not established | Mutate, bestow, prototype and More Than Meets the Eye are alternative-cast variants in one enum; the merge path was not read. |
 
 What gaussian takes: Forge's component list (our pile record) and its

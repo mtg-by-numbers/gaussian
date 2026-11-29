@@ -3,8 +3,12 @@
 A mana ability is an `Activate` frame with the `no_stack` flag: it pays its
 cost and runs its routine inside the frame, with no priority and no `Resolve`
 frame (605.3b). Compile flags an ability as a mana ability from the IR (no
-target, could add mana, not a loyalty ability), so the test is never made at
-run time. Loyalty abilities are activated abilities whose cost part is an
+target, could add mana, not a loyalty ability, and neither its cost nor its
+effect moves a card to or from a library), so the test is never made at run
+time. The library test reads the ability's own cost and effect only: replacement
+effects from other objects are ignored, its own self-replacement effects count
+(605.1a). An ability that fails the test is an ordinary activated ability: it
+uses the stack and is activated only with priority (602.2). Loyalty abilities are activated abilities whose cost part is an
 `AddCounters` or `RemoveCounters` of loyalty, with a once-per-turn filter on
 `ACT_LOG`. Mechanism:
 [casting, activating and resolving](../hld/05-cast-resolve.md). Terms:
@@ -14,7 +18,11 @@ run time. Loyalty abilities are activated abilities whose cost part is an
 
 ```mermaid
 flowchart TB
-  W{where activated?} --> A[Activate, no stack]
+  IR[ability in the IR] --> MB{mana-ability bit?}
+  MB -- yes --> W{where activated?}
+  MB -- no --> S[Activate, uses stack]
+  S --> P[priority only]
+  W --> A[Activate, no stack]
   A --> C[pay cost parts]
   C --> R[run routine]
   R --> B[caller frame resumes]
@@ -35,6 +43,28 @@ a triggered mana ability in `trig_index` (605.1b) runs it at once, with no stack
 | `TAPPED`, `POOL` | cost, `mana_potential` | `Tap`, `AddMana` |
 | `COUNTERS` loyalty, `ACT_LOG` | loyalty filters 606.3, 606.6 | `AddCounters`, `RemoveCounters`, `Tally` (activation count) |
 
+Compile sets the bit once per ability, with four tests over the IR:
+
+```mermaid
+flowchart LR
+  T{targets?} -- no --> M{could add mana?}
+  M -- yes --> L{loyalty cost?}
+  L -- no --> Y{own cost or effect<br/>moves library card?}
+  Y -- no --> B[bit set]
+  T -- yes --> N[bit clear]
+  M -- no --> N
+  L -- yes --> N
+  Y -- yes --> N
+```
+
+The library test walks the cost parts and the routine's ops for a `ZoneMove`
+whose source or destination is a library (draw, mill, search, put on top or
+bottom, a library card as a cost). Reveal, look and shuffle move no card, so
+they do not clear the bit. Replacements in `repl_index` are never read: the bit
+is a fact of the card definition, not of the board (605.1a, changed in the
+[rules blog post of 2026-11-19](https://magic.wizards.com/en/news/feature/magic-rules-blog-mana-abilities)
+and the [Hobbit update bulletin](https://magic.wizards.com/en/news/announcements/the-hobbit-update-bulletin)).
+
 Cost per transition: a mana ability is a few ops and one `AddMana`; the caller
 frame's decision re-reads `cast_cand` for one seat. No allocation.
 
@@ -44,7 +74,7 @@ frame's decision re-reads `cast_cand` for one seat. No allocation.
 |---|---|---|---|---|
 | 605 | Group title | none | `definition` | none |
 | 605.1 | Some activated and triggered abilities are mana abilities | `gx-compile::routine` mana-ability bit | `compile` | definition |
-| 605.1a | Activated mana ability criteria | `gx-compile::routine` mana-ability bit from the IR | `compile` | follows |
+| 605.1a | Activated mana ability criteria: no target, could add mana, not loyalty, and its own cost and effect move no card to or from a library; only self-replacement effects are considered | `gx-compile::routine` mana-ability bit from the IR, library test over the cost parts and routine ops | `compile` | follows: the library gate and its tests |
 | 605.1b | Triggered mana ability criteria | `gx-compile::routine` bit on a trigger from a mana ability | `compile` | partial: tap-for-mana shape only, no triggered mana |
 | 605.2 | Still a mana ability when it can produce nothing | `gx-compile::routine` bit is static | `compile` | follows |
 | 605.3 | Activating a mana ability follows 602.2 with exceptions | `gx-core::control::activate` `no_stack` | `frame` | follows |
@@ -53,7 +83,7 @@ frame's decision re-reads `cast_cand` for one seat. No allocation.
 | 605.3c | Not again until it has resolved | `control::activate` active bit on the ability instance | `check` | follows |
 | 605.4 | Triggered mana abilities follow trigger rules with exceptions | `gx-core::trigger` mana-trigger bit | `index` | follows |
 | 605.4a | Triggered mana ability resolves at once after its event | `gx-core::trigger` runs it before the next op | `index` | follows |
-| 605.5 | Other abilities and spells are not mana abilities | `gx-compile::routine` bit cleared | `compile` | follows |
+| 605.5 | Other abilities and spells are not mana abilities; an ability that adds mana but moves a library card is one of them | `gx-compile::routine` bit cleared | `compile` | follows |
 | 605.5a | An ability with a target is not a mana ability | `gx-compile::routine` targets clear the bit | `compile` | follows |
 | 605.5b | A spell is never a mana ability | `gx-compile::routine` | `compile` | follows |
 | 606 | Group title | none | `definition` | none |
@@ -67,9 +97,9 @@ frame's decision re-reads `cast_cand` for one seat. No allocation.
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | coverage rows for 605 and 606 | 605 partial: 10 follows, 2 partial; 606 follows | 605.1b: only the tap-for-mana shape, no triggered mana abilities; 605.3a: the window is gated (see 601.2g). |
-| Forge | `PlaySpellAbility.playSpellAbilityNoStack` | not established | A no-stack entry exists ([L574](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/player/PlaySpellAbility.java#L574)); not traced for mana abilities. |
-| XMage | [`AbilityImpl.activate`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/AbilityImpl.java#L452) | 605.3b partial | An activated mana ability pays its costs inside `activate` and is resolved without the stack; triggered mana is simulated separately in `ManaOptions` for affordability. |
+| gorge | coverage rows for 605 and 606; [`IsManaAbilitySA`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/cards/ability_class.go#L47), [`movesLibraryCard`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/cards/ability_class.go#L74) | 605 partial: 10 follows, 2 partial; 605.1a correct; 606 follows | 605.1a: the library-move gate is a script-shape check with tests for the moving carriers; 605.1b: only the tap-for-mana shape, no triggered mana abilities; 605.3a: the window is gated (see 601.2g). |
+| Forge | `PlaySpellAbility.playSpellAbilityNoStack`; [`LibraryMovementCostVisitor`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/cost/LibraryMovementCostVisitor.java#L27), [`movesCardToOrFromLibrary`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/ability/SpellAbilityEffect.java#L56) | 605.1a correct; rest not established | A no-stack entry exists ([L574](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/player/PlaySpellAbility.java#L574)); not traced for mana abilities. 605.1a: a cost visitor and a per-effect override answer the library question from the script, ignoring the board. |
+| XMage | [`AbilityImpl.activate`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/AbilityImpl.java#L452) | 605.3b partial | An activated mana ability pays its costs inside `activate` and is resolved without the stack; triggered mana is simulated separately in `ManaOptions` for affordability. 605.1a: not established; [`ActivatedManaAbilityImpl`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/mana/ActivatedManaAbilityImpl.java#L139) has no library test, only an undo flag for abilities that reveal library cards. |
 | phase.rs | `game/mana_abilities.rs` | not established | 9 citations of 605, 5 of 606. |
 
 ## Scenarios
@@ -78,6 +108,8 @@ frame's decision re-reads `cast_cand` for one seat. No allocation.
 |---|---|
 | "Whenever a land is tapped for mana, its controller adds one more": the extra mana arrives before the payment continues | 605.1b, 605.4a |
 | A mana ability with a target is put on the stack | 605.5a |
+| Planned: an invented artifact with "tap: add one mana of any colour, then mill a card" is activated only with priority and goes on the stack; it is not offered in `Cast` stage 6 and `mana_potential` does not count it | 605.1a, 605.5 |
+| Planned: an invented artifact with "tap: add one mana; return a card from your graveyard to your hand" stays a mana ability when an opponent's invented replacement sends such cards to the top of the library instead: other objects' replacements are not read | 605.1a |
 | A land that cannot produce mana now is still a mana ability (no priority after it) | 605.2 |
 | Planeswalker with 2 loyalty cannot activate a minus-3 ability | 606.6 |
 | Loyalty ability, then the permanent's second loyalty ability the same turn: not offered | 606.3 |

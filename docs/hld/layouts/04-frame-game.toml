@@ -10,5 +10,5 @@ fields = [
   { name = "ring_n", bytes = 1, type = "u8", kind = "control" },
   { name = "ring_at", bytes = 1, type = "u8", kind = "control" },
   { name = "reserve", bytes = 2, kind = "reserve" },
-  { name = "ring[8]", bytes = 64, type = "u64 x 8", kind = "control", note = "masked fingerprints at the last eight armed Priority pushes (CR 732.4, 104.4b)" },
+  { name = "ring[8]", bytes = 64, type = "u64 x 8", kind = "control", note = "masked fingerprints at the last eight armed Priority pushes (CR 733.4, 104.4b)" },
 ]

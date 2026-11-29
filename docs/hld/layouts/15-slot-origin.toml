@@ -3,7 +3,7 @@ name = "15-slot-origin"
 title = "Slot reserve: 8 bytes; 2 carved for the subgame origin, 2 bits for 13's cmdr (both D20 physical)"
 size = 8
 fields = [
-  { name = "origin", bytes = 2, type = "u16", kind = "identity", note = "physical: the outer game's slot this card came from, 0xFFFF if none; Shuffle carries it (CR 729.2, 729.5)" },
+  { name = "origin", bytes = 2, type = "u16", kind = "identity", note = "physical: the outer game's slot this card came from, 0xFFFF if none; Shuffle carries it (CR 730.2, 730.5)" },
   { name = "cmdr", bytes = 1, type = "u2 | 6 rsv", kind = "identity", note = "bits 0-1: 13's commander marker (CR 903.3), not a 15 carve; drawn so the reserve left is exact; bits 2-7 reserve" },
   { name = "reserve", bytes = 5, kind = "reserve" },
 ]

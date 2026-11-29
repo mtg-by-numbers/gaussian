@@ -5,7 +5,7 @@ why, and how the reference engines handle the same rule. They are written
 before any engine code and become the checked-in HLD when the repo goes to
 GitHub; epics come from `hld/`, stories from `rules/`.
 
-Pins: CR effective 2026-09-25; source shas in [`tools/spike/pins.toml`](../tools/spike/pins.toml).
+Pins: CR effective 2026-11-06; source shas in [`tools/spike/pins.toml`](../tools/spike/pins.toml).
 
 ```mermaid
 flowchart LR
@@ -60,3 +60,15 @@ python3 tools/spike/render_check.py "$PWD/.spike/page.html"  # absolute path; re
 The CR text is fetched locally (`.cr/`, gitignored) and is for reading only.
 Byte layouts are TOML specs in `hld/layouts/` (a `[record]` grid or a `[map]` of
 regions), embedded as `![<record>, <size> bytes](img/NN-<record>.svg)`.
+
+## Pin changes
+
+| CR pin | Ids | What moved in the docs |
+|---|---|---|
+| 2026-11-06 (from 2026-09-25) | 3,311 to 3,329: 135 added, 117 removed, 263 renumbered | Meld cards left 712 for a new group 713, so 713 to 733 became 714 to 734 and five rules docs were renamed (712-714, 715-723, 724-730, 731-732, 733-734); transform rules moved from 712 to 701.27 and 701.28; 605.1a: an ability whose own cost or effect moves a card to or from a library is not a mana ability (605, 02, 05); new 508.4e, 700.17, 701.72 (assimilate), 702.196 (beam me up), 903.5e (old 903.5e is 903.5f); 614.13a widened and old 614.13b removed |
+
+## References
+
+- Comprehensive Rules at the pin: the URL in [`tools/spike/pins.toml`](../tools/spike/pins.toml); the text stays local.
+- [Magic rules blog: mana abilities](https://magic.wizards.com/en/news/feature/magic-rules-blog-mana-abilities) (2026-11-19): the 605.1a library criterion.
+- [The Hobbit update bulletin](https://magic.wizards.com/en/news/announcements/the-hobbit-update-bulletin): the Comprehensive Rules changes of the 2026-11-06 release.

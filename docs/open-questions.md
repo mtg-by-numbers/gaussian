@@ -32,7 +32,7 @@ writing the scenario that tells the two readings apart.
 |---|---|---|---|
 | R1 | CR 613.8b: inside a dependency loop, does an effect still wait for an effect outside the loop? | waits (as phase.rs); Forge can apply it first | [06](hld/06-layers.md) |
 | R2 | CR 616.1: when one event affects objects with different controllers, is splitting it into one sub-event per decider in APNAP order always equivalent? CR 614.12b hints at a batch-level choice. | split per decider | [07](hld/07-replacement.md) |
-| R3 | CR 733: which mana abilities cannot be reversed when a cast fails (those that reveal cards or draw)? 04 and 05 must agree. | 04 moves the mark past them; 05 to align | [04](hld/04-control-stack.md), [05](hld/05-cast-resolve.md) |
+| R3 | CR 734: which mana abilities cannot be reversed when a cast fails (those that reveal cards or draw)? 04 and 05 must agree. | 04 moves the mark past them; 05 to align | [04](hld/04-control-stack.md), [05](hld/05-cast-resolve.md) |
 | R4 | Removal from combat on type loss happens at the next event boundary, not mid-routine. Is that observable on any card? | event boundary | [10](hld/10-combat.md) |
 
 ## Measured at G0
@@ -56,6 +56,6 @@ exceeds is a capacity stall, counted and gated, never silent.
 | # | Question | Leaning | Doc |
 |---|---|---|---|
 | L1 | Which 48 keywords get signature bits? | a census of every filter and check in the IR decides | [02](hld/02-ir-program-filters.md) |
-| L2 | Fork oracle-grammar for the constructs it refuses? | yes, a fork whose patches go upstream | [02](hld/02-ir-program-filters.md) |
+| L2 | Fork oracle-grammar for the constructs it refuses? | **decided 2026-11-29:** fork now, so refused constructs never wait on upstream; patches are offered upstream; the choice is re-evaluated once the first card pool compiles | [02](hld/02-ir-program-filters.md) |
 | L3 | Card pool for determinising an opponent whose list has not been seen | the format's legal pool weighted by the commander's colour identity | [12](hld/12-state-blob.md) |
 | L4 | Second outside review: rules and cross-engine gaps (snow and per-pip mana restrictions, coupled non-mana costs, target-dependent cost changes, CR 613.6 "started" per effect, statics created mid-walk, dependency clusters, banding's blocked status (702.22h, i), taxed requirement edges and edge weights, canonical timestamp ties, the removed damage-assignment order) | queued as fixes, not questions | 05, 06, 10, 12 |

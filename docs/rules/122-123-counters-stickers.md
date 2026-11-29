@@ -53,7 +53,7 @@ is a fixed 256-cell store region.
 | 122.1d | Stun counters: one replacement for untapping | `gx-view::repl_index` rule-defined stun entry | `index` | follows |
 | 122.1e | Loyalty counters | `gx-state::store` counter cell, kind loyalty | `table` | follows |
 | 122.1f | Ten poison counters lose the game | `gx-core::control::sba` | `check` | follows |
-| 122.1g | Defense counters | `gx-state::store` counter cell, kind defense | `table` | follows |
+| 122.1g | Defense counters; a Siege battle and, since the 2026-11-06 pin, any other battle with 0 defense goes to the graveyard (704.5v, 704.5w) | `gx-state::store` counter cell, kind defense | `table` | follows |
 | 122.1h | Finality counters: exile instead of the graveyard | `gx-view::repl_index` rule-defined finality entry | `index` | follows |
 | 122.1i | Rad counters trigger at the precombat main phase | `gx-view::trig_index` rule-defined rad trigger | `index` | follows |
 | 122.1j | Hone counters on an Equipment pump the equipped creature | `gx-view::chars` layer 7c via `attached` | `view` | follows |
