@@ -290,6 +290,15 @@ pub enum Expect {
     /// `castable @h`, `not-castable @h`: whether the pending priority
     /// decision lists casting the handle's card (CR 117.1a, 307.1).
     Castable(String, bool),
+    /// `offered VERB ARG...`, `not-offered VERB ARG...`: whether the pending
+    /// decision lists that answer: `attack @h SEAT|@w`, `block @b @a` or
+    /// `activate @h [N]` (CR 302.6, 508.1a, 509.1a, 702).
+    Offered(bool, Verb, Vec<Arg>),
+    /// `poison SEAT N`: the seat's poison counters (CR 122.1f, 120.3b).
+    Poison(Seat, u32),
+    /// `winner SEAT`, `winner none`: the game's winners are that seat, or
+    /// none (a draw, CR 104.4a); read from the seat header's `winners`.
+    Winner(Option<Seat>),
 }
 
 /// A combat fact a scenario checks (10-combat).
@@ -1015,6 +1024,24 @@ pub fn is_event_name(w: &str) -> bool {
         .any(|k| k.name() == w)
 }
 
+/// `offered VERB ARG...`: `attack @h SEAT|@w`, `block @b @a`, `activate @h [N]`.
+fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
+    let line = c.line;
+    let verb = c.word("attack, block or activate")?;
+    let h = c.handle()?;
+    let (verb, rest) = match verb {
+        "attack" => match c.peek_word() {
+            Some(w) if w.starts_with('@') => (Verb::Attack, Arg::Handle(c.handle()?)),
+            _ => (Verb::Attack, Arg::Seat(c.seat()?)),
+        },
+        "block" => (Verb::Block, Arg::Handle(c.handle()?)),
+        "activate" if c.done() => (Verb::Activate, Arg::Int(0)),
+        "activate" => (Verb::Activate, Arg::Int(c.int("an ability index")?)),
+        v => return err(line, format!("offered {v:?}: attack, block or activate")),
+    };
+    Ok(Expect::Offered(want, verb, vec![Arg::Handle(h), rest]))
+}
+
 fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
     let line = c.line;
     let kw = c.word("an expectation")?;
@@ -1056,6 +1083,13 @@ fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
         "blocking" => Expect::Combat(c.handle()?, CombatFact::Blocking),
         "blocked" => Expect::Combat(c.handle()?, CombatFact::Blocked),
         "out-of-combat" => Expect::Combat(c.handle()?, CombatFact::OutOfCombat),
+        "offered" | "not-offered" => offered(c, kw == "offered")?,
+        "poison" => Expect::Poison(c.seat()?, c.uint("poison counters")?),
+        "winner" if c.peek_word() == Some("none") => {
+            c.i += 1;
+            Expect::Winner(None)
+        }
+        "winner" => Expect::Winner(Some(c.seat()?)),
         "castable" => Expect::Castable(c.handle()?, true),
         "not-castable" => Expect::Castable(c.handle()?, false),
         "counter" => {

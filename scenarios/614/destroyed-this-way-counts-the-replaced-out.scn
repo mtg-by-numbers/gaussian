@@ -1,0 +1,36 @@
+# A sorcery destroys three creatures in one move and its controller loses
+# 1 life for each put into a graveyard this way. One of them is exiled
+# instead (CR 614.1a), so the set of those moved this way holds two
+# (CR 400.7: the result keeps only what reached the graveyard).
+scenario destroyed-this-way-counts-the-replaced-out
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag set replace
+def "Grim Sweep" sorcery cost {B} target permanent target permanent target permanent does "SET_ADD s0, r0, #0; SET_ADD s0, r1, #0; SET_ADD s0, r2, #0; MOVE_SET s0, #3, #1; COUNT_SET r3, s0, #0; LOSE_LIFE ctx.controller, r3; RET"
+def "Filler Bear" creature 2/2
+
+[setup]
+card p1 hand "Grim Sweep" as @sweep
+card p2 battlefield "Filler Bear" as @a
+card p2 battlefield "Filler Bear" as @b
+card p2 battlefield "Stub Destroy Self To Exile" as @c
+mana p1 {B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sweep target @a target @b target @c
+p1 pass
+p2 pass
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+zone @c exile
+life p1 18
+zone @sweep graveyard
+decision p1 priority main1

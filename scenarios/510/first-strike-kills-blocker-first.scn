@@ -1,0 +1,38 @@
+# A first striker kills its 2/2 blocker in the first-strike damage step; the
+# blocker is gone before the regular step and deals nothing.
+scenario first-strike-kills-blocker-first
+cites 510.4 702.7b
+source cr-rule 510.4
+seats 4
+format duel
+tag combat keyword
+def "Quick Blade" creature 2/2 keywords first-strike
+def "Filler Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Quick Blade" as @blade
+card p2 battlefield "Filler Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @blade p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @bear @blade
+p1 pass-to p1 main2
+
+[expect]
+zone @bear graveyard
+damage @blade 0
+events CombatSnap 1
+events DamageDealt 1

@@ -1,0 +1,33 @@
+# Four seats: the active seat concedes in its first main phase. The turn
+# goes on without it: priority goes to the next seat in turn order, the
+# remaining steps run to cleanup, and the next turn is the next living
+# seat's (CR 800.4j, 800.4k).
+scenario active-seat-concedes-turn-runs-on
+cites 800.4j 800.4k 104.3a
+source cr-rule 800.4j
+seats 4
+format duel
+tag multiplayer leave turn
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 concede
+
+[expect]
+lost p1
+decision p2 priority main1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 priority begin-combat

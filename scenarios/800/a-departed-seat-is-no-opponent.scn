@@ -3,7 +3,7 @@
 # left the game is no longer an opponent and its objects are gone (CR
 # 800.4a): only the second and fourth seats lose life when it resolves.
 scenario a-departed-seat-is-no-opponent
-cites 800.4a 603.3
+cites 800.4 603.3
 source cr-rule 800.4a
 seats 4
 format duel

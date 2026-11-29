@@ -35,6 +35,8 @@ struct Row {
     modes: u8,
     divide: u16,
     abilities: Vec<AbilityRow>,
+    /// The routine's `regs` byte (02 "Set registers").
+    regs: u8,
 }
 
 /// One activated ability of a row (CR 602.1).
@@ -44,6 +46,7 @@ struct AbilityRow {
     mana: bool,
     ops: Vec<Op>,
     consts: Vec<u32>,
+    regs: u8,
 }
 
 /// Routine ids of activated abilities: `ABILITY_ROUTINES + row * 8 + i`,
@@ -100,6 +103,7 @@ fn ability_row(a: &Activated, mutation: Mutation) -> Result<AbilityRow, String> 
             .iter()
             .map(|m| mana_word(m))
             .collect::<Result<_, _>>()?,
+        regs: regs_of(Some(&a.does)),
         ops,
     })
 }
@@ -157,6 +161,22 @@ fn target(k: TargetKind) -> Target {
     }
 }
 
+/// A routine's `regs` byte (gx-prog `Spell::regs`): one scalar register in
+/// the low nibble, and in the high nibble the set registers its text names
+/// (`s0` to `s5`), so the `Resolve` frame gets its set tail (02 "Set
+/// registers"; without one every set op is refused).
+fn regs_of(text: Option<&str>) -> u8 {
+    let sets = text
+        .unwrap_or("")
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter_map(|w| w.strip_prefix('s')?.parse::<u8>().ok())
+        .filter(|&i| i < 6)
+        .map(|i| i + 1)
+        .max()
+        .unwrap_or(0);
+    sets << 4 | 1
+}
+
 /// A def's effect: `;`-separated assembly, then the zero terminator.
 fn routine(text: Option<&str>) -> Result<Vec<Op>, String> {
     let mut ops = vec![Op::ZERO; OPS];
@@ -187,6 +207,7 @@ impl ScenarioProgram {
             supertypes: d.supertypes,
             power,
             toughness,
+            keywords: d.keywords & !mutation.dropped_keywords(),
             name: u32::try_from(i + 1).unwrap_or(u32::MAX),
             ..Face::default()
         };
@@ -208,7 +229,7 @@ impl ScenarioProgram {
             .collect::<Result<_, _>>()?;
         Ok(Row {
             face,
-            timing: if d.types & INSTANT != 0 {
+            timing: if d.types & INSTANT != 0 || mutation == Mutation::SorceryAnyTime {
                 Timing::Instant
             } else {
                 Timing::Sorcery
@@ -221,6 +242,7 @@ impl ScenarioProgram {
             modes: d.modes,
             divide: d.divide,
             abilities,
+            regs: regs_of(d.does.as_deref()),
         })
     }
 
@@ -253,7 +275,7 @@ impl ScenarioProgram {
             timing: r.timing,
             ops: &r.ops,
             consts: &[],
-            regs: 1,
+            regs: r.regs,
             routine: u16::try_from(row + 1).unwrap_or(u16::MAX),
             modes: r.modes,
             x: r.x,
@@ -271,7 +293,7 @@ impl ScenarioProgram {
             effect: Spell {
                 ops: &a.ops,
                 consts: &a.consts,
-                regs: 1,
+                regs: a.regs,
                 routine,
                 ..Spell::EMPTY
             },
@@ -302,4 +324,23 @@ impl Program for ScenarioProgram {
         let k = usize::from(routine.checked_sub(ABILITY_ROUTINES)?);
         self.ability_row(k / ABILITIES, k % ABILITIES)
     }
+}
+
+/// Keyword counter kinds (CR 122.1b): each keyword's scenario word
+/// (`first-strike`) names counter id `KEYWORD_FROM + bit`, which layer 6
+/// reads as that keyword (gx-view `chars::keyword`).
+/// Under `KeywordCountersUnread` there are none: each word is then an
+/// ordinary counter kind, which no layer reads.
+pub fn keyword_counters(mutation: Mutation) -> impl Iterator<Item = (String, u8)> {
+    let names: &[&str] = if mutation == Mutation::KeywordCountersUnread {
+        &[]
+    } else {
+        &gx_view::chars::kw::NAMES
+    };
+    names.iter().zip(0u8..).map(|(n, b)| {
+        (
+            n.replace('_', "-"),
+            gx_state::event::counter::KEYWORD_FROM.saturating_add(b),
+        )
+    })
 }

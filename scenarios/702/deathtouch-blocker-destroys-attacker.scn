@@ -1,0 +1,37 @@
+# A 1/1 blocker with deathtouch deals 1 damage to a 4/4 attacker; that is
+# enough, and the attacker is destroyed at the next check.
+scenario deathtouch-blocker-destroys-attacker
+cites 702.2b
+source cr-rule 702.2b
+seats 4
+format duel
+tag combat keyword sba
+def "Filler Giant" creature 4/4
+def "Venom Toad" creature 1/1 keywords deathtouch
+
+[setup]
+card p1 battlefield "Filler Giant" as @giant
+card p3 battlefield "Venom Toad" as @toad
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @giant p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 block @toad @giant
+p1 pass-to p1 main2
+
+[expect]
+zone @giant graveyard
+zone @toad graveyard
+life p3 20

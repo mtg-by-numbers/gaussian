@@ -1,0 +1,34 @@
+# Four seats: three seats concede one after another. When the third has
+# gone, the last seat standing wins: one GameOver naming it, and no
+# decision is posed (CR 104.2a, 104.3a; review F32).
+scenario last-seat-standing-wins
+cites 104.2a 104.3a 800.4
+source cr-rule 104.2a
+seats 4
+format duel
+tag multiplayer leave game-end
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 concede
+p4 concede
+
+[expect]
+events GameOver 0
+decision p1 priority main1
+
+[actions]
+p1 concede
+
+[expect]
+alive p3
+winner p3
+events GameOver 1
+decision none

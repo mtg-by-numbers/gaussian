@@ -1,0 +1,31 @@
+# An unblocked creature with double strike deals its combat damage in the
+# first-strike step and again in the regular step.
+scenario double-strike-deals-twice
+cites 702.4b
+source cr-rule 702.4b
+seats 4
+format duel
+tag combat keyword
+def "Twin Blade" creature 2/2 keywords double-strike
+
+[setup]
+card p1 battlefield "Twin Blade" as @blade
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @blade p3
+p1 pass-to p1 main2
+
+[expect]
+life p3 16
+life p2 20
+life p4 20
+events DamageDealt 2

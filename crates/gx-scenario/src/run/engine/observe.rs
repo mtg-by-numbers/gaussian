@@ -78,6 +78,9 @@ impl<G: Layout> Game<G> {
                     Err(_) => Observed::Unknown,
                 },
             },
+            Expect::Offered(..) | Expect::Poison(..) | Expect::Winner(..) => {
+                self.observe_keyword(e)
+            }
             Expect::TapeEmpty => check(self.tape.is_empty(), "tape not empty".into()),
             Expect::Pool(s, v) => {
                 let u = self.pool_units(s.0 as usize);
@@ -110,6 +113,43 @@ impl<G: Layout> Game<G> {
                 Ok(Some(d)) => Observed::Differs(format!("p{} {:?}", d.answerer + 1, d.kind)),
                 Err(_) => Observed::Unknown,
             },
+        }
+    }
+
+    /// `offered`, `not-offered`, `poison` and `winner` (16 "Grammar").
+    fn observe_keyword(&mut self, e: &Expect) -> Observed {
+        match e {
+            Expect::Offered(want, verb, args) => match self.offered_codes(*verb, args) {
+                None => Observed::Differs("no live object, or no attacker row".into()),
+                Some([a, b]) => match (self.listed(a), self.listed(b)) {
+                    (Ok(x), Ok(y)) => check((x || y) == *want, format!("offered {}", x || y)),
+                    _ => Observed::Unknown,
+                },
+            },
+            Expect::Poison(s, v) => {
+                let p = self
+                    .g
+                    .regions()
+                    .seats
+                    .get(s.0 as usize)
+                    .map_or(0, |x| x.poison);
+                check(u32::from(p) == *v, format!("poison {p}"))
+            }
+            Expect::Winner(s) => {
+                use gx_state::store::d13_multiplayer::SeatHeader;
+                let r = self.g.regions();
+                let at = |o: usize| r.seat_fields.get(o).copied().unwrap_or(0);
+                let over = at(core::mem::offset_of!(SeatHeader, flags))
+                    & gx_core::control::GAME_OVER_FLAG
+                    != 0;
+                let w = at(core::mem::offset_of!(SeatHeader, winners));
+                let want = s.map_or(0, |s| 1u8 << s.0);
+                check(
+                    over && w == want,
+                    format!("game over {over}, winners {w:#b}"),
+                )
+            }
+            _ => Observed::Unknown,
         }
     }
 

@@ -1,0 +1,36 @@
+# A flier can be blocked only by a creature with flying or reach.
+scenario flier-blocked-only-by-reach
+cites 702.9b 702.17b
+source cr-rule 702.9b
+seats 4
+format duel
+tag combat keyword
+def "Sky Kite" creature 2/2 keywords flying
+def "Filler Bear" creature 2/2
+def "Tall Spider" creature 1/3 keywords reach
+
+[setup]
+card p1 battlefield "Sky Kite" as @kite
+card p2 battlefield "Filler Bear" as @bear
+card p2 battlefield "Tall Spider" as @spider
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @kite p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @spider @kite
+not-offered block @bear @kite

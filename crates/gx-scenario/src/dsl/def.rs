@@ -67,6 +67,16 @@ pub struct Def {
     pub divide: u16,
     /// Its activated abilities in printed order (CR 602.1).
     pub activated: Vec<Activated>,
+    /// Printed keyword bits (02 "Keyword bits"): `keywords K...`.
+    pub keywords: u64,
+}
+
+/// A keyword's mask by its scenario word: 02-signature's `[[keyword]]`
+/// name with `_` written `-` (`first-strike`).
+pub fn keyword(w: &str) -> Option<u64> {
+    use gx_view::chars::kw;
+    let i = kw::NAMES.iter().position(|n| n.replace('_', "-") == w)?;
+    1u64.checked_shl(u32::try_from(i).ok()?)
 }
 
 /// One `activated COST "ASM" [adds MANA]...` ability (CR 602.1): its mana
@@ -119,6 +129,17 @@ fn ability_word(c: &mut Cur<'_>, d: &mut Def, w: &str) -> Result<bool, Problem> 
             a.adds.push(m.to_string());
         }
         "x" => d.x = true,
+        "keywords" => {
+            let mut any = false;
+            while let Some(m) = c.peek_word().and_then(keyword) {
+                c.i += 1;
+                d.keywords |= m;
+                any = true;
+            }
+            if !any {
+                return err(line, "keywords: at least one keyword name (first-strike)");
+            }
+        }
         "modes" => {
             d.modes = u8::try_from(c.uint("a mode count")?)
                 .ok()

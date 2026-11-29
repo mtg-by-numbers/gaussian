@@ -1,0 +1,27 @@
+# A summoning-sick creature cannot activate an ability with {T} in its
+# cost; a creature that was under its controller's control since the turn
+# began can, and so can a sick artifact.
+scenario a-sick-creature-cannot-pay-tap
+cites 302.6
+source cr-rule 302.6
+seats 4
+format duel
+tag keyword activate
+def "Moss Imp" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Ember Stone" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+
+[setup]
+card p1 battlefield "Moss Imp" sick as @sick
+card p1 battlefield "Moss Imp" as @old
+card p1 battlefield "Ember Stone" sick as @stone
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @sick
+offered activate @old
+offered activate @stone
