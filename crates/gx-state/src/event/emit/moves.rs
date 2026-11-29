@@ -139,6 +139,13 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         let plan = self.plan_move(si as u16, from, to, pos)?;
         self.journal_move(&plan, ev.batch)?;
+        // A spell leaving the stack frees its targets run: saved here with
+        // the move, written after the move itself (all or nothing).
+        let release = if from == zone::stack(self.n) {
+            self.release_save(si, ev.batch)?
+        } else {
+            None
+        };
         let made = (
             ev.flags() & CREATE_TOKEN != 0,
             ev.flags() & CREATE_COPY != 0,
@@ -152,6 +159,7 @@ impl<B: MarkOps> Regions<'_, B> {
             self.slots[si].set_owner(owner);
         }
         let r = self.parts().zone_move(si as u16, from, to, pos, cause)?;
+        self.release_put(si, release);
         if made.0 || made.1 {
             // D20, CR 111.4, 707.10: what the object is; a zone move carries both.
             let sl = &mut self.slots[si];
@@ -299,11 +307,14 @@ impl<B: MarkOps> Regions<'_, B> {
         let src = if src == SOURCELESS { 0 } else { src };
         let plan = self.plan_move(si as u16, stack, zone::NONE, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
-        // A state trigger leaving the stack may trigger again (CR 603.8).
-        // Journalled before the move, written after it (all or nothing).
+        // The ability's targets run is freed (CR 608.2n), and a state
+        // trigger leaving the stack may trigger again (CR 603.8). Both are
+        // journalled before the move and written after it (all or nothing).
+        let release = self.release_save(si, ev.batch)?;
         let mark = self.mark_save(src, ability, false, ev.batch)?;
         self.parts()
             .move_slot(si as u16, stack, zone::NONE, Pos::Top)?;
+        self.release_put(si, release);
         self.mark_put(mark, src, ability, false);
         Ok((
             ObjRef::NONE,

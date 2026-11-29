@@ -43,8 +43,9 @@ pub fn plan(cells: &[u32; mana::CELLS], pips: &Pips, admit: u64) -> Option<[u16;
         }
     }
     let mut take = [0u16; mana::CELLS];
-    let mut draw = |need: u8, ok: &dyn Fn(u16) -> bool, take: &mut [u16; mana::CELLS]| {
-        let mut need = u16::from(need);
+    // Spends up to `need` units that `ok` accepts; returns the units unmet.
+    let mut draw = |need: u16, ok: &dyn Fn(u16) -> bool, take: &mut [u16; mana::CELLS]| {
+        let mut need = need;
         for ((l, t), c) in left.iter_mut().zip(take.iter_mut()).zip(cells) {
             if need == 0 {
                 break;
@@ -56,19 +57,29 @@ pub fn plan(cells: &[u32; mana::CELLS], pips: &Pips, admit: u64) -> Option<[u16;
                 need -= n;
             }
         }
-        need == 0
+        need
     };
     for (ty, &n) in pips.iter().enumerate().take(mana::TYPES) {
-        if !draw(n, &|k| mana::ty(k) as usize == ty, &mut take) {
+        if draw(n.into(), &|k| mana::ty(k) as usize == ty, &mut take) != 0 {
             return None;
         }
     }
     let snow = pips.get(SNOW).copied().unwrap_or(0);
-    if !draw(snow, &|k| mana::attr(k) & mana::SNOW != 0, &mut take) {
+    if draw(snow.into(), &|k| mana::attr(k) & mana::SNOW != 0, &mut take) != 0 {
         return None;
     }
+    // Generic pips spend colourless units first, then coloured ones, so a
+    // canonical payment keeps the coloured mana a later cost may need
+    // (CR 601.2h; a stand-in until `mana_potential` and Hall's test exist).
     let generic = pips.get(GENERIC).copied().unwrap_or(0);
-    if !draw(generic, &|k| mana::attr(k) & mana::GENERIC != 0, &mut take) {
+    let pays = |k: u16| mana::attr(k) & mana::GENERIC != 0;
+    let colourless = (mana::TYPES - 1) as u8;
+    let rest = draw(
+        generic.into(),
+        &|k| pays(k) && mana::ty(k) == colourless,
+        &mut take,
+    );
+    if draw(rest, &pays, &mut take) != 0 {
         return None;
     }
     Some(take)

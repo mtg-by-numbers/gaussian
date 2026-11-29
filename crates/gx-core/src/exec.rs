@@ -249,6 +249,14 @@ pub struct Exec<'w> {
     pub ctx: Context,
     /// The next op.
     pub pc: u16,
+    /// Event batches the op at `pc` has emitted. Set it before [`Exec::run`]
+    /// to restart a suspended op past the batches it already emitted; after a
+    /// [`ExecError::Suspended`] it counts the suspended batch too, which the
+    /// `Replace` frame finishes (D4, 04-frame-resolve `iter`; audit W4-7).
+    pub iter: u16,
+    /// The op's word kept across a suspension (04-frame-resolve `aux`):
+    /// `DEAL_DAMAGE`'s measure before its result (CR 120.4).
+    pub aux: u32,
     work: Work<'w>,
     staged: usize,
     payload: usize,
@@ -320,6 +328,8 @@ impl<'w> Exec<'w> {
             regs: Regs::ZERO,
             ctx,
             pc: 0,
+            iter: 0,
+            aux: 0,
             work,
             staged: 0,
             payload: 0,
@@ -350,6 +360,9 @@ impl<'w> Exec<'w> {
             return Err(ExecError::Pc(u16::MAX));
         }
         let mut steps = 0u32;
+        // The batches the first op already emitted (a restart); every later
+        // op starts at none.
+        let mut resume = self.iter;
         loop {
             if steps >= budget {
                 return Err(ExecError::Budget);
@@ -359,14 +372,19 @@ impl<'w> Exec<'w> {
             let op = *routine.ops.get(pc as usize).ok_or(ExecError::Pc(pc))?;
             let ins = Instr::decode(op).map_err(|err| ExecError::Decode { pc, err })?;
             self.pc = pc.wrapping_add(1);
-            let r = self
-                .step::<J, L, G, C>(g, d, log, chance, routine, &ins, pc)
-                .and_then(|done| {
-                    if done.is_none() && !self.open {
-                        self.flush::<J, L, G>(g, d, log, pc)?;
-                    }
-                    Ok(done)
-                });
+            self.iter = core::mem::take(&mut resume);
+            // `DRAW` counts its own draws in `iter`, so it restarts as itself.
+            let r = if self.iter > 0 && ins.op != Opcode::Draw {
+                self.restart(g, chance, routine, &ins, pc)
+            } else {
+                self.step::<J, L, G, C>(g, d, log, chance, routine, &ins, pc)
+            };
+            let r = r.and_then(|done| {
+                if done.is_none() && !self.open {
+                    self.flush::<J, L, G>(g, d, log, pc)?;
+                }
+                Ok(done)
+            });
             match r {
                 Ok(Some(result)) => {
                     if self.open {
@@ -379,9 +397,10 @@ impl<'w> Exec<'w> {
                     });
                 }
                 Ok(None) => {}
-                // The op did not complete: the pc stays on it, so the run
-                // restarts there once the `Replace` frame finishes
-                // (REVIEW-219 F19, REVIEW-229 F10; D4).
+                // The op did not complete: the pc stays on it and `iter`
+                // counts its batches, so the run restarts there past them
+                // once the `Replace` frame finishes (REVIEW-219 F19,
+                // REVIEW-229 F10, REVIEW-main F3; D4).
                 Err(e @ ExecError::Suspended { .. }) => {
                     self.pc = pc;
                     return Err(e);
@@ -471,6 +490,9 @@ impl<'w> Exec<'w> {
         }
         let n = self.staged;
         self.staged = 0;
+        // This batch is the op's next one, emitted or suspended: either way
+        // a restart must not stage it again (W4-7).
+        self.iter = self.iter.saturating_add(1);
         let payload = &self.work.payload[..self.payload];
         self.payload = 0;
         // The batch's draws are folded into the header generator now, or the
@@ -857,7 +879,9 @@ impl<'w> Exec<'w> {
                 if count > 0 {
                     self.need_flush(pc)?;
                 }
-                for _ in 0..count {
+                // One batch per draw, so `iter` counts the draws done; a
+                // restart continues from there (W4-7).
+                while u32::from(self.iter) < count {
                     let top = {
                         let r = g.regions();
                         zone::segment(r.order, r.zones, r.index, zone::library(s as usize))
@@ -1062,6 +1086,81 @@ impl<'w> Exec<'w> {
         Ok(None)
     }
 
+    /// Restarts the op at `pc` after a suspension, past the `self.iter`
+    /// batches it already emitted (D4, audit W4-7, REVIEW-main F3; `DRAW`
+    /// restarts through `step`, which continues its draws): `DEAL_DAMAGE` writes the `DamageDealt` its
+    /// finished result implies, a shuffle-in shuffles, a zone op leaves the
+    /// new object in its register (the `Replace` frame's result, 400.7), and
+    /// every other op, a single batch, is done.
+    fn restart<G: EmitStore + ?Sized, C: ChanceSource>(
+        &mut self,
+        g: &mut G,
+        chance: &mut C,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<Option<u32>, ExecError> {
+        let [a, b, _] = ins.args;
+        match ins.op {
+            Opcode::DealDamage if self.iter == 1 => {
+                let (Some(src), Some(to)) = (
+                    self.val(routine, a, pc, ins.op)?,
+                    self.val(routine, b, pc, ins.op)?,
+                ) else {
+                    return Ok(None);
+                };
+                self.dealt(g, src, to, pc)?;
+            }
+            Opcode::Move
+            | Opcode::Destroy
+            | Opcode::Sacrifice
+            | Opcode::Exile
+            | Opcode::Discard => {
+                if let (Arg::Reg(_), Some(v)) = (a, self.val(routine, a, pc, ins.op)?) {
+                    self.follow(g, a, v);
+                }
+                let zop = Self::imm(b);
+                let shuffle_in = ins.op == Opcode::Move
+                    && zop as u8 == zone_code::LIBRARY
+                    && (zop >> 8) as u8 == position::SHUFFLED_IN;
+                if shuffle_in && self.iter == 1 {
+                    // The move is done; its library is shuffled next (401.3).
+                    let v = self
+                        .val(routine, a, pc, ins.op)?
+                        .filter(|&v| v >= SEAT_LIMIT);
+                    let slot = v.map(|v| ObjRef::from_u32(v).slot as usize);
+                    let owner = slot.and_then(|si| g.regions().slots.get(si).map(|s| s.owner()));
+                    if let Some(seat) = owner {
+                        self.shuffle(g, chance, seat, pc)?;
+                    }
+                }
+            }
+            _ => {}
+        }
+        Ok(None)
+    }
+
+    /// Points register `a`, holding `v`, at its slot's object now: a zone
+    /// move the `Replace` frame finished left a new incarnation (CR 400.7).
+    fn follow<G: EmitStore + ?Sized>(&mut self, g: &mut G, a: Arg, v: u32) {
+        if v < SEAT_LIMIT {
+            return;
+        }
+        let o = ObjRef::from_u32(v);
+        let now = g
+            .regions()
+            .slots
+            .get(o.slot as usize)
+            .map(|s| s.incarnation);
+        if let Some(now) = now.filter(|&n| n != o.incarnation) {
+            let new = ObjRef {
+                slot: o.slot,
+                incarnation: now,
+            };
+            self.set(a, new.to_u32());
+        }
+    }
+
     // ------------------------------------------------ op helpers
 
     /// W3-11: a zone op whose object operand is a register leaves the new
@@ -1182,9 +1281,23 @@ impl<'w> Exec<'w> {
         };
         self.need_flush(pc)?;
         let before = Self::damage_measure(g, to);
+        // Kept across a suspension of the result batch (04-frame-resolve `aux`).
+        self.aux = before.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32 as u32;
         self.stage(row, pc)?;
         self.flush::<J, L, G>(g, d, log, pc)?;
-        let dealt = Self::damage_measure(g, to) - before;
+        self.dealt(g, src, to, pc)
+    }
+
+    /// `DamageDealt` (CR 120.4) of what the result changed since the
+    /// measure kept in `aux`.
+    fn dealt<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        src: u32,
+        to: u32,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let dealt = Self::damage_measure(g, to) - i64::from(self.aux as i32);
         if dealt > 0 {
             // A seat recipient is its index (CR 120.9, 903.10a read it).
             let ev = Event::new(K::DamageDealt, 0)
