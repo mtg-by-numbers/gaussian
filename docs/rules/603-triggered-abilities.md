@@ -1,0 +1,97 @@
+# CR 603 Handling Triggered Abilities
+
+Triggered abilities are `trig_index` entries probed by `emit` (before the write
+for look-back kinds, after it otherwise), collected in the store's pending area,
+and put on the stack by `gx-core::control::trigger` in APNAP order when a
+player would get priority. Mechanism: [triggered abilities](../hld/08-triggers.md);
+the idle point that places them: [state-based actions](../hld/09-sba.md).
+Terms: [glossary](../glossary.md).
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 603 | Group title | none | `definition` | none |
+| 603.1 | Trigger condition and effect; "when", "whenever", "at" | `gx-front::ogram` to `gx-ir::ability` trigger | `front` | follows |
+| 603.1a | Target or condition limits written after the effect | `gx-compile::filter` folded into the trigger's filters | `compile` | unknown: not audited |
+| 603.1b | Several trigger conditions; "all" or "each" references | `gx-compile::routine` one entry per condition, shared routine | `compile` | unknown: not found |
+| 603.2 | An ability triggers when its event or state matches | `gx-core::trigger` probe | `index` | partial: a silent per-line fire cap |
+| 603.2a | Triggers ignore casting timing | `gx-core::trigger` probe has no timing gate | `index` | follows |
+| 603.2b | "At the beginning of" a step or phase | `gx-view::trig_index` step-begin buckets | `index` | follows |
+| 603.2c | Once per occurrence; "one or more" batches fire once | `gx-core::trigger` batch flag and batch id | `index` | follows |
+| 603.2d | An ability that triggers additional times | `gx-core::trigger` repeat count from `ce` | `index` | follows |
+| 603.2e | "Becomes" triggers fire only on the change | `gx-core::event` status-change events only on a real change | `event` | follows |
+| 603.2f | Hidden objects do not trigger unless revealed | `gx-core::trigger` probe skips entries whose source was never public | `check` | unknown: no gate found |
+| 603.2g | Prevented or replaced events do not trigger | `gx-core::trigger` probes run on written events only | `index` | follows |
+| 603.2h | "Do this only once each turn" | `gx-view::trig_index` `last_turn` stamp | `index` | partial: reserved at queue |
+| 603.3 | Put on the stack the next time a player would get priority | `gx-core::control::trigger` | `frame` | follows |
+| 603.3a | Controller is the source's controller when it triggered | `gx-core::trigger` pending controller | `index` | partial: post-change controller |
+| 603.3b | APNAP placement, each player orders their own | `gx-core::control::trigger` with the `TriggerOrder` frame | `frame` | partial: no SBA recheck between rounds |
+| 603.3c | Modes chosen as it is put on the stack | `gx-core::control::cast` mode stage | `frame` | follows |
+| 603.3d | The rest is like casting; no legal target removes it | `gx-core::control::cast` target stage | `frame` | follows |
+| 603.4 | Intervening "if": checked at trigger and at resolution | `gx-core::trigger` condition at probe; `control::resolve` recheck | `check` | follows |
+| 603.5 | Optional effects: the choice is made at resolution | `gx-core::control::resolve` may choice | `decision` | follows |
+| 603.6 | Zone-change triggers | `gx-view::trig_index` zone-move buckets by destination | `index` | follows |
+| 603.6a | Enters-the-battlefield triggers | `gx-view::trig_index` to-battlefield bucket, after write | `index` | partial: batch entries timing |
+| 603.6b | Characteristic effects apply as it enters | `gx-view::chars` refreshed before the after-write probe | `view` | follows |
+| 603.6c | Leaves-the-battlefield triggers | `gx-view::trig_index` look-back flag | `index` | follows |
+| 603.6d | "Enters with" and "as enters" are static, not triggers | `gx-compile::keyword` to replacement entries | `compile` | follows |
+| 603.6e | Aura triggers on the enchanted permanent leaving | `gx-view::trig_index` look-back entry with the attached-to filter | `index` | unknown |
+| 603.7 | Delayed triggered abilities | `gx-core::exec` `DELAY` op | `op` | follows |
+| 603.7a | Created during resolution only | `gx-core::exec` `DELAY` op legal only in routines that resolve | `op` | follows |
+| 603.7b | Triggers once unless it has a stated duration | `gx-view::trig_index` once flag | `index` | follows |
+| 603.7c | Still affects the object across characteristic changes | `gx-core::store` ObjRef incarnation | `table` | partial: new-object check on some bodies |
+| 603.7d | A spell's delayed trigger: source the spell, its controller | `gx-core::exec` `DELAY` copies source and controller | `op` | follows |
+| 603.7e | An ability's delayed trigger: same source and controller | `gx-core::exec` `DELAY` copies source and controller | `op` | follows |
+| 603.7f | Created by a static's replacement: controller of the static | `gx-core::replace` `DELAY` inside a replacement routine | `op` | unknown: not verified |
+| 603.7g | Created by a static allowing an action: that player | `gx-core::exec` `DELAY` with the acting seat | `op` | unknown: not audited |
+| 603.7h | Delayed trigger on the creating ability resolving | `gx-view::trig_index` resolve bucket with the ability's ObjRef | `index` | unknown: not traced |
+| 603.8 | State triggers: once, not again while on the stack | `gx-view::trig_index` state bucket, `on_stack` flag | `index` | follows |
+| 603.9 | Triggers on a player losing the game | `gx-view::trig_index` player-loses bucket | `index` | follows |
+| 603.10 | Normally the state after the event is checked | `gx-core::trigger` after-write probe | `index` | follows |
+| 603.10a | Leaving, sacrifice and similar triggers look back | `gx-core::trigger` look-back probe with LKI | `index` | partial: some modes only |
+| 603.10b | Phasing-out triggers look back | `gx-core::trigger` look-back probe | `index` | follows |
+| 603.10c | Becomes-unattached triggers look back | `gx-core::trigger` look-back probe | `index` | unknown: not verified |
+| 603.10d | Control-loss triggers look back | `gx-core::trigger` look-back probe | `index` | deviates: original controller unread |
+| 603.10e | Spell-countered triggers look back | `gx-core::trigger` look-back probe | `index` | not-impl: no countered mode |
+| 603.10f | Player-loses triggers look back | `gx-core::trigger` look-back probe | `index` | follows |
+| 603.10g | Planeswalking-away triggers look back | `gx-core::trigger` look-back probe | `index` | follows |
+| 603.11 | A static ability linked to triggered abilities | `gx-compile::routine` link id shared by the pair | `compile` | unknown: not audited |
+| 603.12 | Reflexive triggered abilities | `gx-core::exec` `REFLEX` op appends to the pending area | `op` | partial: granted bodies inline |
+| 603.12a | A reflexive trigger fires once per resolution | `gx-core::exec` `REFLEX` op guarded per resolution | `op` | unknown: not traced |
+
+## How the reference engines do it
+
+```mermaid
+xychart-beta
+  title "CR 603: rule ids (of 48) each engine's source names"
+  x-axis ["gorge rows", "phase.rs cites", "XMage cites", "Forge cites"]
+  y-axis "rule ids" 0 --> 48
+  bar [47, 38, 20, 7]
+```
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`checkTriggersNow`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/trigger_match.go#L1037), [`putTriggersOnStack`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/trigger_queue.go#L101) | follows 27, partial 8, deviates 1, not-impl 1, unknown 10 | Coverage rows; look-back walks an observer over a pre-departure copy of the game. 603.10d deviates; 603.10e unimplemented. |
+| Forge | [`TriggerHandler.canRunTrigger`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/trigger/TriggerHandler.java#L384), [`MagicStack.addAllTriggeredAbilitiesToStack`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/zone/MagicStack.java#L825) | 603.3b correct; 603.8 correct; others not established | Players taken in turn order from the active player each order their own triggers. An `Always` (state) trigger already on the stack does not trigger again. |
+| XMage | [`TriggeredAbilities.checkTrigger`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/TriggeredAbilities.java#L220), [`TriggeredAbilityImpl`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/TriggeredAbilityImpl.java#L260) | 603.4 correct; 603.3b correct; 603.10a partial | The intervening "if" is checked at trigger and at resolution. Leaves-the-battlefield triggers read the battlefield LKI for controller and face-down status; other look-back kinds are per-ability code. |
+| phase.rs | [`candidates_for_event`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/trigger_index.rs#L1215) | not established beyond the index | The index is sound by over-approximation; its comment records a stale-entry defect contained only on the trigger path. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Board wipe with a "whenever another creature dies" creature among the dead | 603.10a, 603.6c |
+| AP and NAP both with two upkeep triggers | 603.3b |
+| Intervening "if" false at resolution | 603.4 |
+| Delayed "return it at end step" after the object blinked | 603.7c |
+| State trigger with a condition that stays true | 603.8 |
+| "Do this only once each turn" with two events in a turn | 603.2h |
+| Trigger whose only targets became illegal | 603.3d |
+| Reflexive "when you do" after an optional payment | 603.12, 603.12a |
+| Control-loss trigger read with the original controller | 603.10d |
+
+## Glossary additions
+
+- **`DELAY` op**, **`REFLEX` op**: the routine ops that create a delayed entry
+  (CR 603.7) and append a reflexive trigger (CR 603.12).

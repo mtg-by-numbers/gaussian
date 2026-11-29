@@ -19,7 +19,7 @@ IDX = json.load(open(os.path.join(ROOT, ".spike/index.json")))
 ORDER, P = IDX["order"], IDX["pins"]
 POS = {r: i for i, r in enumerate(ORDER)}
 TOK = re.compile(r"\d{3}(?:\.\d+[a-z]?)?")
-SCOPE = re.compile(r"\b(companion|PyTorch|private (?:repo|module|work)|training (?:loop|data|run)s?)\b", re.I)
+SCOPE = re.compile(r"\b(private companion|PyTorch|private (?:repo|module|work)|training (?:loop|data|run)s?)\b", re.I)
 
 
 def ids_in(cell):

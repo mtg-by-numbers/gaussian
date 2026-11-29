@@ -1,0 +1,92 @@
+# CR 705 Flipping a Coin and CR 706 Rolling a Die
+
+Coin flips and die rolls are ops (`FLIP`, `ROLL`) that draw from the seeded
+stream in `gx-core::rng` and emit `CoinFlipped` and `DieRolled` events. Effects
+that change a roll or a flip are replacement entries on those events, ordered
+by the roller exactly as CR 616.1 orders other replacements; results tables
+compile to a branch in the routine. Mechanisms:
+[events, journal and determinism](../hld/03-events-journal.md),
+[replacement and prevention](../hld/07-replacement.md). Terms: [glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+flowchart LR
+  R["ROLL op<br/>(kind dN, count)"] --> G[gx-core::rng<br/>seeded stream]
+  G --> N[natural result per die]
+  N --> P{repl_index<br/>DieRoll bucket}
+  P -- empty --> E[emit DieRolled<br/>natural and final result]
+  P -- entries --> F["Replace frame: roller orders modifiers (706.2b),<br/>pays optional costs (706.2a),<br/>or ignores the roll (706.6)"]
+  F --> E
+  E --> T[routine branch on the results table<br/>706.3]
+  E --> X[trig_index: whenever you roll]
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `RNG` | yes | `FLIP`, `ROLL` advance it |
+| `STORED_ROLLS` (per object, 706.8) | yes, by routines that read stored results | `DieStored`, `DieRerolled` |
+| `REPL_INDEX` | yes, DieRoll and CoinFlip buckets | no |
+
+Cost per transition: one rng draw per die or coin, one probe per event. No
+allocation: stored results are a fixed four-entry array on the object record.
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 705 | Group title | none | `definition` | none |
+| 705.1 | A coin flip is a two-sided random object | `gx-core::rng` `FLIP` op | `op` | follows: seeded stream |
+| 705.2 | Effects that care only about heads or tails | `gx-compile::routine` branch on the flip result | `compile` | follows |
+| 705.3 | An effect states a flip's result or its winner | `gx-core::replace` instead routine on `CoinFlipped` | `index` | follows |
+| 706 | Group title | none | `definition` | none |
+| 706.1 | The effect names the die and how many | `gx-core::exec` `ROLL` operands | `op` | follows |
+| 706.1a | "N-sided die" and "dN" | `gx-ir::value` die kind | `front` | follows |
+| 706.1b | An agreed alternate method is allowed | `gx-core::rng` the seeded stream is the method | `op` | follows |
+| 706.2 | The natural result and modified result | `gx-core::event` `DieRolled` carries both | `event` | follows |
+| 706.2a | Optional modifiers and their costs | `gx-core::control::replace` optional entry with a cost | `decision` | unknown |
+| 706.2b | The roller orders several modifiers | `gx-core::control::replace` decider is the roller | `decision` | unknown |
+| 706.3 | Results tables | `gx-compile::routine` branch on the final result | `compile` | partial: results tables only |
+| 706.3a | Striations and their ranges | `gx-compile::routine` range table | `compile` | partial |
+| 706.3b | The roll, its modifiers and the table are one ability | `gx-compile::routine` one routine | `compile` | partial |
+| 706.3c | "Roll again" uses the same kind and number of dice | `gx-compile::routine` loop back to `ROLL` | `compile` | partial |
+| 706.4 | Rolls with no results table | `gx-compile::routine` result register read by the routine | `compile` | follows |
+| 706.5 | Celebr-8000: two dice with an added effect on a match | `gx-compile::routine` card-specific branch | `compile` | unknown |
+| 706.6 | An ignored roll never happened | `gx-core::control::replace` instead routine drops `DieRolled` | `frame` | partial: drops results |
+| 706.7 | Planechase: the planar die | `gx-core::exec` `ROLL` planar kind | `out-of-scope` | n/a |
+| 706.8 | Storing die results on a permanent | `gx-core::store` `STORED_ROLLS` on the object | `table` | unknown |
+| 706.8a | What storing means | `gx-core::event` `DieStored` | `event` | unknown |
+| 706.8b | Rerolling stored results | `gx-core::event` `DieRerolled` | `event` | unknown |
+| 706.8c | Linked abilities that refer to stored results | `gx-compile::routine` link id | `compile` | unknown |
+
+## How the reference engines do it
+
+```mermaid
+xychart-beta
+  title "CR 705 and 706: rule ids (of 23) each engine's source names"
+  x-axis ["gorge rows", "phase.rs cites", "XMage cites", "Forge cites"]
+  y-axis "rule ids" 0 --> 23
+  bar [21, 10, 3, 1]
+```
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`crcoverage/700-additional-rules.md`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/crcoverage/700-additional-rules.md), [`dice.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/effects/dice.go) | follows 8, partial 5, unknown 7, n/a 1 | Coin flips on a seeded stream follow; modifier ordering (706.2a, 706.2b) and stored results (706.8) are not traced. |
+| Forge | one citation | not established | No code read for this group. |
+| XMage | three citations | not established | No code read for this group. |
+| phase.rs | ten citations | not established | No behaviour read for this doc. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Two roll modifiers: the roller picks the order | 706.2b |
+| An optional +1 modifier with a mana cost: declined, natural result used | 706.2a |
+| "Roll again" from a results table rolls the same dice | 706.3c |
+| An ignored roll: no "whenever you roll" trigger | 706.6 |
+| A flip replaced by "flip two, ignore one" | 705.3, 706.6 |
+| The same seed and actions produce the same flips | 705.1 |
+
+## Glossary additions
+
+- **`FLIP` op**, **`ROLL` op**: the rng-backed ops for CR 705 and 706.
