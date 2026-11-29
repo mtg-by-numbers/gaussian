@@ -108,15 +108,20 @@ pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             e.controller(),
         )
     });
-    // CR 702.16b: protection from a quality the source has.
-    if prot & colours & 0x1f != 0 {
-        return Ok(false);
-    }
-    // CR 702.18a: shroud, by anyone; 702.11a: hexproof, by an opponent
-    // (every other seat is one in a free-for-all game, 102.3), against the
-    // layer-2 controller (D12; REVIEW F17).
-    if k & chars::kw::SHROUD != 0 || (k & chars::kw::HEXPROOF != 0 && by != lc) {
-        return Ok(false);
+    // CR 113.6: a card's static abilities work only on the battlefield, so
+    // shroud, hexproof and protection guard only a permanent (AUDIT-w5
+    // W5-11): a card in a graveyard with shroud is a legal target.
+    if z == zone::battlefield(n) {
+        // CR 702.16b: protection from a quality the source has.
+        if prot & colours & 0x1f != 0 {
+            return Ok(false);
+        }
+        // CR 702.18a: shroud, by anyone; 702.11a: hexproof, by an opponent
+        // (every other seat is one in a free-for-all game, 102.3), against
+        // the layer-2 controller (D12; REVIEW F17).
+        if k & chars::kw::SHROUD != 0 || (k & chars::kw::HEXPROOF != 0 && by != lc) {
+            return Ok(false);
+        }
     }
     // CR 702.6a, 115.1: "you control" names the source's controller, the
     // layer-2 one (613.1b).

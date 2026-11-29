@@ -235,6 +235,11 @@ pub fn get(v: &View<'_>, slot: usize) -> Option<ChEntry> {
     (slot < v.s).then(|| entry_at(v.chars, slot))
 }
 
+/// The entry a 48-byte copy holds (an LKI record's `chars_copy`, D17).
+pub fn from_bytes(b: &[u8]) -> ChEntry {
+    entry_at(b, 0)
+}
+
 /// Toughness after layer 7 (CR 613.4; 704.5f, 704.5g read it).
 pub fn toughness(v: &View<'_>, slot: usize) -> Option<i16> {
     get(v, slot).map(|e| e.toughness)

@@ -44,6 +44,10 @@ pub mod pc {
     pub const DEAL: u16 = 1;
     /// Pop.
     pub const POP: u16 = 2;
+    /// Snapshot the first-strike rows (CR 510.4), after the combatant
+    /// check: a check that waits in a `Replace` frame resumes here, so the
+    /// snapshot is never skipped (REVIEW-main-c078104 F13).
+    pub const SNAP: u16 = 3;
 }
 
 /// `step` operand: the first-strike combat damage step (CR 510.4).
@@ -74,11 +78,16 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Flow, StepError> {
     match f.pc {
         pc::ASSIGN => {
-            cx.set_pc(f.at, pc::DEAL)?;
+            cx.set_pc(f.at, pc::SNAP)?;
             // 506.4: a combatant that is no longer one leaves first (F7).
             if super::check(cx, f.at)? == Proposed::Suspended {
                 return Ok(Flow::Continue);
             }
+            cx.set_pc(f.at, pc::DEAL)?;
+            snapshot(cx, f)?;
+        }
+        pc::SNAP => {
+            cx.set_pc(f.at, pc::DEAL)?;
             snapshot(cx, f)?;
         }
         pc::DEAL => {

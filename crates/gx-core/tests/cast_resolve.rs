@@ -43,6 +43,10 @@ struct Book {
     n: usize,
     targets: &'static [Target],
     timing: Timing,
+    /// The face's card types (02-signature bits); 0 is a typeless spell.
+    types: u16,
+    /// The face's keywords (`chars::kw` bits).
+    keywords: u64,
 }
 
 impl Book {
@@ -54,6 +58,8 @@ impl Book {
             n,
             targets,
             timing: Timing::Instant,
+            types: 0,
+            keywords: 0,
         }
     }
     fn spell(&self) -> Spell<'_> {
@@ -73,7 +79,14 @@ impl Book {
 
 impl Program for Book {
     fn face(&self, _: u16, _: u8) -> Face {
-        Face::default()
+        // A 1/1 when a creature, so no state-based action moves it (704.5f).
+        Face {
+            types: self.types,
+            keywords: self.keywords,
+            power: 1,
+            toughness: 1,
+            ..Face::default()
+        }
     }
     fn statics(&self, _: u16, _: u8) -> &[Static] {
         &[]
@@ -299,6 +312,54 @@ fn an_illegal_target_means_no_resolution() {
     );
     assert_eq!(s.zone, zone::graveyard(3));
     assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 608.2b: a permanent spell whose every target is illegal does not
+/// resolve; it goes to its owner's graveyard, never onto the battlefield
+/// (608.3 only for a resolving one). A creature spell (02-signature bit 3)
+/// and an enchantment spell with a target (bit 5, an Aura's shape) alike
+/// (REVIEW-main-c078104 F1).
+#[test]
+fn a_permanent_spell_with_no_legal_target_goes_to_the_graveyard() {
+    for types in [1u16 << 3, 1 << 5] {
+        let mut book = Book::new("DESTROY r0\nRET", &PERMANENT);
+        book.types = types;
+        let mut w = World::new(book);
+        let perm = w.with(|cx| {
+            let r = cx.g.regions();
+            let s = zone::segment(r.order, r.zones, r.index, zone::library(3))[0];
+            let inc = r.slots[s as usize].incarnation;
+            let o = ObjRef {
+                slot: s,
+                incarnation: inc,
+            };
+            let b = cx.batch().unwrap();
+            let to = pack_dest(zone::battlefield(4), Pos::Top);
+            cx.emit_with(&Event::zone_move(b, o.to_u32(), to, Cause::Effect), &[])
+                .unwrap()
+        });
+        let d = w.until_cast();
+        let caster = d.seat;
+        let t = decision(w.apply(&d, 1));
+        let p = decision(w.apply(&t, 0));
+        let spell = w.with(|cx| {
+            let r = cx.g.regions();
+            zone::segment(r.order, r.zones, r.index, zone::stack(4))[0]
+        });
+        w.with(|cx| {
+            let b = cx.batch().unwrap();
+            let to = pack_dest(zone::graveyard(3), Pos::Top);
+            cx.emit_with(&Event::zone_move(b, perm.to_u32(), to, Cause::Effect), &[])
+                .unwrap()
+        });
+        let mut o = Outcome::Decision(p);
+        for _ in 0..4 {
+            o = w.apply(&decision(o), 0);
+        }
+        assert_eq!(w.stack_len(), 0, "types {types:#x}");
+        let s = &w.g.slots[spell as usize];
+        assert_eq!(s.zone, zone::graveyard(caster as usize), "types {types:#x}");
+    }
 }
 
 /// A failed payment rolls back byte-equal (CR 601.2, 734; D6): with an empty
@@ -577,4 +638,50 @@ fn cast_target_answer_is_checked() {
         assert_eq!(r, Err(gx_core::control::StepError::OutOfRange), "{a}");
     }
     assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 113.6, 702.18a, 702.11a, 702.16b (AUDIT-w5 W5-11): shroud, hexproof
+/// and protection work only on the battlefield. A creature card with all
+/// three in a graveyard is a legal target for a spell that targets a card
+/// in a graveyard, by any seat; on the battlefield it is not.
+#[test]
+fn shroud_and_hexproof_work_only_on_the_battlefield() {
+    use gx_view::chars::kw;
+    let mut book = Book::new("RET", &[]);
+    book.types = 1 << 3;
+    book.keywords = kw::SHROUD | kw::HEXPROOF;
+    let mut w = World::new(book);
+    const IN_GRAVEYARD: Target = Target {
+        zones: 1 << 3,
+        types: 0,
+        players: false,
+        filter: gx_prog::filter::Filter::ANY,
+    };
+    let armed = gx_alloc::check::arm();
+    let (yard, field) = w.with(|cx| {
+        let mut moved = [0u32; 2];
+        for (i, to) in [zone::graveyard(3), zone::battlefield(4)]
+            .into_iter()
+            .enumerate()
+        {
+            let r = cx.g.regions();
+            let s = zone::segment(r.order, r.zones, r.index, zone::library(3))[0];
+            let o = ObjRef {
+                slot: s,
+                incarnation: r.slots[s as usize].incarnation,
+            };
+            let b = cx.batch().unwrap();
+            let d = pack_dest(to, Pos::Top);
+            moved[i] = cx
+                .emit_with(&Event::zone_move(b, o.to_u32(), d, Cause::Effect), &[])
+                .unwrap()
+                .to_u32();
+        }
+        let yard = gx_core::target::legal(cx, &IN_GRAVEYARD, moved[0], 0, 0).unwrap();
+        let field = gx_core::target::legal(cx, &PERMANENT[0], moved[1], 0, 0).unwrap();
+        (yard, field)
+    });
+    assert_eq!(armed.disarm(), 0);
+    assert!(yard, "a card in a graveyard has no shroud or hexproof");
+    assert!(!field, "a permanent does");
 }

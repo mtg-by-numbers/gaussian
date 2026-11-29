@@ -43,6 +43,7 @@ macro_rules! layout {
                     counter_spill: &self.counter_spill,
                     rng: &self.header.rng,
                     next_ts: self.header.next_ts,
+                    lki: &self.lki,
                 }
             }
         }

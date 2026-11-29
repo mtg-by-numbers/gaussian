@@ -188,19 +188,13 @@ fn resolve_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.set(at + PASSES, 1, 0)?;
     cx.set(at + FLAGS, 1, 0)?;
     let k = {
-        let ability =
-            cx.g.regions()
-                .slots
-                .get(top.slot as usize)
-                .map(|s| s.stack_ability);
         let prog = cx.env.derive.prog;
-        // A spell's routine or an activated ability's effect, as the
-        // `Resolve` frame finds it (REVIEW-main-1b83484 F16).
-        ability
-            .and_then(|r| {
-                prog.spell_by_routine(r)
-                    .or_else(|| prog.ability_by_routine(r).map(|a| a.effect))
-            })
+        // The routine the `Resolve` frame runs, found the same way
+        // (REVIEW-main-1b83484 F16, REVIEW-main-c078104 F2).
+        cx.g.regions()
+            .slots
+            .get(top.slot as usize)
+            .and_then(|s| super::resolve::effect_of(prog, s))
             .map_or(0, |s| usize::from(s.regs >> 4))
     };
     let mut body = [0u8; FrameResolve::SIZE - H];

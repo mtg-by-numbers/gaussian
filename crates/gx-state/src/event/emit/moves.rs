@@ -357,6 +357,8 @@ impl<B: MarkOps> Regions<'_, B> {
         // CR 602.2 vs 603.3: the stack object says which kind of ability it is.
         if ev.flags() & crate::event::push_ability::ACTIVATED_FLAG != 0 {
             sl.cast_flags = crate::event::push_ability::ACTIVATED;
+        } else if ev.flags() & crate::event::push_ability::PROGRAM_FLAG != 0 {
+            sl.cast_flags = crate::event::push_ability::PROGRAM;
         }
         // A sourceless ability (an inherent triggered ability, `b` 0) keeps
         // a source that is never live, so the stack can tell it from a spell.
@@ -401,8 +403,12 @@ impl<B: MarkOps> Regions<'_, B> {
         // journalled before the move and written after it (all or nothing).
         let release = self.release_save(si, ev.batch)?;
         let mark = self.mark_save(src, ability, false, ev.batch)?;
+        // A triggered ability's LKI references leave with it (D17).
+        let lki = self.ability_lki(si);
+        self.ability_lki_save(lki, ev.batch)?;
         self.parts()
             .move_slot(si as u16, stack, zone::NONE, Pos::Top)?;
+        self.ability_lki_put(lki);
         self.release_put(si, release);
         self.mark_put(mark, src, ability, false);
         Ok((

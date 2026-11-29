@@ -110,6 +110,17 @@ pub mod push_ability {
     pub const ACTIVATED_FLAG: u8 = 1;
     /// The stack object's `cast_flags` bit for an activated ability.
     pub const ACTIVATED: u16 = 1 << 15;
+    /// The event's `flags` bit: the pushed object is a triggered ability
+    /// compiled from card text (08 "Compiled triggered abilities"): its
+    /// `stack_ability` is a routine id, not a stub's ability index.
+    pub const PROGRAM_FLAG: u8 = 2;
+    /// The stack object's `cast_flags` bit for a compiled triggered ability.
+    pub const PROGRAM: u16 = 1 << 14;
+    /// On a triggered ability object, the `cast_flags` bits that hold its
+    /// source's LKI row + 1 (0 none); `cast_x` holds the subject's row + 1.
+    /// `TriggerPut` hands the pending row's references to the object and
+    /// `PopStack` releases them (D17, CR 608.2h).
+    pub const LKI_MASK: u16 = 0x1FFF;
 }
 
 /// Seat counter ids: `AddCounters` and `RemoveCounters` on a seat (`seat` set,

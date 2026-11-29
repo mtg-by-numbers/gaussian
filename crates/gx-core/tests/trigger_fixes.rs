@@ -366,3 +366,131 @@ fn trigger_lki_of_a_ceased_source_keeps_its_owner() {
     assert_eq!(lki.old, watcher.to_u32());
     assert_eq!(lki.owner(), 2, "the owner as the source last existed");
 }
+
+/// A program whose spell table, ability table and trigger table all answer
+/// routine 0, with different register counts so a test can tell them apart.
+struct Collide;
+
+impl Program for Collide {
+    fn face(&self, _: u16, _: u8) -> Face {
+        Face::default()
+    }
+    fn statics(&self, _: u16, _: u8) -> &[Static] {
+        &[]
+    }
+    fn part(&self, _: u16, _: u8) -> Option<Part> {
+        None
+    }
+    fn spell_by_routine(&self, r: u16) -> Option<gx_prog::spell::Spell<'_>> {
+        (r == 0).then_some(gx_prog::spell::Spell {
+            regs: 1,
+            ..gx_prog::spell::Spell::EMPTY
+        })
+    }
+    fn trigger_by_routine(&self, r: u16) -> Option<gx_prog::spell::Trigger<'_>> {
+        (r == 0).then_some(gx_prog::spell::Trigger {
+            on: gx_prog::spell::On::Draw,
+            seat: gx_prog::spell::seat::ANY,
+            this: gx_prog::spell::this::ANY,
+            filter: gx_prog::filter::Filter::ANY,
+            effect: gx_prog::spell::Spell {
+                regs: 3,
+                ..gx_prog::spell::Spell::EMPTY
+            },
+        })
+    }
+}
+
+/// REVIEW-main-c078104 F2 (CR 603.3, 608.2): a stub's triggered ability
+/// (index 0 on its source) never resolves as the spell whose routine id is
+/// 0; a compiled one (its `PROGRAM` bit) resolves with its row's effect;
+/// a spell with its spell routine.
+#[test]
+fn a_stack_object_resolves_with_its_own_kinds_routine() {
+    use gx_core::control::resolve::effect_of;
+    use gx_state::event::push_ability::PROGRAM;
+    use gx_state::store::d01_store_identity_zones::Slot;
+    let stub = Slot {
+        stack_source: 0x0001_0005,
+        stack_ability: 0,
+        ..Slot::ZERO
+    };
+    let compiled = Slot {
+        cast_flags: PROGRAM,
+        ..stub
+    };
+    let spell = Slot {
+        stack_source: 0,
+        ..stub
+    };
+    let armed = gx_alloc::check::arm();
+    let r = [&stub, &compiled, &spell].map(|s| effect_of(&Collide, s).map(|x| x.regs));
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(r, [None, Some(3), Some(1)]);
+}
+
+/// REVIEW-main-c078104 F14 (D17, CR 113.7a, 608.2h): a look-back trigger
+/// whose token source ceased in the same batch is put on the stack, the
+/// ability object taking the source's freed slot. The LKI rows stay held
+/// by the stack object (not freed at the put), the ability resolves with
+/// its source's definition read from the LKI (each opponent of seat 2
+/// loses 1), and the rows are freed when it leaves the stack.
+#[test]
+fn trigger_lki_is_held_by_the_stack_object_until_it_leaves() {
+    let mut w = world(&PROG);
+    let watcher = w.create(2, stub::DEATH_WATCH);
+    let victim = w.create(2, 1);
+    let cease = Event::zone_move(
+        0,
+        watcher.to_u32(),
+        pack_dest(zone::NONE, Pos::Top),
+        Cause::Cease,
+    );
+    w.act(&[destroy(victim, 2), cease]);
+    let p = w.g.pending[w.used()[0]];
+    let armed = gx_alloc::check::arm();
+    w.place();
+    assert_eq!(w.stack().len(), 1);
+    let top = w.top();
+    for row in [p.source_lki, p.subject_lki] {
+        assert_eq!(
+            w.g.lki_free[row as usize / 32] & (1 << (row % 32)),
+            0,
+            "LKI row {row} is held while the ability is on the stack"
+        );
+    }
+    let mut pcx = PullCx::new(&PROG, &mut *w.x);
+    let r = trigger::resolve::<NoJournal, (), St>(&mut w.g, &mut w.d, &mut (), &mut pcx, top);
+    assert_eq!(armed.disarm(), 0);
+    assert!(r.is_ok(), "{r:?}");
+    let life: Vec<i32> = w.g.seats[..4].iter().map(|s| s.life).collect();
+    assert_eq!(
+        life,
+        vec![19, 19, 20, 19],
+        "the source's definition, by LKI"
+    );
+    assert!(w.stack().is_empty());
+    assert_eq!(
+        w.g.lki_free,
+        St::EMPTY.lki_free,
+        "every LKI row is free again"
+    );
+}
+
+/// REVIEW-main-c078104 F28: an event amount past `u16::MAX` saturates in the
+/// pending row's `amount` (08-pending.toml, 2 bytes) rather than wrapping
+/// to a small number (65,536 damage is not 0).
+#[test]
+fn trigger_record_amount_saturates() {
+    let e = TrigEntry::ZERO;
+    let x = Match::default();
+    let dmg = Event::new(K::DamageDealt, 0).with_a(7).with_c(0x1_0000);
+    let gain = Event::new(K::GainLife, 0).with_seat(0).with_b(70_000);
+    let armed = gx_alloc::check::arm();
+    let (a, b) = (
+        trigger::record(&e, &dmg, 0, &x).amount,
+        trigger::record(&e, &gain, 0, &x).amount,
+    );
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!((a, b), (u16::MAX, u16::MAX));
+}

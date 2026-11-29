@@ -87,32 +87,16 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if fl & flag::LEAVING != 0 {
         return done(cx);
     }
-    let (si, routine, ability) = {
+    let prog = cx.env.derive.prog;
+    let (si, found, ability) = {
         let r = cx.g.regions();
         match gx_state::store::resolve(r.slots, o)
             .and_then(|si| r.slots.get(si as usize).map(|s| (si, s)))
         {
-            Some((si, s)) => (
-                Some(si as usize),
-                Some(s.stack_ability),
-                s.stack_source != 0,
-            ),
+            Some((si, s)) => (Some(si as usize), effect_of(prog, s), s.stack_source != 0),
             None => (None, None, false),
         }
     };
-    let prog = cx.env.derive.prog;
-    // A spell's routine, an activated ability's effect (CR 602.2, 608.2),
-    // or a compiled triggered ability's (CR 603.3, 608.2): its stack object
-    // names the effect routine. A stub trigger has none and resolves below.
-    let found = routine.and_then(|r| {
-        prog.spell_by_routine(r)
-            .or_else(|| prog.ability_by_routine(r).map(|a| a.effect))
-            .or_else(|| {
-                (ability && r & gx_view::trig_index::ABILITY_RECORD == 0)
-                    .then(|| prog.trigger_by_routine(r).map(|t| t.effect))
-                    .flatten()
-            })
-    });
     let Some(spell) = found else {
         return stub(cx, f, o, ability, fl);
     };
@@ -169,7 +153,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, BUDGET);
     let (regs, last, iter, aux) = (ex.regs, ex.pc.saturating_sub(1), ex.iter, ex.aux);
     match r {
-        Ok(_) => finish(cx, f, o, spell.targets.len().min(8)),
+        Ok(_) => finish(cx, f, o, spell.targets.len().min(8), false),
         Err(ExecError::Suspended { pc, .. }) => {
             suspend(cx, f, &regs, pc, [u64::from(iter), u64::from(aux)])
         }
@@ -182,6 +166,30 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             Ok(Flow::Continue)
         }
         Err(_) => Err(StepError::Exec(last)),
+    }
+}
+
+/// The routine a stack object resolves with, chosen by the object's kind
+/// so a routine id never reaches another kind's table (CR 608.2;
+/// REVIEW-main-c078104 F2): a spell (no source) its spell routine, an
+/// activated ability (its `ACTIVATED` bit, CR 602.2) its effect, a compiled
+/// triggered ability (its `PROGRAM` bit, CR 603.3) its row's effect. A
+/// stub's triggered ability, whose `stack_ability` is an index into its
+/// source's stub list, has none and resolves through `trigger::resolve`.
+pub fn effect_of<'p>(
+    prog: &'p dyn gx_view::derive::Program,
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+) -> Option<gx_prog::spell::Spell<'p>> {
+    use gx_state::event::push_ability::{ACTIVATED, PROGRAM};
+    let r = s.stack_ability;
+    if s.stack_source == 0 {
+        prog.spell_by_routine(r)
+    } else if s.cast_flags & ACTIVATED != 0 {
+        prog.ability_by_routine(r).map(|a| a.effect)
+    } else if s.cast_flags & PROGRAM != 0 && r & gx_view::trig_index::ABILITY_RECORD == 0 {
+        prog.trigger_by_routine(r).map(|t| t.effect)
+    } else {
+        None
     }
 }
 
@@ -204,8 +212,13 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // `ACTIVATED` bit) has none: its `stack_ability` is a routine id, not a
     // trigger index (REVIEW-main-1b83484 F9).
     let triggered = ability && !si.is_some_and(|si| activated(cx.g, si));
+    // The condition reads `chars` now, not as last pulled (F28); only a
+    // triggered ability pays the pull.
+    if triggered {
+        cx.pull(gx_view::derive::ViewId::Chars)?;
+    }
     if triggered && !si.is_some_and(|si| crate::trigger::still_holds(&*cx.g, &*cx.d, si)) {
-        return finish(cx, f, o, spell.targets.len().min(8)).map(Some);
+        return finish(cx, f, o, spell.targets.len().min(8), true).map(Some);
     }
     let n = spell.targets.len().min(8);
     let t = cast::targets_of(cx.g, o, n);
@@ -227,8 +240,10 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     init_tail(cx, f, spell.regs)?;
     cx.set(at + FLAGS, 1, u64::from(fl | flag::RECHECKED))?;
+    // 608.2b: no target legal, it does not resolve: a spell, permanent or
+    // not, goes to its owner's graveyard (REVIEW-main-c078104 F1).
     if n > 0 && live == 0 {
-        return finish(cx, f, o, n).map(Some);
+        return finish(cx, f, o, n, true).map(Some);
     }
     Ok(None)
 }
@@ -272,7 +287,7 @@ fn stub<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Flow, StepError> {
     use crate::trigger::Resolved;
     if fl & flag::PROPOSED != 0 {
-        return finish(cx, f, o, 0);
+        return finish(cx, f, o, 0, false);
     }
     if !ability {
         return done(cx);
@@ -345,11 +360,14 @@ fn suspend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// graveyard (an ability leaves by `PopStack`) through `act` (D4, F8), pops
 /// the frame and gives the active player priority (117.3b). A leave that
 /// waits on a replacement choice sets [`flag::LEAVING`] and keeps the frame.
+/// `removed`: the object did not resolve (608.2b, 603.4), so a permanent
+/// spell goes to the graveyard too, never to [`destination`].
 fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,
     n: usize,
+    removed: bool,
 ) -> Result<Flow, StepError> {
     let (si, has_run, ability, owner) = {
         let r = cx.g.regions();
@@ -367,7 +385,7 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let live = si.is_some();
     let dead = cx.read(f.at as usize + DEAD, 1) as u8;
-    let (dest, host) = match si.filter(|_| !ability) {
+    let (dest, host) = match si.filter(|_| !ability && !removed) {
         Some(si) => destination(cx, si, owner, n, dead)?,
         None => (zone::graveyard(owner as usize), None),
     };

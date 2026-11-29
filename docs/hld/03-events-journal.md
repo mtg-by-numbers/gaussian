@@ -228,7 +228,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 28 | mana | `EmptyPool` | seat | `POOL` | 500.4 |
 | 29 | stack | `PushSpell` | a obj, b routine, seat controller (none for the owner) | MOVE | cast (601.2a); copy of a spell (707.10) |
 | 30 | stack | `PushAbility` | seat controller, a new obj (a free slot), b source, c ability ordinal, flags activated 1 (602; sets the object's `cast_flags` bit 15), else triggered (603.3) | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `TIMESTAMP`, `ACT_LOG`, `KNOWN`, `CONTROLLER`, `CONTROL` | activate (602), trigger put (603.3) |
-| 31 | stack | `PopStack` | a ability obj, cause `Resolve` or `Counter` | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `PENDING`, `KNOWN`, `CONTROLLER`, `TIMESTAMP`, `CONTROL` | an ability leaves the stack; a spell leaves by `ZoneMove` |
+| 31 | stack | `PopStack` | a ability obj, cause `Resolve` or `Counter` | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `PENDING`, `KNOWN`, `CONTROLLER`, `TIMESTAMP`, `CONTROL`, `LKI` | an ability leaves the stack and releases the LKI rows it held (D17); a spell leaves by `ZoneMove` |
 | 32 | stack | `CastCommitted` | a obj, cause cast zone | `CAST_TALLY` | 601.2i, 602.2b; commander tax count (903.8); `CommanderCast`, `BecameTarget` |
 | 33 | choice | `ChoiceMade` | a the chosen action code (the fold ignores it), b the 4-byte word written, c its frame-byte offset (the register; for a choice with no register, the posing frame's header bytes 4 to 8, so b keeps that frame's pc and below); clears the pending flag | `CONTROL` | vote (701.38), choose |
 | 34 | choice | `SetDecision` | a seat, answerer, decision kind, decision flags (one byte each), b posing frame offset (low 16) and action count (high 16); sets the pending flag | `CONTROL` | the decision `step()` returns ([04](04-control-stack.md)) |
@@ -251,7 +251,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 51 | effect | `DelayedAdd` | c delayed record | `DELAYED`, `LKI` | 603.7 |
 | 52 | effect | `DelayedEnd` | c delayed record | `DELAYED`, `LKI` | 603.7c |
 | 53 | effect | `TriggerPend` | c pending record | `PENDING`, `LKI` | 603.2 |
-| 54 | effect | `TriggerPut` | c pending record, cause put or drop | `PENDING`, `LKI` | 603.3; drop is 800.4d and 725.1a (ending the turn removes pending triggers) |
+| 54 | effect | `TriggerPut` | a the new stack object (put; it takes the row's LKI references, D17; 0 releases them), c pending record, cause put or drop | `PENDING`, `LKI`, `STACK` | 603.3; drop is 800.4d and 725.1a (ending the turn removes pending triggers) |
 | 55 | effect | `LinkSet` | a source, c linked-ability record | `LINK` | 607 |
 | 56 | effect | `LinkClear` | c linked-ability record | `LINK` | 607 |
 | 57 | random | `Chance` | a bound, b value (0 to bound - 1; die natural result = value + 1), cause purpose: coin, die, pick, planar, seating, reroll; flags source | `RNG` | flip a coin (705), roll a die (706), random choice; `CoinFlipped`, `DieRolled`, `DieRerolled`, `RandomChosen` |
