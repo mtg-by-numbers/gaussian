@@ -236,6 +236,39 @@ them alike, and both export the same blob. Where the order was a decision
 (613.7m), the blob carries the chosen order ([D15](00-decisions.md)) as
 distinct timestamps.
 
+```mermaid
+flowchart LR
+  P["step 1<br/>position in library,<br/>graveyard, stack"] --> K0["step 2<br/>key0: the record alone,<br/>plus a mark per pool row"]
+  K0 --> R1["round 1"] --> R2["round 2"] --> R3["round 3"] --> R4["round 4"]
+  E[("edges: attached, stack source,<br/>targets, triggers, shields,<br/>effects, attacks, LKI")]:::data -. "both directions" .-> R1 & R2 & R3 & R4
+  R4 --> RK["step 4<br/>ranks by (timestamp, key)"]
+  RK --> SO["step 5<br/>sort by (free, zone,<br/>position, key, rank)"]
+  SO --> RW["step 6<br/>rewrite references,<br/>timestamps to ranks"]:::key
+```
+
+Built (#94): `gx-blob::canon::n4::canon(src, work, out)` (and `n8`) copies
+the store into the caller's `out`, rewrites every reference there to CIx and
+every timestamp to its rank, and returns a `Canonical` order; encoding `out`
+through it (`Canonical::encode`) gives the canonical blob. A round adds to
+each key a sum of mixed neighbour keys, a multiset hash, so no neighbour list
+is sorted; a store with no edge runs no round, any other runs four. Keys are
+`u64` hashes (the crate's `mix`), not dense `u16` colours: densifying would
+cost a sort per round. Ranks cover objects, effects, keyword counters and
+stickers, start at 1, and `next_ts` follows the last. Slots below the
+high-water mark sort first (free ones after live ones, keyed by incarnation
+and the stale references that name them); never-used slots keep their
+places. Unordered zone segments are rewritten in CIx order. Measured: about
+580,000 instructions for 400 objects at four seats (Callgrind, optimised
+build, differenced over run counts), against the 200,000 above: 147,000 is
+the copy of the store into `out`, about 250,000 the keys and rounds (each
+`mix` folds a word byte by byte), the rest edges, sorts and the rewrite.
+Writing the blob straight from the source through the permutation would
+drop the copy; a one-multiply word hash would cut the keys by more than half. Not yet: an L1 store (frames or an
+open undo mark) is refused, since frame payloads and undo records carry
+slot references; pool row order (pending, `ce`, LKI, counter spill and the
+others) is still the engine's; incarnations are not renumbered; `choices`
+values are opaque.
+
 **Intents between sync points (D22).**
 
 ```mermaid
@@ -304,17 +337,31 @@ the game, as for an unsupported card.
   the free map's, that the level is L1 exactly when frames or a mark are
   carried, that no card table is announced (none is built yet), and that
   every slot past the high-water mark is a never-used one. The order hook
-  accepts only the identity until `canon` lands: an order that permutes
-  slots without rewriting every stored reference (`ObjRef`s, slot indexes
-  in attachments, zone orders and counter cells, undo records' slot
-  targets) would describe another game, so `canon` brings the order and
-  the rewrite together. The header record's note on `hash` predates this
+  accepts the identity, or `canon`'s order for the one store `canon`
+  rewrote (`ObjectOrder::rewritten` compares the slot array's address): an
+  order that permutes slots without rewriting every stored reference
+  (`ObjRef`s, slot indexes in attachments, zone orders and counter cells)
+  would describe another game, so `canon` brings the order and the rewrite
+  together. The header record's note on `hash` predates this
   and still reads "over every section".
 
 - **Diff** (in `gx-blob::diff`): align sections by tag; align objects by a stable
   key (zone, owner, card key, position in ordered zones, else key0) and pair the
   rest greedily by fewest differing facets; print one line per differing facet:
   `COUNTERS battlefield/seat1/<card key>#0 (+1/+1): 2 vs 1 [gaussian, xmage]`.
+
+  Built (#94): `gx-blob::diff::diff(layout, a, b, labels, work, out)` writes
+  lines such as `COUNTERS battlefield/seat1/card42#0 (counters_0): 2 vs 1
+  [left, right]`, naming the slot field that differs; the card key is
+  `card<id>` until a blob carries a card table. Facets are those of
+  `docs/hld/spec/facets.toml`. References inside slot records compare
+  through the object alignment, so a CIx shifted by another object's change
+  is no difference; the free map, zone order and zone headers are covered by
+  the objects' zones and positions; every other section compares by bytes
+  and gives one line naming its facet and first differing byte (pool
+  sections are not yet aligned by row). A line that does not fit the
+  buffer is counted, never written in part. It allocates nothing: the
+  alignment lives in the caller's work buffer.
 
 - **Redact** to seat s (in `gx-blob::redact`): for every object in a hidden zone
   or face down whose `known_to` lacks s, replace card, face and chosen values
@@ -336,9 +383,10 @@ the game, as for an unsupported card.
   copiable values (`base`), commander marker and subgame origin are cleared.
   A mark section's saved bytes are zeroed in a seat blob (record headers
   stay): a record can hold a hidden card's prior identity, and a seat view
-  is never rolled back. The library count with known positions and the re-canonicalisation wait on
-  `canon`: until then the slot order is the identity, so the seat blob still
-  carries slot indexes. The seat view is computed on demand, not kept as a
+  is never rolled back. The library count with known positions and the re-canonicalisation are
+  not built: `canon` works on a store, and a seat blob needs it over blob
+  bytes (or a store decoded from the redacted blob), so the seat blob still
+  carries the source's CIx. The seat view is computed on demand, not kept as a
   derived view (`seat_view::pull` stays not built).
 
 - **Random results** use 03's `ChanceSource` (in `gx-state::rng`): `Rng` in a
