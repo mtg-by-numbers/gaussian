@@ -1,0 +1,30 @@
+# Two creatures die in one batch with a watcher that triggers whenever
+# another creature its controller controls dies; the watcher dies too and
+# still sees the other one through the state before the batch.
+scenario another-creature-dies-looks-back
+cites 603.10a 603.2
+source cr-rule 603.10a
+seats 2
+format duel
+tag trigger zone
+def "Kinwatch Heron" creature 1/1 ability "Stub Own Death Watch"
+def "Marsh Vole" creature 2/2 ability "Stub Vanilla"
+
+[setup]
+card p1 battlefield "Kinwatch Heron" as @watch
+card p1 battlefield "Marsh Vole" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @watch @bear
+
+[expect]
+stale @watch
+stale @bear
+count p1 graveyard 2
+events ZoneMove 2
+events TriggerPend 1
+decision p1 priority main1

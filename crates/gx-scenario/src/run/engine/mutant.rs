@@ -7,7 +7,14 @@
 //!
 //! A mutation edits the action's operands or setup before `exec` or
 //! `control` runs, or the store after it, outside `emit`: the wrong engine
-//! is a test fixture, never a game.
+//! is a test fixture, never a game. The rule-family mutations of `rules`
+//! (603, 704, 601, the priority checks of 500 to 514) emulate a wrong
+//! engine the same way: a fact hidden from one decision verb and restored
+//! after it, a card table read wrongly, or the turn left in another step.
+
+mod rules;
+
+pub(super) use rules::Hidden;
 
 use super::{Game, Layout, refused};
 use crate::dsl::{Seat, TapeEntry, Verb};
@@ -59,11 +66,50 @@ pub enum Mutation {
     OneReplacementOnly,
     /// A replacement choice takes another candidate than the one chosen (CR 616.1, 616.1e).
     ReplaceChoiceIgnored,
+    /// No card is a triggered-ability source: nothing is observed (CR 603.2, 603.6c).
+    NoTriggers,
+    /// A "one or more" trigger triggers once per object (CR 603.2c).
+    BatchTriggerPerObject,
+    /// An op over several objects emits one batch per object, so a leaving
+    /// watcher no longer looks back at the others (CR 603.10a).
+    BatchSplit,
+    /// State-based actions never see a life total of 0 or less (CR 704.2, 704.5a).
+    SbaSkipped,
+    /// One state-based action per check, not all of them at once (CR 704.3).
+    SbaOneAtATime,
+    /// Lethal damage is ignored (CR 704.5g).
+    LethalIgnored,
+    /// Deathtouch damage is ignored (CR 704.5h).
+    DeathtouchIgnored,
+    /// A creature's toughness reads at least 1 (CR 704.5f).
+    ToughnessFloor,
+    /// No card is legendary: the legend rule is skipped (CR 704.5j).
+    NoLegendRule,
+    /// No card is a planeswalker: 0 loyalty is ignored (CR 704.5i).
+    NoLoyaltyCheck,
+    /// A token outside the battlefield stays (CR 704.5d).
+    TokensStay,
+    /// -1/-1 counters are a kind the checks do not read (CR 704.5q).
+    CountersKept,
+    /// A cast pays nothing: the pool is given back (CR 601.2h).
+    FreeCast,
+    /// The untap step gives priority (CR 502.4, 500.3).
+    PriorityInUntap,
+    /// The cleanup step gives priority (CR 514.3).
+    PriorityInCleanup,
+    /// The upkeep gives no priority: the turn goes on to the draw step (CR 503.1).
+    UpkeepWithoutPriority,
+    /// A concession changes nothing (CR 104.3a).
+    ConcedeIgnored,
+    /// A target choice takes another candidate than the one chosen (CR 601.2c).
+    TargetIgnored,
+    /// A resolved spell goes to exile, not its owner's graveyard (CR 608.2n).
+    SpellExiled,
 }
 
 impl Mutation {
     /// Every wrong engine, with the CR ids whose scenarios must fail on it.
-    pub const ALL: [(Mutation, &'static [&'static str]); 16] = [
+    pub const ALL: [(Mutation, &'static [&'static str]); 35] = [
         (Mutation::LifeUnchanged, &["119.3"]),
         (Mutation::SetLifeSilent, &["119.5"]),
         (Mutation::DrawFromBottom, &["121.1"]),
@@ -85,6 +131,25 @@ impl Mutation {
         ),
         (Mutation::OneReplacementOnly, &["616.2"]),
         (Mutation::ReplaceChoiceIgnored, &["616.1", "616.1e"]),
+        (Mutation::NoTriggers, &["603.2", "603.6c"]),
+        (Mutation::BatchTriggerPerObject, &["603.2c"]),
+        (Mutation::BatchSplit, &["603.10a"]),
+        (Mutation::SbaSkipped, &["704.2", "704.5a"]),
+        (Mutation::SbaOneAtATime, &["704.3"]),
+        (Mutation::LethalIgnored, &["704.5g"]),
+        (Mutation::DeathtouchIgnored, &["704.5h"]),
+        (Mutation::ToughnessFloor, &["704.5f"]),
+        (Mutation::NoLegendRule, &["704.5j"]),
+        (Mutation::NoLoyaltyCheck, &["704.5i"]),
+        (Mutation::TokensStay, &["704.5d"]),
+        (Mutation::CountersKept, &["704.5q"]),
+        (Mutation::FreeCast, &["601.2h"]),
+        (Mutation::PriorityInUntap, &["502.4", "500.3"]),
+        (Mutation::PriorityInCleanup, &["514.3"]),
+        (Mutation::UpkeepWithoutPriority, &["503.1"]),
+        (Mutation::ConcedeIgnored, &["104.3a"]),
+        (Mutation::TargetIgnored, &["601.2c"]),
+        (Mutation::SpellExiled, &["608.2n"]),
     ];
 }
 
@@ -96,6 +161,10 @@ pub(super) struct Before {
     library: Vec<u16>,
     /// The action was a decision verb (`control`), not an `op`.
     decided: bool,
+    /// Facts hidden from this verb, restored after it.
+    hidden: Hidden,
+    /// Turns begun before the action.
+    turns: u32,
 }
 
 /// The kind and seat of a seat-owned zone (library, hand, graveyard).
@@ -123,7 +192,7 @@ fn owned_zone(k: ZoneKind, seat: usize) -> u8 {
 impl<G: Layout> Game<G> {
     /// The stub id a card name keeps, as the mutation allows (07's stubs).
     pub(super) fn stub_id(&mut self, name: &str) -> Option<u16> {
-        let id = stub::by_name(name)?;
+        let id = self.trig_stub(stub::by_name(name)?)?;
         let first = match self.mutation {
             Mutation::NoReplacements => return None,
             Mutation::OneReplacementOnly => {
@@ -178,13 +247,23 @@ impl<G: Layout> Game<G> {
 
     /// A decision verb the mutation answers itself: `Some` when it did.
     pub(super) fn mutate_decide(&self, verb: Verb) -> Option<u32> {
-        (self.mutation == Mutation::PassIgnored && verb == Verb::Pass).then_some(1)
+        let ignored = match self.mutation {
+            Mutation::PassIgnored => verb == Verb::Pass,
+            Mutation::ConcedeIgnored => verb == Verb::Concede,
+            _ => false,
+        };
+        ignored.then_some(1)
     }
 
     /// The legal index answered for the chosen `index` of `count` at a
     /// replacement choice (CR 616.1).
-    pub(super) fn mutate_choice(&self, index: u32, count: u32) -> u32 {
-        if self.mutation == Mutation::ReplaceChoiceIgnored && count > 1 {
+    pub(super) fn mutate_choice(&self, index: u32, count: u32, target: bool) -> u32 {
+        let m = if target {
+            Mutation::TargetIgnored
+        } else {
+            Mutation::ReplaceChoiceIgnored
+        };
+        if self.mutation == m && count > 1 {
             (index + 1) % count
         } else {
             index
@@ -204,18 +283,29 @@ impl<G: Layout> Game<G> {
         } else {
             Vec::new()
         };
+        let decided = code.is_none();
+        let hidden = if decided {
+            self.hide()
+        } else {
+            Hidden::default()
+        };
+        let turns = self.log.of(gx_state::event::EventKind::TurnBegin as u8);
         let r = self.g.regions();
         Some(Before {
             slots: r.slots.to_vec(),
             lives: r.seats.iter().map(|s| s.life).collect(),
             library,
-            decided: code.is_none(),
+            decided,
+            hidden,
+            turns,
         })
     }
 
     /// Breaks the store after an action.
     pub(super) fn after(&mut self, b: Option<Before>) -> Result<(), Refusal> {
         let Some(b) = b else { return Ok(()) };
+        self.unhide(&b.hidden);
+        self.turn_mutation(b.turns);
         match self.mutation {
             Mutation::LifeUnchanged if !b.decided => {
                 for (s, l) in self.g.regions().seats.iter_mut().zip(&b.lives) {
@@ -239,6 +329,7 @@ impl<G: Layout> Game<G> {
                 }
             }
             Mutation::UntapEverySeat if b.decided => self.untap_all(&b),
+            Mutation::SpellExiled if b.decided => self.exile_resolved(&b)?,
             _ => {}
         }
         Ok(())
@@ -315,6 +406,27 @@ impl<G: Layout> Game<G> {
             if fk == from && tk == to {
                 r.parts()
                     .move_slot(i as u16, z, old.zone, Pos::Top)
+                    .map_err(|e| refused(format!("{e:?}")))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Every card that went from the stack to a graveyard goes on to exile.
+    fn exile_resolved(&mut self, b: &Before) -> Result<(), Refusal> {
+        let n = self.n();
+        for (i, old) in b.slots.iter().enumerate() {
+            let mut r = self.g.regions();
+            let Some(z) = r.slots.get(i).map(|s| s.zone) else {
+                continue;
+            };
+            let to_gy = matches!(
+                owned(z, self.seats as usize),
+                Some((ZoneKind::Graveyard, _))
+            );
+            if old.zone == zone::stack(n) && to_gy {
+                r.parts()
+                    .move_slot(i as u16, z, zone::exile(n), Pos::Top)
                     .map_err(|e| refused(format!("{e:?}")))?;
             }
         }

@@ -1,0 +1,32 @@
+# The only target of a spell leaves the battlefield while the spell is on
+# the stack: at resolution the target is illegal, the spell does nothing
+# and goes to the graveyard; the exiled card stays in exile.
+scenario illegal-target-no-effect
+cites 608.2b
+source cr-rule 608.2b
+seats 2
+format duel
+tag cast
+def "Bog Snare" instant cost {B} target creature does "DESTROY r0; RET"
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p1 hand "Bog Snare" as @snare
+card p2 battlefield "Marsh Vole" as @vole
+mana p1 {B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @snare target @vole
+p1 op EXILE @vole
+p1 pass
+p2 pass
+
+[expect]
+zone @snare graveyard
+zone @vole exile
+count p2 graveyard 0
+decision p1 priority main1

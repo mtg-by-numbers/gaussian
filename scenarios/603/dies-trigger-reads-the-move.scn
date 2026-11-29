@@ -1,0 +1,34 @@
+# A "whenever a creature dies" watcher does not trigger on a creature that
+# is exiled, and a dying creature does trigger it.
+scenario dies-trigger-reads-the-move
+cites 603.6c 603.2
+source cr-rule 603.6c
+seats 2
+format duel
+tag trigger zone
+def "Gravewatch Heron" creature 1/1 ability "Stub Death Watch"
+def "Marsh Vole" creature 2/2 ability "Stub Vanilla"
+def "Reed Vole" creature 2/2
+
+[setup]
+card p1 battlefield "Gravewatch Heron"
+card p2 battlefield "Marsh Vole" as @bear
+card p2 battlefield "Reed Vole" as @gone
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op EXILE @gone
+
+[expect]
+count p2 exile 1
+events TriggerPend 0
+
+[actions]
+p1 op DESTROY @bear
+
+[expect]
+count p2 graveyard 1
+events TriggerPend 1

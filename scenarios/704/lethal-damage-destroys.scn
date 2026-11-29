@@ -1,0 +1,26 @@
+# A creature with damage at least its toughness is destroyed at the next check; one with less stays, its damage still marked.
+scenario lethal-damage-destroys
+cites 704.5g
+source cr-rule 704.5g
+seats 2
+format duel
+tag sba
+def "Marsh Vole" creature 2/2
+def "Oak Vole" creature 2/3
+
+[setup]
+card p2 battlefield "Marsh Vole" as @v damage 2
+card p2 battlefield "Oak Vole" as @oak damage 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+zone @v graveyard
+zone @oak battlefield
+damage @oak 2
+decision p2 priority main1

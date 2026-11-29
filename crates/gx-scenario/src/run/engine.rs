@@ -16,24 +16,29 @@
 //! - `observe` reads facts from the store (`observe.rs`).
 //!
 //! Each setup card gets its own card id, so a handle finds its card after any
-//! move or shuffle; no card definitions are loaded yet. Verbs other than `op`,
-//! and ops `exec` does not run, are [`Refusal::NotImpl`].
+//! move or shuffle; the scenario's `def` lines are the engine's `Program`
+//! ([`program::ScenarioProgram`]), bound to card ids as cards are created.
+//! An `op` naming several objects runs as one event batch. Verbs `control`
+//! has no frame for, and ops `exec` does not run, are [`Refusal::NotImpl`].
 
 mod control;
 mod counts;
 mod mutant;
 mod observe;
+mod ops;
+mod program;
 mod tape;
 
 pub use counts::Counts;
 pub use mutant::Mutation;
+pub use program::ScenarioProgram;
 pub use tape::ScenarioTape;
 
 use super::{Engine, Observed, Refusal};
 use crate::dsl::{self, Action, Arg, Expect, Flag, Lined, Scenario, Setup, TapeEntry, Verb, Zone};
 use gx_core::exec::{Context, Exec, ExecError, Routine, Work, zone_code};
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::op::{self as gop, Arg as OpArg, Instr, Opcode, Slot};
+use gx_prog::op::{self as gop, Instr, Opcode};
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::event::{
     DerivedRegions, EmitDerived, EmitStore, Event, EventKind, Regions, counter, emit, verify,
@@ -42,7 +47,7 @@ use gx_state::journal::Full;
 use gx_state::store::d01_store_identity_zones::Slot as StoreSlot;
 use gx_state::store::{self, ObjRef, n4, n8};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
-use gx_view::derive::{NoProgram, PullCx};
+use gx_view::derive::PullCx;
 use std::collections::BTreeMap;
 use tape::Rec;
 
@@ -107,6 +112,10 @@ pub struct Game<G: Layout> {
     /// A `start game` scenario: until turn 1 begins, `control::game` deals
     /// and mulligans, and a shuffle may be any seat's (F23).
     dealing: bool,
+    /// The scenario's card table.
+    prog: ScenarioProgram,
+    /// The stub ability each table row names, if any.
+    abilities: Vec<Option<String>>,
 }
 
 /// A refusal: the scenario fails at that line.
@@ -191,7 +200,7 @@ impl<G: Layout> Game<G> {
         })
     }
 
-    fn emit(&mut self, ev: Event) -> Result<ObjRef, Refusal> {
+    pub(super) fn emit(&mut self, ev: Event) -> Result<ObjRef, Refusal> {
         let armed = gx_alloc::check::arm();
         let r = emit::<Full, Counts, G>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]);
         let allocs = armed.disarm();
@@ -248,10 +257,17 @@ impl<G: Layout> Game<G> {
         // finds its abilities; two copies of one stub then share an id, so a
         // handle follows its card by slot first (`follow`). Every other card
         // gets its own id below the reserved range.
-        let card = match self.stub_id(name) {
+        let row = self.prog.def_of(name);
+        let ability = row
+            .and_then(|r| self.abilities.get(r).cloned().flatten())
+            .unwrap_or_else(|| name.to_string());
+        let card = match self.stub_id(&ability) {
             Some(id) => id,
             None => self.next_card()?,
         };
+        if let Some(r) = row {
+            self.prog.bind(card, r).map_err(refused)?;
+        }
         let slot = {
             let r = self.g.regions();
             (0..r.slots.len()).find(|&i| zone::bit(r.free, i))
@@ -274,11 +290,22 @@ impl<G: Layout> Game<G> {
         Ok(id)
     }
 
-    fn new(sc: &Scenario, mutation: Mutation) -> Self {
+    fn new(sc: &Scenario, mutation: Mutation, prog: ScenarioProgram) -> Self {
+        // Object counter kinds the checks read (gx-view sba_cand::counter);
+        // `CountersKept` files -1/-1 under a kind they do not read.
+        use gx_view::sba_cand::counter as obj;
+        let minus = if mutation == Mutation::CountersKept {
+            9
+        } else {
+            obj::MINUS_ONE
+        };
         let counters = [
             ("poison", counter::POISON),
             ("rad", counter::RAD),
             ("energy", counter::ENERGY),
+            ("+1/+1", obj::PLUS_ONE),
+            ("-1/-1", minus),
+            ("loyalty", obj::LOYALTY),
         ];
         Game {
             g: G::fresh(),
@@ -294,13 +321,20 @@ impl<G: Layout> Game<G> {
             payload: vec![0u16; 1024].into_boxed_slice(),
             mutation,
             dealing: false,
+            prog,
+            abilities: sc.defs.iter().map(|d| d.item.ability.clone()).collect(),
         }
     }
 
     /// Builds the game; a refusal carries the line of the setup statement
     /// that caused it, 0 for the header (16 "The run loop"; REVIEW-228 F5).
     fn setup(sc: &Scenario, mutation: Mutation) -> Result<Self, Lined<Refusal>> {
-        let mut gm = Self::new(sc, mutation);
+        let defs: Vec<&dsl::Def> = sc.defs.iter().map(|d| &d.item).collect();
+        let prog = ScenarioProgram::new(&defs, mutation).map_err(|(i, e)| {
+            let line = sc.defs.get(i).map_or(0, |d| d.line);
+            at(line)(refused(e))
+        })?;
+        let mut gm = Self::new(sc, mutation, prog);
         gm.tape.skip_shuffles = mutation == Mutation::ShuffleSkipped;
         for st in &sc.setup {
             if let Setup::Tape(t) = &st.item {
@@ -378,6 +412,7 @@ impl<G: Layout> Game<G> {
                     Ok(())
                 }
                 Setup::Tape(_) => Ok(()),
+                Setup::Mana(s, m) => self.add_mana(s.0, m),
             };
             r.map_err(at(st.line))?;
         }
@@ -485,6 +520,12 @@ impl<G: Layout> Game<G> {
                 Flag::Sick => self.write_slot(si, |s| s.status |= status::SICK),
                 Flag::FaceDown => self.write_slot(si, |s| s.status |= status::FACE_DOWN),
                 Flag::Controller(c) => self.write_slot(si, |s| s.set_controller(c.0)),
+                Flag::Damage(n) => {
+                    let n = u16::try_from(*n).map_err(|_| refused("damage past u16"))?;
+                    self.write_slot(si, |s| s.damage = n);
+                }
+                Flag::Deathtouched => self.write_slot(si, |s| s.status |= status::DEATHTOUCHED),
+                Flag::Token => self.write_slot(si, |s| s.status |= status::TOKEN),
             }
         }
         Ok(())
@@ -527,83 +568,6 @@ impl<G: Layout> Game<G> {
         }
     }
 
-    /// One operand of an `op` action for `slot`: an immediate, or a register value.
-    fn operand<'a>(
-        &mut self,
-        name: &str,
-        slot: Slot,
-        args: &mut std::iter::Peekable<impl Iterator<Item = &'a Arg>>,
-    ) -> Result<(OpArg, Option<u32>), Refusal> {
-        let bad = |what: &str, a: Option<&Arg>| refused(format!("{name}: {what} operand {a:?}"));
-        Ok(match slot {
-            Slot::None => (OpArg::None, None),
-            Slot::Dst => (OpArg::None, Some(0)),
-            Slot::Obj => match args.next() {
-                Some(Arg::Handle(h)) => (OpArg::None, Some(self.handle(h)?.to_u32())),
-                Some(Arg::Seat(s)) => (OpArg::None, Some(u32::from(s.0))),
-                other => return Err(bad("object or seat", other)),
-            },
-            Slot::Val => match args.next() {
-                Some(Arg::Handle(h)) => (OpArg::None, Some(self.handle(h)?.to_u32())),
-                Some(Arg::Seat(s)) => (OpArg::None, Some(u32::from(s.0))),
-                Some(Arg::Int(v)) => (OpArg::None, Some(int32(*v, name)? as u32)),
-                other => return Err(bad("value", other)),
-            },
-            Slot::Zone => match args.next() {
-                Some(Arg::Word(w)) => match dsl::Zone::parse(w) {
-                    Some(z) => (OpArg::Imm(gop::zone_operand(code_of(z), 0)), None),
-                    None => return Err(bad("zone", Some(&Arg::Word(w.clone())))),
-                },
-                other => return Err(bad("zone", other)),
-            },
-            // An optional cause word; without one, an effect's move (CR 400.6).
-            Slot::Cause => {
-                let cause = match args.peek() {
-                    Some(Arg::Word(w)) => parse_cause(w),
-                    _ => None,
-                };
-                if cause.is_some() {
-                    args.next();
-                }
-                (OpArg::Imm(cause.unwrap_or(Cause::Effect) as u16), None)
-            }
-            Slot::Counter => match args.next() {
-                Some(Arg::Word(w)) => (OpArg::Imm(u16::from(self.counter_id(w)?)), None),
-                other => return Err(bad("counter", other)),
-            },
-            other => {
-                return Err(not_impl(format!(
-                    "{name}: a {} operand needs a program table",
-                    other.name()
-                )));
-            }
-        })
-    }
-
-    /// The registers and operands of an `op` action: values are loaded into
-    /// the register of their position, ids are immediates (16 "Rule-level actions").
-    fn operands(&mut self, a: &Action, code: Opcode) -> Result<([u32; 8], [OpArg; 3]), Refusal> {
-        let name = code.name();
-        let mut regs = [0u32; 8];
-        let mut ops = [OpArg::None; 3];
-        let mut args = a.args.get(1..).unwrap_or(&[]).iter().peekable();
-        for (i, slot) in code.info().slots.iter().enumerate() {
-            let (arg, reg) = self.operand(name, *slot, &mut args)?;
-            ops[i] = arg;
-            if let Some(v) = reg {
-                regs[i] = v;
-                ops[i] = OpArg::Reg(i as u8);
-            }
-        }
-        match args.next() {
-            None => Ok((regs, ops)),
-            Some(Arg::Word(w)) if w == "may" => Err(not_impl(format!(
-                "{name} ... may: an optional action needs gx-core::control::choose"
-            ))),
-            Some(extra) => Err(refused(format!("{name}: extra operand {extra:?}"))),
-        }
-    }
-
     /// An `op` action as a one-op routine through `exec`.
     fn op(&mut self, a: &Action) -> Result<u32, Refusal> {
         let Some(Arg::Word(name)) = a.args.first() else {
@@ -611,6 +575,10 @@ impl<G: Layout> Game<G> {
         };
         let code =
             Opcode::from_name(name).ok_or_else(|| refused(format!("{name} is not an op")))?;
+        let objs = a.args.get(1..).unwrap_or(&[]);
+        if objs.len() > 1 && objs.iter().all(|x| matches!(x, Arg::Handle(_))) {
+            return self.batch_op(a, code, objs);
+        }
         let (regs, ops) = self.operands(a, code)?;
         let op = Instr::new(code, ops[0], ops[1], ops[2])
             .encode()
@@ -618,6 +586,9 @@ impl<G: Layout> Game<G> {
         if let Some(n) = self.mutate_op(code, &regs) {
             return Ok(n);
         }
+        // A replacement choice suspends the batch; a multi-batch op would
+        // lose its remaining batches until the engine restarts ops (W4-7).
+        let multi = code == Opcode::DealDamage || (code == Opcode::Draw && regs[1] > 1);
         // CR 701.24a: the only op that shuffles here is SHUFFLE, of its seat's library.
         self.tape.asker = (code == Opcode::Shuffle && regs[0] < 8).then_some(regs[0] as u8);
         let before = self.before(Some(code), &regs);
@@ -634,6 +605,9 @@ impl<G: Layout> Game<G> {
             // `Replace` frame `act` pushed, and the decision it poses is the
             // next verb's (`choose`, through control). The one-op routine
             // ends with that batch, so nothing is left to restart.
+            Err(ExecError::Suspended { .. }) if multi => Err(not_impl(format!(
+                "{name} suspended mid-op: restarting a multi-batch op needs gx-core (W4-7)"
+            ))),
             Err(ExecError::Suspended { .. }) => Ok(1),
             Err(e) => Err(refused(format!("{name}: {e:?}"))),
         }
@@ -655,7 +629,7 @@ impl<G: Layout> Game<G> {
             Work {
                 staged: &mut self.staged,
                 payload: &mut self.payload,
-                derive: PullCx::new(&NoProgram, &mut *self.walk),
+                derive: PullCx::new(&self.prog, &mut *self.walk),
             },
         );
         ex.regs.r = regs;
@@ -775,6 +749,17 @@ impl Engine for CoreEngine {
     }
     fn observe(&mut self, expect: &Expect) -> Observed {
         each!(self, g => g.observe(expect), Observed::Unknown)
+    }
+    fn open_decision(&mut self) -> Option<String> {
+        // With no frame on the stack (a written position no decision verb
+        // entered), nothing is open, and nothing is stepped.
+        let depth = each!(self, g => g.g.regions().control.depth, 0);
+        if depth == 0 {
+            return None;
+        }
+        let d = each!(self, g => g.pending().ok().flatten(), None)?;
+        (d.kind != gx_core::control::DecisionKind::Priority)
+            .then(|| format!("p{} {}", d.answerer + 1, observe::kind_name(d.kind)))
     }
 }
 

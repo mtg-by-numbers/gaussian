@@ -1,0 +1,29 @@
+# A creature with toughness 0 is put into its owner's graveyard at the next check.
+scenario zero-toughness-dies
+cites 704.5f
+source cr-rule 704.5f
+seats 2
+format duel
+tag sba
+def "Hollow Vole" creature 1/0
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p1 battlefield "Hollow Vole" as @h
+card p1 battlefield "Marsh Vole" as @v
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+toughness @h 0
+power @v 2
+
+[actions]
+p1 pass
+
+[expect]
+zone @h graveyard
+zone @v battlefield
+decision p2 priority main1

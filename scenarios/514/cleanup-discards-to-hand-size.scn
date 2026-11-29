@@ -37,3 +37,4 @@ zone @a graveyard
 zone @b graveyard
 events TurnBegin 1
 events StepBegin 3
+decision p2 priority upkeep

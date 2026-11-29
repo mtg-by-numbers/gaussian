@@ -2,7 +2,7 @@
 # draw step begins and the active seat draws one card as it begins. Each
 # pass moves priority to the next seat in turn order (four PriorityTo).
 scenario all-pass-empty-stack-ends-step
-cites 500.2 117.4 117.3d 504.1 503.1
+cites 500.2 117.4 117.3d 504.1
 source cr-rule 500.2
 seats 4
 format duel

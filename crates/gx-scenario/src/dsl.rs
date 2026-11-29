@@ -8,6 +8,9 @@
 //! carries its 1-based line number. Parsing is tooling: it allocates freely and
 //! never runs on an armed thread.
 
+mod def;
+
+pub use def::{Def, SUPERTYPES, TYPES, TargetKind};
 use std::collections::BTreeSet;
 use std::fmt;
 
@@ -173,6 +176,8 @@ pub enum Setup {
     Priority(Seat),
     /// A `tape` result in `[setup]`: queued before the engine's setup runs.
     Tape(TapeEntry),
+    /// `mana SEAT MANA`: units in the seat's pool, `{N}` as N colourless.
+    Mana(Seat, String),
 }
 
 /// A flag on a `card` statement.
@@ -185,6 +190,12 @@ pub enum Flag {
     Counter(String, u32),
     /// `controller SEAT`, when it differs from the owner.
     Controller(Seat),
+    /// `damage N`: damage marked on the permanent (CR 120.3).
+    Damage(u32),
+    /// `deathtouched`: dealt damage by a source with deathtouch (CR 704.5h).
+    Deathtouched,
+    /// `token`: the object is a token (CR 111.1).
+    Token,
 }
 
 /// An action at a decision: `SEAT VERB {ARG}`.
@@ -250,8 +261,13 @@ pub enum Expect {
     Live(String),
     /// `events KIND N`: events of this kind since the first action.
     Events(String, u32),
-    /// `decision SEAT KIND`: the pending decision.
-    Decision(Seat, String),
+    /// `decision SEAT KIND [STEP]`: the pending decision, its kind and,
+    /// when given, the step it is posed in.
+    Decision(Seat, String, Option<String>),
+    /// `decision none`: no decision is pending (the game is over).
+    NoDecision,
+    /// `pool SEAT N`: mana units in the seat's pool.
+    Pool(Seat, u32),
     Lost(Seat),
     Alive(Seat),
     Tapped(String),
@@ -293,6 +309,8 @@ pub struct Scenario {
     pub start: Start,
     pub budget: u32,
     pub tags: Vec<String>,
+    /// The card table: `def` lines, in file order.
+    pub defs: Vec<Lined<Def>>,
     pub setup: Vec<Lined<Setup>>,
     pub steps: Vec<Lined<Step>>,
 }
@@ -499,6 +517,7 @@ pub fn parse(text: &str) -> Result<Scenario, Problem> {
     let mut start = Start::Play;
     let mut budget = DEFAULT_BUDGET;
     let mut tags = Vec::new();
+    let mut defs = Vec::new();
     let mut setup = Vec::new();
     let mut steps = Vec::new();
     let mut section = Section::Header;
@@ -646,6 +665,10 @@ pub fn parse(text: &str) -> Result<Scenario, Problem> {
                             tags.push(t.to_string());
                         }
                     }
+                    "def" => defs.push(Lined {
+                        line,
+                        item: def::def(&mut c)?,
+                    }),
                     _ => return err(line, format!("unknown header keyword {kw:?}")),
                 }
                 c.end()?;
@@ -704,6 +727,7 @@ pub fn parse(text: &str) -> Result<Scenario, Problem> {
         start,
         budget,
         tags,
+        defs,
         setup,
         steps,
     })
@@ -740,6 +764,9 @@ fn setup_stmt(c: &mut Cur<'_>) -> Result<Setup, Problem> {
                         flags.push(Flag::Counter(k, c.uint("a counter number")?));
                     }
                     "controller" => flags.push(Flag::Controller(c.seat()?)),
+                    "damage" => flags.push(Flag::Damage(c.uint("damage")?)),
+                    "deathtouched" => flags.push(Flag::Deathtouched),
+                    "token" => flags.push(Flag::Token),
                     _ => return err(line, format!("unknown card flag {w:?}")),
                 }
             }
@@ -788,6 +815,14 @@ fn setup_stmt(c: &mut Cur<'_>) -> Result<Setup, Problem> {
             }
         }
         "priority" => Setup::Priority(c.seat()?),
+        "mana" => {
+            let s = c.seat()?;
+            let m = c.word("mana")?;
+            if !is_mana(m) {
+                return err(line, format!("bad mana {m:?}"));
+            }
+            Setup::Mana(s, m.to_string())
+        }
         _ => return err(line, format!("unknown setup keyword {kw:?}")),
     })
 }
@@ -962,7 +997,23 @@ fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
             }
             Expect::Events(k.to_string(), c.uint("an event count")?)
         }
-        "decision" => Expect::Decision(c.seat()?, c.word("a decision kind")?.to_string()),
+        "decision" if c.peek_word() == Some("none") => {
+            c.i += 1;
+            Expect::NoDecision
+        }
+        "decision" => {
+            let s = c.seat()?;
+            let k = c.word("a decision kind")?.to_string();
+            let step = match c.peek_word() {
+                Some(w) if STEPS.contains(&w) => {
+                    c.i += 1;
+                    Some(w.to_string())
+                }
+                _ => None,
+            };
+            Expect::Decision(s, k, step)
+        }
+        "pool" => Expect::Pool(c.seat()?, c.uint("mana units")?),
         "lost" => Expect::Lost(c.seat()?),
         "alive" => Expect::Alive(c.seat()?),
         "tapped" => Expect::Tapped(c.handle()?),

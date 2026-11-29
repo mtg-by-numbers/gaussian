@@ -1,0 +1,189 @@
+//! `gx-scenario::run::engine::ops`: an `op` over several objects as one
+//! event batch, and the scenario's mana pool (docs/hld/16-scenarios.md,
+//! Data: the verb shapes; `mana` setup and the `pool` expectation).
+
+use super::{Game, Layout, Mutation, code_of, int32, not_impl, parse_cause, program, refused};
+use crate::dsl::{self, Action, Arg, Verb};
+use crate::run::Refusal;
+use gx_core::exec::ExecError;
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::op::{self as gop, Arg as OpArg, Instr, Opcode, Slot};
+use gx_state::event::{Event, EventKind};
+use gx_state::zone::Cause;
+
+impl<G: Layout> Game<G> {
+    /// `op NAME @a @b ...`: the op once per object, all in one event batch
+    /// (03 "Event batches"); the batch-split mutation emits one per object.
+    pub(super) fn batch_op(
+        &mut self,
+        a: &Action,
+        code: Opcode,
+        objs: &[Arg],
+    ) -> Result<u32, Refusal> {
+        let name = code.name();
+        if objs.len() > 6 {
+            return Err(refused(format!("{name}: at most 6 objects in one batch")));
+        }
+        let split = self.mutation == Mutation::BatchSplit;
+        let mut regs = [0u32; 8];
+        let mut ops = vec![];
+        if !split {
+            ops.push(Instr::new(
+                Opcode::BatchOpen,
+                OpArg::None,
+                OpArg::None,
+                OpArg::None,
+            ));
+        }
+        for (k, h) in objs.iter().enumerate() {
+            let one = Action {
+                seat: a.seat,
+                verb: Verb::Op,
+                args: vec![Arg::Word(name.to_string()), h.clone()],
+            };
+            let (r, mut o) = self.operands(&one, code)?;
+            if o[1..].iter().any(|x| matches!(x, OpArg::Reg(_))) || o[0] != OpArg::Reg(0) {
+                return Err(not_impl(format!(
+                    "{name} over several objects: one object operand only"
+                )));
+            }
+            regs[k] = r[0];
+            o[0] = OpArg::Reg(k as u8);
+            ops.push(Instr::new(code, o[0], o[1], o[2]));
+        }
+        if !split {
+            ops.push(Instr::new(
+                Opcode::BatchClose,
+                OpArg::None,
+                OpArg::None,
+                OpArg::None,
+            ));
+        }
+        let mut enc = ops
+            .iter()
+            .map(|i| i.encode().map_err(|e| refused(format!("{name}: {e:?}"))))
+            .collect::<Result<Vec<Op>, Refusal>>()?;
+        enc.push(Op::ZERO);
+        let before = self.before(Some(code), &regs);
+        let r = self.exec(a.seat.0, regs, &enc);
+        self.after(before)?;
+        match r? {
+            Ok(()) | Err(ExecError::Suspended { .. }) => Ok(1),
+            Err(ExecError::Unsupported(op)) => Err(not_impl(format!(
+                "gx-core::exec does not run {} yet",
+                op.name()
+            ))),
+            Err(e) => Err(refused(format!("{name}: {e:?}"))),
+        }
+    }
+
+    /// `mana SEAT MANA`: one `AddMana` per type, `{N}` as N colourless
+    /// (CR 106.4: mana is added to a player's pool).
+    pub(super) fn add_mana(&mut self, seat: u8, m: &str) -> Result<(), Refusal> {
+        use gx_state::event::mana;
+        let p = program::pips(m, true).map_err(not_impl)?;
+        for (ty, &n) in p.iter().enumerate().take(mana::TYPES) {
+            if n == 0 {
+                continue;
+            }
+            let key = mana::key(0, ty as u8, mana::GENERIC);
+            let ev = Event::new(EventKind::AddMana, 0)
+                .with_seat(seat)
+                .with_c(mana::word(key, n));
+            self.emit(ev)?;
+        }
+        Ok(())
+    }
+
+    /// Mana units in `seat`'s pool.
+    pub(super) fn pool_units(&mut self, seat: usize) -> u32 {
+        use gx_state::event::mana;
+        let r = self.g.regions();
+        r.seats.get(seat).map_or(0, |s| {
+            (0..mana::CELLS)
+                .map(|i| u32::from(mana::count(mana::cell(&s.mana_pool, i))))
+                .sum()
+        })
+    }
+
+    /// One operand of an `op` action for `slot`: an immediate, or a register value.
+    fn operand<'a>(
+        &mut self,
+        name: &str,
+        slot: Slot,
+        args: &mut std::iter::Peekable<impl Iterator<Item = &'a Arg>>,
+    ) -> Result<(OpArg, Option<u32>), Refusal> {
+        let bad = |what: &str, a: Option<&Arg>| refused(format!("{name}: {what} operand {a:?}"));
+        Ok(match slot {
+            Slot::None => (OpArg::None, None),
+            Slot::Dst => (OpArg::None, Some(0)),
+            Slot::Obj => match args.next() {
+                Some(Arg::Handle(h)) => (OpArg::None, Some(self.handle(h)?.to_u32())),
+                Some(Arg::Seat(s)) => (OpArg::None, Some(u32::from(s.0))),
+                other => return Err(bad("object or seat", other)),
+            },
+            Slot::Val => match args.next() {
+                Some(Arg::Handle(h)) => (OpArg::None, Some(self.handle(h)?.to_u32())),
+                Some(Arg::Seat(s)) => (OpArg::None, Some(u32::from(s.0))),
+                Some(Arg::Int(v)) => (OpArg::None, Some(int32(*v, name)? as u32)),
+                other => return Err(bad("value", other)),
+            },
+            Slot::Zone => match args.next() {
+                Some(Arg::Word(w)) => match dsl::Zone::parse(w) {
+                    Some(z) => (OpArg::Imm(gop::zone_operand(code_of(z), 0)), None),
+                    None => return Err(bad("zone", Some(&Arg::Word(w.clone())))),
+                },
+                other => return Err(bad("zone", other)),
+            },
+            // An optional cause word; without one, an effect's move (CR 400.6).
+            Slot::Cause => {
+                let cause = match args.peek() {
+                    Some(Arg::Word(w)) => parse_cause(w),
+                    _ => None,
+                };
+                if cause.is_some() {
+                    args.next();
+                }
+                (OpArg::Imm(cause.unwrap_or(Cause::Effect) as u16), None)
+            }
+            Slot::Counter => match args.next() {
+                Some(Arg::Word(w)) => (OpArg::Imm(u16::from(self.counter_id(w)?)), None),
+                other => return Err(bad("counter", other)),
+            },
+            other => {
+                return Err(not_impl(format!(
+                    "{name}: a {} operand needs a program table",
+                    other.name()
+                )));
+            }
+        })
+    }
+
+    /// The registers and operands of an `op` action: values are loaded into
+    /// the register of their position, ids are immediates (16 "Rule-level actions").
+    pub(super) fn operands(
+        &mut self,
+        a: &Action,
+        code: Opcode,
+    ) -> Result<([u32; 8], [OpArg; 3]), Refusal> {
+        let name = code.name();
+        let mut regs = [0u32; 8];
+        let mut ops = [OpArg::None; 3];
+        let mut args = a.args.get(1..).unwrap_or(&[]).iter().peekable();
+        for (i, slot) in code.info().slots.iter().enumerate() {
+            let (arg, reg) = self.operand(name, *slot, &mut args)?;
+            ops[i] = arg;
+            if let Some(v) = reg {
+                regs[i] = v;
+                ops[i] = OpArg::Reg(i as u8);
+            }
+        }
+        match args.next() {
+            None => Ok((regs, ops)),
+            Some(Arg::Word(w)) if w == "may" => Err(not_impl(format!(
+                "{name} ... may: an optional action needs gx-core::control::choose"
+            ))),
+            Some(extra) => Err(refused(format!("{name}: extra operand {extra:?}"))),
+        }
+    }
+}
