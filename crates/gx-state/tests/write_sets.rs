@@ -377,6 +377,7 @@ const UNREACHED: &[(K, &[&str])] = &[
             "TALLY",
             "COMBAT",
             "CE",
+            "PENDING",
         ],
     ),
     (K::PushAbility, &["ACT_LOG"]),
@@ -401,7 +402,7 @@ const UNREACHED: &[(K, &[&str])] = &[
     (K::DelayedEnd, &["LKI"]),
     (K::GameOver, &["SEAT_STATUS"]),
     (K::Restart, &["GAME"]),
-    (K::CopyStack, &["STACK", "CONTROL"]),
+    (K::CopyStack, &["LKI", "STACK", "CONTROL"]),
 ];
 
 #[test]

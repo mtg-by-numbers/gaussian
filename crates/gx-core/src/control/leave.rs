@@ -22,6 +22,15 @@
 //!    that ceases the last of them also holds the rest of the steps (control
 //!    ends, controlled objects exiled, pending triggers dropped).
 //!
+//! CR 800.4a's "then" is a batch boundary when it matters (B-F1): when a
+//! batch ends a leaver's control effects (`CeEnd`) or ceases a leaver's
+//! object (an Aura's static) while a leaver controls (layer 2) a permanent
+//! it does not own, that batch holds one own-zone card back and stops after
+//! the `CeEnd` rows; the next ([`leave_rest`], found from that card) reads
+//! `chars` again and exiles only what a leaver still controls, then drops
+//! its triggers and ends its shields. A departure with no such permanent is
+//! one batch, as before.
+//!
 //! A loss the `Sba` pass finds (CR 704.5a to 704.5c, 704.6c) puts only
 //! `SeatLeaves` in the pass's batch; the departure is staged on the frame's
 //! next entry, from the seats whose left flag is then set ([`tail_batch`]),
@@ -134,12 +143,13 @@ fn grantees(
 /// (module doc): the rows after the leavers' own-zone cards wait for
 /// [`leave_rest`].
 ///
-/// An object counts as still controlled when its layer-2 controller and
-/// the store's controller are both leavers and no ending `ce` record giving
-/// a leaver control is scoped to it: control such a record gave ends with
-/// it, and the object returns (the known approximation: a record scoped by
-/// a filter rather than to the object, and an older record giving it to a
-/// live seat, are not walked).
+/// An object counts as still controlled when its layer-2 controller is a
+/// leaver once the leavers' control effects have ended (800.4a's "then"):
+/// a departure that ends any, or ceases a leaver's object, while a leaver
+/// controls another's permanent is two batches (module doc), the second
+/// read after a `chars` pull. With no own-zone card to hold back it stays
+/// one batch, and a `ce` record scoped to the object stands in
+/// ([`Leavers::returns`], the known approximation).
 pub fn stage_leave<G: GameStore>(
     g: &mut G,
     d: &mut G::Derived,
@@ -170,7 +180,9 @@ fn stage_steps<G: GameStore>(
 ) -> Result<bool, StepError> {
     pcx.pull(&*g, d, gx_view::derive::ViewId::Chars)
         .map_err(super::derive_error)?;
+    let before = rows.n;
     lv.owned(g, rows, Place::Shared, usize::MAX)?;
+    let shared = rows.n - before;
     let mut count = Rows {
         out: &mut [],
         n: 0,
@@ -178,11 +190,18 @@ fn stage_steps<G: GameStore>(
     };
     lv.owned(g, &mut count, Place::Own, usize::MAX)?;
     let own = count.n;
+    lv.control_ends(g, pcx.prog, &mut count)?;
+    let ends = count.n - own;
     lv.tail(g, d, pcx.prog, &mut count)?;
-    let tail = count.n - own;
+    let tail = count.n - own - ends;
+    // 800.4a's "then": when this batch ends a leaver's control effects or
+    // ceases its objects (an Aura's static among them) while a leaver
+    // controls another's permanent, what it still controls is read after
+    // they ended, in the next batch (B-F1).
+    let split = own > 0 && (ends > 0 || shared > 0) && lv.holds(g, d);
     // One row stays free for the caller's `GameOver` (104.2a).
     let room = rows.room().saturating_sub(1);
-    if own + tail <= room {
+    if !split && own + tail <= room {
         lv.owned(g, rows, Place::Own, usize::MAX)?;
         lv.tail(g, d, pcx.prog, rows)?;
         return Ok(true);
@@ -192,10 +211,14 @@ fn stage_steps<G: GameStore>(
     // here would leave nothing that says the tail is owed (REVIEW F4). With
     // no own-zone card to hold back, or a tail that never fits one batch,
     // the departure is a counted capacity stall, never a dropped step.
-    if own == 0 || tail >= rows.out.len().saturating_sub(1) {
+    if own == 0 || tail >= rows.out.len().saturating_sub(1) || (split && ends > room) {
         return Err(StepError::Stall(full(rows.n + own + tail)));
     }
-    lv.owned(g, rows, Place::Own, room.min(own - 1))?;
+    let ends = if split { ends } else { 0 };
+    lv.owned(g, rows, Place::Own, (room - ends).min(own - 1))?;
+    if split {
+        lv.control_ends(g, pcx.prog, rows)?;
+    }
     Ok(false)
 }
 
@@ -274,6 +297,23 @@ impl Leavers<'_> {
         Ok(())
     }
 
+    /// Whether a leaver controls (layer 2) a permanent or spell it does not
+    /// own: the only departure that can need 800.4a's second batch. One
+    /// pass over the slots, on a departure only.
+    fn holds<G: GameStore>(&self, g: &G, d: &G::Derived) -> bool {
+        use gx_view::derive::Buffer;
+        let v = d.view();
+        g.facts().slots.iter().enumerate().any(|(i, s)| {
+            self.here(s, i)
+                && !ability(s)
+                && !seat_in(self.mask, s.owner())
+                && seat_in(
+                    self.mask,
+                    gx_view::chars::get(&v, i).map_or(s.controller(), |e| e.controller()),
+                )
+        })
+    }
+
     /// The steps after the owned objects: control ends, controlled objects
     /// leave, pending triggers drop.
     fn tail<G: GameStore>(
@@ -311,7 +351,12 @@ impl Leavers<'_> {
     }
 
     /// 800.4a, third step: what a leaver still controls is exiled, or
-    /// ceases to exist when it is a token or copy on the stack.
+    /// ceases to exist when it is a token or copy on the stack. "Still
+    /// controls" is the layer-2 controller, read (`chars`) after the
+    /// leaver's control effects ended in an earlier batch when there were
+    /// any ([`stage_steps`]). A leaver's ability leaves by `PopStack`
+    /// (cause `Cease`), which releases its LKI rows and its state-trigger
+    /// mark (D17, CR 603.8; B-F13).
     fn controlled<G: GameStore>(
         &self,
         g: &G,
@@ -332,12 +377,11 @@ impl Leavers<'_> {
             // owner, CR 113.8); another seat's stays (F3).
             if ability(s) {
                 if seat_in(self.mask, s.controller()) {
-                    rows.push(Event::zone_move(
-                        0,
-                        obj_u32(i, s.incarnation),
-                        gone,
-                        Cause::Cease,
-                    ))?;
+                    rows.push(
+                        Event::new(EventKind::PopStack, 0)
+                            .with_a(obj_u32(i, s.incarnation))
+                            .with_cause(Cause::Cease as u8),
+                    )?;
                 }
                 continue;
             }
@@ -346,9 +390,7 @@ impl Leavers<'_> {
             }
             let ctl = gx_view::chars::get(&v, i).map_or(s.controller(), |e| e.controller());
             let obj = obj_u32(i, s.incarnation);
-            if !(seat_in(self.mask, ctl) && seat_in(self.mask, s.controller()))
-                || self.returns(g, prog, obj)
-            {
+            if !seat_in(self.mask, ctl) || self.returns(g, prog, obj) {
                 continue;
             }
             let not_card = s.zone == zone::stack(f.n)
@@ -364,10 +406,12 @@ impl Leavers<'_> {
     }
 
     /// Whether object `obj` goes back to a seat still in the game when the
-    /// `ce` records giving a leaver control end ([`Leavers::control_ends`]):
-    /// one of them is scoped to it. The store's controller follows layer 2
-    /// (`control::follow`), so it names the leaver until that record ends.
-    /// One pass over the records, for an object a leaver controls only.
+    /// `ce` records giving a leaver control end ([`Leavers::control_ends`])
+    /// in this same batch: one of them is scoped to it. Only a departure
+    /// with no own-zone card to hold back keeps them in one batch (the
+    /// known approximation: a static such as an Aura's is not walked);
+    /// otherwise those records ended in the batch before, and this finds
+    /// none. One pass over the records, for an object a leaver controls.
     fn returns<G: GameStore>(
         &self,
         g: &G,

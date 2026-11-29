@@ -6,11 +6,17 @@
 //! counts casts sees it. Its `base` is the original's copiable values and
 //! its status has `COPY`, so it ceases to exist off the stack (704.5e).
 //!
+//! A copy of a triggered ability names the same LKI rows as its original
+//! (`cast_x` and the `cast_flags` low bits, D17) and holds its own
+//! reference to each, so either leaving the stack keeps the rows for the
+//! other (REVIEW-main B-F2).
+//!
 //! Every check and every save comes before the first write (all or
 //! nothing, as `StackWord`).
 //!
 //! Cost: one fold per copy, plus one save and one write per target and
-//! choice entry; nothing runs in a game that copies nothing.
+//! choice entry, and per LKI row of a copied triggered ability; nothing
+//! runs in a game that copies nothing.
 
 use super::*;
 
@@ -67,10 +73,12 @@ impl<B: MarkOps> Regions<'_, B> {
             }
             None => None,
         };
+        let lki = self.copy_lki_save(src, ev.batch)?;
         let r = self
             .parts()
             .move_slot(si as u16, zone::NONE, stack, Pos::Top)?;
         self.copy_runs(si, targets, choices);
+        self.copy_lki_put(lki);
         let sl = self.slots.get_mut(si).ok_or(EmitError::BadOperand(k))?;
         sl.card = o.card;
         sl.face = o.face;
@@ -115,6 +123,38 @@ impl<B: MarkOps> Regions<'_, B> {
             targets: stack_word::run(s.targets_at),
             choices: stack_word::run(s.choice_at),
         })
+    }
+
+    /// CR 707.10, D17: the LKI rows a triggered ability `src` holds, each
+    /// with the references the copy takes (two when both fields name one
+    /// row, as `TriggerPut` counts), journalled before any write.
+    fn copy_lki_save(&mut self, src: usize, ev: u16) -> Result<[(u16, u8); 2], EmitError> {
+        let [a, b] = self.ability_lki(src);
+        let rows = if a == b {
+            [(a, 2), (NO_LKI, 0)]
+        } else {
+            [(a, 1), (b, 1)]
+        };
+        for (row, _) in rows {
+            if row != NO_LKI {
+                self.lki_save(usize::from(row), false, ev)?;
+            }
+        }
+        Ok(rows)
+    }
+
+    /// The write half of [`Self::copy_lki_save`]: raises each row's `refs`.
+    fn copy_lki_put(&mut self, rows: [(u16, u8); 2]) {
+        for (row, n) in rows {
+            if row != NO_LKI {
+                self.lki_hold(
+                    usize::from(row),
+                    false,
+                    &[0; crate::store::d01_store_identity_zones::Lki::SIZE],
+                    n,
+                );
+            }
+        }
     }
 
     /// The write half: copies each run's entries into the copy's new run

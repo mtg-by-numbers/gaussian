@@ -18,7 +18,12 @@ fn lki_row(v: u16) -> u16 {
 impl<B: MarkOps> Regions<'_, B> {
     /// Journals LKI row `row`, and for a free row its free word, before
     /// [`Self::lki_hold`].
-    pub(super) fn lki_save(&mut self, row: usize, fresh: bool, ev: u16) -> Result<(), EmitError> {
+    pub(in crate::event::emit) fn lki_save(
+        &mut self,
+        row: usize,
+        fresh: bool,
+        ev: u16,
+    ) -> Result<(), EmitError> {
         let prior = self.lki.get(row).map(lki_to_bytes).ok_or(full(1))?;
         self.save_row(region::LKI, target::LKI, Lki::SIZE * row, &prior, ev)?;
         if fresh {
@@ -28,7 +33,13 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// Adds `refs` holders to row `row`: a free row takes image `b`.
-    pub(super) fn lki_hold(&mut self, row: usize, fresh: bool, b: &[u8; Lki::SIZE], refs: u8) {
+    pub(in crate::event::emit) fn lki_hold(
+        &mut self,
+        row: usize,
+        fresh: bool,
+        b: &[u8; Lki::SIZE],
+        refs: u8,
+    ) {
         if !fresh {
             if let Some(x) = self.lki.get_mut(row) {
                 x.refs = x.refs.saturating_add(refs);

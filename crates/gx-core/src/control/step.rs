@@ -11,9 +11,11 @@
 //! | [`pc::BEGIN`] | begin | `act(StepBegin)` (CR 500.1), then the "until <step>" durations end (one `CeEnd` batch) |
 //! | [`pc::ACTIONS`] | turn-based actions | untap (502.3), draw (504.1), cleanup discard (514.1, a `Choose` frame) |
 //! | [`pc::WEAR`] | cleanup only | damage wears off and "until end of turn" ends, in one batch (514.2) |
+//! | [`pc::WEAR_ENDS`] | cleanup only | after a wear-off batch that waited on a choice: only the records left end |
 //! | [`pc::CHECK`] | cleanup only | the 514.3a check |
 //! | [`pc::PRIORITY`] | priority | pushes `Priority` with the active seat as holder (117.3a, 500.2) |
 //! | [`pc::END`] | end | mana pools empty (500.4), `StepEnd`; pops, or repeats cleanup (514.3a) |
+//! | [`pc::COMBAT_ENDS`] | end of combat only | as `WEAR_ENDS`, for "until end of combat" (511.3) |
 //!
 //! The untap and cleanup steps give no priority (502.4, 514.3); a cleanup
 //! in which SBAs or triggers happened gives priority and repeats (514.3a).
@@ -42,12 +44,16 @@ use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::{FrameHeader, FrameStep};
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
-use gx_view::ce::{self, Point};
+use gx_view::ce::Point;
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError, choose, combat, priority};
 use crate::act::{self, ActError, Acted};
+
+mod ends;
+
+pub use ends::end_durations;
 
 /// Step ids (the `StepBegin` and `StepEnd` operand; CR 500.1), in base
 /// turn-plan order. The ids follow 16's `STEP` words.
@@ -156,6 +162,12 @@ pub mod pc {
     pub const END: u16 = 4;
     /// Cleanup: the 514.3a check, after the wear-off batch.
     pub const CHECK: u16 = 5;
+    /// Cleanup: the wear-off batch waited in a `Replace` frame with
+    /// "until end of turn" records left past it; only those end now
+    /// (514.2, 614.5: the damage rows are never proposed again).
+    pub const WEAR_ENDS: u16 = 6;
+    /// End of combat: as [`WEAR_ENDS`] for "until end of combat" (511.3).
+    pub const COMBAT_ENDS: u16 = 7;
 }
 
 /// `Step` frame flag bits (04-frame-step.toml `flags`).
@@ -249,10 +261,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         pc::ACTIONS => actions(cx, f, step)?,
         pc::WEAR => {
             cx.set_pc(f.at, pc::CHECK)?;
-            if wear_off(cx, f.at)? {
-                cx.set_pc(f.at, pc::WEAR)?;
+            if ends::wear_off(cx, f.at)? {
+                cx.set_pc(f.at, pc::WEAR_ENDS)?;
             }
         }
+        pc::WEAR_ENDS => ends::rest(cx, f.at, pc::WEAR_ENDS, pc::CHECK, Point::Cleanup)?,
+        pc::COMBAT_ENDS => ends::rest(cx, f.at, pc::COMBAT_ENDS, pc::END, Point::EndOfCombat)?,
         pc::CHECK => cleanup_check(cx, f)?,
         pc::PRIORITY => {
             if cx.read(at + FLAGS, 1) as u8 & flag::NO_PRIORITY != 0 {
@@ -383,71 +397,6 @@ fn full(n: usize) -> StepError {
 fn act_error(e: ActError, at: u16) -> StepError {
     super::act_error(e, StepError::BadFrame(at))
 }
-
-/// Rows of `CeEnd` for the records whose duration ends at `at` (06
-/// "Durations"; AUDIT-w4 W4-16), from row `from` of `env.staged`; returns
-/// the rows staged and whether every ending record fit.
-fn stage_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    from: usize,
-    at: Point,
-) -> Result<(usize, bool), StepError> {
-    // No live `CeRecord` (every free bit set): nothing can end, so neither
-    // `chars` nor the watch runs (REVIEW-main-1b83484 F35).
-    if cx.g.regions().ce_free.iter().all(|&w| w == u32::MAX) {
-        return Ok((0, true));
-    }
-    cx.pull(ViewId::Chars)?;
-    let mut out = [0u16; ENDS];
-    let room = cx.env.staged.len().saturating_sub(from).min(ENDS);
-    let w = {
-        let v = cx.d.view();
-        let buf = out.get_mut(..room).unwrap_or(&mut []);
-        ce::watch(&*cx.g, &v, at, buf)
-    };
-    for (i, &k) in out.iter().take(w.written).enumerate() {
-        stage(cx, from + i, Event::new(K::CeEnd, 0).with_c(k as u32))?;
-    }
-    Ok((w.written, w.total == w.written))
-}
-
-/// `CeEnd` rows one [`ce::watch`] call can return.
-const ENDS: usize = 32;
-
-/// Ends every duration that ends at `at`, one `CeEnd` batch per watch call,
-/// calling again until the watch's `total` equals what it wrote (F11).
-/// `true`: a batch waits in a `Replace` frame with records left past it; the
-/// caller runs this stage again once it pops (F27 (b); an ended record is
-/// not live, so the watch returns only the rest).
-pub fn end_durations<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: u16,
-    at: Point,
-) -> Result<bool, StepError> {
-    end_after(cx, f, 0, at)
-}
-
-/// [`end_durations`] with `n` rows staged before the first `CeEnd` (514.2).
-fn end_after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: u16,
-    mut n: usize,
-    at: Point,
-) -> Result<bool, StepError> {
-    for _ in 0..MAX_END_ROUNDS {
-        let (k, all) = stage_ends(cx, n, at)?;
-        let rows = n + k;
-        let waits = rows > 0 && propose(cx, f, rows)? == Proposed::Suspended;
-        if waits || all || k == 0 {
-            return Ok(waits && !all);
-        }
-        n = 0;
-    }
-    Ok(false)
-}
-
-/// Bound on [`end_after`]'s rounds: every live record, [`ENDS`] at a time.
-const MAX_END_ROUNDS: usize = 64;
 
 /// CR 117.3a: the active seat (or, if it has left, the next live seat,
 /// 800.4j) receives priority; the step resumes at [`pc::END`] when the
@@ -696,39 +645,6 @@ pub fn discard_row(seat: u8, pick: ObjRef) -> Event {
     )
 }
 
-/// CR 514.2: all damage is removed (phased-out permanents too) and "until end of turn"
-/// effects end at once: `ClearDamage`, `DelayedEnd` (08 "Lifetimes"), `ShieldEnd` (07
-/// "Shield lifetime") and `CeEnd` rows in one `act` batch. `true` as [`end_durations`].
-fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: u16,
-) -> Result<bool, StepError> {
-    let bf = zone::battlefield(cx.layout_seats());
-    let mut n = 0;
-    let mut i = 0;
-    while let Some((o, st, _, dmg)) = entry(cx.g, bf, i) {
-        i += 1;
-        if dmg == 0 && st & status::DEATHTOUCHED == 0 {
-            continue;
-        }
-        stage(cx, n, Event::new(K::ClearDamage, 0).with_a(o.to_u32()))?;
-        n += 1;
-    }
-    n = super::trigger::expire_delayed(cx, n)?;
-    n = super::leave::stage_shield_ends(cx, n)?;
-    end_after(cx, f, n, Point::Cleanup)
-}
-
-/// CR 511.3: as the combat phase ends, every combatant is removed from
-/// combat and "until end of combat" effects end, in one batch through `act`.
-fn end_combat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: u16,
-) -> Result<bool, StepError> {
-    let n = combat::end_rows(cx, 0)?;
-    end_after(cx, f, n, Point::EndOfCombat)
-}
-
 /// CR 500.4: unspent mana empties from each seat's pool as the step ends;
 /// `EmptyPool` is emitted only for a pool that holds something.
 fn empty_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -760,8 +676,8 @@ fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let fl = cx.read(at + FLAGS, 1) as u8;
     if step == id::END_COMBAT && fl & flag::COMBAT_ENDED == 0 {
         cx.set(at + FLAGS, 1, (fl | flag::COMBAT_ENDED) as u64)?;
-        if end_combat(cx, f.at)? {
-            cx.set(at + FLAGS, 1, fl as u64)?;
+        if ends::end_combat(cx, f.at)? {
+            cx.set_pc(f.at, pc::COMBAT_ENDS)?;
         }
         return Ok(());
     }
