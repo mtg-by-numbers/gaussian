@@ -230,6 +230,39 @@ pub struct Ability<'a> {
     /// paying a cost (605.3a, 601.2g).
     pub mana: bool,
     /// Its effect: targets, ops, constants, registers and routine id; the
-    /// spell fields `cost`, `additional` and `timing` are unused.
+    /// spell fields `cost` and `additional` are unused, and `timing` is
+    /// `Sorcery` for an ability activated only as a sorcery (CR 602.5d).
     pub effect: Spell<'a>,
+    /// Its cost parts past mana and `{T}`, paid in the `Activate` frame's
+    /// cost stage under its undo mark (CR 602.2b, 601.2h); empty for most.
+    pub costs: &'a [Leg],
+}
+
+/// One cost part of an activated ability past mana and `{T}` (CR 118.3,
+/// 602.2b): a [`leg`] kind, a count and, for a chosen object, a filter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Leg {
+    /// A [`leg`] kind.
+    pub kind: u8,
+    /// How many objects, or the life paid.
+    pub n: u16,
+    /// What each chosen object must be (the chooser's own permanents for a
+    /// sacrifice, cards in the chooser's hand for a discard).
+    pub filter: Filter,
+}
+
+/// [`Leg`] kinds.
+pub mod leg {
+    /// Sacrifice the source (CR 701.21a).
+    pub const SACRIFICE_SELF: u8 = 1;
+    /// Sacrifice `n` permanents the activator controls that pass the
+    /// filter, each a `Choose` decision (CR 701.21a).
+    pub const SACRIFICE: u8 = 2;
+    /// Discard `n` cards that pass the filter, each a `Choose` decision
+    /// (CR 701.9a).
+    pub const DISCARD: u8 = 3;
+    /// Pay `n` life (CR 119.4).
+    pub const LIFE: u8 = 4;
+    /// [`SACRIFICE`] of permanents other than the source (CR 109.2).
+    pub const SACRIFICE_OTHER: u8 = 5;
 }

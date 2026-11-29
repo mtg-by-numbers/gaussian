@@ -77,6 +77,7 @@ fn ability(mana: bool) -> Ability<'static> {
         tap: true,
         mana,
         effect: Spell::EMPTY,
+        costs: &[],
     }
 }
 

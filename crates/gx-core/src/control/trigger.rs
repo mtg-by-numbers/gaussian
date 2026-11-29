@@ -14,6 +14,10 @@
 //! the row's source and ability (603.3a: the row's controller). The frame
 //! pops when the pending area is empty.
 //!
+//! A compiled trigger with targets chooses them as it is put (CR 603.3d;
+//! [`targets`]): a row with a target that has no legal candidate is
+//! dropped, and after the put the frame's pc counts the targets chosen.
+//!
 //! The order of rows is read from the store's pending area each time (rows
 //! in ascending row order), never kept in the frame: the pending area is
 //! canonical (D1), so a fork or a rollback at a `TriggerOrder` decision
@@ -29,6 +33,8 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
 use crate::control::priority::apnap;
 use crate::legal::{Sink, class, class_of, code};
+
+mod targets;
 
 /// The used rows of the pending area, ascending: one step per used row,
 /// read from the free words (not one test per row).
@@ -165,6 +171,7 @@ pub fn hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// the row's controller, naming its source and ability. One batch.
 fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
     row: usize,
 ) -> Result<(), StepError> {
     let (p, slot) = {
@@ -179,6 +186,11 @@ fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .filter(|&i| i < r.slots.len());
         (p, slot)
     };
+    // CR 603.3d: a trigger with a target that has no legal choice is
+    // removed; one with targets chooses them once it is on the stack.
+    if !targets::viable(cx, p.ability, p.controller)? {
+        return drop_row(cx, row);
+    }
     let slot = slot.ok_or(StepError::Stall(gx_state::journal::CapacityExceeded {
         what: gx_state::journal::Capacity::Record,
         need: 1,
@@ -199,14 +211,27 @@ fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_b(p.source)
         .with_c(u32::from(p.ability));
     cx.emit_with(&push, &[])?;
+    if targets::trigger_of(cx, p.ability).is_some_and(|t| !t.effect.targets.is_empty()) {
+        cx.set_pc(f.at, targets::BASE)?;
+    }
     Ok(())
 }
 
 /// The `TriggerOrder` frame's handler (CR 603.3b).
 pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    _f: FrameRef,
+    f: FrameRef,
 ) -> Result<Flow, StepError> {
+    if f.pc >= targets::BASE {
+        return match targets::pending(cx, f.pc) {
+            Some((seat, _)) => Ok(Flow::Decide(Ask {
+                seat,
+                answerer: seat,
+                kind: DecisionKind::Choose,
+            })),
+            None => cx.set_pc(f.at, 0).map(|()| Flow::Continue),
+        };
+    }
     let c = census(cx);
     if let Some(row) = c.departed {
         drop_row(cx, row)?;
@@ -218,7 +243,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             Ok(Flow::Continue)
         }
         Some((_, 1, row)) => {
-            put(cx, row)?;
+            put(cx, f, row)?;
             Ok(Flow::Continue)
         }
         Some((seat, _, _)) => Ok(Flow::Decide(Ask {
@@ -233,10 +258,13 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// row must be pending and the deciding seat's (checked before any write).
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    _f: FrameRef,
+    f: FrameRef,
     d: Decision,
     action: u32,
 ) -> Result<(), StepError> {
+    if f.pc >= targets::BASE {
+        return targets::resume(cx, f, action);
+    }
     if class_of(action) != class::ORDER {
         return Err(StepError::OutOfRange);
     }
@@ -249,17 +277,23 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !ok {
         return Err(StepError::OutOfRange);
     }
-    put(cx, row)
+    put(cx, f, row)
 }
 
 /// The decision's legal list: `ORDER | row` for each of the placing seat's
 /// pending rows, ascending (canonical order, 04 "Legal lists").
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    _f: FrameRef,
+    f: FrameRef,
     kind: DecisionKind,
     sink: &mut Sink,
 ) {
+    if f.pc >= targets::BASE {
+        if kind == DecisionKind::Choose {
+            targets::enumerate(cx, f, sink);
+        }
+        return;
+    }
     if kind != DecisionKind::TriggerOrder {
         return;
     }

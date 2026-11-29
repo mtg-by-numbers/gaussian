@@ -36,6 +36,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, PullCx, Source};
 
 mod attach;
+mod each;
 mod faces;
 mod sets;
 pub use sets::{cast_flag, set_op};
@@ -452,6 +453,13 @@ impl<'w> Exec<'w> {
             ),
             Arg::Ctx(c) => Some(self.ctx.slots[c as usize]),
         })
+    }
+
+    /// A `NEXT`'s loop head when it is `FOR_EACH_OBJ` or `FOR_EACH_SEAT`.
+    fn each_head(routine: &Routine<'_>, ins: &Instr) -> Option<(Instr, u16)> {
+        let head = Self::imm(ins.args[0]);
+        let h = Instr::decode(*routine.ops.get(usize::from(head))?).ok()?;
+        matches!(h.op, Opcode::ForEachObj | Opcode::ForEachSeat).then_some((h, head))
     }
 
     fn imm(a: Arg) -> u16 {
@@ -1152,6 +1160,14 @@ impl<'w> Exec<'w> {
             Opcode::LoseGame => {
                 let s = Self::seat(g, get!(a), pc, op)?;
                 self.lose_game(g, d, s, pc)?;
+            }
+            Opcode::ForEachObj | Opcode::ForEachSeat | Opcode::Count | Opcode::Get => {
+                self.each_step(g, d, routine, ins, pc)?
+            }
+            Opcode::Next if Self::each_head(routine, ins).is_some() => {
+                if let Some((h, head)) = Self::each_head(routine, ins) {
+                    self.next_each(g, d, routine, &h, head, pc)?
+                }
             }
             Opcode::ForEachIn
             | Opcode::Next

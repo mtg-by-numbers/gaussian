@@ -20,7 +20,7 @@ use gx_front::ir::cost::CostPart;
 use gx_front::ir::effect::{Effect, Recipient, TargetKind};
 use gx_front::ir::filter::{CardType, Filter, Zone};
 use gx_front::{lower, ogram};
-use gx_prog::spell::{Ability, Spell, Trigger};
+use gx_prog::spell::{Ability, Spell, Timing, Trigger};
 use gx_state::event::mana;
 use gx_view::ce::part::{Face, Part, Program, Static};
 
@@ -96,10 +96,17 @@ impl RealBook {
             effect: Spell {
                 ops: &a.ops,
                 consts: w,
-                regs: 1,
+                regs: a.regs,
+                targets: &a.targets,
+                timing: if a.sorcery {
+                    Timing::Sorcery
+                } else {
+                    Timing::Instant
+                },
                 routine: ABILITIES + card * 8 + u16::from(i),
                 ..Spell::EMPTY
             },
+            costs: &a.legs,
         })
     }
 }
@@ -118,7 +125,9 @@ impl RealBook {
             filter: t.filter,
             effect: Spell {
                 ops: &t.ops,
-                regs: 1,
+                consts: &t.words,
+                regs: t.regs,
+                targets: &t.targets,
                 routine,
                 ..Spell::EMPTY
             },
@@ -389,13 +398,16 @@ impl RealBook {
         let word = |&(t, n): &(u8, u8)| mana::word(mana::key(0, t, mana::GENERIC), n);
         for l in cards {
             let r = compile(&l.card)?;
+            let pool = |adds: &[(u8, u8)], raw: &[u32]| -> Vec<u32> {
+                adds.iter().map(word).chain(raw.iter().copied()).collect()
+            };
             words.push(
                 r.abilities
                     .iter()
-                    .map(|a| a.adds.iter().map(word).collect())
+                    .map(|a| pool(&a.adds, &a.words))
                     .collect(),
             );
-            spell_words.push(r.adds.iter().map(word).collect());
+            spell_words.push(pool(&r.adds, &r.words));
             rows.push(r);
         }
         let triggers = rows.iter().any(|r| !r.triggers.is_empty());

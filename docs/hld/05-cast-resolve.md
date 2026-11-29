@@ -302,6 +302,24 @@ it is coupled. A tap use and a sacrifice use of one object do not conflict
 (601.2h pays in any order); two tap uses do, and a mana ability that sacrifices
 the object conflicts with every other use.
 
+#### Activation cost parts
+
+Decision of 2026-11-29 (wave 6 gaps). An activated ability's cost parts
+past mana and `{T}` (`gx_prog::spell::Ability::costs`) are paid by the
+`Activate` frame at stage 6, which runs after stage 7 (mana, then `{T}`),
+so `{T}` finds the source still on the battlefield (601.2h allows any
+order), under the activation's undo mark (D6): a later failure rolls them
+back (734). The frame's `part` byte is the progress (leg in bits 0 to 3,
+objects chosen in bits 4 to 7). Pay life checks the total first (119.4);
+"sacrifice this" moves the source at once (701.21a); a chosen sacrifice or
+discard poses one `Choose` decision of the activator per object, listing
+candidates as slot + 16 ascending, and pays each answer through `act`.
+Listing an ability with legs checks that each can be paid (602.2b). Once
+the ability is proposed it no longer needs its source (113.7a), so a
+sacrificed source does not abandon the activation. A mana ability with a
+leg is not counted by the `potential` scan. Cost: an ability with no leg
+pays one length compare when listed.
+
 #### Target-dependent costs
 
 A cost static whose amount reads the spell's targets

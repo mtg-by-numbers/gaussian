@@ -53,7 +53,36 @@ fn family(l: &lower::Lowered, r: &gx_compile::layout::Row) -> &'static str {
                 | Effect::Destroy(_)
         )
     };
-    if !r.triggers.is_empty() {
+    use gx_prog::op::{Instr, Opcode};
+    let ops = r
+        .ops
+        .iter()
+        .chain(r.abilities.iter().flat_map(|a| a.ops.iter()))
+        .chain(r.triggers.iter().flat_map(|t| t.ops.iter()));
+    let mut has = [false; 3];
+    for op in ops {
+        match Instr::decode(*op).map(|i| i.op) {
+            Ok(Opcode::ForEachObj) => has[0] = true,
+            Ok(Opcode::ForEachSeat) => has[1] = true,
+            Ok(Opcode::Count | Opcode::Get) => has[2] = true,
+            _ => {}
+        }
+    }
+    if r.triggers.iter().any(|t| !t.targets.is_empty()) {
+        "trigger with targets"
+    } else if r.abilities.iter().any(|a| !a.legs.is_empty()) {
+        "cost part past mana"
+    } else if r.abilities.iter().any(|a| !a.targets.is_empty()) {
+        "activated ability with targets"
+    } else if has[0] {
+        "each object of a set"
+    } else if has[1] {
+        "each player or opponent"
+    } else if has[2] {
+        "count, controller or owner"
+    } else if r.abilities.iter().any(|a| a.sorcery) {
+        "sorcery-speed activation"
+    } else if !r.triggers.is_empty() {
         "triggered ability"
     } else if r.abilities.iter().any(|a| !a.mana) {
         "activated ability on the stack"

@@ -328,3 +328,99 @@ pub fn test(f: &Filter, c: &Candidate, cx: &FilterCx) -> bool {
         .take(usize::from(f.atoms_n))
         .all(|a| (!every && a.clauses & bit == 0) || holds(a, c))
 }
+
+/// Words of the longest encoded filter: a count word, nine per clause and
+/// two per atom ([`Filter::encode`]).
+pub const MAX_WORDS: usize = 1 + 9 * MAX_CLAUSES + 2 * MAX_ATOMS;
+
+impl Filter {
+    /// Words [`Filter::encode`] writes for this filter.
+    pub const fn words(&self) -> usize {
+        1 + 9 * self.n as usize + 2 * self.atoms_n as usize
+    }
+
+    /// Writes the filter into a routine's constant pool (D14: constants in
+    /// the program), so an op's `filter` operand names its first word
+    /// (02 "Filters in routines"): a count word (`n`, `atoms_n << 8`), then
+    /// per clause its mask and want as four little-endian words each and its
+    /// patch, then per atom (kind, cmp << 8, clauses << 16) and its value.
+    /// Returns the words written, 0 when `out` is too short.
+    pub fn encode(&self, out: &mut [u32]) -> usize {
+        let len = self.words();
+        let Some(out) = out.get_mut(..len) else {
+            return 0;
+        };
+        let mut it = out.iter_mut();
+        let mut put = |v: u32| {
+            if let Some(w) = it.next() {
+                *w = v;
+            }
+        };
+        put(u32::from(self.n) | u32::from(self.atoms_n) << 8);
+        for c in self.clauses.iter().take(usize::from(self.n)) {
+            for x in [c.mask, c.want] {
+                for k in 0..4 {
+                    put((x >> (32 * k)) as u32);
+                }
+            }
+            put(u32::from(c.patch));
+        }
+        for a in self.atoms.iter().take(usize::from(self.atoms_n)) {
+            put(u32::from(a.kind) | u32::from(a.cmp) << 8 | u32::from(a.clauses) << 16);
+            put(a.value as u16 as u32);
+        }
+        len
+    }
+
+    /// Reads a filter [`Filter::encode`] wrote at the start of `words`;
+    /// `None` when the words are short or name too many clauses or atoms.
+    /// Its read-sets are left empty: a routine's test reads no index.
+    pub fn decode(words: &[u32]) -> Option<Filter> {
+        let head = *words.first()?;
+        let (n, an) = ((head & 0xff) as usize, (head >> 8 & 0xff) as usize);
+        if n > MAX_CLAUSES || an > MAX_ATOMS {
+            return None;
+        }
+        let mut f = Filter::ANY;
+        let mut it = words.get(1..)?.iter().copied();
+        let wide = |it: &mut dyn Iterator<Item = u32>| -> Option<u128> {
+            let mut x = 0u128;
+            for k in 0..4 {
+                x |= u128::from(it.next()?) << (32 * k);
+            }
+            Some(x)
+        };
+        for c in f.clauses.iter_mut().take(n) {
+            c.mask = wide(&mut it)?;
+            c.want = wide(&mut it)?;
+            c.patch = it.next()? as u8;
+        }
+        for a in f.atoms.iter_mut().take(an) {
+            let w = it.next()?;
+            (a.kind, a.cmp, a.clauses) = (w as u8, (w >> 8) as u8, (w >> 16) as u8);
+            a.value = it.next()? as u16 as i16;
+        }
+        f.n = n as u8;
+        f.atoms_n = an as u8;
+        Some(f)
+    }
+}
+
+/// `GET`'s `prop` codes (02 "Op catalogue"): the residual atom kinds, then
+/// an object's controller and owner as a seat.
+pub mod prop {
+    pub use super::atom::{MANA_VALUE, POWER, TOUGHNESS};
+    /// Its controller after layer 2 (CR 108.4, 613.1b).
+    pub const CONTROLLER: u8 = 4;
+    /// Its owner (CR 108.3).
+    pub const OWNER: u8 = 5;
+}
+
+/// `FOR_EACH_SEAT`'s `filter` codes: which seats the loop visits, in turn
+/// order from the active seat (CR 101.4).
+pub mod seats {
+    /// Every seat still in the game (CR 102.1).
+    pub const ALL: u16 = 0;
+    /// Every opponent of the ability's controller (CR 102.2, 102.3).
+    pub const OPPONENTS: u16 = 1;
+}

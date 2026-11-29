@@ -167,6 +167,17 @@ closes ([10](10-combat.md)): exalted on `DeclareAttacker` with an attacks-alone
 batch test, frenzy on `Act{BlockersDeclared}`; an event with the `entered` flag
 (508.4, 509.4) never matches an "attacks" or "blocks" entry.
 
+**Targets of compiled triggers** (decision of 2026-11-29, wave 6 gaps).
+A compiled trigger's targets are chosen as it is put on the stack (603.3d):
+before the put, a row whose trigger has a target with no legal candidate
+is dropped unplaced (`TriggerPut` with `DROP`), which leaves the store as
+removing it from the stack would. After the put the `TriggerOrder` frame's
+pc is 0x100 plus the target being chosen, one `Choose` decision of the
+controller per target (topic `Target`); the stack object is the top of the
+stack, so the frame stays its header. Each answer is a `StackWord` like a
+spell's target, and `Resolve` rechecks them (608.2b). Cost: one program
+lookup per placed row; nothing per event.
+
 **Compiled triggered abilities** (decision of 2026-11-29). A triggered
 ability compiled from card text is a program row
 (`gx_prog::spell::Trigger`, served by `Program::trigger` and

@@ -1,6 +1,6 @@
 cards	31593
 lowered	2875
-compiled	1662
+compiled	2540
 top	EffectSubjects::Objects	10484
 top	Operation::CreateContinuousEffect	6420
 top	Duration::EndOfTurn	6068
