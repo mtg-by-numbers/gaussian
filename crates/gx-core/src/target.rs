@@ -55,12 +55,15 @@ pub(crate) fn code_of(z: u8, n: usize) -> Option<u8> {
 
 /// Whether `v` (a seat below `SEAT_LIMIT`, else an ObjRef) is a legal
 /// target for `spec` now, for a spell or ability controlled by seat `by`
-/// (CR 115.1, 608.2b; hexproof and shroud, 702.11, 702.18).
+/// (CR 115.1, 608.2b; hexproof and shroud, 702.11, 702.18). `colours` are
+/// the source's colours (its `chars` colours byte, [`source_colours`]):
+/// protection from one of them forbids the target (702.16b).
 pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Target,
     v: u32,
     by: u8,
+    colours: u8,
 ) -> Result<bool, StepError> {
     if v < SEAT_LIMIT {
         return Ok(spec.players && v < 8 && cx.live_mask() & (1 << v) != 0);
@@ -90,8 +93,13 @@ pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     cx.pull(ViewId::Chars)?;
-    let (t, k) =
-        chars::get(&cx.d.view(), si).map_or((0, 0), |e| (chars::types(&e), chars::keywords(&e)));
+    let (t, k, prot) = chars::get(&cx.d.view(), si).map_or((0, 0, 0), |e| {
+        (chars::types(&e), chars::keywords(&e), chars::protection(&e))
+    });
+    // CR 702.16b: protection from a quality the source has.
+    if prot & colours & 0x1f != 0 {
+        return Ok(false);
+    }
     // CR 702.18a: shroud, by anyone; 702.11a: hexproof, by an opponent
     // (every other seat is one in a free-for-all game, 102.3).
     if k & chars::kw::SHROUD != 0 || (k & chars::kw::HEXPROOF != 0 && by != ctl) {
@@ -99,4 +107,17 @@ pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // CR 115.1: a typed target needs an object with one of the types.
     Ok(spec.types == 0 || t & spec.types != 0)
+}
+
+/// The colours of stack object `o` (an ObjRef) for [`legal`]'s protection
+/// test (CR 702.16b): its `chars` colours byte, 0 when it does not resolve.
+pub fn source_colours<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: u32,
+) -> Result<u8, StepError> {
+    let Some(si) = store::resolve(cx.g.regions().slots, ObjRef::from_u32(o)) else {
+        return Ok(0);
+    };
+    cx.pull(ViewId::Chars)?;
+    Ok(chars::get(&cx.d.view(), si as usize).map_or(0, |e| chars::colours(&e)))
 }

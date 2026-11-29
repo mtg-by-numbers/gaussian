@@ -485,7 +485,7 @@ pub const fn known_after(to: ZoneKind, owner: u8, n: usize) -> u8 {
 
 /// The slot as the new object after a move from `from` to `to` (D20, 01's
 /// carry table). Physical fields (`card`, `face`, `owner`, `origin`, `cmdr`)
-/// stay; `incarnation`, `zone` and `known` are the slot's and set by the fold;
+/// stay; `incarnation`, `zone`, `known` and `attach_head` are the slot's;
 /// every transient field resets to its 110.5b default, except:
 ///
 /// - the `TOKEN` and `COPY` status bits and the copiable values `base`, which
@@ -505,6 +505,9 @@ pub const fn reset_transient(old: &Slot, from: ZoneKind, to: ZoneKind) -> Slot {
     s.set_controller(old.owner());
     s.origin = old.origin;
     s.cmdr = old.cmdr;
+    // The attach chain is the slot's, not the object's: an object attached
+    // to the old one is still in it, its link stale (CR 704.5m; emit's attach.rs).
+    s.attach_head = old.attach_head;
     s.status = old.status & status::CARRIED;
     if s.status != 0 {
         s.base = old.base;

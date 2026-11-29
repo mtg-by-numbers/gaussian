@@ -56,15 +56,15 @@ pub fn slot_to_bytes(s: &Slot) -> [u8; SLOT_BYTES] {
     put(&mut b, at::BASE, &s.base.to_le_bytes());
     put(&mut b, at::ORIGIN, &s.origin.to_le_bytes());
     b[at::CMDR] = s.cmdr;
-    put(&mut b, at::RESERVE, &s.reserve);
+    put(&mut b, at::ATTACH_HEAD, &s.attach_head.to_le_bytes());
+    put(&mut b, at::ATTACH_NEXT, &s.attach_next.to_le_bytes());
+    b[at::RESERVE] = s.reserve;
     b
 }
 
 /// The slot from its 64 spec bytes.
 pub fn slot_from_bytes(b: &[u8; SLOT_BYTES]) -> Slot {
     use slot_at as at;
-    let mut reserve = [0u8; 5];
-    reserve.copy_from_slice(&b[at::RESERVE..SLOT_BYTES]);
     Slot {
         incarnation: u16_at(b, at::INCARNATION),
         card: u16_at(b, at::CARD),
@@ -92,7 +92,9 @@ pub fn slot_from_bytes(b: &[u8; SLOT_BYTES]) -> Slot {
         base: u32_at(b, at::BASE),
         origin: u16_at(b, at::ORIGIN),
         cmdr: b[at::CMDR],
-        reserve,
+        attach_head: u16_at(b, at::ATTACH_HEAD),
+        attach_next: u16_at(b, at::ATTACH_NEXT),
+        reserve: b[at::RESERVE],
     }
 }
 

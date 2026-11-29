@@ -71,12 +71,14 @@ const YOURS: Filter = Filter {
     types_any: CREATURE,
     ctl: Rel::You,
     other: false,
+    attached: false,
 };
 const OTHERS: Filter = Filter {
     self_only: false,
     types_any: CREATURE,
     ctl: Rel::Any,
     other: true,
+    attached: false,
 };
 
 impl Program for Prog {
@@ -104,6 +106,7 @@ impl Program for Prog {
             (2, 0) => Part {
                 filter: Filter {
                     other: true,
+                    attached: false,
                     ..YOURS
                 },
                 ..part(layer::L7C, Op::ModPt, 0, 1, YOURS)

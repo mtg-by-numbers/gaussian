@@ -86,6 +86,9 @@ pub struct Filter {
     pub ctl: Rel,
     /// Excludes the source ("other creatures").
     pub other: bool,
+    /// The object the source is attached to ("enchanted", "equipped";
+    /// CR 301.5c, 303.4e): the scope is the source's attached-to link.
+    pub attached: bool,
 }
 
 impl Filter {
@@ -95,6 +98,15 @@ impl Filter {
         types_any: 0,
         ctl: Rel::Any,
         other: false,
+        attached: false,
+    };
+    /// The object the source is attached to.
+    pub const ATTACHED: Self = Self {
+        self_only: false,
+        types_any: 0,
+        ctl: Rel::Any,
+        other: false,
+        attached: true,
     };
 }
 
@@ -186,6 +198,27 @@ pub struct Face {
     pub name: u32,
     /// Mana value.
     pub mana_value: u8,
+    /// What kind of attachment the face is ([`attach`], CR 301.5, 301.6, 303.4).
+    pub attach: u8,
+    /// The card types a host must have one of: an Aura's enchant
+    /// restriction (CR 702.5a, 303.4a); 0 is any permanent. Equipment and
+    /// Fortifications read their own rule (301.5c, 301.6).
+    pub enchant: u16,
+    /// The colours the face has protection from (CR 702.16a), read with
+    /// its protection keyword.
+    pub protection: u8,
+}
+
+/// [`Face::attach`] codes.
+pub mod attach {
+    /// Not an attachment: attached to anything, it becomes unattached (704.5p).
+    pub const NONE: u8 = 0;
+    /// An Aura (CR 303.4): attached illegally, it goes to the graveyard (704.5m).
+    pub const AURA: u8 = 1;
+    /// Equipment (CR 301.5): attaches to a creature; otherwise unattached (704.5n).
+    pub const EQUIPMENT: u8 = 2;
+    /// A Fortification (CR 301.6): attaches to a land; otherwise unattached (704.5n).
+    pub const FORTIFICATION: u8 = 3;
 }
 
 /// The program reads of `ce` and `chars` (F6): the one input besides the

@@ -50,6 +50,7 @@ const ANTHEM_PART: Part = Part {
         types_any: CREATURE,
         ctl: Rel::You,
         other: false,
+        attached: false,
     },
 };
 

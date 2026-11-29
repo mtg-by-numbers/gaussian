@@ -67,12 +67,14 @@ const OTHERS_YOU: Filter = Filter {
     types_any: CREATURE,
     ctl: Rel::You,
     other: true,
+    attached: false,
 };
 const ALL_CREATURES: Filter = Filter {
     self_only: false,
     types_any: CREATURE,
     ctl: Rel::Any,
     other: false,
+    attached: false,
 };
 
 impl Program for Prog {

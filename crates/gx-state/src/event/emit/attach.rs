@@ -1,0 +1,229 @@
+//! `Attach`, `Unattach` and `ControlChange` folds (CR 701.3, 613.1b;
+//! 01 "Records", 03 status group).
+//!
+//! The attached-to link is the slot's `attached` ObjRef. Its reverse is a
+//! chain per host slot: the host's `attach_head` names its first attached
+//! object (slot + 1, 0 none) and each attached object's `attach_next` the
+//! next one. The chain is keyed by slot, not by object: it stays through
+//! the host's zone moves, so an Aura whose host left still sits in that
+//! slot's chain with a stale `attached` until the state-based action takes
+//! it out (704.5m). A member is attached to the host's current object only
+//! when its `attached` resolves to it, so the chain is a superset readers
+//! filter by one compare. Every write is journalled while a mark is open,
+//! so rollback restores both directions.
+//!
+//! Cost: `Attach` and `Unattach` walk one host's chain (its attachments,
+//! a handful); `ZoneMove` pays one compare (`attached == NONE`) unless the
+//! moved object is itself attached. A game with no attachments pays that
+//! compare per move and nothing else.
+
+use super::*;
+
+/// The chain encoding of slot `si`: slot + 1 (0 is the end).
+const fn link_of(si: usize) -> u16 {
+    (si as u16).wrapping_add(1)
+}
+
+/// The slot a chain word names, if any.
+const fn slot_of(w: u16) -> Option<usize> {
+    if w == 0 { None } else { Some(w as usize - 1) }
+}
+
+/// The objects attached to slot `host`'s chain whose link resolves to
+/// `host` now: each attached object's slot, at most `slots.len()` of them
+/// (a longer walk is a corrupt chain and stops).
+pub fn attached_to(slots: &[Slot], host: usize) -> impl Iterator<Item = usize> + '_ {
+    let mut at = slots.get(host).and_then(|h| slot_of(h.attach_head));
+    let mut steps = 0usize;
+    core::iter::from_fn(move || {
+        while let Some(x) = at {
+            steps += 1;
+            if steps > slots.len() {
+                return None;
+            }
+            let s = slots.get(x)?;
+            at = slot_of(s.attach_next);
+            if crate::store::resolve(slots, ObjRef::from_u32(s.attached)) == Some(host as u16) {
+                return Some(x);
+            }
+        }
+        None
+    })
+}
+
+/// Every member of slot `host`'s chain, stale links included (what
+/// `sba_cand` re-tests when the host changes, 704.5m to 704.5p).
+pub fn chain_of(slots: &[Slot], host: usize) -> impl Iterator<Item = usize> + '_ {
+    let mut at = slots.get(host).and_then(|h| slot_of(h.attach_head));
+    let mut steps = 0usize;
+    core::iter::from_fn(move || {
+        let x = at?;
+        steps += 1;
+        if steps > slots.len() {
+            return None;
+        }
+        at = slots.get(x).and_then(|s| slot_of(s.attach_next));
+        Some(x)
+    })
+}
+
+/// A planned chain edit ([`Regions::unchain_save`]).
+#[derive(Clone, Copy)]
+pub(super) struct Unchain {
+    host: usize,
+    prev: Option<usize>,
+    next: u16,
+}
+
+impl<B: MarkOps> Regions<'_, B> {
+    /// Plans taking slot `x` out of its host's chain and saves every field
+    /// the edit writes but `x`'s own (all or nothing: the caller writes
+    /// after its last fallible step). `None` when `x` is not attached.
+    pub(super) fn unchain_save(&mut self, x: usize, ev: u16) -> Result<Option<Unchain>, EmitError> {
+        let s = self.slots.get(x).ok_or(EmitError::Stale(x as u32))?;
+        if s.attached == ObjRef::NONE.to_u32() {
+            return Ok(None);
+        }
+        let host = ObjRef::from_u32(s.attached).slot as usize;
+        let next = s.attach_next;
+        let me = link_of(x);
+        let head = self.slots.get(host).map_or(0, |h| h.attach_head);
+        let prev = if head == me {
+            self.save_slot(host, slot_at::ATTACH_HEAD, 2, ev)?;
+            None
+        } else {
+            let p = chain_of(self.slots, host)
+                .find(|&p| self.slots.get(p).is_some_and(|q| q.attach_next == me));
+            if let Some(p) = p {
+                self.save_slot(p, slot_at::ATTACH_NEXT, 2, ev)?;
+            }
+            p
+        };
+        Ok(Some(Unchain { host, prev, next }))
+    }
+
+    /// Writes a planned [`Regions::unchain_save`] edit: the host's chain
+    /// skips `x`. `x`'s own link is the caller's to clear.
+    pub(super) fn unchain_put(&mut self, u: Unchain) {
+        let w = match u.prev {
+            None => self.slots.get_mut(u.host).map(|h| &mut h.attach_head),
+            Some(p) => self.slots.get_mut(p).map(|q| &mut q.attach_next),
+        };
+        if let Some(w) = w {
+            *w = u.next;
+        }
+    }
+
+    /// Takes slot `x` out of its host's chain and clears its link (saved
+    /// first). Returns the host slot it left, if it was attached.
+    fn unlink(&mut self, x: usize, ev: u16) -> Result<Option<usize>, EmitError> {
+        let Some(u) = self.unchain_save(x, ev)? else {
+            return Ok(None);
+        };
+        self.save_slot(x, slot_at::ATTACHED, 4, ev)?;
+        self.save_slot(x, slot_at::ATTACH_NEXT, 2, ev)?;
+        let host = u.host;
+        self.unchain_put(u);
+        if let Some(s) = self.slots.get_mut(x) {
+            s.attached = ObjRef::NONE.to_u32();
+            s.attach_next = 0;
+        }
+        Ok(Some(host))
+    }
+
+    /// `Attach` (CR 701.3a, 613.7e): `a` becomes attached to host `b`,
+    /// leaving any host it had, and takes a new timestamp. Attaching to
+    /// itself is a bad operand; whether the host is legal is the op's and
+    /// the state-based actions' question (701.3b, 704.5m), not the fold's.
+    pub(super) fn fold_attach(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let x = self.live(ev.a)?;
+        let h = self.live(ev.b)?;
+        if x == h {
+            return Err(EmitError::BadOperand(K::Attach));
+        }
+        // Every save before any write, so a capacity stall changes nothing.
+        let un = self.unchain_save(x, ev.batch)?;
+        self.save_slot(h, slot_at::ATTACH_HEAD, 2, ev.batch)?;
+        self.save_slot(x, slot_at::TIMESTAMP, 4, ev.batch)?;
+        self.save_slot(x, slot_at::ATTACHED, 4, ev.batch)?;
+        self.save_slot(x, slot_at::ATTACH_NEXT, 2, ev.batch)?;
+        self.save_header(header_at::NEXT_TS, 4, ev.batch)?;
+        let old = un.map(|u| u.host);
+        if let Some(u) = un {
+            self.unchain_put(u);
+        }
+        let head = self.slots.get(h).map_or(0, |s| s.attach_head);
+        let ts = *self.next_ts;
+        *self.next_ts = ts.wrapping_add(1);
+        if let Some(s) = self.slots.get_mut(x) {
+            s.attached = ev.b;
+            s.attach_next = head;
+            s.timestamp = ts;
+        }
+        if let Some(s) = self.slots.get_mut(h) {
+            s.attach_head = link_of(x);
+        }
+        Ok((
+            ObjRef::NONE,
+            Touched {
+                slot: Some(x as u16),
+                hosts: [Some(h as u16), old.map(|o| o as u16)],
+                ..Touched::default()
+            },
+        ))
+    }
+
+    /// `Unattach` (CR 701.3d): `a` stops being attached; it stays where it is.
+    pub(super) fn fold_unattach(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let x = self.live(ev.a)?;
+        let old = self.unlink(x, ev.batch)?;
+        Ok((
+            ObjRef::NONE,
+            Touched {
+                slot: Some(x as u16),
+                hosts: [old.map(|o| o as u16), None],
+                ..Touched::default()
+            },
+        ))
+    }
+
+    /// `ControlChange` (CR 613.1b, 701.12): the store controller of `a`
+    /// becomes `seat`, as layer 2 decided (`b` names the ce record). A
+    /// permanent that changes controller is removed from combat (506.4)
+    /// and has not been under its new controller's control since that
+    /// seat's most recent turn began (302.6), so it is summoning sick
+    /// until then; before the first turn no turn has begun (10).
+    pub(super) fn fold_control_change(
+        &mut self,
+        ev: &Event,
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        let k = K::ControlChange;
+        let x = self.live(ev.a)?;
+        let seat = self.seat(ev, k)? as u8;
+        let s = self.slots.get(x).ok_or(EmitError::BadOperand(k))?;
+        let prior = s.controller() as usize;
+        if s.controller() == seat {
+            return Ok((ObjRef::NONE, Touched::default()));
+        }
+        let row = self.combat_leave_save(x, ev.batch)?;
+        self.save_slot(x, slot_at::OWNER, 1, ev.batch)?;
+        self.save_slot(x, slot_at::STATUS, 2, ev.batch)?;
+        let sick = self.turn_plan.turn_no != 0;
+        if let Some(s) = self.slots.get_mut(x) {
+            s.set_controller(seat);
+            if sick {
+                s.status |= status::SICK;
+            }
+        }
+        self.combat_leave_put(row);
+        let seats = if prior < self.n { 1 << prior } else { 0 } | 1 << seat;
+        Ok((
+            ObjRef::NONE,
+            Touched {
+                slot: Some(x as u16),
+                seats,
+                ..Touched::default()
+            },
+        ))
+    }
+}

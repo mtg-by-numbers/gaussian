@@ -477,8 +477,9 @@ fn targets_legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let n = spell.targets.len().min(8);
     let t = targets_of(cx.g, o, n);
     let by = controller(cx.g, o);
+    let colours = target::source_colours(cx, o.to_u32())?;
     for (spec, v) in spell.targets.iter().zip(t) {
-        if !target::legal(cx, spec, v, by)? {
+        if !target::legal(cx, spec, v, by, colours)? {
             return Ok(false);
         }
     }
@@ -648,7 +649,8 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(StepError::OutOfRange);
     };
     let by = controller(cx.g, o);
-    if !target::legal(cx, &spec, v, by)? {
+    let colours = target::source_colours(cx, o.to_u32())?;
+    if !target::legal(cx, &spec, v, by, colours)? {
         return Err(StepError::OutOfRange);
     }
     let b = cx.batch()?;

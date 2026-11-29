@@ -102,6 +102,7 @@ impl Program for RealBook {
             toughness: r.toughness,
             name: u32::from(card),
             mana_value: r.mana_value,
+            ..Face::default()
         })
     }
     fn statics(&self, _: u16, _: u8) -> &[Static] {

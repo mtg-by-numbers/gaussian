@@ -65,6 +65,7 @@ impl Program for Prog {
                 types_any: CREATURE,
                 ctl: Rel::Any,
                 other: false,
+                attached: false,
             },
         })
     }

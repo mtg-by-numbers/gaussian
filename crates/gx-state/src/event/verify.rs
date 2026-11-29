@@ -80,8 +80,8 @@ const SLOT_RANGES: [(usize, usize, FacetSet); 22] = [
     (52, 56, facet::CHARS_BASE),
     (56, 58, facet::CHARS_BASE),
     (58, 59, facet::CHARS_BASE),
-    (59, 64, 0),
-    (64, 64, 0),
+    (59, 60, 0),
+    (60, 64, facet::ATTACH),
     (64, 64, 0),
 ];
 
@@ -175,7 +175,8 @@ pub fn slot_facets(a: &Slot, b: &Slot) -> FacetSet {
     if a.timestamp != b.timestamp {
         f |= facet::TIMESTAMP;
     }
-    if a.attached != b.attached {
+    if a.attached != b.attached || a.attach_head != b.attach_head || a.attach_next != b.attach_next
+    {
         f |= facet::ATTACH;
     }
     if a.counters_0 != b.counters_0

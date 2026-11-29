@@ -28,6 +28,7 @@ use crate::store::d01_store_identity_zones::{CounterCell, Seat, Slot};
 use crate::store::d04_control_stack::{Control, TurnPlan};
 use crate::zone::{self, Cause, END, MoveError, Parts, Pos, ZoneHeader, status};
 
+mod attach;
 mod cast;
 mod ce;
 mod choice;
@@ -47,6 +48,7 @@ mod sets;
 mod shields;
 mod triggers;
 
+pub use attach::{attached_to, chain_of};
 pub use cast::{mana, stack_word};
 pub use ce::{
     ADD_KEEP_TS as CE_ADD_KEEP_TS, CE_FREE_TARGET, LOCKED_FREE_TARGET, RECORD_WORDS, dur,
@@ -406,6 +408,9 @@ struct Touched {
     /// Every battlefield slot this seat controls was written (`TurnBegin`'s
     /// summoning-sickness clear, CR 302.6).
     controlled: Option<u8>,
+    /// Hosts an `Attach` or `Unattach` joined or left: their attached set
+    /// changed, so their characteristics are re-walked (06, CR 613.7e).
+    hosts: [Option<u16>; 2],
 }
 
 /// A validated zone move.
@@ -551,6 +556,9 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::DeclareBlocker => self.fold_declare_blocker(ev),
             K::RemoveFromCombat => self.fold_remove_from_combat(ev),
             K::CombatSnap => self.fold_combat_snap(ev),
+            K::Attach => self.fold_attach(ev),
+            K::Unattach => self.fold_unattach(ev),
+            K::ControlChange => self.fold_control_change(ev),
             other => Err(EmitError::Unsupported(other)),
         }
     }
@@ -609,7 +617,10 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::DeclareAttacker.mask()
     | K::DeclareBlocker.mask()
     | K::RemoveFromCombat.mask()
-    | K::CombatSnap.mask();
+    | K::CombatSnap.mask()
+    | K::Attach.mask()
+    | K::Unattach.mask()
+    | K::ControlChange.mask();
 
 // ---------------------------------------------------------------- emit
 
@@ -660,6 +671,9 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     dr.bump_stale(w, STALES.get(kind as usize).copied().unwrap_or(u32::MAX));
     if let Some(s) = t.slot {
         dr.set_dirty_slot(s as usize, w);
+    }
+    for h in t.hosts.into_iter().flatten() {
+        dr.set_dirty_slot(h as usize, w);
     }
     let mut seats = t.seats;
     while seats != 0 {
