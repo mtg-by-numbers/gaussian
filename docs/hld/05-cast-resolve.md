@@ -6,17 +6,18 @@ action a stage offers must leave a completion reachable, tested by one
 combinatorial check over two views, `mana_potential` and `cast_cand`, never by
 simulating a payment: Hall's condition over the 64 subsets of the six mana
 types (the scope's 32 colour subsets plus colourless) costs about 900 integer
-operations per check. Resolution (CR 608) is a `Resolve{obj, pc, regs}` frame
-that rechecks targets, then runs the routine's ops in order. Terms:
-[glossary](../glossary.md).
+operations per check. An illegal proposal rolls back to the journal's undo
+mark, the only rollback mechanism ([D6](00-decisions.md)). Resolution (CR 608)
+is a `Resolve` frame that rechecks targets, then runs the routine's ops in
+order. Terms: [glossary](../glossary.md).
 
 ## Rules designed here
 
 | CR | Designed here | Rules doc |
 |---|---|---|
-| 600, 601.2a to 601.2i, 601.3 to 601.8 | `Cast` frame stages, the no-dead-end rule, rollback | [600-601-casting.md](../rules/600-601-casting.md) |
+| 600, 601.2a to 601.2i, 601.3 to 601.8 | `Cast` frame stages, the no-dead-end rule, rollback to the undo mark | [600-601-casting.md](../rules/600-601-casting.md) |
 | 602, 605, 606 | `Activate` frame, mana abilities without the stack, loyalty | [602-activating.md](../rules/602-activating.md), [605-606-mana-loyalty-abilities.md](../rules/605-606-mana-loyalty-abilities.md) |
-| 607 | link records | [607-linked-abilities.md](../rules/607-linked-abilities.md) |
+| 607 | linked-ability records | [607-linked-abilities.md](../rules/607-linked-abilities.md) |
 | 608, 609, 610 | `Resolve` frame, target recheck, LKI reads, effects | [608-resolving.md](../rules/608-resolving.md), [609-610-effects.md](../rules/609-610-effects.md) |
 | 106, 118 | mana pool, mana units, restrictions, cost parts, cost totals | [106-mana.md](../rules/106-mana.md), [118-costs.md](../rules/118-costs.md) |
 | 701.2, 701.5, 701.18 | activate, cast and play as keyword actions | [701-moving-cards.md](../rules/701-moving-cards.md) |
@@ -28,166 +29,158 @@ that rechecks targets, then runs the routine's ops in order. Terms:
 ```mermaid
 flowchart LR
   subgraph view[gx-view]
-    MP[mana_potential<br/>per seat: unit histograms]
-    CC[cast_cand<br/>per candidate: verdict, min cost, X max]
-    CH[chars, ce]
+    CH[("chars, ce")]
+    MP[("mana_potential:<br/>unit histograms")]
+    CC[("cast_cand:<br/>verdicts")]
   end
   subgraph core[gx-core]
-    LEG[legal] --> PRI[Priority frame]
-    PRI -->|cast / activate action| CAST[Cast or Activate frame]
-    CAST --> COST[cost: totals 601.2f]
-    CAST --> MANA[mana: pool, spend]
-    CAST --> TGT[target: legality]
-    CAST --> CHO[Choose frame]
-    CAST -->|601.2i| PRI
-    PRI -->|all pass| RES[Resolve frame]
+    LEG["legal"] --> PRI["Priority frame"]
+    PRI -->|"cast, activate"| CAST["Cast or<br/>Activate frame"]
+    CAST --> COST["cost: totals"]
+    CAST --> MANA["mana: pay"]
+    CAST --> TGT["target: legality"]
+    CAST --> CHO["Choose frame"]
+    CAST -->|committed| PRI
+    PRI -->|all passed| RES["Resolve frame"]
     RES --> TGT
-    RES --> EX[exec: routine ops]
+    RES --> EX["exec: ops"]
+  end
+  subgraph state[gx-state]
+    EV[("events")]
+    JR[("journal:<br/>undo mark")]
   end
   CH --> MP --> CC --> LEG
   CC --> CAST
-  CAST -->|emit| EV[events: ZoneMove, AddMana,<br/>SpendMana, Tap, CastCommitted...]
-  RES -->|emit| EV
+  CAST -->|act| EV
+  RES -->|act| EV
+  CAST -->|"open, close"| JR
 ```
 
 `legal` lists cast and activate actions from `cast_cand` only. The `Cast` frame
 asks the same feasibility check after every choice, so the listing and the
-procedure cannot disagree: they are one function over one view.
+procedure cannot disagree: they are one function over one view. The frame
+opens the undo mark at 601.2a and closes it at `CastCommitted`.
 
 ### Flow
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Propose: cast action (601.3 permission checked by cast_cand)
-  Propose --> Announce: 601.2a PushSpell, undo mark set
-  Announce --> Announce: next mode, alt or additional cost, X, hybrid (601.2b)
+  [*] --> Propose: cast action
+  Propose --> Announce: mark, PushSpell
+  Announce --> Announce: next choice
   Announce --> Targets
-  Targets --> Targets: next target slot (601.2c)
-  Targets --> Divide: 601.2d when the spell divides
+  Targets --> Targets: next target
+  Targets --> Divide: divides
   Targets --> Check
   Divide --> Check
-  Check --> Rollback: 601.2e or 601.6 illegal
-  Rollback --> [*]: undo to the mark (CR 733)
-  Check --> Total: 601.2f lock the total cost
-  Total --> ManaWindow: cost has a mana part
+  Check --> Rollback: illegal
+  Rollback --> [*]: undo to mark
+  Check --> Total: legal
+  Total --> ManaWindow: mana part
   Total --> Pay
-  ManaWindow --> ManaWindow: activate a mana ability inline (605.3b)
-  ManaWindow --> Pay: seat chooses pay
-  Pay --> Pay: next cost part (601.2h order)
+  ManaWindow --> ManaWindow: mana ability
+  ManaWindow --> Pay: seat pays
+  Pay --> Pay: next part
   Pay --> BecomeCast
-  BecomeCast --> [*]: 601.2i CastCommitted event, triggers, priority to caster
+  BecomeCast --> [*]: CastCommitted
 ```
+
+`cast_cand` has already checked the 601.3 permission. The undo mark is opened
+before `PushSpell` (601.2a), so rollback removes the spell from the stack too.
+Announce walks modes, alternative and additional costs, X and hybrid splits
+(601.2b); targets (601.2c) and division (601.2d) follow; Check is 601.2e and
+601.6; Total locks the cost (601.2f); mana abilities run inline (605.3b); Pay
+follows 601.2h's order; `CastCommitted` (601.2i) closes the mark, fires
+triggers and gives the caster priority.
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant Seat
-  participant Cast as control::cast
-  participant CC as cast_cand + mana_potential
-  participant Cost as cost
+  participant Cast as Cast frame
+  participant CC as cast_cand
   participant Mana as mana
+  participant Jr as journal
   participant St as store
-  Seat->>Cast: action: cast slot 41
-  Cast->>St: emit PushSpell(slot 41, proposal)
+  Seat->>Cast: cast slot 41
+  Cast->>Jr: open undo mark
+  Cast->>St: PushSpell
   loop each 601.2b to 601.2d choice
-    Cast->>CC: feasible(proposal with option k)?
-    CC-->>Cast: yes or no per option
-    Cast-->>Seat: decision listing only feasible options
+    Cast->>CC: feasible options?
+    CC-->>Cast: feasible set
+    Cast-->>Seat: decision
     Seat->>Cast: option
   end
-  Cast->>Cost: total(proposal): base, +additional, +increases, -reductions
-  Cost-->>Cast: locked cost vector
-  Cast-->>Seat: mana window: mana abilities, auto, pay
-  Seat->>Mana: activate mana ability (Activate frame, no stack)
-  Mana->>St: emit Tap, AddMana
+  Cast->>St: FrameSet locked total
+  Seat->>Mana: activate mana ability
+  Mana->>St: Tap, AddMana
   Seat->>Cast: pay
-  Cast->>Mana: spend units (exact cover, restrictions checked)
-  Mana->>St: emit SpendMana, then non-mana parts, then random parts
-  Cast->>St: emit CastCommitted
+  Cast->>Mana: spend units
+  Mana->>St: SpendMana, other parts
+  Cast->>St: CastCommitted
+  Cast->>Jr: close undo mark
 ```
+
+Six participants exchange messages here, so a sequence is the right picture.
+Each choice lists only options `cast_cand` proves completable. Spending checks
+exact cover and restriction classes; non-mana and random cost parts follow
+the mana part (601.2h).
 
 ### Decisions
 
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
-| Cast procedure | One frame, stages 0 to 8 in its registers; each stage that needs a seat returns a decision | Recursive calls with callbacks (Forge, XMage); a pending-cast record plus a waiting-for enum (phase.rs) | Resumable stages fit `step()`/`apply()` and fork; phase.rs's `PendingCast` shows the record works at scale, ours lives in the store. CR 601.2 |
+| Cast procedure | One frame, stages 0 to 8 in the frame header's pc; each stage that needs a seat pushes `Choose` or returns a decision | Recursive calls with callbacks (Forge, XMage); a pending-cast record plus a waiting-for enum (phase.rs) | Resumable stages fit `step()`/`apply()` and fork; phase.rs's `PendingCast` shows the record works at scale, ours lives in the store as a 64-byte frame ([04](04-control-stack.md)). CR 601.2 |
 | Affordability | Hall's condition over unit histograms in `mana_potential`, then an exact bounded search only for coupled sources | Simulate payment on a clone (phase.rs, gorge for side-cost witnesses); greedy test payment (Forge AI); enumerate every mana combination (XMage) | No fork, no emit, no allocation; exact for independent units. CR 118.3, 601.2g |
 | Dead ends | An option is offered only if a completion stays feasible | Let the seat walk into an illegal proposal and roll back | CR 601.3a allows look-ahead; rollback becomes the rare path (601.6). gorge's partial rows on 601.2g and 601.5 come from offer and pay reading different code |
-| Rollback | Cast undo log in the store: the inverse of every event emitted since the mark, bounded at 48 entries | Snapshot the whole state (XMage `bookmarkState`); hand-written per-cost refunds (Forge `refundPayment`) | Works under `NoJournal`; the events are already the only mutations. CR 733, 601.2e |
+| Rollback | The journal's undo mark, opened at 601.2a and closed at `CastCommitted` ([D6](00-decisions.md)); no compensating events | A second undo log in the store; snapshot the whole state (XMage `bookmarkState`); hand-written per-cost refunds (Forge `refundPayment`) | One mechanism in every journal mode, `NoJournal` included; the events are already the only mutations. CR 733, 601.2e |
 | Restricted mana | The restriction class is part of the mana unit, in the pool, in `mana_potential` and in payment | Price ignoring restrictions, check at spend (gorge's LOUD 106.6 gap) | One unit type for all three makes the gap impossible. CR 106.6 |
-| Cost total | One `cost` routine computes base, additional, increases, reductions (118.7), locked at 601.2f and stored in the frame | Recompute during payment | CR 601.2f locks it; CR 601.8 and 602.4 then hold for free |
-| Mana abilities | `Activate` frame with the `no_stack` flag; resolves inside the frame | Put on the stack and resolve at once | CR 605.3b; no priority, no `Resolve` frame |
-| Linked abilities | Link records keyed by (ObjRef, link instance id) | One chosen value per object (gorge) | gorge's 607 partial and deviates rows all come from per-object storage. CR 607.1, 607.5 |
+| Cost total | One `cost` routine computes base, additional, increases, reductions (118.7), locked at 601.2f into the cost plan | Recompute during payment | CR 601.2f locks it; CR 601.8 and 602.4 then hold for free |
+| Mana abilities | `Activate` frame with the `no_stack` flag; resolves inside the frame; resets the pass counter when activated with priority ([D17](00-decisions.md)) | Put on the stack and resolve at once | CR 605.3b, 117.4; no priority, no `Resolve` frame |
+| Linked abilities | Linked-ability records keyed by (ObjRef, link instance id), written by `LinkSet` and `LinkClear` | One chosen value per object (gorge) | gorge's 607 partial and deviates rows all come from per-object storage. CR 607.1, 607.5 |
 
 ## LLD
 
 ### Data
 
-```mermaid
-classDiagram
-  class CastFrame {
-    stage u8
-    kind u8 : spell, activated, mana, loyalty
-    obj ObjRef 4
-    ability u8
-    flags u8 : no_stack, free, as_flash
-    plan CostPlan 16
-    targets TargetRegs 24
-    undo_mark u8
-    reg[4] u32
-  }
-  class CostPlan {
-    pips PipVector 8 : W U B R G C generic hybrid-pairs
-    x u8
-    alt u8 : alternative cost index or none
-    addl u16 : additional cost bits
-    legs[4] ObjLeg 2 : filter id, count
-    life u8, other u8
-  }
-  class ManaPool {
-    count[6][4] u8 : type by restriction class
-    riders[4] Rider 4
-  }
-  class ManaPotentialEntry {
-    seat u8
-    src_count u8
-    hist[4][64] u8 : sources by producible mask, per restriction class
-    coupled u8 : sources needing the exact layer
-    pool_hist[4][64] u8
-    gen u32
-  }
-  class SourceEntry {
-    slot u16
-    mask u8 : producible types
-    units u8
-    rclass u8
-    kind u8 : independent, one-colour-k, converter, side-cost, conditional
-  }
-  class CastCandEntry {
-    seat u8, kind u8
-    obj ObjRef 4
-    ability u8
-    verdict u2 : no, yes, maybe
-    min_pips PipVector 8
-    x_max u8
-    gen u32
-  }
-  class LinkRecord {
-    owner ObjRef 4
-    link u16 : link instance id
-    value u16 : choice, note, or exile-set id
-  }
-  CastFrame *-- CostPlan
-  ManaPotentialEntry *-- SourceEntry
-```
+The `Cast` frame follows [04](04-control-stack.md)'s frame scheme: an 8-byte
+frame header, then its payload inline. `Activate` uses the same layout.
 
-Byte budget. Store: `CastFrame` 64 bytes, at most 4 nested (a cast whose mana
-ability's cost activates another); `ManaPool` 40 bytes per seat; cast undo log
-48 entries of 8 bytes = 384; link records 128 of 8 bytes = 1 KB. The `derived`
-buffer (pointer-free, beside the store, copied with it on fork) holds the views:
-`mana_potential` 2 x 256 + 64 x 6 = 896 bytes per seat, `cast_cand` 256 entries
-of 24 bytes = 6 KB. Totals: store 1.9 KB at four seats, 2.1 KB at eight; view
-`derived` 9.6 KB at four seats, 13.2 KB at eight.
+![Cast and Activate frame, 64 bytes](img/05-cast-frame.svg)
+
+![Cost plan, 32 bytes](img/05-cost-plan.svg)
+
+![Pip vector, 12 bytes](img/05-pip-vector.svg)
+
+The store holds one mana pool per seat and the linked-ability records.
+
+![Mana pool, 64 bytes](img/05-mana-pool.svg)
+
+![Linked-ability record, 8 bytes](img/05-linked-ability-record.svg)
+
+`derived` holds the two views. `mana_potential` keeps an 8-byte header and
+four histograms of 64 `u16` cells per seat (520 bytes), indexed by the six-bit
+producible-type mask, one histogram per restriction class, plus a 4-byte
+source entry per slot so a tapped land removes exactly what it added.
+
+![mana_potential seat header, 8 bytes](img/05-mana-potential.svg)
+
+![mana_potential source entry, 4 bytes](img/05-mana-source.svg)
+
+![cast_cand entry, 32 bytes](img/05-cast-cand.svg)
+
+| Record | Lives in | Bytes | Count at 4 seats | Count at 8 seats |
+|---|---|---:|---:|---:|
+| `Cast` or `Activate` frame | store, control stack | 64 | at most 4 nested | same |
+| mana pool | store, seat record | 64 | 4 | 8 |
+| linked-ability record | store | 8 | 128 | 256 |
+| `mana_potential` seat entry | `derived` | 520 | 4 | 8 |
+| `mana_potential` source entry | `derived` | 4 | S = 512 | S = 1,024 |
+| `cast_cand` entry | `derived` | 32 | 256 | 512 |
+
+[01](01-store-identity-zones.md) carries these into the byte ledger. A pool
+cell is `u16` and a histogram cell `u16`, so a pool or a seat's sources past
+65,535 units of one type and class is a capacity stall, counted.
 
 ### Algorithms
 
@@ -198,7 +191,8 @@ accept set `a` when `m & a != 0`.
 
 ```text
 payable(cost, seat, admitted_classes):
-  H = sum of hist[r] and pool_hist[r] for r in admitted_classes   # 64 entries
+  H = sum of hist[r] for r in admitted_classes                     # 64 entries
+  H[{t}] += pool[t][r] for each type t and admitted class r         # pool units, from the store
   D[a] = number of pips with accept set a                          # 64 entries
   sub = zeta(H)      # sub[Y] = units whose mask is a subset of Y   (6 x 64 adds)
   dem = zeta(D)      # dem[X] = pips whose accept set is inside X   (6 x 64 adds)
@@ -211,7 +205,8 @@ payable(cost, seat, admitted_classes):
 Two-colour hybrid with a generic half (`{2/W}`) and Phyrexian pips are split
 at 601.2b (CR 118.13a), so by payment every pip has a fixed accept set; for
 the listing, `cast_cand` tries each split class, at most 3 per pip kind.
-Cost: about 900 additions and comparisons, no branch on the board size.
+Cost: about 900 additions and comparisons, no branch on the board size; the
+zeta tables are 2 x 64 cells in `Scratch` ([D2](00-decisions.md)).
 
 **X max.** `payable` is monotone in the generic count, so the largest X is a
 binary search over 0 to `total`: at most 7 calls for 127 units.
@@ -224,7 +219,7 @@ each leaf. The bound is 6 coupled sources per seat (729 leaves at most); above
 it the verdict is `maybe` and the exact search runs when the seat chooses that
 cast. Object cost legs (sacrifice, discard, exile, tap untapped creatures)
 use Hall over leg subsets: for every subset of the at most 4 legs, total
-demand must not exceed the popcount of the union of their 512-bit candidate
+demand must not exceed the popcount of the union of their S-bit candidate
 sets, and mana sources that are also leg candidates count as coupled.
 
 **Total cost (601.2f).** Base (mana cost, or the chosen alternative cost; an
@@ -248,48 +243,60 @@ an op that needs a value reads `chars`, or LKI when its ObjRef is stale
 (608.2h). Last, the final ZoneMove (608.2n) and the `PopStack` event that
 `trig_index` matches (608.2p).
 
+**Rollback (CR 733, 601.2e).** At 601.2a the frame asks the journal for an
+undo mark and stores it in `mark`; every event since then sits in the
+journal's fixed mark buffer in every mode ([03](03-events-journal.md)).
+An illegal proposal undoes those events newest first, then truncates the
+control stack to the `Cast` frame's `below` ([04](04-control-stack.md)).
+`CastCommitted` closes the mark. A mark buffer overflow is a capacity stall,
+counted and visible to the gate, never a fork ([D6](00-decisions.md)).
+
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
-| `mana_potential` source entry | `ZONE`, `CONTROLLER`, `TAPPED`, `CHARS_ABILITIES`, `CHARS_TYPES`, `COUNTERS` (for counted output), `SUMMONING` | none (view) |
-| `mana_potential` pool histogram | `POOL` | none (view) |
-| `cast_cand` entry | `ZONE`, `CHARS_*` of the candidate, `STEP`, `STACK`, `PRIORITY`, `ACT_LOG`, `CE` cost statics, its seat's `mana_potential` generation | none (view) |
-| `Cast` stage 0 (601.2a) | `ZONE` | `ZONE`, `STACK`, `CONTROL` |
-| stages 1 to 3 (601.2b to d) | `chars`, `cast_cand` | `CONTROL` (frame registers) |
+| `mana_potential` source entry | `ZONE`, `CONTROLLER`, `TAPPED`, `CHARS_ABILITIES`, `CHARS_TYPES`, `COUNTERS` (for counted output), `CONTROL_SINCE` (summoning sickness) | none (view) |
+| `cast_cand` entry | `ZONE`, `CHARS_*` of the candidate, `TURN`, `STACK`, `TALLY`, `CE` cost statics, `POOL`, its seat's `mana_potential` generation | none (view) |
+| `Cast` stage 0 (601.2a) | `ZONE` | through `PushSpell`: `ZONE`, `INCARNATION`, `STACK`; `CONTROL` |
+| stages 1 to 3 (601.2b to d) | `chars`, `cast_cand` | `CONTROL` (frame bytes) |
 | stage 5 total (601.2f) | `CE` cost statics, `chars` | `CONTROL` |
 | mana ability (605) | as its routine | `TAPPED`, `POOL`, others per cost |
 | stage 7 pay (601.2h) | `POOL`, leg candidates | `POOL`, `TAPPED`, `ZONE`, `LIFE`, `COUNTERS` |
-| stage 8 cast (601.2i) | `CE` "as cast" effects | `STACK`, `CAST_TALLY` |
+| stage 8 cast (601.2i) | `CE` "as cast" effects | through `CastCommitted`: `CAST_TALLY` |
 | `Resolve` | targets' `ZONE`, `CHARS_*`, LKI | per op |
-| link records | `LINK` | `LINK` |
+| linked-ability records | `LINK` | `LINK` (through `LinkSet`, `LinkClear`) |
 
 ### Incremental behaviour
 
 ```mermaid
 stateDiagram-v2
   [*] --> Fresh
-  Fresh --> Dirty: TAPPED, ZONE, CONTROLLER, CHARS_ABILITIES or COUNTERS of a source dirty
-  Fresh --> PoolDirty: POOL dirty (AddMana, SpendMana, EmptyPool)
-  Dirty --> Fresh: rebuild that source entry, adjust 1 histogram cell
-  PoolDirty --> Fresh: rebuild pool histogram (24 cells)
+  Fresh --> SourceDirty: source facet dirty
+  Fresh --> PoolDirty: POOL dirty
+  SourceDirty --> Fresh: rebuild one source
+  PoolDirty --> CandStale: seat generation bumped
   Fresh --> CandStale: seat generation bumped
-  CandStale --> Fresh: cast_cand re-tests only that seat's entries
+  CandStale --> Fresh: retest seat entries
 ```
 
-A tapped land moves one unit from one histogram cell to nowhere: one decrement,
-one generation bump for its seat. `cast_cand` entries of other seats keep their
-verdicts. A cost static entering (a `CE` write) dirties the entries whose
-candidates it may affect, through its filter's signature mask.
+A source is dirty when its `TAPPED`, `ZONE`, `CONTROLLER`, `CHARS_ABILITIES`
+or `COUNTERS` facet is: its 4-byte entry is rebuilt and one histogram cell
+moves, one decrement for a tapped land. The pool is read from the store at
+test time, so `AddMana`, `SpendMana` and `EmptyPool` only bump the seat's
+generation. `cast_cand` entries of other seats keep their verdicts; a cost
+static entering (a `CE` write) dirties the entries its filter's signature mask
+may affect.
 
 ### Cost and allocation
 
-Typical priority decision at four seats with a 7-card hand and 8 permanents:
-`cast_cand` re-tests the active seat's 10 to 20 entries after a land tap, 900
-operations each, about 18,000 operations, well under 2 percent of dirac's
-1,014,846 instructions per four-seat transition. A `Cast` stage costs one
-feasibility test per offered option. Allocations: none; every record above is
-fixed-size in the store or the `derived` buffer.
+A typical priority decision at four seats with a 7-card hand and 8 permanents
+re-tests the active seat's 10 to 20 `cast_cand` entries after a land tap, 900
+operations each, about 18,000 operations. The yardstick to compare it with is
+a rules-only dirac transition, still to be re-measured ([D18](00-decisions.md)).
+A `Cast` stage costs one feasibility test per offered option. Allocations:
+none; every record above is fixed-size in the store, `derived` or `Scratch`.
+Fork copies `derived` with the views ([D17](00-decisions.md)); a lazy rebuild
+of `cast_cand` after a fork is measured at G0.
 
 ### Invariants and verify
 
@@ -301,13 +308,15 @@ fixed-size in the store or the `derived` buffer.
   64 entries in the corpus scenarios, or the bench flags it.
 - A pool unit's restriction class is never dropped between `AddMana`, the
   histogram and `SpendMana`.
+- After a rollback the store bytes equal those at the mark, and no event of
+  the attempt remains in any journal.
 
 ### Failure modes
 
 | Case | CR | Handling |
 |---|---|---|
-| A mana ability's trigger or a replacement makes the proposal illegal mid-cast | 601.6, 733 | Undo log rolls back to the mark; the mana from the activated mana abilities is reversed with it |
-| Undo log full | 733 | Not legal to overflow: the frame refuses new mana abilities beyond the log and offers pay or cancel; logged as a capacity limit |
+| A mana ability's trigger or a replacement makes the proposal illegal mid-cast | 601.6, 733 | rollback to the undo mark; the mana from the activated mana abilities goes with it |
+| Mark buffer overflows during a long cast | 733 | capacity stall ([D6](00-decisions.md)), counted, never a fork |
 | Coupled sources above the bound | 601.2g | `maybe` verdict; exact search when chosen; listed but proven before the decision is returned |
 | Mana of an undefined type | 106.5 | `AddMana` with an empty type adds nothing |
 | Spell whose cost is unpayable | 118.6 | `cast_cand` verdict no unless an alternative cost applies |
@@ -315,18 +324,26 @@ fixed-size in the store or the `derived` buffer.
 
 ## How the reference engines do it
 
+gorge coverage statuses for CR 601, 602, 605 to 608 (`refs.py --stats 6`):
+
+| Group | follows | partial | unknown |
+|---|---:|---:|---:|
+| 601 | 15 | 5 | 5 |
+| 602 | 14 | 0 | 3 |
+| 605 | 10 | 2 | 0 |
+| 606 | 3 | 0 | 0 |
+| 607 | 4 | 8 | 11 |
+| 608 | 19 | 3 | 0 |
+
 ```mermaid
 xychart-beta
-  title "gorge coverage statuses, CR 601, 602, 605, 606, 607, 608"
+  title "gorge ids followed, share of group (percent)"
   x-axis ["601", "602", "605", "606", "607", "608"]
-  y-axis "rule ids" 0 --> 28
-  bar [15, 14, 10, 3, 4, 19]
-  bar [5, 0, 2, 0, 8, 3]
-  bar [5, 3, 0, 0, 11, 0]
+  y-axis "percent" 0 --> 100
+  bar [60, 82, 83, 100, 17, 86]
 ```
 
-Bars per group, left to right: follows, partial, unknown (from
-`refs.py --stats 6`). Linked abilities (607) are gorge's weakest group.
+Linked abilities (607) are gorge's weakest group: 4 of 23 ids follow.
 
 How each engine decides that a spell is affordable:
 
@@ -375,14 +392,14 @@ How each engine decides that a spell is affordable:
 | Item | Kind | Label | Done when |
 |---|---|---|---|
 | Cast and Activate frames | epic | area/cast | every 601 and 602 id has a passing scenario |
-| `Cast` stages 0 to 8 with undo log | story | area/cast | 601.2a to 601.2i scenarios pass under `NoJournal` |
+| `Cast` stages 0 to 8 with the undo mark | story | area/cast | 601.2a to 601.2i scenarios pass under `NoJournal` |
 | `mana_potential` view with Hall test and zeta tables | story | area/mana | `verify` clean on 10,000 random boards; 900-op bound measured |
 | Exact layer for coupled sources and object legs | story | area/mana | brute-force oracle agrees on 100,000 generated boards |
 | `cast_cand` view and `legal` listing | story | area/cast | offered implies completable holds in every corpus game |
 | Cost totals (118.7 reductions, alternatives, additional) | story | area/cost | 118 scenarios pass |
 | Mana pool with restriction classes and riders | story | area/mana | 106.6 scenarios pass |
 | `Resolve` frame, target recheck, LKI reads | story | area/resolve | 608 scenarios pass |
-| Link records | story | area/resolve | 607 scenarios pass, including 607.5a |
+| Linked-ability records | story | area/resolve | 607 scenarios pass, including 607.5a |
 
 ## Open questions
 
@@ -391,22 +408,20 @@ How each engine decides that a spell is affordable:
    search (dynamic programming over the 64-cell histogram)?
 2. Should the seat choose the order of non-random cost parts (601.2h allows any
    order), or is a canonical order safe for every card in the corpus?
-3. The `derived` buffer (spike lead decision: views beside the store, both
-   copied on fork) grows by about 10 KB at four seats for these two views: is
-   copying it cheaper than rebuilding `cast_cand` lazily after a fork?
 
 ## Glossary additions
 
-- **cost plan**: the `Cast` frame's record of the chosen alternative cost, additional costs, X, pip splits and object legs; the input to the total cost.
+- **cost plan**: the `Cast` frame's record of the chosen alternative cost, additional costs, X, pip splits and object legs; after 601.2f its pips are the locked total.
+- **pip vector**: a cost's mana symbols as counts: one per type, generic, and two-colour hybrid pairs.
 - **mana unit**: one mana in a pool or one a source can make, with its type, restriction class and rider.
 - **restriction class**: a small program-wide id for a CR 106.6 spending restriction; part of every mana unit.
 - **coupled source**: a mana source whose units are not independent (one colour for k units, a mana cost, a side cost, a conditional output); needs the exact layer.
 - **object leg**: one object cost part (sacrifice, discard, exile, tap untapped) with a filter and a count.
-- **undo log**: the `Cast` frame's bounded list of inverse events since the proposal began, for CR 733 rollback.
-- **link record**: a stored value (choice, note or exile set) keyed by an object and a link instance id (CR 607).
+- **linked-ability record**: a stored value (choice, note or exile set) keyed by an object and a link instance id (CR 607), written by `LinkSet` and cleared by `LinkClear`.
 - **no dead end**: the rule that every option a `Cast` or `Activate` decision offers keeps a completion reachable.
-- Event kinds used, by their names in [03](03-events-journal.md): `PushSpell`, `PushAbility`, `PopStack`, `CastCommitted`, `CastReversed` (CR 733 rollback), `AddMana`, `SpendMana`, `EmptyPool`, `Tap`, `ZoneMove`, `LoseLife`, `AddCounters`, `RemoveCounters`, `ChoiceMade`, `Tally` (activation counts), `FrameSet`. Proposed, not in 03: `LinkSet`, `LinkClear` (link records, facet `LINK`).
-- Facets: `POOL`, `ACT_LOG` (activations this turn per ability), `CAST_TALLY` (spells cast this turn), `LINK`, `STACK`, `CONTROL`.
+- Removed: **undo log** (the journal's undo mark replaces it, [D6](00-decisions.md)); **link record** (now linked-ability record, [D13](00-decisions.md)).
+- Event kinds used, by their names in [03](03-events-journal.md) and [D5](00-decisions.md): `PushSpell`, `PushAbility`, `PopStack`, `CastCommitted`, `AddMana`, `SpendMana`, `EmptyPool`, `Tap`, `ZoneMove`, `LoseLife`, `AddCounters`, `RemoveCounters`, `ChoiceMade`, `Tally` (activation counts), `FrameSet`, `LinkSet`, `LinkClear`.
+- Facets: `POOL`, `TALLY` (activations this turn per ability), `CAST_TALLY` (spells cast this turn), `LINK`, `STACK`, `TURN`, `CONTROL`.
 
 ## Module map additions
 

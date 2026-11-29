@@ -1,0 +1,11 @@
+[record]
+name = "05-mana-source"
+title = "mana_potential source entry: 4 bytes per slot"
+size = 4
+fields = [
+  { name = "mask", bytes = 1, type = "u8", kind = "index", note = "producible types, six bits" },
+  { name = "units", bytes = 1, type = "u8", kind = "index", note = "units per activation" },
+  { name = "rclass", bits = 4, type = "u4", kind = "index", note = "restriction class of its units" },
+  { name = "skind", bits = 4, type = "u4", kind = "index", note = "independent, one colour for k, converter, side cost, conditional" },
+  { name = "flags", bytes = 1, type = "u8", kind = "index", note = "counted in a histogram; counts output from counters" },
+]

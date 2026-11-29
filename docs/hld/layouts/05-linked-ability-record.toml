@@ -1,0 +1,9 @@
+[record]
+name = "05-linked-ability-record"
+title = "Linked-ability record: 8 bytes"
+size = 8
+fields = [
+  { name = "owner", bytes = 4, type = "ObjRef", kind = "identity", note = "the object whose abilities are linked (CR 607.1)" },
+  { name = "link", bytes = 2, type = "u16", kind = "link", note = "link instance id from the program" },
+  { name = "value", bytes = 2, type = "u16", kind = "link", note = "the choice, note, or exile-set id" },
+]

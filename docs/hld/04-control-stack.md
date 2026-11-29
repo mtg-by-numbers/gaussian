@@ -1,25 +1,28 @@
 # Turn, priority and the control stack (HLD to LLD)
 
-The engine's position in the rules procedure is a stack of 32-byte **frames**
-kept inside the store, at most 48 deep (1.5 KB). `step()` runs the top frame
-until it needs a **decision** and returns; `apply(action)` hands the answer to
-that frame and calls `step()` again. Because every suspended procedure is a
-record in the store, a state blob taken at any decision, including one halfway
-through casting a spell, resumes with no Rust call stack to rebuild.
-Terms: [glossary](../glossary.md).
+The engine's position in the rules procedure is the **control stack**: a byte
+stack inside the store holding variable-size **frames**, each opened by an
+8-byte **frame header** (kind, size, pc). A large frame carries its payload
+inline, so one buffer of `4 x S` bytes (2,048 at four seats, 4,096 at eight)
+holds every suspended procedure. `step()` runs the top frame until it needs a
+**decision**; `apply(action)` hands the answer to the frame that posed it and
+calls `step()` again. Because every suspended procedure is bytes in the store,
+an L1 state blob ([12](12-state-blob.md)) taken at any decision, including one
+halfway through a cast, resumes with no Rust call stack to rebuild.
+Terms: [glossary](../glossary.md); lead decisions [D7, D17](00-decisions.md).
 
 ## Rules designed here
 
 | CR | What this topic fixes | Rules doc |
 |---|---|---|
 | 116 | special actions are legal actions of the `Priority` frame that run a routine without the stack | [116, 117](../rules/116-117-special-actions-priority.md) |
-| 117 | the `Priority` frame, pass counting, CR 117.5's loop before priority | [116, 117](../rules/116-117-special-actions-priority.md) |
+| 117 | the `Priority` frame, the pass counter, CR 117.5's loop before priority | [116, 117](../rules/116-117-special-actions-priority.md) |
 | 500 to 505, 512 to 514 | `Turn` and `Step` frames, the turn plan, turn-based actions per step | [500 to 505](../rules/500-505-turn-beginning-main.md), [512 to 514](../rules/512-514-ending-phase.md) |
-| 506 to 511 | the `CombatDamage` frame and combat steps sit on this stack | [10](10-combat.md) |
-| 601.2, 602.2, 608 | the `Cast`, `Activate` and `Resolve` frames' stages | [05](05-cast-resolve.md) |
+| 506 to 511 | the combat frames sit on this stack; [10](10-combat.md) owns their payloads | [10](10-combat.md) |
+| 601.2, 602.2, 608 | the `Cast`, `Activate` and `Resolve` frames' stages ([05](05-cast-resolve.md)) | [05](05-cast-resolve.md) |
 | 723 | a decision's answering seat can differ from the seat it is for | [723 to 729](../rules/723-729-control-designations-subgames.md) |
 | 724 | ending the turn or the combat phase unwinds frames | [723 to 729](../rules/723-729-control-designations-subgames.md) |
-| 732, 733 | shortcuts as action runs; rollback of an illegal action to a journal mark | [732, 733](../rules/732-733-shortcuts-illegal-actions.md) |
+| 732, 733 | shortcuts as action runs; loop detection; rollback of an illegal action to an undo mark | [732, 733](../rules/732-733-shortcuts-illegal-actions.md) |
 
 ## HLD
 
@@ -27,271 +30,366 @@ Terms: [glossary](../glossary.md).
 
 ```mermaid
 flowchart LR
-  seat[seat] -->|"apply(action)"| ctl
+  seat([seat]) -->|"apply(i)"| ctl
   subgraph core[gx-core]
-    ctl[control<br/>frame dispatch] --> ex[exec<br/>routines]
-    ctl --> lg[legal<br/>enumerate actions]
-    ex -->|emit| ev[event]
-    ctl -->|FramePush / FramePop / FrameSet| ev
-    ev --> st[(store: control area,<br/>turn plan, decision)]
+    ctl["control:<br/>frame dispatch"] --> ex["exec:<br/>routines"]
+    ctl --> lg["legal:<br/>enumerate actions"]
   end
-  lg --> cc[gx-view cast_cand]
-  lg --> mp[gx-view mana_potential]
-  ctl --> sc[gx-view sba_cand]
+  subgraph state[gx-state]
+    em["emit"]
+    jr[("journal<br/>undo mark")]
+    st[("store:<br/>control area")]
+  end
+  subgraph view[gx-view]
+    cc[("cast_cand")]
+    mp[("mana_potential")]
+    sb[("sba_cand")]
+  end
+  sc[("Scratch:<br/>legal list")]
+  ctl -->|frame events| em
+  ex -->|"act, then emit"| em
+  em --> st & jr
+  lg --> cc & mp
+  ctl --> sb
+  lg --> sc
   ctl -->|decision| seat
-  ctl --> jr[journal Undo<br/>mark at Cast / Activate]
 ```
+
+`control` writes frames only through `emit` with 03's frame events; no
+replacement applies to them, so it skips `act` ([D4](00-decisions.md)).
+`legal` reads two views and writes the current decision's action list into the
+caller's `Scratch` ([D2](00-decisions.md)).
 
 ### The frame state machine
 
 ```mermaid
 stateDiagram-v2
   [*] --> Game
-  Game --> Turn: start, mulligans done (103)
-  Turn --> Step: next entry of the turn plan (500.1)
-  Step --> Step: no-priority step done (500.3)<br/>untap 502.4, cleanup 514.3
-  Step --> PreP: begin actions done (500.4, 500.6)
+  Game --> Turn: mulligans done
+  Turn --> Step: next plan entry
+  Step --> Step: no-priority step
+  Step --> PreP: begin actions done
   state PreP {
     [*] --> Sba
-    Sba --> TriggerOrder: nothing more to do (704.3)
-    TriggerOrder --> Sba: a trigger was put on the stack
-    TriggerOrder --> [*]: no pending triggers (117.5)
+    Sba --> TriggerOrder: nothing left
+    TriggerOrder --> Sba: trigger put
+    TriggerOrder --> [*]: none pending
   }
   PreP --> Priority
-  Priority --> Cast: cast a spell (601.2)
-  Priority --> Activate: activate an ability (602.2)
-  Priority --> Priority: special action (116.3)
-  Cast --> PreP: cast done, holder keeps priority (117.3c)
-  Activate --> PreP: done (117.3c)
-  Cast --> Priority: illegal, rolled back (733.2)
-  Priority --> Resolve: all pass, stack not empty (117.4)
-  Resolve --> PreP: resolved, active player next (117.3b)
-  Priority --> Step: all pass, stack empty (500.2)
-  Step --> Turn: last step ends (500.5)
-  Turn --> Turn: next turn or an extra turn (500.7)
-  Turn --> Game: game over (104)
+  Priority --> Cast: cast
+  Priority --> Activate: activate
+  Priority --> Priority: special action
+  Cast --> PreP: committed
+  Activate --> PreP: committed
+  Cast --> Priority: rolled back
+  Priority --> Resolve: all passed, stack
+  Resolve --> PreP: resolved
+  Priority --> Step: all passed, empty
+  Step --> Turn: last step
+  Turn --> Turn: next turn
+  Turn --> Game: game over
 ```
 
-`Choose` and `CombatDamage` are pushed above any frame that needs them and
-popped when done; they are left out of the picture. `Choose` is the only frame
-besides `Priority` and `TriggerOrder` that poses decisions.
+A game starts with mulligans (CR 103) and walks the turn plan (500.1); untap
+and most cleanup steps have no priority (500.3, 502.4, 514.3). CR 117.5's
+loop is `Sba` then `TriggerOrder` until neither acts (704.3); a committed cast
+or activation returns priority to the caster (117.3c), a resolution to the
+active player (117.3b), and all passes with an empty stack end the step (500.2).
+
+`Choose`, `Replace` and the combat frames are pushed above whichever frame
+needs them and popped when done; the picture leaves them out. `Priority`,
+`Choose`, `TriggerOrder`, `DeclareAttackers` and `DeclareBlockers` pose
+decisions; the others run to completion or push one of these.
 
 ### Flow
 
 ```mermaid
-sequenceDiagram
-  autonumber
-  participant S as seat
-  participant A as apply
-  participant L as legal
-  participant F as top frame
-  participant E as emit
-  S->>A: apply(i)
-  A->>L: nth(decision, i): re-enumerate, bounds check
-  L-->>A: action
-  A->>F: resume(action)
-  F->>E: events (ChoiceMade, PushSpell, FrameSet...)
-  loop step(): until a frame returns NeedDecision or the game ends
-    F->>F: run the next stage of the top frame
-    F->>E: FramePush or FramePop
-  end
-  F-->>S: decision {seat, answering seat, kind, count}
+flowchart TB
+  A(["apply(i)"]) --> T{"Scratch list<br/>tag matches?"}
+  T -->|yes| L[("Scratch:<br/>legal list")]
+  T -->|no| N["legal::nth<br/>re-enumerate"]
+  L --> R["resume<br/>posing frame"]
+  N --> R
+  R --> D["dispatch<br/>top frame"]
+  D --> EV[("events<br/>via emit")]
+  D --> Q{"needs a<br/>decision?"}
+  Q -->|no| D
+  Q -->|yes| E["enumerate legal<br/>into Scratch"]
+  E --> SD["emit<br/>SetDecision"]
+  SD --> O(["return to seat"])
 ```
+
+`step()` is the loop from `dispatch` to `return`. At each decision `legal`
+enumerates once, because the decision's count is needed anyway, and keeps the
+list in `Scratch` tagged with the store's address and the `CONTROL` view
+generation. `apply(i)` then reads entry `i` directly; a fork, an import or
+another game on the same `Scratch` misses the tag and falls back to `nth`.
 
 ### Decisions
 
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
-| Where suspended procedures live | frames in the store | the host language's call stack (Forge, XMage), engine fields outside the saved state (gorge) | A blob at any decision resumes; fork is a `memcpy`; phase.rs shows a stored `WaitingFor` works in Rust ([`WaitingFor`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/game_state.rs#L17201)). |
-| Frame shape | one 32-byte record: kind, stage, seat, flags, ObjRef, pc, five 32-bit registers | a Rust enum per frame kind with its own payload | Fixed size keeps the store `Copy` and the depth a plain index. |
-| Writes to frames | through `emit` (`FramePush`, `FramePop`, `FrameSet`) | direct writes | One mutation door ([03](03-events-journal.md)); `Undo` rollback restores frames with everything else. |
+| Where suspended procedures live | frames in the store | the host language's call stack (Forge, XMage), engine fields outside the saved state (gorge) | An L1 blob at any decision resumes; fork is a `memcpy`; phase.rs shows a stored `WaitingFor` works in Rust ([`WaitingFor`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/game_state.rs#L17201)). |
+| Frame shape | a byte stack of variable-size frames, each with an 8-byte header (kind, size, pc), payload inline ([D7](00-decisions.md)) | one fixed record per frame; a Rust enum per kind; payloads in side pools | A `Sba` frame (528 B) and a `Priority` frame (16 B) share one buffer with no slack and no side record; `Copy` and pointer-free still hold. |
+| Writes to frames | `emit` of `FramePush`, `FramePop`, `FrameSet`, `SetDecision` ([03](03-events-journal.md), [D5](00-decisions.md)), recorded by the `Full` journal only ([D17](00-decisions.md)) | journal frame events in every mode | Rollback never needs them: while an undo mark is open, no frame below the marking frame is written, so rollback truncates the stack to the marking frame. |
 | Action encoding | an index into a canonical enumeration | a structured action the seat builds | The seat stays rules-ignorant; illegal actions cannot be expressed; search branches are dense integers. |
-| All pass in succession | a pass counter on the `Priority` frame, reset by any action | a per-player "passed" flag set (XMage [`allPassed`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L1973)) | One register; leaving seats are removed from the live count. |
+| Legal list | enumerated once at the decision into `Scratch` ([D2](00-decisions.md)); `apply` indexes it | re-enumerate in `apply` (`legal::nth` every time) | Saves the second enumeration on the hot path; the tag makes a stale list a miss, never a wrong action. |
+| All pass in succession | one pass counter in the `Priority` frame (CR 117.4), reset by any action, a mana ability activated with priority included ([D17](00-decisions.md)) | a per-player "passed" set (XMage [`allPassed`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L1973)) | One byte; a seat that leaves lowers the live count. |
 | CR 117.5 loop | `Sba` and `TriggerOrder` frames pushed before every priority | one function call that loops | A trigger-ordering decision inside the loop is then just a frame waiting. |
-| Turn sequencing | a turn plan record: the base step list plus up to 8 inserted entries and an extra-turn queue | a hard-coded step switch | CR 500.7 to 500.10 add steps, phases and turns; the plan is data. |
-| Illegal actions | `Undo` mark taken when `Cast` or `Activate` is pushed; rollback on failure | copy the whole state (XMage, phase.rs); compensating events (gorge) | Cost is the bytes the attempt wrote ([03](03-events-journal.md)). |
-| Shortcuts | a seat-proposed run of action indexes, applied with `apply_run` | auto-pass flags inside the engine | CR 732.2 is a negotiation between players; the engine only checks that every action in the run is legal when its turn comes. |
+| Turn sequencing | a turn plan record: the base step list cursor, up to 8 inserted entries and 8 queued extra turns | a hard-coded step switch | CR 500.7 to 500.10 add steps, phases and turns; the plan is data. |
+| Illegal actions | the journal's undo mark, opened by `Cast` or `Activate` at 601.2a and closed at `CastCommitted` ([D6](00-decisions.md)) | copy the whole state (XMage, phase.rs); compensating events (gorge) | Cost is the events the attempt emitted ([03](03-events-journal.md)); works under `NoJournal`. |
+| Loop detection | a masked fingerprint of the store at armed `Priority` pushes, kept in the `Game` frame | byte equality of the store; a turn or action cap | Incarnations and timestamps grow every cycle, so raw bytes never repeat (CR 400.7, 613.7). |
+| Shortcuts | a seat-proposed run of action indexes, applied with `apply_run` | auto-pass flags inside the engine | CR 732.2 is a negotiation between players; the engine checks each action of the run when its turn comes. |
 
 ## LLD
 
 ### Data
 
-```mermaid
-classDiagram
-  class Frame {
-    kind u8
-    stage u8
-    seat u8
-    flags u8
-    obj ObjRef 4
-    pc u16
-    aux u16
-    regs u32 x5
-  }
-  class Control {
-    depth u8
-    frames Frame x48
-    decision Decision
-  }
-  class Decision {
-    seat u8 (whose decision)
-    answerer u8 (723.5)
-    kind u8
-    frame u8 (depth)
-    count u16
-    gen_stamp u32
-  }
-  class TurnPlan {
-    base_step u8 (cursor into the step list)
-    inserted Entry x8
-    extra_turns Entry x8
-    skips u16 bitmask
-    turn_no u32
-    active u8
-  }
-  Control *-- Frame
-  Control *-- Decision
-```
+The control area is a 16-byte control header with the decision record, the
+40-byte turn plan, then the frame bytes. Frames are 8-byte aligned; `below`
+links each frame to the one underneath, so a pop is `top = frame.below`.
 
-| Frame | stage values | registers used |
-|---|---|---|
-| `Game` | Start, Mulligan, Play, Over | starting seat, mulligan round |
-| `Turn` | Begin, Steps, End | turn number, step cursor |
-| `Step` | Begin, TurnBased, PreP, Priority, End | step id, phase id, repeat count (cleanup, 514.3a) |
-| `Priority` | Offer | holder seat, passes, live seats |
-| `Cast` | 601.2a to 601.2i, Done | undo mark, cost total offset, chosen mode bits, target count |
-| `Activate` | 602.2a, then 601.2b to 601.2i | as `Cast` |
-| `Resolve` | ops | `obj`, `pc`, five registers |
-| `Choose` | Pose, Done | choice kind, filter id, bounds, destination frame and register |
-| `TriggerOrder` | Collect, Order, Put | seat in APNAP order (101.4), count |
-| `Sba` | Scan, Apply | pass count (704.3) |
-| `CombatDamage` | Assign, Deal | step (first strike or regular), batch id |
+![Frame header, 8 bytes](img/04-frame-header.svg)
 
-Bytes: 48 frames x 32 = 1,536, plus decision 12 and turn plan 40, so about
-1.6 KB at any seat count. A game that needs depth over 48 (a long chain of
-nested resolutions with choices) fails `FramePush` with `CapacityExceeded`; the
-limit is measured at G0.
+![Control header and decision record, 16 bytes](img/04-control.svg)
+
+![Turn plan, 40 bytes](img/04-turn-plan.svg)
+
+**Frame table.** Every frame any core topic uses. Sizes include the header;
+"scales" marks a payload whose width follows S ([D8](00-decisions.md)).
+
+| Frame | Payload | Bytes, 4 seats | Bytes, 8 seats | Poses decisions | Layout owner |
+|---|---|---:|---:|---|---|
+| `Game` | starting seat, mulligan round, loop ring | 80 | 80 | mulligans | 04 |
+| `Turn` | turn number, active seat | 16 | 16 | no | 04 |
+| `Step` | step, phase, cleanup repeat, batch id | 16 | 16 | no | 04 |
+| `Priority` | pass counter, live seats | 16 | 16 | yes | 04 |
+| `Cast` | object, ability, undo mark, modes, cost plan | 64 | 64 | no (pushes `Choose`) | [05](05-cast-resolve.md) |
+| `Activate` | as `Cast` | 64 | 64 | no (pushes `Choose`) | [05](05-cast-resolve.md) |
+| `Resolve` | object, routine, 8 registers; pc is the op index | 48 | 48 | no (pushes `Choose`) | 04, stages in [05](05-cast-resolve.md) |
+| `Choose` | choice kind, bounds, filter, destination frame and register | 24 | 24 | yes | 04 |
+| `TriggerOrder` | seat, count, cursor, 64 pending row indexes (128 at eight seats) | 80 | 144 | yes | [08](08-triggers.md) |
+| `Sba` | batch id, count, 64 SBA actions of 8 B | 528 | 528 | no (pushes `Choose`) | [09](09-sba.md) |
+| `Replace` | proposed event row, applied and candidate sets over `repl_index` entries (scales), decider, cursors | 64 | 96 | no (pushes `Choose`) | [07](07-replacement.md) |
+| `DeclareAttackers` | seat, candidate cursor, requirement bound, batch id | 24 | 24 | yes | [10](10-combat.md) |
+| `DeclareBlockers` | as `DeclareAttackers`, per defending seat | 24 | 24 | yes | [10](10-combat.md) |
+| `CombatDamage` | step (first strike or regular), batch id, assignment cursor, damage left | 24 | 24 | no (pushes `Choose`) | [10](10-combat.md) |
+
+The 04-owned payloads:
+
+![Game frame, 80 bytes](img/04-frame-game.svg)
+
+![Turn frame, 16 bytes](img/04-frame-turn.svg)
+
+![Step frame, 16 bytes](img/04-frame-step.svg)
+
+![Priority frame, 16 bytes](img/04-frame-priority.svg)
+
+![Resolve frame, 48 bytes](img/04-frame-resolve.svg)
+
+![Choose frame, 24 bytes](img/04-frame-choose.svg)
+
+![Control stack at three moments, against 2,048 bytes](img/04-stack-map.svg)
+
+A pass uses 128 bytes; a cast inside a resolution, with a mana ability whose
+event is replaced and a choice open, uses 392; an SBA check with a legend-rule
+choice uses 664. A push past capacity is a capacity stall, counted and visible
+to the gate; the real high-water mark is measured at G0.
+
+`Scratch` holds the legal list: up to 1,024 action codes of 4 bytes plus a
+12-byte tag (store address, `CONTROL` view generation). [14](14-speed-alloc.md)
+sizes `Scratch`; a decision with more actions keeps no list and `apply` uses
+`nth`.
 
 ### Algorithms
 
 ```text
-fn step<J, C>(g): Outcome
+fn step<J, C>(g, scratch): Outcome
   loop:
     if g.game_over(): return Over
-    let f = g.control.top()
-    match dispatch(g, f):              // one handler per frame kind
-      Continue       => {}             // handler emitted events, maybe pushed or popped
-      NeedDecision(d) => { g.emit(SetDecision(d)); return Decision }
+    match dispatch(g, g.control.top()):          // one handler per frame kind
+      Continue        => {}                       // handler emitted events, pushed or popped
+      NeedDecision(d) =>
+        d.count = legal::fill(g, d, scratch)      // one enumeration, list kept in Scratch
+        g.emit(SetDecision(d)); return Decision
 
-fn apply<J, C>(g, i: u16): Result
+fn apply<J, C>(g, scratch, i: u16): Result
   let d = g.control.decision
-  let a = legal::nth(g, d, i)?        // re-enumerate; Err if i >= count
-  resume(g, d.frame, a)                // frame-specific: record the answer, advance stage
-  step(g)
+  if i >= d.count: return Err(Illegal)
+  let a = if scratch.legal.tag == (addr(g), g.derived.gen[CONTROL]) { scratch.legal[i] }
+          else { legal::nth(g, d, i) }             // fork, import or a shared Scratch
+  resume(g, d.frame, a)                            // the posing frame records the answer
+  step(g, scratch)
 ```
 
 ```text
-Priority handler, stage Offer (CR 117)
-  if regs.passes == 0 and not regs.loop_done: push Sba; return Continue   // 117.5
-  if regs.passes == live_seats(g):                                        // 117.4
-      if stack nonempty: set passes 0; push Resolve(top); return Continue
-      else: pop Priority; Step.stage = End; return Continue               // 500.2
+Priority handler (CR 117)
+  if not flags.loop_done: push Sba; return Continue                        // 117.5
+  if passes == live:                                                       // 117.4
+      if stack nonempty: passes = 0; push Resolve(top); return Continue
+      else: pop Priority; Step.pc = End; return Continue                   // 500.2
+  if game.armed: loop_check(g)                                             // 732.4
   return NeedDecision{seat: holder, answerer: controller_of(holder), kind: Priority}
 resume(Priority, a):
-  Pass           -> passes += 1; holder = next live seat in turn order (117.3d)
-  SpecialAction  -> run routine; passes = 0; holder unchanged (116.3)
-  Cast/Activate  -> passes = 0; push Cast or Activate with an Undo mark (117.3c)
+  Pass          -> passes += 1; emit PriorityTo(next live seat)            // 117.3d
+  SpecialAction -> run routine; passes = 0                                 // 116.3
+  ManaAbility   -> run it inline; passes = 0                               // 117.4, D17
+  Cast/Activate -> push Cast or Activate; passes = 0 at CastCommitted      // 117.3c
 ```
 
-A pass with an empty stack and no triggers costs one dispatch and one decision:
-about 100 instructions plus the `legal` enumeration, which reads `cast_cand`.
+The holder seat lives in the store header (`TURN`, written by `PriorityTo`);
+the frame keeps only the counter. A pass with an empty stack costs one
+dispatch, one `FrameSet`, one `PriorityTo` and one enumeration of the holder's
+`cast_cand` entries. The counter resets only when the action completes, so a
+rolled-back cast leaves it as it was (CR 733.2).
+
+**Rollback (CR 733).** The `Cast` frame stores the journal's undo mark taken
+at 601.2a. Rollback undoes the events since the mark ([03](03-events-journal.md)),
+then sets `top` to the `Cast` frame's `below`: the frame and everything above
+it go. Nothing below was written while the mark was open, which `verify`
+checks by comparing the bytes under the marking frame at open and close.
+
+**Loop detection (CR 732.4, 104.4b).**
 
 ```mermaid
 flowchart TB
-  et[EndTurn op, CR 724.1] --> a[drop pending triggers: TriggerPend records cleared 724.1a]
-  a --> b[exile every stack object, ZoneMove cause Exile, 724.1b]
-  b --> c[Sba frame with no priority after it, 724.1c]
-  c --> d[pop frames above Turn; the Resolve that ran EndTurn<br/>finishes first, flagged unwinding]
-  d --> e[turn plan cursor to Cleanup; remove from combat 724.1d]
-  e --> f[Cleanup step: if triggers or SBAs, priority then a new cleanup 514.3a, 724.1f]
+  P["Priority push"] --> A{"armed?"}
+  A -->|no| X(["no work"])
+  A -->|yes| F["fingerprint masked<br/>store bytes"]
+  F --> RG[("Game frame:<br/>ring of 8")]
+  RG --> Q{"same period<br/>seen twice?"}
+  Q -->|yes| D["GameOver: draw"]
+  Q -->|no| X
 ```
 
-`EndCombat` (CR 724.2) is the same procedure with the combat phase's end as
-the target and "until end of combat" effects ended; outside combat it does
-nothing (724.2g).
+`Game.forced` counts `Resolve` pops since the last action other than a pass or
+a one-option `Choose`; at 16 the detector is armed, and any such action
+disarms it and clears the ring. Armed, each `Priority` push hashes the store
+with the masks below into a 64-bit fingerprint; when a fingerprint repeats at
+the same distance twice in the ring, the cycle is a mandatory loop and
+`GameOver` ends the game as a draw.
+
+| Store bytes | In the fingerprint | Why |
+|---|---|---|
+| incarnation in slots and in every stored ObjRef | masked to 0 | bumps on every zone change (CR 400.7), so a bounce loop never repeats raw |
+| slot timestamps, `ce` timestamps, the header's next timestamp | replaced by rank among live values | grow every cycle; only their order matters (CR 613.7) |
+| this-turn history tallies, event batch counter, payload area | masked | grow or churn every cycle |
+| LKI records | masked | follow the objects; freed by reference count ([D17](00-decisions.md)) |
+| everything else: zones, slots, counters, life, pools, frames, RNG state | kept | a real loop repeats them exactly; a shuffle draws new results, so no repeat |
+
+The rank pass and the hash run in `Scratch`: one walk of the store, about
+15,000 instructions at four seats, paid only while armed. A false draw needs a
+64-bit collision repeated at one period, which is accepted.
+
+**Ending the turn (CR 724.1).**
+
+```mermaid
+flowchart TB
+  E["EndTurn op"] --> P[("pending area<br/>cleared")]
+  P --> S["stack objects<br/>exiled"]
+  S --> B["Sba, no priority"]
+  B --> U["pop frames<br/>above Turn"]
+  U --> C["cursor to Cleanup,<br/>RemoveFromCombat"]
+  C --> Q{"triggers or<br/>SBAs?"}
+  Q -->|yes| PR["priority, then<br/>new cleanup"]
+  Q -->|no| N(["next turn"])
+```
+
+Pending triggers are dropped (724.1a), every stack object moves by `ZoneMove`
+cause Exile (724.1b), SBAs run with no priority (724.1c), and creatures leave
+combat by `RemoveFromCombat` (724.1d). The `Resolve` that ran `EndTurn`
+finishes first with its header flag set to unwinding. A cleanup with triggers
+or SBAs gives priority and repeats (514.3a, 724.1f). `EndCombat` (724.2) is
+the same with the end of combat as the target; outside combat it does nothing
+(724.2g).
 
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
-| `Priority` frame | `CONTROL`, `SEATS`, `STACK` | `CONTROL` |
-| `Step` frame Begin and End | `TURN`, `TURN_PLAN`, `CE` (durations) | `CE` (expiry 500.4, 500.5), `POOL` (empty, 500.5), `TURN` |
-| untap step | `CONTROLLER`, `TAPPED`, `PHASED`, untap restrictions in `chars` | `TAPPED`, `PHASED`, `DESIGNATION` (day and night 502.2) |
+| `Priority` frame | `CONTROL`, `SEAT_STATUS`, `STACK`, `TURN` | `CONTROL`, `TURN` (through `PriorityTo`) |
+| `Step` frame begin and end | `TURN`, `TURN_PLAN`, `CE` (durations) | `CE` (through `CeEnd`, 500.4, 500.5), `POOL` (through `EmptyPool`, 500.5), `TURN` |
+| untap step | `CONTROLLER`, `TAPPED`, `PHASING`, untap restrictions in `chars` | `TAPPED`, `PHASING`, `DESIGNATION` (day and night, 502.2) |
 | draw step | `ZONE` of the library | through `Draw` |
 | cleanup | hand size in `chars`, `DAMAGE` | `ZONE` (discard), `DAMAGE`, `CE` |
-| `legal` | `cast_cand`, `mana_potential`, `CONTROL`, `TURN` | none |
-| `Sba` frame | `sba_cand` | through the state-based action events |
+| `legal` (gx-core, not a view) | `cast_cand`, `mana_potential`, `CONTROL`, `TURN` | the `Scratch` legal list |
+| `Sba` frame | `sba_cand` | through the SBA events ([09](09-sba.md)) |
+| loop check | the whole store, masked | `CONTROL` (the `Game` ring) |
 
 ### Incremental behaviour
 
-Frame writes dirty only `CONTROL`, which no view but `seat_view` reads, so a
-pass touches no `chars`, `ce` or index entry. `cast_cand` reads `TURN`, `STACK`
-and `CONTROL` (timing, CR 117.1a and 505.6a) and refreshes only its timing
-column when the step or stack changes.
+Frame events write only `CONTROL`. The views that read `CONTROL` are exactly
+one: `seat_view`, which shows the decision and a spell in progress. `cast_cand`
+reads timing from `TURN` and `STACK`, never `CONTROL`, so a pass dirties
+`CONTROL` and `TURN`: `cast_cand` refreshes only the timing column of the old
+and new holders, and no `chars`, `ce` or index entry moves.
 
 ### Cost and allocation
 
 | Path | Work | Allocation |
 |---|---|---|
-| a pass, empty stack | 1 dispatch, `legal` count, 1 `FrameSet` | none |
-| step change | `StepEnd`, expiry scan of `ce` durations (indexed by duration kind), `StepBegin`, trigger probe for "at the beginning of" | none |
-| cast rollback | rollback of the events since the mark | none (`Undo` buffer lent by caller) |
+| a pass, empty stack | 1 dispatch, 1 `FrameSet`, 1 `PriorityTo`, 1 enumeration into `Scratch` | none |
+| `apply`, tag hit | 1 compare, 1 load | none |
+| `apply`, tag miss | `nth`: one enumeration up to `i` | none |
+| step change | `StepEnd`, expiry of `ce` durations by duration kind, `StepBegin`, trigger probe for "at the beginning of" | none |
+| cast rollback | undo of the events since the mark, one store to `top` | none (mark buffer fixed, [03](03-events-journal.md)) |
+| loop check, armed only | one masked hash of the store, about 15,000 instructions | none (`Scratch`) |
 | `apply_run` (shortcut) | the actions in the run, each checked | none in core; the run is borrowed |
 
 ### Invariants and verify
 
 - The bottom frame is always `Game`; exactly one `Turn` frame exists while a turn is in progress.
-- A decision exists exactly when `step()` returned `Decision`; its `gen_stamp` equals the store's control generation.
+- Every frame's `size` is a multiple of 8 and `below` names the previous header; walking `below` from `top` visits `depth` frames.
+- A decision exists exactly when `step()` returned `Decision`; its `frame` is the offset of a frame that poses decisions.
+- While an undo mark is open, the bytes below the marking frame do not change.
 - No event is emitted between `StepEnd` and the next `StepBegin` (CR 500.12).
-- `verify` re-enumerates `legal` from scratch and compares the count with the cached `cast_cand` result.
-- Importing a blob at a decision and calling `apply(i)` gives the same events as the original game did.
+- `verify` re-enumerates `legal` at every `apply` and compares with the `Scratch` list.
+- Importing an L1 blob at a decision and calling `apply(i)` gives the same events as the original game did.
 
 ### Failure modes
 
 | Case | CR | Handling |
 |---|---|---|
-| A seat leaves while holding priority | 800.4 | `SeatLeaves` lowers the live count; the holder moves to the next live seat; passes are kept |
-| A mandatory loop of resolutions | 104.4b, 732.4 | `Game` frame compares journal marks at each `Priority` push; a repeat of the same store bytes with only mandatory actions in between ends the game as a draw |
-| A cast fails after a mana ability revealed a library card | 733.1 | that mana ability is not reversible: the Cast frame's mark is moved past it |
-| Frame depth over 48 | none | `CapacityExceeded`, counted as a declared limit |
-| An effect ends the turn during cleanup | 724.1d | a new cleanup step begins: the step cursor stays at Cleanup and the repeat count rises |
+| A seat leaves while holding priority | 800.4 | `SeatLeaves` lowers the live count; priority moves to the next live seat; passes are kept |
+| A mandatory loop | 104.4b, 732.4 | masked fingerprint repeats at one period twice: `GameOver`, draw |
+| A cast fails after a mana ability revealed a library card | 733.1 | that mana ability is not reversible: the `Cast` frame's mark is moved past it |
+| Frame bytes over capacity | none | capacity stall, counted as a declared limit |
+| Undo mark buffer overflows | 733 | capacity stall ([D6](00-decisions.md)), never a fork |
+| An effect ends the turn during cleanup | 724.1d | a new cleanup step: the cursor stays at Cleanup and `Step.repeat` rises |
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "gorge statuses for this topic's turn and priority groups (ids)"
-  x-axis ["116", "117", "500", "502", "503", "505", "514", "724", "732", "733"]
-  y-axis "ids" 0 --> 21
-  bar [8, 19, 12, 4, 2, 7, 4, 12, 0, 1]
-  line [16, 21, 16, 6, 4, 11, 5, 16, 13, 3]
-```
+gorge's statuses for this topic's turn and priority groups (`refs.py --stats`):
 
-Bars: ids gorge follows; line: ids in the group (`refs.py --stats`).
+| Group | ids | gorge follows |
+|---|---:|---:|
+| 116 | 16 | 8 |
+| 117 | 21 | 19 |
+| 500 | 16 | 12 |
+| 502 | 6 | 4 |
+| 503 | 4 | 2 |
+| 505 | 11 | 7 |
+| 514 | 5 | 4 |
+| 724 | 16 | 12 |
+| 732 | 13 | 0 |
+| 733 | 3 | 1 |
 
 ```mermaid
 flowchart LR
   subgraph g[gaussian, phase.rs]
-    g1[saved state] --> g2[stored frame or WaitingFor] --> g3[apply answer]
+    g1[("saved state")] --> g2["stored frame<br/>or WaitingFor"] --> g3["apply answer"]
   end
   subgraph j[Forge, XMage]
-    j1[game thread] --> j2[calls the player's controller] --> j3[blocks until it returns]
+    j1["game thread"] --> j2["calls controller"] --> j3["blocks for answer"]
   end
   subgraph o[gorge]
-    o1[state.Game] -.-> o3[Submit]
-    o2[Engine fields: pending decision,<br/>pending triggers, resume hooks] --> o3
+    o1[("state.Game")] -.-> o3["Submit"]
+    o2[("Engine fields")] --> o3
   end
 ```
+
+gorge keeps the pending decision, pending triggers and resume hooks in
+`Engine` fields beside `state.Game`, so the saved state alone cannot resume.
 
 | Engine | Where | Approach | Verdict | Evidence |
 |---|---|---|---|---|
@@ -302,7 +400,7 @@ flowchart LR
 
 ## What we take and what we avoid
 
-- Take phase.rs's decision stored in the state, but as a fixed-size frame stack rather than a growing enum and boxed side records.
+- Take phase.rs's decision stored in the state, but as a byte stack of frames rather than a growing enum and boxed side records.
 - Take Forge's "first passer" round and XMage's reset-on-action as one counter.
 - Take gorge's strict validation: an action not offered is refused before it does anything.
 - Avoid decisions as blocking calls (Forge, XMage) and continuation state outside the saved state (gorge).
@@ -313,38 +411,43 @@ flowchart LR
 |---|---|
 | Four seats pass with a spell on the stack: it resolves; active player gets priority | 117.4, 117.3b |
 | A seat casts in response after two passes: the counter resets; all four must pass again | 117.4, 117.3c |
+| A seat taps a land for mana with priority after two passes: the counter resets | 117.4, D17 |
 | Play a land, then the same seat still holds priority | 116.2a, 116.3 |
-| Export a blob while choosing targets for a spell, import it, apply the same choice: same events | resume mid-cast |
-| Cast, cannot pay: rollback; the seat holds priority and may cast something else | 733.1, 733.2 |
+| Export an L1 blob while choosing targets for a spell, import it, apply the same choice: same events | resume mid-cast |
+| Cast, cannot pay: rollback; the stack bytes equal those before the cast, passes included | 733.1, 733.2 |
 | Time Stop with a trigger waiting: the trigger is gone, stack exiled, cleanup with priority if a trigger fires | 724.1a to 724.1f, 514.3a |
 | An extra turn and an extra combat added in one turn: the plan runs them in order | 500.7, 500.8 |
-| Two mandatory triggers loop forever: the game is a draw | 732.4, 104.4b |
+| Two mandatory triggers bounce two creatures forever: draw, though incarnations and timestamps grew | 732.4, 104.4b |
+| An SBA check with a legend-rule choice inside a resolution fits under capacity | frame table |
 
 ## Epics and stories
 
 | Item | Kind | Label | Done when |
 |---|---|---|---|
 | Control stack | epic | area/core | all stories below closed |
-| Frame record, push, pop, set through `emit` | story | area/core | depth and size tests; rollback restores frames |
-| `step()` and `apply()`; decision record | story | area/core | blob at every decision of a recorded game resumes to the same chain hash |
+| Byte stack, frame header, push, pop, set through `emit` | story | area/core | every frame in the frame table round-trips; capacity stall counted |
+| `step()` and `apply()`; decision record; `Scratch` legal list | story | area/core | L1 blob at every decision of a recorded game resumes to the same chain hash |
 | `legal` enumeration, canonical order | story | area/core | verify recount matches; index out of range refused |
-| `Priority` frame with CR 117.5 loop | story | area/core | 117 scenarios pass at 2, 4 and 8 seats |
+| `Priority` frame with CR 117.5 loop and the pass counter | story | area/core | 117 scenarios pass at 2, 4 and 8 seats |
 | Turn plan and `Step` frames, turn-based actions | story | area/core | 500 to 505 and 512 to 514 scenarios pass |
 | `EndTurn` and `EndCombat` unwinding | story | area/core | 724 scenarios pass |
-| `apply_run` shortcuts and loop detection | story | area/core | 732.4 draw scenario; a proposed run with an illegal step stops there |
+| Masked loop fingerprint and `apply_run` shortcuts | story | area/core | 732.4 draw scenario; a proposed run with an illegal step stops there |
 
 ## Open questions
 
-1. Should a mana ability activated with priority and nothing to pay count as an action that resets the pass counter? CR 117.4 says any action; it lets a seat stall a round. Proposed: yes, and offer it only when a trigger or a later cost could use the mana.
-2. Is 48 frames enough? Measure the deepest stack in the cross-engine corpus at G0.
-3. Loop detection compares store bytes at `Priority` pushes: does the incarnation counter, which changes every loop, need masking so a real loop is seen as a repeat?
+1. Is `4 x S` bytes of frames enough? Measure the high-water mark in the cross-engine corpus at G0.
+2. A card that reads a this-turn tally can change behaviour inside a loop the fingerprint masks; find one in the corpus or prove none exists before G0.
+3. No event kind in [03](03-events-journal.md) clears the pending area for CR 724.1a; 03 should name one.
 
 ## Glossary additions
 
+- **frame header**: the 8 bytes at the start of every frame: kind, flags, size, pc and the offset of the frame below.
+- **frame table**: the list of every frame kind with its payload, size and owner doc (this page).
 - **turn plan**: the store record of the steps and phases still to come this turn and the extra turns queued (CR 500.7 to 500.11).
-- **pass counter**: the `Priority` frame register counting consecutive passes since the last action (CR 117.4).
-- **stage**: a frame's position inside its procedure (for `Cast`, one of 601.2a to 601.2i).
+- **pass counter**: the `Priority` frame byte counting consecutive passes since the last action (CR 117.4).
 - **answering seat**: the seat that answers a decision; differs from the decision's seat while one player controls another (CR 723).
+- **legal list**: the current decision's actions, kept in `Scratch` with a tag; `apply` reads it, `nth` rebuilds an entry on a miss.
+- **loop fingerprint**: a 64-bit hash of the store with incarnations, timestamps and tallies masked, compared at armed `Priority` pushes (CR 732.4).
 - **run**: a sequence of action indexes a seat proposes as a shortcut (CR 732.2).
 
 ## Module map additions

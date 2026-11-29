@@ -1,0 +1,12 @@
+[record]
+name = "04-frame-step"
+title = "Step frame: 16 bytes"
+size = 16
+fields = [
+  { name = "header", bytes = 8, type = "frame header", kind = "control" },
+  { name = "step", bytes = 1, type = "u8", kind = "control" },
+  { name = "phase", bytes = 1, type = "u8", kind = "control" },
+  { name = "repeat", short = "rep", bytes = 1, type = "u8", kind = "control", note = "cleanup repeats (CR 514.3a)" },
+  { name = "flags", bytes = 1, type = "u8", kind = "control", note = "no priority this step; turn-based actions done" },
+  { name = "batch", bytes = 4, type = "u32", kind = "stack", note = "event batch id of the step's turn-based actions" },
+]

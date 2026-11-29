@@ -1,0 +1,17 @@
+[record]
+name = "04-control"
+title = "Control header and decision record: 16 bytes before the frame bytes"
+size = 16
+fields = [
+  { name = "top", bytes = 2, type = "u16", kind = "control", note = "byte offset of the top frame's header" },
+  { name = "used", bytes = 2, type = "u16", kind = "control", note = "bytes in use; a push that would pass the capacity is a capacity stall" },
+  { name = "depth", bytes = 1, type = "u8", kind = "control" },
+  { name = "flags", short = "fl", bytes = 1, type = "u8", kind = "control", note = "a decision is pending" },
+  { name = "reserve", bytes = 2, kind = "reserve" },
+  { name = "seat", bytes = 1, type = "u8", kind = "seats", note = "whose decision it is" },
+  { name = "answerer", short = "ans", bytes = 1, type = "u8", kind = "seats", note = "the answering seat, which differs while one player controls another (CR 723.5)" },
+  { name = "dkind", bytes = 1, type = "u8", kind = "stack", note = "decision kind: priority, choose, trigger order, declare" },
+  { name = "dflags", short = "df", bytes = 1, type = "u8", kind = "stack" },
+  { name = "frame", bytes = 2, type = "u16", kind = "control", note = "byte offset of the frame that posed the decision" },
+  { name = "count", bytes = 2, type = "u16", kind = "stack", note = "number of legal actions" },
+]

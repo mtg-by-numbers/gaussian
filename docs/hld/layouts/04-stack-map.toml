@@ -1,0 +1,39 @@
+[map]
+name = "04-stack-map"
+title = "control stack bytes at three moments, four seats"
+target = 2048
+target_label = "cap"
+tick = 1024
+
+[[map.bars]]
+label = "a pass"
+regions = [
+  { name = "Game", bytes = 80, kind = "procedure" },
+  { name = "Turn", bytes = 16, kind = "procedure" },
+  { name = "Step", bytes = 16, kind = "procedure" },
+  { name = "Priority", bytes = 16, kind = "procedure" },
+]
+
+[[map.bars]]
+label = "cast in a resolution"
+regions = [
+  { name = "Game", bytes = 80, kind = "procedure" },
+  { name = "Turn", bytes = 16, kind = "procedure" },
+  { name = "Step", bytes = 16, kind = "procedure" },
+  { name = "Priority", bytes = 16, kind = "procedure" },
+  { name = "Resolve", bytes = 48, kind = "procedure" },
+  { name = "Cast", bytes = 64, kind = "procedure" },
+  { name = "Activate", bytes = 64, kind = "procedure" },
+  { name = "Replace", bytes = 64, kind = "procedure" },
+  { name = "Choose", bytes = 24, kind = "procedure" },
+]
+
+[[map.bars]]
+label = "SBA check"
+regions = [
+  { name = "Game", bytes = 80, kind = "procedure" },
+  { name = "Turn", bytes = 16, kind = "procedure" },
+  { name = "Step", bytes = 16, kind = "procedure" },
+  { name = "Sba", bytes = 528, kind = "procedure" },
+  { name = "Choose", bytes = 24, kind = "procedure" },
+]

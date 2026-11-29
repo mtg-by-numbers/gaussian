@@ -1,0 +1,17 @@
+[record]
+name = "04-frame-choose"
+title = "Choose frame: 24 bytes"
+size = 24
+fields = [
+  { name = "header", bytes = 8, type = "frame header", kind = "control" },
+  { name = "ckind", bytes = 1, type = "u8", kind = "stack", note = "objects, players, number, mode, order, yes or no" },
+  { name = "seat", bytes = 1, type = "u8", kind = "seats" },
+  { name = "min", bytes = 1, type = "u8", kind = "stack" },
+  { name = "max", bytes = 1, type = "u8", kind = "stack" },
+  { name = "filter", bytes = 2, type = "u16", kind = "stack", note = "filter id in the program" },
+  { name = "dest", bytes = 2, type = "u16", kind = "control", note = "byte offset of the frame that receives the answer" },
+  { name = "reg", bytes = 1, type = "u8", kind = "control", note = "destination register in that frame" },
+  { name = "picked", bytes = 1, type = "u8", kind = "stack" },
+  { name = "out", bytes = 2, type = "u16", kind = "stack", note = "choices pool index for multi-object answers" },
+  { name = "reserve", bytes = 4, kind = "reserve" },
+]

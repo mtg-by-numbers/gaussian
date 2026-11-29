@@ -1,0 +1,19 @@
+[record]
+name = "05-cast-frame"
+title = "Cast and Activate frame: 64 bytes"
+size = 64
+fields = [
+  { name = "header", bytes = 8, type = "frame header", kind = "control", note = "pc is the stage, 601.2a to 601.2i" },
+  { name = "obj", bytes = 4, type = "ObjRef", kind = "identity", note = "the spell, or the ability's source" },
+  { name = "ability", bytes = 2, type = "u16", kind = "stack" },
+  { name = "ckind", bytes = 1, type = "u8", kind = "stack", note = "spell, activated, mana, loyalty" },
+  { name = "flags", bytes = 1, type = "u8", kind = "stack", note = "no_stack, free, as_flash" },
+  { name = "seat", bytes = 1, type = "u8", kind = "seats" },
+  { name = "cursor", short = "cur", bytes = 1, type = "u8", kind = "stack", note = "next mode, target slot or cost part inside the stage" },
+  { name = "n_tgt", bytes = 1, type = "u8", kind = "stack" },
+  { name = "part", bytes = 1, type = "u8", kind = "stack", note = "cost parts paid (601.2h)" },
+  { name = "mark", bytes = 4, type = "u32", kind = "control", note = "the journal's undo mark opened at 601.2a, closed at CastCommitted" },
+  { name = "modes", bytes = 4, type = "u32 bits", kind = "stack", note = "chosen modes (601.2b)" },
+  { name = "plan", bytes = 32, type = "cost plan", kind = "stack", note = "drawn below; its pips become the locked total at 601.2f" },
+  { name = "reserve", bytes = 4, kind = "reserve" },
+]

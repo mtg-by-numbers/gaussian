@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -4 876 340" width="876" role="img" aria-label="control stack bytes at three moments, four seats"><style>
+.lt{font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--svg-fg,#18202b)}
+.ls{font:11px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--svg-muted,#5a6474)}
+.lty{font:500 11px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--svg-type,#1f5fbf)}
+.lh{font:600 13px system-ui,-apple-system,"Segoe UI",sans-serif;fill:var(--svg-fg,#18202b)}
+.le{stroke:var(--svg-rule,#9aa3b0);stroke-width:1}
+.lg{stroke:var(--svg-rule,#9aa3b0);stroke-width:1;stroke-dasharray:3 3}
+.ltg{stroke:var(--svg-accent,#c0392b);stroke-width:1.5;stroke-dasharray:6 4}
+.lta{font:600 11px system-ui,sans-serif;fill:var(--svg-accent,#c0392b)}
+.lbg{fill:var(--svg-bg,#ffffff)}
+.lk-identity{fill:var(--svg-k-identity,#dbe6fb)}
+.lk-zone{fill:var(--svg-k-zone,#d9efe6)}
+.lk-status{fill:var(--svg-k-status,#f6e7c8)}
+.lk-counters{fill:var(--svg-k-counters,#f3dcd0)}
+.lk-stack{fill:var(--svg-k-stack,#e7dcf6)}
+.lk-link{fill:var(--svg-k-link,#d6eef3)}
+.lk-chars{fill:var(--svg-k-chars,#e3e8d2)}
+.lk-control{fill:var(--svg-k-control,#efd8e3)}
+.lk-effects{fill:var(--svg-k-effects,#dde3f0)}
+.lk-seats{fill:var(--svg-k-seats,#ece5da)}
+.lk-index{fill:var(--svg-k-index,#f1e3d3)}
+.lk-dirty{fill:var(--svg-k-dirty,#e1e1e1)}
+.lk-reserve{fill:var(--svg-k-reserve,#f5f6f8)}
+.lk-objects{fill:var(--svg-k-objects,#cddcf8)}
+.lk-effectsg{fill:var(--svg-k-effectsg,#d3ecc4)}
+.lk-procedure{fill:var(--svg-k-procedure,#e2d5f8)}
+.lk-seatsg{fill:var(--svg-k-seatsg,#fae0ab)}
+.lk-indexes{fill:var(--svg-k-indexes,#f8cfbf)}
+.lk-book{fill:var(--svg-k-book,#dedfe3)}
+@media (prefers-color-scheme: dark){
+.lt,.lh{fill:var(--svg-fg,#e3e7ee)}.lty{fill:var(--svg-type,#7fb0ff)}.ls{fill:var(--svg-muted,#9aa4b4)}.le,.lg{stroke:var(--svg-rule,#4a5260)}
+.lbg{fill:var(--svg-bg,#171c24)}.ltg{stroke:var(--svg-accent,#ff8f7a)}.lta{fill:var(--svg-accent,#ff8f7a)}
+.lk-identity{fill:var(--svg-k-identity-d,#22345a)}
+.lk-zone{fill:var(--svg-k-zone-d,#1d3d33)}
+.lk-status{fill:var(--svg-k-status-d,#4a3a1a)}
+.lk-counters{fill:var(--svg-k-counters-d,#4d2c1f)}
+.lk-stack{fill:var(--svg-k-stack-d,#352a4f)}
+.lk-link{fill:var(--svg-k-link-d,#1c3f47)}
+.lk-chars{fill:var(--svg-k-chars-d,#363d22)}
+.lk-control{fill:var(--svg-k-control-d,#47243a)}
+.lk-effects{fill:var(--svg-k-effects-d,#2b3346)}
+.lk-seats{fill:var(--svg-k-seats-d,#3c352b)}
+.lk-index{fill:var(--svg-k-index-d,#45331f)}
+.lk-dirty{fill:var(--svg-k-dirty-d,#333840)}
+.lk-reserve{fill:var(--svg-k-reserve-d,#1a1f27)}
+.lk-objects{fill:var(--svg-k-objects-d,#24375d)}
+.lk-effectsg{fill:var(--svg-k-effectsg-d,#28401f)}
+.lk-procedure{fill:var(--svg-k-procedure-d,#3a2b57)}
+.lk-seatsg{fill:var(--svg-k-seatsg-d,#4d3b14)}
+.lk-indexes{fill:var(--svg-k-indexes-d,#55291c)}
+.lk-book{fill:var(--svg-k-book-d,#383d46)}}
+</style><rect class="lbg" x="-8" y="-4" width="876" height="340" rx="6"/><text class="lh" x="0" y="18">control stack bytes at three moments, four seats</text><line class="lg" x1="150.0" y1="38" x2="150.0" y2="278"/><text class="ls" x="150.0" y="292" text-anchor="middle">0 KB</text><line class="lg" x1="495.0" y1="38" x2="495.0" y2="278"/><text class="ls" x="495.0" y="292" text-anchor="middle">1 KB</text><line class="lg" x1="840.0" y1="38" x2="840.0" y2="278"/><text class="ls" x="840.0" y="292" text-anchor="middle">2 KB</text><line class="ltg" x1="840.0" y1="34" x2="840.0" y2="278"/><text class="lta" x="844.0" y="32">cap</text><text class="lt" x="140" y="62.0" text-anchor="end">a pass</text><text class="ls" x="140" y="75.0" text-anchor="end">128 B</text><rect class="lk-procedure le" x="150.0" y="44" width="27.0" height="34"/><rect class="lk-procedure le" x="177.0" y="44" width="5.4" height="34"/><rect class="lk-procedure le" x="182.3" y="44" width="5.4" height="34"/><rect class="lk-procedure le" x="187.7" y="44" width="5.4" height="34"/><rect class="lbg" x="148" y="81" width="694" height="18"/><text class="ls" x="150" y="93">narrow: Game 80 B, Turn 16 B, Step 16 B, Priority 16 B</text><text class="lt" x="140" y="141.0" text-anchor="end">cast in a resolution</text><text class="ls" x="140" y="154.0" text-anchor="end">392 B</text><rect class="lk-procedure le" x="150.0" y="123" width="27.0" height="34"/><rect class="lk-procedure le" x="177.0" y="123" width="5.4" height="34"/><rect class="lk-procedure le" x="182.3" y="123" width="5.4" height="34"/><rect class="lk-procedure le" x="187.7" y="123" width="5.4" height="34"/><rect class="lk-procedure le" x="193.1" y="123" width="16.2" height="34"/><rect class="lk-procedure le" x="209.3" y="123" width="21.6" height="34"/><rect class="lk-procedure le" x="230.9" y="123" width="21.6" height="34"/><rect class="lk-procedure le" x="252.4" y="123" width="21.6" height="34"/><rect class="lk-procedure le" x="274.0" y="123" width="8.1" height="34"/><rect class="lbg" x="148" y="160" width="694" height="33"/><text class="ls" x="150" y="172">narrow: Game 80 B, Turn 16 B, Step 16 B, Priority 16 B, Resolve 48 B, Cast 64 B, Activate 64 B,</text><text class="ls" x="150" y="187">Replace 64 B, Choose 24 B</text><text class="lt" x="140" y="235.0" text-anchor="end">SBA check</text><text class="ls" x="140" y="248.0" text-anchor="end">664 B</text><rect class="lk-procedure le" x="150.0" y="217" width="27.0" height="34"/><rect class="lk-procedure le" x="177.0" y="217" width="5.4" height="34"/><rect class="lk-procedure le" x="182.3" y="217" width="5.4" height="34"/><rect class="lk-procedure le" x="187.7" y="217" width="177.9" height="34"/><text class="lt" x="276.7" y="233.0" text-anchor="middle">Sba</text><text class="ls" x="276.7" y="246.0" text-anchor="middle">528 B</text><rect class="lk-procedure le" x="365.6" y="217" width="8.1" height="34"/><rect class="lbg" x="148" y="254" width="694" height="18"/><text class="ls" x="150" y="266">narrow: Game 80 B, Turn 16 B, Step 16 B, Choose 24 B</text><rect class="lk-procedure le" x="150" y="308" width="12" height="12" rx="2"/><text class="ls" x="167" y="318">procedure: stack, choices, control, pending, combat</text></svg>

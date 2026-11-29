@@ -1,0 +1,11 @@
+[record]
+name = "04-frame-turn"
+title = "Turn frame: 16 bytes"
+size = 16
+fields = [
+  { name = "header", bytes = 8, type = "frame header", kind = "control" },
+  { name = "turn_no", bytes = 4, type = "u32", kind = "seats" },
+  { name = "active", bytes = 1, type = "u8", kind = "seats" },
+  { name = "flags", bytes = 1, type = "u8", kind = "control", note = "extra turn; ends early (CR 724.1)" },
+  { name = "reserve", bytes = 2, kind = "reserve" },
+]

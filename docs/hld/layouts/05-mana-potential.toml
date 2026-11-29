@@ -1,0 +1,11 @@
+[record]
+name = "05-mana-potential"
+title = "mana_potential seat header: 8 bytes, then 4 x 64 u16 histogram cells (520 bytes per seat)"
+size = 8
+fields = [
+  { name = "seat", bytes = 1, type = "u8", kind = "seats" },
+  { name = "coupled", bytes = 1, type = "u8", kind = "index", note = "coupled sources: the exact layer runs when non-zero" },
+  { name = "classes", bytes = 1, type = "u8 bits", kind = "index", note = "restriction classes with any units" },
+  { name = "reserve", bytes = 1, kind = "reserve" },
+  { name = "gen", bytes = 4, type = "u32", kind = "dirty", note = "view generation; cast_cand entries compare it" },
+]
