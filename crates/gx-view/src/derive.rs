@@ -10,27 +10,36 @@
 //! view is read. [`pull`] then refreshes the view, after the views it depends
 //! on, in [`ViewId`] order (`ce`, `chars`, then indexes and candidate views; D4).
 //!
-//! A view is **stale** when it was never built in this game epoch (its view
-//! generation is 0, D11) or when its **input stamp** differs from the one it
-//! stored at its last refresh. The stamp is the wrapping sum of the
-//! generations of the view's input facets: generations only go up (D11), and
-//! every set-dirty of `emit` and `rollback` bumps the same facets, so an
-//! unchanged stamp means no input was written since the refresh. A fresh view
-//! costs one stamp compare and does no work.
+//! **Stamps.** A view's **input stamp** is the wrapping sum of the generations
+//! of its input facets and of the views it depends on (F1: a refreshed `ce`
+//! makes `chars` stale). A refresh sets the view's generation to the sealed
+//! stamp, `stamp + 1` (never 0, which means "never built in this epoch", D11).
+//! The view is fresh when its generation equals the sealed stamp now: one
+//! sum and one compare, no work. Generations and stamps only go up (D11), so
+//! a view's generation does too; it moves by more than one per refresh.
+//! Because the generation holds the stamp, no second slot is spent on it:
+//! of `derived`'s 16 view generations (D11), 8 are views, one is the `chars`
+//! epoch ([`CHARS_EPOCH`], 06 "Data") and 7 are free (F8).
 //!
-//! Dirty bits are shared by every view. A refresh takes (clears) a facet's
-//! dirty bits only when every other built view that reads that facet is fresh
-//! too, so no reader misses a write. A bit left set is re-tested by its
-//! readers at their next refresh, which is harmless: a refresh recomputes from
-//! the store.
+//! **Dirty bits** are shared by every view. A refresh takes (clears) a facet's
+//! slot (or seat) dirty bits only when every other built, already-built view
+//! that reads that facet on slots (or seats) is fresh too, so no reader
+//! misses a write (F9). A bit left set is re-tested by its readers at their
+//! next refresh, which is harmless.
 //!
-//! Views not built yet are listed with their slot in the dependency order and
-//! report [`DeriveError::NotBuilt`]. Nothing here allocates.
+//! **Inputs** (F6): every view's pull takes the store ([`Source`]), `derived`
+//! ([`Buffer`]), the program ([`Program`]) and the caller's `Scratch`
+//! ([`Work`], D2). Reads go through [`Buffer::view`], a shared borrow (F7).
+//! Views not built yet report [`DeriveError::NotBuilt`]. Nothing here allocates.
 
+pub use crate::ce::part::{NoProgram, Program};
 use gx_state::event::facet::FacetSet;
 use gx_state::event::{DerivedRegions, emit::VIEWS};
+use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{Seat, Slot};
+use gx_state::store::d06_layers::{CeRecord, ChEntry};
 use gx_state::store::d07_replacement::Shield;
+use gx_state::zone::ZoneHeader;
 
 /// A view, numbered in dependency order (D4): a view depends only on views
 /// with a lower id. The id is also the view's generation index in `derived`.
@@ -57,6 +66,10 @@ pub enum ViewId {
 
 /// Views in the module map.
 pub const COUNT: usize = 8;
+
+/// View-generation index of the `chars` epoch (06 "Data": bumped when a
+/// slot's 16-bit `gen` wraps; readers compare (epoch, `gen`)).
+pub const CHARS_EPOCH: usize = COUNT;
 
 impl ViewId {
     /// Every view, in dependency order.
@@ -122,21 +135,36 @@ const fn stub(id: ViewId, name: &'static str, deps: u8) -> Spec {
 /// The views of the module map, in dependency order (D4; 00-overview).
 /// `sba_cand` holds only its seat checks today, which read no
 /// characteristics, so it depends on nothing yet; its object checks will add
-/// `chars` (09 "Read-sets and write-sets").
+/// `chars` (09 "Read-sets and write-sets"). `cast_cand` reads `chars` and
+/// each seat's `mana_potential` (05 "Flow", F2).
 pub const SPECS: [Spec; COUNT] = [
-    stub(ViewId::Ce, "ce", 0),
-    stub(ViewId::Chars, "chars", ViewId::Ce.bit()),
+    Spec {
+        id: ViewId::Ce,
+        name: "ce",
+        deps: 0,
+        slot_inputs: crate::ce::SLOT_INPUTS,
+        seat_inputs: 0,
+        built: true,
+    },
+    Spec {
+        id: ViewId::Chars,
+        name: "chars",
+        deps: ViewId::Ce.bit(),
+        slot_inputs: crate::chars::SLOT_INPUTS,
+        seat_inputs: 0,
+        built: true,
+    },
     stub(
         ViewId::TrigIndex,
         "trig_index",
         ViewId::Ce.bit() | ViewId::Chars.bit(),
     ),
-    // `repl_index` reads its sources' abilities through `repl_index::stub`
-    // until `chars` is built; it then depends on `ce` and `chars` (07).
+    // `repl_index` depends on `ce` and `chars` (07). Its sources' abilities
+    // are still read through `repl_index::stub` until `chars` carries them.
     Spec {
         id: ViewId::ReplIndex,
         name: "repl_index",
-        deps: 0,
+        deps: ViewId::Ce.bit() | ViewId::Chars.bit(),
         slot_inputs: crate::repl_index::SLOT_INPUTS,
         seat_inputs: crate::repl_index::SEAT_INPUTS,
         built: true,
@@ -150,7 +178,11 @@ pub const SPECS: [Spec; COUNT] = [
         built: true,
     },
     stub(ViewId::ManaPotential, "mana_potential", ViewId::Chars.bit()),
-    stub(ViewId::CastCand, "cast_cand", ViewId::Chars.bit()),
+    stub(
+        ViewId::CastCand,
+        "cast_cand",
+        ViewId::Chars.bit() | ViewId::ManaPotential.bit(),
+    ),
     stub(ViewId::SeatView, "seat_view", ViewId::Chars.bit()),
 ];
 
@@ -164,8 +196,8 @@ const _: () = {
         assert!(SPECS[i].built || SPECS[i].inputs() == 0);
         i += 1;
     }
-    // View generations and stamps fit the 16 view generations (D11).
-    assert!(2 * COUNT <= VIEWS);
+    // View generations and the chars epoch fit the 16 view generations (D11).
+    assert!(CHARS_EPOCH < VIEWS);
 };
 
 /// Why a pull did nothing.
@@ -173,8 +205,11 @@ const _: () = {
 pub enum DeriveError {
     /// The view, or a view it depends on, has no refresh yet.
     NotBuilt(ViewId),
-    /// The store and `derived` are for different seat counts.
+    /// The store and `derived` (or `Scratch`) are for different seat or slot
+    /// counts, or a region has the wrong length (F4).
     Mismatch,
+    /// A declared capacity stall (06 "Cost and allocation"): the view's pool ran out.
+    Capacity(ViewId),
 }
 
 /// What a pull did.
@@ -203,12 +238,33 @@ pub struct Facts<'a> {
     pub cmd_damage: &'a [u8],
     /// The header's left mask (13-seat-header: seats that have left the game).
     pub left: u8,
-    /// The slots (01), for `repl_index` sources.
+    /// The active seat (13-seat-header byte 2).
+    pub active: u8,
+    /// The slots (01): `ce`, `chars` and `repl_index` sources.
     pub slots: &'a [Slot],
+    /// The `ce` records (06).
+    pub ce: &'a [CeRecord],
+    /// The `ce` record free mask (set = free).
+    pub ce_free: &'a [u32],
+    /// The locked sets, flattened (16 sets of S/32 words).
+    pub locked: &'a [u32],
+    /// The order array.
+    pub order: &'a [u16],
+    /// The zone headers.
+    pub zones: &'a [ZoneHeader],
+    /// Zone number to header index.
+    pub index: &'a [u8; 256],
     /// The prevention shields (07, D1).
     pub shields: &'a [Shield],
     /// The shield free mask (set = free).
     pub shields_free: &'a [u32],
+}
+
+impl Facts<'_> {
+    /// The slot an ObjRef names, if it still resolves (CR 400.7).
+    pub fn resolve(&self, r: u32) -> Option<usize> {
+        gx_state::store::resolve(self.slots, ObjRef::from_u32(r)).map(usize::from)
+    }
 }
 
 /// A store derive reads.
@@ -227,19 +283,120 @@ pub struct Parts<'a> {
     pub sba_cand: &'a mut [u8],
     /// The `repl_index` region (07).
     pub repl_index: &'a mut [u8],
+    /// `chars`: one 48-byte `ChEntry` per slot (06).
+    pub chars: &'a mut [u8],
+    /// `ce` entries: 32 bytes each, S/2 of them (06).
+    pub ce_entries: &'a mut [u8],
+    /// `ce` orders and read index: 14 bytes per entry (06); `ce` keeps its header here.
+    pub ce_orders: &'a mut [u8],
+}
+
+/// A shared read of `derived` (F7): what readers of a current view borrow.
+pub struct View<'a> {
+    /// Seat count N.
+    pub n: usize,
+    /// Slot count S.
+    pub s: usize,
+    /// u32 generations: 64 facets, then 16 views.
+    pub generations: &'a [u8],
+    /// The `sba_cand` region.
+    pub sba_cand: &'a [u8],
+    /// The `repl_index` region.
+    pub repl_index: &'a [u8],
+    /// `chars`.
+    pub chars: &'a [u8],
+    /// `ce` entries.
+    pub ce_entries: &'a [u8],
+    /// `ce` orders and header.
+    pub ce_orders: &'a [u8],
+}
+
+impl View<'_> {
+    /// View-generation slot `v` (0 to 15).
+    pub fn view_generation(&self, v: usize) -> u32 {
+        let at = 4 * (64 + v);
+        let mut w = [0u8; 4];
+        if v < VIEWS
+            && let Some(b) = self.generations.get(at..at + 4)
+        {
+            w.copy_from_slice(b);
+        }
+        u32::from_le_bytes(w)
+    }
 }
 
 /// A `derived` buffer derive refreshes.
 pub trait Buffer {
-    /// Its regions.
+    /// Its regions, for a refresh.
     fn parts(&mut self) -> Parts<'_>;
+    /// Its regions, for a read.
+    fn view(&self) -> View<'_>;
+}
+
+/// The `Scratch` regions the walk uses (D2), borrowed from the caller's buffer.
+pub struct WorkParts<'a> {
+    /// Working `ChEntry` per slot.
+    pub walk: &'a mut [ChEntry],
+    /// Started bits per effect id (CR 613.6): S/2 bits.
+    pub started: &'a mut [u32],
+    /// 64 slot sets of S/32 words, flattened: set 0 is R; the rest hold the
+    /// fixed members of started multi-part effects.
+    pub sets: &'a mut [u32],
+}
+
+/// A `Scratch` the walk works in (D2).
+pub trait Work {
+    /// Its walk regions.
+    fn work(&mut self) -> WorkParts<'_>;
+}
+
+/// A caller that has split its `Scratch` (exec's staging beside the walk)
+/// hands the walk regions on as they are.
+impl Work for WorkParts<'_> {
+    fn work(&mut self) -> WorkParts<'_> {
+        WorkParts {
+            walk: &mut *self.walk,
+            started: &mut *self.started,
+            sets: &mut *self.sets,
+        }
+    }
+}
+
+/// The program and the walk regions as one value (F6), for callers that
+/// carry them down to a pull (gx-core `act` and `replace`).
+pub struct PullCx<'a> {
+    /// The program.
+    pub prog: &'a dyn Program,
+    /// The caller's `Scratch` walk regions.
+    pub work: WorkParts<'a>,
+}
+
+impl<'a> PullCx<'a> {
+    /// Program `prog` and the walk regions of `w`.
+    pub fn new<W: Work + ?Sized>(prog: &'a dyn Program, w: &'a mut W) -> Self {
+        Self {
+            prog,
+            work: w.work(),
+        }
+    }
+
+    /// Pulls view `v` with this program and walk (see [`pull`]).
+    pub fn pull<G, D>(&mut self, g: &G, d: &mut D, v: ViewId) -> Result<Pull, DeriveError>
+    where
+        G: Source + ?Sized,
+        D: Buffer + ?Sized,
+    {
+        pull(g, d, &self.prog, &mut self.work, v)
+    }
 }
 
 /// Header byte of the left mask (13-seat-header.toml: `left` at byte 4).
 const LEFT_AT: usize = 4;
+/// Header byte of the active seat (13-seat-header.toml).
+const ACTIVE_AT: usize = 2;
 
 macro_rules! layout {
-    ($m:ident) => {
+    ($m:ident, $sc:ident) => {
         impl Source for gx_state::store::$m::Store {
             fn facts(&self) -> Facts<'_> {
                 Facts {
@@ -247,7 +404,14 @@ macro_rules! layout {
                     seats: &self.seats,
                     cmd_damage: self.cmd_damage.as_flattened(),
                     left: self.header.seat_fields[LEFT_AT],
+                    active: self.header.seat_fields[ACTIVE_AT],
                     slots: &self.slots,
+                    ce: &self.ce,
+                    ce_free: &self.ce_free,
+                    locked: self.locked.as_flattened(),
+                    order: &self.order,
+                    zones: &self.zones,
+                    index: &gx_state::store::$m::ZONE_HEADER_IDX,
                     shields: &self.shields,
                     shields_free: &self.shields_free,
                 }
@@ -264,23 +428,42 @@ macro_rules! layout {
                     },
                     sba_cand: &mut self.sba_cand,
                     repl_index: &mut self.repl_index,
+                    chars: &mut self.chars,
+                    ce_entries: &mut self.ce_entries,
+                    ce_orders: &mut self.ce_orders,
+                }
+            }
+            fn view(&self) -> View<'_> {
+                View {
+                    n: gx_state::store::$m::N,
+                    s: gx_state::store::$m::S,
+                    generations: &self.generations,
+                    sba_cand: &self.sba_cand,
+                    repl_index: &self.repl_index,
+                    chars: &self.chars,
+                    ce_entries: &self.ce_entries,
+                    ce_orders: &self.ce_orders,
+                }
+            }
+        }
+        impl Work for gx_state::scratch::$sc::Scratch {
+            fn work(&mut self) -> WorkParts<'_> {
+                WorkParts {
+                    walk: &mut self.walk,
+                    started: &mut self.walk_started,
+                    sets: self.walk_members.as_flattened_mut(),
                 }
             }
         }
     };
 }
-layout!(n4);
-layout!(n8);
+layout!(n4, n4);
+layout!(n8, n8);
 
 // ---------------------------------------------------------------- stamps
 
-/// Generation index of view `v`'s input stamp: the view generations after
-/// the module map's views (D11 reserves 16; 8 are views).
-const fn stamp_index(v: ViewId) -> usize {
-    64 + COUNT + v as usize
-}
-
-/// The input stamp of `spec` now: the wrapping sum of its input facets' generations.
+/// The input stamp of `spec` now: the wrapping sum of its input facets'
+/// generations and its dependencies' view generations (F1).
 pub fn stamp(dr: &DerivedRegions<'_>, spec: &Spec) -> u32 {
     let mut m = spec.inputs();
     let mut sum = 0u32;
@@ -288,34 +471,58 @@ pub fn stamp(dr: &DerivedRegions<'_>, spec: &Spec) -> u32 {
         sum = sum.wrapping_add(dr.generation(m.trailing_zeros() as usize));
         m &= m - 1;
     }
+    let mut deps = spec.deps;
+    while deps != 0 {
+        sum = sum.wrapping_add(dr.view_generation(deps.trailing_zeros() as usize));
+        deps &= deps - 1;
+    }
     sum
 }
 
-/// The stamp `v` stored at its last refresh.
-pub fn stored_stamp(dr: &DerivedRegions<'_>, v: ViewId) -> u32 {
-    dr.generation(stamp_index(v))
+/// The generation a view refreshed at stamp `s` holds: `s + 1`, never 0.
+pub const fn sealed(s: u32) -> u32 {
+    match s.wrapping_add(1) {
+        0 => 1,
+        g => g,
+    }
 }
 
-fn set_stamp(dr: &mut DerivedRegions<'_>, v: ViewId, g: u32) {
-    let at = 4 * stamp_index(v);
-    if let Some(b) = dr.generations.get_mut(at..at + 4) {
+fn set_view_generation(dr: &mut DerivedRegions<'_>, v: usize, g: u32) {
+    let at = 4 * (64 + v);
+    if v < VIEWS
+        && let Some(b) = dr.generations.get_mut(at..at + 4)
+    {
         b.copy_from_slice(&g.to_le_bytes());
     }
 }
 
-/// Whether `v` is fresh: built in this epoch and no input written since.
+/// Whether `v` is fresh: built in this epoch and no input or dependency
+/// changed since (F1).
 pub fn is_fresh(dr: &DerivedRegions<'_>, v: ViewId) -> bool {
-    let spec = v.spec();
-    dr.view_generation(v as usize) != 0 && stored_stamp(dr, v) == stamp(dr, spec)
+    let g = dr.view_generation(v as usize);
+    g != 0 && g == sealed(stamp(dr, v.spec()))
 }
 
-/// Facets of `inputs` whose dirty bits `v` may take now: those no other
-/// built, stale view reads.
-pub fn takeable(dr: &DerivedRegions<'_>, v: ViewId, inputs: FacetSet) -> FacetSet {
+/// Facets of `inputs` whose slot (`seat` false) or seat (`seat` true) dirty
+/// bits `v` may take now: those no other built view reads on the same side
+/// while stale. A view never built yet does a full refresh from the store
+/// and reads no dirty bit, so it holds none back (F9).
+pub fn takeable(dr: &DerivedRegions<'_>, v: ViewId, inputs: FacetSet, seat: bool) -> FacetSet {
     let mut t = inputs;
     for w in ViewId::ALL {
-        if w != v && w.spec().built && w.spec().inputs() & t != 0 && !is_fresh(dr, w) {
-            t &= !w.spec().inputs();
+        let spec = w.spec();
+        let reads = if seat {
+            spec.seat_inputs
+        } else {
+            spec.slot_inputs
+        };
+        if w != v
+            && spec.built
+            && reads & t != 0
+            && dr.view_generation(w as usize) != 0
+            && !is_fresh(dr, w)
+        {
+            t &= !reads;
         }
     }
     t
@@ -342,7 +549,12 @@ pub struct Refresh<'p, 'a, 'f> {
     pub facts: &'p Facts<'f>,
     /// `derived`'s regions.
     pub parts: &'p mut Parts<'a>,
-    /// True when the view was never built in this epoch: every entry is re-tested.
+    /// The program.
+    pub prog: &'p dyn Program,
+    /// The caller's `Scratch` regions.
+    pub work: &'p mut WorkParts<'p>,
+    /// True when the view was never built in this epoch: every entry is
+    /// rebuilt from zero (F5).
     pub full: bool,
     /// Seat facets the refresh may take after re-testing a seat.
     pub take_seat: FacetSet,
@@ -350,54 +562,89 @@ pub struct Refresh<'p, 'a, 'f> {
     pub take_slot: FacetSet,
 }
 
+/// Checks that the store, `derived` and `Scratch` agree on N and S and that
+/// every region has its ledger length (F4).
+fn check(facts: &Facts<'_>, parts: &Parts<'_>, work: &WorkParts<'_>) -> Result<(), DeriveError> {
+    let s = parts.dr.s;
+    let ok = facts.n == parts.n
+        && facts.slots.len() == s
+        && parts.chars.len() == ChEntry::SIZE * s
+        && parts.ce_entries.len() == 32 * (s / 2)
+        && parts.ce_orders.len() == 14 * (s / 2)
+        && crate::sba_cand::region_fits(parts.sba_cand.len(), s)
+        && crate::repl_index::Layout::of(parts.repl_index.len(), s).is_some()
+        && work.walk.len() == s
+        && work.started.len() * 64 >= s
+        && work.sets.len() == 64 * (s / 32)
+        && parts.dr.dirty.len() >= 8 * (s + facts.n)
+        && parts.dr.generations.len() >= 4 * (64 + VIEWS);
+    if ok {
+        Ok(())
+    } else {
+        Err(DeriveError::Mismatch)
+    }
+}
+
 /// Refreshes view `v` if stale, after the views it depends on, in dependency
-/// order (D4; 06 "Flow"). Returns what it did. The views' read access is
-/// their own modules' (`sba_cand::read`); this only brings them current.
-pub fn pull<G: Source + ?Sized, D: Buffer + ?Sized>(
+/// order (D4; 06 "Flow"). Returns what it did. A failed refresh leaves the
+/// view stale (F4). Each view's module reads it after a pull
+/// (`sba_cand::pull`, `chars::get`, `ce::entries`).
+pub fn pull<G, D, P, W>(
     g: &G,
     d: &mut D,
+    prog: &P,
+    w: &mut W,
     v: ViewId,
-) -> Result<Pull, DeriveError> {
+) -> Result<Pull, DeriveError>
+where
+    G: Source + ?Sized,
+    D: Buffer + ?Sized,
+    P: Program,
+    W: Work + ?Sized,
+{
     let facts = g.facts();
     let mut parts = d.parts();
-    if facts.n != parts.n {
-        return Err(DeriveError::Mismatch);
-    }
+    let work = w.work();
+    check(&facts, &parts, &work)?;
     let need = closure(v);
-    for w in ViewId::ALL {
-        if need & w.bit() != 0 && !w.spec().built {
-            return Err(DeriveError::NotBuilt(w));
+    for x in ViewId::ALL {
+        if need & x.bit() != 0 && !x.spec().built {
+            return Err(DeriveError::NotBuilt(x));
         }
     }
     let (mut views, mut entries) = (0u8, 0u32);
-    for w in ViewId::ALL {
-        if need & w.bit() == 0 || is_fresh(&parts.dr, w) {
+    for x in ViewId::ALL {
+        if need & x.bit() == 0 || is_fresh(&parts.dr, x) {
             continue;
         }
-        let spec = w.spec();
+        let spec = x.spec();
         let now = stamp(&parts.dr, spec);
-        let full = parts.dr.view_generation(w as usize) == 0;
-        let take_seat = takeable(&parts.dr, w, spec.seat_inputs);
-        let take_slot = takeable(&parts.dr, w, spec.slot_inputs);
+        let full = parts.dr.view_generation(x as usize) == 0;
+        let take_seat = takeable(&parts.dr, x, spec.seat_inputs, true);
+        let take_slot = takeable(&parts.dr, x, spec.slot_inputs, false);
+        let mut wp = WorkParts {
+            walk: &mut *work.walk,
+            started: &mut *work.started,
+            sets: &mut *work.sets,
+        };
         let mut r = Refresh {
             facts: &facts,
             parts: &mut parts,
+            prog,
+            work: &mut wp,
             full,
             take_seat,
             take_slot,
         };
-        entries += match w {
-            ViewId::SbaCand => crate::sba_cand::refresh(&mut r),
-            ViewId::ReplIndex => crate::repl_index::refresh(&mut r),
+        entries += match x {
+            ViewId::Ce => crate::ce::refresh(&mut r)?,
+            ViewId::Chars => crate::chars::refresh(&mut r)?,
+            ViewId::ReplIndex => crate::repl_index::refresh(&mut r)?,
+            ViewId::SbaCand => crate::sba_cand::refresh(&mut r)?,
             other => return Err(DeriveError::NotBuilt(other)),
         };
-        set_stamp(&mut parts.dr, w, now);
-        parts.dr.bump_view(w as usize);
-        if parts.dr.view_generation(w as usize) == 0 {
-            // A u32 wrap: skip 0, which means "never built" (D11).
-            parts.dr.bump_view(w as usize);
-        }
-        views |= w.bit();
+        set_view_generation(&mut parts.dr, x as usize, sealed(now));
+        views |= x.bit();
     }
     Ok(if views == 0 {
         Pull::Fresh
@@ -406,7 +653,34 @@ pub fn pull<G: Source + ?Sized, D: Buffer + ?Sized>(
     })
 }
 
-/// View `v`'s generation: bumped by each refresh, 0 until the first (D11).
-pub fn view_generation<D: Buffer + ?Sized>(d: &mut D, v: ViewId) -> u32 {
-    d.parts().dr.view_generation(v as usize)
+/// View `v`'s generation: the sealed stamp of its last refresh, 0 until the
+/// first (D11). It only goes up.
+pub fn view_generation<D: Buffer + ?Sized>(d: &D, v: ViewId) -> u32 {
+    d.view().view_generation(v as usize)
+}
+
+/// The `chars` epoch (06 "Data").
+pub fn chars_epoch<D: Buffer + ?Sized>(d: &D) -> u32 {
+    d.view().view_generation(CHARS_EPOCH)
+}
+
+/// Bits `i` of a word set.
+pub(crate) fn has(words: &[u32], i: usize) -> bool {
+    words.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) != 0)
+}
+
+/// Sets bit `i` of a word set.
+pub(crate) fn put(words: &mut [u32], i: usize, on: bool) {
+    if let Some(w) = words.get_mut(i / 32) {
+        if on {
+            *w |= 1 << (i % 32);
+        } else {
+            *w &= !(1 << (i % 32));
+        }
+    }
+}
+
+/// The seat bit of seat `s` in a u8 seat mask, or 0 past eight seats (F3).
+pub const fn seat_bit(s: usize) -> u8 {
+    if s < 8 { 1 << s } else { 0 }
 }

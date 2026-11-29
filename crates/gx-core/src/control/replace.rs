@@ -20,7 +20,7 @@ use core::mem::offset_of;
 use gx_state::event::{EmitStore, Event};
 use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::store::d07_replacement::ReplaceFrame;
-use gx_view::derive::{Buffer, Source};
+use gx_view::derive::{Buffer, PullCx, Source};
 use gx_view::repl_index::{self, Bits};
 
 use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, StepError, frame_size};
@@ -228,11 +228,12 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     f: FrameRef,
     _d: Decision,
     action: u32,
+    pcx: &mut PullCx<'_>,
 ) -> Result<(), StepError>
 where
     G::Derived: Buffer,
 {
-    match answer_frame(cx, f, (action & 0x00ff_ffff) as u16) {
+    match answer_frame(cx, pcx, f, (action & 0x00ff_ffff) as u16) {
         Ok(_) => Ok(()),
         Err(act::ActError::Frame(e)) => Err(e),
         Err(act::ActError::Replace(crate::replace::ReplError::Staging)) => {
@@ -254,6 +255,7 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
+    pcx: &mut PullCx<'_>,
     entry: u16,
 ) -> Result<act::Acted, act::ActError>
 where
@@ -265,13 +267,14 @@ where
     if f.kind != FrameKind::Replace {
         return Err(act::ActError::Frame(StepError::BadFrame(f.at)));
     }
-    answer_frame(&mut cx, f, entry)
+    answer_frame(&mut cx, pcx, f, entry)
 }
 
 /// Records the answer (when a decision is pending), pops the frame and
 /// finishes the batch from its rows (07 "Flow").
 fn answer_frame<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     cx: &mut Ctx<'_, J, L, G>,
+    pcx: &mut PullCx<'_>,
     f: FrameRef,
     entry: u16,
 ) -> Result<act::Acted, act::ActError>
@@ -289,5 +292,5 @@ where
         cursor,
         chosen: Some(entry),
     };
-    act::finish::<J, L, G>(cx.g, cx.d, cx.log, &mut rows, at, cx.payload)
+    act::finish::<J, L, G>(cx.g, cx.d, cx.log, pcx, &mut rows, at, cx.payload)
 }

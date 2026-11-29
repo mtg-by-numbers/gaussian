@@ -27,6 +27,7 @@ use crate::store::d01_store_identity_zones::{CounterCell, Seat, Slot};
 use crate::store::d04_control_stack::{Control, TurnPlan};
 use crate::zone::{self, Cause, END, MoveError, Parts, Pos, ZoneHeader, status};
 
+mod ce;
 mod control;
 mod counters;
 mod marks;
@@ -36,6 +37,10 @@ mod random;
 mod save;
 mod seats;
 
+pub use ce::{
+    CE_FREE_TARGET, LOCKED_FREE_TARGET, RECORD_WORDS, dur, flag as ce_flag, record_from_bytes,
+    record_from_words, record_to_bytes, record_to_words, scope as ce_scope,
+};
 pub use control::{DECISION_PENDING, NO_BODY, frame, frame_bytes, frame_set, set_decision};
 pub use marks::{close_mark, keep, mark_state, open_mark, rollback};
 pub use moves::{CREATE_COPY, CREATE_TOKEN};
@@ -115,6 +120,12 @@ pub struct Regions<'a> {
     pub counter_free: &'a mut [u32],
     /// The locked sets, flattened.
     pub locked: &'a mut [u32],
+    /// The `ce` records (06).
+    pub ce: &'a mut [crate::store::d06_layers::CeRecord],
+    /// The `ce` record free mask (set = free).
+    pub ce_free: &'a mut [u32],
+    /// The locked-set free mask (set = free).
+    pub locked_free: &'a mut [u32],
     /// This-turn tallies per seat.
     pub history: &'a mut [[u16; 64]],
     /// The control header and decision record.
@@ -276,6 +287,9 @@ macro_rules! layout {
                     cmd_damage: self.cmd_damage.as_flattened_mut(),
                     counter_free: &mut self.counter_free,
                     locked: self.locked.as_flattened_mut(),
+                    ce: &mut self.ce,
+                    ce_free: &mut self.ce_free,
+                    locked_free: &mut self.locked_free,
                     history: &mut self.history,
                     control: &mut self.control,
                     turn_plan: &mut self.turn_plan,
@@ -426,6 +440,8 @@ impl<'a> Regions<'a> {
             K::AddTurn => self.fold_add_turn(ev),
             K::AddStep => self.fold_add_step(ev),
             K::SkipNext => self.fold_skip_next(ev),
+            K::CeAdd => self.fold_ce_add(ev, payload),
+            K::CeEnd => self.fold_ce_end(ev),
             other => Err(EmitError::Unsupported(other)),
         }
     }
@@ -465,7 +481,9 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::StepEnd.mask()
     | K::AddTurn.mask()
     | K::AddStep.mask()
-    | K::SkipNext.mask();
+    | K::SkipNext.mask()
+    | K::CeAdd.mask()
+    | K::CeEnd.mask();
 
 // ---------------------------------------------------------------- emit
 

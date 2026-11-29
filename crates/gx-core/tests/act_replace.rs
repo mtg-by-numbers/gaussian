@@ -17,6 +17,7 @@ use gx_state::journal::{Journal, NoJournal, Undo};
 use gx_state::store::d07_replacement::Shield;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::derive::{NoProgram, PullCx};
 use gx_view::repl_index::{self, routine, stub};
 
 type St = n4::Store;
@@ -33,6 +34,8 @@ fn serial() -> std::sync::MutexGuard<'static, ()> {
 struct Game {
     g: Box<St>,
     d: Box<Dv>,
+    /// The derive walk's `Scratch` (D2).
+    x: Box<gx_state::scratch::n4::Scratch>,
     next: u16,
 }
 
@@ -48,6 +51,7 @@ impl Game {
         let mut t = Self {
             g,
             d: Box::new(Dv::ZERO),
+            x: Box::new(gx_state::scratch::n4::Scratch::ZERO),
             next: 0,
         };
         let (mut log, mut none) = ((), [0u16; 0]);
@@ -83,7 +87,15 @@ impl Game {
 
     fn act<J: Journal>(&mut self, rows: &[Event], own: &[OwnRepl]) -> Acted {
         let armed = gx_alloc::check::arm();
-        let r = act::act::<J, (), St>(&mut self.g, &mut self.d, &mut (), rows, own, &[]);
+        let r = act::act::<J, (), St>(
+            &mut self.g,
+            &mut self.d,
+            &mut (),
+            &mut PullCx::new(&NoProgram, &mut *self.x),
+            rows,
+            own,
+            &[],
+        );
         assert_eq!(armed.disarm(), 0, "act allocated");
         r.unwrap()
     }
@@ -123,7 +135,13 @@ impl Game {
         let (c, n, _) = self.open();
         assert!(nth < n);
         let armed = gx_alloc::check::arm();
-        let r = rframe::answer::<J, (), St>(&mut self.g, &mut self.d, &mut (), c[nth] as u16);
+        let r = rframe::answer::<J, (), St>(
+            &mut self.g,
+            &mut self.d,
+            &mut (),
+            &mut PullCx::new(&NoProgram, &mut *self.x),
+            c[nth] as u16,
+        );
         assert_eq!(armed.disarm(), 0, "answer allocated");
         r.unwrap()
     }
@@ -132,6 +150,8 @@ impl Game {
         Self {
             g: Box::new(*self.g),
             d: Box::new(*self.d),
+            // `Scratch` does not survive a decision (D2): a fork starts its own.
+            x: Box::new(gx_state::scratch::n4::Scratch::ZERO),
             next: self.next,
         }
     }

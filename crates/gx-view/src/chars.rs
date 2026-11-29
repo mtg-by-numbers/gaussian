@@ -1,16 +1,623 @@
-//! `gx-view::chars`: CR 613 characteristics and signatures.
+//! `gx-view::chars`: CR 613 characteristics and signatures, one entry per slot (D9).
 //!
-//! Design: [06-layers.md](../../../docs/hld/06-layers.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+//! Design: [06-layers.md](../../../docs/hld/06-layers.md) ("The walk over
+//! R", "Started is per effect"); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 //!
-//! Not built yet: [`pull`] reports [`DeriveError::NotBuilt`]; its place in
-//! the dependency order is [`crate::derive::SPECS`].
+//! A refresh walks the re-derive set R through the layers in order (613.1,
+//! 613.4), layer-major: every entry of a layer, in `ce`'s walk order (CDAs
+//! first, 613.3; then timestamp, 613.7), is applied to its members in R.
+//! R is the slots whose dirty facets meet [`SLOT_INPUTS`]. It is every slot
+//! (the full-R fallback) on a first build, when `ce`'s entry set changed,
+//! when a dirty slot is the source of an entry that reaches other objects,
+//! and while an entry that removes abilities is live (whose sources must be
+//! walked for 613.6). An effect that started in an earlier layer keeps
+//! applying to the same objects even if its ability is gone (613.6, one
+//! started bit per effect id); a static whose ability is gone before its
+//! first layer is dormant.
+//!
+//! Not built: layers 1a, 1b and 3, player and rules effects, and 613.8
+//! dependencies; a pull with an entry in one of them reports
+//! [`DeriveError::NotBuilt`]. Counters in 7c, subtypes, text maps and the
+//! spill pool are not built either. Nothing allocates.
 
-use crate::derive::{self, Buffer, DeriveError, Pull, Source, ViewId};
+use crate::ce::part::{Op, Part, Rel, layer, zone_bit};
+use crate::ce::{self, flag};
+use crate::derive::{
+    self, Buffer, DeriveError, Facts, Program, Pull, Refresh, Source, View, ViewId, Work, seat_bit,
+};
+use gx_state::event::chars_field as cf;
+use gx_state::event::emit::ce_scope;
+use gx_state::event::facet::{self, FacetSet};
+use gx_state::store::d06_layers::{CeEntry, ChEntry};
+use gx_state::zone::{self, status};
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::Chars;
 
-/// Pulls the view current; reports [`DeriveError::NotBuilt`] until its refresh exists.
-pub fn pull<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &mut D) -> Result<Pull, DeriveError> {
-    derive::pull(g, d, ID)
+/// Store facets `chars` reads per slot: 06's `CHAR_INPUTS` and the status
+/// facets its signature copies.
+pub const SLOT_INPUTS: FacetSet = facet::ZONE
+    | facet::INCARNATION
+    | facet::CHARS_BASE
+    | facet::COUNTERS
+    | facet::TIMESTAMP
+    | facet::ATTACH
+    | facet::CONTROLLER
+    | facet::OWNER
+    | facet::DESIGNATION
+    | facet::CE
+    | facet::TAPPED
+    | facet::PHASING
+    | facet::FACE_DOWN
+    | facet::COMBAT;
+
+/// `ChEntry.flags` bits (06-ch-entry.toml).
+pub mod ch_flag {
+    /// Every creature type (not built).
+    pub const ALL_CREATURE_TYPES: u8 = 1;
+    /// Lost all abilities (layer 6).
+    pub const LOST_ALL: u8 = 2;
+    /// Face-down (not built).
+    pub const FACE_DOWN: u8 = 4;
+}
+
+// ---------------------------------------------------------------- signature
+
+/// Signature field bit positions, in 02-signature.toml's field order.
+pub mod sig {
+    /// Card types: 16 bits.
+    pub const TYPES: u32 = 0;
+    /// Supertypes: 8 bits.
+    pub const SUPER: u32 = TYPES + 16;
+    /// Colours: 8 bits.
+    pub const COLOURS: u32 = SUPER + 8;
+    /// Controller, one-hot: 8 bits.
+    pub const CTL: u32 = COLOURS + 8;
+    /// Owner, one-hot: 8 bits.
+    pub const OWNER: u32 = CTL + 8;
+    /// Zone, one-hot: 8 bits.
+    pub const ZONE: u32 = OWNER + 8;
+    /// Spare: 8 bits.
+    pub const SPARE: u32 = ZONE + 8;
+    /// Status: 16 bits.
+    pub const STATUS: u32 = SPARE + 8;
+    /// Keywords: 48 bits.
+    pub const KEYWORDS: u32 = STATUS + 16;
+    const _: () = assert!(KEYWORDS + 48 == 128);
+}
+
+fn field(s: u128, at: u32, bits: u32) -> u64 {
+    ((s >> at) & ((1u128 << bits) - 1)) as u64
+}
+
+fn set_field(s: &mut u128, at: u32, bits: u32, v: u64) {
+    let m = ((1u128 << bits) - 1) << at;
+    *s = (*s & !m) | (((v as u128) << at) & m);
+}
+
+fn sig_of(e: &ChEntry) -> u128 {
+    u128::from_le_bytes(e.signature)
+}
+
+/// Signature status bits from the store's slot status (02-signature `status`).
+fn status_bits(st: u16, zone_b: u8, token: bool) -> u64 {
+    let mut b = (st & 0x3f) as u64; // tapped, flipped, face-down, phased out, token, copy
+    let map = [
+        (status::TRANSFORMED, 6),
+        (status::ATTACKING, 7),
+        (status::BLOCKING, 8),
+        (status::SICK, 10),
+    ];
+    for (bit, at) in map {
+        if st & bit != 0 {
+            b |= 1 << at;
+        }
+    }
+    if zone_b == zone_bit::STACK {
+        b |= 1 << 11;
+    }
+    if !token {
+        b |= 1 << 13;
+    }
+    if zone_b == zone_bit::BATTLEFIELD {
+        b |= 1 << 14;
+    }
+    b
+}
+
+// ---------------------------------------------------------------- codec
+
+fn entry_at(b: &[u8], slot: usize) -> ChEntry {
+    let at = ChEntry::SIZE * slot;
+    let Some(x) = b.get(at..at + ChEntry::SIZE) else {
+        return ChEntry::ZERO;
+    };
+    let byte = |i: usize| x.get(i).copied().unwrap_or(0);
+    let u16_at = |i: usize| u16::from_le_bytes([byte(i), byte(i + 1)]);
+    let u32_at = |i: usize| u32::from_le_bytes([byte(i), byte(i + 1), byte(i + 2), byte(i + 3)]);
+    let mut e = ChEntry::ZERO;
+    for (k, d) in e.signature.iter_mut().enumerate() {
+        *d = byte(k);
+    }
+    let mut at = 16;
+    let mut next = |n: usize| {
+        let a = at;
+        at += n;
+        a
+    };
+    e.copy = u32_at(next(4));
+    e.name = u32_at(next(4));
+    e.power = u16_at(next(2)) as i16;
+    e.toughness = u16_at(next(2)) as i16;
+    e.r#gen = u16_at(next(2));
+    e.changed = u16_at(next(2));
+    for s in &mut e.subtypes {
+        *s = u16_at(next(2));
+    }
+    e.spill = u16_at(next(2));
+    let i = next(6);
+    e.mana_value = byte(i);
+    e.bits_controller = byte(i + 1);
+    e.flags = byte(i + 2);
+    e.text_map = byte(i + 3);
+    e.granted = byte(i + 4);
+    e.reserve = byte(i + 5);
+    e
+}
+
+fn put_entry(b: &mut [u8], slot: usize, e: &ChEntry) {
+    let at = ChEntry::SIZE * slot;
+    let Some(x) = b.get_mut(at..at + ChEntry::SIZE) else {
+        return;
+    };
+    let mut w = Vec48 { b: x, at: 0 };
+    w.put(&e.signature);
+    w.put(&e.copy.to_le_bytes());
+    w.put(&e.name.to_le_bytes());
+    w.put(&e.power.to_le_bytes());
+    w.put(&e.toughness.to_le_bytes());
+    w.put(&e.r#gen.to_le_bytes());
+    w.put(&e.changed.to_le_bytes());
+    for s in e.subtypes {
+        w.put(&s.to_le_bytes());
+    }
+    w.put(&e.spill.to_le_bytes());
+    w.put(&[
+        e.mana_value,
+        e.bits_controller,
+        e.flags,
+        e.text_map,
+        e.granted,
+        e.reserve,
+    ]);
+}
+
+struct Vec48<'a> {
+    b: &'a mut [u8],
+    at: usize,
+}
+impl Vec48<'_> {
+    fn put(&mut self, x: &[u8]) {
+        if let Some(d) = self.b.get_mut(self.at..self.at + x.len()) {
+            d.copy_from_slice(x);
+        }
+        self.at += x.len();
+    }
+}
+
+// ---------------------------------------------------------------- read
+
+/// Slot `slot`'s current entry (pull first). `trig_index`, `repl_index` and
+/// `sba_cand`'s object checks read through this and the helpers below.
+pub fn get(v: &View<'_>, slot: usize) -> Option<ChEntry> {
+    (slot < v.s).then(|| entry_at(v.chars, slot))
+}
+
+/// Toughness after layer 7 (CR 613.4; 704.5f, 704.5g read it).
+pub fn toughness(v: &View<'_>, slot: usize) -> Option<i16> {
+    get(v, slot).map(|e| e.toughness)
+}
+
+/// Power after layer 7.
+pub fn power(v: &View<'_>, slot: usize) -> Option<i16> {
+    get(v, slot).map(|e| e.power)
+}
+
+/// Card types after layer 4 (02-signature bit order).
+pub fn types(e: &ChEntry) -> u16 {
+    field(sig_of(e), sig::TYPES, 16) as u16
+}
+
+/// Colours after layer 5.
+pub fn colours(e: &ChEntry) -> u8 {
+    field(sig_of(e), sig::COLOURS, 8) as u8
+}
+
+/// Keywords after layer 6 (48 bits).
+pub fn keywords(e: &ChEntry) -> u64 {
+    field(sig_of(e), sig::KEYWORDS, 48)
+}
+
+/// The (epoch, `gen`) pair a reader keeps to tell whether a slot changed (06 "Data").
+pub fn version(v: &View<'_>, slot: usize) -> (u32, u16) {
+    let g = get(v, slot).map_or(0, |e| e.r#gen);
+    (v.view_generation(derive::CHARS_EPOCH), g)
+}
+
+/// Pulls `chars` current (and `ce` before it).
+pub fn pull<G, D, P, W>(g: &G, d: &mut D, p: &P, w: &mut W) -> Result<Pull, DeriveError>
+where
+    G: Source + ?Sized,
+    D: Buffer + ?Sized,
+    P: Program,
+    W: Work + ?Sized,
+{
+    derive::pull(g, d, p, w, ID)
+}
+
+// ---------------------------------------------------------------- walk
+
+/// Layer 0 of slot `si`: the face's values and the store's controller,
+/// owner, zone and status (06 "Layers and sublayers").
+fn base(f: &Facts<'_>, prog: &dyn Program, si: usize) -> ChEntry {
+    let mut e = ChEntry::ZERO;
+    let Some(slot) = f.slots.get(si) else {
+        return e;
+    };
+    if slot.zone == zone::NONE {
+        return e;
+    }
+    let face = prog.face(slot.card, slot.face);
+    let zb = ce::zone_bit_of(slot.zone, f.n);
+    let mut s = 0u128;
+    set_field(&mut s, sig::TYPES, 16, face.types as u64);
+    set_field(&mut s, sig::SUPER, 8, face.supertypes as u64);
+    set_field(&mut s, sig::COLOURS, 8, face.colours as u64);
+    set_field(
+        &mut s,
+        sig::CTL,
+        8,
+        seat_bit(slot.controller() as usize) as u64,
+    );
+    set_field(
+        &mut s,
+        sig::OWNER,
+        8,
+        seat_bit(slot.owner() as usize) as u64,
+    );
+    set_field(&mut s, sig::ZONE, 8, zb as u64);
+    let token = slot.status & status::TOKEN != 0;
+    set_field(&mut s, sig::STATUS, 16, status_bits(slot.status, zb, token));
+    set_field(&mut s, sig::KEYWORDS, 48, face.keywords);
+    e.signature = s.to_le_bytes();
+    e.name = face.name;
+    e.power = face.power;
+    e.toughness = face.toughness;
+    e.mana_value = face.mana_value;
+    e.set_controller(slot.controller());
+    e
+}
+
+/// Who controls effect `e` (the record's controller, or the source's chars controller).
+fn effect_controller(f: &Facts<'_>, walk: &[ChEntry], e: &CeEntry) -> u8 {
+    if e.record != ce::NO_RECORD {
+        return f.ce.get(e.record as usize).map_or(0, |r| r.controller());
+    }
+    let src = e.src as u16 as usize;
+    walk.get(src).map_or(0, |w| w.controller())
+}
+
+struct Walk<'w, 'f> {
+    f: &'w Facts<'f>,
+    prog: &'w dyn Program,
+    walk: &'w mut [ChEntry],
+    started: &'w mut [u32],
+    sets: &'w mut [u32],
+    words: usize,
+    /// Effect ids holding a fixed member set, by set index - 1.
+    fixed: [u16; 63],
+    nfixed: usize,
+}
+
+impl Walk<'_, '_> {
+    fn in_r(&self, o: usize) -> bool {
+        derive::has(self.sets.get(..self.words).unwrap_or(&[]), o)
+    }
+
+    fn fixed_set(&self, effect: u16) -> Option<usize> {
+        self.fixed
+            .get(..self.nfixed)?
+            .iter()
+            .position(|&x| x == effect)
+            .map(|i| i + 1)
+    }
+
+    /// Whether `o` passes `e`'s scope now (611.2c locked, 611.3a filter).
+    fn scoped(&self, e: &CeEntry, p: &Part, o: usize) -> bool {
+        if let Some(set) = ce_scope::set(e.scope) {
+            let w = self.words;
+            return derive::has(self.f.locked.get(set * w..(set + 1) * w).unwrap_or(&[]), o);
+        }
+        if e.scope != ce_scope::NONE {
+            return self.f.resolve(e.scope) == Some(o);
+        }
+        let src = e.src as u16 as usize;
+        let fl = &p.filter;
+        if fl.self_only || p.cda {
+            return o == src && self.f.resolve(e.src).is_some();
+        }
+        let Some(w) = self.walk.get(o) else {
+            return false;
+        };
+        let s = sig_of(w);
+        if field(s, sig::ZONE, 8) as u8 != zone_bit::BATTLEFIELD || (fl.other && o == src) {
+            return false;
+        }
+        if fl.types_any != 0 && field(s, sig::TYPES, 16) as u16 & fl.types_any == 0 {
+            return false;
+        }
+        let you = effect_controller(self.f, self.walk, e);
+        match fl.ctl {
+            Rel::Any => true,
+            Rel::You => w.controller() == you,
+            Rel::Opponent => w.controller() != you,
+        }
+    }
+
+    /// Whether `e` applies in this walk: a record always; a static while
+    /// its source still has its abilities, or once started (613.6).
+    fn live(&self, e: &CeEntry) -> bool {
+        if e.record != ce::NO_RECORD || derive::has(self.started, e.effect as usize) {
+            return true;
+        }
+        let src = e.src as u16 as usize;
+        self.walk
+            .get(src)
+            .is_some_and(|w| w.flags & ch_flag::LOST_ALL == 0)
+    }
+
+    fn apply_entry(&mut self, e: &CeEntry) {
+        let Some(p) = self.prog.part(e.routine, e.part) else {
+            return;
+        };
+        if !self.live(e) {
+            return;
+        }
+        let started = derive::has(self.started, e.effect as usize);
+        let fixed = if started {
+            self.fixed_set(e.effect)
+        } else {
+            None
+        };
+        let record_new = !started && e.flags & flag::MULTI != 0 && self.nfixed < self.fixed.len();
+        let new_set = if record_new { self.nfixed + 1 } else { 0 };
+        let ctl = effect_controller(self.f, self.walk, e);
+        let regs = (e.record != ce::NO_RECORD)
+            .then(|| self.f.ce.get(e.record as usize).map(|r| r.regs))
+            .flatten();
+        let w = self.words;
+        for o in 0..self.walk.len() {
+            if !self.in_r(o) {
+                continue;
+            }
+            let member = match fixed {
+                Some(k) => derive::has(self.sets.get(k * w..(k + 1) * w).unwrap_or(&[]), o),
+                None => self.scoped(e, &p, o),
+            };
+            if record_new {
+                derive::put(
+                    self.sets
+                        .get_mut(new_set * w..(new_set + 1) * w)
+                        .unwrap_or(&mut []),
+                    o,
+                    member,
+                );
+            }
+            if member && let Some(x) = self.walk.get_mut(o) {
+                apply(&p, x, ctl, regs);
+            }
+        }
+        if record_new && let Some(slot) = self.fixed.get_mut(self.nfixed) {
+            *slot = e.effect;
+            self.nfixed += 1;
+        }
+        derive::put(self.started, e.effect as usize, true);
+    }
+}
+
+fn apply(p: &Part, x: &mut ChEntry, ctl: u8, regs: Option<[i16; 3]>) {
+    let (pp, tt) = match (p.from_regs, regs) {
+        (true, Some(r)) => (r[0], r[1]),
+        _ => (p.p, p.t),
+    };
+    let mut s = sig_of(x);
+    let types = field(s, sig::TYPES, 16);
+    let col = field(s, sig::COLOURS, 8);
+    let kw = field(s, sig::KEYWORDS, 48);
+    match p.op {
+        Op::Control => {
+            let seat = match (p.arg, p.from_regs, regs) {
+                (_, true, Some(r)) => r[0] as u8,
+                (Part::EFFECT_CONTROLLER, _, _) => ctl,
+                (a, _, _) => a as u8,
+            };
+            x.set_controller(seat);
+            set_field(&mut s, sig::CTL, 8, seat_bit(seat as usize) as u64);
+        }
+        Op::AddTypes => set_field(&mut s, sig::TYPES, 16, types | p.arg),
+        Op::SetTypes => set_field(&mut s, sig::TYPES, 16, p.arg),
+        Op::RemoveTypes => set_field(&mut s, sig::TYPES, 16, types & !p.arg),
+        Op::AddColors => set_field(&mut s, sig::COLOURS, 8, col | p.arg),
+        Op::SetColors => set_field(&mut s, sig::COLOURS, 8, p.arg),
+        Op::AddKeywords => set_field(&mut s, sig::KEYWORDS, 48, kw | p.arg),
+        Op::RemoveKeywords => set_field(&mut s, sig::KEYWORDS, 48, kw & !p.arg),
+        Op::RemoveAll => {
+            set_field(&mut s, sig::KEYWORDS, 48, 0);
+            x.flags |= ch_flag::LOST_ALL;
+        }
+        Op::SetPt => (x.power, x.toughness) = (pp, tt),
+        Op::ModPt => {
+            x.power = x.power.saturating_add(pp);
+            x.toughness = x.toughness.saturating_add(tt);
+        }
+        Op::Switch => (x.power, x.toughness) = (x.toughness, x.power),
+    }
+    x.signature = s.to_le_bytes();
+}
+
+/// The chars fields where `a` and `b` differ (06-ch-entry `changed`).
+fn diff(a: &ChEntry, b: &ChEntry) -> u16 {
+    let (sa, sb) = (sig_of(a), sig_of(b));
+    let mut m = 0;
+    let fields = [
+        (
+            field(sa, sig::TYPES, 24) != field(sb, sig::TYPES, 24),
+            cf::CHARS_TYPES,
+        ),
+        (
+            field(sa, sig::COLOURS, 8) != field(sb, sig::COLOURS, 8),
+            cf::CHARS_COLORS,
+        ),
+        (
+            field(sa, sig::KEYWORDS, 48) != field(sb, sig::KEYWORDS, 48) || a.flags != b.flags,
+            cf::CHARS_ABILITIES,
+        ),
+        (
+            (a.power, a.toughness) != (b.power, b.toughness),
+            cf::CHARS_PT,
+        ),
+        (a.controller() != b.controller(), cf::CHARS_CONTROLLER),
+        (
+            a.name != b.name || a.mana_value != b.mana_value,
+            cf::CHARS_NAME,
+        ),
+        (a.copy != b.copy, cf::CHARS_COPY),
+    ];
+    for (d, bit) in fields {
+        if d {
+            m |= bit;
+        }
+    }
+    // Zone, owner and status bits of the signature change no chars field;
+    // the entry still commits them.
+    m
+}
+
+/// Writes `work` as slot `si`'s entry when it differs; bumps `gen` and the
+/// epoch on a wrap (06 "Data", D11). Returns whether it changed.
+fn commit(r: &mut Refresh<'_, '_, '_>, si: usize, work: &ChEntry) -> bool {
+    let old = entry_at(r.parts.chars, si);
+    let mut new = *work;
+    new.r#gen = old.r#gen;
+    new.changed = old.changed;
+    if new == old && !r.full {
+        return false;
+    }
+    let changed = diff(&old, &new);
+    let (g, wrapped) = old.r#gen.overflowing_add(1);
+    new.r#gen = if wrapped { 0 } else { g };
+    new.changed = changed;
+    if wrapped {
+        r.parts.dr.bump_view(derive::CHARS_EPOCH);
+    }
+    put_entry(r.parts.chars, si, &new);
+    true
+}
+
+/// Seeds R (set 0 of `sets`); returns whether R is every slot.
+fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> bool {
+    let s = r.parts.dr.s;
+    let words = s / 32;
+    let reach = |e: &CeEntry| e.scope == ce_scope::NONE && e.flags & flag::CDA == 0;
+    let view_full = full || {
+        let v = View {
+            n: r.parts.n,
+            s,
+            generations: &[],
+            sba_cand: &[],
+            repl_index: &[],
+            chars: &[],
+            ce_entries: r.parts.ce_entries,
+            ce_orders: r.parts.ce_orders,
+        };
+        ce::entries(&v).any(|e| {
+            let src = e.src as u16 as usize;
+            let removes = r
+                .prog
+                .part(e.routine, e.part)
+                .is_some_and(|p| p.op == Op::RemoveAll);
+            removes
+                || e.flags & flag::FULL_WALK != 0
+                || (reach(&e) && r.parts.dr.dirty_slot(src) & SLOT_INPUTS != 0)
+        })
+    };
+    let set = r.work.sets.get_mut(..words).unwrap_or(&mut []);
+    for si in 0..s {
+        let on = view_full || r.parts.dr.dirty_slot(si) & SLOT_INPUTS != 0;
+        derive::put(set, si, on);
+    }
+    view_full
+}
+
+/// Refreshes `chars` over R (06 "The walk over R"). Returns |R|.
+pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
+    let n_entries = ce::count_raw(r.parts.ce_orders);
+    let mut unbuilt = false;
+    for i in 0..n_entries {
+        let e = ce::entry_from_bytes(r.parts.ce_entries.get(CeEntry::SIZE * i..).unwrap_or(&[]));
+        unbuilt |= !layer::built(e.layer);
+    }
+    if unbuilt {
+        return Err(DeriveError::NotBuilt(ID));
+    }
+    let changed = ce::take_changed(r.parts.ce_orders);
+    let full = r.full || changed;
+    seed(r, full);
+    let s = r.parts.dr.s;
+    let words = s / 32;
+    let mut count = 0;
+    for si in 0..s {
+        let in_r = derive::has(r.work.sets.get(..words).unwrap_or(&[]), si);
+        let w = if in_r {
+            count += 1;
+            base(r.facts, r.prog, si)
+        } else {
+            entry_at(r.parts.chars, si)
+        };
+        if let Some(x) = r.work.walk.get_mut(si) {
+            *x = w;
+        }
+    }
+    r.work.started.fill(0);
+    walk_layers(r, n_entries, words);
+    for si in 0..s {
+        if derive::has(r.work.sets.get(..words).unwrap_or(&[]), si) {
+            let w = r.work.walk.get(si).copied().unwrap_or(ChEntry::ZERO);
+            commit(r, si, &w);
+            r.parts.dr.take_slot(si, r.take_slot);
+        }
+    }
+    Ok(count)
+}
+
+fn walk_layers(r: &mut Refresh<'_, '_, '_>, n_entries: usize, words: usize) {
+    let mut w = Walk {
+        f: r.facts,
+        prog: r.prog,
+        walk: &mut *r.work.walk,
+        started: &mut *r.work.started,
+        sets: &mut *r.work.sets,
+        words,
+        fixed: [0; 63],
+        nfixed: 0,
+    };
+    for l in layer::WALK {
+        for i in 0..n_entries {
+            let e =
+                ce::entry_from_bytes(r.parts.ce_entries.get(CeEntry::SIZE * i..).unwrap_or(&[]));
+            if e.layer == l {
+                w.apply_entry(&e);
+            }
+        }
+    }
 }

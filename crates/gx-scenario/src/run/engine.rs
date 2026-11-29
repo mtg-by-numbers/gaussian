@@ -39,6 +39,7 @@ use gx_state::journal::{Full, FullLog, FullMark};
 use gx_state::store::d01_store_identity_zones::Slot as StoreSlot;
 use gx_state::store::{self, ObjRef, n4, n8};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::derive::{NoProgram, PullCx};
 use std::collections::BTreeMap;
 use tape::Rec;
 
@@ -70,6 +71,10 @@ pub trait Layout: EmitStore<Derived: gx_view::derive::Buffer> + gx_view::derive:
     fn fresh() -> Box<Self>;
     /// A boxed zero `derived`.
     fn fresh_derived() -> Box<Self::Derived>;
+    /// The `Scratch` the derive walk works in (D2).
+    type Walk: gx_view::derive::Work;
+    /// A boxed zero walk `Scratch`.
+    fn fresh_walk() -> Box<Self::Walk>;
 }
 
 macro_rules! layout {
@@ -81,6 +86,10 @@ macro_rules! layout {
             }
             fn fresh_derived() -> Box<$m::Derived> {
                 Box::new($m::Derived::ZERO)
+            }
+            type Walk = gx_state::scratch::$m::Scratch;
+            fn fresh_walk() -> Box<Self::Walk> {
+                Box::new(gx_state::scratch::$m::Scratch::ZERO)
             }
         }
     };
@@ -100,6 +109,7 @@ struct Bound {
 pub struct Game<G: Layout> {
     g: Box<G>,
     d: Box<G::Derived>,
+    walk: Box<G::Walk>,
     log: Counts,
     tape: ScenarioTape,
     seats: u8,
@@ -274,6 +284,7 @@ impl<G: Layout> Game<G> {
         Game {
             g: G::fresh(),
             d: G::fresh_derived(),
+            walk: G::fresh_walk(),
             log: Counts([0; 128]),
             tape: ScenarioTape::default(),
             seats: sc.seats,
@@ -583,6 +594,7 @@ impl<G: Layout> Game<G> {
             Work {
                 staged: &mut self.staged,
                 payload: &mut self.payload,
+                derive: PullCx::new(&NoProgram, &mut *self.walk),
             },
         );
         ex.regs.r = regs;

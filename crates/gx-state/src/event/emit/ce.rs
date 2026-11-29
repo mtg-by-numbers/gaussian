@@ -1,0 +1,343 @@
+//! `CeAdd` and `CeEnd` folds: continuous effects from resolution as store
+//! `CeRecord`s (06 "Data", CR 611.2; D1).
+//!
+//! Row encodings:
+//! - `CeAdd`: `c` is the record index, which must be free; `a` is the
+//!   payload offset of the staged record, 14 u16 words holding its 28 spec
+//!   bytes little-endian. When the record's scope names a locked set
+//!   ([`scope`]), the set's S/32 u32 words follow as 2 x S/32 u16 words
+//!   (low half first) and the set must be free. The fold stamps the record
+//!   with the header's next timestamp (CR 613.7b) and keeps the staged
+//!   stamp only when [`flag::KEEP_TS`] is set (a rollback keep, or 613.7n).
+//! - `CeEnd`: `c` is the record index, which must be in use; the record is
+//!   zeroed and freed, and so is its locked set (CR 611.2b).
+//!
+//! Journal: the record bytes and the two free-mask words go to
+//! [`region::CE`]; the locked words to [`pool::LOCKED`]. [`restore`] is
+//! rollback's side. Nothing panics and nothing allocates.
+
+use super::*;
+use crate::store::d06_layers::CeRecord;
+
+/// Journal target of a `ce_free` word in [`region::CE`] (record indices are lower).
+pub const CE_FREE_TARGET: u16 = 0xFFFF;
+/// Journal target of a `locked_free` word in [`region::CE`].
+pub const LOCKED_FREE_TARGET: u16 = 0xFFFE;
+
+/// `CeRecord.scope` encoding (06 "Data": "ObjRef or set id").
+pub mod scope {
+    /// No scope: the effect's filter decides its members each walk (611.3a style).
+    pub const NONE: u32 = 0;
+    /// The first locked-set scope: `SET + k` names locked set `k` (0 to 15).
+    /// An incarnation-0 value never resolves as an ObjRef, so the two never meet.
+    pub const SET: u32 = 1;
+    /// Locked sets in the store.
+    pub const SETS: u32 = 16;
+    /// The locked set a scope names, if any.
+    pub const fn set(scope: u32) -> Option<usize> {
+        if scope >= SET && scope < SET + SETS {
+            Some((scope - SET) as usize)
+        } else {
+            None
+        }
+    }
+}
+
+/// `CeRecord` flag bits (06-ce-record.toml `flags`, 4 bits).
+pub mod flag {
+    /// Its scope is fixed at resolution (CR 611.2c).
+    pub const LOCKED: u8 = 1;
+    /// A rules-only effect (613.11).
+    pub const RULES: u8 = 2;
+    /// A player effect (613.10).
+    pub const PLAYER: u8 = 4;
+    /// `CeAdd` keeps the staged `ts` instead of stamping (a keep re-emit).
+    pub const KEEP_TS: u8 = 8;
+}
+
+/// `CeRecord.dur_kind` (CR 611.2a, 611.2b; 06 "Durations").
+pub mod dur {
+    /// No duration: lasts until something ends it.
+    pub const INDEFINITE: u8 = 0;
+    /// Until end of turn: ends in the cleanup step (CR 514.2).
+    pub const END_OF_TURN: u8 = 1;
+    /// Until a step: `until` is the step code; ends when that step begins.
+    pub const UNTIL_STEP: u8 = 2;
+    /// For as long as an object stays on the battlefield: `until` is its ObjRef.
+    pub const WHILE_ON_BATTLEFIELD: u8 = 3;
+    /// For as long as an object's controller stays the record's controller.
+    pub const WHILE_CONTROLLED: u8 = 4;
+    /// Until the record's controller's next turn begins (CR 611.2b).
+    pub const UNTIL_YOUR_NEXT_TURN: u8 = 5;
+}
+
+/// u16 words of a staged record.
+pub const RECORD_WORDS: usize = CeRecord::SIZE / 2;
+
+/// The record as its 28 spec bytes (field order is byte order).
+pub fn record_to_bytes(r: &CeRecord) -> [u8; CeRecord::SIZE] {
+    let mut b = [0u8; CeRecord::SIZE];
+    let mut w = Put { b: &mut b, at: 0 };
+    w.put(&r.src.to_le_bytes());
+    w.put(&r.scope.to_le_bytes());
+    w.put(&r.ts.to_le_bytes());
+    w.put(&r.until.to_le_bytes());
+    w.put(&r.routine.to_le_bytes());
+    w.put(&[r.part, r.layer, r.bits_controller, r.dur_kind]);
+    for x in r.regs {
+        w.put(&x.to_le_bytes());
+    }
+    b
+}
+
+/// The record from its 28 spec bytes.
+pub fn record_from_bytes(b: &[u8; CeRecord::SIZE]) -> CeRecord {
+    let mut t = Take { b, at: 0 };
+    let mut r = CeRecord::ZERO;
+    r.src = t.u32();
+    r.scope = t.u32();
+    r.ts = t.u32();
+    r.until = t.u32();
+    r.routine = t.u16();
+    r.part = t.u8();
+    r.layer = t.u8();
+    r.bits_controller = t.u8();
+    r.dur_kind = t.u8();
+    for x in &mut r.regs {
+        *x = t.u16() as i16;
+    }
+    r
+}
+
+/// The record from 14 staged u16 words.
+pub fn record_from_words(w: &[u16]) -> Option<CeRecord> {
+    let mut b = [0u8; CeRecord::SIZE];
+    for (pair, x) in b
+        .as_chunks_mut::<2>()
+        .0
+        .iter_mut()
+        .zip(w.get(..RECORD_WORDS)?)
+    {
+        *pair = x.to_le_bytes();
+    }
+    Some(record_from_bytes(&b))
+}
+
+/// Stages `r` as 14 u16 words (the `CeAdd` payload).
+pub fn record_to_words(r: &CeRecord, out: &mut [u16]) -> bool {
+    let b = record_to_bytes(r);
+    let Some(dst) = out.get_mut(..RECORD_WORDS) else {
+        return false;
+    };
+    for (x, pair) in dst.iter_mut().zip(b.as_chunks::<2>().0) {
+        *x = u16::from_le_bytes(*pair);
+    }
+    true
+}
+
+struct Put<'a> {
+    b: &'a mut [u8],
+    at: usize,
+}
+impl Put<'_> {
+    fn put(&mut self, x: &[u8]) {
+        if let Some(d) = self.b.get_mut(self.at..self.at + x.len()) {
+            d.copy_from_slice(x);
+        }
+        self.at += x.len();
+    }
+}
+struct Take<'a> {
+    b: &'a [u8],
+    at: usize,
+}
+impl Take<'_> {
+    fn u8(&mut self) -> u8 {
+        let v = self.b.get(self.at).copied().unwrap_or(0);
+        self.at += 1;
+        v
+    }
+    fn u16(&mut self) -> u16 {
+        u16::from_le_bytes([self.u8(), self.u8()])
+    }
+    fn u32(&mut self) -> u32 {
+        u32::from_le_bytes([self.u8(), self.u8(), self.u8(), self.u8()])
+    }
+}
+
+fn bit(words: &[u32], i: usize) -> bool {
+    words.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) != 0)
+}
+
+fn set_bit(words: &mut [u32], i: usize, on: bool) {
+    if let Some(w) = words.get_mut(i / 32) {
+        if on {
+            *w |= 1 << (i % 32);
+        } else {
+            *w &= !(1 << (i % 32));
+        }
+    }
+}
+
+impl Regions<'_> {
+    fn save_ce(&mut self, k: usize, ev: u16) -> Result<(), EmitError> {
+        if !self.mb.is_open() {
+            return Ok(());
+        }
+        let b = match self.ce.get(k) {
+            Some(r) => record_to_bytes(r),
+            None => return Err(EmitError::BadOperand(K::CeAdd)),
+        };
+        self.save(region::CE, k as u16, 0, &b, ev)
+    }
+
+    fn save_ce_word(&mut self, target: u16, word: usize, ev: u16) -> Result<(), EmitError> {
+        if !self.mb.is_open() {
+            return Ok(());
+        }
+        let w = if target == CE_FREE_TARGET {
+            self.ce_free.get(word)
+        } else {
+            self.locked_free.get(word)
+        };
+        let w = w.copied().ok_or(EmitError::BadOperand(K::CeEnd))?;
+        self.save(region::CE, target, 4 * word, &w.to_le_bytes(), ev)
+    }
+
+    fn set_words(&self) -> usize {
+        self.locked.len() / scope::SETS as usize
+    }
+
+    fn touched_src(&self, src: u32) -> Touched {
+        Touched {
+            slot: crate::store::resolve(self.slots, ObjRef::from_u32(src)),
+            ..Touched::default()
+        }
+    }
+
+    /// `CeAdd` (CR 611.2): writes a staged record into a free row.
+    pub(super) fn fold_ce_add(
+        &mut self,
+        ev: &Event,
+        payload: &[u16],
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        let k = ev.c() as usize;
+        let bad = EmitError::BadOperand(K::CeAdd);
+        if k >= self.ce.len() || !bit(self.ce_free, k) {
+            return Err(bad);
+        }
+        let at = ev.a as usize;
+        let mut rec = payload.get(at..).and_then(record_from_words).ok_or(bad)?;
+        let words = self.set_words();
+        let set = scope::set(rec.scope);
+        if let Some(s) = set
+            && (!bit(self.locked_free, s) || payload.len() < at + RECORD_WORDS + 2 * words)
+        {
+            return Err(bad);
+        }
+        // Journal, then write (a failed emit changes nothing).
+        self.save_ce(k, ev.batch)?;
+        self.save_ce_word(CE_FREE_TARGET, k / 32, ev.batch)?;
+        let keep = rec.flags() & flag::KEEP_TS != 0;
+        if !keep {
+            self.save_header(header_at::NEXT_TS, 4, ev.batch)?;
+        }
+        if let Some(s) = set {
+            self.save_ce_word(LOCKED_FREE_TARGET, s / 32, ev.batch)?;
+            for w in 0..words {
+                self.save_word(pool::LOCKED, s * words + w, ev.batch)?;
+            }
+            let staged = payload
+                .get(at + RECORD_WORDS..at + RECORD_WORDS + 2 * words)
+                .ok_or(bad)?;
+            let dst = self.locked.get_mut(s * words..(s + 1) * words).ok_or(bad)?;
+            for (d, pair) in dst.iter_mut().zip(staged.as_chunks::<2>().0) {
+                *d = pair[0] as u32 | (pair[1] as u32) << 16;
+            }
+            set_bit(self.locked_free, s, false);
+        }
+        if !keep {
+            rec.ts = *self.next_ts;
+            *self.next_ts = self.next_ts.wrapping_add(1);
+        }
+        rec.set_flags(rec.flags() & !flag::KEEP_TS);
+        let src = rec.src;
+        if let Some(row) = self.ce.get_mut(k) {
+            *row = rec;
+        }
+        set_bit(self.ce_free, k, false);
+        Ok((ObjRef::NONE, self.touched_src(src)))
+    }
+
+    /// `CeEnd` (CR 611.2b, 514.2): frees a record and its locked set.
+    pub(super) fn fold_ce_end(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let k = ev.c() as usize;
+        if k >= self.ce.len() || bit(self.ce_free, k) {
+            return Err(EmitError::BadOperand(K::CeEnd));
+        }
+        let rec = self.ce.get(k).copied().unwrap_or(CeRecord::ZERO);
+        let words = self.set_words();
+        self.save_ce(k, ev.batch)?;
+        self.save_ce_word(CE_FREE_TARGET, k / 32, ev.batch)?;
+        if let Some(s) = scope::set(rec.scope) {
+            self.save_ce_word(LOCKED_FREE_TARGET, s / 32, ev.batch)?;
+            for w in 0..words {
+                self.save_word(pool::LOCKED, s * words + w, ev.batch)?;
+            }
+            if let Some(d) = self.locked.get_mut(s * words..(s + 1) * words) {
+                d.fill(0);
+            }
+            set_bit(self.locked_free, s, true);
+        }
+        if let Some(row) = self.ce.get_mut(k) {
+            *row = CeRecord::ZERO;
+        }
+        set_bit(self.ce_free, k, true);
+        Ok((ObjRef::NONE, self.touched_src(rec.src)))
+    }
+}
+
+/// Rollback's side of [`region::CE`]: writes `p` back at (`target`, `off`)
+/// and sets dirty `CE` on the records' sources. False on a bad record.
+pub(super) fn restore(
+    r: &mut Regions<'_>,
+    d: &mut DerivedRegions<'_>,
+    target: u16,
+    off: usize,
+    p: &[u8],
+) -> bool {
+    if target == CE_FREE_TARGET || target == LOCKED_FREE_TARGET {
+        let words = if target == CE_FREE_TARGET {
+            &mut *r.ce_free
+        } else {
+            &mut *r.locked_free
+        };
+        let (Some(w), Ok(v)) = (words.get_mut(off / 4), <[u8; 4]>::try_from(p)) else {
+            return false;
+        };
+        *w = u32::from_le_bytes(v);
+        return off.is_multiple_of(4);
+    }
+    let k = target as usize;
+    let Some(row) = r.ce.get(k) else {
+        return false;
+    };
+    if off + p.len() > CeRecord::SIZE {
+        return false;
+    }
+    let mut b = record_to_bytes(row);
+    let old_src = row.src;
+    if let Some(dst) = b.get_mut(off..off + p.len()) {
+        dst.copy_from_slice(p);
+    }
+    let rec = record_from_bytes(&b);
+    for src in [old_src, rec.src] {
+        if let Some(s) = crate::store::resolve(r.slots, ObjRef::from_u32(src)) {
+            d.set_dirty_slot(s as usize, facet::CE);
+        }
+    }
+    if let Some(row) = r.ce.get_mut(k) {
+        *row = rec;
+    }
+    true
+}

@@ -21,7 +21,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone;
-use gx_view::derive::{Buffer, Source};
+use gx_view::derive::{Buffer, PullCx, Source};
 
 use crate::control::{self, StepError};
 use crate::replace::{self, OwnRepl, Phase1, ReplError, Rows};
@@ -178,6 +178,7 @@ pub fn act<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
+    pcx: &mut PullCx<'_>,
     proposed: &[Event],
     own: &[OwnRepl],
     payload: &[u16],
@@ -198,7 +199,7 @@ where
         cursor: 0,
         chosen: None,
     };
-    finish::<J, L, G>(g, d, log, &mut rows, at, payload)
+    finish::<J, L, G>(g, d, log, pcx, &mut rows, at, payload)
 }
 
 /// Where phase 1 resumes: the batch, the row, and the entry the decider chose.
@@ -218,6 +219,7 @@ pub(crate) fn finish<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
+    pcx: &mut PullCx<'_>,
     rows: &mut Rows,
     at: At,
     payload: &[u16],
@@ -226,7 +228,7 @@ where
     G::Derived: Buffer,
 {
     let batch = at.batch;
-    match replace::phase1(g, d, rows, at.cursor, at.chosen)? {
+    match replace::phase1(g, d, pcx, rows, at.cursor, at.chosen)? {
         Phase1::Choose {
             cursor,
             cand,

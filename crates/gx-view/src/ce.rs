@@ -1,16 +1,474 @@
-//! `gx-view::ce`: the continuous effect set and its dependencies (CR 611, 613.8).
+//! `gx-view::ce`: the continuous effect set (CR 611, 604; 613.8 not built).
 //!
-//! Design: [06-layers.md](../../../docs/hld/06-layers.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+//! Design: [06-layers.md](../../../docs/hld/06-layers.md) ("Data", "Where
+//! effects live"); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 //!
-//! Not built yet: [`pull`] reports [`DeriveError::NotBuilt`]; its place in
-//! the dependency order is [`crate::derive::SPECS`].
+//! One `CeEntry` per layer part of every live continuous effect: each store
+//! `CeRecord` (an effect from resolution, CR 611.2) and each part of every
+//! static ability whose source is in a zone the static functions in (CR
+//! 604.5, 604.6, 611.3). Entries are kept sorted in walk order: layer, CDAs
+//! first (613.3), then timestamp (613.7), then effect id and part, so an
+//! entry's `order` is its index. The refresh rebuilds from a scan of the
+//! store's records and slots; a static has no LKI (604.7, 611.3b): its entry
+//! goes with its source.
+//!
+//! `ce_orders` holds this view's header: the entry count, a changed flag
+//! that `chars` consumes (the entry set differs from the one `chars` last
+//! walked), and a checksum of the entries. The `ReadIndex`, member sets,
+//! dependency candidates and clusters (613.8) are not built.
 
-use crate::derive::{self, Buffer, DeriveError, Pull, Source, ViewId};
+pub mod part;
+pub mod stamp;
+
+use crate::derive::{
+    self, Buffer, DeriveError, Facts, Program, Pull, Refresh, Source, View, ViewId, Work,
+};
+use gx_state::event::emit::{ce_flag, ce_scope, dur};
+use gx_state::event::facet::{self, FacetSet};
+use gx_state::store::ObjRef;
+use gx_state::store::d06_layers::{CeEntry, CeRecord};
+use part::{layer, zone_bit};
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::Ce;
 
-/// Pulls the view current; reports [`DeriveError::NotBuilt`] until its refresh exists.
-pub fn pull<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &mut D) -> Result<Pull, DeriveError> {
-    derive::pull(g, d, ID)
+/// Store facets `ce` reads per slot (06 "Read-sets and write-sets": `ZONE`,
+/// `CE`, and the source's card, controller and stamp).
+pub const SLOT_INPUTS: FacetSet =
+    facet::ZONE | facet::CE | facet::CHARS_BASE | facet::CONTROLLER | facet::TIMESTAMP;
+
+/// `CeEntry.record` of a static's entry: no store record.
+pub const NO_RECORD: u16 = 0xFFFF;
+
+/// `CeEntry.flags` bits (06-ce-entry.toml: cda, locked, granted, full walk,
+/// dormant, walk-made), plus `MULTI` in the spare bit.
+pub mod flag {
+    /// A characteristic-defining ability (613.3).
+    pub const CDA: u8 = 1;
+    /// Its scope was fixed at resolution (611.2c).
+    pub const LOCKED: u8 = 2;
+    /// A granted ability's effect. Not built.
+    pub const GRANTED: u8 = 4;
+    /// Needs every object in its scope walked (06 "full_walk").
+    pub const FULL_WALK: u8 = 8;
+    /// Its ability was absent before its first layer. Set by the walk only.
+    pub const DORMANT: u8 = 16;
+    /// A static a copy or text change made this walk. Not built.
+    pub const WALK_MADE: u8 = 32;
+    /// One part of an effect with several parts (613.6 fixed members).
+    pub const MULTI: u8 = 64;
+}
+
+/// Header bytes of `ce_orders` this view owns.
+mod head {
+    pub const COUNT: usize = 0;
+    pub const FLAGS: usize = 2;
+    pub const SUM: usize = 4;
+    /// Header flag: the entry set changed since `chars` last consumed it.
+    pub const CHANGED: u16 = 1;
+}
+
+// ---------------------------------------------------------------- codec
+
+/// The entry as its 32 spec bytes (field order is byte order).
+pub fn entry_to_bytes(e: &CeEntry) -> [u8; CeEntry::SIZE] {
+    let mut b = [0u8; CeEntry::SIZE];
+    let mut at = 0;
+    let mut put = |x: &[u8]| {
+        if let Some(d) = b.get_mut(at..at + x.len()) {
+            d.copy_from_slice(x);
+        }
+        at += x.len();
+    };
+    put(&e.src.to_le_bytes());
+    put(&e.ts.to_le_bytes());
+    put(&e.scope.to_le_bytes());
+    put(&e.routine.to_le_bytes());
+    put(&[e.part, e.layer]);
+    put(&e.record.to_le_bytes());
+    put(&e.filter.to_le_bytes());
+    put(&e.order.to_le_bytes());
+    put(&e.value.to_le_bytes());
+    put(&[e.flags, e.zones, e.text_map, e.cluster]);
+    put(&e.effect.to_le_bytes());
+    put(&e.reserve.to_le_bytes());
+    b
+}
+
+/// The entry from its 32 spec bytes.
+pub fn entry_from_bytes(b: &[u8]) -> CeEntry {
+    let mut at = 0;
+    let mut take = |n: usize| -> u32 {
+        let mut v = 0u32;
+        for i in 0..n {
+            v |= (b.get(at + i).copied().unwrap_or(0) as u32) << (8 * i);
+        }
+        at += n;
+        v
+    };
+    CeEntry {
+        src: take(4),
+        ts: take(4),
+        scope: take(4),
+        routine: take(2) as u16,
+        part: take(1) as u8,
+        layer: take(1) as u8,
+        record: take(2) as u16,
+        filter: take(2) as u16,
+        order: take(2) as u16,
+        value: take(2) as u16 as i16,
+        flags: take(1) as u8,
+        zones: take(1) as u8,
+        text_map: take(1) as u8,
+        cluster: take(1) as u8,
+        effect: take(2) as u16,
+        reserve: take(2) as u16,
+    }
+}
+
+fn u16_at(b: &[u8], at: usize) -> u16 {
+    b.get(at..at + 2)
+        .and_then(|x| <[u8; 2]>::try_from(x).ok())
+        .map_or(0, u16::from_le_bytes)
+}
+
+fn set_u16(b: &mut [u8], at: usize, v: u16) {
+    if let Some(x) = b.get_mut(at..at + 2) {
+        x.copy_from_slice(&v.to_le_bytes());
+    }
+}
+
+fn u32_at(b: &[u8], at: usize) -> u32 {
+    b.get(at..at + 4)
+        .and_then(|x| <[u8; 4]>::try_from(x).ok())
+        .map_or(0, u32::from_le_bytes)
+}
+
+// ---------------------------------------------------------------- read
+
+/// Entries in walk order, from a current `derived` (pull first).
+pub fn count(v: &View<'_>) -> usize {
+    count_raw(v.ce_orders)
+}
+
+/// The entry count in a `ce_orders` region.
+pub(crate) fn count_raw(orders: &[u8]) -> usize {
+    u16_at(orders, head::COUNT) as usize
+}
+
+/// Entry `i` in walk order.
+pub fn entry(v: &View<'_>, i: usize) -> Option<CeEntry> {
+    if i >= count(v) {
+        return None;
+    }
+    v.ce_entries
+        .get(CeEntry::SIZE * i..CeEntry::SIZE * (i + 1))
+        .map(entry_from_bytes)
+}
+
+/// Every entry in walk order.
+pub fn entries<'v>(v: &'v View<'_>) -> impl Iterator<Item = CeEntry> + 'v {
+    v.ce_entries
+        .as_chunks::<{ CeEntry::SIZE }>()
+        .0
+        .iter()
+        .take(count(v))
+        .map(|b| entry_from_bytes(b))
+}
+
+/// Whether the entry set changed since `chars` last consumed it.
+pub(crate) fn take_changed(orders: &mut [u8]) -> bool {
+    let f = u16_at(orders, head::FLAGS);
+    set_u16(orders, head::FLAGS, f & !head::CHANGED);
+    f & head::CHANGED != 0
+}
+
+/// Pulls `ce` current.
+pub fn pull<G, D, P, W>(g: &G, d: &mut D, p: &P, w: &mut W) -> Result<Pull, DeriveError>
+where
+    G: Source + ?Sized,
+    D: Buffer + ?Sized,
+    P: Program,
+    W: Work + ?Sized,
+{
+    derive::pull(g, d, p, w, ID)
+}
+
+// ---------------------------------------------------------------- refresh
+
+/// The zone bit of zone number `z` at `n` seats (02-signature zone byte).
+pub fn zone_bit_of(z: u8, n: usize) -> u8 {
+    use gx_state::zone;
+    let seat_zone = (z as usize) < 3 * n;
+    match () {
+        _ if seat_zone && z.is_multiple_of(3) => zone_bit::LIBRARY,
+        _ if seat_zone && z % 3 == 1 => zone_bit::HAND,
+        _ if seat_zone => zone_bit::GRAVEYARD,
+        _ if z == zone::battlefield(n) => zone_bit::BATTLEFIELD,
+        _ if z == zone::stack(n) => zone_bit::STACK,
+        _ if z == zone::exile(n) => zone_bit::EXILE,
+        _ if z == zone::command(n) => zone_bit::COMMAND,
+        _ => 0,
+    }
+}
+
+/// The sort key of walk order (613.3, 613.7).
+fn key(e: &CeEntry) -> (u8, u8, u32, u16, u8) {
+    (
+        e.layer,
+        (e.flags & flag::CDA == 0) as u8,
+        e.ts,
+        e.effect,
+        e.part,
+    )
+}
+
+struct Builder<'b> {
+    out: &'b mut [u8],
+    n: usize,
+}
+
+impl Builder<'_> {
+    fn push(&mut self, e: CeEntry) -> Result<(), DeriveError> {
+        let at = CeEntry::SIZE * self.n;
+        let dst = self
+            .out
+            .get_mut(at..at + CeEntry::SIZE)
+            .ok_or(DeriveError::Capacity(ID))?;
+        dst.copy_from_slice(&entry_to_bytes(&e));
+        self.n += 1;
+        Ok(())
+    }
+
+    /// Insertion sort into walk order; entries are few (S/2 at most).
+    fn sort(&mut self) {
+        for i in 1..self.n {
+            let mut j = i;
+            while j > 0 {
+                let (lo, hi) = self.out.split_at_mut(CeEntry::SIZE * j);
+                let (Some(a), Some(b)) = (
+                    lo.get_mut(CeEntry::SIZE * (j - 1)..),
+                    hi.get_mut(..CeEntry::SIZE),
+                ) else {
+                    break;
+                };
+                if key(&entry_from_bytes(a)) <= key(&entry_from_bytes(b)) {
+                    break;
+                }
+                a.swap_with_slice(b);
+                j -= 1;
+            }
+        }
+        for i in 0..self.n {
+            let at = CeEntry::SIZE * i;
+            if let Some(b) = self.out.get_mut(at..at + CeEntry::SIZE) {
+                let mut e = entry_from_bytes(b);
+                e.order = i as u16;
+                b.copy_from_slice(&entry_to_bytes(&e));
+            }
+        }
+    }
+}
+
+fn record_entry(k: usize, rec: &CeRecord, prog: &dyn Program) -> Option<CeEntry> {
+    let p = prog.part(rec.routine, rec.part)?;
+    let mut flags = 0;
+    if p.cda {
+        flags |= flag::CDA;
+    }
+    if rec.flags() & ce_flag::LOCKED != 0 {
+        flags |= flag::LOCKED;
+    }
+    Some(CeEntry {
+        src: rec.src,
+        ts: rec.ts,
+        scope: rec.scope,
+        routine: rec.routine,
+        part: rec.part,
+        layer: p.layer,
+        record: k as u16,
+        filter: 0,
+        order: 0,
+        value: 0,
+        flags,
+        zones: zone_bit::ALL,
+        text_map: 0,
+        cluster: 0,
+        effect: k as u16,
+        reserve: 0,
+    })
+}
+
+fn add_records(f: &Facts<'_>, prog: &dyn Program, b: &mut Builder<'_>) -> Result<(), DeriveError> {
+    for (k, rec) in f.ce.iter().enumerate() {
+        if derive::has(f.ce_free, k) {
+            continue;
+        }
+        if let Some(e) = record_entry(k, rec, prog) {
+            b.push(e)?;
+        }
+    }
+    Ok(())
+}
+
+fn add_statics(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    b: &mut Builder<'_>,
+    effects: usize,
+) -> Result<(), DeriveError> {
+    let mut effect = f.ce.len();
+    for (si, slot) in f.slots.iter().enumerate() {
+        let here = zone_bit_of(slot.zone, f.n);
+        if slot.zone == gx_state::zone::NONE || here == 0 {
+            continue;
+        }
+        let src = ObjRef {
+            slot: si as u16,
+            incarnation: slot.incarnation,
+        };
+        for st in prog.statics(slot.card, slot.face) {
+            let zones = if st.zones == 0 {
+                zone_bit::BATTLEFIELD
+            } else {
+                st.zones
+            };
+            if zones & here == 0 {
+                continue;
+            }
+            if effect >= effects {
+                return Err(DeriveError::Capacity(ID));
+            }
+            for i in 0..st.parts {
+                let Some(p) = prog.part(st.routine, i) else {
+                    continue;
+                };
+                let mut flags = if p.cda { flag::CDA } else { 0 };
+                if st.parts > 1 {
+                    flags |= flag::MULTI;
+                }
+                b.push(CeEntry {
+                    src: src.to_u32(),
+                    ts: slot.timestamp,
+                    scope: ce_scope::NONE,
+                    routine: st.routine,
+                    part: i,
+                    layer: p.layer,
+                    record: NO_RECORD,
+                    filter: 0,
+                    order: 0,
+                    value: 0,
+                    flags,
+                    zones,
+                    text_map: 0,
+                    cluster: 0,
+                    effect: effect as u16,
+                    reserve: 0,
+                })?;
+            }
+            effect += 1;
+        }
+    }
+    Ok(())
+}
+
+fn checksum(b: &[u8]) -> u32 {
+    // FNV-1a: only "same or different" matters.
+    b.iter().fold(0x811c_9dc5u32, |h, &x| {
+        (h ^ x as u32).wrapping_mul(0x0100_0193)
+    })
+}
+
+/// Rebuilds the entries from the store and program (06 "`ce` refresh").
+/// Returns the entries written.
+pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
+    let effects = 32 * r.work.started.len();
+    let old_n = u16_at(r.parts.ce_orders, head::COUNT) as usize;
+    let old_sum = u32_at(r.parts.ce_orders, head::SUM);
+    let mut b = Builder {
+        out: r.parts.ce_entries,
+        n: 0,
+    };
+    add_records(r.facts, r.prog, &mut b)?;
+    add_statics(r.facts, r.prog, &mut b, effects)?;
+    b.sort();
+    let n = b.n;
+    let sum = checksum(b.out.get(..CeEntry::SIZE * n).unwrap_or(&[]));
+    if let Some(rest) = b
+        .out
+        .get_mut(CeEntry::SIZE * n..CeEntry::SIZE * old_n.max(n))
+    {
+        rest.fill(0);
+    }
+    let o = &mut *r.parts.ce_orders;
+    let mut flags = u16_at(o, head::FLAGS);
+    if r.full || n != old_n || sum != old_sum {
+        flags |= head::CHANGED;
+    }
+    set_u16(o, head::COUNT, n as u16);
+    set_u16(o, head::FLAGS, flags);
+    if let Some(x) = o.get_mut(head::SUM..head::SUM + 4) {
+        x.copy_from_slice(&sum.to_le_bytes());
+    }
+    Ok(n as u32)
+}
+
+// ---------------------------------------------------------------- durations
+
+/// A point in the turn where durations end (CR 611.2b, 514.2).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Point {
+    /// The cleanup step: "until end of turn" ends (514.2).
+    Cleanup,
+    /// Step `code` begins: "until <step>" with that code ends.
+    StepBegins(u32),
+    /// Seat `seat`'s turn begins: "until your next turn" of that seat ends.
+    TurnBegins(u8),
+    /// Any check: "for as long as" conditions that no longer hold end.
+    Check,
+}
+
+fn ends_at(f: &Facts<'_>, rec: &CeRecord, at: Point) -> bool {
+    match (rec.dur_kind, at) {
+        (dur::END_OF_TURN, Point::Cleanup) => true,
+        (dur::UNTIL_STEP, Point::StepBegins(code)) => rec.until == code,
+        (dur::UNTIL_YOUR_NEXT_TURN, Point::TurnBegins(s)) => rec.controller() == s,
+        (dur::WHILE_ON_BATTLEFIELD, _) => !f
+            .resolve(rec.until)
+            .and_then(|s| f.slots.get(s))
+            .is_some_and(|s| s.zone == gx_state::zone::battlefield(f.n)),
+        (dur::WHILE_CONTROLLED, _) => !f
+            .resolve(rec.until)
+            .and_then(|s| f.slots.get(s))
+            .is_some_and(|s| {
+                s.zone == gx_state::zone::battlefield(f.n) && s.controller() == rec.controller()
+            }),
+        _ => false,
+    }
+}
+
+/// The duration watch (06 "Durations"; D4 puts the call in `act`'s observe
+/// step and in the turn and step frames): writes into `out` the indices of
+/// the records whose duration ends at `at`, in record order, and returns
+/// how many. The caller emits one `CeEnd` for each, as one event batch.
+/// Every duration of CR 611.2 ends here; [`dur::INDEFINITE`] never does.
+pub fn watch<G: Source + ?Sized>(g: &G, at: Point, out: &mut [u16]) -> usize {
+    let f = g.facts();
+    let mut n = 0;
+    for (k, rec) in f.ce.iter().enumerate() {
+        if derive::has(f.ce_free, k) || !ends_at(&f, rec, at) {
+            continue;
+        }
+        if let Some(o) = out.get_mut(n) {
+            *o = k as u16;
+            n += 1;
+        }
+    }
+    n
+}
+
+/// Whether any entry needs a layer the walk does not build (1a, 1b, 3,
+/// player and rules effects; 613.8 dependencies are not built either).
+pub fn needs_unbuilt(v: &View<'_>) -> bool {
+    entries(v).any(|e| !layer::built(e.layer))
 }

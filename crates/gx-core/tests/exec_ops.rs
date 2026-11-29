@@ -14,6 +14,7 @@ use gx_state::journal::{Full, FullLog, FullMark};
 use gx_state::rng::{ChanceError, ChanceSource, Rng, Xoshiro256};
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::derive::{NoProgram, PullCx};
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -92,6 +93,8 @@ fn tape() -> Queue {
 struct Game {
     g: Box<St>,
     d: Box<Dv>,
+    /// The derive walk's `Scratch` (D2).
+    x: Box<gx_state::scratch::n4::Scratch>,
     log: Count,
     next: u16,
 }
@@ -106,6 +109,7 @@ impl Game {
         Self {
             g,
             d: Box::new(Dv::ZERO),
+            x: Box::new(gx_state::scratch::n4::Scratch::ZERO),
             log: Count::new(),
             next: 0,
         }
@@ -152,6 +156,7 @@ impl Game {
             Work {
                 staged: &mut staged,
                 payload: &mut payload,
+                derive: PullCx::new(&NoProgram, &mut *self.x),
             },
         );
         ex.regs.r[..regs.len()].copy_from_slice(regs);
@@ -559,6 +564,7 @@ fn dead_registers_skip() {
         Work {
             staged: &mut staged,
             payload: &mut payload,
+            derive: PullCx::new(&NoProgram, &mut *t.x),
         },
     );
     ex.regs.r[0] = b.to_u32();

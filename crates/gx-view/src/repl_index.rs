@@ -18,7 +18,7 @@
 //! the shield rows. Presence depends only on a source's zone, abilities and
 //! phasing (CR 614.4); filters run at probe time (gx-core `replace`).
 
-use crate::derive::{self, Buffer, DeriveError, Parts, Pull, Refresh, Source, ViewId};
+use crate::derive::{self, Buffer, DeriveError, Program, Pull, Refresh, Source, ViewId, Work};
 use core::sync::atomic::{AtomicU32, Ordering};
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::event::{EventKind, bucket};
@@ -471,27 +471,38 @@ impl ReplIndex<'_> {
     }
 }
 
-/// Pulls the view current and returns it to read (D4: pull-based).
-pub fn pull<'d, G: Source + ?Sized, D: Buffer + ?Sized>(
+/// Pulls the view current and returns it to read (D4: pull-based). Its
+/// closure refreshes `ce` and `chars` first, in `w` with `prog` (F6).
+pub fn pull<'d, G, D, P, W>(
     g: &G,
     d: &'d mut D,
-) -> Result<ReplIndex<'d>, DeriveError> {
-    derive::pull(g, d, ID)?;
-    let s = g.facts().slots.len();
-    let Parts { repl_index, .. } = d.parts();
-    let lay = Layout::of(repl_index.len(), s).ok_or(DeriveError::Mismatch)?;
+    prog: &P,
+    w: &mut W,
+) -> Result<ReplIndex<'d>, DeriveError>
+where
+    G: Source + ?Sized,
+    D: Buffer + ?Sized,
+    P: Program,
+    W: Work + ?Sized,
+{
+    derive::pull(g, d, prog, w, ID)?;
+    let v = d.view();
+    let lay = Layout::of(v.repl_index.len(), v.s).ok_or(DeriveError::Mismatch)?;
     Ok(ReplIndex {
-        buf: repl_index,
+        buf: v.repl_index,
         lay,
     })
 }
 
 /// Pulls the view current without reading it.
-pub fn refresh_only<G: Source + ?Sized, D: Buffer + ?Sized>(
-    g: &G,
-    d: &mut D,
-) -> Result<Pull, DeriveError> {
-    derive::pull(g, d, ID)
+pub fn refresh_only<G, D, P, W>(g: &G, d: &mut D, prog: &P, w: &mut W) -> Result<Pull, DeriveError>
+where
+    G: Source + ?Sized,
+    D: Buffer + ?Sized,
+    P: Program,
+    W: Work + ?Sized,
+{
+    derive::pull(g, d, prog, w, ID)
 }
 
 /// The builder of one rebuild: writes entries into the region.
@@ -587,13 +598,12 @@ fn shield_def() -> ReplDef {
 }
 
 /// derive's refresh: a full rebuild over the slots and the shield rows.
-/// Returns the slots re-tested.
-pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> u32 {
+/// Returns the slots re-tested; a region of the wrong length is
+/// [`DeriveError::Mismatch`] (F4).
+pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let facts = r.facts;
     let s = facts.slots.len();
-    let Some(lay) = Layout::of(r.parts.repl_index.len(), s) else {
-        return 0;
-    };
+    let lay = Layout::of(r.parts.repl_index.len(), s).ok_or(DeriveError::Mismatch)?;
     r.parts.repl_index.fill(0);
     for i in 0..s {
         put_u16(r.parts.repl_index, lay.by_object() + 2 * i, NIL);
@@ -641,5 +651,5 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> u32 {
     for seat in 0..facts.n {
         r.parts.dr.take_seat(seat, r.take_seat);
     }
-    s as u32
+    Ok(s as u32)
 }

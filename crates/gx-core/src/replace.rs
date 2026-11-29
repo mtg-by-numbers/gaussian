@@ -16,7 +16,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Pos, ZoneClass, pack_dest, unpack_dest};
-use gx_view::derive::{Buffer, DeriveError, Source};
+use gx_view::derive::{Buffer, DeriveError, PullCx, Source};
 use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flags, routine};
 
 /// Staged rows a batch may hold in phase 1: the largest `Replace` frame
@@ -520,6 +520,7 @@ pub fn own_first<G: EmitStore + ?Sized>(
 pub fn phase1<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
     rows: &mut Rows,
     mut cursor: usize,
     mut chosen: Option<u16>,
@@ -528,7 +529,7 @@ where
     G::Derived: Buffer,
 {
     while cursor < rows.n {
-        let idx = repl_index::pull(g, d)?;
+        let idx = repl_index::pull(g, d, &pcx.prog, &mut pcx.work)?;
         let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
         let cand = probe(g, &idx, &ev, &rows.applied_of(cursor));
         if let Some(i) = chosen.take() {

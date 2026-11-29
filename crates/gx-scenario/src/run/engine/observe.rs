@@ -148,6 +148,7 @@ impl<G: Layout> Game<G> {
             Work {
                 staged: &mut self.staged,
                 payload: &mut self.payload,
+                derive: gx_view::derive::PullCx::new(&gx_view::derive::NoProgram, &mut *self.walk),
             },
         );
         ex.regs.r[1] = o.to_u32();
