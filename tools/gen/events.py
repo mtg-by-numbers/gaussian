@@ -153,7 +153,7 @@ def generate(spec_dir):
           f"    pub const COUNT: usize = {len(kinds)};", "    /// First reserved ordinal.",
           f"    pub const RESERVED_FROM: u8 = {row['reserved_from']};", "    /// Every kind in ordinal order.",
           f"    pub const ALL: [EventKind; Self::COUNT] = [{', '.join('EventKind::' + k['name'] for k in kinds)}];",
-          "", "    /// The kind with this ordinal, if one is defined.", "    pub const fn from_u8(v: u8) -> Option<Self> {",
+          "", "    /// The kind with this ordinal, if one is defined.", "    #[inline]", "    pub const fn from_u8(v: u8) -> Option<Self> {",
           "        match v {"]
     o += [f"            {k['ordinal']} => Some(EventKind::{k['name']})," for k in kinds]
     o += ["            _ => None,", "        }", "    }", "",

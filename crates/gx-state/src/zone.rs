@@ -383,6 +383,7 @@ pub fn header_of(index: &[u8; 256], z: u8) -> Option<usize> {
 }
 
 /// Zone `z`'s slots, top first (01, "Decisions": iteration is a slice).
+#[inline]
 pub fn segment<'o>(order: &'o [u16], zones: &[ZoneHeader], index: &[u8; 256], z: u8) -> &'o [u16] {
     match header_of(index, z) {
         Some(h) => {
