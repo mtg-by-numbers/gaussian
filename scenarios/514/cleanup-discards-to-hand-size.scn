@@ -1,5 +1,7 @@
 # Nine cards at cleanup: the active seat chooses two to discard, down to
-# seven; cleanup then gives no priority.
+# seven, both cards in one batch once both are chosen; cleanup then gives no
+# priority, so the next turn begins and runs its untap and upkeep steps
+# (three StepBegin: cleanup, untap, upkeep).
 scenario cleanup-discards-to-hand-size
 cites 514.1 514.3
 source cr-rule 514.1
@@ -8,11 +10,11 @@ format duel
 tag turn choose
 
 [setup]
-card p1 hand "Forest" as @a
-card p1 hand "Island" as @b
-card p1 hand "Plains" x 7
-card p1 library "Forest" x 2
-card p2 library "Forest" x 2
+card p1 hand "Mossbank Glade" as @a
+card p1 hand "Tidepool Reach" as @b
+card p1 hand "Chalkfield Rise" x 7
+card p1 library "Mossbank Glade" x 2
+card p2 library "Mossbank Glade" x 2
 turn p1 end
 priority p1
 
@@ -20,6 +22,12 @@ priority p1
 p1 pass
 p2 pass
 p1 choose @a
+
+[expect]
+zone @a hand
+count p1 hand 9
+
+[actions]
 p1 choose @b
 
 [expect]
@@ -27,3 +35,5 @@ count p1 hand 7
 count p1 graveyard 2
 zone @a graveyard
 zone @b graveyard
+events TurnBegin 1
+events StepBegin 3

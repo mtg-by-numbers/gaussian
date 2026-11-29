@@ -12,7 +12,7 @@ use gx_view::derive::NoProgram;
 use gx_core::control::choose;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Outcome, apply, step};
-use gx_state::event::{Event, EventKind as K};
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark, Journal};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
@@ -271,4 +271,84 @@ fn an_apnap_choice_asks_each_live_seat_in_turn_order() {
         assert_eq!(w.g.zone_slots(zone::hand(seat)).len(), 6);
         assert_eq!(w.g.zone_slots(zone::graveyard(seat)).len(), 1);
     }
+}
+
+/// The active seat passes, the next seat passes, then the active seat
+/// leaves: its pass no longer counts, so the round does not end early and
+/// the fourth seat still gets priority (CR 117.4, 800.4; REVIEW-224 F6).
+/// Its turn goes on without it: no draw in its draw step, and priority
+/// starts at the next live seat (800.4j; F7).
+#[test]
+fn a_seat_that_passed_and_then_left_does_not_end_the_round() {
+    let _s = serial();
+    let mut w = started::<Full, Log>(31, Log::new());
+    let mut seen: Vec<(u8, u8)> = Vec::with_capacity(64);
+    let armed = gx_alloc::check::arm();
+    let first = w.drive::<Full>(|_, d| d.kind == DecisionKind::Priority, |_, _| {});
+    let s = first.seat;
+    let from = w.log.n;
+    let mut k = 0;
+    w.drive::<Full>(
+        |g, _| turn_no(g) == 2,
+        |cx, d| {
+            if d.kind != DecisionKind::Priority {
+                return;
+            }
+            let cursor = cx.g.regions().turn_plan.cursor;
+            seen.push((cursor, d.seat));
+            if k == 2 {
+                let b = cx.batch().unwrap();
+                emit(cx, Event::new(K::SeatLeaves, b).with_b(1 << s));
+            }
+            k += 1;
+        },
+    );
+    assert_eq!(armed.disarm(), 0);
+    let at = |step: u8| -> Vec<u8> {
+        seen.iter()
+            .filter(|(c, _)| *c == step)
+            .map(|&(_, seat)| seat)
+            .collect()
+    };
+    let n = |i: u8| (s + i) % 4;
+    use gx_core::control::step::id;
+    assert_eq!(
+        at(id::UPKEEP),
+        vec![s, n(1), n(2), n(3)],
+        "the fourth seat still acts"
+    );
+    assert_eq!(
+        at(id::DRAW),
+        vec![n(1), n(2), n(3)],
+        "priority starts at the next live seat"
+    );
+    let log = &w.log.rows()[from..];
+    assert!(
+        !log.iter().any(|e| e.event_kind() == Some(K::Draw)),
+        "a departed active seat does not draw"
+    );
+    let t = turns(w.log.rows());
+    assert_eq!(
+        t[0].2.len(),
+        10,
+        "the turn runs every step without its seat"
+    );
+    assert_eq!(t[1].0, n(1));
+}
+
+/// `passes_after`: a departed seat lowers the counter only if it is one of
+/// the `passes` seats before the holder in turn order (CR 117.4).
+#[test]
+fn passes_after_counts_only_departed_passers() {
+    use gx_core::control::priority::passes_after;
+    // Seats 0 and 1 passed, holder 2; seat 0 leaves: one pass left.
+    assert_eq!(passes_after(2, 0b1111, 0b0001, 2, 4), 1);
+    // Seat 3 (not yet passed) leaves: both passes stand.
+    assert_eq!(passes_after(2, 0b1111, 0b1000, 2, 4), 2);
+    // The holder leaves: it had not passed.
+    assert_eq!(passes_after(2, 0b1111, 0b0100, 2, 4), 2);
+    // Seat 1 already gone from the round's live mask is not counted.
+    assert_eq!(passes_after(2, 0b1101, 0b0001, 3, 4), 1);
+    // Any seat byte, no shift overflow.
+    assert_eq!(passes_after(3, 0xff, 0xff, 200, 8), 0);
 }

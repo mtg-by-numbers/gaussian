@@ -5,21 +5,30 @@
 //! A `Choose` frame is pushed above the frame that needs the choice (its
 //! `dest`) and poses one decision per pick: choose `min` to `max` of a set,
 //! one object per action, so search branches stay dense integers (04
-//! "Decisions"). Each pick is delivered to the destination frame at once
-//! ([`deliver`]); the destination keeps whatever it needs (the cleanup
-//! discard moves the card in the step's batch, CR 514.1). With
-//! [`Spec::apnap`] every live seat chooses in turn, in APNAP order from
-//! `seat` (CR 101.4); a seat that has left is passed over (800.4h).
+//! "Decisions"). With [`Spec::apnap`] every live seat chooses in turn, in
+//! APNAP order from `seat` (CR 101.4); a seat that has left is passed over
+//! (800.4a: its cards left with it).
+//!
+//! **Collect, then deliver once** (CR 101.4, 514.1; D4). A pick changes no
+//! game state: it sets its slot's bit in the frame's pick set (a slot
+//! bitset after the 24-byte record, frame bytes only), and a picked slot is
+//! no longer a candidate, so no object is picked twice. When the last seat
+//! is done the frame hands every pick to the destination frame at once
+//! ([`deliver`]), in ascending slot order, and pops: the cleanup discard
+//! moves every chosen card in the step's one batch, and the choices of an
+//! APNAP round all take effect together after the last seat chose.
 //!
 //! The legal list, in canonical (ascending code) order: one
 //! `CHOOSE | slot` per candidate by slot, then `DONE` once `min` picks are
-//! made. A yes-or-no choice is `CHOOSE | 0` (no) and `CHOOSE | 1` (yes).
-//! With fewer candidates than `min`, the seat picks every one it can
+//! made. A yes-or-no choice is `CHOOSE | 0` (no) and `CHOOSE | 1` (yes); its
+//! answers are two seat masks in the pick set's first two bytes (answered,
+//! yes). With fewer candidates than `min`, the seat picks every one it can
 //! (CR 101.3, as much as possible).
 //!
-//! The frame keeps the APNAP round's first seat in its first reserve byte;
-//! 04-frame-choose.toml names no field for it (handoff, doc conflicts).
-//! `filter` is unused until gx-prog filters have an evaluator.
+//! The frame keeps the APNAP round's first seat in `start`. 04's frame
+//! table still gives the frame as 24 bytes, without the pick set (handoff,
+//! doc conflicts). `filter` is unused until gx-prog filters have an
+//! evaluator; `out` (a `choices` pool index) waits for a pool event.
 
 use core::mem::offset_of;
 
@@ -28,7 +37,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::{FrameChoose, FrameHeader};
-use gx_state::zone;
+use gx_state::zone::{self, status};
 
 use super::{
     Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, priority,
@@ -44,7 +53,9 @@ const MAX: usize = offset_of!(FrameChoose, max);
 const DEST: usize = offset_of!(FrameChoose, dest);
 const REG: usize = offset_of!(FrameChoose, reg);
 const PICKED: usize = offset_of!(FrameChoose, picked);
-const START: usize = offset_of!(FrameChoose, reserve);
+const START: usize = offset_of!(FrameChoose, start);
+/// The pick set: one bit per slot, after the record.
+const SET: usize = FrameChoose::SIZE;
 
 /// Choice kinds (the low nibble of `ckind`).
 pub mod kind {
@@ -87,13 +98,30 @@ pub enum Pick {
     YesNo(bool),
 }
 
-/// Pushes a `Choose` frame for `spec`.
+/// Bytes of a `Choose` frame at slot count `s`: the 24-byte record and the
+/// pick set (S bits, padded to 8 bytes; D7).
+pub const fn size(s: usize) -> usize {
+    FrameChoose::SIZE + s.div_ceil(8).next_multiple_of(8)
+}
+
+/// Whether `seat` is in `mask` (no shift past the width, REVIEW-224 F8).
+pub fn has(mask: u8, seat: u8) -> bool {
+    u32::from(mask)
+        .checked_shr(u32::from(seat))
+        .is_some_and(|v| v & 1 != 0)
+}
+
+/// Pushes a `Choose` frame for `spec`. A chooser past the game's seats is a
+/// bad setup (REVIEW-224 F8: its zone numbers would alias shared zones).
 pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Spec,
 ) -> Result<u16, StepError> {
+    if spec.seat as usize >= cx.seats() || spec.kind > kind::YES_NO {
+        return Err(StepError::BadSetup);
+    }
     let mut body = [0u8; FrameChoose::SIZE - H];
-    let ck = spec.kind & 0x0f | if spec.apnap { APNAP } else { 0 };
+    let ck = spec.kind | if spec.apnap { APNAP } else { 0 };
     let fields = [
         (CKIND, ck),
         (SEAT, spec.seat),
@@ -110,10 +138,21 @@ pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if let Some(b) = body.get_mut(DEST - H..DEST - H + 2) {
         b.copy_from_slice(&spec.dest.to_le_bytes());
     }
-    cx.push(FrameKind::Choose, 0, &body)
+    let s = cx.g.regions().slots.len();
+    cx.push_sized(FrameKind::Choose, size(s), 0, 0, &body)
 }
 
-/// Whether slot `i` is a candidate of `k` for `seat`.
+fn byte<G: EmitStore>(g: &mut G, at: usize) -> u8 {
+    g.regions().frames.get(at).copied().unwrap_or(0)
+}
+
+/// Whether slot `i` is in the pick set of the frame at `at`.
+fn picked_slot<G: EmitStore>(g: &mut G, at: usize, i: usize) -> bool {
+    byte(g, at + SET + i / 8) & (1 << (i % 8)) != 0
+}
+
+/// Whether slot `i` is a candidate of `k` for `seat`: in its hand, or a
+/// permanent it controls that is phased in (CR 702.26b).
 fn candidate<G: EmitStore>(g: &mut G, k: u8, seat: u8, i: usize) -> bool {
     let r = g.regions();
     let Some(s) = r.slots.get(i) else {
@@ -121,30 +160,35 @@ fn candidate<G: EmitStore>(g: &mut G, k: u8, seat: u8, i: usize) -> bool {
     };
     match k {
         kind::HAND => s.zone == zone::hand(seat as usize),
-        kind::PERMANENT => s.zone == zone::battlefield(r.n) && s.controller() == seat,
+        kind::PERMANENT => {
+            s.zone == zone::battlefield(r.n)
+                && s.controller() == seat
+                && s.status & status::PHASED_OUT == 0
+        }
         _ => false,
     }
+}
+
+/// A candidate not yet picked.
+fn open<G: EmitStore>(g: &mut G, at: usize, k: u8, seat: u8, i: usize) -> bool {
+    candidate(g, k, seat, i) && !picked_slot(g, at, i)
 }
 
 fn slots<G: EmitStore>(g: &mut G) -> usize {
     g.regions().slots.len()
 }
 
-/// Candidates left for the seat.
-fn count<G: EmitStore>(g: &mut G, k: u8, seat: u8) -> usize {
+/// Whether the seat has anything left to choose.
+fn any_left<G: EmitStore>(g: &mut G, at: usize, k: u8, seat: u8) -> bool {
     if k == kind::YES_NO {
-        return 2;
+        return true;
     }
-    (0..slots(g)).filter(|&i| candidate(g, k, seat, i)).count()
-}
-
-fn byte<G: EmitStore>(g: &mut G, at: usize) -> u8 {
-    g.regions().frames.get(at).copied().unwrap_or(0)
+    (0..slots(g)).any(|i| open(g, at, k, seat, i))
 }
 
 /// The `Choose` frame's handler: the next pick's decision, or the seat is
 /// done (its picks made, or no candidate left) and the next APNAP seat
-/// chooses, or the frame pops.
+/// chooses, or every pick is delivered and the frame pops.
 pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -155,8 +199,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let picked = byte(cx.g, at + PICKED);
     let max = byte(cx.g, at + MAX);
     let live = cx.live_mask();
-    let present = (u32::from(live) >> seat) & 1 != 0;
-    if present && picked < max && count(cx.g, ck & 0x0f, seat) > 0 {
+    if has(live, seat) && picked < max && any_left(cx.g, at, ck & 0x0f, seat) {
         return Ok(Flow::Decide(Ask {
             seat,
             answerer: seat,
@@ -167,21 +210,72 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let start = byte(cx.g, at + START);
         let n = cx.seats();
         let next = priority::next_live(seat, live, n);
-        let wrapped = apnap_done(start, seat, next, n);
-        if !wrapped {
+        if !apnap_done(start, seat, next, n) {
             cx.set(at + SEAT, 1, next as u64)?;
             cx.set(at + PICKED, 1, 0)?;
             return Ok(Flow::Continue);
         }
     }
+    deliver_all(cx, f)?;
     cx.pop()?;
     Ok(Flow::Continue)
 }
 
-/// Whether moving from `seat` to `next` passes the round's first seat.
-fn apnap_done(start: u8, seat: u8, next: u8, n: usize) -> bool {
-    let rel = |s: u8| (s as usize + n - start as usize) % n.max(1);
+/// Whether moving from `seat` to `next` passes the round's first seat. Every
+/// seat is taken modulo `n`, so no operand under- or overflows (F8).
+pub fn apnap_done(start: u8, seat: u8, next: u8, n: usize) -> bool {
+    let n = n.max(1);
+    let st = start as usize % n;
+    let rel = |s: u8| (s as usize % n + n - st) % n;
     next == seat || rel(next) <= rel(seat)
+}
+
+/// The seat whose hand is zone `z`, if it is a hand of the game's seats.
+fn hand_seat(z: u8, n: usize) -> Option<u8> {
+    let s = (z as usize).checked_sub(1)? / 3;
+    (s < n && zone::hand(s) == z).then_some(s as u8)
+}
+
+/// Delivers every collected pick at once, in ascending slot order (objects)
+/// or APNAP order from the first seat (yes or no).
+fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), StepError> {
+    let at = f.at as usize;
+    let k = byte(cx.g, at + CKIND) & 0x0f;
+    let dest = cx.read(at + DEST, 2) as u16;
+    let reg = byte(cx.g, at + REG);
+    let n = cx.seats();
+    if k == kind::YES_NO {
+        let (asked, yes) = (byte(cx.g, at + SET), byte(cx.g, at + SET + 1));
+        let start = byte(cx.g, at + START);
+        for s in priority::apnap(start, asked, n) {
+            deliver(cx, dest, s, reg, Pick::YesNo(has(yes, s)))?;
+        }
+        return Ok(());
+    }
+    for i in 0..slots(cx.g) {
+        if !picked_slot(cx.g, at, i) {
+            continue;
+        }
+        let (o, seat) = {
+            let r = cx.g.regions();
+            let Some(s) = r.slots.get(i) else { continue };
+            let seat = match k {
+                kind::HAND => hand_seat(s.zone, n),
+                _ => Some(s.controller()),
+            };
+            let o = ObjRef {
+                slot: i as u16,
+                incarnation: s.incarnation,
+            };
+            (o, seat)
+        };
+        let seat = seat.ok_or(StepError::BadFrame(f.at))?;
+        deliver(cx, dest, seat, reg, Pick::Obj(o))?;
+    }
+    Ok(())
 }
 
 /// Hands a pick to the destination frame. The `Step` frame (cleanup
@@ -201,8 +295,9 @@ pub fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// Answers a choice: `DONE` ends the seat's picks; `CHOOSE | x` delivers
-/// the object in slot `x` (or yes/no) and counts the pick.
+/// Answers a choice: `DONE` ends the seat's picks; `CHOOSE | x` adds slot
+/// `x` to the pick set (or records yes or no) and counts the pick. Nothing
+/// outside the frame changes until [`run`] delivers.
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -217,20 +312,19 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         _ => return Err(StepError::OutOfRange),
     }
     let k = byte(cx.g, at + CKIND) & 0x0f;
-    let x = arg_of(action);
-    let pick = if k == kind::YES_NO {
-        Pick::YesNo(x != 0)
+    let x = arg_of(action) as usize;
+    if k == kind::YES_NO {
+        let bit = 1u16.checked_shl(u32::from(d.seat)).unwrap_or(0);
+        let w = cx.read(at + SET, 2) as u16;
+        let yes = if x != 0 { bit << 8 } else { 0 };
+        cx.set(at + SET, 2, (w | bit | yes) as u64)?;
     } else {
-        let r = cx.g.regions();
-        let s = r.slots.get(x as usize).ok_or(StepError::OutOfRange)?;
-        Pick::Obj(ObjRef {
-            slot: x as u16,
-            incarnation: s.incarnation,
-        })
-    };
-    let dest = cx.read(at + DEST, 2) as u16;
-    let reg = byte(cx.g, at + REG);
-    deliver(cx, dest, d.seat, reg, pick)?;
+        if !open(cx.g, at, k, d.seat, x) {
+            return Err(StepError::OutOfRange);
+        }
+        let b = byte(cx.g, at + SET + x / 8);
+        cx.set(at + SET + x / 8, 1, (b | 1 << (x % 8)) as u64)?;
+    }
     let picked = byte(cx.g, at + PICKED);
     cx.set(at + PICKED, 1, picked.saturating_add(1) as u64)
 }
@@ -256,7 +350,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return;
     }
     for i in 0..slots(g) {
-        if candidate(g, k, seat, i) && !sink.push(code(class::CHOOSE, i as u32)) {
+        if open(g, at, k, seat, i) && !sink.push(code(class::CHOOSE, i as u32)) {
             return;
         }
     }

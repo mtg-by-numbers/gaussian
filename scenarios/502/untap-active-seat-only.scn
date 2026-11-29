@@ -8,10 +8,10 @@ format duel
 tag turn
 
 [setup]
-card p1 battlefield "Forest" as @mine tapped
-card p2 battlefield "Forest" as @theirs tapped
-card p1 library "Forest" x 2
-card p2 library "Forest" x 2
+card p1 battlefield "Mossbank Glade" as @mine tapped
+card p2 battlefield "Mossbank Glade" as @theirs tapped
+card p1 library "Mossbank Glade" x 2
+card p2 library "Mossbank Glade" x 2
 turn p2 end
 priority p2
 
@@ -24,3 +24,4 @@ untapped @mine
 tapped @theirs
 events Untap 1
 events Draw 0
+events TurnBegin 1

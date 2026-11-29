@@ -10,13 +10,16 @@ gx_alloc::install!();
 use gx_core::control::{Env, StoreRng};
 use gx_view::derive::NoProgram;
 
+use core::mem::offset_of;
 use gx_core::control::game::{self, Setup};
-use gx_core::control::step::id;
+
+use gx_core::control::step::{flag as step_flag, id};
 use gx_core::control::{Ctx, Decision, DecisionKind, Outcome, apply, step};
 use gx_state::event::{EmitStore, Event, EventKind as K, open_mark, rollback};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark, Journal, Undo};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
+use gx_state::store::d04_control_stack::FrameStep;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
@@ -235,37 +238,58 @@ fn two_turns_run_every_step_in_order_with_their_turn_based_actions() {
     let start = w.drive::<Full>(|_, d| d.kind == DecisionKind::Priority, |_, _| {});
     let start_seat = start.seat;
     let next = (start_seat + 1) % 4;
-    // A tapped, damaged permanent of the next seat (it untaps in its turn).
+    let third = (start_seat + 2) % 4;
+    let mut objs = [ObjRef::NONE; 2];
+    let mut open_choose = 0;
+    // A tapped, damaged permanent of the next seat (it untaps in its turn)
+    // and a tapped one of the seat after (it stays tapped through the next
+    // seat's untap step, 502.3; REVIEW-224 F12).
     w.drive::<Full>(
         |g, _| turn_no(g) == 3,
         |cx, d| {
+            if d.kind == DecisionKind::Choose {
+                // The cleanup discard is open: its actions are not done (F9).
+                let st = cx.frame(d.frame).unwrap().below;
+                let fl = cx.read(st as usize + offset_of!(FrameStep, flags), 1) as u8;
+                open_choose += u32::from(fl & step_flag::ACTIONS_DONE == 0);
+            }
             if placed || d.kind != DecisionKind::Priority {
                 return;
             }
             placed = true;
-            let card = {
-                let r = cx.g.regions();
-                let hand = zone::segment(r.order, r.zones, r.index, zone::hand(next as usize));
-                let slot = hand[0];
-                ObjRef {
-                    slot,
-                    incarnation: r.slots[slot as usize].incarnation,
+            for (i, seat) in [next, third].into_iter().enumerate() {
+                let card = {
+                    let r = cx.g.regions();
+                    let hand = zone::segment(r.order, r.zones, r.index, zone::hand(seat as usize));
+                    let slot = hand[0];
+                    ObjRef {
+                        slot,
+                        incarnation: r.slots[slot as usize].incarnation,
+                    }
+                };
+                let b = cx.batch().unwrap();
+                let to = pack_dest(zone::battlefield(4), Pos::Top);
+                let o = emit(cx, Event::zone_move(b, card.to_u32(), to, Cause::Effect));
+                emit(cx, Event::tap(b, o.to_u32()));
+                if i == 0 {
+                    emit(
+                        cx,
+                        Event::new(K::MarkDamage, b).with_a(o.to_u32()).with_c(2),
+                    );
                 }
-            };
-            let b = cx.batch().unwrap();
-            let to = pack_dest(zone::battlefield(4), Pos::Top);
-            let o = emit(cx, Event::zone_move(b, card.to_u32(), to, Cause::Effect));
-            emit(cx, Event::tap(b, o.to_u32()));
-            emit(
-                cx,
-                Event::new(K::MarkDamage, b).with_a(o.to_u32()).with_c(2),
-            );
+                objs[i] = o;
+            }
         },
     );
     assert_eq!(armed.disarm(), 0);
+    assert_eq!(
+        open_choose, 1,
+        "cleanup's Choose opened before its actions were done"
+    );
     let log = w.log.rows();
     let t = turns(log);
     assert_eq!(t.len(), 3, "two turns run, the third begun");
+    assert_eq!(t[2].0, third);
     assert_eq!(t[0], (start_seat, false, FULL_TURN.to_vec()));
     assert_eq!(t[1], (next, false, FULL_TURN.to_vec()));
     assert_eq!(w.priority, 2 * 32, "8 priority steps x 4 passes, per turn");
@@ -274,8 +298,15 @@ fn two_turns_run_every_step_in_order_with_their_turn_based_actions() {
         .map(|(t, s, e)| (t, s, e.seat()))
         .collect();
     assert_eq!(draws, vec![(0, id::DRAW, start_seat), (1, id::DRAW, next)]);
-    let untaps: Vec<_> = where_(log, K::Untap).map(|(t, s, _)| (t, s)).collect();
-    assert_eq!(untaps, vec![(1, id::UNTAP)]);
+    let untaps: Vec<_> = where_(log, K::Untap).map(|(t, s, e)| (t, s, e.a)).collect();
+    assert_eq!(
+        untaps,
+        vec![
+            (1, id::UNTAP, objs[0].to_u32()),
+            (2, id::UNTAP, objs[1].to_u32())
+        ],
+        "each untaps only in its controller's untap step"
+    );
     let clears: Vec<_> = where_(log, K::ClearDamage)
         .map(|(t, s, _)| (t, s))
         .collect();
@@ -489,4 +520,105 @@ fn entering_mid_turn_resumes_the_plan_at_that_step() {
     assert_eq!(steps[0], id::CLEANUP as u32);
     assert_eq!(steps[1], id::UNTAP as u32);
     assert_eq!(turns(rows)[0].0, 2);
+}
+
+/// `turn::enter` gives the step's priority to the holder the header names,
+/// not the active seat (a scenario's `priority p3`), and refuses a header
+/// whose active seat is not the plan's (REVIEW-224 F10).
+#[test]
+fn entering_gives_priority_to_the_named_holder_and_checks_the_active_seat() {
+    let _s = serial();
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut x = Box::new(Scratch::ZERO);
+    let mut log = Log::new();
+    {
+        let r = g.regions();
+        r.turn_plan.turn_no = 3;
+        r.turn_plan.active = 1;
+        r.turn_plan.cursor = id::MAIN1;
+        r.seat_fields[2] = 0;
+    }
+    let armed = gx_alloc::check::arm();
+    {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &NoProgram, &mut *x);
+        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+        let r = gx_core::control::turn::enter(&mut cx, id::MAIN1);
+        assert_eq!(r, Err(gx_core::control::StepError::BadSetup));
+    }
+    {
+        let r = g.regions();
+        r.seat_fields[2] = 1;
+        r.seat_fields[3] = 2;
+    }
+    {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &NoProgram, &mut *x);
+        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+        gx_core::control::turn::enter(&mut cx, id::MAIN1).unwrap();
+    }
+    let mut w = World {
+        g,
+        d,
+        x,
+        log,
+        priority: 0,
+        choose: 0,
+    };
+    let first = w.drive::<Full>(|_, _| true, |_, _| {});
+    assert_eq!((first.seat, first.kind), (2, DecisionKind::Priority));
+    w.drive::<Full>(
+        |g, d| g.turn_plan.cursor != id::MAIN1 && d.kind == DecisionKind::Priority,
+        |_, _| {},
+    );
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(w.priority, 4, "four passes from seat 2 end the main phase");
+    let tos: Vec<u8> = w
+        .log
+        .rows()
+        .iter()
+        .filter(|e| e.event_kind() == Some(K::PriorityTo))
+        .map(|e| e.seat())
+        .collect();
+    assert_eq!(
+        &tos[..4],
+        &[3, 0, 1, 2],
+        "turn order from the holder (117.3d)"
+    );
+}
+
+/// "Skip your next turn" for the next seat: its turn does not happen (no
+/// `TurnBegin`, the turn number unchanged), the seat after takes turn 2,
+/// and the bit clears (CR 500.11).
+#[test]
+fn a_skipped_turn_passes_to_the_seat_after() {
+    let _s = serial();
+    let mut w = started::<Full, Log>(37, Log::new());
+    let armed = gx_alloc::check::arm();
+    let first = w.drive::<Full>(|_, d| d.kind == DecisionKind::Priority, |_, _| {});
+    let s0 = first.seat;
+    {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &NoProgram, &mut *w.x);
+        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+        let b = cx.batch().unwrap();
+        let bit = gx_core::control::turn::skip::TURN as u32;
+        emit(
+            &mut cx,
+            Event::new(K::SkipNext, b)
+                .with_seat((s0 + 1) % 4)
+                .with_c(bit),
+        );
+    }
+    w.drive::<Full>(|g, _| turn_no(g) == 3, |_, _| {});
+    assert_eq!(armed.disarm(), 0);
+    let t = turns(w.log.rows());
+    assert_eq!(
+        t[1].0,
+        (s0 + 2) % 4,
+        "turn 2 is the seat after the skipped one"
+    );
+    assert_eq!(t[2].0, (s0 + 3) % 4);
+    assert!(w.g.turn_plan.skips.iter().all(|&b| b == 0));
 }
