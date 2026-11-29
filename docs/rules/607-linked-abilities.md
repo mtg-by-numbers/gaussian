@@ -21,7 +21,7 @@ flowchart LR
     LR[(link records<br/>owner ObjRef, instance, value)]
     ES[(exile sets<br/>set id to ObjRefs in exile)]
   end
-  W[ability 2 resolves:<br/>NoteLink event] --> LR
+  W[ability 2 resolves:<br/>LinkSet event] --> LR
   X[exile with ability 2:<br/>ZoneMove + exile-set tag] --> ES
   R[ability 3 reads link 7] --> LR
   LR -- value is an exile set --> ES
@@ -37,7 +37,7 @@ it (CR 400.7).
 
 | Facet | Read | Written |
 |---|---|---|
-| `LINK` | the reading ability's ops | `NoteLink`, `ClearLink` |
+| `LINK` | the reading ability's ops | `LinkSet`, `LinkClear` |
 | `ZONE` of exile-set members | the reading ability | `ZoneMove` |
 
 Cost per transition: a lookup is a scan of at most 128 records of 8 bytes;

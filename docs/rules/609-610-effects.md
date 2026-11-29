@@ -27,7 +27,7 @@ sequenceDiagram
 
 | Facet | Read | Written |
 |---|---|---|
-| `PENDING` delayed triggers | `trig_index` | `CreateDelayed` |
+| `PENDING` delayed triggers | `trig_index` | `DelayedAdd` |
 | `ZONE`, `PHASED` | the ops | `ZoneMove`, `PhaseOut`, `PhaseIn` |
 
 Cost per transition: one delayed-trigger record (16 bytes) per "until"
@@ -52,14 +52,14 @@ effect; returns batch into one zone-move batch (610.3d). No allocation.
 | 609.7c | Static-ability source properties read continuously | `gx-core::replace` filter read on each event | `index` | unknown |
 | 610 | Group title | none | `definition` | none |
 | 610.1 | One-shot effects happen once, no duration | `gx-core::exec` ops | `op` | definition |
-| 610.2 | One-shot effects that create delayed triggers | `gx-core::trigger` `CreateDelayed` | `index` | unknown: deferred to 603.7 |
+| 610.2 | One-shot effects that create delayed triggers | `gx-core::trigger` `DelayedAdd` | `index` | unknown: deferred to 603.7 |
 | 610.3 | Zone change "until" an event, and the return | `gx-core::trigger` delayed return keyed on ObjRef | `index` | follows |
 | 610.3a | The event already happened (spell or activated ability): no change | `gx-core::exec` op checks the event before moving | `op` | follows |
 | 610.3b | The event already happened (triggered ability): return at once | `gx-core::exec` op moves, then returns at once | `op` | follows |
 | 610.3c | Returns under its owner's control | delayed return `ZoneMove` controller = owner | `event` | unknown: returns under owner |
 | 610.3d | Several returns after simultaneous events happen together | one zone-move batch | `event` | partial: moves ordered within the batch |
 | 610.4 | Phase out "until" an event | `gx-core::trigger` delayed phase-in | `index` | unknown |
-| 610.4a | Not phased in by the untap step | `PHASED` until-flag read by `control::step` untap | `check` | unknown |
+| 610.4a | Not phased in by the untap step | `PHASED` until-flag (`PhaseOut`, `PhaseIn`) read by `control::step` untap | `check` | unknown |
 | 610.4b | Event already happened (spell or activated ability) | op checks the event first | `op` | unknown |
 | 610.4c | Event already happened (triggered ability) | op phases out, then in at once | `op` | unknown |
 | 610.4d | Several phase-ins together | one batch | `event` | unknown |

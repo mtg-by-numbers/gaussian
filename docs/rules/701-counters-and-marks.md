@@ -1,7 +1,7 @@
 # CR 701 Keyword actions: counters, status and marks
 
 Keyword actions that change a permanent without moving it are counter events
-(`AddCounters`, `RemoveCounters`), status events (`Tap`, `Untap`, `SetMark`
+(`AddCounters`, `RemoveCounters`), status events (`Tap`, `Untap`, `Designate`
 for goaded, exerted, detained, suspected, monstrous, harnessed, ring-bearer)
 and the attachment and exchange events. A **mark** is a status bit with an
 expiry (until your next turn, until it leaves) kept in the object's status
@@ -17,10 +17,10 @@ Mechanisms: [events, journal and determinism](../hld/03-events-journal.md),
 flowchart TB
   K[keyword action op] --> C{kind}
   C -- counters --> AC[AddCounters or RemoveCounters<br/>through repl_index]
-  C -- status --> M[SetMark bit, expiry<br/>ClearMark at expiry from control::turn]
+  C -- status --> M[Designate: designation id, expiry<br/>Undesignate at expiry from control::turn]
   C -- tap --> T[Tap or Untap]
   C -- attach --> A[Attach: legality via target check 701.3b]
-  C -- exchange --> X[Exchange: both halves or neither 701.12a]
+  C -- exchange --> X[Exchange: ControlChange pair or GainLife and LoseLife pair,<br/>both halves or neither 701.12a]
   C -- fight --> F[two DEAL_DAMAGE, one batch]
   AC --> SIG[signature bits refresh: counters, marks]
   M --> SIG
@@ -29,9 +29,9 @@ flowchart TB
 | Facet | Read | Written |
 |---|---|---|
 | `COUNTERS` | filters, `chars` (P/T layer 7c) | `AddCounters`, `RemoveCounters` |
-| `MARKS` | filters via signature | `SetMark`, `ClearMark` |
+| `DESIGNATION` | filters via signature | `Designate`, `Undesignate` |
 | `TAPPED` | filters | `Tap`, `Untap` |
-| `ATTACH`, `CONTROLLER`, `LIFE` | legality | `Attach`, `Exchange` |
+| `ATTACH`, `CONTROLLER`, `LIFE` | legality | `Attach`, `Unattach`, `ControlChange`, `GainLife`, `LoseLife` |
 
 Cost per transition: one event per object touched, one signature refresh per
 dirty object. Marks live in the 64-bit status word; no allocation.
@@ -43,24 +43,24 @@ dirty object. Marks live in the 64-bit status word; no allocation.
 | 701.3-701.3d | Attach, unattach, illegal and same-bearer attaches | `gx-core::event` `Attach`; `gx-core::target` legality | `event` | follows 2, partial 2: non-attachment objects not checked; player-leaves unattach |
 | 701.10-701.10g | Double: life, counters, power and toughness, mana, damage | `gx-compile::routine` lowering per doubled quantity | `compile` | follows |
 | 701.11-701.11c | Triple | `gx-compile::routine` lowering per tripled quantity | `compile` | n/a |
-| 701.12-701.12c | Exchange: all or nothing, control, life totals | `gx-core::event` `Exchange` with an all-or-nothing check | `event` | deviates: one prevented side still lets the other apply |
-| 701.12d-701.12h | Exchange of zones, numeric values, text and abilities | `Exchange` variants; ability swaps as a `ce` layer 6 record | `event` | not-impl 3, partial 2 |
+| 701.12-701.12c | Exchange: all or nothing, control, life totals | `ControlChange` pair, or `GainLife` and `LoseLife` pair, after an all-or-nothing check in the op | `event` | deviates: one prevented side still lets the other apply |
+| 701.12d-701.12h | Exchange of zones, numeric values, text and abilities | `ZoneMove` pairs for zones, `CeAdd` for values, text (layer 3) and abilities (layer 6) | `event` | not-impl 3, partial 2 |
 | 701.14-701.14d | Fight: each deals damage equal to its power to the other | `gx-core::exec` two `DEAL_DAMAGE` in one batch | `op` | follows |
-| 701.15-701.15d | Goad: must attack, not the goading player if able | `SetMark` goaded with the goader; `control::combat` requirement | `event` | follows |
+| 701.15-701.15d | Goad: must attack, not the goading player if able | `Designate` goaded with the goader; `control::combat` requirement | `event` | follows |
 | 701.26-701.26b | Tap and untap | `gx-core::event` `Tap`, `Untap` | `event` | follows |
 | 701.34-701.34b | Proliferate: one more of each kind already there | `gx-compile::keyword` routine: `control::choose` any number, then `AddCounters` | `compile` | follows |
-| 701.35-701.35a | Detain: cannot attack, block or activate until your next turn | `SetMark` detained; `control::combat` and `legal` read it | `event` | not-impl |
-| 701.37-701.37c | Monstrosity: counters and the monstrous mark | `gx-compile::keyword` routine: `AddCounters`, `SetMark` | `compile` | partial: X = 0 never marks monstrous |
+| 701.35-701.35a | Detain: cannot attack, block or activate until your next turn | `Designate` detained; `control::combat` and `legal` read it | `event` | not-impl |
+| 701.37-701.37c | Monstrosity: counters and the monstrous mark | `gx-compile::keyword` routine: `AddCounters`, `Designate` | `compile` | partial: X = 0 never marks monstrous |
 | 701.39-701.39a | Bolster: counters on your creature with least toughness | `gx-compile::keyword` routine with a tie choice | `compile` | follows |
 | 701.41-701.41a | Support: counters on other creatures, targeted | `gx-compile::keyword` routine with targets | `compile` | deviates: not targeted, ignores hexproof and ward |
-| 701.43-701.43d | Exert: does not untap during your next untap step | `SetMark` exerted; `control::step` untap reads it | `event` | follows |
+| 701.43-701.43d | Exert: does not untap during your next untap step | `Designate` exerted; `control::step` untap reads it | `event` | follows |
 | 701.46-701.46a | Adapt: counters if it has none | `gx-compile::keyword` routine with a condition | `compile` | follows |
-| 701.47-701.47d | Amass: counters on an Army, creating one if needed | `gx-compile::keyword` routine with `CreateToken`, `AddCounters` | `compile` | follows 2, partial 1, deviates 1: no Army choice |
-| 701.54-701.54e | The Ring tempts you: choose a Ring-bearer, level the emblem | `SetMark` ring-bearer; seat counter `RING_LEVEL` | `event` | follows |
-| 701.60-701.60d | Suspect: menace and cannot block, until it leaves | `SetMark` suspected; `ce` grant read by `chars` | `event` | follows |
+| 701.47-701.47d | Amass: counters on an Army, creating one if needed | `gx-compile::keyword` routine with `ZoneMove` cause Create, `AddCounters` | `compile` | follows 2, partial 1, deviates 1: no Army choice |
+| 701.54-701.54e | The Ring tempts you: choose a Ring-bearer, level the emblem | `Designate` ring-bearer; `Tally` for the Ring level | `event` | follows |
+| 701.60-701.60d | Suspect: menace and cannot block, until it leaves | `Designate` suspected; `ce` grant read by `chars` | `event` | follows |
 | 701.63-701.63b | Endure: counters or an N/N Spirit token | `gx-compile::keyword` routine with a choice | `compile` | partial: Spirit 0/0 plus rider |
-| 701.64-701.64b | Harness: becomes harnessed | `SetMark` harnessed | `event` | follows |
-| 701.66-701.66b | Earthbend: land becomes a 0/0 creature with counters and a return trigger | `gx-compile::keyword` routine: `ce` record, `AddCounters`, delayed trigger | `compile` | deviates: returns under owner, not the earthbender |
+| 701.64-701.64b | Harness: becomes harnessed | `Designate` harnessed | `event` | follows |
+| 701.66-701.66b | Earthbend: land becomes a 0/0 creature with counters and a return trigger | `gx-compile::keyword` routine: `CeAdd`, `AddCounters`, `DelayedAdd` | `compile` | deviates: returns under owner, not the earthbender |
 | 701.67-701.67c | Waterbend: pay a cost, tapping artifacts or creatures for generic | `gx-core::cost` object leg that pays generic pips, coupled in `mana_potential` | `op` | follows |
 | 701.68-701.68d | Blight: -1/-1 counters on a creature you control | `gx-compile::keyword` routine with `AddCounters` | `compile` | follows 2, unknown 1 |
 | 701.69-701.69a | Heal: remove marked damage | `gx-core::event` `ClearDamage` with an amount | `event` | follows |
@@ -87,5 +87,5 @@ dirty object. Marks live in the 64-bit status word; no allocation.
 
 ## Glossary additions
 
-- **mark**: a status bit with an expiry on an object (goaded, exerted, detained, suspected, monstrous, harnessed, ring-bearer), set by `SetMark` and tested through the signature.
-- Event kinds assumed from [03](../hld/03-events-journal.md): `AddCounters`, `RemoveCounters`, `SetMark`, `ClearMark`, `Tap`, `Untap`, `Attach`, `Exchange`, `ClearDamage`. Facet: `MARKS`.
+- **mark**: a status bit with an expiry on an object (goaded, exerted, detained, suspected, monstrous, harnessed, ring-bearer), set by `Designate` and tested through the signature.
+- Event kinds used, by their names in [03](../hld/03-events-journal.md): `AddCounters`, `RemoveCounters`, `Designate`, `Undesignate`, `Tap`, `Untap`, `Attach`, `Unattach`, `ControlChange`, `GainLife`, `LoseLife`, `MarkDamage`, `DamageDealt`, `ClearDamage`, `CeAdd`, `DelayedAdd`, `Tally`, `ZoneMove` cause Create. Exchange is a pair of these kinds after one all-or-nothing check, never a kind of its own. Designation ids proposed: goaded, exerted, detained, suspected, monstrous, harnessed, ring-bearer.

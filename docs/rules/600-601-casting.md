@@ -26,7 +26,7 @@ reachable (the no-dead-end rule), tested against `mana_potential` and
 | 601.1 | "Playing" a spell is now "casting" | none | `definition` | definition |
 | 601.1a | "Playing a card": play a land or cast a spell | `gx-ir::effect` play lowers to land play or cast | `front` | n/a |
 | 601.2 | Casting: stack, then costs; the steps in order | `gx-core::control::cast` | `frame` | follows: step machine |
-| 601.2a | Propose: move to the stack, become the top object | `control::cast` stage 0, `ZoneMove` with the proposal flag | `frame` | follows |
+| 601.2a | Propose: move to the stack, become the top object | `control::cast` stage 0, `PushSpell` with the proposal flag | `frame` | follows |
 | 601.2b | Modes, splice, alternative and additional costs, X, hybrid and Phyrexian splits | `control::cast` stage 1 via `control::choose` | `frame` | follows |
 | 601.2c | Targets announced | `control::cast` stage 2; `gx-core::target` | `frame` | follows |
 | 601.2d | Division of an effect among targets | `control::cast` stage 3 | `frame` | partial: damage only |
@@ -34,7 +34,7 @@ reachable (the no-dead-end rule), tested against `mana_potential` and
 | 601.2f | Total cost determined and locked | `gx-core::cost` total, stage 5 | `op` | follows |
 | 601.2g | Mana abilities may be activated | `control::cast` stage 6 mana window | `decision` | partial: window gated, no manual mana |
 | 601.2h | Total cost paid, random and library parts last | `control::cast` stage 7, `PAY_COST` | `op` | partial: object choice order |
-| 601.2i | "As cast" effects apply; the spell becomes cast | `control::cast` stage 8, `SpellCast` event | `event` | follows |
+| 601.2i | "As cast" effects apply; the spell becomes cast | `control::cast` stage 8, `CastCommitted` event | `event` | follows |
 | 601.3 | Casting needs permission and no prohibition | `gx-view::cast_cand` permission and prohibition bits | `view` | partial: two registration routes |
 | 601.3a | Look-ahead past a prohibition through proposal choices | `gx-view::cast_cand` per-option feasibility | `view` | follows |
 | 601.3b | Look-ahead for "as though it had flash" with qualities | `gx-view::cast_cand` timing per option | `view` | unknown |

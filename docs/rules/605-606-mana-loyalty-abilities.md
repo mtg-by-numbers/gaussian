@@ -27,7 +27,7 @@ flowchart TB
 |---|---|---|
 | `CHARS_ABILITIES` mana-ability bit | `mana_potential`, `legal` | none |
 | `TAPPED`, `POOL` | cost, `mana_potential` | `Tap`, `AddMana` |
-| `COUNTERS` loyalty, `ACT_LOG` | loyalty filters 606.3, 606.6 | `AddCounters`, `RemoveCounters`, `ActivationLogged` |
+| `COUNTERS` loyalty, `ACT_LOG` | loyalty filters 606.3, 606.6 | `AddCounters`, `RemoveCounters`, `Tally` (activation count) |
 
 Cost per transition: a mana ability is a few ops and one `AddMana`; the caller
 frame's decision re-reads `cast_cand` for one seat. No allocation.

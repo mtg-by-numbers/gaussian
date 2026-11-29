@@ -14,7 +14,7 @@ seat-level variant zones. Terms: [glossary](../glossary.md).
 ```mermaid
 flowchart LR
   V[VOTE op] --> CF[Choose frame:<br/>each player in APNAP order 701.38a]
-  CF --> TALLY[tally in frame registers]
+  CF --> TALLY[ChoiceMade per vote, tally in frame registers]
   TALLY --> BR[branch ops per result]
   T[TRANSFORM op] --> G{guards: has a back face,<br/>not instant or sorcery face,<br/>not transformed since stacked}
   G -- pass --> SF[SetFace event: face byte, same object]
@@ -24,7 +24,7 @@ flowchart LR
 
 | Facet | Read | Written |
 |---|---|---|
-| `FACE`, `FACE_DOWN` | `chars` | `SetFace`, `TurnFaceDown`, `TurnFaceUp` |
+| `FACE`, `CHARS_BASE` | `chars` | `SetFace`, `TurnFaceDown`, `TurnFaceUp` |
 | `CONTROL` frame registers | the branch ops | `Choose` |
 | variant zones (planar deck, scheme deck, Attraction deck) | ops | `ZoneMove` |
 
@@ -42,13 +42,13 @@ one object's `chars`. No allocation.
 | 701.33-701.33b | Abandon: an ongoing scheme leaves play | `control::game` scheme zone, `ZoneMove` | `event` | n/a |
 | 701.38-701.38d | Vote: each player votes, in order | `gx-core::control::choose` vote frame | `frame` | follows 3, not-impl 1: extra votes inert |
 | 701.40-701.40h | Manifest: top card face down as a 2/2; turning it up | `ZoneMove` face down; `TurnFaceUp` special action in `gx-core::legal` | `event` | follows 3, not-impl 3: no turn-face-up |
-| 701.42-701.42c | Meld: two cards become one melded permanent | `gx-core::event` `Meld` (two slots to one object) | `event` | follows |
+| 701.42-701.42c | Meld: two cards become one melded permanent | `ZoneMove` of both cards, cause Meld, into one melded object | `event` | follows |
 | 701.45-701.45a | Assemble: put a Contraption onto the battlefield | out of the paper Commander scope (Un-set) | `out-of-scope` | n/a |
 | 701.51-701.51c | Open an Attraction | out of the paper Commander scope (Un-set) | `out-of-scope` | partial: no Attraction deck |
 | 701.52-701.52a | Roll to visit your Attractions | out of the paper Commander scope (Un-set) | `out-of-scope` | n/a |
 | 701.55-701.55d | Face a villainous choice: an opponent picks one of two outcomes | `gx-core::control::choose` chooser = that opponent; APNAP when several | `frame` | follows 2, partial 1, not-impl 1 |
 | 701.58-701.58h | Cloak: manifest with ward 2 | `ZoneMove` face down with a ward grant; `TurnFaceUp` | `event` | follows 2, not-impl 3: no turn-face-up |
-| 701.62-701.62b | Manifest dread: look at two, manifest one, other to graveyard | `gx-compile::keyword` routine: `Look`, choice, manifest | `compile` | deviates: empty library fires no trigger |
+| 701.62-701.62b | Manifest dread: look at two, manifest one, other to graveyard | `gx-compile::keyword` routine: `LookAt`, choice, manifest | `compile` | deviates: empty library fires no trigger |
 
 ## How the reference engines do it
 
@@ -71,4 +71,4 @@ one object's `chars`. No allocation.
 
 ## Glossary additions
 
-- Event kinds assumed from [03](../hld/03-events-journal.md): `SetFace`, `TurnFaceDown`, `TurnFaceUp`, `Meld`. Facets: `FACE`, `FACE_DOWN`.
+- Event kinds used, by their names in [03](../hld/03-events-journal.md): `ChoiceMade` (vote, villainous choice), `SetFace`, `TurnFaceDown`, `TurnFaceUp`, `ZoneMove` (manifest, cloak, planes and schemes; cause `Meld` proposed for meld), `CeAdd` (cloak's ward). Facets: `FACE`, `CHARS_BASE`.

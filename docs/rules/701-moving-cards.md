@@ -1,7 +1,7 @@
 # CR 701 Keyword actions: moving cards, casting and playing
 
 Most keyword actions that move objects are one event kind, `ZoneMove`, with a
-reason flag (destroy, sacrifice, discard, mill, counter, exile), so
+`cause` byte (destroy, sacrifice, discard, mill, counter, exile), so
 replacement effects and triggers match one kind and filter on the flag.
 Keyword actions that are bundles (investigate, incubate, recruit, forage) are
 expanded by compile into routines of plain ops. Casting and activating as
@@ -19,16 +19,16 @@ keyword actions push the `Cast` or `Activate` frame. Mechanisms:
 flowchart LR
   OP[op: DESTROY, SACRIFICE, DISCARD,<br/>MILL, COUNTER, EXILE] --> RI[repl_index:<br/>ZoneMove with reason]
   RI -- regeneration shield? --> RG[Regenerate replacement:<br/>Tap, RemoveFromCombat, ClearDamage]
-  RI --> ZM[emit ZoneMove from, to, reason, batch]
+  RI --> ZM[emit ZoneMove obj, to, position, cause]
   ZM --> INC[incarnation bump, LKI kept 400.7]
   ZM --> TI[trig_index: dies, discarded, milled, countered]
-  B[bundle keyword:<br/>investigate, incubate, recruit] -->|compile| R[routine of CreateToken, Draw, Discard ops]
+  B[bundle keyword:<br/>investigate, incubate, recruit] -->|compile| R[routine of ZoneMove cause Create, Draw, Discard ops]
 ```
 
 | Facet | Read | Written |
 |---|---|---|
 | `ZONE`, `CONTROLLER` | filters, `repl_index` | `ZoneMove` |
-| `PENDING` regeneration shields | `repl_index` | `AddShield`, `UseShield` |
+| `PENDING` regeneration shields | `repl_index` | `CeAdd`, `CeEnd` |
 | `COUNTERS`, `DAMAGE`, `TAPPED` | none | regeneration's replacement events |
 
 Cost per transition: one `repl_index` probe and one `trig_index` probe per
@@ -42,17 +42,17 @@ moved object; a mill of N cards is one batch. No allocation.
 | 701.1 | Keyword actions are specialised verbs | `gx-ir::effect` keyword-action vocabulary | `front` | n/a |
 | 701.2-701.2a | Activate: put an activated ability on the stack and pay its costs | `gx-core::control::activate` | `frame` | follows |
 | 701.5-701.5b | Cast: take a spell, put it on the stack, pay its costs | `gx-core::control::cast` | `frame` | n/a |
-| 701.6-701.6b | Counter: cancel a spell or ability; a countered spell goes to the graveyard | `gx-core::event` `ZoneMove` stack to graveyard, reason counter; `StackPop` for abilities | `event` | follows |
-| 701.7-701.7c | Create a token | `gx-core::event` `CreateToken` through `repl_index` | `event` | partial: Clone and Animate entry replacements skipped on tokens |
-| 701.8-701.8c | Destroy: move to the graveyard; regeneration and indestructible | `ZoneMove` reason destroy | `event` | follows |
-| 701.9-701.9c | Discard: hand to graveyard | `ZoneMove` reason discard; random discard through `gx-core::rng` | `event` | follows 2, unknown 1 |
+| 701.6-701.6b | Counter: cancel a spell or ability; a countered spell goes to the graveyard | `gx-core::event` `ZoneMove` stack to graveyard, cause Counter; `PopStack` for abilities | `event` | follows |
+| 701.7-701.7c | Create a token | `gx-core::event` `ZoneMove` cause Create (a new token slot onto the battlefield) through `repl_index` | `event` | partial: Clone and Animate entry replacements skipped on tokens |
+| 701.8-701.8c | Destroy: move to the graveyard; regeneration and indestructible | `ZoneMove` cause Destroy | `event` | follows |
+| 701.9-701.9c | Discard: hand to graveyard | `ZoneMove` cause Discard; random discard through a `Chance` event | `event` | follows 2, unknown 1 |
 | 701.13-701.13a | Exile | `ZoneMove` to exile | `event` | follows |
-| 701.16-701.16a | Investigate: create a Clue | `gx-compile::keyword` routine with `CreateToken` | `compile` | follows |
-| 701.17-701.17d | Mill: library top to graveyard | `ZoneMove` batch reason mill | `event` | follows 3, unknown 1 |
+| 701.16-701.16a | Investigate: create a Clue | `gx-compile::keyword` routine with `ZoneMove` cause Create | `compile` | follows |
+| 701.17-701.17d | Mill: library top to graveyard | `ZoneMove` batch cause Mill | `event` | follows 3, unknown 1 |
 | 701.18-701.18e | Play: a land or cast a card | `gx-core::legal` land play or `control::cast` | `frame` | follows 2, n/a 3 |
-| 701.19-701.19c | Regenerate: a shield that replaces destruction | `gx-core::replace` shield record; `Tap`, `RemoveFromCombat`, `ClearDamage` | `index` | follows 2, unknown 1 |
-| 701.21-701.21a | Sacrifice: controller moves its permanent to the graveyard | `ZoneMove` reason sacrifice; only the controller's permanents | `event` | partial: non-source targets lack the controller check |
-| 701.36-701.36b | Populate: copy a creature token you control | `gx-compile::keyword` routine: `control::choose`, `CreateToken` copy | `compile` | partial: never asks, first token in zone order |
+| 701.19-701.19c | Regenerate: a shield that replaces destruction | `gx-core::replace` shield as a `CeAdd` record; `Tap`, `RemoveFromCombat`, `ClearDamage` | `index` | follows 2, unknown 1 |
+| 701.21-701.21a | Sacrifice: controller moves its permanent to the graveyard | `ZoneMove` cause Sacrifice; only the controller's permanents | `event` | partial: non-source targets lack the controller check |
+| 701.36-701.36b | Populate: copy a creature token you control | `gx-compile::keyword` routine: `control::choose`, `ZoneMove` cause Create copy | `compile` | partial: never asks, first token in zone order |
 | 701.48-701.48a | Learn: get a Lesson from outside the game, or rummage | `gx-compile::keyword` routine with a choice; sideboard zone | `compile` | not-impl |
 | 701.53-701.53b | Incubate: create an Incubator token with counters | `gx-compile::keyword` routine | `compile` | follows |
 | 701.59-701.59c | Collect evidence: exile cards with total mana value N | `gx-core::cost` object leg with a sum constraint | `op` | follows |
@@ -82,4 +82,4 @@ moved object; a mill of N cards is one batch. No allocation.
 
 ## Glossary additions
 
-- Event kinds assumed from [03](../hld/03-events-journal.md): `ZoneMove` (with a reason flag and batch id), `CreateToken`, `StackPush`, `StackPop`, `AddShield`, `UseShield`, `RemoveFromCombat`, `ClearDamage`, `Tap`.
+- Event kinds used, by their names in [03](../hld/03-events-journal.md): `ZoneMove` with `cause` Destroy, Sacrifice, Exile, Discard, Mill, Counter; `Draw`; `PushSpell`, `PushAbility`, `PopStack`; `CeAdd`, `CeEnd` (regeneration shields); `Tap`; `ClearDamage`; `Chance` (random discard). Not in 03, proposed: `ZoneMove` cause `Create` for token creation (the 109-111 doc names a `CreateToken` kind instead; the lead should pick one) and `RemoveFromCombat` (named by the 506 doc, absent from 03's table).

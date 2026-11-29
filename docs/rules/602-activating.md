@@ -14,16 +14,16 @@ the `ACT_LOG` facet and the turn state, read by `cast_cand`. Mechanism:
 flowchart LR
   CC[cast_cand entry<br/>ability of slot 17] --> R{restriction filters:<br/>ACT_LOG count, timing,<br/>summoning sickness 602.5a}
   R -- fail --> X[not listed]
-  R -- pass --> A[Activate frame stage 0:<br/>StackPush ability object]
+  R -- pass --> A[Activate frame stage 0:<br/>PushAbility: ability object]
   A --> S[stages 1 to 8 as Cast]
-  S --> L[ActivationLogged: ACT_LOG += 1<br/>keyed by source and ability instance]
+  S --> L[Tally: ACT_LOG += 1<br/>keyed by source and ability instance]
 ```
 
 | Facet | Read | Written |
 |---|---|---|
-| `ACT_LOG` | restriction filters | `ActivationLogged` at stage 8 |
+| `ACT_LOG` | restriction filters | `Tally` (activation count) at stage 8 |
 | `SUMMONING`, `CHARS_TYPES` | 602.5a filter | none |
-| `STACK` | timing | `StackPush` |
+| `STACK` | timing | `PushAbility` |
 
 Cost per transition: one filter test per restricted ability in `cast_cand`;
 `ACT_LOG` is a fixed table of 64 entries of 4 bytes cleared by the turn frame.
@@ -40,7 +40,7 @@ Cost per transition: one filter test per restricted ability in `cast_cand`;
 | 602.1d | "Playing" an ability is now "activating" | none | `definition` | n/a |
 | 602.1e | Changes to how an "activation cost" may be paid | `gx-core::cost` total, stage 5 | `op` | unknown: not traced |
 | 602.2 | Activating: stack, then costs | `gx-core::control::activate` | `frame` | follows |
-| 602.2a | Announce; reveal from a hidden zone; the ability goes on the stack | `control::activate` stage 0, `StackPush`, `Reveal` | `frame` | follows |
+| 602.2a | Announce; reveal from a hidden zone; the ability goes on the stack | `control::activate` stage 0, `PushAbility`, `Reveal` | `frame` | follows |
 | 602.2b | The rest follows 601.2b to 601.2i | `control::activate` stages 1 to 8 shared with `control::cast` | `frame` | follows |
 | 602.3 | An opponent makes an activation choice | `gx-core::control::choose` chooser register | `decision` | follows |
 | 602.3a | The controller picks which opponent | `control::choose` | `decision` | follows |

@@ -46,7 +46,7 @@ flowchart LR
   end
   CH --> MP --> CC --> LEG
   CC --> CAST
-  CAST -->|emit| EV[events: ZoneMove, AddMana,<br/>SpendMana, Tap, SpellCast...]
+  CAST -->|emit| EV[events: ZoneMove, AddMana,<br/>SpendMana, Tap, CastCommitted...]
   RES -->|emit| EV
 ```
 
@@ -59,7 +59,7 @@ procedure cannot disagree: they are one function over one view.
 ```mermaid
 stateDiagram-v2
   [*] --> Propose: cast action (601.3 permission checked by cast_cand)
-  Propose --> Announce: 601.2a ZoneMove to stack, undo mark set
+  Propose --> Announce: 601.2a PushSpell, undo mark set
   Announce --> Announce: next mode, alt or additional cost, X, hybrid (601.2b)
   Announce --> Targets
   Targets --> Targets: next target slot (601.2c)
@@ -75,7 +75,7 @@ stateDiagram-v2
   ManaWindow --> Pay: seat chooses pay
   Pay --> Pay: next cost part (601.2h order)
   Pay --> BecomeCast
-  BecomeCast --> [*]: 601.2i SpellCast event, triggers, priority to caster
+  BecomeCast --> [*]: 601.2i CastCommitted event, triggers, priority to caster
 ```
 
 ```mermaid
@@ -88,7 +88,7 @@ sequenceDiagram
   participant Mana as mana
   participant St as store
   Seat->>Cast: action: cast slot 41
-  Cast->>St: emit ZoneMove(hand to stack, proposal)
+  Cast->>St: emit PushSpell(slot 41, proposal)
   loop each 601.2b to 601.2d choice
     Cast->>CC: feasible(proposal with option k)?
     CC-->>Cast: yes or no per option
@@ -103,7 +103,7 @@ sequenceDiagram
   Seat->>Cast: pay
   Cast->>Mana: spend units (exact cover, restrictions checked)
   Mana->>St: emit SpendMana, then non-mana parts, then random parts
-  Cast->>St: emit SpellCast
+  Cast->>St: emit CastCommitted
 ```
 
 ### Decisions
@@ -183,10 +183,11 @@ classDiagram
 
 Byte budget. Store: `CastFrame` 64 bytes, at most 4 nested (a cast whose mana
 ability's cost activates another); `ManaPool` 40 bytes per seat; cast undo log
-48 entries of 8 bytes = 384; link records 128 of 8 bytes = 1 KB. View buffer:
+48 entries of 8 bytes = 384; link records 128 of 8 bytes = 1 KB. The `derived`
+buffer (pointer-free, beside the store, copied with it on fork) holds the views:
 `mana_potential` 2 x 256 + 64 x 6 = 896 bytes per seat, `cast_cand` 256 entries
 of 24 bytes = 6 KB. Totals: store 1.9 KB at four seats, 2.1 KB at eight; view
-buffer 9.6 KB at four seats, 13.2 KB at eight.
+`derived` 9.6 KB at four seats, 13.2 KB at eight.
 
 ### Algorithms
 
@@ -244,7 +245,7 @@ illegal, CR 400.7) and re-runs its filter against current `chars`; all illegal
 means the object is removed without effect; otherwise dead target registers are
 skipped by every op that reads them (608.2b). Then ops run in order (608.2c);
 an op that needs a value reads `chars`, or LKI when its ObjRef is stale
-(608.2h). Last, the final ZoneMove (608.2n) and a `Resolved` event that
+(608.2h). Last, the final ZoneMove (608.2n) and the `PopStack` event that
 `trig_index` matches (608.2p).
 
 ### Read-sets and write-sets
@@ -259,7 +260,7 @@ an op that needs a value reads `chars`, or LKI when its ObjRef is stale
 | stage 5 total (601.2f) | `CE` cost statics, `chars` | `CONTROL` |
 | mana ability (605) | as its routine | `TAPPED`, `POOL`, others per cost |
 | stage 7 pay (601.2h) | `POOL`, leg candidates | `POOL`, `TAPPED`, `ZONE`, `LIFE`, `COUNTERS` |
-| stage 8 cast (601.2i) | `CE` "as cast" effects | `STACK`, `CAST_LOG` |
+| stage 8 cast (601.2i) | `CE` "as cast" effects | `STACK`, `CAST_TALLY` |
 | `Resolve` | targets' `ZONE`, `CHARS_*`, LKI | per op |
 | link records | `LINK` | `LINK` |
 
@@ -288,7 +289,7 @@ Typical priority decision at four seats with a 7-card hand and 8 permanents:
 operations each, about 18,000 operations, well under 2 percent of dirac's
 1,014,846 instructions per four-seat transition. A `Cast` stage costs one
 feasibility test per offered option. Allocations: none; every record above is
-fixed-size in the store or the view buffer.
+fixed-size in the store or the `derived` buffer.
 
 ### Invariants and verify
 
@@ -390,8 +391,9 @@ How each engine decides that a spell is affordable:
    search (dynamic programming over the 64-cell histogram)?
 2. Should the seat choose the order of non-random cost parts (601.2h allows any
    order), or is a canonical order safe for every card in the corpus?
-3. Where do views live for fork: a fixed view buffer copied with the store, or
-   rebuilt after fork? This doc assumes copied (about 10 KB at four seats).
+3. The `derived` buffer (spike lead decision: views beside the store, both
+   copied on fork) grows by about 10 KB at four seats for these two views: is
+   copying it cheaper than rebuilding `cast_cand` lazily after a fork?
 
 ## Glossary additions
 
@@ -403,7 +405,8 @@ How each engine decides that a spell is affordable:
 - **undo log**: the `Cast` frame's bounded list of inverse events since the proposal began, for CR 733 rollback.
 - **link record**: a stored value (choice, note or exile set) keyed by an object and a link instance id (CR 607).
 - **no dead end**: the rule that every option a `Cast` or `Activate` decision offers keeps a completion reachable.
-- Facets: `POOL`, `ACT_LOG` (activations this turn per ability), `CAST_LOG` (spells cast this turn), `LINK`, `STACK`, `CONTROL`.
+- Event kinds used, by their names in [03](03-events-journal.md): `PushSpell`, `PushAbility`, `PopStack`, `CastCommitted`, `CastReversed` (CR 733 rollback), `AddMana`, `SpendMana`, `EmptyPool`, `Tap`, `ZoneMove`, `LoseLife`, `AddCounters`, `RemoveCounters`, `ChoiceMade`, `Tally` (activation counts), `FrameSet`. Proposed, not in 03: `LinkSet`, `LinkClear` (link records, facet `LINK`).
+- Facets: `POOL`, `ACT_LOG` (activations this turn per ability), `CAST_TALLY` (spells cast this turn), `LINK`, `STACK`, `CONTROL`.
 
 ## Module map additions
 
