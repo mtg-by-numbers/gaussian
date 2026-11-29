@@ -81,6 +81,8 @@ step roadmap python3 tools/site/roadmap.py --check
 # The analytics page and charts match docs/hld/spec/analytics.json (tools/analytics).
 step analytics python3 tools/analytics/analytics.py --check
 step analytics-tests python3 -m unittest tools/analytics/test_analytics.py
+# The demo image's files agree with the sources they name (no Docker needed).
+step docker-image python3 -m unittest tools/docker/test_image.py
 # Generated bench pages and article figures match their JSON (the site build refuses otherwise).
 step bench-pages python3 tools/bench/page.py --check
 # The bench regression gate's comparison logic, on fixture JSON (no valgrind, no cargo).

@@ -1,0 +1,35 @@
+# The gaussian demo in a container: one game in a browser on this machine.
+#
+#   cp deploy/docker/.env.example deploy/docker/.env   # optional
+#   docker compose -f deploy/docker/compose.yaml up --build
+#   docker compose -f deploy/docker/compose.yaml logs   # the "seat 0:" line is your link
+#
+# Published on loopback only. Serving another machine is an explicit edit of the
+# port line below; nothing here is hardened for the internet.
+name: gaussian
+
+services:
+  gaussian:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+      args:
+        GORGE_REF: ${GORGE_REF:-28d54c578e2addac839f9cc5b159087290a9160e}
+    image: ${GX_IMAGE:-ghcr.io/mtg-by-numbers/gaussian}:${GX_TAG:-latest}
+    init: true
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      GX_PORT: ${GX_PORT:-8080}
+      GX_SEED: ${GX_SEED:-}
+      GX_BOTS: ${GX_BOTS:-}
+    ports:
+      - "127.0.0.1:${GX_PORT:-8080}:8080"
+    volumes:
+      # The pinned card release, fetched on first start; never in the image.
+      - gaussian-cards:/gaussian/.cards
+
+volumes:
+  gaussian-cards:
