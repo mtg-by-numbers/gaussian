@@ -150,3 +150,89 @@ fn every_rule_claim_fails_on_an_engine_that_breaks_it() {
         assert!(survivors.is_empty(), "{m:?} survives {survivors:?}");
     }
 }
+
+/// The cast, activation and replacement mutations kill their scenarios at
+/// a fact the rule fixes, not by a refusal the wrong engine happens to
+/// meet: each named scenario fails on its mutation with the message given
+/// (CR 601.2b, 601.2d, 601.2f, 605.1a, 605.3a, 117.3b, 117.3c, 608.2b,
+/// 608.2c, 614.5, 616.1f, 800.4, 800.4k, 117.3a).
+#[test]
+fn the_cast_mutations_fail_at_the_fact_they_break() {
+    use run::engine::Mutation as M;
+    let root = ledger::root().expect("repo root");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+    let cases: [(M, &str, &str); 14] = [
+        (M::AnnounceIgnored, "601/a-mode-is-announced.scn", "Mode"),
+        (
+            M::AnnounceIgnored,
+            "601/x-is-announced-and-paid.scn",
+            "Pool",
+        ),
+        (M::XLeftOut, "601/x-is-announced-and-paid.scn", "Pool"),
+        (
+            M::ShareShifted,
+            "601/divided-shares-are-chosen-at-cast.scn",
+            "refused",
+        ),
+        (
+            M::AbilityWithoutStack,
+            "602/an-ability-that-draws-uses-the-stack.scn",
+            "Count",
+        ),
+        (
+            M::ManaBitIgnored,
+            "605/mana-ability-pays-during-a-cast.scn",
+            "refused",
+        ),
+        (
+            M::CastPassesPriority,
+            "601/cast-one-target-and-resolve.scn",
+            "Decision",
+        ),
+        (
+            M::ResolvePassesPriority,
+            "601/cast-one-target-and-resolve.scn",
+            "Decision",
+        ),
+        (
+            M::NoTargetRecheck,
+            "608/illegal-target-no-effect.scn",
+            "Life",
+        ),
+        (
+            M::AppliedSetsDropped,
+            "616/three-draw-replacements-apply-once-each.scn",
+            "Life",
+        ),
+        (
+            M::RestartSkipsOp,
+            "608/a-resolving-draw-two-restarts-after-each-choice.scn",
+            "Decision",
+        ),
+        (
+            M::LeaveEndsGame,
+            "800/a-departed-seat-is-skipped.scn",
+            "Alive",
+        ),
+        (
+            M::LeftSeatTakesTurn,
+            "800/a-departed-seat-is-skipped.scn",
+            "decides",
+        ),
+        (
+            M::StepPassesPriority,
+            "800/a-departed-seat-is-skipped.scn",
+            "Decision",
+        ),
+    ];
+    for (m, file, want) in cases {
+        let path = root.join("scenarios").join(file);
+        let r = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::mutant(m));
+        let msg = format!("{:?}", r.outcome);
+        assert!(
+            matches!(r.outcome, run::Outcome::Fail(_)),
+            "{m:?} {file}: {msg}"
+        );
+        assert!(msg.contains(want), "{m:?} {file}: {msg}");
+    }
+}

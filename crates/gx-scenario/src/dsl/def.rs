@@ -59,6 +59,87 @@ pub struct Def {
     pub targets: Vec<TargetKind>,
     /// The spell's effect: `gx-prog::op` assembly, statements split by `;`.
     pub does: Option<String>,
+    /// The spell's cost has `{X}`, announced at 601.2b (CR 107.3).
+    pub x: bool,
+    /// The spell's mode count, one chosen at 601.2b (CR 700.2); 0: not modal.
+    pub modes: u8,
+    /// The amount the spell divides among its targets at 601.2d; 0: none.
+    pub divide: u16,
+    /// Its activated abilities in printed order (CR 602.1).
+    pub activated: Vec<Activated>,
+}
+
+/// One `activated COST "ASM" [adds MANA]...` ability (CR 602.1): its mana
+/// cost, `{T}` (CR 107.5), its effect in `gx-prog::op` assembly and the
+/// mana words its `ADD_MANA` ops read as constants `k0`, `k1`, ... in order.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Activated {
+    /// The mana part of the cost, `{T}` removed (`""` for none).
+    pub cost: String,
+    /// `{T}` is part of the cost.
+    pub tap: bool,
+    /// The effect, statements split by `;`.
+    pub does: String,
+    /// The constant pool: one mana word per `adds` (`{R}`, `{G}{G}`).
+    pub adds: Vec<String>,
+}
+
+/// An activation cost word: mana symbols and `{T}`, in any order.
+fn activation_cost(line: u32, w: &str) -> Result<(String, bool), Problem> {
+    let tap = w.contains("{T}");
+    let rest = w.replace("{T}", "");
+    if !rest.is_empty() && !is_mana(&rest) {
+        return err(line, format!("bad activation cost {w:?}"));
+    }
+    Ok((rest, tap))
+}
+
+/// The `def` words after `activated`, `adds`, `x`, `modes` and `divide`.
+fn ability_word(c: &mut Cur<'_>, d: &mut Def, w: &str) -> Result<bool, Problem> {
+    let line = c.line;
+    match w {
+        "activated" => {
+            let (cost, tap) = activation_cost(line, c.word("an activation cost")?)?;
+            let does = c.string("op assembly")?;
+            d.activated.push(Activated {
+                cost,
+                tap,
+                does,
+                adds: Vec::new(),
+            });
+        }
+        "adds" => {
+            let m = c.word("a mana word")?;
+            if !is_mana(m) {
+                return err(line, format!("bad mana word {m:?}"));
+            }
+            let Some(a) = d.activated.last_mut() else {
+                return err(line, "adds follows an activated ability");
+            };
+            a.adds.push(m.to_string());
+        }
+        "x" => d.x = true,
+        "modes" => {
+            d.modes = u8::try_from(c.uint("a mode count")?)
+                .ok()
+                .filter(|&m| m >= 2)
+                .ok_or_else(|| Problem {
+                    line,
+                    msg: "modes: 2 to 255".into(),
+                })?;
+        }
+        "divide" => {
+            d.divide = u16::try_from(c.uint("an amount to divide")?)
+                .ok()
+                .filter(|&n| n >= 1)
+                .ok_or_else(|| Problem {
+                    line,
+                    msg: "divide: 1 to 65535".into(),
+                })?;
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
 }
 
 fn pt(w: &str) -> Option<(i16, i16)> {
@@ -105,6 +186,7 @@ pub(super) fn def(c: &mut Cur<'_>) -> Result<Def, Problem> {
                         }
                     }),
                 "does" => d.does = Some(c.string("op assembly")?),
+                _ if ability_word(c, &mut d, w)? => {}
                 _ => return err(line, format!("unknown def word {w:?}")),
             }
         }
@@ -113,11 +195,15 @@ pub(super) fn def(c: &mut Cur<'_>) -> Result<Def, Problem> {
         return err(line, format!("def {:?} has no card type", d.name));
     }
     let spell = d.types & (1 << 6 | 1 << 13) != 0;
-    if (d.does.is_some() || !d.targets.is_empty() || d.cost.is_some()) && !spell {
+    let spellish = d.does.is_some() || !d.targets.is_empty() || d.cost.is_some();
+    if (spellish || d.x || d.modes > 0 || d.divide > 0) && !spell {
         return err(
             line,
-            "cost, target and does belong to an instant or sorcery",
+            "cost, target, does, x, modes and divide belong to an instant or sorcery",
         );
+    }
+    if d.divide > 0 && (d.targets.is_empty() || usize::from(d.divide) < d.targets.len()) {
+        return err(line, "divide needs a target and at least one per target");
     }
     if d.targets.len() > 4 {
         return err(line, "a def has at most 4 targets");

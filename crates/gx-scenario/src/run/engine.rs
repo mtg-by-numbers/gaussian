@@ -28,6 +28,7 @@ mod observe;
 mod ops;
 mod program;
 mod tape;
+mod verbs;
 
 pub use counts::Counts;
 pub use mutant::Mutation;

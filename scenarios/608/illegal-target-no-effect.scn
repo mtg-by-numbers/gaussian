@@ -1,13 +1,14 @@
 # The only target of a spell leaves the battlefield while the spell is on
 # the stack: at resolution the target is illegal, the spell does nothing
-# and goes to the graveyard; the exiled card stays in exile.
+# and goes to the graveyard; the exiled card stays in exile. None of its
+# effects happen: its caster gains no life.
 scenario illegal-target-no-effect
 cites 608.2b
 source cr-rule 608.2b
 seats 2
 format duel
 tag cast
-def "Bog Snare" instant cost {B} target creature does "DESTROY r0; RET"
+def "Bog Snare" instant cost {B} target creature does "DESTROY r0; GAIN_LIFE ctx.controller, #3; RET"
 def "Marsh Vole" creature 2/2
 
 [setup]
@@ -29,4 +30,5 @@ p2 pass
 zone @snare graveyard
 zone @vole exile
 count p2 graveyard 0
+life p1 20
 decision p1 priority main1

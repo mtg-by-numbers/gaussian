@@ -12,10 +12,13 @@
 //! engine the same way: a fact hidden from one decision verb and restored
 //! after it, a card table read wrongly, or the turn left in another step.
 
+mod cast;
+mod replace;
 mod rules;
 
 pub(super) use rules::Hidden;
 
+use super::verbs::Kind;
 use super::{Game, Layout, refused};
 use crate::dsl::{Seat, TapeEntry, Verb};
 use crate::run::Refusal;
@@ -105,11 +108,46 @@ pub enum Mutation {
     TargetIgnored,
     /// A resolved spell goes to exile, not its owner's graveyard (CR 608.2n).
     SpellExiled,
+    /// No ability is a mana ability: the 605.1a bit reads clear, so none
+    /// pays during a cast (CR 605.3a, 601.2g).
+    ManaBitIgnored,
+    /// Every ability is a mana ability: one that moves a library card
+    /// resolves at once, with no stack (CR 605.1a, 602.2a).
+    AbilityWithoutStack,
+    /// A divided amount's list starts at 0: each share but the last reads
+    /// one lower, the last takes the rest (CR 601.2d).
+    ShareShifted,
+    /// X is left out of the total cost: X units come back after the cast (CR 601.2f).
+    XLeftOut,
+    /// A mode or X announcement takes another value than the one chosen (CR 601.2b).
+    AnnounceIgnored,
+    /// After a cast the caster passes at once: priority goes to the next seat (CR 117.3c).
+    CastPassesPriority,
+    /// After a resolution the active seat passes at once (CR 117.3b).
+    ResolvePassesPriority,
+    /// A spell whose targets are all illegal resolves anyway: its effect
+    /// runs on what it can (CR 608.2b).
+    NoTargetRecheck,
+    /// The waiting rows of a replacement choice lose their applied sets: a
+    /// replacement applies again to an event it already modified (CR 614.5, 616.1f).
+    AppliedSetsDropped,
+    /// A resolving op that suspended at a replacement choice restarts at the
+    /// next op: its remaining batches are lost (CR 608.2c).
+    RestartSkipsOp,
+    /// A concession in a multiplayer game ends it: every other seat but the
+    /// active one leaves too (CR 800.4).
+    LeaveEndsGame,
+    /// A departed seat is still in the turn order: each decision verb sees
+    /// it in the game, so it gets priority and its turn begins (CR 800.4k).
+    LeftSeatTakesTurn,
+    /// A step that gives priority gives it first to the seat after the
+    /// active one: the active seat passes at once (CR 117.3a).
+    StepPassesPriority,
 }
 
 impl Mutation {
     /// Every wrong engine, with the CR ids whose scenarios must fail on it.
-    pub const ALL: [(Mutation, &'static [&'static str]); 35] = [
+    pub const ALL: [(Mutation, &'static [&'static str]); 48] = [
         (Mutation::LifeUnchanged, &["119.3"]),
         (Mutation::SetLifeSilent, &["119.5"]),
         (Mutation::DrawFromBottom, &["121.1"]),
@@ -150,6 +188,19 @@ impl Mutation {
         (Mutation::ConcedeIgnored, &["104.3a"]),
         (Mutation::TargetIgnored, &["601.2c"]),
         (Mutation::SpellExiled, &["608.2n"]),
+        (Mutation::ManaBitIgnored, &["605.3a", "601.2g"]),
+        (Mutation::AbilityWithoutStack, &["605.1a", "602.2a"]),
+        (Mutation::ShareShifted, &["601.2d"]),
+        (Mutation::XLeftOut, &["601.2f"]),
+        (Mutation::AnnounceIgnored, &["601.2b"]),
+        (Mutation::CastPassesPriority, &["117.3c"]),
+        (Mutation::ResolvePassesPriority, &["117.3b"]),
+        (Mutation::NoTargetRecheck, &["608.2b"]),
+        (Mutation::AppliedSetsDropped, &["614.5", "616.1f"]),
+        (Mutation::RestartSkipsOp, &["608.2c"]),
+        (Mutation::LeaveEndsGame, &["800.4"]),
+        (Mutation::LeftSeatTakesTurn, &["800.4k"]),
+        (Mutation::StepPassesPriority, &["117.3a"]),
     ];
 }
 
@@ -255,13 +306,18 @@ impl<G: Layout> Game<G> {
         ignored.then_some(1)
     }
 
-    /// The legal index answered for the chosen `index` of `count` at a
-    /// replacement choice (CR 616.1).
-    pub(super) fn mutate_choice(&self, index: u32, count: u32, target: bool) -> u32 {
-        let m = if target {
-            Mutation::TargetIgnored
-        } else {
-            Mutation::ReplaceChoiceIgnored
+    /// The legal index answered for the chosen `index` of `count`: a
+    /// replacement choice (CR 616.1, `replace`), a target, an announcement
+    /// or a share, as the mutation misreads it.
+    pub(super) fn mutate_choice(&self, index: u32, count: u32, replace: bool, kind: Kind) -> u32 {
+        let m = match kind {
+            _ if replace => Mutation::ReplaceChoiceIgnored,
+            Kind::Target => Mutation::TargetIgnored,
+            Kind::Announce => Mutation::AnnounceIgnored,
+            Kind::Share if self.mutation == Mutation::ShareShifted => {
+                return index.saturating_sub(1);
+            }
+            _ => return index,
         };
         if self.mutation == m && count > 1 {
             (index + 1) % count
@@ -284,6 +340,10 @@ impl<G: Layout> Game<G> {
             Vec::new()
         };
         let decided = code.is_none();
+        if decided {
+            // A refusal here shows as the verb's own refusal.
+            self.skip_restart().ok()?;
+        }
         let hidden = if decided {
             self.hide()
         } else {
@@ -330,6 +390,7 @@ impl<G: Layout> Game<G> {
             }
             Mutation::UntapEverySeat if b.decided => self.untap_all(&b),
             Mutation::SpellExiled if b.decided => self.exile_resolved(&b)?,
+            Mutation::AppliedSetsDropped if b.decided => self.drop_applied()?,
             _ => {}
         }
         Ok(())

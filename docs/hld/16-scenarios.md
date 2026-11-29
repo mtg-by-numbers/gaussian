@@ -126,6 +126,9 @@ header    := "scenario" NAME                      required, first statement
            | "def" STR DEFWORD+                   the card table, repeatable
 DEFWORD   := TYPE | SUPERTYPE | P "/" T | "ability" STR | "cost" MANA
            | "target" ("player" | "creature" | "permanent") | "does" STR
+           | "x" | "modes" N | "divide" N
+           | "activated" ACOST STR ("adds" MANA)*
+ACOST     := MANA and "{T}" symbols, in any order
 TYPE      := artifact | battle | conspiracy | creature | dungeon | enchantment
            | instant | kindred | land | phenomenon | plane | planeswalker
            | scheme | sorcery | vanguard
@@ -154,20 +157,29 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | "lost" SEAT | "alive" SEAT | "tapped" @h | "untapped" @h
            | "counter" @h KIND N | "damage" @h N | "power" @h INT
            | "toughness" @h INT | "tape-empty"
+           | "mode" @h N | "share" @h I N | "library" SEAT @h+
 DKIND     := priority | choose | trigger-order | attackers | blockers | mulligan
 ZONE      := library | hand | battlefield | graveyard | stack | exile | command
 STEP      := untap | upkeep | draw | main1 | begin-combat | attackers
            | blockers | damage | end-combat | main2 | end | cleanup
 ```
 
-Each verb has a fixed argument shape: `play @h`; `cast @h` and `activate @h`
-then key and value pairs (`target`, `mode`, `x`, `pay`); `attack @h SEAT|@h`;
+Each verb has a fixed argument shape: `play @h`; `cast @h` then key and value
+pairs (`mode`, `x`, `target`, `divide`, `pay`); `activate @h [ability N]`; `attack @h SEAT|@h`;
 `block @h @h`; `pass-to SEAT STEP`; `op NAME` with `NAME` in UPPER_SNAKE from
 `gx-prog::op`. `op NAME @a @b ...` (two to six handles and nothing else) runs
 the op once per object inside one event batch (`BATCH_OPEN` to `BATCH_CLOSE`,
-[03](03-events-journal.md)). `cast @h target SEAT|@h ...` answers the priority
-decision with that cast and then each target decision in order, paying from the
-pool `mana` set up (built: `target` pairs only). `concede` takes the seat out of
+[03](03-events-journal.md)). `cast @h` answers the priority decision with that
+cast, then each decision the cast poses, in the order the Cast frame poses
+them whatever the order of the pairs: `mode N` and `x N` (601.2b), each
+`target SEAT|@h` (601.2c), `divide A B ...` (one share per target, the last
+included, 601.2d), and `pay @h [N]` for each mana ability, ability N of `@h`
+(default 0), activated in the mana window (601.2g, 605.3a). When the window
+still offers `DONE` after the last `pay`, the cast answers it and pays from
+the pool (601.2h). `activate @h [ability N]` activates ability N (default
+0) of `@h` at priority, as a mana ability or onto the stack as the engine
+lists it (602.2, 605.3b); `activate ... target` is `not-impl` until
+targeted abilities are listed. `concede` takes the seat out of
 the game at once, whatever decision is pending (CR 104.3a). Event kinds are 03's names (`ZoneMove`, `LoseLife`); `events`
 counts them from the first action. A four-seat Commander game start is `format
 commander`, `seats 4`, `start game`, four `commander` lines, the decks as
@@ -184,7 +196,18 @@ card then takes that stub's id, so one stub ability belongs to one `def`. An
 instant or sorcery is a spell row: `cost` in pips, `target` specs in order (a
 player; a creature or any permanent on the battlefield) and its effect in
 `gx-prog::op` assembly, statements split by `;`. A card no `def` names has a blank
-face, as under `NoProgram`. Object counter kinds `+1/+1`, `-1/-1` and `loyalty` are
+face, as under `NoProgram`. A spell row may also have `x` (its cost has
+`{X}`, announced at 601.2b and read by `ctx.x` at resolution), `modes N`
+(one of N modes announced first) and `divide N` (N divided among its
+targets, at least one each). `activated ACOST "ASM"` gives any def an
+activated ability, in printed order: its mana cost, `{T}`, its effect, and
+one constant `kI` per `adds MANA` (a mana word of one type, for `ADD_MANA`).
+Its mana-ability bit (605.1a) is computed: an `ADD_MANA`, no target, and no
+`DRAW`, `MILL`, `SHUFFLE` or `SEARCH`. A def with no `activated` line has no
+abilities, and `activate` on it is `not-impl`. `mode @h N` and `share @h I N` read the stack object the
+handle's card became (the mode mask holds bit N; target I's share), and
+`library SEAT @h...` holds when the library's top cards are those cards, top
+first. Object counter kinds `+1/+1`, `-1/-1` and `loyalty` are
 the ids the state-based checks read.
 
 **Decisions.** `decision SEAT DKIND [STEP]` steps the game to its pending decision,
@@ -354,7 +377,7 @@ implements the trait; today `DryEngine` allocates nothing.
 | Two rule maps home one id | none | a ledger problem and a `check.py` failure |
 | An expectation the engine cannot observe yet | none | `Observed::Unknown`; the run is `dry`, never `pass` |
 | The run ends with a choice open that no `decision` expectation asserts | none | `fail` at line 0 |
-| An op suspends at a replacement choice with batches still to emit (`DRAW n`, `DEAL_DAMAGE`) | 616.1 | `not-impl` until gx-core restarts multi-batch ops; a one-batch op (several objects included) ends with its batch |
+| An `op` action suspends at a replacement choice with batches still to emit (`DRAW n`, `DEAL_DAMAGE`) | 616.1 | `not-impl`: the one-op routine has no `Resolve` frame to restart it; a one-batch op (several objects included) ends with its batch. A resolving spell's op restarts through its `Resolve` frame, so a scenario casts a spell to prove a restart |
 | A setup line, tape result or action the engine cannot run yet | none | `Refusal::NotImpl`: the run is `not-impl` with the reason at that line, counted as `dry` |
 
 ## Scenarios
@@ -362,6 +385,11 @@ implements the trait; today `DryEngine` allocates nothing.
 | Scenario | Proves |
 |---|---|
 | `scenarios/400/moved-object-is-new.scn`: a creature put into the graveyard; the battlefield handle is stale, the card is found there | 400.7 |
+| `scenarios/605/mana-ability-pays-during-a-cast.scn`: a spell cast from an empty pool, paid by a mana ability in the mana window, with no stack | 605.3a, 601.2g |
+| `scenarios/602/an-ability-that-draws-uses-the-stack.scn`: an ability that adds mana and draws goes on the stack; nothing happens until it resolves | 602.2a, 605.1a, 117.3c |
+| `scenarios/601/x-is-announced-and-paid.scn`, `a-mode-is-announced.scn`, `divided-shares-are-chosen-at-cast.scn`: X, a mode and shares announced at casting | 601.2b, 601.2f, 601.2d |
+| `scenarios/608/a-resolving-draw-two-restarts-after-each-choice.scn`: a resolving draw of two meets two draw-two replacements; the op restarts after each choice, eight cards | 608.2c |
+| `scenarios/800/a-departed-seat-is-skipped.scn`: four seats, one concedes; the other three play on and its turn never begins | 800.4, 800.4k, 104.3a, 117.3a |
 | `scenarios/119/set-life-is-gain-or-loss.scn`: life set from 14 to 10, then to 15; one loss event, then one gain event | 119.5, 119.3 |
 | `scenarios/121/draw-from-empty-library.scn`: an optional draw with an empty library is taken; the seat loses at the next check | 121.3, 704.5b |
 | `scenarios/101/apnap-each-player-sacrifices.scn`: four-seat Commander, each player sacrifices one creature, chosen in turn order from the active seat | 101.4 |

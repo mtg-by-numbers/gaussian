@@ -84,6 +84,17 @@ impl<G: Layout> Game<G> {
                 })
             }
             Expect::Decision(s, kind, step) => self.decision(*s, kind, step.as_deref()),
+            Expect::Library(s, hs) => self.library_top(s.0, hs),
+            Expect::Mode(h, v) => self.on_stack(h, |g, o| {
+                // The mode word is a mask of the chosen modes (05).
+                let m = g.choice_word(o, 0);
+                let want = 1u32.checked_shl(*v).unwrap_or(0);
+                check(m == want, format!("mode mask {m:#b}"))
+            }),
+            Expect::Share(h, i, v) => self.on_stack(h, |g, o| {
+                let s = gx_core::control::cast::share_of(&mut *g.g, o, *i as usize);
+                check(u32::from(s) == *v, format!("share {s}"))
+            }),
             Expect::NoDecision => match self.pending() {
                 Ok(None) => Observed::Holds,
                 Ok(Some(d)) => Observed::Differs(format!("p{} {:?}", d.answerer + 1, d.kind)),
@@ -138,6 +149,52 @@ impl<G: Layout> Game<G> {
             Some(si) => f(self, si),
             None => Observed::Differs("no live object".into()),
         }
+    }
+
+    /// A fact about the stack object the handle's card is now (CR 601.2a:
+    /// a cast moves the card, so the setup reference is stale).
+    fn on_stack(&mut self, h: &str, f: impl FnOnce(&mut Self, ObjRef) -> Observed) -> Observed {
+        let Some(si) = self.follow(h) else {
+            return Observed::Differs("the card is in no zone".into());
+        };
+        let n = self.n();
+        let s = self.g.regions().slots[si];
+        if s.zone != zone::stack(n) {
+            return Observed::Differs("not on the stack".into());
+        }
+        let o = ObjRef {
+            slot: si as u16,
+            incarnation: s.incarnation,
+        };
+        f(self, o)
+    }
+
+    /// `library SEAT @h...`: the library's top cards are the handles' cards,
+    /// in order, found by card id (a shuffle permutes slots, D20).
+    fn library_top(&mut self, seat: u8, hs: &[String]) -> Observed {
+        let want: Vec<Option<u16>> = hs.iter().map(|h| self.bound(h).map(|b| b.card)).collect();
+        let zn = zone::library(seat as usize);
+        let r = self.g.regions();
+        let got: Vec<u16> = zone::segment(r.order, r.zones, r.index, zn)
+            .iter()
+            .take(hs.len())
+            .filter_map(|&sl| r.slots.get(sl as usize).map(|s| s.card))
+            .collect();
+        let ok = got.len() == want.len() && got.iter().zip(&want).all(|(g, w)| Some(*g) == *w);
+        check(ok, format!("top card ids {got:?}"))
+    }
+
+    /// Word `w` of a stack object's choice run (05: the mode word, then
+    /// the shares), 0 when it has none.
+    fn choice_word(&mut self, o: ObjRef, w: usize) -> u32 {
+        use gx_state::event::stack_word;
+        let r = self.g.regions();
+        r.slots
+            .get(o.slot as usize)
+            .and_then(|s| stack_word::run(s.choice_at))
+            .filter(|&(_, n)| w < n)
+            .and_then(|(first, _)| r.choices.get(first + w).copied())
+            .unwrap_or(0)
     }
 
     fn count(&mut self, seat: u8, z: Zone, v: u32) -> Observed {

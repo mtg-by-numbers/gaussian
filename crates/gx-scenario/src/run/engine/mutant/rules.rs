@@ -23,6 +23,8 @@ pub(in crate::run::engine) struct Hidden {
     slots: Vec<(usize, u16, u16)>,
     /// (seat, life) hidden.
     lives: Vec<(usize, i32)>,
+    /// Departed seats' bits of the left mask (13-seat-header byte 4) hidden.
+    left: u8,
 }
 
 impl<G: Layout> Game<G> {
@@ -42,6 +44,10 @@ impl<G: Layout> Game<G> {
     pub(in crate::run::engine) fn hide(&mut self) -> Hidden {
         let mut h = Hidden::default();
         let (dmg, bits) = match self.mutation {
+            Mutation::LeftSeatTakesTurn => {
+                h.left = self.set_left(0);
+                return h;
+            }
             Mutation::SbaSkipped | Mutation::SbaOneAtATime => {
                 self.hide_lives(&mut h);
                 return h;
@@ -100,8 +106,26 @@ impl<G: Layout> Game<G> {
         }
     }
 
+    /// Writes the departed-seat mask, marking the turn facets; returns the old one.
+    fn set_left(&mut self, mask: u8) -> u8 {
+        let old = self.g.regions().seat_fields[4];
+        if old != mask {
+            self.g.regions().seat_fields[4] = mask;
+            self.touched(
+                None,
+                None,
+                gx_state::event::facet::TURN | gx_state::event::facet::CONTROL,
+            );
+        }
+        old
+    }
+
     /// Restores what [`Game::hide`] hid, where the object is still there.
     pub(in crate::run::engine) fn unhide(&mut self, h: &Hidden) {
+        if h.left != 0 {
+            let now = self.g.regions().seat_fields[4];
+            self.set_left(now | h.left);
+        }
         for &(si, d, b) in &h.slots {
             self.write_slot(si, |x| {
                 x.damage = x.damage.saturating_add(d);

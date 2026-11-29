@@ -1,0 +1,46 @@
+# Four seats: the second seat concedes during the first seat's second main
+# phase. The game goes on for the other three (CR 800.4): priority passes
+# among them only, the turn ends, and the next turn is the third seat's,
+# since a departed player's turn does not begin (CR 800.4k). Each step
+# that gives priority gives it to the active seat first (CR 117.3a).
+scenario a-departed-seat-is-skipped
+cites 800.4 800.4k 104.3a 117.3a
+source cr-rule 800.4k
+seats 4
+format duel
+tag multiplayer leave
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+alive p1
+alive p3
+alive p4
+decision p1 priority main2
+
+[actions]
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority end
+
+[actions]
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 priority upkeep
+alive p3

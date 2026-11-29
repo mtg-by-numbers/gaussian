@@ -10,7 +10,7 @@
 
 mod def;
 
-pub use def::{Def, SUPERTYPES, TYPES, TargetKind};
+pub use def::{Activated, Def, SUPERTYPES, TYPES, TargetKind};
 use std::collections::BTreeSet;
 use std::fmt;
 
@@ -278,6 +278,12 @@ pub enum Expect {
     Toughness(String, i64),
     /// `tape-empty`: every recorded random result was consumed.
     TapeEmpty,
+    /// `mode @h N`: the mode the spell the handle's card became announced (CR 601.2b).
+    Mode(String, u32),
+    /// `share @h I N`: that spell's share for target I, from 0 (CR 601.2d).
+    Share(String, u32, u32),
+    /// `library SEAT @h...`: the seat's library starts with these cards, top first.
+    Library(Seat, Vec<String>),
 }
 
 /// One body statement, in file order.
@@ -1027,6 +1033,19 @@ fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
         "power" => Expect::Power(c.handle()?, c.int("power")?),
         "toughness" => Expect::Toughness(c.handle()?, c.int("toughness")?),
         "tape-empty" => Expect::TapeEmpty,
+        "mode" => Expect::Mode(c.handle()?, c.uint("a mode index")?),
+        "library" => {
+            let s = c.seat()?;
+            let mut hs = vec![c.handle()?];
+            while !c.done() {
+                hs.push(c.handle()?);
+            }
+            Expect::Library(s, hs)
+        }
+        "share" => {
+            let h = c.handle()?;
+            Expect::Share(h, c.uint("a target index")?, c.uint("a share")?)
+        }
         _ => return err(line, format!("unknown expectation {kw:?}")),
     })
 }
