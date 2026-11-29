@@ -7,7 +7,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
-use gx_state::event::close_mark;
+use gx_state::event::{close_mark, rollback};
 use gx_state::journal::MarkHandle;
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
@@ -77,6 +77,14 @@ pub fn begin_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     }
     let prog = cx.env.derive.prog;
     let n = super::spell_of(cx.g, prog, copy.slot).map_or(0, |s| s.targets.len().min(8));
+    // CR 707.10c, 608.2b: a copy with a target and no legal object to aim
+    // at has no choice to pose: it keeps its targets and resolution treats
+    // the illegal one as 608.2b says. No frame, no mark.
+    if let Some(spell) = super::spell_of(cx.g, prog, copy.slot)
+        && !super::candidates::targets_feasible(cx, &spell, copy.slot, seat)?
+    {
+        return Ok(());
+    }
     // The frame names the copy's face, which the copy already shows.
     let face =
         cx.g.regions()
@@ -87,6 +95,23 @@ pub fn begin_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     let mut r = begin::prepare(cx, seat, super::faces::arg(copy.slot, face, 0))?;
     r.flags = flag::NEW_TARGETS;
     begin::open(cx, r)?;
+    // The frame is open with its mark: a refusal of either write below
+    // takes both back (D6; the rollback removes the frame, cast.rs).
+    if let Err(e) = new_targets_stage(cx, n) {
+        let top = cx.top().ok_or(StepError::NoGame)?;
+        let h = MarkHandle(cx.read(top.at as usize + MARK, 4) as u32);
+        rollback::<J, L, G>(cx.g, cx.d, cx.log, h, &mut [], &[])?;
+        return Err(e);
+    }
+    Ok(())
+}
+
+/// [`begin_new_targets`]'s two writes into the open frame: the target count
+/// and the 601.2c stage.
+fn new_targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    n: usize,
+) -> Result<(), StepError> {
     let top = cx.top().ok_or(StepError::NoGame)?;
     cx.set(top.at as usize + N_TGT, 1, n as u64)?;
     cx.set_pc(top.at, stage::TARGETS)

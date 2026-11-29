@@ -1,0 +1,156 @@
+//! `TriggerPut` (CR 603.3) names only a triggered ability's stack object:
+//! an activated ability's slot is refused with the store unchanged, and a
+//! good put reports the slot it wrote as touched (REVIEW-main B-F25; D17).
+//! Every emit runs armed with zero allocations.
+
+gx_alloc::install!();
+
+use gx_state::event::emit::{
+    NO_LKI, TRIG_RECORD_WORDS, bytes_to_words, pending_to_bytes, pflag, trig_put,
+};
+use gx_state::event::push_ability::ACTIVATED_FLAG;
+use gx_state::event::{EmitError, Event, EventKind as K, emit};
+use gx_state::journal::NoJournal;
+use gx_state::store::d08_triggers::{Pending, TrigMark};
+use gx_state::store::{ObjRef, n4};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+
+type St = n4::Store;
+type Dv = n4::Derived;
+
+fn em(g: &mut St, d: &mut Dv, ev: Event, p: &[u16]) -> Result<ObjRef, EmitError> {
+    emit::<NoJournal, (), St>(g, d, &mut (), &ev, p)
+}
+
+fn game() -> (Box<St>, Box<Dv>) {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    for i in 0..8u32 {
+        let ev = Event::zone_move(
+            0,
+            i,
+            pack_dest(zone::battlefield(4), Pos::Bottom),
+            Cause::Create,
+        )
+        .with_b(100 + i);
+        em(&mut g, &mut d, ev, &[]).unwrap();
+    }
+    (g, d)
+}
+
+/// One pending row (row 0), no LKI.
+fn pend_row(g: &mut St, d: &mut Dv) {
+    let p = Pending {
+        source: 5,
+        subject: 6,
+        ability: 1,
+        source_lki: NO_LKI,
+        subject_lki: NO_LKI,
+        ..Pending::ZERO
+    };
+    let mut w = [0u16; TRIG_RECORD_WORDS];
+    assert!(bytes_to_words(&pending_to_bytes(&p), &mut w));
+    let ev = Event::new(K::TriggerPend, 1).with_a(0).with_cause(0);
+    em(g, d, ev, &w).unwrap();
+}
+
+fn push(activated: bool) -> Event {
+    Event::new(K::PushAbility, 1)
+        .with_seat(1)
+        .with_a(20)
+        .with_b(5)
+        .with_c(1)
+        .with_flags(if activated { ACTIVATED_FLAG } else { 0 })
+}
+
+fn put(obj: ObjRef) -> Event {
+    Event::new(K::TriggerPut, 1)
+        .with_a(obj.to_u32())
+        .with_c(0)
+        .with_cause(trig_put::PUT)
+}
+
+/// D17: an activated ability's object holds no LKI references, so a put
+/// that names it is a bad operand and writes nothing.
+#[test]
+fn a_put_naming_an_activated_ability_is_refused() {
+    let (mut g, mut d) = game();
+    pend_row(&mut g, &mut d);
+    let obj = em(&mut g, &mut d, push(true), &[]).unwrap();
+    let (g0, d0) = (Box::new(*g), Box::new(*d));
+    let armed = gx_alloc::check::arm();
+    let r = em(&mut g, &mut d, put(obj), &[]);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(r, Err(EmitError::BadOperand(K::TriggerPut)));
+    assert!(*g == *g0, "the store is unchanged");
+    assert!(*d == *d0, "the derived store is unchanged");
+}
+
+/// A good put dirties the stack object's slot (`Touched.slot`): the facets
+/// the put writes are marked on it in a fresh derived store.
+#[test]
+fn a_good_put_touches_the_stack_objects_slot() {
+    let (mut g, mut d) = game();
+    pend_row(&mut g, &mut d);
+    let obj = em(&mut g, &mut d, push(false), &[]).unwrap();
+    let mut fresh = Box::new(Dv::ZERO);
+    assert_eq!(
+        gx_state::event::EmitDerived::regions(&mut *fresh).dirty_slot(obj.slot as usize),
+        0
+    );
+    let armed = gx_alloc::check::arm();
+    em(&mut g, &mut fresh, put(obj), &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert_ne!(
+        gx_state::event::EmitDerived::regions(&mut *fresh).dirty_slot(obj.slot as usize),
+        0
+    );
+}
+
+/// B-F54: the mark lookup reads the used rows only. Rows 0 and 79 (the last of 80) are
+/// used and the middle is free; dropping a state trigger whose record is
+/// the last row finds it there and frees it (CR 603.8).
+#[test]
+fn a_mark_lookup_finds_a_row_past_a_free_run() {
+    let (mut g, mut d) = game();
+    const LAST: usize = 79;
+    assert_eq!(g.trig_records.len(), LAST + 1);
+    let mark = |source: u32| {
+        let mut m = TrigMark {
+            source,
+            ability: 1,
+            ..TrigMark::ZERO
+        };
+        m.set_on_stack(1);
+        m
+    };
+    g.trig_records[0] = mark(9);
+    g.trig_free[0] &= !1;
+    g.trig_records[LAST] = mark(5);
+    g.trig_free[LAST / 32] &= !(1 << (LAST % 32));
+    let p = Pending {
+        source: 5,
+        subject: 6,
+        ability: 1,
+        flags: pflag::STATE,
+        source_lki: NO_LKI,
+        subject_lki: NO_LKI,
+        ..Pending::ZERO
+    };
+    let mut w = [0u16; TRIG_RECORD_WORDS];
+    assert!(bytes_to_words(&pending_to_bytes(&p), &mut w));
+    em(&mut g, &mut d, Event::new(K::TriggerPend, 1).with_a(0), &w).unwrap();
+    let drop = Event::new(K::TriggerPut, 1)
+        .with_c(0)
+        .with_cause(trig_put::DROP);
+    let armed = gx_alloc::check::arm();
+    em(&mut g, &mut d, drop, &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert_ne!(
+        g.trig_free[LAST / 32] & (1 << (LAST % 32)),
+        0,
+        "the last row freed"
+    );
+    assert_eq!(g.trig_free[0] & 1, 0, "row 0 untouched");
+    assert_eq!(g.trig_records[0].on_stack(), 1);
+}

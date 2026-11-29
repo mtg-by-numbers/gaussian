@@ -260,6 +260,26 @@ fn is_free(words: &[u32], i: usize) -> bool {
     words.get(i / 32).is_none_or(|w| w & (1 << (i % 32)) != 0)
 }
 
+/// The used rows below `rows`, ascending: one step per used row, read from
+/// the free words a word at a time (B-F54), as `derive::members` reads a set.
+fn used_rows(words: &[u32], rows: usize) -> impl Iterator<Item = usize> + '_ {
+    words
+        .iter()
+        .enumerate()
+        .flat_map(|(w, &x)| {
+            let mut m = !x;
+            core::iter::from_fn(move || {
+                if m == 0 {
+                    return None;
+                }
+                let i = m.trailing_zeros() as usize;
+                m &= m - 1;
+                Some(32 * w + i)
+            })
+        })
+        .take_while(move |&i| i < rows)
+}
+
 /// Two LKI images of one departure: equal in every field but `refs`.
 fn same_lki(a: &[u8; Lki::SIZE], b: &[u8; Lki::SIZE]) -> bool {
     let (x, mut y) = (lki_from_bytes(a), lki_from_bytes(b));
@@ -305,7 +325,7 @@ fn full(need: u32) -> EmitError {
 
 mod lki;
 mod sweep;
-use crate::event::push_ability::LKI_MASK;
+use crate::event::push_ability::{ACTIVATED, LKI_MASK};
 use lki::lki_ref;
 pub(super) use sweep::Sweep;
 
@@ -375,9 +395,9 @@ impl<B: MarkOps> Regions<'_, B> {
         let want = lki_from_bytes(img);
         // The old reference first: one compare rejects almost every row
         // before the whole record is compared.
-        let shared = (0..rows).find(|&i| {
+        let shared = used_rows(self.lki_free, rows).find(|&i| {
             self.lki.get(i).is_some_and(|l| {
-                l.old == want.old && !is_free(self.lki_free, i) && {
+                l.old == want.old && {
                     let mut w = want;
                     w.refs = l.refs;
                     l.refs < u8::MAX - 1 && *l == w
@@ -392,12 +412,10 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// The trigger record of (`source`, `ability`), if any.
     fn mark_of(&self, source: u32, ability: u16) -> Option<usize> {
-        (0..self.trig_records.len()).find(|&i| {
-            !is_free(self.trig_free, i)
-                && self
-                    .trig_records
-                    .get(i)
-                    .is_some_and(|m| m.source == source && m.ability == ability)
+        used_rows(self.trig_free, self.trig_records.len()).find(|&i| {
+            self.trig_records
+                .get(i)
+                .is_some_and(|m| m.source == source && m.ability == ability)
         })
     }
 
@@ -565,8 +583,12 @@ impl<B: MarkOps> Regions<'_, B> {
         // references to it (D17, CR 608.2h); `PopStack` releases them.
         let held = if ev.cause == put::PUT && ev.a != 0 {
             let si = self.live(ev.a)?;
+            // An activated ability's object holds no LKI references (D17).
             if self.ability_lki(si) != [NO_LKI; 2]
-                || self.slots.get(si).is_none_or(|x| x.stack_source == 0)
+                || self
+                    .slots
+                    .get(si)
+                    .is_none_or(|x| x.stack_source == 0 || x.cast_flags & ACTIVATED != 0)
             {
                 return Err(bad);
             }
@@ -605,7 +627,14 @@ impl<B: MarkOps> Regions<'_, B> {
         if let Some(x) = self.pending.get_mut(row) {
             *x = Pending::ZERO;
         }
-        Ok((ObjRef::NONE, Touched::default()))
+        // The stack object's slot was written (its LKI references).
+        Ok((
+            ObjRef::NONE,
+            Touched {
+                slot: held.and_then(|s| u16::try_from(s).ok()),
+                ..Touched::default()
+            },
+        ))
     }
 
     /// `DelayedAdd` (CR 603.7).

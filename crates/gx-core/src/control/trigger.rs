@@ -25,7 +25,7 @@
 
 use gx_state::event::emit::trig_put;
 use gx_state::event::{EmitError, Event, EventKind as K, commit_guard, guard, undo_guard};
-use gx_state::journal::{FullLog, Journal};
+use gx_state::journal::{FullLog, Journal, MarkOps};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d13_multiplayer::SeatHeader;
@@ -166,9 +166,10 @@ pub fn hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Some(Flow::Continue))
 }
 
-/// Puts pending row `row` on the stack (CR 603.3): `TriggerPut` of the row,
-/// then `PushAbility` of a new object on the lowest free slot, controlled by
-/// the row's controller, naming its source and ability. One batch.
+/// Puts pending row `row` on the stack (CR 603.3): `PushAbility` of a new
+/// object on the lowest free slot, controlled by the row's controller,
+/// naming its source and ability, then `TriggerPut` of the row (329-F13).
+/// One batch.
 fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -186,9 +187,12 @@ fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .filter(|&i| i < r.slots.len());
         (p, slot)
     };
+    // A stub row's `ability` is an index on its source, never a routine id
+    // (REVIEW-main-c078104 F2): only a compiled row has a target stage.
+    let program = p.flags & gx_state::event::emit::pflag::PROGRAM != 0;
     // CR 603.3d: a trigger with a target that has no legal choice is
     // removed; one with targets chooses them once it is on the stack.
-    if !targets::viable(cx, p.ability, (p.controller, p.source))? {
+    if program && !targets::viable(cx, p.ability, (p.controller, p.source))? {
         return drop_row(cx, row);
     }
     let slot = slot.ok_or(StepError::Stall(gx_state::journal::CapacityExceeded {
@@ -196,15 +200,32 @@ fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         need: 1,
         free: 0,
     }))?;
-    // REVIEW-main-c078104 F27 (c): the rows and the stage write are all or
-    // nothing (D4): a stall on the second leaves no `TriggerPut` behind.
-    // One savepoint (or mark) per trigger put, never per event.
-    let m = guard::<J, L, G>(cx.g, &*cx.log).map_err(super::stall)?;
     let obj = ObjRef {
         slot: slot as u16,
         incarnation: cx.g.regions().slots.get(slot).map_or(0, |s| s.incarnation),
     };
-    if let Err(e) = put_rows(cx, f, row, obj, &p) {
+    // With no mark open nothing journals, so no write can stall on undo
+    // bytes: what the three writes can still refuse is checked up front (the
+    // row is pending, the slot is free, the frame's pc is in range) and they
+    // run with no savepoint, which would journal and zero-fill every one
+    // (329-F11).
+    let r = cx.g.regions();
+    if !r.mb.is_open() {
+        let used = r
+            .pending_free
+            .get(row / 32)
+            .is_some_and(|w| w & (1 << (row % 32)) == 0);
+        let pc_in = f.at as usize + gx_state::event::emit::frame::PC + 2 <= r.frames.len();
+        if !used || !pc_in {
+            return Err(StepError::OutOfRange);
+        }
+        return put_rows(cx, f, row, obj, &p, program);
+    }
+    // REVIEW-main-c078104 F27 (c): the rows and the stage write are all or
+    // nothing (D4): a stall on the second leaves no `TriggerPut` behind.
+    // One savepoint (or mark) per trigger put, never per event.
+    let m = guard::<J, L, G>(cx.g, &*cx.log).map_err(super::stall)?;
+    if let Err(e) = put_rows(cx, f, row, obj, &p, program) {
         undo_guard::<J, L, G>(cx.g, cx.d, cx.log, m)?;
         return Err(e);
     }
@@ -219,11 +240,11 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     row: usize,
     obj: ObjRef,
     p: &gx_state::store::d08_triggers::Pending,
+    program: bool,
 ) -> Result<(), StepError> {
     let b = cx.batch()?;
     // A compiled trigger's object says so: its `stack_ability` is a routine
     // id, never resolved as a stub's index (REVIEW-main-c078104 F2).
-    let program = p.flags & gx_state::event::emit::pflag::PROGRAM != 0;
     let push = Event::new(K::PushAbility, b)
         .with_seat(p.controller)
         .with_a(obj.to_u32())
@@ -241,7 +262,7 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_c(row as u32)
         .with_cause(trig_put::PUT);
     cx.emit_with(&tp, &[])?;
-    if targets::trigger_of(cx, p.ability).is_some_and(|t| !t.effect.targets.is_empty()) {
+    if program && targets::trigger_of(cx, p.ability).is_some_and(|t| !t.effect.targets.is_empty()) {
         cx.set_pc(f.at, targets::BASE)?;
     }
     Ok(())

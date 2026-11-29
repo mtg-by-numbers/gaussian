@@ -586,9 +586,10 @@ fn trigger_put_stalls_all_or_nothing() {
     }
     let stack =
         |g: &St| zone::segment(&g.order, &g.zones, &n4::ZONE_HEADER_IDX, zone::stack(4)).len();
-    let (mut stalls, mut puts) = (0, 0);
+    let (mut stalls, mut puts, mut whole) = (0, 0, 0);
     loop {
         let (mut g, mut d) = (Box::new(*w.g), Box::new(*w.d));
+        let before = Box::new(*w.g);
         let armed = gx_alloc::check::arm();
         let out = {
             let mut src = StoreRng;
@@ -601,20 +602,26 @@ fn trigger_put_stalls_all_or_nothing() {
         match out {
             Err(control::StepError::Stall(_)) => {
                 stalls += 1;
-                assert!(
-                    !(pending && on == 1),
-                    "a stall at {} B free left the ability on the stack with its row pending",
-                    w.g.mark_buffer.free()
-                );
+                // All or nothing: a stall in the put leaves the row pending,
+                // nothing on the stack and the store byte-equal to its copy;
+                // a stall after a whole put (the frame's pop) leaves the
+                // whole put. Never a part.
+                match (pending, on) {
+                    (true, 0) => assert!(*g == *before, "a stall changed the store"),
+                    (false, 1) => whole += 1,
+                    part => panic!("a stall left a partial put {part:?}"),
+                }
             }
-            _ => {
+            Ok(_) | Err(control::StepError::NoGame) => {
                 puts += 1;
                 assert_eq!((pending, on), (false, 1), "{out:?}");
             }
+            Err(e) => panic!("unexpected error {e:?}"),
         }
         if !fill(&mut w.g, &mut w.d) {
             break;
         }
     }
     assert!(stalls > 0 && puts > 0, "stalls {stalls}, puts {puts}");
+    assert!(stalls > whole, "some stall hit the put itself");
 }
