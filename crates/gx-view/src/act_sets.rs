@@ -4,12 +4,18 @@
 //! [14-speed-alloc.md](../../../docs/hld/14-speed-alloc.md); byte ledger row
 //! `mana_potential` in [01](../../../docs/hld/01-store-identity-zones.md).
 //!
-//! Two slot sets per seat, `2 x N` sets of S bits, then one u64 per set
-//! (bit `k` set when the set's word `k` of 32 slots is not zero), in the
-//! first [`bytes`] bytes of the `mana_potential` region (reserved for 05's
-//! Hall planes, which start after them): set `seat` holds the
-//! **activators**, set `N + seat` the **mana sources**. The word masks let a
-//! read visit the few words that hold members, not all S/32. A slot is an activator of `seat`
+//! Three slot sets per seat: `3 x N` u64 word masks (bit `k` set when the
+//! set's word `k` of 32 slots is not zero), then the `3 x N` sets of S bits,
+//! then three bytes per slot, in the first [`bytes`] bytes of the `mana_potential`
+//! region (reserved for 05's Hall planes, which start after them): set
+//! `seat` holds the **activators**, set `N + seat` the **mana sources**, set
+//! `2N + seat` the activators with a **non-mana** ability. The word masks let
+//! a read visit the few words that hold members, not all S/32. A slot's
+//! three bytes are its ability [`masks`]: bit `i` of the first when ability
+//! `i` is not a mana ability, of the second when it is, of the third when
+//! its cost has `{T}` (CR 107.5); all zero for a slot in no set. The priority
+//! listing reads them to decode only the abilities of its class, and none
+//! that need `{T}` of a tapped permanent (B52). A slot is an activator of `seat`
 //! when it is on the battlefield, `chars` says `seat` controls it in layer 2
 //! (CR 613.1b), it has not lost all abilities (CR 613.1f) and the face
 //! `chars::ability_face` names (none face down, a copy's copiable values)
@@ -31,20 +37,43 @@ use gx_state::zone;
 /// Activated abilities read per face (indices 0 to 7).
 pub const MAX_ABILITIES: u8 = 8;
 
-/// Bytes of the activation sets at `n` seats and `s` slots: `2 x N` sets of
-/// S/8 bytes, then `2 x N` word masks of 8 bytes.
+/// Bytes of the activation sets at `n` seats and `s` slots: `3 x N` word
+/// masks of 8 bytes, `3 x N` sets of S/8 bytes, then 3 bytes per slot.
 pub const fn bytes(n: usize, s: usize) -> usize {
-    2 * n * (s / 8 + 8)
+    3 * n * (s / 8 + 8) + 3 * s
 }
 
-/// What slot `si` is to the seat that controls it: `(seat, mana)` when it is
-/// an activator (and, with `mana`, a mana source), else `None`.
-pub fn classify(
-    f: &Facts<'_>,
-    v: &View<'_>,
-    prog: &dyn Program,
-    si: usize,
-) -> Option<(usize, bool)> {
+// The sets fit the `mana_potential` region at both layouts (01 byte
+// ledger), with the Hall planes' bytes past them still reserved.
+const _: () = {
+    use core::mem::offset_of;
+    use gx_state::store::{n4, n8};
+    assert!(
+        bytes(n4::N, n4::S)
+            <= offset_of!(n4::Derived, cast_cand) - offset_of!(n4::Derived, mana_potential)
+    );
+    assert!(
+        bytes(n8::N, n8::S)
+            <= offset_of!(n8::Derived, cast_cand) - offset_of!(n8::Derived, mana_potential)
+    );
+};
+
+/// What a slot is to the seat that controls it ([`classify`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Class {
+    /// The controller (layer 2, CR 613.1b).
+    pub seat: usize,
+    /// It has a non-mana activated ability (CR 602.1).
+    pub nonmana_any: bool,
+    /// It has a mana ability (CR 605.1a).
+    pub mana_any: bool,
+    /// Its ability masks `[non-mana, mana, {T}]` (see [`masks`]).
+    pub masks: [u8; 3],
+}
+
+/// What slot `si` is to the seat that controls it: its [`Class`] when it is
+/// an activator, else `None`.
+pub fn classify(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> Option<Class> {
     let s = f.slots.get(si)?;
     if s.zone != zone::battlefield(f.n) {
         return None;
@@ -53,20 +82,32 @@ pub fn classify(
     // face-down one has none (CR 708.2a); a copy has its copiable values'
     // (707.2, 613.2a); a transformed one its back face's (712.6d).
     let (card, face) = chars::ability_face(chars::copies(v.ce_orders), s, v.chars, si)?;
-    let (mut any, mut mana) = (false, false);
+    let (mut nonmana, mut mana, mut tap) = (0u8, 0u8, 0u8);
     for i in 0..MAX_ABILITIES {
         let Some(ab) = prog.ability(card, face, i) else {
             break;
         };
-        any = true;
-        mana |= ab.mana;
+        let bit = 1u8 << i;
+        if ab.mana {
+            mana |= bit;
+        } else {
+            nonmana |= bit;
+        }
+        if ab.tap {
+            tap |= bit;
+        }
     }
-    if !any {
+    if nonmana | mana == 0 {
         return None;
     }
     let e = chars::get(v, si)?;
     let seat = usize::from(e.controller());
-    (e.flags & ch_flag::LOST_ALL == 0 && seat < f.n).then_some((seat, mana))
+    (e.flags & ch_flag::LOST_ALL == 0 && seat < f.n).then_some(Class {
+        seat,
+        nonmana_any: nonmana != 0,
+        mana_any: mana != 0,
+        masks: [nonmana, mana, tap],
+    })
 }
 
 /// The activation sets of one `derived`, for a refresh.
@@ -94,28 +135,56 @@ impl<'a> ActSets<'a> {
     }
 
     /// Writes slot `si`'s membership from [`classify`]: out of every set,
-    /// then into the sets it is in.
-    pub fn put(&mut self, si: usize, class: Option<(usize, bool)>) {
-        for k in 0..2 * self.n {
-            self.bit(k, si, false);
+    /// then into the sets it is in. A slot whose masks are zero is in no
+    /// set, so it clears nothing.
+    pub fn put(&mut self, si: usize, class: Option<Class>) {
+        let at = self.slot_at(si);
+        let was = self
+            .bytes
+            .get(at..at + 3)
+            .is_some_and(|m| m.iter().any(|&b| b != 0));
+        if was {
+            for k in 0..3 * self.n {
+                self.bit(k, si, false);
+            }
+            if class.is_none() {
+                self.masks(si, [0; 3]);
+            }
         }
         self.add(si, class);
     }
 
     /// Adds slot `si`'s membership from [`classify`] to sets it is not in
-    /// yet: [`Self::put`] over empty sets, a rebuild's step.
-    pub fn add(&mut self, si: usize, class: Option<(usize, bool)>) {
-        if let Some((seat, mana)) = class {
-            self.bit(seat, si, true);
-            if mana {
-                self.bit(self.n + seat, si, true);
+    /// yet and writes its masks: [`Self::put`] over empty sets, a
+    /// rebuild's step.
+    pub fn add(&mut self, si: usize, class: Option<Class>) {
+        if let Some(c) = class {
+            self.bit(c.seat, si, true);
+            if c.mana_any {
+                self.bit(self.n + c.seat, si, true);
             }
+            if c.nonmana_any {
+                self.bit(2 * self.n + c.seat, si, true);
+            }
+            self.masks(si, c.masks);
+        }
+    }
+
+    /// Where slot `si`'s masks start.
+    fn slot_at(&self, si: usize) -> usize {
+        3 * self.n * (self.set + 8) + 3 * si
+    }
+
+    fn masks(&mut self, si: usize, m: [u8; 3]) {
+        let at = self.slot_at(si);
+        if let Some(x) = self.bytes.get_mut(at..at + 3) {
+            x.copy_from_slice(&m);
         }
     }
 
     fn bit(&mut self, k: usize, si: usize, on: bool) {
-        let at = k * self.set + si / 8;
-        let Some(b) = self.bytes.get_mut(at) else {
+        let base = 24 * self.n + k * self.set;
+        let Some(b) = self.bytes.get_mut(base + si / 8) else {
             return;
         };
         // Already as wanted: the word and its mask stand.
@@ -125,13 +194,12 @@ impl<'a> ActSets<'a> {
         *b ^= 1 << (si % 8);
         // The word mask follows the word (4 bytes) the bit is in.
         let w = si / 32;
-        let from = k * self.set + 4 * w;
+        let from = base + 4 * w;
         let live = self
             .bytes
             .get(from..from + 4)
             .is_some_and(|x| x.iter().any(|&b| b != 0));
-        let m = 2 * self.n * self.set + 8 * k;
-        if let Some(x) = self.bytes.get_mut(m..m + 8) {
+        if let Some(x) = self.bytes.get_mut(8 * k..8 * k + 8) {
             let mut mask = u64::from_le_bytes(x.try_into().unwrap_or([0; 8]));
             mask = (mask & !(1 << w)) | u64::from(live) << w;
             x.copy_from_slice(&mask.to_le_bytes());
@@ -181,22 +249,62 @@ impl Set<'_> {
 /// `seat`'s activators (`mana` false) or mana sources (`mana` true), empty
 /// for a seat past N. Current after a pull of `sba_cand`.
 pub fn set<'v>(v: &View<'v>, seat: usize, mana: bool) -> Set<'v> {
-    let sb = v.s / 8;
-    let region: &'v [u8] = v.mana_potential;
+    set_k(v, seat, if mana { v.n } else { 0 })
+}
+
+/// `seat`'s activators with a non-mana ability (CR 602.1, 605.1a), empty
+/// for a seat past N. Current after a pull of `sba_cand`.
+pub fn nonmana<'v>(v: &View<'v>, seat: usize) -> Set<'v> {
+    set_k(v, seat, 2 * v.n)
+}
+
+/// Slot `si`'s ability masks `[non-mana, mana, {T}]`: bit `i` of each for
+/// ability `i` of the face its activator set membership was classified
+/// from; zero for a slot in no set. Current after a pull of `sba_cand`.
+pub fn masks(v: &View<'_>, si: usize) -> [u8; 3] {
+    let at = 3 * v.n * (v.s / 8 + 8) + 3 * si;
+    v.mana_potential
+        .get(at..at + 3)
+        .and_then(|x| x.try_into().ok())
+        .unwrap_or([0; 3])
+}
+
+/// `seat`'s mana sources (`mana` true) or activators with a non-mana
+/// ability: the sets the priority listing walks.
+pub fn walked<'v>(v: &View<'v>, seat: usize, mana: bool) -> Set<'v> {
+    if mana {
+        set(v, seat, true)
+    } else {
+        nonmana(v, seat)
+    }
+}
+
+/// The abilities of slot `si` the listing of mana (`mana` true) or non-mana
+/// abilities decodes: its mask for the class, less the `{T}` ones when the
+/// store says it is `tapped` (CR 602.5a, 107.5).
+pub fn to_decode(v: &View<'_>, si: usize, mana: bool, tapped: bool) -> u8 {
+    let [nonmana, mana_m, tap] = masks(v, si);
+    (if mana { mana_m } else { nonmana }) & if tapped { !tap } else { 0xFF }
+}
+
+/// Set `base + seat`; an empty set reads its word mask only.
+fn set_k<'v>(v: &View<'v>, seat: usize, base: usize) -> Set<'v> {
     let none = Set {
         bytes: &[],
         mask: 0,
     };
-    if seat >= v.n {
-        return none;
-    }
-    let k = if mana { v.n + seat } else { seat };
-    let m = 2 * v.n * sb + 8 * k;
-    let (Some(bytes), Some(mask)) = (region.get(k * sb..(k + 1) * sb), region.get(m..m + 8)) else {
-        return none;
+    let k = base + seat;
+    let region: &'v [u8] = v.mana_potential;
+    let mask = match region.get(8 * k..8 * k + 8) {
+        Some(x) if seat < v.n => u64::from_le_bytes(x.try_into().unwrap_or([0; 8])),
+        _ => return none,
     };
-    Set {
-        bytes,
-        mask: u64::from_le_bytes(mask.try_into().unwrap_or([0; 8])),
+    if mask == 0 {
+        return none;
     }
+    let sb = v.s / 8;
+    let at = 24 * v.n + k * sb;
+    region
+        .get(at..at + sb)
+        .map_or(none, |bytes| Set { bytes, mask })
 }

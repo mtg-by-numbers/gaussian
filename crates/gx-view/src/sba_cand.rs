@@ -506,7 +506,8 @@ fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32
         chars: &*r.parts.chars,
         ce_entries: &[],
         trig_index: &[],
-        ce_orders: &[],
+        // `act_sets::classify` reads a copy's face (CR 707.2).
+        ce_orders: &*r.parts.ce_orders,
     };
     let legend_at = lay.seat(SEAT_CHECKS);
     let mut act = ActPut {
