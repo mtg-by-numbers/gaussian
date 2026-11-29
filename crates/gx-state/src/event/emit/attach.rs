@@ -214,6 +214,10 @@ impl<B: MarkOps> Regions<'_, B> {
             if sick {
                 s.status |= status::SICK;
             }
+            // 506.4: removed from combat, so no longer attacking or blocking.
+            if row.is_some() {
+                s.status &= !(status::ATTACKING | status::BLOCKING);
+            }
         }
         self.combat_leave_put(row);
         let seats = if prior < self.n { 1 << prior } else { 0 } | 1 << seat;

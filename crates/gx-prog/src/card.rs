@@ -195,6 +195,24 @@ pub enum CopyLimit {
     UpTo(u8),
 }
 
+/// A commander's own deck-construction ability (CR 903.5e): it applies only
+/// while the card is the deck's commander, before the game. The same card in
+/// the deck's other 99 changes nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum CommanderBuild {
+    /// No such ability.
+    #[default]
+    None,
+    /// Cards with every one of `kinds` take `limit` in place of the row's
+    /// copy limit (CR 100.2a, 903.5b).
+    Copies {
+        /// The kind bits a card needs.
+        kinds: Kinds,
+        /// Its copy limit.
+        limit: CopyLimit,
+    },
+}
+
 /// What the deck checks know about one card definition, computed at compile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DeckFacts {
@@ -216,6 +234,8 @@ pub struct DeckFacts {
     pub pairings: [Pairing; 2],
     /// Its own copy limit, if its text sets one.
     pub copy_limit: CopyLimit,
+    /// Its deck-construction ability as the deck's commander (CR 903.5e).
+    pub as_commander: CommanderBuild,
 }
 
 impl DeckFacts {
@@ -230,6 +250,7 @@ impl DeckFacts {
             kinds: Kinds(0),
             pairings: [Pairing::None; 2],
             copy_limit: CopyLimit::Row,
+            as_commander: CommanderBuild::None,
         }
     }
 }

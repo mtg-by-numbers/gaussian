@@ -546,7 +546,7 @@ impl<P: Program> Session<P> {
             };
             o.arr_at("options");
             for &c in &p.codes {
-                view::write_option(&mut o, &mut f, &self.prog, c, p.frame);
+                view::write_option(&mut o, &mut f, &self.prog, c, p.topic);
             }
             o.end_arr();
             view::write_view(&mut o, &mut f);

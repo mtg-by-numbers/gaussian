@@ -26,6 +26,8 @@ type Dv = n4::Derived;
 
 const ROUTINE: u16 = 9;
 const CARD: u16 = 301;
+/// A commander whose spell costs `{X}` and nothing else (CR 107.3).
+const XCARD: u16 = 302;
 
 /// Every card: a 2/2 creature, and an instant-speed spell costing `{2}`.
 struct Book;
@@ -58,7 +60,14 @@ impl Program for Book {
     fn part(&self, _: u16, _: u8) -> Option<Part> {
         None
     }
-    fn spell(&self, _: u16, _: u8) -> Option<Spell<'_>> {
+    fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
+        if card == XCARD {
+            return Some(Spell {
+                cost: [0; 8],
+                x: true,
+                ..spell()
+            });
+        }
         Some(spell())
     }
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
@@ -215,10 +224,15 @@ impl W {
     /// A card of `owner` created in zone `z`, marked as commander `k` (0 or
     /// 1): the marker is physical and set at setup (13, D20).
     fn commander(&mut self, owner: u8, z: u8, k: u8) -> ObjRef {
+        self.commander_of(CARD, owner, z, k)
+    }
+
+    /// [`W::commander`] for card `card`.
+    fn commander_of(&mut self, card: u16, owner: u8, z: u8, k: u8) -> ObjRef {
         let slot = self.next;
         self.next += 1;
         let ev = Event::zone_move(0, slot as u32, pack_dest(z, Pos::Top), Cause::Create)
-            .with_b(CARD as u32 | (owner as u32) << 24);
+            .with_b(card as u32 | (owner as u32) << 24);
         let r = self.em(ev);
         self.g.slots[r.slot as usize].set_controller(owner);
         let mark = Event::new(K::Designate, 0)
@@ -505,4 +519,130 @@ fn commander_game_starts_with_commanders_in_the_command_zone() {
     }
     let seat1 = &w.g.seats[1].commander;
     assert_eq!(seat1[0..4], [0x92, 0x01, 0x93, 0x01], "cmd_card");
+}
+
+impl W {
+    /// From `o`, plays on to `seat`'s priority with `mana` colourless in its
+    /// pool (filled at the priority before it), and casts the commander in
+    /// the command zone; returns the first decision after the cast.
+    fn cast_commander(&mut self, mut o: Outcome, seat: u8, slot: u16, mana: u8) -> Outcome {
+        let mut filled = false;
+        let d = loop {
+            let d = decision(o);
+            if d.kind == DecisionKind::Priority && d.seat == seat && filled {
+                if self.pool_units(seat as usize) == u32::from(mana) {
+                    break d;
+                }
+                filled = false;
+            }
+            if d.kind == DecisionKind::Priority && d.seat == seat - 1 {
+                let have = self.pool_units(seat as usize) as u8;
+                self.add_mana(seat, mana.saturating_sub(have));
+                filled = true;
+            }
+            o = self.apply(&d, 0);
+        };
+        let i = self
+            .index_of(&d, code(class::CAST, u32::from(slot)))
+            .expect("listed from the command zone");
+        self.apply(&d, i)
+    }
+}
+
+/// CR 903.8, 107.3a, 601.2f: the largest X offered for a commander cast
+/// from the command zone leaves room for its tax. With 5 mana and a tax of
+/// 2, X runs 0 to 3, never to 5.
+#[test]
+fn commander_x_leaves_room_for_the_tax() {
+    let (mut w, d) = W::new(21);
+    let armed = gx_alloc::check::arm();
+    let seat = 2u8;
+    let c = w.commander_of(XCARD, seat, zone::command(n4::N), 0);
+    // First cast: no tax, no mana, X is 0.
+    let o = w.cast_commander(Outcome::Decision(d), seat, c.slot, 0);
+    let o = w.until(o, |_, d| d.kind == DecisionKind::Priority);
+    assert_eq!(cmdr::casts(&w.g.seats[seat as usize], 0), 1);
+    let spell = w.stack_top();
+    w.move_to(spell, zone::command(n4::N), Cause::Effect);
+    let slot = w.stack_top_or_command(c.slot);
+    let o = w.apply(&decision(o), 0);
+    let o = w.cast_commander(o, seat, slot, 5);
+    let o = w.until(o, |_, d| {
+        d.topic == gx_core::control::Topic::Announce || d.kind == DecisionKind::Priority
+    });
+    let x = decision(o);
+    assert_eq!(
+        x.topic,
+        gx_core::control::Topic::Announce,
+        "601.2b: X announced"
+    );
+    assert_eq!(x.count, 4, "903.8: X is 0 to 3 with 5 mana and a tax of 2");
+    // X = 3 pays: 5 mana, nothing left (601.2g, 601.2h).
+    let p = decision(w.apply(&x, 3));
+    let p = decision(w.until(Outcome::Decision(p), |_, d| {
+        d.kind == DecisionKind::Priority
+    }));
+    assert_eq!(p.kind, DecisionKind::Priority);
+    assert_eq!(w.pool_units(seat as usize), 0, "X 3 plus tax 2 paid 5");
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 903.8 with two commanders (702.124): each has its own tax. Casting
+/// one twice leaves the other at no tax.
+#[test]
+fn two_commanders_carry_two_taxes() {
+    let (mut w, d) = W::new(22);
+    let armed = gx_alloc::check::arm();
+    let seat = 2u8;
+    let a = w.commander_of(XCARD, seat, zone::command(n4::N), 0);
+    let b = w.commander(seat, zone::command(n4::N), 1);
+    let o = w.cast_commander(Outcome::Decision(d), seat, a.slot, 0);
+    let o = w.until(o, |_, d| d.kind == DecisionKind::Priority);
+    let spell = w.stack_top();
+    w.move_to(spell, zone::command(n4::N), Cause::Effect);
+    let a_slot = w.stack_top_or_command(a.slot);
+    assert_eq!(cmdr::casts(&w.g.seats[seat as usize], 0), 1);
+    assert_eq!(cmdr::casts(&w.g.seats[seat as usize], 1), 0);
+    use gx_core::control::commander::tax;
+    assert_eq!(tax(&mut *w.g, a_slot), 2, "903.8: one earlier cast");
+    assert_eq!(tax(&mut *w.g, b.slot), 0, "the other commander's own count");
+    // Two mana casts the second commander's {2} spell.
+    let _ = decision(o);
+    w.add_mana(seat, 2);
+    assert!(w.castable(seat, b.slot), "no tax on the second commander");
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 903.3, 707.10: a copy of a commander is not a commander: the copy's
+/// slot carries no marker, so it pays no tax and is not cast from the
+/// command zone, even in a slot a commander used before.
+#[test]
+fn a_copy_of_a_commander_carries_no_designation() {
+    let (mut w, _) = W::new(23);
+    let armed = gx_alloc::check::arm();
+    let c = w.commander(2, zone::battlefield(n4::N), 0);
+    let slot = w.next;
+    w.next += 1;
+    let copy = Event::zone_move(
+        0,
+        u32::from(slot) | u32::from(CARD) << 16,
+        pack_dest(zone::battlefield(n4::N), Pos::Top),
+        Cause::Create,
+    )
+    .with_b(u32::from(CARD) | 2 << 24)
+    .with_flags(gx_state::event::emit::CREATE_COPY);
+    let r = w.em(copy);
+    assert_eq!(w.g.slots[r.slot as usize].cmdr & 3, 0, "903.3: no marker");
+    assert_eq!(
+        w.g.slots[c.slot as usize].cmdr & 3,
+        1,
+        "the card keeps its own"
+    );
+    w.move_to(r, zone::command(n4::N), Cause::Effect);
+    let r2 = w.stack_top_or_command(u16::MAX);
+    assert_eq!(r2, u16::MAX, "no marked object in the command zone");
+    use gx_core::control::commander::{from_command, tax};
+    assert!(!from_command(&mut *w.g, 2, r.slot));
+    assert_eq!(tax(&mut *w.g, r.slot), 0);
+    assert_eq!(armed.disarm(), 0);
 }

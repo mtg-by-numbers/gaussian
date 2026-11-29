@@ -382,7 +382,7 @@ fn check_header(h: &BlobHeader, schema: u16, seats: u8) -> Result<[u8; 16], Code
 
 /// Checks a whole blob: header, every frame, no trailing bytes, the hash.
 /// Returns where the sections end.
-fn check_blob(
+pub(crate) fn check_blob(
     bytes: &[u8],
     sections: &[Section],
     schema: u16,
@@ -404,7 +404,7 @@ fn check_blob(
 }
 
 /// Writes the header over the first bytes of `out`, hashing `out[32..end]`.
-fn seal(out: &mut [u8], end: usize, mut h: BlobHeader) -> Result<(), CodecError> {
+pub(crate) fn seal(out: &mut [u8], end: usize, mut h: BlobHeader) -> Result<(), CodecError> {
     let have = out.len();
     let (head, rest) = out
         .split_at_mut_checked(BlobHeader::SIZE)

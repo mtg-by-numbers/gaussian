@@ -25,7 +25,7 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     } else {
         match announcing(&spell, cx.read(at + PART, 1) as u8) {
             Some(Announce::Mode) => (0, u32::from(spell.modes).min(MAX_MODES) - 1),
-            Some(Announce::X) => (0, u32::from(x_max(cx, seat, &spell))),
+            Some(Announce::X) => (0, u32::from(x_max(cx, f, seat, &spell, o))),
             None => return,
         }
     };
@@ -76,7 +76,7 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             }
             Some(Announce::X) => {
                 let seat = cx.read(at + SEAT, 1) as u8;
-                if v > u32::from(x_max(cx, seat, &spell)) {
+                if v > u32::from(x_max(cx, f, seat, &spell, o)) {
                     return Err(StepError::OutOfRange);
                 }
                 cx.set(at + X_AT, 2, u64::from(v))?;
@@ -150,4 +150,61 @@ pub(super) fn share_bounds<G: EmitStore>(
     let left = spell.divide.saturating_sub(given);
     let max = left.saturating_sub((n - 1 - i.min(n - 1)) as u16);
     if i + 1 == n { (left, left) } else { (1, max) }
+}
+
+/// The commander tax the cast in frame `f` of stack object `o` pays (CR
+/// 903.8): its owner's count for that commander when the cast began in the
+/// command zone, else 0. A copy carries no marker (CR 903.3), so its tax is 0.
+pub(super) fn command_tax<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> u8 {
+    if cx.read(f.at as usize + FROM, 1) as u8 == crate::exec::zone_code::COMMAND {
+        super::super::commander::tax(cx.g, o.slot)
+    } else {
+        0
+    }
+}
+
+/// The largest X `seat` can pay on top of `spell`'s total and the commander
+/// tax (CR 107.3a, 601.2f, 903.8; 05 "X max"): payability is monotone in the
+/// generic count, so a binary search over the units the pool and its mana
+/// abilities could make.
+pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    spell: &Spell<'_>,
+    o: ObjRef,
+) -> u8 {
+    let tax = command_tax(cx, f, o);
+    let cells = super::super::activate::potential(cx, seat);
+    let base = locked_total(spell);
+    let generic = base
+        .get(gx_prog::spell::GENERIC)
+        .copied()
+        .unwrap_or(0)
+        .saturating_add(tax);
+    let units: u32 = cells
+        .iter()
+        .map(|&c| u32::from(gx_state::event::mana::count(c)))
+        .sum();
+    let pays = |x: u8| {
+        let mut t = base;
+        if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
+            *g = generic.saturating_add(x);
+        }
+        mana::plan(&cells, &t, 0).is_some()
+    };
+    let (mut lo, mut hi) = (0u8, units.min(u32::from(u8::MAX - generic)) as u8);
+    while lo < hi {
+        let mid = lo + (hi - lo).div_ceil(2);
+        if pays(mid) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    lo
 }

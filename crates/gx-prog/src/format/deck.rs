@@ -12,7 +12,9 @@
 //! A line with a count of 0 puts no card in the deck: only the known-card
 //! check reads it.
 
-use crate::card::{CardId, CopyLimit, DeckFacts, Identity, Kinds, LandTypes, Pairing};
+use crate::card::{
+    CardId, CommanderBuild, CopyLimit, DeckFacts, Identity, Kinds, LandTypes, Pairing,
+};
 use crate::format::{CommanderRule, Format, Status};
 
 /// One deck-list line: a card and how many copies.
@@ -159,7 +161,11 @@ fn copies(format: &Format, pool: &[DeckFacts], deck: &Deck<'_>) -> Result<(), De
             continue;
         }
         let f = facts(pool, e.card)?;
-        let limit = match (f.legality.get(format.legality), f.copy_limit) {
+        let own = match commander_limit(pool, deck, f)? {
+            Some(l) => l,
+            None => f.copy_limit,
+        };
+        let limit = match (f.legality.get(format.legality), own) {
             (Status::Restricted, _) => 1,
             (_, CopyLimit::Any) => continue,
             (_, CopyLimit::UpTo(n)) => u32::from(n),
@@ -171,6 +177,24 @@ fn copies(format: &Format, pool: &[DeckFacts], deck: &Deck<'_>) -> Result<(), De
         }
     }
     Ok(())
+}
+
+/// The copy limit a commander's own deck-construction ability gives card
+/// `f` (CR 903.5e): read from the commanders only, never from a card in the
+/// deck. With two commanders the first that names `f`'s kinds applies.
+fn commander_limit(
+    pool: &[DeckFacts],
+    deck: &Deck<'_>,
+    f: &DeckFacts,
+) -> Result<Option<CopyLimit>, DeckError> {
+    for &c in deck.commanders {
+        if let CommanderBuild::Copies { kinds, limit } = facts(pool, c)?.as_commander
+            && f.kinds.has(kinds)
+        {
+            return Ok(Some(limit));
+        }
+    }
+    Ok(None)
 }
 
 /// The copies of `f`'s name over every line, or `None` when a line before

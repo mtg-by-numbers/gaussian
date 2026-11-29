@@ -55,7 +55,7 @@ pub mod ty {
 
 /// Bits of an attack target operand that name a seat; a target operand of
 /// [`TARGET_OBJ`] or more names the permanent in slot `t - TARGET_OBJ`.
-pub const TARGET_OBJ: u32 = 16;
+pub const TARGET_OBJ: u32 = crate::legal::operand::OBJECT_BASE;
 
 /// An action operand: a slot in bits 12 to 23 and a 12-bit second operand
 /// (an attack target or an attacker's row).
