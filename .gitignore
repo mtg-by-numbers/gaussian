@@ -3,3 +3,4 @@
 /.spike/
 /.worktrees/
 /tools/spike/pins.local.toml
+__pycache__/
