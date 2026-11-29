@@ -61,4 +61,55 @@ pub struct Spell<'a> {
     pub regs: u8,
     /// The routine id written into the stack object (`PushSpell` `b`).
     pub routine: u16,
+    /// Modes to choose one from at 601.2b (CR 700.2a); 0 for a spell that
+    /// is not modal.
+    pub modes: u8,
+    /// Its cost has `{X}`, announced at 601.2b (CR 107.3, 601.2f).
+    pub x: bool,
+    /// The amount divided among its targets at 601.2d (CR 601.2d); 0 for
+    /// none.
+    pub divide: u16,
+}
+
+impl Spell<'_> {
+    /// A spell with no cost and no effect: what an ability with no routine
+    /// resolves as.
+    pub const EMPTY: Spell<'static> = Spell {
+        cost: [0; 8],
+        additional: [0; 8],
+        targets: &[],
+        timing: Timing::Instant,
+        ops: &[],
+        consts: &[],
+        regs: 0,
+        routine: 0,
+        modes: 0,
+        x: false,
+        divide: 0,
+    };
+}
+
+/// Whether an activated ability is a mana ability (CR 605.1a): it has no
+/// target, it could add mana, it is not a loyalty ability, and neither its
+/// cost nor its effect moves a card to or from a library. The compiler sets
+/// [`Ability::mana`] from this; until it exists, tests set the bit.
+pub const fn mana_bit(targets: bool, adds_mana: bool, loyalty: bool, library: bool) -> bool {
+    !targets && adds_mana && !loyalty && !library
+}
+
+/// One activated ability of a card face as activating reads it (CR 602.1;
+/// 02 `AbilityRec`).
+#[derive(Clone, Copy, Debug)]
+pub struct Ability<'a> {
+    /// The mana part of its cost (CR 602.1a).
+    pub cost: Pips,
+    /// `{T}` is part of its cost (CR 107.5, 602.5a).
+    pub tap: bool,
+    /// The compile-time mana-ability bit (CR 605.1a, [`mana_bit`]): only
+    /// abilities with it skip the stack (605.3b) and may be activated while
+    /// paying a cost (605.3a, 601.2g).
+    pub mana: bool,
+    /// Its effect: targets, ops, constants, registers and routine id; the
+    /// spell fields `cost`, `additional` and `timing` are unused.
+    pub effect: Spell<'a>,
 }

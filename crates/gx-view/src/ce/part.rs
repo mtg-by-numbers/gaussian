@@ -210,6 +210,18 @@ pub trait Program {
         let _ = routine;
         None
     }
+    /// Activated ability `i` of face `face` of card `card`, in printed order
+    /// (05; `gx-core`'s `Activate` frame). None by default.
+    fn ability(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Ability<'_>> {
+        let _ = (card, face, i);
+        None
+    }
+    /// The activated ability whose effect routine is `routine` (the
+    /// `Resolve` frame of an activated ability). None by default.
+    fn ability_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Ability<'_>> {
+        let _ = routine;
+        None
+    }
 }
 
 /// A borrowed program reads as the program, so callers may hold a
@@ -229,6 +241,12 @@ impl<T: Program + ?Sized> Program for &T {
     }
     fn spell_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Spell<'_>> {
         (**self).spell_by_routine(routine)
+    }
+    fn ability(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Ability<'_>> {
+        (**self).ability(card, face, i)
+    }
+    fn ability_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Ability<'_>> {
+        (**self).ability_by_routine(routine)
     }
 }
 

@@ -163,6 +163,8 @@ impl<B: MarkOps> Restore<'_, '_, '_, B> {
             pool::LOCKED => (&mut *self.r.locked, facet::CE),
             pool::SHIELD_FREE => (&mut *self.r.shields_free, facet::SHIELDS),
             pool::TARGETS_FREE => (&mut *self.r.targets_free, facet::STACK),
+            pool::CHOICES => (&mut *self.r.choices, facet::STACK),
+            pool::CHOICES_FREE => (&mut *self.r.choices_free, facet::STACK),
             pool::TARGETS => {
                 let Some(t) = self.r.targets.get_mut(off / 4) else {
                     return false;
@@ -475,6 +477,8 @@ fn split_marks<'x, B: ?Sized>(
         lki_free,
         targets,
         targets_free,
+        choices,
+        choices_free,
         history,
         control,
         turn_plan,
@@ -512,6 +516,8 @@ fn split_marks<'x, B: ?Sized>(
         lki_free,
         targets,
         targets_free,
+        choices,
+        choices_free,
         history,
         control,
         turn_plan,

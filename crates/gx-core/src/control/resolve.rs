@@ -86,7 +86,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     };
     let prog = cx.env.derive.prog;
-    let Some(spell) = routine.and_then(|r| prog.spell_by_routine(r)) else {
+    // A spell's routine, or an activated ability's effect (CR 602.2, 608.2).
+    let found = routine.and_then(|r| {
+        prog.spell_by_routine(r)
+            .or_else(|| prog.ability_by_routine(r).map(|a| a.effect))
+    });
+    let Some(spell) = found else {
         if ability {
             // A triggered ability with no compiled routine: its stub effect
             // runs through the trigger hook, which checks the intervening
@@ -131,6 +136,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut ctx = Context::seats(ctl, active);
     if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::Source as usize) {
         *s = o.to_u32();
+    }
+    // `ctx.x`: the X announced at 601.2b (CR 107.3a), kept on the object.
+    let x = si.and_then(|si| cx.g.regions().slots.get(si).map(|s| s.cast_x));
+    if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::X as usize) {
+        *s = u32::from(x.unwrap_or(0));
     }
     let rt = Routine {
         ops: spell.ops,

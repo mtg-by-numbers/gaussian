@@ -98,6 +98,10 @@ pub mod pool {
     pub const TARGETS: u16 = 7;
     /// The targets pool's free mask (u32 words).
     pub const TARGETS_FREE: u16 = 8;
+    /// The choice pool's words (05, `StackWord` pool 1).
+    pub const CHOICES: u16 = 9;
+    /// The choice pool's free mask (u32 words).
+    pub const CHOICES_FREE: u16 = 10;
 }
 
 // ---------------------------------------------------------------- full log

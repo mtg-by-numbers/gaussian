@@ -591,7 +591,6 @@ fn other_ops_are_unsupported() {
         ("SCRY ctx.controller, #1, ctx.controller", Opcode::Scry),
         ("COUNT r0, #1", Opcode::Count),
         ("CHOOSE_MAY r0, ctx.controller", Opcode::ChooseMay),
-        ("ADD_MANA ctx.controller, #1", Opcode::AddMana),
         ("WIN_GAME ctx.controller", Opcode::WinGame),
     ] {
         assert_eq!(
@@ -600,6 +599,8 @@ fn other_ops_are_unsupported() {
             "{text}"
         );
     }
+    // ADD_MANA is built (CR 106.4): a word with no count adds nothing (106.5).
+    assert!(t.run("ADD_MANA ctx.controller, #1", &[b.to_u32()]).is_ok());
     const { assert!(SEAT_LIMIT > 8) };
 }
 

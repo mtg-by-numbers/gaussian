@@ -1,0 +1,352 @@
+//! Activating abilities through `step` and `apply` (05 "Mana abilities",
+//! "Flow"; CR 602.2, 605.1a, 605.3a, 605.3b, 601.2g, 117.3c; D17). Every
+//! card in a library is one spell costing `{R}`; the tests put invented
+//! permanents with one activated ability onto the battlefield. Every run is
+//! armed: zero allocations.
+
+gx_alloc::install!();
+
+use gx_core::control::game::{self, Setup};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::legal::{class, class_of};
+use gx_prog::op::assemble;
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::spell::{Ability, Spell, Timing, mana_bit};
+use gx_state::event::{Event, mana};
+use gx_state::journal::{FullLog, FullLogError, FullMark, NoJournal};
+use gx_state::rng::Xoshiro256;
+use gx_state::scratch::n4::Scratch;
+use gx_state::store::{ObjRef, n4};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::part::{Face, Part, Program, Static};
+
+type St = n4::Store;
+type Dv = n4::Derived;
+type J = NoJournal;
+
+const SPELL: u16 = 7;
+/// "Ember Stone": `{T}`: add `{R}`. A mana ability (605.1a).
+const STONE: u16 = 2;
+/// "Seeker Idol": `{T}`: add `{R}`, then draw a card. Its effect moves a
+/// library card, so it is not a mana ability (605.1a since the pin).
+const IDOL: u16 = 3;
+const STONE_ROUTINE: u16 = 20;
+const IDOL_ROUTINE: u16 = 21;
+const RED: u32 = mana::word(mana::key(0, 3, mana::GENERIC), 1);
+const CONSTS: [u32; 1] = [RED];
+
+struct Book {
+    spell: [Op; 2],
+    stone: [Op; 3],
+    idol: [Op; 3],
+}
+
+impl Book {
+    fn new() -> Self {
+        let mut spell = [Op::ZERO; 2];
+        assemble("RET", &mut spell).unwrap();
+        let mut stone = [Op::ZERO; 3];
+        assemble("ADD_MANA ctx.controller, k0\nRET", &mut stone).unwrap();
+        let mut idol = [Op::ZERO; 3];
+        assemble(
+            "ADD_MANA ctx.controller, k0\nDRAW ctx.controller, #1\nRET",
+            &mut idol,
+        )
+        .unwrap();
+        Self { spell, stone, idol }
+    }
+    fn spell(&self) -> Spell<'_> {
+        Spell {
+            cost: [0, 0, 0, 1, 0, 0, 0, 0],
+            additional: [0; 8],
+            targets: &[],
+            timing: Timing::Instant,
+            ops: &self.spell,
+            consts: &[],
+            regs: 1,
+            routine: SPELL,
+            ..Spell::EMPTY
+        }
+    }
+    fn ability_of(&self, card: u16) -> Option<Ability<'_>> {
+        let (ops, routine, library): (&[Op], u16, bool) = match card {
+            STONE => (&self.stone, STONE_ROUTINE, false),
+            IDOL => (&self.idol, IDOL_ROUTINE, true),
+            _ => return None,
+        };
+        Some(Ability {
+            cost: [0; 8],
+            tap: true,
+            mana: mana_bit(false, true, false, library),
+            effect: Spell {
+                ops,
+                consts: &CONSTS,
+                routine,
+                ..Spell::EMPTY
+            },
+        })
+    }
+}
+
+impl Program for Book {
+    fn face(&self, _: u16, _: u8) -> Face {
+        Face::default()
+    }
+    fn statics(&self, _: u16, _: u8) -> &[Static] {
+        &[]
+    }
+    fn part(&self, _: u16, _: u8) -> Option<Part> {
+        None
+    }
+    fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
+        (card == 1).then(|| self.spell())
+    }
+    fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
+        (r == SPELL).then(|| self.spell())
+    }
+    fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
+        self.ability_of(card).filter(|_| i == 0)
+    }
+    fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
+        match r {
+            STONE_ROUTINE => self.ability_of(STONE),
+            IDOL_ROUTINE => self.ability_of(IDOL),
+            _ => None,
+        }
+    }
+}
+
+struct NoLog;
+impl FullLog for NoLog {
+    fn append(&mut self, _: &Event) {}
+    fn mark(&self) -> FullMark {
+        FullMark::ZERO
+    }
+    fn check(&self, _: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+    fn restore(&mut self, _: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+}
+
+const DECK: [u16; 20] = [1; 20];
+
+struct World {
+    g: Box<St>,
+    d: Box<Dv>,
+    x: Box<Scratch>,
+    book: Book,
+}
+
+impl World {
+    fn new(book: Book) -> Self {
+        let mut w = Self {
+            g: Box::new(St::EMPTY),
+            d: Box::new(Dv::ZERO),
+            x: Box::new(Scratch::ZERO),
+            book,
+        };
+        w.g.set_rng(&Xoshiro256::from_seed(3));
+        let decks: [&[u16]; 4] = [&DECK; 4];
+        w.with(|cx| {
+            game::start(
+                cx,
+                &Setup {
+                    decks: &decks,
+                    life: 20,
+                    format: 0,
+                },
+            )
+            .unwrap();
+        });
+        w
+    }
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, NoLog, St, StoreRng>) -> R) -> R {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        let mut log = NoLog;
+        let mut cx =
+            Ctx::<J, NoLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
+        f(&mut cx)
+    }
+    fn step(&mut self) -> Outcome {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        step::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env).unwrap()
+    }
+    fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        apply::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env, d.tag, i)
+            .unwrap()
+    }
+    fn code(&mut self, d: &Decision, i: u16) -> u32 {
+        let posing = d.frame;
+        self.with(|cx| {
+            let f = cx.frame(posing).unwrap();
+            gx_core::legal::nth(cx, f, d.kind, u32::from(i)).unwrap()
+        })
+    }
+    fn pool_units(&self, seat: usize) -> u32 {
+        (0..mana::CELLS)
+            .map(|i| u32::from(mana::count(mana::cell(&self.g.seats[seat].mana_pool, i))))
+            .sum()
+    }
+    fn stack_len(&self) -> usize {
+        let z = &self.g.zones[zone::stack(4) as usize];
+        z.len as usize
+    }
+    /// Answers entry 0 until a priority decision with more than a pass.
+    fn until_action(&mut self) -> Decision {
+        let mut o = self.step();
+        for _ in 0..2000 {
+            let d = decision(o);
+            if d.kind == DecisionKind::Priority && d.count > 1 {
+                return d;
+            }
+            o = self.apply(&d, 0);
+        }
+        panic!("no action offered");
+    }
+    /// The index of the first code of class `cls` in decision `d`.
+    fn find(&mut self, d: &Decision, cls: u8) -> Option<u16> {
+        (0..d.count).find(|&i| class_of(self.code(d, i)) == cls)
+    }
+    fn hand(&self, seat: u8) -> usize {
+        self.g.zone_slots(zone::hand(seat as usize)).len()
+    }
+}
+
+fn decision(o: Outcome) -> Decision {
+    match o {
+        Outcome::Decision(d) => d,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Puts one `card` onto the battlefield under each seat, slots 300 to 303,
+/// before the first decision is posed.
+fn world_with(card: u16) -> (World, [ObjRef; 4]) {
+    let mut w = World::new(Book::new());
+    let mut out = [ObjRef::NONE; 4];
+    for (s, o) in out.iter_mut().enumerate() {
+        *o = w.with(|cx| {
+            let b = cx.batch().unwrap();
+            let to = pack_dest(zone::battlefield(4), Pos::Bottom);
+            let ev = Event::zone_move(b, 300 + s as u32, to, Cause::Create).with_b(u32::from(card));
+            cx.emit_with(&ev, &[]).unwrap()
+        });
+        w.g.slots[o.slot as usize].set_controller(s as u8);
+    }
+    (w, out)
+}
+
+fn tapped(w: &World, o: ObjRef) -> bool {
+    w.g.slots[o.slot as usize].status & status::TAPPED != 0
+}
+
+/// The 605.1a bit: a mana ability has no target, could add mana, is not a
+/// loyalty ability, and moves no card to or from a library.
+#[test]
+fn the_mana_ability_bit_has_four_criteria() {
+    assert!(mana_bit(false, true, false, false));
+    assert!(!mana_bit(true, true, false, false), "a target");
+    assert!(!mana_bit(false, false, false, false), "no mana");
+    assert!(!mana_bit(false, true, true, false), "loyalty (606)");
+    assert!(!mana_bit(false, true, false, true), "a library move");
+}
+
+/// A mana ability during payment (CR 601.2g, 605.3a, 605.3b): with an
+/// empty pool and an untapped Ember Stone, the `{R}` spell is offered; the
+/// mana window lists the stone and no `DONE` until it is tapped; the stone
+/// never uses the stack and the spell is paid with its mana.
+#[test]
+fn a_mana_ability_runs_during_payment() {
+    let (mut w, stones) = world_with(STONE);
+    let armed = gx_alloc::check::arm();
+    let d = w.until_action();
+    let seat = d.seat;
+    let stone = stones[seat as usize];
+    let mana_at = w
+        .find(&d, class::MANA)
+        .expect("the stone with priority (605.3a)");
+    assert_eq!(mana_at, 1, "canonical order: pass, mana, cast");
+    let cast = w
+        .find(&d, class::CAST)
+        .expect("castable through the stone (601.2g)");
+    let win = decision(w.apply(&d, cast));
+    assert_eq!(win.kind, DecisionKind::Choose, "the mana window");
+    assert_eq!(win.count, 1, "the stone only: the pool cannot pay yet");
+    assert_eq!(class_of(w.code(&win, 0)), class::MANA);
+    let p = decision(w.apply(&win, 0));
+    assert_eq!((p.kind, p.seat), (DecisionKind::Priority, seat), "117.3c");
+    assert!(tapped(&w, stone));
+    assert_eq!(w.stack_len(), 1, "the spell only: the stone used no stack");
+    assert_eq!(
+        w.pool_units(seat as usize),
+        0,
+        "the red mana paid the spell"
+    );
+    assert_eq!(w.g.history[seat as usize][3], 1, "cast committed");
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// A mana ability with priority (CR 605.3a, 605.3b; D17): it resolves at
+/// once, the holder keeps priority, and the pool holds its mana.
+#[test]
+fn a_mana_ability_with_priority_skips_the_stack() {
+    let (mut w, stones) = world_with(STONE);
+    let armed = gx_alloc::check::arm();
+    let d = w.until_action();
+    let seat = d.seat;
+    let p = decision(w.apply(&d, 1));
+    assert_eq!((p.kind, p.seat), (DecisionKind::Priority, seat));
+    assert!(tapped(&w, stones[seat as usize]));
+    assert_eq!(w.stack_len(), 0);
+    assert_eq!(w.pool_units(seat as usize), 1);
+    assert!(w.find(&p, class::MANA).is_none(), "the stone is tapped");
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// An ability that draws (moves a library card) is not a mana ability
+/// (CR 605.1a): it is never in the mana window or the cast listing's
+/// potential, it is offered with priority as `ACTIVATE` (602.2), and it
+/// uses the stack: the activator gets priority with it on the stack, and
+/// its mana and its draw happen only when it resolves (608.2).
+#[test]
+fn an_ability_that_draws_uses_the_stack() {
+    let (mut w, idols) = world_with(IDOL);
+    let armed = gx_alloc::check::arm();
+    let d = w.until_action();
+    let seat = d.seat;
+    assert_eq!(d.count, 2, "pass and the idol: no mana ability, no cast");
+    assert!(w.find(&d, class::MANA).is_none());
+    assert!(
+        w.find(&d, class::CAST).is_none(),
+        "the idol is not mana potential"
+    );
+    let at = w.find(&d, class::ACTIVATE).unwrap();
+    let hand = w.hand(seat);
+    let p = decision(w.apply(&d, at));
+    assert_eq!(
+        (p.kind, p.seat),
+        (DecisionKind::Priority, seat),
+        "602.2e, 117.3c"
+    );
+    assert!(
+        tapped(&w, idols[seat as usize]),
+        "the tap cost paid (602.2b)"
+    );
+    assert_eq!(w.stack_len(), 1, "the ability is on the stack");
+    assert_eq!(w.pool_units(seat as usize), 0, "no mana before it resolves");
+    let mut o = Outcome::Decision(p);
+    for _ in 0..4 {
+        assert!(w.stack_len() == 1);
+        o = w.apply(&decision(o), 0);
+    }
+    let _ = decision(o);
+    assert_eq!(w.stack_len(), 0, "resolved and gone (608.2n)");
+    assert_eq!(w.hand(seat), hand + 1, "it drew");
+    assert_eq!(armed.disarm(), 0);
+}
