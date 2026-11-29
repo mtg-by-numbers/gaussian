@@ -481,10 +481,12 @@ fn mark_buffer_capacity_measured() {
     )
     .unwrap();
     println!(
-        "zone moves under one mark: {n} at {per} B; 99-card shuffle {} of 4088 B",
+        "zone moves under one mark: {n} at {per} B; 99-card shuffle {} of 44,664 B",
         g.mark_buffer.head()
     );
-    assert_eq!((n, per), (39, 104));
+    // All 120 moves fit (39 did at 4,088 B); 01 "Bookkeeping worst cases".
+    assert_eq!((n, per), (120, 104));
+    assert_eq!(g.mark_buffer.head(), 3_208);
 }
 
 /// A frame body read from `payload` must fit it.

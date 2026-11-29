@@ -4,30 +4,38 @@
 //!
 //! The `Full` journal ([`FullRing`]): every event row `emit` records under the
 //! `Full` mode, in log order, and the 64-bit chain hash folded over them
-//! ([`step`], defined in the crate doc as `gxchain64` version 1). Rows live in
-//! pages of [`ROWS_PER_PAGE`] 16-byte rows, 64 KB each, taken from a
-//! `gx_alloc` node slab built with the signed-off scope `log.ring`, so the ring
-//! allocates only inside `alloc_scope!(log.ring)`: one page per 4,096 rows,
-//! never per row (03 "Cost and allocation", 14 "Cost and allocation").
+//! ([`step`], defined in the crate doc as `gxchain64` version 1). It is a true
+//! ring of [`RING_ROWS`] 16-byte rows (14 "`Full` journal ring"), allocated
+//! once inside `alloc_scope!(log.ring)` when the ring is built, so appending,
+//! marking and rollback allocate nothing. The tail is a monotonic u64; row `i`
+//! lives in slot `i mod N`. When the ring is full an append overwrites the
+//! oldest row: there is no capacity stall, and the chain hash keeps folding
+//! across wraps, so it always covers every row since the game began.
 //!
-//! A `Full` journal mark ([`FullMark`], 16 bytes) holds the ring tail and the
-//! chain hash; [`FullRing::restore`] truncates the ring to the tail and puts the
-//! hash back, so no event after the mark survives a rollback (03 "Undo marks").
-//! Pages past the tail are kept and overwritten by later appends, so a
-//! rollback and replay of the same events allocates nothing.
+//! A `Full` journal mark ([`FullMark`], 16 bytes) holds the tail and the chain
+//! hash; [`FullRing::restore`] truncates the ring to the tail and puts the hash
+//! back. A mark whose rows the ring has wrapped over (older than N rows) is
+//! refused with [`FullLogError::Overwritten`], so rollback is exact or refused.
+//! Replay from game start reads the export ring or a state-blob checkpoint plus
+//! the rows after it (12, 14); the ring itself replays only while no row has
+//! been overwritten ([`FullRing::oldest`] is 0).
 
 use gx_alloc::check::{self, ScopeId};
-use gx_alloc::pool::{NODES_PER_CHUNK, NodeSlab, Ring};
+use gx_alloc::pool::Ring;
 use gx_state::event::Event;
-use gx_state::journal::FullMark;
+use gx_state::journal::{FullLogError, FullMark};
 
 /// Bytes of one event row (03 "Data").
 pub const ROW_BYTES: usize = 16;
-/// Rows in one page: one node-slab chunk.
-pub const ROWS_PER_PAGE: usize = NODES_PER_CHUNK;
-/// Bytes in one page: 64 KB (03 "Cost and allocation").
-pub const PAGE_BYTES: usize = ROWS_PER_PAGE * ROW_BYTES;
-const _: () = assert!(PAGE_BYTES == 64 * 1024);
+/// Rows in the ring, N (14 "`Full` journal ring"): a power of two at least
+/// the most events one open mark can hold (2,792: the mark buffer's 44,664
+/// record bytes over 16, its smallest record) and a window of four busy
+/// four-seat rounds of 8,192 events each.
+pub const RING_ROWS: usize = 32_768;
+/// Bytes the ring allocates once, when it is built: 16 x N = 512 KiB.
+pub const RING_BYTES: usize = RING_ROWS * ROW_BYTES;
+const _: () = assert!(RING_ROWS.is_power_of_two() && RING_BYTES == 512 * 1024);
+const MASK: u64 = RING_ROWS as u64 - 1;
 
 /// The signed-off scope every ring allocation sits in (`alloc/signoffs.toml`).
 pub const SCOPE: ScopeId = check::lookup("log.ring");
@@ -61,10 +69,10 @@ pub fn chain<'a>(rows: impl IntoIterator<Item = &'a Row>) -> u64 {
     rows.into_iter().fold(SEED, step)
 }
 
-/// The `Full` journal: event rows in 64 KB pages and their chain hash.
+/// The `Full` journal: a ring of [`RING_ROWS`] event rows and their chain hash.
 pub struct FullRing {
-    pages: NodeSlab<Row>,
-    tail: u32,
+    rows: Box<[Row]>,
+    tail: u64,
     hash: u64,
 }
 
@@ -74,57 +82,89 @@ impl Default for FullRing {
     }
 }
 
+impl Drop for FullRing {
+    fn drop(&mut self) {
+        gx_alloc::alloc_scope!(log.ring);
+        drop(core::mem::take(&mut self.rows));
+    }
+}
+
+/// Export rows the ring no longer holds: the exporter fell more than N rows
+/// behind (14 "Log export ring").
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Overwritten {
+    /// The first row asked for.
+    pub from: u64,
+    /// The oldest row the ring still holds.
+    pub oldest: u64,
+}
+
 impl FullRing {
-    /// An empty ring with the [`SEED`] hash; allocates nothing until the first append.
+    /// An empty ring with the [`SEED`] hash: its one allocation, 16 x N bytes
+    /// inside `log.ring`, is made here and never again.
     pub fn new() -> Self {
+        let rows = {
+            gx_alloc::alloc_scope!(log.ring);
+            vec![[0u8; ROW_BYTES]; RING_ROWS].into_boxed_slice()
+        };
         Self {
-            pages: NodeSlab::new(SCOPE),
+            rows,
             tail: 0,
             hash: SEED,
         }
     }
 
-    /// Appends one event and folds it into the chain hash. Allocates a page
-    /// (inside `log.ring`) only when the tail crosses into a page never used.
+    /// Appends one event and folds it into the chain hash; allocates nothing.
     pub fn append(&mut self, ev: &Event) {
         self.append_row(&ev.to_bytes());
     }
 
-    /// Appends one row as [`FullRing::append`] does.
+    /// Appends one row as [`FullRing::append`] does. A full ring overwrites
+    /// its oldest row; there is no capacity stall.
     pub fn append_row(&mut self, row: &Row) {
-        let at = self.tail;
-        if at < self.pages.len() {
-            *self.pages.get_mut(gx_alloc::pool::NodeId(at)) = *row;
-        } else {
-            self.pages.push(*row);
-        }
-        self.tail = at.checked_add(1).expect("gx-log: Full ring over u32 rows");
+        self.rows[(self.tail & MASK) as usize] = *row;
+        self.tail += 1;
         self.hash = step(self.hash, row);
     }
 
-    /// The `Full` journal mark: the ring tail and the chain hash now.
+    /// The `Full` journal mark: the tail and the chain hash now.
     pub fn mark(&self) -> FullMark {
         FullMark {
             ring_tail: self.tail,
-            reserve: 0,
             chain_hash: self.hash,
         }
     }
 
-    /// Rolls back to `mark`: truncates the ring to its tail and restores its
-    /// chain hash. A mark past the tail was never taken from this ring (it
-    /// cannot exist after an earlier restore below it) and panics.
-    pub fn restore(&mut self, mark: FullMark) {
-        assert!(
-            mark.ring_tail <= self.tail,
-            "gx-log: Full journal mark past the ring tail"
-        );
-        self.tail = mark.ring_tail;
-        self.hash = mark.chain_hash;
+    /// Whether a rollback to `mark` can run: its tail is not past the ring's,
+    /// and no row after it has been overwritten. Changes nothing.
+    pub fn check(&self, mark: FullMark) -> Result<(), FullLogError> {
+        if mark.ring_tail > self.tail {
+            return Err(FullLogError::Ahead {
+                mark: mark.ring_tail,
+                tail: self.tail,
+            });
+        }
+        if mark.ring_tail < self.oldest() {
+            return Err(FullLogError::Overwritten {
+                mark: mark.ring_tail,
+                oldest: self.oldest(),
+            });
+        }
+        Ok(())
     }
 
-    /// Rows in the log.
-    pub fn len(&self) -> u32 {
+    /// Rolls back to `mark`: truncates the ring to its tail and restores its
+    /// chain hash. A mark older than N rows, or past the tail, is refused and
+    /// changes nothing.
+    pub fn restore(&mut self, mark: FullMark) -> Result<(), FullLogError> {
+        self.check(mark)?;
+        self.tail = mark.ring_tail;
+        self.hash = mark.chain_hash;
+        Ok(())
+    }
+
+    /// Rows appended since the game began (the monotonic tail).
+    pub fn len(&self) -> u64 {
         self.tail
     }
 
@@ -133,44 +173,51 @@ impl FullRing {
         self.tail == 0
     }
 
-    /// The chain hash over every row in the log.
+    /// The oldest row the ring still holds: 0 until the first wrap.
+    pub fn oldest(&self) -> u64 {
+        self.tail.saturating_sub(RING_ROWS as u64)
+    }
+
+    /// The chain hash over every row since the game began, wraps included.
     pub fn hash(&self) -> u64 {
         self.hash
     }
 
-    /// Row `i`, if logged.
-    pub fn row(&self, i: u32) -> Option<&Row> {
-        (i < self.tail).then(|| self.pages.get(gx_alloc::pool::NodeId(i)))
+    /// Row `i`, if the ring still holds it.
+    pub fn row(&self, i: u64) -> Option<&Row> {
+        (i >= self.oldest() && i < self.tail).then(|| &self.rows[(i & MASK) as usize])
     }
 
-    /// Event `i`, if logged.
-    pub fn event(&self, i: u32) -> Option<Event> {
+    /// Event `i`, if the ring still holds it.
+    pub fn event(&self, i: u64) -> Option<Event> {
         self.row(i).map(Event::from_bytes)
     }
 
-    /// The rows in log order.
+    /// The rows the ring holds, oldest first.
     pub fn rows(&self) -> impl Iterator<Item = &Row> + '_ {
-        (0..self.tail).map(|i| self.pages.get(gx_alloc::pool::NodeId(i)))
+        (self.oldest()..self.tail).map(|i| &self.rows[(i & MASK) as usize])
     }
 
-    /// Pages allocated so far, in use or kept past the tail.
-    pub fn pages(&self) -> usize {
-        (self.pages.len() as usize).div_ceil(ROWS_PER_PAGE)
-    }
-
-    /// Bytes in the ring's arena.
-    pub fn arena_bytes(&self) -> u64 {
-        self.pages.arena_bytes()
+    /// Bytes the ring holds: 16 x N, fixed.
+    pub fn ring_bytes(&self) -> usize {
+        self.rows.len() * ROW_BYTES
     }
 
     /// Copies rows `from..` into an export ring (14 "Log export ring"),
     /// blocking while it is full; returns the new export cursor. Allocates
-    /// nothing: the export ring was allocated when it was built.
-    pub fn export(&self, from: u32, out: &Ring<Row>) -> u32 {
-        for i in from..self.tail {
-            out.push(*self.pages.get(gx_alloc::pool::NodeId(i)));
+    /// nothing. Rows the ring has wrapped over are refused: the exporter must
+    /// stay within N rows of the tail.
+    pub fn export(&self, from: u64, out: &Ring<Row>) -> Result<u64, Overwritten> {
+        if from < self.oldest() {
+            return Err(Overwritten {
+                from,
+                oldest: self.oldest(),
+            });
         }
-        self.tail.max(from)
+        for i in from..self.tail {
+            out.push(self.rows[(i & MASK) as usize]);
+        }
+        Ok(self.tail.max(from))
     }
 }
 
@@ -182,7 +229,10 @@ impl gx_state::journal::FullLog for FullRing {
     fn mark(&self) -> FullMark {
         FullRing::mark(self)
     }
-    fn restore(&mut self, mark: FullMark) {
+    fn check(&self, mark: FullMark) -> Result<(), FullLogError> {
+        FullRing::check(self, mark)
+    }
+    fn restore(&mut self, mark: FullMark) -> Result<(), FullLogError> {
         FullRing::restore(self, mark)
     }
 }

@@ -144,6 +144,14 @@ macro_rules! layout {
             pub static ZONE_HEADER_IDX: [u8; 256] = zone::header_index(N);
             /// Words of one S-bit slot set.
             pub const SET_WORDS: usize = S / 32;
+            /// LKI records: 3S/16 (96 at four seats, 192 at eight). 01 "Bookkeeping
+            /// worst cases": a 40-permanent board wipe's departures, plus one per
+            /// delayed record (S/16) and 24 stack objects whose source has left.
+            pub const LKI_ROWS: usize = 3 * S / 16;
+            /// Pending trigger rows: 5S/16 (160 at four seats, 320 at eight). 01
+            /// "Bookkeeping worst cases": a 40-permanent board wipe with four death
+            /// triggers per permanent (its own and three that watch every death).
+            pub const PENDING_ROWS: usize = 5 * S / 16;
 
             /// Header, seat records and commander damage: the bytes before `pad_slots`.
             const BEFORE_SLOTS: usize =
@@ -157,8 +165,8 @@ macro_rules! layout {
                 + size_of::<[u32; S / 32]>()
                 + size_of::<[u16; S]>()
                 + size_of::<[ZoneHeader; ZONES]>()
-                + size_of::<[Lki; S / 8]>()
-                + size_of::<[u32; mask_words(S / 8)]>()
+                + size_of::<[Lki; LKI_ROWS]>()
+                + size_of::<[u32; mask_words(LKI_ROWS)]>()
                 + size_of::<LkiSpillPool>()
                 + size_of::<[LkiSpill; S / 8]>();
             /// Padding row that starts the control header on a 64-byte line (01 ledger; 14).
@@ -170,8 +178,8 @@ macro_rules! layout {
                 + size_of::<TurnPlan>()
                 + 6 * S
                 + size_of::<MarkBuffer>()
-                + size_of::<[Pending; S / 8]>()
-                + 4 * mask_words(S / 8)
+                + size_of::<[Pending; PENDING_ROWS]>()
+                + 4 * mask_words(PENDING_ROWS)
                 + size_of::<[Delayed; S / 16]>()
                 + 4 * mask_words(S / 16)
                 + size_of::<[TrigMark; S / 8]>()
@@ -226,15 +234,15 @@ macro_rules! layout {
                 pub order: [u16; S],
                 /// Zone headers (01, 15): 4 B x (9N + 9).
                 pub zones: [ZoneHeader; ZONES],
-                /// LKI records (01): 64 B x S/8.
-                pub lki: [Lki; S / 8],
+                /// LKI records (01): 64 B x 3S/16.
+                pub lki: [Lki; LKI_ROWS],
                 /// LKI free mask.
-                pub lki_free: [u32; mask_words(S / 8)],
+                pub lki_free: [u32; mask_words(LKI_ROWS)],
                 /// LKI spill pool header (06, D17): 8 B.
                 pub lki_spill_pool: LkiSpillPool,
                 /// LKI spill entries: 16 B x S/8.
                 pub lki_spill: [LkiSpill; S / 8],
-                /// Padding to the control header's line (60 B at four seats, 36 at eight).
+                /// Padding to the control header's line (52 B at four seats, 28 at eight).
                 pub pad_control: [u8; PAD_CONTROL],
                 /// Control header and decision record (04): 16 B.
                 pub control: Control,
@@ -243,12 +251,12 @@ macro_rules! layout {
                 /// The frame byte stack (04, D7): 6 B x S.
                 pub frames: [u8; 6 * S],
                 /// Undo mark buffer: `UndoRec`s since the open marks and the
-                /// mark stack of four (03, D6): 4,096 B + 4 x 16 B.
+                /// mark stack of four (03, D6): 44,672 B + 4 x 16 B.
                 pub mark_buffer: MarkBuffer,
-                /// Pending triggers (08): 24 B x S/8.
-                pub pending: [Pending; S / 8],
+                /// Pending triggers (08): 24 B x 5S/16.
+                pub pending: [Pending; PENDING_ROWS],
                 /// Pending free mask.
-                pub pending_free: [u32; mask_words(S / 8)],
+                pub pending_free: [u32; mask_words(PENDING_ROWS)],
                 /// Delayed triggers (08, D1): 24 B x S/16.
                 pub delayed: [Delayed; S / 16],
                 /// Delayed free mask.
@@ -308,7 +316,7 @@ macro_rules! layout {
                 pub stickers_free: [u32; (8 * N).div_ceil(32)],
                 /// This-turn tallies, `Tally` (03): 2 B x 64 x N.
                 pub history: [[u16; 64]; N],
-                /// Padding to a whole line (32 B at four seats, 48 at eight).
+                /// Padding to a whole line (16 B at four seats, 24 at eight).
                 pub pad_end: [u8; PAD_END],
             }
 
@@ -355,8 +363,8 @@ macro_rules! layout {
                         free: free_mask(S),
                         order: [END; S],
                         zones: [ZoneHeader::ZERO; ZONES],
-                        lki: [Lki::ZERO; S / 8],
-                        lki_free: free_mask(S / 8),
+                        lki: [Lki::ZERO; LKI_ROWS],
+                        lki_free: free_mask(LKI_ROWS),
                         lki_spill_pool: LkiSpillPool::ZERO,
                         lki_spill: [LkiSpill::ZERO; S / 8],
                         pad_control: [0; PAD_CONTROL],
@@ -364,8 +372,8 @@ macro_rules! layout {
                         turn_plan: TurnPlan::ZERO,
                         frames: [0; 6 * S],
                         mark_buffer: MarkBuffer::ZERO,
-                        pending: [Pending::ZERO; S / 8],
-                        pending_free: free_mask(S / 8),
+                        pending: [Pending::ZERO; PENDING_ROWS],
+                        pending_free: free_mask(PENDING_ROWS),
                         delayed: [Delayed::ZERO; S / 16],
                         delayed_free: free_mask(S / 16),
                         trig_records: [TrigMark::ZERO; S / 8],
@@ -608,10 +616,11 @@ macro_rules! layout {
 
 /// Bytes of a `repl_index` or `trig_index` with `e` entries at S slots, as
 /// 01's ledger counts them (07, 08 part tables): 16 B entries, E-bit live set,
-/// 64 E-bit buckets, the u128 kind mask (D24), the u16 `zq` zone-move class
+/// 128 E-bit buckets (one per bucket id, `event::bucket::MAX`), the u128
+/// kind mask (D24), the u16 `zq` zone-move class
 /// mask, u16 `by_object` per slot and u16 `next` per entry.
 pub const fn index_bytes(e: usize, s: usize) -> usize {
-    16 * e + e / 8 + 64 * (e / 8) + 16 + 2 + 2 * s + 2 * e
+    16 * e + e / 8 + crate::event::bucket::MAX * (e / 8) + 16 + 2 + 2 * s + 2 * e
 }
 
 layout!(n4, 4, 512);
