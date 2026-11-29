@@ -536,3 +536,131 @@ fn counter_ids_agree() {
     use gx_view::sba_cand::counter as v;
     assert_eq!((c::PLUS_ONE, c::MINUS_ONE), (v::PLUS_ONE, v::MINUS_ONE));
 }
+
+/// A creature whose one ability is a triggered ability on its own move
+/// from `from` to `to`, with an effect on its controller only; and that
+/// effect's (life, hand) change.
+fn self_trigger(pool: &[Lowered], from: Option<Zone>, to: Zone) -> Option<(&Lowered, i32, i32)> {
+    use gx_front::ir::ability::TriggerEvent;
+    use gx_front::ir::filter::Filter;
+    pool.iter().find_map(|l| {
+        let [Ability::Triggered { event, body }] = l.card.abilities.as_slice() else {
+            return None;
+        };
+        let TriggerEvent::ZoneChange {
+            from: f,
+            to: t,
+            objects,
+        } = event
+        else {
+            return None;
+        };
+        let me = *objects == Filter::SameObject(ObjRef::Source);
+        let (a, dc, dh) = expected(&body.effects)?;
+        let ok = me && *f == from && *t == to && body.targets.is_empty() && a == 0;
+        (ok && (dc, dh) != (0, 0) && l.card.types == [CardType::Creature] && compiled(l).is_some())
+            .then_some((l, dc, dh))
+    })
+}
+
+/// Family: a triggered ability compiled from card text, "when this enters"
+/// (CR 603.2, 603.3, 603.6a): the creature resolves, enters, its trigger
+/// is observed after the move, put on the stack and resolves.
+#[test]
+fn an_enters_trigger_from_card_text_resolves() {
+    let Some(pool) = pool() else {
+        println!("real_families: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let creature = find(&pool, |l, _| vanilla(l)).expect("a vanilla creature");
+    let (trig, dc, dh) =
+        self_trigger(&pool, None, Zone::Battlefield).expect("an enters trigger on itself");
+    let mut w = World::new(RealBook::of(&with_lands(&pool, &[trig, creature])).unwrap());
+    let armed = gx_alloc::check::arm();
+    let (d, l, ln) = w.until(class::CAST, |w| {
+        w.lands();
+        for s in 0..4u8 {
+            w.put(s, 1, zone::hand(usize::from(s)));
+        }
+    });
+    let seat = d.seat;
+    let at = l[..ln]
+        .iter()
+        .position(|&c| class_of(c) == class::CAST && w.g.slots[arg_of(c) as usize].card == 1)
+        .expect("the creature is castable");
+    let (lc, hc) = (w.life(seat), i32::from(w.hand(seat)));
+    w.resolve(&d, at as u16);
+    assert_eq!(w.life(seat) - lc, dc, "603.3: the trigger resolved");
+    assert_eq!(
+        i32::from(w.hand(seat)) - hc,
+        dh - 1,
+        "its controller's hand"
+    );
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// Family: a leaves-the-battlefield trigger compiled from card text, "when
+/// this dies" (CR 603.6c, 603.10a, 700.4): a destroy spell kills it, and
+/// it triggers from the state before the move.
+#[test]
+fn a_dies_trigger_from_card_text_looks_back() {
+    let Some(pool) = pool() else {
+        println!("real_families: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let (trig, dc, dh) = self_trigger(&pool, Some(Zone::Battlefield), Zone::Graveyard)
+        .expect("a dies trigger on itself");
+    let spell = find(&pool, |l, r| {
+        let Some(b) = spell_of(&l.card) else {
+            return false;
+        };
+        b.targets.len() == 1
+            && !r.targets.is_empty()
+            && b.targets[0].filter == gx_front::ir::filter::Filter::Type(CardType::Creature)
+            && matches!(b.targets[0].kind, TargetKind::Object(Zone::Battlefield))
+            && matches!(
+                b.effects.as_slice(),
+                [Effect::Destroy(ObjSet::One(ObjRef::Target(0)))]
+            )
+    })
+    .expect("a spell that destroys its target");
+    let mut w = World::new(RealBook::of(&with_lands(&pool, &[trig, spell])).unwrap());
+    let armed = gx_alloc::check::arm();
+    let mut mine = [Ref {
+        slot: 0,
+        incarnation: 0,
+    }; 4];
+    let (d, l, ln) = w.until(class::CAST, |w| {
+        w.lands();
+        for s in 0..4u8 {
+            mine[usize::from(s)] = w.put(s, 1, zone::battlefield(4));
+            w.put(s, 2, zone::hand(usize::from(s)));
+        }
+    });
+    let seat = d.seat;
+    let at = l[..ln]
+        .iter()
+        .position(|&c| class_of(c) == class::CAST && w.g.slots[arg_of(c) as usize].card == 2)
+        .expect("the spell is castable");
+    let (lc, hc) = (w.life(seat), i32::from(w.hand(seat)));
+    let t = decision(w.apply(&d, at as u16));
+    let (buf, n) = w.list(&t);
+    let own = mine[usize::from(seat)].slot;
+    let pick = buf[..n]
+        .iter()
+        .position(|&c| arg_of(c) == SLOT_BASE + u32::from(own))
+        .expect("the caster's creature is a legal target");
+    w.resolve(&t, pick as u16);
+    assert_eq!(
+        w.zone_of(own),
+        zone::graveyard(usize::from(seat)),
+        "700.4: it died"
+    );
+    assert_eq!(w.life(seat) - lc, dc, "603.10a: the dies trigger resolved");
+    assert_eq!(
+        i32::from(w.hand(seat)) - hc,
+        dh - 1,
+        "its controller's hand"
+    );
+    assert_eq!(armed.disarm(), 0);
+}

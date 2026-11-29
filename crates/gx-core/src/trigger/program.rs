@@ -1,0 +1,85 @@
+//! The observe step's subject test for a triggered ability compiled from
+//! card text (08 "Observe": `sig_test` and the residual; CR 603.2, 603.6a,
+//! 603.10a, 109.5).
+//!
+//! The entry carries [`filter::PROGRAM`](gx_view::trig_index::filter::PROGRAM);
+//! its `ability` is the trigger's effect routine, which names the program
+//! row ([`Program::trigger_by_routine`]). A player event (draw, life, a
+//! step) tests the event's seat against the row's [`seat`] relation; an
+//! object event tests the row's [`this`] relation, then the object's
+//! controller and the row's compiled filter on the object's `chars` (the
+//! pre-batch entry for a look-back event, so a creature that died is seen
+//! as it last existed, CR 603.10a; the entry on the battlefield for an
+//! enters event, CR 603.6a).
+//!
+//! Cost: one program row lookup per candidate entry; a candidate is an
+//! entry already in the event's bucket, so an event nothing listens to
+//! never reaches here (08 "Per-event cost").
+
+use super::{Seen, event_seat, slot_of};
+use gx_prog::filter::{self as pf, Candidate, FilterCx};
+use gx_prog::spell::{seat, this};
+use gx_state::event::{EmitStore, EventKind as K};
+use gx_state::store::d08_triggers::TrigEntry;
+use gx_view::chars;
+use gx_view::derive::{Buffer, Program, Source};
+
+/// The `entered` flag of a declare event (03: put onto the battlefield
+/// attacking or blocking, CR 508.4, 509.4): it never matches an "attacks"
+/// or "blocks" trigger (08 "Bucket keys").
+const ENTERED: u8 = 1;
+
+/// Whether seat `s` stands in relation `rel` to controller `ctl`.
+fn seat_ok(rel: u8, s: u8, ctl: u8) -> bool {
+    match rel {
+        seat::YOU => s == ctl,
+        seat::OPPONENT => s != ctl,
+        _ => true,
+    }
+}
+
+/// The subject test of a program entry `e` for the event at `at`, whose
+/// trigger is controlled by `ctl`.
+pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    e: &TrigEntry,
+    at: &Seen<'_>,
+    ctl: u8,
+) -> bool {
+    let Some(t) = prog.trigger_by_routine(e.ability) else {
+        return false;
+    };
+    let ev = at.ev;
+    match ev.event_kind() {
+        Some(K::Draw | K::GainLife | K::LoseLife | K::StepBegin) => {
+            return seat_ok(t.seat, event_seat(g, ev), ctl);
+        }
+        Some(K::DeclareAttacker | K::DeclareBlocker) if ev.flags() & ENTERED != 0 => return false,
+        _ => {}
+    }
+    let same = at.subject == e.source;
+    if (t.this == this::SOURCE && !same) || (t.this == this::OTHER && same) {
+        return false;
+    }
+    if t.seat == seat::ANY && t.filter.is_any() {
+        return true;
+    }
+    let v = d.view();
+    let Some(ch) = slot_of(g, at.subject).and_then(|si| chars::get(&v, si)) else {
+        return false;
+    };
+    if !seat_ok(t.seat, ch.controller(), ctl) {
+        return false;
+    }
+    t.filter.is_any() || {
+        let c = Candidate {
+            sig: u128::from_le_bytes(ch.signature),
+            power: ch.power,
+            toughness: ch.toughness,
+            mana_value: ch.mana_value,
+        };
+        pf::test(&t.filter, &c, &FilterCx { controller: ctl })
+    }
+}

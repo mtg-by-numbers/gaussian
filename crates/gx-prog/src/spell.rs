@@ -121,6 +121,102 @@ pub const fn mana_bit(targets: bool, adds_mana: bool, loyalty: bool, library: bo
     !targets && adds_mana && !loyalty && !library
 }
 
+/// The event a triggered ability waits for (CR 603.1, 603.2): the program's
+/// own words, which `gx-view::trig_index` maps to 03's bucket keys (event
+/// kind and zone-move classes), so this crate names no event ordinal.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum On {
+    /// An object moves onto the battlefield from anywhere (CR 603.6a).
+    Enter,
+    /// A permanent moves from the battlefield to a graveyard (CR 700.4).
+    Die,
+    /// A permanent leaves the battlefield, any destination (CR 603.6c).
+    Leave,
+    /// A permanent moves from the battlefield to exile.
+    LeaveToExile,
+    /// A permanent moves from the battlefield to its owner's hand.
+    LeaveToHand,
+    /// An object moves to a graveyard from anywhere.
+    ToGraveyard,
+    /// A step or main phase begins (CR 500.1): the step id, 16's `STEP`
+    /// words (`gx-core::control::step::id`).
+    Step(u8),
+    /// A creature is declared as an attacker (CR 508.1).
+    Attacks,
+    /// A creature is declared as a blocker (CR 509.1).
+    Blocks,
+    /// A permanent becomes tapped (CR 701.26a).
+    Tapped,
+    /// A spell is cast (CR 601.2).
+    Cast,
+    /// A player draws a card (CR 121.1).
+    Draw,
+    /// A player gains life (CR 119.3).
+    GainLife,
+    /// A player loses life (CR 119.3).
+    LoseLife,
+}
+
+impl On {
+    /// The event leaves the battlefield, so the ability looks back in time
+    /// (CR 603.10a): it is matched against the state before the event.
+    pub const fn looks_back(self) -> bool {
+        matches!(
+            self,
+            Self::Die | Self::Leave | Self::LeaveToExile | Self::LeaveToHand | Self::ToGraveyard
+        )
+    }
+}
+
+/// Which player a trigger's event must name, relative to the ability's
+/// controller (CR 109.5): the player who draws, gains or loses life, whose
+/// step it is, or who casts the spell.
+pub mod seat {
+    /// Any player.
+    pub const ANY: u8 = 0;
+    /// The ability's controller ("you").
+    pub const YOU: u8 = 1;
+    /// An opponent of the controller (CR 102.3: every other seat).
+    pub const OPPONENT: u8 = 2;
+}
+
+/// Which object a trigger's event must name, relative to its source
+/// (CR 109.2, 603.6a).
+pub mod this {
+    /// Any object the filter accepts.
+    pub const ANY: u8 = 0;
+    /// The source itself ("when this creature enters").
+    pub const SOURCE: u8 = 1;
+    /// Any object but the source ("another").
+    pub const OTHER: u8 = 2;
+}
+
+/// One triggered ability of a card face as the trigger path reads it (CR
+/// 603; 02 `AbilityRec` `trig_kind`, `trig_qual`, `trig_filter`, `effect`):
+/// what it waits for, the test on the event's object and player, and the
+/// effect it resolves with.
+#[derive(Clone, Copy, Debug)]
+pub struct Trigger<'a> {
+    /// The event.
+    pub on: On,
+    /// The [`seat`] relation the event's player must have.
+    pub seat: u8,
+    /// The [`this`] relation the event's object must have.
+    pub this: u8,
+    /// What the event's object must also be (CR 109.2), tested on its
+    /// `chars` (as it last existed for a look-back event, CR 603.10a);
+    /// [`Filter::ANY`] for none.
+    pub filter: Filter,
+    /// Its effect: targets, ops, constants, registers and routine id (the
+    /// pending row's and the stack object's `ability`; below `0x8000`,
+    /// whose bit names a delayed or reflexive record).
+    pub effect: Spell<'a>,
+}
+
+/// The most triggered abilities a face lists (`gx-view::trig_index` asks
+/// for abilities 0 to this minus 1).
+pub const MAX_TRIGGERS: u8 = 8;
+
 /// One activated ability of a card face as activating reads it (CR 602.1;
 /// 02 `AbilityRec`).
 #[derive(Clone, Copy, Debug)]

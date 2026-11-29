@@ -3,8 +3,9 @@
 //! [`compile`] turns one lowered face into its program [`Row`]: the face's
 //! signature fields (types, supertypes, colours, keyword bits, printed
 //! power and toughness, mana value), its spell ability (cost, timing,
-//! targets with their compiled filters, routine) and its activated
-//! abilities (mana cost, `{T}`, the 605.1a bit, routine).
+//! targets with their compiled filters, routine), its activated
+//! abilities (mana cost, `{T}`, the 605.1a bit, routine) and its triggered
+//! abilities (event, player and object tests, routine; [`trigger_row`]).
 //!
 //! Rows hold owned vectors; the caller (a `Program`) serves them by
 //! reference, so the armed engine never allocates through them. A mana
@@ -31,6 +32,9 @@ use gx_prog::spell::{self, GENERIC, Pips, Timing};
 
 use crate::filter::{self, Refusal, Site, zone_code};
 use crate::routine;
+use gx_ir::ability::{Step, TriggerEvent};
+use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet, Zone};
+use gx_prog::spell::{On, seat, this};
 
 /// Card type bits, 02-signature order.
 pub mod types {
@@ -72,6 +76,21 @@ pub struct AbilityRow {
     pub adds: Vec<(u8, u8)>,
 }
 
+/// One triggered ability row (CR 603.1; `gx_prog::spell::Trigger`).
+#[derive(Clone, Debug)]
+pub struct TriggerRow {
+    /// The event.
+    pub on: On,
+    /// The event's player relation (`gx_prog::spell::seat`).
+    pub seat: u8,
+    /// The event's object relation to the source (`gx_prog::spell::this`).
+    pub this: u8,
+    /// The compiled filter on the event's object.
+    pub filter: gx_prog::filter::Filter,
+    /// Its routine.
+    pub ops: Vec<Op>,
+}
+
 /// One card's program rows.
 #[derive(Clone, Debug)]
 pub struct Row {
@@ -105,6 +124,8 @@ pub struct Row {
     pub regs: u8,
     /// Activated abilities, in order.
     pub abilities: Vec<AbilityRow>,
+    /// Triggered abilities, in order.
+    pub triggers: Vec<TriggerRow>,
 }
 
 /// The signature keyword mask of a keyword.
@@ -211,6 +232,116 @@ fn ability_row(
     })
 }
 
+/// The step id of a step (16's `STEP` words; `gx-core::control::step::id`).
+const fn step_id(s: Step) -> u8 {
+    match s {
+        Step::Upkeep => 1,
+        Step::Draw => 2,
+        Step::PrecombatMain => 3,
+        Step::BeginCombat => 4,
+        Step::PostcombatMain => 9,
+        Step::End => 10,
+    }
+}
+
+/// A trigger's player relation ("you", "an opponent", "a player").
+fn seat_of(p: &PlayerSet) -> Result<u8, Refusal> {
+    Ok(match p {
+        PlayerSet::One(PlayerRef::You) => seat::YOU,
+        PlayerSet::All => seat::ANY,
+        PlayerSet::Opponents(PlayerRef::You) => seat::OPPONENT,
+        _ => return Err("engine:trigger player".into()),
+    })
+}
+
+/// Splits "this" (`SameObject(Source)`) or "another" (its negation) off
+/// the top of a trigger's object filter (CR 109.2, 603.6a): the relation
+/// and the rest.
+fn this_of(f: &Filter) -> (u8, Filter) {
+    let me = |x: &Filter| *x == Filter::SameObject(ObjRef::Source);
+    let not_me = |x: &Filter| matches!(x, Filter::Not(b) if me(b));
+    match f {
+        x if me(x) => (this::SOURCE, Filter::Any),
+        x if not_me(x) => (this::OTHER, Filter::Any),
+        Filter::AllOf(v) => {
+            let rel = if v.iter().any(me) {
+                this::SOURCE
+            } else if v.iter().any(not_me) {
+                this::OTHER
+            } else {
+                this::ANY
+            };
+            let mut rest: Vec<Filter> =
+                v.iter().filter(|x| !me(x) && !not_me(x)).cloned().collect();
+            let rest = match rest.len() {
+                0 => Filter::Any,
+                1 => rest.pop().unwrap_or(Filter::Any),
+                _ => Filter::AllOf(rest),
+            };
+            (rel, rest)
+        }
+        x => (this::ANY, x.clone()),
+    }
+}
+
+/// The event of a zone change (from, to), if the engine buckets it (03
+/// "Bucket keys").
+fn zone_change(from: Option<Zone>, to: Zone) -> Result<On, Refusal> {
+    use Zone::{Battlefield, Exile, Graveyard, Hand};
+    Ok(match (from, to) {
+        (None, Battlefield) => On::Enter,
+        (Some(Battlefield), Graveyard) => On::Die,
+        (Some(Battlefield), Exile) => On::LeaveToExile,
+        (Some(Battlefield), Hand) => On::LeaveToHand,
+        (None, Graveyard) => On::ToGraveyard,
+        _ => return Err("engine:zone change trigger".into()),
+    })
+}
+
+/// Compiles one triggered ability (CR 603.1): its event to the program's
+/// [`On`], its player relation, its object relation and filter, and its
+/// effect routine. Targets refuse (`control::trigger` puts a triggered
+/// ability on the stack with no target choice yet, CR 603.3d), and so does
+/// a triggered mana ability (CR 605.1b, no mana-ability path for it).
+pub fn trigger_row(ev: &TriggerEvent, body: &Body) -> Result<TriggerRow, Refusal> {
+    use TriggerEvent as T;
+    let any = Filter::Any;
+    let (on, seat, objects) = match ev {
+        T::ZoneChange { from, to, objects } => (zone_change(*from, *to)?, seat::ANY, objects),
+        T::Leaves(f) => (On::Leave, seat::ANY, f),
+        T::Step { step, players } => (On::Step(step_id(*step)), seat_of(players)?, &any),
+        T::Attacks(f) => (On::Attacks, seat::ANY, f),
+        T::Blocks(f) => (On::Blocks, seat::ANY, f),
+        T::BecomesTapped(f) => (On::Tapped, seat::ANY, f),
+        T::Cast { players, spells } => (On::Cast, seat_of(players)?, spells),
+        T::Draws(p) => (On::Draw, seat_of(p)?, &any),
+        T::GainsLife(p) => (On::GainLife, seat_of(p)?, &any),
+        T::LosesLife(p) => (On::LoseLife, seat_of(p)?, &any),
+    };
+    if !body.targets.is_empty() {
+        return Err("engine:trigger targets".into());
+    }
+    let (this, rest) = this_of(objects);
+    let filter = filter::compile(&rest, Site::Other)?;
+    let c = routine::compile(body)?;
+    if c.targets > 0 {
+        return Err("engine:trigger targets".into());
+    }
+    if c.x {
+        return Err("compile:X in a trigger".into());
+    }
+    if !c.adds.is_empty() {
+        return Err("engine:triggered mana ability".into());
+    }
+    Ok(TriggerRow {
+        on,
+        seat,
+        this,
+        filter,
+        ops: c.ops,
+    })
+}
+
 /// Compiles one lowered card.
 pub fn compile(c: &Card) -> Result<Row, Refusal> {
     let t = c
@@ -251,6 +382,7 @@ pub fn compile(c: &Card) -> Result<Row, Refusal> {
         adds: Vec::new(),
         regs: 1,
         abilities: Vec::new(),
+        triggers: Vec::new(),
     };
     let mut spell_body = None;
     for a in &c.abilities {
@@ -262,6 +394,12 @@ pub fn compile(c: &Card) -> Result<Row, Refusal> {
                     return Err("engine:abilities per face".into());
                 }
                 row.abilities.push(ability_row(cost, *limits, body)?);
+            }
+            Ability::Triggered { event, body } => {
+                if row.triggers.len() == usize::from(spell::MAX_TRIGGERS) {
+                    return Err("engine:triggers per face".into());
+                }
+                row.triggers.push(trigger_row(event, body)?);
             }
         }
     }

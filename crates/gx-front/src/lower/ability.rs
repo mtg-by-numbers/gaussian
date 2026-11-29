@@ -12,7 +12,7 @@
 use super::filter::{filter, number, obj_ref, player_set, set, zone};
 use super::{Refusal, args, empty, is_false, kind, null, shape};
 use crate::json::Value;
-use gx_ir::ability::{Ability, Limits};
+use gx_ir::ability::{Ability, Limits, Step, TriggerEvent};
 use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{Body, Counter, Destination, Effect, Mana, Recipient, Target, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
@@ -366,6 +366,73 @@ fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
     })
 }
 
+fn step(p: Option<&str>) -> Result<Step, Refusal> {
+    Ok(match p {
+        Some("UpkeepBegins") => Step::Upkeep,
+        Some("DrawStepBegins") => Step::Draw,
+        Some("FirstMainPhaseBegins") => Step::PrecombatMain,
+        Some("CombatBegins") => Step::BeginCombat,
+        Some("SecondMainPhaseBegins" | "PostcombatMainPhaseBegins") => Step::PostcombatMain,
+        Some("EndStepBegins") => Step::End,
+        other => return Err(format!("TurnPoint::{}", other.unwrap_or("?"))),
+    })
+}
+
+/// One `EventSpec` (externally tagged): the trigger events of
+/// [`TriggerEvent`]; any other refuses by its kind.
+pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
+    let Some([(k, a)]) = v.obj() else {
+        return Err(format!("EventSpec::{}", v.str().unwrap_or("?")));
+    };
+    let objects = || filter(field(a, "objects"));
+    let players = || player_set(field(a, "players"));
+    let ev = field(a, "event").str();
+    Ok(match (k.as_str(), ev) {
+        ("ZoneChange", _) => TriggerEvent::ZoneChange {
+            from: match a.get("from") {
+                None | Some(Value::Null) => None,
+                Some(z) => Some(zone(z.str())?),
+            },
+            to: zone(field(a, "to").str())?,
+            objects: objects()?,
+        },
+        ("Turn", _) => TriggerEvent::Step {
+            step: step(field(a, "point").str())?,
+            players: players()?,
+        },
+        ("Object", Some("Attacks")) => TriggerEvent::Attacks(objects()?),
+        ("Object", Some("Blocks")) => TriggerEvent::Blocks(objects()?),
+        ("Object", Some("BecomesTapped")) => TriggerEvent::BecomesTapped(objects()?),
+        ("Object", Some("LeavesBattlefield")) => TriggerEvent::Leaves(objects()?),
+        ("Spell", Some("Cast")) => TriggerEvent::Cast {
+            players: players()?,
+            spells: filter(field(a, "spells"))?,
+        },
+        ("Player", Some(e @ ("GainsLife" | "LosesLife" | "Draws"))) => {
+            if !null(a.get("objects")) {
+                return Err(shape("player event objects"));
+            }
+            let p = players()?;
+            match e {
+                "GainsLife" => TriggerEvent::GainsLife(p),
+                "LosesLife" => TriggerEvent::LosesLife(p),
+                _ => TriggerEvent::Draws(p),
+            }
+        }
+        // "Enters under your control": a move onto the battlefield whose
+        // object filter names its controller (CR 603.6a).
+        ("Player", Some("EntersUnderControl")) if players()? == PlayerSet::All => {
+            TriggerEvent::ZoneChange {
+                from: None,
+                to: gx_ir::filter::Zone::Battlefield,
+                objects: objects()?,
+            }
+        }
+        (k, Some(e)) => return Err(format!("{k}Event::{e}")),
+        (k, None) => return Err(format!("EventSpec::{k}")),
+    })
+}
+
 /// One `Ability`, through any presentation wrapper (CR 207.2c).
 pub fn ability(a: &Value) -> Result<Ability, Refusal> {
     let mut a = a;
@@ -399,6 +466,19 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
             Ok(Ability::Activated {
                 cost: cost(field(x, "cost"))?,
                 limits: limits(x.get("limits"))?,
+                body: body(x.get("body"), announcement(x.get("announcement"))?)?,
+            })
+        }
+        Some("Triggered") => {
+            if !null(x.get("intervening_if")) {
+                return Err(shape("intervening if"));
+            }
+            let l = field(x, "limits");
+            if !null(l.get("per_turn")) || !null(l.get("total")) {
+                return Err(shape("trigger limits"));
+            }
+            Ok(Ability::Triggered {
+                event: trigger_event(field(x, "event"))?,
                 body: body(x.get("body"), announcement(x.get("announcement"))?)?,
             })
         }

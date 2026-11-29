@@ -101,10 +101,17 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     };
     let prog = cx.env.derive.prog;
-    // A spell's routine, or an activated ability's effect (CR 602.2, 608.2).
+    // A spell's routine, an activated ability's effect (CR 602.2, 608.2),
+    // or a compiled triggered ability's (CR 603.3, 608.2): its stack object
+    // names the effect routine. A stub trigger has none and resolves below.
     let found = routine.and_then(|r| {
         prog.spell_by_routine(r)
             .or_else(|| prog.ability_by_routine(r).map(|a| a.effect))
+            .or_else(|| {
+                (ability && r & gx_view::trig_index::ABILITY_RECORD == 0)
+                    .then(|| prog.trigger_by_routine(r).map(|t| t.effect))
+                    .flatten()
+            })
     });
     let Some(spell) = found else {
         return stub(cx, f, o, ability, fl);

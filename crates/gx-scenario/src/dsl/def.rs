@@ -92,6 +92,8 @@ pub struct Def {
     pub protection: u8,
     /// `equip MANA`: an equip ability for that cost (CR 702.6a).
     pub equip: Option<String>,
+    /// Its triggered abilities in printed order (CR 603.1).
+    pub triggered: Vec<Triggered>,
 }
 
 /// The colour bits of `W U B R G` words (02-signature order), at least one.
@@ -109,6 +111,22 @@ fn colour_words(c: &mut Cur<'_>, what: &str) -> Result<u8, Problem> {
     }
     Ok(bits)
 }
+
+/// One `triggered EVENT [this|another] "ASM"` ability (CR 603.1): a
+/// program row as the compiler writes one (`gx_prog::spell::Trigger`).
+/// EVENT is `enters`, `dies`, `upkeep`, `end`, `gain-life` or `draw`.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Triggered {
+    /// The event word.
+    pub on: String,
+    /// The object relation: 0 any, 1 `this`, 2 `another` (`spell::this`).
+    pub this: u8,
+    /// The effect, statements split by `;`.
+    pub does: String,
+}
+
+/// The event words of `triggered`.
+pub const TRIGGER_EVENTS: [&str; 6] = ["enters", "dies", "upkeep", "end", "gain-life", "draw"];
 
 /// A keyword's mask by its scenario word: 02-signature's `[[keyword]]`
 /// name with `_` written `-` (`first-strike`).
@@ -166,6 +184,24 @@ fn ability_word(c: &mut Cur<'_>, d: &mut Def, w: &str) -> Result<bool, Problem> 
                 return err(line, "adds follows an activated ability");
             };
             a.adds.push(m.to_string());
+        }
+        "triggered" => {
+            let on = c.word("a trigger event")?;
+            if !TRIGGER_EVENTS.contains(&on) {
+                return err(line, format!("triggered {on:?}: one of {TRIGGER_EVENTS:?}"));
+            }
+            let this = match c.peek_word() {
+                Some("this") => 1,
+                Some("another") => 2,
+                _ => 0,
+            };
+            c.i += usize::from(this > 0);
+            let does = c.string("op assembly")?;
+            d.triggered.push(Triggered {
+                on: on.to_string(),
+                this,
+                does,
+            });
         }
         "x" => d.x = true,
         "aura" => d.attach = 1,

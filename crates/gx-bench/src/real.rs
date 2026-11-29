@@ -20,7 +20,7 @@ use gx_front::ir::cost::CostPart;
 use gx_front::ir::effect::{Effect, Recipient, TargetKind};
 use gx_front::ir::filter::{CardType, Filter, Zone};
 use gx_front::{lower, ogram};
-use gx_prog::spell::{Ability, Spell};
+use gx_prog::spell::{Ability, Spell, Trigger};
 use gx_state::event::mana;
 use gx_view::ce::part::{Face, Part, Program, Static};
 
@@ -30,6 +30,9 @@ pub const SPELLS: usize = 60;
 pub const DECK: usize = 100;
 /// Routine ids of mana abilities: `ABILITIES + card * 8 + i`.
 const ABILITIES: u16 = 0x4000;
+/// Routine ids of triggered abilities: `TRIGGERS + card * 8 + i`, below
+/// `0x8000` (the delayed-record bit) for up to 1,023 cards.
+const TRIGGERS: u16 = 0x6000;
 
 /// The real-card program: one compiled row per card id (id = index + 1).
 pub struct RealBook {
@@ -38,6 +41,8 @@ pub struct RealBook {
     words: Vec<Vec<Vec<u32>>>,
     /// The spell routine's `ADD_MANA` constants per row.
     spell_words: Vec<Vec<u32>>,
+    /// Some row has a triggered ability (`Program::has_triggers`).
+    triggers: bool,
 }
 
 /// The decks and the program they are built from.
@@ -99,6 +104,28 @@ impl RealBook {
     }
 }
 
+impl RealBook {
+    fn trigger_row(&self, card: u16, i: u8) -> Option<Trigger<'_>> {
+        let t = self.row(card)?.triggers.get(usize::from(i))?;
+        let routine = card
+            .checked_mul(8)
+            .and_then(|k| k.checked_add(TRIGGERS + u16::from(i)))
+            .filter(|&r| r < 0x8000)?;
+        Some(Trigger {
+            on: t.on,
+            seat: t.seat,
+            this: t.this,
+            filter: t.filter,
+            effect: Spell {
+                ops: &t.ops,
+                regs: 1,
+                routine,
+                ..Spell::EMPTY
+            },
+        })
+    }
+}
+
 impl Program for RealBook {
     fn face(&self, card: u16, _: u8) -> Face {
         self.row(card).map_or_else(Face::default, |r| Face {
@@ -131,8 +158,20 @@ impl Program for RealBook {
         self.ability_row(card, i)
     }
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
-        let k = routine.checked_sub(ABILITIES)?;
+        let k = (routine < TRIGGERS)
+            .then(|| routine.checked_sub(ABILITIES))
+            .flatten()?;
         self.ability_row(k / 8, (k % 8) as u8)
+    }
+    fn has_triggers(&self) -> bool {
+        self.triggers
+    }
+    fn trigger(&self, card: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
+        self.trigger_row(card, i)
+    }
+    fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
+        let k = routine.checked_sub(TRIGGERS)?;
+        self.trigger_row(k / 8, (k % 8) as u8)
     }
 }
 
@@ -329,6 +368,8 @@ fn poc_shape(c: &Card) -> bool {
                     return false;
                 }
             }
+            // Not a proof-of-concept shape: the decks stay as they were.
+            IrAbility::Triggered { .. } => return false,
         }
     }
     if activated - intrinsic > 1 {
@@ -357,10 +398,12 @@ impl RealBook {
             spell_words.push(r.adds.iter().map(word).collect());
             rows.push(r);
         }
+        let triggers = rows.iter().any(|r| !r.triggers.is_empty());
         Ok(Self {
             rows,
             words,
             spell_words,
+            triggers,
         })
     }
 

@@ -33,6 +33,29 @@ pub const LOWERED: &[&str] = &[
     "Ability::Spell",
     "Ability::Activated",
     "Ability::WithPresentation",
+    "Ability::Triggered",
+    // Trigger events (CR 603.1, 603.6, 500.1).
+    "EventSpec::ZoneChange",
+    "EventSpec::Turn",
+    "EventSpec::Object",
+    "EventSpec::Player",
+    "EventSpec::Spell",
+    "TurnPoint::UpkeepBegins",
+    "TurnPoint::DrawStepBegins",
+    "TurnPoint::FirstMainPhaseBegins",
+    "TurnPoint::CombatBegins",
+    "TurnPoint::SecondMainPhaseBegins",
+    "TurnPoint::PostcombatMainPhaseBegins",
+    "TurnPoint::EndStepBegins",
+    "ObjectEvent::Attacks",
+    "ObjectEvent::Blocks",
+    "ObjectEvent::BecomesTapped",
+    "ObjectEvent::LeavesBattlefield",
+    "PlayerEvent::GainsLife",
+    "PlayerEvent::LosesLife",
+    "PlayerEvent::Draws",
+    "PlayerEvent::EntersUnderControl",
+    "SpellEvent::Cast",
     "Keyword::WithReminder",
     "Keyword::Flying",
     "Keyword::Reach",
@@ -158,7 +181,7 @@ const LOWERED_PREFIX: [&str; 12] = [
 ];
 
 /// Bumped whenever the lowering changes, so a stale cache is never read.
-const VERSION: &str = "w6-fam1/1";
+const VERSION: &str = "w6-trig/1";
 
 fn lowered(kind: &str) -> bool {
     LOWERED.contains(&kind) || LOWERED_PREFIX.iter().any(|p| kind.starts_with(p))

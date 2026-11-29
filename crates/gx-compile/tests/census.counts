@@ -1,10 +1,8 @@
 cards	31593
-lowered	2191
-compiled	1397
-top	Ability::Triggered	12942
+lowered	2875
+compiled	1662
 top	EffectSubjects::Objects	10484
 top	Operation::CreateContinuousEffect	6420
-top	EventSpec::ZoneChange	6188
 top	Duration::EndOfTurn	6068
 top	Ability::Static	5753
 top	EffectEvaluation::Snapshot	5397
@@ -17,7 +15,9 @@ top	Ability::Mechanic	3045
 top	TokenRecipe::Defined	2969
 top	TokenName::FromSubtypes	2814
 top	TokenWords::CreatingEffect	2603
-top	EventSpec::Turn	2341
 top	Condition::Compare	2319
 top	Count::UpTo	2307
-top	EventSpec::Object	2263
+top	ObjectSet::Selected	2240
+top	Operation::ModifyEvent	2146
+top	Change::Rule	2100
+top	Instruction::Optional	1993

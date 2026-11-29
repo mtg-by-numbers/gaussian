@@ -53,7 +53,9 @@ fn family(l: &lower::Lowered, r: &gx_compile::layout::Row) -> &'static str {
                 | Effect::Destroy(_)
         )
     };
-    if r.abilities.iter().any(|a| !a.mana) {
+    if !r.triggers.is_empty() {
+        "triggered ability"
+    } else if r.abilities.iter().any(|a| !a.mana) {
         "activated ability on the stack"
     } else if r.abilities.iter().any(|a| a.cost != [0; 8]) {
         "mana ability with a mana cost"
