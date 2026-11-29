@@ -15,13 +15,15 @@
 
 gx_alloc::install!();
 
+use gx_prog::spell::{Ability, Spell};
 use gx_state::event::emit::{
     COLLECT_NONE, NO_BODY, NO_LKI, RECORD_WORDS, RESOLVE_KIND, TRIG_LKI_WORDS, TRIG_RECORD_WORDS,
     bytes_to_words, delayed_to_bytes, frame_bytes, frame_set, mana, pending_to_bytes,
     record_to_words, set_tail,
 };
 use gx_state::event::{
-    EmitError, Event, EventKind as K, FOLDED, Purpose, SourceFlag, emit, open_mark, rollback,
+    EmitError, Event, EventKind as K, FOLDED, Purpose, SEAT_NONE, SourceFlag, counter, emit,
+    open_mark, rollback,
 };
 use gx_state::journal::{NoJournal, Undo};
 use gx_state::rng::Xoshiro256;
@@ -44,8 +46,22 @@ const AURA: u16 = 90;
 
 /// Every card a 1/1 creature; card 2 a lord (613.4c), whose static the
 /// `ce` view reads. The stubs the indexes know (a death watcher, a draw
-/// replacement) supply triggers and replacements.
+/// replacement) supply triggers and replacements. Plain cards with an even
+/// id have an activated ability, and a mana ability when divisible by four,
+/// so `act_sets` (the head of `mana_potential`, kept by `sba_cand`) has
+/// members to roll back.
 struct Prog;
+
+/// An activated ability with no cost: a mana ability when `mana`.
+fn ability(mana: bool) -> Ability<'static> {
+    Ability {
+        cost: [0; 8],
+        tap: false,
+        mana,
+        effect: Spell::EMPTY,
+        costs: &[],
+    }
+}
 
 const LORD: [Static; 1] = [Static {
     routine: 2,
@@ -76,6 +92,9 @@ impl Program for Prog {
     }
     fn statics(&self, card: u16, _face: u8) -> &[Static] {
         if card == 2 { &LORD } else { &[] }
+    }
+    fn ability(&self, card: u16, _face: u8, i: u8) -> Option<Ability<'_>> {
+        (i == 0 && card >= 100 && card.is_multiple_of(2)).then(|| ability(card.is_multiple_of(4)))
     }
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         (routine == 2 && i == 0).then_some(Part {
@@ -370,7 +389,9 @@ fn pull_all(g: &St, d: &mut Dv, w: &mut Scratch) {
 }
 
 /// Every view's bytes, `chars`' per-slot `gen` and `changed` aside (they
-/// count this buffer's history, 06 "Data").
+/// count this buffer's history, 06 "Data"): `chars` and its spill, the `ce`
+/// entries, member sets and orders, both indexes, `sba_cand` and the
+/// activation sets in `mana_potential`.
 fn same(a: &Dv, b: &Dv) -> bool {
     let (va, vb) = (a.view(), b.view());
     let chars = (0..n4::S).all(|s| {
@@ -382,11 +403,14 @@ fn same(a: &Dv, b: &Dv) -> bool {
         x == y
     });
     chars
+        && a.chars_spill == b.chars_spill
         && a.ce_entries == b.ce_entries
+        && a.ce_members == b.ce_members
         && a.ce_orders == b.ce_orders
         && a.trig_index == b.trig_index
         && a.repl_index == b.repl_index
         && a.sba_cand == b.sba_cand
+        && a.mana_potential == b.mana_potential
 }
 
 /// What one emitted event did.
@@ -423,15 +447,16 @@ fn rolls_back(g: &St, d: &Dv, ev: Event, p: &[u16], w: &mut Scratch, full: &mut 
     pull_all(&g, &mut d, w);
     *full = Dv::ZERO;
     pull_all(&g, full, w);
+    // A refused emit leaves the views alone too: they still equal a rebuild.
     match (ok, same(&d, full)) {
-        (false, _) => Seen::Refused,
+        (false, true) => Seen::Refused,
         (true, true) => Seen::Restored,
-        (true, false) => Seen::ViewDiffers,
+        (_, false) => Seen::ViewDiffers,
     }
 }
 
 /// How many accepted events of each kind to check on each board.
-const PER_KIND: usize = 2;
+const PER_KIND: usize = 4;
 
 /// Checks `k` on `base`: its hand case first, then the operand grid; the
 /// outcomes of up to [`PER_KIND`] accepted events, and every failure.
@@ -530,4 +555,65 @@ fn game_setup_rolls_back_to_a_rebuild() {
     let seen = outcomes(K::GameSetup, &mut w, &mut full);
     assert!(!seen.is_empty());
     assert!(seen.iter().all(|&s| s == Seen::Restored), "{seen:?}");
+}
+
+/// Hand cases for the second fold branch of kinds the grid reaches only
+/// through its first (CR 122.1, 506.4, 613.1b, 701.12, 704.5c, 704.5g): an
+/// event that names a seat adds to a seat's counters, not an object's; a
+/// control change of a combatant also removes it from combat; a permanent
+/// moves to a graveyard, to a hand and out of the game. Each is rolled back
+/// on both boards and must equal a rebuild.
+#[test]
+fn the_second_fold_branches_roll_back_to_a_rebuild() {
+    let mut w = Box::new(Scratch::ZERO);
+    let mut full = Box::new(Dv::ZERO);
+    let mut bad: Vec<(usize, usize, Seen)> = Vec::new();
+    for (b, (bg, bd, objs)) in [board(), loaded()].into_iter().enumerate() {
+        let host = objs[0];
+        let attack = Event::new(K::DeclareAttacker, 1).with_a(host).with_b(1);
+        let cnt = |k, seat, id: u8, n: u32| {
+            Event::new(k, 1)
+                .with_seat(seat)
+                .with_a(if seat == SEAT_NONE { host } else { 0 })
+                .with_c(u32::from(id) | n << 8)
+        };
+        let to = |z| {
+            Event::new(K::ZoneMove, 1)
+                .with_a(host)
+                .with_c(pack_dest(z, Pos::Top))
+        };
+        let cases: [(Option<Event>, Event); 11] = [
+            (None, cnt(K::AddCounters, SEAT_NONE, 5, 2)),
+            (
+                None,
+                cnt(K::AddCounters, SEAT_NONE, counter::KEYWORD_FROM, 1),
+            ),
+            (None, cnt(K::RemoveCounters, SEAT_NONE, 1, 1)),
+            (None, cnt(K::AddCounters, 1, counter::POISON, 3)),
+            (None, cnt(K::RemoveCounters, 1, counter::POISON, 1)),
+            (None, cnt(K::AddCounters, 2, counter::ENERGY, 4)),
+            (
+                Some(attack),
+                Event::new(K::ControlChange, 1).with_a(host).with_seat(2),
+            ),
+            (
+                None,
+                Event::new(K::ControlChange, 1).with_a(host).with_seat(2),
+            ),
+            (None, to(zone::graveyard(0))),
+            (None, to(zone::hand(0))),
+            (None, to(zone::exile(4))),
+        ];
+        for (i, (pre, ev)) in cases.into_iter().enumerate() {
+            let (mut g, mut d) = (Box::new(*bg), Box::new(*bd));
+            if let Some(pre) = pre {
+                em(&mut g, &mut d, pre, &[]).unwrap();
+            }
+            let seen = rolls_back(&g, &d, ev, &[], &mut w, &mut full);
+            if seen != Seen::Restored {
+                bad.push((b, i, seen));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "(board, case, outcome): {bad:?}");
 }

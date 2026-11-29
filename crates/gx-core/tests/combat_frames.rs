@@ -13,7 +13,7 @@ use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng, apply, frame_at, step,
 };
 use gx_core::legal::{class, class_of};
-use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, record_to_words};
+use gx_state::event::emit::{RECORD_WORDS, ce_flag, combat_flag, dur, record_to_words};
 use gx_state::event::{Event, EventKind as K, emit, emit::EmitStore};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;
@@ -645,5 +645,17 @@ fn the_act_check_removes_a_blocker_taken_by_another_defender() {
         w.removed_in(at, atk_x),
         None,
         "its attacker stays in combat"
+    );
+    let row =
+        w.g.regions()
+            .combatants
+            .iter()
+            .find(|c| c.obj == atk_x.to_u32())
+            .copied()
+            .expect("the attacker's row");
+    assert_ne!(
+        row.flags & combat_flag::BLOCKED,
+        0,
+        "its attacker stays blocked (509.1h)"
     );
 }
