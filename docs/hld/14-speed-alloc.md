@@ -384,17 +384,18 @@ The last gate step, `bench-regress`, builds `gx-bench` on the release profile an
 counts the gated rows under Callgrind, one run per count (counts are exact). A row
 more than its tolerance over the baseline fails with the sentence a contributor
 needs; a cheaper row passes with no edit, so concurrent pull requests never touch
-the file. The baseline is an owner-review path, as is `regress.py`.
+the file. The baseline is an owner-review path, as are `regress.py`, `run.py`, `gate-rows.json` and `crates/gx-bench/src/`
+(so a pull request cannot shrink a gated workload).
 
 | Field in `bench-baseline.json` | Meaning |
 |---|---|
 | `gate.mode` | `report` prints the table and passes; `enforce` fails the gate |
-| `gate.rows` | the gated rows, `bench@seats` |
+| `gate.rows` | the gated rows, `bench@seats`; `tools/bench/gate-rows.json` adds rows over this list (move them here with one edit, then delete the file) |
 | `gate.tolerance_pct` | default 2.0: three clean rebuilds at one commit gave 0.000% spread; the margin absorbs codegen drift from unrelated edits |
 | `tolerance_pct` on a result row | that row's own tolerance |
 
 <details>
-<summary>Full numbers: the gated rows, 7 rows</summary>
+<summary>Full numbers: the gated rows, 16 rows</summary>
 
 | Row | What it holds steady |
 |---|---|
@@ -405,11 +406,21 @@ the file. The baseline is an owner-review path, as is `regress.py`.
 | `search_sim_d8_mark@4` | one search sim at D = 8 (needs the data release) |
 | `derive_dirty1@4` | one tap, then a `chars` pull |
 | `undo_1@4` | mark, one event, rollback |
+| `search_mark@4` | try a move by mark and undo |
+| `search_mark@8` | the same at eight seats |
+| `trigger_wipe@4` | a board wipe's trigger placement |
+| `replace_choice@4` | a replacement choice, suspended and resumed |
+| `fork@4` | one fork copy |
+| `blob@4` | a blob export and import |
+| `transition@8` | the pass-only step loop at eight seats |
+| `legal@8` | the legal list at eight seats |
+| `derive_dirty1@8` | one tap, then a `chars` pull, at eight seats |
 
 </details>
 
 A row that cannot run (no data release) is reported `not run`; under `CI=true` it
-fails like a missing valgrind. An owner-approved new baseline is
+fails like a missing valgrind, and the step prints what the runner needs (the workflow's
+`card data` step runs `tools/cards/fetch.sh`, which downloads and checks the pinned release; locally run it once). An owner-approved new baseline is
 `python3 tools/bench/regress.py --refresh`, which keeps `decisions_per_turn`, the
 `gate` object and each tolerance, and prints the before/after table for the pull
 request body.

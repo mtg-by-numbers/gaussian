@@ -1,5 +1,9 @@
 # Continuous effects and layers (HLD to LLD)
 
+`chars` is refreshed, never rebuilt: only the re-derive set is walked through the CR 613 layers, in dependency order. A transition that writes nothing a layer reads costs one AND.
+
+<div class="stats"><div class="stat"><span class="stat-q">Cost when nothing moved</span><span class="stat-v">1</span><span class="stat-u">64-bit AND</span></div><div class="stat"><span class="stat-q">Entries</span><span class="stat-v">1</span><span class="stat-u">per slot, with a signature</span></div><div class="stat"><span class="stat-q">Refresh order</span><span class="stat-v">3</span><span class="stat-u">ce, then chars, then indexes</span></div><div class="stat"><span class="stat-q">Dependency graph</span><span class="stat-v">613.8</span><span class="stat-u">built per layer</span></div></div>
+
 `chars` is never rebuilt from nothing during play. `chars` has one entry per
 slot and a signature for every slot (D9). `derive` is pull-based (D4): a read of
 `chars` while its inputs are dirty refreshes first, in dependency order `ce`,

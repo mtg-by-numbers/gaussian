@@ -293,6 +293,10 @@ class Site:
 
     def render(self, rel):
         text = read(rel)
+        if rel.startswith("reports/"):  # the page title is the first H1; a report body repeats it as a second
+            h1 = [i for i, ln in enumerate(text.split("\n")) if ln.startswith("# ")]
+            lines = text.split("\n")
+            text = "\n".join(ln for i, ln in enumerate(lines) if i not in h1[1:])
         chart = None
         if rel == "reports/README.md":
             text = with_index(text, self.metas, CHART_MARK)

@@ -205,7 +205,8 @@ figure.chart svg { width: 100%; max-width: 760px; height: auto; display: block; 
 .stat:hover { background: var(--accent-soft); border-top-color: var(--accent); }
 .stat:focus-visible { outline-offset: -3px; }
 .stat-q { font-size: var(--s-0); font-weight: 600; color: var(--muted); }
-.stat-v { font: 600 2.125rem/1.1 var(--f-head); font-variant-numeric: lining-nums tabular-nums; letter-spacing: -.01em; margin-top: 4px; }
+.stat { min-width: 0; }
+.stat-v { overflow-wrap: anywhere; max-width: 100%; font: 600 2.125rem/1.1 var(--f-head); font-variant-numeric: lining-nums tabular-nums; letter-spacing: -.01em; margin-top: 4px; }
 .stat-u { font-size: 12.5px; color: var(--muted); }
 .stat-c { font-size: var(--s-0); line-height: 1.4; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--rule); }
 .prose > p > strong:only-child { font-weight: 600; }

@@ -1,5 +1,9 @@
 # Events, journal and determinism (HLD to LLD)
 
+Every write to the store is one 16-byte event passed to `emit`, which journals it, folds it and dirties what it wrote. This page is the single event catalogue and owns the four-phase batch contract.
+
+<div class="stats"><div class="stat"><span class="stat-q">Event kinds in use</span><span class="stat-v">67</span><span class="stat-u">each with its write-set</span></div><div class="stat"><span class="stat-q">Event size</span><span class="stat-v">16</span><span class="stat-u">bytes</span></div><div class="stat"><span class="stat-q">Ordinary kinds, at most</span><span class="stat-v">96</span><span class="stat-u">96 to 127 reserved</span></div><div class="stat"><span class="stat-q">Batch phases</span><span class="stat-v">4</span><span class="stat-u">one contract for every write</span></div></div>
+
 Every write to the store is one 16-byte **event** passed to `emit`. This page
 is the single event catalogue: 67 kinds in use, each with its payload and
 its static **write-set**. A kind is a u8 and a kind mask a u128; at most 96

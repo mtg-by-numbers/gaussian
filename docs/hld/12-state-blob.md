@@ -1,5 +1,9 @@
 # State blob and cross-engine replication (HLD to LLD)
 
+A game from any engine is one full-information state blob plus the actions and random results after it, so a divergence re-runs from the blob before it. The blob is canonical and at most 32 KB at four seats.
+
+<div class="stats"><div class="stat"><span class="stat-q">Blob size, at most</span><span class="stat-v">32 KB</span><span class="stat-u">four seats, uncompressed</span></div><div class="stat"><span class="stat-q">Levels</span><span class="stat-v">2</span><span class="stat-u">L0 neutral, L1 with the control stack</span></div><div class="stat"><span class="stat-q">Re-run from</span><span class="stat-v">1 blob</span><span class="stat-u">the one before the sync point</span></div><div class="stat"><span class="stat-q">Certified A</span><span class="stat-v">3</span><span class="stat-u">gaussian plus two non-family</span></div></div>
+
 Cross-engine analysis rests on full state export: a game taken from any engine
 is one **state blob** plus the **actions** and **random results** that follow
 it. The blob is canonical (objects are ordered by what they are, never by an

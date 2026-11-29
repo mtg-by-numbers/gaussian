@@ -217,17 +217,22 @@ drive!(n8);
 // blob header now carries the pinned rules edition 2026-11-06 (it carried
 // the older one), and the combat header's attackers flag now lasts until the
 // next beginning of combat (CR 508.8).
-// Re-pinned a fourth time (REVIEW-main-c078104 F6, F7): one row fewer per
-// cleanup, which no longer writes the batch counter into its frame before
-// its 514.3a check (the SBA pass reports what it performed instead); the
-// turn plan's reserve byte became `step_no`, moving every store hash.
 // Re-pinned a third time, rows and row hashes unchanged: the slot record's
 // reserve gave 4 bytes to the attach chain (`attach_head`, `attach_next`;
 // CR 701.3), which moved the blob's slot schema.
-// Re-pinned a fourth time, rows and row hashes unchanged: the store header's
+// Re-pinned a fourth time (#286, tokens, copy effects and face folds): only
+// the wipe hashes (`WIPE4`, `WIPE8`) moved; the row counts, the log row
+// hashes and the walk and search hashes did not. The cause is read, not
+// rebuilt at the older commit: a `chars` entry's copy value is now non-zero in
+// the last-known-information records the wipe makes.
+// Re-pinned a fifth time, rows and row hashes unchanged: the store header's
 // reserve gave 2 bytes to the slot high-water mark (01 "Slot high-water
 // mark"), which moved the blob's header schema and every store's bytes.
-// Re-pinned a fifth time, rows and row hashes unchanged (REVIEW-main-c078104
+// Re-pinned a sixth time (REVIEW-main-c078104 F6, F7): one row fewer per
+// cleanup, which no longer writes the batch counter into its frame before
+// its 514.3a check (the SBA pass reports what it performed instead); the
+// turn plan's reserve byte became `step_no`, moving every store hash.
+// Re-pinned a seventh time, rows and row hashes unchanged (REVIEW-main-c078104
 // F33): the blob hash now covers the header's fields before it (magic,
 // schema, level, seats, CR edition, card table length, object count), so
 // every blob hash moved.

@@ -31,5 +31,14 @@ jobs:
         run: |
           command -v valgrind >/dev/null || { sudo -n apt-get update -q && sudo -n apt-get install -y -q valgrind; }
           valgrind --version
+      # Rows on real cards (real_game, search_sim_*) need the pinned oracle-grammar release in
+      # .cards/oracle-grammar/, which is gitignored and so removed by a clean checkout.
+      # tools/cards/fetch.sh downloads it once into the runner's cache ($GX_CARD_DATA, default
+      # ~/.cache/gaussian/oracle-grammar/<tag>), checks it, and links it. A failed download or checksum
+      # is an error annotation and the step carries on: those rows then report "not run", which
+      # the bench-regress step fails under CI=true once gate.mode is "enforce".
+      - name: card data
+        run: |
+          tools/cards/fetch.sh || echo "::error title=card data missing::tools/cards/fetch.sh failed (download or checksum): rows on real cards will not run and fail the bench-regress gate once armed. See the step log."
       - name: gate
         run: tools/gate.sh

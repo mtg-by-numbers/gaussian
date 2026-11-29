@@ -112,7 +112,7 @@ class Compare(unittest.TestCase):
 
 
 class Main(unittest.TestCase):
-    def run_main(self, doc, measured, env_ci=False):
+    def run_main(self, doc, measured, env_ci=False, gate_rows=None):
         with tempfile.TemporaryDirectory() as tmp:
             b, m = os.path.join(tmp, "b.json"), os.path.join(tmp, "m.json")
             json.dump(doc, open(b, "w"))
@@ -123,7 +123,10 @@ class Main(unittest.TestCase):
             try:
                 out = io.StringIO()
                 with redirect_stdout(out):
-                    rc = r.main(["--baseline", b, "--from", m])
+                    rows = os.path.join(tmp, "gr.json")
+                    if gate_rows is not None:
+                        json.dump({"rows": gate_rows}, open(rows, "w"))
+                    rc = r.main(["--baseline", b, "--from", m, "--gate-rows", rows])
             finally:
                 if old is None:
                     del os.environ["CI"]
@@ -140,14 +143,78 @@ class Main(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("report mode: would FAIL", out)
 
+    def test_gate_rows_file_adds_rows_to_the_gate(self):
+        doc = base(mode="enforce")
+        measured = now()
+        measured["fork@4"] = {"instructions": 500.0}
+        doc["results"].append({"bench": "fork", "seats": 4, "instructions": 400.0})
+        rc, out = self.run_main(doc, measured)
+        self.assertEqual(rc, 0, "without the file fork@4 is not gated")
+        self.assertNotIn("fork@4", out)
+        rc, out = self.run_main(doc, measured, gate_rows=["fork@4"])
+        self.assertEqual(rc, 1)
+        self.assertIn("fork@4", out)
+        self.assertIn("row fork@4 is +25.00% over baseline", out)
+
+    def test_gate_rows_row_without_baseline_count_fails(self):
+        rc, out = self.run_main(base(), now(), gate_rows=["blob@4"])
+        self.assertEqual(rc, 1)
+        self.assertIn("row blob@4 has no baseline count", out)
+
+    def test_not_run_row_under_ci_fails_and_says_what_the_runner_needs(self):
+        measured = now()
+        measured["legal@4"] = {"skipped": "no oracle-grammar release"}
+        rc, out = self.run_main(base(), measured, env_ci=True)
+        self.assertEqual(rc, 1)
+        self.assertIn("ERROR: rows did not run", out)
+        self.assertIn(".cards/oracle-grammar", out)
+        self.assertIn("tools/cards/fetch.sh", out)
+        rc, out = self.run_main(base(), measured, env_ci=False)
+        self.assertEqual(rc, 0)
+        self.assertIn("WARNING: rows did not run", out)
+
     def test_the_committed_baseline_is_well_formed(self):
         doc = r.load(r.BASELINE)
-        mode, tol, rows = r.gate_config(doc)
+        mode, tol, rows = r.gate_config(doc, r.load_gate_rows(r.GATE_ROWS))
         self.assertIn(mode, r.MODES)
         self.assertGreater(tol, 0)
         have = {r.key(x) for x in doc["results"] if x.get("instructions") is not None}
         self.assertTrue(rows)
         self.assertEqual([k for k in rows if k not in have], [], "every gated row has a baseline count")
+
+
+class GateRows(unittest.TestCase):
+    def test_merge_keeps_baseline_order_and_dedupes(self):
+        doc = base(rows=("transition@4", "legal@4"))
+        _, _, rows = r.gate_config(doc, ["fork@4", "legal@4", "fork@4", "blob@4"])
+        self.assertEqual(rows, ["transition@4", "legal@4", "fork@4", "blob@4"])
+
+    def test_an_absent_file_adds_nothing(self):
+        self.assertEqual(r.load_gate_rows("/nonexistent/gate-rows.json"), [])
+        self.assertEqual(r.load_gate_rows(None), [])
+
+    def test_a_bad_file_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "g.json")
+            json.dump({"rows": ["transition"]}, open(p, "w"))
+            with self.assertRaises(ValueError):
+                r.load_gate_rows(p)
+
+    def test_the_committed_file_names_the_proposed_rows(self):
+        rows = r.load_gate_rows(r.GATE_ROWS)
+        for k in ("search_mark@4", "trigger_wipe@4", "replace_choice@4", "fork@4", "blob@4",
+                  "transition@8", "legal@8", "search_mark@8", "derive_dirty1@8"):
+            self.assertIn(k, rows)
+        self.assertEqual(len(rows), len(set(rows)))
+
+    def test_the_owner_review_paths_exist(self):
+        owners = open(os.path.join(r.ROOT, ".github", "CODEOWNERS")).read().splitlines()
+        paths = [ln.split()[0] for ln in owners if ln.startswith("/")]
+        for need in ("/crates/gx-bench/src/", "/tools/bench/run.py", "/tools/bench/regress.py",
+                     "/tools/bench/gate-rows.json"):
+            self.assertIn(need, paths)
+        for p in paths:
+            self.assertTrue(os.path.exists(os.path.join(r.ROOT, p.lstrip("/"))), f"CODEOWNERS names {p}, which is absent")
 
 
 class Refresh(unittest.TestCase):

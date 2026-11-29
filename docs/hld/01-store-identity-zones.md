@@ -1,5 +1,9 @@
 # Store, identity and zones (HLD to LLD)
 
+A game is one flat, pointer-free store plus a second buffer of views, so a fork is two copies and undo is a rollback. This page holds the byte ledger every other topic cites.
+
+<div class="stats"><div class="stat"><span class="stat-q">Store, four seats</span><span class="stat-v">122,496</span><span class="stat-u">bytes, 640 slots of 64</span></div><div class="stat"><span class="stat-q">Derived views</span><span class="stat-v">99,736</span><span class="stat-u">bytes, owned by gx-view</span></div><div class="stat"><span class="stat-q">Fork</span><span class="stat-v">2</span><span class="stat-u">memcpys, no destructor</span></div><div class="stat"><span class="stat-q">Hidden fields</span><span class="stat-v">2</span><span class="stat-u">per slot: card and face</span></div></div>
+
 A game is {program, store, derived}, run with a per-thread `Scratch`. The store
 is one flat, pointer-free `Copy` buffer of 122,496 bytes at four seats (640
 slots of 64 bytes plus fixed regions, 64-byte aligned) holding only canonical

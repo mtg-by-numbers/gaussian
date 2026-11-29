@@ -102,8 +102,8 @@ crate's `Cargo.toml` and its `BUILD.bazel` together.
 - event kinds and facets: `crates/gx-state/src/event.rs`, `docs/glossary.md` catalogues
 - IR enums: `crates/gx-ir/src/`
 - `alloc/signoffs.toml`
-- the gate (`.github/`, `tools/gate.sh`, `tools/gate/`) and perf bases (`crates/gx-bench/bases/`,
-  `docs/hld/spec/bench-baseline.json`, `tools/bench/regress.py`)
+- the gate (`.github/`, `tools/gate.sh`) and the bench (`crates/gx-bench/src/`,
+  `docs/hld/spec/bench-baseline.json`, `tools/bench/regress.py`, `run.py`, `gate-rows.json`)
 
 CODEOWNERS names `@mtg-by-numbers/maintainers`, a placeholder: the team must exist
 in the GitHub organisation, with write access, before review is enforced.

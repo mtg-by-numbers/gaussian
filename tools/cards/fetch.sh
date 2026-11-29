@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Fetch the pinned oracle-grammar face release into a cache directory and link it at
+# .cards/oracle-grammar (gitignored; the front end, `real_game` and the search-sim bench rows read it).
+#
+#   tools/cards/fetch.sh            # fetch if missing, verify, link
+#   GX_CARD_DATA=/dir tools/cards/fetch.sh   # the cache directory (default ~/.cache/gaussian/oracle-grammar/<tag>)
+#
+# One pin, in crates/gx-front/src/ogram.rs (TAG, SCHEMA_SHA256; the schema's commit is
+# [oracle_grammar] in tools/spike/pins.toml). The release's files are downloaded to a temp
+# directory beside the cache, checked against the release's SHA256SUMS (and the schema against
+# the pin), and only then moved into place, so a failed download never leaves a half cache.
+# `lowered-*.jsonl` and `poc-decks.tsv` in the directory are derived caches the front end and
+# the real_game test write themselves; they are not fetched.
+# Prints the directory on its last line; exits 1 on a failed download or checksum.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+OGRAM=$ROOT/crates/gx-front/src/ogram.rs
+TAG=$(sed -n 's/^pub const TAG: &str = "\(.*\)";/\1/p' "$OGRAM")
+SCHEMA_SHA=$(sed -n 's/^pub const SCHEMA_SHA256: &str = "\(.*\)";/\1/p' "$OGRAM")
+SCHEMA_FILE=$(sed -n 's/^pub const SCHEMA_FILE: &str = "\(.*\)";/\1/p' "$OGRAM")
+PIN=$(sed -n '/^\[oracle_grammar\]/,/^\[/{s/^sha = "\(.*\)"/\1/p}' "$ROOT/tools/spike/pins.toml")
+[ -n "$TAG" ] && [ -n "$SCHEMA_SHA" ] && [ -n "$PIN" ] || { echo "card data: cannot read the pin from $OGRAM or pins.toml" >&2; exit 1; }
+REPO=https://github.com/vishvananda/oracle-grammar
+ASSETS="SHA256SUMS manifest.json faces.jsonl.gz oracle-source.jsonl.gz"
+DEST=${GX_CARD_DATA:-$HOME/.cache/gaussian/oracle-grammar/$TAG}
+
+have() { for f in $ASSETS "$SCHEMA_FILE"; do [ -s "$1/$f" ] || return 1; done; }
+
+if ! have "$DEST"; then
+  mkdir -p "$(dirname "$DEST")"
+  TMP=$(mktemp -d "$(dirname "$DEST")/.fetch.XXXXXX")
+  trap 'rm -rf "$TMP"' EXIT
+  for f in $ASSETS; do
+    echo "card data: downloading $f" >&2
+    curl -fsSL --retry 3 -o "$TMP/$f" "$REPO/releases/download/$TAG/$f" || { echo "card data: download of $f failed ($TAG)" >&2; exit 1; }
+  done
+  curl -fsSL --retry 3 -o "$TMP/$SCHEMA_FILE" "https://raw.githubusercontent.com/vishvananda/oracle-grammar/$PIN/crates/oracle-ir/schema/229.json" \
+    || { echo "card data: download of $SCHEMA_FILE failed" >&2; exit 1; }
+  (cd "$TMP" && grep -E ' (manifest\.json|faces\.jsonl\.gz|oracle-source\.jsonl\.gz)$' SHA256SUMS | sha256sum -c --quiet) \
+    || { echo "card data: checksum mismatch against the release's SHA256SUMS" >&2; exit 1; }
+  [ "$(sha256sum "$TMP/$SCHEMA_FILE" | cut -c1-64)" = "$SCHEMA_SHA" ] || { echo "card data: $SCHEMA_FILE does not match the pin" >&2; exit 1; }
+  # Atomic: a rename on one filesystem. A racing fetch that won leaves a complete directory; keep it.
+  if have "$DEST"; then rm -rf "$TMP"; else rm -rf "$DEST"; mv "$TMP" "$DEST"; fi
+  trap - EXIT
+fi
+
+mkdir -p "$ROOT/.cards"
+ln -sfn "$DEST" "$ROOT/.cards/oracle-grammar"
+echo "card data: $TAG linked at .cards/oracle-grammar" >&2
+echo "$DEST"
