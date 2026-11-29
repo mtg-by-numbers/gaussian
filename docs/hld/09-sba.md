@@ -187,18 +187,41 @@ legend: on CHARS_TYPES, CHARS_NAME, CONTROLLER, ZONE change of a slot,
 ```text
 gather:  for chk in set summary bits: frame.obj[chk] = sba_cand.obj_check[chk]   # one copy of S bits
          frame.seat[i] = sba_cand.seat_check[i]
-choose:  for chk in {704.5j, 704.5u, 704.5y, 704.6d} with bits, APNAP: push Choose; clear kept bits
+choose:  704.5j legends whose controller changed since the gather (a departure ended a
+           control effect): clear their bits, set every member of their new group  # 800.4a
+         for chk in {704.5j, 704.5u, 704.5y, 704.6d} with bits, APNAP: push Choose; clear kept bits
          #   704.6d: the owner chooses; a declined commander's bit is cleared, so it stays
 propose: batch = Undesignate(owner, CMDR_RETURN) per seat with a decided commander   # 903.9a
                + SbaChecked(seats with the drew-from-empty flag)                     # 704.5b
                + 704.5n, 704.5p, 704.5q rows for every set bit, a moving slot included
                + one move per set bit, in check then slot order (no zone: skipped)
                + SeatLeaves(losers)
+         #   set bits: built checks only, each set read in place in the frame, a u64 word
+         #   at a time up to the slot high-water mark; a zero word costs one compare
          act(batch)                                 # the four phases of 03; may suspend in phase 1
 leave:   left = losers whose left flag is set in the store                    # never the staged list
          act(800.4a tail of left + GameOver when one seat remains)            # a second batch
 done:    loop to gather while the pass performed anything (the first two rows are no action)
 ```
+
+The propose stage never copies the frame: it walks each built check's set
+where it lies in the frame, one u64 word at a time, and stops at the slot
+high-water mark (no slot past it has held an object, so no check has a
+candidate there). A word with no bit set costs one compare, and each set bit
+costs its row, so the stage is O(candidates) plus S/64 compares per built
+check; the rows and their order are those of a scan of every slot for every
+check. The legend choice copies only the 704.5j set.
+
+A seat can leave between the gather and the batch (a concession at a
+choice). Its departure can end a control effect and hand a pending legend
+back to its owner, so the legend's group key no longer matches the gather.
+The choose stage reads the store controller, which still holds the gather's
+(it follows layer 2 only where SBAs are checked), and for each pending
+legend whose layer-2 controller differs it clears the bit, sets the bit of
+every member of the legend's new group of two or more, then lets the store
+controller follow; the new group is then open and its controller chooses
+(CR 704.5j, 800.4a). A departure also clears the `Priority` frame's quiet
+mark, so the 117.5 loop checks again after it (CR 704.3, 800.4a).
 
 Seat losses (704.5a to 704.5c, 704.6c) become one `SeatLeaves` row in the
 batch. The batch holds `Undesignate`, `SbaChecked`, `ZoneMove` (cause `Destroy`

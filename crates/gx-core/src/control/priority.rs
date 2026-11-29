@@ -246,7 +246,11 @@ pub fn passes_after(passes: u8, live: u8, gone: u8, h: u8, n: usize) -> u8 {
 /// Step 1 of the handler: brings the frame's `live` and pass counter up to
 /// date with seats that left, and clears the loop-done flag so CR 117.5's
 /// loop runs before anyone gets priority after a departure (800.4a; F27);
-/// returns the counter. All three in the one 4-byte `FrameSet`.
+/// returns the counter. All three in the one 4-byte `FrameSet`. The
+/// departure also clears the [`sba::QUIET`](super::sba::QUIET) mark: it
+/// says a pass found nothing in a state the departure has changed (a pass
+/// withdrawn by the departure pops quiet), so the next check must run
+/// (CR 704.3, 800.4a).
 fn departures<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
@@ -262,8 +266,8 @@ fn departures<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let n = cx.seats();
     let p = passes_after(passes, was, gone, h, n);
     let w = cx.read(at + PASSES, 4) as u32;
-    let w =
-        (w & !0xffff & !(u32::from(flag::LOOP_DONE) << 16)) | u32::from(p) | u32::from(live) << 8;
+    let stale = u32::from(flag::LOOP_DONE | super::sba::QUIET) << 16;
+    let w = (w & !0xffff & !stale) | u32::from(p) | u32::from(live) << 8;
     cx.set(at + PASSES, 4, w as u64)?;
     Ok(p)
 }
