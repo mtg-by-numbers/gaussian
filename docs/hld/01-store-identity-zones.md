@@ -261,10 +261,14 @@ library, 10 in hand, 50 in the graveyard. Each count below is per seat, so the
 eight-seat store holds the same case at eight seats. Record costs are measured
 in `tests/store_worst_cases.rs`: a zone move journals 104 B (the slot 72, the
 segment edit 16, the timestamp 16), a draw 120 B (the move and the tally 16), a
-99-card shuffle 3,208 B (32 B a card and 40 B for the generator). An LKI write
-(88 B), a `TriggerPend` row (80 B) and a `Full` mark (24 B) are arithmetic
-until their folds land. The control stack below a mark is its 6S frame bytes in
-248-byte records plus the turn plan: 4,016 B at four seats, 7,976 B at eight.
+99-card shuffle 3,208 B (32 B a card and 40 B for the generator). A `TriggerPend`
+row journals 120 B holding one image and 192 B holding two (the record, its free
+word and trigger record, and 72 B for each image row it takes a reference on);
+the first hold of an image adds 16 B for the free word. A `Full` mark (24 B) is
+arithmetic until its fold lands. The wipe is measured from emitted records, not
+from arithmetic: 36,448 B at four seats and 72,896 B at eight, replacing the earlier
+88 B an LKI write and 80 B a `TriggerPend` row. The control stack below a mark is its 6S frame bytes in
+248-byte records plus the 48-byte turn plan: 4,024 B at four seats, 7,984 B at eight.
 
 <details>
 <summary>Full numbers: byte ledger, 9 rows</summary>
@@ -277,8 +281,8 @@ until their folds land. The control stack below a mark is its 6S frame bytes in
 | look-back matches S/4 | 40 | 160 | 320 | one per pending row |
 | LKI copies S/8 | 20 | 80 | 160 | the wipe's 10 departures, and 10 more for a batch that also moves graveyard cards |
 | `TriggerOrder` frame | | 336 B | 656 B | a u16 index per pending row ([04](04-control-stack.md)) |
-| undo mark buffer | 10,288 B | 45,504 B | 90,624 B | the mass reshuffle: each seat shuffles hand and graveyard into its library and draws seven (60 moves, one shuffle, 7 draws), plus the spell's move and LKI (192 B), the control stack below the mark and four `Full` marks (96 B): 45,456 B and 90,568 B, with the 8-byte cursor rounded up to a line |
-| board wipe under one mark | | 26,768 B | 53,288 B | 10 deaths a seat with LKI writes, 40 `TriggerPend` rows a seat, 5 token ceases a seat and the control stack: under the reshuffle |
+| undo mark buffer | 10,288 B | 45,504 B | 90,624 B | the mass reshuffle: each seat shuffles hand and graveyard into its library and draws seven (60 moves, one shuffle, 7 draws), plus the spell's move and LKI (192 B), the control stack below the mark and four `Full` marks (96 B): 45,464 B and 90,576 B, with the 8-byte cursor rounded up to a line |
+| board wipe under one mark | | 40,472 B | 80,880 B | measured: 10 deaths a seat, 40 `TriggerPend` rows a seat (16 of 120 B, 144 of 192 B at four seats), 5 token ceases a seat: 36,448 B and 72,896 B of records plus the control stack (4,024 B, 7,984 B). Headroom under the reshuffle buffer: 5,024 B at four seats (45,496 B), 9,736 B at eight (90,616 B) |
 | bucket ids | | 128 | 128 | 60 used; the deferred kinds and their extra classes ([D24](00-decisions.md)) |
 
 </details>

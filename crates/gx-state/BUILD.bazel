@@ -18,4 +18,11 @@ rust_library(
 )
 
 # One rust_test per tests/*.rs (tools/build/tests.bzl).
-gx_tests(lib = ":gx_state")
+gx_tests(
+    compile_data = [
+        "src/lib.rs",
+        # tests/store_worst_cases.rs reads the byte ledger from doc 01.
+        "//:store_ledger_doc",
+    ],
+    lib = ":gx_state",
+)
