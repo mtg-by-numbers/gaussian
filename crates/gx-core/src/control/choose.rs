@@ -44,6 +44,8 @@ use super::{
     step,
 };
 use crate::legal::{Sink, arg_of, class, class_of, code};
+use gx_view::chars;
+use gx_view::derive::{Buffer, View, ViewId};
 
 const H: usize = FrameHeader::SIZE;
 const CKIND: usize = offset_of!(FrameChoose, ckind);
@@ -152,8 +154,10 @@ fn picked_slot<G: EmitStore>(g: &mut G, at: usize, i: usize) -> bool {
 }
 
 /// Whether slot `i` is a candidate of `k` for `seat`: in its hand, or a
-/// permanent it controls that is phased in (CR 702.26b).
-fn candidate<G: EmitStore>(g: &mut G, k: u8, seat: u8, i: usize) -> bool {
+/// permanent it controls that is phased in (CR 702.26b). The controller is
+/// layer 2's, from `chars` (`v`, pulled by the caller; D12, CR 613.1b,
+/// REVIEW-main F7).
+fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, k: u8, seat: u8, i: usize) -> bool {
     let r = g.regions();
     let Some(s) = r.slots.get(i) else {
         return false;
@@ -162,16 +166,23 @@ fn candidate<G: EmitStore>(g: &mut G, k: u8, seat: u8, i: usize) -> bool {
         kind::HAND => s.zone == zone::hand(seat as usize),
         kind::PERMANENT => {
             s.zone == zone::battlefield(r.n)
-                && s.controller() == seat
                 && s.status & status::PHASED_OUT == 0
+                && chars::get(v, i).is_some_and(|e| e.controller() == seat)
         }
         _ => false,
     }
 }
 
 /// A candidate not yet picked.
-fn open<G: EmitStore>(g: &mut G, at: usize, k: u8, seat: u8, i: usize) -> bool {
-    candidate(g, k, seat, i) && !picked_slot(g, at, i)
+fn open<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, k: u8, seat: u8, i: usize) -> bool {
+    candidate(g, v, k, seat, i) && !picked_slot(g, at, i)
+}
+
+/// Pulls `chars` for the candidate checks (a refused pull is a derive error).
+fn pull_chars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    cx.pull(ViewId::Chars).map(|_| ())
 }
 
 fn slots<G: EmitStore>(g: &mut G) -> usize {
@@ -179,11 +190,11 @@ fn slots<G: EmitStore>(g: &mut G) -> usize {
 }
 
 /// Whether the seat has anything left to choose.
-fn any_left<G: EmitStore>(g: &mut G, at: usize, k: u8, seat: u8) -> bool {
+fn any_left<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, k: u8, seat: u8) -> bool {
     if k == kind::YES_NO {
         return true;
     }
-    (0..slots(g)).any(|i| open(g, at, k, seat, i))
+    (0..slots(g)).any(|i| open(g, v, at, k, seat, i))
 }
 
 /// The `Choose` frame's handler: the next pick's decision, or the seat is
@@ -199,7 +210,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let picked = byte(cx.g, at + PICKED);
     let max = byte(cx.g, at + MAX);
     let live = cx.live_mask();
-    if has(live, seat) && picked < max && any_left(cx.g, at, ck & 0x0f, seat) {
+    pull_chars(cx)?;
+    let left = {
+        let v = cx.d.view();
+        any_left(cx.g, &v, at, ck & 0x0f, seat)
+    };
+    if has(live, seat) && picked < max && left {
         return Ok(Flow::Decide(Ask {
             seat,
             answerer: seat,
@@ -263,16 +279,19 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let kind = cx.frame(dest).ok_or(StepError::BadFrame(dest))?.kind;
     let mut rows = 0;
+    pull_chars(cx)?;
     for i in 0..slots(cx.g) {
         if !picked_slot(cx.g, at, i) {
             continue;
         }
         let (o, seat) = {
+            let v = cx.d.view();
             let r = cx.g.regions();
             let Some(s) = r.slots.get(i) else { continue };
+            // A permanent's pick is its layer-2 controller's (D12, F7).
             let seat = match k {
                 kind::HAND => hand_seat(s.zone, n),
-                _ => Some(s.controller()),
+                _ => chars::get(&v, i).map(|e| e.controller()),
             };
             let o = ObjRef {
                 slot: i as u16,
@@ -322,12 +341,25 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let at = f.at as usize;
     let max = byte(cx.g, at + MAX);
+    let k = byte(cx.g, at + CKIND) & 0x0f;
+    pull_chars(cx)?;
     match class_of(action) {
-        class::DONE => return cx.set(at + PICKED, 1, max as u64),
+        // `DONE` is legal only once `min` picks are made or nothing is left
+        // to pick, as `enumerate` lists it (CR 514.1, 103.5; REVIEW-main F12).
+        class::DONE => {
+            let picked = byte(cx.g, at + PICKED);
+            let left = {
+                let v = cx.d.view();
+                any_left(cx.g, &v, at, k, d.seat)
+            };
+            if picked < byte(cx.g, at + MIN) && left && k != kind::YES_NO {
+                return Err(StepError::OutOfRange);
+            }
+            return cx.set(at + PICKED, 1, max as u64);
+        }
         class::CHOOSE => {}
         _ => return Err(StepError::OutOfRange),
     }
-    let k = byte(cx.g, at + CKIND) & 0x0f;
     let x = arg_of(action) as usize;
     if k == kind::YES_NO {
         let bit = 1u16.checked_shl(u32::from(d.seat)).unwrap_or(0);
@@ -335,7 +367,11 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let yes = if x != 0 { bit << 8 } else { 0 };
         cx.set(at + SET, 2, (w | bit | yes) as u64)?;
     } else {
-        if !open(cx.g, at, k, d.seat, x) {
+        let ok = {
+            let v = cx.d.view();
+            open(cx.g, &v, at, k, d.seat, x)
+        };
+        if !ok {
             return Err(StepError::OutOfRange);
         }
         let b = byte(cx.g, at + SET + x / 8);
@@ -352,10 +388,11 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     dk: DecisionKind,
     sink: &mut Sink,
 ) {
-    let g = &mut *cx.g;
-    if dk != DecisionKind::Choose {
+    if dk != DecisionKind::Choose || pull_chars(cx).is_err() {
         return;
     }
+    let v = cx.d.view();
+    let g = &mut *cx.g;
     let at = f.at as usize;
     let k = byte(g, at + CKIND) & 0x0f;
     let seat = byte(g, at + SEAT);
@@ -366,7 +403,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return;
     }
     for i in 0..slots(g) {
-        if open(g, at, k, seat, i) && !sink.push(code(class::CHOOSE, i as u32)) {
+        if open(g, &v, at, k, seat, i) && !sink.push(code(class::CHOOSE, i as u32)) {
             return;
         }
     }

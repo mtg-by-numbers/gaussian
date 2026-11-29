@@ -830,9 +830,25 @@ impl<'w> Exec<'w> {
                     return Ok(None);
                 };
                 let n = g.regions().n;
-                let (inc, zn, owner, ctl) = {
+                let (inc, zn, owner) = {
                     let s = &g.regions().slots[si];
-                    (s.incarnation, s.zone, s.owner() as usize, s.controller())
+                    (s.incarnation, s.zone, s.owner() as usize)
+                };
+                // CR 701.21a: the sacrificing seat must control the permanent,
+                // by layer 2 (`chars`, D12; REVIEW-main F7).
+                let ctl = if op == Opcode::Sacrifice {
+                    self.work
+                        .derive
+                        .pull(&*g, d, gx_view::derive::ViewId::Chars)
+                        .map_err(|e| ExecError::Act {
+                            pc,
+                            err: crate::act::ActError::Trigger(crate::trigger::TrigError::Derive(
+                                e,
+                            )),
+                        })?;
+                    gx_view::chars::get(&d.view(), si).map_or(u8::MAX, |e| e.controller())
+                } else {
+                    0
                 };
                 let (from_ok, to, cause) = match op {
                     // CR 701.8a, 701.21a: only a permanent is destroyed or sacrificed.

@@ -8,12 +8,16 @@
 //!
 //! 0. A triggered ability (CR 603.4): with no compiled routine it resolves
 //!    through `trigger::resolve` (the intervening "if" again, the stub
-//!    effect, `PopStack`); with a routine, a false intervening "if" on
-//!    first entry removes it without effect.
+//!    effect, `PopStack`). A stub effect that waits on a replacement choice
+//!    sets [`flag::PROPOSED`] and keeps the frame; once the `Replace` frame
+//!    finishes, the ability leaves the stack (audit W4B-1, REVIEW-main F3).
+//!    With a routine, a false intervening "if" on first entry removes it
+//!    without effect.
 //! 1. First entry (`flags` bit [`flag::RECHECKED`] clear): every target is
-//!    rechecked (CR 608.2b). Target i goes to register i, or [`DEAD`] when
-//!    illegal. With targets and none legal, the spell is removed without
-//!    effect (608.2b) and the frame pops.
+//!    rechecked (CR 608.2b). Target i goes to register i; an illegal one sets
+//!    bit i of the frame's `dead` mask (a mask, so a live register may hold
+//!    any value, audit W4B-4). With targets and none legal, the spell is
+//!    removed without effect (608.2b) and the frame pops.
 //! 2. The routine runs through `exec` from the frame's pc with the frame's
 //!    registers (608.2c). A dead register makes the op that reads it skip.
 //! 3. A suspension at a replacement choice (07) writes the registers, the
@@ -23,9 +27,10 @@
 //!    W4-7), so `DRAW n` draws the rest; `DEAL_DAMAGE`, one batch with its
 //!    results (07 "Damage"), is done.
 //! 4. At the end: the targets run is released, the spell goes to its
-//!    owner's graveyard (608.2n) or an ability leaves by `PopStack`, the
-//!    frame pops and the active player receives priority (CR 117.3b,
-//!    REVIEW-main F10).
+//!    owner's graveyard (608.2n) or an ability leaves by `PopStack`, both
+//!    through `act` so replacements and triggers see the move (D4,
+//!    REVIEW-main F8; a choice there sets [`flag::LEAVING`]); the frame pops
+//!    and the active player receives priority (CR 117.3b, REVIEW-main F10).
 
 use core::mem::offset_of;
 
@@ -48,10 +53,7 @@ const FLAGS: usize = offset_of!(FrameResolve, flags);
 const REGS: usize = offset_of!(FrameResolve, regs);
 const ITER: usize = offset_of!(FrameResolve, iter);
 const AUX: usize = offset_of!(FrameResolve, aux);
-
-/// The value of a dead register: an illegal target (CR 608.2b). It is an
-/// ObjRef that never resolves, so exec's ops skip it.
-pub const DEAD: u32 = u32::MAX;
+const DEAD: usize = offset_of!(FrameResolve, dead);
 
 /// Ops one resolution may run before it is a stall-like error.
 pub const BUDGET: u32 = 1 << 16;
@@ -60,6 +62,12 @@ pub const BUDGET: u32 = 1 << 16;
 pub mod flag {
     /// Targets were rechecked (CR 608.2b).
     pub const RECHECKED: u8 = 1;
+    /// A stub trigger's effect was proposed and waits in a `Replace` frame:
+    /// on the next entry the ability only leaves the stack (W4B-1).
+    pub const PROPOSED: u8 = 2;
+    /// The leave (graveyard move or `PopStack`) waits in a `Replace` frame:
+    /// on the next entry the frame only pops (F8).
+    pub const LEAVING: u8 = 4;
 }
 
 fn reg_at(i: usize) -> usize {
@@ -73,6 +81,10 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
     let o = ObjRef::from_u32(cx.read(at + OBJ, 4) as u32);
+    let fl = cx.read(at + FLAGS, 1) as u8;
+    if fl & flag::LEAVING != 0 {
+        return done(cx);
+    }
     let (si, routine, ability) = {
         let r = cx.g.regions();
         match gx_state::store::resolve(r.slots, o)
@@ -93,38 +105,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .or_else(|| prog.ability_by_routine(r).map(|a| a.effect))
     });
     let Some(spell) = found else {
-        if ability {
-            // A triggered ability with no compiled routine: its stub effect
-            // runs through the trigger hook, which checks the intervening
-            // "if" again (CR 603.4) and takes it off the stack (608.2n).
-            crate::trigger::resolve::<J, L, G>(cx.g, cx.d, cx.log, &mut cx.env.derive, o)
-                .map_err(|e| super::replace::step_error(e, f))?;
-        }
-        // The object left the stack, or has no routine: nothing to run.
-        cx.pop()?;
-        return to_active(cx).map(|()| Flow::Continue);
+        return stub(cx, f, o, ability, fl);
     };
-    let fl = cx.read(at + FLAGS, 1) as u8;
-    if fl & flag::RECHECKED == 0 {
-        // CR 603.4: a triggered ability's intervening "if" is checked again
-        // on resolution, before its targets (608.2b); false, it is removed
-        // and does nothing.
-        if ability && !si.is_some_and(|si| crate::trigger::still_holds(&*cx.g, &*cx.d, si)) {
-            return finish(cx, o, spell.targets.len().min(8));
-        }
-        let n = spell.targets.len().min(8);
-        let t = cast::targets_of(cx.g, o, n);
-        let mut live = 0;
-        for (i, (spec, v)) in spell.targets.iter().zip(t).enumerate() {
-            let ok = target::legal(cx, spec, v)?;
-            live += usize::from(ok);
-            cx.set(at + reg_at(i), 4, u64::from(if ok { v } else { DEAD }))?;
-        }
-        init_tail(cx, f, spell.regs)?;
-        cx.set(at + FLAGS, 1, u64::from(fl | flag::RECHECKED))?;
-        if n > 0 && live == 0 {
-            return finish(cx, o, n);
-        }
+    if fl & flag::RECHECKED == 0
+        && let Some(flow) = recheck(cx, f, o, si, ability, &spell)?
+    {
+        return Ok(flow);
     }
     let regs = load_regs(cx, at);
     let ctl = cx.read(at + CTL, 1) as u8;
@@ -136,8 +122,14 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .copied()
             .unwrap_or(0);
     let mut ctx = Context::seats(ctl, active);
+    // `ctx.source`: a spell's own object; an ability's source (CR 113.7a,
+    // 608.2h; REVIEW-main F13), whose departure the ops see as a stale ref.
+    let source = si
+        .filter(|_| ability)
+        .and_then(|si| cx.g.regions().slots.get(si).map(|s| s.stack_source))
+        .unwrap_or(o.to_u32());
     if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::Source as usize) {
-        *s = o.to_u32();
+        *s = source;
     }
     // `ctx.x`: the X announced at 601.2b (CR 107.3a), kept on the object.
     let x = si.and_then(|si| cx.g.regions().slots.get(si).map(|s| s.cast_x));
@@ -168,7 +160,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, BUDGET);
     let (regs, last, iter, aux) = (ex.regs, ex.pc.saturating_sub(1), ex.iter, ex.aux);
     match r {
-        Ok(_) => finish(cx, o, spell.targets.len().min(8)),
+        Ok(_) => finish(cx, f, o, spell.targets.len().min(8)),
         Err(ExecError::Suspended { pc, .. }) => {
             suspend(cx, f, &regs, pc, [u64::from(iter), u64::from(aux)])
         }
@@ -184,7 +176,48 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// The frame's registers, a dead one ([`DEAD`]) marked dead.
+/// First entry (CR 603.4, 608.2b): a triggered ability's intervening "if"
+/// again, then every target rechecked into the registers and the `dead`
+/// mask. `Some` when the object leaves without effect.
+fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    si: Option<usize>,
+    ability: bool,
+    spell: &gx_prog::spell::Spell<'_>,
+) -> Result<Option<Flow>, StepError> {
+    let at = f.at as usize;
+    let fl = cx.read(at + FLAGS, 1) as u8;
+    // CR 603.4: a triggered ability's intervening "if" is checked again
+    // on resolution, before its targets (608.2b); false, it is removed
+    // and does nothing.
+    if ability && !si.is_some_and(|si| crate::trigger::still_holds(&*cx.g, &*cx.d, si)) {
+        return finish(cx, f, o, spell.targets.len().min(8)).map(Some);
+    }
+    let n = spell.targets.len().min(8);
+    let t = cast::targets_of(cx.g, o, n);
+    let (mut live, mut dead) = (0, 0u8);
+    for (i, (spec, v)) in spell.targets.iter().zip(t).enumerate() {
+        let ok = target::legal(cx, spec, v)?;
+        live += usize::from(ok);
+        dead |= u8::from(!ok) << i;
+        if ok {
+            cx.set(at + reg_at(i), 4, u64::from(v))?;
+        }
+    }
+    if dead != 0 {
+        cx.set(at + DEAD, 1, u64::from(dead))?;
+    }
+    init_tail(cx, f, spell.regs)?;
+    cx.set(at + FLAGS, 1, u64::from(fl | flag::RECHECKED))?;
+    if n > 0 && live == 0 {
+        return finish(cx, f, o, n).map(Some);
+    }
+    Ok(None)
+}
+
+/// The frame's registers and its `dead` mask.
 fn load_regs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
@@ -192,11 +225,60 @@ fn load_regs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut regs = Regs::ZERO;
     for (i, r) in regs.r.iter_mut().enumerate() {
         *r = cx.read(at + reg_at(i), 4) as u32;
-        if *r == DEAD {
-            regs.dead |= 1 << i;
-        }
     }
+    regs.dead = cx.read(at + DEAD, 1) as u8;
     regs
+}
+
+/// A triggered ability with no compiled routine: its stub effect runs
+/// through `trigger::resolve`, which checks the intervening "if" again
+/// (CR 603.4) and takes it off the stack (608.2n). A stub effect that waits
+/// on a replacement choice keeps this frame under the `Replace` frame
+/// ([`flag::PROPOSED`]); the next entry only takes the ability off the
+/// stack (W4B-1, F3). An object with no routine and no ability just pops.
+fn stub<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    ability: bool,
+    fl: u8,
+) -> Result<Flow, StepError> {
+    use crate::trigger::Resolved;
+    if fl & flag::PROPOSED != 0 {
+        return finish(cx, f, o, 0);
+    }
+    if !ability {
+        return done(cx);
+    }
+    let r = crate::trigger::resolve::<J, L, G>(cx.g, cx.d, cx.log, &mut cx.env.derive, o)
+        .map_err(|e| super::replace::step_error(e, f))?;
+    match r {
+        Resolved::Done | Resolved::Removed => done(cx),
+        Resolved::Suspended => mark(cx, f, flag::PROPOSED),
+        Resolved::Leaving => mark(cx, f, flag::LEAVING),
+    }
+}
+
+/// Sets `bit` in the frame's flags; the frame stays under the `Replace`
+/// frame until it finishes.
+fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    bit: u8,
+) -> Result<Flow, StepError> {
+    let at = f.at as usize + FLAGS;
+    let fl = cx.read(at, 1) as u8;
+    cx.set(at, 1, u64::from(fl | bit))?;
+    Ok(Flow::Continue)
+}
+
+/// The frame pops and the active player receives priority (117.3b).
+fn done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<Flow, StepError> {
+    cx.pop()?;
+    to_active(cx)?;
+    Ok(Flow::Continue)
 }
 
 /// A suspension (07): writes the registers, `iter` and `aux` into the frame
@@ -212,13 +294,16 @@ fn suspend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     [iter, aux]: [u64; 2],
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
-    for (i, v) in regs.r.iter().enumerate() {
-        let v = if regs.dead & (1 << i) != 0 { DEAD } else { *v };
+    for (i, &v) in regs.r.iter().enumerate() {
         if cx.read(at + reg_at(i), 4) as u32 != v {
             cx.set(at + reg_at(i), 4, u64::from(v))?;
         }
     }
-    for (off, w, v) in [(ITER, 2, iter), (AUX, 4, aux)] {
+    for (off, w, v) in [
+        (DEAD, 1, u64::from(regs.dead)),
+        (ITER, 2, iter),
+        (AUX, 4, aux),
+    ] {
         if cx.read(at + off, w) != v {
             cx.set(at + off, w, v)?;
         }
@@ -230,10 +315,12 @@ fn suspend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// 608.2n: releases the targets run, moves a spell to its owner's
-/// graveyard (an ability leaves by `PopStack`), pops the frame and gives
-/// the active player priority (117.3b).
+/// graveyard (an ability leaves by `PopStack`) through `act` (D4, F8), pops
+/// the frame and gives the active player priority (117.3b). A leave that
+/// waits on a replacement choice sets [`flag::LEAVING`] and keeps the frame.
 fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
     o: ObjRef,
     n: usize,
 ) -> Result<Flow, StepError> {
@@ -251,20 +338,19 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.emit_with(&ev, &[])?;
     }
     if live {
-        let b = cx.batch()?;
         let ev = if ability {
-            Event::new(K::PopStack, b)
+            Event::new(K::PopStack, 0)
                 .with_a(o.to_u32())
                 .with_cause(Cause::Resolve as u8)
         } else {
             let to = zone::graveyard(owner as usize);
-            Event::zone_move(b, o.to_u32(), pack_dest(to, Pos::Top), Cause::Resolve)
+            Event::zone_move(0, o.to_u32(), pack_dest(to, Pos::Top), Cause::Resolve)
         };
-        cx.emit_with(&ev, &[])?;
+        if super::step::propose_one(cx, f.at, ev)? == super::step::Proposed::Suspended {
+            return mark(cx, f, flag::LEAVING);
+        }
     }
-    cx.pop()?;
-    to_active(cx)?;
-    Ok(Flow::Continue)
+    done(cx)
 }
 
 /// CR 117.3b: after a resolution the active player (or the next live seat,

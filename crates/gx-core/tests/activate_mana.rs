@@ -424,3 +424,26 @@ fn the_activation_list_walks_the_battlefield_in_slot_order() {
     assert_eq!(armed.disarm(), 0);
     assert!(checked > 0, "some activation was listed");
 }
+
+/// CR 702.26b (REVIEW-main F9): a phased-out permanent is treated as though
+/// it does not exist, so its mana ability is neither listed nor
+/// activatable; phased in again, it is.
+#[test]
+fn activate_refuses_a_phased_out_source() {
+    let (mut w, stones) = world_with(STONE);
+    let armed = gx_alloc::check::arm();
+    let d = w.until_action();
+    let seat = d.seat;
+    let stone = stones[seat as usize];
+    w.g.slots[stone.slot as usize].status |= status::PHASED_OUT;
+    let out = w.with(|cx| gx_core::control::activate::activatable(cx, seat, stone.slot, 0, false));
+    let listed = {
+        let mut s = gx_core::legal::Sink::nth(0);
+        w.with(|cx| gx_core::control::activate::list(cx, seat, class::MANA, &mut s));
+        s.count()
+    };
+    w.g.slots[stone.slot as usize].status &= !status::PHASED_OUT;
+    let back = w.with(|cx| gx_core::control::activate::activatable(cx, seat, stone.slot, 0, false));
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!((out, listed, back), (false, 0, true));
+}
