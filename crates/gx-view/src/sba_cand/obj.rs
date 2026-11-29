@@ -1,0 +1,25 @@
+/// CR 704.5d: a token in a zone other than the battlefield.
+pub const TOKEN_GONE: usize = 0;
+/// CR 704.5e: a copy of a card outside the stack (not built).
+pub const COPY_GONE: usize = 1;
+/// CR 704.5f: a creature with toughness 0 or less.
+pub const TOUGHNESS: usize = 2;
+/// CR 704.5g: a creature with lethal damage marked.
+pub const LETHAL: usize = 3;
+/// CR 704.5h: a creature dealt damage by a deathtouch source.
+pub const DEATHTOUCH: usize = 4;
+/// CR 704.5i: a planeswalker with 0 loyalty.
+pub const LOYALTY: usize = 5;
+/// CR 704.5j: two or more legendary permanents of one name and controller.
+pub const LEGEND: usize = 6;
+/// CR 704.5m: an Aura attached illegally or to nothing.
+pub const AURA: usize = 8;
+/// CR 704.5n: an Equipment or Fortification attached illegally.
+pub const EQUIPMENT: usize = 9;
+/// CR 704.5p: a battle, a creature or a non-attachment attached to something.
+pub const UNATTACHABLE: usize = 10;
+/// CR 704.5q: +1/+1 and -1/-1 counters on one permanent.
+pub const COUNTERS: usize = 11;
+/// CR 704.6d, 903.9a: a commander put into a graveyard or exile since
+/// the last check (its owner's pending-return bit is set).
+pub const COMMANDER_RETURN: usize = 21;

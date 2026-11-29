@@ -1,0 +1,9 @@
+/// Creature.
+pub const CREATURE: u16 = 1 << 3;
+/// Planeswalker.
+pub const PLANESWALKER: u16 = 1 << 11;
+/// Every permanent card type: artifact, battle, creature, enchantment,
+/// land, planeswalker (CR 110.4).
+pub const PERMANENT: u16 = 1 | 1 << 1 | 1 << 3 | 1 << 5 | 1 << 8 | 1 << 11;
+/// Legendary, in the signature's supertype byte.
+pub const LEGENDARY: u8 = 1 << 1;

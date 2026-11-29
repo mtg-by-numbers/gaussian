@@ -216,33 +216,7 @@ pub fn recompute<G: Source + ?Sized>(g: &G) -> SeatSets {
 
 /// Object SBA check indexes: the slot set and summary bit of each, in 09's
 /// order ("Data": 704.5d first, 704.6e and 704.6f sharing the last).
-pub mod obj {
-    /// CR 704.5d: a token in a zone other than the battlefield.
-    pub const TOKEN_GONE: usize = 0;
-    /// CR 704.5e: a copy of a card outside the stack (not built).
-    pub const COPY_GONE: usize = 1;
-    /// CR 704.5f: a creature with toughness 0 or less.
-    pub const TOUGHNESS: usize = 2;
-    /// CR 704.5g: a creature with lethal damage marked.
-    pub const LETHAL: usize = 3;
-    /// CR 704.5h: a creature dealt damage by a deathtouch source.
-    pub const DEATHTOUCH: usize = 4;
-    /// CR 704.5i: a planeswalker with 0 loyalty.
-    pub const LOYALTY: usize = 5;
-    /// CR 704.5j: two or more legendary permanents of one name and controller.
-    pub const LEGEND: usize = 6;
-    /// CR 704.5m: an Aura attached illegally or to nothing.
-    pub const AURA: usize = 8;
-    /// CR 704.5n: an Equipment or Fortification attached illegally.
-    pub const EQUIPMENT: usize = 9;
-    /// CR 704.5p: a battle, a creature or a non-attachment attached to something.
-    pub const UNATTACHABLE: usize = 10;
-    /// CR 704.5q: +1/+1 and -1/-1 counters on one permanent.
-    pub const COUNTERS: usize = 11;
-    /// CR 704.6d, 903.9a: a commander put into a graveyard or exile since
-    /// the last check (its owner's pending-return bit is set).
-    pub const COMMANDER_RETURN: usize = 21;
-}
+pub mod obj;
 
 /// The object checks built today, a bit per [`obj`] index.
 pub const OBJ_BUILT: u32 = 1 << obj::TOKEN_GONE
@@ -259,27 +233,10 @@ pub const OBJ_BUILT: u32 = 1 << obj::TOKEN_GONE
 
 /// Object counter kinds the checks read. The program owns counter kinds and
 /// has no table yet, so these ids are provisional (handoff, doc conflicts).
-pub mod counter {
-    /// +1/+1 (CR 122.1a).
-    pub const PLUS_ONE: u8 = 1;
-    /// -1/-1 (CR 122.1a).
-    pub const MINUS_ONE: u8 = 2;
-    /// Loyalty (CR 306.5b).
-    pub const LOYALTY: u8 = 3;
-}
+pub mod counter;
 
 /// Card-type bits of `chars::types` (02-signature order).
-pub mod ty {
-    /// Creature.
-    pub const CREATURE: u16 = 1 << 3;
-    /// Planeswalker.
-    pub const PLANESWALKER: u16 = 1 << 11;
-    /// Every permanent card type: artifact, battle, creature, enchantment,
-    /// land, planeswalker (CR 110.4).
-    pub const PERMANENT: u16 = 1 | 1 << 1 | 1 << 3 | 1 << 5 | 1 << 8 | 1 << 11;
-    /// Legendary, in the signature's supertype byte.
-    pub const LEGENDARY: u8 = 1 << 1;
-}
+pub mod ty;
 
 /// Slot facets the object checks read (09 "Read-sets and write-sets"); the
 /// `chars` fields come through the view dependency.
