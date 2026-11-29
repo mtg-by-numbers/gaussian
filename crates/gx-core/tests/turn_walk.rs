@@ -490,6 +490,10 @@ fn entering_mid_turn_resumes_the_plan_at_that_step() {
         r.turn_plan.active = 1;
         r.seat_fields[2] = 1;
         r.seat_fields[3] = 1;
+        // Live seats need life, or the first SBA check ends the game (704.5a).
+        for seat in r.seats.iter_mut() {
+            seat.life = 20;
+        }
     }
     let armed = gx_alloc::check::arm();
     {
@@ -538,6 +542,10 @@ fn entering_gives_priority_to_the_named_holder_and_checks_the_active_seat() {
         r.turn_plan.active = 1;
         r.turn_plan.cursor = id::MAIN1;
         r.seat_fields[2] = 0;
+        // Live seats need life, or the first SBA check ends the game (704.5a).
+        for seat in r.seats.iter_mut() {
+            seat.life = 20;
+        }
     }
     let armed = gx_alloc::check::arm();
     {

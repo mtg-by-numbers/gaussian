@@ -1,0 +1,32 @@
+# Two players at 0 life lose together: every state-based action of one
+# check is performed at once, as one event.
+scenario two-seats-lose-in-one-batch
+cites 704.3 704.5a
+source cr-rule 704.3
+seats 4
+
+[setup]
+card p1 library "Forest" x 5
+card p2 library "Forest" x 5
+card p3 library "Forest" x 5
+card p4 library "Forest" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op SET_LIFE p2 0
+p1 op SET_LIFE p3 -2
+
+[expect]
+alive p2
+alive p3
+
+[actions]
+p1 pass
+
+[expect]
+lost p2
+lost p3
+alive p1
+alive p4
+events SeatLeaves 1

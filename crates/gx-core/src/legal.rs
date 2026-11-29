@@ -217,6 +217,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         FrameKind::Priority => priority::enumerate(cx, posing, kind, sink),
         FrameKind::Choose => choose::enumerate(cx, posing, kind, sink),
         FrameKind::Replace => replace::enumerate(cx, posing, kind, sink),
+        FrameKind::Sba => crate::control::sba::enumerate(cx, posing, kind, sink),
         _ => {}
     }
 }

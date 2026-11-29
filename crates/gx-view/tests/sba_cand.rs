@@ -244,18 +244,17 @@ fn rollback_leaves_sba_cand_correct() {
 }
 
 /// A pull with nothing written since the last does no work: one stamp
-/// compare, no refresh, no view generation bump. A write that meets no input
-/// (a tap) does none either; a life change re-tests exactly one seat, and
-/// the refresh takes its dirty bits.
+/// compare, no refresh, no view generation bump. A tap changes `chars`
+/// (its status bits), which the object checks read, so it refreshes and
+/// re-tests the slots, never a seat; a life change re-tests exactly one seat
+/// (and the slots), and the refresh takes its dirty bits.
 #[test]
 fn no_work_when_nothing_is_dirty() {
     let (mut g, mut d) = game(3);
     let armed = gx_alloc::check::arm();
     let first = derive::pull(&*g, &mut *d, &NoProgram, &mut *sc4(), ViewId::SbaCand).unwrap();
-    assert!(
-        matches!(first, Pull::Refreshed { views, entries: 4 } if views == ViewId::SbaCand.bit())
-    );
-    let gen0 = derive::view_generation(&*d, ViewId::SbaCand);
+    let slots = n4::S as u32;
+    assert!(matches!(first, Pull::Refreshed { views, .. } if views & ViewId::SbaCand.bit() != 0));
     for _ in 0..100 {
         assert_eq!(
             derive::pull(&*g, &mut *d, &NoProgram, &mut *sc4(), ViewId::SbaCand),
@@ -264,12 +263,15 @@ fn no_work_when_nothing_is_dirty() {
     }
     let bf = g.zone_slots(zone::battlefield(N))[0];
     let o = g.obj(bf).unwrap().to_u32();
+    let summary = sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4())
+        .unwrap()
+        .summary();
     assert!(em::<NoJournal>(&mut g, &mut d, Event::tap(0, o)));
-    assert_eq!(
-        derive::pull(&*g, &mut *d, &NoProgram, &mut *sc4(), ViewId::SbaCand),
-        Ok(Pull::Fresh)
-    );
-    assert_eq!(derive::view_generation(&*d, ViewId::SbaCand), gen0);
+    let p = derive::pull(&*g, &mut *d, &NoProgram, &mut *sc4(), ViewId::SbaCand).unwrap();
+    assert!(matches!(p, Pull::Refreshed { .. }), "{p:?}");
+    let after = sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4()).unwrap();
+    assert_eq!(after.summary(), summary, "a tap needs no action");
+    let gen0 = derive::view_generation(&*d, ViewId::SbaCand);
 
     assert!(em::<NoJournal>(
         &mut g,
@@ -278,8 +280,11 @@ fn no_work_when_nothing_is_dirty() {
     ));
     assert_eq!(d.regions().dirty_seat(2) & facet::LIFE, facet::LIFE);
     let p = derive::pull(&*g, &mut *d, &NoProgram, &mut *sc4(), ViewId::SbaCand).unwrap();
-    assert!(matches!(p, Pull::Refreshed { entries: 1, .. }));
-    assert_eq!(derive::view_generation(&*d, ViewId::SbaCand), gen0 + 1);
+    assert!(
+        matches!(p, Pull::Refreshed { entries, .. } if entries == 1 + slots),
+        "{p:?}"
+    );
+    assert!(derive::view_generation(&*d, ViewId::SbaCand) > gen0);
     // Taken: only the facets the view reads. LIFE_TALLY stays for its readers.
     let left = d.regions().dirty_seat(2);
     assert_eq!(left & sba_cand::SEAT_INPUTS, 0);

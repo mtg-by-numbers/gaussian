@@ -122,11 +122,29 @@ pub fn before_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     trigger_hook(cx)
 }
 
-/// Hook into the `Sba` frame (09 "Flow"): stub, no SBA is checked yet.
+/// Hook into the `Sba` frame (09 "Flow", CR 117.5, 704.3): with the
+/// `Priority` frame on top, gather; when an SBA check has candidates, push
+/// the `Sba` frame and clear the loop-done flag, so CR 117.5's loop runs
+/// again once the pass pops. After a pass that performed nothing (the
+/// frame's `sba::QUIET` mark) the mark is cleared and the trigger hook runs.
 fn sba_hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    _cx: &mut Ctx<'_, '_, J, L, G, C>,
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<Option<Flow>, StepError> {
-    Ok(None)
+    use super::sba;
+    let Some(top) = cx.top().filter(|t| t.kind == FrameKind::Priority) else {
+        return Ok(None);
+    };
+    let at = top.at as usize + FLAGS;
+    let fl = cx.read(at, 1) as u8;
+    if fl & sba::QUIET != 0 {
+        cx.set(at, 1, (fl & !sba::QUIET) as u64)?;
+        return Ok(None);
+    }
+    if !sba::check(cx)? {
+        return Ok(None);
+    }
+    cx.set(at, 1, (fl & !flag::LOOP_DONE) as u64)?;
+    Ok(Some(Flow::Continue))
 }
 
 /// Hook into the `TriggerOrder` frame (08): stub, no trigger is pending yet.

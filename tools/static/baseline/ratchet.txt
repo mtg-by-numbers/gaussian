@@ -31,7 +31,6 @@ machete	gx-search	crates/gx-search/Cargo.toml	gx-core
 machete	gx-search	crates/gx-search/Cargo.toml	gx-infer
 machete	gx-server	crates/gx-server/Cargo.toml	gx-alloc
 machete	gx-server	crates/gx-server/Cargo.toml	gx-core
-machete	gx-view	crates/gx-view/Cargo.toml	gx-prog
 panic:indexing_slicing	gx-core	crates/gx-core/src/control/mod.rs	FrameKind::from_u8
 panic:indexing_slicing	gx-core	crates/gx-core/src/exec.rs	Context::seats
 panic:indexing_slicing	gx-core	crates/gx-core/src/exec.rs	Exec::flush

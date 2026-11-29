@@ -172,8 +172,9 @@ pub const SPECS: [Spec; COUNT] = [
     Spec {
         id: ViewId::SbaCand,
         name: "sba_cand",
-        deps: 0,
-        slot_inputs: 0,
+        // The object checks read `chars` (09 "Read-sets and write-sets").
+        deps: ViewId::Ce.bit() | ViewId::Chars.bit(),
+        slot_inputs: crate::sba_cand::SLOT_INPUTS,
         seat_inputs: crate::sba_cand::SEAT_INPUTS,
         built: true,
     },
@@ -240,6 +241,9 @@ pub struct Facts<'a> {
     pub left: u8,
     /// The active seat (13-seat-header byte 2).
     pub active: u8,
+    /// The format row (13-seat-header byte 6, `gx-prog::format`), set by
+    /// `GameSetup` before any check reads it.
+    pub format: u8,
     /// The slots (01): `ce`, `chars` and `repl_index` sources.
     pub slots: &'a [Slot],
     /// The `ce` records (06).
@@ -394,6 +398,8 @@ impl<'a> PullCx<'a> {
 const LEFT_AT: usize = 4;
 /// Header byte of the active seat (13-seat-header.toml).
 const ACTIVE_AT: usize = 2;
+/// 13-seat-header: `format`, the row of `gx-prog::format`.
+const FORMAT_AT: usize = 6;
 
 macro_rules! layout {
     ($m:ident, $sc:ident) => {
@@ -405,6 +411,7 @@ macro_rules! layout {
                     cmd_damage: self.cmd_damage.as_flattened(),
                     left: self.header.seat_fields[LEFT_AT],
                     active: self.header.seat_fields[ACTIVE_AT],
+                    format: self.header.seat_fields[FORMAT_AT],
                     slots: &self.slots,
                     ce: &self.ce,
                     ce_free: &self.ce_free,
