@@ -37,6 +37,10 @@ class Readers(unittest.TestCase):
         run = a.census_run("census: sole Layout::saga\t3\ncensus: family filtered target\t2\nnoise\n")
         self.assertEqual(run["sole"], [["Layout::saga", 3]])
         self.assertEqual(run["families"], [["filtered target", 2]])
+        # The floors file has no top rows: the run's printed ones fill them.
+        c = a.census("cards\t10\nlowered\t4\ncompiled\t2\n",
+                     a.census_run("census: top Ability::Static\t5\n"))
+        self.assertEqual(c["top"], [["Ability::Static", 5]])
 
     def test_report_severity_with_a_note(self):
         m = a.report("| Field | Value |\n|---|---|\n| Filed | 2026-11-29 10:00 UTC |\n\n"

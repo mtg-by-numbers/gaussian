@@ -317,7 +317,8 @@ through and not kept. What the engine cannot run yet refuses the card with an
 `engine:` kind named for the missing op or frame stage (`engine:FOR_EACH_OBJ`,
 `engine:activated targets`, `engine:cost sacrifice`); the census in
 `crates/gx-compile/tests/census.rs` counts them and pins the lowered and
-compiled counts in `census.counts`, which may only rise.
+compiled counts as floors in `census.counts`: a count may rise with no edit to
+the file, a fall fails, and the top refusing kinds are printed, never pinned.
 
 **Filters in routines** (decision of 2026-11-29, wave 6 gaps). An op's
 `filter` operand is an immediate: the index in the routine's constant pool

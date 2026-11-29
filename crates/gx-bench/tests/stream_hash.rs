@@ -1,9 +1,22 @@
-//! The event stream and the store are byte-identical across the w-perf3b
-//! changes (P5 (a) control-only emit, P6 `act` with no listener, P10 the
-//! undo record, P12 trigger placement): long driven games at four and eight
-//! seats hash every `Full` log row in order and the store's blob at fixed
-//! points, and the hashes are pinned to the values the tree gave before
-//! those changes (03 "Event batches", D4, D6, D7; CR 117.3, 603.3b).
+//! The event stream is byte-identical across the w-perf3b changes (P5 (a)
+//! control-only emit, P6 `act` with no listener, P10 the undo record, P12
+//! trigger placement), and the store needs no pinned number to prove it
+//! (03 "Event batches", D4, D6, D7; CR 117.3, 603.3b).
+//!
+//! Two kinds of check, so that two concurrent changes never edit one number:
+//!
+//! - **The row stream is pinned** in `stream_hash.pins` (one line per drive:
+//!   name, row count, row hash). Long driven games at four and eight seats
+//!   hash every `Full` log row in order. A layout or schema change moves no
+//!   row, so it never touches the file; an intended change to the event
+//!   stream is re-pinned with `GX_STREAM_PIN=1 cargo test -p gx-bench --test
+//!   stream_hash` (it rewrites the file from this run; give the reason in the
+//!   commit message, and on a merge conflict regenerate instead of merging).
+//! - **The store is checked by equality, not by a number.** Two runs of one
+//!   stream end at one store hash; a replay of the answer journal (the
+//!   decision indices the first run recorded) on a fresh start reaches the
+//!   same rows, row hash and store hash; a search probe undone under its mark
+//!   leaves the store byte-equal to the start (D6; CR 734.1).
 
 gx_alloc::install!();
 
@@ -85,14 +98,28 @@ macro_rules! drive {
             }
 
             /// `transition`'s walk under `Full`: (rows, row hash, blob hash).
-            pub fn walk(steps: u32) -> (u64, u64, u64) {
+            /// Each answer is index 0, or the next of `journal` when given
+            /// (a replay); a live run appends the indices it took to `out`.
+            pub fn walk(
+                steps: u32,
+                journal: Option<&[u16]>,
+                out: &mut Vec<u16>,
+            ) -> (u64, u64, u64) {
                 let (mut w, mut d) = World::started().expect("start");
                 let mut buf = vec![0u8; <St as StoreCodec>::BYTES];
                 let mut log = HashLog::new();
                 let mut bh = SEED;
                 let armed = gx_alloc::check::arm();
                 for k in 0..steps {
-                    match apply_full(&mut w, &mut log, &d, 0).expect("apply") {
+                    let i = match journal {
+                        Some(j) => match j.get(k as usize) {
+                            Some(&i) => i,
+                            None => break,
+                        },
+                        None => 0,
+                    };
+                    out.push(i);
+                    match apply_full(&mut w, &mut log, &d, i).expect("apply") {
                         Outcome::Decision(next) => d = next,
                         _ => break,
                     }
@@ -106,7 +133,9 @@ macro_rules! drive {
             }
 
             /// `search_mark`'s loop: each action probed under an `Undo`
-            /// mark, its decision hashed, the store hashed after rollback.
+            /// mark and its decision hashed; the store after the rollback
+            /// must equal the store before the mark (the hash returned is
+            /// of the decisions only, so no layout byte reaches it).
             pub fn search(probes: u32) -> u64 {
                 let (mut w, mut d) = World::at_cast().expect("at cast");
                 let mut buf = vec![0u8; <St as StoreCodec>::BYTES];
@@ -115,16 +144,21 @@ macro_rules! drive {
                 let armed = gx_alloc::check::arm();
                 for k in 0..probes {
                     let i = (k % u32::from(d.count.max(1))) as u16;
+                    let start = blob(&w, &mut buf, SEED);
                     let m = open_mark::<Undo, (), St>(&mut *w.g, &()).expect("mark");
                     if let Ok(Outcome::Decision(p)) = w.apply::<Undo>(&d, i) {
                         h = fnv(h, &[p.kind as u8, p.seat, p.answerer]);
                         h = fnv(h, &p.count.to_le_bytes());
                     }
                     // A blob is refused while a mark is open (12): the
-                    // probe's store is hashed through its decision only.
+                    // probe's store is compared after the rollback.
                     rollback::<Undo, (), St>(&mut w.g, &mut w.d, &mut (), m, &mut keeps, &[])
                         .expect("rollback");
-                    h = blob(&w, &mut buf, h);
+                    assert_eq!(
+                        blob(&w, &mut buf, SEED),
+                        start,
+                        "probe {k}: the undone store is not the start"
+                    );
                     match w.step::<Undo>().expect("re-pose") {
                         Outcome::Decision(n) => d = n,
                         _ => break,
@@ -141,8 +175,13 @@ macro_rules! drive {
                 h
             }
 
-            /// `trigger_wipe4`'s board, wiped and placed under `Full`.
-            pub fn wipe(watchers: usize) -> (u64, u64, u64) {
+            /// `trigger_wipe4`'s board, wiped and placed under `Full`; the
+            /// answers are as in `walk`.
+            pub fn wipe(
+                watchers: usize,
+                journal: Option<&[u16]>,
+                out: &mut Vec<u16>,
+            ) -> (u64, u64, u64) {
                 let mut w = World::blank(N as u8, 1).expect("blank");
                 let mut ev = [Event::ZERO; 10 * N];
                 let mut at = ev.iter_mut();
@@ -192,7 +231,11 @@ macro_rules! drive {
                 };
                 let mut bh = SEED;
                 while let Ok(Outcome::Decision(d)) = o {
-                    let i = (asked % u64::from(d.count.max(1))) as u16;
+                    let i = match journal {
+                        Some(j) => j.get(asked as usize).copied().unwrap_or(0),
+                        None => (asked % u64::from(d.count.max(1))) as u16,
+                    };
+                    out.push(i);
                     o = apply_full(&mut w, &mut log, &d, i);
                     asked += 1;
                     bh = blob(&w, &mut buf, bh);
@@ -208,70 +251,103 @@ macro_rules! drive {
 drive!(n4);
 drive!(n8);
 
-/// Pinned before the w-perf3b changes; `GX_PRINT_HASHES=1` prints them.
-// Re-pinned once: the seat record gained `lands_played` (CR 305.2), which
-// moved store bytes. The row counts and the log row hashes (the first two
-// numbers of each triple) did not move, so the event stream is unchanged;
-// only the store hashes (the third number, and the search hashes) changed.
-// Re-pinned a second time, again with rows and row hashes unchanged: the
-// blob header now carries the pinned rules edition 2026-11-06 (it carried
-// the older one), and the combat header's attackers flag now lasts until the
-// next beginning of combat (CR 508.8).
-// Re-pinned a third time, rows and row hashes unchanged: the slot record's
-// reserve gave 4 bytes to the attach chain (`attach_head`, `attach_next`;
-// CR 701.3), which moved the blob's slot schema.
-// Re-pinned a fourth time (#286, tokens, copy effects and face folds): only
-// the wipe hashes (`WIPE4`, `WIPE8`) moved; the row counts, the log row
-// hashes and the walk and search hashes did not. The cause is read, not
-// rebuilt at the older commit: a `chars` entry's copy value is now non-zero in
-// the last-known-information records the wipe makes.
-// Re-pinned a fifth time, rows and row hashes unchanged: the store header's
-// reserve gave 2 bytes to the slot high-water mark (01 "Slot high-water
-// mark"), which moved the blob's header schema and every store's bytes.
-// Re-pinned a sixth time (REVIEW-main-c078104 F6, F7): one row fewer per
-// cleanup, which no longer writes the batch counter into its frame before
-// its 514.3a check (the SBA pass reports what it performed instead); the
-// turn plan's reserve byte became `step_no`, moving every store hash.
-// Re-pinned a seventh time, rows and row hashes unchanged (REVIEW-main-c078104
-// F33): the blob hash now covers the header's fields before it (magic,
-// schema, level, seats, CR edition, card table length, object count), so
-// every blob hash moved.
-// Re-pinned a sixth time (REVIEW-main-c078104 F19), rows and row hashes
-// unchanged: `TurnBegin` now zeroes every seat's this-turn tallies and the
-// attacked-seats masks, so the store bytes after the first turn differ.
-const WALK4: (u64, u64, u64) = (34780, 13006669334575297011, 17581908746949825346);
-const WALK8: (u64, u64, u64) = (27486, 13862572861210411206, 8311047839423080560);
-const SEARCH4: u64 = 6380130603794488453;
-const SEARCH8: u64 = 4776673257720901025;
-// Moved by REVIEW-main-c078104 F14 (D17): a placed trigger's `PushAbility`
-// now precedes its `TriggerPut`, which names the new stack object, and the
-// object holds the pending row's LKI rows until `PopStack`; the row count is
-// unchanged.
-const WIPE4: (u64, u64, u64) = (601295422194, 1827569325496035206, 12263517755840114702);
-const WIPE8: (u64, u64, u64) = (1202590844386, 15856522026090138815, 155990505465089679);
+const PINS: &str = include_str!("stream_hash.pins");
 
-fn check<T: PartialEq + core::fmt::Debug>(name: &str, got: T, want: T) {
-    if std::env::var_os("GX_PRINT_HASHES").is_some() {
-        println!("{name} = {got:?}");
+const HEADER: &str = "\
+# Row-stream pins of tests/stream_hash.rs: name, rows, row hash (one drive per line).\n\
+# A layout or schema change never edits this file. Re-pin after an intended change to\n\
+# the event stream with `GX_STREAM_PIN=1 cargo test -p gx-bench --test stream_hash`,\n\
+# give the reason in the commit message, and on a merge conflict regenerate, not merge.\n";
+
+/// Serialises the rewrite of the pins file by tests of one process.
+static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn pinned(name: &str) -> Option<(u64, u64)> {
+    PINS.lines().find_map(|l| {
+        let mut w = l.split('\t');
+        (w.next() == Some(name))
+            .then(|| Some((w.next()?.parse().ok()?, w.next()?.parse().ok()?)))?
+    })
+}
+
+/// Checks (rows, row hash) of drive `name` against `stream_hash.pins`, or,
+/// under `GX_STREAM_PIN`, writes them there.
+fn pin(name: &str, rows: u64, hash: u64) {
+    if std::env::var_os("GX_STREAM_PIN").is_none() {
+        assert_eq!(
+            pinned(name),
+            Some((rows, hash)),
+            "{name}: the event stream moved (rows, row hash); if intended, re-pin with \
+             GX_STREAM_PIN=1 cargo test -p gx-bench --test stream_hash"
+        );
         return;
     }
-    assert_eq!(got, want, "{name}: the event stream or the store moved");
+    let _g = WRITE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/stream_hash.pins");
+    let now = std::fs::read_to_string(&path).unwrap_or_default();
+    let mut lines: Vec<String> = now
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty() && l.split('\t').next() != Some(name))
+        .map(String::from)
+        .collect();
+    lines.push(format!("{name}\t{rows}\t{hash}"));
+    lines.sort();
+    let mut text = String::from(HEADER);
+    for l in lines {
+        text.push_str(&l);
+        text.push('\n');
+    }
+    std::fs::write(path, text).expect("write the pins");
+}
+
+type Run<'a> = &'a dyn Fn(Option<&[u16]>, &mut Vec<u16>) -> (u64, u64, u64);
+
+/// Two runs of one stream end at one (rows, row hash, store hash); the
+/// journal of the first answers the second, a replay from a fresh start, and
+/// reaches the same triple. No number is pinned for the store.
+fn equal_runs(name: &str, run: Run) -> (u64, u64, u64) {
+    let cap = || Vec::with_capacity(1 << 16);
+    let mut journal = cap();
+    let first = run(None, &mut journal);
+    assert_eq!(
+        run(None, &mut cap()),
+        first,
+        "{name}: two runs of one stream differ"
+    );
+    assert_eq!(
+        run(Some(&journal), &mut cap()),
+        first,
+        "{name}: the replay left the recording"
+    );
+    first
 }
 
 #[test]
 fn a_long_walk_streams_the_same_rows_and_store() {
-    check("WALK4", n4::walk(4000), WALK4);
-    check("WALK8", n8::walk(4000), WALK8);
+    let (rows, hash, _) = equal_runs("walk4", &|j, o| n4::walk(4000, j, o));
+    pin("walk4", rows, hash);
+    let (rows, hash, _) = equal_runs("walk8", &|j, o| n8::walk(4000, j, o));
+    pin("walk8", rows, hash);
 }
 
 #[test]
 fn search_probes_restore_the_same_store() {
-    check("SEARCH4", n4::search(200), SEARCH4);
-    check("SEARCH8", n8::search(200), SEARCH8);
+    // Each probe asserts the undone store equals its start; the decisions
+    // are pinned (no layout byte reaches them) and equal across two runs.
+    let (a, b) = (n4::search(200), n4::search(200));
+    assert_eq!(a, b, "search4: two runs differ");
+    pin("search4", 200, a);
+    let (a, b) = (n8::search(200), n8::search(200));
+    assert_eq!(a, b, "search8: two runs differ");
+    pin("search8", 200, a);
 }
 
 #[test]
 fn a_wipe_places_the_same_triggers() {
-    check("WIPE4", n4::wipe(4), WIPE4);
-    check("WIPE8", n8::wipe(4), WIPE8);
+    let (rows, hash, _) = equal_runs("wipe4", &|j, o| n4::wipe(4, j, o));
+    pin("wipe4", rows, hash);
+    let (rows, hash, _) = equal_runs("wipe8", &|j, o| n8::wipe(4, j, o));
+    pin("wipe8", rows, hash);
 }

@@ -1,0 +1,10 @@
+# Row-stream pins of tests/stream_hash.rs: name, rows, row hash (one drive per line).
+# A layout or schema change never edits this file. Re-pin after an intended change to
+# the event stream with `GX_STREAM_PIN=1 cargo test -p gx-bench --test stream_hash`,
+# give the reason in the commit message, and on a merge conflict regenerate, not merge.
+search4	200	16372175604904303573
+search8	200	14874221420141896857
+walk4	34780	13006669334575297011
+walk8	27486	13862572861210411206
+wipe4	601295422194	1827569325496035206
+wipe8	1202590844386	15856522026090138815

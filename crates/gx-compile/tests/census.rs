@@ -1,12 +1,14 @@
-//! The pipeline census as a ratchet: every Commander-legal pool card of the
+//! The pipeline census as floors: every Commander-legal pool card of the
 //! pinned release is lowered (`gx-front::lower`) and compiled
 //! (`gx-compile::layout`); a card the front end refuses counts under its
 //! missing kinds, one it lowers but the compiler or the engine cannot take
-//! under the compile refusal (`engine:` or `compile:` kinds). The counts
-//! and the top refusing kinds are pinned in `census.counts` (counts and
-//! kind names only): the lowered and compiled counts may only rise, and a
-//! change to either or to the top rows fails until the file is re-pinned
-//! with `GX_CENSUS_PIN=1`. Skips, saying so, when the release is absent.
+//! under the compile refusal (`engine:` or `compile:` kinds). `census.counts`
+//! holds three floors (cards, lowered, compiled), nothing else: a count may
+//! rise with no edit to the file, and a fall below its floor fails. The top
+//! refusing kinds are printed, never pinned, so two branches that each lower
+//! more cards never edit the same number. The orchestrator raises the floors
+//! once per batch with `GX_CENSUS_PIN=1` (rewrites the file from this run).
+//! Skips, saying so, when the release is absent.
 
 gx_alloc::install!();
 
@@ -27,12 +29,9 @@ fn pinned(key: &str) -> Option<usize> {
     })
 }
 
-fn render(cards: usize, lowered: usize, compiled: usize, c: &Census) -> String {
-    let mut s = format!("cards\t{cards}\nlowered\t{lowered}\ncompiled\t{compiled}\n");
-    for (name, n) in c.top(TOP) {
-        s.push_str(&format!("top\t{name}\t{n}\n"));
-    }
-    s
+/// The floors file's text for these counts.
+fn render(cards: usize, lowered: usize, compiled: usize) -> String {
+    format!("cards\t{cards}\nlowered\t{lowered}\ncompiled\t{compiled}\n")
 }
 
 /// The newest family a compiled card needs (counts only, not pinned).
@@ -144,8 +143,11 @@ fn census_ratchet() {
     for (f, n) in &families {
         println!("census: family {f}\t{n}");
     }
-    let now = render(front.cards, front.lowerable, compiled, &c);
+    let now = render(front.cards, front.lowerable, compiled);
     print!("census:\n{now}");
+    for (name, n) in c.top(TOP) {
+        println!("census: top {name}\t{n}");
+    }
     let mut sole: Vec<_> = front.sole.iter().collect();
     sole.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
     for (k, n) in sole.into_iter().take(TOP) {
@@ -163,17 +165,13 @@ fn census_ratchet() {
         std::fs::write(path, &now).expect("write the pin");
         return;
     }
-    let (lo, co) = (
-        pinned("lowered").unwrap_or(0),
-        pinned("compiled").unwrap_or(0),
-    );
+    let floor = |k| pinned(k).unwrap_or(0);
+    let (ca, lo, co) = (floor("cards"), floor("lowered"), floor("compiled"));
     assert!(
-        front.lowerable >= lo && compiled >= co,
-        "the census fell: lowered {} (pin {lo}), compiled {compiled} (pin {co})",
+        front.cards >= ca && front.lowerable >= lo && compiled >= co,
+        "the census fell: cards {} (floor {ca}), lowered {} (floor {lo}), compiled {compiled} \
+         (floor {co})",
+        front.cards,
         front.lowerable
-    );
-    assert_eq!(
-        now, PINNED,
-        "the census moved: re-pin with GX_CENSUS_PIN=1 (counts may only rise)"
     );
 }

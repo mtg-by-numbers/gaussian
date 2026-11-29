@@ -799,6 +799,7 @@ such a change is detected with high probability, not with certainty.
 - Every event of one batch carries the same batch id; the batch's look-back probes all run before its first fold, and its after-write probes after its last.
 - `Scratch` holds no staged row, match or LKI copy when `step()` returns a decision; a staged batch at a decision is in a `Replace` frame.
 - Replaying a `Full` journal from its starting blob gives the same event rows and chain hash.
+- The store is never pinned by a number: `gx-bench`'s `stream_hash` test checks that two runs of one stream and a replay of its answer journal end at one store hash, and that a probe undone under its mark leaves the store byte-equal to the start. Only the row count and row hash are pinned, in `tests/stream_hash.pins`, regenerated with `GX_STREAM_PIN=1`; a layout or schema change never edits it.
 - No `HashMap`, no float, no wall clock, no address-dependent order anywhere in `gx-state`, `gx-core` or `gx-view`; padding bytes of the store are zero, so two equal games have equal bytes.
 - Iteration that can reach an event is in slot order, seat order from the active player (CR 101.4), or timestamp order.
 
