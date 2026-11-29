@@ -156,7 +156,9 @@ record is 40 bytes and keeps 8-byte alignment.
 A typical card (one face, two abilities, two filters of one clause, three
 routines of 12 ops) is about 620 B, so a 4-seat game of four 100-card
 Commander decks with about 350 distinct cards links to about 220 KB, plus the
-name table (about 30,000 names, about 600 KB, shared by every game). The program
+name table (about 30,000 names, about 600 KB). The name table holds every Oracle
+name of one pinned card-data release, sorted; a name's id is its sorted index, so
+every program linked from that release shares the table and its ids. The program
 does not depend on the seat count; only the store does.
 
 The **signature** is 128 bits in `chars`, one for every slot (D9). Its
@@ -335,7 +337,7 @@ operand is mode 0 with value 0, so `Op::ZERO` is `RET`.
 | `obj` | register, context slot | an object or a seat; ObjRefs never sit in an immediate |
 | `pc` | immediate | an op index within the routine |
 | `routine`, `filter`, `card`, `effect`, `subtype` | immediate | a program table id |
-| `zone` | immediate | zone (bits 0 to 7) and position code (bits 8 to 15: 0 top, 1 bottom, 2 shuffled in) |
+| `zone` | immediate | zone kind code (bits 0 to 7, in [02-signature](#data)'s zone order: library 0, hand 1, battlefield 2, graveyard 3, stack 4, exile 5, command 6), never a store zone number: exec resolves it to the owner's zone of that kind (CR 400.3), so a routine is seat-count free; position code (bits 8 to 15: 0 top, 1 bottom, 2 shuffled in) |
 | `cause`, `counter`, `designation`, `step`, `prop`, `choice`, `index` | immediate | a code from the event payload tables of [03](03-events-journal.md) or a program table |
 | `key` | immediate | a trigger's bucket key: event kind (bits 0 to 6), `once` (bit 7), qualifier row (bits 8 to 15) |
 
@@ -527,6 +529,13 @@ emits an event may suspend, because `act` can push a `Replace` frame
   register skips.
 - Ops that move cards to a zone always use the owner's zone (CR 400.3), so
   `MOVE` needs no seat; `PUT_ONTO_BATTLEFIELD` names the controller.
+- `MOVE_COUNTERS` moves every counter of its kind, as one event batch. A move of
+  N counters compiles to `REMOVE_COUNTERS` and `ADD_COUNTERS` of N between
+  `BATCH_OPEN` and `BATCH_CLOSE`, after a test that both halves are possible
+  (CR 122.5).
+- Each draw is its own event batch (CR 121.2), so `DRAW`, and a `MOVE` that
+  shuffles into a library, never sit inside `BATCH_OPEN`; batches do not nest
+  ([03](03-events-journal.md)).
 
 **Names folded into the catalogue.** One word per concept (D13): these names
 appear elsewhere and mean a catalogue op.
@@ -780,7 +789,7 @@ hand-written and its `Effect` and `TargetFilter` trees are walked at run time.
 - **chars field**: one named output of the layer walk (`CHARS_TYPES`, `CHARS_CONTROLLER`, ...); a bit of a 16-bit field mask carried with the slot's view generation, not a store facet (D12).
 - **register**: a 4-byte value slot of a routine in its frame, typed at compile time; the only way an ObjRef reaches an op.
 - **link**: the build step that selects a game's card definitions, templates and tables into one program.
-- **name table**: every Oracle card name with a 32-bit id, shared by all programs (CR 201.4).
+- **name table**: every Oracle card name of one pinned card-data release, sorted, with its sorted index as a 32-bit id; shared by every program linked from that release (CR 201.4).
 - **opcode**: an op's first byte, naming its row in the op table; frozen and append-only.
 - **operand slot**: what one of an op's three operands may hold (`dst`, `val`, `obj`, `pc`, a table id); the op table fixes it per opcode.
 - **operand mode**: the 2 bits per operand saying where its value comes from: register, immediate, constant or context slot.

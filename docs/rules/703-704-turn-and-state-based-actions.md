@@ -45,7 +45,7 @@ and repeats until a pass performs nothing. Mechanism:
 | 704.4 | Ignored during resolution | `gx-core::control::sba` never pushed mid-routine | `frame` | follows |
 | 704.5 | The list of state-based actions | `gx-view::sba_cand` SBA checks | `view` | follows |
 | 704.5a | 0 or less life: loses | `gx-view::sba_cand` seat SBA check on `LIFE` | `check` | follows |
-| 704.5b | Drew from an empty library: loses | `gx-view::sba_cand` seat SBA check on `DRAW_TALLY` | `check` | follows |
+| 704.5b | Drew from an empty library: loses | `gx-view::sba_cand` seat SBA check on `SEAT_STATUS` (the drew-from-empty flag) | `check` | follows |
 | 704.5c | Ten or more poison: loses | `gx-view::sba_cand` seat SBA check on `SEAT_COUNTERS` | `check` | follows |
 | 704.5d | Token off the battlefield ceases to exist | `gx-view::sba_cand` object SBA check on `ZONE` | `check` | follows |
 | 704.5e | Copy off the stack or battlefield ceases to exist | `gx-view::sba_cand` object SBA check on `ZONE` | `check` | follows |

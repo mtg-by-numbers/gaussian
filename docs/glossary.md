@@ -44,12 +44,13 @@ flowchart LR
 | **face table** | A card definition's rows of characteristics, one per face or alternative frame. | | [11](hld/11-copy-faces.md) |
 | **face-down profile** | A program row giving the characteristics of a face-down object (CR 708.2). | | [11](hld/11-copy-faces.md) |
 | **keyword template** | A keyword's compiled abilities with parameter slots, shared by every card that has or grants it. | | [02](hld/02-ir-program-filters.md) |
-| **name table** | Every Oracle card name with a 32-bit id, shared by all programs (CR 201.4). | | [02](hld/02-ir-program-filters.md) |
+| **name table** | Every Oracle card name of one pinned card-data release, sorted and deduplicated; a name's 32-bit id is its sorted index, so every program linked from that release shares the table and its ids (CR 201.4). | | [02](hld/02-ir-program-filters.md) |
 | **alias class** | A group of interchangeable names that compare equal (CR 201.3). | | [200](rules/200-213-parts-of-a-card.md) |
 | **type table** | The program table with one row per card type: timing, resolve destination, intrinsic abilities, checks. | | [300](rules/300-310-card-types.md) |
 | **intrinsic ability** | An ability the CR gives a card type or subtype (CR 305.6, 306.5b, 310.4b), compiled into every face of that type. | | [300](rules/300-310-card-types.md) |
 | **inherent triggered ability** | A sourceless triggered ability the rules attach to a designation or counter (monarch, initiative, rad), stored once in the program. | | [723](rules/723-729-control-designations-subgames.md) |
-| **format table** | The `gx-prog::format` rows: starting life, deck size, singleton, commander damage threshold, mulligan and draw rules. | | [13](hld/13-multiplayer.md) |
+| **format table** | The `gx-prog::format` rows, one per format (Commander, Brawl, Legacy, Vintage, Pauper, Modern, Pioneer, Standard): deck size, copies, sideboard, starting life, hand, commander rules, commander damage threshold, mulligan and draw rules, seat range. Free-for-All and two-player are columns, not rows. | a row per seat count | [15](hld/15-everything-in.md) |
+| **deck facts** | The per-card record deck checks read (`gx-prog::card::DeckFacts`, one per card definition at the same `CardId`): name id, colour identity, mana produced, basic land types, legality word, kinds, pairing kind. | the card definition | [15](hld/15-everything-in.md) |
 | **zone mask** | An ability's set of zones it functions in (CR 113.6), including a keyword's or cast permission's zone. | zone gate | [113](rules/113-abilities.md) |
 | **pairing kind** | The partner variant a card definition carries (partner, partner with, background, doctor's companion). | | [702-b](rules/702-b-multiplayer.md) |
 | **linked-ability id** | A compile-time number naming one pair of linked abilities in a card definition (CR 607). | link id | [05](hld/05-cast-resolve.md) |
@@ -176,7 +177,10 @@ flowchart LR
 | **step()** | Runs exec until a decision is needed or the game ends. | a turn step (CR 500), always written in full | [04](hld/04-control-stack.md) |
 | **decision** | A point where a seat must choose; lists the legal actions. | a choice (CR) | [04](hld/04-control-stack.md) |
 | **action** | A seat's answer to a decision: an index into its legal list. | an event; a keyword action (CR 701) | [04](hld/04-control-stack.md) |
-| **legal list** | The current decision's actions, in `Scratch` with a tag. | | [04](hld/04-control-stack.md) |
+| **legal list** | The current decision's actions in canonical legal order, in `Scratch` with a 16-byte tag. | | [04](hld/04-control-stack.md) |
+| **action code** | A u32 naming one action: its class in bits 24 to 31, the class's operand in bits 0 to 23 (`legal::class`). | an action index | [04](hld/04-control-stack.md) |
+| **canonical legal order** | A decision's action codes in strictly ascending order; `fill`, `nth` and `check` run one enumerator per posing frame, so they agree. | the blob's canonical order | [04](hld/04-control-stack.md) |
+| **decision tag** | The `CONTROL` facet generation read right after the decision's `SetDecision`; `apply` refuses any other tag as stale. | a view generation | [04](hld/04-control-stack.md) |
 | **transition** | `apply(action)` then `step()` to the next decision. The unit every speed budget counts. | a turn | [04](hld/04-control-stack.md) |
 | **run** | A sequence of action indexes a seat proposes as a shortcut (CR 732.2), applied by `apply_run`. | | [04](hld/04-control-stack.md) |
 | **pass counter** | The `Priority` frame byte counting consecutive passes since the last action (CR 117.4). The only pass state. | a passed mask | [04](hld/04-control-stack.md) |

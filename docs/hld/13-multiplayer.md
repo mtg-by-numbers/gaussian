@@ -61,7 +61,8 @@ flowchart LR
 ```
 
 The format table fixes starting life, deck size, the commander damage
-threshold and the mulligan and first-draw rules. The header holds the left
+threshold and the mulligan and first-draw rules; [15](15-everything-in.md#card-coverage-by-format)
+holds the built table with each value's CR id. The header holds the left
 mask and turn order; the pass counter is the `Priority` frame's (04); `sba` reads the damage matrix for
 CR 704.6c and offers the 903.9a return.
 
@@ -157,7 +158,8 @@ leave(mask):
 combat flag; when the recipient is a player and the source, or a component
 of a merged source, carries the `cmdr` marker, the fold adds the
 amount to `cmd_damage[victim][index]` (saturating at 255). `sba_cand` marks
-the victim; `Sba` checks `cmd_damage >= format.threshold`.
+the victim; `Sba` checks `cmd_damage` against the format row's commander
+damage threshold (21 for Commander, none for Brawl, CR 903.12h).
 
 **Commander tax** (CR 903.8): `cost` adds `2 x cmd_casts[k]` generic mana
 when the spell is cast from the command zone; `CastCommitted` with cause
@@ -311,10 +313,10 @@ says only that damage is not assigned).
 - **pass counter**: the `Priority` frame's count of seats that passed priority in succession (CR 117.4); any action resets it.
 - **pending-return bit**: one bit per commander in the seat's `cmdr_flags`, the CR 903.9a edge: set when the commander is put into a graveyard or exile, cleared by `Undesignate` (designation `CMDR_RETURN`) when the `Sba` pass offers the return.
 - **commander index**: 0 or 1, a seat's commander (two with partner); indexes the damage matrix and the tax.
-- **format table**: the `gx-prog::format` row that fixes starting life, deck size, singleton, commander damage threshold and the multiplayer mulligan and draw rules.
+- **format table**: the `gx-prog::format` rows, one per format, that fix starting life, deck size, singleton, commander damage threshold and the multiplayer mulligan and draw rules.
 
 ## Module map additions
 
 | Crate | Module | Owns | Mechanisms |
 |---|---|---|---|
-| `gx-prog` | `format` | format rows (Commander, Brawl, Free-for-All, two-player) and deck checks (CR 903.5, 903.12) | `table`, `check` |
+| `gx-prog` | `format` | format rows (Commander, Brawl, Legacy, Vintage, Pauper, Modern, Pioneer, Standard; Free-for-All and two-player are columns of each row) and deck checks (CR 903.5, 903.12) | `table`, `check` |

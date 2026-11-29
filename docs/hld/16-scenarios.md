@@ -182,7 +182,7 @@ scenarios/
 | `status` | `follows`, `partial`, `not-impl`, `n/a` or `deferred` |
 | `home` | the first `gx-crate::module` of the rule-map home, or `none` |
 | `mechanism` | the rule-map mechanism |
-| `pass`, `fail`, `dry` | citing scenarios by outcome |
+| `pass`, `fail`, `dry` | citing scenarios by outcome; `dry` counts `not-impl` runs too |
 | `four_seat` | `yes` (a four-seat pass), `needed` (multiplayer, none yet) or `-` |
 | `cert` | `A`, `B` or `C` from 12's differ; `-` until it lands |
 | `scenarios` | citing scenario paths, comma-separated, or `-` |
@@ -213,12 +213,14 @@ flowchart TD
   A["parse file"] --> B{"static checks"}
   B -->|problems| INV["invalid"]
   B -->|clean| C["engine setup"]
+  C -->|cannot run yet| NI["not-impl"]
   C --> D{"next step"}
   D -->|tape| E["queue result"]
   D -->|action| F["engine apply"]
   D -->|expect| G["engine observe"]
   D -->|none left| K{"any differs?"}
   E --> D
+  F -->|cannot run yet| NI
   F --> H{"over budget?"}
   H -->|yes| FAIL["fail"]
   H -->|no| D
@@ -234,6 +236,11 @@ below `seats`, every handle is bound once in setup before use, every card name i
 well formed, and at least one expectation exists. The runner then also checks the
 layout: the file stem equals the name, and the directory equals the first cited
 id's group. A refused action or setup is a `fail` at its line.
+
+An engine answers a setup, tape or action it cannot run yet with
+`Refusal::NotImpl` and a reason; the run ends there as the fifth outcome,
+`not-impl` (`Outcome::NotImpl`), with the reason at that line. Like `dry` it
+proves nothing: the ledger counts it as `dry`, and `bin/ledger` lists its reasons.
 
 **Ledger derivation**, per id at the pin, in CR order:
 
@@ -289,7 +296,7 @@ implements the trait; today `DryEngine` allocates nothing.
   random source.
 - **One status source.** No rules doc writes a ledger status; the gorge column of
   a rule map is evidence about gorge, never gaussian's status.
-- **Dry proves nothing.** `dry` never contributes to `follows` or `partial`.
+- **Dry proves nothing.** `dry`, `not-impl` included, never contributes to `follows` or `partial`.
 - **Every id has a row.** The ledger has exactly one row per id at the pin; an id
   with no rule-map home is `not-impl` with home `unhomed`, and `check.py` fails it.
 - **Every citation exists.** A scenario citing an id not at the pin is `invalid`,
@@ -306,6 +313,7 @@ implements the trait; today `DryEngine` allocates nothing.
 | The tape runs out, or a result's kind does not match | 705.1, 706.1 | the engine refuses the action; `fail` at that line ([03](03-events-journal.md)) |
 | Two rule maps home one id | none | a ledger problem and a `check.py` failure |
 | An expectation the engine cannot observe yet | none | `Observed::Unknown`; the run is `dry`, never `pass` |
+| A setup line, tape result or action the engine cannot run yet | none | `Refusal::NotImpl`: the run is `not-impl` with the reason at that line, counted as `dry` |
 
 ## Scenarios
 
@@ -358,7 +366,7 @@ show as `dry` against their ids.
 
 - **scenario file**: a `.scn` file under `scenarios/<group>/`, one scenario in the grammar of this page.
 - **handle**: `@name`, a scenario's name for the object a setup statement creates; it holds that ObjRef, so it goes stale when the object moves (CR 400.7).
-- **outcome**: a run's result, one of `pass`, `fail`, `dry` (well formed, not executed) and `invalid` (does not parse or fails a static check).
+- **outcome**: a run's result, one of `pass`, `fail`, `dry` (well formed, not executed), `not-impl` (well formed, stopped at a statement the engine cannot run yet; counted as `dry`) and `invalid` (does not parse or fails a static check).
 - **ledger status**: `follows`, `partial`, `not-impl`, `n/a` or `deferred`, computed per CR id by the ledger derivation.
 - **dry engine**: the `Engine` that executes nothing and observes nothing; its runs are `dry`.
 - **budget**: a scenario's transition cap, the clock-free time limit.

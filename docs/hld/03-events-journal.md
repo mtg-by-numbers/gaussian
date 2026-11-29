@@ -222,7 +222,7 @@ regeneration.
 | 30 | stack | `PushAbility` | seat controller, a new obj (a free slot), b source, c ability ordinal | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `TIMESTAMP`, `ACT_LOG`, `KNOWN`, `CONTROLLER` | activate (602), trigger put (603.3) |
 | 31 | stack | `PopStack` | a ability obj, cause `Resolve` or `Counter` | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `PENDING`, `KNOWN`, `CONTROLLER`, `TIMESTAMP` | an ability leaves the stack; a spell leaves by `ZoneMove` |
 | 32 | stack | `CastCommitted` | a obj, cause cast zone | `CAST_TALLY` | 601.2i, 602.2b; commander tax count (903.8); `CommanderCast`, `BecameTarget` |
-| 33 | choice | `ChoiceMade` | b value, c frame-byte offset of the 4-byte register; clears the pending flag | `CONTROL` | vote (701.38), choose |
+| 33 | choice | `ChoiceMade` | b value, c frame-byte offset of the 4-byte word written (the register; for a choice with no register, the posing frame's header bytes 4 to 8, pc and below, below kept); clears the pending flag | `CONTROL` | vote (701.38), choose |
 | 34 | choice | `SetDecision` | a seat, answerer, decision kind, decision flags (one byte each), b posing frame offset (low 16) and action count (high 16); sets the pending flag | `CONTROL` | the decision `step()` returns ([04](04-control-stack.md)) |
 | 35 | control | `FramePush` | c frame kind (bits 0 to 7), size in 8-byte units (8 to 19), header flags (20 to 23); a payload offset of the body, or `0xFFFFFFFF` for a zero body; b pc | `CONTROL` | none |
 | 36 | control | `FramePop` | none | `CONTROL` | none |
@@ -527,6 +527,9 @@ stateDiagram-v2
   Dirty --> RolledBack: rollback
   RolledBack --> Dirty: restored facets set dirty
 ```
+
+A facet's dirty bits may feed several views; a refresh consumes a bit only when
+every other built view that reads the facet is fresh ([06](06-layers.md#incremental-behaviour)).
 
 Generations only go up within a game (D11), even on rollback: a view entry
 that cached generation 41 must see 42 after a rollback, not 41 again. Each

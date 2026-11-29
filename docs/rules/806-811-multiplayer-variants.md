@@ -1,7 +1,7 @@
 # CR 806 to 811 Multiplayer Variants
 
-Free-for-All (CR 806) is the first multiplayer variant, the default row of
-`gx-prog::format` with attack multiple players and no range of influence.
+Free-for-All (CR 806) is the first multiplayer variant, the multiplayer column
+of every `gx-prog::format` row, with attack multiple players and no range of influence.
 Grand Melee and the team variants (Team vs. Team, Emperor, Two-Headed Giant,
 Alternating Teams) are `deferred` (D23) and land additively through [15](../hld/15-everything-in.md): they
 use the seat record's reserved team field, and the `Turn` frame's shared team
@@ -14,7 +14,7 @@ existing record format. Two-Headed Giant is open for this year. Mechanism:
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
 | 806 | Group title | none | `definition` | none |
-| 806.1 | Players compete as individuals | `gx-prog::format` Free-for-All row | `table` | follows |
+| 806.1 | Players compete as individuals | `gx-prog::format` multiplayer column (Free-for-All) of every row | `table` | follows |
 | 806.2 | Options are fixed before play | `gx-prog::format` row, read once at game start | `table` | follows |
 | 806.2a | Range of influence usually unused; equal if used | `gx-prog::format`: range of influence never set | `table` | follows |
 | 806.2b | Exactly one of attack left, right or multiple | `gx-prog::format`: attack multiple players | `table` | follows |
@@ -48,7 +48,7 @@ xychart-beta
 | Scenario | Proves |
 |---|---|
 | Free-for-All game built from a table with seating given as a random result: replay gives the same seats | 806.3 |
-| Format row for Free-for-All: attack multiple players, no range of influence, no deploy | 806.2a, 806.2b, 806.2c |
+| Any format row's Free-for-All column: attack multiple players, no range of influence, no deploy | 806.2a, 806.2b, 806.2c |
 | Two-Headed Giant: a team at 0 shared life loses together | 810.8, 704.6a |
 
 ## Glossary additions
