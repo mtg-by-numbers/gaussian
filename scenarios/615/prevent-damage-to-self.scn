@@ -21,3 +21,4 @@ p2 op DEAL_DAMAGE @bear @wall 3
 [expect]
 damage @wall 0
 events MarkDamage 0
+events DamageDealt 0

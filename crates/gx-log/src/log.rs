@@ -74,6 +74,10 @@ pub struct FullRing {
     rows: Box<[Row]>,
     tail: u64,
     hash: u64,
+    /// The oldest row the ring holds: the highest `tail - N` ever seen. A
+    /// restore never lowers it, so the slots the rolled-back rows overwrote
+    /// never read as history (W3-5, REVIEW-220 F1).
+    floor: u64,
 }
 
 impl Default for FullRing {
@@ -99,6 +103,21 @@ pub struct Overwritten {
     pub oldest: u64,
 }
 
+/// Why an export was refused.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ExportError {
+    /// The rows were overwritten: the exporter fell more than N rows behind.
+    Overwritten(Overwritten),
+    /// `from` is past the tail: rows that were rolled back, or never
+    /// appended (REVIEW-220 F7).
+    Ahead {
+        /// The first row asked for.
+        from: u64,
+        /// The ring's tail.
+        tail: u64,
+    },
+}
+
 impl FullRing {
     /// An empty ring with the [`SEED`] hash: its one allocation, 16 x N bytes
     /// inside `log.ring`, is made here and never again.
@@ -111,6 +130,7 @@ impl FullRing {
             rows,
             tail: 0,
             hash: SEED,
+            floor: 0,
         }
     }
 
@@ -124,6 +144,7 @@ impl FullRing {
     pub fn append_row(&mut self, row: &Row) {
         self.rows[(self.tail & MASK) as usize] = *row;
         self.tail += 1;
+        self.floor = self.floor.max(self.tail.saturating_sub(RING_ROWS as u64));
         self.hash = step(self.hash, row);
     }
 
@@ -155,7 +176,7 @@ impl FullRing {
 
     /// Rolls back to `mark`: truncates the ring to its tail and restores its
     /// chain hash. A mark older than N rows, or past the tail, is refused and
-    /// changes nothing.
+    /// changes nothing. `oldest` stays where it was.
     pub fn restore(&mut self, mark: FullMark) -> Result<(), FullLogError> {
         self.check(mark)?;
         self.tail = mark.ring_tail;
@@ -173,9 +194,11 @@ impl FullRing {
         self.tail == 0
     }
 
-    /// The oldest row the ring still holds: 0 until the first wrap.
+    /// The oldest row the ring still holds: 0 until the first wrap. It only
+    /// goes up, a restore included; `check` keeps every mark at or above it,
+    /// so `oldest() <= len()` always holds.
     pub fn oldest(&self) -> u64 {
-        self.tail.saturating_sub(RING_ROWS as u64)
+        self.floor
     }
 
     /// The chain hash over every row since the game began, wraps included.
@@ -207,17 +230,23 @@ impl FullRing {
     /// blocking while it is full; returns the new export cursor. Allocates
     /// nothing. Rows the ring has wrapped over are refused: the exporter must
     /// stay within N rows of the tail.
-    pub fn export(&self, from: u64, out: &Ring<Row>) -> Result<u64, Overwritten> {
+    pub fn export(&self, from: u64, out: &Ring<Row>) -> Result<u64, ExportError> {
         if from < self.oldest() {
-            return Err(Overwritten {
+            return Err(ExportError::Overwritten(Overwritten {
                 from,
                 oldest: self.oldest(),
+            }));
+        }
+        if from > self.tail {
+            return Err(ExportError::Ahead {
+                from,
+                tail: self.tail,
             });
         }
         for i in from..self.tail {
             out.push(self.rows[(i & MASK) as usize]);
         }
-        Ok(self.tail.max(from))
+        Ok(self.tail)
     }
 }
 

@@ -161,15 +161,20 @@ fn ring_allocates_once_and_counts_stalls() {
     assert_eq!(armed.disarm(), 0);
 
     // A writer on a full ring blocks until the consumer drains: one stall.
+    // The consumer waits until the writer has counted its stall, so the
+    // count is exactly one (REVIEW-neon F14).
     std::thread::scope(|s| {
         s.spawn(|| ring.push(9));
+        while ring.stalls() == 0 {
+            std::thread::yield_now();
+        }
         let mut got = Vec::new();
         while got.len() < 9 {
             got.push(ring.pop_wait());
         }
         assert_eq!(got, (1..=9).collect::<Vec<u64>>());
     });
-    assert!(ring.stalls() <= 1);
+    assert_eq!(ring.stalls(), 1);
     assert!(ring.is_empty());
 }
 

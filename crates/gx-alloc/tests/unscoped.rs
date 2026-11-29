@@ -32,3 +32,22 @@ fn no_allocation_passes() {
     black_box(a.iter().sum::<u64>());
     assert_eq!(armed.disarm(), 0);
 }
+
+/// REVIEW-neon F13: a nested guard counts its own allocations, and when it
+/// ends the outer guard is still armed and still holds every count.
+#[test]
+fn nested_arm_keeps_the_outer_guard() {
+    let outer = check::arm();
+    let _ = black_box(vec![1u8; 8]);
+    assert_eq!(outer.unscoped(), 1);
+    let inner = check::arm();
+    let _ = black_box(vec![2u8; 8]);
+    assert_eq!(inner.disarm(), 1, "the inner guard counts from zero");
+    assert_eq!(outer.unscoped(), 2, "the outer count keeps both");
+    let _ = black_box(vec![3u8; 8]);
+    assert_eq!(outer.unscoped(), 3, "the outer guard is still armed");
+    assert_eq!(outer.disarm(), 3);
+    let _ = black_box(vec![4u8; 8]);
+    let again = check::arm();
+    assert_eq!(again.disarm(), 0, "disarmed outside every guard");
+}

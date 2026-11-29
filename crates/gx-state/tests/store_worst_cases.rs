@@ -76,12 +76,19 @@ macro_rules! cases {
             pub fn mass_reshuffle() -> usize {
                 let (mut g, mut d) = table();
                 let at_mark = g.clone();
+                // Every slot list is built before arming (REVIEW-220 F8).
+                let froms: Vec<Vec<u16>> = (0..$n as usize)
+                    .map(|s| {
+                        let mut from: Vec<u16> = g.zone_slots(zone::hand(s)).to_vec();
+                        from.extend_from_slice(g.zone_slots(zone::graveyard(s)));
+                        from
+                    })
+                    .collect();
+                let armed = gx_alloc::check::arm();
                 let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
-                for s in 0..$n as usize {
-                    let mut from: Vec<u16> = g.zone_slots(zone::hand(s)).to_vec();
-                    from.extend_from_slice(g.zone_slots(zone::graveyard(s)));
+                for (s, from) in froms.iter().enumerate() {
                     assert_eq!(from.len(), 60);
-                    for slot in from {
+                    for &slot in from {
                         mv(&mut g, &mut d, slot, zone::library(s), Cause::Effect);
                     }
                     let before = g.mark_buffer.head();
@@ -99,6 +106,7 @@ macro_rules! cases {
                 let left = SPELL + undo_control(S) + FULL_MARKS;
                 assert!(g.mark_buffer.free() >= left);
                 rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+                assert_eq!(armed.disarm(), 0, "the worst case allocates nothing");
                 assert!(*g == *at_mark, "rollback is byte-equal");
                 used
             }
@@ -117,15 +125,17 @@ macro_rules! cases {
                     }
                 }
                 let at_mark = g.clone();
-                let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
                 let dying: Vec<u16> = g.zone_slots(field).to_vec();
                 assert_eq!(dying.len(), 10 * $n);
-                for slot in dying {
+                let armed = gx_alloc::check::arm();
+                let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+                for &slot in &dying {
                     let owner = (slot / 99) as usize;
                     mv(&mut g, &mut d, slot, zone::graveyard(owner), Cause::Destroy);
                 }
                 let used = g.mark_buffer.head();
                 rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+                assert_eq!(armed.disarm(), 0, "the worst case allocates nothing");
                 assert!(*g == *at_mark, "rollback is byte-equal");
                 used
             }
@@ -139,6 +149,9 @@ cases!(n8, 8);
 /// The wipe's arithmetic at N seats and S slots (01): the spell, 10 deaths a
 /// seat with their LKI writes (104 + 88 B), 40 `TriggerPend` rows a seat (80 B
 /// each), 5 token ceases a seat, and the control stack below the mark.
+/// The moves are measured from emitted events (`board_wipe`); the LKI and
+/// `TriggerPend` terms are *stated*, not measured, until those folds land
+/// (REVIEW-220 F8): replace them with emitted rows then.
 const fn wipe(n: usize, s: usize) -> usize {
     SPELL + 10 * n * (MOVE + 88) + 40 * n * 80 + 5 * n * MOVE + undo_control(s)
 }

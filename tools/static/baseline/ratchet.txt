@@ -46,7 +46,6 @@ panic:indexing_slicing	gx-core	crates/gx-core/src/control/mod.rs	u16_at
 panic:indexing_slicing	gx-core	crates/gx-core/src/exec.rs	Context::seats
 panic:indexing_slicing	gx-core	crates/gx-core/src/exec.rs	Exec::flush
 panic:indexing_slicing	gx-core	crates/gx-core/src/exec.rs	Exec::set
-panic:indexing_slicing	gx-core	crates/gx-core/src/exec.rs	Exec::shuffle
 panic:indexing_slicing	gx-core	crates/gx-core/src/exec.rs	Exec::step
 panic:indexing_slicing	gx-core	crates/gx-core/src/exec.rs	Exec::val
 panic:indexing_slicing	gx-core	crates/gx-core/src/exec.rs	counters_on

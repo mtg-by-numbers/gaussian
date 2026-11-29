@@ -398,7 +398,7 @@ fn zone_move_classes_split_buckets() {
         bucket::NONE
     );
     // Every bucket id is distinct.
-    let mut seen = [false; 64];
+    let mut seen = [false; bucket::MAX];
     for k in EventKind::ALL {
         for c in 0..ZoneClass::COUNT as u8 {
             let b = bucket::id(k, ZoneClass::from_u8(c).unwrap());

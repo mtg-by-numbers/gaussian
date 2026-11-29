@@ -8,7 +8,9 @@ gx_alloc::install!();
 
 use gx_alloc::check;
 use gx_alloc::pool::Ring;
-use gx_log::log::{FullRing, Overwritten, RING_BYTES, RING_ROWS, Row, SCOPE, SEED, chain};
+use gx_log::log::{
+    ExportError, FullRing, Overwritten, RING_BYTES, RING_ROWS, Row, SCOPE, SEED, chain,
+};
 use gx_state::event::Event;
 use gx_state::journal::{FullLogError, FullMark};
 use gx_state::zone::Cause;
@@ -214,9 +216,51 @@ fn export_allocates_nothing() {
     }
     assert_eq!(
         ring.export(10, &out),
-        Err(Overwritten {
+        Err(ExportError::Overwritten(Overwritten {
             from: 10,
             oldest: 20
+        }))
+    );
+}
+
+/// W3-5, REVIEW-220 F1: a restore after a wrap never lowers `oldest`, so the
+/// slots the rolled-back rows overwrote are not read as history; F7: an
+/// export from past the tail is refused.
+#[test]
+fn restore_after_a_wrap_keeps_the_window() {
+    let _s = serial();
+    let out: Ring<Row> = Ring::new(SCOPE, 16);
+    let mut ring = FullRing::new();
+    for i in 0..N {
+        ring.append(&ev(i));
+    }
+    let m = ring.mark();
+    for i in 0..10 {
+        ring.append(&ev(1_000_000 + i));
+    }
+    assert_eq!(ring.oldest(), 10);
+    ring.restore(m).unwrap();
+    assert_eq!(ring.len(), N);
+    assert_eq!(ring.oldest(), 10, "restore keeps the floor");
+    assert_eq!(ring.row(0), None, "row 0 was overwritten");
+    assert_eq!(ring.event(9), None);
+    assert_eq!(ring.event(10), Some(ev(10)));
+    assert_eq!(ring.rows().count() as u64, N - 10);
+    assert!(ring.rows().all(|r| Event::from_bytes(r).a < 1_000_000));
+    assert_eq!(
+        ring.export(N + 5, &out),
+        Err(ExportError::Ahead {
+            from: N + 5,
+            tail: N
         })
+    );
+    assert!(matches!(
+        ring.export(0, &out),
+        Err(ExportError::Overwritten(_))
+    ));
+    // An inner restore after the wrap does not re-admit an older outer mark.
+    assert!(
+        ring.check(gx_state::journal::FullMark { ring_tail: 5, ..m })
+            .is_err()
     );
 }

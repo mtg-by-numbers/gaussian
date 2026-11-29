@@ -78,3 +78,49 @@ fn emit_full_ring_hash_is_the_chain_of_the_emitted_rows() {
     assert_eq!(ring.hash(), kept);
     assert_eq!(ring.hash(), chain(rows.iter()));
 }
+
+/// REVIEW-220 F6: `rollback::<Full, FullRing, _>` to a mark the ring has
+/// wrapped past is refused before any store byte moves; a mark opened with
+/// no `FULL` record (under `Undo`) is refused under `Full` rather than
+/// leaving rolled-back rows in the log.
+#[test]
+fn full_rollback_past_a_wrap_changes_nothing() {
+    use gx_log::log::RING_ROWS;
+    use gx_state::event::EmitError;
+    use gx_state::journal::{FullLogError, MarkError, Undo};
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut ring = FullRing::new();
+    let bf = zone::battlefield(4);
+    let card = Event::zone_move(0, 0, pack_dest(bf, Pos::Bottom), Cause::Create).with_b(5);
+    let obj = emit::<Full, FullRing, St>(&mut g, &mut d, &mut ring, &card, &[]).unwrap();
+    let m = open_mark::<Full, FullRing, St>(&mut g, &ring).unwrap();
+    emit::<Full, FullRing, St>(&mut g, &mut d, &mut ring, &Event::tap(1, obj.to_u32()), &[])
+        .unwrap();
+    for _ in 0..RING_ROWS {
+        ring.append(&Event::tap(2, obj.to_u32()));
+    }
+    let before = g.clone();
+    let (len, hash) = (ring.len(), ring.hash());
+    let r = rollback::<Full, FullRing, St>(&mut g, &mut d, &mut ring, m, &mut [], &[]);
+    assert!(
+        matches!(
+            r,
+            Err(EmitError::Mark(MarkError::FullLog(
+                FullLogError::Overwritten { .. }
+            )))
+        ),
+        "{r:?}"
+    );
+    assert!(*g == *before, "a refused rollback changes no store byte");
+    assert_eq!((ring.len(), ring.hash()), (len, hash));
+
+    let mut g = Box::new(St::EMPTY);
+    let mut ring = FullRing::new();
+    let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+    let r = rollback::<Full, FullRing, St>(&mut g, &mut d, &mut ring, m, &mut [], &[]);
+    assert!(
+        matches!(r, Err(EmitError::Mark(MarkError::Corrupt(_)))),
+        "{r:?}"
+    );
+}

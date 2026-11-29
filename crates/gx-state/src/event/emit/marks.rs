@@ -350,7 +350,11 @@ pub fn rollback<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         let mut r = g.regions();
         let mut dr = d.regions();
         let full = if J::RECORDS_EVENTS {
-            r.mb.full_mark(h)
+            // A `Full` rollback restores the log too: a mark with no `FULL`
+            // record (opened under another mode, or corrupt) is refused
+            // rather than leaving rolled-back rows in the log (REVIEW-220 F6).
+            let corrupt = EmitError::Mark(MarkError::Corrupt(h.0 >> 8));
+            Some(r.mb.full_mark(h).ok_or(corrupt)?)
         } else {
             None
         };
@@ -361,19 +365,23 @@ pub fn rollback<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
                 .map_err(|e| EmitError::Mark(MarkError::FullLog(e)))?;
         }
         let used_now = r.control.used as usize;
-        let mut mb = *r.mb;
-        let mut t = Restore {
-            r: &mut r,
-            d: &mut dr,
-            facets: 0,
-            frames_hi: 0,
+        // The mark buffer walks its records while the target writes every
+        // other region: split it out in place, no copy of it (REVIEW-220 F3).
+        let mut stub = MarkBuffer::<STUB_BYTES>::ZERO;
+        let (state, nkeep, facets, frames_hi) = {
+            let (mb, mut rest) = split_marks(&mut r, &mut stub);
+            let mut t = Restore {
+                r: &mut rest,
+                d: &mut dr,
+                facets: 0,
+                frames_hi: 0,
+            };
+            let (state, nkeep) = mb
+                .rollback_kept(h, &mut t, keeps, &mut words)
+                .map_err(EmitError::Mark)?;
+            (state, nkeep, t.facets, t.frames_hi)
         };
-        let (state, nkeep) = mb
-            .rollback_kept(h, &mut t, keeps, &mut words)
-            .map_err(EmitError::Mark)?;
-        let (facets, frames_hi) = (t.facets, t.frames_hi);
         let hi = used_now.max(frames_hi).min(r.frames.len());
-        *r.mb = mb;
         // Bytes above the mark's `used` were zero at the mark (control.rs).
         let lo = (state.used as usize).min(hi);
         r.frames[lo..hi].fill(0);
@@ -390,6 +398,69 @@ pub fn rollback<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         .ok_or(EmitError::Mark(MarkError::NoMark))?;
     reemit_keeps::<J, L, G>(g, d, log, kept, &words)?;
     Ok(nkeep)
+}
+
+/// The stand-in mark buffer a restore target holds while the real one is
+/// borrowed by its own walk: the smallest valid buffer.
+const STUB_BYTES: usize = 16;
+
+/// Splits the mark buffer out of `r`: the buffer, and the same regions over
+/// a stand-in buffer (`stub`) that `Restore` never reads.
+fn split_marks<'x, B: ?Sized>(
+    r: &'x mut Regions<'_, B>,
+    stub: &'x mut MarkBuffer<STUB_BYTES>,
+) -> (&'x mut B, Regions<'x, MarkBuffer<STUB_BYTES>>) {
+    let Regions {
+        n,
+        slots,
+        free,
+        order,
+        zones,
+        index,
+        seat_fields,
+        rng,
+        next_ts,
+        batch_next,
+        seats,
+        counter_spill,
+        cmd_damage,
+        counter_free,
+        locked,
+        ce,
+        ce_free,
+        locked_free,
+        history,
+        control,
+        turn_plan,
+        frames,
+        mb,
+    } = r;
+    let rest = Regions {
+        n: *n,
+        slots,
+        free,
+        order,
+        zones,
+        index,
+        seat_fields,
+        rng,
+        next_ts,
+        batch_next,
+        seats,
+        counter_spill,
+        cmd_damage,
+        counter_free,
+        locked,
+        ce,
+        ce_free,
+        locked_free,
+        history,
+        control,
+        turn_plan,
+        frames,
+        mb: stub,
+    };
+    (mb, rest)
 }
 
 /// Re-emits the keep records in order under a mark of their own (an outer
