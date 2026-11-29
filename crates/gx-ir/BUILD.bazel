@@ -1,0 +1,7 @@
+load("@rules_rust//rust:defs.bzl", "rust_library")
+
+rust_library(
+    name = "gx_ir",
+    srcs = glob(["src/**/*.rs"]),
+    visibility = ["//visibility:public"],
+)

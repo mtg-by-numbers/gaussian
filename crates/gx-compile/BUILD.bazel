@@ -1,0 +1,11 @@
+load("@rules_rust//rust:defs.bzl", "rust_library")
+
+rust_library(
+    name = "gx_compile",
+    srcs = glob(["src/**/*.rs"]),
+    deps = [
+        "//crates/gx-ir:gx_ir",
+        "//crates/gx-prog:gx_prog",
+    ],
+    visibility = ["//visibility:public"],
+)

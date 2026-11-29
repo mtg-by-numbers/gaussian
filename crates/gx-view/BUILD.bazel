@@ -1,0 +1,21 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+rust_library(
+    name = "gx_view",
+    srcs = glob(["src/**/*.rs"]),
+    deps = [
+        "//crates/gx-state:gx_state",
+        "//crates/gx-prog:gx_prog",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+rust_test(
+    name = "smoke",
+    srcs = ["tests/smoke.rs"],
+    compile_data = ["src/lib.rs"],
+    deps = [
+        ":gx_view",
+        "//crates/gx-alloc:gx_alloc",
+    ],
+)

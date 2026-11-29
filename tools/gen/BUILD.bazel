@@ -1,0 +1,7 @@
+# The record and event generators (layouts.py, events.py). Each consuming
+# crate runs them through gx_gen (gen.bzl) under Bazel, and through its build.rs
+# (cargo_gen.rs) under Cargo; generated code is never committed.
+exports_files([
+    "layouts.py",
+    "events.py",
+])

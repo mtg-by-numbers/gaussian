@@ -1,0 +1,19 @@
+# Allocation sign-offs: the only scope ids `alloc_scope!` accepts.
+#
+# PROTECTED: a change here needs operator review (.github/CODEOWNERS).
+# Design: docs/hld/14-speed-alloc.md, "LLD / Data".
+#
+# One table per scope id, header on its own line, id quoted:
+#
+#   [scope."search.fork"]
+#   crate = "gx-search"
+#   owner = "operator"
+#   pool = "store-slab"            # store-slab | node-slab | bump-arena | ring | default
+#   max_allocs_per_transition = 1  # report-only in week 1
+#   max_bytes_per_transition = 140000
+#   reason = "one store + derived block per live fork"
+#
+# gx-alloc reads this file at compile time (include_str!): scope ids are numbered
+# in file order, and an id not listed here is a compile error.
+#
+# No scope is signed off yet.

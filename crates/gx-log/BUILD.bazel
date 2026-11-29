@@ -1,0 +1,11 @@
+load("@rules_rust//rust:defs.bzl", "rust_library")
+
+rust_library(
+    name = "gx_log",
+    srcs = glob(["src/**/*.rs"]),
+    deps = [
+        "//crates/gx-core:gx_core",
+        "//crates/gx-alloc:gx_alloc",
+    ],
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,329 @@
+# Store facets: the machine-readable form of 03's store facet list (docs/hld/03-events-journal.md,
+# "Store facets that write-sets name"), with what each holds and its owner doc from the
+# glossary's facet catalogue. At most 64 (D12): a facet set is a u64 and `bit` is the bit.
+# Bits follow 03's listing order; the five reserved facets (deferred groups of 15) come last.
+# tools/spike/spec_check.py fails when this list and 03 differ.
+
+max = 64
+
+[[facet]]
+bit = 0
+name = "ZONE"
+holds = "each slot's zone"
+owner = ["01"]
+reserved = false
+
+[[facet]]
+bit = 1
+name = "INCARNATION"
+holds = "each slot's incarnation"
+owner = ["01"]
+reserved = false
+
+[[facet]]
+bit = 2
+name = "ORDER"
+holds = "each slot's position in its segment"
+owner = ["01"]
+reserved = false
+
+[[facet]]
+bit = 3
+name = "LKI"
+holds = "LKI records"
+owner = ["01"]
+reserved = false
+
+[[facet]]
+bit = 4
+name = "TIMESTAMP"
+holds = "CR 613.7 timestamps"
+owner = ["06"]
+reserved = false
+
+[[facet]]
+bit = 5
+name = "CONTROLLER"
+holds = "the controller events set (not the layer-2 result)"
+owner = ["01"]
+reserved = false
+
+[[facet]]
+bit = 6
+name = "CONTROL_SINCE"
+holds = "the turn an object came under its controller (CR 302.6)"
+owner = ["10"]
+reserved = false
+
+[[facet]]
+bit = 7
+name = "KNOWN"
+holds = "known masks"
+owner = ["01"]
+reserved = false
+
+[[facet]]
+bit = 8
+name = "TAPPED"
+holds = "tapped bits"
+owner = ["01"]
+reserved = false
+
+[[facet]]
+bit = 9
+name = "PHASING"
+holds = "phased-out bits"
+owner = ["01"]
+reserved = false
+
+[[facet]]
+bit = 10
+name = "FACE_DOWN"
+holds = "face-down bits"
+owner = ["11"]
+reserved = false
+
+[[facet]]
+bit = 11
+name = "CHARS_BASE"
+holds = "card, face state, copy value and patches: the `chars` input"
+owner = ["11"]
+reserved = false
+
+[[facet]]
+bit = 12
+name = "COUNTERS"
+holds = "counter cells and the counter spill pool"
+owner = ["01"]
+reserved = false
+
+[[facet]]
+bit = 13
+name = "SEAT_COUNTERS"
+holds = "poison, rad, energy"
+owner = ["13"]
+reserved = false
+
+[[facet]]
+bit = 14
+name = "DAMAGE"
+holds = "marked damage"
+owner = ["01"]
+reserved = false
+
+[[facet]]
+bit = 15
+name = "DEATHTOUCHED"
+holds = "damaged-by-deathtouch flag (CR 704.5h)"
+owner = ["09"]
+reserved = false
+
+[[facet]]
+bit = 16
+name = "ATTACH"
+holds = "what each object is attached to"
+owner = ["01"]
+reserved = false
+
+[[facet]]
+bit = 17
+name = "DESIGNATION"
+holds = "designations on objects and seats"
+owner = ["03"]
+reserved = false
+
+[[facet]]
+bit = 18
+name = "PILE"
+holds = "piles"
+owner = ["11"]
+reserved = false
+
+[[facet]]
+bit = 19
+name = "LIFE"
+holds = "life totals"
+owner = ["13"]
+reserved = false
+
+[[facet]]
+bit = 20
+name = "LIFE_TALLY"
+holds = "this-turn counts: life, draws, casts (and commander casts), the rest"
+owner = ["03"]
+reserved = false
+
+[[facet]]
+bit = 21
+name = "DRAW_TALLY"
+holds = "this-turn counts: life, draws, casts (and commander casts), the rest"
+owner = ["03"]
+reserved = false
+
+[[facet]]
+bit = 22
+name = "CAST_TALLY"
+holds = "this-turn counts: life, draws, casts (and commander casts), the rest"
+owner = ["03"]
+reserved = false
+
+[[facet]]
+bit = 23
+name = "ACT_LOG"
+holds = "activations this turn"
+owner = ["05"]
+reserved = false
+
+[[facet]]
+bit = 24
+name = "TALLY"
+holds = "this-turn counts: life, draws, casts (and commander casts), the rest"
+owner = ["03"]
+reserved = false
+
+[[facet]]
+bit = 25
+name = "HISTORY"
+holds = "notifications and per-object history (attacked, stored dice)"
+owner = ["03"]
+reserved = false
+
+[[facet]]
+bit = 26
+name = "POOL"
+holds = "mana pools"
+owner = ["05"]
+reserved = false
+
+[[facet]]
+bit = 27
+name = "STACK"
+holds = "stack objects: routine, modes, targets"
+owner = ["05"]
+reserved = false
+
+[[facet]]
+bit = 28
+name = "CONTROL"
+holds = "the control stack and the current decision"
+owner = ["04"]
+reserved = false
+
+[[facet]]
+bit = 29
+name = "TURN"
+holds = "turn number, active seat, step"
+owner = ["04"]
+reserved = false
+
+[[facet]]
+bit = 30
+name = "TURN_PLAN"
+holds = "the turn plan"
+owner = ["04"]
+reserved = false
+
+[[facet]]
+bit = 31
+name = "COMBAT"
+holds = "the combat header, combatant rows, attacking and blocking bits"
+owner = ["10"]
+reserved = false
+
+[[facet]]
+bit = 32
+name = "CE"
+holds = "CeRecords and locked sets"
+owner = ["06"]
+reserved = false
+
+[[facet]]
+bit = 33
+name = "SHIELDS"
+holds = "shields"
+owner = ["07"]
+reserved = false
+
+[[facet]]
+bit = 34
+name = "DELAYED"
+holds = "delayed records"
+owner = ["08"]
+reserved = false
+
+[[facet]]
+bit = 35
+name = "PENDING"
+holds = "the pending area and trigger records"
+owner = ["08"]
+reserved = false
+
+[[facet]]
+bit = 36
+name = "LINK"
+holds = "linked-ability records"
+owner = ["05"]
+reserved = false
+
+[[facet]]
+bit = 37
+name = "RNG"
+holds = "the random source's position"
+owner = ["03"]
+reserved = false
+
+[[facet]]
+bit = 38
+name = "SEAT_STATUS"
+holds = "in, left, lost, won per seat"
+owner = ["13"]
+reserved = false
+
+[[facet]]
+bit = 39
+name = "CMDR_DAMAGE"
+holds = "the commander damage matrix"
+owner = ["13"]
+reserved = false
+
+[[facet]]
+bit = 40
+name = "GAME"
+holds = "game over and restart"
+owner = ["04"]
+reserved = false
+
+[[facet]]
+bit = 41
+name = "OWNER"
+holds = "each slot's owner; the signature's owner byte reads it (reserved writer `OwnerChange`)"
+owner = ["01", "15"]
+reserved = true
+
+[[facet]]
+bit = 42
+name = "STICKERS"
+holds = "the sticker pool (reserved)"
+owner = ["15"]
+reserved = true
+
+[[facet]]
+bit = 43
+name = "TEAM"
+holds = "the seat reserve's team, range and modifier bytes and the header's options (reserved)"
+owner = ["15"]
+reserved = true
+
+[[facet]]
+bit = 44
+name = "MARKERS"
+holds = "the header's turn markers and removal mask (reserved)"
+owner = ["15"]
+reserved = true
+
+[[facet]]
+bit = 45
+name = "NEST"
+holds = "the header's nest depth and the `Subgame` frame's result (reserved)"
+owner = ["15"]
+reserved = true

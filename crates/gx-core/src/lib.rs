@@ -1,0 +1,19 @@
+//! `gx-core`: the op interpreter, the control stack's frames and act.
+//!
+//! Design: [04-control-stack.md](../../../docs/hld/04-control-stack.md); crate graph and module map in [00-overview](../../../docs/hld/00-overview.md#module-map).
+//!
+//! Core crate: `no_std` and never links `alloc` (14-speed-alloc, invariants).
+
+#![no_std]
+#![forbid(unsafe_code)]
+
+pub mod act;
+pub mod control;
+pub mod cost;
+pub mod exec;
+pub mod legal;
+pub mod mana;
+pub mod replace;
+pub mod target;
+pub mod trigger;
+pub mod verify;

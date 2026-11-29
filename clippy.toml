@@ -1,0 +1,16 @@
+# Workspace clippy config. Design: docs/hld/14-speed-alloc.md ("Hash maps",
+# "Invariants and verify") and docs/hld/03-events-journal.md (no HashMap, no
+# wall clock, no address-dependent order in the core crates).
+
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "iteration order can reach an event; index by slot, seat or kind (14-speed-alloc)" },
+    { path = "std::collections::HashSet", reason = "iteration order can reach an event; use a bitset indexed by slot, seat or kind (14-speed-alloc)" },
+    { path = "std::collections::hash_map::RandomState", reason = "ambient randomness; randomness comes from a ChanceSource (03-events-journal)" },
+]
+
+disallowed-methods = [
+    { path = "std::time::Instant::now", reason = "no wall clock; speed is counted in instructions (14-speed-alloc)" },
+    { path = "std::time::SystemTime::now", reason = "no wall clock in rules state (03-events-journal)" },
+    { path = "std::collections::hash_map::RandomState::new", reason = "ambient randomness; use a ChanceSource (03-events-journal)" },
+    { path = "std::thread::sleep", reason = "no wall-clock waits; block on a ring or a channel" },
+]

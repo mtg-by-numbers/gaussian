@@ -1,0 +1,19 @@
+exports_files([
+    "Cargo.toml",
+    "Cargo.lock",
+    "clippy.toml",
+    "rustfmt.toml",
+])
+
+# The specs tools/gen reads (tools/gen/gen.bzl).
+filegroup(
+    name = "layout_specs",
+    srcs = glob(["docs/hld/layouts/*.toml"]),
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "event_specs",
+    srcs = glob(["docs/hld/spec/*.toml"]),
+    visibility = ["//visibility:public"],
+)

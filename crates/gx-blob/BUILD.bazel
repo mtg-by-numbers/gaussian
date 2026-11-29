@@ -1,0 +1,29 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/gen:gen.bzl", "gx_gen")
+
+# Records from the specs; never committed.
+GEN = gx_gen(
+    name = "generated",
+    crate = "gx-blob",
+)
+
+rust_library(
+    name = "gx_blob",
+    srcs = glob(["src/**/*.rs"]),
+    compile_data = GEN.compile_data,
+    rustc_env = GEN.rustc_env,
+    deps = [
+        "//crates/gx-state:gx_state",
+        "//crates/gx-alloc:gx_alloc",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+rust_test(
+    name = "gen",
+    srcs = ["tests/gen.rs"],
+    deps = [
+        ":gx_blob",
+        "//crates/gx-alloc:gx_alloc",
+    ],
+)

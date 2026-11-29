@@ -40,8 +40,8 @@ flowchart TB
   end
   state --> blob
   view --> enc
-  corec --> log & scen & search & server & bench
-  search --> infer
+  corec --> log & scen & search & infer & server & bench
+  infer --> search
   server --> client
   blob & scen --> oracle
   galloc -.-> edge

@@ -1,0 +1,16 @@
+[package]
+name = "gx-oracle"
+description = "gaussian: exporters to the state blob and cross-engine runs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+gx-blob = { path = "../gx-blob" }
+gx-scenario = { path = "../gx-scenario" }
+gx-alloc = { path = "../gx-alloc" }
+
+[lints]
+workspace = true

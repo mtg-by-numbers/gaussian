@@ -1,0 +1,51 @@
+# Chars fields: the outputs of the layer walk in `derived` (docs/glossary.md, "Chars fields";
+# docs/hld/06-layers.md, the derive walk's write row). Never written by an event and never a
+# store facet (D12). A chars field set is a 16-bit mask and `bit` is the bit. Owner: 06.
+
+max = 16
+owner = "06"
+
+[[field]]
+bit = 0
+name = "CHARS_COPY"
+holds = "copiable values after layer 1, mana cost included"
+
+[[field]]
+bit = 1
+name = "CHARS_NAME"
+holds = "name"
+
+[[field]]
+bit = 2
+name = "CHARS_TEXT"
+holds = "the text map after layer 3"
+
+[[field]]
+bit = 3
+name = "CHARS_TYPES"
+holds = "card types and supertypes"
+
+[[field]]
+bit = 4
+name = "CHARS_SUBTYPES"
+holds = "subtypes (12 inline plus a changeling flag)"
+
+[[field]]
+bit = 5
+name = "CHARS_COLORS"
+holds = "colours"
+
+[[field]]
+bit = 6
+name = "CHARS_ABILITIES"
+holds = "abilities after layer 6, spill pool included"
+
+[[field]]
+bit = 7
+name = "CHARS_PT"
+holds = "power and toughness after layer 7"
+
+[[field]]
+bit = 8
+name = "CHARS_CONTROLLER"
+holds = "the layer-2 controller filters read"

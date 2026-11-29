@@ -12,6 +12,10 @@ set -euo pipefail
 ORG=${1:?org}; shift
 LABELS=${GAUSSIAN_RUNNER_LABELS:-gaussian,bazel}
 HERE=$(cd "$(dirname "$0")" && pwd)
+# GAUSSIAN_SSH_KEY: the key the box accepts (offered alone, so ssh does not run out
+# of authentication attempts trying every key in the agent).
+SSH=(ssh -o BatchMode=yes)
+[ -n "${GAUSSIAN_SSH_KEY:-}" ] && SSH+=(-o IdentitiesOnly=yes -i "$GAUSSIAN_SSH_KEY")
 
 while [ $# -ge 2 ]; do
   target=$1 name=$2; shift 2
@@ -19,9 +23,9 @@ while [ $# -ge 2 ]; do
   if [ "$target" = local ]; then
     printf '%s' "$token" | GAUSSIAN_RUNNER_GROUP=gaussian bash "$HERE/install-runner.sh" "https://github.com/$ORG" "$name" "$LABELS"
   else
-    ssh -o BatchMode=yes "$target" 'cat > /tmp/gaussian-install-runner.sh' < "$HERE/install-runner.sh"
-    printf '%s' "$token" | ssh -o BatchMode=yes "$target" \
-      "bash /tmp/gaussian-install-runner.sh https://github.com/$ORG $name $LABELS; rm -f /tmp/gaussian-install-runner.sh"
+    "${SSH[@]}" "$target" 'cat > /tmp/gaussian-install-runner.sh' < "$HERE/install-runner.sh"
+    printf '%s' "$token" | "${SSH[@]}" "$target" \
+      "GAUSSIAN_RUNNER_GROUP=gaussian bash /tmp/gaussian-install-runner.sh https://github.com/$ORG $name $LABELS; rm -f /tmp/gaussian-install-runner.sh"
   fi
 done
 gh api "orgs/$ORG/actions/runners" --jq '.runners[] | [.name, .status, ([.labels[].name] | join(","))] | @tsv'
