@@ -54,6 +54,7 @@ allow = [
     { crate = "gx-infer", reason = "workspace" },
     { crate = "gx-server", reason = "workspace" },
     { crate = "gx-client", reason = "workspace" },
+    { crate = "gx-web", reason = "workspace" },
     { crate = "gx-oracle", reason = "workspace" },
     { crate = "gx-bench", reason = "workspace" },
     # gx-alloc's checking allocator over jemalloc arenas (crates/gx-alloc/Cargo.toml).

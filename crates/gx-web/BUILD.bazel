@@ -1,0 +1,34 @@
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
+load("//tools/build:tests.bzl", "gx_tests")
+
+DEPS = [
+    "//crates/gx-alloc:gx_alloc",
+    "//crates/gx-front:gx_front",
+    "//crates/gx-server:gx_server",
+    "//crates/gx-view:gx_view",
+]
+
+rust_library(
+    name = "gx_web",
+    srcs = glob(
+        ["src/**/*.rs"],
+        exclude = ["src/bin/**"],
+    ),
+    deps = DEPS,
+    visibility = ["//visibility:public"],
+)
+
+# `gx-web`: one four-seat game against bot seats for the reference web client (17).
+rust_binary(
+    name = "gx-web",
+    srcs = ["src/bin/gx-web.rs"],
+    deps = [
+        ":gx_web",
+        "//crates/gx-alloc:gx_alloc",
+        "//crates/gx-server:gx_server",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+# One rust_test per tests/*.rs (tools/build/tests.bzl).
+gx_tests(lib = ":gx_web", deps = DEPS + ["//crates/gx-bench:gx_bench"])

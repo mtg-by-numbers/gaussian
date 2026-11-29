@@ -283,11 +283,125 @@ From this protocol they need:
    are reused after an object ceases to exist, so the adapter keeps its own
    map from (slot, the `move` event that put it there) to its ids.
 
+## Adapter to the reference web client
+
+`gx-web` lets the reference engine's browser client (gorge's `web/`, a
+Svelte page that holds no rules and renders what its server sends) play one
+four-seat session: seat 0 in the browser, the other three seats `gx-server`
+bot policies. It is a translator only. It reads the human seat's own lines
+(`update`, `decision`, `over`, and the `view` of a `resync`), writes them as
+the client's frames and records, and turns the client's answer back into
+option ids that `Session::answer` checks like any seat's answer. No line of
+another seat reaches it, so it cannot send a card the seat may not know
+(CR 400.2); the byte-level check of this page's "Hidden information" row
+still holds underneath.
+
+```mermaid
+sequenceDiagram
+  participant B as browser client
+  participant W as gx-web
+  participant S as session
+  participant R as bot seats
+  B->>W: GET /api/stream?token
+  W-->>B: hello (stream session, table)
+  B->>W: POST /api/subscribe
+  W-->>B: match_start, snapshot
+  B->>W: GET view, events, pending
+  W-->>B: View with Decision
+  B->>W: POST intent (seq, choices)
+  W->>S: answer (tag, option ids)
+  S-->>W: seat 0's update lines
+  loop until seat 0 must answer or the game ends
+    W->>R: their decision lines
+    R->>S: answers
+  end
+  W-->>B: event and decision frames, or match_end
+```
+
+Transport is plain HTTP/1.1 with Server-Sent Events, so no crate beyond the
+workspace is needed (`deny.toml` unchanged except the new crate's line). One
+thread serves one connection; a request is read under a line cap (8 KiB), a
+header count cap (64), a body cap (64 KiB) and a socket read timeout
+(10 s), and at most 64 connections are open at once; over a cap the answer
+is 431, 413, 408 or 503 and nothing reaches the session. The client's built
+files are served from a directory named on the command line and are never
+kept in this repository.
+
+### Mapping
+
+<details>
+<summary>Every frame, route and field the client uses during one game, and its source in the session</summary>
+
+The client's types are [`protocol.ts`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/protocol.ts#L27);
+its stream is [`stream.ts`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/lib/stream.ts#L25)
+(server side [`sse.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/server/host/httpapi/sse.go#L23));
+its routes are [`api.ts`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/lib/api.ts#L254);
+a seated page applies frames in [`match.svelte.ts`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/lib/match.svelte.ts#L89).
+
+| Client side | Shape it needs | gaussian source | Status |
+|---|---|---|---|
+| join URL `/t/<table>?seat=0&token=` | seat and bearer token ([`parseSeat`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/lib/seat.ts#L54)) | the seat token of 17's "Seats and tokens", printed by `gx-web` | mapped |
+| `GET /api/stream?token=` | SSE, event name = frame `t`, data = `Frame` (`v` 1, `t`, `id`, `table`, `match`, `seq`, `body`) | one stream session per connection | mapped |
+| `hello` | `session`, `tables` (`TableInfo`) | the table, listed only to a stream showing the seat's token | mapped |
+| `POST /api/subscribe` | `session`, `table`, `mode` | marks the stream focused; it is then sent `match_start` and `snapshot` | mapped (focus only) |
+| `match_start` | `seats` (`SeatInfo`), `seed`, `spectator`, `bot_policy` | seat names, bot policy; `seed` is 0 until the game is over, since it orders every library ("Export") | mapped |
+| `snapshot` | `view`, `turn_starts`, `head`, `seats` | the seat view of the latest `resync`; `turn_starts` are the `turn` events' numbers | mapped (the seat's view, never a spectator's) |
+| `event` | `EventBody`: `event` (`seq`, `kind`, `player`, `obj`, `to`, `amount`), `line` | each event of seat 0's `update`, numbered from 1; kinds renamed (`move` to `zone_change`, `seat_leaves` to `player_lost`, ...); priority, pool, chance and moves into a library are left out of the transcript | mapped |
+| `decision` | `DecisionBody`: `player`, `kind`, `prompt` | seat 0's `decision`; each also adds a `decision_ask` event whose number is the `Decision.seq` | mapped |
+| `match_end` | `result`, `winner`, `head` | `over`: `winners` (one seat: `win`; none: `draw`), `halt` gives `aborted` | mapped |
+| `GET .../matches/1/view?seq&seat&token` | `View`: `viewer`, `visibility`, `turn`, `step`, `phase`, `active`, `priority`, `over`, `winner`, `players` (`PlayerView`), `stack` (`StackView`), `pending`, `decision` | the `view` member: seat rows give life and counts, zones give hand (own only), battlefield by controller, graveyards, exile and command by owner, stack | mapped; `seq` is ignored (the current view) |
+| `CardView` | `id`, `name`, `types`, `mana_cost`, `printing.name`, `tapped`, `power`, `toughness`, `damage`, `attacking`, `controller`, `owner`, `summon_sick`, `face_down` | object `o`, `card` (when visible), `own`, `ctl`, `st` bits, `dmg`; `defs` give name, type bits, printed power and toughness, cost | mapped; power and toughness are printed values, keywords and counters are not sent |
+| object ids | stable per object | slot reused after an object leaves (CR 400.7): `id = moves of the slot * 65536 + slot + 1` | mapped |
+| `GET .../events?since&seat&token` | `EventBody[]` from `since` | the adapter's event list | mapped |
+| `GET .../pending?seat&token` | `Decision` or 409 | the posed decision of seat 0 | mapped |
+| `Decision` | `seq`, `player`, `kind`, `prompt`, `min`, `max`, `options` (`index`, `kind`, `label`, `obj`, `player`, `attacker`, `ability`) | options with stable ids (17 "An option"): `pass`, `keep`, `mulligan`, `play_land`, `cast`, `activate` (as `ability`), `mana`, `attack` (as `attacker`, `player` = target seat), `block` (`attacker` from the combat's `attack` events in row order), `choose` (as `player` or `obj` for a target, else `choose`), `order`, `done` | mapped; kinds `priority`, `mulligan`, `attackers`, `blockers`, `target`, `choose` |
+| `POST .../matches/1/intent` (Bearer token) | `Intent`: `seq`, `player`, `choices` (option indexes) | indexes to option ids; a declaration's ids go as one answer (D16), then `done` while the session still poses the declaration; every other kind takes one index | mapped; `payment` and `announce` are not read (autopay) |
+| `GET /api/tables`, `/api/tables/<t>/matches` | `TableInfo[]`, `MatchInfo[]` | the one table and its one match | mapped |
+| `GET /api/capabilities` | `events`, `engine`, `manual_mana`, `paired_bots` | constant: no draft events, no manual mana, no paired bot | mapped |
+| `rewind`, `POST .../undo` | in-place rewind | none: answers are final in a session | 409, gap |
+| `overflow`, `table_halted`, `table_state`, `widget` | lobby and recovery frames | none needed: frames are kept and resent from the stream's cursor | not sent |
+| spectator overview (`mode` `overview`, unseated view) | a whole-table view | a spectator would need its own seat view; none exists | refused (401), the client lives without it |
+| draft (`event_state`, `draft_pack`, `pod_progress`, `series_update`), play-vs-bot lobby (`POST /api/games`, decks, bot tiers), paired-bot advice, review | lobby and draft surfaces | none | 404; the client lives without them |
+| art (`/art/named`, [`images.ts`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/lib/images.ts#L123)) | a same-origin art lookup | none: art is off | 404, the client draws its placeholder |
+
+</details>
+
+### Cards in the browser
+
+The repository holds no card names or text. A session reads names from the
+gitignored card data at run time (`.cards/oracle-grammar/`) and sends a
+card's definition to a seat only when that seat may see it (this page's
+"Card definitions"); the adapter's names come only from those `defs`, and an
+object in a view is named only when the view writes its `card`. Nothing is
+remembered about a slot across views.
+
+### Proof
+
+`crates/gx-web/tests/web_game.rs` drives the adapter over HTTP as the client
+does: stream, subscribe, then view, pending and intent until the game ends
+against three fixed bots (skipping, saying so, without card data). It checks
+every frame and record for the members `protocol.ts` requires, that no view
+names a slot hidden from seat 0 (`Session::hidden_from`, CR 400.2, 708.2),
+and that oversized, unauthorised, stale and path-escaping requests are
+refused. The fixed policy answered from the client's side gives the
+driver's result (seat 3 wins, life -3, -7, -1, 5, 23 turns).
+
+### Gaps
+
+1. No undo or rewind, and `View` ignores `seq` (no history scrubbing).
+2. `CardView` power and toughness are printed values; keywords, counters,
+   attachments, blockers and targets on the stack are not filled.
+3. Mana payment runs with autopay; the client's manual payment window
+   (`mana_payment`) and announce (`X`, kicker) are not mapped.
+4. `trigger_order` is asked one row at a time, not as one permutation.
+5. A spectator view, the lobby's game creation, draft and art are not
+   offered.
+
 ## How the reference engines do it
 
 | Engine | Where | Approach | Verdict | Evidence |
 |---|---|---|---|---|
-| gorge | not read for this page | not read | not established | the host protocols were not compared here |
+| gorge | [`sse.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/server/host/httpapi/sse.go#L23), [`api.ts`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/lib/api.ts#L254) | HTTP routes plus one Server-Sent-Events stream per page; the client reads the seat's view and decision by GET and answers by POST with a bearer token | sound for a browser: no WebSocket needed | `gx-web` speaks it ("Adapter to the reference web client") |
 | Forge | not read for this page | not read | not established | as above |
 | XMage | not read for this page | not read | not established | as above |
 | phase.rs | not read for this page | not read | not established | as above |
@@ -332,6 +446,8 @@ transport it would inform.
 | | `bot` | the fixed and random policies over wire messages | `decision` |
 | | `real` | the bench's real-card game as a setup | `table` |
 | `gx-client` | `term` | the terminal client | `decision` |
+| `gx-web` | `serve`, `http` | the reference web client's routes, its event stream, request limits, its static files | `decision` |
+| | `table`, `ask`, `board`, `frames`, `out` | one session with bot seats; the human seat's lines as the client's frames, views and decisions; its answers as option ids | `table` |
 
 ## Open questions
 

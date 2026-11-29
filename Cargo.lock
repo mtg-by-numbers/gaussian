@@ -176,6 +176,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "gx-web"
+version = "0.0.0"
+dependencies = [
+ "gx-alloc",
+ "gx-bench",
+ "gx-front",
+ "gx-server",
+ "gx-view",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -24,6 +24,7 @@ members = [
     "crates/gx-infer",
     "crates/gx-server",
     "crates/gx-client",
+    "crates/gx-web",
     "crates/gx-oracle",
     "crates/gx-bench",
 ]
