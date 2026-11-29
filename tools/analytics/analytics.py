@@ -345,11 +345,14 @@ def num(v):
 
 
 def thin(labels, keep=8):
-    """Axis labels: every one when few, else about `keep` evenly spaced, always the last."""
+    """Axis labels: every one when few, else about `keep` evenly spaced, always the last.
+    A kept label closer than a full step to the last is dropped, so the last two never overlap."""
     if len(labels) <= keep:
         return labels
     step = -(-len(labels) // keep)
-    return [l if i % step == 0 or i == len(labels) - 1 else "" for i, l in enumerate(labels)]
+    last = len(labels) - 1
+    return [l if i == last or (i % step == 0 and last - i >= step) else ""
+            for i, l in enumerate(labels)]
 
 
 def picture(rows):
@@ -367,6 +370,73 @@ def picture(rows):
         {"lowered": [r["census"].get("lowered") for r in cen],
          "compiled": [r["census"].get("compiled") for r in cen]},
         log=False, note="Commander-legal pool of the pinned parser release") + "\n"
+    return out
+
+
+def delta(now, before, unit=""):
+    """The change since the previous row, as words; empty-safe."""
+    if now is None or before is None:
+        return "no earlier row to compare"
+    d = now - before
+    if d == 0:
+        return "unchanged since the previous row"
+    return f"{'+' if d > 0 else '-'}{abs(d):,}{unit} since the previous row"
+
+
+def bench4(r):
+    v = ((r or {}).get("bench") or {}).get("rows", {}).get("transition/4")
+    return round(v) if v else None
+
+
+def tiles(now, prev):
+    """Stat tiles for the headline measures of the newest row: raw HTML the site styles (.stats)."""
+    g = lambda r, k, sub: ((r or {}).get(k) or {}).get(sub)  # noqa: E731
+    p = prev or {}
+    rev, rev0 = now.get("reviews") or {}, p.get("reviews") or {}
+    blk, blk0 = (rev.get("findings") or {}).get("blocker"), (rev0.get("findings") or {}).get("blocker")
+    items = [
+        ("Rule ids that follow", num(g(now, "ledger", "follows")), f"of {num(g(now, 'ledger', 'ids'))} rule ids",
+         delta(g(now, "ledger", "follows"), g(p, "ledger", "follows")), "rule-ledger"),
+        ("Scenarios", num(now.get("scenarios")), f"and {num(now.get('mutants'))} mutants",
+         delta(now.get("scenarios"), p.get("scenarios")) + "; mutants " +
+         delta(now.get("mutants"), p.get("mutants")).replace(" since the previous row", ""), "rule-ledger"),
+        ("Pool cards that lower", num(g(now, "census", "lowered")), f"of {num(g(now, 'census', 'cards'))} pool cards",
+         delta(g(now, "census", "lowered"), g(p, "census", "lowered")), "card-reach"),
+        ("Pool cards that compile", num(g(now, "census", "compiled")), "of the cards that lower",
+         delta(g(now, "census", "compiled"), g(p, "census", "compiled")), "card-reach"),
+        ("Instructions per decision", num(bench4(now)), "four seats, bench baseline",
+         delta(bench4(now), bench4(prev)), "bench"),
+        ("Review reports", num(rev.get("reports")), f"{num(blk)} blockers filed",
+         delta(rev.get("reports"), rev0.get("reports")) + "; blockers " +
+         delta(blk, blk0).replace(" since the previous row", ""), "reviews"),
+    ]
+    out = ['<div class="stats cols3">']
+    for q, v, unit, cmp_, href in items:
+        out.append(f'<a class="stat" href="#{href}"><span class="stat-q">{q}</span>'
+                   f'<span class="stat-v">{v}</span><span class="stat-u">{unit}</span>'
+                   f'<span class="stat-c">{cmp_}</span></a>')
+    out.append("</div>")
+    return ["".join(out)]
+
+
+def table_fold(now, first):
+    led, cen, bch, rev = now.get("ledger") or {}, now.get("census") or {}, now.get("bench") or {}, now.get("reviews") or {}
+    led0, cen0 = (first.get("ledger") or {}), (first.get("census") or {})
+    b0 = bench4(first)
+    rev0 = first.get("reviews") or {}
+    body = [
+        ["Rule ids that follow", f"{num(led.get('follows'))} of {num(led.get('ids'))}", num(led0.get('follows')), "`gx-ledger`"],
+        ["Rule ids partial, not-impl", f"{num(led.get('partial'))}, {num(led.get('not-impl'))}", f"{num(led0.get('partial'))}, {num(led0.get('not-impl'))}", "`gx-ledger`"],
+        ["Rule ids n/a, deferred", f"{num(led.get('n/a'))}, {num(led.get('deferred'))}", f"{num(led0.get('n/a'))}, {num(led0.get('deferred'))}", "`gx-ledger`"],
+        ["Multiplayer ids still needing a four-seat pass", num(led.get('four_seat_needed')), num(led0.get('four_seat_needed')), "`gx-ledger`"],
+        ["Scenarios, mutants", f"{num(now.get('scenarios'))}, {num(now.get('mutants'))}", f"{num(first.get('scenarios'))}, {num(first.get('mutants'))}", "`scenarios/`, mutation catalogue"],
+        ["Pool cards that lower", f"{num(cen.get('lowered'))} of {num(cen.get('cards'))}", num(cen0.get('lowered')), "census pin"],
+        ["Pool cards that compile", num(cen.get('compiled')), num(cen0.get('compiled')), "census pin"],
+        ["Instructions per decision, four seats", num(bench4(now)), num(b0), "bench baseline"],
+        ["Review reports, blockers filed", f"{num(rev.get('reports'))}, {num((rev.get('findings') or {}).get('blocker'))}",
+         f"{num(rev0.get('reports'))}, {num((rev0.get('findings') or {}).get('blocker'))}", "`docs/reports/`"],
+    ]
+    out = fold("Full numbers: every measure", ["Measure", "Now", "First row", "Source"], body)
     return out
 
 
@@ -393,20 +463,11 @@ def text(data):
     stamp = f"`{now['commit'][:7]}`" + (f", {now['date'][:16].replace('T', ' ')}" if now.get("date") else "")
     out += [f"Latest row: commit {stamp}; {len(rows)} row{'s' if len(rows) != 1 else ''} of history since "
             f"`{first['commit'][:7]}`.", "",
-            "<!-- main-table -->",
-            "| Measure | Now | First row | Source |", "|---|---|---|---|",
-            f"| Rule ids that follow | {num(led.get('follows'))} of {num(led.get('ids'))} | {num(led0.get('follows'))} | `gx-ledger` |",
-            f"| Rule ids partial, not-impl | {num(led.get('partial'))}, {num(led.get('not-impl'))} | {num(led0.get('partial'))}, {num(led0.get('not-impl'))} | `gx-ledger` |",
-            f"| Rule ids n/a, deferred | {num(led.get('n/a'))}, {num(led.get('deferred'))} | {num(led0.get('n/a'))}, {num(led0.get('deferred'))} | `gx-ledger` |",
-            f"| Multiplayer ids still needing a four-seat pass | {num(led.get('four_seat_needed'))} | {num(led0.get('four_seat_needed'))} | `gx-ledger` |",
-            f"| Scenarios, mutants | {num(now.get('scenarios'))}, {num(now.get('mutants'))} | {num(first.get('scenarios'))}, {num(first.get('mutants'))} | `scenarios/`, mutation catalogue |",
-            f"| Pool cards that lower | {num(cen.get('lowered'))} of {num(cen.get('cards'))} | {num(cen0.get('lowered'))} | census pin |",
-            f"| Pool cards that compile | {num(cen.get('compiled'))} | {num(cen0.get('compiled'))} | census pin |",
-            f"| Instructions per decision, four seats | {num(round(bch['rows']['transition/4'])) if 'transition/4' in bch.get('rows', {}) else 'n/a'} | "
-            f"{num(round(first['bench']['rows']['transition/4'])) if (first.get('bench') or {}).get('rows', {}).get('transition/4') else 'n/a'} | bench baseline |",
-            f"| Review reports, blockers filed | {num(rev.get('reports'))}, {num((rev.get('findings') or {}).get('blocker'))} | "
-            f"{num((first.get('reviews') or {}).get('reports'))}, {num(((first.get('reviews') or {}).get('findings') or {}).get('blocker'))} | `docs/reports/` |",
             ""]
+    prev = rows[-2] if len(rows) > 1 else None
+    out += tiles(now, prev)
+    out += [""]
+    out += table_fold(now, first)
     out += ["## Rule ledger", "",
             "A rule id follows only when a passing scenario cites it and a deliberately wrong engine fails",
             "that scenario ([16](hld/16-scenarios.md)). The line is the history; the table splits today's",
@@ -454,7 +515,11 @@ def text(data):
         days = {}
         for r in dated:
             days[r["date"][:10]] = days.get(r["date"][:10], 0) + 1
-        out += ["| Day | Pull requests merged |", "|---|---:|"] + [f"| {d} | {n} |" for d, n in sorted(days.items())] + [""]
+        table = [[d, n] for d, n in sorted(days.items())]
+        if len(table) > 5:
+            out += fold("Full numbers: pull requests merged per day", ["Day", "Pull requests merged"], table)
+        else:
+            out += ["| Day | Pull requests merged |", "|---|---:|"] + [f"| {d} | {n} |" for d, n in table] + [""]
     else:
         out += ["No row carries a merge date and pull request yet; `backfill --git-log` adds them from main's", "merge commits.", ""]
     out += ["## Keeping it current", "",
