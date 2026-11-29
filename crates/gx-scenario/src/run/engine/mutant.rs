@@ -16,6 +16,7 @@ mod attach;
 mod cast;
 mod combat;
 mod commander;
+mod control;
 mod keyword;
 mod leave;
 mod moves;
@@ -354,6 +355,20 @@ pub enum Mutation {
     /// Cards have one face: every layout reads normal and no `back` or
     /// `half` face exists (CR 709.3, 709.3b, 712.6d, 716.3, 716.3d).
     FacesIgnored,
+    // w5-attach3: control follows layer 2, permanent spells' controllers.
+    /// The store controller does not follow layer 2: a permanent whose
+    /// controller changed in place gets its old one back (CR 613.1b).
+    ControlNotFollowed,
+    /// A permanent spell enters under its owner's control, not its
+    /// controller's (CR 110.2a).
+    EntersUnderOwner,
+    /// A permanent spell's target is not rechecked as it resolves: an Aura
+    /// with an illegal target enters anyway (CR 608.3b).
+    AuraTargetNotRechecked,
+    /// The controller a stolen permanent returns to is lost: the store's
+    /// `ctl_base` is cleared, so an ended control effect leaves it with
+    /// the thief (CR 611.3a).
+    ControlBaseLost,
 }
 
 impl Mutation {
@@ -511,6 +526,10 @@ impl Mutation {
             Mutation::FacesIgnored,
             &["709.3", "709.3b", "712.6d", "716.3", "716.3d"],
         ),
+        (Mutation::ControlNotFollowed, &["613.1b"]),
+        (Mutation::EntersUnderOwner, &["110.2a"]),
+        (Mutation::AuraTargetNotRechecked, &["608.3b"]),
+        (Mutation::ControlBaseLost, &["611.3a"]),
     ];
 }
 
@@ -694,6 +713,7 @@ impl<G: Layout> Game<G> {
         self.commander_after(&b.cmdr_hid);
         self.attach_after(&b)?;
         self.owed_after(&b)?;
+        self.control_after(&b);
         match self.mutation {
             Mutation::LifeUnchanged if !b.decided => {
                 for (s, l) in self.g.regions().seats.iter_mut().zip(&b.lives) {

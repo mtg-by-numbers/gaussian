@@ -83,12 +83,22 @@ impl<G: Layout> Game<G> {
                 IN_COMBAT,
                 true,
             ),
-            Mutation::LeaverStaysInCombat if !b.decided => self.restore_bits(
-                b,
-                |o, s| o.status & IN_COMBAT != 0 && s.zone != o.zone,
-                IN_COMBAT,
-                true,
-            ),
+            // A leaver (by an op) or a permanent whose controller changed
+            // in place (any action) stays in combat (506.4).
+            Mutation::LeaverStaysInCombat => {
+                let op = !b.decided;
+                self.restore_bits(
+                    b,
+                    |o, s| {
+                        let stolen = s.zone == o.zone
+                            && s.incarnation == o.incarnation
+                            && s.controller() != o.controller();
+                        o.status & IN_COMBAT != 0 && (op && s.zone != o.zone || stolen)
+                    },
+                    IN_COMBAT,
+                    true,
+                );
+            }
             Mutation::BlockedFlagCleared if !b.decided => self.unblock_left(b),
             Mutation::UnblockedDealsNothing if dealt => {
                 for (s, l) in self.g.regions().seats.iter_mut().zip(&b.lives) {

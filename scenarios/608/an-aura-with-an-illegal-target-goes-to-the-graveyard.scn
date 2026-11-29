@@ -1,7 +1,7 @@
 # An Aura spell whose only target left the battlefield before it resolves
 # does not enter: it goes to its owner's graveyard.
 scenario an-aura-with-an-illegal-target-goes-to-the-graveyard
-cites 608.3e
+cites 608.3e 608.3b
 source cr-rule 608.3e
 seats 2
 format duel

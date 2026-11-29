@@ -47,6 +47,8 @@ pub mod trigger;
 
 pub mod sba;
 
+pub mod follow;
+
 pub mod replace;
 
 pub mod combat;

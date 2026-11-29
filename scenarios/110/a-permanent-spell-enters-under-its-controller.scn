@@ -1,0 +1,25 @@
+# A permanent spell one player controls and another owns resolves onto
+# the battlefield under its controller's control, not its owner's.
+scenario a-permanent-spell-enters-under-its-controller
+cites 110.2a
+source cr-rule 110.2a
+seats 2
+format duel
+tag control cast
+def "Borrowed Bear" creature 2/2 cost {G}
+
+[setup]
+card p1 stack "Borrowed Bear" controller p2 as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @bear battlefield
+controller @bear p2
+decision p1 priority main1

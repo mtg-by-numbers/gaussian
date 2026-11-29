@@ -514,6 +514,40 @@ count in real decks is small and is measured.
 | two type-changing effects in one layer that interact | cluster joins R; one trial per candidate pair per pick |
 
 </details>
+<a id="control-follow"></a>**Control follow** (CR 613.1b, 110.2, 302.6,
+506.4; w5-attach3). Layer 2 decides control; the store's `CONTROLLER` follows
+it so the folds that depend on control (summoning sickness and its clear at
+turn begin, removal from combat) see it.
+
+```mermaid
+flowchart LR
+  B[any batch] --> C{"sba::check:<br/>ce header bit 1?"}
+  C -- clear --> S[state-based gather]
+  C -- set --> W["walk used slots:<br/>chars controller != store?"]
+  W --> E["one batch of ControlChange<br/>(fold: SICK, out of combat, ctl_base)"]
+  E --> S
+```
+
+- Where: `gx-core::control::follow::sync`, at the top of `sba::check`, so it
+  runs at every 117.5 hook and at the cleanup's 514.3a check: after every
+  batch that can change a layer-2 result and before any player receives
+  priority or the turn moves on. It performs no state-based action, so a
+  cleanup that only returns control gives no priority.
+- Gate: `ce`'s header `SPECIAL` bit 1 ([`ce::controls`]), set at build when
+  an entry's part is `Op::Control` or a slot's `ctl_base` is set. The store
+  cannot keep the count: a static's ops live in the program, which the folds
+  do not read.
+- Base: the slot's `ctl_base` (seat + 1) is the controller layer 0 seeds
+  while the store controller follows an effect away from it (110.2). The
+  `ControlChange` fold saves it on the first change away and clears it on the
+  change back, so an ended effect returns control by the same walk.
+- 110.2a: a resolving permanent spell keeps its controller through the
+  stack-to-battlefield `ZoneMove` (`zone::reset_transient`).
+- Cost: with no control change in the game, one `ce` pull (the `sba_cand`
+  pull needs it anyway) and one header bit per check; with one, a walk of the
+  used slots (a zone compare, a `chars` controller read per permanent) per
+  check and one `ControlChange` per permanent that changes hands. `ce`'s
+  build pays one byte read per slot for `ctl_base`.
 
 No allocation: `ce`, `chars` and the spill pool are fixed arrays in
 `derived`; the walk's work copies come from `Scratch` (D2). Instruction

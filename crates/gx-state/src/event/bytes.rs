@@ -58,7 +58,7 @@ pub fn slot_to_bytes(s: &Slot) -> [u8; SLOT_BYTES] {
     b[at::CMDR] = s.cmdr;
     put(&mut b, at::ATTACH_HEAD, &s.attach_head.to_le_bytes());
     put(&mut b, at::ATTACH_NEXT, &s.attach_next.to_le_bytes());
-    b[at::RESERVE] = s.reserve;
+    b[at::CTL_BASE] = s.ctl_base;
     b
 }
 
@@ -94,7 +94,7 @@ pub fn slot_from_bytes(b: &[u8; SLOT_BYTES]) -> Slot {
         cmdr: b[at::CMDR],
         attach_head: u16_at(b, at::ATTACH_HEAD),
         attach_next: u16_at(b, at::ATTACH_NEXT),
-        reserve: b[at::RESERVE],
+        ctl_base: b[at::CTL_BASE],
     }
 }
 

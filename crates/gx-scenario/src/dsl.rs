@@ -316,6 +316,9 @@ pub enum Expect {
     /// `deck SEAT VERDICT`: the seat's deck check, `legal` or its first
     /// failure (`size`, `copies`, `identity`, `commander`; CR 903.5).
     Deck(Seat, String),
+    /// `controller @h SEAT`: the store's controller of the handle's card,
+    /// wherever it is now, is that seat (CR 108.4, 110.2a, 613.1b).
+    Controller(String, Seat),
 }
 
 /// A combat fact a scenario checks (10-combat).
@@ -1126,6 +1129,7 @@ fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
         "attached" => Expect::AttachedTo(c.handle()?, c.handle()?),
         "unattached" => Expect::Unattached(c.handle()?),
         "deck" => Expect::Deck(c.seat()?, c.word("verdict")?.to_string()),
+        "controller" => Expect::Controller(c.handle()?, c.seat()?),
         "mode" => Expect::Mode(c.handle()?, c.uint("a mode index")?),
         "library" => {
             let s = c.seat()?;

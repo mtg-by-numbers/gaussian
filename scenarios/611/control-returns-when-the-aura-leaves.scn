@@ -1,0 +1,31 @@
+# When the Aura that took control of a creature leaves the battlefield its
+# effect ends, and control returns to the creature's previous controller.
+scenario control-returns-when-the-aura-leaves
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag control attach
+def "Mind Tether" enchantment aura cost {U} target creature control-enchanted
+def "Unbind" instant cost {W} target permanent does "DESTROY r0; RET"
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Mind Tether" attached @hound as @tether
+card p1 hand "Unbind" as @unbind
+mana p1 {W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @unbind target @tether
+p1 pass
+p2 pass
+
+[expect]
+zone @tether graveyard
+controller @hound p1
+decision p1 priority main1

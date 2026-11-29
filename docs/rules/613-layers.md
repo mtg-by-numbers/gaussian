@@ -15,7 +15,7 @@ inputs: [copies, faces and merged permanents](../hld/11-copy-faces.md). Terms:
 | 613 | Group title | none | `definition` | none |
 | 613.1 | Characteristics start from the object and apply effects layer by layer | `gx-view::derive` layer walk from layer-0 values | `view` | follows |
 | 613.1a | Layer 1: copiable values | `gx-view::chars` sublayers 1a and 1b | `view` | partial: copy as face swap |
-| 613.1b | Layer 2: control | `gx-view::derive` layer 2, output `CHARS_CONTROLLER` | `view` | follows |
+| 613.1b | Layer 2: control | `gx-view::derive` layer 2, output `CHARS_CONTROLLER`; the store follows it through `ControlChange` (`gx-core::control::follow`, 06 "Control follow") | `view` | follows |
 | 613.1c | Layer 3: text | `gx-view::derive` layer 3, output text map | `view` | follows |
 | 613.1d | Layer 4: types | `gx-view::derive` layer 4 | `view` | follows |
 | 613.1e | Layer 5: colours | `gx-view::derive` layer 5 | `view` | follows |

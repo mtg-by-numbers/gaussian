@@ -1,0 +1,38 @@
+# An Aura whose static gives its controller control of what it enchants:
+# once it resolves the stolen creature is its new controller's, in the
+# store as in layer 2, and it cannot attack that turn.
+scenario an-aura-that-steals-moves-control
+cites 613.1b 302.6
+source cr-rule 613.1b
+seats 2
+format duel
+tag control attach
+def "Mind Tether" enchantment aura cost {U} target creature control-enchanted
+def "Field Hound" creature 2/2
+def "Plain Bear" creature 2/2
+
+[setup]
+card p2 hand "Mind Tether" as @tether
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Plain Bear" as @bear
+mana p2 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1 number 3
+priority p2
+
+[actions]
+p2 cast @tether target @hound
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+
+[expect]
+attached @tether @hound
+controller @hound p2
+decision p2 attackers attackers
+offered attack @bear p1
+not-offered attack @hound p1

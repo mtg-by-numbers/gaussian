@@ -115,6 +115,16 @@ impl<G: Layout> Game<G> {
                 Ok(Some(d)) => Observed::Differs(format!("p{} {:?}", d.answerer + 1, d.kind)),
                 Err(e) => broken("no-decision", e),
             },
+            Expect::AttachedTo(..) | Expect::Unattached(_) | Expect::Controller(..) => {
+                self.link_fact(e)
+            }
+        }
+    }
+
+    /// `attached`, `unattached` and `controller`: facts read where the
+    /// handle's card is now (`follow`).
+    fn link_fact(&mut self, e: &Expect) -> Observed {
+        match e {
             Expect::AttachedTo(a, h) => {
                 let host = self.follow(h);
                 match self.attached_slot(a) {
@@ -126,6 +136,14 @@ impl<G: Layout> Game<G> {
                 Ok(at) => check(at.is_none(), format!("attached to {at:?}")),
                 Err(o) => o,
             },
+            Expect::Controller(h, seat) => match self.follow(h) {
+                Some(si) => {
+                    let c = self.g.regions().slots.get(si).map(|s| s.controller());
+                    check(c == Some(seat.0), format!("controller {c:?}"))
+                }
+                None => Observed::Differs("the card is in no zone".into()),
+            },
+            _ => Observed::Unknown,
         }
     }
 

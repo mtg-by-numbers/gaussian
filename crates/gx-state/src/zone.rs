@@ -513,7 +513,11 @@ pub const fn reset_transient(old: &Slot, from: ZoneKind, to: ZoneKind) -> Slot {
         || (matches!(from, ZoneKind::Stack) && matches!(to, ZoneKind::Battlefield));
     s.face = if keep { old.face } else { 0 };
     s.set_owner(old.owner());
-    s.set_controller(old.owner());
+    // CR 110.2a, 608.3: a resolving permanent spell enters under its
+    // controller's control, the spell's controller (110.2); any other move
+    // makes a new object its owner controls until something says otherwise.
+    let spell = matches!(from, ZoneKind::Stack) && matches!(to, ZoneKind::Battlefield);
+    s.set_controller(if spell { old.controller() } else { old.owner() });
     s.origin = old.origin;
     s.cmdr = old.cmdr;
     // The attach chain is the slot's, not the object's: an object attached

@@ -174,7 +174,7 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | "castable" @h | "not-castable" @h
            | ("offered" | "not-offered") OFFER | "poison" SEAT N
            | "cmd-damage" SEAT @h N
-           | "attached" @h @h | "unattached" @h
+           | "attached" @h @h | "unattached" @h | "controller" @h SEAT
            | "winner" (SEAT | "none")
            | "deck" SEAT VERDICT
 VERDICT   := legal | size | copies | identity | commander
@@ -322,6 +322,14 @@ flag `attached @h` attaches the card to a permanent bound on an earlier line
 through an `Attach` event (701.3a); `attached @a @h` holds when the card `@a` is
 now attached to `@h`'s live object, `unattached @a` when it is attached to
 nothing live.
+
+`control-enchanted` gives an Aura a static ability, a layer-2 part "the
+effect's controller controls the enchanted permanent" (613.1b, 303.4e).
+`cost` alone makes any card a spell: a permanent with a cost and no effect is a
+permanent spell (110.4), and a card set up on the `stack` resolves with its
+def's spell routine, under the `controller` its flag names (110.2a).
+`controller @h SEAT` reads the store's controller of the card wherever it is
+now, so it proves the store follows layer 2 (06 "Control follow").
 
 </details>
 

@@ -87,6 +87,8 @@ const LOSSES: [SeatCheck; 4] = [
 pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<bool, StepError> {
+    // CR 613.1b: the store controller follows layer 2 before the check.
+    super::follow::sync(cx)?;
     let live = cx.live_mask();
     let s = cx.g.regions().slots.len();
     let sb = s / 8;

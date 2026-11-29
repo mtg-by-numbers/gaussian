@@ -346,6 +346,10 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
                     used.push(a);
                     used.push(h);
                 }
+                Expect::Controller(h, s) => {
+                    used.push(h);
+                    seats.push(*s);
+                }
                 Expect::CmdDamage(s, h, _) => {
                     seats.push(*s);
                     used.push(h);

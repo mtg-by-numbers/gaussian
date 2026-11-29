@@ -78,7 +78,8 @@ mod head {
     pub const COUNT: usize = 0;
     pub const FLAGS: usize = 2;
     pub const SUM: usize = 4;
-    /// 1 when some entry removes abilities or changes control.
+    /// Bit 0: some entry removes abilities or changes control; bit 1: some
+    /// entry changes control (layer 2, [`super::controls`]).
     pub const SPECIAL: usize = 8;
     /// Header flag: the entry set changed since `chars` last consumed it.
     pub const CHANGED: u16 = 1;
@@ -240,6 +241,15 @@ pub(crate) fn special(orders: &[u8]) -> bool {
     u16_at(orders, head::SPECIAL) != 0
 }
 
+/// Whether some entry changes control, or some slot's store controller is
+/// still away from its base (CR 613.1b), from a current `ce` (pull first):
+/// the one header read that gates the store's follow of layer 2
+/// (`gx-core::control::follow`). Written at every build, so a game with no
+/// control change reads a clear bit and walks nothing.
+pub fn controls(v: &View<'_>) -> bool {
+    u16_at(v.ce_orders, head::SPECIAL) & 2 != 0
+}
+
 /// Whether the change `chars` has not yet consumed is more than static
 /// entries added: `chars` then walks every slot.
 pub(crate) fn wide(orders: &[u8]) -> bool {
@@ -323,9 +333,18 @@ struct Builder<'b> {
     /// Some pushed part removes abilities or changes control: `chars` then
     /// widens its walk from any dirty source (see `chars::seed`).
     special: bool,
+    /// Some pushed part changes control (layer 2).
+    control: bool,
 }
 
 impl Builder<'_> {
+    /// Notes a pushed part's op in the header bits.
+    fn mark(&mut self, op: Option<part::Op>) {
+        let control = op == Some(part::Op::Control);
+        self.special |= control || op == Some(part::Op::RemoveAll);
+        self.control |= control;
+    }
+
     fn push(&mut self, e: CeEntry) -> Result<(), DeriveError> {
         let at = CeEntry::SIZE * self.n;
         let dst = self
@@ -432,9 +451,7 @@ fn add_records(
         let parts = record_parts(rec, prog);
         for i in 0..parts {
             if let Some(e) = record_entry(k, effect, rec, i, parts > 1, prog) {
-                b.special |= prog
-                    .part(e.routine, e.part)
-                    .is_some_and(|p| matches!(p.op, part::Op::RemoveAll | part::Op::Control));
+                b.mark(prog.part(e.routine, e.part).map(|p| p.op));
                 b.push(e)?;
             }
         }
@@ -457,6 +474,10 @@ fn add_statics(
     for (si, slot) in f.slots.iter().take(f.slot_high).enumerate() {
         // Cheapest tests first: most slots are free or hold a card with no
         // statics, and the zone bit is only needed for one that has some.
+        // A store controller still away from its base (`ctl_base`) keeps
+        // the control bit on after the last control effect ends, so the
+        // store follows layer 2 back (CR 613.1b): one byte read per slot.
+        b.control |= slot.ctl_base != 0;
         if slot.zone == gx_state::zone::NONE || slot.status & hidden != 0 {
             continue;
         }
@@ -492,7 +513,7 @@ fn add_statics(
                 if st.parts > 1 {
                     flags |= flag::MULTI;
                 }
-                b.special |= matches!(p.op, part::Op::RemoveAll | part::Op::Control);
+                b.mark(Some(p.op));
                 b.push(CeEntry {
                     src: src.to_u32(),
                     ts: slot.timestamp,
@@ -614,7 +635,7 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
 
 /// Builds the sorted entry list from the store and program into the entry
 /// region from entry `at` on; returns its length.
-fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, bool), DeriveError> {
+fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u16), DeriveError> {
     let effects = 32 * r.work.started.len();
     let out = r
         .parts
@@ -625,11 +646,12 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, bool), Derive
         out,
         n: 0,
         special: false,
+        control: false,
     };
     let first = add_records(r.facts, r.prog, &mut b)?;
     add_statics(r.facts, r.prog, &mut b, first, effects)?;
     b.sort();
-    Ok((b.n, b.special))
+    Ok((b.n, u16::from(b.special) | u16::from(b.control) << 1))
 }
 
 /// Rebuilds the entries from the store and program (06 "`ce` refresh"),
@@ -686,7 +708,7 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     }
     set_u16(o, head::COUNT, n as u16);
     set_u16(o, head::FLAGS, flags);
-    set_u16(o, head::SPECIAL, u16::from(special));
+    set_u16(o, head::SPECIAL, special);
     if let Some(x) = o.get_mut(head::SUM..head::SUM + 4) {
         x.copy_from_slice(&sum.to_le_bytes());
     }
