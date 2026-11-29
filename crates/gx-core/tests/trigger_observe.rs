@@ -340,6 +340,97 @@ fn trigger_intervening_if_false_at_resolution() {
     assert!(zone::segment(&w.g.order, &w.g.zones, &n4::ZONE_HEADER_IDX, zone::stack(4)).is_empty());
 }
 
+/// CR 603.4, 608.2n through the real `Resolve` frame: "at the beginning of
+/// your upkeep, if you have 10 or more life, draw a card" is put on the
+/// stack at 20 life, and a `Resolve` frame for it runs through `step`. At
+/// `life` 5 the frame's hook finds the intervening "if" false: the ability
+/// is removed and nothing is drawn; at 20 it draws. Either way it leaves
+/// the stack and the frame pops.
+fn resolve_upkeep_if_ten_through_the_frame(life: i32) -> (usize, usize) {
+    use core::mem::offset_of;
+    use gx_state::store::d04_control_stack::{FrameHeader, FrameResolve};
+    let mut w = world(0);
+    w.g.seats[0].life = 20;
+    w.create(0, stub::UPKEEP_IF_TEN);
+    let lib = {
+        let r = gx_state::event::EmitStore::regions(&mut *w.g);
+        (0..r.slots.len())
+            .find(|&i| zone::bit(r.free, i))
+            .expect("a free slot")
+    };
+    w.act(&[Event::zone_move(
+        0,
+        lib as u32,
+        pack_dest(zone::library(0), Pos::Top),
+        Cause::Create,
+    )
+    .with_b(u32::from(stub::VANILLA))]);
+    let upkeep = Event::new(K::StepBegin, 0).with_c(1).with_seat(15);
+    let armed = gx_alloc::check::arm();
+    w.act(&[upkeep]);
+    assert_eq!(w.n_pending(), 1, "true at the event");
+    {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &Prog, &mut *w.x);
+        let mut cx =
+            Ctx::<NoJournal, (), St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+        control::trigger::hook(&mut cx).unwrap();
+        let _ = control::step::<NoJournal, (), St, StoreRng>(&mut w.g, &mut w.d, &mut (), &mut env);
+    }
+    if life != 20 {
+        w.act(&[Event::new(K::LoseLife, 0)
+            .with_seat(0)
+            .with_b((20 - life) as u32)]);
+    }
+    let stack = |w: &World| {
+        zone::segment(&w.g.order, &w.g.zones, &n4::ZONE_HEADER_IDX, zone::stack(4)).len()
+    };
+    let hand = |w: &World| {
+        zone::segment(&w.g.order, &w.g.zones, &n4::ZONE_HEADER_IDX, zone::hand(0)).len()
+    };
+    assert_eq!(stack(&w), 1, "the trigger is on the stack");
+    let top = zone::segment(&w.g.order, &w.g.zones, &n4::ZONE_HEADER_IDX, zone::stack(4))[0];
+    let obj = ObjRef {
+        slot: top,
+        incarnation: w.g.slots[top as usize].incarnation,
+    };
+    let before = hand(&w);
+    let slots = w.g.slots.len();
+    {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &Prog, &mut *w.x);
+        let mut cx =
+            Ctx::<NoJournal, (), St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+        let mut body = [0u8; FrameResolve::SIZE - FrameHeader::SIZE];
+        let o = offset_of!(FrameResolve, obj) - FrameHeader::SIZE;
+        body[o..o + 4].copy_from_slice(&obj.to_u32().to_le_bytes());
+        let size = control::frame_size(control::FrameKind::Resolve, slots, 0);
+        cx.push_sized(control::FrameKind::Resolve, size, 0, 0, &body)
+            .unwrap();
+        assert_eq!(cx.top().map(|t| t.kind), Some(control::FrameKind::Resolve));
+        let _ = control::step::<NoJournal, (), St, StoreRng>(&mut w.g, &mut w.d, &mut (), &mut env);
+        let mut cx =
+            Ctx::<NoJournal, (), St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+        assert!(cx.top().is_none(), "the Resolve frame popped");
+    }
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(w.g.seats[0].life, life);
+    assert_eq!(stack(&w), 0, "the ability left the stack (608.2n)");
+    (before, hand(&w))
+}
+
+#[test]
+fn trigger_intervening_if_false_through_the_resolve_frame() {
+    let (before, after) = resolve_upkeep_if_ten_through_the_frame(5);
+    assert_eq!(after, before, "removed, nothing drawn (603.4)");
+}
+
+#[test]
+fn trigger_intervening_if_true_through_the_resolve_frame() {
+    let (before, after) = resolve_upkeep_if_ten_through_the_frame(20);
+    assert_eq!(after, before + 1, "the condition holds: it draws");
+}
+
 /// CR 603.8: "when you control no creatures" pends once; while it is
 /// pending or on the stack it does not pend again; once it leaves the
 /// stack it can.

@@ -1,7 +1,7 @@
 # Events, journal and determinism (HLD to LLD)
 
 Every write to the store is one 16-byte **event** passed to `emit`. This page
-is the single event catalogue: 63 kinds in use, each with its payload and
+is the single event catalogue: 65 kinds in use, each with its payload and
 its static **write-set**. A kind is a u8 and a kind mask a u128; at most 96
 ordinary kinds are used and 96 to 127 are reserved for deferred mechanics, each
 assigned by a landing plan in [15](15-everything-in.md) (D23, D24). `emit` journals the event, folds it into the
@@ -253,7 +253,8 @@ regeneration.
 | 61 | history | `Tally` | seat, c counter id and n | `TALLY` | "this turn" counts |
 | 62 | history | `Act` | cause action id, a obj, b second obj | `HISTORY` | notifications with no state of their own: `Cycled`, `Crewed`, `Saddled`, `Exploited`, `Evolved`, `Mentored`, `Trained`, `Firebent`, `Plotted`, `PhenomenonEncountered` (312.5), `Planeswalk`, `RollToVisit`, `DieStored`, `BlockersDeclared` (509.1h: closes a `DeclareBlockers` batch, frenzy listens) |
 | 63 | game | `GameSetup` | seat starting seat, c seat count and format row | `TURN`, `CONTROL`, `GAME` | start of game (103.1, 103.2): the header's seat count, starting seat and format |
-| 64 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
+| 64 | stack | `StackWord` | a stack object, b value, c index, count, release and pool | `STACK` | a stack object's targets and choice pools: 601.2b, 601.2c, 601.2d, 115.7, 707.10c |
+| 65 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
 | 96 | deferred | `StickerPut` | a obj, c sticker record | `STICKERS` | reserved for Stickers (123.3, 123.3d), [15](15-everything-in.md) |
 | 97 | deferred | `StickerRemove` | c sticker record | `STICKERS` | reserved for Stickers (123.5) |
 | 98 | deferred | `OwnerChange` | a obj, seat | `OWNER`, `CHARS_BASE` | reserved for Ante (407.4, 800.4n) |

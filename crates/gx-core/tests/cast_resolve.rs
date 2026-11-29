@@ -1,0 +1,353 @@
+//! Casting and resolving through `step` and `apply` (05 "Flow", "Resolve";
+//! CR 601.2a to 601.2i, 608.2b, 608.2n, 117.3b, 117.3c, 118.7, 734; D6).
+//! A program where every card is one spell, mana added straight to the
+//! pool, and every run armed: zero allocations.
+
+gx_alloc::install!();
+
+use gx_core::control::game::{self, Setup};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::legal::{class, class_of};
+use gx_prog::op::assemble;
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::spell::{Spell, Target, Timing};
+use gx_state::event::{EmitStore, Event, EventKind as K, mana};
+use gx_state::journal::{FullLog, FullLogError, FullMark, NoJournal};
+use gx_state::rng::Xoshiro256;
+use gx_state::scratch::n4::Scratch;
+use gx_state::store::{ObjRef, n4};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::{Face, Part, Program, Static};
+
+type St = n4::Store;
+type Dv = n4::Derived;
+type J = NoJournal;
+
+const ROUTINE: u16 = 7;
+const PLAYER: [Target; 1] = [Target {
+    zones: 0,
+    types: 0,
+    players: true,
+}];
+const PERMANENT: [Target; 1] = [Target {
+    zones: 1 << 2,
+    types: 0,
+    players: false,
+}];
+
+/// Every card is the same spell: `{R}{1}` plus an additional `{1}`.
+struct Book {
+    ops: [Op; 8],
+    n: usize,
+    targets: &'static [Target],
+}
+
+impl Book {
+    fn new(text: &str, targets: &'static [Target]) -> Self {
+        let mut ops = [Op::ZERO; 8];
+        let n = assemble(text, &mut ops).unwrap() + 1;
+        Self { ops, n, targets }
+    }
+    fn spell(&self) -> Spell<'_> {
+        Spell {
+            cost: [0, 0, 0, 1, 0, 0, 0, 1],
+            additional: [0, 0, 0, 0, 0, 0, 0, 1],
+            targets: self.targets,
+            timing: Timing::Instant,
+            ops: &self.ops[..self.n],
+            consts: &[],
+            regs: 1,
+            routine: ROUTINE,
+        }
+    }
+}
+
+impl Program for Book {
+    fn face(&self, _: u16, _: u8) -> Face {
+        Face::default()
+    }
+    fn statics(&self, _: u16, _: u8) -> &[Static] {
+        &[]
+    }
+    fn part(&self, _: u16, _: u8) -> Option<Part> {
+        None
+    }
+    fn spell(&self, _: u16, _: u8) -> Option<Spell<'_>> {
+        Some(self.spell())
+    }
+    fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
+        (r == ROUTINE).then(|| self.spell())
+    }
+}
+
+struct NoLog;
+impl FullLog for NoLog {
+    fn append(&mut self, _: &Event) {}
+    fn mark(&self) -> FullMark {
+        FullMark::ZERO
+    }
+    fn check(&self, _: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+    fn restore(&mut self, _: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+}
+
+const DECK: [u16; 20] = [1; 20];
+
+struct World {
+    g: Box<St>,
+    d: Box<Dv>,
+    x: Box<Scratch>,
+    book: Book,
+}
+
+impl World {
+    fn new(book: Book) -> Self {
+        let mut w = Self {
+            g: Box::new(St::EMPTY),
+            d: Box::new(Dv::ZERO),
+            x: Box::new(Scratch::ZERO),
+            book,
+        };
+        w.g.set_rng(&Xoshiro256::from_seed(3));
+        let decks: [&[u16]; 4] = [&DECK; 4];
+        w.with(|cx| {
+            game::start(
+                cx,
+                &Setup {
+                    decks: &decks,
+                    life: 20,
+                    format: 0,
+                },
+            )
+            .unwrap();
+        });
+        w
+    }
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, NoLog, St, StoreRng>) -> R) -> R {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        let mut log = NoLog;
+        let mut cx =
+            Ctx::<J, NoLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
+        f(&mut cx)
+    }
+    fn step(&mut self) -> Outcome {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        step::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env).unwrap()
+    }
+    fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        apply::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env, d.tag, i)
+            .unwrap()
+    }
+    fn code(&mut self, d: &Decision, i: u16) -> u32 {
+        let posing = d.frame;
+        self.with(|cx| {
+            let f = cx.frame(posing).unwrap();
+            gx_core::legal::nth(cx, f, d.kind, u32::from(i)).unwrap()
+        })
+    }
+    fn add_mana(&mut self, seat: u8) {
+        self.with(|cx| {
+            let b = cx.batch().unwrap();
+            for (ty, n) in [(3u8, 1u8), (5, 2)] {
+                let key = mana::key(0, ty, mana::GENERIC);
+                let ev = Event::new(K::AddMana, b)
+                    .with_seat(seat)
+                    .with_c(mana::word(key, n));
+                cx.emit_with(&ev, &[]).unwrap();
+            }
+        });
+    }
+    fn pool_units(&self, seat: usize) -> u32 {
+        (0..mana::CELLS)
+            .map(|i| u32::from(mana::count(mana::cell(&self.g.seats[seat].mana_pool, i))))
+            .sum()
+    }
+    fn life(&self, seat: usize) -> i32 {
+        self.g.seats[seat].life
+    }
+    fn stack_len(&self) -> usize {
+        let z = &self.g.zones[zone::stack(4) as usize];
+        z.len as usize
+    }
+    /// Passes (entry 0) until a priority decision that lists a cast.
+    fn until_cast(&mut self) -> Decision {
+        let mut o = self.step();
+        for _ in 0..2000 {
+            let Outcome::Decision(d) = o else {
+                panic!("{o:?}")
+            };
+            if d.kind == DecisionKind::Priority {
+                if d.count > 1 {
+                    return d;
+                }
+                for s in 0..4 {
+                    self.add_mana(s);
+                }
+            }
+            o = self.apply(&d, 0);
+        }
+        panic!("no cast offered");
+    }
+}
+
+fn decision(o: Outcome) -> Decision {
+    match o {
+        Outcome::Decision(d) => d,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Cast with one target, everyone passes, it resolves: the target loses 3
+/// life, the pool paid `{R}{1}` plus the additional `{1}` (CR 601.2f,
+/// 601.2h), the spell is in its owner's graveyard (608.2n), and the
+/// active player has priority again (117.3b).
+#[test]
+fn cast_one_target_pass_it_resolves() {
+    let mut w = World::new(Book::new("LOSE_LIFE r0, #3\nRET", &PLAYER));
+    let armed = gx_alloc::check::arm();
+    let d = w.until_cast();
+    let caster = d.seat;
+    assert_eq!(class_of(w.code(&d, 1)), class::CAST);
+    let before = w.pool_units(caster as usize);
+    let t = decision(w.apply(&d, 1));
+    assert_eq!(t.kind, DecisionKind::Choose);
+    assert_eq!(t.count, 4, "the four live players");
+    let p = decision(w.apply(&t, 2));
+    assert_eq!((p.kind, p.seat), (DecisionKind::Priority, caster), "117.3c");
+    assert_eq!(w.stack_len(), 1);
+    assert_eq!(w.pool_units(caster as usize), before - 3);
+    assert_eq!(
+        w.g.history[caster as usize][3], 1,
+        "CastCommitted counts a cast"
+    );
+    let mut o = Outcome::Decision(p);
+    for _ in 0..4 {
+        let d = decision(o);
+        o = w.apply(&d, 0);
+    }
+    assert_eq!(w.stack_len(), 0);
+    assert_eq!(w.life(2), 17);
+    let active = w.g.header.seat_fields
+        [core::mem::offset_of!(gx_state::store::d13_multiplayer::SeatHeader, active)];
+    let d = decision(o);
+    assert_eq!(
+        d.seat, active,
+        "117.3b: the active player after a resolution"
+    );
+    assert_eq!(
+        w.g.targets_free,
+        St::EMPTY.targets_free,
+        "the targets run was released"
+    );
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// The only target leaves the battlefield before resolution: the spell
+/// does not resolve and goes to the graveyard (CR 608.2b).
+#[test]
+fn an_illegal_target_means_no_resolution() {
+    let mut w = World::new(Book::new("DESTROY r0\nRET", &PERMANENT));
+    let armed = gx_alloc::check::arm();
+    let perm = w.with(|cx| {
+        let r = cx.g.regions();
+        let s = zone::segment(r.order, r.zones, r.index, zone::library(3))[0];
+        let inc = r.slots[s as usize].incarnation;
+        let o = ObjRef {
+            slot: s,
+            incarnation: inc,
+        };
+        let b = cx.batch().unwrap();
+        let to = pack_dest(zone::battlefield(4), Pos::Top);
+        cx.emit_with(&Event::zone_move(b, o.to_u32(), to, Cause::Effect), &[])
+            .unwrap()
+    });
+    let d = w.until_cast();
+    let t = decision(w.apply(&d, 1));
+    assert_eq!(t.count, 1);
+    let p = decision(w.apply(&t, 0));
+    let gone = w.with(|cx| {
+        let b = cx.batch().unwrap();
+        let to = pack_dest(zone::graveyard(3), Pos::Top);
+        cx.emit_with(&Event::zone_move(b, perm.to_u32(), to, Cause::Effect), &[])
+            .unwrap()
+    });
+    let mut o = Outcome::Decision(p);
+    for _ in 0..4 {
+        o = w.apply(&decision(o), 0);
+    }
+    assert_eq!(w.stack_len(), 0);
+    let s = &w.g.slots[gone.slot as usize];
+    assert_eq!(
+        s.incarnation, gone.incarnation,
+        "the routine never ran on it"
+    );
+    assert_eq!(s.zone, zone::graveyard(3));
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// A failed payment rolls back byte-equal (CR 601.2, 734; D6): with an empty
+/// pool the cast reaches 601.2h, fails, and every byte returns.
+#[test]
+fn a_failed_payment_rolls_back_byte_equal() {
+    let mut w = World::new(Book::new("RET", &[]));
+    let armed = gx_alloc::check::arm();
+    let d = w.until_cast();
+    let seat = d.seat;
+    let slot = gx_core::legal::arg_of(w.code(&d, 1)) as u16;
+    // Spend the pool behind the listing's back, then cast directly.
+    w.with(|cx| {
+        let b = cx.batch().unwrap();
+        for (ty, n) in [(3u8, 1u8), (5, 2)] {
+            let key = mana::key(0, ty, mana::GENERIC);
+            let ev = Event::new(K::SpendMana, b)
+                .with_seat(seat)
+                .with_c(mana::word(key, n));
+            cx.emit_with(&ev, &[]).unwrap();
+        }
+    });
+    // The twin answers the same decision with no cast at all: only the
+    // answer (`ChoiceMade`, written before the mark) and the re-posed
+    // priority decision differ from nothing.
+    assert_eq!(armed.disarm(), 0);
+    let mut twin = World {
+        g: Box::new(*w.g),
+        d: Box::new(*w.d),
+        x: Box::new(Scratch::ZERO),
+        book: Book::new("RET", &[]),
+    };
+    let armed = gx_alloc::check::arm();
+    let code = gx_core::legal::code(class::CAST, u32::from(slot));
+    twin.with(|cx| cx.answer(d.frame, code).unwrap());
+    let _ = twin.step();
+    let o = w.apply(&d, 1);
+    assert!(matches!(o, Outcome::Decision(_)));
+    assert_eq!(w.stack_len(), 0);
+    assert!(*w.g == *twin.g, "byte-equal after the rollback");
+    let _ = slot;
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// Cost totals (CR 601.2f, 118.7): a `{1}` reduction and an additional `{1}`
+/// cancel; a red reduction past the red pips reduces generic (118.7c); no
+/// reduction touches `{S}` (107.4h).
+#[test]
+fn cost_reduction_plus_an_additional_cost() {
+    let armed = gx_alloc::check::arm();
+    let base = [0, 0, 0, 1, 0, 0, 1, 2];
+    let addl = [[0, 0, 0, 0, 0, 0, 0, 1]];
+    let one = [0, 0, 0, 0, 0, 0, 0, 1];
+    assert_eq!(gx_core::cost::total(&base, &addl, &[0; 8], &one), base);
+    let red2 = [0, 0, 0, 2, 0, 0, 5, 0];
+    assert_eq!(
+        gx_core::cost::total(&base, &[], &[0; 8], &red2),
+        [0, 0, 0, 0, 0, 0, 1, 1]
+    );
+    assert_eq!(armed.disarm(), 0);
+}

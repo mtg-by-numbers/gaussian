@@ -94,6 +94,10 @@ pub mod pool {
     pub const SHIELD_REMAINING: u16 = 5;
     /// The shield row free mask (u32 words).
     pub const SHIELD_FREE: u16 = 6;
+    /// The targets pool's entries (ObjRef words; 05, `StackWord`).
+    pub const TARGETS: u16 = 7;
+    /// The targets pool's free mask (u32 words).
+    pub const TARGETS_FREE: u16 = 8;
 }
 
 // ---------------------------------------------------------------- full log
@@ -238,6 +242,9 @@ pub enum Capacity {
     /// Every slot is live: a new object (a token, a copy, an ability on the
     /// stack) has no free slot (01 "Failure modes": more than S objects).
     Slots,
+    /// A mana pool's 12 unit cells or a cell's u16 count (05 "Data",
+    /// CR 106.6), or the targets pool (05).
+    Pool,
     /// A slot's u16 incarnation would wrap, so an old ObjRef would resolve again (01 "Failure modes", CR 400.7).
     Incarnation,
 }

@@ -151,6 +151,7 @@ impl FrameKind {
                 | Self::TriggerOrder
                 | Self::Replace
                 | Self::Sba
+                | Self::Cast
                 | Self::DeclareAttackers
                 | Self::DeclareBlockers
         )
@@ -206,6 +207,9 @@ pub enum StepError {
     Chance(gx_state::rng::ChanceError),
     /// A view pull failed (gx-view derive).
     Derive,
+    /// A `Resolve` frame's routine stopped with an exec error at this op
+    /// index (05).
+    Exec(u16),
 }
 
 impl From<EmitError> for StepError {
@@ -609,6 +613,8 @@ fn dispatch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         FrameKind::Replace => replace::run(cx, top),
         FrameKind::Sba => sba::run(cx, top),
         FrameKind::TriggerOrder => trigger::run(cx, top),
+        FrameKind::Cast => cast::run(cx, top),
+        FrameKind::Resolve => resolve::run(cx, top),
         other => Ok(Flow::Halt(other)),
     }
 }
@@ -636,6 +642,7 @@ fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         FrameKind::Replace => replace::resume(cx, posing, d, code).map(|()| Resumed::Gone),
         FrameKind::Sba => sba::resume(cx, posing, d, code).map(|()| Resumed::Kept),
         FrameKind::TriggerOrder => trigger::resume(cx, posing, d, code).map(|()| Resumed::Kept),
+        FrameKind::Cast => cast::resume(cx, posing, d, code).map(|()| Resumed::Kept),
         other => Err(StepError::Unbuilt(other)),
     }
 }

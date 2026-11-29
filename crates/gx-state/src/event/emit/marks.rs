@@ -162,6 +162,15 @@ impl<B: MarkOps> Restore<'_, '_, '_, B> {
             pool::COUNTER_FREE => (&mut *self.r.counter_free, facet::COUNTERS),
             pool::LOCKED => (&mut *self.r.locked, facet::CE),
             pool::SHIELD_FREE => (&mut *self.r.shields_free, facet::SHIELDS),
+            pool::TARGETS_FREE => (&mut *self.r.targets_free, facet::STACK),
+            pool::TARGETS => {
+                let Some(t) = self.r.targets.get_mut(off / 4) else {
+                    return false;
+                };
+                *t = ObjRef::from_u32(v);
+                self.facets |= facet::STACK;
+                return true;
+            }
             _ => return false,
         };
         let changed = match words.get_mut(off / 4) {
@@ -464,6 +473,8 @@ fn split_marks<'x, B: ?Sized>(
         trig_free,
         lki,
         lki_free,
+        targets,
+        targets_free,
         history,
         control,
         turn_plan,
@@ -499,6 +510,8 @@ fn split_marks<'x, B: ?Sized>(
         trig_free,
         lki,
         lki_free,
+        targets,
+        targets_free,
         history,
         control,
         turn_plan,

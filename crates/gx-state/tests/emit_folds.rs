@@ -309,10 +309,10 @@ fn unsupported_and_undefined_kinds_change_nothing() {
         }
     }
     let mut bad = Event::new(EventKind::Tap, 1);
-    bad.kind = 64;
+    bad.kind = 65;
     assert_eq!(
         checked(&mut g, &mut d, bad, &[]),
-        Err(event::EmitError::Undefined(64))
+        Err(event::EmitError::Undefined(65))
     );
     assert_eq!(armed.disarm(), 0);
 }
