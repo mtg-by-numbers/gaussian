@@ -98,12 +98,12 @@ check (CR 117.5).
 
 ![Sba frame head, 16 bytes](img/09-sba-frame.svg)
 
-![Sba frame, 1,496 bytes at four seats and 2,968 at eight](img/09-sba-frame-map.svg)
+![Sba frame by region, four and eight seats](img/09-sba-frame-map.svg)
 
 ![LegendGroup, 4 bytes](img/09-legend-group.svg)
 
-Every width scales with the seat count S: a slot set has one bit per slot,
-512 bits (64 B) at four seats and 1,024 bits (128 B) at eight. Seat sets are
+Every width scales with the seat count S: a slot set has one bit per slot, S
+bits or S/8 bytes ([01](01-store-identity-zones.md) gives S). Seat sets are
 one byte, which holds eight seats.
 
 | `sba_cand` part (derived) | Element | Count at four seats | at eight |
@@ -111,10 +111,9 @@ one byte, which holds eight seats.
 | `summary` | u32, a bit per non-empty SBA check | 1 | 1 |
 | `obj_check` | slot set | 23 | 23 |
 | `seat_check` | seat mask, u8 | 6 | 6 |
-| `legend` | `LegendGroup`, 4 B | 64 | 128 |
+| `legend` | `LegendGroup`, 4 B | S/8 | S/8 |
 
-The `Sba` frame is 1,496 bytes at four seats and 2,968 at eight, as in 04's
-frame table and 01's ledger: the 16-byte head, then 23 object bitsets of S
+The `Sba` frame's size is 04's frame table row: the 16-byte head, then 23 object bitsets of S
 bits (one per object SBA check), then 6 seat masks of one byte, padded to a
 multiple of 8. A set bit is a pending action on that slot or seat. Arguments
 need no storage: counters to remove (704.5q, 704.5r) and the creature kept by

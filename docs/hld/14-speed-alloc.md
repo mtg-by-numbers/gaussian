@@ -126,8 +126,8 @@ flowchart TB
 
 Hot regions come first in each buffer, in the order exec and derive touch them;
 cold regions (LKI, `ce` records, pending, pools, history, mark buffer) follow.
-Every size is in the byte ledger of [01](01-store-identity-zones.md#byte-ledger)
-(store 122,496 B, `derived` 99,336 B at four seats; 244,032 B and 198,296 B at eight). The store type is
+Every size and total is in the byte ledger of [01](01-store-identity-zones.md#byte-ledger).
+The store type is
 `#[repr(C, align(64))]` with the ledger's padding rows as named fields; the
 store slab block that holds a fork is 4096-aligned. The region order is the
 ledger's ([D8](00-decisions.md)): header, seat records, commander damage,
@@ -166,20 +166,19 @@ its frame in the store. A fork never copies it, because no state in it is
 needed to resume; a fresh or shared `Scratch` gives the same result, and only
 the cached legal list carries a tag that turns a stale list into a miss.
 
-| Holds | Owner | 4 seats | 8 seats |
-|---|---|---:|---:|
-| layer walk copies and started bits | [06](06-layers.md) | 24,608 | 49,216 |
-| walk-made entries, walk member sets, can't-have masks | [06](06-layers.md) | 14,336 | 26,624 |
-| combat solver nodes and arcs | [10](10-combat.md) | 55,296 | 110,592 |
-| ETB projection | [07](07-replacement.md) | 768 | 1,536 |
-| legal list and tag | [04](04-control-stack.md) | 4,112 | 4,112 |
-| loop-check ranks | [04](04-control-stack.md) | 2,560 | 5,120 |
-| event payload staging | [03](03-events-journal.md) | 1,024 | 2,048 |
-| batch phase 1 staged rows; phase 2 LKI copies and look-back matches | [03](03-events-journal.md), [08](08-triggers.md) | 7,680 | 15,360 |
-| Hall-test zeta tables | [05](05-cast-resolve.md) | 640 | 640 |
-| **total** | | **111,024** | **215,248** |
+| Holds | Owner |
+|---|---|
+| layer walk copies and started bits | [06](06-layers.md) |
+| walk-made entries, walk member sets, can't-have masks | [06](06-layers.md) |
+| combat solver nodes and arcs | [10](10-combat.md) |
+| ETB projection | [07](07-replacement.md) |
+| legal list and tag | [04](04-control-stack.md) |
+| loop-check ranks | [04](04-control-stack.md) |
+| event payload staging | [03](03-events-journal.md) |
+| batch phase 1 staged rows; phase 2 LKI copies and look-back matches | [03](03-events-journal.md), [08](08-triggers.md) |
+| Hall-test zeta tables | [05](05-cast-resolve.md) |
 
-Sizes come from the byte ledger in [01](01-store-identity-zones.md#byte-ledger).
+Every size, row by row and in total, is in the byte ledger of [01](01-store-identity-zones.md#byte-ledger) ([D8](00-decisions.md)); `layout_store.rs` pins them.
 The regions are summed, not overlaid: pull-based derive can run while the
 combat solver reads `chars`, so the walk and the solver may be live together.
 A thread sized for eight seats runs four-seat games too.
@@ -230,7 +229,7 @@ thread drains it. A full ring blocks the writer (never drops), and the stall is 
 |---|---|---|
 | bench harness | whole store (through `step`, `apply`) | none outside the run |
 | checking allocator | none | none (counters live outside the store) |
-| fork | whole store and `derived` | a new copy of both (221,832 B at four seats, [01](01-store-identity-zones.md#byte-ledger)); never `Scratch` |
+| fork | whole store and `derived` | a new copy of both (the fork total in [01](01-store-identity-zones.md#byte-ledger)); never `Scratch` |
 
 ### Incremental behaviour
 
@@ -312,7 +311,7 @@ transition is re-measured with Callgrind on gaussian's corpus ([D18](00-decision
 
 - Take dirac's three gates: zero allocations per transition, no escapes, differenced instruction counts. Callgrind replaces `perf stat` so the count does not depend on the host.
 - Avoid XMage's LKI reset when the stack empties: a delayed trigger can name a departed object after that; gaussian frees LKI by reference count ([D17](00-decisions.md)).
-- Avoid copy-on-write state (phase.rs) and deep copies (Forge, XMage, gorge): two `memcpy`s of 134 KB in all ([01](01-store-identity-zones.md#byte-ledger)) are allocation-free.
+- Avoid copy-on-write state (phase.rs) and deep copies (Forge, XMage, gorge): two `memcpy`s (the fork total in [01](01-store-identity-zones.md#byte-ledger)) are allocation-free.
 - Avoid dry-running legality on a cloned state: legality reads `mana_potential` and `cast_cand` instead (see [05](05-cast-resolve.md)).
 - Avoid hash maps on any path an event can follow.
 

@@ -300,7 +300,7 @@ ordinal = 33
 name = "ChoiceMade"
 group = "choice"
 writes = ["CONTROL"]
-payload = [{ operand = "b", width = 32, means = "value" }, { operand = "c", width = 24, means = "frame-byte offset of the register" }]
+payload = [{ operand = "a", width = 32, means = "the chosen action code; the fold ignores it" }, { operand = "b", width = 32, means = "the 4-byte word written" }, { operand = "c", width = 24, means = "frame-byte offset of the word written" }]
 names = "vote (701.38), choose"
 
 [[kind]]

@@ -81,7 +81,7 @@ flowchart LR
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
-| **store** | The flat, pointer-free, `Copy` buffer of canonical rules state: what the blob exports, the hash covers and undo restores ([D1](hld/00-decisions.md)). 64 KB at four seats. | the program; the stack zone; `derived` | [01](hld/01-store-identity-zones.md) |
+| **store** | The flat, pointer-free, `Copy` buffer of canonical rules state: what the blob exports, the hash covers and undo restores ([D1](hld/00-decisions.md)). Its size is the total of 01's byte ledger. | the program; the stack zone; `derived` | [01](hld/01-store-identity-zones.md) |
 | **derived** | The second pointer-free `Copy` buffer of a game: every view, dirty bit and generation. Never exported, hashed or journalled; `verify` rebuilds it. | the store | [01](hld/01-store-identity-zones.md) |
 | **Scratch** | The per-thread working memory owned by the caller of `step()` and `apply()`: layer walk, combat solver, ETB projection, payload staging ([D2](hld/00-decisions.md)). Never forked; in neither buffer. | `derived` | [14](hld/14-speed-alloc.md) |
 | **fork** | A copy of a game for search: two `memcpy`s, store and `derived`. | a thread | [01](hld/01-store-identity-zones.md) |
@@ -89,7 +89,7 @@ flowchart LR
 | **generation** | A facet's or view entry's version counter, bumped by every write; only goes up within a game epoch ([D11](hld/00-decisions.md)). Held in `derived`. | a timestamp | [03](hld/03-events-journal.md) |
 | **dirty** | Written since last derived: per-slot facet masks plus generations, in `derived`. "Set dirty" is the verb. | "mark dirty" | [03](hld/03-events-journal.md) |
 | **game epoch** | The span from game start or a blob import; generations start at zero in each. | | [03](hld/03-events-journal.md) |
-| **slot** | A fixed index in the store's object table, reused after an object leaves. 512 at four seats, 1,024 at eight. | an object | [01](hld/01-store-identity-zones.md) |
+| **slot** | A fixed index in the store's object table, reused after an object leaves. There are S slots; 01 sets S. | an object | [01](hld/01-store-identity-zones.md) |
 | **object** | CR 109: a card, token, copy, spell, ability on the stack or emblem. In the store, a slot at one incarnation. | a card definition | [01](hld/01-store-identity-zones.md) |
 | **incarnation** | A 16-bit counter on a slot, bumped by every event that changes its `ZONE` (CR 400.7). | a timestamp | [01](hld/01-store-identity-zones.md) |
 | **ObjRef** | `(slot u16, incarnation u16)`: the only way to name an object. A stale ObjRef fails to resolve. | a pointer | [01](hld/01-store-identity-zones.md) |

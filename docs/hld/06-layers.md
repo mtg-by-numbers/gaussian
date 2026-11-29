@@ -182,7 +182,7 @@ returns its chain to the pool's free list.
 | layer orders, candidate pairs, `ReadIndex` | derived (`ce`) | ledger in 01 | per-layer arrays; `ReadIndex` is 64 facets x a bit per entry |
 | `ChEntry` | derived (`chars`) | exactly S | 48 B |
 | `ChSpill` | derived (`chars`) | ledger in 01; S/2 to start | 16 B |
-| LKI spill pool | store | S/8 entries (64 at four seats, 128 at eight) after an 8-byte header | 16 B; 1,032 B at four seats, 2,056 at eight |
+| LKI spill pool | store | S/8 entries after an 8-byte header ([01](01-store-identity-zones.md#byte-ledger) gives the bytes) | 16 B |
 | walk work copies, started bits per effect id, walk-made entries, walk member sets, can't-have masks | `Scratch` (D2) | up to S objects; one bit per effect id; up to 64 walk-made entries; up to 64 effects started per walk | 48 B and 16 B per object in R; 32 B per walk-made entry; S bits per started effect |
 
 Running out of `CeEntry`, member sets, locked sets, spill or LKI spill entries, walk-made entries, walk member sets or can't-have template ids, is a
@@ -275,6 +275,15 @@ filter's zone bit names (the battlefield) and testing each signature (about 6
 instructions per object). Later transitions touch the set only through the
 per-object re-test. Entries that affect one object (an Aura's "enchanted
 creature", a locked single target) keep an ObjRef scope and have no set.
+
+A `CeRecord`'s `part` names the first layer part of its routine; the record
+expands to that part and each following layer part, up to the first part that
+is not a layer part, one `CeEntry` each. A routine whose parts belong in
+separate records ends each run at a non-layer part.
+
+**Phasing** (CR 702.26b, 702.26d): only a filter scope leaves phased-out
+objects out of its members. An ObjRef or locked scope still applies to a
+phased-out object, which is the same object when it phases in.
 
 **Dependency candidates and the order of one layer.**
 

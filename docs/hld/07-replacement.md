@@ -134,9 +134,9 @@ wait. A staged row never holds a `Scratch` offset: payloads are staged in
 phase 3 ([03](03-events-journal.md)).
 
 `repl_index` lives in `derived` and is rebuilt from the store and the program.
-Every width scales with the seat count S: E entries is 128 at four seats and
-256 at eight, and per-slot arrays have one element per slot (512 at four
-seats, 1,024 at eight).
+Every width scales with the seat count S: there are E = S/4 entries, and
+per-slot arrays have one element per slot
+([01](01-store-identity-zones.md#byte-ledger) gives S and the bytes).
 
 | `repl_index` part | Element | Count |
 |---|---|---|
@@ -159,7 +159,8 @@ Bucket keys are 03's (kind, qualifier) pairs ([D5](00-decisions.md)). A
 zone-move replacement names `ZoneMove` and the zone-move classes it can hit
 ("would die" is `Die`, "would be put into a graveyard from anywhere" is `Die`
 and `ToGraveyard`), and its qualifier row adds the cause mask
-(`Destroy` for "would be destroyed"). A draw replacement names `Draw`, damage
+(`Destroy` for "would be destroyed"). Until `gx-prog` carries qualifier rows,
+they live in a `gx-view` table, `repl_index::qual`. A draw replacement names `Draw`, damage
 names `DamageDealt`, life names `GainLife` or `LoseLife`, counters name
 `AddCounters`, and a skip names `TurnBegin` or `StepBegin`. A key no card
 replaces has an empty bucket and a clear bit in `kinds` or `zq`.
@@ -246,11 +247,12 @@ recipient's controller how to split the prevention (CR 615.7). Damage that
 can't be prevented (CR 615.12) runs the rider with `n = 0` and leaves
 `remaining` untouched.
 
-**Shield lifetime.** Every shield has one owner that frees it with `CeEnd`:
+**Shield lifetime.** Every shield has one owner that frees it: the `ShieldUse`
+fold for a used-up shield, `CeEnd` for the rest:
 
 | Shield ends when | Freed by |
 |---|---|
-| used up, or a "next time" shield used once (CR 615.8) | `gx-core::replace`, in the same `act` |
+| used up, or a "next time" shield used once (CR 615.8) | the `ShieldUse` fold, which frees the row when `remaining` reaches 0 ([03](03-events-journal.md), kind 50) |
 | its duration ends, "this turn" included (CR 514.2) | `control::turn` at cleanup |
 | its recipient no longer resolves (CR 400.7) | `control::turn` at cleanup; inert until then |
 | its controller leaves the game (CR 800.4a) | `control::game` |
@@ -334,7 +336,7 @@ so a change of controller or type never touches the index.
 | Unpreventable damage meets a shield | 615.12 | rider runs, shield not reduced |
 | A token-creation or counter replacement on an event a replacement produced | 614.16 | child events go through `act` and probe the same buckets |
 | Index entry cap or shield table full | none | a counted capacity stall, visible to the gate; never a dropped entry |
-| A staged batch too large for the control stack at a choice | 616.1 | a counted capacity stall; 111 events fit beside the `Sba` frame at four seats and 233 at eight ([04](04-control-stack.md)) |
+| A staged batch too large for the control stack at a choice | 616.1 | a counted capacity stall; [04](04-control-stack.md#staged-batch-capacity) counts the events that fit |
 
 ## How the reference engines do it
 
@@ -406,10 +408,10 @@ N objects:
 1. CR 616.1 with one event affecting objects of several controllers: is
    splitting into one sub-event per decider equivalent in every case, or does a
    batch-level choice exist (CR 614.12b points to one)?
-2. Is 128 entries enough at four seats for every Commander deck in the corpus?
+2. Is E = S/4 entries enough at four seats for every Commander deck in the corpus?
    Measure the maximum live entry count before fixing the const.
-3. Is 111 events enough for a staged batch at a choice beside the `Sba` frame
-   at four seats? Measure the largest SBA pass that meets a replacement choice
+3. Is the staged-batch bound beside the `Sba` frame at four seats
+   ([04](04-control-stack.md#staged-batch-capacity)) enough? Measure the largest SBA pass that meets a replacement choice
    in the corpus at G0.
 
 ## Glossary additions

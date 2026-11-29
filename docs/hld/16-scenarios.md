@@ -154,7 +154,9 @@ then key and value pairs (`target`, `mode`, `x`, `pay`); `attack @h SEAT|@h`;
 `gx-prog::op`. Event kinds are 03's names (`ZoneMove`, `LoseLife`); `events`
 counts them from the first action. A four-seat Commander game start is `format
 commander`, `seats 4`, `start game`, four `commander` lines, the decks as
-`card ... library`, and `tape shuffle` and `tape seating` for the start.
+`card ... library`, and `tape shuffle` and `tape seating` for the start. A
+`tape shuffle` names at least one position, so an empty library's shuffle
+reads no tape result and has no tape line.
 
 **AST** (`dsl`): `Scenario { name, cites, source, seats, format, start, budget,
 tags, setup, steps }`, where `setup` is `Vec<Lined<Setup>>` and `steps` is
@@ -235,7 +237,9 @@ Static checks need no engine: every cited id exists at the pin, every seat is
 below `seats`, every handle is bound once in setup before use, every card name is
 well formed, and at least one expectation exists. The runner then also checks the
 layout: the file stem equals the name, and the directory equals the first cited
-id's group. A refused action or setup is a `fail` at its line.
+id's group. A refused action or setup is a `fail` at its line. The parser
+keeps no header line numbers, so a header refusal (seat count, deal) is a
+`fail` at line 0.
 
 An engine answers a setup, tape or action it cannot run yet with
 `Refusal::NotImpl` and a reason; the run ends there as the fifth outcome,
@@ -246,7 +250,7 @@ proves nothing: the ledger counts it as `dry`, and `bin/ledger` lists its reason
 
 ```mermaid
 flowchart TD
-  I["CR id"] --> P{"passing cites?"}
+  I["CR id"] --> P{"proven passing cites?"}
   P -->|none| M{"mechanism"}
   M -->|definition| NA["n/a"]
   M -->|deferred| DF["deferred"]

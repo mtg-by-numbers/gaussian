@@ -222,7 +222,7 @@ regeneration.
 | 30 | stack | `PushAbility` | seat controller, a new obj (a free slot), b source, c ability ordinal | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `TIMESTAMP`, `ACT_LOG`, `KNOWN`, `CONTROLLER` | activate (602), trigger put (603.3) |
 | 31 | stack | `PopStack` | a ability obj, cause `Resolve` or `Counter` | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `PENDING`, `KNOWN`, `CONTROLLER`, `TIMESTAMP` | an ability leaves the stack; a spell leaves by `ZoneMove` |
 | 32 | stack | `CastCommitted` | a obj, cause cast zone | `CAST_TALLY` | 601.2i, 602.2b; commander tax count (903.8); `CommanderCast`, `BecameTarget` |
-| 33 | choice | `ChoiceMade` | b value, c frame-byte offset of the 4-byte word written (the register; for a choice with no register, the posing frame's header bytes 4 to 8, pc and below, below kept); clears the pending flag | `CONTROL` | vote (701.38), choose |
+| 33 | choice | `ChoiceMade` | a the chosen action code (the fold ignores it), b the 4-byte word written, c its frame-byte offset (the register; for a choice with no register, the posing frame's header bytes 4 to 8, so b keeps that frame's pc and below); clears the pending flag | `CONTROL` | vote (701.38), choose |
 | 34 | choice | `SetDecision` | a seat, answerer, decision kind, decision flags (one byte each), b posing frame offset (low 16) and action count (high 16); sets the pending flag | `CONTROL` | the decision `step()` returns ([04](04-control-stack.md)) |
 | 35 | control | `FramePush` | c frame kind (bits 0 to 7), size in 8-byte units (8 to 19), header flags (20 to 23); a payload offset of the body, or `0xFFFFFFFF` for a zero body; b pc | `CONTROL` | none |
 | 36 | control | `FramePop` | none | `CONTROL` | none |
@@ -416,7 +416,11 @@ A batch opens when `act` takes an op's proposal. Procedures that do several
 things at once propose one batch for all of them: the `Sba` pass (CR 704.3),
 the `CombatDamage` deal stage (510.2), the untap step (502.3), the `Leave`
 procedure (800.4a) and an op over a set ("destroy all creatures"). Batches do
-not nest; an event a phase-4 trigger later causes is a new batch. A pending
+not nest; an event a phase-4 trigger later causes is a new batch. `DEAL_DAMAGE`
+is the one op with two batches: its result batch (`MarkDamage` or `LoseLife`,
+after prevention), then `DamageDealt` alone, so fully prevented damage leaves
+no `DamageDealt` row and partly prevented damage reports the reduced amount.
+Inside an open batch the op is `NeedsFlush`. A pending
 trigger records the batch id; an entry flagged "one or more" fires once per
 batch (603.2c), and 120.9 and 120.10 read damage totals by batch.
 

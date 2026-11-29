@@ -550,6 +550,15 @@ store facets and chars fields (D12); **Emits** lists 03's kinds; **Owner** is
 the design doc of the op's rules; **Named** cites where the op is first named,
 "new" when this catalogue adds it.
 
+Zone ops (`MOVE`, `DESTROY`, `SACRIFICE`, `EXILE`, `DISCARD`) have no `dst`
+operand: when the object operand is a register, the op writes the object's new
+ObjRef back into it. Outside a batch the op flushes and reads the slot back, so
+a move that was replaced or refused leaves the register alone; inside a batch
+it writes the slot's next incarnation. `DIV` rounds toward minus infinity
+(-7/2 is -4) and `DIV_UP` rounds up (-7/2 is -3) (CR 107.1a). `DEAL_DAMAGE`
+stages `DamageDealt` in a batch of its own after its result batch
+([03](03-events-journal.md#event-batches)).
+
 | Op | Code | a | b | c | Reads | Emits | Owner | Named |
 |---|---|---|---|---|---|---|---|---|
 | `RET` | 0x00 | - | - | - | none | none | [02](#evaluation-model) | new |

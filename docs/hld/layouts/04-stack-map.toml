@@ -1,8 +1,8 @@
 [map]
 name = "04-stack-map"
 title = "control stack bytes at five moments, four seats"
-target = 3072
-target_label = "cap"
+target = 3840
+target_label = "capacity, 6 x S"
 tick = 1024
 
 [[map.bars]]
@@ -24,7 +24,7 @@ regions = [
   { name = "Resolve", bytes = 48, kind = "procedure" },
   { name = "Cast", bytes = 64, kind = "procedure" },
   { name = "Activate", bytes = 64, kind = "procedure" },
-  { name = "Replace", bytes = 72, kind = "procedure" },
+  { name = "Replace", bytes = 80, kind = "procedure" },
   { name = "Choose", bytes = 24, kind = "procedure" },
 ]
 
@@ -34,7 +34,7 @@ regions = [
   { name = "Game", bytes = 80, kind = "procedure" },
   { name = "Turn", bytes = 16, kind = "procedure" },
   { name = "Step", bytes = 16, kind = "procedure" },
-  { name = "Sba", bytes = 1496, kind = "procedure" },
+  { name = "Sba", bytes = 1864, kind = "procedure" },
   { name = "Choose", bytes = 24, kind = "procedure" },
 ]
 
@@ -44,8 +44,8 @@ regions = [
   { name = "Game", bytes = 80, kind = "procedure" },
   { name = "Turn", bytes = 16, kind = "procedure" },
   { name = "Step", bytes = 16, kind = "procedure" },
-  { name = "Sba", bytes = 1496, kind = "procedure" },
-  { name = "Replace, 80 events", bytes = 1336, kind = "procedure" },
+  { name = "Sba", bytes = 1864, kind = "procedure" },
+  { name = "Replace, 80 events", bytes = 1344, kind = "procedure" },
   { name = "Choose", bytes = 24, kind = "procedure" },
 ]
 
