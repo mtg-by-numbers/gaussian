@@ -14,4 +14,4 @@ pub mod diff;
 pub mod redact;
 pub mod schema;
 
-pub use codec::{CodecError, ObjectOrder, SlotOrder, StoreCodec};
+pub use codec::{CodecError, Invalid, ObjectOrder, SlotOrder, StoreCodec};

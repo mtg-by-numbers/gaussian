@@ -78,12 +78,22 @@ impl ReplayStore for gx_state::store::n8::Store {
 
 /// A recording: the start, the actions and random results after it, and the
 /// `Full` journal of the events they produced (12 "Replication").
+///
+/// It rolls back with its log (F32): every action, tape word and body word
+/// is stamped with the log's tail when it was pushed, and words are pushed
+/// before the row they feed (an action before the rows it causes), so a
+/// restore to a mark at tail `t` drops every entry stamped `t` or later
+/// together with the rows. Used as the `Full` journal itself
+/// ([`FullLog`] for `Record`), a rollback of the game rolls the recording
+/// back in the same call.
 pub struct Record<St> {
     /// The starting store.
     pub start: St,
     actions: Vec<u32>,
     tape: Vec<u32>,
     bodies: Vec<u16>,
+    /// Log tail at each push: `[actions, tape, bodies]`, one stamp per entry.
+    stamps: [Vec<u64>; 3],
     /// The `Full` journal.
     pub log: FullRing,
 }
@@ -107,12 +117,17 @@ impl<St: ReplayStore> Record<St> {
     /// An empty recording from `start`. Its allocations, the ring and the
     /// action and tape buffers, all inside `log.ring`, are made here once.
     pub fn new(start: St) -> Self {
-        let (actions, tape, bodies) = {
+        let (actions, tape, bodies, stamps) = {
             gx_alloc::alloc_scope!(log.ring);
             (
                 Vec::with_capacity(ACTION_WORDS),
                 Vec::with_capacity(TAPE_WORDS),
                 Vec::with_capacity(BODY_WORDS),
+                [
+                    Vec::with_capacity(ACTION_WORDS),
+                    Vec::with_capacity(TAPE_WORDS),
+                    Vec::with_capacity(BODY_WORDS),
+                ],
             )
         };
         Self {
@@ -120,8 +135,40 @@ impl<St: ReplayStore> Record<St> {
             actions,
             tape,
             bodies,
+            stamps,
             log: FullRing::new(),
         }
+    }
+
+    /// Stamps `n` new entries of buffer `which` with the log's tail.
+    fn stamp(&mut self, which: usize, n: usize) {
+        let t = self.log.len();
+        if let Some(v) = self.stamps.get_mut(which) {
+            v.extend(core::iter::repeat_n(t, n));
+        }
+    }
+
+    /// Entries of buffer `which` stamped before `tail`.
+    fn kept(&self, which: usize, tail: u64) -> usize {
+        self.stamps
+            .get(which)
+            .map_or(0, |v| v.partition_point(|&s| s < tail))
+    }
+
+    /// Restores the log to `mark` and drops every action, tape word and
+    /// body word pushed at or after its tail (F32). Refused, changing
+    /// nothing, when the log refuses the mark.
+    pub fn restore(&mut self, mark: FullMark) -> Result<(), FullLogError> {
+        self.log.restore(mark)?;
+        let t = mark.ring_tail;
+        let (a, w, b) = (self.kept(0, t), self.kept(1, t), self.kept(2, t));
+        self.actions.truncate(a);
+        self.tape.truncate(w);
+        self.bodies.truncate(b);
+        for (v, n) in self.stamps.iter_mut().zip([a, w, b]) {
+            v.truncate(n);
+        }
+        Ok(())
     }
 
     /// Appends one action word (opaque until D22's intent schema); a full
@@ -130,6 +177,7 @@ impl<St: ReplayStore> Record<St> {
         if self.actions.len() == self.actions.capacity() {
             return Err(RecordFull);
         }
+        self.stamp(0, 1);
         self.actions.push(a);
         Ok(())
     }
@@ -138,6 +186,7 @@ impl<St: ReplayStore> Record<St> {
         if self.tape.capacity() - self.tape.len() < words.len() {
             return Err(ChanceError::TapeFull);
         }
+        self.stamp(1, words.len());
         self.tape.extend_from_slice(words);
         Ok(())
     }
@@ -171,6 +220,7 @@ impl<St: ReplayStore> Record<St> {
         if self.bodies.capacity() - self.bodies.len() < words.len() {
             return Err(RecordFull);
         }
+        self.stamp(2, words.len());
         self.bodies.extend_from_slice(words);
         Ok(())
     }
@@ -210,12 +260,30 @@ impl<St: ReplayStore> Record<St> {
     }
 }
 
+impl<St: ReplayStore> FullLog for Record<St> {
+    fn append(&mut self, ev: &Event) {
+        self.record(ev);
+    }
+    fn mark(&self) -> FullMark {
+        self.log.mark()
+    }
+    fn check(&self, mark: FullMark) -> Result<(), FullLogError> {
+        self.log.check(mark)
+    }
+    fn restore(&mut self, mark: FullMark) -> Result<(), FullLogError> {
+        Record::restore(self, mark)
+    }
+}
+
 impl<St> Drop for Record<St> {
     fn drop(&mut self) {
         gx_alloc::alloc_scope!(log.ring);
         drop(core::mem::take(&mut self.actions));
         drop(core::mem::take(&mut self.tape));
         drop(core::mem::take(&mut self.bodies));
+        for v in &mut self.stamps {
+            drop(core::mem::take(v));
+        }
     }
 }
 

@@ -29,7 +29,8 @@ pub enum CodecError {
         /// Bytes the buffer has.
         have: usize,
     },
-    /// An undo mark is open: an L0 blob carries no journal (D10).
+    /// A savepoint is open, which never holds at a decision: the mark
+    /// buffer cannot be sent (03 "Savepoints"; 12 "L1 contents").
     OpenMark,
     /// The object order has no slot, or an out-of-range one, for this CIx.
     Order {
@@ -108,6 +109,26 @@ pub enum CodecError {
         /// The first such slot.
         slot: usize,
     },
+    /// The blob's store facts disagree (F33); nothing was written.
+    Invalid(Invalid),
+}
+
+/// A store fact a blob broke ([`CodecError::Invalid`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Invalid {
+    /// The header's object count is not the free map's.
+    Objects {
+        /// In the header.
+        found: u16,
+        /// Live slots in the free map.
+        want: u16,
+    },
+    /// The level is L1 without frames or a mark, or L0 with one.
+    Level,
+    /// A card table is announced; this build carries none yet.
+    CardTable,
+    /// The mark section is malformed.
+    Marks(gx_state::journal::WireError),
 }
 
 /// A cursor writing into a caller's buffer.
@@ -185,9 +206,15 @@ impl<'a> Reader<'a> {
 }
 
 /// The hook `canon` (#94) fills: which slot carries each canonical index.
-/// It must be a permutation of the store's slots. Only the slot array is
-/// reordered here; `canon` also owns rewriting every object reference to a
-/// CIx, so a non-identity order is only sound together with that rewrite.
+///
+/// Only the identity is accepted until `canon` exists (F33): a slot array
+/// written in another order would leave every stored object reference (the
+/// `ObjRef`s in pending rows, shields, effects, combat, targets; the slot
+/// indexes in attachments, zone orders and counter cells; the undo records'
+/// slot targets) naming the old slot, so the blob would describe another
+/// game. `canon` brings the order and the rewrite of every reference
+/// together (12 "Algorithms", step 6); until then [`Ordered`] refuses any
+/// CIx whose slot is not itself, with [`CodecError::Order`].
 pub trait ObjectOrder {
     /// The slot whose object has canonical index `cix`.
     fn slot(&self, cix: usize) -> Option<usize>;
@@ -233,7 +260,12 @@ pub struct Ordered<'a, T, const K: usize, O>(pub &'a [T; K], pub &'a O);
 impl<T: Wire, const K: usize, O: ObjectOrder> Put for Ordered<'_, T, K, O> {
     fn put_dyn(&self, w: &mut Writer<'_>) -> Result<(), CodecError> {
         (0..K).try_for_each(|cix| {
-            let slot = self.1.slot(cix).ok_or(CodecError::Order { cix })?;
+            // Identity only until `canon` rewrites references (F33).
+            let slot = self
+                .1
+                .slot(cix)
+                .filter(|&s| s == cix)
+                .ok_or(CodecError::Order { cix })?;
             <[T]>::get(self.0, slot)
                 .ok_or(CodecError::Order { cix })?
                 .put(w)
@@ -319,14 +351,29 @@ pub fn empty_marks<const L: usize>(m: &mut MarkBuffer<L>) {
     *m = MarkBuffer::<L>::ZERO;
 }
 
-/// 128-bit FNV-1a over the sections (12-blob-header.toml `hash`).
-pub fn hash(bytes: &[u8]) -> u128 {
+/// 128-bit FNV-1a, continued from `h` (12-blob-header.toml `hash`).
+fn fnv(h: u128, bytes: &[u8]) -> u128 {
     const PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
     bytes
         .iter()
-        .fold(0x6c62_272e_07bb_0142_62b8_2175_6295_c58d, |h, b| {
-            (h ^ u128::from(*b)).wrapping_mul(PRIME)
-        })
+        .fold(h, |h, b| (h ^ u128::from(*b)).wrapping_mul(PRIME))
+}
+
+/// The FNV-1a offset basis.
+const BASIS: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
+
+/// 128-bit FNV-1a over `bytes`.
+pub fn hash(bytes: &[u8]) -> u128 {
+    fnv(BASIS, bytes)
+}
+
+/// Header bytes before its `hash` field: magic, schema, level, seats, CR
+/// edition, card table length and object count, all hashed (F33).
+pub const HASHED_HEADER: usize = core::mem::offset_of!(BlobHeader, hash);
+
+/// The blob hash: every header field before `hash`, then the sections.
+pub fn blob_hash(head: &[u8], body: &[u8]) -> u128 {
+    fnv(hash(head.get(..HASHED_HEADER).unwrap_or(head)), body)
 }
 
 /// A store with a blob form: [`schema::n4`] and [`schema::n8`].
@@ -337,6 +384,9 @@ pub trait StoreCodec {
     const BYTES: usize;
     /// The schema version.
     const SCHEMA: u16;
+    /// Bytes of the largest blob: [`BYTES`](Self::BYTES) plus a mark
+    /// section with a full mark buffer (an L1 blob mid-cast).
+    const MAX_BYTES: usize;
 
     /// Encodes into `out` with the slots in `order`; returns the bytes written.
     fn encode_with<O: ObjectOrder>(&self, order: &O, out: &mut [u8]) -> Result<usize, CodecError>;
@@ -380,40 +430,204 @@ fn check_header(h: &BlobHeader, schema: u16, seats: u8) -> Result<[u8; 16], Code
     Ok(h.hash)
 }
 
-/// Checks a whole blob: header, every frame, no trailing bytes, the hash.
-/// Returns where the sections end.
+/// A checked blob's parts: its header, where the fixed sections end, and
+/// the payload offset of the mark section an L1 blob may carry.
+pub(crate) struct Checked {
+    pub(crate) header: BlobHeader,
+    pub(crate) end: usize,
+    pub(crate) mark: Option<usize>,
+}
+
+/// Checks a whole blob: header, every frame, the optional mark section, no
+/// trailing bytes, the hash over the header's fields and every section.
 pub(crate) fn check_blob(
     bytes: &[u8],
     sections: &[Section],
     schema: u16,
     seats: u8,
-) -> Result<usize, CodecError> {
+) -> Result<Checked, CodecError> {
     let mut r = Reader::new(bytes);
     let mut h = BlobHeader::ZERO;
     h.get(&mut r)?;
     let want = check_header(&h, schema, seats)?;
     let end = validate(sections, &mut r)?;
-    if end != bytes.len() {
-        return Err(CodecError::Trailing { at: end });
-    }
-    let body = bytes.get(BlobHeader::SIZE..end).ok_or(CodecError::Hash)?;
-    if hash(body).to_le_bytes() != want {
+    let mark = match bytes.len() > end {
+        true if h.level == LEVEL_L1 => Some(mark_frame(&mut r, sections, bytes.len())?),
+        true => return Err(CodecError::Trailing { at: end }),
+        false => None,
+    };
+    let head = bytes.get(..BlobHeader::SIZE).ok_or(CodecError::Hash)?;
+    let body = bytes.get(BlobHeader::SIZE..).ok_or(CodecError::Hash)?;
+    if blob_hash(head, body).to_le_bytes() != want {
         return Err(CodecError::Hash);
     }
-    Ok(end)
+    Ok(Checked {
+        header: h,
+        end,
+        mark,
+    })
 }
 
-/// Writes the header over the first bytes of `out`, hashing `out[32..end]`.
+/// The mark section's frame (tag one past the last region's, 12 "L1
+/// contents"): its length must reach the blob's end exactly. Returns the
+/// payload's offset.
+fn mark_frame(r: &mut Reader<'_>, sections: &[Section], total: usize) -> Result<usize, CodecError> {
+    let at = r.at();
+    let s = schema::mark_section(sections.len());
+    let tag = r.u16()?;
+    let version = r.u16()?;
+    let len = r.u32()?;
+    if tag != s.tag {
+        return Err(CodecError::Tag {
+            at,
+            found: tag,
+            want: s.tag,
+        });
+    }
+    if version != s.version {
+        return Err(CodecError::Version {
+            tag,
+            found: version,
+            want: s.version,
+        });
+    }
+    let rest = total.saturating_sub(r.at());
+    if len as usize != rest {
+        return Err(CodecError::Length {
+            tag,
+            found: len,
+            want: rest as u32,
+        });
+    }
+    Ok(r.at())
+}
+
+/// Writes the header over the first bytes of `out`, hashing its fields and
+/// `out[32..end]`.
 pub(crate) fn seal(out: &mut [u8], end: usize, mut h: BlobHeader) -> Result<(), CodecError> {
     let have = out.len();
-    let (head, rest) = out
-        .split_at_mut_checked(BlobHeader::SIZE)
+    let mut head = [0u8; BlobHeader::SIZE];
+    h.put(&mut Writer::new(&mut head))?;
+    let body = out
+        .get(BlobHeader::SIZE..end)
         .ok_or(CodecError::Space { need: end, have })?;
-    let body = rest
-        .get(..end.saturating_sub(BlobHeader::SIZE))
+    h.hash = blob_hash(&head, body).to_le_bytes();
+    let dst = out
+        .get_mut(..BlobHeader::SIZE)
         .ok_or(CodecError::Space { need: end, have })?;
-    h.hash = hash(body).to_le_bytes();
-    h.put(&mut Writer::new(head))
+    h.put(&mut Writer::new(dst))
+}
+
+/// The bytes of section `name` in a checked blob.
+fn region<'a>(bytes: &'a [u8], sections: &[Section], name: &str) -> &'a [u8] {
+    let mut at = BlobHeader::SIZE;
+    for s in sections {
+        at += crate::schema::frame::SIZE;
+        if s.name == name {
+            return bytes.get(at..at + s.bytes).unwrap_or(&[]);
+        }
+        at += s.bytes;
+    }
+    &[]
+}
+
+/// Reads a record from the start of `bytes`.
+fn read<T: Wire>(mut v: T, bytes: &[u8]) -> Result<T, CodecError> {
+    v.get(&mut Reader::new(bytes))?;
+    Ok(v)
+}
+
+/// Store facts a blob must agree with, checked from its bytes before any is
+/// written (F33): the header's object count is the free map's, the level is
+/// L1 exactly when frames or a mark are carried, no card table yet, and
+/// every slot at or past the high-water mark is a never-used one.
+pub(crate) fn check_store<const S: usize>(
+    bytes: &[u8],
+    sections: &[Section],
+    c: &Checked,
+    empty_slots: &[gx_state::store::d01_store_identity_zones::Slot; S],
+) -> Result<(), CodecError> {
+    use gx_state::store::d01_store_identity_zones::{Header, Slot};
+    use gx_state::store::d04_control_stack::Control;
+    let free: u32 = region(bytes, sections, "free")
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|w| u32::from_le_bytes(*w).count_ones())
+        .sum();
+    let live = (S as u32).saturating_sub(free);
+    if u32::from(c.header.objects) != live {
+        return Err(CodecError::Invalid(Invalid::Objects {
+            found: c.header.objects,
+            want: live as u16,
+        }));
+    }
+    let ctl = read(Control::ZERO, region(bytes, sections, "control"))?;
+    let l1 = ctl.depth != 0 || c.mark.is_some();
+    if (c.header.level == LEVEL_L1) != l1 {
+        return Err(CodecError::Invalid(Invalid::Level));
+    }
+    if c.header.card_table_len != 0 {
+        return Err(CodecError::Invalid(Invalid::CardTable));
+    }
+    let hi = usize::from(read(Header::ZERO, region(bytes, sections, "header"))?.slot_high);
+    let slots = region(bytes, sections, "slots");
+    let mut want = [0u8; Slot::SIZE];
+    for (k, (got, e)) in slots
+        .as_chunks::<{ Slot::SIZE }>()
+        .0
+        .iter()
+        .zip(empty_slots)
+        .enumerate()
+        .skip(hi)
+    {
+        e.put(&mut Writer::new(&mut want))?;
+        if *got != want {
+            return Err(CodecError::SlotHigh { slot: k });
+        }
+    }
+    Ok(())
+}
+
+/// The marks and records of an L1 blob's mark section, checked.
+pub(crate) fn mark_parts(
+    bytes: &[u8],
+    at: usize,
+) -> Result<
+    (
+        &[u8],
+        [gx_state::journal::Mark; gx_state::journal::MAX_MARKS],
+    ),
+    CodecError,
+> {
+    use gx_state::journal::{MAX_MARKS, Mark};
+    let n = MAX_MARKS * Mark::SIZE;
+    let rest = bytes.get(at..).unwrap_or(&[]);
+    let split = rest
+        .len()
+        .checked_sub(n)
+        .ok_or(CodecError::Truncated { at, need: n })?;
+    let (used, tail) = rest
+        .split_at_checked(split)
+        .ok_or(CodecError::Truncated { at, need: n })?;
+    let mut marks = [Mark::ZERO; MAX_MARKS];
+    marks.get(&mut Reader::new(tail))?;
+    Ok((used, marks))
+}
+
+/// Writes an open mark buffer as the mark section (12 "L1 contents").
+pub(crate) fn put_marks<const L: usize>(
+    m: &MarkBuffer<L>,
+    sections: usize,
+    w: &mut Writer<'_>,
+) -> Result<(), CodecError> {
+    MarkBuffer::<L>::check_wire(m.used_bytes(), m.marks()).map_err(|_| CodecError::OpenMark)?;
+    let s = schema::mark_section(sections);
+    let len = m.used_bytes().len() + m.marks().len() * gx_state::journal::Mark::SIZE;
+    let s = Section { bytes: len, ..s };
+    put_frame(w, &s)?;
+    w.bytes(m.used_bytes())?;
+    m.marks().put(w)
 }
 
 macro_rules! codec {
@@ -422,6 +636,9 @@ macro_rules! codec {
             const SEATS: u8 = schema::$m::SEATS;
             const BYTES: usize = schema::$m::BYTES;
             const SCHEMA: u16 = schema::$m::SCHEMA;
+            const MAX_BYTES: usize = schema::$m::BYTES
+                + schema::frame::SIZE
+                + core::mem::size_of::<gx_state::store::$m::Marks>();
 
             fn encode_with<O: ObjectOrder>(&self, order: &O, out: &mut [u8]) -> Result<usize, CodecError> {
                 if out.len() < Self::BYTES {
@@ -430,11 +647,15 @@ macro_rules! codec {
                 let mut w = Writer::new(out);
                 BlobHeader::ZERO.put(&mut w)?;
                 schema::$m::put(self, order, &mut w)?;
+                let open = self.mark_buffer.is_open();
+                if open {
+                    put_marks(&self.mark_buffer, schema::$m::COUNT, &mut w)?;
+                }
                 let end = w.at();
                 let h = BlobHeader {
                     magic: MAGIC,
                     schema: Self::SCHEMA,
-                    level: if self.control.depth == 0 { LEVEL_L0 } else { LEVEL_L1 },
+                    level: if self.control.depth == 0 && !open { LEVEL_L0 } else { LEVEL_L1 },
                     seats: Self::SEATS,
                     cr_edition: CR_EDITION,
                     card_table_len: 0,
@@ -446,19 +667,28 @@ macro_rules! codec {
             }
 
             fn decode(&mut self, bytes: &[u8]) -> Result<(), CodecError> {
-                let end = check_blob(bytes, &schema::$m::SECTIONS, Self::SCHEMA, Self::SEATS)?;
-                let body = bytes.get(..end).ok_or(CodecError::Truncated { at: 0, need: end })?;
+                let s = &schema::$m::SECTIONS;
+                let c = check_blob(bytes, s, Self::SCHEMA, Self::SEATS)?;
+                check_store(bytes, s, &c, &gx_state::store::$m::Store::EMPTY.slots)?;
+                let marks = match c.mark {
+                    Some(at) => {
+                        let (used, marks) = mark_parts(bytes, at)?;
+                        MarkBuffer::<{ gx_state::store::$m::MARK_BYTES }>::check_wire(used, &marks)
+                            .map_err(|e| CodecError::Invalid(Invalid::Marks(e)))?;
+                        Some((used, marks))
+                    }
+                    None => None,
+                };
+                let body = bytes.get(..c.end).ok_or(CodecError::Truncated { at: 0, need: c.end })?;
                 let mut r = Reader::new(body);
                 r.take(BlobHeader::SIZE)?;
                 schema::$m::get(self, &mut r)?;
-                // Every slot past the mark is `ZERO`'s, or the bounded walks
-                // would skip a live one (01 "Slot high-water mark").
-                let hi = usize::from(self.header.slot_high);
-                let empty = &gx_state::store::$m::Store::EMPTY.slots;
-                match self.slots.iter().zip(empty.iter()).skip(hi).position(|(a, b)| a != b) {
-                    Some(k) => Err(CodecError::SlotHigh { slot: hi + k }),
-                    None => Ok(()),
+                if let Some((used, marks)) = marks {
+                    self.mark_buffer
+                        .load(used, &marks)
+                        .map_err(|e| CodecError::Invalid(Invalid::Marks(e)))?;
                 }
+                Ok(())
             }
         }
     )+};

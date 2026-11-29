@@ -118,7 +118,8 @@ fn blank(r: &mut [u8]) {
 /// Writes blob `blob` redacted to seat `seat` into `out`; returns its length.
 /// A bad blob writes nothing the caller may read (the checks of `decode`).
 pub fn redact(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<usize, CodecError> {
-    let end = check_blob(blob, layout.sections, layout.schema, layout.seats)?;
+    let c = check_blob(blob, layout.sections, layout.schema, layout.seats)?;
+    let end = blob.len();
     let have = out.len();
     let dst = out
         .get_mut(..end)
@@ -162,8 +163,42 @@ pub fn redact(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<
             );
         }
     }
+    if let Some(at) = c.mark {
+        blank_marks(dst.get_mut(at..).unwrap_or(&mut []));
+    }
     let mut h = BlobHeader::ZERO;
     h.get(&mut Reader::new(out))?;
     seal(out, end, h)?;
     Ok(end)
+}
+
+/// Zeroes the saved bytes of every undo record in a mark section (cursor,
+/// records, marks): prior bytes can hold a hidden card's identity (a draw
+/// under the mark), and a seat view is never rolled back. Record headers
+/// stay, so the section still decodes (12 "Redact").
+fn blank_marks(sec: &mut [u8]) {
+    use gx_state::journal::{CURSOR_BYTES, KEEP_BYTES, region};
+    let Some((cur, rec)) = sec.split_at_mut_checked(CURSOR_BYTES) else {
+        return;
+    };
+    let head = cur
+        .first_chunk::<4>()
+        .map_or(0, |b| u32::from_le_bytes(*b) as usize);
+    let mut at = 0usize;
+    while at < head {
+        let (reg, len) = match rec.get(at..at + 2) {
+            Some(&[r, l]) => (r, usize::from(l)),
+            _ => return,
+        };
+        let body = if reg == region::KEEP {
+            KEEP_BYTES * len
+        } else {
+            len.next_multiple_of(8)
+        };
+        let from = at + gx_state::journal::UndoRec::SIZE;
+        if let Some(b) = rec.get_mut(from..from + body) {
+            b.fill(0);
+        }
+        at = from + body;
+    }
 }

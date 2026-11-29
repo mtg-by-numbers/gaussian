@@ -262,6 +262,17 @@ combatant's `PhaseOut` gets one directly; its `ZoneMove` or `ControlChange`
 needs none, since that event's fold clears its combatant row and status bits.
 Outside combat the check costs one compare.
 
+Built (REVIEW-main-c078104 F26): `act` commits a batch, then, while the
+combatant table is not empty and some row of the batch may write `CE`,
+`CONTROLLER` or `CHARS_BASE`, pulls `chars` and emits a `RemoveFromCombat`
+per leaver in the same batch id (rows straight to `emit`: no replacement or
+trigger hears `RemoveFromCombat` today). A blocker also leaves when its
+controller is no longer the seat it defends, read from its first block
+pair's attacker (the seat it attacks, or the controller of the permanent it
+attacks): a control change between two defending seats removes it (506.4)
+even when layer 2 makes it without a `ControlChange` row. The frame check
+before damage stays as a second line.
+
 **Damage assignment (CR 510.1).**
 
 ```mermaid

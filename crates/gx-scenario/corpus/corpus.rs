@@ -83,7 +83,7 @@ fn the_corpus_runs_on_the_core_engine() {
         );
     }
     let root = ledger::root().expect("repo root");
-    let results = run::prove(&root, &inputs.pin, raw);
+    let results = run::prove(&root, &inputs.pin, raw.clone());
     for r in &results {
         assert!(
             matches!(r.outcome, run::Outcome::Pass | run::Outcome::NotImpl(_)),
@@ -92,37 +92,66 @@ fn the_corpus_runs_on_the_core_engine() {
             r.outcome
         );
     }
-    let passing: Vec<&run::RunResult> = results
-        .iter()
-        .filter(|r| r.outcome == run::Outcome::Pass)
-        .collect();
-    assert!(!passing.is_empty(), "no scenario passes on gaussian");
+    assert!(
+        results.iter().any(|r| r.outcome == run::Outcome::Pass),
+        "no scenario passes on gaussian"
+    );
     let rows = ledger::derive(&inputs.pin, &inputs.homes, &inputs.multi, &results);
-    let status = |id: &str| rows.iter().find(|r| r.id == id).map(|r| r.status);
-    for r in &passing {
-        for id in &r.cites {
-            let four = passing.iter().any(|p| p.seats >= 4 && p.cites.contains(id));
-            if !inputs.multi.covers(id) || four {
-                assert_eq!(
-                    status(id),
-                    Some(ledger::Status::Follows),
-                    "CR {id} ({})",
-                    r.path
-                );
+    // The follows set, computed here from the raw results and the mutants
+    // directly, never from `prove`'s split (F36: the old check read back
+    // what `prove` wrote, so an unproven citation could never fail it).
+    let mut proven: Vec<(String, u8)> = Vec::new();
+    for r in raw.iter().filter(|r| r.outcome == run::Outcome::Pass) {
+        for (m, ids) in run::engine::Mutation::ALL {
+            let hit: Vec<&String> = r
+                .cites
+                .iter()
+                .filter(|c| ids.contains(&c.as_str()))
+                .collect();
+            if hit.is_empty() {
+                continue;
+            }
+            let bad = run::run_file(
+                &root,
+                &root.join(&r.path),
+                &inputs.pin,
+                &mut run::CoreEngine::mutant(m),
+            );
+            if matches!(bad.outcome, run::Outcome::Fail(_)) {
+                proven.extend(hit.into_iter().map(|c| (c.clone(), r.seats)));
             }
         }
     }
-    let named: Vec<&str> = run::engine::Mutation::ALL
+    let failing: Vec<&String> = raw
         .iter()
-        .flat_map(|(_, ids)| ids.iter().copied())
+        .filter(|r| {
+            !matches!(
+                r.outcome,
+                run::Outcome::Pass | run::Outcome::NotImpl(_) | run::Outcome::Dry
+            )
+        })
+        .flat_map(|r| &r.cites)
         .collect();
-    for row in rows.iter().filter(|r| r.status == ledger::Status::Follows) {
-        assert!(
-            named.contains(&row.id.as_str()),
-            "CR {} follows with no mutation",
-            row.id
-        );
-    }
+    let mut want: Vec<&str> = proven
+        .iter()
+        .filter(|(id, _)| !failing.contains(&id))
+        .filter(|(id, _)| {
+            !inputs.multi.covers(id) || proven.iter().any(|(j, s)| j == id && *s >= 4)
+        })
+        .map(|(id, _)| id.as_str())
+        .collect();
+    want.sort_unstable();
+    want.dedup();
+    let mut got: Vec<&str> = rows
+        .iter()
+        .filter(|r| r.status == ledger::Status::Follows)
+        .map(|r| r.id.as_str())
+        .collect();
+    got.sort_unstable();
+    assert_eq!(
+        got, want,
+        "the ledger's follows set is the mutation-proven set"
+    );
 }
 
 /// The mutation check (AUDIT-w3 W3-7, REVIEW-219 F20, REVIEW-228 F4): on

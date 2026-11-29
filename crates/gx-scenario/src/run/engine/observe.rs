@@ -75,7 +75,7 @@ impl<G: Layout> Game<G> {
                 None => Observed::Differs("no live object".into()),
                 Some(si) => match self.listed(code(class::CAST, si as u32)) {
                     Ok(l) => check(l == *want, format!("castable {l}")),
-                    Err(_) => Observed::Unknown,
+                    Err(e) => broken("castable", e),
                 },
             },
             Expect::Offered(..)
@@ -95,7 +95,7 @@ impl<G: Layout> Game<G> {
                         let got = if power { p } else { t };
                         check(i64::from(got) == *v, format!("{got}"))
                     }
-                    None => Observed::Unknown,
+                    None => Observed::Broken("power and toughness: chars failed".into()),
                 })
             }
             Expect::Decision(s, kind, step) => self.decision(*s, kind, step.as_deref()),
@@ -113,7 +113,7 @@ impl<G: Layout> Game<G> {
             Expect::NoDecision => match self.pending() {
                 Ok(None) => Observed::Holds,
                 Ok(Some(d)) => Observed::Differs(format!("p{} {:?}", d.answerer + 1, d.kind)),
-                Err(_) => Observed::Unknown,
+                Err(e) => broken("no-decision", e),
             },
             Expect::AttachedTo(a, h) => {
                 let host = self.follow(h);
@@ -148,7 +148,7 @@ impl<G: Layout> Game<G> {
                 None => Observed::Differs("no live object, or no attacker row".into()),
                 Some([a, b]) => match (self.listed(a), self.listed(b)) {
                     (Ok(x), Ok(y)) => check((x || y) == *want, format!("offered {}", x || y)),
-                    _ => Observed::Unknown,
+                    (Err(e), _) | (_, Err(e)) => broken("offered", e),
                 },
             },
             Expect::CmdDamage(s, h, v) => {
@@ -214,7 +214,7 @@ impl<G: Layout> Game<G> {
         let d = match self.pending() {
             Ok(Some(d)) => d,
             Ok(None) => return Observed::Differs("no decision: the game is over".into()),
-            Err(_) => return Observed::Unknown,
+            Err(e) => return broken("decision", e),
         };
         let name = kind_name(d.kind);
         let cursor = usize::from(self.g.regions().turn_plan.cursor);
@@ -306,10 +306,10 @@ impl<G: Layout> Game<G> {
             // the command zone, where nothing has a controller, what it owns
             // (CR 108.4a; REVIEW-228 F11).
             Zone::Battlefield | Zone::Stack => {
-                if gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.walk)
-                    .is_err()
+                if let Err(e) =
+                    gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.walk)
                 {
-                    return Observed::Unknown;
+                    return Observed::Broken(format!("count: chars pull failed: {e:?}"));
                 }
                 let v = self.d.view();
                 seg.iter()
@@ -355,7 +355,7 @@ impl<G: Layout> Game<G> {
         };
         match self.count_counters(o, id) {
             Some(n) => check(n == v, format!("{n} {kind}")),
-            None => Observed::Unknown,
+            None => Observed::Broken(format!("counter: counting {kind} failed")),
         }
     }
 
@@ -393,4 +393,10 @@ impl<G: Layout> Game<G> {
         );
         r.ok().map(|_| ex.regs.r[0])
     }
+}
+
+/// An engine error met while observing (F36): the scenario fails, it is
+/// never counted `dry`.
+fn broken(what: &str, e: crate::run::Refusal) -> Observed {
+    Observed::Broken(format!("{what}: the engine failed while observing: {e}"))
 }

@@ -23,6 +23,7 @@
 //! dropped from the blob in silence.
 
 use crate::codec::{CodecError, Reader, Writer};
+use gx_state::journal::Mark;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{CounterCell, Header, Lki, Seat, Slot};
 use gx_state::store::d04_control_stack::{Control, TurnPlan};
@@ -262,6 +263,20 @@ record! {
         comp_6, comp_7, comp_8, comp_9
     }
     Sticker = Sticker::ZERO => { obj, sticker, owner, sticker_kind, value, ts }
+    Mark = Mark::ZERO => { buffer_at, top, used, decision, depth, cflags, reserve }
+}
+
+/// The mark section an L1 blob carries while an undo mark is open (12
+/// "Decisions": L1 contents): tagged one past the last region, versioned by
+/// the mark record's shape and the cursor's width; its length is the
+/// cursor, the records in use and the four marks, so it varies.
+pub const fn mark_section(regions: usize) -> Section {
+    Section {
+        tag: (regions + 1) as u16,
+        version: fold16(mix(Mark::SHAPE, gx_state::journal::CURSOR_BYTES as u64)),
+        bytes: 0,
+        name: "mark_buffer",
+    }
 }
 
 /// The section of store field `name`, at table position `i`, from its type.
@@ -304,7 +319,8 @@ pub const fn blob_bytes(sections: &[Section]) -> usize {
 /// slot array, which the encoder writes in canonical order (the `canon`
 /// hook, [`ObjectOrder`](crate::codec::ObjectOrder)); `pads` are the ledger's
 /// padding rows, always zero, never sent; `mark` is the undo mark buffer,
-/// which an L0 blob never carries (no mark may be open).
+/// sent after the regions only while a mark is open (an L1 blob,
+/// [`mark_section`]).
 macro_rules! store_sections {
     ($m:ident; pads: [$($pad:ident),*]; mark: $mark:ident;
      regions: [$($(#[$k:ident])? $f:ident),+ $(,)?]) => {
@@ -349,10 +365,7 @@ macro_rules! store_sections {
 
             /// Writes every section; the slots through `order`.
             pub fn put<O: ObjectOrder>(store: &Store, order: &O, w: &mut Writer<'_>) -> Result<(), CodecError> {
-                let Store { $($f,)+ $($pad: _,)* $mark } = store;
-                if $mark.is_open() {
-                    return Err(CodecError::OpenMark);
-                }
+                let Store { $($f,)+ $($pad: _,)* $mark: _ } = store;
                 let fields: [&dyn Put; COUNT] = [$( store_sections!(@put $($k)? $f, order) ),+];
                 crate::codec::put_all(&SECTIONS, &fields, w)
             }

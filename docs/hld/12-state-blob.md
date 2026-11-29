@@ -281,6 +281,28 @@ the game, as for an unsupported card.
   reopens its undo mark, with CIx targets mapped back to slots. Import starts a
   new game epoch: every generation and `batch_next` start at zero (D11).
 
+  Built (REVIEW-main-c078104 F33): while an undo mark is open the store
+  encodes as L1 and a **mark section** follows the regions (tag one past
+  the last region's, version from the mark record's shape): the buffer's
+  cursor, its records up to `head`, and the four marks; nothing past
+  `head` is sent, since it is zero by the buffer's invariant. A savepoint
+  open at encode is refused (`OpenMark`): none is open at a decision.
+  Decode checks the section (one to four marks open, no savepoint, marks
+  in buffer order within `head`, every record whole) before any byte is
+  written, then reopens the mark, so a CR 734.1 rollback after import gives
+  blob k-1. The hash covers every header field before it (magic, schema,
+  level, seats, CR edition, card table length, object count) and then the
+  sections. Decode also checks, before writing, that the object count is
+  the free map's, that the level is L1 exactly when frames or a mark are
+  carried, that no card table is announced (none is built yet), and that
+  every slot past the high-water mark is a never-used one. The order hook
+  accepts only the identity until `canon` lands: an order that permutes
+  slots without rewriting every stored reference (`ObjRef`s, slot indexes
+  in attachments, zone orders and counter cells, undo records' slot
+  targets) would describe another game, so `canon` brings the order and
+  the rewrite together. The header record's note on `hash` predates this
+  and still reads "over every section".
+
 - **Diff** (in `gx-blob::diff`): align sections by tag; align objects by a stable
   key (zone, owner, card key, position in ordered zones, else key0) and pair the
   rest greedily by fewest differing facets; print one line per differing facet:
@@ -304,7 +326,9 @@ the game, as for an unsupported card.
   summoning sick, attacking, blocking; flipped and transformed name a face,
   so they go); its card becomes the unknown card (id 0), and its face,
   copiable values (`base`), commander marker and subgame origin are cleared.
-  The library count with known positions and the re-canonicalisation wait on
+  A mark section's saved bytes are zeroed in a seat blob (record headers
+  stay): a record can hold a hidden card's prior identity, and a seat view
+  is never rolled back. The library count with known positions and the re-canonicalisation wait on
   `canon`: until then the slot order is the identity, so the seat blob still
   carries slot indexes. The seat view is computed on demand, not kept as a
   derived view (`seat_view::pull` stays not built).

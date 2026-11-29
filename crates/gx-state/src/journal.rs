@@ -25,6 +25,9 @@
 
 use crate::event::Event;
 
+mod wire;
+pub use wire::WireError;
+
 pub use crate::store::d03_events_journal::{FullMark, Mark, UndoRec};
 
 /// The four-seat mark buffer's bytes (01 "Byte ledger", "Bookkeeping worst
@@ -110,6 +113,9 @@ pub mod pool {
     pub const CHOICES: u16 = 9;
     /// The choice pool's free mask (u32 words).
     pub const CHOICES_FREE: u16 = 10;
+    /// Whole shield rows (16 bytes each, at `16 x row`; 07): a freed row is
+    /// zeroed, so its prior bytes are saved whole (F22).
+    pub const SHIELD_ROW: u16 = 11;
 }
 
 // ---------------------------------------------------------------- full log
