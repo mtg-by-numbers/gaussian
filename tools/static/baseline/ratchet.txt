@@ -60,7 +60,6 @@ panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/control.rs	Region
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/control.rs	Regions::fold_frame_pop
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/control.rs	Regions::fold_frame_push
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/control.rs	Regions::fold_frame_set
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/control.rs	Regions::save_frames
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/control.rs	plan_from_bytes
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/control.rs	plan_to_bytes
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/control.rs	u16_at

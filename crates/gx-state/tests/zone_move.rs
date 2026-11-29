@@ -117,7 +117,8 @@ fn segments_keep_order_on_insert_and_remove() {
 
 /// A creature with a +1/+1 counter, damage and a tap that dies and returns is
 /// a new object with none of them; its card, owner, origin and commander
-/// marker travel with it (CR 122.2, 400.7, D20).
+/// marker travel with it (CR 122.2, 400.7, D20), and it shows its main face
+/// (CR 712.6a: the face up is face state, transient under D20).
 #[test]
 fn zone_move_resets_transient_and_keeps_physical_fields() {
     let armed = gx_alloc::check::arm();
@@ -146,7 +147,7 @@ fn zone_move_resets_transient_and_keeps_physical_fields() {
     assert_eq!(b.incarnation, a.incarnation + 1);
     assert_eq!(
         (s.card, s.face, s.owner(), s.origin, s.cmdr),
-        (321, 1, 2, 77, 1)
+        (321, 0, 2, 77, 1)
     );
     assert_eq!(
         (s.counters_0, s.damage, s.status, s.attached, s.cast_x),

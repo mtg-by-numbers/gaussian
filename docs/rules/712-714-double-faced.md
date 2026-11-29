@@ -44,7 +44,7 @@ replace.
 | 712.11a | Put onto the battlefield transformed: back face up, if it is a double-faced card | `gx-state::zone` with the 712.7 check | `event` | partial: non-double-faced still enters |
 | 712.11b | Told to enter with an instant or sorcery face up: it stays where it is, or goes to the graveyard from the stack (widened from the modal-only rule) | `gx-state::zone` `ZoneMove` check on the face it would enter with | `event` | unknown: not located |
 | 712.12 | Cast or put face down: no face up; profile applies | `gx-view::chars` layer 1b | `view` | partial |
-| 712.12a | A face-down double-faced permanent cannot transform; turned up, front face up | `gx-core::exec` `SetFace` (transform) check; `TurnFaceUp` sets the front | `op` | partial: transform not blocked |
+| 712.12a | A face-down double-faced permanent cannot transform; turned up, front face up | `gx-core::exec` `SetFace` (transform) check; `TurnFaceUp` sets the front | `op` | follows |
 | 712.13 | Double-faced permanents cannot be turned face down | `gx-core::exec` `TurnFaceDown` check | `op` | deviates: can be turned face down |
 | 712.14 | Exiled face down: stays hidden | `gx-view::seat_view` | `view` | n/a: physical |
 | 712.15 | Transforming or converting is not a new object; effects continue | `gx-state::event` `SetFace` (transform) keeps the incarnation | `event` | follows |

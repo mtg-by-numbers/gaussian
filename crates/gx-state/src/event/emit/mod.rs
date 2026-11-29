@@ -36,6 +36,8 @@ mod combat;
 pub mod commander;
 mod control;
 mod counters;
+mod faces;
+pub use faces::face_change;
 mod derived;
 mod game;
 mod marks;
@@ -559,6 +561,9 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::Attach => self.fold_attach(ev),
             K::Unattach => self.fold_unattach(ev),
             K::ControlChange => self.fold_control_change(ev),
+            K::TurnFaceUp => self.fold_turn_face_up(ev),
+            K::TurnFaceDown => self.fold_turn_face_down(ev),
+            K::SetFace => self.fold_set_face(ev),
             other => Err(EmitError::Unsupported(other)),
         }
     }
@@ -567,6 +572,9 @@ impl<'a, B: MarkOps> Regions<'a, B> {
 /// The kinds `emit` folds today; every other defined kind is
 /// [`EmitError::Unsupported`].
 pub const FOLDED: u128 = K::ZoneMove.mask()
+    | K::TurnFaceUp.mask()
+    | K::TurnFaceDown.mask()
+    | K::SetFace.mask()
     | K::Draw.mask()
     | K::PushSpell.mask()
     | K::Tap.mask()

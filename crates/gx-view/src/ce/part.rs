@@ -10,7 +10,7 @@
 /// Layer and sublayer codes (06 "Layers and sublayers", CR 613.1, 613.4),
 /// the `layer` byte of `CeRecord` and `CeEntry`, in walk order.
 pub mod layer {
-    /// 1a: copy effects (CR 613.2a). Not built.
+    /// 1a: copy effects (CR 613.2a; 11 "Sublayers 1a and 1b").
     pub const L1A: u8 = 1;
     /// 1b: face-down profiles (CR 613.2b). Not built.
     pub const L1B: u8 = 2;
@@ -39,9 +39,12 @@ pub mod layer {
     /// Every layer the walk runs, in order.
     /// Player effects join it when they are built (F18).
     pub const WALK: [u8; 8] = [L2, L4, L5, L6, L7A, L7B, L7C, L7D];
-    /// Whether the walk applies parts of this layer (1a, 1b, 3 and rules are not built).
+    /// Whether the walk applies parts of this layer (1b, 3 and rules are
+    /// not built as entries: 1b is the store's face-down profile, 11).
+    /// 1a runs before [`WALK`], over the leading entries only (they sort
+    /// first), so a game with no copy effect pays one entry read.
     pub const fn built(l: u8) -> bool {
-        matches!(l, L2 | L4 | L5 | L6 | L7A | L7B | L7C | L7D)
+        matches!(l, L1A | L2 | L4 | L5 | L6 | L7A | L7B | L7C | L7D)
     }
 }
 
@@ -73,6 +76,10 @@ pub enum Op {
     ModPt,
     /// Layer 7d: switch power and toughness.
     Switch,
+    /// Layer 1a: the copiable values become the `CopyVal` in the record's
+    /// `regs` (`regs[0]` the card, `regs[1]` face | patch << 8; CR 707.2,
+    /// 613.2a). A face-down member keeps its profile (708.10).
+    Copy,
 }
 
 /// Whom a part affects (02's filter, cut down to what the walk tests).
@@ -221,11 +228,66 @@ pub mod attach {
     pub const FORTIFICATION: u8 = 3;
 }
 
+impl Face {
+    /// The plain face-down profile (CR 708.2a): a 2/2 creature with no
+    /// name, mana cost, colour, subtype or ability.
+    pub const FACE_DOWN: Face = Face {
+        types: crate::sba_cand::ty::CREATURE,
+        supertypes: 0,
+        colours: 0,
+        keywords: 0,
+        power: 2,
+        toughness: 2,
+        name: 0,
+        mana_value: 0,
+        attach: 0,
+        enchant: 0,
+        protection: 0,
+    };
+}
+
+/// `CopyVal` (11-copy-value.toml): copiable values by reference, 4 bytes.
+pub mod copy_val {
+    /// The face byte's bit that names a face-down profile, not a face.
+    pub const PROFILE: u8 = 0x80;
+    /// Packs card, face (or profile) and patch.
+    pub const fn pack(card: u16, face: u8, patch: u8) -> u32 {
+        card as u32 | (face as u32) << 16 | (patch as u32) << 24
+    }
+    /// The card.
+    pub const fn card(v: u32) -> u16 {
+        v as u16
+    }
+    /// The face byte.
+    pub const fn face(v: u32) -> u8 {
+        (v >> 16) as u8
+    }
+    /// The patch id (707.9b; 0 none).
+    pub const fn patch(v: u32) -> u8 {
+        (v >> 24) as u8
+    }
+    /// The `regs` of a copy effect's `CeRecord` holding `v` (06-ce-record).
+    pub const fn to_regs(v: u32) -> [i16; 3] {
+        [v as u16 as i16, (v >> 16) as u16 as i16, 0]
+    }
+    /// The `CopyVal` a copy effect's `regs` hold.
+    pub const fn from_regs(r: [i16; 3]) -> u32 {
+        r[0] as u16 as u32 | (r[1] as u16 as u32) << 16
+    }
+}
+
 /// The program reads of `ce` and `chars` (F6): the one input besides the
 /// store, `derived` and `Scratch`.
 pub trait Program {
     /// Face `face` of card `card`, layer 0.
     fn face(&self, card: u16, face: u8) -> Face;
+    /// Face-down profile `profile` (11: a program row of kind face-down
+    /// profile; CR 708.2). Profile 0 is the plain 2/2 of 708.2a, the
+    /// default for every program.
+    fn face_down(&self, profile: u8) -> Face {
+        let _ = profile;
+        Face::FACE_DOWN
+    }
     /// The static abilities of that face, in printed order.
     fn statics(&self, card: u16, face: u8) -> &[Static];
     /// Part `part` of routine `routine`, if it is a layer part.
@@ -262,6 +324,9 @@ pub trait Program {
 impl<T: Program + ?Sized> Program for &T {
     fn face(&self, card: u16, face: u8) -> Face {
         (**self).face(card, face)
+    }
+    fn face_down(&self, profile: u8) -> Face {
+        (**self).face_down(profile)
     }
     fn statics(&self, card: u16, face: u8) -> &[Static] {
         (**self).statics(card, face)
