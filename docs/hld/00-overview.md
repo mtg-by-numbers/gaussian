@@ -263,6 +263,7 @@ Hard mechanisms, each written from HLD down to LLD in its own doc.
 | 14 | [speed and allocation](14-speed-alloc.md) | none | budgets, measurement, `gx-alloc`, memory pools, `Scratch` |
 | 15 | [everything in](15-everything-in.md) | every deferred id | landing plans that only add, reserved capacity, card coverage by format |
 | 16 | [scenarios and the CR ledger](16-scenarios.md) | none | the scenario file format, the run loop over the `Engine` trait, ledger statuses, tickets, affected scenarios |
+| 17 | [sessions and the wire protocol](17-wire-protocol.md) | none | `gx-server` sessions, the JSON-lines protocol, seat views on the wire, bot seats, the terminal client |
 
 CR numbers in this table are a first cut; each core topic lists the exact ids
 it designs and the rule docs that point to it.
