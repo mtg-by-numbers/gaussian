@@ -134,6 +134,14 @@ the live rows, which number a few dozen in a typical combat. The table is
 cleared when the combat phase ends (CR 511.3). Exceeding a capacity is a
 counted capacity stall, never a silent drop.
 
+The three combat frames (04's frame table rows):
+
+![DeclareAttackers frame, 32 bytes](img/10-frame-attackers.svg)
+
+![DeclareBlockers frame, 32 bytes](img/10-frame-blockers.svg)
+
+![CombatDamage frame, 24 bytes](img/10-frame-damage.svg)
+
 Solver working memory, in `Scratch`:
 
 ![Flow node, 12 bytes](img/10-flow-node.svg)

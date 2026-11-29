@@ -158,8 +158,15 @@ impl<B: MarkOps> Regions<'_, B> {
             self.slots[si].face = face;
             self.slots[si].set_owner(owner);
         }
+        // CR 506.4: a combatant that moves leaves combat in this fold (10).
+        let combat = if create {
+            None
+        } else {
+            self.combat_leave_save(si, ev.batch)?
+        };
         let r = self.parts().zone_move(si as u16, from, to, pos, cause)?;
         self.release_put(si, release);
+        self.combat_leave_put(combat);
         if made.0 || made.1 {
             // D20, CR 111.4, 707.10: what the object is; a zone move carries both.
             let sl = &mut self.slots[si];

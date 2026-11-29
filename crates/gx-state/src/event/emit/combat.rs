@@ -1,0 +1,512 @@
+//! The `COMBAT` folds (10 "Data", "Read-sets and write-sets"; CR 506.4,
+//! 508.1, 509.1): `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`,
+//! and the combat part of a `ZoneMove` (its fold clears the mover's row).
+//!
+//! The combat header is `16 + N` bytes (10-combat-header.toml is its
+//! four-seat form). Combatant rows `0..n_combatants` are appended in
+//! declaration order; a removed row is all zero (`obj` 0 is never live) and
+//! its block pairs get blocker `0xFFFF`, so an attacker stays blocked when
+//! its blockers leave (CR 509.1h). When the last live row goes, the table is
+//! cleared: both counts, `defending` and `flags` return to 0 (CR 511.3).
+//!
+//! Every fold validates, journals the prior bytes of every header byte, row
+//! and pair it writes (region [`region::COMBAT`]: target [`HEADER`], a row
+//! index, or [`PAIR`] plus a pair index), then writes (D6).
+
+use super::*;
+use crate::store::d10_combat::{BlockPair, CombatHeader, Combatant};
+
+/// Byte offsets in the combat header region (10-combat-header.toml).
+pub mod at {
+    use super::CombatHeader;
+    use core::mem::offset_of;
+    /// Combat phases this turn (CR 506.1).
+    pub const PHASE_IX: usize = offset_of!(CombatHeader, phase_ix);
+    /// The attacking seat.
+    pub const ATTACKING_SEAT: usize = offset_of!(CombatHeader, attacking_seat);
+    /// Seats defending (CR 506.2), a mask.
+    pub const DEFENDING: usize = offset_of!(CombatHeader, defending);
+    /// Header flags ([`super::header_flag`]).
+    pub const FLAGS: usize = offset_of!(CombatHeader, flags);
+    /// Live and removed rows in use.
+    pub const N_COMBATANTS: usize = offset_of!(CombatHeader, n_combatants);
+    /// Block pairs in use.
+    pub const N_PAIRS: usize = offset_of!(CombatHeader, n_pairs);
+    /// One seat mask per seat: the seats each seat attacked this turn.
+    pub const ATTACKED_SEATS: usize = offset_of!(CombatHeader, attacked_seats);
+}
+
+/// Header `flags` bits.
+pub mod header_flag {
+    /// Attackers were declared this combat (CR 508.8 reads it).
+    pub const ATTACKERS: u8 = 1;
+    /// Blockers were declared this combat.
+    pub const BLOCKERS: u8 = 2;
+    /// The first combat damage step is done (CR 510.4).
+    pub const FIRST_STEP: u8 = 4;
+}
+
+/// A row's role: the low two bits of its `flags` (10-combatant.toml).
+pub mod role {
+    /// No role (a free row).
+    pub const NONE: u8 = 0;
+    /// An attacking creature.
+    pub const ATTACKER: u8 = 1;
+    /// A blocking creature.
+    pub const BLOCKER: u8 = 2;
+    /// An attacked planeswalker or battle.
+    pub const ATTACKED: u8 = 3;
+    /// The role bits.
+    pub const MASK: u8 = 3;
+}
+
+/// A row's other `flags` bits (10-combatant.toml).
+pub mod row_flag {
+    /// Blocked (CR 509.1h); stays set when its blockers leave.
+    pub const BLOCKED: u8 = 4;
+    /// Forced unblocked by an effect.
+    pub const FORCED_UNBLOCKED: u8 = 8;
+    /// Had to attack (CR 506.6).
+    pub const HAD_TO: u8 = 16;
+    /// Entered attacking or blocking, not declared (CR 508.4, 509.4).
+    pub const ENTERED: u8 = 32;
+    /// First or double strike as the first damage step began (CR 510.4).
+    pub const FS_SNAP: u8 = 64;
+}
+
+/// Journal target of the combat header.
+pub const HEADER: u16 = 0xFFFF;
+/// Journal target bit of a block pair (the low bits are its index).
+pub const PAIR: u16 = 0x8000;
+/// A removed pair's blocker.
+const NO_ROW: u16 = 0xFFFF;
+/// `DeclareAttacker` and `DeclareBlocker` `flags` bit 0: entered, not declared.
+const ENTERED: u8 = 1;
+
+fn row_bytes(c: &Combatant) -> [u8; Combatant::SIZE] {
+    let [o0, o1, o2, o3] = c.obj.to_le_bytes();
+    let [t0, t1, t2, t3] = c.target.to_le_bytes();
+    let [d0, d1, d2, d3] = c.declared_target.to_le_bytes();
+    let [r0, r1] = c.reserve.to_le_bytes();
+    [
+        o0,
+        o1,
+        o2,
+        o3,
+        t0,
+        t1,
+        t2,
+        t3,
+        d0,
+        d1,
+        d2,
+        d3,
+        c.flags,
+        c.bits_band,
+        r0,
+        r1,
+    ]
+}
+
+fn row_from(b: &[u8]) -> Option<Combatant> {
+    let w = |i: usize| -> Option<u32> {
+        Some(u32::from_le_bytes([
+            *b.get(i)?,
+            *b.get(i + 1)?,
+            *b.get(i + 2)?,
+            *b.get(i + 3)?,
+        ]))
+    };
+    let mut c = Combatant::ZERO;
+    c.obj = w(0)?;
+    c.target = w(4)?;
+    c.declared_target = w(8)?;
+    c.flags = *b.get(12)?;
+    c.bits_band = *b.get(13)?;
+    c.reserve = u16::from_le_bytes([*b.get(14)?, *b.get(15)?]);
+    Some(c)
+}
+
+fn pair_bytes(p: &BlockPair) -> [u8; 4] {
+    let [b0, b1] = p.blocker.to_le_bytes();
+    let [a0, a1] = p.attacker.to_le_bytes();
+    [b0, b1, a0, a1]
+}
+
+fn u16_of(b: &[u8], at: usize) -> u16 {
+    match (b.get(at), b.get(at + 1)) {
+        (Some(&l), Some(&h)) => u16::from_le_bytes([l, h]),
+        _ => 0,
+    }
+}
+
+fn full(n: usize) -> EmitError {
+    EmitError::Capacity(CapacityExceeded {
+        what: Capacity::Record,
+        need: n as u32 + 1,
+        free: n as u32,
+    })
+}
+
+impl<B: MarkOps> Regions<'_, B> {
+    fn n_rows(&self) -> usize {
+        (u16_of(self.combat, at::N_COMBATANTS) as usize).min(self.combatants.len())
+    }
+
+    fn n_pairs(&self) -> usize {
+        (u16_of(self.combat, at::N_PAIRS) as usize).min(self.block_pairs.len())
+    }
+
+    /// The live row naming slot `si` (any incarnation it had while live).
+    fn row_of(&self, si: usize) -> Option<usize> {
+        let n = self.n_rows();
+        self.combatants
+            .get(..n)?
+            .iter()
+            .position(|c| c.obj != 0 && ObjRef::from_u32(c.obj).slot as usize == si)
+    }
+
+    fn save_combat_header(&mut self, ev: u16) -> Result<(), EmitError> {
+        if !self.mb.is_open() {
+            return Ok(());
+        }
+        let mut b = [0u8; 32];
+        let n = self.combat.len().min(32);
+        for (x, &y) in b.iter_mut().zip(self.combat.iter()) {
+            *x = y;
+        }
+        self.save(region::COMBAT, HEADER, 0, b.get(..n).unwrap_or(&[]), ev)
+    }
+
+    fn save_combatant(&mut self, i: usize, ev: u16) -> Result<(), EmitError> {
+        if !self.mb.is_open() {
+            return Ok(());
+        }
+        let c = *self.combatants.get(i).ok_or_else(|| full(i))?;
+        self.save(region::COMBAT, i as u16, 0, &row_bytes(&c), ev)
+    }
+
+    fn save_pair(&mut self, i: usize, ev: u16) -> Result<(), EmitError> {
+        if !self.mb.is_open() {
+            return Ok(());
+        }
+        let p = *self.block_pairs.get(i).ok_or_else(|| full(i))?;
+        self.save(region::COMBAT, PAIR | i as u16, 0, &pair_bytes(&p), ev)
+    }
+
+    fn status_of(&self, si: usize) -> u16 {
+        self.slots.get(si).map_or(0, |s| s.status)
+    }
+
+    fn controller_of(&self, si: usize) -> usize {
+        self.slots
+            .get(si)
+            .map_or(usize::MAX, |s| s.controller() as usize)
+    }
+
+    fn set_status(&mut self, si: usize, set: u16, clear: u16) {
+        if let Some(s) = self.slots.get_mut(si) {
+            s.status = (s.status & !clear) | set;
+        }
+    }
+
+    fn put_row(&mut self, i: usize, c: Combatant) {
+        if let Some(x) = self.combatants.get_mut(i) {
+            *x = c;
+        }
+    }
+
+    fn set_u16(&mut self, at: usize, v: u16) {
+        if let Some(b) = self.combat.get_mut(at..at + 2) {
+            b.copy_from_slice(&v.to_le_bytes());
+        }
+    }
+
+    fn or_byte(&mut self, at: usize, v: u8) {
+        if let Some(b) = self.combat.get_mut(at) {
+            *b |= v;
+        }
+    }
+
+    /// The seat a target names: a seat index, or the controller of a live
+    /// permanent (an attacked planeswalker or battle).
+    fn target_seat(&self, t: u32) -> Result<usize, EmitError> {
+        if (t as usize) < self.n {
+            return Ok(t as usize);
+        }
+        let si = self.live(t)?;
+        Ok(self.controller_of(si))
+    }
+
+    /// `DeclareAttacker`: `a` the attacker, `b` its target (a seat index or
+    /// a planeswalker's or battle's ObjRef), `flags` bit 0 entered (CR 508.4).
+    pub(super) fn fold_declare_attacker(
+        &mut self,
+        ev: &Event,
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        let k = K::DeclareAttacker;
+        let si = self.live(ev.a)?;
+        let st = self.status_of(si);
+        if st & (status::ATTACKING | status::BLOCKING) != 0 {
+            return Err(EmitError::BadOperand(k));
+        }
+        let def = self.target_seat(ev.b)?;
+        let atk = self.controller_of(si);
+        if def == atk || atk >= self.n {
+            return Err(EmitError::BadOperand(k));
+        }
+        let i = self.n_rows();
+        if i >= self.combatants.len() {
+            return Err(full(i));
+        }
+        let entered = ev.flags() & ENTERED != 0;
+        self.save_combat_header(ev.batch)?;
+        self.save_combatant(i, ev.batch)?;
+        self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
+        let mut c = Combatant::ZERO;
+        c.obj = ev.a;
+        c.target = ev.b;
+        c.declared_target = ev.b;
+        c.flags = role::ATTACKER | if entered { row_flag::ENTERED } else { 0 };
+        self.put_row(i, c);
+        self.set_u16(at::N_COMBATANTS, i as u16 + 1);
+        if let Some(b) = self.combat.get_mut(at::ATTACKING_SEAT) {
+            *b = atk as u8;
+        }
+        self.or_byte(at::DEFENDING, 1 << def);
+        self.or_byte(at::ATTACKED_SEATS + atk, 1 << def);
+        if !entered {
+            self.or_byte(at::FLAGS, header_flag::ATTACKERS);
+        }
+        self.set_status(si, status::ATTACKING, 0);
+        Ok((
+            ObjRef::NONE,
+            Touched {
+                slot: Some(si as u16),
+                seats: 1 << atk | 1 << def,
+                library: None,
+            },
+        ))
+    }
+
+    /// `DeclareBlocker`: `a` the blocker, `b` the attacker it blocks; a
+    /// blocker that blocks several attackers keeps one row and gets one pair
+    /// per attacker (CR 509.1a).
+    pub(super) fn fold_declare_blocker(
+        &mut self,
+        ev: &Event,
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        let k = K::DeclareBlocker;
+        let si = self.live(ev.a)?;
+        let ai = self.live(ev.b)?;
+        let arow = self.row_of(ai).ok_or(EmitError::BadOperand(k))?;
+        let aflags = self.combatants.get(arow).map_or(0, |c| c.flags);
+        if aflags & role::MASK != role::ATTACKER || self.status_of(si) & status::ATTACKING != 0 {
+            return Err(EmitError::BadOperand(k));
+        }
+        let existing = self.row_of(si);
+        let n = self.n_rows();
+        let brow = existing.unwrap_or(n);
+        let p = self.n_pairs();
+        if brow >= self.combatants.len() {
+            return Err(full(brow));
+        }
+        if p >= self.block_pairs.len() {
+            return Err(full(p));
+        }
+        let entered = ev.flags() & 2 != 0;
+        self.save_combat_header(ev.batch)?;
+        self.save_combatant(brow, ev.batch)?;
+        self.save_combatant(arow, ev.batch)?;
+        self.save_pair(p, ev.batch)?;
+        self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
+        if existing.is_none() {
+            let mut c = Combatant::ZERO;
+            c.obj = ev.a;
+            c.flags = role::BLOCKER | if entered { row_flag::ENTERED } else { 0 };
+            self.put_row(brow, c);
+            self.set_u16(at::N_COMBATANTS, n as u16 + 1);
+        }
+        if let Some(a) = self.combatants.get_mut(arow) {
+            a.flags |= row_flag::BLOCKED;
+        }
+        if let Some(x) = self.block_pairs.get_mut(p) {
+            *x = BlockPair {
+                blocker: brow as u16,
+                attacker: arow as u16,
+            };
+        }
+        self.set_u16(at::N_PAIRS, p as u16 + 1);
+        if !entered {
+            self.or_byte(at::FLAGS, header_flag::BLOCKERS);
+        }
+        self.set_status(si, status::BLOCKING, 0);
+        let seat = self.controller_of(si);
+        Ok((
+            ObjRef::NONE,
+            Touched {
+                slot: Some(si as u16),
+                seats: if seat < self.n { 1 << seat } else { 0 },
+                library: None,
+            },
+        ))
+    }
+
+    /// `RemoveFromCombat`: `a` a combatant (CR 506.4, 511.3).
+    pub(super) fn fold_remove_from_combat(
+        &mut self,
+        ev: &Event,
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        let si = self.live(ev.a)?;
+        let row = self
+            .row_of(si)
+            .ok_or(EmitError::BadOperand(K::RemoveFromCombat))?;
+        self.leave_save(si, row, ev.batch)?;
+        self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
+        self.leave_put(row);
+        self.set_status(si, 0, status::ATTACKING | status::BLOCKING);
+        Ok((
+            ObjRef::NONE,
+            Touched {
+                slot: Some(si as u16),
+                ..Touched::default()
+            },
+        ))
+    }
+
+    /// Whether removing `row` empties the table.
+    fn last_live(&self, row: usize) -> bool {
+        let n = self.n_rows();
+        self.combatants
+            .get(..n)
+            .is_some_and(|c| c.iter().enumerate().all(|(i, r)| i == row || r.obj == 0))
+    }
+
+    /// Journals what removing `row` writes: the row, the pairs naming it
+    /// (every pair when the table empties) and the header.
+    fn leave_save(&mut self, _si: usize, row: usize, ev: u16) -> Result<(), EmitError> {
+        let clear = self.last_live(row);
+        let rows = if clear { self.n_rows() } else { 0 };
+        self.save_combat_header(ev)?;
+        self.save_combatant(row, ev)?;
+        for i in 0..rows {
+            if i != row
+                && self
+                    .combatants
+                    .get(i)
+                    .is_some_and(|c| *c != Combatant::ZERO)
+            {
+                self.save_combatant(i, ev)?;
+            }
+        }
+        for i in 0..self.n_pairs() {
+            let p = self.block_pairs.get(i).copied().unwrap_or(BlockPair::ZERO);
+            if clear || p.blocker as usize == row || p.attacker as usize == row {
+                self.save_pair(i, ev)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes the removal of `row` that [`Self::leave_save`] journalled.
+    fn leave_put(&mut self, row: usize) {
+        let clear = self.last_live(row);
+        let blocker = self
+            .combatants
+            .get(row)
+            .is_some_and(|c| c.flags & role::MASK == role::BLOCKER);
+        let np = self.n_pairs();
+        if clear {
+            let n = self.n_rows();
+            for c in self.combatants.iter_mut().take(n) {
+                *c = Combatant::ZERO;
+            }
+            for p in self.block_pairs.iter_mut().take(np) {
+                *p = BlockPair::ZERO;
+            }
+            self.set_u16(at::N_COMBATANTS, 0);
+            self.set_u16(at::N_PAIRS, 0);
+            for f in [at::DEFENDING, at::FLAGS] {
+                if let Some(b) = self.combat.get_mut(f) {
+                    *b = 0;
+                }
+            }
+            return;
+        }
+        if let Some(c) = self.combatants.get_mut(row) {
+            *c = Combatant::ZERO;
+        }
+        for p in self.block_pairs.iter_mut().take(np) {
+            // A blocked attacker stays blocked (509.1h): only the pair goes.
+            if (blocker && p.blocker as usize == row) || p.attacker as usize == row {
+                p.blocker = NO_ROW;
+            }
+        }
+    }
+
+    /// The combat half of a zone move (CR 506.4): journals the mover's row,
+    /// before the move writes anything; [`Self::combat_leave_put`] writes it.
+    pub(super) fn combat_leave_save(
+        &mut self,
+        si: usize,
+        ev: u16,
+    ) -> Result<Option<usize>, EmitError> {
+        let Some(row) = self.row_of(si) else {
+            return Ok(None);
+        };
+        self.leave_save(si, row, ev)?;
+        Ok(Some(row))
+    }
+
+    /// Clears the row [`Self::combat_leave_save`] journalled.
+    pub(super) fn combat_leave_put(&mut self, row: Option<usize>) {
+        if let Some(r) = row {
+            self.leave_put(r);
+        }
+    }
+}
+
+/// Rollback of one `COMBAT` record (marks' restore): the header bytes, a
+/// row, or a pair. Sets `COMBAT` dirty on the slots the restored row names.
+pub(super) fn restore<B: MarkOps>(
+    r: &mut Regions<'_, B>,
+    d: &mut DerivedRegions<'_>,
+    target: u16,
+    off: usize,
+    p: &[u8],
+) -> bool {
+    if target == HEADER {
+        return match r.combat.get_mut(off..off + p.len()) {
+            Some(b) => {
+                b.copy_from_slice(p);
+                true
+            }
+            None => false,
+        };
+    }
+    if target & PAIR != 0 {
+        let i = (target & !PAIR) as usize;
+        return match (r.block_pairs.get_mut(i), p) {
+            (Some(x), &[a, b, c, e]) if off == 0 => {
+                x.blocker = u16::from_le_bytes([a, b]);
+                x.attacker = u16::from_le_bytes([c, e]);
+                true
+            }
+            _ => false,
+        };
+    }
+    let i = target as usize;
+    let (Some(new), true) = (row_from(p), off == 0) else {
+        return false;
+    };
+    let Some(x) = r.combatants.get_mut(i) else {
+        return false;
+    };
+    for o in [x.obj, new.obj] {
+        if o != 0 {
+            d.set_dirty_slot(ObjRef::from_u32(o).slot as usize, facet::COMBAT);
+        }
+    }
+    *x = new;
+    true
+}
