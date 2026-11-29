@@ -3,7 +3,7 @@
 The engine's position in the rules procedure is the **control stack**: a byte
 stack inside the store holding variable-size **frames**, each opened by an
 8-byte **frame header** (kind, size, pc). A large frame carries its payload
-inline, so one buffer of `6 x S` bytes (3,072 at four seats, 6,144 at eight)
+inline, so one buffer of `6 x S` bytes ([Data](#data) gives the bytes)
 holds every suspended procedure. `step()` runs the top frame until it needs a
 **decision**; `apply(action)` hands the answer to the frame that posed it and
 calls `step()` again. Because every suspended procedure is bytes in the store,
@@ -134,7 +134,7 @@ another game on the same `Scratch` misses the tag and falls back to `nth`.
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
 | Where suspended procedures live | frames in the store | the host language's call stack (Forge, XMage), engine fields outside the saved state (gorge) | An L1 blob at any decision resumes; fork is a `memcpy`; phase.rs shows a stored `WaitingFor` works in Rust ([`WaitingFor`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/game_state.rs#L17201)). |
-| Frame shape | a byte stack of variable-size frames, each with an 8-byte header (kind, size, pc), payload inline ([D7](00-decisions.md)) | one fixed record per frame; a Rust enum per kind; payloads in side pools | A `Sba` frame (1,496 B at four seats) and a `Priority` frame (16 B) share one buffer with no slack and no side record; `Copy` and pointer-free still hold. |
+| Frame shape | a byte stack of variable-size frames, each with an 8-byte header (kind, size, pc), payload inline ([D7](00-decisions.md)) | one fixed record per frame; a Rust enum per kind; payloads in side pools | A `Sba` frame (well over a kilobyte, frame table below) and a `Priority` frame (16 B) share one buffer with no slack and no side record; `Copy` and pointer-free still hold. |
 | Writes to frames | `emit` of `FramePush`, `FramePop`, `FrameSet`, `SetDecision` ([03](03-events-journal.md), [D5](00-decisions.md)), recorded by the `Full` journal only ([D17](00-decisions.md)) | journal frame events in every mode | An undo mark records the control header (`top`, `used`, `depth`, flags) and the decision record; a frame write under a mark saves prior bytes only below the mark's `used` (none under a `Cast` mark; the pass counter and popped frames under a caller's `Undo` mark), and rollback zeroes the frame bytes above the mark's `used`, so no control-stack bytes leak ([D6](00-decisions.md), [03](03-events-journal.md)). |
 | Action encoding | an index into the decision's legal list in canonical legal order (strictly ascending action code, below) | a structured action the seat builds | The seat stays rules-ignorant; illegal actions cannot be expressed; search branches are dense integers. |
 | Legal list | enumerated once at the decision into `Scratch` ([D2](00-decisions.md)); `apply` indexes it | re-enumerate in `apply` (`legal::nth` every time) | Saves the second enumeration on the hot path; the tag makes a stale list a miss, never a wrong action. |
@@ -160,7 +160,7 @@ links each frame to the one underneath, so a pop is `top = frame.below`.
 
 ![Control header and decision record, 16 bytes](img/04-control.svg)
 
-![Turn plan, 40 bytes](img/04-turn-plan.svg)
+![Turn plan, 48 bytes](img/04-turn-plan.svg)
 
 **Frame table.** Every frame any core topic uses, in `FrameKind` order (the
 header's kind byte: `Game` 0 to `CombatDamage` 13, then 15's reserved `Subgame`
@@ -181,7 +181,7 @@ eight seats.
 | `Choose` | choice kind, bounds, filter, destination frame and register (8 + i: set register i, planned) | 24 | 24 | yes | 04 |
 | `TriggerOrder` | seat, count, cursor, one u16 index per pending row: 160 (320 at eight seats), the board wipe of [01](01-store-identity-zones.md#bookkeeping-worst-cases) | 336 | 656 | yes | [08](08-triggers.md) |
 | `Sba` | batch id, step, count; one slot bitset of pending actions per object SBA check (23, scales), 6 seat masks ([D21](00-decisions.md)) | 1,864 | 3,704 | no (pushes `Choose`) | [09](09-sba.md) |
-| `Replace` | applied and candidate sets over `repl_index` entries (scales), decider, cursors, then the staged event batch inline, 16 B per event (k events) | 64 + 16k | 104 + 16k | no (pushes `Choose`); pushed only when a replacement choice is needed | [07](07-replacement.md) |
+| `Replace` | applied and candidate sets over `repl_index` entries (scales), decider, cursors, then the staged event batch inline, 16 B per event (k events) | 64 + 16k | 104 + 16k | yes: it poses its own replacement choice, since a `Choose` record cannot hold an entry set; pushed only when a replacement choice is needed | [07](07-replacement.md) |
 | `DeclareAttackers` | seat, candidate cursor, requirement bound, batch id, 4-byte undo mark handle (opened at 508.1a, [10](10-combat.md)) | 32 | 32 | yes | [10](10-combat.md); no layout TOML, size from this row |
 | `DeclareBlockers` | as `DeclareAttackers`, per defending seat; mark opened at 509.1a | 32 | 32 | yes | [10](10-combat.md); no layout TOML, size from this row |
 | `CombatDamage` | step (first strike or regular), batch id, assignment cursor, damage left | 24 | 24 | no (pushes `Choose`) | [10](10-combat.md); no layout TOML, size from this row |
@@ -208,19 +208,25 @@ name the one register the running op gathers into ([02](02-ir-program-filters.md
 
 ![Choose frame, 24 bytes](img/04-frame-choose.svg)
 
-![Control stack at five moments, against 3,072 bytes](img/04-stack-map.svg)
+![Control stack at five moments, against the four-seat capacity](img/04-stack-map.svg)
 
 Every size is padded to a multiple of 8 bytes, so inline `ObjRef`, u32 and
 u64 fields stay aligned ([D7](00-decisions.md)). A pass uses 128 bytes; a cast
 inside a resolution, with a mana ability whose event is replaced and a choice
-open, uses 400; an SBA pass with a legend-rule choice uses 1,632; an SBA pass
-whose 80-event batch waits on a replacement choice uses 2,968. A cascade whose routine holds two set registers, casting with a choice open, uses 432 (planned). The capacity is
-6 x S bytes, 3,072 at four seats, raised from 2,048 so that a board wipe in a
-Commander game with two replacement effects out fits: beside the `Sba` frame
-and its `Choose`, a staged batch at a choice holds at most 86 events at four
-seats (it held 22 at 2,048 bytes) and 184 at eight, and 176 at four seats
-inside an ordinary resolution. The store stays under 64 KB at four seats
-([01](01-store-identity-zones.md#byte-ledger) holds the total). A push past capacity is a capacity
+open, uses 408; an SBA pass with a legend-rule choice uses 2,000; an SBA pass
+whose 80-event batch waits on a replacement choice uses 3,344. A cascade whose routine holds two set registers, casting with a choice open, uses 432 (planned). The capacity is
+6 x S bytes, 3,840 at four seats and 7,680 at eight, so that a board wipe in a
+Commander game with two replacement effects out fits.
+
+<a id="staged-batch-capacity"></a>**Staged-batch capacity** (the one home of
+these counts, [D8](00-decisions.md)). A staged batch at a replacement choice is
+bounded twice: by the control stack, and by phase 1's row buffer, `MAX_ROWS` =
+184 rows at every seat count (`gx-core::replace`). Beside the `Sba` frame and
+its `Choose`, the stack has room for 111 events at four seats and 233 at eight,
+so the batch holds at most 111 at four seats and 184 at eight. Inside an
+ordinary resolution the stack has room for 223 at four seats, so the bound is
+184 there too. [01](01-store-identity-zones.md#byte-ledger) holds the store's
+total. A push past capacity is a capacity
 stall, counted and visible to the gate; the real high-water mark is measured
 at G0 and sets the capacity ([D7](00-decisions.md)).
 
@@ -263,7 +269,7 @@ the decision kind, the posing frame's offset and the count. Decision kinds:
 ### Algorithms
 
 ```text
-fn step<J, L, G, X>(g, d, log, scratch): Outcome
+fn step<J, L, G, C>(g, d, log, env): Outcome
   if a decision is pending: return it unchanged
   loop:
     if g.game_over(): return Over
@@ -543,7 +549,7 @@ gorge keeps the pending decision, pending triggers and resume hooks in
 
 ## Open questions
 
-1. Is `6 x S` bytes of frames enough? Measure the high-water mark in the cross-engine corpus at G0, with the largest staged batch at a replacement choice beside the `Sba` frame (86 events fit at four seats).
+1. Is `6 x S` bytes of frames enough? Measure the high-water mark in the cross-engine corpus at G0, with the largest staged batch at a replacement choice beside the `Sba` frame ([staged-batch capacity](#staged-batch-capacity)).
 2. A card that reads a this-turn tally can change behaviour inside a loop the fingerprint masks; find one in the corpus or prove none exists before G0.
 
 ## Glossary additions

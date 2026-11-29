@@ -9,6 +9,11 @@
    a "## Mechanism" section has at least one.
 4. Scope words that must not appear (rule 9).
 5. docs/hld/spec/ matches 03 and the glossary (spec_check.py).
+6. Doc sizes (store, derived, Scratch, fork, S, frames) match the layout TOMLs and the
+   size test (numbers_check.py).
+7. Every CR id a comment or test under crates/ cites ("CR 601.2a", "CR 104.2a; 104.4a") is
+   an id at the pin. Ids in 713 to 733, the groups the 2026-11-06 pin renumbered, are
+   printed for review and never fail.
 
   python3 tools/spike/check.py            # all docs
   python3 tools/spike/check.py 613 702    # only report ids of these groups
@@ -88,6 +93,34 @@ def module_map():
     return mods
 
 
+CID = r"\d{3}(?:\.\d+[a-z]?)?"
+CR_CITE = re.compile(r"\bCR\s+(" + CID + r"(?:(?:,\s*|\s+and\s+|\s+to\s+|;\s*|\s+or\s+|/)" + CID + r")*)")
+# Cites known not to be ids at the pin, waiting on a renumbering of their crate (W4-19).
+# Only shrinks: a listed cite that is fixed, or a new one, fails.
+CR_KNOWN_MISSING = {
+    ("crates/gx-core/src/control/subgame.rs", "727.6"),
+}
+
+
+def cr_cites():
+    """(failures, renumbered-group cites) for CR ids cited in crates/**/*.rs."""
+    fails, old, seen = [], [], set()
+    for path in sorted(glob.glob(os.path.join(ROOT, "crates/**/*.rs"), recursive=True)):
+        rel = os.path.relpath(path, ROOT)
+        for n, line in enumerate(open(path, encoding="utf-8"), 1):
+            for m in CR_CITE.finditer(line):
+                for rid in re.findall(CID, m.group(1)):
+                    if rid not in POS:
+                        seen.add((rel, rid))
+                        if (rel, rid) not in CR_KNOWN_MISSING:
+                            fails.append(f"{rel}:{n}: CR {rid} is not an id at the pin")
+                    if 713 <= int(rid[:3]) <= 733:
+                        old.append(f"{rel}:{n}: {rid}")
+    for rel, rid in sorted(CR_KNOWN_MISSING - seen):
+        fails.append(f"{rel}: CR {rid} is fixed; remove it from CR_KNOWN_MISSING in check.py")
+    return fails, old
+
+
 def main():
     only = [a for a in sys.argv[1:] if not a.startswith("--")]
     fails, warns = [], []
@@ -150,11 +183,21 @@ def main():
     # 5. The machine-readable specs (docs/hld/spec/) match 03 and the glossary.
     import spec_check
     fails += spec_check.problems(ROOT)
+    # 6. Doc numbers match the layout TOMLs (D8, W4-18).
+    import numbers_check
+    fails += numbers_check.problems(ROOT)
+    # 7. CR ids cited under crates/ exist at the pin (W4-19).
+    cr_fails, cr_old = cr_cites()
+    fails += cr_fails
     nlab = sum(1 for w in warns if "diagram label" in w)
     nhome = len(warns) - nlab
     print(f"homed {len(seen)}/{total} CR ids; {len(fails)} problems; {nlab} long diagram labels; {nhome} homes not in the module map")
     for f in fails[:200]:
         print("  " + f)
+    if cr_old:
+        print(f"{len(cr_old)} CR cites under crates/ in the renumbered groups 713 to 733 (review, not a failure):")
+        for c in cr_old:
+            print("  cr: " + c)
     if "--labels" in sys.argv:
         for w in warns:
             if "diagram label" in w:

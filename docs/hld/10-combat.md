@@ -124,11 +124,10 @@ above is the four-seat form; the store sizes the region 16 + N.
 
 ![BlockPair, 4 bytes](img/10-block-pair.svg)
 
-Every width scales with the seat count S (512 slots at four seats, 1,024 at
-eight). The combatant table holds S/4 rows (128 at four seats, 256 at eight,
-2,048 and 4,096 bytes) and as many block pairs (512 and 1,024 bytes); row
-indexes are u16. A 129th combatant or block pair at four seats is a capacity
-stall, counted, never a silent drop; G0 measures the largest token combat in
+Every width scales with the seat count S
+([01](01-store-identity-zones.md#byte-ledger) gives S and every row's bytes).
+The combatant table holds S/4 rows and as many block pairs; row indexes are
+u16. A combatant or block pair past S/4 is a capacity stall, counted, never a silent drop; G0 measures the largest token combat in
 the corpus against it. An object's combat role is the
 attacking and blocking bits of its slot status; its row is found by a scan of
 the live rows, which number a few dozen in a typical combat. The table is
@@ -141,8 +140,8 @@ Solver working memory, in `Scratch`:
 
 ![Flow arc, 12 bytes](img/10-flow-arc.svg)
 
-The graph has at most S nodes (512 at four seats, 1,024 at eight) and 8S arcs
-(4,096 and 8,192). `Scratch` is per thread, owned by the caller of `step()`,
+The graph has at most S nodes and 8S arcs (01's `Scratch` rows give the
+bytes). `Scratch` is per thread, owned by the caller of `step()`,
 never forked ([D2](00-decisions.md)).
 
 ### Algorithms

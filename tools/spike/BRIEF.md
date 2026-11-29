@@ -6,7 +6,7 @@ Comprehensive Rules (CR, edition 2026-11-06) lives in the engine, and judge how
 four reference engines handle it. Your docs become the checked-in HLD; epics and
 stories are filed from them, so be concrete.
 
-Worktree (write only here): `/home/sadams/projects/gaussian/.worktrees/spike`
+Worktree (write only here): the spike worktree your lead names.
 
 ## Read first (in this order)
 
@@ -73,12 +73,12 @@ python3 tools/spike/check.py 613 614       # your groups: ids without a home, du
 Pipe long output to a file under `.spike/` and read it in parts; never dump
 hundreds of lines into your context.
 
-Reference source checkouts (read freely, link at these shas, copy nothing):
-- gorge (Go) `~/projects/gorge` at `28d54c578e2addac839f9cc5b159087290a9160e`, also its per-rule coverage tables in `engine/rules/crcoverage/`
-- Forge (Java) `~/projects/ref/forge` at `06a3c05731cbe807e4a00b957d49c69178fc2076`, game code in `forge-game/src/main/java/forge/game/`
-- XMage (Java) `~/projects/ref/xmage` at `7bbfb31587b33f070d5d5efd153ef0d0217afffa`, core in `Mage/src/main/java/mage/`
-- phase.rs (Rust) `~/.cache/gorge-compliance/cargo-home/git/checkouts/phase-1b47381fc215700c/b14f974` at `b14f974787d86b6b6ade67aaaed67d32d68d7fd8`, engine in `crates/engine/src/`
-- oracle-grammar `~/projects/ref/oracle-grammar` at `727c7c64b2752e993db0732716b2c7beeebfe95c`
+Reference source checkouts (read freely, link at these shas, copy nothing; `tools/spike/pins.toml` has each repository's URL, and your lead names the local paths):
+- gorge (Go) at `28d54c578e2addac839f9cc5b159087290a9160e`, also its per-rule coverage tables in `engine/rules/crcoverage/`
+- Forge (Java) at `06a3c05731cbe807e4a00b957d49c69178fc2076`, game code in `forge-game/src/main/java/forge/game/`
+- XMage (Java) at `7bbfb31587b33f070d5d5efd153ef0d0217afffa`, core in `Mage/src/main/java/mage/`
+- phase.rs (Rust) at `b14f974787d86b6b6ade67aaaed67d32d68d7fd8`, engine in `crates/engine/src/`
+- oracle-grammar at `727c7c64b2752e993db0732716b2c7beeebfe95c`
 
 Link format: `https://github.com/<org>/<repo>/blob/<full sha>/<path>#L<line>` with
 orgs `adams-shaun/gorge`, `Card-Forge/forge`, `magefree/mage`, `phase-rs/phase`,

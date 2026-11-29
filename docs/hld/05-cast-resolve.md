@@ -186,10 +186,10 @@ entry per slot lets a tapped land remove exactly what it added.
 |---|---|---:|---:|---:|
 | `Cast` or `Activate` frame | store, control stack | 64 | at most 4 nested | same |
 | mana pool | store, seat record | 64 | 4 | 8 |
-| linked-ability record | store | 8 | 128 | 256 |
+| linked-ability record | store | 8 | S/4 | S/4 |
 | `mana_potential` seat entry | `derived` | 1,568 | 4 | 8 |
-| `mana_potential` source entry | `derived` | 4 | S = 512 | S = 1,024 |
-| `cast_cand` entry | `derived` | 32 | 256 | 512 |
+| `mana_potential` source entry | `derived` | 4 | S | S |
+| `cast_cand` entry | `derived` | 32 | S/2 | S/2 |
 
 [01](01-store-identity-zones.md) carries these into the byte ledger. A pool
 cell counts `u16` and a plane cell `u16`, so a pool or a seat's sources past

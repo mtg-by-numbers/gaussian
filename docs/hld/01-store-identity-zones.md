@@ -153,7 +153,7 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | LKI | last known information, freed by reference count (D17) | 01 | 64 B x 3S/20 | 6,160 | 12,312 | worst case: 24 a seat (wipe departures, delayed records, stack sources; CR 608.2h, 603.10a) |
 | LKI spill pool | spill entries an LKI copy owns (D17) | [06](06-layers.md) | 8 B + 16 B x S/8 | 1,288 | 2,568 | D17; 20 a seat for 24 LKI rows, since only long subtype or grant lists spill (*stated*) |
 | padding | control starts on a 64-byte line | 01 | to 64 B | 52 | 28 | hot regions on lines (14) |
-| control | 04 control header, the 48-byte turn plan (CR 500.7 to 500.11, 04 "Data") and the frame byte stack (D7) | [04](04-control-stack.md) | 16 B + 48 B + 6 B x S | 3,904 | 7,744 | D7, D21: a `Sba` frame beside a `Replace` frame of 111 staged events (233 at eight) |
+| control | 04 control header, the 48-byte turn plan (CR 500.7 to 500.11, 04 "Data") and the frame byte stack (D7) | [04](04-control-stack.md) | 16 B + 48 B + 6 B x S | 3,904 | 7,744 | D7, D21: a `Sba` frame beside a `Replace` frame ([04](04-control-stack.md#staged-batch-capacity) counts its events) |
 | undo mark buffer | `UndoRec`s since the open marks, mark stack of four (control header and decision record in each mark) | [03](03-events-journal.md) | 45,504 B + 4 x 24 B (90,624 B at eight) | 45,600 | 90,720 | worst case, measured: the mass reshuffle under one mark ([D6](00-decisions.md)) |
 | pending | triggers waiting for the stack | [08](08-triggers.md) | 24 B x S/4 | 3,864 | 7,720 | worst case: 40 a seat, the wipe's death triggers (CR 603.3, 603.10a) |
 | delayed triggers | delayed records | [08](08-triggers.md) | 24 B x S/16 | 968 | 1,936 | 10 a seat (CR 603.7; *stated*); the wipe's 8 delayed records a seat fit |
@@ -281,8 +281,8 @@ per SBA check ([D21](00-decisions.md)): 8-byte header, 8 bytes of batch id,
 step and count, 23 object checks of S bits and 6 seat checks of one byte, so
 1,864 B at four seats and 3,704 B at eight. With it an SBA pass with a choice
 uses 2,000 B at four seats and 3,840 B at eight, which leaves room for a
-`Replace` frame of 111 staged events at four seats and 233 at eight
-([04](04-control-stack.md)).
+`Replace` frame; [04](04-control-stack.md#staged-batch-capacity) counts the
+staged events it holds.
 
 <a id="reserved-capacity"></a>**Reserved capacity** ([D23](00-decisions.md),
 [D24](00-decisions.md)). Every deferred rule lands in capacity reserved now, so
@@ -579,7 +579,7 @@ xychart-beta
 2. Cut 2 of the ledger: [10](10-combat.md) measures the largest corpus combat at G0 to confirm it (taken). Cut 3 is closed: the measured reshuffle needs the whole mark buffer. The rows marked *stated* get a corpus measure at G0.
 3. Determinisation prior: the store gives the hidden slots; who supplies the candidate card pool for a seat that has not seen an opponent's list? gorge assumes the true multiset ([determinize.go](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/state/determinize.go#L72)).
 4. Settled: an LKI copy copies its spill entries into the store's LKI spill pool ([D17](00-decisions.md), [06](06-layers.md)); `derived` keeps no spill reference counts.
-5. Settled: the `Replace` frame holds its staged batch inline at 16 B per event, and the control stack is 6 x S bytes, so 111 events fit beside the `Sba` frame at four seats (233 at eight) ([04](04-control-stack.md)); G0 measures the largest batch.
+5. Settled: the `Replace` frame holds its staged batch inline at 16 B per event, and the control stack is 6 x S bytes; [04](04-control-stack.md#staged-batch-capacity) counts the events that fit beside the `Sba` frame; G0 measures the largest batch.
 
 ## Glossary additions
 

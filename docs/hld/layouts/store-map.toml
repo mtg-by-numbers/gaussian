@@ -1,6 +1,6 @@
 [map]
 name = "store-map"
-title = "store, derived and Scratch, bytes by region, from the ledger in 01 (v2)"
+title = "store, derived and Scratch, bytes by region, from the ledger in 01"
 target = 131072
 target_label = "128 KB four-seat store ceiling (D17)"
 tick = 32768
@@ -12,13 +12,13 @@ regions = [
   { name = "slots", bytes = 40960, kind = "objects" },
   { name = "zones", bytes = 1540, kind = "objects" },
   { name = "LKI, spill", bytes = 7448, kind = "objects" },
-  { name = "control", bytes = 3896, kind = "procedure" },
+  { name = "control", bytes = 3904, kind = "procedure" },
   { name = "undo marks", bytes = 45600, kind = "procedure" },
   { name = "triggers, shields", bytes = 6136, kind = "procedure" },
   { name = "effects", bytes = 5792, kind = "effectsg" },
   { name = "combat", bytes = 3220, kind = "procedure" },
   { name = "pools", bytes = 7228, kind = "procedure" },
-  { name = "padding", bytes = 132, kind = "reserve" },
+  { name = "padding", bytes = 188, kind = "reserve" },
 ]
 
 [[map.bars]]
@@ -28,13 +28,13 @@ regions = [
   { name = "slots", bytes = 81920, kind = "objects" },
   { name = "zones", bytes = 3044, kind = "objects" },
   { name = "LKI, spill", bytes = 14880, kind = "objects" },
-  { name = "control", bytes = 7736, kind = "procedure" },
+  { name = "control", bytes = 7744, kind = "procedure" },
   { name = "undo marks", bytes = 90720, kind = "procedure" },
   { name = "triggers, shields", bytes = 12256, kind = "procedure" },
   { name = "effects", bytes = 11568, kind = "effectsg" },
   { name = "combat", bytes = 6424, kind = "procedure" },
   { name = "pools", bytes = 14424, kind = "procedure" },
-  { name = "padding", bytes = 100, kind = "reserve" },
+  { name = "padding", bytes = 92, kind = "reserve" },
 ]
 
 [[map.bars]]

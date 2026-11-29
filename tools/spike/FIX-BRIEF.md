@@ -2,7 +2,7 @@
 
 The 14 core topics were written in parallel and a review found them inconsistent.
 You own a few of them and make them conform. Worktree (write only here):
-`/home/sadams/projects/gaussian/.worktrees/spike`.
+the spike worktree your lead names.
 
 Read first:
 1. `tools/spike/BRIEF.md`: the original brief and hard rules (they still apply: no git,

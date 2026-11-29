@@ -3,7 +3,7 @@ name = "09-sba-frame"
 title = "Sba frame head: 16 bytes, then the pending-action bitsets"
 size = 16
 fields = [
-  { name = "header", bytes = 8, type = "kind, size, pc", kind = "control", note = "04's frame header; size 1,496 at four seats, 2,968 at eight" },
+  { name = "header", bytes = 8, type = "kind, size, pc", kind = "control", note = "04's frame header; the frame's size is 04's frame table row" },
   { name = "batch", bytes = 2, type = "u16", kind = "control", note = "event-batch id of this pass; every action of the pass carries it" },
   { name = "step", bytes = 1, type = "u8", kind = "control", note = "gather, choose, propose, done" },
   { name = "passes", bytes = 1, type = "u8", kind = "counters", note = "passes run in this frame, for the verify repeat guard" },

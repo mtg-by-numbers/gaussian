@@ -317,7 +317,7 @@ needed. In lockstep runs only the hash is built, from the same buffer.
 
 | Step | Work | Allocation |
 |---|---|---|
-| export at four seats | about 200,000 instructions for `canon`, 20,000 for encode | none: fixed arrays `[u16; 512]` for keys, caller buffer |
+| export at four seats | about 200,000 instructions for `canon`, 20,000 for encode | none: fixed arrays `[u16; S]` for keys, caller buffer |
 | hash | one pass over at most 32 KB | none |
 | import | front end for unseen cards (cached), then one event per facet | `alloc_scope!(blob.import)`: program build, pool `prog` |
 | diff | linear in objects after the stable-key sort | `alloc_scope!(blob.diff)`: the report, pool `report` |

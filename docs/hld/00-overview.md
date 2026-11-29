@@ -195,8 +195,8 @@ A game is a shared program plus two flat, pointer-free `Copy` buffers. The
 store holds only rules state; `derived` holds everything computed from it.
 `Scratch` is working memory owned by the caller of `step()`, outside both
 ([D2](00-decisions.md)). `N` is a const seat count up to 8 (operator, 11-28).
-The store target is 64 KB at four seats; regions, the slot record and the byte
-ledger are in [store, identity and zones](01-store-identity-zones.md#data).
+The four-seat store ceiling is 128 KB ([D17](00-decisions.md)); regions, the slot
+record and the byte ledger, with every total, are in [store, identity and zones](01-store-identity-zones.md#data).
 
 ![store and derived by region, at four and eight seats](img/store-map.svg)
 
