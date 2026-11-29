@@ -1,9 +1,34 @@
 //! `gx-prog::op`: the op set and its 8-byte encoding.
 //!
-//! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+//! Design: [02-ir-program-filters.md, "Op catalogue"](../../../docs/hld/02-ir-program-filters.md#op-catalogue); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+//!
+//! - [`Opcode`] and the op table [`TABLE`] (name, operand slots, read facets as
+//!   a `u64` facet set, chars fields, emitted kinds as a `u128` kind mask);
+//! - [`Instr`] and [`Arg`]: typed operands, [`Instr::encode`] and
+//!   [`Instr::decode`] over the generated 8-byte [`Op`](d02_ir_program_filters::Op);
+//! - [`disassemble`], [`parse_line`] and [`assemble`]: one line of text per op.
+//!
+//! Nothing here allocates (`tests/op_alloc.rs`).
 
-/// Placeholder so the smoke test has a type to touch; replaced by the design.
-pub struct Placeholder;
+mod code;
+mod enc;
+mod text;
+
+pub use code::{
+    COUNT, DEFERRED, FREE, Mode, OpGroup, OpInfo, Opcode, ROWS, Slot, TABLE, is_deferred,
+};
+pub use enc::{
+    Arg, CTX_SLOTS, Ctx, DecodeError, EncodeError, Instr, REGS, key_operand, zone_operand,
+};
+pub use text::{AsmError, AsmErrorKind, DisError, assemble, disassemble, parse_line};
+
+/// The spec tables from `docs/hld/spec/` (tools/gen/events.py): store facets,
+/// chars fields and 03's event kinds, with the numbers `gx-state::event` uses.
+/// The crate graph (00-overview) gives `gx-prog` no `gx-state` edge, so the op
+/// table reads the same generated tables rather than the crate.
+pub mod spec {
+    include!(env!("GX_GEN_EVENTS"));
+}
 
 // Program records from docs/hld/layouts/02-*.toml (tools/gen/layouts.py);
 // generated at build time, never committed.

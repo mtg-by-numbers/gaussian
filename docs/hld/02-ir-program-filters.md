@@ -98,6 +98,8 @@ residual routine and its read-sets.
 | Keywords | expanded at compile time into templates in the program; a granted keyword is a template id plus a parameter index | a keyword interpreter at run time | one contract, one place per keyword; grants (CR 613 layer 6) need no new code. |
 | Program scope | per game: the linked cards of every deck and sideboard, all keyword templates, token definitions they create, and the shared name table | the whole card library | locality: about 100 card definitions instead of about 30,000; the name table serves CR 201.4 choices. |
 | Op width | 8 bytes, fixed; three u16 operands | variable length; 16 bytes | fixed width decodes with one load; operands that do not fit go to the routine's constant pool. |
+| Op set | 109 ops in nine op groups with frozen opcodes, 0xC0 to 0xFF reserved for deferred groups ([Op catalogue](#op-catalogue)) | one op per oracle-grammar operation (161) or per Forge `ApiType` (204) | composite actions are routines of a few ops, so `verify` and the scenarios can cover every op; reserved blocks keep a deferred landing additive (D23, D24). |
+| Op result | ops write results to a `dst` register; a predicate returns its `RETURN` operand | a condition flag in the frame | a flag must survive a suspension, so it would need frame bytes ([04](04-control-stack.md)); a register already does. |
 | How an ObjRef reaches an op | through a typed register or a context slot (`ctx.self`, `ctx.controller`, target *i*); an operand names the register, never the ObjRef | a 4-byte ObjRef inside the operand | an operand is u16 and the program is immutable, so it can never hold a run-time object; the register holds the 4-byte ObjRef and resolve checks its incarnation ([01](01-store-identity-zones.md)). |
 | Evaluation | flat linear routines over typed registers, applied in order (D14, below) | a pointer tree; a deferred command buffer | CR 608.2c; see *Evaluation model*. |
 
@@ -211,7 +213,7 @@ test(filter f, candidate o, context ctx) -> bool
 
 The scope's example "another creature you control" compiles to one clause
 (creature bit set; controller bit `one-hot(ctx.controller)` set; patch
-`CTRL_EQ`) and a one-op residual `NE r0, ctx.self`. `chars_reads` is
+`CTRL_EQ`) and a two-op residual `NE r2, r0, ctx.self`, `RETURN r2`. `chars_reads` is
 `{CHARS_TYPES, CHARS_CONTROLLER}` (the layer-2 controller, D12), `self_reads`
 is `{ZONE}`, `ctx_reads` is `{SRC_CONTROLLER, SRC_SELF}`.
 
@@ -221,11 +223,11 @@ fixed op pattern. Cost is linear in IR nodes; no op runs at compile time.
 | IR construct | Op pattern | CR |
 |---|---|---|
 | receipt (the typed result of an earlier instruction) | a register, its type fixed at compile time | 608.2c |
-| `If` | a condition routine, then `JUMP_IF_NOT` | 608.2c |
-| `Optional` ("you may") | `CHOOSE_MAY`, then a conditional jump | 608.2d |
+| `If` | `CALL` of a condition routine into a register, then `JUMP_IF_NOT` | 608.2c |
+| `Optional` ("you may") | `CHOOSE_MAY` into a register, then `JUMP_IF_NOT` | 608.2d |
 | a target | a slot in the ability's target table, chosen by the `Cast` or `Activate` frame; read at resolution with `TARGET i`, which re-tests its filter | 601.2c, 608.2b |
-| a set of objects or players ("each opponent") | `FOR_EACH_*` over a zone segment or index bucket, then `NEXT`; no list is built | 608.2c |
-| a number (X, "for each") | constant, register, or a count op reading a maintained count | 107.3 |
+| a set of objects or players ("each opponent") | `FOR_EACH_OBJ` or `FOR_EACH_SEAT` over a zone segment or index bucket, then `NEXT`; no list is built | 608.2c |
+| a number (X, "for each") | constant, register, `ctx.x`, or `COUNT` reading a maintained count | 107.3 |
 | an object reference | a register or context slot holding the ObjRef | 400.7 |
 
 **Keyword expansion** (`gx-compile::keyword`): the contract every CR 702 doc
@@ -277,6 +279,298 @@ table compares this with a generic zero-allocation AST evaluator.
 | collections | iterators instead of slices | takes it: `FOR_EACH_*` loops over zone segments and index buckets; counts are maintained, never built | no list to allocate; "for each" is a loop |
 | side effects | a deferred command buffer applied at the end | rejects it: each op calls `act`, which applies its events before the next op | CR 608.2c: later instructions see the results of earlier ones |
 | simultaneity | implicit in the buffer flush | explicit: events that happen at once share an event batch id (D5) | triggers and replacements see one batch ("dies at the same time") without deferring mutation |
+
+### Op catalogue
+
+Every op has one row here and one entry in `gx-prog::op`'s op table; a test
+parses this table and fails when the two differ in a name, an opcode, an
+operand slot, a read facet or an emitted kind. Opcodes are frozen and
+append-only, like 03's event kinds (D5, D24).
+
+```mermaid
+flowchart LR
+  OP[("op, 8 B")] --> OC["opcode u8"]
+  OC --> ROW[("op table row")]
+  OP --> MD["modes: 2 bits<br/>per operand"]
+  MD --> R["register<br/>frame value"]
+  MD --> I["immediate<br/>u16"]
+  MD --> K["constant<br/>pool entry"]
+  MD --> X["context slot"]
+  ROW --> SL{"slot accepts<br/>mode?"}
+  R & I & K & X --> SL
+  SL -->|yes| EX["exec runs op"]
+  SL -->|no| BAD[["load check fails"]]
+```
+
+The opcode picks the row; the row names each operand's **operand slot**; the
+two mode bits per operand say where the value comes from. `modes` bits 0 to 1
+are operand a, 2 to 3 b, 4 to 5 c, and bits 6 to 7 are zero. An unused
+operand is mode 0 with value 0, so `Op::ZERO` is `RET`.
+
+| Mode | Bits | Operand value | Text |
+|---|---|---|---|
+| register | 0 | register index, below 8 (the `Resolve` frame's 8 registers, [04](04-control-stack.md)) | `r3` |
+| immediate | 1 | the u16 itself | `#12` |
+| constant | 2 | index into the routine's constant pool (`const_first`) | `k4` |
+| context slot | 3 | a context slot number, below 8 | `ctx.self` |
+
+| Context slot | # | Holds |
+|---|---|---|
+| `self` | 0 | the source object of the ability |
+| `controller` | 1 | the seat that controls the ability |
+| `owner` | 2 | the seat that owns the source |
+| `active` | 3 | the active seat |
+| `event_a` | 4 | the trigger event's `a` field (the object that died, the source that dealt damage) |
+| `event_b` | 5 | the trigger event's `b` field |
+| `event_n` | 6 | the trigger event's amount |
+| `x` | 7 | the value of X (CR 107.3) |
+
+| Slot | Accepts | Meaning |
+|---|---|---|
+| `dst` | register | a register the op writes |
+| `val` | any mode | a number, a seat, a boolean or an ObjRef |
+| `obj` | register, context slot | an object or a seat; ObjRefs never sit in an immediate |
+| `pc` | immediate | an op index within the routine |
+| `routine`, `filter`, `card`, `effect`, `subtype` | immediate | a program table id |
+| `zone` | immediate | zone (bits 0 to 7) and position code (bits 8 to 15: 0 top, 1 bottom, 2 shuffled in) |
+| `cause`, `counter`, `designation`, `step`, `prop`, `choice`, `index` | immediate | a code from the event payload tables of [03](03-events-journal.md) or a program table |
+| `key` | immediate | a trigger's bucket key: event kind (bits 0 to 6), `once` (bit 7), qualifier row (bits 8 to 15) |
+
+Two rules add to every row's listed reads and emits. An `obj` operand also
+reads `INCARNATION`, because the register is resolved first ([01](01-store-identity-zones.md)).
+A `dst` operand also emits `FrameSet`, because registers live in the frame
+([03](03-events-journal.md), journalled by `Full` only, D17).
+
+```mermaid
+flowchart LR
+  subgraph used["used: 0x00 to 0x9F"]
+    G0["control 0x00"] --> G1["register 0x10"] --> G2["query 0x20"]
+    G2 --> G3["choice 0x30"] --> G4["zone 0x40"] --> G5["status 0x60"]
+    G5 --> G6["amount 0x70"] --> G7["effect 0x80"] --> G8["turn 0x90"]
+  end
+  subgraph free["free: 0xA0 to 0xBF"]
+    F0["ordinary growth"]
+  end
+  subgraph held["reserved: 0xC0 to 0xFF"]
+    D0["deferred groups<br/>8 each"]
+  end
+  used --> free --> held
+```
+
+Each **op group** owns a range; a free opcode inside a range goes to that op
+group first, then 0xA0 to 0xBF. 0xC0 to 0xFF is held for the deferred groups
+of [15](15-everything-in.md), eight opcodes each, and a group claims its block
+only by amending 15 (D23, D24).
+
+| Opcodes | Held for | Ops it will need (from 15) |
+|---|---|---|
+| 0xC0 to 0xC7 | Stickers and tickets | put and remove a sticker (`StickerPut`, `StickerRemove`) |
+| 0xC8 to 0xCF | Ante | ante a card (`OwnerChange`) |
+| 0xD0 to 0xD7 | Subgames | begin and end a subgame (`SubgameBegin`, `SubgameEnd`) |
+| 0xD8 to 0xDF | Planechase | planeswalk, chaos (`ZoneMove`, `TurnFaceUp`, `Act`) |
+| 0xE0 to 0xE7 | Archenemy | set in motion, abandon |
+| 0xE8 to 0xEF | Attractions and Contraptions | open, assemble, crank, visit |
+| 0xF0 to 0xF7 | Conspiracy and hidden agenda | reveal an agenda |
+| 0xF8 to 0xFF | Grand Melee, teams, unassigned | marker pass and drop (`MarkerPass`, `MarkerDrop`) |
+
+Columns: **a**, **b**, **c** give each operand's slot and role; **Reads** lists
+store facets and chars fields (D12); **Emits** lists 03's kinds; **Owner** is
+the design doc of the op's rules; **Named** cites where the op is first named,
+"new" when this catalogue adds it.
+
+| Op | Code | a | b | c | Reads | Emits | Owner | Named |
+|---|---|---|---|---|---|---|---|---|
+| `RET` | 0x00 | - | - | - | none | none | [02](#evaluation-model) | new |
+| `RETURN` | 0x01 | `val` result | - | - | none | none | [02](#evaluation-model) | new |
+| `JUMP` | 0x02 | `pc` | - | - | none | none | [02](#evaluation-model) | new |
+| `JUMP_IF` | 0x03 | `val` condition | `pc` | - | none | none | [02](#evaluation-model) | new |
+| `JUMP_IF_NOT` | 0x04 | `val` condition | `pc` | - | none | none | [02](#evaluation-model) | [02](#algorithms) |
+| `CALL` | 0x05 | `routine` predicate | `val` argument | `dst` result | none | none | [02](#evaluation-model) | new |
+| `TEST` | 0x06 | `dst` result | `filter` | `obj` candidate | none | none | [02](#algorithms) | new |
+| `FOR_EACH_OBJ` | 0x07 | `dst` object | `filter` | `pc` exit | `ZONE`, `ORDER` | none | [02](#evaluation-model) | [02](#algorithms) |
+| `FOR_EACH_SEAT` | 0x08 | `dst` seat | `filter` | `pc` exit | `SEAT_STATUS`, `TURN` | none | [02](#evaluation-model) | [02](#algorithms) |
+| `NEXT` | 0x09 | `pc` loop head | - | - | `ZONE`, `ORDER`, `SEAT_STATUS`, `TURN` | none | [02](#evaluation-model) | [02](#algorithms) |
+| `BATCH_OPEN` | 0x0A | - | - | - | none | none | [03](03-events-journal.md) | new |
+| `BATCH_CLOSE` | 0x0B | - | - | - | none | none | [03](03-events-journal.md) | new |
+| `LOAD` | 0x10 | `dst` | `val` | - | none | none | [02](#evaluation-model) | new |
+| `EVENT_LOAD` | 0x11 | `dst` | `index` event field | - | `CONTROL` | none | [07](07-replacement.md) | new |
+| `EVENT_STORE` | 0x12 | `index` event field | `val` | - | `CONTROL` | `FrameSet` | [07](07-replacement.md) | new |
+| `ADD` | 0x13 | `dst` | `val` | `val` | none | none | [107](../rules/107-108-numbers-cards.md) | new |
+| `SUB` | 0x14 | `dst` | `val` | `val` | none | none | [107](../rules/107-108-numbers-cards.md) | new |
+| `MUL` | 0x15 | `dst` | `val` | `val` | none | none | [107](../rules/107-108-numbers-cards.md) | new |
+| `DIV` | 0x16 | `dst` | `val` | `val` | none | none | [107](../rules/107-108-numbers-cards.md) | new |
+| `DIV_UP` | 0x17 | `dst` | `val` | `val` | none | none | [107](../rules/107-108-numbers-cards.md) | new |
+| `MIN` | 0x18 | `dst` | `val` | `val` | none | none | [107](../rules/107-108-numbers-cards.md) | new |
+| `MAX` | 0x19 | `dst` | `val` | `val` | none | none | [107](../rules/107-108-numbers-cards.md) | new |
+| `EQ` | 0x1A | `dst` | `val` | `val` | none | none | [02](#evaluation-model) | new |
+| `NE` | 0x1B | `dst` | `val` | `val` | none | none | [02](#evaluation-model) | [02](#algorithms) |
+| `LT` | 0x1C | `dst` | `val` | `val` | none | none | [02](#evaluation-model) | new |
+| `LE` | 0x1D | `dst` | `val` | `val` | none | none | [02](#evaluation-model) | new |
+| `GET` | 0x20 | `dst` | `obj` | `prop` | `CHARS_BASE`, `CONTROLLER`, `LIFE`, `CHARS_COPY`, `CHARS_TYPES`, `CHARS_COLORS`, `CHARS_PT`, `CHARS_CONTROLLER` | none | [02](#data) | new |
+| `COUNT` | 0x21 | `dst` | `filter` | - | `ZONE`, `ORDER` | none | [02](#evaluation-model) | [02](#algorithms) |
+| `COUNT_COUNTERS` | 0x22 | `dst` | `obj` | `counter` | `COUNTERS`, `SEAT_COUNTERS` | none | [122](../rules/122-123-counters-stickers.md) | new |
+| `HAS_SUBTYPE` | 0x23 | `dst` | `obj` | `subtype` | `CHARS_SUBTYPES` | none | [02](#data) | [02](#data) |
+| `NAME_SHARES` | 0x24 | `dst` | `obj` | `obj` | `CHARS_NAME` | none | [201](../rules/200-213-parts-of-a-card.md) | [201](../rules/200-213-parts-of-a-card.md) |
+| `NAME_DIFFERS` | 0x25 | `dst` | `obj` | `obj` | `CHARS_NAME` | none | [201](../rules/200-213-parts-of-a-card.md) | [201](../rules/200-213-parts-of-a-card.md) |
+| `NAMES_DISTINCT` | 0x26 | `dst` | `filter` | - | `ZONE`, `ORDER`, `CHARS_NAME` | none | [201](../rules/200-213-parts-of-a-card.md) | [201](../rules/200-213-parts-of-a-card.md) |
+| `BASE_PT` | 0x27 | `dst` | `obj` | `index` power or toughness | `CHARS_BASE` | none | [208](../rules/200-213-parts-of-a-card.md) | [208](../rules/200-213-parts-of-a-card.md) |
+| `WAS_SORCERY_TIMING` | 0x28 | `dst` | `obj` | - | `STACK`, `HISTORY` | none | [307](../rules/300-310-card-types.md) | [307](../rules/300-310-card-types.md) |
+| `TARGET_COUNT` | 0x29 | `dst` | `obj` stack object | - | `STACK` | none | [115](../rules/115-targets.md) | [115](../rules/115-targets.md) |
+| `TARGETS_ANY` | 0x2A | `dst` | `obj` stack object | `filter` | `STACK` | none | [115](../rules/115-targets.md) | [115](../rules/115-targets.md) |
+| `TARGETS_ONLY` | 0x2B | `dst` | `obj` stack object | `filter` | `STACK` | none | [115](../rules/115-targets.md) | [115](../rules/115-targets.md) |
+| `FOLLOW` | 0x2C | `dst` | `obj` | - | `LKI`, `ZONE` | none | [01](01-store-identity-zones.md) | [glossary](../glossary.md) |
+| `GET_TALLY` | 0x2D | `dst` | `obj` seat | `index` tally id | `TALLY`, `LIFE_TALLY`, `DRAW_TALLY`, `CAST_TALLY` | none | [03](03-events-journal.md) | new |
+| `TARGET` | 0x30 | `dst` | `index` target | - | `STACK`, `ZONE` | none | [115](../rules/115-targets.md) | [02](#algorithms) |
+| `CHOOSE_MAY` | 0x31 | `dst` | `obj` chooser | - | `CONTROL` | `ChoiceMade` | [608](../rules/608-resolving.md) | [02](#algorithms) |
+| `CHOOSE_OBJ` | 0x32 | `dst` | `filter` | `obj` chooser | `ZONE`, `ORDER`, `CONTROL` | `ChoiceMade` | [04](04-control-stack.md) | new |
+| `CHOOSE_SEAT` | 0x33 | `dst` | `filter` | `obj` chooser | `SEAT_STATUS`, `CONTROL` | `ChoiceMade` | [04](04-control-stack.md) | new |
+| `CHOOSE_NUMBER` | 0x34 | `dst` | `val` most | `obj` chooser | `CONTROL` | `ChoiceMade` | [107](../rules/107-108-numbers-cards.md) | new |
+| `CHOOSE_VALUE` | 0x35 | `dst` | `choice` colour, name, type | `obj` chooser | `CONTROL` | `ChoiceMade` | [201](../rules/200-213-parts-of-a-card.md) | new |
+| `CHOOSE_RANDOM` | 0x36 | `dst` | `filter` | - | `ZONE`, `ORDER`, `RNG` | `Chance` | [705](../rules/705-706-coins-and-dice.md) | new |
+| `MOVE` | 0x40 | `obj` | `zone` | `cause` | `ZONE`, `ORDER`, `CHARS_BASE` | `ZoneMove` | [400](../rules/400-408-zones.md) | new |
+| `PUT_ONTO_BATTLEFIELD` | 0x41 | `obj` | `obj` controller | `index` flags | `ZONE`, `ORDER` | `ZoneMove` | [400](../rules/400-408-zones.md) | new |
+| `DESTROY` | 0x42 | `obj` | - | - | `ZONE`, `CHARS_ABILITIES` | `ZoneMove` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
+| `SACRIFICE` | 0x43 | `obj` | - | - | `ZONE`, `CHARS_CONTROLLER` | `ZoneMove` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
+| `DISCARD` | 0x44 | `obj` | - | - | `ZONE` | `ZoneMove` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
+| `MILL` | 0x45 | `obj` seat | `val` count | - | `ZONE`, `ORDER` | `ZoneMove` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
+| `EXILE` | 0x46 | `obj` | - | - | `ZONE` | `ZoneMove` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
+| `COUNTER` | 0x47 | `obj` | - | - | `ZONE`, `STACK` | `ZoneMove`, `PopStack` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
+| `DRAW` | 0x48 | `obj` seat | `val` count | - | `ZONE`, `ORDER` | `Draw` | [121](../rules/121-drawing.md) | [121](../rules/121-drawing.md) |
+| `SHUFFLE` | 0x49 | `obj` seat | - | - | `ORDER`, `RNG` | `Shuffle` | [701](../rules/701-information.md) | new |
+| `SEARCH` | 0x4A | `dst` | `filter` | `obj` searcher | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
+| `SCRY` | 0x4B | `obj` library owner | `val` count | `obj` chooser | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade`, `LibraryOrder` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
+| `SURVEIL` | 0x4C | `obj` seat | `val` count | - | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade`, `ZoneMove`, `LibraryOrder` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
+| `REVEAL` | 0x4D | `obj` | `val` seat mask | - | `KNOWN` | `Reveal` | [701](../rules/701-information.md) | new |
+| `LOOK_AT` | 0x4E | `obj` | `obj` seat | - | `KNOWN` | `LookAt` | [701](../rules/701-information.md) | new |
+| `CREATE_TOKEN` | 0x50 | `dst` | `card` | `obj` controller | `ZONE` | `ZoneMove` | [111](../rules/109-111-objects-permanents-tokens.md) | [702](../rules/702-b-triggers.md) |
+| `CREATE_TOKEN_COPY` | 0x51 | `dst` | `obj` copied | `obj` controller | `LKI`, `CHARS_BASE`, `CHARS_COPY` | `ZoneMove` | [111](../rules/109-111-objects-permanents-tokens.md) | [111](../rules/109-111-objects-permanents-tokens.md) |
+| `CREATE_EMBLEM` | 0x52 | `card` | `obj` seat | - | `ZONE` | `ZoneMove` | [114](../rules/114-emblems.md) | [114](../rules/114-emblems.md) |
+| `COPY_STACK_OBJECT` | 0x53 | `dst` | `obj` copied | `obj` controller | `STACK`, `CHARS_COPY` | `PushSpell`, `PushAbility` | [707](../rules/707-copying.md) | [707](../rules/707-copying.md) |
+| `MELD` | 0x54 | `obj` | `obj` | `card` melded | `ZONE`, `PILE` | `ZoneMove` | [712](../rules/712-713-double-faced.md) | [712](../rules/712-713-double-faced.md) |
+| `MANIFEST` | 0x55 | `dst` | `obj` seat | `index` manifest or cloak | `ZONE`, `ORDER` | `ZoneMove`, `TurnFaceDown` | [708](../rules/708-face-down.md) | new |
+| `TAP` | 0x60 | `obj` | - | - | `TAPPED` | `Tap` | [701](../rules/701-choices-and-faces.md) | new |
+| `UNTAP` | 0x61 | `obj` | - | - | `TAPPED` | `Untap` | [701](../rules/701-choices-and-faces.md) | new |
+| `PHASE_OUT` | 0x62 | `obj` | - | - | `PHASING`, `ATTACH` | `PhaseOut` | [702](../rules/702-b-statics.md) | new |
+| `PHASE_ALL` | 0x63 | `obj` seat | - | - | `PHASING`, `ATTACH`, `CONTROLLER` | `PhaseOut`, `PhaseIn` | [703](../rules/703-704-turn-and-state-based-actions.md) | [703](../rules/703-704-turn-and-state-based-actions.md) |
+| `TURN_FACE_UP` | 0x64 | `obj` | - | - | `FACE_DOWN` | `TurnFaceUp` | [708](../rules/708-face-down.md) | new |
+| `SET_FACE` | 0x65 | `obj` | `index` face-change code | `index` face | `CHARS_BASE`, `PILE` | `SetFace` | [11](11-copy-faces.md) | new |
+| `ATTACH_TO` | 0x66 | `obj` | `obj` host | - | `ATTACH`, `ZONE` | `Attach` | [701](../rules/701-counters-and-marks.md) | [702](../rules/702-b-triggers.md) |
+| `UNATTACH` | 0x67 | `obj` | - | - | `ATTACH` | `Unattach` | [701](../rules/701-counters-and-marks.md) | new |
+| `EXCHANGE_CONTROL` | 0x68 | `obj` | `obj` | - | `CHARS_CONTROLLER`, `TIMESTAMP` | `CeAdd`, `ControlChange` | [701](../rules/701-counters-and-marks.md) | new |
+| `DESIGNATE` | 0x69 | `obj` | `designation` | `val` value | `DESIGNATION` | `Designate` | [723](../rules/723-729-control-designations-subgames.md) | new |
+| `UNDESIGNATE` | 0x6A | `obj` | `designation` | - | `DESIGNATION` | `Undesignate` | [723](../rules/723-729-control-designations-subgames.md) | new |
+| `ADD_COUNTERS` | 0x70 | `obj` | `counter` | `val` count | `COUNTERS`, `SEAT_COUNTERS` | `AddCounters` | [122](../rules/122-123-counters-stickers.md) | new |
+| `REMOVE_COUNTERS` | 0x71 | `obj` | `counter` | `val` count | `COUNTERS`, `SEAT_COUNTERS` | `RemoveCounters` | [122](../rules/122-123-counters-stickers.md) | new |
+| `MOVE_COUNTERS` | 0x72 | `obj` from | `obj` to | `counter` | `COUNTERS` | `RemoveCounters`, `AddCounters` | [122](../rules/122-123-counters-stickers.md) | [122](../rules/122-123-counters-stickers.md) |
+| `GAIN_LIFE` | 0x73 | `obj` seat | `val` amount | - | `LIFE` | `GainLife` | [119](../rules/119-life.md) | [119](../rules/119-life.md) |
+| `LOSE_LIFE` | 0x74 | `obj` seat | `val` amount | - | `LIFE` | `LoseLife` | [119](../rules/119-life.md) | [119](../rules/119-life.md) |
+| `SET_LIFE` | 0x75 | `obj` seat | `val` total | - | `LIFE` | `GainLife`, `LoseLife` | [119](../rules/119-life.md) | [119](../rules/119-life.md) |
+| `EXCHANGE_LIFE` | 0x76 | `obj` seat | `obj` seat | - | `LIFE` | `GainLife`, `LoseLife` | [119](../rules/119-life.md) | [119](../rules/119-life.md) |
+| `PAY_LIFE` | 0x77 | `obj` seat | `val` amount | - | `LIFE` | `LoseLife` | [119](../rules/119-life.md) | [119](../rules/119-life.md) |
+| `DEAL_DAMAGE` | 0x78 | `obj` source | `obj` recipient | `val` amount | `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse` | [120](../rules/120-damage.md) | [glossary](../glossary.md) |
+| `REMOVE_DAMAGE` | 0x79 | `obj` | `val` amount | - | `DAMAGE` | `ClearDamage` | [701](../rules/701-counters-and-marks.md) | new |
+| `ADD_MANA` | 0x7A | `obj` seat | `val` mana word | - | `POOL` | `AddMana` | [106](../rules/106-mana.md) | [106](../rules/106-mana.md) |
+| `PAY_COST` | 0x7B | `index` cost part | `obj` payer | - | `POOL`, `TAPPED`, `LIFE`, `ZONE`, `COUNTERS` | `SpendMana`, `Tap`, `Untap`, `LoseLife`, `ZoneMove`, `RemoveCounters`, `ChoiceMade` | [118](../rules/118-costs.md) | [glossary](../glossary.md) |
+| `ADD_EFFECT` | 0x80 | `effect` | `obj` affected | `index` duration | `TIMESTAMP`, `CE` | `CeAdd`, `ControlChange` | [611](../rules/611-612-continuous-and-text.md) | new |
+| `DELAY` | 0x81 | `routine` | `filter` | `key` | `DELAYED` | `DelayedAdd` | [603](../rules/603-triggered-abilities.md) | [glossary](../glossary.md) |
+| `REFLEX` | 0x82 | `routine` | - | - | `PENDING` | `TriggerPend` | [603](../rules/603-triggered-abilities.md) | [glossary](../glossary.md) |
+| `LINK` | 0x83 | `obj` | `index` linked-ability record | - | `LINK` | `LinkSet` | [607](../rules/607-linked-abilities.md) | new |
+| `NOTE` | 0x84 | `index` action id | `obj` | `obj` | none | `Act` | [03](03-events-journal.md) | new |
+| `FLIP` | 0x85 | `dst` | `obj` seat | - | `RNG` | `Chance` | [705](../rules/705-706-coins-and-dice.md) | [glossary](../glossary.md) |
+| `ROLL` | 0x86 | `dst` | `val` sides | `obj` seat | `RNG` | `Chance` | [705](../rules/705-706-coins-and-dice.md) | [glossary](../glossary.md) |
+| `ADD_TURN` | 0x90 | `obj` seat | - | - | `TURN_PLAN` | `AddTurn` | [500](../rules/500-505-turn-beginning-main.md) | new |
+| `ADD_STEP` | 0x91 | `step` | `obj` seat | - | `TURN`, `TURN_PLAN` | `AddStep` | [500](../rules/500-505-turn-beginning-main.md) | [500](../rules/500-505-turn-beginning-main.md) |
+| `SKIP_NEXT` | 0x92 | `obj` seat | `step` | - | `TURN_PLAN` | `SkipNext` | [500](../rules/500-505-turn-beginning-main.md) | new |
+| `END_TURN` | 0x93 | - | - | - | `STACK`, `PENDING`, `TURN` | `ZoneMove`, `PopStack`, `TriggerPut` | [724](../rules/723-729-control-designations-subgames.md) | [724](../rules/723-729-control-designations-subgames.md) |
+| `END_COMBAT` | 0x94 | - | - | - | `STACK`, `PENDING`, `COMBAT` | `ZoneMove`, `PopStack`, `TriggerPut`, `RemoveFromCombat` | [724](../rules/723-729-control-designations-subgames.md) | [724](../rules/723-729-control-designations-subgames.md) |
+| `ENTER_ATTACKING` | 0x95 | `obj` | `obj` attacked | - | `COMBAT`, `ZONE` | `DeclareAttacker` | [508](../rules/507-508-declare-attackers.md) | [508](../rules/507-508-declare-attackers.md) |
+| `REMOVE_FROM_COMBAT` | 0x96 | `obj` | - | - | `COMBAT` | `RemoveFromCombat` | [506](../rules/506-combat-phase.md) | new |
+| `LOSE_GAME` | 0x97 | `obj` seat | - | - | `SEAT_STATUS` | `SeatLeaves` | [104](../rules/100-105-general.md) | [104](../rules/100-105-general.md) |
+| `WIN_GAME` | 0x98 | `obj` seat | - | - | `SEAT_STATUS` | `GameOver` | [104](../rules/100-105-general.md) | new |
+| `DRAW_GAME` | 0x99 | - | - | - | `SEAT_STATUS` | `GameOver` | [104](../rules/100-105-general.md) | [104](../rules/100-105-general.md) |
+| `RESTART` | 0x9A | - | - | - | `GAME` | `Restart` | [727](../rules/723-729-control-designations-subgames.md) | new |
+
+```mermaid
+xychart-beta
+  title "Ops per op group"
+  x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn"]
+  y-axis "ops" 0 --> 24
+  bar [12, 14, 14, 7, 21, 11, 12, 7, 11]
+```
+
+109 ops, against the 120 target of the vocabulary chart below. Every op that
+emits an event may suspend, because `act` can push a `Replace` frame
+([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
+
+**Semantics the table cannot show.**
+
+- `RET` ends a routine with result 0; `RETURN` ends it with its operand. A
+  predicate routine matches when its result is nonzero.
+- `CALL` runs a predicate routine (flag `predicate`, [02-routine](#data)) with
+  its own registers, `r0` set to the argument. Effect routines are never called:
+  the compiler inlines them, so a suspended routine restarts at one pc.
+- `FOR_EACH_OBJ` loads the first object the filter matches, in canonical order
+  over the segments its zone bits name, or jumps to its exit when none does.
+  `NEXT` reads the loop head's op, loads the next match and jumps back to the
+  op after the head; past the last it falls through.
+- `BATCH_OPEN` and `BATCH_CLOSE` bracket ops whose events happen at once
+  ([D4](00-decisions.md), "destroy all", fight). Inside, ops propose; at the
+  close `act` runs its four phases over the whole batch.
+- `EVENT_LOAD` and `EVENT_STORE` read and edit the staged event of the
+  `Replace` frame, so a replacement routine changes an amount or a destination
+  in place ([07](07-replacement.md)).
+- `TARGET` re-resolves target *i* and re-tests its filter (CR 608.2b); an
+  illegal target leaves the register dead, and every op that reads a dead
+  register skips.
+- Ops that move cards to a zone always use the owner's zone (CR 400.3), so
+  `MOVE` needs no seat; `PUT_ONTO_BATTLEFIELD` names the controller.
+
+**Names folded into the catalogue.** One word per concept (D13): these names
+appear elsewhere and mean a catalogue op.
+
+| Name used | Where | Catalogue op | Why |
+|---|---|---|---|
+| `COPY_SPELL` | [702-b-triggers](../rules/702-b-triggers.md) | `COPY_STACK_OBJECT` | one op copies a spell or an ability (CR 707.10) |
+| `ATTACH` (as an op) | [702-b-triggers](../rules/702-b-triggers.md) | `ATTACH_TO` | `ATTACH` is a store facet |
+| `GRANT_BLESSING` | [702-b-state](../rules/702-b-state.md) | `DESIGNATE` with the city's blessing designation | a blessing is a designation (CR 702.131) |
+| `ENCODE` | [702-b-zones](../rules/702-b-zones.md) | `EXILE`, then `LINK` | the encoded card is a linked-ability record (CR 702.99, 607) |
+| "the destroy op", "block-propagation op" | [702-a-static](../rules/702-a-static.md), [702-a-combat-damage](../rules/702-a-combat-damage.md) | `DESTROY`; a `control::combat` step | prose, not names |
+
+### Keyword actions (CR 701)
+
+Each CR 701 keyword action is one op, a routine of ops, a frame, or a cost leg.
+The rule map rows stay in the 701 rules docs; this table only names the ops.
+
+| CR 701 | Action | Lowers to |
+|---|---|---|
+| 701.3 | attach, unattach | `ATTACH_TO`, `UNATTACH` |
+| 701.6 | counter | `COUNTER` |
+| 701.7 | create a token | `CREATE_TOKEN` |
+| 701.8 | destroy | `DESTROY` |
+| 701.9 | discard | `DISCARD`; at random through `CHOOSE_RANDOM` |
+| 701.10, 701.11 | double, triple | `GET`, `MUL`, then the op of the quantity |
+| 701.12 | exchange | `EXCHANGE_CONTROL`, `EXCHANGE_LIFE`; zones as `MOVE` pairs in one event batch |
+| 701.13 | exile | `EXILE` |
+| 701.14 | fight | two `DEAL_DAMAGE` between `BATCH_OPEN` and `BATCH_CLOSE` |
+| 701.15, 701.35, 701.43, 701.54, 701.60, 701.64 | goad, detain, exert, the Ring tempts you, suspect, harness | `DESIGNATE` |
+| 701.17 | mill | `MILL` |
+| 701.19 | regenerate | `ADD_EFFECT` of a regeneration shield |
+| 701.20 | reveal | `REVEAL` |
+| 701.21 | sacrifice | `SACRIFICE` |
+| 701.22, 701.29 | scry, fateseal | `SCRY` |
+| 701.23 | search | `SEARCH` |
+| 701.24 | shuffle | `SHUFFLE` |
+| 701.25 | surveil | `SURVEIL` |
+| 701.26 | tap, untap | `TAP`, `UNTAP` |
+| 701.27, 701.28 | transform, convert | `SET_FACE` |
+| 701.40, 701.58 | manifest, cloak | `MANIFEST`; face up by `TURN_FACE_UP` |
+| 701.42 | meld | `MELD` |
+| 701.65 | airbend | `EXILE`, then `ADD_EFFECT` of a cast permission |
+| 701.69 | heal | `REMOVE_DAMAGE` |
+| 701.4, 701.16, 701.30, 701.34, 701.36, 701.37, 701.39, 701.41, 701.44, 701.46, 701.47, 701.48, 701.50, 701.53, 701.56, 701.57, 701.61, 701.62, 701.63, 701.66, 701.68, 701.70, 701.71 | behold, investigate, clash, proliferate, populate, monstrosity, bolster, support, explore, adapt, amass, learn, connive, incubate, time travel, discover, forage, manifest dread, endure, earthbend, blight, recruit, empower | a `gx-compile::keyword` routine of the ops above |
+| 701.2, 701.5, 701.18, 701.38, 701.49, 701.55 | activate, cast, play, vote, venture, villainous choice | frames of [04](04-control-stack.md) and [05](05-cast-resolve.md), not ops |
+| 701.59, 701.67 | collect evidence, waterbend | `PAY_COST` cost legs ([05](05-cast-resolve.md)) |
+| 701.31, 701.32, 701.33, 701.45, 701.51, 701.52 | planeswalk, set in motion, abandon, assemble, open an Attraction, roll to visit | deferred blocks 0xD8 to 0xEF |
 
 ### Read-sets and write-sets
 
@@ -484,6 +778,12 @@ hand-written and its `Effect` and `TargetFilter` trees are walked at run time.
 - **register**: a 4-byte value slot of a routine in its frame, typed at compile time; the only way an ObjRef reaches an op.
 - **link**: the build step that selects a game's card definitions, templates and tables into one program.
 - **name table**: every Oracle card name with a 32-bit id, shared by all programs (CR 201.4).
+- **opcode**: an op's first byte, naming its row in the op table; frozen and append-only.
+- **operand slot**: what one of an op's three operands may hold (`dst`, `val`, `obj`, `pc`, a table id); the op table fixes it per opcode.
+- **operand mode**: the 2 bits per operand saying where its value comes from: register, immediate, constant or context slot.
+- **context slot**: one of 8 values a routine reads from its context, not its registers (`ctx.self`, `ctx.controller`, `ctx.x`, ...).
+- **op group**: a range of opcodes for one kind of op (control, register, query, choice, zone, status, amount, effect, turn); not a family (D13).
+- **op table**: `gx-prog::op`'s const table of every op's name, operand slots, read facets and emitted kinds, kept equal to the [Op catalogue](#op-catalogue).
 
 ## Module map additions
 

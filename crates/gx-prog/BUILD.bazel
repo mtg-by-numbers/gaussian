@@ -6,6 +6,9 @@ load("//tools/gen:gen.bzl", "gx_gen")
 GEN = gx_gen(
     name = "generated",
     crate = "gx-prog",
+    # The op table reads facets, chars fields and event kinds from the spec
+    # tables; gx-prog has no gx-state edge in the crate graph (00-overview).
+    events = True,
 )
 
 rust_library(
@@ -17,4 +20,11 @@ rust_library(
 )
 
 # One rust_test per tests/*.rs (tools/build/tests.bzl).
-gx_tests(lib = ":gx_prog")
+gx_tests(
+    compile_data = [
+        "src/lib.rs",
+        # tests/op_catalogue.rs parses the Op catalogue against the op table.
+        "//:op_catalogue_doc",
+    ],
+    lib = ":gx_prog",
+)

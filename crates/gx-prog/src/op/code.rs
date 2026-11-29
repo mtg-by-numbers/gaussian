@@ -1,0 +1,538 @@
+//! Opcodes, operand slots, op groups and the op table.
+//!
+//! Design: [02-ir-program-filters.md, "Op catalogue"](../../../../docs/hld/02-ir-program-filters.md#op-catalogue).
+//! The table below and the catalogue are kept equal by `tests/op_catalogue.rs`;
+//! opcode numbers are pinned by `tests/op_golden.rs` (frozen, append-only).
+
+use super::spec::EventKind as K;
+use super::spec::chars_field::{self as cf, FieldMask};
+use super::spec::facet::{self as f, FacetSet};
+
+/// Where an operand's value comes from: the 2 bits per operand of the op's `modes` byte.
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    /// A register of the routine's frame (index below [`REGS`](super::REGS)).
+    Reg = 0,
+    /// The u16 operand itself.
+    Imm = 1,
+    /// An index into the routine's constant pool.
+    Const = 2,
+    /// A context slot (index below [`CTX_SLOTS`](super::CTX_SLOTS)).
+    Ctx = 3,
+}
+
+impl Mode {
+    /// The mode for its 2-bit code.
+    pub const fn from_bits(b: u8) -> Mode {
+        match b & 3 {
+            0 => Mode::Reg,
+            1 => Mode::Imm,
+            2 => Mode::Const,
+            _ => Mode::Ctx,
+        }
+    }
+}
+
+/// What one operand of an op may hold (02, "Op catalogue", slot table).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Slot {
+    /// Unused: mode 0, value 0.
+    None,
+    /// A register the op writes.
+    Dst,
+    /// Any mode: a number, a seat, a boolean or an ObjRef.
+    Val,
+    /// An object or a seat: register or context slot only.
+    Obj,
+    /// An op index within the routine.
+    Pc,
+    /// A routine id.
+    Routine,
+    /// A filter id.
+    Filter,
+    /// A card definition id.
+    Card,
+    /// A continuous-effect template id.
+    Effect,
+    /// A subtype id.
+    Subtype,
+    /// Zone (bits 0 to 7) and position code (bits 8 to 15).
+    Zone,
+    /// A `ZoneMove` cause code.
+    Cause,
+    /// A counter id.
+    Counter,
+    /// A designation id.
+    Designation,
+    /// A step id.
+    Step,
+    /// A property id for `GET`.
+    Prop,
+    /// A choice kind for `CHOOSE_VALUE`.
+    Choice,
+    /// A small code: target index, event field, face, flags, duration.
+    Index,
+    /// A trigger bucket key: kind (bits 0 to 6), once (bit 7), qualifier row (bits 8 to 15).
+    Key,
+}
+
+impl Slot {
+    /// Every slot, in declaration order.
+    pub const ALL: [Slot; 19] = [
+        Slot::None,
+        Slot::Dst,
+        Slot::Val,
+        Slot::Obj,
+        Slot::Pc,
+        Slot::Routine,
+        Slot::Filter,
+        Slot::Card,
+        Slot::Effect,
+        Slot::Subtype,
+        Slot::Zone,
+        Slot::Cause,
+        Slot::Counter,
+        Slot::Designation,
+        Slot::Step,
+        Slot::Prop,
+        Slot::Choice,
+        Slot::Index,
+        Slot::Key,
+    ];
+
+    /// The slot's name in the catalogue (`-` for an unused operand).
+    pub const fn name(self) -> &'static str {
+        match self {
+            Slot::None => "-",
+            Slot::Dst => "dst",
+            Slot::Val => "val",
+            Slot::Obj => "obj",
+            Slot::Pc => "pc",
+            Slot::Routine => "routine",
+            Slot::Filter => "filter",
+            Slot::Card => "card",
+            Slot::Effect => "effect",
+            Slot::Subtype => "subtype",
+            Slot::Zone => "zone",
+            Slot::Cause => "cause",
+            Slot::Counter => "counter",
+            Slot::Designation => "designation",
+            Slot::Step => "step",
+            Slot::Prop => "prop",
+            Slot::Choice => "choice",
+            Slot::Index => "index",
+            Slot::Key => "key",
+        }
+    }
+
+    /// Whether an operand in this slot may use `mode` (an unused slot accepts none).
+    pub const fn accepts(self, mode: Mode) -> bool {
+        match self {
+            Slot::None => false,
+            Slot::Dst => matches!(mode, Mode::Reg),
+            Slot::Val => true,
+            Slot::Obj => matches!(mode, Mode::Reg | Mode::Ctx),
+            _ => matches!(mode, Mode::Imm),
+        }
+    }
+}
+
+/// A range of opcodes for one kind of op (glossary addition **op group**; not a family, D13).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum OpGroup {
+    /// Routine control: return, jumps, calls, filter tests, loops, event batches.
+    Control,
+    /// Register loads, staged-event access, arithmetic and compares.
+    Register,
+    /// Reads of objects, seats and the stack; filter residuals.
+    Query,
+    /// Targets and choices.
+    Choice,
+    /// Zone moves, library actions, tokens, copies.
+    Zone,
+    /// Tap, phasing, faces, attachment, control, designations.
+    Status,
+    /// Counters, life, damage, mana, costs.
+    Amount,
+    /// Continuous effects, delayed and reflexive triggers, links, notes, random.
+    Effect,
+    /// Turns, steps, combat, game results.
+    Turn,
+}
+
+impl OpGroup {
+    /// Every op group, in opcode order.
+    pub const ALL: [OpGroup; 9] = [
+        OpGroup::Control,
+        OpGroup::Register,
+        OpGroup::Query,
+        OpGroup::Choice,
+        OpGroup::Zone,
+        OpGroup::Status,
+        OpGroup::Amount,
+        OpGroup::Effect,
+        OpGroup::Turn,
+    ];
+
+    /// The group's name in the catalogue.
+    pub const fn name(self) -> &'static str {
+        match self {
+            OpGroup::Control => "control",
+            OpGroup::Register => "register",
+            OpGroup::Query => "query",
+            OpGroup::Choice => "choice",
+            OpGroup::Zone => "zone",
+            OpGroup::Status => "status",
+            OpGroup::Amount => "amount",
+            OpGroup::Effect => "effect",
+            OpGroup::Turn => "turn",
+        }
+    }
+
+    /// The group's opcode range, inclusive.
+    pub const fn range(self) -> (u8, u8) {
+        match self {
+            OpGroup::Control => (0x00, 0x0F),
+            OpGroup::Register => (0x10, 0x1F),
+            OpGroup::Query => (0x20, 0x2F),
+            OpGroup::Choice => (0x30, 0x3F),
+            OpGroup::Zone => (0x40, 0x5F),
+            OpGroup::Status => (0x60, 0x6F),
+            OpGroup::Amount => (0x70, 0x7F),
+            OpGroup::Effect => (0x80, 0x8F),
+            OpGroup::Turn => (0x90, 0x9F),
+        }
+    }
+}
+
+/// Opcodes free for ordinary growth once a group's own range is full (inclusive).
+pub const FREE: (u8, u8) = (0xA0, 0xBF);
+
+/// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each.
+pub const DEFERRED: [(u8, &str); 8] = [
+    (0xC0, "Stickers and tickets"),
+    (0xC8, "Ante"),
+    (0xD0, "Subgames"),
+    (0xD8, "Planechase"),
+    (0xE0, "Archenemy"),
+    (0xE8, "Attractions and Contraptions"),
+    (0xF0, "Conspiracy and hidden agenda"),
+    (0xF8, "Grand Melee, teams, unassigned"),
+];
+
+/// One row of the op table.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct OpInfo {
+    /// The opcode.
+    pub code: Opcode,
+    /// The op's name, in capitals.
+    pub name: &'static str,
+    /// Its op group.
+    pub group: OpGroup,
+    /// The slots of operands a, b and c.
+    pub slots: [Slot; 3],
+    /// Store facets it reads: the catalogue's facets, plus `INCARNATION` when an operand is `obj`.
+    pub reads: FacetSet,
+    /// Chars fields it reads (D12).
+    pub chars_reads: FieldMask,
+    /// 03's kinds it may emit: the catalogue's kinds, plus `FrameSet` when an operand is `dst`.
+    pub emits: u128,
+}
+
+impl OpInfo {
+    /// Whether any operand has `slot`.
+    pub const fn has(&self, slot: Slot) -> bool {
+        let mut i = 0;
+        while i < 3 {
+            if self.slots[i] as u8 == slot as u8 {
+                return true;
+            }
+            i += 1;
+        }
+        false
+    }
+
+    /// Number of used operands (used operands are always leading).
+    pub const fn arity(&self) -> usize {
+        let mut n = 0;
+        while n < 3 && !matches!(self.slots[n], Slot::None) {
+            n += 1;
+        }
+        n
+    }
+}
+
+const fn row(
+    code: Opcode,
+    name: &'static str,
+    group: OpGroup,
+    slots: [Slot; 3],
+    reads: FacetSet,
+    chars_reads: FieldMask,
+    emits: u128,
+) -> OpInfo {
+    let mut info = OpInfo {
+        code,
+        name,
+        group,
+        slots,
+        reads,
+        chars_reads,
+        emits,
+    };
+    if info.has(Slot::Obj) {
+        info.reads |= f::INCARNATION;
+    }
+    if info.has(Slot::Dst) {
+        info.emits |= K::FrameSet.mask();
+    }
+    info
+}
+
+macro_rules! ops {
+    ($(
+        $v:ident = $code:literal $name:literal $g:ident [$a:ident $b:ident $c:ident]
+        reads [$($r:ident)*] chars [$($ch:ident)*] emits [$($e:ident)*];
+    )*) => {
+        /// An opcode: the first byte of an op (02, "Op catalogue"). Numbers are frozen.
+        #[repr(u8)]
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+        pub enum Opcode {
+            $(
+                #[doc = concat!("`", $name, "`")]
+                $v = $code,
+            )*
+        }
+
+        /// Number of ops.
+        pub const COUNT: usize = [$($code),*].len();
+
+        /// The op table rows as a constant, for const contexts; [`TABLE`] is the same data.
+        pub const ROWS: [OpInfo; COUNT] = [
+            $(
+                row(
+                    Opcode::$v,
+                    $name,
+                    OpGroup::$g,
+                    [Slot::$a, Slot::$b, Slot::$c],
+                    0 $(| f::$r)*,
+                    0 $(| cf::$ch)*,
+                    0 $(| K::$e.mask())*,
+                ),
+            )*
+        ];
+
+        /// The op table, in opcode order.
+        pub static TABLE: [OpInfo; COUNT] = ROWS;
+    };
+}
+
+ops! {
+    Ret = 0x00 "RET" Control [None None None] reads [] chars [] emits [];
+    Return = 0x01 "RETURN" Control [Val None None] reads [] chars [] emits [];
+    Jump = 0x02 "JUMP" Control [Pc None None] reads [] chars [] emits [];
+    JumpIf = 0x03 "JUMP_IF" Control [Val Pc None] reads [] chars [] emits [];
+    JumpIfNot = 0x04 "JUMP_IF_NOT" Control [Val Pc None] reads [] chars [] emits [];
+    Call = 0x05 "CALL" Control [Routine Val Dst] reads [] chars [] emits [];
+    Test = 0x06 "TEST" Control [Dst Filter Obj] reads [] chars [] emits [];
+    ForEachObj = 0x07 "FOR_EACH_OBJ" Control [Dst Filter Pc] reads [ZONE ORDER] chars [] emits [];
+    ForEachSeat = 0x08 "FOR_EACH_SEAT" Control [Dst Filter Pc] reads [SEAT_STATUS TURN] chars [] emits [];
+    Next = 0x09 "NEXT" Control [Pc None None] reads [ZONE ORDER SEAT_STATUS TURN] chars [] emits [];
+    BatchOpen = 0x0A "BATCH_OPEN" Control [None None None] reads [] chars [] emits [];
+    BatchClose = 0x0B "BATCH_CLOSE" Control [None None None] reads [] chars [] emits [];
+
+    Load = 0x10 "LOAD" Register [Dst Val None] reads [] chars [] emits [];
+    EventLoad = 0x11 "EVENT_LOAD" Register [Dst Index None] reads [CONTROL] chars [] emits [];
+    EventStore = 0x12 "EVENT_STORE" Register [Index Val None] reads [CONTROL] chars [] emits [FrameSet];
+    Add = 0x13 "ADD" Register [Dst Val Val] reads [] chars [] emits [];
+    Sub = 0x14 "SUB" Register [Dst Val Val] reads [] chars [] emits [];
+    Mul = 0x15 "MUL" Register [Dst Val Val] reads [] chars [] emits [];
+    Div = 0x16 "DIV" Register [Dst Val Val] reads [] chars [] emits [];
+    DivUp = 0x17 "DIV_UP" Register [Dst Val Val] reads [] chars [] emits [];
+    Min = 0x18 "MIN" Register [Dst Val Val] reads [] chars [] emits [];
+    Max = 0x19 "MAX" Register [Dst Val Val] reads [] chars [] emits [];
+    Eq = 0x1A "EQ" Register [Dst Val Val] reads [] chars [] emits [];
+    Ne = 0x1B "NE" Register [Dst Val Val] reads [] chars [] emits [];
+    Lt = 0x1C "LT" Register [Dst Val Val] reads [] chars [] emits [];
+    Le = 0x1D "LE" Register [Dst Val Val] reads [] chars [] emits [];
+
+    Get = 0x20 "GET" Query [Dst Obj Prop]
+        reads [CHARS_BASE CONTROLLER LIFE]
+        chars [CHARS_COPY CHARS_TYPES CHARS_COLORS CHARS_PT CHARS_CONTROLLER] emits [];
+    Count = 0x21 "COUNT" Query [Dst Filter None] reads [ZONE ORDER] chars [] emits [];
+    CountCounters = 0x22 "COUNT_COUNTERS" Query [Dst Obj Counter] reads [COUNTERS SEAT_COUNTERS] chars [] emits [];
+    HasSubtype = 0x23 "HAS_SUBTYPE" Query [Dst Obj Subtype] reads [] chars [CHARS_SUBTYPES] emits [];
+    NameShares = 0x24 "NAME_SHARES" Query [Dst Obj Obj] reads [] chars [CHARS_NAME] emits [];
+    NameDiffers = 0x25 "NAME_DIFFERS" Query [Dst Obj Obj] reads [] chars [CHARS_NAME] emits [];
+    NamesDistinct = 0x26 "NAMES_DISTINCT" Query [Dst Filter None] reads [ZONE ORDER] chars [CHARS_NAME] emits [];
+    BasePt = 0x27 "BASE_PT" Query [Dst Obj Index] reads [CHARS_BASE] chars [] emits [];
+    WasSorceryTiming = 0x28 "WAS_SORCERY_TIMING" Query [Dst Obj None] reads [STACK HISTORY] chars [] emits [];
+    TargetCount = 0x29 "TARGET_COUNT" Query [Dst Obj None] reads [STACK] chars [] emits [];
+    TargetsAny = 0x2A "TARGETS_ANY" Query [Dst Obj Filter] reads [STACK] chars [] emits [];
+    TargetsOnly = 0x2B "TARGETS_ONLY" Query [Dst Obj Filter] reads [STACK] chars [] emits [];
+    Follow = 0x2C "FOLLOW" Query [Dst Obj None] reads [LKI ZONE] chars [] emits [];
+    GetTally = 0x2D "GET_TALLY" Query [Dst Obj Index]
+        reads [TALLY LIFE_TALLY DRAW_TALLY CAST_TALLY] chars [] emits [];
+
+    Target = 0x30 "TARGET" Choice [Dst Index None] reads [STACK ZONE] chars [] emits [];
+    ChooseMay = 0x31 "CHOOSE_MAY" Choice [Dst Obj None] reads [CONTROL] chars [] emits [ChoiceMade];
+    ChooseObj = 0x32 "CHOOSE_OBJ" Choice [Dst Filter Obj] reads [ZONE ORDER CONTROL] chars [] emits [ChoiceMade];
+    ChooseSeat = 0x33 "CHOOSE_SEAT" Choice [Dst Filter Obj] reads [SEAT_STATUS CONTROL] chars [] emits [ChoiceMade];
+    ChooseNumber = 0x34 "CHOOSE_NUMBER" Choice [Dst Val Obj] reads [CONTROL] chars [] emits [ChoiceMade];
+    ChooseValue = 0x35 "CHOOSE_VALUE" Choice [Dst Choice Obj] reads [CONTROL] chars [] emits [ChoiceMade];
+    ChooseRandom = 0x36 "CHOOSE_RANDOM" Choice [Dst Filter None] reads [ZONE ORDER RNG] chars [] emits [Chance];
+
+    Move = 0x40 "MOVE" Zone [Obj Zone Cause] reads [ZONE ORDER CHARS_BASE] chars [] emits [ZoneMove];
+    PutOntoBattlefield = 0x41 "PUT_ONTO_BATTLEFIELD" Zone [Obj Obj Index] reads [ZONE ORDER] chars [] emits [ZoneMove];
+    Destroy = 0x42 "DESTROY" Zone [Obj None None] reads [ZONE] chars [CHARS_ABILITIES] emits [ZoneMove];
+    Sacrifice = 0x43 "SACRIFICE" Zone [Obj None None] reads [ZONE] chars [CHARS_CONTROLLER] emits [ZoneMove];
+    Discard = 0x44 "DISCARD" Zone [Obj None None] reads [ZONE] chars [] emits [ZoneMove];
+    Mill = 0x45 "MILL" Zone [Obj Val None] reads [ZONE ORDER] chars [] emits [ZoneMove];
+    Exile = 0x46 "EXILE" Zone [Obj None None] reads [ZONE] chars [] emits [ZoneMove];
+    Counter = 0x47 "COUNTER" Zone [Obj None None] reads [ZONE STACK] chars [] emits [ZoneMove PopStack];
+    Draw = 0x48 "DRAW" Zone [Obj Val None] reads [ZONE ORDER] chars [] emits [Draw];
+    Shuffle = 0x49 "SHUFFLE" Zone [Obj None None] reads [ORDER RNG] chars [] emits [Shuffle];
+    Search = 0x4A "SEARCH" Zone [Dst Filter Obj] reads [ZONE ORDER KNOWN] chars [] emits [LookAt ChoiceMade];
+    Scry = 0x4B "SCRY" Zone [Obj Val Obj] reads [ZONE ORDER KNOWN] chars []
+        emits [LookAt ChoiceMade LibraryOrder];
+    Surveil = 0x4C "SURVEIL" Zone [Obj Val None] reads [ZONE ORDER KNOWN] chars []
+        emits [LookAt ChoiceMade ZoneMove LibraryOrder];
+    Reveal = 0x4D "REVEAL" Zone [Obj Val None] reads [KNOWN] chars [] emits [Reveal];
+    LookAt = 0x4E "LOOK_AT" Zone [Obj Obj None] reads [KNOWN] chars [] emits [LookAt];
+    CreateToken = 0x50 "CREATE_TOKEN" Zone [Dst Card Obj] reads [ZONE] chars [] emits [ZoneMove];
+    CreateTokenCopy = 0x51 "CREATE_TOKEN_COPY" Zone [Dst Obj Obj] reads [LKI CHARS_BASE] chars [CHARS_COPY]
+        emits [ZoneMove];
+    CreateEmblem = 0x52 "CREATE_EMBLEM" Zone [Card Obj None] reads [ZONE] chars [] emits [ZoneMove];
+    CopyStackObject = 0x53 "COPY_STACK_OBJECT" Zone [Dst Obj Obj] reads [STACK] chars [CHARS_COPY]
+        emits [PushSpell PushAbility];
+    Meld = 0x54 "MELD" Zone [Obj Obj Card] reads [ZONE PILE] chars [] emits [ZoneMove];
+    Manifest = 0x55 "MANIFEST" Zone [Dst Obj Index] reads [ZONE ORDER] chars [] emits [ZoneMove TurnFaceDown];
+
+    Tap = 0x60 "TAP" Status [Obj None None] reads [TAPPED] chars [] emits [Tap];
+    Untap = 0x61 "UNTAP" Status [Obj None None] reads [TAPPED] chars [] emits [Untap];
+    PhaseOut = 0x62 "PHASE_OUT" Status [Obj None None] reads [PHASING ATTACH] chars [] emits [PhaseOut];
+    PhaseAll = 0x63 "PHASE_ALL" Status [Obj None None] reads [PHASING ATTACH CONTROLLER] chars []
+        emits [PhaseOut PhaseIn];
+    TurnFaceUp = 0x64 "TURN_FACE_UP" Status [Obj None None] reads [FACE_DOWN] chars [] emits [TurnFaceUp];
+    SetFace = 0x65 "SET_FACE" Status [Obj Index Index] reads [CHARS_BASE PILE] chars [] emits [SetFace];
+    AttachTo = 0x66 "ATTACH_TO" Status [Obj Obj None] reads [ATTACH ZONE] chars [] emits [Attach];
+    Unattach = 0x67 "UNATTACH" Status [Obj None None] reads [ATTACH] chars [] emits [Unattach];
+    ExchangeControl = 0x68 "EXCHANGE_CONTROL" Status [Obj Obj None] reads [TIMESTAMP] chars [CHARS_CONTROLLER]
+        emits [CeAdd ControlChange];
+    Designate = 0x69 "DESIGNATE" Status [Obj Designation Val] reads [DESIGNATION] chars [] emits [Designate];
+    Undesignate = 0x6A "UNDESIGNATE" Status [Obj Designation None] reads [DESIGNATION] chars []
+        emits [Undesignate];
+
+    AddCounters = 0x70 "ADD_COUNTERS" Amount [Obj Counter Val] reads [COUNTERS SEAT_COUNTERS] chars []
+        emits [AddCounters];
+    RemoveCounters = 0x71 "REMOVE_COUNTERS" Amount [Obj Counter Val] reads [COUNTERS SEAT_COUNTERS] chars []
+        emits [RemoveCounters];
+    MoveCounters = 0x72 "MOVE_COUNTERS" Amount [Obj Obj Counter] reads [COUNTERS] chars []
+        emits [RemoveCounters AddCounters];
+    GainLife = 0x73 "GAIN_LIFE" Amount [Obj Val None] reads [LIFE] chars [] emits [GainLife];
+    LoseLife = 0x74 "LOSE_LIFE" Amount [Obj Val None] reads [LIFE] chars [] emits [LoseLife];
+    SetLife = 0x75 "SET_LIFE" Amount [Obj Val None] reads [LIFE] chars [] emits [GainLife LoseLife];
+    ExchangeLife = 0x76 "EXCHANGE_LIFE" Amount [Obj Obj None] reads [LIFE] chars [] emits [GainLife LoseLife];
+    PayLife = 0x77 "PAY_LIFE" Amount [Obj Val None] reads [LIFE] chars [] emits [LoseLife];
+    DealDamage = 0x78 "DEAL_DAMAGE" Amount [Obj Obj Val] reads [DAMAGE LIFE COUNTERS SHIELDS]
+        chars [CHARS_TYPES CHARS_ABILITIES]
+        emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse];
+    RemoveDamage = 0x79 "REMOVE_DAMAGE" Amount [Obj Val None] reads [DAMAGE] chars [] emits [ClearDamage];
+    AddMana = 0x7A "ADD_MANA" Amount [Obj Val None] reads [POOL] chars [] emits [AddMana];
+    PayCost = 0x7B "PAY_COST" Amount [Index Obj None] reads [POOL TAPPED LIFE ZONE COUNTERS] chars []
+        emits [SpendMana Tap Untap LoseLife ZoneMove RemoveCounters ChoiceMade];
+
+    AddEffect = 0x80 "ADD_EFFECT" Effect [Effect Obj Index] reads [TIMESTAMP CE] chars [] emits [CeAdd ControlChange];
+    Delay = 0x81 "DELAY" Effect [Routine Filter Key] reads [DELAYED] chars [] emits [DelayedAdd];
+    Reflex = 0x82 "REFLEX" Effect [Routine None None] reads [PENDING] chars [] emits [TriggerPend];
+    Link = 0x83 "LINK" Effect [Obj Index None] reads [LINK] chars [] emits [LinkSet];
+    Note = 0x84 "NOTE" Effect [Index Obj Obj] reads [] chars [] emits [Act];
+    Flip = 0x85 "FLIP" Effect [Dst Obj None] reads [RNG] chars [] emits [Chance];
+    Roll = 0x86 "ROLL" Effect [Dst Val Obj] reads [RNG] chars [] emits [Chance];
+
+    AddTurn = 0x90 "ADD_TURN" Turn [Obj None None] reads [TURN_PLAN] chars [] emits [AddTurn];
+    AddStep = 0x91 "ADD_STEP" Turn [Step Obj None] reads [TURN TURN_PLAN] chars [] emits [AddStep];
+    SkipNext = 0x92 "SKIP_NEXT" Turn [Obj Step None] reads [TURN_PLAN] chars [] emits [SkipNext];
+    EndTurn = 0x93 "END_TURN" Turn [None None None] reads [STACK PENDING TURN] chars []
+        emits [ZoneMove PopStack TriggerPut];
+    EndCombat = 0x94 "END_COMBAT" Turn [None None None] reads [STACK PENDING COMBAT] chars []
+        emits [ZoneMove PopStack TriggerPut RemoveFromCombat];
+    EnterAttacking = 0x95 "ENTER_ATTACKING" Turn [Obj Obj None] reads [COMBAT ZONE] chars [] emits [DeclareAttacker];
+    RemoveFromCombat = 0x96 "REMOVE_FROM_COMBAT" Turn [Obj None None] reads [COMBAT] chars []
+        emits [RemoveFromCombat];
+    LoseGame = 0x97 "LOSE_GAME" Turn [Obj None None] reads [SEAT_STATUS] chars [] emits [SeatLeaves];
+    WinGame = 0x98 "WIN_GAME" Turn [Obj None None] reads [SEAT_STATUS] chars [] emits [GameOver];
+    DrawGame = 0x99 "DRAW_GAME" Turn [None None None] reads [SEAT_STATUS] chars [] emits [GameOver];
+    Restart = 0x9A "RESTART" Turn [None None None] reads [GAME] chars [] emits [Restart];
+}
+
+const NO_ROW: u8 = 0xFF;
+
+/// Opcode byte to table index; `0xFF` at a free or reserved opcode.
+const INDEX: [u8; 256] = {
+    let mut idx = [NO_ROW; 256];
+    let mut i = 0;
+    while i < COUNT {
+        let row = &ROWS[i];
+        let code = row.code as u8;
+        assert!(idx[code as usize] == NO_ROW, "two rows share an opcode");
+        assert!(
+            i == 0 || (ROWS[i - 1].code as u8) < code,
+            "the table is in opcode order"
+        );
+        let (lo, hi) = row.group.range();
+        assert!(
+            code >= lo && code <= hi,
+            "an opcode outside its op group's range"
+        );
+        // Used operands are leading: no used slot after an unused one.
+        let n = row.arity();
+        let mut k = n;
+        while k < 3 {
+            assert!(
+                matches!(row.slots[k], Slot::None),
+                "a used operand after an unused one"
+            );
+            k += 1;
+        }
+        idx[code as usize] = i as u8;
+        i += 1;
+    }
+    idx
+};
+
+const _: () = assert!(COUNT < NO_ROW as usize);
+const _: () = assert!((ROWS[COUNT - 1].code as u8) < FREE.0);
+
+impl Opcode {
+    /// The opcode for a byte, or `None` at a free or reserved number.
+    pub const fn from_u8(v: u8) -> Option<Opcode> {
+        let i = INDEX[v as usize];
+        if i == NO_ROW {
+            None
+        } else {
+            Some(ROWS[i as usize].code)
+        }
+    }
+
+    /// The opcode named `name` (capitals, as in the catalogue).
+    pub fn from_name(name: &str) -> Option<Opcode> {
+        TABLE.iter().find(|r| r.name == name).map(|r| r.code)
+    }
+
+    /// Its op table row.
+    pub fn info(self) -> &'static OpInfo {
+        &TABLE[INDEX[self as usize] as usize]
+    }
+
+    /// Its name in capitals.
+    pub fn name(self) -> &'static str {
+        self.info().name
+    }
+}
+
+/// Whether `v` is in a block reserved for a deferred group (0xC0 to 0xFF).
+pub const fn is_deferred(v: u8) -> bool {
+    v >= DEFERRED[0].0
+}
