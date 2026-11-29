@@ -1,0 +1,30 @@
+# Setting a life total is a loss or a gain of the difference: one event each
+# time, so a lose-life or gain-life listener sees exactly one change.
+scenario set-life-is-gain-or-loss
+cites 119.5 119.3
+source cr-rule 119.5
+seats 2
+format duel
+
+[setup]
+life p1 14
+card p1 library "Forest" x5
+card p2 library "Forest" x5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op SET_LIFE p1 10
+
+[expect]
+life p1 10
+events LoseLife 1
+events GainLife 0
+
+[actions]
+p1 op SET_LIFE p1 15
+
+[expect]
+life p1 15
+events LoseLife 1
+events GainLife 1

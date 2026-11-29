@@ -17,3 +17,16 @@ filegroup(
     srcs = glob(["docs/hld/spec/*.toml"]),
     visibility = ["//visibility:public"],
 )
+
+# What gx-scenario's ledger reads (docs/hld/16-scenarios.md).
+filegroup(
+    name = "cr_ids",
+    srcs = ["tools/spike/cr-ids.txt"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "rule_docs",
+    srcs = glob(["docs/rules/*.md"]),
+    visibility = ["//visibility:public"],
+)

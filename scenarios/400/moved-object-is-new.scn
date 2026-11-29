@@ -1,0 +1,25 @@
+# A permanent that goes to the graveyard is a new object there: a reference
+# taken on the battlefield no longer resolves, but the card is found.
+scenario moved-object-is-new
+cites 400.7
+source cr-rule 400.7
+seats 2
+format duel
+tag zone identity
+
+[setup]
+card p1 battlefield "Grizzly Bears" as @bear
+card p1 library "Forest" x5
+card p2 library "Forest" x5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @bear graveyard
+
+[expect]
+stale @bear
+zone @bear graveyard
+count p1 battlefield 0
+count p1 graveyard 1
+events ZoneMove 1

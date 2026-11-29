@@ -1,0 +1,371 @@
+# Scenarios and the CR ledger (HLD to LLD)
+
+A **scenario** is a data file, never a test function per case: a header with the
+CR ids it proves, a setup, actions at decisions, random results and expected
+facts. `gx-scenario` parses it (`dsl`), drives it through an engine (`run`) and
+turns every result into one status per CR id (`ledger`). The ledger is the only
+measure of how much of the CR gaussian follows, and each id that does not follow
+becomes a ticket from one template. Terms: [glossary](../glossary.md); where this
+page disagrees, the [lead decisions](00-decisions.md) win.
+
+## Rules designed here
+
+No CR rule. This topic fixes how every rules doc's *Scenarios* table becomes
+files, how a rule's status is computed rather than written by hand, and how a
+change picks the scenarios it must pass. It reads the rule maps of every doc in
+[rules/](../rules/) for each id's home, the ids at the pin
+(`tools/spike/cr-ids.txt`), the `Tape` of [03](03-events-journal.md) for random
+results, the `deferred` landing plans of [15](15-everything-in.md) and the
+certification of [12](12-state-blob.md)'s differ.
+
+## HLD
+
+### Context
+
+```mermaid
+flowchart LR
+  subgraph inputs[repo inputs]
+    PIN[("cr-ids.txt")]
+    RM[("rule maps")]
+    SC[("scenarios/*.scn")]
+    MP[("multiplayer.txt")]
+  end
+  subgraph gxs[gx-scenario]
+    DSL["dsl: parse"]
+    RUN["run: drive engine"]
+    LED["ledger: derive rows"]
+  end
+  ENG{{"Engine trait"}}
+  SC --> DSL --> RUN
+  ENG --> RUN
+  PIN --> RUN
+  RUN --> LED
+  PIN & RM & MP --> LED
+  LED --> TSV[(".spike/ledger.tsv")]
+  LED --> TK["tickets"]
+  DF["gx-oracle differ"] -.->|cert column| LED
+```
+
+`run` calls the rules engine only through the `Engine` trait, so gaussian,
+the dry engine and later a reference-engine harness plug in alike. The differ
+of [12](12-state-blob.md) will fill the certification column; the slot exists
+now and reads `-`.
+
+### Flow: a scenario's lifecycle
+
+```mermaid
+flowchart TD
+  subgraph sources[four sources]
+    EX["CR example"]
+    RU["ruling"]
+    IM["corpus importer"]
+    FZ["fuzz repro"]
+  end
+  CV["converted test"] --> W
+  EX & RU & IM & FZ --> W["write .scn file"]
+  W --> P{"parses?"}
+  P -->|no| FIX["fix at line"]
+  FIX --> W
+  P -->|yes| CK{"static checks?"}
+  CK -->|no| FIX
+  CK -->|yes| R["run on engine"]
+  R --> O{outcome}
+  O -->|pass| L[("ledger row")]
+  O -->|fail| L
+  O -->|dry| L
+  L --> ST{"follows?"}
+  ST -->|no| T["ticket from template"]
+  ST -->|yes| G["merge gate keeps it"]
+  T --> W
+```
+
+A fuzz repro is minimised before it is written: the smallest setup and action
+list that still differs. Imported cases keep their external case id in the
+`source` line, so a re-import replaces rather than duplicates. A converted test
+names its old test function in `source test`.
+
+### Decisions
+
+| Decision | Chosen | Alternatives | Why (refs) |
+|---|---|---|---|
+| Case form | one data file per scenario | one test function per case; a table inside Rust | A file is diffable, countable and importable; the ledger reads the citations without compiling anything. |
+| File format | line-oriented plain text, one statement per line, parsed by hand | TOML; JSON; a Rust macro | No third-party crate; one fact per line makes a diff name the fact; error lines are exact. TOML cannot hold an ordered mix of actions, random results and checks without nesting. |
+| Sections | `[setup]` once, then `[actions]` and `[expect]` repeated in any order | one expect block at the end | Facts checked between actions prove order (119.5 twice in a row; 121.3 before and after the choice). |
+| Object names | handles `@name` bound in setup | slot numbers; card names | Slots are engine noise ([12](12-state-blob.md)); a name is ambiguous with copies. A handle holds the setup ObjRef, so `stale @h` proves CR 400.7. |
+| Random results | `tape` statements in file order, read by `ChanceSource::Tape` | a seed | A seed replays alike only in one generator ([03](03-events-journal.md)); a tape survives a generator change and an import. |
+| Rule-level actions | `op NAME args`: one op as from a resolving effect | a card for every rule | Most rules need an effect, not a card; an op scenario proves the rule before any card that uses it compiles. |
+| Directory | `scenarios/<group>/<name>.scn`, group = first cited id's three digits; file stem = `scenario` name | by source; by rules doc | The group is stable across doc splits and merges; a reader finds a rule's cases by its number. The runner rejects a misplaced file. |
+| Time limit | a deterministic transition `budget` per scenario (default 10,000); the gate's supervisor kills a process over 2 s | a clock in the runner | The runner reads no clock (clippy bans it); a budget fails the same way on every host. |
+| Status rule | `follows` iff at least one passing scenario cites the id, none fails, and a four-seat pass exists when the id is multiplayer-sensitive | hand-written status | Computed from results, so it cannot drift; D23 bans `out-of-scope`. |
+| Dry runs | `dry` is its own outcome and never counts as a pass | dry counts as pass | A scenario the engine did not execute proves nothing about the rule. |
+| Multiplayer list | `scenarios/multiplayer.txt`: ids and three-digit groups | a rule-map column | Adding a column edits every rules doc; the list is one file and grows with [13](13-multiplayer.md). |
+| Report | `.spike/ledger.tsv`, generated, never committed; a summary line on stdout | a committed TSV; a published page only | A committed report changes on every merge, so every concurrent change would edit it. TSV sorts, greps and diffs; the review page can render it. |
+| Tickets | one template, rendered per id from its row | hand-filed issues | Every ticket carries the rule id, home, mechanism, rule-map line and scenarios; filing is then mechanical. |
+| Affected scenarios | changed paths to modules, modules to ids by home, ids to citing scenarios | run all | Keeps the gate proportional to the change; a rules-doc or scenario edit selects its own cases. |
+
+## LLD
+
+### Data
+
+**Grammar.** Tokens are words split on spaces and tabs, double-quoted strings
+(escapes `\"` and `\\`), and `#` comments outside strings. One statement per
+line; blank lines are free; CR LF reads as LF. In the grammar below, `SEAT` is
+`p1` to `p8`, `@h` is `@` then `a-z 0-9 - _`, `ID` is a CR id in form.
+
+```text
+file      := header "[setup]" setup* body*
+header    := "scenario" NAME                      required, first statement
+           | "cites" ID+                          required, repeatable
+           | "source" SOURCE                      required, once
+           | "seats" 2..8                         required
+           | "format" NAME                        default duel
+           | "start" ("play" | "game")            default play
+           | "budget" N                           default 10000 transitions
+           | "tag" NAME+
+SOURCE    := "cr-rule" ID | "cr-example" ID | "ruling" STR
+           | "import" STR | "fuzz" STR | "test" STR
+setup     := "life" SEAT INT
+           | "card" SEAT ZONE STR ["x" N] ["as" @h] FLAG*   library cards top first
+           | "commander" SEAT STR ["as" @h]
+           | "turn" SEAT STEP ["number" N]
+           | "priority" SEAT
+           | tape
+FLAG      := "tapped" | "face-down" | "sick" | "counter" KIND N | "controller" SEAT
+body      := "[actions]" (action | tape)* | "[expect]" expect*
+action    := SEAT VERB ARG*
+VERB      := pass | play | cast | activate | choose | attack | block | order
+           | keep | mulligan | concede | pass-to | op
+ARG       := @h | SEAT | INT | WORD | STR | MANA          MANA: {2}{G}{W/U}
+tape      := "tape" ( "coin" ("heads"|"tails") | "die" SIDES V | "pick" BOUND V
+           | "shuffle" SEAT POSITION+ | "seating" SEAT )
+expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
+           | "stale" @h | "live" @h | "events" KIND N | "decision" SEAT KIND
+           | "lost" SEAT | "alive" SEAT | "tapped" @h | "untapped" @h
+           | "counter" @h KIND N | "damage" @h N | "power" @h INT
+           | "toughness" @h INT | "tape-empty"
+ZONE      := library | hand | battlefield | graveyard | stack | exile | command
+STEP      := untap | upkeep | draw | main1 | begin-combat | attackers
+           | blockers | damage | end-combat | main2 | end | cleanup
+```
+
+Each verb has a fixed argument shape: `play @h`; `cast @h` and `activate @h`
+then key and value pairs (`target`, `mode`, `x`, `pay`); `attack @h SEAT|@h`;
+`block @h @h`; `pass-to SEAT STEP`; `op NAME` with `NAME` in UPPER_SNAKE from
+`gx-prog::op`. Event kinds are 03's names (`ZoneMove`, `LoseLife`); `events`
+counts them from the first action. A four-seat Commander game start is `format
+commander`, `seats 4`, `start game`, four `commander` lines, the decks as
+`card ... library`, and `tape shuffle` and `tape seating` for the start.
+
+**AST** (`dsl`): `Scenario { name, cites, source, seats, format, start, budget,
+tags, setup, steps }`, where `setup` is `Vec<Lined<Setup>>` and `steps` is
+`Vec<Lined<Step>>` with `Step` one of `Act(Action)`, `Tape(TapeEntry)` and
+`Expect(Expect)`. Every node keeps its line; a `Problem { line, msg }` is the one
+error type, line 0 for a whole-file fault.
+
+**Layout.**
+
+```text
+scenarios/
+  multiplayer.txt                 ids and groups needing a four-seat pass
+  BUILD.bazel                     filegroup corpus (Bazel data)
+  101/apnap-each-player-sacrifices.scn
+  119/set-life-is-gain-or-loss.scn
+  121/draw-from-empty-library.scn
+  400/moved-object-is-new.scn
+```
+
+**Report.** `.spike/ledger.tsv`, one header and one line per id in CR order:
+
+| Column | Holds |
+|---|---|
+| `cr` | the id |
+| `status` | `follows`, `partial`, `not-impl`, `n/a` or `deferred` |
+| `home` | the first `gx-crate::module` of the rule-map home, or `none` |
+| `mechanism` | the rule-map mechanism |
+| `pass`, `fail`, `dry` | citing scenarios by outcome |
+| `four_seat` | `yes` (a four-seat pass), `needed` (multiplayer, none yet) or `-` |
+| `cert` | `A`, `B` or `C` from 12's differ; `-` until it lands |
+| `scenarios` | citing scenario paths, comma-separated, or `-` |
+
+**Ticket template** (`ledger::ticket`), for every row that is neither `follows`
+nor `n/a`:
+
+```text
+title: CR <id>: <status> in <module>
+labels: area/<crate>, ledger/<status>
+Rule: CR <id>
+Home: <rule-map home cell>
+Mechanism: <mechanism> (rule map <doc>:<line>)
+Status: <status> (pass P, fail F, dry D)
+Scenarios: <paths> | none yet: write one under scenarios/<group>/
+Done when:
+- at least one passing scenario cites CR <id> and none fails
+- a passing four-seat scenario cites it           (multiplayer ids only)
+- the ledger row reads follows
+```
+
+### Algorithms
+
+**The run loop.**
+
+```mermaid
+flowchart TD
+  A["parse file"] --> B{"static checks"}
+  B -->|problems| INV["invalid"]
+  B -->|clean| C["engine setup"]
+  C --> D{"next step"}
+  D -->|tape| E["queue result"]
+  D -->|action| F["engine apply"]
+  D -->|expect| G["engine observe"]
+  D -->|none left| K{"any differs?"}
+  E --> D
+  F --> H{"over budget?"}
+  H -->|yes| FAIL["fail"]
+  H -->|no| D
+  G --> D
+  K -->|yes| FAIL
+  K -->|no| U{"any unknown?"}
+  U -->|yes| DRY["dry"]
+  U -->|no| PASS["pass"]
+```
+
+Static checks need no engine: every cited id exists at the pin, every seat is
+below `seats`, every handle is bound once in setup before use, every card name is
+well formed, and at least one expectation exists. The runner then also checks the
+layout: the file stem equals the name, and the directory equals the first cited
+id's group. A refused action or setup is a `fail` at its line.
+
+**Ledger derivation**, per id at the pin, in CR order:
+
+```mermaid
+flowchart TD
+  I["CR id"] --> P{"passing cites?"}
+  P -->|none| M{"mechanism"}
+  M -->|definition| NA["n/a"]
+  M -->|deferred| DF["deferred"]
+  M -->|other| NI["not-impl"]
+  P -->|some| F{"any failing?"}
+  F -->|yes| PA["partial"]
+  F -->|no| MP{"multiplayer id?"}
+  MP -->|no| FO["follows"]
+  MP -->|yes| FS{"four-seat pass?"}
+  FS -->|yes| FO
+  FS -->|no| PA
+```
+
+The rule-map reader is the same as `check.py`'s: a table whose header's first
+cell is `CR`, ids, ranges (`400.7a-400.7c`, `400.7a-c`) and comma lists, the
+`Home` and `Mechanism` columns found by header name. A `deferred` id whose group
+lands in [15](15-everything-in.md) flips by scenarios, not by an edit: its first
+passing scenario makes it `follows`.
+
+**Affected scenarios.** A changed path `crates/<crate>/src/<module>...` becomes
+`<crate>::<module>` (a `lib.rs` change becomes the whole crate); an id is hit
+when its home module equals it or sits below it; a scenario is affected when it
+cites a hit id. A changed `docs/rules/<doc>.md` hits every id it homes, and a
+changed `.scn` file selects itself. `gx-ledger --affected <paths>` prints them.
+
+### Cost and allocation
+
+| Path | Work | Allocation |
+|---|---|---|
+| parse one file | linear in its bytes; a few hundred lines | tooling, unscoped: the thread is never armed |
+| static checks | handles in a `BTreeMap`, one pass over steps | tooling, unscoped |
+| run on gaussian | the engine's transitions, at most `budget` | inside the engine: none in core crates; `scenario.load` at start ([14](14-speed-alloc.md)) |
+| read rule maps | every rules doc once, about 3,300 rows | tooling, unscoped |
+| derive the ledger | one pass over ids, one over results | tooling, unscoped |
+| whole corpus today | 4 files, 3,311 ids | under 0.1 s in a debug build |
+
+Parsing and the ledger are tooling, so they allocate freely and never arm the
+checking allocator. A run arms only around the engine's `apply`, once gaussian
+implements the trait; today `DryEngine` allocates nothing.
+
+### Invariants
+
+- **Determinism.** The same files give the same report byte for byte: inputs are
+  read in sorted path order, maps are `BTreeMap`, and nothing reads a clock or a
+  random source.
+- **One status source.** No rules doc writes a ledger status; the gorge column of
+  a rule map is evidence about gorge, never gaussian's status.
+- **Dry proves nothing.** `dry` never contributes to `follows` or `partial`.
+- **Every id has a row.** The ledger has exactly one row per id at the pin; an id
+  with no rule-map home is `not-impl` with home `unhomed`, and `check.py` fails it.
+- **Every citation exists.** A scenario citing an id not at the pin is `invalid`,
+  and the corpus test fails.
+
+### Failure modes
+
+| Case | CR | Handling |
+|---|---|---|
+| A file does not parse | none | `invalid` with the line and the message; the corpus test fails |
+| A cited id is not at the pin (a CR update renumbered it) | none | `invalid` at the `cites` line; the pin bump fixes the citation in the same change |
+| A scenario runs past its budget | none | `fail` at the action that crossed it |
+| A scenario runs past 2 s | none | the gate's supervisor kills the process; the scenario counts as `fail` |
+| The tape runs out, or a result's kind does not match | 705.1, 706.1 | the engine refuses the action; `fail` at that line ([03](03-events-journal.md)) |
+| Two rule maps home one id | none | a ledger problem and a `check.py` failure |
+| An expectation the engine cannot observe yet | none | `Observed::Unknown`; the run is `dry`, never `pass` |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| `scenarios/400/moved-object-is-new.scn`: a creature put into the graveyard; the battlefield handle is stale, the card is found there | 400.7 |
+| `scenarios/119/set-life-is-gain-or-loss.scn`: life set from 14 to 10, then to 15; one loss event, then one gain event | 119.5, 119.3 |
+| `scenarios/121/draw-from-empty-library.scn`: an optional draw with an empty library is taken; the seat loses at the next check | 121.3, 704.5b |
+| `scenarios/101/apnap-each-player-sacrifices.scn`: four-seat Commander, each player sacrifices one creature, chosen in turn order from the active seat | 101.4 |
+| A file with an undefined handle, a seat beyond `seats` and an id not at the pin: `invalid` at each line | the static checks |
+| The same inputs twice: equal reports byte for byte | determinism |
+
+```mermaid
+xychart-beta
+  title "Ledger at the pin, dry engine (3,311 ids)"
+  x-axis ["follows", "partial", "not-impl", "n/a", "deferred"]
+  y-axis "CR ids" 0 --> 2800
+  bar [0, 0, 2762, 218, 331]
+```
+
+With only the dry engine nothing follows yet. The four scenarios above already
+show as `dry` against their ids.
+
+## Epics and stories
+
+| Item | Kind | Label | Done when |
+|---|---|---|---|
+| Scenarios and the CR ledger | epic | area/scenario | every merge-queue batch posts the ledger summary |
+| `dsl` parser with line-numbered errors | story | area/scenario | the grammar above parses; each error names its line |
+| `run` over the `Engine` trait, dry engine | story | area/scenario | every corpus file dry-runs under Bazel and Cargo |
+| `ledger` rows, TSV report, tickets | story | area/scenario | `gx-ledger` writes `.spike/ledger.tsv` deterministically |
+| gaussian implements `Engine` | story | area/core | the four example scenarios pass |
+| affected selection in the merge gate | story | area/gate | a change runs only the scenarios its modules and docs select |
+| 2 s supervisor per scenario | story | area/gate | a scenario over 2 s is killed and counted as `fail` |
+| importer for an external scenario corpus | story | area/scenario | imported cases land as `.scn` files with `source import` |
+| fuzz repro minimiser to `.scn` | story | area/scenario | a fuzz divergence becomes the smallest failing file |
+| certification column from the differ | story | area/oracle | the ledger shows A, B, C or `-` per id ([12](12-state-blob.md)) |
+| ticket filing from the ledger | story | area/scenario | every non-follows id has exactly one open ticket |
+| rules-doc Scenarios tables as files | story | area/scenario | each table row in `rules/` has a `.scn` file citing its ids |
+
+## Open questions
+
+1. [15](15-everything-in.md) says a landing flips ids from `deferred` to `designed`; the ledger has no `designed` status. Proposal: 15 reads "flips by scenarios, through `not-impl` to `follows`".
+2. Should the rule maps gain a multiplayer column instead of `scenarios/multiplayer.txt`, once 13's review settles which ids are seat-count sensitive?
+3. Where does the 2 s supervisor live: one process per scenario in the gate, or a watchdog thread in a `gx-ledger run` mode that aborts the process?
+4. Does `n/a` for `definition` rows stay fixed, or should a definition become `follows` when a passing scenario cites it (it does today)?
+5. Should the review page (`site.py`) render `.spike/ledger.tsv`, so the report is published with the docs?
+
+## Glossary additions
+
+- **scenario file**: a `.scn` file under `scenarios/<group>/`, one scenario in the grammar of this page.
+- **handle**: `@name`, a scenario's name for the object a setup statement creates; it holds that ObjRef, so it goes stale when the object moves (CR 400.7).
+- **outcome**: a run's result, one of `pass`, `fail`, `dry` (well formed, not executed) and `invalid` (does not parse or fails a static check).
+- **ledger status**: `follows`, `partial`, `not-impl`, `n/a` or `deferred`, computed per CR id by the ledger derivation.
+- **dry engine**: the `Engine` that executes nothing and observes nothing; its runs are `dry`.
+- **budget**: a scenario's transition cap, the clock-free time limit.
+- **multiplayer list**: `scenarios/multiplayer.txt`, the ids that need a four-seat pass to follow.
+- **affected scenarios**: the scenarios a change selects through homes and citations.
+
+## Module map additions
+
+None: `gx-scenario` keeps `dsl`, `run` and `ledger` as listed in the
+[module map](00-overview.md#module-map). The crate adds a `gx-ledger` binary and
+a `corpus` test that read `tools/spike/cr-ids.txt`, `docs/rules/*.md` and
+`scenarios/` (Bazel data `//:cr_ids`, `//:rule_docs`, `//scenarios:corpus`).
