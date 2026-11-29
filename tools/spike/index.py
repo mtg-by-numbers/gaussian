@@ -2,7 +2,9 @@
 """Build the spike's rule index: every CR rule id at the pin, with the places
 gorge, Forge, XMage and phase.rs handle it.
 
-Output: .spike/index.json (gitignored; regenerate, never commit).
+Output: .spike/index.json (gitignored; regenerate, never commit) and
+tools/spike/cr-ids.txt (committed: the rule ids at the pin, in order, no text),
+which check.py reads so the gate runs where no CR text is present.
 Inputs are local checkouts named in tools/spike/pins.toml (paths there are
 local config; the shas are the pins every reference in docs/ is written against).
 CR text is read for authoring only; no rules text is written into docs/.
@@ -147,6 +149,16 @@ def xmage_keywords(root):
     return sorted(f[:-5] for f in os.listdir(d) if f.endswith(".java"))
 
 
+IDS = os.path.join(ROOT, "tools/spike/cr-ids.txt")
+
+
+def write_ids(effective, order):
+    with open(IDS, "w") as f:
+        f.write(f"# CR rule ids at the pin (effective {effective}), in order; ids only, no rules text.\n")
+        f.write("# Written by tools/spike/index.py; read by tools/spike/check.py.\n")
+        f.writelines(r + "\n" for r in order)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     pins = load_pins()
@@ -177,6 +189,7 @@ def main():
                "order": order, "rules": rules, "forge_enums": fe, "xmage_keywords": xk},
               open(os.path.join(OUT, "index.json"), "w"))
     json.dump(glossary, open(os.path.join(OUT, "glossary.json"), "w"))
+    write_ids(pins["cr"]["effective"], order)
     n = len(order)
     have = {k: sum(1 for x in order if rules[x].get(k)) for k in ("gorge", "forge", "xmage", "phase")}
     print(f"rules={n} groups={sum(1 for x in order if rules[x]['kind'] == 'group')} " +

@@ -13,11 +13,13 @@
   python3 tools/spike/check.py            # all docs
   python3 tools/spike/check.py 613 702    # only report ids of these groups
 """
-import glob, json, os, re, sys
+import glob, os, re, sys, tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-IDX = json.load(open(os.path.join(ROOT, ".spike/index.json")))
-ORDER, P = IDX["order"], IDX["pins"]
+# Rule ids at the pin (tools/spike/index.py writes them) and the reference pins;
+# both are committed, so this runs without the CR text or the local index.
+ORDER = [l.strip() for l in open(os.path.join(ROOT, "tools/spike/cr-ids.txt")) if l.strip() and not l.startswith("#")]
+P = tomllib.load(open(os.path.join(ROOT, "tools/spike/pins.toml"), "rb"))
 POS = {r: i for i, r in enumerate(ORDER)}
 TOK = re.compile(r"\d{3}(?:\.\d+[a-z]?)?")
 _SCOPE_FILE = os.path.join(ROOT, ".spike/scope-words.txt")  # local, gitignored: phrases rule 9 keeps out
