@@ -2,15 +2,15 @@
 
 | Question | gaussian | dirac | gorge | Comparable? |
 |---|---:|---:|---:|---|
-| How much work is one decision in a game where everyone passes? (instructions) | 19,931 (1.1x) | 17,823 (best) | 149,243 (8.4x) | partly: same pass-only workload, but stub cards against compiled cards; Callgrind `Ir` |
-| How much work is one full turn? (instructions) | 655,740 (1.1x) | 586,377 (best) | 4,895,170 (8.3x) | partly: the row above times decisions per turn (32.9 / 32.9 / 32.8); a pass-only turn, not a played one |
-| How much does it cost to copy a game for search? (instructions) | 100,798 (22.0x) | 4,590 (best) | 390,470 (85.1x) | partly: same operation on states of different sizes; Callgrind counts every copied word (hardware counter: 8,317 / 1,031 / 309,199) |
-| How much does it cost to try one move and take it back? (instructions) | 47,296 (best) | 804,547 (17.0x) | 1,849,108 (39.1x) | partly: gaussian undoes, the references copy then drop; dirac's step also runs its skipped one-option decisions |
-| How much memory is one game? (bytes) | 221,832 (5.2x) | 42,576 (best) | 758,768 (17.8x) | partly: gaussian is store + `derived` (`Scratch` is per thread), dirac its fixed state; gorge has no fixed size, so this is what one full clone allocates, event log included |
+| How much work is one decision in a game where everyone passes? (instructions) | 15,982 (best) | 17,823 (1.1x) | 149,243 (9.3x) | partly: same pass-only workload, but stub cards against compiled cards; Callgrind `Ir` |
+| How much work is one full turn? (instructions) | 525,821 (best) | 586,377 (1.1x) | 4,895,170 (9.3x) | partly: the row above times decisions per turn (32.9 / 32.9 / 32.8); a pass-only turn, not a played one |
+| How much does it cost to copy a game for search? (instructions) | 100,800 (22.0x) | 4,590 (best) | 390,470 (85.1x) | partly: same operation on states of different sizes; Callgrind counts every copied word (hardware counter: 8,343 / 1,031 / 309,199) |
+| How much does it cost to try one move and take it back? (instructions) | 37,641 (best) | 804,547 (21.4x) | 1,849,108 (49.1x) | partly: gaussian undoes, the references copy then drop; dirac's step also runs its skipped one-option decisions |
+| How much memory is one game? (bytes) | 221,992 (5.2x) | 42,576 (best) | 758,768 (17.8x) | partly: gaussian is store + `derived` (`Scratch` is per thread), dirac its fixed state; gorge has no fixed size, so this is what one full clone allocates, event log included |
 | Does the engine allocate while it plays? (allocations per decision) | 0 (best) | 0 (best) | 11.5 (best is 0) | yes: allocation calls per posed decision of the same pass-only game |
 | How much work is one turn of a real game on the same decks? (instructions) | to be measured | to be measured | to be measured | planned: a like-for-like game once gaussian plays compiled cards |
 
-What can be concluded today: per decision gaussian sits between the two reference engines, trying a move is the cheapest of the three (17x below the next) because gaussian undoes instead of copying, and its copy costs 22x dirac's under Callgrind (8x on the hardware counter) because its state is 5.2x larger, though it stays below gorge's pointer-graph copy; what cannot: none of this is a full engine-to-engine comparison until gaussian plays real compiled cards, so a like-for-like game on the same decks is planned (the last row, to be measured).
+What can be concluded today: per decision gaussian sits below both reference engines, trying a move is the cheapest of the three (21x below the next) because gaussian undoes instead of copying, and its copy costs 22x dirac's under Callgrind (8x on the hardware counter) because its state is 5.2x larger, though it stays below gorge's pointer-graph copy; what cannot: none of this is a full engine-to-engine comparison until gaussian plays real compiled cards, so a like-for-like game on the same decks is planned (the last row, to be measured).
 
 ### One pass-only decision
 
@@ -21,7 +21,7 @@ xychart-beta
   title "One pass-only decision"
   x-axis ["gaussian", "dirac", "gorge"]
   y-axis "instructions" 0 --> 171630
-  bar [19931, 17823, 149243]
+  bar [15982, 17823, 149243]
 ```
 
 ### One pass-only turn
@@ -33,7 +33,7 @@ xychart-beta
   title "One pass-only turn"
   x-axis ["gaussian", "dirac", "gorge"]
   y-axis "instructions" 0 --> 5629446
-  bar [655740, 586377, 4895170]
+  bar [525821, 586377, 4895170]
 ```
 
 ### Copy one mid-game state
@@ -45,7 +45,7 @@ xychart-beta
   title "Copy one mid-game state"
   x-axis ["gaussian", "dirac", "gorge"]
   y-axis "instructions" 0 --> 449041
-  bar [100798, 4590, 390470]
+  bar [100800, 4590, 390470]
 ```
 
 ### Try one move, take it back
@@ -57,7 +57,7 @@ xychart-beta
   title "Try one move, take it back"
   x-axis ["gaussian", "dirac", "gorge"]
   y-axis "instructions" 0 --> 2126475
-  bar [47296, 804547, 1849108]
+  bar [37641, 804547, 1849108]
 ```
 
 ### Bytes of one game
@@ -69,7 +69,7 @@ xychart-beta
   title "Bytes of one game"
   x-axis ["gaussian", "dirac", "gorge"]
   y-axis "bytes" 0 --> 872584
-  bar [221832, 42576, 758768]
+  bar [221992, 42576, 758768]
 ```
 
 ### Allocations per pass-only decision
@@ -86,7 +86,7 @@ xychart-beta
 
 ## Method and sources
 
-Generated by `tools/bench/page.py` from [`bench-baseline.json`](../hld/spec/bench-baseline.json) (commit `efa0603fce`) and [`bench-reference.json`](../hld/spec/bench-reference.json); do not edit by hand. gorge and dirac (gorge's second engine, under `dirac/`) are public reference engines, measured at gorge commit [`28d54c578e`](https://github.com/adams-shaun/gorge/tree/28d54c578e2addac839f9cc5b159087290a9160e) with driver copies of the engines' own bench loops, differenced the same way. Every row names its workload; Callgrind is compared only with Callgrind.
+Generated by `tools/bench/page.py` from [`bench-baseline.json`](../hld/spec/bench-baseline.json) (commit `9a06f75a55`) and [`bench-reference.json`](../hld/spec/bench-reference.json); do not edit by hand. gorge and dirac (gorge's second engine, under `dirac/`) are public reference engines, measured at gorge commit [`28d54c578e`](https://github.com/adams-shaun/gorge/tree/28d54c578e2addac839f9cc5b159087290a9160e) with driver copies of the engines' own bench loops, differenced the same way. Every row names its workload; Callgrind is compared only with Callgrind.
 
 ## Not like for like
 
@@ -104,13 +104,13 @@ xychart-beta
   title "Pass-only, per posed decision"
   x-axis ["dirac", "gaussian", "gorge"]
   y-axis "instructions" 0 --> 171630
-  bar [17823, 19931, 149243]
+  bar [17823, 15982, 149243]
 ```
 
 | Engine | Workload | Ir per decision | Decisions per turn | Ir per turn | Allocations per transition |
 |---|---|---:|---:|---:|---:|
 | dirac | pass-only game, NoElide: every decision posed (one posed decision) | 17,823 | 32.9 | 586,377 | 0 |
-| gaussian | `transition`: pass-only game, stub cards | 19,931 | 32.9 | 655,740 | 0 |
+| gaussian | `transition`: pass-only game, stub cards | 15,982 | 32.9 | 525,821 | 0 |
 | gorge | pass-only Commander pod (one Submit) | 149,243 | 32.8 | 4,895,170 | 11.5 |
 
 Per turn, four seats:
@@ -120,7 +120,7 @@ xychart-beta
   title "Pass-only, per turn"
   x-axis ["dirac", "gaussian", "gorge"]
   y-axis "instructions" 0 --> 5629446
-  bar [586377, 655740, 4895170]
+  bar [586377, 525821, 4895170]
 ```
 
 ## Fork
@@ -132,17 +132,17 @@ xychart-beta
   title "Fork, Callgrind Ir"
   x-axis ["dirac", "gaussian", "gorge"]
   y-axis "instructions" 0 --> 449041
-  bar [4590, 100798, 390470]
+  bar [4590, 100800, 390470]
 ```
 
 | Engine | Workload | Ir (Callgrind) | instructions:u (perf) | Bytes | Allocations |
 |---|---|---:|---:|---:|---:|
 | dirac | State.CopyFrom mid-game: 37,432 B copied of a 42,576 B state | 4,590 | 1,031 | 37,432 copied | 0 |
-| gaussian | `fork`: store + `derived` | 100,798 | 8,317 | 221,832 copied | 0 |
+| gaussian | `fork`: store + `derived` | 100,800 | 8,343 | 221,992 copied | 0 |
 | gorge | search fork: CloneInto a spare + Release mid-game (heap-linked state) | 390,470 | 309,199 | 10,776 allocated | 36 |
 | gorge | plain Engine.Clone mid-game: 758,768 B allocated | 419,700 | 332,680 | 758,768 allocated | 83 |
 
-State bytes: dirac's state is 42,576 B; gaussian's four-seat store is 122,496 B and `derived` 99,336 B (`Scratch`, 137,720 B, is never copied); gorge's state is heap-linked and has no fixed size.
+State bytes: dirac's state is 42,576 B; gaussian's four-seat store is 122,496 B and `derived` 99,496 B (`Scratch`, 137,720 B, is never copied); gorge's state is heap-linked and has no fixed size.
 
 ## Search inner loop
 
@@ -153,7 +153,7 @@ xychart-beta
   title "Per action tried, Callgrind Ir"
   x-axis ["dirac fork", "gaussian mark", "gaussian fork", "gorge fork"]
   y-axis "instructions" 0 --> 2126475
-  bar [804547, 47296, 110928, 1849108]
+  bar [804547, 37641, 113731, 1849108]
 ```
 
 | Engine | Workload | Ir per action | Allocations |
@@ -161,8 +161,8 @@ xychart-beta
 | dirac | fork + apply + step to the next posed decision, priority root (3 options) | 804,547 | 0 |
 | dirac | the same, attackers root (13 options) | 132,867 | 0 |
 | gorge | CloneInto + Submit(option) + Release (3 options) | 1,849,108 | 236 |
-| gaussian | `search_mark`: mark, apply to the next decision, rollback, re-pose | 47,296 | 0 |
-| gaussian | `search_fork`: fork, apply to the next decision, discard | 110,928 | 0 |
+| gaussian | `search_mark`: mark, apply to the next decision, rollback, re-pose | 37,641 | 0 |
+| gaussian | `search_fork`: fork, apply to the next decision, discard | 113,731 | 0 |
 
 ## Cast and resolve (upper references only)
 
@@ -172,7 +172,7 @@ Different spells on each engine; the references run real card text. Not comparab
 |---|---|---:|---:|
 | dirac | restore + cast a targeted spell + resolve (real card text, 3 decisions) | 284,028 | 0 |
 | gorge | restore + cast a targeted spell + resolve (real card text, 17 decisions, board-wide effect) | 17,765,907 | 2216 |
-| gaussian | `cast_resolve`: restore + cast a stub spell + target + resolve | 524,605 | 0 |
+| gaussian | `cast_resolve`: restore + cast a stub spell + target + resolve | 395,610 | 0 |
 
 ## Open question M8: dirac's rules-only transition
 

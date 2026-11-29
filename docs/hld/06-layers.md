@@ -387,6 +387,23 @@ flowchart LR
 neither, `chars` is untouched at the cost of one AND. After a commit, the views
 that read the changed chars fields refresh when next read.
 
+R is seeded from the dirty summary ([03](03-events-journal.md#incremental-behaviour)):
+the slots whose summary bit is set and whose mask meets `chars`' slot inputs,
+found a summary word at a time, so a one-slot change reads one word and one
+mask. A commit whose entry differs in a chars field sets that slot's bit in
+the **`chars` moves** (01 "slot summaries"), which `sba_cand` reads and clears
+([09](09-sba.md#incremental-behaviour)); a commit that changes only status bits
+(a tap) sets none. When some commit moved a chars field, the refresh bumps
+the **`chars` output generation** (view word 9, `derive::CHARS_OUT`); views that
+depend on `chars` put that word in their stamps instead of `chars`' own
+generation, so a `chars` refresh that moved no field (a tap) leaves them fresh
+and their fresh-mask bits set.
+
+Keyword counters (CR 613.7c) apply in layer 6 at their own timestamps: before
+each non-CDA layer-6 entry, those stamped since the previous one; a CDA, which
+sorts first whatever its timestamp (CR 613.3), moves no window; the last window
+includes the stamp `u32::MAX`.
+
 Status bits in the signature (tapped, attacking, token, phased out) copy from
 store facets on the next read of the slot and never start a walk unless a `ce`
 filter reads them (the `ReadIndex` says so). `emit` only sets dirty; it never

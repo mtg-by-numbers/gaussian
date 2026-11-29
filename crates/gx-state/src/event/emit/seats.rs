@@ -139,11 +139,15 @@ impl<B: MarkOps> Regions<'_, B> {
                 *b = v;
             }
         }
-        let mut touched = Touched::default();
+        // Every seat in the game is dirty: the format (`GAME`) is a seat
+        // input of 704.6c even when no life is set (09; REVIEW-main F15).
+        let touched = Touched {
+            seats: ((1u32 << seats) - 1) as u16,
+            ..Touched::default()
+        };
         if life != 0 {
-            for (s, seat) in self.seats.iter_mut().enumerate().take(seats) {
+            for seat in self.seats.iter_mut().take(seats) {
                 seat.life = life;
-                touched.seats |= 1 << s;
             }
         }
         Ok((ObjRef::NONE, touched))

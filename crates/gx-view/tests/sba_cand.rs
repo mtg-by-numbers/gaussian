@@ -247,13 +247,12 @@ fn rollback_leaves_sba_cand_correct() {
 /// compare, no refresh, no view generation bump. A tap changes `chars`
 /// (its status bits), which the object checks read, so it refreshes and
 /// re-tests the slots, never a seat; a life change re-tests exactly one seat
-/// (and the slots), and the refresh takes its dirty bits.
+/// and no slot, and the refresh takes its dirty bits.
 #[test]
 fn no_work_when_nothing_is_dirty() {
     let (mut g, mut d) = game(3);
     let armed = gx_alloc::check::arm();
     let first = derive::pull(&*g, &mut *d, &NoProgram, &mut *sc4(), ViewId::SbaCand).unwrap();
-    let slots = n4::S as u32;
     assert!(matches!(first, Pull::Refreshed { views, .. } if views & ViewId::SbaCand.bit() != 0));
     for _ in 0..100 {
         assert_eq!(
@@ -281,7 +280,8 @@ fn no_work_when_nothing_is_dirty() {
     assert_eq!(d.regions().dirty_seat(2) & facet::LIFE, facet::LIFE);
     let p = derive::pull(&*g, &mut *d, &NoProgram, &mut *sc4(), ViewId::SbaCand).unwrap();
     assert!(
-        matches!(p, Pull::Refreshed { entries, .. } if entries == 1 + slots),
+        // One seat and no slot: life changes no slot (09 "Incremental behaviour").
+        matches!(p, Pull::Refreshed { entries, .. } if entries == 1),
         "{p:?}"
     );
     assert!(derive::view_generation(&*d, ViewId::SbaCand) > gen0);
@@ -525,5 +525,31 @@ fn only_combat_damage_from_a_commander_loses() {
     assert!(em::<NoJournal>(&mut g, &mut d, combat));
     let v = sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4()).unwrap();
     assert_eq!(v.seats(SeatCheck::CommanderDamage), 0b100);
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// REVIEW-main F15 (CR 704.6c, 903.12h): the commander damage threshold is
+/// the format row's, so a `GameSetup` that changes the format re-tests every
+/// seat's 704.6c check even when it sets no life (b = 0). Failed before: the
+/// check's read-set lacked `GAME` and the fold dirtied no seat.
+#[test]
+fn a_format_change_retests_commander_damage() {
+    let (mut g, mut d) = game(1);
+    let setup = |format: u32| {
+        Event::new(EventKind::GameSetup, 0)
+            .with_seat(0)
+            .with_c(N as u32 | format << 8)
+    };
+    let armed = gx_alloc::check::arm();
+    // Brawl (CR 903.12h) has no 704.6c threshold.
+    assert!(em::<NoJournal>(&mut g, &mut d, setup(1)));
+    commander_damage(&mut g, &mut d, 2, 0, 21);
+    let v = sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4()).unwrap();
+    assert_eq!(v.seats(SeatCheck::CommanderDamage), 0);
+    // Commander's row: 21 from one commander (CR 903.10a).
+    assert!(em::<NoJournal>(&mut g, &mut d, setup(0)));
+    let v = sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4()).unwrap();
+    assert_eq!(v.seats(SeatCheck::CommanderDamage), 0b100);
+    assert_eq!(v.seat_sets(), sba_cand::recompute(&*g));
     assert_eq!(armed.disarm(), 0);
 }

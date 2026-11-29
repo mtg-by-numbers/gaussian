@@ -99,7 +99,9 @@ pub mod sig {
 }
 
 mod keyword;
+mod seed;
 pub use keyword::{has, kw};
+use seed::seed;
 
 fn field(s: u128, at: u32, bits: u32) -> u64 {
     ((s >> at) & ((1u128 << bits) - 1)) as u64
@@ -568,7 +570,8 @@ fn diff(a: &ChEntry, b: &ChEntry) -> u16 {
 }
 
 /// Writes `work` as slot `si`'s entry when it differs; bumps `gen` and the
-/// epoch on a wrap (06 "Data", D11). Returns whether it changed.
+/// epoch on a wrap (06 "Data", D11). Returns whether a chars field changed
+/// (a status-only change, a tap, returns false).
 fn commit(r: &mut Refresh<'_, '_, '_>, si: usize, work: &ChEntry) -> bool {
     // A full refresh rebuilds from zero: no prior bytes carry over (F13, D11).
     let old = if r.full {
@@ -583,6 +586,7 @@ fn commit(r: &mut Refresh<'_, '_, '_>, si: usize, work: &ChEntry) -> bool {
         return false;
     }
     let changed = diff(&old, &new);
+    let moved = changed != 0;
     let (g, wrapped) = old.r#gen.overflowing_add(1);
     new.r#gen = if wrapped { 0 } else { g };
     new.changed = changed;
@@ -590,63 +594,12 @@ fn commit(r: &mut Refresh<'_, '_, '_>, si: usize, work: &ChEntry) -> bool {
         r.parts.dr.bump_view(derive::CHARS_EPOCH);
     }
     put_entry(r.parts.chars, si, &new);
-    true
-}
-
-/// Seeds R (set 0 of `sets`); returns whether R is every slot.
-fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> bool {
-    let s = r.parts.dr.s;
-    let words = s / 32;
-    let reach = |e: &CeEntry| e.scope == ce_scope::NONE && e.flags & flag::CDA == 0;
-    let view_full = full || {
-        let v = View {
-            n: r.parts.n,
-            s,
-            generations: &[],
-            sba_cand: &[],
-            repl_index: &[],
-            trig_index: &[],
-            chars: &[],
-            ce_entries: r.parts.ce_entries,
-            ce_orders: r.parts.ce_orders,
-        };
-        ce::entries(&v).any(|e| {
-            let src = e.src as u16 as usize;
-            let op = r.prog.part(e.routine, e.part).map(|p| p.op);
-            let removes = op == Some(Op::RemoveAll);
-            // A layer-2 control change moves its members between
-            // controllers, which every "you control" filter reads: a dirty
-            // source or affected object widens R to every slot (F18).
-            let scope = e.scope as u16 as usize;
-            let control = op == Some(Op::Control)
-                && (r.parts.dr.dirty_slot(src) & SLOT_INPUTS != 0
-                    || (e.scope != ce_scope::NONE
-                        && scope < s
-                        && r.parts.dr.dirty_slot(scope) & SLOT_INPUTS != 0));
-            removes
-                || control
-                || e.flags & flag::FULL_WALK != 0
-                || (reach(&e) && r.parts.dr.dirty_slot(src) & SLOT_INPUTS != 0)
-        })
-    };
-    // A word of R at a time from 32 slots' dirty masks (S is a multiple of 32).
-    let set = r.work.sets.get_mut(..words).unwrap_or(&mut []);
-    let masks = r.parts.dr.dirty.as_chunks::<8>().0;
-    for (k, w) in set.iter_mut().enumerate() {
-        *w = if view_full {
-            u32::MAX
-        } else {
-            let mut x = 0u32;
-            let at = 32 * k;
-            for (b, m) in masks.get(at..at + 32).unwrap_or(&[]).iter().enumerate() {
-                if u64::from_le_bytes(*m) & SLOT_INPUTS != 0 {
-                    x |= 1 << b;
-                }
-            }
-            x
-        };
+    // A chars field moved: `sba_cand` re-tests the slot (09); a status-only
+    // change (a tap) moves none.
+    if moved && !r.full {
+        r.parts.dr.set_chars_moved(si);
     }
-    view_full
+    moved
 }
 
 /// Refreshes `chars` over R (06 "The walk over R"). Returns |R|.
@@ -664,7 +617,11 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     // retries in full (F18).
     let changed = ce::changed(r.parts.ce_orders);
     let full = r.full || changed;
-    seed(r, full);
+    let all = seed(r, full);
+    if r.full {
+        // Rebuilt from zero: every entry may differ from what `sba_cand` read.
+        r.parts.dr.set_all_chars_moved();
+    }
     let s = r.parts.dr.s;
     let words = s / 32;
     let count = seed_walk(r, n_entries, words);
@@ -673,13 +630,25 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     if changed {
         ce::take_changed(r.parts.ce_orders);
     }
+    let mut moved = r.full;
     for k in 0..words {
         let word = r.work.sets.get(k).copied().unwrap_or(0);
         for si in derive::members(&[word]).map(|b| 32 * k + b) {
             let w = r.work.walk.get(si).copied().unwrap_or(ChEntry::ZERO);
-            commit(r, si, &w);
-            r.parts.dr.take_slot(si, r.take_slot);
+            moved |= commit(r, si, &w);
+            if !all {
+                r.parts.dr.take_slot(si, r.take_slot);
+            }
         }
+    }
+    if all {
+        // R was every slot: take over the dirty summary in one pass.
+        r.parts.dr.take_slots(r.take_slot);
+    }
+    // Dependents stamp the output generation (derive::CHARS_OUT): bumped
+    // only when some entry's chars field moved.
+    if moved {
+        r.parts.dr.bump_view(derive::CHARS_OUT);
     }
     Ok(count)
 }
@@ -735,7 +704,9 @@ fn walk_layers(
             let e =
                 ce::entry_from_bytes(r.parts.ce_entries.get(CeEntry::SIZE * i..).unwrap_or(&[]));
             if e.layer == l {
-                if l == layer::L6 {
+                // CDAs apply first whatever their timestamps (CR 613.3), so
+                // only a non-CDA entry moves the counters' window (F14).
+                if l == layer::L6 && e.flags & ce::flag::CDA == 0 {
                     w.keyword_counters(kw_from, e.ts);
                     kw_from = kw_from.max(e.ts);
                 }

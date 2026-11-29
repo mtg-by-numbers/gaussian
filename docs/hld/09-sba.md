@@ -224,7 +224,7 @@ call, so replacements apply, and pending triggers and priority follow (703.3).
 
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
-| 704.5a, 704.5c, 704.6c refresh | `LIFE`, `SEAT_COUNTERS`, `CMDR_DAMAGE` | `sba_cand` (view) |
+| 704.5a, 704.5c, 704.6c refresh | `LIFE`, `SEAT_COUNTERS`, `CMDR_DAMAGE`; 704.6c also `GAME` (the format row's threshold; `GameSetup` dirties every seat in the game) | `sba_cand` (view) |
 | 704.5b | `SEAT_STATUS` (the drew-from-empty flag, written by 03's `Draw` from an empty library) | `sba_cand` (view) |
 | 704.5f, 704.5g, 704.5h refresh | `CHARS_PT`, `CHARS_TYPES`, `DAMAGE`, `DEATHTOUCHED` | `sba_cand` (view) |
 | 704.5i, 704.5q, 704.5r, 704.5s, 704.5v, 704.5w | `COUNTERS`, `CHARS_TYPES`, `CHARS_ABILITIES` | `sba_cand` (view) |
@@ -247,9 +247,24 @@ stateDiagram-v2
 ```
 
 Only slots whose dirty bits meet an SBA check's read-set are re-tested on
-pull. A continuous effect that changes the toughness of many creatures dirties
-`CHARS_PT` on each affected slot through `chars`, so the refresh cost is the
-number of affected creatures, not the number of permanents. An action that a
+pull. A continuous effect that changes the toughness of many creatures marks
+each affected slot through `chars`, so the refresh cost is the number of
+affected creatures, not the number of permanents.
+
+The refresh (not full) re-tests exactly: the slots the dirty summary names
+whose masks meet the object checks' slot inputs
+([03](03-events-journal.md#incremental-behaviour)), and the slots in the
+**`chars` moves**, a bit per slot whose `chars` entry changed in any field
+since `sba_cand`'s last refresh (the second half of 01's "slot summaries"
+row; `chars` sets it at commit, `sba_cand` clears it). A changed slot clears
+its bit in all 23 sets and sets the checks it meets now. The 704.6d set is
+rebuilt from the graveyard and exile segments (it costs a seat test when no
+return is pending). Legend groups are rebuilt only when a changed slot is
+legendary now or the group table is not empty, which covers "was legendary": a
+slot that was a legendary permanent at the last refresh has a group. The
+summary word ORs the built sets a word at a time. A tap or a card moving from a
+library to a hand changes no `chars` field and no check, so it re-tests one
+slot and rebuilds nothing else. An action that a
 replacement changed (regeneration, CR 614.8) leaves its slot a candidate while
 the condition holds.
 

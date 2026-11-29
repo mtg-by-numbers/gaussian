@@ -114,12 +114,13 @@ fn store_rows_match_the_ledger_in_order() {
     );
 }
 
-/// `derived`: 99,336 B at four seats, 198,296 B at eight, row by row (D1, D8).
+/// `derived`: 99,496 B at four seats, 198,616 B at eight, row by row (D1, D8).
 #[test]
 fn derived_rows_match_the_ledger() {
     const ROWS: &[(&str, usize, usize)] = &[
         ("dirty", 5_152, 10_304),
         ("generations", 320, 320),
+        ("slot_marks", 160, 320),
         ("chars", 30_720, 61_440),
         ("chars_spill", 5_120, 10_240),
         ("ce_entries", 10_240, 20_480),
@@ -136,31 +137,31 @@ fn derived_rows_match_the_ledger() {
         ("seat_view", 512, 1_024),
     ];
     let r4 = rows!(n4::Derived, size_of::<n4::Derived>();
-        dirty, generations, chars, chars_spill, ce_entries, ce_members, ce_orders, repl_index,
+        dirty, generations, slot_marks, chars, chars_spill, ce_entries, ce_members, ce_orders, repl_index,
         pad_repl, trig_index, pad_trig, sba_cand, pad_sba, mana_potential, cast_cand, seat_view);
     let r8 = rows!(n8::Derived, size_of::<n8::Derived>();
-        dirty, generations, chars, chars_spill, ce_entries, ce_members, ce_orders, repl_index,
+        dirty, generations, slot_marks, chars, chars_spill, ce_entries, ce_members, ce_orders, repl_index,
         pad_repl, trig_index, pad_trig, sba_cand, pad_sba, mana_potential, cast_cand, seat_view);
     assert_eq!(r4.len(), ROWS.len());
     for (i, &(name, b4, b8)) in ROWS.iter().enumerate() {
         assert_eq!(r4[i], (name, b4), "row {name} at four seats");
         assert_eq!(r8[i], (name, b8), "row {name} at eight seats");
     }
-    assert_eq!(size_of::<Derived<4, 640>>(), 99_336);
-    assert_eq!(size_of::<Derived<8, 1280>>(), 198_296);
+    assert_eq!(size_of::<Derived<4, 640>>(), 99_496);
+    assert_eq!(size_of::<Derived<8, 1280>>(), 198_616);
 }
 
-/// A fork copies the store and `derived`: 221,832 B at four seats, 442,328 B at eight
+/// A fork copies the store and `derived`: 221,992 B at four seats, 442,648 B at eight
 /// (four seats re-measured with the 48-byte turn plan, #225).
 #[test]
 fn fork_bytes_match_the_ledger() {
     assert_eq!(
         size_of::<Store<4, 640>>() + size_of::<Derived<4, 640>>(),
-        221_832
+        221_992
     );
     assert_eq!(
         size_of::<Store<8, 1280>>() + size_of::<Derived<8, 1280>>(),
-        442_328
+        442_648
     );
 }
 

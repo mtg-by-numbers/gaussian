@@ -61,7 +61,7 @@ pub use control::{
     CONTROL_KINDS, DECISION_PENDING, NO_BODY, emit_control, frame, frame_bytes, frame_set,
     set_decision,
 };
-pub use derived::{DerivedRegions, FRESH_WORD, STALES, VIEW_READS, VIEWS, stale_of};
+pub use derived::{ANY_READ, DerivedRegions, FRESH_WORD, STALES, VIEW_READS, VIEWS, stale_of};
 pub use marks::{
     Guard, close_mark, commit_guard, guard, keep, mark_state, open_mark, rollback, undo_guard,
 };
@@ -369,6 +369,7 @@ macro_rules! layout {
                 DerivedRegions {
                     dirty: &mut self.dirty,
                     generations: &mut self.generations,
+                    marks: &mut self.slot_marks,
                     s: crate::store::$m::S,
                 }
             }

@@ -207,7 +207,7 @@ arena when empty, inside scope `search.fork`), then `memcpy` of the store and of
 
 | Fork, four seats | Bytes copied with no mark open |
 |---|---:|
-| whole copy | 221,832 |
+| whole copy | 221,992 |
 | live bytes | about 153,000 |
 
 **Encoder batch**: `arena.reset()`; encode each seat view into rows bumped from the arena;
@@ -243,8 +243,19 @@ thread drains it. A full ring blocks the writer (never drops), and the stall is 
 times (about 6.7 pulls per posed decision, AUDIT-perf). Each pull first tests
 `derived`'s fresh mask ([03](03-events-journal.md#incremental-behaviour)):
 the whole dependency closure fresh is one word load and a compare, and only a
-bumped view pays the stamp sums, the layout check and the refresh. The
-bench budgets below follow this rule:
+bumped view pays the stamp sums, the layout check and the refresh.
+
+**A refresh costs what changed.** A stale view finds its changed slots through
+the dirty summary ([03](03-events-journal.md#incremental-behaviour)): S/64
+words walked by trailing zeros, so a one-slot change reads one summary word
+and one mask, not S masks. `chars` walks those slots (plus the reach of any
+effect whose source changed, 06) and records each slot whose entry actually
+changed in the `chars` moves; `sba_cand` re-tests only the slots the summary
+or the moves name and rebuilds legend groups only when one of them is
+legendary or a group exists ([09](09-sba.md#incremental-behaviour)). The
+indexes still rebuild over every slot (P1, P13: left).
+
+The bench budgets below follow this rule:
 
 ```mermaid
 stateDiagram-v2
