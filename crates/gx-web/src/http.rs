@@ -4,9 +4,15 @@
 //!
 //! Limits (the server audit's list): a request or header line of at most
 //! [`Limits::line`] bytes, at most [`Limits::headers`] headers, a body of at
-//! most [`Limits::body`] bytes, a read timeout on the socket while the head
-//! and body arrive, and a cap on open connections ([`Gate`]). A request over
-//! a limit is answered 400, 413 or 431 and closed; nothing reaches a session.
+//! most [`Limits::body`] bytes, a read timeout on the socket for each read,
+//! at most [`Limits::reads`] reads for the whole request (so a request that
+//! trickles in is closed after `reads` times the timeout at most: one bound
+//! for the whole request, counted, with no clock read), and a cap on
+//! connections being read or answered ([`Gate`]). A request over a limit is
+//! answered 400, 408, 413 or 431 and closed; nothing reaches a session.
+//! Event streams hold no place in the gate: `serve` admits them by the
+//! seat's token under their own caps ([`Limits::streams`] and the ping
+//! counts).
 //!
 //! Design: [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md), "Adapter to the reference web client".
 
@@ -25,10 +31,24 @@ pub struct Limits {
     pub headers: usize,
     /// Body bytes.
     pub body: usize,
-    /// The socket read timeout while the request arrives.
+    /// The socket read timeout for each read while the request arrives
+    /// (and the write timeout of every response).
     pub head_timeout: Duration,
-    /// Open connections, event streams included.
+    /// Socket reads one request may take, head and body together.
+    pub reads: usize,
+    /// Connections being read or answered at once (event streams apart).
     pub connections: usize,
+    /// Event streams open at once per seat token; a new one closes the
+    /// seat's oldest.
+    pub streams: usize,
+    /// How long an idle stream waits before a keep-alive comment.
+    pub ping: Duration,
+    /// Keep-alive comments in a row, with no frame between, after which a
+    /// stream is closed (the client opens a new one).
+    pub idle_pings: u32,
+    /// Keep-alive comments a stream may wait for its subscribe before it is
+    /// closed.
+    pub unfocused_pings: u32,
 }
 
 impl Default for Limits {
@@ -37,8 +57,13 @@ impl Default for Limits {
             line: 8 * 1024,
             headers: 64,
             body: 64 * 1024,
-            head_timeout: Duration::from_secs(10),
+            head_timeout: Duration::from_secs(5),
+            reads: 16,
             connections: 64,
+            streams: 4,
+            ping: Duration::from_secs(15),
+            idle_pings: 240,
+            unfocused_pings: 4,
         }
     }
 }
@@ -120,10 +145,29 @@ fn line(r: &mut impl BufRead, max: usize) -> Result<String, Bad> {
     String::from_utf8(buf).map_err(|_| Bad(400))
 }
 
+/// A socket read side that refuses past a count of reads: the whole
+/// request's bound with no clock (each read waits at most the socket's
+/// read timeout).
+struct Counted<'a> {
+    s: &'a TcpStream,
+    left: usize,
+}
+
+impl Read for Counted<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.left = self
+            .left
+            .checked_sub(1)
+            .ok_or(std::io::ErrorKind::TimedOut)?;
+        let mut s = self.s;
+        s.read(buf)
+    }
+}
+
 /// Reads one request from `s` under `lim`.
 pub fn read(s: &TcpStream, lim: &Limits) -> Result<Request, Bad> {
     let _ = s.set_read_timeout(Some(lim.head_timeout));
-    let mut r = BufReader::new(s);
+    let mut r = BufReader::new(Counted { s, left: lim.reads });
     let first = line(&mut r, lim.line)?;
     let mut parts = first.split(' ');
     let (Some(method), Some(target), Some(ver)) = (parts.next(), parts.next(), parts.next()) else {
@@ -164,7 +208,10 @@ pub fn read(s: &TcpStream, lim: &Limits) -> Result<Request, Bad> {
         return Err(Bad(413));
     }
     req.body = vec![0; length];
-    r.read_exact(&mut req.body).map_err(|_| Bad(400))?;
+    r.read_exact(&mut req.body).map_err(|e| match e.kind() {
+        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock => Bad(408),
+        _ => Bad(400),
+    })?;
     Ok(req)
 }
 

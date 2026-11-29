@@ -386,3 +386,87 @@ fn wrap(head: &str, items: &[String]) -> Vec<String> {
     out.push(line);
     out
 }
+
+/// Seat kinds a `create` may name (17, "Client messages").
+pub const SEAT_KINDS: [&str; 3] = ["human", "fixed", "random"];
+
+/// The `create` line for a table of format row `format` with `seats`
+/// (comma-separated kinds, one per seat). The kinds are read here only to
+/// say a typo early; the server checks the line again.
+pub fn create_line(format: u8, seats: &str, autopay: bool) -> Result<String, String> {
+    let kinds: Vec<&str> = seats.split(',').map(str::trim).collect();
+    if let Some(k) = kinds.iter().find(|k| !SEAT_KINDS.contains(k)) {
+        return Err(format!("seat kind {k:?}: one of {SEAT_KINDS:?}"));
+    }
+    let mut o = gx_server::json::Out::new();
+    o.obj()
+        .str("t", "create")
+        .int("v", gx_server::session::VERSION)
+        .int("format", i64::from(format))
+        .bool("autopay", autopay)
+        .arr_at("seats");
+    for k in kinds {
+        o.item_str(k);
+    }
+    o.end_arr().end_obj();
+    Ok(o.finish())
+}
+
+/// The `deck` line from a deck list: one card per line as `N name` or
+/// `name` (one copy), `commander: name` for a commander; blank lines and
+/// lines starting `#` are skipped. Names go as written: the server maps
+/// them to the program's cards and checks the deck.
+pub fn deck_line(text: &str) -> Result<String, String> {
+    let mut main: Vec<(&str, u32)> = Vec::new();
+    let mut commanders: Vec<&str> = Vec::new();
+    for (k, l) in text.lines().enumerate() {
+        let l = l.trim();
+        if l.is_empty() || l.starts_with('#') {
+            continue;
+        }
+        if let Some(c) = l.strip_prefix("commander:") {
+            commanders.push(c.trim());
+            continue;
+        }
+        let (n, name) = match l.split_once(' ') {
+            Some((n, rest)) if n.parse::<u32>().is_ok() => (n.parse().unwrap_or(1), rest.trim()),
+            _ => (1, l),
+        };
+        if n == 0 || name.is_empty() {
+            return Err(format!("deck line {}: {l:?}", k + 1));
+        }
+        main.push((name, n));
+    }
+    let mut o = gx_server::json::Out::new();
+    o.obj()
+        .str("t", "deck")
+        .int("v", gx_server::session::VERSION)
+        .arr_at("main");
+    for (name, n) in main {
+        o.arr_at_item().item_str(name).item(i64::from(n)).end_arr();
+    }
+    o.end_arr().arr_at("commanders");
+    for c in commanders {
+        o.item_str(c);
+    }
+    o.end_arr().end_obj();
+    Ok(o.finish())
+}
+
+/// The waiting table (`table`) in a line: format and each seat's kind and
+/// whether its deck is in.
+pub fn table_text(v: &Value) -> String {
+    let seats: Vec<String> = arr(v, "seats")
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let kind = s.get("kind").and_then(Value::str).unwrap_or("?");
+            let deck = s.get("deck") == Some(&Value::Bool(true));
+            format!("{i}: {kind}{}", if deck { " (deck in)" } else { "" })
+        })
+        .collect();
+    fit(
+        &format!("table, format {}: {}", int(v, "format"), seats.join(", ")),
+        COLUMNS,
+    )
+}

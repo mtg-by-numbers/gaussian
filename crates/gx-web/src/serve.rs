@@ -2,9 +2,15 @@
 //! stream, and its static files.
 //!
 //! One thread per connection, admitted through [`Gate`]; every request is
-//! read under [`Limits`]. The table sits behind one lock; an answer runs the
-//! bot seats to the human seat's next decision before it returns, then
-//! wakes every stream.
+//! read under [`Limits`]. A request without the seat's token for a route
+//! that reads the seat's view or holds the connection (the event stream) is
+//! answered 401 and closed at once. An event stream gives its gate place
+//! back once it shows the token: streams are bounded by their own cap per
+//! token (a new one closes the oldest) and by counted keep-alives (one
+//! never subscribed, or idle too long, is closed), with no clock read.
+//! The table sits behind one lock; an answer is applied under it, then the
+//! bot seats play in slices of [`SLICE`] answers, the lock let go between
+//! slices, and every stream is woken after each.
 //!
 //! Design: [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md), "Adapter to the reference web client".
 
@@ -14,7 +20,6 @@ use std::net::{TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
-use std::time::Duration;
 
 use gx_front::json::{self, Value};
 use gx_view::ce::part::Program;
@@ -23,14 +28,13 @@ use crate::frames;
 use crate::http::{self, Gate, Limits, Pass, Request};
 use crate::table::Table;
 
-/// How long an idle stream waits before a keep-alive comment.
-const PING: Duration = Duration::from_secs(15);
+/// Bot answers run under one hold of the table's lock.
+pub const SLICE: usize = 64;
 
-/// One stream connection's subscription.
+/// One stream connection's subscription. Every stream showed the human
+/// seat's token; one closed by a newer stream is removed from the hub.
 #[derive(Clone, Copy, Debug, Default)]
 struct Sub {
-    /// The stream showed the human seat's token.
-    seated: bool,
     /// The client subscribed to the table.
     focused: bool,
 }
@@ -75,9 +79,14 @@ impl<P: Program> Shared<P> {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Connections open now.
+    /// Connections being read or answered now (event streams apart).
     pub fn open(&self) -> usize {
         self.gate.open()
+    }
+
+    /// Event streams open now.
+    pub fn streams(&self) -> usize {
+        self.lock().subs.len()
     }
 }
 
@@ -96,7 +105,7 @@ pub fn serve<P: Program + Send + 'static>(listener: TcpListener, shared: Arc<Sha
     }
 }
 
-fn handle<P: Program>(mut s: TcpStream, sh: &Shared<P>, _pass: Pass) {
+fn handle<P: Program>(mut s: TcpStream, sh: &Shared<P>, pass: Pass) {
     let _ = s.set_write_timeout(Some(sh.limits.head_timeout));
     let req = match http::read(&s, &sh.limits) {
         Ok(r) => r,
@@ -105,7 +114,9 @@ fn handle<P: Program>(mut s: TcpStream, sh: &Shared<P>, _pass: Pass) {
             return;
         }
     };
-    if req.path.starts_with("/api/") {
+    if req.method == "GET" && req.path.trim_end_matches('/') == "/api/stream" {
+        stream(&mut s, sh, &req, pass);
+    } else if req.path.starts_with("/api/") {
         api(&mut s, sh, &req);
     } else if req.path.starts_with("/art/") {
         http::error(&mut s, 404, "not_found", "no art: placeholders only");
@@ -123,7 +134,6 @@ fn body(req: &Request) -> Option<Value> {
 fn api<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
     let parts: Vec<&str> = req.path.trim_end_matches('/').split('/').skip(2).collect();
     match (req.method.as_str(), parts.as_slice()) {
-        ("GET", ["stream"]) => stream(s, sh, req),
         ("POST", ["subscribe"]) => subscribe(s, sh, req, true),
         ("POST", ["unsubscribe"]) => subscribe(s, sh, req, false),
         ("GET", ["tables"]) => {
@@ -185,6 +195,9 @@ fn table_route<P: Program>(
             let out = intent(&mut hub.table, req);
             drop(hub);
             sh.changed.notify_all();
+            if out.is_ok() {
+                bots(sh);
+            }
             match out {
                 Ok(()) => http::json(s, 200, "{}"),
                 Err((st, c, m)) => http::error(s, st, c, &m),
@@ -234,7 +247,21 @@ fn intent<P: Program>(t: &mut Table<P>, req: &Request) -> Result<(), crate::tabl
         .iter()
         .filter_map(Value::int)
         .collect();
-    t.intent(seq, player, &choices)
+    t.answer(seq, player, &choices)
+}
+
+/// Runs the bot seats to the human seat's next decision, [`SLICE`] answers
+/// per hold of the lock, waking the streams after each slice. No other
+/// intent can start meanwhile: no decision is pending until the bots are
+/// done.
+fn bots<P: Program>(sh: &Shared<P>) {
+    loop {
+        let done = sh.lock().table.drain_some(SLICE);
+        sh.changed.notify_all();
+        if done {
+            return;
+        }
+    }
 }
 
 fn subscribe<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request, on: bool) {
@@ -264,25 +291,34 @@ fn subscribe<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request, on: b
     }
 }
 
-/// The event stream: `hello`, then once subscribed (with the seat's token)
-/// `match_start`, `snapshot` and every frame after.
-fn stream<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
+/// The event stream: `hello`, then once subscribed `match_start`,
+/// `snapshot` and every frame after. Only for the seat's token (W6-3): any
+/// other request is answered 401 and closed before it holds anything. The
+/// gate's place is given back, and the stream counted under the token's own
+/// cap instead: past [`Limits::streams`] the oldest stream is closed, so a
+/// reloading page never locks its seat out.
+fn stream<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request, pass: Pass) {
+    let token = req.param("token").or_else(|| req.bearer.clone());
     let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: keep-alive\r\n\r\n";
     let (id, hello) = {
         let mut hub = sh.lock();
-        let seated = hub.table.token_ok(req.param("token").as_deref());
+        if !hub.table.token_ok(token.as_deref()) {
+            drop(hub);
+            return http::error(s, 401, "unauthorized", "this seat's token is required");
+        }
+        while hub.subs.len() >= sh.limits.streams.max(1) {
+            let Some(oldest) = hub.subs.keys().next().copied() else {
+                break;
+            };
+            hub.subs.remove(&oldest);
+        }
         let id = hub.next;
         hub.next += 1;
-        hub.subs.insert(
-            id,
-            Sub {
-                seated,
-                focused: false,
-            },
-        );
-        let t = seated.then_some(&hub.table);
-        (id, frames::hello(t, &format!("s{id}")))
+        hub.subs.insert(id, Sub { focused: false });
+        (id, frames::hello(&hub.table, &format!("s{id}")))
     };
+    drop(pass);
+    sh.changed.notify_all();
     let ok = s
         .write_all(head.as_bytes())
         .and_then(|()| s.write_all(hello.as_bytes()));
@@ -292,25 +328,58 @@ fn stream<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
     sh.lock().subs.remove(&id);
 }
 
+/// What one wait of a stream gave.
+enum Next {
+    /// Frames to write.
+    Frames(String),
+    /// A keep-alive comment.
+    Ping,
+    /// The stream is closed: a newer one took its place, or it waited too
+    /// long.
+    Close,
+}
+
 fn follow<P: Program>(s: &mut TcpStream, sh: &Shared<P>, id: u64) {
     let mut cursor: Option<usize> = None;
+    let mut idle = 0u32;
     loop {
-        let out = {
+        let next = {
             let mut hub = sh.lock();
             loop {
-                let sub = hub.subs.get(&id).copied().unwrap_or_default();
+                let Some(sub) = hub.subs.get(&id).copied() else {
+                    break Next::Close;
+                };
                 let out = pending_frames(&hub.table, sub, &mut cursor);
                 if !out.is_empty() {
-                    break out;
+                    break Next::Frames(out);
+                }
+                let bound = if sub.focused {
+                    sh.limits.idle_pings
+                } else {
+                    sh.limits.unfocused_pings
+                };
+                if idle >= bound {
+                    break Next::Close;
                 }
                 let (h, w) = sh
                     .changed
-                    .wait_timeout(hub, PING)
+                    .wait_timeout(hub, sh.limits.ping)
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 hub = h;
                 if w.timed_out() {
-                    break ": ping\n\n".to_owned();
+                    break Next::Ping;
                 }
+            }
+        };
+        let out = match next {
+            Next::Close => return,
+            Next::Ping => {
+                idle += 1;
+                ": ping\n\n".to_owned()
+            }
+            Next::Frames(f) => {
+                idle = 0;
+                f
             }
         };
         if s.write_all(out.as_bytes())
@@ -324,7 +393,7 @@ fn follow<P: Program>(s: &mut TcpStream, sh: &Shared<P>, id: u64) {
 
 /// What stream `sub` is owed: the primer once, then frames past `cursor`.
 fn pending_frames<P: Program>(t: &Table<P>, sub: Sub, cursor: &mut Option<usize>) -> String {
-    if !(sub.seated && sub.focused) {
+    if !sub.focused {
         return String::new();
     }
     match cursor {
