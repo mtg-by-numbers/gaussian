@@ -379,8 +379,19 @@ pub fn census(rel: &Release) -> Result<(Census, Vec<Lowered>), crate::ogram::Err
         }
     }
     // The lowerable faces' raw lines, for [`cached`] (ignored directory).
-    let _ = std::fs::write(cache_path(rel.dir()), raw);
+    write_cache(&cache_path(rel.dir()), &raw);
     Ok((c, out))
+}
+
+/// Writes the cache through a per-process temporary file and a rename, so a
+/// concurrent [`cached`] never reads a half-written file. A directory that
+/// cannot be written (a Bazel test sandbox mounts it read-only) leaves no
+/// cache and fails nothing: the caller already holds the cards in memory.
+fn write_cache(path: &std::path::Path, raw: &[u8]) {
+    let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
+    if std::fs::write(&tmp, raw).is_ok() && std::fs::rename(&tmp, path).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
 }
 
 /// Every pool card's refusal kinds by Oracle id, empty when it lowers: the
