@@ -461,11 +461,9 @@ fn enter_attached<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 /// An Aura spell (an enchantment whose face is an Aura with a target,
 /// 303.4a) enters attached to its target (608.3c: `Some(())` asks the
 /// caller to attach it); with its target illegal (`dead` bit 0) it goes to
-/// its owner's graveyard instead (608.3b, 608.3e). Refused clearly, as an
-/// unbuilt `Resolve` path rather than a wrong move: a permanent spell
-/// whose controller is not its owner (608.3: it enters under its
-/// controller's control; the `ZoneMove` fold resets the controller to the
-/// owner).
+/// its owner's graveyard instead (608.3b, 608.3e). A permanent spell whose
+/// controller is not its owner enters under its controller's control: the
+/// `ZoneMove` fold keeps a resolving spell's controller (110.2a, 608.3).
 fn destination<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     si: usize,
@@ -486,14 +484,11 @@ fn destination<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if t & PERMANENT == 0 {
         return Ok((gy, None));
     }
-    let (ctl, card, face) =
+    let (card, face) =
         cx.g.regions()
             .slots
             .get(si)
-            .map_or((owner, 0, 0), |s| (s.controller(), s.card, s.face));
-    if ctl != owner {
-        return Err(StepError::Unbuilt(super::FrameKind::Resolve));
-    }
+            .map_or((0, 0), |s| (s.card, s.face));
     // Enchantment (02-signature bit 5) with a target and an Aura face.
     let aura = t & (1 << 5) != 0
         && targets > 0

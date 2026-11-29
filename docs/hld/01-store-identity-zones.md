@@ -337,6 +337,7 @@ each reservation is for. The ledger above already counts them.
 | team (seat), range (u8), hand-size modifier (i8), life modifier (i16) | seat record, 7 reserve bytes, 2 left | 0 | 0 | CR 801, 805 to 810 (teams, range), 902 (Vanguard modifiers) |
 | options, planar controller, nest depth, turn markers, markers to drop | store header, 15 reserve bytes, 8 left | 0 | 0 | CR 801 to 807, 311, 901, 730 |
 | subgame `origin` (u16) | slot reserve | 0 | 0 | CR 730.2, 730.5 |
+| `ctl_base` (u4): the controller layer 2 starts from while the store controller follows a control effect (06 "Control follow") | slot reserve byte 59, 4 bits left in it | 0 | 0 | CR 110.2, 613.1b |
 | sticker pool, 8 records per seat (32 at four seats, 64 at eight) and a free mask | store | 516 | 1,032 | CR 123 stickers |
 | event kinds 96 to 127 | [03](03-events-journal.md)'s catalogue, a u128 kind mask | 0 | 0 | deferred mechanics' events |
 

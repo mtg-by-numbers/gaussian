@@ -45,7 +45,26 @@ struct Row {
     layout: u8,
     /// Triggered abilities (CR 603.1).
     triggers: Vec<TriggerRow>,
+    /// Static abilities (CR 604): `control-enchanted`'s, at most one.
+    statics: Vec<Static>,
 }
+
+/// Routine ids of static abilities: `STATIC_ROUTINES + row`, above every
+/// triggered ability's.
+const STATIC_ROUTINES: u16 = 0x700;
+
+/// `control-enchanted`'s one layer part: the effect's controller controls
+/// the object the source is attached to (CR 613.1b, 303.4e).
+const CONTROL_PART: Part = Part {
+    layer: gx_view::ce::part::layer::L2,
+    op: gx_view::ce::part::Op::Control,
+    arg: Part::EFFECT_CONTROLLER,
+    p: 0,
+    t: 0,
+    from_regs: false,
+    cda: false,
+    filter: gx_view::ce::part::Filter::ATTACHED,
+};
 
 /// One triggered ability of a row: event, player relation, object
 /// relation and routine, as `gx-compile::layout::TriggerRow`.
@@ -412,7 +431,17 @@ impl ScenarioProgram {
             .iter()
             .map(|t| trigger_row(t, mutation))
             .collect::<Result<_, _>>()?;
+        let statics = if d.control {
+            vec![Static {
+                routine: STATIC_ROUTINES + u16::try_from(i).map_err(|e| e.to_string())?,
+                parts: 1,
+                zones: 0,
+            }]
+        } else {
+            Vec::new()
+        };
         Ok(Row {
+            statics,
             triggers,
             face,
             timing: if d.types & INSTANT != 0 || mutation == Mutation::SorceryAnyTime {
@@ -554,11 +583,14 @@ impl Program for ScenarioProgram {
     fn has_faces(&self) -> bool {
         self.faced
     }
-    fn statics(&self, _: u16, _: u8) -> &[Static] {
-        &[]
+    fn statics(&self, card: u16, _: u8) -> &[Static] {
+        self.at(card).map_or(&[], |r| &r.statics)
     }
-    fn part(&self, _: u16, _: u8) -> Option<Part> {
-        None
+    fn part(&self, routine: u16, i: u8) -> Option<Part> {
+        let row = self
+            .rows
+            .get(usize::from(routine.checked_sub(STATIC_ROUTINES)?))?;
+        (i == 0 && !row.statics.is_empty()).then_some(CONTROL_PART)
     }
     fn spell(&self, card: u16, face: u8) -> Option<Spell<'_>> {
         self.spell_row(self.face_row(card, face)?)

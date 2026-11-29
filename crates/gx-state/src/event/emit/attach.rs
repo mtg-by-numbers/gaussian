@@ -260,6 +260,12 @@ impl<B: MarkOps> Regions<'_, B> {
     /// and has not been under its new controller's control since that
     /// seat's most recent turn began (302.6), so it is summoning sick
     /// until then; before the first turn no turn has begun (10).
+    ///
+    /// `ctl_base` keeps the controller layer 2 starts from (CR 110.2): the
+    /// first change away from it saves it (seat + 1), a change back to it
+    /// clears it, so `chars` still seeds layer 2 from the base while the
+    /// store controller follows the effect, and an ended effect returns
+    /// control the same way it took it.
     pub(super) fn fold_control_change(
         &mut self,
         ev: &Event,
@@ -275,8 +281,14 @@ impl<B: MarkOps> Regions<'_, B> {
         let row = self.combat_leave_save(x, ev.batch)?;
         self.save_slot(x, slot_at::OWNER, 1, ev.batch)?;
         self.save_slot(x, slot_at::STATUS, 2, ev.batch)?;
+        self.save_slot(x, slot_at::CTL_BASE, 1, ev.batch)?;
         let sick = self.turn_plan.turn_no != 0;
         if let Some(s) = self.slots.get_mut(x) {
+            s.ctl_base = match s.ctl_base & 0xF {
+                0 => (prior as u8 + 1) | (s.ctl_base & 0xF0),
+                b if b == seat + 1 => s.ctl_base & 0xF0,
+                _ => s.ctl_base,
+            };
             s.set_controller(seat);
             if sick {
                 s.status |= status::SICK;

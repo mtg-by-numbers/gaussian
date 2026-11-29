@@ -102,6 +102,9 @@ pub struct Def {
     pub faces: Vec<String>,
     /// Its layout word (`layout modal`): normal when absent.
     pub layout: Option<String>,
+    /// `control-enchanted`: an Aura's static, "you control enchanted
+    /// permanent" (layer 2, CR 613.1b, 303.4e).
+    pub control: bool,
 }
 
 /// The colour bits of `W U B R G` words (02-signature order), at least one.
@@ -221,6 +224,7 @@ fn ability_word(c: &mut Cur<'_>, d: &mut Def, w: &str) -> Result<bool, Problem> 
         }
         "x" => d.x = true,
         "aura" => d.attach = 1,
+        "control-enchanted" => d.control = true,
         "equipment" => d.attach = 2,
         "colour" => d.colours |= colour_words(c, "colour")?,
         "protection" => {
@@ -371,6 +375,11 @@ pub(super) fn def(c: &mut Cur<'_>) -> Result<Def, Problem> {
     }
     // A permanent card may have a cost: it is then a permanent spell (CR
     // 110.4) with no effect.
+    if d.control && d.attach != 1 {
+        return err(line, "control-enchanted belongs to an aura");
+    }
+    // A cost alone makes any card a spell: a permanent spell (CR 110.4)
+    // resolves onto the battlefield with no effect of its own.
     let spellish = d.does.is_some() || !d.targets.is_empty();
     if (spellish || d.x || d.modes > 0 || d.divide > 0) && !spell {
         return err(

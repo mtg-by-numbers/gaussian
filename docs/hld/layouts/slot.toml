@@ -31,7 +31,7 @@ fields = [
   { name = "base", bytes = 4, type = "CopyVal", kind = "chars", note = "11's copiable values of a token or spell copy (CR 111.4, 707.10); 0 for a card" },
   { name = "origin", bytes = 2, type = "u16", kind = "identity", note = "15's subgame origin: the outer game's slot this card came from, 0xFFFF if none; physical (CR 730.2, 730.5)" },
   { name = "cmdr", bytes = 1, type = "u2 | 6 rsv", kind = "identity", note = "bits 0-1: 13's commander marker: none, commander 0, commander 1; physical, so ZoneMove keeps it and Shuffle permutes it (CR 903.3, D20); bits 2-7 reserve" },
-  { name = "reserve", bytes = 1, kind = "reserve", note = "1 byte and 6 bits left after face state, origin, cmdr and the attach chain" },
+  { name = "ctl_base", short = "ctl base", bytes = 1, type = "u4 | 4 rsv", kind = "status", note = "bits 0-3: the controller layer 2 starts from, seat + 1, while the store controller follows a control effect away from it (CR 110.2, 613.1b; ControlChange); 0: the store controller is that base; bits 4-7 reserve, so 4 bits and cmdr's 6 are left" },
   { name = "attach_head", short = "att head", bytes = 2, type = "u16", kind = "link", note = "the first object attached to this slot, slot + 1 (0 none): the reverse of `attached`, kept by the Attach, Unattach and ZoneMove folds (CR 701.3, 704.5m)" },
   { name = "attach_next", short = "att next", bytes = 2, type = "u16", kind = "link", note = "the next object attached to the same host, slot + 1 (0 none)" },
 ]

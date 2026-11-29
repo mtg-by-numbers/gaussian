@@ -1,0 +1,41 @@
+//! Control mutations (CR 613.1b, 611.3a, 110.2a; 506.4's is
+//! `LeaverStaysInCombat` in combat.rs, 302.6's `SicknessIgnored`, 608.3b's
+//! lives in attach.rs): the store broken
+//! after an action, outside `emit`.
+
+use super::super::{Game, Layout};
+use super::{Before, Mutation};
+use gx_state::zone;
+
+impl<G: Layout> Game<G> {
+    /// Applies the control mutation after an action.
+    pub(super) fn control_after(&mut self, b: &Before) {
+        let n = self.n();
+        let (stack, bf) = (zone::stack(n), zone::battlefield(n));
+        for (i, old) in b.slots.iter().enumerate() {
+            let Some(now) = self.g.regions().slots.get(i).copied() else {
+                continue;
+            };
+            // The same permanent, now under another controller.
+            let stolen = now.zone == bf
+                && old.zone == bf
+                && now.incarnation == old.incarnation
+                && now.controller() != old.controller();
+            match self.mutation {
+                Mutation::ControlNotFollowed if stolen => self.write_slot(i, |s| {
+                    s.set_controller(old.controller());
+                    s.ctl_base = old.ctl_base;
+                }),
+                Mutation::EntersUnderOwner
+                    if old.zone == stack && now.zone == bf && now.controller() != now.owner() =>
+                {
+                    self.write_slot(i, |s| s.set_controller(now.owner()));
+                }
+                Mutation::ControlBaseLost if now.ctl_base != 0 => {
+                    self.write_slot(i, |s| s.ctl_base = 0);
+                }
+                _ => {}
+            }
+        }
+    }
+}

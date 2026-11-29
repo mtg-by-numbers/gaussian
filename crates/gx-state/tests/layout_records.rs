@@ -26,7 +26,7 @@ fn slot_is_one_line_with_physical_fields_in_place() {
     assert_eq!(offset_of!(Slot, counters_0), 24);
     assert_eq!(offset_of!(Slot, origin), 56);
     assert_eq!(offset_of!(Slot, cmdr), 58);
-    assert_eq!(offset_of!(Slot, reserve), 59);
+    assert_eq!(offset_of!(Slot, ctl_base), 59);
 }
 
 /// The store header is the store's first line; seat records are 96 B (01, 13).

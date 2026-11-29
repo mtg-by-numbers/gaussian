@@ -1,0 +1,35 @@
+# A creature whose control changes while it attacks is removed from
+# combat: an Aura with flash steals it after attackers are declared.
+scenario a-stolen-attacker-leaves-combat
+cites 506.4 613.1b
+source cr-rule 506.4
+seats 2
+format duel
+tag control combat attach
+def "Quick Tether" enchantment aura cost {U} target creature control-enchanted keywords flash
+def "Field Hound" creature 2/2
+def "Tide Stone" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {U}
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p2 hand "Quick Tether" as @tether
+card p2 battlefield "Tide Stone" as @stone
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @hound p2
+p1 pass
+p2 cast @tether target @hound pay @stone
+p2 pass
+p1 pass
+
+[expect]
+attached @tether @hound
+controller @hound p2
+out-of-combat @hound
+decision p1 priority attackers

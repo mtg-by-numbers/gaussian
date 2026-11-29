@@ -488,6 +488,12 @@ impl<G: Layout> Game<G> {
                 self.handles.insert(h.to_string(), b);
             }
             self.flags(b.obj, flags)?;
+            // A card set up on the stack is a spell (CR 112.1): it resolves
+            // with its def's spell routine, as `PushSpell` would name it.
+            if let (Zone::Stack, Some(row)) = (z, self.prog.def_of(name)) {
+                let routine = u16::try_from(row + 1).unwrap_or(u16::MAX);
+                self.write_slot(b.obj.slot as usize, |s| s.stack_ability = routine);
+            }
         }
         Ok(())
     }

@@ -33,7 +33,7 @@ impl<G: Layout> Game<G> {
                 {
                     self.write_slot(i, |s| s.attached = none);
                 }
-                Mutation::IllegalAuraEnters
+                Mutation::IllegalAuraEnters | Mutation::AuraTargetNotRechecked
                     if old.zone == stack
                         && now.zone != bf
                         && now.zone != stack

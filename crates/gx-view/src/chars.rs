@@ -301,7 +301,10 @@ where
 // ---------------------------------------------------------------- walk
 
 /// Layer 0 of slot `si`: the face's values and the store's controller,
-/// owner, zone and status (06 "Layers and sublayers").
+/// owner, zone and status (06 "Layers and sublayers"). The controller is
+/// the slot's base (`ctl_base`, CR 110.2) while the store controller follows
+/// a control effect away from it: one byte test per walked slot, 0 in a game
+/// with no control change.
 fn base(f: &Facts<'_>, prog: &dyn Program, si: usize) -> ChEntry {
     let mut e = ChEntry::ZERO;
     let Some(slot) = f.slots.get(si) else {
@@ -316,12 +319,11 @@ fn base(f: &Facts<'_>, prog: &dyn Program, si: usize) -> ChEntry {
     set_field(&mut s, sig::TYPES, 16, face.types as u64);
     set_field(&mut s, sig::SUPER, 8, face.supertypes as u64);
     set_field(&mut s, sig::COLOURS, 8, colour_byte(face.colours as u64));
-    set_field(
-        &mut s,
-        sig::CTL,
-        8,
-        seat_bit(slot.controller() as usize) as u64,
-    );
+    let ctl = match slot.ctl_base & 0xF {
+        0 => slot.controller(),
+        b => b - 1,
+    };
+    set_field(&mut s, sig::CTL, 8, seat_bit(ctl as usize) as u64);
     set_field(
         &mut s,
         sig::OWNER,
@@ -340,7 +342,7 @@ fn base(f: &Facts<'_>, prog: &dyn Program, si: usize) -> ChEntry {
     e.toughness = face.toughness;
     e.mana_value = face.mana_value;
     e.copy = copy;
-    e.set_controller(slot.controller());
+    e.set_controller(ctl);
     e
 }
 

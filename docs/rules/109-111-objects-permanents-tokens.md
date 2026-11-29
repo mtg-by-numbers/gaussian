@@ -27,7 +27,7 @@ Terms: [glossary](../glossary.md).
 | 110 | Group title | none | `definition` | none |
 | 110.1 | A permanent is a card or token on the battlefield | `gx-state::store` zone `BATTLEFIELD` | `table` | follows |
 | 110.2 | Owner of a permanent | `gx-state::store` slot `owner` | `table` | follows |
-| 110.2a | Put onto the battlefield under a player's control | `gx-state::zone` `ZoneMove` controller operand | `event` | follows |
+| 110.2a | Put onto the battlefield under a player's control | `gx-state::zone` `reset_transient`: a resolving permanent spell keeps its controller (608.3) | `event` | follows |
 | 110.2b | A permanent spell whose control changed enters under that control | `gx-state::zone` carry table (controller kept, stack to battlefield) | `event` | follows |
 | 110.3 | A nontoken permanent's characteristics: printed, then effects | `gx-view::chars` | `view` | follows |
 | 110.4-110.4c | Permanent types; "permanent card", "permanent spell"; a permanent with no types stays | `gx-prog::table` permanent-type mask; `gx-compile::filter` | `table` | unknown: not reached |
