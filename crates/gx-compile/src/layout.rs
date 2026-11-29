@@ -30,7 +30,7 @@ use gx_ir::keyword::Keyword;
 use gx_prog::op::d02_ir_program_filters::{Op, signature_keywords as kw};
 use gx_prog::spell::{self, GENERIC, Pips, Timing};
 
-use crate::filter::{self, Refusal, Site, zone_code};
+use crate::filter::{self, Refusal, Site, Subtypes, zone_code};
 use crate::routine;
 use gx_ir::ability::{Step, TriggerEvent};
 use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet, Zone};
@@ -124,6 +124,9 @@ pub struct Row {
     pub toughness: i16,
     /// Mana value.
     pub mana_value: u8,
+    /// Subtype ids (CR 205.3), empty cells 0: the face's program cells
+    /// (`Program::subtypes`).
+    pub subtypes: gx_prog::filter::Subtypes,
     /// The spell's cost in pips (WUBRG C, snow, generic).
     pub cost: Pips,
     /// Its cost has `{X}` (CR 107.3).
@@ -175,7 +178,7 @@ pub fn keyword_bit(k: Keyword) -> u64 {
     }
 }
 
-fn target(t: &IrTarget, site: Site) -> Result<spell::Target, Refusal> {
+fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::Target, Refusal> {
     use types::{BATTLE, CREATURE, PLANESWALKER};
     let battlefield = 1u8 << zone_code(gx_ir::filter::Zone::Battlefield);
     Ok(match t.kind {
@@ -183,9 +186,15 @@ fn target(t: &IrTarget, site: Site) -> Result<spell::Target, Refusal> {
         TargetKind::Any if t.filter == Filter::Any => {
             spell::Target::plain(battlefield, CREATURE | PLANESWALKER | BATTLE, true)
         }
-        TargetKind::Player | TargetKind::Any => return Err("compile:player target filter".into()),
+        // "Target player or planeswalker" and the like: a player, or an
+        // any-target object that also passes the filter (CR 115.4, 115.1).
+        TargetKind::Any => spell::Target {
+            filter: filter::compile(&t.filter, site, st)?,
+            ..spell::Target::plain(battlefield, CREATURE | PLANESWALKER | BATTLE, true)
+        },
+        TargetKind::Player => return Err("compile:player target filter".into()),
         TargetKind::Object(z) => spell::Target {
-            filter: filter::compile(&t.filter, site)?,
+            filter: filter::compile(&t.filter, site, st)?,
             ..spell::Target::plain(1 << zone_code(z), 0, false)
         },
     })
@@ -203,7 +212,7 @@ fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
 }
 
 /// One cost part past mana and `{T}` as an engine leg (CR 118.3).
-fn leg(part: &CostPart) -> Result<spell::Leg, Refusal> {
+fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
     use spell::leg;
     let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
@@ -237,7 +246,7 @@ fn leg(part: &CostPart) -> Result<spell::Leg, Refusal> {
             spell::Leg {
                 kind,
                 n: u16::from(*count),
-                filter: filter::compile(&rest, Site::Other)?,
+                filter: filter::compile(&rest, Site::Other, st)?,
             }
         }
         CostPart::Sacrifice { .. } => return Err("engine:cost sacrifice".into()),
@@ -248,7 +257,7 @@ fn leg(part: &CostPart) -> Result<spell::Leg, Refusal> {
         } => spell::Leg {
             kind: leg::DISCARD,
             n: u16::from(*count),
-            filter: filter::compile(f, Site::Other)?,
+            filter: filter::compile(f, Site::Other, st)?,
         },
         CostPart::Discard { .. } => return Err("engine:cost discard at random".into()),
         CostPart::PayLife(gx_ir::value::Value::Fixed(n)) => spell::Leg {
@@ -265,6 +274,7 @@ fn ability_row(
     cost: &gx_ir::cost::Cost,
     limits: gx_ir::ability::Limits,
     body: &Body,
+    st: &Subtypes,
 ) -> Result<AbilityRow, Refusal> {
     if limits.once_each_turn {
         return Err("engine:activate once each turn".into());
@@ -282,7 +292,7 @@ fn ability_row(
             CostPart::Tap => tap = true,
             CostPart::Untap => return Err("engine:cost untap".into()),
             CostPart::RemoveCounters { .. } => return Err("engine:cost counters".into()),
-            other => legs.push(leg(other)?),
+            other => legs.push(leg(other, st)?),
         }
     }
     if body.targets.len() > MAX_TARGETS {
@@ -291,9 +301,9 @@ fn ability_row(
     let targets = body
         .targets
         .iter()
-        .map(|t| target(t, Site::Other))
+        .map(|t| target(t, Site::Other, st))
         .collect::<Result<Vec<_>, _>>()?;
-    let c = routine::compile(body)?;
+    let c = routine::compile(body, st)?;
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
     }
@@ -387,7 +397,7 @@ fn zone_change(from: Option<Zone>, to: Zone) -> Result<On, Refusal> {
 /// effect routine. Targets refuse (`control::trigger` puts a triggered
 /// ability on the stack with no target choice yet, CR 603.3d), and so does
 /// a triggered mana ability (CR 605.1b, no mana-ability path for it).
-pub fn trigger_row(ev: &TriggerEvent, body: &Body) -> Result<TriggerRow, Refusal> {
+pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<TriggerRow, Refusal> {
     use TriggerEvent as T;
     let any = Filter::Any;
     let (on, seat, objects) = match ev {
@@ -408,11 +418,11 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body) -> Result<TriggerRow, Refusal
     let targets = body
         .targets
         .iter()
-        .map(|t| target(t, Site::Other))
+        .map(|t| target(t, Site::Other, st))
         .collect::<Result<Vec<_>, _>>()?;
     let (this, rest) = this_of(objects);
-    let filter = filter::compile(&rest, Site::Other)?;
-    let c = routine::compile(body)?;
+    let filter = filter::compile(&rest, Site::Other, st)?;
+    let c = routine::compile(body, st)?;
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
     }
@@ -434,8 +444,16 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body) -> Result<TriggerRow, Refusal
     })
 }
 
-/// Compiles one lowered card.
-pub fn compile(c: &Card) -> Result<Row, Refusal> {
+/// Compiles one lowered card, numbering its subtypes in `st` (one table
+/// per program, so every face and filter agrees).
+pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
+    let mut subtypes = [0u16; gx_prog::filter::SUBTYPE_CELLS];
+    if c.subtypes.len() > subtypes.len() {
+        return Err("engine:subtypes past four".into());
+    }
+    for (d, s) in subtypes.iter_mut().zip(&c.subtypes) {
+        *d = st.id(s)?;
+    }
     let t = c
         .types
         .iter()
@@ -462,6 +480,7 @@ pub fn compile(c: &Card) -> Result<Row, Refusal> {
         power: c.pt.map_or(0, |p| p.0),
         toughness: c.pt.map_or(0, |p| p.1),
         mana_value: c.cost.map_or(0, |m| m.value()),
+        subtypes,
         cost,
         x: c.cost.is_some_and(|m| m.x > 0),
         timing: if t & types::INSTANT != 0 {
@@ -486,13 +505,13 @@ pub fn compile(c: &Card) -> Result<Row, Refusal> {
                 if row.abilities.len() == MAX_ABILITIES {
                     return Err("engine:abilities per face".into());
                 }
-                row.abilities.push(ability_row(cost, *limits, body)?);
+                row.abilities.push(ability_row(cost, *limits, body, st)?);
             }
             Ability::Triggered { event, body } => {
                 if row.triggers.len() == usize::from(spell::MAX_TRIGGERS) {
                     return Err("engine:triggers per face".into());
                 }
-                row.triggers.push(trigger_row(event, body)?);
+                row.triggers.push(trigger_row(event, body, st)?);
             }
         }
     }
@@ -503,9 +522,9 @@ pub fn compile(c: &Card) -> Result<Row, Refusal> {
         row.targets = b
             .targets
             .iter()
-            .map(|t| target(t, Site::SpellTarget))
+            .map(|t| target(t, Site::SpellTarget, st))
             .collect::<Result<_, _>>()?;
-        let r = routine::compile(b)?;
+        let r = routine::compile(b, st)?;
         if usize::from(r.targets) > row.targets.len() {
             return Err("compile:target register".into());
         }

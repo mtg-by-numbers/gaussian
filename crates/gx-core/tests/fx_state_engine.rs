@@ -527,7 +527,7 @@ fn target_ok(w: &mut W, spec: gx_prog::spell::Target, o: ObjRef, by: u8) -> bool
     let mut src = StoreRng;
     let mut env = Env::new(&mut src, &PROG, &mut *w.x);
     let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
-    gx_core::target::legal(&mut cx, &spec, o.to_u32(), by, 0).unwrap()
+    gx_core::target::legal(&mut cx, &spec, o.to_u32(), (by, 0), 0).unwrap()
 }
 
 /// CR 702.11b: hexproof stops opponents of the permanent's controller. Seat

@@ -677,8 +677,8 @@ fn shroud_and_hexproof_work_only_on_the_battlefield() {
                 .unwrap()
                 .to_u32();
         }
-        let yard = gx_core::target::legal(cx, &IN_GRAVEYARD, moved[0], 0, 0).unwrap();
-        let field = gx_core::target::legal(cx, &PERMANENT[0], moved[1], 0, 0).unwrap();
+        let yard = gx_core::target::legal(cx, &IN_GRAVEYARD, moved[0], (0, 0), 0).unwrap();
+        let field = gx_core::target::legal(cx, &PERMANENT[0], moved[1], (0, 0), 0).unwrap();
         (yard, field)
     });
     assert_eq!(armed.disarm(), 0);

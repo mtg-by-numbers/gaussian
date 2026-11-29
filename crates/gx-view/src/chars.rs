@@ -17,8 +17,9 @@
 //!
 //! Not built: layers 1a, 1b and 3, player and rules effects, and 613.8
 //! dependencies; a pull with an entry in one of them reports
-//! [`DeriveError::NotBuilt`]. Subtypes, text maps and the `chars` spill pool
-//! are not built either. Nothing allocates.
+//! [`DeriveError::NotBuilt`]. Text maps and the `chars` spill pool are not
+//! built either; a face's subtypes are the program's ([`subtypes`]), and an
+//! entry holds its own only after a layer-4 change. Nothing allocates.
 //!
 //! Keyword bits (02 "Keyword bits"): layer 0 takes the face's printed
 //! keywords, layer 6 adds and removes them (`AddKeywords`, `RemoveKeywords`,
@@ -85,9 +86,11 @@ mod copy;
 mod keyword;
 mod patch;
 mod seed;
+mod subtype;
 pub use keyword::{has, kw};
 use patch::{diff, patch_status};
 use seed::seed;
+pub use subtype::{candidate, of as subtypes};
 
 fn field(s: u128, at: u32, bits: u32) -> u64 {
     ((s >> at) & ((1u128 << bits) - 1)) as u64
@@ -497,6 +500,9 @@ impl Walk<'_, '_> {
                 match (p.op, regs) {
                     (Op::Copy, Some(r)) => copy::apply(self.prog, x, copy_val::from_regs(r)),
                     (Op::Copy, None) => {}
+                    (Op::AddSubtypes | Op::RemoveSubtypes | Op::SetSubtypes, _) => {
+                        subtype::apply(self.prog, x, &p)?;
+                    }
                     _ => apply(&p, x, ctl, regs),
                 }
             }
@@ -554,8 +560,8 @@ fn apply(p: &Part, x: &mut ChEntry, ctl: u8, regs: Option<[i16; 3]>) {
             x.toughness = x.toughness.saturating_add(tt);
         }
         Op::Switch => (x.power, x.toughness) = (x.toughness, x.power),
-        // Sublayer 1a reads the program (`copy::apply`); never reached here.
-        Op::Copy => {}
+        // Sublayer 1a and the subtype parts read the program; never here.
+        Op::Copy | Op::AddSubtypes | Op::RemoveSubtypes | Op::SetSubtypes => {}
     }
     x.signature = s.to_le_bytes();
 }

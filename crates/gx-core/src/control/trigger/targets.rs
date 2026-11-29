@@ -50,7 +50,7 @@ pub(super) fn trigger_of<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
 pub(super) fn viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ability: u16,
-    by: u8,
+    by: (u8, u32),
 ) -> Result<bool, StepError> {
     let Some(t) = trigger_of(cx, ability) else {
         return Ok(true);
@@ -63,10 +63,11 @@ pub(super) fn viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     Ok(true)
 }
 
-/// The top stack object, its controller and its trigger's targets.
+/// The top stack object, its controller (with its source, CR 113.7) and
+/// its trigger's targets.
 fn top<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, 'p, J, L, G, C>,
-) -> Option<(ObjRef, u8, Trigger<'p>)> {
+) -> Option<(ObjRef, (u8, u32), Trigger<'p>)> {
     let (o, by, ability) = {
         let r = cx.g.regions();
         let slot = *zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?;
@@ -75,7 +76,7 @@ fn top<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             slot,
             incarnation: s.incarnation,
         };
-        (o, s.controller(), s.stack_ability)
+        (o, (s.controller(), s.stack_source), s.stack_ability)
     };
     Some((o, by, trigger_of(cx, ability)?))
 }
@@ -87,7 +88,7 @@ pub(super) fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     pc: u16,
 ) -> Option<(u8, u8)> {
     let i = pc.checked_sub(BASE)?;
-    let (_, by, t) = top(cx)?;
+    let (_, (by, _), t) = top(cx)?;
     let n = t.effect.targets.len().min(8) as u16;
     (i < n).then_some((by, i as u8))
 }

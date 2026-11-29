@@ -60,6 +60,13 @@ pub enum Op {
     SetTypes,
     /// Layer 4: remove the card types in `arg`.
     RemoveTypes,
+    /// Layer 4: add the subtype ids packed in `arg`, 16 bits each, 0 an
+    /// empty cell (CR 613.1d, 205.3).
+    AddSubtypes,
+    /// Layer 4: remove the subtype ids packed in `arg`.
+    RemoveSubtypes,
+    /// Layer 4: the subtypes become the ids packed in `arg` (CR 205.1a).
+    SetSubtypes,
     /// Layer 5: add the colours in `arg`.
     AddColors,
     /// Layer 5: the colours become `arg`.
@@ -288,6 +295,13 @@ pub trait Program {
         let _ = profile;
         Face::FACE_DOWN
     }
+    /// The subtype ids of that face (CR 205.3), empty cells 0: the
+    /// program's own cells, never copied into the store (02 "Subtypes in
+    /// faces and filters"). None by default.
+    fn subtypes(&self, card: u16, face: u8) -> gx_prog::filter::Subtypes {
+        let _ = (card, face);
+        [0; gx_prog::filter::SUBTYPE_CELLS]
+    }
     /// The static abilities of that face, in printed order.
     fn statics(&self, card: u16, face: u8) -> &[Static];
     /// Part `part` of routine `routine`, if it is a layer part.
@@ -345,6 +359,9 @@ impl<T: Program + ?Sized> Program for &T {
     }
     fn face_down(&self, profile: u8) -> Face {
         (**self).face_down(profile)
+    }
+    fn subtypes(&self, card: u16, face: u8) -> gx_prog::filter::Subtypes {
+        (**self).subtypes(card, face)
     }
     fn statics(&self, card: u16, face: u8) -> &[Static] {
         (**self).statics(card, face)

@@ -32,10 +32,13 @@ fn support_rows() {
         let card = li.next_if(|l| &l.oracle_id == id);
         let (status, why) = match (refusals.first(), card) {
             (Some(k), _) => ("not_lowered", k.clone()),
-            (None, Some(l)) => match gx_compile::layout::compile(&l.card) {
-                Ok(_) => ("compiled", "-".to_string()),
-                Err(k) => ("lowered", k),
-            },
+            (None, Some(l)) => {
+                match gx_compile::layout::compile(&l.card, &gx_compile::filter::Subtypes::default())
+                {
+                    Ok(_) => ("compiled", "-".to_string()),
+                    Err(k) => ("lowered", k),
+                }
+            }
             (None, None) => ("lowered", "lowered cache miss".to_string()),
         };
         let why = why.replace(['\t', '\n', '\r'], " ");

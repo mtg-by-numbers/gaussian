@@ -17,7 +17,7 @@
 //! never reaches here (08 "Per-event cost").
 
 use super::{Seen, event_seat, slot_of};
-use gx_prog::filter::{self as pf, Candidate, FilterCx};
+use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{seat, this};
 use gx_state::event::{EmitStore, EventKind as K};
 use gx_state::store::d08_triggers::TrigEntry;
@@ -74,12 +74,11 @@ pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         return false;
     }
     t.filter.is_any() || {
-        let c = Candidate {
-            sig: u128::from_le_bytes(ch.signature),
-            power: ch.power,
-            toughness: ch.toughness,
-            mana_value: ch.mana_value,
+        let c = chars::candidate(prog, &ch, at.subject, &t.filter);
+        let cx = FilterCx {
+            controller: ctl,
+            source: e.source,
         };
-        pf::test(&t.filter, &c, &FilterCx { controller: ctl })
+        pf::test(&t.filter, &c, &cx)
     }
 }

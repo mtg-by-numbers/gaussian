@@ -12,12 +12,15 @@ use super::SLOT_BASE;
 use crate::target;
 
 /// Candidate target codes for `spec` in ascending order (seats, then slots),
-/// never the spell itself (CR 115.5), for a spell controlled by `by`.
+/// never the spell or ability itself in slot `me` (CR 115.5; `u16::MAX`
+/// before it is on the stack), for one controlled by `by` whose source is
+/// `source` (an `ObjRef`, 0 for the object in `me`): a filter's "another"
+/// excludes the source too (CR 115.1 family).
 pub(crate) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &gx_prog::spell::Target,
     me: u16,
-    by: u8,
+    (by, source): (u8, u32),
     mut each: impl FnMut(u32) -> bool,
 ) -> Result<(), StepError> {
     // `target::legal`'s seat test, with the live mask read once: a seat in
@@ -35,14 +38,18 @@ pub(crate) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         return Ok(());
     }
     let (slots, layout) = (cx.g.regions().slots.len(), cx.layout_seats());
-    // The spell's colours, once, for protection (CR 702.16b).
+    // The source's colours, once, for protection (CR 702.16b).
     let src = cx.g.regions().slots.get(usize::from(me)).map(|s| ObjRef {
         slot: me,
         incarnation: s.incarnation,
     });
-    let colours = match src {
-        Some(o) => target::source_colours(cx, o.to_u32())?,
-        None => 0,
+    let source = match (source, src) {
+        (0, Some(o)) => o.to_u32(),
+        (s, _) => s,
+    };
+    let colours = match source {
+        0 => 0,
+        o => target::source_colours(cx, o)?,
     };
     for i in 0..slots {
         let Some(s) = cx.g.regions().slots.get(i).copied() else {
@@ -59,7 +66,7 @@ pub(crate) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             incarnation: s.incarnation,
         };
         if i as u16 != me
-            && target::legal(cx, spec, r.to_u32(), by, colours)?
+            && target::legal(cx, spec, r.to_u32(), (by, source), colours)?
             && !each(SLOT_BASE + i as u32)
         {
             return Ok(());
@@ -72,7 +79,7 @@ pub(crate) fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &gx_prog::spell::Target,
     me: u16,
-    by: u8,
+    by: (u8, u32),
 ) -> Result<Option<u32>, StepError> {
     let mut found = None;
     candidates(cx, spec, me, by, |c| {
@@ -96,7 +103,7 @@ pub(crate) fn targets_feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         return Ok(false);
     }
     for t in spell.targets {
-        if first_candidate(cx, t, slot, seat)?.is_none() {
+        if first_candidate(cx, t, slot, (seat, 0))?.is_none() {
             return Ok(false);
         }
     }

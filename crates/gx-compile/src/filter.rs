@@ -7,9 +7,10 @@
 //! their owner forms become the clause's context patch; power, toughness
 //! and mana value comparisons become residual [`Atom`]s. A contradictory
 //! conjunction is dropped. Literals the engine cannot test yet refuse the
-//! filter with an `engine:` kind (subtypes: the program's faces carry
-//! none; a number that is not a constant), and more than four clauses
-//! refuse with `compile:filter clauses`.
+//! filter with an `engine:` kind (a number that is not a constant), and
+//! more than four clauses refuse with `compile:filter clauses`. A subtype
+//! becomes a residual atom on its program id ([`Subtypes`], CR 205.3), and
+//! "another" outside a spell's target an atom on the source (CR 109.2).
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -24,6 +25,42 @@ use crate::layout::keyword_bit;
 
 /// A compile refusal: an `engine:` or `compile:` kind name.
 pub type Refusal = String;
+
+/// The program's subtype ids (CR 205.3): the card data's own vocabulary,
+/// numbered from 1 in the order the program's cards first name them, so
+/// faces and filters compiled with one table agree (02 "Subtypes in faces
+/// and filters"). The store never holds a name.
+#[derive(Debug, Default)]
+pub struct Subtypes {
+    ids: std::cell::RefCell<std::collections::BTreeMap<String, u16>>,
+}
+
+impl Subtypes {
+    /// The id of subtype `name`, given a new one on first use.
+    pub fn id(&self, name: &str) -> Result<u16, Refusal> {
+        let mut ids = self.ids.borrow_mut();
+        if let Some(&i) = ids.get(name) {
+            return Ok(i);
+        }
+        // Atom values are i16: ids stay below 2^15.
+        let i = u16::try_from(ids.len() + 1)
+            .ok()
+            .filter(|&i| i < 0x8000)
+            .ok_or_else(|| "compile:subtype ids".to_owned())?;
+        ids.insert(name.to_owned(), i);
+        Ok(i)
+    }
+
+    /// Ids given so far.
+    pub fn len(&self) -> usize {
+        self.ids.borrow().len()
+    }
+
+    /// Whether no id was given.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
 
 /// Where a filter is tested: what "this object" can be there.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -121,7 +158,7 @@ fn keyword_at(k: Keyword) -> Result<u32, Refusal> {
     Ok(sig::KEYWORDS + m.trailing_zeros())
 }
 
-fn literal(f: &Filter, neg: bool, site: Site) -> Result<Lit, Refusal> {
+fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, Refusal> {
     let st = |b: u32| sig_lit(sig::STATUS + b, neg);
     Ok(match f {
         Filter::Type(t) => sig_lit(sig::TYPES + type_bit(*t), neg),
@@ -150,9 +187,17 @@ fn literal(f: &Filter, neg: bool, site: Site) -> Result<Lit, Refusal> {
             Lit::Atom(k, cmp_code(c), v)
         }
         Filter::Compare(..) => return Err("engine:filter number".into()),
-        Filter::Subtype(_) => return Err("engine:subtype filter".into()),
+        // CR 205.3: a residual atom on the subtype's program id.
+        Filter::Subtype(s) => {
+            let id = i16::try_from(table.id(s)?).map_err(|_| "compile:subtype ids".to_owned())?;
+            Lit::Atom(atom::SUBTYPE, if neg { cmp::NE } else { cmp::EQ }, id)
+        }
         // "Another": the spell is on the stack, its target is not (115.5).
         Filter::SameObject(ObjRef::Source) if neg && site == Site::SpellTarget => Lit::True,
+        // Elsewhere an atom on the source (CR 109.2, 115.1 family).
+        Filter::SameObject(ObjRef::Source) => {
+            Lit::Atom(atom::SOURCE, if neg { cmp::NE } else { cmp::EQ }, 1)
+        }
         Filter::SameObject(_) => return Err("engine:filter same object".into()),
         Filter::Any | Filter::AllOf(_) | Filter::AnyOf(_) | Filter::Not(_) => {
             return Err("compile:filter literal".into());
@@ -177,30 +222,30 @@ fn product(a: Dnf, b: Dnf) -> Result<Dnf, Refusal> {
     Ok(out)
 }
 
-fn dnf(f: &Filter, neg: bool, site: Site) -> Result<Dnf, Refusal> {
+fn dnf(f: &Filter, neg: bool, site: Site, st: &Subtypes) -> Result<Dnf, Refusal> {
     let conj = |v: &[Filter]| -> Result<Dnf, Refusal> {
         let mut acc: Dnf = vec![Vec::new()];
         for x in v {
-            acc = product(acc, dnf(x, neg, site)?)?;
+            acc = product(acc, dnf(x, neg, site, st)?)?;
         }
         Ok(acc)
     };
     let disj = |v: &[Filter]| -> Result<Dnf, Refusal> {
         let mut acc: Dnf = Vec::new();
         for x in v {
-            acc.extend(dnf(x, neg, site)?);
+            acc.extend(dnf(x, neg, site, st)?);
         }
         Ok(acc)
     };
     Ok(match f {
         Filter::Any if neg => Vec::new(),
         Filter::Any => vec![Vec::new()],
-        Filter::Not(x) => dnf(x, !neg, site)?,
+        Filter::Not(x) => dnf(x, !neg, site, st)?,
         Filter::AllOf(v) if neg => disj(v)?,
         Filter::AllOf(v) => conj(v)?,
         Filter::AnyOf(v) if neg => conj(v)?,
         Filter::AnyOf(v) => disj(v)?,
-        other => vec![vec![literal(other, neg, site)?]],
+        other => vec![vec![literal(other, neg, site, st)?]],
     })
 }
 
@@ -243,13 +288,13 @@ fn clause(lits: &[Lit]) -> Result<Option<Conj>, Refusal> {
     )))
 }
 
-/// Compiles one filter for `site`.
-pub fn compile(f: &Filter, site: Site) -> Result<pf::Filter, Refusal> {
+/// Compiles one filter for `site`, numbering subtypes in `st`.
+pub fn compile(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter, Refusal> {
     let mut out = pf::Filter::ANY;
     let mut atoms: Vec<Atom> = Vec::new();
     let mut n = 0usize;
     let mut always = false;
-    for lits in dnf(f, false, site)? {
+    for lits in dnf(f, false, site, st)? {
         let Some((c, a)) = clause(&lits)? else {
             continue;
         };

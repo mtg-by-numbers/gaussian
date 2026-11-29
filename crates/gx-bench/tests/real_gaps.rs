@@ -237,7 +237,7 @@ fn with_lands<'a>(pool: &'a [Lowered], cards: &[&'a Lowered]) -> Vec<&'a Lowered
 }
 
 fn compiled(l: &Lowered) -> Option<Row> {
-    gx_compile::layout::compile(&l.card).ok()
+    gx_compile::layout::compile(&l.card, &gx_compile::filter::Subtypes::default()).ok()
 }
 
 fn spell_of(c: &Card) -> Option<&gx_front::ir::effect::Body> {
@@ -557,5 +557,184 @@ fn a_sacrifice_cost_is_paid_and_the_ability_resolves() {
     assert_eq!(graves(&w), 1, "701.21a: sacrificed");
     assert_eq!(w.life(seat) - lc, dc, "its controller's life");
     assert_eq!(i32::from(w.hand(seat)) - hc, dh, "its controller's hand");
+    assert_eq!(armed.disarm(), 0);
+}
+
+// ------------------------------------------------- wave 6: largest refusals
+
+/// Every target spec of a compiled row: the spell's, abilities', triggers'.
+fn specs(r: &Row) -> Vec<gx_prog::spell::Target> {
+    r.targets
+        .iter()
+        .chain(r.abilities.iter().flat_map(|a| a.targets.iter()))
+        .chain(r.triggers.iter().flat_map(|t| t.targets.iter()))
+        .copied()
+        .collect()
+}
+
+/// The IR target filters of a card, in the order [`specs`] lists them.
+fn ir_targets(c: &Card) -> Vec<&gx_front::ir::effect::Target> {
+    let mut v = Vec::new();
+    for pass in 0..3 {
+        for a in &c.abilities {
+            match (pass, a) {
+                (0, Ability::Spell(b))
+                | (1, Ability::Activated { body: b, .. })
+                | (2, Ability::Triggered { body: b, .. }) => v.extend(b.targets.iter()),
+                _ => {}
+            }
+        }
+    }
+    v
+}
+
+/// Whether `v` is a legal target of `spec` for seat 0, source `src`.
+fn legal_for(w: &mut World, spec: &gx_prog::spell::Target, v: u32, src: u32) -> bool {
+    w.with(|cx| gx_core::target::legal(cx, spec, v, (0, src), 0).unwrap())
+}
+
+/// Family: a subtype in a target filter (CR 205.3, 115.1): a creature
+/// whose face has the subtype is legal, one without is not; the ids are
+/// the program's own table.
+#[test]
+fn a_subtype_filter_tests_the_face() {
+    use gx_front::ir::filter::Filter;
+    let Some(pool) = pool() else {
+        println!("real_gaps: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    // "Target <subtype> creature" or "target <subtype>" on the battlefield.
+    let plain = |f: &Filter| -> Option<String> {
+        let one = |x: &Filter| match x {
+            Filter::Subtype(s) => Some(Some(s.clone())),
+            Filter::Type(CardType::Creature) | Filter::Permanent => Some(None),
+            _ => None,
+        };
+        match f {
+            Filter::AllOf(v) => v
+                .iter()
+                .map(one)
+                .collect::<Option<Vec<_>>>()?
+                .into_iter()
+                .flatten()
+                .next(),
+            x => one(x)?,
+        }
+    };
+    let (card, k, s) = pool
+        .iter()
+        .find_map(|l| {
+            let ts = ir_targets(&l.card);
+            let r = compiled(l)?;
+            (ts.len() == specs(&r).len()).then_some(())?;
+            ts.iter().enumerate().find_map(|(k, t)| {
+                (t.kind == TargetKind::Object(Zone::Battlefield))
+                    .then(|| plain(&t.filter))
+                    .flatten()
+                    .map(|s| (l, k, s))
+            })
+        })
+        .expect("a target filter on a subtype");
+    let yes = find(&pool, |l, _| vanilla(l) && l.card.subtypes.contains(&s)).expect("one with it");
+    let no = find(&pool, |l, _| vanilla(l) && !l.card.subtypes.contains(&s)).expect("one without");
+    let mut w = World::new(RealBook::of(&with_lands(&pool, &[card, yes, no])).unwrap());
+    let spec = specs(w.book.row(1).unwrap())[k];
+    let (a, b) = (
+        w.put(0, 2, zone::battlefield(4)),
+        w.put(0, 3, zone::battlefield(4)),
+    );
+    let armed = gx_alloc::check::arm();
+    assert!(
+        legal_for(&mut w, &spec, a.to_u32(), 0),
+        "205.3: it has the subtype"
+    );
+    assert!(
+        !legal_for(&mut w, &spec, b.to_u32(), 0),
+        "115.1: it lacks it"
+    );
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// Family: "another target" on an ability (CR 115.1 family, 109.2): with
+/// two copies of the source on the battlefield, the other copy is legal
+/// and the source is not.
+#[test]
+fn another_target_excludes_the_source() {
+    use gx_front::ir::filter::Filter;
+    let Some(pool) = pool() else {
+        println!("real_gaps: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
+    let types = |f: &Filter, c: &Card| match f {
+        Filter::AllOf(v) => {
+            v.iter().all(|x| match x {
+                Filter::Type(t) => c.is(*t),
+                Filter::Permanent => true,
+                x => *x == other,
+            }) && v.contains(&other)
+        }
+        _ => false,
+    };
+    let (card, k) = pool
+        .iter()
+        .find_map(|l| {
+            let ts = ir_targets(&l.card);
+            let r = compiled(l)?;
+            (ts.len() == specs(&r).len()).then_some(())?;
+            ts.iter()
+                .position(|t| {
+                    t.kind == TargetKind::Object(Zone::Battlefield) && types(&t.filter, &l.card)
+                })
+                .map(|k| (l, k))
+        })
+        .expect("an ability with another target");
+    let mut w = World::new(RealBook::of(&with_lands(&pool, &[card])).unwrap());
+    let spec = specs(w.book.row(1).unwrap())[k];
+    let (src, two) = (
+        w.put(0, 1, zone::battlefield(4)),
+        w.put(0, 1, zone::battlefield(4)),
+    );
+    let armed = gx_alloc::check::arm();
+    assert!(
+        !legal_for(&mut w, &spec, src.to_u32(), src.to_u32()),
+        "not the source"
+    );
+    assert!(
+        legal_for(&mut w, &spec, two.to_u32(), src.to_u32()),
+        "another copy"
+    );
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// Family: "target player or planeswalker" (CR 115.4, 115.1): a seat is
+/// legal, a creature is not.
+#[test]
+fn a_player_or_planeswalker_target() {
+    use gx_front::ir::filter::Filter;
+    let Some(pool) = pool() else {
+        println!("real_gaps: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let creature = find(&pool, |l, _| vanilla(l)).expect("a vanilla creature");
+    let (card, k) = pool
+        .iter()
+        .find_map(|l| {
+            let ts = ir_targets(&l.card);
+            let r = compiled(l)?;
+            (ts.len() == specs(&r).len()).then_some(())?;
+            ts.iter()
+                .position(|t| {
+                    t.kind == TargetKind::Any && t.filter == Filter::Type(CardType::Planeswalker)
+                })
+                .map(|k| (l, k))
+        })
+        .expect("a player or planeswalker target");
+    let mut w = World::new(RealBook::of(&with_lands(&pool, &[card, creature])).unwrap());
+    let spec = specs(w.book.row(1).unwrap())[k];
+    let c = w.put(1, 2, zone::battlefield(4));
+    let armed = gx_alloc::check::arm();
+    assert!(legal_for(&mut w, &spec, 1, 0), "a player");
+    assert!(!legal_for(&mut w, &spec, c.to_u32(), 0), "not a creature");
     assert_eq!(armed.disarm(), 0);
 }

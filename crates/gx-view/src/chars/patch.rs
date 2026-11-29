@@ -51,7 +51,7 @@ pub(super) fn diff(a: &ChEntry, b: &ChEntry) -> u16 {
         ),
         (
             field(sa, sig::KEYWORDS, 48) != field(sb, sig::KEYWORDS, 48)
-                || a.flags != b.flags
+                || (a.flags ^ b.flags) & !super::ch_flag::SUBTYPES != 0
                 || a.protection != b.protection,
             cf::CHARS_ABILITIES,
         ),
@@ -65,6 +65,10 @@ pub(super) fn diff(a: &ChEntry, b: &ChEntry) -> u16 {
             cf::CHARS_NAME,
         ),
         (a.copy != b.copy, cf::CHARS_COPY),
+        (
+            a.subtypes != b.subtypes || (a.flags ^ b.flags) & super::ch_flag::SUBTYPES != 0,
+            cf::CHARS_SUBTYPES,
+        ),
     ];
     for (d, bit) in fields {
         if d {

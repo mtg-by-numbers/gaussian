@@ -248,7 +248,7 @@ fn with_lands<'a>(pool: &'a [Lowered], cards: &[&'a Lowered]) -> Vec<&'a Lowered
 }
 
 fn compiled(l: &Lowered) -> Option<Row> {
-    gx_compile::layout::compile(&l.card).ok()
+    gx_compile::layout::compile(&l.card, &gx_compile::filter::Subtypes::default()).ok()
 }
 
 fn spell_of(c: &Card) -> Option<&gx_front::ir::effect::Body> {
