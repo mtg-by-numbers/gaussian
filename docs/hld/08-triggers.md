@@ -167,6 +167,35 @@ closes ([10](10-combat.md)): exalted on `DeclareAttacker` with an attacks-alone
 batch test, frenzy on `Act{BlockersDeclared}`; an event with the `entered` flag
 (508.4, 509.4) never matches an "attacks" or "blocks" entry.
 
+**Compiled triggered abilities** (decision of 2026-11-29). A triggered
+ability compiled from card text is a program row
+(`gx_prog::spell::Trigger`, served by `Program::trigger` and
+`Program::trigger_by_routine`): its event (`On`: enters, dies, leaves,
+leaves to exile or hand, to a graveyard from anywhere, a step's
+beginning, attacks, blocks, becomes tapped, cast, draw, gain or lose
+life), a player relation (any, you, an opponent), an object relation
+(any, the source itself, another object) and a compiled filter on the
+event's object, and its effect routine. The build maps `On` to the
+bucket key: the zone changes to `ZoneMove` and their classes ("leaves the
+battlefield" is `Die` and every `Leave*` class), the rest to `StepBegin`
+with the step id, `DeclareAttacker`, `DeclareBlocker`, `Tap`, `PushSpell`,
+`Draw`, `GainLife` and `LoseLife`. A zone change out of the battlefield
+sets the look-back flag (CR 603.10a), so a "dies" trigger reads the
+pre-batch `chars`; an "enters" trigger is matched in phase 4 against the
+object on the battlefield (CR 603.6a). The entry's `ability` is the
+trigger's effect routine (below `0x8000`, whose bit names a delayed or
+reflexive record), its subject-filter word carries the `PROGRAM` bit, and
+the observe step tests a program entry with the row: a player event's
+seat against the player relation, else the object relation, the object's
+controller and the compiled filter on its `chars`. The stack object names
+the routine, so the `Resolve` frame runs it like an activated ability's.
+`Program::has_triggers` is a flag the program keeps: a game whose program
+has no triggered ability never asks for a row in the rebuild or the quiet
+test. Not yet compiled: triggers with targets (placement poses no target
+choice yet, CR 603.3d), intervening "if" conditions, "only once each
+turn" limits, triggered mana abilities, and the event's object or amount
+as a value in the effect.
+
 ### Algorithms
 
 **Observe** (in `act`: phase 2 before the batch's first emit, phase 4 after its last):

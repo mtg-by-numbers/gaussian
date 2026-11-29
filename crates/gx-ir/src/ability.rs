@@ -1,8 +1,8 @@
 //! `gx-ir::ability`: the typed IR: abilities (CR 113).
 //!
 //! The ability kinds lowered so far: keywords (CR 702), a spell's ability
-//! (CR 113.3a), and activated abilities with their costs (CR 113.3b,
-//! 602.1). A land's intrinsic mana ability (CR 305.6) is an ordinary
+//! (CR 113.3a), activated abilities with their costs (CR 113.3b, 602.1),
+//! and triggered abilities with their trigger events (CR 113.3c, 603.1). A land's intrinsic mana ability (CR 305.6) is an ordinary
 //! activated ability here. A presentation label (an ability word, CR
 //! 207.2c) has no rules meaning and is not kept.
 //!
@@ -10,7 +10,71 @@
 
 use crate::cost::Cost;
 use crate::effect::Body;
+use crate::filter::{Filter, PlayerSet, Zone};
 use crate::keyword::Keyword;
+
+/// A step or main phase whose beginning a trigger waits for (CR 500.1,
+/// 503.1, 513.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Step {
+    /// The upkeep step (CR 503).
+    Upkeep,
+    /// The draw step (CR 504).
+    Draw,
+    /// The precombat main phase (CR 505).
+    PrecombatMain,
+    /// The beginning of combat step (CR 507).
+    BeginCombat,
+    /// The postcombat main phase (CR 505).
+    PostcombatMain,
+    /// The end step (CR 513).
+    End,
+}
+
+/// The event a triggered ability waits for (CR 603.1, 603.2). Object
+/// filters may hold `SameObject(Source)` ("this") or its negation
+/// ("another").
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TriggerEvent {
+    /// An object moves from zone `from` (any when None) to `to` (CR 603.6a,
+    /// 603.6c, 700.4).
+    ZoneChange {
+        /// The zone it leaves, or any.
+        from: Option<Zone>,
+        /// The zone it enters.
+        to: Zone,
+        /// What the object must be.
+        objects: Filter,
+    },
+    /// A permanent leaves the battlefield for any zone (CR 603.6c).
+    Leaves(Filter),
+    /// A step or phase begins, for the players of a set (CR 500.1).
+    Step {
+        /// The step.
+        step: Step,
+        /// Whose step.
+        players: PlayerSet,
+    },
+    /// A creature is declared as an attacker (CR 508.1).
+    Attacks(Filter),
+    /// A creature is declared as a blocker (CR 509.1).
+    Blocks(Filter),
+    /// A permanent becomes tapped (CR 701.26a).
+    BecomesTapped(Filter),
+    /// A player of a set casts a spell (CR 601.2).
+    Cast {
+        /// Who casts it.
+        players: PlayerSet,
+        /// What the spell must be.
+        spells: Filter,
+    },
+    /// A player of a set draws a card (CR 121.1).
+    Draws(PlayerSet),
+    /// A player of a set gains life (CR 119.3).
+    GainsLife(PlayerSet),
+    /// A player of a set loses life (CR 119.3).
+    LosesLife(PlayerSet),
+}
 
 /// Timing limits of an activated ability (CR 602.5).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -34,6 +98,13 @@ pub enum Ability {
         cost: Cost,
         /// Its limits (CR 602.5).
         limits: Limits,
+        /// Its targets and effects.
+        body: Body,
+    },
+    /// A triggered ability (CR 603.1): its event, then its effect.
+    Triggered {
+        /// The event it waits for.
+        event: TriggerEvent,
         /// Its targets and effects.
         body: Body,
     },

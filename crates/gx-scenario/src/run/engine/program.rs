@@ -9,10 +9,12 @@
 //! armed engine never allocates through the program.
 
 use super::mutant::Mutation;
-use crate::dsl::{Activated, Def, TargetKind, Where};
+use crate::dsl::{Activated, Def, TargetKind, Triggered, Where};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, GENERIC, Pips, SNOW, Spell, Target, Timing, mana_bit};
+use gx_prog::spell::{
+    Ability, GENERIC, On, Pips, SNOW, Spell, Target, Timing, Trigger, mana_bit, seat, this,
+};
 use gx_view::ce::part::{Face, Part, Program, Static, zone_bit};
 use std::collections::BTreeMap;
 
@@ -37,6 +39,46 @@ struct Row {
     abilities: Vec<AbilityRow>,
     /// The routine's `regs` byte (02 "Set registers").
     regs: u8,
+    /// Triggered abilities (CR 603.1).
+    triggers: Vec<TriggerRow>,
+}
+
+/// One triggered ability of a row: event, player relation, object
+/// relation and routine, as `gx-compile::layout::TriggerRow`.
+struct TriggerRow {
+    on: On,
+    seat: u8,
+    this: u8,
+    ops: Vec<Op>,
+}
+
+/// Routine ids of triggered abilities: `TRIGGER_ROUTINES + row * 8 + i`,
+/// above every activated ability's.
+const TRIGGER_ROUTINES: u16 = 0x600;
+
+/// A `triggered` ability's row; under `TriggerSourceIgnored` its "this"
+/// test is dropped (CR 603.6a broken).
+fn trigger_row(t: &Triggered, mutation: Mutation) -> Result<TriggerRow, String> {
+    let (on, seat) = match t.on.as_str() {
+        "enters" => (On::Enter, seat::ANY),
+        "dies" => (On::Die, seat::ANY),
+        "upkeep" => (On::Step(1), seat::YOU),
+        "end" => (On::Step(10), seat::YOU),
+        "gain-life" => (On::GainLife, seat::YOU),
+        "draw" => (On::Draw, seat::YOU),
+        w => return Err(format!("triggered {w:?}")),
+    };
+    let this = if mutation == Mutation::TriggerSourceIgnored {
+        this::ANY
+    } else {
+        t.this
+    };
+    Ok(TriggerRow {
+        on,
+        seat,
+        this,
+        ops: routine(Some(&t.does))?,
+    })
 }
 
 /// One activated ability of a row (CR 602.1).
@@ -334,7 +376,16 @@ impl ScenarioProgram {
             .map(|(i, &k)| filtered(target(k), d, i, mutation))
             .collect();
         attach_face(&mut face, d, &targets, mutation);
+        if d.triggered.len() > ABILITIES {
+            return Err(format!("at most {ABILITIES} triggered abilities"));
+        }
+        let triggers = d
+            .triggered
+            .iter()
+            .map(|t| trigger_row(t, mutation))
+            .collect::<Result<_, _>>()?;
         Ok(Row {
+            triggers,
             face,
             timing: if d.types & INSTANT != 0 || mutation == Mutation::SorceryAnyTime {
                 Timing::Instant
@@ -400,6 +451,23 @@ impl ScenarioProgram {
         })
     }
 
+    fn trigger_row(&self, row: usize, i: usize) -> Option<Trigger<'_>> {
+        let t = self.rows.get(row)?.triggers.get(i)?;
+        let routine = TRIGGER_ROUTINES + u16::try_from(row * ABILITIES + i).ok()?;
+        Some(Trigger {
+            on: t.on,
+            seat: t.seat,
+            this: t.this,
+            filter: gx_prog::filter::Filter::ANY,
+            effect: Spell {
+                ops: &t.ops,
+                regs: 1,
+                routine,
+                ..Spell::EMPTY
+            },
+        })
+    }
+
     fn ability_row(&self, row: usize, i: usize) -> Option<Ability<'_>> {
         let a = self.rows.get(row)?.abilities.get(i)?;
         let routine = ABILITY_ROUTINES + u16::try_from(row * ABILITIES + i).ok()?;
@@ -441,7 +509,19 @@ impl Program for ScenarioProgram {
     }
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
         let k = usize::from(routine.checked_sub(ABILITY_ROUTINES)?);
-        self.ability_row(k / ABILITIES, k % ABILITIES)
+        (routine < TRIGGER_ROUTINES)
+            .then(|| self.ability_row(k / ABILITIES, k % ABILITIES))
+            .flatten()
+    }
+    fn has_triggers(&self) -> bool {
+        self.rows.iter().any(|r| !r.triggers.is_empty())
+    }
+    fn trigger(&self, card: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
+        self.trigger_row(*self.bound.get(&card)?, usize::from(i))
+    }
+    fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
+        let k = usize::from(routine.checked_sub(TRIGGER_ROUTINES)?);
+        self.trigger_row(k / ABILITIES, k % ABILITIES)
     }
 }
 

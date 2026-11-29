@@ -12,10 +12,12 @@
 //! Sources: every battlefield slot whose definition carries triggered
 //! abilities (a phased-out or face-down one has none, CR 702.26b, 708.2a),
 //! and every used delayed record of the store (CR 603.7; D1: the index is
-//! rebuilt from them). Until `chars` carries abilities, a source's triggered
-//! abilities are read through [`stub`]: hand-built definitions keyed by card
-//! id, as `repl_index::stub` does for replacements. A state entry (CR 603.8)
-//! carries [`flags::STATE`] and no kind: it is live but in no bucket.
+//! rebuilt from them). A source's triggered abilities are its program rows
+//! (`Program::trigger`, compiled from card text; [`program_entry`] maps each
+//! to its bucket key), or for a reserved stub card id the hand-built
+//! definitions of [`stub`], as `repl_index::stub` does for replacements. A
+//! state entry (CR 603.8) carries [`flags::STATE`] and no kind: it is live
+//! but in no bucket.
 //!
 //! A refresh is a full rebuild; subject filters and conditions run at
 //! observe time (gx-core `trigger`). A full index is
@@ -24,6 +26,7 @@
 use crate::derive::{
     self, Buffer, DeriveError, Facts, Program, Pull, Refresh, Source, ViewId, Work,
 };
+use gx_prog::spell::{MAX_TRIGGERS, On, Trigger};
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::event::{EventKind, bucket};
 use gx_state::store::ObjRef;
@@ -91,6 +94,9 @@ pub mod filter {
     pub const SELF: u16 = 8;
     /// The event's seat is the source's controller ("your upkeep", "you gain").
     pub const YOUR_SEAT: u16 = 16;
+    /// A program row: the observe step tests the subject with the program's
+    /// trigger (`Program::trigger_by_routine` of the entry's `ability`).
+    pub const PROGRAM: u16 = 0x8000;
 }
 
 /// Built-in condition routines (CR 603.4 intervening "if", 603.8 states),
@@ -250,6 +256,72 @@ pub mod stub {
     pub fn def(card: u16, ability: u16) -> Option<TrigDef> {
         defs(card).get(ability as usize).copied()
     }
+}
+
+/// The zone-move classes of a program trigger's zone change (03 "Bucket
+/// keys"): "leaves the battlefield" is every class out of it (CR 603.6c).
+const fn zone_classes(on: On) -> u16 {
+    const fn b(c: ZoneClass) -> u16 {
+        1 << c as u16
+    }
+    match on {
+        On::Enter => b(ZoneClass::Enter),
+        On::Die => b(ZoneClass::Die),
+        On::Leave => {
+            b(ZoneClass::Die)
+                | b(ZoneClass::LeaveExile)
+                | b(ZoneClass::LeaveHand)
+                | b(ZoneClass::LeaveLibrary)
+                | b(ZoneClass::LeaveOther)
+        }
+        On::LeaveToExile => b(ZoneClass::LeaveExile),
+        On::LeaveToHand => b(ZoneClass::LeaveHand),
+        On::ToGraveyard => b(ZoneClass::Die) | b(ZoneClass::ToGraveyard),
+        _ => 0,
+    }
+}
+
+/// The entry of program trigger `t` of a source at `source`, and its
+/// zone-move classes: the bucket key of its event (03), [`flags::LOOK_BACK`]
+/// for an event out of the battlefield (CR 603.10a) and [`filter::PROGRAM`]
+/// so the observe step tests the subject with the program's row.
+pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
+    let (kind, qualifier) = match t.on {
+        On::Enter | On::Die | On::Leave | On::LeaveToExile | On::LeaveToHand | On::ToGraveyard => {
+            (EventKind::ZoneMove, 0)
+        }
+        On::Step(s) => (EventKind::StepBegin, s.saturating_add(1)),
+        On::Attacks => (EventKind::DeclareAttacker, 0),
+        On::Blocks => (EventKind::DeclareBlocker, 0),
+        On::Tapped => (EventKind::Tap, 0),
+        On::Cast => (EventKind::PushSpell, 0),
+        On::Draw => (EventKind::Draw, 0),
+        On::GainLife => (EventKind::GainLife, 0),
+        On::LoseLife => (EventKind::LoseLife, 0),
+    };
+    let e = TrigEntry {
+        source,
+        ability: t.effect.routine,
+        subject_filter: filter::PROGRAM,
+        condition: condition::NONE,
+        kind: kind as u8,
+        qualifier,
+        zones: 0,
+        flags: if t.on.looks_back() {
+            flags::LOOK_BACK
+        } else {
+            0
+        },
+        row: NIL,
+    };
+    (e, zone_classes(t.on))
+}
+
+/// Whether card `card` has a triggered ability: a stub's, or a program
+/// row's when the program has any ([`Program::has_triggers`], a flag, so a
+/// program with none pays one call and no row lookup).
+fn has_defs(prog: &dyn Program, card: u16) -> bool {
+    !stub::defs(card).is_empty() || (prog.has_triggers() && prog.trigger(card, 0, 0).is_some())
 }
 
 /// Byte offsets of the parts of a region of E = S/2 entries (08 "Data";
@@ -556,13 +628,13 @@ pub const fn zq_of_row(row: u8) -> u16 {
 /// Whether slot `si` is a source a rebuild would list: on the battlefield,
 /// not phased out or face down, not stripped of its abilities (layer 6),
 /// with at least one triggered ability.
-fn lists(facts: &Facts<'_>, chars: &[u8], si: usize) -> bool {
+fn lists(facts: &Facts<'_>, prog: &dyn Program, chars: &[u8], si: usize) -> bool {
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
     facts.slots.get(si).is_some_and(|slot| {
         slot.zone == zone::battlefield(facts.n)
             && slot.status & hidden == 0
             && crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
-            && !stub::defs(slot.card).is_empty()
+            && has_defs(prog, slot.card)
     })
 }
 
@@ -576,9 +648,9 @@ fn quiet(r: &Refresh<'_, '_, '_>, lay: Layout) -> bool {
     {
         return false;
     }
-    let (buf, ch, f) = (&*r.parts.trig_index, &*r.parts.chars, r.facts);
+    let (buf, ch, f, p) = (&*r.parts.trig_index, &*r.parts.chars, r.facts, r.prog);
     !derive::any_dirty(dr, SLOT_INPUTS, |si| {
-        u16_at(buf, lay.by_object() + 2 * si) != NIL || lists(f, ch, si)
+        u16_at(buf, lay.by_object() + 2 * si) != NIL || lists(f, p, ch, si)
     })
 }
 
@@ -598,7 +670,7 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
 }
 
 fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError> {
-    let facts = r.facts;
+    let (facts, prog) = (r.facts, r.prog);
     let s = facts.slots.len();
     r.parts.trig_index.fill(0);
     // Every per-object head and entry link starts at NIL (0xFFFF: both bytes
@@ -636,6 +708,13 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError>
         .to_u32();
         for (k, def) in stub::defs(slot.card).iter().enumerate() {
             b.add(&entry_of(def, src, k as u16), def.zq, Some(si))?;
+        }
+        if prog.has_triggers() {
+            // Face 0: faces of several-faced cards are 11's (`chars` face).
+            for t in (0..MAX_TRIGGERS).map_while(|k| prog.trigger(slot.card, 0, k)) {
+                let (e, zq) = program_entry(&t, src);
+                b.add(&e, zq, Some(si))?;
+            }
         }
     }
     for (row, rec) in facts.delayed.iter().enumerate() {

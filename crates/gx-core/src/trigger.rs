@@ -30,9 +30,10 @@ use gx_state::store::d01_store_identity_zones::Lki;
 use gx_state::store::d08_triggers::{Delayed, Pending, TrigEntry};
 use gx_state::zone::{self, Cause, ZoneClass, unpack_dest};
 use gx_view::chars;
-use gx_view::derive::{Buffer, DeriveError, PullCx, Source, ViewId};
+use gx_view::derive::{Buffer, DeriveError, Program, PullCx, Source, ViewId};
 use gx_view::trig_index::{self, ABILITY_RECORD, Bits, TrigIndex, condition, filter, flags};
 
+mod program;
 mod resolving;
 pub use resolving::{Resolved, resolve, still_holds};
 
@@ -238,10 +239,15 @@ struct Seen<'a> {
     subject: u32,
 }
 
-/// The object a row names: a `ZoneMove`'s object as it was (phase 2) or the
-/// new object in the same slot (phase 4, CR 400.7); 0 for other kinds.
+/// The object a row names (`a` of a zone move, a tap, an attack or block
+/// declaration or a cast): as it was (phase 2) or the object now in the
+/// same slot (phase 4, CR 400.7: a moved object is a new one); 0 for a
+/// player event.
 fn subject_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, back: bool) -> u32 {
-    if ev.event_kind() != Some(K::ZoneMove) {
+    if !matches!(
+        ev.event_kind(),
+        Some(K::ZoneMove | K::Tap | K::DeclareAttacker | K::DeclareBlocker | K::PushSpell)
+    ) {
         return 0;
     }
     if back {
@@ -261,12 +267,16 @@ fn subject_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, back: bool) -> u32 {
 fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
+    prog: &dyn Program,
     e: &TrigEntry,
     at: &Seen<'_>,
     ctl: u8,
 ) -> bool {
     let ev = at.ev;
     let f = e.subject_filter;
+    if f & filter::PROGRAM != 0 {
+        return program::subject_ok(g, d, prog, e, at, ctl);
+    }
     if f & filter::YOUR_SEAT != 0 && event_seat(g, ev) != ctl {
         return false;
     }
@@ -347,6 +357,7 @@ fn batch_seen<G: EmitStore + ?Sized>(
 fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
+    prog: &dyn Program,
     rows: &[Event],
     batch: u16,
     back: bool,
@@ -367,7 +378,7 @@ fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             if (e.flags & flags::LOOK_BACK != 0) != back {
                 continue;
             }
-            if let Some(ctl) = test_entry(g, d, &idx, &e, &at, batch, out) {
+            if let Some(ctl) = test_entry(g, d, prog, (&idx, &e), &at, batch, out) {
                 out.push(Match {
                     entry: i as u16,
                     row: ri as u16,
@@ -386,8 +397,8 @@ fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
 fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
-    idx: &TrigIndex<'_>,
-    e: &TrigEntry,
+    prog: &dyn Program,
+    (idx, e): (&TrigIndex<'_>, &TrigEntry),
     at: &Seen<'_>,
     batch: u16,
     m: &Matches,
@@ -400,7 +411,7 @@ fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         return None;
     }
     let ctl = controller_of(g, d, e);
-    if !subject_ok(g, d, e, at, ctl) {
+    if !subject_ok(g, d, prog, e, at, ctl) {
         return None;
     }
     let once = e.flags & (flags::BATCH | flags::ONCE) != 0;
@@ -432,7 +443,7 @@ where
     }
     pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
         .map_err(TrigError::Derive)?;
-    collect(g, &*d, rows, batch, true, out)
+    collect(g, &*d, pcx.prog, rows, batch, true, out)
 }
 
 /// Phase 4: pulls the index and `chars` again and emits one `TriggerPend`
@@ -454,7 +465,7 @@ where
     pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
         .map_err(TrigError::Derive)?;
     m.n = 0;
-    collect(g, &*d, rows, batch, false, m)?;
+    collect(g, &*d, pcx.prog, rows, batch, false, m)?;
     pend::<J, L, G>(g, d, log, rows, batch, m)
 }
 

@@ -261,6 +261,23 @@ through and not kept. What the engine cannot run yet refuses the card with an
 `crates/gx-compile/tests/census.rs` counts them and pins the lowered and
 compiled counts in `census.counts`, which may only rise.
 
+**Triggered abilities** (decision of 2026-11-29). The IR's
+`Ability::Triggered` holds a `TriggerEvent` (a zone change with optional
+from-zone, to-zone and object filter; leaves the battlefield; a step's
+beginning for a player set; attacks, blocks, becomes tapped; cast for a
+player set with a spell filter; draws, gains life, loses life for a
+player set) and a `Body`. "Enters under your control" lowers to a zone
+change onto the battlefield whose filter names the controller. An
+intervening "if" or a per-turn limit refuses by shape for now.
+`gx-compile::layout::trigger_row` splits "this" (`SameObject(Source)`)
+and "another" (its negation) off the top of the object filter into the
+row's object relation, compiles the rest at `Site::Other`, maps the
+player set to a relation (you, an opponent, any) and compiles the body as
+a routine. A trigger with targets refuses `engine:trigger targets`, a
+triggered mana ability `engine:triggered mana ability`, a zone change the
+engine does not bucket `engine:zone change trigger`. How the engine reads
+the row is 08's "Compiled triggered abilities".
+
 **Routine compile** (`gx-compile::routine`): each IR instruction lowers to a
 fixed op pattern. Cost is linear in IR nodes; no op runs at compile time.
 

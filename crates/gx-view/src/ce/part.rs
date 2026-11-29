@@ -317,6 +317,24 @@ pub trait Program {
         let _ = routine;
         None
     }
+    /// Whether any card of the program has a triggered ability: a flag the
+    /// program keeps, so a game with none never asks [`trigger`](Self::trigger)
+    /// per slot (`trig_index`'s rebuild and quiet test). False by default.
+    fn has_triggers(&self) -> bool {
+        false
+    }
+    /// Triggered ability `i` of face `face` of card `card`, in printed
+    /// order (08; `trig_index` and the observe step). None by default.
+    fn trigger(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Trigger<'_>> {
+        let _ = (card, face, i);
+        None
+    }
+    /// The triggered ability whose effect routine is `routine` (the pending
+    /// row's and stack object's `ability`). None by default.
+    fn trigger_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Trigger<'_>> {
+        let _ = routine;
+        None
+    }
 }
 
 /// A borrowed program reads as the program, so callers may hold a
@@ -345,6 +363,15 @@ impl<T: Program + ?Sized> Program for &T {
     }
     fn ability_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Ability<'_>> {
         (**self).ability_by_routine(routine)
+    }
+    fn has_triggers(&self) -> bool {
+        (**self).has_triggers()
+    }
+    fn trigger(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Trigger<'_>> {
+        (**self).trigger(card, face, i)
+    }
+    fn trigger_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Trigger<'_>> {
+        (**self).trigger_by_routine(routine)
     }
 }
 

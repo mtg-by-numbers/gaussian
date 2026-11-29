@@ -115,6 +115,9 @@ pub enum Mutation {
     /// A target filter's residual atoms are dropped: "with power 2 or less"
     /// holds for any power (CR 115.1).
     FilterResidualIgnored,
+    /// A compiled trigger's "this" test is dropped: "when this creature
+    /// enters" triggers on any object's move (CR 603.6a).
+    TriggerSourceIgnored,
     /// A resolved spell goes to exile, not its owner's graveyard (CR 608.2n).
     SpellExiled,
     /// No ability is a mana ability: the 605.1a bit reads clear, so none
@@ -299,7 +302,7 @@ pub enum Mutation {
 
 impl Mutation {
     /// Every wrong engine, with the CR ids whose scenarios must fail on it.
-    pub const ALL: [(Mutation, &'static [&'static str]); 113] = [
+    pub const ALL: [(Mutation, &'static [&'static str]); 114] = [
         (Mutation::LifeUnchanged, &["119.3"]),
         (Mutation::SetLifeSilent, &["119.5"]),
         (Mutation::DrawFromBottom, &["121.1"]),
@@ -335,6 +338,7 @@ impl Mutation {
         (Mutation::TargetIgnored, &["601.2c"]),
         (Mutation::FilterPatchIgnored, &["109.5"]),
         (Mutation::FilterResidualIgnored, &["115.1"]),
+        (Mutation::TriggerSourceIgnored, &["603.6a"]),
         (Mutation::SpellExiled, &["608.2n"]),
         (Mutation::ManaBitIgnored, &["605.3a", "601.2g"]),
         (Mutation::AbilityWithoutStack, &["605.1a", "602.2a"]),
