@@ -11,9 +11,9 @@
 //! checked slice.
 //!
 //! The canonical order hook: the encoder writes the slot array in the order an
-//! [`ObjectOrder`] gives, CIx 0 first. Until `canon` (#94) builds that order,
-//! [`SlotOrder`] is the identity. The decoder puts CIx k in slot k, as 12's
-//! import does ("allocate slots in CIx order").
+//! [`ObjectOrder`] gives, CIx 0 first: the identity ([`SlotOrder`]) or the
+//! order `canon` returns with the store it rewrote. The decoder puts CIx k in
+//! slot k, as 12's import does ("allocate slots in CIx order").
 
 use crate::schema::d12_state_blob::BlobHeader;
 use crate::schema::{self, CR_EDITION, LEVEL_L0, LEVEL_L1, MAGIC, Section, Wire};
@@ -207,20 +207,29 @@ impl<'a> Reader<'a> {
 
 /// The hook `canon` (#94) fills: which slot carries each canonical index.
 ///
-/// Only the identity is accepted until `canon` exists (F33): a slot array
-/// written in another order would leave every stored object reference (the
-/// `ObjRef`s in pending rows, shields, effects, combat, targets; the slot
-/// indexes in attachments, zone orders and counter cells; the undo records'
-/// slot targets) naming the old slot, so the blob would describe another
-/// game. `canon` brings the order and the rewrite of every reference
-/// together (12 "Algorithms", step 6); until then [`Ordered`] refuses any
-/// CIx whose slot is not itself, with [`CodecError::Order`].
+/// A slot array written in another order than the identity would leave
+/// every stored object reference (the `ObjRef`s in pending rows, shields,
+/// effects, combat, targets; the slot indexes in attachments, zone orders
+/// and counter cells) naming the old slot, so the blob would describe
+/// another game (F33). The encoder therefore accepts a permutation only from
+/// an order that answers [`rewritten`](Self::rewritten) for the very slot
+/// array it encodes: [`Canonical`](crate::canon::Canonical), which `canon`
+/// returns together with a copy of the store whose references it rewrote
+/// (12 "Algorithms", step 6). Any other order must be the identity, or
+/// [`Ordered`] refuses it with [`CodecError::Order`].
 pub trait ObjectOrder {
     /// The slot whose object has canonical index `cix`.
     fn slot(&self, cix: usize) -> Option<usize>;
+
+    /// Whether every reference in the store whose slot array starts at
+    /// `slots` already names CIx in this order. Only `canon`'s order says yes.
+    fn rewritten(&self, slots: *const ()) -> bool {
+        let _ = slots;
+        false
+    }
 }
 
-/// The identity order (CIx = slot), until `canon` exists.
+/// The identity order (CIx = slot).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SlotOrder;
 
@@ -259,12 +268,13 @@ pub struct Ordered<'a, T, const K: usize, O>(pub &'a [T; K], pub &'a O);
 
 impl<T: Wire, const K: usize, O: ObjectOrder> Put for Ordered<'_, T, K, O> {
     fn put_dyn(&self, w: &mut Writer<'_>) -> Result<(), CodecError> {
+        // A permutation only with the rewrite of every reference (F33).
+        let rewritten = self.1.rewritten(self.0.as_ptr().cast());
         (0..K).try_for_each(|cix| {
-            // Identity only until `canon` rewrites references (F33).
             let slot = self
                 .1
                 .slot(cix)
-                .filter(|&s| s == cix)
+                .filter(|&s| s == cix || rewritten)
                 .ok_or(CodecError::Order { cix })?;
             <[T]>::get(self.0, slot)
                 .ok_or(CodecError::Order { cix })?
