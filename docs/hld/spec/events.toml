@@ -287,7 +287,7 @@ names = "500.4"
 ordinal = 29
 name = "PushSpell"
 group = "stack"
-writes = ["MOVE"]
+writes = ["MOVE", "PENDING"]
 payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "b", width = 32, means = "routine" }, { operand = "c", width = 24, means = "the face cast (low 8) and cast-as mode (bits 8 to 15): 601.2a, 709.3, 712.8a, 716.3" }, { operand = "seat", width = 4, means = "controller, none for the owner" }]
 names = "cast (601.2a), with the face chosen (709.3, 712.8b, 716.3)"
 
@@ -304,7 +304,7 @@ ordinal = 31
 name = "PopStack"
 group = "stack"
 writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "PENDING", "KNOWN", "CONTROLLER", "TIMESTAMP", "CONTROL", "LKI"]
-payload = [{ operand = "a", width = 32, means = "ability obj" }, { operand = "cause", width = 8, means = "resolved or countered" }]
+payload = [{ operand = "a", width = 32, means = "ability obj" }, { operand = "cause", width = 8, means = "resolved, countered, or `Cease` when its controller left the game (800.4a)" }]
 names = "an ability leaves the stack; a spell leaves by `ZoneMove`"
 
 [[kind]]
@@ -671,9 +671,9 @@ names = "510.4: the first-strike snapshot (fs_snap) of one combatant row, and th
 ordinal = 76
 name = "CopyStack"
 group = "stack"
-writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "TIMESTAMP", "KNOWN", "CONTROLLER", "CONTROL", "CHARS_BASE"]
+writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "TIMESTAMP", "KNOWN", "CONTROLLER", "CONTROL", "CHARS_BASE", "LKI"]
 payload = [{ operand = "a", width = 32, means = "new obj (a free slot)" }, { operand = "b", width = 32, means = "the copied stack object" }, { operand = "seat", width = 4, means = "the copy's controller and owner" }]
-names = "copy a spell or ability on the stack (707.10, 707.10b): the copy keeps the original's card, face, cast-as mode, X, modes and targets; not cast (707.10)"
+names = "copy a spell or ability on the stack (707.10, 707.10b): the copy keeps the original's card, face, cast-as mode, X, modes and targets; not cast (707.10); a copied triggered ability takes its own reference to each LKI row it names (D17)"
 
 [[kind]]
 ordinal = 80

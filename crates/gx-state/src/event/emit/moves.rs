@@ -330,6 +330,12 @@ impl<B: MarkOps> Regions<'_, B> {
     /// routine `b` is the spell's `stack_ability` (a u16 routine id), and a
     /// `seat` other than none is its controller, the caster, who need not be
     /// its owner (601.2a: a player casting another's card from exile).
+    ///
+    /// As every zone move (CR 400.7), the move carries the card's faces (a
+    /// card cast from its adventure in exile leaves it, 715.4: its owner's
+    /// `adventures` count drops) and frees the trigger records naming the
+    /// card (B-F24). The face carry returns at once off the stack, the
+    /// battlefield and exile; the sweep is the one a `ZoneMove` pays.
     pub(super) fn fold_push_spell(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::PushSpell;
         let si = self.live(ev.a)?;
@@ -339,9 +345,17 @@ impl<B: MarkOps> Regions<'_, B> {
             _ => Some(self.seat(ev, k)? as u8),
         };
         let from = self.slots[si].zone;
-        let plan = self.plan_move(si as u16, from, zone::stack(self.n), Pos::Top)?;
+        let stack = zone::stack(self.n);
+        let plan = self.plan_move(si as u16, from, stack, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
+        // Not a resolution: `face_carry_of` reads only `Resolve` (there is
+        // no cast cause), so `Effect` stands for the cast.
+        let carry = self.face_carry(si, (from, stack, Cause::Effect), ev.batch)?;
+        let stale = Some(super::triggers::Sweep::Stale(ev.a));
+        let swept = self.marks_sweep_save(stale, ev.batch)?;
         let r = self.parts().push_spell(si as u16)?;
+        self.marks_sweep_put(swept);
+        self.face_carry_put(si, carry);
         let sl = &mut self.slots[si];
         sl.stack_ability = routine;
         // CR 601.2a, 709.3, 712.8a, 716.3: the face cast and its cast-as mode.
@@ -397,13 +411,14 @@ impl<B: MarkOps> Regions<'_, B> {
         ))
     }
 
-    /// `PopStack` (CR 608.2n, 701.6): ability object `a` leaves the stack
-    /// and ceases to exist; `cause` is `Resolve` or `Counter`. A spell leaves
-    /// by `ZoneMove`.
+    /// `PopStack` (CR 608.2n, 701.6, 800.4a): ability object `a` leaves the
+    /// stack and ceases to exist; `cause` is `Resolve`, `Counter` or `Cease`
+    /// (its controller left the game, B-F13), each releasing what the
+    /// object holds. A spell leaves by `ZoneMove`.
     pub(super) fn fold_pop_stack(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::PopStack;
         let cause = Cause::from_u8(ev.cause).ok_or(EmitError::BadOperand(k))?;
-        if !matches!(cause, Cause::Resolve | Cause::Counter) {
+        if !matches!(cause, Cause::Resolve | Cause::Counter | Cause::Cease) {
             return Err(EmitError::BadOperand(k));
         }
         let si = self.live(ev.a)?;

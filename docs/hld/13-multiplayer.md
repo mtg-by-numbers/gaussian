@@ -163,15 +163,19 @@ apnap(start, left, N) -> u8 iterator:
 
 ```text
 leave(mask):
-  if a leaver's cast or activation is open: rollback to its mark   # 601.2, 602.2
+  if any seat's cast or activation is open: rollback to its mark   # 601.2, 602.2
   batch_open()
   emit SeatLeaves{mask}                          # SEAT_STATUS
   for o in objects where owner in mask:          # any zone, stack included
       emit ZoneMove{o, cause Cease}              # MOVE: slot freed, incarnation bump
   for e in ce where e grants control to a seat in mask:
       emit CeEnd{e}                              # CE
-  for o in objects where controller in mask:     # owned by someone else
+  if a CeEnd or a cease above, and a seat in mask controls another's object:
+      batch_close(); batch_open()                # 800.4a "then": chars read again
+  for o in objects where controller in mask:     # layer 2, owned by someone else
       emit ZoneMove{o, Exile, cause Leave}       # MOVE
+  for a in abilities on the stack where controller in mask:
+      emit PopStack{a, cause Cease}              # releases its LKI rows (D17)
   for p in pending where controller in mask:
       emit TriggerPut{p, cause drop}             # PENDING (800.4d)
   for d in delayed where controller in mask:
@@ -179,23 +183,33 @@ leave(mask):
   for s in shields tied to mask:
       emit ShieldEnd{s}                          # 615.1
   batch_close()
-  if a pending decision's answerer is in mask:
+  if a decision is pending:
       emit ChoiceMade{code WITHDRAWN}            # CONTROL: the frame runs again
+      retire the cached legal list
 ```
 
 `leave` does not touch the turn: a departed active player's turn going on
 without them (800.4j) is handled by the turn and step code, not by this
 procedure.
 
-A concession can come while a decision is pending (CR 104.3a). A pending
-decision whose answerer left is withdrawn (`ChoiceMade` with code
+A concession can come while a decision is pending (CR 104.3a). After a
+departure every pending decision is withdrawn, whoever answers it (`ChoiceMade` with code
 `WITHDRAWN`, `u32::MAX`, no action of any legal list) and its posing frame
 runs again, reading who is still in the game. No frame takes a default
 answer for the left seat: each re-reads the store, where the departure has
 already removed what the seat owned or controlled (800.4a, 800.4d). A cast or
 an activation is the one exception: it is rolled back to its mark before the
 departure batch, so no later rollback can undo the departure, and the card
-then ceases from the zone it came from.
+then ceases from the zone it came from. That holds for any seat's open cast
+or activation, not only the leaver's: the departure can make another seat's
+payment or target check fail.
+
+A permanent a leaver controls by a control effect that ends with it goes
+back (800.4a's "then", 613.1b): when the departure ends a control effect or
+ceases a leaver's object while a leaver controls another's object, the
+first batch stops after the `CeEnd` rows, holding one own-zone card back,
+and the next batch (found from that card, as a split departure's) reads the
+layer-2 controller again and exiles only what a leaver still controls.
 
 <details>
 <summary>Full numbers: what a withdrawn decision does, per kind (8 rows)</summary>
@@ -203,10 +217,10 @@ then ceases from the zone it came from.
 | Decision (posing frame) | Answerer left | Rule |
 |---|---|---|
 | priority (`Priority`) | withdrawn; the departure step updates `live`, the pass counter and clears the loop-done flag in one `FrameSet`, so 117.5's loop runs before the next live seat gets priority | 104.3a, 117.5 |
-| a cast's or activation's choice (`Cast`, `Activate`) | the frame is rolled back first; then priority is withdrawn as above | 601.2, 602.2, 800.4a |
+| a cast's or activation's choice (`Cast`, `Activate`) | any seat's frame is rolled back to its mark first; the frame beneath (`Priority` or `Resolve`) runs again with no decision pending | 601.2, 602.2, 800.4a |
 | a choice of a `Choose` frame | withdrawn; the frame skips the left seat (its APNAP turn passes), delivering the picks of the seats still in | 101.4, 800.4a |
 | the legend or commander choice (`Sba`) | withdrawn; the pass re-finds its choices, without the left seat's objects, and its propose stage skips every candidate slot that ceased (or that the departure exiled from the battlefield) since the gather | 704.5j, 903.9a |
-| which replacement applies (`Replace`) | withdrawn; the row it chose for (the leaver's event) is dropped, the entry numbers the frame held are stale (the leaver's objects left the index), so phase 1 runs again from that row and the next choice goes to its live decider, else the batch finishes | 616.1, 800.4a, 800.4h |
+| which replacement applies (`Replace`) | withdrawn; the top frame is rebuilt: a row drops when its affected object ceased or its affected seat left (a left active seat's `TurnBegin` or `StepBegin` stays, 800.4j); every other row is kept, its applied set moved to the new entry numbers by (source, shield, place) keys read before the departure (614.5), and phase 1 runs again from the cursor with the decider found again | 614.5, 616.1, 800.4a, 800.4h, 800.4j |
 | trigger order, a trigger's target (`TriggerOrder`) | withdrawn; the left seat's rows are dropped, and a target stage goes back to ordering (its ability ceased) | 603.3b, 800.4d |
 | declare attackers or blockers | withdrawn; nothing of the left seat's is left to declare, so the frame moves on | 508.1, 509.1, 800.4a |
 | keep or mulligan (`Game`) | withdrawn; the next live seat decides | 103.5, 800.4a |
@@ -215,8 +229,11 @@ then ceases from the zone it came from.
 
 Cost: on a departure only, one decision read and at most one `ChoiceMade`;
 the cast rollback check reads the open-mark byte and walks the control stack
-only while a mark is open. The `Replace` frame's pose pays one live-mask
-test.
+only while a mark is open; when a `Replace` choice is open, one index read of
+its applied entries before the batch and one key match after. The `Replace`
+frame's pose pays one live-mask test. A departure in which a leaver controls
+another's object pays one more slot pass and, when a control effect ends,
+one more batch.
 
 **Split departure** (CR 800.4a; decided by the lead for the late
 four-seat game). When one batch's staged rows (S/2, 320 at four seats) cannot
@@ -239,7 +256,9 @@ that card waits for the batch that holds the tail, so the tail is never
 dropped. A departure whose tail cannot fit a batch beside one card, or that
 must split with no own-zone card to hold back, is a counted capacity stall.
 An ability on the stack has no owner (CR 113.8): the leavers' abilities cease
-to exist with the controlled objects, and other seats' abilities stay.
+to exist with the controlled objects, by `PopStack` with cause `Cease`, which
+releases their LKI rows and state-trigger marks (D17), and other seats'
+abilities stay.
 
 ```text
 leave_rest():

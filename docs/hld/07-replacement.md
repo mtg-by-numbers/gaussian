@@ -172,7 +172,11 @@ A refresh, full or incremental, must produce this numbering;
 `gx-core::replace::numbering_ok` checks it, and the frame refuses an answer
 (nothing written) when it fails. Keying by source ObjRef and definition index
 instead was not chosen: an ObjRef does not fit the 24-bit action operand, and
-every set would become a variable-length list.
+every set would become a variable-length list. A departure renumbers the
+entries under an open frame ([13](13-multiplayer.md#algorithms), CR 800.4a):
+its rebuild translates the frame's applied sets transiently, by (source,
+shield, place among the source's entries) keys read before the departure
+batch, so no entry applies twice (614.5); the frame still stores numbers.
 
 `repl_index` lives in `derived` and is rebuilt from the store and the program.
 Every width scales with the seat count S: there are E = S/4 entries, and
