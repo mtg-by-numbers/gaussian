@@ -677,6 +677,36 @@ banned or not legal in its row's field (CR 100.2a). A game's program is linked
 from its deck lists (`gx-bench::real_cmdr::link`: the pool loaded once, the
 lists' cards compiled per game, at most 1,023 cards).
 
+```mermaid
+flowchart LR
+  L[("deck list<br/>by name")] --> R["resolve<br/>names.rs"]
+  R --> C["check and report<br/>playable.rs"]
+  C -->|every card compiles| K["link<br/>link.rs"]
+  K --> P["play<br/>four seats"]
+  C -->|blocked| W[("reasons ranked<br/>work list")]:::key
+```
+
+**Deck lists by name** (`gx-bench --decks <list>... [--play N] [--json <path>]`):
+a list is pasted text, `<count> <name>` per line, a `Commander` header before
+the commanders and `Deck` (or `Main`) before the rest; a sideboard, comments,
+set codes and collector numbers are skipped. `real_cmdr::names` resolves each
+name from the release's faces (exact, case-folded, either face of a two-faced
+card, or `A // B`; a pool card and a whole name win a shared name); a name that
+does not resolve is reported with its three nearest names, never guessed. An
+Oracle-id file beside the list (`<stem>.ids.tsv`) resolves its lines by id.
+`real_cmdr::playable` then reports per deck: size and commanders, unresolved
+names, cards outside the Commander-legal pool, each card's blocking kinds from
+`Pool::reasons`, the link, and the deck check (CR 903.5a size, 903.5b singleton,
+903.5c colour identity) through `Linked::check`. "playable: yes" needs all of
+them. Across many lists it ranks each reason by the decks it alone blocks, the
+decks it touches and the cards it alone blocks, and gives a greedy fix order
+(most further decks, then cards, unblocked per step). `--play N` seats the first
+four lists (fewer repeat), links one program and plays N seeds with the
+Commander policy under the armed allocator: turns, decisions, casts, commander
+casts, winners and how each seat lost, stalls (a failure line each) and census
+families reached. Lists and reports stay outside the repository; the JSON path is
+refused inside it.
+
 <details>
 <summary>Full numbers: card coverage by format, 8 rows</summary>
 

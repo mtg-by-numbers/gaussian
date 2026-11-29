@@ -47,9 +47,9 @@ pub const PROGRAM: &str = "link:program";
 /// verdicts, legality codes, names and Oracle ids.
 pub struct Pool {
     /// Lowered cards in Oracle-id order.
-    lowered: Vec<lower::Lowered>,
+    pub(crate) lowered: Vec<lower::Lowered>,
     /// Oracle id to lowered index.
-    by_id: BTreeMap<String, usize>,
+    pub(crate) by_id: BTreeMap<String, usize>,
     /// Name to lowered index (the first in Oracle-id order).
     by_name: BTreeMap<String, usize>,
     /// Every pool card's front-end refusal kinds, empty when it lowers.

@@ -30,6 +30,8 @@
 
 pub mod link;
 pub mod lists;
+pub mod names;
+pub mod playable;
 mod reach;
 
 pub use reach::{Reach, ReachCounts};
