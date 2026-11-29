@@ -197,6 +197,19 @@ pub trait Program {
     fn statics(&self, card: u16, face: u8) -> &[Static];
     /// Part `part` of routine `routine`, if it is a layer part.
     fn part(&self, routine: u16, part: u8) -> Option<Part>;
+    /// The spell ability of face `face` of card `card` (05; `gx-core`'s
+    /// `Cast` and `Resolve` frames). None by default: a program with no
+    /// spells.
+    fn spell(&self, card: u16, face: u8) -> Option<gx_prog::spell::Spell<'_>> {
+        let _ = (card, face);
+        None
+    }
+    /// The spell whose effect routine is `routine` (the `Resolve` frame
+    /// reads the stack object's routine id). None by default.
+    fn spell_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Spell<'_>> {
+        let _ = routine;
+        None
+    }
 }
 
 /// A borrowed program reads as the program, so callers may hold a
@@ -210,6 +223,12 @@ impl<T: Program + ?Sized> Program for &T {
     }
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         (**self).part(routine, part)
+    }
+    fn spell(&self, card: u16, face: u8) -> Option<gx_prog::spell::Spell<'_>> {
+        (**self).spell(card, face)
+    }
+    fn spell_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Spell<'_>> {
+        (**self).spell_by_routine(routine)
     }
 }
 

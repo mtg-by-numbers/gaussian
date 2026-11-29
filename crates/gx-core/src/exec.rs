@@ -827,7 +827,7 @@ impl<'w> Exec<'w> {
             Opcode::Mill => {
                 // CR 701.17a: the top N cards, one batch; fewer when the library is short (701.17b).
                 let s = Self::seat(g, get!(a), pc, op)?;
-                let count = get!(b) as usize;
+                let count = amount(get!(b)) as usize; // CR 107.1b: a negative count mills nothing (F18)
                 let mut i = 0;
                 while i < count {
                     let obj = {
@@ -908,7 +908,8 @@ impl<'w> Exec<'w> {
             Opcode::AddCounters | Opcode::RemoveCounters => {
                 let o = get!(a);
                 let id = Self::imm(b);
-                let count = get!(c);
+                // CR 107.1b: a negative count does nothing (REVIEW-main F18).
+                let count = amount(get!(c));
                 if id == 0 || id > 0xff || count > 0xFFFF {
                     return Err(bad);
                 }

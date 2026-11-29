@@ -181,6 +181,17 @@ fn resolve_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = f.at as usize;
     cx.set(at + PASSES, 1, 0)?;
     cx.set(at + FLAGS, 1, 0)?;
+    let k = {
+        let ability =
+            cx.g.regions()
+                .slots
+                .get(top.slot as usize)
+                .map(|s| s.stack_ability);
+        let prog = cx.env.derive.prog;
+        ability
+            .and_then(|r| prog.spell_by_routine(r))
+            .map_or(0, |s| usize::from(s.regs >> 4))
+    };
     let mut body = [0u8; FrameResolve::SIZE - H];
     let o = offset_of!(FrameResolve, obj) - H;
     if let Some(b) = body.get_mut(o..o + 4) {
@@ -189,7 +200,15 @@ fn resolve_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if let Some(b) = body.get_mut(offset_of!(FrameResolve, ctl) - H) {
         *b = ctl;
     }
-    cx.push(FrameKind::Resolve, 0, &body)?;
+    // The set tail is zeroed by the push (body shorter than the frame).
+    let s = cx.g.regions().slots.len();
+    cx.push_sized(
+        FrameKind::Resolve,
+        super::frame_size(FrameKind::Resolve, s, k),
+        0,
+        0,
+        &body,
+    )?;
     Ok(())
 }
 
@@ -288,6 +307,10 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     d: Decision,
     action: u32,
 ) -> Result<(), StepError> {
+    if class_of(action) == class::CAST {
+        // CR 601.2: the Cast frame takes over; priority returns at 601.2i.
+        return super::cast::begin(cx, d.seat, crate::legal::arg_of(action) as u16);
+    }
     if class_of(action) != class::PASS {
         return Err(StepError::OutOfRange);
     }
@@ -310,12 +333,14 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// is always entry 0 (CR 117.3d). Casting, activating and special actions
 /// come with `cast_cand` (05).
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    _cx: &mut Ctx<'_, '_, J, L, G, C>,
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     _f: FrameRef,
     kind: DecisionKind,
     sink: &mut Sink,
 ) {
     if kind == DecisionKind::Priority {
         sink.push(code(class::PASS, 0));
+        let h = holder(cx.g);
+        super::cast::list(cx, h, sink);
     }
 }

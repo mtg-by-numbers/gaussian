@@ -20,7 +20,7 @@ reserved_from = 96
 MOVE = ["ZONE", "INCARNATION", "ORDER", "LKI", "TIMESTAMP", "CONTROLLER", "CONTROL_SINCE", "KNOWN", "TAPPED", "PHASING", "FACE_DOWN", "CHARS_BASE", "COUNTERS", "DAMAGE", "DEATHTOUCHED", "ATTACH", "DESIGNATION", "COMBAT", "STACK", "CE", "PILE"]
 
 [[free]]
-start = 64
+start = 65
 end = 95
 reserved = false
 note = "ordinary growth; the ordinal test fails a 97th kind"
@@ -542,6 +542,14 @@ group = "game"
 writes = ["TURN", "CONTROL", "GAME"]
 payload = [{ operand = "seat", width = 4, means = "starting seat" }, { operand = "c", width = 24, means = "seat count (low 8), format row (bits 8 to 15)" }]
 names = "start of game (103.1, 103.2): the header's seat count, starting seat and format"
+
+[[kind]]
+ordinal = 64
+name = "StackWord"
+group = "stack"
+writes = ["STACK"]
+payload = [{ operand = "a", width = 32, means = "stack object" }, { operand = "b", width = 32, means = "value" }, { operand = "c", width = 24, means = "index (low 8), count (bits 8 to 15), release (bit 16), pool (bits 20 to 23: 0 targets)" }]
+names = "a stack object's targets and choice pools: 601.2b, 601.2c, 601.2d, 115.7, 707.10c"
 
 [[kind]]
 ordinal = 96

@@ -1,0 +1,299 @@
+//! Casting folds: `AddMana`, `SpendMana`, `StackWord`, `CastCommitted`
+//! (05 "Data", "Algorithms"; CR 106, 601.2c, 601.2h, 601.2i).
+//!
+//! A mana pool is 12 unit cells and 4 rider cells (05-mana-pool.toml). A
+//! cell is a little-endian u32: restriction class (bits 0 to 7), type (8 to
+//! 11), attributes (12 to 15) and count (16 to 31); a zero count is an
+//! empty cell. A mana word (`AddMana`, `SpendMana` operand `c`) is a unit key
+//! (the cell's low 16 bits) and a count in bits 16 to 23. The key travels
+//! unchanged from `AddMana` to `SpendMana` (05 "Invariants").
+
+use super::*;
+
+/// Mana words and pool cells (05 "Mana units").
+pub mod mana {
+    /// Unit cells in one pool (05-mana-pool.toml `cells`).
+    pub const CELLS: usize = 12;
+    /// The type nibble of mana of no type: `AddMana` adds nothing (CR 106.5).
+    pub const NO_TYPE: u8 = 0x0f;
+    /// Mana types in pip order: W, U, B, R, G, C (CR 106.1).
+    pub const TYPES: usize = 6;
+    /// Attribute bit: the unit may pay `{S}` (CR 107.4h, 106.3).
+    pub const SNOW: u8 = 1;
+    /// Attribute bit: the unit may pay generic pips (clear for mana that
+    /// "can't be spent to pay generic mana costs", CR 106.6).
+    pub const GENERIC: u8 = 2;
+
+    /// A unit key from its restriction class, type and attributes.
+    pub const fn key(class: u8, ty: u8, attr: u8) -> u16 {
+        class as u16 | ((ty & 0x0f) as u16) << 8 | ((attr & 0x0f) as u16) << 12
+    }
+    /// A mana word: `n` units of `key` (n at most 255 per event).
+    pub const fn word(key: u16, n: u8) -> u32 {
+        key as u32 | (n as u32) << 16
+    }
+    /// The key of a cell or a word.
+    pub const fn key_of(v: u32) -> u16 {
+        v as u16
+    }
+    /// The type nibble of a key.
+    pub const fn ty(key: u16) -> u8 {
+        (key >> 8) as u8 & 0x0f
+    }
+    /// The attribute nibble of a key.
+    pub const fn attr(key: u16) -> u8 {
+        (key >> 12) as u8
+    }
+    /// The restriction class of a key (0: unrestricted).
+    pub const fn class(key: u16) -> u8 {
+        key as u8
+    }
+    /// Pool cell `i` of a 64-byte pool image.
+    pub fn cell(pool: &[u8; 64], i: usize) -> u32 {
+        match pool.get(4 * i..4 * i + 4) {
+            Some(&[a, b, c, d]) => u32::from_le_bytes([a, b, c, d]),
+            _ => 0,
+        }
+    }
+    /// The count of a cell.
+    pub const fn count(cell: u32) -> u16 {
+        (cell >> 16) as u16
+    }
+}
+
+/// `StackWord` operand `c` (05 "Divide at cast", 02 "Code impact").
+pub mod stack_word {
+    /// Pool bits 20 to 23: the targets pool.
+    pub const TARGETS: u32 = 0;
+    /// Bit 16: free the object's run (the object is leaving the stack).
+    pub const RELEASE: u32 = 1 << 16;
+    /// The `c` of a write of entry `index` of a run of `count` in `pool`.
+    pub const fn c(pool: u32, index: u8, count: u8) -> u32 {
+        index as u32 | (count as u32) << 8 | pool << 20
+    }
+}
+
+impl<B: MarkOps> Regions<'_, B> {
+    fn pool_cell(&self, s: usize, i: usize) -> u32 {
+        self.seats
+            .get(s)
+            .map_or(0, |seat| mana::cell(&seat.mana_pool, i))
+    }
+
+    fn set_pool_cell(&mut self, s: usize, i: usize, v: u32, ev: u16) -> Result<(), EmitError> {
+        self.save_seat(s, seat_at::MANA_POOL + 4 * i, 4, ev)?;
+        if let Some(b) = self
+            .seats
+            .get_mut(s)
+            .and_then(|seat| seat.mana_pool.get_mut(4 * i..4 * i + 4))
+        {
+            b.copy_from_slice(&v.to_le_bytes());
+        }
+        Ok(())
+    }
+
+    fn touched_seat(s: usize) -> (ObjRef, Touched) {
+        (
+            ObjRef::NONE,
+            Touched {
+                seats: 1 << s,
+                ..Touched::default()
+            },
+        )
+    }
+
+    /// `AddMana` (CR 106.4): `n` units of the word's key join the pool, in
+    /// the cell of that key or the first empty cell. Mana of no type adds
+    /// nothing (106.5). A 13th distinct unit is a capacity stall (05).
+    pub(super) fn fold_add_mana(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let s = self.seat(ev, K::AddMana)?;
+        let key = mana::key_of(ev.c());
+        let n = (ev.c() >> 16) & 0xff;
+        if mana::ty(key) == mana::NO_TYPE || n == 0 {
+            return Ok(Self::touched_seat(s));
+        }
+        if mana::ty(key) as usize >= mana::TYPES {
+            return Err(EmitError::BadOperand(K::AddMana));
+        }
+        let at = (0..mana::CELLS)
+            .find(|&i| {
+                let c = self.pool_cell(s, i);
+                mana::count(c) != 0 && mana::key_of(c) == key
+            })
+            .or_else(|| (0..mana::CELLS).find(|&i| mana::count(self.pool_cell(s, i)) == 0))
+            .ok_or(EmitError::Capacity(CapacityExceeded {
+                what: Capacity::Pool,
+                need: 1,
+                free: 0,
+            }))?;
+        let have = u32::from(mana::count(self.pool_cell(s, at)));
+        if have + n > u32::from(u16::MAX) {
+            return Err(EmitError::Capacity(CapacityExceeded {
+                what: Capacity::Pool,
+                need: have + n,
+                free: u32::from(u16::MAX),
+            }));
+        }
+        self.set_pool_cell(s, at, u32::from(key) | (have + n) << 16, ev.batch)?;
+        Ok(Self::touched_seat(s))
+    }
+
+    /// `SpendMana` (CR 601.2h): `n` units of exactly the word's key leave
+    /// the pool. Fewer in the pool is a bad operand: the payer checks first.
+    pub(super) fn fold_spend_mana(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let k = K::SpendMana;
+        let s = self.seat(ev, k)?;
+        let key = mana::key_of(ev.c());
+        let n = (ev.c() >> 16) & 0xff;
+        let at = (0..mana::CELLS)
+            .find(|&i| {
+                let c = self.pool_cell(s, i);
+                mana::count(c) != 0 && mana::key_of(c) == key
+            })
+            .ok_or(EmitError::BadOperand(k))?;
+        let have = u32::from(mana::count(self.pool_cell(s, at)));
+        if n == 0 || n > have {
+            return Err(EmitError::BadOperand(k));
+        }
+        let left = have - n;
+        let v = if left == 0 {
+            0
+        } else {
+            u32::from(key) | left << 16
+        };
+        self.set_pool_cell(s, at, v, ev.batch)?;
+        Ok(Self::touched_seat(s))
+    }
+
+    /// `CastCommitted` (CR 601.2i, 602.2b): the caster's spells-cast tally
+    /// rises by one for a spell (`a` with no stack source); an ability adds
+    /// nothing here (its activation count is `Tally`'s).
+    pub(super) fn fold_cast_committed(
+        &mut self,
+        ev: &Event,
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        let si = self.live(ev.a)?;
+        let (s, spell) = self
+            .slots
+            .get(si)
+            .map(|sl| (sl.controller() as usize, sl.stack_source == 0))
+            .ok_or(EmitError::BadOperand(K::CastCommitted))?;
+        if s >= self.history.len() {
+            return Err(EmitError::BadOperand(K::CastCommitted));
+        }
+        if spell {
+            self.save_tally(s, tally::CASTS, ev.batch)?;
+            if let Some(t) = self
+                .history
+                .get_mut(s)
+                .and_then(|h| h.get_mut(tally::CASTS))
+            {
+                *t = t.saturating_add(1);
+            }
+        }
+        Ok(Self::touched_seat(s))
+    }
+
+    /// `StackWord` (05 "Divide at cast"; CR 601.2c, 115.7): writes entry
+    /// `index` of stack object `a`'s run of `count` targets to `b`. The
+    /// slot's `targets_at` is 0 for no run, else the run's first entry + 1;
+    /// the first write allocates the run (contiguous, set = free). With
+    /// `RELEASE` the run is freed and `targets_at` cleared. A full pool is a
+    /// capacity stall.
+    pub(super) fn fold_stack_word(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let k = K::StackWord;
+        let si = self.live(ev.a)?;
+        let (index, count) = ((ev.c() & 0xff) as usize, ((ev.c() >> 8) & 0xff) as usize);
+        let pool = ev.c() >> 20;
+        let stack = zone::stack(self.n);
+        let at = match self.slots.get(si) {
+            Some(sl) if sl.zone == stack => sl.targets_at as usize,
+            _ => return Err(EmitError::BadOperand(k)),
+        };
+        if pool != stack_word::TARGETS || count == 0 || index >= count {
+            return Err(EmitError::BadOperand(k));
+        }
+        if ev.c() & stack_word::RELEASE != 0 {
+            if at == 0 {
+                return Err(EmitError::BadOperand(k));
+            }
+            self.free_run(at - 1, count, ev.batch)?;
+            self.set_targets_at(si, 0, ev.batch)?;
+        } else {
+            let first = if at == 0 {
+                let f = self.alloc_run(count, ev.batch)?;
+                self.set_targets_at(si, (f + 1) as u16, ev.batch)?;
+                f
+            } else {
+                at - 1
+            };
+            let e = first + index;
+            if e >= self.targets.len() {
+                return Err(EmitError::BadOperand(k));
+            }
+            self.save_word(pool::TARGETS, e, ev.batch)?;
+            if let Some(t) = self.targets.get_mut(e) {
+                *t = ObjRef::from_u32(ev.b);
+            }
+        }
+        Ok((
+            ObjRef::NONE,
+            Touched {
+                slot: Some(si as u16),
+                ..Touched::default()
+            },
+        ))
+    }
+
+    fn set_targets_at(&mut self, si: usize, v: u16, ev: u16) -> Result<(), EmitError> {
+        self.save_slot(si, slot_at::TARGETS_AT, 2, ev)?;
+        if let Some(sl) = self.slots.get_mut(si) {
+            sl.targets_at = v;
+        }
+        Ok(())
+    }
+
+    fn free_bit(&self, i: usize) -> bool {
+        self.targets_free
+            .get(i / 32)
+            .is_some_and(|w| w & (1 << (i % 32)) != 0)
+    }
+
+    fn set_free(&mut self, i: usize, free: bool, ev: u16) -> Result<(), EmitError> {
+        self.save_word(pool::TARGETS_FREE, i / 32, ev)?;
+        if let Some(w) = self.targets_free.get_mut(i / 32) {
+            if free {
+                *w |= 1 << (i % 32);
+            } else {
+                *w &= !(1 << (i % 32));
+            }
+        }
+        Ok(())
+    }
+
+    fn alloc_run(&mut self, count: usize, ev: u16) -> Result<usize, EmitError> {
+        let len = self.targets.len();
+        let first = (0..len.saturating_sub(count - 1))
+            .find(|&f| (f..f + count).all(|i| self.free_bit(i)))
+            .ok_or(EmitError::Capacity(CapacityExceeded {
+                what: Capacity::Pool,
+                need: count as u32,
+                free: 0,
+            }))?;
+        for i in first..first + count {
+            self.set_free(i, false, ev)?;
+        }
+        Ok(first)
+    }
+
+    fn free_run(&mut self, first: usize, count: usize, ev: u16) -> Result<(), EmitError> {
+        for i in first..(first + count).min(self.targets.len()) {
+            self.save_word(pool::TARGETS, i, ev)?;
+            if let Some(t) = self.targets.get_mut(i) {
+                *t = ObjRef::NONE;
+            }
+            self.set_free(i, true, ev)?;
+        }
+        Ok(())
+    }
+}

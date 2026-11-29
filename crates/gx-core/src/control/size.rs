@@ -22,8 +22,8 @@ const fn pad8(n: usize) -> usize {
 }
 
 /// Bytes of a frame of `kind`, header included, at slot count `s`; `k` is the
-/// staged-event count of a `Replace` frame and is ignored for every other
-/// kind (04 frame table, D7). Sizes come from the layout records where one
+/// staged-event count of a `Replace` frame, the set-register count of a
+/// `Resolve` frame, and is ignored for every other kind (04 frame table, D7). Sizes come from the layout records where one
 /// exists; see the handoff's doc conflicts for the four that have none.
 pub const fn frame_size(kind: FrameKind, s: usize, k: usize) -> usize {
     match kind {
@@ -32,7 +32,10 @@ pub const fn frame_size(kind: FrameKind, s: usize, k: usize) -> usize {
         FrameKind::Step => FrameStep::SIZE,
         FrameKind::Priority => FramePriority::SIZE,
         FrameKind::Cast | FrameKind::Activate => CastFrame::SIZE,
-        FrameKind::Resolve => FrameResolve::SIZE,
+        // With k set registers, the set tail: 8 bytes of head and k sets of
+        // s/8 bytes (04-frame-resolve-sets.toml; 02 "Set registers").
+        FrameKind::Resolve if k == 0 => FrameResolve::SIZE,
+        FrameKind::Resolve => FrameResolve::SIZE + 8 + k * (s / 8),
         FrameKind::Choose => FrameChoose::SIZE,
         // Seat, count, cursor, then one u16 index per pending row (S/4, 01
         // ledger: 160 at four seats, 320 at eight): 336 at four seats, 656 at

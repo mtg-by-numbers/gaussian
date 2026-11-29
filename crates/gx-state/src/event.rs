@@ -19,7 +19,7 @@ pub mod verify;
 
 pub use emit::{
     DerivedRegions, EmitDerived, EmitError, EmitStore, FOLDED, Regions, close_mark, emit,
-    emit_batch, keep, next_batch, open_mark, rollback,
+    emit_batch, keep, mana, next_batch, open_mark, rollback, stack_word,
 };
 
 /// The 16-byte event row (03 "Data"), generated from `docs/hld/layouts/03-event.toml`.

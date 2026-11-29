@@ -11,4 +11,5 @@ pub mod card;
 pub mod filter;
 pub mod format;
 pub mod op;
+pub mod spell;
 pub mod table;

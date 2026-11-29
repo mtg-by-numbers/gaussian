@@ -27,6 +27,7 @@ use crate::store::d01_store_identity_zones::{CounterCell, Seat, Slot};
 use crate::store::d04_control_stack::{Control, TurnPlan};
 use crate::zone::{self, Cause, END, MoveError, Parts, Pos, ZoneHeader, status};
 
+mod cast;
 mod ce;
 mod control;
 mod counters;
@@ -40,6 +41,7 @@ mod seats;
 mod shields;
 mod triggers;
 
+pub use cast::{mana, stack_word};
 pub use ce::{
     ADD_KEEP_TS as CE_ADD_KEEP_TS, CE_FREE_TARGET, LOCKED_FREE_TARGET, RECORD_WORDS, dur,
     flag as ce_flag, record_from_bytes, record_from_words, record_to_bytes, record_to_words,
@@ -155,6 +157,10 @@ pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     pub lki: &'a mut [crate::store::d01_store_identity_zones::Lki],
     /// The LKI free mask (set = free).
     pub lki_free: &'a mut [u32],
+    /// The targets pool: what stack objects target (05, `StackWord`).
+    pub targets: &'a mut [ObjRef],
+    /// The targets pool free mask (set = free).
+    pub targets_free: &'a mut [u32],
     /// This-turn tallies per seat.
     pub history: &'a mut [[u16; 64]],
     /// The control header and decision record.
@@ -201,6 +207,8 @@ impl<'a, B: MarkOps + 'static> Regions<'a, B> {
             trig_free,
             lki,
             lki_free,
+            targets,
+            targets_free,
             history,
             control,
             turn_plan,
@@ -236,6 +244,8 @@ impl<'a, B: MarkOps + 'static> Regions<'a, B> {
             trig_free,
             lki,
             lki_free,
+            targets,
+            targets_free,
             history,
             control,
             turn_plan,
@@ -410,6 +420,8 @@ macro_rules! layout {
                     trig_free: &mut self.trig_free,
                     lki: &mut self.lki,
                     lki_free: &mut self.lki_free,
+                    targets: &mut self.targets,
+                    targets_free: &mut self.targets_free,
                     history: &mut self.history,
                     control: &mut self.control,
                     turn_plan: &mut self.turn_plan,
@@ -551,6 +563,10 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::GameOver => self.fold_game_over(ev),
             K::Restart => self.fold_restart(ev),
             K::EmptyPool => self.fold_empty_pool(ev),
+            K::AddMana => self.fold_add_mana(ev),
+            K::SpendMana => self.fold_spend_mana(ev),
+            K::StackWord => self.fold_stack_word(ev),
+            K::CastCommitted => self.fold_cast_committed(ev),
             K::Tally => self.fold_tally(ev),
             K::PushAbility => self.fold_push_ability(ev),
             K::PopStack => self.fold_pop_stack(ev),
@@ -601,6 +617,10 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::GameOver.mask()
     | K::Restart.mask()
     | K::EmptyPool.mask()
+    | K::AddMana.mask()
+    | K::SpendMana.mask()
+    | K::StackWord.mask()
+    | K::CastCommitted.mask()
     | K::Tally.mask()
     | K::PushAbility.mask()
     | K::PopStack.mask()

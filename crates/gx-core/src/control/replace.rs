@@ -494,7 +494,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-fn step_error(e: act::ActError, f: FrameRef) -> StepError {
+pub(super) fn step_error(e: act::ActError, f: FrameRef) -> StepError {
     match e {
         act::ActError::Frame(e) => e,
         act::ActError::Replace(crate::replace::ReplError::Staging) => {
