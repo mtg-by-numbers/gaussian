@@ -11,12 +11,26 @@ use gx_state::journal::{NoJournal, Undo};
 use gx_state::rng::Xoshiro256;
 use gx_state::store::{n4, n8};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::derive::{self, DeriveError, Pull, ViewId};
+use gx_view::derive::{self, DeriveError, NoProgram, Pull, ViewId};
 use gx_view::sba_cand::{self, SeatCheck, SeatSets};
+use std::sync::{Mutex, MutexGuard};
 
 type St = n4::Store;
 type Dv = n4::Derived;
 const N: usize = n4::N;
+
+/// One `Scratch` per seat count, shared by the tests (D2: the caller owns it).
+static SCRATCH4: Mutex<gx_state::scratch::n4::Scratch> =
+    Mutex::new(gx_state::scratch::n4::Scratch::ZERO);
+static SCRATCH8: Mutex<gx_state::scratch::n8::Scratch> =
+    Mutex::new(gx_state::scratch::n8::Scratch::ZERO);
+
+fn sc4() -> MutexGuard<'static, gx_state::scratch::n4::Scratch> {
+    SCRATCH4.lock().unwrap_or_else(|e| e.into_inner())
+}
+fn sc8() -> MutexGuard<'static, gx_state::scratch::n8::Scratch> {
+    SCRATCH8.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 fn em<J: gx_state::journal::Journal>(g: &mut St, d: &mut Dv, ev: Event) -> bool {
     emit::<J, (), St>(g, d, &mut (), &ev, &[]).is_ok()
@@ -118,7 +132,9 @@ fn random_event(g: &St, rng: &mut Xoshiro256) -> Option<Event> {
 }
 
 fn current(g: &St, d: &mut Dv) -> SeatSets {
-    sba_cand::pull(g, d).expect("sba_cand is built").seat_sets()
+    sba_cand::pull(g, d, &NoProgram, &mut *sc4())
+        .expect("sba_cand is built")
+        .seat_sets()
 }
 
 /// After every emit of a seeded random sequence, the incremental `sba_cand`
@@ -187,7 +203,7 @@ fn rollback_leaves_sba_cand_correct() {
         let armed = gx_alloc::check::arm();
         for round in 0..30 {
             let at_mark = current(&g, &mut d);
-            let gen_mark = derive::view_generation(&mut *d, ViewId::SbaCand);
+            let gen_mark = derive::view_generation(&*d, ViewId::SbaCand);
             let h = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
             let mut fork: Option<(St, Dv)> = None;
             for i in 0..12 {
@@ -208,7 +224,7 @@ fn rollback_leaves_sba_cand_correct() {
                 "seed {seed} round {round}"
             );
             assert_eq!(current(&g, &mut d), at_mark);
-            assert!(derive::view_generation(&mut *d, ViewId::SbaCand) >= gen_mark);
+            assert!(derive::view_generation(&*d, ViewId::SbaCand) >= gen_mark);
             if let Some((mut fg, mut fd)) = fork {
                 rollback::<Undo, (), St>(&mut fg, &mut fd, &mut (), h, &mut [], &[]).unwrap();
                 assert_eq!(current(&fg, &mut fd), at_mark);
@@ -235,19 +251,25 @@ fn rollback_leaves_sba_cand_correct() {
 fn no_work_when_nothing_is_dirty() {
     let (mut g, mut d) = game(3);
     let armed = gx_alloc::check::arm();
-    let first = derive::pull(&*g, &mut *d, ViewId::SbaCand).unwrap();
+    let first = derive::pull(&*g, &mut *d, &NoProgram, &mut *sc4(), ViewId::SbaCand).unwrap();
     assert!(
         matches!(first, Pull::Refreshed { views, entries: 4 } if views == ViewId::SbaCand.bit())
     );
-    let gen0 = derive::view_generation(&mut *d, ViewId::SbaCand);
+    let gen0 = derive::view_generation(&*d, ViewId::SbaCand);
     for _ in 0..100 {
-        assert_eq!(derive::pull(&*g, &mut *d, ViewId::SbaCand), Ok(Pull::Fresh));
+        assert_eq!(
+            derive::pull(&*g, &mut *d, &NoProgram, &mut *sc4(), ViewId::SbaCand),
+            Ok(Pull::Fresh)
+        );
     }
     let bf = g.zone_slots(zone::battlefield(N))[0];
     let o = g.obj(bf).unwrap().to_u32();
     assert!(em::<NoJournal>(&mut g, &mut d, Event::tap(0, o)));
-    assert_eq!(derive::pull(&*g, &mut *d, ViewId::SbaCand), Ok(Pull::Fresh));
-    assert_eq!(derive::view_generation(&mut *d, ViewId::SbaCand), gen0);
+    assert_eq!(
+        derive::pull(&*g, &mut *d, &NoProgram, &mut *sc4(), ViewId::SbaCand),
+        Ok(Pull::Fresh)
+    );
+    assert_eq!(derive::view_generation(&*d, ViewId::SbaCand), gen0);
 
     assert!(em::<NoJournal>(
         &mut g,
@@ -255,14 +277,17 @@ fn no_work_when_nothing_is_dirty() {
         Event::lose_life(0, 2, 3, 0)
     ));
     assert_eq!(d.regions().dirty_seat(2) & facet::LIFE, facet::LIFE);
-    let p = derive::pull(&*g, &mut *d, ViewId::SbaCand).unwrap();
+    let p = derive::pull(&*g, &mut *d, &NoProgram, &mut *sc4(), ViewId::SbaCand).unwrap();
     assert!(matches!(p, Pull::Refreshed { entries: 1, .. }));
-    assert_eq!(derive::view_generation(&mut *d, ViewId::SbaCand), gen0 + 1);
+    assert_eq!(derive::view_generation(&*d, ViewId::SbaCand), gen0 + 1);
     // Taken: only the facets the view reads. LIFE_TALLY stays for its readers.
     let left = d.regions().dirty_seat(2);
     assert_eq!(left & sba_cand::SEAT_INPUTS, 0);
     assert_ne!(left & facet::LIFE_TALLY, 0);
-    assert_eq!(derive::pull(&*g, &mut *d, ViewId::SbaCand), Ok(Pull::Fresh));
+    assert_eq!(
+        derive::pull(&*g, &mut *d, &NoProgram, &mut *sc4(), ViewId::SbaCand),
+        Ok(Pull::Fresh)
+    );
     assert_eq!(armed.disarm(), 0);
 }
 
@@ -271,7 +296,7 @@ fn no_work_when_nothing_is_dirty() {
 fn seat_checks_follow_their_rules() {
     let (mut g, mut d) = game(1);
     let armed = gx_alloc::check::arm();
-    let v = sba_cand::pull(&*g, &mut *d).unwrap();
+    let v = sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4()).unwrap();
     assert_eq!(v.summary(), 0, "a fresh game needs no action");
 
     // CR 704.5a: life 0 or less.
@@ -281,7 +306,9 @@ fn seat_checks_follow_their_rules() {
         Event::lose_life(0, 1, 20, 0)
     ));
     assert_eq!(
-        sba_cand::pull(&*g, &mut *d).unwrap().seats(SeatCheck::Life),
+        sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4())
+            .unwrap()
+            .seats(SeatCheck::Life),
         0b0010
     );
     assert!(em::<NoJournal>(
@@ -290,7 +317,9 @@ fn seat_checks_follow_their_rules() {
         Event::lose_life(0, 1, 5, 0)
     ));
     assert_eq!(
-        sba_cand::pull(&*g, &mut *d).unwrap().seats(SeatCheck::Life),
+        sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4())
+            .unwrap()
+            .seats(SeatCheck::Life),
         0b0010
     );
     assert!(em::<NoJournal>(
@@ -298,7 +327,7 @@ fn seat_checks_follow_their_rules() {
         &mut d,
         Event::gain_life(0, 1, 6, 0)
     ));
-    let v = sba_cand::pull(&*g, &mut *d).unwrap();
+    let v = sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4()).unwrap();
     assert_eq!(v.seats(SeatCheck::Life), 0);
     assert_eq!(v.summary(), 0);
 
@@ -306,28 +335,28 @@ fn seat_checks_follow_their_rules() {
     let ev = draw(&g, 3);
     assert!(em::<NoJournal>(&mut g, &mut d, ev));
     assert_eq!(
-        sba_cand::pull(&*g, &mut *d)
+        sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4())
             .unwrap()
             .seats(SeatCheck::DrewEmpty),
         0
     );
     let ev = draw(&g, 3);
     assert!(em::<NoJournal>(&mut g, &mut d, ev));
-    let v = sba_cand::pull(&*g, &mut *d).unwrap();
+    let v = sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4()).unwrap();
     assert_eq!(v.seats(SeatCheck::DrewEmpty), 0b1000);
     assert_eq!(v.summary(), SeatCheck::DrewEmpty.summary_bit());
 
     // CR 704.5c: ten or more poison counters; nine is not enough.
     assert!(em::<NoJournal>(&mut g, &mut d, poison(0, 9, true)));
     assert_eq!(
-        sba_cand::pull(&*g, &mut *d)
+        sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4())
             .unwrap()
             .seats(SeatCheck::Poison),
         0
     );
     assert!(em::<NoJournal>(&mut g, &mut d, poison(0, 1, true)));
     assert_eq!(
-        sba_cand::pull(&*g, &mut *d)
+        sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4())
             .unwrap()
             .seats(SeatCheck::Poison),
         0b0001
@@ -337,14 +366,14 @@ fn seat_checks_follow_their_rules() {
     commander_damage(&mut g, &mut d, 2, 0, 11);
     commander_damage(&mut g, &mut d, 2, 1, 10);
     assert_eq!(
-        sba_cand::pull(&*g, &mut *d)
+        sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4())
             .unwrap()
             .seats(SeatCheck::CommanderDamage),
         0
     );
     commander_damage(&mut g, &mut d, 2, 0, 10);
     assert_eq!(
-        sba_cand::pull(&*g, &mut *d)
+        sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4())
             .unwrap()
             .seats(SeatCheck::CommanderDamage),
         0b0100
@@ -356,7 +385,7 @@ fn seat_checks_follow_their_rules() {
         &mut d,
         Event::new(EventKind::SeatLeaves, 0).with_b(0b1001)
     ));
-    let v = sba_cand::pull(&*g, &mut *d).unwrap();
+    let v = sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4()).unwrap();
     assert_eq!(v.seats(SeatCheck::DrewEmpty), 0);
     assert_eq!(v.seats(SeatCheck::Poison), 0);
     assert_eq!(v.summary(), SeatCheck::CommanderDamage.summary_bit());
@@ -364,29 +393,26 @@ fn seat_checks_follow_their_rules() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// Views not built yet compile, keep their dependency order, and report so.
+/// Views not built yet compile, keep their dependency order, and report so;
+/// `ce`, `chars` (06) and `repl_index` (07) are built.
 #[test]
 fn views_not_built_report_so() {
     let (g, mut d) = game(1);
     let armed = gx_alloc::check::arm();
+    let p = &NoProgram;
+    assert!(gx_view::ce::pull(&*g, &mut *d, p, &mut *sc4()).is_ok());
+    assert!(gx_view::chars::pull(&*g, &mut *d, p, &mut *sc4()).is_ok());
+    // The first view not built in a closure is named.
     assert_eq!(
-        gx_view::ce::pull(&*g, &mut *d),
-        Err(DeriveError::NotBuilt(ViewId::Ce))
+        gx_view::seat_view::pull(&*g, &mut *d, p, &mut *sc4()),
+        Err(DeriveError::NotBuilt(ViewId::SeatView))
     );
-    // chars needs ce first: the first view not built in its closure is named.
-    assert_eq!(
-        gx_view::chars::pull(&*g, &mut *d),
-        Err(DeriveError::NotBuilt(ViewId::Ce))
-    );
-    assert_eq!(
-        gx_view::seat_view::pull(&*g, &mut *d),
-        Err(DeriveError::NotBuilt(ViewId::Ce))
-    );
-    assert!(gx_view::trig_index::pull(&*g, &mut *d).is_err());
-    // repl_index is built (07): its sources read through `repl_index::stub`.
-    assert!(gx_view::repl_index::pull(&*g, &mut *d).is_ok());
-    assert!(gx_view::mana_potential::pull(&*g, &mut *d).is_err());
-    assert!(gx_view::cast_cand::pull(&*g, &mut *d).is_err());
+    assert!(gx_view::trig_index::pull(&*g, &mut *d, p, &mut *sc4()).is_err());
+    // repl_index is built (07): its closure refreshes ce and chars, and its
+    // sources read through `repl_index::stub`.
+    assert!(gx_view::repl_index::pull(&*g, &mut *d, p, &mut *sc4()).is_ok());
+    assert!(gx_view::mana_potential::pull(&*g, &mut *d, p, &mut *sc4()).is_err());
+    assert!(gx_view::cast_cand::pull(&*g, &mut *d, p, &mut *sc4()).is_err());
     for v in ViewId::ALL {
         assert_eq!(
             u16::from(derive::closure(v)) >> (v as u16 + 1),
@@ -394,7 +420,7 @@ fn views_not_built_report_so() {
             "{v:?} depends only on lower ids"
         );
     }
-    assert_eq!(derive::view_generation(&mut *d, ViewId::Ce), 0);
+    assert_eq!(derive::view_generation(&*d, ViewId::TrigIndex), 0);
     assert_eq!(armed.disarm(), 0);
 }
 
@@ -416,7 +442,7 @@ fn eight_seats_refresh() {
     }
     emit::<NoJournal, (), n8::Store>(&mut g, &mut d, &mut (), &Event::lose_life(0, 7, 1, 0), &[])
         .unwrap();
-    let v = sba_cand::pull(&*g, &mut *d).unwrap();
+    let v = sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc8()).unwrap();
     assert_eq!(v.seats(SeatCheck::Life), 0b1000_0000);
     assert_eq!(v.seat_sets(), sba_cand::recompute(&*g));
     assert_eq!(armed.disarm(), 0);

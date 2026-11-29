@@ -270,6 +270,10 @@ impl UndoTarget for Restore<'_, '_, '_> {
                 true
             }
             region::CONTROL => self.control(rec.target, off, p),
+            region::CE => {
+                self.facets |= facet::CE;
+                super::ce::restore(self.r, self.d, rec.target, off, p)
+            }
             _ => false,
         }
     }

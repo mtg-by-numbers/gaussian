@@ -33,7 +33,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::{ChanceError, ChanceSource, MAX_SHUFFLE, Rng, Xoshiro256};
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
-use gx_view::derive::{Buffer, Source};
+use gx_view::derive::{Buffer, PullCx, Source};
 
 /// Values below this in an `obj` operand are seats, not ObjRefs.
 pub const SEAT_LIMIT: u32 = 0x1_0000;
@@ -115,13 +115,16 @@ pub struct Routine<'a> {
     pub consts: &'a [u32],
 }
 
-/// Caller-owned working memory for one run (D2): `Scratch.staged` and
-/// `Scratch.staging`. Nothing in it outlives the run.
+/// Caller-owned working memory for one run (D2): `Scratch.staged`,
+/// `Scratch.staging`, and the program and `Scratch` walk regions `act`
+/// pulls `repl_index` with (F6). Nothing in it outlives the run.
 pub struct Work<'a> {
     /// Staged event rows of the open batch.
     pub staged: &'a mut [Event],
     /// Payload words: shuffle orders, at the offset a `Shuffle` row's `c` names.
     pub payload: &'a mut [u16],
+    /// The program and walk regions for derive pulls.
+    pub derive: PullCx<'a>,
 }
 
 /// How a run ended.
@@ -425,7 +428,7 @@ impl<'w> Exec<'w> {
         let payload = &self.work.payload[..self.payload];
         self.payload = 0;
         let rows = self.work.staged.get(..n).unwrap_or(&[]);
-        match crate::act::act::<J, L, G>(g, d, log, rows, &[], payload) {
+        match crate::act::act::<J, L, G>(g, d, log, &mut self.work.derive, rows, &[], payload) {
             Ok(crate::act::Acted::Done { .. }) => {}
             Ok(crate::act::Acted::Suspended { frame, .. }) => {
                 return Err(ExecError::Suspended { pc, frame });

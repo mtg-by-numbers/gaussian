@@ -12,7 +12,9 @@
 //! "Refresh"). The object checks, 704.6a, 704.6b and the legend groups are
 //! not built: their sets stay empty.
 
-use crate::derive::{self, Buffer, DeriveError, Facts, Refresh, Source, ViewId};
+use crate::derive::{
+    self, Buffer, DeriveError, Facts, Program, Refresh, Source, ViewId, Work, seat_bit,
+};
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::zone::DREW_EMPTY;
 
@@ -124,7 +126,7 @@ const _: () = {
 /// The seat checks of one seat that hold now, as a bit per [`SeatCheck`]
 /// (09 "Refresh": the predicate, a pure function of the store).
 pub fn seat_bits(f: &Facts<'_>, seat: usize) -> u8 {
-    if seat >= f.n || seat >= f.seats.len() || f.left & (1 << seat) != 0 {
+    if seat >= f.n || seat >= f.seats.len() || seat >= 8 || f.left & seat_bit(seat) != 0 {
         return 0;
     }
     let s = &f.seats[seat];
@@ -180,7 +182,7 @@ pub fn recompute<G: Source + ?Sized>(g: &G) -> SeatSets {
         let b = seat_bits(&f, seat);
         for (c, m) in masks.iter_mut().enumerate() {
             if b & (1 << c) != 0 {
-                *m |= 1 << seat;
+                *m |= seat_bit(seat);
             }
         }
     }
@@ -189,15 +191,18 @@ pub fn recompute<G: Source + ?Sized>(g: &G) -> SeatSets {
 
 /// The refresh `derive` runs (09 "Refresh"): per seat whose dirty facets
 /// meet a check's read-set, re-test that check; then take the dirty bits it
-/// may. Returns the seats re-tested.
-pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> u32 {
-    let Some(lay) = Layout::of(r.parts.sba_cand.len()) else {
-        return 0;
-    };
-    let n = r.facts.n;
+/// may. Returns the seats re-tested. A full refresh rebuilds from zero (F5);
+/// a region of the wrong length is [`DeriveError::Mismatch`] (F4).
+pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
+    let lay = Layout::of(r.parts.sba_cand.len())
+        .filter(|l| l.set_bytes * 8 == r.parts.dr.s)
+        .ok_or(DeriveError::Mismatch)?;
+    let n = r.facts.n.min(8);
     let mut masks = [0u8; SEAT_CHECKS];
-    for (c, m) in masks.iter_mut().enumerate() {
-        *m = r.parts.sba_cand[lay.seat(c)];
+    if !r.full {
+        for (c, m) in masks.iter_mut().enumerate() {
+            *m = r.parts.sba_cand.get(lay.seat(c)).copied().unwrap_or(0);
+        }
     }
     let mut entries = 0;
     for seat in 0..n {
@@ -214,9 +219,9 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> u32 {
             if chk.built() && chk.reads() & dirty != 0 {
                 let c = chk as usize;
                 if bits & (1 << c) != 0 {
-                    masks[c] |= 1 << seat;
+                    masks[c] |= seat_bit(seat);
                 } else {
-                    masks[c] &= !(1 << seat);
+                    masks[c] &= !seat_bit(seat);
                 }
             }
         }
@@ -227,18 +232,30 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> u32 {
         }
         entries += 1;
     }
+    if r.full {
+        r.parts.sba_cand.fill(0);
+    }
     let mut summary = read_summary(r.parts.sba_cand);
     for chk in SeatCheck::ALL {
         let c = chk as usize;
-        r.parts.sba_cand[lay.seat(c)] = masks[c];
+        if let Some(b) = r.parts.sba_cand.get_mut(lay.seat(c)) {
+            *b = masks[c];
+        }
         if masks[c] != 0 {
             summary |= chk.summary_bit();
         } else {
             summary &= !chk.summary_bit();
         }
     }
-    r.parts.sba_cand[0..4].copy_from_slice(&summary.to_le_bytes());
-    entries
+    if let Some(b) = r.parts.sba_cand.get_mut(0..4) {
+        b.copy_from_slice(&summary.to_le_bytes());
+    }
+    Ok(entries)
+}
+
+/// Whether a region of `len` bytes is `sba_cand`'s at S = `s` (F4).
+pub(crate) fn region_fits(len: usize, s: usize) -> bool {
+    Layout::of(len).is_some_and(|l| l.set_bytes * 8 == s)
 }
 
 fn read_summary(b: &[u8]) -> u32 {
@@ -293,12 +310,20 @@ pub const fn seat_summary_mask() -> u32 {
 
 /// Pulls `sba_cand` current (refreshing it if stale) and reads it: the
 /// `Sba` frame's one call (09 "Flow": pull, then one compare on the summary).
-pub fn pull<'d, G: Source + ?Sized, D: Buffer + ?Sized>(
+pub fn pull<'d, G, D, P, W>(
     g: &G,
     d: &'d mut D,
-) -> Result<SbaCand<'d>, DeriveError> {
-    derive::pull(g, d, ViewId::SbaCand)?;
-    let bytes = &*d.parts().sba_cand;
+    p: &P,
+    w: &mut W,
+) -> Result<SbaCand<'d>, DeriveError>
+where
+    G: Source + ?Sized,
+    D: Buffer + ?Sized,
+    P: Program,
+    W: Work + ?Sized,
+{
+    derive::pull(g, d, p, w, ViewId::SbaCand)?;
+    let bytes = d.view().sba_cand;
     let lay = Layout::of(bytes.len()).ok_or(DeriveError::Mismatch)?;
     Ok(SbaCand { bytes, lay })
 }

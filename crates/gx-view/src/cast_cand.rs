@@ -5,12 +5,18 @@
 //! Not built yet: [`pull`] reports [`DeriveError::NotBuilt`]; its place in
 //! the dependency order is [`crate::derive::SPECS`].
 
-use crate::derive::{self, Buffer, DeriveError, Pull, Source, ViewId};
+use crate::derive::{self, Buffer, DeriveError, Program, Pull, Source, ViewId, Work};
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::CastCand;
 
 /// Pulls the view current; reports [`DeriveError::NotBuilt`] until its refresh exists.
-pub fn pull<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &mut D) -> Result<Pull, DeriveError> {
-    derive::pull(g, d, ID)
+pub fn pull<G, D, P, W>(g: &G, d: &mut D, p: &P, w: &mut W) -> Result<Pull, DeriveError>
+where
+    G: Source + ?Sized,
+    D: Buffer + ?Sized,
+    P: Program,
+    W: Work + ?Sized,
+{
+    derive::pull(g, d, p, w, ID)
 }
