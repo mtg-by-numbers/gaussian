@@ -106,6 +106,9 @@ pub mod counter {
     pub const RAD: u8 = 2;
     /// Energy (CR 122.1g).
     pub const ENERGY: u8 = 3;
+    /// Ids from here up are keyword counters (CR 122.1b): each goes to the
+    /// counter spill pool with a CR 613.7c timestamp (01, 06), never inline.
+    pub const KEYWORD_FROM: u8 = 0x80;
 }
 
 /// Seat designation ids for `Designate` and `Undesignate` (`c` low byte; the

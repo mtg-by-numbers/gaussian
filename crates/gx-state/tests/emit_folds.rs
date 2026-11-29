@@ -309,10 +309,10 @@ fn unsupported_and_undefined_kinds_change_nothing() {
         }
     }
     let mut bad = Event::new(EventKind::Tap, 1);
-    bad.kind = 63;
+    bad.kind = 64;
     assert_eq!(
         checked(&mut g, &mut d, bad, &[]),
-        Err(event::EmitError::Undefined(63))
+        Err(event::EmitError::Undefined(64))
     );
     assert_eq!(armed.disarm(), 0);
 }
@@ -349,11 +349,14 @@ fn a_batch_carries_one_id_and_ids_advance() {
     assert_eq!(id, id0.wrapping_add(1));
     assert!(rows.iter().all(|r| r.batch == id));
     assert_eq!({ g.header.batch_next }, id.wrapping_add(1));
-    // A bad row stops the batch there.
+    // A bad row stops the batch there, and the batch is all or nothing: the
+    // untap before it and the id are rolled back (handoff gx-6b2e item 5).
+    let before = *g;
     let mut rows = [Event::untap(0, obj(&g, 48)), Event::tap(0, 0xdead)];
     let e = emit_batch::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut rows, &[], &mut []);
     assert_eq!(e.unwrap_err().0, 1);
-    assert_eq!(g.slots[48].status & status::TAPPED, 0);
+    assert_eq!(g.slots[48].status & status::TAPPED, status::TAPPED);
+    assert!(*g == before, "a failed batch leaves the store byte-equal");
 }
 
 /// Dies, discard, mill, enters and cease listeners get distinct buckets (D5, 03 "Bucket keys").

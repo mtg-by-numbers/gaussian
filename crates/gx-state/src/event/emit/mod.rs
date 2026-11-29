@@ -108,6 +108,9 @@ pub struct Regions<'a> {
     pub seats: &'a mut [Seat],
     /// The counter spill cells.
     pub counter_spill: &'a mut [CounterCell],
+    /// Commander damage, flattened: victim `v`'s cell for seat `s`'s
+    /// commander `c` (0 or 1) is at `v x 2N + 2s + c` (13, CR 903.10a).
+    pub cmd_damage: &'a mut [u8],
     /// The counter spill free mask.
     pub counter_free: &'a mut [u32],
     /// The locked sets, flattened.
@@ -270,6 +273,7 @@ macro_rules! layout {
                     batch_next: &mut self.header.batch_next,
                     seats: &mut self.seats,
                     counter_spill: &mut self.counter_spill,
+                    cmd_damage: self.cmd_damage.as_flattened_mut(),
                     counter_free: &mut self.counter_free,
                     locked: self.locked.as_flattened_mut(),
                     history: &mut self.history,
@@ -297,7 +301,10 @@ layout!(n8);
 
 /// Header byte offsets the journal saves (01-header.toml).
 mod header_at {
+    pub const N_SEATS: usize = 0;
+    pub const STARTING: usize = 1;
     pub const LEFT: usize = 4;
+    pub const FORMAT: usize = 6;
     pub const RNG: usize = 8;
     pub const NEXT_TS: usize = 40;
     pub const BATCH_NEXT: usize = 44;
@@ -402,6 +409,8 @@ impl<'a> Regions<'a> {
             K::Designate => self.fold_designate(ev, true),
             K::Undesignate => self.fold_designate(ev, false),
             K::SeatLeaves => self.fold_seat_leaves(ev),
+            K::DamageDealt => self.fold_damage_dealt(ev),
+            K::GameSetup => self.fold_game_setup(ev),
             K::Tally => self.fold_tally(ev),
             K::PushAbility => self.fold_push_ability(ev),
             K::PopStack => self.fold_pop_stack(ev),
@@ -431,6 +440,7 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::Untap.mask()
     | K::MarkDamage.mask()
     | K::ClearDamage.mask()
+    | K::DamageDealt.mask()
     | K::GainLife.mask()
     | K::LoseLife.mask()
     | K::AddCounters.mask()
@@ -440,6 +450,7 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::Designate.mask()
     | K::Undesignate.mask()
     | K::SeatLeaves.mask()
+    | K::GameSetup.mask()
     | K::Tally.mask()
     | K::PushAbility.mask()
     | K::PopStack.mask()
@@ -517,10 +528,33 @@ pub fn next_batch<G: EmitStore + ?Sized>(g: &mut G) -> Result<u16, EmitError> {
 
 /// Emits a staged batch (D4 phase 3): takes one batch id, stamps it on every
 /// row, then emits the rows in order. `out[i]` (when `out` is long enough)
-/// gets row `i`'s result. An error at row `i` stops there and returns
-/// `(i, error)`: rows before it stay emitted, and the transition stops (a
-/// capacity stall, or an operand `act` should have dropped).
+/// gets row `i`'s result. All or nothing: the batch runs under a mark of its
+/// own, so an error at row `i` rolls back the id and every row before it and
+/// returns `(i, error)` (a capacity stall, or an operand `act` should have
+/// dropped). The rows' journal records go to the mark buffer, as under an
+/// outer mark.
 pub fn emit_batch<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    rows: &mut [Event],
+    payload: &[u16],
+    out: &mut [ObjRef],
+) -> Result<u16, (usize, EmitError)> {
+    let m = open_mark::<J, L, G>(g, log).map_err(|e| (0, e.into()))?;
+    let res = batch_rows::<J, L, G>(g, d, log, rows, payload, out);
+    match res {
+        Ok(id) => close_mark(g, m)
+            .map(|()| id)
+            .map_err(|e| (0, EmitError::Mark(e))),
+        Err((i, e)) => {
+            rollback::<J, L, G>(g, d, log, m, &mut [], &[]).map_err(|r| (i, r))?;
+            Err((i, e))
+        }
+    }
+}
+
+fn batch_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,

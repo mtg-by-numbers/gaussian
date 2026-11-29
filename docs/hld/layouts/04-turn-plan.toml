@@ -1,14 +1,15 @@
 [record]
 name = "04-turn-plan"
-title = "Turn plan: 40 bytes"
-size = 40
+title = "Turn plan: 48 bytes"
+size = 48
 fields = [
   { name = "turn_no", bytes = 4, type = "u32", kind = "seats" },
   { name = "active", bytes = 1, type = "u8", kind = "seats" },
   { name = "cursor", bytes = 1, type = "u8", kind = "control", note = "index into the base step list (CR 500.1)" },
   { name = "n_ins", bits = 4, type = "u4", kind = "control" },
   { name = "n_extra", short = "n_ex", bits = 4, type = "u4", kind = "control" },
-  { name = "skips", bytes = 1, type = "u8 bits", kind = "control", note = "skip the next untap, upkeep, draw, combat or turn (CR 500.11)" },
+  { name = "reserve", bytes = 1, kind = "reserve" },
+  { name = "skips[8]", bytes = 8, type = "[skip bits; 8]", kind = "control", note = "skip bits per seat: skip that player's next untap, upkeep, draw, combat or turn (CR 500.11)" },
   { name = "inserted[8]", bytes = 16, type = "step id u8 | after u8", kind = "control", note = "extra steps and phases this turn (CR 500.8 to 500.10)" },
   { name = "extra_turns[8]", short = "extra[8]", bytes = 16, type = "seat u8 | flags u8", kind = "control", note = "extra turns queued, newest first (CR 500.7)" },
 ]

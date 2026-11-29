@@ -38,7 +38,7 @@ const STORE_ROWS: &[(&str, usize, usize)] = &[
     ("lki", 6_160, 12_312),
     ("lki_spill_pool", 1_032, 2_056),
     ("pad_control", 52, 28),
-    ("control", 3_128, 6_200),
+    ("control", 3_136, 6_208),
     ("mark_buffer", 44_736, 44_736),
     ("pending", 3_864, 7_720),
     ("delayed", 776, 1_544),
@@ -57,7 +57,7 @@ const STORE_ROWS: &[(&str, usize, usize)] = &[
     ("piles", 776, 1_544),
     ("stickers", 516, 1_032),
     ("history", 512, 1_024),
-    ("pad_end", 16, 24),
+    ("pad_end", 8, 16),
 ];
 
 fn store_rows4() -> Vec<(&'static str, usize)> {
@@ -97,15 +97,15 @@ fn store_rows_match_the_ledger_in_order() {
     }
     assert_eq!(STORE_ROWS.iter().map(|r| r.1).sum::<usize>(), 108_544);
     assert_eq!(STORE_ROWS.iter().map(|r| r.2).sum::<usize>(), 172_032);
-    // Padding rows: 100 B at four seats, 52 B at eight.
+    // Padding rows: 92 B at four seats, 44 B at eight.
     let pad = |r: &&(&str, usize, usize)| r.0.starts_with("pad_");
     assert_eq!(
         STORE_ROWS.iter().filter(pad).map(|r| r.1).sum::<usize>(),
-        100
+        92
     );
     assert_eq!(
         STORE_ROWS.iter().filter(pad).map(|r| r.2).sum::<usize>(),
-        52
+        44
     );
 }
 

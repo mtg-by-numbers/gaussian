@@ -50,6 +50,17 @@ impl Regions<'_> {
             return Err(EmitError::BadOperand(k));
         }
         self.save_header(header_at::LEFT, 1, ev.batch)?;
+        // A seat that has left no longer draws: its drew-from-empty flag
+        // (704.5b) is cleared with it, so the Sba pass does not see it again.
+        let mut m = ev.b;
+        while m != 0 {
+            let s = m.trailing_zeros() as usize;
+            m &= m - 1;
+            self.save_seat(s, seat_at::FLAGS, 1, ev.batch)?;
+            if let Some(seat) = self.seats.get_mut(s) {
+                seat.flags &= !zone::DREW_EMPTY;
+            }
+        }
         self.seat_fields[header_at::LEFT] |= ev.b as u8;
         Ok((
             ObjRef::NONE,
@@ -77,5 +88,29 @@ impl Regions<'_> {
                 ..Touched::default()
             },
         ))
+    }
+
+    /// `GameSetup` (CR 103.1, 103.2): writes the header's seat count (`c`
+    /// low byte, 1 to N), starting seat (`seat`) and format row (`c` bits 8
+    /// to 15), so `control::game` records them through `emit`.
+    pub(super) fn fold_game_setup(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let k = K::GameSetup;
+        let seats = (ev.c() & 0xff) as usize;
+        let start = ev.seat() as usize;
+        if seats == 0 || seats > self.n || start >= seats || ev.c() >> 16 != 0 {
+            return Err(EmitError::BadOperand(k));
+        }
+        self.save_header(header_at::N_SEATS, 2, ev.batch)?;
+        self.save_header(header_at::FORMAT, 1, ev.batch)?;
+        for (at, v) in [
+            (header_at::N_SEATS, seats as u8),
+            (header_at::STARTING, start as u8),
+            (header_at::FORMAT, (ev.c() >> 8) as u8),
+        ] {
+            if let Some(b) = self.seat_fields.get_mut(at) {
+                *b = v;
+            }
+        }
+        Ok((ObjRef::NONE, Touched::default()))
     }
 }

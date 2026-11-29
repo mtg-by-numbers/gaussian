@@ -78,8 +78,12 @@ pub fn keep<G: EmitStore + ?Sized>(
         if e.event_kind() != Some(K::Shuffle) {
             continue;
         }
-        let lib = zone::library(e.seat() as usize);
-        let len = zone::header_of(r.index, lib).map(|h| r.zones[h].len as usize);
+        // A seat at or past `n` has no library: `library(n)` is another zone.
+        let seat = e.seat() as usize;
+        let lib = zone::library(seat);
+        let len = zone::header_of(r.index, lib)
+            .filter(|_| seat < r.n)
+            .map(|h| r.zones[h].len as usize);
         let at = e.c() as usize;
         let Some(order) = len.and_then(|n| payload.get(at..at + n)) else {
             r.mb.truncate_to(head);
@@ -242,6 +246,16 @@ impl UndoTarget for Restore<'_, '_, '_> {
                     self.facets |= facet::COUNTERS;
                     true
                 }
+                pool::CMD_DAMAGE => {
+                    let v = off / (2 * self.r.n.max(1));
+                    match (self.r.cmd_damage.get_mut(off), p) {
+                        (Some(cell), &[b]) => *cell = b,
+                        _ => return false,
+                    }
+                    self.d.set_dirty_seat(v, facet::CMDR_DAMAGE);
+                    self.facets |= facet::CMDR_DAMAGE;
+                    true
+                }
                 id => self.word(id, off, p),
             },
             region::HISTORY => {
@@ -367,17 +381,37 @@ pub fn rollback<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         }
         nkeep
     };
-    for k in 0..nkeep {
-        let mut ev = *keeps.get(k).ok_or(EmitError::Mark(MarkError::NoMark))?;
-        // A kept random result is re-emitted as recorded, never redrawn from
-        // the restored generator (03 "Keep records", CR 733.1).
-        if matches!(ev.event_kind(), Some(K::Shuffle | K::Chance)) {
-            ev = ev.with_flags(SourceFlag::Tape as u8);
-            if let Some(slot) = keeps.get_mut(k) {
-                *slot = ev;
-            }
-        }
-        emit::<J, L, G>(g, d, log, &ev, &words)?;
-    }
+    let kept = keeps
+        .get_mut(..nkeep)
+        .ok_or(EmitError::Mark(MarkError::NoMark))?;
+    reemit_keeps::<J, L, G>(g, d, log, kept, &words)?;
     Ok(nkeep)
+}
+
+/// Re-emits the keep records in order under a mark of their own (an outer
+/// mark's records, or a top-level one): an error at any of them rolls that
+/// mark back, so either every keep event is folded or none is (F7; 03 "Keep
+/// records"). A kept random result is re-emitted as recorded, never redrawn
+/// from the restored generator (CR 733.1).
+fn reemit_keeps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    keeps: &mut [Event],
+    words: &[u16],
+) -> Result<(), EmitError> {
+    if keeps.is_empty() {
+        return Ok(());
+    }
+    let tmp = open_mark::<J, L, G>(g, log)?;
+    for slot in keeps.iter_mut() {
+        if matches!(slot.event_kind(), Some(K::Shuffle | K::Chance)) {
+            *slot = slot.with_flags(SourceFlag::Tape as u8);
+        }
+        if let Err(e) = emit::<J, L, G>(g, d, log, slot, words) {
+            rollback::<J, L, G>(g, d, log, tmp, &mut [], &[])?;
+            return Err(e);
+        }
+    }
+    close_mark(g, tmp).map_err(EmitError::Mark)
 }

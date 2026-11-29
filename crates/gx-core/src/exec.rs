@@ -719,7 +719,9 @@ impl<'w> Exec<'w> {
                 // CR 121.2: one at a time, each its own batch; from an empty
                 // library a `Draw` with no card sets the seat's flag (121.4, 704.5b).
                 let s = Self::seat(g, get!(a), pc, op)?;
-                let count = get!(b);
+                // A count past every slot only repeats drawing from an empty
+                // library; capped so a draw loop stays inside the op budget.
+                let count = amount(get!(b)).min(g.regions().slots.len() as u32 + 1);
                 if count > 0 {
                     self.need_flush(pc)?;
                 }
@@ -815,7 +817,7 @@ impl<'w> Exec<'w> {
             // ---------------- life (CR 119)
             Opcode::GainLife | Opcode::LoseLife | Opcode::PayLife => {
                 let s = Self::seat(g, get!(a), pc, op)?;
-                let n = get!(b) as i32;
+                let n = amount(get!(b)) as i32;
                 if n <= 0 {
                     return Ok(None);
                 }
@@ -832,13 +834,16 @@ impl<'w> Exec<'w> {
             Opcode::SetLife => {
                 // CR 119.5: one loss or one gain of the difference, never a "set" event.
                 let s = Self::seat(g, get!(a), pc, op)?;
-                let total = get!(b) as i32;
-                let life = g.regions().seats[s as usize].life;
-                let diff = total.wrapping_sub(life);
+                // A life total is signed (CR 107.1b allows a negative total);
+                // the difference is taken wide, so it never wraps.
+                let total = i64::from(get!(b) as i32);
+                let life = i64::from(g.regions().seats[s as usize].life);
+                let diff = total - life;
+                let n = u32::try_from(diff.unsigned_abs()).unwrap_or(u32::MAX);
                 if diff > 0 {
-                    self.stage(Event::gain_life(0, s, diff as u32, source), pc)?;
+                    self.stage(Event::gain_life(0, s, n, source), pc)?;
                 } else if diff < 0 {
-                    self.stage(Event::lose_life(0, s, diff.unsigned_abs(), source), pc)?;
+                    self.stage(Event::lose_life(0, s, n, source), pc)?;
                 }
             }
             Opcode::ExchangeLife => {
@@ -861,13 +866,23 @@ impl<'w> Exec<'w> {
             // ---------------- damage marking (CR 120.3)
             Opcode::DealDamage => {
                 let (src, to) = (get!(a), get!(b));
-                let n = get!(c);
+                let n = amount(get!(c));
                 if n == 0 {
                     return Ok(None); // CR 120.8: 0 damage is not dealt
                 }
+                // The result (a loss or marked damage), then the occurrence
+                // `DamageDealt` that triggers and commander damage read
+                // (CR 120.3, 120.9, 903.10a); a seat recipient is its index.
+                let dealt = |b: u32| {
+                    Event::new(K::DamageDealt, 0)
+                        .with_a(src)
+                        .with_b(b)
+                        .with_c(n.min(0xFF_FFFF))
+                };
                 if to < SEAT_LIMIT {
                     let s = Self::seat(g, to, pc, op)?;
                     self.stage(Event::lose_life(0, s, n, src), pc)?;
+                    self.stage(dealt(s as u32), pc)?;
                 } else if let Some(si) = live(g, to) {
                     let n_seats = g.regions().n;
                     if g.regions().slots[si].zone == zone::battlefield(n_seats) {
@@ -878,6 +893,7 @@ impl<'w> Exec<'w> {
                                 .with_c(n.min(0xFF_FFFF)),
                             pc,
                         )?;
+                        self.stage(dealt(to), pc)?;
                     }
                 }
             }
@@ -890,12 +906,10 @@ impl<'w> Exec<'w> {
                 if have == 0 {
                     return Ok(None);
                 }
-                if n < have {
-                    // `ClearDamage` removes all marked damage; a partial heal has no row yet.
-                    return Err(ExecError::Unsupported(op));
-                }
+                // `ClearDamage` b: the amount removed, 0 for all (F18).
                 let o = v(a)?.unwrap_or(0);
-                self.stage(Event::new(K::ClearDamage, 0).with_a(o), pc)?;
+                let b = if n >= have { 0 } else { n };
+                self.stage(Event::new(K::ClearDamage, 0).with_a(o).with_b(b), pc)?;
             }
             // ---------------- coins and dice (CR 705, 706)
             Opcode::Flip => {
@@ -924,4 +938,10 @@ impl<'w> Exec<'w> {
         }
         Ok(None)
     }
+}
+
+/// An amount operand (damage, life, a count): read as i32, and a negative
+/// amount is 0 (CR 107.1b).
+fn amount(x: u32) -> u32 {
+    (x as i32).max(0) as u32
 }

@@ -1,4 +1,4 @@
-//! The event catalogue: the 16-byte row, the 63 kinds in use, frozen ordinals,
+//! The event catalogue: the 16-byte row, the 64 kinds in use, frozen ordinals,
 //! the reserved-for-deferred kinds and the write-set invariants
 //! (docs/hld/03-events-journal.md, "The event catalogue" and "Invariants and verify"; D5, D12, D24).
 
@@ -12,7 +12,7 @@ use gx_state::event::{
 
 /// Every ordinal and name, written out from 03's catalogue. Renumbering,
 /// renaming or inserting a kind fails here (03 "Kind numbering").
-const GOLDEN: [(u8, &str); 71] = [
+const GOLDEN: [(u8, &str); 72] = [
     (0, "ZoneMove"),
     (1, "Draw"),
     (2, "Shuffle"),
@@ -76,6 +76,7 @@ const GOLDEN: [(u8, &str); 71] = [
     (60, "Restart"),
     (61, "Tally"),
     (62, "Act"),
+    (63, "GameSetup"),
     (96, "StickerPut"),
     (97, "StickerRemove"),
     (98, "OwnerChange"),
@@ -104,7 +105,7 @@ fn golden_ordinals_pin_every_kind() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// 63 kinds are in use below the reserved range, each with a non-empty write-set (D24).
+/// 64 kinds are in use below the reserved range, each with a non-empty write-set (D24).
 #[test]
 fn sixty_three_kinds_in_use_each_with_a_write_set() {
     let armed = gx_alloc::check::arm();
@@ -112,8 +113,8 @@ fn sixty_three_kinds_in_use_each_with_a_write_set() {
         .iter()
         .filter(|k| k.ordinal() < EventKind::RESERVED_FROM)
         .count();
-    assert_eq!(below, 63);
-    assert_eq!((USED & ((1u128 << 96) - 1)).count_ones(), 63);
+    assert_eq!(below, 64);
+    assert_eq!((USED & ((1u128 << 96) - 1)).count_ones(), 64);
     for k in EventKind::ALL {
         assert_ne!(k.writes(), 0, "{} has no write-set", k.name());
         assert_eq!(
@@ -238,7 +239,7 @@ fn reserved_kinds_match_everything_in() {
             .filter(|k| k.ordinal() < 96)
             .all(|k| !k.is_deferred())
     );
-    assert_eq!(FREE, [(63, 95, false), (104, 127, true)]);
+    assert_eq!(FREE, [(64, 95, false), (104, 127, true)]);
     // The reserved facets are written only by reserved kinds.
     for k in EventKind::ALL {
         if !k.is_deferred() {

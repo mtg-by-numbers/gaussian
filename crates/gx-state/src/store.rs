@@ -246,7 +246,7 @@ macro_rules! layout {
                 pub pad_control: [u8; PAD_CONTROL],
                 /// Control header and decision record (04): 16 B.
                 pub control: Control,
-                /// The turn plan (04, CR 500.7 to 500.11): 40 B.
+                /// The turn plan (04, CR 500.7 to 500.11): 48 B.
                 pub turn_plan: TurnPlan,
                 /// The frame byte stack (04, D7): 6 B x S.
                 pub frames: [u8; 6 * S],
@@ -331,7 +331,7 @@ macro_rules! layout {
                 assert!(offset_of!(Store, zones) % 64 == 0);
                 assert!(offset_of!(Store, control) % 64 == 0);
                 assert!(offset_of!(Store, turn_plan) == offset_of!(Store, control) + 16);
-                assert!(offset_of!(Store, frames) == offset_of!(Store, turn_plan) + 40);
+                assert!(offset_of!(Store, frames) == offset_of!(Store, turn_plan) + TurnPlan::SIZE);
                 assert!(offset_of!(Store, frames) % 8 == 0);
                 assert!(offset_of!(Store, pad_control) == BEFORE_CONTROL);
             };

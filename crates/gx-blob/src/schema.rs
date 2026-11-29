@@ -229,7 +229,7 @@ record! {
         top, used, depth, flags, reserve, seat, answerer, dkind, dflags, frame, count
     }
     TurnPlan = TurnPlan::ZERO => {
-        turn_no, active, cursor, bits_n_ins, skips, inserted, extra_turns
+        turn_no, active, cursor, bits_n_ins, reserve, skips, inserted, extra_turns
     }
     Pending = Pending::ZERO => {
         source, subject, ability, amount, batch, source_lki, subject_lki, controller,

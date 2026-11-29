@@ -97,11 +97,16 @@ pub(super) const fn plan_to_bytes(p: &TurnPlan) -> [u8; TurnPlan::SIZE] {
     b[4] = p.active;
     b[5] = p.cursor;
     b[6] = p.bits_n_ins;
-    b[7] = p.skips;
+    b[7] = p.reserve;
     let mut i = 0;
+    while i < 8 {
+        b[8 + i] = p.skips[i];
+        i += 1;
+    }
+    i = 0;
     while i < 16 {
-        b[8 + i] = p.inserted[i];
-        b[24 + i] = p.extra_turns[i];
+        b[16 + i] = p.inserted[i];
+        b[32 + i] = p.extra_turns[i];
         i += 1;
     }
     b
@@ -113,11 +118,16 @@ pub(super) const fn plan_from_bytes(b: &[u8; TurnPlan::SIZE]) -> TurnPlan {
     p.active = b[4];
     p.cursor = b[5];
     p.bits_n_ins = b[6];
-    p.skips = b[7];
+    p.reserve = b[7];
     let mut i = 0;
+    while i < 8 {
+        p.skips[i] = b[8 + i];
+        i += 1;
+    }
+    i = 0;
     while i < 16 {
-        p.inserted[i] = b[8 + i];
-        p.extra_turns[i] = b[24 + i];
+        p.inserted[i] = b[16 + i];
+        p.extra_turns[i] = b[32 + i];
         i += 1;
     }
     p
@@ -413,17 +423,23 @@ impl Regions<'_> {
     /// draw, combat, turn, three reserved); `flags` bit 0 clears it instead
     /// (the skip is used up). `seat` must be in the game.
     pub(super) fn fold_skip_next(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        // CR 500.11: a skip applies to that player's own next step or turn.
         let k = K::SkipNext;
-        self.seat(ev, k)?;
+        let s = self.seat(ev, k)?;
         let bit = ev.c();
-        if bit >= 8 {
+        if bit >= 8 || s >= self.turn_plan.skips.len() {
             return Err(EmitError::BadOperand(k));
         }
         self.save_plan(ev.batch)?;
+        let m = self
+            .turn_plan
+            .skips
+            .get_mut(s)
+            .ok_or(EmitError::BadOperand(k))?;
         if ev.flags() & 1 != 0 {
-            self.turn_plan.skips &= !(1 << bit);
+            *m &= !(1 << bit);
         } else {
-            self.turn_plan.skips |= 1 << bit;
+            *m |= 1 << bit;
         }
         Ok((ObjRef::NONE, Touched::default()))
     }

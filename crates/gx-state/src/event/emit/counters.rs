@@ -128,7 +128,8 @@ impl Regions<'_> {
             return Ok((ObjRef::NONE, t));
         }
         let v = id as u32 | n.min(0xFF_FFFF) << 8;
-        if let Some(i) = inline.iter().position(|&c| c == 0) {
+        let keyword = id >= counter::KEYWORD_FROM;
+        if let Some(i) = inline.iter().position(|&c| c == 0).filter(|_| !keyword) {
             self.save_slot(si, slot_at::COUNTERS_0 + 4 * i, 4, ev.batch)?;
             let s = &mut self.slots[si];
             match i {
@@ -149,6 +150,15 @@ impl Regions<'_> {
         };
         self.save_cell(ci, ev.batch)?;
         self.save_word(pool::COUNTER_FREE, ci / 32, ev.batch)?;
+        // A keyword counter takes the next CR 613.7c timestamp (06).
+        let stamp = if keyword {
+            self.save_header(header_at::NEXT_TS, 4, ev.batch)?;
+            let ts = *self.next_ts;
+            *self.next_ts = ts.wrapping_add(1);
+            ts
+        } else {
+            0
+        };
         if last == END {
             self.save_slot(si, slot_at::SPILL, 2, ev.batch)?;
         } else {
@@ -156,7 +166,7 @@ impl Regions<'_> {
         }
         self.counter_spill[ci] = CounterCell {
             cell: v,
-            stamp: 0,
+            stamp,
             next: END,
             slot: si as u16,
         };

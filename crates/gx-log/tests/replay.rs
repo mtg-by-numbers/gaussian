@@ -8,7 +8,7 @@ gx_alloc::install!();
 use gx_alloc::check;
 use gx_log::log::{SCOPE, chain};
 use gx_log::replay::{Record, ReplayError, replay, verify};
-use gx_state::event::{Event, EventKind, Purpose, SourceFlag, emit};
+use gx_state::event::{Event, EventKind, Purpose, SourceFlag, emit, next_batch};
 use gx_state::journal::NoJournal;
 use gx_state::rng::{ChanceError, ChanceSource, Rng, Xoshiro256};
 use gx_state::store::{n4, n8};
@@ -55,7 +55,9 @@ fn record(live: &mut n4::Store, tweak: impl Fn(u32, Event) -> Event) -> Record<n
         rec.record(&tweak(k, e));
         k += 1;
     };
-    for turn in 0..6u16 {
+    for _ in 0..6u16 {
+        // Every event carries an id `next_batch` handed out (03 "Event batches").
+        let turn = next_batch(live).unwrap();
         let seat = (turn % 2) as u8;
         rec.push_action(0x100 | turn as u32).unwrap();
         let top = live.zone_slots(zone::library(seat as usize))[0];
@@ -97,20 +99,21 @@ fn record(live: &mut n4::Store, tweak: impl Fn(u32, Event) -> Event) -> Record<n
     }
     let bf = live.zone_slots(zone::battlefield(N));
     let (a, b) = (bf[0], bf[1]);
+    let nine = next_batch(live).unwrap();
     let oa = live.obj(a).unwrap();
     let owner = live.slots[a as usize].owner() as usize;
     let gy = zone::pack_dest(zone::graveyard(owner), Pos::FromTop(1));
     go(
         live,
         &mut rec,
-        Event::zone_move(9, oa.to_u32(), gy, Cause::Destroy),
+        Event::zone_move(nine, oa.to_u32(), gy, Cause::Destroy),
     );
     let ob = live.obj(b).unwrap();
     let none = zone::pack_dest(zone::NONE, Pos::Top);
     go(
         live,
         &mut rec,
-        Event::zone_move(9, ob.to_u32(), none, Cause::Cease),
+        Event::zone_move(nine, ob.to_u32(), none, Cause::Cease),
     );
     rec
 }
@@ -279,7 +282,7 @@ fn eight_seats_body() {
     let mut d = Box::new(n8::Derived::ZERO);
     for _ in 0..3 {
         let top = st.obj(st.zone_slots(zone::library(7))[0]).unwrap().to_u32();
-        let ev = Event::draw(0, 7, top);
+        let ev = Event::draw(next_batch(&mut st).unwrap(), 7, top);
         emit::<NoJournal, (), n8::Store>(&mut st, &mut d, &mut (), &ev, &[]).unwrap();
         rec.record(&ev);
     }
@@ -300,9 +303,10 @@ fn replay_goes_through_emit() {
         emit::<NoJournal, (), n4::Store>(live, &mut d, &mut (), &e, p).unwrap();
         rec.record(&e);
     };
+    let zero = next_batch(&mut live).unwrap();
     for i in 0..5u32 {
         let c = Event::zone_move(
-            0,
+            zero,
             i,
             zone::pack_dest(zone::library(1), Pos::Bottom),
             Cause::Create,
@@ -312,22 +316,25 @@ fn replay_goes_through_emit() {
     }
     let order = [4u16, 2, 0, 1, 3];
     rec.push_shuffle(&order).unwrap();
+    let b = next_batch(&mut live).unwrap();
     go(
         &mut live,
         &mut rec,
-        Event::shuffle(1, 1, 0, SourceFlag::Tape),
+        Event::shuffle(b, 1, 0, SourceFlag::Tape),
         &order,
     );
     let top = live
         .obj(live.zone_slots(zone::library(1))[0])
         .unwrap()
         .to_u32();
-    go(&mut live, &mut rec, Event::draw(2, 1, top), &[]);
+    let b = next_batch(&mut live).unwrap();
+    go(&mut live, &mut rec, Event::draw(b, 1, top), &[]);
     let card = live
         .obj(live.zone_slots(zone::hand(1))[0])
         .unwrap()
         .to_u32();
-    go(&mut live, &mut rec, Event::tap(3, card), &[]);
+    let b = next_batch(&mut live).unwrap();
+    go(&mut live, &mut rec, Event::tap(b, card), &[]);
     let r = verify(&rec, &live).unwrap();
     assert_eq!(r.events, 8);
 

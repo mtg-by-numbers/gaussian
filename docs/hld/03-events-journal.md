@@ -208,17 +208,17 @@ regeneration.
 | 16 | status | `ControlChange` | a obj, seat, b ce record | `CONTROLLER`, `CONTROL_SINCE`, `TIMESTAMP`, `COMBAT` | exchange control (701.12); `ChangeControl` |
 | 17 | status | `Designate` | a obj or seat, c designation id and value | `DESIGNATION` | goad (701.15), suspect, monarch (725), initiative (726), speed, commander (903.3), the venture marker's room (309.4, 309.4c triggers on it) |
 | 18 | status | `Undesignate` | a obj or seat, c designation id | `DESIGNATION` | the same designations ending |
-| 19 | counter | `AddCounters` | a obj or seat, c counter id and n | `COUNTERS` or `SEAT_COUNTERS` | proliferate (701.34), the counter part of many |
+| 19 | counter | `AddCounters` | a obj or seat, c counter id and n | `COUNTERS` or `SEAT_COUNTERS`, `TIMESTAMP` | proliferate (701.34), the counter part of many |
 | 20 | counter | `RemoveCounters` | a obj or seat, c counter id and n | `COUNTERS` or `SEAT_COUNTERS` | remove counters |
 | 21 | life | `GainLife` | seat, b n, a source | `LIFE`, `LIFE_TALLY` | gain life (119) |
 | 22 | life | `LoseLife` | seat, b n, a source | `LIFE`, `LIFE_TALLY` | lose life, pay life (119.4) |
 | 23 | damage | `MarkDamage` | a obj, b source, c n, flags deathtouch 1 | `DAMAGE`, `DEATHTOUCHED` | damage to a creature or battle (120.3) |
-| 24 | damage | `ClearDamage` | a obj | `DAMAGE`, `DEATHTOUCHED` | cleanup (514.2), regeneration (701.19) |
+| 24 | damage | `ClearDamage` | a obj, b n (0 removes all) | `DAMAGE`, `DEATHTOUCHED` | cleanup (514.2), regeneration (701.19), remove damage (02 `REMOVE_DAMAGE`) |
 | 25 | damage | `DamageDealt` | a source, b recipient, c n, flags combat | `CMDR_DAMAGE`, `TALLY` | the occurrence triggers read (120.9, 120.10); commander damage (903.10a) |
 | 26 | mana | `AddMana` | seat, c mana word | `POOL` | add mana (106) |
 | 27 | mana | `SpendMana` | seat, c mana word | `POOL` | pay mana (601.2h) |
 | 28 | mana | `EmptyPool` | seat | `POOL` | 500.4 |
-| 29 | stack | `PushSpell` | a obj, b routine | MOVE | cast (601.2a); copy of a spell (707.10) |
+| 29 | stack | `PushSpell` | a obj, b routine, seat controller (none for the owner) | MOVE | cast (601.2a); copy of a spell (707.10) |
 | 30 | stack | `PushAbility` | seat controller, a new obj (a free slot), b source, c ability ordinal | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `TIMESTAMP`, `ACT_LOG`, `KNOWN`, `CONTROLLER` | activate (602), trigger put (603.3) |
 | 31 | stack | `PopStack` | a ability obj, cause `Resolve` or `Counter` | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `PENDING`, `KNOWN`, `CONTROLLER`, `TIMESTAMP` | an ability leaves the stack; a spell leaves by `ZoneMove` |
 | 32 | stack | `CastCommitted` | a obj, cause cast zone | `CAST_TALLY` | 601.2i, 602.2b; commander tax count (903.8); `CommanderCast`, `BecameTarget` |
@@ -252,7 +252,8 @@ regeneration.
 | 60 | game | `Restart` | none | `GAME` | restart (727) |
 | 61 | history | `Tally` | seat, c counter id and n | `TALLY` | "this turn" counts |
 | 62 | history | `Act` | cause action id, a obj, b second obj | `HISTORY` | notifications with no state of their own: `Cycled`, `Crewed`, `Saddled`, `Exploited`, `Evolved`, `Mentored`, `Trained`, `Firebent`, `Plotted`, `PhenomenonEncountered` (312.5), `Planeswalk`, `RollToVisit`, `DieStored`, `BlockersDeclared` (509.1h: closes a `DeclareBlockers` batch, frenzy listens) |
-| 63 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
+| 63 | game | `GameSetup` | seat starting seat, c seat count and format row | `TURN`, `CONTROL`, `GAME` | start of game (103.1, 103.2): the header's seat count, starting seat and format |
+| 64 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
 | 96 | deferred | `StickerPut` | a obj, c sticker record | `STICKERS` | reserved for Stickers (123.3, 123.3d), [15](15-everything-in.md) |
 | 97 | deferred | `StickerRemove` | c sticker record | `STICKERS` | reserved for Stickers (123.5) |
 | 98 | deferred | `OwnerChange` | a obj, seat | `OWNER`, `CHARS_BASE` | reserved for Ante (407.4, 800.4n) |
