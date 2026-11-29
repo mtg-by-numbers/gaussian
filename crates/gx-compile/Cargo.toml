@@ -1,0 +1,15 @@
+[package]
+name = "gx-compile"
+description = "gaussian: card IR to the program"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+gx-ir = { path = "../gx-ir" }
+gx-prog = { path = "../gx-prog" }
+
+[lints]
+workspace = true

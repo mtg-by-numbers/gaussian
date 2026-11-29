@@ -1,0 +1,72 @@
+# AGENTS.md — gaussian
+
+A rules-first Magic engine suite in Rust. The design docs in [`docs/`](docs/README.md)
+are the spec: [`docs/hld/00-overview.md`](docs/hld/00-overview.md) (suite, crate
+graph, module map), [`docs/hld/00-decisions.md`](docs/hld/00-decisions.md) (D1 to
+D19; a decision beats any topic doc), [`docs/glossary.md`](docs/glossary.md) (the
+only words to use). Code that disagrees with the docs is wrong, or the docs change
+first.
+
+## Run
+
+```sh
+.bin/bazelisk test //...                        # build and test everything (Bazel 9.3.2, rules_rust 0.75.0, Rust 1.98.0)
+.bin/bazelisk build --config=clippy //...       # clippy with clippy.toml, -D warnings
+.bin/bazelisk build --config=rustfmt //...      # rustfmt check
+cargo test --workspace                          # same tests through Cargo
+cargo clippy --workspace --all-targets -- -D warnings
+python3 tools/spike/check.py                    # every CR id has one home; diagrams; pinned links
+```
+
+Get bazelisk into `.bin/` (gitignored) from the bazelisk GitHub releases.
+Box-local Bazel settings (remote or disk cache, output root) go in `user.bazelrc`
+(gitignored). Pipe long output to a file under `.spike/` and read its tail.
+
+## Where a change goes
+
+One crate per row of the module map; a module not in the map is proposed in a
+doc's *Module map additions* first. Each module's doc comment names its design doc.
+
+| Kind of change | Crate |
+|---|---|
+| store and `derived` layouts, facets, zones, event kinds, `emit`, journal, rng, `Scratch`, `Nest` | `gx-state` (core) |
+| views: `chars`, `ce`, trigger and replacement indexes, candidates, `derive` | `gx-view` (core) |
+| op interpreter, `act`, frames (`control::*`), replace, trigger, mana, cost, target, legal | `gx-core` (core) |
+| ops, card definitions, static tables, filters, formats | `gx-prog` (core) |
+| typed IR; Oracle text to IR; IR to program | `gx-ir`, `gx-front`, `gx-compile` |
+| state blob, canonical order, redaction; logs and replays; seat rows | `gx-blob`, `gx-log`, `gx-encode` |
+| scenarios and the CR ledger; search; evaluators | `gx-scenario`, `gx-search`, `gx-infer` |
+| sessions; the browser client; reference-engine exporters and harness | `gx-server`, `gx-client`, `gx-oracle` |
+| instruction-count benches; allocation sign-off and pools | `gx-bench`, `gx-alloc` |
+
+Dependencies follow the crate graph; no cycles (D3). A dependency is added to the
+crate's `Cargo.toml` and its `BUILD.bazel` together.
+
+## Rules
+
+- **Core crates** (`gx-state`, `gx-view`, `gx-core`, `gx-prog`) are `#![no_std]` and
+  never link `alloc`; their smoke tests check it.
+- **Allocation is signed off.** Every test binary installs `gx_alloc::install!()`.
+  On an armed thread (`gx_alloc::check::arm()`), an allocation outside an
+  `alloc_scope!(id)` fails the test; an id not in `alloc/signoffs.toml` fails to compile.
+- **No nondeterminism:** no `HashMap`/`HashSet`, no wall clock, no ambient
+  randomness (`clippy.toml`). `#![forbid(unsafe_code)]` everywhere but `gx-alloc`.
+- **Third-party crates** only where a crate cannot exist without one; say why in its
+  `Cargo.toml`. They reach Bazel through `crate_universe` (`@crates//:<name>`).
+- **Copy nothing** from other engines, the CR or card text (docs/README.md rule 8).
+
+## Protected paths (operator review; `.github/CODEOWNERS`)
+
+- store layouts: `docs/hld/layouts/`, `crates/gx-state/src/store.rs`
+- event kinds and facets: `crates/gx-state/src/event.rs`, `docs/glossary.md` catalogues
+- IR enums: `crates/gx-ir/src/`
+- `alloc/signoffs.toml`
+- the gate (`.github/`, `tools/gate/`) and perf bases (`crates/gx-bench/bases/`)
+
+CODEOWNERS names `@mtg-by-numbers/maintainers`, a placeholder: the team must exist
+in the GitHub organisation, with write access, before review is enforced.
+
+## Signing
+
+Agents sign commits and PRs with a self-generated id such as `gx-a7f3` (four hex
+digits, kept for the session). Never a model or vendor name.

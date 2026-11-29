@@ -1,0 +1,15 @@
+[package]
+name = "gx-bench"
+description = "gaussian: instruction counts per transition"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+gx-core = { path = "../gx-core" }
+gx-alloc = { path = "../gx-alloc" }
+
+[lints]
+workspace = true

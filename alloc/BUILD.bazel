@@ -1,0 +1,4 @@
+exports_files(
+    ["signoffs.toml"],
+    visibility = ["//crates/gx-alloc:__pkg__"],
+)

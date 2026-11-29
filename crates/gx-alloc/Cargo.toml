@@ -1,0 +1,21 @@
+[package]
+name = "gx-alloc"
+description = "gaussian: allocation sign-off (checking global allocator, alloc_scope!) and memory pools"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+# jemalloc (tikv-jemallocator) is the design's backing allocator; not needed yet,
+# so the checking allocator wraps std's System allocator.
+[dependencies]
+
+# gx-alloc implements GlobalAlloc, which needs unsafe, so it cannot take the
+# workspace's `unsafe_code = "forbid"`; it denies unsafe and allows it on the
+# one impl.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

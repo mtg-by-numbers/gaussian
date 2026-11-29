@@ -1,0 +1,46 @@
+"""gaussian: a rules-first Magic engine suite (docs/hld/00-overview.md)."""
+
+module(name = "gaussian")
+
+bazel_dep(name = "rules_rust", version = "0.75.0")
+
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+rust.toolchain(
+    edition = "2024",
+    rustfmt_version = "1.98.0",
+    versions = ["1.98.0"],
+)
+use_repo(rust, "rust_toolchains")
+
+register_toolchains("@rust_toolchains//:all")
+
+# Third-party crates come from the Cargo workspace. None are used yet; a new
+# one is added to its crate's Cargo.toml, then Cargo.lock, then referenced as
+# "@crates//:<name>".
+crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+crate.from_cargo(
+    name = "crates",
+    cargo_lockfile = "//:Cargo.lock",
+    manifests = [
+        "//:Cargo.toml",
+        "//crates/gx-state:Cargo.toml",
+        "//crates/gx-prog:Cargo.toml",
+        "//crates/gx-view:Cargo.toml",
+        "//crates/gx-core:Cargo.toml",
+        "//crates/gx-ir:Cargo.toml",
+        "//crates/gx-front:Cargo.toml",
+        "//crates/gx-compile:Cargo.toml",
+        "//crates/gx-alloc:Cargo.toml",
+        "//crates/gx-blob:Cargo.toml",
+        "//crates/gx-log:Cargo.toml",
+        "//crates/gx-encode:Cargo.toml",
+        "//crates/gx-scenario:Cargo.toml",
+        "//crates/gx-search:Cargo.toml",
+        "//crates/gx-infer:Cargo.toml",
+        "//crates/gx-server:Cargo.toml",
+        "//crates/gx-client:Cargo.toml",
+        "//crates/gx-oracle:Cargo.toml",
+        "//crates/gx-bench:Cargo.toml",
+    ],
+)
+use_repo(crate, "crates")

@@ -1,0 +1,18 @@
+[package]
+name = "gx-view"
+description = "gaussian: derived views, refreshed on read while dirty"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+gx-state = { path = "../gx-state" }
+gx-prog = { path = "../gx-prog" }
+
+[dev-dependencies]
+gx-alloc = { path = "../gx-alloc" }
+
+[lints]
+workspace = true

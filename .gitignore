@@ -4,3 +4,7 @@
 /.worktrees/
 /tools/spike/pins.local.toml
 __pycache__/
+/.bin/
+/bazel-*
+/user.bazelrc
+/.spike

@@ -1,0 +1,6 @@
+exports_files([
+    "Cargo.toml",
+    "Cargo.lock",
+    "clippy.toml",
+    "rustfmt.toml",
+])

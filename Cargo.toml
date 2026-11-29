@@ -1,0 +1,41 @@
+# gaussian: a rules-first Magic engine suite. Bazel builds everything; this
+# workspace feeds crate_universe and rust-analyzer. Crate graph and module map:
+# docs/hld/00-overview.md.
+
+[workspace]
+resolver = "3"
+members = [
+    # core: no_std, never linking alloc
+    "crates/gx-state",
+    "crates/gx-prog",
+    "crates/gx-view",
+    "crates/gx-core",
+    # build time
+    "crates/gx-ir",
+    "crates/gx-front",
+    "crates/gx-compile",
+    # edge: signed-off allocation only
+    "crates/gx-alloc",
+    "crates/gx-blob",
+    "crates/gx-log",
+    "crates/gx-encode",
+    "crates/gx-scenario",
+    "crates/gx-search",
+    "crates/gx-infer",
+    "crates/gx-server",
+    "crates/gx-client",
+    "crates/gx-oracle",
+    "crates/gx-bench",
+]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.98"
+license = "Apache-2.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }

@@ -1,0 +1,16 @@
+[package]
+name = "gx-state"
+description = "gaussian: store and derived layouts, facets, event kinds, emit, journal, rng (D3)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+gx-alloc = { path = "../gx-alloc" }
+
+[lints]
+workspace = true

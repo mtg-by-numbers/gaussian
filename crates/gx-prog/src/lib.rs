@@ -1,0 +1,14 @@
+//! `gx-prog`: the immutable program: ops, card definitions, static tables, filters, formats.
+//!
+//! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); crate graph and module map in [00-overview](../../../docs/hld/00-overview.md#module-map).
+//!
+//! Core crate: `no_std` and never links `alloc` (14-speed-alloc, invariants).
+
+#![no_std]
+#![forbid(unsafe_code)]
+
+pub mod card;
+pub mod filter;
+pub mod format;
+pub mod op;
+pub mod table;

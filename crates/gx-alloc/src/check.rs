@@ -1,0 +1,347 @@
+//! `gx-alloc::check`: the checking global allocator and the `alloc_scope!` guard.
+//!
+//! Design: [14-speed-alloc.md](../../../docs/hld/14-speed-alloc.md), "Algorithms:
+//! checking allocator" and "LLD / Data"; module map row in
+//! [00-overview](../../../docs/hld/00-overview.md#module-map).
+//!
+//! Scope ids come from `alloc/signoffs.toml`, read at compile time: each
+//! `[scope."<id>"]` header is one id, numbered in file order. [`lookup`] runs in
+//! a `const`, so `alloc_scope!` with an id not in the file fails to compile:
+//!
+//! ```compile_fail
+//! fn f() {
+//!     gx_alloc::alloc_scope!(nope);
+//! }
+//! ```
+//!
+//! Checking is per thread and opt-in: [`arm`] starts it and returns a guard
+//! whose drop panics if any allocation on that thread had no open scope. The
+//! test harness's own threads are never armed, so only the code under test is
+//! checked. jemalloc and per-scope arenas come later; this wraps `System`.
+
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+/// The sign-off file, as text.
+pub const SIGNOFFS: &str = include_str!("../../../alloc/signoffs.toml");
+
+/// Number of signed-off scope ids.
+pub const SCOPE_COUNT: usize = count_scopes(SIGNOFFS);
+
+/// A signed-off scope id: its index in `alloc/signoffs.toml`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScopeId(u16);
+
+impl ScopeId {
+    const NONE: u16 = u16::MAX;
+
+    /// The index of this id in the sign-off file.
+    pub const fn index(self) -> usize {
+        self.0 as usize
+    }
+}
+
+const HEADER: &[u8] = b"[scope.\"";
+
+/// Where the id of a `[scope."<id>"]` header starting at byte `i` ends, if the
+/// line at `i` is such a header: `(id_start, id_end)`.
+const fn header_at(t: &[u8], mut i: usize) -> Option<(usize, usize)> {
+    while i < t.len() && (t[i] == b' ' || t[i] == b'\t') {
+        i += 1;
+    }
+    let mut k = 0;
+    while k < HEADER.len() {
+        if i + k >= t.len() || t[i + k] != HEADER[k] {
+            return None;
+        }
+        k += 1;
+    }
+    let start = i + k;
+    let mut end = start;
+    while end < t.len() && t[end] != b'"' && t[end] != b'\n' {
+        end += 1;
+    }
+    if end + 1 < t.len() && t[end] == b'"' && t[end + 1] == b']' && end > start {
+        Some((start, end))
+    } else {
+        None
+    }
+}
+
+const fn next_line(t: &[u8], mut i: usize) -> usize {
+    while i < t.len() && t[i] != b'\n' {
+        i += 1;
+    }
+    i + 1
+}
+
+/// Counts the `[scope."<id>"]` headers in a sign-off text.
+pub const fn count_scopes(text: &str) -> usize {
+    let t = text.as_bytes();
+    let (mut i, mut n) = (0, 0);
+    while i < t.len() {
+        if header_at(t, i).is_some() {
+            n += 1;
+        }
+        i = next_line(t, i);
+    }
+    n
+}
+
+/// The index of `id` among the headers of a sign-off text, if listed.
+pub const fn scope_index(text: &str, id: &str) -> Option<u16> {
+    let (t, want) = (text.as_bytes(), id.as_bytes());
+    let (mut i, mut n) = (0, 0u16);
+    while i < t.len() {
+        if let Some((s, e)) = header_at(t, i) {
+            if e - s == want.len() {
+                let mut k = 0;
+                while k < want.len() && t[s + k] == want[k] {
+                    k += 1;
+                }
+                if k == want.len() {
+                    return Some(n);
+                }
+            }
+            n += 1;
+        }
+        i = next_line(t, i);
+    }
+    None
+}
+
+/// The scope id for `id`; panics (a compile error in a `const`) if the id is
+/// not in `alloc/signoffs.toml`.
+pub const fn lookup(id: &str) -> ScopeId {
+    match scope_index(SIGNOFFS, id) {
+        Some(n) => ScopeId(n),
+        None => panic!("alloc_scope!: scope id is not signed off in alloc/signoffs.toml"),
+    }
+}
+
+/// Opens a signed-off allocation scope until the end of the enclosing block.
+///
+/// `alloc_scope!(search.fork);` or `alloc_scope!("search.fork");`. The id is
+/// checked against `alloc/signoffs.toml` at compile time.
+#[macro_export]
+macro_rules! alloc_scope {
+    ($id:literal) => {
+        let _gx_alloc_scope = $crate::check::Scope::enter({
+            const ID: $crate::check::ScopeId = $crate::check::lookup($id);
+            ID
+        });
+    };
+    ($first:ident $(. $rest:ident)*) => {
+        let _gx_alloc_scope = $crate::check::Scope::enter({
+            const ID: $crate::check::ScopeId =
+                $crate::check::lookup(concat!(stringify!($first) $(, ".", stringify!($rest))*));
+            ID
+        });
+    };
+}
+
+/// Installs [`Checking`] as the binary's global allocator.
+#[macro_export]
+macro_rules! install {
+    () => {
+        #[global_allocator]
+        static GX_ALLOC_CHECK: $crate::check::Checking = $crate::check::Checking;
+    };
+}
+
+thread_local! {
+    static TOP: Cell<u16> = const { Cell::new(ScopeId::NONE) };
+    static ARMED: Cell<bool> = const { Cell::new(false) };
+    static UNSCOPED: Cell<u32> = const { Cell::new(0) };
+    static FIRST_UNSCOPED_SIZE: Cell<usize> = const { Cell::new(0) };
+}
+
+static FAILED: AtomicBool = AtomicBool::new(false);
+static ABORT: AtomicBool = AtomicBool::new(false);
+
+/// Per-scope counters: allocations and bytes, one fixed cell per scope id.
+static ALLOCS: [AtomicU64; SCOPE_COUNT] = [const { AtomicU64::new(0) }; SCOPE_COUNT];
+static BYTES: [AtomicU64; SCOPE_COUNT] = [const { AtomicU64::new(0) }; SCOPE_COUNT];
+
+/// True once any armed thread made an unscoped allocation.
+pub fn failed() -> bool {
+    FAILED.load(Ordering::Relaxed)
+}
+
+/// Abort the process at the first unscoped allocation instead of recording it.
+pub fn set_abort(on: bool) {
+    ABORT.store(on, Ordering::Relaxed);
+}
+
+/// Allocations and bytes counted in a scope so far.
+pub fn counters(id: ScopeId) -> (u64, u64) {
+    (
+        ALLOCS[id.index()].load(Ordering::Relaxed),
+        BYTES[id.index()].load(Ordering::Relaxed),
+    )
+}
+
+/// An open scope; restores the enclosing scope on drop.
+#[must_use = "a scope closes when dropped"]
+pub struct Scope {
+    prev: u16,
+}
+
+impl Scope {
+    /// Opens `id` on this thread.
+    pub fn enter(id: ScopeId) -> Scope {
+        let prev = TOP.with(|t| t.replace(id.0));
+        Scope { prev }
+    }
+}
+
+impl Drop for Scope {
+    fn drop(&mut self) {
+        TOP.with(|t| t.set(self.prev));
+    }
+}
+
+/// Checking on this thread; see [`arm`].
+#[must_use = "checking stops when the guard is dropped"]
+pub struct Armed {
+    _not_send: core::marker::PhantomData<*const ()>,
+}
+
+/// Starts checking this thread: unscoped allocations are counted until the
+/// guard drops, and the drop panics if there were any.
+pub fn arm() -> Armed {
+    UNSCOPED.with(|u| u.set(0));
+    ARMED.with(|a| a.set(true));
+    Armed {
+        _not_send: core::marker::PhantomData,
+    }
+}
+
+impl Armed {
+    /// Unscoped allocations on this thread since [`arm`].
+    pub fn unscoped(&self) -> u32 {
+        UNSCOPED.with(Cell::get)
+    }
+
+    /// Stops checking without failing; returns the unscoped count.
+    pub fn disarm(self) -> u32 {
+        ARMED.with(|a| a.set(false));
+        let n = UNSCOPED.with(Cell::get);
+        core::mem::forget(self);
+        n
+    }
+}
+
+impl Drop for Armed {
+    fn drop(&mut self) {
+        ARMED.with(|a| a.set(false));
+        let n = UNSCOPED.with(Cell::get);
+        if n > 0 && !std::thread::panicking() {
+            let size = FIRST_UNSCOPED_SIZE.with(Cell::get);
+            panic!(
+                "gx-alloc: {n} allocation(s) outside a signed-off alloc_scope! \
+                 (first: {size} bytes); sign one off in alloc/signoffs.toml"
+            );
+        }
+    }
+}
+
+/// The checking global allocator: forwards to `System`, counting per scope and
+/// recording any allocation made on an armed thread with no open scope.
+pub struct Checking;
+
+impl Checking {
+    #[inline]
+    fn note(size: usize) {
+        let top = TOP.try_with(Cell::get).unwrap_or(ScopeId::NONE);
+        if top != ScopeId::NONE {
+            let s = top as usize;
+            ALLOCS[s].fetch_add(1, Ordering::Relaxed);
+            BYTES[s].fetch_add(size as u64, Ordering::Relaxed);
+            return;
+        }
+        if !ARMED.try_with(Cell::get).unwrap_or(false) {
+            return;
+        }
+        if ABORT.load(Ordering::Relaxed) {
+            std::process::abort();
+        }
+        FAILED.store(true, Ordering::Relaxed);
+        let _ = UNSCOPED.try_with(|u| {
+            if u.get() == 0 {
+                let _ = FIRST_UNSCOPED_SIZE.try_with(|f| f.set(size));
+            }
+            u.set(u.get() + 1);
+        });
+    }
+}
+
+#[allow(unsafe_code)]
+// SAFETY: every call forwards to `System` with the caller's arguments; the
+// bookkeeping touches only atomics and const-initialised thread-locals, which
+// never allocate.
+unsafe impl GlobalAlloc for Checking {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        Self::note(layout.size());
+        // SAFETY: the caller upholds `GlobalAlloc::alloc`'s contract.
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        Self::note(layout.size());
+        // SAFETY: as for `alloc`.
+        unsafe { System.alloc_zeroed(layout) }
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        Self::note(new_size);
+        // SAFETY: the caller upholds `GlobalAlloc::realloc`'s contract.
+        unsafe { System.realloc(ptr, layout, new_size) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        // SAFETY: the caller upholds `GlobalAlloc::dealloc`'s contract.
+        unsafe { System.dealloc(ptr, layout) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SAMPLE: &str = "# c\n[scope.\"search.fork\"]\ncrate = \"gx-search\"\n  [scope.\"log.ring\"]\n[scope.\"\"]\n[scope.\"bad\"\n";
+
+    #[test]
+    fn parses_headers_in_order() {
+        assert_eq!(count_scopes(SAMPLE), 2);
+        assert_eq!(scope_index(SAMPLE, "search.fork"), Some(0));
+        assert_eq!(scope_index(SAMPLE, "log.ring"), Some(1));
+        assert_eq!(scope_index(SAMPLE, "search"), None);
+        assert_eq!(scope_index(SAMPLE, "bad"), None);
+    }
+
+    #[test]
+    fn signoff_file_starts_empty() {
+        assert_eq!(SCOPE_COUNT, 0);
+    }
+
+    #[test]
+    fn signoff_ids_are_unique() {
+        let t = SIGNOFFS.as_bytes();
+        let mut i = 0;
+        let mut n = 0u16;
+        while i < t.len() {
+            if let Some((s, e)) = header_at(t, i) {
+                let id = core::str::from_utf8(&t[s..e]).unwrap();
+                assert_eq!(
+                    scope_index(SIGNOFFS, id),
+                    Some(n),
+                    "duplicate scope id {id}"
+                );
+                n += 1;
+            }
+            i = next_line(t, i);
+        }
+    }
+}

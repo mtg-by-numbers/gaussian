@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Tests for tools/gen: python3 -m unittest tools/gen/test_gen.py (or run this file).
+
+The compile test wraps the generated Rust in a throwaway no_std crate under .spike/
+and builds it with ~/.cargo/bin/rustc (or $RUSTC); the size and offset asserts in the
+output make the build fail if any record's Rust layout differs from its TOML.
+"""
+import glob, os, re, shutil, subprocess, sys, tempfile, tomllib, unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+import events, layouts  # noqa: E402
+
+SPECS = os.path.join(ROOT, "docs/hld/layouts")
+SPEC = os.path.join(ROOT, "docs/hld/spec")
+RUSTC = os.environ.get("RUSTC") or os.path.expanduser("~/.cargo/bin/rustc")
+
+
+def records():
+    for p in sorted(glob.glob(os.path.join(SPECS, "*.toml"))):
+        spec = layouts.load_toml(p)
+        if "record" in spec:
+            yield p, spec["record"]
+
+
+class Layouts(unittest.TestCase):
+    def test_every_record_size_matches_its_toml(self):
+        files = layouts.generate(SPECS)
+        text = "\n".join(files.values())
+        n = 0
+        for p, rec in records():
+            members = layouts.plan(rec, p)
+            self.assertEqual(sum(m["size"] for m in members), rec["size"], p)
+            off = 0
+            for m in members:  # contiguous, no padding
+                self.assertEqual(m["off"], off, f"{p}: {m['ident']}")
+                off += m["size"]
+            name = layouts.camel(rec["name"])
+            self.assertIn(f"size_of::<{name}>() == {rec['size']});", text, p)
+            n += 1
+        self.assertGreater(n, 0)
+
+    def test_every_spec_has_a_known_owner(self):
+        for p in sorted(glob.glob(os.path.join(SPECS, "*.toml"))):
+            self.assertIn(layouts.prefix_of(p), layouts.OWNERS)
+
+    def test_unknown_prefix_fails(self):
+        d = tempfile.mkdtemp(dir=spike())
+        try:
+            with open(os.path.join(d, "99-x.toml"), "w") as fh:
+                fh.write('[record]\nname = "99-x"\ntitle = "x"\nsize = 1\nfields = [{ name = "a", bytes = 1 }]\n')
+            with self.assertRaises(SystemExit):
+                layouts.generate(d)
+        finally:
+            shutil.rmtree(d)
+
+    def test_deterministic(self):
+        self.assertEqual(layouts.generate(SPECS), layouts.generate(SPECS))
+        a, b = tempfile.mkdtemp(dir=spike()), tempfile.mkdtemp(dir=spike())
+        try:
+            self.assertEqual(layouts.main(["--out", a]), 0)
+            self.assertEqual(layouts.main(["--out", b]), 0)
+            self.assertEqual(tree(a), tree(b))
+            self.assertEqual(layouts.main(["--out", a, "--check"]), 0)
+        finally:
+            shutil.rmtree(a)
+            shutil.rmtree(b)
+
+
+class Events(unittest.TestCase):
+    def setUp(self):
+        self.ev, self.fa, self.cf = events.load(SPEC)
+
+    def test_write_sets_name_known_facets(self):
+        names = {f["name"] for f in self.fa["facet"]}
+        sets = self.ev.get("sets", {})
+        for s, fs in sets.items():
+            self.assertTrue(set(fs) <= names, s)
+        for k in self.ev["kind"]:
+            for w in k["writes"]:
+                self.assertTrue(w in names or w in sets, f"{k['name']} writes {w}")
+
+    def test_ordinals_and_limits(self):
+        ords = [k["ordinal"] for k in self.ev["kind"]]
+        self.assertEqual(len(ords), len(set(ords)))
+        self.assertTrue(all(0 <= o < 128 for o in ords))
+        self.assertLessEqual(sum(1 for o in ords if o < 96), 96)
+        self.assertTrue(all(k.get("deferred") for k in self.ev["kind"] if k["ordinal"] >= 96))
+        self.assertLessEqual(len(self.fa["facet"]), 64)
+        self.assertLessEqual(len(self.cf["field"]), 16)
+
+    def test_payload_widths_match_the_event_row(self):
+        row = layouts.load_toml(os.path.join(SPECS, "03-event.toml"))["record"]
+        width = {f["name"]: f.get("bits", 8 * f.get("bytes", 0)) for f in row["fields"]}
+        for k in self.ev["kind"]:
+            for p in k["payload"]:
+                self.assertEqual(p["width"], width[p["operand"]], f"{k['name']}.{p['operand']}")
+
+    def test_spec_matches_the_docs(self):
+        sys.path.insert(0, os.path.join(ROOT, "tools/spike"))
+        import spec_check
+        self.assertEqual(spec_check.problems(ROOT), [])
+
+    def test_deterministic(self):
+        self.assertEqual(events.generate(SPEC), events.generate(SPEC))
+
+
+class Compiles(unittest.TestCase):
+    def test_generated_rust_builds_no_std(self):
+        if not os.path.exists(RUSTC) and not shutil.which(RUSTC):
+            self.skipTest(f"no rustc at {RUSTC}")
+        d = tempfile.mkdtemp(dir=spike())
+        try:
+            out = os.path.join(d, "gen")
+            self.assertEqual(layouts.main(["--out", out]), 0)
+            self.assertEqual(events.main(["--out", out]), 0)
+            srcs = sorted(os.path.relpath(p, d) for p in glob.glob(os.path.join(out, "*", "*.rs")))
+            lib = ["#![no_std]", "#![deny(warnings)]"]
+            for i, rel in enumerate(srcs):
+                lib += [f"pub mod m{i} {{", f'    include!("{rel}");', "}"]
+            with open(os.path.join(d, "lib.rs"), "w") as fh:
+                fh.write("\n".join(lib) + "\n")
+            r = subprocess.run([RUSTC, "--edition", "2024", "--crate-type", "lib", "--crate-name", "gx_gen_check",
+                                "--out-dir", d, os.path.join(d, "lib.rs")], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr[-4000:])
+        finally:
+            shutil.rmtree(d)
+
+
+def spike():
+    d = os.path.join(ROOT, ".spike")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def tree(d):
+    out = {}
+    for p in sorted(glob.glob(os.path.join(d, "**", "*"), recursive=True)):
+        if os.path.isfile(p):
+            out[os.path.relpath(p, d)] = open(p, "rb").read()
+    return out
+
+
+if __name__ == "__main__":
+    unittest.main()

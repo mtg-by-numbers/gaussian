@@ -1,0 +1,25 @@
+load("@rules_rust//rust:defs.bzl", "rust_doc_test", "rust_library", "rust_test")
+
+rust_library(
+    name = "gx_alloc",
+    srcs = glob(["src/**/*.rs"]),
+    # check.rs reads the sign-off file with include_str!.
+    compile_data = ["//alloc:signoffs.toml"],
+    visibility = ["//visibility:public"],
+)
+
+rust_test(
+    name = "unit",
+    crate = ":gx_alloc",
+)
+
+rust_test(
+    name = "unscoped",
+    srcs = ["tests/unscoped.rs"],
+    deps = [":gx_alloc"],
+)
+
+rust_doc_test(
+    name = "doc",
+    crate = ":gx_alloc",
+)

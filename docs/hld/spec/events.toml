@@ -1,0 +1,616 @@
+# Event kinds: the machine-readable form of the catalogue in docs/hld/03-events-journal.md
+# ("The event catalogue"). 03 is the source of truth; tools/spike/spec_check.py fails
+# when this file and 03 differ in a kind, ordinal, group, write-set or reserved range.
+# tools/gen/events.py generates EventKind and WRITES from it. Decisions D5, D12, D24.
+#
+# Payload widths are in bits, from the event row (docs/hld/layouts/03-event.toml).
+# A write-set names store facets (facets.toml) or a set below; a static write-set
+# is the union of what the kind can write (03's "X or Y" keeps both).
+
+[row]
+spec = "docs/hld/layouts/03-event.toml"
+size = 16
+kind_bits = 8
+mask_bits = 128
+max_used = 96
+reserved_from = 96
+
+[sets]
+# The full write-set of ZoneMove, owned by 03; Draw and PushSpell share it.
+MOVE = ["ZONE", "INCARNATION", "ORDER", "LKI", "TIMESTAMP", "CONTROLLER", "CONTROL_SINCE", "KNOWN", "TAPPED", "PHASING", "FACE_DOWN", "CHARS_BASE", "COUNTERS", "DAMAGE", "DEATHTOUCHED", "ATTACH", "DESIGNATION", "COMBAT", "STACK", "CE", "PILE"]
+
+[[free]]
+start = 63
+end = 95
+reserved = false
+note = "ordinary growth; the ordinal test fails a 97th kind"
+
+[[free]]
+start = 104
+end = 127
+reserved = true
+note = "slack for a deferred group; claimed only by amending 15 (D23, D24)"
+
+[[kind]]
+ordinal = 0
+name = "ZoneMove"
+group = "zone"
+writes = ["MOVE"]
+payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "c", width = 24, means = "to zone and position" }, { operand = "cause", width = 8, means = "" }]
+names = "destroy (701.8), sacrifice (701.21), exile (701.13), discard (701.9), mill (701.17), counter (701.6), return, put onto the battlefield; `Destroy`, `Discard`, `Sacrifice`, `CeaseToExist`"
+
+[[kind]]
+ordinal = 1
+name = "Draw"
+group = "zone"
+writes = ["MOVE", "DRAW_TALLY", "SEAT_STATUS"]
+payload = [{ operand = "seat", width = 4, means = "" }, { operand = "a", width = 32, means = "obj (none when the library is empty)" }]
+names = "draw (121); from an empty library it moves nothing and sets the seat's drew-from-empty flag (704.5b)"
+
+[[kind]]
+ordinal = 2
+name = "Shuffle"
+group = "zone"
+writes = ["ORDER", "KNOWN", "CHARS_BASE", "INCARNATION", "RNG"]
+payload = [{ operand = "seat", width = 4, means = "" }, { operand = "c", width = 24, means = "payload offset of the new order" }, { operand = "flags", width = 4, means = "source" }]
+names = "shuffle (701.24); `Shuffled`"
+
+[[kind]]
+ordinal = 3
+name = "LibraryOrder"
+group = "zone"
+writes = ["ORDER", "KNOWN"]
+payload = [{ operand = "seat", width = 4, means = "" }, { operand = "c", width = 24, means = "payload offset of the chosen order" }]
+names = "scry (701.22), surveil (701.25) order part"
+
+[[kind]]
+ordinal = 4
+name = "Reveal"
+group = "zone"
+writes = ["KNOWN"]
+payload = [{ operand = "a", width = 32, means = "obj or zone" }, { operand = "b", width = 32, means = "seat mask" }]
+names = "reveal (701.20)"
+
+[[kind]]
+ordinal = 5
+name = "LookAt"
+group = "zone"
+writes = ["KNOWN"]
+payload = [{ operand = "a", width = 32, means = "obj or zone" }, { operand = "b", width = 32, means = "seat mask" }]
+names = "look at"
+
+[[kind]]
+ordinal = 6
+name = "Conceal"
+group = "zone"
+writes = ["KNOWN"]
+payload = [{ operand = "a", width = 32, means = "obj or zone" }, { operand = "b", width = 32, means = "seat mask" }]
+names = "a revealed card turned back"
+
+[[kind]]
+ordinal = 7
+name = "Tap"
+group = "status"
+writes = ["TAPPED"]
+payload = [{ operand = "a", width = 32, means = "obj" }]
+names = "tap (701.26)"
+
+[[kind]]
+ordinal = 8
+name = "Untap"
+group = "status"
+writes = ["TAPPED"]
+payload = [{ operand = "a", width = 32, means = "obj" }]
+names = "untap (701.26)"
+
+[[kind]]
+ordinal = 9
+name = "PhaseOut"
+group = "status"
+writes = ["PHASING"]
+payload = [{ operand = "a", width = 32, means = "obj" }]
+names = "phasing (702.26)"
+
+[[kind]]
+ordinal = 10
+name = "PhaseIn"
+group = "status"
+writes = ["PHASING"]
+payload = [{ operand = "a", width = 32, means = "obj" }]
+names = "phasing (702.26)"
+
+[[kind]]
+ordinal = 11
+name = "TurnFaceUp"
+group = "status"
+writes = ["FACE_DOWN", "CHARS_BASE", "KNOWN"]
+payload = [{ operand = "a", width = 32, means = "obj" }]
+names = "turn face up (701.40, 702.37)"
+
+[[kind]]
+ordinal = 12
+name = "TurnFaceDown"
+group = "status"
+writes = ["FACE_DOWN", "CHARS_BASE", "KNOWN"]
+payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "cause", width = 8, means = "manifest or cloak" }]
+names = "manifest (701.40), cloak (701.58)"
+
+[[kind]]
+ordinal = 13
+name = "SetFace"
+group = "status"
+writes = ["CHARS_BASE", "TIMESTAMP", "PILE", "DESIGNATION"]
+payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "c", width = 24, means = "face index" }, { operand = "cause", width = 8, means = "face-change code: transform, convert, flip, meld, merge, unlock, day and night" }]
+names = "transform (701.27), convert (701.28), flip (709), meld (701.42), merge (730), unlock (709.5); `Transform`, `Convert`, `Flip`, `Merge`, `DayNight`"
+
+[[kind]]
+ordinal = 14
+name = "Attach"
+group = "status"
+writes = ["ATTACH", "TIMESTAMP"]
+payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "b", width = 32, means = "host" }]
+names = "attach (701.3)"
+
+[[kind]]
+ordinal = 15
+name = "Unattach"
+group = "status"
+writes = ["ATTACH"]
+payload = [{ operand = "a", width = 32, means = "obj" }]
+names = "unattach (701.3)"
+
+[[kind]]
+ordinal = 16
+name = "ControlChange"
+group = "status"
+writes = ["CONTROLLER", "CONTROL_SINCE", "TIMESTAMP", "COMBAT"]
+payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "seat", width = 4, means = "" }, { operand = "b", width = 32, means = "ce record" }]
+names = "exchange control (701.12); `ChangeControl`"
+
+[[kind]]
+ordinal = 17
+name = "Designate"
+group = "status"
+writes = ["DESIGNATION"]
+payload = [{ operand = "a", width = 32, means = "obj or seat" }, { operand = "c", width = 24, means = "designation id and value" }]
+names = "goad (701.15), suspect, monarch (725), initiative (726), speed, commander (903.3), the venture marker's room (309.4, 309.4c triggers on it)"
+
+[[kind]]
+ordinal = 18
+name = "Undesignate"
+group = "status"
+writes = ["DESIGNATION"]
+payload = [{ operand = "a", width = 32, means = "obj or seat" }, { operand = "c", width = 24, means = "designation id" }]
+names = "the same designations ending"
+
+[[kind]]
+ordinal = 19
+name = "AddCounters"
+group = "counter"
+writes = ["COUNTERS", "SEAT_COUNTERS"]
+payload = [{ operand = "a", width = 32, means = "obj or seat" }, { operand = "c", width = 24, means = "counter id and n" }]
+names = "proliferate (701.34), the counter part of many"
+
+[[kind]]
+ordinal = 20
+name = "RemoveCounters"
+group = "counter"
+writes = ["COUNTERS", "SEAT_COUNTERS"]
+payload = [{ operand = "a", width = 32, means = "obj or seat" }, { operand = "c", width = 24, means = "counter id and n" }]
+names = "remove counters"
+
+[[kind]]
+ordinal = 21
+name = "GainLife"
+group = "life"
+writes = ["LIFE", "LIFE_TALLY"]
+payload = [{ operand = "seat", width = 4, means = "" }, { operand = "b", width = 32, means = "n" }, { operand = "a", width = 32, means = "source" }]
+names = "gain life (119)"
+
+[[kind]]
+ordinal = 22
+name = "LoseLife"
+group = "life"
+writes = ["LIFE", "LIFE_TALLY"]
+payload = [{ operand = "seat", width = 4, means = "" }, { operand = "b", width = 32, means = "n" }, { operand = "a", width = 32, means = "source" }]
+names = "lose life, pay life (119.4)"
+
+[[kind]]
+ordinal = 23
+name = "MarkDamage"
+group = "damage"
+writes = ["DAMAGE", "DEATHTOUCHED"]
+payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "b", width = 32, means = "source" }, { operand = "c", width = 24, means = "n" }]
+names = "damage to a creature or battle (120.3)"
+
+[[kind]]
+ordinal = 24
+name = "ClearDamage"
+group = "damage"
+writes = ["DAMAGE", "DEATHTOUCHED"]
+payload = [{ operand = "a", width = 32, means = "obj" }]
+names = "cleanup (514.2), regeneration (701.19)"
+
+[[kind]]
+ordinal = 25
+name = "DamageDealt"
+group = "damage"
+writes = ["CMDR_DAMAGE", "TALLY"]
+payload = [{ operand = "a", width = 32, means = "source" }, { operand = "b", width = 32, means = "recipient" }, { operand = "c", width = 24, means = "n" }, { operand = "flags", width = 4, means = "combat" }]
+names = "the occurrence triggers read (120.9, 120.10); commander damage (903.10a)"
+
+[[kind]]
+ordinal = 26
+name = "AddMana"
+group = "mana"
+writes = ["POOL"]
+payload = [{ operand = "seat", width = 4, means = "" }, { operand = "c", width = 24, means = "mana word" }]
+names = "add mana (106)"
+
+[[kind]]
+ordinal = 27
+name = "SpendMana"
+group = "mana"
+writes = ["POOL"]
+payload = [{ operand = "seat", width = 4, means = "" }, { operand = "c", width = 24, means = "mana word" }]
+names = "pay mana (601.2h)"
+
+[[kind]]
+ordinal = 28
+name = "EmptyPool"
+group = "mana"
+writes = ["POOL"]
+payload = [{ operand = "seat", width = 4, means = "" }]
+names = "500.4"
+
+[[kind]]
+ordinal = 29
+name = "PushSpell"
+group = "stack"
+writes = ["MOVE"]
+payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "b", width = 32, means = "routine" }]
+names = "cast (601.2a); copy of a spell (707.10)"
+
+[[kind]]
+ordinal = 30
+name = "PushAbility"
+group = "stack"
+writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "TIMESTAMP", "ACT_LOG"]
+payload = [{ operand = "a", width = 32, means = "new obj" }, { operand = "b", width = 32, means = "source" }, { operand = "c", width = 24, means = "ability ordinal" }]
+names = "activate (602), trigger put (603.3)"
+
+[[kind]]
+ordinal = 31
+name = "PopStack"
+group = "stack"
+writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "PENDING"]
+payload = [{ operand = "a", width = 32, means = "ability obj" }, { operand = "cause", width = 8, means = "resolved or countered" }]
+names = "an ability leaves the stack; a spell leaves by `ZoneMove`"
+
+[[kind]]
+ordinal = 32
+name = "CastCommitted"
+group = "stack"
+writes = ["CAST_TALLY"]
+payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "cause", width = 8, means = "cast zone" }]
+names = "601.2i, 602.2b; commander tax count (903.8); `CommanderCast`, `BecameTarget`"
+
+[[kind]]
+ordinal = 33
+name = "ChoiceMade"
+group = "choice"
+writes = ["CONTROL"]
+payload = [{ operand = "b", width = 32, means = "value" }, { operand = "c", width = 24, means = "frame offset" }]
+names = "vote (701.38), choose"
+
+[[kind]]
+ordinal = 34
+name = "SetDecision"
+group = "choice"
+writes = ["CONTROL"]
+payload = [{ operand = "c", width = 24, means = "decision record" }]
+names = "the decision `step()` returns (04)"
+
+[[kind]]
+ordinal = 35
+name = "FramePush"
+group = "control"
+writes = ["CONTROL"]
+payload = [{ operand = "c", width = 24, means = "frame header" }]
+names = "none"
+
+[[kind]]
+ordinal = 36
+name = "FramePop"
+group = "control"
+writes = ["CONTROL"]
+payload = []
+names = "none"
+
+[[kind]]
+ordinal = 37
+name = "FrameSet"
+group = "control"
+writes = ["CONTROL"]
+payload = [{ operand = "c", width = 24, means = "register and value" }]
+names = "pass counter (117.4)"
+
+[[kind]]
+ordinal = 38
+name = "TurnBegin"
+group = "turn"
+writes = ["TURN", "CONTROL"]
+payload = [{ operand = "seat", width = 4, means = "" }]
+names = "500.1; `BeginTurn`"
+
+[[kind]]
+ordinal = 39
+name = "StepBegin"
+group = "turn"
+writes = ["TURN"]
+payload = [{ operand = "c", width = 24, means = "step id" }]
+names = "500.1; `BeginPhase`, `BeginStep`"
+
+[[kind]]
+ordinal = 40
+name = "StepEnd"
+group = "turn"
+writes = ["TURN"]
+payload = [{ operand = "c", width = 24, means = "step id" }]
+names = "500.2"
+
+[[kind]]
+ordinal = 41
+name = "PriorityTo"
+group = "turn"
+writes = ["CONTROL"]
+payload = [{ operand = "seat", width = 4, means = "" }]
+names = "117.3"
+
+[[kind]]
+ordinal = 42
+name = "AddTurn"
+group = "turn"
+writes = ["TURN_PLAN"]
+payload = [{ operand = "seat", width = 4, means = "" }]
+names = "500.7"
+
+[[kind]]
+ordinal = 43
+name = "AddStep"
+group = "turn"
+writes = ["TURN_PLAN"]
+payload = [{ operand = "c", width = 24, means = "step id" }]
+names = "500.8"
+
+[[kind]]
+ordinal = 44
+name = "SkipNext"
+group = "turn"
+writes = ["TURN_PLAN"]
+payload = [{ operand = "seat", width = 4, means = "" }, { operand = "c", width = 24, means = "step id" }]
+names = "500.11"
+
+[[kind]]
+ordinal = 45
+name = "DeclareAttacker"
+group = "combat"
+writes = ["COMBAT", "HISTORY"]
+payload = [{ operand = "a", width = 32, means = "attacker" }, { operand = "b", width = 32, means = "target" }, { operand = "flags", width = 4, means = "entered" }]
+names = "508.1; `AttackDeclared`; flag entered is 506.3 and 508.4 (put onto the battlefield attacking, not declared), `EnterAttacking`"
+
+[[kind]]
+ordinal = 46
+name = "DeclareBlocker"
+group = "combat"
+writes = ["COMBAT", "HISTORY"]
+payload = [{ operand = "a", width = 32, means = "blocker" }, { operand = "b", width = 32, means = "attacker" }, { operand = "flags", width = 4, means = "first pair, entered" }]
+names = "509.1; `BecomeBlocked`, `BecomeBlocking`; flag entered is 509.4, `EnterBlocking`"
+
+[[kind]]
+ordinal = 47
+name = "RemoveFromCombat"
+group = "combat"
+writes = ["COMBAT"]
+payload = [{ operand = "a", width = 32, means = "obj" }]
+names = "506.4 explicit removals: an effect, type loss (the combat check), phasing, regeneration; a zone move or control change clears combat in its own fold"
+
+[[kind]]
+ordinal = 48
+name = "CeAdd"
+group = "effect"
+writes = ["CE"]
+payload = [{ operand = "c", width = 24, means = "ce record" }]
+names = "611.2"
+
+[[kind]]
+ordinal = 49
+name = "CeEnd"
+group = "effect"
+writes = ["CE"]
+payload = [{ operand = "c", width = 24, means = "ce record" }]
+names = "611.2b, 514.2, 800.4a; `EndEffect`"
+
+[[kind]]
+ordinal = 50
+name = "ShieldUse"
+group = "effect"
+writes = ["SHIELDS"]
+payload = [{ operand = "c", width = 24, means = "shield record" }, { operand = "b", width = 32, means = "amount used" }]
+names = "615.7; lowers a prevention shield's remaining amount, and a used-up shield ends; replaces 07's `CeEnd` plus `CeAdd` stopgap"
+
+[[kind]]
+ordinal = 51
+name = "DelayedAdd"
+group = "effect"
+writes = ["DELAYED"]
+payload = [{ operand = "c", width = 24, means = "delayed record" }]
+names = "603.7"
+
+[[kind]]
+ordinal = 52
+name = "DelayedEnd"
+group = "effect"
+writes = ["DELAYED"]
+payload = [{ operand = "c", width = 24, means = "delayed record" }]
+names = "603.7c"
+
+[[kind]]
+ordinal = 53
+name = "TriggerPend"
+group = "effect"
+writes = ["PENDING"]
+payload = [{ operand = "c", width = 24, means = "pending record" }]
+names = "603.2"
+
+[[kind]]
+ordinal = 54
+name = "TriggerPut"
+group = "effect"
+writes = ["PENDING"]
+payload = [{ operand = "c", width = 24, means = "pending record" }, { operand = "cause", width = 8, means = "put or drop" }]
+names = "603.3; drop is 800.4d and 724.1a (ending the turn removes pending triggers)"
+
+[[kind]]
+ordinal = 55
+name = "LinkSet"
+group = "effect"
+writes = ["LINK"]
+payload = [{ operand = "a", width = 32, means = "source" }, { operand = "c", width = 24, means = "linked-ability record" }]
+names = "607"
+
+[[kind]]
+ordinal = 56
+name = "LinkClear"
+group = "effect"
+writes = ["LINK"]
+payload = [{ operand = "c", width = 24, means = "linked-ability record" }]
+names = "607"
+
+[[kind]]
+ordinal = 57
+name = "Chance"
+group = "random"
+writes = ["RNG"]
+payload = [{ operand = "a", width = 32, means = "bound" }, { operand = "b", width = 32, means = "value" }, { operand = "cause", width = 8, means = "purpose: coin, die, pick, planar, seating" }, { operand = "flags", width = 4, means = "source" }]
+names = "flip a coin (705), roll a die (706), random choice; `CoinFlipped`, `DieRolled`, `DieRerolled`, `RandomChosen`"
+
+[[kind]]
+ordinal = 58
+name = "SeatLeaves"
+group = "game"
+writes = ["SEAT_STATUS"]
+payload = [{ operand = "b", width = 32, means = "seat mask" }, { operand = "cause", width = 8, means = "reason" }]
+names = "concede (104.3a), 800.4a; `PlayerLeft`"
+
+[[kind]]
+ordinal = 59
+name = "GameOver"
+group = "game"
+writes = ["SEAT_STATUS", "GAME"]
+payload = [{ operand = "b", width = 32, means = "seat mask of winners" }]
+names = "104.2"
+
+[[kind]]
+ordinal = 60
+name = "Restart"
+group = "game"
+writes = ["GAME"]
+payload = []
+names = "restart (727)"
+
+[[kind]]
+ordinal = 61
+name = "Tally"
+group = "history"
+writes = ["TALLY"]
+payload = [{ operand = "seat", width = 4, means = "" }, { operand = "c", width = 24, means = "counter id and n" }]
+names = "\"this turn\" counts"
+
+[[kind]]
+ordinal = 62
+name = "Act"
+group = "history"
+writes = ["HISTORY"]
+payload = [{ operand = "cause", width = 8, means = "action id" }, { operand = "a", width = 32, means = "obj" }, { operand = "b", width = 32, means = "second obj" }]
+names = "notifications with no state of their own: `Cycled`, `Crewed`, `Saddled`, `Exploited`, `Evolved`, `Mentored`, `Trained`, `Firebent`, `Plotted`, `PhenomenonEncountered` (312.5), `Planeswalk`, `RollToVisit`, `DieStored`, `BlockersDeclared` (509.1h: closes a `DeclareBlockers` batch, frenzy listens)"
+
+[[kind]]
+ordinal = 96
+name = "StickerPut"
+group = "deferred"
+writes = ["STICKERS"]
+deferred = "Stickers"
+deferred_cr = "123.3, 123.3d"
+payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "c", width = 24, means = "sticker record" }]
+names = "reserved for Stickers (123.3, 123.3d), 15"
+
+[[kind]]
+ordinal = 97
+name = "StickerRemove"
+group = "deferred"
+writes = ["STICKERS"]
+deferred = "Stickers"
+deferred_cr = "123.5"
+payload = [{ operand = "c", width = 24, means = "sticker record" }]
+names = "reserved for Stickers (123.5)"
+
+[[kind]]
+ordinal = 98
+name = "OwnerChange"
+group = "deferred"
+writes = ["OWNER", "CHARS_BASE"]
+deferred = "Ante"
+deferred_cr = "407.4, 800.4n"
+payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "seat", width = 4, means = "" }]
+names = "reserved for Ante (407.4, 800.4n)"
+
+[[kind]]
+ordinal = 99
+name = "SeatSetup"
+group = "deferred"
+writes = ["TEAM"]
+deferred = "Teams, Vanguard, Range"
+deferred_cr = "805.2, 809.3a, 902.4, 902.5"
+payload = [{ operand = "seat", width = 4, means = "" }, { operand = "c", width = 24, means = "team, range, hand and life modifiers" }]
+names = "reserved for Teams, Vanguard, Range (805.2, 809.3a, 902.4, 902.5)"
+
+[[kind]]
+ordinal = 100
+name = "SubgameBegin"
+group = "deferred"
+writes = ["NEST", "CONTROL"]
+deferred = "Subgames"
+deferred_cr = "729.2"
+payload = [{ operand = "c", width = 24, means = "Subgame frame offset" }, { operand = "b", width = 32, means = "seat mask" }]
+names = "reserved for Subgames (729.2)"
+
+[[kind]]
+ordinal = 101
+name = "SubgameEnd"
+group = "deferred"
+writes = ["NEST", "CONTROL"]
+deferred = "Subgames"
+deferred_cr = "729.1a, 729.5"
+payload = [{ operand = "b", width = 32, means = "winner mask" }]
+names = "reserved for Subgames (729.1a, 729.5)"
+
+[[kind]]
+ordinal = 102
+name = "MarkerPass"
+group = "deferred"
+writes = ["MARKERS"]
+deferred = "Grand Melee"
+deferred_cr = "807.4c, 807.4d"
+payload = [{ operand = "seat", width = 4, means = "from" }, { operand = "b", width = 32, means = "seat to" }]
+names = "reserved for Grand Melee (807.4c, 807.4d)"
+
+[[kind]]
+ordinal = 103
+name = "MarkerDrop"
+group = "deferred"
+writes = ["MARKERS"]
+deferred = "Grand Melee"
+deferred_cr = "807.4e, 807.4g"
+payload = [{ operand = "b", width = 32, means = "seat" }]
+names = "reserved for Grand Melee (807.4e, 807.4g)"

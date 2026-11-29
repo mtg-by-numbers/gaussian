@@ -1,0 +1,18 @@
+# Protected paths: a change needs operator review. See AGENTS.md.
+# @mtg-by-numbers/maintainers is a placeholder: the team must exist in the
+# GitHub organisation, with write access, before these rules take effect.
+
+# Store and derived byte layouts (rendered by tools/spike/layout.py)
+/docs/hld/layouts/                  @mtg-by-numbers/maintainers
+# Event kinds and facets: the glossary catalogues and their code homes
+/docs/glossary.md                   @mtg-by-numbers/maintainers
+/crates/gx-state/src/event.rs       @mtg-by-numbers/maintainers
+/crates/gx-state/src/store.rs       @mtg-by-numbers/maintainers
+# IR enums
+/crates/gx-ir/src/                  @mtg-by-numbers/maintainers
+# Allocation sign-offs
+/alloc/signoffs.toml                @mtg-by-numbers/maintainers
+# The gate and perf bases
+/.github/                           @mtg-by-numbers/maintainers
+/tools/gate/                        @mtg-by-numbers/maintainers
+/crates/gx-bench/bases/             @mtg-by-numbers/maintainers
