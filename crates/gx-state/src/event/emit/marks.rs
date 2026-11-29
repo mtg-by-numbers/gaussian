@@ -385,7 +385,27 @@ pub fn rollback<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     keeps: &mut [Event],
     _payload: &[u16],
 ) -> Result<usize, EmitError> {
+    // Kept shuffle orders are rare: the 5 KB word buffer is zeroed only when
+    // the mark holds one (`rollback_words`), not on every rollback.
+    if let Some(n) = rollback_words::<J, L, G>(g, d, log, h, keeps, &mut [])? {
+        return Ok(n);
+    }
     let mut words = [0u16; KEPT_WORDS];
+    rollback_words::<J, L, G>(g, d, log, h, keeps, &mut words)?
+        .ok_or(EmitError::Mark(MarkError::NoMark))
+}
+
+/// [`rollback`] with `words` for the kept shuffle orders: `Ok(None)`, with
+/// nothing changed, when `words` is too short for them (the mark buffer
+/// checks that before it restores any byte).
+fn rollback_words<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    h: MarkHandle,
+    keeps: &mut [Event],
+    words: &mut [u16],
+) -> Result<Option<usize>, EmitError> {
     let nkeep = {
         let mut r = g.regions();
         let mut dr = d.regions();
@@ -416,15 +436,22 @@ pub fn rollback<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
                 facets: 0,
                 frames_hi: 0,
             };
-            let (state, nkeep) = mb
-                .rollback_kept(h, &mut t, keeps, &mut words)
-                .map_err(EmitError::Mark)?;
+            let (state, nkeep) = match mb.rollback_kept(h, &mut t, keeps, words) {
+                Ok(x) => x,
+                Err(MarkError::Capacity(CapacityExceeded {
+                    what: Capacity::KeepOut,
+                    ..
+                })) if words.is_empty() => return Ok(None),
+                Err(e) => return Err(EmitError::Mark(e)),
+            };
             (state, nkeep, t.facets, t.frames_hi)
         };
         let hi = used_now.max(frames_hi).min(r.frames.len());
         // Bytes above the mark's `used` were zero at the mark (control.rs).
         let lo = (state.used as usize).min(hi);
-        r.frames[lo..hi].fill(0);
+        if let Some(x) = r.frames.get_mut(lo..hi) {
+            x.fill(0);
+        }
         restore_control(r.control, &state);
         dr.bump(facets | facet::CONTROL);
         if let Some(fm) = full {
@@ -436,8 +463,8 @@ pub fn rollback<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     let kept = keeps
         .get_mut(..nkeep)
         .ok_or(EmitError::Mark(MarkError::NoMark))?;
-    reemit_keeps::<J, L, G>(g, d, log, kept, &words)?;
-    Ok(nkeep)
+    reemit_keeps::<J, L, G>(g, d, log, kept, words)?;
+    Ok(Some(nkeep))
 }
 
 /// The stand-in mark buffer a restore target holds while the real one is
@@ -563,4 +590,100 @@ fn reemit_keeps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         }
     }
     close_mark(g, tmp).map_err(EmitError::Mark)
+}
+
+/// An event batch's all-or-nothing guard (03 "Savepoints"): a savepoint
+/// under the newest open mark, so the batch takes no mark level, or, with no
+/// mark open, a mark of its own (records are kept only under a mark).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Guard {
+    /// A mark opened for the batch.
+    Mark(MarkHandle),
+    /// A savepoint, with the control header and decision record and the
+    /// `Full` journal mark as they stood when it was opened.
+    Save {
+        /// The buffer position.
+        sp: Savepoint,
+        /// The control header and decision record.
+        state: MarkState,
+        /// The `Full` log's mark (zero under the other modes).
+        full: FullMark,
+    },
+}
+
+/// Opens a batch guard ([`Guard`]): a savepoint when a mark is open, else a
+/// mark ([`open_mark`]).
+pub fn guard<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    log: &L,
+) -> Result<Guard, CapacityExceeded> {
+    let r = g.regions();
+    let state = mark_state(r.control);
+    if let Some(sp) = r.mb.savepoint(state.used) {
+        let full = if J::RECORDS_EVENTS {
+            log.mark()
+        } else {
+            FullMark::ZERO
+        };
+        return Ok(Guard::Save { sp, state, full });
+    }
+    open_mark::<J, L, G>(g, log).map(Guard::Mark)
+}
+
+/// Commits a batch guard: closes its mark, or releases its savepoint (its
+/// records stay with the enclosing mark).
+pub fn commit_guard<G: EmitStore + ?Sized>(g: &mut G, guard: Guard) -> Result<(), MarkError> {
+    match guard {
+        Guard::Mark(h) => close_mark(g, h),
+        Guard::Save { sp, .. } => {
+            g.regions().mb.release(sp);
+            Ok(())
+        }
+    }
+}
+
+/// Undoes a batch guard: [`rollback`] to its mark, or back to its
+/// savepoint, restoring every store field written since it, the control
+/// header and decision record, and under `Full` the log (D6, CR 733.1).
+pub fn undo_guard<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    guard: Guard,
+) -> Result<(), EmitError> {
+    let (sp, state, full) = match guard {
+        Guard::Mark(h) => return rollback::<J, L, G>(g, d, log, h, &mut [], &[]).map(|_| ()),
+        Guard::Save { sp, state, full } => (sp, state, full),
+    };
+    let mark = |e| EmitError::Mark(MarkError::FullLog(e));
+    if J::RECORDS_EVENTS {
+        log.check(full).map_err(mark)?;
+    }
+    let mut r = g.regions();
+    let mut dr = d.regions();
+    let used_now = r.control.used as usize;
+    let mut stub = MarkBuffer::<STUB_BYTES>::ZERO;
+    let (facets, frames_hi) = {
+        let (mb, mut rest) = split_marks(&mut r, &mut stub);
+        let mut t = Restore {
+            r: &mut rest,
+            d: &mut dr,
+            facets: 0,
+            frames_hi: 0,
+        };
+        mb.rollback_to(sp, &mut t).map_err(EmitError::Mark)?;
+        (t.facets, t.frames_hi)
+    };
+    // As a mark's rollback: bytes above the saved `used` were zero then.
+    let hi = used_now.max(frames_hi).min(r.frames.len());
+    let lo = (state.used as usize).min(hi);
+    if let Some(x) = r.frames.get_mut(lo..hi) {
+        x.fill(0);
+    }
+    restore_control(r.control, &state);
+    dr.bump(facets | facet::CONTROL);
+    if J::RECORDS_EVENTS {
+        log.restore(full).map_err(mark)?;
+    }
+    Ok(())
 }

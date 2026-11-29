@@ -138,13 +138,15 @@ fn u16_at(b: &[u8], at: usize) -> u16 {
 }
 
 impl<B: MarkOps> Regions<'_, B> {
-    /// The newest open mark's `used`, or 0 with no mark open.
+    /// The newest open mark's `used`, or 0 with no mark open; an open
+    /// savepoint's line when it is higher (03 "Savepoints").
     fn mark_used(&self) -> usize {
         let n = self.mb.open_marks();
         if n == 0 {
             return 0;
         }
-        self.mb.mark(n - 1).map_or(0, |m| m.used as usize)
+        let used = self.mb.mark(n - 1).map_or(0, |m| m.used as usize);
+        used.max(self.mb.save_used())
     }
 
     /// Saves frame bytes `at..at + len` below the newest mark's `used` (the rule above).

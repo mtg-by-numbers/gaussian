@@ -478,9 +478,7 @@ fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32
         }
     }
     let take = r.take_slot & SLOT_INPUTS;
-    for si in 0..s {
-        r.parts.dr.take_slot(si, take);
-    }
+    r.parts.dr.take_slots(take);
     Ok((summary, s as u32))
 }
 

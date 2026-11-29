@@ -368,19 +368,28 @@ fn add_statics(
     effects: usize,
 ) -> Result<(), DeriveError> {
     let mut effect = first;
+    // A phased-out permanent's statics do not function (702.26b), and a
+    // face-down one has none of its printed abilities (708.2a).
+    let hidden = status::PHASED_OUT | status::FACE_DOWN;
     for (si, slot) in f.slots.iter().enumerate() {
+        // Cheapest tests first: most slots are free or hold a card with no
+        // statics, and the zone bit is only needed for one that has some.
+        if slot.zone == gx_state::zone::NONE || slot.status & hidden != 0 {
+            continue;
+        }
+        let statics = prog.statics(slot.card, slot.face);
+        if statics.is_empty() {
+            continue;
+        }
         let here = zone_bit_of(slot.zone, f.n);
-        // A phased-out permanent's statics do not function (702.26b), and a
-        // face-down one has none of its printed abilities (708.2a).
-        let hidden = status::PHASED_OUT | status::FACE_DOWN;
-        if slot.zone == gx_state::zone::NONE || here == 0 || slot.status & hidden != 0 {
+        if here == 0 {
             continue;
         }
         let src = ObjRef {
             slot: si as u16,
             incarnation: slot.incarnation,
         };
-        for st in prog.statics(slot.card, slot.face) {
+        for st in statics {
             let zones = if st.zones == 0 {
                 zone_bit::BATTLEFIELD
             } else {

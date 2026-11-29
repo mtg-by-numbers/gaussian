@@ -75,7 +75,6 @@ panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/marks.rs	Restore:
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/marks.rs	Restore::order
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/marks.rs	Restore::word
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/marks.rs	keep
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/marks.rs	rollback
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/mod.rs	emit
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/moves.rs	Regions::fold_draw
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/moves.rs	Regions::fold_pop_stack

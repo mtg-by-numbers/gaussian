@@ -12,14 +12,15 @@
 //! after-write observe. One batch id, the header's next, goes in every row,
 //! "instead" children included; it is taken only when a row is emitted or
 //! the batch waits in a frame. Phase 3 runs under an undo mark of its own,
-//! so it is all or nothing. At a replacement choice
+//! so it is all or nothing (a savepoint under an
+//! open mark, which takes no mark level). At a replacement choice
 //! the staged batch moves inline into a `Replace` frame
 //! (`control::replace`) and `act` returns [`Acted::Suspended`]: nothing is
 //! written before phase 3 except that frame (D2, D7). `emit` stays
 //! probe-free (D4).
 
 use gx_state::event::{
-    EmitError, EmitStore, Event, EventKind as K, close_mark, emit, next_batch, open_mark, rollback,
+    EmitError, EmitStore, Event, EventKind as K, commit_guard, emit, guard, next_batch, undo_guard,
 };
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
@@ -455,10 +456,12 @@ where
         run.obs.look_back(&ev, lki.as_ref());
     }
     crate::trigger::look_back(g, d, pcx, rows, batch, &mut matches).map_err(ActError::Trigger)?;
-    // Phases 3 and 4 under one mark: a refused phase-4 `TriggerPend` rolls
+    // Phases 3 and 4 under one guard: a refused phase-4 `TriggerPend` rolls
     // the batch back with it, so no batch is committed without its
     // triggers (REVIEW-main F23, W4-12). Phase 4 reuses phase 2's list.
-    let m = open_mark::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
+    // Under an open mark the guard is a savepoint and takes no mark level
+    // (03 "Savepoints"; F5B1 item 12).
+    let m = guard::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
     let res = emit_rows::<J, L, G>(g, d, log, rows, batch, run.payload).and_then(|()| {
         crate::trigger::pend::<J, L, G>(g, d, log, rows, batch, &matches)
             .and_then(|()| {
@@ -467,10 +470,10 @@ where
             .map_err(ActError::Trigger)
     });
     if let Err(err) = res {
-        rollback::<J, L, G>(g, d, log, m, &mut [], &[]).map_err(ActError::Batch)?;
+        undo_guard::<J, L, G>(g, d, log, m).map_err(ActError::Batch)?;
         return Err(err);
     }
-    close_mark(g, m).map_err(|e| ActError::Batch(EmitError::Mark(e)))?;
+    commit_guard(g, m).map_err(|e| ActError::Batch(EmitError::Mark(e)))?;
     for ev in rows {
         run.obs.after_write(&stamped(ev));
     }

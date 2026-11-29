@@ -543,11 +543,13 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let s = facts.slots.len();
     let lay = Layout::of(r.parts.trig_index.len(), s).ok_or(DeriveError::Mismatch)?;
     r.parts.trig_index.fill(0);
-    for i in 0..s {
-        put_u16(r.parts.trig_index, lay.by_object() + 2 * i, NIL);
-    }
-    for i in 0..lay.e {
-        put_u16(r.parts.trig_index, lay.next() + 2 * i, NIL);
+    // Every per-object head and entry link starts at NIL (0xFFFF: both bytes
+    // 0xFF), filled a range at a time.
+    const _: () = assert!(NIL == 0xFFFF);
+    for (at, n) in [(lay.by_object(), s), (lay.next(), lay.e)] {
+        if let Some(x) = r.parts.trig_index.get_mut(at..at + 2 * n) {
+            x.fill(0xFF);
+        }
     }
     let bf = zone::battlefield(facts.n);
     let mut b = Build {
@@ -562,8 +564,10 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     for (si, slot) in facts.slots.iter().enumerate() {
         // An object that lost all its abilities in layer 6 has no triggered
         // ability (CR 613.1f, 603.2; F10), as in `repl_index`.
-        let lost = crate::chars::entry_at(ch, si).flags & crate::chars::ch_flag::LOST_ALL != 0;
-        if slot.zone != bf || slot.status & hidden != 0 || lost {
+        if slot.zone != bf || slot.status & hidden != 0 {
+            continue;
+        }
+        if crate::chars::flags_at(ch, si) & crate::chars::ch_flag::LOST_ALL != 0 {
             continue;
         }
         let src = ObjRef {
@@ -606,8 +610,6 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         x.copy_from_slice(&kinds.to_le_bytes());
     }
     put_u16(r.parts.trig_index, lay.zq(), zq);
-    for si in 0..s {
-        r.parts.dr.take_slot(si, r.take_slot);
-    }
+    r.parts.dr.take_slots(r.take_slot);
     Ok(s as u32)
 }

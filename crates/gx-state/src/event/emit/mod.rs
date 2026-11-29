@@ -17,9 +17,10 @@ use super::facet::{self, FacetSet};
 use super::verify;
 use super::{Event, EventKind as K, Purpose, SEAT_NONE, SourceFlag, WRITES};
 use super::{counter, designation, tally};
+use crate::journal::FullMark;
 use crate::journal::{
     Capacity, CapacityExceeded, FullLog, Journal, MarkBuffer, MarkError, MarkHandle, MarkOps,
-    MarkState, UndoRec, UndoTarget, pool, region,
+    MarkState, Savepoint, UndoRec, UndoTarget, pool, region,
 };
 use crate::rng::{ChanceSource, MAX_SHUFFLE, Rng, Xoshiro256, is_permutation};
 use crate::store::ObjRef;
@@ -57,7 +58,9 @@ pub use combat::{
 };
 pub use control::{DECISION_PENDING, NO_BODY, frame, frame_bytes, frame_set, set_decision};
 pub use derived::{DerivedRegions, VIEWS};
-pub use marks::{close_mark, keep, mark_state, open_mark, rollback};
+pub use marks::{
+    Guard, close_mark, commit_guard, guard, keep, mark_state, open_mark, rollback, undo_guard,
+};
 pub use moves::{CREATE_COPY, CREATE_TOKEN, SOURCELESS};
 pub use objects::DEALT_COMBAT;
 pub use sets::{COLLECT_NONE, MAX_SETS, RESOLVE_KIND, tail as set_tail};
@@ -704,14 +707,15 @@ pub fn emit_batch<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     payload: &[u16],
     out: &mut [ObjRef],
 ) -> Result<u16, (usize, EmitError)> {
-    let m = open_mark::<J, L, G>(g, log).map_err(|e| (0, e.into()))?;
+    // A savepoint under an open mark, so the batch takes no mark level (03 "Savepoints").
+    let m = guard::<J, L, G>(g, log).map_err(|e| (0, e.into()))?;
     let res = batch_rows::<J, L, G>(g, d, log, rows, payload, out);
     match res {
-        Ok(id) => close_mark(g, m)
+        Ok(id) => commit_guard(g, m)
             .map(|()| id)
             .map_err(|e| (0, EmitError::Mark(e))),
         Err((i, e)) => {
-            rollback::<J, L, G>(g, d, log, m, &mut [], &[]).map_err(|r| (i, r))?;
+            undo_guard::<J, L, G>(g, d, log, m).map_err(|r| (i, r))?;
             Err((i, e))
         }
     }
