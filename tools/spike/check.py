@@ -138,6 +138,10 @@ def main():
         for m in SCOPE.finditer(text):
             fails.append(f"{rel}: out-of-scope word {m.group(0)!r} (rule 9)")
     total = len(ORDER)
+    for path in sorted(glob.glob(os.path.join(ROOT, "docs/rules/*.md"))):
+        for line_no, line in enumerate(open(path), 1):
+            if line.startswith("| ") and "`out-of-scope`" in line:
+                fails.append(f"{os.path.relpath(path, ROOT)}:{line_no}: `out-of-scope` is gone (D23): use `deferred` with a landing in hld/15")
     nlab = sum(1 for w in warns if "diagram label" in w)
     nhome = len(warns) - nlab
     print(f"homed {len(seen)}/{total} CR ids; {len(fails)} problems; {nlab} long diagram labels; {nhome} homes not in the module map")

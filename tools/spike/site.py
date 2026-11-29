@@ -125,7 +125,7 @@ def render(rel, known):
 
 
 MECH = ["frame", "op", "event", "view", "filter", "check", "index", "table", "compile", "front",
-        "decision", "definition", "out-of-scope"]
+        "decision", "definition", "deferred"]
 
 CSS = """
 /* Layout: sticky left index of docs, one reading column; stacks to one column on phones. */

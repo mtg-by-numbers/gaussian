@@ -1,6 +1,6 @@
 # Open questions
 
-Twenty-one questions are open: five need the operator, four need a rules ruling,
+Seventeen questions are open: one needs the operator, four need a rules ruling,
 eight are settled by measurement at G0, and four are design calls for the lead.
 Everything else the agents and reviews raised is decided in
 [lead decisions](hld/00-decisions.md). Each row names the doc that changes
@@ -8,7 +8,7 @@ when it is answered.
 
 ```mermaid
 flowchart LR
-  OP["operator: 5"] --> SC["scope and dates"]
+  OP["operator: 1"] --> SC["scope and dates"]
   RU["rulings: 4"] --> SN["a scenario<br/>settles each"]
   ME["measurements: 8"] --> G0["G0 bench on<br/>Commander corpus"]
   LD["lead: 4"] --> NW["next fix wave"]
@@ -19,17 +19,16 @@ flowchart LR
 | # | Question | Recommendation | Changes | Needed by |
 |---|---|---|---|---|
 
-| O2 | Do the Un-set mechanics stay out: Assemble, Attractions, space sculptor, visit (CR 701.45, 701.51, 701.52, 717)? | Yes, out. They are not legal in Commander or any constructed format we target. | [701](rules/701-choices-and-faces.md), [714-722](rules/714-722-card-frames.md), [702-b](rules/702-b-state.md) | G1 |
-| O3 | Does hidden agenda stay out with Conspiracy Draft (CR 702, 905)? | Yes, out, with the rest of Conspiracy Draft. | [702-b](rules/702-b-statics.md), [904-905](rules/904-905-archenemy-conspiracy.md) | G1 |
-| O4 | What happens to gorge and dirac? (scope doc row 4) | gorge goes to maintenance at G0 and becomes an oracle; dirac freezes (refusals only). | scope doc | G0 |
-| O5 | Gate dates (scope doc row 15) | Date G0 from the end of this spike; keep four weeks between gates. | scope doc | end of spike |
 | O6 | When does Phase 0 end and the repo go to GitHub? | When the rules sweep is done, `check.py` and the render check are clean, and you have read the core topics. | README | now |
 
 ## Decided
 
 | # | Question | Decision |
 |---|---|---|
-| O1 | Is Two-Headed Giant (CR 810, two teams of two sharing a life total and turns) in scope? | Out of scope this year (operator unfamiliar with it, 11-28; lead took the recommendation). Adding it later costs one team field in the seat record and the shared-turn rules of CR 805. |
+| O2 | Un-set mechanics and hidden agenda | Deferred, not dropped: everything gets in, each deferred rule with a landing plan that only adds (operator, 11-28; D23, D24). |
+| O4 | What happens to gorge and dirac? | gorge goes to maintenance, fixes only; dirac keeps trickling along (operator, 11-28). |
+| O5 | Gate dates | G0 on 2026-11-29; something mostly playable by 2026-12-31 (operator, 11-28). |
+| O1 | Is Two-Headed Giant (CR 810, two teams of two sharing a life total and turns) in scope? | Deferred (operator unfamiliar with it, 11-28); under D23 it lands later through the reserved team field (D24) and the shared-turn rules of CR 805. |
 
 ## Rulings needed
 

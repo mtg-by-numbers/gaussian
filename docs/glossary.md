@@ -240,7 +240,7 @@ flowchart LR
 | **family** | Engines that share design lineage with gaussian (gorge). The only meaning of "family". | an event group; an SBA check | [12](hld/12-state-blob.md) |
 | **certified A** | gaussian's result equals that of at least two of Forge, XMage and phase.rs on covered facets; gorge counts only beside one of them. | | [12](hld/12-state-blob.md) |
 | **home** | Where gaussian implements a rule: a module from the [module map](hld/00-overview.md#module-map) plus a mechanism. | | [README](README.md) |
-| **mechanism** | One of `frame`, `op`, `event`, `view`, `filter`, `check`, `index`, `table`, `compile`, `front`, `decision`, `definition`, `out-of-scope`. | | [README](README.md) |
+| **mechanism** | One of `frame`, `op`, `event`, `view`, `filter`, `check`, `index`, `table`, `compile`, `front`, `decision`, `definition`, `deferred` (lands later, additively, through its plan in [15](hld/15-everything-in.md); D23). | | [README](README.md) |
 | **check** | A predicate exec evaluates at a fixed point: a state-based action, a legality test, a restriction. | | [09](hld/09-sba.md) |
 | **index** | An entry in `trig_index` or `repl_index` that matches events cheaply. | | [08](hld/08-triggers.md) |
 | **scenario** | A test: a starting state, actions, expected results and the CR ids it proves. | | [README](README.md) |
