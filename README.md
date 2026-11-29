@@ -1,0 +1,18 @@
+# gaussian
+
+A rules-first Magic: The Gathering engine suite in Rust. Every rule of the
+Comprehensive Rules (edition 2026-09-25) has exactly one home in the engine, and
+every design decision is written down before the code.
+
+- **Design:** [docs/README.md](docs/README.md): the glossary, the lead decisions,
+  14 core topics from HLD to LLD, and one doc per CR rule group (all 3,311 rule
+  ids homed).
+- **Work:** GitHub issues. Epics come from `docs/hld/`, stories from `docs/rules/`,
+  each labelled by functional area.
+- **Tools:** `tools/spike/` builds the rule index, checks that every rule id has one
+  home, renders byte layouts and the review page.
+
+The engine is not yet written. Magic: The Gathering is a trademark of Wizards of
+the Coast; this project is unofficial and not affiliated with it.
+
+Licence: [Apache-2.0](LICENSE).
