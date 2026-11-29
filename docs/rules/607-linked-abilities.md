@@ -48,11 +48,11 @@ exile sets share a 256-entry ObjRef pool. No allocation.
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
 | 607 | Group title | none | `definition` | none |
-| 607.1 | Two printed abilities where one acts and the other refers to it | `gx-compile::layout` link ids; `gx-core::store` link records | `compile` | partial: links per object, not per pair |
+| 607.1 | Two printed abilities where one acts and the other refers to it | `gx-compile::layout` link ids; `gx-state::store` link records | `compile` | partial: links per object, not per pair |
 | 607.1a | A granted ability printed inside the granting ability counts as printed | `gx-compile::layout` link id spans the granted ability | `compile` | unknown: not audited |
 | 607.1b | Both faces of a nonmodal double-faced object count | `gx-compile::layout` link id shared across faces | `compile` | unknown: not audited |
 | 607.1c | An ability can be linked to itself | `gx-compile::layout` same ability writes and reads | `compile` | unknown: not audited |
-| 607.1d | Linked across a permanent and the token or emblem it made | `gx-core::store` link record keyed on the creator, read by the made object | `table` | unknown: not audited |
+| 607.1d | Linked across a permanent and the token or emblem it made | `gx-state::store` link record keyed on the creator, read by the made object | `table` | unknown: not audited |
 | 607.2 | Kinds of linked abilities | none | `definition` | definition |
 | 607.2a | Exile cards, then refer to "the exiled cards" | exile set in a link record | `table` | follows |
 | 607.2b | A replacement exiles cards, another ability refers to them | exile set written from `gx-core::replace` | `table` | unknown: not audited |

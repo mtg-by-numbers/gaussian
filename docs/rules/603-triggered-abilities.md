@@ -20,7 +20,7 @@ Terms: [glossary](../glossary.md).
 | 603.2b | "At the beginning of" a step or phase | `gx-view::trig_index` step-begin buckets | `index` | follows |
 | 603.2c | Once per occurrence; "one or more" batches fire once | `gx-core::trigger` batch flag and batch id | `index` | follows |
 | 603.2d | An ability that triggers additional times | `gx-core::trigger` repeat count from `ce` | `index` | follows |
-| 603.2e | "Becomes" triggers fire only on the change | `gx-core::event` status-change events only on a real change | `event` | follows |
+| 603.2e | "Becomes" triggers fire only on the change | `gx-state::event` status-change events only on a real change | `event` | follows |
 | 603.2f | Hidden objects do not trigger unless revealed | `gx-core::trigger` probe skips entries whose source was never public | `check` | unknown: no gate found |
 | 603.2g | Prevented or replaced events do not trigger | `gx-core::trigger` probes run on written events only | `index` | follows |
 | 603.2h | "Do this only once each turn" | `gx-view::trig_index` `last_turn` stamp | `index` | partial: reserved at queue |
@@ -40,7 +40,7 @@ Terms: [glossary](../glossary.md).
 | 603.7 | Delayed triggered abilities | `gx-core::exec` `DELAY` op | `op` | follows |
 | 603.7a | Created during resolution only | `gx-core::exec` `DELAY` op legal only in routines that resolve | `op` | follows |
 | 603.7b | Triggers once unless it has a stated duration | `gx-view::trig_index` once flag | `index` | follows |
-| 603.7c | Still affects the object across characteristic changes | `gx-core::store` ObjRef incarnation | `table` | partial: new-object check on some bodies |
+| 603.7c | Still affects the object across characteristic changes | `gx-state::store` ObjRef incarnation | `table` | partial: new-object check on some bodies |
 | 603.7d | A spell's delayed trigger: source the spell, its controller | `gx-core::exec` `DELAY` copies source and controller | `op` | follows |
 | 603.7e | An ability's delayed trigger: same source and controller | `gx-core::exec` `DELAY` copies source and controller | `op` | follows |
 | 603.7f | Created by a static's replacement: controller of the static | `gx-core::replace` `DELAY` inside a replacement routine | `op` | unknown: not verified |

@@ -30,18 +30,18 @@ designations. Attractions add one zone per seat. Mechanism:
 | 715.3a, 715.3b | Only the inset is checked and exists on the stack | `gx-view::cast_cand`, `gx-view::chars` layer 0 by `cast_as` | `view` | follows |
 | 715.3c | A copy of an Adventure spell is an Adventure | `gx-core::exec` copy keeps `cast_as` | `op` | follows |
 | 715.3d | Resolves to exile; its controller may cast the creature later from there | `gx-core::control::resolve` exile; `CeRecord` cast permission | `frame` | follows: controller vs owner unverified |
-| 715.4 | Elsewhere: normal characteristics only | `gx-core::zone` face reset | `event` | follows |
+| 715.4 | Elsewhere: normal characteristics only | `gx-state::zone` face reset | `event` | follows |
 | 715.5 | Choosing the inset's name | `gx-core::control::choose` | `decision` | follows |
 | 716 | Group title | none | `definition` | none |
 | 716.1 | Class frame | `gx-compile::layout` class layout | `definition` | n/a: definitional |
 | 716.2, 716.2a | Class level bars: activated level-up at sorcery speed, and statics per level | `gx-compile::keyword` class bar expansion | `compile` | follows |
-| 716.2b | Level is a non-copiable designation kept even if it stops being a Class | `gx-core::store` `DESIGNATION` class level | `table` | follows |
+| 716.2b | Level is a non-copiable designation kept even if it stops being a Class | `gx-state::store` `DESIGNATION` class level | `table` | follows |
 | 716.2c | "Gain a level" means activate a level bar | `gx-compile::keyword` | `compile` | follows |
 | 716.2d | No level reads as 1 | `gx-compile::filter` level read default | `filter` | follows |
 | 716.3 | Unbarred abilities work normally | `gx-compile::keyword` | `compile` | follows |
 | 716.4 | Leveler level counters are not class levels | `gx-compile::keyword` separate expansions | `compile` | follows |
 | 717 | Group title | none | `definition` | none |
-| 717.1, 717.2, 717.2a, 717.2b | Attractions and the Attraction deck | `gx-core::zone` per-seat Attraction deck zone; deck checks in `gx-core::control::game` | `event` | not-impl |
+| 717.1, 717.2, 717.2a, 717.2b | Attractions and the Attraction deck | `gx-state::zone` per-seat Attraction deck zone; deck checks in `gx-core::control::game` | `event` | not-impl |
 | 717.3 | Attractions enter from the command zone (701.51) | `gx-core::exec` open-an-Attraction op | `op` | not-impl |
 | 717.4 | Roll to visit at the precombat main phase | `gx-core::control::step` turn-based action | `frame` | not-impl |
 | 717.5 | Visit abilities | `gx-compile::keyword` visit trigger | `compile` | not-impl |
@@ -52,12 +52,12 @@ designations. Attractions add one zone per seat. Mechanism:
 | 718.3 | Choose normal or prototyped as you cast | `gx-core::control::cast` | `frame` | follows |
 | 718.3a, 718.3b | Only the prototype values are checked and kept, on the stack and battlefield | `gx-view::chars` layer 0 by `cast_as` | `view` | follows |
 | 718.3c, 718.3d | Copies of a prototyped spell or permanent are prototyped | `gx-view::chars` `CopyVal` names the prototype row | `view` | follows |
-| 718.4 | Elsewhere, and when not prototyped: normal values | `gx-core::zone` face reset | `event` | follows |
+| 718.4 | Elsewhere, and when not prototyped: normal values | `gx-state::zone` face reset | `event` | follows |
 | 718.5 | Other characteristics are shared | `gx-compile::layout` prototype row overrides cost, P/T, colour only | `compile` | follows |
 | 719 | Group title | none | `definition` | none |
 | 719.1, 719.2 | Case frame; no rules meaning | none | `definition` | n/a |
 | 719.3, 719.3a | To solve: end-step trigger that solves it | `gx-compile::keyword` to-solve trigger | `compile` | follows |
-| 719.3b | Solved is a designation | `gx-core::store` `DESIGNATION` solved | `table` | follows |
+| 719.3b | Solved is a designation | `gx-state::store` `DESIGNATION` solved | `table` | follows |
 | 719.3c | Solved abilities work only while solved | `gx-compile::keyword` condition on the designation | `compile` | follows |
 | 720 | Group title | none | `definition` | none |
 | 720.1, 720.2 | Omen frame; the inset gives alternative spell characteristics | `gx-compile::layout` inset row (Omen) | `compile` | follows |
@@ -68,7 +68,7 @@ designations. Attractions add one zone per seat. Mechanism:
 | 720.3a, 720.3b | Only the inset is checked and exists on the stack | `gx-view::chars` layer 0 by `cast_as` | `view` | follows |
 | 720.3c | A copy of an Omen spell is an Omen | `gx-core::exec` copy keeps `cast_as` | `op` | follows |
 | 720.3d | Resolves by shuffling into the library | `gx-core::control::resolve` | `frame` | follows: shuffle only on resolution |
-| 720.4 | Elsewhere: normal characteristics | `gx-core::zone` face reset | `event` | follows |
+| 720.4 | Elsewhere: normal characteristics | `gx-state::zone` face reset | `event` | follows |
 | 720.5 | Choosing the Omen's name | `gx-core::control::choose` | `decision` | follows |
 | 721 | Group title | none | `definition` | none |
 | 721.1 | Station frame | `gx-compile::layout` station layout | `definition` | n/a |

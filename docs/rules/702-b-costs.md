@@ -137,7 +137,7 @@ records are fixed store slots.
 | 702.173a | Freerunning: alternative cost after combat damage by an Assassin or commander you controlled | `gx-view::cast_cand` permission check on a combat-damage `TALLY` | `check` | follows |
 | 702.174 | Gift: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.174a-702.174b | Gift: optional additional cost of choosing an opponent; the gift effect on entry or first on resolution | `gx-core::control::cast` 601.2b additional cost choice; entry trigger or routine head | `decision` | follows |
-| 702.174c | Gift: "gives a gift" triggers on the gift resolving | `gx-core::event` `GiftGiven` for `trig_index` | `event` | follows |
+| 702.174c | Gift: "gives a gift" triggers on the gift resolving | `gx-state::event` `GiftGiven` for `trig_index` | `event` | follows |
 | 702.174d-702.174i | Gift kinds: Food, card, tapped Fish, extra turn, Treasure, Octopus | `gx-compile::keyword` parameter table of gift routines | `compile` | follows |
 | 702.174j | Gift: the gift happens before the other spell abilities; nothing if the spell leaves first | `gx-compile::routine` ordering, routine head | `compile` | follows |
 | 702.174k, 702.174m | Gift: promised; targets of a promised-only part chosen only if promised | cost plan `addl` bit read by 601.2c target slots | `frame` | follows |

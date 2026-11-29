@@ -25,7 +25,7 @@ never learns more than a card back. Mechanism:
 | 712.6 | Anyone allowed to look at the card may see both faces | `gx-view::seat_view` | `view` | n/a: physical |
 | 712.7 | Double-faced cards in hidden zones must look like other cards | `gx-view::seat_view` hidden objects carry no face data | `view` | n/a: physical |
 | 712.8 | Each non-meld face has its own characteristics; meld fronts and the melded face likewise | `gx-compile::layout` one row per face | `compile` | follows |
-| 712.8a | Outside the battlefield and stack: front face only | `gx-core::zone` `ZoneMove` resets the face index | `event` | partial: back-face spell leaving the stack keeps its face |
+| 712.8a | Outside the battlefield and stack: front face only | `gx-state::zone` `ZoneMove` resets the face index | `event` | partial: back-face spell leaving the stack keeps its face |
 | 712.8b | A meld card on the stack: front face | `gx-view::chars` layer 0 | `view` | follows |
 | 712.8c | A transforming spell is front face up on the stack unless cast transformed | `gx-view::chars` layer 0 reads the face index | `view` | follows |
 | 712.8d | A permanent front face up has only front characteristics | `gx-view::chars` layer 0 | `view` | follows |
@@ -42,21 +42,21 @@ never learns more than a card back. Mechanism:
 | 712.12 | Playing a modal card as a land: choose a land face | `gx-core::control::priority` play-land action per face | `frame` | follows |
 | 712.13 | A resolving double-faced spell enters with the same face up | `gx-core::control::resolve` | `frame` | follows |
 | 712.13a | Effects that make a front-up spell enter transformed | `gx-core::replace` enters-transformed replacement | `index` | unknown: not located |
-| 712.14 | From another zone: front face up by default | `gx-core::zone` `ZoneMove` | `event` | partial |
-| 712.14a | Put onto the battlefield transformed: back face up, if it is a double-faced card | `gx-core::zone` with the 712.9 check | `event` | partial: non-double-faced still enters |
-| 712.14b | A modal card whose front is not a permanent stays put | `gx-core::zone` `ZoneMove` check | `event` | unknown: not located |
+| 712.14 | From another zone: front face up by default | `gx-state::zone` `ZoneMove` | `event` | partial |
+| 712.14a | Put onto the battlefield transformed: back face up, if it is a double-faced card | `gx-state::zone` with the 712.9 check | `event` | partial: non-double-faced still enters |
+| 712.14b | A modal card whose front is not a permanent stays put | `gx-state::zone` `ZoneMove` check | `event` | unknown: not located |
 | 712.14c | Melded cards enter as one permanent, back faces up | `gx-core::exec` `MELD` op | `op` | follows |
 | 712.15 | Cast or put face down: no face up; profile applies | `gx-view::chars` stage 1b | `view` | partial |
 | 712.15a | A face-down double-faced permanent cannot transform; turned up, front face up | `gx-core::exec` `Transform` check; `TurnFaceUp` sets the front | `op` | partial: transform not blocked |
 | 712.16 | Double-faced and melded permanents cannot be turned face down | `gx-core::exec` `TurnFaceDown` check | `op` | deviates: can be turned face down |
 | 712.17 | Exiled face down: stays hidden | `gx-view::seat_view` | `view` | n/a: physical |
-| 712.18 | Transforming is not a new object; effects continue | `gx-core::event` `Transform` keeps the incarnation | `event` | follows |
+| 712.18 | Transforming is not a new object; effects continue | `gx-state::event` `Transform` keeps the incarnation | `event` | follows |
 | 712.19 | Name choices: either face's name, not both | `gx-core::control::choose` name choice | `decision` | follows |
 | 712.20 | "As this transforms" applies as it transforms | `gx-core::replace` transform replacement | `index` | follows |
-| 712.21 | A melded permanent leaving: one permanent leaves, two cards arrive | `gx-core::zone` `ZoneMove` of a pile | `event` | follows |
+| 712.21 | A melded permanent leaving: one permanent leaves, two cards arrive | `gx-state::zone` `ZoneMove` of a pile | `event` | follows |
 | 712.21a | Owner orders the cards in graveyard or library | `gx-core::control::choose` order decision | `decision` | partial: fixed order |
 | 712.21b | Exiling player orders their stamps | `gx-core::control::choose` stamp order | `decision` | partial: fixed order |
-| 712.21c | Effects that find the new object find both cards | `gx-core::zone` move returns every new ObjRef | `event` | deviates: follows only one |
+| 712.21c | Effects that find the new object find both cards | `gx-state::zone` move returns every new ObjRef | `event` | deviates: follows only one |
 | 712.21d | Replacements on the melded permanent's move apply to all | `gx-core::replace` once for the pile | `index` | follows |
 | 712.21e | It counts as one object moving | `gx-core::trigger` batch counts the pile once | `index` | unknown: not located |
 | 713 | Group title | none | `definition` | none |

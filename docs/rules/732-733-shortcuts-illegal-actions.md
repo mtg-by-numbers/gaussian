@@ -73,7 +73,7 @@ core; proposals live in `gx-server` under `alloc_scope!(server.shortcut)`.
 | 732.5 | No one is forced to break a loop except by its own objects | `gx-core::control::game` loop detection never forces an action | `check` | n/a |
 | 732.6 | "[A] unless [B]" loops: no one is forced to do B | `gx-core::control::choose` optional B stays optional across repeats | `decision` | deviates: panics on a mandatory loop |
 | 733 | Group title | none | `definition` | none |
-| 733.1 | An illegal action is reversed entirely; payments cancelled; no triggers; library actions not reversible | `gx-core::journal` `Undo` rollback to the Cast or Activate mark | `event` | follows |
+| 733.1 | An illegal action is reversed entirely; payments cancelled; no triggers; library actions not reversible | `gx-state::journal` `Undo` rollback to the Cast or Activate mark | `event` | follows |
 | 733.2 | The player keeps priority and may redo legally or act otherwise | `gx-core::control::priority` holder unchanged after rollback | `frame` | partial: hold-out ends with the window |
 
 ## How the reference engines do it

@@ -40,7 +40,7 @@ per turn start. No allocation: planar and scheme decks are ordinary zones.
 | 311.3 | Plane subtypes are multi-word, one subtype | `gx-front::ogram` type line reader; `gx-prog::table` planar types | `front` | partial: engine-only planar decks |
 | 311.4 | Plane abilities function while face up in the command zone | `gx-compile::layout` zone mask command and face up | `compile` | partial: engine-only planar decks |
 | 311.5 | The planar controller controls face-up planes | `gx-core::control::game` planar controller seat | `frame` | partial: no planar-controller concept |
-| 311.6 | A plane turned face down is a new object | `gx-core::zone` incarnation bump | `event` | partial: engine-only planar decks |
+| 311.6 | A plane turned face down is a new object | `gx-state::zone` incarnation bump | `event` | partial: engine-only planar decks |
 | 311.7 | Chaos abilities trigger when chaos ensues | `gx-core::trigger` on `ChaosEnsues` | `index` | partial: engine-only planar decks |
 | 312 | Group title | none | `definition` | none |
 | 312.1 | Phenomenon is a Planechase card type | `gx-prog::table` card type | `table` | not-impl |
@@ -48,7 +48,7 @@ per turn start. No allocation: planar and scheme decks are ordinary zones.
 | 312.3 | No subtypes | `gx-prog::table` | `table` | not-impl |
 | 312.4 | The planar controller controls face-up phenomena | `gx-core::control::game` planar controller seat | `frame` | not-impl |
 | 312.5 | "When you encounter" triggers | `gx-core::trigger` on `PhenomenonEncountered` | `index` | not-impl |
-| 312.6 | A phenomenon turned face down is a new object | `gx-core::zone` incarnation bump | `event` | not-impl |
+| 312.6 | A phenomenon turned face down is a new object | `gx-state::zone` incarnation bump | `event` | not-impl |
 | 312.7 | A face-up phenomenon with no pending trigger: planeswalk away (a state-based action) | `gx-core::control::sba` (704.6f) | `check` | not-impl |
 | 313 | Group title | none | `definition` | none |
 | 313.1 | Vanguard is a Vanguard-variant card type | `gx-prog::table` card type | `table` | n/a |

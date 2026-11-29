@@ -48,7 +48,7 @@ Cost per transition: one filter test per restricted ability in `cast_cand`;
 | 602.4 | Cost changes do not reach abilities on the stack | `gx-core::cost` locked total | `check` | follows |
 | 602.5 | A prohibited ability cannot be begun | `gx-view::cast_cand` prohibition bits | `view` | follows |
 | 602.5a | Tap and untap abilities of creatures need no summoning sickness | `gx-compile::filter` restriction filter on `SUMMONING` | `filter` | follows |
-| 602.5b | Use restrictions keep counting after control changes | `gx-core::store` `ACT_LOG` keyed by object, not controller | `table` | follows |
+| 602.5b | Use restrictions keep counting after control changes | `gx-state::store` `ACT_LOG` keyed by object, not controller | `table` | follows |
 | 602.5c | A restriction on an acquired ability applies per acquiring object | `ACT_LOG` keyed by (object, ability instance id) | `table` | unknown: grantors may share a tally |
 | 602.5d | "Only as a sorcery" | `gx-compile::filter` timing filter | `filter` | follows |
 | 602.5e | "Only as an instant" | `gx-compile::filter` timing filter | `filter` | follows |

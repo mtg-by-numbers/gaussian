@@ -42,13 +42,13 @@ allocation.
 | 506.2a | Multiplayer defending players: all opponents, or one chosen (507.1) | `gx-core::control::game` variant flags, read by `gx-core::control::combat` | `frame` | follows |
 | 506.2b | Shared team turns: attacking and defending teams | `gx-core::control::game` team variant (CR 805), read by `gx-core::control::combat` | `frame` | n/a: shared team turns not offered |
 | 506.3 | Only creatures attack or block; only players, planeswalkers, battles are attacked | `gx-core::control::combat` solver pair graph node kinds | `check` | follows |
-| 506.3a | Noncreature put onto the battlefield attacking or blocking is never a combatant | `gx-core::zone` enter-attacking path: no combatant row | `check` | follows |
-| 506.3b | Entering attacking under a non-attacking player: not attacking | `gx-core::zone` enter-attacking path | `check` | partial: non-active controller's enters-attacking not rejected |
-| 506.3c | Entering attacking a gone player or permanent: not attacking | `gx-core::zone` enter-attacking path, target resolve | `check` | follows |
-| 506.3d | Entering attacking after declare attackers: unblocked | `gx-core::event` `EnterAttacking` sets `forced_unblocked` | `event` | follows |
-| 506.3e | Entering blocking an attacker not attacking that player: not blocking | `gx-core::zone` enter-blocking path | `check` | follows |
-| 506.3f-506.3g | A battle never becomes an attacking or blocking creature | `gx-core::zone` enter paths and `gx-core::control::combat` `BecomeCombatant` guard | `check` | not-impl: SILENT but unreachable: no printed creature battle; a battle becomes... |
-| 506.4 | Removal from combat: leaves, control or protector change, phase out, effect, type loss, regenerate | `gx-core::event` `RemoveFromCombat`, emitted inside `ZoneMove`, `ChangeControl`, `PhaseOut`, `Regenerate` | `event` | partial: attacked planeswalker stays attacked after control change or type loss |
+| 506.3a | Noncreature put onto the battlefield attacking or blocking is never a combatant | `gx-state::zone` enter-attacking path: no combatant row | `check` | follows |
+| 506.3b | Entering attacking under a non-attacking player: not attacking | `gx-state::zone` enter-attacking path | `check` | partial: non-active controller's enters-attacking not rejected |
+| 506.3c | Entering attacking a gone player or permanent: not attacking | `gx-state::zone` enter-attacking path, target resolve | `check` | follows |
+| 506.3d | Entering attacking after declare attackers: unblocked | `gx-state::event` `EnterAttacking` sets `forced_unblocked` | `event` | follows |
+| 506.3e | Entering blocking an attacker not attacking that player: not blocking | `gx-state::zone` enter-blocking path | `check` | follows |
+| 506.3f-506.3g | A battle never becomes an attacking or blocking creature | `gx-state::zone` enter paths and `gx-core::control::combat` `BecomeCombatant` guard | `check` | not-impl: SILENT but unreachable: no printed creature battle; a battle becomes... |
+| 506.4 | Removal from combat: leaves, control or protector change, phase out, effect, type loss, regenerate | `gx-state::event` `RemoveFromCombat`, emitted inside `ZoneMove`, `ChangeControl`, `PhaseOut`, `Regenerate` | `event` | partial: attacked planeswalker stays attacked after control change or type loss |
 | 506.4a | Restrictions read only at declaration; later effects do not remove | solver runs only in declaration frames | `check` | follows |
 | 506.4b | Tapping or untapping a combatant changes nothing | `Tap` write-set excludes `COMBAT` | `event` | follows |
 | 506.4c | Attacker of a removed planeswalker or battle stays attacking nothing | `RemoveFromCombat` sets attackers' `target` to none | `event` | follows |

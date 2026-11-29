@@ -62,7 +62,7 @@ core; the deck check runs in `gx-prog`, outside the core crates.
 | 702.139 | Companion: group title | `gx-compile::keyword` keyword row | `compile` | none |
 | 702.139a | Companion: reveal from outside the game if the condition holds; {3} special action into the hand | `gx-prog::format` deck check condition filter; `gx-core::control::game` pregame reveal; `gx-core::legal` special action (116.2g) | `check` | partial: registered as understood: the keyword is inert in the deck, but there is no pregame |
 | 702.139b | Companion: the starting deck is the deck after sideboarding; in Commander it includes the commander | `gx-prog::format` deck check input = main deck + command zone cards | `check` | not-impl: no outside-the-game zone or companion special action |
-| 702.139c-702.139d | Companion: once in the hand it stays in the game; it may enter Commander games this way | `gx-core::zone` `ZoneMove` from the seat's outside-the-game slot (`gx-core::store`) into the hand makes a game object | `event` | not-impl: no outside-the-game zone or companion special action |
+| 702.139c-702.139d | Companion: once in the hand it stays in the game; it may enter Commander games this way | `gx-state::zone` `ZoneMove` from the seat's outside-the-game slot (`gx-state::store`) into the hand makes a game object | `event` | not-impl: no outside-the-game zone or companion special action |
 
 ## How the reference engines do it
 

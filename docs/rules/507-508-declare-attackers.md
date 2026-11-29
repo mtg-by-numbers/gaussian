@@ -66,7 +66,7 @@ No allocation.
 | 508.3c-508.3d | "Whenever [a player] attacks (with a creature)" | trigger filter on the batch's attacking seat | `index` | follows |
 | 508.3e | "Whenever [a player] attacks [another player]" | trigger filter on seat targets of the batch only | `index` | follows |
 | 508.3f | "Attacks and isn't blocked" triggers in declare blockers | `DeclareBlockers` event (509.3g) | `index` | follows |
-| 508.4 | Entering attacking: controller chooses what it attacks, or the effect says | `gx-core::zone` enter-attacking path with a `Choose` over legal targets | `decision` | partial: enters tapped only when its text says so; the controller does not... |
+| 508.4 | Entering attacking: controller chooses what it attacks, or the effect says | `gx-state::zone` enter-attacking path with a `Choose` over legal targets | `decision` | partial: enters tapped only when its text says so; the controller does not... |
 | 508.4a | Named player gone or permanent gone: enters, not attacking | enter-attacking path target resolve (`ObjRef` stale or seat left) | `check` | follows |
 | 508.4b | Effect stating a creature is attacking a gone target: does not attack | `BecomeAttacking` op target resolve | `check` | follows |
 | 508.4c | Entering attacking ignores declaration requirements and restrictions | enter-attacking path does not call the solver | `op` | follows |

@@ -60,7 +60,7 @@ allocation.
 | 509.3e | Triggers on a number of blockers count at declaration or when an effect adds or removes blockers | trigger filter counts the attacker's pairs after the event | `index` | follows |
 | 509.3f | Characteristics are checked at declaration or when the effect makes it block | trigger filter reads `chars` at the event (no LKI) | `index` | follows |
 | 509.3g | "Attacks and isn't blocked": no blockers declared for it, even if it entered attacking | `DeclareBlockers` batch lists unblocked attackers; trigger filter on that list | `index` | follows |
-| 509.4 | Entering blocking: controller chooses which attacker, or the effect says; not "declared" | `gx-core::zone` enter-blocking path with `Choose`; emits `EnterBlocking`, not `DeclareBlockers` | `decision` | partial: the effect-specified attacker (509.4a) and no declaration rules... |
+| 509.4 | Entering blocking: controller chooses which attacker, or the effect says; not "declared" | `gx-state::zone` enter-blocking path with `Choose`; emits `EnterBlocking`, not `DeclareBlockers` | `decision` | partial: the effect-specified attacker (509.4a) and no declaration rules... |
 | 509.4a | Named attacker no longer attacking, or not attacking that player: enters, not blocking | enter-blocking path pair check | `check` | partial: the effect-specified attacker (509.4a) and no declaration rules... |
 | 509.4b | Entering blocking ignores declaration requirements and restrictions | enter-blocking path does not call the solver | `op` | partial: the effect-specified attacker (509.4a) and no declaration rules... |
 

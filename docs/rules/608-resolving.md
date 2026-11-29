@@ -52,12 +52,12 @@ the routine's ops. LKI is a fixed pool in the store; no allocation.
 | 608.2f | Actions on several players in APNAP order | `gx-core::exec` `ForEachPlayer` starts at the active player | `op` | partial: starts at the controller |
 | 608.2g | Mana abilities before paying mana during resolution | `PAY_COST` opens the mana window | `decision` | follows |
 | 608.2h | Game information read when needed; LKI for objects gone | `gx-core::exec` operand resolution: `chars` or LKI | `op` | partial: limited LKI fields |
-| 608.2i | Look-back effects read earlier states | `gx-core::store` turn history counters (`CAST_TALLY` and kin) | `table` | follows |
+| 608.2i | Look-back effects read earlier states | `gx-state::store` turn history counters (`CAST_TALLY` and kin) | `table` | follows |
 | 608.2j | A referenced characteristic is checked alone | `gx-compile::filter` single-facet test | `filter` | follows |
 | 608.2k | An untargeted object referred to by the cost | `Cast` stage 7 stores paid ObjRefs in the stack object's registers | `op` | follows |
 | 608.2m | A spell that leaves the stack mid-resolution still finishes | `control::resolve` keeps running after `ZoneMove` of `obj` | `frame` | follows |
 | 608.2n | Instant or sorcery to graveyard; ability removed | `control::resolve` final stage | `event` | follows |
-| 608.2p | "When this resolves" triggers after all steps | `gx-core::event` `PopStack`, matched by `trig_index` | `event` | not-impl: no resolve matcher |
+| 608.2p | "When this resolves" triggers after all steps | `gx-state::event` `PopStack`, matched by `trig_index` | `event` | not-impl: no resolve matcher |
 | 608.3 | Steps for a permanent spell | `control::resolve` permanent path | `frame` | follows |
 | 608.3a | No targets: it enters under its controller | `ZoneMove` stack to battlefield | `event` | follows |
 | 608.3b | With a target: recheck, then enter or fail | stage 1, then `ZoneMove` | `check` | follows |

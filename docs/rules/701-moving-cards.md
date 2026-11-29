@@ -42,8 +42,8 @@ moved object; a mill of N cards is one batch. No allocation.
 | 701.1 | Keyword actions are specialised verbs | `gx-ir::effect` keyword-action vocabulary | `front` | n/a |
 | 701.2-701.2a | Activate: put an activated ability on the stack and pay its costs | `gx-core::control::activate` | `frame` | follows |
 | 701.5-701.5b | Cast: take a spell, put it on the stack, pay its costs | `gx-core::control::cast` | `frame` | n/a |
-| 701.6-701.6b | Counter: cancel a spell or ability; a countered spell goes to the graveyard | `gx-core::event` `ZoneMove` stack to graveyard, cause Counter; `PopStack` for abilities | `event` | follows |
-| 701.7-701.7c | Create a token | `gx-core::event` `ZoneMove` cause Create (a new token slot onto the battlefield) through `repl_index` | `event` | partial: Clone and Animate entry replacements skipped on tokens |
+| 701.6-701.6b | Counter: cancel a spell or ability; a countered spell goes to the graveyard | `gx-state::event` `ZoneMove` stack to graveyard, cause Counter; `PopStack` for abilities | `event` | follows |
+| 701.7-701.7c | Create a token | `gx-state::event` `ZoneMove` cause Create (a new token slot onto the battlefield) through `repl_index` | `event` | partial: Clone and Animate entry replacements skipped on tokens |
 | 701.8-701.8c | Destroy: move to the graveyard; regeneration and indestructible | `ZoneMove` cause Destroy | `event` | follows |
 | 701.9-701.9c | Discard: hand to graveyard | `ZoneMove` cause Discard; random discard through a `Chance` event | `event` | follows 2, unknown 1 |
 | 701.13-701.13a | Exile | `ZoneMove` to exile | `event` | follows |

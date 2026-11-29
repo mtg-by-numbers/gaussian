@@ -13,10 +13,10 @@ copiable values) comes from the program. The `Cast` frame moves it there
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
 | 112 | Group title | none | `definition` | none |
-| 112.1 | A spell is a card on the stack, from the first step of casting until it resolves, is countered or leaves | `gx-core::control::cast` (moves the card, 601.2a), `gx-core::zone` | `frame` | follows: spell on stack |
-| 112.1a | A copy of a spell is a spell with no card | `gx-core::store` object with no `card` program id, copiable values from `gx-view::chars` | `table` | follows |
+| 112.1 | A spell is a card on the stack, from the first step of casting until it resolves, is countered or leaves | `gx-core::control::cast` (moves the card, 601.2a), `gx-state::zone` | `frame` | follows: spell on stack |
+| 112.1a | A copy of a spell is a spell with no card | `gx-state::store` object with no `card` program id, copiable values from `gx-view::chars` | `table` | follows |
 | 112.1b | Casting a copy of a card makes that copy a spell | `gx-core::control::cast` with a copy object | `frame` | follows |
-| 112.2 | Spell owner and controller; a copy's owner is the player who put it on the stack | `gx-core::store` `OWNER`, `CONTROLLER` set by the `Cast` frame or the copy op | `event` | follows: copy owner per OPS.md |
+| 112.2 | Spell owner and controller; a copy's owner is the player who put it on the stack | `gx-state::store` `OWNER`, `CONTROLLER` set by the `Cast` frame or the copy op | `event` | follows: copy owner per OPS.md |
 | 112.2a | A created copy a player may cast is owned by that player | `gx-core::exec` copy op sets `OWNER` | `op` | follows |
 | 112.3 | A noncopy spell's characteristics are its card's, modified by continuous effects | `gx-view::chars` from the face table | `view` | follows |
 | 112.4 | Effects that change a permanent spell keep applying to the permanent | `gx-view::ce` effect record keeps its affected ObjRef across the stack-to-battlefield move (CR 400.7 exception) | `view` | follows |

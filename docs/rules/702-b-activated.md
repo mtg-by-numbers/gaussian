@@ -63,12 +63,12 @@ creatures, refreshed when `TAPPED` or `CHARS_PT` is dirty. No allocation.
 | 702.107a | Outlast: [cost], {T}: a +1/+1 counter, sorcery timing | `gx-core::control::activate` activated ability | `frame` | follows |
 | 702.122 | Crew: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.122a | Crew N: tap other creatures with total power N; becomes an artifact creature | `gx-core::control::activate` activated ability with a power-sum object leg; `gx-view::ce` layer 4 entry | `frame` | follows |
-| 702.122b-702.122c | Crew: "crews" and "crewed by" | `gx-core::event` `Crewed` with the tapped set; `LINK` crewed-by list until end of turn | `event` | follows |
+| 702.122b-702.122c | Crew: "crews" and "crewed by" | `gx-state::event` `Crewed` with the tapped set; `LINK` crewed-by list until end of turn | `event` | follows |
 | 702.122d | Crew: "can't crew Vehicles" | object leg filter excludes that restriction bit | `filter` | follows |
-| 702.122e | Crew: "becomes crewed" means a crew ability resolves | `gx-core::event` `BecameCrewed` from the routine | `event` | follows |
+| 702.122e | Crew: "becomes crewed" means a crew ability resolves | `gx-state::event` `BecameCrewed` from the routine | `event` | follows |
 | 702.142 | Boast: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.142a | Boast: activate only if it attacked this turn and only once each turn | `gx-core::legal` restriction on `HISTORY` attacked and `ACT_LOG` | `check` | follows |
-| 702.142b | Boast: "boasts" means activating a boast ability | `gx-core::event` `Activated` with the boast tag | `event` | follows |
+| 702.142b | Boast: "boasts" means activating a boast ability | `gx-state::event` `Activated` with the boast tag | `event` | follows |
 | 702.151 | Reconfigure: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.151a | Reconfigure: attach or unattach, sorcery timing | `gx-core::control::activate` activated ability pair; `ATTACH` op | `frame` | follows |
 | 702.151b | Reconfigure: not a creature while attached | `gx-view::ce` layer 4 entry gated on `ATTACH` | `view` | follows |
@@ -79,7 +79,7 @@ creatures, refreshed when `TAPPED` or `CHARS_PT` is dirty. No allocation.
 | 702.171 | Saddle: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.171a | Saddle N: tap other creatures with total power N, sorcery timing; saddled until end of turn | `gx-core::control::activate` activated ability with a power-sum object leg | `frame` | follows |
 | 702.171b | Saddle: the saddled designation | `DESIGNATION` saddled, cleared at cleanup | `event` | follows |
-| 702.171c | Saddle: "saddles" | `gx-core::event` `Saddled` with the tapped set | `event` | follows |
+| 702.171c | Saddle: "saddles" | `gx-state::event` `Saddled` with the tapped set | `event` | follows |
 | 702.177 | Exhaust: group title | `gx-compile::keyword` keyword row | `compile` | none |
 | 702.177a | Exhaust: activate only once | `gx-core::legal` restriction on the object's `ACT_LOG` | `check` | follows |
 | 702.177b | Exhaust: "haven't activated an exhaust ability this turn" counts begun activations | `TALLY` bumped at 602.2a, not at resolution | `event` | unknown |

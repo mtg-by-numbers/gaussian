@@ -25,8 +25,8 @@ conditioned on level counters. Mechanism:
 | 709.5 | Shared type line: two statics, one per half | `gx-compile::keyword` Room expansion | `compile` | follows |
 | 709.5a | Each half has the shared types | `gx-compile::layout` Room rows | `compile` | follows |
 | 709.5b | Each half's existence is copiable, even on the stack | `gx-view::chars` `CopyVal` keeps both rows | `view` | follows: copy case unverified |
-| 709.5c | Left and right unlocked are designations | `gx-core::store` `DESIGNATION` bits | `table` | follows |
-| 709.5d | A cast half enters unlocked | `gx-core::zone` `ZoneMove` sets the designation | `event` | follows |
+| 709.5c | Left and right unlocked are designations | `gx-state::store` `DESIGNATION` bits | `table` | follows |
+| 709.5d | A cast half enters unlocked | `gx-state::zone` `ZoneMove` sets the designation | `event` | follows |
 | 709.5e | Paying a locked half's cost unlocks it, sorcery speed | `gx-core::control::priority` unlock special action (116.2m) | `frame` | follows |
 | 709.5f, 709.5g | Effects that unlock or lock a half | `gx-core::exec` `Designate` op | `op` | follows |
 | 709.5h, 709.5i | Triggers on unlocking a half and on fully unlocking | `gx-core::trigger` on `Designate` | `index` | follows |

@@ -40,14 +40,14 @@ dirty object. Marks live in the 64-bit status word; no allocation.
 
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
-| 701.3-701.3d | Attach, unattach, illegal and same-bearer attaches | `gx-core::event` `Attach`; `gx-core::target` legality | `event` | follows 2, partial 2: non-attachment objects not checked; player-leaves unattach |
+| 701.3-701.3d | Attach, unattach, illegal and same-bearer attaches | `gx-state::event` `Attach`; `gx-core::target` legality | `event` | follows 2, partial 2: non-attachment objects not checked; player-leaves unattach |
 | 701.10-701.10g | Double: life, counters, power and toughness, mana, damage | `gx-compile::routine` lowering per doubled quantity | `compile` | follows |
 | 701.11-701.11c | Triple | `gx-compile::routine` lowering per tripled quantity | `compile` | n/a |
 | 701.12-701.12c | Exchange: all or nothing, control, life totals | `ControlChange` pair, or `GainLife` and `LoseLife` pair, after an all-or-nothing check in the op | `event` | deviates: one prevented side still lets the other apply |
 | 701.12d-701.12h | Exchange of zones, numeric values, text and abilities | `ZoneMove` pairs for zones, `CeAdd` for values, text (layer 3) and abilities (layer 6) | `event` | not-impl 3, partial 2 |
 | 701.14-701.14d | Fight: each deals damage equal to its power to the other | `gx-core::exec` two `DEAL_DAMAGE` in one batch | `op` | follows |
 | 701.15-701.15d | Goad: must attack, not the goading player if able | `Designate` goaded with the goader; `control::combat` requirement | `event` | follows |
-| 701.26-701.26b | Tap and untap | `gx-core::event` `Tap`, `Untap` | `event` | follows |
+| 701.26-701.26b | Tap and untap | `gx-state::event` `Tap`, `Untap` | `event` | follows |
 | 701.34-701.34b | Proliferate: one more of each kind already there | `gx-compile::keyword` routine: `control::choose` any number, then `AddCounters` | `compile` | follows |
 | 701.35-701.35a | Detain: cannot attack, block or activate until your next turn | `Designate` detained; `control::combat` and `legal` read it | `event` | not-impl |
 | 701.37-701.37c | Monstrosity: counters and the monstrous mark | `gx-compile::keyword` routine: `AddCounters`, `Designate` | `compile` | partial: X = 0 never marks monstrous |
@@ -63,7 +63,7 @@ dirty object. Marks live in the 64-bit status word; no allocation.
 | 701.66-701.66b | Earthbend: land becomes a 0/0 creature with counters and a return trigger | `gx-compile::keyword` routine: `CeAdd`, `AddCounters`, `DelayedAdd` | `compile` | deviates: returns under owner, not the earthbender |
 | 701.67-701.67c | Waterbend: pay a cost, tapping artifacts or creatures for generic | `gx-core::cost` object leg that pays generic pips, coupled in `mana_potential` | `op` | follows |
 | 701.68-701.68d | Blight: -1/-1 counters on a creature you control | `gx-compile::keyword` routine with `AddCounters` | `compile` | follows 2, unknown 1 |
-| 701.69-701.69a | Heal: remove marked damage | `gx-core::event` `ClearDamage` with an amount | `event` | follows |
+| 701.69-701.69a | Heal: remove marked damage | `gx-state::event` `ClearDamage` with an amount | `event` | follows |
 
 ## How the reference engines do it
 

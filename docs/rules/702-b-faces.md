@@ -74,7 +74,7 @@ fixed store records.
 | 702.140 | Mutate: group title | `gx-compile::keyword` keyword row | `compile` | none |
 | 702.140a | Mutate: alternative cost targeting a non-Human creature with the same owner | `gx-core::control::cast` 601.2b alternative cost with a target slot | `decision` | follows |
 | 702.140b | Mutate: illegal target, it resolves as a creature spell | `gx-core::control::resolve` 608.3b branch | `frame` | follows |
-| 702.140c | Mutate: legal target, merge over or under into one permanent | `gx-core::event` `Merge` writes the pile record; owner's choice in `control::choose` | `event` | deviates |
+| 702.140c | Mutate: legal target, merge over or under into one permanent | `gx-state::event` `Merge` writes the pile record; owner's choice in `control::choose` | `event` | deviates |
 | 702.140d | Mutate: "whenever this creature mutates" | `trig_index` on `Merge` | `index` | partial: Merged permanent takes top card plus all abilities, keyword abilities and an under card's |
 | 702.140e | Mutate: all abilities of every component; other characteristics from the top | `gx-view::chars` pile rule (730) | `view` | partial: Merged permanent takes top card plus all abilities, keyword abilities and an under card's |
 | 702.140f | Mutate: effects on the mutating spell apply to the merged permanent | `LINK` from the spell ObjRef to the pile's ObjRef | `table` | partial: Merged permanent takes top card plus all abilities, keyword abilities and an under card's |

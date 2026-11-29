@@ -1,7 +1,7 @@
 # CR 705 Flipping a Coin and CR 706 Rolling a Die
 
 Coin flips and die rolls are ops (`FLIP`, `ROLL`) that draw from the seeded
-stream in `gx-core::rng` and emit `CoinFlipped` and `DieRolled` events. Effects
+stream in `gx-state::rng` and emit `CoinFlipped` and `DieRolled` events. Effects
 that change a roll or a flip are replacement entries on those events, ordered
 by the roller exactly as CR 616.1 orders other replacements; results tables
 compile to a branch in the routine. Mechanisms:
@@ -12,7 +12,7 @@ compile to a branch in the routine. Mechanisms:
 
 ```mermaid
 flowchart LR
-  R["ROLL op<br/>(kind dN, count)"] --> G[gx-core::rng<br/>seeded stream]
+  R["ROLL op<br/>(kind dN, count)"] --> G[gx-state::rng<br/>seeded stream]
   G --> N[natural result per die]
   N --> P{repl_index<br/>DieRoll bucket}
   P -- empty --> E[emit DieRolled<br/>natural and final result]
@@ -36,14 +36,14 @@ allocation: stored results are a fixed four-entry array on the object record.
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
 | 705 | Group title | none | `definition` | none |
-| 705.1 | A coin flip is a two-sided random object | `gx-core::rng` `FLIP` op | `op` | follows: seeded stream |
+| 705.1 | A coin flip is a two-sided random object | `gx-state::rng` `FLIP` op | `op` | follows: seeded stream |
 | 705.2 | Effects that care only about heads or tails | `gx-compile::routine` branch on the flip result | `compile` | follows |
 | 705.3 | An effect states a flip's result or its winner | `gx-core::replace` instead routine on `CoinFlipped` | `index` | follows |
 | 706 | Group title | none | `definition` | none |
 | 706.1 | The effect names the die and how many | `gx-core::exec` `ROLL` operands | `op` | follows |
 | 706.1a | "N-sided die" and "dN" | `gx-ir::value` die kind | `front` | follows |
-| 706.1b | An agreed alternate method is allowed | `gx-core::rng` the seeded stream is the method | `op` | follows |
-| 706.2 | The natural result and modified result | `gx-core::event` `DieRolled` carries both | `event` | follows |
+| 706.1b | An agreed alternate method is allowed | `gx-state::rng` the seeded stream is the method | `op` | follows |
+| 706.2 | The natural result and modified result | `gx-state::event` `DieRolled` carries both | `event` | follows |
 | 706.2a | Optional modifiers and their costs | `gx-core::control::replace` optional entry with a cost | `decision` | unknown |
 | 706.2b | The roller orders several modifiers | `gx-core::control::replace` decider is the roller | `decision` | unknown |
 | 706.3 | Results tables | `gx-compile::routine` branch on the final result | `compile` | partial: results tables only |
@@ -54,9 +54,9 @@ allocation: stored results are a fixed four-entry array on the object record.
 | 706.5 | Celebr-8000: two dice with an added effect on a match | `gx-compile::routine` card-specific branch | `compile` | unknown |
 | 706.6 | An ignored roll never happened | `gx-core::control::replace` instead routine drops `DieRolled` | `frame` | partial: drops results |
 | 706.7 | Planechase: the planar die | `gx-core::exec` `ROLL` planar kind | `out-of-scope` | n/a |
-| 706.8 | Storing die results on a permanent | `gx-core::store` `STORED_ROLLS` on the object | `table` | unknown |
-| 706.8a | What storing means | `gx-core::event` `DieStored` | `event` | unknown |
-| 706.8b | Rerolling stored results | `gx-core::event` `DieRerolled` | `event` | unknown |
+| 706.8 | Storing die results on a permanent | `gx-state::store` `STORED_ROLLS` on the object | `table` | unknown |
+| 706.8a | What storing means | `gx-state::event` `DieStored` | `event` | unknown |
+| 706.8b | Rerolling stored results | `gx-state::event` `DieRerolled` | `event` | unknown |
 | 706.8c | Linked abilities that refer to stored results | `gx-compile::routine` link id | `compile` | unknown |
 
 ## How the reference engines do it

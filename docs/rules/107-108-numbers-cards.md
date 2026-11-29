@@ -15,7 +15,7 @@ Terms: [glossary](../glossary.md).
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
 | 107 | Group title | none | `definition` | none |
-| 107.1-107.1c | Integers only; no negatives in choices; "any number" | `gx-core::store` integer fields; `gx-core::control::choose` number decisions bounded at 0 | `table` | follows |
+| 107.1-107.1c | Integers only; no negatives in choices; "any number" | `gx-state::store` integer fields; `gx-core::control::choose` number decisions bounded at 0 | `table` | follows |
 | 107.2 | A number that can't be determined is 0 | `gx-core::exec` value ops yield 0 on an unresolvable operand | `op` | unknown: not reached |
 | 107.3-107.3e | X: announced while casting or activating, in costs and special-action costs | `gx-core::control::cast`, `control::activate` X decision (601.2b) | `frame` | follows |
 | 107.3f | X defined by the text | `gx-compile::routine` value expression | `compile` | follows |
@@ -23,7 +23,7 @@ Terms: [glossary](../glossary.md).
 | 107.3h | Paying a mana cost with X as an effect directs | `gx-core::cost` | `op` | follows |
 | 107.3i-107.3j | Every X on an object is the same; a granted ability's X is its own or 0 | `gx-compile::routine` X register per ability | `compile` | follows |
 | 107.3k | X in an activation cost | `gx-core::control::activate` | `frame` | follows |
-| 107.3m-107.3n | Enters and delayed triggers read the X that was paid | `gx-core::zone` carry table keeps `cast_x`; delayed trigger record copies it | `event` | follows |
+| 107.3m-107.3n | Enters and delayed triggers read the X that was paid | `gx-state::zone` carry table keeps `cast_x`; delayed trigger record copies it | `event` | follows |
 | 107.3p | Y follows X | `gx-compile::routine` | `compile` | follows |
 | 107.4-107.4d | Mana symbols, generic, colourless, zero | `gx-prog::table` cost cells | `table` | follows |
 | 107.4e-107.4h | Hybrid, Phyrexian, {H}, snow | `gx-core::mana` payment alternatives | `op` | follows |
@@ -32,9 +32,9 @@ Terms: [glossary](../glossary.md).
 | 107.7 | Loyalty symbols | `gx-core::cost` | `op` | follows |
 | 107.8-107.8b | Level symbols | `gx-compile::keyword` level-up statics | `compile` | unknown: not in pools |
 | 107.9-107.10 | Tombstone and type icons (no rules meaning) | none | `definition` | unknown |
-| 107.11-107.12 | Planeswalker and chaos die faces | `gx-core::rng` planar die | `op` | unknown |
+| 107.11-107.12 | Planeswalker and chaos die faces | `gx-state::rng` planar die | `op` | unknown |
 | 107.13 | Colour indicator | `gx-prog::card` face colour | `table` | unknown |
-| 107.14 | Energy symbol | `gx-core::store` seat energy count; `gx-core::cost` | `table` | follows |
+| 107.14 | Energy symbol | `gx-state::store` seat energy count; `gx-core::cost` | `table` | follows |
 | 107.15-107.15b | Saga chapter symbols | `gx-compile::keyword` chapter triggers | `compile` | follows |
 | 107.16-107.16a | Class level bars | `gx-compile::keyword` level abilities | `compile` | follows |
 | 107.17-107.17a | Ticket symbol and cost | none | `out-of-scope` | n/a |
@@ -42,8 +42,8 @@ Terms: [glossary](../glossary.md).
 | 108 | Group title | none | `definition` | none |
 | 108.1 | Oracle wording governs | `gx-front::ogram` | `front` | n/a |
 | 108.2-108.2b | "Card" means a card; tokens are not cards | `gx-compile::filter` card predicate (token status bit clear) | `compile` | n/a |
-| 108.3-108.3b | The owner of a card | `gx-core::store` slot `owner` | `table` | follows |
-| 108.4-108.4a | Cards without a controller; asking for one gives the owner | `gx-core::store` slot `controller` valid on battlefield and stack; reads fall back to `owner` | `table` | follows |
+| 108.3-108.3b | The owner of a card | `gx-state::store` slot `owner` | `table` | follows |
+| 108.4-108.4a | Cards without a controller; asking for one gives the owner | `gx-state::store` slot `controller` valid on battlefield and stack; reads fall back to `owner` | `table` | follows |
 | 108.5 | Nontraditional cards start in the command zone | `gx-core::control::game` | `frame` | n/a |
 | 108.6 | See section 2 | none | `definition` | n/a |
 

@@ -3,7 +3,7 @@
 The layer system is the `gx-view::derive` stage walk: every effect part names
 one stage (`1a` to `7d`, `player`, `rules`), each stage applies CDA entries
 first, then timestamp order corrected by the dependency graph, and the walk
-runs only over the re-derive set. Timestamps are written by `gx-core::event`.
+runs only over the re-derive set. Timestamps are written by `gx-state::event`.
 Mechanism: [continuous effects and layers](../hld/06-layers.md); layer 1
 inputs: [copies, faces and merged permanents](../hld/11-copy-faces.md). Terms:
 [glossary](../glossary.md).
@@ -35,18 +35,18 @@ inputs: [copies, faces and merged permanents](../hld/11-copy-faces.md). Terms:
 | 613.6 | An effect with parts in several layers applies each in its own; once started it continues to the same objects | `gx-view::derive` `started` bit and fixed members across stages | `view` | partial |
 | 613.7 | Timestamp order within a stage | `gx-view::ce` stage order | `view` | follows |
 | 613.7a | A static's effect takes the later of its object's and its granting effect's stamps | `gx-view::ce` entry stamp; restamp keeps relative order | `view` | partial: grant's own stamp ignored |
-| 613.7b | A resolution effect is stamped when created | `gx-core::event` `CeAdd` | `event` | follows |
-| 613.7c | Counters are stamped; a new counter of a kind already present shares its stamp | `gx-core::event` `AddCounters` keyword-counter stamps | `event` | partial: keyword counters at base |
-| 613.7d | Entering a zone stamps the object | `gx-core::event` `ZoneMove` | `event` | follows |
-| 613.7e | Attaching stamps the Aura, Equipment or Fortification | `gx-core::event` `Attach` | `event` | follows |
-| 613.7f | Turning face up or down stamps the permanent | `gx-core::event` `TurnFaceUp`, `TurnFaceDown` | `event` | follows |
-| 613.7g | Transforming or converting stamps the permanent | `gx-core::event` `Transform`, `Convert` | `event` | follows |
-| 613.7h | Plane, phenomenon and scheme cards are stamped when turned face up | `gx-core::event` `TurnFaceUp` in the command zone | `event` | unknown: variant cards |
+| 613.7b | A resolution effect is stamped when created | `gx-state::event` `CeAdd` | `event` | follows |
+| 613.7c | Counters are stamped; a new counter of a kind already present shares its stamp | `gx-state::event` `AddCounters` keyword-counter stamps | `event` | partial: keyword counters at base |
+| 613.7d | Entering a zone stamps the object | `gx-state::event` `ZoneMove` | `event` | follows |
+| 613.7e | Attaching stamps the Aura, Equipment or Fortification | `gx-state::event` `Attach` | `event` | follows |
+| 613.7f | Turning face up or down stamps the permanent | `gx-state::event` `TurnFaceUp`, `TurnFaceDown` | `event` | follows |
+| 613.7g | Transforming or converting stamps the permanent | `gx-state::event` `Transform`, `Convert` | `event` | follows |
+| 613.7h | Plane, phenomenon and scheme cards are stamped when turned face up | `gx-state::event` `TurnFaceUp` in the command zone | `event` | unknown: variant cards |
 | 613.7i | Vanguard cards are stamped at game start | `gx-core::control::game` start | `event` | unknown |
 | 613.7j | Conspiracies are stamped at game start and again when turned face up | `gx-core::control::game` start; `TurnFaceUp` | `event` | unknown |
-| 613.7k | Stickers are stamped when put on, and again when their object is | `gx-core::event` sticker record stamp | `event` | unknown |
-| 613.7m | Simultaneous stamps: APNAP, each player choosing their own order | `gx-core::control::choose` stamp order decision, then `gx-core::event` | `decision` | unknown |
-| 613.7n | An object's own statics are stamped before a simultaneous resolution effect on it | `gx-core::event` stamp assignment order | `event` | unknown |
+| 613.7k | Stickers are stamped when put on, and again when their object is | `gx-state::event` sticker record stamp | `event` | unknown |
+| 613.7m | Simultaneous stamps: APNAP, each player choosing their own order | `gx-core::control::choose` stamp order decision, then `gx-state::event` | `decision` | unknown |
+| 613.7n | An object's own statics are stamped before a simultaneous resolution effect on it | `gx-state::event` stamp assignment order | `event` | unknown |
 | 613.8 | Dependency can override timestamp order | `gx-view::ce` dependency graph per stage | `view` | partial |
 | 613.8a | What "depends on" means | `gx-view::ce` candidate mask from program read-sets and write-sets, confirmed by trial | `view` | partial |
 | 613.8b | Dependents wait for their providers; loops fall back to timestamp | `gx-view::ce` Tarjan SCC over the stage graph | `view` | partial: loops fall back to timestamp |

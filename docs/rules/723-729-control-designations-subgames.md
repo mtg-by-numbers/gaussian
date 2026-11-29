@@ -74,15 +74,15 @@ global byte each. No allocation, except `Restart`, which reuses the store.
 | 724.2f | Triggers from the process wait for the next priority | `gx-core::control::priority` 117.5 loop at the next step | `frame` | partial: no test of its own |
 | 724.2g | Outside combat nothing happens | `END_COMBAT` checks the phase | `op` | follows |
 | 725 | Group title | none | `definition` | none |
-| 725.1 | The monarch designation | `gx-core::store` global `DESIGNATION` byte | `table` | follows |
+| 725.1 | The monarch designation | `gx-state::store` global `DESIGNATION` byte | `table` | follows |
 | 725.2 | Two inherent sourceless triggers of the monarch | `gx-prog::table` inherent triggered abilities, indexed by `trig_index` | `table` | follows |
-| 725.3 | Only one monarch | `gx-core::event` `Designate` replaces the holder | `event` | follows |
+| 725.3 | Only one monarch | `gx-state::event` `Designate` replaces the holder | `event` | follows |
 | 725.4 | Monarch leaves: the active player becomes monarch | `gx-core::control::game` departure procedure | `frame` | follows |
 | 725.5 | Monarch-dependent statics with no monarch | `gx-view::ce` condition evaluates false with no holder | `view` | not-impl: monarch-conditioned statics |
 | 726 | Group title | none | `definition` | none |
-| 726.1 | The initiative designation | `gx-core::store` global `DESIGNATION` byte | `table` | follows |
+| 726.1 | The initiative designation | `gx-state::store` global `DESIGNATION` byte | `table` | follows |
 | 726.2 | Three inherent sourceless triggers of the initiative | `gx-prog::table` inherent triggered abilities (venture into the Undercity) | `table` | follows |
-| 726.3 | Only one player has the initiative | `gx-core::event` `Designate` replaces the holder | `event` | follows |
+| 726.3 | Only one player has the initiative | `gx-state::event` `Designate` replaces the holder | `event` | follows |
 | 726.4 | The holder leaves: the active player takes it | `gx-core::control::game` departure procedure | `frame` | follows |
 | 726.5 | Taking it again triggers the venture again | `gx-core::trigger` matches `Designate` even when the holder is unchanged | `index` | follows |
 | 727 | Group title | none | `definition` | none |
@@ -97,7 +97,7 @@ global byte each. No allocation, except `Restart`, which reuses the store.
 | 727.7 | Restart with limited range of influence | none: limited range of influence is not supported | `out-of-scope` | follows |
 | 728 | Group title | none | `definition` | none |
 | 728.1 | Rad counters and their inherent trigger | `gx-prog::table` inherent triggered ability at precombat main | `table` | partial: sourceless trigger |
-| 728.1a | Life lost "from radiation" | `gx-core::event` `LoseLife` with cause Radiation | `event` | not-impl |
+| 728.1a | Life lost "from radiation" | `gx-state::event` `LoseLife` with cause Radiation | `event` | not-impl |
 | 729 | Group title | none | `definition` | none |
 | 729.1-729.6 | Subgames | none: subgames are not supported; the card is banned in the Commander format | `out-of-scope` | not-impl |
 

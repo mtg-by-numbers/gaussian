@@ -52,9 +52,9 @@ No allocation.
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
 | 100 | Group title | none | `definition` | none |
-| 100.1-100.1b | Two-player and multiplayer games | `gx-core::store` const seat count N (2 to 8) | `table` | follows: 2 to 8 seats |
+| 100.1-100.1b | Two-player and multiplayer games | `gx-state::store` const seat count N (2 to 8) | `table` | follows: 2 to 8 seats |
 | 100.2-100.2d | Decks: constructed, limited, Commander, supplementary | `gx-core::control::game` takes decks from the host; legality is the host's | `frame` | follows: deck supplied by host |
-| 100.3 | Coins and dice | `gx-core::rng` | `op` | follows: seeded rng |
+| 100.3 | Coins and dice | `gx-state::rng` | `op` | follows: seeded rng |
 | 100.4-100.4d | Sideboards | `gx-prog::table` sideboard list per seat | `table` | follows |
 | 100.5-100.7 | Deck size, tournaments, casual-only cards | none | `out-of-scope` | n/a |
 | 101 | Group title | none | `definition` | none |
@@ -64,17 +64,17 @@ No allocation.
 | 101.3 | Impossible parts of an instruction are ignored | `gx-core::exec` ops do nothing on an unresolvable operand | `op` | partial: per-player effects |
 | 101.4-101.4e | Simultaneous choices in APNAP order; hidden choices; one player's several choices | `gx-core::control::choose` APNAP sequence of `Choose` frames | `decision` | partial: only sacrifice and discard |
 | 102 | Group title | none | `definition` | none |
-| 102.1 | Players, active player, opponents | `gx-core::store` seats and header `active` | `table` | follows |
+| 102.1 | Players, active player, opponents | `gx-state::store` seats and header `active` | `table` | follows |
 | 102.2 | Two-player opponent | `gx-compile::filter` `Opponents` operand | `compile` | follows |
-| 102.3-102.4 | Teams, teammates, "your team" | `gx-core::store` seat `team` field (designed in [13](../hld/13-multiplayer.md)) | `table` | n/a: no team modes |
+| 102.3-102.4 | Teams, teammates, "your team" | `gx-state::store` seat `team` field (designed in [13](../hld/13-multiplayer.md)) | `table` | n/a: no team modes |
 | 103 | Group title | none | `definition` | none |
-| 103.1 | Who chooses the starting player | `gx-core::control::game` with `gx-core::rng` | `frame` | follows |
+| 103.1 | Who chooses the starting player | `gx-core::control::game` with `gx-state::rng` | `frame` | follows |
 | 103.1a-103.1c | Starting team, archenemy, Power Play | `gx-core::control::game` | `frame` | n/a |
 | 103.2-103.2a | Extra steps; sideboards set aside | `gx-core::control::game` | `frame` | follows |
 | 103.2b | Revealing a card with a deck-condition ability from outside the game | `gx-core::control::game` reveal decision | `decision` | not-impl: no reveal |
 | 103.2c | Commanders to the command zone | `gx-core::control::game` | `frame` | follows |
 | 103.2d-103.2e | Sticker sheets, conspiracies | none | `out-of-scope` | n/a |
-| 103.3-103.3a | Shuffle decks and supplementary decks | `gx-core::zone` `Shuffle` in the `Game` frame | `event` | follows |
+| 103.3-103.3a | Shuffle decks and supplementary decks | `gx-state::zone` `Shuffle` in the `Game` frame | `event` | follows |
 | 103.4 | Starting life 20 | `gx-core::control::game` | `frame` | follows |
 | 103.4a-103.4e | Starting life by variant | `gx-core::control::game` life table by variant | `frame` | n/a except 103.4c (follows) |
 | 103.5 | Opening hand and mulligans | `gx-core::control::game` mulligan decisions | `frame` | deviates: allowance cap |

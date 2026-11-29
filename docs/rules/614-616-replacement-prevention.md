@@ -22,7 +22,7 @@ stages: [CR 120](120-damage.md). Terms: [glossary](../glossary.md).
 | 614.3 | No special restriction on casting a replacement source | none: no check exists | `definition` | follows |
 | 614.4 | Must exist before the event | `gx-core::replace` probe reads the index as it stands | `index` | follows |
 | 614.5 | One opportunity per event and its replacements | `gx-core::control::replace` applied set, inherited by child events | `frame` | follows: x4, not x2 or a loop |
-| 614.6 | A replaced event never happens; the modified one does | `gx-core::event` `emit` writes only the surviving event | `event` | follows |
+| 614.6 | A replaced event never happens; the modified one does | `gx-state::event` `emit` writes only the surviving event | `event` | follows |
 | 614.7 | A replacement of an event that does not happen does nothing | `gx-core::replace` probe runs only on proposed events | `index` | follows |
 | 614.7a | 0 damage is no event; increasing replacements do nothing | `gx-core::exec` `DEAL_DAMAGE` emits nothing at 0 | `op` | follows |
 | 614.8 | Regeneration is a destruction replacement | `gx-compile::keyword` regenerate shield entry on `Destroy` | `compile` | partial: fixed order, no choice |
@@ -30,7 +30,7 @@ stages: [CR 120](120-damage.md). Terms: [glossary](../glossary.md).
 | 614.10 | Skipping an event, step, phase or turn | `gx-core::control::step` begin proposals; skip routine | `frame` | partial: combat phases only |
 | 614.10a | Nothing scheduled for a skipped step happens | `gx-core::control::step` dropped proposal fires no step-begin trigger | `frame` | unknown: not audited |
 | 614.10b | "Skip, then do X" is one replacement | `gx-compile::routine` instead routine | `compile` | unknown: not audited |
-| 614.11 | Draw replacements apply with an empty library | `gx-core::event` `Draw` proposed regardless of library size | `event` | follows |
+| 614.11 | Draw replacements apply with an empty library | `gx-state::event` `Draw` proposed regardless of library size | `event` | follows |
 | 614.11a | A replaced draw within a sequence completes before the next | `gx-core::exec` draw loop, one proposal per draw | `op` | unknown: not audited |
 | 614.11b | Draw plus an action on that card when the draw is replaced | `gx-compile::routine` the action names the drawn card register | `compile` | unknown: not audited |
 | 614.12 | Entering replacements see the permanent as it would exist | `gx-core::replace` ETB projection | `index` | follows |
@@ -56,12 +56,12 @@ stages: [CR 120](120-damage.md). Terms: [glossary](../glossary.md).
 | 615.3 | No special restriction on casting a prevention source | none: no check exists | `definition` | follows |
 | 615.4 | Must exist before the damage event | `gx-core::replace` probe | `index` | follows: shields registered at resolution |
 | 615.5 | A prevention rider runs right after the prevention | `gx-core::control::replace` rider ops after the event | `frame` | partial: rider scope unbound |
-| 615.6 | Prevented damage never happens | `gx-core::event` no `DamageDealt` for prevented amounts | `event` | follows |
+| 615.6 | Prevented damage never happens | `gx-state::event` no `DamageDealt` for prevented amounts | `event` | follows |
 | 615.7 | Shields of N damage; the recipient chooses among sources | `gx-core::control::replace` shield split decision | `decision` | partial: no choice across sources |
 | 615.8 | "The next time a source would deal damage" | `gx-view::repl_index` once flag, spent after use | `index` | follows |
 | 615.9 | Prevention from a source of a player's choice | `gx-core::control::choose` at resolution; filter rechecked at damage | `decision` | follows |
 | 615.10 | Static prevention of a specific amount, per event | `gx-view::repl_index` static entry with amount | `index` | follows |
-| 615.11 | Shields over several untargeted recipients | `gx-core::store` one shield per recipient | `table` | follows |
+| 615.11 | Shields over several untargeted recipients | `gx-state::store` one shield per recipient | `table` | follows |
 | 615.12 | Damage that can't be prevented: riders run, shields keep | `gx-core::control::replace` unpreventable flag on the event | `frame` | partial: some riders |
 | 615.12a | A prevention applies once to unpreventable damage | `gx-core::control::replace` applied set | `frame` | follows |
 | 615.13 | Triggers on prevented damage, once per prevention | `gx-core::trigger` `DamagePrevented` event | `index` | follows |

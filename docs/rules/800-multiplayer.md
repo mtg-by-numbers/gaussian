@@ -11,19 +11,19 @@ the departed seat's blob form: [state blob](../hld/12-state-blob.md). Terms: [gl
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
 | 800 | Group title | none | `definition` | none |
-| 800.1 | A multiplayer game begins with more than two players | `gx-core::store` const seat count `N` | `table` | follows: 2 to 8 seats |
+| 800.1 | A multiplayer game begins with more than two players | `gx-state::store` const seat count `N` | `table` | follows: 2 to 8 seats |
 | 800.2 | Options and variants may be combined | `gx-prog::format` format row | `table` | n/a: descriptive |
 | 800.3 | Tournament rules outside the CR | none: outside the engine | `out-of-scope` | n/a: tournament rules |
 | 800.4 | Multiplayer games continue after players leave | `gx-core::control::game` `Leave` | `frame` | follows |
 | 800.4a | Owned objects leave, control effects end, controlled objects exiled | `gx-core::control::game` `Leave` batch | `frame` | partial: departed objects cease, order not traced |
-| 800.4b | No control change or token creation for a departed player | `gx-core::event` control-change and create checks on `SEAT_LEFT` | `check` | partial |
+| 800.4b | No control change or token creation for a departed player | `gx-state::event` control-change and create checks on `SEAT_LEFT` | `check` | partial |
 | 800.4c | Ended control effect with no other controller: object exiled | `gx-core::control::game` `Leave`, `ce` end | `event` | follows |
 | 800.4d | Objects owned by a departed player are not created; their triggers are removed | `gx-core::control::trigger` pending drop; create check | `check` | partial |
 | 800.4e | Combat damage to a departed player is not assigned | `gx-core::control::combat` damage assignment | `check` | deviates: attackers removed from combat |
 | 800.4f | A departed player pays no cost | `gx-core::cost` payer check | `check` | follows |
 | 800.4g | An object's choice by a departed player passes to its controller | `gx-core::control::choose` chooser fallback | `decision` | deviates |
 | 800.4h | A rule's choice by a departed player passes to the next seat | `gx-core::control::choose` APNAP fallback | `decision` | deviates |
-| 800.4i | Information about a departed player is last known | `gx-core::store` seat record kept with left bit | `table` | follows: departed record retained |
+| 800.4i | Information about a departed player is last known | `gx-state::store` seat record kept with left bit | `table` | follows: departed record retained |
 | 800.4j | A departed active player's turn continues without them | `gx-core::control::turn` `active_left` | `frame` | follows |
 | 800.4k | A departed player's turn does not begin | `gx-core::control::turn` next living seat | `frame` | follows |
 | 800.4m | Effects lasting until a departed player's turn end at once | `gx-view::ce` duration check on `SEAT_LEFT` | `view` | partial |

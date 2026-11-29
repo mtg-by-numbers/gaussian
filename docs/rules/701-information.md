@@ -3,7 +3,7 @@
 Keyword actions that look at, reveal, search or reorder cards change who knows
 what and in what order cards sit, rarely where they are. They emit `Reveal`
 (adds seats to an object's known-by mask), `LookAt` (adds one seat),
-`LibraryOrder` (a chosen library order), `Shuffle` (through `gx-core::rng`)
+`LibraryOrder` (a chosen library order), `Shuffle` (through `gx-state::rng`)
 and `ZoneMove` for what leaves. The known-by mask is what `seat_view` and
 determinisation read, so information is a facet like any other. Mechanisms:
 [events, journal and determinism](../hld/03-events-journal.md),
@@ -40,10 +40,10 @@ Fisher-Yates over at most 128 slots. No allocation.
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
 | 701.4-701.4b | Behold: reveal a card from hand or choose a permanent | `gx-compile::keyword` routine: choice, `Reveal` | `compile` | follows 1, unknown 1 |
-| 701.20-701.20e | Reveal: show cards to all players for a time | `gx-core::event` `Reveal` with a duration | `event` | unknown 1 of 6 |
+| 701.20-701.20e | Reveal: show cards to all players for a time | `gx-state::event` `Reveal` with a duration | `event` | unknown 1 of 6 |
 | 701.22-701.22d | Scry: look at the top N, any to the bottom, rest on top in any order | `gx-core::exec` `SCRY` op: `LookAt`, choice, `LibraryOrder` | `op` | partial: several players scry one after another |
 | 701.23-701.23j | Search: look through a zone for cards, find any number, may fail to find | `gx-core::exec` `SEARCH` op; hidden-quality failure allowed | `op` | follows |
-| 701.24-701.24g | Shuffle: randomise a library; shuffling a library with cards outside it | `gx-core::event` `Shuffle` through `gx-core::rng` | `event` | follows 4, not-impl 2, unknown 1 |
+| 701.24-701.24g | Shuffle: randomise a library; shuffling a library with cards outside it | `gx-state::event` `Shuffle` through `gx-state::rng` | `event` | follows 4, not-impl 2, unknown 1 |
 | 701.25-701.25d | Surveil: top N, any to the graveyard, rest on top in any order | `SURVEIL` op: `LookAt`, choice, `ZoneMove`, `LibraryOrder` | `op` | partial: marker set before the look |
 | 701.29-701.29a | Fateseal: scry an opponent's library | `SCRY` op with the library owner operand | `op` | follows |
 | 701.30-701.30d | Clash: each reveals the top card, compare mana values, each may bottom it | `gx-compile::keyword` routine over players in APNAP order | `compile` | partial: no opponent choice, not APNAP |

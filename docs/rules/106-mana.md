@@ -48,7 +48,7 @@ Cost per transition: one histogram cell per unit added or spent; a pool has
 | 106.9 | Adding Phyrexian mana adds its colour | `gx-compile::routine` lowers to a coloured `ADD_MANA` | `compile` | unknown: not reached |
 | 106.10 | Adding generic mana adds colourless | `gx-compile::routine` lowers to colourless | `compile` | unknown: not reached |
 | 106.11 | Adding snow mana adds colourless | `gx-compile::routine` lowers to colourless | `compile` | unknown: not reached |
-| 106.12 | Tapping a permanent for mana defined | `gx-core::event` `Tap` with the for-mana flag | `event` | unknown: not reached |
+| 106.12 | Tapping a permanent for mana defined | `gx-state::event` `Tap` with the for-mana flag | `event` | unknown: not reached |
 | 106.12a | "Tapped for mana" triggers | `gx-core::trigger` on `Tap` for-mana; a mana ability if 605.1b holds | `index` | unknown: not reached |
 | 106.12b | "Tapped for mana" replacements | `gx-core::replace` on `AddMana` from a for-mana tap | `index` | unknown: not reached |
 | 106.13 | Losing unspent mana that another player then adds | `EmptyPool` returns the removed units; `AddMana` adds them, classes kept | `event` | unknown: not reached |

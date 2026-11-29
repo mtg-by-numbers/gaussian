@@ -13,7 +13,7 @@ Terms: [glossary](../glossary.md).
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
 | 114 | Group title | none | `definition` | none |
-| 114.1 | Effects put emblems into the command zone | `gx-core::zone` `ZoneMove{cause Create}` into the command zone | `event` | follows |
+| 114.1 | Effects put emblems into the command zone | `gx-state::zone` `ZoneMove{cause Create}` into the command zone | `event` | follows |
 | 114.2 | "[Player] gets an emblem with [ability]" | `gx-compile::routine` emblem definition and `CREATE_EMBLEM` op | `compile` | follows |
 | 114.3 | No characteristics but its abilities | `gx-view::chars` emblem entry (abilities only, empty signature bits) | `view` | follows |
 | 114.4 | Emblem abilities function in the command zone | `gx-view::trig_index` and `ce` include command-zone slots with the `emblem` bit | `index` | follows |

@@ -48,8 +48,8 @@ victim whose `CMD_DAMAGE` changed. No allocation.
 | 903.2 | Two-player or multiplayer; default Free-for-All, attack multiple | `gx-prog::format` Commander row | `table` | follows: 2 to 8 seats |
 | 903.3 | The commander: a legendary creature, Vehicle or Spacecraft card | `gx-prog::format` deck check | `check` | follows |
 | 903.3a | "Can be your commander" abilities act at deck construction | `gx-compile::keyword` deck-construction flag | `compile` | follows |
-| 903.3b | A melded commander is the commander | `gx-core::zone` meld carries `COMMANDER` | `event` | follows |
-| 903.3c | A merged permanent with a commander is the commander | `gx-core::zone` merge carries `COMMANDER` | `event` | follows |
+| 903.3b | A melded commander is the commander | `gx-state::zone` meld carries `COMMANDER` | `event` | follows |
+| 903.3c | A merged permanent with a commander is the commander | `gx-state::zone` merge carries `COMMANDER` | `event` | follows |
 | 903.3d | Controlling or casting "a commander" | `gx-compile::filter` commander predicate on `COMMANDER` | `filter` | follows |
 | 903.3e | "Your commander" sees current characteristics in any zone | `gx-view::chars` read of the commander card wherever it is | `view` | follows |
 | 903.4 | Colour identity: colours and mana symbols in cost and text | `gx-compile::layout` identity per card definition | `compile` | follows |

@@ -99,9 +99,9 @@ record is a fixed slot in the store's pending area.
 | 120.4a | Excess-damage redirection modifies the event first | `DEAL_DAMAGE` redirect stage | `op` | follows |
 | 120.4b | Replacement and prevention apply; damage triggers see the result | `gx-core::replace` with `gx-view::repl_index` | `index` | follows |
 | 120.4c | Results are processed, with their own replacements | `gx-core::replace` per result event | `index` | follows |
-| 120.4d | The damage event occurs | `gx-core::event` `DamageDealt` | `event` | follows |
+| 120.4d | The damage event occurs | `gx-state::event` `DamageDealt` | `event` | follows |
 | 120.5 | Damage destroys nothing by itself | `gx-core::control::sba` (704.5g, 704.5h) | `check` | follows |
-| 120.6 | Marked damage lasts until cleanup; lethal damage defined | `gx-core::store` `DAMAGE` facet; cleared by `control::step` cleanup | `event` | follows |
+| 120.6 | Marked damage lasts until cleanup; lethal damage defined | `gx-state::store` `DAMAGE` facet; cleared by `control::step` cleanup | `event` | follows |
 | 120.7 | What counts as a source when a player chooses one | `gx-core::control::choose` source choice filter | `decision` | unknown: not traced |
 | 120.8 | Zero damage is not dealt | `DEAL_DAMAGE` after 120.4b: amount 0 emits nothing | `op` | follows |
 | 120.9 | "The damage dealt" by named sources counts only those sources | `gx-core::trigger` batch read | `index` | unknown: not traced |

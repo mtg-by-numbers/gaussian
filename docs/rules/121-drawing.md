@@ -41,7 +41,7 @@ Cost: one `repl_index` probe and one event per card drawn. No allocation.
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
 | 121 | Group title | none | `definition` | none |
-| 121.1 | Drawing moves the top library card to hand; the draw step draw | `gx-core::event` `Draw` | `event` | follows |
+| 121.1 | Drawing moves the top library card to hand; the draw step draw | `gx-state::event` `Draw` | `event` | follows |
 | 121.2 | Cards are drawn one at a time | `gx-core::exec` `DRAW` op loop | `op` | follows |
 | 121.2a | Replacements that change the number drawn apply to the whole instruction | `gx-core::replace` count modifier before the loop | `index` | unknown: not reached |
 | 121.2b | "Can't draw more than one each turn" applies per single draw | `gx-core::exec` `DRAW` reads `DRAW_TALLY` per draw | `check` | unknown: not reached |
@@ -50,7 +50,7 @@ Cost: one `repl_index` probe and one event per card drawn. No allocation.
 | 121.3 | A player may choose to draw from an empty library | `gx-core::control::choose` optional draw offered regardless of library size | `decision` | unknown: not reached |
 | 121.3a | Same when another player makes the choice | `gx-core::control::choose` answering seat | `decision` | unknown: not reached |
 | 121.4 | Drawing from an empty library loses at the next state-based check | `gx-core::control::sba` (704.5b) reads `DREW_FROM_EMPTY` | `check` | follows |
-| 121.5 | Library-to-hand without "draw" is not a draw | `gx-core::event` `ZoneMove` (not `Draw`) | `event` | follows |
+| 121.5 | Library-to-hand without "draw" is not a draw | `gx-state::event` `ZoneMove` (not `Draw`) | `event` | follows |
 | 121.6 | Some effects replace draws | `gx-core::replace` `WouldDraw` | `index` | unknown: not reached |
 | 121.6a | A draw replacement applies even with an empty library | `gx-core::replace` probed before the empty test | `index` | unknown: not reached |
 | 121.6b | A replaced draw in a sequence completes before the next | `gx-core::exec` `DRAW` loop runs the replacement routine to the end | `op` | unknown: not reached |

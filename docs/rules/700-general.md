@@ -3,7 +3,7 @@
 CR 700 defines words other rules use: events and simultaneity, modal choices,
 piles, and a list of named terms (dies, devotion, historic, party, modified,
 outlaw, crime, expend, worthy). Each term is a filter or a value in the IR,
-compiled once; events and batches are `gx-core::event`; modes are a stage of
+compiled once; events and batches are `gx-state::event`; modes are a stage of
 the cast frame. Mechanisms: [events](../hld/03-events-journal.md),
 [casting](../hld/05-cast-resolve.md), [triggered abilities](../hld/08-triggers.md),
 [IR and filters](../hld/02-ir-program-filters.md). Terms: [glossary](../glossary.md).
@@ -13,7 +13,7 @@ the cast frame. Mechanisms: [events](../hld/03-events-journal.md),
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
 | 700 | Group title | none | `definition` | none |
-| 700.1 | Events, and several events at once as one batch | `gx-core::event` batch id | `event` | follows |
+| 700.1 | Events, and several events at once as one batch | `gx-state::event` batch id | `event` | follows |
 | 700.2 | Modal spells and abilities | `gx-ir::ability` modal carrier | `front` | follows |
 | 700.2a | Modes chosen while casting or activating | `gx-core::control::cast` mode stage (601.2b) | `frame` | partial: zero-mode repeatable charm |
 | 700.2b | Modes of a triggered ability chosen as it is put on the stack | `gx-core::control::trigger` mode stage | `frame` | follows |
@@ -21,7 +21,7 @@ the cast frame. Mechanisms: [events](../hld/03-events-journal.md),
 | 700.2d | A mode chosen more than once is a separate instance | `gx-core::control::cast` mode list with repeats | `frame` | follows |
 | 700.2e | Another player chooses the mode | `gx-core::control::choose` chooser operand | `decision` | deviates: caster picks |
 | 700.2f | Modes have their own targeting requirements | `gx-compile::routine` per-mode target specs | `compile` | follows |
-| 700.2g | A copy keeps the chosen modes | `gx-core::store` stack object mode bits copied | `table` | follows |
+| 700.2g | A copy keeps the chosen modes | `gx-state::store` stack object mode bits copied | `table` | follows |
 | 700.2h | A mode with a cost listed before its effect | `gx-core::cost` per-mode additional cost | `op` | follows |
 | 700.2i | Pawprint modes up to a total | `gx-core::control::cast` mode stage sum limit | `frame` | follows |
 | 700.3 | Grouping objects into piles | `gx-core::control::choose` pile decision | `decision` | partial: some zones move nothing |
@@ -40,12 +40,12 @@ the cast frame. Mechanisms: [events](../hld/03-events-journal.md),
 | 700.8c | A full party is four | `gx-core::exec` party op compare | `op` | follows |
 | 700.8d | Choosing a party | `gx-core::control::choose` party decision | `decision` | follows |
 | 700.9 | "Modified" permanents | `gx-compile::filter` signature bits (counters, equipped, enchanted by you) | `compile` | follows |
-| 700.10 | A permanent "that was activated this turn" | `gx-core::store` per-object activated-this-turn bit | `table` | not-impl: fails closed |
-| 700.11 | "Descended this turn" | `gx-core::store` seat turn flag set by a zone-move event | `event` | follows |
+| 700.10 | A permanent "that was activated this turn" | `gx-state::store` per-object activated-this-turn bit | `table` | not-impl: fails closed |
+| 700.11 | "Descended this turn" | `gx-state::store` seat turn flag set by a zone-move event | `event` | follows |
 | 700.12 | "Outlaw" | `gx-compile::filter` subtype set | `compile` | follows |
 | 700.12a | Outlaws a player controls are permanents | `gx-compile::filter` zone bit | `compile` | follows |
-| 700.13 | Committing a crime | `gx-core::event` `Crime` event emitted by cast, activate and trigger targeting | `event` | follows |
-| 700.14 | Expending N | `gx-core::store` seat mana-spent-this-turn counter; `Expend` event | `event` | follows |
+| 700.13 | Committing a crime | `gx-state::event` `Crime` event emitted by cast, activate and trigger targeting | `event` | follows |
+| 700.14 | Expending N | `gx-state::store` seat mana-spent-this-turn counter; `Expend` event | `event` | follows |
 | 700.15 | "Enter" means enter the battlefield | none: front-end vocabulary | `definition` | n/a |
 | 700.16 | "Worthy" creatures | `gx-compile::filter` signature bits and residual ops | `compile` | follows |
 

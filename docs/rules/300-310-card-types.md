@@ -51,7 +51,7 @@ abilities cost what any ability costs. No allocation.
 | 301.5a | Equipped creature | `gx-compile::filter` atom attached-to | `filter` | follows |
 | 301.5b | Equipment enters unattached; equip; illegal attachments | `gx-core::control::sba` (704.5n); `gx-compile::keyword` equip row | `check` | partial: an illegal attach moves, then the SBA unattaches |
 | 301.5c | An Equipment creature cannot equip (unless reconfigure); an illegal one becomes unattached | `gx-core::exec` attach check; `gx-core::control::sba` | `check` | partial: Equipment creature not detached |
-| 301.5d | Equipment controller is separate from the creature's | `gx-core::store` `CONTROLLER` per object | `table` | unknown: not reached |
+| 301.5d | Equipment controller is separate from the creature's | `gx-state::store` `CONTROLLER` per object | `table` | unknown: not reached |
 | 301.5e | Putting an Equipment onto the battlefield attached to an illegal object | `gx-core::exec` move op enters unattached | `op` | unknown |
 | 301.5f | "Equipped creature" means whatever it is attached to | `gx-compile::filter` atom attached-to | `filter` | follows |
 | 301.6 | Fortification attaches only to a land | `gx-core::exec` attach op legality check | `check` | follows |
@@ -78,7 +78,7 @@ abilities cost what any ability costs. No allocation.
 | 303.4b | Enchanted object or player | `gx-compile::filter` atom attached-to | `filter` | follows |
 | 303.4c | An illegally attached Aura goes to the graveyard | `gx-core::control::sba` (704.5m) | `check` | follows |
 | 303.4d | An Aura cannot enchant itself; an Aura creature enchants nothing | `gx-core::control::sba` (704.5m) | `check` | not-impl |
-| 303.4e | Aura controller is separate from the enchanted object's | `gx-core::store` `CONTROLLER` | `table` | unknown |
+| 303.4e | Aura controller is separate from the enchanted object's | `gx-state::store` `CONTROLLER` | `table` | unknown |
 | 303.4f | An Aura entering without being cast: its controller chooses what it enchants | `gx-core::control::choose` as the Aura enters (not a target) | `decision` | follows |
 | 303.4g | No legal object to enchant: the Aura stays where it is | `gx-core::exec` move op refuses the move | `op` | follows |
 | 303.4h | A non-Aura put onto the battlefield attached enters unattached | `gx-core::exec` move op | `op` | unknown |
@@ -98,7 +98,7 @@ abilities cost what any ability costs. No allocation.
 | 304.5 | "Any time they could cast an instant" means priority only | `gx-view::cast_cand` timing | `check` | follows |
 | 305 | Group title | none | `definition` | none |
 | 305.1 | Playing a land is a special action | `gx-core::legal` land play action (CR 116) | `decision` | follows |
-| 305.2 | One land per turn, raised by effects | `gx-core::store` seat land-play count; `gx-view::ce` allowance | `check` | follows |
+| 305.2 | One land per turn, raised by effects | `gx-state::store` seat land-play count; `gx-view::ce` allowance | `check` | follows |
 | 305.2a | Compare allowed and played land counts | `gx-core::legal` | `check` | follows |
 | 305.2b | No land play when the count is used up | `gx-core::legal` | `check` | follows |
 | 305.3 | No land play outside your own turn | `gx-core::legal` | `check` | follows |
@@ -137,11 +137,11 @@ abilities cost what any ability costs. No allocation.
 | 309.1 | Dungeon is a nontraditional card type | `gx-prog::table` | `table` | follows |
 | 309.2 | Dungeons start outside the game; venture brings them in | `gx-core::exec` venture op (CR 701) | `op` | follows |
 | 309.2a | Venturing with no dungeon: choose one from outside the game | `gx-core::control::choose` | `decision` | follows |
-| 309.2b | The dungeon goes to the command zone | `gx-core::zone` | `event` | follows |
+| 309.2b | The dungeon goes to the command zone | `gx-state::zone` | `event` | follows |
 | 309.2c | Dungeons are not permanents, cannot be cast, stay in the command zone | `gx-view::cast_cand` exclusion; `gx-core::exec` move op refuses | `check` | follows |
 | 309.2d | Only venture can bring a dungeon in | `gx-core::exec` move op refuses others | `op` | n/a |
 | 309.3 | One dungeon per player in the command zone | `gx-core::exec` venture op | `op` | follows |
-| 309.4 | Rooms and the venture marker | `gx-compile::layout` room graph table; `gx-core::store` marker per seat | `table` | follows |
+| 309.4 | Rooms and the venture marker | `gx-compile::layout` room graph table; `gx-state::store` marker per seat | `table` | follows |
 | 309.4a | The marker starts on the top room | `gx-core::exec` venture op | `op` | follows |
 | 309.4b | Room names are flavour | none | `definition` | follows |
 | 309.4c | Room abilities trigger when the marker enters the room | `gx-core::trigger` on `VentureMarkerMoved` | `index` | follows |
@@ -149,7 +149,7 @@ abilities cost what any ability costs. No allocation.
 | 309.5a | Venture: move to the next room | `gx-core::exec` venture op, choice when the room branches | `op` | follows |
 | 309.5b | Venture at the bottom: start a new dungeon | `gx-core::exec` venture op | `op` | follows |
 | 309.6 | A completed dungeon is removed (a state-based action) | `gx-core::control::sba` (704.5t) | `check` | follows |
-| 309.7 | Completing a dungeon | `gx-core::event` `DungeonCompleted` | `event` | follows |
+| 309.7 | Completing a dungeon | `gx-state::event` `DungeonCompleted` | `event` | follows |
 | 310 | Group title | none | `definition` | none |
 | 310.1 | Battles: sorcery-speed cast | `gx-view::cast_cand` timing | `check` | follows |
 | 310.2 | Battle spells resolve onto the battlefield | `gx-core::control::resolve` | `frame` | follows |
@@ -162,14 +162,14 @@ abilities cost what any ability costs. No allocation.
 | 310.6 | Damage removes defense counters | `gx-core::exec` `DEAL_DAMAGE` results stage (120.3h) | `op` | follows |
 | 310.7 | A Siege at 0 defense with no pending trigger: graveyard | `gx-core::control::sba` (704.5v) | `check` | follows |
 | 310.8 | A non-Siege battle at 0 defense: graveyard | `gx-core::control::sba` (704.5w) | `check` | follows |
-| 310.9 | Each battle has a protector | `gx-core::store` `PROTECTOR` per battle object | `table` | follows |
+| 310.9 | Each battle has a protector | `gx-state::store` `PROTECTOR` per battle object | `table` | follows |
 | 310.9a | The protector is chosen as the battle enters | `gx-core::control::choose` as it enters | `decision` | deviates: non-Siege protector choice |
 | 310.9b | Who may attack a battle | `gx-core::control::combat` attack legality | `check` | follows |
 | 310.9c | Only the protector's creatures block its attackers | `gx-core::control::combat` block legality | `check` | follows |
 | 310.9d | "Defending player" for a battle means its protector | `gx-core::control::combat` defending-player resolution | `frame` | follows |
 | 310.9e | "The player who protects" means the protector | `gx-compile::filter` atom protector | `filter` | follows |
-| 310.9f | One protector at a time | `gx-core::store` single field | `table` | follows |
-| 310.9g | The protector survives losing the battle type or becoming a copy | `gx-core::store` field kept across layer changes | `table` | follows |
+| 310.9f | One protector at a time | `gx-state::store` single field | `table` | follows |
+| 310.9g | The protector survives losing the battle type or becoming a copy | `gx-state::store` field kept across layer changes | `table` | follows |
 | 310.10 | A battle cannot be attached | `gx-core::exec` attach check; `gx-core::control::sba` attachment checks | `check` | not-impl |
 | 310.11 | No legal protector: the controller chooses again | `gx-core::control::sba` (704.5x, 704.5y) with a choice | `check` | partial: re-choice |
 | 310.12 | Siege subtype | `gx-prog::table` | `table` | definition |

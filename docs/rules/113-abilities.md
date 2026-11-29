@@ -40,8 +40,8 @@ program plus a fixed per-object grant list.
 | 113 | Group title | none | `definition` | none |
 | 113.1 | An ability is one of three things | `gx-ir::ability` | `definition` | follows: ability IR categories |
 | 113.1a | A characteristic that lets an object affect the game; granted abilities | `gx-ir::ability`, granted through `gx-view::ce` layer 6 | `front` | follows |
-| 113.1b | An ability a player has | `gx-core::store` seat ability grants (a player's `ce` records) | `view` | follows |
-| 113.1c | An activated or triggered ability on the stack is an object | `gx-core::store` stack object with an ability ref | `table` | follows |
+| 113.1b | An ability a player has | `gx-state::store` seat ability grants (a player's `ce` records) | `view` | follows |
+| 113.1c | An activated or triggered ability on the stack is an object | `gx-state::store` stack object with an ability ref | `table` | follows |
 | 113.2 | Abilities affect their object, other objects or players | `gx-ir::effect` | `definition` | follows |
 | 113.2a | Beneficial or detrimental | none: no rules consequence | `definition` | follows |
 | 113.2b | Additional and alternative costs are abilities of the card | `gx-compile::keyword` cast options; `gx-ir::cost` | `compile` | follows |
@@ -69,8 +69,8 @@ program plus a fixed per-object grant list.
 | 113.6m | An ability that moves its object out of a zone works only there | `gx-compile::layout` zone mask from the move | `compile` | none: no row |
 | 113.6n | Deck-construction abilities work before the game | `gx-core::control::game` deck check at start | `check` | none: no row |
 | 113.6p | Abilities of emblems and command-zone cards work in the command zone | `gx-compile::layout` zone mask command | `compile` | none: no row |
-| 113.7 | The source of an ability | `gx-core::store` stack object's source ObjRef | `table` | none: no row |
-| 113.7a | An ability on the stack is independent of its source; LKI for the source | `gx-core::store` LKI record referenced by the ability object | `table` | follows: an ability object's stack exit is not a card changing zones |
+| 113.7 | The source of an ability | `gx-state::store` stack object's source ObjRef | `table` | none: no row |
+| 113.7a | An ability on the stack is independent of its source; LKI for the source | `gx-state::store` LKI record referenced by the ability object | `table` | follows: an ability object's stack exit is not a card changing zones |
 | 113.8 | Controller of an activated or triggered ability on the stack | `gx-core::control::activate`, `gx-core::control::trigger` set `CONTROLLER` | `frame` | none: no row |
 | 113.9 | Abilities on the stack are not spells; counter-ability effects | `gx-core::exec` counter op reads the stack object kind | `op` | none: no row |
 | 113.10 | Effects add or remove abilities | `gx-view::ce` layer 6 | `view` | none: no row |

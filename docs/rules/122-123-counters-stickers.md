@@ -43,22 +43,22 @@ is a fixed 256-cell store region.
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
 | 122 | Group title | none | `definition` | none |
-| 122.1 | A counter is a marker on an object or player | `gx-core::store` slot counter cells, seat counters | `table` | follows |
+| 122.1 | A counter is a marker on an object or player | `gx-state::store` slot counter cells, seat counters | `table` | follows |
 | 122.1a | +X/+Y counters change P/T | `gx-view::chars` layer 7c | `view` | follows |
 | 122.1b | Keyword counters grant their keyword | `gx-view::chars` layer 6 | `view` | follows |
 | 122.1c | Shield counters: one replacement for destruction and damage | `gx-view::repl_index` rule-defined shield entry | `index` | follows |
 | 122.1d | Stun counters: one replacement for untapping | `gx-view::repl_index` rule-defined stun entry | `index` | follows |
-| 122.1e | Loyalty counters | `gx-core::store` counter cell, kind loyalty | `table` | follows |
+| 122.1e | Loyalty counters | `gx-state::store` counter cell, kind loyalty | `table` | follows |
 | 122.1f | Ten poison counters lose the game | `gx-core::control::sba` | `check` | follows |
-| 122.1g | Defense counters | `gx-core::store` counter cell, kind defense | `table` | follows |
+| 122.1g | Defense counters | `gx-state::store` counter cell, kind defense | `table` | follows |
 | 122.1h | Finality counters: exile instead of the graveyard | `gx-view::repl_index` rule-defined finality entry | `index` | follows |
 | 122.1i | Rad counters trigger at the precombat main phase | `gx-view::trig_index` rule-defined rad trigger | `index` | follows |
 | 122.1j | Hone counters on an Equipment pump the equipped creature | `gx-view::chars` layer 7c via `attached` | `view` | follows |
-| 122.2 | Counters are not kept across zone moves | `gx-core::zone` `ZoneMove` resets the cells | `event` | unknown: not line-checked |
+| 122.2 | Counters are not kept across zone moves | `gx-state::zone` `ZoneMove` resets the cells | `event` | unknown: not line-checked |
 | 122.3 | +1/+1 and -1/-1 counters cancel in pairs | `gx-core::control::sba` (704.5q) | `check` | follows |
 | 122.4 | "Can't have more than N" counters: the excess is removed | `gx-core::control::sba` (704.5r) | `check` | not-impl |
 | 122.5 | Moving a counter | `gx-core::exec` `MOVE_COUNTERS` op (remove then put, one event each) | `op` | partial: exotic shapes |
-| 122.6-122.6a | Counters "put on" include entering with counters | `gx-core::zone` `ZoneMove` enters-with list emits `AddCounters` | `event` | follows |
+| 122.6-122.6a | Counters "put on" include entering with counters | `gx-state::zone` `ZoneMove` enters-with list emits `AddCounters` | `event` | follows |
 | 122.7 | "When the Nth counter is put on" triggers | `gx-core::trigger` threshold match on the before and after counts | `index` | unknown: not reached |
 | 122.8 | A trigger puts a departed object's counters on another: uses LKI | `gx-core::exec` counter read from the LKI record | `op` | unknown: not reached |
 | 122.9 | An activated ability puts its source's counters on another: uses LKI | `gx-core::exec` counter read from the LKI record | `op` | unknown: not reached |

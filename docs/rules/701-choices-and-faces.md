@@ -35,7 +35,7 @@ one object's `chars`. No allocation.
 
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
-| 701.27-701.27g | Transform: flip a double-faced permanent; guards for faces and timing | `gx-core::event` `SetFace` with guards | `event` | follows 2, partial 1, not-impl 2, unknown 2: any multi-face card can flip; no guards |
+| 701.27-701.27g | Transform: flip a double-faced permanent; guards for faces and timing | `gx-state::event` `SetFace` with guards | `event` | follows 2, partial 1, not-impl 2, unknown 2: any multi-face card can flip; no guards |
 | 701.28-701.28f | Convert: transform for convertible cards | `SetFace` with the same guards | `event` | follows 2, partial 1, not-impl 3 |
 | 701.31-701.31d | Planeswalk: move to the next plane | `gx-core::control::game` planar record; single planar controller | `event` | deviates: planes kept per seat |
 | 701.32-701.32c | Set in motion: a scheme becomes ongoing or acts | `control::game` scheme zone, `ZoneMove` | `event` | n/a |

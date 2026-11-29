@@ -15,31 +15,31 @@ Terms: [glossary](../glossary.md).
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
 | 109 | Group title | none | `definition` | none |
-| 109.1 | What an object is | `gx-core::store` slot at an incarnation | `table` | follows |
+| 109.1 | What an object is | `gx-state::store` slot at an incarnation | `table` | follows |
 | 109.2-109.2d | A card-type word means a permanent; "card", "spell", "source", "this scheme" widen it | `gx-compile::filter` default zone and object-kind operand | `compile` | follows (109.2); no rows for 109.2a-109.2d |
 | 109.3 | An object's characteristics | `gx-view::chars` | `view` | follows |
-| 109.4 | Only stack and battlefield objects have a controller | `gx-core::store` slot `controller`, valid by zone | `table` | follows |
+| 109.4 | Only stack and battlefield objects have a controller | `gx-state::store` slot `controller`, valid by zone | `table` | follows |
 | 109.4a | A mana ability's controller, as if on the stack | `gx-core::control::activate` mana path | `frame` | follows |
 | 109.4b | A triggered ability waiting to go on the stack | `gx-core::control::trigger` pending record `controller` | `frame` | follows |
-| 109.4c | An emblem's controller | `gx-core::store` slot `controller` set by `ZoneMove{cause Create}` into the command zone | `table` | follows |
-| 109.4d-109.4g | Planes, vanguards, schemes, conspiracies: controlled by their owner or the planar controller | `gx-core::store` slot `controller` for command-zone cards | `table` | follows |
+| 109.4c | An emblem's controller | `gx-state::store` slot `controller` set by `ZoneMove{cause Create}` into the command zone | `table` | follows |
+| 109.4d-109.4g | Planes, vanguards, schemes, conspiracies: controlled by their owner or the planar controller | `gx-state::store` slot `controller` for command-zone cards | `table` | follows |
 | 109.5 | "You" means the controller, or the owner when there is none | `gx-compile::filter` `ctx.controller` operand with owner fallback | `compile` | follows |
 | 110 | Group title | none | `definition` | none |
-| 110.1 | A permanent is a card or token on the battlefield | `gx-core::store` zone `BATTLEFIELD` | `table` | follows |
-| 110.2 | Owner of a permanent | `gx-core::store` slot `owner` | `table` | follows |
-| 110.2a | Put onto the battlefield under a player's control | `gx-core::zone` `ZoneMove` controller operand | `event` | follows |
-| 110.2b | A permanent spell whose control changed enters under that control | `gx-core::zone` carry table (controller kept, stack to battlefield) | `event` | follows |
+| 110.1 | A permanent is a card or token on the battlefield | `gx-state::store` zone `BATTLEFIELD` | `table` | follows |
+| 110.2 | Owner of a permanent | `gx-state::store` slot `owner` | `table` | follows |
+| 110.2a | Put onto the battlefield under a player's control | `gx-state::zone` `ZoneMove` controller operand | `event` | follows |
+| 110.2b | A permanent spell whose control changed enters under that control | `gx-state::zone` carry table (controller kept, stack to battlefield) | `event` | follows |
 | 110.3 | A nontoken permanent's characteristics: printed, then effects | `gx-view::chars` | `view` | follows |
 | 110.4-110.4c | Permanent types; "permanent card", "permanent spell"; a permanent with no types stays | `gx-prog::table` permanent-type mask; `gx-compile::filter` | `table` | unknown: not reached |
-| 110.5-110.5d | Status: tapped, flipped, face down, phased out; not a characteristic; defaults at entry; only permanents | `gx-core::store` slot `status` bits, reset by `ZoneMove` | `table` | follows |
+| 110.5-110.5d | Status: tapped, flipped, face down, phased out; not a characteristic; defaults at entry; only permanents | `gx-state::store` slot `status` bits, reset by `ZoneMove` | `table` | follows |
 | 111 | Group title | none | `definition` | none |
-| 111.1 | Effects create tokens | `gx-core::zone` `ZoneMove{cause Create}` from zone `NONE` | `event` | follows |
-| 111.2 | The creator owns the token; it enters under the creator's control | `gx-core::zone` `ZoneMove{cause Create}` owner and controller | `event` | follows |
+| 111.1 | Effects create tokens | `gx-state::zone` `ZoneMove{cause Create}` from zone `NONE` | `event` | follows |
+| 111.2 | The creator owns the token; it enters under the creator's control | `gx-state::zone` `ZoneMove{cause Create}` owner and controller | `event` | follows |
 | 111.3-111.4 | The effect sets the token's characteristics, name and subtypes | `gx-compile::routine` token definitions in the program | `compile` | follows |
 | 111.5 | A token that can't be created isn't | `gx-core::replace` probe on `ZoneMove{cause Create}` | `index` | follows |
 | 111.6 | Tokens are permanents for every effect | `gx-view::chars` (no token special case) | `view` | follows |
 | 111.7 | A token outside the battlefield ceases to exist | `gx-core::control::sba` `ZoneMove{cause Cease}` to zone `NONE` | `check` | follows |
-| 111.8 | A token that left the battlefield can't move or return | `gx-core::zone` `ZoneMove` eligibility | `check` | follows |
+| 111.8 | A token that left the battlefield can't move or return | `gx-state::zone` `ZoneMove` eligibility | `check` | follows |
 | 111.9 | Legendary tokens | `gx-compile::routine` token definition supertype | `compile` | unknown: not reached |
 | 111.10-111.10x | Predefined tokens (Treasure, Food, Clue, Roles and the rest) | `gx-prog::table` predefined token definitions | `table` | unknown: not reached |
 | 111.11 | A token created by name only | `gx-prog::table` token-by-name lookup | `table` | unknown: not reached |

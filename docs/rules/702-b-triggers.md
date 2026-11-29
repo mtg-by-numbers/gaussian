@@ -74,7 +74,7 @@ fixed pending area.
 |---|---|---|---|---|
 | 702.100 | Evolve: group title | `gx-compile::keyword` trigger template | `compile` | none |
 | 702.100a | Evolve: entering creature with greater power or toughness; one counter | `gx-view::trig_index` entry on `ZoneMove`; intervening if in `gx-core::control::resolve` (608.2a) | `index` | partial |
-| 702.100b | Evolve: "evolves" means a counter was put by its own evolve | `gx-core::event` `Evolved` from the routine | `event` | follows |
+| 702.100b | Evolve: "evolves" means a counter was put by its own evolve | `gx-state::event` `Evolved` from the routine | `event` | follows |
 | 702.100c | Evolve: a noncreature has no greater power or toughness | intervening if filter: both sides must be creatures | `filter` | follows |
 | 702.100d | Evolve: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows |
 | 702.101 | Extort: group title | `gx-compile::keyword` trigger template | `compile` | follows |
@@ -88,7 +88,7 @@ fixed pending area.
 | 702.108b | Prowess: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows |
 | 702.110 | Exploit: group title | `gx-compile::keyword` trigger template | `compile` | follows |
 | 702.110a | Exploit: optional sacrifice on entry | `gx-view::trig_index` entry on self entering | `index` | follows |
-| 702.110b | Exploit: "exploits a creature" | `gx-core::event` `Exploited` from the routine | `event` | follows |
+| 702.110b | Exploit: "exploits a creature" | `gx-state::event` `Exploited` from the routine | `event` | follows |
 | 702.112 | Renown: group title | `gx-compile::keyword` trigger template | `compile` | follows |
 | 702.112a | Renown: combat damage to a player, if not renowned, N counters and renowned | `gx-view::trig_index` entry on `DamageDealt` (combat, player) | `index` | follows |
 | 702.112b | Renown: the renowned designation | `DESIGNATION` renowned; cleared by a zone change (new object) | `event` | follows |
@@ -111,7 +111,7 @@ fixed pending area.
 | 702.134 | Mentor: group title | `gx-compile::keyword` trigger template | `compile` | follows |
 | 702.134a | Mentor: counter on target attacker with less power | `gx-view::trig_index` entry on `AttackDeclared`; target filter on `CHARS_PT` | `index` | follows |
 | 702.134b | Mentor: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows |
-| 702.134c | Mentor: "mentors" triggers on that ability resolving with that target | `gx-core::event` `Mentored` (source, target) | `event` | follows |
+| 702.134c | Mentor: "mentors" triggers on that ability resolving with that target | `gx-state::event` `Mentored` (source, target) | `event` | follows |
 | 702.135 | Afterlife: group title | `gx-compile::keyword` trigger template | `compile` | follows |
 | 702.135a | Afterlife: dies, N flying Spirit tokens | `gx-view::trig_index` entry on `ZoneMove` battlefield to graveyard, LKI | `index` | follows |
 | 702.135b | Afterlife: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows |
@@ -120,7 +120,7 @@ fixed pending area.
 | 702.149 | Training: group title | `gx-compile::keyword` trigger template | `compile` | follows |
 | 702.149a | Training: attacks with a greater-power attacker; one counter | `gx-view::trig_index` entry on `AttackDeclared` with an attacker-set filter | `index` | follows |
 | 702.149b | Training: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows |
-| 702.149c | Training: "trains" means its training put counters | `gx-core::event` `Trained` | `event` | follows |
+| 702.149c | Training: "trains" means its training put counters | `gx-state::event` `Trained` | `event` | follows |
 | 702.163 | For Mirrodin!: group title | `gx-compile::keyword` trigger template | `compile` | follows |
 | 702.163a | For Mirrodin!: 2/2 Rebel token, attach this Equipment | `gx-view::trig_index` entry on self entering; `CREATE_TOKEN`, `ATTACH` | `index` | follows |
 | 702.165 | Backup: group title | `gx-compile::keyword` trigger template | `compile` | follows |
@@ -133,7 +133,7 @@ fixed pending area.
 | 702.182a | Job select: 1/1 Hero token, attach this Equipment | `gx-view::trig_index` entry on self entering; `CREATE_TOKEN`, `ATTACH` | `index` | follows |
 | 702.189 | Firebending: group title | `gx-compile::keyword` trigger template | `compile` | follows |
 | 702.189a | Firebending: add N {R} that stays until end of combat | `gx-view::trig_index` entry on `AttackDeclared`; `gx-core::mana` pool rider until end of combat | `index` | follows |
-| 702.189b | Firebending: "firebends" triggers on its resolution | `gx-core::event` `Firebent` | `event` | follows |
+| 702.189b | Firebending: "firebends" triggers on its resolution | `gx-state::event` `Firebent` | `event` | follows |
 | 702.191 | Increment: group title | `gx-compile::keyword` trigger template | `compile` | partial: No is-a-creature check |
 | 702.191a | Increment: mana spent exceeds this creature's power or toughness; one counter | `gx-view::trig_index` entry on `Cast`; intervening if reads the cast's mana spent | `index` | partial: No is-a-creature check |
 | 702.191b | Increment: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | partial: No is-a-creature check |

@@ -46,7 +46,7 @@ Cost: one `repl_index` probe and one event per change; an exchange is two.
 | 119.1d | Brawl starting life | `gx-prog::table` format table | `table` | follows |
 | 119.1e | Archenemy starting life | none: Archenemy is not supported | `out-of-scope` | follows |
 | 119.2 | Damage to a player normally causes life loss | `gx-core::exec` `DEAL_DAMAGE` results stage (120.3a) | `op` | follows |
-| 119.3 | Gaining or losing life adjusts the total | `gx-core::event` `GainLife`, `LoseLife` | `event` | follows |
+| 119.3 | Gaining or losing life adjusts the total | `gx-state::event` `GainLife`, `LoseLife` | `event` | follows |
 | 119.4 | Paying life needs a total at least that large | `gx-core::cost` life-payment check | `check` | follows |
 | 119.4a | Two-Headed Giant team life payment | none: Two-Headed Giant is not supported | `out-of-scope` | follows |
 | 119.4b | Paying 0 life is always possible | `gx-core::cost` life-payment check, zero branch | `check` | follows |

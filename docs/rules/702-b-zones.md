@@ -102,12 +102,12 @@ allocation.
 | 702.143f | Foretell: revealed when the owner leaves or the game ends | `gx-core::control::game` departure and end reveal | `frame` | follows |
 | 702.146 | Disturb: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.146a | Disturb: cast transformed from the graveyard for the disturb cost | `gx-view::cast_cand` zone permission with face = back (`gx-compile::layout` face table) | `check` | follows |
-| 702.146b | Disturb: enters back face up | `gx-core::zone` entry face from the cast plan | `event` | follows |
+| 702.146b | Disturb: enters back face up | `gx-state::zone` entry face from the cast plan | `event` | follows |
 | 702.170 | Plot: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.170a-702.170b | Plot: exile from the hand at sorcery timing for the plot cost; a special action | `gx-core::legal` special action of the `Priority` frame | `decision` | follows |
 | 702.170c | Plot: a card can become plotted by an effect | `DESIGNATION` plotted set by an op | `event` | follows |
 | 702.170d | Plot: cast without paying, main phase, empty stack, a later turn | `gx-view::cast_cand` zone permission reads the designation turn | `check` | follows |
-| 702.170e | Plot: plotting a card means the special action | `gx-core::event` `Plotted` for `trig_index` | `event` | follows |
+| 702.170e | Plot: plotting a card means the special action | `gx-state::event` `Plotted` for `trig_index` | `event` | follows |
 | 702.170f | Plot: plot from another zone exiles from that zone | special action source zone parameter | `compile` | follows |
 | 702.180 | Harmonize: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.180a | Harmonize: cast from the graveyard; tap a creature to reduce by its power; exile on leaving the stack | `gx-view::cast_cand` zone permission + alternative cost; `gx-core::replace` stack-exit replacement (exile) | `check` | follows |
