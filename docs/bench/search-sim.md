@@ -395,8 +395,8 @@ The Commander variant: four seats, format row 0 (Commander), 40 life (CR 903.7),
 ## Findings for the engine API
 
 - Rollback re-bumps the generations it restores, so the root decision's tag is stale and every mark simulation must re-pose the root with `step` (counted in undo and savepoints); a rollback that restored generations would save the re-pose.
-- Fixed: a `Decision` carried the option count but not the options, so a policy (or a search ordering actions) listed them again with `legal::enumerate`. `legal::posed` now lends the list `step` filled, from the caller's `Scratch` ([04 "What a posed decision tells its caller"](../hld/04-control-stack.md#posed-decisions)).
-- Fixed: a mana-window decision and a target decision were both `Choose`, told apart only by a listing. `Decision::topic` now names the choice (`Mana`, `Target`, ...). With both, at four seats on the same build path, `real_game` fell from 37,749 to about 25,000 instructions per decision and the D = 8 search sim by about a quarter (mark 451,117 to about 327,500; fork 482,787 to about 359,100).
+- A `Decision` carries the option count but not the options, so a policy (or a search ordering actions) lists them again with `legal::enumerate` after the engine has already counted them.
+- A mana-window decision and a target decision are both `Choose`; telling them apart needs a full listing, so the driver lists each `Choose` once more.
 - Block options name the attacker by combat row, not by object; an engine-independent action key needs `combat::row` to recover the attacker.
 - The real game's state is private to the bench crate's included module, so the search sim lives there rather than in `gx-search`.
 
