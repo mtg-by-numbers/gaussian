@@ -24,18 +24,18 @@ fn serial() -> std::sync::MutexGuard<'static, ()> {
 #[test]
 fn frame_sizes_match_the_table() {
     let want4 = [
-        80, 16, 16, 16, 64, 64, 48, 24, 80, 1496, 56, 32, 32, 24, 24, 8,
+        80, 16, 16, 16, 64, 64, 48, 24, 336, 1864, 64, 32, 32, 24, 24, 8,
     ];
     let want8 = [
-        80, 16, 16, 16, 64, 64, 48, 24, 144, 2968, 88, 32, 32, 24, 24, 8,
+        80, 16, 16, 16, 64, 64, 48, 24, 656, 3704, 104, 32, 32, 24, 24, 8,
     ];
     for (i, k) in FrameKind::ALL.iter().enumerate() {
-        assert_eq!(frame_size(*k, 512, 0), want4[i], "{k:?} at four seats");
-        assert_eq!(frame_size(*k, 1024, 0), want8[i], "{k:?} at eight seats");
-        assert_eq!(frame_size(*k, 512, 0) % 8, 0);
+        assert_eq!(frame_size(*k, 640, 0), want4[i], "{k:?} at four seats");
+        assert_eq!(frame_size(*k, 1280, 0), want8[i], "{k:?} at eight seats");
+        assert_eq!(frame_size(*k, 640, 0) % 8, 0);
         assert_eq!(FrameKind::from_u8(*k as u8), Some(*k));
     }
-    assert_eq!(frame_size(FrameKind::Replace, 512, 80), 56 + 16 * 80);
+    assert_eq!(frame_size(FrameKind::Replace, 640, 80), 64 + 16 * 80);
     assert_eq!(FrameKind::from_u8(16), None);
 }
 
@@ -54,7 +54,7 @@ fn every_frame_kind_round_trips_push_and_pop() {
         let mut cx = Ctx::<NoJournal, (), St>::new(&mut g, &mut d, &mut log, &mut staging);
         let mut ats = [0u16; 16];
         for (i, k) in FrameKind::ALL.iter().enumerate() {
-            let size = frame_size(*k, 512, 0);
+            let size = frame_size(*k, 640, 0);
             let mut body = [0u8; 2048];
             for (j, b) in body.iter_mut().enumerate().take(size - 8) {
                 *b = (i * 31 + j) as u8;
@@ -100,7 +100,7 @@ fn eight_seat_frames_round_trip() {
         FrameKind::Replace,
     ] {
         let at = cx.push(k, 0, &[]).unwrap();
-        assert_eq!(cx.top().unwrap().size as usize, frame_size(k, 1024, 0));
+        assert_eq!(cx.top().unwrap().size as usize, frame_size(k, 1280, 0));
         assert_eq!(cx.top().unwrap().at, at);
     }
     for _ in 0..4 {
@@ -123,8 +123,9 @@ fn a_full_stack_is_a_counted_capacity_stall() {
     let mut cx = Ctx::<NoJournal, (), St>::new(&mut g, &mut d, &mut log, &mut staging);
     cx.push(FrameKind::Game, 0, &[]).unwrap();
     cx.push(FrameKind::Sba, 0, &[]).unwrap();
-    // 80 + 1,496 + 1,496 = 3,072: exactly full at four seats.
     cx.push(FrameKind::Sba, 0, &[]).unwrap();
+    // 80 + 1,864 + 1,864 + 32 = 3,840 (6 x 640): exactly full at four seats.
+    cx.push(FrameKind::DeclareAttackers, 0, &[]).unwrap();
     let used = cx.g.control.used;
     let snap = cx.g.frames;
     let e = cx.push(FrameKind::Priority, 0, &[]).unwrap_err();

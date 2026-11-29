@@ -148,7 +148,7 @@ another game on the same `Scratch` misses the tag and falls back to `nth`.
 ### Data
 
 The control area is a 16-byte control header with the decision record, the
-40-byte turn plan, then the frame bytes. Frames are 8-byte aligned; `below`
+48-byte turn plan, then the frame bytes. Frames are 8-byte aligned; `below`
 links each frame to the one underneath, so a pop is `top = frame.below`.
 
 ![Frame header, 8 bytes](img/04-frame-header.svg)
@@ -174,9 +174,9 @@ eight seats.
 | `Activate` | as `Cast` | 64 | 64 | no (pushes `Choose`) | [05](05-cast-resolve.md) |
 | `Resolve` | object, routine, 8 registers; pc is the op index | 48 | 48 | no (pushes `Choose`) | 04, stages in [05](05-cast-resolve.md) |
 | `Choose` | choice kind, bounds, filter, destination frame and register | 24 | 24 | yes | 04 |
-| `TriggerOrder` | seat, count, cursor in 8 bytes, then one u8 pending row index per S/8 (64 at four seats, 128 at eight): 8 + 8 + S/8 | 80 | 144 | yes | [08](08-triggers.md); no layout TOML, size from this row |
-| `Sba` | batch id, step, count; one slot bitset of pending actions per object SBA check (23, scales), 6 seat masks ([D21](00-decisions.md)) | 1,496 | 2,968 | no (pushes `Choose`) | [09](09-sba.md) |
-| `Replace` | applied and candidate sets over `repl_index` entries (scales), decider, cursors, then the staged event batch inline, 16 B per event (k events) | 56 + 16k | 88 + 16k | no (pushes `Choose`); pushed only when a replacement choice is needed | [07](07-replacement.md) |
+| `TriggerOrder` | seat, count, cursor, one u16 index per pending row: 160 (320 at eight seats), the board wipe of [01](01-store-identity-zones.md#bookkeeping-worst-cases) | 336 | 656 | yes | [08](08-triggers.md) |
+| `Sba` | batch id, step, count; one slot bitset of pending actions per object SBA check (23, scales), 6 seat masks ([D21](00-decisions.md)) | 1,864 | 3,704 | no (pushes `Choose`) | [09](09-sba.md) |
+| `Replace` | applied and candidate sets over `repl_index` entries (scales), decider, cursors, then the staged event batch inline, 16 B per event (k events) | 64 + 16k | 104 + 16k | no (pushes `Choose`); pushed only when a replacement choice is needed | [07](07-replacement.md) |
 | `DeclareAttackers` | seat, candidate cursor, requirement bound, batch id, 4-byte undo mark handle (opened at 508.1a, [10](10-combat.md)) | 32 | 32 | yes | [10](10-combat.md); no layout TOML, size from this row |
 | `DeclareBlockers` | as `DeclareAttackers`, per defending seat; mark opened at 509.1a | 32 | 32 | yes | [10](10-combat.md); no layout TOML, size from this row |
 | `CombatDamage` | step (first strike or regular), batch id, assignment cursor, damage left | 24 | 24 | no (pushes `Choose`) | [10](10-combat.md); no layout TOML, size from this row |

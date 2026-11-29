@@ -5,13 +5,13 @@
 //! The store is one `#[repr(C)]`, pointer-free, `Copy` buffer whose regions are
 //! 01's byte-ledger rows in ledger order ("Byte ledger", D1, D8); `derived` is
 //! the second such buffer, holding every view (D1). Each seat count has its
-//! own concrete layout module ([`n4`] at N=4, S=512; [`n8`] at N=8, S=1024),
+//! own concrete layout module ([`n4`] at N=4, S=640; [`n8`] at N=8, S=1,280),
 //! because a region length such as S/8 is a const expression over the seat
 //! count, which stable Rust cannot write inside one generic struct. Write
 //! [`Store<N, S>`] and [`Derived<N, S>`]; they name the module's types.
 //!
 //! The store is `#[repr(C, align(64))]`. The ledger's padding rows are named
-//! byte fields (`pad_slots`, `pad_control`, `pad_end`), so every region starts
+//! byte fields (`pad_slots`, `pad_order`, `pad_control`, `pad_end`), so every region starts
 //! aligned for its widest field, the hot regions of 14 ("Hot-region layout")
 //! start on 64-byte lines, the total is a multiple of 64, and no byte of the
 //! store is implicit padding. Const asserts in each layout module hold this.
@@ -110,7 +110,7 @@ pub trait Layout {
     type Scratch;
 }
 
-/// The store at N seats and S slots: `Store<4, 512>` or `Store<8, 1024>`.
+/// The store at N seats and S slots: `Store<4, 640>` or `Store<8, 1280>`.
 pub type Store<const N: usize, const S: usize> = <Dims<N, S> as Layout>::Store;
 /// `derived` at N seats and S slots.
 pub type Derived<const N: usize, const S: usize> = <Dims<N, S> as Layout>::Derived;
@@ -144,25 +144,38 @@ macro_rules! layout {
             pub static ZONE_HEADER_IDX: [u8; 256] = zone::header_index(N);
             /// Words of one S-bit slot set.
             pub const SET_WORDS: usize = S / 32;
-            /// LKI records: 3S/16 (96 at four seats, 192 at eight). 01 "Bookkeeping
-            /// worst cases": a 40-permanent board wipe's departures, plus one per
-            /// delayed record (S/16) and 24 stack objects whose source has left.
-            pub const LKI_ROWS: usize = 3 * S / 16;
-            /// Pending trigger rows: 5S/16 (160 at four seats, 320 at eight). 01
-            /// "Bookkeeping worst cases": a 40-permanent board wipe with four death
-            /// triggers per permanent (its own and three that watch every death).
-            pub const PENDING_ROWS: usize = 5 * S / 16;
+            /// LKI records: 24 per seat, 3S/20 (96 at four seats, 192 at eight).
+            /// 01 "Bookkeeping worst cases": a board wipe of 10 permanents per
+            /// seat leaves 10 departures, plus 8 delayed records naming a departed
+            /// object and 6 stack objects whose source has left.
+            pub const LKI_ROWS: usize = 3 * S / 20;
+            /// Pending trigger rows: 40 per seat, S/4 (160 at four seats, 320 at
+            /// eight). 01 "Bookkeeping worst cases": the wipe of 10 permanents per
+            /// seat, four death triggers each (its own and three that watch every
+            /// death, CR 603.10a).
+            pub const PENDING_ROWS: usize = S / 4;
+            /// The undo mark buffer's bytes, cursor included: the mass reshuffle
+            /// at N seats under one `Undo` mark (01 "Bookkeeping worst cases",
+            /// [`super::mark_buffer_bytes`]): 45,504 at four seats, 90,624 at eight.
+            pub const MARK_BYTES: usize = super::mark_buffer_bytes(N, S);
+            /// The undo mark buffer of this seat count (03, D6).
+            pub type Marks = MarkBuffer<MARK_BYTES>;
 
             /// Header, seat records and commander damage: the bytes before `pad_slots`.
             const BEFORE_SLOTS: usize =
                 size_of::<Header>() + size_of::<[Seat; N]>() + size_of::<[[u8; 2 * N]; N]>();
             /// Padding row that starts the slots on a 64-byte line (01 ledger; 14).
             pub const PAD_SLOTS: usize = super::pad_to(BEFORE_SLOTS, 64);
+            /// Bytes before `pad_order`: up to the end of the free bitmap.
+            const BEFORE_ORDER: usize =
+                BEFORE_SLOTS + PAD_SLOTS + size_of::<[Slot; S]>() + size_of::<[u32; S / 32]>();
+            /// Padding row that starts the zone order on a 64-byte line (01 ledger;
+            /// 14): the S-bit free bitmap is not a whole line once S is not a
+            /// multiple of 512 (48 B at four seats, 32 at eight).
+            pub const PAD_ORDER: usize = super::pad_to(BEFORE_ORDER, 64);
             /// Bytes before `pad_control`: slots up to the LKI spill pool.
-            const BEFORE_CONTROL: usize = BEFORE_SLOTS
-                + PAD_SLOTS
-                + size_of::<[Slot; S]>()
-                + size_of::<[u32; S / 32]>()
+            const BEFORE_CONTROL: usize = BEFORE_ORDER
+                + PAD_ORDER
                 + size_of::<[u16; S]>()
                 + size_of::<[ZoneHeader; ZONES]>()
                 + size_of::<[Lki; LKI_ROWS]>()
@@ -177,7 +190,7 @@ macro_rules! layout {
                 + size_of::<Control>()
                 + size_of::<TurnPlan>()
                 + 6 * S
-                + size_of::<MarkBuffer>()
+                + size_of::<Marks>()
                 + size_of::<[Pending; PENDING_ROWS]>()
                 + 4 * mask_words(PENDING_ROWS)
                 + size_of::<[Delayed; S / 16]>()
@@ -213,7 +226,7 @@ macro_rules! layout {
 
             /// The store: canonical rules state only (D1), one region per row of
             /// 01's byte ledger, in ledger order. Pool regions are followed by
-            /// their free masks (bit set = row free). The three `pad_*`
+            /// their free masks (bit set = row free). The four `pad_*`
             /// fields are the ledger's padding rows, always zero.
             #[repr(C, align(64))]
             #[derive(Clone, Copy, PartialEq, Eq)]
@@ -230,11 +243,13 @@ macro_rules! layout {
                 pub slots: [Slot; S],
                 /// Free bitmap, bit set = slot unused (01): 1 bit x S.
                 pub free: [u32; S / 32],
+                /// Padding to the zone order's line (48 B at four seats, 32 at eight).
+                pub pad_order: [u8; PAD_ORDER],
                 /// Zone order: every zone's segment, top first (01): 2 B x S.
                 pub order: [u16; S],
                 /// Zone headers (01, 15): 4 B x (9N + 9).
                 pub zones: [ZoneHeader; ZONES],
-                /// LKI records (01): 64 B x 3S/16.
+                /// LKI records (01): 64 B x 3S/20.
                 pub lki: [Lki; LKI_ROWS],
                 /// LKI free mask.
                 pub lki_free: [u32; mask_words(LKI_ROWS)],
@@ -251,9 +266,9 @@ macro_rules! layout {
                 /// The frame byte stack (04, D7): 6 B x S.
                 pub frames: [u8; 6 * S],
                 /// Undo mark buffer: `UndoRec`s since the open marks and the
-                /// mark stack of four (03, D6): 44,672 B + 4 x 16 B.
-                pub mark_buffer: MarkBuffer,
-                /// Pending triggers (08): 24 B x 5S/16.
+                /// mark stack of four (03, D6): `MARK_BYTES` + 4 x 24 B.
+                pub mark_buffer: Marks,
+                /// Pending triggers (08): 24 B x S/4.
                 pub pending: [Pending; PENDING_ROWS],
                 /// Pending free mask.
                 pub pending_free: [u32; mask_words(PENDING_ROWS)],
@@ -316,7 +331,7 @@ macro_rules! layout {
                 pub stickers_free: [u32; (8 * N).div_ceil(32)],
                 /// This-turn tallies, `Tally` (03): 2 B x 64 x N.
                 pub history: [[u16; 64]; N],
-                /// Padding to a whole line (16 B at four seats, 24 at eight).
+                /// Padding to a whole line (0 B at four seats, 40 at eight).
                 pub pad_end: [u8; PAD_END],
             }
 
@@ -361,6 +376,7 @@ macro_rules! layout {
                         pad_slots: [0; PAD_SLOTS],
                         slots: [FREE_SLOT; S],
                         free: free_mask(S),
+                        pad_order: [0; PAD_ORDER],
                         order: [END; S],
                         zones: [ZoneHeader::ZERO; ZONES],
                         lki: [Lki::ZERO; LKI_ROWS],
@@ -371,7 +387,7 @@ macro_rules! layout {
                         control: Control::ZERO,
                         turn_plan: TurnPlan::ZERO,
                         frames: [0; 6 * S],
-                        mark_buffer: MarkBuffer::ZERO,
+                        mark_buffer: Marks::ZERO,
                         pending: [Pending::ZERO; PENDING_ROWS],
                         pending_free: free_mask(PENDING_ROWS),
                         delayed: [Delayed::ZERO; S / 16],
@@ -623,5 +639,48 @@ pub const fn index_bytes(e: usize, s: usize) -> usize {
     16 * e + e / 8 + crate::event::bucket::MAX * (e / 8) + 16 + 2 + 2 * s + 2 * e
 }
 
-layout!(n4, 4, 512);
-layout!(n8, 8, 1024);
+/// Slots per seat: S = 160 x N (01 "Bookkeeping worst cases"). Each seat
+/// brings a 100-card deck; a board wipe of 10 permanents per seat puts 40
+/// triggered abilities per seat on the stack, each in a slot of its own
+/// (`PushAbility`); and 20 tokens, copies and emblems per seat stay live.
+pub const SLOTS_PER_SEAT: usize = 100 + 40 + 20;
+
+/// Journal bytes of one zone move under an `Undo` mark (measured,
+/// tests/store_worst_cases.rs): the 64-byte slot with its 8-byte header, the
+/// 8-byte segment edit and the 4-byte timestamp, each padded with a header.
+pub const UNDO_MOVE: usize = 72 + 16 + 16;
+/// A draw: its move plus the draw tally (16 B).
+pub const UNDO_DRAW: usize = UNDO_MOVE + 16;
+/// A 99-card shuffle: 32 B per library slot plus the 32-byte generator (40 B).
+pub const UNDO_SHUFFLE_99: usize = 99 * 32 + 40;
+
+/// Bytes of the control stack journalled below an open mark at S slots: the
+/// `6 x S` frame bytes in 248-byte records, plus the 40-byte turn plan (03,
+/// "Undo marks"; control.rs `CHUNK`).
+pub const fn undo_control(s: usize) -> usize {
+    6 * s + 8 * (6 * s).div_ceil(248) + 8 + 40
+}
+
+/// The undo mark buffer's bytes at N seats and S slots, cursor included (01
+/// "Bookkeeping worst cases"; 03 "Undo marks"). The worst stated transition
+/// under one mark is the mass reshuffle: each seat shuffles a 10-card hand and
+/// a 50-card graveyard into its library, then draws seven (60 moves, one
+/// 99-card shuffle, 7 draws: 10,288 B a seat). Add the spell's own move and
+/// LKI write (104 + 88 B), the control stack below the mark, and four `Full`
+/// marks (24 B each); round up to a whole 64-byte line.
+pub const fn mark_buffer_bytes(n: usize, s: usize) -> usize {
+    let per_seat = 60 * UNDO_MOVE + UNDO_SHUFFLE_99 + 7 * UNDO_DRAW;
+    let records = n * per_seat + UNDO_MOVE + 88 + undo_control(s) + 4 * 24;
+    (crate::journal::CURSOR_BYTES + records).next_multiple_of(64)
+}
+
+layout!(n4, 4, 640);
+layout!(n8, 8, 1280);
+
+const _: () = {
+    assert!(n4::S == SLOTS_PER_SEAT * 4 && n8::S == SLOTS_PER_SEAT * 8);
+    assert!(n4::MARK_BYTES == crate::journal::MARK_BUFFER_BYTES);
+    assert!(n4::MARK_BYTES == 45_504 && n8::MARK_BYTES == 90_624);
+    // D17: the four-seat store stays within 128 KB.
+    assert!(core::mem::size_of::<n4::Store>() <= 131_072);
+};

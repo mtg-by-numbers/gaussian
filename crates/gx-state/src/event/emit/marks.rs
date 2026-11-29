@@ -110,15 +110,15 @@ const KEEP_DATA_WORDS: usize = 124;
 const KEPT_WORDS: usize = 2 * crate::rng::MAX_SHUFFLE;
 
 /// Writes prior bytes back into the store and sets dirty what it restored.
-struct Restore<'r, 'a, 'd> {
-    r: &'r mut Regions<'a>,
+struct Restore<'r, 'a, 'd, B> {
+    r: &'r mut Regions<'a, B>,
     d: &'r mut DerivedRegions<'d>,
     facets: FacetSet,
     /// End of the highest frame bytes restored.
     frames_hi: usize,
 }
 
-impl Restore<'_, '_, '_> {
+impl<B: MarkOps> Restore<'_, '_, '_, B> {
     fn order(&mut self, slot: u16, p: &[u8]) -> bool {
         if p.len() != 8 {
             return false;
@@ -186,7 +186,7 @@ impl Restore<'_, '_, '_> {
     }
 }
 
-impl UndoTarget for Restore<'_, '_, '_> {
+impl<B: MarkOps> UndoTarget for Restore<'_, '_, '_, B> {
     fn restore(&mut self, rec: &UndoRec, p: &[u8]) -> bool {
         let (t, off) = (rec.target as usize, rec.offset as usize);
         match rec.region {
@@ -279,7 +279,7 @@ impl UndoTarget for Restore<'_, '_, '_> {
     }
 }
 
-impl Restore<'_, '_, '_> {
+impl<B: MarkOps> Restore<'_, '_, '_, B> {
     /// Seat dirty bits for restored header seat fields (F8): the left mask's
     /// changed seats get `SEAT_STATUS`; the old and new active and priority
     /// seats get `TURN | CONTROL`.

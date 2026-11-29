@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl Regions<'_> {
+impl<B: MarkOps> Regions<'_, B> {
     // ------------------------------------------------ randomness
 
     pub(super) fn generator(&self) -> Result<Xoshiro256, EmitError> {

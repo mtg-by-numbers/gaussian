@@ -31,5 +31,5 @@ fn empty_store_holds_an_empty_mark_buffer() {
     let st = n4::Store::EMPTY;
     let mb = st.mark_buffer;
     assert!(mb == gx_state::journal::MarkBuffer::ZERO);
-    assert_eq!(core::mem::size_of_val(&mb), 44_736);
+    assert_eq!(core::mem::size_of_val(&mb), 45_600);
 }

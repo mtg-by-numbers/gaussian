@@ -125,29 +125,29 @@ Derived record:
 
 ![TrigEntry, 16 bytes](img/08-trig-entry.svg)
 
-Every width scales with the seat count S (512 slots at four seats, 1,024 at
+Every width scales with the slot count S (640 slots at four seats, 1,280 at
 eight).
 
 | Part | Lives in | Element | Count at four seats | at eight |
 |---|---|---|---|---|
-| pending area | store | pending row, 24 B | 64 | 128 |
-| delayed records | store | delayed record, 24 B | 32 | 64 |
-| trigger records | store | trigger record, 8 B | 64 | 128 |
-| `trig_index.entries` | derived | `TrigEntry`, 16 B | E = 256 | E = 512 |
+| pending area | store | pending row, 24 B | 160 (S/4: the board wipe of [01](01-store-identity-zones.md#bookkeeping-worst-cases), 40 a seat) | 320 |
+| delayed records | store | delayed record, 24 B | 40 | 80 |
+| trigger records | store | trigger record, 8 B | 80 | 160 |
+| `trig_index.entries` | derived | `TrigEntry`, 16 B | E = 320 | E = 640 |
 | `trig_index.live` | derived | E bits | 1 | 1 |
-| `trig_index.bucket` | derived | E bits | 64 dense bucket ids, one per bucket key in use (03) | 64 |
+| `trig_index.bucket` | derived | E bits | 128 dense bucket ids, one per bucket key in use (03) | 128 |
 | `trig_index.kinds` | derived | u128 | 1 | 1 |
 | `trig_index.zq` | derived | u16, zone-move classes | 1 | 1 |
-| `trig_index.by_object` | derived | u16, `0xFFFF` = none | 512 | 1,024 |
+| `trig_index.by_object` | derived | u16, `0xFFFF` = none | 640 | 1,280 |
 | `trig_index.next` | derived | u16, `0xFFFF` = end | E | E |
 
-The `trig_index` parts sum to 7,730 B at four seats and 15,442 B at eight, its
+The `trig_index` parts sum to 12,218 B at four seats and 24,418 B at eight, its
 row of [01](01-store-identity-zones.md#byte-ledger)'s ledger.
 
 `by_object` is u16 with `0xFFFF` as the sentinel, so no entry id collides with
 it at any seat count. Generations and dirty bits for the index sit in
-`derived`. The `TriggerOrder` frame holds up to 64 pending row indexes (128 at
-eight seats) plus a cursor.
+`derived`. The `TriggerOrder` frame holds up to 160 pending row indexes, u16 each (320 at
+eight seats), plus a cursor: one per pending row.
 
 Bucket keys are 03's (kind, qualifier) pairs ([D5](00-decisions.md)):
 `ZoneMove` by zone-move class ("dies" is `Die`, "enters" is `Enter`, "leaves
@@ -245,7 +245,7 @@ Both frees happen inside the event's own fold, so the journal carries the
 cleared rows and undo restores them. `TriggerPend` takes the lowest free row.
 A row is live only while its source exists and its ability either fired this
 turn under "only once each turn" or is a state trigger pending or on the stack.
-Filling 64 rows needs 64 such abilities on distinct live objects firing in one
+Filling 80 rows needs 80 such abilities on distinct live objects firing in one
 turn; a four-seat Commander game of 100-card singleton decks holds a handful,
 so the reachable path is a mass of token copies of one such creature, which is
 a counted capacity stall (the row count per game is measured at G0).

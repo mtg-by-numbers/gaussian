@@ -12,7 +12,7 @@ use std::hint::black_box;
 fn use_allocates_nothing() {
     let armed = gx_alloc::check::arm();
     let st = black_box(gx_state::store::n4::Store::EMPTY);
-    assert_eq!(core::mem::size_of_val(&st), 108_544);
+    assert_eq!(core::mem::size_of_val(&st), 122_496); // 48-byte turn plan (#225) on ledger v2: one line more
     let h = black_box(st.header());
     assert_eq!(core::mem::size_of_val(&h), 64);
     assert_eq!(armed.disarm(), 0);

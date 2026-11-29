@@ -1,11 +1,11 @@
 [record]
 name = "07-replace-frame"
-title = "Replace frame at four seats: 56 + 16k bytes (88 + 16k at eight), drawn with k = 1"
-size = 72
+title = "Replace frame at four seats: 64 + 16k bytes (104 + 16k at eight), drawn with k = 1"
+size = 80
 fields = [
-  { name = "header", bytes = 8, type = "kind, size, pc", kind = "control", note = "the 8-byte frame header of 04; size is 56 + 16k" },
-  { name = "applied", bytes = 16, type = "E bits", kind = "index", note = "entries already applied to the current member and its parents (CR 614.5); E = 128 at four seats, 256 at eight" },
-  { name = "cand", bytes = 16, type = "E bits", kind = "index", note = "the current member's remaining candidates" },
+  { name = "header", bytes = 8, type = "kind, size, pc", kind = "control", note = "the 8-byte frame header of 04; size is 64 + 16k" },
+  { name = "applied", bytes = 20, type = "E bits", kind = "index", note = "entries already applied to the current member and its parents (CR 614.5); E = S/4: 160 at four seats, 320 at eight" },
+  { name = "cand", bytes = 20, type = "E bits", kind = "index", note = "the current member's remaining candidates" },
   { name = "decider", short = "dec", bytes = 1, type = "seat", kind = "seats" },
   { name = "step", bytes = 1, type = "u8", kind = "control", note = "filter, choose, apply, finish" },
   { name = "depth", bytes = 1, type = "u8", kind = "control" },

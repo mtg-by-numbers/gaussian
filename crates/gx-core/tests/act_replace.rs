@@ -182,7 +182,7 @@ fn two_draw_replacements_the_player_orders_them() {
         .top()
         .unwrap();
     assert_eq!((top.kind, top.at), (FrameKind::Replace, frame));
-    assert_eq!(top.size as usize, frame_size(FrameKind::Replace, 512, 1));
+    assert_eq!(top.size as usize, frame_size(FrameKind::Replace, n4::S, 1));
     let (_, n, seat) = t.open();
     assert_eq!((n, seat), (2, 0));
     let mut fork = t.clone();

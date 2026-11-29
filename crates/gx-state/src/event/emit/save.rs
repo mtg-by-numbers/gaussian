@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl Regions<'_> {
+impl<B: MarkOps> Regions<'_, B> {
     // ------------------------------------------------ journal
 
     pub(super) fn save(

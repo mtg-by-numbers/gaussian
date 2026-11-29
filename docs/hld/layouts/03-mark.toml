@@ -1,12 +1,13 @@
 [record]
 name = "03-mark"
-title = "Undo mark: 16 bytes, one per open mark in the store's mark stack (four)"
-size = 16
+title = "Undo mark: 24 bytes, one per open mark in the store's mark stack (four)"
+size = 24
 fields = [
-  { name = "buffer_at", short = "buf at", bytes = 2, type = "u16", kind = "link", note = "offset in the mark buffer of the first UndoRec saved after this mark" },
+  { name = "buffer_at", short = "buf at", bytes = 4, type = "u32", kind = "link", note = "offset in the mark buffer of the first UndoRec saved after this mark; u32 because the eight-seat buffer passes 64 KB (01 \"Bookkeeping worst cases\")" },
   { name = "top", bytes = 2, type = "u16", kind = "control", note = "04's control header top when the mark opened (D6)" },
   { name = "used", bytes = 2, type = "u16", kind = "control", note = "04's used; restoring it frees every frame byte the attempt pushed" },
+  { name = "decision", bytes = 8, type = "04 decision record", kind = "stack", note = "seat, answerer, kind, flags, frame, count as they stood; rollback restores them" },
   { name = "depth", bytes = 1, type = "u8", kind = "control", note = "04's depth" },
   { name = "cflags", short = "fl", bytes = 1, type = "u8", kind = "control", note = "04's control flags (decision pending)" },
-  { name = "decision", bytes = 8, type = "04 decision record", kind = "stack", note = "seat, answerer, kind, flags, frame, count as they stood; rollback restores them" },
+  { name = "reserve", bytes = 6, kind = "reserve", note = "pads the mark to 24 bytes, a multiple of the decision record's 8" },
 ]

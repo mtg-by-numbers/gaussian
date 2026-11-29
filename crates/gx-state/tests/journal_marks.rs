@@ -54,18 +54,19 @@ fn state(top: u16) -> MarkState {
     }
 }
 
-/// The records are the ledger's sizes: a 16-byte mark, an 8-byte header, and a
-/// 44,672-byte buffer plus four marks (01 "Byte ledger", D8).
+/// The records are the ledger's sizes: a 24-byte mark (u32 `buffer_at`), an
+/// 8-byte header, and the four-seat 45,504-byte buffer plus four marks (01
+/// "Byte ledger", D8).
 #[test]
 fn records_have_ledger_sizes() {
     let armed = gx_alloc::check::arm();
-    assert_eq!(core::mem::size_of::<Mark>(), 16);
+    assert_eq!(core::mem::size_of::<Mark>(), 24);
     assert_eq!(core::mem::size_of::<UndoRec>(), 8);
     assert_eq!(
         core::mem::size_of::<MarkBuffer>(),
-        MARK_BUFFER_BYTES + MAX_MARKS * 16
+        MARK_BUFFER_BYTES + MAX_MARKS * 24
     );
-    assert_eq!(core::mem::size_of::<MarkBuffer>(), 44_736);
+    assert_eq!(core::mem::size_of::<MarkBuffer>(), 45_600);
     assert_eq!(MarkBuffer::<MARK_BUFFER_BYTES>::ZERO, MarkBuffer::default());
     assert_eq!(armed.disarm(), 0);
 }

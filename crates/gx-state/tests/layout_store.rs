@@ -1,5 +1,5 @@
 //! Byte-ledger pins: every store, `derived` and `Scratch` row of 01's ledger,
-//! and their totals, at four seats (N=4, S=512) and eight (N=8, S=1024).
+//! and their totals, at four seats (N=4, S=640) and eight (N=8, S=1,280).
 //!
 //! Design: docs/hld/01-store-identity-zones.md, "Byte ledger" (D8, D17);
 //! docs/hld/14-speed-alloc.md, "Scratch" (D2).
@@ -31,38 +31,41 @@ const STORE_ROWS: &[(&str, usize, usize)] = &[
     ("seats", 384, 768),
     ("cmd_damage", 32, 128),
     ("pad_slots", 32, 0),
-    ("slots", 32_768, 65_536),
-    ("free", 64, 128),
-    ("order", 1_024, 2_048),
+    ("slots", 40_960, 81_920),
+    ("free", 80, 160),
+    ("pad_order", 48, 32),
+    ("order", 1_280, 2_560),
     ("zones", 180, 324),
     ("lki", 6_160, 12_312),
-    ("lki_spill_pool", 1_032, 2_056),
+    ("lki_spill_pool", 1_288, 2_568),
     ("pad_control", 52, 28),
-    ("control", 3_136, 6_208),
-    ("mark_buffer", 44_736, 44_736),
+    // 8 B over ledger v2 at both seat counts: the 48-byte turn plan (#225).
+    ("control", 3_904, 7_744),
+    ("mark_buffer", 45_600, 90_720),
     ("pending", 3_864, 7_720),
-    ("delayed", 776, 1_544),
-    ("trig_records", 520, 1_040),
-    ("shields", 520, 1_032),
-    ("ce", 3_600, 7_200),
-    ("locked", 1_032, 2_056),
+    ("delayed", 968, 1_936),
+    ("trig_records", 656, 1_304),
+    ("shields", 648, 1_296),
+    ("ce", 4_504, 9_000),
+    ("locked", 1_288, 2_568),
     ("combat", 20, 24),
-    ("combatants", 2_048, 4_096),
-    ("block_pairs", 512, 1_024),
-    ("targets", 1_056, 2_112),
-    ("counter_spill", 776, 1_552),
-    ("choices", 528, 1_056),
-    ("links", 1_040, 2_080),
-    ("patches", 776, 1_544),
-    ("piles", 776, 1_544),
+    ("combatants", 2_560, 5_120),
+    ("block_pairs", 640, 1_280),
+    ("targets", 1_320, 2_640),
+    ("counter_spill", 976, 1_944),
+    ("choices", 664, 1_320),
+    ("links", 1_304, 2_600),
+    ("patches", 968, 1_936),
+    ("piles", 968, 1_928),
     ("stickers", 516, 1_032),
     ("history", 512, 1_024),
-    ("pad_end", 8, 16),
+    // Re-measured after the turn plan grew 8 B (#225): the end pad takes up the line.
+    ("pad_end", 56, 32),
 ];
 
 fn store_rows4() -> Vec<(&'static str, usize)> {
     rows!(n4::Store, size_of::<n4::Store>();
-        header, seats, cmd_damage, pad_slots, slots, free, order, zones, lki, lki_spill_pool,
+        header, seats, cmd_damage, pad_slots, slots, free, pad_order, order, zones, lki, lki_spill_pool,
         pad_control, control, mark_buffer, pending, delayed, trig_records, shields, ce, locked,
         combat, combatants, block_pairs, targets, counter_spill, choices, links, patches, piles,
         stickers, history, pad_end)
@@ -70,20 +73,21 @@ fn store_rows4() -> Vec<(&'static str, usize)> {
 
 fn store_rows8() -> Vec<(&'static str, usize)> {
     rows!(n8::Store, size_of::<n8::Store>();
-        header, seats, cmd_damage, pad_slots, slots, free, order, zones, lki, lki_spill_pool,
+        header, seats, cmd_damage, pad_slots, slots, free, pad_order, order, zones, lki, lki_spill_pool,
         pad_control, control, mark_buffer, pending, delayed, trig_records, shields, ce, locked,
         combat, combatants, block_pairs, targets, counter_spill, choices, links, patches, piles,
         stickers, history, pad_end)
 }
 
-/// Store total: 108,544 B at four seats (22,528 B under the 128 KB ceiling,
-/// D17), 172,032 B at eight (measured, D17).
+/// Store total: 122,496 B at four seats (8,576 B under the 128 KB ceiling,
+/// D17), 244,032 B at eight (measured, D17). Four seats is one line over
+/// ledger v2 (122,432): the 48-byte turn plan (#225) crossed a line.
 #[test]
 fn store_totals_match_the_ledger() {
-    assert_eq!(size_of::<Store<4, 512>>(), 108_544);
-    assert_eq!(size_of::<Store<8, 1024>>(), 172_032);
-    assert_eq!(131_072 - size_of::<Store<4, 512>>(), 22_528);
-    const { assert!(size_of::<Store<4, 512>>() <= 131_072) };
+    assert_eq!(size_of::<Store<4, 640>>(), 122_496);
+    assert_eq!(size_of::<Store<8, 1280>>(), 244_032);
+    assert_eq!(131_072 - size_of::<Store<4, 640>>(), 8_576);
+    const { assert!(size_of::<Store<4, 640>>() <= 131_072) };
 }
 
 /// Each store region is one ledger row, in ledger order, at its ledger size (D8).
@@ -95,39 +99,40 @@ fn store_rows_match_the_ledger_in_order() {
         assert_eq!(r4[i], (name, b4), "row {name} at four seats");
         assert_eq!(r8[i], (name, b8), "row {name} at eight seats");
     }
-    assert_eq!(STORE_ROWS.iter().map(|r| r.1).sum::<usize>(), 108_544);
-    assert_eq!(STORE_ROWS.iter().map(|r| r.2).sum::<usize>(), 172_032);
-    // Padding rows: 92 B at four seats, 44 B at eight.
+    assert_eq!(STORE_ROWS.iter().map(|r| r.1).sum::<usize>(), 122_496);
+    assert_eq!(STORE_ROWS.iter().map(|r| r.2).sum::<usize>(), 244_032);
+    // Padding rows: 188 B at four seats, 92 B at eight (re-measured with
+    // the 48-byte turn plan, #225).
     let pad = |r: &&(&str, usize, usize)| r.0.starts_with("pad_");
     assert_eq!(
         STORE_ROWS.iter().filter(pad).map(|r| r.1).sum::<usize>(),
-        92
+        188
     );
     assert_eq!(
         STORE_ROWS.iter().filter(pad).map(|r| r.2).sum::<usize>(),
-        44
+        92
     );
 }
 
-/// `derived`: 80,912 B at four seats, 161,440 B at eight, row by row (D1, D8).
+/// `derived`: 99,336 B at four seats, 198,296 B at eight, row by row (D1, D8).
 #[test]
 fn derived_rows_match_the_ledger() {
     const ROWS: &[(&str, usize, usize)] = &[
-        ("dirty", 4_128, 8_256),
+        ("dirty", 5_152, 10_304),
         ("generations", 320, 320),
-        ("chars", 24_576, 49_152),
-        ("chars_spill", 4_096, 8_192),
-        ("ce_entries", 8_192, 16_384),
-        ("ce_members", 2_048, 4_096),
-        ("ce_orders", 3_584, 7_168),
-        ("repl_index", 5_410, 10_802),
-        ("pad_repl", 6, 6),
-        ("trig_index", 9_778, 19_538),
+        ("chars", 30_720, 61_440),
+        ("chars_spill", 5_120, 10_240),
+        ("ce_entries", 10_240, 20_480),
+        ("ce_members", 2_560, 5_120),
+        ("ce_orders", 4_480, 8_960),
+        ("repl_index", 6_758, 13_498),
+        ("pad_repl", 2, 6),
+        ("trig_index", 12_218, 24_418),
         ("pad_trig", 6, 6),
-        ("sba_cand", 1_738, 3_466),
+        ("sba_cand", 2_170, 4_330),
         ("pad_sba", 6, 6),
-        ("mana_potential", 8_320, 16_640),
-        ("cast_cand", 8_192, 16_384),
+        ("mana_potential", 8_832, 17_664),
+        ("cast_cand", 10_240, 20_480),
         ("seat_view", 512, 1_024),
     ];
     let r4 = rows!(n4::Derived, size_of::<n4::Derived>();
@@ -141,40 +146,41 @@ fn derived_rows_match_the_ledger() {
         assert_eq!(r4[i], (name, b4), "row {name} at four seats");
         assert_eq!(r8[i], (name, b8), "row {name} at eight seats");
     }
-    assert_eq!(size_of::<Derived<4, 512>>(), 80_912);
-    assert_eq!(size_of::<Derived<8, 1024>>(), 161_440);
+    assert_eq!(size_of::<Derived<4, 640>>(), 99_336);
+    assert_eq!(size_of::<Derived<8, 1280>>(), 198_296);
 }
 
-/// A fork copies the store and `derived`: 189,456 B at four seats, 333,472 B at eight.
+/// A fork copies the store and `derived`: 221,832 B at four seats, 442,328 B at eight
+/// (four seats re-measured with the 48-byte turn plan, #225).
 #[test]
 fn fork_bytes_match_the_ledger() {
     assert_eq!(
-        size_of::<Store<4, 512>>() + size_of::<Derived<4, 512>>(),
-        189_456
+        size_of::<Store<4, 640>>() + size_of::<Derived<4, 640>>(),
+        221_832
     );
     assert_eq!(
-        size_of::<Store<8, 1024>>() + size_of::<Derived<8, 1024>>(),
-        333_472
+        size_of::<Store<8, 1280>>() + size_of::<Derived<8, 1280>>(),
+        442_328
     );
 }
 
-/// `Scratch`: 111,024 B at four seats, 215,248 B at eight (D2; 14 "Scratch").
+/// `Scratch`: 137,720 B at four seats, 268,640 B at eight (D2; 14 "Scratch").
 #[test]
 fn scratch_rows_match_the_ledger() {
     const ROWS: &[(&str, usize, usize)] = &[
-        ("walk", 24_608, 49_216),
+        ("walk", 30_760, 61_520),
         ("walk_made", 2_048, 2_048),
-        ("walk_members", 4_096, 8_192),
-        ("cant_have", 8_192, 16_384),
-        ("nodes", 6_144, 12_288),
-        ("arcs", 49_152, 98_304),
-        ("etb", 768, 1_536),
+        ("walk_members", 5_120, 10_240),
+        ("cant_have", 10_240, 20_480),
+        ("nodes", 7_680, 15_360),
+        ("arcs", 61_440, 122_880),
+        ("etb", 960, 1_920),
         ("legal", 4_112, 4_112),
-        ("ranks", 2_560, 5_120),
-        ("staging", 1_024, 2_048),
-        ("staged", 4_096, 8_192),
-        ("lki_copies", 3_072, 6_144),
-        ("matches", 512, 1_024),
+        ("ranks", 3_200, 6_400),
+        ("staging", 1_280, 2_560),
+        ("staged", 5_120, 10_240),
+        ("lki_copies", 3_840, 7_680),
+        ("matches", 1_280, 2_560),
         ("zeta", 640, 640),
     ];
     use gx_state::scratch::{n4 as s4, n8 as s8};
@@ -188,22 +194,22 @@ fn scratch_rows_match_the_ledger() {
         assert_eq!(r4[i], (name, b4), "row {name} at four seats");
         assert_eq!(r8[i], (name, b8), "row {name} at eight seats");
     }
-    assert_eq!(size_of::<Scratch<4, 512>>(), 111_024);
-    assert_eq!(size_of::<Scratch<8, 1024>>(), 215_248);
+    assert_eq!(size_of::<Scratch<4, 640>>(), 137_720);
+    assert_eq!(size_of::<Scratch<8, 1280>>(), 268_640);
 }
 
 /// The store is 64-aligned and a whole number of lines; `derived` is
 /// 8-aligned and a multiple of 8. No byte of either is implicit padding.
 #[test]
 fn buffers_are_aligned_with_explicit_padding() {
-    assert_eq!(align_of::<Store<4, 512>>(), 64);
-    assert_eq!(align_of::<Store<8, 1024>>(), 64);
-    assert_eq!(align_of::<Derived<4, 512>>(), 8);
-    assert_eq!(align_of::<Derived<8, 1024>>(), 8);
-    assert_eq!(size_of::<Store<4, 512>>() % 64, 0);
-    assert_eq!(size_of::<Store<8, 1024>>() % 64, 0);
-    assert_eq!(size_of::<Derived<4, 512>>() % 8, 0);
-    assert_eq!(size_of::<Derived<8, 1024>>() % 8, 0);
+    assert_eq!(align_of::<Store<4, 640>>(), 64);
+    assert_eq!(align_of::<Store<8, 1280>>(), 64);
+    assert_eq!(align_of::<Derived<4, 640>>(), 8);
+    assert_eq!(align_of::<Derived<8, 1280>>(), 8);
+    assert_eq!(size_of::<Store<4, 640>>() % 64, 0);
+    assert_eq!(size_of::<Store<8, 1280>>() % 64, 0);
+    assert_eq!(size_of::<Derived<4, 640>>() % 8, 0);
+    assert_eq!(size_of::<Derived<8, 1280>>() % 8, 0);
 }
 
 /// The hot regions of 14 ("Hot-region layout") start on 64-byte lines, so
@@ -228,6 +234,6 @@ fn hot_regions_start_on_lines() {
     on_lines!(n8::Store);
     assert_eq!(offset_of!(n4::Store, slots), 512);
     assert_eq!(offset_of!(n8::Store, slots), 960);
-    assert_eq!(offset_of!(n4::Store, control), 41_792);
-    assert_eq!(offset_of!(n8::Store, control), 83_392);
+    assert_eq!(offset_of!(n4::Store, control), 50_560);
+    assert_eq!(offset_of!(n8::Store, control), 100_864);
 }

@@ -179,7 +179,7 @@ fn set_bit(words: &mut [u32], i: usize, on: bool) {
     }
 }
 
-impl Regions<'_> {
+impl<B: MarkOps> Regions<'_, B> {
     fn save_ce(&mut self, k: usize, ev: u16) -> Result<(), EmitError> {
         if !self.mb.is_open() {
             return Ok(());
@@ -299,8 +299,8 @@ impl Regions<'_> {
 
 /// Rollback's side of [`region::CE`]: writes `p` back at (`target`, `off`)
 /// and sets dirty `CE` on the records' sources. False on a bad record.
-pub(super) fn restore(
-    r: &mut Regions<'_>,
+pub(super) fn restore<B: MarkOps>(
+    r: &mut Regions<'_, B>,
     d: &mut DerivedRegions<'_>,
     target: u16,
     off: usize,

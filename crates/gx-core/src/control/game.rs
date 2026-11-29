@@ -101,7 +101,7 @@ pub fn start<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 
 fn no_slot() -> StepError {
     super::stall(gx_state::journal::CapacityExceeded {
-        what: gx_state::journal::Capacity::Record,
+        what: gx_state::journal::Capacity::Slots,
         need: 1,
         free: 0,
     });

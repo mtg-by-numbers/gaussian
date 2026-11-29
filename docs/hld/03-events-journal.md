@@ -166,10 +166,10 @@ their bytes and the store header's `batch_next` counter.
 |---|---|---|
 | `Event` | 16 B, drawn above | journal rows, `Full` ring, a `Replace` frame's staged batch |
 | `UndoRec` | 8 B header plus prior bytes; `len` is the exact byte count and the stored bytes are padded to 8; region `keep` is followed by 16-byte keep records instead | mark buffer |
-| undo mark | 16 B, drawn above | mark buffer's mark stack, four deep |
+| undo mark | 24 B, drawn above: `buffer_at` is u32, since the eight-seat buffer passes 64 KB | mark buffer's mark stack, four deep |
 | `Full` journal mark | 16 B, drawn above: ring tail and chain hash | the store's mark buffer, after an `UndoRec` of region `full` (12), one per open undo mark under `Full`; `gx-log` keeps no stack of marks |
-| mark buffer | 4 KB in every mode, sized in [01](01-store-identity-zones.md)'s ledger: the first 8 bytes hold its cursor (head u16, open-mark count u8, 5 zero bytes), so 4,088 B hold records; then the four-mark stack | store |
-| `Full` ring | per game, `alloc_scope!(log.ring)` | `gx-log` |
+| mark buffer | the same in every mode, sized per seat count from the mass reshuffle in [01](01-store-identity-zones.md#bookkeeping-worst-cases): 45,504 B at four seats, 90,624 B at eight (`store::mark_buffer_bytes`). The first 8 bytes hold its cursor (head u32, open-mark count u8, 3 zero bytes), so 45,496 B (90,616 B) hold records; then the four-mark stack. A frame's 4-byte mark handle holds the stack index in its low byte and the mark's offset in the high 24 bits | store |
+| `Full` ring | per game, 32,768 rows of 16 B (512 KiB) allocated once in `alloc_scope!(log.ring)`; it wraps over the oldest rows, never stalls, and refuses a mark or an export older than its rows ([14](14-speed-alloc.md#full-journal-ring)) | `gx-log` |
 | payload staging (a shuffle's order, multi-object lists) | within one transition step, never across a decision | `Scratch` (D2) |
 
 ### The event catalogue
@@ -582,7 +582,7 @@ such a change is detected with high probability, not with certainty.
 |---|---|---|
 | `NoJournal`, no mark open | emit core only | none |
 | any mode, mark open | plus 8 B header and 2 to 64 prior bytes copied | none: fixed store region |
-| `Full` | plus 16 bytes appended and a 64-bit hash step | `alloc_scope!(log.ring)` in `gx-log`: 64 KB pages of 4,096 rows from a node slab, one per 4,096 events ([14](14-speed-alloc.md)) |
+| `Full` | plus 16 bytes appended and a 64-bit hash step | none per event: `gx-log`'s ring of 32,768 rows is allocated once with the log in `alloc_scope!(log.ring)` ([14](14-speed-alloc.md#full-journal-ring)) |
 | rollback of a cast | the records since the mark, typically 5 to 40 events, and one store to `top` | none |
 
 ### Invariants and verify
@@ -688,9 +688,9 @@ flowchart LR
 
 ## Open questions
 
-1. How big must the mark buffer be? Measured (`mark_buffer_capacity_measured`): a zone move journals 104 B (the whole 64-byte slot, an 8-byte segment edit, pool words and the timestamp), so 4,088 B hold 39 zone moves under one mark; a 99-card shuffle takes 3,208 B. A four-seat board wipe of 40 permanents under `Undo` stalls. Size it from the largest four-seat transition at G0 (the ledger pass).
+1. Closed: the mark buffer is sized from the measured mass reshuffle (`tests/store_worst_cases.rs`): a zone move journals 104 B, a draw 120 B, a 99-card shuffle 3,208 B, so each seat's share is 10,288 B. With the spell, the control stack below the mark and four `Full` marks it is 45,456 B at four seats and 90,568 B at eight; a 40-permanent wipe takes 26,768 B ([01](01-store-identity-zones.md#bookkeeping-worst-cases)). A replay that starts from a checkpoint needs no mark older than the ring: rollback refuses a `Full` mark the ring has passed (`MarkError::FullLog`) before it restores any store byte.
 2. Closed: the chain hash is `gxchain64` v1 ("Chain hash" above).
-3. Bucket capacity: 60 of the 64 bucket ids are used, and the reserved-for-deferred kinds have none. Landing them needs about 8 more, past the limit: widen the id space or merge buckets before the first deferred kind lands ([15](15-everything-in.md)).
+3. Closed: bucket ids are 128 (`event::bucket::MAX`); 60 are used and the deferred kinds take theirs from the other 68 ([15](15-everything-in.md)); `repl_index` and `trig_index` count 128 buckets in [01](01-store-identity-zones.md)'s ledger.
 
 Frame events (`FramePush`, `FramePop`, `FrameSet`) are recorded in the `Full`
 journal (D17); an open mark saves prior bytes for them only below its `used` ("Undo marks").

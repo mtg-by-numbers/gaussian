@@ -206,6 +206,35 @@ macro_rules! suite {
                 assert_eq!(gx_blob::schema::$m::objects(&empty), 0);
             }
 
+            /// Ledger v2's header fields round trip: `winners` (seat-header
+            /// byte 5) and the `game_over` flag (byte 7 bit 1), CR 104.2
+            /// (13-seat-header.toml). Every padding row, `pad_order` among
+            /// them, is never sent and decodes to zero.
+            #[test]
+            fn end_of_game_fields_and_padding_round_trip() {
+                let (mut g, _) = game(11);
+                g.header.seat_fields[5] = 0b0101;
+                g.header.seat_fields[7] |= gx_state::event::verify::GAME_OVER;
+                let (mut buf, mut again) = (vec![0u8; St::BYTES], vec![0u8; St::BYTES]);
+                let mut into = Box::new(St::EMPTY);
+                into.pad_slots.fill(0xa5);
+                into.pad_order.fill(0xa5);
+                into.pad_control.fill(0xa5);
+                into.pad_end.fill(0xa5);
+                round_trip(&g, &mut buf, &mut again, &mut into);
+                let h = { into.header };
+                assert_eq!(h.seat_fields[5], 0b0101, "winners");
+                assert_ne!(h.seat_fields[7] & gx_state::event::verify::GAME_OVER, 0);
+                assert!(into.pad_order.iter().all(|&b| b == 0));
+                assert!(
+                    into.pad_slots
+                        .iter()
+                        .chain(&into.pad_control)
+                        .chain(&into.pad_end)
+                        .all(|&b| b == 0)
+                );
+            }
+
             /// Stores after seeded random `emit` sequences round trip (#93).
             #[test]
             fn stores_after_random_emits_round_trip() {

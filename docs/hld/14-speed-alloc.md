@@ -100,9 +100,9 @@ fails above the budget set from that week's numbers.
 | Pool | Unit | Lifetime | Free |
 |---|---|---|---|
 | store slab | one block of store + `derived`, 4096-aligned | one live fork | pushed back on a free list (u32 indexes); the slab freed at search end |
-| node slab | chunks of 4,096 nodes | one search; or one game's `Full` journal, 16-byte rows | whole slab at search end, or with the game's log |
+| node slab | chunks of 4,096 nodes | one search | whole slab at search end |
 | bump arena | base, cursor, end | one encoder batch | `reset()` |
-| ring | power-of-two capacity, fixed records | the process | consumer advances `tail` |
+| ring | power-of-two capacity, fixed records | the process; or one game's `Full` journal | consumer advances `tail`; the journal ring wraps over its oldest rows and is freed with the game's log |
 
 Each scope id has one fixed counter cell (allocs and bytes, u64 each), indexed by `ScopeId`; a peak counter is planned.
 
@@ -127,7 +127,7 @@ flowchart TB
 Hot regions come first in each buffer, in the order exec and derive touch them;
 cold regions (LKI, `ce` records, pending, pools, history, mark buffer) follow.
 Every size is in the byte ledger of [01](01-store-identity-zones.md#byte-ledger)
-(store 63,616 B, `derived` 77,840 B at four seats). The store type is
+(store 122,496 B, `derived` 99,336 B at four seats; 244,032 B and 198,296 B at eight). The store type is
 `#[repr(C, align(64))]` with the ledger's padding rows as named fields; the
 store slab block that holds a fork is 4096-aligned. The region order is the
 ledger's ([D8](00-decisions.md)): header, seat records, commander damage,
@@ -139,7 +139,7 @@ Rules for hot regions:
 - A record that exec reads per op is one cache line or a whole number of lines, and starts on a line; the store is `#[repr(C, align(64))]` and a test pins each hot region's offset and each record's size, as dirac pins its `State` ([kernel_test.go](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/dirac/kernel_test.go#L55)).
 - Per-object dirty bits are packed in `derived` (8 bytes per slot, eight slots per line), so derive finds dirty slots by scanning 64 lines, and the store stays exactly the canonical state ([D1](00-decisions.md)).
 - Facet generations are packed together, so derive reads them in 4 lines.
-- `derived` (`chars`, signatures, indexes) is a separate aligned buffer; signatures for all slots are contiguous (512 x 16 B = 8 KB), so a filter scan is a linear pass.
+- `derived` (`chars`, signatures, indexes) is a separate aligned buffer; signatures for all slots are contiguous (640 x 16 B = 10 KB), so a filter scan is a linear pass.
 
 ### Scratch
 
@@ -208,10 +208,18 @@ arena when empty, inside scope `search.fork`), then `memcpy` of the store and of
 **Encoder batch**: `arena.reset()`; encode each seat view into rows bumped from the arena;
 hand the batch out; the next batch resets. No per-row free.
 
-**`Full` journal pages**: the journal is a node slab of 16-byte rows, so a page is one
-64 KB chunk. A `pool::Ring` cannot hold it: rollback truncates the journal to a mark and
-replay reads it at random, and a ring only drains in order. Pages past a rollback's tail
-are kept and overwritten, so a retried attempt allocates nothing.
+<a id="full-journal-ring"></a>**`Full` journal ring**: the journal is one ring of N = 32,768 16-byte
+rows (512 KiB), allocated once when the log is built (`FullRing::new`, scope `log.ring`)
+and freed with it; nothing allocates per transition. The tail is a monotonic u64 and a
+row's index is `tail & (N - 1)`; the ring wraps over its oldest rows and never stalls, and
+the chain hash folds across wraps. N is a power of two above the most events one undo mark
+can hold (45,496 / 16 = 2,843 at four seats, 90,616 / 16 = 5,663 at eight, at 16 B for the
+smallest record), and it covers four busy four-seat rounds of 8,192 events each (4 turns x
+2,048 events: about 400 priority, decision and frame events and about 16 spells or abilities
+of about 100 events); at eight seats it covers two. A mark older than N rows is refused
+(`FullLogError::Overwritten`), checked before rollback restores any store byte; export
+refuses overwritten rows, and a wrapped log replays only from a checkpoint
+(`ReplayError::Overwritten`).
 
 **Log export ring**: exec copies `Full` journal rows from the pages into the ring; the exporter
 thread drains it. A full ring blocks the writer (never drops), and the stall is counted.
@@ -222,7 +230,7 @@ thread drains it. A full ring blocks the writer (never drops), and the stall is 
 |---|---|---|
 | bench harness | whole store (through `step`, `apply`) | none outside the run |
 | checking allocator | none | none (counters live outside the store) |
-| fork | whole store and `derived` | a new copy of both (141,392 B at four seats, [01](01-store-identity-zones.md#byte-ledger)); never `Scratch` |
+| fork | whole store and `derived` | a new copy of both (221,832 B at four seats, [01](01-store-identity-zones.md#byte-ledger)); never `Scratch` |
 
 ### Incremental behaviour
 
@@ -245,7 +253,7 @@ stateDiagram-v2
 | search tree nodes | one node per expansion, amortised over chunks | `search.node` | node slab |
 | `Scratch` | one buffer per thread, at thread start | `exec.scratch` | jemalloc default arena |
 | encode a batch | rows for the batch | `encode.batch` | bump arena |
-| `Full` journal | one 64 KB page of 4,096 rows per 4,096 events, and the page table's growth: at most 2 allocations and 98,304 B per transition | `log.ring` | node slab |
+| `Full` journal | none per transition: the 524,288 B ring and the replay record's action (131,072 B) and tape (262,144 B) buffers are allocated once with the log | `log.ring` | ring |
 | `Full` journal export | none: rows copied into a ring allocated when it was built | none | ring |
 | state blob export | one buffer per blob | `blob.export` | bump arena |
 | scenario load, program load | at start only | `scenario.load`, `prog.load` | jemalloc default arena |

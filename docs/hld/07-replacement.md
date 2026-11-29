@@ -124,7 +124,7 @@ ops of those that pass, then one more probe per application.
 
 ![Shield, 16 bytes](img/07-shield.svg)
 
-![Replace frame at four seats, 56 + 16k bytes, drawn with one staged event](img/07-replace-frame.svg)
+![Replace frame at four seats, 64 + 16k bytes, drawn with one staged event](img/07-replace-frame.svg)
 
 The frame is variable-size: 56 bytes plus 16 per staged event at four seats,
 88 plus 16 per event at eight, a multiple of 8 either way
@@ -142,13 +142,13 @@ seats, 1,024 at eight).
 |---|---|---|
 | `entries` | `ReplEntry`, 16 B | E |
 | `live` | E bits | 1 |
-| `bucket` | E bits | 64 dense bucket ids, one per bucket key in use (03) |
+| `bucket` | E bits | 128 dense bucket ids, one per bucket key in use (03): 60 used, the rest for the deferred kinds (D24) |
 | `kinds` | u128: OR of the live entries' kind bits | 1 |
 | `zq` | u16: OR of the live entries' zone-move classes | 1 |
 | `by_object` | u16, first entry of a slot, `0xFFFF` = none | one per slot |
 | `next` | u16, next entry of the same slot, `0xFFFF` = end | E |
 
-The parts sum to 4,386 B at four seats and 8,754 B at eight, the `repl_index`
+The parts sum to 6,758 B at four seats and 13,498 B at eight, the `repl_index`
 row of [01](01-store-identity-zones.md#byte-ledger)'s ledger.
 
 The store's shield table has 32 rows at four seats and 64 at eight, with a
@@ -334,7 +334,7 @@ so a change of controller or type never touches the index.
 | Unpreventable damage meets a shield | 615.12 | rider runs, shield not reduced |
 | A token-creation or counter replacement on an event a replacement produced | 614.16 | child events go through `act` and probe the same buckets |
 | Index entry cap or shield table full | none | a counted capacity stall, visible to the gate; never a dropped entry |
-| A staged batch too large for the control stack at a choice | 616.1 | a counted capacity stall; 86 events fit beside the `Sba` frame at four seats and 184 at eight ([04](04-control-stack.md)) |
+| A staged batch too large for the control stack at a choice | 616.1 | a counted capacity stall; 111 events fit beside the `Sba` frame at four seats and 233 at eight ([04](04-control-stack.md)) |
 
 ## How the reference engines do it
 
@@ -408,7 +408,7 @@ N objects:
    batch-level choice exist (CR 614.12b points to one)?
 2. Is 128 entries enough at four seats for every Commander deck in the corpus?
    Measure the maximum live entry count before fixing the const.
-3. Is 86 events enough for a staged batch at a choice beside the `Sba` frame
+3. Is 111 events enough for a staged batch at a choice beside the `Sba` frame
    at four seats? Measure the largest SBA pass that meets a replacement choice
    in the corpus at G0.
 

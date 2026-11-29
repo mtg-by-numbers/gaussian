@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl Regions<'_> {
+impl<B: MarkOps> Regions<'_, B> {
     // ------------------------------------------------ counters
 
     pub(super) fn fold_counters(
