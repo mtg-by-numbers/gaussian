@@ -13,7 +13,7 @@ fields = [
   { name = "condition", short = "cond", bytes = 2, type = "u16 routine", kind = "stack" },
   { name = "text_slots", short = "text", bytes = 2, type = "u16 span", kind = "chars" },
   { name = "trig_kind", short = "event", bytes = 1, type = "u8 kind", kind = "control", note = "03 event kind it triggers on" },
-  { name = "trig_qual", short = "qual", bytes = 1, type = "u8", kind = "control", note = "cause or zone qualifier on that kind" },
+  { name = "trig_qual", short = "qual", bytes = 1, type = "u8", kind = "control", note = "qualifier row: zone-move class set, cause and zone masks; 0 for every kind but ZoneMove (03 bucket key)" },
   { name = "timing", bytes = 1, type = "u8", kind = "control" },
   { name = "limit", bytes = 1, type = "u8", kind = "control", note = "activations per turn" },
   { name = "linked", bytes = 1, type = "u8 group", kind = "link", note = "linked-ability record group (CR 607)" },

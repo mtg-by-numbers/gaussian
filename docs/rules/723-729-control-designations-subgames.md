@@ -94,13 +94,13 @@ global byte each. No allocation, except `Restart`, which reuses the store.
 | 727.4 | The restart effect finishes before the first untap step | `gx-core::control::game` keeps the `Resolve` frame alive across the rebuild | `frame` | follows |
 | 727.5 | Exempted cards stay out of the deck | `gx-core::control::game` exemption list from the effect | `frame` | follows |
 | 727.5a | An exempted commander does not start in the command zone | `gx-core::control::game` exemption list | `frame` | follows |
-| 727.6 | Restarting a subgame leaves the main game | `gx-core::control::game` subgame restart leaves the suspended main game ([15](../hld/15-everything-in.md)) | `deferred` | follows |
+| 727.6 | Restarting a subgame leaves the main game | `gx-core::control::subgame` plus `gx-state::nest`: a subgame restart restarts only the innermost store; the suspended main game is untouched ([15](../hld/15-everything-in.md)) | `deferred` | follows |
 | 727.7 | Restart with limited range of influence | `gx-core::control::game` restart over range-of-influence seats ([801](801-805-multiplayer-options.md), [15](../hld/15-everything-in.md)) | `deferred` | follows |
 | 728 | Group title | none | `definition` | none |
 | 728.1 | Rad counters and their inherent trigger | `gx-prog::table` inherent triggered ability at precombat main | `table` | partial: sourceless trigger |
 | 728.1a | Life lost "from radiation" | `gx-state::event` `LoseLife` with cause Radiation | `event` | not-impl |
 | 729 | Group title | none | `definition` | none |
-| 729.1-729.6 | Subgames | `gx-core::control::game` subgame: a nested game with its own library zones while the main `Game` frame waits ([15](../hld/15-everything-in.md)) | `deferred` | not-impl |
+| 729.1-729.6 | Subgames | `gx-core::control::subgame` plus `gx-state::nest`: the `Subgame` frame waits in the main game's control stack while a nested store, with its own zones, plays ([15](../hld/15-everything-in.md)) | `deferred` | not-impl |
 
 ## How the reference engines do it
 

@@ -48,13 +48,13 @@ per turn start. No allocation: planar and scheme decks are ordinary zones.
 | 311.4 | Plane abilities function while face up in the command zone | `gx-compile::layout` zone mask command and face up | `compile` | partial: engine-only planar decks |
 | 311.5 | The planar controller controls face-up planes | `gx-core::control::game` planar controller seat | `frame` | partial: no planar-controller concept |
 | 311.6 | A plane turned face down is a new object | `gx-state::zone` incarnation bump | `event` | partial: engine-only planar decks |
-| 311.7 | Chaos abilities trigger when chaos ensues | `gx-core::trigger` on `Chance` with the chaos face, or a chaos `Tally` an effect writes | `index` | partial: engine-only planar decks |
+| 311.7 | Chaos abilities trigger when chaos ensues | `gx-core::trigger` on `Act{ChaosEnsues}`, which the planar die's chaos face and "chaos ensues" effects emit ([15](../hld/15-everything-in.md)) | `index` | partial: engine-only planar decks |
 | 312 | Group title | none | `definition` | none |
 | 312.1 | Phenomenon is a Planechase card type | `gx-prog::table` card type | `table` | not-impl |
 | 312.2 | Phenomena stay in the command zone; not permanents | `gx-view::cast_cand` exclusion | `check` | not-impl |
 | 312.3 | No subtypes | `gx-prog::table` | `table` | not-impl |
 | 312.4 | The planar controller controls face-up phenomena | `gx-core::control::game` planar controller seat | `frame` | not-impl |
-| 312.5 | "When you encounter" triggers | `gx-core::trigger` on `TurnFaceUp` of the phenomenon | `index` | not-impl |
+| 312.5 | "When you encounter" triggers | `gx-core::trigger` on `Act{PhenomenonEncountered}` ([03](../hld/03-events-journal.md)) | `index` | not-impl |
 | 312.6 | A phenomenon turned face down is a new object | `gx-state::zone` incarnation bump | `event` | not-impl |
 | 312.7 | A face-up phenomenon with no pending trigger: planeswalk away (a state-based action) | `gx-core::control::sba` (704.6f) | `check` | not-impl |
 | 313 | Group title | none | `definition` | none |

@@ -10,5 +10,10 @@ fields = [
   { name = "spells_prev_active", short = "sp act", bytes = 1, type = "u8", kind = "counters", note = "spells the active player cast last turn, for day and night (CR 730.2)" },
   { name = "spells_prev_max", short = "sp max", bytes = 1, type = "u8", kind = "counters", note = "most spells one player cast last turn (CR 730.2)" },
   { name = "day_night", short = "day", bytes = 1, type = "u8", kind = "status", note = "neither, day or night (11, DESIGNATION)" },
-  { name = "reserve", bytes = 15, kind = "reserve" },
+  { name = "options", bytes = 1, type = "u8 bits", kind = "status", note = "15's carve: variant option bits (CR 801 to 805, 407, 901)" },
+  { name = "planar_ctl", short = "planar", bytes = 1, type = "seat", kind = "seats", note = "15's carve: the planar controller (CR 311.5, 901.6)" },
+  { name = "nest_depth", short = "nest", bytes = 1, type = "u8", kind = "control", note = "15's carve: subgame depth, 0 in a main game (CR 729.6)" },
+  { name = "markers", bytes = 2, type = "u16 seat mask", kind = "seats", note = "15's carve: Grand Melee turn markers (CR 807.4)" },
+  { name = "marker_drop", short = "drop", bytes = 2, type = "u16 seat mask", kind = "seats", note = "15's carve: markers designated for removal (CR 807.4e)" },
+  { name = "reserve", bytes = 8, kind = "reserve" },
 ]

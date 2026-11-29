@@ -126,7 +126,8 @@ value is computed by `chars` when the object's face, zone or X changes.
 | 206.1-206.2 | Expansion symbol and rarity colour | none: printed-card detail, no game effect | `definition` | n/a |
 | 206.3 | Old set-symbol checks were errata'd to name lists | `gx-front::ogram` reads the Oracle name lists | `front` | n/a |
 | 206.3a-206.3c | The three name lists (Arabian Nights, Antiquities, Homelands) | `gx-prog::table` name sets referenced by the cards' filters | `table` | n/a |
-| 206.4-206.5 | Any printing may be played; the set archive | `gx-prog::format` deck checks: any printing; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
+| 206.4 | Any printing may be played | `gx-prog::format` deck checks: any printing; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
+| 206.5 | The set archive | none: a pointer to a website, no game effect | `definition` | n/a |
 | 207 | Group title | none | `definition` | none |
 | 207.1 | The text box holds rules text | `gx-front::ogram` | `front` | n/a |
 | 207.2 | Italic text has no game function | `gx-front::ogram` drops it | `front` | n/a |

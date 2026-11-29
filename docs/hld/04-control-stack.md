@@ -360,7 +360,7 @@ and new holders, and no `chars`, `ce` or index entry moves.
 |---|---|---|
 | A seat leaves while holding priority | 800.4 | `SeatLeaves` lowers the live count; priority moves to the next live seat; passes are kept |
 | A mandatory loop | 104.4b, 732.4 | masked fingerprint repeats at one period twice: `GameOver`, draw |
-| A cast fails after a mana ability revealed a library card | 733.1 | that mana ability is not reversible: the `Cast` frame's mark is moved past it |
+| A cast fails after a mana ability moved, shuffled or revealed library cards | 733.1 | that mana ability is not reversible: rollback re-emits the keep records ([05](05-cast-resolve.md)); a hand reveal is reversible and is undone |
 | Frame bytes over capacity, a large staged batch at a replacement choice included | none | capacity stall, counted as a declared limit |
 | Undo mark buffer overflows | 733 | capacity stall ([D6](00-decisions.md)), never a fork |
 | An effect ends the turn during cleanup | 724.1d | a new cleanup step: the cursor stays at Cleanup and `Step.repeat` rises |

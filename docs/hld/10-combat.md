@@ -85,6 +85,16 @@ a whole-board form from a client arrives as one `apply_run`. Finishing taps
 the attackers (508.1f), pays costs (508.1g to 508.1j), and closes the batch, so
 attack triggers are observed once, with every attacker known (508.1m, 508.2).
 `DeclareBlockers` mirrors this per defending player in APNAP order (CR 509).
+
+Triggers fire at the end of the declare frames, from the closing batch
+([03](03-events-journal.md#event-batches), phase 4). Exalted (702.83) is a
+`DeclareAttacker` entry with a batch test: exactly one attacker declared in
+the batch (attacks alone, 506.5), once per instance. Frenzy (702.68) is an
+`Act{BlockersDeclared}` entry: the `DeclareBlockers` frame's closing batch
+carries one `Act{BlockersDeclared}` per defending seat, and the entry fires
+when its source's combatant row has no block pair (509.1h). A `DeclareAttacker`
+or `DeclareBlocker` with the `entered` flag (508.4, 509.4) writes `COMBAT` but
+is never "declared": attack, block and exalted entries skip it (508.3a, 509.3a).
 The step frame then pushes `CombatDamage` for the first-strike step if any
 combatant has first or double strike, then for the regular step (510.4).
 

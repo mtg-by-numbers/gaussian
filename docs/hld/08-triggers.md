@@ -153,7 +153,10 @@ qualifier row testing cause and zones after the bucket, `Draw`, `DamageDealt`, `
 `Tap`, `PushSpell` (cast), `PushAbility` (activate), `TurnBegin`, `StepBegin`
 with a step id, `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`,
 `ControlChange`, `PhaseOut`, `Unattach`, `SeatLeaves`. State triggers carry
-the `state` flag and no kind.
+the `state` flag and no kind. Combat triggers fire at the end of the declare frames, when
+their batch closes ([10](10-combat.md)): exalted on `DeclareAttacker` with an
+attacks-alone batch test, frenzy on `Act{BlockersDeclared}`; an event with the
+`entered` flag (508.4, 509.4) never matches an "attacks" or "blocks" entry.
 
 ### Algorithms
 

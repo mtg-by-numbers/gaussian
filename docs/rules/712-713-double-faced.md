@@ -62,7 +62,7 @@ never learns more than a card back. Mechanism:
 | 713 | Group title | none | `definition` | none |
 | 713.1, 713.2, 713.2a-713.2c | Substitute cards and what they show | none: a physical stand-in; the object is the card | `definition` | n/a: physical |
 | 713.3 | The represented card is set aside before the game | none: a physical stand-in | `definition` | n/a: physical |
-| 713.4 | The substitute is the card it represents | `gx-view::seat_view`: objects are cards, never substitutes | `view` | n/a: physical |
+| 713.4 | The substitute is the card it represents | none: the engine holds the real card, never a substitute, so the equivalence needs no code; `seat_view` already shows the card | `definition` | n/a: physical |
 | 713.5 | In a public zone, swap in the real card | none: a physical stand-in; `seat_view` already shows the card | `definition` | n/a: physical |
 
 ## How the reference engines do it

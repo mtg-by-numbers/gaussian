@@ -1,12 +1,12 @@
 [record]
 name = "15-header-reserve"
-title = "Store header reserve: 15 bytes carved for deferred groups (D24)"
+title = "Store header reserve: 15 bytes at header offset 49, carved for deferred groups (D24); nest before markers keeps the u16s aligned"
 size = 15
 fields = [
   { name = "options", bytes = 1, type = "u8 bits", kind = "status", note = "attack left, attack right, deploy, shared turns, range on, ante, planar (CR 801 to 805, 407, 901)" },
   { name = "planar_ctl", short = "planar", bytes = 1, type = "seat", kind = "seats", note = "the planar controller (CR 311.5, 901.6)" },
+  { name = "nest_depth", short = "nest", bytes = 1, type = "u8", kind = "control", note = "0 in a main game; the depth of this store as a subgame (CR 729.6)" },
   { name = "markers", bytes = 2, type = "u16 seat mask", kind = "seats", note = "Grand Melee turn markers (CR 807.4)" },
   { name = "marker_drop", short = "drop", bytes = 2, type = "u16 seat mask", kind = "seats", note = "markers designated for removal (CR 807.4e)" },
-  { name = "nest_depth", short = "nest", bytes = 1, type = "u8", kind = "control", note = "0 in a main game; the depth of this store as a subgame (CR 729.6)" },
   { name = "reserve", bytes = 8, kind = "reserve" },
 ]

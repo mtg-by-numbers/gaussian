@@ -78,6 +78,7 @@ needs a module not listed proposes it under *Module map additions*.
 | | `journal` | `NoJournal`, `Undo`, `Full`; the undo mark and mark buffer | `event` |
 | | `rng` | `ChanceSource`: `Rng` live, `Tape` scripted, `Search`; `Chance` events | `event`, `op` |
 | | `scratch` | the per-thread `Scratch` layout (walk, solver, staging) | `table` |
+| | `nest` | the `Nest` layout for subgames: one store and one `derived` per depth, the depth (CR 729, [15](15-everything-in.md)) | `table` |
 | `gx-core` | `exec` | the op interpreter | `op` |
 | | `act` | probe, `Replace` frame, `emit`, observe, combat check | `event` |
 | | `control` | the frame byte stack: header, push, pop | `frame` |
@@ -92,6 +93,7 @@ needs a module not listed proposes it under *Module map additions*.
 | | `control::replace` | `Replace`: CR 616.1 order and choices | `frame`, `decision` |
 | | `control::combat` | `DeclareAttackers`, `DeclareBlockers`, `CombatDamage` (CR 506 to 511) | `frame` |
 | | `control::combat::solver` | requirement maximum and extendability tests | `check` |
+| | `control::subgame` | `Subgame`: a game inside a game (CR 727.6, 729, [15](15-everything-in.md)) | `frame` |
 | | `replace` | the `repl_index` probe and replacement routines (CR 614 to 616) | `index`, `op` |
 | | `trigger` | observe: events to triggered abilities, delayed triggers | `index` |
 | | `mana` | mana pool, payment, restrictions | `op`, `check` |

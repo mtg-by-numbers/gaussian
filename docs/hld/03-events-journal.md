@@ -151,7 +151,7 @@ their bytes and the store header's `batch_next` counter.
 | Record | Size | Lives in |
 |---|---|---|
 | `Event` | 16 B, drawn above | journal rows, `Full` ring, a `Replace` frame's staged batch |
-| `UndoRec` | 8 B header plus prior bytes, padded to 8 | mark buffer |
+| `UndoRec` | 8 B header plus prior bytes, padded to 8; region `keep` is followed by 16-byte keep records instead | mark buffer |
 | undo mark | 4 B, drawn above | mark buffer's mark stack |
 | mark buffer | 4 KB in every mode, sized in [01](01-store-identity-zones.md)'s ledger | store |
 | `Full` ring | per game, `alloc_scope!(log.ring)` | `gx-log` |
@@ -233,9 +233,17 @@ the carry of 400.7a to 400.7d, `CONTROL_SINCE` restarts summoning sickness
 | 59 | game | `GameOver` | b seat mask of winners | `SEAT_STATUS`, `GAME` | 104.2 |
 | 60 | game | `Restart` | none | `GAME` | restart (727) |
 | 61 | history | `Tally` | seat, c counter id and n | `TALLY` | "this turn" counts |
-| 62 | history | `Act` | cause action id, a obj, b second obj | `HISTORY` | notifications with no state of their own: `Cycled`, `Crewed`, `Saddled`, `Exploited`, `Evolved`, `Mentored`, `Trained`, `Firebent`, `Plotted`, `PhenomenonEncountered` (312.5), `Planeswalk`, `RollToVisit`, `DieStored` |
+| 62 | history | `Act` | cause action id, a obj, b second obj | `HISTORY` | notifications with no state of their own: `Cycled`, `Crewed`, `Saddled`, `Exploited`, `Evolved`, `Mentored`, `Trained`, `Firebent`, `Plotted`, `PhenomenonEncountered` (312.5), `Planeswalk`, `RollToVisit`, `DieStored`, `BlockersDeclared` (509.1h: closes a `DeclareBlockers` batch, frenzy listens) |
 | 63 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
-| 96 to 127 | none | reserved | | | deferred mechanics (D23, D24); each ordinal is assigned by its landing plan in [15](15-everything-in.md) |
+| 96 | deferred | `StickerPut` | a obj, c sticker record | `STICKERS` | reserved for Stickers (123.3, 123.3d), [15](15-everything-in.md) |
+| 97 | deferred | `StickerRemove` | c sticker record | `STICKERS` | reserved for Stickers (123.5) |
+| 98 | deferred | `OwnerChange` | a obj, seat | `OWNER`, `CHARS_BASE` | reserved for Ante (407.4, 800.4n) |
+| 99 | deferred | `SeatSetup` | seat, c team, range, hand and life modifiers | `TEAM` | reserved for Teams, Vanguard, Range (805.2, 809.3a, 902.4, 902.5) |
+| 100 | deferred | `SubgameBegin` | c Subgame frame offset, b seat mask | `NEST`, `CONTROL` | reserved for Subgames (729.2) |
+| 101 | deferred | `SubgameEnd` | b winner mask | `NEST`, `CONTROL` | reserved for Subgames (729.1a, 729.5) |
+| 102 | deferred | `MarkerPass` | seat from, b seat to | `MARKERS` | reserved for Grand Melee (807.4c, 807.4d) |
+| 103 | deferred | `MarkerDrop` | b seat | `MARKERS` | reserved for Grand Melee (807.4e, 807.4g) |
+| 104 to 127 | none | reserved, free | | | slack for a deferred group; claimed only by amending [15](15-everything-in.md) (D23, D24) |
 
 `fight`, `investigate`, `amass`, regeneration and other composite actions are
 routines of several events, never one kind; regeneration is `Tap`,
@@ -245,6 +253,9 @@ and `TriggerPut{cause drop}` for pending triggers. `WouldDraw` is a
 `repl_index` probe on `Draw`, not an event. A new notification takes an `Act`
 action id and a new move takes a `ZoneMove` cause, so a free ordinal is
 spent only on a new kind of state, and a reserved one only by a landing plan.
+Rows 96 to 103 are **reserved-for-deferred**: their names, payloads and
+write-sets are fixed now so the ordinal test freezes them, but no routine emits
+them until the group's landing in [15](15-everything-in.md).
 
 `Shuffle` swaps `(card, face)` between the library's slots as well as their
 order, so a slot number reveals nothing ([01](01-store-identity-zones.md)); it
@@ -315,7 +326,21 @@ and from and to zone masks) and flags tested with ANDs.
 `DEATHTOUCHED`, `ATTACH`, `DESIGNATION`, `PILE`, `LIFE`, `LIFE_TALLY`,
 `DRAW_TALLY`, `CAST_TALLY`, `ACT_LOG`, `TALLY`, `HISTORY`, `POOL`, `STACK`,
 `CONTROL`, `TURN`, `TURN_PLAN`, `COMBAT`, `CE`, `SHIELDS`, `DELAYED`,
-`PENDING`, `LINK`, `RNG`, `SEAT_STATUS`, `CMDR_DAMAGE`, `GAME`: 41.
+`PENDING`, `LINK`, `RNG`, `SEAT_STATUS`, `CMDR_DAMAGE`, `GAME`: 41. Five more
+are reserved for the deferred groups of [15](15-everything-in.md), making 46:
+`OWNER` (each slot's owner; 02's signature already reads it, and the reserved
+`OwnerChange` writes it), `STICKERS` (the sticker pool), `TEAM` (the seat
+reserve's team, range and modifier bytes and the header's options), `MARKERS`
+(the header's turn markers and removal mask) and `NEST` (the header's nest
+depth and the `Subgame` frame's result).
+
+**Zone numbers** (zone is a u8). Library, hand and graveyard per seat take
+0 to 3N - 1, then battlefield, stack, exile and command ([01](01-store-identity-zones.md)).
+Reserved for [15](15-everything-in.md): ante 64, subgame held 65, extra
+stacks 66 to 68, then 16-number blocks of one zone per seat from 80 (Attraction
+deck 80 to 95, junkyard 96 to 111, scheme deck 112 to 127, planar deck 128 to
+143, Contraption deck 144 to 159, scrapheap 160 to 175). `ZQ` maps every
+reserved zone to the class `Other`.
 
 ### Event batches
 
@@ -433,6 +458,15 @@ while the mark is open ([04](04-control-stack.md)), and everything above it
 goes with the truncation (D6, D17). An overflow stops the transition
 with `CapacityExceeded{undo}`, counted and shown to the gate; there is no
 fork fallback and no compensating event.
+
+**Keep records** (CR 733.1). An `UndoRec` with region `keep` holds, in place
+of prior bytes, the final 16-byte events of a mana ability that rollback may
+not reverse: one that moved a card to or out of a library (not to the stack),
+shuffled a library or revealed library cards, plus the earlier mana abilities
+of the cast when a kept one paid a mana cost ([05](05-cast-resolve.md)). A hand
+reveal is reversible and is undone. Rollback skips `keep` records while it
+restores bytes, then re-emits them in order through `emit` and the after-write
+probe, without a second replacement probe. The mark itself never moves.
 
 | Mode | Keeps beyond the open mark | Cost with no mark open |
 |---|---|---|
@@ -602,6 +636,8 @@ rollback truncates the control stack to the mark's pointer (D6).
 - **MOVE**: the write-set of `ZoneMove`, shared by `Draw` and `PushSpell`.
 - **game epoch**: the span from game start or a blob import; generations start at zero in each.
 - **payload staging**: the `Scratch` region that holds an event's variable-length data (a shuffle's order) within one transition step, never across a decision.
+- **keep record**: a 16-byte final event of an irreversible mana ability, held in the mark buffer after an `UndoRec` of region `keep`; rollback re-emits it (CR 733.1).
+- **reserved-for-deferred kind**: an event kind (ordinals 96 to 103) whose name, payload and write-set are fixed now and emitted only once its group lands ([15](15-everything-in.md)); 104 to 127 stay free.
 
 ## Module map additions
 

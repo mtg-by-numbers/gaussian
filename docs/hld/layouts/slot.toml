@@ -1,6 +1,6 @@
 [record]
 name = "slot"
-title = "Slot: 64 bytes; blue identity fields are physical (D20), the rest transient"
+title = "Slot: 64 bytes; blue identity fields (card, face, owner, origin, cmdr) are physical (D20), the rest transient"
 size = 64
 fields = [
   { name = "incarnation", short = "inc", bytes = 2, type = "u16", kind = "zone", note = "bumps on every zone change (CR 400.7); an ObjRef with an older value no longer resolves" },
@@ -28,5 +28,7 @@ fields = [
   { name = "cast_as", short = "cast as", bytes = 1, type = "u8 enum", kind = "stack", note = "11's face state: normal, half, fused, inset, prototype, transformed, face-down" },
   { name = "down", bytes = 1, type = "u8 profile", kind = "status", note = "11's face-down profile id, 0 when face up (CR 708.2)" },
   { name = "base", bytes = 4, type = "CopyVal", kind = "chars", note = "11's copiable values of a token or spell copy (CR 111.4, 707.10); 0 for a card" },
-  { name = "reserve", bytes = 8, kind = "reserve" },
+  { name = "origin", bytes = 2, type = "u16", kind = "identity", note = "15's subgame origin: the outer game's slot this card came from, 0xFFFF if none; physical (CR 729.2, 729.5)" },
+  { name = "cmdr", bytes = 1, type = "u2 | 6 rsv", kind = "identity", note = "bits 0-1: 13's commander marker: none, commander 0, commander 1; physical, so ZoneMove keeps it and Shuffle permutes it (CR 903.3, D20); bits 2-7 reserve" },
+  { name = "reserve", bytes = 5, kind = "reserve", note = "5 bytes and 6 bits left after face state, origin and cmdr" },
 ]

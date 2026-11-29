@@ -130,6 +130,16 @@ set read as different things even at the same width.
 
 ![AbilityRec, 24 bytes](img/02-ability.svg)
 
+An ability's `trig_kind` and `trig_qual` are its **bucket key**
+([03](03-events-journal.md), D5). `trig_qual` is a u8 index into the program's
+qualifier-row table; row 0 is the empty qualifier every kind but `ZoneMove`
+uses. A `ZoneMove` row holds the set of 03's zone-move classes the trigger can
+hit (`Enter`, `Die`, `LeaveExile`, `LeaveHand`, `LeaveLibrary`, `Cease`,
+`ToGraveyard`, `ToExile`, `ToHand`, `ToLibrary`, `ToStack`, `ToCommand`,
+`Other`) as a u16, plus a cause mask and from- and to-zone masks tested after
+the bucket read. "Dies" compiles to `{Die}`; "leaves the battlefield" to
+`{Die, LeaveExile, LeaveHand, LeaveLibrary}`.
+
 ![FilterRec, 24 bytes](img/02-filter.svg)
 
 ![Clause, 32 bytes](img/02-clause.svg)
@@ -460,7 +470,8 @@ hand-written and its `Effect` and `TargetFilter` trees are walked at run time.
 
 ## Glossary additions
 
-- Renamed: `CardDef` is now **card definition**; the facets `OWNER`, `STATUS` and `TARGETS` are now `CHARS_BASE`, `TAPPED`/`PHASING`/`FACE_DOWN` and `STACK` ([glossary](../glossary.md)).
+- Renamed: `CardDef` is now **card definition**; the facets `STATUS` and `TARGETS` are now `TAPPED`/`PHASING`/`FACE_DOWN` and `STACK` ([glossary](../glossary.md)). `OWNER` stays a store facet, one of the five [03](03-events-journal.md) reserves; the signature's owner byte reads it.
+- **qualifier row**: the program-table row an ability's `trig_qual` names: a set of zone-move classes, a cause mask and from- and to-zone masks; with `trig_kind` it is the ability's bucket key.
 - **clause**: one `(sig & mask) == want` test of a filter, with an optional context patch.
 - **context patch**: the rule that ORs a context value (the source's controller, owner) into a clause's mask and want at test time.
 - **residual**: the routine a filter runs after a clause matches, for atoms the signature cannot hold.

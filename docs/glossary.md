@@ -96,7 +96,10 @@ flowchart LR
 | **carry table** | The per-move list of fields that pass to the new object under CR 400.7 exceptions; every other field resets. | | [01](hld/01-store-identity-zones.md) |
 | **known mask** | A slot's u8 set of seats that know its card and face in a hidden zone or face down. | | [01](hld/01-store-identity-zones.md) |
 | **counter cell** | A 32-bit slot field holding one counter kind and its count. | | [122](rules/122-123-counters-stickers.md) |
-| **spill pool** | A fixed region for records that overflow their inline home: the counter spill pool (store, more than three counter kinds) and the `chars` spill pool (derived). Overflow is a capacity stall. | counter pool; a memory pool | [06](hld/06-layers.md) |
+| **spill pool** | A fixed region for records that overflow their inline home: the counter spill pool (store, more than three counter kinds), the `chars` spill pool (derived) and the LKI spill pool. Overflow is a capacity stall. | counter pool; a memory pool | [06](hld/06-layers.md) |
+| **LKI spill pool** | The store region (S/8 16-byte entries after an 8-byte header) that holds copies of the `chars` spill entries an LKI record names, so no store record points into `derived` ([D17](hld/00-decisions.md)). | a reference into the `chars` spill pool | [06](hld/06-layers.md) |
+| **physical field** | A slot field that belongs to the card and travels with it: `card`, `face`, `owner`, `origin`, `cmdr` ([D20](hld/00-decisions.md)). All others are **transient** and reset on a zone move. | | [01](hld/01-store-identity-zones.md) |
+| **origin** | The slot's physical u16: the outer game's slot a subgame card came from, 0xFFFF if none (CR 729.2, 729.5). | | [15](hld/15-everything-in.md) |
 | **capacity stall** | A game that hits a fixed limit (slots, LKI records, frames, mark buffer, spill); counted and visible to the gate, never silent. | a fork fallback | [01](hld/01-store-identity-zones.md) |
 | **LKI** | Last known information: an LKI record of an object as it last existed (CR 608.2h, 603.10), freed by reference count over its holders ([D17](hld/00-decisions.md)). | a snapshot of the store | [01](hld/01-store-identity-zones.md) |
 | **CeRecord** | A store record of a continuous effect from a resolving spell or ability (CR 611.2). | a `ce` entry | [06](hld/06-layers.md) |
@@ -129,14 +132,14 @@ flowchart LR
 | **APNAP order** | The seats from a starting seat in turn order, minus the left mask (CR 101.4). | | [13](hld/13-multiplayer.md) |
 | **left mask** | The u8 of seats that have left the game. | | [13](hld/13-multiplayer.md) |
 | **answering seat** | The seat that answers a decision; differs from the decision's seat while one player controls another (CR 723). | | [04](hld/04-control-stack.md) |
-| **commander marker** | A seat record's `cmd_card` id; a non-token object owned by that seat with that card is a commander in every zone (CR 903.3). | | [13](hld/13-multiplayer.md) |
+| **commander marker** | The slot's 2-bit physical `cmdr` field (none, commander 0, commander 1), set at setup from the seat's `cmd_card`; it travels through `ZoneMove` and `Shuffle` with the card, and a token or copy never has it (CR 903.3, [D20](hld/00-decisions.md)). | a seat's `cmd_card` id alone | [13](hld/13-multiplayer.md) |
 | **commander index** | 0 or 1: which of a seat's commanders; indexes the damage matrix and the tax. | | [13](hld/13-multiplayer.md) |
 
 ## Events and journal
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
-| **event** | One 16-byte mutation record of one kind ([catalogue](#event-kinds)). At most 64 kinds. | a trigger event (CR 603.2) | [03](hld/03-events-journal.md) |
+| **event** | One 16-byte mutation record of one kind ([catalogue](#event-kinds)). At most 128 kinds, a u8 ([D24](hld/00-decisions.md)). | a trigger event (CR 603.2) | [03](hld/03-events-journal.md) |
 | **event group** | The grouping of event kinds in the catalogue (zone, status, counter and so on). | family | [03](hld/03-events-journal.md) |
 | **`emit`** | Journals an event, writes its facets, sets dirty and bumps generations. Never probes, derives or suspends ([D4](hld/00-decisions.md)). Called only by `act`. | `act` | [03](hld/03-events-journal.md) |
 | **act** | The `gx-core` call every op uses to make an event happen: probe `repl_index`, run the `Replace` frame, `emit` the final events, observe triggers, then the combat check. | `emit` | [07](hld/07-replacement.md) |
@@ -148,13 +151,17 @@ flowchart LR
 | **cause** | The byte on a `ZoneMove` naming the action or rule that moved the object (`Destroy`, `Create`, `Cease`, `Meld`). | reason flag | [03](hld/03-events-journal.md) |
 | **face-change code** | The cause byte on `SetFace`: transform, convert, flip, meld, merge, unlock, day and night. | | [03](hld/03-events-journal.md) |
 | **MOVE** | The write-set of `ZoneMove`, shared by `Draw` and `PushSpell`. | | [03](hld/03-events-journal.md) |
-| **bucket key** | The event kind ordinal that selects a `trig_index` or `repl_index` bucket. A **kind mask** is a u64 set of them. | | [03](hld/03-events-journal.md) |
+| **bucket key** | The (kind, qualifier) pair that selects a `trig_index` or `repl_index` bucket ([D5](hld/00-decisions.md)). Kinds are a u8, ordinals 96 to 127 reserved ([D24](hld/00-decisions.md)); a **kind mask** is a u128 set of kinds. The qualifier is empty except for `ZoneMove`, where it is the zone-move class; an ability names it by `trig_qual`. | | [03](hld/03-events-journal.md) |
+| **zone-move class** | A `ZoneMove` event's qualifier, from its cause, from-zone and to-zone: `Enter`, `Die`, `LeaveExile`, `LeaveHand`, `LeaveLibrary`, `Cease`, `ToGraveyard`, `ToExile`, `ToHand`, `ToLibrary`, `ToStack`, `ToCommand`, `Other`. | a cause | [03](hld/03-events-journal.md) |
+| **qualifier row** | The program-table row an ability's `trig_qual` names: a zone-move class set, a cause mask, from- and to-zone masks. | | [02](hld/02-ir-program-filters.md) |
 | **random result** | The value a `Chance` event carries (a flip's bit, a roll, a pick) or the order a `Shuffle` carries. Replays feed them back instead of a seed. | chance value | [03](hld/03-events-journal.md) |
 | **ChanceSource** | The type parameter that supplies random results: `Rng` live, `Tape` scripted (replay, import, Forge and XMage replays), `Search` when determinising. | | [03](hld/03-events-journal.md) |
 | **payload staging** | The `Scratch` region holding an event's variable-length data (a shuffle's order) during a transition. | | [03](hld/03-events-journal.md) |
 | **journal** | The record of emitted events, a type parameter: `NoJournal`, `Undo`, `Full`. Frame events go in `Full` only. | the log | [03](hld/03-events-journal.md) |
 | **undo mark** | A position in the mark buffer that a rollback returns the store to; the one rollback mechanism ([D6](hld/00-decisions.md)). The only meaning of "mark". | undo log; a designation | [03](hld/03-events-journal.md) |
-| **mark buffer** | The fixed array in every journal mode holding the undo records since the oldest open undo mark. | | [03](hld/03-events-journal.md) |
+| **mark buffer** | The fixed store region in every journal mode holding the undo records (**`UndoRec`**: an 8-byte header and the prior bytes) since the oldest open undo mark. | | [03](hld/03-events-journal.md) |
+| **keep record** | A 16-byte final event of an irreversible mana ability, held in the mark buffer after an `UndoRec` of region `keep`; rollback re-emits it (CR 733.1: library moves, shuffles and library reveals; a hand reveal is reversible). | moving the mark | [03](hld/03-events-journal.md), [05](hld/05-cast-resolve.md) |
+| **reserved-for-deferred kind** | An event kind (ordinals 96 to 103: `StickerPut`, `StickerRemove`, `OwnerChange`, `SeatSetup`, `SubgameBegin`, `SubgameEnd`, `MarkerPass`, `MarkerDrop`) fixed now and emitted only once its group lands; 104 to 127 stay free. | | [03](hld/03-events-journal.md), [15](hld/15-everything-in.md) |
 
 ## Control
 
@@ -236,11 +243,12 @@ flowchart LR
 | **coverage mask** | The facets an engine's harness can export; hashes and certification compare only those. | | [12](hld/12-state-blob.md) |
 | **harness** | The `gx-oracle` process that runs one reference engine, loads and exports blobs, applies actions. | | [12](hld/12-state-blob.md) |
 | **replay** | A state blob plus the actions and random results after it. | a log | [12](hld/12-state-blob.md) |
+| **intent** | An engine-neutral record of what a seat does between two sync points (cast card X with these modes, targets and payment; this attacker map), in CIx and Oracle ordinals; each harness translates it into its engine's decisions ([D22](hld/00-decisions.md)). | an engine decision | [12](hld/12-state-blob.md) |
 | **reference engine** | gorge, Forge, XMage or phase.rs, at the pins in `tools/spike/pins.toml`. | | [12](hld/12-state-blob.md) |
 | **family** | Engines that share design lineage with gaussian (gorge). The only meaning of "family". | an event group; an SBA check | [12](hld/12-state-blob.md) |
 | **certified A** | gaussian's result equals that of at least two of Forge, XMage and phase.rs on covered facets; gorge counts only beside one of them. | | [12](hld/12-state-blob.md) |
 | **home** | Where gaussian implements a rule: a module from the [module map](hld/00-overview.md#module-map) plus a mechanism. | | [README](README.md) |
-| **mechanism** | One of `frame`, `op`, `event`, `view`, `filter`, `check`, `index`, `table`, `compile`, `front`, `decision`, `definition`, `deferred` (lands later, additively, through its plan in [15](hld/15-everything-in.md); D23). | | [README](README.md) |
+| **mechanism** | One of `frame`, `op`, `event`, `view`, `filter`, `check`, `index`, `table`, `compile`, `front`, `decision`, `definition`, `deferred` (lands later, additively, through its landing plan in [15](hld/15-everything-in.md#landing-plans), on capacity reserved now; D23, D24). | | [README](README.md) |
 | **check** | A predicate exec evaluates at a fixed point: a state-based action, a legality test, a restriction. | | [09](hld/09-sba.md) |
 | **index** | An entry in `trig_index` or `repl_index` that matches events cheaply. | | [08](hld/08-triggers.md) |
 | **scenario** | A test: a starting state, actions, expected results and the CR ids it proves. | | [README](README.md) |
@@ -260,7 +268,7 @@ flowchart LR
 
 ## Facet catalogue
 
-Every store facet, as named in the write-sets of [03](hld/03-events-journal.md): 41 of 64.
+Every store facet, as named in the write-sets of [03](hld/03-events-journal.md): 41 of 64 in use, and 5 reserved for deferred groups (46).
 
 | Facet | Holds | Owner |
 |---|---|---|
@@ -302,6 +310,11 @@ Every store facet, as named in the write-sets of [03](hld/03-events-journal.md):
 | `SEAT_STATUS` | in, left, lost, won per seat | [13](hld/13-multiplayer.md) |
 | `CMDR_DAMAGE` | the commander damage matrix | [13](hld/13-multiplayer.md) |
 | `GAME` | game over and restart | [04](hld/04-control-stack.md) |
+| `OWNER` | each slot's owner; the signature's owner byte reads it (reserved writer `OwnerChange`) | [01](hld/01-store-identity-zones.md), [15](hld/15-everything-in.md) |
+| `STICKERS` | the sticker pool (reserved) | [15](hld/15-everything-in.md) |
+| `TEAM` | the seat reserve's team, range and modifier bytes and the header's options (reserved) | [15](hld/15-everything-in.md) |
+| `MARKERS` | the header's turn markers and removal mask (reserved) | [15](hld/15-everything-in.md) |
+| `NEST` | the header's nest depth and the `Subgame` frame's result (reserved) | [15](hld/15-everything-in.md) |
 
 ## Chars fields
 
@@ -343,7 +356,7 @@ From the frame table in [04](hld/04-control-stack.md); sizes are there.
 
 ## Event kinds
 
-The catalogue in [03](hld/03-events-journal.md), by event group: 63 kinds and one reserved ordinal.
+The catalogue in [03](hld/03-events-journal.md), by event group: 63 kinds (0 to 62), 63 to 95 free, 96 to 103 reserved for deferred groups, 104 to 127 free.
 
 | Event group | Kinds |
 |---|---|
@@ -362,6 +375,7 @@ The catalogue in [03](hld/03-events-journal.md), by event group: 63 kinds and on
 | random | `Chance` |
 | game | `SeatLeaves`, `GameOver`, `Restart` |
 | history | `Tally`, `Act` |
+| deferred (reserved, 96 to 103) | `StickerPut`, `StickerRemove`, `OwnerChange`, `SeatSetup`, `SubgameBegin`, `SubgameEnd`, `MarkerPass`, `MarkerDrop` |
 
 `ZoneMove` causes: `Effect`, `Destroy`, `Sacrifice`, `Exile`, `Discard`,
 `Mill`, `Counter`, `Resolve`, `Play`, `Cost`, `Sba`, `Leave`, `Create`,
@@ -396,6 +410,9 @@ left column is wrong.
 | `DAY_NIGHT`, `SPEED`, `COMMANDER`, `PROTECTOR` | `DESIGNATION` |
 | `STATUS` | `TAPPED`, `PHASING`, `FACE_DOWN` |
 | `TARGETS` | `STACK` |
+| mark record, undo mark record | `UndoRec` (the undo mark itself is the 4-byte position) |
+| out-of-scope (mechanism) | `deferred` |
+| moving the mark past a mana ability | rollback re-emits the keep records |
 | `OWNER` | `CHARS_BASE` (owner is fixed with card identity) |
 | `CMD_DAMAGE` | `CMDR_DAMAGE` |
 | `CMD_CASTS` | `CAST_TALLY` |

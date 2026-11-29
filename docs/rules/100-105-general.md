@@ -56,7 +56,9 @@ No allocation.
 | 100.2-100.2d | Decks: constructed, limited, Commander, supplementary | `gx-core::control::game` takes decks from the host; legality is the host's | `frame` | follows: deck supplied by host |
 | 100.3 | Coins and dice | `gx-state::rng` | `op` | follows: seeded rng |
 | 100.4-100.4d | Sideboards | `gx-prog::table` sideboard list per seat | `table` | follows |
-| 100.5-100.7 | Deck size, tournaments, casual-only cards | `gx-prog::format` deck checks; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
+| 100.5 | Deck size | `gx-prog::format` deck checks; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
+| 100.6-100.6b | Tournament rules, matches, finding events | none: tournament procedure outside the game, no game effect | `definition` | n/a |
+| 100.7 | Casual-only cards | `gx-prog::format` deck checks; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 101 | Group title | none | `definition` | none |
 | 101.1 | Card text overrides the rules it contradicts | `gx-compile::routine` (the card's routine replaces the rule's default step) | `compile` | unknown: general principle |
 | 101.2 | "Can't" beats "can" | `gx-core::legal` restriction checks run after permissions | `check` | follows |

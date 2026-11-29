@@ -125,7 +125,7 @@ flowchart TB
 Hot regions come first in each buffer, in the order exec and derive touch them;
 cold regions (LKI, `ce` records, pending, pools, history, mark buffer) follow.
 Every size is in the byte ledger of [01](01-store-identity-zones.md#byte-ledger)
-(store 63,276 B, `derived` 73,866 B at four seats).
+(store 62,380 B, `derived` 78,058 B at four seats; ledger in [01](01-store-identity-zones.md)).
 
 Rules for hot regions:
 
