@@ -178,7 +178,7 @@ Each kind has one write-set, declared beside it in `const WRITES: [FacetSet; 128
 **MOVE** names the full write-set of `ZoneMove`, which this table owns:
 `ZONE`, `INCARNATION`, `ORDER`, `LKI`, `TIMESTAMP`, `CONTROLLER`, `CONTROL_SINCE`, `KNOWN`,
 `TAPPED`, `PHASING`, `FACE_DOWN`, `CHARS_BASE`, `COUNTERS`, `DAMAGE`,
-`DEATHTOUCHED`, `ATTACH`, `DESIGNATION`, `COMBAT`, `STACK`, `CE`, `PILE`.
+`DEATHTOUCHED`, `ATTACH`, `DESIGNATION`, `COMBAT`, `STACK`, `CE`, `PILE`, `CONTROL` (the set tail's stale-slot sweep writes frame bytes; 02 "Set registers").
 The slot reset (CR 400.7, 110.5b, 122.2, 506.4) writes all of them; `CE` is
 the carry of 400.7a to 400.7d, `CONTROL_SINCE` restarts summoning sickness
 (CR 302.6), and `COMBAT` is the removal from combat, so a zone move needs no
@@ -191,7 +191,7 @@ regeneration.
 |---:|---|---|---|---|---|
 | 0 | zone | `ZoneMove` | a obj (with cause `Create`: slot in the low 16 bits, `base` card in the high 16), b with cause `Create`: card (bits 0 to 15), face (16 to 23), owner (24 to 31), c to zone and position, cause, flags with cause `Create`: token 1, copy 2 (D20) | MOVE | destroy (701.8), sacrifice (701.21), exile (701.13), discard (701.9), mill (701.17), counter (701.6), return, put onto the battlefield; `Destroy`, `Discard`, `Sacrifice`, `CeaseToExist` |
 | 1 | zone | `Draw` | seat, a obj (none when the library is empty) | MOVE, `DRAW_TALLY`, `SEAT_STATUS` | draw (121); from an empty library it moves nothing and sets the seat's drew-from-empty flag (704.5b) |
-| 2 | zone | `Shuffle` | seat, c payload offset of the new order, flags source | `ORDER`, `KNOWN`, `CHARS_BASE`, `INCARNATION`, `RNG` | shuffle (701.24); `Shuffled` |
+| 2 | zone | `Shuffle` | seat, c payload offset of the new order, flags source | `ORDER`, `KNOWN`, `CHARS_BASE`, `INCARNATION`, `RNG`, `CONTROL` | shuffle (701.24); `Shuffled` |
 | 3 | zone | `LibraryOrder` | seat, c payload offset of the chosen order | `ORDER`, `KNOWN` | scry (701.22), surveil (701.25) order part |
 | 4 | zone | `Reveal` | a obj or zone, b seat mask | `KNOWN` | reveal (701.20) |
 | 5 | zone | `LookAt` | a obj or zone, b seat mask | `KNOWN` | look at |
@@ -219,8 +219,8 @@ regeneration.
 | 27 | mana | `SpendMana` | seat, c mana word | `POOL` | pay mana (601.2h) |
 | 28 | mana | `EmptyPool` | seat | `POOL` | 500.4 |
 | 29 | stack | `PushSpell` | a obj, b routine, seat controller (none for the owner) | MOVE | cast (601.2a); copy of a spell (707.10) |
-| 30 | stack | `PushAbility` | seat controller, a new obj (a free slot), b source, c ability ordinal | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `TIMESTAMP`, `ACT_LOG`, `KNOWN`, `CONTROLLER` | activate (602), trigger put (603.3) |
-| 31 | stack | `PopStack` | a ability obj, cause `Resolve` or `Counter` | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `PENDING`, `KNOWN`, `CONTROLLER`, `TIMESTAMP` | an ability leaves the stack; a spell leaves by `ZoneMove` |
+| 30 | stack | `PushAbility` | seat controller, a new obj (a free slot), b source, c ability ordinal | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `TIMESTAMP`, `ACT_LOG`, `KNOWN`, `CONTROLLER`, `CONTROL` | activate (602), trigger put (603.3) |
+| 31 | stack | `PopStack` | a ability obj, cause `Resolve` or `Counter` | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `PENDING`, `KNOWN`, `CONTROLLER`, `TIMESTAMP`, `CONTROL` | an ability leaves the stack; a spell leaves by `ZoneMove` |
 | 32 | stack | `CastCommitted` | a obj, cause cast zone | `CAST_TALLY` | 601.2i, 602.2b; commander tax count (903.8); `CommanderCast`, `BecameTarget` |
 | 33 | choice | `ChoiceMade` | a the chosen action code (the fold ignores it), b the 4-byte word written, c its frame-byte offset (the register; for a choice with no register, the posing frame's header bytes 4 to 8, so b keeps that frame's pc and below); clears the pending flag | `CONTROL` | vote (701.38), choose |
 | 34 | choice | `SetDecision` | a seat, answerer, decision kind, decision flags (one byte each), b posing frame offset (low 16) and action count (high 16); sets the pending flag | `CONTROL` | the decision `step()` returns ([04](04-control-stack.md)) |
@@ -241,9 +241,9 @@ regeneration.
 | 49 | effect | `CeEnd` | c ce record | `CE` | 611.2b, 514.2, 800.4a; `EndEffect` |
 | 50 | effect | `ShieldUse` | c shield record, b amount used | `SHIELDS` | 615.7; lowers a prevention shield's remaining amount, and a used-up shield ends; replaces 07's `CeEnd` plus `CeAdd` stopgap |
 | 51 | effect | `DelayedAdd` | c delayed record | `DELAYED` | 603.7 |
-| 52 | effect | `DelayedEnd` | c delayed record | `DELAYED` | 603.7c |
-| 53 | effect | `TriggerPend` | c pending record | `PENDING` | 603.2 |
-| 54 | effect | `TriggerPut` | c pending record, cause put or drop | `PENDING` | 603.3; drop is 800.4d and 725.1a (ending the turn removes pending triggers) |
+| 52 | effect | `DelayedEnd` | c delayed record | `DELAYED`, `LKI` | 603.7c |
+| 53 | effect | `TriggerPend` | c pending record | `PENDING`, `LKI` | 603.2 |
+| 54 | effect | `TriggerPut` | c pending record, cause put or drop | `PENDING`, `LKI` | 603.3; drop is 800.4d and 725.1a (ending the turn removes pending triggers) |
 | 55 | effect | `LinkSet` | a source, c linked-ability record | `LINK` | 607 |
 | 56 | effect | `LinkClear` | c linked-ability record | `LINK` | 607 |
 | 57 | random | `Chance` | a bound, b value (0 to bound - 1; die natural result = value + 1), cause purpose: coin, die, pick, planar, seating, reroll; flags source | `RNG` | flip a coin (705), roll a die (706), random choice; `CoinFlipped`, `DieRolled`, `DieRerolled`, `RandomChosen` |

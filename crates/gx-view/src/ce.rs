@@ -189,6 +189,11 @@ pub fn entries<'v>(v: &'v View<'_>) -> impl Iterator<Item = CeEntry> + 'v {
 }
 
 /// Whether the entry set changed since `chars` last consumed it.
+/// Whether the `CHANGED` flag is set, without clearing it.
+pub(crate) fn changed(orders: &[u8]) -> bool {
+    u16_at(orders, head::FLAGS) & head::CHANGED != 0
+}
+
 pub(crate) fn take_changed(orders: &mut [u8]) -> bool {
     let f = u16_at(orders, head::FLAGS);
     set_u16(orders, head::FLAGS, f & !head::CHANGED);

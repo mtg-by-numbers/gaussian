@@ -1,0 +1,25 @@
+# F4 (fixing agent w5-fixc): noncombat damage to a seat from a source that
+# has left the battlefield is still dealt (CR 120.3, 608.2h: the source's
+# last known information is used).
+scenario damage-from-a-departed-source
+cites 120.3a 608.2h
+source cr-rule 120.3a
+seats 2
+format duel
+tag waiting damage
+def "Filler Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Filler Bear" as @src
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @src graveyard
+p1 op DEAL_DAMAGE @src p2 3
+
+[expect]
+life p2 17
+events DamageDealt 1

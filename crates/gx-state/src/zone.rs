@@ -669,9 +669,9 @@ impl Parts<'_> {
 /// The position code of [`Pos::Bottom`] in a packed destination.
 pub const POS_BOTTOM: u16 = 0xFFFF;
 
-/// A `ZoneMove` row's `c`: the destination zone in the low byte and the
-/// position in the high 16 bits (top 0, `FromTop(k)` k, bottom 0xFFFF; 03,
-/// `ZoneMove` "c to zone and position").
+/// A `ZoneMove` row's 24-bit `c`: the destination zone in bits 0 to 7 and
+/// the position in bits 8 to 23, the high 16 of the 24 (top 0, `FromTop(k)`
+/// k, bottom 0xFFFF; 03, `ZoneMove` "c to zone and position"; F27).
 pub const fn pack_dest(to: u8, pos: Pos) -> u32 {
     let p = match pos {
         Pos::Top => 0,

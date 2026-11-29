@@ -104,11 +104,16 @@ impl<B: MarkOps> Regions<'_, B> {
         if victim >= n {
             return Ok((ObjRef::NONE, Touched::default()));
         }
+        // Only combat damage counts toward 903.10a (`flags` bit 0, combat).
+        // Any other occurrence reads nothing of its source, which may have
+        // left (CR 608.2h, 120.3; F4): its row is all triggers need.
+        if ev.c() == 0 || ev.flags() & DEALT_COMBAT == 0 {
+            return Ok((ObjRef::NONE, Touched::default()));
+        }
         let si = self.live(ev.a)?;
         let src = self.slots.get(si).ok_or(EmitError::BadOperand(k))?;
         let (cmdr, owner) = (src.cmdr & 3, src.owner() as usize);
-        // Only combat damage counts toward 903.10a (`flags` bit 0, combat).
-        if cmdr == 0 || ev.c() == 0 || ev.flags() & DEALT_COMBAT == 0 {
+        if cmdr == 0 {
             return Ok((ObjRef::NONE, Touched::default()));
         }
         if owner >= n {

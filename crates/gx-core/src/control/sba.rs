@@ -209,7 +209,11 @@ fn pending<G: EmitStore>(g: &mut G, f: FrameRef) -> Pending {
 }
 
 /// A legend group's (name, controller) key (09-legend-group).
-type LegendKey = (u16, u8);
+type LegendKey = (u32, u8);
+
+/// Decided groups `open_legend` remembers in one pass; past this it falls
+/// back to a scan per candidate.
+const KEPT: usize = 32;
 
 /// The open legend group (CR 704.5j): the first, in APNAP order from the
 /// active seat and then by slot, whose members are all still pending (a
@@ -231,13 +235,33 @@ fn open_legend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let facts = cx.g.facts();
     let v = cx.d.view();
     let key = |si: usize| sba_cand::legend_key(&facts, &v, si);
+    // A group is decided when a member is no longer pending (the kept one):
+    // collect those keys once, so the walk is O(S), not S squared (W4B-7
+    // item 7).
+    let s = facts.slots.len();
+    let (mut kept, mut nk, mut overflow) = ([(0u32, 0u8); KEPT], 0usize, false);
+    for k in (0..s).filter(|&y| !has(set, y)).filter_map(key) {
+        match kept.get_mut(nk) {
+            Some(x) => {
+                *x = k;
+                nk += 1;
+            }
+            None => overflow = true,
+        }
+    }
+    let decided = |k: LegendKey| {
+        if overflow {
+            (0..s).any(|y| !has(set, y) && key(y) == Some(k))
+        } else {
+            kept.get(..nk).is_some_and(|x| x.contains(&k))
+        }
+    };
     for seat in super::priority::apnap(facts.active, live, n) {
-        for si in 0..facts.slots.len() {
-            let Some(k) = key(si).filter(|k| k.1 == seat && has(set, si)) else {
+        for si in (0..s).filter(|&si| has(set, si)) {
+            let Some(k) = key(si).filter(|k| k.1 == seat) else {
                 continue;
             };
-            let undecided = (0..facts.slots.len()).all(|y| key(y) != Some(k) || has(set, y));
-            if undecided {
+            if !decided(k) {
                 return Ok(Some((seat, k)));
             }
         }
@@ -331,8 +355,9 @@ fn stage_rows<G: EmitStore>(g: &mut G, p: &Pending, out: &mut [Event]) -> Result
             }
             .to_u32();
             if c == obj::COUNTERS {
-                let k = sba_cand::counters_of(s, counter::PLUS_ONE)
-                    .min(sba_cand::counters_of(s, counter::MINUS_ONE));
+                let k = sba_cand::counters_in(r.counter_spill, s, counter::PLUS_ONE).min(
+                    sba_cand::counters_in(r.counter_spill, s, counter::MINUS_ONE),
+                );
                 for id in [counter::PLUS_ONE, counter::MINUS_ONE] {
                     push(
                         Event::new(K::RemoveCounters, 0)

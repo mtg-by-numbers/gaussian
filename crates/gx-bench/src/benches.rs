@@ -72,7 +72,7 @@ pub fn trigger_wipe(n: u64) -> Result<Run, Error> {
 }
 
 /// `trigger_wipe4`: the sizing case, four watchers per seat (36 x N
-/// triggers). Today it stalls: `CapacityExceeded { Record }` in phase 2.
+/// triggers) over 40 shared LKI rows (D17).
 pub fn trigger_wipe4(n: u64) -> Result<Run, Error> {
     wipe(n, WATCHERS)
 }

@@ -284,8 +284,16 @@ fn sba_simultaneous_actions_share_one_batch() {
     }
     assert!(w.zone(walker) != zone::battlefield(n4::N), "704.5i");
     let s = &w.g.slots[kept.slot as usize];
-    assert_eq!(sba_cand::counters_of(s, counter::PLUS_ONE), 1, "704.5q");
-    assert_eq!(sba_cand::counters_of(s, counter::MINUS_ONE), 0, "704.5q");
+    assert_eq!(
+        sba_cand::counters_in(&w.g.counter_spill, s, counter::PLUS_ONE),
+        1,
+        "704.5q"
+    );
+    assert_eq!(
+        sba_cand::counters_in(&w.g.counter_spill, s, counter::MINUS_ONE),
+        0,
+        "704.5q"
+    );
     let left = w.g.regions().seat_fields[4];
     assert_eq!(left & 1 << 3, 1 << 3, "704.5a");
     // One batch: the first pass's moves, removals and the seat loss.

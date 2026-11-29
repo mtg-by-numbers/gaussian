@@ -393,6 +393,8 @@ struct Touched {
     slot: Option<u16>,
     seats: u16,
     library: Option<u8>,
+    /// The set tail's sweep ran: `CONTROL` was written (02 "Set registers").
+    swept: bool,
 }
 
 /// A validated zone move.
@@ -474,9 +476,9 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             return self.fold_kind(kind, ev, payload);
         }
         self.sweep_save(swept, ev)?;
-        let r = self.fold_kind(kind, ev, payload)?;
-        self.sweep_put(swept, ev);
-        Ok(r)
+        let (o, mut t) = self.fold_kind(kind, ev, payload)?;
+        t.swept = self.sweep_put(swept, ev);
+        Ok((o, t))
     }
 
     fn fold_kind(
@@ -598,6 +600,14 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
 
 // ---------------------------------------------------------------- emit
 
+/// The kinds whose `CONTROL` write is the set sweep's alone.
+const SWEEP_FREE_CONTROL: u128 = K::ZoneMove.mask()
+    | K::Draw.mask()
+    | K::Shuffle.mask()
+    | K::PushSpell.mask()
+    | K::PushAbility.mask()
+    | K::PopStack.mask();
+
 /// Emits one event (03 "Algorithms", D4): journals the prior bytes of the
 /// fields it writes while a mark is open, folds it into the store, bumps the
 /// generation of every facet in `WRITES[kind]` and sets them dirty on the
@@ -622,6 +632,14 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             r.mb.truncate_to(head);
             return Err(e);
         }
+    };
+    // `CONTROL` is in a bumping kind's write-set for the set sweep only
+    // (02 "Set registers"): with no sweep it is not written, so neither its
+    // generation (the decision tag) nor its dirty bits move.
+    let w = if t.swept || SWEEP_FREE_CONTROL & kind.mask() == 0 {
+        w
+    } else {
+        w & !facet::CONTROL
     };
     let mut dr = d.regions();
     dr.bump(w);

@@ -36,7 +36,7 @@ pub use crate::ce::part::{NoProgram, Program};
 use gx_state::event::facet::FacetSet;
 use gx_state::event::{DerivedRegions, emit::VIEWS};
 use gx_state::store::ObjRef;
-use gx_state::store::d01_store_identity_zones::{Seat, Slot};
+use gx_state::store::d01_store_identity_zones::{CounterCell, Seat, Slot};
 use gx_state::store::d06_layers::{CeRecord, ChEntry};
 use gx_state::store::d07_replacement::Shield;
 use gx_state::zone::ZoneHeader;
@@ -275,6 +275,8 @@ pub struct Facts<'a> {
     pub delayed: &'a [gx_state::store::d08_triggers::Delayed],
     /// The delayed free mask (set = free).
     pub delayed_free: &'a [u32],
+    /// The counter spill pool (01): kinds past a slot's three inline cells.
+    pub counter_spill: &'a [CounterCell],
 }
 
 impl Facts<'_> {
@@ -446,6 +448,7 @@ macro_rules! layout {
                     shields_free: &self.shields_free,
                     delayed: &self.delayed,
                     delayed_free: &self.delayed_free,
+                    counter_spill: &self.counter_spill,
                 }
             }
         }

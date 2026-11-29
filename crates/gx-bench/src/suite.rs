@@ -75,7 +75,7 @@ macro_rules! rows {
             Bench { name: "transition", seats: $seats, per: 1, unit: "apply + step to the next decision, all seats pass", run: $m::transition, waiting: "" },
             Bench { name: "cast_resolve", seats: $seats, per: 1, unit: "cast with a target, all pass, resolved (incl. one restore copy)", run: $m::cast_resolve, waiting: "" },
             Bench { name: "trigger_wipe", seats: $seats, per: 1, unit: "10 creatures per seat destroyed in one batch, 1 watcher per seat (9 triggers per seat), all placed APNAP (incl. one restore copy)", run: $m::trigger_wipe, waiting: "" },
-            Bench { name: "trigger_wipe4", seats: $seats, per: 1, unit: "the same wipe with 4 watchers per seat (36 triggers per seat)", run: $m::trigger_wipe4, waiting: "phase 2 stalls: CapacityExceeded { Record } (LKI rows, LKI_ROWS = 3S/20)" },
+            Bench { name: "trigger_wipe4", seats: $seats, per: 1, unit: "the same wipe with 4 watchers per seat (36 triggers per seat)", run: $m::trigger_wipe4, waiting: "" },
             Bench { name: "replace_choice", seats: $seats, per: 1, unit: "a draw meeting two replacements and a choice", run: $m::replace_choice, waiting: "" },
             Bench { name: "fork", seats: $seats, per: 1, unit: "copy store + derived to a second buffer", run: $m::fork, waiting: "" },
             Bench { name: "search_mark", seats: $seats, per: 1, unit: "action tried: mark, apply to the next decision, rollback", run: $m::search_mark, waiting: "" },

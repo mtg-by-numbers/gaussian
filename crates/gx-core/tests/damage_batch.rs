@@ -18,7 +18,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::derive::PullCx;
 use gx_view::repl_index::stub;
-use gx_view::sba_cand::{counter, counters_of};
+use gx_view::sba_cand::{counter, counters_in};
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -253,7 +253,13 @@ fn damage_to_a_planeswalker_removes_loyalty() {
     );
     t.run("DEAL_DAMAGE r0, r1, #3\nRET", &[src.to_u32(), pw.to_u32()]);
     let s = &t.g.slots[pw.slot as usize];
-    assert_eq!((counters_of(s, counter::LOYALTY), s.damage), (1, 0));
+    assert_eq!(
+        (
+            counters_in(&t.g.counter_spill, s, counter::LOYALTY),
+            s.damage
+        ),
+        (1, 0)
+    );
     assert_eq!(t.log.rows[0].event_kind(), Some(K::DamageDealt));
     assert_eq!(t.log.rows[1].event_kind(), Some(K::RemoveCounters));
     assert_eq!(t.log.rows[0].batch, t.log.rows[1].batch);

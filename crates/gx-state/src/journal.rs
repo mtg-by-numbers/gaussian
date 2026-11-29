@@ -549,11 +549,14 @@ impl<const LEN: usize> MarkBuffer<LEN> {
             });
         }
         let at = self.reserve(UndoRec::SIZE + KEEP_BYTES * events.len())?;
+        // The owner: the newest open mark (F5). `target` and `offset` hold
+        // its handle, low half first.
+        let owner = self.newest().map_or(0, |m| m.0);
         let h = UndoRec {
             region: region::KEEP,
             len: events.len() as u8,
-            target: 0,
-            offset: 0,
+            target: owner as u16,
+            offset: (owner >> 16) as u16,
             event,
         };
         self.write_header(at, &h);
@@ -669,6 +672,102 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         Ok(i)
     }
 
+    /// The live keep events and kept order words between `start` and `end`
+    /// for a rollback to mark `i` ([`Self::keep_live`]); a malformed record fails.
+    fn count_keeps(&self, i: usize, start: usize, end: usize) -> Result<(usize, usize), MarkError> {
+        let (mut at, mut nkeep, mut nwords, mut live) = (start, 0usize, 0usize, false);
+        while at < end {
+            let size = self
+                .record_size(at, end)
+                .ok_or(MarkError::Corrupt(at as u32))?;
+            let hd = self.read_header(at);
+            if hd.region == region::KEEP {
+                live = self.keep_live(&hd, i);
+                nkeep += if live { hd.len as usize } else { 0 };
+            }
+            if hd.region == region::KEEP_DATA && live {
+                nwords += hd.len as usize / 2;
+            }
+            at += size;
+        }
+        Ok((nkeep, nwords))
+    }
+
+    /// Copies the live keep events, oldest first, to `keeps` and their kept
+    /// orders to `words` ([`Self::count_keeps`] sized both).
+    fn copy_keeps(
+        &self,
+        i: usize,
+        start: usize,
+        end: usize,
+        keeps: &mut [Event],
+        words: &mut [u16],
+    ) -> Result<(), MarkError> {
+        let (mut at, mut k, mut base, mut w) = (start, 0usize, 0usize, 0usize);
+        let mut live = false;
+        while at < end {
+            let size = self
+                .record_size(at, end)
+                .ok_or(MarkError::Corrupt(at as u32))?;
+            let hd = self.read_header(at);
+            if hd.region == region::KEEP {
+                live = self.keep_live(&hd, i);
+            }
+            if !live {
+                at += size;
+                continue;
+            }
+            if hd.region == region::KEEP_DATA {
+                let e = base + hd.target as usize;
+                if hd.offset == 0
+                    && e < k
+                    && let Some(x) = keeps.get_mut(e)
+                {
+                    *x = x.with_c(w as u32);
+                }
+                let body = self.rec().get(at + UndoRec::SIZE..).unwrap_or(&[]);
+                for pair in body.as_chunks::<2>().0.iter().take(hd.len as usize / 2) {
+                    if let Some(x) = words.get_mut(w) {
+                        *x = u16::from_le_bytes(*pair);
+                    }
+                    w += 1;
+                }
+            }
+            if hd.region == region::KEEP {
+                base = k;
+                let body = self.rec().get(at + UndoRec::SIZE..).unwrap_or(&[]);
+                for row in body
+                    .as_chunks::<KEEP_BYTES>()
+                    .0
+                    .iter()
+                    .take(hd.len as usize)
+                {
+                    if let Some(x) = keeps.get_mut(k) {
+                        *x = kept_row(row);
+                    }
+                    k += 1;
+                }
+            }
+            at += size;
+        }
+        Ok(())
+    }
+
+    /// Whether keep record `hd` comes back from a rollback to mark `i`: its
+    /// owner (the mark newest when it was pushed) is mark `i` or a newer
+    /// open one. A closed mark's keeps were committed with it, so an
+    /// enclosing mark rolls back to exactly its own start (D6, F5).
+    fn keep_live(&self, hd: &UndoRec, i: usize) -> bool {
+        let owner = u32::from(hd.target) | u32::from(hd.offset) << 16;
+        let open = self.open_marks().min(MAX_MARKS);
+        self.marks
+            .iter()
+            .enumerate()
+            .take(open)
+            .skip(i)
+            .any(|(j, m)| MarkHandle::new(j, m.buffer_at).0 == owner)
+    }
+
     /// Zeroes records from `from` to the head and sets the head to `from`.
     fn truncate(&mut self, from: usize) {
         let head = self.head();
@@ -677,7 +776,8 @@ impl<const LEN: usize> MarkBuffer<LEN> {
     }
 
     /// Closes the newest mark (`CastCommitted`): its records stay while an
-    /// older mark is open, and are dropped when none is.
+    /// older mark is open, and are dropped when none is. Its keep records
+    /// stay as bytes but no rollback re-emits them ([`Self::rollback_kept`]).
     pub fn close(&mut self, h: MarkHandle) -> Result<(), MarkError> {
         let i = self.resolve(h)?;
         if i + 1 != self.open_marks() {
@@ -723,20 +823,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         let end = self.head();
 
         // Validate and count keep events.
-        let (mut at, mut nkeep, mut nwords) = (start, 0usize, 0usize);
-        while at < end {
-            let size = self
-                .record_size(at, end)
-                .ok_or(MarkError::Corrupt(at as u32))?;
-            let hd = self.read_header(at);
-            if hd.region == region::KEEP {
-                nkeep += hd.len as usize;
-            }
-            if hd.region == region::KEEP_DATA {
-                nwords += hd.len as usize / 2;
-            }
-            at += size;
-        }
+        let (nkeep, nwords) = self.count_keeps(i, start, end)?;
         if nwords > words.len() {
             let ce = CapacityExceeded {
                 what: Capacity::KeepOut,
@@ -782,35 +869,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         }
 
         // Keep events, oldest first.
-        let (mut at, mut k, mut base, mut w) = (start, 0usize, 0usize, 0usize);
-        while at < end {
-            let size = self
-                .record_size(at, end)
-                .ok_or(MarkError::Corrupt(at as u32))?;
-            let hd = self.read_header(at);
-            if hd.region == region::KEEP_DATA {
-                let e = base + hd.target as usize;
-                if hd.offset == 0 && e < k {
-                    keeps[e] = keeps[e].with_c(w as u32);
-                }
-                for j in 0..hd.len as usize / 2 {
-                    let p = at + UndoRec::SIZE + 2 * j;
-                    words[w] = u16::from_le_bytes([self.rec()[p], self.rec()[p + 1]]);
-                    w += 1;
-                }
-            }
-            if hd.region == region::KEEP {
-                base = k;
-                for j in 0..hd.len as usize {
-                    let p = at + UndoRec::SIZE + j * KEEP_BYTES;
-                    let mut row = [0u8; KEEP_BYTES];
-                    row.copy_from_slice(&self.rec()[p..p + KEEP_BYTES]);
-                    keeps[k] = kept_row(&row);
-                    k += 1;
-                }
-            }
-            at += size;
-        }
+        self.copy_keeps(i, start, end, keeps, words)?;
 
         let state = MarkState::of(&self.marks[i]);
         self.truncate(start);

@@ -187,10 +187,9 @@ fn each_fold_writes_only_its_write_set() {
     assert_eq!(g.zone_slots(zone::graveyard(0)), &[creature]);
     assert_eq!(armed.disarm(), 0);
     let dv = d.regions_dirty(creature as usize);
-    assert_eq!(
-        dv & WRITES[EventKind::ZoneMove as usize],
-        WRITES[EventKind::ZoneMove as usize]
-    );
+    // `CONTROL` is the set sweep's, written only under a `Resolve` set tail.
+    let w = WRITES[EventKind::ZoneMove as usize] & !facet::CONTROL;
+    assert_eq!(dv & WRITES[EventKind::ZoneMove as usize], w);
 }
 
 trait DirtyOf {

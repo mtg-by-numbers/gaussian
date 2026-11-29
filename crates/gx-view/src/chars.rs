@@ -594,11 +594,19 @@ fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> bool {
         };
         ce::entries(&v).any(|e| {
             let src = e.src as u16 as usize;
-            let removes = r
-                .prog
-                .part(e.routine, e.part)
-                .is_some_and(|p| p.op == Op::RemoveAll);
+            let op = r.prog.part(e.routine, e.part).map(|p| p.op);
+            let removes = op == Some(Op::RemoveAll);
+            // A layer-2 control change moves its members between
+            // controllers, which every "you control" filter reads: a dirty
+            // source or affected object widens R to every slot (F18).
+            let scope = e.scope as u16 as usize;
+            let control = op == Some(Op::Control)
+                && (r.parts.dr.dirty_slot(src) & SLOT_INPUTS != 0
+                    || (e.scope != ce_scope::NONE
+                        && scope < s
+                        && r.parts.dr.dirty_slot(scope) & SLOT_INPUTS != 0));
             removes
+                || control
                 || e.flags & flag::FULL_WALK != 0
                 || (reach(&e) && r.parts.dr.dirty_slot(src) & SLOT_INPUTS != 0)
         })
@@ -634,7 +642,9 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     if unbuilt {
         return Err(DeriveError::NotBuilt(ID));
     }
-    let changed = ce::take_changed(r.parts.ce_orders);
+    // `CHANGED` is cleared only once the walk succeeds, so a failed walk
+    // retries in full (F18).
+    let changed = ce::changed(r.parts.ce_orders);
     let full = r.full || changed;
     seed(r, full);
     let s = r.parts.dr.s;
@@ -642,6 +652,9 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let count = seed_walk(r, n_entries, words);
     r.work.started.fill(0);
     walk_layers(r, n_entries, words)?;
+    if changed {
+        ce::take_changed(r.parts.ce_orders);
+    }
     for k in 0..words {
         let word = r.work.sets.get(k).copied().unwrap_or(0);
         for si in derive::members(&[word]).map(|b| 32 * k + b) {
@@ -704,6 +717,33 @@ fn walk_layers(
                 w.apply_entry(&e)?;
             }
         }
+        if l == layer::L7C {
+            w.counter_pt();
+        }
     }
     Ok(())
+}
+
+impl Walk<'_, '_> {
+    /// Layer 7c's counters (CR 613.4c, 122.1a; F16): each +1/+1 counter
+    /// adds 1 to power and toughness and each -1/-1 counter subtracts 1,
+    /// for every member of R, before 7d switches.
+    fn counter_pt(&mut self) {
+        use crate::sba_cand::{counter, counters_of};
+        let set = self.sets.get(..self.words).unwrap_or(&[]);
+        for si in derive::members(set) {
+            let (Some(s), Some(x)) = (self.f.slots.get(si), self.walk.get_mut(si)) else {
+                continue;
+            };
+            let d = i64::from(counters_of(self.f, s, counter::PLUS_ONE))
+                - i64::from(counters_of(self.f, s, counter::MINUS_ONE));
+            if d == 0 {
+                continue;
+            }
+            let add =
+                |v: i16| (i64::from(v) + d).clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16;
+            x.power = add(x.power);
+            x.toughness = add(x.toughness);
+        }
+    }
 }
