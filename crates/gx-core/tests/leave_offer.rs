@@ -5,12 +5,17 @@
 
 gx_alloc::install!();
 
+use std::sync::LazyLock;
+
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng, apply, frame_at, step,
 };
-use gx_core::legal::{self, class, code};
-use gx_prog::spell::{GENERIC, Spell, Timing};
+use gx_core::legal::{self, arg_of, class, class_of, code};
+use gx_prog::filter::Filter;
+use gx_prog::op::assemble;
+use gx_prog::op::d02_ir_program_filters::Op as Instr;
+use gx_prog::spell::{Ability, GENERIC, Leg, Spell, Target, Timing, Trigger, leg, mana_bit, this};
 use gx_state::event::{EmitStore, Event, EventKind as K, designation, emit, mana};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;
@@ -30,8 +35,34 @@ const XCARD: u16 = 302;
 /// A legendary 2/2 (CR 704.5j).
 const LEGEND: u16 = 303;
 
-/// Every card: a 2/2 creature, and an instant-speed spell costing `{2}`.
-struct Book;
+/// A creature with `{0}`: target creature: nothing (CR 602.2b).
+const ZAPPER: u16 = 310;
+/// A creature with "sacrifice a permanent: nothing" (CR 602.2b, 701.21a).
+const SACKER: u16 = 311;
+/// A cost-free "draw a card" marked as a mana ability (CR 605.3b): no stack.
+const FONT: u16 = 312;
+/// "Whenever a creature dies, target creature": nothing (CR 603.3d).
+const WATCHER: u16 = 313;
+const ZAP_R: u16 = 20;
+const SACK_R: u16 = 21;
+const FONT_R: u16 = 22;
+const WATCH_R: u16 = 23;
+/// `TriggerOrder`'s pc at target 0 (control/trigger/targets.rs `BASE`).
+const TARGET_PC: u16 = 0x100;
+const CREATURE: u16 = 1 << 3;
+const ONE_CREATURE: [Target; 1] = [Target::plain(1 << 2, CREATURE, false)];
+const SACK_LEGS: [Leg; 1] = [Leg {
+    kind: leg::SACRIFICE,
+    n: 1,
+    filter: Filter::ANY,
+}];
+
+/// Every card: a 2/2 creature, and an instant-speed spell costing `{2}`;
+/// four of them also carry one ability.
+struct Book {
+    font: [Instr; 3],
+    ret: [Instr; 2],
+}
 
 fn spell() -> Spell<'static> {
     let mut cost = [0u8; 8];
@@ -75,9 +106,72 @@ impl Program for Book {
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
         (r == ROUTINE).then(spell)
     }
+    fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
+        let (routine, targets, costs, mana): (u16, &[Target], &[Leg], bool) = match card {
+            ZAPPER => (ZAP_R, &ONE_CREATURE, &[], false),
+            SACKER => (SACK_R, &[], &SACK_LEGS, false),
+            FONT => (FONT_R, &[], &[], true),
+            _ => return None,
+        };
+        (i == 0).then_some(Ability {
+            cost: [0; 8],
+            tap: false,
+            mana: mana && mana_bit(false, true, false, false),
+            effect: Spell {
+                targets,
+                ops: if mana { &self.font } else { &self.ret },
+                regs: 1,
+                routine,
+                ..Spell::EMPTY
+            },
+            costs,
+        })
+    }
+    fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
+        let card = match r {
+            ZAP_R => ZAPPER,
+            SACK_R => SACKER,
+            FONT_R => FONT,
+            _ => return None,
+        };
+        self.ability(card, 0, 0)
+    }
+    fn has_triggers(&self) -> bool {
+        true
+    }
+    fn trigger(&self, card: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
+        (card == WATCHER && i == 0).then(|| self.watcher())
+    }
+    fn trigger_by_routine(&self, r: u16) -> Option<Trigger<'_>> {
+        (r == WATCH_R).then(|| self.watcher())
+    }
 }
 
-static BOOK: Book = Book;
+impl Book {
+    fn watcher(&self) -> Trigger<'_> {
+        Trigger {
+            on: gx_prog::spell::On::Die,
+            seat: gx_prog::spell::seat::ANY,
+            this: this::ANY,
+            filter: Filter::ANY,
+            effect: Spell {
+                targets: &ONE_CREATURE,
+                ops: &self.ret,
+                regs: 1,
+                routine: WATCH_R,
+                ..Spell::EMPTY
+            },
+        }
+    }
+}
+
+static BOOK: LazyLock<Book> = LazyLock::new(|| {
+    let mut font = [Instr::ZERO; 3];
+    assemble("DRAW ctx.controller, #1\nRET", &mut font).unwrap();
+    let mut ret = [Instr::ZERO; 2];
+    assemble("RET", &mut ret).unwrap();
+    Book { font, ret }
+});
 
 struct Log {
     ev: [Event; 8192],
@@ -153,7 +247,7 @@ impl W {
 
     fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, Log, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
-        let mut env = Env::new(&mut src, &BOOK, &mut *self.x);
+        let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
         let mut cx = Ctx::<Full, Log, St, StoreRng>::new(
             &mut *self.g,
             &mut *self.d,
@@ -165,13 +259,13 @@ impl W {
 
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
-        let mut env = Env::new(&mut src, &BOOK, &mut *self.x);
+        let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
         step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
-        let mut env = Env::new(&mut src, &BOOK, &mut *self.x);
+        let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
         apply::<Full, Log, St, StoreRng>(
             &mut self.g,
             &mut self.d,
@@ -298,7 +392,7 @@ fn a_seat_that_concedes_at_its_commander_offer_is_asked_nothing() {
     assert!(alive, "three seats are left");
     assert_eq!(w.left() & 0b10, 0b10, "seat 1 has left");
     let mut src = StoreRng;
-    let mut env = Env::new(&mut src, &BOOK, &mut *w.x);
+    let mut env = Env::new(&mut src, &*BOOK, &mut *w.x);
     let o = step::<Full, Log, St, StoreRng>(&mut w.g, &mut w.d, &mut *w.log, &mut env);
     assert_eq!(armed.disarm(), 0);
     let next = decision(o.expect("the game goes on after the departure"));
@@ -376,13 +470,27 @@ impl W {
     /// asked nothing, and the game plays on for 300 more answers. Returns the
     /// next decision.
     fn concede(&mut self, d: &Decision) -> Decision {
-        let gone = d.answerer;
+        self.concede_seat(d.answerer, |_| {})
+    }
+
+    /// Seat `gone` concedes (it need not be the answerer); `check` runs
+    /// right after the departure, before anything steps. Returns the next
+    /// decision, not yet answered.
+    fn depart(&mut self, gone: u8, check: impl FnOnce(&mut W)) -> Decision {
         let armed = gx_alloc::check::arm();
         let alive = self.with(|cx| game::leave(cx, 1 << gone).unwrap());
         assert!(alive, "three seats are left");
         assert_ne!(self.left() & (1 << gone), 0, "the seat has left");
+        check(self);
         let next = decision(self.step());
         assert_ne!(next.answerer, gone, "the departed seat is asked nothing");
+        assert_eq!(armed.disarm(), 0);
+        next
+    }
+
+    /// Answers entry 0 from `next` for 300 decisions, none of them `gone`'s.
+    fn play_on(&mut self, next: Decision, gone: u8) {
+        let armed = gx_alloc::check::arm();
         let mut o = Outcome::Decision(next);
         for _ in 0..300 {
             let Outcome::Decision(x) = o else { break };
@@ -390,7 +498,62 @@ impl W {
             o = self.apply(&x, 0);
         }
         assert_eq!(armed.disarm(), 0);
+    }
+
+    /// [`W::depart`], then [`W::play_on`]; returns the decision after the
+    /// departure as it was posed.
+    fn concede_seat(&mut self, gone: u8, check: impl FnOnce(&mut W)) -> Decision {
+        let next = self.depart(gone, check);
+        self.play_on(next, gone);
         next
+    }
+
+    /// Whether a frame of `kind` is on the control stack.
+    fn has_frame(&mut self, kind: FrameKind) -> bool {
+        self.with(|cx| {
+            let mut at = cx.top();
+            while let Some(f) = at {
+                if f.kind == kind {
+                    return true;
+                }
+                if f.below == gx_state::event::emit::frame::NONE_BELOW {
+                    break;
+                }
+                at = cx.frame(f.below);
+            }
+            false
+        })
+    }
+
+    /// The posing frame's pc.
+    fn pc_of(&mut self, d: &Decision) -> Option<u16> {
+        let r = self.g.regions();
+        frame_at(r.frames, r.control.used, d.frame).map(|f| f.pc)
+    }
+
+    /// The index of `slot`'s ability of class `cls` in `d`'s list.
+    fn index_ability(&mut self, d: &Decision, cls: u8, slot: u16) -> Option<u16> {
+        let (posing, kind, count) = (d.frame, d.kind, d.count);
+        self.with(|cx| {
+            let f = cx.frame(posing)?;
+            (0..u32::from(count))
+                .find(|&i| {
+                    legal::nth(cx, f, kind, i).is_some_and(|c| {
+                        class_of(c) == cls && gx_core::control::activate::split(arg_of(c)).0 == slot
+                    })
+                })
+                .map(|i| i as u16)
+        })
+    }
+
+    /// Plays on to `seat`'s next priority decision, past the one it holds
+    /// now (posed before the board was set up).
+    fn priority_of(&mut self, seat: u8) -> Decision {
+        let mut first = true;
+        self.to(|_, d| {
+            let mine = d.kind == DecisionKind::Priority && d.seat == seat;
+            mine && !std::mem::take(&mut first)
+        })
     }
 }
 
@@ -526,4 +689,111 @@ fn a_seat_that_concedes_ordering_triggers_is_asked_nothing() {
     let d = w.to(|_, d| d.kind == DecisionKind::TriggerOrder);
     assert_eq!(d.seat, 1);
     w.concede(&d);
+}
+
+/// CR 602.2b, 601.2c, 800.4a: the seat activating an ability concedes while
+/// choosing its target. The activation is rolled back before the departure
+/// and no `Activate` frame, nor the ability, survives it.
+#[test]
+fn a_seat_that_concedes_choosing_an_activation_target_leaves_no_frame() {
+    let (mut w, d0) = W::new(21);
+    let s = d0.seat;
+    let bf = zone::battlefield(n4::N);
+    let z = w.put(ZAPPER, s, bf);
+    w.put(CARD, (s + 1) % 4, bf);
+    w.put(CARD, (s + 2) % 4, bf);
+    let d = w.priority_of(s);
+    let i = w
+        .index_ability(&d, class::ACTIVATE, z.slot)
+        .expect("the ability is listed");
+    let t = decision(w.apply(&d, i));
+    assert_eq!((t.kind, t.answerer), (DecisionKind::Choose, s));
+    assert_eq!(w.posing(&t), Some(FrameKind::Activate));
+    assert!(w.has_frame(FrameKind::Activate));
+    w.concede_seat(s, |w| {
+        assert!(!w.has_frame(FrameKind::Activate), "the activation is gone")
+    });
+}
+
+/// CR 602.2b, 701.21a, 800.4a: the seat activating an ability concedes
+/// while choosing what to sacrifice for its cost.
+#[test]
+fn a_seat_that_concedes_choosing_an_activation_cost_leaves_no_frame() {
+    let (mut w, d0) = W::new(22);
+    let s = d0.seat;
+    let bf = zone::battlefield(n4::N);
+    let z = w.put(SACKER, s, bf);
+    w.put(CARD, s, bf);
+    w.put(CARD, s, bf);
+    let d = w.priority_of(s);
+    let i = w
+        .index_ability(&d, class::ACTIVATE, z.slot)
+        .expect("the ability is listed");
+    let c = decision(w.apply(&d, i));
+    assert_eq!((c.kind, c.answerer), (DecisionKind::Choose, s));
+    assert_eq!(w.posing(&c), Some(FrameKind::Activate));
+    w.concede_seat(s, |w| {
+        assert!(!w.has_frame(FrameKind::Activate), "the activation is gone")
+    });
+}
+
+/// CR 605.3b, 616.1, 800.4a (#375): a mana ability's frame has no undo mark
+/// of its own, so the rollback of open casts misses it. The seat running one
+/// whose effect needs a replacement choice concedes at that choice; no
+/// `Activate` frame may survive its departure.
+#[test]
+#[ignore = "defect: an unmarked mana-ability Activate frame survives its controller's concession; #375"]
+fn a_seat_that_concedes_inside_a_mana_ability_leaves_no_frame() {
+    let (mut w, d0) = W::new(23);
+    let s = d0.seat;
+    let bf = zone::battlefield(n4::N);
+    let f = w.put(FONT, s, bf);
+    for seat in 0..4 {
+        w.put(stub::MAY_DRAW_TWO, seat, bf);
+    }
+    let d = w.priority_of(s);
+    let i = w
+        .index_ability(&d, class::MANA, f.slot)
+        .expect("the mana ability is listed");
+    let r = decision(w.apply(&d, i));
+    assert_eq!((r.kind, r.answerer), (DecisionKind::Choose, s));
+    assert_eq!(w.posing(&r), Some(FrameKind::Replace));
+    assert!(w.has_frame(FrameKind::Activate));
+    w.concede_seat(s, |w| {
+        assert!(!w.has_frame(FrameKind::Activate), "the frame is gone")
+    });
+}
+
+/// CR 603.3d, 800.4a: the controller of a trigger concedes while choosing
+/// its target (the `TriggerOrder` frame past its ordering stage); the row's
+/// stack object ceased with it and the placing goes on.
+#[test]
+fn a_seat_that_concedes_choosing_a_trigger_target_is_asked_nothing() {
+    let (mut w, _) = W::new(24);
+    let bf = zone::battlefield(n4::N);
+    w.put(WATCHER, 1, bf);
+    w.put(CARD, 2, bf);
+    let v = w.put(CARD, 3, bf);
+    w.em(Event::new(K::MarkDamage, 0).with_a(v.to_u32()).with_c(2));
+    let d = w.to(|w, d| w.posing(d) == Some(FrameKind::TriggerOrder));
+    assert_eq!((d.kind, d.answerer), (DecisionKind::Choose, 1));
+    assert!(w.pc_of(&d).is_some_and(|pc| pc >= TARGET_PC));
+    w.concede(&d);
+}
+
+/// CR 704.5j, 800.4a: a seat that is not choosing concedes while another
+/// answers its legend-rule choice. The choice is posed again and answers.
+#[test]
+fn a_bystanders_concession_keeps_a_legend_choice_answerable() {
+    let (mut w, _) = W::new(25);
+    let bf = zone::battlefield(n4::N);
+    w.put(LEGEND, 1, bf);
+    w.put(LEGEND, 1, bf);
+    let d = w.to(|w, d| w.posing(d) == Some(FrameKind::Sba));
+    assert_eq!((d.kind, d.answerer), (DecisionKind::Choose, 1));
+    let next = w.depart(3, |_| {});
+    assert_eq!(w.posing(&next), Some(FrameKind::Sba));
+    assert_eq!(next.answerer, 1, "the same seat chooses again");
+    assert_ne!(next.tag, d.tag, "the choice is posed again");
+    w.play_on(next, 3);
 }
