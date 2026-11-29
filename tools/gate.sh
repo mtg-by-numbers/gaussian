@@ -5,10 +5,15 @@
 #   tools/gate.sh                    # every step, in order; stops at the first failure
 #
 # The last line is `gate: PASS` or `gate: FAIL <step>`; the exit status is 0 or 1.
-# Bazelisk is fetched into .bin/ (gitignored) when missing, pinned by version and checksum.
+# Bazelisk is fetched into .bin/ (gitignored) when missing, pinned by version and checksum;
+# so are the static checks' tools (tools/static/tools.sh).
+#
+# Each step prints its tier: `hard` must pass; `ratchet` fails only on a violation
+# not in its baseline (tools/static/baseline/). Report-only checks (coverage,
+# mutants) are not here: tools/static/report.sh, the `report` CI job.
 set -uo pipefail
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 export PATH="$HOME/.cargo/bin:$PATH"
 
 BAZELISK_VERSION=v1.30.0
@@ -48,15 +53,18 @@ toolchain() {
 		echo "rust-toolchain.toml has '$want', MODULE.bazel has '$have'"
 		return 1
 	fi
-	rustup toolchain install "$want" --profile minimal --component clippy,rustfmt --no-self-update >/dev/null || return 1
+	# x86_64-unknown-none has no std: the `no-std` step builds the core crates for it.
+	rustup toolchain install "$want" --profile minimal --component clippy,rustfmt \
+		--target x86_64-unknown-none --no-self-update >/dev/null || return 1
 	rustc --version
 }
 
-# step NAME CMD...: runs CMD, prints its time; on failure prints the verdict and exits.
+# [TIER=ratchet] step NAME CMD...: runs CMD, prints its tier and time; on failure
+# prints the verdict and exits.
 step() {
 	local name=$1 t0 rc
 	shift
-	echo "== $name"
+	echo "== $name [tier: ${TIER:-hard}]"
 	t0=$SECONDS
 	"$@"
 	rc=$?
@@ -70,6 +78,13 @@ step toolchain toolchain
 step spike-check python3 tools/spike/check.py
 step layout-check python3 tools/spike/layout.py --check
 step gen-tests python3 -m unittest tools/gen/test_gen.py
+# Static checks (tools/static/): pinned tools, then the quick text and policy checks.
+step static-tools tools/static/tools.sh gate
+step shell tools/static/check.sh shell
+# py_compile and undefined names are hard; unused imports are a ratchet.
+step python python3 tools/static/pycheck.py
+step no-alloc tools/static/no_alloc.sh
+step deny tools/static/check.sh deny
 step bazel-test .bin/bazelisk test //...
 step clippy cargo clippy --workspace --all-targets -- -D warnings
 # gx-alloc's binaries' build (the checking allocator over jemalloc arenas).
@@ -80,5 +95,12 @@ step install-check cargo test -q -p gx-alloc --test install
 # clippy.toml's disallowed-types rejects a HashMap in a core-crate fixture.
 step lint-fixture crates/gx-alloc/lint/check.sh
 step fmt cargo fmt --check
+# The core crates build for a target without std; every crate's doctests pass.
+step no-std tools/static/check.sh no-std
+step doctests tools/static/check.sh doctests
+# Complexity, panic freedom in core, file length, unused deps (clippy.toml thresholds).
+TIER=ratchet step ratchet python3 tools/static/ratchet.py
+# Each hard and ratchet static check fails its fixture (tools/static/fixtures/).
+step static-fixtures tools/static/fixtures.sh
 echo "gate: total $((SECONDS - t_start))s"
 echo "gate: PASS"

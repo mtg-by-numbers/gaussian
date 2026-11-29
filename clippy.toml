@@ -19,3 +19,15 @@ disallowed-methods = [
     { path = "std::collections::hash_map::RandomState::new", reason = "ambient randomness; use a ChanceSource (03-events-journal)" },
     { path = "std::thread::sleep", reason = "no wall-clock waits; block on a ring or a channel" },
 ]
+
+# Complexity thresholds. cognitive_complexity and too_many_lines are not in
+# clippy `all`, so only tools/static/ratchet.py (a tools/gate.sh step) enables
+# them, with today's violations in tools/static/baseline/ratchet.txt.
+# too_many_arguments is in `all`: the clippy step already holds it at -D warnings.
+#
+# cognitive complexity 15: today's p99 is 11 and the max 29 (clippy's default is 25).
+cognitive-complexity-threshold = 15
+# 100 lines per fn: clippy's default; today's p99 is 97 and three fns pass it.
+too-many-lines-threshold = 100
+# 7 arguments: clippy's default; today's max is 7, so no fn passes it.
+too-many-arguments-threshold = 7

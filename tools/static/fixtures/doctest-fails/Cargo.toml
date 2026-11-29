@@ -1,0 +1,10 @@
+# A fixture for tools/static/fixtures.sh: one doctest that fails, so the gate's
+# `doctests` step must fail on it. Never built by the workspace.
+[package]
+name = "gx-fixture-doctest"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[workspace]
