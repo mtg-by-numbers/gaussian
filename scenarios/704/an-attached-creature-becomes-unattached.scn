@@ -1,0 +1,26 @@
+# A creature attached to another permanent becomes unattached at the next
+# check; it stays on the battlefield.
+scenario an-attached-creature-becomes-unattached
+cites 704.5p
+source cr-rule 704.5p
+seats 2
+format duel
+tag sba attach
+def "Field Hound" creature 2/2
+def "Gate Post" artifact
+
+[setup]
+card p1 battlefield "Gate Post" as @post
+card p1 battlefield "Field Hound" as @hound attached @post
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+zone @hound battlefield
+unattached @hound
+decision p2 priority main1

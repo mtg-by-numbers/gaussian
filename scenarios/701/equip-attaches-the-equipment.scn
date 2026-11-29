@@ -1,0 +1,48 @@
+# An equip ability, activated at sorcery speed for its cost, targets a
+# creature its controller controls; on resolution the Equipment becomes
+# attached to that creature. In the upkeep, with its cost in the pool, it
+# is not offered; in the main phase it is.
+scenario equip-attaches-the-equipment
+cites 701.3a 702.6a
+source cr-rule 701.3a
+seats 2
+format duel
+tag attach
+def "Iron Spur" artifact equipment equip {1}
+def "Field Hound" creature 2/2
+def "Old Mill" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Iron Spur" as @spur
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Old Mill" as @mill
+card p1 battlefield "Old Mill" as @mill2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 activate @mill
+
+[expect]
+pool p1 1
+not-offered activate @spur
+
+[actions]
+p1 pass-to p1 main1
+p1 activate @mill2
+
+[expect]
+offered activate @spur
+unattached @spur
+
+[actions]
+p1 activate @spur target @hound
+p1 pass
+p2 pass
+
+[expect]
+attached @spur @hound
+pool p1 0
+decision p1 priority main1

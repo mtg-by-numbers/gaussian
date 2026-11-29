@@ -76,7 +76,7 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | 702.16-702.16a | Protection: a static ability "from [quality]" | `gx-compile::keyword` with a quality filter operand | `compile` | none |
 | 702.16b | Protection: can't be targeted by matching spells or abilities | `gx-core::target` `TargetForbid` check | `check` | none |
 | 702.16c-702.16d | Protection: matching Auras, Equipment, Fortifications can't attach and fall off | attach filter, enforced by `gx-core::control::sba` (704.5m, 704.5n) | `check` | none |
-| 702.16e | Protection: damage from matching sources is prevented | `gx-core::replace` prevention entry in `gx-view::repl_index` | `index` | none |
+| 702.16e | Protection: damage from matching sources is prevented | `gx-core::replace` phase 1 built-in prevention on `DamageDealt` (always on, no index entry) | `check` | none |
 | 702.16f | Protection: can't be blocked by matching creatures | `BlockForbid` check in the combat solver | `check` | none |
 | 702.16g-702.16k | Protection: shorthand forms, "from everything", "from a player" | `gx-compile::keyword` expands to one quality filter each | `compile` | unknown: protection from a player not located |
 | 702.16m | Protection: redundant instances | one check per distinct quality | `compile` | none |

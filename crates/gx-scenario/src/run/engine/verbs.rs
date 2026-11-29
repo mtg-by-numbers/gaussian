@@ -140,23 +140,29 @@ impl<G: Layout> Game<G> {
         Ok(out)
     }
 
-    /// The answer an `activate @h [ability N]` gives at priority (CR 602.2):
-    /// `MANA` or `ACTIVATE`, whichever the engine lists for that ability.
+    /// The answers an `activate @h [ability N] [target X]...` gives at
+    /// priority (CR 602.2): `MANA` or `ACTIVATE`, whichever the engine lists
+    /// for that ability, then each target (602.2b, 601.2c).
     pub(super) fn activate_answers(&mut self, a: &Action) -> Result<Vec<Answer>, Refusal> {
         let Some(Arg::Handle(h)) = a.args.first() else {
             return Err(refused("activate @h"));
         };
         let slot = self.slot_of(h)?;
-        let i = match a.args.get(1..).unwrap_or(&[]) {
-            [] => 0,
-            [Arg::Word(w), n] if w == "ability" => int_of(Some(n), "ability")?,
-            [Arg::Word(w), ..] if w == "target" => {
-                return Err(not_impl(
-                    "activate ... target: targeted abilities need gx-core",
-                ));
-            }
-            other => return Err(refused(format!("activate {other:?}"))),
+        let rest = a.args.get(1..).unwrap_or(&[]);
+        let (i, tail) = match rest {
+            [Arg::Word(w), n, tail @ ..] if w == "ability" => (int_of(Some(n), "ability")?, tail),
+            _ => (0, rest),
         };
+        // `target SEAT|@h` pairs, in the order the Activate frame asks (602.2b).
+        let mut targets = Vec::new();
+        for pair in tail.chunks(2) {
+            let v = match pair {
+                [Arg::Word(w), Arg::Seat(s)] if w == "target" => u32::from(s.0),
+                [Arg::Word(w), Arg::Handle(t)] if w == "target" => self.slot_of(t)? + 16,
+                other => return Err(refused(format!("activate {other:?}"))),
+            };
+            targets.push(v);
+        }
         let card = self.g.regions().slots.get(slot as usize).map(|s| s.card);
         let has = card.is_some_and(|c| {
             gx_view::ce::part::Program::ability(&self.prog, c, 0, i as u8).is_some()
@@ -168,11 +174,17 @@ impl<G: Layout> Game<G> {
             )));
         }
         let o = gx_core::control::activate::operand(slot as u16, i as u8);
-        Ok(vec![Answer {
+        let mut out = vec![Answer {
             want: code(class::ACTIVATE, o),
             alt: Some(code(class::MANA, o)),
             kind: Kind::Verb,
-        }])
+        }];
+        out.extend(
+            targets
+                .iter()
+                .map(|&v| Answer::of(Kind::Target, code(class::CHOOSE, v))),
+        );
+        Ok(out)
     }
 
     /// Whether the pending decision is a Cast frame's mana window that

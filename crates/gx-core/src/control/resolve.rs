@@ -27,7 +27,8 @@
 //!    W4-7), so `DRAW n` draws the rest; `DEAL_DAMAGE`, one batch with its
 //!    results (07 "Damage"), is done.
 //! 4. At the end: the targets run is released, a permanent spell enters
-//!    the battlefield (608.3, [`destination`]), any other spell goes to its
+//!    the battlefield (608.3, [`destination`]; an Aura attached to its
+//!    target, 608.3c, or to the graveyard with it illegal), any other spell goes to its
 //!    owner's graveyard (608.2n), or an ability leaves by `PopStack`, all
 //!    through `act` so replacements and triggers see the move (D4,
 //!    REVIEW-main F8; a choice there sets [`flag::LEAVING`]); the frame pops
@@ -358,10 +359,13 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     };
     let live = si.is_some();
-    let dest = match si.filter(|_| !ability) {
-        Some(si) => destination(cx, si, owner, n)?,
-        None => zone::graveyard(owner as usize),
+    let dead = cx.read(f.at as usize + DEAD, 1) as u8;
+    let (dest, host) = match si.filter(|_| !ability) {
+        Some(si) => destination(cx, si, owner, n, dead)?,
+        None => (zone::graveyard(owner as usize), None),
     };
+    // CR 608.3c: the Aura's target, read before the targets run is released.
+    let host = host.map(|()| cast::targets_of(cx.g, o, 1)[0]);
     if live && has_run && n > 0 {
         let b = cx.batch()?;
         let c = stack_word::c(stack_word::TARGETS, 0, n as u8) | stack_word::RELEASE;
@@ -384,8 +388,35 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if super::step::propose_one(cx, f.at, ev)? == super::step::Proposed::Suspended {
             return mark(cx, f, flag::LEAVING);
         }
+        if let Some(h) = host {
+            enter_attached(cx, o, dest, h)?;
+        }
     }
     done(cx)
+}
+
+/// CR 608.3c: an Aura spell that entered the battlefield becomes attached
+/// to its target as it enters: `Attach` follows its `ZoneMove` before any
+/// player receives priority, so no state-based check sees it unattached.
+/// An Aura whose move a replacement sent elsewhere attaches to nothing.
+fn enter_attached<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    dest: u8,
+    host: u32,
+) -> Result<(), StepError> {
+    let now = cx.g.regions().slots.get(usize::from(o.slot)).copied();
+    let Some(s) = now.filter(|s| s.zone == dest && s.incarnation != o.incarnation) else {
+        return Ok(());
+    };
+    let me = ObjRef {
+        slot: o.slot,
+        incarnation: s.incarnation,
+    };
+    let b = cx.batch()?;
+    let ev = Event::new(K::Attach, b).with_a(me.to_u32()).with_b(host);
+    cx.emit_with(&ev, &[])?;
+    Ok(())
 }
 
 /// Where a resolved spell goes (CR 608.2n, 608.3): a permanent spell (one
@@ -394,36 +425,48 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// through `act`, so enters-the-battlefield replacements and triggers see
 /// it and the fold stamps summoning sickness (302.6).
 ///
-/// Refused clearly, as an unbuilt `Resolve` path rather than a wrong move:
-/// - an enchantment spell with a target (an Aura, 608.3b): the store has
-///   no `Attach` fold yet (a mutating spell, 608.3c, has no lowering yet);
-/// - a permanent spell whose controller is not its owner (608.3: it enters
-///   under its controller's control): the `ZoneMove` fold resets the
-///   controller to the owner and `ControlChange` has no fold yet.
+/// An Aura spell (an enchantment whose face is an Aura with a target,
+/// 303.4a) enters attached to its target (608.3c: `Some(())` asks the
+/// caller to attach it); with its target illegal (`dead` bit 0) it goes to
+/// its owner's graveyard instead (608.3b, 608.3e). Refused clearly, as an
+/// unbuilt `Resolve` path rather than a wrong move: a permanent spell
+/// whose controller is not its owner (608.3: it enters under its
+/// controller's control; the `ZoneMove` fold resets the controller to the
+/// owner).
 fn destination<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     si: usize,
     owner: u8,
     targets: usize,
-) -> Result<u8, StepError> {
+    dead: u8,
+) -> Result<(u8, Option<()>), StepError> {
     use gx_view::derive::Buffer;
     use gx_view::sba_cand::ty::PERMANENT;
     cx.pull(gx_view::derive::ViewId::Chars)?;
     let t = gx_view::chars::get(&cx.d.view(), si).map_or(0, |e| gx_view::chars::types(&e));
+    let gy = zone::graveyard(owner as usize);
     if t & PERMANENT == 0 {
-        return Ok(zone::graveyard(owner as usize));
+        return Ok((gy, None));
     }
-    let ctl =
+    let (ctl, card, face) =
         cx.g.regions()
             .slots
             .get(si)
-            .map_or(owner, |s| s.controller());
-    // Enchantment (02-signature bit 5) with a target: an Aura spell.
-    let aura = t & (1 << 5) != 0 && targets > 0;
-    if aura || ctl != owner {
+            .map_or((owner, 0, 0), |s| (s.controller(), s.card, s.face));
+    if ctl != owner {
         return Err(StepError::Unbuilt(super::FrameKind::Resolve));
     }
-    Ok(zone::battlefield(cx.layout_seats()))
+    // Enchantment (02-signature bit 5) with a target and an Aura face.
+    let aura = t & (1 << 5) != 0
+        && targets > 0
+        && cx.env.derive.prog.face(card, face).attach == gx_view::ce::part::attach::AURA;
+    if !aura {
+        return Ok((zone::battlefield(cx.layout_seats()), None));
+    }
+    if dead & 1 != 0 {
+        return Ok((gy, None));
+    }
+    Ok((zone::battlefield(cx.layout_seats()), Some(())))
 }
 
 /// CR 117.3b: after a resolution the active player (or the next live seat,

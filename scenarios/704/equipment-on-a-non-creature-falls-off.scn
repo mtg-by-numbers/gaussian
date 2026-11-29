@@ -1,0 +1,26 @@
+# Equipment attached to a permanent that is not a creature becomes
+# unattached at the next check and stays on the battlefield.
+scenario equipment-on-a-non-creature-falls-off
+cites 704.5n
+source cr-rule 704.5n
+seats 2
+format duel
+tag sba attach
+def "Iron Spur" artifact equipment equip {1}
+def "Old Mill" land
+
+[setup]
+card p1 battlefield "Old Mill" as @mill
+card p1 battlefield "Iron Spur" as @spur attached @mill
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+zone @spur battlefield
+unattached @spur
+decision p2 priority main1

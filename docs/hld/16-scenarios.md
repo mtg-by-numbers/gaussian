@@ -131,6 +131,9 @@ DEFWORD   := TYPE | SUPERTYPE | P "/" T | "ability" STR | "cost" MANA
            | "x" | "modes" N | "divide" N
            | "activated" ACOST STR ("adds" MANA)*
            | "keywords" KEYWORD+
+           | "aura" | "equipment" | "equip" MANA
+           | "colour" COLOUR+ | "protection" COLOUR+
+COLOUR    := W | U | B | R | G
 KEYWORD   := a 02-signature `[[keyword]]` name, `_` written `-` (first-strike)
 ACOST     := MANA and "{T}" symbols, in any order
 TYPE      := artifact | battle | conspiracy | creature | dungeon | enchantment
@@ -147,7 +150,7 @@ setup     := "life" SEAT INT
            | "mana" SEAT MANA                     units in the pool; {N} is N colourless
            | tape
 FLAG      := "tapped" | "face-down" | "sick" | "counter" KIND N | "controller" SEAT
-           | "damage" N | "deathtouched" | "token"
+           | "damage" N | "deathtouched" | "token" | "attached" @h
 body      := "[actions]" (action | tape)* | "[expect]" expect*
 action    := SEAT VERB ARG*
 VERB      := pass | play | cast | activate | choose | attack | block | order
@@ -166,6 +169,7 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | "castable" @h | "not-castable" @h
            | ("offered" | "not-offered") OFFER | "poison" SEAT N
            | "cmd-damage" SEAT @h N
+           | "attached" @h @h | "unattached" @h
            | "winner" (SEAT | "none")
 OFFER     := "attack" @h (SEAT | @h) | "block" @h @h | "activate" @h [N]
 DKIND     := priority | choose | trigger-order | attackers | blockers | mulligan
@@ -282,6 +286,18 @@ checks read; a keyword's word (`flying`, `first-strike`) is a keyword counter
 kind, id `KEYWORD_FROM` plus its bit, which layer 6 grants as that keyword (CR
 122.1b). A permanent created in `[setup]` before the `turn` line is not
 summoning sick; the `sick` flag makes it so (302.6).
+
+`aura` (an enchantment) and `equipment` (an artifact) set the face's attachment
+kind (CR 303.4, 301.5); an Aura may have `cost` and `target` like a spell, and
+its target's card types are its enchant restriction (303.4a). `equip MANA` adds
+an equip ability after the `activated` ones: that cost, sorcery timing, one
+target creature its controller controls, effect `ATTACH_TO ctx.self, r0`
+(702.6a). `colour C...` sets the face's colours and `protection C...`
+protection from those colours with the protection keyword (702.16a). The setup
+flag `attached @h` attaches the card to a permanent bound on an earlier line
+through an `Attach` event (701.3a); `attached @a @h` holds when the card `@a` is
+now attached to `@h`'s live object, `unattached @a` when it is attached to
+nothing live.
 
 </details>
 
@@ -483,6 +499,10 @@ implements the trait; today `DryEngine` allocates nothing.
 | `scenarios/702/*.scn` (11 files) and `scenarios/510/first-strike-kills-blocker-first.scn`: four seats, one keyword rule each: defender, vigilance, flying and reach, menace, first and double strike, trample with deathtouch, deathtouch, lifelink with infect, infect and wither on a creature, indestructible | 702.2b, 702.2c, 702.3b, 702.4b, 702.7b, 510.4, 702.9b, 702.17b, 702.111b, 702.19b, 702.15b, 702.90b, 702.90c, 702.80b, 702.12b, 702.20b, 120.3b, 120.3d, 120.3f |
 | `scenarios/800/a-leavers-objects-leave-in-one-batch.scn`, `active-seat-concedes-turn-runs-on.scn`, `an-attacked-seat-leaves-before-damage.scn`; `scenarios/104/last-seat-standing-wins.scn`, `every-seat-loses-at-once-is-a-draw.scn`: four seats leaving through `game::leave` | 800.4a, 800.4j, 800.4e, 104.2a, 104.4a |
 | `scenarios/122/a-flying-counter-grants-flying.scn`: a `counter flying 1` setup flag; layer 6 grants flying, so a seat with no flier or reach is not asked to block | 122.1b |
+| `scenarios/701/equip-attaches-the-equipment.scn`: equip is not offered in the upkeep with its cost in the pool, is in the main phase, and attaches | 701.3a, 702.6a |
+| `scenarios/704/an-aura-whose-host-dies-goes-to-the-graveyard.scn`, `equipment-on-a-non-creature-falls-off.scn`, `an-attached-creature-becomes-unattached.scn`: the three attachment checks | 704.5m, 704.5n, 704.5p |
+| `scenarios/303/an-aura-spell-enters-attached.scn`, `scenarios/608/an-aura-with-an-illegal-target-goes-to-the-graveyard.scn`: an Aura spell's target, entering attached, and its illegal-target fallback | 303.4a, 608.3c, 608.3e |
+| `scenarios/702/protection-from-a-colour.scn`, `protection-prevents-damage.scn`: protection from a colour against targeting, Auras, blocking and damage | 702.16b, 702.16c, 702.16e, 702.16f |
 | `scenarios/614/destroyed-this-way-counts-the-replaced-out.scn`: a set-op sorcery through the card table; the replaced-out creature is not in the moved set | 614.1a |
 | A file with an undefined handle, a seat beyond `seats` and an id not at the pin: `invalid` at each line | the static checks |
 | The same inputs twice: equal reports byte for byte | determinism |

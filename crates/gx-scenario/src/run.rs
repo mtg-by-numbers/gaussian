@@ -261,6 +261,22 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
             msg: "start play needs a turn line in [setup]".into(),
         });
     }
+    // An `attached @h` host is bound on an earlier setup line.
+    for Lined { line, item } in &sc.setup {
+        let Setup::Card { flags, .. } = item else {
+            continue;
+        };
+        for f in flags {
+            if let dsl::Flag::Attached(h) = f
+                && handles.get(h.as_str()).is_none_or(|at| at >= line)
+            {
+                out.push(Problem {
+                    line: *line,
+                    msg: format!("attached @{h}: bind it on an earlier setup line"),
+                });
+            }
+        }
+    }
     let known = |h: &str| handles.contains_key(h);
     for Lined { line, item } in &sc.steps {
         let line = *line;
@@ -320,7 +336,12 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
                 | Expect::Power(h, _)
                 | Expect::Toughness(h, _)
                 | Expect::Mode(h, _)
-                | Expect::Share(h, _, _) => used.push(h),
+                | Expect::Share(h, _, _)
+                | Expect::Unattached(h) => used.push(h),
+                Expect::AttachedTo(a, h) => {
+                    used.push(a);
+                    used.push(h);
+                }
                 Expect::CmdDamage(s, h, _) => {
                     seats.push(*s);
                     used.push(h);

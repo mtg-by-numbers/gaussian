@@ -46,7 +46,7 @@ use crate::{cost, mana, target};
 
 mod announce;
 pub mod autopay;
-mod candidates;
+pub(super) mod candidates;
 use announce::{announce_answer, announce_list};
 pub use announce::{mode_of, share_of};
 pub use autopay::autopay_on;

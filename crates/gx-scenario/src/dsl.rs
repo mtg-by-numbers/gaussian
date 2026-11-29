@@ -198,6 +198,9 @@ pub enum Flag {
     Deathtouched,
     /// `token`: the object is a token (CR 111.1).
     Token,
+    /// `attached @h`: attached to the handle's permanent, bound on an
+    /// earlier setup line, through an `Attach` event (CR 701.3a).
+    Attached(String),
 }
 
 /// An action at a decision: `SEAT VERB {ARG}`.
@@ -304,6 +307,12 @@ pub enum Expect {
     /// `winner SEAT`, `winner none`: the game's winners are that seat, or
     /// none (a draw, CR 104.4a); read from the seat header's `winners`.
     Winner(Option<Seat>),
+    /// `attached @a @h`: the first handle's permanent is attached to the
+    /// second's (CR 701.3a, 303.4b, 301.5a).
+    AttachedTo(String, String),
+    /// `unattached @a`: the handle's permanent is attached to nothing
+    /// (CR 701.3d, 704.5n, 704.5p).
+    Unattached(String),
 }
 
 /// A combat fact a scenario checks (10-combat).
@@ -806,6 +815,7 @@ fn setup_stmt(c: &mut Cur<'_>) -> Result<Setup, Problem> {
                     "damage" => flags.push(Flag::Damage(c.uint("damage")?)),
                     "deathtouched" => flags.push(Flag::Deathtouched),
                     "token" => flags.push(Flag::Token),
+                    "attached" => flags.push(Flag::Attached(c.handle()?)),
                     _ => return err(line, format!("unknown card flag {w:?}")),
                 }
             }
@@ -1110,6 +1120,8 @@ fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
         "power" => Expect::Power(c.handle()?, c.int("power")?),
         "toughness" => Expect::Toughness(c.handle()?, c.int("toughness")?),
         "tape-empty" => Expect::TapeEmpty,
+        "attached" => Expect::AttachedTo(c.handle()?, c.handle()?),
+        "unattached" => Expect::Unattached(c.handle()?),
         "mode" => Expect::Mode(c.handle()?, c.uint("a mode index")?),
         "library" => {
             let s = c.seat()?;

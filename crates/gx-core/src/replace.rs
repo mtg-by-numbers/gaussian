@@ -21,6 +21,7 @@ use gx_view::derive::{Buffer, DeriveError, PullCx, Source, View};
 use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flags, qual, routine};
 
 mod numbering;
+mod protection;
 pub use numbering::numbering_ok;
 
 /// Staged rows a batch may hold in phase 1: the largest `Replace` frame
@@ -699,6 +700,13 @@ where
         let idx = repl_index::read(dv)?;
         let ch = dv.view();
         let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
+        // CR 702.16e: protection prevents the damage before any entry.
+        if protection::prevents(g, &ch, &ev) {
+            rows.remove(cursor);
+            rows.result |= result::PREVENTED;
+            chosen = None;
+            continue;
+        }
         let cand = probe(g, &idx, &ch, &ev, &rows.applied_of(cursor), rows.rows());
         if let Some(c) = chosen.take() {
             answer_row(g, &idx, &ch, rows, cursor, &cand, c)?;

@@ -25,7 +25,7 @@ use gx_state::event::facet::{self, FacetSet};
 use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
 use gx_state::zone::{self, DREW_EMPTY, status};
 
-mod attach;
+pub mod attach;
 
 /// Object SBA checks (09 "Data"), in 09's order; summary bits 0 to 22.
 pub const OBJ_CHECKS: usize = 23;
