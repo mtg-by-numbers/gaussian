@@ -1,5 +1,8 @@
 {
- "source": "gorge commit 28d54c578e2addac839f9cc5b159087290a9160e (dirac is its second engine, under dirac/); measured with driver copies of the engines' own bench loops, differenced like gaussian's, Callgrind Ir and perf stat instructions:u, four seats unless stated",
+ "source": "gorge commit 28d54c578e2addac839f9cc5b159087290a9160e (dirac is its second engine, under dirac/); measured with driver copies of the engines' own bench loops, differenced like gaussian's, Callgrind Ir (the `callgrind` column) and perf stat instructions:u (the `perf` column), four seats unless stated; every row records its commit, build and provenance",
+ "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+ "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1 (read from each driver binary with `go version -m`: build settings list no -gcflags, no -race, no -ldflags)",
+ "env": "GODEBUG=asyncpreemptoff=1 GOGC=off GOMAXPROCS=1",
  "rows": [
   {
    "id": "pass_decision",
@@ -9,7 +12,11 @@
    "callgrind": 17823,
    "perf": 17691,
    "allocs": 0,
-   "decisions_per_turn": 32.9
+   "decisions_per_turn": 32.9,
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
+   "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
+   "provenance": "confirmed by binary build info and commit (driver re-checks reproduce the search and fork rows within 0.5%); not re-taken"
   },
   {
    "id": "pass_decision",
@@ -19,7 +26,11 @@
    "callgrind": 149243,
    "perf": 147951,
    "allocs": 11.5,
-   "decisions_per_turn": 32.8
+   "decisions_per_turn": 32.8,
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
+   "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
+   "provenance": "confirmed by binary build info and commit (driver re-checks reproduce the search and fork rows within 0.5%); not re-taken"
   },
   {
    "id": "pass_elided",
@@ -28,7 +39,12 @@
    "seats": 4,
    "callgrind": 256862,
    "perf": 256404,
-   "allocs": 0
+   "allocs": 0,
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
+   "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
+   "elided": "30.0 per turn: 2.9 posed of 32.9 decisions per turn, so 10.3 elided per posed decision",
+   "provenance": "confirmed by binary build info and commit; not re-taken (a whole-transition figure, never compared per decision)"
   },
   {
    "id": "gate_edh4",
@@ -37,7 +53,12 @@
    "seats": 4,
    "callgrind": 613070,
    "perf": 584002,
-   "allocs": 0
+   "allocs": 0,
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
+   "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
+   "elided": "not counted (default elision: one transition spans every elided decision to the next posed one)",
+   "provenance": "confirmed by binary build info and commit; not re-taken (whole transitions, never compared per decision)"
   },
   {
    "id": "gate_fdn",
@@ -46,7 +67,12 @@
    "seats": 2,
    "callgrind": 64741,
    "perf": 62719,
-   "allocs": 0
+   "allocs": 0,
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
+   "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
+   "elided": "not counted (default elision: one transition spans every elided decision to the next posed one)",
+   "provenance": "confirmed by binary build info and commit; not re-taken (whole transitions, never compared per decision)"
   },
   {
    "id": "cast",
@@ -55,7 +81,11 @@
    "seats": 4,
    "callgrind": 284028,
    "perf": 254340,
-   "allocs": 0
+   "allocs": 0,
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
+   "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
+   "provenance": "confirmed by binary build info and commit (driver re-checks reproduce the search and fork rows within 0.5%); not re-taken"
   },
   {
    "id": "cast",
@@ -64,7 +94,11 @@
    "seats": 4,
    "callgrind": 17765907,
    "perf": 16234921,
-   "allocs": 2216
+   "allocs": 2216,
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
+   "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
+   "provenance": "confirmed by binary build info and commit (driver re-checks reproduce the search and fork rows within 0.5%); not re-taken"
   },
   {
    "id": "fork",
@@ -75,7 +109,11 @@
    "perf": 1031,
    "allocs": 0,
    "bytes": 37432,
-   "state_bytes": 42576
+   "state_bytes": 42576,
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
+   "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
+   "provenance": "confirmed by binary build info and commit (driver re-checks reproduce the search and fork rows within 0.5%); not re-taken"
   },
   {
    "id": "fork",
@@ -85,7 +123,11 @@
    "callgrind": 390470,
    "perf": 309199,
    "allocs": 36,
-   "bytes": 10776
+   "bytes": 10776,
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
+   "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
+   "provenance": "confirmed: re-taken 2026-11-29, 390,613 under Callgrind (+0.04%)"
   },
   {
    "id": "clone",
@@ -95,25 +137,39 @@
    "callgrind": 419700,
    "perf": 332680,
    "allocs": 83,
-   "bytes": 758768
+   "bytes": 758768,
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
+   "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
+   "provenance": "confirmed by binary build info and commit (driver re-checks reproduce the search and fork rows within 0.5%); not re-taken"
   },
   {
    "id": "search",
    "engine": "dirac",
-   "workload": "fork + apply + step to the next posed decision, priority root (3 options)",
+   "workload": "fork + apply + step to the next posed decision, priority root (3 options), every decision posed (NoElide)",
    "seats": 4,
-   "callgrind": 804547,
-   "perf": 778456,
-   "allocs": 0
+   "callgrind": 804365,
+   "perf": 778157,
+   "allocs": 0,
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
+   "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
+   "elided": 0,
+   "provenance": "re-taken 2026-11-29 with NoElide (diracbench driver, -mode search -noelide -n {200,1000}, --toggle-collect=main.measured; perf median of 3); with default elision the same driver measures 804,224, the 804,547 first recorded"
   },
   {
    "id": "search",
    "engine": "dirac",
-   "workload": "the same, attackers root (13 options)",
+   "workload": "fork + apply + step to the next posed decision, priority root (3 options), every decision posed (NoElide)",
    "seats": 4,
-   "callgrind": 132867,
-   "perf": 128391,
-   "allocs": 0
+   "callgrind": 804365,
+   "perf": 778157,
+   "allocs": 0,
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
+   "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
+   "elided": 0,
+   "provenance": "re-taken 2026-11-29 with NoElide (diracbench driver, -mode search -noelide -n {200,1000}, --toggle-collect=main.measured; perf median of 3); with default elision the same driver measures 804,224, the 804,547 first recorded"
   },
   {
    "id": "search",
@@ -122,19 +178,48 @@
    "seats": 4,
    "callgrind": 1849108,
    "perf": 1601688,
-   "allocs": 236
+   "allocs": 236,
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
+   "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
+   "provenance": "confirmed by binary build info and commit (driver re-checks reproduce the search and fork rows within 0.5%); not re-taken"
   },
   {
    "id": "real_game",
    "engine": "dirac",
    "workload": "real-card four-seat game: gaussian's four 100-card decks (60 singleton nonland + 40 basics), life 20, gaussian's deal as a scripted start, gaussian's fixed policy, every decision posed (NoElide); the identical 23-turn game on all three engines",
    "seats": 4,
-   "callgrind": 12025,
-   "perf": 10158,
-   "per_game": 12060667,
+   "callgrind": 12424,
+   "perf": 11581,
+   "per_game": 12461146,
    "decisions_per_game": 1003,
-   "allocs": 0.038,
-   "command": "cd dirac && GODEBUG=asyncpreemptoff=1 GOGC=off GOMAXPROCS=1 valgrind --tool=callgrind ../xref/bin/pocgame -engine dirac -noelide -n {1,5} (untracked driver copy)"
+   "allocs": 0.036,
+   "command": "cd dirac && GODEBUG=asyncpreemptoff=1 GOGC=off GOMAXPROCS=1 valgrind --tool=callgrind ../xref/bin/pocgame -engine dirac -noelide -decks <gaussian .cards/oracle-grammar/poc-decks.tsv> -n {1,41} (whole-process totals differenced over 40 games, mean of two runs; perf median of 3) (untracked driver copy)",
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
+   "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
+   "per_game_perf": 11615685,
+   "elided": 0,
+   "provenance": "re-taken 2026-11-29: the first figure (12,060,667 per game, -n {1,5}) did not reproduce; the driver's one-time setup varies by up to a few million instructions run to run, so 4 games were too few to difference"
+  },
+  {
+   "id": "real_game_elided",
+   "engine": "dirac",
+   "workload": "the same game with dirac's default elision: one-option decisions answered without being posed",
+   "seats": 4,
+   "callgrind": null,
+   "perf": null,
+   "per_game": 12438776,
+   "decisions_per_game": 170,
+   "allocs": 0.036,
+   "command": "cd dirac && GODEBUG=asyncpreemptoff=1 GOGC=off GOMAXPROCS=1 valgrind --tool=callgrind ../xref/bin/pocgame -engine dirac -decks <gaussian .cards/oracle-grammar/poc-decks.tsv> -n {1,41} (whole-process totals differenced over 40 games, mean of two runs; perf median of 3) (untracked driver copy)",
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
+   "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
+   "per_game_perf": 11549575,
+   "elided": 833,
+   "provenance": "re-taken 2026-11-29 (the article's earlier 11.6M per game came from notes with no committed command); allocations per decision, posed or elided",
+   "elided_per_game": 833
   },
   {
    "id": "real_game",
@@ -146,7 +231,11 @@
    "per_game": 137729548,
    "decisions_per_game": 1009,
    "allocs": 7.24,
-   "command": "GODEBUG=asyncpreemptoff=1 GOGC=off GOMAXPROCS=1 valgrind --tool=callgrind xref/bin/pocgame -engine gorge -n {1,5} (untracked driver copy)"
+   "command": "GODEBUG=asyncpreemptoff=1 GOGC=off GOMAXPROCS=1 valgrind --tool=callgrind xref/bin/pocgame -engine gorge -n {1,5} (untracked driver copy)",
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
+   "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
+   "provenance": "confirmed: re-taken 2026-11-29 with the same driver and decks, 137,772,204 per game under Callgrind (+0.03%), 137,132,633 on perf"
   }
  ],
  "history": {

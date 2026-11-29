@@ -13,6 +13,13 @@ how the cost of one decision grows, and names where gaussian's grows though noth
 benches stay out of the committed baseline). The [comparison](compare.md) opens with one engine-to-engine table; [results](results.md) describes every
 bench in a player's words, grouped by what it stands for.
 
+Every number on these pages comes from an optimised build: gaussian's release profile (fat
+link-time optimisation, one codegen unit, the workspace `Cargo.toml`), and the reference engines'
+default Go build (optimised; each driver's build settings are recorded in
+[`bench-reference.json`](../hld/spec/bench-reference.json)). Each page states its commit and build in
+one line near the top, and `python3 tools/bench/page.py --check` fails when a page, a chart, a
+generated block of an article, or a typed "`bench` N" on a hand-written page disagrees with the JSON.
+
 ## How to read these numbers
 
 > - **Instruction count.** How many machine instructions the measured code executes, counted by a
@@ -57,6 +64,8 @@ divides the difference by the difference in units, so process start and setup ca
 | head against a base | `python3 tools/bench/run.py --compare docs/hld/spec/bench-baseline.json` |
 | print a saved run | `python3 tools/bench/run.py --show FILE.json [--compare OLD.json]` |
 | one bench by hand | `cargo run --release -p gx-bench --bin gx-bench -- transition 5000 4` |
+| the search sim's JSON | `python3 tools/bench/search_sim.py assemble --gx DIR --dirac DIR --xref DIR --runs A.json B.json` (its docstring lists every input file and the command that makes it), then `python3 tools/bench/page.py` |
+| article 09's numbers | `python3 tools/bench/article_charts.py` (the article's `<!-- gen:... -->` blocks and figures) |
 | new baseline | `run.py --backend perf --out P.json`, then `run.py --fallback P.json --out docs/hld/spec/bench-baseline.json`, then `python3 tools/bench/page.py`; `run.py` does not write `decisions_per_turn` (a property of the pass-only workload, not a count), so carry that key over from the previous baseline |
 
 ## Backends
@@ -89,7 +98,9 @@ host's, and are advisory only.
 | `legal` | enumerate the legal list at a main-phase priority with casts listed | 4, 8 |
 | `blob` | encode the store's blob and decode it into a second store | 4, 8 |
 | `real_game` | one posed decision of the four-seat real-card game (policy, `apply`, step); skips with no card data | 4 |
+| `real_game_autopay` | `real_game` with the engine's automatic payment (`Options { autopay: true }`): the same game with no mana window | 4 |
 | `search_sim_d{0,8,32}_{mark,fork}` | one [search sim](search-sim.md) from a real-game root at rollout depth D, child by undo mark or by live-bytes fork; skips with no card data | 4 |
+| `search_sim_d{0,8,32}_{mark,fork}_autopay` | the same search sim with automatic payment | 4 |
 
 Every bench also runs once in `crates/gx-bench/tests/suite.rs` under the checking allocator: its body
 must allocate nothing, and a `waiting` bench must still fail, so it is noticed when it starts to pass.

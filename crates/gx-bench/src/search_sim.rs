@@ -16,10 +16,6 @@ pub const SIM_PER_ROOT: u64 = 16;
 /// The first common decision index from which a declare-attackers decision
 /// becomes an extra root when the regular roots hold none (mid game).
 pub const SIM_ATTACK_FROM: u64 = 500;
-/// Automatic payment for the search sim's casts: off. gaussian's engine has no
-/// automatic-payment option yet, so every cast pays through mana-window
-/// decisions; on, the bench refuses until the option exists (docs/bench/search-sim.md).
-pub const SIM_AUTOPAY: bool = false;
 /// Turns the game that supplies the roots may run.
 const SIM_TURNS: u32 = 40;
 
@@ -269,7 +265,15 @@ impl Sim {
     /// The game played by the policy, its roots taken every
     /// [`SIM_EVERY`] common decisions. `Ok(None)` when the release is absent.
     pub fn new() -> Result<Option<Self>, Error> {
-        let Some((mut w, first)) = RealWorld::started()? else {
+        Self::new_with(false)
+    }
+
+    /// [`Self::new`] with the payment switch: off, every cast pays through
+    /// mana-window decisions; on (the `_autopay` benches), the game starts
+    /// with `Options { autopay: true }` and the engine pays casts itself (05
+    /// "Automatic payment"), as the reference engine does.
+    pub fn new_with(autopay: bool) -> Result<Option<Self>, Error> {
+        let Some((mut w, first)) = RealWorld::started_with(false, game::Options { autopay })? else {
             return Ok(None);
         };
         let mut roots = Vec::new();
@@ -408,11 +412,8 @@ pub fn sim_at(i: u64, roots: usize) -> (usize, u64) {
     (((i / SIM_PER_ROOT) % roots.max(1) as u64) as usize, i % SIM_PER_ROOT)
 }
 
-fn search_sim(n: u64, depth: u32, how: Child) -> Result<Run, Error> {
-    if SIM_AUTOPAY {
-        return Err(Error::at("search_sim", "automatic payment: not in the engine yet"));
-    }
-    let Some(mut s) = Sim::new()? else {
+fn search_sim(n: u64, depth: u32, how: Child, autopay: bool) -> Result<Run, Error> {
+    let Some(mut s) = Sim::new_with(autopay)? else {
         eprintln!("search_sim: SKIP: {}", gx_front::ogram::ABSENT);
         return Ok(Run::default());
     };
@@ -440,27 +441,51 @@ fn search_sim(n: u64, depth: u32, how: Child) -> Result<Run, Error> {
 
 /// `search_sim_d0_mark`: one search simulation at depth 0, child by mark.
 pub fn search_sim_d0_mark(n: u64) -> Result<Run, Error> {
-    search_sim(n, 0, Child::Mark)
+    search_sim(n, 0, Child::Mark, false)
+}
+/// Depth 0, mark, automatic payment.
+pub fn search_sim_d0_mark_autopay(n: u64) -> Result<Run, Error> {
+    search_sim(n, 0, Child::Mark, true)
 }
 /// Depth 8, mark.
 pub fn search_sim_d8_mark(n: u64) -> Result<Run, Error> {
-    search_sim(n, 8, Child::Mark)
+    search_sim(n, 8, Child::Mark, false)
+}
+/// Depth 8, mark, automatic payment.
+pub fn search_sim_d8_mark_autopay(n: u64) -> Result<Run, Error> {
+    search_sim(n, 8, Child::Mark, true)
 }
 /// Depth 32, mark.
 pub fn search_sim_d32_mark(n: u64) -> Result<Run, Error> {
-    search_sim(n, 32, Child::Mark)
+    search_sim(n, 32, Child::Mark, false)
+}
+/// Depth 32, mark, automatic payment.
+pub fn search_sim_d32_mark_autopay(n: u64) -> Result<Run, Error> {
+    search_sim(n, 32, Child::Mark, true)
 }
 /// Depth 0, fork.
 pub fn search_sim_d0_fork(n: u64) -> Result<Run, Error> {
-    search_sim(n, 0, Child::Fork)
+    search_sim(n, 0, Child::Fork, false)
+}
+/// Depth 0, fork, automatic payment.
+pub fn search_sim_d0_fork_autopay(n: u64) -> Result<Run, Error> {
+    search_sim(n, 0, Child::Fork, true)
 }
 /// Depth 8, fork.
 pub fn search_sim_d8_fork(n: u64) -> Result<Run, Error> {
-    search_sim(n, 8, Child::Fork)
+    search_sim(n, 8, Child::Fork, false)
+}
+/// Depth 8, fork, automatic payment.
+pub fn search_sim_d8_fork_autopay(n: u64) -> Result<Run, Error> {
+    search_sim(n, 8, Child::Fork, true)
 }
 /// Depth 32, fork.
 pub fn search_sim_d32_fork(n: u64) -> Result<Run, Error> {
-    search_sim(n, 32, Child::Fork)
+    search_sim(n, 32, Child::Fork, false)
+}
+/// Depth 32, fork, automatic payment.
+pub fn search_sim_d32_fork_autopay(n: u64) -> Result<Run, Error> {
+    search_sim(n, 32, Child::Fork, true)
 }
 
 /// The sameness report (`gx-bench --search-sim`): each root, then each
@@ -468,8 +493,13 @@ pub fn search_sim_d32_fork(n: u64) -> Result<Run, Error> {
 /// of the sequence (R x SIM_PER_ROOT) with whether every root came back
 /// live byte for byte. `Ok(None)` when the release is absent.
 pub fn search_sim_report() -> Result<Option<String>, Error> {
+    search_sim_report_with(false)
+}
+
+/// [`search_sim_report`] with the payment switch (`gx-bench --search-sim autopay`).
+pub fn search_sim_report_with(autopay: bool) -> Result<Option<String>, Error> {
     use core::fmt::Write as _;
-    let Some(mut s) = Sim::new()? else { return Ok(None) };
+    let Some(mut s) = Sim::new_with(autopay)? else { return Ok(None) };
     let mut out = String::new();
     let roots = s.roots.len();
     let _ = writeln!(out, "roots {roots} every {SIM_EVERY} per_root {SIM_PER_ROOT}");

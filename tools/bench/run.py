@@ -58,6 +58,13 @@ COUNTS = {
     "search_sim_d0_fork": (336, 672),
     "search_sim_d8_fork": (336, 672),
     "search_sim_d32_fork": (336, 672),
+    "real_game_autopay": (1000, 5000),
+    "search_sim_d0_mark_autopay": (336, 672),
+    "search_sim_d8_mark_autopay": (336, 672),
+    "search_sim_d32_mark_autopay": (336, 672),
+    "search_sim_d0_fork_autopay": (336, 672),
+    "search_sim_d8_fork_autopay": (336, 672),
+    "search_sim_d32_fork_autopay": (336, 672),
 }
 # Benches whose top symbols the report lists (14 "Measured").
 TOP = [("transition", 4), ("search_mark", 4)]
@@ -97,6 +104,23 @@ def commit():
     except (OSError, IndexError):
         pass
     return "unknown"
+
+
+def build_profile():
+    """The release profile the bench binary is built with, read from the workspace Cargo.toml."""
+    try:
+        with open(os.path.join(ROOT, "Cargo.toml")) as f:
+            text = f.read()
+    except OSError:
+        return "release profile"
+    m = re.search(r"^\[profile\.release\]\n(.*?)(?:^\[|\Z)", text, re.S | re.M)
+    keys = dict(re.findall(r'^([\w-]+)\s*=\s*"?([^"\n]+)"?', m.group(1), re.M)) if m else {}
+    parts = []
+    if keys.get("lto"):
+        parts.append(f"{keys['lto']} link-time optimisation" if keys["lto"] != "true" else "link-time optimisation")
+    if keys.get("codegen-units"):
+        parts.append(f"{keys['codegen-units']} codegen unit" + ("" if keys["codegen-units"] == "1" else "s"))
+    return "release profile" + (f" ({', '.join(parts)})" if parts else "")
 
 
 def pick_backend(want):
@@ -358,7 +382,8 @@ def main():
     for line in run_bin(["--sizes"]).stdout.splitlines():
         seats, store, derived, scratch = (int(x) for x in line.split("\t"))
         sizes[str(seats)] = {"store": store, "derived": derived, "scratch": scratch}
-    doc = {"schema": SCHEMA, "commit": commit(), "backend": backend, "results": rows, "top": top, "sizes": sizes}
+    doc = {"schema": SCHEMA, "commit": commit(), "build": build_profile(), "backend": backend, "results": rows,
+           "top": top, "sizes": sizes}
     if a.fallback:
         with open(a.fallback) as f:
             fb = json.load(f)
