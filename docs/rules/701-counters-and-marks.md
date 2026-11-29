@@ -1,11 +1,12 @@
-# CR 701 Keyword actions: counters, status and marks
+# CR 701 Keyword actions: counters, status and designations
 
 Keyword actions that change a permanent without moving it are counter events
 (`AddCounters`, `RemoveCounters`), status events (`Tap`, `Untap`, `Designate`
 for goaded, exerted, detained, suspected, monstrous, harnessed, ring-bearer)
-and the attachment and exchange events. A **mark** is a status bit with an
-expiry (until your next turn, until it leaves) kept in the object's status
-word, so filters test it through the signature. Bundles such as bolster,
+and the attachment and exchange events. Goaded, exerted and the rest are
+**designations** with an expiry (until your next turn, until it leaves) in the
+store's `DESIGNATION` facet; the `chars` signature carries a bit per
+designation, so filters test it there. Bundles such as bolster,
 support, adapt, amass and endure are compiled into routines of these events.
 Mechanisms: [events, journal and determinism](../hld/03-events-journal.md),
 [continuous effects and layers](../hld/06-layers.md). Terms:
@@ -17,14 +18,22 @@ Mechanisms: [events, journal and determinism](../hld/03-events-journal.md),
 flowchart TB
   K[keyword action op] --> C{kind}
   C -- counters --> AC[AddCounters or RemoveCounters<br/>through repl_index]
-  C -- status --> M[Designate: designation id, expiry<br/>Undesignate at expiry from control::turn]
+  C -- status --> M[Designate with expiry]
+  M --> U[Undesignate at expiry]
   C -- tap --> T[Tap or Untap]
-  C -- attach --> A[Attach: legality via target check 701.3b]
-  C -- exchange --> X[Exchange: ControlChange pair or GainLife and LoseLife pair,<br/>both halves or neither 701.12a]
-  C -- fight --> F[two DEAL_DAMAGE, one batch]
-  AC --> SIG[signature bits refresh: counters, marks]
-  M --> SIG
+  C -- attach --> A{legal attach?}
+  A -- yes --> AT[Attach]
+  C -- exchange --> X{both halves legal?}
+  X -- yes --> XP[ControlChange or life pair]
+  C -- fight --> F[two DEAL_DAMAGE]
+  AC --> DS[(DESIGNATION, COUNTERS)]
+  M --> DS
+  DS --> SIG[signature refresh on read]
 ```
+
+Every branch goes through `act`: replacements first, then the final events
+(an exchange is both halves or neither, 701.12a; a fight is one event batch),
+then triggers. The signature refreshes when `chars` is next read while dirty.
 
 | Facet | Read | Written |
 |---|---|---|
@@ -34,7 +43,7 @@ flowchart TB
 | `ATTACH`, `CONTROLLER`, `LIFE` | legality | `Attach`, `Unattach`, `ControlChange`, `GainLife`, `LoseLife` |
 
 Cost per transition: one event per object touched, one signature refresh per
-dirty object. Marks live in the 64-bit status word; no allocation.
+dirty object. Designations live in the `DESIGNATION` facet; no allocation.
 
 ## Rule map
 
@@ -45,12 +54,12 @@ dirty object. Marks live in the 64-bit status word; no allocation.
 | 701.11-701.11c | Triple | `gx-compile::routine` lowering per tripled quantity | `compile` | n/a |
 | 701.12-701.12c | Exchange: all or nothing, control, life totals | `ControlChange` pair, or `GainLife` and `LoseLife` pair, after an all-or-nothing check in the op | `event` | deviates: one prevented side still lets the other apply |
 | 701.12d-701.12h | Exchange of zones, numeric values, text and abilities | `ZoneMove` pairs for zones, `CeAdd` for values, text (layer 3) and abilities (layer 6) | `event` | not-impl 3, partial 2 |
-| 701.14-701.14d | Fight: each deals damage equal to its power to the other | `gx-core::exec` two `DEAL_DAMAGE` in one batch | `op` | follows |
+| 701.14-701.14d | Fight: each deals damage equal to its power to the other | `gx-core::exec` two `DEAL_DAMAGE` in one event batch | `op` | follows |
 | 701.15-701.15d | Goad: must attack, not the goading player if able | `Designate` goaded with the goader; `control::combat` requirement | `event` | follows |
 | 701.26-701.26b | Tap and untap | `gx-state::event` `Tap`, `Untap` | `event` | follows |
 | 701.34-701.34b | Proliferate: one more of each kind already there | `gx-compile::keyword` routine: `control::choose` any number, then `AddCounters` | `compile` | follows |
 | 701.35-701.35a | Detain: cannot attack, block or activate until your next turn | `Designate` detained; `control::combat` and `legal` read it | `event` | not-impl |
-| 701.37-701.37c | Monstrosity: counters and the monstrous mark | `gx-compile::keyword` routine: `AddCounters`, `Designate` | `compile` | partial: X = 0 never marks monstrous |
+| 701.37-701.37c | Monstrosity: counters and the monstrous designation | `gx-compile::keyword` routine: `AddCounters`, `Designate` | `compile` | partial: X = 0 never designates monstrous |
 | 701.39-701.39a | Bolster: counters on your creature with least toughness | `gx-compile::keyword` routine with a tie choice | `compile` | follows |
 | 701.41-701.41a | Support: counters on other creatures, targeted | `gx-compile::keyword` routine with targets | `compile` | deviates: not targeted, ignores hexproof and ward |
 | 701.43-701.43d | Exert: does not untap during your next untap step | `Designate` exerted; `control::step` untap reads it | `event` | follows |
@@ -87,5 +96,5 @@ dirty object. Marks live in the 64-bit status word; no allocation.
 
 ## Glossary additions
 
-- **mark**: a status bit with an expiry on an object (goaded, exerted, detained, suspected, monstrous, harnessed, ring-bearer), set by `Designate` and tested through the signature.
+- **designation** (glossary term, used for the retired "mark"): goaded, exerted, detained, suspected, monstrous, harnessed, ring-bearer, each with an expiry, set by `Designate` in `DESIGNATION` and tested through the signature.
 - Event kinds used, by their names in [03](../hld/03-events-journal.md): `AddCounters`, `RemoveCounters`, `Designate`, `Undesignate`, `Tap`, `Untap`, `Attach`, `Unattach`, `ControlChange`, `GainLife`, `LoseLife`, `MarkDamage`, `DamageDealt`, `ClearDamage`, `CeAdd`, `DelayedAdd`, `Tally`, `ZoneMove` cause Create. Exchange is a pair of these kinds after one all-or-nothing check, never a kind of its own. Designation ids proposed: goaded, exerted, detained, suspected, monstrous, harnessed, ring-bearer.

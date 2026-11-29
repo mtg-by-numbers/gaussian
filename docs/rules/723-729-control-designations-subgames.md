@@ -6,7 +6,8 @@ These groups change who answers decisions (723), unwind the control stack
 **answering seat**; ending the turn is the `EndTurn` op drawn in
 [the control stack](../hld/04-control-stack.md); the monarch, the initiative
 and rad counters are seat facets plus inherent triggers in the program;
-restarting builds a fresh store. Subgames are out of scope.
+restarting builds a fresh store. Subgames are `deferred` (D23) and land
+additively through [15](../hld/15-everything-in.md).
 Terms: [glossary](../glossary.md).
 
 ## Mechanism
@@ -52,7 +53,7 @@ global byte each. No allocation, except `Restart`, which reuses the store.
 | 723.4 | The controller sees what the controlled player sees | `gx-view::seat_view` union for the answering seat | `view` | partial: widening live only during the controlled turn |
 | 723.5 | The controller makes all the controlled player's choices | `gx-core::control::choose` answering seat | `decision` | follows |
 | 723.5a | Only the controlled player's resources pay | `gx-core::legal` enumerates the decision's seat, not the answerer | `decision` | follows |
-| 723.5b | No out-of-game or tournament choices | none: the engine poses only rules decisions | `out-of-scope` | n/a |
+| 723.5b | No out-of-game or tournament choices | none: the engine poses only rules decisions, so no such choice exists | `definition` | n/a |
 | 723.6 | The controller can't concede for the player | `gx-core::control::game` concede action accepted only from the seat itself | `decision` | partial: controller's concede concedes itself |
 | 723.7 | The effect may restrict or require actions | `gx-core::legal` filter from the effect's restriction | `check` | partial: restriction noted, not enforced |
 | 723.8 | The controller keeps making their own decisions | `gx-core::control::choose` answering seat per decision | `decision` | follows |
@@ -93,13 +94,13 @@ global byte each. No allocation, except `Restart`, which reuses the store.
 | 727.4 | The restart effect finishes before the first untap step | `gx-core::control::game` keeps the `Resolve` frame alive across the rebuild | `frame` | follows |
 | 727.5 | Exempted cards stay out of the deck | `gx-core::control::game` exemption list from the effect | `frame` | follows |
 | 727.5a | An exempted commander does not start in the command zone | `gx-core::control::game` exemption list | `frame` | follows |
-| 727.6 | Restarting a subgame leaves the main game | none: subgames are not supported | `out-of-scope` | follows |
-| 727.7 | Restart with limited range of influence | none: limited range of influence is not supported | `out-of-scope` | follows |
+| 727.6 | Restarting a subgame leaves the main game | `gx-core::control::game` subgame restart leaves the suspended main game ([15](../hld/15-everything-in.md)) | `deferred` | follows |
+| 727.7 | Restart with limited range of influence | `gx-core::control::game` restart over range-of-influence seats ([801](801-805-multiplayer-options.md), [15](../hld/15-everything-in.md)) | `deferred` | follows |
 | 728 | Group title | none | `definition` | none |
 | 728.1 | Rad counters and their inherent trigger | `gx-prog::table` inherent triggered ability at precombat main | `table` | partial: sourceless trigger |
 | 728.1a | Life lost "from radiation" | `gx-state::event` `LoseLife` with cause Radiation | `event` | not-impl |
 | 729 | Group title | none | `definition` | none |
-| 729.1-729.6 | Subgames | none: subgames are not supported; the card is banned in the Commander format | `out-of-scope` | not-impl |
+| 729.1-729.6 | Subgames | `gx-core::control::game` subgame: a nested game with its own library zones while the main `Game` frame waits ([15](../hld/15-everything-in.md)) | `deferred` | not-impl |
 
 ## How the reference engines do it
 

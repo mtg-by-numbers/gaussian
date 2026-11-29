@@ -3,10 +3,14 @@
 A shortcut is a **run**: a sequence of action indexes the seat with priority
 proposes, which each other seat in turn order may accept or cut short; the
 engine applies the agreed prefix with `apply_run` and checks each action as its
-turn comes. Loops are found by comparing journal marks; a loop of only
-mandatory actions ends the game in a draw. An illegal action never reaches the
-store as a committed change: the `Cast` and `Activate` frames take an `Undo`
-mark when pushed and roll back to it. Mechanisms:
+turn comes. Loops are found by comparing store hashes at `Priority` pushes; a
+loop of only mandatory actions ends the game in a draw. An illegal action never
+reaches the store as a committed change: the `Cast` and `Activate` frames open
+the **undo mark** at 601.2a and close it at `CastCommitted` (D6). Every journal
+mode, `NoJournal` included, keeps the events since the newest open mark in a
+fixed buffer in the store, so a fork carries an open mark; overflow is a
+capacity stall. Rolling back restores those events and truncates the control
+stack to the pointer the mark recorded. Mechanisms:
 [the control stack](../hld/04-control-stack.md),
 [events and journal](../hld/03-events-journal.md). Terms: [glossary](../glossary.md).
 
@@ -35,23 +39,26 @@ when it is reached, and the seat that cut it acts at its cut (732.2c).
 
 ```mermaid
 flowchart TB
-  push[Cast or Activate pushed] --> m[Undo mark M]
-  m --> st[stages 601.2a to 601.2i]
+  push[Cast or Activate pushed] --> m[(undo mark M)]
+  m --> st["stages 601.2a to 601.2i"]
   st --> ok{each stage legal?}
-  ok -- yes --> done[commit: mark dropped]
-  ok -- no, or seat cancels --> rb[rollback to M:<br/>spell back to its zone, payments undone,<br/>no triggers from undone events]
-  rb --> pr[pop to Priority; same holder 733.2]
-  st --> ma{mana ability touched a library?<br/>moved, shuffled or revealed}
-  ma -- yes --> mv[mark moves past it: not reversible 733.1]
+  ok -- yes --> done[CastCommitted closes M]
+  ok -- "no, or cancel" --> rb[roll back to M]
+  rb --> pr["Priority, same holder 733.2"]
+  st --> ma{library touched?}
+  ma -- yes --> mv["M moves past it 733.1"]
 ```
 
+A rollback returns the spell to its zone, undoes the payments and clears the
+pending triggers of undone events. A mana ability that moved, shuffled or
+revealed a library cannot be reversed, so the mark moves past it.
 | Facet | Read | Written |
 |---|---|---|
-| journal marks and store bytes at `Priority` pushes | loop detection | no |
+| store hash at `Priority` pushes | loop detection | no |
 | every facet written since mark M | rollback | restored, generations bumped |
 | `PENDING` triggers from undone events | rollback | cleared (733.1: no abilities trigger) |
 
-Cost: rollback is the inverse records since M, typically 5 to 40 events. Loop
+Cost: rollback replays the mark buffer's events since M backwards, typically 5 to 40 events. Loop
 detection is one 64-bit hash compare per `Priority` push. No allocation in
 core; proposals live in `gx-server` under `alloc_scope!(server.shortcut)`.
 
@@ -61,9 +68,9 @@ core; proposals live in `gx-server` under `alloc_scope!(server.shortcut)`.
 |---|---|---|---|---|
 | 732 | Group title | none | `definition` | none |
 | 732.1 | Players use shortcuts instead of naming each choice | `gx-core::control::priority` `apply_run` | `frame` | n/a: engine poses each choice |
-| 732.1a | Shortcut rules are informal | none: informal play conventions | `out-of-scope` | n/a |
-| 732.1b | Loops: repeated sets of actions | `gx-core::control::game` loop detection by journal marks | `check` | not-impl: only no-progress repeats cut |
-| 732.1c | Tournament shortcut rules | none: tournament rules | `out-of-scope` | n/a |
+| 732.1a | Shortcut rules are informal | none: informal play conventions with no game effect | `definition` | n/a |
+| 732.1b | Loops: repeated sets of actions | `gx-core::control::game` loop detection by store hashes | `check` | not-impl: only no-progress repeats cut |
+| 732.1c | Tournament shortcut rules | none: tournament rules with no game effect | `definition` | n/a |
 | 732.2 | The shortcut procedure | `gx-server` proposal relay, then `gx-core::control::priority` `apply_run` | `decision` | not-impl |
 | 732.2a | The player with priority proposes a run and its stopping point | `gx-core::control::priority` `apply_run` input from the holder only | `decision` | not-impl |
 | 732.2b | Each other player accepts or shortens it | `gx-core::control::priority` `apply_run` takes the shortest prefix | `decision` | not-impl |
@@ -73,7 +80,7 @@ core; proposals live in `gx-server` under `alloc_scope!(server.shortcut)`.
 | 732.5 | No one is forced to break a loop except by its own objects | `gx-core::control::game` loop detection never forces an action | `check` | n/a |
 | 732.6 | "[A] unless [B]" loops: no one is forced to do B | `gx-core::control::choose` optional B stays optional across repeats | `decision` | deviates: panics on a mandatory loop |
 | 733 | Group title | none | `definition` | none |
-| 733.1 | An illegal action is reversed entirely; payments cancelled; no triggers; library actions not reversible | `gx-state::journal` `Undo` rollback to the Cast or Activate mark | `event` | follows |
+| 733.1 | An illegal action is reversed entirely; payments cancelled; no triggers; library actions not reversible | `gx-state::journal` rollback to the Cast or Activate undo mark | `event` | follows |
 | 733.2 | The player keeps priority and may redo legally or act otherwise | `gx-core::control::priority` holder unchanged after rollback | `frame` | partial: hold-out ends with the window |
 
 ## How the reference engines do it

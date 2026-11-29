@@ -9,30 +9,37 @@ keyword actions push the `Cast` or `Activate` frame. Mechanisms:
 [events, journal and determinism](../hld/03-events-journal.md),
 [casting, activating and resolving](../hld/05-cast-resolve.md),
 [store, identity and zones](../hld/01-store-identity-zones.md). Terms:
-[glossary](../glossary.md). The other keyword-action families:
-[counters and marks](701-counters-and-marks.md),
+[glossary](../glossary.md). The other keyword-action groups:
+[counters and designations](701-counters-and-marks.md),
 [information](701-information.md), [choices and faces](701-choices-and-faces.md).
 
 ## Mechanism
 
 ```mermaid
 flowchart LR
-  OP[op: DESTROY, SACRIFICE, DISCARD,<br/>MILL, COUNTER, EXILE] --> RI[repl_index:<br/>ZoneMove with reason]
-  RI -- regeneration shield? --> RG[Regenerate replacement:<br/>Tap, RemoveFromCombat, ClearDamage]
-  RI --> ZM[emit ZoneMove obj, to, position, cause]
-  ZM --> INC[incarnation bump, LKI kept 400.7]
-  ZM --> TI[trig_index: dies, discarded, milled, countered]
-  B[bundle keyword:<br/>investigate, incubate, recruit] -->|compile| R[routine of ZoneMove cause Create, Draw, Discard ops]
+  OP[move op] -->|act| RI{repl_index entry?}
+  RI -- regeneration --> RG[Tap, ClearDamage, RemoveFromCombat]
+  RI -- none --> LB[look-back triggers, LKI]
+  LB --> ZM["emit ZoneMove"]
+  ZM --> INC["incarnation bump 400.7"]
+  ZM --> TI[after-write triggers]
+  B[bundle keyword] -->|compile| R[routine of events]
 ```
+
+The move ops are `DESTROY`, `SACRIFICE`, `DISCARD`, `MILL`, `COUNTER` and
+`EXILE`; each calls `act` with a `ZoneMove` carrying its cause, and a
+regeneration shield replaces a destroy with its three events. Bundles such as
+investigate, incubate and recruit compile to routines of `ZoneMove` cause
+`Create`, `Draw` and discard ops.
 
 | Facet | Read | Written |
 |---|---|---|
 | `ZONE`, `CONTROLLER` | filters, `repl_index` | `ZoneMove` |
-| `PENDING` regeneration shields | `repl_index` | `CeAdd`, `CeEnd` |
+| `SHIELDS` regeneration shields | `repl_index` | `CeAdd`, `ShieldUse` |
 | `COUNTERS`, `DAMAGE`, `TAPPED` | none | regeneration's replacement events |
 
 Cost per transition: one `repl_index` probe and one `trig_index` probe per
-moved object; a mill of N cards is one batch. No allocation.
+moved object; a mill of N cards is one event batch. No allocation.
 
 ## Rule map
 
@@ -48,7 +55,7 @@ moved object; a mill of N cards is one batch. No allocation.
 | 701.9-701.9c | Discard: hand to graveyard | `ZoneMove` cause Discard; random discard through a `Chance` event | `event` | follows 2, unknown 1 |
 | 701.13-701.13a | Exile | `ZoneMove` to exile | `event` | follows |
 | 701.16-701.16a | Investigate: create a Clue | `gx-compile::keyword` routine with `ZoneMove` cause Create | `compile` | follows |
-| 701.17-701.17d | Mill: library top to graveyard | `ZoneMove` batch cause Mill | `event` | follows 3, unknown 1 |
+| 701.17-701.17d | Mill: library top to graveyard | `ZoneMove` event batch cause Mill | `event` | follows 3, unknown 1 |
 | 701.18-701.18e | Play: a land or cast a card | `gx-core::legal` land play or `control::cast` | `frame` | follows 2, n/a 3 |
 | 701.19-701.19c | Regenerate: a shield that replaces destruction | `gx-core::replace` shield as a `CeAdd` record; `Tap`, `RemoveFromCombat`, `ClearDamage` | `index` | follows 2, unknown 1 |
 | 701.21-701.21a | Sacrifice: controller moves its permanent to the graveyard | `ZoneMove` cause Sacrifice; only the controller's permanents | `event` | partial: non-source targets lack the controller check |
@@ -78,8 +85,8 @@ moved object; a mill of N cards is one batch. No allocation.
 | Destroy a regenerating creature: tapped, removed from combat, damage cleared | 701.19, 701.8 |
 | "Sacrifice target artifact" aimed at an opponent's artifact does nothing | 701.21a |
 | Counter an ability: removed from the stack, no graveyard move | 701.6 |
-| Mill five with a "whenever a card is put into a graveyard" trigger: five triggers from one batch | 701.17 |
+| Mill five with a "whenever a card is put into a graveyard" trigger: five triggers from one event batch | 701.17 |
 
 ## Glossary additions
 
-- Event kinds used, by their names in [03](../hld/03-events-journal.md): `ZoneMove` with `cause` Destroy, Sacrifice, Exile, Discard, Mill, Counter; `Draw`; `PushSpell`, `PushAbility`, `PopStack`; `CeAdd`, `CeEnd` (regeneration shields); `Tap`; `ClearDamage`; `Chance` (random discard). Not in 03, proposed: `ZoneMove` cause `Create` for token creation (the 109-111 doc names a `CreateToken` kind instead; the lead should pick one) and `RemoveFromCombat` (named by the 506 doc, absent from 03's table).
+- Event kinds used, by their names in [03](../hld/03-events-journal.md): `ZoneMove` with `cause` Destroy, Sacrifice, Exile, Discard, Mill, Counter; `Draw`; `PushSpell`, `PushAbility`, `PopStack`; `CeAdd`, `CeEnd` (regeneration shields); `Tap`; `ClearDamage`; `Chance` (random discard)., `ZoneMove` cause `Create` for token creation and `RemoveFromCombat` (both in 03 by D5).

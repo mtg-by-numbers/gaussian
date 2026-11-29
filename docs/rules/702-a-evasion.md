@@ -1,4 +1,4 @@
-# CR 702 (evasion family) Keyword Abilities That Restrict Declarations
+# CR 702 (evasion group) Keyword Abilities That Restrict Declarations
 
 Ten keywords decide who may attack or block. Each compiles to a check of a
 kind the combat solver models: `AttackForbid`, `BlockForbid`, a permission

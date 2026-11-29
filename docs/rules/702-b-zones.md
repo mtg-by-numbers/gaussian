@@ -1,4 +1,4 @@
-# CR 702 (zones family) Keywords That Cast or Activate From Other Zones
+# CR 702 (zones group) Keywords That Cast or Activate From Other Zones
 
 Fourteen keywords let a card be used from the graveyard, from exile or from
 the hand in a way the default rules forbid. Each compiles to a **zone
@@ -44,7 +44,7 @@ stateDiagram-v2
 | Facet | Read | Written |
 |---|---|---|
 | `ZONE`, `DESIGNATION` (foretold, plotted, warped) and its turn | yes, by `cast_cand` permission rows | special actions, delayed triggers |
-| `HISTORY` (discarded this turn), `TALLY` (warped, resolutions by name) | yes | `Discard`, `Cast`, `Resolved` events |
+| `HISTORY` (discarded this turn), `TALLY` (warped, resolutions by name) | yes | `ZoneMove` cause Discard, `CastCommitted`, `ZoneMove` cause Resolve |
 | `LINK` (encoded, escaped) | yes, by cipher's trigger and "escapes with" | at encode and entry |
 | `CHARS_COPY` patch | yes, by the token copy | `CREATE_TOKEN` |
 
@@ -57,7 +57,7 @@ allocation.
 
 | Keyword | Expands to (`gx-compile::keyword`) | Core topic | Forge `Keyword` | XMage class |
 |---|---|---|---|---|
-| Cipher (702.99) | spell ability tail: exile the card and encode it (a link record to the creature); a triggered ability of the encoded creature on combat damage to a player: cast a copy | [05 casting](../hld/05-cast-resolve.md), [08 triggers](../hld/08-triggers.md), [11 copies and faces](../hld/11-copy-faces.md) | [`CIPHER`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L38) | none by name |
+| Cipher (702.99) | spell ability tail: exile the card and encode it (a linked-ability record to the creature); a triggered ability of the encoded creature on combat damage to a player: cast a copy | [05 casting](../hld/05-cast-resolve.md), [08 triggers](../hld/08-triggers.md), [11 copies and faces](../hld/11-copy-faces.md) | [`CIPHER`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L38) | none by name |
 | Aftermath (702.127) | cast option: zone permission graveyard for the aftermath half only, a ban on the other half from the graveyard, and an exile replacement for the stack exit | [05 casting](../hld/05-cast-resolve.md), [07 replacement](../hld/07-replacement.md), [11 copies and faces](../hld/11-copy-faces.md) | [`AFTERMATH`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L15) | [`AftermathAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/AftermathAbility.java) |
 | Embalm (702.128) | activated ability, zone graveyard, cost includes exiling the card; effect: token copy with a copiable-value patch (white, Zombie, no mana cost) | [05 casting](../hld/05-cast-resolve.md), [11 copies and faces](../hld/11-copy-faces.md) | [`EMBALM`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L65) | [`EmbalmAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/EmbalmAbility.java) |
 | Eternalize (702.129) | activated ability, zone graveyard, cost includes exiling the card; effect: token copy with a patch (black 4/4 Zombie, no mana cost) | [05 casting](../hld/05-cast-resolve.md), [11 copies and faces](../hld/11-copy-faces.md) | [`ETERNALIZE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L75) | [`EternalizeAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/EternalizeAbility.java) |
@@ -78,7 +78,7 @@ allocation.
 |---|---|---|---|---|
 | 702.99 | Cipher: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.99a | Cipher: the encode spell ability and the encoded creature's cast-a-copy trigger | `gx-compile::routine` tail op `ENCODE`; trigger template in `gx-core::trigger` | `compile` | follows |
-| 702.99b-702.99c | Cipher: encoded; stays encoded while card exiled and creature on the battlefield | `LinkRecord` owner = card, value = creature ObjRef; stale incarnation ends it | `table` | follows |
+| 702.99b-702.99c | Cipher: encoded; stays encoded while card exiled and creature on the battlefield | linked-ability record (`LinkSet`) owner = card, value = creature ObjRef; stale incarnation ends it | `table` | follows |
 | 702.127 | Aftermath: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.127a | Aftermath: cast that half only from the graveyard, the other not; exile on leaving the stack | `gx-view::cast_cand` zone permission per face; `gx-core::replace` stack-exit replacement (exile) | `check` | follows |
 | 702.128 | Embalm: group title | `gx-compile::keyword` keyword row | `compile` | follows |
@@ -107,7 +107,7 @@ allocation.
 | 702.170a-702.170b | Plot: exile from the hand at sorcery timing for the plot cost; a special action | `gx-core::legal` special action of the `Priority` frame | `decision` | follows |
 | 702.170c | Plot: a card can become plotted by an effect | `DESIGNATION` plotted set by an op | `event` | follows |
 | 702.170d | Plot: cast without paying, main phase, empty stack, a later turn | `gx-view::cast_cand` zone permission reads the designation turn | `check` | follows |
-| 702.170e | Plot: plotting a card means the special action | `gx-state::event` `Plotted` for `trig_index` | `event` | follows |
+| 702.170e | Plot: plotting a card means the special action | `gx-state::event` `Act` (plotted) for `trig_index` | `event` | follows |
 | 702.170f | Plot: plot from another zone exiles from that zone | special action source zone parameter | `compile` | follows |
 | 702.180 | Harmonize: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.180a | Harmonize: cast from the graveyard; tap a creature to reduce by its power; exile on leaving the stack | `gx-view::cast_cand` zone permission + alternative cost; `gx-core::replace` stack-exit replacement (exile) | `check` | follows |
@@ -126,7 +126,7 @@ allocation.
 
 ```mermaid
 xychart-beta
-  title "Zones family: keywords (of 14) each engine names"
+  title "Zones group: keywords (of 14) each engine names"
   x-axis ["gorge all ids follow", "Forge Keyword", "XMage class", "phase.rs Keyword"]
   y-axis "keywords" 0 --> 14
   bar [14, 14, 13, 14]

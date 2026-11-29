@@ -1,7 +1,7 @@
 # CR 709 to 711 Split Cards, Flip Cards and Leveler Cards
 
 Split, Room and flip cards are rows of the face table with a layout tag; which
-row is up is face state, and layer 0 reads it. Room doors and leveler bands are
+row is up is face state, and the `chars` walk reads it from `CHARS_BASE`. Room doors and leveler bands are
 keyword expansions: door designations gate statics, level bands are statics
 conditioned on level counters. Mechanism:
 [copies, faces and merged permanents](../hld/11-copy-faces.md). Terms:
@@ -15,13 +15,13 @@ conditioned on level counters. Mechanism:
 | 709.1, 709.2 | Two faces on one card; it is one card | `gx-compile::layout` split layout, left and right rows | `compile` | follows: one object, two faces |
 | 709.3 | Choose the half before casting | `gx-core::control::cast` 601.2a half choice | `frame` | follows |
 | 709.3a | Only the chosen half is checked for castability and goes on the stack | `gx-view::cast_cand` per-half candidates | `view` | follows |
-| 709.3b | On the stack only the cast half exists | `gx-view::chars` layer 0 reads `cast_as` half | `view` | follows |
+| 709.3b | On the stack only the cast half exists | `gx-view::chars` `CHARS_BASE` read reads `cast_as` half | `view` | follows |
 | 709.3c | A cast copy of a split card keeps both halves separately | `gx-core::exec` copy keeps the card | `op` | follows: untested |
-| 709.4 | Outside the stack, both halves combined | `gx-view::chars` layer 0 combined row | `view` | follows |
+| 709.4 | Outside the stack, both halves combined | `gx-view::chars` `CHARS_BASE` read combined row | `view` | follows |
 | 709.4a | A split card has two names; either can be chosen | `gx-core::control::choose` name choice lists both | `decision` | follows |
 | 709.4b | Combined mana cost; colours and mana value from it | `gx-compile::layout` combined row cost | `compile` | partial: off-stack abilities unverified |
 | 709.4c | Every card type and ability of both halves | `gx-compile::layout` combined row | `compile` | partial |
-| 709.4d | A fused split spell has both halves combined | `gx-view::chars` layer 0, `cast_as` fused | `view` | follows |
+| 709.4d | A fused split spell has both halves combined | `gx-view::chars` `CHARS_BASE` read, `cast_as` fused | `view` | follows |
 | 709.5 | Shared type line: two statics, one per half | `gx-compile::keyword` Room expansion | `compile` | follows |
 | 709.5a | Each half has the shared types | `gx-compile::layout` Room rows | `compile` | follows |
 | 709.5b | Each half's existence is copiable, even on the stack | `gx-view::chars` `CopyVal` keeps both rows | `view` | follows: copy case unverified |
@@ -35,7 +35,7 @@ conditioned on level counters. Mechanism:
 | 710.1 | Flip cards: two-part frame, normal right side up | `gx-compile::layout` flip layout, main and flipped rows | `compile` | follows |
 | 710.1a, 710.1b | Top half normal; bottom half used only when flipped | `gx-compile::layout` flipped row | `compile` | follows |
 | 710.1c | Colour and cost do not change on flipping; external effects still apply | `gx-compile::layout` flipped row repeats the cost | `compile` | follows |
-| 710.2 | Elsewhere, and before flipping, only the normal half | `gx-view::chars` layer 0 | `view` | follows |
+| 710.2 | Elsewhere, and before flipping, only the normal half | `gx-view::chars` `CHARS_BASE` read | `view` | follows |
 | 710.3 | Physical clarity of flipped status | `gx-view::seat_view` flipped bit shown | `view` | n/a: physical |
 | 710.4 | Flipping is one way; a flipped permanent stays the same object | `gx-core::exec` `Flip` check; flag never clears | `op` | follows |
 | 710.5 | Choosing the alternative name | `gx-core::control::choose` name choice | `decision` | follows |

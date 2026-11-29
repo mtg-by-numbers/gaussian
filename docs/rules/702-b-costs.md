@@ -1,11 +1,11 @@
-# CR 702 (costs family) Alternative and Additional Cost Keywords
+# CR 702 (costs group) Alternative and Additional Cost Keywords
 
 Twenty-four keywords change what a spell costs or how it is paid. Every one
 compiles to a **cast option** row the `Cast` frame reads at 601.2b (an
 alternative cost index, an additional cost bit, a payment rule) plus, for
 some, ordinary entry triggers, delayed triggers or replacements. The cost
 plan records the choice, so "if its X cost was paid" is one bit read from
-the cost plan or a link record. Design: [casting and resolving](../hld/05-cast-resolve.md),
+the cost plan or a linked-ability record. Design: [casting and resolving](../hld/05-cast-resolve.md),
 [IR, program and filters](../hld/02-ir-program-filters.md). Terms:
 [glossary](../glossary.md).
 
@@ -13,36 +13,42 @@ the cost plan or a link record. Design: [casting and resolving](../hld/05-cast-r
 
 ```mermaid
 flowchart LR
-  KW[keyword in IR] --> CO["gx-compile::keyword"]
-  CO --> ALT["alternative cost row<br/>dash, awaken, surge, emerge, spectacle,<br/>cleave, blitz, freerunning, impending,<br/>web-slinging, sneak"]
-  CO --> ADD["additional cost row<br/>escalate, casualty, squad, bargain,<br/>spree, gift, offspring, tiered, teamwork"]
-  CO --> PAY["payment rule<br/>improvise, assist, undaunted"]
-  CO --> TAIL["entry or cast triggers, delayed triggers,<br/>replacements (compleated, impending)"]
-  ALT --> GATE{"cast_cand gate:<br/>TALLY, CAST_TALLY, Step frame"}
-  GATE --> CAST["Cast frame 601.2b:<br/>cost plan alt / addl bits"]
+  KW[keyword in IR] --> CO[gx-compile::keyword]
+  CO --> ALT[alternative cost row]
+  CO --> ADD[additional cost row]
+  CO --> PAY[payment rule]
+  CO --> TAIL[triggers and replacements]
+  ALT --> GATE{cast_cand gate}
+  GATE --> CAST["Cast frame 601.2b"]
   ADD --> CAST
-  CAST --> TOT["cost: total 601.2f<br/>increases, reductions 118.7"]
-  PAY --> MP["mana_potential source class<br/>payer field"]
+  CAST --> TOT["cost total 601.2f"]
+  PAY --> MP[mana_potential]
   TOT --> MP
-  CAST --> LINK[("LinkRecord:<br/>bargained, promised, count")]
+  CAST --> LINK[("LINK: linked-ability record")]
   LINK --> TAIL
 ```
 
+Alternative cost rows: dash, awaken, surge, emerge, spectacle, cleave, blitz,
+freerunning, impending, web-slinging, sneak. Additional cost rows: escalate,
+casualty, squad, bargain, spree, gift, offspring, tiered, teamwork; payment
+rules: improvise, assist, undaunted. The gate reads `TALLY`, `CAST_TALLY` and
+the `Step` frame; the total applies increases and reductions (118.7); the
+linked-ability record keeps what resolution reads (bargained, promised, count).
+
 ```mermaid
-sequenceDiagram
-  participant Seat
-  participant Cast as Cast frame
-  participant Cand as cast_cand
-  participant Cost as gx-core::cost
-  participant Tr as trig_index
-  Seat->>Cast: cast action, option "blitz"
-  Cast->>Cand: gate passed at listing (none for blitz)
-  Cast->>Cast: 601.2b plan.alt = Blitz, legs chosen
-  Cast->>Cost: total = blitz cost + additional - reductions
-  Cost-->>Cast: pips locked
-  Cast->>Cast: pay in 601.2h order
-  Note over Cast,Tr: resolution: entry reads plan.alt, grants haste,<br/>registers the dies-draw trigger and the end-step delayed trigger
+flowchart LR
+  S[cast option blitz] --> G{listed by cast_cand}
+  G -- yes --> P["plan.alt = Blitz"]
+  P --> T[total with reductions]
+  T --> L[pips locked]
+  L --> H["pay in 601.2h order"]
+  H --> R[resolution reads plan.alt]
 ```
+
+Blitz has no listing gate, so `cast_cand` lists it whenever the card can be
+cast. The total is the blitz cost plus additional costs minus reductions. At
+resolution the entry reads `plan.alt`, grants haste, and registers the
+dies-draw trigger and the end-step delayed trigger.
 
 | Facet | Read | Written |
 |---|---|---|
@@ -119,16 +125,16 @@ records are fixed store slots.
 | 702.150a | Compleated: fewer loyalty counters for each Phyrexian pip paid with life | `gx-core::replace` entry-counters replacement reading the cost plan | `index` | follows |
 | 702.152 | Blitz: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.152a | Blitz: alternative cost; haste, dies-draw trigger, sacrifice at the next end step | `gx-core::control::cast` 601.2b alternative cost choice; `gx-core::trigger` delayed trigger | `decision` | follows |
-| 702.152b | Blitz: one instance per cast; each permanent instance reads its own payment | cost plan `alt` index + `LinkRecord` per instance | `table` | follows |
+| 702.152b | Blitz: one instance per cast; each permanent instance reads its own payment | cost plan `alt` index + linked-ability record (`LinkSet`) per instance | `table` | follows |
 | 702.153 | Casualty: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.153a | Casualty: optional sacrifice of power N or more; copy the spell when cast | `gx-core::control::cast` 601.2b additional cost choice; cast trigger in `gx-core::trigger` | `decision` | follows |
 | 702.153b | Casualty: each instance paid and triggers on its own | keyword `independent`, one `addl` bit per instance | `compile` | follows |
 | 702.157 | Squad: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.157a | Squad: repeatable additional cost; entry trigger makes that many token copies | `gx-core::control::cast` 601.2b additional cost choice with a count; entry trigger | `decision` | follows |
-| 702.157b | Squad: instances paid and counted separately | `LinkRecord` count per instance | `table` | follows |
+| 702.157b | Squad: instances paid and counted separately | linked-ability record (`LinkSet`) count per instance | `table` | follows |
 | 702.166 | Bargain: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.166a-702.166b | Bargain: optional sacrifice of an artifact, enchantment or token; the spell is bargained | `gx-core::control::cast` 601.2b additional cost choice; `bargained` link bit | `decision` | follows |
-| 702.166c | Bargain: abilities linked to the bargain ability | `LinkRecord` (607) | `table` | follows |
+| 702.166c | Bargain: abilities linked to the bargain ability | linked-ability record (`LinkSet`) (607) | `table` | follows |
 | 702.166d | Bargain: targets of a bargained-only part chosen only if bargained | `gx-core::control::cast` 601.2c target slots from the cost plan | `frame` | follows |
 | 702.172 | Spree: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.172a | Spree: choose one or more modes, pay each mode's additional cost | `gx-core::control::cast` 601.2b mode choice + `gx-core::cost` total cost (601.2f) | `decision` | follows |
@@ -137,7 +143,7 @@ records are fixed store slots.
 | 702.173a | Freerunning: alternative cost after combat damage by an Assassin or commander you controlled | `gx-view::cast_cand` permission check on a combat-damage `TALLY` | `check` | follows |
 | 702.174 | Gift: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.174a-702.174b | Gift: optional additional cost of choosing an opponent; the gift effect on entry or first on resolution | `gx-core::control::cast` 601.2b additional cost choice; entry trigger or routine head | `decision` | follows |
-| 702.174c | Gift: "gives a gift" triggers on the gift resolving | `gx-state::event` `GiftGiven` for `trig_index` | `event` | follows |
+| 702.174c | Gift: "gives a gift" triggers on the gift resolving | `gx-state::event` `Act` (gift given) for `trig_index` | `event` | follows |
 | 702.174d-702.174i | Gift kinds: Food, card, tapped Fish, extra turn, Treasure, Octopus | `gx-compile::keyword` parameter table of gift routines | `compile` | follows |
 | 702.174j | Gift: the gift happens before the other spell abilities; nothing if the spell leaves first | `gx-compile::routine` ordering, routine head | `compile` | follows |
 | 702.174k, 702.174m | Gift: promised; targets of a promised-only part chosen only if promised | cost plan `addl` bit read by 601.2c target slots | `frame` | follows |
@@ -161,7 +167,7 @@ records are fixed store slots.
 
 ```mermaid
 xychart-beta
-  title "Costs family: keywords (of 24) each engine names"
+  title "Costs group: keywords (of 24) each engine names"
   x-axis ["gorge all ids follow", "Forge Keyword", "XMage class", "phase.rs Keyword"]
   y-axis "keywords" 0 --> 24
   bar [22, 23, 24, 23]

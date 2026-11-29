@@ -1,9 +1,9 @@
-# CR 702 (combat damage family) Keyword Abilities That Change Damage
+# CR 702 (combat damage group) Keyword Abilities That Change Damage
 
 Eight keywords change how damage is assigned or what it does. Each compiles
 to one sig bit (two for trample) and nothing else: the
 `CombatDamage` frame and `DEAL_DAMAGE` read the bits, so no keyword in this
-family adds a routine, a trigger or a replacement. Banding adds the only
+group adds a routine, a trigger or a replacement. Banding adds the only
 state, a band id per combatant. Design: [combat](../hld/10-combat.md),
 [CR 120](120-damage.md), [IR, program and filters](../hld/02-ir-program-filters.md).
 Terms: [glossary](../glossary.md).
@@ -19,13 +19,13 @@ flowchart LR
   CD -->|banding| A[which seat assigns]
   DD -->|lifelink| GL[GainLife]
   DD -->|"wither, infect"| CT[AddCounters -1/-1 or poison]
-  DD -->|deathtouch| DT[DEATHTOUCHED mark, then 704.5h]
+  DD -->|deathtouch| DT[DEATHTOUCHED flag, then 704.5h]
 ```
 
 | Facet | Read | Written |
 |---|---|---|
 | `CHARS_ABILITIES` keyword bits | yes, one mask test each | no |
-| `COMBAT` band ids | yes | `DeclareAttackers` |
+| `COMBAT` band ids | yes | `DeclareAttacker` |
 | `DAMAGE`, `DEATHTOUCHED`, `COUNTERS`, `LIFE` | `DAMAGE` for lethal | by `DEAL_DAMAGE` |
 
 Cost per transition: one mask test per keyword per source; no allocation.
@@ -36,7 +36,7 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 
 | Keyword | Expands to (`gx-compile::keyword`) | Forge `Keyword` | XMage class |
 |---|---|---|---|
-| Deathtouch (702.2) | sig bit; read by `DEAL_DAMAGE` (marks `DEATHTOUCHED`), by lethal in `CombatDamage`, and by the 704.5h check | [`DEATHTOUCH`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L49) | [`DeathtouchAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/DeathtouchAbility.java) |
+| Deathtouch (702.2) | sig bit; read by `DEAL_DAMAGE` (sets `DEATHTOUCHED`), by lethal in `CombatDamage`, and by the 704.5h check | [`DEATHTOUCH`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L49) | [`DeathtouchAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/DeathtouchAbility.java) |
 | Double Strike (702.4) | sig bit, instances `redundant`; read by the first-strike snapshot and the regular-step participant test | [`DOUBLE_STRIKE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L61) | [`DoubleStrikeAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/DoubleStrikeAbility.java) |
 | First Strike (702.7) | sig bit, instances `redundant`; read by the first-strike snapshot | [`FIRST_STRIKE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L85) | [`FirstStrikeAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/FirstStrikeAbility.java) |
 | Lifelink (702.15) | sig bit, instances `redundant`; read by `DEAL_DAMAGE` (emits `GainLife`) | [`LIFELINK`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L118) | [`LifelinkAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/LifelinkAbility.java) |
@@ -50,7 +50,7 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
 | 702.2-702.2a | Deathtouch: a static ability | `gx-compile::keyword` sig bit | `compile` | follows |
-| 702.2b | Deathtouch: creature dealt damage by it is destroyed as a state-based action | `gx-core::control::sba` 704.5h over `DEATHTOUCHED` | `check` | deviates: mark outlives the SBA check (other engines same) |
+| 702.2b | Deathtouch: creature dealt damage by it is destroyed as a state-based action | `gx-core::control::sba` 704.5h over `DEATHTOUCHED` | `check` | deviates: flag outlives the SBA check (other engines same) |
 | 702.2c | Deathtouch: any nonzero combat assignment is lethal for excess | `CombatDamage` lethal bound | `frame` | follows |
 | 702.2d-702.2e | Deathtouch: works from any zone; LKI when the source left | `DEAL_DAMAGE` reads the source's `chars` or LKI | `op` | follows |
 | 702.2f | Deathtouch: redundant instances | sig bit, instances `redundant` | `compile` | follows |
@@ -64,7 +64,7 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | 702.15-702.15a | Lifelink: a static ability | `gx-compile::keyword` sig bit | `compile` | none |
 | 702.15b | Lifelink: controller (or owner) gains that much life | `DEAL_DAMAGE` results stage `GainLife` | `op` | none |
 | 702.15c-702.15d | Lifelink: LKI when the source left; works from any zone | `DEAL_DAMAGE` reads `chars` or LKI | `op` | none |
-| 702.15e | Lifelink: simultaneous sources give separate life gain events | one `GainLife` per source in the batch | `event` | follows |
+| 702.15e | Lifelink: simultaneous sources give separate life gain events | one `GainLife` per source in the event batch | `event` | follows |
 | 702.15f | Lifelink: redundant instances | sig bit, instances `redundant` | `compile` | none |
 | 702.19-702.19a | Trample: a static ability for attacking creatures' combat damage only | `gx-compile::keyword` sig bit | `compile` | follows |
 | 702.19b | Trample: lethal to every blocker first, then excess as chosen; lethal counts marked and same-step damage | amount `Choose` bounds in `CombatDamage` | `decision` | partial: excess split is never a choice: all to player |
@@ -76,7 +76,7 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | 702.22c-702.22d | Banding: forming attacking bands; all attack the same target | `DeclareAttackers` band `Choose` (508.1e) with a same-target check | `decision` | none |
 | 702.22e-702.22f | Banding: a band lasts all combat; a removed creature leaves its band | `Combatant.band`; `RemoveFromCombat` clears it | `event` | none |
 | 702.22g | Banding: members stay separate permanents | no shared state beyond `Combatant.band` | `table` | none |
-| 702.22h-702.22i | Banding: blocking one member blocks the band | `DeclareBlockers` and `BecomeBlocked` add pairs for every member | `event` | none |
+| 702.22h-702.22i | Banding: blocking one member blocks the band | `DeclareBlockers` and `DeclareBlocker` add pairs for every member | `event` | none |
 | 702.22j-702.22k | Banding: the other player assigns the banded creature's opponents' damage | `CombatDamage` assigner override | `frame` | none |
 | 702.22m | Banding: redundant instances | sig bit, instances `redundant` | `compile` | none |
 | 702.80-702.80a | Wither: a static ability | `gx-compile::keyword` sig bit | `compile` | follows |
@@ -90,7 +90,7 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`lethalDamageNeed`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/combat.go#L2508), [`actsThisDamageStep`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/combat.go#L2222) | mostly correct; trample partial; banding absent | Coverage: 702.19b partial (excess always goes to the player, never a choice), 702.19c and 702.19e deviate (trample over planeswalkers treated as plain trample), banding has no rows. 702.2b deviates: the deathtouch mark outlives the check. |
+| gorge | [`lethalDamageNeed`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/combat.go#L2508), [`actsThisDamageStep`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/combat.go#L2222) | mostly correct; trample partial; banding absent | Coverage: 702.19b partial (excess always goes to the player, never a choice), 702.19c and 702.19e deviate (trample over planeswalkers treated as plain trample), banding has no rows. 702.2b deviates: the deathtouch flag outlives the check. |
 | Forge | [`Keyword.java`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L195), [`Combat.assignAttackersDamage`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/combat/Combat.java#L761) | first and double strike correct; trample, banding not established | Keywords are enum entries read by name in combat code; the trample-over-planeswalkers variant is a separate keyword string that moves the planeswalker into the blocker list. Banding lets the blockers' controller assign. |
 | XMage | [`CombatGroup.dealsDamageThisStep`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/combat/CombatGroup.java#L234), [`CombatGroup.blockerDamage`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/combat/CombatGroup.java#L260) | first and double strike correct; trample partial | Each keyword is an ability class checked by id. The trample division prefills lethal per blocker from `getLethalDamage` and asks for amounts with individual limits. |
 | phase.rs | [`deals_in_substep`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/combat_damage.rs#L479), [`assign_trample_over_pw_excess`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/combat_damage.rs#L1164) | first and double strike correct; others not established | Keywords are enum variants on the object; a dedicated function handles trample over planeswalkers. |
@@ -102,7 +102,7 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | Deathtouch trampler 4 power, two 3-toughness blockers: 1 each, 2 to the player | 702.2c, 702.19b |
 | Double striker loses double strike after the first step: no second hit | 702.4c |
 | First striker given double strike after the first step: hits again | 702.4d |
-| Two lifelink sources in one batch: two life gain events | 702.15e |
+| Two lifelink sources in one event batch: two life gain events | 702.15e |
 | Trample over planeswalkers into a 2-loyalty planeswalker, 5 power, unblocked: 2 to it, 3 to its controller | 702.19c |
 | Band of three blocked by one creature: all three blocked; defending player assigns the blocker's damage | 702.22h, 702.22k |
 | Infect damage to a player from a source in the graveyard (LKI): poison counters | 702.90e |

@@ -2,10 +2,13 @@
 
 Turn-based actions are fixed ops in the entry and exit routines of the step
 frames (`gx-core::control::step`, `control::combat`). State-based actions are
-families in the `gx-view::sba_cand` view, read by the `Sba` frame
-(`gx-core::control::sba`) each time a player would get priority; a pass gathers
-every action from one state, makes the choices, emits one batch, and repeats
-until a pass performs nothing. Mechanism:
+SBA checks in the `gx-view::sba_cand` view, read by the `Sba` frame
+(`gx-core::control::sba`) each time a player would get priority. A pass is never
+chunked (D21): the frame holds one compact bitset of pending actions per SBA
+check in the store, makes the choices, then applies every action as one event
+batch through `act`'s four phases (replacements over the whole event batch,
+look-back triggers against the pre-batch state, `emit`, after-write triggers),
+and repeats until a pass performs nothing. Mechanism:
 [state-based and turn-based actions](../hld/09-sba.md); turn structure:
 [control stack](../hld/04-control-stack.md). Terms: [glossary](../glossary.md).
 
@@ -23,14 +26,14 @@ until a pass performs nothing. Mechanism:
 | 703.4b | Day and night check in the untap step | `gx-core::control::step` untap entry op | `frame` | follows |
 | 703.4c | Untap the active player's permanents | `gx-core::control::step` untap entry op, through `repl_index` | `frame` | follows |
 | 703.4d | Draw in the draw step | `gx-core::control::step` draw entry op | `frame` | follows |
-| 703.4e | Archenemy: set a scheme in motion | `gx-core::control::step` precombat main entry op | `out-of-scope` | n/a |
+| 703.4e | Archenemy: set a scheme in motion | `gx-core::control::step` precombat main entry op on the reserved scheme deck zone ([landing](../hld/15-everything-in.md)) | `deferred` | n/a |
 | 703.4f | Lore counters on Sagas in the precombat main phase | `gx-core::control::step` precombat main entry op | `frame` | partial |
 | 703.4g | Roll to visit Attractions | `gx-core::control::step` precombat main entry op | `frame` | not-impl: no Attraction deck |
 | 703.4h | Choose the player to attack in some multiplayer games | `gx-core::control::combat` beginning of combat op | `frame` | n/a: every attacker picks |
 | 703.4i | Declare attackers | `gx-core::control::combat` | `frame` | follows |
 | 703.4j | Declare blockers | `gx-core::control::combat` | `frame` | follows |
 | 703.4k | Assign combat damage in APNAP order | `gx-core::control::combat` `CombatDamage` frame | `frame` | follows |
-| 703.4m | Deal all combat damage at once | `gx-core::control::combat` one damage batch | `frame` | follows |
+| 703.4m | Deal all combat damage at once | `gx-core::control::combat` one damage event batch | `frame` | follows |
 | 703.4n | Discard to maximum hand size in cleanup | `gx-core::control::step` cleanup entry op | `frame` | follows |
 | 703.4p | Remove damage, end "this turn" effects | `gx-core::control::step` cleanup entry op | `frame` | follows |
 | 703.4q | Mana pools empty as each step and phase ends | `gx-core::control::step` exit op, through `repl_index` | `frame` | follows |
@@ -40,40 +43,40 @@ until a pass performs nothing. Mechanism:
 | 704.2 | Checked throughout the game, controlled by no one | `gx-core::control::sba` pushed by `control::priority` | `frame` | follows |
 | 704.3 | All at once, repeated until none, then triggers | `gx-core::control::sba` gather, choose, emit loop | `frame` | follows |
 | 704.4 | Ignored during resolution | `gx-core::control::sba` never pushed mid-routine | `frame` | follows |
-| 704.5 | The list of state-based actions | `gx-view::sba_cand` families | `view` | follows |
-| 704.5a | 0 or less life: loses | `gx-view::sba_cand` seat family on `LIFE` | `check` | follows |
-| 704.5b | Drew from an empty library: loses | `gx-view::sba_cand` seat family on `DRAW_EMPTY` | `check` | follows |
-| 704.5c | Ten or more poison: loses | `gx-view::sba_cand` seat family on `SEAT_COUNTERS` | `check` | follows |
-| 704.5d | Token off the battlefield ceases to exist | `gx-view::sba_cand` object family on `ZONE` | `check` | follows |
-| 704.5e | Copy off the stack or battlefield ceases to exist | `gx-view::sba_cand` object family on `ZONE` | `check` | follows |
-| 704.5f | Toughness 0 or less: to the graveyard, no regeneration | `gx-view::sba_cand` family on `CHARS_PT`; a direct move | `check` | follows |
-| 704.5g | Lethal damage: destroyed | `gx-view::sba_cand` family on `DAMAGE`, `CHARS_PT`; a `Destroy` event | `check` | follows |
-| 704.5h | Deathtouch damage: destroyed | `gx-view::sba_cand` family on `DEATHTOUCHED` | `check` | follows |
-| 704.5i | Planeswalker with 0 loyalty | `gx-view::sba_cand` family on `COUNTERS` | `check` | follows |
+| 704.5 | The list of state-based actions | `gx-view::sba_cand` SBA checks | `view` | follows |
+| 704.5a | 0 or less life: loses | `gx-view::sba_cand` seat SBA check on `LIFE` | `check` | follows |
+| 704.5b | Drew from an empty library: loses | `gx-view::sba_cand` seat SBA check on `DRAW_TALLY` | `check` | follows |
+| 704.5c | Ten or more poison: loses | `gx-view::sba_cand` seat SBA check on `SEAT_COUNTERS` | `check` | follows |
+| 704.5d | Token off the battlefield ceases to exist | `gx-view::sba_cand` object SBA check on `ZONE` | `check` | follows |
+| 704.5e | Copy off the stack or battlefield ceases to exist | `gx-view::sba_cand` object SBA check on `ZONE` | `check` | follows |
+| 704.5f | Toughness 0 or less: to the graveyard, no regeneration | `gx-view::sba_cand` SBA check on `CHARS_PT`; a direct move | `check` | follows |
+| 704.5g | Lethal damage: destroyed | `gx-view::sba_cand` SBA check on `DAMAGE`, `CHARS_PT`; a `ZoneMove` cause Destroy | `check` | follows |
+| 704.5h | Deathtouch damage: destroyed | `gx-view::sba_cand` SBA check on `DEATHTOUCHED` | `check` | follows |
+| 704.5i | Planeswalker with 0 loyalty | `gx-view::sba_cand` SBA check on `COUNTERS` | `check` | follows |
 | 704.5j | Legend rule: keep one, the rest to the graveyard | `gx-view::sba_cand` legend groups; `control::choose` | `check` | follows |
-| 704.5k | World rule: newest world stays | `gx-view::sba_cand` family on `CHARS_SUPERTYPES`, `TIMESTAMP` | `check` | follows |
-| 704.5m | Aura on an illegal object, or unattached | `gx-view::sba_cand` family on `ATTACH`, `CHARS_ABILITIES` | `check` | follows |
-| 704.5n | Equipment or Fortification on an illegal permanent | `gx-view::sba_cand` family on `ATTACH`, `CHARS_ABILITIES` | `check` | partial: protection ignored |
-| 704.5p | A battle or creature attached to something | `gx-view::sba_cand` family on `ATTACH`, `CHARS_TYPES` | `check` | follows |
-| 704.5q | +1/+1 and -1/-1 counters annihilate | `gx-view::sba_cand` family on `COUNTERS` | `check` | follows |
-| 704.5r | More counters than an ability allows | `gx-view::sba_cand` family on `COUNTERS`, `CHARS_ABILITIES` | `check` | not-impl |
-| 704.5s | Saga with lore at or above its final chapter | `gx-view::sba_cand` family on `COUNTERS`; pending-trigger read | `check` | follows |
-| 704.5t | Venture marker on the last room of a dungeon | `gx-view::sba_cand` seat family on the dungeon record | `check` | follows |
-| 704.5u | Space sculptor: creatures without a sector get one | `gx-view::sba_cand` family; `control::choose` | `check` | not-impl |
-| 704.5v | Siege with 0 defense, not a pending trigger source | `gx-view::sba_cand` family on `COUNTERS`; pending-trigger read | `check` | follows |
-| 704.5w | Non-Siege battle with 0 defense | `gx-view::sba_cand` family on `COUNTERS` | `check` | follows |
-| 704.5x | Battle with no protector and no attackers | `gx-view::sba_cand` family on the protector field | `check` | partial: no choice |
-| 704.5y | Battle whose protector can't be its protector | `gx-view::sba_cand` family; `control::choose` | `check` | partial: no choice |
-| 704.5z | Several Roles from one player on a permanent | `gx-view::sba_cand` family on `ATTACH`, `TIMESTAMP` | `check` | follows |
-| 704.6 | Variant state-based actions | `gx-view::sba_cand` variant families | `view` | follows |
-| 704.6a | Two-Headed Giant: team at 0 life | `gx-view::sba_cand` team family | `out-of-scope` | n/a |
-| 704.6b | Two-Headed Giant: team at fifteen poison | `gx-view::sba_cand` team family | `out-of-scope` | n/a |
-| 704.6c | Commander: 21 combat damage from one commander | `gx-view::sba_cand` seat family on `CMDR_DAMAGE` | `check` | follows |
-| 704.6d | Commander in graveyard or exile may go to the command zone | `gx-view::sba_cand` family on `ZONE`; owner choice | `check` | follows |
-| 704.6e | Archenemy: abandon a non-ongoing scheme | `gx-view::sba_cand` command-zone family | `out-of-scope` | n/a |
-| 704.6f | Planechase: phenomenon leaves | `gx-view::sba_cand` command-zone family | `out-of-scope` | not-impl |
+| 704.5k | World rule: newest world stays | `gx-view::sba_cand` SBA check on `CHARS_TYPES`, `TIMESTAMP` | `check` | follows |
+| 704.5m | Aura on an illegal object, or unattached | `gx-view::sba_cand` SBA check on `ATTACH`, `CHARS_ABILITIES` | `check` | follows |
+| 704.5n | Equipment or Fortification on an illegal permanent | `gx-view::sba_cand` SBA check on `ATTACH`, `CHARS_ABILITIES` | `check` | partial: protection ignored |
+| 704.5p | A battle or creature attached to something | `gx-view::sba_cand` SBA check on `ATTACH`, `CHARS_TYPES` | `check` | follows |
+| 704.5q | +1/+1 and -1/-1 counters annihilate | `gx-view::sba_cand` SBA check on `COUNTERS` | `check` | follows |
+| 704.5r | More counters than an ability allows | `gx-view::sba_cand` SBA check on `COUNTERS`, `CHARS_ABILITIES` | `check` | not-impl |
+| 704.5s | Saga with lore at or above its final chapter | `gx-view::sba_cand` SBA check on `COUNTERS`; pending-trigger read | `check` | follows |
+| 704.5t | Venture marker on the last room of a dungeon | `gx-view::sba_cand` seat SBA check on the dungeon record | `check` | follows |
+| 704.5u | Space sculptor: creatures without a sector get one | `gx-view::sba_cand` SBA check; `control::choose` | `check` | not-impl |
+| 704.5v | Siege with 0 defense, not a pending trigger source | `gx-view::sba_cand` SBA check on `COUNTERS`; pending-trigger read | `check` | follows |
+| 704.5w | Non-Siege battle with 0 defense | `gx-view::sba_cand` SBA check on `COUNTERS` | `check` | follows |
+| 704.5x | Battle with no protector and no attackers | `gx-view::sba_cand` SBA check on the protector field | `check` | partial: no choice |
+| 704.5y | Battle whose protector can't be its protector | `gx-view::sba_cand` SBA check; `control::choose` | `check` | partial: no choice |
+| 704.5z | Several Roles from one player on a permanent | `gx-view::sba_cand` SBA check on `ATTACH`, `TIMESTAMP` | `check` | follows |
+| 704.6 | Variant state-based actions | `gx-view::sba_cand` variant SBA checks | `view` | follows |
+| 704.6a | Two-Headed Giant: team at 0 life | `gx-view::sba_cand` team SBA check on the reserved team field ([landing](../hld/15-everything-in.md)) | `deferred` | n/a |
+| 704.6b | Two-Headed Giant: team at fifteen poison | `gx-view::sba_cand` team SBA check on `SEAT_COUNTERS` and the team field ([landing](../hld/15-everything-in.md)) | `deferred` | n/a |
+| 704.6c | Commander: 21 combat damage from one commander | `gx-view::sba_cand` seat SBA check on `CMDR_DAMAGE` | `check` | follows |
+| 704.6d | Commander in graveyard or exile may go to the command zone | `gx-view::sba_cand` SBA check on `ZONE`; owner choice | `check` | follows |
+| 704.6e | Archenemy: abandon a non-ongoing scheme | `gx-view::sba_cand` command-zone SBA check ([landing](../hld/15-everything-in.md)) | `deferred` | n/a |
+| 704.6f | Planechase: phenomenon leaves | `gx-view::sba_cand` command-zone SBA check, planar deck zone ([landing](../hld/15-everything-in.md)) | `deferred` | not-impl |
 | 704.7 | Several SBAs with the same result: once | `gx-core::control::sba` dedupe of the action list | `frame` | partial: can't-lose losses only |
-| 704.8 | Leaving permanents and look-back triggers see one state | `gx-core::control::sba` one batch id for the pass | `frame` | follows |
+| 704.8 | Leaving permanents and look-back triggers see one state | `gx-core::control::sba` one event-batch id for the pass | `frame` | follows |
 
 ## How the reference engines do it
 
@@ -87,7 +90,7 @@ xychart-beta
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`checkStateBased`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/sba.go#L233), [`crcoverage/700-additional-rules.md`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/crcoverage/700-additional-rules.md) | follows 45, partial 5, not-impl 4, n/a 5 | One batch per pass; a 32-pass cap; 704.5n ignores protection; 704.5r and 704.5u absent. |
+| gorge | [`checkStateBased`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/sba.go#L233), [`crcoverage/700-additional-rules.md`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/crcoverage/700-additional-rules.md) | follows 45, partial 5, not-impl 4, n/a 5 | One event batch per pass; a 32-pass cap; 704.5n ignores protection; 704.5r and 704.5u absent. |
 | Forge | [`GameAction.checkStateEffects`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameAction.java#L1400) | 704.3 partial | Gathers destroy and move lists then applies them together, but stops after 9 passes and rescans every zone each pass. |
 | XMage | [`GameImpl.checkStateBasedActions`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L2389) | 704.3 partial | The toughness-0 move happens inside the walk over permanents ([L2596](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L2596)), so the board changes before the walk ends; whether later checks see changed values depends on when effects are reapplied, which was not established. |
 | phase.rs | [`sba.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/sba.rs#L166) | 704.5a to 704.5c correct; 704.3 partial | Every player loss of a pass is collected and applied together; the loop is capped at 9 iterations. |

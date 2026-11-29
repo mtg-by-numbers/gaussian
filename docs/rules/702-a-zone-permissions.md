@@ -1,10 +1,10 @@
-# CR 702 (zone family) Activated Keywords and Cast-From-Zone Permissions
+# CR 702 (zone group) Activated Keywords and Cast-From-Zone Permissions
 
 Twenty-one keywords grant an activated ability, a permission to cast from a
 zone other than the hand, or a replacement that moves the card into such a
 zone. All of them compile to ordinary activated abilities, cast permissions
 read by `cast_cand`, triggers and replacements: none needs a frame of its
-own. What they share is a zone gate: the ability or permission exists only
+own. What they share is a zone mask: the ability or permission exists only
 while the card is in a given zone. Design:
 [casting, activating and resolving](../hld/05-cast-resolve.md),
 [triggered abilities](../hld/08-triggers.md),
@@ -16,8 +16,8 @@ while the card is in a given zone. Design:
 ```mermaid
 flowchart TB
   IR[keyword in IR] --> CO["gx-compile::keyword"]
-  CO --> AA["activated ability with a zone gate<br/>hand: cycling, transmute, forecast, ninjutsu, reinforce<br/>graveyard: unearth, scavenge<br/>battlefield: equip, fortify, level up, aura swap, transfigure"]
-  CO --> CP["cast permission with a zone gate<br/>graveyard: flashback, retrace; exile: madness, suspend, rebound<br/>timing: flash"]
+  CO --> AA["activated ability with a zone mask<br/>hand: cycling, transmute, forecast, ninjutsu, reinforce<br/>graveyard: unearth, scavenge<br/>battlefield: equip, fortify, level up, aura swap, transfigure"]
+  CO --> CP["cast permission with a zone mask<br/>graveyard: flashback, retrace; exile: madness, suspend, rebound<br/>timing: flash"]
   CO --> RP["replacement<br/>flashback exile, madness discard, dredge draw, rebound"]
   CO --> TR["trigger<br/>recover, miracle, suspend, rebound"]
   AA & CP --> CC["cast_cand: per zone, refreshed when ZONE is dirty"]
@@ -27,7 +27,7 @@ flowchart TB
 
 | Facet | Read | Written |
 |---|---|---|
-| `ZONE` | yes: the zone gate | no |
+| `ZONE` | yes: the zone mask | no |
 | `COUNTERS` (suspend, level up) | yes | by the routines |
 | `HISTORY` (first card drawn, cast from hand) | yes | draw and cast events |
 
@@ -69,11 +69,11 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | 702.6-702.6e | Equip: attach to a creature you control, sorcery speed; restrictions, several equip abilities, equip planeswalker | `gx-core::control::activate` activated ability with sorcery timing; `Attach` op | `op` | follows |
 | 702.8-702.8b | Flash: cast at instant speed | `gx-view::cast_cand` timing test | `check` | follows |
 | 702.29-702.29b | Cycling: activated from hand; the ability exists in every zone | `gx-core::control::activate` zone-gated activated ability listed by `gx-view::cast_cand` | `view` | follows |
-| 702.29c-702.29d | Cycling: "when you cycle" and "cycles or discards" triggers | `gx-core::trigger` `Cycled` and `Discard` events in one batch | `index` | follows |
+| 702.29c-702.29d | Cycling: "when you cycle" and "cycles or discards" triggers | `gx-core::trigger` `Act` (cycled) and `ZoneMove` cause Discard in one event batch | `index` | follows |
 | 702.29e-702.29f | Cycling: typecycling is cycling | `gx-compile::keyword` typecycling expands to a cycling ability with a search routine | `compile` | follows 1 of 2; partial 702.29f: Activated.Cycling matchers skip typecycling... |
 | 702.34-702.34a | Flashback: cast from the graveyard for the flashback cost; exiled when it would leave the stack | `gx-view::cast_cand` graveyard permission plus a `repl_index` exile replacement | `index` | follows |
 | 702.35-702.35c | Madness: discard into exile, trigger, cast for the madness cost; left in exile otherwise | `gx-view::repl_index` discard replacement plus a `trig_index` entry | `index` | follows 1 of 4; partial 702.35a: mandatory exile; granted madness ignored (printed...; unknown 702.35c: (helper) |
-| 702.49-702.49d | Ninjutsu: return an unblocked attacker you control; enters tapped and attacking the same target | `gx-core::control::activate` hand-zone activated ability, `EnterAttacking` (508.4) | `op` | follows |
+| 702.49-702.49d | Ninjutsu: return an unblocked attacker you control; enters tapped and attacking the same target | `gx-core::control::activate` hand-zone activated ability, `DeclareAttacker` (put flag) (508.4) | `op` | follows |
 | 702.52-702.52b | Dredge: instead of drawing, mill N and return this card; only with N cards in library | `gx-view::repl_index` draw replacement | `index` | follows |
 | 702.53-702.53b | Transmute: pay, discard, search for a card with equal mana value; sorcery speed | `gx-core::control::activate` hand-zone activated ability | `op` | follows |
 | 702.57-702.57b | Forecast: reveal from hand during your upkeep, once each turn | `gx-core::control::activate` hand-zone ability with an upkeep and once-per-turn check | `check` | not-impl: SILENT: upkeep/once/hand gate unmodelled |
@@ -81,7 +81,7 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | 702.62-702.62b | Suspend: three abilities; what "suspended" means | `gx-compile::keyword` special action, upkeep trigger, last-counter trigger | `compile` | deviates: the action, the upkeep tick and the final-counter cast are turn... |
 | 702.62c | Suspend: prohibitions on casting checked as you suspend | `gx-core::legal` special action check reads casting prohibitions | `check` | deviates: the action, the upkeep tick and the final-counter cast are turn... |
 | 702.62d | Suspend: casting it follows alternative cost rules | `gx-core::control::cast` cast option "without paying" (601.2b, 601.2f-h) | `frame` | deviates: the action, the upkeep tick and the final-counter cast are turn... |
-| 702.65-702.65b | Aura Swap: exchange this Aura with an Aura card in your hand | `gx-core::control::activate` activated ability; `Exchange` op | `op` | not-impl: LOUD (1) |
+| 702.65-702.65b | Aura Swap: exchange this Aura with an Aura card in your hand | `gx-core::control::activate` activated ability; an exchange routine: two `ZoneMove` events in one event batch | `op` | not-impl: LOUD (1) |
 | 702.67-702.67c | Fortify: attach to a land you control, sorcery speed | `gx-core::control::activate` activated ability; `Attach` op | `op` | follows |
 | 702.71-702.71a | Transfigure: sacrifice this, search for a creature card with equal mana value | `gx-core::control::activate` activated ability | `op` | not-impl: LOUD (1) |
 | 702.77-702.77b | Reinforce: discard this card to put counters on target creature, instant speed | `gx-core::control::activate` hand-zone activated ability | `op` | follows |
@@ -116,4 +116,4 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 
 ## Glossary additions
 
-- **zone gate**: the zone a keyword ability or cast permission functions in; part of the ability's entry in the program.
+None: **zone mask** is in the glossary.

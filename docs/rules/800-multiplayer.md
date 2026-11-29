@@ -1,8 +1,9 @@
 # CR 800 Multiplayer: General
 
-Multiplayer lives in a const seat count `N` (2 to 8), a left mask in the
-store header, and one `Leave` procedure in `control::game` that runs CR
-800.4a's steps in order as one event batch; every later 800.4 rule is a
+Multiplayer lives in a const seat count `N` (2 to 8), the `SEAT_STATUS`
+facet, and one `Leave` procedure in `control::game` that runs CR 800.4a's
+steps as one event batch through `act` (a `SeatLeaves` event, then
+`ZoneMove` cause `Leave` for the departed seat's objects); every later 800.4 rule is a
 check where it bites. Mechanism: [multiplayer and Commander](../hld/13-multiplayer.md);
 the departed seat's blob form: [state blob](../hld/12-state-blob.md). Terms: [glossary](../glossary.md).
 
@@ -13,22 +14,22 @@ the departed seat's blob form: [state blob](../hld/12-state-blob.md). Terms: [gl
 | 800 | Group title | none | `definition` | none |
 | 800.1 | A multiplayer game begins with more than two players | `gx-state::store` const seat count `N` | `table` | follows: 2 to 8 seats |
 | 800.2 | Options and variants may be combined | `gx-prog::format` format row | `table` | n/a: descriptive |
-| 800.3 | Tournament rules outside the CR | none: outside the engine | `out-of-scope` | n/a: tournament rules |
+| 800.3 | Tournament rules outside the CR | none: tournament rules have no game effect | `definition` | n/a: tournament rules |
 | 800.4 | Multiplayer games continue after players leave | `gx-core::control::game` `Leave` | `frame` | follows |
-| 800.4a | Owned objects leave, control effects end, controlled objects exiled | `gx-core::control::game` `Leave` batch | `frame` | partial: departed objects cease, order not traced |
-| 800.4b | No control change or token creation for a departed player | `gx-state::event` control-change and create checks on `SEAT_LEFT` | `check` | partial |
+| 800.4a | Owned objects leave, control effects end, controlled objects exiled | `gx-core::control::game` `Leave` event batch | `frame` | partial: departed objects cease, order not traced |
+| 800.4b | No control change or token creation for a departed player | `gx-state::event` control-change and create checks on `SEAT_STATUS` | `check` | partial |
 | 800.4c | Ended control effect with no other controller: object exiled | `gx-core::control::game` `Leave`, `ce` end | `event` | follows |
 | 800.4d | Objects owned by a departed player are not created; their triggers are removed | `gx-core::control::trigger` pending drop; create check | `check` | partial |
 | 800.4e | Combat damage to a departed player is not assigned | `gx-core::control::combat` damage assignment | `check` | deviates: attackers removed from combat |
 | 800.4f | A departed player pays no cost | `gx-core::cost` payer check | `check` | follows |
 | 800.4g | An object's choice by a departed player passes to its controller | `gx-core::control::choose` chooser fallback | `decision` | deviates |
 | 800.4h | A rule's choice by a departed player passes to the next seat | `gx-core::control::choose` APNAP fallback | `decision` | deviates |
-| 800.4i | Information about a departed player is last known | `gx-state::store` seat record kept with left bit | `table` | follows: departed record retained |
+| 800.4i | Information about a departed player is last known | `gx-state::store` seat record kept, `SEAT_STATUS` left | `table` | follows: departed record retained |
 | 800.4j | A departed active player's turn continues without them | `gx-core::control::turn` `active_left` | `frame` | follows |
 | 800.4k | A departed player's turn does not begin | `gx-core::control::turn` next living seat | `frame` | follows |
-| 800.4m | Effects lasting until a departed player's turn end at once | `gx-view::ce` duration check on `SEAT_LEFT` | `view` | partial |
-| 800.4n | Ante zone objects stay | none: no ante zone | `out-of-scope` | n/a: no ante zone |
-| 800.4p | Planar controller passes on (Planechase) | none: Planechase unsupported | `out-of-scope` | not-impl |
+| 800.4m | Effects lasting until a departed player's turn end at once | `gx-view::ce` duration check on `SEAT_STATUS` | `view` | partial |
+| 800.4n | Ante zone objects stay | `gx-state::zone` reserved ante zone ([15](../hld/15-everything-in.md)) | `deferred` | n/a: no ante zone |
+| 800.4p | Planar controller passes on (Planechase) | `gx-core::control::game` `Leave` passes the planar controller to the next seat ([15](../hld/15-everything-in.md)) | `deferred` | not-impl |
 | 800.5 | Seating order by agreement | `gx-core::control::game` start: seat order from the table | `frame` | follows |
 | 800.6 | First multiplayer mulligan is free | `gx-prog::format` mulligan row, read by `control::game` | `table` | partial |
 | 800.7 | Starting player draws on the first turn (not Two-Headed Giant) | `gx-prog::format` first-draw row, read by `control::step` | `table` | follows |
@@ -48,7 +49,7 @@ xychart-beta
 | gorge | [`sba.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/sba.go), [`apply_player.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/apply_player.go), [`turn.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/turn.go) | follows 9, partial 5, deviates 3 | Coverage rows: 800.4e removes attackers from combat; 800.4g and 800.4h pick the wrong chooser after a departure. |
 | Forge | [`Game.onPlayerLost`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/Game.java#L861) | 800.4a partial | Owned cards cease to exist, stolen permanents return, controlled cards are exiled; owned effect cards in the command zone move to the next player and keep working. |
 | XMage | [`GameImpl.leave`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L3370) | 800.4a partial | Owned permanents go outside first, then layer-2 control effects naming the leaver's permanents are discarded, stack objects the leaver controls are removed, and the leaver's remaining permanents are exiled: 800.4a's set, not its order. |
-| phase.rs | [`eliminate_players`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/elimination.rs#L199) | 800.4a correct on the path read | All simultaneous leavers depart in one batch in the rule's step order, including announced casts and staged payments. |
+| phase.rs | [`eliminate_players`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/elimination.rs#L199) | 800.4a correct on the path read | All simultaneous leavers depart in one event batch in the rule's step order, including announced casts and staged payments. |
 
 ## Scenarios
 

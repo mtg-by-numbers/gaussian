@@ -1,4 +1,4 @@
-# CR 702 (statics family) Static, Replacement and Combat Keyword Templates
+# CR 702 (statics group) Static, Replacement and Combat Keyword Templates
 
 Eleven keywords are statics, entry replacements or combat checks. Each
 compiles to one of four things a core mechanism already has: a `ce` entry
@@ -75,9 +75,9 @@ entering object. No allocation.
 | 702.147 | Decayed: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.147a | Decayed: can't block; sacrificed at end of combat after attacking | `BlockForbid` in `gx-core::control::combat` solver; `gx-core::trigger` delayed trigger | `check` | follows |
 | 702.154 | Enlist: group title | `gx-compile::keyword` keyword row | `compile` | deviates: No reflexive trigger, X frozen |
-| 702.154a-702.154b | Enlist: optional attack cost tapping a non-attacker; linked +X/+0 trigger | `gx-core::control::combat` solver attack cost (508.1g); `LinkRecord` (607.2h) for X | `frame` | deviates: No reflexive trigger, X frozen |
+| 702.154a-702.154b | Enlist: optional attack cost tapping a non-attacker; linked +X/+0 trigger | `gx-core::control::combat` solver attack cost (508.1g); linked-ability record (`LinkSet`) (607.2h) for X | `frame` | deviates: No reflexive trigger, X frozen |
 | 702.154c | Enlist: enlists; not itself | attack cost leg filter excludes self and attackers | `filter` | deviates: No reflexive trigger, X frozen |
-| 702.154d | Enlist: instances independent; each trigger reads its own payment | keyword `independent`, one link record per instance | `compile` | deviates: No reflexive trigger, X frozen |
+| 702.154d | Enlist: instances independent; each trigger reads its own payment | keyword `independent`, one linked-ability record per instance | `compile` | deviates: No reflexive trigger, X frozen |
 | 702.156 | Ravenous: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.156a | Ravenous: enters with X counters; draw if X is 5 or more | `gx-core::replace` entry counters; trigger on entry reading the cost plan X | `index` | follows |
 | 702.161 | Living metal: group title | `gx-compile::keyword` keyword row | `compile` | none |
@@ -90,7 +90,7 @@ entering object. No allocation.
 
 ```mermaid
 xychart-beta
-  title "Statics family: keywords (of 11) each engine names"
+  title "Statics group: keywords (of 11) each engine names"
   x-axis ["gorge all ids follow", "Forge Keyword", "XMage class", "phase.rs Keyword"]
   y-axis "keywords" 0 --> 11
   bar [10, 11, 11, 11]

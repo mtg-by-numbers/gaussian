@@ -13,23 +13,28 @@ determinisation read, so information is a facet like any other. Mechanisms:
 ## Mechanism
 
 ```mermaid
-sequenceDiagram
-  participant Op as SCRY op
-  participant St as store
-  participant Ch as Choose frame
-  participant SV as seat_view
-  Op->>St: emit LookAt(top N, seat 2)
-  St->>SV: KNOWN mask of N cards gains seat 2
-  Op->>Ch: decision: split into top and bottom, then order
-  Ch-->>Op: permutation
-  Op->>St: emit LibraryOrder(seat, chosen order)
-  Note over St: Search ends with Shuffle: rng draw, KNOWN masks of library cleared
+flowchart LR
+  OP[SCRY op] -->|act| LA[LookAt top N]
+  LA --> KN[(KNOWN)]
+  OP --> CH{Choose: top or bottom}
+  CH -->|permutation| LO[LibraryOrder]
+  LO --> KN
+  KN -.->|read| SV[seat_view]
+  SH[search ends] --> SF[Shuffle]
+  SF -->|clears| KN
 ```
+
+Each event goes through `act`: replacements first, then `emit`, then triggers.
+`LookAt` adds the looking seat to the `KNOWN` mask of the N cards; the
+`Choose` frame splits them into top and bottom and orders each part. A search
+ends with `Shuffle`, which draws from the random source, permutes the library
+slots' physical fields (card, owner, commander marker) as one unit (D20) and
+clears their `KNOWN` masks.
 
 | Facet | Read | Written |
 |---|---|---|
 | `KNOWN` (seats that know an object) | `seat_view`, determinisation | `Reveal`, `LookAt`, `Conceal`, `Shuffle` |
-| `ZONE` order | ops | `LibraryOrder`, `Shuffle`, `ZoneMove` |
+| `ORDER`, and the physical slot fields under `Shuffle` | ops | `LibraryOrder`, `Shuffle`, `ZoneMove` |
 | `RNG` | `Shuffle`, `Chance` | `Shuffle`, `Chance` |
 
 Cost per transition: one event per looked-at group; `Shuffle` is a seeded

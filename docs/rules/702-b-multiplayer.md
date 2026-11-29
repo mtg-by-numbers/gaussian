@@ -1,14 +1,14 @@
-# CR 702 (multiplayer family) Deck Construction and Multiplayer Keywords
+# CR 702 (multiplayer group) Deck Construction and Multiplayer Keywords
 
 Three keywords act before the game or from outside it. Partner and its
 variants and companion are deck rules: they compile to data the deck check
 reads, plus, for companion, a pregame reveal and one special action. Hidden
-agenda is a conspiracy and is out of scope with the rest of Conspiracy
-([904-905](904-905-archenemy-conspiracy.md)). The two commanders a partner
+agenda is a conspiracy and is `deferred` with the rest of Conspiracy
+([904-905](904-905-archenemy-conspiracy.md)); it lands through [15](../hld/15-everything-in.md). The two commanders a partner
 pair produces are the "two commander indexes" of
 [multiplayer](../hld/13-multiplayer.md). Keywords whose effect depends on
 the number of opponents (myriad, melee, undaunted, surge, assist) live in
-their families: [triggers](702-b-triggers.md), [costs](702-b-costs.md).
+their groups: [triggers](702-b-triggers.md), [costs](702-b-costs.md).
 Terms: [glossary](../glossary.md).
 
 ## Mechanism
@@ -28,7 +28,7 @@ flowchart TB
 | Facet | Read | Written |
 |---|---|---|
 | card definitions (pairing kind, colour identity, companion filter) | yes, before the game | no |
-| seat commander indexes, `CMD_CASTS` | yes ([903](903-commander.md)) | at setup |
+| seat commander indexes, `CAST_TALLY` | yes ([903](903-commander.md)) | at setup |
 | outside-the-game slot, `ZONE` | yes, by the special action's `cast_cand` row | the special action |
 
 Cost per transition: the deck check runs once, before the first transition.
@@ -39,7 +39,7 @@ core; the deck check runs in `gx-prog`, outside the core crates.
 
 | Keyword | Expands to (`gx-compile::keyword`) | Core topic | Forge `Keyword` | XMage class |
 |---|---|---|---|---|
-| Hidden Agenda (702.106) | out of scope: a conspiracy in the command zone, as [904-905](904-905-archenemy-conspiracy.md) decides; nothing compiled | [13 multiplayer](../hld/13-multiplayer.md) | [`HIDDEN_AGENDA`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L104) | none by name |
+| Hidden Agenda (702.106) | deferred: a face-down conspiracy in the command zone with a secretly chosen name, as [904-905](904-905-archenemy-conspiracy.md) plans | [13 multiplayer](../hld/13-multiplayer.md) | [`HIDDEN_AGENDA`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L104) | none by name |
 | Partner (702.124) | deck rule only: a pairing kind on the card definition (`partner`, `partner-text`, `partner-with name`, `background`, `doctor's companion`) read by the deck check; `partner with` also compiles an entry trigger (search for the named card) | [13 multiplayer](../hld/13-multiplayer.md) | [`PARTNER`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L142) | [`PartnerAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/PartnerAbility.java) |
 | Companion (702.139) | deck rule: the companion condition as a filter over the starting deck; a pregame reveal; a special action ({3}, sorcery timing) that puts it from outside the game into the hand | [13 multiplayer](../hld/13-multiplayer.md), [04 control stack](../hld/04-control-stack.md) | [`COMPANION`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L39) | [`CompanionAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/CompanionAbility.java) |
 
@@ -47,8 +47,8 @@ core; the deck check runs in `gx-prog`, outside the core crates.
 
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
-| 702.106 | Hidden agenda: group title | none: conspiracies are out of scope ([904-905](904-905-archenemy-conspiracy.md)) | `out-of-scope` | not-impl |
-| 702.106a-702.106f | Hidden agenda and double agenda: face-down conspiracy, a secretly chosen name, the reveal special action, linked abilities, reveal on leaving | none: conspiracies are out of scope | `out-of-scope` | not-impl |
+| 702.106 | Hidden agenda: group title | `gx-compile::keyword` keyword row ([904-905](904-905-archenemy-conspiracy.md), [15](../hld/15-everything-in.md)) | `deferred` | not-impl |
+| 702.106a-702.106f | Hidden agenda and double agenda: face-down conspiracy, a secretly chosen name, the reveal special action, linked abilities, reveal on leaving | `gx-compile::keyword` face-down command-zone conspiracy, a hidden named-card choice, a reveal special action in `gx-core::legal` ([15](../hld/15-everything-in.md)) | `deferred` | not-impl |
 | 702.124 | Partner: group title | `gx-compile::keyword` keyword row | `compile` | none |
 | 702.124a | Partner abilities modify Commander deck construction before the game | `gx-prog::format` deck check ([903](903-commander.md)) | `check` | follows |
 | 702.124b | Partner: 100 cards including both commanders; both start in the command zone | `gx-prog::format` deck check; `gx-core::control::game` setup | `check` | follows |
@@ -68,7 +68,7 @@ core; the deck check runs in `gx-prog`, outside the core crates.
 
 ```mermaid
 xychart-beta
-  title "Multiplayer family: keywords (of 3) each engine names"
+  title "Multiplayer group: keywords (of 3) each engine names"
   x-axis ["gorge all ids follow", "Forge Keyword", "XMage class", "phase.rs Keyword"]
   y-axis "keywords" 0 --> 3
   bar [0, 3, 2, 2]

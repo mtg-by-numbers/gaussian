@@ -1,9 +1,11 @@
 # CR 730 to 731 Merging with Permanents and Day and Night
 
-A merged permanent is one object plus a pile record of its components; layer 0
-reads the top component, and leaving the battlefield moves every component.
-Day and night is a game designation in the store header, changed by a
-turn-based check in the untap step. Mechanism:
+A merged permanent is one object plus a pile record of its components in the
+`PILE` facet, written by `SetFace` with the merge code (D5); the `chars` walk
+takes its `CHARS_BASE` input from the top component, and leaving the
+battlefield moves every component. Day and night is a game designation in the
+`DESIGNATION` facet, changed by `Designate` from a turn-based check in the
+untap step that reads the previous turn's `CAST_TALLY`. Mechanism:
 [copies, faces and merged permanents](../hld/11-copy-faces.md). Terms:
 [glossary](../glossary.md).
 
@@ -13,16 +15,16 @@ turn-based check in the untap step. Mechanism:
 |---|---|---|---|---|
 | 730 | Group title | none | `definition` | none |
 | 730.1 | One keyword merges objects (mutate, 702.140) | `gx-compile::keyword` mutate expansion | `compile` | follows |
-| 730.2 | Merging places the object over or under the permanent | `gx-state::event` `Merge` writes the pile | `event` | follows |
-| 730.2a | Only the top component's characteristics, unless stated | `gx-view::chars` layer 0 from the pile top | `view` | follows |
-| 730.2b | The merging object leaves its zone; the permanent is the same object | `gx-state::event` `Merge`: the spell's slot ends, the permanent keeps its ObjRef | `event` | follows |
-| 730.2c | Not a new permanent: no new control, effects keep applying | `gx-state::event` `Merge` writes no `TIMESTAMP` | `event` | follows |
+| 730.2 | Merging places the object over or under the permanent | `gx-state::event` `SetFace` (merge) writes the pile | `event` | follows |
+| 730.2a | Only the top component's characteristics, unless stated | `gx-view::chars` `CHARS_BASE` input from the pile top | `view` | follows |
+| 730.2b | The merging object leaves its zone; the permanent is the same object | `gx-state::event` `SetFace` (merge): the spell's slot ends, the permanent keeps its ObjRef | `event` | follows |
+| 730.2c | Not a new permanent: no new control, effects keep applying | `gx-state::event` `SetFace` (merge) writes no `TIMESTAMP` | `event` | follows |
 | 730.2d | A token only if the top is a token | `gx-view::chars` token bit from the pile top | `view` | follows |
-| 730.2e | Face-up or face-down status from the top component | `gx-view::chars` stage 1b from the pile top | `view` | unknown |
+| 730.2e | Face-up or face-down status from the top component | `gx-view::chars` layer 1b from the pile top | `view` | unknown |
 | 730.2f | Turning a merged permanent face down or up turns every component | `gx-state::event` `TurnFaceDown`, `TurnFaceUp` over the pile | `event` | not-impl |
 | 730.2g | A face-down merged permanent with an instant or sorcery cannot turn up; it is revealed | `gx-core::exec` `TurnFaceUp` check | `op` | not-impl |
-| 730.2h | Flip-card components use their flipped values | `gx-view::chars` layer 0 per component | `view` | not-impl |
-| 730.2i | A merged permanent is not double-faced; it cannot transform | `gx-core::exec` `Transform` check | `op` | not-impl |
+| 730.2h | Flip-card components use their flipped values | `gx-view::chars` `CHARS_BASE` input per component | `view` | not-impl |
+| 730.2i | A merged permanent is not double-faced; it cannot transform | `gx-core::exec` `SetFace` (transform) check | `op` | not-impl |
 | 730.2j | A face-up merged permanent with a double-faced component cannot be turned face down | `gx-core::exec` `TurnFaceDown` check | `op` | not-impl |
 | 730.3 | Leaving: one permanent leaves, each component goes to the zone | `gx-state::zone` `ZoneMove` of a pile | `event` | follows |
 | 730.3a | Owner orders the new objects in graveyard or library | `gx-core::control::choose` order decision | `decision` | partial: no choice |
@@ -31,10 +33,10 @@ turn-based check in the untap step. Mechanism:
 | 730.3d | Replacements on the move apply to all components | `gx-core::replace` once for the pile | `index` | partial |
 | 730.3e | "Card" replacements apply to card components only | `gx-core::replace` per component card or token | `index` | partial |
 | 731 | Group title | none | `definition` | none |
-| 731.1 | Day and night are game designations; the game starts with neither | `gx-state::store` header `DAY_NIGHT` | `table` | follows |
-| 731.1a | "Day becomes night" means losing one and gaining the other | `gx-state::event` `DayNight` | `event` | follows |
+| 731.1 | Day and night are game designations; the game starts with neither | `gx-state::store` game `DESIGNATION` (day or night) | `table` | follows |
+| 731.1a | "Day becomes night" means losing one and gaining the other | `gx-state::event` `Designate` (day or night) | `event` | follows |
 | 731.2 | Checked as the second part of the untap step | `gx-core::control::step` untap turn-based action (502.2) | `frame` | follows |
-| 731.2a | Day to night when the previous active player cast no spells | `gx-core::control::step` reads the header's spells-cast count of the previous turn | `frame` | follows |
+| 731.2a | Day to night when the previous active player cast no spells | `gx-core::control::step` reads the previous turn's `CAST_TALLY` | `frame` | follows |
 | 731.2b | Night to day when the previous active player cast two or more | `gx-core::control::step` | `frame` | follows |
 | 731.2c | Neither: no check | `gx-core::control::step` | `frame` | follows |
 

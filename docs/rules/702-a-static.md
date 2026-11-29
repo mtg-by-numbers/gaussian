@@ -1,4 +1,4 @@
-# CR 702 (static family) Keyword General Rules and Static Keyword Templates
+# CR 702 (static group) Keyword General Rules and Static Keyword Templates
 
 The group header, 702.1's general rules, and nine keywords that compile to
 statics a core check or view reads: targeting bans (hexproof, shroud,
@@ -32,7 +32,7 @@ flowchart LR
 | Facet | Read | Written |
 |---|---|---|
 | `CHARS_ABILITIES` and quality operands | yes | no |
-| `STATUS` phased-out bit | yes, by every filter | `PhaseOut`, `PhaseIn` |
+| `PHASING` bit | yes, by every filter | `PhaseOut`, `PhaseIn` |
 | stack-zone keyword count (split second) | yes | stack push and pop |
 
 Cost per transition: a targeting check is one mask test per candidate per
@@ -51,7 +51,7 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | Protection (702.16) | four checks for one quality filter: `TargetForbid`, attach forbid (state-based), a damage prevention replacement, `BlockForbid` | [`PROTECTION`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L148) | [`ProtectionAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ProtectionAbility.java) |
 | Shroud (702.18) | `TargetForbid(self, any)` | [`SHROUD`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L170) | [`ShroudAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ShroudAbility.java) |
 | Ward (702.21) | a triggered ability on "becomes the target of an opponent's spell or ability": counter it unless its controller pays | [`WARD`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L207) | [`WardAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/WardAbility.java) |
-| Phasing (702.26) | a turn-based action in the untap step plus the phased-out status bit; every view treats phased-out objects as absent | [`PHASING`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L145) | [`PhasingAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/PhasingAbility.java) |
+| Phasing (702.26) | a turn-based action in the untap step plus the phased-out `PHASING` bit; every view treats phased-out objects as absent | [`PHASING`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L145) | [`PhasingAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/PhasingAbility.java) |
 | Split Second (702.61) | a `legal` check: while a split-second spell is on the stack, no spells and no non-mana activated abilities | [`SPLIT_SECOND`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L179) | [`SplitSecondAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/SplitSecondAbility.java) |
 | Changeling (702.73) | a characteristic-defining ability: every creature type, in layer 4 and in every zone | [`CHANGELING`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L36) | [`ChangelingAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ChangelingAbility.java) |
 
@@ -70,7 +70,7 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | 702.5d | Enchant: player Auras target and attach only to players | attach filter object kind | `filter` | follows |
 | 702.11-702.11a | Hexproof: a static ability | `gx-compile::keyword` sig bit | `compile` | none |
 | 702.11b-702.11d | Hexproof: permanents, players, "hexproof from [quality]" | `gx-core::target` `TargetForbid` check | `check` | none |
-| 702.11e | Hexproof: losing hexproof loses every "hexproof from" | `gx-view::chars` ability-removal rule (layer 6) removes the family | `view` | unknown: losing hexproof removes hexproof-from: removal path unchecked |
+| 702.11e | Hexproof: losing hexproof loses every "hexproof from" | `gx-view::chars` ability-removal rule (layer 6) removes every "hexproof from" with it | `view` | unknown: losing hexproof removes hexproof-from: removal path unchecked |
 | 702.11f-702.11h | Hexproof: shorthand forms and redundancy | `gx-compile::keyword` expands to one check per quality | `compile` | none |
 | 702.12-702.12c | Indestructible: not destroyed by effects or lethal damage; redundant instances | `gx-core::exec` `DESTROY` and `control::sba` read the keyword bit | `check` | follows |
 | 702.16-702.16a | Protection: a static ability "from [quality]" | `gx-compile::keyword` with a quality filter operand | `compile` | none |
@@ -84,7 +84,7 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | 702.18-702.18b | Shroud: can't be the target of spells or abilities; redundant instances | `gx-core::target` `TargetForbid` check | `check` | follows |
 | 702.21-702.21b | Ward: triggered counter-unless-paid on becoming a target; ward cost timing | `gx-core::trigger` `BecameTarget` entry in `gx-view::trig_index` | `index` | follows 1 of 3; unknown 702.21b: ward {X} timing not located |
 | 702.26-702.26a | Phasing: untap-step phase in and out | `gx-core::control::step` untap prelude emits `PhaseOut` and `PhaseIn` | `frame` | follows |
-| 702.26b-702.26c | Phasing: phased-out status; treated as nonexistent | status bit in the object; `gx-view::chars` and every filter skip it | `view` | follows |
+| 702.26b-702.26c | Phasing: phased-out status; treated as nonexistent | `PHASING` bit on the object; `gx-view::chars` and every filter skip it | `view` | follows |
 | 702.26d | Phasing: no zone change or control change | `PhaseOut` write-set excludes `ZONE` and `CONTROLLER`; no incarnation bump | `event` | follows |
 | 702.26e-702.26f | Phasing: continuous effects still apply on return; may expire meanwhile | `gx-view::ce` keeps the affected set; durations expire normally | `view` | follows 1 of 2; unknown 702.26f: (helper) |
 | 702.26g-702.26i | Phasing: attachments phase out indirectly and return attached | `PhaseOut` cascades to attachments with an indirect flag | `event` | follows |

@@ -1,8 +1,8 @@
-# CR 702 (state family) Keywords With Their Own Game State
+# CR 702 (state group) Keywords With Their Own Game State
 
 Ten keywords read or write state no other keyword has: a player
 designation (the city's blessing, an enduring story), a seat value (speed),
-the game's day or night, an object designation (sector, solved) or a mark
+the game's day or night, an object designation (sector, solved) or a designation
 (harnessed). The state is a few bits in the store; each keyword compiles to
 a seat check run with state-based actions, a `ce` or `trig_index` entry
 gated on those bits, or an entry replacement. Design:
@@ -14,36 +14,41 @@ Saga). Terms: [glossary](../glossary.md).
 
 ```mermaid
 flowchart LR
-  subgraph store[store bits]
-    PD[("seat DESIGNATION:<br/>city's blessing, enduring story")]
-    SP[("seat SPEED 0..4")]
-    DN[("header DAY_NIGHT")]
-    OD[("object DESIGNATION:<br/>sector, solved; mark: harnessed")]
+  subgraph store[store]
+    PD[("seat DESIGNATION")]
+    OD[("object DESIGNATION")]
   end
-  CK["seat checks with the Sba frame<br/>ascend, storied, start your engines!,<br/>space sculptor, day/night immediates"] -->|Designate, SetSpeed, DayNight, Transform| store
-  store --> G1["ce entries gated:<br/>max speed, solved static, infinity"]
-  store --> G2["trig_index entries gated:<br/>solved trigger, speed trigger"]
-  store --> G3["legal restriction:<br/>solved activated"]
+  CK[Sba seat checks] -->|"Designate, SetFace"| store
+  store --> G1[gated ce entries]
+  store --> G2[gated trig_index entries]
+  store --> G3[legal restriction]
 ```
 
+Seat designations: the city's blessing, enduring story, speed (0 to 4) and
+day or night. Object designations: sector, solved, harnessed. The seat checks
+are ascend, storied, start your engines!, space sculptor and the day and night
+immediate pass; gated entries cover max speed, the solved static and
+trigger, infinity and the solved activated restriction.
+
 ```mermaid
-sequenceDiagram
-  participant Sba as Sba frame
-  participant St as store
-  participant Dv as derive
-  participant Tr as trig_index
-  Sba->>St: seat check: 10 permanents, no blessing
-  St->>St: emit Designate(seat, CITYS_BLESSING)
-  St->>Dv: DESIGNATION dirty
-  Dv->>Dv: refresh ce entries gated on the blessing (702.131d)
-  Dv->>Tr: then trigger matching sees the new state
+flowchart LR
+  SB[Sba seat check] --> Q{"ten permanents, no blessing?"}
+  Q -- yes --> A["act: Designate"]
+  A --> D[(DESIGNATION)]
+  D -.->|set dirty| CE[ce entry]
+  CE -->|"refresh on read"| CH[chars]
+  A --> TR[after-write triggers]
 ```
+
+The `Designate` goes through `act`'s four phases. `emit` only sets the
+dirty bit; the `ce` entries gated on the blessing (702.131d) refresh when
+`chars` is next read, so the after-write trigger probe sees the new state.
 
 | Facet | Read | Written |
 |---|---|---|
 | `ZONE` counts and `CHARS_TYPES` per seat (ascend, storied) | yes, by seat checks | no |
-| seat `DESIGNATION`, `SPEED`; header `DAY_NIGHT` | yes, by gated entries | `Designate`, `SetSpeed`, `DayNight` |
-| object `DESIGNATION` (sector, solved), harnessed mark | yes | `Designate` |
+| seat `DESIGNATION`, `DESIGNATION` (speed); game `DESIGNATION` (day or night) | yes, by gated entries | `Designate`, `Designate` (speed), `Designate` (day or night) |
+| object `DESIGNATION` (sector, solved), harnessed designation | yes | `Designate` |
 | `TALLY` (speed trigger once per turn) | yes | the speed trigger |
 
 Cost per transition: a seat check is one counter compare per seat, refreshed
@@ -56,14 +61,14 @@ for the game). Gated entries refresh only on their bit. No allocation.
 | Keyword | Expands to (`gx-compile::keyword`) | Core topic | Forge `Keyword` | XMage class |
 |---|---|---|---|---|
 | Ascend (702.131) | spell: a routine head that grants the city's blessing; permanent: a seat check (ten or more permanents) that writes the player designation | [09 SBA](../hld/09-sba.md), [06 layers](../hld/06-layers.md) | [`ASCEND`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L18) | [`AscendAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/AscendAbility.java) |
-| Daybound and Nightbound (702.145) | statics on the two faces: enter transformed at night, the day-or-night start rule, immediate transform checks; header `DAY_NIGHT` ([731](730-731-merge-day-night.md)) | [11 copies and faces](../hld/11-copy-faces.md) | none by name | [`DayboundAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/DayboundAbility.java), [`NightboundAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/NightboundAbility.java) |
+| Daybound and Nightbound (702.145) | statics on the two faces: enter transformed at night, the day-or-night start rule, immediate transform checks; game `DESIGNATION` (day or night) ([731](730-731-merge-day-night.md)) | [11 copies and faces](../hld/11-copy-faces.md) | none by name | [`DayboundAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/DayboundAbility.java), [`NightboundAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/NightboundAbility.java) |
 | Read Ahead (702.155) | entry replacement: choose a chapter number, enter with that many lore counters; a trigger restriction on chapters below it this turn | [07 replacement](../hld/07-replacement.md), [11 copies and faces](../hld/11-copy-faces.md) | [`READ_AHEAD`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L156) | [`ReadAheadAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ReadAheadAbility.java) |
 | Space Sculptor (702.158) | an immediate check: creatures without a sector get one, chosen by their controllers; `sector` designation | [09 SBA](../hld/09-sba.md) | [`SPACE_SCULPTOR`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L175) | none by name |
-| Visit (702.159) | trigger on `RollToVisit` matching a lit number; the prize paragraph is part of the routine ([717](714-722-card-frames.md)) | [08 triggers](../hld/08-triggers.md) | none by name | none by name |
+| Visit (702.159) | trigger on `Act` (roll to visit) matching a lit number; the prize paragraph is part of the routine ([717](714-722-card-frames.md)) | [08 triggers](../hld/08-triggers.md) | none by name | none by name |
 | Solved (702.169) | a gate on the following ability: static active, trigger allowed or activation allowed only while the Case is solved (`DESIGNATION` solved) | [06 layers](../hld/06-layers.md), [08 triggers](../hld/08-triggers.md), [11 copies and faces](../hld/11-copy-faces.md) | none by name | none by name |
 | Max Speed (702.178) | a layer 6 grant gated on the controller's speed = 4; the granted ability keeps its own zones | [06 layers](../hld/06-layers.md) | none by name | none by name |
-| Start Your Engines! (702.179) | a seat check (speed none to 1) run as a state-based action; per seat `SPEED`; an inherent sourceless trigger per seat with speed: opponents lose life on your turn, once per turn, speed + 1 | [09 SBA](../hld/09-sba.md), [08 triggers](../hld/08-triggers.md) | [`START_YOUR_ENGINES`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L182) | [`StartYourEnginesAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/StartYourEnginesAbility.java) |
-| ∞ (Infinity) (702.186) | a static gated on the harnessed mark ([701.64](701-counters-and-marks.md)) | [06 layers](../hld/06-layers.md) | none by name | none by name |
+| Start Your Engines! (702.179) | a seat check (speed none to 1) run as a state-based action; per seat `DESIGNATION` (speed); an inherent sourceless trigger per seat with speed: opponents lose life on your turn, once per turn, speed + 1 | [09 SBA](../hld/09-sba.md), [08 triggers](../hld/08-triggers.md) | [`START_YOUR_ENGINES`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L182) | [`StartYourEnginesAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/StartYourEnginesAbility.java) |
+| ∞ (Infinity) (702.186) | a static gated on the harnessed designation ([701.64](701-counters-and-marks.md)) | [06 layers](../hld/06-layers.md) | none by name | none by name |
 | Storied (702.195) | a seat check (three or more artifacts, Sagas or legendaries) that writes the enduring story player designation | [09 SBA](../hld/09-sba.md), [06 layers](../hld/06-layers.md) | [`STORIED`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L185) | [`StoriedAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/StoriedAbility.java) |
 
 ## Rule map
@@ -77,12 +82,12 @@ for the game). Gated entries refresh only on their bit. No allocation.
 | 702.131d | Ascend: continuous effects reapplied before trigger checks | `gx-view::derive` refresh before `trig_index` sees the `Designate` event | `view` | follows |
 | 702.145 | Daybound and nightbound: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.145a | Daybound and nightbound are on opposite faces of DFCs | `gx-compile::layout` face rows | `compile` | follows |
-| 702.145b | Daybound: enter transformed at night; can't transform except by day/night | `gx-core::replace` entry face; transform ban check in the `Transform` op | `index` | follows |
-| 702.145c | Daybound: transform at night, immediately, not as an SBA | `gx-core::control::sba` immediate pass reading header `DAY_NIGHT` | `check` | follows |
-| 702.145d | Daybound: neither day nor night with a daybound permanent: it becomes day | `gx-core::control::sba` immediate pass; `DayNight` event | `check` | follows |
-| 702.145e | Nightbound: transform as it becomes day; can't transform otherwise | `gx-core::replace` on `DayNight`; transform ban check | `index` | follows |
+| 702.145b | Daybound: enter transformed at night; can't transform except by day/night | `gx-core::replace` entry face; transform ban check in the `SetFace` (transform) op | `index` | follows |
+| 702.145c | Daybound: transform at night, immediately, not as an SBA | `gx-core::control::sba` immediate pass reading game `DESIGNATION` (day or night) | `check` | follows |
+| 702.145d | Daybound: neither day nor night with a daybound permanent: it becomes day | `gx-core::control::sba` immediate pass; `Designate` (day or night) | `check` | follows |
+| 702.145e | Nightbound: transform as it becomes day; can't transform otherwise | `gx-core::replace` on `Designate` (day or night); transform ban check | `index` | follows |
 | 702.145f | Nightbound: transform by day, immediately | `gx-core::control::sba` immediate pass | `check` | follows |
-| 702.145g | Nightbound: neither, no daybound permanents: it becomes night | `gx-core::control::sba` immediate pass; `DayNight` event | `check` | follows |
+| 702.145g | Nightbound: neither, no daybound permanents: it becomes night | `gx-core::control::sba` immediate pass; `Designate` (day or night) | `check` | follows |
 | 702.155 | Read ahead: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.155a-702.155b | Read ahead: choose a chapter as it enters, enter with that many lore counters; lower chapters don't trigger that turn | `gx-core::replace` entry counters with a choice; chapter trigger filter reads `HISTORY` entered this turn | `index` | follows |
 | 702.155c | Read ahead: redundant instances | keyword `redundant` | `compile` | follows |
@@ -91,7 +96,7 @@ for the game). Gated entries refresh only on their bit. No allocation.
 | 702.158c | Space sculptor: creatures without a sector get one, chosen by their controllers | `gx-core::control::sba` immediate pass; `gx-core::control::choose` per controller | `check` | not-impl |
 | 702.158d-702.158e | Space sculptor: choosing a sector; same sector | `gx-compile::filter` sector atom | `filter` | not-impl |
 | 702.159 | Visit: group title | `gx-compile::keyword` keyword row | `compile` | not-impl |
-| 702.159a | Visit: triggers on a roll to visit matching a lit number | `gx-view::trig_index` entry on `RollToVisit` ([717](714-722-card-frames.md)) | `index` | not-impl |
+| 702.159a | Visit: triggers on a roll to visit matching a lit number | `gx-view::trig_index` entry on `Act` (roll to visit) ([717](714-722-card-frames.md)) | `index` | not-impl |
 | 702.159b | Visit: claim the prize | `gx-compile::routine` prize paragraph in the visit routine | `compile` | not-impl |
 | 702.169 | Solved: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.169a | Solved: the ability text forms a static, triggered or activated ability | `gx-compile::keyword` gate on the following ability | `compile` | follows |
@@ -99,15 +104,15 @@ for the game). Gated entries refresh only on their bit. No allocation.
 | 702.169c | Solved trigger: triggers only while solved | `gx-view::trig_index` entry gated on `DESIGNATION` solved | `index` | follows |
 | 702.169d | Solved activated: activate only while solved | `gx-core::legal` restriction on `DESIGNATION` solved | `check` | follows |
 | 702.178 | Max speed: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.178a | Max speed: has the ability while your speed is 4 | `gx-view::ce` layer 6 entry gated on seat `SPEED` = 4 | `view` | follows |
+| 702.178a | Max speed: has the ability while your speed is 4 | `gx-view::ce` layer 6 entry gated on seat `DESIGNATION` (speed) = 4 | `view` | follows |
 | 702.178b | Max speed: functions from the granted ability's zones | `ce` entry zone set copied from the granted ability (113.6c) | `compile` | follows |
 | 702.179 | Start your engines!: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.179a | Start your engines!: no speed becomes 1, as an SBA | `gx-core::control::sba` seat check (704) | `check` | follows |
-| 702.179b-702.179c | Speed: none until set; increase from none sets it | seat `SPEED` field, 0 = none; `SetSpeed` event | `event` | follows |
+| 702.179b-702.179c | Speed: none until set; increase from none sets it | seat speed `DESIGNATION`, 0 = none; `Designate` (speed) event | `event` | follows |
 | 702.179d | Speed: the inherent sourceless trigger on opponents losing life on your turn, once each turn | `gx-view::trig_index` seat-owned entry (no source object), once-per-turn bit in `TALLY` | `index` | follows |
-| 702.179e-702.179f | Max speed is 4; no speed reads as 0 | seat `SPEED` accessors | `table` | follows |
+| 702.179e-702.179f | Max speed is 4; no speed reads as 0 | seat `DESIGNATION` (speed) accessors | `table` | follows |
 | 702.186 | Infinity: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.186a-702.186b | Infinity: has the ability while harnessed | `gx-view::ce` entry gated on the harnessed mark | `view` | follows |
+| 702.186a-702.186b | Infinity: has the ability while harnessed | `gx-view::ce` entry gated on the harnessed designation | `view` | follows |
 | 702.195 | Storied: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.195a | Storied: enduring story at three artifacts, Sagas or legendaries | `gx-core::control::sba` seat check pass, reads `CHARS_TYPES` counts | `check` | follows |
 | 702.195b | Storied: enduring story is a player designation | seat `DESIGNATION` bit | `event` | follows |
@@ -117,7 +122,7 @@ for the game). Gated entries refresh only on their bit. No allocation.
 
 ```mermaid
 xychart-beta
-  title "State family: keywords (of 10) each engine names"
+  title "State group: keywords (of 10) each engine names"
   x-axis ["gorge all ids follow", "Forge Keyword", "XMage class", "phase.rs Keyword"]
   y-axis "keywords" 0 --> 10
   bar [8, 5, 5, 5]
@@ -155,4 +160,4 @@ no source object, so "the source of the ability" filters never match it.
 
 - **seat check**: a check the `Sba` frame runs per seat (ascend, storied, start your engines!) that writes a player designation or the seat's speed.
 - **immediate pass**: a check run at the `Sba` frame's points that is not a CR 704 action (daybound and nightbound transforms, space sculptor sectors).
-- Event kind proposed: `SetSpeed` (seat, value); facet `SPEED` (per seat, 3 bits).
+- Speed is a seat designation: `Designate` carries the value (0 to 4) into `DESIGNATION`; it has no event kind or facet of its own (see the glossary's retired words).

@@ -1,6 +1,6 @@
 # CR 707 Copying Objects
 
-A copy effect is a stage-1a entry whose value is a 4-byte `CopyVal` snapshot of
+A copy effect is a layer 1a entry whose value is a 4-byte `CopyVal` snapshot of
 the original's copiable values, with copy exceptions as a chained patch; tokens
 and spell copies carry the same `CopyVal` as their base. Copies of spells and
 abilities are new stack objects made by `memcpy` of the stack record.
@@ -13,12 +13,12 @@ Mechanism: [copies, faces and merged permanents](../hld/11-copy-faces.md),
 |---|---|---|---|---|
 | 707 | Group title | none | `definition` | none |
 | 707.1 | Becoming a copy, token copies, spell and ability copies | `gx-core::exec` copy ops | `op` | follows |
-| 707.2 | A copy takes the copiable values; on the stack, also the choices made | `gx-view::chars` stage 1a `CopyVal`; stack record choices copied | `view` | follows |
+| 707.2 | A copy takes the copiable values; on the stack, also the choices made | `gx-view::chars` layer 1a `CopyVal`; stack record choices copied | `view` | follows |
 | 707.2a | Colour and abilities come with the copied values, not as a separate copy | `gx-view::chars` colour derived from copied cost and indicator | `view` | follows |
 | 707.2b | Later changes to the original's copiable values do not reach the copy | `gx-state::event` `CeAdd` stores the snapshot | `event` | follows |
 | 707.2c | A copy effect from a static takes its values when it applies | `gx-view::chars` snapshot taken as the static's entry applies each walk | `view` | unknown: not located |
 | 707.3 | The copy's values are the copied information as modified by its status; copies of a copy see the same | `gx-view::chars` `CopyVal` with patch chain | `view` | follows |
-| 707.4 | A permanent that copies something else changes values without changing zone | `gx-state::event` `CeAdd` stage 1a on the same ObjRef | `event` | follows |
+| 707.4 | A permanent that copies something else changes values without changing zone | `gx-state::event` `CeAdd` layer 1a on the same ObjRef | `event` | follows |
 | 707.5 | Entering "as a copy" means it is a copy as it enters | `gx-core::replace` enters-as-copy replacement sets the base before `ZoneMove` | `index` | follows |
 | 707.6 | Choices made for the original are not copied; as-enters choices are made again | `gx-core::control::choose` as-enters choice for the copy | `decision` | follows |
 | 707.7 | Copied linked abilities stay linked on the copy | `gx-compile::routine` links by ability index within a face | `compile` | partial: links per host object |

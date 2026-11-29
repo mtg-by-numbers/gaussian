@@ -1,4 +1,4 @@
-# CR 702 (faces family) Keywords That Choose a Face, a Shape or a Pile
+# CR 702 (faces group) Keywords That Choose a Face, a Shape or a Pile
 
 Six keywords decide which characteristics a spell or permanent uses: both
 halves of a split card (fuse), an Aura shape (bestow), a merged pile
@@ -35,9 +35,9 @@ stateDiagram-v2
 
 | Facet | Read | Written |
 |---|---|---|
-| object face state (`cast_as`, face-down profile) | yes, by `chars` stage 1 | at 601.2a and by `TurnFaceUp` |
+| object face state (`cast_as`, face-down profile) | yes, by `chars` layer 1 | at 601.2a and by `TurnFaceUp` |
 | bestowed bit, `ATTACH` | yes, by the layer 4 and 6 entry and by the 704.5m check | resolution, SBA |
-| pile record | yes, by `chars` (730) | `Merge` |
+| pile record | yes, by `chars` (730) | `SetFace` (merge) |
 
 Cost per transition: zero beyond the `chars` refresh of the object whose
 face state changed; a bestowed Aura's SBA exception is one bit test inside
@@ -74,8 +74,8 @@ fixed store records.
 | 702.140 | Mutate: group title | `gx-compile::keyword` keyword row | `compile` | none |
 | 702.140a | Mutate: alternative cost targeting a non-Human creature with the same owner | `gx-core::control::cast` 601.2b alternative cost with a target slot | `decision` | follows |
 | 702.140b | Mutate: illegal target, it resolves as a creature spell | `gx-core::control::resolve` 608.3b branch | `frame` | follows |
-| 702.140c | Mutate: legal target, merge over or under into one permanent | `gx-state::event` `Merge` writes the pile record; owner's choice in `control::choose` | `event` | deviates |
-| 702.140d | Mutate: "whenever this creature mutates" | `trig_index` on `Merge` | `index` | partial: Merged permanent takes top card plus all abilities, keyword abilities and an under card's |
+| 702.140c | Mutate: legal target, merge over or under into one permanent | `gx-state::event` `SetFace` (merge) writes the pile record; owner's choice in `control::choose` | `event` | deviates |
+| 702.140d | Mutate: "whenever this creature mutates" | `trig_index` on `SetFace` (merge) | `index` | partial: Merged permanent takes top card plus all abilities, keyword abilities and an under card's |
 | 702.140e | Mutate: all abilities of every component; other characteristics from the top | `gx-view::chars` pile rule (730) | `view` | partial: Merged permanent takes top card plus all abilities, keyword abilities and an under card's |
 | 702.140f | Mutate: effects on the mutating spell apply to the merged permanent | `LINK` from the spell ObjRef to the pile's ObjRef | `table` | partial: Merged permanent takes top card plus all abilities, keyword abilities and an under card's |
 | 702.160 | Prototype: group title | `gx-compile::keyword` keyword row | `compile` | follows |
@@ -92,7 +92,7 @@ fixed store records.
 
 ```mermaid
 xychart-beta
-  title "Faces family: keywords (of 6) each engine names"
+  title "Faces group: keywords (of 6) each engine names"
   x-axis ["gorge all ids follow", "Forge Keyword", "XMage class", "phase.rs Keyword"]
   y-axis "keywords" 0 --> 6
   bar [5, 6, 5, 6]

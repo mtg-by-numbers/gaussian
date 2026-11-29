@@ -1,11 +1,11 @@
 # CR 900 to 902 Casual Variants: General, Planechase, Vanguard
 
-gaussian supports one casual variant, Commander ([903](903-commander.md)).
-The general rules of this section are definitions; Planechase and Vanguard
-are out of scope: each needs supplementary command-zone decks or cards that no
-supported format uses. Their engine-side needs (a planar die as a random
-result, a planar controller that passes on at 800.4p) are noted so a later
-epic can start from them. Mechanism: [multiplayer and Commander](../hld/13-multiplayer.md).
+Commander ([903](903-commander.md)) is the first casual variant. The general
+rules of this section are definitions. Planechase and Vanguard are `deferred`
+(D23) and land additively through [15](../hld/15-everything-in.md): Planechase uses the reserved planar
+deck zone, the planar die as a `Chance` event (purpose planar), and a planar
+controller that passes on at 800.4p; Vanguard uses the seat record's reserved
+hand and life modifiers. Mechanism: [multiplayer and Commander](../hld/13-multiplayer.md).
 Terms: [glossary](../glossary.md).
 
 ## Rule map
@@ -15,8 +15,8 @@ Terms: [glossary](../glossary.md).
 | 900 | Group title | none | `definition` | none |
 | 900.1 | Casual variant rules are optional and not comprehensive | `gx-prog::format` one row per supported variant | `definition` | n/a: descriptive |
 | 900.2 | Casual variants use supplemental zones, cards and implements | `gx-prog::format` one row per supported variant | `definition` | n/a: descriptive |
-| 901-901.15c | Planechase: planar decks, planar die, planeswalking, planar controller | none: no supported format uses planar decks; the die would be a random result like any roll | `out-of-scope` | partial: engine-only scaffold, unreachable from its host |
-| 902-902.7 | Vanguard: vanguard card, life and hand modifiers | none: no supported format uses vanguard cards | `out-of-scope` | not-impl: host offers no such variant |
+| 901-901.15c | Planechase: planar decks, planar die, planeswalking, planar controller | `gx-prog::format` Planechase row; planar deck zone, planar die `Chance`, planeswalk routine in `gx-core::control::game` ([15](../hld/15-everything-in.md)) | `deferred` | partial: engine-only scaffold, unreachable from its host |
+| 902-902.7 | Vanguard: vanguard card, life and hand modifiers | `gx-prog::format` Vanguard row; seat hand and life modifiers in `gx-state::store` ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: host offers no such variant |
 
 ## How the reference engines do it
 
@@ -39,7 +39,9 @@ xychart-beta
 
 | Scenario | Proves |
 |---|---|
-| A game requested with a Planechase or Vanguard format is refused at build time with the variant named | 901, 902 out of scope |
+| Until the landing, a game requested with a Planechase or Vanguard format is refused at build time with the variant named | 901, 902 deferred |
+| Planechase: rolling the chaos symbol triggers the plane's chaos ability | 901.9 |
+| Vanguard: starting life and hand size follow the vanguard card's modifiers | 902.2 |
 
 ## Glossary additions
 

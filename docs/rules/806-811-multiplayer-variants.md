@@ -1,10 +1,12 @@
 # CR 806 to 811 Multiplayer Variants
 
-Free-for-All (CR 806) is the multiplayer variant gaussian supports, as the
-default row of `gx-prog::format` with attack multiple players and no range of
-influence. Grand Melee and the team variants (Team vs. Team, Emperor,
-Two-Headed Giant, Alternating Teams) are out of scope: the store has no team
-record and the turn frame has no shared or simultaneous turns. Mechanism:
+Free-for-All (CR 806) is the first multiplayer variant, the default row of
+`gx-prog::format` with attack multiple players and no range of influence.
+Grand Melee and the team variants (Team vs. Team, Emperor, Two-Headed Giant,
+Alternating Teams) are `deferred` (D23) and land additively through [15](../hld/15-everything-in.md): they
+use the seat record's reserved team field, and the `Turn` frame's shared team
+turns (805) and turn markers (807) come from reserved capacity, changing no
+existing record format. Two-Headed Giant is open for this year. Mechanism:
 [multiplayer and Commander](../hld/13-multiplayer.md). Terms: [glossary](../glossary.md).
 
 ## Rule map
@@ -18,11 +20,11 @@ record and the turn frame has no shared or simultaneous turns. Mechanism:
 | 806.2b | Exactly one of attack left, right or multiple | `gx-prog::format`: attack multiple players | `table` | follows |
 | 806.2c | No deploy creatures | `gx-prog::format`: deploy never set | `table` | follows |
 | 806.3 | Random seating | `gx-core::control::game` start: seat order from the table; a random seating travels as a random result | `frame` | deviates: seats not randomised |
-| 807-807.5b | Grand Melee: several simultaneous turns, turn markers | none: needs several active players at once, which the turn frame does not model; not a supported format | `out-of-scope` | not-impl: no such variant |
-| 808-808.5 | Team vs. Team | none: no team record in the store | `out-of-scope` | not-impl: no teams |
-| 809-809.7 | Emperor | none: teams plus range of influence and deploy, all out of scope | `out-of-scope` | not-impl: no teams |
-| 810-810.11 | Two-Headed Giant | none: shared life and shared turns need a team record; open question in the core topic | `out-of-scope` | not-impl: no teams |
-| 811-811.5 | Alternating Teams | none: no team record in the store | `out-of-scope` | not-impl: no teams |
+| 807-807.5b | Grand Melee: several simultaneous turns, turn markers | `gx-core::control::turn` turn markers, several active seats ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: no such variant |
+| 808-808.5 | Team vs. Team | `gx-prog::format` row; `gx-state::store` team field ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: no teams |
+| 809-809.7 | Emperor | `gx-prog::format` row; team field, range of influence (801) and deploy (804) ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: no teams |
+| 810-810.11 | Two-Headed Giant | `gx-prog::format` row; team field, shared life, shared team turns in `gx-core::control::turn` ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: no teams |
+| 811-811.5 | Alternating Teams | `gx-prog::format` row; `gx-state::store` team field ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: no teams |
 
 ## How the reference engines do it
 
@@ -47,6 +49,7 @@ xychart-beta
 |---|---|
 | Free-for-All game built from a table with seating given as a random result: replay gives the same seats | 806.3 |
 | Format row for Free-for-All: attack multiple players, no range of influence, no deploy | 806.2a, 806.2b, 806.2c |
+| Two-Headed Giant: a team at 0 shared life loses together | 810.8, 704.6a |
 
 ## Glossary additions
 

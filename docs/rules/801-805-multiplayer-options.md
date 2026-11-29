@@ -1,10 +1,10 @@
 # CR 801 to 805 Multiplayer Options
 
-Of the five multiplayer options, gaussian supports one: attack multiple
-players (CR 802), the option Commander and Free-for-All use (CR 903.2, 806.2b).
-It lives in `control::combat` as a per-attacker target and APNAP order for
-blocks and damage. Range of influence, attack left and right, deploy
-creatures and shared team turns are out of scope. Mechanism:
+Of the five multiplayer options, attack multiple players (CR 802) lands
+first: Commander and Free-for-All use it (CR 903.2, 806.2b). It lives in
+`control::combat` as a per-attacker target and APNAP order for blocks and
+damage. Range of influence, attack left and right, deploy creatures and shared
+team turns are `deferred` (D23) and land additively through [15](../hld/15-everything-in.md). Mechanism:
 [multiplayer and Commander](../hld/13-multiplayer.md),
 [combat](../hld/10-combat.md). Terms: [glossary](../glossary.md).
 
@@ -12,30 +12,35 @@ creatures and shared team turns are out of scope. Mechanism:
 
 ```mermaid
 flowchart TB
-  A[declare attackers step] --> B[each attacker: choose target<br/>player, planeswalker or battle<br/>of a defending player]
-  B --> C{restrictions and requirements<br/>that name no player?}
-  C -- yes --> D[check over the whole attacking group 802.3a]
-  C -- no --> E[check per target]
-  D & E --> F[declare blockers: each defending player<br/>in APNAP order, 802.4]
-  F --> G[block legality per defender:<br/>ignore other defenders' attackers and blockers 802.4b]
-  G --> H[combat damage assigned in APNAP order 802.5]
+  A[DeclareAttackers frame] --> B[choose attack target]
+  B --> C{"names no player?"}
+  C -- yes --> D["group check 802.3a"]
+  C -- no --> E[per-target check]
+  D & E --> F["DeclareBlockers, APNAP 802.4"]
+  F --> G["per-defender legality 802.4b"]
+  G --> H["damage in APNAP 802.5"]
+  CB[(COMBAT)] -.-> G
 ```
 
+Each attacker picks a player, planeswalker or battle of a defending player,
+one attacker per action (D16). Restrictions and requirements that name no
+player are checked over the whole attacking group; each defender's block
+legality ignores the other defenders' attackers and blockers.
 | Facet | Read | Written |
 |---|---|---|
-| `SEAT_LEFT`, `TURN` (APNAP) | yes | no |
+| `SEAT_STATUS`, `TURN` (APNAP) | yes | no |
 | `CONTROLLER` of attack targets | yes | no |
-| `COMBAT` (attack declarations, 4 bytes per attacker in the frame) | yes | yes |
+| `COMBAT` (combatant rows) | yes | `DeclareAttacker`, `DeclareBlocker` |
 
 Cost per transition: one target check per attacker and target kind, one
-APNAP rotate per declaration round. No allocation: declarations live in the
-`CombatDamage` frame's registers.
+APNAP rotate per declaration round. No allocation: each declaration is a
+`DeclareAttacker` or `DeclareBlocker` event into the `COMBAT` facet.
 
 ## Rule map
 
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
-| 801-801.18 | Limited range of influence option (every id) | none: no supported format uses it (806.2a), and 801.10 and 801.14 would change every effect and make wins partial | `out-of-scope` | not-impl: host offers no such option |
+| 801-801.18 | Limited range of influence option (every id) | `gx-view::seat_view` range mask per seat, read by `gx-compile::filter` player operands; partial wins in `gx-core::control::game` ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: host offers no such option |
 | 802 | Group title | none | `definition` | none |
 | 802.1 | The active player may attack several players, or one | `gx-core::control::combat` declare attackers | `frame` | follows: the only mode |
 | 802.2 | Every opponent is a defending player | `gx-core::control::combat` defending set = opponents minus left mask | `frame` | follows |
@@ -47,9 +52,9 @@ APNAP rotate per declaration round. No allocation: declarations live in the
 | 802.4a | Block only with your creatures, only attackers of you or yours | `gx-core::control::combat` block legality | `check` | follows |
 | 802.4b | Block legality ignores other defenders' combats | `gx-core::control::combat` per-defender check | `check` | follows |
 | 802.5 | Combat damage assigned in APNAP order | `gx-core::control::combat` damage assignment | `frame` | follows |
-| 803-803.1b | Attack left and attack right options | none: Free-for-All uses attack multiple players in every supported format | `out-of-scope` | not-impl: host offers no such option |
-| 804-804.2 | Deploy creatures option | none: team variants only (804.1), no team variant is supported | `out-of-scope` | not-impl: no teams |
-| 805-805.10f | Shared team turns option | none: team variants only (Two-Headed Giant, Archenemy), not supported | `out-of-scope` | not-impl: no teams |
+| 803-803.1b | Attack left and attack right options | `gx-prog::format` option; `gx-core::control::combat` defending set = neighbour seat ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: host offers no such option |
+| 804-804.2 | Deploy creatures option | `gx-core::control::combat` deploy step over the team field ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: no teams |
+| 805-805.10f | Shared team turns option | `gx-core::control::turn` shared team turn over the team field ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: no teams |
 
 ## How the reference engines do it
 

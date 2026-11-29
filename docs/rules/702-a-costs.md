@@ -1,4 +1,4 @@
-# CR 702 (costs family) Alternative, Additional and Reducing Costs
+# CR 702 (costs group) Alternative, Additional and Reducing Costs
 
 Fourteen keywords change what a spell costs or how it is paid. Each compiles
 to one or more **cast options** that the `Cast` frame lists at CR 601.2b,
