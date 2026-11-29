@@ -101,6 +101,9 @@ sequenceDiagram
 | 07 | [Proving the rules](07-proving-the-rules.md) | scenarios, the CR ledger, the static gate | done |
 | 08 | [Building it with agents](08-building-with-agents.md) | waves, reviews, fix-forward, and what broke | done |
 | 09 | [Copy, undo or play it out](09-search-copy-undo-playout.md) | what a search step costs, redeals and runouts, and self-play throughput | done |
+| 10 | [Intents in, views out](10-wire-protocol-and-clients.md) | the wire protocol, what a seat is told, and what a client is for | done |
+| 11 | [Anatomy of a reference server](11-anatomy-of-a-reference-server.md) | the server's pieces, one answer through the code, its tests and limits | done |
+| 12 | [From reference server to service](12-from-reference-server-to-service.md) | the plan for users, stored games and history | done |
 
 ```mermaid
 flowchart LR
@@ -110,6 +113,7 @@ flowchart LR
   A04 --> A07["07 proving"]
   A06 --> A07 --> A08["08 agents"]
   A06 --> A09["09 search"]
+  A06 --> A10["10 wire"] --> A11["11 server"] --> A12["12 service"]
 ```
 
 Readers who know compilers can start at 02. Readers who care about
@@ -188,3 +192,25 @@ prose connects them.
   `tools/bench/article_charts.py`) of copy cost, state bytes, undo per event,
   measured sim cost by depth (both counters), the same-decks game, decisions per game, games per
   core-hour and the baseline history; decision and budget tables.
+
+### 10 Intents in, views out
+- Sections: the shape; one decision round; the message set; a worked exchange;
+  why intents only; why a list of options; what each seat is told and never
+  told; setup plus answers is the whole game; why JSON lines first; versioning;
+  what a client is for; kinds of client.
+- Visuals: client and server flowchart; sequence diagram of one decision round;
+  message table; client-claims vs server-checks table; legality flowchart;
+  visibility flowchart; determinism flowchart; transport table.
+
+### 11 Anatomy of a reference server
+- Sections: the pieces; the life of one answer; threading and waiting; where it
+  allocates; the tests that pin its promises; honest limits today.
+- Visuals: component flowchart; piece table (file, responsibility, does not);
+  sequence diagram and step table of one answer; thread and lock flowchart;
+  xychart of one answer's instructions; test table; limits table.
+
+### 12 From reference server to service
+- Sections: what is kept and added; one idea (the record re-run); the catch
+  (version pins); what players will notice; the road.
+- Visuals: kept vs added table; record flowchart; feature table; phase table.
+  The plan itself is design topic [18](../hld/18-production-service.md).
