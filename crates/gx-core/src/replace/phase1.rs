@@ -1,0 +1,82 @@
+//! Phase 1's loop (07 "Flow"): each member replaced to completion, stopping
+//! at the first choice.
+//!
+//! The loop writes no store row (phase 1 writes nothing), so one pull of
+//! `repl_index` keeps the index and `chars` current for every row and every
+//! rewrite (#379). Only a final `DamageDealt` row's results pull again (a
+//! `chars` pull, in `advance`); the index is pulled once more after one, a
+//! fresh-mask test when nothing moved.
+
+use super::{
+    Phase1, PullCx, ReplError, Rows, advance, answer_row, apply_entry, decider, narrow, owner_of,
+    probe, protection, result,
+};
+use gx_state::event::{EmitStore, EventKind as K};
+use gx_view::derive::{Buffer, Source};
+use gx_view::repl_index::{self, flags};
+
+/// Phase 1 from row `cursor` (07 "Flow"): each member replaced to
+/// completion; `chosen` is an entry the decider picked for row `cursor`, or
+/// [`super::DECLINE`] with an optional entry it declined. A lone candidate
+/// applies with no choice only when it is mandatory (07 "Replace frame step").
+pub fn phase1<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows,
+    mut cursor: usize,
+    mut chosen: Option<u16>,
+) -> Result<Phase1, ReplError>
+where
+    G::Derived: Buffer,
+{
+    let mut stale = true;
+    while cursor < rows.n {
+        if stale {
+            // The pull refreshes `chars` first; both are then read shared.
+            repl_index::refresh_only(g, d, &pcx.prog, &mut pcx.work)?;
+            stale = false;
+        }
+        let dv: &G::Derived = d;
+        let idx = repl_index::read(dv)?;
+        let ch = dv.view();
+        let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
+        // CR 702.16e: protection prevents the damage before any entry.
+        if protection::prevents(g, &ch, &ev) {
+            rows.remove(cursor);
+            rows.result |= result::PREVENTED;
+            chosen = None;
+            continue;
+        }
+        let cand = probe(g, &idx, &ch, &ev, &rows.applied_of(cursor), rows.rows());
+        if let Some(c) = chosen.take() {
+            answer_row(g, &idx, &ch, rows, cursor, &cand, c)?;
+            continue;
+        }
+        if repl_index::is_empty(&cand) {
+            stale = ev.event_kind() == Some(K::DamageDealt);
+            cursor = advance(g, d, pcx, rows, cursor)?;
+            continue;
+        }
+        let (sub, cant) = narrow(&idx, &cand);
+        let first = repl_index::first(&sub).unwrap_or(0);
+        let mandatory = idx.entry(first).flags() & flags::OPTIONAL == 0;
+        if cant || (repl_index::count(&sub) == 1 && mandatory) {
+            apply_entry(g, &idx, &ch, rows, cursor, first)?;
+            continue;
+        }
+        // A lone entry its affected object's owner decides (903.9b) asks
+        // that owner; otherwise the 616.1 decider chooses.
+        let owner = (repl_index::count(&sub) == 1
+            && repl_index::commander::owner_decides(&idx.entry(first)))
+        .then(|| owner_of(g, ev.a))
+        .flatten();
+        let decider = owner.unwrap_or_else(|| decider(g, &ch, &ev));
+        return Ok(Phase1::Choose {
+            cursor,
+            cand: sub,
+            decider,
+        });
+    }
+    Ok(Phase1::Done)
+}

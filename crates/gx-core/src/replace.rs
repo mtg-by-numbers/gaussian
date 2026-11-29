@@ -22,8 +22,10 @@ use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flag
 
 mod entering;
 mod numbering;
+mod phase1;
 mod protection;
 pub use numbering::numbering_ok;
+pub use phase1::phase1;
 
 /// Staged rows a batch may hold in phase 1: the largest `Replace` frame
 /// beside the `Sba` frame at eight seats (07 "Failure modes": 184).
@@ -685,67 +687,6 @@ fn answer_row<G: EmitStore + Source + ?Sized>(
         repl_index::insert(a, i);
     }
     Ok(())
-}
-
-/// Phase 1 from row `cursor` (07 "Flow"): each member replaced to
-/// completion; `chosen` is an entry the decider picked for row `cursor`, or
-/// [`DECLINE`] with an optional entry it declined. A lone candidate applies
-/// with no choice only when it is mandatory (07 "Replace frame step").
-pub fn phase1<G: EmitStore + Source + ?Sized>(
-    g: &mut G,
-    d: &mut G::Derived,
-    pcx: &mut PullCx<'_>,
-    rows: &mut Rows,
-    mut cursor: usize,
-    mut chosen: Option<u16>,
-) -> Result<Phase1, ReplError>
-where
-    G::Derived: Buffer,
-{
-    while cursor < rows.n {
-        // The pull refreshes `chars` first; both are then read shared.
-        repl_index::refresh_only(g, d, &pcx.prog, &mut pcx.work)?;
-        let dv: &G::Derived = d;
-        let idx = repl_index::read(dv)?;
-        let ch = dv.view();
-        let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
-        // CR 702.16e: protection prevents the damage before any entry.
-        if protection::prevents(g, &ch, &ev) {
-            rows.remove(cursor);
-            rows.result |= result::PREVENTED;
-            chosen = None;
-            continue;
-        }
-        let cand = probe(g, &idx, &ch, &ev, &rows.applied_of(cursor), rows.rows());
-        if let Some(c) = chosen.take() {
-            answer_row(g, &idx, &ch, rows, cursor, &cand, c)?;
-            continue;
-        }
-        if repl_index::is_empty(&cand) {
-            cursor = advance(g, d, pcx, rows, cursor)?;
-            continue;
-        }
-        let (sub, cant) = narrow(&idx, &cand);
-        let first = repl_index::first(&sub).unwrap_or(0);
-        let mandatory = idx.entry(first).flags() & flags::OPTIONAL == 0;
-        if cant || (repl_index::count(&sub) == 1 && mandatory) {
-            apply_entry(g, &idx, &ch, rows, cursor, first)?;
-            continue;
-        }
-        // A lone entry its affected object's owner decides (903.9b) asks
-        // that owner; otherwise the 616.1 decider chooses.
-        let owner = (repl_index::count(&sub) == 1
-            && repl_index::commander::owner_decides(&idx.entry(first)))
-        .then(|| owner_of(g, ev.a))
-        .flatten();
-        let decider = owner.unwrap_or_else(|| decider(g, &ch, &ev));
-        return Ok(Phase1::Choose {
-            cursor,
-            cand: sub,
-            decider,
-        });
-    }
-    Ok(Phase1::Done)
 }
 
 /// The cursor past final row `cursor`. A final `DamageDealt` row first
