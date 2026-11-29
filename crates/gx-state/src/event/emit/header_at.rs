@@ -1,0 +1,15 @@
+//! Header byte offsets the journal saves (01-header.toml).
+
+pub const N_SEATS: usize = 0;
+pub const STARTING: usize = 1;
+pub const LEFT: usize = 4;
+pub const WINNERS: usize = 5;
+pub const FORMAT: usize = 6;
+pub const FLAGS: usize = 7;
+pub const RNG: usize = 8;
+pub const NEXT_TS: usize = 40;
+pub const BATCH_NEXT: usize = 44;
+pub const SLOT_HIGH: usize = 56;
+/// End of the header bytes a fold may write and rollback restores: every
+/// field up to the 6-byte reserve (01-header.toml, 58).
+pub const END: usize = 58;
