@@ -129,6 +129,28 @@ after `SetDecision`; every frame event and every rollback bumps it, so an old ta
 is refused. `apply(tag, i)` then reads entry `i` directly; a fork, an import or
 another game on the same `Scratch` misses the tag and falls back to `nth`.
 
+<a id="rollback-and-the-decision-tag"></a>**Rollback and the decision tag.**
+Rollback restores the decision record with the control header and bumps
+`CONTROL` (generations never go down, [D11](00-decisions.md)), so the tag a
+searcher held before the mark is refused. The decision itself is still posed:
+re-reading it (`Ctx::decision`) gives the same seat, kind, frame and count under
+the new tag, and `apply` through that tag is valid. A search loop re-reads after
+each rollback and never `step`s to re-pose (pinned by gx-bench
+`tests/rollback_repose.rs`). The re-read tag misses the `Scratch` list, because
+the probe's `apply` cleared it and the probe's next decision overwrote it, so
+the next `apply` takes `nth`: one enumeration up to `i`, against `step`'s pulls
+plus a full enumeration. Keying the tag so a rolled-back state matches is
+rejected: a store-side decision serial is restored by rollback, so two sibling
+branches would pose equal tags and a list kept from the abandoned one would be
+read as the other's, a wrong action rather than a miss. *Planned* (not built:
+it adds a `Scratch` region): a parked list. A search mark opened at a pending
+decision copies the list and its tag into a second `Scratch` slot; rollback to
+that mark restores it, re-keyed to the new `CONTROL` generation, only when its
+tag equals the mark's opening tag (the store is then the one the list was
+enumerated from). The cost is a copy of `count` codes per mark; it touches the
+`Scratch` layout, `legal`'s tag functions and a `control` wrapper over
+`open_mark`/`rollback`.
+
 ### Decisions
 
 | Decision | Chosen | Alternatives | Why (refs) |

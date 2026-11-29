@@ -29,7 +29,7 @@ divides the difference by the difference in units, so process start and setup ca
 | head against a base | `python3 tools/bench/run.py --compare docs/hld/spec/bench-baseline.json` |
 | print a saved run | `python3 tools/bench/run.py --show FILE.json [--compare OLD.json]` |
 | one bench by hand | `cargo run --release -p gx-bench --bin gx-bench -- transition 5000 4` |
-| new baseline | `run.py --backend perf --out P.json`, then `run.py --fallback P.json --out docs/hld/spec/bench-baseline.json`, then `python3 tools/bench/page.py` |
+| new baseline | `run.py --backend perf --out P.json`, then `run.py --fallback P.json --out docs/hld/spec/bench-baseline.json`, then `python3 tools/bench/page.py`; `run.py` does not write `decisions_per_turn` (a property of the pass-only workload, not a count), so carry that key over from the previous baseline |
 
 ## Backends
 

@@ -119,10 +119,17 @@ impl Matches {
 }
 
 fn bits(b: &Bits) -> impl Iterator<Item = usize> + '_ {
+    // Ascending, one step per set bit (not 64 tests per word).
     b.iter().enumerate().flat_map(|(w, &x)| {
-        (0..64)
-            .filter(move |i| x & (1u64 << i) != 0)
-            .map(move |i| 64 * w + i)
+        let mut m = x;
+        core::iter::from_fn(move || {
+            if m == 0 {
+                return None;
+            }
+            let i = m.trailing_zeros() as usize;
+            m &= m - 1;
+            Some(64 * w + i)
+        })
     })
 }
 
@@ -608,6 +615,14 @@ where
 {
     pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
         .map_err(TrigError::Derive)?;
+    // No live state entry, nothing pends: skip building the match list
+    // (sized for the largest layout's pending rows).
+    {
+        let idx = trig_index::read(&*d).map_err(TrigError::Derive)?;
+        if !bits(&idx.live()).any(|i| idx.entry(i).flags & flags::STATE != 0) {
+            return Ok(0);
+        }
+    }
     let mut m = Matches::EMPTY;
     {
         let idx = trig_index::read(&*d).map_err(TrigError::Derive)?;
