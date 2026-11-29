@@ -27,6 +27,7 @@ use gx_view::derive::Buffer;
 
 use crate::json::Out;
 use crate::posed::{self, Posed};
+use crate::record;
 use crate::view::{self, Defs, For};
 
 /// The session's store: the four-seat layout (13: four-seat pods).
@@ -93,6 +94,14 @@ pub enum Refusal {
     NotMulti,
     /// The engine refused the transition (a bug, reported, state restored).
     Engine(String),
+    /// The seat has left the game (a concession is made once).
+    Left {
+        /// The seat.
+        seat: u8,
+    },
+    /// The game record could not be appended (18: append before publish);
+    /// the answer is undone.
+    Record(String),
 }
 
 impl Refusal {
@@ -106,6 +115,8 @@ impl Refusal {
             Refusal::NotListed { id } => format!("option {id} is not listed"),
             Refusal::NotMulti => "several ids are allowed only for declarations".into(),
             Refusal::Engine(e) => format!("engine: {e}"),
+            Refusal::Left { seat } => format!("seat {seat} has left the game"),
+            Refusal::Record(e) => format!("record: {e}"),
         }
     }
 }
@@ -189,6 +200,7 @@ struct Snap {
     g: Box<St>,
     d: Box<Dv>,
     answers: usize,
+    leaves: usize,
     log: Collect,
     state: State,
     decisions: u64,
@@ -203,6 +215,10 @@ pub struct Session<P: Program> {
     names: Vec<String>,
     setup: Setup,
     answers: Vec<u32>,
+    /// Recorded leaves (18, phase 1): each at its place among the answers.
+    leaves: Vec<record::Leave>,
+    /// Where each answer and leave is appended before any seat is told.
+    sink: Option<Box<dyn record::Sink + Send>>,
     state: State,
     log: Collect,
     chain: u64,
@@ -222,6 +238,20 @@ pub const fn kind_name(k: DecisionKind) -> &'static str {
         DecisionKind::DeclareBlockers => "declare_blockers",
         DecisionKind::Mulligan => "mulligan",
     }
+}
+
+/// Decisions a leave may close for left seats before it gives up.
+const LEFT_ANSWERS: usize = 64;
+
+/// The index of a left seat's neutral option: keep, done, pass, else the
+/// first listed.
+fn neutral(codes: &[u32]) -> u16 {
+    use gx_core::legal::class;
+    [class::KEEP, class::DONE, class::PASS]
+        .iter()
+        .find_map(|&c| codes.iter().position(|&x| gx_core::legal::class_of(x) == c))
+        .and_then(|i| u16::try_from(i).ok())
+        .unwrap_or(0)
 }
 
 const fn multi(k: DecisionKind) -> bool {
@@ -249,6 +279,8 @@ impl<P: Program> Session<P> {
             names,
             setup,
             answers: Vec::new(),
+            leaves: Vec::new(),
+            sink: None,
             state: State::Over,
             log: Collect::default(),
             chain: gx_log::log::SEED,
@@ -403,6 +435,7 @@ impl<P: Program> Session<P> {
             g,
             d,
             answers: self.answers.len(),
+            leaves: self.leaves.len(),
             log: self.log.clone(),
             state: self.state.clone(),
             decisions: self.decisions,
@@ -413,6 +446,7 @@ impl<P: Program> Session<P> {
         *self.g = *s.g;
         *self.d = *s.d;
         self.answers.truncate(s.answers);
+        self.leaves.truncate(s.leaves);
         self.log = s.log;
         self.state = s.state;
         self.decisions = s.decisions;
@@ -430,14 +464,118 @@ impl<P: Program> Session<P> {
             return Err(Refusal::NotMulti);
         }
         let snap = self.snap();
+        let mut rows = Vec::with_capacity(a.ids.len());
         for &id in &a.ids {
             if let Err(e) = self.apply_one(seat, first.kind, id) {
                 self.restore(snap);
                 return Err(e);
             }
+            rows.push(record::Row::answer(id, self.log.hash));
+        }
+        self.commit(snap, &rows)
+    }
+
+    /// Seat `seat` concedes (CR 104.3a): a recorded leave, then the engine's
+    /// leave procedure (`control::leave`, CR 800.4a), then the engine steps
+    /// to its next decision. Any seat still in the game may concede at any
+    /// decision; a refusal changes nothing.
+    pub fn concede(&mut self, seat: u8) -> Result<(), Refusal> {
+        if !matches!(self.state, State::Posed(_)) {
+            return Err(Refusal::Over);
+        }
+        let snap = self.snap();
+        match self.leave_engine(seat) {
+            Ok(Some(o)) => self.settle(o),
+            Ok(None) => return Err(Refusal::Left { seat }),
+            Err(e) => {
+                self.restore(snap);
+                return Err(Refusal::Engine(format!("{e:?}")));
+            }
+        }
+        self.leaves.push(record::Leave {
+            at: self.answers.len(),
+            seat,
+        });
+        let rows = [record::Row::leave(seat, self.log.hash)];
+        self.commit(snap, &rows)
+    }
+
+    /// `control::leave` for `seat`, then one `step`; `None` when the seat
+    /// is not in the game. The engine withdraws a left seat's priority
+    /// decision itself (`leave::withdraw`); any other decision still posed
+    /// to a left seat is closed here with its neutral option (keep, done,
+    /// pass, else the first listed), part of the leave: a replay of the
+    /// leave makes the same answers, so they are not recorded.
+    fn leave_engine(&mut self, seat: u8) -> Result<Option<Outcome>, StepError> {
+        let bit = 1u8.checked_shl(u32::from(seat)).unwrap_or(0);
+        if self.live(|cx| Ok(cx.live_mask()))? & bit == 0 {
+            return Ok(None);
+        }
+        self.live(|cx| game::leave(cx, bit))?;
+        let mut o = self.engine(None)?;
+        for _ in 0..LEFT_ANSWERS {
+            let Outcome::Decision(d) = o else { break };
+            let live = self.live(|cx| Ok(cx.live_mask()))?;
+            if live & 1u8.checked_shl(u32::from(d.answerer)).unwrap_or(0) != 0 {
+                break;
+            }
+            self.settle(o);
+            let State::Posed(p) = &self.state else { break };
+            let i = neutral(&p.codes);
+            o = self.engine(Some((d.tag, i)))?;
+        }
+        Ok(Some(o))
+    }
+
+    /// Runs `f` over a control context of this session's store.
+    fn live<T>(
+        &mut self,
+        f: impl FnOnce(
+            &mut gx_core::control::Ctx<'_, '_, Full, Collect, St, StoreRng>,
+        ) -> Result<T, StepError>,
+    ) -> Result<T, StepError> {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.prog, &mut *self.x);
+        let mut cx = gx_core::control::Ctx::<Full, Collect, St, StoreRng>::new(
+            &mut self.g,
+            &mut self.d,
+            &mut self.log,
+            &mut env,
+        );
+        f(&mut cx)
+    }
+
+    /// Appends `rows` (and the result, when the game just ended) to the
+    /// record, then publishes; a failed append undoes the transition (18:
+    /// no seat is told of a move a crash could lose).
+    fn commit(&mut self, snap: Snap, rows: &[record::Row]) -> Result<(), Refusal> {
+        let over = match self.state {
+            State::Posed(_) => None,
+            _ => Some(self.winners()),
+        };
+        if let Some(sink) = self.sink.as_mut()
+            && let Err(e) = sink.append(rows, over)
+        {
+            self.restore(snap);
+            return Err(Refusal::Record(e));
         }
         self.publish();
         Ok(())
+    }
+
+    /// Appends every later answer and leave to `sink` (the game record).
+    pub fn set_sink(&mut self, sink: Box<dyn record::Sink + Send>) {
+        self.sink = Some(sink);
+    }
+
+    /// Answers and leaves recorded so far.
+    pub fn recorded(&self) -> usize {
+        self.answers.len() + self.leaves.len()
+    }
+
+    /// Answers and leaves in game order (the record's entries).
+    pub fn entries(&self) -> Vec<record::Entry> {
+        record::merge(&self.answers, &self.leaves)
     }
 
     /// The posed decision, if `a` is addressed to it from its answering seat.
@@ -640,31 +778,16 @@ impl<P: Program> Session<P> {
         lines
     }
 
-    /// The game as "setup plus answers", one JSON line (17, `replay`).
+    /// The game as "setup plus answers and leaves", one JSON line (17,
+    /// `replay`).
     pub fn export(&self) -> String {
-        crate::wire::replay_line(&self.setup, &self.answers)
+        crate::wire::replay_line(&self.setup, &self.entries())
     }
 
-    /// Plays an export again: the setup, then every answer in order, each
-    /// to whichever seat the decision is posed to.
+    /// Plays an export again: the setup, then every answer and leave in
+    /// order, each answer to whichever seat the decision is posed to.
     pub fn replay(prog: P, names: Vec<String>, line: &str) -> Result<Self, String> {
-        let (setup, answers) = crate::wire::parse_replay(line)?;
-        let mut s = Self::new(prog, names, setup)?;
-        for (k, id) in answers.into_iter().enumerate() {
-            let p = s
-                .posed()
-                .ok_or_else(|| format!("answer {k}: no decision posed"))?;
-            let a = Answer {
-                tag: p.decision.tag,
-                ids: vec![id],
-            };
-            let seat = p.decision.answerer;
-            s.answer(seat, &a)
-                .map_err(|e| format!("answer {k}: {}", e.reason()))?;
-            for q in 0..N as u8 {
-                s.take_out(q);
-            }
-        }
-        Ok(s)
+        let (setup, entries) = crate::wire::parse_replay(line)?;
+        record::replay(prog, names, setup, &entries, |_, _| Ok(()))
     }
 }

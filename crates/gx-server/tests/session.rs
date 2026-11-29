@@ -147,7 +147,10 @@ fn invalid_answers_are_refused_and_change_nothing() {
     let replies = host.take(gi, seat);
     assert_eq!(replies.len(), 2);
     assert!(replies.iter().all(|l| l.starts_with("{\"t\":\"refused\"")));
-    assert_eq!(host.games[gi].session.chain(), before.0);
+    assert_eq!(
+        host.games[&gi].session.as_ref().map(|s| s.chain()),
+        Some(before.0)
+    );
 }
 
 /// Several ids for a declaration apply in order, or not at all: one bad id

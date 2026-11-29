@@ -1,28 +1,33 @@
-//! `gx-server`: hosts one four-seat game of the bench's real cards over TCP
-//! (17). Seats are `human`, `fixed` or `random`; each human seat's token is
-//! printed once, with the client command that joins it.
+//! `gx-server`: hosts four-seat games of the real-card program over TCP
+//! (17, 18 phase 1). Seats are `human`, `fixed` or `random`; each human
+//! seat's token is printed once, with the client command that joins it.
 //!
 //! ```text
 //! gx-server [--listen 127.0.0.1:7341] [--seats human,fixed,fixed,random]
 //!           [--seed N] [--autopay] [--game g1]
+//!           [--lobby] [--records DIR] [--no-sync] [--games N]
 //! ```
 //!
 //! Without `--seed` the seed is drawn from the system's random source and
 //! printed; the export after the game carries it.
 //!
-//! The process exits when the game is over and no person is connected.
+//! `--lobby`: no game is made at start; clients create tables (`create`)
+//! and submit decks, and the process runs until it is stopped. `--records
+//! DIR`: every table's game is recorded there (setup, answers, leaves) and
+//! an unfinished game is resumed by replay at start or at its next `hello`.
+//! Without `--lobby` the process exits when its game is over and no person
+//! is connected.
 
 gx_alloc::install!();
 
-use std::io::Read;
 use std::net::TcpListener;
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use gx_server::bot::Policy;
-use gx_server::host::Host;
+use gx_server::host::{Caps, Host};
 use gx_server::net::{self, Shared};
-use gx_server::session::{N, Session, State};
+use gx_server::session::{N, Session};
 
 struct Args {
     listen: String,
@@ -30,6 +35,10 @@ struct Args {
     seed: Option<u64>,
     autopay: bool,
     game: String,
+    lobby: bool,
+    records: Option<std::path::PathBuf>,
+    sync: bool,
+    games: usize,
 }
 
 fn args() -> Result<Args, String> {
@@ -42,6 +51,10 @@ fn args() -> Result<Args, String> {
         seed: None,
         autopay: false,
         game: "g1".into(),
+        lobby: false,
+        records: None,
+        sync: true,
+        games: gx_server::host::Caps::DEFAULT.games,
     };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
@@ -52,6 +65,10 @@ fn args() -> Result<Args, String> {
             "--seed" => a.seed = Some(val()?.parse().map_err(|e| format!("--seed: {e}"))?),
             "--game" => a.game = val()?,
             "--autopay" => a.autopay = true,
+            "--lobby" => a.lobby = true,
+            "--records" => a.records = Some(val()?.into()),
+            "--no-sync" => a.sync = false,
+            "--games" => a.games = val()?.parse().map_err(|e| format!("--games: {e}"))?,
             other => return Err(format!("unknown argument {other}")),
         }
     }
@@ -61,15 +78,8 @@ fn args() -> Result<Args, String> {
     Ok(a)
 }
 
-/// A seat token: 16 bytes from the system's random source, as hex. Tokens
-/// authenticate a connection; they never reach the game, so its
-/// determinism is untouched.
 fn token() -> Result<String, String> {
-    let mut b = [0u8; 16];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut b))
-        .map_err(|e| format!("token: {e}"))?;
-    Ok(b.iter().map(|x| format!("{x:02x}")).collect())
+    gx_server::table::random_hex()
 }
 
 fn run() -> Result<(), String> {
@@ -78,16 +88,41 @@ fn run() -> Result<(), String> {
         Some(s) => s,
         None => gx_server::real::fresh_seed()?,
     };
-    let Some((book, names, setup)) = gx_server::real::bench_game(seed, a.autopay)? else {
+    let Some(real) = gx_server::real::program()? else {
         return Err(gx_front_absent());
     };
-    let session = Session::new(book, names, setup)?;
-    let tokens: [String; N] = [token()?, token()?, token()?, token()?];
+    let caps = Caps {
+        games: a.games,
+        ..Caps::DEFAULT
+    };
+    let mut host = Host::with_lobby(
+        gx_server::real::lobby(real, a.records.clone(), a.sync),
+        caps,
+    );
+    if let Some(dir) = &a.records {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        for id in gx_server::record::unfinished(dir)? {
+            match host.resume(&id) {
+                Ok(_) => println!("gx-server: resumed game {id}"),
+                Err(e) => println!("gx-server: game {id} held: {e}"),
+            }
+        }
+    }
     let listener = TcpListener::bind(&a.listen).map_err(|e| format!("bind {}: {e}", a.listen))?;
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
-    let mut host = Host::default();
+    if a.lobby {
+        let shared = Shared::new(host);
+        net::start_bots(&shared);
+        println!("gx-server: listening on {addr}, lobby");
+        net::serve(listener, shared);
+        return Ok(());
+    }
+    let setup = gx_server::real::setup(real, seed, a.autopay);
+    let session = Session::new(&real.book, real.names.clone(), setup)?;
+    let tokens: [String; N] = [token()?, token()?, token()?, token()?];
     let gi = host.add(&a.game, session, tokens.clone());
     let shared = Shared::new(host);
+    net::start_bots(&shared);
     println!(
         "gx-server: listening on {addr}, game {}, seed {seed}",
         a.game
@@ -111,9 +146,9 @@ fn run() -> Result<(), String> {
     std::thread::spawn(move || net::serve(listener, s));
     let mut h = shared.lock();
     loop {
-        let g = h.games.get(gi);
+        let g = h.games.get(&gi);
         let idle = g.is_none_or(|g| humans.iter().all(|&x| !g.joined[usize::from(x)]));
-        let over = g.is_none_or(|g| !matches!(g.session.state(), State::Posed(_)));
+        let over = g.is_none_or(|g| g.over());
         if over && idle {
             println!("gx-server: game over");
             return Ok(());

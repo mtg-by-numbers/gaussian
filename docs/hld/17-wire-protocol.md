@@ -128,13 +128,40 @@ this page fixes how a decision and its answer cross the wire.
 
 ### Messages from a client
 
+A connection's first line is `hello` (a seat) or `create` (a table, then the
+connection closes). A seat of a table sends `deck` until every seat holds a
+checked deck; then the game starts ([18](18-production-service.md), phase 1).
+
+```mermaid
+sequenceDiagram
+  participant A as creator
+  participant P as person's client
+  participant S as server
+  A->>S: create format, four seat kinds
+  S-->>A: created: id, tokens
+  P->>S: hello game, seat, token
+  S-->>P: welcome, table
+  P->>S: deck names and counts
+  S-->>P: table, or refused
+  S-->>P: view, decision
+  P->>S: answer or concede
+```
+
+<details>
+<summary>Full numbers: every client message and the server's answer, 8 rows</summary>
+
 | `t` | Members | Server's answer |
 |---|---|---|
-| `hello` | `v` 1, `game`, `seat`, `token` | `welcome`, `view`, then the `decision` if it is this seat's; or `refused` and the connection closes |
+| `create` | `v` 1, `format` (a `gx_prog::format` row), `seats` (four of `human`, `fixed`, `random`), `autopay` | `created`, then the connection closes; or `refused` ("server full: games", a bad format or seat kind) |
+| `hello` | `v` 1, `game`, `seat`, `token` | `welcome`, then `table` while the table waits for decks, else `view` and the `decision` if it is this seat's; or `refused` and the connection closes. A game the server does not hold but has recorded is resumed by replay first |
+| `deck` | `v`, `main` (names, or `[name, count]` pairs), `commanders` (names) | `table` to every person seated; or `refused` naming the first failure: an unknown card, over 100 cards, or the deck check's error (`Size`, `Copies`, `CommanderCount`, ...) |
 | `answer` | `v`, `tag`, `ids` (one id, or several for a declaration) | the next `update`s and `decision`, or `refused` |
-| `resync` | `v` | `view` with every definition the seat needs, then the `decision` again if it is this seat's |
+| `concede` | `v` | the seat leaves the game (CR 104.3a, 800.4a): every seat's `update`s and the next `decision`; or `refused` (the game is over, the seat already left) |
+| `resync` | `v` | `view` with every definition the seat needs, then the `decision` again if it is this seat's; `table` before the game starts |
 | `export` | `v` | `replay` once the game is over, else `refused` |
 | `bye` | `v` | the connection closes; the seat may join again |
+
+</details>
 
 ### Messages from the server
 
@@ -142,7 +169,7 @@ this page fixes how a decision and its answer cross the wire.
 next `decision`; `over` ends the game and `replay` answers `export`.
 
 <details>
-<summary>Full numbers: every server message and its members, 7 rows</summary>
+<summary>Full numbers: every server message and its members, 9 rows</summary>
 
 | `t` | Members | When |
 |---|---|---|
@@ -152,7 +179,9 @@ next `decision`; `over` ends the game and `replay` answers `export`.
 | `view` | `v`, `seq`, `view`, `defs` | the answer to `resync` and to `hello` |
 | `over` | `v`, `seq`, `winners` (seat mask), `life`, `turns`, `decisions`, `halt` when the engine stopped | to every seat when the game ends |
 | `refused` | `v`, `tag` when it was an answer, `reason` | after an answer or request the server did not take |
-| `replay` | `v`, `setup` (`seed`, `life`, `format`, `autopay`, `decks`, `commanders`), `answers` | the answer to `export` |
+| `replay` | `v` 2, `setup` (`seed`, `life`, `format`, `autopay`, `decks`, `commanders`), `answers`: option ids, and `{"leave":seat}` at a concession's place | the answer to `export` |
+| `created` | `v`, `game` (the server's id), `tokens` (one per seat, empty for a bot seat) | to the creating connection only |
+| `table` | `v`, `game`, `format`, `seats` (`kind`, `deck`: whether a checked deck is in) | after `hello` and each taken `deck`, to the table's seated people |
 
 </details>
 
@@ -285,6 +314,16 @@ drawn from the store ([03](03-events-journal.md)). The session folds every
 event row of the game into one hash; a replay of the export gives the same
 hash, the same answers and the same result (tested).
 
+A concession is part of the game: the export's version 2 writes it as
+`{"leave":seat}` among the answers, where it was made, and a replay concedes
+there. Any decision the engine still poses to a left seat after its leave
+(the engine withdraws only a priority decision) is closed by the session with
+its neutral option (keep, done, pass, else the first listed); a replay of the
+leave makes the same answers, so they are not recorded. Version 1 exports
+(answers only) are still read. The game record of
+[18](18-production-service.md) is the same entries, one line each, with the
+event hash after each.
+
 ### Read-sets, costs and allocation
 
 None of these paths is in a core crate, and none changes engine state: the
@@ -333,7 +372,7 @@ flowchart LR
 ```
 
 <details>
-<summary>Full numbers: every failure and its handling, 13 rows</summary>
+<summary>Full numbers: every failure and its handling, 17 rows</summary>
 
 | Case | Handling |
 |---|---|
@@ -350,6 +389,10 @@ flowchart LR
 | more than 1,024 lines wait for a seat (it sends and does not read) | the seat is dropped: connection closed, its waiting lines freed; it joins again and is resynced (`Limits::waiting`). Dropping lines instead would leave the client's state wrong without telling it |
 | one write to a seat blocks for 30 s | the seat is dropped as above (`Limits::write`) |
 | a seat's connection ends for any reason (a panic in the handler included) | the seat leaves and every line waiting for it is freed; a seat no connection holds keeps no lines |
+| a `create` while 64 games and tables are held | `refused` ("server full: games", `host::Caps::games`); finished games with no person seated, and tables older than 30 minutes, are freed first |
+| an answer with more ids than the decision lists | `refused`, nothing changes |
+| an answer or concession past 20,000 in one game | `refused` ("the game reached its answer limit", `Caps::answers`); the game holds where it is |
+| the record cannot be appended | `refused` (`record: ...`); the answer is undone and no seat is told of it |
 
 </details>
 
@@ -559,6 +602,9 @@ transport it would inform.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 6 rows</summary>
+
 | Test | Proves |
 |---|---|
 | four bot clients over TCP play the bench's real-card game to the end | the same winners, life, decisions and turns as the in-process driver |
@@ -567,6 +613,8 @@ transport it would inform.
 | a whole game, every line to every seat | no hidden card is sent (CR 400.2) |
 | export and replay, a whole fixed game and a cut-short random one | the same event hash, answers and result |
 | a whole game rendered by the terminal client | every line fits 100 columns |
+
+</details>
 
 ## Glossary additions
 
@@ -585,6 +633,9 @@ transport it would inform.
 
 ## Module map additions
 
+<details>
+<summary>Full numbers: module map additions, 10 rows</summary>
+
 | Crate | Module | Owns | Mechanisms |
 |---|---|---|---|
 | `gx-server` | `posed` | the adapter to the engine's posed decision and its legal list | `decision` |
@@ -597,6 +648,8 @@ transport it would inform.
 | `gx-web` | `serve`, `http` | the reference web client's routes, its event stream, request limits, its static files | `decision` |
 | | `table`, `ask`, `board`, `frames`, `out` | one session with bot seats; the human seat's lines as the client's frames, views and decisions; its answers as option ids | `table` |
 | | `demo` | an invented-card table (scenario `def` lines served by `gx-scenario`'s `ScenarioProgram`) for `--demo`; gx-web is the one non-test crate depending on `gx-scenario` | `table` |
+
+</details>
 
 ## Open questions
 

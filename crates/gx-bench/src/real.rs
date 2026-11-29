@@ -59,6 +59,12 @@ pub struct Real {
     pub colours: [u8; 4],
     /// Nonland cards per deck.
     pub spells: [usize; 4],
+    /// The deck check's facts by card id (index 0 unused): identity, the
+    /// colours a card could produce and its basic land types from its faces
+    /// (`gx_compile::layout::deck_facts`), its kinds from its row, legal in
+    /// every field (the release is already the legal paper pool; the
+    /// program carries no legality word).
+    pub facts: Vec<gx_prog::card::DeckFacts>,
 }
 
 impl RealBook {
@@ -435,6 +441,34 @@ impl RealBook {
     }
 }
 
+/// The deck check's facts per card id (see [`Real::facts`]); a name's
+/// first id is its name id, so copies of one name count together.
+fn deck_facts(cards: &[&lower::Lowered], rows: &[Row]) -> Vec<gx_prog::card::DeckFacts> {
+    use gx_prog::card::{DeckFacts, Kinds};
+    use gx_prog::format::Legality;
+    use gx_prog::table::NameId;
+    let mut first = std::collections::BTreeMap::new();
+    let mut v = vec![DeckFacts::new(NameId(0))];
+    for (i, (l, r)) in cards.iter().zip(rows).enumerate() {
+        let name = *first.entry(l.name.as_str()).or_insert(i as u32 + 1);
+        let mut f = gx_compile::layout::deck_facts(NameId(name), &[&l.card]);
+        f.legality = Legality::ALL_LEGAL;
+        let mut k = 0;
+        if r.supertypes & 2 != 0 {
+            k |= Kinds::LEGENDARY.0;
+        }
+        if r.supertypes & 1 != 0 {
+            k |= Kinds::BASIC.0;
+        }
+        if r.types & types::CREATURE != 0 {
+            k |= Kinds::CREATURE.0;
+        }
+        f.kinds = Kinds(k);
+        v.push(f);
+    }
+    v
+}
+
 /// Loads, lowers and compiles the release, then builds the four decks.
 pub fn load() -> Result<Real, Missing> {
     use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
@@ -503,7 +537,9 @@ pub fn load() -> Result<Real, Missing> {
         decks[k] = d;
         colours[k] = c;
     }
+    let facts = deck_facts(&cards, rows);
     Ok(Real {
+        facts,
         book,
         decks,
         names,

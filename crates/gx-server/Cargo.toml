@@ -17,6 +17,8 @@ gx-state = { path = "../gx-state" }
 # The event-stream hash, `gxchain64` (F34).
 gx-log = { path = "../gx-log" }
 gx-view = { path = "../gx-view" }
+# The deck check (`format::deck::check`) for tables (18, phase 1).
+gx-prog = { path = "../gx-prog" }
 gx-alloc = { path = "../gx-alloc" }
 # The JSON reader the wire shares (no dependency cycle: gx-front needs only gx-ir).
 gx-front = { path = "../gx-front" }

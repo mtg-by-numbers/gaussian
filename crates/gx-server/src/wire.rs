@@ -10,6 +10,7 @@
 pub use gx_front::json::{Value, parse};
 
 use crate::json::Out;
+use crate::record::Entry;
 use crate::session::{Answer, Setup, VERSION};
 
 /// Parses one line into a JSON value, with the reason as text.
@@ -111,19 +112,37 @@ fn lists(o: &mut Out, k: &str, l: &[Vec<u16>]) {
     o.end_arr();
 }
 
-/// The `replay` line: setup plus answers (17, "Determinism").
-pub fn replay_line(s: &Setup, answers: &[u32]) -> String {
-    let mut o = Out::new();
-    o.obj().str("t", "replay").int("v", VERSION);
+/// The setup object, as the `replay` line and the game record write it.
+pub fn write_setup(o: &mut Out, s: &Setup) {
     o.obj_at("setup");
     o.int("seed", s.seed as i64)
         .int("life", i64::from(s.life))
         .int("format", i64::from(s.format));
     o.bool("autopay", s.autopay);
-    lists(&mut o, "decks", &s.decks);
-    lists(&mut o, "commanders", &s.commanders);
+    lists(o, "decks", &s.decks);
+    lists(o, "commanders", &s.commanders);
     o.end_obj();
-    o.ints("answers", answers.iter().map(|&a| i64::from(a)));
+}
+
+/// The `replay` line: setup plus answers and leaves (17, "Determinism";
+/// 18, phase 1). Version [`crate::record::VERSION`]: an entry of
+/// `answers` is an option id, or `{"leave":seat}` for a recorded leave.
+pub fn replay_line(s: &Setup, entries: &[Entry]) -> String {
+    let mut o = Out::new();
+    o.obj().str("t", "replay").int("v", crate::record::VERSION);
+    write_setup(&mut o, s);
+    o.arr_at("answers");
+    for e in entries {
+        match *e {
+            Entry::Answer(id) => {
+                o.item(i64::from(id));
+            }
+            Entry::Leave(seat) => {
+                o.obj().int("leave", i64::from(seat)).end_obj();
+            }
+        }
+    }
+    o.end_arr();
     o.end_obj();
     o.finish()
 }
@@ -148,14 +167,9 @@ fn read_lists(v: Option<&Value>) -> Result<Vec<Vec<u16>>, String> {
         .collect()
 }
 
-/// Reads a `replay` line back into its setup and answers.
-pub fn parse_replay(line: &str) -> Result<(Setup, Vec<u32>), String> {
-    let v = read(line)?;
-    if kind(&v) != "replay" || int(&v, "v") != Some(VERSION) {
-        return Err("not a version 1 replay".into());
-    }
-    let s = v.get("setup").ok_or("replay: no setup")?;
-    let setup = Setup {
+/// Reads the setup object of a `replay` line or a game record.
+pub fn read_setup(s: &Value) -> Result<Setup, String> {
+    Ok(Setup {
         decks: read_lists(s.get("decks"))?,
         commanders: read_lists(s.get("commanders"))?,
         life: int(s, "life")
@@ -166,19 +180,40 @@ pub fn parse_replay(line: &str) -> Result<(Setup, Vec<u32>), String> {
             .ok_or("replay: format")?,
         seed: int(s, "seed").ok_or("replay: seed")? as u64,
         autopay: matches!(s.get("autopay"), Some(Value::Bool(true))),
-    };
-    let answers = v
+    })
+}
+
+/// One entry of a `replay` line's `answers`: an id, or `{"leave":seat}`.
+pub fn read_entry(x: &Value) -> Result<Entry, String> {
+    if let Some(i) = x.int() {
+        return u32::try_from(i)
+            .map(Entry::Answer)
+            .map_err(|_| "replay: an answer is not a u32".into());
+    }
+    int(x, "leave")
+        .and_then(|s| u8::try_from(s).ok())
+        .filter(|&s| usize::from(s) < crate::session::N)
+        .map(Entry::Leave)
+        .ok_or_else(|| "replay: an entry is neither an id nor a leave".into())
+}
+
+/// Reads a `replay` line back into its setup and entries. Version 1 lines
+/// (answers only) are read too.
+pub fn parse_replay(line: &str) -> Result<(Setup, Vec<Entry>), String> {
+    let v = read(line)?;
+    let ver = int(&v, "v");
+    if kind(&v) != "replay" || !(ver == Some(1) || ver == Some(crate::record::VERSION)) {
+        return Err("not a version 1 or 2 replay".into());
+    }
+    let setup = read_setup(v.get("setup").ok_or("replay: no setup")?)?;
+    let entries = v
         .get("answers")
         .and_then(Value::arr)
         .ok_or("replay: no answers")?
         .iter()
-        .map(|x| {
-            x.int()
-                .and_then(|i| u32::try_from(i).ok())
-                .ok_or("replay: an answer is not a u32")
-        })
-        .collect::<Result<Vec<u32>, _>>()?;
-    Ok((setup, answers))
+        .map(read_entry)
+        .collect::<Result<Vec<Entry>, _>>()?;
+    Ok((setup, entries))
 }
 
 /// One option of a `decision`, as a bot or client reads it.

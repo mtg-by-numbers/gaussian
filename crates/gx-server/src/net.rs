@@ -21,7 +21,7 @@ use std::time::Duration;
 use gx_view::ce::part::Program;
 
 use crate::bot::Policy;
-use crate::host::Host;
+use crate::host::{Host, Key};
 use crate::session::State;
 use crate::wire;
 
@@ -31,6 +31,10 @@ pub struct Shared<P: Program> {
     pub host: Mutex<Host<P>>,
     /// Notified after every handled line.
     pub changed: Condvar,
+    /// Open connections (the soak test reads it back to zero).
+    pub conns: Arc<AtomicUsize>,
+    /// Running bot threads.
+    pub bots: Arc<AtomicUsize>,
 }
 
 impl<P: Program> Shared<P> {
@@ -39,6 +43,8 @@ impl<P: Program> Shared<P> {
         Arc::new(Self {
             host: Mutex::new(host),
             changed: Condvar::new(),
+            conns: Arc::new(AtomicUsize::new(0)),
+            bots: Arc::new(AtomicUsize::new(0)),
         })
     }
 
@@ -57,12 +63,13 @@ impl<P: Program> Shared<P> {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Whether game `gi` has ended.
-    pub fn over(&self, gi: usize) -> bool {
-        self.lock()
-            .games
-            .get(gi)
-            .is_none_or(|g| !matches!(g.session.state(), State::Posed(_)))
+    /// Whether game `k` has ended (or is no longer held).
+    pub fn over(&self, k: Key) -> bool {
+        self.lock().games.get(&k).is_none_or(|g| {
+            g.session
+                .as_ref()
+                .is_some_and(|s| !matches!(s.state(), State::Posed(_)))
+        })
     }
 }
 
@@ -108,7 +115,7 @@ pub fn serve_with<P: Program + Send + 'static>(
     shared: Arc<Shared<P>>,
     limits: Limits,
 ) {
-    let open = Arc::new(AtomicUsize::new(0));
+    let open = Arc::clone(&shared.conns);
     for mut stream in listener.incoming().flatten() {
         if open.fetch_add(1, Ordering::SeqCst) >= limits.connections {
             open.fetch_sub(1, Ordering::SeqCst);
@@ -138,7 +145,7 @@ impl Drop for Release {
 /// seat leaves, its waiting lines cleared.
 struct Seated<'a, P: Program> {
     shared: &'a Shared<P>,
-    gi: usize,
+    gi: Key,
     seat: u8,
     closed: Arc<AtomicBool>,
     stream: TcpStream,
@@ -214,7 +221,20 @@ fn connection<P: Program + Send + 'static>(
         Line::End => return refuse(&stream, "no hello"),
     };
     let _ = stream.set_read_timeout(None);
+    if wire::read(&first).is_ok_and(|v| wire::kind(&v) == "create") {
+        let made = shared.lock().create(&first);
+        start_bots(shared);
+        return match made {
+            Ok(line) => {
+                let mut w = &stream;
+                let _ = writeln!(w, "{line}");
+                let _ = w.shutdown(Shutdown::Both);
+            }
+            Err(e) => refuse(&stream, &e),
+        };
+    }
     let joined = shared.lock().hello(&first);
+    start_bots(shared);
     let (gi, seat) = match joined {
         Ok(x) => x,
         Err(e) => return refuse(&stream, &e),
@@ -245,6 +265,7 @@ fn connection<P: Program + Send + 'static>(
         g.handle(gi, seat, &line);
         let full = g.waiting(gi, seat) > limits.waiting;
         drop(g);
+        start_bots(shared);
         shared.changed.notify_all();
         if full {
             break;
@@ -257,7 +278,7 @@ fn connection<P: Program + Send + 'static>(
 fn write_loop<P: Program>(
     mut stream: TcpStream,
     shared: &Shared<P>,
-    gi: usize,
+    gi: Key,
     seat: u8,
     closed: &AtomicBool,
 ) {
@@ -282,19 +303,34 @@ fn write_loop<P: Program>(
     }
 }
 
+/// Starts every bot seat the host has queued (a table that started, a
+/// game resumed).
+pub fn start_bots<P: Program + Send + 'static>(shared: &Arc<Shared<P>>) {
+    let bots = shared.lock().take_bots();
+    for (k, seat, p) in bots {
+        spawn_bot(shared, k, seat, p);
+    }
+}
+
 /// Runs seat `seat` of game `gi` as a bot of `policy` on its own thread,
-/// until the game ends.
+/// until the game ends or is no longer held; the seat then leaves.
 pub fn spawn_bot<P: Program + Send + 'static>(
     shared: &Arc<Shared<P>>,
-    gi: usize,
+    gi: Key,
     seat: u8,
     mut policy: Policy,
 ) -> thread::JoinHandle<()> {
     shared.lock().join_bot(gi, seat);
     let s = Arc::clone(shared);
+    s.bots.fetch_add(1, Ordering::SeqCst);
+    let count = Release(Arc::clone(&s.bots));
     thread::spawn(move || {
+        let _count = count;
         let mut g = s.lock();
         loop {
+            if !g.has(gi) {
+                return;
+            }
             let out = g.take(gi, seat);
             if out.is_empty() {
                 g = s.wait(g);
@@ -314,10 +350,12 @@ pub fn spawn_bot<P: Program + Send + 'static>(
                     _ => {}
                 }
             }
-            s.changed.notify_all();
             if done {
+                g.leave(gi, seat);
+                s.changed.notify_all();
                 return;
             }
+            s.changed.notify_all();
         }
     })
 }
