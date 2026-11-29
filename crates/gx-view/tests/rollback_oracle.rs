@@ -415,6 +415,13 @@ macro_rules! rollback_oracle {
                         g.shields[0].remaining = 5;
                         Event::new(K::ShieldUse, 1).with_b(2).with_c(0)
                     }
+                    // A shield in use (its row taken from the free mask), ended
+                    // at cleanup or when its recipient leaves (CR 514.2).
+                    K::ShieldEnd => {
+                        g.shields_free[0] &= !1;
+                        g.shields[0].remaining = 5;
+                        Event::new(K::ShieldEnd, 1).with_c(0)
+                    }
                     K::DelayedEnd => {
                         let n = payload(K::DelayedAdd, w);
                         pre(g, Event::new(K::DelayedAdd, 1), &w[..n]);
