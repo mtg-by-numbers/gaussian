@@ -13,22 +13,29 @@ Terms: [glossary](../glossary.md).
 
 ```mermaid
 flowchart TB
-  T[("type table row<br/>per card type")] --> A["timing: sorcery speed or instant (301.1, 304.1)"]
-  T --> B["on resolve: battlefield or graveyard (301.2, 304.2)"]
-  T --> C["intrinsic abilities compiled into the face:<br/>loyalty entry 306.5b, defense entry 310.4b,<br/>Siege trigger 310.12b, basic land mana 305.6"]
-  T --> D["checks: attach legality (301.5, 301.6, 303.4),<br/>attackable (306.6, 310.5), SBAs (306.9, 310.7, 310.8)"]
-  T --> E["play as land only (300.2a, 305.9)"]
-  A & B --> CC["gx-view::cast_cand, gx-core::control::resolve"]
+  T[("type table row")] --> A["timing"]
+  T --> B["resolve destination"]
+  T --> C["intrinsic abilities"]
+  T --> D["type checks"]
+  T --> E["land play only"]
+  A & B --> CC["cast_cand, control::resolve"]
   C --> P[("program ability table")]
-  D --> K["gx-core::control::sba, control::combat, target"]
+  D --> K["sba, combat, target"]
 ```
+
+Each card type has one row. Timing is sorcery speed or instant (301.1, 304.1), and a
+resolving spell goes to the battlefield or the graveyard (301.2, 304.2). Intrinsic
+abilities compile into the face: the loyalty entry (306.5b), the defense entry
+(310.4b), the Siege trigger (310.12b) and basic land mana (305.6). Checks cover
+attach legality (301.5, 301.6, 303.4), what can be attacked (306.6, 310.5) and
+state-based actions (306.9, 310.7, 310.8); lands are only played (300.2a, 305.9).
 
 | Facet | Read | Written |
 |---|---|---|
 | `CHARS_TYPES`, `CHARS_SUBTYPES` | by `cast_cand`, `sba_cand`, combat checks | by `derive` |
 | `ATTACH` | attach legality, SBAs | attach op, SBA moves |
 | `COUNTERS` loyalty and defense | loyalty and defense values | entry replacement, damage results |
-| `PROTECTOR` (battle) | combat checks | the protector choice as a battle enters |
+| `DESIGNATION` protector (battle) | combat checks | the protector choice as a battle enters |
 
 Cost per transition: one type-table lookup per type bit set; intrinsic
 abilities cost what any ability costs. No allocation.
@@ -112,14 +119,14 @@ abilities cost what any ability costs. No allocation.
 | 306.1 | Planeswalkers: sorcery-speed cast | `gx-view::cast_cand` timing | `check` | follows |
 | 306.2 | Planeswalker spells resolve onto the battlefield | `gx-core::control::resolve` | `frame` | follows |
 | 306.3 | Planeswalker subtypes | `gx-prog::table` | `table` | follows |
-| 306.4 | The old uniqueness rule | none: retired rule | `out-of-scope` | n/a |
+| 306.4 | The old uniqueness rule | none: retired rule, no game effect | `definition` | n/a |
 | 306.5 | Loyalty belongs to planeswalkers | `gx-view::chars` | `view` | follows |
 | 306.5a | Loyalty off the battlefield is the printed number | `gx-view::chars` from the face | `view` | follows |
 | 306.5b | Intrinsic loyalty-counter entry | `gx-compile::layout` intrinsic entry replacement on the face | `compile` | follows |
 | 306.5c | Loyalty on the battlefield is its loyalty counters | `gx-view::chars` reads `COUNTERS` | `view` | follows |
 | 306.5d | Loyalty abilities | `gx-core::control::activate` loyalty timing (CR 606) | `frame` | follows |
 | 306.6 | Planeswalkers can be attacked | `gx-core::control::combat` attackable set | `frame` | follows |
-| 306.7 | The old redirection rule | none: retired rule | `out-of-scope` | n/a |
+| 306.7 | The old redirection rule | none: retired rule, no game effect | `definition` | n/a |
 | 306.8 | Damage removes loyalty counters | `gx-core::exec` `DEAL_DAMAGE` results stage (120.3c) | `op` | follows |
 | 306.9 | 0 loyalty: graveyard | `gx-core::control::sba` (704.5i) | `check` | follows |
 | 307 | Group title | none | `definition` | none |
@@ -144,12 +151,12 @@ abilities cost what any ability costs. No allocation.
 | 309.4 | Rooms and the venture marker | `gx-compile::layout` room graph table; `gx-state::store` marker per seat | `table` | follows |
 | 309.4a | The marker starts on the top room | `gx-core::exec` venture op | `op` | follows |
 | 309.4b | Room names are flavour | none | `definition` | follows |
-| 309.4c | Room abilities trigger when the marker enters the room | `gx-core::trigger` on `VentureMarkerMoved` | `index` | follows |
+| 309.4c | Room abilities trigger when the marker enters the room | `gx-core::trigger` on `Designate` of the venture marker's room | `index` | follows |
 | 309.5 | Venture moves the marker | `gx-core::exec` venture op | `op` | follows |
 | 309.5a | Venture: move to the next room | `gx-core::exec` venture op, choice when the room branches | `op` | follows |
 | 309.5b | Venture at the bottom: start a new dungeon | `gx-core::exec` venture op | `op` | follows |
 | 309.6 | A completed dungeon is removed (a state-based action) | `gx-core::control::sba` (704.5t) | `check` | follows |
-| 309.7 | Completing a dungeon | `gx-state::event` `DungeonCompleted` | `event` | follows |
+| 309.7 | Completing a dungeon | `gx-state::event` `ZoneMove` of the dungeon out of the game, with a `Tally` of completed dungeons | `event` | follows |
 | 310 | Group title | none | `definition` | none |
 | 310.1 | Battles: sorcery-speed cast | `gx-view::cast_cand` timing | `check` | follows |
 | 310.2 | Battle spells resolve onto the battlefield | `gx-core::control::resolve` | `frame` | follows |
@@ -162,7 +169,7 @@ abilities cost what any ability costs. No allocation.
 | 310.6 | Damage removes defense counters | `gx-core::exec` `DEAL_DAMAGE` results stage (120.3h) | `op` | follows |
 | 310.7 | A Siege at 0 defense with no pending trigger: graveyard | `gx-core::control::sba` (704.5v) | `check` | follows |
 | 310.8 | A non-Siege battle at 0 defense: graveyard | `gx-core::control::sba` (704.5w) | `check` | follows |
-| 310.9 | Each battle has a protector | `gx-state::store` `PROTECTOR` per battle object | `table` | follows |
+| 310.9 | Each battle has a protector | `gx-state::store` `DESIGNATION` protector per battle object | `table` | follows |
 | 310.9a | The protector is chosen as the battle enters | `gx-core::control::choose` as it enters | `decision` | deviates: non-Siege protector choice |
 | 310.9b | Who may attack a battle | `gx-core::control::combat` attack legality | `check` | follows |
 | 310.9c | Only the protector's creatures block its attackers | `gx-core::control::combat` block legality | `check` | follows |

@@ -12,17 +12,22 @@ the `ACT_LOG` facet and the turn state, read by `cast_cand`. Mechanism:
 
 ```mermaid
 flowchart LR
-  CC[cast_cand entry<br/>ability of slot 17] --> R{restriction filters:<br/>ACT_LOG count, timing,<br/>summoning sickness 602.5a}
-  R -- fail --> X[not listed]
-  R -- pass --> A[Activate frame stage 0:<br/>PushAbility: ability object]
-  A --> S[stages 1 to 8 as Cast]
-  S --> L[Tally: ACT_LOG += 1<br/>keyed by source and ability instance]
+  CC[cast_cand entry] --> R{restrictions pass?}
+  R -- no --> X[not listed]
+  R -- yes --> A[PushAbility, stage 0]
+  A --> S[stages as Cast]
+  S --> L[Act event]
 ```
+
+The restriction filters test the `ACT_LOG` count, timing and summoning sickness
+(602.5a). Stage 0 of the `Activate` frame pushes the ability object; stages 1 to 8
+run as in `Cast`, and the `Act` event adds one to `ACT_LOG`, keyed by source and
+ability instance.
 
 | Facet | Read | Written |
 |---|---|---|
 | `ACT_LOG` | restriction filters | `Tally` (activation count) at stage 8 |
-| `SUMMONING`, `CHARS_TYPES` | 602.5a filter | none |
+| `CONTROL_SINCE`, `CHARS_TYPES` | 602.5a filter | none |
 | `STACK` | timing | `PushAbility` |
 
 Cost per transition: one filter test per restricted ability in `cast_cand`;
@@ -47,7 +52,7 @@ Cost per transition: one filter test per restricted ability in `cast_cand`;
 | 602.3b | Controller and another player act at once: controller first | `control::choose` order | `decision` | unknown: not traced |
 | 602.4 | Cost changes do not reach abilities on the stack | `gx-core::cost` locked total | `check` | follows |
 | 602.5 | A prohibited ability cannot be begun | `gx-view::cast_cand` prohibition bits | `view` | follows |
-| 602.5a | Tap and untap abilities of creatures need no summoning sickness | `gx-compile::filter` restriction filter on `SUMMONING` | `filter` | follows |
+| 602.5a | Tap and untap abilities of creatures need no summoning sickness | `gx-compile::filter` restriction filter on `CONTROL_SINCE` | `filter` | follows |
 | 602.5b | Use restrictions keep counting after control changes | `gx-state::store` `ACT_LOG` keyed by object, not controller | `table` | follows |
 | 602.5c | A restriction on an acquired ability applies per acquiring object | `ACT_LOG` keyed by (object, ability instance id) | `table` | unknown: grantors may share a tally |
 | 602.5d | "Only as a sorcery" | `gx-compile::filter` timing filter | `filter` | follows |

@@ -3,7 +3,7 @@
 CR 700 defines words other rules use: events and simultaneity, modal choices,
 piles, and a list of named terms (dies, devotion, historic, party, modified,
 outlaw, crime, expend, worthy). Each term is a filter or a value in the IR,
-compiled once; events and batches are `gx-state::event`; modes are a stage of
+compiled once; events and event batches are `gx-state::event`; modes are a stage of
 the cast frame. Mechanisms: [events](../hld/03-events-journal.md),
 [casting](../hld/05-cast-resolve.md), [triggered abilities](../hld/08-triggers.md),
 [IR and filters](../hld/02-ir-program-filters.md). Terms: [glossary](../glossary.md).
@@ -13,7 +13,7 @@ the cast frame. Mechanisms: [events](../hld/03-events-journal.md),
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
 | 700 | Group title | none | `definition` | none |
-| 700.1 | Events, and several events at once as one batch | `gx-state::event` batch id | `event` | follows |
+| 700.1 | Events, and several events at once as one event batch | `gx-state::event` event-batch id | `event` | follows |
 | 700.2 | Modal spells and abilities | `gx-ir::ability` modal carrier | `front` | follows |
 | 700.2a | Modes chosen while casting or activating | `gx-core::control::cast` mode stage (601.2b) | `frame` | partial: zero-mode repeatable charm |
 | 700.2b | Modes of a triggered ability chosen as it is put on the stack | `gx-core::control::trigger` mode stage | `frame` | follows |

@@ -11,20 +11,27 @@ casting: [05](../hld/05-cast-resolve.md). Terms: [glossary](../glossary.md).
 
 ```mermaid
 flowchart TB
-  p[Priority frame, holder H] --> l[legal: Pass, special actions,<br/>casts and activations from cast_cand]
+  p[Priority frame] --> l[legal list]
   l --> a{action}
-  a -- Pass --> c[passes += 1, holder = next live seat]
-  c --> q{passes == live seats?}
-  q -- yes, stack nonempty --> r[push Resolve top]
-  q -- yes, stack empty --> s[step ends, 500.2]
+  a -- Pass --> c[count pass, next seat]
+  c --> q{all live seats passed?}
+  q -- stack nonempty --> r[push Resolve]
+  q -- stack empty --> s[step ends]
   q -- no --> p
-  a -- special action --> sa[routine, no stack<br/>passes = 0, holder H]
-  sa --> pre[Sba and TriggerOrder, 117.5]
-  a -- cast or activate --> ca[push Cast or Activate,<br/>passes = 0]
+  a -- special action --> sa[run routine, reset]
+  sa --> pre[Sba, TriggerOrder]
+  a -- cast or activate --> ca[push frame, reset]
   ca --> pre
   r --> pre
   pre --> p
 ```
+
+The legal list holds Pass, special actions, and the casts and activations of
+`cast_cand`. A pass adds one to the pass counter and moves priority to the next
+live seat; when every live seat has passed in a row, the top of the stack resolves
+or, on an empty stack, the step ends (500.2). A special action runs its routine with
+no stack, and it or a cast or activation resets the pass counter and keeps the
+holder; state-based actions and triggers then run before priority returns (117.5).
 
 | Facet | Read | Written |
 |---|---|---|
@@ -51,8 +58,8 @@ actions are one routine each, compiled from the keyword that grants them.
 | 116.2f | Exiling a suspend card from hand | `gx-compile::keyword` suspend | `compile` | follows |
 | 116.2g | Putting a chosen companion into hand for {3} | `gx-compile::keyword` companion, `ZoneMove` from outside the game | `compile` | not-impl |
 | 116.2h | Foretelling a card from hand | `gx-compile::keyword` foretell | `compile` | follows |
-| 116.2i | Rolling the planar die | none: Planechase is not supported | `out-of-scope` | not-impl |
-| 116.2j | Turning a conspiracy face up | none: Conspiracy Draft is not supported | `out-of-scope` | n/a |
+| 116.2i | Rolling the planar die | `gx-core::control::priority` special action, `ROLL` op; plan: [15](../hld/15-everything-in.md) | `deferred` | not-impl |
+| 116.2j | Turning a conspiracy face up | `gx-core::control::priority` special action, `TurnFaceUp`; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 116.2k | Plotting a card from hand | `gx-compile::keyword` plot | `compile` | follows |
 | 116.2m | Unlocking a locked half | `gx-compile::keyword` door unlock routine | `compile` | follows |
 | 116.3 | After a special action, that player receives priority | `gx-core::control::priority` resume: holder unchanged, passes 0 | `frame` | follows |
@@ -75,7 +82,7 @@ actions are one routine each, compiled from the keyword that grants them.
 | 117.3d | Passing moves priority to the next player; announce floating mana | `gx-core::control::priority` resume Pass | `frame` | follows |
 | 117.4 | All pass in succession: resolve the top object or end the step | `gx-core::control::priority` pass counter | `frame` | follows |
 | 117.5 | SBAs and triggers repeat before each priority | `gx-core::control::priority` pushes `Sba` then `TriggerOrder` until both are empty | `frame` | follows |
-| 117.6 | Shared team turns: teams hold priority | none: shared team turns are not supported | `out-of-scope` | n/a |
+| 117.6 | Shared team turns: teams hold priority | `gx-core::control::priority` team pass counter; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 117.7 | A newer spell or ability resolves first | `gx-state::zone` stack order, `PopStack` takes the top | `event` | follows |
 
 ## How the reference engines do it

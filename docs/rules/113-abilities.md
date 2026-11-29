@@ -14,15 +14,23 @@ ability works. Abilities granted or removed by effects are layer-6 records in
 ```mermaid
 flowchart TB
   IR["gx-ir Ability"] --> K{"kind"}
-  K -- spell --> S["AbilityRec spell, zones = stack"]
-  K -- activated --> A["AbilityRec activated, cost routine, timing"]
-  K -- triggered --> T["AbilityRec triggered, event kind + filter"]
-  K -- static --> ST["AbilityRec static: ce template,<br/>restriction check or replacement"]
-  K -- keyword --> KW["keyword contract:<br/>abilities, statics, replacements,<br/>checks, cast options"]
-  S & A & T & ST & KW --> Z["zone mask from 113.6 rules:<br/>default by card type, stated zones,<br/>cost-modifying and cast-modifying exceptions"]
+  K -- spell --> S["spell record"]
+  K -- activated --> A["activated record"]
+  K -- triggered --> T["triggered record"]
+  K -- static --> ST["static record"]
+  K -- keyword --> KW["keyword contract"]
+  S & A & T & ST & KW --> Z["set zone mask"]
   Z --> P[("program ability table")]
-  P --> V["gx-view::chars ability list per object<br/>(printed + layer 6 grants - removals)"]
+  P --> V["chars ability list"]
 ```
+
+A spell record works on the stack; an activated record holds its cost routine and
+timing; a triggered record its event kind and filter; a static record a `ce`
+template, a restriction check or a replacement. A keyword contract expands into
+abilities, statics, replacements, checks and cast options. The zone mask follows
+113.6 (default by card type, stated zones, the cost- and cast-modifying exceptions),
+and `gx-view::chars` lists each object's printed abilities plus layer-6 grants
+minus removals.
 
 | Facet | Read | Written |
 |---|---|---|

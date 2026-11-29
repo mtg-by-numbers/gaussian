@@ -12,21 +12,25 @@ Terms: [glossary](../glossary.md).
 
 ```mermaid
 flowchart TB
-  P[Priority: all passed] --> R0[Resolve stage 0:<br/>intervening if, 608.2a]
-  R0 -- false --> GONE[removed, no effect]
-  R0 --> R1[stage 1: every target ObjRef<br/>resolves? filter still true?]
-  R1 -- all illegal --> GONE
-  R1 -- some legal --> RUN[ops in order, pc register<br/>dead targets skipped 608.2b, 608.2c]
-  RUN -->|choice| CH[Choose frame 608.2d]
+  P[all passed] --> R0{intervening if true?}
+  R0 -- no --> GONE[removed, no effect]
+  R0 -- yes --> R1{any target legal?}
+  R1 -- no --> GONE
+  R1 -- yes --> RUN[run ops in order]
+  RUN -->|choice| CH[Choose frame]
   CH --> RUN
-  RUN --> FIN{instant, sorcery or ability?}
-  FIN -- instant or sorcery --> GY[ZoneMove stack to graveyard 608.2n]
-  FIN -- ability --> POP[PopStack 608.2n]
-  FIN -- permanent spell --> BF[ZoneMove stack to battlefield 608.3]
-  GY --> EV[PopStack matched by trig_index 608.2p]
-  POP --> EV
-  BF --> EV
+  RUN --> FIN{what resolved?}
+  FIN -- instant or sorcery --> GY[ZoneMove to graveyard]
+  FIN -- ability --> POP[PopStack]
+  FIN -- permanent spell --> BF[ZoneMove to battlefield]
+  GY & POP & BF --> EV[(trig_index)]
 ```
+
+Stage 0 of `Resolve` tests the intervening if (608.2a) and stage 1 re-tests every
+target ObjRef and filter. Ops run in order under the pc register, skipping dead
+targets (608.2b, 608.2c), with a `Choose` frame for each choice (608.2d). Instants
+and sorceries go to the graveyard and abilities pop (608.2n), permanent spells enter
+the battlefield (608.3), and the move is matched by `trig_index` (608.2p).
 
 | Facet | Read | Written |
 |---|---|---|
@@ -61,7 +65,7 @@ the routine's ops. LKI is a fixed pool in the store; no allocation.
 | 608.3 | Steps for a permanent spell | `control::resolve` permanent path | `frame` | follows |
 | 608.3a | No targets: it enters under its controller | `ZoneMove` stack to battlefield | `event` | follows |
 | 608.3b | With a target: recheck, then enter or fail | stage 1, then `ZoneMove` | `check` | follows |
-| 608.3c | An Aura spell enters attached to its target | `ZoneMove` plus `Attach` in one batch | `event` | follows |
+| 608.3c | An Aura spell enters attached to its target | `ZoneMove` plus `Attach` in one event batch | `event` | follows |
 | 608.3d | A mutating spell merges | `control::resolve` merge path ([copies, faces and merged permanents](../hld/11-copy-faces.md)) | `frame` | follows |
 | 608.3e | A permanent spell that cannot enter goes to the graveyard | `control::resolve` fallback `ZoneMove` | `event` | follows |
 | 608.3f | A copy of a permanent spell becomes a token | `ZoneMove` with the token flag | `event` | follows |

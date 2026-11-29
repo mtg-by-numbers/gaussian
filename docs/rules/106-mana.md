@@ -12,12 +12,17 @@ it can spend never disagree. Mechanism:
 
 ```mermaid
 flowchart LR
-  MA[mana ability or effect] -->|AddMana type, class, rider| P[(ManaPool<br/>count by type and class)]
-  P -->|POOL dirty| MP[mana_potential<br/>pool histogram]
-  P -->|SpendMana, accept mask and admitted classes| C[cost being paid]
-  ST[Step frame, end of step 500.4] -->|EmptyPool| P
-  R[repl_index: mana would be produced] -.->|106.6a extra mana keeps the restriction| MA
+  MA[mana ability] -->|AddMana| P[(ManaPool)]
+  P -->|set dirty| MP[mana_potential]
+  P -->|SpendMana| C[cost being paid]
+  ST[step ends] -->|EmptyPool| P
+  R[(repl_index)] -.->|keeps restriction| MA
 ```
+
+`AddMana` carries each unit's type, restriction class and rider, and the pool counts
+units by type and class; `mana_potential` keeps a histogram of it. `SpendMana`
+names the cost's accept mask and admitted classes, pools empty as each step ends
+(500.4), and extra mana from a replacement keeps the restriction (106.6a).
 
 | Facet | Read | Written |
 |---|---|---|

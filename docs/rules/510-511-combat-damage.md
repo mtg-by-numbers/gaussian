@@ -2,7 +2,7 @@
 
 Combat damage is the `CombatDamage` frame: it picks this step's
 participants from the first-strike snapshot, asks for divisions only where a
-choice exists, and hands every assignment to one `DEAL_DAMAGE` as one batch.
+choice exists, and hands every assignment to one `DEAL_DAMAGE` as one event batch.
 The end of combat clears the `COMBAT` facet with one event. Design:
 [combat](../hld/10-combat.md); damage: [CR 120](120-damage.md). Terms:
 [glossary](../glossary.md).
@@ -23,8 +23,8 @@ sequenceDiagram
       Ch-->>CD: amounts
     end
   end
-  CD->>Op: one damage batch
-  Op-->>Sba: facets dirty
+  CD->>Op: one event batch
+  Op-->>Sba: set dirty
   Sba-->>St: triggers, priority
 ```
 
@@ -40,11 +40,12 @@ and priority follow (510.3, 510.3a).
 | `COMBAT`, `first_strike_snap` | yes | snapshot at the first step |
 | `CHARS_PT`, `CHARS_ABILITIES` (first strike, double strike, trample, deathtouch, banding) | yes | no |
 | `DAMAGE` (for lethal, 702.19b) | yes | through `DEAL_DAMAGE` |
-| `COMBAT` at end of combat | no | `EndCombat` |
+| `COMBAT` at end of combat | no | `StepEnd` (end of combat) |
 
 Cost per transition: O(combatants) to collect, one `Choose` per split, one
-`DEAL_DAMAGE` (CR 120 cost). The assignment buffer is the batch record in
-the store's pending area (256 entries). No allocation.
+`DEAL_DAMAGE` (CR 120 cost). The assignments live inline in the `CombatDamage`
+frame, since a `Choose` may suspend between them; the event batch is staged in
+`Scratch` ([D2](../hld/00-decisions.md), [D7](../hld/00-decisions.md)). No allocation.
 
 ## Rule map
 
@@ -57,14 +58,14 @@ the store's pending area (256 entries). No allocation.
 | 510.1c | Blocked: to its blockers; none left assigns nothing; one gets all; several divided as chosen | per-recipient amount `Choose` when blockers > 1 | `decision` | partial: D5: trample assignment automatic |
 | 510.1d | Blocking: to the attackers it blocks, divided as chosen when several | per-recipient amount `Choose` when blocked attackers > 1 | `decision` | follows |
 | 510.1e | The total assignment is checked; illegal assignment is reversed | bounded remainders make every assignment legal; `verify` rechecks the total | `check` | follows |
-| 510.2 | All assigned combat damage is dealt at once; no priority in between | one `DEAL_DAMAGE` with one batch id (CR 120.4) | `op` | partial: D14: replacement-order ask splits the pass with SBAs between |
+| 510.2 | All assigned combat damage is dealt at once; no priority in between | one `DEAL_DAMAGE` with one event-batch id (CR 120.4) | `op` | partial: D14: replacement-order ask splits the pass with SBAs between |
 | 510.3 | Active player gets priority | `gx-core::control::priority` after the frame pops | `frame` | follows |
 | 510.3a | Damage and state-based action triggers go on the stack first | `Sba` frame, then `TriggerOrder`, then `Priority` | `frame` | follows |
 | 510.4 | First or double strike at step start: a first damage step for them, then a second for the rest and double strikers | `CombatHeader.first_strike_snap`; `Step` pushes two `CombatDamage` frames | `frame` | partial: D7: one gorge step; StepChange does not name the first-strike step,... |
 | 511 | Group title | none | `definition` | none |
-| 511.1 | End of combat has no turn-based action; priority | `gx-core::control::step` EndCombat | `frame` | follows |
-| 511.2 | "At end of combat" triggers; "until end of combat" ends with the phase | step-begin event for triggers; `ce` duration `EndOfCombat` expires at `EndCombat` | `event` | partial: continuous effects follow; UntilEndOfCombat delayed triggers still... |
-| 511.3 | All combatants removed from combat as the step ends; postcombat main follows | `EndCombat` event clears `COMBAT` | `event` | follows |
+| 511.1 | End of combat has no turn-based action; priority | `gx-core::control::step` end of combat step | `frame` | follows |
+| 511.2 | "At end of combat" triggers; "until end of combat" ends with the phase | step-begin event for triggers; `ce` duration `EndOfCombat` expires at `StepEnd` of end of combat | `event` | partial: continuous effects follow; UntilEndOfCombat delayed triggers still... |
+| 511.3 | All combatants removed from combat as the step ends; postcombat main follows | `StepEnd` (end of combat) clears `COMBAT` | `event` | follows |
 
 ## How the reference engines do it
 
@@ -82,7 +83,7 @@ the store's pending area (256 entries). No allocation.
 | Blocked 0-power attacker: no damage event at all | 510.1a |
 | Attacker blocked by two: its controller divides 3 as 2 and 1 | 510.1c |
 | Blocker blocking two attackers divides its damage | 510.1d |
-| Lifelink attacker and blocker: two life gains in one batch, one trigger batch | 510.2, 702.15e |
+| Lifelink attacker and blocker: two life gains in one event batch | 510.2, 702.15e |
 | First striker kills its blocker; the blocker deals no damage | 510.4 |
 | "Until end of combat" pump ends before the postcombat main phase | 511.2 |
 | A creature that left and returned during combat is not a combatant at end of combat | 511.3 |

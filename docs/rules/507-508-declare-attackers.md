@@ -11,26 +11,33 @@ Terms: [glossary](../glossary.md).
 
 ```mermaid
 stateDiagram-v2
-  [*] --> ChooseDefender: multiplayer, one defender (507.1)
+  [*] --> ChooseDefender: multiplayer
   [*] --> Scan
   ChooseDefender --> Scan
-  Scan --> PerCreature: candidates in slot order (508.1a)
-  PerCreature --> PerCreature: Choose no attack, a target, or finish (508.1b-d)
-  PerCreature --> Bands: any banding chosen (508.1e)
+  Scan --> PerCreature: slot order
+  PerCreature --> PerCreature: one attacker
+  PerCreature --> Bands: banding chosen
   PerCreature --> Costs
   Bands --> Costs
-  Costs --> Pay: optional costs chosen, total locked (508.1g-h)
-  Pay --> Commit: mana window, pay all (508.1i-j)
+  Costs --> Pay: total locked
+  Pay --> Commit: paid
   Costs --> Commit: no costs
-  Commit --> [*]: Tap, DeclareAttackers batch, triggers (508.1f, k, m)
+  Commit --> [*]: event batch
 ```
+
+A multiplayer game first chooses the defender (507.1); candidates come in slot
+order (508.1a) and each action declares one attacker, a target, or finishes
+(508.1b-d, [D16](../hld/00-decisions.md)), with bands announced when any chosen
+creature has banding (508.1e). Optional costs lock the total (508.1g-h) and are paid
+in a mana window (508.1i-j); the commit is one event batch of `Tap` and one
+`DeclareAttacker` per creature, then triggers (508.1f, k, m).
 
 | Facet | Read | Written |
 |---|---|---|
 | `CHARS_TYPES`, `CHARS_ABILITIES` (haste, vigilance, banding, defender) | yes, through signatures | no |
 | `TAPPED`, `CONTROL_SINCE`, `CONTROLLER` | yes | `Tap` writes `TAPPED` |
-| `COMBAT` | yes | `DeclareAttackers` |
-| `HISTORY` (seats attacked this turn) | yes | `DeclareAttackers` |
+| `COMBAT` | yes | `DeclareAttacker` |
+| `HISTORY` (seats attacked this turn) | yes | `DeclareAttacker` |
 
 Cost per transition: one option list per candidate, each option one O(1)
 extendability test when no count or alone check is active, otherwise one flow.
@@ -55,22 +62,22 @@ No allocation.
 | 508.1h | Total cost to attack is locked in | `gx-core::cost` total over chosen `AttackCost` checks | `op` | follows |
 | 508.1i | Mana abilities may be activated | `gx-core::mana` payment window, as in casting | `frame` | follows |
 | 508.1j | Pay all costs; no partial payment | `gx-core::cost` payment, all or nothing | `op` | follows |
-| 508.1k | Chosen creatures become attacking creatures | `DeclareAttackers` event writes combatant rows | `event` | follows |
-| 508.1m | Attack triggers trigger | `DeclareAttackers` event matched by `gx-core::trigger` with `gx-view::trig_index` | `index` | follows |
+| 508.1k | Chosen creatures become attacking creatures | `DeclareAttacker` event writes combatant rows | `event` | follows |
+| 508.1m | Attack triggers trigger | `DeclareAttacker` event matched by `gx-core::trigger` with `gx-view::trig_index` | `index` | follows |
 | 508.2 | Active player gets priority | `gx-core::control::priority` | `frame` | follows |
 | 508.2a | Attack triggers only at declaration, not on later characteristic changes | `gx-core::trigger` with `gx-view::trig_index` matches the event, never the `COMBAT` state | `index` | follows |
 | 508.2b | Declaration triggers go on the stack before priority, any order of triggering | `gx-core::control::trigger` before the `Priority` push | `frame` | follows |
-| 508.3 | Attack trigger conditions vary | `gx-ir::ability` trigger conditions over `DeclareAttackers` | `front` | follows |
-| 508.3a | "Whenever [a creature] attacks [target]"; not when entering attacking | trigger filter on the declared pair; `EnterAttacking` is a different event kind | `index` | follows |
-| 508.3b | "Whenever [a player or permanent] is attacked" | trigger filter on targets of the batch, once per target | `index` | follows |
-| 508.3c-508.3d | "Whenever [a player] attacks (with a creature)" | trigger filter on the batch's attacking seat | `index` | follows |
-| 508.3e | "Whenever [a player] attacks [another player]" | trigger filter on seat targets of the batch only | `index` | follows |
-| 508.3f | "Attacks and isn't blocked" triggers in declare blockers | `DeclareBlockers` event (509.3g) | `index` | follows |
+| 508.3 | Attack trigger conditions vary | `gx-ir::ability` trigger conditions over `DeclareAttacker` | `front` | follows |
+| 508.3a | "Whenever [a creature] attacks [target]"; not when entering attacking | trigger filter on the declared pair; an entered `DeclareAttacker` carries the entered flag, which the filter excludes | `index` | follows |
+| 508.3b | "Whenever [a player or permanent] is attacked" | trigger filter on targets of the event batch, once per target | `index` | follows |
+| 508.3c-508.3d | "Whenever [a player] attacks (with a creature)" | trigger filter on the event batch's attacking seat | `index` | follows |
+| 508.3e | "Whenever [a player] attacks [another player]" | trigger filter on seat targets of the event batch only | `index` | follows |
+| 508.3f | "Attacks and isn't blocked" triggers in declare blockers | `DeclareBlocker` event (509.3g) | `index` | follows |
 | 508.4 | Entering attacking: controller chooses what it attacks, or the effect says | `gx-state::zone` enter-attacking path with a `Choose` over legal targets | `decision` | partial: enters tapped only when its text says so; the controller does not... |
 | 508.4a | Named player gone or permanent gone: enters, not attacking | enter-attacking path target resolve (`ObjRef` stale or seat left) | `check` | follows |
-| 508.4b | Effect stating a creature is attacking a gone target: does not attack | `BecomeAttacking` op target resolve | `check` | follows |
+| 508.4b | Effect stating a creature is attacking a gone target: does not attack | `ENTER_ATTACKING` op target resolve | `check` | follows |
 | 508.4c | Entering attacking ignores declaration requirements and restrictions | enter-attacking path does not call the solver | `op` | follows |
-| 508.4d | Entering attacking after declare attackers: unblocked | `EnterAttacking` sets `forced_unblocked` when blockers are declared | `event` | follows |
+| 508.4d | Entering attacking after declare attackers: unblocked | an entered `DeclareAttacker` sets `forced_unblocked` when blockers are declared | `event` | follows |
 | 508.5 | "Defending player" of an attacker is the player it attacks or that player's permanent's controller | `gx-ir::value` `DefendingPlayer(obj)` reads `Combatant.target` | `op` | partial: triggers bind attacked seat (Attacking survives removal); non-trigger... |
 | 508.5a | Multiplayer: one defending player per attacker | `DefendingPlayer(obj)` is evaluated per attacker | `op` | partial: triggers bind attacked seat (Attacking survives removal); non-trigger... |
 | 508.6 | "Attacking a player" and "attacked a player" | `COMBAT` for attacking; `attacked_seats_turn` history for attacked | `filter` | follows |

@@ -1,7 +1,7 @@
 # CR 613 Interaction of Continuous Effects
 
-The layer system is the `gx-view::derive` stage walk: every effect part names
-one stage (`1a` to `7d`, `player`, `rules`), each stage applies CDA entries
+The layer system is the `gx-view::derive` layer walk: every effect part names
+one layer or sublayer (`1a` to `7d`, `player`, `rules`), each applies CDA entries
 first, then timestamp order corrected by the dependency graph, and the walk
 runs only over the re-derive set. Timestamps are written by `gx-state::event`.
 Mechanism: [continuous effects and layers](../hld/06-layers.md); layer 1
@@ -13,27 +13,27 @@ inputs: [copies, faces and merged permanents](../hld/11-copy-faces.md). Terms:
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
 | 613 | Group title | none | `definition` | none |
-| 613.1 | Characteristics start from the object and apply effects layer by layer | `gx-view::derive` stage walk from layer-0 values | `view` | follows |
-| 613.1a | Layer 1: copiable values | `gx-view::chars` stages 1a and 1b | `view` | partial: copy as face swap |
-| 613.1b | Layer 2: control | `gx-view::derive` stage 2, output `CONTROLLER` | `view` | follows |
-| 613.1c | Layer 3: text | `gx-view::derive` stage 3, output text map | `view` | follows |
-| 613.1d | Layer 4: types | `gx-view::derive` stage 4 | `view` | follows |
-| 613.1e | Layer 5: colours | `gx-view::derive` stage 5 | `view` | follows |
-| 613.1f | Layer 6: abilities, keyword counters, can't-have | `gx-view::derive` stage 6; keyword counters as entries stamped by 613.7c | `view` | partial: keyword counters lose regardless of stamp |
-| 613.1g | Layer 7: P/T | `gx-view::derive` stages 7a to 7d | `view` | partial: 7d gaps |
-| 613.2 | Sublayers of layer 1, each in timestamp order | `gx-view::ce` stage order for 1a, 1b | `view` | partial: as-enters copiable P/T unchecked |
-| 613.2a | 1a: copy effects and copiable-value changes | `gx-view::chars` stage 1a over `CopyVal` | `view` | partial |
-| 613.2b | 1b: face-down profile | `gx-view::chars` stage 1b | `view` | follows |
+| 613.1 | Characteristics start from the object and apply effects layer by layer | `gx-view::derive` layer walk from layer-0 values | `view` | follows |
+| 613.1a | Layer 1: copiable values | `gx-view::chars` sublayers 1a and 1b | `view` | partial: copy as face swap |
+| 613.1b | Layer 2: control | `gx-view::derive` layer 2, output `CHARS_CONTROLLER` | `view` | follows |
+| 613.1c | Layer 3: text | `gx-view::derive` layer 3, output text map | `view` | follows |
+| 613.1d | Layer 4: types | `gx-view::derive` layer 4 | `view` | follows |
+| 613.1e | Layer 5: colours | `gx-view::derive` layer 5 | `view` | follows |
+| 613.1f | Layer 6: abilities, keyword counters, can't-have | `gx-view::derive` layer 6; keyword counters as entries stamped by 613.7c | `view` | partial: keyword counters lose regardless of stamp |
+| 613.1g | Layer 7: P/T | `gx-view::derive` sublayers 7a to 7d | `view` | partial: 7d gaps |
+| 613.2 | Sublayers of layer 1, each in timestamp order | `gx-view::ce` sublayer order for 1a, 1b | `view` | partial: as-enters copiable P/T unchecked |
+| 613.2a | 1a: copy effects and copiable-value changes | `gx-view::chars` sublayer 1a over `CopyVal` | `view` | partial |
+| 613.2b | 1b: face-down profile | `gx-view::chars` sublayer 1b | `view` | follows |
 | 613.2c | After layer 1, the result is the copiable values | `gx-view::chars` `CHARS_COPY` | `view` | follows |
-| 613.3 | Layers 2 to 6: CDAs first, then timestamp order | `gx-view::ce` stage order sort key (cda, ts, order) | `view` | follows |
-| 613.4 | Sublayers of layer 7, each in timestamp order | `gx-view::ce` stage order for 7a to 7d | `view` | partial: 7d gap |
-| 613.4a | 7a: CDA P/T | `gx-view::derive` stage 7a | `view` | follows |
-| 613.4b | 7b: set P/T, base P/T | `gx-view::derive` stage 7b | `view` | follows |
-| 613.4c | 7c: modify P/T and P/T counters | `gx-view::derive` stage 7c; counters as one entry per kind | `view` | follows |
-| 613.4d | 7d: switch | `gx-view::derive` stage 7d | `view` | follows |
+| 613.3 | Layers 2 to 6: CDAs first, then timestamp order | `gx-view::ce` layer order sort key (cda, ts, order) | `view` | follows |
+| 613.4 | Sublayers of layer 7, each in timestamp order | `gx-view::ce` sublayer order for 7a to 7d | `view` | partial: 7d gap |
+| 613.4a | 7a: CDA P/T | `gx-view::derive` sublayer 7a | `view` | follows |
+| 613.4b | 7b: set P/T, base P/T | `gx-view::derive` sublayer 7b | `view` | follows |
+| 613.4c | 7c: modify P/T and P/T counters | `gx-view::derive` sublayer 7c; counters as one entry per kind | `view` | follows |
+| 613.4d | 7d: switch | `gx-view::derive` sublayer 7d | `view` | follows |
 | 613.5 | The system is applied continuously and automatically | `gx-view::derive` pull refresh before any read; `gx-core::verify` | `view` | follows |
-| 613.6 | An effect with parts in several layers applies each in its own; once started it continues to the same objects | `gx-view::derive` `started` bit and fixed members across stages | `view` | partial |
-| 613.7 | Timestamp order within a stage | `gx-view::ce` stage order | `view` | follows |
+| 613.6 | An effect with parts in several layers applies each in its own; once started it continues to the same objects | `gx-view::derive` `started` bit and fixed members across layers | `view` | partial |
+| 613.7 | Timestamp order within a layer | `gx-view::ce` layer order | `view` | follows |
 | 613.7a | A static's effect takes the later of its object's and its granting effect's stamps | `gx-view::ce` entry stamp; restamp keeps relative order | `view` | partial: grant's own stamp ignored |
 | 613.7b | A resolution effect is stamped when created | `gx-state::event` `CeAdd` | `event` | follows |
 | 613.7c | Counters are stamped; a new counter of a kind already present shares its stamp | `gx-state::event` `AddCounters` keyword-counter stamps | `event` | partial: keyword counters at base |
@@ -47,13 +47,13 @@ inputs: [copies, faces and merged permanents](../hld/11-copy-faces.md). Terms:
 | 613.7k | Stickers are stamped when put on, and again when their object is | `gx-state::event` sticker record stamp | `event` | unknown |
 | 613.7m | Simultaneous stamps: APNAP, each player choosing their own order | `gx-core::control::choose` stamp order decision, then `gx-state::event` | `decision` | unknown |
 | 613.7n | An object's own statics are stamped before a simultaneous resolution effect on it | `gx-state::event` stamp assignment order | `event` | unknown |
-| 613.8 | Dependency can override timestamp order | `gx-view::ce` dependency graph per stage | `view` | partial |
+| 613.8 | Dependency can override timestamp order | `gx-view::ce` dependency graph per layer | `view` | partial |
 | 613.8a | What "depends on" means | `gx-view::ce` candidate mask from program read-sets and write-sets, confirmed by trial | `view` | partial |
-| 613.8b | Dependents wait for their providers; loops fall back to timestamp | `gx-view::ce` Tarjan SCC over the stage graph | `view` | partial: loops fall back to timestamp |
+| 613.8b | Dependents wait for their providers; loops fall back to timestamp | `gx-view::ce` Tarjan SCC over the layer's dependency graph | `view` | partial: loops fall back to timestamp |
 | 613.8c | Re-evaluate after each application | `gx-view::derive` re-trial of candidate pairs after each pick | `view` | partial: layer 6 graph not re-evaluated |
 | 613.9 | One effect can override another by its result | `gx-view::derive` later application wins in the working values | `view` | follows |
-| 613.10 | Effects on players are applied after layers, in timestamp order | `gx-view::derive` `player` stage into seat characteristics | `view` | follows |
-| 613.11 | Effects on game rules, in timestamp order | `gx-view::derive` `rules` stage into the rules record read by checks | `view` | follows |
+| 613.10 | Effects on players are applied after layers, in timestamp order | `gx-view::derive` `player` pass into seat characteristics | `view` | follows |
+| 613.11 | Effects on game rules, in timestamp order | `gx-view::derive` `rules` pass into the rules record read by checks | `view` | follows |
 
 ## How the reference engines do it
 
@@ -78,7 +78,7 @@ xychart-beta
 |---|---|
 | A land-animating effect and a later "all lands are Forests"-style type change: dependency orders them | 613.8a, 613.8b |
 | Three-effect dependency loop in layer 4 | 613.8b |
-| An effect that becomes independent after another applies changes the order mid-stage | 613.8c |
+| An effect that becomes independent after another applies changes the order mid-layer | 613.8c |
 | Switch P/T after +1/+1 counters and a pump | 613.4c, 613.4d |
 | Base P/T set by an effect, then a pump, then a counter | 613.4b, 613.4c |
 | Two Auras attached at once by one player in a chosen order | 613.7e, 613.7m |

@@ -2,7 +2,7 @@
 
 Damage is one op, `DEAL_DAMAGE`, that runs CR 120.4's four parts in order:
 redirect, replace and prevent, turn into results, then the damage event. Each
-part's output is an event through `emit`, so replacement, triggers and
+part's output is an event made through `act`, so replacement, triggers and
 state-based actions see damage the same way whatever dealt it. Mechanisms:
 [replacement and prevention](../hld/07-replacement.md),
 [triggered abilities](../hld/08-triggers.md),
@@ -11,31 +11,31 @@ state-based actions see damage the same way whatever dealt it. Mechanisms:
 ## Mechanism
 
 ```mermaid
-flowchart TB
-  op[DEAL_DAMAGE op<br/>source, recipients, amounts, combat flag, batch id] --> a
-  subgraph a[120.4a: redirect]
-    a1{excess redirect<br/>stated by the effect?} -- yes --> a2[split amount at lethal<br/>or loyalty or defense]
-    a1 -- no --> a3[unchanged]
-  end
-  a --> b
-  subgraph b[120.4b: replace and prevent]
-    b1[repl_index lookup:<br/>DamageWouldBeDealt] --> b2[apply in CR 616 order] --> b3{amount > 0?}
-    b3 -- no --> z[nothing dealt:<br/>no event, no trigger 120.8]
-  end
-  b3 -- yes --> c
-  subgraph c[120.4c: results, each through repl_index again]
-    c1{recipient} -- player --> p1{infect?} -- yes --> p2[AddCounters poison]
-    p1 -- no --> p3[LoseLife]
-    c1 -- planeswalker --> w1[RemoveCounters loyalty]
-    c1 -- battle --> t1[RemoveCounters defense]
-    c1 -- creature --> k1{wither or infect?} -- yes --> k2[AddCounters -1/-1]
-    k1 -- no --> k3[MarkDamage]
-    c2{source has lifelink?} -- yes --> l1[GainLife for its controller]
-    c3{combat damage to a player<br/>and toxic?} -- yes --> x1[AddCounters poison = total toxic]
-  end
-  c --> d[120.4d: DamageDealt event<br/>one per batch, read by trig_index]
-  d --> s[sba_cand: DAMAGE facet dirty<br/>704.5g lethal, 704.5h deathtouch]
+flowchart LR
+  op[DEAL_DAMAGE op] --> a[redirect excess]
+  a --> b[replace and prevent]
+  b --> z{amount above 0?}
+  z -- no --> n[nothing dealt]
+  z -- yes --> c[results by recipient]
+  c --> d[DamageDealt event]
+  R[(repl_index)] -.-> b & c
+  d -.-> T[(trig_index)]
 ```
+
+The four parts are CR 120.4a to 120.4d. Every result is an event made through
+`act` ([D4](../hld/00-decisions.md)), so each result meets its own replacements
+(120.4c); zero damage emits nothing and triggers nothing (120.8).
+
+| Recipient or source | Condition | Result event | CR |
+|---|---|---|---|
+| player | no infect | `LoseLife` | 120.3a |
+| player | infect | `AddCounters` poison (`SEAT_COUNTERS`) | 120.3b |
+| planeswalker | always | `RemoveCounters` loyalty | 120.3c |
+| creature | wither or infect | `AddCounters` -1/-1 | 120.3d |
+| creature | otherwise | `MarkDamage` | 120.3e |
+| battle | always | `RemoveCounters` defense | 120.3h |
+| source | lifelink | `GainLife` for its controller | 120.3f |
+| source | toxic, combat damage to a player | `AddCounters` poison, total toxic | 120.3g |
 
 A planeswalker that is also a creature takes both the loyalty and the creature
 result (120.3c and 120.3e both apply). The source's abilities are read from
@@ -45,23 +45,23 @@ result (120.3c and 120.3e both apply). The source's abilities are read from
 ```mermaid
 sequenceDiagram
   participant Ctl as CombatDamage frame
-  participant Op as DEAL_DAMAGE
+  participant Act as act
   participant Rep as repl_index
   participant St as store
   participant Tr as trig_index
-  Ctl->>Op: every assignment of this damage step, batch 17
-  loop each source and recipient pair
-    Op->>Rep: DamageWouldBeDealt
-    Rep-->>Op: modified amount
-    Op->>St: emit result events (LoseLife, MarkDamage, AddCounters...)
-  end
-  Op->>St: emit DamageDealt{batch 17}
-  St->>Tr: one batch event: "whenever ... deals combat damage" sees all of batch 17
+  Ctl->>Act: event batch 17
+  Act->>Rep: probe DamageDealt
+  Rep-->>Act: final amounts
+  Act->>Tr: look-back probe
+  Act->>St: emit final events
+  Act->>Tr: after-write probe
 ```
 
 Combat damage, and any effect that deals damage to several recipients at once,
-shares one batch id. CR 120.9 ("the damage dealt" by the named sources) and
-CR 120.10 (excess damage) read the batch, never a running total.
+is one event batch run in D4's four phases: replacements over the whole event batch,
+look-back triggers against the pre-batch `trig_index` and `chars`, `emit`, then
+after-write triggers. CR 120.9 ("the damage dealt" by the named sources) and
+CR 120.10 (excess damage) read the event batch, never a running total.
 
 | Facet | Read | Written |
 |---|---|---|
@@ -70,11 +70,12 @@ CR 120.10 (excess damage) read the batch, never a running total.
 | `DAMAGE`, `DEATHTOUCHED` | no | `MarkDamage` |
 | `COUNTERS` | no | poison, -1/-1, loyalty, defense |
 | `LIFE` | no | `LoseLife`, `GainLife` |
-| `PENDING` batch record | no | `DamageDealt` |
+| `PENDING` trigger records | no | observe, after `DamageDealt` |
 
 Cost per transition: one `repl_index` probe per source and recipient pair, then
-one per result. Empty indexes cost one mask test. No allocation: the batch
-record is a fixed slot in the store's pending area.
+one per result. Empty indexes cost one mask test. No allocation: the event batch
+is staged in `Scratch`, or held inline in the `Replace` frame when a replacement
+choice suspends it ([D2](../hld/00-decisions.md), [D7](../hld/00-decisions.md)).
 
 ## Rule map
 
@@ -95,8 +96,8 @@ record is a fixed slot in the store's pending area.
 | 120.3f | Lifelink: controller gains that much life | results stage, `GainLife` | `event` | follows |
 | 120.3g | Toxic on combat damage to a player: poison equal to total toxic | results stage, `AddCounters` poison | `event` | follows |
 | 120.3h | Battle: defense counters removed | results stage, `RemoveCounters` defense | `event` | follows |
-| 120.4 | The four-part sequence | `gx-core::exec` `DEAL_DAMAGE` stage order | `op` | follows |
-| 120.4a | Excess-damage redirection modifies the event first | `DEAL_DAMAGE` redirect stage | `op` | follows |
+| 120.4 | The four-part sequence | `gx-core::exec` `DEAL_DAMAGE` part order | `op` | follows |
+| 120.4a | Excess-damage redirection modifies the event first | `DEAL_DAMAGE` redirect part | `op` | follows |
 | 120.4b | Replacement and prevention apply; damage triggers see the result | `gx-core::replace` with `gx-view::repl_index` | `index` | follows |
 | 120.4c | Results are processed, with their own replacements | `gx-core::replace` per result event | `index` | follows |
 | 120.4d | The damage event occurs | `gx-state::event` `DamageDealt` | `event` | follows |
@@ -104,8 +105,8 @@ record is a fixed slot in the store's pending area.
 | 120.6 | Marked damage lasts until cleanup; lethal damage defined | `gx-state::store` `DAMAGE` facet; cleared by `control::step` cleanup | `event` | follows |
 | 120.7 | What counts as a source when a player chooses one | `gx-core::control::choose` source choice filter | `decision` | unknown: not traced |
 | 120.8 | Zero damage is not dealt | `DEAL_DAMAGE` after 120.4b: amount 0 emits nothing | `op` | follows |
-| 120.9 | "The damage dealt" by named sources counts only those sources | `gx-core::trigger` batch read | `index` | unknown: not traced |
-| 120.10 | Excess damage checked after all sources of a batch | `gx-core::trigger` batch read | `index` | follows |
+| 120.9 | "The damage dealt" by named sources counts only those sources | `gx-core::trigger` event batch read | `index` | unknown: not traced |
+| 120.10 | Excess damage checked after all sources of an event batch | `gx-core::trigger` event batch read | `index` | follows |
 
 ## How the reference engines do it
 
@@ -127,7 +128,7 @@ below say what was found.
 | XMage | [`PermanentImpl.doDamage`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/permanent/PermanentImpl.java#L1157), [`PlayerImpl.doDamage`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/players/PlayerImpl.java#L2399) | 120.3 results correct; simultaneity partial; others not established | Combat damage is marked first and applied later in [`applyDamage`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/permanent/PermanentImpl.java#L1298), so a batch is seen together. Infect and lifelink are checked by ability id on the source ([1241](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/permanent/PermanentImpl.java#L1241), [2443](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/players/PlayerImpl.java#L2443)). The batch exists only for combat. |
 | phase.rs | [`effects/deal_damage.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/effects/deal_damage.rs#L28), [`combat_damage.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/combat_damage.rs#L1708) | not established | Cites 23 of the 25 ids, the densest citation of any engine here; no behaviour read for this doc. |
 
-What gaussian takes from them: XMage's mark-then-apply split for a batch,
+What gaussian takes from them: XMage's mark-then-apply split for an event batch,
 extended to every multi-recipient damage effect, not only combat; and
 Forge's independent result branches, which make the planeswalker-creature
 case fall out of the structure without a special case.
@@ -139,10 +140,9 @@ case fall out of the structure without a special case.
 | Lifelink and infect source hits a player: poison, no life loss, controller gains life | 120.3b, 120.3f |
 | Animated planeswalker takes 3: three loyalty counters removed and 3 damage marked | 120.3c, 120.3e |
 | Prevent all damage from a source with lifelink: no life gained, no damage trigger | 120.4b, 120.8 |
-| Two attackers deal combat damage to one creature; "excess damage" trigger counts the batch total | 120.9, 120.10 |
+| Two attackers deal combat damage to one creature; "excess damage" trigger counts the event batch total | 120.9, 120.10 |
 | Damage to a noncreature artifact from an effect that names it: nothing marked | 120.1a |
 
 ## Glossary additions
 
-- **batch**: the set of damage (or other simultaneous events) dealt together, sharing one batch id in the store's pending area.
 - **results stage**: the third part of `DEAL_DAMAGE` (120.4c).

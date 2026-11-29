@@ -39,7 +39,7 @@ left (104.2a, 104.4a) or by an effect (104.2b, 104.4c, 104.6).
 
 | Facet | Read | Written |
 |---|---|---|
-| `LIFE`, `POISON`, commander damage | by the `Sba` loss checks | by their own events |
+| `LIFE`, `SEAT_COUNTERS` poison, `CMDR_DAMAGE` | by the `Sba` loss checks | by their own events |
 | seat `flags` (lost, conceded, drew from empty library, left) | by `control::game` | `SeatLeaves{reason}`; `Draw` from an empty library sets the flag events |
 | header `over`, `winner`, `draw` | by `step()` (returns at once) | `GameOver` event |
 
@@ -56,7 +56,7 @@ No allocation.
 | 100.2-100.2d | Decks: constructed, limited, Commander, supplementary | `gx-core::control::game` takes decks from the host; legality is the host's | `frame` | follows: deck supplied by host |
 | 100.3 | Coins and dice | `gx-state::rng` | `op` | follows: seeded rng |
 | 100.4-100.4d | Sideboards | `gx-prog::table` sideboard list per seat | `table` | follows |
-| 100.5-100.7 | Deck size, tournaments, casual-only cards | none | `out-of-scope` | n/a |
+| 100.5-100.7 | Deck size, tournaments, casual-only cards | `gx-prog::format` deck checks; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 101 | Group title | none | `definition` | none |
 | 101.1 | Card text overrides the rules it contradicts | `gx-compile::routine` (the card's routine replaces the rule's default step) | `compile` | unknown: general principle |
 | 101.2 | "Can't" beats "can" | `gx-core::legal` restriction checks run after permissions | `check` | follows |
@@ -73,7 +73,7 @@ No allocation.
 | 103.2-103.2a | Extra steps; sideboards set aside | `gx-core::control::game` | `frame` | follows |
 | 103.2b | Revealing a card with a deck-condition ability from outside the game | `gx-core::control::game` reveal decision | `decision` | not-impl: no reveal |
 | 103.2c | Commanders to the command zone | `gx-core::control::game` | `frame` | follows |
-| 103.2d-103.2e | Sticker sheets, conspiracies | none | `out-of-scope` | n/a |
+| 103.2d-103.2e | Sticker sheets, conspiracies | `gx-core::control::game` start: sticker sheets, face-down conspiracies; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 103.3-103.3a | Shuffle decks and supplementary decks | `gx-state::zone` `Shuffle` in the `Game` frame | `event` | follows |
 | 103.4 | Starting life 20 | `gx-core::control::game` | `frame` | follows |
 | 103.4a-103.4e | Starting life by variant | `gx-core::control::game` life table by variant | `frame` | n/a except 103.4c (follows) |
@@ -101,12 +101,12 @@ No allocation.
 | 104.3f | Win and lose at once: lose | `gx-core::control::game` resolves losses first | `frame` | unknown: not reached |
 | 104.3g-104.3i | Team, range of influence and Emperor losses | `gx-core::control::game` | `frame` | n/a |
 | 104.3j | 21 combat damage from one commander | `gx-core::control::sba` | `check` | follows |
-| 104.3k | Judge penalty | none | `out-of-scope` | n/a |
+| 104.3k | Judge penalty | `gx-core::control::game` host-issued loss: `SeatLeaves` lost; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 104.4-104.4a | Draws; all remaining lose at once | `gx-core::control::game` | `frame` | follows |
 | 104.4b | Mandatory loop with no way out is a draw | `gx-core::control::game` loop detection over journal store hashes | `check` | deviates: aborts the game |
 | 104.4c | An effect says the game is a draw | `gx-core::exec` `DRAW_GAME` op | `op` | unknown: not reached |
 | 104.4d-104.4h | Team, range of influence and Emperor draws | `gx-core::control::game` | `frame` | n/a |
-| 104.4i | Intentional draw in a tournament | none | `out-of-scope` | n/a |
+| 104.4i | Intentional draw in a tournament | `gx-core::control::game` agreed draw: `GameOver` draw; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 104.5 | Losers and draws leave the game | `gx-core::control::game` departure | `frame` | follows |
 | 104.6 | Restarting the game | `gx-core::control::game` `Restart` | `frame` | follows |
 | 105 | Group title | none | `definition` | none |

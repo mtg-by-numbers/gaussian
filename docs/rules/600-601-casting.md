@@ -3,7 +3,9 @@
 Casting is the `Cast` frame in `gx-core::control::cast`: nine resumable
 stages for 601.2a to 601.2i, each offering only options that keep a completion
 reachable (the no-dead-end rule), tested against `mana_potential` and
-`cast_cand`. The design, its data and its costs are in
+`cast_cand`. The frame opens the undo mark at 601.2a and closes it at
+`CastCommitted`; an illegal proposal rolls back to that one mark
+([D6](../hld/00-decisions.md)). The design, its data and its costs are in
 [casting, activating and resolving](../hld/05-cast-resolve.md). Terms:
 [glossary](../glossary.md).
 
@@ -30,7 +32,7 @@ reachable (the no-dead-end rule), tested against `mana_potential` and
 | 601.2b | Modes, splice, alternative and additional costs, X, hybrid and Phyrexian splits | `control::cast` stage 1 via `control::choose` | `frame` | follows |
 | 601.2c | Targets announced | `control::cast` stage 2; `gx-core::target` | `frame` | follows |
 | 601.2d | Division of an effect among targets | `control::cast` stage 3 | `frame` | partial: damage only |
-| 601.2e | Legality check; illegal returns to before the proposal | `control::cast` stage 4, undo log | `check` | follows |
+| 601.2e | Legality check; illegal returns to before the proposal | `control::cast` stage 4, roll back to the undo mark (D6) | `check` | follows |
 | 601.2f | Total cost determined and locked | `gx-core::cost` total, stage 5 | `op` | follows |
 | 601.2g | Mana abilities may be activated | `control::cast` stage 6 mana window | `decision` | partial: window gated, no manual mana |
 | 601.2h | Total cost paid, random and library parts last | `control::cast` stage 7, `PAY_COST` | `op` | partial: object choice order |
@@ -44,7 +46,7 @@ reachable (the no-dead-end rule), tested against `mana_potential` and
 | 601.3f | Casting from face-down exiled cards | `gx-view::cast_cand` with `seat_view` look permission | `view` | unknown |
 | 601.4 | Proposal options gated by earlier choices | `control::cast` stage 1 option order | `decision` | follows |
 | 601.5 | Target and division options gated by earlier choices | `control::cast` stages 2 and 3 | `decision` | partial: target-bound costs deferred |
-| 601.6 | Permission lost after the proposal: illegal | `control::cast` stage 4, undo log | `check` | follows |
+| 601.6 | Permission lost after the proposal: illegal | `control::cast` stage 4, roll back to the undo mark (D6) | `check` | follows |
 | 601.6a | Conditional flash keeps working once begun | `control::cast` frame flag `as_flash` | `frame` | follows |
 | 601.7 | An opponent makes a casting choice | `gx-core::control::choose` chooser register | `decision` | follows |
 | 601.7a | The caster picks which opponent chooses | `control::choose` | `decision` | follows |

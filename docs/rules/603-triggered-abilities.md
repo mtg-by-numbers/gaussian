@@ -1,7 +1,9 @@
 # CR 603 Handling Triggered Abilities
 
-Triggered abilities are `trig_index` entries probed by `emit` (before the write
-for look-back kinds, after it otherwise), collected in the store's pending area,
+Triggered abilities are `trig_index` entries matched by `act`'s observe phases
+([D4](../hld/00-decisions.md)): look-back kinds against the pre-batch `trig_index`
+and `chars` before the event batch is emitted, the rest after it. Matches become
+trigger records in the store's pending area,
 and put on the stack by `gx-core::control::trigger` in APNAP order when a
 player would get priority. Mechanism: [triggered abilities](../hld/08-triggers.md);
 the idle point that places them: [state-based actions](../hld/09-sba.md).
@@ -18,12 +20,12 @@ Terms: [glossary](../glossary.md).
 | 603.2 | An ability triggers when its event or state matches | `gx-core::trigger` probe | `index` | partial: a silent per-line fire cap |
 | 603.2a | Triggers ignore casting timing | `gx-core::trigger` probe has no timing gate | `index` | follows |
 | 603.2b | "At the beginning of" a step or phase | `gx-view::trig_index` step-begin buckets | `index` | follows |
-| 603.2c | Once per occurrence; "one or more" batches fire once | `gx-core::trigger` batch flag and batch id | `index` | follows |
+| 603.2c | Once per occurrence; "one or more" event batches fire once | `gx-core::trigger` event-batch flag and event-batch id | `index` | follows |
 | 603.2d | An ability that triggers additional times | `gx-core::trigger` repeat count from `ce` | `index` | follows |
 | 603.2e | "Becomes" triggers fire only on the change | `gx-state::event` status-change events only on a real change | `event` | follows |
 | 603.2f | Hidden objects do not trigger unless revealed | `gx-core::trigger` probe skips entries whose source was never public | `check` | unknown: no gate found |
 | 603.2g | Prevented or replaced events do not trigger | `gx-core::trigger` probes run on written events only | `index` | follows |
-| 603.2h | "Do this only once each turn" | `gx-view::trig_index` `last_turn` stamp | `index` | partial: reserved at queue |
+| 603.2h | "Do this only once each turn" | `gx-core::trigger` `last_turn` stamp, kept in the store ([D1](../hld/00-decisions.md)) | `index` | partial: reserved at queue |
 | 603.3 | Put on the stack the next time a player would get priority | `gx-core::control::trigger` | `frame` | follows |
 | 603.3a | Controller is the source's controller when it triggered | `gx-core::trigger` pending controller | `index` | partial: post-change controller |
 | 603.3b | APNAP placement, each player orders their own | `gx-core::control::trigger` with the `TriggerOrder` frame | `frame` | partial: no SBA recheck between rounds |
@@ -32,7 +34,7 @@ Terms: [glossary](../glossary.md).
 | 603.4 | Intervening "if": checked at trigger and at resolution | `gx-core::trigger` condition at probe; `control::resolve` recheck | `check` | follows |
 | 603.5 | Optional effects: the choice is made at resolution | `gx-core::control::resolve` may choice | `decision` | follows |
 | 603.6 | Zone-change triggers | `gx-view::trig_index` zone-move buckets by destination | `index` | follows |
-| 603.6a | Enters-the-battlefield triggers | `gx-view::trig_index` to-battlefield bucket, after write | `index` | partial: batch entries timing |
+| 603.6a | Enters-the-battlefield triggers | `gx-view::trig_index` to-battlefield bucket, after write | `index` | partial: event batch entries timing |
 | 603.6b | Characteristic effects apply as it enters | `gx-view::chars` refreshed before the after-write probe | `view` | follows |
 | 603.6c | Leaves-the-battlefield triggers | `gx-view::trig_index` look-back flag | `index` | follows |
 | 603.6d | "Enters with" and "as enters" are static, not triggers | `gx-compile::keyword` to replacement entries | `compile` | follows |
@@ -46,7 +48,7 @@ Terms: [glossary](../glossary.md).
 | 603.7f | Created by a static's replacement: controller of the static | `gx-core::replace` `DELAY` inside a replacement routine | `op` | unknown: not verified |
 | 603.7g | Created by a static allowing an action: that player | `gx-core::exec` `DELAY` with the acting seat | `op` | unknown: not audited |
 | 603.7h | Delayed trigger on the creating ability resolving | `gx-view::trig_index` resolve bucket with the ability's ObjRef | `index` | unknown: not traced |
-| 603.8 | State triggers: once, not again while on the stack | `gx-view::trig_index` state bucket, `on_stack` flag | `index` | follows |
+| 603.8 | State triggers: once, not again while on the stack | `gx-view::trig_index` state bucket; `on_stack` flag kept in the store ([D1](../hld/00-decisions.md)) | `index` | follows |
 | 603.9 | Triggers on a player losing the game | `gx-view::trig_index` player-loses bucket | `index` | follows |
 | 603.10 | Normally the state after the event is checked | `gx-core::trigger` after-write probe | `index` | follows |
 | 603.10a | Leaving, sacrifice and similar triggers look back | `gx-core::trigger` look-back probe with LKI | `index` | partial: some modes only |
@@ -56,7 +58,7 @@ Terms: [glossary](../glossary.md).
 | 603.10e | Spell-countered triggers look back | `gx-core::trigger` look-back probe | `index` | not-impl: no countered mode |
 | 603.10f | Player-loses triggers look back | `gx-core::trigger` look-back probe | `index` | follows |
 | 603.10g | Planeswalking-away triggers look back | `gx-core::trigger` look-back probe | `index` | follows |
-| 603.11 | A static ability linked to triggered abilities | `gx-compile::routine` link id shared by the pair | `compile` | unknown: not audited |
+| 603.11 | A static ability linked to triggered abilities | `gx-compile::routine` linked-ability id shared by the pair | `compile` | unknown: not audited |
 | 603.12 | Reflexive triggered abilities | `gx-core::exec` `REFLEX` op appends to the pending area | `op` | partial: granted bodies inline |
 | 603.12a | A reflexive trigger fires once per resolution | `gx-core::exec` `REFLEX` op guarded per resolution | `op` | unknown: not traced |
 
@@ -93,5 +95,5 @@ xychart-beta
 
 ## Glossary additions
 
-- **`DELAY` op**, **`REFLEX` op**: the routine ops that create a delayed entry
+- **`DELAY` op**, **`REFLEX` op**: the routine ops that create a delayed record
   (CR 603.7) and append a reflexive trigger (CR 603.12).

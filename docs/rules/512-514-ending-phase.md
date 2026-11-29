@@ -1,7 +1,7 @@
 # CR 512 to 514 Ending Phase, End Step and Cleanup Step
 
 The end step is an ordinary `Step` frame with priority. The cleanup step is a
-`Step` frame with no priority stage: discard to hand size, then one batch that
+`Step` frame with no priority stage: discard to hand size, then one event batch that
 clears damage and ends "until end of turn" and "this turn" effects, then a
 check that gives priority and repeats cleanup only when state-based actions or
 triggers appeared (CR 514.3a). Mechanism:
@@ -29,8 +29,8 @@ when all pass with an empty stack another cleanup step follows (514.3a).
 
 | Facet | Read | Written |
 |---|---|---|
-| hand size limit in `chars` player row, `ZONE` of hand | yes | `ZoneMove` cause Discard |
-| `DAMAGE`, `DEATHTOUCHED` | yes | `ClearDamage` (one batch, phased-out permanents included) |
+| hand size limit in the seat record, `ZONE` of hand | yes | `ZoneMove` cause Discard |
+| `DAMAGE`, `DEATHTOUCHED` | yes | `ClearDamage` (one event batch, phased-out permanents included) |
 | `CE` durations "until end of turn", "this turn" | yes | `CeEnd` |
 | `sba_cand`, `PENDING` | yes, 514.3a test | no |
 
@@ -49,7 +49,7 @@ permanent, a `ce` expiry probe by duration. No allocation.
 | 513.2 | An end-step trigger on a permanent entering during the end step waits for the next turn | `gx-core::trigger` probe only on `StepBegin` | `index` | follows |
 | 514 | Group title | none | `definition` | none |
 | 514.1 | Discard down to maximum hand size | `gx-core::control::step` cleanup Discard stage, `Choose` for the discarding seat | `frame` | follows |
-| 514.2 | Damage removed and end-of-turn effects end, simultaneously | `gx-core::control::step` cleanup: one batch of `ClearDamage` and `CeEnd` | `frame` | follows |
+| 514.2 | Damage removed and end-of-turn effects end, simultaneously | `gx-core::control::step` cleanup: one event batch of `ClearDamage` and `CeEnd` | `frame` | follows |
 | 514.3 | Normally no priority in cleanup | `gx-core::control::step` cleanup has no Priority stage by default | `frame` | follows |
 | 514.3a | SBAs or triggers in cleanup: priority, then another cleanup | `gx-core::control::step` cleanup Check stage, repeat count register | `frame` | follows |
 

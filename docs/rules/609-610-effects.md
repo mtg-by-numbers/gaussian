@@ -15,23 +15,27 @@ return fails if the object became a new object. Mechanisms:
 ```mermaid
 sequenceDiagram
   participant R as Resolve frame
-  participant X as exec
+  participant A as act
   participant S as store
-  participant T as gx-core::trigger
-  R->>X: op EXILE_UNTIL target, event kind LeavesBattlefield of source
-  X->>S: emit ZoneMove(battlefield to exile), returns new ObjRef
-  X->>T: delayed trigger: on source leaving, return that ObjRef
-  Note over T: if the source left before the op ran (610.3a), the return fires at once
-  T->>S: later: ZoneMove(exile to battlefield) under owner (610.3c)
+  participant T as trigger
+  R->>A: EXILE_UNTIL op
+  A->>S: ZoneMove to exile
+  A->>S: DelayedAdd record
+  S->>T: source leaves
+  T->>S: ZoneMove back
 ```
+
+The delayed record waits for the source's `ZoneMove` off the battlefield and holds
+the exiled card's new ObjRef. If the source left before the op ran (610.3a) the
+return happens at once; the card returns under its owner's control (610.3c).
 
 | Facet | Read | Written |
 |---|---|---|
-| `PENDING` delayed triggers | `trig_index` | `DelayedAdd` |
-| `ZONE`, `PHASED` | the ops | `ZoneMove`, `PhaseOut`, `PhaseIn` |
+| `DELAYED` delayed records | `trig_index` | `DelayedAdd`, `DelayedEnd` |
+| `ZONE`, `PHASING` | the ops | `ZoneMove`, `PhaseOut`, `PhaseIn` |
 
 Cost per transition: one delayed-trigger record (16 bytes) per "until"
-effect; returns batch into one zone-move batch (610.3d). No allocation.
+effect; returns that happen together are one zone-move event batch (610.3d). No allocation.
 
 ## Rule map
 
@@ -57,19 +61,19 @@ effect; returns batch into one zone-move batch (610.3d). No allocation.
 | 610.3a | The event already happened (spell or activated ability): no change | `gx-core::exec` op checks the event before moving | `op` | follows |
 | 610.3b | The event already happened (triggered ability): return at once | `gx-core::exec` op moves, then returns at once | `op` | follows |
 | 610.3c | Returns under its owner's control | delayed return `ZoneMove` controller = owner | `event` | unknown: returns under owner |
-| 610.3d | Several returns after simultaneous events happen together | one zone-move batch | `event` | partial: moves ordered within the batch |
+| 610.3d | Several returns after simultaneous events happen together | one zone-move event batch | `event` | partial: moves ordered within the event batch |
 | 610.4 | Phase out "until" an event | `gx-core::trigger` delayed phase-in | `index` | unknown |
-| 610.4a | Not phased in by the untap step | `PHASED` until-flag (`PhaseOut`, `PhaseIn`) read by `control::step` untap | `check` | unknown |
+| 610.4a | Not phased in by the untap step | `PHASING` until-flag (`PhaseOut`, `PhaseIn`) read by `control::step` untap | `check` | unknown |
 | 610.4b | Event already happened (spell or activated ability) | op checks the event first | `op` | unknown |
 | 610.4c | Event already happened (triggered ability) | op phases out, then in at once | `op` | unknown |
-| 610.4d | Several phase-ins together | one batch | `event` | unknown |
+| 610.4d | Several phase-ins together | one event batch | `event` | unknown |
 | 610.5 | Statics granting abilities to spells as cast | `control::cast` stage 8 "as cast" effects | `frame` | unknown |
 
 ## How the reference engines do it
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | coverage rows for 609 and 610 | 609: 4 follows, 6 unknown; 610: 3 follows, 1 partial, 8 unknown | 610.3d: one batch for triggers, but the moves are ordered, so a returning Aura can choose a creature returning with it. |
+| gorge | coverage rows for 609 and 610 | 609: 4 follows, 6 unknown; 610: 3 follows, 1 partial, 8 unknown | 610.3d: one event batch for triggers, but the moves are ordered, so a returning Aura can choose a creature returning with it. |
 | Forge | none | not established | 0 citations. |
 | XMage | none | not established | 2 citations of 609, 0 of 610. |
 | phase.rs | none | not established | 8 citations of 609, 3 of 610. |

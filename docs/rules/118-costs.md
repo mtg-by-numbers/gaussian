@@ -13,17 +13,22 @@ same op inside a `Resolve` frame. Mechanism:
 
 ```mermaid
 flowchart TB
-  B{alternative cost chosen?} -- yes --> A[base = that alternative 118.9]
-  B -- no --> M[base = mana cost; none means unpayable 118.6]
-  A --> ADD[+ additional costs 118.8]
-  M --> ADD
-  ADD --> INC[+ cost increases]
-  INC --> RED[- reductions in 118.7a to 118.7g order]
+  B{alternative cost chosen?} -- yes --> A[alternative is base]
+  B -- no --> M[mana cost is base]
+  A & M --> ADD[add additional costs]
+  ADD --> INC[add increases]
+  INC --> RED[apply reductions]
   RED --> U{unpayable flag set?}
-  U -- yes --> N[cast_cand verdict no, 118.6a]
-  U -- no --> L[locked total in the cost plan 601.2f]
-  L --> P[PAY_COST per part: 118.3 resources checked first]
+  U -- yes --> N[not castable]
+  U -- no --> L[lock the total]
+  L --> P[PAY_COST per part]
 ```
+
+An alternative cost replaces the base (118.9); with none, a card with no mana cost
+is unpayable (118.6). Additional costs (118.8) and increases add to the base, and
+reductions apply in 118.7a to 118.7g order. An unpayable flag makes the `cast_cand`
+verdict no (118.6a); otherwise the total locks in the cost plan (601.2f) and
+`PAY_COST` pays each part, checking resources first (118.3).
 
 | Facet | Read | Written |
 |---|---|---|
@@ -69,7 +74,7 @@ reduction touches the 8-byte pip vector only. No allocation.
 | 118.9c | Alternative costs do not change the mana cost | `gx-view::chars` | `view` | follows |
 | 118.9d | Additional costs, increases and reductions apply on top of an alternative | `gx-core::cost` total order | `op` | follows |
 | 118.10 | One payment pays one cost | `gx-core::cost` each part consumes its own units and objects | `check` | unknown: not reached |
-| 118.11 | A modified payment still counts as paid | `gx-core::cost` part marks paid after replacement | `index` | unknown: not reached |
+| 118.11 | A modified payment still counts as paid | `gx-core::cost` records the part as paid after replacement | `index` | unknown: not reached |
 | 118.12 | "If you do" and "unless" costs at resolution | `gx-core::exec` `PAY_COST` inside `Resolve` | `op` | unknown: not reached |
 | 118.12a | "Unless a player pays" | `gx-core::control::choose` payer decision, then `PAY_COST` | `decision` | follows |
 | 118.12b | Search, then act on the found cards, as a cost-like choice | `gx-core::exec` search op with optional follow-up | `op` | unknown: not reached |

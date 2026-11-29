@@ -16,16 +16,19 @@ flowchart LR
   subgraph plan[turn plan]
     u[Untap] --> up[Upkeep] --> dr[Draw] --> m1[Main 1] --> cb[Combat steps] --> m2[Main 2] --> en[End] --> cl[Cleanup]
   end
-  ins[AddStep, AddPhase<br/>inserted after or before an entry] -.-> plan
-  xt[AddTurn: extra-turn queue,<br/>newest first 500.7] -.-> next[next Turn]
+  ins[AddStep inserts entries] -.-> plan
+  xt[AddTurn queue] -.-> next[next Turn]
   cl --> next
 ```
 
+`AddStep` inserts a step or phase before or after a plan entry, and `AddTurn`
+queues extra turns, newest first (500.7).
+
 ```mermaid
 flowchart TB
-  B["StepBegin"] --> E1["end effects<br/>lasting until now"]
+  B["StepBegin"] --> E1["end expired effects"]
   E1 --> TB{"which step?"}
-  TB -->|untap| T1["phasing, day and night,<br/>untap"]
+  TB -->|untap| T1["phase, day, untap"]
   TB -->|draw| T2["active player draws"]
   TB -->|"precombat main"| T3["Saga lore counters"]
   TB -->|other| TR
@@ -47,7 +50,7 @@ ends effects that last until end of step (500.5).
 | `TURN`, `TURN_PLAN` | yes | `StepBegin`, `StepEnd`, `TurnBegin`, `AddTurn`, `AddStep`, `SkipNext` |
 | `CE` duration records | yes, by duration kind | `CeEnd` |
 | `POOL` | no | `EmptyPool` |
-| `TAPPED`, `PHASED`, `DESIGNATION` (day, night) | yes | untap step events |
+| `TAPPED`, `PHASING`, `DESIGNATION` (day, night) | yes | untap step events |
 
 Cost per step change: two events, an expiry probe of `ce` indexed by duration
 kind, one `trig_index` probe for the step's beginning. No allocation.
@@ -77,8 +80,8 @@ kind, one `trig_index` probe for the step's beginning. No allocation.
 | 502 | Group title | none | `definition` | none |
 | 502.1 | Phasing happens first | `gx-core::control::step` untap TurnBased: `PhaseOut`, `PhaseIn` | `frame` | follows |
 | 502.2 | Day becomes night or night day | `gx-core::control::step` untap: reads the previous turn's cast `TALLY`, `Designate` | `frame` | follows |
-| 502.2a | Shared team turns day and night | none: shared team turns are not supported | `out-of-scope` | n/a |
-| 502.3 | The active player untaps their permanents, simultaneously | `gx-core::control::step` untap: one `Untap` batch, choice when restrictions apply | `frame` | follows |
+| 502.2a | Shared team turns day and night | `gx-core::control::step` team day and night check; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
+| 502.3 | The active player untaps their permanents, simultaneously | `gx-core::control::step` untap: one `Untap` event batch, choice when restrictions apply | `frame` | follows |
 | 502.4 | No priority in the untap step; triggers wait for upkeep | `gx-core::control::step` untap has no Priority stage | `frame` | follows |
 | 503 | Group title | none | `definition` | none |
 | 503.1 | Upkeep: no turn-based actions; active player gets priority | `gx-core::control::step` | `frame` | follows |
@@ -92,9 +95,9 @@ kind, one `trig_index` probe for the step's beginning. No allocation.
 | 505.1a | Only the first main phase is precombat | `gx-core::control::turn` main-phase count in `TURN` | `frame` | follows |
 | 505.1b | "First main phase" and similar count this turn's main phases | `gx-core::control::turn` main-phase count in `TURN` | `frame` | unknown: not reached |
 | 505.2 | A main phase ends when all pass with an empty stack | `gx-core::control::priority` | `frame` | follows |
-| 505.3 | Archenemy scheme set in motion | none: Archenemy is not supported | `out-of-scope` | n/a |
+| 505.3 | Archenemy scheme set in motion | `gx-core::control::step` precombat main: scheme set in motion; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 505.4 | Saga lore counter in the precombat main phase | `gx-core::control::step` precombat main TurnBased: `AddCounters` lore | `frame` | follows |
-| 505.5 | Attractions roll to visit | none: Attractions are not supported | `out-of-scope` | not-impl |
+| 505.5 | Attractions roll to visit | `gx-core::control::step` precombat main: attraction roll, `ROLL` op; plan: [15](../hld/15-everything-in.md) | `deferred` | not-impl |
 | 505.6 | Then the active player gets priority | `gx-core::control::step` | `frame` | follows |
 | 505.6a | Main phase is when sorcery-speed spells are cast | `gx-view::cast_cand` timing column | `view` | follows |
 | 505.6b | Land play in either main phase | `gx-core::legal` land row (116.2a) | `decision` | follows |

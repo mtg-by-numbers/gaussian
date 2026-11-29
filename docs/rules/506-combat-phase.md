@@ -12,20 +12,25 @@ event that causes it. Design: [combat](../hld/10-combat.md); step frames:
 ```mermaid
 flowchart LR
   ZM[ZoneMove] --> R
-  CC[ChangeControl or protector change] --> R
+  CC[ControlChange] --> R
   PO[PhaseOut] --> R
-  RG[Regenerate] --> R
-  FX["effect: remove from combat"] --> R
-  TL["derive: attacked planeswalker or battle<br/>lost its type; combatant stopped being a creature"] --> R
-  R["RemoveFromCombat obj"] --> A[clear combat_ix, drop BlockPairs]
+  RG[regenerate] --> R
+  FX[remove-from-combat effect] --> R
+  TL[derive: type lost] --> R
+  R[RemoveFromCombat] --> A[clear combatant row]
   A --> B{was it attacked?}
-  B -- yes --> C["its attackers: target = none (506.4c)"]
-  R --> D["blocked flags unchanged (509.1h)"]
+  B -- yes --> C[attackers lose target]
+  R --> D[blocked flags unchanged]
 ```
+
+A type loss is an attacked planeswalker or battle that lost its type, or a
+combatant that stopped being a creature; a protector change also removes a battle.
+Clearing the row drops its block pairs; its attackers keep attacking with no
+target (506.4c), and blocked flags stay (509.1h).
 
 | Facet | Read | Written |
 |---|---|---|
-| `COMBAT` | yes | `RemoveFromCombat`, `DeclareAttackers`, `DeclareBlockers`, `EndCombat` |
+| `COMBAT` | yes | `RemoveFromCombat`, `DeclareAttacker`, `DeclareBlocker`, `StepEnd` (end of combat) |
 | `CHARS_TYPES` of combatants | yes, at `derive` | no |
 | `CONTROLLER`, `ZONE` | yes | by the causing event |
 
@@ -45,17 +50,17 @@ allocation.
 | 506.3a | Noncreature put onto the battlefield attacking or blocking is never a combatant | `gx-state::zone` enter-attacking path: no combatant row | `check` | follows |
 | 506.3b | Entering attacking under a non-attacking player: not attacking | `gx-state::zone` enter-attacking path | `check` | partial: non-active controller's enters-attacking not rejected |
 | 506.3c | Entering attacking a gone player or permanent: not attacking | `gx-state::zone` enter-attacking path, target resolve | `check` | follows |
-| 506.3d | Entering attacking after declare attackers: unblocked | `gx-state::event` `EnterAttacking` sets `forced_unblocked` | `event` | follows |
+| 506.3d | Entering attacking after declare attackers: unblocked | `gx-state::event` `DeclareAttacker` with the entered flag sets `forced_unblocked` | `event` | follows |
 | 506.3e | Entering blocking an attacker not attacking that player: not blocking | `gx-state::zone` enter-blocking path | `check` | follows |
-| 506.3f-506.3g | A battle never becomes an attacking or blocking creature | `gx-state::zone` enter paths and `gx-core::control::combat` `BecomeCombatant` guard | `check` | not-impl: SILENT but unreachable: no printed creature battle; a battle becomes... |
-| 506.4 | Removal from combat: leaves, control or protector change, phase out, effect, type loss, regenerate | `gx-state::event` `RemoveFromCombat`, emitted inside `ZoneMove`, `ChangeControl`, `PhaseOut`, `Regenerate` | `event` | partial: attacked planeswalker stays attacked after control change or type loss |
+| 506.3f-506.3g | A battle never becomes an attacking or blocking creature | `gx-state::zone` enter paths and `gx-core::control::combat` combatant guard | `check` | not-impl: SILENT but unreachable: no printed creature battle; a battle becomes... |
+| 506.4 | Removal from combat: leaves, control or protector change, phase out, effect, type loss, regenerate | `gx-state::event` `RemoveFromCombat`, emitted in the event batch of a `ZoneMove`, `ControlChange`, `PhaseOut` or regeneration | `event` | partial: attacked planeswalker stays attacked after control change or type loss |
 | 506.4a | Restrictions read only at declaration; later effects do not remove | solver runs only in declaration frames | `check` | follows |
 | 506.4b | Tapping or untapping a combatant changes nothing | `Tap` write-set excludes `COMBAT` | `event` | follows |
 | 506.4c | Attacker of a removed planeswalker or battle stays attacking nothing | `RemoveFromCombat` sets attackers' `target` to none | `event` | follows |
 | 506.4d-506.4e | Blocker-planeswalker and planeswalker-battle double roles leave only when both roles end | `derive` type refresh on combatant rows, then `RemoveFromCombat` | `view` | partial: blocker half via noncreature scan; attacked type loss not modelled |
 | 506.5 | Attacks alone, is attacking alone, blocks alone | `gx-ir::filter` predicates over `COMBAT` | `filter` | follows |
 | 506.6 | Attacks a player alone | `gx-ir::filter` predicates over `COMBAT` | `filter` | follows |
-| 506.7 | Had to attack: requirement active at declaration | `Combatant.had_to_attack`, set by `DeclareAttackers` | `event` | follows |
+| 506.7 | Had to attack: requirement active at declaration | `Combatant.had_to_attack`, set by `DeclareAttacker` | `event` | follows |
 | 506.8 | Cast or activate only before or after a combat point | `gx-core::legal` timing check over `CombatHeader.flags` | `check` | follows |
 | 506.8a-506.8b | Before or after attackers or blockers are declared means the turn-based action | `legal` timing check reads the step, not the declaration count | `check` | follows |
 | 506.8c-506.8d | Several combat phases: "during combat" any; otherwise the first | `legal` timing check reads `CombatHeader.phase_ix` | `check` | follows |

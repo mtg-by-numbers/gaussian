@@ -2,7 +2,7 @@
 
 A mana ability is an `Activate` frame with the `no_stack` flag: it pays its
 cost and runs its routine inside the frame, with no priority and no `Resolve`
-frame (605.3b). Compile marks an ability as a mana ability from the IR (no
+frame (605.3b). Compile flags an ability as a mana ability from the IR (no
 target, could add mana, not a loyalty ability), so the test is never made at
 run time. Loyalty abilities are activated abilities whose cost part is an
 `AddCounters` or `RemoveCounters` of loyalty, with a once-per-turn filter on
@@ -14,14 +14,20 @@ run time. Loyalty abilities are activated abilities whose cost part is an
 
 ```mermaid
 flowchart TB
-  W{where?} -- priority, Cast stage 6,<br/>PAY_COST in Resolve --> A[Activate frame no_stack]
+  W{where activated?} --> A[Activate, no stack]
   A --> C[pay cost parts]
-  C --> R[run routine: AddMana...]
-  R --> B[back to the caller frame, same decision refreshed]
-  T[Tap for mana event] --> TI[trig_index: triggered mana ability 605.1b?]
-  TI -- yes --> R2[run at once, no stack 605.4a]
-  TI -- no --> Q[normal trigger queue]
+  C --> R[run routine]
+  R --> B[caller frame resumes]
+  T[Tap event] --> TI{triggered mana ability?}
+  TI -- yes --> R2[run at once]
+  TI -- no --> Q[normal pending trigger]
 ```
+
+A mana ability is activated with priority, in `Cast` stage 6, or by `PAY_COST`
+during `Resolve`; its routine (`AddMana` and the rest) runs with no stack, and the
+caller frame resumes with the same decision refreshed. A `Tap` for mana that matches
+a triggered mana ability in `trig_index` (605.1b) runs it at once, with no stack
+(605.4a).
 
 | Facet | Read | Written |
 |---|---|---|

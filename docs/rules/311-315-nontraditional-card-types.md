@@ -14,17 +14,24 @@ types beyond the type table. Mechanisms:
 
 ```mermaid
 stateDiagram-v2
-  [*] --> OutsideOrDeck: game start (planar or scheme deck, vanguard, conspiracies)
-  OutsideOrDeck --> FaceUpCommand: planeswalk, set in motion, start of game
-  FaceUpCommand --> FaceUpCommand: static and triggered abilities function (zone mask command)
-  FaceUpCommand --> FaceDown: planeswalk away, scheme abandoned, phenomenon resolves
-  FaceDown --> OutsideOrDeck: new object (311.6, 312.6), bottom of its deck
-  FaceUpCommand --> [*]: vanguard and conspiracy stay all game
+  [*] --> OutsideOrDeck: game start
+  OutsideOrDeck --> FaceUpCommand: put face up
+  FaceUpCommand --> FaceUpCommand: abilities function
+  FaceUpCommand --> FaceDown: leaves play
+  FaceDown --> OutsideOrDeck: new object
+  FaceUpCommand --> [*]: stays all game
 ```
+
+Planar and scheme decks, vanguards and conspiracies start outside the game or in
+their deck; a planeswalk, a scheme set in motion or the start of the game puts a
+card face up in the command zone, where its static and triggered abilities work
+through the command zone mask. Planeswalking away, an abandoned scheme or a resolved
+phenomenon turns it face down, and it returns to the bottom of its deck as a new
+object (311.6, 312.6); a vanguard or a conspiracy stays all game.
 
 | Facet | Read | Written |
 |---|---|---|
-| `ZONE`, `STATUS` face-down of command-zone objects | zone masks, the planar controller rule | variant ops (planeswalk, set in motion) |
+| `ZONE`, `FACE_DOWN` of command-zone objects | zone masks, the planar controller rule | variant ops (planeswalk, set in motion) |
 | header planar controller seat | controller of face-up planes and phenomena | turn start (the active player) and leaving players |
 
 Cost per transition: none unless a variant is on; then one command-zone scan
@@ -41,13 +48,13 @@ per turn start. No allocation: planar and scheme decks are ordinary zones.
 | 311.4 | Plane abilities function while face up in the command zone | `gx-compile::layout` zone mask command and face up | `compile` | partial: engine-only planar decks |
 | 311.5 | The planar controller controls face-up planes | `gx-core::control::game` planar controller seat | `frame` | partial: no planar-controller concept |
 | 311.6 | A plane turned face down is a new object | `gx-state::zone` incarnation bump | `event` | partial: engine-only planar decks |
-| 311.7 | Chaos abilities trigger when chaos ensues | `gx-core::trigger` on `ChaosEnsues` | `index` | partial: engine-only planar decks |
+| 311.7 | Chaos abilities trigger when chaos ensues | `gx-core::trigger` on `Chance` with the chaos face, or a chaos `Tally` an effect writes | `index` | partial: engine-only planar decks |
 | 312 | Group title | none | `definition` | none |
 | 312.1 | Phenomenon is a Planechase card type | `gx-prog::table` card type | `table` | not-impl |
 | 312.2 | Phenomena stay in the command zone; not permanents | `gx-view::cast_cand` exclusion | `check` | not-impl |
 | 312.3 | No subtypes | `gx-prog::table` | `table` | not-impl |
 | 312.4 | The planar controller controls face-up phenomena | `gx-core::control::game` planar controller seat | `frame` | not-impl |
-| 312.5 | "When you encounter" triggers | `gx-core::trigger` on `PhenomenonEncountered` | `index` | not-impl |
+| 312.5 | "When you encounter" triggers | `gx-core::trigger` on `TurnFaceUp` of the phenomenon | `index` | not-impl |
 | 312.6 | A phenomenon turned face down is a new object | `gx-state::zone` incarnation bump | `event` | not-impl |
 | 312.7 | A face-up phenomenon with no pending trigger: planeswalk away (a state-based action) | `gx-core::control::sba` (704.6f) | `check` | not-impl |
 | 313 | Group title | none | `definition` | none |
@@ -55,7 +62,7 @@ per turn start. No allocation: planar and scheme decks are ordinary zones.
 | 313.2 | Vanguards stay in the command zone; not permanents | `gx-view::cast_cand` exclusion; `gx-core::exec` move op refuses | `check` | n/a |
 | 313.3 | No subtypes | `gx-prog::table` | `table` | n/a |
 | 313.4 | Vanguard abilities function in the command zone | `gx-compile::layout` zone mask command | `compile` | n/a |
-| 313.5 | Owner and controller of a vanguard | `gx-core::control::game` sets `OWNER`, `CONTROLLER` at start | `frame` | n/a |
+| 313.5 | Owner and controller of a vanguard | `gx-core::control::game` sets the owner in `CHARS_BASE` and `CONTROLLER` at start | `frame` | n/a |
 | 313.6 | Hand modifier changes starting and maximum hand size | `gx-core::control::game` start of game; cleanup hand size | `frame` | n/a |
 | 313.7 | Life modifier changes starting life | `gx-core::control::game` start of game | `frame` | n/a |
 | 314 | Group title | none | `definition` | none |
@@ -67,7 +74,7 @@ per turn start. No allocation: planar and scheme decks are ordinary zones.
 | 314.6 | A face-up non-ongoing scheme with nothing pending goes to the bottom (a state-based action) | `gx-core::control::sba` (704.6e) | `check` | n/a |
 | 314.7 | "This scheme" means the command-zone source | `gx-front::ogram` self reference | `front` | n/a |
 | 315 | Group title | none | `definition` | none |
-| 315.1 | Conspiracies are for limited play only | none: deck and draft rules outside the engine | `out-of-scope` | n/a |
+| 315.1 | Conspiracies are for limited play only | `gx-prog::format` limited deck checks; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 315.2 | Put conspiracies into the command zone at the start of the game | `gx-core::control::game` start-of-game choice | `decision` | n/a |
 | 315.3 | Conspiracies stay in the command zone; not permanents | `gx-view::cast_cand` exclusion; `gx-core::exec` move op refuses | `check` | n/a |
 | 315.4 | No subtypes | `gx-prog::table` | `table` | n/a |

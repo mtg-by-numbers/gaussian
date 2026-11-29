@@ -1,12 +1,12 @@
 # CR 122 to 123 Counters, stickers
 
 Counters live in the slot: three inline 32-bit cells (kind 8 bits, count 24 bits)
-and a spill index into the store's counter pool for a fourth kind and beyond; a
+and a spill index into the store's counter spill pool for a fourth kind and beyond; a
 player's counters live in its seat record. Every change is an `AddCounters` or
 `RemoveCounters` event with write-set `COUNTERS`, so `chars` (layer 7c and keyword
 counters), `sba_cand` (122.3, 704.5q) and `repl_index` (shield, stun, finality)
 refresh only for the slot written. A zone move resets the cells (CR 122.2).
-Stickers (CR 123) are out of scope. Mechanisms:
+Stickers (CR 123) are `deferred` to the store's reserved sticker pool ([15](../hld/15-everything-in.md)). Mechanisms:
 [store, identity and zones](../hld/01-store-identity-zones.md), [layers](../hld/06-layers.md),
 [replacement](../hld/07-replacement.md), [state-based actions](../hld/09-sba.md).
 Terms: [glossary](../glossary.md).
@@ -15,27 +15,30 @@ Terms: [glossary](../glossary.md).
 
 ```mermaid
 flowchart LR
-  op["ADD_COUNTERS op<br/>(obj or seat, kind, n)"] --> r{repl_index:<br/>CountersWouldBePut}
+  op[ADD_COUNTERS op] --> r[act probes repl_index]
   r --> e[emit AddCounters]
-  e --> c{"kind in an<br/>inline cell?"}
-  c -- yes --> i["cell count += n"]
+  e --> c{kind already inline?}
+  c -- yes --> i[add to count]
   c -- no --> f{free inline cell?}
   f -- yes --> i2[claim cell]
-  f -- no --> s[link a counter-pool cell<br/>from counter_spill]
-  i & i2 & s --> d[dirty COUNTERS of the slot]
-  d --> v1["chars: layer 7c P/T,<br/>keyword counters (122.1a, b)"]
-  d --> v2["sba_cand: +1/+1 and -1/-1<br/>pair, loyalty 0, defense 0"]
-  d --> v3["repl_index: shield, stun,<br/>finality (122.1c, d, h)"]
-  d --> v4["trig_index: Nth counter<br/>thresholds (122.7)"]
+  f -- no --> s[take spill cell]
+  i & i2 & s --> d[set COUNTERS dirty]
+  d --> v1[chars] & v2[sba_cand] & v3[repl_index] & v4[trig_index]
 ```
+
+The probe is keyed by `AddCounters`, so shield, stun and finality replacements
+see the proposed event first (122.1c, d, h). The dirty bit refreshes `chars`
+(layer 7c and keyword counters, 122.1a, b), `sba_cand` (the +1/+1 and -1/-1 pair,
+loyalty 0, defense 0) and `trig_index` (Nth-counter thresholds, 122.7) for that
+slot only; a seat's counters write `SEAT_COUNTERS` instead.
 
 | Facet | Read | Written |
 |---|---|---|
-| `COUNTERS` of the slot or seat | by `chars`, `sba_cand`, `repl_index`, `trig_index` entries that name a counter kind | `AddCounters`, `RemoveCounters`, `MoveCounters` |
-| counter pool free list | by `AddCounters` on spill | `AddCounters`, `RemoveCounters` |
+| `COUNTERS` of the slot or seat | by `chars`, `sba_cand`, `repl_index`, `trig_index` entries that name a counter kind | `AddCounters`, `RemoveCounters` (a move is both, in one event batch) |
+| counter spill pool free list | by `AddCounters` on spill | `AddCounters`, `RemoveCounters` |
 
 Cost per transition: one `repl_index` probe and one cell update per counter event;
-a scan of at most three cells before the spill list. No allocation: the counter pool
+a scan of at most three cells before the spill list. No allocation: the counter spill pool
 is a fixed 256-cell store region.
 
 ## Rule map
@@ -62,7 +65,7 @@ is a fixed 256-cell store region.
 | 122.7 | "When the Nth counter is put on" triggers | `gx-core::trigger` threshold match on the before and after counts | `index` | unknown: not reached |
 | 122.8 | A trigger puts a departed object's counters on another: uses LKI | `gx-core::exec` counter read from the LKI record | `op` | unknown: not reached |
 | 122.9 | An activated ability puts its source's counters on another: uses LKI | `gx-core::exec` counter read from the LKI record | `op` | unknown: not reached |
-| 123-123.9 | Stickers | none | `out-of-scope` | n/a: no sticker mechanic |
+| 123-123.9 | Stickers | `gx-state::store` the reserved sticker pool; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a: no sticker mechanic |
 
 ## How the reference engines do it
 
@@ -98,4 +101,4 @@ None of the three cites CR 123; all three treat stickers as absent.
 ## Glossary additions
 
 - **counter cell**: a 32-bit slot field holding one counter kind and its count.
-- **counter pool**: the store region of spill cells for objects with more than three counter kinds.
+- **counter spill pool**: the store region of spill cells for objects with more than three counter kinds.

@@ -2,7 +2,7 @@
 
 Continuous effects from resolution are `CeRecord`s in the store, created by
 `CeAdd` and ended by `CeEnd`; effects from statics exist only in the `ce` view.
-Text-changing effects are stage-3 entries that produce a per-object text map,
+Text-changing effects are layer-3 entries that produce a per-object text map,
 read by exec through the text slots compile marked in routines and filters.
 Mechanism: [continuous effects and layers](../hld/06-layers.md). Terms:
 [glossary](../glossary.md).
@@ -11,15 +11,20 @@ Mechanism: [continuous effects and layers](../hld/06-layers.md). Terms:
 
 ```mermaid
 flowchart LR
-  IR[IR word with a rules role:<br/>colour, basic land type,<br/>creature type, name] --> TS[gx-compile marks a text slot<br/>operand in the routine or filter]
-  E3[stage-3 entry:<br/>replace word a by b] --> TM[text map of the object:<br/>up to 4 pairs]
-  TS --> X[exec and filter mask build<br/>read the slot through the map]
+  IR[IR rules word] --> TS[compile tags slot]
+  E3[layer-3 entry] --> TM[(text map)]
+  TS --> X[exec reads slot]
   TM --> X
 ```
 
+A word with a rules role (a colour, a basic land type, a creature type, a name)
+compiles to a text-slot operand in its routine or filter. A layer-3 entry replaces
+word a by b in the object's text map, up to four pairs, and exec and the filter mask
+build read every slot through that map.
+
 | Facet | Read | Written |
 |---|---|---|
-| `CHARS_TEXT` | by every routine and filter with a text slot on that object | stage 3 of the walk |
+| `CHARS_TEXT` | by every routine and filter with a text slot on that object | layer 3 of the walk |
 | `CE` | `ce` refresh | `CeAdd`, `CeEnd` |
 
 Cost: a text map lookup only for operands marked as slots; objects with the
@@ -44,16 +49,16 @@ identity map (almost all) skip it with one byte test.
 | 611.3c | Characteristic changes apply as a permanent enters, not after | `gx-view::derive` walk before any read of the entered object | `view` | follows |
 | 611.3d | Statics that permit casting or playing and grant battlefield abilities, with their own durations | `gx-state::event` `CeAdd` for the granted part when the permitted spell is cast | `event` | unknown |
 | 612 | Group title | none | `definition` | none |
-| 612.1 | Text-changing effects change words and symbols in rules text | `gx-view::chars` text map (stage 3) | `view` | follows |
+| 612.1 | Text-changing effects change words and symbols in rules text | `gx-view::chars` text map (layer 3) | `view` | follows |
 | 612.2 | Only words used in their rules role change | `gx-compile::routine` and `gx-compile::filter` text slots | `compile` | follows: whole words; names kept |
-| 612.2a | Token-making text uses creature types as name and type | `gx-compile::routine` token routine marks both as slots | `compile` | unknown: not audited |
+| 612.2a | Token-making text uses creature types as name and type | `gx-compile::routine` token routine tags both as slots | `compile` | unknown: not audited |
 | 612.3 | Granted abilities are not text and do not change | `gx-view::chars` map applies to printed and copied text only | `view` | follows |
 | 612.4 | A token's text is the creating effect's; text changes to it work as for cards | `gx-view::chars` same walk for tokens | `view` | partial: not separately tested |
-| 612.5 | Exchanging text boxes | `gx-view::chars` stage-3 text-source swap | `view` | partial: swaps text and keywords only |
-| 612.6 | Having the full text of another object | `gx-view::chars` stage-3 text-source pointer | `view` | not-impl |
+| 612.5 | Exchanging text boxes | `gx-view::chars` layer 3 text-source swap | `view` | partial: swaps text and keywords only |
+| 612.6 | Having the full text of another object | `gx-view::chars` layer 3 text-source pointer | `view` | not-impl |
 | 612.7 | Having all names of a set of cards | `gx-view::chars` name flag "all names of" a set | `view` | not-impl |
-| 612.8 | Effects that set a name | `gx-view::chars` stage-3 name write | `view` | follows |
-| 612.9 | Name stickers add words to a name | `gx-view::chars` stage-3 name write from a sticker record | `view` | unknown: stickers |
+| 612.8 | Effects that set a name | `gx-view::chars` layer 3 name write | `view` | follows |
+| 612.9 | Name stickers add words to a name | `gx-view::chars` layer 3 name write from a sticker record | `view` | unknown: stickers |
 | 612.10 | Splice adds rules text to a spell | `gx-core::control::cast` appends the spliced routine to the spell record | `frame` | follows |
 
 ## How the reference engines do it

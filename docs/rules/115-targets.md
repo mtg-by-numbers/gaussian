@@ -13,18 +13,25 @@ incarnation moved. Mechanisms:
 
 ```mermaid
 flowchart TB
-  IR["IR: target phrase<br/>(filter, count, any target, another)"] --> TS["target slot:<br/>filter id, min, max, group, flags"]
-  TS --> CH["Cast / Activate frame:<br/>Choose decision per slot"]
-  CH --> L{"gx-core::target legal?<br/>filter test + hexproof, shroud, protection checks<br/>+ not itself (115.5) + unique in its word (115.3)"}
-  L -- yes --> ST["store: targets of the stack object<br/>as ObjRef or seat"]
-  ST --> RS["Resolve: TARGET i re-tests (608.2b);<br/>a stale ObjRef is illegal"]
-  ST --> RT["change or choose new targets (115.7):<br/>Choose frame over final sets"]
+  IR["IR target phrase"] --> TS["target slot"]
+  TS --> CH["Choose per slot"]
+  CH --> L{"target legal?"}
+  L -- yes --> ST[("STACK targets")]
+  ST --> RS["Resolve re-tests"]
+  ST --> RT["new targets chosen"]
 ```
+
+A target slot holds a filter id, min, max, group and flags, and the `Cast` or
+`Activate` frame asks one `Choose` per slot. `gx-core::target` tests the filter plus
+hexproof, shroud and protection, not itself (115.5) and unique within its word
+(115.3); targets are stored as ObjRef or seat. On resolution `TARGET` i re-tests and
+a stale ObjRef is illegal (608.2b); changing or choosing new targets (115.7) is a
+`Choose` over the final sets.
 
 | Facet | Read | Written |
 |---|---|---|
 | the slot filter's `self_reads` (types, zone, controller, abilities) | at choice and at resolution | no |
-| `TARGETS` of the stack object | by "spell that targets" filters (115.9) | at choice, at 115.7 changes |
+| `STACK` targets of the stack object | by "spell that targets" filters (115.9) | at choice, at 115.7 changes |
 
 Cost per transition: one filter test per candidate at choice time, one per
 chosen target at resolution. The target list is a fixed array in the stack
@@ -54,7 +61,7 @@ object's record (up to 16 ObjRefs; more is a counted capacity limit).
 | 115.7e | Only the final set of targets is checked | `gx-core::target` legality over the final set | `check` | partial: as 115.7 |
 | 115.7f | Divided or distributed effects keep their division when retargeted | `gx-core::control::choose` keeps the division array | `decision` | partial: as 115.7 |
 | 115.8 | Modal spells: each mode's targets; retargeting keeps the mode | `gx-core::control::choose` over the chosen modes' slots | `decision` | unknown: not reached |
-| 115.9 | Objects that check what another spell targets | `gx-compile::filter` residual atoms over `TARGETS` | `filter` | unknown: not reached |
+| 115.9 | Objects that check what another spell targets | `gx-compile::filter` residual atoms over `STACK` targets | `filter` | unknown: not reached |
 | 115.9a | "With N targets" counts every choice | residual atom `TARGET_COUNT` | `filter` | unknown: not reached |
 | 115.9b | "That targets X" checks the targets' current state | residual atom `TARGETS_ANY` with a filter on resolved ObjRefs | `filter` | unknown: not reached |
 | 115.9c | "That targets only X" checks distinct targets | residual atom `TARGETS_ONLY` | `filter` | unknown: not reached |

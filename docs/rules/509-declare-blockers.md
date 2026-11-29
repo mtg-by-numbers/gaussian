@@ -11,25 +11,32 @@ triggers: [triggered abilities](../hld/08-triggers.md). Terms:
 
 ```mermaid
 flowchart TB
-  A[defending players with attackers, APNAP order] --> B[graph: blockers to attackers they may block<br/>BlockForbid removes arcs: flying, fear, landwalk...]
+  A[defenders in APNAP order] --> B[build block graph]
   B --> C{requirements active?}
-  C -- no --> D[M = 0]
-  C -- yes --> E[min-cost flow, min-blocker branch: M]
-  D & E --> F[per blocker in slot order:<br/>Choose none, an attacker, several if capacity > 1, or finish]
-  F --> G{"option extendable?<br/>(fixed prefix still reaches M,<br/>menace and alone still satisfiable)"}
+  C -- no --> D[M is 0]
+  C -- yes --> E[min-cost flow finds M]
+  D & E --> F[next blocker, slot order]
+  F --> G{option extendable?}
   G -- yes --> H[offered]
   G -- no --> I[not offered]
-  H --> J[block costs: total, mana window, pay 509.1d-f]
-  J --> K[DeclareBlockers batch: pairs, blocked flags, unblocked list]
-  K --> L[trig_index: block, becomes blocked, unblocked triggers]
+  H --> J[pay block costs]
+  J --> K[commit event batch]
+  K -.-> L[(trig_index)]
 ```
+
+The graph joins each blocker to the attackers it may block, and `BlockForbid`
+removes arcs for flying, fear and landwalk. An option is offered only when the
+fixed prefix still reaches M and menace and alone checks stay satisfiable; each
+action chooses none, one attacker, several when capacity allows, or finishes.
+Block costs are totalled and paid in a mana window (509.1d-f), and the commit's
+`DeclareBlocker` events meet block, becomes-blocked and unblocked triggers.
 
 | Facet | Read | Written |
 |---|---|---|
 | signatures of blockers and attackers (`CHARS_*`) | yes | no |
 | `TAPPED`, `CONTROLLER` | yes | no |
 | lands each defending player controls (landwalk) | yes, once per declaration | no |
-| `COMBAT` | yes | `DeclareBlockers`, `EnterBlocking` |
+| `COMBAT` | yes | `DeclareBlocker` |
 
 Cost per transition: one option list per candidate blocker; with no
 requirement the test is a mask check plus the menace partner count. No
@@ -47,20 +54,20 @@ allocation.
 | 509.1d | Total cost to block is locked in | `gx-core::cost` total over chosen `BlockCost` checks | `op` | follows |
 | 509.1e | Mana abilities may be activated | `gx-core::mana` payment window | `frame` | follows |
 | 509.1f | Pay all costs; no partial payment | `gx-core::cost` payment, all or nothing | `op` | follows |
-| 509.1g | Chosen creatures become blocking creatures | `DeclareBlockers` event writes `BlockPair` rows | `event` | follows |
-| 509.1h | Attackers with blockers become blocked, others unblocked, until removed or changed by an effect | `DeclareBlockers` sets `Combatant.blocked`; later removal of blockers leaves it set | `event` | follows |
-| 509.1i | Block triggers trigger | `DeclareBlockers` event matched by `gx-core::trigger` with `gx-view::trig_index` | `index` | follows |
+| 509.1g | Chosen creatures become blocking creatures | `DeclareBlocker` event writes `BlockPair` rows | `event` | follows |
+| 509.1h | Attackers with blockers become blocked, others unblocked, until removed or changed by an effect | `DeclareBlocker` sets `Combatant.blocked`; later removal of blockers leaves it set | `event` | follows |
+| 509.1i | Block triggers trigger | `DeclareBlocker` event matched by `gx-core::trigger` with `gx-view::trig_index` | `index` | follows |
 | 509.2 | Active player gets priority | `gx-core::control::priority` | `frame` | follows |
 | 509.2a | Declaration triggers go on the stack before priority | `gx-core::control::trigger` before the `Priority` push | `frame` | follows |
-| 509.3 | Block trigger conditions vary | `gx-ir::ability` trigger conditions over `DeclareBlockers` and `BecomeBlocking` | `front` | follows |
-| 509.3a | "Whenever [a creature] blocks": once per combat, also when an effect makes it block | trigger on the blocker's first pair in a batch; `BecomeBlocking` only if not already blocking | `index` | follows |
-| 509.3b | "Whenever [a creature] blocks a creature": once per attacker blocked | trigger per pair in the batch | `index` | follows |
-| 509.3c | "Whenever [a creature] becomes blocked": once per combat | trigger on the attacker's first pair; `BecomeBlocked` only if not already blocked | `index` | follows |
-| 509.3d | "Becomes blocked by a creature": once per blocker | trigger per pair, including `EnterBlocking` pairs | `index` | partial: a creature can now enter blocking (509.4), but the TokenBlocks entry... |
+| 509.3 | Block trigger conditions vary | `gx-ir::ability` trigger conditions over `DeclareBlocker`, entered or declared | `front` | follows |
+| 509.3a | "Whenever [a creature] blocks": once per combat, also when an effect makes it block | trigger on the blocker's first pair in an event batch; an entered `DeclareBlocker` only if not already blocking | `index` | follows |
+| 509.3b | "Whenever [a creature] blocks a creature": once per attacker blocked | trigger per pair in the event batch | `index` | follows |
+| 509.3c | "Whenever [a creature] becomes blocked": once per combat | trigger on the attacker's first pair; a `DeclareBlocker` makes it blocked only if not already blocked | `index` | follows |
+| 509.3d | "Becomes blocked by a creature": once per blocker | trigger per pair, including entered `DeclareBlocker` pairs | `index` | partial: a creature can now enter blocking (509.4), but the TokenBlocks entry... |
 | 509.3e | Triggers on a number of blockers count at declaration or when an effect adds or removes blockers | trigger filter counts the attacker's pairs after the event | `index` | follows |
 | 509.3f | Characteristics are checked at declaration or when the effect makes it block | trigger filter reads `chars` at the event (no LKI) | `index` | follows |
-| 509.3g | "Attacks and isn't blocked": no blockers declared for it, even if it entered attacking | `DeclareBlockers` batch lists unblocked attackers; trigger filter on that list | `index` | follows |
-| 509.4 | Entering blocking: controller chooses which attacker, or the effect says; not "declared" | `gx-state::zone` enter-blocking path with `Choose`; emits `EnterBlocking`, not `DeclareBlockers` | `decision` | partial: the effect-specified attacker (509.4a) and no declaration rules... |
+| 509.3g | "Attacks and isn't blocked": no blockers declared for it, even if it entered attacking | the commit event batch lists unblocked attackers; trigger filter on that list | `index` | follows |
+| 509.4 | Entering blocking: controller chooses which attacker, or the effect says; not "declared" | `gx-state::zone` enter-blocking path with `Choose`; emits `DeclareBlocker` with the entered flag, not `DeclareBlockers` | `decision` | partial: the effect-specified attacker (509.4a) and no declaration rules... |
 | 509.4a | Named attacker no longer attacking, or not attacking that player: enters, not blocking | enter-blocking path pair check | `check` | partial: the effect-specified attacker (509.4a) and no declaration rules... |
 | 509.4b | Entering blocking ignores declaration requirements and restrictions | enter-blocking path does not call the solver | `op` | partial: the effect-specified attacker (509.4a) and no declaration rules... |
 

@@ -37,7 +37,7 @@ Terms: [glossary](../glossary.md).
 | 107.14 | Energy symbol | `gx-state::store` seat energy count; `gx-core::cost` | `table` | follows |
 | 107.15-107.15b | Saga chapter symbols | `gx-compile::keyword` chapter triggers | `compile` | follows |
 | 107.16-107.16a | Class level bars | `gx-compile::keyword` level abilities | `compile` | follows |
-| 107.17-107.17a | Ticket symbol and cost | none | `out-of-scope` | n/a |
+| 107.17-107.17a | Ticket symbol and cost | `gx-core::cost` ticket counters in `SEAT_COUNTERS`; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 107.18 | Pawprint modes | `gx-compile::routine` modal budget | `compile` | follows |
 | 108 | Group title | none | `definition` | none |
 | 108.1 | Oracle wording governs | `gx-front::ogram` | `front` | n/a |

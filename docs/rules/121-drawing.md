@@ -13,26 +13,30 @@ Terms: [glossary](../glossary.md).
 
 ```mermaid
 flowchart TB
-  op[DRAW op: seats, n each] --> o[seat order: active first, then turn order 121.2c]
-  o --> m{modifier on the count?<br/>121.2a}
-  m --> loop[for each single draw]
-  loop --> r[repl_index: WouldDraw]
-  r -- replaced --> rr[run the replacement fully, 121.6b<br/>skip the draw's follow-up, 121.6c]
-  r -- not replaced --> e{library empty?}
-  e -- yes --> f[set seat flag DREW_FROM_EMPTY, 121.4]
-  e -- no --> d[emit Draw: top card to hand<br/>Tally draw count]
-  d --> c{a spell is being cast?}
-  c -- yes --> fd[card kept face down until cast finishes, 121.8]
-  rr --> loop
-  d --> loop
-  f --> loop
+  op[DRAW op] --> o[order the seats]
+  o --> m[apply count modifiers]
+  m --> loop[each single draw]
+  loop --> r{act: draw replaced?}
+  r -- yes --> rr[run replacement fully]
+  r -- no --> e{library empty?}
+  e -- yes --> f[set drew-from-empty]
+  e -- no --> d[emit Draw]
+  d --> c{cast in progress?}
+  c -- yes --> fd[keep card hidden]
+  rr & d & f & fd --> loop
 ```
+
+Seats draw active first, then in turn order (121.2c), and a count modifier applies
+to the whole instruction before the loop (121.2a). `act` probes `repl_index` with
+the bucket key `Draw` before the empty-library test (121.6a); a replaced draw runs to
+the end and skips its follow-up (121.6b, 121.6c). `Draw` also writes `DRAW_TALLY`, and
+a card drawn while a `Cast` frame is open stays hidden until the cast ends (121.8).
 
 | Facet | Read | Written |
 |---|---|---|
 | `ZONE`, `ORDER` of the library | yes | `Draw` |
 | `DRAW_TALLY` (cards drawn this turn) | yes, "can't draw more than one" (121.2b) | `Draw` |
-| seat flag `DREW_FROM_EMPTY` | by `sba_cand` | `Draw` attempt on empty library |
+| `DRAW_TALLY`, `SEAT_STATUS` drew from empty | by `sba_cand` | `Draw` attempt on empty library |
 
 Cost: one `repl_index` probe and one event per card drawn. No allocation.
 
@@ -46,12 +50,12 @@ Cost: one `repl_index` probe and one event per card drawn. No allocation.
 | 121.2a | Replacements that change the number drawn apply to the whole instruction | `gx-core::replace` count modifier before the loop | `index` | unknown: not reached |
 | 121.2b | "Can't draw more than one each turn" applies per single draw | `gx-core::exec` `DRAW` reads `DRAW_TALLY` per draw | `check` | unknown: not reached |
 | 121.2c | Several players draw: active player first, then turn order | `gx-core::exec` `DRAW` seat order | `op` | unknown: not reached |
-| 121.2d | Shared team turns draw order | none: shared team turns are not supported | `out-of-scope` | unknown: not reached |
+| 121.2d | Shared team turns draw order | `gx-core::control::step` team draw order; plan: [15](../hld/15-everything-in.md) | `deferred` | unknown: not reached |
 | 121.3 | A player may choose to draw from an empty library | `gx-core::control::choose` optional draw offered regardless of library size | `decision` | unknown: not reached |
 | 121.3a | Same when another player makes the choice | `gx-core::control::choose` answering seat | `decision` | unknown: not reached |
-| 121.4 | Drawing from an empty library loses at the next state-based check | `gx-core::control::sba` (704.5b) reads `DREW_FROM_EMPTY` | `check` | follows |
+| 121.4 | Drawing from an empty library loses at the next state-based check | `gx-core::control::sba` (704.5b) reads `SEAT_STATUS` drew from empty | `check` | follows |
 | 121.5 | Library-to-hand without "draw" is not a draw | `gx-state::event` `ZoneMove` (not `Draw`) | `event` | follows |
-| 121.6 | Some effects replace draws | `gx-core::replace` `WouldDraw` | `index` | unknown: not reached |
+| 121.6 | Some effects replace draws | `gx-core::replace` with `gx-view::repl_index` bucket key `Draw` | `index` | unknown: not reached |
 | 121.6a | A draw replacement applies even with an empty library | `gx-core::replace` probed before the empty test | `index` | unknown: not reached |
 | 121.6b | A replaced draw in a sequence completes before the next | `gx-core::exec` `DRAW` loop runs the replacement routine to the end | `op` | unknown: not reached |
 | 121.6c | Follow-up actions on a replaced draw are not performed | `gx-core::exec` `DRAW` result register empty when replaced | `op` | unknown: not reached |

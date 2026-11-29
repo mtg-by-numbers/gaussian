@@ -1,11 +1,12 @@
 # CR 614 to 616 Replacement effects, prevention effects and their interaction
 
 Replacement and prevention effects live in `gx-core::replace` with
-`gx-view::repl_index`: every replaceable event is probed in `emit` before it
-writes, and a `Replace` frame applies candidates in the CR 616.1 classes with an
+`gx-view::repl_index`: `act` probes every replaceable event before `emit`
+writes it ([D4](../hld/00-decisions.md)), resolving an event batch's replacements
+together before any event of it is written, and a `Replace` frame applies candidates in the CR 616.1 replacement classes with an
 applied set per event. Self-replacement effects are compiled into the proposing
 routine. Mechanism: [replacement and prevention](../hld/07-replacement.md); damage
-stages: [CR 120](120-damage.md). Terms: [glossary](../glossary.md).
+parts: [CR 120](120-damage.md). Terms: [glossary](../glossary.md).
 
 ## Rule map
 
@@ -22,10 +23,10 @@ stages: [CR 120](120-damage.md). Terms: [glossary](../glossary.md).
 | 614.3 | No special restriction on casting a replacement source | none: no check exists | `definition` | follows |
 | 614.4 | Must exist before the event | `gx-core::replace` probe reads the index as it stands | `index` | follows |
 | 614.5 | One opportunity per event and its replacements | `gx-core::control::replace` applied set, inherited by child events | `frame` | follows: x4, not x2 or a loop |
-| 614.6 | A replaced event never happens; the modified one does | `gx-state::event` `emit` writes only the surviving event | `event` | follows |
+| 614.6 | A replaced event never happens; the modified one does | `gx-core::act` emits only the surviving event | `event` | follows |
 | 614.7 | A replacement of an event that does not happen does nothing | `gx-core::replace` probe runs only on proposed events | `index` | follows |
 | 614.7a | 0 damage is no event; increasing replacements do nothing | `gx-core::exec` `DEAL_DAMAGE` emits nothing at 0 | `op` | follows |
-| 614.8 | Regeneration is a destruction replacement | `gx-compile::keyword` regenerate shield entry on `Destroy` | `compile` | partial: fixed order, no choice |
+| 614.8 | Regeneration is a destruction replacement | `gx-compile::keyword` regenerate shield entry on `ZoneMove` cause `Destroy` | `compile` | partial: fixed order, no choice |
 | 614.9 | Redirecting damage to another recipient | `gx-compile::routine` instead routine with a new recipient | `compile` | follows |
 | 614.10 | Skipping an event, step, phase or turn | `gx-core::control::step` begin proposals; skip routine | `frame` | partial: combat phases only |
 | 614.10a | Nothing scheduled for a skipped step happens | `gx-core::control::step` dropped proposal fires no step-begin trigger | `frame` | unknown: not audited |
@@ -41,14 +42,14 @@ stages: [CR 120](120-damage.md). Terms: [glossary](../glossary.md).
 | 614.13a | Choosing a number of objects while applying | `gx-core::control::choose` | `decision` | unknown: not reached |
 | 614.13b | An object can't be chosen to move twice | `gx-core::control::replace` chosen-set register | `check` | unknown: not reached |
 | 614.13c | A library card that is entering is not milled or exiled | `gx-core::control::replace` excludes the moving ObjRef | `check` | unknown: not reached |
-| 614.14 | Exiling replacement linked to "the exiled cards" | `gx-compile::routine` link id written on the exiled objects | `compile` | unknown |
+| 614.14 | Exiling replacement linked to "the exiled cards" | `gx-compile::routine` linked-ability id written on the exiled objects | `compile` | unknown |
 | 614.15 | Self-replacement effects are part of the effect | `gx-compile::routine` inline branch before the proposal | `compile` | follows |
 | 614.16 | Token and counter replacements also apply to replacement output | `gx-core::control::replace` child events probe the index | `index` | follows |
-| 614.17 | "Can't" effects are not replacements but work alike | `gx-view::repl_index` entries of class can't | `index` | follows |
+| 614.17 | "Can't" effects are not replacements but work alike | `gx-view::repl_index` entries of replacement class can't | `index` | follows |
 | 614.17a | "Can't" must exist before the event | `gx-core::replace` probe | `index` | follows |
-| 614.17b | No paying a cost that includes an event that can't happen | `gx-core::cost` probes the can't class before payment | `check` | unknown |
-| 614.17c | An event that can't happen takes only self-replacement | `gx-core::control::replace` class can't ends the frame | `frame` | unknown |
-| 614.17d | "Can't" effects on entering | `gx-view::repl_index` can't class on the to-battlefield bucket | `index` | follows |
+| 614.17b | No paying a cost that includes an event that can't happen | `gx-core::cost` probes the can't replacement class before payment | `check` | unknown |
+| 614.17c | An event that can't happen takes only self-replacement | `gx-core::control::replace` replacement class can't ends the frame | `frame` | unknown |
+| 614.17d | "Can't" effects on entering | `gx-view::repl_index` can't replacement class on the to-battlefield bucket | `index` | follows |
 | 615 | Group title | none | `definition` | none |
 | 615.1 | Some continuous effects are prevention effects | `gx-core::replace` | `index` | follows |
 | 615.1a | "Prevent" effects are prevention effects | `gx-compile::routine` prevent routine | `compile` | follows |
@@ -64,14 +65,14 @@ stages: [CR 120](120-damage.md). Terms: [glossary](../glossary.md).
 | 615.11 | Shields over several untargeted recipients | `gx-state::store` one shield per recipient | `table` | follows |
 | 615.12 | Damage that can't be prevented: riders run, shields keep | `gx-core::control::replace` unpreventable flag on the event | `frame` | partial: some riders |
 | 615.12a | A prevention applies once to unpreventable damage | `gx-core::control::replace` applied set | `frame` | follows |
-| 615.13 | Triggers on prevented damage, once per prevention | `gx-core::trigger` `DamagePrevented` event | `index` | follows |
+| 615.13 | Triggers on prevented damage, once per prevention | `gx-core::trigger` observes `ShieldUse` | `index` | follows |
 | 616 | Group title | none | `definition` | none |
 | 616.1 | Affected controller, owner or player chooses; APNAP | `gx-core::control::replace` decider | `decision` | follows |
 | 616.1a | Self-replacement first | `gx-compile::routine` inline branch | `compile` | follows |
-| 616.1b | Then control-on-entering effects | `gx-view::repl_index` class control | `index` | not-impl: never read |
-| 616.1c | Then copy-on-entering effects | `gx-view::repl_index` class copy | `index` | not-impl: copy layer dropped |
-| 616.1d | Then back-face-up entering effects | `gx-view::repl_index` class back face | `index` | unknown: not reached |
-| 616.1e | Then any applicable effect | `gx-core::control::replace` Choose over class other | `decision` | follows |
+| 616.1b | Then control-on-entering effects | `gx-view::repl_index` replacement class control | `index` | not-impl: never read |
+| 616.1c | Then copy-on-entering effects | `gx-view::repl_index` replacement class copy | `index` | not-impl: copy layer dropped |
+| 616.1d | Then back-face-up entering effects | `gx-view::repl_index` replacement class back face | `index` | unknown: not reached |
+| 616.1e | Then any applicable effect | `gx-core::control::replace` Choose over replacement class other | `decision` | follows |
 | 616.1f | Repeat over effects not yet applied | `gx-core::control::replace` re-probe with the applied set | `frame` | follows |
 | 616.1g | An effect on a contained event waits for the outer one | `gx-core::control::replace` nested frame pushed after the outer choice | `frame` | unknown |
 | 616.2 | Effects that become applicable after a modification | `gx-core::control::replace` re-probe | `frame` | follows |
@@ -98,7 +99,7 @@ xychart-beta
 | Scenario | Proves |
 |---|---|
 | Two counter doublers: x4 counters, once each | 614.5, 616.1f |
-| Clone entering under a control-changing replacement: control class first | 616.1b, 616.1c |
+| Clone entering under a control-changing replacement: control replacement class first | 616.1b, 616.1c |
 | A spell's own "instead" applies before a global replacement | 614.15, 616.1a |
 | Shield of 3 against two simultaneous sources of 2: the controller splits | 615.7 |
 | Unpreventable damage against a shield with a rider: rider runs, shield keeps 3 | 615.12, 615.12a |

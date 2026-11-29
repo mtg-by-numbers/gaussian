@@ -11,26 +11,32 @@ compute the difference and emit one of those two events, so every "gain" and
 
 ```mermaid
 flowchart TB
-  src[op: GAIN_LIFE, LOSE_LIFE, SET_LIFE, EXCHANGE_LIFE, PAY_LIFE] --> k{kind}
-  k -- set to n --> d[delta = n - life]
-  k -- exchange --> x[two deltas, one per seat]
-  k -- pay n --> pc{life >= n or n == 0?<br/>119.4, 119.4b}
-  pc -- no --> ill[cost cannot be paid]
-  d --> g{delta sign}
-  x --> g
-  g -- "+" --> cg{can't gain? 119.7}
-  g -- "-" --> cl{can't lose? 119.8}
-  cg -- allowed --> ge[repl_index: GainLife] --> e1[emit GainLife]
-  cl -- allowed --> le[repl_index: LoseLife] --> e2[emit LoseLife]
-  e1 --> t[trig_index: one event per gain, 119.9]
-  e2 --> s[sba_cand: life <= 0, 704.5a]
+  src[life op] --> k{kind}
+  k -- set --> d[delta from total]
+  k -- exchange --> x[one delta per seat]
+  k -- pay --> pc{enough life?}
+  pc -- no --> ill[cost unpayable]
+  pc -- yes --> g
+  d & x --> g{delta sign}
+  g -- gain --> cg{gain allowed?}
+  g -- loss --> cl{loss allowed?}
+  cg -- yes --> e1[act: GainLife]
+  cl -- yes --> e2[act: LoseLife]
+  e1 -.-> t[(trig_index)]
+  e2 -.-> s[(sba_cand)]
 ```
+
+The ops are `GAIN_LIFE`, `LOSE_LIFE`, `SET_LIFE`, `EXCHANGE_LIFE` and `PAY_LIFE`;
+paying needs life at least n, and paying 0 always succeeds (119.4, 119.4b).
+Can't-gain and can't-lose effects stop the change (119.7, 119.8); otherwise `act`
+probes `repl_index` and emits one event per change, so each gain triggers once
+(119.9) and a total at 0 or less meets `sba_cand` (704.5a).
 
 | Facet | Read | Written |
 |---|---|---|
 | `LIFE` | yes | `GainLife`, `LoseLife` |
 | `LIFE_TALLY` (life gained and lost this turn) | yes, "this turn" conditions | same events |
-| `CE` can't-gain and can't-lose effects | through `chars` player rows | no |
+| `CE` can't-gain and can't-lose effects | through the layer walk's `player` pass | no |
 
 Cost: one `repl_index` probe and one event per change; an exchange is two.
 
@@ -40,15 +46,15 @@ Cost: one `repl_index` probe and one event per change; an exchange is two.
 |---|---|---|---|---|
 | 119 | Group title | none | `definition` | none |
 | 119.1 | Starting life 20; variants differ | `gx-core::control::game` Start stage, from the format table | `table` | follows |
-| 119.1a | Two-Headed Giant team life 30 | none: Two-Headed Giant is not supported | `out-of-scope` | follows |
-| 119.1b | Vanguard life modifier | none: Vanguard is not supported | `out-of-scope` | follows |
+| 119.1a | Two-Headed Giant team life 30 | `gx-core::control::game` start: team life in the seat record team field; plan: [15](../hld/15-everything-in.md) | `deferred` | follows |
+| 119.1b | Vanguard life modifier | `gx-core::control::game` start: the seat record life modifier; plan: [15](../hld/15-everything-in.md) | `deferred` | follows |
 | 119.1c | Commander starting life 40 | `gx-prog::table` format table | `table` | follows |
 | 119.1d | Brawl starting life | `gx-prog::table` format table | `table` | follows |
-| 119.1e | Archenemy starting life | none: Archenemy is not supported | `out-of-scope` | follows |
+| 119.1e | Archenemy starting life | `gx-core::control::game` start: archenemy life; plan: [15](../hld/15-everything-in.md) | `deferred` | follows |
 | 119.2 | Damage to a player normally causes life loss | `gx-core::exec` `DEAL_DAMAGE` results stage (120.3a) | `op` | follows |
 | 119.3 | Gaining or losing life adjusts the total | `gx-state::event` `GainLife`, `LoseLife` | `event` | follows |
 | 119.4 | Paying life needs a total at least that large | `gx-core::cost` life-payment check | `check` | follows |
-| 119.4a | Two-Headed Giant team life payment | none: Two-Headed Giant is not supported | `out-of-scope` | follows |
+| 119.4a | Two-Headed Giant team life payment | `gx-core::cost` team life payment; plan: [15](../hld/15-everything-in.md) | `deferred` | follows |
 | 119.4b | Paying 0 life is always possible | `gx-core::cost` life-payment check, zero branch | `check` | follows |
 | 119.5 | Setting a life total is a gain or loss of the difference | `gx-core::exec` `SET_LIFE` op emits the difference | `op` | follows |
 | 119.6 | 0 or less life loses as a state-based action | `gx-core::control::sba` (704.5a) | `check` | follows |
