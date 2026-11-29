@@ -80,8 +80,8 @@ fails above the budget set from that week's numbers.
 | Budgets | none for week 1; then per-bench ceilings set from week-1 numbers | a number now | Operator, 11-28: measure first. |
 | Cache behaviour | Callgrind cache simulation (D1, LL misses) reported, never gating | hardware counters | Advisory: the simulator's cache is not the host's. |
 | Hash maps | none in `gx-core`, `gx-view`, `gx-search`; elsewhere only off the transition path, with a sign-off | `FxHashMap` with a fixed seed | Iteration order must never reach an event; direct indexing by slot, seat or kind is both deterministic and faster. |
-| Allocator in binaries | jemalloc (`tikv-jemallocator`), explicit arenas through `mallctl` | system malloc; mimalloc (phase.rs AI binaries) | Explicit arenas let each pool own its memory and be reset or reported on its own. |
-| Allocator in tests and benches | `gx-alloc::check`, a global allocator wrapping jemalloc that fails on an allocation with no open scope | count only | An allocation nobody signed off is a defect found at the first test, not in a profile. |
+| Allocator in binaries | jemalloc (`tikv-jemalloc-sys`, gx-alloc feature `jemalloc`), explicit arenas through `mallctl` | system malloc; mimalloc (phase.rs AI binaries) | Explicit arenas let each pool own its memory and be reset or reported on its own. |
+| Allocator in tests and benches | `gx-alloc::check`, a global allocator wrapping the system allocator that fails on an allocation with no open scope; only binaries run over jemalloc (feature `jemalloc`) | count only | An allocation nobody signed off is a defect found at the first test, not in a profile. |
 | Pools | four kinds: store slabs, search-node slabs, bump arena per encoder batch, rings for log export | general heap | Each has one owner and one lifetime, so it never frees one object at a time. |
 
 ## LLD
@@ -90,8 +90,8 @@ fails above the budget set from that week's numbers.
 
 | Sign-off field | Type | Meaning |
 |---|---|---|
-| `id` | string | scope id, such as `search.fork`; a build script numbers it as a u16 `ScopeId` |
-| `crate` | string | the only crate that may open it |
+| `id` | string | scope id, such as `search.fork`; a `const fn` parses the file at compile time and numbers it as a u16 `ScopeId` |
+| `crate` | string | the only crate that may open it (planned: not yet checked) |
 | `owner` | string | who reviews changes |
 | `pool` | pool kind | store slab, node slab, bump arena or ring |
 | `max_allocs_per_transition`, `max_bytes_per_transition` | u32 | per-transition limits, report-only in week 1 |
@@ -104,18 +104,19 @@ fails above the budget set from that week's numbers.
 | bump arena | base, cursor, end | one encoder batch | `reset()` |
 | ring | power-of-two capacity, fixed records | the process | consumer advances `tail` |
 
-Each scope id has one fixed counter cell (allocs, bytes, peak, u64 each), indexed by `ScopeId`.
+Each scope id has one fixed counter cell (allocs and bytes, u64 each), indexed by `ScopeId`; a peak counter is planned.
 
 `alloc/signoffs.toml` is the protected file: one table per scope id with the fields
-above. A build script turns it into a `const` list, so `alloc_scope!(id)` with an id
-not in the file is a compile error, and the counters are a fixed array indexed by
+above. A `const fn` over `include_str!` parses it at compile time into a `const`
+list, so `alloc_scope!(id)` with an id not in the file is a compile error, with no
+build script, and the counters are a fixed array indexed by
 `ScopeId`. CODEOWNERS gives the file to the operator; a change to it is a reviewed change.
 
 ### Hot-region layout
 
 ```mermaid
 flowchart TB
-  subgraph store["store, 4096-aligned"]
+  subgraph store["store, align 64"]
     h["header: line 0"] --> se["seat records"] --> sl["slots: line each"] --> o["order, zone headers"] --> c["control stack"] --> r["cold pools"]
   end
   subgraph derived["derived, 4096-aligned"]
@@ -126,11 +127,16 @@ flowchart TB
 Hot regions come first in each buffer, in the order exec and derive touch them;
 cold regions (LKI, `ce` records, pending, pools, history, mark buffer) follow.
 Every size is in the byte ledger of [01](01-store-identity-zones.md#byte-ledger)
-(store 63,452 B, `derived` 77,802 B at four seats).
+(store 63,552 B, `derived` 77,840 B at four seats). The store type is
+`#[repr(C, align(64))]` with the ledger's padding rows as named fields; the
+store slab block that holds a fork is 4096-aligned. The region order is the
+ledger's ([D8](00-decisions.md)): header, seat records, commander damage,
+slots, free bitmap, zone order, zone headers, LKI, then control and the cold
+pools; each hot region starts on a 64-byte line.
 
 Rules for hot regions:
 
-- A record that exec reads per op is one cache line or a whole number of lines; `#[repr(C, align(64))]`, size pinned by a test, as dirac pins its `State` ([kernel_test.go](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/dirac/kernel_test.go#L55)).
+- A record that exec reads per op is one cache line or a whole number of lines, and starts on a line; the store is `#[repr(C, align(64))]` and a test pins each hot region's offset and each record's size, as dirac pins its `State` ([kernel_test.go](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/dirac/kernel_test.go#L55)).
 - Per-object dirty bits are packed in `derived` (8 bytes per slot, eight slots per line), so derive finds dirty slots by scanning 64 lines, and the store stays exactly the canonical state ([D1](00-decisions.md)).
 - Facet generations are packed together, so derive reads them in 4 lines.
 - `derived` (`chars`, signatures, indexes) is a separate aligned buffer; signatures for all slots are contiguous (512 x 16 B = 8 KB), so a filter scan is a linear pass.
@@ -184,16 +190,16 @@ A thread sized for eight seats runs four-seat games too.
 
 ```text
 alloc(layout):
-    s = thread_local SCOPE_TOP              ; set by alloc_scope! guards, a fixed stack of 16
+    s = thread_local SCOPE_TOP              ; set by alloc_scope! guards, each chaining the previous
     if s == NONE:
-        record backtrace; set FAILED; abort if GX_ALLOC_ABORT
+        set FAILED; abort if check::set_abort(true)   ; backtraces planned
     counters[s].allocs += 1; counters[s].bytes += layout.size
-    return jemalloc(layout, arena_of(s))
+    return backend(layout, pool_arena)      ; System in tests; jemalloc arena of the pool in binaries
 dealloc: forwarded, no check
 ```
 
-**alloc_scope!(id)**: pushes `ScopeId(id)` on the thread-local scope stack, pops on drop.
-In release binaries it only selects the arena; the check is a `cfg(feature = "alloc-check")`.
+**alloc_scope!(id)**: sets `ScopeId(id)` as the thread's scope and restores the previous one on drop, so scopes nest with no depth limit.
+A pool selects its own jemalloc arena; a release mode that only selects the arena is planned.
 
 **Store slab fork**: `slab.take()` pops a free block (or carves one from the slab's
 arena when empty, inside scope `search.fork`), then `memcpy` of the store and of `derived` into it.
@@ -211,7 +217,7 @@ thread drains it. A full ring blocks the writer (never drops), and the stall is 
 |---|---|---|
 | bench harness | whole store (through `step`, `apply`) | none outside the run |
 | checking allocator | none | none (counters live outside the store) |
-| fork | whole store and `derived` | a new copy of both (141,254 B at four seats, [01](01-store-identity-zones.md#byte-ledger)); never `Scratch` |
+| fork | whole store and `derived` | a new copy of both (141,392 B at four seats, [01](01-store-identity-zones.md#byte-ledger)); never `Scratch` |
 
 ### Incremental behaviour
 
@@ -245,8 +251,8 @@ The undo mark buffer is a store region ([D6](00-decisions.md)), so undo needs no
 ### Invariants and verify
 
 - `gx-state`, `gx-view` and `gx-core` build with `#![no_std]` and no `extern crate alloc`; Bazel fails a dependency on `alloc` or `std`.
-- A clippy `disallowed-types` list (`HashMap`, `HashSet`, `BTreeMap` with heap nodes, `Vec`, `Box`, `Rc`, `Arc`) applies to the core crates and to `gx-search`'s transition path.
-- Every test and bench binary installs `gx-alloc::check` and fails at exit if `FAILED` is set.
+- `Vec`, `Box`, `Rc` and `Arc` stay out of the core crates because they are `no_std` without `alloc`. The one workspace `clippy.toml` cannot scope a rule to some crates, and edge crates need `Vec`, so its `disallowed-types` list holds only the hash types (`HashMap`, `HashSet`). `gx-search`'s transition path is open.
+- Every test and bench binary installs `gx-alloc::check` as its first line (`install!`), and a test fails when its armed guard drops with `FAILED` set.
 - A layout test pins the size and alignment of every hot record.
 - Under `verify`, the views are recomputed from nothing; that run is excluded from instruction counts (it is a correctness build).
 
@@ -254,7 +260,7 @@ The undo mark buffer is a store region ([D6](00-decisions.md)), so undo needs no
 
 | Case | CR | Handling |
 |---|---|---|
-| Unscoped allocation in an edge crate | none | test or bench fails with the backtrace of the allocation |
+| Unscoped allocation in an edge crate | none | test or bench fails at the armed guard's drop (backtraces planned) |
 | Scope over its per-transition maximum | none | report-only in week 1; later fails the batch |
 | Store slab exhausted | none | the slab grows by one chunk in scope `search.fork`; counted |
 | Export ring full | none | writer blocks; stall counted |

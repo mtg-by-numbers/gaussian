@@ -148,6 +148,9 @@ seats, 1,024 at eight).
 | `by_object` | u16, first entry of a slot, `0xFFFF` = none | one per slot |
 | `next` | u16, next entry of the same slot, `0xFFFF` = end | E |
 
+The parts sum to 4,386 B at four seats and 8,754 B at eight, the `repl_index`
+row of [01](01-store-identity-zones.md#byte-ledger)'s ledger.
+
 The store's shield table has 32 rows at four seats and 64 at eight, with a
 free mask. Generations and dirty bits for the index sit in `derived`
 ([D1](00-decisions.md)).

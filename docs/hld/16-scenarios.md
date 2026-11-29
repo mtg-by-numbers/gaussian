@@ -256,8 +256,10 @@ flowchart TD
 The rule-map reader is the same as `check.py`'s: a table whose header's first
 cell is `CR`, ids, ranges (`400.7a-400.7c`, `400.7a-c`) and comma lists, the
 `Home` and `Mechanism` columns found by header name. A `deferred` id whose group
-lands in [15](15-everything-in.md) flips by scenarios, not by an edit: its first
-passing scenario makes it `follows`.
+lands in [15](15-everything-in.md) flips twice: the landing edits its row from
+`deferred` to `not-impl`, then its first passing scenario makes it `follows`.
+A passing scenario outranks `deferred` too, so the order of the two never
+changes the result.
 
 **Affected scenarios.** A changed path `crates/<crate>/src/<module>...` becomes
 `<crate>::<module>` (a `lib.rs` change becomes the whole crate); an id is hit
@@ -346,7 +348,7 @@ show as `dry` against their ids.
 
 ## Open questions
 
-1. [15](15-everything-in.md) says a landing flips ids from `deferred` to `designed`; the ledger has no `designed` status. Proposal: 15 reads "flips by scenarios, through `not-impl` to `follows`".
+1. Settled: the ledger has no `designed` status. A landing flips its ids from `deferred` to `not-impl`, and its passing scenarios then flip them to `follows`; [15](15-everything-in.md) says so.
 2. Should the rule maps gain a multiplayer column instead of `scenarios/multiplayer.txt`, once 13's review settles which ids are seat-count sensitive?
 3. Where does the 2 s supervisor live: one process per scenario in the gate, or a watchdog thread in a `gx-ledger run` mode that aborts the process?
 4. Does `n/a` for `definition` rows stay fixed, or should a definition become `follows` when a passing scenario cites it (it does today)?

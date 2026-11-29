@@ -10,9 +10,11 @@
 //! count, which stable Rust cannot write inside one generic struct. Write
 //! [`Store<N, S>`] and [`Derived<N, S>`]; they name the module's types.
 //!
-//! The store is packed to 4-byte alignment: the ledger's totals (63,452 B and
-//! 122,628 B) are not multiples of 8, and the store header holds a u64. So the
-//! header is read and written by value or field by field, never borrowed whole.
+//! The store is `#[repr(C, align(64))]`. The ledger's padding rows are named
+//! byte fields (`pad_slots`, `pad_control`, `pad_end`), so every region starts
+//! aligned for its widest field, the hot regions of 14 ("Hot-region layout")
+//! start on 64-byte lines, the total is a multiple of 64, and no byte of the
+//! store is implicit padding. Const asserts in each layout module hold this.
 
 // Store and derived records from docs/hld/layouts/ (tools/gen/layouts.py), one
 // module per owner doc; generated at build time, never committed.
@@ -85,6 +87,12 @@ pub const fn free_mask<const W: usize>(rows: usize) -> [u32; W] {
     m
 }
 
+/// Bytes that bring offset `off` up to a multiple of `align`: one padding row
+/// of 01's ledger.
+pub const fn pad_to(off: usize, align: usize) -> usize {
+    off.next_multiple_of(align) - off
+}
+
 /// Seat count and slot count of a layout.
 pub struct Dims<const N: usize, const S: usize>;
 
@@ -124,6 +132,7 @@ macro_rules! layout {
             use super::d15_everything_in::Sticker;
             use super::{ObjRef, free_mask, mask_words};
             use crate::zone::{self, END, FREE_SLOT, MoveError, Parts, Pos, ZoneHeader};
+            use core::mem::{offset_of, size_of};
 
             /// Seat count.
             pub const N: usize = $n;
@@ -136,10 +145,68 @@ macro_rules! layout {
             /// Words of one S-bit slot set.
             pub const SET_WORDS: usize = S / 32;
 
+            /// Header, seat records and commander damage: the bytes before `pad_slots`.
+            const BEFORE_SLOTS: usize =
+                size_of::<Header>() + size_of::<[Seat; N]>() + size_of::<[[u8; 2 * N]; N]>();
+            /// Padding row that starts the slots on a 64-byte line (01 ledger; 14).
+            pub const PAD_SLOTS: usize = super::pad_to(BEFORE_SLOTS, 64);
+            /// Bytes before `pad_control`: slots up to the LKI spill pool.
+            const BEFORE_CONTROL: usize = BEFORE_SLOTS
+                + PAD_SLOTS
+                + size_of::<[Slot; S]>()
+                + size_of::<[u32; S / 32]>()
+                + size_of::<[u16; S]>()
+                + size_of::<[ZoneHeader; ZONES]>()
+                + size_of::<[Lki; S / 8]>()
+                + size_of::<[u32; mask_words(S / 8)]>()
+                + size_of::<LkiSpillPool>()
+                + size_of::<[LkiSpill; S / 8]>();
+            /// Padding row that starts the control header on a 64-byte line (01 ledger; 14).
+            pub const PAD_CONTROL: usize = super::pad_to(BEFORE_CONTROL, 64);
+            /// Bytes before `pad_end`: the control header up to `history`.
+            const BEFORE_END: usize = BEFORE_CONTROL
+                + PAD_CONTROL
+                + size_of::<Control>()
+                + 6 * S
+                + size_of::<MarkBuffer>()
+                + size_of::<[Pending; S / 8]>()
+                + 4 * mask_words(S / 8)
+                + size_of::<[Delayed; S / 16]>()
+                + 4 * mask_words(S / 16)
+                + size_of::<[TrigMark; S / 8]>()
+                + 4 * mask_words(S / 8)
+                + size_of::<[Shield; S / 16]>()
+                + 4 * mask_words(S / 16)
+                + size_of::<[CeRecord; S / 4]>()
+                + 4 * mask_words(S / 4)
+                + 4 * SET_WORDS * 16
+                + 4 * mask_words(16)
+                + (16 + N)
+                + size_of::<[Combatant; S / 4]>()
+                + size_of::<[BlockPair; S / 4]>()
+                + size_of::<[ObjRef; S / 2]>()
+                + 4 * mask_words(S / 2)
+                + size_of::<[CounterCell; S / 8]>()
+                + 4 * mask_words(S / 8)
+                + 4 * (S / 4)
+                + 4 * mask_words(S / 4)
+                + size_of::<[LinkedAbilityRecord; S / 4]>()
+                + 4 * mask_words(S / 4)
+                + size_of::<[Patch; S / 16]>()
+                + 4 * mask_words(S / 16)
+                + size_of::<[Pile; S / 32]>()
+                + 4 * mask_words(S / 32)
+                + size_of::<[Sticker; 8 * N]>()
+                + 4 * (8 * N).div_ceil(32)
+                + size_of::<[[u16; 64]; N]>();
+            /// Padding row that makes the store a whole number of 64-byte lines (01 ledger).
+            pub const PAD_END: usize = super::pad_to(BEFORE_END, 64);
+
             /// The store: canonical rules state only (D1), one region per row of
             /// 01's byte ledger, in ledger order. Pool regions are followed by
-            /// their free masks (bit set = row free).
-            #[repr(C, packed(4))]
+            /// their free masks (bit set = row free). The three `pad_*`
+            /// fields are the ledger's padding rows, always zero.
+            #[repr(C, align(64))]
             #[derive(Clone, Copy, PartialEq, Eq)]
             pub struct Store {
                 /// Store header (01, "store header"): 64 B.
@@ -148,6 +215,8 @@ macro_rules! layout {
                 pub seats: [Seat; N],
                 /// Commander damage `[victim][2 x owner + index]` (13): 1 B x N x 2N.
                 pub cmd_damage: [[u8; 2 * N]; N],
+                /// Padding to the slots' line (32 B at four seats, 0 at eight).
+                pub pad_slots: [u8; PAD_SLOTS],
                 /// Slots, one object each (01): 64 B x S.
                 pub slots: [Slot; S],
                 /// Free bitmap, bit set = slot unused (01): 1 bit x S.
@@ -164,6 +233,8 @@ macro_rules! layout {
                 pub lki_spill_pool: LkiSpillPool,
                 /// LKI spill entries: 16 B x S/8.
                 pub lki_spill: [LkiSpill; S / 8],
+                /// Padding to the control header's line (60 B at four seats, 36 at eight).
+                pub pad_control: [u8; PAD_CONTROL],
                 /// Control header and decision record (04): 16 B.
                 pub control: Control,
                 /// The frame byte stack (04, D7): 6 B x S.
@@ -191,12 +262,13 @@ macro_rules! layout {
                 pub ce: [CeRecord; S / 4],
                 /// `ce` record free mask.
                 pub ce_free: [u32; mask_words(S / 4)],
-                /// Locked sets (06): S bits x 16.
+                /// Locked sets (06): S/32 u32 words x 16.
                 pub locked: [[u32; SET_WORDS]; 16],
                 /// Locked set free mask.
                 pub locked_free: [u32; mask_words(16)],
-                /// Combat header (10): 16 B plus one seat mask per seat. The
-                /// `CombatHeader` record is the eight-seat form (24 B).
+                /// Combat header (10): 16 B plus one seat mask per seat (N
+                /// form). The `CombatHeader` record is the four-seat form
+                /// (20 B): the layout generator has no N-sized field.
                 pub combat: [u8; 16 + N],
                 /// Combatants (10): 16 B x S/4.
                 pub combatants: [Combatant; S / 4],
@@ -233,7 +305,22 @@ macro_rules! layout {
                 pub stickers_free: [u32; (8 * N).div_ceil(32)],
                 /// This-turn tallies, `Tally` (03): 2 B x 64 x N.
                 pub history: [[u16; 64]; N],
+                /// Padding to a whole line (8 B at four seats, 24 at eight).
+                pub pad_end: [u8; PAD_END],
             }
+
+            // The ledger's padding rows are the only padding: no implicit
+            // byte, hot regions on 64-byte lines (14), a whole number of lines.
+            const _: () = {
+                assert!(size_of::<Store>() == BEFORE_END + PAD_END);
+                assert!(size_of::<Store>() % 64 == 0);
+                assert!(offset_of!(Store, seats) % 64 == 0);
+                assert!(offset_of!(Store, slots) % 64 == 0);
+                assert!(offset_of!(Store, order) % 64 == 0);
+                assert!(offset_of!(Store, zones) % 64 == 0);
+                assert!(offset_of!(Store, control) % 64 == 0);
+                assert!(offset_of!(Store, pad_control) == BEFORE_CONTROL);
+            };
 
             impl Store {
                 /// A store with no objects: every slot free in zone `NONE`,
@@ -257,6 +344,7 @@ macro_rules! layout {
                         header: Header::ZERO,
                         seats,
                         cmd_damage: [[0; 2 * N]; N],
+                        pad_slots: [0; PAD_SLOTS],
                         slots: [FREE_SLOT; S],
                         free: free_mask(S),
                         order: [END; S],
@@ -265,6 +353,7 @@ macro_rules! layout {
                         lki_free: free_mask(S / 8),
                         lki_spill_pool: LkiSpillPool::ZERO,
                         lki_spill: [LkiSpill::ZERO; S / 8],
+                        pad_control: [0; PAD_CONTROL],
                         control: Control::ZERO,
                         frames: [0; 6 * S],
                         mark_buffer: MarkBuffer::ZERO,
@@ -298,10 +387,11 @@ macro_rules! layout {
                         stickers: [Sticker::ZERO; 8 * N],
                         stickers_free: free_mask(8 * N),
                         history: [[0; 64]; N],
+                        pad_end: [0; PAD_END],
                     }
                 };
 
-                /// The store header, by value (the store is packed; see the module doc).
+                /// The store header, by value.
                 pub const fn header(&self) -> Header {
                     self.header
                 }
@@ -418,8 +508,10 @@ macro_rules! layout {
             /// `derived`: every view, cache, dirty bit and generation (D1),
             /// one region per row of 01's ledger, in ledger order. View
             /// internals belong to `gx-view` and come later, so each region is
-            /// a named byte array of its ledger size.
-            #[repr(C)]
+            /// a named byte array of its ledger size. The `pad_*` fields are
+            /// the ledger's padding rows: every region starts on 8 bytes and
+            /// the total is a multiple of 8.
+            #[repr(C, align(8))]
             #[derive(Clone, Copy, PartialEq, Eq)]
             pub struct Derived {
                 /// u64 facet mask per slot and per seat (03): 8 B x (S + N).
@@ -438,10 +530,16 @@ macro_rules! layout {
                 pub ce_orders: [u8; 14 * (S / 2)],
                 /// `repl_index` (07): 16 B x S/4 entries plus buckets.
                 pub repl_index: [u8; super::index_bytes(S / 4, S)],
+                /// Padding to 8 bytes after `repl_index` (6 B).
+                pub pad_repl: [u8; PAD_REPL],
                 /// `trig_index` (08): 16 B x S/2 entries plus buckets.
                 pub trig_index: [u8; super::index_bytes(S / 2, S)],
+                /// Padding to 8 bytes after `trig_index` (6 B).
+                pub pad_trig: [u8; PAD_TRIG],
                 /// `sba_cand` (09): 4 + 23 x S/8 + 6 + 4 x S/8.
-                pub sba_cand: [u8; 4 + 23 * (S / 8) + 6 + 4 * (S / 8)],
+                pub sba_cand: [u8; SBA_CAND],
+                /// Padding to 8 bytes after `sba_cand` (6 B).
+                pub pad_sba: [u8; PAD_SBA],
                 /// `mana_potential` (05): 1,568 B x N + 4 B x S.
                 pub mana_potential: [u8; 1568 * N + 4 * S],
                 /// `cast_cand` (05): 32 B x S/2.
@@ -449,6 +547,24 @@ macro_rules! layout {
                 /// `seat_view` (01): 128 B x N.
                 pub seat_view: [u8; 128 * N],
             }
+
+            /// Bytes of `sba_cand` (09): 4 + 23 x S/8 + 6 + 4 x S/8.
+            pub const SBA_CAND: usize = 4 + 23 * (S / 8) + 6 + 4 * (S / 8);
+            /// Padding row after `repl_index` (01 ledger).
+            pub const PAD_REPL: usize = super::pad_to(super::index_bytes(S / 4, S), 8);
+            /// Padding row after `trig_index` (01 ledger).
+            pub const PAD_TRIG: usize = super::pad_to(super::index_bytes(S / 2, S), 8);
+            /// Padding row after `sba_cand` (01 ledger).
+            pub const PAD_SBA: usize = super::pad_to(SBA_CAND, 8);
+
+            // Every `derived` region starts on 8 bytes; the total is a multiple of 8.
+            const _: () = {
+                assert!(offset_of!(Derived, trig_index) % 8 == 0);
+                assert!(offset_of!(Derived, sba_cand) % 8 == 0);
+                assert!(offset_of!(Derived, mana_potential) % 8 == 0);
+                assert!(size_of::<Derived>() % 8 == 0);
+                assert!(size_of::<Derived>() == offset_of!(Derived, seat_view) + 128 * N);
+            };
 
             impl Derived {
                 /// Every byte zero.
@@ -461,8 +577,11 @@ macro_rules! layout {
                     ce_members: [0; (S / 8) * 32],
                     ce_orders: [0; 14 * (S / 2)],
                     repl_index: [0; super::index_bytes(S / 4, S)],
+                    pad_repl: [0; PAD_REPL],
                     trig_index: [0; super::index_bytes(S / 2, S)],
-                    sba_cand: [0; 4 + 23 * (S / 8) + 6 + 4 * (S / 8)],
+                    pad_trig: [0; PAD_TRIG],
+                    sba_cand: [0; SBA_CAND],
+                    pad_sba: [0; PAD_SBA],
                     mana_potential: [0; 1568 * N + 4 * S],
                     cast_cand: [0; 32 * (S / 2)],
                     seat_view: [0; 128 * N],
@@ -481,10 +600,11 @@ macro_rules! layout {
 }
 
 /// Bytes of a `repl_index` or `trig_index` with `e` entries at S slots, as
-/// 01's ledger counts them: 16 B entries, E-bit live set, 64 E-bit buckets, an
-/// 8-byte kind mask, u16 `by_object` per slot and u16 `next` per entry.
+/// 01's ledger counts them (07, 08 part tables): 16 B entries, E-bit live set,
+/// 64 E-bit buckets, the u128 kind mask (D24), the u16 `zq` zone-move class
+/// mask, u16 `by_object` per slot and u16 `next` per entry.
 pub const fn index_bytes(e: usize, s: usize) -> usize {
-    16 * e + e / 8 + 64 * (e / 8) + 8 + 2 * s + 2 * e
+    16 * e + e / 8 + 64 * (e / 8) + 16 + 2 + 2 * s + 2 * e
 }
 
 layout!(n4, 4, 512);

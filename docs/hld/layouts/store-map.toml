@@ -17,6 +17,7 @@ regions = [
   { name = "effects", bytes = 4632, kind = "effectsg" },
   { name = "combat", bytes = 2580, kind = "procedure" },
   { name = "pools", bytes = 5980, kind = "procedure" },
+  { name = "padding", bytes = 100, kind = "reserve" },
 ]
 
 [[map.bars]]
@@ -31,6 +32,7 @@ regions = [
   { name = "effects", bytes = 9256, kind = "effectsg" },
   { name = "combat", bytes = 5144, kind = "procedure" },
   { name = "pools", bytes = 11944, kind = "procedure" },
+  { name = "padding", bytes = 60, kind = "reserve" },
 ]
 
 [[map.bars]]
@@ -39,8 +41,9 @@ regions = [
   { name = "dirty, generations", bytes = 4448, kind = "book" },
   { name = "chars", bytes = 28672, kind = "effectsg" },
   { name = "ce", bytes = 13824, kind = "effectsg" },
-  { name = "indexes", bytes = 13834, kind = "indexes" },
+  { name = "indexes", bytes = 13854, kind = "indexes" },
   { name = "cast views", bytes = 17024, kind = "indexes" },
+  { name = "padding", bytes = 18, kind = "reserve" },
 ]
 
 [[map.bars]]
@@ -49,8 +52,9 @@ regions = [
   { name = "dirty, generations", bytes = 8576, kind = "book" },
   { name = "chars", bytes = 57344, kind = "effectsg" },
   { name = "ce", bytes = 27648, kind = "effectsg" },
-  { name = "indexes", bytes = 27642, kind = "indexes" },
+  { name = "indexes", bytes = 27662, kind = "indexes" },
   { name = "cast views", bytes = 34048, kind = "indexes" },
+  { name = "padding", bytes = 18, kind = "reserve" },
 ]
 
 [[map.bars]]
