@@ -130,6 +130,7 @@ fn equip_row(cost: &str, mutation: Mutation) -> Result<AbilityRow, String> {
             zones: zone_bit::BATTLEFIELD | Target::YOURS,
             types: CREATURE,
             players: false,
+            filter: gx_prog::filter::Filter::ANY,
         }],
         timing: if mutation == Mutation::EquipAnyTime {
             Timing::Instant
