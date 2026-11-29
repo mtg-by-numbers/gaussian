@@ -17,6 +17,15 @@ const NODE: ScopeId = check::lookup("alloc.test.node-slab");
 const BUMP: ScopeId = check::lookup("alloc.test.bump-arena");
 const RING: ScopeId = check::lookup("alloc.test.ring");
 
+/// The scope counters are process-wide and the test harness runs tests on
+/// parallel threads, so every test here holds this lock: two tests sharing a
+/// scope would otherwise count each other's allocations.
+static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn serial() -> std::sync::MutexGuard<'static, ()> {
+    SERIAL.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Allocations counted in `id` while `f` runs.
 fn allocs_in(id: ScopeId, f: impl FnOnce()) -> u64 {
     let before = check::counters(id).0;
@@ -26,6 +35,7 @@ fn allocs_in(id: ScopeId, f: impl FnOnce()) -> u64 {
 
 #[test]
 fn store_slab_allocates_only_in_its_scope() {
+    let _s = serial();
     let armed = check::arm();
     let mut slab = StoreSlab::new(STORE, 141_254, 4);
     assert_eq!(slab.block_bytes() % PAGE, 0);
@@ -70,6 +80,7 @@ fn store_slab_allocates_only_in_its_scope() {
 #[test]
 #[should_panic(expected = "given back twice")]
 fn store_slab_refuses_a_free_block() {
+    let _s = serial();
     let mut slab = StoreSlab::new(STORE, PAGE, 2);
     let a = slab.take();
     slab.give(a);
@@ -80,6 +91,7 @@ fn store_slab_refuses_a_free_block() {
 
 #[test]
 fn node_slab_allocates_one_chunk_per_4096_nodes() {
+    let _s = serial();
     let armed = check::arm();
     let mut nodes: NodeSlab<[u32; 4]> = NodeSlab::new(NODE);
     let n = allocs_in(NODE, || {
@@ -102,6 +114,7 @@ fn node_slab_allocates_one_chunk_per_4096_nodes() {
 
 #[test]
 fn bump_arena_allocates_once_and_resets() {
+    let _s = serial();
     let armed = check::arm();
     let mut arena = BumpArena::new(BUMP, 4096);
     assert!(arena.arena_bytes() >= 4096);
@@ -129,6 +142,7 @@ fn bump_arena_allocates_once_and_resets() {
 
 #[test]
 fn ring_allocates_once_and_counts_stalls() {
+    let _s = serial();
     let armed = check::arm();
     let ring: Ring<u64> = Ring::new(RING, 8);
     assert!(ring.arena_bytes() >= 64);
@@ -159,6 +173,7 @@ fn ring_allocates_once_and_counts_stalls() {
 
 #[test]
 fn every_pool_reports_its_own_arena() {
+    let _s = serial();
     let slab = StoreSlab::new(STORE, PAGE, 1);
     let mut other = StoreSlab::new(STORE, PAGE, 1);
     let b = other.take();
