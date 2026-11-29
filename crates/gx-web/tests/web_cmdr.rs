@@ -22,7 +22,7 @@ use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
 
 use gx_front::json::{self, Value};
-use gx_server::real::{RealBook, RealCmdr};
+use gx_server::real::RealCmdr;
 use gx_view::ce::part::Program;
 use gx_web::http::Limits;
 use gx_web::serve::{self, Shared};
@@ -31,7 +31,7 @@ use gx_web::table::{self, Config, Table};
 const TOKEN: &str = "cmdr-token-0";
 const SEED: u64 = 3;
 
-type Sh = Arc<Shared<&'static RealBook>>;
+type Sh = Arc<Shared<gx_web::book::Book>>;
 
 fn start() -> Option<(Sh, SocketAddr, &'static RealCmdr)> {
     let r = gx_server::real::commander().unwrap_or_else(|e| panic!("{e}"))?;
@@ -193,7 +193,12 @@ fn play(addr: SocketAddr) -> Seen {
 
 fn last_frame(sh: &Sh) -> Value {
     let hub = sh.lock();
-    let f = hub.table.frames_from(0).last().cloned().unwrap_or_default();
+    let f = hub
+        .table()
+        .frames_from(0)
+        .last()
+        .cloned()
+        .unwrap_or_default();
     drop(hub);
     let data = f
         .lines()

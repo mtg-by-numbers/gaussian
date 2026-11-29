@@ -15,9 +15,14 @@
 
 pub mod ask;
 pub mod board;
+pub mod book;
+pub mod carddb;
+pub mod decks;
 pub mod demo;
 pub mod frames;
 pub mod http;
+pub mod lobby;
 pub mod out;
+pub mod pool;
 pub mod serve;
 pub mod table;

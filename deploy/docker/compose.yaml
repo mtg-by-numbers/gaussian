@@ -13,8 +13,6 @@ services:
     build:
       context: ../..
       dockerfile: deploy/docker/Dockerfile
-      args:
-        GORGE_REF: ${GORGE_REF:-28d54c578e2addac839f9cc5b159087290a9160e}
     image: ${GX_IMAGE:-ghcr.io/mtg-by-numbers/gaussian}:${GX_TAG:-latest}
     init: true
     restart: unless-stopped
@@ -30,6 +28,12 @@ services:
     volumes:
       # The pinned card release, fetched on first start; never in the image.
       - gaussian-cards:/gaussian/.cards
+      # Saved decks (the lobby's imports).
+      - gaussian-data:/data
+      # The card data set, read only; without it the lobby says card details are
+      # unavailable. Uncomment and name the host directory holding public/cards/.
+      # - /path/to/carddb:/carddb:ro
 
 volumes:
   gaussian-cards:
+  gaussian-data:

@@ -7,7 +7,7 @@ Checks deploy/docker/{Dockerfile,compose.yaml,entrypoint.sh,.env.example} and
 every flag the image passes it exist in gx-web's argument parser, the port is one
 number everywhere, the toolchain pin matches rust-toolchain.toml, the compose port
 binding is loopback, every COPY source exists, the base images are pinned by
-digest, the client commit matches tools/spike/pins.toml. A failure names the file
+digest, the browser client is built from this repository's web/. A failure names the file
 and line.
 """
 
@@ -58,12 +58,6 @@ def find(rel, pattern):
 
 def parser_flags():
     return set(re.findall(r'"(--[a-z-]+)"\s*=>', read(PARSER)))
-
-
-def pins_gorge():
-    m = re.search(r'^\[gorge\]\s*\nsha = "([0-9a-f]{40})"', read("tools/spike/pins.toml"), re.M)
-    assert m, "tools/spike/pins.toml: no [gorge] sha"
-    return m.group(1)
 
 
 class ImageFiles(unittest.TestCase):
@@ -132,19 +126,17 @@ class ImageFiles(unittest.TestCase):
             if m:
                 self.assertTrue(m.group(1).startswith("${"), f"{DOCKERFILE}:{n}: FROM {m.group(1)} is not a pinned ARG")
 
-    def test_the_client_commit_is_the_pinned_one(self):
-        want = pins_gorge()
-        n, m = find(DOCKERFILE, r"^ARG GORGE_REF=([0-9a-f]+)")
-        self.assertEqual(m.group(1), want, f"{DOCKERFILE}:{n}: GORGE_REF is not tools/spike/pins.toml's [gorge] sha")
-        n, m = find(COMPOSE, r"GORGE_REF[:=-]+.*?([0-9a-f]{40})")
-        self.assertEqual(m.group(1), want, f"{COMPOSE}:{n}: GORGE_REF default is not the pinned sha")
-        for n, t in enumerate(read(ENV).splitlines(), 1):
-            m = re.match(r"#?GORGE_REF=([0-9a-f]{40})", t)
-            if m:
-                self.assertEqual(m.group(1), want, f"{ENV}:{n}: GORGE_REF default is not the pinned sha")
-                break
-        else:
-            self.fail(f"{ENV}: no GORGE_REF line")
+    def test_the_client_is_built_from_this_repository(self):
+        n, m = find(DOCKERFILE, r"^COPY\s+web/package\.json\s+web/package-lock\.json")
+        self.assertTrue(os.path.exists(os.path.join(ROOT, "web/package-lock.json")), f"{DOCKERFILE}:{n}: web/package-lock.json is missing")
+        find(DOCKERFILE, r"npm ci")
+        find(DOCKERFILE, r"^COPY --from=client /src/web/dist/ /app/web/")
+        for rel in (DOCKERFILE, COMPOSE, ENV):
+            for n, t in lines(rel):
+                self.assertNotRegex(t, r"GORGE_REF|codeload\.github\.com", f"{rel}:{n}: the client is built from web/, not downloaded")
+        ignore = read(".dockerignore")
+        for need in ("web/node_modules", "web/dist"):
+            self.assertIn(need, ignore, f".dockerignore: does not exclude {need}")
 
     def test_the_card_fetch_is_the_repositorys(self):
         for src in ("tools/cards/fetch.sh", "crates/gx-front/src/ogram.rs", "tools/spike/pins.toml"):

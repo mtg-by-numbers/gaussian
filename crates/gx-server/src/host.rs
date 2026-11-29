@@ -210,7 +210,7 @@ impl<P: Program> Host<P> {
                 let cards = lobby.bot_decks.get(s).cloned().ok_or("no bot deck")?;
                 *d = Some(table::Checked {
                     cards,
-                    commanders: Vec::new(),
+                    commanders: lobby.bot_commanders.get(s).cloned().unwrap_or_default(),
                 });
             }
         }
