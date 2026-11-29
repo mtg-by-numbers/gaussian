@@ -50,6 +50,8 @@ use super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError};
 use crate::exec::{Context, Exec, ExecError, Routine, Work};
 use crate::legal::{Sink, code};
 use crate::mana;
+use gx_view::chars::{self, ch_flag};
+use gx_view::derive::{Buffer, ViewId};
 
 const H: usize = FrameHeader::SIZE;
 const OBJ: usize = offset_of!(CastFrame, obj);
@@ -63,6 +65,9 @@ const PLAN: usize = offset_of!(CastFrame, plan);
 
 /// Activated abilities read per face (indices 0 to 7).
 pub const MAX_ABILITIES: u8 = 8;
+
+/// Ops a mana ability's routine may hold: its suspended pc is one byte.
+pub const MAX_MANA_OPS: usize = 255;
 
 /// `Activate` frame flag bits (05-cast-frame.toml `flags`).
 pub mod flag {
@@ -107,19 +112,32 @@ fn ability_of<'p, G: EmitStore>(
 /// Words in a slot bitset at the largest layout.
 const SLOT_WORDS: usize = gx_state::store::n8::S.div_ceil(32);
 
-/// The slots of the permanents `seat` controls, as a bitset walked in slot
-/// order: built from the battlefield's segment (01 "zone order"), so an
-/// enumeration costs the battlefield, not S. The eight-seat layout has the
-/// most slots, so every layout's slots fit.
-fn controlled<G: EmitStore>(g: &mut G, seat: u8) -> [u32; SLOT_WORDS] {
+/// The slots of the permanents that may activate for `seat`, as a bitset
+/// walked in slot order: built from the battlefield's segment (01 "zone
+/// order"), so an enumeration costs the battlefield, not S. A permanent
+/// counts when its layer-2 controller from `chars` is `seat` (D12, CR
+/// 613.1b, 602.2; REVIEW-main F7), it is not phased out (CR 702.26b) and it
+/// has not lost all abilities (CR 613.1f; F9). The eight-seat layout has
+/// the most slots, so every layout's slots fit. An unreadable `chars` view
+/// offers nothing.
+fn controlled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> [u32; SLOT_WORDS] {
     let mut set = [0u32; SLOT_WORDS];
-    let r = g.regions();
+    if cx.pull(ViewId::Chars).is_err() {
+        return set;
+    }
+    let v = cx.d.view();
+    let r = cx.g.regions();
     let bf = zone::battlefield(r.n);
     for &slot in zone::segment(r.order, r.zones, r.index, bf) {
         let on = r
             .slots
             .get(slot as usize)
-            .is_some_and(|s| s.zone == bf && s.controller() == seat);
+            .is_some_and(|s| s.zone == bf && s.status & status::PHASED_OUT == 0)
+            && chars::get(&v, slot as usize)
+                .is_some_and(|e| e.controller() == seat && e.flags & ch_flag::LOST_ALL == 0);
         if !on {
             continue;
         }
@@ -128,6 +146,26 @@ fn controlled<G: EmitStore>(g: &mut G, seat: u8) -> [u32; SLOT_WORDS] {
         }
     }
     set
+}
+
+/// Whether the permanent in `slot` may activate for `seat` (the test of
+/// [`controlled`] for one slot).
+fn may_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> bool {
+    if cx.pull(ViewId::Chars).is_err() {
+        return false;
+    }
+    let v = cx.d.view();
+    let r = cx.g.regions();
+    let bf = zone::battlefield(r.n);
+    r.slots
+        .get(slot as usize)
+        .is_some_and(|s| s.zone == bf && s.status & status::PHASED_OUT == 0)
+        && chars::get(&v, slot as usize)
+            .is_some_and(|e| e.controller() == seat && e.flags & ch_flag::LOST_ALL == 0)
 }
 
 /// The set bits of `set`, ascending.
@@ -146,9 +184,10 @@ fn bits(set: &[u32]) -> impl Iterator<Item = u16> + '_ {
 }
 
 /// Whether `seat` may activate ability `i` of the permanent in `slot` now:
-/// `seat` controls it on the battlefield (CR 602.2), `{T}` finds it
-/// untapped (602.5a), the pool pays its mana cost (602.2b), it has no
-/// target (not built), and while `paying` only a mana ability (CR 605.3a).
+/// `seat` controls it on the battlefield, phased in and with its abilities
+/// (CR 602.2, 702.26b, 613.1f), `{T}` finds it untapped (602.5a), the pool
+/// pays its mana cost (602.2b), it has no target (not built), and while
+/// `paying` only a mana ability (CR 605.3a).
 pub fn activatable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -157,11 +196,13 @@ pub fn activatable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     paying: bool,
 ) -> bool {
     let prog = cx.env.derive.prog;
-    ability_of(cx.g, prog, slot, i).is_some_and(|ab| ready(cx, seat, slot, &ab, paying))
+    ability_of(cx.g, prog, slot, i)
+        .is_some_and(|ab| may_activate(cx, seat, slot) && ready(cx, seat, slot, &ab, paying))
 }
 
-/// Whether ability `ab` of the permanent in `slot` may be activated by
-/// `seat` now (see [`activatable`]).
+/// Whether ability `ab` of the permanent in `slot`, which [`controlled`]
+/// or [`may_activate`] admitted for `seat`, may be activated now (see
+/// [`activatable`]).
 fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -176,9 +217,6 @@ fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(s) = r.slots.get(slot as usize) else {
         return false;
     };
-    if s.zone != zone::battlefield(r.n) || s.controller() != seat {
-        return false;
-    }
     if ab.tap && s.status & status::TAPPED != 0 {
         return false;
     }
@@ -197,7 +235,7 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) {
     let mana_class = cls == crate::legal::class::MANA;
     let prog = cx.env.derive.prog;
-    let mine = controlled(cx.g, seat);
+    let mine = controlled(cx, seat);
     for slot in bits(&mine) {
         for i in 0..MAX_ABILITIES {
             let Some(ab) = ability_of(cx.g, prog, slot, i) else {
@@ -245,7 +283,7 @@ pub fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
     let ab = ability_of(cx.g, prog, slot, i).ok_or(StepError::OutOfRange)?;
-    if !ready(cx, seat, slot, &ab, false) {
+    if !may_activate(cx, seat, slot) || !ready(cx, seat, slot, &ab, false) {
         return Err(StepError::OutOfRange);
     }
     let inc =
@@ -397,8 +435,15 @@ fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ab: &Ability<'_>,
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
+    // The op's pc in `cursor` and its batch count in `part`, one byte each:
+    // a mana routine is at most 255 ops (`MAX_MANA_OPS`), a suspension past
+    // 255 batches is refused (W4B-13, REVIEW-main F31).
     let (pc, iter) = (cx.read(at + CURSOR, 1) as u16, cx.read(at + PART, 1) as u16);
-    let active = super::priority::holder(cx.g);
+    if ab.effect.ops.len() > MAX_MANA_OPS {
+        return Err(StepError::Exec(0));
+    }
+    // `ctx.active` is the active seat (CR 102.1), not the priority holder.
+    let active = super::step::active(cx.g);
     let mut ctx = Context::seats(seat, active);
     if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::Source as usize) {
         *s = src.to_u32();
@@ -429,15 +474,23 @@ fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // then the op restarts here past it. A mana routine reads only its
         // context, so no register is kept.
         Err(ExecError::Suspended { .. }) => {
-            cx.set(at + CURSOR, 1, u64::from(pc.min(255)))?;
-            cx.set(at + PART, 1, u64::from(iter.min(255)))?;
+            if pc > 255 || iter > 255 {
+                return Err(StepError::Exec(pc));
+            }
+            cx.set(at + CURSOR, 1, u64::from(pc))?;
+            cx.set(at + PART, 1, u64::from(iter))?;
             return Ok(Flow::Continue);
         }
         Err(_) => return Err(StepError::Exec(pc)),
     }
     cx.pop()?;
+    // D17, CR 117.4: an action resets the pass count; CR 117.5: the state
+    // checks and trigger placement run before the holder gets priority
+    // again, as after any action (REVIEW-main F9: `LOOP_DONE` clears).
     if let Some(p) = cx.frame(f.below).filter(|p| p.kind == FrameKind::Priority) {
-        cx.set(p.at as usize + offset_of!(FramePriority, passes), 1, 0)?;
+        let pa = p.at as usize;
+        cx.set(pa + offset_of!(FramePriority, passes), 1, 0)?;
+        cx.set(pa + offset_of!(FramePriority, flags), 1, 0)?;
     }
     Ok(Flow::Continue)
 }
@@ -488,7 +541,7 @@ pub fn potential<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let prog = cx.env.derive.prog;
     // `ready` refuses a slot `seat` does not control on the battlefield, so
     // only those are asked for their abilities, in slot order.
-    let mine = controlled(cx.g, seat);
+    let mine = controlled(cx, seat);
     for slot in bits(&mine) {
         for i in 0..MAX_ABILITIES {
             let Some(ab) = ability_of(cx.g, prog, slot, i) else {

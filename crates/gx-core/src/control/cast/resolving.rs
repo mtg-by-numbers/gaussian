@@ -14,6 +14,9 @@ use super::{FLAGS, begin};
 pub mod flag {
     /// Cast without paying its mana cost (CR 118.9).
     pub const FREE: u8 = 2;
+    /// `CastCommitted` waits in a `Replace` frame (D4, REVIEW-main F8): the
+    /// next entry at 601.2i only closes the mark.
+    pub const COMMITTED: u8 = 8;
 }
 
 /// A cast during a resolution (CR 608.2g; 05 "Cast during resolution"):

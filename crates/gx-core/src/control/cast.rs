@@ -44,7 +44,11 @@ use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameSto
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::{cost, mana, target};
 
+mod announce;
+mod candidates;
+use announce::{announce_answer, announce_list};
 mod resolving;
+use candidates::{candidates, first_candidate};
 pub use resolving::{begin_resolving, flag};
 
 const H: usize = FrameHeader::SIZE;
@@ -58,6 +62,9 @@ const PART: usize = offset_of!(CastFrame, part);
 /// The frame's `flags` byte.
 const FLAGS: usize = offset_of!(CastFrame, flags);
 const MODES: usize = offset_of!(CastFrame, modes);
+const FROM: usize = offset_of!(CastFrame, from);
+/// Modes a mode word can name (`1 << v`, REVIEW-main F34).
+const MAX_MODES: u32 = 32;
 /// The cost plan's `x` (05-cost-plan.toml: after the 14-byte pip vector).
 const X_AT: usize = PLAN + 14;
 
@@ -107,6 +114,13 @@ fn stack_empty<G: EmitStore>(g: &mut G) -> bool {
     zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty()
 }
 
+/// Whether the current step is a main phase (CR 505.1, 307.5): the turn
+/// plan's cursor names the precombat or postcombat main phase.
+fn main_phase<G: EmitStore>(g: &mut G) -> bool {
+    let c = g.regions().turn_plan.cursor;
+    c == super::step::id::MAIN1 || c == super::step::id::MAIN2
+}
+
 /// The cost `spell` locks at 601.2f: its mana cost plus its additional
 /// cost; increases and reductions from cost statics are not read yet.
 pub fn locked_total(spell: &Spell<'_>) -> Pips {
@@ -122,6 +136,17 @@ pub fn castable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     slot: u16,
 ) -> Result<bool, StepError> {
+    castable_in(cx, seat, slot, &mut None)
+}
+
+/// [`castable`] with the seat's mana potential computed at most once per
+/// listing (`pot`), not once per hand card (audit W4B-3, W4B-5).
+fn castable_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    pot: &mut Option<[u32; gx_state::event::mana::CELLS]>,
+) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     let in_hand =
         cx.g.regions()
@@ -131,8 +156,12 @@ pub fn castable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(spell) = spell_of(cx.g, prog, slot).filter(|_| in_hand) else {
         return Ok(false);
     };
+    // 307.5, 117.1a: a sorcery needs the active seat, an empty stack and a
+    // main phase (audit W4B-2, REVIEW-main F11).
     if spell.timing == Timing::Sorcery
-        && (header_byte(cx.g, offset_of!(SeatHeader, active)) != seat || !stack_empty(cx.g))
+        && (header_byte(cx.g, offset_of!(SeatHeader, active)) != seat
+            || !stack_empty(cx.g)
+            || !main_phase(cx.g))
     {
         return Ok(false);
     }
@@ -146,51 +175,15 @@ pub fn castable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     // The pool and the mana abilities it could still activate (601.2g).
-    let cells = super::activate::potential(cx, seat);
+    let cells = match *pot {
+        Some(c) => c,
+        None => {
+            let c = super::activate::potential(cx, seat);
+            *pot = Some(c);
+            c
+        }
+    };
     Ok(mana::plan(&cells, &locked_total(&spell), 0).is_some())
-}
-
-/// Candidate target codes for `spec` in ascending order (seats, then slots),
-/// never the spell itself (CR 115.5).
-fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    spec: &gx_prog::spell::Target,
-    me: u16,
-    mut each: impl FnMut(u32) -> bool,
-) -> Result<(), StepError> {
-    let n = cx.seats();
-    for s in 0..n as u32 {
-        if target::legal(cx, spec, s)? && !each(s) {
-            return Ok(());
-        }
-    }
-    let slots = cx.g.regions().slots.len();
-    for i in 0..slots {
-        let Some(s) = cx.g.regions().slots.get(i).copied() else {
-            break;
-        };
-        let r = ObjRef {
-            slot: i as u16,
-            incarnation: s.incarnation,
-        };
-        if i as u16 != me && target::legal(cx, spec, r.to_u32())? && !each(SLOT_BASE + i as u32) {
-            return Ok(());
-        }
-    }
-    Ok(())
-}
-
-fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    spec: &gx_prog::spell::Target,
-    me: u16,
-) -> Result<Option<u32>, StepError> {
-    let mut found = None;
-    candidates(cx, spec, me, |c| {
-        found = Some(c);
-        false
-    })?;
-    Ok(found)
 }
 
 /// Appends `seat`'s cast actions, `code(CAST, slot)` in slot order, to a
@@ -201,42 +194,50 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     sink: &mut Sink,
 ) {
-    let hand = {
-        let r = cx.g.regions();
-        let mut ids = [0u16; 64];
-        let seg = zone::segment(r.order, r.zones, r.index, zone::hand(seat as usize));
-        let mut k = 0;
-        for (d, s) in ids.iter_mut().zip(seg) {
-            *d = *s;
-            k += 1;
-        }
-        let ids = ids;
-        (ids, k)
-    };
-    let mut slots = hand.0;
-    let k = hand.1.min(slots.len());
-    if let Some(s) = slots.get_mut(..k) {
-        s.sort_unstable();
-    }
-    for &slot in slots.iter().take(k) {
-        if castable(cx, seat, slot).unwrap_or(false) {
-            sink.push(code(class::CAST, u32::from(slot)));
+    // Ascending slot order straight from the hand's segment, so every card
+    // is offered however large the hand (audit W4B-12): each round takes
+    // the least slot above the last one.
+    let mut last: Option<u16> = None;
+    let mut pot = None;
+    loop {
+        let next = {
+            let r = cx.g.regions();
+            zone::segment(r.order, r.zones, r.index, zone::hand(seat as usize))
+                .iter()
+                .copied()
+                .filter(|&s| last.is_none_or(|l| s > l))
+                .min()
+        };
+        let Some(slot) = next else {
+            return;
+        };
+        last = Some(slot);
+        if castable_in(cx, seat, slot, &mut pot).unwrap_or(false)
+            && !sink.push(code(class::CAST, u32::from(slot)))
+        {
+            return;
         }
     }
 }
 
-/// Starts casting the card in `slot` for `seat` (CR 601.2): opens the undo
-/// mark, then pushes the `Cast` frame at stage 0 with the mark in it.
+/// Starts casting the card in `slot` for `seat` (CR 601.2): checks the
+/// slot, opens the undo mark, then pushes the `Cast` frame at stage 0 with
+/// the mark and the zone it is cast from in it. A refused push rolls the
+/// mark back, so no error path leaves it open (REVIEW-main F11).
 pub fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
 ) -> Result<(), StepError> {
-    let h = open_mark::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
-    let s = cx.g.regions().slots.get(slot as usize).copied();
+    let (s, n) = {
+        let r = cx.g.regions();
+        (r.slots.get(slot as usize).copied(), r.n)
+    };
     let Some(s) = s else {
         return Err(StepError::OutOfRange);
     };
+    let from = target::code_of(s.zone, n).unwrap_or(crate::exec::zone_code::HAND);
+    let h = open_mark::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
     let mut body = [0u8; CastFrame::SIZE - H];
     let obj = ObjRef {
         slot,
@@ -245,7 +246,11 @@ pub fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     put(&mut body, OBJ - H, &obj.to_u32().to_le_bytes());
     put(&mut body, SEAT - H, &[seat]);
     put(&mut body, MARK - H, &h.0.to_le_bytes());
-    cx.push(FrameKind::Cast, stage::PROPOSE, &body)?;
+    put(&mut body, FROM - H, &[from]);
+    if let Err(e) = cx.push(FrameKind::Cast, stage::PROPOSE, &body) {
+        rollback::<J, L, G>(cx.g, cx.d, cx.log, h, &mut [], &[])?;
+        return Err(e);
+    }
     Ok(())
 }
 
@@ -415,23 +420,30 @@ fn targets_legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     Ok(true)
 }
 
-/// 601.2i: `CastCommitted`, the mark closes, the frame pops, and the caster
-/// receives priority with the pass count reset (CR 117.3c).
+/// 601.2i: `CastCommitted` through `act`, so cast triggers and
+/// replacements see it (D4, REVIEW-main F8); the mark closes, the frame
+/// pops, and the caster receives priority with the pass count reset (CR
+/// 117.3c). A `CastCommitted` that waits on a choice sets
+/// [`flag::COMMITTED`]; the next entry only closes the mark.
 fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,
     seat: u8,
 ) -> Result<Flow, StepError> {
-    let b = cx.batch()?;
-    // `cause` is the zone the spell was cast from (03 `CastCommitted`).
-    let from = crate::exec::zone_code::HAND;
-    cx.emit_with(
-        &Event::new(K::CastCommitted, b)
+    let at = f.at as usize;
+    let fl = cx.read(at + FLAGS, 1) as u8;
+    if fl & flag::COMMITTED == 0 {
+        // `cause` is the zone the spell was cast from (03 `CastCommitted`).
+        let from = cx.read(at + FROM, 1) as u8;
+        let ev = Event::new(K::CastCommitted, 0)
             .with_a(o.to_u32())
-            .with_cause(from),
-        &[],
-    )?;
+            .with_cause(from);
+        if super::step::propose_one(cx, f.at, ev)? == super::step::Proposed::Suspended {
+            cx.set(at + FLAGS, 1, u64::from(fl | flag::COMMITTED))?;
+            return Ok(Flow::Continue);
+        }
+    }
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
     close_mark(cx.g, h).map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
     cx.pop()?;
@@ -508,6 +520,12 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let i = cx.read(at + CURSOR, 1) as u8;
     let n = cx.read(at + N_TGT, 1) as u8;
     let a = arg_of(action);
+    // 601.2c, 115.5: only a listed candidate, never the spell itself
+    // (REVIEW-main F12).
+    let seats = cx.seats() as u32;
+    if (a < SLOT_BASE && a >= seats) || a == SLOT_BASE + u32::from(o.slot) {
+        return Err(StepError::OutOfRange);
+    }
     let v = if a < SLOT_BASE {
         a
     } else {
@@ -524,6 +542,14 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         .to_u32()
     };
+    let prog = cx.env.derive.prog;
+    let spec = spell_of(cx.g, prog, o.slot).and_then(|s| s.targets.get(usize::from(i)).copied());
+    let Some(spec) = spec else {
+        return Err(StepError::OutOfRange);
+    };
+    if !target::legal(cx, &spec, v)? {
+        return Err(StepError::OutOfRange);
+    }
     let b = cx.batch()?;
     let ev = Event::new(K::StackWord, b)
         .with_a(o.to_u32())
@@ -696,94 +722,4 @@ fn share_bounds<G: EmitStore>(g: &mut G, o: ObjRef, spell: &Spell<'_>, i: usize)
     let left = spell.divide.saturating_sub(given);
     let max = left.saturating_sub((n - 1 - i.min(n - 1)) as u16);
     if i + 1 == n { (left, left) } else { (1, max) }
-}
-
-/// Stage 1 and stage 3's lists: a mode index, a value of X (0 to
-/// [`x_max`]), or a share, as `CHOOSE` codes in ascending order.
-fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    sink: &mut Sink,
-) {
-    let prog = cx.env.derive.prog;
-    let Some((spell, o)) = frame_spell(cx, prog, f) else {
-        return;
-    };
-    let at = f.at as usize;
-    let seat = cx.read(at + SEAT, 1) as u8;
-    let (lo, hi) = if f.pc == stage::DIVIDE {
-        let i = cx.read(at + CURSOR, 1) as usize;
-        let (lo, hi) = share_bounds(cx.g, o, &spell, i);
-        (u32::from(lo), u32::from(hi))
-    } else {
-        match announcing(&spell, cx.read(at + PART, 1) as u8) {
-            Some(Announce::Mode) => (0, u32::from(spell.modes) - 1),
-            Some(Announce::X) => (0, u32::from(x_max(cx, seat, &spell))),
-            None => return,
-        }
-    };
-    for v in lo..=hi.min(lo + crate::legal::LIST as u32) {
-        if !sink.push(code(class::CHOOSE, v)) {
-            return;
-        }
-    }
-}
-
-/// Answers stage 1 or stage 3 (CR 601.2b, 601.2d): the mode word, X or a
-/// share is written by `StackWord` under the cast's undo mark.
-fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    action: u32,
-) -> Result<(), StepError> {
-    let prog = cx.env.derive.prog;
-    let (spell, o) = frame_spell(cx, prog, f).ok_or(StepError::OutOfRange)?;
-    let at = f.at as usize;
-    let v = arg_of(action);
-    if class_of(action) != class::CHOOSE {
-        return Err(StepError::OutOfRange);
-    }
-    let words = choice_words(&spell);
-    let (pool, index, count, b) = if f.pc == stage::DIVIDE {
-        let i = cx.read(at + CURSOR, 1) as usize;
-        let (lo, hi) = share_bounds(cx.g, o, &spell, i);
-        if v < u32::from(lo) || v > u32::from(hi) {
-            return Err(StepError::OutOfRange);
-        }
-        // Two shares a word: keep the other half (target i ^ 1).
-        let (w, high) = stack_word::share_at(i);
-        let other = u32::from(share_of(cx.g, o, i ^ 1));
-        let word = if high {
-            other | v << 16
-        } else {
-            v | other << 16
-        };
-        cx.set(at + CURSOR, 1, (i + 1) as u64)?;
-        (stack_word::CHOICES, w as u8, words, word)
-    } else {
-        match announcing(&spell, cx.read(at + PART, 1) as u8) {
-            Some(Announce::Mode) if v < u32::from(spell.modes) => {
-                cx.set(at + MODES, 4, 1u64 << v)?;
-                cx.set(at + PART, 1, 1)?;
-                (stack_word::CHOICES, 0, words, 1 << v)
-            }
-            Some(Announce::X) => {
-                let seat = cx.read(at + SEAT, 1) as u8;
-                if v > u32::from(x_max(cx, seat, &spell)) {
-                    return Err(StepError::OutOfRange);
-                }
-                cx.set(at + X_AT, 2, u64::from(v))?;
-                cx.set(at + PART, 1, 2)?;
-                (stack_word::X, 0, 1, v)
-            }
-            _ => return Err(StepError::OutOfRange),
-        }
-    };
-    let bt = cx.batch()?;
-    let ev = Event::new(K::StackWord, bt)
-        .with_a(o.to_u32())
-        .with_b(b)
-        .with_c(stack_word::c(pool, index, count));
-    cx.emit_with(&ev, &[])?;
-    Ok(())
 }

@@ -7,9 +7,10 @@ fields = [
   { name = "obj", bytes = 4, type = "ObjRef", kind = "identity", note = "the resolving stack object" },
   { name = "routine", bytes = 2, type = "u16", kind = "stack" },
   { name = "ctl", bytes = 1, type = "u8", kind = "seats", note = "its controller" },
-  { name = "flags", bytes = 1, type = "u8", kind = "stack", note = "targets rechecked (608.2b), unwinding" },
+  { name = "flags", bytes = 1, type = "u8", kind = "stack", note = "targets rechecked (608.2b), effect proposed, leaving proposed" },
   { name = "regs[8]", bytes = 32, type = "u32 x 8", kind = "stack", note = "typed registers; dead target registers are skipped (608.2b)" },
   { name = "iter", bytes = 2, type = "u16", kind = "stack", note = "event batches the op at pc has emitted; a suspended op restarts at pc past them (D4, 608.2c)" },
-  { name = "pad", bytes = 2, kind = "reserve" },
+  { name = "dead", bytes = 1, type = "u8 bits", kind = "stack", note = "bit i: register i holds an illegal target and its ops skip (608.2b); a mask, so any value stays live (audit W4B-4)" },
+  { name = "pad", bytes = 1, kind = "reserve" },
   { name = "aux", bytes = 4, type = "u32", kind = "stack", note = "the op's word kept across a suspension: DEAL_DAMAGE's measure before its result (120.4)" },
 ]

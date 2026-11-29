@@ -40,20 +40,26 @@ struct Book {
     ops: [Op; 8],
     n: usize,
     targets: &'static [Target],
+    timing: Timing,
 }
 
 impl Book {
     fn new(text: &str, targets: &'static [Target]) -> Self {
         let mut ops = [Op::ZERO; 8];
         let n = assemble(text, &mut ops).unwrap() + 1;
-        Self { ops, n, targets }
+        Self {
+            ops,
+            n,
+            targets,
+            timing: Timing::Instant,
+        }
     }
     fn spell(&self) -> Spell<'_> {
         Spell {
             cost: [0, 0, 0, 1, 0, 0, 0, 1],
             additional: [0, 0, 0, 0, 0, 0, 0, 1],
             targets: self.targets,
-            timing: Timing::Instant,
+            timing: self.timing,
             ops: &self.ops[..self.n],
             consts: &[],
             regs: 1,
@@ -487,5 +493,86 @@ fn cast_and_counter_past_the_targets_pool_without_a_stall() {
         d = decision(w.step());
     }
     assert_eq!(w.g.targets_free, St::EMPTY.targets_free, "no run leaked");
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 307.5, 117.1a: a sorcery is castable only in a main phase of its
+/// caster's turn with an empty stack. The same hand card is listed in the
+/// main phase and refused in the upkeep (audit W4B-2, REVIEW-main F11).
+#[test]
+fn cast_sorcery_needs_a_main_phase() {
+    let mut book = Book::new("LOSE_LIFE r0, #3\nRET", &PLAYER);
+    book.timing = Timing::Sorcery;
+    let mut w = World::new(book);
+    let armed = gx_alloc::check::arm();
+    let mut o = w.step();
+    let d = loop {
+        let d = decision(o);
+        if d.kind == DecisionKind::Priority
+            && w.g.turn_plan.cursor == gx_core::control::step::id::MAIN1
+        {
+            break d;
+        }
+        o = w.apply(&d, 0);
+    };
+    let seat = d.seat;
+    w.add_mana(seat);
+    let slot = zone::segment(
+        &w.g.order,
+        &w.g.zones,
+        &n4::ZONE_HEADER_IDX,
+        zone::hand(seat as usize),
+    )[0];
+    let cursor = w.g.turn_plan.cursor;
+    let main = w.with(|cx| gx_core::control::cast::castable(cx, seat, slot).unwrap());
+    w.g.turn_plan.cursor = gx_core::control::step::id::UPKEEP;
+    let upkeep = w.with(|cx| gx_core::control::cast::castable(cx, seat, slot).unwrap());
+    w.g.turn_plan.cursor = gx_core::control::step::id::END;
+    let end = w.with(|cx| gx_core::control::cast::castable(cx, seat, slot).unwrap());
+    assert_eq!(armed.disarm(), 0);
+    assert!(
+        cursor == gx_core::control::step::id::MAIN1 || cursor == gx_core::control::step::id::MAIN2,
+        "listed in a main phase"
+    );
+    assert_eq!((main, upkeep, end), (true, false, false));
+}
+
+/// REVIEW-main F11: `cast::begin` refused for a slot past the store opens
+/// no undo mark, so five refusals in a row (more than the four marks) are
+/// each `OutOfRange`, never a mark stall.
+#[test]
+fn cast_begin_refusal_leaves_no_mark() {
+    let mut w = World::new(Book::new("LOSE_LIFE r0, #3\nRET", &PLAYER));
+    let armed = gx_alloc::check::arm();
+    for _ in 0..5 {
+        let r = w.with(|cx| gx_core::control::cast::begin(cx, 0, u16::MAX));
+        assert_eq!(r, Err(gx_core::control::StepError::OutOfRange));
+    }
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 601.2c, 115.5 (REVIEW-main F12): a target answer must be a listed
+/// candidate: a seat past the game's seats and the spell itself are
+/// refused, and nothing is written.
+#[test]
+fn cast_target_answer_is_checked() {
+    let mut w = World::new(Book::new("LOSE_LIFE r0, #3\nRET", &PLAYER));
+    let armed = gx_alloc::check::arm();
+    let d = w.until_cast();
+    let t = decision(w.apply(&d, 1));
+    assert_eq!(t.kind, DecisionKind::Choose);
+    let me = w.with(|cx| {
+        let f = cx.frame(t.frame).unwrap();
+        cx.read(f.at as usize + 8, 4) as u32
+    });
+    let me = ObjRef::from_u32(me).slot as u32;
+    for a in [5u32, 16 + me] {
+        let r = w.with(|cx| {
+            let f = cx.frame(t.frame).unwrap();
+            let code = gx_core::legal::code(class::CHOOSE, a);
+            gx_core::control::cast::resume(cx, f, t, code)
+        });
+        assert_eq!(r, Err(gx_core::control::StepError::OutOfRange), "{a}");
+    }
     assert_eq!(armed.disarm(), 0);
 }

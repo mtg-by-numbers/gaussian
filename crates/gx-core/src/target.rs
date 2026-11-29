@@ -21,7 +21,7 @@ use crate::control::{Ctx, GameStore, StepError};
 use crate::exec::{SEAT_LIMIT, zone_code};
 
 /// The zone code (exec's `zone_code`) of zone number `z` at `n` seats.
-fn code_of(z: u8, n: usize) -> Option<u8> {
+pub(crate) fn code_of(z: u8, n: usize) -> Option<u8> {
     // Seat zones come first, three per seat (library, hand, graveyard), so
     // the code is the zone number mod 3: no walk over the seats.
     if (z as usize) < 3 * n {
@@ -64,7 +64,16 @@ pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             None => return Ok(false),
         }
     };
-    let z = cx.g.regions().slots.get(si).map_or(zone::NONE, |s| s.zone);
+    // CR 702.26b: a phased-out permanent is treated as though it does not
+    // exist (REVIEW-main F21).
+    let (z, st) =
+        cx.g.regions()
+            .slots
+            .get(si)
+            .map_or((zone::NONE, 0), |s| (s.zone, s.status));
+    if st & zone::status::PHASED_OUT != 0 {
+        return Ok(false);
+    }
     let Some(code) = code_of(z, n) else {
         return Ok(false);
     };
@@ -76,5 +85,6 @@ pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     cx.pull(ViewId::Chars)?;
     let t = chars::get(&cx.d.view(), si).map_or(0, |e| chars::types(&e));
-    Ok(t == 0 || t & spec.types != 0)
+    // CR 115.1: a typed target needs an object with one of the types.
+    Ok(t & spec.types != 0)
 }

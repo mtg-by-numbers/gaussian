@@ -1,0 +1,37 @@
+# A state trigger's draw meets two draw replacements under its controller.
+# The draw waits on the controller's choice (616.1); the triggered ability
+# stays on the stack until the choice is made, then its effect happens and
+# it leaves the stack (603.3, 608.2n; audit W4B-1, review F3).
+scenario a-triggered-draw-waits-on-a-choice
+cites 603.3 616.1
+source cr-rule 603.3
+seats 2
+format duel
+tag trigger replace
+def "Lone Shrine" enchantment ability "Stub No Creatures"
+
+[setup]
+card p1 battlefield "Lone Shrine" as @sh
+card p1 battlefield "Stub Draw Two" as @two
+card p1 battlefield "Stub Draw To Life" as @life
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+events PopStack 0
+
+[actions]
+p1 choose @life
+
+[expect]
+life p1 21
+count p1 hand 0
+events PopStack 1
+decision p1 priority main1

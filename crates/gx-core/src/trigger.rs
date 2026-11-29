@@ -33,6 +33,9 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, DeriveError, PullCx, Source, ViewId};
 use gx_view::trig_index::{self, ABILITY_RECORD, Bits, TrigIndex, condition, filter, flags};
 
+mod resolving;
+pub use resolving::{Resolved, resolve, still_holds};
+
 /// The most matches one batch phase holds: the eight-seat pending area.
 pub const MAX_MATCHES: usize = gx_state::store::n8::PENDING_ROWS;
 
@@ -676,124 +679,4 @@ where
     let n = m.as_slice().len() as u16;
     pend::<J, L, G>(g, d, log, &[], 0, &m)?;
     Ok(n)
-}
-
-/// What [`resolve`] did.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Resolved {
-    /// The effect ran.
-    Done,
-    /// The intervening "if" was false: removed, nothing done (CR 603.4).
-    Removed,
-}
-
-/// The card whose definition a stack ability `source` names (CR 113.7a):
-/// the live object's card, compared by incarnation (CR 400.7). A stale
-/// ObjRef names the same card while its slot holds the object that moved
-/// (the slot keeps its card after a zone change, 01); a slot now holding a
-/// stack ability, a new object, gives none (REVIEW-main F15).
-fn source_card(slots: &[gx_state::store::d01_store_identity_zones::Slot], source: u32) -> u16 {
-    let r = ObjRef::from_u32(source);
-    let Some(s) = slots.get(r.slot as usize) else {
-        return 0;
-    };
-    let live = s.incarnation == r.incarnation;
-    if live || s.stack_source == 0 {
-        s.card
-    } else {
-        0
-    }
-}
-
-/// The intervening "if" of the triggered ability on the stack at slot `si`,
-/// checked again at resolution (CR 603.4): its source's card definition
-/// ([`source_card`]) and its controller.
-pub fn still_holds<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D, si: usize) -> bool {
-    let f = g.facts();
-    let Some(obj) = f.slots.get(si) else {
-        return false;
-    };
-    if obj.stack_ability & ABILITY_RECORD != 0 {
-        return true;
-    }
-    let card = source_card(f.slots, obj.stack_source);
-    let c = trig_index::stub::def(card, obj.stack_ability).map_or(condition::NONE, |x| x.condition);
-    condition_holds(g, d, c, obj.controller())
-}
-
-/// The Resolve frame's hook for triggered ability `obj` on the stack:
-/// checks the intervening "if" again (CR 603.4); when it holds, the stub
-/// effect's events go through `act`; then the ability leaves the stack
-/// (`PopStack`, CR 608.2n).
-pub fn resolve<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
-    g: &mut G,
-    d: &mut G::Derived,
-    log: &mut L,
-    pcx: &mut PullCx<'_>,
-    obj: ObjRef,
-) -> Result<Resolved, crate::act::ActError>
-where
-    G::Derived: Buffer,
-{
-    let si = obj.slot as usize;
-    let holds = still_holds(&*g, &*d, si);
-    if holds {
-        let mut ev = [Event::ZERO; 8];
-        let n = effect(g, si, &mut ev);
-        crate::act::act::<J, L, G>(g, d, log, pcx, ev.get(..n).unwrap_or(&[]), &[], &[])?;
-    }
-    let pop = Event::new(K::PopStack, 0)
-        .with_a(obj.to_u32())
-        .with_cause(Cause::Resolve as u8);
-    let b = gx_state::event::next_batch(g).map_err(crate::act::ActError::Batch)?;
-    emit::<J, L, G>(g, d, log, &Event { batch: b, ..pop }, &[])
-        .map_err(|err| crate::act::ActError::Emit { row: 0, err })?;
-    Ok(if holds {
-        Resolved::Done
-    } else {
-        Resolved::Removed
-    })
-}
-
-/// The stub effect of the ability at slot `si` as proposed events.
-fn effect<G: EmitStore + ?Sized>(g: &mut G, si: usize, out: &mut [Event]) -> usize {
-    use trig_index::stub::effect as fx;
-    let r = g.regions();
-    let n = r
-        .seat_fields
-        .first()
-        .map_or(r.n, |&k| usize::from(k).clamp(1, r.n));
-    let Some(obj) = r.slots.get(si).copied() else {
-        return 0;
-    };
-    let card = source_card(r.slots, obj.stack_source);
-    let ctl = obj.controller();
-    // A seat that left the game is no opponent (CR 800.4a, F15).
-    let left = r
-        .seat_fields
-        .get(core::mem::offset_of!(
-            gx_state::store::d13_multiplayer::SeatHeader,
-            left
-        ))
-        .copied()
-        .unwrap_or(0);
-    let code = trig_index::stub::def(card, obj.stack_ability).map_or(0, |x| x.effect);
-    let mut k = 0;
-    let mut put = |e: Event| {
-        if let Some(x) = out.get_mut(k) {
-            *x = e;
-            k += 1;
-        }
-    };
-    match code {
-        fx::DRAIN_1 => {
-            for s in (0..n as u8).filter(|&s| s != ctl && left & (1 << (s & 7)) == 0) {
-                put(Event::new(K::LoseLife, 0).with_seat(s).with_b(1));
-            }
-        }
-        fx::GAIN_1 => put(Event::new(K::GainLife, 0).with_seat(ctl).with_b(1)),
-        fx::DRAW_1 => put(Event::new(K::Draw, 0).with_seat(ctl)),
-        _ => {}
-    }
-    k
 }

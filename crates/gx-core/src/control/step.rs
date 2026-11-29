@@ -170,6 +170,13 @@ pub mod flag {
     /// The end of combat's removals were proposed (CR 511.3): the stage
     /// records it before it proposes, so a suspended batch never repeats.
     pub const COMBAT_ENDED: u8 = 32;
+    /// Cleanup (CR 514.3a): an `Sba` frame was pushed from [`pc::CHECK`];
+    /// the frame's `batch` holds the batch counter before it, so the next
+    /// entry tells whether the pass performed anything.
+    pub const SBA_PUSHED: u8 = 64;
+    /// Cleanup (CR 514.3a): an SBA was performed or a trigger was put on
+    /// the stack during this cleanup: priority, then another cleanup.
+    pub const ACTED: u8 = 128;
 }
 
 const H: usize = FrameHeader::SIZE;
@@ -177,6 +184,7 @@ const STEP: usize = offset_of!(FrameStep, step);
 const PHASE_AT: usize = offset_of!(FrameStep, phase);
 const REPEAT: usize = offset_of!(FrameStep, repeat);
 const FLAGS: usize = offset_of!(FrameStep, flags);
+const BATCH: usize = offset_of!(FrameStep, batch);
 const ACTIVE: usize = offset_of!(SeatHeader, active);
 
 /// Pushes the `Step` frame for `step` at [`pc::BEGIN`].
@@ -230,15 +238,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set_pc(f.at, pc::CHECK)?;
             wear_off(cx, f.at)?;
         }
-        pc::CHECK => {
-            if cleanup_gives_priority(cx) {
-                let fl = cx.read(at + FLAGS, 1) as u8;
-                cx.set(at + FLAGS, 1, (fl | flag::REPEAT) as u64)?;
-                give_priority(cx, f)?;
-            } else {
-                cx.set_pc(f.at, pc::END)?;
-            }
-        }
+        pc::CHECK => cleanup_check(cx, f)?,
         pc::PRIORITY => {
             if cx.read(at + FLAGS, 1) as u8 & flag::NO_PRIORITY != 0 {
                 cx.set_pc(f.at, pc::END)?;
@@ -502,12 +502,45 @@ pub fn attackers_declared<G: EmitStore>(g: &mut G) -> bool {
     combat::any_attacker(g)
 }
 
-/// CR 514.3a: whether SBAs were performed or abilities triggered during this
-/// cleanup. Stub: the `Sba` and `TriggerOrder` frames are not built.
-fn cleanup_gives_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    _cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> bool {
-    false
+/// CR 514.3a, the cleanup's [`pc::CHECK`]: the 117.5 hooks run as before
+/// priority. An SBA check with candidates pushes the `Sba` frame (its pass
+/// performed something when the batch counter moved); then pending
+/// triggers go on the stack through the `TriggerOrder` frame. Each frame
+/// returns here, so the check repeats until neither acts. If either acted
+/// during this cleanup, the active seat receives priority and another
+/// cleanup follows ([`flag::REPEAT`]); otherwise the step ends with no
+/// priority (514.3; audit W4B-6, REVIEW-main F22).
+fn cleanup_check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), StepError> {
+    let at = f.at as usize;
+    let mut fl = cx.read(at + FLAGS, 1) as u8;
+    let mut check_sba = true;
+    if fl & flag::SBA_PUSHED != 0 {
+        let before = cx.read(at + BATCH, 4) as u16;
+        let performed = *cx.g.regions().batch_next != before;
+        fl = (fl & !flag::SBA_PUSHED) | if performed { flag::ACTED } else { 0 };
+        cx.set(at + FLAGS, 1, u64::from(fl))?;
+        // A pass that performed nothing ends the SBA loop (704.3).
+        check_sba = performed;
+    }
+    if check_sba {
+        let before = *cx.g.regions().batch_next;
+        cx.set(at + BATCH, 4, u64::from(before))?;
+        if super::sba::check(cx)? {
+            return cx.set(at + FLAGS, 1, u64::from(fl | flag::SBA_PUSHED));
+        }
+    }
+    if super::trigger::hook(cx)?.is_some() {
+        return cx.set(at + FLAGS, 1, u64::from(fl | flag::ACTED));
+    }
+    if fl & flag::ACTED != 0 {
+        cx.set(at + FLAGS, 1, u64::from(fl | flag::REPEAT))?;
+        give_priority(cx, f)
+    } else {
+        cx.set_pc(f.at, pc::END)
+    }
 }
 
 /// The slot at entry `i` of zone `z` with its status, controller, damage
