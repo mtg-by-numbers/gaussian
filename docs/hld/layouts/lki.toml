@@ -1,0 +1,15 @@
+[record]
+name = "lki"
+title = "LkiRec: last known information, 64 bytes"
+size = 64
+fields = [
+  { name = "old", bytes = 4, type = "ObjRef", kind = "identity", note = "the object as it was before the move" },
+  { name = "new_ref", short = "new", bytes = 4, type = "ObjRef", kind = "identity" },
+  { name = "from", bytes = 1, type = "zone", kind = "zone" },
+  { name = "to", bytes = 1, type = "zone", kind = "zone" },
+  { name = "owner", short = "own", bits = 4, type = "u4", kind = "identity" },
+  { name = "controller", short = "ctl", bits = 4, type = "u4", kind = "identity" },
+  { name = "epoch", bytes = 1, type = "u8", kind = "status", note = "frees the record once the stack and pending triggers no longer need it" },
+  { name = "cause", bytes = 4, type = "ObjRef", kind = "stack" },
+  { name = "chars_copy", bytes = 48, type = "the chars entry, copied", kind = "chars", note = "the object's characteristics when it left (CR 608.2h, 603.10)" },
+]

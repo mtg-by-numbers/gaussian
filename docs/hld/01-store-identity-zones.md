@@ -105,115 +105,64 @@ sequenceDiagram
 
 ### Data
 
-```mermaid
-classDiagram
-  class Store {
-    header 64 B
-    seats [SeatRec; N]
-    slots [Slot; S]
-    free [u64; S/64]
-    order [u16; S]
-    zone_hdr [ZoneHdr; 3N+4]
-    lki [LkiRec; 128]
-    targets [ObjRef; 256]
-    counter_pool [CounterCell; 256]
-    choice_pool [u32; 128]
-    control [Frame; 32]
-    ce [CeRec; 128]
-    pending [PendRec; 96]
-    combat [CombatRec; 64]
-    history [u16; 256]
-  }
-  class Slot {
-    incarnation u16
-    card u16
-    face u8
-    zone u8
-    owner u4, controller u4
-    known u8 (seat mask)
-    status u16
-    timestamp u32
-    damage u16
-    attached ObjRef 4 B
-    counters [CounterCell; 3] 12 B
-    counter_spill u16
-    cast_x u16
-    cast_flags u16
-    stack_ability u16
-    stack_source ObjRef 4 B
-    targets_at u16
-    choice_at u16
-    pile u16
-    reserve 14 B (fields ordered by alignment in code)
-  }
-  class LkiRec {
-    old ObjRef 4 B
-    new_ref ObjRef 4 B
-    cause ObjRef 4 B
-    from_zone u8, to_zone u8
-    owner u4, controller u4
-    epoch u8
-    chars_copy 48 B
-  }
-  class ZoneHdr {
-    start u16
-    len u16
-  }
-  Store "1" *-- "S" Slot
-  Store "1" *-- "128" LkiRec
-  Store "1" *-- "3N+4" ZoneHdr
-```
+The store is the canonical rules state; `derived` is everything computed from
+it, owned by `gx-view`, rebuilt by `verify`, and never exported, hashed or
+journalled. Both are flat, pointer-free and `Copy`, so a fork is two `memcpy`s:
+99 KB at four seats, 178 KB at eight.
 
-`status` bits: tapped, flipped, face-down, phased-out (CR 110.5), token, copy,
-summoning-sick, transformed, attacking, blocking, revealed-top (CR 401.5),
-in-a-pile-face-down (CR 406.4). `CounterCell` is u32: kind 8 bits, count 24 bits.
-Zones are numbered library, hand, graveyard per seat (3N), then battlefield,
-stack, exile, command. Ante (CR 407) is out of scope and has no zone number.
+![store and derived by region, at four and eight seats](img/store-map.svg)
 
-```mermaid
-xychart-beta
-  title "Store bytes by region at four seats (total 51,920 of 65,536)"
-  x-axis ["slots", "ce", "lki", "pending", "control", "zones", "targets", "counters", "seats", "combat", "history", "other"]
-  y-axis "bytes" 0 --> 34000
-  bar [32768, 3072, 8192, 1536, 1024, 1152, 1024, 1024, 528, 512, 512, 576]
-```
+Every object is one 64-byte slot. Fields are ordered so that every multi-byte
+field is aligned.
 
-| Region | Record | Bytes at 4 seats (S = 512) | Bytes at 8 seats (S = 1,024) |
-|---|---|---|---|
-| header (turn, step, active, priority, rng 32 B, next timestamp, flags) | 64 | 64 | 64 |
-| seats: life i32, poison, energy, mana pool 6 x u16, lands played, max hand, flags, commander damage [u8; N] | 128 + N | 528 | 1,088 |
-| slots | 64 | 32,768 | 65,536 |
-| free bitmap | S / 8 | 64 | 128 |
-| order + zone headers | 2 per slot, 4 per zone | 1,024 + 64 | 2,048 + 112 |
-| lki | 64 | 8,192 | 8,192 |
-| targets, counter pool, choice pool | 4 | 1,024 + 1,024 + 512 | 2,048 + 2,048 + 1,024 |
-| control stack | 32 x 32 | 1,024 | 1,024 |
-| ce records (effects created by resolution, `CeAdd`; the `ce` view orders them) | 24 | 3,072 | 3,072 |
-| pending triggers | 16 | 1,536 | 2,048 |
-| combat records | 8 | 512 | 1,024 |
-| history (this-turn counts for "died this turn" and the like) | 2 | 512 | 512 |
-| **total** | | **51,920 (50.7 KB)** | **89,968 (87.9 KB)** |
+![Slot record, 64 bytes](img/slot.svg)
 
-The four-seat store is 79% of the 64 KB target, leaving 13 KB for regions
-the later core topics add. Eight seats miss the target: the slot table alone
-is 64 KB.
+When an object leaves a zone, its characteristics are copied into an LKI record
+so that effects and triggers can look back (CR 608.2h, 603.10).
 
-`derived` is the second buffer, owned by `gx-view`, rebuilt from the store by
-`verify` and never exported, hashed or journalled. Its first-cut budget (each
-view's own topic refines its line):
+![LKI record, 64 bytes](img/lki.svg)
 
-| Derived region | Record | Bytes at 4 seats (S = 512) | Bytes at 8 seats (S = 1,024) |
-|---|---|---|---|
-| per-slot dirty facet bits | 8 | 4,096 | 8,192 |
-| facet generations | 4 x 64 facets | 256 | 256 |
-| `chars` entries with 16-byte signature ([06](06-layers.md)) | 48 | 24,576 | 49,152 |
-| `ce` view: layer order, dependencies ([06](06-layers.md)) | 16 x 128 | 2,048 | 2,048 |
-| `trig_index`, `repl_index`, `cast_cand` (the indexes once assumed inside the store) | | 15,360 | 30,720 |
-| `sba_cand` bitsets | | 128 | 256 |
-| `mana_potential` (32 colour subsets per seat) | 64 per seat | 256 | 512 |
-| `seat_view` caches (visible and countable sets per seat) | 128 per seat | 512 | 1,024 |
-| **derived total** | | **47,232 (46.1 KB)** | **92,160 (90.0 KB)** |
-| **store + derived (one fork)** | | **99,152 (96.8 KB)** | **182,128 (177.9 KB)** |
+Zones are numbered library, hand and graveyard per seat (3N), then battlefield,
+stack, exile and command. Ante (CR 407) is out of scope and has no zone number.
+A counter cell is 32 bits: kind 8, count 24.
+
+**Store regions** (S = 512 slots at four seats, 1,024 at eight; bytes)
+
+| Region | Holds | Record | 4 seats | 8 seats |
+|---|---|---|---:|---:|
+| header | turn, step, active and priority seat, RNG state, next timestamp | 64 | 64 | 64 |
+| seats | life, poison, energy, mana pool, lands played, hand size, commander damage | 128 + N | 528 | 1,088 |
+| slots | one per object, drawn above | 64 | 32,768 | 65,536 |
+| free bitmap | unused slots | 1 bit | 64 | 128 |
+| order, zone headers | zone membership, in order | 2 per slot, 4 per zone | 1,088 | 2,160 |
+| lki | last known information, drawn above | 64 x 128 | 8,192 | 8,192 |
+| pools | targets, counter spill, choices | 4 | 2,560 | 5,120 |
+| control | the control stack | 32 x 32 | 1,024 | 1,024 |
+| ce | effects created by resolution (`CeAdd`) | 24 x 128 | 3,072 | 3,072 |
+| pending | triggers waiting to go on the stack | 16 | 1,536 | 2,048 |
+| combat | attackers, blockers | 8 | 512 | 1,024 |
+| history | this-turn counts, such as "died this turn" | 2 x 256 | 512 | 512 |
+| **total** | | | **51,920** | **89,968** |
+
+**Derived regions** (bytes)
+
+| Region | Holds | Record | 4 seats | 8 seats |
+|---|---|---|---:|---:|
+| dirty bits | facets written per slot since the last refresh | 8 per slot | 4,096 | 8,192 |
+| generations | one counter per facet | 4 x 64 | 256 | 256 |
+| `chars` | characteristics and signature per slot ([06](06-layers.md)) | 48 | 24,576 | 49,152 |
+| `ce` view | layer order and dependencies ([06](06-layers.md)) | 16 x 128 | 2,048 | 2,048 |
+| indexes | `trig_index`, `repl_index`, `cast_cand` | | 15,360 | 30,720 |
+| `sba_cand` | candidate bitsets ([09](09-sba.md)) | | 128 | 256 |
+| `mana_potential` | what each seat can pay ([05](05-cast-resolve.md)) | 64 per seat | 256 | 512 |
+| `seat_view` | visible and countable sets | 128 per seat | 512 | 1,024 |
+| **total** | | | **47,232** | **92,160** |
+
+The four-seat store is 79% of the 64 KB target, which leaves 13 KB for regions
+later topics add. At eight seats the slot table alone is 64 KB (open question 1).
+The `status` bits are tapped, flipped, face-down, phased out (CR 110.5), token,
+copy, summoning sick, transformed, attacking, blocking, revealed on top
+(CR 401.5) and face-down in a pile (CR 406.4).
 
 ### Algorithms
 

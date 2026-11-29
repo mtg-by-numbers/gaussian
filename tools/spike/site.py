@@ -12,6 +12,7 @@ import markdown
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check  # noqa: E402
+import layout  # noqa: E402
 
 ROOT = check.ROOT
 DOCS = os.path.join(ROOT, "docs")
@@ -42,6 +43,17 @@ def render(rel, known):
         return f"\n\nMERMAIDBLOCK{len(blocks) - 1}\n\n"
     text = re.sub(r"```mermaid\n(.*?)```", keep, text, flags=re.S)
     base = os.path.dirname(rel)
+    figs = []
+
+    def fig(m):
+        src = os.path.normpath(os.path.join(DOCS, base, m.group(2)))
+        if not os.path.exists(src):
+            return m.group(0)
+        svg = open(src).read()
+        svg = re.sub(r"@media \(prefers-color-scheme: dark\)\{.*\}\s*</style>", "</style>", svg, flags=re.S)
+        figs.append(f'<figure class="lay">{svg}</figure>')
+        return f"\n\nFIGBLOCK{len(figs) - 1}\n\n"
+    text = re.sub(r"!\[([^\]]*)\]\(([^)\s]+\.svg)\)", fig, text)
 
     def relink(m):
         label, target = m.group(1), m.group(2)
@@ -56,6 +68,8 @@ def render(rel, known):
     body = markdown.markdown(text, extensions=["tables", "fenced_code", "sane_lists"])
     for i, b in enumerate(blocks):
         body = body.replace(f"<p>MERMAIDBLOCK{i}</p>", f'<div class="dia"><pre class="mermaid">{html.escape(b)}</pre></div>')
+    for i, f in enumerate(figs):
+        body = body.replace(f"<p>FIGBLOCK{i}</p>", f)
     body = body.replace("<table>", '<div class="tw"><table>').replace("</table>", "</table></div>")
     did = doc_id(rel)
     body = re.sub(r"<h1>(.*?)</h1>", lambda m: f'<h1 id="{did}">{m.group(1)}</h1>', body, count=1)
@@ -132,6 +146,16 @@ document.querySelectorAll('td code, p code, li code').forEach(function (c) {
 """ % (MECH,)
 
 
+def svg_tokens():
+    light = ";".join(f"--svg-k-{k}:{v[0]}" for k, v in layout.KINDS.items())
+    dark = ";".join(f"--svg-k-{k}:{v[1]};--svg-k-{k}-d:{v[1]}" for k, v in layout.KINDS.items())
+    base = "--svg-fg:var(--fg);--svg-muted:var(--muted);--svg-rule:var(--rule);--svg-bg:var(--panel);--svg-accent:var(--m-check)"
+    return (f":root{{{base};{light}}}"
+            f"@media (prefers-color-scheme: dark){{:root:not([data-theme=\"light\"]){{{dark}}}}}"
+            f":root[data-theme=\"dark\"]{{{dark}}}"
+            ".lay{margin:16px 0;overflow-x:auto}.lay svg{max-width:100%;height:auto}")
+
+
 def main():
     out = sys.argv[1]
     first, hld, rules = ordered_docs()
@@ -157,7 +181,7 @@ def main():
         '<meta name="claude:viewport-fit-sides" content="cover">\n'
         '<link rel="preconnect" href="https://fonts.googleapis.com">\n'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600&display=swap">\n'
-        f"<style>{CSS}</style>\n"
+        f"<style>{CSS}{svg_tokens()}</style>\n"
         f'<div class="wrap"><nav aria-label="Documents">{"".join(nav)}</nav><main>{"".join(arts)}</main></div>\n'
         f"<script>{JS}</script>\n"
     )

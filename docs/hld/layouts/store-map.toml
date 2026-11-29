@@ -1,0 +1,56 @@
+[map]
+name = "store-map"
+title = "store and derived, bytes by region (first cut, from the tables in 01)"
+target = 65536
+target_label = "64 KB store target"
+tick = 16384
+
+[[map.bars]]
+label = "store, 4 seats"
+regions = [
+  { name = "slots", bytes = 32768, kind = "objects" },
+  { name = "lki", bytes = 8192, kind = "objects" },
+  { name = "ce", bytes = 3072, kind = "effectsg" },
+  { name = "pools", bytes = 2560, kind = "procedure" },
+  { name = "pending", bytes = 1536, kind = "procedure" },
+  { name = "zones", bytes = 1152, kind = "objects" },
+  { name = "control", bytes = 1024, kind = "procedure" },
+  { name = "seats", bytes = 592, kind = "seatsg" },
+  { name = "combat", bytes = 512, kind = "procedure" },
+  { name = "history", bytes = 512, kind = "procedure" },
+]
+
+[[map.bars]]
+label = "derived, 4 seats"
+regions = [
+  { name = "chars", bytes = 24576, kind = "effectsg" },
+  { name = "indexes", bytes = 15360, kind = "indexes" },
+  { name = "dirty", bytes = 4352, kind = "book" },
+  { name = "ce view", bytes = 2048, kind = "effectsg" },
+  { name = "views", bytes = 896, kind = "indexes" },
+]
+
+[[map.bars]]
+label = "store, 8 seats"
+regions = [
+  { name = "slots", bytes = 65536, kind = "objects" },
+  { name = "lki", bytes = 8192, kind = "objects" },
+  { name = "pools", bytes = 5120, kind = "procedure" },
+  { name = "ce", bytes = 3072, kind = "effectsg" },
+  { name = "zones", bytes = 2288, kind = "objects" },
+  { name = "pending", bytes = 2048, kind = "procedure" },
+  { name = "control", bytes = 1024, kind = "procedure" },
+  { name = "seats", bytes = 1152, kind = "seatsg" },
+  { name = "combat", bytes = 1024, kind = "procedure" },
+  { name = "history", bytes = 512, kind = "procedure" },
+]
+
+[[map.bars]]
+label = "derived, 8 seats"
+regions = [
+  { name = "chars", bytes = 49152, kind = "effectsg" },
+  { name = "indexes", bytes = 30720, kind = "indexes" },
+  { name = "dirty", bytes = 8448, kind = "book" },
+  { name = "ce view", bytes = 2048, kind = "effectsg" },
+  { name = "views", bytes = 1792, kind = "indexes" },
+]

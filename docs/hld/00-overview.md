@@ -150,33 +150,20 @@ dependency order: `ce`, then `chars` (and signatures), then `trig_index`,
 ## The store
 
 ```mermaid
-classDiagram
-  class Store {
-    header: turn, step, active seat, priority seat, rng
-    seats[N]: life, poison, mana pool, counters, flags
-    objects[512]: slot table
-    zones: ordered slot lists per seat and zone
-    control: frame stack
-    ce: continuous effect records
-    pending: triggers waiting, delayed triggers
-    generations: one counter per facet
-    dirty: per-object facet bits
-  }
-  class Object {
-    incarnation u16
-    card u16 (program id)
-    face u8, zone u8, owner u8, controller u8
-    status bits: tapped, flipped, face-down, phased out
-    counters, damage, attachments
-    timestamp u32
-  }
-  Store "1" *-- "512" Object
+flowchart LR
+  P[("program<br/>immutable, shared")] --> G{{a game}}
+  S[("store<br/>canonical rules state<br/>blob, hash, undo")] --> G
+  D[("derived<br/>views, dirty bits, generations<br/>rebuilt by verify")] --> G
+  G -->|fork| F["two memcpys:<br/>store + derived"]
 ```
 
-The store is pointer-free and `Copy`. `N` is a const seat count up to 8
-(operator, 11-28). The target is 64 KB at four seats; the eight-seat size is
-measured at G0. Characteristics are not stored: they live in the `chars` view.
-LKI records live in the store because they outlast the object.
+A game is a shared program plus two flat, pointer-free `Copy` buffers. The
+store holds only rules state; `derived` holds everything computed from it.
+`N` is a const seat count up to 8 (operator, 11-28). The store target is 64 KB
+at four seats; regions, the slot record and the byte budgets are in
+[store, identity and zones](01-store-identity-zones.md#data).
+
+![store and derived by region, at four and eight seats](img/store-map.svg)
 
 ## Cross-engine replication
 
