@@ -48,22 +48,23 @@ flowchart LR
 ### Flow: one batch measurement
 
 ```mermaid
-sequenceDiagram
-  autonumber
-  participant MQ as merge queue
-  participant B as gx-bench
-  participant CG as Callgrind (iai-callgrind)
-  participant A as gx-alloc check
-  participant R as report
-  MQ->>B: batch head, merge base
-  B->>CG: corpus run at N_small and N_large transitions, each seat count
-  CG-->>B: instructions (Ir), D1 and LL misses per run
-  B->>B: per transition = (Ir_large - Ir_small) / (N_large - N_small)
-  B->>A: same corpus under the checking allocator
-  A-->>B: allocations and bytes per scope id; any unscoped allocation = fail
-  B->>R: head vs merge base vs dirac reference, per bench
-  R-->>MQ: report only (week 1); then fail above the budget set from week 1
+flowchart LR
+  MQ["merge-queue batch"] --> RUN["corpus runs<br/>N_small, N_large"]
+  RUN --> CG[("Callgrind<br/>instructions, misses")]
+  RUN --> AL[("checking allocator<br/>bytes per scope")]
+  CG --> D["difference:<br/>per transition"]
+  AL --> SC{"unscoped<br/>allocation?"}
+  SC -->|yes| FAIL[["batch fails"]]
+  D --> CMP["head vs merge base<br/>vs reference"]
+  SC -->|no| CMP
+  CMP --> REP[("report")]
 ```
+
+Each bench runs the corpus at two transition counts and each seat count, and
+the difference `(Ir_large - Ir_small) / (N_large - N_small)` removes setup cost.
+The same corpus runs under the checking allocator; any allocation outside a
+signed-off scope fails the batch. Week one only reports; afterwards a batch
+fails above the budget set from that week's numbers.
 
 ### Decisions
 

@@ -17,6 +17,54 @@ import layout  # noqa: E402
 ROOT = check.ROOT
 DOCS = os.path.join(ROOT, "docs")
 
+MERMAID_JS = """
+(function () {
+  if (!window.mermaid) { return; }
+  var root = document.documentElement;
+  var dark = root.getAttribute('data-theme') === 'dark' ||
+    (root.getAttribute('data-theme') !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  mermaid.initialize({ startOnLoad: false, theme: dark ? 'dark' : 'neutral', securityLevel: 'strict',
+    flowchart: { htmlLabels: true, curve: 'basis' }, fontFamily: 'Inter, system-ui, sans-serif' });
+  var pending = Array.prototype.slice.call(document.querySelectorAll('pre.mermaid'));
+  var queue = Promise.resolve(), seq = 0;
+  function draw(nodes) {
+    nodes.forEach(function (n) {
+      queue = queue.then(function () {
+        if (n.getAttribute('data-processed') || n.classList.contains('err')) { return; }
+        var src = n.textContent, id = 'gxd' + (++seq);
+        return mermaid.render(id, src).then(function (r) {
+          n.innerHTML = r.svg; n.setAttribute('data-processed', 'true');
+          if (r.bindFunctions) { r.bindFunctions(n); }
+        }, function () {
+          n.classList.add('err');
+          var stray = document.getElementById('d' + id); if (stray) { stray.remove(); }
+        });
+      });
+    });
+  }
+  function start() {
+    if (location.hash === '#render-all') {
+      var report = [];
+      Promise.all(pending.map(function (n) {
+        var id = n.parentNode.id, src = n.textContent;
+        return mermaid.parse(src).then(function () { report.push({ id: id, ok: true }); },
+          function (e) { report.push({ id: id, ok: false, msg: String(e && e.message || e).slice(0, 300) }); });
+      })).then(function () {
+        var out = document.createElement('pre'); out.id = 'render-report'; out.textContent = JSON.stringify(report);
+        document.body.appendChild(out);
+      });
+      return;
+    }
+    if (!('IntersectionObserver' in window)) { draw(pending); return; }
+    var io = new IntersectionObserver(function (entries) {
+      draw(entries.filter(function (e) { return e.isIntersecting; }).map(function (e) { io.unobserve(e.target); return e.target; }));
+    }, { rootMargin: '1200px 0px' });
+    pending.forEach(function (n) { io.observe(n); });
+  }
+  (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(start, start);
+})();
+"""
+
 
 def doc_id(rel):
     return re.sub(r"[^a-z0-9]+", "-", rel.lower().replace(".md", "")).strip("-")
@@ -67,7 +115,7 @@ def render(rel, known):
     text = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", relink, text)
     body = markdown.markdown(text, extensions=["tables", "fenced_code", "sane_lists"])
     for i, b in enumerate(blocks):
-        body = body.replace(f"<p>MERMAIDBLOCK{i}</p>", f'<div class="dia"><pre class="mermaid">{html.escape(b)}</pre></div>')
+        body = body.replace(f"<p>MERMAIDBLOCK{i}</p>", f'<div class="dia" id="dia-{doc_id(rel)}-{i}"><pre class="mermaid">{html.escape(b)}</pre></div>')
     for i, f in enumerate(figs):
         body = body.replace(f"<p>FIGBLOCK{i}</p>", f)
     body = body.replace("<table>", '<div class="tw"><table>').replace("</table>", "</table></div>")
@@ -123,6 +171,8 @@ th, td { border-bottom: 1px solid var(--rule); padding: 6px 10px; text-align: le
 th { font-family: var(--f-head); font-weight: 600; color: var(--muted); font-size: 12px; letter-spacing: .03em; }
 .dia { overflow-x: auto; margin: 14px 0; padding: 8px; border: 1px dashed var(--rule); border-radius: 5px; }
 pre.mermaid { background: none; margin: 0; text-align: center; }
+pre.mermaid.err { text-align: left; font-family: var(--f-mono); font-size: 12px; white-space: pre; color: var(--muted); }
+pre.mermaid.err::before { content: 'diagram being fixed: source shown'; display: block; font-family: var(--f-body); font-weight: 600; color: var(--m-check); margin-bottom: 6px; }
 code.mech { font-weight: 600; background: none; border: 1px solid currentColor; padding: 0 5px; }
 code.m-frame { color: var(--m-frame); } code.m-op { color: var(--m-op); } code.m-event { color: var(--m-event); }
 code.m-view, code.m-filter { color: var(--m-view); } code.m-check { color: var(--m-check); }
@@ -184,6 +234,8 @@ def main():
         f"<style>{CSS}{svg_tokens()}</style>\n"
         f'<div class="wrap"><nav aria-label="Documents">{"".join(nav)}</nav><main>{"".join(arts)}</main></div>\n'
         f"<script>{JS}</script>\n"
+        '<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>\n'
+        f"<script>{MERMAID_JS}</script>\n"
     )
     open(out, "w").write(page)
     print(f"wrote {out}: {len(arts)} docs, {len(homed)}/{total} ids homed, {len(page)//1024} KB")

@@ -14,22 +14,28 @@ No core topic draws the `Game` frame's start and end, so it is here.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Deal: decks and seat count N from the host (100.1, 100.2)
-  Deal --> Starter: rng picks who chooses; that seat chooses (103.1)
-  Starter --> Extra: sideboard, commanders to command zone (103.2)
-  Extra --> Shuffle: Shuffle each library (103.3)
-  Shuffle --> Life: starting life by variant (103.4)
-  Life --> Mulligan: draw 7, mulligan decisions in turn order (103.5)
-  Mulligan --> Opening: opening-hand actions (103.6)
-  Opening --> Turn: push Turn frame; first player skips draw in two-player (103.8)
-  Turn --> Check: each Sba frame checks loss conditions (104.3b to 104.3d, 104.3j)
+  [*] --> Setup
+  Setup --> Starter: decks seated
+  Starter --> Shuffle: starter chosen
+  Shuffle --> Mulligan: life set
+  Mulligan --> Opening: hands kept
+  Opening --> Turn: hand actions done
+  Turn --> Check: each SBA pass
   Check --> Turn: nobody lost
-  Check --> Leave: a seat lost or conceded (104.5)
-  Leave --> Turn: two or more seats remain
-  Leave --> Over: one seat remains (104.2a) or none (104.4a)
-  Turn --> Over: an effect wins, draws or restarts (104.2b, 104.4c, 104.6)
+  Check --> Leave: a seat lost
+  Leave --> Turn: two or more remain
+  Leave --> Over: one or none remain
+  Turn --> Over: an effect ends it
   Over --> [*]
 ```
+
+Setup seats the decks (100.1, 100.2) and puts commanders in the command zone
+(103.2). The random generator picks who chooses the starting player (103.1);
+life depends on the variant (103.4); mulligans go in turn order (103.5), then
+opening-hand actions (103.6). In a two-player game the first player skips the
+draw (103.8). Losses are checked by each SBA pass (104.3b to 104.3d, 104.3j); a
+seat that loses or concedes leaves (104.5); the game ends with one seat or none
+left (104.2a, 104.4a) or by an effect (104.2b, 104.4c, 104.6).
 
 | Facet | Read | Written |
 |---|---|---|

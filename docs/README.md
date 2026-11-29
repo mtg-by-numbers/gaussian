@@ -9,13 +9,17 @@ Pins: CR effective 2026-09-25; source shas in [`tools/spike/pins.toml`](../tools
 
 ```mermaid
 flowchart LR
-  G[glossary.md<br/>one word per concept] --> H[hld/<br/>architecture, then<br/>core topics HLD to LLD]
-  H --> R[rules/<br/>one doc per CR group:<br/>every rule id to its home]
-  R --> E[GitHub<br/>epics from hld/<br/>stories from rules/]
-  I[(.spike/index.json<br/>CR ids + gorge, Forge,<br/>XMage, phase.rs refs)] -. refs.py .-> H
-  I -. refs.py .-> R
-  C{{check.py<br/>every id, one home}} --> R
+  G["glossary"] --> H["hld/<br/>core topics"]
+  H --> R["rules/<br/>one doc per CR group"]
+  R --> E["GitHub<br/>epics and stories"]
+  I[("rule index")] -.->|refs.py| H
+  I -.->|refs.py| R
+  C{{"check.py"}} --> R
 ```
+
+The rule index (`.spike/index.json`) holds every CR id with the places gorge,
+Forge, XMage and phase.rs handle it; `refs.py` prints its links. `check.py` proves
+every rule id has exactly one home. Epics come from `hld/`, stories from `rules/`.
 
 ## Reading order
 

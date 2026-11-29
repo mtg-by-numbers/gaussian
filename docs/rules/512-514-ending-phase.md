@@ -14,13 +14,18 @@ Terms: [glossary](../glossary.md).
 ```mermaid
 stateDiagram-v2
   [*] --> Discard
-  Discard --> Simultaneous: hand at or under max size (514.1)
-  Simultaneous --> Check: ClearDamage all, CeEnd until-end-of-turn, 514.2
-  Check --> Done: no SBA and no pending trigger
-  Check --> Priority: SBA performed or trigger pending (514.3a)
-  Priority --> Discard: all pass, stack empty: a new cleanup step
+  Discard --> Cleanup: hand at maximum
+  Cleanup --> Check
+  Check --> Done: nothing happened
+  Check --> Priority: SBA or trigger
+  Priority --> Discard: all pass
   Done --> [*]
 ```
+
+The active player discards to maximum hand size (514.1). Then, at once, marked
+damage is removed and effects lasting until end of turn end (514.2). If a
+state-based action happens or a trigger is pending, players get priority, and
+when all pass with an empty stack another cleanup step follows (514.3a).
 
 | Facet | Read | Written |
 |---|---|---|

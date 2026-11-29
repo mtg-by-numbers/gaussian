@@ -23,17 +23,24 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-  b[Step Begin: StepBegin event] --> e1[CeEnd for effects lasting until this step, 500.4]
-  e1 --> tb{turn-based actions of this step}
-  tb -- untap --> t1[phasing 502.1, day and night 502.2, untap 502.3]
-  tb -- draw --> t2[Draw for the active player, 504.1]
-  tb -- precombat main --> t3[Saga lore counters 505.4]
-  tb --> tr[trig_index: at the beginning of, 500.6]
-  tr --> pr{gives priority?}
-  pr -- no: untap --> end
-  pr -- yes --> p[Sba, TriggerOrder, Priority frames]
-  p --> end[Step End: CeEnd until end of step, EmptyPool, 500.5; StepEnd event]
+  B["StepBegin"] --> E1["end effects<br/>lasting until now"]
+  E1 --> TB{"which step?"}
+  TB -->|untap| T1["phasing, day and night,<br/>untap"]
+  TB -->|draw| T2["active player draws"]
+  TB -->|"precombat main"| T3["Saga lore counters"]
+  TB -->|other| TR
+  T1 & T2 & T3 --> TR["beginning-of-step<br/>triggers"]
+  TR --> PR{"priority given?"}
+  PR -->|no| EN["StepEnd"]
+  PR -->|yes| P["Sba, TriggerOrder,<br/>Priority frames"]
+  P --> EN
 ```
+
+`CeEnd` ends effects that last until this step (500.4). The turn-based actions
+are phasing (502.1), day and night (502.2), untapping (502.3), the draw (504.1)
+and Saga lore counters (505.4). "At the beginning of" triggers go to the pending
+area (500.6). The untap step gives no priority. `StepEnd` empties mana pools and
+ends effects that last until end of step (500.5).
 
 | Facet | Read | Written |
 |---|---|---|

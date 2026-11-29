@@ -14,18 +14,24 @@ mark when pushed and roll back to it. Mechanisms:
 
 ```mermaid
 sequenceDiagram
-  participant P as proposing seat (has priority)
+  participant P as proposing seat
   participant Sv as gx-server
-  participant O as other seats, turn order
-  participant C as gx-core apply_run
-  P->>Sv: run [a1..ak], loop count n (732.2a)
-  loop each other seat, starting after P (732.2b)
-    Sv->>O: accept, or cut at position j and take a new action there
+  participant O as other seats
+  participant C as gx-core
+  P->>Sv: shortcut, n loops
+  loop each other seat
+    Sv->>O: accept or cut
+    O-->>Sv: answer
   end
-  Sv->>C: apply_run(prefix up to the shortest cut)
-  C->>C: each action checked against legal when reached
-  C-->>Sv: stopped at the cut; the cutting seat acts (732.2c)
+  Sv->>C: apply_run to shortest cut
+  C-->>Sv: stopped at cut
+  Sv-->>O: cutting seat acts
 ```
+
+The seat with priority proposes a sequence of actions and a loop count
+(732.2a). Each other seat, in turn order after the proposer, accepts or cuts the
+shortcut short (732.2b). `gx-core` checks each action against the legal list
+when it is reached, and the seat that cut it acts at its cut (732.2c).
 
 ```mermaid
 flowchart TB

@@ -11,25 +11,29 @@ The end of combat clears the `COMBAT` facet with one event. Design:
 
 ```mermaid
 sequenceDiagram
-  participant St as Step (CombatDamage)
+  participant St as Step
   participant CD as CombatDamage frame
   participant Ch as control::choose
   participant Op as DEAL_DAMAGE
   participant Sba as Sba frame
-  St->>CD: push; first step if snapshot is not empty (510.4)
-  loop attackers, then each defender's blockers (510.1)
-    CD->>CD: amount = power; skip if 0 or less (510.1a)
-    alt one recipient, no trample, no option
-      CD->>CD: assign all (510.1b-d)
-    else a choice exists
-      CD->>Ch: amount for recipient i, bounded (702.19b lethal first)
+  St->>CD: push
+  loop each attacker, then blockers
+    alt a choice exists
+      CD->>Ch: ask assignment
+      Ch-->>CD: amounts
     end
   end
-  CD->>Op: all assignments, batch id (510.2)
-  Op-->>Sba: DAMAGE, LIFE, COUNTERS dirty
-  Sba-->>St: triggers, then Priority (510.3, 510.3a)
-  St->>CD: push the regular step when the first step ran
+  CD->>Op: one damage batch
+  Op-->>Sba: facets dirty
+  Sba-->>St: triggers, priority
 ```
+
+A first-strike damage step runs only when the first-strike snapshot is not empty
+(510.4). Each creature assigns damage equal to its power; zero or less assigns
+nothing (510.1a). One recipient and no trample needs no choice (510.1b to
+510.1d); otherwise the seat chooses, with lethal damage first for trample
+(702.19b). Every assignment is dealt as one event batch (510.2), then triggers
+and priority follow (510.3, 510.3a).
 
 | Facet | Read | Written |
 |---|---|---|
