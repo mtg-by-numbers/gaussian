@@ -1,3 +1,578 @@
 //! `gx-state::journal`: NoJournal, Undo, Full; the undo mark and mark buffer.
 //!
 //! Design: [03-events-journal.md](../../../docs/hld/03-events-journal.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+//!
+//! The journal modes are types ([`NoJournal`], [`Undo`], [`Full`]) behind the
+//! [`Journal`] trait, so the mode is a type parameter (03 "Decisions"). The
+//! [`MarkBuffer`] is the store region of D6: a fixed record stack of
+//! [`UndoRec`] headers, each followed by the prior bytes it saved (or, for a
+//! `keep` record, 16-byte events rollback re-emits, CR 733.1), plus a stack of
+//! four undo marks ([`Mark`]). It never allocates and never panics on
+//! overflow: it returns [`CapacityExceeded`].
+//!
+//! Byte layout of `MarkBuffer<LEN>` (`#[repr(C)]`, no padding, all-zero is the
+//! empty buffer): `LEN` bytes whose first [`CURSOR_BYTES`] are the cursor
+//! (`head: u16` little-endian, the record bytes in use; `open: u8`, marks
+//! open; five zero bytes), the records after it; then four 16-byte marks.
+//! Bytes past `head` and marks past `open` are always zero, so a rollback
+//! gives a buffer byte-equal to the one at the mark.
+
+use crate::event::Event;
+
+pub use crate::store::d03_events_journal::{FullMark, Mark, UndoRec};
+
+/// The mark buffer's bytes in every mode (01 "Byte ledger": 4,096 B plus four 16-byte marks).
+pub const MARK_BUFFER_BYTES: usize = 4096;
+/// Open undo marks at most (03 "Data": the mark stack is four deep).
+pub const MAX_MARKS: usize = 4;
+/// Bytes at the start of the buffer that hold its cursor.
+pub const CURSOR_BYTES: usize = 8;
+/// Prior bytes one record holds at most (`UndoRec::len` is a `u8`).
+pub const MAX_PRIOR: usize = 255;
+/// Bytes of one keep record: one event row.
+pub const KEEP_BYTES: usize = 16;
+
+/// `UndoRec::region` codes, in the order 03's undo-record layout lists them.
+pub mod region {
+    /// Slot records.
+    pub const SLOT: u8 = 0;
+    /// Seat records.
+    pub const SEAT: u8 = 1;
+    /// The store header.
+    pub const HEADER: u8 = 2;
+    /// Zone order segments.
+    pub const ORDER: u8 = 3;
+    /// LKI records.
+    pub const LKI: u8 = 4;
+    /// Store pools.
+    pub const POOLS: u8 = 5;
+    /// The control stack.
+    pub const CONTROL: u8 = 6;
+    /// Continuous-effect records.
+    pub const CE: u8 = 7;
+    /// The pending area.
+    pub const PENDING: u8 = 8;
+    /// Combat rows.
+    pub const COMBAT: u8 = 9;
+    /// History.
+    pub const HISTORY: u8 = 10;
+    /// Keep records: `len` counts 16-byte events rollback re-emits (CR 733.1).
+    pub const KEEP: u8 = 11;
+}
+
+// ---------------------------------------------------------------- modes
+
+/// A journal mode (03 "Undo marks", the mode table).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    /// Keeps nothing beyond the open mark.
+    NoJournal,
+    /// Also keeps marks the caller opens (search undoes a transition in place).
+    Undo,
+    /// Also keeps every event in `gx-log`'s ring, with its chain hash.
+    Full,
+}
+
+/// The journal type parameter: `emit<J: Journal>` (03 "Algorithms").
+pub trait Journal {
+    /// The mode.
+    const MODE: Mode;
+    /// Whether callers other than the Cast and Activate frames may open marks.
+    const CALLER_MARKS: bool;
+    /// Whether every event is appended to the `Full` ring (frame events included, D17).
+    const RECORDS_EVENTS: bool;
+}
+
+/// Only the open mark's records; one branch per event with no mark open.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct NoJournal;
+/// Marks the caller opens too, for undo in search.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Undo;
+/// Every event recorded in the `Full` ring (in `gx-log`), plus a [`FullMark`] per open mark.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Full;
+
+impl Journal for NoJournal {
+    const MODE: Mode = Mode::NoJournal;
+    const CALLER_MARKS: bool = false;
+    const RECORDS_EVENTS: bool = false;
+}
+impl Journal for Undo {
+    const MODE: Mode = Mode::Undo;
+    const CALLER_MARKS: bool = true;
+    const RECORDS_EVENTS: bool = false;
+}
+impl Journal for Full {
+    const MODE: Mode = Mode::Full;
+    const CALLER_MARKS: bool = true;
+    const RECORDS_EVENTS: bool = true;
+}
+
+// ---------------------------------------------------------------- errors
+
+/// Which capacity ran out.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Capacity {
+    /// The mark buffer's record bytes (`CapacityExceeded{undo}`, D6).
+    Undo,
+    /// The four-deep mark stack.
+    Marks,
+    /// One record's prior bytes or keep events (at most 255).
+    Record,
+    /// The caller's keep output is shorter than the keep records to re-emit.
+    KeepOut,
+}
+
+/// A capacity stall: counted and shown to the gate, never a fork (D6).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct CapacityExceeded {
+    /// What ran out.
+    pub what: Capacity,
+    /// Units needed (bytes, marks, or events).
+    pub need: u32,
+    /// Units free.
+    pub free: u32,
+}
+
+/// A rollback or close that cannot run.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MarkError {
+    /// The handle names no open mark (stale, or already closed).
+    NoMark,
+    /// Close was asked for a mark that is not the newest.
+    NotNewest,
+    /// A record at this record offset is malformed (verify-class failure).
+    Corrupt(u16),
+    /// The restore target refused the record at this offset.
+    Target(u16),
+    /// A capacity ran out (the keep output).
+    Capacity(CapacityExceeded),
+}
+
+// ---------------------------------------------------------------- marks
+
+/// What a mark saves of 04's control header and decision record (03 "Undo marks").
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct MarkState {
+    /// The control header's `top`.
+    pub top: u16,
+    /// The control header's `used`.
+    pub used: u16,
+    /// The control header's `depth`.
+    pub depth: u8,
+    /// The control flags.
+    pub cflags: u8,
+    /// The 8-byte decision record.
+    pub decision: [u8; 8],
+}
+
+impl MarkState {
+    /// The state a mark recorded.
+    pub const fn of(m: &Mark) -> Self {
+        Self {
+            top: m.top,
+            used: m.used,
+            depth: m.depth,
+            cflags: m.cflags,
+            decision: m.decision,
+        }
+    }
+}
+
+/// A frame's 4-byte name for its mark (glossary: undo mark): the stack index
+/// in the low byte and the mark's buffer offset in the high half.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct MarkHandle(pub u32);
+
+impl MarkHandle {
+    const fn new(index: usize, at: u16) -> Self {
+        Self(index as u32 | (at as u32) << 16)
+    }
+    const fn index(self) -> usize {
+        (self.0 & 0xff) as usize
+    }
+    const fn at(self) -> u16 {
+        (self.0 >> 16) as u16
+    }
+}
+
+/// Where rollback writes prior bytes back.
+pub trait UndoTarget {
+    /// Restores `prior` at the record's (region, target, offset); false refuses it.
+    fn restore(&mut self, rec: &UndoRec, prior: &[u8]) -> bool;
+}
+
+impl<F: FnMut(&UndoRec, &[u8]) -> bool> UndoTarget for F {
+    fn restore(&mut self, rec: &UndoRec, prior: &[u8]) -> bool {
+        self(rec, prior)
+    }
+}
+
+/// A flat byte region of fixed-size records: a record's bytes start at
+/// `target * stride + offset`; the region code is not consulted.
+#[derive(Debug)]
+pub struct Flat<'a> {
+    /// The region's bytes.
+    pub bytes: &'a mut [u8],
+    /// Bytes per record.
+    pub stride: usize,
+}
+
+impl UndoTarget for Flat<'_> {
+    fn restore(&mut self, rec: &UndoRec, prior: &[u8]) -> bool {
+        let at = rec.target as usize * self.stride + rec.offset as usize;
+        match self.bytes.get_mut(at..at + prior.len()) {
+            Some(dst) => {
+                dst.copy_from_slice(prior);
+                true
+            }
+            None => false,
+        }
+    }
+}
+
+// ---------------------------------------------------------------- buffer
+
+const fn pad8(n: usize) -> usize {
+    (n + 7) & !7
+}
+
+/// The mark buffer: a store region of `LEN` bytes plus four marks (D6).
+#[repr(C)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct MarkBuffer<const LEN: usize = MARK_BUFFER_BYTES> {
+    bytes: [u8; LEN],
+    marks: [Mark; MAX_MARKS],
+}
+
+const _: () =
+    assert!(core::mem::size_of::<MarkBuffer>() == MARK_BUFFER_BYTES + MAX_MARKS * Mark::SIZE);
+const _: () = assert!(Mark::SIZE == 16 && UndoRec::SIZE == 8);
+
+impl<const LEN: usize> MarkBuffer<LEN> {
+    const VALID: () = assert!(
+        LEN.is_multiple_of(8) && LEN > CURSOR_BYTES && LEN - CURSOR_BYTES <= u16::MAX as usize,
+        "mark buffer length: a multiple of 8, above the cursor, records addressable by u16"
+    );
+
+    /// Record bytes the buffer can hold.
+    pub const CAPACITY: usize = LEN - CURSOR_BYTES;
+
+    /// The empty buffer: every byte zero.
+    pub const ZERO: Self = {
+        let () = Self::VALID;
+        Self {
+            bytes: [0; LEN],
+            marks: [Mark::ZERO; MAX_MARKS],
+        }
+    };
+
+    /// Record bytes in use.
+    pub const fn head(&self) -> usize {
+        u16::from_le_bytes([self.bytes[0], self.bytes[1]]) as usize
+    }
+
+    fn set_head(&mut self, h: usize) {
+        let b = (h as u16).to_le_bytes();
+        self.bytes[0] = b[0];
+        self.bytes[1] = b[1];
+    }
+
+    /// Marks open.
+    pub const fn open_marks(&self) -> usize {
+        self.bytes[2] as usize
+    }
+
+    /// True while any mark is open: the one branch `emit` pays per event.
+    pub const fn is_open(&self) -> bool {
+        self.bytes[2] != 0
+    }
+
+    /// Record bytes free.
+    pub const fn free(&self) -> usize {
+        Self::CAPACITY - self.head()
+    }
+
+    /// The open mark at stack `index` (0 is the oldest).
+    pub fn mark(&self, index: usize) -> Option<&Mark> {
+        self.marks[..self.open_marks()].get(index)
+    }
+
+    /// The newest open mark's handle.
+    pub fn newest(&self) -> Option<MarkHandle> {
+        let n = self.open_marks();
+        (n > 0).then(|| MarkHandle::new(n - 1, self.marks[n - 1].buffer_at))
+    }
+
+    /// The records' bytes, relative offsets from 0.
+    fn rec(&self) -> &[u8] {
+        &self.bytes[CURSOR_BYTES..]
+    }
+
+    fn rec_mut(&mut self) -> &mut [u8] {
+        &mut self.bytes[CURSOR_BYTES..]
+    }
+
+    /// Opens a mark recording `state` (04's control header and decision record
+    /// as they stand); records pushed after it belong to it (CR 601.2a, 602.2a).
+    pub fn open(&mut self, state: MarkState) -> Result<MarkHandle, CapacityExceeded> {
+        let n = self.open_marks();
+        if n >= MAX_MARKS {
+            return Err(CapacityExceeded {
+                what: Capacity::Marks,
+                need: 1,
+                free: 0,
+            });
+        }
+        let at = self.head() as u16;
+        self.marks[n] = Mark {
+            buffer_at: at,
+            top: state.top,
+            used: state.used,
+            depth: state.depth,
+            cflags: state.cflags,
+            decision: state.decision,
+        };
+        self.bytes[2] = n as u8 + 1;
+        Ok(MarkHandle::new(n, at))
+    }
+
+    fn reserve(&mut self, need: usize) -> Result<usize, CapacityExceeded> {
+        let free = self.free();
+        if need > free {
+            return Err(CapacityExceeded {
+                what: Capacity::Undo,
+                need: need as u32,
+                free: free as u32,
+            });
+        }
+        Ok(self.head())
+    }
+
+    fn write_header(&mut self, at: usize, rec: &UndoRec) {
+        let r = self.rec_mut();
+        r[at] = rec.region;
+        r[at + 1] = rec.len;
+        r[at + 2..at + 4].copy_from_slice(&rec.target.to_le_bytes());
+        r[at + 4..at + 6].copy_from_slice(&rec.offset.to_le_bytes());
+        r[at + 6..at + 8].copy_from_slice(&rec.event.to_le_bytes());
+    }
+
+    fn read_header(&self, at: usize) -> UndoRec {
+        let r = self.rec();
+        UndoRec {
+            region: r[at],
+            len: r[at + 1],
+            target: u16::from_le_bytes([r[at + 2], r[at + 3]]),
+            offset: u16::from_le_bytes([r[at + 4], r[at + 5]]),
+            event: u16::from_le_bytes([r[at + 6], r[at + 7]]),
+        }
+    }
+
+    /// Pushes one record: `rec`'s region, target, offset and event index, and
+    /// the `prior` bytes the write is about to replace (`len` is set from it;
+    /// storage is padded to 8 with zeros). Ok(false) when no mark is open:
+    /// nothing needs keeping. Overflow changes nothing.
+    pub fn push(&mut self, rec: UndoRec, prior: &[u8]) -> Result<bool, CapacityExceeded> {
+        if !self.is_open() {
+            return Ok(false);
+        }
+        if prior.len() > MAX_PRIOR || rec.region == region::KEEP {
+            let need = prior.len() as u32;
+            return Err(CapacityExceeded {
+                what: Capacity::Record,
+                need,
+                free: MAX_PRIOR as u32,
+            });
+        }
+        let at = self.reserve(UndoRec::SIZE + pad8(prior.len()))?;
+        self.write_header(
+            at,
+            &UndoRec {
+                len: prior.len() as u8,
+                ..rec
+            },
+        );
+        let p = at + UndoRec::SIZE;
+        self.rec_mut()[p..p + prior.len()].copy_from_slice(prior);
+        self.set_head(at + UndoRec::SIZE + pad8(prior.len()));
+        Ok(true)
+    }
+
+    /// Pushes a keep record: the final `events` of a mana ability rollback may
+    /// not reverse, re-emitted in order after the bytes are restored (CR 733.1).
+    /// Ok(false) when no mark is open. Overflow changes nothing.
+    pub fn push_keep(&mut self, event: u16, events: &[Event]) -> Result<bool, CapacityExceeded> {
+        if !self.is_open() {
+            return Ok(false);
+        }
+        if events.len() > MAX_PRIOR {
+            let need = events.len() as u32;
+            return Err(CapacityExceeded {
+                what: Capacity::Record,
+                need,
+                free: MAX_PRIOR as u32,
+            });
+        }
+        let at = self.reserve(UndoRec::SIZE + KEEP_BYTES * events.len())?;
+        let h = UndoRec {
+            region: region::KEEP,
+            len: events.len() as u8,
+            target: 0,
+            offset: 0,
+            event,
+        };
+        self.write_header(at, &h);
+        for (i, e) in events.iter().enumerate() {
+            let p = at + UndoRec::SIZE + i * KEEP_BYTES;
+            self.rec_mut()[p..p + KEEP_BYTES].copy_from_slice(&e.to_bytes());
+        }
+        self.set_head(at + UndoRec::SIZE + KEEP_BYTES * events.len());
+        Ok(true)
+    }
+
+    /// The bytes of the record at `at`, header included; `None` past `end`.
+    fn record_size(&self, at: usize, end: usize) -> Option<usize> {
+        if at + UndoRec::SIZE > end {
+            return None;
+        }
+        let h = self.read_header(at);
+        let body = if h.region == region::KEEP {
+            KEEP_BYTES * h.len as usize
+        } else {
+            pad8(h.len as usize)
+        };
+        let size = UndoRec::SIZE + body;
+        (h.region <= region::KEEP && at + size <= end).then_some(size)
+    }
+
+    fn resolve(&self, h: MarkHandle) -> Result<usize, MarkError> {
+        let i = h.index();
+        if i >= self.open_marks() || self.marks[i].buffer_at != h.at() {
+            return Err(MarkError::NoMark);
+        }
+        Ok(i)
+    }
+
+    /// Zeroes records from `from` to the head and sets the head to `from`.
+    fn truncate(&mut self, from: usize) {
+        let head = self.head();
+        self.rec_mut()[from..head].fill(0);
+        self.set_head(from);
+    }
+
+    /// Closes the newest mark (`CastCommitted`): its records stay while an
+    /// older mark is open, and are dropped when none is.
+    pub fn close(&mut self, h: MarkHandle) -> Result<(), MarkError> {
+        let i = self.resolve(h)?;
+        if i + 1 != self.open_marks() {
+            return Err(MarkError::NotNewest);
+        }
+        self.marks[i] = Mark::ZERO;
+        self.bytes[2] = i as u8;
+        if i == 0 {
+            self.truncate(0);
+        }
+        Ok(())
+    }
+
+    /// Rolls back to mark `h` (CR 733.1): restores every record's prior bytes
+    /// through `target`, newest first; copies the keep records' events, in
+    /// order, to the front of `keeps` for the caller to re-emit; truncates the
+    /// buffer to the mark; closes `h` and every newer mark. Returns the mark's
+    /// [`MarkState`] (control header and decision record to restore) and the
+    /// number of keep events. Malformed records or a short `keeps` fail before
+    /// any byte is restored.
+    pub fn rollback<T: UndoTarget>(
+        &mut self,
+        h: MarkHandle,
+        target: &mut T,
+        keeps: &mut [Event],
+    ) -> Result<(MarkState, usize), MarkError> {
+        let i = self.resolve(h)?;
+        let start = self.marks[i].buffer_at as usize;
+        let end = self.head();
+
+        // Validate and count keep events.
+        let (mut at, mut nkeep) = (start, 0usize);
+        while at < end {
+            let size = self
+                .record_size(at, end)
+                .ok_or(MarkError::Corrupt(at as u16))?;
+            let hd = self.read_header(at);
+            if hd.region == region::KEEP {
+                nkeep += hd.len as usize;
+            }
+            at += size;
+        }
+        if nkeep > keeps.len() {
+            let ce = CapacityExceeded {
+                what: Capacity::KeepOut,
+                need: nkeep as u32,
+                free: keeps.len() as u32,
+            };
+            return Err(MarkError::Capacity(ce));
+        }
+
+        // Restore newest first, in chunks of up to 64 record offsets (no allocation).
+        let mut limit = end;
+        while limit > start {
+            let mut ring = [0u16; 64];
+            let (mut n, mut at) = (0usize, start);
+            while at < limit {
+                ring[n % 64] = at as u16;
+                n += 1;
+                at += self
+                    .record_size(at, end)
+                    .ok_or(MarkError::Corrupt(at as u16))?;
+            }
+            let take = n.min(64);
+            for k in 0..take {
+                let off = ring[(n - 1 - k) % 64] as usize;
+                let hd = self.read_header(off);
+                if hd.region == region::KEEP {
+                    continue;
+                }
+                let p = off + UndoRec::SIZE;
+                if !target.restore(&hd, &self.rec()[p..p + hd.len as usize]) {
+                    return Err(MarkError::Target(off as u16));
+                }
+            }
+            limit = ring[(n - take) % 64] as usize;
+        }
+
+        // Keep events, oldest first.
+        let (mut at, mut k) = (start, 0usize);
+        while at < end {
+            let size = self
+                .record_size(at, end)
+                .ok_or(MarkError::Corrupt(at as u16))?;
+            let hd = self.read_header(at);
+            if hd.region == region::KEEP {
+                for j in 0..hd.len as usize {
+                    let p = at + UndoRec::SIZE + j * KEEP_BYTES;
+                    let mut row = [0u8; KEEP_BYTES];
+                    row.copy_from_slice(&self.rec()[p..p + KEEP_BYTES]);
+                    keeps[k] = Event::from_bytes(&row);
+                    k += 1;
+                }
+            }
+            at += size;
+        }
+
+        let state = MarkState::of(&self.marks[i]);
+        self.truncate(start);
+        for m in &mut self.marks[i..] {
+            *m = Mark::ZERO;
+        }
+        self.bytes[2] = i as u8;
+        Ok((state, nkeep))
+    }
+}
+
+impl<const LEN: usize> Default for MarkBuffer<LEN> {
+    fn default() -> Self {
+        Self::ZERO
+    }
+}

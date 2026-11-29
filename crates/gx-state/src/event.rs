@@ -1,7 +1,325 @@
 //! `gx-state::event`: event kinds, write-sets, emit, event batches.
 //!
 //! Design: [03-events-journal.md](../../../docs/hld/03-events-journal.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+//!
+//! This module holds the 16-byte event row (`Event`, generated from
+//! `docs/hld/layouts/03-event.toml` into `store::d03_events_journal`), its
+//! typed constructors, the generated catalogue (`EventKind`, `WRITES`, facets)
+//! and the kind masks 07 and 08 cite. `emit` lands with the store (next wave).
 
 // Event kinds, write-sets, facets and chars fields from docs/hld/spec/
 // (tools/gen/events.py); generated at build time, never committed.
 include!(env!("GX_GEN_EVENTS"));
+
+/// The 16-byte event row (03 "Data"), generated from `docs/hld/layouts/03-event.toml`.
+pub use crate::store::d03_events_journal::Event;
+
+/// Seat value meaning "no seat" in the row's 4-bit `seat` field (03-event layout).
+pub const SEAT_NONE: u8 = 15;
+
+/// At most this many ordinary kinds, those not reserved-for-deferred (D24).
+pub const MAX_USED: u32 = 96;
+
+/// Kind masks that 07 and 08 cite (03 "Bucket keys"); each is a `u128` of kind bits.
+pub mod kinds {
+    use super::EventKind as K;
+
+    /// Every `ZONE` writer: `ZoneMove`, `Draw`, `PushSpell`, `PushAbility`, `PopStack`.
+    pub const K_ZONE: u128 = K::ZoneMove.mask()
+        | K::Draw.mask()
+        | K::PushSpell.mask()
+        | K::PushAbility.mask()
+        | K::PopStack.mask();
+    /// `MarkDamage`, `DamageDealt`, `LoseLife` (with a source).
+    pub const K_DAMAGE: u128 = K::MarkDamage.mask() | K::DamageDealt.mask() | K::LoseLife.mask();
+    /// `GainLife`, `LoseLife`.
+    pub const K_LIFE: u128 = K::GainLife.mask() | K::LoseLife.mask();
+    /// `AddCounters`, `RemoveCounters`.
+    pub const K_COUNTERS: u128 = K::AddCounters.mask() | K::RemoveCounters.mask();
+    /// `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`.
+    pub const K_COMBAT: u128 =
+        K::DeclareAttacker.mask() | K::DeclareBlocker.mask() | K::RemoveFromCombat.mask();
+    /// `TurnBegin`, `StepBegin`, `StepEnd`.
+    pub const K_TURN: u128 = K::TurnBegin.mask() | K::StepBegin.mask() | K::StepEnd.mask();
+    /// `CastCommitted`, `PushAbility`.
+    pub const K_CAST: u128 = K::CastCommitted.mask() | K::PushAbility.mask();
+    /// `TurnFaceUp`, `TurnFaceDown`, `SetFace`.
+    pub const K_FACE: u128 = K::TurnFaceUp.mask() | K::TurnFaceDown.mask() | K::SetFace.mask();
+    /// The frame events, journalled by `Full` only (D17).
+    pub const K_FRAME: u128 = K::FramePush.mask() | K::FramePop.mask() | K::FrameSet.mask();
+}
+
+/// Why a kind catalogue breaks 03's invariants ([`check_catalogue`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CatalogueError {
+    /// More than 96 ordinary (not reserved-for-deferred) kinds: a 97th kind (D24).
+    TooManyKinds(u32),
+    /// A reserved-for-deferred kind below the reserved range.
+    DeferredBelowRange(u8),
+    /// A kind at 96 to 127 that is not reserved-for-deferred.
+    UnplannedReserved(u8),
+    /// A defined kind with an empty write-set.
+    EmptyWriteSet(u8),
+    /// A write-set at a free ordinal.
+    WritesAtFree(u8),
+    /// A write-set naming a facet that does not exist (D12).
+    UnknownFacet(u8),
+    /// `ZONE` without `INCARNATION` (CR 400.7).
+    ZoneWithoutIncarnation(u8),
+}
+
+/// Checks a kind catalogue against 03's "Invariants and verify": at most 96
+/// ordinary kinds (a 97th fails), only reserved-for-deferred kinds at 96 to
+/// 127 and none below, a non-empty known write-set for every defined kind and none elsewhere,
+/// and `ZONE` implies `INCARNATION` (CR 400.7). The generated catalogue passes
+/// at compile time; tests feed broken ones.
+pub const fn check_catalogue(
+    used: u128,
+    deferred: u128,
+    writes: &[facet::FacetSet; 128],
+) -> Result<(), CatalogueError> {
+    let ordinary = (used & !deferred).count_ones();
+    if ordinary > MAX_USED {
+        return Err(CatalogueError::TooManyKinds(ordinary));
+    }
+    let mut i = 0;
+    while i < 128 {
+        let bit = 1u128 << i;
+        let w = writes[i];
+        if i >= EventKind::RESERVED_FROM as usize && used & bit != 0 && deferred & bit == 0 {
+            return Err(CatalogueError::UnplannedReserved(i as u8));
+        }
+        if i < EventKind::RESERVED_FROM as usize && deferred & bit != 0 {
+            return Err(CatalogueError::DeferredBelowRange(i as u8));
+        }
+        if used & bit != 0 && w == 0 {
+            return Err(CatalogueError::EmptyWriteSet(i as u8));
+        }
+        if used & bit == 0 && w != 0 {
+            return Err(CatalogueError::WritesAtFree(i as u8));
+        }
+        if w & !facet::ALL != 0 {
+            return Err(CatalogueError::UnknownFacet(i as u8));
+        }
+        if w & facet::ZONE != 0 && w & facet::INCARNATION == 0 {
+            return Err(CatalogueError::ZoneWithoutIncarnation(i as u8));
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
+const _: () = assert!(check_catalogue(USED, DEFERRED, &WRITES).is_ok());
+
+/// Who supplied a random result: the `flags` nibble of `Chance` and `Shuffle` (03).
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SourceFlag {
+    /// The live generator (`rng::Rng`).
+    Rng = 0,
+    /// A recorded tape (`rng::Tape`).
+    Tape = 1,
+    /// A search pick (`rng::Search`).
+    Search = 2,
+}
+
+impl SourceFlag {
+    /// The flag with this nibble, if defined.
+    pub const fn from_u8(v: u8) -> Option<Self> {
+        match v {
+            0 => Some(Self::Rng),
+            1 => Some(Self::Tape),
+            2 => Some(Self::Search),
+            _ => None,
+        }
+    }
+}
+
+/// A `Chance` event's purpose: its `cause` byte (03, row 57), in 03's listing order.
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Purpose {
+    /// Flip a coin (CR 705).
+    Coin = 0,
+    /// Roll a die (CR 706).
+    Die = 1,
+    /// A random choice among n.
+    Pick = 2,
+    /// The planar die (CR 706.7, deferred in 15).
+    Planar = 3,
+    /// Random seating.
+    Seating = 4,
+}
+
+impl Purpose {
+    /// The purpose with this code, if defined.
+    pub const fn from_u8(v: u8) -> Option<Self> {
+        match v {
+            0 => Some(Self::Coin),
+            1 => Some(Self::Die),
+            2 => Some(Self::Pick),
+            3 => Some(Self::Planar),
+            4 => Some(Self::Seating),
+            _ => None,
+        }
+    }
+}
+
+impl Event {
+    /// An event of `kind` in batch `batch`, every operand zero and no seat.
+    pub const fn new(kind: EventKind, batch: u16) -> Self {
+        let mut e = Self::ZERO;
+        e.kind = kind as u8;
+        e.batch = batch;
+        e.set_seat(SEAT_NONE);
+        e
+    }
+
+    /// The kind, if the `kind` byte names a defined one.
+    pub const fn event_kind(&self) -> Option<EventKind> {
+        EventKind::from_u8(self.kind)
+    }
+
+    /// The static write-set of this row's kind (0 for an undefined byte).
+    pub const fn write_set(&self) -> facet::FacetSet {
+        WRITES[(self.kind & 0x7f) as usize]
+    }
+
+    /// With operand `a` (subject: an ObjRef or record id).
+    pub const fn with_a(mut self, a: u32) -> Self {
+        self.a = a;
+        self
+    }
+
+    /// With operand `b` (source, host, recipient, or a signed amount as its bits).
+    pub const fn with_b(mut self, b: u32) -> Self {
+        self.b = b;
+        self
+    }
+
+    /// With operand `c` (24 bits; higher bits are dropped).
+    pub const fn with_c(mut self, c: u32) -> Self {
+        self.set_c(c);
+        self
+    }
+
+    /// With the `cause` byte.
+    pub const fn with_cause(mut self, cause: u8) -> Self {
+        self.cause = cause;
+        self
+    }
+
+    /// With the 4-bit seat.
+    pub const fn with_seat(mut self, seat: u8) -> Self {
+        self.set_seat(seat);
+        self
+    }
+
+    /// With the 4-bit flags.
+    pub const fn with_flags(mut self, flags: u8) -> Self {
+        self.set_flags(flags);
+        self
+    }
+
+    /// `ZoneMove`: `obj` to the zone and position in `to` (24 bits), by `cause`.
+    pub const fn zone_move(batch: u16, obj: u32, to: u32, cause: u8) -> Self {
+        Self::new(EventKind::ZoneMove, batch)
+            .with_a(obj)
+            .with_c(to)
+            .with_cause(cause)
+    }
+
+    /// `Draw` for `seat`; `obj` is the drawn card, or none from an empty library (CR 121, 704.5b).
+    pub const fn draw(batch: u16, seat: u8, obj: u32) -> Self {
+        Self::new(EventKind::Draw, batch)
+            .with_seat(seat)
+            .with_a(obj)
+    }
+
+    /// `Tap` of `obj` (CR 701.26).
+    pub const fn tap(batch: u16, obj: u32) -> Self {
+        Self::new(EventKind::Tap, batch).with_a(obj)
+    }
+
+    /// `Untap` of `obj` (CR 701.26).
+    pub const fn untap(batch: u16, obj: u32) -> Self {
+        Self::new(EventKind::Untap, batch).with_a(obj)
+    }
+
+    /// `GainLife`: `seat` gains `n` from `source` (CR 119).
+    pub const fn gain_life(batch: u16, seat: u8, n: u32, source: u32) -> Self {
+        Self::new(EventKind::GainLife, batch)
+            .with_seat(seat)
+            .with_b(n)
+            .with_a(source)
+    }
+
+    /// `LoseLife`: `seat` loses `n` from `source` (CR 119).
+    pub const fn lose_life(batch: u16, seat: u8, n: u32, source: u32) -> Self {
+        Self::new(EventKind::LoseLife, batch)
+            .with_seat(seat)
+            .with_b(n)
+            .with_a(source)
+    }
+
+    /// `Chance`: a random result `value` in `0..bound` for `purpose`, from `source` (CR 705, 706).
+    pub const fn chance(
+        batch: u16,
+        purpose: Purpose,
+        bound: u32,
+        value: u32,
+        source: SourceFlag,
+    ) -> Self {
+        Self::new(EventKind::Chance, batch)
+            .with_cause(purpose as u8)
+            .with_a(bound)
+            .with_b(value)
+            .with_flags(source as u8)
+    }
+
+    /// `Shuffle` of `seat`'s library; `c` is the payload offset of the staged order (CR 701.24a).
+    pub const fn shuffle(batch: u16, seat: u8, order_at: u32, source: SourceFlag) -> Self {
+        Self::new(EventKind::Shuffle, batch)
+            .with_seat(seat)
+            .with_c(order_at)
+            .with_flags(source as u8)
+    }
+
+    /// The row as 16 little-endian bytes, the form journals and hashes read.
+    pub const fn to_bytes(&self) -> [u8; 16] {
+        let a = self.a.to_le_bytes();
+        let b = self.b.to_le_bytes();
+        let bt = self.batch.to_le_bytes();
+        [
+            self.kind,
+            self.cause,
+            bt[0],
+            bt[1],
+            a[0],
+            a[1],
+            a[2],
+            a[3],
+            b[0],
+            b[1],
+            b[2],
+            b[3],
+            self.c[0],
+            self.c[1],
+            self.c[2],
+            self.bits_seat,
+        ]
+    }
+
+    /// The row from 16 little-endian bytes.
+    pub const fn from_bytes(x: &[u8; 16]) -> Self {
+        Self {
+            kind: x[0],
+            cause: x[1],
+            batch: u16::from_le_bytes([x[2], x[3]]),
+            a: u32::from_le_bytes([x[4], x[5], x[6], x[7]]),
+            b: u32::from_le_bytes([x[8], x[9], x[10], x[11]]),
+            c: [x[12], x[13], x[14]],
+            bits_seat: x[15],
+        }
+    }
+}
