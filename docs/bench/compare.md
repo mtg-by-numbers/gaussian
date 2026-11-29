@@ -1,26 +1,28 @@
 # Comparison with gorge and dirac
 
+Numbers from: gaussian commit `4798005593`, release profile (fat link-time optimisation, 1 codegen unit); gorge and dirac at gorge commit `28d54c578e`, go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1 (read from each driver binary with `go version -m`: build settings list no -gcflags, no -race, no -ldflags).
+
 | Question | gaussian | dirac | gorge | Comparable? |
 |---|---:|---:|---:|---|
 | One pass-only decision | 14,756&nbsp;(best) | 17,823&nbsp;(1.2x) | 149,243&nbsp;(10.1x) | partly [1] |
 | One pass-only turn | 485,476&nbsp;(best) | 586,377&nbsp;(1.2x) | 4,895,170&nbsp;(10.1x) | partly [2] |
 | Copy one mid-game state | 100,800&nbsp;(22.0x) | 4,590&nbsp;(best) | 390,470&nbsp;(85.1x) | partly [3] |
-| Try one move, take it back | 39,493&nbsp;(best) | 804,547&nbsp;(20.4x) | 1,849,108&nbsp;(46.8x) | partly [4] |
+| Try one move, take it back | 39,493&nbsp;(best) | 804,365&nbsp;(20.4x) | 1,849,108&nbsp;(46.8x) | partly [4] |
 | Bytes of one game | 221,992&nbsp;(5.2x) | 42,576&nbsp;(best) | 758,768&nbsp;(17.8x) | partly [5] |
 | Allocations per decision | 0&nbsp;(best) | 0&nbsp;(best) | 11.5&nbsp;(best is 0) | yes [6] |
-| One real game, same decks | 30,450,128&nbsp;(2.5x) | 12,060,667&nbsp;(best) | 137,729,548&nbsp;(11.4x) | partly [7] |
-| One search sim, depth 8 | 607,070&nbsp;(5.6x) | 108,267&nbsp;(best) | to be measured | yes [8] |
+| One real game, same decks | 30,450,128&nbsp;(2.4x) | 12,461,146&nbsp;(best) | 137,729,548&nbsp;(11.1x) | partly [7] |
+| One search sim, depth 8 | 367,375&nbsp;(3.4x) | 108,267&nbsp;(best) | to be measured | yes [8] |
 
 Why each row is or is not like for like:
 
 1. same pass-only workload, but stub cards against compiled cards; Callgrind `Ir`.
 2. the row above times decisions per turn (32.9 / 32.9 / 32.8); a pass-only turn, not a played one.
 3. same operation on states of different sizes; Callgrind counts every copied word (hardware counter: 8,342 / 1,031 / 309,199).
-4. gaussian undoes, the references copy then drop; dirac's step also runs its skipped one-option decisions.
+4. gaussian undoes, the references copy then drop; dirac with every decision posed (`NoElide`).
 5. gaussian is store + `derived` (`Scratch` is per thread), dirac its fixed state; gorge has no fixed size, so this is what one full clone allocates, event log included.
 6. allocation calls per posed decision of the same pass-only game.
 7. all three play the identical 23-turn game (the same lands, casts, attackers, combat damage and winner); per game, since a decision means different things per engine (gaussian poses each payment, gorge declares attackers at once, dirac pays itself); gaussian's is `real_game` per posed decision times 1,053 posed decisions; every decision posed on the references.
-8. the same roots, actions and rollouts on the real game ([search sim](search-sim.md)); gaussian by mark and rollback, dirac by fork, every decision posed; gorge not run.
+8. the same roots, actions and rollouts on the real game ([search sim](search-sim.md)); gaussian by mark and rollback with explicit payment, dirac by fork, every decision posed; gorge not run.
 
 What can be concluded today: per decision gaussian sits below both reference engines, trying a move is the cheapest of the three (20x below the next) because gaussian undoes instead of copying, and its copy costs 22x dirac's under Callgrind (8x on the hardware counter) because its state is 5.2x larger, though it stays below gorge's pointer-graph copy; the real-game and search-sim rows put the engines on the identical game of real cards, while the pass-only rows still run stub cards on gaussian.
 
@@ -38,7 +40,7 @@ What can be concluded today: per decision gaussian sits below both reference eng
 
 ### Try one move, take it back
 
-![Try one move, take it back: gaussian 39,493; dirac 804,547; gorge 1,849,108](img/try-one-move-take-it-back.svg)
+![Try one move, take it back: gaussian 39,493; dirac 804,365; gorge 1,849,108](img/try-one-move-take-it-back.svg)
 
 ### Bytes of one game
 
@@ -50,11 +52,11 @@ What can be concluded today: per decision gaussian sits below both reference eng
 
 ### One real game on the same decks
 
-![One real game on the same decks: gaussian 30,450,128; dirac 12,060,667; gorge 137,729,548](img/one-real-game-on-the-same-decks.svg)
+![One real game on the same decks: gaussian 30,450,128; dirac 12,461,146; gorge 137,729,548](img/one-real-game-on-the-same-decks.svg)
 
 ### One search sim at depth 8
 
-![One search sim at depth 8: gaussian 607,070; dirac 108,267; gorge waiting](img/one-search-sim-at-depth-8.svg)
+![One search sim at depth 8: gaussian 367,375; dirac 108,267; gorge waiting](img/one-search-sim-at-depth-8.svg)
 
 ## Method and sources
 
@@ -102,12 +104,12 @@ State bytes: dirac's state is 42,576 B; gaussian's four-seat store is 122,496 B 
 
 One action tried at a priority root, no policy. Neither reference engine has undo, so theirs is fork, apply to the next posed decision, discard; gaussian runs both its mark-and-rollback and its fork-and-discard loops. Callgrind `Ir`, four seats.
 
-![Per action tried, Callgrind Ir: dirac fork 804,547; gaussian mark 39,493; gaussian fork 110,370; gorge fork 1,849,108](img/per-action-tried-callgrind-ir.svg)
+![Per action tried, Callgrind Ir: dirac fork 804,365; gaussian mark 39,493; gaussian fork 110,370; gorge fork 1,849,108](img/per-action-tried-callgrind-ir.svg)
 
 | Engine | Workload | Ir per action | Allocations |
 |---|---|---:|---:|
-| dirac | fork + apply + step to the next posed decision, priority root (3 options) | 804,547 | 0 |
-| dirac | the same, attackers root (13 options) | 132,867 | 0 |
+| dirac | fork + apply + step to the next posed decision, priority root (3 options), every decision posed (NoElide) | 804,365 | 0 |
+| dirac | fork + apply + step to the next posed decision, priority root (3 options), every decision posed (NoElide) | 804,365 | 0 |
 | gorge | CloneInto + Submit(option) + Release (3 options) | 1,849,108 | 236 |
 | gaussian | `search_mark`: mark, apply to the next decision, rollback, re-pose | 39,493 | 0 |
 | gaussian | `search_fork`: fork, apply to the next decision, discard | 110,370 | 0 |
@@ -126,8 +128,8 @@ Different spells on each engine; the references run real card text. Not comparab
 
 dirac's gate figure is already rules-only: a random policy with no bot search. Measured today it is 584,002 instructions per four-seat transition (`perf`, as the gate counts; 613,070 under Callgrind), where 14 once quoted 1,014,846 from an older commit. It elides single-option decisions, so one transition spans several posed decisions; per posed decision (`NoElide`) the yardstick is the pass-only row above. The other old figure, 67,848, was a two-seat run of the gate's FDN bench, which measures 62,719 today.
 
-| Engine | Workload | Seats | instructions:u (perf) | Ir (Callgrind) |
-|---|---|---:|---:|---:|
-| dirac | gate BenchmarkTransitionEDH4: random policy, rules only, no search (the source of 14's old 1,014,846, measured at an older commit) | 4 | 584,002 | 613,070 |
-| dirac | gate BenchmarkTransitionFDN, two seats (14's old 67,848 is an older run of it) | 2 | 62,719 | 64,741 |
-| dirac | pass-only game, default elision (one posed decision, 2.9 per turn) | 4 | 256,404 | 256,862 |
+| Engine | Workload | Seats | instructions:u (perf) | Ir (Callgrind) | Elided decisions |
+|---|---|---:|---:|---:|---|
+| dirac | gate BenchmarkTransitionEDH4: random policy, rules only, no search (the source of 14's old 1,014,846, measured at an older commit) | 4 | 584,002 | 613,070 | not counted (default elision: one transition spans every elided decision to the next posed one) |
+| dirac | gate BenchmarkTransitionFDN, two seats (14's old 67,848 is an older run of it) | 2 | 62,719 | 64,741 | not counted (default elision: one transition spans every elided decision to the next posed one) |
+| dirac | pass-only game, default elision (one posed decision, 2.9 per turn) | 4 | 256,404 | 256,862 | 30.0 per turn: 2.9 posed of 32.9 decisions per turn, so 10.3 elided per posed decision |

@@ -62,7 +62,8 @@ fn main() -> ExitCode {
         };
     }
     if args.first().map(String::as_str) == Some("--search-sim") {
-        return match gx_bench::transition::n4::search_sim_report() {
+        let autopay = args.get(1).map(String::as_str) == Some("autopay");
+        return match gx_bench::transition::n4::search_sim_report_with(autopay) {
             Ok(Some(r)) => {
                 print!("{r}");
                 ExitCode::SUCCESS

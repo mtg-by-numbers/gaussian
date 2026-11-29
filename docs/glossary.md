@@ -274,7 +274,10 @@ flowchart LR
 | **rollout** | The D common decisions a search sim answers with the fixed policy after its root action. | a random playout (unless the policy says random) | [search sim](bench/search-sim.md) |
 | **leaf** | Where a rollout ends: each seat's life and whether the game is over. | an evaluator's score | [search sim](bench/search-sim.md) |
 | **common decision** | A decision both engines pose: every posed decision except gaussian's mana-window and mulligan decisions and a reference engine's lone closing `Done` of a declaration. | a posed decision | [search sim](bench/search-sim.md) |
-| **dirac** | gorge's fast engine; its instructions per transition are the reference point (1,014,846 at four seats, which may include bot search, [D18](hld/00-decisions.md)). | a gaussian crate | [14](hld/14-speed-alloc.md) |
+| **decision elision** | Answering a decision that has one option without posing it; a per-decision figure from an engine that elides counts its elided decisions beside it. | a skipped rule | [search sim](bench/search-sim.md) |
+| **redeal** | Determinising the cards a seat cannot see, by the known masks, before a search plays a line for that seat. | a mulligan | [01](hld/01-store-identity-zones.md) |
+| **runout** | A rollout played to the end of the game. | a rollout of D decisions | [search sim](bench/search-sim.md) |
+| **dirac** | gorge's fast engine, the second public reference engine; its measured rows, each with its workload and commit, are on the [comparison](bench/compare.md) page ([D18](hld/00-decisions.md)). | a gaussian crate | [14](hld/14-speed-alloc.md) |
 | **G0** | The first gate: the end of build phase 1 (Foundations: store, control stack, events, the gate pipeline). Open capacities (frame depth, pools, mark buffer) and the first instruction counts are measured there. Its date is open (scope doc row 15). | | [14](hld/14-speed-alloc.md) |
 
 ## Facet catalogue
