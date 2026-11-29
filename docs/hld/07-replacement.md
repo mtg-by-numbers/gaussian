@@ -282,6 +282,32 @@ routine drops the event, so nothing scheduled for that occurrence happens
 (CR 614.10a). A phase skip matches `StepBegin` of the phase's first step and
 drops the whole phase. "Skip, then do X" (CR 614.10b) is an instead routine.
 
+**Damage** (CR 120.3, 120.4, 615): an op or procedure that deals damage
+proposes the damage itself, one `DamageDealt` row per source and recipient
+(a source, b recipient, a seat below `SEAT_LIMIT` or an ObjRef, c n, flags
+combat). Damage that must be simultaneous (CR 120.9; combat damage, 510.2;
+"deals N damage to each creature") is one batch of such rows, so `DEAL_DAMAGE`
+also works inside an open batch. The probe tests each `DamageDealt` row on its
+own: a prevention entry or a shield row (an object's or a seat's, matched on
+the row's recipient) lowers its `c` or drops it, and a damage replacement
+(double, redirect, plus N) rewrites it, each to completion like any member.
+When phase 1's cursor moves past a final `DamageDealt` row, `act` stages that
+row's results right after it, with empty applied sets, and the cursor goes on
+through them, so they are probed in turn (a life-loss or counter replacement
+applies to them): to a seat, `LoseLife` of n (120.3a; poison with infect,
+120.3b); to a planeswalker, `RemoveCounters` of n loyalty (120.3c); to a
+creature, `MarkDamage` of n (120.3e; -1/-1 `AddCounters` with wither or
+infect, 120.3d; the deathtouch flag, 702.2b); to a battle, defense removed
+(120.3h); lifelink adds `GainLife` of n for the source's controller (120.3f).
+A row whose recipient cannot be dealt damage (gone, CR 400.7, or not a
+creature, planeswalker or battle on the battlefield, 120.1a) or whose `c` is 0
+(120.8) is dropped there with no results. So the `DamageDealt` row that
+reaches phase 3 reports what was really dealt to that recipient, in the same
+batch as its results, and fully prevented damage leaves no row. The results
+read the pre-batch `chars` of source and recipient, as one simultaneous event
+must. The cursor passes each row once, so a batch resumed from its `Replace`
+frame never stages a result twice.
+
 **Draw** (CR 614.11): `act(Draw)` runs whether or not the library is empty;
 only an unreplaced draw from an empty library writes `SEAT_STATUS`, the
 drew-from-empty flag that 704.5b reads ([03](03-events-journal.md), [09](09-sba.md)).

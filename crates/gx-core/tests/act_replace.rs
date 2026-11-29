@@ -300,7 +300,8 @@ fn self_replacement_goes_first() {
 /// Prevention (CR 615.1): a creature's own "prevent all damage to it", and a
 /// store shield row for another (CR 615.7, D1); a third takes the damage.
 /// The shield's use is a `ShieldUse` row of the batch; an "all" shield
-/// keeps its amount.
+/// keeps its amount. Prevention acts on the damage (`DamageDealt`, 07
+/// "Damage"), so the third's row and its marked damage are emitted.
 #[test]
 fn damage_is_prevented() {
     let mut t = Game::new();
@@ -308,13 +309,13 @@ fn damage_is_prevented() {
     let s = t.bf(7, 1);
     let open = t.bf(7, 1);
     t.shield(0, s.to_u32(), 0xFFFF);
-    let dmg = |o: ObjRef| Event::new(K::MarkDamage, 0).with_a(o.to_u32()).with_c(3);
+    let dmg = |o: ObjRef| gx_core::exec::damage(0, o.to_u32(), 3, false);
     let a = t.act::<NoJournal>(&[dmg(p), dmg(s), dmg(open)], &[]);
     assert!(
         matches!(
             a,
             Acted::Done {
-                emitted: 2,
+                emitted: 3,
                 result: result::PREVENTED,
                 ..
             }

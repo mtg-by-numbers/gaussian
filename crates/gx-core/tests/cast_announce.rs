@@ -323,3 +323,45 @@ fn divided_shares_add_up_and_stay_on_the_object() {
     assert!(choices_free(&w));
     assert_eq!(armed.disarm(), 0);
 }
+
+/// The chosen mode is read at resolution (CR 601.2b, 700.2a; 02 `MODE`):
+/// mode 2 of three is the mode word `1 << 2`, so the target loses 4.
+#[test]
+fn the_mode_is_read_at_resolution() {
+    let mut book = Book::new("MODE r3\nLOSE_LIFE r0, r3\nRET", &ONE);
+    book.modes = 3;
+    let mut w = World::new(book);
+    let armed = gx_alloc::check::arm();
+    let d = w.until_cast();
+    let m = decision(w.apply(&d, 1));
+    let t = decision(w.apply(&m, 2));
+    let p = decision(w.apply(&t, 1));
+    let _ = pass_round(&mut w, p);
+    assert_eq!(w.life(1), 16, "the mode word 4");
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// Divided damage at resolution (CR 601.2d, 120.3a; 02 `TARGET_SHARE`): 3
+/// divided 2 and 1 between two players, each dealt its own share, in one
+/// batch (07 "Damage").
+#[test]
+fn divided_damage_reads_each_share_at_resolution() {
+    let mut book = Book::new(
+        "TARGET_SHARE r3, #0\nTARGET_SHARE r4, #1\nBATCH_OPEN\nDEAL_DAMAGE ctx.self, r0, r3\n\
+         DEAL_DAMAGE ctx.self, r1, r4\nBATCH_CLOSE\nRET",
+        &TWO,
+    );
+    book.divide = 3;
+    let mut w = World::new(book);
+    let armed = gx_alloc::check::arm();
+    let d = w.until_cast();
+    let t0 = decision(w.apply(&d, 1));
+    let t1 = decision(w.apply(&t0, 1));
+    let s0 = decision(w.apply(&t1, 2));
+    let s1 = decision(w.apply(&s0, 1));
+    let p = decision(w.apply(&s1, 0));
+    let _ = pass_round(&mut w, p);
+    assert_eq!(w.stack_len(), 0);
+    assert_eq!((w.life(1), w.life(2)), (18, 19), "shares 2 and 1");
+    assert_eq!(armed.disarm(), 0);
+}

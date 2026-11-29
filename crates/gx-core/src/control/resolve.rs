@@ -20,8 +20,8 @@
 //!    op's pc, its batch count `iter` and its saved word `aux` into the
 //!    frame. The `Replace` frame finishes the suspended batch; the op then
 //!    restarts at its pc past every batch it emitted (REVIEW-main F3, audit
-//!    W4-7), so `DRAW n` draws the rest and `DEAL_DAMAGE` writes its
-//!    `DamageDealt` from the finished result.
+//!    W4-7), so `DRAW n` draws the rest; `DEAL_DAMAGE`, one batch with its
+//!    results (07 "Damage"), is done.
 //! 4. At the end: the targets run is released, the spell goes to its
 //!    owner's graveyard (608.2n) or an ability leaves by `PopStack`, the
 //!    frame pops and the active player receives priority (CR 117.3b,

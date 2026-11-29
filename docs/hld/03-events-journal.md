@@ -418,11 +418,14 @@ A batch opens when `act` takes an op's proposal. Procedures that do several
 things at once propose one batch for all of them: the `Sba` pass (CR 704.3),
 the `CombatDamage` deal stage (510.2), the untap step (502.3), the `Leave`
 procedure (800.4a) and an op over a set ("destroy all creatures"). Batches do
-not nest; an event a phase-4 trigger later causes is a new batch. `DEAL_DAMAGE`
-is the one op with two batches: its result batch (`MarkDamage` or `LoseLife`,
-after prevention), then `DamageDealt` alone, so fully prevented damage leaves
+not nest; an event a phase-4 trigger later causes is a new batch. Damage is
+proposed as `DamageDealt` rows, one per source and recipient, and simultaneous
+damage (combat, "each creature") is one batch of them: phase 1 prevents or
+replaces each row on its own, and stages each final row's results (`LoseLife`,
+`MarkDamage`, counters, lifelink's `GainLife`) right after it in the same batch
+([07 "Damage"](07-replacement.md#algorithms)), so fully prevented damage leaves
 no `DamageDealt` row and partly prevented damage reports the reduced amount.
-Inside an open batch the op is `NeedsFlush`. A pending
+`DEAL_DAMAGE` is one batch, and works inside an open one. A pending
 trigger records the batch id; an entry flagged "one or more" fires once per
 batch (603.2c), and 120.9 and 120.10 read damage totals by batch.
 

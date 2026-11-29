@@ -140,8 +140,9 @@ impl Game {
     }
 }
 
+/// `n` damage to `o` (07 "Damage": prevention acts on `DamageDealt`).
 fn dmg(o: ObjRef, n: u32) -> Event {
-    Event::new(K::MarkDamage, 0).with_a(o.to_u32()).with_c(n)
+    gx_core::exec::damage(0, o.to_u32(), n, false)
 }
 
 /// A finite shield prevents only what it has left, depletes by `ShieldUse`
@@ -157,7 +158,7 @@ fn a_finite_shield_depletes_and_ends() {
         matches!(
             a,
             Acted::Done {
-                emitted: 2,
+                emitted: 3,
                 result: result::PREVENTED,
                 ..
             }
@@ -398,7 +399,7 @@ fn a_source_filter_reads_the_damage_source() {
     let mine = t.bf(7, 0);
     let ours = t.bf(7, 0);
     let theirs = t.bf(7, 1);
-    let from = |src: ObjRef| dmg(mine, 2).with_b(src.to_u32());
+    let from = |src: ObjRef| dmg(mine, 2).with_a(src.to_u32());
     t.act(&[from(theirs)]);
     assert_eq!(t.g.slots[mine.slot as usize].damage, 0);
     t.act(&[from(ours)]);

@@ -556,8 +556,8 @@ ObjRef back into it. Outside a batch the op flushes and reads the slot back, so
 a move that was replaced or refused leaves the register alone; inside a batch
 it writes the slot's next incarnation. `DIV` rounds toward minus infinity
 (-7/2 is -4) and `DIV_UP` rounds up (-7/2 is -3) (CR 107.1a). `DEAL_DAMAGE`
-stages `DamageDealt` in a batch of its own after its result batch
-([03](03-events-journal.md#event-batches)).
+stages one `DamageDealt` row, in its own batch or the open one; `act` stages its
+results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms)).
 
 | Op | Code | a | b | c | Reads | Emits | Owner | Named |
 |---|---|---|---|---|---|---|---|---|
@@ -608,6 +608,7 @@ stages `DamageDealt` in a batch of its own after its result batch
 | `CHOOSE_NUMBER` | 0x34 | `dst` | `val` most | `obj` chooser | `CONTROL` | `ChoiceMade` | [107](../rules/107-108-numbers-cards.md) | new |
 | `CHOOSE_VALUE` | 0x35 | `dst` | `choice` colour, name, type | `obj` chooser | `CONTROL` | `ChoiceMade` | [201](../rules/200-213-parts-of-a-card.md) | new |
 | `CHOOSE_RANDOM` | 0x36 | `dst` | `filter` | - | `ZONE`, `ORDER`, `RNG` | `Chance` | [705](../rules/705-706-coins-and-dice.md) | new |
+| `MODE` | 0x3A | `dst` | - | - | `STACK` | none | [05](05-cast-resolve.md) | new |
 | `MOVE` | 0x40 | `obj` | `zone` | `cause` | `ZONE`, `ORDER`, `CHARS_BASE` | `ZoneMove` | [400](../rules/400-408-zones.md) | new |
 | `PUT_ONTO_BATTLEFIELD` | 0x41 | `obj` | `obj` controller | `index` flags | `ZONE`, `ORDER` | `ZoneMove` | [400](../rules/400-408-zones.md) | new |
 | `DESTROY` | 0x42 | `obj` | - | - | `ZONE`, `CHARS_ABILITIES` | `ZoneMove` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
@@ -670,16 +671,17 @@ stages `DamageDealt` in a batch of its own after its result batch
 | `WIN_GAME` | 0x98 | `obj` seat | - | - | `SEAT_STATUS` | `GameOver` | [104](../rules/100-105-general.md) | new |
 | `DRAW_GAME` | 0x99 | - | - | - | `SEAT_STATUS` | `GameOver` | [104](../rules/100-105-general.md) | [104](../rules/100-105-general.md) |
 | `RESTART` | 0x9A | - | - | - | `GAME` | `Restart` | [728](../rules/724-730-control-designations-subgames.md) | new |
+| `TARGET_SHARE` | 0xA1 | `dst` | `index` target | - | `STACK` | none | [05](05-cast-resolve.md) | new |
 
 ```mermaid
 xychart-beta
   title "Ops per op group"
-  x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn"]
+  x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 24
-  bar [12, 14, 14, 7, 21, 11, 12, 7, 11]
+  bar [12, 14, 14, 8, 21, 11, 12, 7, 11, 1]
 ```
 
-109 ops, against the 120 target of the vocabulary chart below. Every op that
+111 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
@@ -687,6 +689,11 @@ emits an event may suspend, because `act` can push a `Replace` frame
 
 - `RET` ends a routine with result 0; `RETURN` ends it with its operand. A
   predicate routine matches when its result is nonzero.
+- `MODE` and `TARGET_SHARE` read the resolving stack object (`ctx.self`)'s
+  choice pool run ([05](05-cast-resolve.md)): `MODE` its mode word, bit m set
+  for each chosen mode m (601.2b), 0 for a spell with no modes; `TARGET_SHARE`
+  target i's announced share of a divided effect (601.2d), 0 when it divides
+  nothing.
 - `CALL` runs a predicate routine (flag `predicate`, [02-routine](#data)) with
   its own registers, `r0` set to the argument. Effect routines are never called:
   the compiler inlines them, so a suspended routine restarts at one pc.
@@ -748,7 +755,6 @@ new: an immediate set register index, 0 to 5, written `s0` to `s5`.
 | `CREATE_TOKENS` | 0x57 | `set` written | `card` | `val` count | `ZONE` | `ZoneMove` | [111](../rules/109-111-objects-permanents-tokens.md) | new |
 | `CAST` | 0x58 | `set` candidates | `index` flags: free, may, copy, any number | `val` mana value cap, `#0xFFFF` none | `ZONE`, `STACK`, `CONTROL` | `ChoiceMade`; the `Cast` frame's own | [05](05-cast-resolve.md) | [608](../rules/608-resolving.md) |
 | `IN_SET` | 0xA0 | `dst` | `set` | `obj` | none | none | [02](#set-registers) | new |
-| `TARGET_SHARE` | 0xA1 | `dst` | `index` target | - | `STACK` | none | [05](05-cast-resolve.md) | new |
 | `TALLY` | 0xA2 | `dst` | `set` tally | `val` option; `#0xFFFF` asks for the winner | none | none | [701](../rules/701-choices-and-faces.md) | new |
 
 ```mermaid
@@ -756,11 +762,11 @@ xychart-beta
   title "Ops per op group: built, and with the planned rows"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 26
-  bar [14, 16, 16, 10, 25, 11, 12, 7, 11, 3]
-  line [12, 14, 14, 7, 21, 11, 12, 7, 11, 0]
+  bar [14, 16, 16, 11, 25, 11, 12, 7, 11, 3]
+  line [12, 14, 14, 8, 21, 11, 12, 7, 11, 1]
 ```
 
-The bars are the 125 ops with the planned rows; the line is today's 109.
+The bars are the 126 ops with the planned rows; the line is today's 111.
 
 **Planned semantics.**
 
@@ -792,8 +798,6 @@ The bars are the 125 ops with the planned rows; the line is today's 109.
   candidates it first pushes `Choose` (pick one, or `DONE`). The cast card leaves
   the candidate set by the collect rule's sweep; the op restarts until it is
   done, so several spells go in the caster's order (608.2g).
-- `TARGET_SHARE` reads target i's announced share of a divided effect (601.2d)
-  from the stack object's choice pool cells.
 
 ### Code impact
 

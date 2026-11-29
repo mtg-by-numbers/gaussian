@@ -159,11 +159,13 @@ pub enum OpGroup {
     Effect,
     /// Turns, steps, combat, game results.
     Turn,
+    /// Ops past a full group's own range, from 0xA0 (02 "Op catalogue").
+    Overflow,
 }
 
 impl OpGroup {
     /// Every op group, in opcode order.
-    pub const ALL: [OpGroup; 9] = [
+    pub const ALL: [OpGroup; 10] = [
         OpGroup::Control,
         OpGroup::Register,
         OpGroup::Query,
@@ -173,6 +175,7 @@ impl OpGroup {
         OpGroup::Amount,
         OpGroup::Effect,
         OpGroup::Turn,
+        OpGroup::Overflow,
     ];
 
     /// The group's name in the catalogue.
@@ -187,6 +190,7 @@ impl OpGroup {
             OpGroup::Amount => "amount",
             OpGroup::Effect => "effect",
             OpGroup::Turn => "turn",
+            OpGroup::Overflow => "overflow",
         }
     }
 
@@ -202,12 +206,15 @@ impl OpGroup {
             OpGroup::Amount => (0x70, 0x7F),
             OpGroup::Effect => (0x80, 0x8F),
             OpGroup::Turn => (0x90, 0x9F),
+            OpGroup::Overflow => (0xA0, 0xBF),
         }
     }
 }
 
-/// Opcodes free for ordinary growth once a group's own range is full (inclusive).
-pub const FREE: (u8, u8) = (0xA0, 0xBF);
+/// Opcodes free for ordinary growth once a group's own range is full
+/// (inclusive): the overflow range past its built and planned rows (02
+/// "Planned ops": `IN_SET` 0xA0 and `TALLY` 0xA2 are taken).
+pub const FREE: (u8, u8) = (0xA3, 0xBF);
 
 /// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each.
 pub const DEFERRED: [(u8, &str); 8] = [
@@ -382,6 +389,7 @@ ops! {
     ChooseNumber = 0x34 "CHOOSE_NUMBER" Choice [Dst Val Obj] reads [CONTROL] chars [] emits [ChoiceMade];
     ChooseValue = 0x35 "CHOOSE_VALUE" Choice [Dst Choice Obj] reads [CONTROL] chars [] emits [ChoiceMade];
     ChooseRandom = 0x36 "CHOOSE_RANDOM" Choice [Dst Filter None] reads [ZONE ORDER RNG] chars [] emits [Chance];
+    Mode = 0x3A "MODE" Choice [Dst None None] reads [STACK] chars [] emits [];
 
     Move = 0x40 "MOVE" Zone [Obj Zone Cause] reads [ZONE ORDER CHARS_BASE] chars [] emits [ZoneMove];
     PutOntoBattlefield = 0x41 "PUT_ONTO_BATTLEFIELD" Zone [Obj Obj Index] reads [ZONE ORDER] chars [] emits [ZoneMove];
@@ -465,6 +473,8 @@ ops! {
     WinGame = 0x98 "WIN_GAME" Turn [Obj None None] reads [SEAT_STATUS] chars [] emits [GameOver];
     DrawGame = 0x99 "DRAW_GAME" Turn [None None None] reads [SEAT_STATUS] chars [] emits [GameOver];
     Restart = 0x9A "RESTART" Turn [None None None] reads [GAME] chars [] emits [Restart];
+
+    TargetShare = 0xA1 "TARGET_SHARE" Overflow [Dst Index None] reads [STACK] chars [] emits [];
 }
 
 const NO_ROW: u8 = 0xFF;
