@@ -75,11 +75,13 @@ pub enum Slot {
     Index,
     /// A trigger bucket key: kind (bits 0 to 6), once (bit 7), qualifier row (bits 8 to 15).
     Key,
+    /// A set register index, 0 to 5, written `s0` to `s5` (02 "Set registers").
+    Set,
 }
 
 impl Slot {
     /// Every slot, in declaration order.
-    pub const ALL: [Slot; 19] = [
+    pub const ALL: [Slot; 20] = [
         Slot::None,
         Slot::Dst,
         Slot::Val,
@@ -99,6 +101,7 @@ impl Slot {
         Slot::Choice,
         Slot::Index,
         Slot::Key,
+        Slot::Set,
     ];
 
     /// The slot's name in the catalogue (`-` for an unused operand).
@@ -123,6 +126,7 @@ impl Slot {
             Slot::Choice => "choice",
             Slot::Index => "index",
             Slot::Key => "key",
+            Slot::Set => "set",
         }
     }
 
@@ -348,6 +352,7 @@ ops! {
     Next = 0x09 "NEXT" Control [Pc None None] reads [ZONE ORDER SEAT_STATUS TURN] chars [] emits [];
     BatchOpen = 0x0A "BATCH_OPEN" Control [None None None] reads [] chars [] emits [];
     BatchClose = 0x0B "BATCH_CLOSE" Control [None None None] reads [] chars [] emits [];
+    ForEachIn = 0x0C "FOR_EACH_IN" Control [Dst Set Pc] reads [ZONE] chars [] emits [];
 
     Load = 0x10 "LOAD" Register [Dst Val None] reads [] chars [] emits [];
     EventLoad = 0x11 "EVENT_LOAD" Register [Dst Index None] reads [CONTROL] chars [] emits [];
@@ -363,6 +368,8 @@ ops! {
     Ne = 0x1B "NE" Register [Dst Val Val] reads [] chars [] emits [];
     Lt = 0x1C "LT" Register [Dst Val Val] reads [] chars [] emits [];
     Le = 0x1D "LE" Register [Dst Val Val] reads [] chars [] emits [];
+    SetOp = 0x1E "SET_OP" Register [Set Set Index] reads [] chars [] emits [FrameSet];
+    SetAdd = 0x1F "SET_ADD" Register [Set Obj Index] reads [] chars [] emits [FrameSet];
 
     Get = 0x20 "GET" Query [Dst Obj Prop]
         reads [CHARS_BASE CONTROLLER LIFE]
@@ -381,6 +388,7 @@ ops! {
     Follow = 0x2C "FOLLOW" Query [Dst Obj None] reads [LKI ZONE] chars [] emits [];
     GetTally = 0x2D "GET_TALLY" Query [Dst Obj Index]
         reads [TALLY LIFE_TALLY DRAW_TALLY CAST_TALLY] chars [] emits [];
+    CountSet = 0x2E "COUNT_SET" Query [Dst Set Filter] reads [ZONE] chars [] emits [];
 
     Target = 0x30 "TARGET" Choice [Dst Index None] reads [STACK ZONE] chars [] emits [];
     ChooseMay = 0x31 "CHOOSE_MAY" Choice [Dst Obj None] reads [CONTROL] chars [] emits [ChoiceMade];
@@ -416,6 +424,10 @@ ops! {
         emits [PushSpell PushAbility];
     Meld = 0x54 "MELD" Zone [Obj Obj Card] reads [ZONE PILE] chars [] emits [ZoneMove];
     Manifest = 0x55 "MANIFEST" Zone [Dst Obj Index] reads [ZONE ORDER] chars [] emits [ZoneMove TurnFaceDown];
+    MoveSet = 0x56 "MOVE_SET" Zone [Set Zone Cause] reads [ZONE ORDER CHARS_BASE]
+        chars [CHARS_ABILITIES CHARS_CONTROLLER] emits [ZoneMove LibraryOrder Chance FrameSet];
+    Cast = 0x58 "CAST" Zone [Set Index Val] reads [ZONE STACK CONTROL] chars []
+        emits [ChoiceMade FrameSet PushSpell];
 
     Tap = 0x60 "TAP" Status [Obj None None] reads [TAPPED] chars [] emits [Tap];
     Untap = 0x61 "UNTAP" Status [Obj None None] reads [TAPPED] chars [] emits [Untap];
@@ -474,6 +486,7 @@ ops! {
     DrawGame = 0x99 "DRAW_GAME" Turn [None None None] reads [SEAT_STATUS] chars [] emits [GameOver];
     Restart = 0x9A "RESTART" Turn [None None None] reads [GAME] chars [] emits [Restart];
 
+    InSet = 0xA0 "IN_SET" Overflow [Dst Set Obj] reads [] chars [] emits [];
     TargetShare = 0xA1 "TARGET_SHARE" Overflow [Dst Index None] reads [STACK] chars [] emits [];
 }
 

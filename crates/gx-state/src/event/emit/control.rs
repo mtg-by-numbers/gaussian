@@ -148,7 +148,7 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// Saves frame bytes `at..at + len` below the newest mark's `used` (the rule above).
-    fn save_frames(&mut self, at: usize, len: usize, ev: u16) -> Result<(), EmitError> {
+    pub(super) fn save_frames(&mut self, at: usize, len: usize, ev: u16) -> Result<(), EmitError> {
         if !self.mb.is_open() {
             return Ok(());
         }

@@ -1,0 +1,130 @@
+//! The stale-slot sweep of the `Resolve` frame's set tail (02 "Set
+//! registers", 04 "Data"; CR 400.7, 400.7j; D6): a fold that gives a slot a
+//! new incarnation clears its bit in every set register, or sets it in the
+//! collect register for the collect batch, and saves the prior byte under an
+//! open mark, so rollback is byte-equal.
+
+gx_alloc::install!();
+
+use gx_state::event::emit::{
+    COLLECT_NONE, NO_BODY, RESOLVE_KIND, frame_bytes, frame_set, set_tail,
+};
+use gx_state::event::{EmitError, Event, EventKind as K, emit, open_mark, rollback};
+use gx_state::journal::{Journal, NoJournal};
+use gx_state::store::d04_control_stack::FrameResolve;
+use gx_state::store::{ObjRef, n4};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+
+type St = n4::Store;
+type Dv = n4::Derived;
+
+fn em<J: Journal>(g: &mut St, d: &mut Dv, ev: Event) -> Result<ObjRef, EmitError> {
+    emit::<J, (), St>(g, d, &mut (), &ev, &[])
+}
+
+fn set(g: &mut St, d: &mut Dv, at: usize, width: usize, v: u64) {
+    let ev = Event::new(K::FrameSet, 0)
+        .with_b(v as u32)
+        .with_a((v >> 32) as u32)
+        .with_c(frame_set(at as u16, width));
+    em::<NoJournal>(g, d, ev).unwrap();
+}
+
+/// Two battlefield permanents and a `Resolve` frame with k = 2 above a
+/// 16-byte bottom frame; returns the tail offset and the two objects.
+fn game() -> (Box<St>, Box<Dv>, usize, [ObjRef; 2]) {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut o = [ObjRef::NONE; 2];
+    for (i, r) in o.iter_mut().enumerate() {
+        let ev = Event::zone_move(
+            0,
+            9 + i as u32,
+            pack_dest(zone::battlefield(4), Pos::Bottom),
+            Cause::Create,
+        )
+        .with_b(100);
+        *r = em::<NoJournal>(&mut g, &mut d, ev).unwrap();
+    }
+    let s = g.slots.len();
+    let push = |size: usize, kind: u8| {
+        Event::new(K::FramePush, 1)
+            .with_a(NO_BODY)
+            .with_c(frame_bytes(kind, size, 0))
+    };
+    em::<NoJournal>(&mut g, &mut d, push(16, 0)).unwrap();
+    let size = FrameResolve::SIZE + 8 + 2 * (s / 8);
+    em::<NoJournal>(&mut g, &mut d, push(size, RESOLVE_KIND)).unwrap();
+    let t = 16 + FrameResolve::SIZE;
+    set(&mut g, &mut d, t + set_tail::K, 1, 2);
+    set(
+        &mut g,
+        &mut d,
+        t + set_tail::COLLECT,
+        1,
+        u64::from(COLLECT_NONE),
+    );
+    (g, d, t, o)
+}
+
+fn bit(g: &St, t: usize, i: usize, si: u16) -> bool {
+    let at = t + set_tail::SETS + i * (g.slots.len() / 8) + si as usize / 8;
+    g.frames[at] & (1 << (si % 8)) != 0
+}
+
+/// A member that moves leaves every set (400.7), under a mark: rollback
+/// restores the bits byte-equal (D6).
+#[test]
+fn a_move_clears_the_slot_in_every_set_and_rolls_back() {
+    let (mut g, mut d, t, [a, b]) = game();
+    let len = g.slots.len() / 8;
+    for i in 0..2 {
+        let at = t + set_tail::SETS + i * len + a.slot as usize / 8;
+        let v = 1u64 << (a.slot % 8) | 1u64 << (b.slot % 8);
+        set(&mut g, &mut d, at, 1, v);
+    }
+    let snap = *g;
+    let armed = gx_alloc::check::arm();
+    let m = open_mark::<NoJournal, (), St>(&mut g, &()).unwrap();
+    let to = pack_dest(zone::graveyard(0), Pos::Top);
+    em::<NoJournal>(
+        &mut g,
+        &mut d,
+        Event::zone_move(1, a.to_u32(), to, Cause::Destroy),
+    )
+    .unwrap();
+    assert!(!bit(&g, t, 0, a.slot) && !bit(&g, t, 1, a.slot), "400.7");
+    assert!(bit(&g, t, 0, b.slot) && bit(&g, t, 1, b.slot), "b stays");
+    rollback::<NoJournal, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert!(*g == snap, "byte-equal after rollback");
+}
+
+/// The collect register of the collect batch sets the moved slot's bit
+/// (400.7j); another batch, or another register, clears it.
+#[test]
+fn the_collect_batch_sets_the_bit() {
+    let (mut g, mut d, t, [a, b]) = game();
+    set(&mut g, &mut d, t + set_tail::COLLECT, 1, 1);
+    set(&mut g, &mut d, t + set_tail::BATCH, 4, 7);
+    let armed = gx_alloc::check::arm();
+    let to = pack_dest(zone::exile(4), Pos::Top);
+    em::<NoJournal>(
+        &mut g,
+        &mut d,
+        Event::zone_move(7, a.to_u32(), to, Cause::Exile),
+    )
+    .unwrap();
+    em::<NoJournal>(
+        &mut g,
+        &mut d,
+        Event::zone_move(8, b.to_u32(), to, Cause::Exile),
+    )
+    .unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert!(
+        bit(&g, t, 1, a.slot) && !bit(&g, t, 0, a.slot),
+        "collected in s1"
+    );
+    assert!(!bit(&g, t, 1, b.slot), "another batch is not collected");
+}
