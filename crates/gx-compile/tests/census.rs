@@ -61,6 +61,7 @@ fn census_ratchet() {
             Err(k) => *c.refusing.entry(k).or_default() += 1,
         }
     }
+    tokens(&rel, &cards);
     for (f, n) in &families {
         println!("census: family {f}\t{n}");
     }
@@ -95,4 +96,36 @@ fn census_ratchet() {
         front.cards,
         front.lowerable
     );
+}
+
+/// Token making (B26): the token-making operations of every pool card
+/// (`all`, what the census refused before token making lowered) and of
+/// every one the pipeline still refuses (`refused`), by recipe, count, who,
+/// entry and the characteristics a defined recipe names; the top 30 rows of
+/// each, printed, never pinned.
+fn tokens(rel: &ogram::Release, cards: &[lower::Lowered]) {
+    let front = lower::verdicts(rel).expect("the faces decode");
+    let st = gx_compile::filter::Subtypes::default();
+    let compile: std::collections::BTreeSet<&str> = cards
+        .iter()
+        .filter(|l| gx_compile::layout::compile(&l.card, &st).is_err())
+        .map(|l| l.oracle_id.as_str())
+        .collect();
+    let refused = |id: &str| front.get(id).is_some_and(|k| !k.is_empty()) || compile.contains(id);
+    for (what, rows) in [
+        ("all", lower::tokens::census(rel, |_| true)),
+        ("refused", lower::tokens::census(rel, refused)),
+    ] {
+        let rows = rows.expect("the faces decode");
+        let mut top: Vec<_> = rows.iter().collect();
+        top.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+        let total: usize = rows.values().sum();
+        println!(
+            "census: tokens {what}: {} rows, {total} card rows",
+            rows.len()
+        );
+        for (k, n) in top.into_iter().take(30) {
+            println!("census: tokens {what} {n}\t{k}");
+        }
+    }
 }

@@ -141,6 +141,7 @@ DEFWORD   := TYPE | SUPERTYPE | P "/" T | "ability" STR | "cost" MANA
            | "colour" COLOUR+ | "protection" COLOUR+
            | "subtype" NAME | "static" SUBOP NAME SCOPE
            | "static" ("pump" "+P/+T" | "grant" KEYWORD) SCOPE
+           | "token" (N | "x") STR
            | "back" STR | "half" STR | "layout" WORD | "control-enchanted"
 AWORD     := "cost" ("sacrifice" ("this" | N STR) | "discard" N [STR]
            | "pay" "life" N) | "as-sorcery"
@@ -389,6 +390,13 @@ the object it is attached to (`attached`, 301.5c, 303.4e), or creatures: its
 controller's (`yours`, `your-creatures`), its controller's but itself
 (`others-yours`), an opponent's (`opponents`), every one (`all`,
 `creatures`) or every one but itself (`other-creatures`).
+
+`token N "NAME"` gives the spell the effect "create N tokens" (1 to 16;
+`token x "NAME"` creates X, CR 107.3): each a new object with the
+characteristics of the def NAME, which takes a reserved card id below the
+stub range, created in one batch by the spell's controller, who owns and
+controls it (CR 111.1, 111.2, 111.3, 701.7a). It replaces the spell's
+`does` routine, as `gx-compile` compiles a token-making effect.
 
 </details>
 

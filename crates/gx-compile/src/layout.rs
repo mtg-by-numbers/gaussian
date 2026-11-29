@@ -149,6 +149,8 @@ pub struct Row {
     pub triggers: Vec<TriggerRow>,
     /// Static abilities, in order (CR 604; [`crate::statics`]).
     pub statics: crate::statics::Rows,
+    /// Token faces its routines create (CR 111.3; [`crate::tokens`]).
+    pub tokens: crate::tokens::Rows,
 }
 
 /// The signature keyword mask of a keyword.
@@ -498,6 +500,7 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
         abilities: Vec::new(),
         triggers: Vec::new(),
         statics: Vec::new(),
+        tokens: crate::tokens::rows(c, st)?,
     };
     let mut spell_body = None;
     for a in &c.abilities {

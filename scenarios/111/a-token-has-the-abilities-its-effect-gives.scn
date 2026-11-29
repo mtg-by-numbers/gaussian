@@ -1,0 +1,36 @@
+# A token has the characteristics the effect that created it gives it,
+# its abilities among them: a token whose face has an enters trigger
+# triggers when it is created (CR 111.3, 603.6a).
+scenario a-token-has-the-abilities-its-effect-gives
+cites 111.3
+source cr-rule 111.3
+seats 2
+format duel
+tag token trigger
+def "Kindle the Hearth" sorcery cost {R} token 1 "Hearth Spirit"
+def "Hearth Spirit" creature 1/1 subtype Spirit triggered enters this "GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p1 hand "Kindle the Hearth" as @kindle
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @kindle
+p1 pass
+p2 pass
+
+[expect]
+count p1 battlefield 1
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+decision p1 priority main1

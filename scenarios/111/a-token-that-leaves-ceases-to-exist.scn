@@ -1,0 +1,42 @@
+# A token that leaves the battlefield ceases to exist: a creature token is
+# destroyed, goes to its owner's graveyard and is gone at the next check,
+# while the cards that made and destroyed it stay there (CR 111.7, 704.5d).
+scenario a-token-that-leaves-ceases-to-exist
+cites 111.7
+source cr-rule 111.7
+seats 2
+format duel
+tag token sba
+def "Hollow Summons" sorcery cost {B} token 1 "Hollow Shade"
+def "Hollow Shade" creature 1/1 subtype Shade
+def "Dust Gale" sorcery cost {B} does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; DESTROY r0; NEXT #1; BATCH_CLOSE; RET" filter "creature"
+
+[setup]
+card p1 hand "Hollow Summons" as @summons
+card p1 hand "Dust Gale" as @gale
+mana p1 {B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @summons
+p1 pass
+p2 pass
+
+[expect]
+count p1 battlefield 1
+count p1 graveyard 1
+
+[actions]
+p1 cast @gale
+p1 pass
+p2 pass
+
+[expect]
+zone @gale graveyard
+count p1 battlefield 0
+count p1 graveyard 2
+count p1 exile 0
+decision p1 priority main1

@@ -15,6 +15,7 @@
 pub mod ability;
 pub mod filter;
 pub mod statics;
+pub mod tokens;
 
 use crate::census::{Census, Schema};
 use crate::json::Value;
@@ -182,11 +183,12 @@ const LOWERED_PREFIX: [&str; 12] = [
 ];
 
 /// Bumped whenever the lowering changes, so a stale cache is never read.
-const VERSION: &str = "w7-static/1";
+const VERSION: &str = "w7-token/1";
 
 fn lowered(kind: &str) -> bool {
     LOWERED.contains(&kind)
         || statics::KINDS.contains(&kind)
+        || tokens::KINDS.contains(&kind)
         || LOWERED_PREFIX.iter().any(|p| kind.starts_with(p))
 }
 

@@ -1,0 +1,255 @@
+//! `gx-front::lower::tokens`: oracle-grammar `CreateTokens` lowered to
+//! `gx-ir::tokens` (CR 111, 701.7), and the token census that ranks what
+//! the next step would unlock.
+//!
+//! Lowered: one `Defined` recipe named by its subtypes (CR 111.4), with
+//! types, supertypes, subtypes, colours, fixed power and toughness and
+//! abilities that lower as a card's do ([`super::ability::ability`]: no
+//! second lowering), a count the engine reads (a constant, X or a count of
+//! objects, [`super::filter::number`]), created by one player and put onto
+//! the battlefield untapped with nothing else. Everything else refuses
+//! with a named kind, `engine:token <feature>`, so the census counts it:
+//! `controller` (a set of players), `tapped`, `entry` (attacking,
+//! attached, counters or another controller), `several` (two recipes in
+//! one instruction), `pt` (power or toughness not a constant), `abilities
+//! of` and `chosen` (characteristics read from another object or a
+//! choice). Other recipes and names refuse by their kind names.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use super::filter::{card_type, colour, number, player_ref, supertype};
+use super::{Refusal, args, empty, kind, null};
+use crate::json::Value;
+use gx_ir::effect::Effect;
+use gx_ir::tokens::{CreateTokens, TokenFace};
+use std::collections::BTreeMap;
+
+/// The parser kinds this module has a case for (joined to `LOWERED`).
+pub const KINDS: [&str; 5] = [
+    "Operation::CreateTokens",
+    "TokenRecipe::Defined",
+    "TokenName::FromSubtypes",
+    "TokenWords::CreatingEffect",
+    "TokenWords::Rules",
+];
+
+fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
+}
+
+/// The entry: untapped, no state, no counters, its creator's control.
+fn entry(e: &Value) -> Result<(), Refusal> {
+    if !(null(e.get("controller")) && empty(e.get("counters")) && empty(e.get("states"))) {
+        return Err("engine:token entry".into());
+    }
+    if matches!(e.get("tapped"), Some(Value::Bool(true))) {
+        return Err("engine:token tapped".into());
+    }
+    Ok(())
+}
+
+fn pt(v: &Value) -> Result<Option<(i16, i16)>, Refusal> {
+    let n = |x: &Value| {
+        (kind(x) == Some("Constant"))
+            .then(|| args(x).int().and_then(|n| i16::try_from(n).ok()))
+            .flatten()
+    };
+    match v {
+        Value::Null => Ok(None),
+        _ => match v.arr() {
+            Some([p, t]) => match (n(p), n(t)) {
+                (Some(p), Some(t)) => Ok(Some((p, t))),
+                _ => Err("engine:token pt".into()),
+            },
+            _ => Err("engine:token pt".into()),
+        },
+    }
+}
+
+/// One `Defined` recipe as a face.
+fn face(d: &Value) -> Result<TokenFace, Refusal> {
+    match d.get("name") {
+        Some(Value::Str(s)) if s == "FromSubtypes" => {}
+        Some(Value::Obj(m)) => {
+            let k = m.first().map_or("?", |(k, _)| k.as_str());
+            return Err(format!("TokenName::{k}"));
+        }
+        _ => return Err("TokenName::?".into()),
+    }
+    if !null(d.get("abilities_of")) {
+        return Err("engine:token abilities of".into());
+    }
+    let yes = |k: &str| matches!(d.get(k), Some(Value::Bool(true)));
+    if yes("chosen_color") || yes("chosen_creature_type") {
+        return Err("engine:token chosen".into());
+    }
+    let strs = |k: &str| {
+        field(d, k)
+            .arr()
+            .unwrap_or(&[])
+            .iter()
+            .map(|v| v.str().unwrap_or("?"))
+            .collect::<Vec<_>>()
+    };
+    let mut f = TokenFace {
+        pt: pt(field(d, "power_toughness"))?,
+        ..TokenFace::default()
+    };
+    for t in strs("card_types") {
+        f.types.push(card_type(t)?);
+    }
+    for s in strs("supertypes") {
+        f.supertypes.push(supertype(s)?);
+    }
+    f.subtypes = strs("subtypes").into_iter().map(str::to_owned).collect();
+    for c in strs("colors") {
+        f.colours
+            .push(colour(c).ok_or_else(|| format!("Color::{c}"))?);
+    }
+    for a in field(d, "abilities").arr().unwrap_or(&[]) {
+        let ab = super::ability::ability(a)?;
+        // CR 702.9b and the like: a second instance is redundant.
+        if !f.abilities.contains(&ab) {
+            f.abilities.push(ab);
+        }
+    }
+    Ok(f)
+}
+
+/// The arguments of one `CreateTokens` operation.
+pub fn effect(a: &Value) -> Result<Effect, Refusal> {
+    entry(field(a, "entry"))?;
+    let players = field(a, "players");
+    if kind(players) != Some("One") {
+        return Err("engine:token controller".into());
+    }
+    let who = player_ref(args(players))?;
+    let [t] = field(a, "tokens").arr().unwrap_or(&[]) else {
+        return Err("engine:token several".into());
+    };
+    let Some(d) = field(t, "recipe").get("Defined") else {
+        let k = field(t, "recipe")
+            .obj()
+            .and_then(|m| m.first())
+            .map_or("?", |(k, _)| k.as_str());
+        return Err(format!("TokenRecipe::{k}"));
+    };
+    Ok(Effect::CreateTokens(Box::new(CreateTokens {
+        count: number(field(t, "amount"))?,
+        who,
+        face: face(d)?,
+    })))
+}
+
+/// Every `CreateTokens` operation under a value.
+fn ops<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
+    if kind(v) == Some("CreateTokens") {
+        out.push(args(v));
+    }
+    if let Some(a) = v.arr() {
+        for x in a {
+            ops(x, out);
+        }
+    } else if let Some(m) = v.obj() {
+        for (_, x) in m {
+            ops(x, out);
+        }
+    }
+}
+
+/// One operation's census row: recipe, count kind, who, entry, and the
+/// characteristics a `Defined` recipe names (types, subtype and colour
+/// counts, power and toughness, keyword count, other ability kinds).
+fn profile(a: &Value) -> String {
+    let e = field(a, "entry");
+    let entry = match entry(e) {
+        Ok(()) => "plain",
+        Err(r) if r.ends_with("tapped") => "tapped",
+        Err(_) => "entry other",
+    };
+    let p = field(a, "players");
+    let who = match kind(p) {
+        Some("One") => format!("one {}", kind(args(p)).unwrap_or("?")),
+        k => k.unwrap_or("?").to_owned(),
+    };
+    let mut rows = Vec::new();
+    for t in field(a, "tokens").arr().unwrap_or(&[]) {
+        let r = field(t, "recipe");
+        let count = kind(field(t, "amount")).unwrap_or("?");
+        let Some(d) = r.get("Defined") else {
+            let k = r
+                .obj()
+                .and_then(|m| m.first())
+                .map_or("?", |(k, _)| k.as_str());
+            rows.push(format!("{k} | count {count} | {who} | {entry}"));
+            continue;
+        };
+        let n = |k: &str| field(d, k).arr().map_or(0, <[_]>::len);
+        let types: Vec<&str> = field(d, "card_types")
+            .arr()
+            .unwrap_or(&[])
+            .iter()
+            .filter_map(Value::str)
+            .collect();
+        let pt = match pt(field(d, "power_toughness")) {
+            Ok(None) => "no pt",
+            Ok(Some(_)) => "fixed pt",
+            Err(_) => "pt other",
+        };
+        let (mut kw, mut other) = (0, Vec::new());
+        for x in field(d, "abilities").arr().unwrap_or(&[]) {
+            let mut x = x;
+            while kind(x) == Some("WithPresentation") {
+                x = field(args(x), "ability");
+            }
+            match kind(x) {
+                Some("Keyword") => kw += 1,
+                k => other.push(k.unwrap_or("?")),
+            }
+        }
+        other.sort_unstable();
+        other.dedup();
+        let name = if field(d, "name").str() == Some("FromSubtypes") {
+            ""
+        } else {
+            " | named"
+        };
+        rows.push(format!(
+            "Defined | count {count} | {who} | {entry} | {} | {pt} | subtypes {} | colours {} | keywords {kw} | abilities {}{name}",
+            types.join("+"),
+            n("subtypes"),
+            n("colors"),
+            if other.is_empty() {
+                "-".to_owned()
+            } else {
+                other.join("+")
+            },
+        ));
+    }
+    rows.join(" ; ")
+}
+
+/// The token census: for every pool card with a token-making operation
+/// that `refused` names (by Oracle id), one row per distinct [`profile`]
+/// of its operations, with the number of cards. Kind names and counts
+/// only, never card text.
+pub fn census(
+    rel: &crate::ogram::Release,
+    refused: impl Fn(&str) -> bool,
+) -> Result<BTreeMap<String, usize>, crate::ogram::Error> {
+    let mut rows: BTreeMap<String, usize> = BTreeMap::new();
+    rel.faces(|f, _| {
+        if !f.pool || !refused(&f.oracle_id) {
+            return;
+        }
+        let mut found = Vec::new();
+        ops(field(&f.card, "abilities"), &mut found);
+        let mut seen: Vec<String> = found.into_iter().map(profile).collect();
+        seen.sort_unstable();
+        seen.dedup();
+        for s in seen {
+            *rows.entry(s).or_default() += 1;
+        }
+    })?;
+    Ok(rows)
+}

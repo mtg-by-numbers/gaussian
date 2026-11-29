@@ -14,6 +14,7 @@
 //! Design: [14-speed-alloc.md](../../../docs/hld/14-speed-alloc.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 pub mod statics;
+pub mod tokens;
 
 use gx_compile::layout::{Row, compile, types};
 use gx_front::ir::ability::Ability as IrAbility;
@@ -47,6 +48,11 @@ pub struct RealBook {
     triggers: bool,
     /// The static abilities (`Program::statics`, `Program::part`).
     statics: statics::Statics,
+    /// Token faces: rows past the cards ([`tokens`]).
+    tokens: usize,
+    /// Each row's layer-0 face, built once (a card's name id is its card
+    /// id, a token's by its name, [`tokens`]): `Program::face` is one copy.
+    faces: Vec<Face>,
 }
 
 /// The decks and the program they are built from.
@@ -150,17 +156,11 @@ impl Program for RealBook {
         self.row(card).map_or([0; 4], |r| r.subtypes)
     }
     fn face(&self, card: u16, _: u8) -> Face {
-        self.row(card).map_or_else(Face::default, |r| Face {
-            types: r.types,
-            supertypes: r.supertypes,
-            colours: r.colours,
-            keywords: r.keywords,
-            power: r.power,
-            toughness: r.toughness,
-            name: u32::from(card),
-            mana_value: r.mana_value,
-            ..Face::default()
-        })
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|i| self.faces.get(i))
+            .copied()
+            .unwrap_or_default()
     }
     fn statics(&self, card: u16, _: u8) -> &[Static] {
         self.statics.of_card(card)
@@ -411,8 +411,13 @@ impl RealBook {
         let word = |&(t, n): &(u8, u8)| mana::word(mana::key(0, t, mana::GENERIC), n);
         // One subtype table for the program: faces and filters agree.
         let st = gx_compile::filter::Subtypes::default();
-        for l in cards {
-            let r = compile(&l.card, &st)?;
+        let mut compiled = cards
+            .iter()
+            .map(|l| compile(&l.card, &st))
+            .collect::<Result<Vec<_>, _>>()?;
+        // Token faces become rows past the cards (card id = index + 1).
+        let token_names = tokens::link(&mut compiled)?;
+        for r in compiled {
             let pool = |adds: &[(u8, u8)], raw: &[u32]| -> Vec<u32> {
                 adds.iter().map(word).chain(raw.iter().copied()).collect()
             };
@@ -427,8 +432,11 @@ impl RealBook {
         }
         let triggers = rows.iter().any(|r| !r.triggers.is_empty());
         let statics = statics::Statics::of(&rows)?;
+        let faces = faces(&rows, &token_names);
         Ok(Self {
             statics,
+            tokens: token_names.len(),
+            faces,
             rows,
             words,
             spell_words,
@@ -436,15 +444,38 @@ impl RealBook {
         })
     }
 
-    /// Cards in the program.
+    /// Cards in the program (token faces are rows past them, not cards).
     pub fn len(&self) -> usize {
-        self.rows.len()
+        self.rows.len() - self.tokens
     }
 
     /// Whether the program has no card.
     pub fn is_empty(&self) -> bool {
         self.rows.is_empty()
     }
+}
+
+/// Each row's layer-0 face; the rows past the cards are token faces named
+/// by `tokens` (in order), a card's name id is its card id.
+fn faces(rows: &[Row], tokens: &[u32]) -> Vec<Face> {
+    let first = rows.len() - tokens.len();
+    rows.iter()
+        .enumerate()
+        .map(|(i, r)| Face {
+            types: r.types,
+            supertypes: r.supertypes,
+            colours: r.colours,
+            keywords: r.keywords,
+            power: r.power,
+            toughness: r.toughness,
+            name: i
+                .checked_sub(first)
+                .and_then(|k| tokens.get(k).copied())
+                .unwrap_or(i as u32 + 1),
+            mana_value: r.mana_value,
+            ..Face::default()
+        })
+        .collect()
 }
 
 /// The deck check's facts per card id (see [`Real::facts`]); a name's
@@ -506,7 +537,8 @@ pub fn load() -> Result<Real, Missing> {
     // later (flash, hexproof, shroud) are left out of the decks.
     let later = kw::FLASH | kw::HEXPROOF | kw::SHROUD;
     let mut order: Vec<usize> = (0..rows.len())
-        .filter(|&i| rows[i].types & types::LAND == 0 && rows[i].keywords & later == 0)
+        .filter(|&i| i < cards.len() && rows[i].types & types::LAND == 0)
+        .filter(|&i| rows[i].keywords & later == 0)
         .collect();
     order.sort_by(|&a, &b| {
         (rows[a].mana_value, &cards[a].oracle_id).cmp(&(rows[b].mana_value, &cards[b].oracle_id))
