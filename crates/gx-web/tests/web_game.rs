@@ -51,6 +51,7 @@ fn seat<P: Program + Send + 'static>(
         token: TOKEN.into(),
         policy: "fixed".into(),
         seed,
+        bot_seed: seed,
         autopay,
     };
     let table = Table::new(session, cfg).unwrap_or_else(|e| panic!("{e}"));

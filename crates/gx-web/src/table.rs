@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 use gx_front::json::Value;
 use gx_server::bot::Policy;
-use gx_server::session::{Answer, N, Session, State};
+use gx_server::session::{N, Session, State};
 use gx_server::wire;
 use gx_view::ce::part::Program;
 
@@ -37,10 +37,42 @@ pub struct Config {
     pub token: String,
     /// The policy of every other seat (`fixed` or `random`).
     pub policy: String,
-    /// The session's seed (for bots' own generators and `match_start`).
+    /// The session's seed, sent in `match_start` only once the game is over.
     pub seed: u64,
+    /// The bot seats' own generators' seed: a draw apart from the game's,
+    /// so a bot's choices tell nothing of the deal.
+    pub bot_seed: u64,
     /// The automatic-payment option the session was set up with.
     pub autopay: bool,
+}
+
+/// A table's two seeds (W6-4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Seeds {
+    /// The session's seed: orders every library.
+    pub game: u64,
+    /// The bot seats' generators' seed.
+    pub bots: u64,
+}
+
+impl Seeds {
+    /// The game seed the host named, else a draw from `fresh` (the
+    /// system's random source); the bots' seed is always a draw of its
+    /// own, so neither a constant nor the game's seed can be read back
+    /// from the bots' play.
+    pub fn draw(
+        named: Option<u64>,
+        mut fresh: impl FnMut() -> Result<u64, String>,
+    ) -> Result<Self, String> {
+        let game = match named {
+            Some(s) => s,
+            None => fresh()?,
+        };
+        Ok(Self {
+            game,
+            bots: fresh()?,
+        })
+    }
 }
 
 /// An HTTP-level refusal: status, code and message.
@@ -62,6 +94,8 @@ pub struct Table<P: Program> {
     pending: Option<Pending>,
     end: End,
     halt: Option<String>,
+    /// Bot answers left before the table halts (reset by each human answer).
+    bot_left: usize,
     /// Stream frames, in order (`gx-web::frames`).
     frames: Vec<String>,
 }
@@ -77,7 +111,7 @@ impl<P: Program> Table<P> {
                 bots.push(None);
                 seat_names.push("You".to_owned());
             } else {
-                let p = Policy::named(&cfg.policy, cfg.seed, s)
+                let p = Policy::named(&cfg.policy, cfg.bot_seed, s)
                     .ok_or(format!("unknown bot policy {}", cfg.policy))?;
                 bots.push(Some(p));
                 seat_names.push(format!("Seat {s}"));
@@ -97,9 +131,10 @@ impl<P: Program> Table<P> {
             pending: None,
             end: End::default(),
             halt: None,
+            bot_left: BOT_BUDGET,
             frames: Vec::new(),
         };
-        t.drain();
+        while !t.drain_some(BOT_BUDGET) {}
         Ok(t)
     }
 
@@ -187,6 +222,19 @@ impl<P: Program> Table<P> {
     /// Answers the pending decision with an intent's `seq`, `player` and
     /// `choices`, then runs the bots to the human seat's next decision.
     pub fn intent(&mut self, seq: i64, player: i64, choices: &[i64]) -> Result<(), Refused> {
+        self.answer(seq, player, choices)?;
+        while !self.drain_some(BOT_BUDGET) {}
+        Ok(())
+    }
+
+    /// Answers the pending decision with an intent's `seq`, `player` and
+    /// `choices`; the bots have not played yet ([`Table::drain_some`] runs
+    /// them). The intent is one session transaction
+    /// (`Session::answer_chain`): a declaration's ids then its `done` while
+    /// the engine still poses it, or a trigger order's rows one per
+    /// decision while the engine still asks the seat to order; any refusal
+    /// leaves the session and the pending decision as they were.
+    pub fn answer(&mut self, seq: i64, player: i64, choices: &[i64]) -> Result<(), Refused> {
         let Some(p) = self.pending.as_ref() else {
             return Err((
                 409,
@@ -201,81 +249,34 @@ impl<P: Program> Table<P> {
             Bad::Stale => (409, "stale", format!("decision {seq} is not pending")),
             Bad::Choice(m) => (400, "bad_choice", m),
         })?;
-        let order = p.kind == "trigger_order";
-        if order {
-            self.order(p.tag, &ids)?;
-        } else if !ids.is_empty() {
-            let a = Answer { tag: p.tag, ids };
-            self.session
-                .answer(self.cfg.human, &a)
-                .map_err(|r| (409, "refused", r.reason()))?;
+        let groups: Vec<Vec<u32>> = if p.kind == "trigger_order" {
+            ids.iter().map(|&id| vec![id]).collect()
+        } else {
+            [ids]
+                .into_iter()
+                .chain(done.map(|d| vec![d]))
+                .filter(|g| !g.is_empty())
+                .collect()
+        };
+        if groups.is_empty() {
+            return Err((400, "bad_choice", "no choice was given".into()));
         }
-        if let Some(tag) = done.and_then(|d| self.still_declaring(d)) {
-            let a = Answer {
-                tag,
-                ids: done.into_iter().collect(),
-            };
-            if let Err(r) = self.session.answer(self.cfg.human, &a) {
-                self.stop(format!("closing a declaration: {}", r.reason()));
-            }
-        }
+        self.session
+            .answer_chain(self.cfg.human, p.tag, &groups)
+            .map_err(|r| (409, "refused", r.reason()))?;
         self.pending = None;
-        self.drain();
+        self.bot_left = BOT_BUDGET;
         Ok(())
     }
 
-    /// A trigger order (CR 603.3b) as the session takes it: one `ORDER`
-    /// id per decision, the first under `tag`, each later one only while
-    /// the session still poses the seat's `trigger_order` listing it (the
-    /// engine puts a seat's last row by itself). Every id is checked by
-    /// `Session::answer`; a refusal of the first changes nothing, a refusal
-    /// of a later one halts the table (the permutation was checked whole
-    /// against the listed rows, which stay put while the seat orders).
-    fn order(&mut self, tag: u32, ids: &[u32]) -> Result<(), Refused> {
-        let mut tag = Some(tag);
-        for (k, &id) in ids.iter().enumerate() {
-            let Some(t) = tag.take() else { break };
-            let a = Answer {
-                tag: t,
-                ids: vec![id],
-            };
-            match self.session.answer(self.cfg.human, &a) {
-                Ok(()) => {}
-                Err(r) if k == 0 => return Err((409, "refused", r.reason())),
-                Err(r) => {
-                    self.stop(format!("ordering triggers: {}", r.reason()));
-                    return Ok(());
-                }
-            }
-            tag = ids.get(k + 1).and_then(|&next| self.still_ordering(next));
-        }
-        Ok(())
-    }
-
-    /// The tag of the human seat's `trigger_order`, when the session still
-    /// poses one that lists `id`.
-    fn still_ordering(&self, id: u32) -> Option<u32> {
-        let p = self.session.posed()?;
-        let k = gx_server::session::kind_name(p.decision.kind);
-        (p.decision.answerer == self.cfg.human && k == "trigger_order" && p.index_of(id).is_some())
-            .then_some(p.decision.tag)
-    }
-
-    /// The tag of the human seat's declaration, when the session still
-    /// poses one that lists `done`.
-    fn still_declaring(&self, done: u32) -> Option<u32> {
-        let p = self.session.posed()?;
-        let k = gx_server::session::kind_name(p.decision.kind);
-        let declaring = matches!(k, "declare_attackers" | "declare_blockers");
-        (p.decision.answerer == self.cfg.human && declaring && p.index_of(done).is_some())
-            .then_some(p.decision.tag)
-    }
-
-    /// Runs bot seats until the human seat must answer or the game ends,
-    /// turning the human seat's lines into events and frames; then reads
-    /// the human seat's board again.
-    fn drain(&mut self) {
-        for _ in 0..BOT_BUDGET {
+    /// Runs at most `n` bot answers toward the human seat's next decision;
+    /// `true` once the human seat must answer or the game is over (the
+    /// human seat's board is then read again and its decision frame
+    /// written). The caller may let go of the table between calls, so no
+    /// request waits on a whole bot run. The bots share one budget of
+    /// [`BOT_BUDGET`] answers per human answer; past it the table halts.
+    pub fn drain_some(&mut self, n: usize) -> bool {
+        for _ in 0..n {
             self.absorb();
             let seat = match self.session.state() {
                 State::Posed(p) => p.decision.answerer,
@@ -284,15 +285,29 @@ impl<P: Program> Table<P> {
             if seat == self.cfg.human {
                 break;
             }
+            let Some(left) = self.bot_left.checked_sub(1) else {
+                self.stop("the bot budget ran out".into());
+                break;
+            };
+            self.bot_left = left;
             if let Err(e) = self.bot(seat) {
                 self.stop(e);
                 break;
             }
         }
-        if matches!(self.session.state(), State::Posed(p) if p.decision.answerer != self.cfg.human)
-        {
-            self.stop("the bot budget ran out".into());
+        self.absorb();
+        let bots_to_play = !self.end.over
+            && matches!(self.session.state(), State::Posed(p) if p.decision.answerer != self.cfg.human);
+        if bots_to_play {
+            return false;
         }
+        self.settled();
+        true
+    }
+
+    /// Reads the human seat's board again and writes its decision frame,
+    /// once the bots have played.
+    fn settled(&mut self) {
         let lines = self.session.resync(self.cfg.human);
         if let Some(v) = lines.first().and_then(|l| wire::read(l).ok()) {
             board::read_defs(&v, &mut self.defs);

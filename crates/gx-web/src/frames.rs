@@ -263,12 +263,10 @@ fn public_seed<P: Program>(t: &Table<P>) -> i64 {
 }
 
 /// The `hello` frame for stream session `session`.
-pub fn hello<P: Program>(t: Option<&Table<P>>, session: &str) -> String {
+pub fn hello<P: Program>(t: &Table<P>, session: &str) -> String {
     let mut w = W::new();
     w.obj().str("session", session).arr_at("tables");
-    if let Some(t) = t {
-        w.item_raw(&table_info(t));
-    }
+    w.item_raw(&table_info(t));
     w.end_arr().end_obj();
     sse("hello", 0, "", 0, &w.finish())
 }

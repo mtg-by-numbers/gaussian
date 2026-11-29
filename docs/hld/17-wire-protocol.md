@@ -316,10 +316,12 @@ hash, the same answers and the same result (tested).
 
 A concession is part of the game: the export's version 2 writes it as
 `{"leave":seat}` among the answers, where it was made, and a replay concedes
-there. Any decision the engine still poses to a left seat after its leave
-(the engine withdraws only a priority decision) is closed by the session with
-its neutral option (keep, done, pass, else the first listed); a replay of the
-leave makes the same answers, so they are not recorded. Version 1 exports
+there. The engine withdraws every decision a left seat was posed and asks
+it nothing after ([13](13-multiplayer.md) "Leave"), so the session answers
+nothing for it and the record holds only the leave; a decision still posed to
+a left seat would be the engine's fault, refused and undone. A replay reaches
+the same event hash at every entry, with concessions at many points (tested,
+[`record.rs`](../../crates/gx-server/tests/record.rs)). Version 1 exports
 (answers only) are still read. The game record of
 [18](18-production-service.md) is the same entries, one line each, with the
 event hash after each.
@@ -379,7 +381,7 @@ flowchart LR
 | malformed line, unknown `t` | `refused`, nothing changes |
 | wrong token, seat taken, no such game | `refused`, connection closed |
 | answer from a seat no decision waits on, stale tag, unlisted id, no id, several ids for a non-declaration | `refused` with the reason; state, answers and event hash unchanged (tested) |
-| one bad id in a declaration's list | the whole answer is refused; the copies restore the store and `derived`, the legal list's tag is cleared (04 "Flow") |
+| one bad id in a declaration's list, or in any later group of one seat's chained answers (`Session::answer_chain`: a declaration then its `done`, a trigger order's rows) | the whole chain is refused; one snapshot restores the store and `derived`, the legal list's tag is cleared (04 "Flow"); the record is appended once, after the chain's last id |
 | the engine refuses a transition | `refused` with the engine's error, state restored |
 | the engine halts at a frame with no handler | `over` with `halt` |
 | a rollback reaches events already sent (CR 734) | the next `update` carries `rollback`; the client asks for `resync` |
@@ -433,29 +435,57 @@ sequenceDiagram
   participant S as session
   participant R as bot seats
   B->>W: GET /api/stream?token
-  W-->>B: hello (stream session, table)
+  alt no token or a wrong one
+    W-->>B: 401, closed at once
+  else the seat's token
+    W-->>B: hello (stream session, table)
+  end
   B->>W: POST /api/subscribe
   W-->>B: match_start, snapshot
   B->>W: GET view, events, pending
   W-->>B: View with Decision
   B->>W: POST intent (seq, choices)
-  W->>S: answer (tag, option ids)
+  W->>S: answer_chain (tag, option ids): all or none
   S-->>W: seat 0's update lines
-  loop until seat 0 must answer or the game ends
+  loop slices of 64 answers, the table's lock let go between them
     W->>R: their decision lines
     R->>S: answers
+    W-->>B: event frames so far
   end
-  W-->>B: event and decision frames, or match_end
+  W-->>B: decision frame, or match_end
 ```
 
 Transport is plain HTTP/1.1 with Server-Sent Events, so no crate beyond the
 workspace is needed (`deny.toml` unchanged except the new crate's line). One
 thread serves one connection; a request is read under a line cap (8 KiB), a
-header count cap (64), a body cap (64 KiB) and a socket read timeout
-(10 s), and at most 64 connections are open at once; over a cap the answer
-is 431, 413, 408 or 503 and nothing reaches the session. The client's built
-files are served from a directory named on the command line and are never
-kept in this repository.
+header count cap (64), a body cap (64 KiB), a socket read timeout (5 s per
+read) and at most 16 reads for the whole request, so one that trickles in is
+closed within 16 read timeouts with no clock read; at most 64 connections are
+read or answered at once. Over a cap the answer is 431, 413, 408 or 503 and
+nothing reaches the session. The client's built files are served from a
+directory named on the command line and are never kept in this repository.
+
+Every route that reads the seat's view or holds the connection needs the
+seat's token: the event stream, `view`, `events`, `pending` and `intent`
+answer 401 at once without it and hold nothing (W6-3). An admitted stream
+gives its connection place back and counts under its token instead: at most
+4 per token, a fifth closes the oldest, so a page that reloads never locks
+its seat out. A stream is closed after 4 keep-alives (15 s apart) without a
+subscribe, or 240 in a row without a frame; the client opens a new one. These
+bounds are counts of keep-alives, not a clock (`http::Limits`, tested in
+[`web_bounds.rs`](../../crates/gx-web/tests/web_bounds.rs), each one hit).
+
+An intent is one session transaction (`Session::answer_chain`): a
+declaration's ids and its `done`, or a trigger order's rows, apply all or
+none. The bots then play in slices of 64 answers with the table's lock let
+go between slices, so reads and keep-alives are served meanwhile; no
+decision is pending until they are done, so a second intent is refused, not
+interleaved. The slices end exactly where one whole run ends (tested).
+
+Without `--seed` the game's seed is drawn from the system's random source,
+and the bot seats' seed from a second draw (W6-4); the host is told the game
+seed, the client only once the game is over (`match_start`'s `seed` is 0
+until then).
 
 ### Mapping
 
@@ -471,8 +501,8 @@ a seated page applies frames in [`match.svelte.ts`](https://github.com/adams-sha
 | Client side | Shape it needs | gaussian source | Status |
 |---|---|---|---|
 | join URL `/t/<table>?seat=0&token=` | seat and bearer token ([`parseSeat`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/lib/seat.ts#L54)) | the seat token of 17's "Seats and tokens", printed by `gx-web` | mapped |
-| `GET /api/stream?token=` | SSE, event name = frame `t`, data = `Frame` (`v` 1, `t`, `id`, `table`, `match`, `seq`, `body`) | one stream session per connection | mapped |
-| `hello` | `session`, `tables` (`TableInfo`) | the table, listed only to a stream showing the seat's token | mapped |
+| `GET /api/stream?token=` | SSE, event name = frame `t`, data = `Frame` (`v` 1, `t`, `id`, `table`, `match`, `seq`, `body`) | one stream session per connection, only for the seat's token (401 otherwise), 4 per token | mapped |
+| `hello` | `session`, `tables` (`TableInfo`) | the table | mapped |
 | `POST /api/subscribe` | `session`, `table`, `mode` | marks the stream focused; it is then sent `match_start` and `snapshot` | mapped (focus only) |
 | `match_start` | `seats` (`SeatInfo`), `seed`, `spectator`, `bot_policy` | seat names, bot policy; `seed` is 0 until the game is over, since it orders every library ("Export") | mapped |
 | `snapshot` | `view`, `turn_starts`, `head`, `seats` | the seat view of the latest `resync`; `turn_starts` are the `turn` events' numbers | mapped (the seat's view, never a spectator's) |
@@ -488,7 +518,7 @@ a seated page applies frames in [`match.svelte.ts`](https://github.com/adams-sha
 | `Decision` | `seq`, `player`, `kind`, `prompt`, `min`, `max`, `options` (`index`, `kind`, `label`, `obj`, `player`, `attacker`, `ability`) | options with stable ids (17 "An option"): `pass`, `keep`, `mulligan`, `play_land`, `cast`, `activate` (as `ability`), `mana`, `attack` (as `attacker`, `player` = target seat), `block` (`attacker` from the combat's `attack` events in row order), `choose` (as `player` or `obj` for a target, else `choose`), `order`, `done` | mapped; kinds `priority`, `mulligan`, `attackers`, `blockers`, `target`, `choose`, `modes`, `trigger_order` |
 | `Decision.mana_payment` | `ManaPaymentWindow`: `card`, `cost` and `owed` (`generic`, `mana`), `pool` | `pay` and the seat row's `pool` | mapped; options `mana` (by source) and `done` (`Pay`) |
 | X and modes | `choose` with options `x` (`label` `X = n`, `amount`); `modes` with options `mode` | `ask` `x` or `mode`, options `choose` `n` | mapped |
-| `POST .../matches/1/intent` (Bearer token) | `Intent`: `seq`, `player`, `choices` (option indexes) | indexes to option ids; a declaration's ids go as one answer (D16), then `done` while the session still poses the declaration; a `trigger_order` takes one permutation of every index; every other kind takes one index | mapped; `payment` and `announce` are not read: a manual payment is the window's own options |
+| `POST .../matches/1/intent` (Bearer token) | `Intent`: `seq`, `player`, `choices` (option indexes) | indexes to option ids, one transaction (`Session::answer_chain`, D16): a declaration's ids, then `done` while the engine still poses the declaration; a `trigger_order`'s permutation, one row per decision while the engine still asks; every other kind takes one index | mapped; `payment` and `announce` are not read: a manual payment is the window's own options |
 | `GET /api/tables`, `/api/tables/<t>/matches` | `TableInfo[]`, `MatchInfo[]` | the one table and its one match | mapped |
 | `GET /api/capabilities` | `events`, `engine`, `manual_mana`, `paired_bots` | no draft events, no paired bot; `manual_mana` is true for a `--no-autopay` table | mapped |
 | `rewind`, `POST .../undo` | in-place rewind | none: answers are final in a session | 409, gap |
@@ -510,7 +540,7 @@ flowchart LR
   SV2 --> CV
   ASK --> MP["Decision.mana_payment, x and mode options"]
   P["client permutation"] --> CHK{"every shown index once?"}
-  CHK -->|yes| SA["one Session::answer per id, while the session still poses trigger_order"]
+  CHK -->|yes| SA["one answer_chain: a row per decision while the engine asks, all or none"]
   CHK -->|no| R400["400, nothing reaches the session"]
 ```
 
@@ -535,7 +565,9 @@ A seat with several triggers to put on the stack (CR 603.3b) is asked once:
 `min = max =` the count. The client's permutation is checked whole; its ids
 then go to the session one decision at a time, each only while the session
 still poses that seat's `trigger_order` listing it (the engine puts the last
-row itself), and each is checked by `Session::answer`.
+row itself), all in one `Session::answer_chain`: each id is checked like a
+single answer, and a refusal of any restores the session to before the
+first.
 
 Costs: one `chars` pull per decision line and resync (a cache the engine
 pulls anyway; nothing when no session runs), and per listed object a slot
@@ -603,7 +635,7 @@ transport it would inform.
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 6 rows</summary>
+<summary>Full numbers: scenarios, 9 rows</summary>
 
 | Test | Proves |
 |---|---|
@@ -613,6 +645,9 @@ transport it would inform.
 | a whole game, every line to every seat | no hidden card is sent (CR 400.2) |
 | export and replay, a whole fixed game and a cut-short random one | the same event hash, answers and result |
 | a whole game rendered by the terminal client | every line fits 100 columns |
+| a declaration's attack and its `done` chained, a bad id after the `done` | all or none across the chain; one record append for the whole chain |
+| the browser adapter's bounds: 70 unauthenticated streams, a seat's fifth stream, idle and unsubscribed streams, a trickled request, a full gate | each bound hit; the seated client is never locked out |
+| the terminal client creates a table, sends a deck list, plays and concedes | the server takes each line; the left seat is asked nothing |
 
 </details>
 

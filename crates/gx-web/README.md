@@ -19,12 +19,14 @@ protocol mapping: [docs/hld/17-wire-protocol.md](../../docs/hld/17-wire-protocol
 
 ```sh
 cargo run --release -p gx-web -- --web /path/to/client-dist
-# gx-web: listening on 127.0.0.1:7342, game g1
+# gx-web: listening on 127.0.0.1:7342, game g1, seed <drawn>
 # seat 0: http://127.0.0.1:7342/t/g1?seat=0&token=<random>
 ```
 
-Options: `--listen ADDR` (`127.0.0.1:0` picks a free port), `--seed N`
-(the session's seed, default the bench's), `--bots fixed|random`,
+Options: `--listen ADDR` (`127.0.0.1:0` picks a free port), `--seed N` (the
+session's seed; by default drawn from the system's random source, printed for
+the host and sent to the client only once the game is over; the bots' seed is a
+second draw), `--bots fixed|random`,
 `--no-autopay` (pay mana by hand in the client's payment window), `--game
 ID`, `--demo` (a table of invented cards, `src/demo.rs`, showing counters,
 an Aura, X and ordered triggers; it needs no card release).

@@ -18,7 +18,7 @@ use gx_core::control::game::{self, Options};
 use gx_core::control::{Decision, DecisionKind, Env, Outcome, StepError, StoreRng, apply, step};
 use gx_core::legal;
 use gx_state::event::{EmitStore, Event};
-use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
+use gx_state::journal::Full;
 use gx_state::rng::Xoshiro256;
 use gx_state::store::n4 as lay;
 use gx_state::zone;
@@ -27,7 +27,7 @@ use gx_view::derive::Buffer;
 
 use crate::json::Out;
 use crate::posed::{self, Posed};
-use crate::record;
+use crate::record::{self, Collect};
 use crate::view::{self, Defs, For};
 
 /// The session's store: the four-seat layout (13: four-seat pods).
@@ -132,69 +132,6 @@ pub enum State {
     Halt(String),
 }
 
-/// The `Full` journal's sink: this transition's events, how many went
-/// before (a mark's `ring_tail` is absolute), and the `gxchain64` hash of
-/// every event of the game (gx-log, the `Full` journal ring's fold; F34).
-/// A mark carries the hash, so a rollback puts it back exactly, past
-/// events already sent included.
-#[derive(Debug, Clone)]
-struct Collect {
-    rows: Vec<Event>,
-    base: u64,
-    hash: u64,
-    /// A rollback reached events already sent (CR 734): seats resync.
-    rolled_back: bool,
-}
-
-impl Default for Collect {
-    fn default() -> Self {
-        Self {
-            rows: Vec::new(),
-            base: 0,
-            hash: gx_log::log::SEED,
-            rolled_back: false,
-        }
-    }
-}
-
-impl FullLog for Collect {
-    fn append(&mut self, ev: &Event) {
-        self.rows.push(*ev);
-        self.hash = gx_log::log::step(self.hash, &ev.to_bytes());
-    }
-    fn mark(&self) -> FullMark {
-        FullMark {
-            ring_tail: self.base + self.rows.len() as u64,
-            chain_hash: self.hash,
-        }
-    }
-    fn check(&self, m: FullMark) -> Result<(), FullLogError> {
-        let tail = self.base + self.rows.len() as u64;
-        if m.ring_tail > tail {
-            return Err(FullLogError::Ahead {
-                mark: m.ring_tail,
-                tail,
-            });
-        }
-        Ok(())
-    }
-    fn restore(&mut self, m: FullMark) -> Result<(), FullLogError> {
-        self.check(m)?;
-        match m.ring_tail.checked_sub(self.base) {
-            Some(k) => self.rows.truncate(k as usize),
-            None => {
-                // Events already sent are undone: the stream restarts at
-                // the mark's position (F34).
-                self.rows.clear();
-                self.base = m.ring_tail;
-                self.rolled_back = true;
-            }
-        }
-        self.hash = m.chain_hash;
-        Ok(())
-    }
-}
-
 /// What an answer restores on refusal.
 struct Snap {
     g: Box<St>,
@@ -238,20 +175,6 @@ pub const fn kind_name(k: DecisionKind) -> &'static str {
         DecisionKind::DeclareBlockers => "declare_blockers",
         DecisionKind::Mulligan => "mulligan",
     }
-}
-
-/// Decisions a leave may close for left seats before it gives up.
-const LEFT_ANSWERS: usize = 64;
-
-/// The index of a left seat's neutral option: keep, done, pass, else the
-/// first listed.
-fn neutral(codes: &[u32]) -> u16 {
-    use gx_core::legal::class;
-    [class::KEEP, class::DONE, class::PASS]
-        .iter()
-        .find_map(|&c| codes.iter().position(|&x| gx_core::legal::class_of(x) == c))
-        .and_then(|i| u16::try_from(i).ok())
-        .unwrap_or(0)
 }
 
 const fn multi(k: DecisionKind) -> bool {
@@ -459,20 +382,61 @@ impl<P: Program> Session<P> {
     /// Checks `a` from seat `seat` against the posed decision and applies
     /// it; then writes every seat's messages. A refusal changes nothing.
     pub fn answer(&mut self, seat: u8, a: &Answer) -> Result<(), Refusal> {
-        let first = self.check(seat, a)?;
-        if a.ids.len() > 1 && !multi(first.kind) {
+        self.answer_chain(seat, a.tag, core::slice::from_ref(&a.ids))
+            .map(|_| ())
+    }
+
+    /// Several answers of seat `seat` as one transaction (D16): `groups[0]`
+    /// answers the decision of tag `tag`; each later group answers the
+    /// decision posed next, only while that decision is still seat `seat`'s,
+    /// of the first one's kind, and lists the group's first id (a
+    /// declaration's closing `done`, a trigger order's next row); the chain
+    /// stops at the first group the engine no longer asks for. Every id is
+    /// checked like a single answer; a refusal of any restores the session as
+    /// it was before the first (one snapshot), and the record and the seats
+    /// see the whole chain once, after its last id. Returns the groups
+    /// applied.
+    pub fn answer_chain(
+        &mut self,
+        seat: u8,
+        tag: u32,
+        groups: &[Vec<u32>],
+    ) -> Result<usize, Refusal> {
+        if groups.is_empty() || groups.iter().any(Vec::is_empty) {
+            return Err(Refusal::Empty);
+        }
+        let first = self.check(seat, tag)?;
+        if groups.iter().any(|g| g.len() > 1) && !multi(first.kind) {
             return Err(Refusal::NotMulti);
         }
         let snap = self.snap();
-        let mut rows = Vec::with_capacity(a.ids.len());
-        for &id in &a.ids {
-            if let Err(e) = self.apply_one(seat, first.kind, id) {
-                self.restore(snap);
-                return Err(e);
+        let mut rows = Vec::with_capacity(groups.iter().map(Vec::len).sum());
+        let mut applied = 0;
+        for (k, ids) in groups.iter().enumerate() {
+            let asked = ids
+                .first()
+                .is_some_and(|&id| self.asks(seat, first.kind, id));
+            if k > 0 && !asked {
+                break;
             }
-            rows.push(record::Row::answer(id, self.log.hash));
+            for &id in ids {
+                if let Err(e) = self.apply_one(seat, first.kind, id) {
+                    self.restore(snap);
+                    return Err(e);
+                }
+                rows.push(record::Row::answer(id, self.log.hash));
+            }
+            applied += 1;
         }
-        self.commit(snap, &rows)
+        self.commit(snap, &rows)?;
+        Ok(applied)
+    }
+
+    /// Whether the posed decision is seat `seat`'s, of kind `kind`, and
+    /// lists option `id`.
+    fn asks(&self, seat: u8, kind: DecisionKind, id: u32) -> bool {
+        matches!(&self.state, State::Posed(p)
+            if p.decision.answerer == seat && p.decision.kind == kind && p.index_of(id).is_some())
     }
 
     /// Seat `seat` concedes (CR 104.3a): a recorded leave, then the engine's
@@ -485,7 +449,13 @@ impl<P: Program> Session<P> {
         }
         let snap = self.snap();
         match self.leave_engine(seat) {
-            Ok(Some(o)) => self.settle(o),
+            Ok(Some(o)) if matches!(self.asks_left(&o), Ok(false)) => self.settle(o),
+            Ok(Some(_)) => {
+                self.restore(snap);
+                return Err(Refusal::Engine(
+                    "a decision is posed to a seat that has left".into(),
+                ));
+            }
             Ok(None) => return Err(Refusal::Left { seat }),
             Err(e) => {
                 self.restore(snap);
@@ -501,30 +471,27 @@ impl<P: Program> Session<P> {
     }
 
     /// `control::leave` for `seat`, then one `step`; `None` when the seat
-    /// is not in the game. The engine withdraws a left seat's priority
-    /// decision itself (`leave::withdraw`); any other decision still posed
-    /// to a left seat is closed here with its neutral option (keep, done,
-    /// pass, else the first listed), part of the leave: a replay of the
-    /// leave makes the same answers, so they are not recorded.
+    /// is not in the game. The engine withdraws every decision a left seat
+    /// was posed (`leave::withdraw`, 13 "Leave") and asks it nothing after,
+    /// so the session answers nothing for it and records only the leave. A
+    /// decision still posed to a left seat is the engine's fault: refused
+    /// as `Engine`, the session restored by the caller.
     fn leave_engine(&mut self, seat: u8) -> Result<Option<Outcome>, StepError> {
         let bit = 1u8.checked_shl(u32::from(seat)).unwrap_or(0);
         if self.live(|cx| Ok(cx.live_mask()))? & bit == 0 {
             return Ok(None);
         }
         self.live(|cx| game::leave(cx, bit))?;
-        let mut o = self.engine(None)?;
-        for _ in 0..LEFT_ANSWERS {
-            let Outcome::Decision(d) = o else { break };
-            let live = self.live(|cx| Ok(cx.live_mask()))?;
-            if live & 1u8.checked_shl(u32::from(d.answerer)).unwrap_or(0) != 0 {
-                break;
-            }
-            self.settle(o);
-            let State::Posed(p) = &self.state else { break };
-            let i = neutral(&p.codes);
-            o = self.engine(Some((d.tag, i)))?;
-        }
-        Ok(Some(o))
+        self.engine(None).map(Some)
+    }
+
+    /// Whether outcome `o` asks a seat that has left the game.
+    fn asks_left(&mut self, o: &Outcome) -> Result<bool, StepError> {
+        let Outcome::Decision(d) = o else {
+            return Ok(false);
+        };
+        let live = self.live(|cx| Ok(cx.live_mask()))?;
+        Ok(live & 1u8.checked_shl(u32::from(d.answerer)).unwrap_or(0) == 0)
     }
 
     /// Runs `f` over a control context of this session's store.
@@ -578,8 +545,8 @@ impl<P: Program> Session<P> {
         record::merge(&self.answers, &self.leaves)
     }
 
-    /// The posed decision, if `a` is addressed to it from its answering seat.
-    fn check(&self, seat: u8, a: &Answer) -> Result<Decision, Refusal> {
+    /// The posed decision, if tag `tag` from seat `seat` is addressed to it.
+    fn check(&self, seat: u8, tag: u32) -> Result<Decision, Refusal> {
         let p = match &self.state {
             State::Posed(p) => p,
             _ => return Err(Refusal::Over),
@@ -588,11 +555,8 @@ impl<P: Program> Session<P> {
         if d.answerer != seat {
             return Err(Refusal::NotYours { seat });
         }
-        if d.tag != a.tag {
+        if d.tag != tag {
             return Err(Refusal::Stale { want: d.tag });
-        }
-        if a.ids.is_empty() {
-            return Err(Refusal::Empty);
         }
         Ok(d)
     }

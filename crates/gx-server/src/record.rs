@@ -26,6 +26,8 @@ use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use gx_state::event::Event;
+use gx_state::journal::{FullLog, FullLogError, FullMark};
 use gx_view::ce::part::Program;
 
 use crate::json::Out;
@@ -442,4 +444,67 @@ pub fn unfinished(dir: &Path) -> Result<Vec<String>, String> {
     }
     ids.sort();
     Ok(ids)
+}
+
+/// The `Full` journal's sink: this transition's events, how many went
+/// before (a mark's `ring_tail` is absolute), and the `gxchain64` hash of
+/// every event of the game (gx-log, the `Full` journal ring's fold; F34).
+/// A mark carries the hash, so a rollback puts it back exactly, past
+/// events already sent included.
+#[derive(Debug, Clone)]
+pub(crate) struct Collect {
+    pub(crate) rows: Vec<Event>,
+    pub(crate) base: u64,
+    pub(crate) hash: u64,
+    /// A rollback reached events already sent (CR 734): seats resync.
+    pub(crate) rolled_back: bool,
+}
+
+impl Default for Collect {
+    fn default() -> Self {
+        Self {
+            rows: Vec::new(),
+            base: 0,
+            hash: gx_log::log::SEED,
+            rolled_back: false,
+        }
+    }
+}
+
+impl FullLog for Collect {
+    fn append(&mut self, ev: &Event) {
+        self.rows.push(*ev);
+        self.hash = gx_log::log::step(self.hash, &ev.to_bytes());
+    }
+    fn mark(&self) -> FullMark {
+        FullMark {
+            ring_tail: self.base + self.rows.len() as u64,
+            chain_hash: self.hash,
+        }
+    }
+    fn check(&self, m: FullMark) -> Result<(), FullLogError> {
+        let tail = self.base + self.rows.len() as u64;
+        if m.ring_tail > tail {
+            return Err(FullLogError::Ahead {
+                mark: m.ring_tail,
+                tail,
+            });
+        }
+        Ok(())
+    }
+    fn restore(&mut self, m: FullMark) -> Result<(), FullLogError> {
+        self.check(m)?;
+        match m.ring_tail.checked_sub(self.base) {
+            Some(k) => self.rows.truncate(k as usize),
+            None => {
+                // Events already sent are undone: the stream restarts at
+                // the mark's position (F34).
+                self.rows.clear();
+                self.base = m.ring_tail;
+                self.rolled_back = true;
+            }
+        }
+        self.hash = m.chain_hash;
+        Ok(())
+    }
 }

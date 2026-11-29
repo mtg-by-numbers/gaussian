@@ -217,6 +217,108 @@ fn a_torn_tail_is_cut_and_a_diverging_record_is_held() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// A sink that keeps every append's rows in memory.
+#[derive(Clone, Default)]
+struct Mem(std::sync::Arc<std::sync::Mutex<Vec<Vec<Row>>>>);
+
+impl Mem {
+    fn rows(&self) -> Vec<Row> {
+        self.0.lock().map(|v| v.concat()).unwrap_or_default()
+    }
+}
+
+impl Sink for Mem {
+    fn append(&mut self, rows: &[Row], _: Option<u8>) -> Result<(), String> {
+        self.0
+            .lock()
+            .map_err(|e| e.to_string())?
+            .push(rows.to_vec());
+        Ok(())
+    }
+}
+
+/// Concedes for the first seat from `from` on that is still in the game.
+fn concede_one<P: gx_view::ce::part::Program>(s: &mut Session<P>, from: u8) -> Option<u8> {
+    (0..N as u8)
+        .map(|i| (from + i) % N as u8)
+        .find(|&q| s.concede(q).is_ok())
+}
+
+/// CR 104.3a, 800.4a; 18 "Crash recovery": concessions at many points of
+/// many games (one, two or three seats, at decisions of every kind the
+/// games reach, the answering seat's or another's). The engine withdraws
+/// every decision of a left seat itself: a concession records exactly one
+/// entry and answers nothing (no decision is counted), and no later
+/// decision goes to a left seat. A replay of the record reaches the same
+/// event hash at every entry, and a resume from the record file equals the
+/// live game.
+#[test]
+fn concessions_at_many_points_replay_to_the_same_hash_at_every_entry() {
+    let Some((_, book, names)) = game(13) else {
+        println!("record: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    };
+    let book: &'static RealBook = Box::leak(Box::new(book));
+    let mut kinds = std::collections::BTreeSet::new();
+    let mut leaves = 0;
+    for k in 0..18u64 {
+        let seed = 13 + k % 4;
+        let Some((_, _, setup)) = gx_server::real::bench_game(seed, false).ok().flatten() else {
+            return;
+        };
+        let mut s = Session::new(book, names.clone(), setup).unwrap_or_else(|e| panic!("{e}"));
+        let mem = Mem::default();
+        s.set_sink(Box::new(mem.clone()));
+        let mut bots = random4(seed * 31 + k);
+        let mut at = k * k + k % 3;
+        for n in 0..1 + k % 3 {
+            drive(&mut s, &mut bots, at);
+            let Some(p) = s.posed() else { break };
+            kinds.insert(gx_server::session::kind_name(p.decision.kind));
+            let from = (p.decision.answerer + (n as u8 + k as u8) % 2) % N as u8;
+            let before = (s.decisions(), s.entries().len());
+            let Some(who) = concede_one(&mut s, from) else {
+                break;
+            };
+            leaves += 1;
+            assert_eq!(
+                (s.decisions(), s.entries().len()),
+                (before.0, before.1 + 1),
+                "game {k}: a concession records its leave and nothing else"
+            );
+            if let Some(p) = s.posed() {
+                assert_ne!(p.decision.answerer, who, "game {k}: a left seat is asked");
+            }
+            at += 9 + k;
+        }
+        drive(&mut s, &mut bots, at + 60);
+        let rows = mem.rows();
+        assert_eq!(
+            rows.iter().map(|r| r.entry).collect::<Vec<_>>(),
+            s.entries()
+        );
+        let (_, _, setup) = gx_server::real::bench_game(seed, false)
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| panic!("release"));
+        let r = record::replay(book, names.clone(), setup, &s.entries(), |e, r| {
+            let want = rows.get(e).map(|x| x.chain);
+            (want == Some(r.chain())).then_some(()).ok_or(format!(
+                "game {k}: entry {e}: hash {:x} != {want:x?}",
+                r.chain()
+            ))
+        })
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(r.chain(), s.chain());
+        assert_eq!(
+            r.posed().map(|p| p.decision.tag),
+            s.posed().map(|p| p.decision.tag)
+        );
+    }
+    println!("record: {leaves} concessions at decision kinds {kinds:?}");
+    assert!(leaves >= 30 && kinds.len() >= 3, "{leaves} {kinds:?}");
+}
+
 struct Failing;
 
 impl Sink for Failing {
