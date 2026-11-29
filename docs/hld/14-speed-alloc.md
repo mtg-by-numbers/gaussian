@@ -2,8 +2,11 @@
 
 Speed is counted, not timed: Callgrind instruction counts per transition, through
 iai-callgrind, on a fixed corpus of games, once per merge-queue batch. No budget is
-fixed for the first week; the reference point is dirac, gorge's fast engine, at
-1,014,846 instructions per four-seat transition and 67,848 per two-seat. Allocation
+fixed for the first week. dirac, gorge's fast engine, is the yardstick once
+re-measured: the 1,014,846 instructions per four-seat transition and 67,848 per
+two-seat in the spike scope may include bot search, so a rules-only transition is
+measured on the same corpus before either number sets a budget
+([D18](00-decisions.md)). Allocation
 is a reviewed act: `gx-core` and `gx-view` cannot allocate, and everywhere else an
 allocation outside a signed-off `alloc_scope!` fails the test or bench that hits it.
 Terms: [glossary](../glossary.md).
@@ -84,47 +87,23 @@ fails above the budget set from that week's numbers.
 
 ### Data
 
-```mermaid
-classDiagram
-  class ScopeId {
-    u16 index into signoffs
-  }
-  class SignOff {
-    id string
-    crate string
-    owner string
-    pool PoolKind
-    max_allocs_per_transition u32
-    max_bytes_per_transition u32
-    reason string
-  }
-  class ScopeCounters {
-    allocs u64
-    bytes u64
-    peak u64
-  }
-  class StoreSlab {
-    block size = size_of Store + size_of Derived, 4096-aligned
-    free list u32 indices
-    arena u32 (jemalloc)
-  }
-  class NodeSlab~T~ {
-    chunks of 4096 T
-    next u32
-    arena u32
-  }
-  class BumpArena {
-    base, cursor, end
-    reset() per encoder batch
-  }
-  class Ring~E~ {
-    capacity power of two
-    head u64, tail u64
-    fixed records
-  }
-  SignOff "1" -- "1" ScopeId
-  ScopeId "1" -- "1" ScopeCounters
-```
+| Sign-off field | Type | Meaning |
+|---|---|---|
+| `id` | string | scope id, such as `search.fork`; a build script numbers it as a u16 `ScopeId` |
+| `crate` | string | the only crate that may open it |
+| `owner` | string | who reviews changes |
+| `pool` | pool kind | store slab, node slab, bump arena or ring |
+| `max_allocs_per_transition`, `max_bytes_per_transition` | u32 | per-transition limits, report-only in week 1 |
+| `reason` | string | why the path allocates |
+
+| Pool | Unit | Lifetime | Free |
+|---|---|---|---|
+| store slab | one block of store + `derived`, 4096-aligned | one live fork | pushed back on a free list (u32 indexes); the slab freed at search end |
+| node slab | chunks of 4,096 nodes | one search | whole slab at search end |
+| bump arena | base, cursor, end | one encoder batch | `reset()` |
+| ring | power-of-two capacity, fixed records | the process | consumer advances `tail` |
+
+Each scope id has one fixed counter cell (allocs, bytes, peak, u64 each), indexed by `ScopeId`.
 
 `alloc/signoffs.toml` is the protected file: one table per scope id with the fields
 above. A build script turns it into a `const` list, so `alloc_scope!(id)` with an id
@@ -135,30 +114,66 @@ not in the file is a compile error, and the counters are a fixed array indexed b
 
 ```mermaid
 flowchart TB
-  subgraph store[store, 4096-aligned, 51,920 B at four seats]
-    h["line 0: header (turn, step, active, priority, rng)"]
-    s["lines 1 to 9: seats (life, pools)"]
-    sl["lines 10 to 521: slots, one 64-byte line each"]
-    o["order array and zone headers: 18 lines"]
-    c["control stack: 16 lines, top frame first"]
-    r["cold: LKI, ce records, pending, pools, history"]
+  subgraph store["store, 4096-aligned"]
+    h["header: line 0"] --> se["seat records"] --> sl["slots: line each"] --> o["order, zone headers"] --> c["control stack"] --> r["cold pools"]
   end
-  subgraph derived[derived, 4096-aligned, 47,232 B at four seats]
-    g["generations: 4 lines, read by every derive"]
-    d["dirty bits: 8 B per slot, 64 lines"]
-    sg["signatures: contiguous, 16 B per slot"]
-    ix["chars rest, ce view, indexes, candidates"]
+  subgraph derived["derived, 4096-aligned"]
+    g["generations"] --> d["dirty bits"] --> sg["chars, signatures"] --> ix["ce, indexes"]
   end
-  h --> s --> sl --> o --> c --> r
-  g --> d --> sg --> ix
 ```
+
+Hot regions come first in each buffer, in the order exec and derive touch them;
+cold regions (LKI, `ce` records, pending, pools, history, mark buffer) follow.
+Every size is in the byte ledger of [01](01-store-identity-zones.md#byte-ledger)
+(store 63,276 B, `derived` 73,866 B at four seats).
 
 Rules for hot regions:
 
 - A record that exec reads per op is one cache line or a whole number of lines; `#[repr(C, align(64))]`, size pinned by a test, as dirac pins its `State` ([kernel_test.go](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/dirac/kernel_test.go#L55)).
-- Per-object dirty bits are packed in `derived` (8 bytes per slot, eight slots per line), so derive finds dirty slots by scanning 64 lines, and the store stays exactly the canonical state (spike lead decision).
+- Per-object dirty bits are packed in `derived` (8 bytes per slot, eight slots per line), so derive finds dirty slots by scanning 64 lines, and the store stays exactly the canonical state ([D1](00-decisions.md)).
 - Facet generations are packed together, so derive reads them in 4 lines.
 - `derived` (`chars`, signatures, indexes) is a separate aligned buffer; signatures for all slots are contiguous (512 x 16 B = 8 KB), so a filter scan is a linear pass.
+
+### Scratch
+
+```mermaid
+flowchart LR
+  subgraph thread["caller thread"]
+    SC[("Scratch")]
+  end
+  subgraph game["one game"]
+    ST[("store")]
+    DV[("derived")]
+  end
+  SC -->|"lent per call"| CALL["step or apply"]
+  CALL --> ST & DV
+  FK["fork"] -->|copies| ST & DV
+```
+
+`Scratch` is the one buffer of transient working memory ([D2](00-decisions.md)).
+The caller of `step()` and `apply()` owns it, one per thread, allocated once at
+thread start in scope `exec.scratch` and lent to every call by `&mut`. It lives
+within one transition step: nothing in it survives a decision, so anything that
+must wait on a choice (a staged event batch, an SBA action set) lives inline in
+its frame in the store. A fork never copies it, because no state in it is
+needed to resume; a fresh or shared `Scratch` gives the same result, and only
+the cached legal list carries a tag that turns a stale list into a miss.
+
+| Holds | Owner | 4 seats | 8 seats |
+|---|---|---:|---:|
+| layer walk copies and started bits | [06](06-layers.md) | 24,608 | 49,216 |
+| combat solver nodes and arcs | [10](10-combat.md) | 55,296 | 110,592 |
+| ETB projection | [07](07-replacement.md) | 768 | 1,536 |
+| legal list and tag | [04](04-control-stack.md) | 4,112 | 4,112 |
+| loop-check ranks | [04](04-control-stack.md) | 2,560 | 5,120 |
+| event payload staging | [03](03-events-journal.md) | 1,024 | 2,048 |
+| Hall-test zeta tables | [05](05-cast-resolve.md) | 256 | 256 |
+| **total** | | **88,624** | **172,880** |
+
+Sizes come from the byte ledger in [01](01-store-identity-zones.md#byte-ledger).
+The regions are summed, not overlaid: pull-based derive can run while the
+combat solver reads `chars`, so the walk and the solver may be live together.
+A thread sized for eight seats runs four-seat games too.
 
 ### Algorithms
 
@@ -193,7 +208,7 @@ thread drains it. A full ring blocks the writer (never drops), and the stall is 
 |---|---|---|
 | bench harness | whole store (through `step`, `apply`) | none outside the run |
 | checking allocator | none | none (counters live outside the store) |
-| fork | whole store and `derived` | a new copy of both (99,152 B at four seats) |
+| fork | whole store and `derived` | a new copy of both (137,142 B at four seats, [01](01-store-identity-zones.md#byte-ledger)); never `Scratch` |
 
 ### Incremental behaviour
 
@@ -214,14 +229,15 @@ stateDiagram-v2
 | `step`, `apply`, derive | none: `no_std` without `alloc` | none | none |
 | fork for search | one store + derived block per live fork | `search.fork` | store slab |
 | search tree nodes | one node per expansion, amortised over chunks | `search.node` | node slab |
-| Undo journal buffer | one buffer per search thread | `search.undo` | node slab of bytes |
+| `Scratch` | one buffer per thread, at thread start | `exec.scratch` | jemalloc default arena |
 | encode a batch | rows for the batch | `encode.batch` | bump arena |
 | `Full` journal export | records copied into the ring | `log.ring` | ring |
 | state blob export | one buffer per blob | `blob.export` | bump arena |
 | scenario load, program load | at start only | `scenario.load`, `prog.load` | jemalloc default arena |
 
 Measured per transition: instructions (Ir), D1 and LL misses (advisory), allocations
-and bytes per scope. Reference: dirac's 1,014,846 (four seats) and 67,848 (two seats).
+and bytes per scope. Reference: dirac, re-measured rules-only ([D18](00-decisions.md)).
+The undo mark buffer is a store region ([D6](00-decisions.md)), so undo needs no pool.
 
 ### Invariants and verify
 
@@ -252,23 +268,24 @@ xychart-beta
   bar [67848, 1014846]
 ```
 
-A four-seat transition costs 15 times a two-seat one in dirac. Part is real work
-(more objects, more triggers per event), part is search over more seats' choices;
-gaussian's first batches show which part an incremental store removes.
+A four-seat transition costs 15 times a two-seat one in these figures from the
+spike scope; no gorge test pins them. Part may be bot search over more seats'
+choices rather than rules work, so neither is a yardstick until a rules-only
+transition is re-measured with Callgrind on gaussian's corpus ([D18](00-decisions.md)).
 
 | Engine | Where | Hot-loop allocation | Verdict | Evidence |
 |---|---|---|---|---|
 | gorge | [`CloneIntoDirty`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/state/game.go#L1239), [`cloneObjectHeadroom`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/state/game.go#L1201) | a clone allocates the player slices and the object arena; recycled arenas and headroom reduce it | partial | The headroom exists because regrowing the arena was 11% of all bytes the search allocated (comment at [L1253](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/state/game.go#L1253)). Go's GC hides each allocation's cost until it shows up as GC time. |
 | gorge (dirac) | [`dirac-gate.sh`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/scripts/dirac-gate.sh#L12) | none: the transition bench must stay at 0 allocs per op; escapes are checked | correct | The gate fails on any allocation in the transition and on any dirac local escaping to the heap; instructions are differenced per op. This design adopts all three. |
 | Forge | [`Game.copyLastState`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/Game.java#L221), [`MagicStack` resolve](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/zone/MagicStack.java#L640), [`GameAction.changeZone`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameAction.java#L207) | each resolution builds a new `HashMap` and an LKI `Card` copy of every battlefield and graveyard card, twice; each zone move builds a new `Card` | wrong for a search engine (correct for its purpose) | Allocation is O(board) per resolution by construction. |
-| XMage | [`GameState(GameState)`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameState.java#L142), [`GameStates.save`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameStates.java#L23), [priority loop](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L1754) | a state copy deep-copies every collection, effect and watcher; saved per bookmark; `HashMap` for zone-change counters and LKI | partial | `saveState` copies only when bookmarking or saving, so plain play avoids it; its AI simulations copy the whole state per node. LKI is reset when the stack empties ([L1752](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L1752)), the lifetime this design also picks. |
+| XMage | [`GameState(GameState)`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameState.java#L142), [`GameStates.save`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameStates.java#L23), [priority loop](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L1754) | a state copy deep-copies every collection, effect and watcher; saved per bookmark; `HashMap` for zone-change counters and LKI | partial | `saveState` copies only when bookmarking or saving, so plain play avoids it; its AI simulations copy the whole state per node. LKI is cleared whenever the stack is empty as a player gets priority ([L1752](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L1752), [`resetLKI`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L3732)); gaussian counts holders instead ([D17](00-decisions.md)). |
 | phase.rs | [`ObjectMap`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/object_map.rs#L87), [`dirty_objects`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/game_state.rs#L11505), [legality dry-run clone](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/costs.rs#L3095), [mimalloc](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/phase-ai/src/bin/ai_tune.rs#L5) | persistent `im` collections and `Arc` objects: clone is O(1), the first write to each object after it allocates; dirty tracking is a `HashSet`; cost legality clones the whole state to dry-run a payment | partial | It counts its own state clones (`record_state_clone_for_legality`), a sign the clone in legality checks is known to be hot. Hashing on every object lookup. |
 
 ## What we take and what we avoid
 
 - Take dirac's three gates: zero allocations per transition, no escapes, differenced instruction counts. Callgrind replaces `perf stat` so the count does not depend on the host.
-- Take XMage's LKI reset when the stack empties.
-- Avoid copy-on-write state (phase.rs) and deep copies (Forge, XMage, gorge): two `memcpy`s of 97 KB in all are cheaper and allocation-free.
+- Avoid XMage's LKI reset when the stack empties: a delayed trigger can name a departed object after that; gaussian frees LKI by reference count ([D17](00-decisions.md)).
+- Avoid copy-on-write state (phase.rs) and deep copies (Forge, XMage, gorge): two `memcpy`s of 134 KB in all ([01](01-store-identity-zones.md#byte-ledger)) are allocation-free.
 - Avoid dry-running legality on a cloned state: legality reads `mana_potential` and `cast_cand` instead (see [05](05-cast-resolve.md)).
 - Avoid hash maps on any path an event can follow.
 
@@ -299,7 +316,7 @@ gaussian's first batches show which part an incremental store removes.
 ## Open questions
 
 1. Does the 1-minute test budget hold for Callgrind runs (about 50 times slower than native)? A 50k-transition four-seat run at dirac's count is 5e10 instructions, too slow under Callgrind; the corpus may need 2k and 10k transitions instead.
-2. Should the dirac reference be re-measured with Callgrind on the same corpus, so the two numbers are counted the same way?
+2. Which corpus does the rules-only dirac re-measurement ([D18](00-decisions.md)) use: gaussian's four-seat corpus, limited to cards dirac supports?
 3. Does `gx-search` keep its own no-hash-map rule for transposition tables, or are those a signed-off exception keyed by a store hash?
 
 ## Glossary additions
@@ -307,6 +324,7 @@ gaussian's first batches show which part an incremental store removes.
 - **sign-off file**: `alloc/signoffs.toml`, the protected list of allocation scope ids with owner, pool and per-transition limits.
 - **scope id**: an entry of the sign-off file; `alloc_scope!(id)` opens it for the current thread.
 - **pool**: one of store slab, node slab, bump arena, ring; memory owned by one user with one lifetime.
+- **Scratch**: the per-thread transient working memory of `step()` and `apply()`, owned by the caller, never forked, empty at every decision ([D2](00-decisions.md)).
 - **differenced count**: instructions per transition computed from two run lengths so setup cancels.
 
 ## Module map additions
