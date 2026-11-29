@@ -1,0 +1,25 @@
+# A seat with ten poison counters loses the game at the next check; nine
+# are not enough (CR 704.5c).
+scenario ten-poison-counters-lose
+cites 704.5c
+source cr-rule 704.5c
+seats 3
+format duel
+tag sba poison
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS p2 poison 10
+p1 op ADD_COUNTERS p3 poison 9
+p1 pass
+
+[expect]
+poison p2 10
+lost p2
+alive p3

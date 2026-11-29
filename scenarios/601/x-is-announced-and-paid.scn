@@ -1,8 +1,9 @@
 # A spell with {X} in its cost: X = 2 is announced, the total is {2}{R},
-# and a pool of exactly that empties. At resolution the spell reads X: the
+# and a pool of exactly that empties; the card is on the stack once cast
+# (601.2a). At resolution the spell reads X (107.3a): the
 # target loses 2 life.
 scenario x-is-announced-and-paid
-cites 601.2f 601.2b
+cites 601.2f 601.2b 601.2a 107.3a
 source cr-rule 601.2f
 seats 2
 format duel

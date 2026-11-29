@@ -1,0 +1,19 @@
+# A creature with haste can pay {T} in an activated ability's cost although
+# it came under its controller's control this turn (CR 702.10c, 302.6).
+scenario haste-pays-a-tap-cost-when-sick
+cites 702.10c
+source cr-rule 702.10c
+seats 2
+format duel
+tag keyword activate
+def "Quick Imp" creature 1/1 keywords haste activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+
+[setup]
+card p1 battlefield "Quick Imp" sick as @imp
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @imp

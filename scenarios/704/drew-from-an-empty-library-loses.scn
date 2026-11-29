@@ -1,0 +1,21 @@
+# A seat draws from its empty library; at the next check, before a seat
+# would receive priority, it loses the game (CR 704.5b).
+scenario drew-from-an-empty-library-loses
+cites 704.5b
+source cr-rule 704.5b
+seats 2
+format duel
+tag sba draw
+
+[setup]
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p1 1
+
+[expect]
+decision none
+lost p1
+winner p2

@@ -1,0 +1,31 @@
+# An attacker with intimidate can be blocked only by an artifact creature
+# or a creature that shares a colour with it (CR 702.13b, 509.1b).
+scenario intimidate-needs-a-shared-colour
+cites 702.13b 509.1b
+source cr-rule 702.13b
+seats 2
+format duel
+tag combat keyword
+def "Red Stalker" creature 2/2 colour R keywords intimidate
+def "Red Bear" creature 2/2 colour R
+def "Green Bear" creature 2/2 colour G
+
+[setup]
+card p1 battlefield "Red Stalker" as @a
+card p2 battlefield "Red Bear" as @ok
+card p2 battlefield "Green Bear" as @no
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @ok @a
+not-offered block @no @a

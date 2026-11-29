@@ -313,6 +313,9 @@ pub enum Expect {
     /// `unattached @a`: the handle's permanent is attached to nothing
     /// (CR 701.3d, 704.5n, 704.5p).
     Unattached(String),
+    /// `deck SEAT VERDICT`: the seat's deck check, `legal` or its first
+    /// failure (`size`, `copies`, `identity`, `commander`; CR 903.5).
+    Deck(Seat, String),
 }
 
 /// A combat fact a scenario checks (10-combat).
@@ -1122,6 +1125,7 @@ fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
         "tape-empty" => Expect::TapeEmpty,
         "attached" => Expect::AttachedTo(c.handle()?, c.handle()?),
         "unattached" => Expect::Unattached(c.handle()?),
+        "deck" => Expect::Deck(c.seat()?, c.word("verdict")?.to_string()),
         "mode" => Expect::Mode(c.handle()?, c.uint("a mode index")?),
         "library" => {
             let s = c.seat()?;

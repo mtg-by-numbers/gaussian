@@ -323,7 +323,15 @@ pub(super) fn def(c: &mut Cur<'_>) -> Result<Def, Problem> {
         return err(line, format!("def {:?} has no card type", d.name));
     }
     // An Aura spell has a cost and its enchant target (CR 303.4a).
-    let spell = d.types & (1 << 6 | 1 << 13) != 0 || d.attach == 1;
+    // A permanent card with a `cost` and nothing else spell-like is a
+    // permanent spell (CR 608.3).
+    let permanent = d.cost.is_some()
+        && d.does.is_none()
+        && d.targets.is_empty()
+        && !d.x
+        && d.modes == 0
+        && d.divide == 0;
+    let spell = d.types & (1 << 6 | 1 << 13) != 0 || d.attach == 1 || permanent;
     if d.attach == 1 && d.types & (1 << 5) == 0 {
         return err(line, "an aura is an enchantment");
     }
@@ -337,7 +345,7 @@ pub(super) fn def(c: &mut Cur<'_>) -> Result<Def, Problem> {
     if (spellish || d.x || d.modes > 0 || d.divide > 0) && !spell {
         return err(
             line,
-            "cost, target, does, x, modes and divide belong to an instant, sorcery or aura",
+            "target, does, x, modes and divide belong to an instant, sorcery or aura",
         );
     }
     if d.divide > 0 && (d.targets.is_empty() || usize::from(d.divide) < d.targets.len()) {

@@ -81,7 +81,8 @@ impl<G: Layout> Game<G> {
             Expect::Offered(..)
             | Expect::Poison(..)
             | Expect::Winner(..)
-            | Expect::CmdDamage(..) => self.observe_keyword(e),
+            | Expect::CmdDamage(..)
+            | Expect::Deck(..) => self.observe_keyword(e),
             Expect::TapeEmpty => check(self.tape.is_empty(), "tape not empty".into()),
             Expect::Pool(s, v) => {
                 let u = self.pool_units(s.0 as usize);
@@ -189,6 +190,10 @@ impl<G: Layout> Game<G> {
                     format!("game over {over}, winners {w:#b}"),
                 )
             }
+            Expect::Deck(s, want) => match self.decks.get(usize::from(s.0)) {
+                Some(v) => check(v == want, format!("deck {v}")),
+                None => Observed::Unknown,
+            },
             _ => Observed::Unknown,
         }
     }

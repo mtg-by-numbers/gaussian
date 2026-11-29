@@ -1,0 +1,61 @@
+# Four seats: a commander with {X} in its cost is cast for X = 0, returns to
+# the command zone, and is cast again with the tax of {2} added: with 6
+# mana left, X = 3 is announced and the pool empties (CR 903.8, 107.3a,
+# 601.2f). The target seat loses X life at resolution.
+scenario commander-x-leaves-room-for-the-tax
+cites 903.8 107.3a
+source cr-rule 903.8
+seats 4
+format commander
+tag commander cast cost x
+def "Flare Regent" legendary sorcery cost {R} x target player does "LOSE_LIFE r0, ctx.x; RET"
+
+[setup]
+commander p1 "Flare Regent" as @regent
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+mana p1 {R}{R}{C}{C}{C}{C}{C}
+
+[actions]
+p1 cast @regent x 0 target p2
+
+[expect]
+pool p1 6
+zone @regent stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @regent graveyard
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @regent command
+decision p1 priority main1
+
+[actions]
+p1 cast @regent x 3 target p2
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+decision p1 choose

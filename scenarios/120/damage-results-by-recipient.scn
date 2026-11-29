@@ -1,0 +1,32 @@
+# One source deals damage to a seat, a creature and a planeswalker: the
+# seat loses that much life, the creature is marked with damage and the
+# planeswalker loses that many loyalty counters (CR 120.3, 120.3a, 120.3e,
+# 120.3c).
+scenario damage-results-by-recipient
+cites 120.3 120.3a 120.3c 120.3e
+source cr-rule 120.3
+seats 2
+format duel
+tag damage
+def "Ember Imp" creature 1/1
+def "Stone Bear" creature 2/4
+def "Ash Seer" planeswalker
+
+[setup]
+card p1 battlefield "Ember Imp" as @src
+card p2 battlefield "Stone Bear" as @bear
+card p2 battlefield "Ash Seer" as @seer counter loyalty 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @src p2 3
+p1 op DEAL_DAMAGE @src @bear 2
+p1 op DEAL_DAMAGE @src @seer 2
+
+[expect]
+life p2 17
+damage @bear 2
+counter @seer loyalty 3

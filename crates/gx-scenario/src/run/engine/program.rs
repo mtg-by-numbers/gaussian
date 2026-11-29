@@ -159,10 +159,10 @@ fn ability_row(a: &Activated, mutation: Mutation) -> Result<AbilityRow, String> 
 /// An equip ability (CR 702.6a): `cost`, sorcery timing, one target (a
 /// creature its controller controls) and `ATTACH_TO` the source to it.
 fn equip_row(cost: &str, mutation: Mutation) -> Result<AbilityRow, String> {
-    let does = if mutation == Mutation::AttachIgnored {
-        "RET"
-    } else {
-        "ATTACH_TO ctx.self, r0; RET"
+    let does = match mutation {
+        Mutation::AttachIgnored => "RET",
+        Mutation::EquipReattaches => "UNATTACH ctx.self; ATTACH_TO ctx.self, r0; RET",
+        _ => "ATTACH_TO ctx.self, r0; RET",
     };
     Ok(AbilityRow {
         cost: pips(cost, false)?,
@@ -405,7 +405,7 @@ impl ScenarioProgram {
                 ))?,
                 (_, text) => routine(text)?,
             },
-            spell: d.types & (INSTANT | 1 << 13) != 0 || d.attach == 1,
+            spell: d.types & (INSTANT | 1 << 13) != 0 || d.attach == 1 || d.cost.is_some(),
             x: d.x,
             modes: d.modes,
             divide: d.divide,

@@ -1,0 +1,31 @@
+# An attacker with shadow can be blocked only by a creature with shadow
+# (CR 702.28b, 509.1b).
+scenario shadow-blocked-only-by-shadow
+cites 702.28b 509.1b
+source cr-rule 702.28b
+seats 2
+format duel
+tag combat keyword
+def "Dusk Shade" creature 2/2 keywords shadow
+def "Dim Shade" creature 1/1 keywords shadow
+def "Filler Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Dusk Shade" as @a
+card p2 battlefield "Dim Shade" as @ok
+card p2 battlefield "Filler Bear" as @no
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @ok @a
+not-offered block @no @a

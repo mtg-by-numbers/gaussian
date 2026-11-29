@@ -1,0 +1,25 @@
+# Once combat damage is dealt, the active seat gets priority in the combat
+# damage step (CR 510.3).
+scenario priority-after-combat-damage
+cites 510.3
+source cr-rule 510.3
+seats 2
+format duel
+tag combat priority
+def "Filler Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Filler Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @bear p2
+p1 pass-to p1 damage
+
+[expect]
+life p2 18
+decision p1 priority damage

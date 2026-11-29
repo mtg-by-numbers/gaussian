@@ -314,6 +314,7 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
                 | Expect::Lost(s)
                 | Expect::Alive(s)
                 | Expect::Poison(s, _)
+                | Expect::Deck(s, _)
                 | Expect::Winner(Some(s)) => seats.push(*s),
                 Expect::Offered(_, _, args) => {
                     for a in args {

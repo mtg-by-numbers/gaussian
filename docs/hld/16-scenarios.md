@@ -176,6 +176,8 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | "cmd-damage" SEAT @h N
            | "attached" @h @h | "unattached" @h
            | "winner" (SEAT | "none")
+           | "deck" SEAT VERDICT
+VERDICT   := legal | size | copies | identity | commander
 OFFER     := "attack" @h (SEAT | @h) | "block" @h @h | "activate" @h [N]
 DKIND     := priority | choose | trigger-order | attackers | blockers | mulligan
 ZONE      := library | hand | battlefield | graveyard | stack | exile | command
@@ -191,7 +193,7 @@ SEAT STEP`; `op NAME` with `NAME` in UPPER_SNAKE from `gx-prog::op`. `op NAME @a
 one event batch (`BATCH_OPEN` to `BATCH_CLOSE`, [03](03-events-journal.md)).
 
 <details>
-<summary>What each verb does, from cast to concede: 7 paragraphs</summary>
+<summary>What each verb does, from cast to concede: 8 paragraphs</summary>
 
 `cast @h` answers the priority decision with that cast, then each decision the
 cast poses, in the order the Cast frame poses them whatever the order of the
@@ -223,6 +225,13 @@ whether its legal list holds casting the card (307.1). `offered OFFER` and
 (`block @b @a`) or an activation (`activate @h [N]`, as a mana ability or onto
 the stack), so a scenario proves what a keyword or summoning sickness allows
 (302.6, 702).
+
+`deck SEAT VERDICT` judges the seat's deck, its `commander` lines and every
+`card` line it owns, with `gx-prog::format::check` against the scenario's
+format row: `legal`, or the first failure as `size`, `copies`, `identity` or
+`commander` (CR 903.5a to 903.5c). Its facts come from the card table: the name,
+colour identity from `colour`, and kinds from `legendary`, `creature` and
+`basic`; it is computed once at setup (`run::engine::deck`).
 
 `poison SEAT N` reads the seat's poison counters (120.3b), and `winner SEAT` or
 `winner none` the seat header's winners once the game is over (104.2a; none is a
@@ -262,7 +271,10 @@ belongs to one `def`.
 
 An instant or sorcery is a spell row: `cost` in pips, `target` specs in order (a
 player; a creature or any permanent on the battlefield) and its effect in
-`gx-prog::op` assembly, statements split by `;`. A card no `def` names has a
+`gx-prog::op` assembly, statements split by `;`. A permanent card with a `cost`
+and no other spell word is a permanent spell: it is cast like one and resolves
+onto the battlefield (CR 608.3), and `keywords flash` gives it instant timing
+(702.8a). A card no `def` names has a
 blank face, as under `NoProgram`. `keywords K...` sets the face's printed
 keyword bits (02 "Keyword bits"), which `chars` copies at layer 0, so combat,
 damage results and `exec` read them.
@@ -498,7 +510,7 @@ implements the trait; today `DryEngine` allocates nothing.
 ## Scenarios
 
 <details>
-<summary>Every scenario and what it proves: 20 rows</summary>
+<summary>Every scenario and what it proves: 31 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -524,6 +536,13 @@ implements the trait; today `DryEngine` allocates nothing.
 | `scenarios/303/an-aura-spell-enters-attached.scn`, `scenarios/608/an-aura-with-an-illegal-target-goes-to-the-graveyard.scn`: an Aura spell's target, entering attached, and its illegal-target fallback | 303.4a, 608.3c, 608.3e |
 | `scenarios/702/protection-from-a-colour.scn`, `protection-prevents-damage.scn`: protection from a colour against targeting, Auras, blocking and damage | 702.16b, 702.16c, 702.16e, 702.16f |
 | `scenarios/614/destroyed-this-way-counts-the-replaced-out.scn`: a set-op sorcery through the card table; the replaced-out creature is not in the moved set | 614.1a |
+| `scenarios/601/x-is-announced-and-paid.scn` (cites widened), `608/a-creature-spell-enters-the-battlefield.scn`: a cast card is on the stack; a creature spell enters the battlefield | 601.2a, 107.3a, 608.3 |
+| `scenarios/508/no-attackers-skips-to-end-of-combat.scn`, `510/priority-after-combat-damage.scn`: the steps after declaring attackers | 508.8, 510.3 |
+| `scenarios/704/drew-from-an-empty-library-loses.scn`, `ten-poison-counters-lose.scn`: the seat checks | 704.5b, 704.5c |
+| `scenarios/120/damage-results-by-recipient.scn`, `damage-from-a-departed-source.scn`: damage to a seat, a creature and a planeswalker; from a source that left | 120.3, 120.3a, 120.3c, 120.3e, 608.2h |
+| `scenarios/701/equip-to-the-same-host-does-nothing.scn`, `an-unattached-equipment-stays.scn` | 701.3c, 701.3d |
+| `scenarios/702/` flash, hexproof, shroud, haste with a `{T}` cost, and five evasion files (intimidate, shadow, horsemanship, fear, skulk) | 702.8a, 702.11b, 702.18a, 702.10c, 702.13b, 702.28b, 702.31b, 702.36b, 702.118b, 509.1b |
+| `scenarios/903/deck-size-is-checked.scn`, `deck-singleton-is-checked.scn`, `deck-identity-is-checked.scn`, `commander-x-leaves-room-for-the-tax.scn`; `800/an-attacked-seat-leaves-before-damage.scn` gains a mutant | 903.5a, 903.5b, 903.5c, 903.8, 107.3a, 802.3 |
 | A file with an undefined handle, a seat beyond `seats` and an id not at the pin: `invalid` at each line | the static checks |
 | The same inputs twice: equal reports byte for byte | determinism |
 

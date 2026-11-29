@@ -1,0 +1,31 @@
+# An attacker with skulk can't be blocked by a creature with greater power
+# (CR 702.118b, 509.1b).
+scenario skulk-not-blocked-by-greater-power
+cites 702.118b 509.1b
+source cr-rule 702.118b
+seats 2
+format duel
+tag combat keyword
+def "Alley Rat" creature 2/2 keywords skulk
+def "Filler Bear" creature 2/2
+def "Big Bear" creature 3/3
+
+[setup]
+card p1 battlefield "Alley Rat" as @a
+card p2 battlefield "Filler Bear" as @ok
+card p2 battlefield "Big Bear" as @no
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @ok @a
+not-offered block @no @a

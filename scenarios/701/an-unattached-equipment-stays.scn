@@ -1,0 +1,25 @@
+# An effect unattaches Equipment from a creature: the Equipment stays on
+# the battlefield, attached to nothing (CR 701.3d).
+scenario an-unattached-equipment-stays
+cites 701.3d
+source cr-rule 701.3d
+seats 2
+format duel
+tag attach
+def "Filler Bear" creature 2/2
+def "Iron Spur" artifact equipment equip {1}
+
+[setup]
+card p1 battlefield "Filler Bear" as @bear
+card p1 battlefield "Iron Spur" as @spur attached @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op UNATTACH @spur
+
+[expect]
+unattached @spur
+zone @spur battlefield

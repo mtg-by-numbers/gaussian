@@ -1,0 +1,31 @@
+# Equipment already attached to a creature is equipped to that creature
+# again: the attach does nothing, so no attach or unattach event happens
+# (CR 701.3c).
+scenario equip-to-the-same-host-does-nothing
+cites 701.3c
+source cr-rule 701.3c
+seats 2
+format duel
+tag attach equip
+def "Filler Bear" creature 2/2
+def "Iron Spur" artifact equipment equip {1}
+
+[setup]
+card p1 battlefield "Filler Bear" as @bear
+card p1 battlefield "Iron Spur" as @spur attached @bear
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @spur target @bear
+p1 pass
+p2 pass
+
+[expect]
+attached @spur @bear
+events Attach 0
+events Unattach 0
+decision p1 priority main1
