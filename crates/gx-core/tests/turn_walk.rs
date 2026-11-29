@@ -437,7 +437,7 @@ fn a_skipped_step_does_not_run() {
 /// A caller's `Undo` mark opened at a priority decision in the first main
 /// phase, then every pass through the rest of the turn (cleanup's discard
 /// choice included) into the next turn's upkeep, rolls back to a byte-equal
-/// store: frames, turn plan and all (D6, D7, CR 733.1).
+/// store: frames, turn plan and all (D6, D7, CR 734.1).
 #[test]
 fn rollback_of_a_mark_taken_mid_turn_restores_the_stack_byte_equal() {
     let _s = serial();

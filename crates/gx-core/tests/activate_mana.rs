@@ -6,13 +6,14 @@
 
 gx_alloc::install!();
 
+use gx_core::control::activate;
 use gx_core::control::game::{self, Setup};
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
-use gx_core::legal::{class, class_of};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, Topic, apply, step};
+use gx_core::legal::{self, class, class_of};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Spell, Timing, mana_bit};
-use gx_state::event::{Event, mana};
+use gx_state::event::{EmitStore, Event, EventKind, mana, push_ability};
 use gx_state::journal::{FullLog, FullLogError, FullMark, NoJournal};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
@@ -30,6 +31,10 @@ const STONE: u16 = 2;
 /// "Seeker Idol": `{T}`: add `{R}`, then draw a card. Its effect moves a
 /// library card, so it is not a mana ability (605.1a since the pin).
 const IDOL: u16 = 3;
+/// "Ash Lens": `{R}`, `{T}`: add `{R}`, then draw a card. A stack ability
+/// with a mana cost (602.2b).
+const LENS: u16 = 4;
+const LENS_ROUTINE: u16 = 22;
 const STONE_ROUTINE: u16 = 20;
 const IDOL_ROUTINE: u16 = 21;
 const RED: u32 = mana::word(mana::key(0, 3, mana::GENERIC), 1);
@@ -72,10 +77,12 @@ impl Book {
         let (ops, routine, library): (&[Op], u16, bool) = match card {
             STONE => (&self.stone, STONE_ROUTINE, false),
             IDOL => (&self.idol, IDOL_ROUTINE, true),
+            LENS => (&self.idol, LENS_ROUTINE, true),
             _ => return None,
         };
+        let red = u8::from(card == LENS);
         Some(Ability {
-            cost: [0; 8],
+            cost: [0, 0, 0, red, 0, 0, 0, 0],
             tap: true,
             mana: mana_bit(false, true, false, library),
             effect: Spell {
@@ -111,6 +118,7 @@ impl Program for Book {
         match r {
             STONE_ROUTINE => self.ability_of(STONE),
             IDOL_ROUTINE => self.ability_of(IDOL),
+            LENS_ROUTINE => self.ability_of(LENS),
             _ => None,
         }
     }
@@ -446,4 +454,135 @@ fn activate_refuses_a_phased_out_source() {
     let back = w.with(|cx| gx_core::control::activate::activatable(cx, seat, stone.slot, 0, false));
     assert_eq!(armed.disarm(), 0);
     assert_eq!((out, listed, back), (false, 0, true));
+}
+
+/// The first priority decision, every earlier decision answered with 0.
+fn first_priority(w: &mut World) -> Decision {
+    let mut o = w.step();
+    for _ in 0..2000 {
+        let d = decision(o);
+        if d.kind == DecisionKind::Priority {
+            return d;
+        }
+        o = w.apply(&d, 0);
+    }
+    panic!("no priority decision");
+}
+
+/// Answers priority decision `d` by activating `seat`'s lens with `{R}` in
+/// its pool, as the priority frame's resume does, up to the mark (602.2a);
+/// `tweak` then changes the store before the frame runs.
+fn begin_lens(
+    w: &mut World,
+    d: &Decision,
+    lens: ObjRef,
+    tweak: impl FnOnce(&mut World),
+) -> Outcome {
+    let seat = d.seat;
+    w.with(|cx| {
+        let b = cx.batch().unwrap();
+        let ev = Event::new(EventKind::AddMana, b)
+            .with_seat(seat)
+            .with_c(RED);
+        cx.emit_with(&ev, &[]).unwrap();
+        cx.answer(d.frame, 0).unwrap();
+        activate::begin(cx, seat, lens.slot, 0).unwrap();
+    });
+    tweak(w);
+    w.step()
+}
+
+fn open_marks(w: &mut World) -> usize {
+    EmitStore::regions(&mut *w.g).mb.open_marks()
+}
+
+/// An activation found illegal after it began is rolled back by its own mark
+/// (CR 602.2, 734.1; D6): the ability left the stack again (the 602.2a move
+/// is undone), the frame is gone, no mark stays open, the cost was not paid
+/// and the same seat gets the priority decision back. The pool loses its
+/// mana after the mark opened (a store write the mark does not hold), so the
+/// payment stage finds the cost unpayable.
+#[test]
+fn an_illegal_activation_rolls_back_to_its_mark() {
+    let (mut w, lenses) = world_with(LENS);
+    let armed = gx_alloc::check::arm();
+    let d = first_priority(&mut w);
+    let seat = d.seat;
+    let lens = lenses[seat as usize];
+    let o = begin_lens(&mut w, &d, lens, |w| {
+        w.g.seats[seat as usize].mana_pool = [0; 64];
+    });
+    let p = decision(o);
+    assert_eq!((p.kind, p.seat), (DecisionKind::Priority, seat));
+    assert_eq!(
+        w.stack_len(),
+        0,
+        "the ability left the stack (602.2a undone)"
+    );
+    assert!(!tapped(&w, lens), "the tap cost was not paid");
+    assert_eq!(open_marks(&mut w), 0, "the activation's mark closed");
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// The same activation with nothing changed pays `{R}` and `{T}` and puts an
+/// object on the stack whose `cast_flags` say it is an activated ability
+/// (CR 602.2, 603.3; REVIEW-main-1b83484 F9), so its resolution skips the
+/// triggered-only intervening-"if" recheck: it resolves and draws.
+#[test]
+fn an_activated_ability_is_flagged_on_the_stack() {
+    let (mut w, lenses) = world_with(LENS);
+    let armed = gx_alloc::check::arm();
+    let d = first_priority(&mut w);
+    let seat = d.seat;
+    let lens = lenses[seat as usize];
+    let hand = w.hand(seat);
+    let p = decision(begin_lens(&mut w, &d, lens, |_| {}));
+    assert_eq!((p.kind, p.seat), (DecisionKind::Priority, seat), "602.2e");
+    assert!(tapped(&w, lens), "602.2b: the tap paid");
+    assert_eq!(w.pool_units(seat as usize), 0, "602.2b: the red paid");
+    assert_eq!(open_marks(&mut w), 0, "602.2e: the mark closed");
+    let top = *w.g.zone_slots(zone::stack(4)).first().expect("the ability");
+    let flags = w.g.slots[top as usize].cast_flags;
+    assert_ne!(flags & push_ability::ACTIVATED, 0, "an activated ability");
+    let mut o = Outcome::Decision(p);
+    for _ in 0..4 {
+        o = w.apply(&decision(o), 0);
+    }
+    let _ = decision(o);
+    assert_eq!(w.stack_len(), 0, "resolved (608.2n)");
+    assert_eq!(
+        w.hand(seat),
+        hand + 1,
+        "it drew: no trigger recheck stopped it"
+    );
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// A posed decision names its choice and hands back the list `step` filled
+/// (04 "Decisions"): the cast's mana window is `Topic::Mana`, priority is
+/// `Topic::Plain`, and `legal::posed` returns, without listing, the codes
+/// `legal::nth` lists one by one; once answered, the list is no longer the
+/// pending decision's and `posed` refuses it.
+#[test]
+fn a_posed_decision_names_its_topic_and_lends_its_list() {
+    let (mut w, _) = world_with(STONE);
+    let armed = gx_alloc::check::arm();
+    let d = w.until_action();
+    assert_eq!(d.topic, Topic::Plain);
+    let mut listed = [0u32; 16];
+    for i in 0..d.count {
+        listed[i as usize] = w.code(&d, i);
+    }
+    assert_eq!(
+        legal::posed(&*w.x, &*w.g, &d),
+        Some(&listed[..d.count as usize])
+    );
+    let cast = w.find(&d, class::CAST).unwrap();
+    let win = decision(w.apply(&d, cast));
+    assert_eq!((win.kind, win.topic), (DecisionKind::Choose, Topic::Mana));
+    let code = w.code(&win, 0);
+    assert_eq!(legal::posed(&*w.x, &*w.g, &win), Some(&[code][..]));
+    let _ = w.apply(&win, 0);
+    assert_eq!(legal::posed(&*w.x, &*w.g, &win), None, "answered: stale");
+    assert_eq!(armed.disarm(), 0);
 }

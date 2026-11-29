@@ -428,10 +428,19 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if cx.read(at + FROM, 1) as u8 == crate::exec::zone_code::COMMAND {
                 t = with_generic(t, super::commander::tax(cx.g, o.slot));
             }
-            // 601.2f: X counts in the total as generic (107.3).
-            let x = cx.read(at + X_AT, 2) as u8;
+            // 601.2f: X counts in the total as generic (107.3). The plan
+            // holds a byte per colour: a generic total past it is a counted
+            // capacity stall, never a cut to the low byte (F30).
+            let x = cx.read(at + X_AT, 2);
             if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
-                *g = g.saturating_add(x);
+                let sum = u64::from(*g) + x;
+                *g = u8::try_from(sum).map_err(|_| {
+                    super::stall(gx_state::journal::CapacityExceeded {
+                        what: gx_state::journal::Capacity::Pool,
+                        need: sum as u32,
+                        free: u32::from(u8::MAX),
+                    })
+                })?;
             }
             cx.set(at + PLAN, 8, u64::from_le_bytes(t))?;
             cx.set_pc(f.at, stage::MANA).map(|()| Flow::Continue)

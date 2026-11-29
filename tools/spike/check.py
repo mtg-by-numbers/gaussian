@@ -13,7 +13,7 @@
    size test (numbers_check.py).
 7. Every CR id a comment or test under crates/ cites ("CR 601.2a", "CR 104.2a; 104.4a") is
    an id at the pin. Ids in 713 to 733, the groups the 2026-11-06 pin renumbered, are
-   printed for review and never fail.
+   printed for review and never fail, unless CR_REVIEWED_IDS lists them as checked.
 
   python3 tools/spike/check.py            # all docs
   python3 tools/spike/check.py 613 702    # only report ids of these groups
@@ -97,9 +97,11 @@ CID = r"\d{3}(?:\.\d+[a-z]?)?"
 CR_CITE = re.compile(r"\bCR\s+(" + CID + r"(?:(?:,\s*|\s+and\s+|\s+to\s+|;\s*|\s+or\s+|/)" + CID + r")*)")
 # Cites known not to be ids at the pin, waiting on a renumbering of their crate (W4-19).
 # Only shrinks: a listed cite that is fixed, or a new one, fails.
-CR_KNOWN_MISSING = {
-    ("crates/gx-core/src/control/subgame.rs", "727.6"),
-}
+CR_KNOWN_MISSING = set()
+# Ids in the renumbered groups 713 to 733 that a cite under crates/ was checked against
+# the 2026-11-06 pin and found to name the rule it means. A cite of any other id in those
+# groups (an old number such as the former illegal-action or subgame rule) is printed.
+CR_REVIEWED_IDS = {"718", "724.5", "725.1a", "726", "727", "728", "728.6", "730", "733"}
 
 
 def cr_cites():
@@ -114,7 +116,7 @@ def cr_cites():
                         seen.add((rel, rid))
                         if (rel, rid) not in CR_KNOWN_MISSING:
                             fails.append(f"{rel}:{n}: CR {rid} is not an id at the pin")
-                    if 713 <= int(rid[:3]) <= 733:
+                    if 713 <= int(rid[:3]) <= 733 and rid not in CR_REVIEWED_IDS:
                         old.append(f"{rel}:{n}: {rid}")
     for rel, rid in sorted(CR_KNOWN_MISSING - seen):
         fails.append(f"{rel}: CR {rid} is fixed; remove it from CR_KNOWN_MISSING in check.py")

@@ -260,7 +260,7 @@ macro_rules! suite {
             }
 
             /// A store rolled back to a mark encodes as it did before the mark
-            /// (CR 733.1, D6), and a store with a mark open is refused (D10).
+            /// (CR 734.1, D6), and a store with a mark open is refused (D10).
             #[test]
             fn a_rolled_back_store_encodes_as_before_the_mark() {
                 let (mut g, mut d) = game(5);

@@ -130,9 +130,9 @@ pub mod counter {
 /// Seat designation ids for `Designate` and `Undesignate` (`c` low byte; the
 /// value in bits 8 to 23). Bits 0 to 7 are the seat's `designations` bits.
 pub mod designation {
-    /// The monarch (CR 725).
+    /// The monarch (CR 726).
     pub const MONARCH: u8 = 0;
-    /// The initiative (CR 726).
+    /// The initiative (CR 727).
     pub const INITIATIVE: u8 = 1;
     /// The city's blessing (CR 702.131).
     pub const CITYS_BLESSING: u8 = 2;

@@ -6,7 +6,7 @@
 //! [`Journal`] trait, so the mode is a type parameter (03 "Decisions"). The
 //! [`MarkBuffer`] is the store region of D6: a fixed record stack of
 //! [`UndoRec`] headers, each followed by the prior bytes it saved (or, for a
-//! `keep` record, 16-byte events rollback re-emits, CR 733.1), plus a stack of
+//! `keep` record, 16-byte events rollback re-emits, CR 734.1), plus a stack of
 //! four undo marks ([`Mark`]). It never allocates and never panics on
 //! overflow: it returns [`CapacityExceeded`].
 //!
@@ -74,13 +74,13 @@ pub mod region {
     pub const COMBAT: u8 = 9;
     /// History.
     pub const HISTORY: u8 = 10;
-    /// Keep records: `len` counts 16-byte events rollback re-emits (CR 733.1).
+    /// Keep records: `len` counts 16-byte events rollback re-emits (CR 734.1).
     pub const KEEP: u8 = 11;
     /// The `Full` journal mark saved beside an undo mark: one 16-byte
     /// [`FullMark`](super::FullMark) body, never restored as bytes (03, `Full` journal mark).
     pub const FULL: u8 = 12;
     /// A kept `Shuffle`'s order: u16 words after a `keep` record (03 "Keep
-    /// records", CR 733.1); `target` is the event's index in its keep
+    /// records", CR 734.1); `target` is the event's index in its keep
     /// record, `offset` the first word's index in the order.
     pub const KEEP_DATA: u8 = 13;
 }
@@ -653,7 +653,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
     }
 
     /// Pushes a keep record: the final `events` of a mana ability rollback may
-    /// not reverse, re-emitted in order after the bytes are restored (CR 733.1).
+    /// not reverse, re-emitted in order after the bytes are restored (CR 734.1).
     /// Ok(false) when no mark is open. Overflow changes nothing.
     pub fn push_keep(&mut self, event: u16, events: &[Event]) -> Result<bool, CapacityExceeded> {
         if !self.is_open() {
@@ -938,7 +938,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         Ok(())
     }
 
-    /// Rolls back to mark `h` (CR 733.1): restores every record's prior bytes
+    /// Rolls back to mark `h` (CR 734.1): restores every record's prior bytes
     /// through `target`, newest first; copies the keep records' events, in
     /// order, to the front of `keeps` for the caller to re-emit; truncates the
     /// buffer to the mark; closes `h` and every newer mark. Returns the mark's

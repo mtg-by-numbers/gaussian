@@ -7,7 +7,7 @@ use gx_core::act::{self, Acted};
 use gx_core::control::game::{self, Setup};
 use gx_core::control::replace as rframe;
 use gx_core::control::{
-    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StepError, StoreRng, apply, step,
+    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StepError, StoreRng, Topic, apply, step,
 };
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, mana, open_mark, rollback};
 use gx_state::journal::{Journal, NoJournal, Undo};

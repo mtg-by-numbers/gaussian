@@ -180,9 +180,16 @@ impl RealWorld {
         self.g.seats.iter().take(N).map(|s| i64::from(s.life)).sum()
     }
 
-    /// The posing frame's legal list into `out`, one enumeration per
-    /// decision; returns its length.
+    /// The posing frame's legal list into `out`; returns its length. The
+    /// list `step` filled when it posed `d` is copied from the scratch
+    /// ([`legal::posed`]); only a list that did not fit is enumerated again.
     fn list(&mut self, d: &Decision, out: &mut [u32; 512]) -> usize {
+        if let Some(codes) = legal::posed(&*self.x, &*self.g, d)
+            && let Some(dst) = out.get_mut(..codes.len())
+        {
+            dst.copy_from_slice(codes);
+            return codes.len();
+        }
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.real.book, &mut *self.x);
         let mut log = ();
@@ -195,16 +202,11 @@ impl RealWorld {
     }
 
     /// The decision-kind index of [`RealStats::by_kind`].
-    fn kind_index(d: &Decision, codes: &[u32]) -> usize {
+    fn kind_index(d: &Decision) -> usize {
         match d.kind {
             DecisionKind::Priority => 0,
-            DecisionKind::Choose => {
-                if codes.iter().any(|&x| matches!(class_of(x), class::DONE | class::MANA)) {
-                    1
-                } else {
-                    4
-                }
-            }
+            DecisionKind::Choose if d.topic == Topic::Mana => 1,
+            DecisionKind::Choose => 4,
             DecisionKind::DeclareAttackers => 2,
             DecisionKind::DeclareBlockers => 3,
             DecisionKind::Mulligan => 5,
@@ -222,7 +224,7 @@ impl RealWorld {
         let mut codes = [0u32; 512];
         let n = self.list(d, &mut codes);
         let codes = &codes[..n];
-        if let Some(k) = self.stats.by_kind.get_mut(Self::kind_index(d, codes)) {
+        if let Some(k) = self.stats.by_kind.get_mut(Self::kind_index(d)) {
             *k += 1;
         }
         let find = |c: u8| codes.iter().position(|&x| class_of(x) == c);

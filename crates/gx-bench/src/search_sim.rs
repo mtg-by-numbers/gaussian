@@ -188,11 +188,7 @@ impl RealWorld {
             // can be non-common; every other kind is common without a listing.
             let common = match d.kind {
                 DecisionKind::Mulligan => false,
-                DecisionKind::Choose => {
-                    let mut codes = [0u32; 512];
-                    let n = self.list(&d, &mut codes);
-                    Self::kind_index(&d, &codes[..n]) != 1
-                }
+                DecisionKind::Choose => d.topic != Topic::Mana,
                 _ => true,
             };
             if common {
@@ -290,15 +286,13 @@ impl Sim {
             if common >= next || atk {
                 let (keys, order, n) = w.canonical(&d);
                 if n >= 2 {
-                    let mut codes = [0u32; 512];
-                    let m = w.list(&d, &mut codes);
                     roots.push(SimRoot {
                         g: Box::new(*w.g),
                         d: Box::new(*w.d),
                         pol: w.pol(),
                         dec: d,
                         at: common,
-                        kind: RealWorld::kind_index(&d, &codes[..m]) as u8,
+                        kind: RealWorld::kind_index(&d) as u8,
                         order,
                         keys,
                         n,
@@ -555,7 +549,7 @@ pub fn random_games(seed: u64, games: u32, turns: u32, trace: &mut String) -> Re
             }
             let mut codes = [0u32; 512];
             let n = w.list(&d, &mut codes);
-            let k = RealWorld::kind_index(&d, &codes[..n]);
+            let k = RealWorld::kind_index(&d);
             if let Some(c) = st.by_kind.get_mut(k) {
                 *c += 1;
             }

@@ -77,7 +77,7 @@ pub struct Placeholder;
 // ---------------------------------------------------------------- frame table
 
 pub mod kind;
-pub use kind::FrameKind;
+pub use kind::{FrameKind, Topic};
 
 pub mod size;
 pub use size::{SBA_OBJECT_CHECKS, SBA_SEAT_MASKS, frame_size, replace_run, replace_size};
@@ -181,7 +181,7 @@ impl DecisionKind {
 pub struct Ask {
     /// Whose decision it is.
     pub seat: u8,
-    /// The answering seat (CR 723.5); the seat itself unless another controls it.
+    /// The answering seat (CR 724.5); the seat itself unless another controls it.
     pub answerer: u8,
     /// Its kind.
     pub kind: DecisionKind,
@@ -205,13 +205,17 @@ pub enum Flow {
 pub struct Decision {
     /// Whose decision it is.
     pub seat: u8,
-    /// The answering seat (CR 723.5).
+    /// The answering seat (CR 724.5).
     pub answerer: u8,
     /// Its kind.
     pub kind: DecisionKind,
+    /// Which choice a `Choose` decision is (a mana window, a target, ...),
+    /// from the posing frame; [`Topic::Plain`] when the kind says it all.
+    pub topic: Topic,
     /// Byte offset of the posing frame.
     pub frame: u16,
-    /// Number of legal actions; `apply` takes `0..count`.
+    /// Number of legal actions; `apply` takes `0..count`. The list itself is
+    /// in the caller's `Scratch` while its tag holds ([`legal::posed`]).
     pub count: u16,
     /// The decision's tag: the `CONTROL` generation after its `SetDecision`.
     /// `apply` refuses any other value.
@@ -466,12 +470,25 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             return Ok(None);
         }
         let kind = DecisionKind::from_u8(c.dkind).ok_or(StepError::BadFrame(c.frame))?;
+        let (seat, answerer, frame, count) = (c.seat, c.answerer, c.frame, c.count);
+        let topic = match self.frame(frame) {
+            Some(f) if kind == DecisionKind::Choose => {
+                let ckind = if f.kind == FrameKind::Choose {
+                    choose::ckind(self, f)
+                } else {
+                    0
+                };
+                kind::topic_of(f.kind, f.pc, ckind)
+            }
+            _ => Topic::Plain,
+        };
         Ok(Some(Decision {
-            seat: c.seat,
-            answerer: c.answerer,
+            seat,
+            answerer,
             kind,
-            frame: c.frame,
-            count: c.count,
+            topic,
+            frame,
+            count,
             tag,
         }))
     }

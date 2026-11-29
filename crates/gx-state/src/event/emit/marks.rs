@@ -1,4 +1,4 @@
-//! Undo marks: open, close, keep and rollback (03 "Undo marks", D6, CR 733.1).
+//! Undo marks: open, close, keep and rollback (03 "Undo marks", D6, CR 734.1).
 
 use super::*;
 
@@ -57,7 +57,7 @@ pub fn close_mark<G: EmitStore + ?Sized>(g: &mut G, h: MarkHandle) -> Result<(),
     g.regions().mb.close(h)
 }
 
-/// Pushes a keep record: final events rollback re-emits (CR 733.1). A kept
+/// Pushes a keep record: final events rollback re-emits (CR 734.1). A kept
 /// `Shuffle` must have its order staged in `payload` at its `c`, whatever its
 /// source: the order is copied into the mark buffer beside the record, since
 /// `Scratch` does not survive a decision (D2). Ok(false) with no mark open.
@@ -398,7 +398,7 @@ impl<B: MarkOps> Restore<'_, '_, '_, B> {
     }
 }
 
-/// Rolls back to mark `h` (CR 733.1; 03 "Undo marks", D6): restores every
+/// Rolls back to mark `h` (CR 734.1; 03 "Undo marks", D6): restores every
 /// store field written since the mark, newest first; sets dirty the facets it
 /// restored and bumps their generations (D11: never down; `derived` is never
 /// journalled); restores the control header and decision record from the
@@ -596,7 +596,7 @@ fn split_marks<'x, B: ?Sized>(
 /// mark's records, or a top-level one): an error at any of them rolls that
 /// mark back, so either every keep event is folded or none is (F7; 03 "Keep
 /// records"). A kept random result is re-emitted as recorded, never redrawn
-/// from the restored generator (CR 733.1).
+/// from the restored generator (CR 734.1).
 fn reemit_keeps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
@@ -672,7 +672,7 @@ pub fn commit_guard<G: EmitStore + ?Sized>(g: &mut G, guard: Guard) -> Result<()
 
 /// Undoes a batch guard: [`rollback`] to its mark, or back to its
 /// savepoint, restoring every store field written since it, the control
-/// header and decision record, and under `Full` the log (D6, CR 733.1).
+/// header and decision record, and under `Full` the log (D6, CR 734.1).
 pub fn undo_guard<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,

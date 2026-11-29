@@ -1,7 +1,7 @@
 //! Rollback to an undo mark through `emit`'s journal: byte-equal stores,
 //! forks mid-mark, capacity stalls, keep records, and seeded random sequences
 //! (docs/hld/03-events-journal.md "Undo marks", "Scenarios", "Invariants and
-//! verify"; D6, D11; CR 733.1; issues #22, #37).
+//! verify"; D6, D11; CR 734.1; issues #22, #37).
 
 gx_alloc::install!();
 
@@ -66,7 +66,7 @@ fn gens(d: &mut Dv) -> [u32; 64] {
 
 /// 03's scenario: cast, pay half the cost, find the target illegal; rollback
 /// gives a byte-equal store under `NoJournal`, and the restored facets are
-/// dirty with higher generations (CR 733.1, D6, D11).
+/// dirty with higher generations (CR 734.1, D6, D11).
 #[test]
 fn a_rolled_back_cast_leaves_a_byte_equal_store() {
     let (mut g, mut d) = game(1);
@@ -177,7 +177,7 @@ fn mark_buffer_overflow_is_a_capacity_stall() {
 }
 
 /// Keep records: a library shuffle by a mana ability is not reversed; rollback
-/// restores the bytes, then re-emits the kept events in order (CR 733.1). The
+/// restores the bytes, then re-emits the kept events in order (CR 734.1). The
 /// kept shuffle keeps its order, recorded in the mark buffer: it is not
 /// redrawn from the restored generator, which stays as it was at the mark.
 #[test]

@@ -197,6 +197,14 @@ fn any_left<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, k: u8, seat: u8) -
     (0..slots(g)).any(|i| open(g, v, at, k, seat, i))
 }
 
+/// The frame's choice byte: a [`kind`] constant, [`APNAP`] in the top bit.
+pub(crate) fn ckind<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> u8 {
+    byte(cx.g, f.at as usize + CKIND)
+}
+
 /// The `Choose` frame's handler: the next pick's decision, or the seat is
 /// done (its picks made, or no candidate left) and the next APNAP seat
 /// chooses, or every pick is delivered and the frame pops.

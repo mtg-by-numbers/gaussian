@@ -49,7 +49,7 @@ pub const fn command(n: usize) -> u8 {
 }
 /// Reserved: ante (CR 407; 01 "Reserved capacity", 15).
 pub const ANTE: u8 = 64;
-/// Reserved: cards a subgame holds aside (CR 729).
+/// Reserved: cards a subgame holds aside (CR 730).
 pub const SUBGAME_HELD: u8 = 65;
 /// Reserved: the first of the extra stacks 2 to 4 (66 to 68).
 pub const EXTRA_STACK: u8 = 66;
@@ -75,9 +75,9 @@ pub enum ZoneKind {
     Command,
     /// Reserved, CR 407.
     Ante,
-    /// Reserved, CR 729.
+    /// Reserved, CR 730.
     SubgameHeld,
-    /// Reserved per-seat block 0 (CR 717).
+    /// Reserved per-seat block 0 (CR 718).
     AttractionDeck,
     /// Reserved per-seat block 1 (CR 701.51, 701.52).
     Junkyard,
