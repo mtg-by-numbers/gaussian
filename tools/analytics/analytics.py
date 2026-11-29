@@ -160,9 +160,12 @@ def census(text, run=None):
         elif w[0] == "top" and len(out["top"]) < TOP:
             out["top"].append([w[1], int(w[2])])
     if run:
-        out["run"] = run
+        # `top` lives in census.top only (doc 19); the rest of the run is kept when it has rows
         if not out["top"]:
             out["top"] = run.get("top", [])[:TOP]
+        rest = {k: v for k, v in run.items() if k != "top"}
+        if any(rest.values()):
+            out["run"] = rest
     return out
 
 
@@ -310,6 +313,8 @@ def put(data, new, replace):
                 same = all(old.get(k) == cur.get(k) for k in ("cards", "lowered", "compiled"))
                 if cur and "run" not in cur and "run" in old and same:
                     cur["run"] = old["run"]
+                if cur and not cur.get("top") and old.get("top") and same:
+                    cur["top"] = old["top"]
                 data["rows"][i] = new
             else:
                 r["date"] = r.get("date") or new["date"]
@@ -511,7 +516,13 @@ def snapshot(args):
     if "--no-run" not in args:
         led = cargo("run", "-q", "-p", "gx-scenario", "--bin", "gx-ledger", "--", "--out", LEDGER_TSV)
         print(led.stdout.strip())
+        if led.returncode:
+            print("analytics: the ledger run failed: no row written")
+            return led.returncode
         cen = cargo("test", "-q", "-p", "gx-compile", "--test", "census", "--", "--nocapture")
+        if cen.returncode or "census: SKIP" in cen.stdout:
+            print("analytics: the census failed or skipped: no row written")
+            return cen.returncode or 1
         extra = census_run(cen.stdout)
     ledger = ledger_from_tsv(WorkTree().read(os.path.relpath(LEDGER_TSV, ROOT)))
     data = load()
