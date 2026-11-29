@@ -55,6 +55,9 @@ Both trains call `reap.sh` after each merge; run it yourself with `--sweep` to c
 ## Failure classes and remedies
 
 <!-- main-table -->
+<details>
+<summary>Full numbers: landing-train table, 13 rows</summary>
+
 | Failure | How it shows | Remedy |
 |---|---|---|
 | rebase conflict in a registration list (module list, dispatch arms, test or mutant list, appended table rows) | prep exit 3; both sides added lines | `python3 tools/orch/conflicts.py both FILE`, read the result, fix ordering or a length, `git add`, `git rebase --continue`, prep again with no message |
@@ -70,6 +73,8 @@ Both trains call `reap.sh` after each merge; run it yourself with `--sweep` to c
 | the gate rewrote tracked files | prep exit 6 (a lock file, formatted code) | review the diff, `git commit --amend --no-edit` the files, prep again |
 | format failure after a hand merge | gate fails `fmt` | `cargo fmt --all`, amend |
 | pull request DIRTY or its check red in CI only | `land.sh` exits 1 and says which | read the CI log; rebase and prep by hand, push, re-run `land.sh` |
+
+</details>
 
 After any hand resolution: build, run the branch's tests and the gate (prep does), and write a journal row naming the file and what was kept.
 

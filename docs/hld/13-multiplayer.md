@@ -1,8 +1,8 @@
 # Multiplayer and Commander (HLD to LLD)
 
-Commander in four-seat pods is the headline format, and the store is sized for up to eight seats. A player leaving the game is one frame procedure that runs CR 800.4a's four steps as one batch.
+Commander in four-seat pods is the headline format, and the store is sized for up to eight seats. A player leaving the game is one procedure in `control::leave` that runs CR 800.4a's steps as one batch, or as a few batches in a fixed order when a late departure does not fit one.
 
-<div class="stats"><div class="stat"><span class="stat-q">Seats, at most</span><span class="stat-v">8</span><span class="stat-u">one left bit each</span></div><div class="stat"><span class="stat-q">Commander bookkeeping</span><span class="stat-v">12</span><span class="stat-u">bytes in each seat record</span></div><div class="stat"><span class="stat-q">Damage matrix</span><span class="stat-v">N x 2N</span><span class="stat-u">commander damage</span></div><div class="stat"><span class="stat-q">Leaving the game</span><span class="stat-v">1</span><span class="stat-u">event batch, four steps</span></div></div>
+<div class="stats"><div class="stat"><span class="stat-q">Seats, at most</span><span class="stat-v">8</span><span class="stat-u">one left bit each</span></div><div class="stat"><span class="stat-q">Commander bookkeeping</span><span class="stat-v">12</span><span class="stat-u">bytes in each seat record</span></div><div class="stat"><span class="stat-q">Damage matrix</span><span class="stat-v">N x 2N</span><span class="stat-u">commander damage</span></div><div class="stat"><span class="stat-q">Leaving the game</span><span class="stat-v">1</span><span class="stat-u">event batch when it fits (see Split departure)</span></div></div>
 
 Commander in four-seat pods is the headline format, and the store is sized for
 it: a const seat count `N` up to 8, one `left` bit per seat, APNAP as a rotate
@@ -14,8 +14,10 @@ The commander marker is a physical field of the slot ([D20](00-decisions.md)):
 it belongs to the card, so `ZoneMove` keeps it and `Shuffle` permutes it with
 the card.
 
-A player leaving the game (CR 800.4) is one `Game` frame procedure that runs CR
-800.4a's four steps in order as one event batch ([03](03-events-journal.md));
+A player leaving the game (CR 800.4) is one procedure (`control::leave`, re-exported
+by `control::game`) that runs CR 800.4a's steps in order as one event batch
+when the rows fit, else as a short run of batches in that same order (Split
+departure below) ([03](03-events-journal.md));
 every later 800.4 rule is a `check` at the place it bites.
 
 Range of influence and team variants are deferred ([D23](00-decisions.md)): the
@@ -95,8 +97,11 @@ flowchart TB
   END -->|no| RES["resume"]
 ```
 
-The four CR 800.4a steps run in rule order inside one event batch, so
-triggers and state-based actions see the departure once. Cease and Leave are
+The CR 800.4a steps run in rule order inside one event batch when the rows fit
+(a split departure is the exception, below), so triggers and state-based
+actions see the departure once. The same batch also ends the leavers' delayed
+records (`DelayedEnd`) and the prevention shields whose source or recipient a
+leaver owns or that a leaver receives (`ShieldEnd`). Cease and Leave are
 `ZoneMove` causes ([03](03-events-journal.md)): owned objects cease to exist,
 and objects the leavers control but do not own are exiled. Leaves-the-battlefield
 triggers of objects the leavers do not own still fire; pending triggers the
@@ -113,7 +118,7 @@ remains (104.2a, 104.4a).
 | Seat count | const generic `N` (up to 8), one build per `N` used: built for 4 seats (S = 640) and 8 (S = 1,280) (`crates/gx-state/src/store.rs:693-694`); no 2-seat build; `gx-server` sessions seat four | runtime `Vec` of seats | store stays `Copy` and fixed; 4-seat Commander is the headline (CR 903.2) |
 | Seat order | turn order = seat order fixed at game start; seating chosen by the table (CR 800.5, 806.3) | engine shuffles seats | seating is outside the game's rules; a random seating is a random result carried by the replay |
 | Departed seat | seat record kept with the `left` bit; it is the player's LKI (CR 800.4i) | delete the seat | 800.4i reads the last information about a departed player; seat indexes stay stable for the blob |
-| Leaving | one `Leave` procedure in `control::game`, CR 800.4a steps in order, simultaneous leavers in one mask | per-player sequential removal | phase.rs departs simultaneous leavers together ([`eliminate_players`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/elimination.rs#L199)); sequential removal lets one leaver's exile trigger see another's objects |
+| Leaving | one `Leave` procedure in `control::leave`, CR 800.4a steps in order, simultaneous leavers in one mask | per-player sequential removal | phase.rs departs simultaneous leavers together ([`eliminate_players`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/elimination.rs#L199)); sequential removal lets one leaver's exile trigger see another's objects |
 | APNAP | `apnap(start) = seats from start in turn order, minus the left mask`, a rotate and mask, no list | a sorted list per call | 101.4, 603.3b and 802.4 call it every turn; it costs a few instructions |
 | Attack target | per attacker: a player, a planeswalker or a battle (CR 802.3), stored as a CIx-free u16 (seat or ObjRef slot) | one defending player per combat | Commander uses attack multiple players (CR 903.2, 806.2b) |
 | Commander marker | a 2-bit physical `cmdr` field in the slot (none, commander 0, commander 1), set at setup from the seat's `cmd_card[2]`; physical like card and owner, so `ZoneMove` keeps it and `Shuffle` permutes it with card, face, owner and origin as one unit ([D20](00-decisions.md)); a token or a copy never has it | a transient status bit; an ObjRef; a test of (owner, card id) | status bits reset on a zone move and an ObjRef changes on every zone change (CR 400.7); 903.3d asks about the physical card in any zone; a field travels with the card even where card ids repeat (non-singleton casual variants), which a card-id test does not |
@@ -169,11 +174,18 @@ leave(mask):
       emit ZoneMove{o, Exile, cause Leave}       # MOVE
   for p in pending where controller in mask:
       emit TriggerPut{p, cause drop}             # PENDING (800.4d)
-  if active in mask: header.flags.active_left = 1  # turn runs on, 800.4j
+  for d in delayed where controller in mask:
+      emit DelayedEnd{d}                         # delayed records end
+  for s in shields tied to mask:
+      emit ShieldEnd{s}                          # 615.1
   batch_close()
   if a pending decision's answerer is in mask:
       emit ChoiceMade{code WITHDRAWN}            # CONTROL: the frame runs again
 ```
+
+`leave` does not touch the turn: a departed active player's turn going on
+without them (800.4j) is handled by the turn and step code, not by this
+procedure.
 
 A concession can come while a decision is pending (CR 104.3a). A pending
 decision whose answerer left is withdrawn (`ChoiceMade` with code
@@ -316,10 +328,10 @@ reads for that seat only.
 
 | Case | CR | Handling |
 |---|---|---|
-| The active player leaves during their turn | 800.4j | turn continues with `active_left`; priority starts at the next seat in turn order |
+| The active player leaves during their turn | 800.4j | turn continues without them; priority starts at the next seat in turn order (turn and step code, not `leave`) |
 | Combat damage assigned to a departed player | 800.4e | not assigned; the attacking creatures stay attacking |
-| A departed player would pay a cost | 800.4f | not paid |
-| A departed player would choose for an object | 800.4g | the object's controller chooses another player |
+| A departed player would pay a cost | 800.4f | not built: no payer check for a departed seat is in the code |
+| A departed player would choose for an object | 800.4g | not built: a choice posed to a departed seat is withdrawn or skipped, never passed to the object's controller |
 | A rule asks a departed player to choose | 800.4h | the next seat in turn order chooses |
 | A commander merged or melded | 903.3b, 903.3c, 903.9c | each component in the pile keeps its own `cmdr` marker; the return moves every component |
 | Two commanders (partner) | 903.3, 903.8 | two commander indexes per seat; tax and damage per commander |

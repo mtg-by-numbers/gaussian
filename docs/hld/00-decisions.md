@@ -28,6 +28,9 @@ flowchart LR
 ```
 
 <!-- main-table -->
+<details>
+<summary>Full numbers: decisions, 24 rows</summary>
+
 | # | Decision | Settles | Owner doc |
 |---|---|---|---|
 | D1 | The store holds canonical rules state only: what the blob exports, the hash covers and undo restores. `derived` holds every view, cache, dirty bit and generation. Canonical state now held in views moves to the store: delayed triggers, prevention shields, and per-trigger bookkeeping such as `last_turn` and `on_stack`. | store vs derived | [01](01-store-identity-zones.md) |
@@ -54,4 +57,6 @@ flowchart LR
 | D22 | Cross-engine replay between L0 sync points uses an engine-neutral **intent** schema (for example: cast card X with these modes, targets and payment; declare this attacker map). Each `gx-oracle` adapter translates intents into its engine's own decisions, because engines split choices differently. | blob replays between sync points | [12](12-state-blob.md) |
 | D23 | **Everything in** (operator, 11-28): every CR rule and every card in every format (Commander, Legacy, Vintage, Pauper, Modern, Pioneer, Standard, casual variants) gets in eventually; nothing is out of scope forever. The mechanism `out-of-scope` is replaced by `deferred`, and every deferred rule has a landing plan in [15](15-everything-in.md): the event kinds, facets, zones, frames, IR and program tables it needs, all taken from reserved capacity, so landing it is additive and changes no existing record format. No later fix may need a special case. | Un-set, hidden agenda, variants | [15](15-everything-in.md) |
 | D24 | Capacity headroom for D23: event kinds are a u8 and kind masks are u128, with at most 96 ordinary kinds used and 32 reserved; zone numbers are reserved for ante, the attraction deck and junkyard, the scheme deck and the planar deck; the seat record reserves a team field and hand and life modifiers; a sticker pool is reserved in the store. Each reservation is listed in 15 with the rule that will use it. | 63 of 64 kinds used | [03](03-events-journal.md), [01](01-store-identity-zones.md), [15](15-everything-in.md) |
+
+</details>
 

@@ -227,6 +227,9 @@ size from this table, and gx-core's frame test checks every row at four and
 eight seats.
 
 <!-- main-table -->
+<details>
+<summary>Full numbers: frame sizes, 16 rows</summary>
+
 | Frame | Payload | Bytes, 4 seats | Bytes, 8 seats | Poses decisions | Layout owner |
 |---|---|---:|---:|---|---|
 | `Game` | starting seat, mulligan round, kept-seat mask and mulligan cursor, loop ring | 80 | 80 | mulligans | 04 |
@@ -245,6 +248,8 @@ eight seats.
 | `CombatDamage` | step (first strike or regular), batch id, assignment cursor, damage left | 24 | 24 | no (pushes `Choose`) | [10](10-combat.md); `10-frame-damage.toml` |
 | `Subgame` | seed, seats, depth, carry, winners, held count (reserved, CR 730) | 24 | 24 | no | [15](15-everything-in.md) |
 | `Melee` | reserved for Grand Melee (CR 807); the header only until its group lands | 8 | 8 | no | [15](15-everything-in.md); no layout TOML, size from this row |
+
+</details>
 
 The 04-owned payloads:
 

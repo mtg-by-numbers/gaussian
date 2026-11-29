@@ -7,6 +7,9 @@ card counts measure reach, not the goal. The first slice is built: the tool
 [`analytics.json`](spec/analytics.json) and the page [analytics](../analytics.md).
 
 <!-- main-table -->
+<details>
+<summary>Full numbers: measures, 6 rows</summary>
+
 | Measure | The question it answers |
 |---|---|
 | CR ledger | How much of the CR does gaussian provably follow, and in which sections is it moving? |
@@ -15,6 +18,8 @@ card counts measure reach, not the goal. The first slice is built: the tool
 | Bench rows | Did a merge make a decision, a fork or a search probe cost more instructions? |
 | Review findings | How many blockers are filed, and how many are still open? |
 | Merges per day | How fast does work land on main? |
+
+</details>
 
 ## Rules designed here
 

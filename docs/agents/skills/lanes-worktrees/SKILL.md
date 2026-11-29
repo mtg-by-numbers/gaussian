@@ -21,6 +21,9 @@ flowchart LR
 A lane is a row in the backlog's lane table: a name, its items in order, and the files it owns.
 
 <!-- main-table -->
+<details>
+<summary>Full numbers: lanes-worktrees table, 6 rows</summary>
+
 | Rule | Why |
 |---|---|
 | no two lanes own the same file | conflicts are what cost landing time; disjoint files land in any order |
@@ -29,6 +32,8 @@ A lane is a row in the backlog's lane table: a name, its items in order, and the
 | a central list every branch edits is a defect: split it per family | one fixed structural change saves a hand merge on every later landing |
 | a pinned number every branch must re-pin is a defect: turn it into a floor or a check that needs no shared number | concurrent branches stop conflicting on it |
 | view and control internals belong to one lane at a time | a hand merge there is a correctness risk no tool can judge |
+
+</details>
 
 ## Check two briefs do not collide
 

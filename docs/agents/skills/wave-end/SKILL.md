@@ -22,6 +22,9 @@ flowchart LR
 ## The steps
 
 <!-- main-table -->
+<details>
+<summary>Full numbers: wave-end table, 6 rows</summary>
+
 | Step | Contract |
 |---|---|
 | 1 external review | a reviewer from a different lineage than the workers reads main at a fixed commit, read-only. Input: a detached worktree at that commit with public files only (no orchestrator directory). Output: one Markdown table (id, severity, file:line, finding, evidence, suggested fix) and a verdict. It may not edit, run version control, or see private notes. Carries the cost clause. |
@@ -30,6 +33,8 @@ flowchart LR
 | 4 protected list | every protected-path change merged this wave, split into the pre-approved additive class and the rest ([invariants](../invariants/SKILL.md)); send the list to the owner, one question for anything outside the class |
 | 5 publish | the review and the audit go under `docs/reports/` by the file-drop rule in `docs/reports/README.md` (neutral names, no reviewer identity); the next [publish round](../publish-round/SKILL.md) updates the roadmap |
 | 6 record | a journal row per routing decision; the state file's "Next work" lists the fix briefs in order |
+
+</details>
 
 Review often: also at each wave's start for the pull requests that opened it, and whenever the owner asks. A blocker stops new work that builds on the interface it names until its fix lands.
 

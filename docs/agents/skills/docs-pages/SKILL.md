@@ -20,6 +20,9 @@ flowchart LR
 ## Checklist
 
 <!-- main-table -->
+<details>
+<summary>Full numbers: docs-pages table, 6 rows</summary>
+
 | Rule | How |
 |---|---|
 | a picture leads | a chart, a diagram or a few headline numbers within the first screen; the opening says what the page is for in at most three sentences |
@@ -28,6 +31,8 @@ flowchart LR
 | comparisons are charts | `xychart-beta`, or a table when the values are of different kinds; never a comparison in prose |
 | numbers name their source | optimised release build, the commit, the command; generated pages change only through their generator |
 | words | glossary terms only; rule ids, never rule or card text; nothing outside the engine suite |
+
+</details>
 
 ## Commands
 
