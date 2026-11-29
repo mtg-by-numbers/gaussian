@@ -75,7 +75,14 @@ pub fn autopay_on<G: EmitStore + ?Sized>(g: &mut G) -> bool {
 /// when `ab` is not mechanical (see the module doc, rule 1).
 pub fn mechanical(ab: &Ability<'_>) -> u8 {
     use gx_prog::op::{Instr, Opcode};
-    if !ab.mana || !ab.tap || ab.cost != [0; 8] || !ab.effect.targets.is_empty() {
+    // Rule 1: `{T}` and no other cost, so no life, sacrifice or discard
+    // part (REVIEW-main-f7b03ba F6).
+    if !ab.mana
+        || !ab.tap
+        || ab.cost != [0; 8]
+        || !ab.costs.is_empty()
+        || !ab.effect.targets.is_empty()
+    {
         return 0;
     }
     let mut types = 0u8;
@@ -114,7 +121,7 @@ fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         let (mut all, mut first) = (0u8, None);
         for i in 0..MAX_ABILITIES {
-            let Some(ab) = act_::ability_of(cx.g, prog, slot, i) else {
+            let Some(ab) = act_::ability_of(cx.g, &*cx.d, prog, slot, i) else {
                 break;
             };
             let m = mechanical(&ab);
@@ -153,14 +160,14 @@ fn short_colour(cells: &[u32; unit::CELLS], pips: &Pips) -> Option<u8> {
 }
 
 /// Adds what ability `i` of the permanent in `slot` makes to `cells`.
-fn add_yield<G: EmitStore>(
-    g: &mut G,
+fn add_yield<G: EmitStore, D: gx_view::derive::Buffer + ?Sized>(
+    (g, d): (&mut G, &D),
     prog: &dyn gx_view::derive::Program,
     slot: u16,
     i: u8,
     cells: &mut [u32; unit::CELLS],
 ) {
-    if let Some(ab) = act_::ability_of(g, prog, slot, i) {
+    if let Some(ab) = act_::ability_of(g, d, prog, slot, i) {
         for &op in ab.effect.ops {
             if let Some(w) = act_::yield_of(op, ab.effect.consts) {
                 mana::merge(cells, w);
@@ -196,7 +203,7 @@ pub fn next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if low.is_none_or(|(s, _)| slot < s) {
             low = Some((slot, i));
         }
-        add_yield(cx.g, prog, slot, i, &mut cells);
+        add_yield((cx.g, &*cx.d), prog, slot, i, &mut cells);
         if mana::plan(&cells, pips, 0).is_some() {
             return low.map_or(Auto::Ask, |(s, i)| Auto::Activate(s, i));
         }

@@ -132,9 +132,11 @@ pub fn seat_range_facets(off: usize, len: usize) -> FacetSet {
 /// Facets owning any byte of header bytes `off..off + len` (01-header.toml,
 /// 13-seat-header.toml): every byte up to the reserve, so a restored header
 /// byte always sets its facet dirty. Byte 5 is `winners` and bit 1 of byte 7
-/// `game_over` (GAME, CR 104.2); byte 6 is `format`, `GameSetup`'s (GAME).
+/// `game_over` (GAME, CR 104.2); byte 6 is `format`, `GameSetup`'s (GAME);
+/// bytes 56 and 57 are `slot_high`, written only by the allocating move
+/// (ZONE; 01 "Slot high-water mark", REVIEW-main-f7b03ba F8).
 pub fn header_range_facets(off: usize, len: usize) -> FacetSet {
-    const R: [(usize, usize, FacetSet); 14] = [
+    const R: [(usize, usize, FacetSet); 15] = [
         (0, 4, facet::TURN | facet::CONTROL),
         (4, 5, facet::SEAT_STATUS),
         (5, 6, facet::GAME),
@@ -149,11 +151,29 @@ pub fn header_range_facets(off: usize, len: usize) -> FacetSet {
         (50, 51, facet::TURN),
         (51, 52, facet::NEST),
         (52, 56, facet::MARKERS),
+        (56, 58, facet::ZONE),
     ];
+    // The ranges tile the header from byte 0 to the reserve, in order, so
+    // no restorable byte is left without a facet (01 "store header").
+    const _: () = assert!(tiles(&R, super::emit::header_at::END));
     let end = off + len;
     R.iter()
         .filter(|(s, e, _)| *s < end && off < *e)
         .fold(0, |f, (_, _, x)| f | x)
+}
+
+/// Whether `r` covers bytes `0..end` in order, each range non-empty and
+/// owned by some facet (a compile-time check of [`header_range_facets`]).
+const fn tiles(mut r: &[(usize, usize, FacetSet)], end: usize) -> bool {
+    let mut at = 0;
+    while let [(s, e, f), rest @ ..] = r {
+        if *s != at || *e <= at || *f == 0 {
+            return false;
+        }
+        at = *e;
+        r = rest;
+    }
+    at == end
 }
 
 /// Facets whose fields differ between two slot records. Writing a free slot
@@ -284,6 +304,12 @@ pub fn header_facets(a: &Header, b: &Header) -> FacetSet {
     if a.spells_prev_active != b.spells_prev_active || a.spells_prev_max != b.spells_prev_max {
         f |= facet::TALLY;
     }
+    f | header_tail_facets(a, b)
+}
+
+/// [`header_facets`] from byte 48 on: day and night to the reserve.
+fn header_tail_facets(a: &Header, b: &Header) -> FacetSet {
+    let mut f = 0;
     if a.day_night != b.day_night {
         f |= facet::DESIGNATION;
     }
@@ -299,6 +325,11 @@ pub fn header_facets(a: &Header, b: &Header) -> FacetSet {
     let (ma, mb, da, db) = (a.markers, b.markers, a.marker_drop, b.marker_drop);
     if ma != mb || da != db {
         f |= facet::MARKERS;
+    }
+    // `slot_high` (01 "Slot high-water mark"): the allocating move's.
+    let (ha, hb) = (a.slot_high, b.slot_high);
+    if ha != hb {
+        f |= facet::ZONE;
     }
     let (ra, rb) = (a.reserve, b.reserve);
     if ra != rb {

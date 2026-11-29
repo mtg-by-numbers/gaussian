@@ -1,0 +1,52 @@
+# A transformed permanent has its back face's abilities, not its front
+# face's (CR 712.6d): the back face's activated ability is the one offered
+# and the one that resolves, and its triggered ability triggers.
+scenario a-transformed-permanent-has-its-back-abilities
+cites 712.6d
+source cr-rule 712.6d
+seats 2
+format duel
+tag faces activate triggers
+def "Dusk Herald" creature 1/1 back "Night Herald" layout transforming activated {T} "GAIN_LIFE ctx.controller, #1; RET"
+def "Night Herald" creature 3/3 activated {T} "GAIN_LIFE ctx.controller, #2; RET" triggered end "GAIN_LIFE ctx.controller, #5; RET"
+def "Moon Rite" sorcery cost {G} target creature does "SET_FACE r0, #1, #0; RET"
+
+[setup]
+card p1 battlefield "Dusk Herald" as @h
+card p1 hand "Moon Rite" as @rite
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite target @h
+p1 pass
+p2 pass
+
+[expect]
+power @h 3
+offered activate @h
+
+[actions]
+p1 activate @h
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+tapped @h
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+decision p1 priority end
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 27

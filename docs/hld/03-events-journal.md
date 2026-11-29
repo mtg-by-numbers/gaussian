@@ -223,8 +223,8 @@ effect, type loss (the combat check), phasing and regeneration.
 | 8 | status | `Untap` | a obj | `TAPPED` | untap (701.26) |
 | 9 | status | `PhaseOut` | a obj | `PHASING` | phasing (702.26) |
 | 10 | status | `PhaseIn` | a obj | `PHASING` | phasing (702.26) |
-| 11 | status | `TurnFaceUp` | a obj | `FACE_DOWN`, `CHARS_BASE`, `KNOWN` | turn face up (701.40, 702.37) |
-| 12 | status | `TurnFaceDown` | a obj, cause manifest or cloak | `FACE_DOWN`, `CHARS_BASE`, `KNOWN` | manifest (701.40), cloak (701.58) |
+| 11 | status | `TurnFaceUp` | a obj | `FACE_DOWN`, `CHARS_BASE`, `KNOWN`, `TIMESTAMP` | turn face up (701.40, 702.37) |
+| 12 | status | `TurnFaceDown` | a obj, cause manifest or cloak | `FACE_DOWN`, `CHARS_BASE`, `KNOWN`, `TIMESTAMP` | manifest (701.40), cloak (701.58) |
 | 13 | status | `SetFace` | a obj, c face index, cause face-change code: transform, convert, flip, meld, merge, unlock, day and night | `CHARS_BASE`, `TIMESTAMP`, `PILE`, `DESIGNATION` | transform (701.27), convert (701.28), flip (709), meld (701.42), merge (731), unlock (709.5); `Transform`, `Convert`, `Flip`, `Merge`, `DayNight` |
 | 14 | status | `Attach` | a obj, b host | `ATTACH`, `TIMESTAMP` | attach (701.3) |
 | 15 | status | `Unattach` | a obj | `ATTACH` | unattach (701.3) |

@@ -81,7 +81,7 @@ impl Exec<'_> {
             return Ok(());
         };
         let prog = self.work.derive.prog;
-        if !gx_view::sba_cand::attach::host_fits(prog, xs.card, xs.face, &e, &he) {
+        if !gx_view::sba_cand::attach::host_fits(prog, &e, &he) {
             return Ok(());
         }
         let ev = Event::new(K::Attach, 0)

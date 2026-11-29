@@ -297,7 +297,10 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
         On::Attacks => (EventKind::DeclareAttacker, 0),
         On::Blocks => (EventKind::DeclareBlocker, 0),
         On::Tapped => (EventKind::Tap, 0),
-        On::Cast => (EventKind::PushSpell, 0),
+        // 601.2i: a spell becomes cast at `CastCommitted`, once its
+        // targets, X and costs exist; a rolled-back proposal or a copy put
+        // on the stack (707.10) emits none (REVIEW-main F2).
+        On::Cast => (EventKind::CastCommitted, 0),
         On::Draw => (EventKind::Draw, 0),
         On::GainLife => (EventKind::GainLife, 0),
         On::LoseLife => (EventKind::LoseLife, 0),
@@ -320,11 +323,11 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     (e, zone_classes(t.on))
 }
 
-/// Whether card `card` has a triggered ability: a stub's, or a program
-/// row's when the program has any ([`Program::has_triggers`], a flag, so a
-/// program with none pays one call and no row lookup).
-fn has_defs(prog: &dyn Program, card: u16) -> bool {
-    !stub::defs(card).is_empty() || (prog.has_triggers() && prog.trigger(card, 0, 0).is_some())
+/// Whether face `face` of card `card` has a triggered ability: a stub's, or
+/// a program row's when the program has any ([`Program::has_triggers`], a
+/// flag, so a program with none pays one call and no row lookup).
+fn has_defs(prog: &dyn Program, (card, face): (u16, u8)) -> bool {
+    !stub::defs(card).is_empty() || (prog.has_triggers() && prog.trigger(card, face, 0).is_some())
 }
 
 /// Byte offsets of the parts of a region of E = S/2 entries (08 "Data";
@@ -630,14 +633,16 @@ pub const fn zq_of_row(row: u8) -> u16 {
 
 /// Whether slot `si` is a source a rebuild would list: on the battlefield,
 /// not phased out or face down, not stripped of its abilities (layer 6),
-/// with at least one triggered ability.
-fn lists(facts: &Facts<'_>, prog: &dyn Program, chars: &[u8], si: usize) -> bool {
+/// with at least one triggered ability on the face
+/// [`crate::chars::ability_face`] names (`copies`: a copy effect exists).
+fn lists(facts: &Facts<'_>, prog: &dyn Program, (chars, copies): (&[u8], bool), si: usize) -> bool {
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
     facts.slots.get(si).is_some_and(|slot| {
         slot.zone == zone::battlefield(facts.n)
             && slot.status & hidden == 0
             && crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
-            && has_defs(prog, slot.card)
+            && crate::chars::ability_face(copies, slot, chars, si)
+                .is_some_and(|f| has_defs(prog, f))
     })
 }
 
@@ -653,8 +658,9 @@ fn quiet(r: &Refresh<'_, '_, '_>, lay: Layout) -> bool {
         return false;
     }
     let (buf, ch, f, p) = (&*r.parts.trig_index, &*r.parts.chars, r.facts, r.prog);
+    let copies = crate::chars::copies(r.parts.ce_orders);
     !derive::any_owed(dr, SLOT_INPUTS, OWED, |si| {
-        u16_at(buf, lay.by_object() + 2 * si) != NIL || lists(f, p, ch, si)
+        u16_at(buf, lay.by_object() + 2 * si) != NIL || lists(f, p, (ch, copies), si)
     })
 }
 
@@ -698,6 +704,7 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError>
     };
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
     let ch = &*r.parts.chars;
+    let copies = crate::chars::copies(r.parts.ce_orders);
     for (si, slot) in facts.slots.iter().take(facts.slot_high).enumerate() {
         // An object that lost all its abilities in layer 6 has no triggered
         // ability (CR 613.1f, 603.2; F10), as in `repl_index`.
@@ -707,17 +714,21 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError>
         if crate::chars::flags_at(ch, si) & crate::chars::ch_flag::LOST_ALL != 0 {
             continue;
         }
+        // The face whose abilities it has: a copy's copiable values (CR
+        // 707.2, 613.2a), a transformed permanent's back (712.6d).
+        let Some((card, face)) = crate::chars::ability_face(copies, slot, ch, si) else {
+            continue;
+        };
         let src = ObjRef {
             slot: si as u16,
             incarnation: slot.incarnation,
         }
         .to_u32();
-        for (k, def) in stub::defs(slot.card).iter().enumerate() {
+        for (k, def) in stub::defs(card).iter().enumerate() {
             b.add(&entry_of(def, src, k as u16), def.zq, Some(si))?;
         }
         if prog.has_triggers() {
-            // Face 0: faces of several-faced cards are 11's (`chars` face).
-            for t in (0..MAX_TRIGGERS).map_while(|k| prog.trigger(slot.card, 0, k)) {
+            for t in (0..MAX_TRIGGERS).map_while(|k| prog.trigger(card, face, k)) {
                 let (e, zq) = program_entry(&t, src);
                 b.add(&e, zq, Some(si))?;
             }

@@ -33,8 +33,8 @@ fn game_over_and_winners_are_the_game_facet() {
 }
 
 /// Byte ranges agree with the field compare, and cover the header up to its
-/// 8-byte reserve (bytes 48 to 55: day and night, options, planar
-/// controller, nest depth, markers).
+/// 6-byte reserve (bytes 48 to 57: day and night, options, planar
+/// controller, nest depth, markers, the slot high-water mark).
 #[test]
 fn every_mutable_header_byte_has_its_facet() {
     assert_eq!(header_range_facets(5, 1), facet::GAME);
@@ -45,12 +45,28 @@ fn every_mutable_header_byte_has_its_facet() {
     assert_eq!(header_range_facets(50, 1), facet::TURN);
     assert_eq!(header_range_facets(51, 1), facet::NEST);
     assert_eq!(header_range_facets(52, 4), facet::MARKERS);
-    for off in 0..56 {
+    for off in 0..58 {
         assert_ne!(header_range_facets(off, 1), 0, "header byte {off}");
     }
     assert_eq!(
-        header_range_facets(56, 8),
+        header_range_facets(58, 6),
         0,
         "the reserve is never written"
     );
+}
+
+/// REVIEW-main-f7b03ba F8: the slot high-water mark (bytes 56 and 57, 01
+/// "Slot high-water mark") is the allocating move's, `ZONE`: a restored
+/// mark and a changed one both name the facet, so `verify` sees a write
+/// no event declared and rollback dirties what reads it.
+#[test]
+fn the_slot_high_water_mark_is_the_zone_facet() {
+    let armed = gx_alloc::check::arm();
+    assert_eq!(header_range_facets(56, 2), facet::ZONE);
+    assert_eq!(header_range_facets(57, 1), facet::ZONE);
+    let a = n4::Store::EMPTY.header();
+    let mut b = a;
+    b.slot_high = 12;
+    assert_eq!(header_facets(&a, &b), facet::ZONE);
+    assert_eq!(armed.disarm(), 0);
 }

@@ -5,6 +5,12 @@
 //! Cost: layer 0 reads the slot's status word it already loaded (one bit
 //! test for 1b) and writes four bytes; a game with no copy effect runs no
 //! 1a entry (they sort first, so the walk reads one entry and stops).
+//!
+//! [`ability_face`] names the face whose activated and triggered abilities
+//! an object has (REVIEW-main-f7b03ba F4). Cost: in a game with no copy
+//! effect (`ce`'s header bit, kept by its build: [`copies`]) it reads only
+//! the slot record the caller already holds; with one, one 4-byte `chars`
+//! read per asked slot.
 
 use super::{ChEntry, colour_byte, field, set_field, sig, sig_of};
 use crate::ce::part::{Face, Program, copy_val};
@@ -29,7 +35,7 @@ pub(super) fn layer0(prog: &dyn Program, slot: &Slot) -> (Face, u32) {
 }
 
 /// The face a copy value names: a face row, or a face-down profile.
-pub(super) fn face_of(prog: &dyn Program, v: u32) -> Face {
+pub fn face_of(prog: &dyn Program, v: u32) -> Face {
     let face = copy_val::face(v);
     if face & copy_val::PROFILE != 0 {
         prog.face_down(face & !copy_val::PROFILE)
@@ -65,4 +71,33 @@ pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, v: u32) {
     x.toughness = f.toughness;
     x.mana_value = f.mana_value;
     x.copy = v;
+}
+
+/// Whether some `ce` entry is a layer-1a copy effect (CR 613.2a): the
+/// header bit `ce`'s build writes, so a game with none reads one u16.
+pub fn copies(ce_orders: &[u8]) -> bool {
+    let at = crate::ce::head::SPECIAL;
+    ce_orders
+        .get(at..at + 2)
+        .and_then(|b| <[u8; 2]>::try_from(b).ok())
+        .is_some_and(|b| u16::from_le_bytes(b) & 4 != 0)
+}
+
+/// The card and face whose activated and triggered abilities the object in
+/// slot `si` has: none face down (CR 708.2a); the copiable values `chars`
+/// computed, when a copy effect exists (`copies`, CR 707.2, 613.2a; a
+/// face-down copy keeps its profile, 708.10); else the slot's own card and
+/// up face, a transformed or flipped one's included (712.6d, 710.1a).
+/// `chars` is `derived`'s current `chars` region.
+pub fn ability_face(copies: bool, slot: &Slot, chars: &[u8], si: usize) -> Option<(u16, u8)> {
+    if !copies {
+        return (slot.status & status::FACE_DOWN == 0).then_some((slot.card, slot.face));
+    }
+    let at = ChEntry::SIZE * si + core::mem::offset_of!(ChEntry, copy);
+    let v = chars
+        .get(at..at + 4)
+        .and_then(|b| <[u8; 4]>::try_from(b).ok())
+        .map_or(0, u32::from_le_bytes);
+    let face = copy_val::face(v);
+    (face & copy_val::PROFILE == 0).then_some((copy_val::card(v), face))
 }

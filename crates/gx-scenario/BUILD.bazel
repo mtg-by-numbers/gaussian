@@ -45,6 +45,17 @@ rust_test(
     ],
 )
 
+# The trigger and face scenarios and their mutations (REVIEW-main-f7b03ba F2, F4).
+rust_test(
+    name = "trig_faces",
+    srcs = ["corpus/trig_faces.rs"],
+    data = LEDGER_DATA,
+    deps = [
+        ":gx_scenario",
+        "//crates/gx-alloc:gx_alloc",
+    ],
+)
+
 # One rust_test per tests/*.rs (tools/build/tests.bzl).
 gx_tests(
     lib = ":gx_scenario",
