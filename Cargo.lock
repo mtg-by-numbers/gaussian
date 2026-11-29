@@ -99,7 +99,7 @@ name = "gx-log"
 version = "0.0.0"
 dependencies = [
  "gx-alloc",
- "gx-core",
+ "gx-state",
 ]
 
 [[package]]
