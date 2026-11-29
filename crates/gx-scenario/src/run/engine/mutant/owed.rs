@@ -56,7 +56,11 @@ family! {
     EvasionIgnored,
     /// A spell with no effect (no routine, or one of `RET` alone) never
     /// leaves the stack as it resolves: a permanent spell does not enter the
-    /// battlefield (CR 608.3a).
+    /// battlefield (CR 608.3a). Its scenario,
+    /// `608/a-creature-spell-with-no-effect-enters.scn`, covers a routine of
+    /// `RET` alone (a `def` with a `cost` always compiles one); the
+    /// routine-less stub (`compiled = false`) is covered by
+    /// `crates/gx-core/tests/cast_resolve.rs` (REVIEW-329 F7).
     StubSpellStays,
 }
 

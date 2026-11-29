@@ -8,9 +8,10 @@ use crate::dsl::{Scope, StaticWords, SubOp};
 use gx_prog::filter::Subtypes;
 use gx_view::ce::part::{self, Op, Part, Rel, Static, layer};
 
-/// Routine ids of static abilities: `STATIC_ROUTINES + row * 8 + i`, above
-/// every triggered ability's; `control-enchanted`'s is `i` 0.
-pub(super) const STATIC_ROUTINES: u16 = 0x700;
+/// Routine ids of static abilities: `STATIC_ROUTINES + row * 8 + i`, one
+/// band above every triggered ability's and below `ABILITY_RECORD`
+/// (0x8000); `control-enchanted`'s is `i` 0.
+pub(super) const STATIC_ROUTINES: u16 = 0x5000;
 
 /// A def's face subtypes, as the mutation reads them.
 pub(super) fn face_subtypes(d: &StaticWords, ids: &mut Ids, m: Mutation) -> Subtypes {
@@ -45,6 +46,9 @@ fn scope_filter(s: Scope, m: Mutation) -> part::Filter {
     }
 }
 
+/// A row's statics and their parts by routine.
+type Statics = (Vec<Static>, Vec<(u16, Part)>);
+
 /// A def's `static` words as statics of row `row`, with their parts by
 /// routine: layer 4 for subtypes (none under `SubtypeEffectsDropped`),
 /// 7c for `pump` and 6 for `grant` (none under `StaticPumpIgnored`).
@@ -54,7 +58,7 @@ pub(super) fn statics(
     first: usize,
     ids: &mut Ids,
     m: Mutation,
-) -> (Vec<Static>, Vec<(u16, Part)>) {
+) -> Result<Statics, String> {
     let mut st = Vec::new();
     let mut parts = Vec::new();
     for (i, s) in d.list.iter().enumerate() {
@@ -64,7 +68,13 @@ pub(super) fn statics(
         {
             continue;
         }
-        let routine = STATIC_ROUTINES + u16::try_from(row * 8 + first + i).unwrap_or(0xff);
+        // At most eight statics a row, so no routine reaches the next row's.
+        let k = first + i;
+        let routine = u16::try_from(row * 8 + k)
+            .ok()
+            .filter(|_| k < 8)
+            .and_then(|r| STATIC_ROUTINES.checked_add(r))
+            .ok_or_else(|| format!("at most 8 static abilities, not {}", k + 1))?;
         let (layer, op, arg, p, t) = match s.op {
             SubOp::Add => (layer::L4, Op::AddSubtypes, u64::from(ids.id(&s.name)), 0, 0),
             SubOp::Remove => (
@@ -97,5 +107,5 @@ pub(super) fn statics(
             },
         ));
     }
-    (st, parts)
+    Ok((st, parts))
 }

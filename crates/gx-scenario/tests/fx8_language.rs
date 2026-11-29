@@ -1,0 +1,206 @@
+//! The scenario language after REVIEW-328 (F1, F4 to F8, F10 to F12, F19,
+//! F20): what the card table refuses, what it compiles, and the mutant that
+//! breaks CR 115.5 (docs/hld/16-scenarios.md, "Card table", "Failure modes").
+
+gx_alloc::install!();
+
+use gx_scenario::dsl;
+use gx_scenario::ledger::Pin;
+use gx_scenario::run::engine::{Mutation, ScenarioProgram};
+use gx_scenario::run::{self, CoreEngine, Outcome};
+
+const SETUP: &str = "card p1 library \"Filler Card\" x 5\ncard p2 library \"Filler Card\" x 5\n";
+
+/// A two-seat scenario citing `cite`, with `defs`, `setup` and `body`.
+fn text(cite: &str, defs: &str, setup: &str, body: &str) -> String {
+    format!(
+        "scenario t\ncites {cite}\nsource cr-rule {cite}\nseats 2\nformat duel\n{defs}\n\
+         [setup]\n{setup}{SETUP}turn p1 main1\npriority p1\n{body}"
+    )
+}
+
+fn go(cite: &str, defs: &str, setup: &str, body: &str, m: Mutation) -> Outcome {
+    let t = text(cite, defs, setup, body);
+    let sc = dsl::parse(&t).unwrap_or_else(|p| panic!("parse: {p:?}"));
+    run::run(
+        &sc,
+        &Pin::parse(&format!("{cite}\n")),
+        &mut CoreEngine::mutant(m),
+    )
+}
+
+/// The parse error of a scenario with these `def` lines.
+fn refused(defs: &str) -> String {
+    match dsl::parse(&text("115.1c", defs, "", "")) {
+        Ok(_) => panic!("{defs}: parsed"),
+        Err(p) => p.msg,
+    }
+}
+
+const WARD: &str = "def \"Hush Ward\" instant cost {U} target spell does \"EXILE r0; RET\"\n\
+     def \"Spark Jab\" instant cost {R} target player does \"LOSE_LIFE r0, #3; RET\"";
+
+const WARD_BODY: &str = "[expect]\nnot-castable @ward\n[actions]\np1 pass\np2 cast @jab target p1\np2 pass\n\
+     [expect]\ncastable @ward\n[actions]\np1 cast @ward target @jab\np1 pass\np2 pass\n\
+     [expect]\nzone @jab exile\nlife p1 20\n";
+
+/// F1 (CR 115.5): an instant that targets a spell is not castable alone,
+/// and is with another spell on the stack; under `SpellTargetsItself` the
+/// first check fails.
+#[test]
+fn a_spell_is_not_its_own_target() {
+    let setup = "card p1 hand \"Hush Ward\" as @ward\ncard p2 hand \"Spark Jab\" as @jab\n\
+                 mana p1 {U}\nmana p2 {R}\n";
+    assert_eq!(
+        go("115.5", WARD, setup, WARD_BODY, Mutation::None),
+        Outcome::Pass
+    );
+    let o = go(
+        "115.5",
+        WARD,
+        setup,
+        WARD_BODY,
+        Mutation::SpellTargetsItself,
+    );
+    let Outcome::Fail(ps) = o else {
+        panic!("{o:?}")
+    };
+    assert!(ps.iter().any(|p| p.msg.contains("castable")), "{ps:?}");
+}
+
+/// F4: a cost part chooses 1 to 15 objects, and an ability has at most 15
+/// cost parts (the Activate frame's 4-bit counts).
+#[test]
+fn cost_counts_fit_the_engine() {
+    let base = "def \"Pit Idol\" artifact activated {1} \"RET\"";
+    let m = refused(&format!("{base} cost sacrifice 16 \"creature\""));
+    assert!(m.contains("1 to 15"), "{m}");
+    let m = refused(&format!("{base} cost discard 0"));
+    assert!(m.contains("1 to 15"), "{m}");
+    let legs = " cost pay life 1".repeat(16);
+    let m = refused(&format!("{base}{legs}"));
+    assert!(m.contains("at most 15 cost parts"), "{m}");
+    let legs = " cost pay life 1".repeat(15);
+    assert!(dsl::parse(&text("115.1c", &format!("{base}{legs}"), "", "")).is_ok());
+}
+
+/// F5: a filter refuses more residual atoms than it holds (one kept free
+/// on an ability's target) and a second context patch word.
+#[test]
+fn filters_refuse_what_they_cannot_hold() {
+    let four = "where power<=3 where subtype Elf where subtype Elk where not-subtype Orc";
+    let spell = format!("def \"Bog Snare\" instant cost {{B}} target creature {four}");
+    assert!(dsl::parse(&text("115.1c", &spell, "", "")).is_ok());
+    let m = refused(&format!("{spell} where another"));
+    assert!(m.contains("holds 4"), "{m}");
+    let ability =
+        format!("def \"Spark Adept\" creature 1/1 activated {{1}} \"RET\" target creature {four}");
+    let m = refused(&ability);
+    assert!(m.contains("holds 3"), "{m}");
+    let m = refused(
+        "def \"Bog Snare\" instant cost {B} target creature where you-control where you-own",
+    );
+    assert!(m.contains("one of you-control"), "{m}");
+    let m = refused(
+        "def \"Dust Gale\" sorcery cost {1} does \"RET\" filter \"creature you-control opponent-controls\"",
+    );
+    assert!(m.contains("one of you-control"), "{m}");
+}
+
+/// F12: each pool filter takes `MAX_WORDS` words, so the second filter is
+/// `#45` and `FilterResidualIgnored`, which shortens the first, leaves it
+/// where it was.
+#[test]
+fn pool_filters_keep_their_offsets() {
+    let defs = "def \"Dust Gale\" sorcery cost {1} does \"BATCH_OPEN; FOR_EACH_OBJ r0, #45, #4; DESTROY r0; NEXT #1; BATCH_CLOSE; RET\" filter \"creature power<=1\" filter \"creature opponent-controls\"\n\
+                def \"Field Hound\" creature 2/2";
+    let setup = "card p1 hand \"Dust Gale\" as @gale\ncard p1 battlefield \"Field Hound\" as @mine\n\
+                 card p2 battlefield \"Field Hound\" as @a\nmana p1 {1}\n";
+    let body = "[actions]\np1 cast @gale\np1 pass\np2 pass\n[expect]\nzone @a graveyard\nzone @mine battlefield\n";
+    for m in [Mutation::None, Mutation::FilterResidualIgnored] {
+        assert_eq!(go("109.5", defs, setup, body, m), Outcome::Pass, "{m}");
+    }
+}
+
+/// F7: `choose target @h` follows the card to the stack, so a cast trigger
+/// may target the spell that was cast.
+#[test]
+fn a_trigger_may_target_a_spell() {
+    let defs = "def \"Rune Listener\" creature 1/1 triggered cast \"EXILE r0; RET\" target spell\n\
+                def \"Spark Jab\" instant cost {R} target player does \"LOSE_LIFE r0, #3; RET\"";
+    let setup = "card p1 battlefield \"Rune Listener\" as @l\ncard p1 hand \"Spark Jab\" as @jab\nmana p1 {R}\n";
+    let body = "[actions]\np1 cast @jab target p2\n[expect]\ndecision p1 choose\n\
+                [actions]\np1 choose target @jab\np1 pass\np2 pass\n\
+                [expect]\nzone @jab exile\nlife p2 20\ndecision p1 priority main1\n";
+    assert_eq!(
+        go("601.2i", defs, setup, body, Mutation::None),
+        Outcome::Pass
+    );
+}
+
+/// F8: the routine bands hold 1,024 rows each; one def more is refused.
+#[test]
+fn routine_bands_refuse_one_row_too_many() {
+    let defs: String = (0..1025)
+        .map(|i| format!("def \"Card {i}\" creature 1/1 activated {{1}} \"RET\"\n"))
+        .collect();
+    let sc = dsl::parse(&text("115.1c", &defs, "", "")).unwrap_or_else(|p| panic!("{p:?}"));
+    let all: Vec<&dsl::Def> = sc.defs.iter().map(|d| &d.item).collect();
+    let Err((i, msg)) = ScenarioProgram::new(&all, Mutation::None) else {
+        panic!("1,025 defs built")
+    };
+    assert_eq!(i, 1024);
+    assert!(msg.contains("1024"), "{msg}");
+    assert!(ScenarioProgram::new(&all[..1024], Mutation::None).is_ok());
+}
+
+/// F10: a transformed permanent has its back face's statics, not its front
+/// face's (CR 712.6d).
+#[test]
+fn statics_follow_the_face() {
+    let defs = "def \"Dusk Herald\" creature 1/1 back \"Night Herald\" layout transforming static pump +1/+1 this\n\
+                def \"Night Herald\" creature 3/3\n\
+                def \"Moon Rite\" sorcery cost {G} target creature does \"SET_FACE r0, #1, #0; RET\"";
+    let setup = "card p1 battlefield \"Dusk Herald\" as @h\ncard p1 hand \"Moon Rite\" as @rite\nmana p1 {G}\n";
+    let body = "[expect]\npower @h 2\n[actions]\np1 cast @rite target @h\np1 pass\np2 pass\n[expect]\npower @h 3\n";
+    assert_eq!(
+        go("712.6d", defs, setup, body, Mutation::None),
+        Outcome::Pass
+    );
+}
+
+/// F11: a triggered ability's routine gets its set registers.
+#[test]
+fn a_trigger_gets_its_set_registers() {
+    let defs = "def \"Herd Caller\" creature 1/1 triggered enters this \"SET_ADD s0, ctx.self, #0; COUNT_SET r3, s0, #0; GAIN_LIFE ctx.controller, r3; RET\"";
+    let setup = "card p1 hand \"Herd Caller\" as @c\n";
+    let body = "[actions]\np1 op MOVE @c battlefield\np1 pass\np2 pass\n[expect]\nlife p1 21\n";
+    assert_eq!(
+        go("603.2", defs, setup, body, Mutation::None),
+        Outcome::Pass
+    );
+}
+
+/// F19: an ability index past a byte is refused, never wrapped to 0.
+#[test]
+fn an_ability_index_past_a_byte_is_refused() {
+    let defs =
+        "def \"Spark Adept\" creature 1/4 activated {1} \"GAIN_LIFE ctx.controller, #1; RET\"";
+    let setup = "card p1 battlefield \"Spark Adept\" as @adept\nmana p1 {1}\n";
+    let body = "[actions]\np1 activate @adept ability 256\n[expect]\nlife p1 21\n";
+    let o = go("602.2", defs, setup, body, Mutation::None);
+    let Outcome::Fail(ps) = o else {
+        panic!("{o:?}")
+    };
+    assert!(ps.iter().any(|p| p.msg.contains("ability 256")), "{ps:?}");
+}
+
+/// F20: `adds` belongs to the open activated ability; after a `triggered`
+/// word it is refused.
+#[test]
+fn adds_follows_the_open_ability() {
+    let m = refused(
+        "def \"Ore Idol\" artifact activated {T} \"ADD_MANA ctx.controller, k0; RET\" triggered upkeep \"RET\" adds {R}",
+    );
+    assert!(m.contains("adds follows an activated ability"), "{m}");
+}

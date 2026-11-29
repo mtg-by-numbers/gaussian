@@ -74,11 +74,17 @@ fn int_of(a: Option<&Arg>, what: &str) -> Result<u32, Refusal> {
     }
 }
 
+/// An `ability N` or `pay @h N` index as the operand's byte; a larger one
+/// is refused, never wrapped (REVIEW-328 F19).
+fn ability_index(i: u32) -> Result<u8, Refusal> {
+    u8::try_from(i).map_err(|_| refused(format!("ability {i}: 0 to 255")))
+}
+
 impl<G: Layout> Game<G> {
     /// A handle's live slot, or a refusal naming it.
     /// A handle whose card has moved to the stack (cast) or to exile (an
     /// Adventure resolved, CR 716.3d) follows it there (16 "Handles").
-    fn slot_of(&mut self, h: &str) -> Result<u32, Refusal> {
+    pub(super) fn slot_of(&mut self, h: &str) -> Result<u32, Refusal> {
         let n = self.g.regions().n;
         let moved = self.follow(h).filter(|&i| {
             let z = self.g.regions().slots.get(i).map(|s| s.zone);
@@ -131,8 +137,10 @@ impl<G: Layout> Game<G> {
                         Some(Arg::Int(_)) => int_of(it.next(), "ability")?,
                         _ => 0,
                     };
-                    p.pays
-                        .push(gx_core::control::activate::operand(slot as u16, i as u8));
+                    p.pays.push(gx_core::control::activate::operand(
+                        slot as u16,
+                        ability_index(i)?,
+                    ));
                 }
                 other => return Err(not_impl(format!("{:?} {other}: not built", a.verb))),
             }
@@ -191,17 +199,17 @@ impl<G: Layout> Game<G> {
                 other => return Err(refused(format!("activate {other:?}"))),
             }
         }
+        let i8 = ability_index(i)?;
         let card = self.g.regions().slots.get(slot as usize).map(|s| s.card);
-        let has = card.is_some_and(|c| {
-            gx_view::ce::part::Program::ability(&self.prog, c, 0, i as u8).is_some()
-        });
+        let has = card
+            .is_some_and(|c| gx_view::ce::part::Program::ability(&self.prog, c, 0, i8).is_some());
         if !has {
             // A card no `def ... activated` names has a blank face (16).
             return Err(not_impl(format!(
                 "@{h} has no ability {i} in the card table (def ... activated)"
             )));
         }
-        let o = gx_core::control::activate::operand(slot as u16, i as u8);
+        let o = gx_core::control::activate::operand(slot as u16, i8);
         let mut out = vec![Answer {
             want: code(class::ACTIVATE, o),
             alt: Some(code(class::MANA, o)),

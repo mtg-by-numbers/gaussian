@@ -20,7 +20,7 @@ mod words;
 
 use super::mutant::Mutation;
 use crate::dsl::{Def, Where};
-use ability::{ABILITIES, ABILITY_ROUTINES, AbilityRow, TRIGGER_ROUTINES, TriggerRow};
+use ability::{ABILITIES, ABILITY_ROUTINES, AbilityRow, BAND_ROWS, TRIGGER_ROUTINES, TriggerRow};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, GENERIC, Pips, SNOW, Spell, Target, Timing, Trigger};
@@ -112,8 +112,9 @@ pub fn pips(m: &str, generic_is_colourless: bool) -> Result<Pips, String> {
 /// Target `i`'s spec with its `where` words compiled into its filter (02
 /// "Filter form"): one clause with the controller or owner patch, the
 /// power, subtype and source atoms residual (`program::words::filter`).
-fn filtered(d: &Def, i: usize, ids: &mut Ids, mutation: Mutation) -> Option<Target> {
-    let mut t = words::target(*d.targets.get(i)?, mutation);
+fn filtered(d: &Def, i: usize, ids: &mut Ids, mutation: Mutation) -> Result<Target, String> {
+    let k = d.targets.get(i).ok_or("no such target")?;
+    let mut t = words::target(*k, mutation);
     let ws: Vec<&Where> = d
         .wheres
         .iter()
@@ -121,9 +122,9 @@ fn filtered(d: &Def, i: usize, ids: &mut Ids, mutation: Mutation) -> Option<Targ
         .map(|(_, w)| w)
         .collect();
     if !ws.is_empty() {
-        t.filter = words::filter(0, &ws, 0, ids, mutation);
+        t.filter = words::filter(0, &ws, 0, ids, mutation)?;
     }
-    Some(t)
+    Ok(t)
 }
 
 /// A routine's `regs` byte (gx-prog `Spell::regs`): one scalar register in
@@ -158,6 +159,10 @@ impl ScenarioProgram {
         let mut p = Self::default();
         let mut ids = Ids::default();
         for (i, d) in defs.iter().enumerate() {
+            // Each routine band holds BAND_ROWS rows (REVIEW-328 F8).
+            if i >= BAND_ROWS {
+                return Err((i, format!("a scenario has at most {BAND_ROWS} defs")));
+            }
             let made = effects::with_does(d, mutation);
             let d = &made;
             let mut row = Self::row(d, i, &mut ids, mutation).map_err(|e| (i, e))?;
@@ -166,7 +171,8 @@ impl ScenarioProgram {
                 p.parts.insert(c.routine, attach::CONTROL_PART);
             }
             let (st, parts) =
-                statics::statics(&d.statics, i, row.statics.len(), &mut ids, mutation);
+                statics::statics(&d.statics, i, row.statics.len(), &mut ids, mutation)
+                    .map_err(|e| (i, e))?;
             row.statics.extend(st);
             p.parts.extend(parts);
             p.effects.extend(effects::parts(d, i, mutation));
@@ -209,8 +215,8 @@ impl ScenarioProgram {
         attach::abilities(&d.attach, mutation, &mut abilities)?;
         mana::abilities(&d.mana, mutation, &mut abilities)?;
         let targets: Vec<Target> = (0..d.targets.len())
-            .filter_map(|i| filtered(d, i, ids, mutation))
-            .collect();
+            .map(|i| filtered(d, i, ids, mutation))
+            .collect::<Result<_, _>>()?;
         attach::face(&mut face, &d.attach, &targets, mutation);
         Ok(Row {
             statics: attach::statics(&d.attach, i)?,
@@ -238,7 +244,7 @@ impl ScenarioProgram {
                 ))?,
                 (_, text) => routine(text.map(|t| words::text(t, mutation)).as_deref())?,
             },
-            consts: words::pool(Vec::new(), &d.filters, ids, mutation),
+            consts: words::pool(Vec::new(), &d.filters, ids, mutation)?,
             subtypes: [0; gx_prog::filter::SUBTYPE_CELLS],
             spell: d.types & (INSTANT | 1 << 13) != 0 || d.attach.kind == 1 || d.cost.is_some(),
             x: d.x,
@@ -315,7 +321,7 @@ impl ScenarioProgram {
                 ops: &t.ops,
                 targets: &t.targets,
                 consts: &t.consts,
-                regs: 1,
+                regs: t.regs,
                 routine,
                 ..Spell::EMPTY
             },
@@ -360,8 +366,10 @@ impl Program for ScenarioProgram {
             .and_then(|r| self.rows.get(r))
             .map_or([0; gx_prog::filter::SUBTYPE_CELLS], |r| r.subtypes)
     }
-    fn statics(&self, card: u16, _: u8) -> &[Static] {
-        self.at(card).map_or(&[], |r| r.statics.as_slice())
+    fn statics(&self, card: u16, face: u8) -> &[Static] {
+        self.face_row(card, face)
+            .and_then(|r| self.rows.get(r))
+            .map_or(&[], |r| r.statics.as_slice())
     }
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         (i == 0)

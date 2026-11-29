@@ -2,7 +2,7 @@
 # activated. The ability may target its own source: only the ability
 # itself is not a legal target of itself.
 scenario an-activated-ability-targets
-cites 115.1c 115.5
+cites 115.1c
 source cr-rule 115.1c
 seats 2
 format duel

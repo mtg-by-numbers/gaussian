@@ -18,11 +18,17 @@ pub(super) struct TriggerRow {
     /// Its targets (CR 115.1d, 603.3d) and constant pool.
     pub(super) targets: Vec<Target>,
     pub(super) consts: Vec<u32>,
+    /// The routine's `regs` byte, its set registers included (REVIEW-328 F11).
+    pub(super) regs: u8,
 }
 
+/// Rows per routine band: each band holds `BAND_ROWS * ABILITIES` routine
+/// ids, so the bands never meet (REVIEW-328 F8).
+pub(super) const BAND_ROWS: usize = 1024;
+
 /// Routine ids of triggered abilities: `TRIGGER_ROUTINES + row * 8 + i`,
-/// above every activated ability's.
-pub(super) const TRIGGER_ROUTINES: u16 = 0x600;
+/// one band above every activated ability's.
+pub(super) const TRIGGER_ROUTINES: u16 = 0x3000;
 
 /// A `triggered` ability's row; under `TriggerSourceIgnored` its "this"
 /// test is dropped (CR 603.6a broken).
@@ -46,14 +52,15 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
     let targets = if mutation == Mutation::TriggerTargetsDropped {
         Vec::new()
     } else {
-        words::ability_targets(&t.aim, ids, mutation)
+        words::ability_targets(&t.aim, ids, mutation)?
     };
     Ok(TriggerRow {
         on,
         seat,
         this,
         ops: routine(Some(&words::text(&t.does, mutation)))?,
-        consts: words::pool(Vec::new(), &t.aim.filters, ids, mutation),
+        regs: regs_of(Some(&t.does)),
+        consts: words::pool(Vec::new(), &t.aim.filters, ids, mutation)?,
         targets,
     })
 }
@@ -75,8 +82,8 @@ pub(super) struct AbilityRow {
 }
 
 /// Routine ids of activated abilities: `ABILITY_ROUTINES + row * 8 + i`,
-/// above every spell row's `row + 1`.
-pub(super) const ABILITY_ROUTINES: u16 = 0x400;
+/// above every spell row's `row + 1` (at most [`BAND_ROWS`] rows).
+pub(super) const ABILITY_ROUTINES: u16 = 0x1000;
 
 /// Activated abilities per def.
 pub(super) const ABILITIES: usize = 8;
@@ -128,16 +135,16 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
     let targets = if mutation == Mutation::AbilityTargetsDropped {
         Vec::new()
     } else {
-        words::ability_targets(&a.aim, ids, mutation)
+        words::ability_targets(&a.aim, ids, mutation)?
     };
     Ok(AbilityRow {
         cost: pips(&a.cost, false)?,
         tap: a.tap,
         mana: targets.is_empty() && mana_ability(&ops, mutation),
-        consts: words::pool(adds, &a.aim.filters, ids, mutation),
+        consts: words::pool(adds, &a.aim.filters, ids, mutation)?,
         regs: regs_of(Some(&a.does)),
         ops,
-        legs: words::legs(a, ids, mutation),
+        legs: words::legs(a, ids, mutation)?,
         targets,
         timing: if a.sorcery && mutation != Mutation::ActivateAnyTime {
             Timing::Sorcery
