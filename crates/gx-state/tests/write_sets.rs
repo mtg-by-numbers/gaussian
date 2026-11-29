@@ -3,7 +3,13 @@
 //! kind, events over a grid of operands are emitted on a board with a
 //! `Resolve` frame whose set registers hold every slot (so the set sweep
 //! writes too); every success may change only `WRITES[kind]`, every
-//! failure nothing, and every folded kind must succeed at least once.
+//! failure nothing, and every folded kind must succeed at least once. The
+//! grid runs on two boards (the second holds tapped, damaged, countered,
+//! attached and face-down permanents) and every emit runs armed with zero
+//! allocations. The other direction is a ratchet: the facets the cases
+//! changed, over all cases of a kind, must equal its write-set less
+//! `UNREACHED`, so a write-set widened past what any case changes, or a new
+//! kind, cannot land without a case or a stated gap.
 
 gx_alloc::install!();
 
@@ -12,6 +18,7 @@ use gx_state::event::emit::{
     bytes_to_words, delayed_to_bytes, frame_bytes, frame_set, mana, pending_to_bytes,
     record_to_words, set_tail,
 };
+use gx_state::event::facet;
 use gx_state::event::verify::StoreFacets;
 use gx_state::event::{
     EmitError, Event, EventKind as K, FOLDED, Purpose, SourceFlag, WRITES, emit,
@@ -22,13 +29,20 @@ use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::d08_triggers::{Delayed, Pending};
 use gx_state::store::{ObjRef, n4};
-use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+
+thread_local! {
+    static REACHED: std::cell::RefCell<[u64; 128]> = const { std::cell::RefCell::new([0; 128]) };
+}
 
 type St = n4::Store;
 type Dv = n4::Derived;
 
 fn em(g: &mut St, d: &mut Dv, ev: Event, p: &[u16]) -> Result<ObjRef, EmitError> {
-    emit::<NoJournal, (), St>(g, d, &mut (), &ev, p)
+    let armed = gx_alloc::check::arm();
+    let r = emit::<NoJournal, (), St>(g, d, &mut (), &ev, p);
+    assert_eq!(armed.disarm(), 0, "{ev:?} allocated");
+    r
 }
 
 fn set(g: &mut St, d: &mut Dv, at: usize, width: usize, v: u64) {
@@ -110,6 +124,29 @@ fn board() -> (Box<St>, Box<Dv>, [u32; 8]) {
     (g, d, objs)
 }
 
+/// The same board with state for every fold to change: tapped, face-down,
+/// phased-out and damaged permanents, counters, an attachment, known cards.
+fn loaded() -> (Box<St>, Box<Dv>, [u32; 8]) {
+    let (mut g, d, objs) = board();
+    for i in 20..28usize {
+        let st = if i % 2 == 0 {
+            status::TAPPED | status::FACE_DOWN
+        } else {
+            status::PHASED_OUT | status::TRANSFORMED
+        };
+        g.slots[i].status |= st;
+        g.slots[i].damage = 3;
+        g.slots[i].counters_0 = 1 | 2 << 8;
+        g.slots[i].known = 0b1111;
+    }
+    g.slots[22].status |= status::DEATHTOUCHED;
+    g.slots[21].attached = objs[0];
+    g.slots[20].attach_head = 22;
+    g.seats[1].poison = 2;
+    g.seats[1].designations = 1;
+    (g, d, objs)
+}
+
 /// The payload: a pending record with no LKI, a delayed record, or a
 /// library order (whichever the kind reads at `a` = 0).
 fn payload(k: K, out: &mut [u16; 64]) -> usize {
@@ -168,6 +205,20 @@ fn extra(k: K, g: &mut St, d: &mut Dv, objs: &[u32; 8], w: &mut [u16; 64]) -> Op
                 .with_seat(1)
                 .with_c(mana::word(mana::key(0, 1, mana::GENERIC), 1))
         }
+        K::AddMana | K::EmptyPool => {
+            let add = Event::new(K::AddMana, 1)
+                .with_seat(1)
+                .with_c(mana::word(mana::key(0, 1, mana::GENERIC), 2));
+            if k == K::EmptyPool {
+                pre(g, d, add, &[]);
+                Event::new(K::EmptyPool, 1).with_seat(1)
+            } else {
+                add
+            }
+        }
+        K::Tally => Event::new(K::Tally, 1)
+            .with_seat(0)
+            .with_c(gx_state::event::tally::FIRST as u32 | 1 << 8),
         K::PushAbility => Event::new(K::PushAbility, 1)
             .with_seat(2)
             .with_a(31)
@@ -236,6 +287,7 @@ fn tries(ev: Event, p: &[u16], g: &mut St, d: &mut Dv) -> usize {
         Ok(_) => {
             let t = before.touched(g);
             assert_eq!(t & !WRITES[k as usize], 0, "{k:?} {ev:?} wrote {t:#x}");
+            REACHED.with(|r| r.borrow_mut()[k as usize] |= t);
             *g = before;
             1
         }
@@ -246,59 +298,173 @@ fn tries(ev: Event, p: &[u16], g: &mut St, d: &mut Dv) -> usize {
     }
 }
 
+/// What the grid cannot make a fold change: the kind's write-set is the
+/// union of its paths, and these facets belong to paths the grid does not
+/// drive (a move to a zone the board has no card for, a damage source with
+/// a commander, a turn with a history). A ratchet in both directions: a
+/// facet the grid starts to change must leave this table, and a write-set
+/// facet no case changes must be listed here, so a widened write-set or a
+/// new kind cannot land without a case or a stated reason.
+const UNREACHED: &[(K, &[&str])] = &[
+    (
+        K::ZoneMove,
+        &[
+            "LKI",
+            "CONTROL_SINCE",
+            "DEATHTOUCHED",
+            "ATTACH",
+            "DESIGNATION",
+            "PILE",
+            "TALLY",
+            "COMBAT",
+            "CE",
+            "PENDING",
+        ],
+    ),
+    (
+        K::Draw,
+        &[
+            "LKI",
+            "CONTROLLER",
+            "CONTROL_SINCE",
+            "TAPPED",
+            "PHASING",
+            "FACE_DOWN",
+            "CHARS_BASE",
+            "COUNTERS",
+            "DAMAGE",
+            "DEATHTOUCHED",
+            "ATTACH",
+            "DESIGNATION",
+            "PILE",
+            "TALLY",
+            "STACK",
+            "COMBAT",
+            "CE",
+            "SEAT_STATUS",
+        ],
+    ),
+    (K::Shuffle, &["ORDER", "KNOWN", "DESIGNATION"]),
+    (K::TurnFaceUp, &["KNOWN", "CHARS_BASE"]),
+    (K::TurnFaceDown, &["CHARS_BASE"]),
+    (K::SetFace, &["DESIGNATION", "PILE"]),
+    (K::Unattach, &["ATTACH"]),
+    (K::ControlChange, &["TIMESTAMP", "CONTROL_SINCE", "COMBAT"]),
+    (K::AddCounters, &["TIMESTAMP", "COUNTERS"]),
+    (K::RemoveCounters, &["COUNTERS"]),
+    (K::MarkDamage, &["DEATHTOUCHED"]),
+    (K::ClearDamage, &["DEATHTOUCHED"]),
+    (K::DamageDealt, &["TALLY", "CMDR_DAMAGE"]),
+    (
+        K::PushSpell,
+        &[
+            "LKI",
+            "CONTROL_SINCE",
+            "DEATHTOUCHED",
+            "ATTACH",
+            "DESIGNATION",
+            "PILE",
+            "TALLY",
+            "COMBAT",
+            "CE",
+        ],
+    ),
+    (K::PushAbility, &["ACT_LOG"]),
+    (K::PopStack, &["LKI", "PENDING"]),
+    (
+        K::TurnBegin,
+        &[
+            "CONTROL_SINCE",
+            "LIFE_TALLY",
+            "DRAW_TALLY",
+            "CAST_TALLY",
+            "TALLY",
+            "COMBAT",
+            "PENDING",
+        ],
+    ),
+    (K::StepBegin, &["TURN", "COMBAT"]),
+    (K::StepEnd, &["TURN"]),
+    (K::DeclareAttacker, &["HISTORY"]),
+    (K::DeclareBlocker, &["HISTORY"]),
+    (K::DelayedAdd, &["LKI"]),
+    (K::DelayedEnd, &["LKI"]),
+    (K::GameOver, &["SEAT_STATUS"]),
+    (K::Restart, &["GAME"]),
+    (K::CopyStack, &["STACK", "CONTROL"]),
+];
+
 #[test]
 fn every_fold_writes_only_its_write_set() {
-    let (base, base_d, objs) = board();
-    let mut words = [0u16; 64];
-    let mut missing = [None; 128];
-    let a_s = objs;
-    let b_s = [0, 1, 2, objs[1]];
-    let c_s = [
-        0,
-        1,
-        0x101,
-        pack_dest(zone::graveyard(0), Pos::Top),
-        pack_dest(zone::exile(4), Pos::Top),
-    ];
-    for k in K::ALL {
-        if FOLDED & k.mask() == 0 {
-            continue;
-        }
-        let n = payload(k, &mut words);
-        let p = &words[..n];
-        let mut ok = 0;
-        let (mut g, mut d) = (Box::new(*base), Box::new(*base_d));
-        let mut w = [0u16; 64];
-        if let Some(ev) = extra(k, &mut g, &mut d, &objs, &mut w) {
-            let p = if k == K::CeAdd { &w[..RECORD_WORDS] } else { p };
-            ok += tries(ev, p, &mut g, &mut d);
-        }
-        'grid: for &a in &a_s {
-            for &b in &b_s {
-                for &c in &c_s {
-                    for cause in 0..2u8 {
-                        for seat in 0..2u8 {
-                            if ok >= 2 {
-                                break 'grid;
+    let mut oks = [0usize; 128];
+    for (base, base_d, objs) in [board(), loaded()] {
+        let mut words = [0u16; 64];
+        let a_s = objs;
+        let b_s = [0, 1, 2, objs[1]];
+        let c_s = [
+            0,
+            1,
+            0x101,
+            pack_dest(zone::graveyard(0), Pos::Top),
+            pack_dest(zone::exile(4), Pos::Top),
+        ];
+        for k in K::ALL {
+            if FOLDED & k.mask() == 0 {
+                continue;
+            }
+            let n = payload(k, &mut words);
+            let p = &words[..n];
+            let mut ok = 0;
+            let (mut g, mut d) = (Box::new(*base), Box::new(*base_d));
+            let mut w = [0u16; 64];
+            if let Some(ev) = extra(k, &mut g, &mut d, &objs, &mut w) {
+                let p = if k == K::CeAdd { &w[..RECORD_WORDS] } else { p };
+                ok += tries(ev, p, &mut g, &mut d);
+            }
+            for &a in &a_s {
+                for &b in &b_s {
+                    for &c in &c_s {
+                        for cause in 0..2u8 {
+                            for seat in 0..2u8 {
+                                let ev = Event::new(k, 1)
+                                    .with_a(a)
+                                    .with_b(b)
+                                    .with_c(c)
+                                    .with_cause(cause)
+                                    .with_seat(seat);
+                                ok += tries(ev, p, &mut g, &mut d);
                             }
-                            let ev = Event::new(k, 1)
-                                .with_a(a)
-                                .with_b(b)
-                                .with_c(c)
-                                .with_cause(cause)
-                                .with_seat(seat);
-                            ok += tries(ev, p, &mut g, &mut d);
                         }
                     }
                 }
             }
-        }
-        if ok == 0 {
-            missing[k as usize] = Some(k);
+            oks[k as usize] += ok;
         }
     }
-    let missing: Vec<K> = missing.iter().flatten().copied().collect();
+    let missing: Vec<K> = K::ALL
+        .into_iter()
+        .filter(|k| FOLDED & k.mask() != 0 && oks[*k as usize] == 0)
+        .collect();
     assert!(missing.is_empty(), "no event reached: {missing:?}");
+    let names = facet::NAMES;
+    for k in K::ALL {
+        if FOLDED & k.mask() == 0 {
+            continue;
+        }
+        let r = REACHED.with(|r| r.borrow()[k as usize]);
+        let u = WRITES[k as usize] & !r;
+        let got: Vec<&str> = names
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| u >> i & 1 != 0)
+            .map(|(_, n)| *n)
+            .collect();
+        let want: &[&str] = UNREACHED
+            .iter()
+            .find(|(q, _)| *q == k)
+            .map_or(&[], |(_, w)| w);
+        assert_eq!(got, want, "{k:?}: write-set facets no case changed");
+    }
 }
 
 /// `StepBegin` of the beginning of combat step clears an earlier combat's
@@ -310,7 +476,6 @@ fn every_fold_writes_only_its_write_set() {
 fn step_begin_writes_combat_only_when_it_clears_the_header() {
     use gx_state::event::EmitDerived;
     use gx_state::event::emit::combat_at;
-    use gx_state::event::facet;
     let (mut g, mut d, _) = board();
     let bit = facet::bit::COMBAT as usize;
     let gen_of = |d: &mut Dv| EmitDerived::regions(d).generation(bit);
