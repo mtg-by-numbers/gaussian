@@ -649,7 +649,7 @@ fn refresh_closure(
         }
         let spec = x.spec();
         let now = stamp(&parts.dr, spec);
-        let full = parts.dr.view_generation(x as usize) == 0;
+        let full = parts.dr.view_generation(x as usize) == 0 || parts.dr.rebuild_owed(x as usize);
         let take_seat = takeable(&parts.dr, x, spec.seat_inputs, true);
         let take_slot = takeable(&parts.dr, x, spec.slot_inputs, false);
         let mut wp = WorkParts {
@@ -667,14 +667,25 @@ fn refresh_closure(
             take_seat,
             take_slot,
         };
-        entries += match x {
-            ViewId::Ce => crate::ce::refresh(&mut r)?,
-            ViewId::Chars => crate::chars::refresh(&mut r)?,
-            ViewId::ReplIndex => crate::repl_index::refresh(&mut r)?,
-            ViewId::TrigIndex => crate::trig_index::refresh(&mut r)?,
-            ViewId::SbaCand => crate::sba_cand::refresh(&mut r)?,
+        let got = match x {
+            ViewId::Ce => crate::ce::refresh(&mut r),
+            ViewId::Chars => crate::chars::refresh(&mut r),
+            ViewId::ReplIndex => crate::repl_index::refresh(&mut r),
+            ViewId::TrigIndex => crate::trig_index::refresh(&mut r),
+            ViewId::SbaCand => crate::sba_cand::refresh(&mut r),
             other => return Err(DeriveError::NotBuilt(other)),
         };
+        match got {
+            Ok(n) => {
+                entries += n;
+                parts.dr.rebuilt(x as usize);
+            }
+            Err(e) => {
+                // The region may be half written: the next pull rebuilds it.
+                parts.dr.owe_rebuild(x as usize);
+                return Err(e);
+            }
+        }
         set_view_generation(&mut parts.dr, x as usize, sealed(now));
         *views |= x.bit();
         if x != ViewId::Chars || parts.dr.view_generation(CHARS_OUT) != out {

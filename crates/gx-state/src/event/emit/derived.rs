@@ -12,7 +12,10 @@ pub const VIEWS: usize = 16;
 /// [`DerivedRegions::bump`] clears the bits of the views that read a bumped
 /// facet; a zeroed `derived` (a new epoch, a blob import) has no bit set, so
 /// every view is re-checked. It is a cache of "nothing to do", never a
-/// generation: the decision tag and the stamps never read it.
+/// generation: the decision tag and the stamps never read it. Bits 8 to 15
+/// are the **rebuild owed** bits, one per view: a view whose refresh failed
+/// may have left its region half written, so its next pull rebuilds it in
+/// full; `bump`, `unfresh` and `set_fresh` never touch them.
 pub const FRESH_WORD: usize = VIEWS - 1;
 
 /// The view-generation word that counts **record writes** (06 "Incremental
@@ -598,13 +601,38 @@ impl DerivedRegions<'_> {
     /// The fresh mask ([`FRESH_WORD`]).
     #[inline]
     pub fn fresh(&self) -> u32 {
-        self.generation(64 + FRESH_WORD)
+        self.generation(64 + FRESH_WORD) & 0xFF
+    }
+    /// True if view `v`'s last refresh failed, so its next pull rebuilds it
+    /// in full (D4, D11).
+    #[inline]
+    pub fn rebuild_owed(&self, v: usize) -> bool {
+        v < 8 && self.generation(64 + FRESH_WORD) & (0x100 << v) != 0
+    }
+    /// Records that view `v`'s region may be half written.
+    #[inline]
+    pub fn owe_rebuild(&mut self, v: usize) {
+        if v < 8 {
+            let w = self.generation(64 + FRESH_WORD);
+            self.set_generation(64 + FRESH_WORD, w | (0x100 << v));
+        }
+    }
+    /// Records that view `v` was rebuilt or refreshed whole.
+    #[inline]
+    pub fn rebuilt(&mut self, v: usize) {
+        if v < 8 {
+            let w = self.generation(64 + FRESH_WORD);
+            if w & (0x100 << v) != 0 {
+                self.set_generation(64 + FRESH_WORD, w & !(0x100 << v));
+            }
+        }
     }
     /// Replaces the fresh mask: `gx-view`'s pull sets the bits of the views
     /// it found or made fresh and clears their dependents' (D4).
     #[inline]
     pub fn set_fresh(&mut self, m: u32) {
-        self.set_generation(64 + FRESH_WORD, m);
+        let owed = self.generation(64 + FRESH_WORD) & 0xFF00;
+        self.set_generation(64 + FRESH_WORD, owed | (m & 0xFF));
     }
     /// Clears the fresh bits `views`.
     #[inline]
