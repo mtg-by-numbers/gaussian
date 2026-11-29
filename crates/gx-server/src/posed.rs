@@ -68,9 +68,13 @@ fn enumerate(
     let mut env = Env::new(&mut src, prog, x);
     let mut log = ();
     let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(g, d, &mut log, &mut env);
+    // Only what the frame lists, never padding up to `count` (F34).
+    let mut n = 0;
     if let Some(f) = cx.frame(dec.frame) {
         let mut sink = Sink::all(&mut buf);
         legal::enumerate(&mut cx, f, dec.kind, &mut sink);
+        n = sink.count() as usize;
     }
+    buf.truncate(n);
     buf
 }

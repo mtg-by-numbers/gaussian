@@ -8,7 +8,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::super::{Ctx, GameStore, StepError};
-use super::{FLAGS, begin};
+use super::begin;
 
 /// `Cast` frame `flags` bits (05-cast-frame.toml: no_stack, free, as_flash).
 pub mod flag {
@@ -17,6 +17,9 @@ pub mod flag {
     /// `CastCommitted` waits in a `Replace` frame (D4, REVIEW-main F8): the
     /// next entry at 601.2i only closes the mark.
     pub const COMMITTED: u8 = 8;
+    /// `PushSpell` was proposed (601.2a): a re-entry after a `Replace`
+    /// frame only reads where the card went (REVIEW-main-c078104 F24).
+    pub const PUSHED: u8 = 16;
 }
 
 /// A cast during a resolution (CR 608.2g; 05 "Cast during resolution"):
@@ -33,10 +36,20 @@ pub fn begin_resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     if gx_state::store::resolve(cx.g.regions().slots, card).is_none() {
         return Ok(());
     }
-    begin(cx, seat, card.slot)?;
-    if free {
-        let top = cx.top().ok_or(StepError::NoGame)?;
-        cx.set(top.at as usize + FLAGS, 1, u64::from(flag::FREE))?;
+    // 601.2c, 601.2d: a spell whose targets cannot be chosen is not cast;
+    // the routine's `CAST` goes on to its next candidate (F24).
+    let prog = cx.env.derive.prog;
+    let Some(spell) = super::spell_of(cx.g, prog, card.slot) else {
+        return Ok(());
+    };
+    if !super::candidates::targets_feasible(cx, &spell, card.slot, seat)? {
+        return Ok(());
     }
-    Ok(())
+    // The flags go into the frame with its push: no write after the mark
+    // opens can fail and leave it open (F24).
+    let mut r = begin::prepare(cx, seat, card.slot)?;
+    if free {
+        r.flags = flag::FREE;
+    }
+    begin::open(cx, r)
 }

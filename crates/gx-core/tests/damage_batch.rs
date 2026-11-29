@@ -347,3 +347,16 @@ fn zero_damage_probes_nothing() {
     assert_eq!(t.log.of(K::DamageDealt).count(), 0);
     assert_eq!(t.g.seats[1].life, 20);
 }
+
+/// A store whose seat header leaves `n_seats` at 0 counts the layout's
+/// seats, as `Ctx::seats` does (REVIEW-224 F2; REVIEW-main-c078104 F22):
+/// damage to seat 1 is dealt (CR 120.3a), not dropped.
+#[test]
+fn damage_to_a_player_with_no_seat_count_is_dealt() {
+    let mut t = Game::new();
+    t.g.header.seat_fields[0] = 0;
+    let src = t.bf(CREATURE, 0);
+    t.run("DEAL_DAMAGE r0, r1, #3\nRET", &[src.to_u32(), 1]);
+    assert_eq!(t.g.seats[1].life, 17);
+    assert_eq!(t.log.of(K::LoseLife).count(), 1);
+}

@@ -680,3 +680,37 @@ fn a_declined_return_in_cleanup_gives_no_priority() {
     );
     assert_eq!(w.g.slots[gone.slot as usize].zone, zone::exile(n4::N));
 }
+
+/// 05 "Automatic payment" (REVIEW-main-c078104 F34): the game option holds
+/// in a Commander game too; `start_with` passes it to `GameSetup`.
+#[test]
+fn commander_game_keeps_the_autopay_option() {
+    for on in [false, true] {
+        let mut w = W {
+            g: Box::new(St::EMPTY),
+            d: Box::new(Dv::ZERO),
+            x: Box::new(Scratch::ZERO),
+            log: Box::new(Log {
+                ev: [Event::ZERO; 8192],
+                n: 0,
+            }),
+            next: 500,
+        };
+        let decks: [&[u16]; 4] = [&DECK; 4];
+        let cmdrs: [&[u16]; 4] = [&[401], &[402], &[404], &[405]];
+        w.with(|cx| {
+            let setup = Setup {
+                decks: &decks,
+                life: 40,
+                format: 0,
+            };
+            let opt = gx_core::control::game::Options { autopay: on };
+            gx_core::control::commander::start_with(cx, &setup, &cmdrs, opt).unwrap()
+        });
+        assert_eq!(
+            gx_core::control::cast::autopay::autopay_on(&mut *w.g),
+            on,
+            "autopay {on}"
+        );
+    }
+}

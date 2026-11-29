@@ -608,10 +608,14 @@ where
     if to < SEAT_LIMIT {
         // A seat of the game that has not left (CR 800.4a).
         let r = g.regions();
+        // `n_seats` 0 (or past the layout) counts the layout's N, as
+        // `Ctx::seats` does (REVIEW-main-c078104 F22).
         let seats = r
             .seat_fields
             .first()
-            .map_or(r.n, |&k| usize::from(k).min(r.n));
+            .map(|&k| usize::from(k))
+            .filter(|k| (1..=r.n).contains(k))
+            .unwrap_or(r.n);
         let left = r
             .seat_fields
             .get(core::mem::offset_of!(

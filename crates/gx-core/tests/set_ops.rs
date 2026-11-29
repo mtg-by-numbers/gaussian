@@ -34,6 +34,8 @@ struct Book {
     targets: &'static [Target],
     consts: [u32; 4],
     regs: u8,
+    /// The targets of card 2 (routine `ROUTINE + 1`); card 1 has `targets`.
+    other: &'static [Target],
 }
 
 impl Book {
@@ -46,18 +48,24 @@ impl Book {
             targets,
             consts: [0; 4],
             regs: 0x18,
+            other: &[],
         }
     }
-    fn spell(&self) -> Spell<'_> {
+    fn spell_of(&self, card: u16) -> Spell<'_> {
+        let (targets, routine) = if card == 2 {
+            (self.other, ROUTINE + 1)
+        } else {
+            (self.targets, ROUTINE)
+        };
         Spell {
             cost: [0, 0, 0, 1, 0, 0, 0, 1],
             additional: [0, 0, 0, 0, 0, 0, 0, 1],
-            targets: self.targets,
+            targets,
             timing: Timing::Instant,
             ops: &self.ops[..self.n],
             consts: &self.consts,
             regs: self.regs,
-            routine: ROUTINE,
+            routine,
             ..Spell::EMPTY
         }
     }
@@ -73,11 +81,11 @@ impl Program for Book {
     fn part(&self, _: u16, _: u8) -> Option<Part> {
         None
     }
-    fn spell(&self, _: u16, _: u8) -> Option<Spell<'_>> {
-        Some(self.spell())
+    fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
+        Some(self.spell_of(card))
     }
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
-        (r == ROUTINE).then(|| self.spell())
+        (r == ROUTINE || r == ROUTINE + 1).then(|| self.spell_of(if r == ROUTINE { 1 } else { 2 }))
     }
 }
 
@@ -396,4 +404,47 @@ RET";
     let _ = resolve_all(&mut w, q);
     assert_eq!(w.life(caster), life - 2);
     assert_eq!(armed.disarm(), 0);
+}
+
+/// A permanent target that no object can be (a planeswalker; the book's
+/// faces have no types).
+const NO_SUCH: [Target; 1] = [Target::plain(1 << 2, 1 << 11, false)];
+
+/// `CAST` during a resolution of a spell with a target nothing can be (CR
+/// 601.2c; REVIEW-main-c078104 F24): the card is not cast, no `Cast` frame
+/// is left waiting on an empty target list, and the routine goes on.
+#[test]
+fn a_cast_during_resolution_with_no_legal_target_is_not_made() {
+    let text = "\
+LOAD r1, k0
+SET_ADD s0, r1, #0
+CAST s0, #1, #65535
+LOSE_LIFE ctx.controller, #1
+RET";
+    let mut book = Book::new(text, &[]);
+    book.other = &NO_SUCH;
+    let mut w = World::new(book);
+    let e = w.with(|cx| {
+        let b = cx.batch().unwrap();
+        let to = pack_dest(zone::exile(4), Pos::Top);
+        let ev = Event::zone_move(b, 300, to, Cause::Create).with_b(2);
+        cx.emit_with(&ev, &[]).unwrap()
+    });
+    w.book.consts = [e.to_u32(), 0, 0, 0];
+    let d = w.until_cast();
+    let caster = d.seat as usize;
+    let life = w.life(caster);
+    let p = decision(w.apply(&d, 1));
+    assert_eq!((p.kind, w.stack_len()), (DecisionKind::Priority, 1));
+    let armed = gx_alloc::check::arm();
+    let mut o = Outcome::Decision(p);
+    for _ in 0..4 {
+        o = w.apply(&decision(o), 0);
+    }
+    let q = decision(o);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(q.kind, DecisionKind::Priority, "no target decision");
+    assert_eq!(w.stack_len(), 0);
+    assert_eq!(w.g.slots[e.slot as usize].zone, zone::exile(4), "not cast");
+    assert_eq!(w.life(caster), life - 1, "the routine went on");
 }

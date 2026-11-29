@@ -120,37 +120,65 @@ pub enum State {
     Halt(String),
 }
 
-/// The `Full` journal's sink: this transition's events, and how many went
-/// before (a mark's `ring_tail` is absolute).
-#[derive(Default, Debug, Clone)]
+/// The `Full` journal's sink: this transition's events, how many went
+/// before (a mark's `ring_tail` is absolute), and the `gxchain64` hash of
+/// every event of the game (gx-log, the `Full` journal ring's fold; F34).
+/// A mark carries the hash, so a rollback puts it back exactly, past
+/// events already sent included.
+#[derive(Debug, Clone)]
 struct Collect {
     rows: Vec<Event>,
     base: u64,
+    hash: u64,
     /// A rollback reached events already sent (CR 734): seats resync.
     rolled_back: bool,
+}
+
+impl Default for Collect {
+    fn default() -> Self {
+        Self {
+            rows: Vec::new(),
+            base: 0,
+            hash: gx_log::log::SEED,
+            rolled_back: false,
+        }
+    }
 }
 
 impl FullLog for Collect {
     fn append(&mut self, ev: &Event) {
         self.rows.push(*ev);
+        self.hash = gx_log::log::step(self.hash, &ev.to_bytes());
     }
     fn mark(&self) -> FullMark {
         FullMark {
             ring_tail: self.base + self.rows.len() as u64,
-            chain_hash: 0,
+            chain_hash: self.hash,
         }
     }
-    fn check(&self, _: FullMark) -> Result<(), FullLogError> {
+    fn check(&self, m: FullMark) -> Result<(), FullLogError> {
+        let tail = self.base + self.rows.len() as u64;
+        if m.ring_tail > tail {
+            return Err(FullLogError::Ahead {
+                mark: m.ring_tail,
+                tail,
+            });
+        }
         Ok(())
     }
     fn restore(&mut self, m: FullMark) -> Result<(), FullLogError> {
+        self.check(m)?;
         match m.ring_tail.checked_sub(self.base) {
             Some(k) => self.rows.truncate(k as usize),
             None => {
+                // Events already sent are undone: the stream restarts at
+                // the mark's position (F34).
                 self.rows.clear();
+                self.base = m.ring_tail;
                 self.rolled_back = true;
             }
         }
+        self.hash = m.chain_hash;
         Ok(())
     }
 }
@@ -160,7 +188,7 @@ struct Snap {
     g: Box<St>,
     d: Box<Dv>,
     answers: usize,
-    rows: usize,
+    log: Collect,
     state: State,
     decisions: u64,
 }
@@ -181,15 +209,6 @@ pub struct Session<P: Program> {
     out: [Vec<String>; N],
     seq: u64,
     decisions: u64,
-}
-
-/// FNV-1a over an event row, folded into `h`: the session's event-stream hash.
-fn fold(mut h: u64, ev: &Event) -> u64 {
-    for b in ev.to_bytes() {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0100_0000_01b3);
-    }
-    h
 }
 
 /// The wire name of a decision kind.
@@ -231,7 +250,7 @@ impl<P: Program> Session<P> {
             answers: Vec::new(),
             state: State::Over,
             log: Collect::default(),
-            chain: 0xcbf2_9ce4_8422_2325,
+            chain: gx_log::log::SEED,
             defs: Default::default(),
             out: Default::default(),
             seq: 0,
@@ -265,7 +284,7 @@ impl<P: Program> Session<P> {
             &mut env,
         );
         if cmdr {
-            gx_core::control::commander::start(&mut cx, &setup, &lists)
+            gx_core::control::commander::start_with(&mut cx, &setup, &lists, options)
         } else {
             game::start_with(&mut cx, &setup, options)
         }
@@ -383,7 +402,7 @@ impl<P: Program> Session<P> {
             g,
             d,
             answers: self.answers.len(),
-            rows: self.log.rows.len(),
+            log: self.log.clone(),
             state: self.state.clone(),
             decisions: self.decisions,
         }
@@ -393,7 +412,7 @@ impl<P: Program> Session<P> {
         *self.g = *s.g;
         *self.d = *s.d;
         self.answers.truncate(s.answers);
-        self.log.rows.truncate(s.rows);
+        self.log = s.log;
         self.state = s.state;
         self.decisions = s.decisions;
         // A store copied in place clears the legal list's tag (04 "Flow").
@@ -464,7 +483,7 @@ impl<P: Program> Session<P> {
     fn publish(&mut self) {
         let rows = core::mem::take(&mut self.log.rows);
         self.log.base += rows.len() as u64;
-        self.chain = rows.iter().fold(self.chain, fold);
+        self.chain = self.log.hash;
         let rolled = core::mem::take(&mut self.log.rolled_back);
         self.seq += 1;
         for s in 0..N as u8 {
