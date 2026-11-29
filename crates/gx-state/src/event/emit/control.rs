@@ -425,6 +425,9 @@ impl<B: MarkOps> Regions<'_, B> {
         if begin {
             self.save_plan(ev.batch)?;
             self.turn_plan.cursor = step as u8;
+            if step == super::combat::BEGIN_COMBAT {
+                self.combat_begins(ev)?;
+            }
         }
         Ok((ObjRef::NONE, Touched::default()))
     }

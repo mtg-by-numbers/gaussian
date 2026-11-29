@@ -32,7 +32,7 @@ use gx_state::store::d04_control_stack::FrameHeader;
 use gx_state::store::d10_combat::{Combatant, FrameDamage};
 
 use super::{Unit, kw};
-use crate::control::step::{propose, stage};
+use crate::control::step::{Proposed, propose, stage};
 use crate::control::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError};
 use crate::exec;
 
@@ -75,6 +75,10 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     match f.pc {
         pc::ASSIGN => {
             cx.set_pc(f.at, pc::DEAL)?;
+            // 506.4: a combatant that is no longer one leaves first (F7).
+            if super::check(cx, f.at)? == Proposed::Suspended {
+                return Ok(Flow::Continue);
+            }
             snapshot(cx, f)?;
         }
         pc::DEAL => {

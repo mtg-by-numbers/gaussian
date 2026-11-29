@@ -30,7 +30,8 @@
 //! `next_batch` handed out (a single event is a batch of one), so a row whose
 //! id is the header's `batch_next` and differs from the previous row's opens
 //! a batch, and replay takes the id through `next_batch` as the live game
-//! did. Frame rows (`FramePush`, `FramePop`, `FrameSet`, `SetDecision`,
+//! did; a row whose id is ahead of `batch_next` first takes the ids between,
+//! which live play took for batches that emitted nothing (F8). Frame rows (`FramePush`, `FramePop`, `FrameSet`, `SetDecision`,
 //! `ChoiceMade`) are the control stack's bookkeeping, which `gx-core` emits
 //! at batch 0 without `next_batch`: they open no batch and leave the previous
 //! row's id, so a batch-0 frame row before the first batch does not move
@@ -393,6 +394,9 @@ impl FullLog for Capture {
     }
 }
 
+/// Ids at or past this far ahead of `batch_next` are behind it (u16 wrap).
+const GAP_MAX: u16 = 0x8000;
+
 /// Folds one logged row through `emit` and returns the row `emit` logged,
 /// with replay's rewrites put back (module doc).
 fn apply<St: ReplayStore>(
@@ -405,8 +409,18 @@ fn apply<St: ReplayStore>(
     let bad = ReplayError::BadRow { index };
     let tape_err = |err| ReplayError::Chance { index, err };
     if !frame_row(row) {
-        if cx.prev != Some(row.batch) && row.batch == *st.regions().batch_next {
-            next_batch(st).map_err(|err| ReplayError::Emit { index, err })?;
+        if cx.prev != Some(row.batch) {
+            // Ids live play took for batches that emitted nothing (every row
+            // dropped, or empty) leave a gap before this row's id: take
+            // them too, then this one, as the live game did (F8). An id
+            // behind `batch_next` (half the id space or more away) is a
+            // batch that opened earlier and opens nothing now.
+            let gap = row.batch.wrapping_sub(*st.regions().batch_next);
+            if gap < GAP_MAX {
+                for _ in 0..=gap {
+                    next_batch(st).map_err(|err| ReplayError::Emit { index, err })?;
+                }
+            }
         }
         cx.prev = Some(row.batch);
     }

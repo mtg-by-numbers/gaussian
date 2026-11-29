@@ -61,6 +61,13 @@ pub enum CodecError {
     },
     /// The header's level is neither L0 nor L1.
     Level(u8),
+    /// The blob follows another CR edition (docs/README.md "Pins"; F28).
+    Edition {
+        /// In the blob.
+        found: u32,
+        /// This build's.
+        want: u32,
+    },
     /// A section frame carries the wrong tag.
     Tag {
         /// The frame's offset.
@@ -357,6 +364,12 @@ fn check_header(h: &BlobHeader, schema: u16, seats: u8) -> Result<[u8; 16], Code
     }
     if h.level > LEVEL_L1 {
         return Err(CodecError::Level(h.level));
+    }
+    if h.cr_edition != CR_EDITION {
+        return Err(CodecError::Edition {
+            found: h.cr_edition,
+            want: CR_EDITION,
+        });
     }
     Ok(h.hash)
 }

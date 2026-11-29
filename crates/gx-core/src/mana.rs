@@ -2,13 +2,11 @@
 //!
 //! Design: [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 //!
-//! A pool is 12 unit cells per seat (gx-state `event::mana`). Payment here
-//! is exact for pools whose units each have one type: coloured pips take
-//! units of their type, `{S}` pips snow units, generic pips any unit with
-//! the generic attribute, in that order (CR 601.2h, 107.4h, 106.6). A unit
-//! of restriction class c pays only when bit c of the cost's admitted mask
-//! is set (class 0, unrestricted, always). `mana_potential` and Hall's test
-//! (05 "Payable") replace this direct scan once the view is built.
+//! A pool is 12 unit cells per seat (gx-state `event::mana`). Payment is an
+//! exact matching ([`plan`]): coloured pips take units of their type, `{S}`
+//! pips snow units, generic pips any unit with the generic attribute (CR
+//! 601.2h, 107.4h, 106.6). A unit of restriction class c pays only when bit
+//! c of the cost's admitted mask is set (class 0, unrestricted, always).
 
 use gx_prog::spell::{GENERIC, Pips, SNOW};
 use gx_state::event::{EmitStore, Event, EventKind as K, mana};
@@ -33,56 +31,208 @@ fn admits(admit: u64, key: u16) -> bool {
     c == 0 || (c < 64 && admit & (1 << c) != 0)
 }
 
+/// Demand groups of a payment: one per mana type (coloured and colourless
+/// pips), then `{S}`, then generic.
+const GROUPS: usize = mana::TYPES + 2;
+const G_SNOW: usize = mana::TYPES;
+const G_GENERIC: usize = mana::TYPES + 1;
+/// No cell (a path's start).
+const START: u8 = u8::MAX;
+
+/// Whether a unit of `key` can pay a pip of group `g`.
+fn accepts(g: usize, key: u16) -> bool {
+    match g {
+        G_SNOW => mana::attr(key) & mana::SNOW != 0,
+        G_GENERIC => mana::attr(key) & mana::GENERIC != 0,
+        _ => mana::ty(key) as usize == g,
+    }
+}
+
+/// A payment being built: units left per cell and units each group takes
+/// from each cell. Fixed arrays, no allocation (D2).
+struct Match {
+    keys: [u16; mana::CELLS],
+    left: [u16; mana::CELLS],
+    take: [[u16; mana::CELLS]; GROUPS],
+}
+
+/// A breadth-first search's state over the cells (one augmenting path).
+struct Search {
+    prev: [(u8, u8); mana::CELLS],
+    seen: [bool; mana::CELLS],
+    queue: [u8; mana::CELLS],
+    tail: usize,
+}
+
+impl Search {
+    /// Marks cell `c`, reached by group `h` from cell `p`, and queues it.
+    fn visit(&mut self, c: usize, p: u8, h: usize) {
+        if let (Some(s), Some(v)) = (self.seen.get_mut(c), self.prev.get_mut(c)) {
+            *s = true;
+            *v = (p, h as u8);
+        }
+        if let Some(q) = self.queue.get_mut(self.tail) {
+            *q = c as u8;
+            self.tail += 1;
+        }
+    }
+
+    fn seen(&self, c: usize) -> bool {
+        self.seen.get(c).copied().unwrap_or(true)
+    }
+}
+
+impl Match {
+    fn key(&self, c: usize) -> u16 {
+        self.keys.get(c).copied().unwrap_or(0)
+    }
+
+    fn free(&self, c: usize) -> u16 {
+        self.left.get(c).copied().unwrap_or(0)
+    }
+
+    fn taken(&self, g: usize, c: usize) -> u16 {
+        self.take
+            .get(g)
+            .and_then(|t| t.get(c))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// Moves one unit of cell `c` into (`up`) or out of group `g`'s take.
+    fn give(&mut self, g: usize, c: usize, up: bool) {
+        if let Some(t) = self.take.get_mut(g).and_then(|t| t.get_mut(c)) {
+            *t = if up { *t + 1 } else { t.saturating_sub(1) };
+        }
+    }
+
+    /// Whether cell `c` holds any admitted unit (free or taken).
+    fn holds(&self, c: usize) -> bool {
+        self.free(c) > 0 || (0..GROUPS).any(|g| self.taken(g, c) > 0)
+    }
+
+    /// A free cell group `g` can take, colourless first for generic pips
+    /// (a canonical payment keeps coloured mana a later cost may need).
+    fn direct(&self, g: usize) -> Option<usize> {
+        let colourless = (mana::TYPES - 1) as u8;
+        let free = |c: &usize| self.free(*c) > 0 && accepts(g, self.key(*c));
+        if g == G_GENERIC
+            && let Some(c) = (0..mana::CELLS)
+                .filter(free)
+                .find(|&c| mana::ty(self.key(c)) == colourless)
+        {
+            return Some(c);
+        }
+        (0..mana::CELLS).find(free)
+    }
+
+    /// One more unit for group `g`: a free cell, else an augmenting path
+    /// that moves other groups' units along to a free cell (Hall's
+    /// condition holds iff every unit finds one; 05 "Payable").
+    fn augment(&mut self, g: usize) -> bool {
+        if let Some(c) = self.direct(g) {
+            self.take_free(c);
+            self.give(g, c, true);
+            return true;
+        }
+        let mut s = Search {
+            prev: [(START, 0); mana::CELLS],
+            seen: [false; mana::CELLS],
+            queue: [0; mana::CELLS],
+            tail: 0,
+        };
+        for c in (0..mana::CELLS).filter(|&c| accepts(g, self.key(c)) && self.holds(c)) {
+            s.visit(c, START, g);
+        }
+        let mut head = 0;
+        while let Some(&c) = s.queue.get(head).filter(|_| head < s.tail) {
+            head += 1;
+            if let Some(end) = self.expand(&mut s, c as usize) {
+                self.shift(&s.prev, end);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Visits every cell a group using cell `c` could move to; returns the
+    /// first free one.
+    fn expand(&self, s: &mut Search, c: usize) -> Option<usize> {
+        for h in (0..GROUPS).filter(|&h| self.taken(h, c) > 0) {
+            for c2 in 0..mana::CELLS {
+                if s.seen(c2) || !accepts(h, self.key(c2)) || !self.holds(c2) {
+                    continue;
+                }
+                s.visit(c2, c as u8, h);
+                if self.free(c2) > 0 {
+                    return Some(c2);
+                }
+            }
+        }
+        None
+    }
+
+    fn take_free(&mut self, c: usize) {
+        if let Some(l) = self.left.get_mut(c) {
+            *l = l.saturating_sub(1);
+        }
+    }
+
+    /// Applies the path ending at free cell `end`.
+    fn shift(&mut self, prev: &[(u8, u8); mana::CELLS], end: usize) {
+        self.take_free(end);
+        let mut cur = end;
+        for _ in 0..mana::CELLS {
+            let Some(&(p, h)) = prev.get(cur) else {
+                return;
+            };
+            self.give(h as usize, cur, true);
+            if p == START {
+                return;
+            }
+            self.give(h as usize, p as usize, false);
+            cur = p as usize;
+        }
+    }
+}
+
 /// Units to spend from each cell to pay `pips`, or None when the pool
-/// cannot pay them (CR 601.2g, 601.2h).
+/// cannot pay them (CR 601.2g, 601.2h, 107.4h). Exact: coloured pips take
+/// units of their type, `{S}` pips snow units, generic pips generic-able
+/// units, matched by augmenting paths, so no cell order makes a payable
+/// cost look unpayable (REVIEW-main-1b83484 F12).
 pub fn plan(cells: &[u32; mana::CELLS], pips: &Pips, admit: u64) -> Option<[u16; mana::CELLS]> {
-    let mut left = [0u16; mana::CELLS];
-    for (l, c) in left.iter_mut().zip(cells) {
-        if admits(admit, mana::key_of(*c)) {
+    let mut m = Match {
+        keys: [0; mana::CELLS],
+        left: [0; mana::CELLS],
+        take: [[0; mana::CELLS]; GROUPS],
+    };
+    for ((k, l), c) in m.keys.iter_mut().zip(m.left.iter_mut()).zip(cells) {
+        *k = mana::key_of(*c);
+        if admits(admit, *k) {
             *l = mana::count(*c);
         }
     }
-    let mut take = [0u16; mana::CELLS];
-    // Spends up to `need` units that `ok` accepts; returns the units unmet.
-    let mut draw = |need: u16, ok: &dyn Fn(u16) -> bool, take: &mut [u16; mana::CELLS]| {
-        let mut need = need;
-        for ((l, t), c) in left.iter_mut().zip(take.iter_mut()).zip(cells) {
-            if need == 0 {
-                break;
-            }
-            if ok(mana::key_of(*c)) {
-                let n = need.min(*l);
-                *l -= n;
-                *t += n;
-                need -= n;
+    let pip = |i: usize| pips.get(i).copied().unwrap_or(0);
+    for g in 0..GROUPS {
+        let n = match g {
+            G_SNOW => pip(SNOW),
+            G_GENERIC => pip(GENERIC),
+            _ => pip(g),
+        };
+        for _ in 0..n {
+            if !m.augment(g) {
+                return None;
             }
         }
-        need
-    };
-    for (ty, &n) in pips.iter().enumerate().take(mana::TYPES) {
-        if draw(n.into(), &|k| mana::ty(k) as usize == ty, &mut take) != 0 {
-            return None;
+    }
+    let mut out = [0u16; mana::CELLS];
+    for t in &m.take {
+        for (o, x) in out.iter_mut().zip(t) {
+            *o += x;
         }
     }
-    let snow = pips.get(SNOW).copied().unwrap_or(0);
-    if draw(snow.into(), &|k| mana::attr(k) & mana::SNOW != 0, &mut take) != 0 {
-        return None;
-    }
-    // Generic pips spend colourless units first, then coloured ones, so a
-    // canonical payment keeps the coloured mana a later cost may need
-    // (CR 601.2h; a stand-in until `mana_potential` and Hall's test exist).
-    let generic = pips.get(GENERIC).copied().unwrap_or(0);
-    let pays = |k: u16| mana::attr(k) & mana::GENERIC != 0;
-    let colourless = (mana::TYPES - 1) as u8;
-    let rest = draw(
-        generic.into(),
-        &|k| pays(k) && mana::ty(k) == colourless,
-        &mut take,
-    );
-    if draw(rest, &pays, &mut take) != 0 {
-        return None;
-    }
-    Some(take)
+    Some(out)
 }
 
 /// Adds `n` units of `key` to `seat`'s pool (CR 106.4): one `AddMana`.

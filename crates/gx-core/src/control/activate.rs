@@ -47,6 +47,7 @@ use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::zone::{self, status};
 
 use super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError};
+use crate::act;
 use crate::exec::{Context, Exec, ExecError, Routine, Work};
 use crate::legal::{Sink, code};
 use crate::mana;
@@ -327,7 +328,12 @@ pub fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let h = open_mark::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
     put(&mut body, MARK - H, &h.0.to_le_bytes());
-    cx.push(FrameKind::Activate, stage::PROPOSE, &body)?;
+    // A refused push rolls the mark back, so no error path leaves it open
+    // (D6; REVIEW-main-1b83484 F2, as `cast::begin`).
+    if let Err(e) = cx.push(FrameKind::Activate, stage::PROPOSE, &body) {
+        rollback::<J, L, G>(cx.g, cx.d, cx.log, h, &mut [], &[])?;
+        return Err(e);
+    }
     Ok(())
 }
 
@@ -411,7 +417,10 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_seat(seat)
         .with_a(obj.to_u32())
         .with_b(src.to_u32())
-        .with_c(u32::from(ab.effect.routine));
+        .with_c(u32::from(ab.effect.routine))
+        // CR 602.2, 603.4: an activated ability, so Resolve skips the
+        // trigger-only intervening-"if" recheck.
+        .with_flags(gx_state::event::push_ability::ACTIVATED_FLAG);
     cx.emit_with(&ev, &[])?;
     Ok(())
 }
@@ -433,8 +442,14 @@ fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     if ab.tap {
-        let b = cx.batch()?;
-        cx.emit_with(&Event::tap(b, src.to_u32()), &[])?;
+        // `{T}` goes through `act` (D4, CR 603.2): tap replacements and
+        // "becomes tapped" triggers see it. The frame moves to commit first,
+        // so a tap suspended on a replacement choice resumes there (F17).
+        cx.set_pc(f.at, stage::COMMIT)?;
+        let env = &mut *cx.env;
+        let ev = [Event::tap(0, src.to_u32())];
+        act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, &ev, &[], &[])
+            .map_err(|e| super::replace::step_error(e, f))?;
     }
     Ok(true)
 }

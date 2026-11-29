@@ -489,7 +489,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(StepError::OutOfRange);
     }
     match answer_frame(cx, f, (action & 0x00ff_ffff) as u16) {
-        Ok(_) => Ok(()),
+        Ok(acted) => super::sba::resumed(cx, acted),
         Err(e) => Err(step_error(e, f)),
     }
 }
@@ -533,7 +533,9 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.answer(f.at, code(class::CHOOSE, entry as u32))
                 .map_err(act::ActError::Frame)?;
         }
-        answer_frame(cx, f, entry)
+        let acted = answer_frame(cx, f, entry)?;
+        super::sba::resumed(cx, acted).map_err(act::ActError::Frame)?;
+        Ok(acted)
     })
 }
 

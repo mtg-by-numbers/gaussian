@@ -348,6 +348,17 @@ macro_rules! suite {
                     fault(&|b| b[hdr!(level)] = 2, &mut into),
                     Err(CodecError::Level(2))
                 );
+                // A blob from another CR edition is refused (F28).
+                assert_eq!(
+                    fault(
+                        &|b| put_u32(b, hdr!(cr_edition), schema::CR_EDITION ^ 1),
+                        &mut into
+                    ),
+                    Err(CodecError::Edition {
+                        found: schema::CR_EDITION ^ 1,
+                        want: schema::CR_EDITION
+                    })
+                );
                 let i = 3;
                 let at = frame_at(s, i);
                 assert_eq!(

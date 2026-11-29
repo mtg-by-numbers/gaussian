@@ -25,7 +25,7 @@
 //! each blocker but the last gets lethal damage in block order.
 
 use gx_state::event::EmitStore;
-use gx_state::event::emit::{combat_at, combat_role};
+use gx_state::event::emit::{combat_at, combat_header_flag, combat_role};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -204,20 +204,79 @@ pub fn is<G: EmitStore>(g: &mut G, c: &Combatant, role: u8) -> bool {
         && gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(c.obj)).is_some()
 }
 
-/// Whether any creature attacks this combat (CR 508.8).
+/// Whether any creature was declared as an attacker this combat (CR
+/// 508.8): the header's `ATTACKERS` flag, which stays when the attackers
+/// later leave combat (510.4; REVIEW-main-1b83484 F6). O(1).
 pub fn any_attacker<G: EmitStore>(g: &mut G) -> bool {
-    (0..n_rows(g)).any(|i| row(g, i).is_some_and(|c| is(g, &c, combat_role::ATTACKER)))
+    g.regions()
+        .combat
+        .get(combat_at::FLAGS)
+        .is_some_and(|f| f & combat_header_flag::ATTACKERS != 0)
 }
 
-/// The seat an attack target names: a seat, or the controller of the
-/// attacked permanent (`None` once it is gone, CR 506.4c).
-pub fn target_seat<G: EmitStore>(g: &mut G, n: usize, t: u32) -> Option<u8> {
+/// The seat an attack target names: a seat, or the layer-2 controller of
+/// the attacked permanent (D12, CR 613.1b; F19), `None` once it is gone
+/// (CR 506.4c). Reads `chars` as last pulled ([`pull`]); a slot with no
+/// entry falls back to the store's controller.
+pub fn target_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    n: usize,
+    t: u32,
+) -> Option<u8> {
     if (t as usize) < n {
         return Some(t as u8);
     }
-    let r = g.regions();
-    let s = gx_state::store::resolve(r.slots, ObjRef::from_u32(t))?;
-    r.slots.get(s as usize).map(|x| x.controller())
+    let (s, store) = {
+        let r = cx.g.regions();
+        let s = gx_state::store::resolve(r.slots, ObjRef::from_u32(t))? as usize;
+        (s, r.slots.get(s)?.controller())
+    };
+    let v = cx.d.view();
+    Some(chars::get(&v, s).map_or(store, |e| e.controller()))
+}
+
+/// The combat check (CR 506.4, 506.4d, 506.4e; 10 "Combat check"): every
+/// live combatant row whose object stopped being a creature, or whose
+/// controller changed (an attacker no longer the active seat's, a blocker
+/// no longer a defending seat's), and every attacked permanent that is no
+/// longer a planeswalker or battle, gets a `RemoveFromCombat`, all in one
+/// batch through `act`. Run before each combat damage step's assignment
+/// (REVIEW-main-1b83484 F7). Returns what the batch did.
+pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+) -> Result<super::step::Proposed, super::StepError> {
+    let rows = n_rows(cx.g);
+    if rows == 0 {
+        return Ok(super::step::Proposed::Done(0));
+    }
+    pull(cx);
+    let active = super::step::active(cx.g);
+    let def = defending(cx.g);
+    let mut k = 0;
+    for i in 0..rows {
+        let Some(c) = row(cx.g, i).filter(|c| c.obj != 0) else {
+            continue;
+        };
+        let o = ObjRef::from_u32(c.obj);
+        let Some(u) = unit(cx, o.slot as usize).filter(|u| u.obj == o) else {
+            continue;
+        };
+        let creature = u.types & ty::CREATURE != 0;
+        let gone = match c.flags & combat_role::MASK {
+            combat_role::ATTACKER => !creature || u.controller != active,
+            combat_role::BLOCKER => !creature || def & (1u8 << (u.controller & 7)) == 0,
+            combat_role::ATTACKED => u.types & (ty::PLANESWALKER | ty::BATTLE) == 0,
+            _ => false,
+        };
+        if gone {
+            let ev = gx_state::event::Event::new(gx_state::event::EventKind::RemoveFromCombat, 0)
+                .with_a(c.obj);
+            super::step::stage(cx, k, ev)?;
+            k += 1;
+        }
+    }
+    super::step::propose(cx, at, k)
 }
 
 /// One `RemoveFromCombat` row per live combatant, staged from row `from` of

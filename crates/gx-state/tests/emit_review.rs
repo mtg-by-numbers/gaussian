@@ -252,6 +252,24 @@ fn damage_dealt_counts_commander_damage() {
     assert!(*g == snap);
 }
 
+/// A third commander index (`cmdr` 3) is refused: each owner has two cells
+/// (CR 903.10a), and index 3 would write the next seat's first cell
+/// (REVIEW-main-1b83484 F21).
+#[test]
+fn damage_dealt_refuses_a_third_commander_index() {
+    let (mut g, mut d) = game();
+    g.slots[4].cmdr = 3;
+    let src = obj(&g, 4);
+    let snap = *g;
+    let ev = Event::new(K::DamageDealt, 1)
+        .with_a(src)
+        .with_b(2)
+        .with_c(7)
+        .with_flags(gx_state::event::emit::DEALT_COMBAT);
+    assert!(em::<Undo>(&mut g, &mut d, ev, &[]).is_err());
+    assert!(*g == snap, "nothing written");
+}
+
 /// A seat that leaves loses its drew-from-empty flag (704.5b); `GameSetup`
 /// writes the seat count, starting seat and format.
 #[test]

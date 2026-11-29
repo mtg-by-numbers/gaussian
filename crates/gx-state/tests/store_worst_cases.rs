@@ -159,8 +159,8 @@ const fn wipe(n: usize, s: usize) -> usize {
 #[test]
 fn record_costs_are_the_ledgers() {
     assert_eq!(RESHUFFLE_SEAT, 10_288);
-    assert_eq!(undo_control(n4::S), 4_016);
-    assert_eq!(undo_control(n8::S), 7_976);
+    assert_eq!(undo_control(n4::S), 4_024);
+    assert_eq!(undo_control(n8::S), 7_984);
     assert_eq!(MarkBuffer::<MARK_BUFFER_BYTES>::CAPACITY, 45_496);
     assert_eq!(n4::MARK_BYTES, MARK_BUFFER_BYTES);
     assert_eq!(n8::MARK_BYTES, 90_624);
@@ -189,14 +189,14 @@ fn eight_seats_hold_their_mass_reshuffle() {
 
 /// A board wipe of 40 permanents at four seats journals 4,160 B of moves; with
 /// the LKI writes, 160 `TriggerPend` rows and 20 token ceases of 01's
-/// arithmetic it is 26,768 B, under the reshuffle. At eight seats, 80
-/// permanents: 8,320 B of moves, 53,288 B in all.
+/// arithmetic it is 26,776 B, under the reshuffle. At eight seats, 80
+/// permanents: 8,320 B of moves, 53,296 B in all (48-byte turn plan, F26).
 #[test]
 fn board_wipe_moves_fit_one_undo_mark() {
     assert_eq!(n4::board_wipe(), 40 * MOVE);
     assert_eq!(n8::board_wipe(), 80 * MOVE);
-    assert_eq!(wipe(4, n4::S), 26_768);
-    assert_eq!(wipe(8, n8::S), 53_288);
+    assert_eq!(wipe(4, n4::S), 26_776);
+    assert_eq!(wipe(8, n8::S), 53_296);
     assert!(wipe(4, n4::S) <= n4::capacity());
     assert!(wipe(8, n8::S) <= n8::capacity());
 }

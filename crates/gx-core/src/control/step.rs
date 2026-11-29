@@ -359,6 +359,11 @@ fn stage_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     from: usize,
     at: Point,
 ) -> Result<(usize, bool), StepError> {
+    // No live `CeRecord` (every free bit set): nothing can end, so neither
+    // `chars` nor the watch runs (REVIEW-main-1b83484 F35).
+    if cx.g.regions().ce_free.iter().all(|&w| w == u32::MAX) {
+        return Ok((0, true));
+    }
     cx.pull(ViewId::Chars)?;
     let mut out = [0u16; ENDS];
     let room = cx.env.staged.len().saturating_sub(from).min(ENDS);

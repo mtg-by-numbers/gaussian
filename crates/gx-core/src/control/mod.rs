@@ -21,6 +21,7 @@
 //! `Scratch` region: the legal list, payload staging, exec's staged rows and
 //! the derive walk; D2, D5). Views are pulled through `Env::derive`.
 
+mod answer;
 pub mod game;
 
 pub mod turn;
@@ -676,42 +677,7 @@ pub fn apply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Outcome, StepError> {
     let r = {
         let mut cx = Ctx::<J, L, G, C>::new(g, d, log, env);
-        answer_decision(&mut cx, tag, index).and_then(|()| run_step(&mut cx))
+        answer::answer_decision(&mut cx, tag, index).and_then(|()| run_step(&mut cx))
     };
     count(env, r)
-}
-
-fn answer_decision<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    tag: u32,
-    index: u16,
-) -> Result<(), StepError> {
-    let dec = cx.decision()?.ok_or(StepError::NoDecision)?;
-    if dec.tag != tag {
-        return Err(StepError::Stale);
-    }
-    if index >= dec.count {
-        return Err(StepError::OutOfRange);
-    }
-    let posing = cx.frame(dec.frame).ok_or(StepError::BadFrame(dec.frame))?;
-    let id = legal::Id {
-        addr: legal::store_addr(cx.g),
-        generation: tag,
-        frame: dec.frame,
-        seat: dec.seat,
-        kind: dec.kind as u8,
-    };
-    let code = if legal::hit(cx.env.legal_tag, id, dec.count) {
-        cx.env.legal.get(index as usize).copied()
-    } else {
-        None
-    };
-    let code = match code {
-        Some(c) => c,
-        None => legal::nth(cx, posing, dec.kind, index as u32).ok_or(StepError::OutOfRange)?,
-    };
-    legal::clear_tag(cx.env.legal_tag);
-    cx.answer(dec.frame, code)?;
-    resume(cx, posing, dec, code)?;
-    Ok(())
 }
