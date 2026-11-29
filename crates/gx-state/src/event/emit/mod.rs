@@ -45,6 +45,7 @@ mod marks;
 mod moves;
 mod objects;
 mod random;
+mod resolves;
 mod save;
 mod seats;
 mod sets;

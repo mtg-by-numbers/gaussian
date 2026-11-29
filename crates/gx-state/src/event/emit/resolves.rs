@@ -1,0 +1,100 @@
+//! Whether a staged row's operands are still there: the one predicate per
+//! event kind that a `Replace` frame asks after a seat left (13 "Leave",
+//! CR 800.4a). It sits next to the folds because it names the same operands
+//! each fold resolves, so a fold that learns a new operand changes it too.
+//!
+//! A fold fails with `Stale` or `BadOperand` when an object or a pool row it
+//! names is gone. A row staged before a departure may name one the
+//! departure freed; the frame drops that row instead of committing it. A
+//! `DamageDealt` row names its source though its fold reads it only for
+//! combat damage to a seat: damage from a creature that ceased is not dealt
+//! (CR 800.4a, 510.2), so the source is an operand of every such row. A
+//! source that left before the departure is read as last-known information
+//! (CR 608.2h): the caller compares the answer before and after.
+
+use super::triggers::put;
+use super::*;
+
+/// Values below this are seats or nothing, never objects (an `ObjRef` has
+/// a non-zero incarnation in its high half).
+const NOT_AN_OBJECT: u32 = 0x1_0000;
+
+/// Whether row `k` is free (its bit set in `words`) or past the end.
+fn free(words: &[u32], k: usize) -> bool {
+    words.get(k / 32).is_none_or(|w| w & (1 << (k % 32)) != 0)
+}
+
+impl<B: MarkOps> Regions<'_, B> {
+    /// Whether every operand of `ev` that its fold or its meaning needs is
+    /// live now: an object, a seat's source, a pool row (a continuous
+    /// effect, a shield, a pending or delayed trigger row). `prev` is the
+    /// row staged right before `ev`: an `Attach` names the object a
+    /// `ZoneMove` right before it makes (an Aura spell entering attached,
+    /// CR 608.3c), which does not exist yet.
+    ///
+    /// A kind with no object or pool operand is always true.
+    pub fn operands_resolve(&self, ev: &Event, prev: Option<&Event>) -> bool {
+        let live = |v: u32| self.live(v).is_ok();
+        // A source: a seat, nothing, or an object that must be live.
+        let source = |v: u32| v < NOT_AN_OBJECT || live(v);
+        let Some(kind) = ev.event_kind() else {
+            return true;
+        };
+        match kind {
+            K::ZoneMove => ev.cause == Cause::Create as u8 || live(ev.a),
+            K::Tap
+            | K::Untap
+            | K::ClearDamage
+            | K::Unattach
+            | K::ControlChange
+            | K::TurnFaceUp
+            | K::TurnFaceDown
+            | K::SetFace
+            | K::PushSpell
+            | K::PopStack
+            | K::RemoveFromCombat
+            | K::CastCommitted
+            | K::StackWord => live(ev.a),
+            K::Designate | K::Undesignate => ev.seat() != SEAT_NONE || live(ev.a),
+            K::AddCounters | K::RemoveCounters => ev.seat() != SEAT_NONE || live(ev.a),
+            K::MarkDamage => live(ev.a) && source(ev.b),
+            K::DamageDealt => source(ev.a),
+            K::Attach => live(ev.b) && (live(ev.a) || self.makes(prev, ev.a)),
+            K::DeclareAttacker => live(ev.a) && ((ev.b as usize) < self.n || live(ev.b)),
+            K::DeclareBlocker => live(ev.a) && live(ev.b),
+            K::CombatSnap => ev.a == 0 || live(ev.a),
+            K::CopyStack => live(ev.b),
+            K::CeEnd => {
+                let k = ev.c() as usize;
+                k < self.ce.len() && !free(self.ce_free, k)
+            }
+            K::ShieldUse | K::ShieldEnd => {
+                let k = ev.c() as usize;
+                k < self.shields.len() && !free(self.shields_free, k)
+            }
+            K::DelayedEnd => {
+                let k = ev.c() as usize;
+                k < self.delayed.len() && !free(self.delayed_free, k)
+            }
+            K::TriggerPut => {
+                let k = ev.c() as usize;
+                k < self.pending.len()
+                    && !free(self.pending_free, k)
+                    && (ev.cause != put::PUT || ev.a == 0 || live(ev.a))
+            }
+            _ => true,
+        }
+    }
+
+    /// Whether `prev` is a `ZoneMove` onto the battlefield whose moved slot,
+    /// one incarnation later, is object `v` (CR 608.3c).
+    fn makes(&self, prev: Option<&Event>, v: u32) -> bool {
+        let Some(mv) = prev.filter(|m| m.event_kind() == Some(K::ZoneMove)) else {
+            return false;
+        };
+        let (from, me) = (ObjRef::from_u32(mv.a), ObjRef::from_u32(v));
+        from.slot == me.slot
+            && zone::next_incarnation(from.incarnation) == me.incarnation
+            && zone::unpack_dest(mv.c()).0 == zone::battlefield(self.n)
+    }
+}
