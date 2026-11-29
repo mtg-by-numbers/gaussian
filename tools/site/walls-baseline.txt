@@ -1,4 +1,2 @@
 # Open tables over five rows that were there when tools/site/walls.py --check joined the gate.
 # Only shrinks: fold a table, delete its line. Never add one (tools/site/walls.py).
-docs/hld/17-wire-protocol.md | Scenarios | 1
-docs/hld/17-wire-protocol.md | Module map additions | 1

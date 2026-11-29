@@ -105,7 +105,7 @@ fn left<P: gx_view::ce::part::Program>(
     seat: usize,
 ) -> std::sync::MutexGuard<'_, Host<P>> {
     let mut h = shared.lock();
-    while h.games[0].joined[seat] {
+    while h.games[&0].joined[seat] {
         h = shared.wait(h);
     }
     h
@@ -145,7 +145,7 @@ fn a_seat_that_never_reads_is_dropped() {
     let _ = closed_by_server(&mut c).unwrap_or_else(|| panic!("the seat was never dropped"));
     let h = left(&shared, 1);
     assert_eq!(h.waiting(0, 1), 0, "lines kept for a dropped seat");
-    assert!(!h.games[0].joined[1], "a dropped seat stays joined");
+    assert!(!h.games[&0].joined[1], "a dropped seat stays joined");
 }
 
 /// A seat that leaves keeps no lines, and can join again (resynced).
@@ -165,7 +165,7 @@ fn leaving_frees_the_seats_lines() {
     drop(c);
     {
         let mut h = left(&shared, 2);
-        assert!(!h.games[0].joined[2]);
+        assert!(!h.games[&0].joined[2]);
         h.handle(0, 2, &wire::bare("resync"));
         h.leave(0, 2);
         assert_eq!(h.waiting(0, 2), 0);

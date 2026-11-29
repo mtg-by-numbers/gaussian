@@ -11,6 +11,8 @@ pub mod json;
 pub mod net;
 pub mod posed;
 pub mod real;
+pub mod record;
 pub mod session;
+pub mod table;
 pub mod view;
 pub mod wire;

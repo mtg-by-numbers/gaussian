@@ -124,6 +124,13 @@ impl Out {
         self
     }
 
+    /// A string as an array element.
+    pub fn item_str(&mut self, v: &str) -> &mut Self {
+        self.comma();
+        string(&mut self.s, v);
+        self
+    }
+
     /// Member `k`: an array of integers.
     pub fn ints(&mut self, k: &str, v: impl IntoIterator<Item = i64>) -> &mut Self {
         self.arr_at(k);

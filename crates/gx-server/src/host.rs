@@ -1,41 +1,113 @@
-//! `gx-server::host`: sessions by game id, seat tokens, and the handling of
-//! one client line, transport-free (the TCP loop is [`crate::net`]).
+//! `gx-server::host`: games by key, tables, seat tokens, game records, and
+//! the handling of one client line, transport-free (the TCP loop is
+//! [`crate::net`]).
 //!
-//! A seat proves itself with the token issued when its game was created
-//! (17, "Seats and tokens"); every later line on that connection acts for
-//! that seat only. The host never trusts a client: answers go through
-//! [`Session::answer`]'s checks, and the export (which holds every hidden
-//! card) is sent only once the game is over.
+//! A seat proves itself with the token issued when its game or table was
+//! created (17, "Seats and tokens"); every later line on that connection
+//! acts for that seat only. The host never trusts a client: answers go
+//! through [`Session::answer`]'s checks, decks through the format's deck
+//! check, the seed and every id are the server's, and the export (which
+//! holds every hidden card) is sent only once the game is over.
 //!
-//! Design: [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+//! Every resource is bounded ([`Caps`]): games held (tables included),
+//! answers per game, and how long a table may wait for its decks. A game is
+//! freed once it is over and no person holds a seat; its record stays.
+//!
+//! Design: [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md),
+//! [18-production-service.md](../../../docs/hld/18-production-service.md);
+//! module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+
+use std::collections::BTreeMap;
 
 use gx_view::ce::part::Program;
 
+use crate::bot::Policy;
+use crate::record::{self, FileSink, Header};
 use crate::session::{N, Session, State};
+use crate::table::{self, Lobby, Table};
 use crate::wire;
 
-/// One hosted game.
+/// A game's key in the host: never reused, so a connection holding the key
+/// of a freed game can never act in another.
+pub type Key = u64;
+
+/// One hosted game, or a table waiting for its decks.
 pub struct Game<P: Program> {
     /// The game id clients name.
     pub id: String,
-    /// The session.
-    pub session: Session<P>,
+    /// The session, once the table's decks are in.
+    pub session: Option<Session<P>>,
+    /// The table, until its game starts.
+    pub table: Option<Table>,
+    /// Each seat's kind: `human` or a bot policy.
+    pub kinds: [String; N],
     tokens: [String; N],
     /// Seats with a live connection or a bot.
     pub joined: [bool; N],
     /// Lines for a seat outside the session's own (replies, refusals).
     replies: [Vec<String>; N],
+    /// The host's `create` count when it was made (a table's age).
+    born: u64,
+}
+
+impl<P: Program> Game<P> {
+    /// Whether the game has ended (or halted).
+    pub fn over(&self) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|s| !matches!(s.state(), State::Posed(_)))
+    }
+}
+
+/// The host's bounds (18, phase 1: every resource bounded).
+#[derive(Clone, Copy, Debug)]
+pub struct Caps {
+    /// Games and tables held at once; a `create` past it is refused.
+    pub games: usize,
+    /// Answers and leaves in one game; an answer past it is refused, and
+    /// the game is held as it is (its record replays to that point).
+    pub answers: usize,
+    /// How many later `create` requests (refused ones included) a table
+    /// may wait for its decks before it is freed. Counted, not timed: the
+    /// server reads no wall clock.
+    pub table: u64,
+}
+
+impl Caps {
+    /// 64 games, 20,000 answers per game (a four-seat game posed 1,053 in
+    /// the bench's real-card game), a table waits through 256 creates.
+    pub const DEFAULT: Self = Self {
+        games: 64,
+        answers: 20_000,
+        table: 256,
+    };
 }
 
 /// Every hosted game.
 pub struct Host<P: Program> {
-    /// The games, in creation order.
-    pub games: Vec<Game<P>>,
+    /// The games and tables by key.
+    pub games: BTreeMap<Key, Game<P>>,
+    next: Key,
+    /// `create` requests seen, refused ones included.
+    creates: u64,
+    /// What makes games from tables; `None`: games are added by the host
+    /// process only.
+    pub lobby: Option<Lobby<P>>,
+    /// The bounds.
+    pub caps: Caps,
+    bots: Vec<(Key, u8, Policy)>,
 }
 
 impl<P: Program> Default for Host<P> {
     fn default() -> Self {
-        Self { games: Vec::new() }
+        Self {
+            games: BTreeMap::new(),
+            next: 0,
+            creates: 0,
+            lobby: None,
+            caps: Caps::DEFAULT,
+            bots: Vec::new(),
+        }
     }
 }
 
@@ -46,22 +118,214 @@ fn same(a: &str, b: &str) -> bool {
 }
 
 impl<P: Program> Host<P> {
-    /// Hosts `session` as game `id` with one token per seat; its index.
-    pub fn add(&mut self, id: &str, session: Session<P>, tokens: [String; N]) -> usize {
-        self.games.push(Game {
+    /// A host that makes games from tables through `lobby`.
+    pub fn with_lobby(lobby: Lobby<P>, caps: Caps) -> Self {
+        Self {
+            lobby: Some(lobby),
+            caps,
+            ..Self::default()
+        }
+    }
+
+    fn insert(&mut self, g: Game<P>) -> Key {
+        let k = self.next;
+        self.next += 1;
+        self.games.insert(k, g);
+        k
+    }
+
+    fn game(id: &str, kinds: [String; N], tokens: [String; N]) -> Game<P> {
+        Game {
             id: id.to_string(),
-            session,
+            session: None,
+            table: None,
+            kinds,
             tokens,
             joined: [false; N],
             replies: Default::default(),
+            born: 0,
+        }
+    }
+
+    /// Hosts `session` as game `id` with one token per seat; its key.
+    pub fn add(&mut self, id: &str, session: Session<P>, tokens: [String; N]) -> Key {
+        let mut g = Self::game(id, Default::default(), tokens);
+        g.session = Some(session);
+        self.insert(g)
+    }
+
+    /// The key of game `id`, if held.
+    pub fn key(&self, id: &str) -> Option<Key> {
+        self.games.iter().find(|(_, g)| g.id == id).map(|(&k, _)| k)
+    }
+
+    /// Bot seats to start: (game, seat, policy). The transport runs each.
+    pub fn take_bots(&mut self) -> Vec<(Key, u8, Policy)> {
+        core::mem::take(&mut self.bots)
+    }
+
+    /// Frees what is done (18, phase 1): games over with no person seated,
+    /// and tables older than [`Caps::table`] creates. Returns how many were
+    /// freed.
+    pub fn reap(&mut self) -> usize {
+        let (ttl, now) = (self.caps.table, self.creates);
+        let before = self.games.len();
+        self.games.retain(|_, g| {
+            let people = g
+                .kinds
+                .iter()
+                .zip(&g.joined)
+                .any(|(k, &j)| j && k.as_str() != "fixed" && k.as_str() != "random");
+            let stale = g.table.is_some() && now.saturating_sub(g.born) > ttl;
+            !((g.over() && !people) || stale)
         });
-        self.games.len() - 1
+        before - self.games.len()
+    }
+
+    /// Handles a `create` line (before any `hello`): a table of four seats;
+    /// returns the `created` reply. A table whose seats are all bots starts
+    /// at once.
+    pub fn create(&mut self, line: &str) -> Result<String, String> {
+        let v = wire::read(line)?;
+        if wire::kind(&v) != "create" || wire::int(&v, "v") != Some(crate::session::VERSION) {
+            return Err("expected a version 1 create".into());
+        }
+        self.creates += 1;
+        let c = table::read_create(&v)?;
+        self.reap();
+        if self.games.len() >= self.caps.games {
+            return Err("server full: games".into());
+        }
+        let lobby = self.lobby.as_mut().ok_or("this server creates no tables")?;
+        let id = format!("g{}", (lobby.token)()?.get(..16).unwrap_or("0"));
+        let mut tokens: [String; N] = Default::default();
+        for (t, k) in tokens.iter_mut().zip(&c.seats) {
+            if k == "human" {
+                *t = (lobby.token)()?;
+            }
+        }
+        let mut decks: [Option<table::Checked>; N] = Default::default();
+        for (s, (d, k)) in decks.iter_mut().zip(&c.seats).enumerate() {
+            if k != "human" {
+                let cards = lobby.bot_decks.get(s).cloned().ok_or("no bot deck")?;
+                *d = Some(table::Checked {
+                    cards,
+                    commanders: Vec::new(),
+                });
+            }
+        }
+        if let Some(dir) = &lobby.records {
+            table::write_tokens(dir, &id, &tokens)?;
+        }
+        let mut g = Self::game(&id, c.seats, tokens.clone());
+        g.born = self.creates;
+        g.table = Some(Table {
+            format: c.format,
+            autopay: c.autopay,
+            decks,
+        });
+        let k = self.insert(g);
+        self.start(k)?;
+        let shown: Vec<Option<String>> = tokens
+            .into_iter()
+            .map(|t| (!t.is_empty()).then_some(t))
+            .collect();
+        Ok(table::created_line(&id, &shown))
+    }
+
+    /// Starts table `k`'s game when every seat holds a deck: the seed, the
+    /// session, its record (header first), each joined seat's resync and
+    /// the bot seats. A table still waiting is left as it is.
+    fn start(&mut self, k: Key) -> Result<(), String> {
+        let (Some(lobby), Some(g)) = (self.lobby.as_mut(), self.games.get_mut(&k)) else {
+            return Err("no such game".into());
+        };
+        let Some(t) = g.table.as_ref() else {
+            return Ok(());
+        };
+        if t.decks.iter().any(Option::is_none) {
+            return Ok(());
+        }
+        let seed = (lobby.seed)()?;
+        let setup = table::setup(t, seed).ok_or("table: a deck is missing")?;
+        let mut s = Session::new((lobby.make)(), lobby.names.clone(), setup.clone())?;
+        if let Some(dir) = &lobby.records {
+            let h = Header {
+                game: g.id.clone(),
+                pins: lobby.pins.clone(),
+                seats: g.kinds.to_vec(),
+                setup,
+            };
+            s.set_sink(Box::new(FileSink::create(dir, &h, lobby.sync)?));
+        }
+        g.table = None;
+        g.session = Some(s);
+        Self::seat_bots(&mut self.bots, k, g, seed);
+        // A joined seat is sent its view and decision once; the first
+        // lines the session queued are dropped for every seat.
+        if let Some(s) = g.session.as_mut() {
+            for seat in 0..N as u8 {
+                s.take_out(seat);
+                if g.joined[usize::from(seat)] {
+                    let lines = s.resync(seat);
+                    g.replies[usize::from(seat)].extend(lines);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn seat_bots(bots: &mut Vec<(Key, u8, Policy)>, k: Key, g: &Game<P>, seed: u64) {
+        for (s, kind) in g.kinds.iter().enumerate() {
+            if let Some(p) = Policy::named(kind, seed, s as u8) {
+                bots.push((k, s as u8, p));
+            }
+        }
+    }
+
+    /// Resumes game `id` from its record by replay (18 "Crash recovery"):
+    /// its tokens from the seat file, its bots started again. A divergence
+    /// or a pin mismatch holds the game: the error says why.
+    pub fn resume(&mut self, id: &str) -> Result<Key, String> {
+        if !record::valid_id(id) {
+            return Err("no such game".into());
+        }
+        if self.games.len() >= self.caps.games {
+            return Err("server full: games".into());
+        }
+        let lobby = self.lobby.as_ref().ok_or("no such game")?;
+        let dir = lobby.records.as_ref().ok_or("no such game")?;
+        let p = record::path(dir, id);
+        if !p.exists() {
+            return Err("no such game".into());
+        }
+        let tokens = table::read_tokens(dir, id)?;
+        let (h, s) = record::resume(
+            (lobby.make)(),
+            lobby.names.clone(),
+            &lobby.pins,
+            &p,
+            lobby.sync,
+        )?;
+        let kinds: [String; N] = h
+            .seats
+            .clone()
+            .try_into()
+            .map_err(|_| "record: four seats")?;
+        let seed = h.setup.seed;
+        let mut g = Self::game(id, kinds, tokens);
+        g.session = Some(s);
+        let k = self.insert(g);
+        if let Some(g) = self.games.get(&k) {
+            Self::seat_bots(&mut self.bots, k, g, seed);
+        }
+        Ok(k)
     }
 
     /// Checks a `hello` line; on success the seat is joined and the game's
-    /// index and seat are returned, with the `welcome` and resync lines
-    /// queued for it.
-    pub fn hello(&mut self, line: &str) -> Result<(usize, u8), String> {
+    /// key and seat are returned, with the `welcome` and resync lines (or
+    /// the table) queued for it. A game not held but recorded is resumed.
+    pub fn hello(&mut self, line: &str) -> Result<(Key, u8), String> {
         let v = wire::read(line)?;
         if wire::kind(&v) != "hello" || wire::int(&v, "v") != Some(crate::session::VERSION) {
             return Err("expected a version 1 hello".into());
@@ -77,15 +341,14 @@ impl<P: Program> Host<P> {
             .get("token")
             .and_then(wire::Value::str)
             .ok_or("hello: no token")?;
-        let gi = self
-            .games
-            .iter()
-            .position(|g| g.id == id)
-            .ok_or("no such game")?;
-        let g = self.games.get_mut(gi).ok_or("no such game")?;
+        let k = match self.key(id) {
+            Some(k) => k,
+            None => self.resume(id)?,
+        };
+        let g = self.games.get_mut(&k).ok_or("no such game")?;
         let si = usize::from(seat);
         let t = g.tokens.get(si).ok_or("no such seat")?;
-        if !same(t, token) {
+        if t.is_empty() || !same(t, token) {
             return Err("bad token".into());
         }
         if g.joined.get(si).copied().unwrap_or(true) {
@@ -93,28 +356,35 @@ impl<P: Program> Host<P> {
         }
         g.joined[si] = true;
         g.replies[si].push(wire::welcome(id, seat, N));
-        let lines = g.session.resync(seat);
-        g.session.take_out(seat);
-        g.replies[si].extend(lines);
-        Ok((gi, seat))
+        if let Some(t) = &g.table {
+            let line = table::table_line(&g.id, t, &g.kinds);
+            g.replies[si].push(line);
+        } else if let Some(s) = g.session.as_mut() {
+            let lines = s.resync(seat);
+            s.take_out(seat);
+            g.replies[si].extend(lines);
+        }
+        Ok((k, seat))
     }
 
     /// Marks a seat joined without a token (a bot the host runs itself).
-    pub fn join_bot(&mut self, gi: usize, seat: u8) {
-        if let Some(g) = self.games.get_mut(gi) {
+    pub fn join_bot(&mut self, k: Key, seat: u8) {
+        if let Some(g) = self.games.get_mut(&k) {
             if let Some(j) = g.joined.get_mut(usize::from(seat)) {
                 *j = true;
             }
-            let lines = g.session.resync(seat);
-            g.session.take_out(seat);
-            g.replies[usize::from(seat) % N].extend(lines);
+            if let Some(s) = g.session.as_mut() {
+                let lines = s.resync(seat);
+                s.take_out(seat);
+                g.replies[usize::from(seat) % N].extend(lines);
+            }
         }
     }
 
     /// The seat's connection closed: the seat is free, and every line
     /// waiting for it is dropped (a seat that joins again is resynced).
-    pub fn leave(&mut self, gi: usize, seat: u8) {
-        let Some(g) = self.games.get_mut(gi) else {
+    pub fn leave(&mut self, k: Key, seat: u8) {
+        let Some(g) = self.games.get_mut(&k) else {
             return;
         };
         let si = usize::from(seat);
@@ -124,19 +394,29 @@ impl<P: Program> Host<P> {
         if let Some(r) = g.replies.get_mut(si) {
             *r = Vec::new();
         }
-        g.session.take_out(seat);
+        if let Some(s) = g.session.as_mut() {
+            s.take_out(seat);
+        }
+        self.reap();
     }
 
-    /// Lines waiting for seat `seat` of game `gi` (the net loop's limit).
-    pub fn waiting(&self, gi: usize, seat: u8) -> usize {
-        self.games.get(gi).map_or(0, |g| {
-            g.replies.get(usize::from(seat)).map_or(0, Vec::len) + g.session.waiting(seat)
+    /// Whether game `k` is held.
+    pub fn has(&self, k: Key) -> bool {
+        self.games.contains_key(&k)
+    }
+
+    /// Lines waiting for seat `seat` of game `k` (the net loop's limit).
+    pub fn waiting(&self, k: Key, seat: u8) -> usize {
+        self.games.get(&k).map_or(0, |g| {
+            g.replies.get(usize::from(seat)).map_or(0, Vec::len)
+                + g.session.as_ref().map_or(0, |s| s.waiting(seat))
         })
     }
 
-    /// Handles one line from seat `seat` of game `gi`.
-    pub fn handle(&mut self, gi: usize, seat: u8, line: &str) {
-        let Some(g) = self.games.get_mut(gi) else {
+    /// Handles one line from seat `seat` of game `k`.
+    pub fn handle(&mut self, k: Key, seat: u8, line: &str) {
+        let answers_cap = self.caps.answers;
+        let Some(g) = self.games.get_mut(&k) else {
             return;
         };
         let si = usize::from(seat) % N;
@@ -144,47 +424,117 @@ impl<P: Program> Host<P> {
             Ok(v) => v,
             Err(e) => return g.replies[si].push(wire::refused(None, &e)),
         };
-        match wire::kind(&v) {
+        let kind = wire::kind(&v);
+        if g.table.is_some() {
+            return self.handle_table(k, seat, kind, &v);
+        }
+        let Some(s) = g.session.as_mut() else { return };
+        let reply = match kind {
             "answer" => match wire::read_answer(&v) {
-                Ok(a) => {
-                    if let Err(r) = g.session.answer(seat, &a) {
-                        g.replies[si].push(wire::refused(Some(a.tag), &r.reason()));
+                Ok(a) => answer(s, seat, &a, answers_cap)
+                    .err()
+                    .map(|r| wire::refused(Some(a.tag), &r)),
+                Err(e) => Some(wire::refused(None, &e)),
+            },
+            "concede" if s.recorded() >= answers_cap => {
+                Some(wire::refused(None, "the game reached its answer limit"))
+            }
+            "concede" => s
+                .concede(seat)
+                .err()
+                .map(|r| wire::refused(None, &r.reason())),
+            "resync" => {
+                let lines = s.resync(seat);
+                g.replies[si].extend(lines);
+                None
+            }
+            "export" if matches!(s.state(), State::Posed(_)) => Some(wire::refused(
+                None,
+                "the export holds hidden cards: after the game only",
+            )),
+            "export" => Some(s.export()),
+            other => Some(wire::refused(
+                None,
+                &format!("unknown message type {other:?}"),
+            )),
+        };
+        g.replies[si].extend(reply);
+        // A seat nobody holds keeps no lines: joining resyncs it.
+        for q in 0..N as u8 {
+            if !g.joined.get(usize::from(q)).copied().unwrap_or(false) {
+                s.take_out(q);
+            }
+        }
+    }
+
+    /// A line to a table before its game starts: `deck` (checked against
+    /// the format), `resync` (the table again).
+    fn handle_table(&mut self, k: Key, seat: u8, kind: &str, v: &wire::Value) {
+        let si = usize::from(seat) % N;
+        let (Some(lobby), Some(g)) = (self.lobby.as_ref(), self.games.get_mut(&k)) else {
+            return;
+        };
+        let Some(t) = g.table.as_mut() else { return };
+        match kind {
+            "deck" if g.kinds[si] != "human" => {
+                g.replies[si].push(wire::refused(None, "a bot seat's deck is the server's"));
+            }
+            "deck" => match table::read_deck(lobby, t.format, v) {
+                Ok(d) => {
+                    t.decks[si] = Some(d);
+                    let line = table::table_line(&g.id, t, &g.kinds);
+                    for (q, r) in g.replies.iter_mut().enumerate() {
+                        if g.joined[q] && g.kinds[q] == "human" {
+                            r.push(line.clone());
+                        }
+                    }
+                    if let Err(e) = self.start(k)
+                        && let Some(g) = self.games.get_mut(&k)
+                    {
+                        g.replies[si].push(wire::refused(None, &format!("start: {e}")));
                     }
                 }
                 Err(e) => g.replies[si].push(wire::refused(None, &e)),
             },
             "resync" => {
-                let lines = g.session.resync(seat);
-                g.replies[si].extend(lines);
+                let line = table::table_line(&g.id, t, &g.kinds);
+                g.replies[si].push(line);
             }
-            "export" if matches!(g.session.state(), State::Posed(_)) => {
-                g.replies[si].push(wire::refused(
-                    None,
-                    "the export holds hidden cards: after the game only",
-                ));
-            }
-            "export" => g.replies[si].push(g.session.export()),
             other => g.replies[si].push(wire::refused(
                 None,
-                &format!("unknown message type {other:?}"),
+                &format!("{other:?}: the table is waiting for decks"),
             )),
-        }
-        // A seat nobody holds keeps no lines: joining resyncs it.
-        for s in 0..N as u8 {
-            if !g.joined.get(usize::from(s)).copied().unwrap_or(false) {
-                g.session.take_out(s);
-            }
         }
     }
 
-    /// Takes every line waiting for seat `seat` of game `gi`: replies first,
+    /// Takes every line waiting for seat `seat` of game `k`: replies first,
     /// then the session's messages, in order.
-    pub fn take(&mut self, gi: usize, seat: u8) -> Vec<String> {
-        let Some(g) = self.games.get_mut(gi) else {
+    pub fn take(&mut self, k: Key, seat: u8) -> Vec<String> {
+        let Some(g) = self.games.get_mut(&k) else {
             return Vec::new();
         };
         let mut lines = core::mem::take(&mut g.replies[usize::from(seat) % N]);
-        lines.extend(g.session.take_out(seat));
+        if let Some(s) = g.session.as_mut() {
+            lines.extend(s.take_out(seat));
+        }
         lines
     }
+}
+
+/// An answer under the host's caps: no more ids than the decision listed
+/// options (18 checklist), no answer past the game's answer limit.
+fn answer<P: Program>(
+    s: &mut Session<P>,
+    seat: u8,
+    a: &crate::session::Answer,
+    cap: usize,
+) -> Result<(), String> {
+    let listed = s.posed().map_or(0, |p| p.codes.len());
+    if a.ids.len() > listed.max(1) {
+        return Err(format!("{} ids; the decision lists {listed}", a.ids.len()));
+    }
+    if s.recorded() + a.ids.len() > cap {
+        return Err("the game reached its answer limit".into());
+    }
+    s.answer(seat, a).map_err(|r| r.reason())
 }

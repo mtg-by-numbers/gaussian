@@ -156,6 +156,7 @@ dependencies = [
  "gx-core",
  "gx-front",
  "gx-log",
+ "gx-prog",
  "gx-state",
  "gx-view",
 ]
