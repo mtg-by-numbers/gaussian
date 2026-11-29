@@ -240,7 +240,7 @@ regeneration.
 | 48 | effect | `CeAdd` | c ce record, a payload offset, flags keep stamp | `CE`, `TIMESTAMP` | 611.2 |
 | 49 | effect | `CeEnd` | c ce record | `CE` | 611.2b, 514.2, 800.4a; `EndEffect` |
 | 50 | effect | `ShieldUse` | c shield record, b amount used | `SHIELDS` | 615.7; lowers a prevention shield's remaining amount, and a used-up shield ends; replaces 07's `CeEnd` plus `CeAdd` stopgap |
-| 51 | effect | `DelayedAdd` | c delayed record | `DELAYED` | 603.7 |
+| 51 | effect | `DelayedAdd` | c delayed record | `DELAYED`, `LKI` | 603.7 |
 | 52 | effect | `DelayedEnd` | c delayed record | `DELAYED`, `LKI` | 603.7c |
 | 53 | effect | `TriggerPend` | c pending record | `PENDING`, `LKI` | 603.2 |
 | 54 | effect | `TriggerPut` | c pending record, cause put or drop | `PENDING`, `LKI` | 603.3; drop is 800.4d and 725.1a (ending the turn removes pending triggers) |
@@ -496,7 +496,24 @@ decision record. Rollback walks the records backwards, restores each prior
 byte range, then restores the whole control header and decision record from
 the mark, which drops the marking frame and every frame above it and returns
 their bytes, so a rolled-back cast leaks no control-stack bytes. It then sets
-dirty bits for the restored facets and bumps their generations again. Frame bytes above `used` are always zero (a pop zeroes its frame). While a mark is open, a frame write saves (region `control`, 6) the prior bytes of the part of its range below the newest open mark's `used`, and rollback zeroes the frame bytes from the mark's `used` up. Under a `Cast` mark no frame below the marking frame is written, so nothing is saved ([04](04-control-stack.md)); under a caller's `Undo` mark the pass counter and popped frames below it are, so a whole transition rolls back in place (D6, D17). The turn plan is saved whole before each write under a mark. Under `Full`, opening a mark also
+dirty bits for the restored facets and bumps their generations again.
+
+**Undo record walk and dirty marking** (P10). Rollback is linear in the
+records: one forward walk validates every record (so a malformed one fails
+before any byte moves) and keeps the first 128 record offsets on the stack,
+which is the whole range in every search step; a longer range takes up to 128
+checkpoints, then walks each segment forward once and restores it backward. A
+buffer holds at most 128 x 128 records (a const check). The record keeps its
+8-byte header and needs no trailing length: a footer would add 8 bytes to
+every record whose prior bytes fill their last word (an 8-byte order record
+among them), past the worst case 01 sizes the buffer from. A restored slot
+range sets dirty each restored byte's facet from the slot byte table, except
+the status word, whose bits own different facets: there only the facets of
+the bits the restore flipped, so a rolled-back tap sets `TAPPED` dirty and
+not `CHARS_BASE`. The other regions keep their byte tables. Restoring still
+goes through each region's typed record image, since the store is typed
+fields and never a byte slice (no `unsafe`); one store-offset copy would need
+a byte-addressed store. Frame bytes above `used` are always zero (a pop zeroes its frame). While a mark is open, a frame write saves (region `control`, 6) the prior bytes of the part of its range below the newest open mark's `used`, and rollback zeroes the frame bytes from the mark's `used` up. Under a `Cast` mark no frame below the marking frame is written, so nothing is saved ([04](04-control-stack.md)); under a caller's `Undo` mark the pass counter and popped frames below it are, so a whole transition rolls back in place (D6, D17). The turn plan is saved whole before each write under a mark. Under `Full`, opening a mark also
 pushes a `Full` journal mark (the ring tail and the rolling chain hash)
 into the mark buffer as a region `full` record, so `gx-log` needs no mark stack;
 rollback truncates the ring to that tail and restores the hash, so no event
@@ -515,6 +532,8 @@ restores bytes, then re-emits them in order through `emit` and the after-write
 probe, without a second replacement probe. The mark itself never moves. A kept random result stays as it was: a kept `Shuffle`'s order (staged in `payload` at keep time, whatever its source) is copied into the mark buffer as region `keep data` (13) records beside its keep record, and rollback re-emits every kept `Chance` and `Shuffle` as a `Tape` row with its recorded result. The generator is never redrawn: it stays as the mark restored it, so an un-kept `Chance` rolled back draws the same value again.
 
 **Savepoints** (D6). An event batch is all or nothing (D4, "Event batches"), so `act` and `emit_batch` guard phases 3 and 4. With no mark open the guard is a mark of its own, since records are kept only under a mark. With a mark open it is a **savepoint**: a buffer position to undo back to that takes no mark level, so a batch never uses one of the four (a search `Undo` mark, a `Cast` mark, a `Replace` answer's mark and a mana ability's `Activate` mark fit together). A savepoint holds, on the caller's stack, the buffer head, the control header and decision record (as a mark would), the `Full` journal mark under `Full`, and the enclosing savepoint's frame line. While it is open the cursor's `save_used` (bytes 5 and 6) holds its control-stack `used`, and a frame write saves the prior bytes below the higher of the newest mark's `used` and `save_used`, exactly what a mark opened there would save. Releasing it keeps its records for the newest mark and puts the enclosing frame line back. Undoing back to it restores its records newest first, truncates the buffer to its head, zeroes frame bytes above its `used`, restores the control header and decision record and, under `Full`, the log; keep records pushed since it are dropped, since the batch they came with is undone whole. A savepoint lives within one batch and never across a decision, so `save_used` is zero at every decision and the blob and hash see the same bytes.
+
+**Bare savepoints.** With no mark open the guard is a **bare** savepoint, not a mark of its own. While it is open the cursor's last byte (7, `bare`) is 1, so `emit` journals as under a mark, and `save_used` is its frame line. Releasing it drops its records with one truncate and clears the byte: no mark level was taken, so nothing nests under it. Undoing back to any savepoint restores every record since it newest first, including those of a mark opened since it, and closes those marks. `apply`'s answer guard ([04](04-control-stack.md)) uses this: a resume that opens a mark of its own (a cast or an activation begins) leaves that mark above the guard's records, so the guard is undone and the answer runs again unguarded. That keeps the mark buffer byte-equal to an unguarded answer. Under an open mark, `bare` is an ordinary savepoint. `bare` is zero at every decision.
 
 | Mode | Keeps beyond the open mark | Cost with no mark open |
 |---|---|---|

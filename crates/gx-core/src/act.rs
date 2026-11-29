@@ -670,7 +670,10 @@ where
         let c = u32::from(counter::LOYALTY) | n.min(0xFFFF) << 8;
         put(Event::new(K::RemoveCounters, ev.batch).with_a(to).with_c(c));
     }
-    if let Some(e) = life {
+    // A permanent that cannot be dealt damage is dealt none (CR 120.1a):
+    // no result, so no lifelink gain and no `DamageDealt` (120.8; F5).
+    let dealt = t == 0 || t & (ty::CREATURE | BATTLE | ty::PLANESWALKER) != 0;
+    if dealt && let Some(e) = life {
         put(e);
     }
     Ok(k)

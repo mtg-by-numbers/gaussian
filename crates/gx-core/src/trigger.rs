@@ -94,6 +94,10 @@ pub struct Matches {
     /// Each batch row's zone before the batch (phase 2 records it, so phase
     /// 4 still knows a member's zone-move class after the write).
     zones: [u8; MAX_MATCHES],
+    /// Each batch row's moving object's owner byte before the batch: a
+    /// "cease to exist" move wipes the slot before phase 3 takes the LKI
+    /// image (CR 603.10a, D17; REVIEW-main F10).
+    owners: [u8; MAX_MATCHES],
 }
 
 impl Matches {
@@ -108,6 +112,7 @@ impl Matches {
             subject: 0,
         }; MAX_MATCHES],
         zones: [zone::NONE; MAX_MATCHES],
+        owners: [0; MAX_MATCHES],
     };
     /// The matches so far.
     pub fn as_slice(&self) -> &[Match] {
@@ -144,14 +149,24 @@ fn slot_of<G: EmitStore + ?Sized>(g: &mut G, r: u32) -> Option<usize> {
     gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(r)).map(usize::from)
 }
 
-/// The zone `ev`'s subject is in now (before the batch, in phase 2).
-fn zone_now<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> u8 {
+/// The zone `ev`'s subject is in now (before the batch, in phase 2) and its
+/// owner byte, from one slot lookup.
+fn zone_owner_now<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> (u8, u8) {
     if ev.event_kind() != Some(K::ZoneMove) {
-        return zone::NONE;
+        return (zone::NONE, 0);
     }
     slot_of(g, ev.a)
-        .and_then(|si| g.regions().slots.get(si).map(|s| s.zone))
-        .unwrap_or(zone::NONE)
+        .and_then(|si| g.regions().slots.get(si).map(|s| (s.zone, s.bits_owner)))
+        .unwrap_or((zone::NONE, 0))
+}
+
+/// The owner byte phase 2 recorded for object `obj`, when a row of the
+/// batch moved it.
+fn owner_before(m: &Matches, rows: &[Event], obj: u32) -> Option<u8> {
+    rows.iter()
+        .zip(m.owners.iter())
+        .find(|(ev, _)| ev.event_kind() == Some(K::ZoneMove) && ev.a == obj)
+        .map(|(_, &o)| o)
 }
 
 /// The candidate entries for `ev`: one AND of the kind bit, the class
@@ -412,8 +427,8 @@ where
     if rows.len() > MAX_MATCHES {
         return Err(TrigError::Full);
     }
-    for (z, ev) in out.zones.iter_mut().zip(rows) {
-        *z = zone_now(g, ev);
+    for ((z, o), ev) in out.zones.iter_mut().zip(out.owners.iter_mut()).zip(rows) {
+        (*z, *o) = zone_owner_now(g, ev);
     }
     pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
         .map_err(TrigError::Derive)?;
@@ -456,6 +471,7 @@ fn lki_image<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     d: &D,
     old: u32,
     from: u8,
+    before: (&Matches, &[Event]),
 ) -> [u8; Lki::SIZE] {
     let si = ObjRef::from_u32(old).slot as usize;
     let mut rec = Lki::ZERO;
@@ -469,6 +485,12 @@ fn lki_image<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         .to_u32();
         rec.to = s.zone;
         rec.bits_owner = s.bits_owner;
+        // A slot that ceased to exist is wiped: its owner is phase 2's (F10).
+        if s.zone == zone::NONE
+            && let Some(o) = owner_before(before.0, before.1, old)
+        {
+            rec.bits_owner = o;
+        }
     }
     let v = d.view();
     let at = 48 * si;
@@ -488,6 +510,7 @@ fn stage<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     d: &D,
     p: &Pending,
     from: u8,
+    before: (&Matches, &[Event]),
 ) -> Staged {
     let mut s = Staged {
         w: [0; TRIG_RECORD_WORDS + 2 * TRIG_LKI_WORDS],
@@ -497,7 +520,7 @@ fn stage<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     let moved = |g: &mut G, r: u32| r != 0 && slot_of(g, r).is_none();
     let mut at = TRIG_RECORD_WORDS;
     if moved(g, p.subject) {
-        let img = lki_image(g, d, p.subject, from);
+        let img = lki_image(g, d, p.subject, from, before);
         if let Some(dst) = s.w.get_mut(at..) {
             bytes_to_words(&img, dst);
         }
@@ -510,7 +533,7 @@ fn stage<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     }
     if p.ability & ABILITY_RECORD == 0 && moved(g, p.source) {
         let bf = zone::battlefield(g.regions().n);
-        let img = lki_image(g, d, p.source, bf);
+        let img = lki_image(g, d, p.source, bf, before);
         if let Some(dst) = s.w.get_mut(at..) {
             bytes_to_words(&img, dst);
         }
@@ -573,7 +596,7 @@ where
             let ev = rows.get(x.row as usize).copied().unwrap_or(Event::ZERO);
             (e, record(&e, &ev, batch, x))
         };
-        let s = stage(g, &*d, &p, x.from);
+        let s = stage(g, &*d, &p, x.from, (m, rows));
         let ev = Event::new(K::TriggerPend, batch).with_cause(s.cause);
         emit::<J, L, G>(g, d, log, &ev, &s.w)?;
         if e.flags & flags::ONCE != 0 {

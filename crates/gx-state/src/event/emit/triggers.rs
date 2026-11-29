@@ -657,6 +657,24 @@ impl<B: MarkOps> Regions<'_, B> {
         let rec = delayed_from_bytes(&b);
         let row = lowest_free(self.delayed_free, self.delayed.len()).ok_or(full(1))?;
         let prior = self.delayed.get(row).map(delayed_to_bytes).ok_or(full(1))?;
+        // The record holds one reference to the LKI row it names, which
+        // `DelayedEnd` releases (D17, REVIEW-main F4): a live row with room.
+        let named = match rec.named_lki {
+            NO_LKI => None,
+            r => {
+                let k = r as usize;
+                let held = self
+                    .lki
+                    .get(k)
+                    .copied()
+                    .filter(|_| !is_free(self.lki_free, k));
+                let l = held.ok_or(bad)?;
+                if l.refs >= u8::MAX - 1 {
+                    return Err(full(1));
+                }
+                Some((k, l))
+            }
+        };
         self.save_row(
             region::PENDING,
             target::DELAYED,
@@ -665,6 +683,18 @@ impl<B: MarkOps> Regions<'_, B> {
             ev.batch,
         )?;
         self.free_word(region::PENDING, target::DELAYED_FREE, row / 32, ev.batch)?;
+        if let Some((k, l)) = named {
+            self.save_row(
+                region::LKI,
+                target::LKI,
+                Lki::SIZE * k,
+                &lki_to_bytes(&l),
+                ev.batch,
+            )?;
+        }
+        if let Some(x) = named.and_then(|(k, _)| self.lki.get_mut(k)) {
+            x.refs += 1;
+        }
         self.set_bit(region::PENDING, target::DELAYED_FREE, row, false);
         if let Some(x) = self.delayed.get_mut(row) {
             *x = rec;
