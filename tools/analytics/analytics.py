@@ -515,8 +515,8 @@ def snapshot(args):
 
 
 def merges(rev):
-    """(sha, date, pr) for every merge on the first-parent line of `rev`, oldest first."""
-    p = subprocess.run(["git", "-C", ROOT, "log", "--first-parent", "--merges", "--reverse",
+    """(sha, date, pr) for every commit on the first-parent line of `rev` (squash merges), oldest first."""
+    p = subprocess.run(["git", "-C", ROOT, "log", "--first-parent", "--reverse",
                         "--format=%H %cI %s", rev], capture_output=True, text=True, check=True)
     out = []
     for line in p.stdout.splitlines():
@@ -529,7 +529,7 @@ def merges(rev):
 def backfill(args, tree_of=GitTree, log=merges, write=None):
     """Adds a row per commit; `tree_of`, `log` and `write` are seams for the tests."""
     if args and args[0] == "--git-log":
-        commits = log(args[1] if len(args) > 1 else "main")
+        commits = log(args[1] if len(args) > 1 else "origin/main")
     else:
         commits = [(c, None, None) for c in args]
     data = load()
