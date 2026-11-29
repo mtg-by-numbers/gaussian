@@ -457,6 +457,7 @@ fn withdraw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.answer(d.frame, WITHDRAWN)?;
     match cx.frame(d.frame) {
         Some(f) if f.kind == FrameKind::TriggerOrder => super::trigger::withdrawn(cx, f),
+        Some(f) if f.kind == FrameKind::Replace => super::replace::withdrawn(cx, f),
         _ => Ok(()),
     }
 }

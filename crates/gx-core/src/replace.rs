@@ -108,7 +108,7 @@ impl Rows {
         self.ev.get(..self.n).unwrap_or(&[])
     }
 
-    fn remove(&mut self, at: usize) {
+    pub(crate) fn remove(&mut self, at: usize) {
         if at >= self.n {
             return;
         }

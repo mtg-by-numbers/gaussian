@@ -583,6 +583,17 @@ fn answer_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cursor,
         Some(entry),
     )?;
+    carry_on(cx, &mut rows, batch, next)
+}
+
+/// Pops the open frame, then finishes the batch or pushes the next choice's
+/// frame under one undo mark (phase 3 of [`answer_frame`]).
+fn carry_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    rows: &mut Rows,
+    batch: u16,
+    next: Phase1,
+) -> Result<act::Acted, act::ActError> {
     under_mark(cx, |cx| {
         cx.pop().map_err(act::ActError::Frame)?;
         match next {
@@ -597,7 +608,7 @@ fn answer_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     cand,
                     decider,
                 };
-                let frame = suspend::<J, L, G>(cx.g, cx.d, cx.log, &rows, &open, cx.env.staging)
+                let frame = suspend::<J, L, G>(cx.g, cx.d, cx.log, rows, &open, cx.env.staging)
                     .map_err(act::ActError::Frame)?;
                 Ok(act::Acted::Suspended { frame, batch })
             }
@@ -608,18 +619,42 @@ fn answer_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     chosen: None,
                 };
                 let env = &mut *cx.env;
-                act::finish::<J, L, G>(
-                    cx.g,
-                    cx.d,
-                    cx.log,
-                    &mut env.derive,
-                    &mut rows,
-                    at,
-                    env.staging,
-                )
+                act::finish::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows, at, env.staging)
             }
         }
     })
+}
+
+/// CR 800.4a, 800.4h: the decider of the open choice left the game, so the
+/// row it was choosing for (an event of the leaver's, its objects ceased) is
+/// dropped from the batch, and phase 1 runs again from that row: the leaver's
+/// objects left the replacement index, so every number the frame holds (its
+/// candidates and each row's applied set) is stale, and the candidates are
+/// found again from the store (07 "Entry numbering"). The next choice is
+/// posed to its live decider, or the batch finishes.
+pub(super) fn withdrawn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), StepError> {
+    let mut rows = Rows::EMPTY;
+    let (batch, cursor) = load(cx, f, &mut rows)?;
+    rows.remove(cursor);
+    rows.applied.fill(repl_index::EMPTY);
+    let run = |cx: &mut Ctx<'_, '_, J, L, G, C>, rows: &mut Rows| {
+        let next = repl::phase1(
+            &mut *cx.g,
+            &mut *cx.d,
+            &mut cx.env.derive,
+            rows,
+            cursor,
+            None,
+        )?;
+        carry_on(cx, rows, batch, next)
+    };
+    match run(cx, &mut rows) {
+        Ok(acted) => super::sba::resumed(cx, acted),
+        Err(e) => Err(step_error(e, f)),
+    }
 }
 
 /// The frame's sets and its legal list's codes are entry numbers: 07's

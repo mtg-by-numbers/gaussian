@@ -419,6 +419,7 @@ fn stage_rows<G: EmitStore>(
 ) -> Result<usize, StepError> {
     let losers = losers(p);
     let r = g.regions();
+    let exile = zone::exile(r.n);
     let mut n = 0usize;
     let mut push = |ev: Event| -> Result<(), StepError> {
         *out.get_mut(n).ok_or(StepError::Stall(full(n)))? = ev;
@@ -429,10 +430,15 @@ fn stage_rows<G: EmitStore>(
         for si in 0..r.slots.len() {
             // A losing seat's objects leave with it (800.4a): the Leave
             // rows move them, not this pass.
+            // A slot that ceased since the gather (its owner left while a
+            // choice was open: 13 "Leave"), or that the departure exiled
+            // from the battlefield, is not acted on: its candidacy ended.
             let Some(s) = r.slots.get(si).filter(|s| {
                 has(set, si)
                     && !has(&moved[..], si)
                     && u32::from(losers) & (1u32 << (s.owner() & 15)) == 0
+                    && s.zone != zone::NONE
+                    && !(s.zone == exile && !from_elsewhere(c))
             }) else {
                 continue;
             };
@@ -462,6 +468,12 @@ fn stage_rows<G: EmitStore>(
         }
     }
     Ok(n)
+}
+
+/// Whether check `c` acts on an object that is not on the battlefield
+/// (a token or copy elsewhere, a commander awaiting its return).
+fn from_elsewhere(c: usize) -> bool {
+    matches!(c, obj::TOKEN_GONE | obj::COPY_GONE | obj::COMMANDER_RETURN)
 }
 
 /// The seats that lose in this pass (704.5a, 704.5b, 704.5c, 704.6c).

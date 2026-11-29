@@ -1,0 +1,43 @@
+# Four seats: p3's commander is exiled and p3 is asked to return it, then p3
+# concedes while the offer is pending. The offer is withdrawn: the commander
+# ceases to exist with the rest of p3's objects instead of going to the
+# command zone, the other seats play on and p3 is asked nothing more
+# (CR 903.9a, 800.4a, 104.3a).
+scenario commander-owner-concedes-at-its-offer
+cites 800.4a 104.3a
+source cr-rule 800.4a
+seats 4
+format commander
+tag commander leave sba
+
+def "Ash Thane" legendary creature 2/2
+def "Marsh Vole" creature 2/2 ability "Stub Vanilla"
+
+[setup]
+commander p3 "Ash Thane" battlefield as @thane
+card p4 battlefield "Marsh Vole" controller p3 as @lent
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op EXILE @thane
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 concede
+
+[expect]
+lost p3
+alive p1
+alive p2
+alive p4
+stale @thane
+zone @lent exile
+events SeatLeaves 1
+decision p1 priority main1

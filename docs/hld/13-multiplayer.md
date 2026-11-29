@@ -193,8 +193,8 @@ then ceases from the zone it came from.
 | priority (`Priority`) | withdrawn; the departure step updates `live`, the pass counter and clears the loop-done flag in one `FrameSet`, so 117.5's loop runs before the next live seat gets priority | 104.3a, 117.5 |
 | a cast's or activation's choice (`Cast`, `Activate`) | the frame is rolled back first; then priority is withdrawn as above | 601.2, 602.2, 800.4a |
 | a choice of a `Choose` frame | withdrawn; the frame skips the left seat (its APNAP turn passes), delivering the picks of the seats still in | 101.4, 800.4a |
-| the legend or commander choice (`Sba`) | withdrawn; the pass re-finds its choices, without the left seat's objects | 704.5j, 903.9a |
-| which replacement applies (`Replace`) | withdrawn; the frame poses it to the next live seat in turn order | 616.1, 800.4h |
+| the legend or commander choice (`Sba`) | withdrawn; the pass re-finds its choices, without the left seat's objects, and its propose stage skips every candidate slot that ceased (or that the departure exiled from the battlefield) since the gather | 704.5j, 903.9a |
+| which replacement applies (`Replace`) | withdrawn; the row it chose for (the leaver's event) is dropped, the entry numbers the frame held are stale (the leaver's objects left the index), so phase 1 runs again from that row and the next choice goes to its live decider, else the batch finishes | 616.1, 800.4a, 800.4h |
 | trigger order, a trigger's target (`TriggerOrder`) | withdrawn; the left seat's rows are dropped, and a target stage goes back to ordering (its ability ceased) | 603.3b, 800.4d |
 | declare attackers or blockers | withdrawn; nothing of the left seat's is left to declare, so the frame moves on | 508.1, 509.1, 800.4a |
 | keep or mulligan (`Game`) | withdrawn; the next live seat decides | 103.5, 800.4a |
