@@ -1,0 +1,25 @@
+# Any damage from a deathtouch source destroys a creature at the next check; the same damage without it does not.
+scenario deathtouch-damage-destroys
+cites 704.5h
+source cr-rule 704.5h
+seats 2
+format duel
+tag sba
+def "Oak Vole" creature 2/3
+def "Elm Vole" creature 2/3
+
+[setup]
+card p2 battlefield "Oak Vole" as @oak damage 1 deathtouched
+card p2 battlefield "Elm Vole" as @elm damage 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+zone @oak graveyard
+zone @elm battlefield
+decision p2 priority main1

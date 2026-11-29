@@ -1,0 +1,25 @@
+# A token in a graveyard ceases to exist at the next check; a card there stays.
+scenario token-outside-battlefield-ceases
+cites 704.5d
+source cr-rule 704.5d
+seats 2
+format duel
+tag sba
+def "Spark Wisp" creature 1/1
+def "Ash Wisp" creature 1/1
+
+[setup]
+card p1 graveyard "Spark Wisp" token
+card p1 graveyard "Ash Wisp"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+count p1 graveyard 1
+count p1 exile 0
+decision p2 priority main1

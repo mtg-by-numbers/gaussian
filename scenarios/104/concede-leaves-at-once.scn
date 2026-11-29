@@ -1,0 +1,25 @@
+# A seat concedes while another seat holds priority: it leaves the game
+# at once, with no state-based check, and the others play on.
+scenario concede-leaves-at-once
+cites 104.3a
+source cr-rule 104.3a
+seats 3
+format duel
+tag game
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+alive p1
+alive p3
+events SeatLeaves 1
+decision p1 priority main1

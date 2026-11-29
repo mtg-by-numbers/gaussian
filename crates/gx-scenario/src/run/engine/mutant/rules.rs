@@ -1,0 +1,168 @@
+//! `gx-scenario::run::engine::mutant::rules`: the rule-family mutations
+//! (603 triggers, 704 state-based actions, 601 casting, the priority checks
+//! of 500 to 514). Each emulates a wrong engine around one decision verb:
+//! a fact hidden from the verb and restored after it, a stub read as
+//! another, or the turn left in another step. A fixture, never a game.
+
+use super::super::{Game, Layout};
+use super::Mutation;
+use gx_state::event::{Event, EventKind, mana};
+use gx_state::zone::{self, status};
+use gx_view::trig_index::stub as trig;
+
+/// The upkeep, untap, draw and cleanup indexes of `dsl::STEPS`.
+const UNTAP: u8 = 0;
+const UPKEEP: u8 = 1;
+const DRAW: u8 = 2;
+const CLEANUP: u8 = 11;
+
+/// Facts one decision verb did not see.
+#[derive(Default)]
+pub(in crate::run::engine) struct Hidden {
+    /// (slot, damage, status bits) hidden.
+    slots: Vec<(usize, u16, u16)>,
+    /// (seat, life) hidden.
+    lives: Vec<(usize, i32)>,
+}
+
+impl<G: Layout> Game<G> {
+    /// A trigger stub id as the mutation reads it; `None`: no stub at all.
+    pub(in crate::run::engine) fn trig_stub(&self, id: u16) -> Option<u16> {
+        let trig = (trig::FIRST..=trig::LAST).contains(&id);
+        match self.mutation {
+            Mutation::NoTriggers if trig => None,
+            Mutation::BatchTriggerPerObject if id == trig::BATCH_DEATH_WATCH => {
+                Some(trig::DEATH_WATCH)
+            }
+            _ => Some(id),
+        }
+    }
+
+    /// Hides from a decision verb what the mutation ignores.
+    pub(in crate::run::engine) fn hide(&mut self) -> Hidden {
+        let mut h = Hidden::default();
+        let (dmg, bits) = match self.mutation {
+            Mutation::SbaSkipped | Mutation::SbaOneAtATime => {
+                self.hide_lives(&mut h);
+                return h;
+            }
+            Mutation::LethalIgnored => (true, 0),
+            Mutation::DeathtouchIgnored => (false, status::DEATHTOUCHED),
+            Mutation::TokensStay => (false, status::TOKEN),
+            _ => return h,
+        };
+        let n = self.n();
+        let live: Vec<usize> = {
+            let r = self.g.regions();
+            (0..r.slots.len())
+                .filter(|&i| !zone::bit(r.free, i))
+                .filter(|&i| {
+                    !dmg || r
+                        .slots
+                        .get(i)
+                        .is_some_and(|s| s.zone == zone::battlefield(n))
+                })
+                .collect()
+        };
+        for si in live {
+            let Some(s) = self.g.regions().slots.get(si).copied() else {
+                continue;
+            };
+            let d = if dmg { s.damage } else { 0 };
+            let b = s.status & bits;
+            if d != 0 || b != 0 {
+                h.slots.push((si, d, b));
+                self.write_slot(si, |x| {
+                    x.damage -= d;
+                    x.status &= !b;
+                });
+            }
+        }
+        h
+    }
+
+    fn hide_lives(&mut self, h: &mut Hidden) {
+        let seats = self.seats as usize;
+        let mut first = true;
+        for s in 0..seats {
+            let Some(l) = self.g.regions().seats.get(s).map(|x| x.life) else {
+                continue;
+            };
+            if l > 0 {
+                continue;
+            }
+            if first && self.mutation == Mutation::SbaOneAtATime {
+                first = false;
+                continue;
+            }
+            h.lives.push((s, l));
+            self.set_life(s, 1);
+        }
+    }
+
+    /// Restores what [`Game::hide`] hid, where the object is still there.
+    pub(in crate::run::engine) fn unhide(&mut self, h: &Hidden) {
+        for &(si, d, b) in &h.slots {
+            self.write_slot(si, |x| {
+                x.damage = x.damage.saturating_add(d);
+                x.status |= b;
+            });
+        }
+        for &(s, l) in &h.lives {
+            if self.g.regions().seats.get(s).is_some_and(|x| x.life == 1) {
+                self.set_life(s, l);
+            }
+        }
+    }
+
+    /// After a verb that began a turn and stopped in its upkeep: the turn
+    /// left in the step the mutation gives priority in (502.4, 514.3, 503.1).
+    pub(in crate::run::engine) fn turn_mutation(&mut self, turns: u32) {
+        let to = match self.mutation {
+            Mutation::PriorityInUntap => UNTAP,
+            Mutation::PriorityInCleanup => CLEANUP,
+            Mutation::UpkeepWithoutPriority => DRAW,
+            _ => return,
+        };
+        let began = self.log.of(EventKind::TurnBegin as u8) > turns;
+        if !began || self.g.regions().turn_plan.cursor != UPKEEP {
+            return;
+        }
+        self.g.regions().turn_plan.cursor = to;
+        self.touched(None, None, gx_state::event::facet::TURN_PLAN);
+    }
+
+    /// The pool's cells, for [`Mutation::FreeCast`].
+    pub(in crate::run::engine) fn pool_cells(&mut self, seat: usize) -> [u32; mana::CELLS] {
+        let mut out = [0u32; mana::CELLS];
+        if let Some(s) = self.g.regions().seats.get(seat) {
+            for (i, c) in out.iter_mut().enumerate() {
+                *c = mana::cell(&s.mana_pool, i);
+            }
+        }
+        out
+    }
+
+    /// Gives back every unit a cast spent: the pool as before (601.2h broken).
+    pub(in crate::run::engine) fn refund(&mut self, seat: u8, before: &[u32; mana::CELLS]) {
+        if self.mutation != Mutation::FreeCast {
+            return;
+        }
+        let now = self.pool_cells(seat as usize);
+        for &c in before.iter().filter(|c| mana::count(**c) > 0) {
+            let key = mana::key_of(c);
+            let left: u16 = now
+                .iter()
+                .filter(|x| mana::key_of(**x) == key)
+                .map(|x| mana::count(*x))
+                .sum();
+            let spent = mana::count(c).saturating_sub(left);
+            if spent > 0 {
+                let ev = Event::new(EventKind::AddMana, 0)
+                    .with_seat(seat)
+                    .with_c(mana::word(key, spent.min(255) as u8));
+                let _ = self.emit(ev);
+            }
+        }
+    }
+}

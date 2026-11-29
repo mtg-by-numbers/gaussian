@@ -96,7 +96,7 @@ fn start_game_sets_life_once_and_binds_handles_after_the_deal() {
     let text = "scenario t\ncites 103.4\nsource cr-rule 103.4\nseats 2\nformat duel\nstart game\n\
         [setup]\ncard p1 library \"Moss Plot\" as @m\ncard p1 library \"Moss Plot\" x 7\ncard p2 library \"Tide Shoal\" x 8\n\
         tape seating p1\ntape shuffle p1 1 2 3 4 5 6 7 8\ntape shuffle p2 1 2 3 4 5 6 7 8\n\
-        [expect]\nlife p1 20\nlife p2 20\nlive @m\n";
+        [expect]\nlife p1 20\nlife p2 20\nlive @m\ndecision p1 mulligan\n";
     let sc = dsl::parse(text).unwrap_or_else(|p| panic!("parse: {p:?}"));
     let o = run::run(&sc, &Pin::parse("103.4\n"), &mut CoreEngine::new());
     assert_eq!(o, Outcome::Pass);

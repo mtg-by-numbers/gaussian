@@ -1,7 +1,7 @@
 # The next turn's untap step untaps only the active seat's permanents, and
-# gives no priority: the next decision is in the upkeep.
+# gives no priority: the next decision is the active seat's, in the upkeep.
 scenario untap-active-seat-only
-cites 502.3 502.4 500.3
+cites 502.3 502.4 500.3 503.1
 source cr-rule 502.3
 seats 2
 format duel
@@ -25,3 +25,4 @@ tapped @theirs
 events Untap 1
 events Draw 0
 events TurnBegin 1
+decision p1 priority upkeep

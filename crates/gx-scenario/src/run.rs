@@ -59,6 +59,12 @@ pub trait Engine {
     fn apply(&mut self, action: &dsl::Action) -> Result<u32, Refusal>;
     /// Checks one expected fact against the current state.
     fn observe(&mut self, expect: &Expect) -> Observed;
+    /// A decision other than priority still open at the end of the run
+    /// ("p1 choose"), which the run flags unless a `decision` expectation
+    /// after the last action asserts it. None by default.
+    fn open_decision(&mut self) -> Option<String> {
+        None
+    }
 }
 
 /// The engine that runs nothing: every action takes one transition, every fact is unknown.
@@ -173,6 +179,14 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
                 }
             }
             Setup::Tape(_) => {}
+            Setup::Mana(s, _) => {
+                if !seat_ok(*s) {
+                    out.push(Problem {
+                        line,
+                        msg: format!("{s} is beyond seats {}", sc.seats),
+                    });
+                }
+            }
             Setup::Turn { seat, .. } => {
                 if turn_seen {
                     out.push(Problem {
@@ -278,7 +292,8 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
             Step::Expect(e) => match e {
                 Expect::Life(s, _)
                 | Expect::Count(s, _, _)
-                | Expect::Decision(s, _)
+                | Expect::Decision(s, _, _)
+                | Expect::Pool(s, _)
                 | Expect::Lost(s)
                 | Expect::Alive(s) => seats.push(*s),
                 Expect::Zone(h, _)
@@ -290,7 +305,7 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
                 | Expect::Damage(h, _)
                 | Expect::Power(h, _)
                 | Expect::Toughness(h, _) => used.push(h),
-                Expect::Events(..) | Expect::TapeEmpty => {}
+                Expect::Events(..) | Expect::TapeEmpty | Expect::NoDecision => {}
             },
         }
         for h in used {
@@ -363,6 +378,28 @@ pub fn run<E: Engine>(sc: &Scenario, pin: &Pin, engine: &mut E) -> Outcome {
                 Observed::Unknown => unknown = true,
             },
         }
+    }
+    // A choice left open at the end proves nothing about what follows it:
+    // it must be asserted (`decision SEAT KIND`), or the run fails.
+    let asserted = sc
+        .steps
+        .iter()
+        .rev()
+        .take_while(|s| !matches!(s.item, Step::Act(_)))
+        .any(|s| {
+            matches!(
+                s.item,
+                Step::Expect(Expect::Decision(..) | Expect::NoDecision)
+            )
+        });
+    if fails.is_empty()
+        && !asserted
+        && let Some(open) = engine.open_decision()
+    {
+        fails.push(Problem {
+            line: 0,
+            msg: format!("ends with an open {open} decision no `decision` expectation asserts"),
+        });
     }
     if !fails.is_empty() {
         Outcome::Fail(fails)

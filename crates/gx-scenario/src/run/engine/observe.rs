@@ -69,11 +69,69 @@ impl<G: Layout> Game<G> {
             }),
             Expect::Counter(h, kind, v) => self.counter(h, kind, *v),
             Expect::TapeEmpty => check(self.tape.is_empty(), "tape not empty".into()),
-            // Views (power, toughness) and frames (decisions) are not built yet.
-            Expect::Decision(..) | Expect::Power(..) | Expect::Toughness(..) => Observed::Unknown,
+            Expect::Pool(s, v) => {
+                let u = self.pool_units(s.0 as usize);
+                check(u == *v, format!("pool {u}"))
+            }
+            Expect::Power(h, v) | Expect::Toughness(h, v) => {
+                let power = matches!(e, Expect::Power(..));
+                self.on_live(h, |g, si| match g.pt(si) {
+                    Some((p, t)) => {
+                        let got = if power { p } else { t };
+                        check(i64::from(got) == *v, format!("{got}"))
+                    }
+                    None => Observed::Unknown,
+                })
+            }
+            Expect::Decision(s, kind, step) => self.decision(*s, kind, step.as_deref()),
+            Expect::NoDecision => match self.pending() {
+                Ok(None) => Observed::Holds,
+                Ok(Some(d)) => Observed::Differs(format!("p{} {:?}", d.answerer + 1, d.kind)),
+                Err(_) => Observed::Unknown,
+            },
         }
     }
 
+    /// Power and toughness after layer 7, from `chars` (CR 208, 613.4).
+    fn pt(&mut self, si: usize) -> Option<(i16, i16)> {
+        use gx_view::derive::Buffer;
+        gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.walk).ok()?;
+        let v = self.d.view();
+        Some((
+            gx_view::chars::power(&v, si)?,
+            gx_view::chars::toughness(&v, si)?,
+        ))
+    }
+
+    /// `decision SEAT KIND [STEP]`: who is asked, what, and in which step.
+    fn decision(&mut self, s: crate::dsl::Seat, kind: &str, step: Option<&str>) -> Observed {
+        let d = match self.pending() {
+            Ok(Some(d)) => d,
+            Ok(None) => return Observed::Differs("no decision: the game is over".into()),
+            Err(_) => return Observed::Unknown,
+        };
+        let name = kind_name(d.kind);
+        let cursor = usize::from(self.g.regions().turn_plan.cursor);
+        let at = crate::dsl::STEPS.get(cursor).copied().unwrap_or("?");
+        let ok = d.answerer == s.0 && name == kind && step.is_none_or(|w| w == at);
+        check(ok, format!("p{} {name} in {at}", d.answerer + 1))
+    }
+}
+
+/// A decision kind's scenario word (16 "Grammar": `decision SEAT KIND`).
+pub(super) fn kind_name(k: gx_core::control::DecisionKind) -> &'static str {
+    use gx_core::control::DecisionKind as K;
+    match k {
+        K::Priority => "priority",
+        K::Choose => "choose",
+        K::TriggerOrder => "trigger-order",
+        K::DeclareAttackers => "attackers",
+        K::DeclareBlockers => "blockers",
+        K::Mulligan => "mulligan",
+    }
+}
+
+impl<G: Layout> Game<G> {
     /// A fact about the live object a handle named; a stale handle differs (CR 400.7).
     fn on_live(&mut self, h: &str, f: impl FnOnce(&mut Self, usize) -> Observed) -> Observed {
         match self.live_slot(h) {
@@ -151,7 +209,7 @@ impl<G: Layout> Game<G> {
             Work {
                 staged: &mut self.staged,
                 payload: &mut self.payload,
-                derive: gx_view::derive::PullCx::new(&gx_view::derive::NoProgram, &mut *self.walk),
+                derive: gx_view::derive::PullCx::new(&self.prog, &mut *self.walk),
             },
         );
         ex.regs.r[1] = o.to_u32();

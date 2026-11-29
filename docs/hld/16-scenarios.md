@@ -97,6 +97,7 @@ names its old test function in `source test`.
 | Directory | `scenarios/<group>/<name>.scn`, group = first cited id's three digits; file stem = `scenario` name | by source; by rules doc | The group is stable across doc splits and merges; a reader finds a rule's cases by its number. The runner rejects a misplaced file. |
 | Time limit | a deterministic transition `budget` per scenario (default 10,000); the gate's supervisor kills a process over 2 s | a clock in the runner | The runner reads no clock (clippy bans it); a budget fails the same way on every host. |
 | Status rule | `follows` iff at least one passing scenario cites the id, none fails, a four-seat pass exists when the id is multiplayer-sensitive, and a mutation proves the pass: at least one deliberately wrong engine built for that id makes the scenario fail | hand-written status; a pass alone | Computed from results, so it cannot drift; D23 bans `out-of-scope`. A scenario that passes on a wrong engine does not test the rule it cites. |
+| Card characteristics | `def` lines in the scenario header, served as the engine's `Program` | a shared table under `scenarios/`; real card definitions | A file stays self-contained and its cards are visible where they are used; invented cards keep real names out; the table needs no compiler front end. |
 | Dry runs | `dry` is its own outcome and never counts as a pass | dry counts as pass | A scenario the engine did not execute proves nothing about the rule. |
 | Multiplayer list | `scenarios/multiplayer.txt`: ids and three-digit groups | a rule-map column | Adding a column edits every rules doc; the list is one file and grows with [13](13-multiplayer.md). |
 | Report | `.spike/ledger.tsv`, generated, never committed; a summary line on stdout | a committed TSV; a published page only | A committed report changes on every merge, so every concurrent change would edit it. TSV sorts, greps and diffs; the review page can render it. |
@@ -122,6 +123,13 @@ header    := "scenario" NAME                      required, first statement
            | "start" ("play" | "game")            default play
            | "budget" N                           default 10000 transitions
            | "tag" NAME+
+           | "def" STR DEFWORD+                   the card table, repeatable
+DEFWORD   := TYPE | SUPERTYPE | P "/" T | "ability" STR | "cost" MANA
+           | "target" ("player" | "creature" | "permanent") | "does" STR
+TYPE      := artifact | battle | conspiracy | creature | dungeon | enchantment
+           | instant | kindred | land | phenomenon | plane | planeswalker
+           | scheme | sorcery | vanguard
+SUPERTYPE := basic | legendary | ongoing | snow | world
 SOURCE    := "cr-rule" ID | "cr-example" ID | "ruling" STR
            | "import" STR | "fuzz" STR | "test" STR
 setup     := "life" SEAT INT
@@ -129,8 +137,10 @@ setup     := "life" SEAT INT
            | "commander" SEAT STR ["as" @h]
            | "turn" SEAT STEP ["number" N]
            | "priority" SEAT
+           | "mana" SEAT MANA                     units in the pool; {N} is N colourless
            | tape
 FLAG      := "tapped" | "face-down" | "sick" | "counter" KIND N | "controller" SEAT
+           | "damage" N | "deathtouched" | "token"
 body      := "[actions]" (action | tape)* | "[expect]" expect*
 action    := SEAT VERB ARG*
 VERB      := pass | play | cast | activate | choose | attack | block | order
@@ -139,10 +149,12 @@ ARG       := @h | SEAT | INT | WORD | STR | MANA          MANA: {2}{G}{W/U}
 tape      := "tape" ( "coin" ("heads"|"tails") | "die" SIDES V | "pick" BOUND V
            | "shuffle" SEAT POSITION+ | "seating" SEAT )
 expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
-           | "stale" @h | "live" @h | "events" KIND N | "decision" SEAT KIND
+           | "stale" @h | "live" @h | "events" KIND N
+           | "decision" SEAT DKIND [STEP] | "decision" "none" | "pool" SEAT N
            | "lost" SEAT | "alive" SEAT | "tapped" @h | "untapped" @h
            | "counter" @h KIND N | "damage" @h N | "power" @h INT
            | "toughness" @h INT | "tape-empty"
+DKIND     := priority | choose | trigger-order | attackers | blockers | mulligan
 ZONE      := library | hand | battlefield | graveyard | stack | exile | command
 STEP      := untap | upkeep | draw | main1 | begin-combat | attackers
            | blockers | damage | end-combat | main2 | end | cleanup
@@ -151,15 +163,39 @@ STEP      := untap | upkeep | draw | main1 | begin-combat | attackers
 Each verb has a fixed argument shape: `play @h`; `cast @h` and `activate @h`
 then key and value pairs (`target`, `mode`, `x`, `pay`); `attack @h SEAT|@h`;
 `block @h @h`; `pass-to SEAT STEP`; `op NAME` with `NAME` in UPPER_SNAKE from
-`gx-prog::op`. Event kinds are 03's names (`ZoneMove`, `LoseLife`); `events`
+`gx-prog::op`. `op NAME @a @b ...` (two to six handles and nothing else) runs
+the op once per object inside one event batch (`BATCH_OPEN` to `BATCH_CLOSE`,
+[03](03-events-journal.md)). `cast @h target SEAT|@h ...` answers the priority
+decision with that cast and then each target decision in order, paying from the
+pool `mana` set up (built: `target` pairs only). `concede` takes the seat out of
+the game at once, whatever decision is pending (CR 104.3a). Event kinds are 03's names (`ZoneMove`, `LoseLife`); `events`
 counts them from the first action. A four-seat Commander game start is `format
 commander`, `seats 4`, `start game`, four `commander` lines, the decks as
 `card ... library`, and `tape shuffle` and `tape seating` for the start. A
 `tape shuffle` names at least one position, so an empty library's shuffle
 reads no tape result and has no tape line.
 
+**Card table.** A `def` line gives an invented card name (never a real one) its
+characteristics, and `CoreEngine` serves the table as its `Program`
+(`run::engine::program`), so `chars`, filters and `cast` read them: card types and
+supertypes in the 02-signature bit order, printed power and toughness, and a stub
+ability by its stub name (`gx-view` `repl_index::stub`, `trig_index::stub`): the
+card then takes that stub's id, so one stub ability belongs to one `def`. An
+instant or sorcery is a spell row: `cost` in pips, `target` specs in order (a
+player; a creature or any permanent on the battlefield) and its effect in
+`gx-prog::op` assembly, statements split by `;`. A card no `def` names has a blank
+face, as under `NoProgram`. Object counter kinds `+1/+1`, `-1/-1` and `loyalty` are
+the ids the state-based checks read.
+
+**Decisions.** `decision SEAT DKIND [STEP]` steps the game to its pending decision,
+entering the turn at a written position as the next verb would, and checks who
+answers it, its kind and, when given, the step of the turn; `decision none` holds
+when the game is over. A run whose last action leaves a decision other than
+priority open, with no `decision` expectation after that action, fails at line 0:
+an open choice proves nothing about what follows it.
+
 **AST** (`dsl`): `Scenario { name, cites, source, seats, format, start, budget,
-tags, setup, steps }`, where `setup` is `Vec<Lined<Setup>>` and `steps` is
+tags, defs, setup, steps }`, where `setup` is `Vec<Lined<Setup>>` and `steps` is
 `Vec<Lined<Step>>` with `Step` one of `Act(Action)`, `Tape(TapeEntry)` and
 `Expect(Expect)`. Every node keeps its line; a `Problem { line, msg }` is the one
 error type, line 0 for a whole-file fault.
@@ -317,6 +353,8 @@ implements the trait; today `DryEngine` allocates nothing.
 | The tape runs out, or a result's kind does not match | 705.1, 706.1 | the engine refuses the action; `fail` at that line ([03](03-events-journal.md)) |
 | Two rule maps home one id | none | a ledger problem and a `check.py` failure |
 | An expectation the engine cannot observe yet | none | `Observed::Unknown`; the run is `dry`, never `pass` |
+| The run ends with a choice open that no `decision` expectation asserts | none | `fail` at line 0 |
+| An op suspends at a replacement choice with batches still to emit (`DRAW n`, `DEAL_DAMAGE`) | 616.1 | `not-impl` until gx-core restarts multi-batch ops; a one-batch op (several objects included) ends with its batch |
 | A setup line, tape result or action the engine cannot run yet | none | `Refusal::NotImpl`: the run is `not-impl` with the reason at that line, counted as `dry` |
 
 ## Scenarios

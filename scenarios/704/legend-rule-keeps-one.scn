@@ -1,0 +1,32 @@
+# Two legendary permanents with one name and one controller: the
+# controller chooses one, the other goes to the graveyard; a third with
+# that name under another controller is untouched. The check runs before
+# the active seat first gets priority, so the choice comes first.
+scenario legend-rule-keeps-one
+cites 704.5j
+source cr-rule 704.5j
+seats 2
+format duel
+tag sba choose
+def "Queen Ysolde of the Fen" legendary creature 3/3
+
+[setup]
+card p1 battlefield "Queen Ysolde of the Fen" as @a
+card p1 battlefield "Queen Ysolde of the Fen" as @b
+card p2 battlefield "Queen Ysolde of the Fen" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @b
+
+[expect]
+zone @a graveyard
+zone @b battlefield
+zone @c battlefield
+decision p1 priority main1

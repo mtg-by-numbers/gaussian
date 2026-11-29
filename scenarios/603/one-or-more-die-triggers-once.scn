@@ -1,0 +1,27 @@
+# A "whenever one or more creatures die" watcher triggers once for a batch
+# of three deaths.
+scenario one-or-more-die-triggers-once
+cites 603.2c
+source cr-rule 603.2c
+seats 2
+format duel
+tag trigger zone
+def "Flockwatch Heron" creature 1/1 ability "Stub Batch Death Watch"
+def "Marsh Vole" creature 2/2 ability "Stub Vanilla"
+
+[setup]
+card p1 battlefield "Flockwatch Heron"
+card p2 battlefield "Marsh Vole" as @a
+card p2 battlefield "Marsh Vole" as @b
+card p2 battlefield "Marsh Vole" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @a @b @c
+
+[expect]
+count p2 graveyard 3
+events TriggerPend 1

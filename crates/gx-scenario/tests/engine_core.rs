@@ -310,11 +310,15 @@ fn unbuilt_paths_are_not_impl_or_unknown() {
     // `pass` and `tape seating` run through gx-core::control now (W3-1).
     let (o, _) = go(TURN, "[actions]\np1 pass\n[expect]\nlife p1 20\n");
     assert!(!matches!(o, Outcome::NotImpl(_)), "{o:?}");
+    // A card no `def` line names has a blank face (16 "Card table").
     let (o, _) = go(
         &format!("card p1 battlefield \"Bear\" as @b\n{TURN}"),
-        "[expect]\npower @b 2\nlife p1 20\n",
+        "[expect]\npower @b 0\nlife p1 20\n",
     );
-    assert_eq!(o, Outcome::Dry);
-    let (o, _) = go(TURN, "[actions]\np1 concede\n[expect]\nlife p1 20\n");
+    assert_eq!(o, Outcome::Pass);
+    let (o, _) = go(
+        &format!("card p1 battlefield \"Bear\" as @b\n{TURN}"),
+        "[actions]\np1 attack @b p2\n[expect]\nlife p1 20\n",
+    );
     assert!(matches!(o, Outcome::NotImpl(_)), "{o:?}");
 }

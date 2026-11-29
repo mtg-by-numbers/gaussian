@@ -1,0 +1,26 @@
+# A planeswalker with no loyalty counters goes to its owner's graveyard; one with loyalty stays.
+scenario zero-loyalty-planeswalker
+cites 704.5i
+source cr-rule 704.5i
+seats 2
+format duel
+tag sba
+def "Spent Sage" planeswalker
+def "Fresh Sage" planeswalker
+
+[setup]
+card p1 battlefield "Spent Sage" as @s counter loyalty 0
+card p1 battlefield "Fresh Sage" as @f counter loyalty 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+zone @s graveyard
+zone @f battlefield
+counter @f loyalty 2
+decision p2 priority main1
