@@ -245,13 +245,15 @@ impl Id {
 /// address folded with a digest of the header's generator state and next
 /// timestamp. A state copied into the buffer from another game, or from a
 /// branch that drew or stamped differently, carries other header bytes and
-/// misses (W5-3). Cost: 36 bytes hashed per pose and per `apply`.
+/// misses (W5-3). Cost: the generator's four words and the timestamp, one
+/// multiply each, per pose and per `apply` (a byte-wise digest of the same
+/// 36 bytes cost about 700 instructions a decision, 6% of a transition).
 pub fn store_addr<G: gx_view::derive::Source>(g: &G) -> u64 {
     let f = g.facts();
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in f.rng.iter().chain(f.next_ts.to_le_bytes().iter()) {
-        h ^= u64::from(*b);
-        h = h.wrapping_mul(0x0100_0000_01b3);
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ u64::from(f.next_ts);
+    for w in f.rng.as_chunks::<8>().0 {
+        h = (h ^ u64::from_le_bytes(*w)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        h ^= h >> 29;
     }
     // Seat and kind take the top 16 bits of the key (`Id::bytes`).
     let addr = core::ptr::from_ref(g).cast::<u8>().addr() as u64;
