@@ -97,6 +97,18 @@ pub mod tally {
     }
 }
 
+/// `PushAbility`'s kind (events.toml payload `flags`) and the bit it leaves
+/// on the new stack object's `cast_flags` (01 slot, a `stack` field an
+/// ability object does not otherwise use): an activated ability (CR 602.2)
+/// is told from a triggered one (603.3), whose intervening "if" is checked
+/// again on resolution (603.4) and whose `stack_ability` is a trigger index.
+pub mod push_ability {
+    /// The event's `flags` bit: the pushed object is an activated ability.
+    pub const ACTIVATED_FLAG: u8 = 1;
+    /// The stack object's `cast_flags` bit for an activated ability.
+    pub const ACTIVATED: u16 = 1 << 15;
+}
+
 /// Seat counter ids: `AddCounters` and `RemoveCounters` on a seat (`seat` set,
 /// `SEAT_COUNTERS`; glossary: poison, rad, energy). Object counter ids are the
 /// program's counter kinds, 1 to 255; 0 is an empty cell.

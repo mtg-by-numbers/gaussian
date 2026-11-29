@@ -95,7 +95,7 @@ pub fn slot_range_facets(off: usize, len: usize) -> FacetSet {
 }
 
 /// Seat byte ranges and their facets (01-seat.toml).
-const SEAT_RANGES: [(usize, usize, FacetSet); 9] = [
+const SEAT_RANGES: [(usize, usize, FacetSet); 10] = [
     (0, 64, facet::POOL),
     (64, 76, facet::DESIGNATION),
     (76, 80, facet::LIFE),
@@ -103,7 +103,9 @@ const SEAT_RANGES: [(usize, usize, FacetSet); 9] = [
     (86, 88, facet::DESIGNATION),
     (88, 89, facet::SEAT_STATUS),
     (89, 94, facet::TEAM),
-    (94, 96, 0),
+    // `lands_played` (CR 305.2): a this-turn count.
+    (94, 95, facet::TALLY),
+    (95, 96, 0),
     (96, 96, 0),
 ];
 

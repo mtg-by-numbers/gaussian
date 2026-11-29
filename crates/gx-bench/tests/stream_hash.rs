@@ -209,12 +209,16 @@ drive!(n4);
 drive!(n8);
 
 /// Pinned before the w-perf3b changes; `GX_PRINT_HASHES=1` prints them.
-const WALK4: (u64, u64, u64) = (34900, 8448903381258207421, 10941139993326062491);
-const WALK8: (u64, u64, u64) = (27546, 14825587645686081878, 1990050275155647349);
-const SEARCH4: u64 = 12486825003296113685;
-const SEARCH8: u64 = 12419408506454729753;
-const WIPE4: (u64, u64, u64) = (601295422194, 16180285801483516462, 16339717843034797998);
-const WIPE8: (u64, u64, u64) = (1202590844386, 2119612953562649851, 13721016830336786368);
+// Re-pinned once: the seat record gained `lands_played` (CR 305.2), which
+// moved store bytes. The row counts and the log row hashes (the first two
+// numbers of each triple) did not move, so the event stream is unchanged;
+// only the store hashes (the third number, and the search hashes) changed.
+const WALK4: (u64, u64, u64) = (34900, 8448903381258207421, 6881485137545332331);
+const WALK8: (u64, u64, u64) = (27546, 14825587645686081878, 16921586275198803575);
+const SEARCH4: u64 = 11337742923970758429;
+const SEARCH8: u64 = 79342221416933801;
+const WIPE4: (u64, u64, u64) = (601295422194, 16180285801483516462, 11388047973101531232);
+const WIPE8: (u64, u64, u64) = (1202590844386, 2119612953562649851, 11810180088718845593);
 
 fn check<T: PartialEq + core::fmt::Debug>(name: &str, got: T, want: T) {
     if std::env::var_os("GX_PRINT_HASHES").is_some() {

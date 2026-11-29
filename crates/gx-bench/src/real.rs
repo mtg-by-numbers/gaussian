@@ -153,6 +153,7 @@ fn colour_of(r: &Row) -> Option<Option<u8>> {
 
 /// Loads, lowers and compiles the release, then builds the four decks.
 pub fn load() -> Result<Real, Missing> {
+    use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
     let dir = ogram::default_dir().ok_or(Missing::Absent)?;
     let broken = |e: &dyn core::fmt::Debug| Missing::Broken(format!("{e:?}"));
     let rel = ogram::Release::open(&dir).map_err(|e| broken(&e))?;
@@ -183,8 +184,12 @@ pub fn load() -> Result<Real, Missing> {
         }
     }
     // Nonland candidates per colour, (mana value, Oracle id) order.
+    // The deck pool stays the proof of concept's (the cross-engine
+    // comparison plays these exact decks): cards whose keywords were lowered
+    // later (flash, hexproof, shroud) are left out of the decks.
+    let later = kw::FLASH | kw::HEXPROOF | kw::SHROUD;
     let mut order: Vec<usize> = (0..rows.len())
-        .filter(|&i| rows[i].types & types::LAND == 0)
+        .filter(|&i| rows[i].types & types::LAND == 0 && rows[i].keywords & later == 0)
         .collect();
     order.sort_by(|&a, &b| {
         (rows[a].mana_value, &cards[a].oracle_id).cmp(&(rows[b].mana_value, &cards[b].oracle_id))

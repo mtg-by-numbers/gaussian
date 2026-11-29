@@ -8,6 +8,13 @@
 //! target is legal while the seat is in the game (CR 800.4a). A permanent
 //! with no card types at all (a face-less program) passes the type test, the
 //! same stand-in as exec's damage test.
+//!
+//! Keywords that limit targeting (702.11, 702.18), read from current `chars`:
+//! shroud: no spell or ability targets the object; hexproof: none whose
+//! controller is an opponent of the object's controller. Protection's "can't
+//! be targeted" clause (702.16b) needs the quality it names, which the
+//! signature bit does not hold (02 "Keyword bits": the parameter is read from
+//! the ability list); it is not read yet.
 
 use gx_prog::spell::Target;
 use gx_state::journal::{FullLog, Journal};
@@ -47,11 +54,13 @@ pub(crate) fn code_of(z: u8, n: usize) -> Option<u8> {
 }
 
 /// Whether `v` (a seat below `SEAT_LIMIT`, else an ObjRef) is a legal
-/// target for `spec` now (CR 115.1, 608.2b).
+/// target for `spec` now, for a spell or ability controlled by seat `by`
+/// (CR 115.1, 608.2b; hexproof and shroud, 702.11, 702.18).
 pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Target,
     v: u32,
+    by: u8,
 ) -> Result<bool, StepError> {
     if v < SEAT_LIMIT {
         return Ok(spec.players && v < 8 && cx.live_mask() & (1 << v) != 0);
@@ -66,11 +75,11 @@ pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     // CR 702.26b: a phased-out permanent is treated as though it does not
     // exist (REVIEW-main F21).
-    let (z, st) =
+    let (z, st, ctl) =
         cx.g.regions()
             .slots
             .get(si)
-            .map_or((zone::NONE, 0), |s| (s.zone, s.status));
+            .map_or((zone::NONE, 0, 0), |s| (s.zone, s.status, s.controller()));
     if st & zone::status::PHASED_OUT != 0 {
         return Ok(false);
     }
@@ -80,11 +89,14 @@ pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if spec.zones & (1 << code) == 0 {
         return Ok(false);
     }
-    if spec.types == 0 {
-        return Ok(true);
-    }
     cx.pull(ViewId::Chars)?;
-    let t = chars::get(&cx.d.view(), si).map_or(0, |e| chars::types(&e));
+    let (t, k) =
+        chars::get(&cx.d.view(), si).map_or((0, 0), |e| (chars::types(&e), chars::keywords(&e)));
+    // CR 702.18a: shroud, by anyone; 702.11a: hexproof, by an opponent
+    // (every other seat is one in a free-for-all game, 102.3).
+    if k & chars::kw::SHROUD != 0 || (k & chars::kw::HEXPROOF != 0 && by != ctl) {
+        return Ok(false);
+    }
     // CR 115.1: a typed target needs an object with one of the types.
-    Ok(t & spec.types != 0)
+    Ok(spec.types == 0 || t & spec.types != 0)
 }

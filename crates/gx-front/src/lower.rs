@@ -23,7 +23,7 @@ use gx_ir::poc::{Card, CardType, Cost, Effect, Keyword, Mana, Spell, Target, Who
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The ability kinds the proof of concept lowers.
-pub const LOWERED: [&str; 45] = [
+pub const LOWERED: [&str; 48] = [
     "Ability::Keyword",
     "Keyword::WithReminder",
     "Keyword::Flying",
@@ -45,6 +45,9 @@ pub const LOWERED: [&str; 45] = [
     "Keyword::Shadow",
     "Keyword::Horsemanship",
     "Keyword::Skulk",
+    "Keyword::Flash",
+    "Keyword::Hexproof",
+    "Keyword::Shroud",
     "Ability::Activated",
     "ActivationOrigin::Ordinary",
     "CostPart::TapSymbol",
@@ -113,6 +116,9 @@ fn kw(name: &str) -> Option<Keyword> {
         "Shadow" => K::Shadow,
         "Horsemanship" => K::Horsemanship,
         "Skulk" => K::Skulk,
+        "Flash" => K::Flash,
+        "Hexproof" => K::Hexproof,
+        "Shroud" => K::Shroud,
         _ => return None,
     })
 }

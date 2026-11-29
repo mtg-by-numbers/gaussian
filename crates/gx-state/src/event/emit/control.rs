@@ -350,8 +350,16 @@ impl<B: MarkOps> Regions<'_, B> {
         p.set_n_ins(0);
         p.inserted = [0; 16];
         self.clear_sick_save(s, ev.batch)?;
+        // CR 305.2: the seat's lands played this turn start at zero.
+        let lands = self.seats.get(s).map_or(0, |x| x.lands_played);
+        if lands != 0 {
+            self.save_seat(s, seat_at::LANDS_PLAYED, 1, ev.batch)?;
+        }
         *self.turn_plan = p;
         self.clear_sick(s);
+        if let Some(x) = self.seats.get_mut(s) {
+            x.lands_played = 0;
+        }
         Ok((
             ObjRef::NONE,
             Touched {

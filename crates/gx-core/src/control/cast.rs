@@ -105,6 +105,14 @@ fn spell_of<'p, G: EmitStore>(
     prog.spell(card, face)
 }
 
+/// The controller of stack object `o` (the caster, 601.2a).
+fn controller<G: EmitStore>(g: &mut G, o: ObjRef) -> u8 {
+    g.regions()
+        .slots
+        .get(usize::from(o.slot))
+        .map_or(0, |s| s.controller())
+}
+
 fn header_byte<G: EmitStore>(g: &mut G, off: usize) -> u8 {
     g.regions().seat_fields.get(off).copied().unwrap_or(0)
 }
@@ -179,7 +187,11 @@ fn castable_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     // 307.5, 117.1a: a sorcery needs the active seat, an empty stack and a
     // main phase (audit W4B-2, REVIEW-main F11).
+    // 702.8a: flash, read from the printed face (a card in hand or in the
+    // command zone), lets it be cast any time an instant could.
+    let flash = prog.face(card, face).keywords & gx_view::chars::kw::FLASH != 0;
     if spell.timing == Timing::Sorcery
+        && !flash
         && (header_byte(cx.g, offset_of!(SeatHeader, active)) != seat
             || !stack_empty(cx.g)
             || !main_phase(cx.g))
@@ -191,7 +203,7 @@ fn castable_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     for t in spell.targets {
-        if first_candidate(cx, t, slot)?.is_none() {
+        if first_candidate(cx, t, slot, seat)?.is_none() {
             return Ok(false);
         }
     }
@@ -472,8 +484,9 @@ fn targets_legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 ) -> Result<bool, StepError> {
     let n = spell.targets.len().min(8);
     let t = targets_of(cx.g, o, n);
+    let by = controller(cx.g, o);
     for (spec, v) in spell.targets.iter().zip(t) {
-        if !target::legal(cx, spec, v)? {
+        if !target::legal(cx, spec, v, by)? {
             return Ok(false);
         }
     }
@@ -551,7 +564,8 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return;
     };
     if let Some(spec) = spell.targets.get(i) {
-        let _ = candidates(cx, spec, o.slot, |c| {
+        let by = controller(cx.g, o);
+        let _ = candidates(cx, spec, o.slot, by, |c| {
             sink.push(code(class::CHOOSE, c));
             true
         });
@@ -607,7 +621,8 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(spec) = spec else {
         return Err(StepError::OutOfRange);
     };
-    if !target::legal(cx, &spec, v)? {
+    let by = controller(cx.g, o);
+    if !target::legal(cx, &spec, v, by)? {
         return Err(StepError::OutOfRange);
     }
     let b = cx.batch()?;

@@ -188,8 +188,13 @@ fn resolve_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 .get(top.slot as usize)
                 .map(|s| s.stack_ability);
         let prog = cx.env.derive.prog;
+        // A spell's routine or an activated ability's effect, as the
+        // `Resolve` frame finds it (REVIEW-main-1b83484 F16).
         ability
-            .and_then(|r| prog.spell_by_routine(r))
+            .and_then(|r| {
+                prog.spell_by_routine(r)
+                    .or_else(|| prog.ability_by_routine(r).map(|a| a.effect))
+            })
             .map_or(0, |s| usize::from(s.regs >> 4))
     };
     let mut body = [0u8; FrameResolve::SIZE - H];
@@ -316,6 +321,10 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let (slot, i) = super::activate::split(crate::legal::arg_of(action));
         return super::activate::begin(cx, d.seat, slot, i);
     }
+    if class_of(action) == class::SPECIAL {
+        // CR 116.2a, 305.1: a land is played without the stack.
+        return super::land::play(cx, f, d.seat, crate::legal::arg_of(action));
+    }
     if class_of(action) != class::PASS {
         return Err(StepError::OutOfRange);
     }
@@ -334,9 +343,26 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     give(cx, next_live(d.seat, live, n))
 }
 
-/// The priority decision's legal list in canonical order: pass only, which
-/// is always entry 0 (CR 117.3d). Casting, activating and special actions
-/// come with `cast_cand` (05).
+/// CR 116.3, 117.5 after a special action: the pass count resets and the
+/// loop-done flag clears, so SBAs and triggers are checked before the same
+/// seat receives priority again (one 4-byte `FrameSet`, the live mask kept).
+pub fn after_action<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), StepError> {
+    let at = f.at as usize;
+    let w = cx.read(at + PASSES, 4) as u32;
+    let fl = ((w >> 16) & 0xff) as u8 & !flag::LOOP_DONE;
+    let n = (w & 0xff00_ff00) | u32::from(fl) << 16;
+    if n != w {
+        cx.set(at + PASSES, 4, u64::from(n))?;
+    }
+    Ok(())
+}
+
+/// The priority decision's legal list in canonical order (04): pass, which
+/// is always entry 0 (CR 117.3d), then playing a land (116.2a), mana
+/// abilities, casts and other activated abilities.
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     _f: FrameRef,
@@ -346,8 +372,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if kind == DecisionKind::Priority {
         sink.push(code(class::PASS, 0));
         let h = holder(cx.g);
-        // Canonical order: mana abilities (CR 605.3a), casts, then other
+        // Canonical order: lands (CR 116.2a), mana abilities (605.3a), casts, then other
         // activated abilities (CR 602.2).
+        super::land::list(cx, h, sink);
         super::activate::list(cx, h, class::MANA, sink);
         super::cast::list(cx, h, sink);
         super::activate::list(cx, h, class::ACTIVATE, sink);
