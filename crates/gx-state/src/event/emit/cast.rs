@@ -248,6 +248,15 @@ impl<B: MarkOps> Regions<'_, B> {
         if count == 0 || index >= count {
             return Err(EmitError::BadOperand(k));
         }
+        // A run over the limit stalls in every pool (F19): `stack_word::at`
+        // holds 5 bits of count.
+        if count > stack_word::MAX_RUN {
+            return Err(EmitError::Capacity(CapacityExceeded {
+                what: Capacity::Pool,
+                need: count as u32,
+                free: stack_word::MAX_RUN as u32,
+            }));
+        }
         if pool != stack_word::TARGETS {
             self.fold_choice_word(ev, si, index, count)?;
             return Ok((
@@ -257,13 +266,6 @@ impl<B: MarkOps> Regions<'_, B> {
                     ..Touched::default()
                 },
             ));
-        }
-        if count > stack_word::MAX_RUN {
-            return Err(EmitError::Capacity(CapacityExceeded {
-                what: Capacity::Pool,
-                need: count as u32,
-                free: stack_word::MAX_RUN as u32,
-            }));
         }
         if ev.c() & stack_word::RELEASE != 0 {
             if at.is_none() {

@@ -20,7 +20,7 @@ use crate::derive::{
     self, Buffer, DeriveError, Facts, Program, Refresh, Source, View, ViewId, Work, seat_bit,
 };
 use gx_state::event::facet::{self, FacetSet};
-use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
 use gx_state::zone::{self, DREW_EMPTY, status};
 
 /// Object SBA checks (09 "Data"), in 09's order; summary bits 0 to 22.
@@ -82,8 +82,9 @@ impl SeatCheck {
 }
 
 /// Every seat facet the built seat checks read.
+/// `GAME` holds the format row the commander damage threshold reads (F37).
 pub const SEAT_INPUTS: FacetSet =
-    facet::LIFE | facet::SEAT_COUNTERS | facet::SEAT_STATUS | facet::CMDR_DAMAGE;
+    facet::LIFE | facet::SEAT_COUNTERS | facet::SEAT_STATUS | facet::CMDR_DAMAGE | facet::GAME;
 
 /// Poison counters at which a player loses (CR 704.5c).
 pub const POISON_LOSS: u16 = 10;
@@ -271,13 +272,33 @@ pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::CONTROLLER
     | facet::PHASING;
 
-/// The count of counter kind `id` in a slot's inline cells (CR 122). Spill
-/// cells hold kinds past three and are not read (handoff).
-pub fn counters_of(s: &Slot, id: u8) -> u32 {
-    [s.counters_0, s.counters_1, s.counters_2]
-        .iter()
-        .find(|&&c| c != 0 && c & 0xff == id as u32)
-        .map_or(0, |c| c >> 8)
+/// The count of counter kind `id` on a slot (CR 122): its inline cells,
+/// then its spill chain in the store's counter pool (01; F16).
+pub fn counters_of(f: &Facts<'_>, s: &Slot, id: u8) -> u32 {
+    counters_in(f.counter_spill, s, id)
+}
+
+/// [`counters_of`] over the counter pool `pool` itself.
+pub fn counters_in(pool: &[CounterCell], s: &Slot, id: u8) -> u32 {
+    let hit = |c: u32| c != 0 && c & 0xff == u32::from(id);
+    if let Some(c) = [s.counters_0, s.counters_1, s.counters_2]
+        .into_iter()
+        .find(|&c| hit(c))
+    {
+        return c >> 8;
+    }
+    let mut cell = s.spill;
+    // A chain is at most the pool long; a longer walk is a corrupt chain.
+    for _ in 0..pool.len() {
+        let Some(c) = pool.get(usize::from(cell)) else {
+            return 0;
+        };
+        if hit(c.cell) {
+            return c.cell >> 8;
+        }
+        cell = c.next;
+    }
+    0
 }
 
 /// The supertype byte of a `chars` entry (02-signature).
@@ -322,25 +343,27 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, si: usize) -> u32 {
             }
         }
     }
-    if types & ty::PLANESWALKER != 0 && counters_of(s, counter::LOYALTY) == 0 {
+    if types & ty::PLANESWALKER != 0 && counters_of(f, s, counter::LOYALTY) == 0 {
         b |= 1 << obj::LOYALTY;
     }
-    if counters_of(s, counter::PLUS_ONE) > 0 && counters_of(s, counter::MINUS_ONE) > 0 {
+    if counters_of(f, s, counter::PLUS_ONE) > 0 && counters_of(f, s, counter::MINUS_ONE) > 0 {
         b |= 1 << obj::COUNTERS;
     }
     b
 }
 
 /// A legend group key of slot `si`: (name, controller) for a legendary
-/// permanent the checks see (CR 704.5j), else `None`.
-pub fn legend_key(f: &Facts<'_>, v: &View<'_>, si: usize) -> Option<(u16, u8)> {
+/// permanent the checks see (CR 704.5j), else `None`. Every object on the
+/// battlefield is a permanent (CR 110.1); a nameless one shares a name
+/// with nothing (CR 201.2a; F17); the name is the whole id.
+pub fn legend_key(f: &Facts<'_>, v: &View<'_>, si: usize) -> Option<(u32, u8)> {
     let s = f.slots.get(si)?;
     if !on_battlefield(f, s) {
         return None;
     }
     let e = chars::get(v, si)?;
-    let legend = supertypes(&e) & ty::LEGENDARY != 0 && chars::types(&e) & ty::PERMANENT != 0;
-    legend.then_some((e.name as u16, e.controller()))
+    let legend = supertypes(&e) & ty::LEGENDARY != 0 && e.name != 0;
+    legend.then_some((e.name, e.controller()))
 }
 
 /// The 704.5j legend groups (09-legend-group): rebuilt from the slots on
@@ -359,7 +382,10 @@ fn legend_groups(
         let Some((name, ctl)) = legend_key(f, v, si) else {
             continue;
         };
-        let at = (0..used).find(|&g| group_key(groups, g) == Some((name, ctl)));
+        // The table holds the name's low 16 bits (09-legend-group); a
+        // group of two is confirmed by the whole key below (F17).
+        let short = (name as u16, ctl);
+        let at = (0..used).find(|&g| group_key(groups, g) == Some(short));
         let g = match at {
             Some(g) => g,
             None if used < cap => {
@@ -376,9 +402,10 @@ fn legend_groups(
         let Some(key) = legend_key(f, v, si) else {
             continue;
         };
+        let short = (key.0 as u16, key.1);
         let many = (0..used).any(|g| {
-            group_key(groups, g) == Some(key) && groups.get(4 * g + 3).is_some_and(|&n| n >= 2)
-        });
+            group_key(groups, g) == Some(short) && groups.get(4 * g + 3).is_some_and(|&n| n >= 2)
+        }) && (0..f.slots.len()).any(|y| y != si && legend_key(f, v, y) == Some(key));
         put_bit(set, si, many);
     }
     Ok(())

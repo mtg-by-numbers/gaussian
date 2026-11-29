@@ -523,6 +523,19 @@ pub fn entry_of(def: &TrigDef, source: u32, ability: u16) -> TrigEntry {
     }
 }
 
+/// The zone-move classes of a delayed record's qualifier row (08
+/// "Delayed triggers"; F29): row 0 is every class, row `c + 1` the one
+/// class `c` ([`ZoneClass`]). Until gx-prog's qualifier table lands this
+/// is the table; the record's byte names a row, never a raw mask.
+pub const fn zq_of_row(row: u8) -> u16 {
+    let all = (1u32 << ZoneClass::COUNT) - 1;
+    match row {
+        0 => all as u16,
+        r if (r as usize) <= ZoneClass::COUNT => 1 << (r - 1),
+        _ => 0,
+    }
+}
+
 /// derive's refresh: a full rebuild over the battlefield slots and the used
 /// delayed records. Returns the slots re-tested.
 pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
@@ -545,8 +558,12 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         zq: 0,
     };
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
+    let ch = &*r.parts.chars;
     for (si, slot) in facts.slots.iter().enumerate() {
-        if slot.zone != bf || slot.status & hidden != 0 {
+        // An object that lost all its abilities in layer 6 has no triggered
+        // ability (CR 613.1f, 603.2; F10), as in `repl_index`.
+        let lost = crate::chars::entry_at(ch, si).flags & crate::chars::ch_flag::LOST_ALL != 0;
+        if slot.zone != bf || slot.status & hidden != 0 || lost {
             continue;
         }
         let src = ObjRef {
@@ -578,7 +595,7 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
             row: row as u16,
         };
         let zq = if rec.kind == EventKind::ZoneMove as u8 {
-            u16::from(rec.qualifier)
+            zq_of_row(rec.qualifier)
         } else {
             0
         };

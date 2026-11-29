@@ -1,0 +1,30 @@
+# F16 (fixing agent w5-fixc): +1/+1 and -1/-1 counters change power and
+# toughness in layer 7c (CR 613.4c); a 2/2 with two -1/-1 counters has
+# toughness 0 and dies at the next check (CR 704.5f).
+scenario counters-change-power-and-toughness
+cites 613.4c
+source cr-rule 613.4c
+seats 2
+format duel
+tag waiting layers
+def "Oak Vole" creature 2/3
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p1 battlefield "Oak Vole" as @oak counter +1/+1 1
+card p1 battlefield "Marsh Vole" as @v counter -1/-1 2
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+power @oak 3
+toughness @oak 4
+
+[actions]
+p1 pass
+
+[expect]
+zone @v graveyard
+zone @oak battlefield

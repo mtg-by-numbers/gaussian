@@ -285,6 +285,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 slot: Some(si as u16),
                 seats: 1 << atk | 1 << def,
                 library: None,
+                swept: false,
             },
         ))
     }
@@ -348,6 +349,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 slot: Some(si as u16),
                 seats: if seat < self.n { 1 << seat } else { 0 },
                 library: None,
+                swept: false,
             },
         ))
     }

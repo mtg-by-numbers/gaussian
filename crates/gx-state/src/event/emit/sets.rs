@@ -183,10 +183,12 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// Writes the sweep of `w` once its fold succeeded.
-    pub(super) fn sweep_put(&mut self, w: Swept, ev: &Event) {
+    /// Returns whether it wrote a frame byte (then `CONTROL` is bumped).
+    pub(super) fn sweep_put(&mut self, w: Swept, ev: &Event) -> bool {
         let Some((t, k)) = self.set_tail() else {
-            return;
+            return false;
         };
+        let mut wrote = false;
         for p in 0..self.swept_len(w) {
             let Some(si) = self.swept_at(w, p) else {
                 continue;
@@ -195,6 +197,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 if let Some((at, bit, want)) = self.sweep_bit(t, i, si, ev)
                     && let Some(b) = self.frames.get_mut(at)
                 {
+                    wrote = true;
                     if want {
                         *b |= bit;
                     } else {
@@ -203,5 +206,6 @@ impl<B: MarkOps> Regions<'_, B> {
                 }
             }
         }
+        wrote
     }
 }

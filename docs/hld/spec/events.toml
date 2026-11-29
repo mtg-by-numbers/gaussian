@@ -17,7 +17,7 @@ reserved_from = 96
 
 [sets]
 # The full write-set of ZoneMove, owned by 03; Draw and PushSpell share it.
-MOVE = ["ZONE", "INCARNATION", "ORDER", "LKI", "TIMESTAMP", "CONTROLLER", "CONTROL_SINCE", "KNOWN", "TAPPED", "PHASING", "FACE_DOWN", "CHARS_BASE", "COUNTERS", "DAMAGE", "DEATHTOUCHED", "ATTACH", "DESIGNATION", "COMBAT", "STACK", "CE", "PILE"]
+MOVE = ["ZONE", "INCARNATION", "ORDER", "LKI", "TIMESTAMP", "CONTROLLER", "CONTROL_SINCE", "KNOWN", "TAPPED", "PHASING", "FACE_DOWN", "CHARS_BASE", "COUNTERS", "DAMAGE", "DEATHTOUCHED", "ATTACH", "DESIGNATION", "COMBAT", "STACK", "CE", "PILE", "CONTROL"]
 
 [[free]]
 start = 66
@@ -51,7 +51,7 @@ names = "draw (121); from an empty library it moves nothing and sets the seat's 
 ordinal = 2
 name = "Shuffle"
 group = "zone"
-writes = ["ORDER", "KNOWN", "CHARS_BASE", "INCARNATION", "RNG"]
+writes = ["ORDER", "KNOWN", "CHARS_BASE", "INCARNATION", "RNG", "CONTROL"]
 payload = [{ operand = "seat", width = 4, means = "" }, { operand = "c", width = 24, means = "payload offset of the new order" }, { operand = "flags", width = 4, means = "source" }]
 names = "shuffle (701.24); `Shuffled`"
 
@@ -275,7 +275,7 @@ names = "cast (601.2a); copy of a spell (707.10)"
 ordinal = 30
 name = "PushAbility"
 group = "stack"
-writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "TIMESTAMP", "ACT_LOG", "KNOWN", "CONTROLLER"]
+writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "TIMESTAMP", "ACT_LOG", "KNOWN", "CONTROLLER", "CONTROL"]
 payload = [{ operand = "seat", width = 4, means = "controller" }, { operand = "a", width = 32, means = "new obj" }, { operand = "b", width = 32, means = "source" }, { operand = "c", width = 24, means = "ability ordinal" }]
 names = "activate (602), trigger put (603.3)"
 
@@ -283,7 +283,7 @@ names = "activate (602), trigger put (603.3)"
 ordinal = 31
 name = "PopStack"
 group = "stack"
-writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "PENDING", "KNOWN", "CONTROLLER", "TIMESTAMP"]
+writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "PENDING", "KNOWN", "CONTROLLER", "TIMESTAMP", "CONTROL"]
 payload = [{ operand = "a", width = 32, means = "ability obj" }, { operand = "cause", width = 8, means = "resolved or countered" }]
 names = "an ability leaves the stack; a spell leaves by `ZoneMove`"
 
@@ -451,7 +451,7 @@ names = "603.7"
 ordinal = 52
 name = "DelayedEnd"
 group = "effect"
-writes = ["DELAYED"]
+writes = ["DELAYED", "LKI"]
 payload = [{ operand = "c", width = 24, means = "delayed record" }]
 names = "603.7c"
 
@@ -459,7 +459,7 @@ names = "603.7c"
 ordinal = 53
 name = "TriggerPend"
 group = "effect"
-writes = ["PENDING"]
+writes = ["PENDING", "LKI"]
 payload = [{ operand = "c", width = 24, means = "pending record" }]
 names = "603.2"
 
@@ -467,7 +467,7 @@ names = "603.2"
 ordinal = 54
 name = "TriggerPut"
 group = "effect"
-writes = ["PENDING"]
+writes = ["PENDING", "LKI"]
 payload = [{ operand = "c", width = 24, means = "pending record" }, { operand = "cause", width = 8, means = "put or drop" }]
 names = "603.3; drop is 800.4d and 725.1a (ending the turn removes pending triggers)"
 

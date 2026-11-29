@@ -3,6 +3,25 @@
 use super::*;
 
 impl<B: MarkOps> Regions<'_, B> {
+    /// Writes spill cell `ci`'s value `v` (its cell already saved); with
+    /// `restamp`, also the next CR 613.7c timestamp (F30), saved first.
+    fn put_spill(&mut self, ci: usize, v: u32, restamp: bool, ev: u16) -> Result<(), EmitError> {
+        if restamp {
+            self.save_header(header_at::NEXT_TS, 4, ev)?;
+        }
+        let ts = *self.next_ts;
+        if let Some(x) = self.counter_spill.get_mut(ci) {
+            x.cell = v;
+            if restamp {
+                x.stamp = ts;
+            }
+        }
+        if restamp {
+            *self.next_ts = ts.wrapping_add(1);
+        }
+        Ok(())
+    }
+
     // ------------------------------------------------ counters
 
     pub(super) fn fold_counters(
@@ -104,7 +123,9 @@ impl<B: MarkOps> Regions<'_, B> {
             let v = bump(self.counter_spill[ci].cell);
             self.save_cell(ci, ev.batch)?;
             if v != 0 {
-                self.counter_spill[ci].cell = v;
+                // One more keyword counter of a kind already there takes
+                // the next timestamp (CR 613.7c; F30); removal keeps it.
+                self.put_spill(ci, v, add && id >= counter::KEYWORD_FROM, ev.batch)?;
                 return Ok((ObjRef::NONE, t));
             }
             // Unlink and free the emptied cell.

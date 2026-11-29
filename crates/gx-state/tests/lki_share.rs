@@ -1,0 +1,170 @@
+//! LKI rows held by pending triggers (CR 603.10a, 608.2h; D17): a
+//! self-triggering look-back trigger frees its row when put (REVIEW-main
+//! F1), and pending records that name the same departed object share one
+//! row by reference count, so the sizing wipe (01's ledger, `trigger_wipe4`)
+//! needs one row per departed object, not one per pending record.
+
+gx_alloc::install!();
+
+use gx_state::event::emit::{
+    NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, pend, pending_to_bytes, trig_put,
+};
+use gx_state::event::{EmitError, Event, EventKind as K, emit};
+use gx_state::journal::NoJournal;
+use gx_state::store::d08_triggers::Pending;
+use gx_state::store::{ObjRef, n4};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+
+type St = n4::Store;
+type Dv = n4::Derived;
+
+fn em(g: &mut St, d: &mut Dv, ev: Event, p: &[u16]) -> Result<ObjRef, EmitError> {
+    emit::<NoJournal, (), St>(g, d, &mut (), &ev, p)
+}
+
+fn game() -> (Box<St>, Box<Dv>) {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    for i in 0..8u32 {
+        let ev = Event::zone_move(
+            0,
+            i,
+            pack_dest(zone::battlefield(4), Pos::Bottom),
+            Cause::Create,
+        )
+        .with_b(100 + i);
+        em(&mut g, &mut d, ev, &[]).unwrap();
+    }
+    (g, d)
+}
+
+fn taken(w: &[u32]) -> usize {
+    (0..32 * w.len())
+        .filter(|&i| w[i / 32] & (1 << (i % 32)) == 0)
+        .count()
+}
+
+/// A pending record with `images` LKI images; image `k` is filled with `tag[k]`.
+fn payload(source: u32, subject: u32, tags: &[u16], out: &mut [u16]) -> usize {
+    let p = Pending {
+        source,
+        subject,
+        ability: 1,
+        source_lki: NO_LKI,
+        subject_lki: NO_LKI,
+        ..Pending::ZERO
+    };
+    assert!(bytes_to_words(&pending_to_bytes(&p), out));
+    for (k, tag) in tags.iter().enumerate() {
+        let at = TRIG_RECORD_WORDS + k * TRIG_LKI_WORDS;
+        out[at..at + TRIG_LKI_WORDS].fill(*tag);
+    }
+    TRIG_RECORD_WORDS + tags.len() * TRIG_LKI_WORDS
+}
+
+fn pend_ev(cause: u8) -> Event {
+    Event::new(K::TriggerPend, 1).with_a(0).with_cause(cause)
+}
+
+fn put(row: u32) -> Event {
+    Event::new(K::TriggerPut, 1)
+        .with_c(row)
+        .with_cause(trig_put::PUT)
+}
+
+/// REVIEW-main F1 (CR 603.10a, D17): "when this dies" pends with the
+/// subject's row serving as the source's too; putting it frees that row.
+/// Before the fix the row kept one holder forever and the 96-row table
+/// stalled after 96 such triggers.
+#[test]
+fn a_self_trigger_frees_its_lki_row_when_put() {
+    let (mut g, mut d) = game();
+    let lki0 = taken(&g.lki_free);
+    let mut w = [0u16; 128];
+    let n = payload(7, 7, &[9], &mut w);
+    let ev = pend_ev(pend::SUBJECT_LKI | pend::SOURCE_IS_SUBJECT);
+    for _ in 0..2 * g.lki.len() {
+        let armed = gx_alloc::check::arm();
+        em(&mut g, &mut d, ev, &w[..n]).expect("a free LKI row");
+        let row = g.pending[0];
+        assert_eq!(row.subject_lki, row.source_lki);
+        em(&mut g, &mut d, put(0), &[]).unwrap();
+        assert_eq!(armed.disarm(), 0);
+        assert_eq!(taken(&g.lki_free), lki0, "the row is freed");
+    }
+}
+
+/// D17: two pending records naming the same departed object share its row
+/// (two holders); the first put keeps it, the second frees it.
+#[test]
+fn records_naming_one_departed_object_share_a_row() {
+    let (mut g, mut d) = game();
+    let lki0 = taken(&g.lki_free);
+    let mut w = [0u16; 128];
+    let n = payload(5, 6, &[9], &mut w);
+    em(&mut g, &mut d, pend_ev(pend::SUBJECT_LKI), &w[..n]).unwrap();
+    em(&mut g, &mut d, pend_ev(pend::SUBJECT_LKI), &w[..n]).unwrap();
+    assert_eq!(taken(&g.lki_free), lki0 + 1);
+    let r = g.pending[0].subject_lki;
+    assert_eq!(g.pending[1].subject_lki, r);
+    assert_eq!(g.lki[r as usize].refs, 2);
+    em(&mut g, &mut d, put(0), &[]).unwrap();
+    assert_eq!(taken(&g.lki_free), lki0 + 1);
+    assert_eq!(g.lki[r as usize].refs, 1);
+    em(&mut g, &mut d, put(1), &[]).unwrap();
+    assert_eq!(taken(&g.lki_free), lki0);
+}
+
+/// D17: a different image never shares; a source image equal to another
+/// record's subject image does.
+#[test]
+fn only_equal_images_share() {
+    let (mut g, mut d) = game();
+    let lki0 = taken(&g.lki_free);
+    let mut w = [0u16; 128];
+    let both = pend::SUBJECT_LKI | pend::SOURCE_LKI;
+    let n = payload(5, 6, &[9, 8], &mut w);
+    em(&mut g, &mut d, pend_ev(both), &w[..n]).unwrap();
+    assert_eq!(taken(&g.lki_free), lki0 + 2);
+    // Subject 8 is the first record's source image; source 7 is new.
+    let n = payload(6, 5, &[8, 7], &mut w);
+    em(&mut g, &mut d, pend_ev(both), &w[..n]).unwrap();
+    assert_eq!(taken(&g.lki_free), lki0 + 3);
+    assert_eq!(g.pending[1].subject_lki, g.pending[0].source_lki);
+    assert_ne!(g.pending[1].source_lki, g.pending[0].subject_lki);
+    for row in 0..2 {
+        em(&mut g, &mut d, put(row), &[]).unwrap();
+    }
+    assert_eq!(taken(&g.lki_free), lki0);
+}
+
+/// The sizing case (01's ledger, bench `trigger_wipe4`): 40 departures, four
+/// watchers a seat, each watcher seeing the nine others of its seat leave:
+/// 144 pending records with a subject and a source image each (288
+/// references) over 40 distinct images. They fit the 96 rows.
+#[test]
+fn the_sizing_wipe_fits_the_lki_rows() {
+    let (mut g, mut d) = game();
+    let mut w = [0u16; 128];
+    let lki0 = taken(&g.lki_free);
+    let both = pend::SUBJECT_LKI | pend::SOURCE_LKI;
+    let mut pends = 0;
+    for seat in 0..4u16 {
+        for watcher in 0..4u16 {
+            for other in (0..10u16).filter(|&o| o != watcher) {
+                let (src, sub) = (seat * 10 + watcher + 1, seat * 10 + other + 1);
+                let n = payload(u32::from(src), u32::from(sub), &[sub, src], &mut w);
+                let armed = gx_alloc::check::arm();
+                em(&mut g, &mut d, pend_ev(both), &w[..n]).expect("fits");
+                assert_eq!(armed.disarm(), 0);
+                pends += 1;
+            }
+        }
+    }
+    assert_eq!(pends, 144);
+    assert_eq!(taken(&g.lki_free), lki0 + 40);
+    for row in 0..pends {
+        em(&mut g, &mut d, put(row), &[]).unwrap();
+    }
+    assert_eq!(taken(&g.lki_free), lki0);
+}
