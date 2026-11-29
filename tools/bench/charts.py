@@ -249,7 +249,12 @@ def trend(title, unit, labels, series, log=None, note=None):
         out.append(f'<text class="gxa" x="{left - 6}" y="{y + 3.5:.1f}" text-anchor="end">{short(t)}</text>')
     n = max(len(labels), 2)
     xs = [left + i * plot_w / (n - 1) for i in range(len(labels))]
-    for x, lab in zip(xs, labels):
+    shown, edge = [], None
+    for x, lab in reversed(list(zip(xs, labels))):  # the newest label stays; older ones that would touch it drop
+        if lab and (edge is None or edge - x >= 62):
+            shown.append((x, lab))
+            edge = x
+    for x, lab in shown:
         out.append(f'<text class="gxa" x="{x:.1f}" y="{top + plot_h + 20}" text-anchor="middle">{html.escape(str(lab))}</text>')
     extra = []
     ends = []

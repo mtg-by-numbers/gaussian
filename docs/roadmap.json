@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-11-29T19:02",
+  "as_of": "2026-11-29T21:35",
   "hours_day": "2026-11-29",
   "end": "2026-12-31",
   "milestones": [
@@ -64,7 +64,7 @@
           "start": "2026-11-29T12:02",
           "end": "2026-12-01",
           "state": "active",
-          "measure": "deck checks, 903.9b, first player"
+          "measure": "deck checks, 903.9b, browser"
         },
         {
           "name": "Attachments, control change, protection",
@@ -128,6 +128,20 @@
           "end": "2026-11-29T17:31",
           "state": "done",
           "measure": "pump and keyword grants"
+        },
+        {
+          "name": "Token making from card text",
+          "start": "2026-11-29T19:20",
+          "end": "2026-11-29T19:34",
+          "state": "done",
+          "measure": "fixed, counted and X recipes"
+        },
+        {
+          "name": "Continuous effects a spell makes",
+          "start": "2026-11-29T19:34",
+          "end": "2026-11-29T19:53",
+          "state": "done",
+          "measure": "until end of turn, targets"
         }
       ]
     },
@@ -174,7 +188,7 @@
           "start": "2026-11-29T10:32",
           "end": "2026-12-31",
           "state": "active",
-          "measure": "11,630 instr. per decision",
+          "measure": "11,688 instr. per decision",
           "open": true
         },
         {
@@ -208,14 +222,14 @@
           "start": "2026-11-29T13:00",
           "end": "2026-12-03",
           "state": "active",
-          "measure": "adapter, record, resume, image"
+          "measure": "adapter, record, image, table"
         },
         {
           "name": "Four-seat Commander games, real decks",
           "start": "2026-11-29T18:22",
           "end": "2026-12-31",
           "state": "active",
-          "measure": "bench game in; browser pending"
+          "measure": "bench game and browser in"
         }
       ]
     }

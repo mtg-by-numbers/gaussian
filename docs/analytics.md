@@ -5,16 +5,16 @@ rule coverage: the [CR ledger](hld/16-scenarios.md) leads, and card counts measu
 data is [`analytics.json`](hld/spec/analytics.json), one row per commit; the design is
 [analytics](hld/19-analytics.md).
 
-Latest row: commit `3dda0f1`; 149 rows of history since `23ab2a7`.
+Latest row: commit `1ebcbd2`; 150 rows of history since `23ab2a7`.
 
 <!-- main-table -->
 | Measure | Now | First row | Source |
 |---|---|---|---|
-| Rule ids that follow | 198 of 3,329 | n/a | `gx-ledger` |
-| Rule ids partial, not-impl | 0, 2,581 | n/a, n/a | `gx-ledger` |
+| Rule ids that follow | 206 of 3,329 | n/a | `gx-ledger` |
+| Rule ids partial, not-impl | 0, 2,573 | n/a, n/a | `gx-ledger` |
 | Rule ids n/a, deferred | 219, 331 | n/a, n/a | `gx-ledger` |
 | Multiplayer ids still needing a four-seat pass | 221 | n/a | `gx-ledger` |
-| Scenarios, mutants | 160, 150 | 0, n/a | `scenarios/`, mutation catalogue |
+| Scenarios, mutants | 167, 150 | 0, n/a | `scenarios/`, mutation catalogue |
 | Pool cards that lower | 3,084 of 31,593 | n/a | census pin |
 | Pool cards that compile | 2,864 | n/a | census pin |
 | Instructions per decision, four seats | 11,630 | n/a | bench baseline |
@@ -33,13 +33,13 @@ row by CR section.
 
 | Section | follows | partial | not-impl | n/a | deferred |
 |---|---|---|---|---|---|
-| 1xx Game concepts | 36 | 0 | 416 | 35 | 43 |
+| 1xx Game concepts | 40 | 0 | 412 | 35 | 43 |
 | 2xx Parts of a card | 1 | 0 | 94 | 38 | 1 |
 | 3xx Card types | 5 | 0 | 154 | 20 | 1 |
 | 4xx Zones | 2 | 0 | 68 | 11 | 6 |
 | 5xx Turn structure | 26 | 0 | 121 | 15 | 3 |
-| 6xx Spells, abilities, effects | 48 | 0 | 261 | 26 | 0 |
-| 7xx Additional rules | 65 | 0 | 1,410 | 63 | 39 |
+| 6xx Spells, abilities, effects | 51 | 0 | 258 | 26 | 0 |
+| 7xx Additional rules | 66 | 0 | 1,409 | 63 | 39 |
 | 8xx Multiplayer | 6 | 0 | 28 | 4 | 145 |
 | 9xx Casual variants | 9 | 0 | 29 | 7 | 93 |
 
@@ -57,16 +57,16 @@ on its cards, so the count beside it is the cards that one engine gap unlocks.
 
 | Kind | Cards |
 |---|---|
-| `Operation::CreateContinuousEffect` | 6,420 |
-| `Duration::EndOfTurn` | 6,068 |
-| `EffectEvaluation::Snapshot` | 5,397 |
 | `Instruction::If` | 3,268 |
-| `Operation::CreateTokens` | 3,208 |
 | `Ability::Mechanic` | 3,045 |
-| `TokenRecipe::Defined` | 2,969 |
-| `TokenName::FromSubtypes` | 2,814 |
-| `TokenWords::CreatingEffect` | 2,603 |
 | `Condition::Compare` | 2,319 |
+| `Count::UpTo` | 2,307 |
+| `ObjectSet::Selected` | 2,240 |
+| `Operation::ModifyEvent` | 2,146 |
+| `Change::Rule` | 2,100 |
+| `Instruction::Optional` | 1,993 |
+| `Ability::Replacement` | 1,891 |
+| `MovementDestination::Battlefield` | 1,781 |
 
 </details>
 
@@ -75,16 +75,16 @@ on its cards, so the count beside it is the cards that one engine gap unlocks.
 
 | Kind | Cards |
 |---|---|
-| `Ability::Mechanic` | 691 |
+| `Ability::Mechanic` | 870 |
 | `Layout::transform` | 388 |
+| `ManaProduction::ChooseOne` | 221 |
 | `Layout::saga` | 194 |
+| `Instruction::Optional` | 159 |
 | `Layout::adventure` | 151 |
-| `ManaProduction::ChooseOne` | 149 |
-| `Operation::Discard` | 148 |
-| `Instruction::Optional` | 136 |
+| `Operation::Discard` | 151 |
+| `Count::UpTo` | 131 |
 | `Layout::split` | 123 |
-| `Layout::modal_dfc` | 98 |
-| `Count::UpTo` | 95 |
+| `Operation::Scry` | 122 |
 
 </details>
 
@@ -93,16 +93,16 @@ on its cards, so the count beside it is the cards that one engine gap unlocks.
 
 | Kind | Cards |
 |---|---|
-| `engine:static filter subtype` | 93 |
-| `engine:activated X` | 16 |
-| `engine:filter number` | 11 |
-| `engine:static filter colour` | 11 |
-| `engine:static filter keyword` | 11 |
-| `engine:set of another player's zone` | 9 |
-| `engine:static filter any of` | 9 |
-| `compile:filter clauses` | 8 |
-| `engine:static filter two types` | 8 |
-| `engine:triggered mana ability` | 8 |
+| `engine:static filter subtype` | 117 |
+| `engine:activate once each turn` | 35 |
+| `engine:token count` | 20 |
+| `engine:activated X` | 19 |
+| `engine:filter same object` | 18 |
+| `engine:static filter colour` | 16 |
+| `engine:filter number` | 14 |
+| `engine:static filter keyword` | 14 |
+| `compile:target register` | 12 |
+| `engine:static filter any of` | 12 |
 
 </details>
 
