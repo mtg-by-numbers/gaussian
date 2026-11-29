@@ -2,9 +2,11 @@
 //! from the dirty summary, widened to every slot by the effects whose reach
 //! a change can move.
 
-use super::{CeEntry, Op, SLOT_INPUTS, View, ce, flag};
+use super::patch::STATUS_ONLY;
+use super::{CeEntry, Op, RLIST, SLOT_INPUTS, ce, flag};
 use crate::derive::{self, Facts, Refresh};
 use gx_state::event::emit::ce_scope;
+use gx_state::zone;
 
 /// Whether an affected object of a `ce` scope that is not a filter has a
 /// dirty input: a locked set's members (611.2c; REVIEW-main F13: a set id is
@@ -24,40 +26,101 @@ fn scope_dirty(
     scope != ce_scope::NONE && f.resolve(scope).is_some_and(dirty)
 }
 
-/// Seeds R (set 0 of `sets`); returns whether R is every slot.
-pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> bool {
-    let s = r.parts.dr.s;
-    let words = s / 32;
-    let reach = |e: &CeEntry| e.scope == ce_scope::NONE && e.flags & flag::CDA == 0;
-    let view_full = full || {
-        let v = View {
-            n: r.parts.n,
-            s,
-            generations: &[],
-            sba_cand: &[],
-            repl_index: &[],
-            trig_index: &[],
-            mana_potential: &[],
-            chars: &[],
-            ce_entries: r.parts.ce_entries,
-            ce_orders: r.parts.ce_orders,
-        };
-        ce::entries(&v).any(|e| {
-            let src = e.src as u16 as usize;
+/// Whether the entries' reach can have moved objects outside the dirty slots
+/// (06 "Incremental behaviour"), so R is every slot.
+///
+/// A removal of abilities, a layer-2 control change near a dirty object and a
+/// full-walk entry always widen it. An entry that reaches other objects by
+/// filter widens it when its source's controller (the "you" of its filter)
+/// may differ from the one `chars` last walked with: the source's committed
+/// controller against the store's, and any control effect in play. A source
+/// that is dirty only because other views have not yet consumed a facet
+/// (`takeable`) keeps its controller, so it widens nothing.
+fn widen(r: &Refresh<'_, '_, '_>, s: usize) -> bool {
+    let orders: &[u8] = &*r.parts.ce_orders;
+    let ents: &[u8] = &*r.parts.ce_entries;
+    let special = ce::special(orders);
+    let (mut dirty_reach, mut control_any) = (false, false);
+    for i in 0..ce::count_raw(orders) {
+        let src = ce::src_at(ents, i) as u16 as usize;
+        let src_dirty = r.parts.dr.dirty_slot(src) & SLOT_INPUTS != 0;
+        let (scope, flags) = ce::scope_flags_at(ents, i);
+        if special {
+            let e = ce::entry_from_bytes(ents.get(CeEntry::SIZE * i..).unwrap_or(&[]));
             let op = r.prog.part(e.routine, e.part).map(|p| p.op);
-            let removes = op == Some(Op::RemoveAll);
             // A layer-2 control change moves its members between
             // controllers, which every "you control" filter reads: a dirty
             // source or affected object widens R to every slot (F18).
-            let control = op == Some(Op::Control)
-                && (r.parts.dr.dirty_slot(src) & SLOT_INPUTS != 0
-                    || scope_dirty(r.facts, &r.parts.dr, e.scope, s));
-            removes
-                || control
-                || e.flags & flag::FULL_WALK != 0
-                || (reach(&e) && r.parts.dr.dirty_slot(src) & SLOT_INPUTS != 0)
-        })
+            let control = op == Some(Op::Control);
+            control_any |= control;
+            if op == Some(Op::RemoveAll)
+                || (control && (src_dirty || scope_dirty(r.facts, &r.parts.dr, e.scope, s)))
+            {
+                return true;
+            }
+        }
+        if flags & flag::FULL_WALK != 0 {
+            return true;
+        }
+        if src_dirty && scope == ce_scope::NONE && flags & flag::CDA == 0 {
+            // A new object's entries were never walked: nothing to compare.
+            if !ce::added_src(orders, s, src) && controller_moved(r, src) {
+                return true;
+            }
+            dirty_reach = true;
+        }
+    }
+    dirty_reach && control_any
+}
+
+/// Whether source slot `src` may have a different layer-2 controller (or
+/// lost its abilities) than its committed `chars` entry says.
+fn controller_moved(r: &Refresh<'_, '_, '_>, src: usize) -> bool {
+    let Some(slot) = r.facts.slots.get(src) else {
+        return true;
     };
+    let old = super::entry_at(r.parts.chars, src);
+    old.controller() != slot.controller() || old.flags & super::ch_flag::LOST_ALL != 0
+}
+
+/// Slots of the status-only patch a seed can hold.
+const PATCHES: usize = 8;
+
+/// What [`seed`] found besides R's set: the slots that need only a status
+/// patch (they are not in R), and R's members when there are few.
+pub(super) struct Seeded {
+    /// R is every slot.
+    pub all: bool,
+    /// R has a member.
+    pub nonempty: bool,
+    /// Slots dirty in status facets alone ([`STATUS_ONLY`]).
+    pub patch: [u16; PATCHES],
+    /// How many of `patch`.
+    pub patches: usize,
+    /// R's members, when there are at most [`RLIST`] and no added entry's
+    /// reach was put in R.
+    pub list: [u16; RLIST],
+    /// How many of `list`; 0 when R is read from its set.
+    pub listed: usize,
+}
+
+/// Seeds R (set 0 of `sets`) and the status patches.
+pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
+    let s = r.parts.dr.s;
+    let words = s / 32;
+    let view_full = full || widen(r, s);
+    let mut out = Seeded {
+        all: view_full,
+        nonempty: view_full,
+        patch: [0; PATCHES],
+        patches: 0,
+        list: [0; RLIST],
+        listed: 0,
+    };
+    let added = ce::changed(r.parts.ce_orders);
+    // Listing R pays back only when many entries test their members against it.
+    let lists = ce::count_raw(r.parts.ce_orders) > 4;
+    let facts = r.facts;
     let set = r.work.sets.get_mut(..words).unwrap_or(&mut []);
     // A full R is every slot below `derived`'s mark (01 "Slot high-water mark").
     let hi = r.parts.dr.high();
@@ -73,16 +136,50 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> bool {
         // R from the dirty summary (03 "Incremental behaviour"): only the
         // slots it names can hold a dirty input, a word of 64 at a time.
         let dr = &r.parts.dr;
+        let mut over = false;
         for k in 0..dr.slot_words() {
             let mut m = dr.summary_word(k);
             while m != 0 {
                 let si = 64 * k + m.trailing_zeros() as usize;
                 m &= m - 1;
-                if dr.dirty_slot(si) & SLOT_INPUTS != 0 {
-                    derive::put(set, si, true);
+                let dirty = dr.dirty_slot(si) & SLOT_INPUTS;
+                if dirty == 0 {
+                    continue;
+                }
+                // A status-only change rewrites one field, not a walk (an
+                // added entry's reach, `added`, walks every slot it names).
+                if dirty & !STATUS_ONLY == 0
+                    && !added
+                    && facts.slots.get(si).is_some_and(|x| x.zone != zone::NONE)
+                    && let Some(at) = out.patch.get_mut(out.patches)
+                {
+                    *at = si as u16;
+                    out.patches += 1;
+                    continue;
+                }
+                derive::put(set, si, true);
+                out.nonempty = true;
+                if lists {
+                    match out.list.get_mut(out.listed) {
+                        Some(at) => {
+                            *at = si as u16;
+                            out.listed += 1;
+                        }
+                        None => over = true,
+                    }
                 }
             }
         }
+        // The slots static entries added since the last walk may reach.
+        if added {
+            for si in ce::delta_slots(r.parts.ce_orders, s) {
+                derive::put(set, si, true);
+                out.nonempty = true;
+            }
+        }
+        if over || added {
+            out.listed = 0;
+        }
     }
-    view_full
+    out
 }
