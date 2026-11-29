@@ -40,12 +40,10 @@ pub const fn frame_size(kind: FrameKind, s: usize, k: usize) -> usize {
         FrameKind::TriggerOrder => FrameHeader::SIZE + 8 + 2 * (s / 4),
         // Head, 23 S-bit sets, 6 seat masks, padded (09-sba-frame-map.toml).
         FrameKind::Sba => pad8(SbaFrame::SIZE + SBA_OBJECT_CHECKS * (s / 8) + SBA_SEAT_MASKS),
-        // ReplaceFrame is drawn at four seats with k = 1: its two E-bit sets
-        // (E = S/4) scale, the rest does not (07-replace-frame.toml).
-        FrameKind::Replace => {
-            let fixed = ReplaceFrame::SIZE - FrameHeader::SIZE - 2 * (640 / 4 / 8) - EventRow::SIZE;
-            FrameHeader::SIZE + 2 * (s / 4 / 8) + fixed + EventRow::SIZE * k
-        }
+        // ReplaceFrame is drawn at four seats with k = 1 and m = 1: its two
+        // E-bit sets (E = S/4) scale, the rest does not (07-replace-frame.toml).
+        // This is the frame with no runs and no payload; `replace_size` adds them.
+        FrameKind::Replace => replace_size(s, k, 0, 0),
         // 04 frame table (10 owns the payloads; no TOML yet).
         FrameKind::DeclareAttackers | FrameKind::DeclareBlockers => 32,
         FrameKind::CombatDamage => 24,
@@ -53,4 +51,24 @@ pub const fn frame_size(kind: FrameKind, s: usize, k: usize) -> usize {
         // Reserved (15): a header only until its group lands.
         FrameKind::Melee => FrameHeader::SIZE,
     }
+}
+
+/// Bytes of one applied-set run of a `Replace` frame at slot count `s`: its
+/// first row and length, then an E-bit set (07-replace-frame.toml).
+pub const fn replace_run(s: usize) -> usize {
+    core::mem::offset_of!(ReplaceFrame, run_applied)
+        - core::mem::offset_of!(ReplaceFrame, run_first)
+        + s / 4 / 8
+}
+
+/// Bytes of a `Replace` frame at slot count `s` with `k` staged rows, `m`
+/// applied-set runs and `p` payload words (07-replace-frame.toml: 64 + 16k +
+/// pad8(24m + 2p) at four seats).
+pub const fn replace_size(s: usize, k: usize, m: usize, p: usize) -> usize {
+    let fixed = core::mem::offset_of!(ReplaceFrame, rows) - FrameHeader::SIZE - 2 * (640 / 4 / 8);
+    FrameHeader::SIZE
+        + 2 * (s / 4 / 8)
+        + fixed
+        + EventRow::SIZE * k
+        + pad8(m * replace_run(s) + 2 * p)
 }

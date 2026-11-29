@@ -124,14 +124,33 @@ ops of those that pass, then one more probe per application.
 
 ![Shield, 16 bytes](img/07-shield.svg)
 
-![Replace frame at four seats, 64 + 16k bytes, drawn with one staged event](img/07-replace-frame.svg)
+![Replace frame at four seats, 64 + 16k + pad8(24m + 2p) bytes, drawn with one staged event, one run and four payload words](img/07-replace-frame.svg)
 
-The frame is variable-size: 56 bytes plus 16 per staged event at four seats,
-88 plus 16 per event at eight, a multiple of 8 either way
-([04](04-control-stack.md)'s frame table). Rows before `cursor` are final,
-the row at `cursor` is being replaced under `applied` and `cand`, and the rest
-wait. A staged row never holds a `Scratch` offset: payloads are staged in
-phase 3 ([03](03-events-journal.md)).
+The frame is variable-size: 64 bytes plus 16 per staged event at four seats,
+104 plus 16 per event at eight, then the applied-set runs and the payload,
+padded to a multiple of 8 ([04](04-control-stack.md)'s frame table). Rows
+before `cursor` are final, the row at `cursor` is being replaced under
+`applied` and `cand`, and the rest wait. A waiting row keeps its own applied
+set (CR 614.5, 616.1f): an "instead" child waits under its parent's set, so
+the frame stores, after the rows, `m` runs, each a first row, a length and
+one E-bit set shared by that stretch of rows (24 B at four seats, 44 at
+eight); a waiting row in no run holds the empty set. One run per "instead"
+is the common case, so a batch with none costs nothing; more than 32 runs is
+a counted capacity stall. The batch's staged payload (03: the shuffle orders
+its `Shuffle` rows index) follows the runs as `p` u16 words, each `Shuffle`
+row's `c` rebased to its order there, so nothing of the batch waits in
+`Scratch` ([D2](00-decisions.md)); more than 256 words is a counted stall.
+On resume the payload is copied to the front of `Scratch`'s payload staging.
+
+**Entry numbering** ([D17](00-decisions.md)). The frame's sets and the
+`ChoiceMade` action code name entries by their `repl_index` number, so the
+number is pinned as a function of the store alone: the battlefield's indexed
+slots in slot order, each slot's definitions in definition order, then the
+live shield rows in row order. A refresh, full or incremental, must produce
+this numbering; `gx-core::replace::numbering_ok` checks it, and the frame
+refuses an answer (nothing written) when it fails. Keying by source ObjRef and
+definition index instead was not chosen: an ObjRef does not fit the 24-bit
+action operand, and every set would become a variable-length list.
 
 `repl_index` lives in `derived` and is rebuilt from the store and the program.
 Every width scales with the seat count S: there are E = S/4 entries, and
@@ -317,8 +336,14 @@ so a change of controller or type never touches the index.
   and every bucket.
 - Every application adds its entry to `applied`; an assert fails if a probe
   returns an entry already in `applied` (CR 614.5).
-- `Replace` depth never exceeds 8; reaching it is a compile-time card error,
-  not a silent stop.
+- Nested `Replace` depth is not counted yet: no entry routine proposes
+  events through `act`, so nothing nests. When routines do, `act` counts the
+  nesting and depth never exceeds 8 (a compile-time card error, not a silent
+  stop).
+- An answer is all or nothing: phase 1 runs on the frame's rows before
+  anything is written, and the pop and phases 2 to 4, or the next frame's
+  push, run under one undo mark, so a refusal leaves the frame and the batch
+  as they were.
 - When `step()` returns a replacement choice, every staged row of the batch is
   in the `Replace` frame and `Scratch` holds none (D2); `verify` clears
   `Scratch` at every decision and the game must continue identically.
@@ -420,8 +445,9 @@ N objects:
   `repl_index`, run the `Replace` frame, `emit` the final events, observe
   triggers ([D4](00-decisions.md)).
 - **Replace frame**: the variable-size frame that holds a staged event batch
-  (16 B per event), the current member's applied set and its candidates while
-  a CR 616.1 choice is open.
+  (16 B per event), the current member's applied set and its candidates, the
+  waiting rows' applied sets and the batch's payload while a CR 616.1 choice
+  is open.
 - **applied set**: the bit set of replacement entries that have already applied
   to an event and the events that replaced it (CR 614.5).
 - **probe**: one test of an event against a `repl_index` or `trig_index` bucket.

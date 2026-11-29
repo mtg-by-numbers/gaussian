@@ -6,30 +6,34 @@
 //!
 //! The `Replace` frame holds a staged event batch while a CR 616.1 choice is
 //! open (D2, D7): the cursor row's applied set and candidates, the decider,
-//! the batch id, the result bits and the rows inline, 16 bytes each. Field
-//! offsets come from the generated `ReplaceFrame` (07-replace-frame.toml),
-//! drawn at four seats: its two E-bit sets scale with S, the rest follows
-//! them. The frame poses its choice itself (see the handoff's doc conflicts:
-//! 04 has it push a `Choose` frame); the legal list is one code per
-//! candidate entry, ascending. On the answer it pops, replaces the rest of
-//! the batch from its rows, and runs phases 2 to 4 (`crate::act`), or pushes
-//! a fresh frame at the next choice.
+//! the batch id, the result bits, the rows inline, 16 bytes each, and the
+//! applied sets of the rows after the cursor as runs of equal sets (CR
+//! 614.5, 616.1f; a row in no run holds the empty set). Field offsets come
+//! from the generated `ReplaceFrame` (07-replace-frame.toml), drawn at four
+//! seats: its E-bit sets scale with S, the rest follows them. The frame poses
+//! its choice itself (see the handoff's doc conflicts: 04 has it push a
+//! `Choose` frame); the legal list is one code per candidate entry,
+//! ascending, by 07's pinned entry numbering, which the answer checks first.
+//! The answer is atomic: phase 1 runs on the frame's rows before anything is
+//! written, and the pop and phases 2 to 4 (`crate::act`), or the next
+//! frame's push, run under one undo mark.
 
 use core::mem::offset_of;
 
-use gx_state::event::{EmitStore, Event};
+use gx_state::event::{EmitError, EmitStore, Event, close_mark, open_mark, rollback};
 use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d07_replacement::ReplaceFrame;
+use gx_state::zone;
 use gx_view::repl_index::{self, Bits, flags};
 
 use super::{
     Ask, Ctx, Decision, DecisionKind, Env, Flow, FrameKind, FrameRef, GameStore, StepError,
-    frame_size, push_frame,
+    push_frame, replace_run, replace_size,
 };
 use crate::act::{self, At};
 use crate::legal::{Sink, class, class_of, code};
-use crate::replace::{DECLINE, MAX_ROWS, ReplError, Rows};
+use crate::replace::{self as repl, DECLINE, MAX_ROWS, Phase1, ReplError, Rows};
 
 /// The frame's stage: waiting on the decider's choice.
 pub const CHOOSE: u16 = 1;
@@ -50,6 +54,7 @@ pub struct Open {
 /// Byte offsets inside a `Replace` frame at slot count S.
 #[derive(Clone, Copy, Debug)]
 struct Off {
+    s: usize,
     sets: usize,
     tail: usize,
 }
@@ -58,10 +63,15 @@ const fn rel(field: usize) -> usize {
     field - offset_of!(ReplaceFrame, decider)
 }
 
+/// A run's fields after its first row's u16 (07-replace-frame.toml).
+const RUN_LEN: usize = offset_of!(ReplaceFrame, run_len) - offset_of!(ReplaceFrame, run_first);
+const RUN_SET: usize = offset_of!(ReplaceFrame, run_applied) - offset_of!(ReplaceFrame, run_first);
+
 impl Off {
     const fn at(s: usize) -> Self {
         let sets = s / 4 / 8;
         Self {
+            s,
             sets,
             tail: offset_of!(ReplaceFrame, applied) + 2 * sets,
         }
@@ -75,8 +85,8 @@ impl Off {
     const fn decider(&self) -> usize {
         self.tail
     }
-    const fn depth(&self) -> usize {
-        self.tail + rel(offset_of!(ReplaceFrame, depth))
+    const fn runs(&self) -> usize {
+        self.tail + rel(offset_of!(ReplaceFrame, runs))
     }
     const fn step(&self) -> usize {
         self.tail + rel(offset_of!(ReplaceFrame, step))
@@ -96,10 +106,29 @@ impl Off {
     const fn rows(&self) -> usize {
         self.tail + rel(offset_of!(ReplaceFrame, rows))
     }
+    /// Run `j` of a frame with `k` rows.
+    const fn run(&self, k: usize, j: usize) -> usize {
+        self.rows() + 16 * k + j * replace_run(self.s)
+    }
+    const fn pay(&self) -> usize {
+        self.tail + rel(offset_of!(ReplaceFrame, pay))
+    }
 }
 
-/// The largest frame body: eight seats and [`MAX_ROWS`] rows.
-const MAX_BODY: usize = frame_size(FrameKind::Replace, gx_state::store::n8::S, MAX_ROWS);
+/// Applied-set runs a frame holds; more is a counted capacity stall.
+pub const MAX_RUNS: usize = 32;
+
+/// Payload words a frame holds (two 99-card shuffle orders and more); more
+/// is a counted capacity stall.
+pub const MAX_PAY: usize = 256;
+
+/// The `c` of a `Shuffle` row whose order was not staged (a `Rng` shuffle
+/// folds its own): past any payload, so `emit` finds none.
+const NO_ORDER: u32 = 0x00ff_ffff;
+
+/// The largest frame body: eight seats, [`MAX_ROWS`] rows, [`MAX_RUNS`]
+/// runs, [`MAX_PAY`] payload words.
+const MAX_BODY: usize = replace_size(gx_state::store::n8::S, MAX_ROWS, MAX_RUNS, MAX_PAY);
 
 fn put(body: &mut [u8], at: usize, bytes: &[u8]) {
     if let Some(x) = body.get_mut(at..at + bytes.len()) {
@@ -107,20 +136,121 @@ fn put(body: &mut [u8], at: usize, bytes: &[u8]) {
     }
 }
 
+fn stall(need: usize, free: usize) -> StepError {
+    StepError::Stall(CapacityExceeded {
+        what: Capacity::Frames,
+        need: need as u32,
+        free: free as u32,
+    })
+}
+
+/// The applied-set runs of the rows after `cursor`, as (first row, rows):
+/// each maximal stretch of rows holding one non-empty set (CR 614.5). A row
+/// in no run holds the empty set. Returns the run count.
+fn runs_of(
+    rows: &Rows,
+    cursor: usize,
+    out: &mut [(u16, u16); MAX_RUNS],
+) -> Result<usize, StepError> {
+    let mut m: usize = 0;
+    for i in cursor + 1..rows.n {
+        let a = rows.applied_of(i);
+        if repl_index::is_empty(&a) {
+            continue;
+        }
+        if let Some(r) = m.checked_sub(1).and_then(|j| out.get_mut(j))
+            && usize::from(r.0) + usize::from(r.1) == i
+            && rows.applied_of(usize::from(r.0)) == a
+        {
+            r.1 += 1;
+            continue;
+        }
+        *out.get_mut(m).ok_or_else(|| stall(m + 1, MAX_RUNS))? = (i as u16, 1);
+        m += 1;
+    }
+    Ok(m)
+}
+
+/// Writes the runs `runs` of `rows` into `body` (offsets less the header).
+fn put_runs(body: &mut [u8], o: &Off, rows: &Rows, runs: &[(u16, u16)]) {
+    let mut set = [0u8; repl_index::SET_BYTES];
+    for (j, &(first, len)) in runs.iter().enumerate() {
+        let at = o.run(rows.n, j) - 8;
+        put(body, at, &first.to_le_bytes());
+        put(body, at + RUN_LEN, &len.to_le_bytes());
+        repl_index::to_bytes(&rows.applied_of(usize::from(first)), &mut set);
+        put(body, at + RUN_SET, set.get(..o.sets).unwrap_or(&[]));
+    }
+}
+
+/// The library size of the seat a `Shuffle` row names: its order's length.
+fn library_len<G: EmitStore>(g: &mut G, ev: &Event) -> usize {
+    let r = g.regions();
+    let seat = ev.seat() as usize;
+    if seat >= r.n {
+        return 0;
+    }
+    zone::header_of(r.index, zone::library(seat))
+        .and_then(|h| r.zones.get(h))
+        .map_or(0, |z| z.len as usize)
+}
+
+/// Writes every row into `body` at `rows_at`, each `Shuffle` with its staged
+/// order copied from `payload` to `pay_at` and its `c` rebased there (D2:
+/// nothing waits in `Scratch`). Returns the payload words written.
+fn put_rows<G: EmitStore>(
+    g: &mut G,
+    body: &mut [u8],
+    rows: &Rows,
+    payload: &[u16],
+    at: (usize, usize),
+) -> Result<usize, StepError> {
+    let (rows_at, pay_at) = at;
+    let mut p = 0;
+    for (i, ev) in rows.rows().iter().enumerate() {
+        let mut ev = *ev;
+        if ev.event_kind() == Some(gx_state::event::EventKind::Shuffle) {
+            let len = library_len(g, &ev);
+            let c = ev.c() as usize;
+            ev = match payload.get(c..c + len) {
+                Some(order) if p + len <= MAX_PAY => {
+                    for (j, w) in order.iter().enumerate() {
+                        put(body, pay_at + 2 * (p + j), &w.to_le_bytes());
+                    }
+                    let e = ev.with_c(p as u32);
+                    p += len;
+                    e
+                }
+                Some(_) => return Err(stall(p + len, MAX_PAY)),
+                None => ev.with_c(NO_ORDER),
+            };
+        }
+        put(body, rows_at + 16 * i, &ev.to_bytes());
+    }
+    Ok(p)
+}
+
 /// Moves the staged batch `rows` into a new `Replace` frame at a choice
-/// (D2, D7) and returns its offset. A full stack is a counted stall.
+/// (D2, D7) and returns its offset: every row, the cursor row's applied set,
+/// the applied sets of the rows after it (CR 614.5, 616.1f) and the
+/// payload its `Shuffle` rows index in `payload`. A full stack, or more than
+/// [`MAX_RUNS`] runs or [`MAX_PAY`] payload words, is a counted stall.
 pub fn suspend<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
     rows: &Rows,
     open: &Open,
+    payload: &[u16],
 ) -> Result<u16, StepError> {
     let s = g.regions().slots.len();
     let o = Off::at(s);
     let k = rows.n;
-    let size = frame_size(FrameKind::Replace, s, k);
+    let mut runs = [(0u16, 0u16); MAX_RUNS];
+    let m = runs_of(rows, open.cursor, &mut runs)?;
     let mut body = [0u8; MAX_BODY];
+    let p = put_rows(g, &mut body, rows, payload, (o.rows() - 8, o.run(k, m) - 8))?;
+    let size = replace_size(s, k, m, p);
     let mut set = [0u8; repl_index::SET_BYTES];
     repl_index::to_bytes(&rows.applied_of(open.cursor), &mut set);
     put(&mut body, o.applied() - 8, set.get(..o.sets).unwrap_or(&[]));
@@ -128,8 +258,7 @@ pub fn suspend<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     put(&mut body, o.cand() - 8, set.get(..o.sets).unwrap_or(&[]));
     put(&mut body, o.decider() - 8, &[open.decider]);
     put(&mut body, o.step() - 8, &[CHOOSE as u8]);
-    let depth = rows.depth.get(open.cursor).copied().unwrap_or(0);
-    put(&mut body, o.depth() - 8, &[depth]);
+    put(&mut body, o.runs() - 8, &[m as u8]);
     put(&mut body, o.result() - 8, &[rows.result]);
     put(&mut body, o.batch() - 8, &open.batch.to_le_bytes());
     put(&mut body, o.count() - 8, &(k as u16).to_le_bytes());
@@ -138,15 +267,10 @@ pub fn suspend<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
         o.cursor() - 8,
         &(open.cursor as u16).to_le_bytes(),
     );
-    for (i, ev) in rows.rows().iter().enumerate() {
-        put(&mut body, o.rows() - 8 + 16 * i, &ev.to_bytes());
-    }
+    put(&mut body, o.pay() - 8, &(p as u16).to_le_bytes());
+    put_runs(&mut body, &o, rows, runs.get(..m).unwrap_or(&[]));
     let Some(b) = body.get(..size - 8) else {
-        return Err(StepError::Stall(CapacityExceeded {
-            what: Capacity::Frames,
-            need: size as u32,
-            free: MAX_BODY as u32,
-        }));
+        return Err(stall(size, MAX_BODY));
     };
     let mut words = [0u16; MAX_BODY.div_ceil(2)];
     let p = super::Push {
@@ -248,7 +372,75 @@ fn check_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// The frame's rows and state, read back into a staged batch.
+/// The E-bit set at byte `at` of the stack.
+fn set_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    sets: usize,
+) -> repl_index::Bits {
+    let mut set = [0u8; repl_index::SET_BYTES];
+    for (j, x) in set.iter_mut().enumerate().take(sets) {
+        *x = cx.read(at + j, 1) as u8;
+    }
+    repl_index::from_bytes(&set)
+}
+
+/// Reads the frame's runs back into `rows`: each must lie after the cursor,
+/// inside the rows, ascending and disjoint, or the frame is bad.
+fn load_runs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    rows: &mut Rows,
+    cursor: usize,
+) -> Result<(), StepError> {
+    let o = Off::at(cx.g.regions().slots.len());
+    let base = f.at as usize;
+    let m = cx.read(base + o.runs(), 1) as usize;
+    let p = cx.read(base + o.pay(), 2) as usize;
+    let k = rows.n;
+    if f.size as usize != replace_size(o.s, k, m, p) || m > MAX_RUNS || p > MAX_PAY {
+        return Err(StepError::BadFrame(f.at));
+    }
+    load_payload(cx, base + o.run(k, m), p)?;
+    let mut next = cursor + 1;
+    for j in 0..m {
+        let at = base + o.run(k, j);
+        let first = cx.read(at, 2) as usize;
+        let len = cx.read(at + RUN_LEN, 2) as usize;
+        if first < next || len == 0 || first + len > k {
+            return Err(StepError::BadFrame(f.at));
+        }
+        let set = set_at(cx, at + RUN_SET, o.sets);
+        for i in first..first + len {
+            rows.set_applied(i, set)
+                .map_err(|_| StepError::BadFrame(f.at))?;
+        }
+        next = first + len;
+    }
+    Ok(())
+}
+
+/// Copies the frame's `p` payload words at `at` to the front of `Scratch`'s
+/// payload staging, where its `Shuffle` rows' rebased `c` find them.
+fn load_payload<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    p: usize,
+) -> Result<(), StepError> {
+    if cx.env.staging.len() < p {
+        return Err(stall(p, cx.env.staging.len()));
+    }
+    for j in 0..p {
+        let w = cx.read(at + 2 * j, 2) as u16;
+        if let Some(x) = cx.env.staging.get_mut(j) {
+            *x = w;
+        }
+    }
+    Ok(())
+}
+
+/// The frame's rows and state, read back into a staged batch: every row,
+/// the cursor row's applied set and the runs after it (CR 614.5, 616.1f).
 fn load<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -259,22 +451,19 @@ fn load<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let k = cx.read(base + o.count(), 2) as usize;
     let cursor = cx.read(base + o.cursor(), 2) as usize;
     let batch = cx.read(base + o.batch(), 2) as u16;
+    if cursor >= k {
+        return Err(StepError::BadFrame(f.at));
+    }
     for i in 0..k {
         let at = base + o.rows() + 16 * i;
         let (lo, hi) = (cx.read(at, 8) as u128, cx.read(at + 8, 8) as u128);
         rows.push(Event::from_bytes(&(hi << 64 | lo).to_le_bytes()))
             .map_err(|_| StepError::BadFrame(f.at))?;
     }
-    let mut set = [0u8; repl_index::SET_BYTES];
-    for (j, x) in set.iter_mut().enumerate().take(o.sets) {
-        *x = cx.read(base + o.applied() + j, 1) as u8;
-    }
-    if let Some(a) = rows.applied.get_mut(cursor) {
-        *a = repl_index::from_bytes(&set);
-    }
-    if let Some(dp) = rows.depth.get_mut(cursor) {
-        *dp = cx.read(base + o.depth(), 1) as u8;
-    }
+    let applied = set_at(cx, base + o.applied(), o.sets);
+    rows.set_applied(cursor, applied)
+        .map_err(|_| StepError::BadFrame(f.at))?;
+    load_runs(cx, f, rows, cursor)?;
     rows.result = cx.read(base + o.result(), 1) as u8;
     Ok((batch, cursor))
 }
@@ -323,7 +512,9 @@ fn step_error(e: act::ActError, f: FrameRef) -> StepError {
 
 /// Answers the `Replace` frame on top with entry `entry` without `step` and
 /// `apply` (a caller that drives `act` itself). The pending decision, if
-/// any, is answered with `ChoiceMade` first.
+/// any, is answered with `ChoiceMade` first. All or nothing: an entry that
+/// is not a candidate writes nothing, and a later error rolls `ChoiceMade`,
+/// the pop and the batch back to the open frame (W4-11).
 pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     g: &mut G,
     d: &mut G::Derived,
@@ -337,37 +528,113 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(act::ActError::Frame(StepError::BadFrame(f.at)));
     }
     check_entry(&mut cx, f, entry)?;
-    if cx.decision().map_err(act::ActError::Frame)?.is_some() {
-        cx.answer(f.at, code(class::CHOOSE, entry as u32))
-            .map_err(act::ActError::Frame)?;
-    }
-    answer_frame(&mut cx, f, entry)
+    under_mark(&mut cx, |cx| {
+        if cx.decision().map_err(act::ActError::Frame)?.is_some() {
+            cx.answer(f.at, code(class::CHOOSE, entry as u32))
+                .map_err(act::ActError::Frame)?;
+        }
+        answer_frame(cx, f, entry)
+    })
 }
 
-/// Validates `entry`, pops the frame and finishes the batch from its rows
-/// (07 "Flow"). Nothing is written when `entry` is not a candidate.
+/// Runs `body` under one undo mark: closed when it succeeds, rolled back
+/// when it fails, so the store is as it was (03 "Undo marks").
+fn under_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, T>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    body: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> Result<T, act::ActError>,
+) -> Result<T, act::ActError> {
+    let m = open_mark::<J, L, G>(cx.g, &*cx.log).map_err(|e| act::ActError::Batch(e.into()))?;
+    match body(cx) {
+        Ok(t) => {
+            close_mark(cx.g, m).map_err(|e| act::ActError::Batch(EmitError::Mark(e)))?;
+            Ok(t)
+        }
+        Err(e) => {
+            rollback::<J, L, G>(cx.g, cx.d, cx.log, m, &mut [], &[])
+                .map_err(act::ActError::Batch)?;
+            Err(e)
+        }
+    }
+}
+
+/// Validates `entry`, replaces the rest of the batch from the frame's rows
+/// (phase 1, which writes nothing), then pops the frame and finishes the
+/// batch or pushes the next choice's frame under one undo mark (07 "Flow").
+/// Nothing is written when `entry` is not a candidate, when 07's entry
+/// numbering does not hold, or when phase 1 fails; a refused phase 3 rolls
+/// the pop back (W4-11).
 fn answer_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     entry: u16,
 ) -> Result<act::Acted, act::ActError> {
     check_entry(cx, f, entry)?;
+    check_numbering(cx, f)?;
     let mut rows = Rows::EMPTY;
     let (batch, cursor) = load(cx, f, &mut rows).map_err(act::ActError::Frame)?;
-    cx.pop().map_err(act::ActError::Frame)?;
-    let at = At {
-        batch,
-        cursor,
-        chosen: Some(entry),
-    };
-    let env = &mut *cx.env;
-    act::finish::<J, L, G>(
-        cx.g,
-        cx.d,
-        cx.log,
-        &mut env.derive,
+    let next = repl::phase1(
+        &mut *cx.g,
+        &mut *cx.d,
+        &mut cx.env.derive,
         &mut rows,
-        at,
-        env.staging,
+        cursor,
+        Some(entry),
+    )?;
+    under_mark(cx, |cx| {
+        cx.pop().map_err(act::ActError::Frame)?;
+        match next {
+            Phase1::Choose {
+                cursor,
+                cand,
+                decider,
+            } => {
+                let open = Open {
+                    batch,
+                    cursor,
+                    cand,
+                    decider,
+                };
+                let frame = suspend::<J, L, G>(cx.g, cx.d, cx.log, &rows, &open, cx.env.staging)
+                    .map_err(act::ActError::Frame)?;
+                Ok(act::Acted::Suspended { frame, batch })
+            }
+            Phase1::Done => {
+                let at = At {
+                    batch,
+                    cursor: rows.n,
+                    chosen: None,
+                };
+                let env = &mut *cx.env;
+                act::finish::<J, L, G>(
+                    cx.g,
+                    cx.d,
+                    cx.log,
+                    &mut env.derive,
+                    &mut rows,
+                    at,
+                    env.staging,
+                )
+            }
+        }
+    })
+}
+
+/// The frame's sets and its legal list's codes are entry numbers: 07's
+/// pinned numbering must hold before any is read back (D17, W4-14).
+fn check_numbering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), act::ActError> {
+    let idx = repl_index::pull(
+        &*cx.g,
+        &mut *cx.d,
+        &cx.env.derive.prog,
+        &mut cx.env.derive.work,
     )
+    .map_err(|e| act::ActError::Replace(ReplError::Derive(e)))?;
+    if repl::numbering_ok(&*cx.g, &idx) {
+        Ok(())
+    } else {
+        Err(act::ActError::Frame(StepError::BadFrame(f.at)))
+    }
 }

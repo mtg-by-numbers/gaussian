@@ -15,20 +15,15 @@
 use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::store::{self, ObjRef};
-use gx_state::zone::{self, Cause, Pos, ZoneClass, pack_dest, unpack_dest};
+use gx_state::zone::{self, Cause, Pos, ZoneClass, pack_dest, status, unpack_dest};
 use gx_view::derive::{Buffer, DeriveError, PullCx, Source};
-use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flags, qual, routine};
+use gx_view::repl_index::{
+    self, Bits, EMPTY, NIL, ReplIndex, class, filter, flags, qual, routine, stub,
+};
 
 /// Staged rows a batch may hold in phase 1: the largest `Replace` frame
 /// beside the `Sba` frame at eight seats (07 "Failure modes": 184).
 pub const MAX_ROWS: usize = 184;
-
-/// Nested `Replace` frames (a replacement routine whose own events meet a
-/// replacement) before the batch is refused (07 "Invariants": depth never
-/// exceeds 8). Sequential applications to one event are not counted: the
-/// applied set bounds them (CR 614.5), so a board with nine or more
-/// replacements of one event applies every one of them.
-pub const MAX_DEPTH: u8 = 8;
 
 /// A decider's answer that declines optional entry `i` instead of applying
 /// it (`DECLINE | i`, CR 614.1 "you may ... instead"): the entry joins the
@@ -62,8 +57,6 @@ pub struct OwnRepl {
 pub enum ReplError {
     /// The staged batch is full: a capacity stall.
     Staging,
-    /// `Replace` frames nested deeper than [`MAX_DEPTH`].
-    Depth,
     /// The index could not be pulled.
     Derive(DeriveError),
     /// A chosen entry is not a candidate.
@@ -82,9 +75,6 @@ pub struct Rows {
     pub ev: [Event; MAX_ROWS],
     /// Each row's applied set (CR 614.5).
     pub applied: [Bits; MAX_ROWS],
-    /// Each row's `Replace` nesting depth (the frame's `depth` byte; 0 until
-    /// a replacement routine proposes events of its own).
-    pub depth: [u8; MAX_ROWS],
     /// Rows staged.
     pub n: usize,
     /// The batch's [`result`] bits.
@@ -96,7 +86,6 @@ impl Rows {
     pub const EMPTY: Self = Self {
         ev: [Event::ZERO; MAX_ROWS],
         applied: [EMPTY; MAX_ROWS],
-        depth: [0; MAX_ROWS],
         n: 0,
         result: 0,
     };
@@ -106,7 +95,6 @@ impl Rows {
         let i = self.n;
         *self.ev.get_mut(i).ok_or(ReplError::Staging)? = ev;
         *self.applied.get_mut(i).ok_or(ReplError::Staging)? = EMPTY;
-        *self.depth.get_mut(i).ok_or(ReplError::Staging)? = 0;
         self.n += 1;
         Ok(())
     }
@@ -126,18 +114,12 @@ impl Rows {
         if let Some(t) = self.applied.get_mut(at..self.n) {
             t.rotate_left(1);
         }
-        if let Some(t) = self.depth.get_mut(at..self.n) {
-            t.rotate_left(1);
-        }
         self.n -= 1;
     }
 
     /// Inserts `ev` after row `at`, inheriting its applied set (CR 614.5).
     fn insert_child(&mut self, at: usize, ev: Event) -> Result<(), ReplError> {
-        let (applied, depth) = (
-            self.applied_of(at),
-            self.depth.get(at).copied().unwrap_or(0),
-        );
+        let applied = self.applied_of(at);
         self.push(ev)?;
         let end = self.n;
         if let Some(t) = self.ev.get_mut(at + 1..end) {
@@ -146,14 +128,8 @@ impl Rows {
         if let Some(t) = self.applied.get_mut(at + 1..end) {
             t.rotate_right(1);
         }
-        if let Some(t) = self.depth.get_mut(at + 1..end) {
-            t.rotate_right(1);
-        }
         if let Some(a) = self.applied.get_mut(at + 1) {
             *a = applied;
-        }
-        if let Some(d) = self.depth.get_mut(at + 1) {
-            *d = depth;
         }
         Ok(())
     }
@@ -161,6 +137,15 @@ impl Rows {
     /// Row `at`'s applied set.
     pub fn applied_of(&self, at: usize) -> Bits {
         self.applied.get(at).copied().unwrap_or(EMPTY)
+    }
+
+    /// Sets row `at`'s applied set (a `Replace` frame's rows read back).
+    pub fn set_applied(&mut self, at: usize, set: Bits) -> Result<(), ReplError> {
+        if at >= self.n {
+            return Err(ReplError::Staging);
+        }
+        *self.applied.get_mut(at).ok_or(ReplError::Staging)? = set;
+        Ok(())
     }
 }
 
@@ -181,7 +166,7 @@ pub enum Affected {
 /// The affected player or object of `ev`.
 pub fn affected(ev: &Event) -> Affected {
     match ev.event_kind() {
-        Some(K::Draw | K::GainLife | K::LoseLife | K::TurnBegin | K::StepBegin) => {
+        Some(K::Draw | K::GainLife | K::LoseLife | K::TurnBegin | K::StepBegin | K::Shuffle) => {
             if ev.seat() == SEAT_NONE {
                 Affected::Nothing
             } else {
@@ -580,8 +565,9 @@ fn use_shield<G: Source + ?Sized>(
 }
 
 /// Applies entry `i` of `idx` to row `at`: records it in the applied set,
-/// then runs its routine (and its shield's use, CR 615.7). Applications are
-/// not counted against [`MAX_DEPTH`]: the applied set bounds them.
+/// then runs its routine (and its shield's use, CR 615.7). The applied set
+/// bounds applications (CR 614.5); no routine proposes events through `act`
+/// yet, so there is no nesting to count (07 "Invariants").
 pub fn apply_entry<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     idx: &ReplIndex<'_>,
@@ -592,9 +578,6 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
     let e = idx.entry(i);
     if let Some(a) = rows.applied.get_mut(at) {
         repl_index::insert(a, i);
-    }
-    if rows.depth.get(at).is_some_and(|d| *d > MAX_DEPTH) {
-        return Err(ReplError::Depth);
     }
     let bit = if routine::form(e.routine) == routine::SHIELD {
         use_shield(g, rows, at, &e)?
@@ -635,12 +618,14 @@ pub fn own_first<G: EmitStore + ?Sized>(
     while at < rows.n && seen < n0 {
         seen += 1;
         let before = rows.n;
-        let kind = rows.ev.get(at).and_then(Event::event_kind);
+        // Every self-replacement of the member applies, in the proposing
+        // effect's order, before any other (CR 616.1a); one that drops the
+        // row or changes its kind ends the rest.
         for o in own {
-            if kind == Some(o.kind) {
-                rows.result |= rewrite(g, rows, at, o.routine)?;
-                break;
+            if rows.n < before || rows.ev.get(at).and_then(Event::event_kind) != Some(o.kind) {
+                continue;
             }
+            rows.result |= rewrite(g, rows, at, o.routine)?;
         }
         // Children of an "instead" are part of the effect itself: skip them.
         at += 1 + rows.n.saturating_sub(before);
@@ -720,4 +705,55 @@ where
         });
     }
     Ok(Phase1::Done)
+}
+
+/// Whether `idx` follows 07's pinned entry numbering ("Entry numbering"):
+/// the battlefield's indexed slots in slot order, each slot's definitions in
+/// definition order, then the live shield rows in row order, with nothing
+/// else live. A `Replace` frame's sets and a `ChoiceMade` action name entries
+/// by this number, so it must be a function of the store alone (D17); the
+/// frame checks it before it reads a set back.
+pub fn numbering_ok<G: Source + ?Sized>(g: &G, idx: &ReplIndex<'_>) -> bool {
+    let f = g.facts();
+    let bf = zone::battlefield(f.n);
+    let hidden = status::PHASED_OUT | status::FACE_DOWN;
+    let mut i = 0;
+    for (si, slot) in f.slots.iter().enumerate() {
+        if slot.zone != bf || slot.status & hidden != 0 {
+            continue;
+        }
+        let src = ObjRef {
+            slot: si as u16,
+            incarnation: slot.incarnation,
+        }
+        .to_u32();
+        for def in stub::defs(slot.card) {
+            if idx.entry(i) != repl_index::entry_of(def, src, NIL) {
+                return false;
+            }
+            i += 1;
+        }
+    }
+    shields_numbered(g, idx, i)
+}
+
+/// The shield part of [`numbering_ok`] from entry `first`.
+fn shields_numbered<G: Source + ?Sized>(g: &G, idx: &ReplIndex<'_>, first: usize) -> bool {
+    let f = g.facts();
+    let mut i = first;
+    for (row, sh) in f.shields.iter().enumerate() {
+        let free = f
+            .shields_free
+            .get(row / 32)
+            .is_none_or(|w| w & (1 << (row % 32)) != 0);
+        if free || sh.remaining == 0 {
+            continue;
+        }
+        let e = idx.entry(i);
+        if e.source != sh.recipient || usize::from(e.shield) != row {
+            return false;
+        }
+        i += 1;
+    }
+    repl_index::count(&idx.live()) as usize == i
 }
