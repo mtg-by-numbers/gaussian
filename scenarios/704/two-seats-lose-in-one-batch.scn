@@ -6,10 +6,10 @@ source cr-rule 704.3
 seats 4
 
 [setup]
-card p1 library "Forest" x 5
-card p2 library "Forest" x 5
-card p3 library "Forest" x 5
-card p4 library "Forest" x 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
 turn p1 main1
 priority p1
 

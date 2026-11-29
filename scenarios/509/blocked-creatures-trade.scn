@@ -1,0 +1,49 @@
+# A 3/3 attacks, a 2/2 blocks: each is dealt damage by the other at once,
+# in one combat damage step. The blocker dies to the state-based check; the
+# attacker lives with 2 damage marked; no seat loses life.
+scenario blocked-creatures-trade
+cites 509.1a 510.1d 510.2
+source cr-rule 509.1
+seats 2
+format duel
+tag combat
+def "Filler Bear" creature 2/2
+def "Filler Ox" creature 3/3
+
+[setup]
+card p1 battlefield "Filler Ox" as @atk
+card p2 battlefield "Filler Bear" as @blk
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @atk p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+
+[actions]
+p2 block @blk @atk
+
+[expect]
+blocking @blk
+blocked @atk
+decision p1 priority blockers
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @blk graveyard
+zone @atk battlefield
+damage @atk 2
+life p1 20
+life p2 20
+events DamageDealt 2
+decision p1 priority damage

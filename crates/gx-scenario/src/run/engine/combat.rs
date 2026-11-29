@@ -1,0 +1,92 @@
+//! `gx-scenario::run::engine::combat`: the combat verbs and facts
+//! (docs/hld/16-scenarios.md, Data: the verb shapes; 10-combat).
+//!
+//! `attack @h SEAT|@w` answers the `DeclareAttackers` frame with
+//! `ATTACK(slot, target)`: a seat index, or a permanent as
+//! `TARGET_OBJ + slot` (CR 508.1b). `block @b @a` answers the
+//! `DeclareBlockers` frame with `BLOCK(slot, row)`, the row the attacker
+//! holds in the combat table (CR 509.1a). `attack done` and `block done`
+//! answer `DONE`: the declaration is finished, and a first `attack done`
+//! declares no attack (CR 508.8).
+
+use super::{Game, Layout, Observed, refused};
+use crate::dsl::{Action, Arg, CombatFact};
+use crate::run::Refusal;
+use gx_core::control::combat::{self as cb, TARGET_OBJ, operand};
+use gx_core::legal::{class, code};
+use gx_state::event::emit::{combat_flag, combat_role};
+use gx_state::store::{self, ObjRef};
+use gx_state::zone::status;
+
+impl<G: Layout> Game<G> {
+    /// The action code an `attack` or `block` names.
+    pub(super) fn combat_code(&mut self, a: &Action) -> Result<u32, Refusal> {
+        let attack = a.verb == crate::dsl::Verb::Attack;
+        match a.args.as_slice() {
+            [Arg::Word(w)] if w == "done" => Ok(code(class::DONE, 0)),
+            [Arg::Handle(h), to] if attack => {
+                let slot = self.combat_slot(h)?;
+                let t = match to {
+                    Arg::Seat(s) => u32::from(s.0),
+                    Arg::Handle(w) => TARGET_OBJ + u32::from(self.combat_slot(w)?),
+                    other => return Err(refused(format!("attack {other:?}"))),
+                };
+                let (slot, t) = self.mutate_attack(a.seat.0, slot, t);
+                Ok(code(class::ATTACK, operand(slot, t)))
+            }
+            [Arg::Handle(b), Arg::Handle(at)] => {
+                let slot = self.combat_slot(b)?;
+                let row = self
+                    .row_of(at, combat_role::ATTACKER)
+                    .ok_or_else(|| refused(format!("@{at} is not attacking")))?;
+                Ok(code(class::BLOCK, operand(slot, row as u32)))
+            }
+            other => Err(refused(format!("{:?} {other:?}", a.verb))),
+        }
+    }
+
+    fn combat_slot(&mut self, h: &str) -> Result<u16, Refusal> {
+        self.live_slot(h)
+            .map(|s| s as u16)
+            .ok_or_else(|| refused(format!("@{h} is gone")))
+    }
+
+    /// The combat row of the object `h` names, in `role`, while it is live.
+    fn row_of(&mut self, h: &str, role: u8) -> Option<usize> {
+        let slot = self.live_slot(h)?;
+        let g = &mut *self.g;
+        (0..cb::n_rows(g)).find(|&i| {
+            cb::row(g, i).is_some_and(|c| {
+                let o = ObjRef::from_u32(c.obj);
+                c.flags & combat_role::MASK == role
+                    && usize::from(o.slot) == slot
+                    && store::resolve(g.regions().slots, o).is_some()
+            })
+        })
+    }
+
+    /// `attacking`, `blocking`, `blocked`, `out-of-combat` (CR 506.4,
+    /// 509.1h), of the card the handle named wherever it is now: a card
+    /// that left the battlefield is out of combat (506.4).
+    pub(super) fn combat_fact(&mut self, h: &str, f: CombatFact) -> Observed {
+        let Some(si) = self.follow(h) else {
+            return Observed::Differs("the card is in no zone".into());
+        };
+        let st = self.g.regions().slots.get(si).map_or(0, |s| s.status);
+        let (att, blk) = (st & status::ATTACKING != 0, st & status::BLOCKING != 0);
+        let ok = match f {
+            CombatFact::Attacking => att,
+            CombatFact::Blocking => blk,
+            CombatFact::OutOfCombat => !att && !blk,
+            CombatFact::Blocked => self
+                .row_of(h, combat_role::ATTACKER)
+                .and_then(|i| cb::row(&mut *self.g, i))
+                .is_some_and(|c| c.flags & combat_flag::BLOCKED != 0),
+        };
+        if ok {
+            Observed::Holds
+        } else {
+            Observed::Differs(format!("attacking {att}, blocking {blk}"))
+        }
+    }
+}

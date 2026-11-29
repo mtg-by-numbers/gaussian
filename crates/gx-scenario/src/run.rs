@@ -301,6 +301,8 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
                 | Expect::Live(h)
                 | Expect::Tapped(h)
                 | Expect::Untapped(h)
+                | Expect::Combat(h, _)
+                | Expect::Castable(h, _)
                 | Expect::Counter(h, _, _)
                 | Expect::Damage(h, _)
                 | Expect::Power(h, _)

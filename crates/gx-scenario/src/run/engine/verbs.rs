@@ -26,6 +26,8 @@ pub(super) enum Kind {
     Share,
     /// A mana ability in the mana window (601.2g).
     Pay,
+    /// A block declaration (509.1a).
+    Block,
 }
 
 /// One answer: the code, and a second code that also answers it (a mana
