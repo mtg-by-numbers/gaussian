@@ -13,4 +13,11 @@ rust_library(
 )
 
 # One rust_test per tests/*.rs (tools/build/tests.bzl).
-gx_tests(lib = ":gx_core")
+gx_tests(
+    lib = ":gx_core",
+    deps = [
+        "//crates/gx-state:gx_state",
+        "//crates/gx-view:gx_view",
+        "//crates/gx-prog:gx_prog",
+    ],
+)
