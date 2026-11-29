@@ -264,8 +264,29 @@ fn same_lki(a: &[u8; Lki::SIZE], b: &[u8; Lki::SIZE]) -> bool {
     x == y
 }
 
+/// The lowest free row below `rows`: a word at a time, by trailing zeros
+/// (08 "Placement"); a row past the words reads as free, as [`is_free`].
 fn lowest_free(words: &[u32], rows: usize) -> Option<usize> {
-    (0..rows).find(|&i| is_free(words, i))
+    lowest_free_but(words, rows, None)
+}
+
+/// [`lowest_free`], never `skip`.
+fn lowest_free_but(words: &[u32], rows: usize, skip: Option<usize>) -> Option<usize> {
+    let found = words.iter().enumerate().find_map(|(k, &w)| {
+        let w = match skip {
+            Some(s) if s / 32 == k => w & !(1u32 << (s % 32)),
+            _ => w,
+        };
+        (w != 0).then(|| 32 * k + w.trailing_zeros() as usize)
+    });
+    match found {
+        Some(i) => (i < rows).then_some(i),
+        None => {
+            let past = 32 * words.len();
+            let past = if skip == Some(past) { past + 1 } else { past };
+            (past < rows).then_some(past)
+        }
+    }
 }
 
 /// A trigger mark to write: its row, and whether it takes a free row.
@@ -343,20 +364,21 @@ impl<B: MarkOps> Regions<'_, B> {
     fn lki_find(&self, img: &[u8; Lki::SIZE], skip: Option<usize>) -> Option<(usize, bool)> {
         let rows = self.lki.len();
         let want = lki_from_bytes(img);
+        // The old reference first: one compare rejects almost every row
+        // before the whole record is compared.
         let shared = (0..rows).find(|&i| {
-            !is_free(self.lki_free, i)
-                && self.lki.get(i).is_some_and(|l| {
+            self.lki.get(i).is_some_and(|l| {
+                l.old == want.old && !is_free(self.lki_free, i) && {
                     let mut w = want;
                     w.refs = l.refs;
                     l.refs < u8::MAX - 1 && *l == w
-                })
+                }
+            })
         });
         if let Some(i) = shared {
             return Some((i, false));
         }
-        (0..rows)
-            .find(|&i| Some(i) != skip && is_free(self.lki_free, i))
-            .map(|i| (i, true))
+        lowest_free_but(self.lki_free, rows, skip).map(|i| (i, true))
     }
 
     /// Journals LKI row `row`, and for a free row its free word, before

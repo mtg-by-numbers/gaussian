@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 pub mod event;
+pub mod fork;
 pub mod journal;
 pub mod nest;
 pub mod rng;

@@ -412,7 +412,11 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 
     /// Emits `ev` with an explicit payload.
     pub fn emit_with(&mut self, ev: &Event, payload: &[u16]) -> Result<ObjRef, StepError> {
-        Ok(emit::<J, L, G>(self.g, self.d, self.log, ev, payload)?)
+        // The six control kinds take `emit`'s control-only path (03
+        // "Control-only emit"); every other kind goes to `emit`.
+        Ok(gx_state::event::emit_control::<J, L, G>(
+            self.g, self.d, self.log, ev, payload,
+        )?)
     }
 
     /// A new event-batch id (03 "Event batches").

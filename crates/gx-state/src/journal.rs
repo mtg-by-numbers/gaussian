@@ -601,6 +601,12 @@ impl<const LEN: usize> MarkBuffer<LEN> {
             },
         );
         let p = at + UndoRec::SIZE;
+        let end = p + pad8(prior.len());
+        // The pad is zeroed (one 8-byte store under the record's last word):
+        // a live record holds no byte a fork left behind.
+        if end > p {
+            self.rec_mut()[end - 8..end].copy_from_slice(&[0; 8]);
+        }
         self.rec_mut()[p..p + prior.len()].copy_from_slice(prior);
         self.set_head(at + UndoRec::SIZE + pad8(prior.len()));
         Ok(true)
@@ -670,6 +676,8 @@ impl<const LEN: usize> MarkBuffer<LEN> {
             event: 0,
         };
         self.write_header(at, &h);
+        let p = at + UndoRec::SIZE;
+        self.rec_mut()[p..p + pad8(len)].fill(0);
         for (i, w) in words.iter().enumerate() {
             let p = at + UndoRec::SIZE + 2 * i;
             self.rec_mut()[p..p + 2].copy_from_slice(&w.to_le_bytes());
@@ -712,6 +720,28 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         // The record must be a whole `FullMark` (REVIEW-220 F6).
         (hd.region == region::FULL && hd.len as usize == FULL_BYTES)
             .then(|| full_from_bytes(&self.rec()[at + UndoRec::SIZE..]))
+    }
+
+    /// Copies `src` into this buffer as a fork does (14 "Store slab fork";
+    /// P11): the cursor, the mark records and the record bytes below `src`'s
+    /// head. Bytes past the head are dead: no record reads them before a
+    /// push writes them, so this buffer then behaves byte for byte as a
+    /// whole copy of `src` ([`MarkBuffer::live_eq`]).
+    pub fn fork_from(&mut self, src: &Self) {
+        let n = (CURSOR_BYTES + src.head()).min(LEN);
+        if let (Some(d), Some(s)) = (self.bytes.get_mut(..n), src.bytes.get(..n)) {
+            d.copy_from_slice(s);
+        }
+        self.marks = src.marks;
+    }
+
+    /// Whether two buffers hold the same live state: cursor, open marks and
+    /// record bytes below the head (dead bytes past it are not compared).
+    pub fn live_eq(&self, other: &Self) -> bool {
+        let n = (CURSOR_BYTES + self.head()).min(LEN);
+        self.bytes.get(..n) == other.bytes.get(..n)
+            && self.head() == other.head()
+            && self.marks.get(..self.open_marks()) == other.marks.get(..other.open_marks())
     }
 
     /// Drops every record pushed after `head` (a failed emit's partial

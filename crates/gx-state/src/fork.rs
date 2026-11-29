@@ -1,0 +1,102 @@
+//! `gx-state::fork`: a fork that copies live bytes only (P11).
+//!
+//! Design: [14-speed-alloc.md](../../../docs/hld/14-speed-alloc.md) ("Store
+//! slab fork"); module map addition in 14. Its home is `gx-search`'s slab
+//! fork; it lives here until `gx-search` takes it, since it names every
+//! store and `derived` region.
+//!
+//! [`n4::fork`] and [`n8::fork`] copy every region of the store and
+//! `derived` except three kinds of dead bytes: the mark buffer past its head
+//! (`MarkBuffer::fork_from`), control-stack bytes at or above both stores'
+//! `used` (zero in both, D7), and the regions of views not built yet
+//! (`mana_potential`, `cast_cand`, `seat_view`: zero in every `derived`).
+//! A const assert holds that the copied and skipped regions sum to each
+//! record's size, so a new region cannot be missed silently.
+
+macro_rules! copy {
+    ($d:expr, $s:expr; $($f:ident),* $(,)?) => { $( $d.$f = $s.$f; )* };
+}
+macro_rules! sum {
+    ($r:ty; $($f:ident),* $(,)?) => { 0 $( + size(|x: &$r| &x.$f) )* };
+}
+macro_rules! eq {
+    ($a:expr, $b:expr; $($f:ident),* $(,)?) => { true $( && $a.$f == $b.$f )* };
+}
+macro_rules! store_fields {
+    ($mac:ident!($($pre:tt)*)) => {
+        $mac!($($pre)*
+            header, seats, cmd_damage, pad_slots, slots, free, pad_order, order,
+            zones, lki, lki_free, lki_spill_pool, lki_spill, pad_control, control,
+            turn_plan, pending, pending_free, delayed, delayed_free, trig_records,
+            trig_free, shields, shields_free, ce, ce_free, locked, locked_free,
+            combat, combatants, block_pairs, targets, targets_free, counter_spill,
+            counter_free, choices, choices_free, links, links_free, patches,
+            patches_free, piles, piles_free, stickers, stickers_free, history, pad_end,
+        )
+    };
+}
+macro_rules! derived_fields {
+    ($mac:ident!($($pre:tt)*)) => {
+        $mac!($($pre)*
+            dirty, generations, chars, chars_spill, ce_entries, ce_members,
+            ce_orders, repl_index, pad_repl, trig_index, pad_trig, sba_cand, pad_sba,
+        )
+    };
+}
+
+/// Size of the field `f` reads.
+const fn size<R, T>(_: fn(&R) -> &T) -> usize {
+    core::mem::size_of::<T>()
+}
+
+macro_rules! layout {
+    ($m:ident) => {
+        /// The fork of this layout.
+        pub mod $m {
+            use super::size;
+            use crate::store::$m::{Derived, Store};
+
+            // Every region is copied or named as skipped (frames, mark
+            // buffer; the three unbuilt views).
+            const _: () = assert!(
+                store_fields!(sum!(Store;))
+                    + size(|x: &Store| &x.frames)
+                    + size(|x: &Store| &x.mark_buffer)
+                    == core::mem::size_of::<Store>()
+            );
+            const _: () = assert!(
+                derived_fields!(sum!(Derived;))
+                    + size(|x: &Derived| &x.mana_potential)
+                    + size(|x: &Derived| &x.cast_cand)
+                    + size(|x: &Derived| &x.seat_view)
+                    == core::mem::size_of::<Derived>()
+            );
+
+            /// Makes (`dg`, `dd`) a fork of (`g`, `d`): after it, any sequence
+            /// of events gives the same live bytes as on a whole copy. `dg`
+            /// and `dd` must be a valid store and `derived` (bytes above
+            /// `used` zero, unbuilt views zero), as every buffer that held a
+            /// game or `ZERO` is.
+            pub fn fork(g: &Store, d: &Derived, dg: &mut Store, dd: &mut Derived) {
+                let used = usize::from(g.control.used.max(dg.control.used));
+                if let (Some(to), Some(from)) = (dg.frames.get_mut(..used), g.frames.get(..used)) {
+                    to.copy_from_slice(from);
+                }
+                dg.mark_buffer.fork_from(&g.mark_buffer);
+                store_fields!(copy!(dg, g;));
+                derived_fields!(copy!(dd, d;));
+            }
+
+            /// Whether two stores hold the same live bytes: every region
+            /// equal, the mark buffer compared below its head.
+            pub fn live_eq(a: &Store, b: &Store) -> bool {
+                store_fields!(eq!(a, b;))
+                    && a.frames == b.frames
+                    && a.mark_buffer.live_eq(&b.mark_buffer)
+            }
+        }
+    };
+}
+
+layout!(n4);
+layout!(n8);

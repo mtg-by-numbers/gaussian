@@ -57,7 +57,10 @@ pub use combat::{
     at as combat_at, header_flag as combat_header_flag, role as combat_role,
     row_flag as combat_flag,
 };
-pub use control::{DECISION_PENDING, NO_BODY, frame, frame_bytes, frame_set, set_decision};
+pub use control::{
+    CONTROL_KINDS, DECISION_PENDING, NO_BODY, emit_control, frame, frame_bytes, frame_set,
+    set_decision,
+};
 pub use derived::{DerivedRegions, VIEWS};
 pub use marks::{
     Guard, close_mark, commit_guard, guard, keep, mark_state, open_mark, rollback, undo_guard,

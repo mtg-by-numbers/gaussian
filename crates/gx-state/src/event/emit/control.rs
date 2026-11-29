@@ -483,6 +483,65 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 }
 
+/// The six control bookkeeping kinds: frame writes and the decision record
+/// (04 "Writes to frames", D7). They never sweep a set tail, touch no slot,
+/// and write no facet any view reads but `CONTROL` (and the seats a
+/// decision or priority names).
+pub const CONTROL_KINDS: u128 = K::FrameSet.mask()
+    | K::SetDecision.mask()
+    | K::ChoiceMade.mask()
+    | K::PriorityTo.mask()
+    | K::FramePush.mask()
+    | K::FramePop.mask();
+
+/// [`emit`] for a [`CONTROL_KINDS`] event (03 "Control-only emit"; P5 (a)):
+/// the kind's own fold, then the same generation bumps, seat dirty bits and
+/// `Full` row as [`emit`], skipping the fold dispatch, the set-tail sweep
+/// test and the slot, controlled and library bookkeeping, which these kinds
+/// never touch. Any other kind goes to [`emit`]. Store, `derived`, journal
+/// and log bytes are those of [`emit`] (`emit_control_equals_emit`).
+#[inline]
+pub fn emit_control<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    ev: &Event,
+    payload: &[u16],
+) -> Result<ObjRef, EmitError> {
+    let Some(kind) = ev.event_kind().filter(|k| CONTROL_KINDS & k.mask() != 0) else {
+        return emit::<J, L, G>(g, d, log, ev, payload);
+    };
+    let mut r = g.regions();
+    let head = r.mb.head();
+    let res = match kind {
+        K::FrameSet => r.fold_frame_set(ev),
+        K::ChoiceMade => r.fold_choice_made(ev),
+        K::SetDecision => r.fold_set_decision(ev),
+        K::PriorityTo => r.fold_priority_to(ev),
+        K::FramePush => r.fold_frame_push(ev, payload),
+        _ => r.fold_frame_pop(ev),
+    };
+    let t = match res {
+        Ok((_, t)) => t,
+        Err(e) => {
+            r.mb.truncate_to(head);
+            return Err(e);
+        }
+    };
+    let w = ev.write_set();
+    let mut dr = d.regions();
+    dr.bump(w);
+    let mut seats = t.seats;
+    while seats != 0 {
+        dr.set_dirty_seat(seats.trailing_zeros() as usize, w);
+        seats &= seats - 1;
+    }
+    if J::RECORDS_EVENTS {
+        log.append(ev);
+    }
+    Ok(ObjRef::NONE)
+}
+
 /// Takes the newest queued extra turn off `p`'s queue; it must be seat
 /// `s`'s (`TurnBegin` with flags 1, `DropTurn`).
 fn dequeue(p: &mut TurnPlan, s: usize, k: K) -> Result<(), EmitError> {

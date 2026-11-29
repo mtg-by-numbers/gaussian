@@ -19,8 +19,8 @@ pub mod verify;
 
 pub use emit::{
     DerivedRegions, EmitDerived, EmitError, EmitStore, FOLDED, Guard, Regions, close_mark,
-    commit_guard, emit, emit_batch, guard, keep, mana, next_batch, open_mark, rollback, stack_word,
-    undo_guard,
+    commit_guard, emit, emit_batch, emit_control, guard, keep, mana, next_batch, open_mark,
+    rollback, stack_word, undo_guard,
 };
 
 /// The 16-byte event row (03 "Data"), generated from `docs/hld/layouts/03-event.toml`.

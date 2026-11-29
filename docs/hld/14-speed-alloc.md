@@ -203,6 +203,13 @@ A pool selects its own jemalloc arena; a release mode that only selects the aren
 arena when empty, inside scope `search.fork`), then `memcpy` of the store and of `derived` into it.
 `slab.give(block)` pushes it back. A search frees its whole slab at the end.
 
+<a id="live-fork"></a>**Live-bytes fork** (`gx_state::fork`). The copy skips three kinds of dead bytes: the mark buffer past its head (D6), control-stack bytes at or above both stores' `used` (zero in both, D7), and the regions of views not built yet (`mana_potential`, `cast_cand`, `seat_view`). A const assert holds that the copied and skipped regions sum to each record's size, and a mark record's pad bytes are zeroed when it is pushed, so no byte a fork leaves behind is ever live. A test forks midgame stores, with and without an open mark, into buffers that held another game, and checks that the same decisions, marks and rollbacks give equal live store bytes and equal `derived` to a whole copy.
+
+| Fork, four seats | Bytes copied with no mark open |
+|---|---:|
+| whole copy | 221,832 |
+| live bytes | about 153,000 |
+
 **Encoder batch**: `arena.reset()`; encode each seat view into rows bumped from the arena;
 hand the batch out; the next batch resets. No per-row free.
 
@@ -367,4 +374,4 @@ like for like ([D18](00-decisions.md)).
 
 ## Module map additions
 
-None beyond the existing `gx-alloc` (`check`, `pool`) and `gx-bench` rows.
+- `gx-state::fork`: the live-bytes fork above. Its home is `gx-search`'s store slab fork; it lives in `gx-state` until `gx-search` takes it, because it names every store and `derived` region.
