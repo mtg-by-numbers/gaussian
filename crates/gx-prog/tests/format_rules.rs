@@ -303,19 +303,22 @@ const RULE_DOCS: &[(&str, &str)] = &[
 
 const CR_IDS: &str = include_str!("../../../tools/spike/cr-ids.txt");
 
-/// The format table as implemented (CR numbers cited in `Format::cites`).
-const IMPLEMENTED: &str = "
-| Format | Row | Deck | Copies | Sideboard | Life 2 / multi | Hand | Commanders | Planeswalker | Colourless basics | Commander damage | Free mulligan | Two-seat first draw | Seats | Multiplayer | Outside game | Legality field |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Commander | 0 | 100 to 100 | 1 | 0 | 40 / 40 | 7 | 1 to 2 | no | no | 21 | multiplayer | skipped | 2 to 8 | Free-for-All | no | Commander |
-| Brawl | 1 | 60 to 60 | 1 | 0 | 25 / 30 | 7 | 1 to 2 | yes | yes | none | always | skipped | 2 to 8 | Free-for-All | no | Commander |
-| Legacy | 2 | 60 to any | 4 | 15 | 20 / 20 | 7 | none | - | - | - | multiplayer | skipped | 2 to 8 | Free-for-All | yes | Legacy |
-| Vintage | 3 | 60 to any | 4 | 15 | 20 / 20 | 7 | none | - | - | - | multiplayer | skipped | 2 to 8 | Free-for-All | yes | Vintage |
-| Pauper | 4 | 60 to any | 4 | 15 | 20 / 20 | 7 | none | - | - | - | multiplayer | skipped | 2 to 8 | Free-for-All | yes | Pauper |
-| Modern | 5 | 60 to any | 4 | 15 | 20 / 20 | 7 | none | - | - | - | multiplayer | skipped | 2 to 8 | Free-for-All | yes | Modern |
-| Pioneer | 6 | 60 to any | 4 | 15 | 20 / 20 | 7 | none | - | - | - | multiplayer | skipped | 2 to 8 | Free-for-All | yes | Pioneer |
-| Standard | 7 | 60 to any | 4 | 15 | 20 / 20 | 7 | none | - | - | - | multiplayer | skipped | 2 to 8 | Free-for-All | yes | Standard |
-";
+/// doc 15, which carries the format table ("Card coverage by format").
+const EVERYTHING_IN: &str = include_str!("../../../docs/hld/15-everything-in.md");
+
+/// The format table's data rows as doc 15 writes them: the rows of the table
+/// whose header starts `| Format | Row |`.
+fn doc_rows() -> Vec<&'static str> {
+    let mut lines = EVERYTHING_IN.lines();
+    lines
+        .by_ref()
+        .find(|l| l.starts_with("| Format | Row |"))
+        .expect("doc 15 has the format table");
+    lines
+        .take_while(|l| l.starts_with('|'))
+        .filter(|l| !l.starts_with("|---"))
+        .collect()
+}
 
 fn cells(line: &str) -> Vec<&str> {
     line.trim()
@@ -339,7 +342,7 @@ fn render(f: &gx_prog::format::Format) -> Vec<String> {
     let max = f.deck_max.map_or("any".to_string(), |m| m.to_string());
     let (cmdrs, pw, basics, dmg) = match f.commander {
         Some(c) => (
-            format!("1 to {}", c.max),
+            format!("1 to {}", c.max()),
             yes(c.planeswalker).to_string(),
             yes(c.colourless_basics).to_string(),
             c.damage_threshold
@@ -380,11 +383,7 @@ fn render(f: &gx_prog::format::Format) -> Vec<String> {
 
 #[test]
 fn rows_equal_the_implemented_table_both_ways() {
-    let rows: Vec<Vec<&str>> = IMPLEMENTED
-        .lines()
-        .filter(|l| l.starts_with("| ") && !l.starts_with("| Format"))
-        .map(cells)
-        .collect();
+    let rows: Vec<Vec<&str>> = doc_rows().into_iter().map(cells).collect();
     assert_eq!(rows.len(), FORMATS.len(), "rows vs FORMATS");
     for (i, (row, f)) in rows.iter().zip(FORMATS.iter()).enumerate() {
         assert_eq!(f.id as usize, i, "{} is out of FormatId order", f.name);

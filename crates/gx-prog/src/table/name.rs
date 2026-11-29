@@ -69,7 +69,7 @@ impl<'a> NameTable<'a> {
             if end < start || end > text.len() || !text.is_char_boundary(end) {
                 return Err(NameError::BadEnd(idx));
             }
-            let name = &text[start..end];
+            let name = text.get(start..end).ok_or(NameError::BadEnd(idx))?;
             if name.is_empty() {
                 return Err(NameError::Empty(idx));
             }
@@ -99,15 +99,31 @@ impl<'a> NameTable<'a> {
         self.ends.is_empty()
     }
 
-    fn at(&self, i: usize) -> &'a str {
-        let start = if i == 0 { 0 } else { self.ends[i - 1] as usize };
-        &self.text[start..self.ends[i] as usize]
+    /// The packed names: every name concatenated in id order. With
+    /// [`ends`](NameTable::ends), what a program stores and reopens with
+    /// [`NameTable::new`].
+    pub const fn text(&self) -> &'a str {
+        self.text
+    }
+
+    /// The end offset in [`text`](NameTable::text) of each name, in id order.
+    pub const fn ends(&self) -> &'a [u32] {
+        self.ends
+    }
+
+    /// Name `i`; `None` past the end (`new` checked every offset).
+    fn at(&self, i: usize) -> Option<&'a str> {
+        let start = match i.checked_sub(1) {
+            None => 0,
+            Some(p) => *self.ends.get(p)? as usize,
+        };
+        let end = *self.ends.get(i)? as usize;
+        self.text.get(start..end)
     }
 
     /// The name with id `id`, if there is one.
     pub fn name(&self, id: NameId) -> Option<&'a str> {
-        let i = id.0 as usize;
-        (i < self.ends.len()).then(|| self.at(i))
+        self.at(usize::try_from(id.0).ok()?)
     }
 
     /// The id of `name`, by binary search over the sorted names.
@@ -115,7 +131,7 @@ impl<'a> NameTable<'a> {
         let (mut lo, mut hi) = (0usize, self.ends.len());
         while lo < hi {
             let mid = lo + (hi - lo) / 2;
-            match self.at(mid).as_bytes().cmp(name.as_bytes()) {
+            match self.at(mid)?.as_bytes().cmp(name.as_bytes()) {
                 Ordering::Less => lo = mid + 1,
                 Ordering::Greater => hi = mid,
                 Ordering::Equal => return Some(NameId(mid as u32)),
@@ -126,7 +142,7 @@ impl<'a> NameTable<'a> {
 
     /// Every name with its id, in id order: the full list a CR 201.4 choice offers.
     pub fn iter(&self) -> impl Iterator<Item = (NameId, &'a str)> + '_ {
-        (0..self.ends.len()).map(move |i| (NameId(i as u32), self.at(i)))
+        (0..self.ends.len()).filter_map(move |i| Some((NameId(i as u32), self.at(i)?)))
     }
 }
 
@@ -150,7 +166,8 @@ pub fn pack<'b>(
             continue;
         }
         prev = Some(name);
-        let end = used + name.len();
+        // Checked first: on a 32-bit target the sum is the overflow risk.
+        let end = used.checked_add(name.len()).ok_or(NameError::TooLarge)?;
         if end > u32::MAX as usize {
             return Err(NameError::TooLarge);
         }
@@ -164,6 +181,8 @@ pub fn pack<'b>(
     let text: &'b [u8] = text;
     let ends: &'b [u32] = ends;
     // Whole names were copied, so the bytes are valid UTF-8.
-    let text = core::str::from_utf8(&text[..used]).map_err(|_| NameError::BadEnd(0))?;
-    NameTable::new(text, &ends[..n])
+    let text = text.get(..used).ok_or(NameError::TextFull)?;
+    let ends = ends.get(..n).ok_or(NameError::EndsFull)?;
+    let text = core::str::from_utf8(text).map_err(|_| NameError::BadEnd(0))?;
+    NameTable::new(text, ends)
 }
