@@ -14,6 +14,7 @@
 
 mod cast;
 mod combat;
+mod commander;
 mod keyword;
 mod leave;
 mod replace;
@@ -248,11 +249,29 @@ pub enum Mutation {
     /// A face-down permanent shows its printed face: the `face-down` setup
     /// flag writes nothing (CR 708.2, 708.2a).
     FaceDownShown,
+    /// A cast from the command zone is never counted: no tax (CR 903.8).
+    CommanderTaxIgnored,
+    /// A commander put into a graveyard or exile is never offered the
+    /// command zone: the pending-return bit is lost (CR 903.9a, 704.6d).
+    CommanderReturnLost,
+    /// The 903.9a offer is a pure zone test: a declined commander is
+    /// offered again at every check (CR 903.9a).
+    CommanderReturnRearmed,
+    /// No 903.9b rules entry: a commander goes to a hand or a library (CR 903.9b).
+    CommanderReplacementIgnored,
+    /// Combat damage from a commander is not tallied (CR 903.10a, 704.6c).
+    CommanderDamageIgnored,
+    /// Commander damage is one total over every commander (CR 903.10a).
+    CommanderDamageSummed,
+    /// The game starts at 20 life (CR 903.7).
+    CommanderLifeTwenty,
+    /// Commanders start in their owners' libraries (CR 903.6).
+    CommanderInLibrary,
 }
 
 impl Mutation {
     /// Every wrong engine, with the CR ids whose scenarios must fail on it.
-    pub const ALL: [(Mutation, &'static [&'static str]); 94] = [
+    pub const ALL: [(Mutation, &'static [&'static str]); 102] = [
         (Mutation::LifeUnchanged, &["119.3"]),
         (Mutation::SetLifeSilent, &["119.5"]),
         (Mutation::DrawFromBottom, &["121.1"]),
@@ -347,6 +366,14 @@ impl Mutation {
         (Mutation::KeywordCountersUnread, &["122.1b"]),
         (Mutation::CopyValuesLost, &["707.2"]),
         (Mutation::FaceDownShown, &["708.2", "708.2a"]),
+        (Mutation::CommanderTaxIgnored, &["903.8"]),
+        (Mutation::CommanderReturnLost, &["903.9a", "704.6d"]),
+        (Mutation::CommanderReturnRearmed, &["903.9a"]),
+        (Mutation::CommanderReplacementIgnored, &["903.9b"]),
+        (Mutation::CommanderDamageIgnored, &["903.10a", "704.6c"]),
+        (Mutation::CommanderDamageSummed, &["903.10a"]),
+        (Mutation::CommanderLifeTwenty, &["903.7"]),
+        (Mutation::CommanderInLibrary, &["903.6"]),
     ];
 }
 
@@ -364,6 +391,8 @@ pub(super) struct Before {
     turns: u32,
     /// The turn's step (`dsl::STEPS` index) before the action.
     cursor: u8,
+    /// Commander markers hidden from the action (903.9b broken).
+    cmdr_hid: Vec<(usize, u8)>,
 }
 
 /// The kind and seat of a seat-owned zone (library, hand, graveyard).
@@ -521,8 +550,10 @@ impl<G: Layout> Game<G> {
             Hidden::default()
         };
         let turns = self.log.of(gx_state::event::EventKind::TurnBegin as u8);
+        let cmdr_hid = self.commander_before();
         let r = self.g.regions();
         Some(Before {
+            cmdr_hid,
             slots: r.slots.to_vec(),
             lives: r.seats.iter().map(|s| s.life).collect(),
             library,
@@ -541,6 +572,7 @@ impl<G: Layout> Game<G> {
         self.combat_after(&b);
         self.keyword_after();
         self.leave_after(&b);
+        self.commander_after(&b.cmdr_hid);
         match self.mutation {
             Mutation::LifeUnchanged if !b.decided => {
                 for (s, l) in self.g.regions().seats.iter_mut().zip(&b.lives) {

@@ -145,7 +145,9 @@ On resume the payload is copied to the front of `Scratch`'s payload staging.
 **Entry numbering** ([D17](00-decisions.md)). The frame's sets and the
 `ChoiceMade` action code name entries by their `repl_index` number, so the
 number is pinned as a function of the store alone: the battlefield's indexed
-slots in slot order, each slot's definitions in definition order, then the
+slots in slot order, each slot's definitions in definition order, a
+commander's 903.9b rules entry right after its slot's own (a marked card in
+any zone but the command zone, [13](13-multiplayer.md)), then the
 live shield rows in row order. A battlefield slot is indexed when it is
 neither phased out nor face down and its `chars` entry has not lost all
 abilities in layer 6 (CR 613.1f; `chars` is itself a function of the store);

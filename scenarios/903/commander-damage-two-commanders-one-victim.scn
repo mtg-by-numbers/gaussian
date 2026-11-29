@@ -1,0 +1,38 @@
+# Four seats: p2's two commanders (CR 903.3, two with partner) deal p1 11
+# and 10 combat damage. Commander damage is tracked per commander, so 21 in
+# all is no loss (CR 903.10a): each cell of the matrix holds its own part.
+scenario commander-damage-two-commanders-one-victim
+cites 903.10a
+source cr-rule 903.10a
+seats 4
+format commander
+tag commander combat sba
+
+def "Iron Marshal" legendary creature 11/11
+def "Glass Tyrant" legendary creature 10/10
+
+[setup]
+commander p2 "Iron Marshal" battlefield as @marshal
+commander p2 "Glass Tyrant" battlefield as @tyrant
+life p1 40
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @marshal p1
+p2 attack @tyrant p1
+p2 pass-to p2 end-combat
+
+[expect]
+life p1 19
+alive p1
+cmd-damage p1 @marshal 11
+cmd-damage p1 @tyrant 10

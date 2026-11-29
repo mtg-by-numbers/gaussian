@@ -78,9 +78,10 @@ impl<G: Layout> Game<G> {
                     Err(_) => Observed::Unknown,
                 },
             },
-            Expect::Offered(..) | Expect::Poison(..) | Expect::Winner(..) => {
-                self.observe_keyword(e)
-            }
+            Expect::Offered(..)
+            | Expect::Poison(..)
+            | Expect::Winner(..)
+            | Expect::CmdDamage(..) => self.observe_keyword(e),
             Expect::TapeEmpty => check(self.tape.is_empty(), "tape not empty".into()),
             Expect::Pool(s, v) => {
                 let u = self.pool_units(s.0 as usize);
@@ -126,6 +127,22 @@ impl<G: Layout> Game<G> {
                     _ => Observed::Unknown,
                 },
             },
+            Expect::CmdDamage(s, h, v) => {
+                let Some(si) = self.follow(h) else {
+                    return Observed::Differs("no such card".into());
+                };
+                let row = 2 * self.n();
+                let r = self.g.regions();
+                let cell = r.slots.get(si).and_then(|x| {
+                    let k = gx_state::event::emit::commander::index_of(x.cmdr)?;
+                    r.cmd_damage
+                        .get(s.0 as usize * row + 2 * x.owner() as usize + k)
+                });
+                match cell {
+                    Some(&d) => check(u32::from(d) == *v, format!("cmd-damage {d}")),
+                    None => Observed::Differs("not a commander".into()),
+                }
+            }
             Expect::Poison(s, v) => {
                 let p = self
                     .g

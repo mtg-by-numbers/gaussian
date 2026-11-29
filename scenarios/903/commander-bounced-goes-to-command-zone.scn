@@ -1,0 +1,33 @@
+# Four seats: p2's commander would be put into its owner's hand. Its owner
+# may put it into the command zone instead, a replacement (CR 903.9b): the
+# move never reaches the hand.
+scenario commander-bounced-goes-to-command-zone
+cites 903.9b
+source cr-rule 903.9b
+seats 4
+format commander
+tag commander replacement
+
+def "Tide Warden" legendary creature 2/2
+
+[setup]
+commander p2 "Tide Warden" battlefield as @warden
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @warden hand
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @warden
+
+[expect]
+zone @warden command
+count p2 hand 0

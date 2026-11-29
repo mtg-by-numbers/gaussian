@@ -1,0 +1,46 @@
+# Four seats, late game: the second seat concedes owning 360 library cards,
+# a hand, a graveyard and permanents, while it controls a creature the
+# third seat owns. Its departure needs more staged rows than one batch
+# holds (320 at four seats), so it is split across batches in 800.4a's
+# order: owned objects cease to exist first, the stolen creature is exiled
+# in the last batch, and nothing the second seat owns is left (CR 800.4a;
+# 13 "Split departure").
+scenario a-large-departure-splits-across-batches
+cites 800.4a
+source cr-rule 800.4a
+seats 4
+format duel
+tag multiplayer leave
+
+def "Marsh Vole" creature 2/2 ability "Stub Vanilla"
+
+[setup]
+card p2 battlefield "Marsh Vole" x 6
+card p2 battlefield "Marsh Vole" token x 4
+card p3 battlefield "Marsh Vole" controller p2 as @lent
+card p4 battlefield "Marsh Vole" as @bystander
+card p2 library "Filler Card" x 360
+card p2 hand "Filler Card" x 7
+card p2 graveyard "Filler Card" x 20
+card p1 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+alive p1
+alive p3
+alive p4
+count p2 library 0
+count p2 hand 0
+count p2 graveyard 0
+zone @lent exile
+zone @bystander battlefield
+events SeatLeaves 1
+events GameOver 0
+decision p1 priority main1

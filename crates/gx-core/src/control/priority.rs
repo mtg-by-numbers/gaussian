@@ -136,6 +136,12 @@ fn sba_hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let at = top.at as usize + FLAGS;
     let fl = cx.read(at, 1) as u8;
+    // A split departure's owed rest lands before anyone gets priority
+    // (13 "Split departure"); nothing owed costs the left-mask read.
+    if super::leave::leave_rest(cx)? {
+        cx.set(at, 1, (fl & !(sba::QUIET | flag::LOOP_DONE)) as u64)?;
+        return Ok(Some(Flow::Continue));
+    }
     if fl & sba::QUIET != 0 {
         cx.set(at, 1, (fl & !sba::QUIET) as u64)?;
         return Ok(None);

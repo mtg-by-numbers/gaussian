@@ -8,7 +8,8 @@ use gx_view::repl_index::{self, NIL, ReplIndex, stub};
 
 /// Whether the current `repl_index` in `d` follows 07's pinned entry
 /// numbering ("Entry numbering"): the battlefield's indexed slots in slot
-/// order, each slot's definitions in definition order, then the live shield
+/// order, each slot's definitions in definition order, a commander's 903.9b
+/// rules entry after its slot's own (any zone but the command zone), then the live shield
 /// rows in row order, with nothing else live. A slot is indexed when it is
 /// neither phased out nor face down and its `chars` entry has not lost all
 /// abilities (CR 613.1f; the same test as the refresh, REVIEW-main F2). A
@@ -26,16 +27,22 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D) -> boo
     let lost = |si: usize| chars::get(&ch, si).is_some_and(|e| e.flags & ch_flag::LOST_ALL != 0);
     let mut i = 0;
     for (si, slot) in f.slots.iter().enumerate() {
-        if slot.zone != bf || slot.status & hidden != 0 || lost(si) {
-            continue;
-        }
         let src = ObjRef {
             slot: si as u16,
             incarnation: slot.incarnation,
         }
         .to_u32();
-        for def in stub::defs(slot.card) {
-            if idx.entry(i) != repl_index::entry_of(def, src, NIL) {
+        if slot.zone == bf && slot.status & hidden == 0 && !lost(si) {
+            for def in stub::defs(slot.card) {
+                if idx.entry(i) != repl_index::entry_of(def, src, NIL) {
+                    return false;
+                }
+                i += 1;
+            }
+        }
+        // A commander's 903.9b rules entry follows its slot's own entries.
+        if repl_index::commander_here(slot, f.n) {
+            if idx.entry(i) != repl_index::entry_of(&repl_index::commander_def(), src, NIL) {
                 return false;
             }
             i += 1;

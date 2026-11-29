@@ -58,6 +58,7 @@ impl<G: Layout> Game<G> {
         let n = sc.seats as usize;
         let mut decks: Vec<Vec<u16>> = vec![Vec::new(); n];
         let mut handles = Vec::new();
+        let mut cmdrs: Vec<Vec<u16>> = vec![Vec::new(); n];
         for st in &sc.setup {
             match &st.item {
                 Setup::Card {
@@ -80,15 +81,34 @@ impl<G: Layout> Game<G> {
                         }
                     }
                 }
+                // CR 903.6: each commander starts in the command zone,
+                // through `control::commander::start`.
+                Setup::Commander {
+                    owner,
+                    name,
+                    handle,
+                    zone: Zone::Command,
+                } => {
+                    let id = self.card_id(name).map_err(at(st.line))?;
+                    cmdrs
+                        .get_mut(owner.0 as usize)
+                        .ok_or_else(|| at(st.line)(refused("seat past the game")))?
+                        .push(id);
+                    if let Some(h) = handle {
+                        handles.push((h.clone(), id));
+                        self.cmdr_handles.push(h.clone());
+                    }
+                }
                 Setup::Tape(_) => {}
                 other => {
                     return Err(at(st.line)(not_impl(format!(
-                        "start game with {other:?}: only library cards and tape"
+                        "start game with {other:?}: only library cards, commanders and tape"
                     ))));
                 }
             }
         }
         let refs: Vec<&[u16]> = decks.iter().map(Vec::as_slice).collect();
+        let lists: Vec<&[u16]> = cmdrs.iter().map(Vec::as_slice).collect();
         let setup = ctl::game::Setup {
             decks: &refs,
             life: 0,
@@ -99,7 +119,11 @@ impl<G: Layout> Game<G> {
         let dealt = self
             .control(|g, d, log, env| {
                 let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
-                ctl::game::start(&mut cx, &setup)
+                if cmdrs.iter().all(Vec::is_empty) {
+                    ctl::game::start(&mut cx, &setup)
+                } else {
+                    ctl::commander::start(&mut cx, &setup, &lists)
+                }
             })
             .and_then(|()| {
                 self.control(|g, d, log, env| {
@@ -108,6 +132,7 @@ impl<G: Layout> Game<G> {
             });
         self.tape.deal_next = None;
         dealt.map_err(at(0))?;
+        self.commander_start_mutation();
         for (h, card) in handles {
             let r = self.g.regions();
             let slot = (0..r.slots.len())

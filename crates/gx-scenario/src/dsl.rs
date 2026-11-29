@@ -160,11 +160,13 @@ pub enum Setup {
         handle: Option<String>,
         flags: Vec<Flag>,
     },
-    /// `commander SEAT "Name" [as @h]`: in the command zone with the commander marker.
+    /// `commander SEAT "Name" [ZONE] [as @h]`: the card with the commander
+    /// marker, in the command zone unless a zone is named.
     Commander {
         owner: Seat,
         name: String,
         handle: Option<String>,
+        zone: Zone,
     },
     /// `turn SEAT STEP [number N]`: the active seat and step.
     Turn {
@@ -296,6 +298,9 @@ pub enum Expect {
     Offered(bool, Verb, Vec<Arg>),
     /// `poison SEAT N`: the seat's poison counters (CR 122.1f, 120.3b).
     Poison(Seat, u32),
+    /// `cmd-damage SEAT @h N`: combat damage the seat was dealt by that
+    /// commander this game, its damage-matrix cell (CR 903.10a).
+    CmdDamage(Seat, String, u32),
     /// `winner SEAT`, `winner none`: the game's winners are that seat, or
     /// none (a draw, CR 104.4a); read from the seat header's `winners`.
     Winner(Option<Seat>),
@@ -819,6 +824,8 @@ fn setup_stmt(c: &mut Cur<'_>) -> Result<Setup, Problem> {
         "commander" => {
             let owner = c.seat()?;
             let name = c.string("a card name")?;
+            let zone = c.peek_word().and_then(Zone::parse).unwrap_or(Zone::Command);
+            c.i += usize::from(c.peek_word().and_then(Zone::parse).is_some());
             let handle = if c.peek_word() == Some("as") {
                 c.i += 1;
                 Some(c.handle()?)
@@ -829,6 +836,7 @@ fn setup_stmt(c: &mut Cur<'_>) -> Result<Setup, Problem> {
                 owner,
                 name,
                 handle,
+                zone,
             }
         }
         "turn" => {
@@ -1085,6 +1093,7 @@ fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
         "out-of-combat" => Expect::Combat(c.handle()?, CombatFact::OutOfCombat),
         "offered" | "not-offered" => offered(c, kw == "offered")?,
         "poison" => Expect::Poison(c.seat()?, c.uint("poison counters")?),
+        "cmd-damage" => Expect::CmdDamage(c.seat()?, c.handle()?, c.uint("damage")?),
         "winner" if c.peek_word() == Some("none") => {
             c.i += 1;
             Expect::Winner(None)

@@ -249,11 +249,18 @@ where
     if p.own.is_empty() {
         let idx = gx_view::repl_index::pull(g, d, &pcx.prog, &mut pcx.work)
             .map_err(|e| ActError::Replace(e.into()))?;
-        let kinds = idx.kinds();
-        // Damage always takes phase 1: its results are staged there (07 "Damage").
-        let clear = p.events.iter().all(|e| {
-            e.event_kind()
-                .is_none_or(|k| k != K::DamageDealt && kinds & k.mask() == 0)
+        let (kinds, zq) = (idx.kinds(), idx.zq());
+        // Damage always takes phase 1: its results are staged there (07
+        // "Damage"). A `ZoneMove` whose class no entry hears is clear too
+        // (the probe's own class test), so the 903.9b entries cost a batch
+        // only its moves to a hand or a library.
+        let clear = p.events.iter().all(|e| match e.event_kind() {
+            None => true,
+            Some(K::DamageDealt) => false,
+            Some(K::ZoneMove) if kinds & K::ZoneMove.mask() != 0 => {
+                zq & (1 << crate::replace::zone_class_of(g, e) as u16) == 0
+            }
+            Some(k) => kinds & k.mask() == 0,
         });
         if clear {
             let run = Run {

@@ -237,6 +237,7 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
                 owner,
                 name,
                 handle,
+                ..
             } => {
                 if !seat_ok(*owner) {
                     out.push(Problem {
@@ -320,6 +321,10 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
                 | Expect::Toughness(h, _)
                 | Expect::Mode(h, _)
                 | Expect::Share(h, _, _) => used.push(h),
+                Expect::CmdDamage(s, h, _) => {
+                    seats.push(*s);
+                    used.push(h);
+                }
                 Expect::Library(s, hs) => {
                     seats.push(*s);
                     used.extend(hs.iter().map(String::as_str));

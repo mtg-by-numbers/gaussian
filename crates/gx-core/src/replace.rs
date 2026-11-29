@@ -326,7 +326,8 @@ fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bool 
 }
 
 /// The zone-move class of a `ZoneMove` row (03 "Bucket keys").
-fn zone_class_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> ZoneClass {
+/// The zone-move class of `ev` (03 "Bucket keys"), from the moving slot's zone now.
+pub(crate) fn zone_class_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> ZoneClass {
     let from = slot_of(g, ev.a).map_or(zone::NONE, |si| {
         g.regions().slots.get(si).map_or(zone::NONE, |s| s.zone)
     });

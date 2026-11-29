@@ -365,3 +365,63 @@ fn leave_from_the_sba_pass_keeps_three_seats() {
     assert_eq!(w.zone(bear), zone::NONE, "800.4a, not 704.5g");
     assert_eq!(w.rows(from, K::GameOver).count(), 0);
 }
+
+/// 13 "Split departure" (CR 800.4a): a seat that owns more objects than one
+/// staged batch holds (370 library cards against S/2 = 320 rows) leaves in
+/// several batches, in 800.4a's order: `SeatLeaves` and owned objects first,
+/// more owned objects next, and the batch that ceases the last of them ends
+/// the control effect and exiles the creature it controls. Nothing it owns
+/// is left, and the whole runs inside the one `leave` call.
+#[test]
+fn leave_splits_a_large_departure_across_batches() {
+    let mut w = W::new(13);
+    w.next = 100;
+    for _ in 0..370 {
+        w.create_in(zone::library(1), 1, 1, 0);
+    }
+    let own = w.create(1, 1);
+    let stolen = w.create(2, 2);
+    w.steal(0, stolen, 1);
+    let lent = w.create(3, 1);
+    let from = w.log.n;
+    let armed = gx_alloc::check::arm();
+    assert!(w.leave(1 << 1));
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(w.left(), 1 << 1);
+    assert_eq!(w.zone(own), zone::NONE);
+    assert_eq!(w.zone(lent), zone::exile(n4::N), "800.4a: exiled");
+    assert_eq!(w.controller(stolen), 2, "800.4a: the control effect ends");
+    let owned = (0..w.g.slots.len())
+        .filter(|&i| w.g.slots[i].zone != zone::NONE && w.g.slots[i].owner() == 1)
+        .count();
+    assert_eq!(owned, 0, "13 Invariants: nothing a leaver owns is left");
+    let rows: Vec<(u8, u8, u16)> = w.log.ev[from..w.log.n]
+        .iter()
+        .filter(|e| matches!(e.event_kind(), Some(K::SeatLeaves | K::ZoneMove | K::CeEnd)))
+        .map(|e| (e.kind, e.cause, e.batch))
+        .collect();
+    let first = rows[0].2;
+    let last = rows.last().unwrap().2;
+    assert!(last > first, "more than one batch: {first} {last}");
+    assert_eq!(w.rows(from, K::SeatLeaves).count(), 1);
+    assert_eq!(rows[0].0, K::SeatLeaves as u8);
+    let ce = rows
+        .iter()
+        .position(|&(k, _, _)| k == K::CeEnd as u8)
+        .unwrap();
+    assert_eq!(rows[ce].2, last, "CeEnd in the last batch");
+    assert!(
+        rows[..ce]
+            .iter()
+            .all(|&(k, c, _)| k == K::SeatLeaves as u8 || c == Cause::Cease as u8),
+        "every cease before the control effect ends"
+    );
+    let ex = rows
+        .iter()
+        .position(|&(k, c, _)| k == K::ZoneMove as u8 && c == Cause::Leave as u8)
+        .unwrap();
+    assert!(ex > ce, "the exile after CeEnd");
+    for &(_, _, b) in &rows {
+        assert!(b >= first && b <= last);
+    }
+}

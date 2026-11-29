@@ -1,0 +1,53 @@
+# Four seats: p1 casts its commander from the command zone for {1}; it
+# resolves into the graveyard, p1 returns it (903.9a), and the second cast
+# from the command zone costs {2} more: all of the {4} left after the first
+# (CR 903.8, an additional cost in the 601.2f total).
+scenario commander-tax-two-more-each-cast
+cites 903.8
+source cr-rule 903.8
+seats 4
+format commander
+tag commander cast cost
+
+def "Quill Regent" legendary instant cost {1} does "RET"
+
+[setup]
+commander p1 "Quill Regent" as @regent
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+mana p1 {4}
+
+[actions]
+p1 cast @regent
+
+[expect]
+pool p1 3
+zone @regent stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @regent graveyard
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @regent command
+decision p1 priority main1
+
+[actions]
+p1 cast @regent
+
+[expect]
+zone @regent stack
+pool p1 0
