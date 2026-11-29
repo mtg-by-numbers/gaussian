@@ -99,7 +99,24 @@ step python python3 tools/static/pycheck.py
 step workflows python3 tools/static/workflows.py
 step no-alloc tools/static/no_alloc.sh
 step deny tools/static/check.sh deny
-step bazel-test .bin/bazelisk test //...
+# The card-data tests (census floors, real-card games and sessions) read the pinned release
+# through GX_ORACLE_DIR, the only way a sandboxed test can find it. The gate names it here, so
+# every host runs them the same way; with the release linked a missing or broken file fails
+# the test. Without the link they skip locally (said out loud) and the step fails under CI=true.
+bazel_test() {
+	local dir
+	if dir=$(realpath -e .cards/oracle-grammar 2>/dev/null); then
+		.bin/bazelisk test //... "--test_env=GX_ORACLE_DIR=$dir" --test_env=GX_ORACLE_REQUIRE=1
+		return
+	fi
+	if [ "${CI:-}" = true ]; then
+		echo "gate: .cards/oracle-grammar is not linked (tools/cards/fetch.sh links it): the card-data tests would skip"
+		return 1
+	fi
+	echo "gate: SKIP card-data tests: .cards/oracle-grammar is not linked (tools/cards/fetch.sh)"
+	.bin/bazelisk test //...
+}
+step bazel-test bazel_test
 step clippy cargo clippy --workspace --all-targets -- -D warnings
 # gx-alloc's binaries' build (the checking allocator over jemalloc arenas).
 step clippy-jemalloc cargo clippy -p gx-alloc --all-targets --features jemalloc -- -D warnings
