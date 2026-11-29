@@ -69,7 +69,8 @@ fn header<P: gx_view::ce::part::Program>(game: &str, s: &Session<P>, names: &[St
 /// CR 104.3a, 800.4a: a seat concedes at a decision of every kind the game
 /// reaches (its own or another seat's); the next decision goes to a seat
 /// still in the game; the export carries the leave at its place and
-/// replays to the same event hash.
+/// replays to the same event hash. The first 30 decisions are all sampled:
+/// the mulligan bottoms come after every seat has kept (CR 103.5).
 #[test]
 fn a_concession_at_any_decision_is_recorded_and_replays() {
     let Some((_, book, names)) = game(11) else {
@@ -78,7 +79,10 @@ fn a_concession_at_any_decision_is_recorded_and_replays() {
     };
     let book: &'static RealBook = Box::leak(Box::new(book));
     let mut kinds = std::collections::BTreeSet::new();
-    for (k, at) in (0..24u64).map(|i| i * i + i / 3).enumerate() {
+    for (k, at) in (0..30u64)
+        .chain((0..24u64).map(|i| i * i + i / 3))
+        .enumerate()
+    {
         let Some((setup, _)) = gx_server::real::bench_game(11, false)
             .ok()
             .flatten()
