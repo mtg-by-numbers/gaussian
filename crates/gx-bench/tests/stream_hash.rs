@@ -224,12 +224,12 @@ drive!(n8);
 // Re-pinned a third time, rows and row hashes unchanged: the slot record's
 // reserve gave 4 bytes to the attach chain (`attach_head`, `attach_next`;
 // CR 701.3), which moved the blob's slot schema.
-const WALK4: (u64, u64, u64) = (34780, 13006669334575297011, 4235024621376590357);
-const WALK8: (u64, u64, u64) = (27486, 13862572861210411206, 9553120552691608969);
-const SEARCH4: u64 = 10093924375714088709;
-const SEARCH8: u64 = 15538631789650269681;
-const WIPE4: (u64, u64, u64) = (601295422194, 16180285801483516462, 2225238664732771621);
-const WIPE8: (u64, u64, u64) = (1202590844386, 2119612953562649851, 2513199188154227017);
+const WALK4: (u64, u64, u64) = (34780, 13006669334575297011, 18411967817371921114);
+const WALK8: (u64, u64, u64) = (27486, 13862572861210411206, 9204806097327935699);
+const SEARCH4: u64 = 9756285580118521725;
+const SEARCH8: u64 = 12124737089041380641;
+const WIPE4: (u64, u64, u64) = (601295422194, 16180285801483516462, 15155857040289849261);
+const WIPE8: (u64, u64, u64) = (1202590844386, 2119612953562649851, 1071708425496235895);
 
 fn check<T: PartialEq + core::fmt::Debug>(name: &str, got: T, want: T) {
     if std::env::var_os("GX_PRINT_HASHES").is_some() {

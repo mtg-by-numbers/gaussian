@@ -645,6 +645,8 @@ fn a_copy_of_a_commander_carries_no_designation() {
     assert!(!from_command(&mut *w.g, 2, r.slot));
     assert_eq!(tax(&mut *w.g, r.slot), 0);
     assert_eq!(armed.disarm(), 0);
+}
+
 /// CR 514.3a, 704.3, 903.9a (REVIEW-main-c078104 F6): a cleanup whose
 /// 514.3a check offers a commander's return, declined, performed no
 /// state-based action: no priority in that cleanup and no second cleanup.
