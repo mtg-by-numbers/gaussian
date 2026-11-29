@@ -296,6 +296,11 @@ pub mod stub {
     /// "If a creature would be destroyed, exile it instead" (a qualifier
     /// row: cause `Destroy`).
     pub const DESTROY_TO_EXILE: u16 = 0xFF0A;
+    /// "If a source would deal damage to this permanent, it deals double
+    /// that damage instead" and "prevent 1 of any damage that would be dealt
+    /// to this permanent": two damage entries on one recipient, so its
+    /// controller orders them (CR 616.1e, 615).
+    pub const DOUBLE_PREVENT_ONE: u16 = 0xFF0B;
 
     const fn def(kind: K, routine: u16, affected: u16) -> ReplDef {
         ReplDef {
@@ -328,7 +333,7 @@ pub mod stub {
     const PREVENT_SELF_DEFS: [ReplDef; 1] = [ReplDef {
         flags: flags::PREVENTION,
         ..def(
-            K::MarkDamage,
+            super::DAMAGE_KIND,
             routine::code(routine::PREVENT, routine::ALL),
             filter::SELF,
         )
@@ -365,7 +370,7 @@ pub mod stub {
         flags: flags::PREVENTION,
         source: filter::OPPONENT,
         ..def(
-            K::MarkDamage,
+            super::DAMAGE_KIND,
             routine::code(routine::PREVENT, routine::ALL),
             filter::YOU,
         )
@@ -374,6 +379,22 @@ pub mod stub {
         qualifier: qual::DESTROYED,
         ..DIE_TO_EXILE_DEFS[0]
     }];
+
+    const DOUBLE_PREVENT_ONE_DEFS: [ReplDef; 2] = [
+        def(
+            super::DAMAGE_KIND,
+            routine::code(routine::MULTIPLY, 2),
+            filter::SELF,
+        ),
+        ReplDef {
+            flags: flags::PREVENTION,
+            ..def(
+                super::DAMAGE_KIND,
+                routine::code(routine::PREVENT, 1),
+                filter::SELF,
+            )
+        },
+    ];
 
     /// The stub card a scenario names (`"Stub Draw Two"` and so on), if any.
     pub fn by_name(name: &str) -> Option<u16> {
@@ -389,6 +410,7 @@ pub mod stub {
             "Stub May Draw Two" => MAY_DRAW_TWO,
             "Stub Prevent From Opponents" => PREVENT_FROM_OPPONENTS,
             "Stub Destroy To Exile" => DESTROY_TO_EXILE,
+            "Stub Double Prevent One" => DOUBLE_PREVENT_ONE,
             // Triggered-ability stubs (08) share the scenario name table.
             _ => return crate::trig_index::stub::by_name(name),
         })
@@ -408,6 +430,7 @@ pub mod stub {
             MAY_DRAW_TWO => &MAY_DRAW_TWO_DEFS,
             PREVENT_FROM_OPPONENTS => &PREVENT_FROM_OPPONENTS_DEFS,
             DESTROY_TO_EXILE => &DESTROY_TO_EXILE_DEFS,
+            DOUBLE_PREVENT_ONE => &DOUBLE_PREVENT_ONE_DEFS,
             _ => &[],
         }
     }
@@ -673,10 +696,10 @@ pub fn entry_of(def: &ReplDef, source: u32, shield: u16) -> ReplEntry {
     e
 }
 
-/// The event kind prevention shields and damage prevention listen on: the
-/// marked damage today; `DamageDealt` once `DEAL_DAMAGE` probes its stage
-/// first (CR 120.4b, 07 "Rules designed here").
-pub const DAMAGE_KIND: EventKind = EventKind::MarkDamage;
+/// The event kind prevention shields and damage replacements listen on: the
+/// damage itself, `DamageDealt`, probed before its results are staged (CR
+/// 120.4b, 615; 07 "Damage").
+pub const DAMAGE_KIND: EventKind = EventKind::DamageDealt;
 
 /// The shield entry of a row: prevention of damage to its recipient, an
 /// object or a seat (CR 615.7); [`routine::SHIELD`] prevents up to the row's

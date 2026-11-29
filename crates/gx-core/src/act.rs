@@ -25,7 +25,11 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone;
-use gx_view::derive::{Buffer, PullCx, Source};
+use gx_view::chars;
+use gx_view::derive::{Buffer, PullCx, Source, ViewId};
+use gx_view::sba_cand::{counter, ty};
+
+use crate::exec::SEAT_LIMIT;
 
 use crate::control::{self, StepError};
 use crate::replace::{self, OwnRepl, Phase1, ReplError, Rows};
@@ -243,10 +247,11 @@ where
         let idx = gx_view::repl_index::pull(g, d, &pcx.prog, &mut pcx.work)
             .map_err(|e| ActError::Replace(e.into()))?;
         let kinds = idx.kinds();
-        let clear = p
-            .events
-            .iter()
-            .all(|e| e.event_kind().is_none_or(|k| kinds & k.mask() == 0));
+        // Damage always takes phase 1: its results are staged there (07 "Damage").
+        let clear = p.events.iter().all(|e| {
+            e.event_kind()
+                .is_none_or(|k| k != K::DamageDealt && kinds & k.mask() == 0)
+        });
         if clear {
             let run = Run {
                 payload: p.payload,
@@ -460,6 +465,80 @@ where
     }
     crate::trigger::after_write::<J, L, G>(g, d, log, pcx, rows, batch, &matches)
         .map_err(ActError::Trigger)
+}
+
+/// The most results one damage row stages (CR 120.3): marked damage and
+/// lost loyalty on a creature planeswalker, and lifelink's life gain.
+pub const MAX_RESULTS: usize = 3;
+
+/// Card-type bit of a battle (02-signature `types` bit 1).
+const BATTLE: u16 = 1 << 1;
+
+/// The results of final damage row `ev` (07 "Damage"), written to `out`;
+/// returns how many, 0 when nothing is dealt (CR 120.8; a recipient that is
+/// gone, 400.7, or not a battlefield creature, planeswalker or battle,
+/// 120.1a). To a seat: life loss (120.3a). To a planeswalker: loyalty
+/// counters removed (120.3c). To a creature: marked damage (120.3e). To a
+/// battle: marked damage stands in for 120.3h, which needs a defense counter
+/// id. A permanent with no card types (a faceless program) is marked, as
+/// before. Keyword results are not read yet: the signature's keyword bits
+/// are unassigned (02-signature), so infect (120.3b, 120.3d), wither
+/// (120.3d), deathtouch (702.2b) and lifelink (120.3f) give nothing.
+/// `chars` is the pre-batch view: the batch's damage is simultaneous.
+pub(crate) fn damage_results<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    ev: &Event,
+    out: &mut [Event; MAX_RESULTS],
+) -> Result<usize, ReplError>
+where
+    G::Derived: Buffer,
+{
+    let (src, to, n) = (ev.a, ev.b, ev.c());
+    if n == 0 {
+        return Ok(0);
+    }
+    if to < SEAT_LIMIT {
+        if to as usize >= g.regions().n {
+            return Ok(0);
+        }
+        if let Some(o) = out.get_mut(0) {
+            *o = Event::lose_life(ev.batch, to as u8, n, src);
+        }
+        return Ok(1);
+    }
+    let (bf, si) = {
+        let r = g.regions();
+        let bf = zone::battlefield(r.n);
+        (bf, gx_state::store::resolve(r.slots, ObjRef::from_u32(to)))
+    };
+    let Some(si) = si.map(|s| s as usize) else {
+        return Ok(0);
+    };
+    if g.regions().slots.get(si).is_none_or(|s| s.zone != bf) {
+        return Ok(0);
+    }
+    pcx.pull(&*g, d, ViewId::Chars)?;
+    let t = chars::get(&d.view(), si).map_or(0, |e| chars::types(&e));
+    let mut k = 0;
+    let mut put = |e: Event| {
+        if let Some(o) = out.get_mut(k) {
+            *o = e;
+            k += 1;
+        }
+    };
+    if t == 0 || t & (ty::CREATURE | BATTLE) != 0 {
+        put(Event::new(K::MarkDamage, ev.batch)
+            .with_a(to)
+            .with_b(src)
+            .with_c(n));
+    }
+    if t & ty::PLANESWALKER != 0 {
+        let c = u32::from(counter::LOYALTY) | n.min(0xFFFF) << 8;
+        put(Event::new(K::RemoveCounters, ev.batch).with_a(to).with_c(c));
+    }
+    Ok(k)
 }
 
 /// Phase 3: takes the batch id, then emits every row in order.

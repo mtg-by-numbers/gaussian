@@ -628,7 +628,7 @@ fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Share `i` of stack object `o`'s divided amount, 0 when unwritten.
-pub fn share_of<G: EmitStore>(g: &mut G, o: ObjRef, i: usize) -> u16 {
+pub fn share_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef, i: usize) -> u16 {
     let r = g.regions();
     let run = r
         .slots
@@ -640,6 +640,17 @@ pub fn share_of<G: EmitStore>(g: &mut G, o: ObjRef, i: usize) -> u16 {
         .and_then(|(first, _)| r.choices.get(first + w).copied())
         .unwrap_or(0);
     if hi { (word >> 16) as u16 } else { word as u16 }
+}
+
+/// The mode word of stack object `o` (CR 601.2b): bit m set for each
+/// chosen mode m, 0 when it has no choice run (the run's word 0, 05).
+pub fn mode_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> u32 {
+    let r = g.regions();
+    r.slots
+        .get(o.slot as usize)
+        .and_then(|s| stack_word::run(s.choice_at))
+        .and_then(|(first, _)| r.choices.get(first).copied())
+        .unwrap_or(0)
 }
 
 /// The choice-pool words of `spell`'s run: the mode word, then two shares

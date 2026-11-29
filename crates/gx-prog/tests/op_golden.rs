@@ -54,6 +54,7 @@ const GOLDEN: &str = "\
 0x34 CHOOSE_NUMBER
 0x35 CHOOSE_VALUE
 0x36 CHOOSE_RANDOM
+0x3A MODE
 0x40 MOVE
 0x41 PUT_ONTO_BATTLEFIELD
 0x42 DESTROY
@@ -116,6 +117,7 @@ const GOLDEN: &str = "\
 0x98 WIN_GAME
 0x99 DRAW_GAME
 0x9A RESTART
+0xA1 TARGET_SHARE
 ";
 
 #[test]
@@ -157,6 +159,6 @@ fn every_byte_is_an_op_free_or_reserved() {
         assert_eq!(*start, 0xC0 + 8 * i as u8);
         assert!(Opcode::from_u8(*start).is_none());
     }
-    assert_eq!(FREE, (0xA0, 0xBF));
+    assert_eq!(FREE, (0xA3, 0xBF));
     assert!((FREE.0..=0xFF).all(|v| Opcode::from_u8(v).is_none()));
 }

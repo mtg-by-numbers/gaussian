@@ -408,6 +408,35 @@ fn resolve_restarts_draw_two_after_each_choice() {
     assert_eq!(armed.disarm(), 0);
 }
 
+/// `DEAL_DAMAGE` restarts after a suspension (D4, 07 "Damage"; CR 120.4b,
+/// 615, 616.1): the target has two damage entries, "double it" and "prevent
+/// 1 of it", so each damage row meets a choice. Entry 0, doubling, is chosen
+/// first: 3 becomes 5 and 2 becomes 3. The op restarts at its pc as done (its
+/// one batch the `Replace` frame finished), so the second op runs once: 8
+/// marked, not 5 (the second lost) or more (the first repeated).
+#[test]
+fn resolve_restarts_deal_damage_after_each_choice() {
+    use gx_view::repl_index::stub;
+    let mut w = World::new(Book::new(
+        "DEAL_DAMAGE ctx.self, r0, #3\nDEAL_DAMAGE ctx.self, r0, #2\nRET",
+        &PERMANENT,
+    ));
+    let armed = gx_alloc::check::arm();
+    let target = put_card(&mut w, 300, stub::DOUBLE_PREVENT_ONE, 0);
+    let d = w.until_cast();
+    let t = decision(w.apply(&d, 1));
+    assert_eq!((t.kind, t.count), (DecisionKind::Choose, 1), "one target");
+    let p = decision(w.apply(&t, 0));
+    assert_eq!(w.stack_len(), 1);
+    let (_, choices) = resolve_all(&mut w, p);
+    assert_eq!(choices, 2, "one ordering choice per damage row (616.1)");
+    assert_eq!(
+        w.g.slots[target.slot as usize].damage, 8,
+        "(3x2-1) + (2x2-1)"
+    );
+    assert_eq!(armed.disarm(), 0);
+}
+
 /// Targets are freed however a spell leaves the stack (05; CR 608.2n,
 /// 701.6a, 400.7): cast with a target and counter it, then return the card
 /// and cast again, more times than the targets pool has entries (S/2). No

@@ -33,8 +33,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::{ChanceError, ChanceSource, MAX_SHUFFLE, Xoshiro256};
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
-use gx_view::chars;
-use gx_view::derive::{Buffer, PullCx, Source, ViewId};
+use gx_view::derive::{Buffer, PullCx, Source};
 
 /// Values below this in an `obj` operand are seats, not ObjRefs.
 pub const SEAT_LIMIT: u32 = 0x1_0000;
@@ -43,10 +42,6 @@ pub const SEAT_LIMIT: u32 = 0x1_0000;
 const LEFT_AT: usize = 4;
 /// Header byte of `flags` (13-seat-header.toml; bit 1 `game_over`).
 const FLAGS_AT: usize = 7;
-
-/// Card types that can be dealt damage (CR 120.1a; 02-signature `types`
-/// bits: battle 1, creature 3, planeswalker 11).
-const DAMAGEABLE: u16 = 1 << 1 | 1 << 3 | 1 << 11;
 
 /// Zone codes of a `zone` operand's low byte. Programs are seat-count free,
 /// so a zone operand names a zone kind, and ops resolve it to the moved
@@ -254,8 +249,8 @@ pub struct Exec<'w> {
     /// [`ExecError::Suspended`] it counts the suspended batch too, which the
     /// `Replace` frame finishes (D4, 04-frame-resolve `iter`; audit W4-7).
     pub iter: u16,
-    /// The op's word kept across a suspension (04-frame-resolve `aux`):
-    /// `DEAL_DAMAGE`'s measure before its result (CR 120.4).
+    /// The op's word kept across a suspension (04-frame-resolve `aux`); no
+    /// op needs one since `DEAL_DAMAGE` became one batch (07 "Damage").
     pub aux: u32,
     work: Work<'w>,
     staged: usize,
@@ -748,6 +743,10 @@ impl<'w> Exec<'w> {
                 };
                 self.set(a, n);
             }
+            Opcode::Mode | Opcode::TargetShare => {
+                let v = self.choice_word(g, ins.op, Self::imm(b) as usize);
+                self.set(a, v);
+            }
             Opcode::GetTally => {
                 let s = Self::seat(g, get!(b), pc, op)? as usize;
                 let id = Self::imm(c) as usize;
@@ -1045,7 +1044,7 @@ impl<'w> Exec<'w> {
                 if n == 0 {
                     return Ok(None); // CR 120.8: 0 damage is not dealt
                 }
-                self.deal_damage::<J, L, G>(g, d, log, [src, to, n], pc)?;
+                self.deal_damage(g, [src, to, n], pc)?;
             }
             Opcode::RemoveDamage => {
                 let o = get!(a);
@@ -1099,8 +1098,8 @@ impl<'w> Exec<'w> {
 
     /// Restarts the op at `pc` after a suspension, past the `self.iter`
     /// batches it already emitted (D4, audit W4-7, REVIEW-main F3; `DRAW`
-    /// restarts through `step`, which continues its draws): `DEAL_DAMAGE` writes the `DamageDealt` its
-    /// finished result implies, a shuffle-in shuffles, a zone op leaves the
+    /// restarts through `step`, which continues its draws): a shuffle-in
+    /// shuffles, a zone op leaves the
     /// new object in its register (the `Replace` frame's result, 400.7), and
     /// every other op, a single batch, is done.
     fn restart<G: EmitStore + ?Sized, C: ChanceSource>(
@@ -1113,15 +1112,6 @@ impl<'w> Exec<'w> {
     ) -> Result<Option<u32>, ExecError> {
         let [a, b, _] = ins.args;
         match ins.op {
-            Opcode::DealDamage if self.iter == 1 => {
-                let (Some(src), Some(to)) = (
-                    self.val(routine, a, pc, ins.op)?,
-                    self.val(routine, b, pc, ins.op)?,
-                ) else {
-                    return Ok(None);
-                };
-                self.dealt(g, src, to, pc)?;
-            }
             Opcode::Move
             | Opcode::Destroy
             | Opcode::Sacrifice
@@ -1213,111 +1203,46 @@ impl<'w> Exec<'w> {
         Ok(())
     }
 
-    /// Whether slot `si` can be dealt damage: a battlefield creature,
-    /// planeswalker or battle (CR 120.1a, 120.3). A permanent with no card
-    /// types at all (a program with no faces, as the scenario engine has
-    /// today) counts as one, until card faces reach every caller.
-    fn damageable<G: EmitStore + Source>(
+    /// `DEAL_DAMAGE` of `n` (after CR 120.8) from `src` to `to`: one
+    /// `DamageDealt` row (CR 120.4), staged in the op's batch or the open
+    /// one (CR 120.9: damage dealt at once is one batch). `act` prevents or
+    /// replaces it, drops it where it cannot be dealt (CR 120.1a, 400.7), and
+    /// stages its results after it (CR 120.3; 07 "Damage"), so the row that
+    /// is emitted reports what was really dealt. A stale object is nothing.
+    fn deal_damage<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
-        d: &mut G::Derived,
-        si: usize,
-        pc: u16,
-    ) -> Result<bool, ExecError>
-    where
-        G::Derived: Buffer,
-    {
-        let n = g.regions().n;
-        let on_bf = g
-            .regions()
-            .slots
-            .get(si)
-            .is_some_and(|s| s.zone == zone::battlefield(n));
-        if !on_bf {
-            return Ok(false);
-        }
-        let derive = |e| ExecError::Act {
-            pc,
-            err: crate::act::ActError::Replace(crate::replace::ReplError::Derive(e)),
-        };
-        self.work
-            .derive
-            .pull(&*g, d, ViewId::Chars)
-            .map_err(derive)?;
-        let t = chars::get(&d.view(), si).map_or(0, |e| chars::types(&e));
-        Ok(t == 0 || t & DAMAGEABLE != 0)
-    }
-
-    /// What a damage result changed: the seat's life lost, or the damage
-    /// marked on the slot (0 once its object has gone, CR 400.7).
-    fn damage_measure<G: EmitStore + ?Sized>(g: &mut G, to: u32) -> i64 {
-        let r = g.regions();
-        if to < SEAT_LIMIT {
-            return r.seats.get(to as usize).map_or(0, |s| -i64::from(s.life));
-        }
-        match store::resolve(r.slots, ObjRef::from_u32(to)) {
-            Some(si) => r.slots.get(si as usize).map_or(0, |s| i64::from(s.damage)),
-            None => 0,
-        }
-    }
-
-    /// `DEAL_DAMAGE` of `n` (after CR 120.8) from `src` to `to`: the result
-    /// (a life loss, CR 120.3a, or marked damage, 120.3e) as its own batch,
-    /// then `DamageDealt` (CR 120.4) of what the result really changed, so
-    /// prevented or reduced damage (CR 615.6, 120.4b) leaves no unreduced
-    /// row behind. The result must be seen folded, so not in an open batch.
-    fn deal_damage<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
-        &mut self,
-        g: &mut G,
-        d: &mut G::Derived,
-        log: &mut L,
         [src, to, n]: [u32; 3],
         pc: u16,
-    ) -> Result<(), ExecError>
-    where
-        G::Derived: Buffer,
-    {
-        let op = Opcode::DealDamage;
-        let row = if to < SEAT_LIMIT {
-            let s = Self::seat(g, to, pc, op)?;
-            Event::lose_life(0, s, n, src)
-        } else {
-            match live(g, to) {
-                Some(si) if self.damageable(g, d, si, pc)? => Event::new(K::MarkDamage, 0)
-                    .with_a(to)
-                    .with_b(src)
-                    .with_c(n),
-                _ => return Ok(()),
-            }
-        };
-        self.need_flush(pc)?;
-        let before = Self::damage_measure(g, to);
-        // Kept across a suspension of the result batch (04-frame-resolve `aux`).
-        self.aux = before.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32 as u32;
-        self.stage(row, pc)?;
-        self.flush::<J, L, G>(g, d, log, pc)?;
-        self.dealt(g, src, to, pc)
+    ) -> Result<(), ExecError> {
+        if to < SEAT_LIMIT {
+            Self::seat(g, to, pc, Opcode::DealDamage)?;
+        } else if live(g, to).is_none() {
+            return Ok(());
+        }
+        self.stage(damage(src, to, n, false), pc)
     }
 
-    /// `DamageDealt` (CR 120.4) of what the result changed since the
-    /// measure kept in `aux`.
-    fn dealt<G: EmitStore + ?Sized>(
-        &mut self,
-        g: &mut G,
-        src: u32,
-        to: u32,
-        pc: u16,
-    ) -> Result<(), ExecError> {
-        let dealt = Self::damage_measure(g, to) - i64::from(self.aux as i32);
-        if dealt > 0 {
-            // A seat recipient is its index (CR 120.9, 903.10a read it).
-            let ev = Event::new(K::DamageDealt, 0)
-                .with_a(src)
-                .with_b(to)
-                .with_c(dealt.min(0xFF_FFFF) as u32);
-            self.stage(ev, pc)?;
+    /// `MODE` (CR 601.2b: the mode word, a bit per chosen mode) or
+    /// `TARGET_SHARE` of target `i` (601.2d) of the resolving object,
+    /// `ctx.self`; 0 for a stale object or one with no choice run (02 "Op
+    /// catalogue").
+    fn choice_word<G: EmitStore + ?Sized>(&self, g: &mut G, op: Opcode, i: usize) -> u32 {
+        let me = self
+            .ctx
+            .slots
+            .get(Ctx::Source as usize)
+            .copied()
+            .unwrap_or(0);
+        if me < SEAT_LIMIT || live(g, me).is_none() {
+            return 0;
         }
-        Ok(())
+        let o = ObjRef::from_u32(me);
+        if op == Opcode::Mode {
+            crate::control::cast::mode_of(g, o)
+        } else {
+            u32::from(crate::control::cast::share_of(g, o, i))
+        }
     }
 
     /// `LOSE_GAME` (CR 104.3, 800.4a): the seat leaves; when one seat or
@@ -1346,6 +1271,20 @@ impl<'w> Exec<'w> {
         }
         Ok(())
     }
+}
+
+/// A `DamageDealt` row (03 catalogue, kind 25): `n` damage from `src` to
+/// `to` (a seat below [`SEAT_LIMIT`], else an ObjRef), `combat` for combat
+/// damage (CR 510.2, 903.10a). Combat damage proposes one batch of these,
+/// one per source and recipient, through [`crate::act::act`] (07 "Damage");
+/// `c` keeps 24 bits, so callers clamp `n`.
+pub const fn damage(src: u32, to: u32, n: u32, combat: bool) -> Event {
+    let n = if n > 0xFF_FFFF { 0xFF_FFFF } else { n };
+    Event::new(K::DamageDealt, 0)
+        .with_a(src)
+        .with_b(to)
+        .with_c(n)
+        .with_flags(combat as u8)
 }
 
 /// An amount operand (damage, life, a count): read as i32, and a negative

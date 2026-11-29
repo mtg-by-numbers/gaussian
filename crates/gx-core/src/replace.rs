@@ -687,7 +687,7 @@ where
             continue;
         }
         if repl_index::is_empty(&cand) {
-            cursor += 1;
+            cursor = advance(g, d, pcx, rows, cursor)?;
             continue;
         }
         let (sub, cant) = narrow(&idx, &cand);
@@ -705,6 +705,37 @@ where
         });
     }
     Ok(Phase1::Done)
+}
+
+/// The cursor past final row `cursor`. A final `DamageDealt` row first
+/// stages its results right after it, with empty applied sets, so they are
+/// probed next; one that deals nothing is dropped (07 "Damage", CR 120.3,
+/// 120.8). The cursor passes a row once, so no result is staged twice.
+fn advance<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows,
+    cursor: usize,
+) -> Result<usize, ReplError>
+where
+    G::Derived: Buffer,
+{
+    let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
+    if ev.event_kind() != Some(K::DamageDealt) {
+        return Ok(cursor + 1);
+    }
+    let mut out = [Event::ZERO; crate::act::MAX_RESULTS];
+    let n = crate::act::damage_results(g, d, pcx, &ev, &mut out)?;
+    if n == 0 {
+        rows.remove(cursor);
+        return Ok(cursor);
+    }
+    for (j, r) in out.iter().take(n).enumerate() {
+        rows.insert_child(cursor + j, *r)?;
+        rows.set_applied(cursor + j + 1, EMPTY)?;
+    }
+    Ok(cursor + 1)
 }
 
 /// Whether `idx` follows 07's pinned entry numbering ("Entry numbering"):
