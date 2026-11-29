@@ -722,13 +722,7 @@ fn commander_game_keeps_the_autopay_option() {
 /// departed seat is asked nothing more, its commander (an object it owns)
 /// ceases to exist rather than going to the command zone, no `ZoneMove` to
 /// the command zone is logged, and the game goes on with the seats left.
-///
-/// Defect: the step after the departure fails with `Emit(Stale(..))`: the
-/// `Sba` frame still holds the commander's `ObjRef`, which ceased to exist
-/// with the leaver's objects, and the withdrawn offer re-reads it. Minimal
-/// reproduction: this test with the `#[ignore]` removed.
 #[test]
-#[ignore = "defect: step after a seat concedes at its commander offer fails with Emit(Stale)"]
 fn a_seat_that_concedes_at_its_commander_offer_is_asked_nothing() {
     let (mut w, _) = W::new(8);
     let c = w.commander(1, zone::battlefield(n4::N), 0);

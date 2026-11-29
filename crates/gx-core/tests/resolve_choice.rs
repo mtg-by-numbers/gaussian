@@ -250,11 +250,6 @@ fn resolve_all(w: &mut World, p: Decision) -> (Decision, u32) {
 /// the choice, and the Aura is attached when the move finishes, not left on
 /// the battlefield unattached for the next state-based check to put into
 /// the graveyard (704.5m).
-///
-/// Defect at this base: the resolve frame sets `LEAVING` on the suspended
-/// move and, on re-entry, only pops, so the Aura enters with nothing
-/// attached. The fix (fx5-resolve F5: the `Attach` joins the entry batch) is
-/// not on this base.
 #[test]
 fn an_aura_whose_entry_waits_on_a_choice_enters_attached() {
     use gx_view::repl_index::stub;
@@ -285,13 +280,10 @@ fn an_aura_whose_entry_waits_on_a_choice_enters_attached() {
 /// choice. After the choice the token exists once, and the creation left it
 /// in the destination register: the next op (`TAP r0`) reaches it.
 ///
-/// Defect at this base: a creation suspended in a `Replace` frame is not
-/// restarted as done, so the register `a` is not set to the new token. The fix (fx5-resolve F7:
-/// `exec::restart` handles `CreateToken`, creations search past the staged
-/// ones) is not on this base. (Measured: one token is made, not two, but
-/// `TAP r0` finds nothing: the register is lost.)
+/// Defect: token creation suspended on a choice loses its register (brief
+/// fx9-token-suspend). One token is made, but `TAP r0` finds nothing.
 #[test]
-#[ignore = "defect: a token creation suspended on a replacement choice is not restarted as done"]
+#[ignore = "defect: token creation suspended on a choice loses its register: brief fx9-token-suspend"]
 fn a_token_creation_that_waits_on_a_choice_makes_one_token() {
     use gx_state::zone::status;
     use gx_view::repl_index::stub;
@@ -306,15 +298,18 @@ fn a_token_creation_that_waits_on_a_choice_makes_one_token() {
     let p = decision(w.apply(&d, 1));
     let (_, choices) = resolve_all(&mut w, p);
     assert!(choices >= 1, "the creation waited on a choice");
-    let tokens: Vec<u16> =
-        w.g.zone_slots(zone::battlefield(4))
-            .iter()
-            .copied()
-            .filter(|&s| w.g.slots[s as usize].status & status::TOKEN != 0)
-            .collect();
-    assert_eq!(tokens.len(), 1, "one token, made once: {tokens:?}");
+    let (mut n, mut first) = (0u32, 0u16);
+    for &s in w.g.zone_slots(zone::battlefield(4)) {
+        if w.g.slots[s as usize].status & status::TOKEN != 0 {
+            if n == 0 {
+                first = s;
+            }
+            n += 1;
+        }
+    }
+    assert_eq!(n, 1, "one token, made once");
     assert_ne!(
-        w.g.slots[tokens[0] as usize].status & status::TAPPED,
+        w.g.slots[first as usize].status & status::TAPPED,
         0,
         "the register held the new token"
     );

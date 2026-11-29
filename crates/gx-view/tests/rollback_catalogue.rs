@@ -493,10 +493,6 @@ fn check_kind(
     }
 }
 
-/// Kinds whose rollback leaves a view different from a rebuild: each one
-/// has its own `#[ignore]`d test below that states the reproduction.
-const DEFECTS: &[K] = &[K::GameSetup];
-
 fn outcomes(k: K, w: &mut Scratch, full: &mut Dv) -> Vec<Seen> {
     let mut out = Vec::new();
     for b in [board(), loaded()] {
@@ -511,7 +507,7 @@ fn every_folded_kind_rolls_back_to_a_rebuild() {
     let mut full = Box::new(Dv::ZERO);
     let mut bad: Vec<(K, Seen)> = Vec::new();
     for k in K::ALL {
-        if FOLDED & k.mask() == 0 || DEFECTS.contains(&k) {
+        if FOLDED & k.mask() == 0 {
             continue;
         }
         let seen = outcomes(k, &mut w, &mut full);
@@ -526,15 +522,8 @@ fn every_folded_kind_rolls_back_to_a_rebuild() {
     assert!(bad.is_empty(), "rollback differs from a rebuild: {bad:?}");
 }
 
-/// Defect: `GameSetup` (CR 103.1) writes header fields (seat count, format)
-/// the `sba_cand` entries depend on, yet the pull after its rollback keeps
-/// the entries the event's own pull computed (cause not narrowed further:
-/// the seat count is the likely input). Reproduction: the board
-/// (four seats, `sba_cand` entry 1844 = 15), pull, open a mark, `GameSetup`
-/// with one seat, pull, roll back, pull: the entry stays 1, a rebuild from
-/// zero gives 15. The store itself is byte-equal after the rollback.
+/// CR 103.1: a `GameSetup` rolled back leaves every view equal to a rebuild.
 #[test]
-#[ignore = "defect: a GameSetup rolled back leaves an sba_cand entry stale against a rebuild"]
 fn game_setup_rolls_back_to_a_rebuild() {
     let mut w = Box::new(Scratch::ZERO);
     let mut full = Box::new(Dv::ZERO);
