@@ -409,7 +409,7 @@ impl<'a> PullCx<'a> {
 mod layouts;
 mod quiet;
 pub use quiet::{CE_RECORDS, CE_SEEN, REPL_SEEN, TRIG_SEEN};
-pub(crate) use quiet::{any_dirty, any_owed, seen_sum};
+pub(crate) use quiet::{any_dirty, any_owed, owed_within, seen_sum};
 
 // ---------------------------------------------------------------- stamps
 
@@ -450,6 +450,13 @@ pub(crate) fn set_view_generation(dr: &mut DerivedRegions<'_>, v: usize, g: u32)
     {
         b.copy_from_slice(&g.to_le_bytes());
     }
+}
+
+/// Whether a pull of `v` would do nothing by the fresh mask alone: one word
+/// load and a test (the first test of [`pull`]).
+pub fn fresh_by_mask<D: Buffer + ?Sized>(d: &D, v: ViewId) -> bool {
+    let need = closure(v);
+    need & !BUILT == 0 && d.fresh_mask() & u32::from(need) == u32::from(need)
 }
 
 /// Whether `v` itself is fresh: built in this epoch and no input or direct

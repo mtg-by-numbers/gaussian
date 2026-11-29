@@ -358,7 +358,7 @@ impl<B: MarkOps> Regions<'_, B> {
             self.save_seat(s, seat_at::LANDS_PLAYED, 1, ev.batch)?;
         }
         // CR 603.2h: a once-each-turn row off the stack is spent (08 "Lifetimes", F24).
-        self.marks_sweep_save(Some(super::triggers::Sweep::Spent), ev.batch)?;
+        let swept = self.marks_sweep_save(Some(super::triggers::Sweep::Spent), ev.batch)?;
         // This-turn tallies and the seats attacked this turn start again
         // (REVIEW-main-c078104 F19).
         let fresh = self.this_turn_save(ev.batch)?;
@@ -371,7 +371,7 @@ impl<B: MarkOps> Regions<'_, B> {
         p.inserted = [0; 16];
         *self.turn_plan = p;
         self.clear_sick(s);
-        self.marks_sweep_put(Some(super::triggers::Sweep::Spent));
+        self.marks_sweep_put(swept);
         self.this_turn_put(fresh);
         if let Some(x) = self.seats.get_mut(s) {
             x.lands_played = 0;

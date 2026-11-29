@@ -383,14 +383,22 @@ impl Event {
         WRITES[(self.kind & 0x7f) as usize]
     }
 
-    /// The facets this row can write: [`Self::write_set`] less the
-    /// conditional facets its operands rule out. `StepBegin` writes `COMBAT`
-    /// only at the beginning of combat step (CR 507.1), so any other step's
-    /// row does not reach a view keyed on it (`act`'s no-listener test).
+    /// The facets this row can write that a listener, a source or a
+    /// combatant reads: [`Self::write_set`] less the facets its operands rule
+    /// out. `StepBegin` writes `COMBAT` only at the beginning of combat step
+    /// (CR 507.1), so any other step's row does not reach a view keyed on
+    /// it. `PushSpell` moves a card from outside the battlefield onto the
+    /// stack (CR 601.2a): the one slot it writes is no battlefield source,
+    /// listener or combatant before or after, and the stack facets it sets
+    /// are read of that slot's own `chars` only, so no facet is left (the
+    /// commander's 903.9b entry, which the move can add, hears no cast).
+    /// `act`'s no-listener and combat tests read it.
     pub const fn may_write(&self) -> facet::FacetSet {
         let w = self.write_set();
         if self.kind == EventKind::StepBegin as u8 && self.c() != emit::combat_begin_step() {
             w & !facet::COMBAT
+        } else if self.kind == EventKind::PushSpell as u8 {
+            0
         } else {
             w
         }

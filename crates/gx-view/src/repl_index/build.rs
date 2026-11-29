@@ -136,3 +136,37 @@ fn quiet(r: &Refresh<'_, '_, '_>, lay: Layout) -> bool {
         u16_at(buf, lay.by_object() + 2 * si) != NIL || lists(f, ch, si)
     })
 }
+
+/// The kinds a read of the index could show without a refresh (a superset;
+/// 03 "No listener"), or `None` when only a refresh can tell: the index was
+/// built, no shield row moved since, and no slot the dirty summary or the
+/// owed set names is now a source (a commander outside the command zone, or
+/// a battlefield card with a replacement definition; the `chars` tests only
+/// remove sources, so they are skipped). The last build's kind mask then
+/// holds every entry a refresh would write. Costs a walk over the dirty
+/// summary, nothing on a fresh index, and pulls nothing.
+pub fn may_hear<G, D>(g: &G, d: &mut D) -> Option<u128>
+where
+    G: derive::Source + ?Sized,
+    D: derive::Buffer + ?Sized,
+{
+    let kinds = super::read(&*d).ok()?.kinds();
+    if derive::fresh_by_mask(&*d, super::ID) {
+        return Some(kinds);
+    }
+    let dr = d.parts().dr;
+    if dr.view_generation(super::ID as usize) == 0
+        || dr.view_generation(derive::REPL_SEEN) != derive::seen_sum(&dr, SEEN_FACETS)
+    {
+        return None;
+    }
+    let mut facts = None;
+    let new = derive::owed_within(&dr, SLOT_INPUTS, OWED, |si| {
+        let f = facts.get_or_insert_with(|| g.facts());
+        let bf = zone::battlefield(f.n);
+        f.slots.get(si).is_some_and(|s| {
+            commander_here(s, f.n) || s.zone == bf && !stub::defs(s.card).is_empty()
+        })
+    });
+    (new == Some(false)).then_some(kinds)
+}

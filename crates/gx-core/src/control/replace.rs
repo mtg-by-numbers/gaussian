@@ -130,6 +130,9 @@ const NO_ORDER: u32 = 0x00ff_ffff;
 /// runs, [`MAX_PAY`] payload words.
 const MAX_BODY: usize = replace_size(gx_state::store::n8::S, MAX_ROWS, MAX_RUNS, MAX_PAY);
 
+/// The small tier of [`suspend`]'s staging buffers, in bytes.
+const SMALL_BODY: usize = 1024;
+
 fn put(body: &mut [u8], at: usize, bytes: &[u8]) {
     if let Some(x) = body.get_mut(at..at + bytes.len()) {
         x.copy_from_slice(bytes);
@@ -243,12 +246,36 @@ pub fn suspend<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     open: &Open,
     payload: &[u16],
 ) -> Result<u16, StepError> {
+    // The staging buffers are zeroed on entry, so a frame that fits the
+    // small tier (the frames of every bench and of play at this size) pays
+    // for it, not for the widest frame there can be (W6-8).
+    let s = g.regions().slots.len();
+    let mut runs = [(0u16, 0u16); MAX_RUNS];
+    let m = runs_of(rows, open.cursor, &mut runs)?;
+    let at = (&runs, m);
+    if replace_size(s, rows.n, m, payload.len().min(MAX_PAY)) <= SMALL_BODY {
+        suspend_in::<SMALL_BODY, { SMALL_BODY / 2 }, J, L, G>(g, d, log, rows, open, payload, at)
+    } else {
+        suspend_in::<MAX_BODY, { MAX_BODY.div_ceil(2) }, J, L, G>(
+            g, d, log, rows, open, payload, at,
+        )
+    }
+}
+
+/// [`suspend`] with a body of at most `B` bytes and `W` staging words.
+fn suspend_in<const B: usize, const W: usize, J: Journal, L: FullLog + ?Sized, G: EmitStore>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    rows: &Rows,
+    open: &Open,
+    payload: &[u16],
+    (runs, m): (&[(u16, u16); MAX_RUNS], usize),
+) -> Result<u16, StepError> {
     let s = g.regions().slots.len();
     let o = Off::at(s);
     let k = rows.n;
-    let mut runs = [(0u16, 0u16); MAX_RUNS];
-    let m = runs_of(rows, open.cursor, &mut runs)?;
-    let mut body = [0u8; MAX_BODY];
+    let mut body = [0u8; B];
     let p = put_rows(g, &mut body, rows, payload, (o.rows() - 8, o.run(k, m) - 8))?;
     let size = replace_size(s, k, m, p);
     let mut set = [0u8; repl_index::SET_BYTES];
@@ -270,9 +297,9 @@ pub fn suspend<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     put(&mut body, o.pay() - 8, &(p as u16).to_le_bytes());
     put_runs(&mut body, &o, rows, runs.get(..m).unwrap_or(&[]));
     let Some(b) = body.get(..size - 8) else {
-        return Err(stall(size, MAX_BODY));
+        return Err(stall(size, B));
     };
-    let mut words = [0u16; MAX_BODY.div_ceil(2)];
+    let mut words = [0u16; W];
     let p = super::Push {
         kind: FrameKind::Replace,
         size,

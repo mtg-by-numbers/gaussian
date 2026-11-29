@@ -204,9 +204,9 @@ impl<B: MarkOps> Regions<'_, B> {
         // CR 400.7: the trigger records naming the departing object are
         // freed with it (08 "Lifetimes", F24).
         let stale = (!create).then_some(super::triggers::Sweep::Stale(ev.a));
-        self.marks_sweep_save(stale, ev.batch)?;
+        let swept = self.marks_sweep_save(stale, ev.batch)?;
         let r = self.parts().zone_move(si as u16, from, to, pos, cause)?;
-        self.marks_sweep_put(stale);
+        self.marks_sweep_put(swept);
         self.links_put(links);
         if let Some(s) = played {
             self.seats[s].lands_played = self.seats[s].lands_played.saturating_add(1);
