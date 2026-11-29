@@ -126,6 +126,9 @@ An action is an index into the decision's legal list, in strictly ascending
 action-code order. The seat stays rules-ignorant, and an illegal action cannot be
 expressed.
 
+<details>
+<summary>Full numbers: decisions and the legal list, 10 rows</summary>
+
 | Class | Code | Posed by | CR |
 |---|---:|---|---|
 | `PASS` | 0x00 | `Priority` | 117.3d |
@@ -138,6 +141,8 @@ expressed.
 | `ORDER` | 0x60 | `TriggerOrder` | 603.3b |
 | `ATTACK`, `BLOCK` | 0x70, 0x80 | the declaration frames | 508.1, 509.1 |
 | `DONE` | 0xF0 | the declaration frames | 508.1, 509.1 |
+
+</details>
 
 Combat declares one creature per action (D16); a client's whole-board form is one
 `apply_run`. Shortcuts (CR 732) are a seat-proposed run of indexes the engine
@@ -161,6 +166,9 @@ sequenceDiagram
   Ctl->>St: resume Cast at pc
 ```
 
+<details>
+<summary>Full numbers: why a resumable decision needs no heap, 6 rows</summary>
+
 | What must survive a decision | Where it lives |
 |---|---|
 | which procedure, and where in it | frame kind and pc |
@@ -169,6 +177,8 @@ sequenceDiagram
 | an SBA action list waiting on the legend rule | the `Sba` frame's bitsets |
 | the open undo mark | the store's mark buffer |
 | the legal list | nowhere: `Scratch` is rebuilt, the tag detects a miss |
+
+</details>
 
 Nothing in `Scratch` survives a decision (D2). Everything that must is store
 bytes, so the control stack's capacity is fixed at build: 6 bytes per slot, about

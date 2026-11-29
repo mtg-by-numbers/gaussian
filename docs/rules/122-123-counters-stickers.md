@@ -88,6 +88,9 @@ None of the three cites CR 123; all three treat stickers as absent.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 7 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | A creature with two +1/+1 and three -1/-1 counters ends with one -1/-1 | 122.3 |
@@ -97,6 +100,8 @@ None of the three cites CR 123; all three treat stickers as absent.
 | A creature with +1/+1 counters bounced and recast has none | 122.2 |
 | Creature enters with counters: "whenever counters are put on" triggers | 122.6a |
 | Move a counter from a creature that dies in response: nothing moves | 122.5 |
+
+</details>
 
 ## Glossary additions
 

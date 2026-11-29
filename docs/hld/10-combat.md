@@ -14,6 +14,9 @@ Damage leaves the frame as one event batch per damage step ([CR
 
 ## Rules designed here
 
+<details>
+<summary>Full numbers: rules designed here, 7 rows</summary>
+
 | CR | What this doc designs | Rules doc |
 |---|---|---|
 | 506.1 to 506.8g | combat phase steps, who attacks whom, removal from combat, "alone", "had to attack", combat timing permissions | [506-combat-phase.md](../rules/506-combat-phase.md) |
@@ -23,6 +26,8 @@ Damage leaves the frame as one event batch per damage step ([CR
 | 510.1 to 511.3 | damage assignment, first and double strike, end of combat | [510-511-combat-damage.md](../rules/510-511-combat-damage.md) |
 | 702.2, 702.4, 702.7, 702.19, 702.22 | deathtouch lethal, the two damage steps, trample, banding | [702-a-combat-damage.md](../rules/702-a-combat-damage.md) |
 | 702.3, 702.9, 702.13, 702.14, 702.17, 702.28, 702.31, 702.36 | evasion and declaration restrictions as checks | [702-a-evasion.md](../rules/702-a-evasion.md) |
+
+</details>
 
 ## HLD
 
@@ -103,6 +108,9 @@ regular step (510.4).
 
 ### Decisions
 
+<details>
+<summary>Full numbers: decisions, 7 rows</summary>
+
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
 | Declaration shape | One `Choose` per candidate creature, slot order, with a *finish* option; one `DeclareAttacker` or `DeclareBlocker` event per action, into the combatant table | One decision listing every declaration; one pair list validated at submit (gorge, Forge, XMage) | Declarations are exponential in creatures. Validate-at-submit lets a seat build an illegal declaration (CR 508.1, 509.1 then reverse it per CR 734); offering only extendable options makes every action legal, which search and scenarios need. [D16](00-decisions.md). |
@@ -112,6 +120,8 @@ regular step (510.4).
 | First strike participants | an `fs_snap` bit in each combatant row, set as the first damage step begins | Re-read keywords at each step (wrong for 702.7c), "dealt first-strike damage" list (Forge) | CR 510.4 names the state as the first step began, plus current double strike; a row bit scales with the table at any seat count. |
 | Damage assignment shape | Sequential `Choose` of an amount per recipient, bounded by legal remainders | One decision per division (C(P+k-1, k-1) actions) | Each decision has at most P+1 actions; trample's lethal-first rule (702.19b) is a bound on the remainder, so 510.1e cannot fail. |
 | Batch | Every assignment of one damage step goes into one event batch of `DamageDealt` events | One batch per creature | CR 510.2 simultaneity; 120.9 and 120.10 read the batch. |
+
+</details>
 
 ## LLD
 
@@ -160,6 +170,9 @@ never forked ([D2](00-decisions.md)).
 **Checks.** `gx-compile::keyword` and `gx-compile::routine` turn every combat
 restriction, requirement and cost into a check record of one of these kinds.
 
+<details>
+<summary>Full numbers: algorithms, 10 rows</summary>
+
 | Kind | Scope | Example rules | Solver model |
 |---|---|---|---|
 | `AttackForbid(subject, target filter)` | pair | defender (702.3), "can't attack you" | edge removed |
@@ -172,6 +185,8 @@ restriction, requirement and cost into a check record of one of these kinds.
 | `CountBound(side, max)` | declaration | "no more than two creatures can attack" | sink capacity |
 | `Alone(subject, mode)` | declaration | "can't attack alone", "can attack only alone" (506.5) | case split, at most three cases |
 | `AttackCost`, `BlockCost` | pair | propaganda-style taxes (508.1g-j, 509.1d-f) | legal edge; no reward until the seat chooses to pay it, then a free edge with its reward |
+
+</details>
 
 A check kind outside this table makes `gx-compile` refuse the card by name.
 These are the kinds behind the named checks of the keyword expansion
@@ -307,6 +322,9 @@ reward is the requirement units obeyed by blocking that member.
 
 ### Read-sets and write-sets
 
+<details>
+<summary>Full numbers: read-sets and write-sets, 9 rows</summary>
+
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
 | `DeclareAttackers` candidate scan | `ZONE`, `CONTROLLER`, `TAPPED`, `CHARS_TYPES`, `CHARS_ABILITIES` (haste), the summoning-sick status bit (CR 302.6) | none |
@@ -318,6 +336,8 @@ reward is the requirement units obeyed by blocking that member.
 | combat check in `act` | `COMBAT`, `CHARS_TYPES` | `COMBAT` (through `RemoveFromCombat`) |
 | `CombatDamage` frame | `COMBAT`, `CHARS_PT`, `CHARS_ABILITIES`, `DAMAGE` | `CONTROL` (its registers), `COMBAT` (`fs_snap`), then the damage events' write-sets |
 | end of combat (511.3) | | `COMBAT` (through `RemoveFromCombat`) |
+
+</details>
 
 `COMBAT` is a new facet (see *Glossary additions*): the combat header, the
 combatant rows, the block pairs, and each slot's attacking and blocking status
@@ -379,6 +399,9 @@ arcs; a larger pair set uses the same arrays in passes over attacker blocks).
 
 ### Failure modes
 
+<details>
+<summary>Full numbers: failure modes, 10 rows</summary>
+
 | Case | CR | Handling |
 |---|---|---|
 | Attacked planeswalker leaves | 506.4c, 510.1b | target set to none; creature stays attacking, can be blocked, deals no damage if unblocked |
@@ -391,6 +414,8 @@ arcs; a larger pair set uses the same arrays in passes over attacker blocks).
 | Attack cost cannot be paid after finishing | 508.1h, 734 | rollback to the frame's undo mark |
 | No attackers at all | 508.8 | Step frame skips declare blockers and combat damage |
 | Combatant table full | none | capacity stall, counted |
+
+</details>
 
 ## How the reference engines do it
 
@@ -464,6 +489,9 @@ partial).
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 15 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Two lure attackers, one blocker able to block both: declaring it on either is legal, declaring nothing is not | 509.1c |
@@ -482,7 +510,12 @@ partial).
 | Creature put onto the battlefield attacking in the combat damage step: unblocked, deals no damage that step | 506.3d, 508.4d |
 | Ten attackers, ten blockers, no requirements: zero solver runs | cost |
 
+</details>
+
 ## Epics and stories
+
+<details>
+<summary>Full numbers: epics and stories, 8 rows</summary>
 
 | Item | Kind | Label | Done when |
 |---|---|---|---|
@@ -494,6 +527,8 @@ partial).
 | Declare-blockers frame, APNAP over defending players | story | area/combat | multiplayer scenarios pass |
 | CombatDamage frame, `fs_snap` bits, assignment choices | story | area/combat | 510 and 702.19 scenarios pass |
 | Instruction counts for a 10 against 10 combat | story | area/speed | measured and recorded in `gx-bench` |
+
+</details>
 
 ## Open questions
 

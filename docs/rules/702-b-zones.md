@@ -55,6 +55,9 @@ allocation.
 
 ## Keywords
 
+<details>
+<summary>Full numbers: keywords, 14 rows</summary>
+
 | Keyword | Expands to (`gx-compile::keyword`) | Core topic | Forge `Keyword` | XMage class |
 |---|---|---|---|---|
 | Cipher (702.99) | spell ability tail: exile the card and encode it (a linked-ability record to the creature); a triggered ability of the encoded creature on combat damage to a player: cast a copy | [05 casting](../hld/05-cast-resolve.md), [08 triggers](../hld/08-triggers.md), [11 copies and faces](../hld/11-copy-faces.md) | [`CIPHER`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L38) | none by name |
@@ -71,6 +74,8 @@ allocation.
 | Warp (702.185) | cast option: alternative cost `alt=Warp` from the hand; delayed trigger exiles it at the next end step and grants a later-turn cast permission from exile | [05 casting](../hld/05-cast-resolve.md), [08 triggers](../hld/08-triggers.md) | [`WARP`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L208) | [`WarpAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/WarpAbility.java) |
 | Mayhem (702.187) | cast option: zone permission graveyard if the card was discarded this turn (`HISTORY`), with an alternative cost or none; a play permission when it has no cost | [05 casting](../hld/05-cast-resolve.md) | [`MAYHEM`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L122) | [`MayhemAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/MayhemAbility.java) |
 | Paradigm (702.192) | spell ability tail: on the first resolution of its name, exile it; delayed trigger each of your first main phases: cast a copy without paying | [05 casting](../hld/05-cast-resolve.md), [08 triggers](../hld/08-triggers.md), [11 copies and faces](../hld/11-copy-faces.md) | [`PARADIGM`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L141) | [`ParadigmAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ParadigmAbility.java) |
+
+</details>
 
 ## Rule map
 
@@ -146,6 +151,9 @@ string-keyed game state values for the turn.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 9 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Foretell then try to cast the same turn: not offered; next turn: offered for the foretell cost | 702.143a |
@@ -157,6 +165,8 @@ string-keyed game state values for the turn.
 | Warp creature exiled at end step, then cast from exile next turn | 702.185a-b |
 | Mayhem card discarded last turn: not castable from the graveyard | 702.187b |
 | Embalm token is white, a Zombie, has no mana cost | 702.128a |
+
+</details>
 
 ## Glossary additions
 

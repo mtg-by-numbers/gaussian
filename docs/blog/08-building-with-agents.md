@@ -27,6 +27,9 @@ flowchart LR
   PL --> JR[("decision journal")]
 ```
 
+<details>
+<summary>Full numbers: the loop, 9 rows</summary>
+
 | Piece | Rule |
 |---|---|
 | wave | parallel agents on **disjoint files**: one crate, frame family or view each |
@@ -38,6 +41,8 @@ flowchart LR
 | fix-forward | findings become new PRs; reviews do not block merges |
 | journal | every judgment call: when, call, why, "revisit if", status |
 | signing | agents sign with a self-generated id such as `gx-a7f3`, never a model name |
+
+</details>
 
 Rules from [AGENTS.md](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/AGENTS.md); each
 PR body ends with its agent's id.
@@ -98,6 +103,9 @@ reach yet.
 
 ## Reviews and what they found
 
+<details>
+<summary>Full numbers: reviews and what they found, 8 rows</summary>
+
 | Review | Scope | Blocker | Fix-soon | Later | Nit | Fixed in |
 |---|---|---:|---:|---:|---:|---|
 | wave-2 audit | main after #212 | 1 | 11 | 8 | 2 | [#215](https://github.com/mtg-by-numbers/gaussian/pull/215) |
@@ -108,6 +116,8 @@ reach yet.
 | PR review | #219 | 9 | 11 | 3 | 3 | [#228](https://github.com/mtg-by-numbers/gaussian/pull/228) (scenario half) |
 | PR review | #220 | 2 | 6 | 2 | 1 | queued |
 | wave-3 audit | main after #220 | 2 | 7 | 5 | 1 | split across fix agents |
+
+</details>
 
 Counts are finding rows by severity in each report. "Queued" means a fix agent
 was briefed but had not landed at the pin.
@@ -156,6 +166,9 @@ and SBA-frame agents; the layer and turn agents kept going.
 
 ## What broke, and what fixed it
 
+<details>
+<summary>Full numbers: what broke, and what fixed it, 10 rows</summary>
+
 | Incident | Effect | Fix |
 |---|---|---|
 | strict branch protection: every merge stales the other PRs' gate results | PRs waited on gates for trees that no longer existed | the landing loop rebases every open PR before polling, and waits 45 s after each push |
@@ -168,6 +181,8 @@ and SBA-frame agents; the layer and turn agents kept going.
 | agents near their context limit | a resumed agent restarts at full context | wrap up with a handoff; unfinished items go to a new, re-briefed agent |
 | code written before the static gate | 165 baseline items at the pin | the ratchet admits it once; no PR may add a line (article 07) |
 | the store's first layout was `packed(4)` because doc totals were not multiples of 8 | unaligned hot fields | docs gained named padding rows; the store became `align(64)` ([#210](https://github.com/mtg-by-numbers/gaussian/pull/210)) |
+
+</details>
 
 ## What the journal is for
 

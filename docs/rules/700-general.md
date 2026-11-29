@@ -69,6 +69,9 @@ xychart-beta
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 6 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | A charm "an opponent chooses one": the opponent chooses | 700.2e |
@@ -77,6 +80,8 @@ xychart-beta
 | Party with a creature that has two party types | 700.8b |
 | Devotion with a hybrid symbol counts once | 700.5 |
 | A creature with a +1/+1 counter is modified; one with an internal marker is not | 700.9 |
+
+</details>
 
 ## Glossary additions
 

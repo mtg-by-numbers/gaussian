@@ -105,6 +105,9 @@ frame's decision re-reads `cast_cand` for one seat. No allocation.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 7 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | "Whenever a land is tapped for mana, its controller adds one more": the extra mana arrives before the payment continues | 605.1b, 605.4a |
@@ -114,6 +117,8 @@ frame's decision re-reads `cast_cand` for one seat. No allocation.
 | A land that cannot produce mana now is still a mana ability (no priority after it) | 605.2 |
 | Planeswalker with 2 loyalty cannot activate a minus-3 ability | 606.6 |
 | Loyalty ability, then the permanent's second loyalty ability the same turn: not offered | 606.3 |
+
+</details>
 
 ## Glossary additions
 

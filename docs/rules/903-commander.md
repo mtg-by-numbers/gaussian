@@ -113,6 +113,9 @@ xychart-beta
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 7 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Deck of 99 plus commander with one off-identity card: rejected, card named | 903.5a, 903.5c |
@@ -122,6 +125,8 @@ xychart-beta
 | Merged commander dies: every component goes to the command zone if chosen | 903.3c, 903.9c |
 | 21 combat damage from one commander over three turns: loss; 21 split over two commanders: no loss | 903.10a |
 | Brawl, four seats: life 30, 60-card deck, no commander damage loss | 903.12d, 903.12f, 903.12h |
+
+</details>
 
 ## Glossary additions
 

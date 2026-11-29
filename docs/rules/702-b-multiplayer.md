@@ -87,6 +87,9 @@ outside-the-game slot that no in-game filter can see.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 7 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Two partner commanders: colour identity is the union; each has its own tax | 702.124c-d |
@@ -96,6 +99,8 @@ outside-the-game slot that no in-game filter can see.
 | Doctor's companion with a non-Time-Lord Doctor: deck rejected | 702.124m |
 | Companion in Commander whose condition fails only because of the commander: not revealed | 702.139b |
 | Companion put into the hand for {3} at sorcery timing, then discarded: it is in the graveyard, a game object | 702.139a, 702.139c |
+
+</details>
 
 ## Glossary additions
 

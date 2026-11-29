@@ -140,6 +140,9 @@ three (Forge names 7 ids here, XMage 10).
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 7 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Four-seat game: each seat's first mulligan keeps seven cards | 103.5c |
@@ -149,6 +152,8 @@ three (Forge names 7 ids here, XMage 10).
 | Two mandatory triggers that loop forever with no choice: the game is a draw | 104.4b |
 | "Each player sacrifices a creature": active player chooses first, the rest see earlier choices | 101.4, 101.4b |
 | An effect allows a play the opponent's "can't" forbids: it can't be done | 101.2 |
+
+</details>
 
 ## Glossary additions
 

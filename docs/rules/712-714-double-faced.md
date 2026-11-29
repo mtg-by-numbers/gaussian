@@ -87,6 +87,9 @@ replace.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 7 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Transform a creature back face up; its mana value is the front's | 712.6d |
@@ -96,3 +99,5 @@ replace.
 | Melded permanent exiled by an "exile, then return" effect: both cards return | 713.8c |
 | Opponent's seat view of a modal double-faced card in hand shows a card back | 712.5 |
 | Put a modal double-faced card with a sorcery front onto the battlefield from the stack: it goes to the graveyard | 712.11b |
+
+</details>

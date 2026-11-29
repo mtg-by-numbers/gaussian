@@ -99,6 +99,9 @@ No allocation.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 10 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Summoning-sick creature without haste is not offered | 508.1a |
@@ -111,6 +114,8 @@ No allocation.
 | Creature enters attacking a player who left: enters, not attacking | 508.4a |
 | Reselected attacker still counts as having attacked the first player | 508.7a |
 | No attackers: the game goes from declare attackers to end of combat | 508.8 |
+
+</details>
 
 ## Glossary additions
 

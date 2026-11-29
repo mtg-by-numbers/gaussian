@@ -28,6 +28,9 @@ flowchart LR
   LK --> PG[("gx-prog program")]
 ```
 
+<details>
+<summary>Full numbers: the pipeline, 6 rows</summary>
+
 | Stage | Takes | Emits | Runs | Allocation scope |
 |---|---|---|---|---|
 | oracle-grammar | Oracle text of one card | every distinct reading, or a refusal | once per Oracle update | upstream |
@@ -36,6 +39,8 @@ flowchart LR
 | `gx-compile` | one `gx-ir` card | a card definition: faces, abilities, filters, routines | once per card | `compile.card` |
 | `gx-compile::link` | the cards of every deck and sideboard in one game | one program: cards, templates, tables, name table | once per game | `compile.link` |
 | `gx-core`, `gx-view` | the program as a borrowed byte slice | nothing: read-only | every transition | none |
+
+</details>
 
 Source: 02 [Context](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/02-ir-program-filters.md#context)
 and [Cost and allocation](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/02-ir-program-filters.md#cost-and-allocation).
@@ -143,6 +148,9 @@ sequenceDiagram
   EX->>EX: trigger on Die
 ```
 
+<details>
+<summary>Full numbers: one invented card, every stage, 11 rows</summary>
+
 | Stage | What the card is here |
 |---|---|
 | Oracle text | the two lines above |
@@ -157,11 +165,16 @@ sequenceDiagram
 | link | joins the game's program beside the flying template and the name table |
 | run time | a creature dies: `act` probes the `{Die}` bucket, tests the filter, emits `TriggerPend` |
 
+</details>
+
 The filter and its read-sets are 02's own worked example for "another creature
 you control" ([Algorithms](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/02-ir-program-filters.md#algorithms)).
 The routine uses catalogue ops: `CHOOSE_MAY` 0x31, `JUMP_IF_NOT` 0x04, `DRAW` 0x48, `RET` 0x00.
 
 ### The card's bytes
+
+<details>
+<summary>Full numbers: the card's bytes, 8 rows</summary>
 
 | Record | Size | Count | Bytes |
 |---|---:|---:|---:|
@@ -173,6 +186,8 @@ The routine uses catalogue ops: `CHOOSE_MAY` 0x31, `JUMP_IF_NOT` 0x04, `DRAW` 0x
 | routine header | 40 B | 2 | 80 |
 | ops | 8 B | 2 + 4 | 48 |
 | **total** | | | **272** |
+
+</details>
 
 ```mermaid
 xychart-beta

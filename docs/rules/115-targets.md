@@ -88,6 +88,9 @@ xychart-beta
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 7 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | "Two target creatures" with one creature: cannot choose it twice | 115.3 |
@@ -97,6 +100,8 @@ xychart-beta
 | Divided damage keeps its division after "change the target" | 115.7f |
 | "Whenever a spell targets only one creature": a spell targeting one creature twice through two words triggers | 115.9c |
 | A target that left and returned is illegal at resolution | 115.1, 608.2b |
+
+</details>
 
 ## Glossary additions
 

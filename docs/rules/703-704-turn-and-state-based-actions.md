@@ -97,6 +97,9 @@ xychart-beta
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 10 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Untap step order: phasing, day/night, untap | 703.4a, 703.4b, 703.4c |
@@ -109,6 +112,8 @@ xychart-beta
 | A chain of ten passes, each death shrinking the next creature | 704.3 |
 | Equipment on a creature with protection from artifacts falls off | 704.5n |
 | 21 combat damage from one commander | 704.6c |
+
+</details>
 
 ## Glossary additions
 

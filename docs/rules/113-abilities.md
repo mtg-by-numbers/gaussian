@@ -107,6 +107,9 @@ xychart-beta
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 6 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | A creature card with a CDA in the graveyard has its defined power for a "power 3 or greater" check | 113.6a |
@@ -115,6 +118,8 @@ xychart-beta
 | Two effects add and remove flying; the later timestamp wins | 113.10c |
 | "Can't have flying" beats a later flying grant | 113.11 |
 | A spell that counters activated abilities cannot target a spell | 113.9 |
+
+</details>
 
 ## Glossary additions
 

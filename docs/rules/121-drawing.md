@@ -82,6 +82,9 @@ xychart-beta
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 6 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Draw three with a "draw a card: instead return a card" replacement on the second: draw, replace fully, draw | 121.2, 121.6b |
@@ -90,6 +93,8 @@ xychart-beta
 | Two players each draw two: active player's two first | 121.2c |
 | Tutor to hand: "whenever you draw" does not trigger | 121.5 |
 | Seat at "can't draw more than one each turn" told to draw two: draws one | 121.2b |
+
+</details>
 
 ## Glossary additions
 

@@ -180,6 +180,9 @@ xychart-beta
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 6 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | A split card in hand has the mana value of both halves; cast one half and it has that half's | 202.3d |
@@ -188,6 +191,8 @@ xychart-beta
 | Name a split card's half for a "name a card" effect; the other half is not named | 201.4b |
 | Two objects, one with two names (a split card) and one with one of them: same name | 201.2a |
 | A Vehicle with printed P/T that is not a creature has no power for "power 3 or greater" | 208.3 |
+
+</details>
 
 ## Glossary additions
 

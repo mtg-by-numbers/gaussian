@@ -38,6 +38,9 @@ entering object. No allocation.
 
 ## Keywords
 
+<details>
+<summary>Full numbers: keywords, 11 rows</summary>
+
 | Keyword | Expands to (`gx-compile::keyword`) | Core topic | Forge `Keyword` | XMage class |
 |---|---|---|---|---|
 | Unleash (702.98) | replacement: optional +1/+1 counter on entry; check: `BlockForbid(self, any)` while it has a +1/+1 counter | [07 replacement](../hld/07-replacement.md), [10 combat](../hld/10-combat.md) | [`UNLEASH`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L204) | [`UnleashAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/UnleashAbility.java) |
@@ -51,6 +54,8 @@ entering object. No allocation.
 | Ravenous (702.156) | replacement: enters with X +1/+1 counters; trigger on entry: if X is 5 or more, draw a card | [07 replacement](../hld/07-replacement.md), [08 triggers](../hld/08-triggers.md) | [`RAVENOUS`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L154) | [`RavenousAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/RavenousAbility.java) |
 | Living Metal (702.161) | static, layer 4: an artifact creature during your turn | [06 layers](../hld/06-layers.md) | [`LIVING_METAL`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L119) | [`LivingMetalAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/LivingMetalAbility.java) |
 | Toxic (702.164) | parameter N summed into a total toxic value (a `chars` field); read by `DEAL_DAMAGE` results stage | [10 combat](../hld/10-combat.md) | [`TOXIC`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L193) | [`ToxicAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ToxicAbility.java) |
+
+</details>
 
 ## Rule map
 
@@ -109,6 +114,9 @@ add. gaussian keeps that and moves the count into the solver's pair graph.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 8 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Menace attacker, one possible blocker: no legal block with it alone | 702.111b |
@@ -119,6 +127,8 @@ add. gaussian keeps that and moves the count into the solver's pair graph.
 | Enlist a 4/4: the attacker gets +4/+0; the 4/4 is pumped before resolution, X reads the new power | 702.154a |
 | Living metal Vehicle attacks on its controller's turn uncrewed; on an opponent's turn it is not a creature and can't block | 702.161a |
 | Two toxic instances (1 and 2): combat damage gives three poison | 702.164b-c |
+
+</details>
 
 ## Glossary additions
 

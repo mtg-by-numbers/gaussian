@@ -168,6 +168,9 @@ evolve's comparison.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 9 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Evolve: a 2/2 enters, the evolver is pumped to 3/3 in response; no counter | 702.100a |
@@ -179,6 +182,8 @@ evolve's comparison.
 | Backup on another creature after the backup creature lost its abilities in response: the grant is unchanged | 702.165d |
 | Firebending mana survives the declare blockers step and is gone after combat | 702.189a |
 | Increment on a noncreature permanent (e.g. an unanimated Vehicle): no trigger | 702.191a |
+
+</details>
 
 ## Glossary additions
 

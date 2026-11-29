@@ -407,13 +407,12 @@ def text(data):
         b0 = (first.get("bench") or {}).get("rows", {})
         out += ["## Bench", "",
                 f"Instructions per unit from the committed baseline (commit `{bch.get('baseline', '')[:7]}`,"
-                f" {bch.get('backend')}); the [methods](bench/methods.md) page names each unit.", "",
-                "| Bench | Four seats | Eight seats | Four seats, first row |", "|---|---:|---:|---:|"]
-        for name in KEY_BENCHES:
-            r = bch["rows"]
-            fmt = lambda v: num(round(v)) if v is not None else "n/a"  # noqa: E731
-            out.append(f"| {name} | {fmt(r.get(name + '/4'))} | {fmt(r.get(name + '/8'))} | {fmt(b0.get(name + '/4'))} |")
-        out.append("")
+                f" {bch.get('backend')}); the [methods](bench/methods.md) page names each unit.", ""]
+        r = bch["rows"]
+        fmt = lambda v: num(round(v)) if v is not None else "n/a"  # noqa: E731
+        out += fold("Full numbers: instructions per unit", ["Bench", "Four seats", "Eight seats", "Four seats, first row"],
+                    [[name, fmt(r.get(name + '/4')), fmt(r.get(name + '/8')), fmt(b0.get(name + '/4'))]
+                     for name in KEY_BENCHES])
     if rev:
         f = rev.get("findings") or {}
         out += ["## Reviews", "",

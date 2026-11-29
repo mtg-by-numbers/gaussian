@@ -14,6 +14,9 @@ is certified A only when two non-family engines agree with gaussian.
 
 ## Rules designed here
 
+<details>
+<summary>Full numbers: rules designed here, 7 rows</summary>
+
 | CR | What this topic designs | Rule docs that point here |
 |---|---|---|
 | 400.2 | public and hidden zones: what the blob carries in full and what a seat view removes | [400-408-zones.md](../rules/400-408-zones.md) |
@@ -23,6 +26,8 @@ is certified A only when two non-family engines agree with gaussian.
 | 117.3d, 101.4, 117.4 | the L0 sync point: a seat receiving priority, with turn order carried for APNAP and the pass counter | [116-117-special-actions-priority.md](../rules/116-117-special-actions-priority.md) |
 | 601.2, 734.1 | L1: a blob taken mid-cast carries the control stack and the open undo mark | [600-601-casting.md](../rules/600-601-casting.md), [733-733-shortcuts-illegal-actions.md](../rules/733-734-shortcuts-illegal-actions.md) |
 | 903.8, 903.10a | commander tax and commander damage as blob facets | [`rules/903-commander.md`](../rules/903-commander.md) |
+
+</details>
 
 This topic homes no rule id itself; it designs the data every other home must
 be able to export and import.
@@ -90,6 +95,9 @@ and random results, which costs time but not determinism (D17).
 
 ### Decisions
 
+<details>
+<summary>Full numbers: decisions, 14 rows</summary>
+
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
 | Object names in the blob | canonical index (CIx) from colour refinement over the object graph | engine ids; ids assigned in creation order | engine ids differ between engines and between runs; creation order differs whenever an engine creates a hidden helper object (Forge effect cards, [`GameSnapshot`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameSnapshot.java#L72)) |
@@ -106,6 +114,8 @@ and random results, which costs time but not determinism (D17).
 | Replay between sync points | an engine-neutral intent tape ([D22](00-decisions.md)); each harness translates intents into its engine's own decisions | engine decisions verbatim; one sync point per decision | engines split one action into different decision sequences (cast stages, one creature per action or a whole-board form), so only the action's meaning is shared |
 | Ties in canonical order | sort by (zone class, key, rank); ranks are never merged, and objects tied in timestamp take consecutive ranks in key order | engine timestamps; slot order; one shared rank for equal objects | two permanents that differ only in timestamp are not interchangeable (613.7: their effects apply in that order), so their relative order is kept; objects tied in both key and timestamp are interchangeable, so either rank order gives the same bytes |
 | Certification | A: two of Forge, XMage, phase.rs agree with gaussian; gorge never counts alone | majority of all engines | gorge and gaussian share design lineage (family); agreement within a family proves little |
+
+</details>
 
 ## LLD
 
@@ -159,6 +169,9 @@ declaration. Knowledge holds, per library, its known positions; per hidden
 object the mask is the ObjectRec's `known_to`. The seat record has a fixed
 16-byte commander damage row, so one schema serves every seat count.
 
+<details>
+<summary>Full numbers: data, 7 rows</summary>
+
 | Section at four seats | Records | Bytes |
 |---|---|---:|
 | header | 1 x 32 | 32 |
@@ -168,6 +181,8 @@ object the mask is the ObjectRec's `known_to`. The seat record has a fixed
 | objects | 400 x 40 | 16,000 |
 | stack, pending, effects, combat, knowledge | a busy turn | about 3,000 |
 | **total** | | **about 23,700** |
+
+</details>
 
 The hard bound is 32 KB at four seats and 56 KB at eight. An `ability` byte
 is the ordinal of the ability in the card definition, which the IR numbers in
@@ -238,6 +253,9 @@ at the next sync point's hash.
 
 ![IntentRec header, 8 bytes](img/12-intent.svg)
 
+<details>
+<summary>Full numbers: algorithms, 7 rows</summary>
+
 | Intent | Carries | gaussian translation |
 |---|---|---|
 | pass | seat | `Priority` pass |
@@ -247,6 +265,8 @@ at the next sync point's hash.
 | declare attackers | map from attacker CIx to seat, planeswalker or battle CIx, taxes paid | one `DeclareAttacker` per creature, then finish ([D16](00-decisions.md)) |
 | declare blockers | map from blocker CIx to attacker CIx list | one `DeclareBlocker` per creature, then finish |
 | choose | purpose (the asking rule and source CIx), answer as a CIx list, a number or an option ordinal | the `Choose` frame whose purpose matches |
+
+</details>
 
 A harness that cannot express an intent in its engine (an action its engine
 offers no way to take) reports it untranslatable, and that engine abstains for
@@ -354,6 +374,9 @@ differential runs, so it never touches the play budget.
 
 ### Failure modes
 
+<details>
+<summary>Full numbers: failure modes, 7 rows</summary>
+
 | Case | CR | Handling |
 |---|---|---|
 | An engine cannot export a facet (for example pending triggers) | 603.3 | its coverage mask lacks that facet; the hash for that engine skips the section; certification needs the facet covered by two engines |
@@ -363,6 +386,8 @@ differential runs, so it never touches the play budget.
 | A face-down object whose identity an engine does not track | 708.2 | exported with the unknown card key and flagged; that facet leaves the coverage mask |
 | An intent its engine cannot express | none | untranslatable: that engine abstains for the game |
 | A player who has left the game | 800.4a | the seat stays in the blob with the left bit set and no objects; see [multiplayer](13-multiplayer.md) |
+
+</details>
 
 ## How the reference engines do it
 
@@ -384,6 +409,9 @@ A bar counts the cells marked yes in the table below; partial, no and not
 established count zero. Forge's `GameSnapshot` and XMage's `GameState` are
 in-memory copies, not exports, which the engine table makes plain.
 
+<details>
+<summary>Full numbers: how the reference engines do it, 13 rows</summary>
+
 | Category | gorge view record | Forge GameState text | Forge GameSnapshot | XMage GameState | phase.rs JSON |
 |---|---|---|---|---|---|
 | zones and order | yes | yes | yes | yes | yes |
@@ -399,6 +427,8 @@ in-memory copies, not exports, which the engine table makes plain.
 | combat | yes | yes | yes | yes | yes |
 | commander bookkeeping | yes | partial: flag only | yes | yes | yes |
 | **yes count** | **9** | **6** | **10** | **12** | **12** |
+
+</details>
 
 gorge's cells come from [`view.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/view/view.go#L111)
 and [`card.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/view/card.go#L172);
@@ -427,6 +457,9 @@ field names are its own. Avoid replays that need the original decks and seed
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 11 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Two identical tokens with different counters swap slots in a fork: equal blobs | canonical order ignores slots |
@@ -441,7 +474,12 @@ field names are its own. Avoid replays that need the original decks and seed
 | Face-down creature known to its controller only: redact to each seat equals that seat's `seat_view` | seat view agreement, CR 400.2 |
 | Planted bug in a counter op at transition 4,000: differ names `COUNTERS` at sync point k and replays from k-1 in under one second | differential loop |
 
+</details>
+
 ## Epics and stories
+
+<details>
+<summary>Full numbers: epics and stories, 13 rows</summary>
 
 | Item | Kind | Label | Done when |
 |---|---|---|---|
@@ -458,6 +496,8 @@ field names are its own. Avoid replays that need the original decks and seed
 | XMage harness: export walker over `GameState`, shuffle patch | story | area/oracle | same |
 | phase.rs harness: export from its JSON, `Placement` and `Outcome` draws scripted | story | area/oracle | same |
 | Differ and certification ledger column | story | area/oracle | the ledger shows A, B, C or none per scenario |
+
+</details>
 
 ## Open questions
 

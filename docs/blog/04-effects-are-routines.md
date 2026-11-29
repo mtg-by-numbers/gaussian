@@ -29,6 +29,9 @@ flowchart TB
   RO --> P[("program")]
 ```
 
+<details>
+<summary>Full numbers: data or program, 8 rows</summary>
+
 | Ability part | Becomes | Data or program | Read by |
 |---|---|---|---|
 | static ability ("creatures you control get +1/+1") | layer parts in the `ce` view, a filter for the affected set | data | `derive`'s layer walk |
@@ -39,6 +42,8 @@ flowchart TB
 | one-shot effect | a flat routine of ops | program | `gx-core::exec` |
 | cost | cost legs, `PAY_COST` | program | the `Cast` and `Activate` frames |
 | condition ("if you do") | a predicate routine, `CALL` into a register | program | `exec` |
+
+</details>
 
 Sources: 06 [Decisions](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/06-layers.md)
 ("where effects live"), 02 [Data](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/02-ir-program-filters.md#data).
@@ -63,6 +68,9 @@ order (613), dependency (613.8) and timestamps.
 A resolving spell's instructions run in order, and each sees what the last one
 did (CR 608.2c). They also branch, loop and stop to ask a player.
 
+<details>
+<summary>Full numbers: why one-shot effects are programs, 8 rows</summary>
+
 | What resolution needs | Rule | Op pattern |
 |---|---|---|
 | order: later instructions see earlier results | 608.2c | each op calls `act`, which applies its events before the next op |
@@ -74,6 +82,8 @@ did (CR 608.2c). They also branch, loop and stop to ask a player.
 | simultaneity ("destroy all") | 603.10a, 704.3 | `BATCH_OPEN` ... `BATCH_CLOSE`: one event batch |
 | a target recheck | 608.2b | `TARGET i` re-tests its filter; a dead register makes later ops skip |
 
+</details>
+
 Source: 02's routine-compile table and op semantics
 ([Algorithms](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/02-ir-program-filters.md#algorithms)).
 
@@ -81,6 +91,9 @@ Source: 02's routine-compile table and op semantics
 
 The card is invented: *Brineshore Reckoner*, sorcery: "Each opponent loses 2 life.
 If an opponent lost life this way, you may draw a card."
+
+<details>
+<summary>Full numbers: a routine, end to end, 10 rows</summary>
 
 | pc | Op | a | b | c | Note |
 |---:|---|---|---|---|---|
@@ -94,6 +107,8 @@ If an opponent lost life this way, you may draw a card."
 | 7 | `JUMP_IF_NOT` | `r2` | `pc 9` | | declined |
 | 8 | `DRAW` | `ctx.controller` | `#1` | | |
 | 9 | `RET` | | | | |
+
+</details>
 
 Our listing for illustration, not compiler output: the compiler is planned for
 wave 6. A real lowering would read the life lost from the `LoseLife` events
@@ -118,6 +133,9 @@ sequenceDiagram
 
 ## Routines, not trees or command buffers
 
+<details>
+<summary>Full numbers: routines, not trees or command buffers, 7 rows</summary>
+
 | Technique | A generic zero-alloc evaluator | gaussian | Why |
 |---|---|---|---|
 | node storage | flat node pool or reverse-Polish array | takes it: flat runs of 8-byte ops with jumps | one load per step, no pointers |
@@ -127,6 +145,8 @@ sequenceDiagram
 | collections | iterators | takes it: `FOR_EACH_*` over zone segments and buckets | nothing to allocate |
 | side effects | a command buffer applied at the end | **rejects it**: each op applies before the next | CR 608.2c |
 | simultaneity | implicit in the flush | explicit: an event-batch id | triggers see one batch without deferring mutation |
+
+</details>
 
 Source: 02 [Evaluation model](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/02-ir-program-filters.md#evaluation-model).
 Effect routines are never `CALL`ed: the compiler inlines them, so a suspended
@@ -193,6 +213,9 @@ Source: 15 [Inventory](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c2
 16 groups keep 331 ids `deferred` (with 34 `definition` ids, 365 in all). Nothing
 is out of scope forever (D23).
 
+<details>
+<summary>Full numbers: deferred groups and reserved opcodes, 8 rows</summary>
+
 | Opcodes | Held for |
 |---|---|
 | 0xC0 to 0xC7 | stickers and tickets |
@@ -203,6 +226,8 @@ is out of scope forever (D23).
 | 0xE8 to 0xEF | Attractions and Contraptions |
 | 0xF0 to 0xF7 | Conspiracy and hidden agenda |
 | 0xF8 to 0xFF | Grand Melee, teams, unassigned |
+
+</details>
 
 ```mermaid
 flowchart LR

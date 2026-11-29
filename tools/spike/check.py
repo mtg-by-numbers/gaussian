@@ -16,6 +16,8 @@
    printed for review and never fail, unless CR_REVIEWED_IDS lists them as checked.
 8. Walls of text and long open tables (rule 2, prose_check.py): report only, the
    count per page, worst first. `--prose` lists every finding.
+9. No open table over five rows outside a closed fold, but the page's main table
+   (tools/site/walls.py; its baseline only shrinks). Fails.
 
   python3 tools/spike/check.py            # all docs
   python3 tools/spike/check.py 613 702    # only report ids of these groups
@@ -212,6 +214,16 @@ def main():
         if "--prose" in sys.argv:
             for line, kind, msg in fs:
                 print(f"    {rel}:{line}: {kind}: {msg}")
+    # 9. Open tables over five rows (the fold rule): a failure unless tools/site/walls-baseline.txt
+    #    still lists the table; that baseline only shrinks (tools/site/walls.py).
+    sys.path.insert(0, os.path.join(ROOT, "tools", "site"))
+    import walls
+    found = {k for ts in walls.scan().values() for _, _, k in ts}
+    for k in sorted(found - walls.baseline()):
+        fails.append(f"open table over {prose_check.ROWS} rows; fold it (docs/README.md \"Folds\"): {k}")
+        print("  " + fails[-1])
+    for k in sorted(walls.baseline() - found):
+        print(f"  walls: stale line in tools/site/walls-baseline.txt, delete it: {k}")
     if "--labels" in sys.argv:
         for w in warns:
             if "diagram label" in w:

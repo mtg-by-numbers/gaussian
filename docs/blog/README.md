@@ -6,6 +6,9 @@ apart, then show how the rules are proved, how the code is being built, and how
 people play it over the wire. The
 [series map](00-series-map.md) draws the crate graph and the build vs run split.
 
+<details>
+<summary>Full numbers: articles: how gaussian is designed and built, 13 rows</summary>
+
 | # | Article | Read it for |
 |---|---|---|
 | 00 | [The series map](00-series-map.md) | the crates and the build vs run split |
@@ -21,6 +24,8 @@ people play it over the wire. The
 | 10 | [Intents in, views out](10-wire-protocol-and-clients.md) | the wire protocol, what a seat is told, and what a client is for |
 | 11 | [Anatomy of a reference server](11-anatomy-of-a-reference-server.md) | the server's pieces, one answer through the code, its tests and limits |
 | 12 | [From reference server to service](12-from-reference-server-to-service.md) | the plan for users, stored games and history ([18](../hld/18-production-service.md)) |
+
+</details>
 
 ## Reading paths
 

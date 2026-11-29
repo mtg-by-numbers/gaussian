@@ -35,10 +35,13 @@ every rule id has exactly one home. Epics come from `hld/`, stories from `rules/
 
 ## Rules for every doc
 
+<details>
+<summary>Full numbers: rules for every doc, 9 rows</summary>
+
 | # | Rule | Check |
 |---|---|---|
 | 1 | **Common terminology.** Use [glossary](glossary.md) terms only. A new term goes in your doc's *Glossary additions* section, never inline as a synonym. | review |
-| 2 | **Pictures before prose, and no prose inside pictures.** A mechanism is a diagram first, then at most three short sentences per paragraph. Labels are at most four words; a self-message is a flowchart step; sequence diagrams only when three or more participants exchange messages; data as cylinders, decisions as diamonds, cadence as subgraphs; byte layouts from `tools/spike/layout.py`. **No walls of text:** a page opens with what it is for in at most three sentences and one picture or small table; a reference table over about 15 rows goes in a [fold](#folds) with a summary line, except the page's one main table; a prose paragraph over about 120 words is split or turned into a table or list. | `check.py` counts diagrams and long labels; `prose_check.py` reports walls and long open tables, per page |
+| 2 | **Pictures before prose, and no prose inside pictures.** A mechanism is a diagram first, then at most three short sentences per paragraph. Labels are at most four words; a self-message is a flowchart step; sequence diagrams only when three or more participants exchange messages; data as cylinders, decisions as diamonds, cadence as subgraphs; byte layouts from `tools/spike/layout.py`. **No walls of text:** a page opens with what it is for in at most three sentences and one picture or small table; any table over five rows goes in a closed [fold](#folds) whose summary starts "Full numbers:", except the page's one main table; a prose paragraph over about 120 words is split or turned into a table or list. | `check.py` counts diagrams and long labels and fails on an open table over five rows (`tools/site/walls.py`); `prose_check.py` reports walls, per page |
 | 3 | **Comparisons are charts.** a vs b, or a now vs a before: a Mermaid `xychart-beta` chart, or a table when the values are of different kinds. Never a comparison in prose. | review |
 | 4 | **Always references.** Every rule cites its CR id. Every claim about gorge, Forge, XMage or phase.rs links pinned source (`tools/spike/refs.py` prints the links). | `check.py` link pins |
 | 5 | **Judge the competition.** For each reference engine: what it does, where, and a verdict (correct, partial, wrong, absent, not established) with the evidence. | review |
@@ -46,6 +49,8 @@ every rule id has exactly one home. Epics come from `hld/`, stories from `rules/
 | 7 | **Speed is part of the design.** Each mechanism names its read-set, its write-set, its cost per transition and its allocations (none in core crates; a sign-off id elsewhere). | review |
 | 8 | **Copy nothing.** No code from any engine, no CR text beyond rule titles, no card text. Paraphrase in your own words. | review |
 | 9 | **Scope.** Only the engine suite in [hld/00-overview.md](hld/00-overview.md). No work outside it is mentioned. | review |
+
+</details>
 
 ## Tools
 
@@ -104,6 +109,9 @@ flowchart LR
   E["reference engine"]:::engine -.-> A
 ```
 
+<details>
+<summary>Full numbers: diagram vocabulary, 6 rows</summary>
+
 | Node | Write it as | Drawn as |
 |---|---|---|
 | step (the default) | `A["apply one action"]` or `:::step` | teal outline, soft teal card |
@@ -112,6 +120,8 @@ flowchart LR
 | decision or check | `C{"dirty?"}` (diamond) or `{{"check.py"}}`, or `:::decision` | amber outline, soft amber card |
 | external engine or tool | `:::engine` | grey dashed outline, muted text |
 | the point of the picture | `:::key`, one or two nodes per diagram at most | filled teal, light text |
+
+</details>
 
 Subgraphs are regions (cadence, crate groups, sides of a boundary): a quiet panel with a small
 label. A dotted edge (`-.->`) is a read or a weak link; a solid edge is a call or a flow. The

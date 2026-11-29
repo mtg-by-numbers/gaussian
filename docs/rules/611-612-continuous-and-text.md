@@ -72,6 +72,9 @@ identity map (almost all) skip it with one byte test.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 6 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | "Creatures you control get +1/+1 until end of turn"; a creature enters later: not pumped | 611.2c |
@@ -80,3 +83,5 @@ identity map (almost all) skip it with one byte test.
 | Change "black" to "white" in a protection-from-black aura: protection from white | 612.2, 612.1 |
 | Text change on a creature that gained a granted ability: granted text unchanged | 612.3 |
 | Spliced arcane text resolves with the spell; the card stays in hand | 612.10 |
+
+</details>

@@ -46,6 +46,9 @@ fixed store records.
 
 ## Keywords
 
+<details>
+<summary>Full numbers: keywords, 6 rows</summary>
+
 | Keyword | Expands to (`gx-compile::keyword`) | Core topic | Forge `Keyword` | XMage class |
 |---|---|---|---|---|
 | Fuse (702.102) | cast option: from the hand only, cast both halves (`cast_as = fused`); total cost = both mana costs; routine = left then right | [05 casting](../hld/05-cast-resolve.md), [11 copies and faces](../hld/11-copy-faces.md) | [`FUSE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L95) | none by name |
@@ -54,6 +57,8 @@ fixed store records.
 | Prototype (702.160) | cast option: `cast_as = prototype`, the prototype face row (mana cost, colour, P/T) on the stack and battlefield | [05 casting](../hld/05-cast-resolve.md), [11 copies and faces](../hld/11-copy-faces.md) | [`PROTOTYPE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L149) | [`PrototypeAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/PrototypeAbility.java) |
 | More Than Meets the Eye (702.162) | cast option: alternative cost, cast converted (back face up, `cast_as = transformed`) from any zone the card can be cast from | [05 casting](../hld/05-cast-resolve.md), [11 copies and faces](../hld/11-copy-faces.md) | [`MORE_THAN_MEETS_THE_EYE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L130) | [`MoreThanMeetsTheEyeAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/MoreThanMeetsTheEyeAbility.java) |
 | Disguise (702.168) | cast option: cast face down as a 2/2 with ward {2} (face-down profile disguise); special action: turn face up for the disguise cost | [04 control stack](../hld/04-control-stack.md), [05 casting](../hld/05-cast-resolve.md), [11 copies and faces](../hld/11-copy-faces.md) | [`DISGUISE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L57) | [`DisguiseAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/DisguiseAbility.java) |
+
+</details>
 
 ## Rule map
 
@@ -112,6 +117,9 @@ layer 1 change would read wrongly.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 7 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Fuse from the hand: both halves, one spell, combined mana value; fuse from the graveyard: not offered | 702.102a-c |
@@ -121,6 +129,8 @@ layer 1 change would read wrongly.
 | Mutate target gains hexproof from an opponent in response: resolves as a creature spell | 702.140b |
 | Prototype cast: the permanent is the prototype colour and P/T; in the graveyard it is the normal card | 702.160a |
 | Disguise face-down 2/2 targeted by an opponent: ward {2} triggers | 702.168b |
+
+</details>
 
 ## Glossary additions
 

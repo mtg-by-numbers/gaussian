@@ -78,6 +78,9 @@ frame, since a `Choose` may suspend between them; the event batch is staged in
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 7 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Blocked 0-power attacker: no damage event at all | 510.1a |
@@ -87,6 +90,8 @@ frame, since a `Choose` may suspend between them; the event batch is staged in
 | First striker kills its blocker; the blocker deals no damage | 510.4 |
 | "Until end of combat" pump ends before the postcombat main phase | 511.2 |
 | A creature that left and returned during combat is not a combatant at end of combat | 511.3 |
+
+</details>
 
 ## Glossary additions
 

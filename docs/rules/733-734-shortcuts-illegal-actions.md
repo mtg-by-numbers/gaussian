@@ -95,6 +95,9 @@ core; proposals live in `gx-server` under `alloc_scope!(server.shortcut)`.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 6 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Cast a spell, tap two lands, find the third mana missing: lands untapped, spell in hand, priority kept | 734.1, 734.2 |
@@ -103,6 +106,8 @@ core; proposals live in `gx-server` under `alloc_scope!(server.shortcut)`.
 | Seat proposes "repeat this combo 50 times"; another seat cuts at 3 and responds | 733.2a to 733.2c |
 | Two mandatory triggers that recreate each other forever: draw | 733.4 |
 | A loop where one seat may pay to stop it: never forced to pay | 733.5, 733.6 |
+
+</details>
 
 ## Glossary additions
 

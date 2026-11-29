@@ -26,6 +26,9 @@ flowchart LR
   RO --> KP[("constant pool")]
 ```
 
+<details>
+<summary>Full numbers: the records, 8 rows</summary>
+
 | Record | Bytes | Main fields |
 |---|---:|---|
 | program header | 88 | magic, program and IR versions, 32-byte source hash, a u32 count per table |
@@ -36,6 +39,8 @@ flowchart LR
 | clause | 32 | `mask` (16 B), `want` (16 B) |
 | routine | 40 | first op, constant pool, op count, register count, flags, read masks, u128 `events` kind mask |
 | op | 8 | opcode, operand modes, operands a, b, c |
+
+</details>
 
 Field lists are read from the layout TOMLs; sizes are their `size` lines. A card
 definition never holds text: names are u32 ids into the name table.
@@ -67,6 +72,9 @@ routine's constant pool. An `ObjRef` never sits in an operand: the program is
 immutable, so a run-time object reaches an op only through a register or a
 context slot, and resolving it checks the incarnation (02, Decisions).
 
+<details>
+<summary>Full numbers: an op: 8 bytes, three operands, 7 rows</summary>
+
 | Context slot | # | Holds |
 |---|---:|---|
 | `self` | 0 | the ability's source object |
@@ -76,6 +84,8 @@ context slot, and resolving it checks the incarnation (02, Decisions).
 | `event_a`, `event_b` | 4, 5 | the trigger event's `a` and `b` fields |
 | `event_n` | 6 | the trigger event's amount |
 | `x` | 7 | the value of X (CR 107.3) |
+
+</details>
 
 ```mermaid
 flowchart LR
@@ -101,6 +111,9 @@ xychart-beta
   bar [12, 14, 14, 7, 21, 11, 12, 7, 11]
 ```
 
+<details>
+<summary>Full numbers: 109 ops in nine groups, 9 rows</summary>
+
 | Op group | Opcodes | Examples |
 |---|---|---|
 | control | 0x00 | `RET`, `RETURN`, `JUMP_IF_NOT`, `CALL`, `TEST`, `FOR_EACH_OBJ`, `NEXT`, `BATCH_OPEN` |
@@ -112,6 +125,8 @@ xychart-beta
 | amount | 0x70 | `ADD_COUNTERS`, `GAIN_LIFE`, `DEAL_DAMAGE`, `ADD_MANA`, `PAY_COST` |
 | effect | 0x80 | `ADD_EFFECT`, `DELAY`, `REFLEX`, `LINK`, `FLIP`, `ROLL` |
 | turn | 0x90 | `ADD_TURN`, `SKIP_NEXT`, `END_TURN`, `LOSE_GAME`, `RESTART` |
+
+</details>
 
 Counts are 02's chart, kept equal to the op table by a test that parses the
 catalogue and fails on any difference in name, opcode, operand slot, read facet

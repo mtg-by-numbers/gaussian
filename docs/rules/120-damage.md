@@ -26,6 +26,9 @@ The four parts are CR 120.4a to 120.4d. Every result is an event made through
 `act` ([D4](../hld/00-decisions.md)), so each result meets its own replacements
 (120.4c); zero damage emits nothing and triggers nothing (120.8).
 
+<details>
+<summary>Full numbers: mechanism, 8 rows</summary>
+
 | Recipient or source | Condition | Result event | CR |
 |---|---|---|---|
 | player | no infect | `LoseLife` | 120.3a |
@@ -36,6 +39,8 @@ The four parts are CR 120.4a to 120.4d. Every result is an event made through
 | battle | always | `RemoveCounters` defense | 120.3h |
 | source | lifelink | `GainLife` for its controller | 120.3f |
 | source | toxic, combat damage to a player | `AddCounters` poison, total toxic | 120.3g |
+
+</details>
 
 A planeswalker that is also a creature takes both the loyalty and the creature
 result (120.3c and 120.3e both apply). The source's abilities are read from
@@ -63,6 +68,9 @@ look-back triggers against the pre-batch `trig_index` and `chars`, `emit`, then
 after-write triggers. CR 120.9 ("the damage dealt" by the named sources) and
 CR 120.10 (excess damage) read the event batch, never a running total.
 
+<details>
+<summary>Full numbers: mechanism, 6 rows</summary>
+
 | Facet | Read | Written |
 |---|---|---|
 | `CHARS_ABILITIES` keyword bits (infect, wither, lifelink, deathtouch, toxic) of the source | yes, through the source's signature | no |
@@ -71,6 +79,8 @@ CR 120.10 (excess damage) read the event batch, never a running total.
 | `COUNTERS` | no | poison, -1/-1, loyalty, defense |
 | `LIFE` | no | `LoseLife`, `GainLife` |
 | `PENDING` trigger records | no | observe, after `DamageDealt` |
+
+</details>
 
 Cost per transition: one `repl_index` probe per source and recipient pair, then
 one per result. Empty indexes cost one mask test. No allocation: the event batch

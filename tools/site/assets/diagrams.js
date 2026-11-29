@@ -57,7 +57,9 @@
         signalColor: fg, signalTextColor: fg, labelBoxBkgColor: code, labelBoxBorderColor: rule, labelTextColor: fg,
         loopTextColor: muted, noteBkgColor: decFill, noteBorderColor: dec, noteTextColor: fg,
         activationBkgColor: dataFill, activationBorderColor: data, sequenceNumberColor: panel,
-        stateBkg: stepFill, stateBorder: step, transitionColor: edge, compositeBackground: region, compositeTitleBackground: code,
+        // Mermaid's state labels default to stateBkg (the fill), which drew every state as an empty box.
+        stateBkg: stepFill, stateBorder: step, stateLabelColor: fg, transitionColor: edge, transitionLabelColor: muted,
+        compositeBackground: region, compositeTitleBackground: code, altBackground: region,
         xyChart: { backgroundColor: panel, titleColor: fg, xAxisLabelColor: muted, yAxisLabelColor: muted,
           xAxisTitleColor: muted, yAxisTitleColor: muted, xAxisLineColor: rule, yAxisLineColor: rule,
           xAxisTickColor: rule, yAxisTickColor: rule, plotColorPalette: [step, data, dec, edge].join(',') }

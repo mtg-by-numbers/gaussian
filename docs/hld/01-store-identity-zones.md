@@ -18,6 +18,9 @@ field. Terms: [glossary](../glossary.md).
 
 ## Rules designed here
 
+<details>
+<summary>Full numbers: rules designed here, 6 rows</summary>
+
 | CR | What this topic designs | Rules doc |
 |---|---|---|
 | 108.3, 108.4, 109, 110.1 to 110.3, 110.5 | owner, controller, object, permanent status as store fields | [109-111](../rules/109-111-objects-permanents-tokens.md), [107-108](../rules/107-108-numbers-cards.md) |
@@ -26,6 +29,8 @@ field. Terms: [glossary](../glossary.md).
 | 122.2 | counters cleared on a zone move | [122-123](../rules/122-123-counters-stickers.md) |
 | 400.1 to 400.12 | zones, public and hidden, owner redirection, order, new object rule and its exceptions | [400-408](../rules/400-408-zones.md) |
 | 401 to 408 | each zone's order, visibility and piles | [400-408](../rules/400-408-zones.md) |
+
+</details>
 
 The `chars` entries that LKI copies are designed in [06 layers](06-layers.md);
 the state blob that imports and exports the store in [12 state blob](12-state-blob.md);
@@ -94,6 +99,9 @@ against the event and the LKI record ([D4](00-decisions.md)).
 
 ### Decisions
 
+<details>
+<summary>Full numbers: decisions, 11 rows</summary>
+
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
 | Object identity | `ObjRef = (slot u16, incarnation u16)`; slot reused, incarnation never reset | stable id per card for the whole game (gorge, Forge, XMage), u64 incarnation (phase.rs) | One compare enforces CR 400.7; 4 bytes fit one typed register or context slot, which is how ops reach an ObjRef ([02](02-ir-program-filters.md)). gorge needs two stamps (`Incarnation` and `ZoneGen`) because its id is stable and its first stamp only moved at the battlefield boundary ([object.go](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/state/object.go#L1150)). |
@@ -107,6 +115,8 @@ against the event and the LKI record ([D4](00-decisions.md)).
 | Where views live | in `derived`, a second fixed buffer owned by `gx-view`; never in the store | views inside the store | [D1](00-decisions.md): the store is exactly the canonical state, so blob export, hashing and undo never touch caches. |
 | Fork | `memcpy` of the store and of `derived` (221,992 B at four seats); never `Scratch` | copy-on-write maps (phase.rs), deep object copy (gorge, Forge, XMage); store only plus a full derive | About 9,000 instructions of 32-byte moves, no allocation beyond the slab block; a full derive walks every slot's layers. [D17](00-decisions.md): fork copies `derived`; a lazy rebuild is measured at G0. |
 | Undo | the journal's undo mark ([D6](00-decisions.md)): prior bytes of each store field written since the mark, in a fixed mark buffer inside the store; rollback sets the restored facets dirty so `derived` refreshes | snapshot per decision; journalling `derived` too | One rollback mechanism; `derived` is never journalled, it is recomputed from what undo dirtied. Overflow is a capacity stall. |
+
+</details>
 
 ## LLD
 
@@ -211,6 +221,9 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 
 **Scratch** (per thread, sized at the largest seat count the thread runs)
 
+<details>
+<summary>Full numbers: byte ledger, 15 rows</summary>
+
 | Record | Holds | Owner | Size | 4 seats | 8 seats | Why |
 |---|---|---|---|---:|---:|---|
 | layer walk copies | working `ChEntry` per object in R, started bits | [06](06-layers.md) | 48 B x S + S/2 bits | 30,760 | 61,520 | every object can be in R (CR 613) |
@@ -228,6 +241,8 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | look-back matches | batch phase 2: entry, member and LKI index per match | [08](08-triggers.md) | 8 B x S/4 | 1,280 | 2,560 | worst case: one per pending row, 40 a seat |
 | zeta tables | Hall test over 64 subsets: four attribute bins and the demand table | [05](05-cast-resolve.md) | 5 x 64 x 2 B | 640 | 640 | 6 cost attributes, 64 subsets |
 | **total** | | | | **137,720** | **268,640** | |
+
+</details>
 
 | Buffer | 4 seats | 8 seats | Against |
 |---|---:|---:|---|
@@ -247,6 +262,9 @@ segment edit 16, the timestamp 16), a draw 120 B (the move and the tally 16), a
 until their folds land. The control stack below a mark is its 6S frame bytes in
 248-byte records plus the turn plan: 4,016 B at four seats, 7,976 B at eight.
 
+<details>
+<summary>Full numbers: byte ledger, 9 rows</summary>
+
 | Count | Per seat | 4 seats | 8 seats | Case |
 |---|---:|---:|---:|---|
 | slots S | 160 | 640 | 1,280 | 100 cards, 40 triggered abilities on the stack (a wipe of 10 permanents with four death triggers each; `PushAbility` takes a slot), 20 tokens, copies and emblems |
@@ -259,6 +277,8 @@ until their folds land. The control stack below a mark is its 6S frame bytes in
 | board wipe under one mark | | 26,768 B | 53,288 B | 10 deaths a seat with LKI writes, 40 `TriggerPend` rows a seat, 5 token ceases a seat and the control stack: under the reshuffle |
 | bucket ids | | 128 | 128 | 60 used; the deferred kinds and their extra classes ([D24](00-decisions.md)) |
 
+</details>
+
 The eight-seat buffer passes 64 KB, so the buffer's cursor and the mark's
 `buffer_at` are u32 (the mark grows from 16 to 24 bytes) and a frame's 4-byte
 mark handle keeps the offset in 24 bits ([03](03-events-journal.md#undo-marks)).
@@ -268,6 +288,9 @@ A full slot pool stalls as `Capacity::Slots`, not `Record`.
 pending S/8, a 4 KB mark buffer, 64 bucket ids); it held 39 zone moves under one
 mark and 64 pending triggers, which a four-seat wipe overflows (review F16).
 Version 2 sizes each bookkeeping region from the worst cases above.
+
+<details>
+<summary>Full numbers: byte ledger, 9 rows</summary>
 
 | Change | Bytes at 4 seats | Status | Why it is safe |
 |---|---:|---|---|
@@ -280,6 +303,8 @@ Version 2 sizes each bookkeeping region from the worst cases above.
 | mark buffer to 45,504 B, 24-byte marks, `pad_order` and padding | +904 | v2 (giving 122,432) | The control stack below the mark grew with S; the u32 cursor serves eight seats. |
 | turn plan 40 to 48 B (#225) | +64 | v2 (giving 122,496) | 8 B more in the control row; at eight seats the end pad absorbs it (244,032 unchanged), at four the total crosses one more line. |
 | 3. mark buffer halved | -22,752 | not taken | Measured: the reshuffle needs 45,456 B; half would stall an `Undo` transition. |
+
+</details>
 
 The four-seat store is 122,496 B: 8,576 B under the 128 KB ceiling (operator,
 2026-11-29), the const assert in `store.rs` and the size test hold it. At eight
@@ -303,6 +328,9 @@ holds.
 landing it changes no record format; [15](15-everything-in.md) names the rule
 each reservation is for. The ledger above already counts them.
 
+<details>
+<summary>Full numbers: byte ledger, 6 rows</summary>
+
 | Reservation | Where | Bytes, 4 seats | 8 seats | For ([15](15-everything-in.md)) |
 |---|---|---:|---:|---|
 | zone headers: ante, subgame held, extra stacks 2 to 4 (one each); Attraction deck, junkyard, scheme deck, planar deck, Contraption deck, scrapheap (one each per seat) | zone headers; numbers 64 to 68 and 16-number blocks from 80 ([03](03-events-journal.md)) | 116 | 212 | CR 407, 730, 807.5, 718, 701.51 and 701.52, 314, 311 and 901, 701.45 |
@@ -311,6 +339,8 @@ each reservation is for. The ledger above already counts them.
 | subgame `origin` (u16) | slot reserve | 0 | 0 | CR 730.2, 730.5 |
 | sticker pool, 8 records per seat (32 at four seats, 64 at eight) and a free mask | store | 516 | 1,032 | CR 123 stickers |
 | event kinds 96 to 127 | [03](03-events-journal.md)'s catalogue, a u128 kind mask | 0 | 0 | deferred mechanics' events |
+
+</details>
 
 ![Sticker record, 16 bytes](img/15-sticker.svg)
 
@@ -337,6 +367,9 @@ and 13's commander marker `cmdr` (2 bits, physical), and the attach chain
 (4 bytes: `attach_head`, `attach_next`, CR 701.3); 1 byte and 6 bits stay in
 reserve.
 
+<details>
+<summary>Full numbers: records, 6 rows</summary>
+
 | Asked by | Bytes | Answer | Reason |
 |---|---:|---|---|
 | [11](11-copy-faces.md) face state | 6 | yes | Canonical, per slot, reset by the same `ZoneMove` fold as the slot; a side array of S x 6 bytes would cost a second cache line per move. |
@@ -345,6 +378,8 @@ reserve.
 | attach chain (`attach_head`, `attach_next`) | 4 | yes | The reverse of `attached`: a host that changes re-tests only its own attachments (704.5m to 704.5p), and a game with none pays nothing, where the alternative is a battlefield scan per changed slot. Keyed by slot, not object, so it outlives the host's move; the `Attach`, `Unattach` and `ZoneMove` folds journal both directions, so undo keeps them equal. |
 | [10](10-combat.md) combat row index | 2 | no | 10 finds a slot's row by scanning a few dozen live rows and its role from the `attacking` and `blocking` status bits. A back-index would duplicate state that `verify` and undo must keep equal, for a scan that is already cheap. |
 | [06](06-layers.md) keyword-counter stamps | 8 to 20 | no | Keyword counters are rare. Every keyword counter goes to the counter spill pool, whose 12-byte cell carries a stamp, so the slot keeps its three inline cells at 4 bytes each. |
+
+</details>
 
 When an object leaves a zone, its characteristics are copied into an LKI record
 so that effects and triggers can look back (CR 608.2h, 603.10). The copy is
@@ -440,6 +475,9 @@ for f in WRITES[ZoneMove]: derived.dirty[s] |= f; derived.generation[f] += 1   ;
 
 **Carry table** (the CR 400.7 exceptions; everything else is reset):
 
+<details>
+<summary>Full numbers: algorithms, 6 rows</summary>
+
 | Move | Carried to the new object | CR |
 |---|---|---|
 | stack to battlefield (permanent spell resolves) | `ce` records naming the spell are retargeted to the new ObjRef; `cast_x`, `cast_flags` kept | 400.7a to 400.7d |
@@ -448,6 +486,8 @@ for f in WRITES[ZoneMove]: derived.dirty[s] |= f; derived.generation[f] += 1   ;
 | any to stack by a cast the effect allowed; land played by an effect | `cause` on the LKI record lets the effect's later ops find it | 400.7g to 400.7i |
 | any to a public zone by an effect or a cost | as above, by `cause` | 400.7j, 400.7k |
 | exile to exile; command to command; turned face down in command | a `ZoneMove` whose destination is its current zone: no segment change, incarnation bumped (every kind whose write-set holds `ZONE` bumps it, [D5](00-decisions.md)) | 400.8 to 400.10 |
+
+</details>
 
 **Follow** (`FOLLOW r` op, CR 400.7e to k): find `lki[k].old == r` with `cause` equal
 to the running effect's source, return `new_ref` if it still resolves. One scan of
@@ -500,6 +540,9 @@ freed slot before it raises the mark.
 
 ### Read-sets and write-sets
 
+<details>
+<summary>Full numbers: read-sets and write-sets, 7 rows</summary>
+
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
 | `ZoneMove` event | `ZONE`, `ORDER`, `chars` entry of the slot | `ZONE`, `INCARNATION`, `LKI`, `ORDER` (03); the slot reset also clears `TAPPED`, `PHASING`, `CHARS_BASE`, `COUNTERS`, `DAMAGE`, `ATTACH`, `KNOWN` (proposed for 03's write-set) |
@@ -509,6 +552,8 @@ freed slot before it raises the mark.
 | `Reveal`, `LookAt`, `Conceal` events | none | `KNOWN` |
 | resolve (operand) | `INCARNATION` of one slot | none |
 | `seat_view` | `ZONE`, `ORDER`, `KNOWN`, `CHARS_BASE`, `LINK` (a hidden slot's linked-ability record values are blanked, [15](15-everything-in.md)) | none |
+
+</details>
 
 ### Incremental behaviour
 
@@ -550,6 +595,9 @@ their read-set includes `ZONE` counts (for example "for each card in your gravey
 
 ### Failure modes
 
+<details>
+<summary>Full numbers: failure modes, 7 rows</summary>
+
 | Case | CR | Handling |
 |---|---|---|
 | ObjRef to an object that changed zones | 400.7 | resolve fails; target is illegal (608.2b); the op does nothing |
@@ -559,6 +607,8 @@ their read-set includes `ZONE` counts (for example "for each card in your gravey
 | LKI table full | 400.7, 608.2h | capacity stall, counted and reported; raise the const |
 | Incarnation wraps at 65,536 moves of one slot | 400.7 | `verify` asserts no stored ObjRef is more than 32,768 incarnations behind; a game never reaches it in practice |
 | More than S objects | 111.1 | capacity stall `Capacity::Slots`, counted (not `Record`) |
+
+</details>
 
 ## How the reference engines do it
 
@@ -600,6 +650,9 @@ xychart-beta
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 10 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Flicker a creature targeted by a pending ability; the ability's target is illegal | 400.7, 608.2b |
@@ -613,7 +666,12 @@ xychart-beta
 | Fork at a decision, play 50 transitions on both copies, compare bytes | fork is two `memcpy`s (no CR id) |
 | Undo 50 transitions: store bytes equal the start; `verify` rebuilds `derived` and it equals the refreshed one | undo restores the store only (no CR id) |
 
+</details>
+
 ## Epics and stories
+
+<details>
+<summary>Full numbers: epics and stories, 8 rows</summary>
 
 | Item | Kind | Label | Done when |
 |---|---|---|---|
@@ -625,6 +683,8 @@ xychart-beta
 | Shuffle, LibraryOrder, Reveal, LookAt, `known` mask | story | area/zone | the reveal-shuffle-draw scenario shows no link in the seat view |
 | Undo journal over the store | story | area/journal | random 1,000-transition games undo back to identical bytes |
 | determinise over hidden slots | story | area/search | determinised stores pass `verify`; public bytes unchanged |
+
+</details>
 
 ## Open questions
 

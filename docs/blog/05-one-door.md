@@ -62,6 +62,9 @@ xychart-beta
 Source: `STORE_ROWS` in `layout_store.rs`; every row is a ledger row, in ledger
 order, at its ledger size (D8).
 
+<details>
+<summary>Full numbers: the budget, 7 rows</summary>
+
 | Row | Bytes, 4 seats | Why it is this size |
 |---|---:|---|
 | slots | 32,768 | 512 slots x 64 B, one cache line per object; S scales with seats |
@@ -72,10 +75,15 @@ order, at its ledger size (D8).
 | control | 3,136 | the control header, the 40-byte turn plan and the frame byte stack (article 06) |
 | padding | 92 | hot regions start on 64-byte lines; no byte is implicit padding |
 
+</details>
+
 Every pool carries a free mask, counted in its bytes. Exceeding any count is a
 **capacity stall**: counted and visible to the gate, never a silent drop.
 
 ## A slot, the object record
+
+<details>
+<summary>Full numbers: a slot, the object record, 6 rows</summary>
 
 | Bytes | Fields |
 |---|---|
@@ -85,6 +93,8 @@ Every pool carries a free mask, counted in its bytes. Exceeding any count is a
 | 24-35 | three counter cells (4 each) |
 | 36-47 | counter spill, cast X, cast flags, stack ability, targets at, choice at (2 each) |
 | 48-63 | pile (2), cast-as (1), face down (1), base copy value (4), origin (2), `cmdr` (1), reserve (5) |
+
+</details>
 
 From the slot spec [`slot.toml`](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/layouts/slot.toml); design in 01's slot layout ([Records](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/01-store-identity-zones.md#records)).
 Physical fields travel with the card; transient fields reset on a zone move (D20).
@@ -108,6 +118,9 @@ flowchart LR
 `emit` is the only function that takes `&mut` to a store facet (D4). It never
 probes, derives or suspends; `act` does the probing around it.
 
+<details>
+<summary>Full numbers: emit: the door, 6 rows</summary>
+
 | Step of `emit` | Work |
 |---|---|
 | `WRITES[kind]` | one const-table load: the kind's static write-set |
@@ -116,6 +129,8 @@ probes, derives or suspends; `act` does the probing around it.
 | generations | one increment per written facet, 1 to 20 |
 | dirty | `dirty[slot] \|= write-set` |
 | `journal.record` | `Full` only: append 16 bytes, fold the chain hash |
+
+</details>
 
 About 30 to 60 instructions before the fold (03, Algorithms). Under `verify`,
 `emit` snapshots every facet outside the write-set and fails if the fold touched one.
@@ -179,6 +194,9 @@ flowchart LR
   R --> TS["restore bytes,<br/>truncate stack"]
 ```
 
+<details>
+<summary>Full numbers: the undo mark, 6 rows</summary>
+
 | Property | How |
 |---|---|
 | one rollback mechanism | the undo mark (D6); no compensating events, no whole-state copies |
@@ -187,6 +205,8 @@ flowchart LR
 | frames | the mark records the control header and decision record; rollback truncates the stack to it |
 | things rollback may not undo (733.1) | `keep` records: re-emitted in order after the restore, random results replayed as `Tape` rows |
 | overflow | `CapacityExceeded{undo}`, counted; no fork fallback |
+
+</details>
 
 | Journal mode | Keeps beyond the open mark | Cost with no mark open |
 |---|---|---|

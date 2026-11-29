@@ -37,6 +37,9 @@ type) costs one filter run per defending player, not per pair.
 
 Each *Expands to* entry is written in the columns of the keyword expansion contract in [IR, program and filters](../hld/02-ir-program-filters.md): sig bit, abilities, statics, replacements, checks, cast options, instances (`independent` or `redundant`, CR 113.2c) and events. A check named here as `AttackForbid`, `BlockForbid` or `TargetForbid` is the kind of the contract's named check (for flying, `BLOCK_EVASION_FLYING` is a `BlockForbid`).
 
+<details>
+<summary>Full numbers: keywords, 10 rows</summary>
+
 | Keyword | Expands to (`gx-compile::keyword`) | Forge `Keyword` | XMage class |
 |---|---|---|---|
 | Defender (702.3) | `AttackForbid(self, any)` | [`DEFENDER`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L51) | [`DefenderAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/DefenderAbility.java) |
@@ -49,6 +52,8 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | Shadow (702.28) | `BlockForbid(self, blocker lacks shadow)` and `BlockForbid(any attacker without shadow, self)` | [`SHADOW`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L169) | [`ShadowAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ShadowAbility.java) |
 | Horsemanship (702.31) | `BlockForbid(self, blocker lacks horsemanship)` | [`HORSEMANSHIP`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L105) | [`HorsemanshipAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/HorsemanshipAbility.java) |
 | Fear (702.36) | `BlockForbid(self, blocker is neither artifact creature nor black)` | [`FEAR`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L83) | [`FearAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/FearAbility.java) |
+
+</details>
 
 ## Rule map
 
@@ -96,6 +101,9 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 7 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Defender creature is never offered as an attacker | 702.3b |
@@ -105,6 +113,8 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | Islandwalk against a defender whose nonbasic land became an Island | 702.14c |
 | Shadow creature cannot block a creature without shadow | 702.28b |
 | Vigilance attacker stays untapped and can block next turn | 702.20b |
+
+</details>
 
 ## Glossary additions
 

@@ -110,6 +110,9 @@ Taller bar: rows; shorter: follows.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 8 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Proliferate a Saga from I to II: chapter II triggers; final chapter resolves, then the Saga is sacrificed | 715.2b, 715.4 |
@@ -120,3 +123,5 @@ Taller bar: rows; shorter: follows.
 | Omen cast resolves into the library, shuffled | 721.3d |
 | Station with 7 charge counters at threshold 7 becomes a creature; in hand it has no P/T | 722.2b, 722.2c |
 | Permanent becomes prepared: a castable copy of its prepare spell appears in exile | 723.3a, 723.3c |
+
+</details>

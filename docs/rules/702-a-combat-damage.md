@@ -34,6 +34,9 @@ Cost per transition: one mask test per keyword per source; no allocation.
 
 Each *Expands to* entry is written in the columns of the keyword expansion contract in [IR, program and filters](../hld/02-ir-program-filters.md): sig bit, abilities, statics, replacements, checks, cast options, instances (`independent` or `redundant`, CR 113.2c) and events. A check named here as `AttackForbid`, `BlockForbid` or `TargetForbid` is the kind of the contract's named check (for flying, `BLOCK_EVASION_FLYING` is a `BlockForbid`).
 
+<details>
+<summary>Full numbers: keywords, 8 rows</summary>
+
 | Keyword | Expands to (`gx-compile::keyword`) | Forge `Keyword` | XMage class |
 |---|---|---|---|
 | Deathtouch (702.2) | sig bit; read by `DEAL_DAMAGE` (sets `DEATHTOUCHED`), by lethal in `CombatDamage`, and by the 704.5h check | [`DEATHTOUCH`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L49) | [`DeathtouchAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/DeathtouchAbility.java) |
@@ -44,6 +47,8 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | Banding (702.22) | sig bit and `bands with` quality filter; a band `Choose` at declaration, band ids in the combatant table, a block-propagation op, and an assigner override in `CombatDamage` | [`BANDING`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L23) | [`BandingAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/BandingAbility.java) |
 | Wither (702.80) | sig bit, instances `redundant`; read by `DEAL_DAMAGE` (creature result becomes -1/-1 counters) | [`WITHER`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L210) | [`WitherAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/WitherAbility.java) |
 | Infect (702.90) | sig bit, instances `redundant`; read by `DEAL_DAMAGE` (player result becomes poison, creature result -1/-1 counters) | [`INFECT`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L110) | [`InfectAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/InfectAbility.java) |
+
+</details>
 
 ## Rule map
 
@@ -97,6 +102,9 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 7 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Deathtouch trampler 4 power, two 3-toughness blockers: 1 each, 2 to the player | 702.2c, 702.19b |
@@ -106,6 +114,8 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | Trample over planeswalkers into a 2-loyalty planeswalker, 5 power, unblocked: 2 to it, 3 to its controller | 702.19c |
 | Band of three blocked by one creature: all three blocked; defending player assigns the blocker's damage | 702.22h, 702.22k |
 | Infect damage to a player from a source in the graveyard (LKI): poison counters | 702.90e |
+
+</details>
 
 ## Glossary additions
 

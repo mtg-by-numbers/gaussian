@@ -65,6 +65,9 @@ flowchart LR
 
 ## Evaluation
 
+<details>
+<summary>Full numbers: evaluation, 15 rows</summary>
+
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
 | **routine** | A flat sequence of ops for one effect, cost, condition or replacement ([D14](hld/00-decisions.md)). | a pointer tree; a Rust function | [02](hld/02-ir-program-filters.md) |
@@ -82,6 +85,8 @@ flowchart LR
 | **read-set** | What a filter, routine or view reads: store facets as `self_reads` (the tested object) and `ctx_reads` (source, controller); chars fields as `chars_reads`; facets of other objects as `board_reads` ([D12](hld/00-decisions.md)). | | [02](hld/02-ir-program-filters.md) |
 | **write-set** | The store facets an event kind can change. Static, declared with the kind. | | [03](hld/03-events-journal.md) |
 | **check kind** | A compiled check the combat solver and target tests understand: `AttackForbid`, `BlockForbid`, `TargetForbid`. | | [10](hld/10-combat.md) |
+
+</details>
 
 ## Store and state
 
@@ -137,6 +142,9 @@ flowchart LR
 
 ## Seats and players
 
+<details>
+<summary>Full numbers: seats and players, 7 rows</summary>
+
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
 | **player** | CR 102. Stored at a seat. | seat | [13](hld/13-multiplayer.md) |
@@ -146,6 +154,8 @@ flowchart LR
 | **answering seat** | The seat that answers a decision; differs from the decision's seat while one player controls another (CR 724). | | [04](hld/04-control-stack.md) |
 | **commander marker** | The slot's 2-bit physical `cmdr` field (none, commander 0, commander 1), set at setup from the seat's `cmd_card`; it travels through `ZoneMove` and `Shuffle` with the card, and a token or copy never has it (CR 903.3, [D20](hld/00-decisions.md)). | a seat's `cmd_card` id alone | [13](hld/13-multiplayer.md) |
 | **commander index** | 0 or 1: which of a seat's commanders; indexes the damage matrix and the tax. | | [13](hld/13-multiplayer.md) |
+
+</details>
 
 ## Events and journal
 
@@ -293,6 +303,9 @@ flowchart LR
 
 ## Speed and allocation
 
+<details>
+<summary>Full numbers: speed and allocation, 15 rows</summary>
+
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
 | **sign-off file** | `alloc/signoffs.toml`: the protected list of allocation scope ids with owner, memory pool and per-transition limits. | | [14](hld/14-speed-alloc.md) |
@@ -310,6 +323,8 @@ flowchart LR
 | **runout** | A rollout played to the end of the game. | a rollout of D decisions | [search sim](bench/methods.md#search-sim) |
 | **dirac** | gorge's fast engine, the second public reference engine; its measured rows, each with its workload and commit, are on the [comparison](bench/methods.md#reference-engines) page ([D18](hld/00-decisions.md)). | a gaussian crate | [14](hld/14-speed-alloc.md) |
 | **G0** | The first gate: the end of build phase 1 (Foundations: store, control stack, events, the gate pipeline). Open capacities (frame depth, pools, mark buffer) and the first instruction counts are measured there. Its date is open (scope doc row 15). | | [14](hld/14-speed-alloc.md) |
+
+</details>
 
 ## Facet catalogue
 
@@ -371,6 +386,9 @@ Every store facet, as named in the write-sets of [03](hld/03-events-journal.md):
 Outputs of the layer walk in `derived`, read through `chars_reads`, versioned by
 view generations; never written by an event ([D12](hld/00-decisions.md)). Owner: [06](hld/06-layers.md).
 
+<details>
+<summary>Full numbers: chars fields, 9 rows</summary>
+
 | Field | Holds |
 |---|---|
 | `CHARS_COPY` | copiable values after layer 1, mana cost included |
@@ -383,9 +401,14 @@ view generations; never written by an event ([D12](hld/00-decisions.md)). Owner:
 | `CHARS_PT` | power and toughness after layer 7 |
 | `CHARS_CONTROLLER` | the layer-2 controller filters read |
 
+</details>
+
 ## Frames
 
 From the frame table in [04](hld/04-control-stack.md); sizes are there.
+
+<details>
+<summary>Full numbers: frames, 14 rows</summary>
 
 | Frame | Does | Decides | Module |
 |---|---|---|---|
@@ -403,6 +426,8 @@ From the frame table in [04](hld/04-control-stack.md); sizes are there.
 | `DeclareAttackers` | one attacker per action | yes | `control::combat` |
 | `DeclareBlockers` | one blocker per action, per defending seat | yes | `control::combat` |
 | `CombatDamage` | assignment, first strike or regular | via `Choose` | `control::combat` |
+
+</details>
 
 ## Event kinds
 
@@ -490,6 +515,9 @@ left column is wrong.
 Concepts gaussian keeps and where the reference engines hold them. The columns
 are pinned source; `tools/spike/refs.py` gives line-level links per rule.
 
+<details>
+<summary>Full numbers: the same idea in each engine, 11 rows</summary>
+
 | gaussian | gorge | Forge | XMage | phase.rs |
 |---|---|---|---|---|
 | store | [`state.Game`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/state/game.go) | `Game` + `GameState` objects | [`GameState`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameState.java) | `GameState` ([types/game_state.rs](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/game_state.rs)) |
@@ -503,6 +531,8 @@ are pinned source; `tools/spike/refs.py` gives line-level links per rule.
 | routine, op | `effects` package, IR handlers | `AbilityEffect` per [`ApiType`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/ability/ApiType.java) | `OneShotEffect` subclasses | game/effects/ |
 | watcher-style history | event log reads | card-level remembered state | [`Watcher`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/watchers/Watcher.java) | per-feature state |
 | fork | `state.Game` clone | `GameSnapshot` | `GameState.copy()` | `GameState` `Clone` |
+
+</details>
 
 ## Glossary additions
 

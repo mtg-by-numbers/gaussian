@@ -15,6 +15,9 @@ cast, resumes with no Rust call stack to rebuild. Terms:
 
 ## Rules designed here
 
+<details>
+<summary>Full numbers: rules designed here, 8 rows</summary>
+
 | CR | What this topic fixes | Rules doc |
 |---|---|---|
 | 116 | special actions are legal actions of the `Priority` frame that run a routine without the stack | [116, 117](../rules/116-117-special-actions-priority.md) |
@@ -25,6 +28,8 @@ cast, resumes with no Rust call stack to rebuild. Terms:
 | 724 | a decision's answering seat can differ from the seat it is for | [724 to 730](../rules/724-730-control-designations-subgames.md) |
 | 725 | ending the turn or the combat phase unwinds frames | [724 to 730](../rules/724-730-control-designations-subgames.md) |
 | 733, 734 | shortcuts as action runs; loop detection; rollback of an illegal action to an undo mark | [733, 734](../rules/733-734-shortcuts-illegal-actions.md) |
+
+</details>
 
 ## HLD
 
@@ -178,6 +183,9 @@ enumerated from). The cost is a copy of `count` codes per mark; it touches the
 
 ### Decisions
 
+<details>
+<summary>Full numbers: decisions, 14 rows</summary>
+
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
 | Where suspended procedures live | frames in the store | the host language's call stack (Forge, XMage), engine fields outside the saved state (gorge) | An L1 blob at any decision resumes; fork is a `memcpy`; phase.rs shows a stored `WaitingFor` works in Rust ([`WaitingFor`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/game_state.rs#L17201)). |
@@ -194,6 +202,8 @@ enumerated from). The cost is a copy of `count` codes per mark; it touches the
 | Sets a routine builds (planned) | a set tail inside the `Resolve` frame, k x S/8 bytes, sized at push from the routine | a store pool of ObjRef lists; one fixed tail of 6 sets in every `Resolve` | no new store bytes ([D17](00-decisions.md)); 93% of abilities have no set and keep 56 bytes ([02](02-ir-program-filters.md#set-registers)). CR 608.2c |
 | Cast during resolution (planned) | the `CAST` op pushes a `Cast` frame above `Resolve`; `CastCommitted` pops back to `Resolve` with no priority | resolve first, then cast at the next priority | CR 608.2g: the spell is cast mid-resolution and the resolution continues; the `Cast` frame reads `below` to know it. |
 | Vote (planned) | the `VOTE` op pushes `Choose` of kind vote, one decision per vote, into a tally register | a vote frame kind of its own | the `Choose` frame already walks seats in turn and delivers each answer; CR 701.38a, 701.38d |
+
+</details>
 
 ## LLD
 
@@ -290,6 +300,9 @@ strictly ascending order. Each posing frame has one enumerator, and `fill`,
 `nth` and `check` all run it, so they cannot disagree; a code out of order is
 counted and fails the tests.
 
+<details>
+<summary>Full numbers: data, 12 rows</summary>
+
 | Class | Code | Operand | Posed by | CR |
 |---|---:|---|---|---|
 | `PASS` | 0x00 | 0 | `Priority` | 117.3d |
@@ -304,6 +317,8 @@ counted and fails the tests.
 | `ATTACK` | 0x70 | the attacker and its target | `DeclareAttackers` | 508.1, D16 |
 | `BLOCK` | 0x80 | the blocker and the attacker | `DeclareBlockers` | 509.1, D16 |
 | `DONE` | 0xF0 | 0 | the declaration frames | 508.1, 509.1 |
+
+</details>
 
 Pass is class 0, so it is always entry 0 of a priority decision. Within a class,
 an operand that holds a slot orders by slot: the order is deterministic within
@@ -475,6 +490,9 @@ with the masks below into a 64-bit fingerprint; when a fingerprint repeats at
 the same distance twice in the ring, the cycle is a mandatory loop and
 `GameOver` ends the game as a draw.
 
+<details>
+<summary>Full numbers: rollback (CR 734), 6 rows</summary>
+
 | Store bytes | In the fingerprint | Why |
 |---|---|---|
 | incarnation in slots and in every stored ObjRef | masked to 0 | bumps on every zone change (CR 400.7), so a bounce loop never repeats raw |
@@ -483,6 +501,8 @@ the same distance twice in the ring, the cycle is a mandatory loop and
 | LKI records and the LKI spill pool | masked | follow the objects; freed by reference count ([D17](00-decisions.md)) |
 | mark buffer | masked | no mark is open at a `Priority` push; its bytes are stale records |
 | everything else: zones, slots, counters, life, pools, frames, RNG state | kept | a real loop repeats them exactly; a shuffle draws new results, so no repeat |
+
+</details>
 
 The rank pass and the hash run in `Scratch`: one walk of the store, about
 15,000 instructions at four seats, paid only while armed. A false draw needs a
@@ -512,6 +532,9 @@ the same with the end of combat as the target; outside combat it does nothing
 
 ### Read-sets and write-sets
 
+<details>
+<summary>Full numbers: read-sets and write-sets, 8 rows</summary>
+
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
 | `Priority` frame | `CONTROL`, `SEAT_STATUS`, `STACK`, `TURN` | `CONTROL`, `TURN` (through `PriorityTo`) |
@@ -523,6 +546,8 @@ the same with the end of combat as the target; outside combat it does nothing
 | `Sba` frame | `sba_cand` | through the SBA events ([09](09-sba.md)) |
 | loop check | the whole store, masked | `CONTROL` (the `Game` ring) |
 
+</details>
+
 ### Incremental behaviour
 
 Frame events write only `CONTROL`. The views that read `CONTROL` are exactly
@@ -533,6 +558,9 @@ and new holders, and no `chars`, `ce` or index entry moves.
 
 ### Cost and allocation
 
+<details>
+<summary>Full numbers: cost and allocation, 7 rows</summary>
+
 | Path | Work | Allocation |
 |---|---|---|
 | a pass, empty stack | 1 dispatch, 1 `FrameSet`, 1 `PriorityTo`, 1 enumeration into `Scratch` | none |
@@ -542,6 +570,8 @@ and new holders, and no `chars`, `ce` or index entry moves.
 | cast rollback | undo of the events since the mark, one store to `top` | none (mark buffer fixed, [03](03-events-journal.md)) |
 | loop check, armed only | one masked hash of the store, about 15,000 instructions | none (`Scratch`) |
 | `apply_run` (shortcut) | the actions in the run, each checked | none in core; the run is borrowed |
+
+</details>
 
 ### Invariants and verify
 
@@ -556,6 +586,9 @@ and new holders, and no `chars`, `ce` or index entry moves.
 
 ### Failure modes
 
+<details>
+<summary>Full numbers: failure modes, 6 rows</summary>
+
 | Case | CR | Handling |
 |---|---|---|
 | A seat leaves while holding priority | 800.4 | `SeatLeaves` lowers the live count; priority moves to the next live seat; passes are kept |
@@ -566,9 +599,14 @@ and new holders, and no `chars`, `ce` or index entry moves.
 | A view's pool runs out (`DeriveError::Capacity`), or a transition's staged rows or the replacement staging are full (`ReplError::Staging`) | none | capacity stall (`Capacity::View`, `Capacity::Staging`), counted in `env.stalls` like every other: one mapping, `control::derive_error` and `control::act_error`, for every frame ([D6, D9](00-decisions.md)) |
 | An effect ends the turn during cleanup | 725.1d | a new cleanup step: the cursor stays at Cleanup and `Step.repeat` rises |
 
+</details>
+
 ## How the reference engines do it
 
 gorge's statuses for this topic's turn and priority groups (`refs.py --stats`):
+
+<details>
+<summary>Full numbers: how the reference engines do it, 10 rows</summary>
 
 | Group | ids | gorge follows |
 |---|---:|---:|
@@ -582,6 +620,8 @@ gorge's statuses for this topic's turn and priority groups (`refs.py --stats`):
 | 725 | 16 | 12 |
 | 733 | 13 | 0 |
 | 734 | 3 | 1 |
+
+</details>
 
 ```mermaid
 flowchart LR
@@ -616,6 +656,9 @@ gorge keeps the pending decision, pending triggers and resume hooks in
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 14 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Four seats pass with a spell on the stack: it resolves; active player gets priority | 117.4, 117.3b |
@@ -633,7 +676,12 @@ gorge keeps the pending decision, pending triggers and resume hooks in
 | Planned: a four-seat vote where one seat has an extra vote: five `Choose` decisions in turn order, the tally rows match | 701.38a, 701.38d |
 | Planned: `Resolve` frames with k = 0 and k = 6 round-trip push and pop at four and eight seats | frame table |
 
+</details>
+
 ## Epics and stories
+
+<details>
+<summary>Full numbers: epics and stories, 8 rows</summary>
 
 | Item | Kind | Label | Done when |
 |---|---|---|---|
@@ -645,6 +693,8 @@ gorge keeps the pending decision, pending triggers and resume hooks in
 | Turn plan and `Step` frames, turn-based actions | story | area/core | 500 to 505 and 512 to 514 scenarios pass |
 | `EndTurn` and `EndCombat` unwinding | story | area/core | 725 scenarios pass |
 | Masked loop fingerprint and `apply_run` shortcuts | story | area/core | 733.4 draw scenario; a proposed run with an illegal step stops there |
+
+</details>
 
 ## Open questions
 

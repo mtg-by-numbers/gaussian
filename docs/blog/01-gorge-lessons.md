@@ -31,6 +31,9 @@ gorge's discipline, drops the second engine, and reads Oracle text instead.
 
 ## The lessons table
 
+<details>
+<summary>Full numbers: the lessons table, 14 rows</summary>
+
 | # | Seen in gorge or dirac | gaussian decision | Enforced by |
 |---|---|---|---|
 | 1 | One mutation door works: only `events.Apply` writes `state.Game` (G2) | `emit` is the only `&mut` to a store facet; ops reach it through `act` ([D4](#d)) | write-sets are a static table; `verify` snapshots every facet outside `WRITES[kind]` and fails on a touch ([03](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/03-events-journal.md)) |
@@ -47,6 +50,8 @@ gorge's discipline, drops the second engine, and reads Oracle text instead.
 | 12 | A half-cast spell cannot resume from a saved `state.Game`: the pending decision lives on `Engine` ([04 gorge row](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/04-control-stack.md)) | frames live in the store ([D7](#d)); an L1 blob resumes at any decision | the frame table; fork and import both carry the control stack |
 | 13 | gorge's identity is a stable id plus two stamps, `Incarnation` and `ZoneGen`; readers that pick the wrong one are CR 400.7 bugs ([01 gorge row](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/01-store-identity-zones.md)) | one 4-byte `ObjRef` = (slot, incarnation); every `ZONE` write bumps it | const test: `ZONE` in a write-set implies `INCARNATION` |
 | 14 | Replay re-runs intents from the seed, so a generator change or one more draw breaks it ([03 gorge row](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/03-events-journal.md)) | random results are `Chance` events; `Tape` replays the result, not the seed | a tape mismatch is a `Divergence`, never a silent redraw |
+
+</details>
 
 <a id="d"></a>D-rows link to [00-decisions.md](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/00-decisions.md).
 

@@ -104,6 +104,9 @@ xychart-beta
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 6 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Play a land in the main phase with an empty stack, then cast a sorcery without passing | 116.2a, 116.3, 117.1a |
@@ -112,6 +115,8 @@ xychart-beta
 | Three of four seats pass, the fourth casts an instant; all four must pass again | 117.4, 117.3c |
 | A creature dies to an SBA while a trigger waits: SBA, trigger put, then priority | 117.5, 117.2d |
 | Plot a card, then later cast it free on a later turn at sorcery timing | 116.2k |
+
+</details>
 
 ## Glossary additions
 

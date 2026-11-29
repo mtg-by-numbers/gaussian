@@ -121,6 +121,9 @@ xychart-beta
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 7 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Two extra-turn spells in one turn: the later one's turn comes first | 500.7 |
@@ -130,6 +133,8 @@ xychart-beta
 | Trigger during the untap step waits; goes on the stack in upkeep with upkeep triggers | 502.4, 503.1a |
 | Mana floated in upkeep is gone in the draw step | 500.5 |
 | Saga gets a lore counter in precombat main only, not in an extra main | 505.4, 505.1a |
+
+</details>
 
 ## Glossary additions
 

@@ -85,6 +85,9 @@ dirty object. Designations live in the `DESIGNATION` facet; no allocation.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 6 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Exchange life totals when one player cannot gain life: no exchange | 701.12a |
@@ -93,6 +96,8 @@ dirty object. Designations live in the `DESIGNATION` facet; no allocation.
 | Goaded creature in a four-seat game attacks a player other than the goader | 701.15 |
 | Monstrosity 0 still makes the creature monstrous | 701.37b |
 | Earthbended land dies: returns under the earthbender's control | 701.66a |
+
+</details>
 
 ## Glossary additions
 

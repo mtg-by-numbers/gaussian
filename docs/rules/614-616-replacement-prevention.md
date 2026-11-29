@@ -95,6 +95,9 @@ xychart-beta
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 9 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Two counter doublers: x4 counters, once each | 614.5, 616.1f |
@@ -106,6 +109,8 @@ xychart-beta
 | Draw replacement on an empty library: no loss | 614.11, 704.5b |
 | Paying a cost that requires an event that can't happen is not offered | 614.17b |
 | Regeneration replaces destruction from lethal damage | 614.8, 704.5g |
+
+</details>
 
 ## Glossary additions
 

@@ -15,6 +15,9 @@ routine's ops in order. Terms: [glossary](../glossary.md).
 
 ## Rules designed here
 
+<details>
+<summary>Full numbers: rules designed here, 6 rows</summary>
+
 | CR | Designed here | Rules doc |
 |---|---|---|
 | 600, 601.2a to 601.2i, 601.3 to 601.8 | `Cast` frame stages, the no-dead-end rule, rollback to the undo mark | [600-601-casting.md](../rules/600-601-casting.md) |
@@ -23,6 +26,8 @@ routine's ops in order. Terms: [glossary](../glossary.md).
 | 608, 609, 610 | `Resolve` frame, target recheck, LKI reads, effects | [608-resolving.md](../rules/608-resolving.md), [609-610-effects.md](../rules/609-610-effects.md) |
 | 106, 118 | mana pool, mana units, restrictions, cost parts, cost totals | [106-mana.md](../rules/106-mana.md), [118-costs.md](../rules/118-costs.md) |
 | 701.2, 701.5, 701.18 | activate, cast and play as keyword actions | [701-moving-cards.md](../rules/701-moving-cards.md) |
+
+</details>
 
 ## HLD
 
@@ -130,6 +135,9 @@ the mana part (601.2h).
 
 ### Decisions
 
+<details>
+<summary>Full numbers: decisions, 13 rows</summary>
+
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
 | Cast procedure | One frame, stages 0 to 8 in the frame header's pc; each stage that needs a seat pushes `Choose` or returns a decision | Recursive calls with callbacks (Forge, XMage); a pending-cast record plus a waiting-for enum (phase.rs) | Resumable stages fit `step()`/`apply()` and fork; phase.rs's `PendingCast` shows the record works at scale, ours lives in the store as a 64-byte frame ([04](04-control-stack.md)). CR 601.2 |
@@ -145,6 +153,8 @@ the mana part (601.2h).
 | Automatic payment | A game option chosen at setup and kept in the store; one deterministic rule over mechanical sources, activated through the window's own path in slot order; the window is posed whenever the rule does not pay | Always pay automatically; a policy outside the engine answering the window | Search and simulation want explicit payment where it matters and none where it does not; going through `activate::begin` keeps the events of the explicit path, and the fallback keeps every non-mechanical choice the seat's. CR 601.2g, 601.2h, 605.3a |
 | Mana abilities | `Activate` frame with the `no_stack` flag; resolves inside the frame; resets the pass counter when activated with priority ([D17](00-decisions.md)) | Put on the stack and resolve at once | CR 605.3b, 117.4; no priority, no `Resolve` frame |
 | Linked abilities | Linked-ability records keyed by (ObjRef, link instance id), written by `LinkSet` and `LinkClear` | One chosen value per object (gorge) | gorge's 607 partial and deviates rows all come from per-object storage. CR 607.1, 607.5 |
+
+</details>
 
 ## LLD
 
@@ -201,6 +211,9 @@ entry per slot lets a tapped land remove exactly what it added.
 
 ![cast_cand entry, 32 bytes](img/05-cast-cand.svg)
 
+<details>
+<summary>Full numbers: activation sets, 6 rows</summary>
+
 | Record | Lives in | Bytes | Count at 4 seats | Count at 8 seats |
 |---|---|---:|---:|---:|
 | `Cast` or `Activate` frame | store, control stack | 64 | at most 4 nested | same |
@@ -209,6 +222,8 @@ entry per slot lets a tapped land remove exactly what it added.
 | `mana_potential` seat entry | `derived` | 1,568 | 4 | 8 |
 | `mana_potential` source entry | `derived` | 4 | S | S |
 | `cast_cand` entry | `derived` | 32 | S/2 | S/2 |
+
+</details>
 
 [01](01-store-identity-zones.md) carries these into the byte ledger. A pool
 cell counts `u16` and a plane cell `u16`, so a pool or a seat's sources past
@@ -545,6 +560,9 @@ being cast (303.4f) is not built: no choice is posed.
 
 ### Read-sets and write-sets
 
+<details>
+<summary>Full numbers: read-sets and write-sets, 12 rows</summary>
+
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
 | `mana_potential` source entry and convoke, improvise planes | `ZONE`, `CONTROLLER`, `TAPPED`, `CHARS_ABILITIES`, `CHARS_TYPES` (snow, creature, artifact), `CHARS_COLORS` (convoke), `COUNTERS` (for counted output), `CONTROL_SINCE` (summoning sickness) | none (view) |
@@ -559,6 +577,8 @@ being cast (303.4f) is not built: no choice is posed.
 | `Resolve` set tail (planned) | `INCARNATION` of swept slots | `CONTROL` (through `FrameSet`) |
 | stage 3 divide (planned) | the divided spec's total | the choice pool (through `StackWord`) |
 | linked-ability records | `LINK` | `LINK` (through `LinkSet`, `LinkClear`) |
+
+</details>
 
 ### Incremental behaviour
 
@@ -607,6 +627,9 @@ of `cast_cand` after a fork is measured at G0.
 
 ### Failure modes
 
+<details>
+<summary>Full numbers: failure modes, 12 rows</summary>
+
 | Case | CR | Handling |
 |---|---|---|
 | A mana ability's trigger or a replacement makes the proposal illegal mid-cast | 601.6, 734 | rollback to the undo mark; the mana from the reversed mana abilities goes with it |
@@ -622,9 +645,14 @@ of `cast_cand` after a fork is measured at G0.
 | A spell cast during resolution cannot complete | 608.2g, 734 | rollback to its own mark; the `CAST` op clears the card from its candidates and offers the rest |
 | A divided spec with more targets than shares can cover | 601.2d | stage 2 offers at most as many targets as the total (each needs at least 1) |
 
+</details>
+
 ## How the reference engines do it
 
 gorge coverage statuses for CR 601, 602, 605 to 608 (`refs.py --stats 6`):
+
+<details>
+<summary>Full numbers: how the reference engines do it, 6 rows</summary>
 
 | Group | follows | partial | unknown |
 |---|---:|---:|---:|
@@ -634,6 +662,8 @@ gorge coverage statuses for CR 601, 602, 605 to 608 (`refs.py --stats 6`):
 | 606 | 3 | 0 | 0 |
 | 607 | 4 | 8 | 11 |
 | 608 | 19 | 3 | 0 |
+
+</details>
 
 ```mermaid
 xychart-beta
@@ -704,6 +734,9 @@ How each engine decides that a spell is affordable:
 
 ## Epics and stories
 
+<details>
+<summary>Full numbers: epics and stories, 9 rows</summary>
+
 | Item | Kind | Label | Done when |
 |---|---|---|---|
 | Cast and Activate frames | epic | area/cast | every 601 and 602 id has a passing scenario |
@@ -715,6 +748,8 @@ How each engine decides that a spell is affordable:
 | Mana pool with restriction classes and riders | story | area/mana | 106.6 scenarios pass |
 | `Resolve` frame, target recheck, LKI reads | story | area/resolve | 608 scenarios pass |
 | Linked-ability records | story | area/resolve | 607 scenarios pass, including 607.5a |
+
+</details>
 
 ## Open questions
 

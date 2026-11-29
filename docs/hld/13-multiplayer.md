@@ -20,6 +20,9 @@ seat record already reserves a team field for Two-Headed Giant
 
 ## Rules designed here
 
+<details>
+<summary>Full numbers: rules designed here, 6 rows</summary>
+
 | CR | What this topic designs | Rule doc |
 |---|---|---|
 | 800.1 to 800.7 | seat count, seating, leaving the game, multiplayer mulligan and first draw | [800 multiplayer general](../rules/800-multiplayer.md) |
@@ -28,6 +31,8 @@ seat record already reserves a team field for Two-Headed Giant
 | 903 | Commander: designation, colour identity, deck rules, command zone, tax, return, commander damage, Brawl | [903 Commander](../rules/903-commander.md) |
 | 101.4, 603.3b | APNAP at more than two seats | [100-105-general.md](../rules/100-105-general.md), [603-triggered-abilities.md](../rules/603-triggered-abilities.md) |
 | 408.3, 704.6c | command zone start, commander damage loss | [400-408-zones.md](../rules/400-408-zones.md), [703-704-turn-and-state-based-actions.md](../rules/703-704-turn-and-state-based-actions.md) |
+
+</details>
 
 ## HLD
 
@@ -218,6 +223,9 @@ command zone increments `cmd_casts[k]` at CR 601.2i.
 
 ### Read-sets and write-sets
 
+<details>
+<summary>Full numbers: read-sets and write-sets, 9 rows</summary>
+
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
 | `apnap` | `SEAT_STATUS`, `TURN` | none |
@@ -229,6 +237,8 @@ command zone increments `cmd_casts[k]` at CR 601.2i.
 | tax | `CAST_TALLY`, `ZONE` of the spell before the cast | `CAST_TALLY` (through `CastCommitted`) |
 | 903.9a offer | `ZONE`, `DESIGNATION` (the seat's pending-return bits) | `DESIGNATION` (`Undesignate` clears the offered bits), MOVE for an accepted return |
 | 903.9b replacement | `DESIGNATION` | the replaced `ZoneMove` destination |
+
+</details>
 
 ### Incremental behaviour
 
@@ -273,6 +283,9 @@ reads for that seat only.
 
 ### Failure modes
 
+<details>
+<summary>Full numbers: failure modes, 8 rows</summary>
+
 | Case | CR | Handling |
 |---|---|---|
 | The active player leaves during their turn | 800.4j | turn continues with `active_left`; priority starts at the next seat in turn order |
@@ -283,6 +296,8 @@ reads for that seat only.
 | A commander merged or melded | 903.3b, 903.3c, 903.9c | each component in the pile keeps its own `cmdr` marker; the return moves every component |
 | Two commanders (partner) | 903.3, 903.8 | two commander indexes per seat; tax and damage per commander |
 | All remaining seats leave at once | 104.4a | the game is a draw |
+
+</details>
 
 ## How the reference engines do it
 
@@ -318,6 +333,9 @@ says only that damage is not assigned).
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 11 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | A commander shuffled into its owner's library and drawn: still a commander in hand, tax and damage kept | 903.3, 701.24, D20 |
@@ -332,7 +350,12 @@ says only that damage is not assigned).
 | Commander dies: dies trigger sees it in the graveyard, then its owner moves it at the next state-based check | 903.9a |
 | Brawl, multiplayer: life 30, commander damage never ends the game | 903.12f, 903.12h |
 
+</details>
+
 ## Epics and stories
+
+<details>
+<summary>Full numbers: epics and stories, 10 rows</summary>
 
 | Item | Kind | Label | Done when |
 |---|---|---|---|
@@ -346,6 +369,8 @@ says only that damage is not assigned).
 | Commander marker, damage matrix, tax | story | area/commander | 903.8, 903.10a scenarios pass |
 | Command zone returns 903.9a and 903.9b | story | area/commander | death trigger and bounce scenarios pass |
 | Deck checks (903.5, colour identity) | story | area/prog | a deck of 101 cards or off-identity is rejected |
+
+</details>
 
 ## Open questions
 

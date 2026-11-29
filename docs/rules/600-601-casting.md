@@ -72,6 +72,9 @@ xychart-beta
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 7 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Delve cannot exile the card being cast | 601.2a, 601.2h |
@@ -81,6 +84,8 @@ xychart-beta
 | "Cast as though it had flash" only by paying an additional cost | 601.3c |
 | Cost reduction entering while a spell is on the stack: the spell's paid total does not change | 601.8 |
 | Opponent chooses the mode of a spell their opponent casts | 601.7, 601.7a |
+
+</details>
 
 ## Glossary additions
 

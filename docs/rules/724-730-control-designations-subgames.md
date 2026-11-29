@@ -121,6 +121,9 @@ xychart-beta
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 8 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Seat A controls seat B's next turn; B's turn is skipped; A controls the turn after | 724.1, 724.1b |
@@ -131,6 +134,8 @@ xychart-beta
 | Monarch leaves a four-seat game on another's turn: the active seat becomes monarch | 726.4 |
 | Holder of the initiative takes it again: ventures again | 727.5 |
 | Karn restart with an exempted card: new game, card not in the deck, restarter's controller starts | 728.1a, 728.5 |
+
+</details>
 
 ## Glossary additions
 

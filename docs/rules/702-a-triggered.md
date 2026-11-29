@@ -122,6 +122,9 @@ granted instance gets the same `trig_index` entry.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 8 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Creature granted bushido 1 by another card: blocks, gets +1/+1 | 702.45a |
@@ -132,6 +135,8 @@ granted instance gets the same `trig_index` entry.
 | Provoke: the untapped target must block the attacker if able | 702.39a, 509.1c |
 | Annihilator in multiplayer: only the player it attacks sacrifices | 702.86a, 508.5a |
 | Soulbond: the pair ends when either leaves; bonus gone | 702.95 |
+
+</details>
 
 ## Glossary additions
 
