@@ -83,6 +83,12 @@ impl<B: MarkOps> Regions<'_, B> {
         for p in 0..len {
             let si = self.order[start + p] as usize;
             self.save_slot(si, 0, slot_at::STATUS, ev.batch)?;
+            // A shuffle hides a revealed card (CR 401.5): its status word is
+            // journalled only when it changes, so the common shuffle's
+            // records keep 01's size.
+            if self.slots[si].status & status::REVEALED != 0 {
+                self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
+            }
             self.save_slot(si, slot_at::ORIGIN, 3, ev.batch)?;
         }
         // Gather the physical slices (D20), then write position p from order[p].
@@ -100,6 +106,7 @@ impl<B: MarkOps> Regions<'_, B> {
             sl.cmdr = cmdr;
             sl.incarnation = zone::next_incarnation(sl.incarnation);
             sl.known = 0;
+            sl.status &= !status::REVEALED;
         }
         if let Some(st) = next {
             *self.rng = st.to_bytes();

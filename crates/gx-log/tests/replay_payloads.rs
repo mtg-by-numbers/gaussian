@@ -55,9 +55,9 @@ fn frame_push_body_replays_body() {
     let armed = check::arm();
     let mut rec = Record::new(live);
     let body = [0x1111u16, 0x2222, 0x3333, 0x4444];
+    // Frame rows take no batch id (gx-core emits them at batch 0).
     for (k, with) in [(1u32, true), (2, false), (3, true)] {
-        let id = next_batch(&mut live).unwrap();
-        let ev = push(id, k, with);
+        let ev = push(0, k, with);
         emit::<NoJournal, (), n4::Store>(&mut live, &mut d, &mut (), &ev, &body).unwrap();
         rec.record_with(&ev, &body).unwrap();
     }
@@ -112,6 +112,100 @@ fn emit_batch_replays_body() {
     let r = verify(&rec, &live).expect("replay");
     assert_eq!(r.events, 4);
     assert_eq!(r.store.header.batch_next, 2);
+    drop(rec);
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// `CeAdd`, `DelayedAdd` and `TriggerPend` carry staged payloads that the
+/// record keeps and replay feeds back; a frame row at batch 0 emitted
+/// without `next_batch` opens no batch (REVIEW-main F15).
+#[test]
+fn staged_payloads_and_frame_rows_replay() {
+    big(staged_payloads_and_frame_rows_replay_body);
+}
+
+fn staged_payloads_and_frame_rows_replay_body() {
+    use gx_state::event::emit::{
+        NO_LKI, RECORD_WORDS, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes,
+        dur, pend, pending_to_bytes, record_to_words,
+    };
+    use gx_state::store::d06_layers::CeRecord;
+    use gx_state::store::d08_triggers::{Delayed, Pending};
+    use gx_state::zone::Cause;
+
+    let mut live = n4::Store::EMPTY;
+    let mut d = Box::new(n4::Derived::ZERO);
+    let armed = check::arm();
+    let start = live;
+    let mut rec = Record::new(start);
+    let mut step = |live: &mut n4::Store, rec: &mut Record<n4::Store>, ev: Event, p: &[u16]| {
+        emit::<NoJournal, (), n4::Store>(live, &mut d, &mut (), &ev, p).unwrap();
+        rec.record_with(&ev, p).unwrap();
+    };
+    // Frame bookkeeping at batch 0, before any batch id is handed out.
+    step(&mut live, &mut rec, push(0, 1, false), &[]);
+    let id = next_batch(&mut live).unwrap();
+    let mv = Event::zone_move(
+        id,
+        0,
+        zone::pack_dest(zone::battlefield(4), Pos::Bottom),
+        Cause::Create,
+    )
+    .with_b(7);
+    step(&mut live, &mut rec, mv, &[]);
+    let o = live.obj(0).unwrap().to_u32();
+
+    let mut words = [0u16; 64];
+    let r = CeRecord {
+        src: o,
+        scope: o,
+        routine: 100,
+        dur_kind: dur::END_OF_TURN,
+        ..CeRecord::ZERO
+    };
+    assert!(record_to_words(&r, &mut words[..RECORD_WORDS]));
+    let id = next_batch(&mut live).unwrap();
+    let ce = Event::new(EventKind::CeAdd, id).with_a(0).with_c(0);
+    step(&mut live, &mut rec, ce, &words[..RECORD_WORDS]);
+
+    let mut dl = Delayed::ZERO;
+    dl.named_lki = NO_LKI;
+    assert!(bytes_to_words(&delayed_to_bytes(&dl), &mut words));
+    let id = next_batch(&mut live).unwrap();
+    let add = Event::new(EventKind::DelayedAdd, id).with_a(0);
+    step(&mut live, &mut rec, add, &words[..TRIG_RECORD_WORDS]);
+
+    let p = Pending {
+        source: o,
+        subject: o,
+        ability: 1,
+        source_lki: NO_LKI,
+        subject_lki: NO_LKI,
+        ..Pending::ZERO
+    };
+    assert!(bytes_to_words(&pending_to_bytes(&p), &mut words));
+    for (i, w) in words.iter_mut().enumerate().skip(TRIG_RECORD_WORDS) {
+        *w = i as u16;
+    }
+    let id = next_batch(&mut live).unwrap();
+    let tp = Event::new(EventKind::TriggerPend, id)
+        .with_a(0)
+        .with_cause(pend::SUBJECT_LKI);
+    step(
+        &mut live,
+        &mut rec,
+        tp,
+        &words[..TRIG_RECORD_WORDS + TRIG_LKI_WORDS],
+    );
+    // A second frame row at batch 0, after batches.
+    step(&mut live, &mut rec, push(0, 2, false), &[]);
+
+    assert_eq!(
+        rec.bodies().len(),
+        RECORD_WORDS + 2 * TRIG_RECORD_WORDS + TRIG_LKI_WORDS
+    );
+    let r = verify(&rec, &live).expect("replay");
+    assert_eq!(r.events, 6);
     drop(rec);
     assert_eq!(armed.disarm(), 0);
 }

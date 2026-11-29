@@ -218,8 +218,8 @@ fn clear_damage_takes_an_amount() {
     assert_eq!(g.slots[4].damage, 0);
 }
 
-/// Commander damage to a player adds up and rolls back (CR 903.10a); other
-/// damage writes nothing.
+/// Combat damage from a commander to a player adds up and rolls back (CR
+/// 903.10a); other damage writes nothing.
 #[test]
 fn damage_dealt_counts_commander_damage() {
     let (mut g, mut d) = game();
@@ -234,7 +234,8 @@ fn damage_dealt_counts_commander_damage() {
             Event::new(K::DamageDealt, 1)
                 .with_a(src)
                 .with_b(2)
-                .with_c(7),
+                .with_c(7)
+                .with_flags(gx_state::event::emit::DEALT_COMBAT),
             &[],
         )
         .unwrap();

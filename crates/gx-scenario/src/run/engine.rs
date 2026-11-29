@@ -104,6 +104,9 @@ pub struct Game<G: Layout> {
     staged: Box<[Event]>,
     payload: Box<[u16]>,
     mutation: Mutation,
+    /// A `start game` scenario: until turn 1 begins, `control::game` deals
+    /// and mulligans, and a shuffle may be any seat's (F23).
+    dealing: bool,
 }
 
 /// A refusal: the scenario fails at that line.
@@ -290,6 +293,7 @@ impl<G: Layout> Game<G> {
             staged: vec![Event::ZERO; G::SLOTS / 2].into_boxed_slice(),
             payload: vec![0u16; 1024].into_boxed_slice(),
             mutation,
+            dealing: false,
         }
     }
 
@@ -311,15 +315,27 @@ impl<G: Layout> Game<G> {
                 sc.seats
             ))));
         }
-        // CR 119.1, 119.1c: 20 life, 40 in Commander (the format table's rows).
-        let life = if sc.format == "commander" { 40 } else { 20 };
+        // CR 103.4, 119.1: starting life is the format row's (F23).
+        let row = format_row(&sc.format).ok_or_else(|| {
+            at(0)(refused(format!(
+                "format {:?} is not a format row",
+                sc.format
+            )))
+        })?;
+        let life = gx_prog::format::format(row).map_or(20, |f| i32::from(f.life(sc.seats)));
+        // A written position has no `GameSetup`: its header takes the seat
+        // count and format row directly (13-seat-header bytes 0 and 6).
         gm.g.regions().seat_fields[0] = sc.seats;
+        if let Some(b) = gm.g.regions().seat_fields.get_mut(6) {
+            *b = row;
+        }
         gm.touched(None, None, facet::TURN | facet::CONTROL);
         for s in 0..sc.seats as usize {
             gm.set_life(s, life);
         }
         if sc.start == dsl::Start::Game {
-            gm.start_game(sc, life)?;
+            gm.dealing = true;
+            gm.start_game(sc, row)?;
         } else {
             gm.position(sc)?;
         }
@@ -760,4 +776,20 @@ impl Engine for CoreEngine {
     fn observe(&mut self, expect: &Expect) -> Observed {
         each!(self, g => g.observe(expect), Observed::Unknown)
     }
+}
+
+/// The `gx-prog::format` row a scenario's `format NAME` names (16: default
+/// `duel`). `duel` is a two-player constructed game, the Standard row: the
+/// constructed rows differ only in card legality, which a scenario's invented
+/// cards never meet (F23). Any other name is a row's name, in any case.
+pub(super) fn format_row(name: &str) -> Option<u8> {
+    let name = if name.eq_ignore_ascii_case("duel") {
+        "Standard"
+    } else {
+        name
+    };
+    gx_prog::format::FORMATS
+        .iter()
+        .position(|f| f.name.eq_ignore_ascii_case(name))
+        .and_then(|i| u8::try_from(i).ok())
 }

@@ -23,18 +23,27 @@
 //! results, not seeds). A kind `emit` does not fold stops the replay with
 //! [`ReplayError::Unsupported`].
 //!
-//! Out-of-band payloads travel beside the ring: a `FramePush` with a body
-//! ([`Record::push_body`]) and a `Shuffle` order (the tape). Batch ids follow
-//! 03 "Event batches": every event carries an id `next_batch` handed out (a
-//! single event is a batch of one), so a row whose id is the header's
-//! `batch_next` and differs from the previous row's opens a batch, and replay
-//! takes the id through `next_batch` as the live game did. The chain hash is
+//! Out-of-band payloads travel beside the ring: the staged payload of a
+//! `FramePush` with a body, a `CeAdd`, a `TriggerPend` and a `DelayedAdd`
+//! ([`Record::push_body`], [`payload_words`]) and a `Shuffle` order (the
+//! tape). Batch ids follow 03 "Event batches": every event carries an id
+//! `next_batch` handed out (a single event is a batch of one), so a row whose
+//! id is the header's `batch_next` and differs from the previous row's opens
+//! a batch, and replay takes the id through `next_batch` as the live game
+//! did. Frame rows (`FramePush`, `FramePop`, `FrameSet`, `SetDecision`,
+//! `ChoiceMade`) are the control stack's bookkeeping, which `gx-core` emits
+//! at batch 0 without `next_batch`: they open no batch and leave the previous
+//! row's id, so a batch-0 frame row before the first batch does not move
+//! `batch_next`. The chain hash is
 //! refolded over the rows `emit` accepted and logged under `Full`, with the
 //! fields replay rewrites (a random row's source, a shuffle's and a body's
 //! payload offset) put back to their recorded values.
 
 use crate::log::{self, FullRing};
-use gx_state::event::emit::{NO_BODY, frame};
+use gx_state::event::emit::{
+    NO_BODY, RECORD_WORDS as CE_RECORD_WORDS, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, ce_scope, frame,
+    pend, record_from_words,
+};
 use gx_state::event::{
     EmitDerived, EmitError, EmitStore, Event, EventKind, Purpose, SourceFlag, emit, next_batch,
 };
@@ -45,17 +54,22 @@ use gx_state::zone::{self, MoveError};
 /// A store a replay folds into: any `emit` store that copies and compares
 /// (one impl per seat-count layout, through `EmitStore`).
 pub trait ReplayStore: EmitStore + Copy + PartialEq {
+    /// u32 words of one locked set (S/32): a `CeAdd` with a locked scope
+    /// stages them after its record.
+    const SET_WORDS: usize;
     /// The store header's generator bytes.
     fn generator(&self) -> [u8; 32];
 }
 
 impl ReplayStore for gx_state::store::n4::Store {
+    const SET_WORDS: usize = gx_state::store::n4::SET_WORDS;
     fn generator(&self) -> [u8; 32] {
         self.header.rng
     }
 }
 
 impl ReplayStore for gx_state::store::n8::Store {
+    const SET_WORDS: usize = gx_state::store::n8::SET_WORDS;
     fn generator(&self) -> [u8; 32] {
         self.header.rng
     }
@@ -165,12 +179,14 @@ impl<St: ReplayStore> Record<St> {
         self.log.append(ev);
     }
 
-    /// Logs one event and, for a `FramePush` with a body, the body words it
-    /// read from `payload`: what a live recorder calls with `emit`'s payload.
+    /// Logs one event and, for a row with a staged payload
+    /// ([`payload_words`]), the words it read from `payload`: what a live
+    /// recorder calls with `emit`'s payload.
     pub fn record_with(&mut self, ev: &Event, payload: &[u16]) -> Result<(), RecordFull> {
-        if ev.event_kind() == Some(EventKind::FramePush) && ev.a != NO_BODY {
-            let o = ev.a as usize;
-            let words = payload.get(o..o + body_words(ev)).ok_or(RecordFull)?;
+        let o = ev.a as usize;
+        let tail = payload.get(o..).unwrap_or(&[]);
+        if let Some(n) = payload_words::<St>(ev, tail) {
+            let words = tail.get(..n).ok_or(RecordFull)?;
             self.push_body(words)?;
         }
         self.record(ev);
@@ -321,6 +337,44 @@ fn body_words(ev: &Event) -> usize {
     (((ev.c() >> 8) & 0xfff) as usize * 8).saturating_sub(frame::HEADER) / 2
 }
 
+/// The staged payload words a row reads at its offset `a`, as `emit` reads
+/// them, or `None` for a row with none: a `FramePush` body; a `CeAdd`
+/// record, and its locked set when its scope names one (`staged` is the
+/// payload from `a`); a `TriggerPend` record and its LKI images; a
+/// `DelayedAdd` record (REVIEW-main F15).
+pub fn payload_words<St: ReplayStore>(ev: &Event, staged: &[u16]) -> Option<usize> {
+    match ev.event_kind()? {
+        EventKind::FramePush if ev.a != NO_BODY => Some(body_words(ev)),
+        EventKind::CeAdd => {
+            let locked = record_from_words(staged)
+                .and_then(|r| ce_scope::set(r.scope))
+                .is_some();
+            Some(CE_RECORD_WORDS + if locked { 2 * St::SET_WORDS } else { 0 })
+        }
+        EventKind::TriggerPend => {
+            let lkis = usize::from(ev.cause & pend::SUBJECT_LKI != 0)
+                + usize::from(ev.cause & pend::SOURCE_LKI != 0);
+            Some(TRIG_RECORD_WORDS + lkis * TRIG_LKI_WORDS)
+        }
+        EventKind::DelayedAdd => Some(TRIG_RECORD_WORDS),
+        _ => None,
+    }
+}
+
+/// A control-stack row, emitted without `next_batch` (module doc).
+fn frame_row(ev: &Event) -> bool {
+    matches!(
+        ev.event_kind(),
+        Some(
+            EventKind::FramePush
+                | EventKind::FramePop
+                | EventKind::FrameSet
+                | EventKind::SetDecision
+                | EventKind::ChoiceMade
+        )
+    )
+}
+
 /// The `Full` log replay emits into: it keeps the last row `emit` logged.
 struct Capture(Option<Event>);
 
@@ -350,10 +404,12 @@ fn apply<St: ReplayStore>(
 ) -> Result<Event, ReplayError> {
     let bad = ReplayError::BadRow { index };
     let tape_err = |err| ReplayError::Chance { index, err };
-    if cx.prev != Some(row.batch) && row.batch == *st.regions().batch_next {
-        next_batch(st).map_err(|err| ReplayError::Emit { index, err })?;
+    if !frame_row(row) {
+        if cx.prev != Some(row.batch) && row.batch == *st.regions().batch_next {
+            next_batch(st).map_err(|err| ReplayError::Emit { index, err })?;
+        }
+        cx.prev = Some(row.batch);
     }
-    cx.prev = Some(row.batch);
     let mut ev = *row;
     let mut payload: &[u16] = &[];
     match ev.event_kind() {
@@ -379,8 +435,13 @@ fn apply<St: ReplayStore>(
             payload = order;
             ev = ev.with_flags(SourceFlag::Tape as u8).with_c(0);
         }
-        Some(EventKind::FramePush) if ev.a != NO_BODY => {
-            let n = body_words(&ev);
+        Some(
+            EventKind::FramePush
+            | EventKind::CeAdd
+            | EventKind::TriggerPend
+            | EventKind::DelayedAdd,
+        ) if ev.a != NO_BODY || ev.event_kind() != Some(EventKind::FramePush) => {
+            let n = payload_words::<St>(&ev, cx.bodies).ok_or(bad)?;
             if cx.bodies.len() < n {
                 return Err(ReplayError::BodiesLeft {
                     words: cx.bodies.len() as u32,

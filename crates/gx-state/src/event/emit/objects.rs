@@ -92,7 +92,7 @@ impl<B: MarkOps> Regions<'_, B> {
         ))
     }
 
-    /// `DamageDealt` (CR 120.9, 120.10): the occurrence of `c` damage from
+    /// `DamageDealt` (CR 120.9, 120.10, 903.10a): the occurrence of `c` damage from
     /// source `a` to recipient `b`, a seat (`b` < N) or an object. Damage a
     /// commander deals to a player adds to that player's commander damage
     /// from it (CR 903.10a), a u8 that saturates; any other occurrence
@@ -107,7 +107,8 @@ impl<B: MarkOps> Regions<'_, B> {
         let si = self.live(ev.a)?;
         let src = self.slots.get(si).ok_or(EmitError::BadOperand(k))?;
         let (cmdr, owner) = (src.cmdr & 3, src.owner() as usize);
-        if cmdr == 0 || ev.c() == 0 {
+        // Only combat damage counts toward 903.10a (`flags` bit 0, combat).
+        if cmdr == 0 || ev.c() == 0 || ev.flags() & DEALT_COMBAT == 0 {
             return Ok((ObjRef::NONE, Touched::default()));
         }
         if owner >= n {
@@ -129,3 +130,7 @@ impl<B: MarkOps> Regions<'_, B> {
         ))
     }
 }
+
+/// `DamageDealt` `flags` bit 0: combat damage (CR 510.2), the only damage
+/// that counts as commander damage (903.10a).
+pub const DEALT_COMBAT: u8 = 1;

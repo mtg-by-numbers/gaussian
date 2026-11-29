@@ -49,7 +49,8 @@ pub use ce::{
 };
 pub use control::{DECISION_PENDING, NO_BODY, frame, frame_bytes, frame_set, set_decision};
 pub use marks::{close_mark, keep, mark_state, open_mark, rollback};
-pub use moves::{CREATE_COPY, CREATE_TOKEN};
+pub use moves::{CREATE_COPY, CREATE_TOKEN, SOURCELESS};
+pub use objects::DEALT_COMBAT;
 pub use triggers::{
     LKI_WORDS as TRIG_LKI_WORDS, NO_LKI, RECORD_WORDS as TRIG_RECORD_WORDS, bytes_to_words,
     delayed_from_bytes, delayed_to_bytes, lki_from_bytes, lki_to_bytes, pend, pending_from_bytes,

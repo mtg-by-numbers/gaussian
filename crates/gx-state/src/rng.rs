@@ -22,8 +22,9 @@
 
 use crate::event::{EventKind, Purpose, SourceFlag};
 
-/// The longest library a shuffle orders: one store's slots at eight seats (01, D8).
-pub const MAX_SHUFFLE: usize = 1024;
+/// The longest library a shuffle orders: one store's slots at eight seats
+/// (01, D8; S = 1,280 since ledger v2, D17).
+pub const MAX_SHUFFLE: usize = crate::store::n8::S;
 
 /// What a draw asked for; a tape record must match it (03 "Tape runs out").
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

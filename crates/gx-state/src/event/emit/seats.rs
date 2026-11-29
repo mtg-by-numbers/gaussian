@@ -52,11 +52,18 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save_header(header_at::LEFT, 1, ev.batch)?;
         // A seat that has left no longer draws: its drew-from-empty flag
         // (704.5b) is cleared with it, so the Sba pass does not see it again.
+        // Every seat is saved before any is written: a stall part way
+        // leaves the store as it was (REVIEW-main F4).
         let mut m = ev.b;
         while m != 0 {
             let s = m.trailing_zeros() as usize;
             m &= m - 1;
             self.save_seat(s, seat_at::FLAGS, 1, ev.batch)?;
+        }
+        let mut m = ev.b;
+        while m != 0 {
+            let s = m.trailing_zeros() as usize;
+            m &= m - 1;
             if let Some(seat) = self.seats.get_mut(s) {
                 seat.flags &= !zone::DREW_EMPTY;
             }

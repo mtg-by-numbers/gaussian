@@ -34,14 +34,16 @@ use part::{layer, zone_bit};
 pub const ID: ViewId = ViewId::Ce;
 
 /// Store facets `ce` reads per slot (06 "Read-sets and write-sets": `ZONE`,
-/// `CE`, and the source's card, controller and stamp), and `PHASING`: a
-/// phased-out source's statics do not function (CR 702.26b).
+/// `CE`, and the source's card, controller and stamp), `PHASING`: a
+/// phased-out source's statics do not function (CR 702.26b), and
+/// `FACE_DOWN`: a face-down permanent has no printed abilities (CR 708.2a).
 pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::CE
     | facet::CHARS_BASE
     | facet::CONTROLLER
     | facet::TIMESTAMP
-    | facet::PHASING;
+    | facet::PHASING
+    | facet::FACE_DOWN;
 
 /// Layer parts one `CeRecord` expands to at most (06 "Data": one record, one
 /// or more entries).
@@ -363,8 +365,10 @@ fn add_statics(
     let mut effect = first;
     for (si, slot) in f.slots.iter().enumerate() {
         let here = zone_bit_of(slot.zone, f.n);
-        // A phased-out permanent's statics do not function (702.26b).
-        if slot.zone == gx_state::zone::NONE || here == 0 || slot.status & status::PHASED_OUT != 0 {
+        // A phased-out permanent's statics do not function (702.26b), and a
+        // face-down one has none of its printed abilities (708.2a).
+        let hidden = status::PHASED_OUT | status::FACE_DOWN;
+        if slot.zone == gx_state::zone::NONE || here == 0 || slot.status & hidden != 0 {
             continue;
         }
         let src = ObjRef {

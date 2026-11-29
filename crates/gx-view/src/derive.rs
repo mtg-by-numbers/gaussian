@@ -236,8 +236,12 @@ pub enum Pull {
 
 /// The store fields the built views read, borrowed from one store.
 pub struct Facts<'a> {
-    /// Seat count N.
+    /// Seat count N of the layout (zone ids are sized by it).
     pub n: usize,
+    /// Seats in this game (13-seat-header byte 0, set by `GameSetup`; N
+    /// while it is 0). Seats from here to N are unused and never lose
+    /// (CR 704.5a reads players, REVIEW-main F5).
+    pub n_seats: usize,
     /// The seat records.
     pub seats: &'a [Seat],
     /// Commander damage `[victim][2 x owner + index]`, flattened by victim (13).
@@ -407,6 +411,8 @@ impl<'a> PullCx<'a> {
     }
 }
 
+/// Header byte of the seat count (13-seat-header.toml: `n_seats` at byte 0).
+const N_SEATS_AT: usize = 0;
 /// Header byte of the left mask (13-seat-header.toml: `left` at byte 4).
 const LEFT_AT: usize = 4;
 /// Header byte of the active seat (13-seat-header.toml).
@@ -420,6 +426,10 @@ macro_rules! layout {
             fn facts(&self) -> Facts<'_> {
                 Facts {
                     n: gx_state::store::$m::N,
+                    n_seats: match self.header.seat_fields[N_SEATS_AT] as usize {
+                        0 => gx_state::store::$m::N,
+                        k => k.min(gx_state::store::$m::N),
+                    },
                     seats: &self.seats,
                     cmd_damage: self.cmd_damage.as_flattened(),
                     left: self.header.seat_fields[LEFT_AT],

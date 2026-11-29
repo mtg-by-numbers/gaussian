@@ -148,22 +148,26 @@ impl<B: MarkOps> Regions<'_, B> {
             }
             .into());
         };
+        // Every save comes before the first write, so a stall on the undo
+        // mark leaves the store as it was (all or nothing, REVIEW-main F4).
         self.save_cell(ci, ev.batch)?;
         self.save_word(pool::COUNTER_FREE, ci / 32, ev.batch)?;
+        if last == END {
+            self.save_slot(si, slot_at::SPILL, 2, ev.batch)?;
+        } else {
+            self.save_cell(last as usize, ev.batch)?;
+        }
+        if keyword {
+            self.save_header(header_at::NEXT_TS, 4, ev.batch)?;
+        }
         // A keyword counter takes the next CR 613.7c timestamp (06).
         let stamp = if keyword {
-            self.save_header(header_at::NEXT_TS, 4, ev.batch)?;
             let ts = *self.next_ts;
             *self.next_ts = ts.wrapping_add(1);
             ts
         } else {
             0
         };
-        if last == END {
-            self.save_slot(si, slot_at::SPILL, 2, ev.batch)?;
-        } else {
-            self.save_cell(last as usize, ev.batch)?;
-        }
         self.counter_spill[ci] = CounterCell {
             cell: v,
             stamp,

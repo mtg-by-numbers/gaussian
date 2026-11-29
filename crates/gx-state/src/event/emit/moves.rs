@@ -261,7 +261,9 @@ impl<B: MarkOps> Regions<'_, B> {
             .move_slot(si as u16, zone::NONE, stack, Pos::Top)?;
         let sl = &mut self.slots[si];
         sl.set_controller(s as u8);
-        sl.stack_source = ev.b;
+        // A sourceless ability (an inherent triggered ability, `b` 0) keeps
+        // a source that is never live, so the stack can tell it from a spell.
+        sl.stack_source = if ev.b == 0 { SOURCELESS } else { ev.b };
         sl.stack_ability = ev.c() as u16;
         Ok((
             r,
@@ -294,12 +296,15 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(EmitError::BadOperand(k));
         }
         let (src, ability) = (sl.stack_source, sl.stack_ability);
+        let src = if src == SOURCELESS { 0 } else { src };
         let plan = self.plan_move(si as u16, stack, zone::NONE, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
         // A state trigger leaving the stack may trigger again (CR 603.8).
-        self.set_on_stack(src, ability, false, ev.batch)?;
+        // Journalled before the move, written after it (all or nothing).
+        let mark = self.mark_save(src, ability, false, ev.batch)?;
         self.parts()
             .move_slot(si as u16, stack, zone::NONE, Pos::Top)?;
+        self.mark_put(mark, src, ability, false);
         Ok((
             ObjRef::NONE,
             Touched {
@@ -309,6 +314,11 @@ impl<B: MarkOps> Regions<'_, B> {
         ))
     }
 }
+
+/// The `stack_source` of a sourceless ability on the stack (`PushAbility`
+/// with `b` 0): slot 0xFFFF at incarnation 0, which is never live, so it
+/// names no object yet is not 0, the mark of a spell (REVIEW-main F22).
+pub const SOURCELESS: u32 = 0xFFFF;
 
 /// `ZoneMove` cause `Create`, `flags` bit 0: the new object is a token (CR
 /// 111.1); its `base` card is `a`'s high 16 bits, its face `b`'s face byte.
