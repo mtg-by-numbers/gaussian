@@ -18,8 +18,9 @@
 //!   store must be byte-equal to the chunk's start, so a store write that
 //!   bypasses `emit` (and so the undo journal) fails
 //!   (`an_unexplained_store_byte_fails_the_chunk_rollback_*` flip one). A
-//!   search probe undone under its mark leaves the store byte-equal to the
-//!   start (D6; CR 734.1).
+//!   search probe undone under its mark leaves the whole store (every field,
+//!   not the blob, which omits a closed mark buffer and the `pad_*` rows)
+//!   equal to the start (D6; CR 734.1), and all 200 probes must run.
 //!
 //!   The walks are not replayed through `gx_log::replay::verify` yet: that
 //!   needs the staged payloads (a frame body, a shuffle order, a trigger
@@ -186,31 +187,51 @@ macro_rules! drive {
             }
 
             /// `search_mark`'s loop: each action probed under an `Undo`
-            /// mark and its decision hashed; the store after the rollback
-            /// must equal the store before the mark (the hash returned is
-            /// of the decisions only, so no layout byte reaches it).
-            pub fn search(probes: u32) -> u64 {
+            /// mark and its decision hashed; the whole store after the
+            /// rollback must equal the store before the mark (the blob alone
+            /// cannot: it omits a closed `mark_buffer` and the `pad_*` rows).
+            /// The hash returned is of the decisions only. Returns it and the
+            /// probes that ran. `bad_at` answers that probe out of range (a
+            /// failing apply), `tamper` writes a padding byte after the
+            /// rollback (outside `emit`, invisible to the blob).
+            pub fn search(probes: u32, bad_at: u32, tamper: bool) -> (u64, u32) {
                 let (mut w, mut d) = World::at_cast().expect("at cast");
                 let mut buf = vec![0u8; <St as StoreCodec>::BYTES];
                 let mut keeps = [Event::ZERO; 4];
-                let mut h = SEED;
+                let mut before = w.g.clone();
+                let (mut h, mut ran) = (SEED, 0);
                 let armed = gx_alloc::check::arm();
                 for k in 0..probes {
-                    let i = (k % u32::from(d.count.max(1))) as u16;
+                    let i = if k == bad_at {
+                        d.count
+                    } else {
+                        (k % u32::from(d.count.max(1))) as u16
+                    };
                     let start = blob(&w, &mut buf, SEED);
+                    *before = *w.g;
                     let m = open_mark::<Undo, (), St>(&mut *w.g, &()).expect("mark");
-                    if let Ok(Outcome::Decision(p)) = w.apply::<Undo>(&d, i) {
+                    let p = match w.apply::<Undo>(&d, i).expect("probe") {
+                        Outcome::Decision(p) => Some(p),
+                        _ => None,
+                    };
+                    if let Some(p) = p {
                         h = fnv(h, &[p.kind as u8, p.seat, p.answerer]);
                         h = fnv(h, &p.count.to_le_bytes());
                     }
-                    // A blob is refused while a mark is open (12): the
-                    // probe's store is compared after the rollback.
+                    ran += 1;
                     rollback::<Undo, (), St>(&mut w.g, &mut w.d, &mut (), m, &mut keeps, &[])
                         .expect("rollback");
+                    if tamper {
+                        w.g.pad_order[0] ^= 1;
+                    }
                     assert_eq!(
                         blob(&w, &mut buf, SEED),
                         start,
                         "probe {k}: the undone store is not the start"
+                    );
+                    assert!(
+                        *w.g == *before,
+                        "probe {k}: the undone store differs from the start in a field the blob omits"
                     );
                     match w.step::<Undo>().expect("re-pose") {
                         Outcome::Decision(n) => d = n,
@@ -225,7 +246,7 @@ macro_rules! drive {
                     }
                 }
                 assert_eq!(armed.disarm(), 0, "the search allocates nothing");
-                h
+                (h, ran)
             }
 
             /// `trigger_wipe4`'s board, wiped and placed under `Full`; the
@@ -334,19 +355,53 @@ fn pin(name: &str, rows: u64, hash: u64) {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/stream_hash.pins");
     let now = std::fs::read_to_string(&path).unwrap_or_default();
-    let mut lines: Vec<String> = now
-        .lines()
-        .filter(|l| !l.starts_with('#') && !l.is_empty() && l.split('\t').next() != Some(name))
-        .map(String::from)
-        .collect();
-    lines.push(format!("{name}\t{rows}\t{hash}"));
-    lines.sort();
-    let mut text = String::from(HEADER);
-    for l in lines {
-        text.push_str(&l);
-        text.push('\n');
+    std::fs::write(path, repin(&now, name, rows, hash)).expect("write the pins");
+}
+
+/// Every drive the file pins. A pins file holds these names and no others.
+const DRIVES: [&str; 6] = ["search4", "search8", "walk4", "walk8", "wipe4", "wipe8"];
+
+/// The pins text rebuilt from `text`: the header, then one line per known drive
+/// in name order. A drive's line is kept when it parses (name, rows, hash, three
+/// tab fields, the last two `u64`); `name` takes this run's numbers; conflict
+/// markers, stale names and malformed lines are dropped, and a known drive
+/// with no good line is left out (a pin is never invented).
+fn repin(text: &str, name: &str, rows: u64, hash: u64) -> String {
+    let mut out = String::from(HEADER);
+    for d in DRIVES {
+        let kept = if d == name {
+            Some((rows, hash))
+        } else {
+            text.lines().find_map(|l| parse_pin(l, d))
+        };
+        if let Some((r, h)) = kept {
+            out.push_str(&format!("{d}\t{r}\t{h}\n"));
+        }
     }
-    std::fs::write(path, text).expect("write the pins");
+    out
+}
+
+/// `(rows, hash)` when `l` is exactly `name<TAB>u64<TAB>u64`.
+fn parse_pin(l: &str, name: &str) -> Option<(u64, u64)> {
+    let mut w = l.split('\t');
+    let (n, r, h) = (w.next()?, w.next()?, w.next()?);
+    (n == name && w.next().is_none()).then_some(())?;
+    Some((r.parse().ok()?, h.parse().ok()?))
+}
+
+#[test]
+fn a_repin_keeps_only_known_good_lines() {
+    let text = format!(
+        "{HEADER}<<<<<<< HEAD\nwalk4\t1\t2\nwalk8\t3\t4\n=======\nwalk8\t9\t9\nold\t5\t6\nwipe4\tx\t7\nsearch4\t1\t2\t3\n>>>>>>> b\n"
+    );
+    let out = repin(&text, "search8", 10, 11);
+    let want = format!("{HEADER}search8\t10\t11\nwalk4\t1\t2\nwalk8\t3\t4\n");
+    assert_eq!(out, want);
+    for l in out.lines().filter(|l| !l.starts_with('#')) {
+        let f: Vec<&str> = l.split('\t').collect();
+        assert!(DRIVES.contains(&f[0]) && f.len() == 3);
+        assert!(f[1].parse::<u64>().is_ok() && f[2].parse::<u64>().is_ok());
+    }
 }
 
 /// Two runs of one stream end at one (rows, row hash, store hash): that
@@ -400,14 +455,41 @@ fn an_unexplained_store_byte_fails_the_chunk_rollback_n8() {
 
 #[test]
 fn search_probes_restore_the_same_store() {
-    // Each probe asserts the undone store equals its start; the decisions
-    // are pinned (no layout byte reaches them) and equal across two runs.
-    let (a, b) = (n4::search(200), n4::search(200));
+    // Each probe asserts the whole undone store equals its start; the
+    // decisions are pinned (no layout byte reaches them), equal across two
+    // runs, and all 200 probes ran.
+    let ((a, ra), (b, rb)) = (
+        n4::search(200, u32::MAX, false),
+        n4::search(200, u32::MAX, false),
+    );
+    assert_eq!((ra, rb), (200, 200), "search4: probes ran");
     assert_eq!(a, b, "search4: two runs differ");
     pin("search4", 200, a);
-    let (a, b) = (n8::search(200), n8::search(200));
+    let ((a, ra), (b, rb)) = (
+        n8::search(200, u32::MAX, false),
+        n8::search(200, u32::MAX, false),
+    );
+    assert_eq!((ra, rb), (200, 200), "search8: probes ran");
     assert_eq!(a, b, "search8: two runs differ");
     pin("search8", 200, a);
+}
+
+#[test]
+#[should_panic(expected = "differs from the start in a field the blob omits")]
+fn a_padding_byte_the_blob_omits_fails_the_probe_n4() {
+    n4::search(8, u32::MAX, true);
+}
+
+#[test]
+#[should_panic(expected = "differs from the start in a field the blob omits")]
+fn a_padding_byte_the_blob_omits_fails_the_probe_n8() {
+    n8::search(8, u32::MAX, true);
+}
+
+#[test]
+#[should_panic(expected = "probe: ")]
+fn a_failing_probe_apply_fails_the_search() {
+    n4::search(200, 3, false);
 }
 
 #[test]
