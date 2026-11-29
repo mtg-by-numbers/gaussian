@@ -1,0 +1,10 @@
+[record]
+name = "09-legend-group"
+title = "LegendGroup (derived, sba_cand): 4 bytes"
+size = 4
+width = 4
+fields = [
+  { name = "name", bytes = 2, type = "u16", kind = "chars", note = "program name id" },
+  { name = "controller", short = "ctl", bytes = 1, type = "seat", kind = "seats" },
+  { name = "count", bytes = 1, type = "u8", kind = "counters" },
+]

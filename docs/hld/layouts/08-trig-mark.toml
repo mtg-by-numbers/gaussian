@@ -1,0 +1,10 @@
+[record]
+name = "08-trig-mark"
+title = "Trigger mark (store): 8 bytes"
+size = 8
+fields = [
+  { name = "source", bytes = 4, type = "ObjRef", kind = "identity" },
+  { name = "ability", bytes = 2, type = "u16", kind = "effects" },
+  { name = "last_turn", short = "last turn", bits = 15, type = "u15", kind = "status", note = "turn it last triggered, for once each turn (CR 603.2h)" },
+  { name = "on_stack", short = "stk", bits = 1, type = "bit", kind = "stack", note = "a state trigger pending or on the stack (CR 603.8)" },
+]

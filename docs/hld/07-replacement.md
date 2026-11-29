@@ -1,16 +1,18 @@
 # Replacement and prevention (HLD to LLD)
 
-Every replaceable event kind owns one bucket in `repl_index`: a 128-bit set of
-replacement entries. `emit` tests the bucket before it writes; an empty bucket
-costs one compare, so the common event pays nothing for CR 614 to 616. When the
-bucket is not empty, a `Replace` frame holds the proposed event, filters the
-candidates by signature mask, asks the deciding seat for an order in the CR
-616.1 classes, and marks each applied entry so it never applies twice (CR 614.5).
+An op never writes an event directly: it calls `act(event)`. `act` first tests
+the event's kind against `repl_index`, a view in `derived` whose buckets are
+keyed by 03's event kinds. An empty bucket costs one AND and one branch, so the
+common event pays nothing for CR 614 to 616. When entries apply, a `Replace`
+frame holds the proposed event, keeps the earliest CR 616.1 class present,
+suspends for the deciding seat's choice when one is needed, and records each
+applied entry so it never applies twice (CR 614.5). Only then does `act` call
+`emit`, which journals and writes and never probes ([D4](00-decisions.md)).
 
 ## Rules designed here
 
 - CR 614 (replacement effects), 615 (prevention effects), 616 (their interaction).
-- CR 120.4b and 120.4c: the replacement stages of `DEAL_DAMAGE` (the op is drawn in
+- CR 120.4b and 120.4c: the replacement stages of the `DEAL_DAMAGE` op (drawn in
   [CR 120 Damage](../rules/120-damage.md)).
 - Rule docs that point here: [614 to 616](../rules/614-616-replacement-prevention.md),
   [120](../rules/120-damage.md), [703 to 704](../rules/703-704-turn-and-state-based-actions.md) (704.5f and 704.5g regeneration and the 704.7 can't-lose replacements),
@@ -22,249 +24,277 @@ candidates by signature mask, asks the deciding seat for an order in the CR
 
 ```mermaid
 flowchart LR
-  subgraph prog[program]
-    RD["replacement definitions<br/>(event kind, class, filters, routine)"]
+  subgraph prog["program"]
+    RD[("replacement<br/>definitions")]
   end
-  subgraph core[gx-core]
-    EX[exec routine] -->|"emit(event)"| EM[event::emit]
-    EM -->|bucket test| RI
-    EM -->|bucket not empty| RF["Replace frame<br/>(control::choose for order)"]
-    RF -->|apply routine| EX
-    RF -->|event survives| WR[write-set to store]
+  subgraph state["gx-state"]
+    ST[("store<br/>shields")]
+    EM["emit"]
   end
-  subgraph view[gx-view]
-    RI[(repl_index<br/>buckets by event kind)]
-    CH[(chars + signatures)]
-    CE[(ce: effect records, shields)]
+  subgraph view["gx-view"]
+    RI[("repl_index<br/>in derived")]
+  end
+  subgraph core["gx-core"]
+    OP["op"] --> ACT["act"]
+    ACT -->|"1 probe"| RI
+    ACT -->|"entries apply"| RF["Replace frame"]
+    RF -->|"entry routine"| ACT
+    ACT -->|"2 final events"| EM
+    ACT -->|"3 observe"| TR["trigger"]
   end
   RD --> RI
-  CH --> RI
-  CE --> RI
-  WR -->|dirty facets| RI
+  ST --> RI
+  EM --> ST
 ```
 
-`gx-core::replace` owns the procedure; `gx-view::repl_index` owns the buckets.
-Self-replacement effects (CR 614.15) never enter the index: `gx-compile::routine`
-compiles them as a branch of the routine that proposes the event, so they apply
-before any other effect, as CR 616.1a requires.
+`gx-core::replace` owns the probe, the `Replace` frame and the entry routines;
+`gx-view` derives `repl_index` from the program and the store. Shields are
+canonical and live in the store ([D1](00-decisions.md)); the index only points
+at them. Self-replacement effects (CR 614.15) never enter the index: they
+compile as a branch of the proposing routine, so CR 616.1a holds by
+construction.
 
 ### Flow
 
 ```mermaid
-sequenceDiagram
-  autonumber
-  participant Ex as exec (routine)
-  participant Em as event::emit
-  participant Ri as repl_index
-  participant Rf as Replace frame
-  participant Ch as control::choose
-  participant St as store
-  Ex->>Ex: self-replacement branch (614.15, 616.1a)
-  Ex->>Em: propose event E (applied set empty)
-  Em->>Ri: bucket[kind(E)] & ~applied
-  alt bucket empty
-    Em->>St: write E
-  else candidates
-    Em->>Rf: push Replace{E, applied}
-    Rf->>Rf: filter candidates (signature test, residual ops)
-    Rf->>Rf: keep the earliest 616.1 class present (can't, b, c, d, e)
-    opt two or more left, or one optional
-      Rf->>Ch: decision for the deciding seat (616.1)
-      Ch-->>Rf: chosen entry
-    end
-    Rf->>Ex: run entry routine on E (modify, instead, skip, prevent)
-    Ex-->>Rf: E' or nothing; applied += entry
-    Rf->>Ri: re-probe E' (616.1f, 616.2)
-    Rf->>St: write E' when no candidate is left
-  end
+flowchart TB
+  OP["op at pc"] --> ACT["act(event)"]
+  ACT --> K{"kind bit set?"}
+  K -->|no| EM["emit"]
+  K -->|yes| PB["probe bucket"]
+  PB --> C{"candidates left?"}
+  C -->|none| EM
+  C -->|some| RF["Replace frame"]
+  RF --> D{"choice needed?"}
+  D -->|yes| SU(["suspend"])
+  SU -->|"apply(action)"| AP
+  D -->|no| AP["run entry routine"]
+  AP --> RS{"result"}
+  RS -->|modified| PB
+  RS -->|instead| CH["act per child"]
+  RS -->|"dropped"| RT
+  CH --> RT
+  EM --> OB["observe triggers"]
+  OB --> RT["result to op"]
+  RT --> OP2["op continues"]
+  SU -.->|"op restarts at pc"| OP
 ```
 
-A modified event keeps the applied set of the event it replaced; events the
-routine emits "instead" inherit it too, so an entry gets one chance at the event
-and everything that replaces it (CR 614.5). The re-probe after each application
-is what makes newly applicable effects appear (CR 616.2) and spent ones vanish
-(CR 616.1f).
+A modified event is probed again with its applied set, so newly applicable
+entries appear (CR 616.2) and spent ones drop out (CR 616.1f). Events that an
+"instead" routine produces go through `act` themselves and inherit the applied
+set (CR 614.5). After a suspension, the op restarts at its pc, finds the
+`Replace` frame's result in its result register and continues without probing
+again.
+
+**Per-event cost.** The probe is one generation compare (is `repl_index`
+current?), one AND of the kind bit against the index's u64 kind mask, and one
+branch: about 4 instructions for an event nothing replaces. The observe step
+costs the same against `trig_index` ([08](08-triggers.md)). With k candidates
+the probe adds k signature tests (2 to 4 instructions each) and the residual
+ops of those that pass, then one more probe per application.
 
 ### Decisions
 
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
-| Where applicability is found | `repl_index` bucket per event kind, refreshed from dirty facets | scan every object per event (Forge, XMage); rebuild an index per event (phase.rs) | an empty bucket is one compare; CR 614.4 needs only entries that exist before the event |
+| Who probes | `act`, before `emit`; `emit` only journals, writes, sets dirty and bumps generations | probe inside `emit` and suspend it | [D4](00-decisions.md): a suspended `emit` forces a mid-write resume; `act` restarts its op at a pc instead |
+| Where applicability is found | `repl_index` bucket per 03 event kind, keyed by a u64 kind mask | scan every object per event (Forge, XMage); rebuild an index per event (phase.rs) | an empty bucket is one AND; CR 614.4 needs only entries that exist before the event |
 | Self-replacement | compiled inline in the proposing routine | an index class sorted first | CR 614.15 says it is part of the effect itself; CR 616.1a then holds by construction; gorge does the same |
 | Ordering classes | one 3-bit `class` per entry: can't, control, copy, back face, other | one flat choice | CR 614.17c, 616.1b to 616.1e; Forge's `ReplacementLayer` and XMage's ETB event split show the need |
-| Who chooses | affected object's controller, else its owner; else the affected player; APNAP when several choose at once | the event's player (XMage) | CR 616.1 |
-| Applied tracking | 128-bit `applied` set carried in the `Replace` frame and inherited by child events | a global "has run" flag per effect (Forge) | CR 614.5, 616.1f; a per-event set survives nested replacements and forks |
-| Suspension for a choice | the `Replace` frame on the control stack | a callback into the seat | `step()` must return at every decision; a frame resumes after `apply(action)` |
-| Prevention | same index; shields are effect records with a remaining amount | a separate prevention pass | CR 615.1 and 616.1 treat both alike |
-| ETB replacements | probe the entering object's own definition against its projected `chars` | look only at objects already on the battlefield | CR 614.12 |
+| Who chooses | the decider diagram below | the event's player (XMage) | CR 616.1 |
+| Applied tracking | an E-bit `applied` set in the `Replace` frame, inherited by child events | a global "has run" flag per effect (Forge) | CR 614.5, 616.1f; a per-event set survives nested replacements and forks |
+| Suspension for a choice | the `Replace` frame on the control stack; the op restarts at its pc | a callback into the seat | `step()` must return at every decision |
+| Prevention | same index; a shield is a store record with a remaining amount | a separate prevention pass | CR 615.1 and 616.1 treat both alike; [D1](00-decisions.md) puts shields in the store |
+| ETB replacements | probe the entering object's own definition against its projected `chars`, built in `Scratch` | look only at objects already on the battlefield | CR 614.12; [D2](00-decisions.md) |
 
 ## LLD
 
 ### Data
 
-```mermaid
-classDiagram
-  class ReplEntry {
-    source ObjRef 4B
-    routine u16
-    affected_filter u16
-    source_filter u16
-    kind u8
-    class u3
-    flags u5: optional, prevention, shield, once, from_rules
-    shield ShieldId u8
-    timestamp u32 (from ce or the source)
-  }
-  class ReplIndex {
-    entries ReplEntry[128] (16 B each)
-    live u128
-    bucket u128[KINDS=48]
-    by_object u8[512] (first entry of a slot, 255 = none)
-  }
-  class Shield {
-    remaining u16
-    recipient ObjRef or seat
-    source_filter u16
-    expires u8 (end of turn, next use)
-  }
-  class ReplaceFrame {
-    event EventRegs 24B
-    applied u128
-    cand u128
-    decider u8
-    stage u8
-  }
-  ReplIndex "1" *-- "128" ReplEntry
-  ReplEntry --> Shield
-```
+![ReplEntry, 16 bytes](img/07-repl-entry.svg)
 
-Budget: entries 2,048 B, buckets 768 B, `by_object` 512 B, shields 32 x 12 =
-384 B; total 3.7 KB at four seats. At eight seats the entry cap doubles to 256
-(a const tied to the seat count) and the sets widen to 256 bits: 7.4 KB. A
-`Replace` frame is 64 B; nesting depth is capped at 8 frames (512 B).
+![Shield, 16 bytes](img/07-shield.svg)
 
-Event kinds that have a bucket (48): zone moves split by destination
-(to battlefield, to graveyard, to exile, to hand, to library), draw, discard,
-mill, damage would be dealt, life gain, life loss, add counters, remove
-counters, create token, tap, untap, destroy, sacrifice, produce mana, begin
-turn, begin phase, begin step, untap step, coin flip, die roll, search, scry,
-surveil, lose the game, win the game, attach, turn face up, transform, and the
-rest of the CR 701 keyword actions an Oracle replacement names. Kinds that no
-card replaces have no bucket and skip the test entirely at compile time.
+![Replace frame, 64 bytes at four seats](img/07-replace-frame.svg)
+
+`repl_index` lives in `derived` and is rebuilt from the store and the program.
+Every width scales with the seat count S: E entries is 128 at four seats and
+256 at eight, and per-slot arrays have one element per slot (512 at four
+seats, 1,024 at eight).
+
+| `repl_index` part | Element | Count |
+|---|---|---|
+| `entries` | `ReplEntry`, 16 B | E |
+| `live` | E bits | 1 |
+| `bucket` | E bits | 64, one per 03 event kind |
+| `kinds` | u64: OR of the live entries' kind bits | 1 |
+| `by_object` | u16, first entry of a slot, `0xFFFF` = none | one per slot |
+| `next` | u16, next entry of the same slot, `0xFFFF` = end | E |
+
+The store's shield table has 32 rows at four seats and 64 at eight, with a
+free mask. Generations and dirty bits for the index sit in `derived`
+([D1](00-decisions.md)).
+
+Bucket keys are 03's event kinds, with a `qualifier` byte tested after the
+bucket: a zone-move replacement names `ZoneMove` and a destination or cause
+(`ZoneMove{cause Destroy}` for "would be destroyed"), a draw replacement names
+`Draw`, damage names `DamageDealt`, life names `GainLife` or `LoseLife`,
+counters name `AddCounters`, and a skip names `TurnBegin` or `StepBegin`. A
+kind no card replaces has an empty bucket and a clear bit in `kinds`.
 
 ### Algorithms
 
-**Probe** (inside `emit`, cost one AND and one compare when empty):
+**Probe** (in `act`, before `emit`):
 
 ```text
 probe(E, applied):
+  repl_index.pull()                            # refresh dirty slots; one compare when current
+  if repl_index.kinds & bit(kind(E)) == 0: return EMIT
   c = repl_index.bucket[kind(E)] & repl_index.live & ~applied
-  if c == 0: return WRITE
-  for e in bits(c):                       # ascending entry id, deterministic
-    if !sig_test(affected(E), entry.affected_filter): clear e   # (sig & mask) == want
+  for e in bits(c):                            # ascending entry id, deterministic
+    if entry.qualifier and entry.qualifier != qualifier(E): clear e
+    elif !sig_test(affected(E), entry.affected_filter): clear e   # (sig & mask) == want
     elif !sig_test(source(E), entry.source_filter): clear e
     elif residual ops of either filter fail: clear e
-    elif shield and shield.remaining == 0: clear e
-  if c == 0: return WRITE
-  push Replace{E, applied, cand=c}; return SUSPENDED
+    elif entry.shield and store.shield[entry.shield].remaining == 0: clear e
+  return c == 0 ? EMIT : REPLACE(c)
 ```
 
-**Replace frame step** (CR 616.1, cost one probe per application):
+**Replace frame step** (CR 616.1):
 
 ```mermaid
 flowchart TB
-  A[cand set] --> B{any class can't?}
-  B -- yes --> X["event does not happen (614.17)<br/>pop, return nothing"]
-  B -- no --> C[keep lowest class present:<br/>control, copy, back face, other]
-  C --> D{one entry and mandatory?}
-  D -- yes --> F[apply it]
-  D -- no --> E["Choose decision for decider<br/>(616.1, 616.1e)"]
+  A[("candidate set")] --> B{"class can't present?"}
+  B -->|yes| X["event dropped"]
+  B -->|no| C["keep lowest class"]
+  C --> D{"one, mandatory?"}
+  D -->|yes| F["apply entry"]
+  D -->|no| E["Choose decision"]
   E --> F
-  F --> G[run entry routine on event regs]
-  G --> H{routine result}
-  H -- modified --> I[applied += e; re-probe E']
-  H -- instead --> J[emit new events with applied inherited]
-  H -- skip or prevent --> K[event dropped; rider ops run after (615.5)]
-  I --> A
-  I -- no candidates --> W[write E']
+  F --> G{"routine result"}
+  G -->|modified| I["re-probe"]
+  G -->|instead| J["act per child"]
+  G -->|"skip or prevent"| K["drop, run riders"]
+  I -->|candidates| A
+  I -->|none| W["emit final event"]
 ```
 
-**Decider** (CR 616.1): the controller of the affected object, its owner when it
-has none (a card in a hidden zone), the player under whose control it would
-enter for a move to the battlefield, or the affected player. When one event
-affects several objects controlled by different players (a batch), the frame
-asks each decider in APNAP order, one sub-event per decider.
+"Can't" wins over every replacement (CR 614.17c). The classes after it are
+control, copy, back face and other (CR 616.1b to 616.1e). A prevented event
+still runs its riders (CR 615.5).
 
-**ETB projection** (CR 614.12): a zone move to the battlefield computes the
-entering object's `chars` into a scratch slot as if it were on the battlefield
-(its own statics plus `ce` entries that would apply), then adds its own
+**Decider** (CR 616.1):
+
+```mermaid
+flowchart TB
+  S["affected thing"] --> P{"a player?"}
+  P -->|yes| AP["that player"]
+  P -->|no| BF{"entering battlefield?"}
+  BF -->|yes| EC["entering controller"]
+  BF -->|no| HC{"has a controller?"}
+  HC -->|yes| CT["its controller"]
+  HC -->|no| OW["its owner"]
+  AP & EC & CT & OW --> MB{"several deciders?"}
+  MB -->|yes| SPL["one sub-event each"]
+  MB -->|no| ONE["one decision"]
+  SPL --> APN["APNAP order"]
+```
+
+An object in a hidden zone has no controller, so its owner decides. When one
+event affects objects of several controllers, the frame splits it into one
+sub-event per decider and asks in APNAP order (CR 101.4); the `sub` cursor in
+the frame tracks the split.
+
+**ETB projection** (CR 614.12): a `ZoneMove` to the battlefield computes the
+entering object's `chars` in `Scratch` as if it were on the battlefield (its
+own statics plus the `ce` entries that would apply), then adds its own
 definition's ETB entries to the candidate set for this event only. Cost: one
-`chars` computation per entering object whose definition or whose affecting
-`ce` carries an ETB replacement; otherwise zero.
+`chars` computation per entering object whose definition or affecting `ce`
+carries an ETB replacement; otherwise zero.
 
 **Shields** (CR 615.7 to 615.11): a shield's routine prevents
-`min(amount, remaining)`, emits `ShieldUse{shield, n}` and the reduced damage
-continues. For a batch with two or more sources aimed at one shielded recipient,
-the frame asks the recipient's controller how to split the prevention (615.7).
-Damage that can't be prevented (615.12) runs the shield's rider ops with
-`n = 0` and leaves `remaining` untouched.
+`min(amount, remaining)` and the reduced damage continues. A shield is
+created by `CeAdd` (a prevention effect is a continuous effect, CR 615.1a). A
+partial use emits `CeEnd` of the old row and `CeAdd` of a row with the lower
+`remaining` in one event batch; a full use emits `CeEnd`. For two or more
+sources aimed at one shielded recipient in a batch, the frame asks the
+recipient's controller how to split the prevention (CR 615.7). Damage that
+can't be prevented (CR 615.12) runs the rider with `n = 0` and leaves
+`remaining` untouched.
 
-**Skip** (CR 614.10, 614.1b): `control::turn` and `control::step` propose
-`BeginTurn`, `BeginPhase` or `BeginStep` before they push the frame. A skip
-routine drops the proposal, so nothing scheduled for that occurrence happens
-(614.10a). "Skip, then do X" (614.10b) is an instead routine.
+**Shield lifetime.** Every shield has one owner that frees it with `CeEnd`:
 
-**Draw** (CR 614.11): `Draw` is proposed whether or not the library is empty;
+| Shield ends when | Freed by |
+|---|---|
+| used up, or a "next time" shield used once (CR 615.8) | `gx-core::replace`, in the same `act` |
+| its duration ends, "this turn" included (CR 514.2) | `control::turn` at cleanup |
+| its recipient no longer resolves (CR 400.7) | `control::turn` at cleanup; inert until then |
+| its controller leaves the game (CR 800.4a) | `control::game` |
+
+**Skip** (CR 614.10, 614.1b): `control::turn` and `control::step` call
+`act(TurnBegin)` or `act(StepBegin)` before they push the frame. A skip
+routine drops the event, so nothing scheduled for that occurrence happens
+(CR 614.10a). A phase skip matches `StepBegin` of the phase's first step and
+drops the whole phase. "Skip, then do X" (CR 614.10b) is an instead routine.
+
+**Draw** (CR 614.11): `act(Draw)` runs whether or not the library is empty;
 only an unreplaced draw from an empty library sets the 704.5b flag.
 
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
-| probe | `REPL_INDEX` buckets; signature of the affected object and of the source (`CHARS_TYPES`, `CHARS_ABILITIES`, `CONTROLLER`, `ZONE` bits in the signature) plus each filter's `ctx_reads` | none |
-| `Replace` frame | `CONTROLLER`, `OWNER` (decider), `TURN` (APNAP order) | `CONTROL` (frame push and pop) |
+| probe | `repl_index` (view); signature of the affected object and of the source (`CHARS_TYPES`, `CHARS_ABILITIES`, `CONTROLLER`, `ZONE` bits) plus each filter's `ctx_reads`; `SHIELDS` | none |
+| `Replace` frame | `CONTROLLER`, `OWNER` (decider), `TURN` (APNAP order) | `CONTROL` (frame push, registers, pop) |
 | entry routine | the routine's compiled read-set | the write-set of the events it emits |
-| `ShieldUse` | `SHIELDS` | `SHIELDS` |
-| index refresh for an object | `ZONE`, `CHARS_ABILITIES`, `PHASING`, `COUNTERS` (shield and finality counters only), `CE` | `REPL_INDEX` |
+| shield create, use, end (`CeAdd`, `CeEnd`) | `SHIELDS` | `SHIELDS` |
+| index refresh for a slot | `ZONE`, `CHARS_ABILITIES`, `PHASING`, `COUNTERS` (shield and finality counters only), `CE`, `SHIELDS` | `repl_index` (view) |
 
 ### Incremental behaviour
 
 ```mermaid
 stateDiagram-v2
   [*] --> Absent
-  Absent --> Live: source enters its active zone (614.4)<br/>or ce record created at resolution
-  Live --> Live: chars change keeps the ability (no refresh of buckets)
-  Live --> Spent: once-only shield or next-time effect used (615.8)
-  Live --> Absent: source leaves zone, loses the ability,<br/>phases out, or the duration ends
-  Spent --> Absent: removed at the next derive
+  Absent --> Live: source enters zone
+  Absent --> Live: shield created
+  Live --> Live: chars change
+  Live --> Spent: shield used
+  Live --> Absent: source leaves
+  Live --> Absent: duration ends
+  Spent --> Absent: next pull
 ```
 
-An entry's presence depends only on the source's zone, abilities and phasing,
-or on a `ce` record. `derive` refreshes the entries of a slot whose dirty bits
-meet `{ZONE, CHARS_ABILITIES, PHASING}`, or whose `COUNTERS` changed when the
-slot has a counter-sourced entry. Filters are not part of presence: they run at
-probe time, so a change of controller or type never touches the index.
+An entry's presence depends only on the source's zone, abilities and phasing
+(CR 614.4), or on a shield row. A pull refreshes the entries of a slot whose
+dirty bits meet `{ZONE, CHARS_ABILITIES, PHASING}`, or whose `COUNTERS`
+changed when the slot has a counter-sourced entry; a `SHIELDS` write refreshes
+the shield entries. Filters are not part of presence: they run at probe time,
+so a change of controller or type never touches the index.
 
 ### Cost and allocation
 
-- Event with an empty bucket: 1 AND, 1 compare. Most events in a game: damage,
-  life change and zone moves on a board with no replacement sources.
-- Event with k candidates: k signature tests (2 to 4 instructions each), the
-  residual ops of the few that pass, then one more probe per application.
-- Refresh: O(entries of the dirty slot), at most a few per slot.
-- Allocation: none. All records are fixed arrays in the store; `gx-core` and
-  `gx-view` are `no_std` without `alloc`.
+- Event with a clear kind bit: one generation compare, one AND, one branch.
+  Most events in a game: damage, life change and zone moves on a board with no
+  replacement sources.
+- Event with k candidates: k signature tests, the residual ops of the few
+  that pass, then one more probe per application.
+- Pull: O(entries of each dirty slot), at most a few per slot, found through
+  `by_object` and `next`.
+- Allocation: none. The index is fixed arrays in `derived`, shields fixed rows
+  in the store, the ETB projection in `Scratch`.
 
 ### Invariants and verify
 
-- `verify` rebuilds `repl_index` from scratch (every object in every zone, every
-  `ce` record, every rules-sourced entry) and compares `live` and every bucket.
-- Every candidate application adds its entry to `applied`; an assert fails if a
-  probe returns an entry already in `applied` (614.5).
-- `Replace` depth never exceeds 8; reaching it is a compile-time card error, not
-  a silent stop.
-- The probe never reads a facet outside the entry filters' declared read-sets
-  (checked under `verify` by recording reads).
+- `verify` rebuilds `repl_index` from scratch (every object in every zone,
+  every shield row, every rules-sourced entry) and compares `live`, `kinds`
+  and every bucket.
+- Every application adds its entry to `applied`; an assert fails if a probe
+  returns an entry already in `applied` (CR 614.5).
+- `Replace` depth never exceeds 8; reaching it is a compile-time card error,
+  not a silent stop.
+- `emit` never reads `repl_index`; the probe never reads a facet outside the
+  entry filters' declared read-sets (checked under `verify` by recording reads).
 
 ### Failure modes
 
@@ -275,8 +305,8 @@ probe time, so a change of controller or type never touches the index.
 | A replacement would apply to its own output | 614.5 | `applied` inherited by modified and instead events |
 | "Can't" and a replacement on the same event | 614.17c | class can't wins; only the inline self-replacement already ran |
 | Unpreventable damage meets a shield | 615.12 | rider runs, shield not reduced |
-| A token-creation or counter replacement on an event a replacement produced | 614.16 | child events probe the same buckets |
-| An index entry cap overflow | none | compile-time: a game whose decks can exceed the cap gets the 8-seat layout; at run time it is a hard error, never a dropped entry |
+| A token-creation or counter replacement on an event a replacement produced | 614.16 | child events go through `act` and probe the same buckets |
+| Index entry cap or shield table full | none | a counted capacity stall, visible to the gate; never a dropped entry |
 
 ## How the reference engines do it
 
@@ -300,7 +330,7 @@ N objects:
 
 | Engine | Work when no replacement applies | Work when k apply |
 |---|---|---|
-| gaussian | 1 compare | k signature tests, then one probe per application |
+| gaussian | 1 AND and 1 branch | k signature tests, then one probe per application |
 | gorge | walk of hot objects in zones whose mask has the kind | same walk, then match each line |
 | Forge | every card in the game (N) | N, repeated per layer and per application |
 | XMage | every registered effect (R) | R per application |
@@ -336,25 +366,27 @@ N objects:
 |---|---|---|---|
 | Replacement and prevention | epic | area/replace | every 614 to 616 id has a passing scenario |
 | `repl_index` buckets and refresh | story | area/view | verify rebuild matches on the corpus games |
-| Probe in `emit` | story | area/core | empty-bucket cost measured at 1 compare per event kind |
+| Probe in `act`, `emit` probe-free | story | area/core | clear-kind cost measured at about 4 instructions per event |
 | `Replace` frame and 616.1 classes | story | area/core | ordering scenarios pass at 2 and 4 seats |
-| Shields and riders | story | area/replace | 615.7 to 615.12 scenarios pass |
+| Shield rows in the store, riders, lifetimes | story | area/replace | 615.7 to 615.12 scenarios pass |
 | ETB projection | story | area/replace | 614.12 and 616.1b to 616.1d scenarios pass |
 | Skip proposals in turn and step frames | story | area/control | 614.10 scenarios pass |
 
 ## Open questions
 
-1. Do view caches live inside the store (fork stays one `memcpy`, the store
-   grows by about 4 KB here) or beside it (fork copies two buffers)? This doc
-   assumes inside.
-2. 616.1 with one event affecting objects of several controllers: is splitting
-   into one sub-event per decider equivalent in every case, or does a batch-level
-   choice exist (CR 614.12b points to one)?
-3. Is 128 entries enough at four seats for every Commander deck in the corpus?
+1. CR 616.1 with one event affecting objects of several controllers: is
+   splitting into one sub-event per decider equivalent in every case, or does a
+   batch-level choice exist (CR 614.12b points to one)?
+2. Is 128 entries enough at four seats for every Commander deck in the corpus?
    Measure the maximum live entry count before fixing the const.
+3. A partial shield use is `CeEnd` plus `CeAdd` in one batch. If 03 prefers one
+   event that rewrites a row in place, this doc follows it.
 
 ## Glossary additions
 
+- **act**: the gx-core call every op uses to make an event happen: probe
+  `repl_index`, run the `Replace` frame, `emit` the final events, observe
+  triggers ([D4](00-decisions.md)).
 - **Replace frame**: the frame that holds a proposed event, its applied set and
   its candidates while CR 616.1 is followed.
 - **applied set**: the bit set of replacement entries that have already applied
@@ -362,12 +394,15 @@ N objects:
 - **probe**: one test of an event against a `repl_index` or `trig_index` bucket.
 - **class** (of a replacement entry): its CR 616.1 step: can't, control, copy,
   back face, other.
-- **shield**: a prevention record with a remaining amount (CR 615.7).
-- **ETB projection**: the entering object's `chars` computed as if it were on the
-  battlefield, for CR 614.12.
+- **shield**: a store record for a prevention effect with a remaining amount
+  (CR 615.7).
+- **ETB projection**: the entering object's `chars` computed in `Scratch` as if
+  it were on the battlefield, for CR 614.12.
 
 ## Module map additions
 
 - `gx-core` | `control::replace` | the `Replace` frame (CR 616.1 order, choices) |
-  `frame`, `decision`. `gx-core::replace` keeps the probe and the routines.
-- Facets `REPL_INDEX`, `SHIELDS`, `PHASING` if not already listed.
+  `frame`, `decision`. `gx-core::replace` keeps the probe, `act`'s replacement
+  step and the entry routines.
+- Facets `SHIELDS` (store shield table, written by `CeAdd` and `CeEnd`) and
+  `PHASING` if not already listed.

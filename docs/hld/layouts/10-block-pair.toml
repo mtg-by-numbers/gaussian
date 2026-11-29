@@ -1,0 +1,9 @@
+[record]
+name = "10-block-pair"
+title = "BlockPair (store, combat table): 4 bytes"
+size = 4
+width = 4
+fields = [
+  { name = "blocker", bytes = 2, type = "row u16", kind = "link" },
+  { name = "attacker", bytes = 2, type = "row u16", kind = "link" },
+]

@@ -2,12 +2,14 @@
 
 Combat is five step frames under one `Turn` frame, plus a `CombatDamage` frame
 that runs once or twice. Declarations are **legal by construction**: a seat
-declares one creature at a time, and exec offers an option only when some
-completion of the declaration still obeys every restriction and the maximum
-number of requirements (CR 508.1d, 509.1c). The maximum is computed once per
-declaration by a min-cost flow over at most 255 combatants, never by listing
-declarations. Damage leaves the frame as one `DEAL_DAMAGE` batch per damage
-step ([CR 120](../rules/120-damage.md)). Terms: [glossary](../glossary.md).
+declares one creature per action ([D16](00-decisions.md)), each action is one
+`DeclareAttacker` or `DeclareBlocker` event written to the combatant table,
+and exec offers an option only when some completion of the declaration still
+obeys every restriction and the maximum number of requirements (CR 508.1d,
+509.1c). The maximum comes from a min-cost flow whose nodes and arcs live in
+`Scratch` ([D2](00-decisions.md)), never from listing declarations. Damage
+leaves the frame as one event batch per damage step
+([CR 120](../rules/120-damage.md)). Terms: [glossary](../glossary.md).
 
 ## Rules designed here
 
@@ -27,124 +29,104 @@ step ([CR 120](../rules/120-damage.md)). Terms: [glossary](../glossary.md).
 
 ```mermaid
 flowchart LR
-  subgraph prog[gx-prog program]
-    CK["combat checks<br/>(restriction, requirement,<br/>cost, count bound)"]
+  subgraph prog["program"]
+    CK[("combat checks")]
   end
-  subgraph core[gx-core]
-    T[control::turn] --> S[control::step<br/>BeginCombat .. EndCombat]
-    S --> DA["DeclareAttackers frame"]
+  subgraph core["gx-core"]
+    S["control::step"] --> DA["DeclareAttackers frame"]
     S --> DB["DeclareBlockers frame"]
     S --> CD["CombatDamage frame"]
-    DA & DB --> SOL["combat::solver<br/>max requirements"]
-    DA & DB --> CH[control::choose]
-    CD --> CH
-    CD --> DD["exec DEAL_DAMAGE<br/>(CR 120)"]
-    DA & DB --> CO[cost: attack and block costs]
+    DA & DB --> SOL["combat::solver"]
+    DA & DB & CD --> CH["control::choose"]
+    DA & DB & CD --> ACT["act"]
   end
-  subgraph view[gx-view]
-    CHARS[chars + signatures]
-    CE[ce]
-    TI[trig_index]
+  subgraph store["gx-state: store"]
+    CT[("combatant table")]
   end
+  subgraph view["gx-view: derived"]
+    CHARS[("chars")]
+  end
+  SCR[("Scratch")] -.-> SOL
   CK --> SOL
   CHARS --> SOL
-  CE --> CK
-  DA & DB -->|emit DeclareAttackers,<br/>DeclareBlockers| EV[(event)]
-  EV --> TI
-  DD --> EV
+  ACT --> CT
+  CT --> SOL
 ```
 
-Combat owns no view. Its inputs are read at fixed points (the start of a
-declaration and the start of each damage step), so caching them would cost
-more than recomputing them once.
+Combat owns no view. Its canonical state is the combatant table in the store;
+its inputs are read at fixed points (the start of a declaration and the start
+of each damage step), so caching them would cost more than recomputing them
+once. The solver's graph is working memory in the caller's `Scratch`.
 
 ### Flow
 
 ```mermaid
-sequenceDiagram
-  autonumber
-  participant Step as control::step
-  participant DA as DeclareAttackers
-  participant Sol as combat::solver
-  participant Ch as control::choose
-  participant Seat
-  participant Ev as event / emit
-  Step->>DA: push (507.1 defending player already chosen)
-  DA->>Sol: build pair graph, checks; compute M = max requirements
-  loop each candidate attacker, slot order
-    DA->>Sol: for each target t: can a completion reach M with (c, t)?
-    Sol-->>DA: extendable options
-    DA->>Ch: Choose{no attack, targets..., finish}
-    Ch->>Seat: decision
-    Seat-->>Ch: action
-  end
-  DA->>Ev: AttackCost totals locked in (508.1h), Cast-style payment
-  DA->>Ev: emit Tap (508.1f), DeclareAttackers{batch}
-  Ev-->>Step: trig_index: attack triggers (508.1m)
-  Step->>Step: Priority frame (508.2)
-  Note over Step: DeclareBlockers mirrors this per defending player in APNAP order
-  Step->>Step: push CombatDamage(first) if any first or double strike, then CombatDamage(regular)
+flowchart TB
+  S["push DeclareAttackers"] --> MK["open batch, mark"]
+  MK --> M["solver: compute M"]
+  M --> N["next candidate"]
+  N --> O["extendable options"]
+  O --> CH["Choose decision"]
+  CH --> F{"finish chosen?"}
+  F -->|no| DA["act: DeclareAttacker"]
+  DA --> CT[("combatant table")]
+  DA --> N
+  F -->|yes| TAP["tap attackers"]
+  TAP --> COST["pay attack costs"]
+  COST --> CL["close batch"]
+  CL --> OB["observe triggers"]
+  OB --> PR["Priority frame"]
 ```
+
+The frame opens an event batch and an undo mark at CR 508.1a
+([D6](00-decisions.md)), so a cost that cannot be paid rolls the whole
+declaration back. Each action declares one creature and its target (508.1b);
+a whole-board form from a client arrives as one `apply_run`. Finishing taps
+the attackers (508.1f), pays costs (508.1g to 508.1j), and closes the batch, so
+attack triggers are observed once, with every attacker known (508.1m, 508.2).
+`DeclareBlockers` mirrors this per defending player in APNAP order (CR 509).
+The step frame then pushes `CombatDamage` for the first-strike step if any
+combatant has first or double strike, then for the regular step (510.4).
 
 ### Decisions
 
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
-| Declaration shape | One `Choose` per candidate creature, slot order, with a *finish* option | One decision listing every declaration; one pair list validated at submit (gorge, Forge, XMage) | Declarations are exponential in creatures. Validate-at-submit lets a seat build an illegal declaration (CR 508.1, 509.1 then reverse it per CR 733); offering only extendable options makes every action legal, which search and scenarios need. |
-| Finding the requirement maximum | Min-cost flow over the pair graph; branch only on attackers with a minimum blocker count; checks the solver cannot model are refused at compile | Bounded branch-and-bound (gorge), exhaustive search with memo (phase.rs), local per-creature tests (Forge, XMage blocks) | Flow is exact and polynomial for capacities and covering rewards, which is nearly every printed requirement. A node budget that gives up early answers the wrong maximum silently. |
+| Declaration shape | One `Choose` per candidate creature, slot order, with a *finish* option; one `DeclareAttacker` or `DeclareBlocker` event per action, into the combatant table | One decision listing every declaration; one pair list validated at submit (gorge, Forge, XMage) | Declarations are exponential in creatures. Validate-at-submit lets a seat build an illegal declaration (CR 508.1, 509.1 then reverse it per CR 733); offering only extendable options makes every action legal, which search and scenarios need. [D16](00-decisions.md). |
+| Finding the requirement maximum | Min-cost flow over the pair graph in `Scratch`; branch only on attackers with a minimum blocker count; checks the solver cannot model are refused at compile | Bounded branch-and-bound (gorge), exhaustive search with memo (phase.rs), local per-creature tests (Forge, XMage blocks) | Flow is exact and polynomial for capacities and covering rewards, which is nearly every printed requirement. A node budget that gives up early answers the wrong maximum silently. |
 | Requirements that need a cost | Not counted as "able" for M; still legal to declare | Count them (would force payment) | CR 508.1d and 509.1c: a player is never required to pay a cost to satisfy a requirement. |
-| Removal from combat | `RemoveFromCombat` event emitted by zone move, control change, phase-out, regenerate, type loss, effects | Lazy checks at damage time (gorge partly) | CR 506.4 removes immediately; anything that reads "attacking" between must see it. One event kind keeps the write-set honest. |
-| First strike participants | A 512-bit snapshot taken as the first damage step begins | Re-read keywords at each step (wrong for 702.7c), "dealt first-strike damage" list (Forge) | CR 510.4 names the state as the first step began, plus current double strike. |
+| Removal from combat | a `RemoveFromCombat` event issued by `act` (after a combatant's `ZoneMove`, `ControlChange` or `PhaseOut`, and by the combat check below), by the regeneration routine, or by an effect's op | Lazy checks at damage time (gorge partly); derive emitting it | CR 506.4 removes immediately; a view never writes, so only `act` and ops issue it. One event kind keeps the write-set honest. |
+| First strike participants | an `fs_snap` bit in each combatant row, set as the first damage step begins | Re-read keywords at each step (wrong for 702.7c), "dealt first-strike damage" list (Forge) | CR 510.4 names the state as the first step began, plus current double strike; a row bit scales with the table at any seat count. |
 | Damage assignment shape | Sequential `Choose` of an amount per recipient, bounded by legal remainders | One decision per division (C(P+k-1, k-1) actions) | Each decision has at most P+1 actions; trample's lethal-first rule (702.19b) is a bound on the remainder, so 510.1e cannot fail. |
-| Batch | Every assignment of one damage step goes to one `DEAL_DAMAGE` with one batch id | One event per creature | CR 510.2 simultaneity; 120.9 and 120.10 read the batch. |
+| Batch | Every assignment of one damage step goes into one event batch of `DamageDealt` events | One batch per creature | CR 510.2 simultaneity; 120.9 and 120.10 read the batch. |
 
 ## LLD
 
 ### Data
 
-```mermaid
-classDiagram
-  class CombatHeader {
-    phase_ix u8 : combats this turn (506.8c-d)
-    attacking_seat u8
-    defending_mask u8 : seats defending (506.2)
-    flags u8 : attackers declared, blockers declared, fs step done
-    n_combatants u8
-    n_pairs u8
-    first_strike_snap [u64; 8] : 512 slot bits (510.4)
-    attacked_seats_turn [u8; 8] : per attacking seat, seats attacked this turn (508.6)
-  }
-  class Combatant {
-    obj ObjRef 4 B
-    role u2 : attacker, blocker, attacked permanent
-    blocked u1, forced_unblocked u1, had_to_attack u1, entered u1
-    band u4 : 0 none (702.22)
-    target u16 : seat or slot attacked now (508.7)
-    declared_target u16 : chosen at declaration (508.7a)
-  }
-  class BlockPair {
-    blocker_ix u8
-    attacker_ix u8
-    entered u1 : put onto battlefield blocking (509.4)
-  }
-  class ObjectCombat {
-    combat_ix u8 : 0 = not in combat
-  }
-  CombatHeader "1" *-- "0..255" Combatant
-  CombatHeader "1" *-- "0..256" BlockPair
-```
+![CombatHeader, 24 bytes at eight seats](img/10-combat-header.svg)
 
-| Record | Size | Count | Bytes |
-|---|---|---|---|
-| `CombatHeader` | 86 B (8 seats) | 1 | 86 |
-| `Combatant` | 10 B | 255 | 2,550 |
-| `BlockPair` | 2 B + flag bits | 256 | 576 |
-| `combat_ix` in each object | 1 B | 512 | 512 |
-| total | | | 3,724 at 4 or 8 seats |
+![Combatant, 16 bytes](img/10-combatant.svg)
 
-The table is cleared when the combat phase ends (511.3). Capacity limits
-(255 combatants, 256 pairs) are declared limits: a combat that would exceed
-one stops with a counted capacity stall, never a silent drop.
+![BlockPair, 4 bytes](img/10-block-pair.svg)
+
+Every width scales with the seat count S (512 slots at four seats, 1,024 at
+eight). The combatant table holds S/2 rows (256 at four seats, 512 at eight)
+and as many block pairs; row indexes are u16. An object's combat role is the
+attacking and blocking bits of its slot status; its row is found by a scan of
+the live rows, which number a few dozen in a typical combat. The table is
+cleared when the combat phase ends (CR 511.3). Exceeding a capacity is a
+counted capacity stall, never a silent drop.
+
+Solver working memory, in `Scratch`:
+
+![Flow node, 12 bytes](img/10-flow-node.svg)
+
+![Flow arc, 12 bytes](img/10-flow-arc.svg)
+
+The graph has at most S nodes (512 at four seats, 1,024 at eight) and 8S arcs
+(4,096 and 8,192). `Scratch` is per thread, owned by the caller of `step()`,
+never forked ([D2](00-decisions.md)).
 
 ### Algorithms
 
@@ -168,22 +150,30 @@ A check kind outside this table makes `gx-compile` refuse the card by name.
 These are the kinds behind the named checks of the keyword expansion
 contract in [IR, program and filters](02-ir-program-filters.md): flying's
 `BLOCK_EVASION_FLYING` is a `BlockForbid` whose blocker clause is a signature
-test on the flying and reach bits. The solver reads signatures from the
-`derived` buffer beside the store; it caches nothing there.
+test on the flying and reach bits. The solver reads signatures from `chars`
+in `derived`; it caches nothing there.
 
 **Requirement maximum (CR 508.1d, 509.1c).**
 
 ```mermaid
 flowchart TB
-  A[pair graph: source to blockers cap n,<br/>blocker to attacker legal pairs,<br/>attacker to sink cap max] --> B{any requirement<br/>check active?}
-  B -- no --> Z[M = 0: every locally legal option is extendable<br/>except menace and count bounds]
-  B -- yes --> C[rewards: cost -1 on the edges that obey a requirement unit]
-  C --> D{"k attackers with min > 1<br/>that a reward touches?"}
-  D -- "k = 0" --> F[successive shortest paths:<br/>min-cost flow, stop at first non-negative path]
-  D -- "k > 0" --> E["2^k cases: each such attacker<br/>gets 0, or at least min (lower bound)"]
+  A[("pair graph")] --> B{"requirements active?"}
+  B -->|no| Z["M = 0"]
+  B -->|yes| C["reward arcs"]
+  C --> D{"min-blocker attackers?"}
+  D -->|"k = 0"| F["min-cost flow"]
+  D -->|"k > 0"| E["2^k cases"]
   E --> F
-  F --> G[M = minus the best cost over cases]
+  F --> G["M from best cost"]
 ```
+
+The graph runs from a source to each blocker (capacity n), from blocker to
+attacker for each legal pair, and from each attacker to the sink (capacity
+max). With no requirement, every locally legal option is extendable except
+under menace and count bounds. Rewards are cost -1 on arcs that obey a
+requirement unit; each attacker with a minimum blocker count that a reward
+touches gets two cases, 0 or at least `min`; successive shortest paths stop at
+the first non-negative path, and M is minus the best cost over the cases.
 
 ```text
 extendable(prefix, option):
@@ -193,33 +183,48 @@ extendable(prefix, option):
   true iff it reaches M and the alone checks have a legal completion
 ```
 
-Cost: the graph has at most 255 + 255 nodes and one arc per legal pair. With
-no requirement (most combats) the solver never runs; with requirements, a
-flow is O(F * E) with F at most the number of requirement units, usually
-under 10. The branch is 2^k with k almost always 0 or 1. Each option of each
-`Choose` costs one flow; the frame caches the unconstrained optimum and
-skips options whose edge is already in it.
+Cost: with no requirement (most combats) the solver never runs; with
+requirements, a flow is O(F * E) with F at most the number of requirement
+units, usually under 10. The branch is 2^k with k almost always 0 or 1. Each
+option of each `Choose` costs one flow; the frame caches the unconstrained
+optimum and skips options whose edge is already in it.
 
 **Attacks** use the same model with targets in place of attackers (seats,
 planeswalkers, battles). Without count or alone checks the creatures are
 independent, and an option is extendable iff it obeys as many of that
 creature's requirements as its best option does: O(1) per option.
 
+**Combat check** (CR 506.4): while the combatant table is not empty, `act`
+ends every event batch whose write-set meets `CE`, `CONTROLLER` or `CHARS_BASE`
+(the inputs of types and control) by pulling `chars` for each combatant row.
+A creature that stopped being a creature, or an attacked planeswalker or
+battle that stopped being one, gets a `RemoveFromCombat` in the same `act`
+(506.4, 506.4d, 506.4e). A combatant's `ZoneMove`, `ControlChange` or
+`PhaseOut` gets one directly. Outside combat the check costs one compare.
+
 **Damage assignment (CR 510.1).**
 
 ```mermaid
 flowchart TB
-  S[CombatDamage frame begins] --> P{first step?}
-  P -- yes --> Q[participants = snapshot bits]
-  P -- no --> R["participants = not in snapshot,<br/>or currently double strike (510.4)"]
-  Q & R --> L[active player: attackers in slot order]
-  L --> M{"power > 0 and<br/>recipients > 1 or trample<br/>or an assign-as-unblocked option?"}
-  M -- no --> N[assign all to the one recipient, or nothing (510.1a-d)]
-  M -- yes --> O["Choose amount per recipient, in order;<br/>trample: player share allowed only after<br/>each blocker has lethal (702.19b)"]
-  N & O --> U[then each defending player, APNAP: blockers]
-  U --> V["DEAL_DAMAGE: all assignments, one batch id (510.2)"]
-  V --> W[pop; Step frame runs Sba, triggers, Priority (510.3)]
+  S["CombatDamage begins"] --> P{"first step?"}
+  P -->|yes| Q["fs_snap rows"]
+  P -->|no| R["others, double strike"]
+  Q & R --> L["attackers, slot order"]
+  L --> M{"split needed?"}
+  M -->|no| N["assign to one"]
+  M -->|yes| O["Choose per recipient"]
+  N & O --> U["blockers, APNAP"]
+  U --> V["act: damage batch"]
+  V --> W["pop to Step"]
 ```
+
+The first step takes rows with `fs_snap` set; the regular step takes rows
+without it, plus rows with double strike now (510.4). A split is needed when
+power is above 0 and there are several recipients, trample, or an
+assign-as-unblocked option; otherwise all damage goes to the one recipient or
+nowhere (510.1a to 510.1d). Trample's player share is allowed only after each
+blocker has lethal (702.19b). All assignments form one event batch (510.2);
+the step frame then runs the `Sba` frame, triggers and priority (510.3).
 
 Lethal for an assignment reads `chars` toughness, the `DAMAGE` facet and the
 running total of this step's earlier assignments to that creature; a
@@ -230,56 +235,61 @@ seat answers the `Choose`.
 
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
-| `DeclareAttackers` candidate scan | `ZONE`, `CONTROLLER`, `TAPPED`, `CHARS_TYPES`, `CHARS_ABILITIES` (haste), `CONTROL_SINCE` | none |
-| solver pair graph | signatures (`CHARS_*`), `CONTROLLER`, `COUNTERS` (only via residual ops), `ce` checks | none (stack scratch) |
-| `DeclareAttackers` event | | `COMBAT`, `TAPPED`, `HISTORY` (attacked this turn) |
-| `DeclareBlockers` event | | `COMBAT` |
+| `DeclareAttackers` candidate scan | `ZONE`, `CONTROLLER`, `TAPPED`, `CHARS_TYPES`, `CHARS_ABILITIES` (haste), the summoning-sick status bit (CR 302.6) | none |
+| solver pair graph | signatures (`CHARS_*`), `CONTROLLER`, `COUNTERS` (only via residual ops), `ce` checks | none (`Scratch`) |
+| `DeclareAttacker` event | | `COMBAT` |
+| `DeclareBlocker` event | | `COMBAT` |
 | `RemoveFromCombat` event | | `COMBAT` |
-| `CombatDamage` frame | `COMBAT`, `CHARS_PT`, `CHARS_ABILITIES`, `DAMAGE` | `CONTROL` (its registers), then `DEAL_DAMAGE`'s write-set |
-| `EndCombat` (511.3) | | `COMBAT` |
+| combat check in `act` | `COMBAT`, `CHARS_TYPES` | `COMBAT` (through `RemoveFromCombat`) |
+| `CombatDamage` frame | `COMBAT`, `CHARS_PT`, `CHARS_ABILITIES`, `DAMAGE` | `CONTROL` (its registers), `COMBAT` (`fs_snap`), then the damage events' write-sets |
+| end of combat (511.3) | | `COMBAT` (through `RemoveFromCombat`) |
 
-`COMBAT` is a new facet (see *Glossary additions*). `ZoneMove`, `ChangeControl`,
-`PhaseOut` and `Regenerate` add `COMBAT` to their write-sets because they emit
-`RemoveFromCombat` as part of the same event.
+`COMBAT` is a new facet (see *Glossary additions*): the combat header, the
+combatant rows, the block pairs, and each slot's attacking and blocking status
+bits. No other event kind adds `COMBAT` to its write-set: removal is always
+its own `RemoveFromCombat` event.
 
 ### Incremental behaviour
 
 ```mermaid
 stateDiagram-v2
   [*] --> Candidate
-  Candidate --> Attacking: DeclareAttackers or entered attacking (508.4)
-  Attacking --> Blocked: DeclareBlockers names it, or an effect (509.1h)
-  Attacking --> Unblocked: no blocker declared, or entered late (508.4d)
-  Blocked --> Blocked: its blockers leave (stays blocked, 509.1h)
-  Attacking --> Removed: RemoveFromCombat (506.4)
+  Candidate --> Attacking: DeclareAttacker
+  Candidate --> Attacking: enters attacking
+  Attacking --> Blocked: DeclareBlocker
+  Attacking --> Unblocked: no blocker
+  Blocked --> Blocked: blockers leave
+  Attacking --> Removed: RemoveFromCombat
   Blocked --> Removed: RemoveFromCombat
   Unblocked --> Removed: RemoveFromCombat
-  Blocked --> [*]: end of combat (511.3)
+  Blocked --> [*]: end of combat
   Unblocked --> [*]: end of combat
   Removed --> [*]
 ```
 
-Combat entries are rewritten only by combat events. Type loss of an attacked
-planeswalker or battle (506.4, 506.4d, 506.4e) is caught when `derive`
-refreshes `chars` for that object: the `COMBAT` row marks attacked permanents,
-and exec emits `RemoveFromCombat` at the next event boundary.
+A creature put onto the battlefield attacking enters attacking (508.4) and is
+unblocked when it entered late (508.4d); a blocked attacker stays blocked
+when its blockers leave (509.1h). Combat rows are rewritten only by combat
+events; no view writes them.
 
 ### Cost and allocation
 
 | Work | Typical | Worst |
 |---|---|---|
-| attack candidates scan | 1 mask test per battlefield object | 512 |
+| attack candidates scan | 1 mask test per battlefield object | S |
 | solver runs per declaration | 0 (no requirements) | one per offered option |
-| damage step | 1 `DEAL_DAMAGE`, one `repl_index` probe per pair (CR 120) | 256 assignments |
+| combat check per batch | 1 compare outside combat | one `chars` pull per combatant row |
+| damage step | one damage batch, one `repl_index` probe per pair (CR 120) | S/2 assignments |
 | decisions per combat | attackers + blockers + split assignments | the same, never a product |
 
-No allocation. The solver's graph lives in fixed arrays on the stack (at most
-512 nodes and 4,096 arcs; a larger pair set uses the same arrays in passes
-over attacker blocks). `gx-core` stays `no_std` without `alloc`.
+No allocation. The solver's graph lives in `Scratch` (at most S nodes and 8S
+arcs; a larger pair set uses the same arrays in passes over attacker blocks).
+`gx-core` stays `no_std` without `alloc`.
 
 ### Invariants and verify
 
 - Every `Combatant.obj` resolves (its incarnation matches) or its row is gone.
+- A slot's attacking or blocking bit is set iff a live row names it.
 - A blocker's pairs name only attackers attacking its controller, a
   planeswalker that player controls or a battle that player protects (509.1a).
 - `verify` recomputes, from the store alone: the attack and block legality of
@@ -298,6 +308,7 @@ over attacker blocks). `gx-core` stays `no_std` without `alloc`.
 | Creature enters attacking under a non-attacking player | 506.3b | enters, no combatant row |
 | Battle would become a combatant | 506.3f, 506.3g | that part does nothing |
 | Requirement only obeyable by paying | 508.1d, 509.1c | not counted in M |
+| Attack cost cannot be paid after finishing | 508.1h, 733 | rollback to the frame's undo mark |
 | No attackers at all | 508.8 | Step frame skips declare blockers and combat damage |
 | Combatant table full | none | capacity stall, counted |
 
@@ -305,30 +316,37 @@ over attacker blocks). `gx-core` stays `no_std` without `alloc`.
 
 ```mermaid
 xychart-beta
-  title "gorge coverage, CR 506 to 511: follows (bars) of ids (line)"
+  title "gorge: share of CR 506 to 511 ids that follow (%)"
   x-axis ["506", "507", "508", "509", "510", "511"]
-  y-axis "rule ids" 0 --> 40
-  bar [21, 1, 25, 17, 7, 2]
-  line [30, 3, 39, 24, 11, 4]
+  y-axis "percent" 0 --> 100
+  bar [70, 33, 64, 71, 64, 50]
 ```
+
+The groups hold 30, 3, 39, 24, 11 and 4 ids; 21, 1, 25, 17, 7 and 2 follow.
 
 How each engine finds a legal block declaration:
 
 ```mermaid
 flowchart LR
-  subgraph gorge
-    g1[pair options with Required marks] --> g2["blockRequiredSearch:<br/>branch and bound,<br/>node budget"] --> g3[reject submit below quota]
+  subgraph GO["gorge"]
+    g1["pair options"] --> g2["branch and bound"] --> g3["reject below quota"]
   end
-  subgraph Forge
-    f1[player picks blocks] --> f2["validateBlocks:<br/>per-blocker local tests"] --> f3[error string, ask again]
+  subgraph FO["Forge"]
+    f1["player picks"] --> f2["per-blocker tests"] --> f3["ask again"]
   end
-  subgraph XMage
-    x1[player picks blocks] --> x2["checkBlockRequirementsAfter:<br/>per-creature tests"] --> x3[human: warn and redo;<br/>AI: auto-fix]
+  subgraph XM["XMage"]
+    x1["player picks"] --> x2["per-creature tests"] --> x3["warn or auto-fix"]
   end
-  subgraph phase.rs
-    p1[proposal] --> p2["BlockDeclarationConstraints:<br/>exact search, memoized<br/>upper bounds"] --> p3[invalid: replaced by witness]
+  subgraph PH["phase.rs"]
+    p1["proposal"] --> p2["exact memo search"] --> p3["replace by witness"]
   end
 ```
+
+gorge's `blockRequiredSearch` stops at a node budget; Forge's
+`validateBlocks` and XMage's `checkBlockRequirementsAfter` test each creature
+alone (XMage warns a human and auto-fixes the AI); phase.rs's
+`BlockDeclarationConstraints` searches exactly with memoized upper bounds and
+replaces an invalid proposal by a witness.
 
 | Engine | Where | Approach | Verdict | Evidence |
 |---|---|---|---|---|
@@ -384,33 +402,39 @@ partial).
 | Item | Kind | Label | Done when |
 |---|---|---|---|
 | Combat frames | epic | area/combat | all 111 ids of 506 to 511 have a passing scenario |
-| `COMBAT` facet, combatant table, `RemoveFromCombat` | story | area/combat | the removal scenarios pass under `verify` |
+| `COMBAT` facet, combatant table, `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`, combat check in `act` | story | area/combat | the removal scenarios pass under `verify` |
 | Check kinds in `gx-compile` with refusal of unknown kinds | story | area/compile | every evasion keyword of 702.1 to 702.97 compiles to a listed kind |
-| Requirement solver (min-cost flow, min-blocker branch) | story | area/combat | matches exhaustive enumeration on 10,000 random boards of up to 8 a side |
+| Requirement solver in `Scratch` (min-cost flow, min-blocker branch) | story | area/combat | matches exhaustive enumeration on 10,000 random boards of up to 8 a side |
 | Declare-attackers frame with extendable options | story | area/combat | no offered option leads to an illegal declaration (property test) |
 | Declare-blockers frame, APNAP over defending players | story | area/combat | multiplayer scenarios pass |
-| CombatDamage frame, first-strike snapshot, assignment choices | story | area/combat | 510 and 702.19 scenarios pass |
+| CombatDamage frame, `fs_snap` bits, assignment choices | story | area/combat | 510 and 702.19 scenarios pass |
 | Instruction counts for a 10 against 10 combat | story | area/speed | measured and recorded in `gx-bench` |
 
 ## Open questions
 
-1. Is a per-creature declaration acceptable for human seats in large token
-   combats, or should `gx-server` offer a client-side "declare all" that it
-   replays as the same sequence of actions?
-2. Type loss of an attacked planeswalker is acted on at the next event
-   boundary, not inside a resolving routine. Is there a card whose
-   resolution reads "attacking" after changing a type in the same routine?
-3. 255 combatants and 256 block pairs: is that enough for token-heavy
-   eight-seat games, or should the table scale with the seat count?
+1. The combat check runs at the end of the `act` that changed a type, so a
+   later op of the same routine sees the removal. Is there a card whose
+   resolution reads "attacking" inside the same `act` that changed the type?
+2. 256 combatant rows at four seats: measure the largest token combat in the
+   corpus before fixing the const.
 
 ## Glossary additions
 
-- **COMBAT** (facet): the combatant table and every object's `combat_ix`.
-- **combatant**: an object with a row in the combat table: an attacking or blocking creature, or an attacked planeswalker or battle.
-- **requirement maximum** (`M`): the most requirement units any legal declaration obeys without paying a cost (CR 508.1d, 509.1c).
-- **extendable**: an option that still admits a legal declaration reaching the requirement maximum.
-- **first-strike snapshot**: the 512-bit set of combatants with first or double strike as the first combat damage step began (CR 510.4).
+- **COMBAT** (facet): the combat header, the combatant table and each slot's
+  attacking and blocking status bits.
+- **combatant**: an object with a row in the combat table: an attacking or
+  blocking creature, or an attacked planeswalker or battle.
+- **requirement maximum** (`M`): the most requirement units any legal
+  declaration obeys without paying a cost (CR 508.1d, 509.1c).
+- **extendable**: an option that still admits a legal declaration reaching the
+  requirement maximum.
+- **first-strike snapshot**: the `fs_snap` bits of the combatant rows, set as
+  the first combat damage step begins (CR 510.4).
+- **combat check**: the step at the end of `act` that issues
+  `RemoveFromCombat` for combatants whose types no longer allow combat
+  (CR 506.4).
 
 ## Module map additions
 
-- `gx-core::control::combat::solver`: the requirement maximum and extendability tests; mechanism `check`.
+- `gx-core::control::combat::solver`: the requirement maximum and
+  extendability tests; mechanism `check`. Its graph is in `Scratch`.

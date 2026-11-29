@@ -1,0 +1,10 @@
+[record]
+name = "10-flow-node"
+title = "Flow node (Scratch, combat solver): 12 bytes"
+size = 12
+fields = [
+  { name = "dist", bytes = 4, type = "i32", kind = "counters" },
+  { name = "potential", short = "pot", bytes = 4, type = "i32", kind = "counters" },
+  { name = "first", bytes = 2, type = "arc u16", kind = "link" },
+  { name = "prev", bytes = 2, type = "arc u16", kind = "link" },
+]
