@@ -491,6 +491,19 @@ flowchart LR
   `engine:mechanic <name>`, counted for every card that names it (a name met
   only in a filter counts too: that filter refuses the card anyway).
 
+The program serves these face bytes (w7-attached): the real-card program
+(`gx-bench::real::mech`) copies each row's `attach`, `enchant`, `protection`
+and `landwalk` into the face it builds once per card, so `Program::face` stays
+one copy, and answers `has_landwalk` (some row has landwalk) and
+`basic_land_subtypes` (the five basic land types' ids from the one subtype
+table its faces and filters share) from two fields set when it is built. An
+Aura spell then enters attached (CR 303.4f, 608.3c), equip attaches (702.6a),
+and the attachment and block checks read real kinds and colours (704.5m,
+704.5n, 702.16c, 702.14c). A control-changing static on "enchanted" lowers to
+`Change::Control` (layer 2, 613.1b). A program that leaves the bytes at 0 plays
+every Aura unattached: its spell resolves to the battlefield, attached to
+nothing, and its bonus applies to nothing.
+
 <details>
 <summary>Full numbers: the mechanic census at w7-mech, top 12 by cards refused before</summary>
 

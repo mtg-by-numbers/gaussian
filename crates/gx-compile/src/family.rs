@@ -85,7 +85,9 @@ fn player_or_filtered(f: &Facts<'_>) -> bool {
 type Test = fn(&Facts<'_>) -> bool;
 
 /// The families, newest first: the first whose test holds names the card.
-const FAMILIES: [(&str, Test); 19] = [
+const FAMILIES: [(&str, Test); 20] = [
+    // An Aura, Equipment or Fortification face (CR 301.5, 303.4).
+    ("Aura or Equipment", |f| f.r.mech.attach != 0),
     ("static ability", |f| !f.r.statics.is_empty()),
     ("token making", |f| !f.r.tokens.is_empty()),
     ("subtype filter", subtype),
