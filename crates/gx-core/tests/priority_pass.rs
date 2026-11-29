@@ -1,0 +1,258 @@
+//! The `Priority` and `Choose` frames: a seat that has left the game is
+//! passed over and lowers the pass count (CR 117.3d, 117.4, 800.4), and an
+//! APNAP choice asks each live seat in turn order from the active seat
+//! (CR 101.4). docs/hld/04-control-stack.md "Algorithms", 13 "APNAP".
+//! Every run is armed and allocates nothing.
+
+gx_alloc::install!();
+
+use gx_core::control::choose;
+use gx_core::control::game::{self, Setup};
+use gx_core::control::{Ctx, Decision, DecisionKind, Outcome, apply, step};
+use gx_state::event::{Event, EventKind as K};
+use gx_state::journal::{Full, FullLog, FullLogError, FullMark, Journal};
+use gx_state::rng::Xoshiro256;
+use gx_state::scratch::n4::Scratch;
+use gx_state::store::{ObjRef, n4};
+use gx_state::zone::{self, Cause};
+
+type St = n4::Store;
+type Dv = n4::Derived;
+
+static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn serial() -> std::sync::MutexGuard<'static, ()> {
+    SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+const DECK: [u16; 30] = [
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
+    27, 28, 29, 30,
+];
+
+/// A `Full` log that keeps every event row (allocated before arming).
+struct Log {
+    ev: Box<[Event; 8192]>,
+    n: usize,
+}
+
+impl Log {
+    fn new() -> Self {
+        Self {
+            ev: Box::new([Event::ZERO; 8192]),
+            n: 0,
+        }
+    }
+    fn rows(&self) -> &[Event] {
+        &self.ev[..self.n]
+    }
+}
+
+impl FullLog for Log {
+    fn append(&mut self, ev: &Event) {
+        if self.n < self.ev.len() {
+            self.ev[self.n] = *ev;
+            self.n += 1;
+        }
+    }
+    fn mark(&self) -> FullMark {
+        FullMark::ZERO
+    }
+    fn check(&self, _m: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+    fn restore(&mut self, _m: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+}
+
+struct World<L> {
+    g: Box<St>,
+    d: Box<Dv>,
+    x: Box<Scratch>,
+    log: L,
+    priority: u32,
+    choose: u32,
+}
+
+fn started<J: Journal, L: FullLog>(seed: u64, mut log: L) -> World<L> {
+    let mut g = Box::new(St::EMPTY);
+    g.set_rng(&Xoshiro256::from_seed(seed));
+    let mut d = Box::new(Dv::ZERO);
+    let mut x = Box::new(Scratch::ZERO);
+    let decks: [&[u16]; 4] = [&DECK, &DECK, &DECK, &DECK];
+    let armed = gx_alloc::check::arm();
+    {
+        let mut cx = Ctx::<J, L, St>::new(&mut g, &mut d, &mut log, &mut x.staging);
+        game::start(
+            &mut cx,
+            &Setup {
+                decks: &decks,
+                life: 40,
+            },
+        )
+        .unwrap();
+    }
+    assert_eq!(armed.disarm(), 0);
+    World {
+        g,
+        d,
+        x,
+        log,
+        priority: 0,
+        choose: 0,
+    }
+}
+
+impl<L: FullLog> World<L> {
+    /// Answers every decision with entry 0 (keep, pass, the first card)
+    /// until `stop` holds at a decision, which is returned unanswered;
+    /// `hook` runs at each decision first.
+    fn drive<J: Journal>(
+        &mut self,
+        mut stop: impl FnMut(&St, &Decision) -> bool,
+        mut hook: impl FnMut(&mut Ctx<'_, J, L, St>, &Decision),
+    ) -> Decision {
+        let mut o =
+            step::<J, L, St, Scratch>(&mut self.g, &mut self.d, &mut self.log, &mut *self.x)
+                .unwrap();
+        for _ in 0..10_000 {
+            let Outcome::Decision(dec) = o else {
+                panic!("expected a decision, got {o:?}");
+            };
+            if stop(&self.g, &dec) {
+                return dec;
+            }
+            {
+                let mut cx = Ctx::<J, L, St>::new(
+                    &mut self.g,
+                    &mut self.d,
+                    &mut self.log,
+                    &mut self.x.staging,
+                );
+                hook(&mut cx, &dec);
+            }
+            match dec.kind {
+                DecisionKind::Priority => self.priority += 1,
+                DecisionKind::Choose => self.choose += 1,
+                _ => {}
+            }
+            o = apply::<J, L, St, Scratch>(
+                &mut self.g,
+                &mut self.d,
+                &mut self.log,
+                &mut *self.x,
+                dec.tag,
+                0,
+            )
+            .unwrap();
+        }
+        panic!("no stop within the budget");
+    }
+}
+
+fn emit<J: Journal, L: FullLog>(cx: &mut Ctx<'_, J, L, St>, ev: Event) -> ObjRef {
+    cx.emit_with(&ev, &[]).unwrap()
+}
+
+fn turn_no(g: &St) -> u32 {
+    g.turn_plan.turn_no
+}
+
+/// Per turn: (active seat, extra flag, the step ids begun in order).
+fn turns(log: &[Event]) -> Vec<(u8, bool, Vec<u8>)> {
+    let mut out: Vec<(u8, bool, Vec<u8>)> = Vec::new();
+    for e in log {
+        match e.event_kind() {
+            Some(K::TurnBegin) => out.push((e.seat(), e.flags() & 1 != 0, Vec::new())),
+            Some(K::StepBegin) => out.last_mut().unwrap().2.push(e.c() as u8),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Seat `left` leaves at the first priority decision: it never receives
+/// priority again, and three passes end each priority step (CR 117.4,
+/// 800.4: the live count falls, passes are kept).
+#[test]
+fn a_seat_that_left_is_skipped_and_three_passes_end_the_step() {
+    let _s = serial();
+    let mut w = started::<Full, Log>(5, Log::new());
+    let armed = gx_alloc::check::arm();
+    let first = w.drive::<Full>(|_, d| d.kind == DecisionKind::Priority, |_, _| {});
+    let gone = (first.seat + 2) % 4;
+    let from = w.log.n;
+    {
+        let mut cx = Ctx::<Full, Log, St>::new(&mut w.g, &mut w.d, &mut w.log, &mut w.x.staging);
+        let b = cx.batch().unwrap();
+        emit(&mut cx, Event::new(K::SeatLeaves, b).with_b(1 << gone));
+    }
+    w.priority = 0;
+    w.drive::<Full>(|g, _| turn_no(g) == 2, |_, _| {});
+    assert_eq!(armed.disarm(), 0);
+    let log = &w.log.rows()[from..];
+    assert!(
+        log.iter()
+            .filter(|e| e.event_kind() == Some(K::PriorityTo))
+            .all(|e| e.seat() != gone)
+    );
+    // Eight priority steps of three passes, in turn one.
+    assert_eq!(w.priority, 8 * 3);
+    let t = turns(w.log.rows());
+    assert_eq!(t[1].0, (first.seat + 1) % 4);
+}
+
+/// An APNAP choice (each seat discards one card) asks the active seat
+/// first, then each live seat in turn order, one pick each, and every
+/// pick is delivered to the destination frame (CR 101.4, 514.1).
+#[test]
+fn an_apnap_choice_asks_each_live_seat_in_turn_order() {
+    let _s = serial();
+    let mut w = started::<Full, Log>(17, Log::new());
+    let mut askers = Vec::with_capacity(8);
+    let armed = gx_alloc::check::arm();
+    let first = w.drive::<Full>(|_, d| d.kind == DecisionKind::Priority, |_, _| {});
+    let from = w.log.n;
+    {
+        let mut cx = Ctx::<Full, Log, St>::new(&mut w.g, &mut w.d, &mut w.log, &mut w.x.staging);
+        let p = cx.frame(first.frame).unwrap();
+        let step_at = p.below;
+        cx.answer(first.frame, p.pc).unwrap();
+        choose::push(
+            &mut cx,
+            &choose::Spec {
+                kind: choose::kind::HAND,
+                seat: first.seat,
+                min: 1,
+                max: 1,
+                apnap: true,
+                dest: step_at,
+                reg: 0,
+            },
+        )
+        .unwrap();
+    }
+    w.drive::<Full>(
+        |_, d| d.kind == DecisionKind::Priority,
+        |_, d| {
+            assert_eq!(d.kind, DecisionKind::Choose);
+            assert_eq!(d.count, 7, "seven cards, no done before the minimum");
+            askers.push(d.seat);
+        },
+    );
+    assert_eq!(armed.disarm(), 0);
+    let s = first.seat;
+    assert_eq!(askers, vec![s, (s + 1) % 4, (s + 2) % 4, (s + 3) % 4]);
+    let discards = w.log.rows()[from..]
+        .iter()
+        .filter(|e| e.event_kind() == Some(K::ZoneMove) && e.cause == Cause::Discard as u8)
+        .count();
+    assert_eq!(discards, 4);
+    for seat in 0..4 {
+        assert_eq!(w.g.zone_slots(zone::hand(seat)).len(), 6);
+        assert_eq!(w.g.zone_slots(zone::graveyard(seat)).len(), 1);
+    }
+}

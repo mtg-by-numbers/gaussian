@@ -1,5 +1,5 @@
 //! `step()` and `apply()` over the `Game` frame: deal, mulligan decisions,
-//! the hand-off to the `Turn` frame stub, refusal of stale and out-of-range
+//! the hand-off to the first turn, refusal of stale and out-of-range
 //! answers, and rollback of a caller's `Undo` mark to a byte-equal store
 //! (docs/hld/04-control-stack.md "Algorithms", "Invariants"; D2, D6, D7;
 //! CR 103.1, 103.3, 103.5, 103.8, 733.1).
@@ -65,8 +65,9 @@ fn decision(o: Outcome) -> gx_core::control::Decision {
 }
 
 /// Deal and four keeps: each seat holds seven, life is 40, the starting
-/// seat decides first, and `step` hands off to the `Turn` stub with the
-/// first turn's frame on top.
+/// seat decides first, and `step` hands off to the first turn: untap gives
+/// no priority, so the starting seat holds priority in its upkeep (CR
+/// 502.4, 503.1), with `Game`, `Turn`, `Step` and `Priority` on the stack.
 #[test]
 fn deal_then_keep_hands_off_to_the_first_turn() {
     let _s = serial();
@@ -77,6 +78,9 @@ fn deal_then_keep_hands_off_to_the_first_turn() {
     let start = first.seat;
     let mut seen = 0;
     while let Outcome::Decision(dec) = o {
+        if dec.kind == DecisionKind::Priority {
+            break;
+        }
         assert_eq!(dec.kind, DecisionKind::Mulligan);
         assert_eq!(dec.seat as usize, (start as usize + seen) % 4);
         assert_eq!(dec.count, 2);
@@ -87,15 +91,17 @@ fn deal_then_keep_hands_off_to_the_first_turn() {
     }
     assert_eq!(armed.disarm(), 0);
     assert_eq!(seen, 4);
-    assert_eq!(o, Outcome::Halt(FrameKind::Turn));
+    let prio = decision(o);
+    assert_eq!(prio.kind, DecisionKind::Priority);
+    assert_eq!(prio.seat, start);
     for s in 0..4 {
         assert_eq!(g.zone_slots(zone::hand(s)).len(), 7);
         assert_eq!(g.zone_slots(zone::library(s)).len(), 13);
         assert_eq!(g.seats[s].life, 40);
     }
-    // Game at the bottom, the first Turn frame on top: turn 1, starting seat.
-    assert_eq!(g.control.depth, 2);
-    let t = g.control.top as usize;
+    // Game at the bottom, the first Turn frame above it: turn 1, starting seat.
+    assert_eq!(g.control.depth, 4);
+    let t = gx_core::control::frame_size(FrameKind::Game, 0, 0);
     assert_eq!(g.frames[t], FrameKind::Turn as u8);
     assert_eq!(
         u32::from_le_bytes(g.frames[t + 8..t + 12].try_into().unwrap()),

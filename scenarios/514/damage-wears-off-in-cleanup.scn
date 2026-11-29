@@ -1,0 +1,28 @@
+# Damage marked on a permanent is removed in the cleanup step.
+scenario damage-wears-off-in-cleanup
+cites 514.2
+source cr-rule 514.2
+seats 2
+format duel
+tag turn damage
+
+[setup]
+card p1 battlefield "Grizzly Bears" as @bear
+card p1 library "Forest" x2
+card p2 library "Forest" x2
+turn p1 end
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @bear @bear 2
+
+[expect]
+damage @bear 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+damage @bear 0
+events ClearDamage 1

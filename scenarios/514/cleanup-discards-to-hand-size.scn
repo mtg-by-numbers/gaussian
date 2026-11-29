@@ -1,0 +1,29 @@
+# Nine cards at cleanup: the active seat chooses two to discard, down to
+# seven; cleanup then gives no priority.
+scenario cleanup-discards-to-hand-size
+cites 514.1 514.3
+source cr-rule 514.1
+seats 2
+format duel
+tag turn choose
+
+[setup]
+card p1 hand "Forest" as @a
+card p1 hand "Island" as @b
+card p1 hand "Plains" x7
+card p1 library "Forest" x2
+card p2 library "Forest" x2
+turn p1 end
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 choose @a
+p1 choose @b
+
+[expect]
+count p1 hand 7
+count p1 graveyard 2
+zone @a graveyard
+zone @b graveyard
