@@ -61,12 +61,14 @@ const OTHERS_YOU: Filter = Filter {
     types_any: CREATURE,
     ctl: Rel::You,
     other: true,
+    attached: false,
 };
 const YOURS: Filter = Filter {
     self_only: false,
     types_any: CREATURE,
     ctl: Rel::You,
     other: false,
+    attached: false,
 };
 
 fn ability(mana: bool) -> Ability<'static> {
