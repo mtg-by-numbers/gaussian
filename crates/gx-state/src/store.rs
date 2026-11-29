@@ -663,10 +663,10 @@ pub const UNDO_DRAW: usize = UNDO_MOVE + 16;
 pub const UNDO_SHUFFLE_99: usize = 99 * 32 + 40;
 
 /// Bytes of the control stack journalled below an open mark at S slots: the
-/// `6 x S` frame bytes in 248-byte records, plus the 40-byte turn plan (03,
-/// "Undo marks"; control.rs `CHUNK`).
+/// `6 x S` frame bytes in 248-byte records, plus the turn plan's record
+/// (`TurnPlan::SIZE`, 48 B; 01; 03, "Undo marks"; control.rs `CHUNK`; F26).
 pub const fn undo_control(s: usize) -> usize {
-    6 * s + 8 * (6 * s).div_ceil(248) + 8 + 40
+    6 * s + 8 * (6 * s).div_ceil(248) + 8 + d04_control_stack::TurnPlan::SIZE
 }
 
 /// The undo mark buffer's bytes at N seats and S slots, cursor included (01

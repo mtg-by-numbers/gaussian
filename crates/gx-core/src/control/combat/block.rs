@@ -271,8 +271,7 @@ fn attacks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return false;
     };
     let n = cx.seats();
-    super::is(cx.g, &c, combat_role::ATTACKER)
-        && super::target_seat(cx.g, n, c.target) == Some(seat)
+    super::is(cx.g, &c, combat_role::ATTACKER) && super::target_seat(cx, n, c.target) == Some(seat)
 }
 
 /// The answer: `BLOCK` proposes one `DeclareBlocker`; `DONE` ends the seat.

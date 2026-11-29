@@ -46,8 +46,9 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// Bumped by hand for a new history fact (D17): a history fact changes what
 /// a tally id means without changing any record's shape.
 pub const HISTORY_REV: u16 = 1;
-/// The CR edition the engine follows, as yyyymmdd (docs/README.md pins).
-pub const CR_EDITION: u32 = 20_260_925;
+/// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
+/// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
+pub const CR_EDITION: u32 = 20_261_106;
 /// Header `level`: L0, no frames (D10).
 pub const LEVEL_L0: u8 = 0;
 /// Header `level`: L1, with the control stack (D10).

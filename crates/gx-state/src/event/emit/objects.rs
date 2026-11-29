@@ -116,7 +116,9 @@ impl<B: MarkOps> Regions<'_, B> {
         if cmdr == 0 {
             return Ok((ObjRef::NONE, Touched::default()));
         }
-        if owner >= n {
+        // Two commander cells per owner (CR 903.10a; 13 "Data"): a third
+        // index would write the next seat's cell (F21).
+        if owner >= n || cmdr > 2 {
             return Err(EmitError::BadOperand(k));
         }
         let at = victim * 2 * n + 2 * owner + (cmdr as usize - 1);

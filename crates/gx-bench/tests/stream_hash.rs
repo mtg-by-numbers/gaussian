@@ -213,12 +213,16 @@ drive!(n8);
 // moved store bytes. The row counts and the log row hashes (the first two
 // numbers of each triple) did not move, so the event stream is unchanged;
 // only the store hashes (the third number, and the search hashes) changed.
-const WALK4: (u64, u64, u64) = (34900, 8448903381258207421, 6881485137545332331);
-const WALK8: (u64, u64, u64) = (27546, 14825587645686081878, 16921586275198803575);
-const SEARCH4: u64 = 11337742923970758429;
-const SEARCH8: u64 = 79342221416933801;
-const WIPE4: (u64, u64, u64) = (601295422194, 16180285801483516462, 11388047973101531232);
-const WIPE8: (u64, u64, u64) = (1202590844386, 2119612953562649851, 11810180088718845593);
+// Re-pinned a second time, again with rows and row hashes unchanged: the
+// blob header now carries the pinned rules edition 2026-11-06 (it carried
+// the older one), and the combat header's attackers flag now lasts until the
+// next beginning of combat (CR 508.8).
+const WALK4: (u64, u64, u64) = (34900, 8448903381258207421, 4201473026584709684);
+const WALK8: (u64, u64, u64) = (27546, 14825587645686081878, 13385401527253803912);
+const SEARCH4: u64 = 15328298737876080645;
+const SEARCH8: u64 = 10059738148180427889;
+const WIPE4: (u64, u64, u64) = (601295422194, 16180285801483516462, 12004375848631328536);
+const WIPE8: (u64, u64, u64) = (1202590844386, 2119612953562649851, 5168096337845101421);
 
 fn check<T: PartialEq + core::fmt::Debug>(name: &str, got: T, want: T) {
     if std::env::var_os("GX_PRINT_HASHES").is_some() {

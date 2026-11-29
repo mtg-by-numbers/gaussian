@@ -68,6 +68,9 @@ pub mod stage {
     pub const PROPOSE: u8 = 2;
     /// The batch went to `act`; the frame pops.
     pub const DONE: u8 = 3;
+    /// The batch waited on a replacement choice and every row was then
+    /// dropped: the pass performed nothing (CR 704.3); the frame pops quiet.
+    pub const DROPPED: u8 = 4;
 }
 
 /// Seat checks whose seats lose the game (CR 704.5a, 704.5b, 704.5c, 704.6c).
@@ -174,7 +177,31 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             },
         },
         stage::PROPOSE => propose(cx, f),
+        stage::DROPPED => finish(cx, false),
         _ => finish(cx, true),
+    }
+}
+
+/// Tells the `Sba` frame below a `Replace` frame that just finished how its
+/// pass ended (REVIEW-main-1b83484 F1): a batch that waited on a choice and
+/// then had every row dropped performed nothing, so the frame pops quiet
+/// and the 117.5 loop ends (CR 704.3) instead of gathering the same state.
+/// Any other frame, or a batch that emitted or waits again, is left as is.
+pub fn resumed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    acted: Acted,
+) -> Result<(), StepError> {
+    if !matches!(acted, Acted::Done { emitted: 0, .. }) {
+        return Ok(());
+    }
+    match cx.top() {
+        Some(f)
+            if f.kind == FrameKind::Sba
+                && cx.read(f.at as usize + STEP, 1) as u8 == stage::DONE =>
+        {
+            cx.set(f.at as usize + STEP, 1, u64::from(stage::DROPPED))
+        }
+        _ => Ok(()),
     }
 }
 
@@ -413,7 +440,7 @@ fn stage_rows<G: EmitStore>(
                     push(
                         Event::new(K::RemoveCounters, 0)
                             .with_a(o)
-                            .with_c(id as u32 | k << 8),
+                            .with_c(id as u32 | k.min(0xFFFF) << 8),
                     )?;
                 }
             } else if let Some((to, cause)) = action_of(c, s.owner() as usize, r.n) {

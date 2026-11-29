@@ -209,3 +209,40 @@ fn staged_payloads_and_frame_rows_replay_body() {
     drop(rec);
     assert_eq!(armed.disarm(), 0);
 }
+
+/// A batch id live play took for a batch that emitted nothing (every row
+/// dropped by a replacement, or an empty batch) leaves a gap in the logged
+/// ids; replay takes the skipped ids too, so `batch_next` stays in step
+/// with the live game after the gap (03 "Event batches"; REVIEW-main-1b83484
+/// F8).
+#[test]
+fn dropped_batch_keeps_batch_next_in_step() {
+    big(dropped_batch_body);
+}
+
+fn dropped_batch_body() {
+    let mut live = n4::Store::EMPTY;
+    for i in 0..6u16 {
+        live.create(i, 1000 + i, 0, 0, zone::library(0), Pos::Bottom)
+            .unwrap();
+    }
+    let mut d = Box::new(n4::Derived::ZERO);
+    let armed = check::arm();
+    let mut rec = Record::new(live);
+    for round in 0..3 {
+        // Rounds 1 and 2 first take an id whose batch emits nothing.
+        if round > 0 {
+            next_batch(&mut live).unwrap();
+        }
+        let lib = live.zone_slots(zone::library(0));
+        let mut rows = [Event::draw(0, 0, live.obj(lib[0]).unwrap().to_u32())];
+        emit_batch::<NoJournal, (), n4::Store>(&mut live, &mut d, &mut (), &mut rows, &[], &mut [])
+            .unwrap();
+        rec.record(&rows[0]);
+    }
+    assert_eq!(live.header.batch_next, 5);
+    let r = verify(&rec, &live).expect("replay");
+    assert_eq!(r.store.header.batch_next, 5);
+    drop(rec);
+    assert_eq!(armed.disarm(), 0);
+}

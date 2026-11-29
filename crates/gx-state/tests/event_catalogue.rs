@@ -278,7 +278,7 @@ fn zone_implies_incarnation() {
 fn kind_masks_hold_their_members() {
     let armed = gx_alloc::check::arm();
     assert_eq!(K_LIFE.count_ones(), 2);
-    assert_eq!(K_COMBAT.count_ones(), 3);
+    assert_eq!(K_COMBAT.count_ones(), 4);
     assert_eq!(K_TURN.count_ones(), 3);
     assert_eq!(
         K_CAST,

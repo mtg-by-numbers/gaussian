@@ -395,3 +395,48 @@ fn combat_a_blocker_that_leaves_leaves_its_attacker_blocked() {
     assert_eq!(w.rows(from, K::DamageDealt).count(), 0);
     assert_eq!(w.life(def as usize), 20);
 }
+
+/// CR 508.8, 510.4 (REVIEW-main-1b83484 F6): the declare blockers and
+/// combat damage steps are skipped only when no creature was declared as an
+/// attacker. An attacker that leaves the battlefield during the declare
+/// attackers step leaves both steps in the turn; the next combat's
+/// beginning clears the declared flag.
+#[test]
+fn combat_removing_the_only_attacker_keeps_the_combat_steps() {
+    let mut w = W::new(3);
+    let a = w.active();
+    let bear = w.create(BEAR, a, 0);
+    let d = w.to(DecisionKind::DeclareAttackers);
+    let o = w.apply(&d, 0);
+    let o = w.until(o, |_, d| d.kind == DecisionKind::Priority);
+    assert_eq!(w.rows_in_combat(), 1);
+    let from = w.log.n;
+    let grave = pack_dest(zone::graveyard(a as usize), Pos::Top);
+    w.em(Event::zone_move(0, bear.to_u32(), grave, Cause::Destroy));
+    assert_eq!(w.rows_in_combat(), 0);
+    let armed = gx_alloc::check::arm();
+    let mut o = o;
+    for _ in 0..200 {
+        let main2 = w
+            .rows(from, K::StepBegin)
+            .any(|e| e.c() == u32::from(gx_core::control::step::id::MAIN2));
+        if main2 {
+            break;
+        }
+        let Outcome::Decision(d) = o else { break };
+        o = w.apply(&d, 0);
+    }
+    assert_eq!(armed.disarm(), 0);
+    let steps: Vec<u32> = w.rows(from, K::StepBegin).map(|e| e.c()).collect();
+    for s in [
+        gx_core::control::step::id::BLOCKERS,
+        gx_core::control::step::id::DAMAGE,
+    ] {
+        assert!(steps.contains(&u32::from(s)), "step {s} ran: {steps:?}");
+    }
+    assert_eq!(
+        u32::from(gx_core::control::step::id::BEGIN_COMBAT),
+        4,
+        "the fold's BEGIN_COMBAT"
+    );
+}

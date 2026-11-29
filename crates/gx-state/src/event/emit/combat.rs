@@ -7,7 +7,10 @@
 //! declaration order; a removed row is all zero (`obj` 0 is never live) and
 //! its block pairs get blocker `0xFFFF`, so an attacker stays blocked when
 //! its blockers leave (CR 509.1h). When the last live row goes, the table is
-//! cleared: both counts, `defending` and `flags` return to 0 (CR 511.3).
+//! cleared: both counts and `defending` return to 0. `flags` stays until the
+//! combat phase ends, since 508.8 and 510.4 ask what was declared, not what
+//! is still in combat (REVIEW-main-1b83484 F6): the next combat's
+//! `StepBegin` of the beginning of combat step clears it ([`BEGIN_COMBAT`]).
 //!
 //! Every fold validates, journals the prior bytes of every header byte, row
 //! and pair it writes (region [`region::COMBAT`]: target [`HEADER`], a row
@@ -15,6 +18,10 @@
 
 use super::*;
 use crate::store::d10_combat::{BlockPair, CombatHeader, Combatant};
+
+/// The beginning of combat step's id, the `StepBegin` operand (CR 500.1,
+/// 507; 04's step ids, `gx-core::control::step::id::BEGIN_COMBAT`).
+pub const BEGIN_COMBAT: u32 = 4;
 
 /// Byte offsets in the combat header region (10-combat-header.toml).
 pub mod at {
@@ -404,6 +411,25 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok((ObjRef::NONE, Touched::default()))
     }
 
+    /// A combat phase begins (`StepBegin` of [`BEGIN_COMBAT`], CR 507.1):
+    /// the header's declared flags and `defending` from an earlier combat
+    /// return to 0, journalled. Nothing is written when they are already 0.
+    pub(super) fn combat_begins(&mut self, ev: &Event) -> Result<(), EmitError> {
+        let set = [at::DEFENDING, at::FLAGS]
+            .iter()
+            .any(|&f| self.combat.get(f).is_some_and(|&b| b != 0));
+        if !set {
+            return Ok(());
+        }
+        self.save_combat_header(ev.batch)?;
+        for f in [at::DEFENDING, at::FLAGS] {
+            if let Some(b) = self.combat.get_mut(f) {
+                *b = 0;
+            }
+        }
+        Ok(())
+    }
+
     /// Whether removing `row` empties the table.
     fn last_live(&self, row: usize) -> bool {
         let n = self.n_rows();
@@ -456,10 +482,9 @@ impl<B: MarkOps> Regions<'_, B> {
             }
             self.set_u16(at::N_COMBATANTS, 0);
             self.set_u16(at::N_PAIRS, 0);
-            for f in [at::DEFENDING, at::FLAGS] {
-                if let Some(b) = self.combat.get_mut(f) {
-                    *b = 0;
-                }
+            // `flags` stays: 508.8, 510.4 (module doc).
+            if let Some(b) = self.combat.get_mut(at::DEFENDING) {
+                *b = 0;
             }
             return;
         }

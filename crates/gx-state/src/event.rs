@@ -48,9 +48,12 @@ pub mod kinds {
     pub const K_LIFE: u128 = K::GainLife.mask() | K::LoseLife.mask();
     /// `AddCounters`, `RemoveCounters`.
     pub const K_COUNTERS: u128 = K::AddCounters.mask() | K::RemoveCounters.mask();
-    /// `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`.
-    pub const K_COMBAT: u128 =
-        K::DeclareAttacker.mask() | K::DeclareBlocker.mask() | K::RemoveFromCombat.mask();
+    /// `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`, `CombatSnap`
+    /// (03 "Event groups"; F27).
+    pub const K_COMBAT: u128 = K::DeclareAttacker.mask()
+        | K::DeclareBlocker.mask()
+        | K::RemoveFromCombat.mask()
+        | K::CombatSnap.mask();
     /// `TurnBegin`, `StepBegin`, `StepEnd`.
     pub const K_TURN: u128 = K::TurnBegin.mask() | K::StepBegin.mask() | K::StepEnd.mask();
     /// `CastCommitted`, `PushAbility`.
