@@ -286,6 +286,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 seats: 1 << atk | 1 << def,
                 library: None,
                 swept: false,
+                controlled: None,
             },
         ))
     }
@@ -350,6 +351,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 seats: if seat < self.n { 1 << seat } else { 0 },
                 library: None,
                 swept: false,
+                controlled: None,
             },
         ))
     }
@@ -374,6 +376,32 @@ impl<B: MarkOps> Regions<'_, B> {
                 ..Touched::default()
             },
         ))
+    }
+
+    /// `CombatSnap` (CR 510.4): as the first combat damage step begins, sets
+    /// the `fs_snap` bit of `a`'s combatant row (none with `a` 0) and the
+    /// header's first-step flag. A stale or row-less `a` changes nothing.
+    pub(super) fn fold_combat_snap(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let row = if ev.a == 0 {
+            None
+        } else {
+            let si = self.live(ev.a)?;
+            Some(
+                self.row_of(si)
+                    .ok_or(EmitError::BadOperand(K::CombatSnap))?,
+            )
+        };
+        self.save_combat_header(ev.batch)?;
+        if let Some(i) = row {
+            self.save_combatant(i, ev.batch)?;
+            if let Some(c) = self.combatants.get_mut(i) {
+                c.flags |= row_flag::FS_SNAP;
+            }
+        }
+        if let Some(f) = self.combat.get_mut(at::FLAGS) {
+            *f |= header_flag::FIRST_STEP;
+        }
+        Ok((ObjRef::NONE, Touched::default()))
     }
 
     /// Whether removing `row` empties the table.

@@ -491,10 +491,14 @@ const BATTLE: u16 = 1 << 1;
 /// counters removed (120.3c). To a creature: marked damage (120.3e). To a
 /// battle: marked damage stands in for 120.3h, which needs a defense counter
 /// id. A permanent with no card types (a faceless program) is marked, as
-/// before. Keyword results are not read yet: the signature's keyword bits
-/// are unassigned (02-signature), so infect (120.3b, 120.3d), wither
-/// (120.3d), deathtouch (702.2b) and lifelink (120.3f) give nothing.
-/// `chars` is the pre-batch view: the batch's damage is simultaneous.
+/// before. The source's keywords (02 "Keyword bits") change the results:
+/// infect gives a seat poison counters instead of life loss (120.3b) and a
+/// creature -1/-1 counters instead of marked damage (120.3d), as wither does
+/// to a creature; deathtouch flags the marked damage (`DEATHTOUCHED`, 702.2b,
+/// 704.5h); lifelink adds a `GainLife` for the source's controller in the
+/// same batch (120.3f, 702.15b). `chars` is the pre-batch view: the batch's
+/// damage is simultaneous. A source that has left reads no keywords (its LKI
+/// is not consulted yet).
 pub(crate) fn damage_results<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
@@ -509,6 +513,16 @@ where
     if n == 0 {
         return Ok(0);
     }
+    pcx.pull(&*g, d, ViewId::Chars)?;
+    let (kw, src_ctl) = {
+        let ss = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(src));
+        ss.and_then(|x| chars::get(&d.view(), x as usize))
+            .map_or((0, None), |e| (chars::keywords(&e), Some(e.controller())))
+    };
+    let life = (kw & chars::kw::LIFELINK != 0)
+        .then_some(src_ctl)
+        .flatten()
+        .map(|c| Event::gain_life(ev.batch, c, n, src));
     if to < SEAT_LIMIT {
         // A seat of the game that has not left (CR 800.4a).
         let r = g.regions();
@@ -527,10 +541,21 @@ where
         if to as usize >= seats || left & (1 << (to & 7)) != 0 {
             return Ok(0);
         }
-        if let Some(o) = out.get_mut(0) {
-            *o = Event::lose_life(ev.batch, to as u8, n, src);
+        let hit = if kw & chars::kw::INFECT != 0 {
+            Event::new(K::AddCounters, ev.batch)
+                .with_seat(to as u8)
+                .with_c(u32::from(gx_state::event::counter::POISON) | n.min(0xFFFF) << 8)
+        } else {
+            Event::lose_life(ev.batch, to as u8, n, src)
+        };
+        let mut k = 0;
+        for e in [Some(hit), life].into_iter().flatten() {
+            if let Some(o) = out.get_mut(k) {
+                *o = e;
+                k += 1;
+            }
         }
-        return Ok(1);
+        return Ok(k);
     }
     let (bf, si) = {
         let r = g.regions();
@@ -546,7 +571,6 @@ where
     if g.regions().slots.get(si).is_none_or(gone) {
         return Ok(0);
     }
-    pcx.pull(&*g, d, ViewId::Chars)?;
     let t = chars::get(&d.view(), si).map_or(0, |e| chars::types(&e));
     let mut k = 0;
     let mut put = |e: Event| {
@@ -555,15 +579,24 @@ where
             k += 1;
         }
     };
-    if t == 0 || t & (ty::CREATURE | BATTLE) != 0 {
+    let minus = kw & (chars::kw::INFECT | chars::kw::WITHER) != 0;
+    if t & ty::CREATURE != 0 && minus {
+        let c = u32::from(counter::MINUS_ONE) | n.min(0xFFFF) << 8;
+        put(Event::new(K::AddCounters, ev.batch).with_a(to).with_c(c));
+    } else if t == 0 || t & (ty::CREATURE | BATTLE) != 0 {
+        let dt = u8::from(kw & chars::kw::DEATHTOUCH != 0);
         put(Event::new(K::MarkDamage, ev.batch)
             .with_a(to)
             .with_b(src)
-            .with_c(n));
+            .with_c(n)
+            .with_flags(dt));
     }
     if t & ty::PLANESWALKER != 0 {
         let c = u32::from(counter::LOYALTY) | n.min(0xFFFF) << 8;
         put(Event::new(K::RemoveCounters, ev.batch).with_a(to).with_c(c));
+    }
+    if let Some(e) = life {
+        put(e);
     }
     Ok(k)
 }

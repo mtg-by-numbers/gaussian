@@ -17,8 +17,13 @@
 //!
 //! Not built: layers 1a, 1b and 3, player and rules effects, and 613.8
 //! dependencies; a pull with an entry in one of them reports
-//! [`DeriveError::NotBuilt`]. Counters in 7c, subtypes, text maps and the
-//! spill pool are not built either. Nothing allocates.
+//! [`DeriveError::NotBuilt`]. Subtypes, text maps and the `chars` spill pool
+//! are not built either. Nothing allocates.
+//!
+//! Keyword bits (02 "Keyword bits"): layer 0 takes the face's printed
+//! keywords, layer 6 adds and removes them (`AddKeywords`, `RemoveKeywords`,
+//! and `RemoveAll`, which also sets `LOST_ALL`), and keyword counters
+//! (CR 122.1b) add theirs at their timestamps within layer 6.
 
 use crate::ce::part::{Op, Part, Rel, layer, zone_bit};
 use crate::ce::{self, flag};
@@ -90,7 +95,11 @@ pub mod sig {
     /// Keywords: 48 bits.
     pub const KEYWORDS: u32 = STATUS + 16;
     const _: () = assert!(KEYWORDS + 48 == 128);
+    const _: () = assert!(KEYWORDS == super::kw::AT);
 }
+
+mod keyword;
+pub use keyword::{has, kw};
 
 fn field(s: u128, at: u32, bits: u32) -> u64 {
     ((s >> at) & ((1u128 << bits) - 1)) as u64
@@ -710,12 +719,22 @@ fn walk_layers(
         nfixed: 0,
     };
     for l in layer::WALK {
+        // Keyword counters are layer-6 effects at their own timestamps (CR
+        // 613.1f, 613.7c): those older than an entry apply before it.
+        let mut kw_from = 0u32;
         for i in 0..n_entries {
             let e =
                 ce::entry_from_bytes(r.parts.ce_entries.get(CeEntry::SIZE * i..).unwrap_or(&[]));
             if e.layer == l {
+                if l == layer::L6 {
+                    w.keyword_counters(kw_from, e.ts);
+                    kw_from = kw_from.max(e.ts);
+                }
                 w.apply_entry(&e)?;
             }
+        }
+        if l == layer::L6 {
+            w.keyword_counters(kw_from, u32::MAX);
         }
         if l == layer::L7C {
             w.counter_pt();

@@ -21,6 +21,12 @@ MOVE = ["ZONE", "INCARNATION", "ORDER", "LKI", "TIMESTAMP", "CONTROLLER", "CONTR
 
 [[free]]
 start = 66
+end = 69
+reserved = false
+note = "ordinary growth"
+
+[[free]]
+start = 71
 end = 95
 reserved = false
 note = "ordinary growth; the ordinal test fails a 97th kind"
@@ -339,7 +345,7 @@ names = "pass counter (117.4)"
 ordinal = 38
 name = "TurnBegin"
 group = "turn"
-writes = ["TURN", "CONTROL", "TURN_PLAN"]
+writes = ["TURN", "CONTROL", "TURN_PLAN", "CONTROL_SINCE"]
 payload = [{ operand = "seat", width = 4, means = "" }, { operand = "flags", width = 4, means = "extra turn from the queue" }]
 names = "500.1; `BeginTurn`"
 
@@ -638,3 +644,11 @@ group = "turn"
 writes = ["TURN_PLAN"]
 payload = [{ operand = "seat", width = 4, means = "the newest queued extra turn's seat" }]
 names = "500.11, 800.4j: the newest queued extra turn leaves the queue with no `TurnBegin` (skipped, or its seat has left)"
+
+[[kind]]
+ordinal = 70
+name = "CombatSnap"
+group = "combat"
+writes = ["COMBAT"]
+payload = [{ operand = "a", width = 32, means = "obj or 0" }]
+names = "510.4: the first-strike snapshot (fs_snap) of one combatant row, and the header's first-step flag"

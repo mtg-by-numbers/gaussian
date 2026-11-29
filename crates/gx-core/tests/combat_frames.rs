@@ -212,6 +212,9 @@ impl W {
         .with_flags(flags);
         let r = self.em(ev);
         self.g.slots[r.slot as usize].set_controller(owner);
+        // Set up as if it had been there since its controller's turn began
+        // (CR 302.6): a creature that enters mid-turn is summoning sick.
+        self.g.slots[r.slot as usize].status &= !status::SICK;
         r
     }
 

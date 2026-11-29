@@ -167,6 +167,13 @@ impl<B: MarkOps> Regions<'_, B> {
         let r = self.parts().zone_move(si as u16, from, to, pos, cause)?;
         self.release_put(si, release);
         self.combat_leave_put(combat);
+        // CR 302.6: a permanent that enters is not yet under its controller's
+        // control since that seat's most recent turn began. Before the first
+        // `TurnBegin` no turn has begun, and each seat's first one clears it,
+        // so the bit is set only once a turn is under way (10 "Summoning sickness").
+        if to == zone::battlefield(self.n) && self.turn_plan.turn_no != 0 {
+            self.slots[si].status |= status::SICK;
+        }
         if made.0 || made.1 {
             // D20, CR 111.4, 707.10: what the object is; a zone move carries both.
             let sl = &mut self.slots[si];

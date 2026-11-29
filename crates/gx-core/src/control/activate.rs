@@ -183,6 +183,30 @@ fn bits(set: &[u32]) -> impl Iterator<Item = u16> + '_ {
     })
 }
 
+/// Whether the permanent in `slot` can pay a `{T}` cost: it is untapped
+/// (602.5a), and a creature is not summoning sick unless it has haste (CR
+/// 302.6, 702.10c). Only a sick permanent pulls `chars`.
+fn can_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> bool {
+    let Some(st) = cx.g.regions().slots.get(slot as usize).map(|s| s.status) else {
+        return false;
+    };
+    if st & status::TAPPED != 0 {
+        return false;
+    }
+    if st & status::SICK == 0 {
+        return true;
+    }
+    let _ = cx.pull(gx_view::derive::ViewId::Chars);
+    let v = cx.d.view();
+    gx_view::chars::get(&v, slot as usize).is_none_or(|e| {
+        gx_view::chars::types(&e) & super::combat::ty::CREATURE == 0
+            || gx_view::chars::has(&e, gx_view::chars::kw::HASTE)
+    })
+}
+
 /// Whether `seat` may activate ability `i` of the permanent in `slot` now:
 /// `seat` controls it on the battlefield, phased in and with its abilities
 /// (CR 602.2, 702.26b, 613.1f), `{T}` finds it untapped (602.5a), the pool
@@ -213,11 +237,7 @@ fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if (paying && !ab.mana) || !ab.effect.targets.is_empty() {
         return false;
     }
-    let r = cx.g.regions();
-    let Some(s) = r.slots.get(slot as usize) else {
-        return false;
-    };
-    if ab.tap && s.status & status::TAPPED != 0 {
+    if cx.g.regions().slots.get(slot as usize).is_none() || (ab.tap && !can_tap(cx, slot)) {
         return false;
     }
     let cells = mana::pool(cx.g, seat);
@@ -405,12 +425,7 @@ fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     src: ObjRef,
     ab: &Ability<'_>,
 ) -> Result<bool, StepError> {
-    let tapped =
-        cx.g.regions()
-            .slots
-            .get(src.slot as usize)
-            .is_none_or(|s| s.status & status::TAPPED != 0);
-    if ab.tap && tapped {
+    if ab.tap && !can_tap(cx, src.slot) {
         return Ok(false);
     }
     let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();

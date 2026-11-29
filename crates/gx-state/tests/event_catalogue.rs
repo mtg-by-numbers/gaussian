@@ -12,7 +12,7 @@ use gx_state::event::{
 
 /// Every ordinal and name, written out from 03's catalogue. Renumbering,
 /// renaming or inserting a kind fails here (03 "Kind numbering").
-const GOLDEN: [(u8, &str); 74] = [
+const GOLDEN: [(u8, &str); 75] = [
     (0, "ZoneMove"),
     (1, "Draw"),
     (2, "Shuffle"),
@@ -79,6 +79,7 @@ const GOLDEN: [(u8, &str); 74] = [
     (63, "GameSetup"),
     (64, "StackWord"),
     (65, "DropTurn"),
+    (70, "CombatSnap"),
     (96, "StickerPut"),
     (97, "StickerRemove"),
     (98, "OwnerChange"),
@@ -107,7 +108,7 @@ fn golden_ordinals_pin_every_kind() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// 66 kinds are in use below the reserved range, each with a non-empty write-set (D24).
+/// 67 kinds are in use below the reserved range, each with a non-empty write-set (D24).
 #[test]
 fn sixty_three_kinds_in_use_each_with_a_write_set() {
     let armed = gx_alloc::check::arm();
@@ -115,8 +116,8 @@ fn sixty_three_kinds_in_use_each_with_a_write_set() {
         .iter()
         .filter(|k| k.ordinal() < EventKind::RESERVED_FROM)
         .count();
-    assert_eq!(below, 66);
-    assert_eq!((USED & ((1u128 << 96) - 1)).count_ones(), 66);
+    assert_eq!(below, 67);
+    assert_eq!((USED & ((1u128 << 96) - 1)).count_ones(), 67);
     for k in EventKind::ALL {
         assert_ne!(k.writes(), 0, "{} has no write-set", k.name());
         assert_eq!(
@@ -163,10 +164,10 @@ fn more_than_ninety_six_kinds_fails() {
         Err(CatalogueError::UnplannedReserved(104))
     );
     // A reserved-for-deferred kind below 96.
-    let low = USED | (1u128 << 70);
+    let low = USED | (1u128 << 71);
     assert_eq!(
-        check_catalogue(low, DEFERRED | (1u128 << 70), &writes_for(low)),
-        Err(CatalogueError::DeferredBelowRange(70))
+        check_catalogue(low, DEFERRED | (1u128 << 71), &writes_for(low)),
+        Err(CatalogueError::DeferredBelowRange(71))
     );
     assert_eq!(armed.disarm(), 0);
 }
@@ -193,10 +194,10 @@ fn broken_catalogues_are_named() {
         Err(CatalogueError::EmptyWriteSet(7))
     );
     let mut w = WRITES;
-    w[70] = facet::TAPPED;
+    w[71] = facet::TAPPED;
     assert_eq!(
         check_catalogue(USED, DEFERRED, &w),
-        Err(CatalogueError::WritesAtFree(70))
+        Err(CatalogueError::WritesAtFree(71))
     );
     let mut w = WRITES;
     w[EventKind::Tap as usize] = facet::ZONE;
@@ -241,7 +242,7 @@ fn reserved_kinds_match_everything_in() {
             .filter(|k| k.ordinal() < 96)
             .all(|k| !k.is_deferred())
     );
-    assert_eq!(FREE, [(66, 95, false), (104, 127, true)]);
+    assert_eq!(FREE, [(66, 69, false), (71, 95, false), (104, 127, true)]);
     // The reserved facets are written only by reserved kinds.
     for k in EventKind::ALL {
         if !k.is_deferred() {

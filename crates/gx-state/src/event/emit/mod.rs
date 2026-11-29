@@ -395,6 +395,9 @@ struct Touched {
     library: Option<u8>,
     /// The set tail's sweep ran: `CONTROL` was written (02 "Set registers").
     swept: bool,
+    /// Every battlefield slot this seat controls was written (`TurnBegin`'s
+    /// summoning-sickness clear, CR 302.6).
+    controlled: Option<u8>,
 }
 
 /// A validated zone move.
@@ -539,6 +542,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::DeclareAttacker => self.fold_declare_attacker(ev),
             K::DeclareBlocker => self.fold_declare_blocker(ev),
             K::RemoveFromCombat => self.fold_remove_from_combat(ev),
+            K::CombatSnap => self.fold_combat_snap(ev),
             other => Err(EmitError::Unsupported(other)),
         }
     }
@@ -596,7 +600,8 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::DelayedEnd.mask()
     | K::DeclareAttacker.mask()
     | K::DeclareBlocker.mask()
-    | K::RemoveFromCombat.mask();
+    | K::RemoveFromCombat.mask()
+    | K::CombatSnap.mask();
 
 // ---------------------------------------------------------------- emit
 
@@ -650,6 +655,17 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     while seats != 0 {
         dr.set_dirty_seat(seats.trailing_zeros() as usize, w);
         seats &= seats - 1;
+    }
+    if let Some(c) = t.controlled {
+        let bf = zone::battlefield(r.n);
+        for &slot in zone::segment(r.order, r.zones, r.index, bf) {
+            if r.slots
+                .get(slot as usize)
+                .is_some_and(|x| x.controller() == c)
+            {
+                dr.set_dirty_slot(slot as usize, w);
+            }
+        }
     }
     if let Some(s) = t.library {
         for &slot in zone::segment(r.order, r.zones, r.index, zone::library(s as usize)) {
