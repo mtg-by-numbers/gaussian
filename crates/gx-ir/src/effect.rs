@@ -122,6 +122,8 @@ pub enum Effect {
     Mill(PlayerSet, Value),
     /// Add mana to the controller's pool (CR 106.3): each type and amount.
     AddMana(Vec<(Mana, u8)>),
+    /// Create tokens (CR 111.1, 701.7a).
+    CreateTokens(Box<crate::tokens::CreateTokens>),
 }
 
 /// An ability's announced targets and its effects in order.

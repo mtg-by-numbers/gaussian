@@ -1,0 +1,129 @@
+//! `gx-compile::tokens`: the token faces a card's routines create (CR
+//! 111.3, 111.4).
+//!
+//! Each token-making effect names a [`TokenFace`]; [`rows`] compiles each
+//! face as a card through the card path ([`crate::layout::compile`]: a
+//! token's abilities compile exactly as a card's, or the card refuses), and
+//! lists them per routine in effect order, the order of the `CREATE_TOKEN`
+//! placeholders `crate::routine` writes (the immediate `#J`, J the index here). The program numbers each distinct
+//! face once (deduplicated per program by [`TokenFace`]) and puts its card
+//! id in place of the placeholder. A face's colours are the recipe's (CR
+//! 105.2, 202.2: a token has no mana cost, CR 111.3), its mana value 0 and
+//! its name its subtypes plus "Token" (CR 111.4, [`TokenFace::name`]).
+//!
+//! Refusals: `engine:token makes tokens` (a token whose ability makes
+//! tokens: one level of faces) and `engine:token ability` (a token ability
+//! the card path refuses).
+//!
+//! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+
+use gx_ir::ability::Ability;
+use gx_ir::card::Card;
+use gx_ir::effect::{Body, Effect};
+use gx_ir::tokens::TokenFace;
+use gx_ir::value::Value;
+
+use crate::filter::{Refusal, Subtypes};
+use crate::layout::{self, Row};
+
+/// One token face a routine creates: the recipe, its name (CR 111.4) and
+/// its compiled row.
+#[derive(Clone, Debug)]
+pub struct Face {
+    /// The recipe, the program's deduplication key.
+    pub key: TokenFace,
+    /// Its name (CR 111.4).
+    pub name: String,
+    /// Its row, as a card's.
+    pub row: Box<Row>,
+}
+
+/// The token faces of one card's routines, each in effect order.
+#[derive(Clone, Debug, Default)]
+pub struct Rows {
+    /// The spell's.
+    pub spell: Vec<Face>,
+    /// Each activated ability's, in order.
+    pub abilities: Vec<Vec<Face>>,
+    /// Each triggered ability's, in order.
+    pub triggers: Vec<Vec<Face>>,
+}
+
+impl Rows {
+    /// Whether no routine of the card makes a token.
+    pub fn is_empty(&self) -> bool {
+        self.spell.is_empty()
+            && self.abilities.iter().all(Vec::is_empty)
+            && self.triggers.iter().all(Vec::is_empty)
+    }
+}
+
+/// The colour bits of a face (02-signature: W U B R G bits 0 to 4,
+/// multicoloured bit 6).
+fn colours(f: &TokenFace) -> u8 {
+    let c = f.colours.iter().fold(0u8, |m, &c| m | 1 << (c as u8));
+    if c.count_ones() > 1 { c | 1 << 6 } else { c }
+}
+
+fn makes_tokens(b: &Body) -> bool {
+    b.effects
+        .iter()
+        .any(|e| matches!(e, Effect::CreateTokens(_)))
+}
+
+/// One face as a card row.
+pub fn face(f: &TokenFace, st: &Subtypes) -> Result<Face, Refusal> {
+    let nested = f.abilities.iter().any(|a| match a {
+        Ability::Spell(b)
+        | Ability::Activated { body: b, .. }
+        | Ability::Triggered { body: b, .. } => makes_tokens(b),
+        _ => false,
+    });
+    if nested {
+        return Err("engine:token makes tokens".into());
+    }
+    let card = Card {
+        types: f.types.clone(),
+        supertypes: f.supertypes.clone(),
+        subtypes: f.subtypes.clone(),
+        cost: None,
+        pt: f.pt,
+        abilities: f.abilities.clone(),
+    };
+    let mut row = layout::compile(&card, st).map_err(|_| "engine:token ability".to_owned())?;
+    row.colours = colours(f);
+    Ok(Face {
+        key: f.clone(),
+        name: f.name(),
+        row: Box::new(row),
+    })
+}
+
+/// The faces one body's token-making effects create, in effect order (a
+/// count of 0 makes none and has no placeholder).
+fn body(b: &Body, st: &Subtypes) -> Result<Vec<Face>, Refusal> {
+    let mut out = Vec::new();
+    for e in &b.effects {
+        if let Effect::CreateTokens(k) = e
+            && k.count != Value::Fixed(0)
+        {
+            out.push(face(&k.face, st)?);
+        }
+    }
+    Ok(out)
+}
+
+/// The token faces of a card's routines, in the order
+/// [`crate::layout::compile`] numbers them.
+pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
+    let mut r = Rows::default();
+    for a in &c.abilities {
+        match a {
+            Ability::Spell(b) => r.spell = body(b, st)?,
+            Ability::Activated { body: b, .. } => r.abilities.push(body(b, st)?),
+            Ability::Triggered { body: b, .. } => r.triggers.push(body(b, st)?),
+            Ability::Keyword(_) | Ability::Static(_) => {}
+        }
+    }
+    Ok(r)
+}

@@ -8,6 +8,7 @@
 //! blank face, as under `NoProgram`. Lookups are `BTreeMap` reads, so the
 //! armed engine never allocates through the program.
 
+mod tokens;
 mod words;
 
 use super::mutant::{Mutation, Word};
@@ -376,6 +377,7 @@ impl ScenarioProgram {
                 r.faces = faces;
             }
         }
+        tokens::link(&mut p, defs, mutation)?;
         p.faced = p.rows.iter().any(|r| r.layout != 0);
         p.ids = ids;
         Ok(p)

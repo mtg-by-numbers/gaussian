@@ -263,6 +263,7 @@ pub(super) fn word(c: &mut Cur<'_>, d: &mut Def, w: &str) -> Result<bool, Proble
     match w {
         "subtype" => d.subtypes.push(c.word("a subtype name")?.to_string()),
         "static" => d.statics.push(sub_static(c)?),
+        "token" => d.token = Some(super::tokens::word(c)?),
         "as-sorcery" => match d.last {
             Owner::Activated(i) => {
                 if let Some(a) = d.activated.get_mut(i) {

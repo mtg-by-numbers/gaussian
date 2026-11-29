@@ -126,6 +126,8 @@ pub struct Def {
     pub filters: Vec<FilterWords>,
     /// The routine the last ability word opened.
     pub last: Owner,
+    /// `token N|x "NAME"`: the spell creates tokens of that def (CR 701.7a).
+    pub token: Option<super::TokenWords>,
 }
 
 /// The colour bits of `W U B R G` words (02-signature order), at least one.

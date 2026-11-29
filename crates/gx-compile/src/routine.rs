@@ -35,6 +35,8 @@ use gx_prog::op::d02_ir_program_filters::Op;
 
 use crate::filter::{self, Refusal, Site, Subtypes};
 
+mod tokens;
+
 /// Object counter ids (`gx-view::sba_cand::counter`, the ids state-based
 /// checks read; gx-bench's family test holds them equal).
 pub mod counter {
@@ -345,6 +347,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
                 t.lines.push(format!("ADD_MANA ctx.controller, k{k}"));
             }
         }
+        Effect::CreateTokens(k) => tokens::line(k, c, t)?,
     }
     Ok(())
 }

@@ -393,6 +393,30 @@ static on a face as `engine:static count`. `gx-compile` has no `gx-view`
 edge, so a program maps the part rows onto `ce::part::Part`
 (`gx-bench::real::statics`: routine ids `0x2000 + card * 8 + i`).
 
+**Token making** (decision of 2026-11-29, w7-token). The IR's
+`Effect::CreateTokens` holds a count (`Value`: fixed, X, or a count), the
+player who creates the tokens (`PlayerRef`: they own and control them,
+CR 111.2) and a `gx-ir::tokens::TokenFace`: the types, supertypes,
+subtypes, colours, power and toughness and abilities the effect defines
+(CR 111.3). Only a `Defined` recipe named by its subtypes lowers; its
+abilities lower through the card path, so a token takes exactly the
+abilities a card face could. `gx-compile::tokens` compiles each face as a
+card row (`layout::compile`; the recipe's colours, mana value 0, named its
+subtypes plus "Token", CR 111.4), listed per routine in effect order; a
+token-making effect compiles to `CREATE_TOKEN rD, #J, who` in one batch,
+unrolled to four tokens and a `ctx.x` count-down loop past that or for X
+(CR 701.7a), `#J` the routine's J-th token effect. The program gives each
+distinct face (deduplicated by its recipe) one card id past the cards,
+writes it over `#J` and names tokens of the same name alike
+(`gx-bench::real::tokens`). Refusals, counted by the census: `engine:token
+count` (a counted number), `controller` (a set of players), `tapped`,
+`entry` (attacking, attached, counters, another controller), `several`
+(two recipes in one instruction), `pt` (not constants), `abilities of`,
+`chosen`, `makes tokens` (a token whose ability makes tokens) and `ability`
+(a token ability the card path refuses); other recipes (`Copy` and the
+like) and explicit names by their kind names. A program with no
+token-making card has no token row and pays nothing.
+
 **Routine compile** (`gx-compile::routine`): each IR instruction lowers to a
 fixed op pattern. Cost is linear in IR nodes; no op runs at compile time.
 

@@ -85,8 +85,9 @@ fn player_or_filtered(f: &Facts<'_>) -> bool {
 type Test = fn(&Facts<'_>) -> bool;
 
 /// The families, newest first: the first whose test holds names the card.
-const FAMILIES: [(&str, Test); 18] = [
+const FAMILIES: [(&str, Test); 19] = [
     ("static ability", |f| !f.r.statics.is_empty()),
+    ("token making", |f| !f.r.tokens.is_empty()),
     ("subtype filter", subtype),
     ("another, or the source itself", another),
     ("player or filtered object target", player_or_filtered),

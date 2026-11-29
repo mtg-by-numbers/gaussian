@@ -1,0 +1,30 @@
+# A sorcery that creates two creature tokens: two new objects enter the
+# battlefield at once, owned and controlled by the player who created
+# them, and no one else gets any (CR 111.1, 111.2, 701.7a).
+scenario a-spell-creates-two-tokens-under-its-caster
+cites 111.1 111.2 701.7a
+source cr-rule 111.2
+seats 2
+format duel
+tag token
+def "Muster the Watch" sorcery cost {W} token 2 "Watch Soldier"
+def "Watch Soldier" creature 1/1 subtype Soldier
+
+[setup]
+card p1 hand "Muster the Watch" as @muster
+mana p1 {W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @muster
+p1 pass
+p2 pass
+
+[expect]
+zone @muster graveyard
+count p1 battlefield 2
+count p2 battlefield 0
+decision p1 priority main1

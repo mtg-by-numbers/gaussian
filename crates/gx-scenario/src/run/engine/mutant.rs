@@ -25,20 +25,22 @@ mod owed;
 mod replace;
 mod rules;
 mod statics;
+mod tokens;
 mod trig_faces;
 mod words;
 
 pub(super) use rules::Hidden;
 pub use statics::StaticWord;
+pub use tokens::TokenWord;
 pub use words::Word;
 
 use super::verbs::Kind;
-use super::{Game, Layout, refused};
+use super::{Game, Layout};
 use crate::dsl::Verb;
 use crate::run::Refusal;
 use gx_prog::op::Opcode;
 use gx_state::store::d01_store_identity_zones::Slot;
-use gx_state::zone::{self, Pos, ZoneKind};
+use gx_state::zone::{self, ZoneKind};
 use gx_view::repl_index::stub;
 
 /// One way to break `CoreEngine`.
@@ -390,6 +392,8 @@ pub enum Mutation {
     /// A menace attacker may be blocked by one creature: the card table
     /// drops menace (CR 509.1c, 702.111b).
     MenaceLoneBlock,
+    /// w7-token: one of [`TokenWord`]'s wrong engines.
+    Tokens(TokenWord),
 }
 
 impl Mutation {
@@ -420,7 +424,7 @@ impl Mutation {
         (Mutation::ToughnessFloor, &["704.5f"]),
         (Mutation::NoLegendRule, &["704.5j"]),
         (Mutation::NoLoyaltyCheck, &["704.5i"]),
-        (Mutation::TokensStay, &["704.5d"]),
+        (Mutation::TokensStay, &["704.5d", "111.7"]),
         (Mutation::CountersKept, &["704.5q"]),
         (Mutation::FreeCast, &["601.2h"]),
         (Mutation::PriorityInUntap, &["502.4", "500.3"]),
@@ -590,6 +594,12 @@ impl Mutation {
             &["301.5c", "303.4e"],
         ),
         (Mutation::MenaceLoneBlock, &["509.1c", "702.111b"]),
+        (
+            Mutation::Tokens(TokenWord::CountIgnored),
+            &["111.1", "701.7a"],
+        ),
+        (Mutation::Tokens(TokenWord::UnderNextSeat), &["111.2"]),
+        (Mutation::Tokens(TokenWord::FaceIgnored), &["111.3"]),
     ];
 }
 
@@ -650,24 +660,6 @@ impl<G: Layout> Game<G> {
             _ => true,
         };
         first.then_some(id)
-    }
-
-    /// Breaks the deal after `control::game` dealt (CR 103.5).
-    pub(super) fn mutate_deal(&mut self) -> Result<(), Refusal> {
-        if self.mutation != Mutation::DealShort {
-            return Ok(());
-        }
-        for s in 0..self.seats as usize {
-            let mut r = self.g.regions();
-            let Some(&slot) = zone::segment(r.order, r.zones, r.index, zone::hand(s)).first()
-            else {
-                continue;
-            };
-            r.parts()
-                .move_slot(slot, zone::hand(s), zone::library(s), Pos::Top)
-                .map_err(|e| refused(format!("{e:?}")))?;
-        }
-        Ok(())
     }
 
     /// Runs an `op` the mutation replaces: `Some` when it did, instead of `exec`.

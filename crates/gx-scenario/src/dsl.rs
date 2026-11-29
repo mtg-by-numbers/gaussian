@@ -9,11 +9,13 @@
 //! never runs on an armed thread.
 
 mod def;
+mod tokens;
 mod words;
 
 pub use def::{Activated, Def, LAYOUTS, SUPERTYPES, TYPES, TargetKind, Triggered, Where};
 use std::collections::BTreeSet;
 use std::fmt;
+pub use tokens::TokenWords;
 pub use words::{Aim, FilterWords, LegWord, Owner, Scope, SubOp, SubStatic};
 
 /// A parse or check problem at a line of a scenario file (line 0: the whole file).

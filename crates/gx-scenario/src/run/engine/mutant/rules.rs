@@ -263,3 +263,24 @@ impl<G: crate::run::engine::Layout> crate::run::engine::Game<G> {
         }
     }
 }
+
+// Moved from `mutant.rs` (w7-token: its line ratchet).
+impl<G: Layout> Game<G> {
+    /// Breaks the deal after `control::game` dealt (CR 103.5).
+    pub(in crate::run::engine) fn mutate_deal(&mut self) -> Result<(), crate::run::Refusal> {
+        if self.mutation != Mutation::DealShort {
+            return Ok(());
+        }
+        for s in 0..self.seats as usize {
+            let mut r = self.g.regions();
+            let Some(&slot) = zone::segment(r.order, r.zones, r.index, zone::hand(s)).first()
+            else {
+                continue;
+            };
+            r.parts()
+                .move_slot(slot, zone::hand(s), zone::library(s), zone::Pos::Top)
+                .map_err(|e| super::super::refused(format!("{e:?}")))?;
+        }
+        Ok(())
+    }
+}
