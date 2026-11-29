@@ -8,7 +8,7 @@ fields = [
   { name = "cmd_casts[0]", short = "casts 0", bytes = 1, type = "u8", kind = "counters", note = "casts from the command zone (CR 903.8)" },
   { name = "cmd_casts[1]", short = "casts 1", bytes = 1, type = "u8", kind = "counters" },
   { name = "identity", short = "ident", bytes = 1, type = "WUBRG bits", kind = "identity", note = "union of the commanders' colour identities (CR 903.4)" },
-  { name = "cmdr_flags", short = "flags", bytes = 1, type = "u8 bits", kind = "status", note = "identity undefined (CR 903.4f)" },
+  { name = "cmdr_flags", short = "flags", bytes = 1, type = "u8 bits", kind = "status", note = "bit 0: identity undefined (CR 903.4f); bits 1-2: pending return of commander 0 and 1, set by the ZoneMove fold into a graveyard or exile, cleared when the Sba pass offers it (CR 903.9a, 704.6d)" },
   { name = "left_turn", short = "left turn", bytes = 2, type = "u16", kind = "seats", note = "turn the seat left, for CR 800.4i" },
   { name = "left_step", short = "step", bytes = 1, type = "u8", kind = "seats" },
   { name = "reserve", bytes = 1, kind = "reserve" },

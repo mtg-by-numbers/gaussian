@@ -172,11 +172,13 @@ seats and 51 at sixteen). Seat `s` of a per-seat zone is block start plus `s`.
 
 **Store records.** The seat record's 7 reserve bytes, the header's 15 reserve
 bytes and 2 of the slot's 8 reserve bytes are carved as below. A carve renames
-reserve bytes in place; no other field moves.
+reserve bytes in place; no other field moves. Each grid starts at an 8-byte boundary
+and shows the one existing field before the reserve, so every multi-byte field sits
+at its natural alignment.
 
-![Seat record reserve, 7 bytes](img/15-seat-reserve.svg)
+![Seat record bytes 88 to 95, 8 bytes](img/15-seat-reserve.svg)
 
-![Store header reserve, 15 bytes](img/15-header-reserve.svg)
+![Store header bytes 48 to 63, 16 bytes](img/15-header-reserve.svg)
 
 ![Slot reserve, 8 bytes](img/15-slot-origin.svg)
 
@@ -206,11 +208,11 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 | Facets | `TEAM` |
 | Zones | none |
 | Frames | none new; `Priority` counts live teams, which equals live seats while each seat is its own team |
-| Seat fields | `team`; life and poison read and write the cell of `team(s)` (810.9, 810.10) |
+| Seat fields | `team`; life totals and poison read and write the cell of `team(s)` (810.9, 810.10), while `LIFE_TALLY` stays per seat: each player still gains and loses life (810.9a), so "if an opponent lost life this turn" and "each opponent loses 2 life" count players, and only the total is the team's |
 | Store pools | none |
 | IR constructs | none: "you", "your team" and "each opponent" resolve through `team(s)` |
 | Program tables | format row Two-Headed Giant: life 30 (119.1a), poison 15 (704.6b), first team skips its draw (810.6) |
-| Scenarios | team at 0 life loses together (704.6a); paying life splits across teammates (119.4a, 810.9b); poison 15 (810.10d); concession removes the team (810.8b) |
+| Scenarios | team at 0 life loses together (704.6a); paying life splits across teammates (119.4a, 810.9b); "each opponent loses 2 life" takes 4 from a team and tallies 2 per seat (810.9a); poison 15 (810.10d); concession removes the team (810.8b) |
 | Why no record changes | the team byte and `TEAM` facet are reserved; with no teams `team(s) = s` and every existing replay is unchanged |
 
 #### Shared team turns (29 ids)
@@ -221,13 +223,13 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 | Event kinds | none new; `TurnBegin` names the active team's first seat |
 | Facets | `TEAM` |
 | Zones | none |
-| Frames | `Turn` and `Priority` unchanged; "active player" tests are `team(s) == team(active)` (805.4a, 805.9) |
+| Frames | `Turn` unchanged; `Priority` uses its reserved `team_passed` seat mask ([04](04-control-stack.md)): a seat's pass sets its bit, a team counts as passed when every live teammate's bit is set, and any action clears the acting team's bits (805.5, 117.4); "active player" tests are `team(s) == team(active)` (805.4a, 805.9) |
 | Seat fields | `team`; header `options` bit shared turns |
 | Store pools | none |
 | IR constructs | none |
 | Program tables | turn-based action rows read the options bit: each team member draws (805.4b, 121.2d), team priority (805.5, 117.6), attacks against a team (805.10a to 805.10f) |
 | Scenarios | both teammates draw in order (121.2d); a team passes only when both pass (805.5b); "each player's upkeep" triggers twice (805.4d) |
-| Why no record changes | an option bit and the reserved team byte; the pass counter already counts a set |
+| Why no record changes | an option bit, the reserved team byte and the `Priority` frame's reserved `team_passed` mask; with no shared turns each team is one seat and the mask agrees with the pass counter |
 
 #### Team variants: Team vs. Team, Emperor, Alternating Teams (32 ids)
 
@@ -338,7 +340,8 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 | Store pools | none |
 | IR constructs | hidden agenda and double agenda as keyword rows (702.106a to 702.106f); draft-time abilities as setup facts (905.2) |
 | Program tables | conspiracy cards; a per-seat setup list of draft facts read at game start |
-| Scenarios | the named card is hidden from opponents until revealed (702.106b); revealing is a special action (116.2j) |
+| Redaction | the secretly named card is a linked-ability record value; `seat_view` and `gx-blob::redact` blank the value of every linked-ability record whose owning slot is hidden from the viewer (`known` lacks the seat), not only the slot's `card` and `face` ([12](12-state-blob.md)) |
+| Scenarios | the named card is hidden from opponents until revealed (702.106b), in the seat view and the redacted blob alike; revealing is a special action (116.2j) |
 | Why no record changes | existing kinds and facets; draft facts arrive as setup input |
 
 #### Stickers and tickets (31 ids)

@@ -177,7 +177,9 @@ Oracle text order, so every engine can name it.
 ObjectRec status bits (u16): tapped, flipped, face down, phased out,
 transformed, summoning sick (CR 302.6), attacking, blocking, monstrous,
 renowned, suspected, saddled, token, copy, LKI. The commander marker is not a
-status bit: it is a seat designation ([13](13-multiplayer.md)).
+status bit: it is the record's own `cmdr` field, exported from the slot's
+physical marker ([D20](00-decisions.md), [13](13-multiplayer.md)), so an import
+knows which card is a commander in any zone (CR 903.3d).
 
 ### Algorithms
 
@@ -268,7 +270,10 @@ rest greedily by fewest differing facets; print one line per differing facet:
 **Redact** to seat s (in `gx-blob::redact`): for every object in a hidden zone
 or face down whose `known_to` lacks s, replace card, face and chosen values
 with the unknown card key and keep zone, owner, position and the public status
-bits; a library becomes its count plus the known positions; then re-canonicalise.
+bits; blank the value of every linked-ability record (CR 607) whose owning
+object is so hidden, since a hidden agenda's named card lives there (CR
+702.106b, [15](15-everything-in.md)); a library becomes its count plus the
+known positions; then re-canonicalise.
 
 **Random results** use 03's `ChanceSource` (in `gx-state::rng`): `Rng` in a
 game's own play, `Tape` in replication and import, `Search` when determinising.

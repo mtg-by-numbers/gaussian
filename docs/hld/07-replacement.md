@@ -331,7 +331,7 @@ so a change of controller or type never touches the index.
 | Unpreventable damage meets a shield | 615.12 | rider runs, shield not reduced |
 | A token-creation or counter replacement on an event a replacement produced | 614.16 | child events go through `act` and probe the same buckets |
 | Index entry cap or shield table full | none | a counted capacity stall, visible to the gate; never a dropped entry |
-| A staged batch too large for the control stack at a choice | 616.1 | a counted capacity stall; 22 events fit beside the `Sba` frame at four seats ([04](04-control-stack.md)) |
+| A staged batch too large for the control stack at a choice | 616.1 | a counted capacity stall; 86 events fit beside the `Sba` frame at four seats and 184 at eight ([04](04-control-stack.md)) |
 
 ## How the reference engines do it
 
@@ -405,7 +405,7 @@ N objects:
    batch-level choice exist (CR 614.12b points to one)?
 2. Is 128 entries enough at four seats for every Commander deck in the corpus?
    Measure the maximum live entry count before fixing the const.
-3. Is 22 events enough for a staged batch at a choice beside the `Sba` frame
+3. Is 86 events enough for a staged batch at a choice beside the `Sba` frame
    at four seats? Measure the largest SBA pass that meets a replacement choice
    in the corpus at G0.
 

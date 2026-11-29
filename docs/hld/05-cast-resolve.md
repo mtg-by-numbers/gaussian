@@ -337,9 +337,12 @@ are also written to the mark buffer as keep records (16 bytes each, after an
 `UndoRec` with region `keep`). If that ability paid a mana cost (Chromatic
 Sphere), every mana ability activated earlier in the same cast is kept too: CR
 733.1 makes reversal optional, so keeping more is legal and no unit needs to
-remember its source. Rollback undoes to the mark, then re-emits the keep
-records in order through `emit` and the after-write trigger probe, without a
-second replacement probe (their replacements already applied). Hand-revealed
+remember its source. Rollback undoes to the mark, then re-emits each kept
+ability's records as one event batch through phases 2, 3 and 4 of
+[03's batch contract](03-events-journal.md#event-batches), skipping only
+phase 1 (their replacements already applied): the look-back probe of phase 2
+sees a sacrificed source leave the battlefield (Chromatic Sphere, CR 603.10a)
+and takes its LKI copy, phase 3 emits, and phase 4 probes after-write triggers. Hand-revealed
 cards, life paid and sacrificed permanents are reversible. Every other mana
 ability is reversed; the seat can activate it again with priority (CR 733.2).
 

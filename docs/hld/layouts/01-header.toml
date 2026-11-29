@@ -3,7 +3,7 @@ name = "01-header"
 title = "Store header: 64 bytes, the first line of the store"
 size = 64
 fields = [
-  { name = "seat_fields", short = "seat fields", bytes = 8, type = "see 13", kind = "seats", note = "13's seat header: seat count, starting, active and priority seat, left mask, pass counter, format, flags" },
+  { name = "seat_fields", short = "seat fields", bytes = 8, type = "see 13", kind = "seats", note = "13's seat header: seat count, starting, active and priority seat, left mask, format, flags; the pass counter is the Priority frame's (04)" },
   { name = "rng", bytes = 32, type = "xoshiro256** state", kind = "identity", note = "03's generator; turn number and step live in 04's Turn and Step frames" },
   { name = "next_ts", short = "next ts", bytes = 4, type = "u32", kind = "status", note = "next CR 613.7 timestamp" },
   { name = "batch_next", short = "batch", bytes = 2, type = "u16", kind = "control", note = "next event-batch id (03); wraps" },

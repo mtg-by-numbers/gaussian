@@ -3,7 +3,7 @@
 The engine's position in the rules procedure is the **control stack**: a byte
 stack inside the store holding variable-size **frames**, each opened by an
 8-byte **frame header** (kind, size, pc). A large frame carries its payload
-inline, so one buffer of `4 x S` bytes (2,048 at four seats, 4,096 at eight)
+inline, so one buffer of `6 x S` bytes (3,072 at four seats, 6,144 at eight)
 holds every suspended procedure. `step()` runs the top frame until it needs a
 **decision**; `apply(action)` hands the answer to the frame that posed it and
 calls `step()` again. Because every suspended procedure is bytes in the store,
@@ -163,7 +163,7 @@ links each frame to the one underneath, so a pop is `top = frame.below`.
 | `Game` | starting seat, mulligan round, loop ring | 80 | 80 | mulligans | 04 |
 | `Turn` | turn number, active seat | 16 | 16 | no | 04 |
 | `Step` | step, phase, cleanup repeat, batch id | 16 | 16 | no | 04 |
-| `Priority` | pass counter, live seats | 16 | 16 | yes | 04 |
+| `Priority` | pass counter, live seats, reserved `team_passed` mask ([15](15-everything-in.md)) | 16 | 16 | yes | 04 |
 | `Cast` | object, ability, undo mark, modes, cost plan | 64 | 64 | no (pushes `Choose`) | [05](05-cast-resolve.md) |
 | `Activate` | as `Cast` | 64 | 64 | no (pushes `Choose`) | [05](05-cast-resolve.md) |
 | `Resolve` | object, routine, 8 registers; pc is the op index | 48 | 48 | no (pushes `Choose`) | 04, stages in [05](05-cast-resolve.md) |
@@ -189,15 +189,19 @@ The 04-owned payloads:
 
 ![Choose frame, 24 bytes](img/04-frame-choose.svg)
 
-![Control stack at four moments, against 2,048 bytes](img/04-stack-map.svg)
+![Control stack at four moments, against 3,072 bytes](img/04-stack-map.svg)
 
 Every size is padded to a multiple of 8 bytes, so inline `ObjRef`, u32 and
 u64 fields stay aligned ([D7](00-decisions.md)). A pass uses 128 bytes; a cast
 inside a resolution, with a mana ability whose event is replaced and a choice
 open, uses 400; an SBA pass with a legend-rule choice uses 1,632; an SBA pass
-whose 20-event batch waits on a replacement choice uses 2,008. Beside the
-`Sba` frame, a staged batch at a choice holds at most 22 events at four seats
-and 112 inside an ordinary resolution. A push past capacity is a capacity
+whose 80-event batch waits on a replacement choice uses 2,968. The capacity is
+6 x S bytes, 3,072 at four seats, raised from 2,048 so that a board wipe in a
+Commander game with two replacement effects out fits: beside the `Sba` frame
+and its `Choose`, a staged batch at a choice holds at most 86 events at four
+seats (it held 22 at 2,048 bytes) and 184 at eight, and 176 at four seats
+inside an ordinary resolution. The store stays under 64 KB at four seats
+([01](01-store-identity-zones.md#byte-ledger) holds the total). A push past capacity is a capacity
 stall, counted and visible to the gate; the real high-water mark is measured
 at G0 and sets the capacity ([D7](00-decisions.md)).
 
@@ -444,7 +448,7 @@ gorge keeps the pending decision, pending triggers and resume hooks in
 
 ## Open questions
 
-1. Is `4 x S` bytes of frames enough? Measure the high-water mark in the cross-engine corpus at G0, with the largest staged batch at a replacement choice beside the `Sba` frame (22 events fit at four seats).
+1. Is `6 x S` bytes of frames enough? Measure the high-water mark in the cross-engine corpus at G0, with the largest staged batch at a replacement choice beside the `Sba` frame (86 events fit at four seats).
 2. A card that reads a this-turn tally can change behaviour inside a loop the fingerprint masks; find one in the corpus or prove none exists before G0.
 
 ## Glossary additions

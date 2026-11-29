@@ -7,5 +7,7 @@ fields = [
   { name = "passes", bytes = 1, type = "u8", kind = "control", note = "the pass counter (CR 117.4); any action resets it, a mana ability activated with priority included" },
   { name = "live", bytes = 1, type = "u8", kind = "seats", note = "seats still in the game when the round began" },
   { name = "flags", bytes = 1, type = "u8", kind = "control", note = "CR 117.5 loop done" },
-  { name = "reserve", bytes = 5, kind = "reserve" },
+  { name = "reserve", bytes = 1, kind = "reserve" },
+  { name = "team_passed", short = "team pass", bytes = 2, type = "u16 seat mask", kind = "seats", note = "reserved for shared team turns (15, CR 805.5): seats that passed since the last action; zero until that group lands" },
+  { name = "reserve2", short = "reserve", bytes = 2, kind = "reserve" },
 ]

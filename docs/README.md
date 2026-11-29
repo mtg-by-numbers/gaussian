@@ -24,7 +24,7 @@ every rule id has exactly one home. Epics come from `hld/`, stories from `rules/
 ## Reading order
 
 1. [glossary.md](glossary.md): the vocabulary, facet catalogue, chars fields, frames and event kinds. Every doc uses these words and no synonyms.
-2. [hld/00-decisions.md](hld/00-decisions.md): the lead decisions D1 to D19. Where a topic disagrees, the decision wins.
+2. [hld/00-decisions.md](hld/00-decisions.md): the lead decisions D1 to D24. Where a topic disagrees, the decision wins.
 3. [hld/00-overview.md](hld/00-overview.md): the suite, the module map (the only legal values for a rule's home) and the step loop.
 4. `hld/` core topics: the hard mechanisms, each from HLD down to LLD.
 5. `rules/`: one doc per CR rule group, mapping every rule id to its home.

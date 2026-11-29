@@ -21,5 +21,6 @@ fields = [
   { name = "counters[1]", bytes = 4, type = "kind 8 | n 24", kind = "counters" },
   { name = "counters[2]", bytes = 4, type = "kind 8 | n 24", kind = "counters" },
   { name = "spill", bytes = 2, type = "u16", kind = "counters", note = "index into the counter overflow section" },
-  { name = "reserve", bytes = 2, kind = "reserve" },
+  { name = "cmdr", bytes = 1, type = "u2 | 6 rsv", kind = "identity", note = "the slot's physical commander marker: none, commander 0, commander 1 (CR 903.3, D20); bits 2-7 reserve" },
+  { name = "reserve", bytes = 1, kind = "reserve" },
 ]

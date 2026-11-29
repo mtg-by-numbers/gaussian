@@ -246,7 +246,7 @@ Hard mechanisms, each written from HLD down to LLD in its own doc.
 
 | # | Doc | CR | Holds |
 |---|---|---|---|
-| 00 | [lead decisions](00-decisions.md) | none | D1 to D19: the rulings that settle conflicts between topics |
+| 00 | [lead decisions](00-decisions.md) | none | D1 to D24: the rulings that settle conflicts between topics |
 | 01 | [store, identity and zones](01-store-identity-zones.md) | 109 to 111, 400 to 408, 400.7 | store layout, ObjRef, zone moves, LKI, fork, undo, the byte ledger |
 | 02 | [IR, program and filters](02-ir-program-filters.md) | 112, 113, 115, 207, 208 | oracle-grammar to IR, compile, ops, signatures, read-sets |
 | 03 | [events, journal and determinism](03-events-journal.md) | 701 (actions as events), 104.4 | the event catalogue, `emit`, write-sets, journal, random results, replay |
@@ -261,6 +261,7 @@ Hard mechanisms, each written from HLD down to LLD in its own doc.
 | 12 | [state blob and cross-engine replication](12-state-blob.md) | 400.2, all hidden zones | `gx-blob`, exporters, differ, seat view |
 | 13 | [multiplayer and Commander](13-multiplayer.md) | 800 to 811, 903 | range of influence, leaving players, commander rules |
 | 14 | [speed and allocation](14-speed-alloc.md) | none | budgets, measurement, `gx-alloc`, memory pools, `Scratch` |
+| 15 | [everything in](15-everything-in.md) | every deferred id | landing plans that only add, reserved capacity, card coverage by format |
 
 CR numbers in this table are a first cut; each core topic lists the exact ids
 it designs and the rule docs that point to it.

@@ -121,6 +121,9 @@ pieces and the melded card.
 
 ![Face state, 6 bytes per slot](img/11-face-state.svg)
 
+The grid puts `base` first so the CopyVal sits on a 4-byte boundary; the slot
+holds `cast_as` and `down` at offsets 50 and 51 and `base` at 52 ([01](01-store-identity-zones.md)).
+
 ![Patch, 24 bytes](img/11-patch.svg)
 
 ![Pile, 48 bytes](img/11-pile.svg)

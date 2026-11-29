@@ -87,7 +87,7 @@ check (CR 117.5).
 | Pass limit | none: loop until a pass performs nothing; a `verify`-mode guard reports a state that repeats | a fixed cap of 9 (Forge, phase.rs) or 32 (gorge) | CR 704.3 has no cap; a repeat is a loop to report (CR 104.4b), not a silent stop |
 | Simultaneity | gather all SBA checks from one state into the frame's bitsets, then one event batch under the four phases | apply each action as found (XMage); 64-action chunks under one batch id | CR 704.3, 603.10a; [D21](00-decisions.md) |
 | Pending actions | one slot bitset per object SBA check and one seat mask per seat SBA check, in the `Sba` frame in the store | a list of 8-byte action rows | no size limit per pass, and a choice that suspends the pass leaves its state in the store ([D2](00-decisions.md)) |
-| Choices inside SBAs | `Choose` sub-decisions before the batch is emitted, APNAP | auto-pick | CR 704.5j, 704.5y, 704.5u |
+| Choices inside SBAs | `Choose` sub-decisions before the batch is emitted, APNAP | auto-pick | CR 704.5j, 704.5y, 704.5u, and 704.6d, whose return the owner may decline (CR 903.9a) |
 | Turn-based actions | ops in the step frame's entry and exit routines | stack objects | CR 703.1, 703.2 |
 | State triggers | evaluated when the `Sba` frame is idle | inside the SBA pass | CR 704.1a, 603.8 |
 | Lethal damage destruction | `act(ZoneMove{cause Destroy})`, probed against `repl_index` | a direct move | CR 704.5g (regeneration), unlike 704.5f |
@@ -128,6 +128,19 @@ Object SBA checks: 704.5d (token off battlefield), 704.5e (copy off its zone),
 704.6f (scheme and phenomenon). Seat SBA checks: 704.5a, 704.5b, 704.5c,
 704.6a, 704.6b, 704.6c.
 
+**704.6d is edge-triggered.** CR 903.9a asks for a commander put into a
+graveyard or exile *since the last time state-based actions were checked*, so
+a commander whose owner declined stays where it is and is not offered again.
+The edge is store state: each seat's `cmdr_flags` holds a pending-return bit
+per commander ([13](13-multiplayer.md)). The `ZoneMove` fold of a `cmdr`-marked
+slot sets its owner's bit when the destination is a graveyard or exile and
+clears it for any other destination. The check's predicate is then a pure
+function of the store: the slot is `cmdr`-marked, in a graveyard or exile, and
+its owner's bit for that commander is set; `verify` recomputes it like any
+other check. Gather clears the bits it offers with one `Undesignate` per seat,
+emitted before the choice, so a declined return is never offered again and an
+accepted one moves to the command zone in the pass's batch.
+
 ### Algorithms
 
 **Refresh** (in `derive`, on pull, per dirty slot or seat):
@@ -146,7 +159,9 @@ legend: on CHARS_TYPES, CHARS_NAME, CONTROLLER, ZONE change of a slot,
 ```text
 gather:  for chk in set summary bits: frame.obj[chk] = sba_cand.obj_check[chk]   # one copy of S bits
          frame.seat[i] = sba_cand.seat_check[i]
-choose:  for chk in {704.5j, 704.5u, 704.5y} with bits, APNAP: push Choose; clear kept bits
+         for slot in frame.obj[704.6d]: emit Undesignate(owner, CMDR_RETURN)   # 903.9a: offered once
+choose:  for chk in {704.5j, 704.5u, 704.5y, 704.6d} with bits, APNAP: push Choose; clear kept bits
+         #   704.6d: the owner chooses; a declined commander's bit is cleared, so it stays
 propose: batch = for chk, slot in set bits, in check then slot order: the action's event
          act(batch)                                 # the four phases of 03; may suspend in phase 1
 done:    loop to gather while the pass performed anything
@@ -203,8 +218,9 @@ call, so replacements apply, and pending triggers and priority follow (703.3).
 | 704.5i, 704.5q, 704.5r, 704.5s, 704.5v, 704.5w | `COUNTERS`, `CHARS_TYPES`, `CHARS_ABILITIES` | `sba_cand` (view) |
 | 704.5j, 704.5k | `CHARS_TYPES`, `CHARS_NAME`, `CONTROLLER`, `ZONE`, `TIMESTAMP` | `sba_cand` (view) |
 | 704.5m, 704.5n, 704.5p, 704.5z | `ATTACH`, `CHARS_TYPES`, `CHARS_ABILITIES` (protection, enchant) | `sba_cand` (view) |
-| 704.5d, 704.5e, 704.6d | `ZONE`, token and copy status bits | `sba_cand` (view) |
-| `Sba` frame | `sba_cand` (view), `TURN`, the store fields its actions' arguments read | `CONTROL` (the bitsets); the batch's events: `ZONE`, `COUNTERS`, `ATTACH`, `SEAT_STATUS`, `DEATHTOUCHED` |
+| 704.5d, 704.5e | `ZONE`, token and copy status bits | `sba_cand` (view) |
+| 704.6d | `ZONE` of `cmdr`-marked slots, `DESIGNATION` of the owner seat (the pending-return bits) | `sba_cand` (view); a change of a seat's bits re-tests the cmdr-marked slots in its graveyard and in exile |
+| `Sba` frame | `sba_cand` (view), `TURN`, the store fields its actions' arguments read | `CONTROL` (the bitsets); `DESIGNATION` (the 704.6d bits it offers); the batch's events: `ZONE`, `COUNTERS`, `ATTACH`, `SEAT_STATUS`, `DEATHTOUCHED` |
 
 ### Incremental behaviour
 

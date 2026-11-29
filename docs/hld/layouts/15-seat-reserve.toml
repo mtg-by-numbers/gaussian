@@ -1,8 +1,9 @@
 [record]
 name = "15-seat-reserve"
-title = "Seat record reserve: 7 bytes carved for deferred groups (D24)"
-size = 7
+title = "Seat record bytes 88 to 95: flags, then the 7-byte reserve (D24)"
+size = 8
 fields = [
+  { name = "flags", bytes = 1, type = "u8 bits", kind = "status", note = "01's field, not part of the reserve" },
   { name = "team", bytes = 1, type = "seat", kind = "seats", note = "the team's lowest seat; defaults to the seat itself, so every team query is the identity (CR 805, 808, 810)" },
   { name = "range", bytes = 1, type = "u8", kind = "seats", note = "range of influence; 0xFF unlimited (CR 801.1)" },
   { name = "hand_mod", short = "hand", bytes = 1, type = "i8", kind = "counters", note = "vanguard hand modifier (CR 902.3)" },

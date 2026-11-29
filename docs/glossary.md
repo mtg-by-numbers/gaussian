@@ -327,7 +327,7 @@ view generations; never written by an event ([D12](hld/00-decisions.md)). Owner:
 | `CHARS_NAME` | name |
 | `CHARS_TEXT` | the text map after layer 3 |
 | `CHARS_TYPES` | card types and supertypes |
-| `CHARS_SUBTYPES` | subtypes (12 inline plus a changeling flag) |
+| `CHARS_SUBTYPES` | subtypes (4 inline plus a changeling flag; more spill) |
 | `CHARS_COLORS` | colours |
 | `CHARS_ABILITIES` | abilities after layer 6, spill pool included |
 | `CHARS_PT` | power and toughness after layer 7 |
@@ -410,17 +410,16 @@ left column is wrong.
 | `DAY_NIGHT`, `SPEED`, `COMMANDER`, `PROTECTOR` | `DESIGNATION` |
 | `STATUS` | `TAPPED`, `PHASING`, `FACE_DOWN` |
 | `TARGETS` | `STACK` |
-| mark record, undo mark record | `UndoRec` (the undo mark itself is the 4-byte position) |
+| mark record, undo mark record | **undo mark** (16 bytes, `03-mark.toml`); `UndoRec` is one event row inside the mark buffer |
 | out-of-scope (mechanism) | `deferred` |
 | moving the mark past a mana ability | rollback re-emits the keep records |
-| `OWNER` | `CHARS_BASE` (owner is fixed with card identity) |
 | `CMD_DAMAGE` | `CMDR_DAMAGE` |
 | `CMD_CASTS` | `CAST_TALLY` |
 | `SEAT_LEFT`, `SEATS` | `SEAT_STATUS` |
 | `POISON` | `SEAT_COUNTERS` |
 | `SUMMONING` | `CONTROL_SINCE` |
 | `STORED_ROLLS` | `HISTORY` |
-| `DREW_FROM_EMPTY`, `DRAW_EMPTY` | `DRAW_TALLY` |
+| `DREW_FROM_EMPTY`, `DRAW_EMPTY` | `SEAT_STATUS` (the drew-from-empty flag, CR 704.5b); `Draw` also writes `DRAW_TALLY` |
 | `CHARS_SUPERTYPES` | `CHARS_TYPES` |
 | `CHARS_COST` | `CHARS_COPY` |
 | `REPL_INDEX`, `TRIG_INDEX`, `SBA_CAND` (as facets) | the views `repl_index`, `trig_index`, `sba_cand` |

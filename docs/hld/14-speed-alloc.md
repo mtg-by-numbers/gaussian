@@ -7,7 +7,7 @@ re-measured: the 1,014,846 instructions per four-seat transition and 67,848 per
 two-seat in the spike scope may include bot search, so a rules-only transition is
 measured on the same corpus before either number sets a budget
 ([D18](00-decisions.md)). Allocation
-is a reviewed act: `gx-core` and `gx-view` cannot allocate, and everywhere else an
+is a reviewed act: `gx-state`, `gx-view` and `gx-core` cannot allocate, and everywhere else an
 allocation outside a signed-off `alloc_scope!` fails the test or bench that hits it.
 Terms: [glossary](../glossary.md).
 
@@ -24,6 +24,7 @@ measures is in [01 store, identity and zones](01-store-identity-zones.md).
 ```mermaid
 flowchart LR
   subgraph core[no_std, no alloc]
+    gst[gx-state]
     gc[gx-core]
     gv[gx-view]
   end
@@ -125,7 +126,7 @@ flowchart TB
 Hot regions come first in each buffer, in the order exec and derive touch them;
 cold regions (LKI, `ce` records, pending, pools, history, mark buffer) follow.
 Every size is in the byte ledger of [01](01-store-identity-zones.md#byte-ledger)
-(store 62,428 B, `derived` 78,058 B at four seats; ledger in [01](01-store-identity-zones.md)).
+(store 63,452 B, `derived` 77,802 B at four seats).
 
 Rules for hot regions:
 
@@ -162,13 +163,15 @@ the cached legal list carries a tag that turns a stale list into a miss.
 | Holds | Owner | 4 seats | 8 seats |
 |---|---|---:|---:|
 | layer walk copies and started bits | [06](06-layers.md) | 24,608 | 49,216 |
+| walk-made entries, walk member sets, can't-have masks | [06](06-layers.md) | 14,336 | 26,624 |
 | combat solver nodes and arcs | [10](10-combat.md) | 55,296 | 110,592 |
 | ETB projection | [07](07-replacement.md) | 768 | 1,536 |
 | legal list and tag | [04](04-control-stack.md) | 4,112 | 4,112 |
 | loop-check ranks | [04](04-control-stack.md) | 2,560 | 5,120 |
 | event payload staging | [03](03-events-journal.md) | 1,024 | 2,048 |
-| Hall-test zeta tables | [05](05-cast-resolve.md) | 256 | 256 |
-| **total** | | **88,624** | **172,880** |
+| batch phase 1 staged rows; phase 2 LKI copies and look-back matches | [03](03-events-journal.md), [08](08-triggers.md) | 7,680 | 15,360 |
+| Hall-test zeta tables | [05](05-cast-resolve.md) | 640 | 640 |
+| **total** | | **111,024** | **215,248** |
 
 Sizes come from the byte ledger in [01](01-store-identity-zones.md#byte-ledger).
 The regions are summed, not overlaid: pull-based derive can run while the
@@ -208,7 +211,7 @@ thread drains it. A full ring blocks the writer (never drops), and the stall is 
 |---|---|---|
 | bench harness | whole store (through `step`, `apply`) | none outside the run |
 | checking allocator | none | none (counters live outside the store) |
-| fork | whole store and `derived` | a new copy of both (137,142 B at four seats, [01](01-store-identity-zones.md#byte-ledger)); never `Scratch` |
+| fork | whole store and `derived` | a new copy of both (141,254 B at four seats, [01](01-store-identity-zones.md#byte-ledger)); never `Scratch` |
 
 ### Incremental behaviour
 
@@ -241,7 +244,7 @@ The undo mark buffer is a store region ([D6](00-decisions.md)), so undo needs no
 
 ### Invariants and verify
 
-- `gx-core` and `gx-view` build with `#![no_std]` and no `extern crate alloc`; Bazel fails a dependency on `alloc` or `std`.
+- `gx-state`, `gx-view` and `gx-core` build with `#![no_std]` and no `extern crate alloc`; Bazel fails a dependency on `alloc` or `std`.
 - A clippy `disallowed-types` list (`HashMap`, `HashSet`, `BTreeMap` with heap nodes, `Vec`, `Box`, `Rc`, `Arc`) applies to the core crates and to `gx-search`'s transition path.
 - Every test and bench binary installs `gx-alloc::check` and fails at exit if `FAILED` is set.
 - A layout test pins the size and alignment of every hot record.

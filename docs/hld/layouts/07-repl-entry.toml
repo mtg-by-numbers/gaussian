@@ -11,6 +11,6 @@ fields = [
   { name = "qualifier", short = "qual", bytes = 1, type = "u8", kind = "index", note = "ZoneMove cause or destination code, 0 = any" },
   { name = "class", bits = 3, type = "u3", kind = "control", note = "CR 616.1 step: can't, control, copy, back face, other" },
   { name = "flags", bits = 5, type = "u5", kind = "control", note = "optional, prevention, once, from rules, ETB" },
-  { name = "shield", bytes = 2, type = "u16", kind = "link", note = "row in the store's shield table, 0xFFFF = none" },
   { name = "reserve", bytes = 1, kind = "reserve" },
+  { name = "shield", bytes = 2, type = "u16", kind = "link", note = "row in the store's shield table, 0xFFFF = none" },
 ]

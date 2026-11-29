@@ -262,22 +262,27 @@ only which seat answers the `Choose`.
 
 ```mermaid
 flowchart LR
-  BL["blocker"] -->|"declared on"| AM["band member"]
-  AM --> BN[("band node<br/>in the graph")]
-  BN --> SP["pairs for<br/>every member"]
+  BL["blocker"] -->|"declared on"| AM[("member node<br/>own bounds")]
+  AM --> FIN{"declaration<br/>finished?"}
+  FIN -->|no| BL
+  FIN -->|yes| SP["spread pairs<br/>to bandmates"]
   SP --> BF["blocked flag<br/>on the band"]
 ```
 
-An attacking band is one attacker node in the pair graph. A blocker has an arc
-to the band when it may legally block at least one member, and declaring it on
-that member blocks every member (702.22h): the `DeclareBlocker` act writes a
-block pair for each member in one event batch and sets the blocked flag on all
-of them. An effect that makes one member blocked makes the whole band blocked
-(702.22i), by the same spread. The arc's reward is the requirement units
-obeyed by blocking any member; since all members share the band's blockers, a
-member's blocker bound applies to the band node (the largest minimum, the
-smallest maximum). The frame offers one option per band, its lowest-row legal
-member, because every member gives the same blocks.
+Each member of an attacking band stays its own attacker node in the pair
+graph, with its own evasion and its own blocker bounds: a blocker has an arc to
+a member only when it may legally block that member, and a bound such as
+menace (at least two) or "can't be blocked by more than one creature" counts
+only the blockers declared on that member, because CR 509.1b and 509.1c apply
+restrictions to the creature blockers are declared on, not to bandmates that
+become blocked through it. A menace creature banded with a vanilla one can be
+blocked by one creature declared on the vanilla member. During declaration a
+`DeclareBlocker` writes only the declared pair. When the seat finishes and the
+declaration is legal, one event batch spreads it (702.22h, 509.1h): for each
+declared pair on a band member, a block pair for every bandmate and the
+blocked flag on each. An effect that makes one member blocked makes the whole
+band blocked (702.22i) by the same spread. The arc's reward is the requirement
+units obeyed by blocking that member.
 
 ### Read-sets and write-sets
 
@@ -361,7 +366,7 @@ arcs; a larger pair set uses the same arrays in passes over attacker blocks).
 | Creature enters attacking under a non-attacking player | 506.3b | enters, no combatant row |
 | Battle would become a combatant | 506.3f, 506.3g | that part does nothing |
 | Requirement only obeyable by paying | 508.1d, 509.1c | not counted in M; counted in M_T once the seat pays it |
-| A blocker blocks one member of an attacking band | 702.22h, 702.22i | block pairs and blocked flags for every member, one event batch |
+| A blocker blocks one member of an attacking band | 702.22h, 702.22i, 509.1b | the declared pair is checked against that member's bounds only; block pairs and blocked flags spread to every member in one event batch after the declaration |
 | Attack cost cannot be paid after finishing | 508.1h, 733 | rollback to the frame's undo mark |
 | No attackers at all | 508.8 | Step frame skips declare blockers and combat damage |
 | Combatant table full | none | capacity stall, counted |
@@ -446,6 +451,7 @@ partial).
 | Goaded creature, the only other opponent has Ghostly Prison: attacking that opponent and paying is legal, and not attacking is legal | 508.1d, M_T |
 | Blocker under "blocks each combat if able" and "must block this creature": blocking that creature obeys both, beating a declaration that obeys one elsewhere | 509.1c, weight k |
 | Blocker declared on one creature of a three-creature attacking band: all three are blocked by it | 702.22h |
+| A menace creature bands with a vanilla creature: one blocker declared on the vanilla member is legal, and both become blocked | 702.22h, 702.111b, 509.1b |
 | Goaded creature, two opponents, one is the goader: only the other is offered while able | 508.1d, 701.15 |
 | First striker gains double strike after the first step; a regular creature gains first strike after it | 510.4, 702.4d, 702.7c |
 | Attacked planeswalker becomes an artifact: removed from combat; its attacker stays attacking, unblocked, deals no damage | 506.4, 506.4c, 510.1b |
@@ -484,8 +490,8 @@ partial).
 - **requirement maximum** (`M`): the most requirement units any legal
   declaration obeys without paying a cost (CR 508.1d, 509.1c); `M_T` is the
   same maximum once the seat has chosen to pay the taxed edges T.
-- **band node**: an attacking band drawn as one attacker node in the block
-  graph, so one block spreads to every member (CR 702.22h).
+- **band spread**: the event batch that, after blockers are declared, copies
+  each block declared on a band member to every bandmate (CR 702.22h).
 - **extendable**: an option that still admits a legal declaration reaching the
   requirement maximum.
 - **first-strike snapshot**: the `fs_snap` bits of the combatant rows, set as
