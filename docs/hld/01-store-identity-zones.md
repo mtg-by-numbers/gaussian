@@ -5,7 +5,7 @@ is one flat, pointer-free `Copy` buffer of 122,496 bytes at four seats (640
 slots of 64 bytes plus fixed regions, 64-byte aligned) holding only canonical
 rules state: what the state blob exports, what hashing covers and what undo
 restores ([D1](00-decisions.md)). Every view, dirty bit and generation lives in
-`derived`, a second fixed pointer-free buffer (99,496 bytes) owned by `gx-view`,
+`derived`, a second fixed pointer-free buffer (99,736 bytes) owned by `gx-view`,
 so a fork is two `memcpy`s and nothing needs a destructor.
 
 This topic holds the one byte ledger for the store, `derived` and `Scratch`
@@ -113,7 +113,7 @@ against the event and the LKI record ([D4](00-decisions.md)).
 | LKI | fixed table of 3S/20 records in the store (96 at four seats, 192 at eight), each a `chars` copy plus `new_ref`, `cause` and a reference count | per-object snapshot (phase.rs), copy of the whole battlefield per resolution (Forge) | Copy only what leaves; CR 400.7e to j need the "new object" link, which `new_ref` gives in one hop. |
 | LKI lifetime | reference count over its holders: stack objects, pending triggers and delayed triggers; a holder naming a departure that already has a row (an equal image) takes that row, each LKI field of a record holding one reference; the fold that drops it to zero frees the record ([D17](00-decisions.md)) | free when the stack and pending area are empty at priority (XMage [`resetLKI`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L1752)); ring overwrite | A delayed trigger naming a departed object outlives an empty stack; counting holders keeps exactly the records still named, so a small table suffices. |
 | Where views live | in `derived`, a second fixed buffer owned by `gx-view`; never in the store | views inside the store | [D1](00-decisions.md): the store is exactly the canonical state, so blob export, hashing and undo never touch caches. |
-| Fork | `memcpy` of the store and of `derived` (221,992 B at four seats); never `Scratch` | copy-on-write maps (phase.rs), deep object copy (gorge, Forge, XMage); store only plus a full derive | About 9,000 instructions of 32-byte moves, no allocation beyond the slab block; a full derive walks every slot's layers. [D17](00-decisions.md): fork copies `derived`; a lazy rebuild is measured at G0. |
+| Fork | `memcpy` of the store and of `derived` (222,232 B at four seats); never `Scratch` | copy-on-write maps (phase.rs), deep object copy (gorge, Forge, XMage); store only plus a full derive | About 9,000 instructions of 32-byte moves, no allocation beyond the slab block; a full derive walks every slot's layers. [D17](00-decisions.md): fork copies `derived`; a lazy rebuild is measured at G0. |
 | Undo | the journal's undo mark ([D6](00-decisions.md)): prior bytes of each store field written since the mark, in a fixed mark buffer inside the store; rollback sets the restored facets dirty so `derived` refreshes | snapshot per decision; journalling `derived` too | One rollback mechanism; `derived` is never journalled, it is recomputed from what undo dirtied. Overflow is a capacity stall. |
 
 </details>
@@ -126,7 +126,7 @@ The store is the canonical rules state; `derived` is everything computed from
 it, owned by `gx-view`, rebuilt by `verify`, and never exported, hashed or
 journalled; `Scratch` is per-thread working memory that lives within one
 transition step and is never forked ([D2](00-decisions.md), [14](14-speed-alloc.md#scratch)).
-A fork copies the store and `derived`: 221,992 B at four seats, 442,648 B at eight.
+A fork copies the store and `derived`: 222,232 B at four seats, 443,128 B at eight.
 
 ![store, derived and Scratch by region, at four and eight seats](img/store-map.svg)
 
@@ -200,7 +200,7 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 |---|---|---|---|---:|---:|---|
 | dirty bits | u64 facet mask per slot and per seat | [03](03-events-journal.md) | 8 B x (S + N) | 5,152 | 10,304 | [D11](00-decisions.md): one mask per slot and seat |
 | generations | 64 facets and 16 views, u32; view word 15 is the fresh mask | [03](03-events-journal.md) | 4 B x 80 | 320 | 320 | D11; the fresh mask uses a free view word, no byte added |
-| slot summaries | the dirty summary: a bit per slot with a dirty bit some view reads; the `chars` moves: a bit per slot whose `chars` entry changed since `sba_cand`'s last refresh | [03](03-events-journal.md), [09](09-sba.md) | 2 x S/8 | 160 | 320 | a refresh finds its changed slots by trailing zeros over S/64 words, not by reading S masks (03, 06, 09 "Incremental behaviour"); one more OR per marking |
+| slot summaries | the dirty summary: a bit per slot with a dirty bit some view reads; the `chars` moves: a bit per slot whose `chars` entry changed since `sba_cand`'s last refresh; then the **owed sets** of `trig_index`, `repl_index` and `sba_cand`, a bit per slot a take cleared a bit of that the view reads and has not yet re-tested | [03](03-events-journal.md), [09](09-sba.md) | 5 x S/8 | 400 | 800 | a refresh finds its changed slots by trailing zeros over S/64 words, not by reading S masks (03, 06, 09 "Incremental behaviour"); one more OR per marking. The owed sets (+240 B at four seats, +480 at eight) let `chars` take its own dirty bits while those views are stale, so a stale view no longer makes `chars` re-walk every slot it holds a bit of (03 "The owed sets") |
 | `chars` | one `ChEntry` per slot | [06](06-layers.md) | 48 B x S | 30,720 | 61,440 | [D9](00-decisions.md): one entry per object (CR 613) |
 | `chars` spill | long subtype, grant and text lists | [06](06-layers.md) | 16 B x S/2 | 5,120 | 10,240 | half the objects with one long list (*stated*) |
 | `ce` entries | one layer part of one effect | [06](06-layers.md) | 32 B x S/2 | 10,240 | 20,480 | two layer parts per `ce` record (S/4; CR 613.1) |
@@ -215,7 +215,7 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | `mana_potential` | 32-byte header and 12 planes of 64 u16 cells per seat; source per slot; the first 2 x N x (S/8 + 8) bytes hold the activation sets (no derived byte added: the region is reserved, unbuilt) | [05](05-cast-resolve.md) | 1,568 B x N + 4 B x S | 8,832 | 17,664 | per seat and per source (CR 106) |
 | `cast_cand` | castable and activatable candidates | [05](05-cast-resolve.md) | 32 B x S/2 | 10,240 | 20,480 | half the objects castable or activatable at once (*stated*) |
 | `seat_view` | visible and countable sets | 01 | 128 B x N | 512 | 1,024 | one per seat (CR 400.2) |
-| **total** | | | | **99,496** | **198,616** | |
+| **total** | | | | **99,736** | **199,096** | |
 
 </details>
 
@@ -247,8 +247,8 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | Buffer | 4 seats | 8 seats | Against |
 |---|---:|---:|---|
 | store | 122,496 | 244,032 | 131,072 at four seats (operator, 2026-11-29; 93.5%, 8,576 B left); eight seats measured ([D17](00-decisions.md)) |
-| `derived` | 99,496 | 198,616 | no target; copied by every fork |
-| fork (store + `derived`) | 221,992 | 442,648 | one store-slab block ([14](14-speed-alloc.md)) |
+| `derived` | 99,736 | 199,096 | no target; copied by every fork |
+| fork (store + `derived`) | 222,232 | 443,128 | one store-slab block ([14](14-speed-alloc.md)) |
 | `Scratch` | 137,720 | 268,640 | one per thread, never forked |
 
 <a id="bookkeeping-worst-cases"></a>**Bookkeeping worst cases.** The design case is a
@@ -579,7 +579,7 @@ their read-set includes `ZONE` counts (for example "for each card in your gravey
 | resolve ObjRef | 1 load, 1 compare | none |
 | ZoneMove | about 300 instructions, 2 `memmove` of at most 2 KB, 1 LKI write of 64 B | none |
 | Shuffle of 60 cards | about 1,000 instructions | none |
-| fork | `memcpy` of store 122,496 B and derived 99,496 B (four seats) | one game slab block from `gx-alloc` pool `store_slab` (sign-off `search.fork`) |
+| fork | `memcpy` of store 122,496 B and derived 99,736 B (four seats) | one game slab block from `gx-alloc` pool `store_slab` (sign-off `search.fork`) |
 | `UndoRec` | 8 B header + old bytes of each store field written (a ZoneMove's slot bytes plus one 8-byte segment edit, remove at one zone index and insert at another, which rollback inverts; about 130 B in all); rollback then sets the restored facets dirty in `derived` | none: the mark buffer is a store region ([D6](00-decisions.md)); overflow is a capacity stall |
 
 ### Invariants and verify
@@ -676,7 +676,7 @@ xychart-beta
 | Item | Kind | Label | Done when |
 |---|---|---|---|
 | Store layout and ObjRef | epic | area/store | the four-seat store is within 128 KB in a size test and a const assert and pointer-free in a layout test |
-| `Store<N, S>` regions and size test | story | area/store | `size_of` tests pin every ledger row and the totals (store 122,496 B, derived 99,496 B at N=4; 244,032 B and 198,616 B at N=8), the padding rows and the 64-byte lines of the hot regions |
+| `Store<N, S>` regions and size test | story | area/store | `size_of` tests pin every ledger row and the totals (store 122,496 B, derived 99,736 B at N=4; 244,032 B and 199,096 B at N=8), the padding rows and the 64-byte lines of the hot regions |
 | ObjRef resolve and incarnation | story | area/store | stale-reference scenarios pass |
 | zone segments, ZoneMove, carry table | story | area/zone | the CR 400.7 scenarios pass under `verify` |
 | LKI table, LKI spill pool, `FOLLOW` op, reference counts over holders | story | area/zone | 400.7e to k scenarios pass; table occupancy reported per game |

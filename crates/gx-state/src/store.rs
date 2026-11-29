@@ -552,9 +552,10 @@ macro_rules! layout {
                 pub dirty: [u8; 8 * (S + N)],
                 /// 64 facets and 16 views, u32 (03, D11): 4 B x 80.
                 pub generations: [u8; 4 * 80],
-                /// Slot summaries (03, 09): the dirty summary, then the
-                /// `chars` moves, S bits each: 2 x S/8 B.
-                pub slot_marks: [u8; 2 * (S / 8)],
+                /// Slot summaries (03, 09): the dirty summary, the `chars`
+                /// moves, then the owed sets of `trig_index`, `repl_index` and `sba_cand`,
+                /// S bits each: 5 x S/8 B.
+                pub slot_marks: [u8; 5 * (S / 8)],
                 /// One `ChEntry` per slot (06, D9): 48 B x S.
                 pub chars: [u8; 48 * S],
                 /// `chars` spill (06): 16 B x S/2.
@@ -609,7 +610,7 @@ macro_rules! layout {
                 pub const ZERO: Self = Self {
                     dirty: [0; 8 * (S + N)],
                     generations: [0; 4 * 80],
-                    slot_marks: [0; 2 * (S / 8)],
+                    slot_marks: [0; 5 * (S / 8)],
                     chars: [0; 48 * S],
                     chars_spill: [0; 16 * (S / 2)],
                     ce_entries: [0; 32 * (S / 2)],

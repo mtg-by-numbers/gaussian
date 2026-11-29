@@ -644,7 +644,9 @@ stateDiagram-v2
 ```
 
 A facet's dirty bits may feed several views; a refresh consumes a bit only when
-every other built view that reads the facet is fresh ([06](06-layers.md#incremental-behaviour)).
+every other built view that reads the facet and has no owed set (`ce`, `chars`)
+is fresh, and records the slot in the owed set of each one that has
+([06](06-layers.md#incremental-behaviour); "The owed sets" below).
 
 #### The fresh mask
 
@@ -687,6 +689,21 @@ write that zeroes masks (a test) leaves extra summary bits, which cost a test
 and change no result; nothing may set a mask bit except through the marking
 function. A zeroed `derived` has both zero.
 
+**The owed sets.** Three more S-bit sets follow the summary and the `chars`
+moves (the rest of 01's "slot summaries" row), one each for `trig_index`,
+`repl_index` and `sba_cand`: the views a game may leave unpulled for many
+refreshes of `chars`, and whose refresh tests a changed slot, not S. A take
+(`take_slot`, `take_slots`) that clears a bit one of them reads records the
+slot in that view's set, unless the view is fresh (its fresh bit is set, so it
+wrote down every bit it reads at its last refresh). The view's refresh walks
+the summary and its owed set, and empties the set once it is built. So
+`derive::takeable` ignores these views: `chars` takes every bit it reads at
+once, and its refresh seeds R from the slots that changed since its own last
+refresh, never from bits other stale views have not taken yet. `chars` also
+records a slot whose `LOST_ALL` flag it flipped (the indexes read that one
+bit of its entries) in the sets of both indexes, and every slot in both after
+a refresh from zero.
+
 **The record-write count and the seen words.** View-generation word 10 counts
 writes to the `ce` records and locked sets: `emit` adds one for each `CeAdd`
 and `CeEnd` it folds, and rollback one for each record, free-mask, locked-set
@@ -696,8 +713,8 @@ Words 11 to 13 are the **seen words** of the quiet refreshes of `ce`,
 [07](07-replacement.md#incremental-behaviour),
 [08](08-triggers.md#incremental-behaviour)): what the view's store-wide inputs
 summed to at its last build. A stale view whose seen word equals that sum now,
-and none of whose sources is in the dirty summary with a dirty input, keeps
-its bytes. The dirty bits a stale view reads stay set until it refreshes,
+and none of whose sources is in the dirty summary (or, for the indexes, its
+owed set) with a dirty input, keeps its bytes. The dirty bits a stale view reads stay set until it refreshes,
 because no other view may take them while it is stale, so the summary holds
 every slot that changed since its last build. Word 14 is free. No store byte
 is added; a zeroed `derived` restarts the count and seen words at 0 with the

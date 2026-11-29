@@ -10,6 +10,9 @@ use gx_state::event::facet::{self, FacetSet};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
 
+/// This view's owed set (gx-state `OWED_READS`).
+const OWED: usize = 1;
+
 /// derive's refresh: a full rebuild over the slots and the shield rows.
 /// Returns the slots re-tested; a region of the wrong length is
 /// [`DeriveError::Mismatch`] (F4).
@@ -21,11 +24,13 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         for seat in 0..r.facts.n {
             r.parts.dr.take_seat(seat, r.take_seat);
         }
+        r.parts.dr.clear_owed(OWED);
         return Ok(0);
     }
-    let seen = derive::seen_sum(&r.parts.dr, SEEN_FACETS, true);
+    let seen = derive::seen_sum(&r.parts.dr, SEEN_FACETS);
     let n = rebuild(r, lay)?;
     derive::set_view_generation(&mut r.parts.dr, derive::REPL_SEEN, seen);
+    r.parts.dr.clear_owed(OWED);
     Ok(n)
 }
 
@@ -117,17 +122,17 @@ fn lists(facts: &Facts<'_>, chars: &[u8], si: usize) -> bool {
 }
 
 /// Whether a rebuild would write the bytes the index holds (07 "Data",
-/// quiet refresh): built before, no shield row or `chars` entry moved
-/// since ([`derive::REPL_SEEN`]), and no slot with a dirty
-/// input was a source at the last build (its per-object head is set) or is
-/// one now.
+/// quiet refresh): built before, no shield row moved since
+/// ([`derive::REPL_SEEN`]), and no slot with a dirty input or owed to the
+/// view (another view took its bit, or `chars` flipped its abilities) was a
+/// source at the last build (its per-object head is set) or is one now.
 fn quiet(r: &Refresh<'_, '_, '_>, lay: Layout) -> bool {
     let dr = &r.parts.dr;
-    if r.full || dr.view_generation(derive::REPL_SEEN) != derive::seen_sum(dr, SEEN_FACETS, true) {
+    if r.full || dr.view_generation(derive::REPL_SEEN) != derive::seen_sum(dr, SEEN_FACETS) {
         return false;
     }
     let (buf, ch, f) = (&*r.parts.repl_index, &*r.parts.chars, r.facts);
-    !derive::any_dirty(dr, SLOT_INPUTS, |si| {
+    !derive::any_owed(dr, SLOT_INPUTS, OWED, |si| {
         u16_at(buf, lay.by_object() + 2 * si) != NIL || lists(f, ch, si)
     })
 }

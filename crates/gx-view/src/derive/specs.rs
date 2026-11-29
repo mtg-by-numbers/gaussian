@@ -81,6 +81,12 @@ const _: () = {
     assert!(REPL_SEEN < FRESH_WORD);
     assert!(gx_state::event::emit::SLOT_HIGH == REPL_SEEN + 1);
     assert!(gx_state::event::emit::SLOT_HIGH < FRESH_WORD);
+    // gx-state's owed sets are the slot inputs of the two views that own one.
+    assert!(owed_index(ViewId::TrigIndex).is_some() && owed_index(ViewId::ReplIndex).is_some());
+    assert!(gx_state::event::emit::OWED_READS[0] == SPECS[ViewId::TrigIndex as usize].slot_inputs);
+    assert!(gx_state::event::emit::OWED_READS[1] == SPECS[ViewId::ReplIndex as usize].slot_inputs);
+    assert!(owed_index(ViewId::SbaCand).is_some());
+    assert!(gx_state::event::emit::OWED_READS[2] == SPECS[ViewId::SbaCand as usize].slot_inputs);
     // gx-state's table of what each view reads (the fresh mask's source,
     // 03 "Incremental behaviour") is exactly these specs' inputs.
     let (mut reads, mut specs): (&[FacetSet], &[Spec]) = (&VIEW_READS, &SPECS);

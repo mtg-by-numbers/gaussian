@@ -271,7 +271,9 @@ masks meet the object checks' slot inputs
 ([03](03-events-journal.md#incremental-behaviour)), and the slots in the
 **`chars` moves**, a bit per slot whose `chars` entry changed in any field since
 `sba_cand`'s last refresh (the second half of 01's "slot summaries" row; `chars`
-sets it at commit, `sba_cand` clears it).
+sets it at commit, `sba_cand` clears it) and the slots owed to it, a bit per
+slot whose dirty bit `chars` took while `sba_cand` was stale
+([03](03-events-journal.md#incremental-behaviour), "The owed sets").
 
 A changed slot clears its bit in all 23 sets and sets the checks it meets now.
 The 704.6d set is rebuilt from the graveyard and exile segments (it costs a seat

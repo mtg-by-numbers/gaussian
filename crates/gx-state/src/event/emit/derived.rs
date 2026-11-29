@@ -151,6 +151,42 @@ pub const ANY_READ: FacetSet = {
     m
 };
 
+/// Views with an owed set (03 "Incremental behaviour"): `trig_index`,
+/// `repl_index` and `sba_cand`, the views a game may leave unpulled for many
+/// refreshes of `chars`, and whose refresh tests a changed slot, not S.
+pub const OWED_VIEWS: usize = 3;
+
+/// The slot facets of each owed view's refresh, by owed index (0 `trig_index`,
+/// 1 `repl_index`, 2 `sba_cand`; gx-view's `SPECS` asserts they equal the views' slot
+/// inputs). A take that clears one of them from a slot records the slot in
+/// that view's owed set, so the taker need not wait for the view.
+pub const OWED_READS: [FacetSet; OWED_VIEWS] = [
+    facet::ZONE | facet::INCARNATION | facet::CHARS_BASE | facet::PHASING | facet::FACE_DOWN,
+    facet::ZONE
+        | facet::INCARNATION
+        | facet::CHARS_BASE
+        | facet::PHASING
+        | facet::FACE_DOWN
+        | facet::DESIGNATION,
+    facet::ZONE
+        | facet::INCARNATION
+        | facet::CHARS_BASE
+        | facet::DAMAGE
+        | facet::DEATHTOUCHED
+        | facet::COUNTERS
+        | facet::CONTROLLER
+        | facet::PHASING
+        | facet::ATTACH,
+];
+
+/// The fresh-mask bit of each owed view (`trig_index` 2, `repl_index` 3,
+/// `sba_cand` 4: the view ids). A view fresh at a take wrote down every
+/// dirty bit it reads at its last refresh, so the take owes it nothing.
+const OWED_FRESH: [u32; OWED_VIEWS] = [1 << 2, 1 << 3, 1 << 4];
+
+/// Every facet some owed view reads on slots.
+const ANY_OWED: FacetSet = OWED_READS[0] | OWED_READS[1] | OWED_READS[2];
+
 /// The kinds whose `CONTROL` write is the set sweep's alone.
 const SWEEP_FREE_CONTROL: u128 = EventKind::ZoneMove.mask()
     | EventKind::Draw.mask()
@@ -207,7 +243,8 @@ pub struct DerivedRegions<'a> {
     pub generations: &'a mut [u8],
     /// Slot summaries (01 ledger): the dirty summary (S bits: a slot whose
     /// mask may hold an [`ANY_READ`] facet), then the `chars` moves (S bits:
-    /// a slot whose `chars` entry changed since `sba_cand`'s last refresh).
+    /// a slot whose `chars` entry changed since `sba_cand`'s last refresh),
+    /// then one owed set per [`OWED_VIEWS`] view (S bits each).
     pub marks: &'a mut [u8],
     /// Slot count S.
     pub s: usize,
@@ -335,6 +372,72 @@ impl DerivedRegions<'_> {
         }
         w
     }
+    /// Bit offset of owed view `which`'s set in `marks`: the sets follow the
+    /// dirty summary and the `chars` moves.
+    #[inline]
+    fn owed_at(&self, which: usize) -> usize {
+        (2 + which) * self.s
+    }
+    /// Records that slot `slot` changed in a way owed view `which` has not
+    /// yet read (a take that cleared a dirty bit it reads, or a `chars` entry
+    /// whose abilities were lost or restored).
+    #[inline]
+    pub fn set_owed(&mut self, which: usize, slot: usize) {
+        if which < OWED_VIEWS && slot < self.s {
+            self.put_mark(self.owed_at(which) + slot, true);
+        }
+    }
+    /// Records every slot below the high-water mark as owed to view `which`.
+    pub fn set_all_owed(&mut self, which: usize) {
+        if which >= OWED_VIEWS {
+            return;
+        }
+        let (at, hi) = (self.owed_at(which) / 8, self.high());
+        if let Some(b) = self.marks.get_mut(at..at + hi / 8) {
+            b.fill(0xff);
+        }
+        if hi % 8 != 0
+            && let Some(b) = self.marks.get_mut(at + hi / 8)
+        {
+            *b |= (1u8 << (hi % 8)) - 1;
+        }
+    }
+    /// Owed set word `k` of view `which`: bit `b` set when slot `64k + b`
+    /// changed since the view last read its owed set.
+    #[inline]
+    pub fn owed_word(&self, which: usize, k: usize) -> u64 {
+        if which < OWED_VIEWS {
+            self.mark_word(self.owed_at(which) / 8, k)
+        } else {
+            0
+        }
+    }
+    /// Empties view `which`'s owed set (after a refresh that read it).
+    #[inline]
+    pub fn clear_owed(&mut self, which: usize) {
+        if which >= OWED_VIEWS {
+            return;
+        }
+        let at = self.owed_at(which) / 8;
+        for k in 0..self.slot_words() {
+            if self.mark_word(at, k) != 0 {
+                self.set_mark_word(at, k, 0);
+            }
+        }
+    }
+    /// Records slot `slot` in the owed set of each view that reads a facet
+    /// of `took` (the dirty bits a take cleared).
+    #[inline]
+    fn owe(&mut self, slot: usize, took: FacetSet) {
+        if took & ANY_OWED != 0 {
+            let fresh = self.fresh();
+            for (which, (reads, bit)) in OWED_READS.iter().zip(&OWED_FRESH).enumerate() {
+                if took & reads != 0 && fresh & bit == 0 {
+                    self.put_mark(self.owed_at(which) + slot, true);
+                }
+            }
+        }
+    }
     /// Sets dirty facets `f` of seat `seat`.
     #[inline]
     pub fn set_dirty_seat(&mut self, seat: usize, f: FacetSet) {
@@ -389,8 +492,13 @@ impl DerivedRegions<'_> {
             }
             // A slot whose mask keeps no facet a view reads leaves the
             // summary; a take of nothing leaves it as it was (a superset).
-            if i < self.s && left & ANY_READ == 0 {
-                self.put_mark(i, false);
+            if i < self.s {
+                // A view that reads a bit taken here, and has not looked at
+                // the slot yet, is owed it (03 "Incremental behaviour").
+                self.owe(i, had & f);
+                if left & ANY_READ == 0 {
+                    self.put_mark(i, false);
+                }
             }
         }
         had & f
@@ -403,18 +511,34 @@ impl DerivedRegions<'_> {
         for k in 0..self.slot_words() {
             let sw = self.summary_word(k);
             let (mut m, mut keep) = (sw, sw);
+            // The slots of this word owed to each owed view, written once.
+            let mut owed = [0u64; OWED_VIEWS];
+            let fresh = self.fresh();
             while m != 0 {
                 let b = m.trailing_zeros();
                 m &= m - 1;
                 let i = 64 * k + b as usize;
                 let had = self.mask(i);
-                if had & f != 0
-                    && let Some(x) = self.dirty.get_mut(8 * i..8 * i + 8)
-                {
-                    x.copy_from_slice(&(had & !f).to_le_bytes());
+                let took = had & f;
+                if took != 0 {
+                    let views = owed.iter_mut().zip(&OWED_READS).zip(&OWED_FRESH);
+                    for ((o, reads), bit) in views {
+                        let owes = took & reads != 0 && fresh & bit == 0;
+                        *o |= u64::from(owes) << b;
+                    }
+                    if let Some(x) = self.dirty.get_mut(8 * i..8 * i + 8) {
+                        x.copy_from_slice(&(had & !f).to_le_bytes());
+                    }
                 }
                 if had & !f & ANY_READ == 0 {
                     keep &= !(1 << b);
+                }
+            }
+            for (which, &o) in owed.iter().enumerate() {
+                if o != 0 {
+                    let at = self.owed_at(which) / 8;
+                    let w = self.mark_word(at, k);
+                    self.set_mark_word(at, k, w | o);
                 }
             }
             if keep != sw {
@@ -430,8 +554,17 @@ impl DerivedRegions<'_> {
         let (s, hi) = (self.s, self.high());
         let chunks = self.dirty.as_chunks_mut::<8>().0;
         let (slots, seats) = chunks.split_at_mut(s.min(chunks.len()));
-        for w in slots.iter_mut().take(hi).chain(seats.iter_mut()) {
+        for w in slots.iter_mut().take(hi) {
             *w = (u64::from_le_bytes(*w) & !f).to_le_bytes();
+        }
+        for w in seats.iter_mut() {
+            *w = (u64::from_le_bytes(*w) & !f).to_le_bytes();
+        }
+        // Every owed view that reads a cleared facet is owed every slot.
+        for (which, reads) in OWED_READS.iter().enumerate() {
+            if f & reads != 0 {
+                self.set_all_owed(which);
+            }
         }
         for si in 0..hi {
             if self.mask(si) & ANY_READ == 0 {

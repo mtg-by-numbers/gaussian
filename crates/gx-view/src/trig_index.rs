@@ -40,6 +40,9 @@ pub const ID: ViewId = ViewId::TrigIndex;
 pub const SLOT_INPUTS: FacetSet =
     facet::ZONE | facet::INCARNATION | facet::CHARS_BASE | facet::PHASING | facet::FACE_DOWN;
 
+/// This view's owed set (gx-state `OWED_READS`).
+const OWED: usize = 0;
+
 /// Store-wide inputs: the delayed records (stamp only; no seat dirty bit).
 pub const SEAT_INPUTS: FacetSet = facet::DELAYED;
 
@@ -639,17 +642,18 @@ fn lists(facts: &Facts<'_>, prog: &dyn Program, chars: &[u8], si: usize) -> bool
 }
 
 /// Whether a rebuild would write the bytes the index holds (08 "Data",
-/// quiet refresh): built before, no delayed record and no `chars` entry
-/// moved since ([`derive::TRIG_SEEN`]), and no slot with a dirty input was
-/// a source at the last build (its per-object head is set) or is one now.
+/// quiet refresh): built before, no delayed record moved since
+/// ([`derive::TRIG_SEEN`]), and no slot with a dirty input or owed to the
+/// view (another view took its bit, or `chars` flipped its abilities) was a
+/// source at the last build (its per-object head is set) or is one now. A
+/// slot that is not a source costs one test.
 fn quiet(r: &Refresh<'_, '_, '_>, lay: Layout) -> bool {
     let dr = &r.parts.dr;
-    if r.full || dr.view_generation(derive::TRIG_SEEN) != derive::seen_sum(dr, facet::DELAYED, true)
-    {
+    if r.full || dr.view_generation(derive::TRIG_SEEN) != derive::seen_sum(dr, facet::DELAYED) {
         return false;
     }
     let (buf, ch, f, p) = (&*r.parts.trig_index, &*r.parts.chars, r.facts, r.prog);
-    !derive::any_dirty(dr, SLOT_INPUTS, |si| {
+    !derive::any_owed(dr, SLOT_INPUTS, OWED, |si| {
         u16_at(buf, lay.by_object() + 2 * si) != NIL || lists(f, p, ch, si)
     })
 }
@@ -661,11 +665,13 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let lay = Layout::of(r.parts.trig_index.len(), s).ok_or(DeriveError::Mismatch)?;
     if quiet(r, lay) {
         r.parts.dr.take_slots(r.take_slot);
+        r.parts.dr.clear_owed(OWED);
         return Ok(0);
     }
-    let seen = derive::seen_sum(&r.parts.dr, facet::DELAYED, true);
+    let seen = derive::seen_sum(&r.parts.dr, facet::DELAYED);
     let n = rebuild(r, lay)?;
     derive::set_view_generation(&mut r.parts.dr, derive::TRIG_SEEN, seen);
+    r.parts.dr.clear_owed(OWED);
     Ok(n)
 }
 
