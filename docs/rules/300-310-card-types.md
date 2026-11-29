@@ -1,0 +1,215 @@
+# CR 300 to 310 Card Types
+
+A card type is a signature bit and a row of the type table; the rules each
+type brings (timing, where it goes on resolving, intrinsic abilities,
+attachment legality, what can be attacked) compile into ordinary ability
+records and checks, so no frame branches on a card type it could read from a
+table. Mechanisms: [IR, program and filters](../hld/02-ir-program-filters.md),
+[casting and resolving](../hld/05-cast-resolve.md),
+[state-based actions](../hld/09-sba.md), [combat](../hld/10-combat.md).
+Terms: [glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+flowchart TB
+  T[("type table row<br/>per card type")] --> A["timing: sorcery speed or instant (301.1, 304.1)"]
+  T --> B["on resolve: battlefield or graveyard (301.2, 304.2)"]
+  T --> C["intrinsic abilities compiled into the face:<br/>loyalty entry 306.5b, defense entry 310.4b,<br/>Siege trigger 310.12b, basic land mana 305.6"]
+  T --> D["checks: attach legality (301.5, 301.6, 303.4),<br/>attackable (306.6, 310.5), SBAs (306.9, 310.7, 310.8)"]
+  T --> E["play as land only (300.2a, 305.9)"]
+  A & B --> CC["gx-view::cast_cand, gx-core::control::resolve"]
+  C --> P[("program ability table")]
+  D --> K["gx-core::control::sba, control::combat, target"]
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `CHARS_TYPES`, `CHARS_SUBTYPES` | by `cast_cand`, `sba_cand`, combat checks | by `derive` |
+| `ATTACH` | attach legality, SBAs | attach op, SBA moves |
+| `COUNTERS` loyalty and defense | loyalty and defense values | entry replacement, damage results |
+| `PROTECTOR` (battle) | combat checks | the protector choice as a battle enters |
+
+Cost per transition: one type-table lookup per type bit set; intrinsic
+abilities cost what any ability costs. No allocation.
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 300 | Group title | none | `definition` | none |
+| 300.1 | The card types | `gx-prog::table` card types | `table` | follows |
+| 300.2 | Several card types combine their rules | `gx-prog::table` rows applied per set bit | `table` | follows |
+| 300.2a | Land and another type: played only as a land | `gx-view::cast_cand` excludes casting when the land bit is set | `check` | follows |
+| 300.2b | Kindred follows its other type | `gx-prog::table` kindred row has no timing of its own | `table` | follows |
+| 301 | Group title | none | `definition` | none |
+| 301.1 | Artifacts: sorcery-speed cast | `gx-view::cast_cand` timing from the type table | `check` | follows: sorcery-speed cast |
+| 301.2 | Artifact spells resolve onto the battlefield | `gx-core::control::resolve` permanent spell path | `frame` | follows |
+| 301.3 | Artifact subtypes | `gx-prog::table` subtype sets | `table` | follows |
+| 301.4 | No artifact-specific characteristics | none | `definition` | definition |
+| 301.5 | Equipment attaches only to a creature | `gx-core::exec` attach op legality check | `check` | follows |
+| 301.5a | Equipped creature | `gx-compile::filter` atom attached-to | `filter` | follows |
+| 301.5b | Equipment enters unattached; equip; illegal attachments | `gx-core::control::sba` (704.5n); `gx-compile::keyword` equip row | `check` | partial: an illegal attach moves, then the SBA unattaches |
+| 301.5c | An Equipment creature cannot equip (unless reconfigure); an illegal one becomes unattached | `gx-core::exec` attach check; `gx-core::control::sba` | `check` | partial: Equipment creature not detached |
+| 301.5d | Equipment controller is separate from the creature's | `gx-core::store` `CONTROLLER` per object | `table` | unknown: not reached |
+| 301.5e | Putting an Equipment onto the battlefield attached to an illegal object | `gx-core::exec` move op enters unattached | `op` | unknown |
+| 301.5f | "Equipped creature" means whatever it is attached to | `gx-compile::filter` atom attached-to | `filter` | follows |
+| 301.6 | Fortification attaches only to a land | `gx-core::exec` attach op legality check | `check` | follows |
+| 301.7 | Vehicles and crew | `gx-compile::keyword` crew row (702.122) | `compile` | follows |
+| 301.7a | Vehicle P/T only while a creature | `gx-view::chars` P/T gated by the creature bit | `view` | follows |
+| 301.7b | A Vehicle that becomes a creature has its printed P/T | `gx-view::chars` | `view` | follows |
+| 302 | Group title | none | `definition` | none |
+| 302.1 | Creatures: sorcery-speed cast | `gx-view::cast_cand` timing | `check` | follows |
+| 302.2 | Creature spells resolve onto the battlefield | `gx-core::control::resolve` | `frame` | follows |
+| 302.3 | Creature subtypes | `gx-prog::table` | `table` | follows |
+| 302.4 | Only creatures have P/T | `gx-view::chars` | `view` | partial: as 208.3 |
+| 302.4a | Power is combat damage dealt | `gx-core::control::combat` | `frame` | follows |
+| 302.4b | Toughness is damage needed to destroy | `gx-core::control::sba` (704.5g) | `check` | follows |
+| 302.4c | P/T: printed, then continuous effects | `gx-view::chars` layer 7 | `view` | follows |
+| 302.5 | Creatures attack and block | `gx-core::control::combat` | `frame` | follows |
+| 302.6 | Summoning sickness | `gx-view::chars` summoning-sick signature bit; `gx-core::control::activate` and `control::combat` checks | `check` | follows |
+| 302.7 | Marked damage and lethal damage | `gx-core::control::sba` (704.5g) | `check` | follows |
+| 303 | Group title | none | `definition` | none |
+| 303.1 | Enchantments: sorcery-speed cast | `gx-view::cast_cand` timing | `check` | follows |
+| 303.2 | Enchantment spells resolve onto the battlefield | `gx-core::control::resolve` | `frame` | follows |
+| 303.3 | Enchantment subtypes | `gx-prog::table` | `table` | follows |
+| 303.4 | Auras attach to what their enchant ability allows | `gx-compile::keyword` enchant row (702.5) | `compile` | follows |
+| 303.4a | An Aura spell targets per its enchant ability | `gx-compile::keyword` enchant row: target slot | `compile` | follows |
+| 303.4b | Enchanted object or player | `gx-compile::filter` atom attached-to | `filter` | follows |
+| 303.4c | An illegally attached Aura goes to the graveyard | `gx-core::control::sba` (704.5m) | `check` | follows |
+| 303.4d | An Aura cannot enchant itself; an Aura creature enchants nothing | `gx-core::control::sba` (704.5m) | `check` | not-impl |
+| 303.4e | Aura controller is separate from the enchanted object's | `gx-core::store` `CONTROLLER` | `table` | unknown |
+| 303.4f | An Aura entering without being cast: its controller chooses what it enchants | `gx-core::control::choose` as the Aura enters (not a target) | `decision` | follows |
+| 303.4g | No legal object to enchant: the Aura stays where it is | `gx-core::exec` move op refuses the move | `op` | follows |
+| 303.4h | A non-Aura put onto the battlefield attached enters unattached | `gx-core::exec` move op | `op` | unknown |
+| 303.4i | An Aura put onto the battlefield attached illegally stays put | `gx-core::exec` move op | `op` | follows |
+| 303.4j | Attaching an Aura illegally: it does not move | `gx-core::exec` attach op legality check first | `check` | partial: the Aura moves, then the SBA bins it |
+| 303.4k | An Aura turned face up and attaching | `gx-core::exec` face-up op with attach check | `op` | n/a |
+| 303.4m | "Enchanted" means whatever it is attached to | `gx-compile::filter` atom attached-to | `filter` | follows |
+| 303.5 | Saga subtype | `gx-compile::layout` Saga chapters (CR 714) | `compile` | definition |
+| 303.6 | Class subtype | `gx-compile::layout` Class levels (CR 716) | `compile` | definition |
+| 303.7 | Role subtype | `gx-prog::table` | `table` | definition |
+| 303.7a | Several Roles from one controller: only the newest stays | `gx-core::control::sba` (704.5z) | `check` | follows |
+| 304 | Group title | none | `definition` | none |
+| 304.1 | Instants: cast any time with priority | `gx-view::cast_cand` timing | `check` | follows |
+| 304.2 | An instant resolves, then goes to the graveyard | `gx-core::control::resolve` | `frame` | follows |
+| 304.3 | Spell types | `gx-prog::table` | `table` | follows |
+| 304.4 | Instants cannot enter the battlefield | `gx-core::exec` move op refuses | `op` | follows |
+| 304.5 | "Any time they could cast an instant" means priority only | `gx-view::cast_cand` timing | `check` | follows |
+| 305 | Group title | none | `definition` | none |
+| 305.1 | Playing a land is a special action | `gx-core::legal` land play action (CR 116) | `decision` | follows |
+| 305.2 | One land per turn, raised by effects | `gx-core::store` seat land-play count; `gx-view::ce` allowance | `check` | follows |
+| 305.2a | Compare allowed and played land counts | `gx-core::legal` | `check` | follows |
+| 305.2b | No land play when the count is used up | `gx-core::legal` | `check` | follows |
+| 305.3 | No land play outside your own turn | `gx-core::legal` | `check` | follows |
+| 305.4 | Putting a land onto the battlefield is not playing it | `gx-core::exec` move op; no land-play count | `op` | follows |
+| 305.5 | Land subtypes | `gx-prog::table` | `table` | follows |
+| 305.6 | Basic land types give intrinsic mana abilities | `gx-view::chars` intrinsic mana ability per basic land type (template) | `view` | follows |
+| 305.7 | Setting a basic land type removes old types and their abilities | `gx-view::chars` layer 4 then layer 6 | `view` | follows |
+| 305.8 | Basic and nonbasic lands | `gx-compile::filter` atoms | `filter` | follows |
+| 305.9 | Land and another type: played only as a land | `gx-view::cast_cand` | `check` | follows |
+| 306 | Group title | none | `definition` | none |
+| 306.1 | Planeswalkers: sorcery-speed cast | `gx-view::cast_cand` timing | `check` | follows |
+| 306.2 | Planeswalker spells resolve onto the battlefield | `gx-core::control::resolve` | `frame` | follows |
+| 306.3 | Planeswalker subtypes | `gx-prog::table` | `table` | follows |
+| 306.4 | The old uniqueness rule | none: retired rule | `out-of-scope` | n/a |
+| 306.5 | Loyalty belongs to planeswalkers | `gx-view::chars` | `view` | follows |
+| 306.5a | Loyalty off the battlefield is the printed number | `gx-view::chars` from the face | `view` | follows |
+| 306.5b | Intrinsic loyalty-counter entry | `gx-compile::layout` intrinsic entry replacement on the face | `compile` | follows |
+| 306.5c | Loyalty on the battlefield is its loyalty counters | `gx-view::chars` reads `COUNTERS` | `view` | follows |
+| 306.5d | Loyalty abilities | `gx-core::control::activate` loyalty timing (CR 606) | `frame` | follows |
+| 306.6 | Planeswalkers can be attacked | `gx-core::control::combat` attackable set | `frame` | follows |
+| 306.7 | The old redirection rule | none: retired rule | `out-of-scope` | n/a |
+| 306.8 | Damage removes loyalty counters | `gx-core::exec` `DEAL_DAMAGE` results stage (120.3c) | `op` | follows |
+| 306.9 | 0 loyalty: graveyard | `gx-core::control::sba` (704.5i) | `check` | follows |
+| 307 | Group title | none | `definition` | none |
+| 307.1 | Sorceries: sorcery-speed cast | `gx-view::cast_cand` timing | `check` | follows |
+| 307.2 | A sorcery resolves, then goes to the graveyard | `gx-core::control::resolve` | `frame` | follows |
+| 307.3 | Spell types | `gx-prog::table` | `table` | follows |
+| 307.4 | Sorceries cannot enter the battlefield | `gx-core::exec` move op refuses | `op` | follows |
+| 307.5 | "Only as a sorcery" timing | `gx-view::cast_cand` and `control::activate` timing | `check` | follows |
+| 307.5a | "Any time a sorcery couldn't have been cast" checks timing only | residual op `WAS_SORCERY_TIMING` reading the cast record | `filter` | follows |
+| 308 | Group title | none | `definition` | none |
+| 308.1 | Kindred cards cast and resolve as their other type | `gx-prog::table` kindred row | `table` | follows |
+| 308.2 | Kindred subtypes are creature types | `gx-prog::table` subtype sets | `table` | follows |
+| 308.3 | Tribal was renamed kindred | `gx-front::ogram` reads Oracle types | `front` | follows |
+| 309 | Group title | none | `definition` | none |
+| 309.1 | Dungeon is a nontraditional card type | `gx-prog::table` | `table` | follows |
+| 309.2 | Dungeons start outside the game; venture brings them in | `gx-core::exec` venture op (CR 701) | `op` | follows |
+| 309.2a | Venturing with no dungeon: choose one from outside the game | `gx-core::control::choose` | `decision` | follows |
+| 309.2b | The dungeon goes to the command zone | `gx-core::zone` | `event` | follows |
+| 309.2c | Dungeons are not permanents, cannot be cast, stay in the command zone | `gx-view::cast_cand` exclusion; `gx-core::exec` move op refuses | `check` | follows |
+| 309.2d | Only venture can bring a dungeon in | `gx-core::exec` move op refuses others | `op` | n/a |
+| 309.3 | One dungeon per player in the command zone | `gx-core::exec` venture op | `op` | follows |
+| 309.4 | Rooms and the venture marker | `gx-compile::layout` room graph table; `gx-core::store` marker per seat | `table` | follows |
+| 309.4a | The marker starts on the top room | `gx-core::exec` venture op | `op` | follows |
+| 309.4b | Room names are flavour | none | `definition` | follows |
+| 309.4c | Room abilities trigger when the marker enters the room | `gx-core::trigger` on `VentureMarkerMoved` | `index` | follows |
+| 309.5 | Venture moves the marker | `gx-core::exec` venture op | `op` | follows |
+| 309.5a | Venture: move to the next room | `gx-core::exec` venture op, choice when the room branches | `op` | follows |
+| 309.5b | Venture at the bottom: start a new dungeon | `gx-core::exec` venture op | `op` | follows |
+| 309.6 | A completed dungeon is removed (a state-based action) | `gx-core::control::sba` (704.5t) | `check` | follows |
+| 309.7 | Completing a dungeon | `gx-core::event` `DungeonCompleted` | `event` | follows |
+| 310 | Group title | none | `definition` | none |
+| 310.1 | Battles: sorcery-speed cast | `gx-view::cast_cand` timing | `check` | follows |
+| 310.2 | Battle spells resolve onto the battlefield | `gx-core::control::resolve` | `frame` | follows |
+| 310.3 | Battle subtypes | `gx-prog::table` | `table` | follows |
+| 310.4 | Defense belongs to battles | `gx-view::chars` | `view` | follows |
+| 310.4a | Defense off the battlefield is the printed number | `gx-view::chars` from the face | `view` | follows |
+| 310.4b | Intrinsic defense-counter entry | `gx-compile::layout` intrinsic entry replacement on the face | `compile` | follows |
+| 310.4c | Defense on the battlefield is its defense counters | `gx-view::chars` reads `COUNTERS` | `view` | follows |
+| 310.5 | Battles can be attacked | `gx-core::control::combat` attackable set | `frame` | follows |
+| 310.6 | Damage removes defense counters | `gx-core::exec` `DEAL_DAMAGE` results stage (120.3h) | `op` | follows |
+| 310.7 | A Siege at 0 defense with no pending trigger: graveyard | `gx-core::control::sba` (704.5v) | `check` | follows |
+| 310.8 | A non-Siege battle at 0 defense: graveyard | `gx-core::control::sba` (704.5w) | `check` | follows |
+| 310.9 | Each battle has a protector | `gx-core::store` `PROTECTOR` per battle object | `table` | follows |
+| 310.9a | The protector is chosen as the battle enters | `gx-core::control::choose` as it enters | `decision` | deviates: non-Siege protector choice |
+| 310.9b | Who may attack a battle | `gx-core::control::combat` attack legality | `check` | follows |
+| 310.9c | Only the protector's creatures block its attackers | `gx-core::control::combat` block legality | `check` | follows |
+| 310.9d | "Defending player" for a battle means its protector | `gx-core::control::combat` defending-player resolution | `frame` | follows |
+| 310.9e | "The player who protects" means the protector | `gx-compile::filter` atom protector | `filter` | follows |
+| 310.9f | One protector at a time | `gx-core::store` single field | `table` | follows |
+| 310.9g | The protector survives losing the battle type or becoming a copy | `gx-core::store` field kept across layer changes | `table` | follows |
+| 310.10 | A battle cannot be attached | `gx-core::exec` attach check; `gx-core::control::sba` attachment checks | `check` | not-impl |
+| 310.11 | No legal protector: the controller chooses again | `gx-core::control::sba` (704.5x, 704.5y) with a choice | `check` | partial: re-choice |
+| 310.12 | Siege subtype | `gx-prog::table` | `table` | definition |
+| 310.12a | A Siege's protector is an opponent | `gx-core::control::choose` filtered to opponents | `decision` | follows |
+| 310.12b | Siege intrinsic defeat trigger | `gx-compile::layout` intrinsic triggered ability on Siege faces | `compile` | follows |
+
+## How the reference engines do it
+
+```mermaid
+xychart-beta
+  title "CR 300 to 310: gorge follows per group"
+  x-axis ["300", "301", "302", "303", "304", "305", "306", "307", "308", "309", "310"]
+  y-axis "rule ids" 0 --> 25
+  bar [4, 10, 9, 12, 5, 11, 11, 6, 3, 15, 20]
+  line [5, 16, 11, 21, 6, 12, 14, 7, 4, 17, 25]
+```
+
+Bars: ids gorge follows; line: ids in the group.
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`attach.go#Engine.attachmentSBAs`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/attach.go), [`aura_entry.go#auraEntryGate`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/aura_entry.go), [`replacement_etb.go#Engine.rechooseDepartedBattleProtector`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/replacement_etb.go) | follows 106 of 138, partial 5, deviates 1, not-impl 2 | 301.5b, 303.4j: an illegal attach moves first and the SBA cleans up, where the CR says it does not move. 310.9a deviates on the non-Siege protector choice. 303.4d and 310.10 not implemented. |
+| Forge | [`CardFactoryUtil`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/card/CardFactoryUtil.java) | not established | Cites 301, 303, 304, 305 and 307 a handful of times; behaviour not read for this doc. |
+| XMage | [`SubType.canGain`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/constants/SubType.java#L727) | not established for these groups | Only 303 and 305 are cited (two ids each); attachment rules not read. |
+| phase.rs | [`layers.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/layers.rs#L317) | not established | Cites 310 for 19 ids and 309 for 10; behaviour not read for this doc. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Move an Aura onto a creature it cannot enchant: it stays where it was | 303.4j |
+| An Aura put onto the battlefield from the graveyard: its controller chooses what it enchants; hexproof does not stop it | 303.4f |
+| An Equipment that becomes a creature falls off | 301.5c |
+| An artifact land in hand cannot be cast | 300.2a, 305.9 |
+| A planeswalker enters with its printed loyalty; a copy of it enters with the copied number | 306.5b |
+| A Siege at 0 defense with its own trigger pending stays until the trigger leaves the stack | 310.7 |
+| A battle's protector leaves the game: its controller picks a new one | 310.11 |
+| Venture from the bottom room: the dungeon is completed and a new one starts | 309.5b, 309.6 |
+
+## Glossary additions
+
+- **type table**: the program's table with one row per card type: timing, resolve destination, intrinsic abilities, checks.
+- **intrinsic ability**: an ability the CR gives a card type or subtype (306.5b, 310.4b, 310.12b, 305.6), compiled into every face of that type.

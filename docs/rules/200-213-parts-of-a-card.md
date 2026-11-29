@@ -1,0 +1,188 @@
+# CR 200 to 213 Parts of a Card
+
+The parts of a card that are characteristics (name, mana cost, colour
+indicator, type line, rules text, power and toughness, loyalty, defense) are
+fields of a face in the program's face table; `gx-view::chars` starts from
+them and applies CR 613. Every other part (illustration, expansion symbol,
+flavour and reminder text, collector information) never reaches the program:
+`gx-front::ogram` drops it, or it is out of scope. Mechanisms:
+[IR, program and filters](../hld/02-ir-program-filters.md),
+[continuous effects and layers](../hld/06-layers.md),
+[copies and faces](../hld/11-copy-faces.md). Terms: [glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+flowchart LR
+  subgraph printed["Printed card (CR 200.1)"]
+    N[name] --- MC[mana cost] --- CI[colour indicator] --- TL[type line]
+    TX[text box] --- PT["P/T, loyalty, defense"] --- X["illustration, expansion symbol,<br/>collector info, flavour"]
+  end
+  N --> NT[("name table: u32 id<br/>aliases for 201.3")]
+  MC --> F[("face: mana cost, mana value,<br/>colours")]
+  CI --> F
+  TL --> F2[("face: types, supertypes,<br/>subtype span")]
+  TX --> OG["gx-front::ogram:<br/>abilities; reminder text,<br/>ability and flavour words dropped"]
+  PT --> F3[("face: P/T with star flags,<br/>loyalty, defense")]
+  X --> OUT["not in the program"]
+  NT & F & F2 & F3 & OG --> CH["gx-view::chars<br/>CR 613 from the face"]
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `CHARS_NAME`, `CHARS_COST`, `CHARS_COLORS`, `CHARS_TYPES`, `CHARS_SUBTYPES`, `CHARS_PT` | by filters and residual ops | by `derive` only (from the face and `ce`) |
+
+Cost per transition: none for printed parts; they are program constants. Mana
+value is computed by `chars` when the object's face, zone or X changes.
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 200 | Group title | none | `definition` | none |
+| 200.1 | The parts of a card | `gx-prog::card` face fields | `definition` | n/a |
+| 200.2 | Some parts are characteristics | `gx-view::chars` | `view` | follows: characteristics derived per CR 613 |
+| 200.3 | Tokens and copies have only the characteristic parts | `gx-view::chars` copiable values | `view` | follows |
+| 201 | Group title | none | `definition` | none |
+| 201.1 | Where the name is printed | none: presentation | `out-of-scope` | n/a |
+| 201.2 | A name is its English Oracle name | `gx-prog::table` name table from the Oracle snapshot | `table` | follows: English Oracle names |
+| 201.2a | Same name: at least one name in common | residual op `NAME_SHARES` over each object's name set (split halves, faces) | `filter` | follows |
+| 201.2b | Different names: each has a name the others lack; no name counts as no name | residual op `NAMES_DISTINCT` | `filter` | partial: face-down counted by printed name |
+| 201.2c | One object has a different name from a group | residual op `NAME_DIFFERS` | `filter` | partial: same root as 201.2a |
+| 201.3 | Interchangeable names | `gx-prog::table` name alias classes | `table` | not-impl |
+| 201.3a | Interchangeable names are the same name for every rule | `gx-prog::table` names compare by alias class id | `table` | not-impl |
+| 201.3b | Interchangeable names are the same for deck construction | `gx-core::control::game` deck check by alias class | `check` | follows: decklist alias lookup |
+| 201.3c | The interchangeable names indicator | none: presentation | `out-of-scope` | n/a |
+| 201.4 | Choosing a card name: an Oracle card name | `gx-core::control::choose` over the name table | `decision` | follows: universe = registry cards, no tokens |
+| 201.4a | Choosing a name with stated characteristics | `gx-core::control::choose` filtered by face characteristics in the name table | `decision` | follows |
+| 201.4b | Split cards: one half's name | `gx-prog::table` one name entry per half | `table` | follows |
+| 201.4c | Flip cards: the alternative name may be chosen | `gx-prog::table` name entry per face | `table` | follows |
+| 201.4d | Back faces of double-faced cards may be named | `gx-prog::table` name entry per face | `table` | follows |
+| 201.4e | The melded back face may be named | `gx-prog::table` name entry for the melded card | `table` | follows |
+| 201.4f | Adventurer alternative names may be named | `gx-prog::table` name entry per face | `table` | follows |
+| 201.4g | Choosing an interchangeable name names its whole class | `gx-core::control::choose` returns the alias class id | `decision` | not-impl |
+| 201.5 | Self-reference by name means this object | `gx-front::ogram` binds the name to the IR self reference | `front` | follows: self-reference by name = this object |
+| 201.5a | A granted ability naming its granter's source names that source | `gx-front::ogram` binds to the granting source; `gx-compile::keyword` template parameter | `front` | unknown: not settled |
+| 201.5b | An ability gained by another object: the name means the new object | `gx-compile::routine` self reference is the ability's holder at run time | `compile` | unknown: not settled |
+| 201.5c | A shortened name is the full name | `gx-front::ogram` binding | `front` | unknown: not settled |
+| 201.6 | A secondary title bar has no game effect | none: presentation | `out-of-scope` | follows: flavour name has no game effect |
+| 202 | Group title | none | `definition` | none |
+| 202.1 | Where the mana cost is printed | `gx-prog::card` face mana cost | `definition` | n/a |
+| 202.1a | The mana cost is what is spent to cast it | `gx-core::cost` (CR 601.2f) | `op` | follows |
+| 202.1b | Objects with no mana cost | `gx-prog::card` face mana cost none (distinct from {0}) | `table` | follows: no mana cost |
+| 202.2 | Colour comes from the mana cost's symbols | `gx-compile::layout` face colours from the cost | `compile` | follows |
+| 202.2a | The five colours and their symbols | `gx-prog::table` colours | `table` | follows |
+| 202.2b | No coloured symbol: colourless | `gx-compile::layout` | `compile` | follows |
+| 202.2c | Several colours: multicoloured | `gx-view::chars` multicoloured signature bit | `view` | follows |
+| 202.2d | Hybrid and Phyrexian symbols give all their colours | `gx-compile::layout` | `compile` | follows |
+| 202.2e | Colour indicator | `gx-compile::layout` face colours include the indicator | `compile` | follows |
+| 202.2f | Effects change colour | `gx-view::ce` layer 5 | `view` | follows |
+| 202.3 | Mana value | `gx-view::chars` mana value | `view` | partial: subrule gaps |
+| 202.3a | No mana cost: 0, except DFC back faces and melded permanents | `gx-view::chars` | `view` | follows |
+| 202.3b | A transforming back face uses its front face's cost | `gx-view::chars` reads the front face of the `CardDef` | `view` | follows |
+| 202.3c | A melded permanent: the sum of its two front faces | `gx-view::chars` reads both pieces' `CardDef` | `view` | follows |
+| 202.3d | A split card off the stack or fused: combined costs | `gx-view::chars` per layout and zone | `view` | follows |
+| 202.3e | X is 0 off the stack, the announced value on it | `gx-view::chars` reads the stack object's X | `view` | follows |
+| 202.3f | Hybrid: the largest component | `gx-compile::layout` precomputed face mana value | `compile` | follows |
+| 202.3g | Phyrexian symbols count 1 | `gx-compile::layout` precomputed face mana value | `compile` | follows |
+| 202.4 | Additional costs are not part of the mana cost | `gx-core::cost` keeps them apart from `CHARS_COST` | `op` | follows |
+| 203 | Group title | none | `definition` | none |
+| 203.1 | The illustration has no game effect | none: not in the program | `out-of-scope` | n/a |
+| 204 | Group title | none | `definition` | none |
+| 204.1 | What the colour indicator looks like | none: presentation | `out-of-scope` | n/a |
+| 204.2 | The colour indicator gives its colours | `gx-compile::layout` face colours | `compile` | follows |
+| 205 | Group title | none | `definition` | none |
+| 205.1 | The type line holds card types, subtypes and supertypes | `gx-prog::card` face type fields | `definition` | n/a |
+| 205.1a | Setting a card type replaces the old; correlated subtypes go with a removed type | `gx-view::chars` layer 4, subtype correlation table | `view` | partial: a removed type takes its correlated subtypes |
+| 205.1b | "Retains" a prior type | `gx-view::ce` layer 4 record flag | `view` | follows |
+| 205.2 | Card types heading | none | `definition` | definition |
+| 205.2a | The card type list | `gx-prog::table` card types; signature bits 0 to 15 | `table` | follows |
+| 205.2b | Several card types satisfy each | `gx-compile::filter` type atoms test single bits | `filter` | follows |
+| 205.2c | Tokens and copies have card types | `gx-view::chars` | `view` | follows |
+| 205.3 | Subtypes heading | none | `definition` | definition |
+| 205.3a | A card can have subtypes | `gx-prog::card` face subtype span | `table` | follows |
+| 205.3b | Each word after the dash is a subtype (except creature and plane) | `gx-front::ogram` type line reader | `front` | follows |
+| 205.3c | Subtypes correlate to their card types | `gx-prog::table` subtype to subtype-set table | `table` | follows |
+| 205.3d | An object cannot gain a subtype that does not match its types | `gx-view::chars` drops uncorrelated subtypes after layer 4 | `view` | not-impl |
+| 205.3e | Choosing a subtype: one existing subtype of the right kind | `gx-core::control::choose` over the subtype table | `decision` | partial: "Time Lord" handling |
+| 205.3f | Obsolete and retroactive subtypes: use Oracle | `gx-front::ogram` reads Oracle type lines only | `front` | follows |
+| 205.3g-205.3r | The subtype lists per card type (artifact, enchantment, land, planeswalker, spell, creature, planar, dungeon, battle; none for the rest) | `gx-prog::table` subtype table, one set per card type | `table` | follows for 205.3g to 205.3k; partial for 205.3m; n/a for 205.3n to 205.3r |
+| 205.4 | Supertypes heading | none | `definition` | definition |
+| 205.4a | The supertype list | `gx-prog::table` supertypes; signature bits 16 to 23 | `table` | follows |
+| 205.4b | Supertypes are independent of card type | `gx-view::chars` layer 4 changes them separately | `view` | follows |
+| 205.4c | Basic land | `gx-compile::filter` atom basic and land | `filter` | follows |
+| 205.4d | Legendary permanents and the legend rule | `gx-core::control::sba` (704.5j) | `check` | follows |
+| 205.4e | Legendary instants and sorceries need a legendary creature or planeswalker | `gx-view::cast_cand` casting restriction check | `check` | follows |
+| 205.4f | World permanents and the world rule | `gx-core::control::sba` (704.5k) | `check` | follows |
+| 205.4g | Snow permanents | `gx-compile::filter` supertype atom | `filter` | follows |
+| 205.4h | Ongoing schemes are exempt from the scheme SBA | `gx-core::control::sba` (704.6e) | `check` | n/a |
+| 206 | Group title | none | `definition` | none |
+| 206.1-206.2 | Expansion symbol and rarity colour | none: presentation | `out-of-scope` | n/a |
+| 206.3 | Old set-symbol checks were errata'd to name lists | `gx-front::ogram` reads the Oracle name lists | `front` | n/a |
+| 206.3a-206.3c | The three name lists (Arabian Nights, Antiquities, Homelands) | `gx-prog::table` name sets referenced by the cards' filters | `table` | n/a |
+| 206.4-206.5 | Any printing may be played; the set archive | none: deck legality outside the engine | `out-of-scope` | n/a |
+| 207 | Group title | none | `definition` | none |
+| 207.1 | The text box holds rules text | `gx-front::ogram` | `front` | n/a |
+| 207.2 | Italic text has no game function | `gx-front::ogram` drops it | `front` | n/a |
+| 207.2a | Reminder text | `gx-front::ogram` drops it (oracle-grammar keeps it for printing only) | `front` | n/a |
+| 207.2b | Flavour text | none: not in Oracle text | `out-of-scope` | n/a |
+| 207.2c | Ability words have no rules meaning | `gx-front::ogram` drops the word; the IR keeps no label | `front` | n/a |
+| 207.2d | Flavour words | `gx-front::ogram` drops the word | `front` | n/a |
+| 207.3 | Decorative icons | none: presentation | `out-of-scope` | n/a |
+| 207.4 | The chaos symbol marks a chaos ability | `gx-front::ogram` reads it as the chaos trigger event (CR 311.7) | `front` | n/a |
+| 207.5 | Circling symbols (Cryptic Spires) | `gx-core::control::game` pregame colour choice stored on the card | `decision` | unknown: Cryptic Spires circle |
+| 208 | Group title | none | `definition` | none |
+| 208.1 | Power and toughness numbers | `gx-prog::card` face P/T | `table` | follows |
+| 208.2 | A star in P/T | `gx-prog::card` star flags | `table` | follows: star P/T via CDA |
+| 208.2a | A CDA sets the star | `gx-view::chars` layer 7a | `view` | follows |
+| 208.2b | A replacement sets P/T as it enters | `gx-core::replace` entering replacement | `index` | follows |
+| 208.3 | Noncreatures have no P/T | `gx-view::chars` P/T only when creature | `view` | partial: printed-P/T noncreatures (Vehicles) |
+| 208.3a | P/T effects on a noncreature apply once it becomes a creature | `gx-view::ce` record kept; `chars` applies it when the creature bit is set | `view` | unknown |
+| 208.4 | Base power and toughness | `gx-view::chars` base P/T after layer 7b | `view` | follows |
+| 208.4a | Setting base P/T | `gx-view::ce` layer 7b | `view` | follows |
+| 208.4b | Checking base P/T | residual op `BASE_PT` | `filter` | follows |
+| 208.5 | No value means 0 | `gx-view::chars` default | `view` | follows |
+| 209 | Group title | none | `definition` | none |
+| 209.1 | Printed loyalty | `gx-prog::card` face loyalty | `table` | follows |
+| 209.2 | Loyalty abilities | `gx-core::control::activate` loyalty timing | `frame` | follows |
+| 210 | Group title | none | `definition` | none |
+| 210.1 | Printed defense | `gx-prog::card` face defense | `table` | follows |
+| 211 | Group title | none | `definition` | none |
+| 211.1 | Vanguard hand modifier | `gx-prog::card` face hand modifier; `gx-core::control::game` | `table` | n/a |
+| 212 | Group title | none | `definition` | none |
+| 212.1 | Vanguard life modifier | `gx-prog::card` face life modifier; `gx-core::control::game` | `table` | n/a |
+| 213 | Group title | none | `definition` | none |
+| 213.1-213.1g | Collector number, rarity, promotion, version, set and language codes, artist, legal text | none: not in the program | `out-of-scope` | n/a |
+
+## How the reference engines do it
+
+```mermaid
+xychart-beta
+  title "CR 200 to 213: gorge statuses (134 ids)"
+  x-axis ["follows", "partial", "not-impl", "unknown", "n/a or no row"]
+  y-axis "rule ids" 0 --> 134
+  bar [63, 7, 4, 5, 55]
+```
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`face.go#cmcFromManaCost`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/cards/face.go), [`types.go#applyTypeEffect`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/chars/types.go), [`universe.go#Universe.Names`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/cards/universe.go) | follows 63, partial 7, not-impl 4 | Interchangeable names (201.3, 201.3a, 201.4g) and 205.3d not implemented; 201.5a to c unsettled; mana value per layout follows. |
+| Forge | [`Card.java:5884`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/card/Card.java#L5884) | not established | Mana value is one `getCMC` per card; per-layout rules live in the card type classes outside `forge-game` and were not read. |
+| XMage | [`SubType.canGain`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/constants/SubType.java#L727), [`MageObject` subtype add](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/MageObject.java#L440) | 205.3d correct; others not established | A subtype is added only when its subtype set matches one of the object's current card types (creature types also for kindred). |
+| phase.rs | [`layers.rs` subtype correlation](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/layers.rs#L317), [`search.rs` split mana value](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/database/search.rs#L137) | 205.1a and 205.3d correct; 202.3d not established | Removing a card type keeps a subtype only if it still correlates to a remaining type, shared by the layer and token-copy paths. Subtypes are strings; any unknown subtype is treated as a creature type. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| A split card in hand has the mana value of both halves; cast one half and it has that half's | 202.3d |
+| A transformed back face has its front face's mana value; a copy of it has 0 | 202.3b |
+| An artifact creature stops being a creature: its creature types go, its artifact types stay | 205.1a, 205.3d |
+| Name a split card's half for a "name a card" effect; the other half is not named | 201.4b |
+| Two objects, one with two names (a split card) and one with one of them: same name | 201.2a |
+| A Vehicle with printed P/T that is not a creature has no power for "power 3 or greater" | 208.3 |
+
+## Glossary additions
+
+- **name table**: see [IR, program and filters](../hld/02-ir-program-filters.md#glossary-additions).
+- **alias class**: the group of interchangeable names (CR 201.3) that compare equal.

@@ -1,0 +1,112 @@
+# CR 311 to 315 Nontraditional Card Types
+
+Planes, phenomena, vanguards, schemes and conspiracies are command-zone
+objects with ordinary card definitions: their abilities compile with a zone
+mask of the command zone (CR 113.6p), and the variant procedures that move
+them (planeswalking, setting a scheme in motion, the conspiracy start of game)
+live in `gx-core::control::game`. Nothing in the core rules branches on these
+types beyond the type table. Mechanisms:
+[IR, program and filters](../hld/02-ir-program-filters.md),
+[turn, priority and the control stack](../hld/04-control-stack.md),
+[multiplayer and Commander](../hld/13-multiplayer.md). Terms: [glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+stateDiagram-v2
+  [*] --> OutsideOrDeck: game start (planar or scheme deck, vanguard, conspiracies)
+  OutsideOrDeck --> FaceUpCommand: planeswalk, set in motion, start of game
+  FaceUpCommand --> FaceUpCommand: static and triggered abilities function (zone mask command)
+  FaceUpCommand --> FaceDown: planeswalk away, scheme abandoned, phenomenon resolves
+  FaceDown --> OutsideOrDeck: new object (311.6, 312.6), bottom of its deck
+  FaceUpCommand --> [*]: vanguard and conspiracy stay all game
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `ZONE`, `STATUS` face-down of command-zone objects | zone masks, the planar controller rule | variant ops (planeswalk, set in motion) |
+| header planar controller seat | controller of face-up planes and phenomena | turn start (the active player) and leaving players |
+
+Cost per transition: none unless a variant is on; then one command-zone scan
+per turn start. No allocation: planar and scheme decks are ordinary zones.
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 311 | Group title | none | `definition` | none |
+| 311.1 | Plane is a Planechase card type | `gx-prog::table` card type | `table` | partial: engine-only planar decks |
+| 311.2 | Planes stay in the command zone; not permanents; cannot be cast | `gx-view::cast_cand` exclusion; `gx-core::exec` move op refuses | `check` | partial: engine-only planar decks |
+| 311.3 | Plane subtypes are multi-word, one subtype | `gx-front::ogram` type line reader; `gx-prog::table` planar types | `front` | partial: engine-only planar decks |
+| 311.4 | Plane abilities function while face up in the command zone | `gx-compile::layout` zone mask command and face up | `compile` | partial: engine-only planar decks |
+| 311.5 | The planar controller controls face-up planes | `gx-core::control::game` planar controller seat | `frame` | partial: no planar-controller concept |
+| 311.6 | A plane turned face down is a new object | `gx-core::zone` incarnation bump | `event` | partial: engine-only planar decks |
+| 311.7 | Chaos abilities trigger when chaos ensues | `gx-core::trigger` on `ChaosEnsues` | `index` | partial: engine-only planar decks |
+| 312 | Group title | none | `definition` | none |
+| 312.1 | Phenomenon is a Planechase card type | `gx-prog::table` card type | `table` | not-impl |
+| 312.2 | Phenomena stay in the command zone; not permanents | `gx-view::cast_cand` exclusion | `check` | not-impl |
+| 312.3 | No subtypes | `gx-prog::table` | `table` | not-impl |
+| 312.4 | The planar controller controls face-up phenomena | `gx-core::control::game` planar controller seat | `frame` | not-impl |
+| 312.5 | "When you encounter" triggers | `gx-core::trigger` on `PhenomenonEncountered` | `index` | not-impl |
+| 312.6 | A phenomenon turned face down is a new object | `gx-core::zone` incarnation bump | `event` | not-impl |
+| 312.7 | A face-up phenomenon with no pending trigger: planeswalk away (a state-based action) | `gx-core::control::sba` (704.6f) | `check` | not-impl |
+| 313 | Group title | none | `definition` | none |
+| 313.1 | Vanguard is a Vanguard-variant card type | `gx-prog::table` card type | `table` | n/a |
+| 313.2 | Vanguards stay in the command zone; not permanents | `gx-view::cast_cand` exclusion; `gx-core::exec` move op refuses | `check` | n/a |
+| 313.3 | No subtypes | `gx-prog::table` | `table` | n/a |
+| 313.4 | Vanguard abilities function in the command zone | `gx-compile::layout` zone mask command | `compile` | n/a |
+| 313.5 | Owner and controller of a vanguard | `gx-core::control::game` sets `OWNER`, `CONTROLLER` at start | `frame` | n/a |
+| 313.6 | Hand modifier changes starting and maximum hand size | `gx-core::control::game` start of game; cleanup hand size | `frame` | n/a |
+| 313.7 | Life modifier changes starting life | `gx-core::control::game` start of game | `frame` | n/a |
+| 314 | Group title | none | `definition` | none |
+| 314.1 | Scheme is an Archenemy card type | `gx-prog::table` card type | `table` | n/a |
+| 314.2 | Schemes stay in the command zone; not permanents | `gx-view::cast_cand` exclusion | `check` | n/a |
+| 314.3 | No subtypes | `gx-prog::table` | `table` | n/a |
+| 314.4 | Scheme abilities function while face up in the command zone | `gx-compile::layout` zone mask command and face up | `compile` | n/a |
+| 314.5 | Owner and controller of a scheme | `gx-core::control::game` | `frame` | n/a |
+| 314.6 | A face-up non-ongoing scheme with nothing pending goes to the bottom (a state-based action) | `gx-core::control::sba` (704.6e) | `check` | n/a |
+| 314.7 | "This scheme" means the command-zone source | `gx-front::ogram` self reference | `front` | n/a |
+| 315 | Group title | none | `definition` | none |
+| 315.1 | Conspiracies are for limited play only | none: deck and draft rules outside the engine | `out-of-scope` | n/a |
+| 315.2 | Put conspiracies into the command zone at the start of the game | `gx-core::control::game` start-of-game choice | `decision` | n/a |
+| 315.3 | Conspiracies stay in the command zone; not permanents | `gx-view::cast_cand` exclusion; `gx-core::exec` move op refuses | `check` | n/a |
+| 315.4 | No subtypes | `gx-prog::table` | `table` | n/a |
+| 315.5 | Conspiracy abilities function while face up in the command zone | `gx-compile::layout` zone mask command and face up | `compile` | n/a |
+| 315.5a | Abilities may change the start-of-game procedure | `gx-core::control::game` start hooks | `frame` | n/a |
+| 315.5b | Face-down conspiracies have no characteristics | `gx-view::chars` face-down rule | `view` | n/a |
+| 315.6 | Owner and controller of a conspiracy | `gx-core::control::game` | `frame` | n/a |
+| 315.7 | Looking at your own face-down conspiracies | `gx-view::seat_view` | `view` | n/a |
+
+## How the reference engines do it
+
+```mermaid
+xychart-beta
+  title "CR 311 to 315: gorge statuses per group"
+  x-axis ["311 planes", "312 phenomena", "313 vanguards", "314 schemes", "315 conspiracies"]
+  y-axis "rule ids" 0 --> 10
+  bar [7, 7, 7, 7, 9]
+```
+
+Every row gorge has here is partial (311), not-impl (312) or n/a (313 to 315);
+the bars count those rows, none of which follows.
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`planechase.go#effPlaneswalk`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/effects/planechase.go), [`genesis.go#Engine.genesisDeal`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/genesis.go) | partial for 311; absent for 312 to 315 | Planar decks exist as an engine-only setting with no planar controller; phenomena not implemented; vanguard, scheme and conspiracy rows are n/a. |
+| Forge | none cited at the pin for these groups except 311 (1 id) | not established | Forge ships Planechase and Archenemy; behaviour not read for this doc. |
+| XMage | none cited | not established | Not read. |
+| phase.rs | cites 311 (3 ids), 312 (4), 314 (4), 315 (2) | not established | Behaviour not read for this doc. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Planeswalk: the old plane is a new object at the bottom; the new plane's static works at once | 311.4, 311.6 |
+| The active player leaves a Planechase game: the planar controller passes on | 311.5 |
+| Vanguard with +1 hand and -3 life: starting hand and life change, maximum hand size changes | 313.6, 313.7 |
+| A non-ongoing scheme with no trigger pending leaves face up only until the SBA check | 314.6 |
+| A face-down conspiracy is hidden from other seats and visible to its controller | 315.5b, 315.7 |
+
+## Glossary additions
+
+- **planar controller**: the seat that controls face-up planes and phenomena (CR 311.5), held in the store header.

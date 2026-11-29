@@ -1,0 +1,96 @@
+# CR 115 Targets
+
+A target is a slot in an ability record's target table: a filter, a count
+range and a uniqueness group, compiled from the IR's "target" phrases. The
+`Cast` and `Activate` frames fill the slots (CR 601.2c), `gx-core::target`
+tests legality with the slot's filter, and `Resolve` re-tests at CR 608.2b
+through the stored ObjRefs, so a target that changed zones fails because its
+incarnation moved. Mechanisms:
+[IR, program and filters](../hld/02-ir-program-filters.md),
+[casting and resolving](../hld/05-cast-resolve.md). Terms: [glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+flowchart TB
+  IR["IR: target phrase<br/>(filter, count, any target, another)"] --> TS["target slot:<br/>filter id, min, max, group, flags"]
+  TS --> CH["Cast / Activate frame:<br/>Choose decision per slot"]
+  CH --> L{"gx-core::target legal?<br/>filter test + hexproof, shroud, protection checks<br/>+ not itself (115.5) + unique in its word (115.3)"}
+  L -- yes --> ST["store: targets of the stack object<br/>as ObjRef or seat"]
+  ST --> RS["Resolve: TARGET i re-tests (608.2b);<br/>a stale ObjRef is illegal"]
+  ST --> RT["change or choose new targets (115.7):<br/>Choose frame over final sets"]
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| the slot filter's `self_reads` (types, zone, controller, abilities) | at choice and at resolution | no |
+| `TARGETS` of the stack object | by "spell that targets" filters (115.9) | at choice, at 115.7 changes |
+
+Cost per transition: one filter test per candidate at choice time, one per
+chosen target at resolution. The target list is a fixed array in the stack
+object's record (up to 16 ObjRefs; more is a counted capacity limit).
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 115 | Group title | none | `definition` | none |
+| 115.1 | Some spells and abilities need targets, chosen as they are put on the stack | `gx-compile::routine` target slots; `gx-core::control::cast` | `frame` | partial: depth-2 and deeper chain targets are asked at resolution |
+| 115.1a | Targeted instants and sorceries | `gx-front::ogram` target phrase to `gx-ir::filter` target | `front` | follows |
+| 115.1b | Auras target through enchant | `gx-compile::keyword` enchant row: a target slot on the Aura spell | `compile` | follows |
+| 115.1c | Targeted activated abilities | `gx-compile::routine` target slots on the ability | `compile` | follows |
+| 115.1d | Targeted triggered abilities | `gx-core::control::trigger` chooses targets as it puts the trigger on the stack | `frame` | follows |
+| 115.1e | Keywords that are targeted abilities or targeted casts | `gx-compile::keyword` contract rows (equip, modular, mutate) | `compile` | follows |
+| 115.2 | Only permanents are legal targets unless stated | `gx-compile::filter` default zone atom = battlefield | `filter` | follows |
+| 115.3 | No repeated target for one instance of the word; several words may share | `gx-core::target` uniqueness group per slot | `check` | follows: no duplicate per "target" word |
+| 115.4 | "Any target" and similar | `gx-ir::filter` any-target union (creature, player, planeswalker, battle) | `front` | follows |
+| 115.5 | A spell or ability is not its own target | `gx-core::target` self check | `check` | follows |
+| 115.6 | Zero targets allowed still means the spell targets | `gx-compile::routine` slot min 0; the targets-required flag stays | `compile` | follows |
+| 115.7 | Changing targets or choosing new targets | `gx-core::control::choose` retarget decision | `decision` | partial: "a single target" counts the whole chain; a redirect changes the root |
+| 115.7a | "Change the targets": each only to another legal target | `gx-core::control::choose` with `gx-core::target` | `decision` | partial: as 115.7 |
+| 115.7b | "Change a target": one of them | `gx-core::control::choose` | `decision` | partial: as 115.7 |
+| 115.7c | "Change any targets": any number of them | `gx-core::control::choose` | `decision` | partial: as 115.7 |
+| 115.7d | "Choose new targets": may keep any, then legality as a whole | `gx-core::control::choose` | `decision` | partial: as 115.7 |
+| 115.7e | Only the final set of targets is checked | `gx-core::target` legality over the final set | `check` | partial: as 115.7 |
+| 115.7f | Divided or distributed effects keep their division when retargeted | `gx-core::control::choose` keeps the division array | `decision` | partial: as 115.7 |
+| 115.8 | Modal spells: each mode's targets; retargeting keeps the mode | `gx-core::control::choose` over the chosen modes' slots | `decision` | unknown: not reached |
+| 115.9 | Objects that check what another spell targets | `gx-compile::filter` residual atoms over `TARGETS` | `filter` | unknown: not reached |
+| 115.9a | "With N targets" counts every choice | residual atom `TARGET_COUNT` | `filter` | unknown: not reached |
+| 115.9b | "That targets X" checks the targets' current state | residual atom `TARGETS_ANY` with a filter on resolved ObjRefs | `filter` | unknown: not reached |
+| 115.9c | "That targets only X" checks distinct targets | residual atom `TARGETS_ONLY` | `filter` | unknown: not reached |
+| 115.10 | Affecting without targeting; untargeted choices happen at resolution | `gx-core::control::resolve` choices inside the routine | `frame` | follows: affect without targeting |
+| 115.10a | Being affected is not being targeted | `gx-ir::effect` keeps targeted and untargeted references as different nodes | `front` | follows |
+| 115.10b | "You" is not a target | `gx-ir::value` controller reference | `front` | follows |
+
+## How the reference engines do it
+
+```mermaid
+xychart-beta
+  title "CR 115: gorge coverage statuses (27 ids)"
+  x-axis ["follows", "partial", "unknown", "no row"]
+  y-axis "rule ids" 0 --> 27
+  bar [13, 8, 5, 1]
+```
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`target_legal.go#Engine.stackKindAdmits`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/target_legal.go), [`choose_control.go#effChangeTargets`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/effects/choose_control.go) | follows 13, partial 8, unknown 5 | 115.1 partial: targets of sub-abilities two or more deep are asked at resolution, not at casting. 115.7 to 115.7f partial: "a single target" counts the whole chain. 115.8 and 115.9 not reached. |
+| Forge | [`SpellAbility.isTargeting`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/spellability/SpellAbility.java#L2125), [`SpellAbility` unique targets](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/spellability/SpellAbility.java#L1413) | 115.9b partial; 115.3 partial; others not established | "Targets X" walks the whole sub-ability chain, so all targets of a spell count, as 115.9b needs. Uniqueness across words is a script flag (`TargetUnique`), so 115.3 holds only where a script sets it. |
+| XMage | [`TargetImpl.addTarget`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/target/TargetImpl.java#L353), [`TargetImpl.isLegal`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/target/TargetImpl.java#L541) | 115.3 correct; resolution recheck correct | Each `Target` keeps a map keyed by id, so one word cannot pick the same object twice; separate `Target` objects may. At resolution a target that phased out or whose zone-change counter moved is illegal, the same idea as our incarnation check. |
+| phase.rs | [`retarget_completion.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/retarget_completion.rs#L1), [`targeting.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/targeting.rs#L21) | 115.7d and 115.7e correct by design; others not established | "Choose new targets" searches for a legal final target vector and checks distinctness within a run, which is 115.7e's "only the final set". The search itself was not stress-read. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| "Two target creatures" with one creature: cannot choose it twice | 115.3 |
+| "Target creature, then target creature" may pick the same creature for both | 115.3 |
+| A spell that copies itself cannot target itself; its copy can target the original | 115.5 |
+| Choose new targets for a spell with two targets; swap them where only the final pair is legal | 115.7d, 115.7e |
+| Divided damage keeps its division after "change the target" | 115.7f |
+| "Whenever a spell targets only one creature": a spell targeting one creature twice through two words triggers | 115.9c |
+| A target that left and returned is illegal at resolution | 115.1, 608.2b |
+
+## Glossary additions
+
+- **target slot**: one target requirement of an ability record: filter, count range, uniqueness group.
