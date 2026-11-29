@@ -71,7 +71,7 @@ def doc_id(rel):
 
 
 def ordered_docs():
-    first = ["README.md", "glossary.md"]
+    first = ["README.md", "open-questions.md", "glossary.md"]
     hld = sorted(os.path.relpath(p, DOCS) for p in glob.glob(os.path.join(DOCS, "hld/*.md")))
     rules = sorted(os.path.relpath(p, DOCS) for p in glob.glob(os.path.join(DOCS, "rules/*.md")))
     return [d for d in first if os.path.exists(os.path.join(DOCS, d))], hld, rules
