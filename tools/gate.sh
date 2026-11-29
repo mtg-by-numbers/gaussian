@@ -83,6 +83,7 @@ step static-tools tools/static/tools.sh gate
 step shell tools/static/check.sh shell
 # py_compile and undefined names are hard; unused imports are a ratchet.
 step python python3 tools/static/pycheck.py
+step workflows python3 tools/static/workflows.py
 step no-alloc tools/static/no_alloc.sh
 step deny tools/static/check.sh deny
 step bazel-test .bin/bazelisk test //...
