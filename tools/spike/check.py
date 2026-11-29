@@ -61,8 +61,8 @@ def rule_maps(path):
 
 
 def main():
-    only = sys.argv[1:]
-    fails = []
+    only = [a for a in sys.argv[1:] if not a.startswith("--")]
+    fails, warns = [], []
     seen = {}
     for path in sorted(glob.glob(os.path.join(ROOT, "docs/rules/*.md"))):
         rel = os.path.relpath(path, ROOT)
@@ -94,12 +94,27 @@ def main():
             fails.append(f"{rel}: {mer} Mermaid blocks; a core topic needs at least 3")
         if "/rules/" in path and "## Mechanism" in text and mer < 1:
             fails.append(f"{rel}: a Mechanism section without a diagram")
+        for blk in re.findall(r"```mermaid\n(.*?)```", text, re.S):
+            if blk.lstrip().startswith("xychart"):
+                continue
+            seq = blk.lstrip().startswith("sequenceDiagram")
+            for line in blk.split("\n"):
+                labels = re.findall(r"\|\"?([^|]+?)\"?\|", line)
+                if seq and re.search(r"->>|-->>|-\)|--\)", line) and ":" in line:
+                    labels.append(line.split(":", 1)[1])
+                for lab in labels:
+                    words = len(re.sub(r"<br/>", " ", lab).split())
+                    if words > 6:
+                        warns.append(f"{rel}: diagram label of {words} words (rule 2): {lab.strip()[:60]!r}")
         for m in SCOPE.finditer(text):
             fails.append(f"{rel}: out-of-scope word {m.group(0)!r} (rule 9)")
     total = len(ORDER)
-    print(f"homed {len(seen)}/{total} CR ids; {len(fails)} problems")
+    print(f"homed {len(seen)}/{total} CR ids; {len(fails)} problems; {len(warns)} long diagram labels")
     for f in fails[:200]:
         print("  " + f)
+    if "--labels" in sys.argv:
+        for w in warns:
+            print("  label: " + w)
     sys.exit(1 if fails else 0)
 
 
