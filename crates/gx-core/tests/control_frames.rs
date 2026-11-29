@@ -25,10 +25,10 @@ fn serial() -> std::sync::MutexGuard<'static, ()> {
 #[test]
 fn frame_sizes_match_the_table() {
     let want4 = [
-        80, 16, 16, 16, 64, 64, 56, 24, 336, 1864, 64, 32, 32, 24, 24, 8,
+        80, 16, 16, 16, 64, 64, 56, 24, 8, 1864, 64, 32, 32, 24, 24, 8,
     ];
     let want8 = [
-        80, 16, 16, 16, 64, 64, 56, 24, 656, 3704, 104, 32, 32, 24, 24, 8,
+        80, 16, 16, 16, 64, 64, 56, 24, 8, 3704, 104, 32, 32, 24, 24, 8,
     ];
     for (i, k) in FrameKind::ALL.iter().enumerate() {
         assert_eq!(frame_size(*k, 640, 0), want4[i], "{k:?} at four seats");

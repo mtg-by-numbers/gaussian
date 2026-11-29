@@ -38,10 +38,9 @@ pub const fn frame_size(kind: FrameKind, s: usize, k: usize) -> usize {
         FrameKind::Resolve if k == 0 => FrameResolve::SIZE,
         FrameKind::Resolve => FrameResolve::SIZE + 8 + k * (s / 8),
         FrameKind::Choose => FrameChoose::SIZE,
-        // Seat, count, cursor, then one u16 index per pending row (S/4, 01
-        // ledger: 160 at four seats, 320 at eight): 336 at four seats, 656 at
-        // eight (04 frame table; no TOML).
-        FrameKind::TriggerOrder => FrameHeader::SIZE + 8 + 2 * (s / 4),
+        // The header only: the placing seat and its rows are read from the
+        // pending area each time, never kept (04 frame table, D1; W4B-10).
+        FrameKind::TriggerOrder => FrameHeader::SIZE,
         // Head, 23 S-bit sets, 6 seat masks, padded (09-sba-frame-map.toml).
         FrameKind::Sba => pad8(SbaFrame::SIZE + SBA_OBJECT_CHECKS * (s / 8) + SBA_SEAT_MASKS),
         // ReplaceFrame is drawn at four seats with k = 1 and m = 1: its two

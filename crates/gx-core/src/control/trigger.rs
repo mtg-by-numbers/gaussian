@@ -30,26 +30,70 @@ use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameSto
 use crate::control::priority::apnap;
 use crate::legal::{Sink, class, class_of, code};
 
-fn is_free(words: &[u32], i: usize) -> bool {
-    words.get(i / 32).is_none_or(|w| w & (1 << (i % 32)) != 0)
+/// The used rows of the pending area, ascending: one step per used row,
+/// read from the free words (not one test per row).
+fn used(free: &[u32], len: usize) -> impl Iterator<Item = usize> + '_ {
+    free.iter()
+        .enumerate()
+        .flat_map(move |(w, &x)| {
+            let mut m = !x;
+            core::iter::from_fn(move || {
+                if m == 0 {
+                    return None;
+                }
+                let i = m.trailing_zeros() as usize;
+                m &= m - 1;
+                Some(32 * w + i)
+            })
+        })
+        .take_while(move |&i| i < len)
+}
+
+/// One scan of the pending area (W4B-7 item 5): each seat's row count and
+/// lowest row, and the lowest row whose controller left the game.
+struct Census {
+    count: [u16; 16],
+    first: [u16; 16],
+    departed: Option<usize>,
+}
+
+fn census<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Census {
+    let live = u32::from(cx.live_mask());
+    let r = cx.g.regions();
+    let mut c = Census {
+        count: [0; 16],
+        first: [u16::MAX; 16],
+        departed: None,
+    };
+    for i in used(r.pending_free, r.pending.len()) {
+        let Some(p) = r.pending.get(i) else { continue };
+        let s = usize::from(p.controller & 15);
+        if live & (1 << s) == 0 {
+            c.departed = c.departed.or(Some(i));
+            continue;
+        }
+        if let (Some(n), Some(f)) = (c.count.get_mut(s), c.first.get_mut(s)) {
+            *n += 1;
+            *f = (*f).min(i as u16);
+        }
+    }
+    c
 }
 
 /// The used pending rows controlled by `seat`, in ascending row order.
 fn rows_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-) -> impl Iterator<Item = usize> + use<J, L, G, C> {
+    sink: &mut Sink,
+) {
     let r = cx.g.regions();
-    let mut m = [0u64; gx_state::store::n8::PENDING_ROWS.div_ceil(64)];
-    for (i, p) in r.pending.iter().enumerate() {
-        if !is_free(r.pending_free, i)
-            && p.controller == seat
-            && let Some(w) = m.get_mut(i / 64)
-        {
-            *w |= 1 << (i % 64);
+    for i in used(r.pending_free, r.pending.len()) {
+        if r.pending.get(i).is_some_and(|p| p.controller == seat) {
+            sink.push(code(class::ORDER, i as u32));
         }
     }
-    (0..64 * m.len()).filter(move |&i| m.get(i / 64).is_some_and(|w| w & (1 << (i % 64)) != 0))
 }
 
 /// Whether any pending row is used.
@@ -57,29 +101,43 @@ fn any_pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> bool {
     let r = cx.g.regions();
-    (0..r.pending.len()).any(|i| !is_free(r.pending_free, i))
+    used(r.pending_free, r.pending.len()).next().is_some()
 }
 
-/// The seat placing now: the first seat in APNAP order from the active seat
-/// with a pending row (CR 603.3b), with its row count.
+/// The seat placing now: the first live seat in APNAP order from the
+/// active seat with a pending row (CR 603.3b), with its row count and
+/// lowest row.
 fn placing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> Option<(u8, usize)> {
+    c: &Census,
+) -> Option<(u8, u16, usize)> {
     let n = cx.layout_seats();
+    let live = cx.live_mask();
     let active =
         cx.g.regions()
             .seat_fields
             .get(core::mem::offset_of!(SeatHeader, active))
             .copied()
             .unwrap_or(0);
-    let all = ((1u16 << n) - 1) as u8;
-    for s in apnap(active, all, n) {
-        let k = rows_of(cx, s).count();
-        if k > 0 {
-            return Some((s, k));
-        }
-    }
-    None
+    apnap(active, live, n).find_map(|s| {
+        let k = c.count.get(usize::from(s)).copied().unwrap_or(0);
+        let first = c.first.get(usize::from(s)).copied().unwrap_or(u16::MAX);
+        (k > 0).then_some((s, k, usize::from(first)))
+    })
+}
+
+/// Drops pending row `row` unplaced: its controller left the game (CR
+/// 800.4a; `TriggerPut` with `DROP`, REVIEW-main F22).
+fn drop_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    row: usize,
+) -> Result<(), StepError> {
+    let b = cx.batch()?;
+    let ev = Event::new(K::TriggerPut, b)
+        .with_c(row as u32)
+        .with_cause(trig_put::DROP);
+    cx.emit_with(&ev, &[])?;
+    Ok(())
 }
 
 /// CR 117.5's trigger step (08 "Placement"): pends the state triggers whose
@@ -93,6 +151,8 @@ pub fn hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !any_pending(cx) {
         return Ok(None);
     }
+    // The frame is its header: the order is read from the pending area
+    // each time (D1; W4B-10).
     cx.push(FrameKind::TriggerOrder, 0, &[])?;
     Ok(Some(Flow::Continue))
 }
@@ -138,17 +198,21 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     _f: FrameRef,
 ) -> Result<Flow, StepError> {
-    match placing(cx) {
+    let c = census(cx);
+    if let Some(row) = c.departed {
+        drop_row(cx, row)?;
+        return Ok(Flow::Continue);
+    }
+    match placing(cx, &c) {
         None => {
             cx.pop()?;
             Ok(Flow::Continue)
         }
-        Some((seat, 1)) => {
-            let row = rows_of(cx, seat).next().ok_or(StepError::OutOfRange)?;
+        Some((_, 1, row)) => {
             put(cx, row)?;
             Ok(Flow::Continue)
         }
-        Some((seat, _)) => Ok(Flow::Decide(Ask {
+        Some((seat, _, _)) => Ok(Flow::Decide(Ask {
             seat,
             answerer: seat,
             kind: DecisionKind::TriggerOrder,
@@ -168,7 +232,12 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(StepError::OutOfRange);
     }
     let row = (action & 0x00ff_ffff) as usize;
-    if !rows_of(cx, d.seat).any(|r| r == row) {
+    let ok = {
+        let r = cx.g.regions();
+        used(r.pending_free, r.pending.len()).any(|i| i == row)
+            && r.pending.get(row).is_some_and(|p| p.controller == d.seat)
+    };
+    if !ok {
         return Err(StepError::OutOfRange);
     }
     put(cx, row)
@@ -185,9 +254,8 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if kind != DecisionKind::TriggerOrder {
         return;
     }
-    if let Some((seat, _)) = placing(cx) {
-        for row in rows_of(cx, seat) {
-            sink.push(code(class::ORDER, row as u32));
-        }
+    let c = census(cx);
+    if let Some((seat, _, _)) = placing(cx, &c) {
+        rows_of(cx, seat, sink);
     }
 }

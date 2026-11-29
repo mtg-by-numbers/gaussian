@@ -37,6 +37,7 @@ use gx_state::store::d04_control_stack::{FrameHeader, FrameStep};
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::{self, Point};
+use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError, choose, combat, priority};
@@ -526,20 +527,26 @@ fn entry<G: EmitStore>(g: &mut G, z: u8, i: usize) -> Option<(ObjRef, u16, u8, u
     ))
 }
 
-/// CR 502.3: the active seat's tapped permanents untap, simultaneously (one
-/// event batch). Phased-out permanents are treated as though they do not
-/// exist (702.26b). Untap restrictions (chars) are not built.
+/// CR 502.3: the permanents the active seat controls untap, simultaneously
+/// (one event batch); control is the layer-2 controller from `chars` (D12,
+/// CR 613.1b; REVIEW-main F7). Phased-out permanents are treated as though
+/// they do not exist (702.26b). Untap restrictions (chars) are not built.
 fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: u16,
     a: usize,
 ) -> Result<(), StepError> {
     let bf = zone::battlefield(cx.layout_seats());
+    cx.pull(ViewId::Chars)?;
     let mut n = 0;
     let mut i = 0;
-    while let Some((o, st, ctl, _)) = entry(cx.g, bf, i) {
+    while let Some((o, st, base, _)) = entry(cx.g, bf, i) {
         i += 1;
-        if ctl as usize != a || st & status::TAPPED == 0 || st & status::PHASED_OUT != 0 {
+        if st & status::TAPPED == 0 || st & status::PHASED_OUT != 0 {
+            continue;
+        }
+        let ctl = chars::get(&cx.d.view(), usize::from(o.slot)).map_or(base, |e| e.controller());
+        if ctl as usize != a {
             continue;
         }
         stage(cx, n, Event::untap(0, o.to_u32()))?;

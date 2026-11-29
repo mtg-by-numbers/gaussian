@@ -15,11 +15,13 @@
 use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::store::{self, ObjRef};
-use gx_state::zone::{self, Cause, Pos, ZoneClass, pack_dest, status, unpack_dest};
-use gx_view::derive::{Buffer, DeriveError, PullCx, Source};
-use gx_view::repl_index::{
-    self, Bits, EMPTY, NIL, ReplIndex, class, filter, flags, qual, routine, stub,
-};
+use gx_state::zone::{self, Cause, Pos, ZoneClass, pack_dest, unpack_dest};
+use gx_view::chars;
+use gx_view::derive::{Buffer, DeriveError, PullCx, Source, View};
+use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flags, qual, routine};
+
+mod numbering;
+pub use numbering::numbering_ok;
 
 /// Staged rows a batch may hold in phase 1: the largest `Replace` frame
 /// beside the `Sba` frame at eight seats (07 "Failure modes": 184).
@@ -207,11 +209,12 @@ fn slot_of<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<usize> {
     store::resolve(g.regions().slots, ObjRef::from_u32(v)).map(|s| s as usize)
 }
 
-/// The controller of a live object: its controller on the battlefield or
-/// the stack (CR 108.4, 109.4), else its owner (CR 108.4a, 616.1). A spell
-/// entering the battlefield as it resolves keeps its controller, the
-/// entering controller (07 "Decider").
-fn controller_of<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<u8> {
+/// The controller of a live object: on the battlefield its layer-2
+/// controller from `chars` (D12, CR 613.1b), on the stack its controller
+/// (CR 108.4, 109.4), else its owner (CR 108.4a, 616.1). A spell entering
+/// the battlefield as it resolves keeps its controller, the entering
+/// controller (07 "Decider"). `ch` is a current `chars` view.
+fn controller_of<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, v: u32) -> Option<u8> {
     if v < crate::exec::SEAT_LIMIT {
         return u8::try_from(v).ok();
     }
@@ -219,7 +222,9 @@ fn controller_of<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<u8> {
     let r = g.regions();
     let (bf, stack) = (zone::battlefield(r.n), zone::stack(r.n));
     let s = r.slots.get(si)?;
-    Some(if s.zone == bf || s.zone == stack {
+    Some(if s.zone == bf {
+        chars::get(ch, si).map_or(s.controller(), |e| e.controller())
+    } else if s.zone == stack {
         s.controller()
     } else {
         s.owner()
@@ -229,10 +234,11 @@ fn controller_of<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<u8> {
 /// The seat that orders the replacements of `ev` (CR 616.1; 07 "Decider"):
 /// the affected player, an object's controller (its owner off the
 /// battlefield), or the active player for an event that affects nothing.
-pub fn decider<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> u8 {
+/// `ch` is a current `chars` view (the layer-2 controller, D12).
+pub fn decider<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, ev: &Event) -> u8 {
     match affected(ev) {
         Affected::Seat(s) | Affected::Created(s) => s,
-        Affected::Obj(v) => match controller_of(g, v) {
+        Affected::Obj(v) => match controller_of(g, ch, v) {
             Some(c) => c,
             None => g.regions().turn_plan.active,
         },
@@ -242,11 +248,11 @@ pub fn decider<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> u8 {
 
 /// The seat a filter's "you" names for entry `e`: its source's controller,
 /// or for a rules-sourced entry on a seat, that seat.
-fn you_of<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry) -> Option<u8> {
+fn you_of<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry) -> Option<u8> {
     if e.source < crate::exec::SEAT_LIMIT {
         return u8::try_from(e.source).ok();
     }
-    controller_of(g, e.source)
+    controller_of(g, ch, e.source)
 }
 
 /// Whether a thing whose seat is `seat` (its own seat, or its controller)
@@ -265,11 +271,11 @@ fn relation_ok(f: u16, itself: bool, seat: Option<u8>, you: Option<u8>) -> bool 
 /// Whether `ev` passes entry `e`'s affected filter. `SELF` names the
 /// source object, or for a shield row its recipient, an object or a seat
 /// (CR 615.7).
-fn affected_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bool {
-    let you = you_of(g, e);
+fn affected_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry, ev: &Event) -> bool {
+    let you = you_of(g, ch, e);
     let (itself, seat) = match affected(ev) {
         Affected::Seat(s) => (e.source == u32::from(s), Some(s)),
-        Affected::Obj(v) => (v == e.source, controller_of(g, v)),
+        Affected::Obj(v) => (v == e.source, controller_of(g, ch, v)),
         Affected::Created(s) => (false, Some(s)),
         Affected::Nothing => (false, None),
     };
@@ -288,15 +294,15 @@ pub fn source(ev: &Event) -> Option<u32> {
 
 /// Whether `ev`'s source passes entry `e`'s source filter (CR 614.2, 615.2;
 /// 07 "Algorithms"). A kind with no source passes only `ANY`.
-fn source_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bool {
+fn source_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry, ev: &Event) -> bool {
     if e.source_filter == filter::ANY {
         return true;
     }
     let Some(src) = source(ev) else {
         return false;
     };
-    let you = you_of(g, e);
-    let seat = controller_of(g, src);
+    let you = you_of(g, ch, e);
+    let seat = controller_of(g, ch, src);
     relation_ok(e.source_filter, src == e.source, seat, you)
 }
 
@@ -361,10 +367,12 @@ fn shield_left<G: Source + ?Sized>(g: &G, e: &ReplEntry, rows: &[Event]) -> Opti
 
 /// The probe (07 "Algorithms"): the candidates of `ev` not in `applied`.
 /// One AND and one branch when the kind bit is clear. `staged` is the
-/// batch so far, whose `ShieldUse` rows lower a shield's amount left.
+/// batch so far, whose `ShieldUse` rows lower a shield's amount left;
+/// `ch` is the current `chars` view the filters read (D12).
 pub fn probe<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     idx: &ReplIndex<'_>,
+    ch: &View<'_>,
     ev: &Event,
     applied: &Bits,
     staged: &[Event],
@@ -394,7 +402,8 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
         repl_index::remove(&mut m, i);
         let e = idx.entry(i);
         let shield_ok = shield_left(g, &e, staged) != Some(0);
-        if shield_ok && qual_ok(g, &e, ev) && affected_ok(g, &e, ev) && source_ok(g, &e, ev) {
+        if shield_ok && qual_ok(g, &e, ev) && affected_ok(g, ch, &e, ev) && source_ok(g, ch, &e, ev)
+        {
             repl_index::insert(&mut out, i);
         }
     }
@@ -464,6 +473,7 @@ fn redirect_zone<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, code: u16) -> Opt
 /// dropped is removed.
 pub fn rewrite<G: EmitStore + ?Sized>(
     g: &mut G,
+    ch: &View<'_>,
     rows: &mut Rows,
     at: usize,
     id: u16,
@@ -522,7 +532,7 @@ pub fn rewrite<G: EmitStore + ?Sized>(
         routine::GAIN_INSTEAD => {
             let seat = match affected(&ev) {
                 Affected::Seat(s) => s,
-                _ => decider(g, &ev),
+                _ => decider(g, ch, &ev),
             };
             set(rows, Event::gain_life(ev.batch, seat, arg as u32, 0));
             result::INSTEAD
@@ -571,6 +581,7 @@ fn use_shield<G: Source + ?Sized>(
 pub fn apply_entry<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     idx: &ReplIndex<'_>,
+    ch: &View<'_>,
     rows: &mut Rows,
     at: usize,
     i: usize,
@@ -582,7 +593,7 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
     let bit = if routine::form(e.routine) == routine::SHIELD {
         use_shield(g, rows, at, &e)?
     } else {
-        rewrite(g, rows, at, e.routine)?
+        rewrite(g, ch, rows, at, e.routine)?
     };
     let prevent = e.flags() & flags::PREVENTION != 0;
     rows.result |= if prevent { result::PREVENTED } else { bit };
@@ -606,9 +617,10 @@ pub enum Phase1 {
 }
 
 /// Runs the self-replacements `own` on every member of their kind (CR 614.15,
-/// 616.1a), before any probe.
+/// 616.1a), before any probe; `ch` is a current `chars` view.
 pub fn own_first<G: EmitStore + ?Sized>(
     g: &mut G,
+    ch: &View<'_>,
     rows: &mut Rows,
     own: &[OwnRepl],
 ) -> Result<(), ReplError> {
@@ -625,7 +637,7 @@ pub fn own_first<G: EmitStore + ?Sized>(
             if rows.n < before || rows.ev.get(at).and_then(Event::event_kind) != Some(o.kind) {
                 continue;
             }
-            rows.result |= rewrite(g, rows, at, o.routine)?;
+            rows.result |= rewrite(g, ch, rows, at, o.routine)?;
         }
         // Children of an "instead" are part of the effect itself: skip them.
         at += 1 + rows.n.saturating_sub(before);
@@ -641,6 +653,7 @@ pub fn own_first<G: EmitStore + ?Sized>(
 fn answer_row<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     idx: &ReplIndex<'_>,
+    ch: &View<'_>,
     rows: &mut Rows,
     at: usize,
     cand: &Bits,
@@ -652,7 +665,7 @@ fn answer_row<G: EmitStore + Source + ?Sized>(
         return Err(ReplError::NotCandidate(c));
     }
     if c & DECLINE == 0 {
-        return apply_entry(g, idx, rows, at, i);
+        return apply_entry(g, idx, ch, rows, at, i);
     }
     if idx.entry(i).flags() & flags::OPTIONAL == 0 {
         return Err(ReplError::NotCandidate(c));
@@ -679,11 +692,15 @@ where
     G::Derived: Buffer,
 {
     while cursor < rows.n {
-        let idx = repl_index::pull(g, d, &pcx.prog, &mut pcx.work)?;
+        // The pull refreshes `chars` first; both are then read shared.
+        repl_index::refresh_only(g, d, &pcx.prog, &mut pcx.work)?;
+        let dv: &G::Derived = d;
+        let idx = repl_index::read(dv)?;
+        let ch = dv.view();
         let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
-        let cand = probe(g, &idx, &ev, &rows.applied_of(cursor), rows.rows());
+        let cand = probe(g, &idx, &ch, &ev, &rows.applied_of(cursor), rows.rows());
         if let Some(c) = chosen.take() {
-            answer_row(g, &idx, rows, cursor, &cand, c)?;
+            answer_row(g, &idx, &ch, rows, cursor, &cand, c)?;
             continue;
         }
         if repl_index::is_empty(&cand) {
@@ -694,10 +711,10 @@ where
         let first = repl_index::first(&sub).unwrap_or(0);
         let mandatory = idx.entry(first).flags() & flags::OPTIONAL == 0;
         if cant || (repl_index::count(&sub) == 1 && mandatory) {
-            apply_entry(g, &idx, rows, cursor, first)?;
+            apply_entry(g, &idx, &ch, rows, cursor, first)?;
             continue;
         }
-        let decider = decider(g, &ev);
+        let decider = decider(g, &ch, &ev);
         return Ok(Phase1::Choose {
             cursor,
             cand: sub,
@@ -736,55 +753,4 @@ where
         rows.set_applied(cursor + j + 1, EMPTY)?;
     }
     Ok(cursor + 1)
-}
-
-/// Whether `idx` follows 07's pinned entry numbering ("Entry numbering"):
-/// the battlefield's indexed slots in slot order, each slot's definitions in
-/// definition order, then the live shield rows in row order, with nothing
-/// else live. A `Replace` frame's sets and a `ChoiceMade` action name entries
-/// by this number, so it must be a function of the store alone (D17); the
-/// frame checks it before it reads a set back.
-pub fn numbering_ok<G: Source + ?Sized>(g: &G, idx: &ReplIndex<'_>) -> bool {
-    let f = g.facts();
-    let bf = zone::battlefield(f.n);
-    let hidden = status::PHASED_OUT | status::FACE_DOWN;
-    let mut i = 0;
-    for (si, slot) in f.slots.iter().enumerate() {
-        if slot.zone != bf || slot.status & hidden != 0 {
-            continue;
-        }
-        let src = ObjRef {
-            slot: si as u16,
-            incarnation: slot.incarnation,
-        }
-        .to_u32();
-        for def in stub::defs(slot.card) {
-            if idx.entry(i) != repl_index::entry_of(def, src, NIL) {
-                return false;
-            }
-            i += 1;
-        }
-    }
-    shields_numbered(g, idx, i)
-}
-
-/// The shield part of [`numbering_ok`] from entry `first`.
-fn shields_numbered<G: Source + ?Sized>(g: &G, idx: &ReplIndex<'_>, first: usize) -> bool {
-    let f = g.facts();
-    let mut i = first;
-    for (row, sh) in f.shields.iter().enumerate() {
-        let free = f
-            .shields_free
-            .get(row / 32)
-            .is_none_or(|w| w & (1 << (row % 32)) != 0);
-        if free || sh.remaining == 0 {
-            continue;
-        }
-        let e = idx.entry(i);
-        if e.source != sh.recipient || usize::from(e.shield) != row {
-            return false;
-        }
-        i += 1;
-    }
-    repl_index::count(&idx.live()) as usize == i
 }

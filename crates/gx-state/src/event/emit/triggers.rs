@@ -399,8 +399,10 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// Journals a state trigger's on-the-stack mark (CR 603.8) before
-    /// [`Self::mark_put`]: the row it writes, and whether it takes a free
-    /// one. `None` writes nothing.
+    /// [`Self::mark_put`]: the row it writes, and whether it flips the row's
+    /// free bit: it takes a free row to set `on_stack`, and frees the row
+    /// when clearing `on_stack` leaves it holding nothing (no `last_turn`;
+    /// 08 "Lifetimes", REVIEW-main F20). `None` writes nothing.
     pub(super) fn mark_save(
         &mut self,
         source: u32,
@@ -416,10 +418,11 @@ impl<B: MarkOps> Regions<'_, B> {
                 true,
             ),
         };
+        let prior = self.trig_records.get(row).copied().ok_or(full(1))?;
+        let take = take || (!on && prior.last_turn() == 0);
         if take {
             self.free_word(region::PENDING, target::MARKS_FREE, row / 32, ev)?;
         }
-        let prior = self.trig_records.get(row).copied().ok_or(full(1))?;
         self.save_row(
             region::PENDING,
             target::MARKS,
@@ -436,7 +439,13 @@ impl<B: MarkOps> Regions<'_, B> {
             return;
         };
         if take {
-            self.set_bit(region::PENDING, target::MARKS_FREE, row, false);
+            self.set_bit(region::PENDING, target::MARKS_FREE, row, !on);
+        }
+        if take && !on {
+            if let Some(m) = self.trig_records.get_mut(row) {
+                *m = TrigMark::ZERO;
+            }
+            return;
         }
         if let Some(m) = self.trig_records.get_mut(row) {
             if on && m.source != source {
