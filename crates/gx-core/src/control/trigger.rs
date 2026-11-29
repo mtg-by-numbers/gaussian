@@ -90,8 +90,11 @@ fn rows_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) {
     let r = cx.g.regions();
     for i in used(r.pending_free, r.pending.len()) {
-        if r.pending.get(i).is_some_and(|p| p.controller == seat) {
-            sink.push(code(class::ORDER, i as u32));
+        // `nth` stops at its entry (04 "Legal lists"): no scan past it.
+        if r.pending.get(i).is_some_and(|p| p.controller == seat)
+            && !sink.push(code(class::ORDER, i as u32))
+        {
+            return;
         }
     }
 }
@@ -167,7 +170,13 @@ fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (p, slot) = {
         let r = cx.g.regions();
         let p = r.pending.get(row).copied().ok_or(StepError::OutOfRange)?;
-        let slot = (0..r.slots.len()).find(|&i| gx_state::zone::bit(r.free, i));
+        // The lowest free slot, a word at a time (08 "Placement").
+        let slot = r
+            .free
+            .iter()
+            .enumerate()
+            .find_map(|(k, &w)| (w != 0).then(|| 32 * k + w.trailing_zeros() as usize))
+            .filter(|&i| i < r.slots.len());
         (p, slot)
     };
     let slot = slot.ok_or(StepError::Stall(gx_state::journal::CapacityExceeded {
@@ -254,8 +263,30 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if kind != DecisionKind::TriggerOrder {
         return;
     }
-    let c = census(cx);
-    if let Some((seat, _, _)) = placing(cx, &c) {
+    if let Some(seat) = placing_seat(cx) {
         rows_of(cx, seat, sink);
     }
+}
+
+/// The seat [`placing`] names, from one pass that only ORs each used row's
+/// controller bit (no counts, no lowest row): the listing's first step.
+fn placing_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Option<u8> {
+    let n = cx.layout_seats();
+    let live = cx.live_mask();
+    let r = cx.g.regions();
+    let mut has = 0u32;
+    for i in used(r.pending_free, r.pending.len()) {
+        if let Some(p) = r.pending.get(i) {
+            has |= 1 << (p.controller & 15);
+        }
+    }
+    let active = r
+        .seat_fields
+        .get(core::mem::offset_of!(SeatHeader, active))
+        .copied()
+        .unwrap_or(0);
+    let has = has & u32::from(live);
+    apnap(active, live, n).find(|&s| has & (1 << (s & 15)) != 0)
 }

@@ -6,6 +6,7 @@
 
 /// The four-seat layout (S = 640).
 pub mod n4 {
+    use gx_state::fork::n4 as fk;
     use gx_state::scratch::n4::Scratch;
     use gx_state::store::n4 as lay;
     include!("world.rs");
@@ -15,6 +16,7 @@ pub mod n4 {
 
 /// The eight-seat layout (S = 1,280).
 pub mod n8 {
+    use gx_state::fork::n8 as fk;
     use gx_state::scratch::n8::Scratch;
     use gx_state::store::n8 as lay;
     include!("world.rs");

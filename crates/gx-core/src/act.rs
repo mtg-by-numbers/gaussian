@@ -20,8 +20,10 @@
 //! probe-free (D4).
 
 use gx_state::event::{
-    EmitError, EmitStore, Event, EventKind as K, commit_guard, emit, guard, next_batch, undo_guard,
+    EmitDerived, EmitError, EmitStore, Event, EventKind as K, commit_guard, emit, guard,
+    next_batch, undo_guard,
 };
+use gx_state::journal::MarkOps;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -448,13 +450,20 @@ where
     if rows.is_empty() {
         return Ok(());
     }
-    let mut matches = crate::trigger::Matches::EMPTY;
     let stamped = |ev: &Event| Event { batch, ..*ev };
     for i in 0..rows.len() {
         let ev = resolved(g, rows, i, batch);
         let lki = lki_of(g, &ev);
         run.obs.look_back(&ev, lki.as_ref());
     }
+    if unheard(&mut *d, rows) {
+        quiet::<J, L, G>(g, d, log, rows, batch, run.payload)?;
+        for ev in rows {
+            run.obs.after_write(&stamped(ev));
+        }
+        return Ok(());
+    }
+    let mut matches = crate::trigger::Matches::EMPTY;
     crate::trigger::look_back(g, d, pcx, rows, batch, &mut matches).map_err(ActError::Trigger)?;
     // Phases 3 and 4 under one guard: a refused phase-4 `TriggerPend` rolls
     // the batch back with it, so no batch is committed without its
@@ -478,6 +487,69 @@ where
         run.obs.after_write(&stamped(ev));
     }
     Ok(())
+}
+
+/// Store facets `trig_index` reads through its closure (`ce`, `chars`, the
+/// index itself): an event that writes none of them leaves a fresh index
+/// fresh (06 "Incremental behaviour").
+const TRIG_READS: gx_state::event::facet::FacetSet =
+    ViewId::Ce.spec().inputs() | ViewId::Chars.spec().inputs() | ViewId::TrigIndex.spec().inputs();
+
+// The closure `TRIG_READS` names is the whole of `trig_index`'s (D4 order).
+const _: () = assert!(
+    gx_view::derive::closure(ViewId::TrigIndex)
+        == ViewId::Ce.bit() | ViewId::Chars.bit() | ViewId::TrigIndex.bit()
+);
+
+/// Whether no trigger entry can hear `rows` (03 "Event batches", "No
+/// listener"; P6): `trig_index` is fresh, so its kind mask is the pre-batch
+/// one, no row's kind is in it (phase 2 matches nothing), and no row writes
+/// a facet the index reads, so after phase 3 it is still fresh with the same
+/// mask (phase 4 matches nothing). Replacements were settled in phase 1.
+fn unheard<D: Buffer + EmitDerived + ?Sized>(d: &mut D, rows: &[Event]) -> bool {
+    if rows.iter().any(|e| e.write_set() & TRIG_READS != 0)
+        || !gx_view::derive::is_fresh(&d.regions(), ViewId::TrigIndex)
+    {
+        return false;
+    }
+    let Ok(idx) = gx_view::trig_index::read(&*d) else {
+        return false;
+    };
+    let kinds = idx.kinds();
+    rows.iter()
+        .all(|e| e.event_kind().is_some_and(|k| kinds & k.mask() == 0))
+}
+
+/// Phase 3 alone, for a batch [`unheard`] cleared. With no mark open one
+/// row is emitted before its batch id is taken: `emit` changes nothing on
+/// an error, and taking the id journals nothing and cannot fail, so the
+/// pair is all or nothing with no guard. Otherwise the batch runs under the
+/// guard as [`commit`] runs it. Rows, ids and journal bytes are those of
+/// [`commit`] (no phase-2 or phase-4 match, so no `TriggerPend`).
+fn quiet<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    rows: &[Event],
+    batch: u16,
+    payload: &[u16],
+) -> Result<(), ActError> {
+    if let [ev] = rows
+        && !g.regions().mb.is_open()
+    {
+        let mut row = Event { batch, ..*ev };
+        if row.event_kind() == Some(K::Draw) {
+            row.a = draw_nth(g, row.seat(), 0);
+        }
+        emit::<J, L, G>(g, d, log, &row, payload).map_err(|err| ActError::Emit { row: 0, err })?;
+        return take_batch(g, batch);
+    }
+    let m = guard::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
+    if let Err(err) = emit_rows::<J, L, G>(g, d, log, rows, batch, payload) {
+        undo_guard::<J, L, G>(g, d, log, m).map_err(ActError::Batch)?;
+        return Err(err);
+    }
+    commit_guard(g, m).map_err(|e| ActError::Batch(EmitError::Mark(e)))
 }
 
 /// The most results one damage row stages (CR 120.3): marked damage and

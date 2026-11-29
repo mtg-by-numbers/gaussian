@@ -434,6 +434,8 @@ batch (603.2c), and 120.9 and 120.10 read damage totals by batch.
 The id is the store header's `batch_next`, a u16 that wraps; only ids inside
 one transition's pending area are compared, so a wrap is harmless.
 
+<a id="no-listener"></a>**No listener.** A batch that no replacement or trigger entry can hear skips phases 2 and 4: `repl_index` holds none of its kinds (phase 1's existing test), `trig_index` is fresh and its kind mask holds none of them, and no row writes a facet in `trig_index`'s closure (`ce`, `chars`, the index), so the index is still fresh after phase 3 and matches nothing. Observers are still called for every row. With no mark open a one-row batch emits its row and then takes the id, which journals nothing and cannot fail, so it needs no guard; otherwise phase 3 runs under the guard as before, and rows, ids, journal and log bytes are unchanged.
+
 ### Algorithms
 
 ```text
@@ -448,7 +450,9 @@ fn emit<J: Journal>(g: &mut Game<J>, ev: Event):
 
 Cost: one table load, one fold, one generation bump per written facet, one
 dirty write and one branch for the mark. About 30 to 60 instructions before
-the fold. Under `verify`, `emit` also snapshots every facet outside `w` and
+the fold.
+
+<a id="control-only-emit"></a>**Control-only emit.** The six control bookkeeping kinds (`FrameSet`, `SetDecision`, `ChoiceMade`, `PriorityTo`, `FramePush`, `FramePop`, D7) take `emit_control`: their own fold, then the same bumps of `WRITES[kind]`, the same seat dirty bits and the same `Full` row. It skips the fold dispatch, the set-tail sweep test and the slot, controlled and library bookkeeping, which these kinds never touch. Its bytes equal `emit`'s for every outcome, held by a test; any change to `emit`'s bookkeeping is made in both. Under `verify`, `emit` also snapshots every facet outside `w` and
 fails if the fold touched one.
 
 ```mermaid

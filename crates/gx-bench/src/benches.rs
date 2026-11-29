@@ -198,14 +198,15 @@ fn midgame() -> Result<(World, Decision), Error> {
     Ok((w, d))
 }
 
-/// `fork`: copy the whole game state (store, `derived`) to a second buffer.
+/// `fork`: fork the game state (store, `derived`) into a second buffer,
+/// copying live bytes only (`gx_state::fork`, 14 "Store slab fork").
 pub fn fork(n: u64) -> Result<Run, Error> {
     let (w, _) = midgame()?;
     let mut f = World::blank(0, 0)?;
     armed(|| {
         let work = 0u64;
         for _ in 0..n {
-            f.copy_from(black_box(&w));
+            f.fork_from(black_box(&w));
             black_box(&mut f);
         }
         Ok(work)
@@ -271,7 +272,7 @@ pub fn search_fork(n: u64) -> Result<Run, Error> {
                 if tried == n {
                     break;
                 }
-                f.copy_from(&w);
+                f.fork_from(&w);
                 f.apply::<NoJournal>(&d, i as u16)
                     .map_err(Error::of("probe apply"))?;
                 tried += 1;

@@ -127,6 +127,12 @@ impl World {
         *self.d = *from.d;
     }
 
+    /// Makes this world a fork of `from` that copies live bytes only
+    /// (`gx_state::fork`, 14 "Store slab fork").
+    pub fn fork_from(&mut self, from: &World) {
+        fk::fork(&from.g, &from.d, &mut self.g, &mut self.d);
+    }
+
     /// Adds `{R}` and two generic units to `seat`'s pool.
     pub fn add_mana(&mut self, seat: u8) -> Result<(), Error> {
         self.with::<NoJournal, _>(|cx| {

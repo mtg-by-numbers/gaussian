@@ -142,13 +142,13 @@ pub fn push_frame<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
         .with_b(p.pc as u32)
         .with_c(frame_bytes(p.kind as u8, size, p.flags));
     if body.is_empty() {
-        emit::<J, L, G>(g, d, log, &ev.with_a(NO_BODY), &[])?;
+        gx_state::event::emit_control::<J, L, G>(g, d, log, &ev.with_a(NO_BODY), &[])?;
     } else {
         let ev = ev.with_a(0);
         match words.get_mut(..n / 2) {
             Some(w) => {
                 pack(w, body);
-                emit::<J, L, G>(g, d, log, &ev, w)?;
+                gx_state::event::emit_control::<J, L, G>(g, d, log, &ev, w)?;
             }
             None => push_big::<J, L, G>(g, d, log, &ev, body, n / 2)?,
         }
