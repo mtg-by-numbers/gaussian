@@ -4,6 +4,28 @@ gaussian counts speed in instructions, never in wall time
 ([14](../hld/14-speed-alloc.md)). This section holds the bench suite's method; the numbers are on
 [results](results.md), and the reference engines are on [comparison](compare.md). Both pages are
 generated from [`bench-baseline.json`](../hld/spec/bench-baseline.json), so a number lives in one place.
+The [comparison](compare.md) opens with one engine-to-engine table; [results](results.md) describes every
+bench in a player's words, grouped by what it stands for.
+
+## How to read these numbers
+
+> - **Instruction count.** How many machine instructions the measured code executes, counted by a
+>   simulator (Callgrind `Ir`) or the processor's own counter. Unlike time, it is the same on every run
+>   and every machine load, so a change of a few percent is real, not noise.
+> - **Per unit.** Each bench runs its body at two counts and divides the difference by the difference in
+>   units, so start-up and setup cancel. The unit is named per bench: one decision, one action tried,
+>   one copy, one event.
+> - **Four and eight seats.** Four is a Commander pod, the design's main case; eight shows how a cost grows
+>   with seats. A cost that barely moves (`transition`, `legal`) does not scale with the table.
+> - **0 allocations.** The measured body ran under a checking allocator that counts every heap
+>   allocation; 0 means none at all, every iteration.
+> - **Two counters.** Callgrind `Ir` is the primary number; `perf stat -e instructions:u` is the fallback.
+>   They read close on ordinary code, but Callgrind counts every step of a block copy
+>   (`rep movs`, `rep stos`) where the processor counts it about once, so copy-heavy benches (`fork`,
+>   `search_fork`) read many times higher under Callgrind ([results](results.md#copies-count-differently)). Compare a counter only with itself.
+> - **Rough time on one core.** An estimate, assuming a modern core retires 1 to 3 instructions per
+>   cycle at about 3 GHz: 1 million instructions take roughly 0.1 to 0.35 ms. Cache misses and block
+>   copies move it; the count is the measurement, the time is only a rule of thumb.
 
 ## How a number is taken
 
@@ -50,7 +72,7 @@ host's, and are advisory only.
 | `transition` | `apply` plus `step` to the next decision; every seat keeps, passes and discards entry 0 (turns, steps, priority, turn-based actions, state-based-action checks) | 4, 8 |
 | `cast_resolve` | cast one spell with a player target, every seat passes, it resolves; includes one restore copy | 4, 8 |
 | `trigger_wipe` | 10 creatures per seat destroyed in one batch, one watcher per seat, every trigger placed in APNAP order; includes one restore copy | 4, 8 |
-| `trigger_wipe4` | the sizing case: four watchers per seat | waiting |
+| `trigger_wipe4` | the sizing case: four watchers per seat | 4, 8 |
 | `replace_choice` | a draw meeting a draw-two and a draw-to-life replacement; the drawing seat chooses | 4, 8 |
 | `fork` | copy the store and `derived` to a second buffer | 4, 8 |
 | `search_mark` | one action tried at a main-phase priority: open a mark, `apply` to the next decision, roll back, re-pose | 4, 8 |

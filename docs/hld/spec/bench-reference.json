@@ -124,5 +124,40 @@
    "perf": 1601688,
    "allocs": 236
   }
- ]
+ ],
+ "history": {
+  "source": "git log of docs/hld/spec/bench-baseline.json: each committed baseline, its pull request and subject; Callgrind Ir per unit, four seats",
+  "baselines": [
+   {
+    "pr": 252,
+    "date": "2026-11-29",
+    "change": "gx-bench: the bench suite, Callgrind counts, a Benchmarks section on the site",
+    "commit": "d8175543ec0828e11c7665e50e01f3458c4e6d66",
+    "seats": 4,
+    "transition": 58509.2,
+    "cast_resolve": 1204525.0,
+    "search_mark": 277378.5
+   },
+   {
+    "pr": 256,
+    "date": "2026-11-29",
+    "change": "perf: the legal list walks controlled permanents, regions inline, one-slot derive reads dirty slots only",
+    "commit": "ea9e0d79b4bcc4b929cbdcf75c239a4c5811e2f8",
+    "seats": 4,
+    "transition": 29262.0,
+    "cast_resolve": 681015.4,
+    "search_mark": 73063.6
+   },
+   {
+    "pr": 266,
+    "date": "2026-11-29",
+    "change": "perf: second pass (savepoints, target listing, refresh paths, rollback memset)",
+    "commit": "2ce40ec3a18a5238730ee289d5323cd96ebfea6b",
+    "seats": 4,
+    "transition": 24864.6,
+    "cast_resolve": 547693.4,
+    "search_mark": 49187.0
+   }
+  ]
+ }
 }
