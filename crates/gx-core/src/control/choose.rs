@@ -267,7 +267,9 @@ fn hand_seat(z: u8, n: usize) -> Option<u8> {
 /// Delivers every collected pick at once: object picks, in ascending slot
 /// order, become the destination's rows in `env.staged` (returns how many,
 /// for one `act` batch); yes or no answers go to the destination in APNAP
-/// order from the first seat.
+/// order from the first seat. A pick that no longer names a live seat's
+/// object (its card ceased, left the hand or battlefield, or its seat
+/// conceded after picking, CR 800.4a, 101.4) is skipped, never an error.
 fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -280,13 +282,18 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if k == kind::YES_NO {
         let (asked, yes) = (byte(cx.g, at + SET), byte(cx.g, at + SET + 1));
         let start = byte(cx.g, at + START);
+        let live = cx.live_mask();
         for s in priority::apnap(start, asked, n) {
+            if !has(live, s) {
+                continue;
+            }
             deliver(cx, dest, s, reg, Pick::YesNo(has(yes, s)))?;
         }
         return Ok(0);
     }
     let kind = cx.frame(dest).ok_or(StepError::BadFrame(dest))?.kind;
     let mut rows = 0;
+    let live = cx.live_mask();
     pull_chars(cx)?;
     for i in 0..slots(cx.g) {
         if !picked_slot(cx.g, at, i) {
@@ -296,10 +303,13 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let v = cx.d.view();
             let r = cx.g.regions();
             let Some(s) = r.slots.get(i) else { continue };
-            // A permanent's pick is its layer-2 controller's (D12, F7).
+            // A permanent's pick is its layer-2 controller's (D12, F7). A
+            // pick whose card left its zone since (a seat that conceded:
+            // CR 800.4a) has no seat and is dropped.
             let seat = match k {
                 kind::HAND => hand_seat(s.zone, n),
-                _ => chars::get(&v, i).map(|e| e.controller()),
+                _ if s.zone == zone::battlefield(n) => chars::get(&v, i).map(|e| e.controller()),
+                _ => None,
             };
             let o = ObjRef {
                 slot: i as u16,
@@ -307,7 +317,9 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             };
             (o, seat)
         };
-        let seat = seat.ok_or(StepError::BadFrame(f.at))?;
+        let Some(seat) = seat.filter(|&s| has(live, s)) else {
+            continue;
+        };
         step::stage(cx, rows, pick_row(kind, seat, o)?)?;
         rows += 1;
     }
