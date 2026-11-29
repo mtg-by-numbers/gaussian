@@ -139,7 +139,7 @@ SOURCE    := "cr-rule" ID | "cr-example" ID | "ruling" STR
            | "import" STR | "fuzz" STR | "test" STR
 setup     := "life" SEAT INT
            | "card" SEAT ZONE STR ["x" N] ["as" @h] FLAG*   library cards top first
-           | "commander" SEAT STR ["as" @h]
+           | "commander" SEAT STR [ZONE] ["as" @h]      command zone by default
            | "turn" SEAT STEP ["number" N]
            | "priority" SEAT
            | "mana" SEAT MANA                     units in the pool; {N} is N colourless
@@ -163,6 +163,7 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | "attacking" @h | "blocking" @h | "blocked" @h | "out-of-combat" @h
            | "castable" @h | "not-castable" @h
            | ("offered" | "not-offered") OFFER | "poison" SEAT N
+           | "cmd-damage" SEAT @h N
            | "winner" (SEAT | "none")
 OFFER     := "attack" @h (SEAT | @h) | "block" @h @h | "activate" @h [N]
 DKIND     := priority | choose | trigger-order | attackers | blockers | mulligan
@@ -213,9 +214,15 @@ the game at once, whatever decision is pending (CR 104.3a), through
 `pass`, whoever holds it, until priority in that step of that seat's turn
 is pending; any other decision on the way refuses the action, so a
 scenario declares its attackers and blockers itself. Event kinds are 03's names (`ZoneMove`, `LoseLife`); `events`
-counts them from the first action. A four-seat Commander game start is `format
+counts them from the first action. A `commander` line marks its card with
+`Designate` (`designation::COMMANDER`, so the owner's `cmd_card` is set
+through `emit`); its handle follows the card through zones, as the
+designation does (CR 903.3), so a scenario can cast a commander again after
+it returned. `cmd-damage SEAT @h N` reads the seat's damage-matrix cell for
+that commander (CR 903.10a). A four-seat Commander game start is `format
 commander`, `seats 4`, `start game`, four `commander` lines, the decks as
-`card ... library`, and `tape shuffle` and `tape seating` for the start. A
+`card ... library`, and `tape shuffle` and `tape seating` for the start; it runs
+`gx-core::control::commander::start`. A
 `tape shuffle` names at least one position, so an empty library's shuffle
 reads no tape result and has no tape line.
 

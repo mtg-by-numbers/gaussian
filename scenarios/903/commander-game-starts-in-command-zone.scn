@@ -1,0 +1,40 @@
+# A four-seat Commander game start: each seat's commander begins in the
+# command zone and the rest of each deck is shuffled (CR 903.6); life is 40
+# (903.7, the format row). The start runs `control::commander::start`, whose
+# `Designate` marks each commander.
+scenario commander-game-starts-in-command-zone
+cites 903.6 903.7
+source cr-rule 903.6
+seats 4
+format commander
+start game
+tag commander setup
+
+def "Fen Oracle" legendary creature 1/1
+def "Reed Oracle" legendary creature 1/1
+def "Silt Oracle" legendary creature 1/1
+def "Dune Oracle" legendary creature 1/1
+
+[setup]
+commander p1 "Fen Oracle" as @a
+commander p2 "Reed Oracle" as @b
+commander p3 "Silt Oracle" as @c
+commander p4 "Dune Oracle" as @d
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10
+
+[expect]
+zone @a command
+zone @b command
+zone @c command
+zone @d command
+life p1 40
+life p4 40
+decision p1 mulligan

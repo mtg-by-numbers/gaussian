@@ -66,6 +66,7 @@ pub const VIEW_READS: [FacetSet; VIEWS] = [
         | facet::CHARS_BASE
         | facet::PHASING
         | facet::FACE_DOWN
+        | facet::DESIGNATION
         | facet::SHIELDS
         | facet::CE,
     // sba_cand (09)

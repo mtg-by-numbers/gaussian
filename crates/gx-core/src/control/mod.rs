@@ -23,6 +23,7 @@
 
 mod answer;
 pub mod game;
+pub mod leave;
 
 pub mod turn;
 

@@ -1,7 +1,10 @@
 //! `repl_index`'s refresh (07 "Incremental behaviour"): the quiet test,
 //! then a rebuild over the slots and the shield rows when it fails.
 
-use super::{Build, Layout, NIL, SLOT_INPUTS, entry_of, put_u16, shield_def, stub, u16_at};
+use super::{
+    Build, Layout, NIL, SLOT_INPUTS, commander, commander_here, entry_of, put_u16, shield_def, stub,
+    u16_at,
+};
 use crate::derive::{self, DeriveError, Facts, Refresh};
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::store::ObjRef;
@@ -62,6 +65,10 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError>
                 b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
             }
         }
+        // 903.9b: a commander's rules entry (one byte test per slot).
+        if commander_here(slot, facts.n) {
+            commander::add(&mut b, slot, si)?;
+        }
     }
     for (row, sh) in facts.shields.iter().enumerate() {
         let free = facts
@@ -91,14 +98,16 @@ const SEEN_FACETS: FacetSet = facet::SHIELDS;
 
 /// Whether slot `si` is a source a rebuild would list: on the battlefield,
 /// not phased out or face down, not stripped of its abilities (layer 6),
-/// with at least one replacement definition.
+/// with at least one replacement definition; or a commander outside the
+/// command zone, which carries the 903.9b rules entry.
 fn lists(facts: &Facts<'_>, chars: &[u8], si: usize) -> bool {
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
     facts.slots.get(si).is_some_and(|slot| {
-        slot.zone == zone::battlefield(facts.n)
-            && slot.status & hidden == 0
-            && crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
-            && !stub::defs(slot.card).is_empty()
+        commander_here(slot, facts.n)
+            || slot.zone == zone::battlefield(facts.n)
+                && slot.status & hidden == 0
+                && crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
+                && !stub::defs(slot.card).is_empty()
     })
 }
 

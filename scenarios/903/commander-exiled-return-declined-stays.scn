@@ -1,0 +1,37 @@
+# Four seats: p3's commander is exiled and p3 declines the return. It stays
+# in exile and is not offered again at the later checks of the step
+# (CR 903.9a: put there since the last check; 09's pending-return edge).
+scenario commander-exiled-return-declined-stays
+cites 903.9a
+source cr-rule 903.9a
+seats 4
+format commander
+tag commander sba
+
+def "Ash Thane" legendary creature 2/2
+
+[setup]
+commander p3 "Ash Thane" battlefield as @thane
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op EXILE @thane
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @thane exile
+decision p1 priority begin-combat

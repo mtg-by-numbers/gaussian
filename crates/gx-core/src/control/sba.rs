@@ -499,7 +499,11 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let env = &mut *cx.env;
     let rows = env.staged.get(..n).ok_or(StepError::Derive)?;
     match act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows, &[], &[]) {
-        Ok(Acted::Done { emitted, .. }) => finish(cx, emitted > 0),
+        Ok(Acted::Done { emitted, .. }) => {
+            // A split departure's next batches (13 "Split departure").
+            while losers != 0 && super::leave::leave_rest(cx)? {}
+            finish(cx, emitted > 0)
+        }
         Ok(Acted::Suspended { .. }) => Ok(Flow::Continue),
         Err(e) => Err(act_error(e, f)),
     }

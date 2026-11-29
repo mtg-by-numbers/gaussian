@@ -106,7 +106,7 @@ remains (104.2a, 104.4a).
 | Commander damage | matrix `cmd_damage[victim][commander index]`, u8, `N x 2N` cells, written by `DamageDealt` | a watcher log | 704.6c reads one cell; 32 bytes at four seats, 128 at eight |
 | Commander tax | `cmd_casts[2]` per seat, counted by `CastCommitted` when the spell was cast from the command zone; cost adds 2 generic per cast (CR 903.8) | count from the event log | the cost total must not read history |
 | 903.9a return | an owner's `Choose` in the `Sba` frame (704.6d in its choose list), offered for each commander put into graveyard or exile since the last check; the edge is a pending-return bit per commander in the seat's `cmdr_flags`, set by the `ZoneMove` fold of a `cmdr`-marked slot into a graveyard or exile and cleared when the `Sba` pass offers the choice ([09](09-sba.md)) | a replacement effect; a pure zone test | the rule is a state-based choice, not a replacement, so dies triggers see the commander die (CR 903.9a); a pure zone test would re-offer a declined return at every check and could not pass `verify` |
-| 903.9b return | a rules replacement in `repl_index`, one entry per commander | special case in zone moves | it is a replacement effect and must order with others (CR 616) |
+| 903.9b return | a rules replacement in `repl_index`, one entry per commander outside the command zone: `ZoneMove` classes to a hand or a library, affected `SELF`, routine `REDIRECT` to the command zone, flags `OPTIONAL` and `RULES`; the decider applies or declines it in the `Replace` frame, and `act`'s fast path tests the move's class against the index's class mask, so other moves stay unstaged | special case in zone moves | it is a replacement effect and must order with others (CR 616) |
 | Format numbers | `gx-prog::format` table: starting life, deck size, singleton, commander damage threshold, first mulligan free, starting player draws | constants in code | Commander, Brawl and plain multiplayer differ only in these numbers (CR 903.7, 903.12d, 903.12f, 903.12h, 800.6, 800.7) |
 | Range of influence | deferred (D23) | a seat mask per seat | 801.10 changes every effect, 801.14 and 801.15 make a win or draw partial; no supported format uses it (806.2a) |
 | Other team variants | deferred (D23), on the same `team` field | team records | landing plans in [15](15-everything-in.md) |
@@ -152,6 +152,32 @@ leave(mask):
       emit TriggerPut{p, cause drop}             # PENDING (800.4d)
   if active in mask: header.flags.active_left = 1  # turn runs on, 800.4j
   batch_close()
+```
+
+**Split departure** (CR 800.4a; decided by the lead for the late
+four-seat game). When one batch's staged rows (S/2, 320 at four seats) cannot
+hold a departure (a leaver's 100-card deck and its tokens: about 400 rows),
+it is split across batches in the same fixed order. The first batch holds
+`SeatLeaves`, every owned object outside the leavers' own libraries, hands and
+graveyards, and as many own-zone cards as fit with one row kept for
+`GameOver`. Each next batch (`control::leave::leave_rest`) holds more of
+those cards; the batch that ceases the last of them also holds the control
+ends, the exiles and the dropped triggers. Each batch is atomic; `leave` and
+the `Sba` pass run the next batches at once, and the `Priority` frame's SBA
+hook runs any still owed before a seat gets priority, so the departure lands
+in one transition under the caller's one undo mark. The owed rest is read,
+never scanned for: a left seat with a card in its own library, hand or
+graveyard (three zone-header lengths per left seat, nothing while no seat
+has left). Between two batches no player has priority, so nothing but the
+departure moves those cards.
+
+```text
+leave_rest():
+  owed = left seats with a non-empty own library, hand or graveyard
+  if owed == 0 or game over: return false
+  stage own-zone cards of every left seat, as many as fit (one row kept)
+  if all fitted: stage CeEnd, Leave exiles, TriggerPut drops for left seats
+  act(batch); return true
 ```
 
 **Commander damage** (CR 903.10a): `DEAL_DAMAGE` emits `DamageDealt` with the

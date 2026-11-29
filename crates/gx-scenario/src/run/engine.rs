@@ -22,6 +22,7 @@
 //! has no frame for, and ops `exec` does not run, are [`Refusal::NotImpl`].
 
 mod combat;
+mod commander;
 mod control;
 mod counts;
 mod mutant;
@@ -105,6 +106,9 @@ pub struct Game<G: Layout> {
     tape: ScenarioTape,
     seats: u8,
     handles: BTreeMap<String, Bound>,
+    /// Handles a `commander` line bound: they follow their card through
+    /// zones, as the commander designation does (CR 903.3).
+    cmdr_handles: Vec<String>,
     /// The last card id given out: one id per setup card (a stub keeps its own).
     cards: u16,
     counters: BTreeMap<String, u8>,
@@ -328,6 +332,7 @@ impl<G: Layout> Game<G> {
             tape: ScenarioTape::default(),
             seats: sc.seats,
             handles: BTreeMap::new(),
+            cmdr_handles: Vec::new(),
             cards: 0,
             counters: counters
                 .iter()
@@ -413,12 +418,13 @@ impl<G: Layout> Game<G> {
                     owner,
                     name,
                     handle,
+                    zone: z,
                 } => {
                     let k = commanders.get_mut(owner.0 as usize).map_or(3, |k| {
                         *k += 1;
                         *k
                     });
-                    self.commander(owner.0, name, handle.as_deref(), k)
+                    self.commander(owner.0, name, handle.as_deref(), k, *z)
                 }
                 Setup::Turn { seat, step, number } => {
                     self.turn(seat.0, step, *number);
@@ -476,30 +482,6 @@ impl<G: Layout> Game<G> {
                 self.handles.insert(h.to_string(), b);
             }
             self.flags(b.obj, flags)?;
-        }
-        Ok(())
-    }
-
-    /// A commander into the command zone with marker `k`: 1 for a seat's first
-    /// commander, 2 for its second (CR 903.3, 702.124; glossary `cmdr`).
-    fn commander(
-        &mut self,
-        owner: u8,
-        name: &str,
-        handle: Option<&str>,
-        k: u8,
-    ) -> Result<(), Refusal> {
-        if k > 2 {
-            return Err(refused(format!(
-                "p{} has more than two commanders",
-                owner + 1
-            )));
-        }
-        let to = self.zone_number(Zone::Command, owner as usize);
-        let b = self.create(owner, to, name)?;
-        self.write_slot(b.obj.slot as usize, |s| s.cmdr = (s.cmdr & !3) | k);
-        if let Some(h) = handle {
-            self.handles.insert(h.to_string(), b);
         }
         Ok(())
     }
@@ -761,12 +743,14 @@ impl Engine for CoreEngine {
         each!(self, g => g.tape(entry), Err(refused("no game")))
     }
     fn apply(&mut self, action: &Action) -> Result<u32, Refusal> {
+        each!(self, g => g.rebind_commanders(), ());
         if action.verb != Verb::Op {
             return each!(self, g => g.decide(action), Err(refused("no game")));
         }
         each!(self, g => g.op(action), Err(refused("no game")))
     }
     fn observe(&mut self, expect: &Expect) -> Observed {
+        each!(self, g => g.rebind_commanders(), ());
         each!(self, g => g.observe(expect), Observed::Unknown)
     }
     fn open_decision(&mut self) -> Option<String> {
