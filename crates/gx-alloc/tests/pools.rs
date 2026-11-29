@@ -125,10 +125,8 @@ fn bump_arena_allocates_once_and_resets() {
         arena.reset();
         let a = arena.push(&[batch; 10]).unwrap();
         let b = arena.alloc(64, 64).unwrap();
-        assert_eq!(
-            b.off as usize % 64,
-            (64 - arena.batch().as_ptr() as usize % 64) % 64
-        );
+        // Aligned from the arena's start, not the heap address (F35).
+        assert_eq!(b.off as usize % 64, 0);
         arena.row_mut(b)[0] = batch;
         assert_eq!(arena.row(a), &[batch; 10]);
         assert!(arena.used() >= 74);

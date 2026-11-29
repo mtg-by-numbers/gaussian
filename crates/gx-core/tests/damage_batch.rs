@@ -327,3 +327,23 @@ fn lifelink_gains_nothing_from_damage_to_a_land() {
     assert_eq!(t.damage(bear), 3);
     assert_eq!(t.g.seats[0].life, 23);
 }
+
+/// Zero damage is not dealt (CR 120.8; F22): no replacement or prevention
+/// is probed for it, so a shield on the recipient is not used and no row
+/// is written.
+#[test]
+fn zero_damage_probes_nothing() {
+    let mut t = Game::new();
+    let src = t.bf(CREATURE, 0);
+    let shielded = t.bf(CREATURE, 1);
+    t.shield(0, shielded.to_u32(), 2);
+    t.run(
+        "DEAL_DAMAGE r0, r1, #0\nDEAL_DAMAGE r0, r2, #0\nRET",
+        &[src.to_u32(), shielded.to_u32(), 1],
+    );
+    assert_eq!(t.damage(shielded), 0);
+    assert_eq!(t.g.shields[0].remaining, 2, "the shield is untouched");
+    assert_eq!(t.log.of(K::ShieldUse).count(), 0);
+    assert_eq!(t.log.of(K::DamageDealt).count(), 0);
+    assert_eq!(t.g.seats[1].life, 20);
+}

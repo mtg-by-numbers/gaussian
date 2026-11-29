@@ -41,6 +41,8 @@ macro_rules! layout {
                     delayed: &self.delayed,
                     delayed_free: &self.delayed_free,
                     counter_spill: &self.counter_spill,
+                    rng: &self.header.rng,
+                    next_ts: self.header.next_ts,
                 }
             }
         }

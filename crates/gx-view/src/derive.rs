@@ -344,6 +344,11 @@ pub struct Facts<'a> {
     pub delayed_free: &'a [u32],
     /// The counter spill pool (01): kinds past a slot's three inline cells.
     pub counter_spill: &'a [CounterCell],
+    /// The header's generator state (03): the legal list's store key folds
+    /// it in, so another game's state copied into the buffer misses (04).
+    pub rng: &'a [u8; 32],
+    /// The header's next timestamp (CR 613.7): folded into the same key.
+    pub next_ts: u32,
 }
 
 impl Facts<'_> {

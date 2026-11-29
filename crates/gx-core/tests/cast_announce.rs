@@ -366,3 +366,37 @@ fn divided_damage_reads_each_share_at_resolution() {
     assert_eq!((w.life(1), w.life(2)), (18, 19), "shares 2 and 1");
     assert_eq!(armed.disarm(), 0);
 }
+
+/// A cast without paying its mana cost announces X as 0 only (CR 107.3b,
+/// 118.9; F24): the X decision lists one value, however much mana the
+/// caster could make.
+#[test]
+fn a_free_cast_announces_x_as_zero() {
+    let mut book = Book::new("LOSE_LIFE r0, ctx.x\nRET", &ONE);
+    book.x = true;
+    let mut w = World::new(book);
+    let d = w.until_cast();
+    let seat = d.seat;
+    let slot = arg_of(w.code(&d, 1)) as u16;
+    assert!(w.pool_units(usize::from(seat)) > 1, "mana for an X above 0");
+    let armed = gx_alloc::check::arm();
+    w.with(|cx| {
+        let inc = cx.g.regions().slots[usize::from(slot)].incarnation;
+        let card = ObjRef {
+            slot,
+            incarnation: inc,
+        };
+        // The priority decision is answered (its frame bytes kept): a
+        // routine casts the card.
+        let pass = gx_core::legal::code(gx_core::legal::class::PASS, 0);
+        let keep = cx.read(0, 4) as u32;
+        let ev = Event::new(K::ChoiceMade, 0).with_a(pass).with_b(keep);
+        cx.emit_with(&ev, &[]).unwrap();
+        gx_core::control::cast::begin_resolving(cx, seat, card, true).unwrap();
+    });
+    let xd = decision(w.step());
+    assert_eq!(xd.kind, DecisionKind::Choose);
+    assert_eq!(xd.count, 1, "only X = 0 when the cost is not paid");
+    assert_eq!(arg_of(w.code(&xd, 0)), 0);
+    assert_eq!(armed.disarm(), 0);
+}

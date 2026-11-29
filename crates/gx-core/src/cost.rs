@@ -5,11 +5,15 @@
 //! The total cost (CR 601.2f): the base (the mana cost, or the chosen
 //! alternative cost, CR 118.9), plus additional costs (118.8), plus
 //! increases, minus reductions (118.7). A coloured reduction beyond the
-//! coloured pips of its type reduces generic (118.7c); a generic reduction
+//! coloured pips of its type reduces generic (118.7c); a `{C}` reduction
+//! beyond the `{C}` pips is lost (118.7d); a generic reduction
 //! touches only generic and never `{S}` (118.7a, 107.4h). Computed once and
 //! locked into the `Cast` frame's cost plan.
 
 use gx_prog::spell::{GENERIC, Pips, SNOW};
+
+/// The `{C}` lane of [`Pips`]: the five coloured lanes come before it.
+const COLOURLESS: usize = 5;
 
 fn add(a: &mut Pips, b: &Pips) {
     for (x, y) in a.iter_mut().zip(b) {
@@ -31,7 +35,10 @@ pub fn total(base: &Pips, additional: &[Pips], increase: &Pips, reduce: &Pips) -
         if let Some(p) = t.get_mut(ty) {
             let n = (*p).min(*r);
             *p -= n;
-            extra = extra.saturating_add(r - n);
+            // Only a coloured surplus reduces generic (118.7c, 118.7d).
+            if ty < COLOURLESS {
+                extra = extra.saturating_add(r - n);
+            }
         }
     }
     let g = reduce

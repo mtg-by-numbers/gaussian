@@ -369,6 +369,11 @@ impl<P: Program> Session<P> {
             .unwrap_or_default()
     }
 
+    /// How many lines wait for seat `seat`.
+    pub fn waiting(&self, seat: u8) -> usize {
+        self.out.get(usize::from(seat)).map_or(0, Vec::len)
+    }
+
     fn snap(&self) -> Snap {
         let mut g = Box::new(St::EMPTY);
         *g = *self.g;
