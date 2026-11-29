@@ -53,7 +53,7 @@ use crate::act::{self, ActError, Acted};
 
 mod ends;
 
-pub use ends::end_durations;
+pub use ends::{end_durations, none_used};
 
 /// Step ids (the `StepBegin` and `StepEnd` operand; CR 500.1), in base
 /// turn-plan order. The ids follow 16's `STEP` words.

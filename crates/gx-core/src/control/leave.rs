@@ -463,7 +463,7 @@ pub fn shield_ends<G: GameStore>(
     mut push: impl FnMut(Event) -> Result<(), StepError>,
 ) -> Result<(), StepError> {
     let f = g.facts();
-    if f.shields_free.iter().all(|&w| w == u32::MAX) {
+    if super::step::none_used(f.shields_free, f.shields.len()) {
         return Ok(());
     }
     let owner = |v: u32| {
@@ -552,11 +552,39 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         Ok(crate::act::Acted::Done { .. }) => {
             while leave_rest(cx)? {}
             withdraw(cx, &keys)?;
+            drop_mana_abilities(cx)?;
             Ok(true)
         }
         Ok(_) => withdraw(cx, &keys).map(|()| true),
         Err(e) => Err(super::game::act_error(e)),
     }
+}
+
+/// CR 605.3b, 800.4a (#375): a mana ability with no cost part past mana and
+/// `{T}` pays under no undo mark, so [`abandon_casts`] cannot roll it back.
+/// Once the departure and the withdrawal ran (a `Replace` frame its effect
+/// waited in was rebuilt without the left seat's rows and finished), each
+/// such `Activate` frame of a left seat on top is popped, so its effect never
+/// runs for a seat that left. One top-frame read on a departure only; an
+/// activation still under another seat's open choice is not reached (Not
+/// done in the w9-step-leave handoff).
+fn drop_mana_abilities<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    use gx_state::store::d05_cast_resolve::CastFrame;
+    let (flags_at, seat_at) = (offset_of!(CastFrame, flags), offset_of!(CastFrame, seat));
+    for _ in 0..=u8::MAX {
+        let Some(f) = cx.top().filter(|f| f.kind == FrameKind::Activate) else {
+            break;
+        };
+        let fl = cx.read(f.at as usize + flags_at, 1) as u8;
+        let seat = cx.read(f.at as usize + seat_at, 1) as u8;
+        if super::activate::flag::marked(fl) || seat_in(cx.live_mask(), seat) {
+            break;
+        }
+        cx.pop()?;
+    }
+    Ok(())
 }
 
 /// `ChoiceMade`'s code for a decision withdrawn because its answerer left
@@ -652,17 +680,20 @@ fn abandon_casts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 }
 
 /// The left seats that still own a card in their own library, hand or
-/// graveyard: a split departure's owed rest (module doc). Three zone-header
-/// lengths per left seat; nothing while no seat has left or the game is over.
+/// graveyard: a split departure's owed rest (module doc). One store view:
+/// the header's left mask and flags, then three zone-header lengths per left
+/// seat; nothing while no seat has left or the game is over (#378).
 pub fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> u8 {
+    use gx_state::store::d13_multiplayer::SeatHeader;
     let n = cx.seats();
-    let left = ((1u16 << n) - 1) as u8 & !cx.live_mask();
-    if left == 0 || header_flags(cx) & super::GAME_OVER_FLAG != 0 {
+    let r = cx.g.regions();
+    let byte = |at: usize| r.seat_fields.get(at).copied().unwrap_or(0);
+    let left = ((1u16 << n) - 1) as u8 & byte(offset_of!(SeatHeader, left));
+    if left == 0 || byte(offset_of!(SeatHeader, flags)) & super::GAME_OVER_FLAG != 0 {
         return 0;
     }
-    let r = cx.g.regions();
     (0..n as u8)
         .filter(|&s| seat_in(left, s))
         .filter(|&s| {

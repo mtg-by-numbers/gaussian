@@ -33,8 +33,10 @@ fn stage_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     at: Point,
 ) -> Result<(usize, bool), StepError> {
     // No live `CeRecord` (every free bit set): nothing can end, so neither
-    // `chars` nor the watch runs (REVIEW-main-1b83484 F35).
-    if cx.g.regions().ce_free.iter().all(|&w| w == u32::MAX) {
+    // `chars` nor the watch runs (REVIEW-main-1b83484 F35; #392: the mask's
+    // padding bits are never set, so whole words are not compared).
+    let r = cx.g.regions();
+    if none_used(r.ce_free, r.ce.len()) {
         return Ok((0, true));
     }
     cx.pull(ViewId::Chars)?;
@@ -53,6 +55,20 @@ fn stage_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// `CeEnd` rows one [`ce::watch`] call can return.
 const ENDS: usize = 32;
+
+/// Whether no row of a pool of `rows` rows is in use: every bit of its free
+/// mask `free` below `rows` is set (CR 514.2, 611.2b; #392). A free mask is
+/// padded to whole 64-row pairs of words (`gx_state::store::mask_words`)
+/// and its padding bits are never set, so a test of whole words against
+/// all ones never holds when `rows` is not a multiple of 64 (the S/4 `ce`
+/// records and the S/16 shields at four seats). One compare per word.
+pub fn none_used(free: &[u32], rows: usize) -> bool {
+    free.iter().enumerate().all(|(i, &w)| {
+        let n = rows.saturating_sub(32 * i).min(32) as u32;
+        let want = u32::MAX.checked_shr(32 - n).unwrap_or(0);
+        w & want == want
+    })
+}
 
 /// Ends every duration that ends at `at`, one `CeEnd` batch per watch call,
 /// calling again until the watch's `total` equals what it wrote (F11).

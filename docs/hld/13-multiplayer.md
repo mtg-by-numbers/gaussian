@@ -202,7 +202,11 @@ an activation is the one exception: it is rolled back to its mark before the
 departure batch, so no later rollback can undo the departure, and the card
 then ceases from the zone it came from. That holds for any seat's open cast
 or activation, not only the leaver's: the departure can make another seat's
-payment or target check fail.
+payment or target check fail. A mana ability with no cost part past mana
+and `{T}` pays under no mark (CR 605.3b), so it cannot be rolled back: once
+the departure and the withdrawal ran, such an `Activate` frame of a left
+seat on top of the stack is popped, so its effect never runs for a seat
+that left (800.4a).
 
 A permanent a leaver controls by a control effect that ends with it goes
 back (800.4a's "then", 613.1b): when the departure ends a control effect or
@@ -248,8 +252,9 @@ the `Sba` pass run the next batches at once, and the `Priority` frame's SBA
 hook runs any still owed before a seat gets priority, so the departure lands
 in one transition under the caller's one undo mark. The owed rest is read,
 never scanned for: a left seat with a card in its own library, hand or
-graveyard (three zone-header lengths per left seat, nothing while no seat
-has left). Between two batches no player has priority, so nothing but the
+graveyard (one store view: the header's left mask and flags, then three
+zone-header lengths per left seat; nothing more while no seat has left).
+Between two batches no player has priority, so nothing but the
 departure moves those cards. Because the owed rest is read from the own zones, a
 batch that cannot also hold the tail ceases at most all but one own-zone card:
 that card waits for the batch that holds the tail, so the tail is never
