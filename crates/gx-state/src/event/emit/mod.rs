@@ -32,6 +32,7 @@ mod cast;
 mod ce;
 mod choice;
 mod combat;
+pub mod commander;
 mod control;
 mod counters;
 mod derived;

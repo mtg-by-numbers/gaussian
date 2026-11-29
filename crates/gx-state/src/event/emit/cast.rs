@@ -211,17 +211,25 @@ impl<B: MarkOps> Regions<'_, B> {
         if s >= self.history.len() {
             return Err(EmitError::BadOperand(K::CastCommitted));
         }
-        if spell {
-            self.save_tally(s, tally::CASTS, ev.batch)?;
-            if let Some(t) = self
-                .history
-                .get_mut(s)
-                .and_then(|h| h.get_mut(tally::CASTS))
-            {
-                *t = t.saturating_add(1);
-            }
+        if !spell {
+            return Ok(Self::touched_seat(s));
         }
-        Ok(Self::touched_seat(s))
+        self.save_tally(s, tally::CASTS, ev.batch)?;
+        // CR 903.8: a commander cast from the command zone counts toward
+        // its owner's tax. It saves then writes its own byte, after the
+        // tally's save and before the tally's write, so a stall on either
+        // save leaves the store as it was (F4).
+        let owner = self.commander_cast(si, ev)?;
+        if let Some(t) = self
+            .history
+            .get_mut(s)
+            .and_then(|h| h.get_mut(tally::CASTS))
+        {
+            *t = t.saturating_add(1);
+        }
+        let (r, mut t) = Self::touched_seat(s);
+        t.seats |= owner;
+        Ok((r, t))
     }
 
     /// `StackWord` (05 "Divide at cast"; CR 601.2c, 115.7): writes entry

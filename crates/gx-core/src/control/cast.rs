@@ -172,7 +172,9 @@ fn castable_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .map_or((false, 0, 0), |s| {
                 (s.zone == zone::hand(seat as usize), s.card, s.face)
             });
-    let Some(spell) = spell_of(cx.g, prog, slot).filter(|_| in_hand) else {
+    // 903.8: a commander its owner may cast from the command zone.
+    let command = !in_hand && super::commander::from_command(cx.g, seat, slot);
+    let Some(spell) = spell_of(cx.g, prog, slot).filter(|_| in_hand || command) else {
         return Ok(false);
     };
     // 307.5, 117.1a: a sorcery needs the active seat, an empty stack and a
@@ -195,7 +197,8 @@ fn castable_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // The locked total depends only on the card and face (cost statics are
     // not read yet), so a copy of the last card has the same answer.
-    if let Some((c, f, ok)) = memo.paid
+    if !command
+        && let Some((c, f, ok)) = memo.paid
         && (c, f) == (card, face)
     {
         return Ok(ok);
@@ -209,9 +212,23 @@ fn castable_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             c
         }
     };
+    // 903.8: a commander cast from the command zone pays its tax, so its
+    // answer is its own and is never shared with a copy in hand.
+    if command {
+        let tax = super::commander::tax(cx.g, slot);
+        return Ok(mana::plan(&cells, &with_generic(locked_total(&spell), tax), 0).is_some());
+    }
     let ok = mana::plan(&cells, &locked_total(&spell), 0).is_some();
     memo.paid = Some((card, face, ok));
     Ok(ok)
+}
+
+/// `t` with `n` more generic (the commander tax, CR 903.8, 601.2f).
+fn with_generic(mut t: Pips, n: u8) -> Pips {
+    if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
+        *g = g.saturating_add(n);
+    }
+    t
 }
 
 /// Appends `seat`'s cast actions, `code(CAST, slot)` in slot order, to a
@@ -222,13 +239,16 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     sink: &mut Sink,
 ) {
-    // Ascending slot order straight from the hand's segment, so every card
-    // is offered however large the hand (audit W4B-12): each round takes
-    // the least slot above the last one.
+    // Ascending slot order straight from the hand's segment and the
+    // seat's commanders in the command zone (903.8), so every card is
+    // offered however large the hand (audit W4B-12): each round takes the
+    // least slot above the last one.
     let mut last: Option<u16> = None;
     let mut memo = Listing::NEW;
+    // The next commander, found again only once it is taken.
+    let mut command = super::commander::next_in_command(cx.g, seat, None);
     loop {
-        let next = {
+        let hand = {
             let r = cx.g.regions();
             zone::segment(r.order, r.zones, r.index, zone::hand(seat as usize))
                 .iter()
@@ -236,6 +256,13 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 .filter(|&s| last.is_none_or(|l| s > l))
                 .min()
         };
+        let next = match (hand, command) {
+            (Some(h), Some(c)) => Some(h.min(c)),
+            (h, c) => h.or(c),
+        };
+        if next.is_some() && next == command {
+            command = super::commander::next_in_command(cx.g, seat, next);
+        }
         let Some(slot) = next else {
             return;
         };
@@ -381,6 +408,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             } else {
                 locked_total(&spell)
             };
+            // 903.8: the commander tax, an additional cost that stays
+            // when the spell is cast without paying its mana cost (118.9).
+            if cx.read(at + FROM, 1) as u8 == crate::exec::zone_code::COMMAND {
+                t = with_generic(t, super::commander::tax(cx.g, o.slot));
+            }
             // 601.2f: X counts in the total as generic (107.3).
             let x = cx.read(at + X_AT, 2) as u8;
             if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {

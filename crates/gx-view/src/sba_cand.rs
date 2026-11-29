@@ -83,8 +83,13 @@ impl SeatCheck {
 
 /// Every seat facet the built seat checks read.
 /// `GAME` holds the format row the commander damage threshold reads (F37).
-pub const SEAT_INPUTS: FacetSet =
-    facet::LIFE | facet::SEAT_COUNTERS | facet::SEAT_STATUS | facet::CMDR_DAMAGE | facet::GAME;
+/// `DESIGNATION` holds the commander pending-return bits 704.6d reads (13).
+pub const SEAT_INPUTS: FacetSet = facet::LIFE
+    | facet::SEAT_COUNTERS
+    | facet::SEAT_STATUS
+    | facet::CMDR_DAMAGE
+    | facet::GAME
+    | facet::DESIGNATION;
 
 /// Poison counters at which a player loses (CR 704.5c).
 pub const POISON_LOSS: u16 = 10;
@@ -227,6 +232,9 @@ pub mod obj {
     pub const EQUIPMENT: usize = 9;
     /// CR 704.5q: +1/+1 and -1/-1 counters on one permanent.
     pub const COUNTERS: usize = 11;
+    /// CR 704.6d, 903.9a: a commander put into a graveyard or exile since
+    /// the last check (its owner's pending-return bit is set).
+    pub const COMMANDER_RETURN: usize = 21;
 }
 
 /// The object checks built today, a bit per [`obj`] index.
@@ -236,7 +244,8 @@ pub const OBJ_BUILT: u32 = 1 << obj::TOKEN_GONE
     | 1 << obj::DEATHTOUCH
     | 1 << obj::LOYALTY
     | 1 << obj::LEGEND
-    | 1 << obj::COUNTERS;
+    | 1 << obj::COUNTERS
+    | 1 << obj::COMMANDER_RETURN;
 
 /// Object counter kinds the checks read. The program owns counter kinds and
 /// has no table yet, so these ids are provisional (handoff, doc conflicts).
@@ -355,6 +364,49 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, si: usize) -> u32 {
     b
 }
 
+/// CR 704.6d, 903.9a: slot `s` is a commander (its physical `cmdr` marker,
+/// not a token or a copy) in a graveyard or exile whose owner's
+/// pending-return bit for it is set, and its owner is still in the game
+/// (09 "704.6d is edge-triggered").
+pub fn commander_returns(f: &Facts<'_>, s: &Slot) -> bool {
+    use gx_state::event::emit::commander as cmdr;
+    let Some(k) = cmdr::index_of(s.cmdr) else {
+        return false;
+    };
+    let owner = s.owner() as usize;
+    s.status & (status::TOKEN | status::COPY) == 0
+        && cmdr::returns_from(s.zone, f.n)
+        && owner < 8
+        && f.left & seat_bit(owner) == 0
+        && f.seats
+            .get(owner)
+            .is_some_and(|x| cmdr::flags(x) & cmdr::return_bit(k) != 0)
+}
+
+/// The 704.6d set (CR 903.9a): only when some seat has a pending-return
+/// bit, and then only the graveyards' and exile's segments, so no check of
+/// every slot is added to a refresh.
+fn return_set(f: &Facts<'_>, set: &mut [u8]) {
+    use gx_state::event::emit::commander as cmdr;
+    let any = cmdr::return_bit(0) | cmdr::return_bit(1);
+    if !f.seats.iter().take(f.n).any(|x| cmdr::flags(x) & any != 0) {
+        return;
+    }
+    let zones = (0..f.n)
+        .map(zone::graveyard)
+        .chain(core::iter::once(zone::exile(f.n)));
+    for z in zones {
+        for &si in zone::segment(f.order, f.zones, f.index, z) {
+            if f.slots
+                .get(si as usize)
+                .is_some_and(|s| commander_returns(f, s))
+            {
+                put_bit(set, si as usize, true);
+            }
+        }
+    }
+}
+
 /// A legend group key of slot `si`: (name, controller) for a legendary
 /// permanent the checks see (CR 704.5j), else `None`. Every object on the
 /// battlefield is a permanent (CR 110.1); a nameless one shares a name
@@ -461,6 +513,10 @@ fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32
                 put_bit(set, si, true);
             }
         }
+    }
+    let ret = lay.obj(obj::COMMANDER_RETURN);
+    if let Some(set) = sc.get_mut(ret..ret + lay.set_bytes) {
+        return_set(r.facts, set);
     }
     let legend_at = lay.seat(SEAT_CHECKS);
     let (head, groups) = sc.split_at_mut(legend_at.min(sc.len()));

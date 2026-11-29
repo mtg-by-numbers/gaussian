@@ -119,6 +119,18 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !any {
         return Ok(false);
     }
+    // 903.9a: the gather clears the pending-return bits it offers (09).
+    let ret = SETS - H + obj::COMMANDER_RETURN * sb;
+    if let Some(set) = body
+        .get(ret..ret + sb)
+        .filter(|b| b.iter().any(|&x| x != 0))
+    {
+        let mut copy = [0u8; MAX_SET];
+        if let Some(c) = copy.get_mut(..sb) {
+            c.copy_from_slice(set);
+        }
+        super::commander::clear_offered(cx, &copy)?;
+    }
     if let Some(b) = body.get_mut(STEP - H) {
         *b = stage::CHOOSE;
     }
@@ -144,10 +156,22 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     kind: DecisionKind::Choose,
                 }))
             }
-            None => {
-                cx.set(at + STEP, 1, stage::PROPOSE as u64)?;
-                Ok(Flow::Continue)
-            }
+            None => match super::commander::open_return(cx, f) {
+                // 704.6d, 903.9a: each owner, APNAP, decides each commander.
+                Some((seat, _)) => {
+                    cx.set(at + CHOICE, 1, obj::COMMANDER_RETURN as u64)?;
+                    cx.set(at + SEAT, 1, seat as u64)?;
+                    Ok(Flow::Decide(Ask {
+                        seat,
+                        answerer: seat,
+                        kind: DecisionKind::Choose,
+                    }))
+                }
+                None => {
+                    cx.set(at + STEP, 1, stage::PROPOSE as u64)?;
+                    Ok(Flow::Continue)
+                }
+            },
         },
         stage::PROPOSE => propose(cx, f),
         _ => finish(cx, true),
@@ -280,6 +304,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if kind != DecisionKind::Choose {
         return;
     }
+    if choice(cx, f) == obj::COMMANDER_RETURN {
+        return super::commander::enumerate(cx, f, sink);
+    }
     let Ok(Some((_, k))) = open_legend(cx, f) else {
         return;
     };
@@ -302,6 +329,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     _d: Decision,
     action: u32,
 ) -> Result<(), StepError> {
+    if choice(cx, f) == obj::COMMANDER_RETURN {
+        return super::commander::resume(cx, f, action);
+    }
     if class_of(action) != class::CHOOSE {
         return Err(StepError::OutOfRange);
     }
@@ -321,10 +351,20 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.set(word, 8, w)
 }
 
+/// The SBA check whose choice is open (the frame's `choice` byte).
+fn choice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> usize {
+    cx.read(f.at as usize + CHOICE, 1) as usize
+}
+
 /// What one pending object action proposes (09 "Pass", propose).
-fn action_of(check: usize, owner: usize) -> Option<(u32, Cause)> {
+fn action_of(check: usize, owner: usize, n: usize) -> Option<(u32, Cause)> {
     let grave = pack_dest(zone::graveyard(owner), Pos::Top);
     match check {
+        // 903.9a: the owner chose the command zone.
+        obj::COMMANDER_RETURN => Some((pack_dest(zone::command(n), Pos::Top), Cause::Sba)),
         obj::TOKEN_GONE => Some((pack_dest(zone::NONE, Pos::Top), Cause::Cease)),
         obj::TOUGHNESS | obj::LOYALTY | obj::LEGEND => Some((grave, Cause::Sba)),
         obj::LETHAL | obj::DEATHTOUCH => Some((grave, Cause::Destroy)),
@@ -376,7 +416,7 @@ fn stage_rows<G: EmitStore>(
                             .with_c(id as u32 | k << 8),
                     )?;
                 }
-            } else if let Some((to, cause)) = action_of(c, s.owner() as usize) {
+            } else if let Some((to, cause)) = action_of(c, s.owner() as usize, r.n) {
                 push(Event::zone_move(0, o, to, cause))?;
                 put(&mut moved[..], si);
             }

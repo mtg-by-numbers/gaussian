@@ -164,9 +164,16 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             self.combat_leave_save(si, ev.batch)?
         };
+        // CR 903.9a: a commander's pending-return bit follows its move (13).
+        let cmdr = if create {
+            None
+        } else {
+            self.commander_move_save(si, to, ev.batch)?
+        };
         let r = self.parts().zone_move(si as u16, from, to, pos, cause)?;
         self.release_put(si, release);
         self.combat_leave_put(combat);
+        let owner_seat = self.commander_move_put(cmdr);
         // CR 302.6: a permanent that enters is not yet under its controller's
         // control since that seat's most recent turn began. Before the first
         // `TurnBegin` no turn has begun, and each seat's first one clears it,
@@ -185,6 +192,7 @@ impl<B: MarkOps> Regions<'_, B> {
             r,
             Touched {
                 slot: Some(si as u16),
+                seats: owner_seat,
                 ..Touched::default()
             },
         ))

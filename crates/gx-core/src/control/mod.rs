@@ -31,6 +31,8 @@ pub mod priority;
 
 pub mod cast;
 
+pub mod commander;
+
 pub mod activate;
 
 pub mod resolve;
