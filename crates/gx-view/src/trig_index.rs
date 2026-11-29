@@ -34,7 +34,9 @@ use gx_state::store::d08_triggers::TrigEntry;
 use gx_state::zone::{self, ZoneClass, status};
 
 mod hear;
+pub mod rows;
 pub use hear::may_hear;
+use rows::set_from_bytes;
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::TrigIndex;
@@ -421,16 +423,6 @@ fn entry_bytes(e: &TrigEntry) -> [u8; 16] {
     o
 }
 
-fn from_bytes(src: &[u8]) -> Bits {
-    let mut b = EMPTY;
-    for (i, x) in src.iter().enumerate() {
-        if let Some(w) = b.get_mut(i / 8) {
-            *w |= u64::from(*x) << (8 * (i % 8));
-        }
-    }
-    b
-}
-
 /// A read view of a current `trig_index`.
 pub struct TrigIndex<'d> {
     buf: &'d [u8],
@@ -464,7 +456,7 @@ impl TrigIndex<'_> {
     fn set_at(&self, at: usize) -> Bits {
         self.buf
             .get(at..at + self.lay.set_bytes())
-            .map_or(EMPTY, from_bytes)
+            .map_or(EMPTY, set_from_bytes)
     }
     /// The live set.
     pub fn live(&self) -> Bits {
