@@ -246,6 +246,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         FrameKind::Sba => crate::control::sba::enumerate(cx, posing, kind, sink),
         FrameKind::TriggerOrder => crate::control::trigger::enumerate(cx, posing, kind, sink),
         FrameKind::Cast => crate::control::cast::enumerate(cx, posing, kind, sink),
+        FrameKind::Activate => crate::control::activate::enumerate(cx, posing, kind, sink),
         FrameKind::DeclareAttackers => {
             crate::control::combat::attack::enumerate(cx, posing, kind, sink);
         }

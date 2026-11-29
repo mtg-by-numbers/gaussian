@@ -70,16 +70,41 @@ pub(super) fn bits(
     let Some(he) = host.and_then(|h| chars::get(v, h)) else {
         return illegal(kind);
     };
-    let ht = chars::types(&he);
-    let protected = chars::protection(&he) & chars::colours(e) & COLOURS != 0;
-    let fits = match kind {
+    if host_fits(prog, s.card, s.face, e, &he) {
+        0
+    } else {
+        illegal(kind)
+    }
+}
+
+/// Whether the attachment of card `card` face `face`, with `chars` entry
+/// `e`, may be attached to the permanent with entry `he`: an Aura to what
+/// its enchant restriction allows (CR 303.4a), Equipment to a creature
+/// (301.5), a Fortification to a land (301.6), and never to a permanent
+/// with protection from one of its colours (702.16c, 702.16d). A
+/// non-attachment fits nothing. Shared by the state-based checks and the
+/// attach op (`gx-core::exec`, CR 701.3b).
+pub fn host_fits(
+    prog: &dyn Program,
+    card: u16,
+    face: u8,
+    e: &gx_state::store::d06_layers::ChEntry,
+    he: &gx_state::store::d06_layers::ChEntry,
+) -> bool {
+    let f = prog.face(card, face);
+    let ht = chars::types(he);
+    let protected = chars::protection(he) & chars::colours(e) & COLOURS != 0;
+    let fits = match f.attach {
         attach::AURA => {
-            let want = prog.face(s.card, s.face).enchant;
-            ht & if want == 0 { ty::PERMANENT } else { want } != 0
+            ht & if f.enchant == 0 {
+                ty::PERMANENT
+            } else {
+                f.enchant
+            } != 0
         }
         attach::EQUIPMENT => ht & ty::CREATURE != 0,
-        _ => ht & LAND != 0,
+        attach::FORTIFICATION => ht & LAND != 0,
+        _ => false,
     };
-    // CR 702.16c, 702.16d: protection from a quality the attachment has.
-    if fits && !protected { 0 } else { illegal(kind) }
+    fits && !protected
 }

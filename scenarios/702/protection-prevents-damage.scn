@@ -1,0 +1,32 @@
+# Protection from red: all damage a red source would deal to the creature
+# is prevented; the red attacker it blocks still takes its damage.
+scenario protection-prevents-damage
+cites 702.16e
+source cr-rule 702.16e
+seats 2
+format duel
+tag keyword combat
+def "Ember Brute" creature 3/3 colour R
+def "Ash Knight" creature 2/2 protection R
+
+[setup]
+card p1 battlefield "Ember Brute" as @brute
+card p2 battlefield "Ash Knight" as @knight
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @brute p2
+p1 pass
+p2 pass
+p2 block @knight @brute
+p1 pass
+p2 pass
+
+[expect]
+zone @knight battlefield
+damage @knight 0
+damage @brute 2

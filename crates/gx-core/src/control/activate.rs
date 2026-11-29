@@ -24,16 +24,19 @@
 //! | pc | stage | CR |
 //! |---|---|---|
 //! | 0 | propose: undo mark, `PushAbility` | 602.2a |
+//! | 2 | targets, one decision each | 602.2b, 601.2c |
 //! | 5 | total: the cost into the cost plan | 602.2b, 601.2f |
 //! | 7 | pay: mana from the pool, then `{T}` (else rollback) | 602.2b, 601.2h |
 //! | 8 | activated: close the mark, priority to the activator | 602.2e, 117.3c |
 //!
 //! A mana ability starts at stage 5 and runs its effect at stage 8 through
 //! `exec`; a suspension keeps the op's pc in `cursor` and its batch count in
-//! `part`, so the op restarts past them (W4-7). Not built yet: targets of
-//! activated abilities (only target-free abilities are listed), loyalty
-//! (606), summoning sickness for `{T}` (302.6), activation restrictions
-//! (602.5) and `mana_potential` (a listed ability is one the pool pays now).
+//! `part`, so the op restarts past them (W4-7). An ability with targets
+//! chooses them at stage 2 after `PushAbility` ([`targets`]); one whose
+//! effect has sorcery timing (equip, 702.6a) is listed only when its
+//! controller could cast a sorcery (602.5d). Not built yet: loyalty (606),
+//! other activation restrictions (602.5) and `mana_potential` (a listed
+//! ability is one the pool pays now).
 
 use core::mem::offset_of;
 
@@ -54,6 +57,9 @@ use crate::mana;
 use gx_view::act_sets;
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, ViewId};
+
+mod targets;
+pub use targets::{enumerate, resume};
 
 const H: usize = FrameHeader::SIZE;
 const OBJ: usize = offset_of!(CastFrame, obj);
@@ -81,6 +87,8 @@ pub mod flag {
 pub mod stage {
     /// 602.2a.
     pub const PROPOSE: u16 = 0;
+    /// 602.2b, 601.2c: the targets, one `Choose` decision each.
+    pub const TARGETS: u16 = 2;
     /// 602.2b, 601.2f.
     pub const TOTAL: u16 = 5;
     /// 602.2b, 601.2h.
@@ -274,7 +282,14 @@ pub(crate) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     ab: &Ability<'_>,
     paying: bool,
 ) -> bool {
-    if (paying && !ab.mana) || !ab.effect.targets.is_empty() {
+    if paying && !ab.mana {
+        return false;
+    }
+    // CR 602.5d, 702.6a: timing; CR 601.2c through 602.2b: a candidate
+    // for every target.
+    if (ab.effect.timing != gx_prog::spell::Timing::Instant || !ab.effect.targets.is_empty())
+        && !targets::ready(cx, seat, slot, ab)
+    {
         return false;
     }
     if cx.g.regions().slots.get(slot as usize).is_none() || (ab.tap && !can_tap(cx, slot)) {
@@ -415,9 +430,21 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     match f.pc {
         stage::PROPOSE => {
-            propose(cx, seat, src, &ab)?;
-            cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue)
+            let o = propose(cx, seat, src, &ab)?;
+            let n = ab.effect.targets.len().min(8);
+            if n == 0 {
+                return cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue);
+            }
+            cx.set(at + targets::STACK_OBJ, 4, u64::from(o.to_u32()))?;
+            cx.set(at + offset_of!(CastFrame, n_tgt), 1, n as u64)?;
+            cx.set_pc(f.at, stage::TARGETS).map(|()| Flow::Continue)
         }
+        stage::TARGETS if targets::pending(cx, f) => Ok(Flow::Decide(super::Ask {
+            seat,
+            answerer: seat,
+            kind: super::DecisionKind::Choose,
+        })),
+        stage::TARGETS => cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue),
         stage::TOTAL => {
             cx.set(at + PLAN, 8, u64::from_le_bytes(ab.cost))?;
             cx.set_pc(f.at, stage::PAY).map(|()| Flow::Continue)
@@ -441,7 +468,7 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     src: ObjRef,
     ab: &Ability<'_>,
-) -> Result<(), StepError> {
+) -> Result<ObjRef, StepError> {
     let slot = {
         let r = cx.g.regions();
         (0..r.slots.len()).find(|&i| zone::bit(r.free, i))
@@ -460,8 +487,7 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // CR 602.2, 603.4: an activated ability, so Resolve skips the
         // trigger-only intervening-"if" recheck.
         .with_flags(gx_state::event::push_ability::ACTIVATED_FLAG);
-    cx.emit_with(&ev, &[])?;
-    Ok(())
+    cx.emit_with(&ev, &[])
 }
 
 /// 601.2h, 602.2b: the locked mana from the pool, then `{T}`. `Ok(false)`

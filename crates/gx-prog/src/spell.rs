@@ -47,6 +47,14 @@ impl Target {
     }
 }
 
+impl Target {
+    /// A `zones` bit no zone code uses (codes are 0 to 6): the object must
+    /// be controlled by the spell's or ability's controller ("creature you
+    /// control", CR 702.6a, 115.1). Kept in `zones` so the record's size
+    /// and every literal of it stay as they are (02 "Target specs").
+    pub const YOURS: u8 = 0x80;
+}
+
 /// Timing of a spell (CR 304.5, 307.5): instant speed or sorcery speed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Timing {

@@ -25,6 +25,7 @@ mod combat;
 mod commander;
 mod control;
 mod counts;
+mod flags;
 mod mutant;
 mod observe;
 mod ops;
@@ -49,7 +50,7 @@ use gx_state::event::{
 use gx_state::journal::Full;
 use gx_state::store::d01_store_identity_zones::Slot as StoreSlot;
 use gx_state::store::{self, ObjRef, n4, n8};
-use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::PullCx;
 use std::collections::BTreeMap;
 use tape::Rec;
@@ -496,40 +497,6 @@ impl<G: Layout> Game<G> {
         r.seat_fields[2] = seat;
         r.seat_fields[3] = seat;
         self.touched(None, None, facet::TURN | facet::CONTROL | facet::TURN_PLAN);
-    }
-
-    fn flags(&mut self, obj: ObjRef, flags: &[Flag]) -> Result<(), Refusal> {
-        let si = obj.slot as usize;
-        for f in flags {
-            match f {
-                Flag::Tapped => {
-                    self.emit(Event::tap(0, obj.to_u32()))?;
-                }
-                Flag::Counter(kind, n) => {
-                    let id = self.counter_id(kind)?;
-                    if *n > 0xFFFF {
-                        return Err(refused(format!("counter {kind} {n}: at most 65535")));
-                    }
-                    let ev = Event::new(EventKind::AddCounters, 0)
-                        .with_a(obj.to_u32())
-                        .with_c(u32::from(id) | *n << 8);
-                    self.emit(ev)?;
-                }
-                // Setup writes: no event sets these yet.
-                Flag::Sick if !self.sickness_kept() => {}
-                Flag::Sick => self.write_slot(si, |s| s.status |= status::SICK),
-                Flag::FaceDown if self.mutation == Mutation::FaceDownShown => {}
-                Flag::FaceDown => self.write_slot(si, |s| s.status |= status::FACE_DOWN),
-                Flag::Controller(c) => self.write_slot(si, |s| s.set_controller(c.0)),
-                Flag::Damage(n) => {
-                    let n = u16::try_from(*n).map_err(|_| refused("damage past u16"))?;
-                    self.write_slot(si, |s| s.damage = n);
-                }
-                Flag::Deathtouched => self.write_slot(si, |s| s.status |= status::DEATHTOUCHED),
-                Flag::Token => self.write_slot(si, |s| s.status |= status::TOKEN),
-            }
-        }
-        Ok(())
     }
 
     fn bound(&self, h: &str) -> Option<Bound> {

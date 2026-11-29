@@ -272,6 +272,7 @@ fixed op pattern. Cost is linear in IR nodes; no op runs at compile time.
 | `If` | `CALL` of a condition routine into a register, then `JUMP_IF_NOT` | 608.2c |
 | `Optional` ("you may") | `CHOOSE_MAY` into a register, then `JUMP_IF_NOT` | 608.2d |
 | a target | a slot in the ability's target table, chosen by the `Cast` or `Activate` frame; read at resolution with `TARGET i`, which re-tests its filter | 601.2c, 608.2b |
+| a target you control | the same, with `Target::YOURS` (bit 7 of the spec's `zones`, which no zone code uses) set: the object's layer-2 controller must be the source's controller; kept in `zones` so the spec's fields and every literal of it stay as they are (w5-attach2) | 702.6a, 115.1 |
 | a set of objects or players ("each opponent") | `FOR_EACH_OBJ` or `FOR_EACH_SEAT` over a zone segment or index bucket, then `NEXT`; no list is built | 608.2c |
 | a number (X, "for each") | constant, register, `ctx.x`, or `COUNT` reading a maintained count | 107.3 |
 | an object reference | a register or context slot holding the ObjRef | 400.7 |

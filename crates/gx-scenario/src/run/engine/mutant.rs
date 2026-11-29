@@ -12,6 +12,7 @@
 //! engine the same way: a fact hidden from one decision verb and restored
 //! after it, a card table read wrongly, or the turn left in another step.
 
+mod attach;
 mod cast;
 mod combat;
 mod commander;
@@ -273,11 +274,32 @@ pub enum Mutation {
     CommanderLifeTwenty,
     /// Commanders start in their owners' libraries (CR 903.6).
     CommanderInLibrary,
+    /// The card table's equip ability attaches nothing (CR 701.3a).
+    AttachIgnored,
+    /// The card table's equip ability has instant timing (CR 702.6a).
+    EquipAnyTime,
+    /// The card table's Auras are no Auras: an illegal one becomes
+    /// unattached instead of going to the graveyard (CR 704.5m).
+    AuraNotAura,
+    /// The card table's Equipment are Auras: an illegal one goes to the
+    /// graveyard instead of becoming unattached (CR 704.5n).
+    EquipmentAsAura,
+    /// An unattach by any action is undone: the old link is written back (CR 704.5p).
+    UnattachUndone,
+    /// The card table drops protection (CR 702.16b, 702.16c, 702.16e, 702.16f).
+    NoProtection,
+    /// The card table's Aura spells have no target (CR 303.4a).
+    AuraUntargeted,
+    /// An Aura spell that resolves onto the battlefield is unattached (CR 608.3c).
+    AuraEntersUnattached,
+    /// An Aura spell whose target is illegal goes to the battlefield, not
+    /// its owner's graveyard (CR 608.3e).
+    IllegalAuraEnters,
 }
 
 impl Mutation {
     /// Every wrong engine, with the CR ids whose scenarios must fail on it.
-    pub const ALL: [(Mutation, &'static [&'static str]); 104] = [
+    pub const ALL: [(Mutation, &'static [&'static str]); 113] = [
         (Mutation::LifeUnchanged, &["119.3"]),
         (Mutation::SetLifeSilent, &["119.5"]),
         (Mutation::DrawFromBottom, &["121.1"]),
@@ -382,6 +404,18 @@ impl Mutation {
         (Mutation::CommanderDamageSummed, &["903.10a"]),
         (Mutation::CommanderLifeTwenty, &["903.7"]),
         (Mutation::CommanderInLibrary, &["903.6"]),
+        (Mutation::AttachIgnored, &["701.3a"]),
+        (Mutation::EquipAnyTime, &["702.6a"]),
+        (Mutation::AuraNotAura, &["704.5m"]),
+        (Mutation::EquipmentAsAura, &["704.5n"]),
+        (Mutation::UnattachUndone, &["704.5p"]),
+        (
+            Mutation::NoProtection,
+            &["702.16b", "702.16c", "702.16e", "702.16f"],
+        ),
+        (Mutation::AuraUntargeted, &["303.4a"]),
+        (Mutation::AuraEntersUnattached, &["608.3c"]),
+        (Mutation::IllegalAuraEnters, &["608.3e"]),
     ];
 }
 
@@ -581,6 +615,7 @@ impl<G: Layout> Game<G> {
         self.keyword_after();
         self.leave_after(&b);
         self.commander_after(&b.cmdr_hid);
+        self.attach_after(&b)?;
         match self.mutation {
             Mutation::LifeUnchanged if !b.decided => {
                 for (s, l) in self.g.regions().seats.iter_mut().zip(&b.lives) {

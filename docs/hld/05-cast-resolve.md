@@ -502,6 +502,29 @@ phase 3 emits, and phase 4 probes after-write triggers. Hand-revealed cards,
 life paid and sacrificed permanents are reversible. Every other mana ability is
 reversed; the seat can activate it again with priority (CR 734.2).
 
+**Activated abilities with targets** (CR 602.2b, 601.2c; w5-attach2). An
+ability whose effect names targets goes from stage 0 (`PushAbility`) to
+stage 2: the frame keeps the new stack object in its `modes` word (an
+ability announces no mode), `n_tgt` holds the count and `cursor` the target
+being chosen. Each target is a `Choose` decision of the activator listing
+every legal candidate (the cast's candidate walk, never the source), written
+to the stack object by `StackWord` as a spell's are, so `Resolve` rechecks
+them alike (608.2b). An ability is listed only when every target has a
+candidate (no dead end) and, when its effect's `timing` is `Sorcery`
+("activate only as a sorcery", 602.5d; equip, 702.6a), only when its
+controller could cast a sorcery. A target spec with `Target::YOURS` (a
+`zones` bit no zone code uses) needs an object its source's controller
+controls: equip's "creature you control".
+
+**Aura spells** (CR 303.4a, 608.3c, 608.3e). An Aura is a permanent spell
+with a spell row: its enchant target is its target. At the end of `Resolve`
+an enchantment whose face is an Aura goes to the battlefield and, in the
+next event batch of the same resolution (before any check or priority),
+`Attach` links it to its target; with its target illegal it goes to its
+owner's graveyard instead. A replacement that sends the entering Aura
+elsewhere leaves it unattached. An Aura put onto the battlefield without
+being cast (303.4f) is not built: no choice is posed.
+
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |

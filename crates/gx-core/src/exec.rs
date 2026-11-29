@@ -35,6 +35,7 @@ use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, PullCx, Source};
 
+mod attach;
 mod faces;
 mod sets;
 pub use sets::{cast_flag, set_op};
@@ -1165,6 +1166,8 @@ impl<'w> Exec<'w> {
             | Opcode::CreateTokenCopy
             | Opcode::TurnFaceUp
             | Opcode::SetFace => self.face_step::<J, L, G>(g, d, log, routine, ins, pc)?,
+            // CR 701.3: attach and unattach (`attach`).
+            Opcode::AttachTo | Opcode::Unattach => self.attach_step(g, d, routine, ins, pc)?,
             other => return Err(ExecError::Unsupported(other)),
         }
         Ok(None)

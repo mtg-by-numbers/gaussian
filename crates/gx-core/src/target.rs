@@ -16,9 +16,10 @@
 //! Keywords that limit targeting (702.11, 702.18), read from current `chars`:
 //! shroud: no spell or ability targets the object; hexproof: none whose
 //! controller is an opponent of the object's controller. Protection's "can't
-//! be targeted" clause (702.16b) needs the quality it names, which the
-//! signature bit does not hold (02 "Keyword bits": the parameter is read from
-//! the ability list); it is not read yet.
+//! be targeted" clause (702.16b) reads the colours in the `chars` entry's
+//! `protection` byte against the source's colours. A spec with
+//! [`Target::YOURS`] also needs the object's controller to be the source's
+//! (CR 702.6a "creature you control").
 
 use gx_prog::filter::{self, Candidate, FilterCx};
 use gx_prog::spell::Target;
@@ -99,8 +100,13 @@ pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     cx.pull(ViewId::Chars)?;
     let e = chars::get(&cx.d.view(), si);
-    let (t, k, prot) = e.map_or((0, 0, 0), |e| {
-        (chars::types(&e), chars::keywords(&e), chars::protection(&e))
+    let (t, k, prot, lc) = e.map_or((0, 0, 0, ctl), |e| {
+        (
+            chars::types(&e),
+            chars::keywords(&e),
+            chars::protection(&e),
+            e.controller(),
+        )
     });
     // CR 702.16b: protection from a quality the source has.
     if prot & colours & 0x1f != 0 {
@@ -109,6 +115,11 @@ pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 702.18a: shroud, by anyone; 702.11a: hexproof, by an opponent
     // (every other seat is one in a free-for-all game, 102.3).
     if k & chars::kw::SHROUD != 0 || (k & chars::kw::HEXPROOF != 0 && by != ctl) {
+        return Ok(false);
+    }
+    // CR 702.6a, 115.1: "you control" names the source's controller, the
+    // layer-2 one (613.1b).
+    if spec.zones & Target::YOURS != 0 && lc != by {
         return Ok(false);
     }
     // CR 115.1: a typed target needs an object with one of the types.
@@ -130,8 +141,10 @@ pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(filter::test(&spec.filter, &c, &FilterCx { controller: by }))
 }
 
-/// The colours of stack object `o` (an ObjRef) for [`legal`]'s protection
-/// test (CR 702.16b): its `chars` colours byte, 0 when it does not resolve.
+/// The colours of object `o` (an ObjRef) for [`legal`]'s protection test
+/// (CR 702.16b): its `chars` colours byte; a card `chars` holds no entry
+/// for (one in a hand, about to be cast) reads its face's colours (CR
+/// 105.1); 0 when it does not resolve.
 pub fn source_colours<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: u32,
@@ -140,5 +153,13 @@ pub fn source_colours<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         return Ok(0);
     };
     cx.pull(ViewId::Chars)?;
-    Ok(chars::get(&cx.d.view(), si as usize).map_or(0, |e| chars::colours(&e)))
+    if let Some(e) = chars::get(&cx.d.view(), si as usize) {
+        return Ok(chars::colours(&e));
+    }
+    let (card, face) =
+        cx.g.regions()
+            .slots
+            .get(si as usize)
+            .map_or((0, 0), |s| (s.card, s.face));
+    Ok(cx.env.derive.prog.face(card, face).colours & 0x1f)
 }

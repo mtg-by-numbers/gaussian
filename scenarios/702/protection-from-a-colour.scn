@@ -1,0 +1,42 @@
+# Protection from white: a white spell cannot target the creature, a white
+# Aura attached to it falls off to the graveyard, and a white creature
+# cannot block it. The white blocker has hexproof, so the knight is the
+# only creature the spell could target.
+scenario protection-from-a-colour
+cites 702.16b 702.16c 702.16f
+source cr-rule 702.16b
+seats 2
+format duel
+tag keyword attach
+def "Pale Ward" enchantment aura colour W cost {W} target creature
+def "Dawn Lance" sorcery colour W cost {W} target creature does "DESTROY r0; RET"
+def "Ash Knight" creature 2/2 protection W
+def "Dawn Squire" creature 1/1 colour W keywords hexproof
+
+[setup]
+card p1 battlefield "Ash Knight" as @knight
+card p1 battlefield "Pale Ward" as @ward attached @knight
+card p1 hand "Dawn Lance" as @lance
+card p2 battlefield "Dawn Squire" as @squire
+mana p1 {W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @lance
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+zone @ward graveyard
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @knight p2
+
+[expect]
+not-offered block @squire @knight

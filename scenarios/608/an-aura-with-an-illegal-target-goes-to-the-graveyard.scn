@@ -1,0 +1,30 @@
+# An Aura spell whose only target left the battlefield before it resolves
+# does not enter: it goes to its owner's graveyard.
+scenario an-aura-with-an-illegal-target-goes-to-the-graveyard
+cites 608.3e
+source cr-rule 608.3e
+seats 2
+format duel
+tag cast attach
+def "Thorn Ward" enchantment aura cost {G} target creature
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 hand "Thorn Ward" as @ward
+card p2 battlefield "Field Hound" as @hound
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ward target @hound
+p1 op EXILE @hound
+p1 pass
+p2 pass
+
+[expect]
+zone @ward graveyard
+count p1 battlefield 0
+decision p1 priority main1

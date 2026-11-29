@@ -1,0 +1,29 @@
+# An Aura spell targets what it can enchant; it resolves onto the
+# battlefield attached to that target.
+scenario an-aura-spell-enters-attached
+cites 303.4a 608.3c
+source cr-rule 303.4a
+seats 2
+format duel
+tag cast attach
+def "Thorn Ward" enchantment aura cost {G} target creature
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 hand "Thorn Ward" as @ward
+card p1 battlefield "Field Hound" as @hound
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ward target @hound
+p1 pass
+p2 pass
+
+[expect]
+zone @ward battlefield
+attached @ward @hound
+decision p1 priority main1

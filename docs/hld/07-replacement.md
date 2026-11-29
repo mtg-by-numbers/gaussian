@@ -334,6 +334,16 @@ resumed from its `Replace` frame never stages a result twice.
 only an unreplaced draw from an empty library writes `SEAT_STATUS`, the
 drew-from-empty flag that 704.5b reads ([03](03-events-journal.md), [09](09-sba.md)).
 
+**Protection** (CR 702.16e; w5-attach2): protection from a quality is a
+prevention effect that is always on, so it is not an index entry. Phase 1
+checks a `DamageDealt` row before its probe: a live damaged permanent whose
+`chars` protection byte names one of its live source's colours loses the row
+(result `PREVENTED`). It prevents all of the damage, so its place among the
+other effects (616.1) cannot change the outcome; "can't be prevented"
+(614.17) is not built. Cost: one `chars` byte per damage row probe, and the
+source's colours only when that byte is set. A departed source's last known
+colours are not read.
+
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |

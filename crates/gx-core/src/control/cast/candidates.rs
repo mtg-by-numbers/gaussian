@@ -13,7 +13,7 @@ use crate::target;
 
 /// Candidate target codes for `spec` in ascending order (seats, then slots),
 /// never the spell itself (CR 115.5), for a spell controlled by `by`.
-pub(super) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &gx_prog::spell::Target,
     me: u16,
@@ -68,7 +68,7 @@ pub(super) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     Ok(())
 }
 
-pub(super) fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &gx_prog::spell::Target,
     me: u16,

@@ -114,7 +114,30 @@ impl<G: Layout> Game<G> {
                 Ok(Some(d)) => Observed::Differs(format!("p{} {:?}", d.answerer + 1, d.kind)),
                 Err(_) => Observed::Unknown,
             },
+            Expect::AttachedTo(a, h) => {
+                let host = self.follow(h);
+                match self.attached_slot(a) {
+                    Ok(at) => check(at.is_some() && at == host, format!("attached to {at:?}")),
+                    Err(o) => o,
+                }
+            }
+            Expect::Unattached(a) => match self.attached_slot(a) {
+                Ok(at) => check(at.is_none(), format!("attached to {at:?}")),
+                Err(o) => o,
+            },
         }
+    }
+
+    /// The slot of the live object the handle's card is attached to, wherever
+    /// the card is now (`follow`); `None` when it is attached to nothing live
+    /// (CR 701.3, 400.7: a link to a departed host names nothing).
+    fn attached_slot(&mut self, a: &str) -> Result<Option<usize>, Observed> {
+        let Some(si) = self.follow(a) else {
+            return Err(Observed::Differs("no card".into()));
+        };
+        let slots = self.g.regions().slots;
+        let link = slots.get(si).map_or(ObjRef::NONE.to_u32(), |s| s.attached);
+        Ok(gx_state::store::resolve(slots, ObjRef::from_u32(link)).map(usize::from))
     }
 
     /// `offered`, `not-offered`, `poison` and `winner` (16 "Grammar").

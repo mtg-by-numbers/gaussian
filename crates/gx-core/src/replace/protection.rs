@@ -1,0 +1,43 @@
+//! Protection's damage prevention (CR 702.16e) in phase 1 of the
+//! replacement path (07 "Algorithms").
+//!
+//! Protection from a quality is a prevention effect that is always on: a
+//! staged `DamageDealt` to a permanent whose `chars` entry has protection
+//! from one of the source's colours is prevented before any index entry
+//! is probed. It prevents all of it, so its order among the other
+//! prevention and replacement effects (616.1) cannot change the result,
+//! except against "can't be prevented" (614.17), which is not built.
+//!
+//! Cost: one `chars` read of the damaged permanent per `DamageDealt` row
+//! probe (a byte compare: zero protection costs nothing more); the
+//! source's colours are read only when that byte is set. A game with no
+//! protection reads one zero byte per damage row.
+
+use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::store::{self, ObjRef};
+use gx_view::chars;
+use gx_view::derive::View;
+
+/// The colours byte's W U B R G bits (02-signature).
+const COLOURS: u8 = 0x1f;
+
+/// Whether protection prevents all of `ev` (CR 702.16e): a `DamageDealt`
+/// to a live permanent protected from one of its live source's colours.
+/// A departed source's colours are not kept (its last known information
+/// is not read yet), so its damage is not prevented.
+pub(super) fn prevents<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, ev: &Event) -> bool {
+    if ev.event_kind() != Some(K::DamageDealt) || ev.b < crate::exec::SEAT_LIMIT {
+        return false;
+    }
+    let slots = g.regions().slots;
+    let Some(to) = store::resolve(slots, ObjRef::from_u32(ev.b)) else {
+        return false;
+    };
+    let p = chars::get(ch, usize::from(to)).map_or(0, |e| chars::protection(&e)) & COLOURS;
+    if p == 0 {
+        return false;
+    }
+    store::resolve(slots, ObjRef::from_u32(ev.a))
+        .and_then(|s| chars::get(ch, usize::from(s)))
+        .is_some_and(|e| chars::colours(&e) & p != 0)
+}

@@ -83,6 +83,31 @@ pub struct Def {
     pub activated: Vec<Activated>,
     /// Printed keyword bits (02 "Keyword bits"): `keywords K...`.
     pub keywords: u64,
+    /// `aura` or `equipment`: the face's attachment kind (gx-view
+    /// `ce::part::attach`, CR 303.4, 301.5); 0 for none.
+    pub attach: u8,
+    /// `colour C...`: its colours, W U B R G bits (CR 105.1).
+    pub colours: u8,
+    /// `protection C...`: protection from those colours (CR 702.16a).
+    pub protection: u8,
+    /// `equip MANA`: an equip ability for that cost (CR 702.6a).
+    pub equip: Option<String>,
+}
+
+/// The colour bits of `W U B R G` words (02-signature order), at least one.
+fn colour_words(c: &mut Cur<'_>, what: &str) -> Result<u8, Problem> {
+    let mut bits = 0u8;
+    while let Some(i) = c
+        .peek_word()
+        .and_then(|w| ["W", "U", "B", "R", "G"].iter().position(|k| *k == w))
+    {
+        c.i += 1;
+        bits |= 1 << i;
+    }
+    if bits == 0 {
+        return err(c.line, format!("{what}: at least one of W U B R G"));
+    }
+    Ok(bits)
 }
 
 /// A keyword's mask by its scenario word: 02-signature's `[[keyword]]`
@@ -143,6 +168,20 @@ fn ability_word(c: &mut Cur<'_>, d: &mut Def, w: &str) -> Result<bool, Problem> 
             a.adds.push(m.to_string());
         }
         "x" => d.x = true,
+        "aura" => d.attach = 1,
+        "equipment" => d.attach = 2,
+        "colour" => d.colours |= colour_words(c, "colour")?,
+        "protection" => {
+            d.protection |= colour_words(c, "protection")?;
+            d.keywords |= keyword("protection").unwrap_or(0);
+        }
+        "equip" => {
+            let m = c.word("an equip cost")?;
+            if !is_mana(m) {
+                return err(line, format!("bad equip cost {m:?}"));
+            }
+            d.equip = Some(m.to_string());
+        }
         "keywords" => {
             let mut any = false;
             while let Some(m) = c.peek_word().and_then(keyword) {
@@ -247,12 +286,22 @@ pub(super) fn def(c: &mut Cur<'_>) -> Result<Def, Problem> {
     if d.types == 0 {
         return err(line, format!("def {:?} has no card type", d.name));
     }
-    let spell = d.types & (1 << 6 | 1 << 13) != 0;
+    // An Aura spell has a cost and its enchant target (CR 303.4a).
+    let spell = d.types & (1 << 6 | 1 << 13) != 0 || d.attach == 1;
+    if d.attach == 1 && d.types & (1 << 5) == 0 {
+        return err(line, "an aura is an enchantment");
+    }
+    if (d.attach == 2 || d.equip.is_some()) && d.types & 1 == 0 {
+        return err(line, "equipment and equip belong to an artifact");
+    }
+    if d.equip.is_some() && d.attach != 2 {
+        return err(line, "equip belongs to equipment");
+    }
     let spellish = d.does.is_some() || !d.targets.is_empty() || d.cost.is_some();
     if (spellish || d.x || d.modes > 0 || d.divide > 0) && !spell {
         return err(
             line,
-            "cost, target, does, x, modes and divide belong to an instant or sorcery",
+            "cost, target, does, x, modes and divide belong to an instant, sorcery or aura",
         );
     }
     if d.divide > 0 && (d.targets.is_empty() || usize::from(d.divide) < d.targets.len()) {

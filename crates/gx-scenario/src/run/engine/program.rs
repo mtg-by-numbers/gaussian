@@ -44,6 +44,10 @@ struct AbilityRow {
     cost: Pips,
     tap: bool,
     mana: bool,
+    /// Its targets (an equip ability's creature you control, CR 702.6a).
+    targets: Vec<Target>,
+    /// Sorcery timing ("activate only as a sorcery", CR 602.5d).
+    timing: Timing,
     ops: Vec<Op>,
     consts: Vec<u32>,
     regs: u8,
@@ -105,7 +109,58 @@ fn ability_row(a: &Activated, mutation: Mutation) -> Result<AbilityRow, String> 
             .collect::<Result<_, _>>()?,
         regs: regs_of(Some(&a.does)),
         ops,
+        targets: Vec::new(),
+        timing: Timing::Instant,
     })
+}
+
+/// An equip ability (CR 702.6a): `cost`, sorcery timing, one target (a
+/// creature its controller controls) and `ATTACH_TO` the source to it.
+fn equip_row(cost: &str, mutation: Mutation) -> Result<AbilityRow, String> {
+    let does = if mutation == Mutation::AttachIgnored {
+        "RET"
+    } else {
+        "ATTACH_TO ctx.self, r0; RET"
+    };
+    Ok(AbilityRow {
+        cost: pips(cost, false)?,
+        tap: false,
+        mana: false,
+        targets: vec![Target {
+            zones: zone_bit::BATTLEFIELD | Target::YOURS,
+            types: CREATURE,
+            players: false,
+            filter: gx_prog::filter::Filter::ANY,
+        }],
+        timing: if mutation == Mutation::EquipAnyTime {
+            Timing::Instant
+        } else {
+            Timing::Sorcery
+        },
+        ops: routine(Some(does))?,
+        consts: Vec::new(),
+        regs: regs_of(None),
+    })
+}
+
+/// A def's attachment kind, colours and protection on its face, as the
+/// mutation reads them (CR 303.4, 301.5, 105.1, 702.16a). An Aura's
+/// enchant restriction is its target's card types (303.4a).
+fn attach_face(face: &mut Face, d: &Def, targets: &[Target], mutation: Mutation) {
+    use gx_view::ce::part::attach;
+    face.colours = d.colours;
+    face.protection = d.protection;
+    face.attach = match (d.attach, mutation) {
+        (1, Mutation::AuraNotAura) => attach::NONE,
+        (2, Mutation::EquipmentAsAura) | (1, _) => attach::AURA,
+        (2, _) => attach::EQUIPMENT,
+        _ => attach::NONE,
+    };
+    face.enchant = targets.first().map_or(0, |t| t.types);
+    if mutation == Mutation::NoProtection {
+        face.protection = 0;
+        face.keywords &= !gx_view::chars::kw::PROTECTION;
+    }
 }
 
 /// The card table of one scenario.
@@ -261,14 +316,24 @@ impl ScenarioProgram {
         }
         let cost = pips(d.cost.as_deref().unwrap_or(""), false)?;
         face.mana_value = cost.iter().sum();
-        if d.activated.len() > ABILITIES {
+        if d.activated.len() + usize::from(d.equip.is_some()) > ABILITIES {
             return Err(format!("at most {ABILITIES} activated abilities"));
         }
-        let abilities = d
+        let mut abilities: Vec<AbilityRow> = d
             .activated
             .iter()
             .map(|a| ability_row(a, mutation))
             .collect::<Result<_, _>>()?;
+        if let Some(c) = &d.equip {
+            abilities.push(equip_row(c, mutation)?);
+        }
+        let targets: Vec<Target> = d
+            .targets
+            .iter()
+            .enumerate()
+            .map(|(i, &k)| filtered(target(k), d, i, mutation))
+            .collect();
+        attach_face(&mut face, d, &targets, mutation);
         Ok(Row {
             face,
             timing: if d.types & INSTANT != 0 || mutation == Mutation::SorceryAnyTime {
@@ -277,12 +342,11 @@ impl ScenarioProgram {
                 Timing::Sorcery
             },
             cost,
-            targets: d
-                .targets
-                .iter()
-                .enumerate()
-                .map(|(i, &k)| filtered(target(k), d, i, mutation))
-                .collect(),
+            targets: if mutation == Mutation::AuraUntargeted && d.attach == 1 {
+                Vec::new()
+            } else {
+                targets
+            },
             ops: match (mutation, d.does.as_deref()) {
                 // CR 707.2 broken: the copy is a blank token of no card.
                 (Mutation::CopyValuesLost, Some(t)) => routine(Some(
@@ -290,7 +354,7 @@ impl ScenarioProgram {
                 ))?,
                 (_, text) => routine(text)?,
             },
-            spell: d.types & (INSTANT | 1 << 13) != 0,
+            spell: d.types & (INSTANT | 1 << 13) != 0 || d.attach == 1,
             x: d.x,
             modes: d.modes,
             divide: d.divide,
@@ -344,6 +408,8 @@ impl ScenarioProgram {
             tap: a.tap,
             mana: a.mana,
             effect: Spell {
+                targets: &a.targets,
+                timing: a.timing,
                 ops: &a.ops,
                 consts: &a.consts,
                 regs: a.regs,
