@@ -6,7 +6,11 @@ gaussian counts speed in instructions, never in wall time
 generated from [`bench-baseline.json`](../hld/spec/bench-baseline.json), so a number lives in one place.
 The [search sim](search-sim.md) page defines one search simulation on the real-card game, runs it on gaussian and
 on dirac, and shows each engine's path stage by stage (generated from
-[`bench-search-sim.json`](../hld/spec/bench-search-sim.json)). The [comparison](compare.md) opens with one engine-to-engine table; [results](results.md) describes every
+[`bench-search-sim.json`](../hld/spec/bench-search-sim.json)). The [scaling](scaling.md) page sweeps the board
+(permanents, continuous effects, triggers, replacement effects, graveyard and exile, seats) on both engines, fits
+how the cost of one decision grows, and names where gaussian's grows though nothing changed (generated from
+[`bench-scaling.json`](../hld/spec/bench-scaling.json); `python3 tools/bench/scale.py` runs it, and its `scale_*`
+benches stay out of the committed baseline). The [comparison](compare.md) opens with one engine-to-engine table; [results](results.md) describes every
 bench in a player's words, grouped by what it stands for.
 
 ## How to read these numbers

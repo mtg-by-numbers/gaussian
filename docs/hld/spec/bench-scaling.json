@@ -1,0 +1,3019 @@
+{
+ "sweeps": {
+  "gaussian": [
+   {
+    "axis": "perms",
+    "value": 5,
+    "point": {
+     "seats": 4,
+     "perms": 5,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 222025.4,
+    "pass": 30866.8,
+    "turn": 27006.5,
+    "change": 31404.0,
+    "anthem": 371188.0,
+    "enter": 69818.2,
+    "legal": 9774.1
+   },
+   {
+    "axis": "perms",
+    "value": 10,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 222025.2,
+    "pass": 45635.4,
+    "turn": 39389.6,
+    "change": 42764.0,
+    "anthem": 377108.2,
+    "enter": 82403.2,
+    "legal": 14249.1
+   },
+   {
+    "axis": "perms",
+    "value": 20,
+    "point": {
+     "seats": 4,
+     "perms": 20,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 222025.2,
+    "pass": 75177.4,
+    "turn": 67802.1,
+    "change": 65500.0,
+    "anthem": 388977.2,
+    "enter": 107619.2,
+    "legal": 23201.1
+   },
+   {
+    "axis": "perms",
+    "value": 40,
+    "point": {
+     "seats": 4,
+     "perms": 40,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 222025.2,
+    "pass": 134283.4,
+    "turn": 139207.4,
+    "change": 111018.0,
+    "anthem": 412705.2,
+    "enter": 158029.2,
+    "legal": 41101.1
+   },
+   {
+    "axis": "effects",
+    "value": 0,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 222025.2,
+    "pass": 45635.4,
+    "turn": 39389.6,
+    "change": 42764.0,
+    "anthem": 377108.2,
+    "enter": 82403.2,
+    "legal": 14249.1
+   },
+   {
+    "axis": "effects",
+    "value": 4,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 4,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 222025.2,
+    "pass": 48521.4,
+    "turn": 53386.0,
+    "change": 449840.0,
+    "anthem": 528516.2,
+    "enter": 490562.2,
+    "legal": 15144.1
+   },
+   {
+    "axis": "effects",
+    "value": 16,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 16,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 222025.5,
+    "pass": 57182.8,
+    "turn": 71927.2,
+    "change": 902819.0,
+    "anthem": 985973.7,
+    "enter": 948045.8,
+    "legal": 17831.0
+   },
+   {
+    "axis": "effects",
+    "value": 64,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 64,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 222025.5,
+    "pass": 91830.8,
+    "turn": 147495.8,
+    "change": 2763720.0,
+    "anthem": 2864801.6,
+    "enter": 2826957.8,
+    "legal": 28573.0
+   },
+   {
+    "axis": "triggers",
+    "value": 0,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 222025.2,
+    "pass": 45635.4,
+    "turn": 39389.6,
+    "change": 42764.0,
+    "anthem": 377108.2,
+    "enter": 82403.2,
+    "legal": 14249.1
+   },
+   {
+    "axis": "triggers",
+    "value": 4,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 4,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 222025.2,
+    "pass": 48521.4,
+    "turn": 40588.6,
+    "change": 45036.0,
+    "anthem": 379083.2,
+    "enter": 85870.2,
+    "legal": 15144.1
+   },
+   {
+    "axis": "triggers",
+    "value": 16,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 16,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 222025.5,
+    "pass": 57182.8,
+    "turn": 44172.8,
+    "change": 51868.0,
+    "anthem": 384497.7,
+    "enter": 95776.8,
+    "legal": 17831.0
+   },
+   {
+    "axis": "triggers",
+    "value": 64,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 64,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 222025.5,
+    "pass": 91830.8,
+    "turn": 58504.0,
+    "change": 79163.0,
+    "anthem": 406193.7,
+    "enter": 135382.8,
+    "legal": 28573.0
+   },
+   {
+    "axis": "replacements",
+    "value": 0,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 222025.2,
+    "pass": 45635.4,
+    "turn": 39389.6,
+    "change": 42764.0,
+    "anthem": 377108.2,
+    "enter": 82403.2,
+    "legal": 14249.1
+   },
+   {
+    "axis": "replacements",
+    "value": 4,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 4,
+     "yard": 0
+    },
+    "restore": 222025.2,
+    "pass": 48521.4,
+    "turn": 40893.4,
+    "change": 45776.0,
+    "anthem": 389688.2,
+    "enter": 96475.2,
+    "legal": 15144.1
+   },
+   {
+    "axis": "replacements",
+    "value": 16,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 16,
+     "yard": 0
+    },
+    "restore": 222025.5,
+    "pass": 57182.8,
+    "turn": 44473.6,
+    "change": 54828.0,
+    "anthem": 394982.7,
+    "enter": 106261.8,
+    "legal": 17831.0
+   },
+   {
+    "axis": "yard",
+    "value": 0,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 222025.2,
+    "pass": 45635.4,
+    "turn": 39389.6,
+    "change": 42764.0,
+    "anthem": 377108.2,
+    "enter": 82403.2,
+    "legal": 14249.1
+   },
+   {
+    "axis": "yard",
+    "value": 50,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 50
+    },
+    "restore": 222025.5,
+    "pass": 54796.8,
+    "turn": 39454.1,
+    "change": 70961.0,
+    "anthem": 388305.7,
+    "enter": 113122.8,
+    "legal": 14249.0
+   },
+   {
+    "axis": "yard",
+    "value": 200,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 200
+    },
+    "restore": 222025.4,
+    "pass": 82271.0,
+    "turn": 39646.4,
+    "change": 155505.0,
+    "anthem": 421883.2,
+    "enter": 205259.8,
+    "legal": 14249.1
+   },
+   {
+    "axis": "seats",
+    "value": 2,
+    "point": {
+     "seats": 2,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 222025.2,
+    "pass": 32223.4,
+    "turn": 52877.0,
+    "change": 30954.0,
+    "anthem": 351954.2,
+    "enter": 65692.2,
+    "legal": 10591.1
+   },
+   {
+    "axis": "seats",
+    "value": 4,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 222025.2,
+    "pass": 45635.4,
+    "turn": 39389.6,
+    "change": 42764.0,
+    "anthem": 377108.2,
+    "enter": 82403.2,
+    "legal": 14249.1
+   },
+   {
+    "axis": "seats",
+    "value": 6,
+    "point": {
+     "seats": 6,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 442617.2,
+    "pass": 59712.4,
+    "turn": 47195.7,
+    "change": 69660.0,
+    "anthem": 720887.2,
+    "enter": 143161.2,
+    "legal": 17885.1
+   },
+   {
+    "axis": "seats",
+    "value": 8,
+    "point": {
+     "seats": 8,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 442617.2,
+    "pass": 73148.4,
+    "turn": 44973.2,
+    "change": 81505.0,
+    "anthem": 746361.2,
+    "enter": 160178.2,
+    "legal": 21545.1
+   }
+  ],
+  "dirac": [
+   {
+    "axis": "perms",
+    "value": 5,
+    "point": {
+     "seats": 4,
+     "perms": 5,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 4029.0,
+    "pass": 3490.0,
+    "turn": 5899.7,
+    "change": 20391.0,
+    "anthem": 77316.0,
+    "enter": 56896.0,
+    "legal": 15095.0
+   },
+   {
+    "axis": "perms",
+    "value": 10,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 4161.0,
+    "pass": 4030.0,
+    "turn": 7421.9,
+    "change": 26639.0,
+    "anthem": 105780.0,
+    "enter": 68312.0,
+    "legal": 18469.0
+   },
+   {
+    "axis": "perms",
+    "value": 20,
+    "point": {
+     "seats": 4,
+     "perms": 20,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 4437.0,
+    "pass": 5248.0,
+    "turn": 11626.5,
+    "change": 45156.0,
+    "anthem": 165772.0,
+    "enter": 93429.0,
+    "legal": 30855.0
+   },
+   {
+    "axis": "perms",
+    "value": 40,
+    "point": {
+     "seats": 4,
+     "perms": 40,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 4977.0,
+    "pass": 7270.0,
+    "turn": 23208.7,
+    "change": 76498.0,
+    "anthem": 282562.0,
+    "enter": 140679.0,
+    "legal": 50095.0
+   },
+   {
+    "axis": "effects",
+    "value": 0,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 4161.0,
+    "pass": 4030.0,
+    "turn": 7421.9,
+    "change": 26639.0,
+    "anthem": 105780.0,
+    "enter": 68312.0,
+    "legal": 18469.0
+   },
+   {
+    "axis": "effects",
+    "value": 4,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 4,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 4185.0,
+    "pass": 4138.0,
+    "turn": 13395.5,
+    "change": 106939.0,
+    "anthem": 252181.0,
+    "enter": 228578.0,
+    "legal": 22458.0
+   },
+   {
+    "axis": "effects",
+    "value": 16,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 16,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 4269.0,
+    "pass": 4600.0,
+    "turn": 27206.5,
+    "change": 300984.0,
+    "anthem": 639948.0,
+    "enter": 610814.0,
+    "legal": 36136.0
+   },
+   {
+    "axis": "effects",
+    "value": 64,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 64,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 4593.0,
+    "pass": 5827.0,
+    "turn": 83157.8,
+    "change": 1077334.0,
+    "anthem": 2243913.0,
+    "enter": 2157235.0,
+    "legal": 82126.0
+   },
+   {
+    "axis": "triggers",
+    "value": 0,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 4161.0,
+    "pass": 4030.0,
+    "turn": 7421.9,
+    "change": 26639.0,
+    "anthem": 105780.0,
+    "enter": 68312.0,
+    "legal": 18469.0
+   },
+   {
+    "axis": "triggers",
+    "value": 4,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 4,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 4185.0,
+    "pass": 4138.0,
+    "turn": 7841.6,
+    "change": 27625.0,
+    "anthem": 107857.0,
+    "enter": 70063.0,
+    "legal": 19160.0
+   },
+   {
+    "axis": "triggers",
+    "value": 16,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 16,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 4269.0,
+    "pass": 4600.0,
+    "turn": 8734.6,
+    "change": 34708.0,
+    "anthem": 115942.0,
+    "enter": 77096.0,
+    "legal": 25056.0
+   },
+   {
+    "axis": "triggers",
+    "value": 64,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 64,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 4593.0,
+    "pass": 5827.0,
+    "turn": 11985.6,
+    "change": 50146.0,
+    "anthem": 142159.0,
+    "enter": 99089.0,
+    "legal": 36438.0
+   },
+   {
+    "axis": "replacements",
+    "value": 0,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 4161.0,
+    "pass": 4030.0,
+    "turn": 7421.9,
+    "change": 26639.0,
+    "anthem": 105780.0,
+    "enter": 68312.0,
+    "legal": 18469.0
+   },
+   {
+    "axis": "replacements",
+    "value": 4,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 4,
+     "yard": 0
+    },
+    "restore": 4185.0,
+    "pass": 4138.0,
+    "turn": 9599.8,
+    "change": 32483.0,
+    "anthem": 125145.0,
+    "enter": 77252.0,
+    "legal": 23514.0
+   },
+   {
+    "axis": "replacements",
+    "value": 16,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 16,
+     "yard": 0
+    },
+    "restore": 4269.0,
+    "pass": 4600.0,
+    "turn": 14581.2,
+    "change": 49156.0,
+    "anthem": 177803.0,
+    "enter": 99719.0,
+    "legal": 39304.0
+   },
+   {
+    "axis": "yard",
+    "value": 0,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 4161.0,
+    "pass": 4030.0,
+    "turn": 7421.9,
+    "change": 26639.0,
+    "anthem": 105780.0,
+    "enter": 68312.0,
+    "legal": 18469.0
+   },
+   {
+    "axis": "yard",
+    "value": 50,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 50
+    },
+    "restore": 4161.0,
+    "pass": 5041.0,
+    "turn": 8509.4,
+    "change": 30084.0,
+    "anthem": 110442.0,
+    "enter": 73204.0,
+    "legal": 21749.0
+   },
+   {
+    "axis": "yard",
+    "value": 200,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 200
+    },
+    "restore": 4161.0,
+    "pass": 7449.0,
+    "turn": 10626.7,
+    "change": 23192.0,
+    "anthem": 118084.0,
+    "enter": 80358.0,
+    "legal": 15189.0
+   },
+   {
+    "axis": "seats",
+    "value": 2,
+    "point": {
+     "seats": 2,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 4005.0,
+    "pass": 3580.0,
+    "turn": 7514.3,
+    "change": 19693.0,
+    "anthem": 72568.0,
+    "enter": 51288.0,
+    "legal": 14536.0
+   },
+   {
+    "axis": "seats",
+    "value": 3,
+    "point": {
+     "seats": 3,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 4077.0,
+    "pass": 3960.0,
+    "turn": 7417.1,
+    "change": 23336.0,
+    "anthem": 89450.0,
+    "enter": 60142.0,
+    "legal": 16758.0
+   },
+   {
+    "axis": "seats",
+    "value": 4,
+    "point": {
+     "seats": 4,
+     "perms": 10,
+     "effects": 0,
+     "triggers": 0,
+     "replacements": 0,
+     "yard": 0
+    },
+    "restore": 4161.0,
+    "pass": 4030.0,
+    "turn": 7421.9,
+    "change": 26639.0,
+    "anthem": 105780.0,
+    "enter": 68312.0,
+    "legal": 18469.0
+   }
+  ]
+ },
+ "commits": {
+  "gaussian": "2a89b8dadb1fc398ac89e99c57b0d4c8387d7ced",
+  "dirac": "28d54c578e2addac839f9cc5b159087290a9160e"
+ },
+ "schema": 1,
+ "backend": "callgrind",
+ "base": {
+  "seats": 4,
+  "perms": 10,
+  "effects": 0,
+  "triggers": 0,
+  "replacements": 0,
+  "yard": 0
+ },
+ "axes": {
+  "perms": [
+   5,
+   10,
+   20,
+   40
+  ],
+  "effects": [
+   0,
+   4,
+   16,
+   64
+  ],
+  "triggers": [
+   0,
+   4,
+   16,
+   64
+  ],
+  "replacements": [
+   0,
+   4,
+   16
+  ],
+  "yard": [
+   0,
+   50,
+   200
+  ],
+  "seats": {
+   "gaussian": [
+    2,
+    4,
+    6,
+    8
+   ],
+   "dirac": [
+    2,
+    3,
+    4
+   ]
+  }
+ },
+ "ops": {
+  "gaussian": {
+   "restore": "restore",
+   "pass": "pass",
+   "turn": "turn",
+   "change": "tap",
+   "anthem": "anthem",
+   "enter": "enter",
+   "legal": "legal"
+  },
+  "dirac": {
+   "restore": "restore",
+   "pass": "pass",
+   "turn": "turn",
+   "change": "land",
+   "anthem": "anthem",
+   "enter": "enter",
+   "legal": "legal"
+  }
+ },
+ "profiles": [
+  {
+   "engine": "dirac",
+   "op": "pass",
+   "axis": "perms",
+   "from": 5,
+   "to": 40,
+   "symbols": [
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).battle",
+     634.0,
+     3644.0
+    ],
+    [
+     "runtime.memmove",
+     404.0,
+     1352.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).above",
+     209.0,
+     979.0
+    ]
+   ]
+  },
+  {
+   "engine": "dirac",
+   "op": "turn",
+   "axis": "perms",
+   "from": 5,
+   "to": 40,
+   "symbols": [
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).attackOffersN",
+     212.6,
+     8634.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).battle",
+     561.1,
+     3348.4
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).battlefieldHasCDAPT",
+     212.6,
+     1426.2
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).sbaScan",
+     197.8,
+     1346.1
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).above",
+     205.9,
+     887.3
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).finishCleanup",
+     81.9,
+     436.1
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).beginTurn",
+     127.0,
+     472.5
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).clearCombat",
+     57.2,
+     353.1
+    ],
+    [
+     "memeqbody",
+     54.3,
+     325.7
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).manaPCGenCalc",
+     37.0,
+     224.1
+    ]
+   ]
+  },
+  {
+   "engine": "dirac",
+   "op": "pass",
+   "axis": "effects",
+   "from": 0,
+   "to": 64,
+   "symbols": [
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).battle",
+     1064.0,
+     2440.0
+    ],
+    [
+     "runtime.memmove",
+     536.0,
+     968.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).above",
+     319.0,
+     671.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).inst",
+     46.0,
+     69.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).castLoud",
+     44.0,
+     66.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).handLoud",
+     30.0,
+     45.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).hand",
+     292.0,
+     301.0
+    ]
+   ]
+  },
+  {
+   "engine": "dirac",
+   "op": "pass",
+   "axis": "triggers",
+   "from": 0,
+   "to": 64,
+   "symbols": [
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).battle",
+     1064.0,
+     2440.0
+    ],
+    [
+     "runtime.memmove",
+     536.0,
+     968.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).above",
+     319.0,
+     671.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).inst",
+     46.0,
+     69.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).castLoud",
+     44.0,
+     66.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).handLoud",
+     30.0,
+     45.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).hand",
+     292.0,
+     301.0
+    ]
+   ]
+  },
+  {
+   "engine": "dirac",
+   "op": "pass",
+   "axis": "replacements",
+   "from": 0,
+   "to": 16,
+   "symbols": [
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).battle",
+     1064.0,
+     1408.0
+    ],
+    [
+     "runtime.memmove",
+     536.0,
+     644.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).above",
+     319.0,
+     407.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).inst",
+     46.0,
+     92.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).castLoud",
+     44.0,
+     88.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).handLoud",
+     30.0,
+     60.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).hand",
+     292.0,
+     310.0
+    ]
+   ]
+  },
+  {
+   "engine": "dirac",
+   "op": "pass",
+   "axis": "yard",
+   "from": 0,
+   "to": 200,
+   "symbols": [
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).inst",
+     46.0,
+     1219.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).grave",
+     40.0,
+     1190.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).exile",
+     29.0,
+     1079.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).castLoud",
+     44.0,
+     66.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).handLoud",
+     30.0,
+     45.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).hand",
+     292.0,
+     301.0
+    ]
+   ]
+  },
+  {
+   "engine": "dirac",
+   "op": "turn",
+   "axis": "triggers",
+   "from": 0,
+   "to": 64,
+   "symbols": [
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).battle",
+     941.6,
+     2212.2
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).attackOffersN",
+     650.1,
+     1434.9
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).battlefieldHasCDAPT",
+     307.5,
+     1050.4
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*quietRead).above",
+     303.2,
+     614.7
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).sbaScan",
+     356.2,
+     648.8
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).finishCleanup",
+     130.2,
+     291.6
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).beginTurn",
+     171.9,
+     327.8
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).clearCombat",
+     96.8,
+     232.1
+    ],
+    [
+     "memeqbody",
+     93.1,
+     217.1
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).manaPCGenCalc",
+     63.7,
+     149.2
+    ]
+   ]
+  },
+  {
+   "engine": "dirac",
+   "op": "change",
+   "axis": "perms",
+   "from": 5,
+   "to": 40,
+   "symbols": [
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).battlefieldHasCDAPT",
+     3588.0,
+     29636.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).sbaScan",
+     3676.0,
+     24560.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).manaPCGenCalc",
+     716.0,
+     3901.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).availForMode",
+     795.0,
+     3291.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).activateOffers",
+     345.0,
+     1966.0
+    ],
+    [
+     "runtime.memmove",
+     416.0,
+     1364.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).priorityOptions",
+     1883.0,
+     2339.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).manaPCGen",
+     88.0,
+     473.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*avail).hallUnits",
+     691.0,
+     850.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).eachStaticC",
+     444.0,
+     592.0
+    ]
+   ]
+  },
+  {
+   "engine": "dirac",
+   "op": "legal",
+   "axis": "perms",
+   "from": 5,
+   "to": 40,
+   "symbols": [
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).battlefieldHasCDAPT",
+     3471.0,
+     29444.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).manaPCGenCalc",
+     629.0,
+     3814.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).availForMode",
+     685.0,
+     3175.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).activateOffers",
+     306.0,
+     1921.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).priorityOptions",
+     1998.0,
+     2433.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).manaPCGen",
+     77.0,
+     462.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*avail).hallUnits",
+     691.0,
+     850.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).eachStaticC",
+     444.0,
+     592.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).adjustCostGenB",
+     372.0,
+     491.0
+    ],
+    [
+     "github.com/adams-shaun/gorge/dirac.(*State).phyCastGateAffords",
+     209.0,
+     278.0
+    ]
+   ]
+  },
+  {
+   "engine": "gaussian",
+   "op": "pass",
+   "axis": "perms",
+   "from": 5,
+   "to": 40,
+   "symbols": [
+    [
+     "gx_view::chars::entry_at",
+     3520.0,
+     28160.0
+    ],
+    [
+     "gx_view::sba_cand::refresh",
+     5122.0,
+     27826.0
+    ],
+    [
+     "gx_core::control::activate::controlled",
+     3516.0,
+     24726.0
+    ],
+    [
+     "gx_view::chars::get",
+     1920.0,
+     15360.0
+    ],
+    [
+     "gx_view::sba_cand::obj_bits",
+     1700.0,
+     13600.0
+    ],
+    [
+     "gx_core::control::activate::list",
+     2328.0,
+     8908.0
+    ],
+    [
+     "gx_core::control::activate::potential",
+     1030.0,
+     3342.0
+    ],
+    [
+     "ScaleBook::ability",
+     90.0,
+     720.0
+    ]
+   ]
+  },
+  {
+   "engine": "gaussian",
+   "op": "turn",
+   "axis": "perms",
+   "from": 5,
+   "to": 40,
+   "symbols": [
+    [
+     "gx_core::control::combat::unit",
+     5665.2,
+     57770.4
+    ],
+    [
+     "gx_view::chars::entry_at",
+     1406.5,
+     18639.1
+    ],
+    [
+     "gx_core::control::combat::attack::options",
+     2283.7,
+     16793.1
+    ],
+    [
+     "gx_view::chars::get",
+     1022.9,
+     13555.7
+    ],
+    [
+     "gx_core::control::activate::controlled",
+     1654.7,
+     11636.7
+    ],
+    [
+     "gx_core::control::activate::list",
+     1095.6,
+     4192.3
+    ],
+    [
+     "gx_core::control::activate::potential",
+     484.3,
+     1572.8
+    ],
+    [
+     "gx_view::chars::refresh",
+     200.4,
+     680.7
+    ],
+    [
+     "ScaleBook::ability",
+     42.4,
+     338.9
+    ],
+    [
+     "gx_state::zone::segment",
+     212.2,
+     332.9
+    ]
+   ]
+  },
+  {
+   "engine": "gaussian",
+   "op": "pass",
+   "axis": "effects",
+   "from": 0,
+   "to": 64,
+   "symbols": [
+    [
+     "gx_view::chars::entry_at",
+     7040.0,
+     18304.0
+    ],
+    [
+     "gx_view::sba_cand::refresh",
+     8362.0,
+     18742.0
+    ],
+    [
+     "gx_core::control::activate::controlled",
+     6546.0,
+     16242.0
+    ],
+    [
+     "gx_view::chars::get",
+     3840.0,
+     9984.0
+    ],
+    [
+     "gx_view::sba_cand::obj_bits",
+     3400.0,
+     7752.0
+    ],
+    [
+     "gx_core::control::activate::list",
+     3268.0,
+     6276.0
+    ],
+    [
+     "gx_core::control::activate::potential",
+     1358.0,
+     2422.0
+    ],
+    [
+     "ScaleBook::ability",
+     180.0,
+     468.0
+    ]
+   ]
+  },
+  {
+   "engine": "gaussian",
+   "op": "pass",
+   "axis": "triggers",
+   "from": 0,
+   "to": 64,
+   "symbols": [
+    [
+     "gx_view::chars::entry_at",
+     7040.0,
+     18304.0
+    ],
+    [
+     "gx_view::sba_cand::refresh",
+     8362.0,
+     18742.0
+    ],
+    [
+     "gx_core::control::activate::controlled",
+     6546.0,
+     16242.0
+    ],
+    [
+     "gx_view::chars::get",
+     3840.0,
+     9984.0
+    ],
+    [
+     "gx_view::sba_cand::obj_bits",
+     3400.0,
+     7752.0
+    ],
+    [
+     "gx_core::control::activate::list",
+     3268.0,
+     6276.0
+    ],
+    [
+     "gx_core::control::activate::potential",
+     1358.0,
+     2422.0
+    ],
+    [
+     "ScaleBook::ability",
+     180.0,
+     468.0
+    ]
+   ]
+  },
+  {
+   "engine": "gaussian",
+   "op": "pass",
+   "axis": "replacements",
+   "from": 0,
+   "to": 16,
+   "symbols": [
+    [
+     "gx_view::chars::entry_at",
+     7040.0,
+     9856.0
+    ],
+    [
+     "gx_view::sba_cand::refresh",
+     8362.0,
+     10954.0
+    ],
+    [
+     "gx_core::control::activate::controlled",
+     6546.0,
+     8970.0
+    ],
+    [
+     "gx_view::chars::get",
+     3840.0,
+     5376.0
+    ],
+    [
+     "gx_view::sba_cand::obj_bits",
+     3400.0,
+     4488.0
+    ],
+    [
+     "gx_core::control::activate::list",
+     3268.0,
+     4020.0
+    ],
+    [
+     "gx_core::control::activate::potential",
+     1358.0,
+     1626.0
+    ],
+    [
+     "ScaleBook::ability",
+     180.0,
+     252.0
+    ]
+   ]
+  },
+  {
+   "engine": "gaussian",
+   "op": "pass",
+   "axis": "yard",
+   "from": 0,
+   "to": 200,
+   "symbols": [
+    [
+     "gx_view::sba_cand::refresh",
+     8362.0,
+     37798.0
+    ],
+    [
+     "gx_view::sba_cand::obj_bits",
+     3400.0,
+     10600.0
+    ]
+   ]
+  },
+  {
+   "engine": "gaussian",
+   "op": "turn",
+   "axis": "triggers",
+   "from": 0,
+   "to": 64,
+   "symbols": [
+    [
+     "gx_view::chars::entry_at",
+     3076.3,
+     7981.4
+    ],
+    [
+     "gx_core::control::activate::controlled",
+     3080.7,
+     7643.9
+    ],
+    [
+     "gx_view::chars::get",
+     2237.3,
+     5804.6
+    ],
+    [
+     "gx_core::control::combat::unit",
+     11020.8,
+     13470.7
+    ],
+    [
+     "gx_core::control::activate::list",
+     1538.0,
+     2953.6
+    ],
+    [
+     "Build::add",
+     0.0,
+     588.8
+    ],
+    [
+     "gx_core::control::activate::potential",
+     639.6,
+     1140.8
+    ],
+    [
+     "gx_core::control::combat::attack::options",
+     4167.5,
+     4419.0
+    ],
+    [
+     "gx_view::chars::refresh",
+     269.0,
+     489.1
+    ],
+    [
+     "gx_view::trig_index::refresh",
+     392.4,
+     535.9
+    ]
+   ]
+  },
+  {
+   "engine": "gaussian",
+   "op": "change",
+   "axis": "perms",
+   "from": 5,
+   "to": 40,
+   "symbols": [
+    [
+     "gx_view::chars::refresh",
+     10375.0,
+     74119.0
+    ],
+    [
+     "gx_view::repl_index::refresh",
+     6426.0,
+     11490.0
+    ],
+    [
+     "Walk::keyword_counters",
+     894.0,
+     5814.0
+    ],
+    [
+     "gx_view::chars::seed::seed",
+     1000.0,
+     3806.0
+    ],
+    [
+     "ScaleBook::face",
+     340.0,
+     2720.0
+    ],
+    [
+     "Program::face",
+     100.0,
+     800.0
+    ]
+   ]
+  },
+  {
+   "engine": "gaussian",
+   "op": "legal",
+   "axis": "perms",
+   "from": 5,
+   "to": 40,
+   "symbols": [
+    [
+     "gx_core::control::activate::controlled",
+     1758.0,
+     12363.0
+    ],
+    [
+     "gx_view::chars::entry_at",
+     1320.0,
+     10560.0
+    ],
+    [
+     "gx_view::chars::get",
+     960.0,
+     7680.0
+    ],
+    [
+     "gx_core::control::activate::list",
+     1164.0,
+     4454.0
+    ],
+    [
+     "gx_core::control::activate::potential",
+     514.0,
+     1671.0
+    ],
+    [
+     "ScaleBook::ability",
+     45.0,
+     360.0
+    ]
+   ]
+  },
+  {
+   "engine": "gaussian",
+   "op": "change",
+   "axis": "effects",
+   "from": 0,
+   "to": 64,
+   "symbols": [
+    [
+     "gx_view::chars::refresh",
+     19475.0,
+     2597075.0
+    ],
+    [
+     "gx_view::ce::entry_from_bytes",
+     0.0,
+     113457.0
+    ],
+    [
+     "Walk::keyword_counters",
+     1594.0,
+     22681.0
+    ],
+    [
+     "ScaleBook::face",
+     680.0,
+     5848.0
+    ],
+    [
+     "gx_view::repl_index::refresh",
+     7146.0,
+     9462.0
+    ],
+    [
+     "Program::face",
+     200.0,
+     1720.0
+    ],
+    [
+     "ScaleBook::part",
+     0.0,
+     780.0
+    ],
+    [
+     "Program::part",
+     0.0,
+     325.0
+    ]
+   ]
+  },
+  {
+   "engine": "gaussian",
+   "op": "change",
+   "axis": "yard",
+   "from": 0,
+   "to": 200,
+   "symbols": [
+    [
+     "gx_view::chars::refresh",
+     19475.0,
+     112341.0
+    ],
+    [
+     "Walk::keyword_counters",
+     1594.0,
+     8624.0
+    ],
+    [
+     "gx_view::repl_index::refresh",
+     7146.0,
+     11582.0
+    ],
+    [
+     "gx_view::chars::seed::seed",
+     1400.0,
+     5409.0
+    ],
+    [
+     "ScaleBook::face",
+     680.0,
+     4080.0
+    ],
+    [
+     "Program::face",
+     200.0,
+     1200.0
+    ]
+   ]
+  },
+  {
+   "engine": "gaussian",
+   "op": "enter",
+   "axis": "yard",
+   "from": 0,
+   "to": 200,
+   "symbols": [
+    [
+     "gx_view::chars::refresh",
+     19876.0,
+     112753.0
+    ],
+    [
+     "Walk::keyword_counters",
+     1629.0,
+     8664.0
+    ],
+    [
+     "gx_view::repl_index::refresh",
+     7146.0,
+     11582.0
+    ],
+    [
+     "gx_view::trig_index::refresh",
+     7368.0,
+     11801.0
+    ],
+    [
+     "gx_view::chars::seed::seed",
+     1420.0,
+     5429.0
+    ],
+    [
+     "ScaleBook::face",
+     697.0,
+     4097.0
+    ],
+    [
+     "gx_view::ce::refresh",
+     11298.0,
+     13298.0
+    ],
+    [
+     "ScaleBook::statics",
+     1967.0,
+     3367.0
+    ],
+    [
+     "ScaleWorld::create_in",
+     1824.0,
+     3074.0
+    ],
+    [
+     "Program::statics",
+     1405.0,
+     2405.0
+    ]
+   ]
+  },
+  {
+   "engine": "gaussian",
+   "op": "anthem",
+   "axis": "perms",
+   "from": 5,
+   "to": 40,
+   "symbols": [
+    [
+     "gx_view::chars::refresh",
+     284267.0,
+     309043.0
+    ],
+    [
+     "gx_view::repl_index::refresh",
+     6426.0,
+     11490.0
+    ],
+    [
+     "gx_view::trig_index::refresh",
+     6708.0,
+     11350.0
+    ],
+    [
+     "ScaleBook::face",
+     4437.0,
+     6817.0
+    ],
+    [
+     "gx_view::ce::refresh",
+     11326.0,
+     12726.0
+    ],
+    [
+     "ScaleBook::statics",
+     1827.0,
+     2807.0
+    ],
+    [
+     "ScaleWorld::create_in",
+     1699.0,
+     2574.0
+    ],
+    [
+     "Program::statics",
+     1305.0,
+     2005.0
+    ],
+    [
+     "Program::face",
+     1305.0,
+     2005.0
+    ]
+   ]
+  },
+  {
+   "engine": "gaussian",
+   "op": "pass",
+   "axis": "seats",
+   "from": 6,
+   "to": 8,
+   "symbols": [
+    [
+     "gx_view::sba_cand::refresh",
+     12576.0,
+     16110.0
+    ],
+    [
+     "gx_view::chars::entry_at",
+     10560.0,
+     14080.0
+    ],
+    [
+     "gx_core::control::activate::controlled",
+     9306.0,
+     12066.0
+    ],
+    [
+     "gx_view::chars::get",
+     5760.0,
+     7680.0
+    ],
+    [
+     "gx_view::sba_cand::obj_bits",
+     5100.0,
+     6800.0
+    ],
+    [
+     "gx_core::control::priority::next_live",
+     29.0,
+     33.0
+    ]
+   ]
+  }
+ ],
+ "fits": [
+  {
+   "engine": "gaussian",
+   "axis": "perms",
+   "op": "pass",
+   "intercept": 16088.2,
+   "slope": 738.7,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "perms",
+   "op": "turn",
+   "intercept": 7649.4,
+   "slope": 809.4,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "perms",
+   "op": "change",
+   "intercept": 20018.9,
+   "slope": 568.7,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "perms",
+   "op": "anthem",
+   "intercept": 365250.9,
+   "slope": 296.6,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "perms",
+   "op": "enter",
+   "intercept": 57207.9,
+   "slope": 630.1,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "perms",
+   "op": "legal",
+   "intercept": 5298.9,
+   "slope": 223.8,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "effects",
+   "op": "pass",
+   "intercept": 45634.5,
+   "slope": 721.8,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "effects",
+   "op": "turn",
+   "intercept": 43792.1,
+   "slope": 1631.3,
+   "shape": "sublinear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "effects",
+   "op": "change",
+   "intercept": 186716.9,
+   "slope": 40622.3,
+   "shape": "sublinear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "effects",
+   "op": "anthem",
+   "intercept": 371740.6,
+   "slope": 38921.9,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "effects",
+   "op": "enter",
+   "intercept": 226113.8,
+   "slope": 40994.2,
+   "shape": "sublinear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "effects",
+   "op": "legal",
+   "intercept": 14249.3,
+   "slope": 223.8,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "triggers",
+   "op": "pass",
+   "intercept": 45634.5,
+   "slope": 721.8,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "triggers",
+   "op": "turn",
+   "intercept": 39392.6,
+   "slope": 298.6,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "triggers",
+   "op": "change",
+   "intercept": 42764.1,
+   "slope": 568.7,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "triggers",
+   "op": "anthem",
+   "intercept": 377203.3,
+   "slope": 453.2,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "triggers",
+   "op": "enter",
+   "intercept": 82500.9,
+   "slope": 826.5,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "triggers",
+   "op": "legal",
+   "intercept": 14249.3,
+   "slope": 223.8,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "replacements",
+   "op": "pass",
+   "intercept": 45635.0,
+   "slope": 721.7,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "replacements",
+   "op": "turn",
+   "intercept": 39497.0,
+   "slope": 313.3,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "replacements",
+   "op": "change",
+   "intercept": 42762.2,
+   "slope": 754.1,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "replacements",
+   "op": "anthem",
+   "intercept": 380851.9,
+   "slope": 961.2,
+   "shape": "sublinear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "replacements",
+   "op": "enter",
+   "intercept": 86145.1,
+   "slope": 1335.3,
+   "shape": "sublinear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "replacements",
+   "op": "legal",
+   "intercept": 14248.9,
+   "slope": 223.9,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "yard",
+   "op": "pass",
+   "intercept": 45636.6,
+   "slope": 183.2,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "yard",
+   "op": "turn",
+   "intercept": 39389.7,
+   "slope": 1.3,
+   "shape": "flat"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "yard",
+   "op": "change",
+   "intercept": 42769.4,
+   "slope": 563.7,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "yard",
+   "op": "anthem",
+   "intercept": 377109.9,
+   "slope": 223.9,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "yard",
+   "op": "enter",
+   "intercept": 82405.7,
+   "slope": 614.3,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "yard",
+   "op": "legal",
+   "intercept": 14249.1,
+   "slope": 0.0,
+   "shape": "flat"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "seats",
+   "op": "pass",
+   "intercept": 18466.9,
+   "slope": 6842.6,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "seats",
+   "op": "turn",
+   "intercept": 50085.2,
+   "slope": -795.3,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "seats",
+   "op": "change",
+   "intercept": 11583.5,
+   "slope": 8927.5,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "seats",
+   "op": "anthem",
+   "intercept": 167327.7,
+   "slope": 76350.0,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "seats",
+   "op": "enter",
+   "intercept": 26804.7,
+   "slope": 17210.8,
+   "shape": "linear"
+  },
+  {
+   "engine": "gaussian",
+   "axis": "seats",
+   "op": "legal",
+   "intercept": 6943.1,
+   "slope": 1824.9,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "perms",
+   "op": "pass",
+   "intercept": 2980.0,
+   "slope": 27.1,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "perms",
+   "op": "turn",
+   "intercept": 2604.7,
+   "slope": 125.8,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "perms",
+   "op": "change",
+   "intercept": 11686.8,
+   "slope": 406.5,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "perms",
+   "op": "anthem",
+   "intercept": 47692.6,
+   "slope": 1468.9,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "perms",
+   "op": "enter",
+   "intercept": 44798.6,
+   "slope": 600.4,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "perms",
+   "op": "legal",
+   "intercept": 9482.6,
+   "slope": 255.3,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "effects",
+   "op": "pass",
+   "intercept": 4063.4,
+   "slope": 27.9,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "effects",
+   "op": "turn",
+   "intercept": 8148.9,
+   "slope": 1173.6,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "effects",
+   "op": "change",
+   "intercept": 35691.3,
+   "slope": 16299.2,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "effects",
+   "op": "anthem",
+   "intercept": 110616.3,
+   "slope": 33325.7,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "effects",
+   "op": "enter",
+   "intercept": 85697.2,
+   "slope": 32406.6,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "effects",
+   "op": "legal",
+   "intercept": 18981.9,
+   "slope": 991.2,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "triggers",
+   "op": "pass",
+   "intercept": 4063.4,
+   "slope": 27.9,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "triggers",
+   "op": "turn",
+   "intercept": 7523.8,
+   "slope": 70.1,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "triggers",
+   "op": "change",
+   "intercept": 27088.4,
+   "slope": 366.2,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "triggers",
+   "op": "anthem",
+   "intercept": 106013.7,
+   "slope": 567.7,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "triggers",
+   "op": "enter",
+   "intercept": 68561.6,
+   "slope": 479.9,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "triggers",
+   "op": "legal",
+   "intercept": 18909.9,
+   "slope": 279.6,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "replacements",
+   "op": "pass",
+   "intercept": 4014.1,
+   "slope": 36.3,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "replacements",
+   "op": "turn",
+   "intercept": 7601.0,
+   "slope": 440.0,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "replacements",
+   "op": "change",
+   "intercept": 26738.1,
+   "slope": 1403.2,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "replacements",
+   "op": "anthem",
+   "intercept": 106407.3,
+   "slope": 4475.3,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "replacements",
+   "op": "enter",
+   "intercept": 68814.3,
+   "slope": 1942.0,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "replacements",
+   "op": "legal",
+   "intercept": 18393.4,
+   "slope": 1305.3,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "yard",
+   "op": "pass",
+   "intercept": 4102.1,
+   "slope": 16.9,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "yard",
+   "op": "turn",
+   "intercept": 7554.0,
+   "slope": 15.6,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "yard",
+   "op": "change",
+   "intercept": 28626.7,
+   "slope": -23.9,
+   "shape": "sublinear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "yard",
+   "op": "anthem",
+   "intercept": 106512.0,
+   "slope": 59.1,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "yard",
+   "op": "enter",
+   "intercept": 69179.9,
+   "slope": 57.3,
+   "shape": "sublinear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "yard",
+   "op": "legal",
+   "intercept": 20361.3,
+   "slope": -22.7,
+   "shape": "sublinear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "seats",
+   "op": "pass",
+   "intercept": 3181.7,
+   "slope": 225.0,
+   "shape": "sublinear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "seats",
+   "op": "turn",
+   "intercept": 7589.7,
+   "slope": -46.2,
+   "shape": "flat"
+  },
+  {
+   "engine": "dirac",
+   "axis": "seats",
+   "op": "change",
+   "intercept": 12803.7,
+   "slope": 3473.0,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "seats",
+   "op": "anthem",
+   "intercept": 39448.0,
+   "slope": 16606.0,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "seats",
+   "op": "enter",
+   "intercept": 34378.0,
+   "slope": 8512.0,
+   "shape": "linear"
+  },
+  {
+   "engine": "dirac",
+   "axis": "seats",
+   "op": "legal",
+   "intercept": 10688.2,
+   "slope": 1966.5,
+   "shape": "linear"
+  }
+ ],
+ "crossover": [
+  {
+   "axis": "perms",
+   "op": "pass",
+   "gaussian_at_base": 45636,
+   "dirac_at_base": 4064,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "perms",
+   "op": "turn",
+   "gaussian_at_base": 40025,
+   "dirac_at_base": 7637,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "perms",
+   "op": "change",
+   "gaussian_at_base": 42767,
+   "dirac_at_base": 27947,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "perms",
+   "op": "anthem",
+   "gaussian_at_base": 377115,
+   "dirac_at_base": 106449,
+   "lower_at_base": "dirac",
+   "cross_at": 271
+  },
+  {
+   "axis": "perms",
+   "op": "enter",
+   "gaussian_at_base": 82412,
+   "dirac_at_base": 68815,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "perms",
+   "op": "legal",
+   "gaussian_at_base": 14251,
+   "dirac_at_base": 19695,
+   "lower_at_base": "gaussian",
+   "cross_at": null
+  },
+  {
+   "axis": "effects",
+   "op": "pass",
+   "gaussian_at_base": 45634,
+   "dirac_at_base": 4063,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "effects",
+   "op": "turn",
+   "gaussian_at_base": 43792,
+   "dirac_at_base": 8149,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "effects",
+   "op": "change",
+   "gaussian_at_base": 186717,
+   "dirac_at_base": 35691,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "effects",
+   "op": "anthem",
+   "gaussian_at_base": 371741,
+   "dirac_at_base": 110616,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "effects",
+   "op": "enter",
+   "gaussian_at_base": 226114,
+   "dirac_at_base": 85697,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "effects",
+   "op": "legal",
+   "gaussian_at_base": 14249,
+   "dirac_at_base": 18982,
+   "lower_at_base": "gaussian",
+   "cross_at": null
+  },
+  {
+   "axis": "triggers",
+   "op": "pass",
+   "gaussian_at_base": 45634,
+   "dirac_at_base": 4063,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "triggers",
+   "op": "turn",
+   "gaussian_at_base": 39393,
+   "dirac_at_base": 7524,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "triggers",
+   "op": "change",
+   "gaussian_at_base": 42764,
+   "dirac_at_base": 27088,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "triggers",
+   "op": "anthem",
+   "gaussian_at_base": 377203,
+   "dirac_at_base": 106014,
+   "lower_at_base": "dirac",
+   "cross_at": 2368
+  },
+  {
+   "axis": "triggers",
+   "op": "enter",
+   "gaussian_at_base": 82501,
+   "dirac_at_base": 68562,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "triggers",
+   "op": "legal",
+   "gaussian_at_base": 14249,
+   "dirac_at_base": 18910,
+   "lower_at_base": "gaussian",
+   "cross_at": null
+  },
+  {
+   "axis": "replacements",
+   "op": "pass",
+   "gaussian_at_base": 45635,
+   "dirac_at_base": 4014,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "replacements",
+   "op": "turn",
+   "gaussian_at_base": 39497,
+   "dirac_at_base": 7601,
+   "lower_at_base": "dirac",
+   "cross_at": 252
+  },
+  {
+   "axis": "replacements",
+   "op": "change",
+   "gaussian_at_base": 42762,
+   "dirac_at_base": 26738,
+   "lower_at_base": "dirac",
+   "cross_at": 25
+  },
+  {
+   "axis": "replacements",
+   "op": "anthem",
+   "gaussian_at_base": 380852,
+   "dirac_at_base": 106407,
+   "lower_at_base": "dirac",
+   "cross_at": 78
+  },
+  {
+   "axis": "replacements",
+   "op": "enter",
+   "gaussian_at_base": 86145,
+   "dirac_at_base": 68814,
+   "lower_at_base": "dirac",
+   "cross_at": 29
+  },
+  {
+   "axis": "replacements",
+   "op": "legal",
+   "gaussian_at_base": 14249,
+   "dirac_at_base": 18393,
+   "lower_at_base": "gaussian",
+   "cross_at": null
+  },
+  {
+   "axis": "yard",
+   "op": "pass",
+   "gaussian_at_base": 45637,
+   "dirac_at_base": 4102,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "yard",
+   "op": "turn",
+   "gaussian_at_base": 39390,
+   "dirac_at_base": 7554,
+   "lower_at_base": "dirac",
+   "cross_at": 2226
+  },
+  {
+   "axis": "yard",
+   "op": "change",
+   "gaussian_at_base": 42769,
+   "dirac_at_base": 28627,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "yard",
+   "op": "anthem",
+   "gaussian_at_base": 377110,
+   "dirac_at_base": 106512,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "yard",
+   "op": "enter",
+   "gaussian_at_base": 82406,
+   "dirac_at_base": 69180,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "yard",
+   "op": "legal",
+   "gaussian_at_base": 14249,
+   "dirac_at_base": 20361,
+   "lower_at_base": "gaussian",
+   "cross_at": 269
+  },
+  {
+   "axis": "seats",
+   "op": "pass",
+   "gaussian_at_base": 45837,
+   "dirac_at_base": 4082,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "seats",
+   "op": "turn",
+   "gaussian_at_base": 46904,
+   "dirac_at_base": 7405,
+   "lower_at_base": "dirac",
+   "cross_at": 57
+  },
+  {
+   "axis": "seats",
+   "op": "change",
+   "gaussian_at_base": 47294,
+   "dirac_at_base": 26696,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "seats",
+   "op": "anthem",
+   "gaussian_at_base": 472728,
+   "dirac_at_base": 105872,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "seats",
+   "op": "enter",
+   "gaussian_at_base": 95648,
+   "dirac_at_base": 68426,
+   "lower_at_base": "dirac",
+   "cross_at": null
+  },
+  {
+   "axis": "seats",
+   "op": "legal",
+   "gaussian_at_base": 14243,
+   "dirac_at_base": 18554,
+   "lower_at_base": "gaussian",
+   "cross_at": null
+  }
+ ],
+ "pod": {
+  "workload": "gate BenchmarkTransitionEDH4's loop: 16 Commander pods, random policy, rules only",
+  "per_transition": 621301,
+  "groups": [
+   [
+    "state-based checks",
+    83541
+   ],
+   [
+    "triggers",
+    8008
+   ],
+   [
+    "payability",
+    42730
+   ],
+   [
+    "legal listing",
+    17894
+   ],
+   [
+    "characteristics and filters",
+    371048
+   ],
+   [
+    "other",
+    98079
+   ]
+  ],
+  "entries": [
+   [
+    "sba",
+    278687
+   ],
+   [
+    "sbaBoard",
+    200524
+   ],
+   [
+    "posePriority",
+    168177
+   ],
+   [
+    "priorityOptions",
+    144658
+   ],
+   [
+    "activateOffers",
+    109628
+   ],
+   [
+    "availForMode",
+    75837
+   ],
+   [
+    "manaPCGen",
+    71195
+   ],
+   [
+    "typesCalc",
+    163765
+   ],
+   [
+    "chars",
+    112332
+   ],
+   [
+    "kwGen",
+    99329
+   ],
+   [
+    "ptGen",
+    59552
+   ],
+   [
+    "Apply",
+    57662
+   ]
+  ],
+  "counts": [
+   200,
+   1000
+  ],
+  "commit": "28d54c578e2addac839f9cc5b159087290a9160e"
+ },
+ "findings": [
+  {
+   "rank": 1,
+   "what": "With continuous effects in play, tapping one creature makes `chars` walk far beyond the tapped slot: about 40,600 more per anthem in play, though a tap changes no characteristic",
+   "op": "change",
+   "axis": "effects",
+   "symbols": [
+    "gx_view::chars::refresh",
+    "gx_view::ce::entry_from_bytes"
+   ],
+   "fix": "Keep the walk to the dirty slots. Check first whether `ce`'s CHANGED flag (set when the entry checksum moves, `ce.rs` refresh) or `chars`'s `seed` widens R to every live slot when entries exist. Then mask dirtiness by facet: a `ce` entry records the facets its filter reads (an anthem reads types and controller, never `TAPPED`), so a tap re-walks no entry; where a slot is re-walked, apply only the entries whose filter can match it, and decode each `CeEntry` once per refresh instead of once per pass over the entries."
+  },
+  {
+   "rank": 2,
+   "what": "An anthem entering costs about 284,000 in `chars` whatever the board's size: a rebuild over the whole layout, not over the creatures it affects",
+   "op": "anthem",
+   "axis": "perms",
+   "symbols": [
+    "gx_view::chars::refresh"
+   ],
+   "fix": "A new `ce` entry dirties only the slots its filter can match (permanents on the battlefield, read from the battlefield zone's members), instead of starting a full rebuild over all S slots."
+  },
+  {
+   "rank": 3,
+   "what": "A one-slot change refreshes `chars` over every live object, graveyard and exile included",
+   "op": "change",
+   "axis": "yard",
+   "symbols": [
+    "gx_view::chars::refresh"
+   ],
+   "fix": "The dirty-slot list (audit P1 and P9): `emit` appends each slot it touches, `chars` walks only listed slots, and a card in a graveyard or exile is never visited by a battlefield change."
+  },
+  {
+   "rank": 4,
+   "what": "Every posed decision walks every controlled permanent for activated abilities",
+   "op": "pass",
+   "axis": "perms",
+   "symbols": [
+    "gx_core::control::activate::controlled",
+    "gx_view::chars::entry_at",
+    "gx_view::chars::get",
+    "gx_core::control::activate::list",
+    "gx_core::control::activate::potential"
+   ],
+   "fix": "A per-seat set of permanents with an activated ability (and one of mana sources), kept in `derived` and changed only when a `chars` entry changes (audit P4's `cast_cand` and `mana_potential`); a pose lists from the set, and `controlled` is computed once per enumeration, not three times."
+  },
+  {
+   "rank": 5,
+   "what": "Declaring attackers costs more per creature as creatures are added",
+   "op": "turn",
+   "axis": "perms",
+   "symbols": [
+    "gx_core::control::combat::unit",
+    "gx_core::control::combat::attack::options"
+   ],
+   "fix": "Build the attack-candidate set once per declaration (untapped, not summoning-sick creatures, as one bitset from `chars`) and list options from it, instead of re-deriving each candidate per option."
+  },
+  {
+   "rank": 6,
+   "what": "State-based-action candidates are rebuilt at every pass, over every live object",
+   "op": "pass",
+   "axis": "yard",
+   "symbols": [
+    "gx_view::sba_cand::refresh",
+    "gx_view::sba_cand::obj_bits"
+   ],
+   "fix": "Audit P2: recompute `obj_bits` for dirty slots only and flip their bits in the check sets, and let a pass (control events only) leave the facets `sba_cand` reads untouched, so a pass refreshes nothing."
+  },
+  {
+   "rank": 7,
+   "what": "The trigger and replacement indexes rebuild on every zone move",
+   "op": "enter",
+   "axis": "yard",
+   "symbols": [
+    "gx_view::trig_index::refresh",
+    "gx_view::repl_index::refresh"
+   ],
+   "fix": "Audit P1: unlink and relink the entries of the slots whose `chars` entry changed instead of clearing the index and rescanning all slots."
+  }
+ ]
+}
