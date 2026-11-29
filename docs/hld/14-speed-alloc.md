@@ -1,12 +1,11 @@
 # Speed and allocation (HLD to LLD)
 
 Speed is counted, not timed: Callgrind instruction counts per transition, through
-iai-callgrind, on a fixed corpus of games, once per merge-queue batch. No budget is
-fixed for the first week. dirac, gorge's fast engine, is the yardstick once
-re-measured: the 1,014,846 instructions per four-seat transition and 67,848 per
-two-seat in the spike scope may include bot search, so a rules-only transition is
-measured on the same corpus before either number sets a budget
-([D18](00-decisions.md)). Allocation
+`tools/bench/run.py` over the `gx-bench` binary, once per merge-queue batch. No budget is
+fixed for the first week. dirac, gorge's fast engine, is the yardstick, re-measured
+rules-only on the [comparison page](../bench/compare.md) (open question M8): the
+1,014,846 and 67,848 once quoted here were older runs of dirac's four-seat random-policy
+gate bench (no bot search) and of a two-seat bench ([D18](00-decisions.md)). Allocation
 is a reviewed act: `gx-state`, `gx-view` and `gx-core` cannot allocate, and everywhere else an
 allocation outside a signed-off `alloc_scope!` fails the test or bench that hits it.
 Terms: [glossary](../glossary.md).
@@ -40,7 +39,7 @@ flowchart LR
     je[(jemalloc<br/>explicit arenas)]
   end
   so[[alloc/signoffs.toml<br/>protected]]
-  gb[gx-bench<br/>iai-callgrind]
+  gb[gx-bench<br/>Callgrind]
   mq{{merge-queue batch}}
   gs & ge & gl & gsv --> pool --> je
   chk --> je
@@ -74,7 +73,7 @@ fails above the budget set from that week's numbers.
 
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
-| Unit of speed | instructions per transition (Callgrind `Ir`) | wall time; `perf stat instructions:u` | Deterministic on any host and under load; dirac's gate already uses differenced instruction counts ([dirac-gate.sh](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/scripts/dirac-gate.sh#L16)). Callgrind does not need perf counters, so it runs in containers. |
+| Unit of speed | instructions per transition (Callgrind `Ir`); `perf stat instructions:u` only where valgrind is missing | wall time | Deterministic on any host and under load; dirac's gate already uses differenced instruction counts ([dirac-gate.sh](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/scripts/dirac-gate.sh#L16)). Callgrind does not need perf counters, so it runs in containers. |
 | Setup removal | difference two runs: `(Ir(N_large) - Ir(N_small)) / (N_large - N_small)` | subtract a separate empty run | Cancels process start, program load and corpus parse exactly. |
 | When | once per merge-queue batch, head against merge base | per PR | Per-batch keeps cost flat as concurrency grows (operator, 11-27); a red batch bisects. |
 | Budgets | none for week 1; then per-bench ceilings set from week-1 numbers | a number now | Operator, 11-28: measure first. |
@@ -284,20 +283,33 @@ The undo mark buffer is a store region ([D6](00-decisions.md)), so undo needs no
 | Instruction count regresses in a batch | none | report names the bench and the delta; after week 1, batch red, culprit ejected |
 | Callgrind run too slow for the 1-minute test budget | none | corpus split into shards per seat count |
 
-## How the reference engines do it
+## Measured
 
 ```mermaid
-xychart-beta
-  title "dirac instructions per transition (the reference point)"
-  x-axis ["two seats", "four seats"]
-  y-axis "instructions" 0 --> 1100000
-  bar [67848, 1014846]
+flowchart LR
+  V{"valgrind<br/>on PATH?"} -->|yes| CG[("Callgrind Ir<br/>2 runs, equal")]
+  V -->|no| PF{"perf<br/>counts?"}
+  PF -->|yes| PS[("perf stat<br/>5 runs, spread")]
+  PF -->|no| SK["skipped<br/>exit 0"]
+  CG & PS --> J[("bench.json<br/>backend per row")]
 ```
 
-A four-seat transition costs 15 times a two-seat one in these figures from the
-spike scope; no gorge test pins them. Part may be bot search over more seats'
-choices rather than rules work, so neither is a yardstick until a rules-only
-transition is re-measured with Callgrind on gaussian's corpus ([D18](00-decisions.md)).
+The suite and its method are on the [benchmarks pages](../bench/README.md); the numbers are on
+[results](../bench/results.md), generated from the committed snapshot
+[`spec/bench-baseline.json`](spec/bench-baseline.json) (D8: one place), with the top symbols of
+`transition` and `search_mark` from `callgrind_annotate`. Callgrind `Ir` is the backend; `perf stat
+-e instructions:u` (user-space instructions) is the fallback on a host without valgrind, and results
+from two backends are never compared. Callgrind's two runs per count must agree exactly; the
+fallback's spread over five runs on the baseline host is on
+[results](../bench/results.md#fallback-spread). The comparison with gorge and dirac is
+[its own page](../bench/compare.md).
+
+## How the reference engines do it
+
+dirac's and gorge's instructions per transition, per fork and per search action,
+measured at gorge's pinned commit on gaussian's bench workloads, are on the
+[comparison page](../bench/compare.md), each row with its workload and whether it is
+like for like ([D18](00-decisions.md)).
 
 | Engine | Where | Hot-loop allocation | Verdict | Evidence |
 |---|---|---|---|---|
@@ -330,7 +342,7 @@ transition is re-measured with Callgrind on gaussian's corpus ([D18](00-decision
 | Item | Kind | Label | Done when |
 |---|---|---|---|
 | Speed measurement | epic | area/bench | each merge-queue batch posts instructions per transition at two and four seats |
-| iai-callgrind transition benches with differencing | story | area/bench | stable to 0.1% across three runs |
+| Callgrind transition benches with differencing (`tools/bench/run.py`) | story | area/bench | stable to 0.1% across three runs |
 | per-batch report against merge base and the dirac reference | story | area/bench | report attached to every batch |
 | layout tests for hot records | story | area/store | size and alignment pinned |
 | gx-alloc | epic | area/alloc | every test binary runs under the checking allocator |

@@ -31,3 +31,9 @@ jobs:
         env:
           BASE: HEAD~1
         run: tools/static/report.sh
+      # Report-only instruction counts (docs/bench/README.md): Callgrind, or
+      # perf stat where valgrind is missing; prints the table and the change
+      # against the committed baseline, and never fails on a number.
+      - name: bench
+        continue-on-error: true
+        run: PATH="$HOME/.cargo/bin:$PATH" python3 tools/bench/run.py --compare docs/hld/spec/bench-baseline.json --out .spike/bench/bench.json || echo "bench: report failed (report-only)"

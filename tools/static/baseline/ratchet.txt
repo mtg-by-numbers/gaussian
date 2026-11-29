@@ -12,8 +12,6 @@ file-length	gx-core	crates/gx-core/src/exec.rs	-
 file-length	gx-scenario	crates/gx-scenario/src/dsl.rs	-
 file-length	gx-state	crates/gx-state/src/journal.rs	-
 file-length	gx-state	crates/gx-state/src/zone.rs	-
-machete	gx-bench	crates/gx-bench/Cargo.toml	gx-alloc
-machete	gx-bench	crates/gx-bench/Cargo.toml	gx-core
 machete	gx-client	crates/gx-client/Cargo.toml	gx-alloc
 machete	gx-client	crates/gx-client/Cargo.toml	gx-server
 machete	gx-compile	crates/gx-compile/Cargo.toml	gx-ir

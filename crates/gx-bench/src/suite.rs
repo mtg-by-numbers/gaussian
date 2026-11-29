@@ -1,3 +1,105 @@
-//! `gx-bench::suite`: the bench suite.
+//! `gx-bench::suite`: the bench suite, its registry and its errors.
+//!
+//! Each bench is a plain function: it builds its setup, then runs its
+//! measured body `n` times under an armed checking allocator and returns
+//! the allocation count. A driver runs it at two counts and differences
+//! the counter, `(I(n_large) - I(n_small)) / (n_large - n_small)`, so setup
+//! cancels (14 "Flow: one batch measurement").
 //!
 //! Design: [14-speed-alloc.md](../../../docs/hld/14-speed-alloc.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+
+use core::fmt::Debug;
+
+use crate::transition::{n4, n8};
+
+/// A bench that stopped: where, and the engine's error.
+#[derive(Debug)]
+pub struct Error {
+    /// The bench step that failed.
+    pub at: &'static str,
+    /// The error's debug text (built only on failure).
+    pub what: String,
+}
+
+impl Error {
+    /// A mapper for `map_err`: the error's debug text at `at`.
+    pub fn of<E: Debug>(at: &'static str) -> impl FnOnce(E) -> Error {
+        move |e| Error {
+            at,
+            what: format!("{e:?}"),
+        }
+    }
+
+    /// An unexpected outcome at `at`.
+    pub fn at(at: &'static str, what: impl Debug) -> Error {
+        Error {
+            at,
+            what: format!("{what:?}"),
+        }
+    }
+}
+
+/// What a measured body did.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Run {
+    /// Allocations the armed checking allocator saw in the body.
+    pub allocs: u32,
+    /// Bytes the bench names per unit (a fork's copy), else 0.
+    pub bytes: u64,
+    /// A count the bench checks its work by (restarts, choices, decisions,
+    /// actions); see each bench.
+    pub work: u64,
+}
+
+/// One bench of the suite.
+#[derive(Clone, Copy)]
+pub struct Bench {
+    /// Its name.
+    pub name: &'static str,
+    /// Seat count of its layout.
+    pub seats: u8,
+    /// Divisor from one body iteration to the reported unit (events per
+    /// undo cycle), else 1.
+    pub per: u32,
+    /// What one reported unit is.
+    pub unit: &'static str,
+    /// The bench: setup, then `n` measured iterations.
+    pub run: fn(u64) -> Result<Run, Error>,
+    /// `waiting`: what it needs that is not built, else empty.
+    pub waiting: &'static str,
+}
+
+macro_rules! rows {
+    ($m:ident, $seats:literal) => {
+        [
+            Bench { name: "transition", seats: $seats, per: 1, unit: "apply + step to the next decision, all seats pass", run: $m::transition, waiting: "" },
+            Bench { name: "cast_resolve", seats: $seats, per: 1, unit: "cast with a target, all pass, resolved (incl. one restore copy)", run: $m::cast_resolve, waiting: "" },
+            Bench { name: "trigger_wipe", seats: $seats, per: 1, unit: "10 creatures per seat destroyed in one batch, 1 watcher per seat (9 triggers per seat), all placed APNAP (incl. one restore copy)", run: $m::trigger_wipe, waiting: "" },
+            Bench { name: "trigger_wipe4", seats: $seats, per: 1, unit: "the same wipe with 4 watchers per seat (36 triggers per seat)", run: $m::trigger_wipe4, waiting: "phase 2 stalls: CapacityExceeded { Record } (LKI rows, LKI_ROWS = 3S/20)" },
+            Bench { name: "replace_choice", seats: $seats, per: 1, unit: "a draw meeting two replacements and a choice", run: $m::replace_choice, waiting: "" },
+            Bench { name: "fork", seats: $seats, per: 1, unit: "copy store + derived to a second buffer", run: $m::fork, waiting: "" },
+            Bench { name: "search_mark", seats: $seats, per: 1, unit: "action tried: mark, apply to the next decision, rollback", run: $m::search_mark, waiting: "" },
+            Bench { name: "search_fork", seats: $seats, per: 1, unit: "action tried: fork, apply to the next decision, discard", run: $m::search_fork, waiting: "" },
+            Bench { name: "undo_1", seats: $seats, per: 1, unit: "event under a mark, k = 1 (mark + emit + rollback)", run: $m::undo_1, waiting: "" },
+            Bench { name: "undo_16", seats: $seats, per: 16, unit: "event under a mark, k = 16", run: $m::undo_16, waiting: "" },
+            Bench { name: "undo_256", seats: $seats, per: 256, unit: "event under a mark, k = 256", run: $m::undo_256, waiting: "" },
+            Bench { name: "derive_dirty1", seats: $seats, per: 1, unit: "Tap one of 10 creatures per seat, pull chars", run: $m::derive_dirty1, waiting: "" },
+            Bench { name: "derive_full", seats: $seats, per: 1, unit: "derived zeroed, full pull of chars (and ce)", run: $m::derive_full, waiting: "" },
+            Bench { name: "legal", seats: $seats, per: 1, unit: "enumerate the legal list at a main-phase priority", run: $m::legal, waiting: "" },
+            Bench { name: "blob", seats: $seats, per: 1, unit: "encode + decode the state blob", run: $m::blob, waiting: "" },
+        ]
+    };
+}
+
+static N4: [Bench; 15] = rows!(n4, 4);
+static N8: [Bench; 15] = rows!(n8, 8);
+
+/// Every bench at four seats, then at eight.
+pub fn all() -> impl Iterator<Item = &'static Bench> {
+    N4.iter().chain(N8.iter())
+}
+
+/// The bench `name` at `seats`.
+pub fn find(name: &str, seats: u8) -> Option<&'static Bench> {
+    all().find(|b| b.name == name && b.seats == seats)
+}

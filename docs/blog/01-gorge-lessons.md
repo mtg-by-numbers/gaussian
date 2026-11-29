@@ -132,8 +132,9 @@ covers every rule's reserved capacity (D23, D24), so the bars are not a race.
 | a full pool is a stall | capacity stall, counted | D6, glossary |
 | a byte bar in a test | the ledger plus a store size test; ceiling 128 KB at four seats | D8, D17 |
 
-dirac's yardstick of 1,014,846 instructions per four-seat transition may include
-bot search, so D18 says to re-measure a rules-only transition before using it.
+dirac's yardstick of 1,014,846 instructions per four-seat transition was quoted
+from an older commit. Re-measured since this article's pin, on workloads shaped
+like gaussian's own benches, it is on the [comparison page](../bench/compare.md).
 
 ## Coverage: lockstep, scripted starts and censuses
 

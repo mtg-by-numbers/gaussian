@@ -1,0 +1,362 @@
+#!/usr/bin/env python3
+"""Run the gx-bench suite and difference its instruction counts (docs/hld/14-speed-alloc.md).
+
+Each bench runs in the `gx-bench` binary at two counts; the per-unit count is
+`(I(n_large) - I(n_small)) / (n_large - n_small) / per`, so setup cancels.
+
+Backends, picked automatically (`--backend` overrides):
+  callgrind  `valgrind --tool=callgrind --cache-sim=yes` Ir, D1 and LL misses
+             (the primary backend, 14); each count runs twice and must agree.
+  perf       `perf stat -x, -e instructions:u` (the fallback when valgrind is
+             missing); each count runs five times and the spread is reported.
+With neither, it prints "bench: skipped (no counter)" and exits 0.
+
+  python3 tools/bench/run.py [--out .spike/bench/bench.json] [--only NAME[@SEATS],...]
+                             [--compare OLD.json] [--backend callgrind|perf] [--no-build]
+                             [--fallback PERF.json] [--no-top]
+  python3 tools/bench/run.py --show FILE.json [--compare OLD.json]
+
+Report-only: it never fails on a number (14 "Budgets").
+"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+BIN = os.path.join(ROOT, "target", "release", "gx-bench")
+SCHEMA = 1
+
+# (n_small, n_large) per bench: large enough that the body dominates, small
+# enough that a Callgrind run stays within seconds. A transition run stays
+# inside one game (gx-bench tests/suite.rs checks 10,000 at both layouts).
+COUNTS = {
+    "transition": (1000, 5000),
+    "cast_resolve": (50, 250),
+    "trigger_wipe": (10, 50),
+    "trigger_wipe4": (10, 50),
+    "replace_choice": (200, 1000),
+    "fork": (200, 1000),
+    "search_mark": (100, 500),
+    "search_fork": (100, 500),
+    "undo_1": (500, 2500),
+    "undo_16": (100, 500),
+    "undo_256": (10, 50),
+    "derive_dirty1": (200, 1000),
+    "derive_full": (20, 100),
+    "legal": (500, 2500),
+    "blob": (10, 50),
+}
+# Benches whose top symbols the report lists (14 "Measured").
+TOP = [("transition", 4), ("search_mark", 4)]
+CALLGRIND_REPEATS = 2
+PERF_REPEATS = 5
+
+
+def commit():
+    """HEAD's commit read from the .git files (no git process)."""
+    env = os.environ.get("GITHUB_SHA")
+    if env:
+        return env
+    try:
+        dot = os.path.join(ROOT, ".git")
+        gitdir = dot
+        if os.path.isfile(dot):
+            with open(dot) as f:
+                gitdir = os.path.join(ROOT, f.read().split(":", 1)[1].strip())
+        with open(os.path.join(gitdir, "HEAD")) as f:
+            head = f.read().strip()
+        if not head.startswith("ref:"):
+            return head
+        ref = head.split(" ", 1)[1]
+        common = gitdir
+        if os.path.exists(os.path.join(gitdir, "commondir")):
+            with open(os.path.join(gitdir, "commondir")) as f:
+                common = os.path.normpath(os.path.join(gitdir, f.read().strip()))
+        for base in (gitdir, common):
+            p = os.path.join(base, ref)
+            if os.path.exists(p):
+                with open(p) as f:
+                    return f.read().strip()
+        with open(os.path.join(common, "packed-refs")) as f:
+            for line in f:
+                if line.strip().endswith(" " + ref):
+                    return line.split()[0]
+    except (OSError, IndexError):
+        pass
+    return "unknown"
+
+
+def pick_backend(want):
+    if want:
+        return want
+    if shutil.which("valgrind"):
+        return "callgrind"
+    if shutil.which("perf"):
+        probe = subprocess.run(["perf", "stat", "-x,", "-e", "instructions:u", "true"],
+                               capture_output=True, text=True)
+        if probe.returncode == 0 and "<not supported>" not in probe.stderr and "instructions" in probe.stderr:
+            return "perf"
+    return None
+
+
+def parse_out(stdout):
+    m = re.search(r"allocs=(\d+) bytes=(\d+) work=(\d+)", stdout)
+    return (int(m.group(1)), int(m.group(2))) if m else (None, None)
+
+
+def run_bin(args):
+    return subprocess.run([BIN] + args, capture_output=True, text=True)
+
+
+def callgrind(name, seats, n, keep=None):
+    """{Ir, D1 misses, LL misses} of one run; the out file is kept at `keep`."""
+    with tempfile.TemporaryDirectory() as tmp:
+        out = keep or os.path.join(tmp, "cg.out")
+        p = subprocess.run(["valgrind", "--tool=callgrind", "--cache-sim=yes", f"--callgrind-out-file={out}",
+                            BIN, name, str(n), str(seats)], capture_output=True, text=True)
+        if p.returncode != 0:
+            return None, p.stderr.strip().splitlines()[-1:] or ["failed"], p.stdout
+        events = summary = None
+        with open(out) as f:
+            for line in f:
+                if line.startswith("events:"):
+                    events = line.split()[1:]
+                elif line.startswith("summary:") or line.startswith("totals:"):
+                    summary = [int(x) for x in line.split()[1:]]
+        v = dict(zip(events, summary))
+        return {"ir": v["Ir"], "d1": v.get("D1mr", 0) + v.get("D1mw", 0),
+                "ll": v.get("DLmr", 0) + v.get("DLmw", 0) + v.get("ILmr", 0)}, None, p.stdout
+
+
+def perf(name, seats, n):
+    p = subprocess.run(["perf", "stat", "-x,", "-e", "instructions:u", BIN, name, str(n), str(seats)],
+                       capture_output=True, text=True)
+    if p.returncode != 0:
+        return None, p.stderr.strip().splitlines()[-1:] or ["failed"], p.stdout
+    for line in p.stderr.splitlines():
+        f = line.split(",")
+        if len(f) > 2 and f[2].startswith("instructions"):
+            return {"ir": int(f[0])}, None, p.stdout
+    return None, ["no count"], p.stdout
+
+
+def spread(values):
+    vals = sorted(values)
+    mid = vals[len(vals) // 2]
+    return (vals[-1] - vals[0]) / mid if mid else 0.0
+
+
+def measure(bench, backend):
+    name, seats, per = bench["bench"], bench["seats"], bench["per"]
+    lo, hi = COUNTS.get(name, (100, 500))
+    row = dict(bench, backend=backend, n_small=lo, n_large=hi)
+    probe = run_bin([name, "1", str(seats)])
+    row["allocs"], row["bytes"] = parse_out(probe.stdout)
+    if probe.returncode != 0:
+        row["error"] = (probe.stderr.strip().splitlines() or ["failed"])[-1]
+        return row
+    reps = CALLGRIND_REPEATS if backend == "callgrind" else PERF_REPEATS
+    count = callgrind if backend == "callgrind" else perf
+    units, d1, ll = [], [], []
+    for _ in range(reps):
+        a, err, _ = count(name, seats, lo)
+        b, err2, out = count(name, seats, hi)
+        if a is None or b is None:
+            row["error"] = " ".join(err or err2)
+            return row
+        allocs, _ = parse_out(out)
+        row["allocs"] = max(row["allocs"] or 0, allocs or 0)
+        dn = (hi - lo) * per
+        units.append((b["ir"] - a["ir"]) / dn)
+        if "d1" in a:
+            d1.append((b["d1"] - a["d1"]) / dn)
+            ll.append((b["ll"] - a["ll"]) / dn)
+    row["instructions"] = round(sorted(units)[len(units) // 2], 1)
+    row["runs"] = [round(u, 3) for u in units]
+    row["spread"] = spread(units)
+    if d1:
+        row["d1_misses"] = round(d1[0], 2)
+        row["ll_misses"] = round(ll[0], 2)
+    return row
+
+
+
+
+def symbols(path):
+    p = subprocess.run(["callgrind_annotate", "--threshold=100", "--show-percs=no", path],
+                       capture_output=True, text=True)
+    if p.returncode != 0:
+        p = subprocess.run(["callgrind_annotate", "--threshold=100", path], capture_output=True, text=True)
+    out = {}
+    for line in p.stdout.splitlines():
+        m = re.match(r"^\s*([\d,]+)\s+(?:\([^)]*\)\s+)?(\S.*?)(?:\s+\[[^\]]*\])?\s*$", line)
+        if not m or ":" not in m.group(2):
+            continue
+        sym = m.group(2).split(":", 1)[1] if not m.group(2).startswith("<") else m.group(2)
+        out[sym] = out.get(sym, 0) + int(m.group(1).replace(",", ""))
+    return out
+
+
+def short(sym):
+    """A symbol without its hash and generic arguments; `<A as B>::f` keeps A's last segment."""
+    sym = re.sub(r"::h[0-9a-f]{16}$", "", sym)
+    out, depth, i = [], 0, 0
+    while i < len(sym):
+        c = sym[i]
+        if c == "<":
+            if depth == 0 and (i == 0 or not (sym[i - 1].isalnum() or sym[i - 1] == "_")):
+                j, d = i, 0
+                while j < len(sym):
+                    d += {"<": 1, ">": -1}.get(sym[j], 0)
+                    if d == 0:
+                        break
+                    j += 1
+                if i < 2 or sym[i - 1] != ":":
+                    inner = sym[i + 1:j].split(" as ")[0]
+                    out.append(short(inner).split("::")[-1])
+                elif out[-2:] == [":", ":"]:
+                    del out[-2:]
+                i = j + 1
+                continue
+            depth += 1
+        elif c == ">" and depth:
+            depth -= 1
+        elif depth == 0:
+            out.append(c)
+        i += 1
+    return "".join(out)[-90:]
+
+
+def top_symbols(name, seats):
+    """Top 10 symbols by self Ir per unit, differenced like the totals."""
+    lo, hi = COUNTS[name]
+    with tempfile.TemporaryDirectory() as tmp:
+        files = []
+        for n in (lo, hi):
+            f = os.path.join(tmp, f"{n}.out")
+            r, err, _ = callgrind(name, seats, n, keep=f)
+            if r is None:
+                return []
+            files.append(f)
+        a, b = symbols(files[0]), symbols(files[1])
+    diff = {s: (b.get(s, 0) - a.get(s, 0)) / (hi - lo) for s in b}
+    total = sum(v for v in diff.values() if v > 0) or 1
+    best = sorted(diff.items(), key=lambda kv: -kv[1])[:10]
+    return [[short(s), round(v, 1), round(100 * v / total, 1)] for s, v in best]
+
+
+def table(rows, base=None):
+    old = {(r["bench"], r["seats"]): r for r in (base or {}).get("results", [])}
+    head = f"{'bench':16} {'seats':>5} {'backend':9} {'instr/unit':>12} {'spread':>8} {'D1 miss':>8} {'LL miss':>8} {'allocs':>6}"
+    if base:
+        head += f" {'base':>12} {'change':>8}"
+    print(head)
+    for r in rows:
+        if r.get("instructions") is None:
+            note = r.get("error") or r.get("waiting") or "not run"
+            print(f"{r['bench']:16} {r['seats']:>5} {r.get('backend', ''):9} {'waiting':>12}  {note}")
+            continue
+        line = (f"{r['bench']:16} {r['seats']:>5} {r['backend']:9} {r['instructions']:>12,.1f} "
+                f"{100 * r['spread']:>7.3f}% {r.get('d1_misses', ''):>8} {r.get('ll_misses', ''):>8} {r['allocs']:>6}")
+        o = old.get((r["bench"], r["seats"]))
+        if base and o and o.get("instructions") is not None:
+            if o.get("backend") != r["backend"]:
+                line += f" {'-':>12} {'backend differs':>8}"
+            else:
+                pct = 100 * (r["instructions"] - o["instructions"]) / o["instructions"]
+                line += f" {o['instructions']:>12,.1f} {pct:>+7.2f}%"
+        elif base:
+            line += f" {'-':>12} {'new':>8}"
+        print(line)
+    for r in rows:
+        if r.get("instructions") is not None and r["spread"] > 0.001:
+            print(f"note: {r['bench']}@{r['seats']} spread {100 * r['spread']:.3f}% is above 0.1%")
+
+
+def listing():
+    p = run_bin(["--list"])
+    out = []
+    for line in p.stdout.splitlines():
+        name, seats, per, waiting, unit = line.split("\t")
+        out.append({"bench": name, "seats": int(seats), "per": int(per), "unit": unit,
+                    **({"waiting": waiting} if waiting else {})})
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--out", default=os.path.join(ROOT, ".spike", "bench", "bench.json"))
+    ap.add_argument("--only", default="")
+    ap.add_argument("--compare")
+    ap.add_argument("--backend", choices=["callgrind", "perf"])
+    ap.add_argument("--no-build", action="store_true")
+    ap.add_argument("--no-top", action="store_true")
+    ap.add_argument("--show")
+    ap.add_argument("--fallback", help="a perf-backend run whose spreads to embed (the baseline's fallback rows)")
+    a = ap.parse_args()
+    base = None
+    if a.compare:
+        with open(a.compare) as f:
+            base = json.load(f)
+    if a.show:
+        with open(a.show) as f:
+            table(json.load(f)["results"], base)
+        return 0
+    backend = pick_backend(a.backend)
+    if backend is None:
+        print("bench: skipped (no counter)")
+        return 0
+    if not a.no_build:
+        if not shutil.which("cargo"):
+            print("bench: skipped (no cargo)")
+            return 0
+        b = subprocess.run(["cargo", "build", "--release", "-q", "-p", "gx-bench"], cwd=ROOT)
+        if b.returncode != 0:
+            print("bench: skipped (build failed)")
+            return 0
+    benches = listing()
+    if a.only:
+        want = a.only.split(",")
+        benches = [b for b in benches if b["bench"] in want or f"{b['bench']}@{b['seats']}" in want]
+    rows = []
+    for b in benches:
+        if b.get("waiting"):
+            rows.append(dict(b, backend=backend, instructions=None))
+            continue
+        rows.append(measure(b, backend))
+        print(f"bench: {b['bench']}@{b['seats']} {rows[-1].get('instructions')}", file=sys.stderr)
+    top = {}
+    if backend == "callgrind" and not a.no_top:
+        for name, seats in TOP:
+            if any(r["bench"] == name and r["seats"] == seats for r in rows):
+                top[f"{name}@{seats}"] = top_symbols(name, seats)
+    sizes = {}
+    for line in run_bin(["--sizes"]).stdout.splitlines():
+        seats, store, derived, scratch = (int(x) for x in line.split("\t"))
+        sizes[str(seats)] = {"store": store, "derived": derived, "scratch": scratch}
+    doc = {"schema": SCHEMA, "commit": commit(), "backend": backend, "results": rows, "top": top, "sizes": sizes}
+    if a.fallback:
+        with open(a.fallback) as f:
+            fb = json.load(f)
+        doc["fallback"] = {"backend": fb["backend"], "repeats": PERF_REPEATS,
+                           "results": [{k: r.get(k) for k in ("bench", "seats", "instructions", "spread")}
+                                       for r in fb["results"]]}
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    with open(a.out, "w") as f:
+        json.dump(doc, f, indent=1)
+        f.write("\n")
+    table(rows, base)
+    if base and base.get("backend") != backend:
+        print(f"note: base backend {base.get('backend')} differs from {backend}: changes not compared")
+    print(f"bench: wrote {a.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

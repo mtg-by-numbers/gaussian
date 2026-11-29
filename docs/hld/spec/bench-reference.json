@@ -1,0 +1,128 @@
+{
+ "source": "gorge commit 28d54c578e2addac839f9cc5b159087290a9160e (dirac is its second engine, under dirac/); measured with driver copies of the engines' own bench loops, differenced like gaussian's, Callgrind Ir and perf stat instructions:u, four seats unless stated",
+ "rows": [
+  {
+   "id": "pass_decision",
+   "engine": "dirac",
+   "workload": "pass-only game, NoElide: every decision posed (one posed decision)",
+   "seats": 4,
+   "callgrind": 17823,
+   "perf": 17691,
+   "allocs": 0,
+   "decisions_per_turn": 32.9
+  },
+  {
+   "id": "pass_decision",
+   "engine": "gorge",
+   "workload": "pass-only Commander pod (one Submit)",
+   "seats": 4,
+   "callgrind": 149243,
+   "perf": 147951,
+   "allocs": 11.5,
+   "decisions_per_turn": 32.8
+  },
+  {
+   "id": "pass_elided",
+   "engine": "dirac",
+   "workload": "pass-only game, default elision (one posed decision, 2.9 per turn)",
+   "seats": 4,
+   "callgrind": 256862,
+   "perf": 256404,
+   "allocs": 0
+  },
+  {
+   "id": "gate_edh4",
+   "engine": "dirac",
+   "workload": "gate BenchmarkTransitionEDH4: random policy, rules only, no search (the source of 14's old 1,014,846, measured at an older commit)",
+   "seats": 4,
+   "callgrind": 613070,
+   "perf": 584002,
+   "allocs": 0
+  },
+  {
+   "id": "gate_fdn",
+   "engine": "dirac",
+   "workload": "gate BenchmarkTransitionFDN, two seats (14's old 67,848 is an older run of it)",
+   "seats": 2,
+   "callgrind": 64741,
+   "perf": 62719,
+   "allocs": 0
+  },
+  {
+   "id": "cast",
+   "engine": "dirac",
+   "workload": "restore + cast a targeted spell + resolve (real card text, 3 decisions)",
+   "seats": 4,
+   "callgrind": 284028,
+   "perf": 254340,
+   "allocs": 0
+  },
+  {
+   "id": "cast",
+   "engine": "gorge",
+   "workload": "restore + cast a targeted spell + resolve (real card text, 17 decisions, board-wide effect)",
+   "seats": 4,
+   "callgrind": 17765907,
+   "perf": 16234921,
+   "allocs": 2216
+  },
+  {
+   "id": "fork",
+   "engine": "dirac",
+   "workload": "State.CopyFrom mid-game: 37,432 B copied of a 42,576 B state",
+   "seats": 4,
+   "callgrind": 4590,
+   "perf": 1031,
+   "allocs": 0,
+   "bytes": 37432,
+   "state_bytes": 42576
+  },
+  {
+   "id": "fork",
+   "engine": "gorge",
+   "workload": "search fork: CloneInto a spare + Release mid-game (heap-linked state)",
+   "seats": 4,
+   "callgrind": 390470,
+   "perf": 309199,
+   "allocs": 36,
+   "bytes": 10776
+  },
+  {
+   "id": "clone",
+   "engine": "gorge",
+   "workload": "plain Engine.Clone mid-game: 758,768 B allocated",
+   "seats": 4,
+   "callgrind": 419700,
+   "perf": 332680,
+   "allocs": 83,
+   "bytes": 758768
+  },
+  {
+   "id": "search",
+   "engine": "dirac",
+   "workload": "fork + apply + step to the next posed decision, priority root (3 options)",
+   "seats": 4,
+   "callgrind": 804547,
+   "perf": 778456,
+   "allocs": 0
+  },
+  {
+   "id": "search",
+   "engine": "dirac",
+   "workload": "the same, attackers root (13 options)",
+   "seats": 4,
+   "callgrind": 132867,
+   "perf": 128391,
+   "allocs": 0
+  },
+  {
+   "id": "search",
+   "engine": "gorge",
+   "workload": "CloneInto + Submit(option) + Release (3 options)",
+   "seats": 4,
+   "callgrind": 1849108,
+   "perf": 1601688,
+   "allocs": 236
+  }
+ ]
+}
