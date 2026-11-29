@@ -3,7 +3,7 @@ name = "03-undo-rec"
 title = "UndoRec header: 8 bytes, prior bytes follow"
 size = 8
 fields = [
-  { name = "region", bytes = 1, type = "u8", kind = "identity", note = "store region written, coded in listing order: slot 0, seat 1, header 2, order 3, lki 4, pools 5, control 6, ce 7, pending 8, combat 9, history 10; or keep 11, whose len counts 16-byte keep records that rollback re-emits (CR 733.1)" },
+  { name = "region", bytes = 1, type = "u8", kind = "identity", note = "store region written, coded in listing order: slot 0, seat 1, header 2, order 3, lki 4, pools 5, control 6, ce 7, pending 8, combat 9, history 10; keep 11, whose len counts 16-byte keep records that rollback re-emits (CR 733.1); or full 12, followed by a Full journal mark" },
   { name = "len", bytes = 1, type = "u8", kind = "counters", note = "exact count of the prior bytes that follow; they are stored padded to 8" },
   { name = "target", bytes = 2, type = "u16", kind = "link", note = "record index in the region: slot, seat, ce record; L1 rewrites it to a CIx" },
   { name = "offset", bytes = 2, type = "u16", kind = "link", note = "byte offset of the first written field in that record" },

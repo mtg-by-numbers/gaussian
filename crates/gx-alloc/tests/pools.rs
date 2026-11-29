@@ -37,7 +37,9 @@ fn allocs_in(id: ScopeId, f: impl FnOnce()) -> u64 {
 fn store_slab_allocates_only_in_its_scope() {
     let _s = serial();
     let armed = check::arm();
-    let mut slab = StoreSlab::new(STORE, 141_254, 4);
+    // One fork (store + `derived`) at four seats: 141,392 B, from the byte ledger in
+    // docs/hld/01-store-identity-zones.md ("Data", fork row; D8, D17).
+    let mut slab = StoreSlab::new(STORE, 141_392, 4);
     assert_eq!(slab.block_bytes() % PAGE, 0);
     assert_eq!(slab.arena_bytes(), 0);
 

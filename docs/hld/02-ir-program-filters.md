@@ -136,23 +136,26 @@ An ability's `trig_kind` and `trig_qual` are its **bucket key**
 ([03](03-events-journal.md), D5). `trig_qual` is a u8 index into the program's
 qualifier-row table; row 0 is the empty qualifier every kind but `ZoneMove`
 uses. A `ZoneMove` row holds the set of 03's zone-move classes the trigger can
-hit (`Enter`, `Die`, `LeaveExile`, `LeaveHand`, `LeaveLibrary`, `Cease`,
+hit (`Enter`, `Die`, `LeaveExile`, `LeaveHand`, `LeaveLibrary`, `LeaveOther`, `Cease`,
 `ToGraveyard`, `ToExile`, `ToHand`, `ToLibrary`, `ToStack`, `ToCommand`,
 `Other`) as a u16, plus a cause mask and from- and to-zone masks tested after
 the bucket read. "Dies" compiles to `{Die}`; "leaves the battlefield" to
-`{Die, LeaveExile, LeaveHand, LeaveLibrary}`.
+`{Die, LeaveExile, LeaveHand, LeaveLibrary, LeaveOther}`.
 
 ![FilterRec, 24 bytes](img/02-filter.svg)
 
 ![Clause, 32 bytes](img/02-clause.svg)
 
-![Routine, 32 bytes](img/02-routine.svg)
+![Routine, 40 bytes](img/02-routine.svg)
+
+A routine's `events` is a u128 kind mask, as every kind mask is (D5, D24), so the
+record is 40 bytes and keeps 8-byte alignment.
 
 ![Op, 8 bytes](img/02-op.svg)
 
 A typical card (one face, two abilities, two filters of one clause, three
-routines of 12 ops) is about 600 B, so a 4-seat game of four 100-card
-Commander decks with about 350 distinct cards links to about 210 KB, plus the
+routines of 12 ops) is about 620 B, so a 4-seat game of four 100-card
+Commander decks with about 350 distinct cards links to about 220 KB, plus the
 name table (about 30,000 names, about 600 KB, shared by every game). The program
 does not depend on the seat count; only the store does.
 

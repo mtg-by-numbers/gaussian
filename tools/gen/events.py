@@ -13,7 +13,7 @@ the glossary by tools/spike/spec_check.py) and writes, for `gx-state::event`:
 - `EventGroup` and `EventKind` (`#[repr(u8)]`, the catalogue's ordinals, D5, D24);
 - `WRITES: [u64; 128]`, each kind's static write-set as a facet mask (0 at a free ordinal);
 - kind masks (`u128`): `USED`, `DEFERRED`, and const asserts for 03's invariants
-  (ZONE implies INCARNATION, at most 96 kinds below 96, every write a known facet).
+  (ZONE implies INCARNATION, at most 96 ordinary kinds, all below 96, every write a known facet).
 
 Deterministic (spec order, no timestamps), `no_std` (core only), meant for `include!`.
 """
@@ -55,10 +55,22 @@ def mask_expr(names, mod):
     return " | ".join(f"{mod}::{n}" for n in names) if names else "0"
 
 
+def check_kinds(kinds, row):
+    """03 and D24: at most `max_used` ordinary (not deferred) kinds, every one below
+    `reserved_from`; ordinals from `reserved_from` up are deferred kinds only."""
+    ordinary = [k for k in kinds if not k.get("deferred")]
+    if len(ordinary) > row["max_used"]:
+        raise SystemExit(f"events.py: {len(ordinary)} ordinary kinds, at most {row['max_used']} (D24)")
+    for k in ordinary:
+        if k["ordinal"] >= row["reserved_from"]:
+            raise SystemExit(f"events.py: ordinary kind {k['name']} at {k['ordinal']}, in the reserved range (D24)")
+
+
 def generate(spec_dir):
     ev, fa, cf = load(spec_dir)
     facets, fields, kinds = fa["facet"], cf["field"], sorted(ev["kind"], key=lambda k: k["ordinal"])
     sets = ev.get("sets", {})
+    check_kinds(kinds, ev["row"])
     if len(facets) > 64 or len(fields) > 16:
         raise SystemExit("events.py: more than 64 facets or 16 chars fields")
     fnames = [f["name"] for f in facets]
@@ -188,7 +200,8 @@ def generate(spec_dir):
           "        assert!(w == 0 || USED & (1u128 << i) != 0, \"a write-set at a free ordinal\");",
           "        if i >= EventKind::RESERVED_FROM as usize { assert!(USED & (1u128 << i) == DEFERRED & (1u128 << i)); }",
           "        i += 1;", "    }",
-          "    assert!((USED & ((1u128 << 96) - 1)).count_ones() <= 96);",
+          f"    assert!((USED & !DEFERRED).count_ones() <= {ev['row']['max_used']}, \"more than {ev['row']['max_used']} ordinary kinds (D24)\");",
+          f"    assert!((USED & !DEFERRED) >> {ev['row']['reserved_from']} == 0, \"an ordinary kind in the reserved range (D24)\");",
           "    assert!(EventKind::COUNT == USED.count_ones() as usize);",
           "    assert!(core::mem::size_of::<EventKind>() == 1);", "};", ""]
     return {OUT: "\n".join(o)}

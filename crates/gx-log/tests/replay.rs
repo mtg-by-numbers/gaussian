@@ -7,7 +7,7 @@ gx_alloc::install!();
 
 use gx_alloc::check;
 use gx_log::log::{SCOPE, chain};
-use gx_log::replay::{Record, ReplayError, decode_move, encode_move, replay, verify};
+use gx_log::replay::{Record, ReplayError, replay, verify};
 use gx_state::event::{Event, Purpose, SourceFlag};
 use gx_state::rng::{ChanceError, ChanceSource, Rng, Xoshiro256};
 use gx_state::store::{n4, n8};
@@ -75,7 +75,7 @@ fn record(live: &mut n4::Store, tweak: impl Fn(u32, Event) -> Event) -> Record<n
             Event::zone_move(
                 turn,
                 obj.to_u32(),
-                encode_move(to, Pos::Bottom),
+                zone::pack_dest(to, Pos::Bottom),
                 Cause::Play,
             ),
         );
@@ -87,7 +87,12 @@ fn record(live: &mut n4::Store, tweak: impl Fn(u32, Event) -> Event) -> Record<n
             .unwrap();
         log(
             &mut rec,
-            Event::zone_move(turn, obj.to_u32(), encode_move(gy, Pos::Top), Cause::Mill),
+            Event::zone_move(
+                turn,
+                obj.to_u32(),
+                zone::pack_dest(gy, Pos::Top),
+                Cause::Mill,
+            ),
         );
     }
     // Destroy one permanent, cease another.
@@ -108,7 +113,7 @@ fn record(live: &mut n4::Store, tweak: impl Fn(u32, Event) -> Event) -> Record<n
         Event::zone_move(
             9,
             oa.to_u32(),
-            encode_move(zone::graveyard(owner), Pos::FromTop(1)),
+            zone::pack_dest(zone::graveyard(owner), Pos::FromTop(1)),
             Cause::Destroy,
         ),
     );
@@ -120,7 +125,7 @@ fn record(live: &mut n4::Store, tweak: impl Fn(u32, Event) -> Event) -> Record<n
         Event::zone_move(
             9,
             ob.to_u32(),
-            encode_move(zone::NONE, Pos::Top),
+            zone::pack_dest(zone::NONE, Pos::Top),
             Cause::Cease,
         ),
     );
@@ -134,9 +139,9 @@ fn honest(_: u32, e: Event) -> Event {
 #[test]
 fn move_encoding_round_trips() {
     for pos in [Pos::Top, Pos::Bottom, Pos::FromTop(1), Pos::FromTop(300)] {
-        assert_eq!(decode_move(encode_move(17, pos)), (17, pos));
+        assert_eq!(zone::unpack_dest(zone::pack_dest(17, pos)), (17, pos));
     }
-    assert_eq!(encode_move(zone::NONE, Pos::Bottom), 0xFF_FFFF);
+    assert_eq!(zone::pack_dest(zone::NONE, Pos::Bottom), 0xFF_FFFF);
 }
 
 /// Record N events, replay them on a copy of the start: same hash, same store.
@@ -239,13 +244,13 @@ fn stale_reference_and_unsupported_kind() {
     rec.record(&Event::zone_move(
         0,
         obj.to_u32(),
-        encode_move(to, Pos::Top),
+        zone::pack_dest(to, Pos::Top),
         Cause::Effect,
     ));
     rec.record(&Event::zone_move(
         0,
         obj.to_u32(),
-        encode_move(to, Pos::Top),
+        zone::pack_dest(to, Pos::Top),
         Cause::Effect,
     ));
     assert_eq!(replay(&rec).err(), Some(ReplayError::BadRow { index: 1 }));

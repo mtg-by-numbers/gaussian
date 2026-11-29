@@ -41,6 +41,29 @@ class Layouts(unittest.TestCase):
             n += 1
         self.assertGreater(n, 0)
 
+    def test_offset_modules_only_where_asked_and_match_the_plan(self):
+        # `offsets = true` adds `pub mod <record>_at`; every other record's text is unchanged.
+        n = 0
+        for p, rec in records():
+            rel = "docs/hld/layouts/" + os.path.basename(p)
+            owner = layouts.OWNERS[layouts.prefix_of(p)][0]
+            _, body = layouts.record_rs(p, rel, owner, "x")
+            text = "\n".join(body)
+            has = re.search(r"pub mod (\w+)_at \{", text)
+            self.assertEqual(bool(has), bool(rec.get("offsets")), p)
+            if not rec.get("offsets"):
+                self.assertNotIn("_at {", text, p)
+                continue
+            n += 1
+            consts = dict((k, int(v)) for k, v in re.findall(r"pub const (\w+): usize = (\d+);", text))
+            self.assertEqual(consts.pop("SIZE"), rec["size"], p)
+            off = 0
+            for f in rec["fields"]:
+                c = layouts.ident(f["name"], [g["name"] for g in rec["fields"]]).upper()
+                self.assertEqual(consts[c], off // 8, f"{p}: {f['name']}")
+                off += f.get("bits", 8 * f.get("bytes", 0))
+        self.assertEqual(n, 3)  # slot, seat and counter cell (gx-state event::bytes)
+
     def test_every_spec_has_a_known_owner(self):
         for p in sorted(glob.glob(os.path.join(SPECS, "*.toml"))):
             self.assertIn(layouts.prefix_of(p), layouts.OWNERS)
@@ -85,10 +108,30 @@ class Events(unittest.TestCase):
         ords = [k["ordinal"] for k in self.ev["kind"]]
         self.assertEqual(len(ords), len(set(ords)))
         self.assertTrue(all(0 <= o < 128 for o in ords))
-        self.assertLessEqual(sum(1 for o in ords if o < 96), 96)
+        ordinary = [k["ordinal"] for k in self.ev["kind"] if not k.get("deferred")]
+        self.assertLessEqual(len(ordinary), self.ev["row"]["max_used"])
+        self.assertTrue(all(o < self.ev["row"]["reserved_from"] for o in ordinary))
         self.assertTrue(all(k.get("deferred") for k in self.ev["kind"] if k["ordinal"] >= 96))
         self.assertLessEqual(len(self.fa["facet"]), 64)
         self.assertLessEqual(len(self.cf["field"]), 16)
+
+    def test_ordinary_kind_limit_fails_when_broken(self):
+        # D24 and 03: at most 96 ordinary kinds, all below 96. The live spec passes;
+        # a 97th ordinary kind, or an ordinary kind at a reserved ordinal, fails.
+        row = self.ev["row"]
+        events.check_kinds(self.ev["kind"], row)
+        free = sorted(set(range(row["reserved_from"])) - {k["ordinal"] for k in self.ev["kind"]})
+        ordinary = [k for k in self.ev["kind"] if not k.get("deferred")]
+        extra = [dict(name=f"X{o}", ordinal=o) for o in free]
+        over = ordinary + extra + [dict(name="Y", ordinal=200 + i) for i in range(row["max_used"] + 1 - len(ordinary) - len(extra))]
+        self.assertGreater(len(over), row["max_used"])
+        with self.assertRaises(SystemExit):
+            events.check_kinds(over, row)
+        with self.assertRaises(SystemExit):
+            events.check_kinds(ordinary + [dict(name="Z", ordinal=row["reserved_from"])], row)
+        text = events.generate(SPEC)[events.OUT]
+        self.assertIn("assert!((USED & !DEFERRED).count_ones() <= 96", text)
+        self.assertIn("assert!((USED & !DEFERRED) >> 96 == 0", text)
 
     def test_payload_widths_match_the_event_row(self):
         row = layouts.load_toml(os.path.join(SPECS, "03-event.toml"))["record"]

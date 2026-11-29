@@ -116,13 +116,13 @@ fixed pending area.
 | 702.135a | Afterlife: dies, N flying Spirit tokens | `gx-view::trig_index` entry on `ZoneMove` battlefield to graveyard, LKI | `index` | follows |
 | 702.135b | Afterlife: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows |
 | 702.144 | Demonstrate: group title | `gx-compile::keyword` trigger template | `compile` | follows |
-| 702.144a | Demonstrate: on cast, optionally copy, then an opponent copies | `gx-view::trig_index` entry on `Cast` of self; `COPY_SPELL` op ([11](../hld/11-copy-faces.md)) | `index` | follows |
+| 702.144a | Demonstrate: on cast, optionally copy, then an opponent copies | `gx-view::trig_index` entry on `Cast` of self; `COPY_STACK_OBJECT` op ([11](../hld/11-copy-faces.md)) | `index` | follows |
 | 702.149 | Training: group title | `gx-compile::keyword` trigger template | `compile` | follows |
 | 702.149a | Training: attacks with a greater-power attacker; one counter | `gx-view::trig_index` entry on `DeclareAttacker` with an attacker-set filter | `index` | follows |
 | 702.149b | Training: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows |
 | 702.149c | Training: "trains" means its training put counters | `gx-state::event` `Act` (trained) | `event` | follows |
 | 702.163 | For Mirrodin!: group title | `gx-compile::keyword` trigger template | `compile` | follows |
-| 702.163a | For Mirrodin!: 2/2 Rebel token, attach this Equipment | `gx-view::trig_index` entry on self entering; `CREATE_TOKEN`, `ATTACH` | `index` | follows |
+| 702.163a | For Mirrodin!: 2/2 Rebel token, attach this Equipment | `gx-view::trig_index` entry on self entering; `CREATE_TOKEN`, `ATTACH_TO` | `index` | follows |
 | 702.165 | Backup: group title | `gx-compile::keyword` trigger template | `compile` | follows |
 | 702.165a | Backup: N counters on target; another creature gains the printed non-backup abilities | `gx-view::trig_index` entry on self entering; `gx-view::ce` layer 6 grant until end of turn | `index` | follows |
 | 702.165b-702.165c | Backup: printed order kept in copies; only printed abilities are granted | `gx-compile::keyword` ability list from the card definition, not `chars` | `compile` | follows |
@@ -130,7 +130,7 @@ fixed pending area.
 | 702.181 | Mobilize: group title | `gx-compile::keyword` trigger template | `compile` | follows |
 | 702.181a | Mobilize: N Warriors tapped and attacking, sacrificed at the next end step | `gx-view::trig_index` entry on `DeclareAttacker`; delayed trigger | `index` | follows |
 | 702.182 | Job select: group title | `gx-compile::keyword` trigger template | `compile` | follows |
-| 702.182a | Job select: 1/1 Hero token, attach this Equipment | `gx-view::trig_index` entry on self entering; `CREATE_TOKEN`, `ATTACH` | `index` | follows |
+| 702.182a | Job select: 1/1 Hero token, attach this Equipment | `gx-view::trig_index` entry on self entering; `CREATE_TOKEN`, `ATTACH_TO` | `index` | follows |
 | 702.189 | Firebending: group title | `gx-compile::keyword` trigger template | `compile` | follows |
 | 702.189a | Firebending: add N {R} that stays until end of combat | `gx-view::trig_index` entry on `DeclareAttacker`; `gx-core::mana` pool rider until end of combat | `index` | follows |
 | 702.189b | Firebending: "firebends" triggers on its resolution | `gx-state::event` `Act` (firebent) | `event` | follows |

@@ -77,7 +77,7 @@ allocation.
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
 | 702.99 | Cipher: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.99a | Cipher: the encode spell ability and the encoded creature's cast-a-copy trigger | `gx-compile::routine` tail op `ENCODE`; trigger template in `gx-core::trigger` | `compile` | follows |
+| 702.99a | Cipher: the encode spell ability and the encoded creature's cast-a-copy trigger | `gx-compile::routine` tail ops `EXILE` then `LINK`; trigger template in `gx-core::trigger` | `compile` | follows |
 | 702.99b-702.99c | Cipher: encoded; stays encoded while card exiled and creature on the battlefield | linked-ability record (`LinkSet`) owner = card, value = creature ObjRef; stale incarnation ends it | `table` | follows |
 | 702.127 | Aftermath: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.127a | Aftermath: cast that half only from the graveyard, the other not; exile on leaving the stack | `gx-view::cast_cand` zone permission per face; `gx-core::replace` stack-exit replacement (exile) | `check` | follows |

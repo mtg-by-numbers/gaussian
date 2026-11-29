@@ -70,7 +70,7 @@ creatures, refreshed when `TAPPED` or `CHARS_PT` is dirty. No allocation.
 | 702.142a | Boast: activate only if it attacked this turn and only once each turn | `gx-core::legal` restriction on `HISTORY` attacked and `ACT_LOG` | `check` | follows |
 | 702.142b | Boast: "boasts" means activating a boast ability | `gx-state::event` `PushAbility` with the boast tag | `event` | follows |
 | 702.151 | Reconfigure: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.151a | Reconfigure: attach or unattach, sorcery timing | `gx-core::control::activate` activated ability pair; `ATTACH` op | `frame` | follows |
+| 702.151a | Reconfigure: attach or unattach, sorcery timing | `gx-core::control::activate` activated ability pair; `ATTACH_TO` op | `frame` | follows |
 | 702.151b | Reconfigure: not a creature while attached | `gx-view::ce` layer 4 entry gated on `ATTACH` | `view` | follows |
 | 702.167 | Craft: group title | `gx-compile::keyword` keyword row | `compile` | partial |
 | 702.167a | Craft with materials: exile it and the materials, return it transformed | `gx-core::control::activate` activated ability with exile legs; `SetFace` (transform) on return | `frame` | partial |

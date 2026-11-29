@@ -326,7 +326,8 @@ count 24); a fourth kind, and every keyword counter, goes to the counter spill p
 
 Zones are numbered seat-major: seat `s`'s library, hand and graveyard are
 3s, 3s+1 and 3s+2 (3N numbers), then battlefield, stack, exile and command are
-3N to 3N+3. Zone `NONE` is `0xFF`: a free slot, or one that ceased to exist.
+3N to 3N+3. Zone `NONE` is `0xFF`, a sentinel that means "in no zone", not a
+numbered zone: a free slot, or one being created or ceasing to exist.
 After them the reserved numbers of
 [reserved capacity](#reserved-capacity) follow, sparse as
 [15](15-everything-in.md) assigns them. Zone headers are dense: a const table
@@ -341,9 +342,19 @@ first order entry and its length.
 
 ![Zone header, 4 bytes](img/01-zone-header.svg)
 
-The `status` bits are tapped, flipped, face-down, phased out (CR 110.5), token,
-copy, summoning sick, transformed, attacking, blocking, revealed on top
-(CR 401.5) and face-down in a pile (CR 406.4).
+The `status` bits are numbered in listing order from bit 0: tapped, flipped,
+face-down, phased out (CR 110.5), token, copy, summoning sick, transformed,
+attacking, blocking, revealed on top (CR 401.5), face-down in a pile
+(CR 406.4) and, bit 12, the `DEATHTOUCHED` flag (CR 704.5h). Bits 13 to 15 are free.
+
+**Ids.** Seat counters, seat designations and tallies are numbered as below;
+`gx-state::event` holds them as the `counter`, `designation` and `tally` modules.
+
+| Field | Ids |
+|---|---|
+| seat counter (`AddCounters`, `RemoveCounters` with `seat` set; `SEAT_COUNTERS`) | poison 1 (CR 122.1f), rad 2 (CR 122.1i), energy 3 (CR 122.1g); 0 is an empty cell |
+| seat designation (`Designate`, `Undesignate`; `DESIGNATION`) | `designations` bits: monarch 0 (CR 725), initiative 1 (CR 726), city's blessing 2 (CR 702.131), 3 to 7 free; speed 8 writes the `speed` byte (CR 702.179) |
+| tally (`history`, 64 per seat) | life gained 0, life lost 1 (`LIFE_TALLY`); cards drawn 2 (`DRAW_TALLY`); spells cast 3, commander casts 4 (`CAST_TALLY`, CR 903.8); 5 to 47 `TALLY`, the only ids the `Tally` kind writes; 48 to 63 `HISTORY` |
 
 ### Algorithms
 
@@ -372,7 +383,7 @@ reset transient fields (D20) to 110.5b defaults: status, damage, attached, count
 slots[s].zone = to; timestamp = next_timestamp()
 known = public(to) ? ALL : (to is hand ? owner bit : 0)      ; 400.2, 402.3
 lki[k].new_ref = (s, incarnation)
-derived.dirty[s] |= ALL_FACETS; derived.generation[ZONE] += 1   ; derived, not store
+for f in WRITES[ZoneMove]: derived.dirty[s] |= f; derived.generation[f] += 1   ; derived, not store
 ```
 
 **Carry table** (the CR 400.7 exceptions; everything else is reset):
@@ -391,8 +402,10 @@ to the running effect's source, return `new_ref` if it still resolves. One scan 
 the live LKI records (at most 128, usually under 8).
 
 **Shuffle** `{seat, new order}`: the k-1 draws are `Chance` events ([03](03-events-journal.md)); the resulting permutation is applied by swapping
-the whole physical slice `(card, face, owner, cmdr, origin)` as one unit ([D20](00-decisions.md)) between slots as well as order entries, then `known` of each slot
-becomes the empty mask (no seat knows a library card's position after a shuffle).
+the whole physical slice `(card, face, owner, cmdr, origin)` as one unit ([D20](00-decisions.md)) between the library's slots.
+The order entries stay as they are, so the identities are permuted once, not twice.
+Every library slot's incarnation is bumped, and its `known` becomes the empty mask
+(no seat knows a library card's position after a shuffle).
 Cost: 5 swaps and one `rng` draw per card, about 1,000 instructions for 60 cards.
 
 **Determinise** (`gx-search::determinise`, for seat d): collect slots in hidden
@@ -424,7 +437,8 @@ stateDiagram-v2
   Live --> Free: game end or the owner leaves (800.4a)
 ```
 
-A ZoneMove dirties every facet of one slot, so `chars`, its signature and every
+A ZoneMove dirties `WRITES[ZoneMove]` of one slot ([03](03-events-journal.md)'s
+write-set, which holds the reset fields), so `chars`, its signature and every
 index entry that reads that slot refresh; other slots' entries refresh only if
 their read-set includes `ZONE` counts (for example "for each card in your graveyard").
 
@@ -436,7 +450,7 @@ their read-set includes `ZONE` counts (for example "for each card in your gravey
 | ZoneMove | about 300 instructions, 2 `memmove` of at most 2 KB, 1 LKI write of 64 B | none |
 | Shuffle of 60 cards | about 1,000 instructions | none |
 | fork | `memcpy` of store 63,552 B and derived 77,840 B (four seats) | one game slab block from `gx-alloc` pool `store_slab` (sign-off `search.fork`) |
-| `UndoRec` | 8 B header + old bytes of each store field written (about 24 B per ZoneMove plus the moved order ranges); rollback then sets the restored facets dirty in `derived` | none: the mark buffer is a store region ([D6](00-decisions.md)); overflow is a capacity stall |
+| `UndoRec` | 8 B header + old bytes of each store field written (a ZoneMove's slot bytes plus one 8-byte segment edit, remove at one zone index and insert at another, which rollback inverts; about 130 B in all); rollback then sets the restored facets dirty in `derived` | none: the mark buffer is a store region ([D6](00-decisions.md)); overflow is a capacity stall |
 
 ### Invariants and verify
 

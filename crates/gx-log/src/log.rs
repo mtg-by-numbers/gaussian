@@ -174,15 +174,15 @@ impl FullRing {
     }
 }
 
-// enable when gx_state::journal::FullLog lands
-// impl gx_state::journal::FullLog for FullRing {
-//     fn append(&mut self, ev: &Event) {
-//         FullRing::append(self, ev)
-//     }
-//     fn mark(&self) -> FullMark {
-//         FullRing::mark(self)
-//     }
-//     fn restore(&mut self, mark: FullMark) {
-//         FullRing::restore(self, mark)
-//     }
-// }
+/// `emit` under the `Full` journal mode appends through this (03 "Undo marks").
+impl gx_state::journal::FullLog for FullRing {
+    fn append(&mut self, ev: &Event) {
+        FullRing::append(self, ev)
+    }
+    fn mark(&self) -> FullMark {
+        FullRing::mark(self)
+    }
+    fn restore(&mut self, mark: FullMark) {
+        FullRing::restore(self, mark)
+    }
+}

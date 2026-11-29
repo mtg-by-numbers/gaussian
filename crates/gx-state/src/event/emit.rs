@@ -743,7 +743,7 @@ impl<'a> Regions<'a> {
             if now == 0 { 0 } else { id as u32 | now << 8 }
         };
         if let Some(i) = hit_inline {
-            self.save_slot(si, slot_at::COUNTERS + 4 * i, 4, ev.batch)?;
+            self.save_slot(si, slot_at::COUNTERS_0 + 4 * i, 4, ev.batch)?;
             let v = bump(inline[i]);
             let s = &mut self.slots[si];
             match i {
@@ -783,7 +783,7 @@ impl<'a> Regions<'a> {
         }
         let v = id as u32 | n.min(0xFF_FFFF) << 8;
         if let Some(i) = inline.iter().position(|&c| c == 0) {
-            self.save_slot(si, slot_at::COUNTERS + 4 * i, 4, ev.batch)?;
+            self.save_slot(si, slot_at::COUNTERS_0 + 4 * i, 4, ev.batch)?;
             let s = &mut self.slots[si];
             match i {
                 0 => s.counters_0 = v,
