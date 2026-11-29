@@ -65,7 +65,9 @@ pub use control::{
     CONTROL_KINDS, DECISION_PENDING, NO_BODY, emit_control, frame, frame_bytes, frame_set,
     set_decision,
 };
-pub use derived::{ANY_READ, DerivedRegions, FRESH_WORD, STALES, VIEW_READS, VIEWS, stale_of};
+pub use derived::{
+    ANY_READ, CE_RECORDS, DerivedRegions, FRESH_WORD, STALES, VIEW_READS, VIEWS, stale_of,
+};
 pub use marks::{
     Guard, close_mark, commit_guard, guard, keep, mark_state, open_mark, rollback, undo_guard,
 };
@@ -632,6 +634,9 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
 
 // ---------------------------------------------------------------- emit
 
+/// The kinds whose fold writes a `ce` record or locked set (06).
+const RECORD_WRITERS: u128 = K::CeAdd.mask() | K::CeEnd.mask();
+
 /// The kinds whose `CONTROL` write is the set sweep's alone.
 const SWEEP_FREE_CONTROL: u128 = K::ZoneMove.mask()
     | K::Draw.mask()
@@ -677,6 +682,12 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     // `CONTROL` is no view's input, so the kind's `STALES` row is exact for
     // the stripped write-set too (derived.rs asserts it).
     dr.bump_stale(w, STALES.get(kind as usize).copied().unwrap_or(u32::MAX));
+    // The record folds are the only forward writers of the `ce` records and
+    // locked sets, a zone move's locked-set clear aside (gx-view's `ce`
+    // reads that from the slot's dirty bits).
+    if RECORD_WRITERS & kind.mask() != 0 {
+        dr.bump_ce_records();
+    }
     if let Some(s) = t.slot {
         dr.set_dirty_slot(s as usize, w);
     }

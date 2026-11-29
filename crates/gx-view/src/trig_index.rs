@@ -21,7 +21,9 @@
 //! observe time (gx-core `trigger`). A full index is
 //! [`DeriveError::Capacity`], never a dropped entry (08 "Cost and allocation").
 
-use crate::derive::{self, Buffer, DeriveError, Program, Pull, Refresh, Source, ViewId, Work};
+use crate::derive::{
+    self, Buffer, DeriveError, Facts, Program, Pull, Refresh, Source, ViewId, Work,
+};
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::event::{EventKind, bucket};
 use gx_state::store::ObjRef;
@@ -551,12 +553,53 @@ pub const fn zq_of_row(row: u8) -> u16 {
     }
 }
 
+/// Whether slot `si` is a source a rebuild would list: on the battlefield,
+/// not phased out or face down, not stripped of its abilities (layer 6),
+/// with at least one triggered ability.
+fn lists(facts: &Facts<'_>, chars: &[u8], si: usize) -> bool {
+    let hidden = status::PHASED_OUT | status::FACE_DOWN;
+    facts.slots.get(si).is_some_and(|slot| {
+        slot.zone == zone::battlefield(facts.n)
+            && slot.status & hidden == 0
+            && crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
+            && !stub::defs(slot.card).is_empty()
+    })
+}
+
+/// Whether a rebuild would write the bytes the index holds (08 "Data",
+/// quiet refresh): built before, no delayed record and no `chars` entry
+/// moved since ([`derive::TRIG_SEEN`]), and no slot with a dirty input was
+/// a source at the last build (its per-object head is set) or is one now.
+fn quiet(r: &Refresh<'_, '_, '_>, lay: Layout) -> bool {
+    let dr = &r.parts.dr;
+    if r.full || dr.view_generation(derive::TRIG_SEEN) != derive::seen_sum(dr, facet::DELAYED, true)
+    {
+        return false;
+    }
+    let (buf, ch, f) = (&*r.parts.trig_index, &*r.parts.chars, r.facts);
+    !derive::any_dirty(dr, SLOT_INPUTS, |si| {
+        u16_at(buf, lay.by_object() + 2 * si) != NIL || lists(f, ch, si)
+    })
+}
+
 /// derive's refresh: a full rebuild over the battlefield slots and the used
-/// delayed records. Returns the slots re-tested.
+/// delayed records, or none when [`quiet`]. Returns the slots re-tested.
 pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
+    let s = r.facts.slots.len();
+    let lay = Layout::of(r.parts.trig_index.len(), s).ok_or(DeriveError::Mismatch)?;
+    if quiet(r, lay) {
+        r.parts.dr.take_slots(r.take_slot);
+        return Ok(0);
+    }
+    let seen = derive::seen_sum(&r.parts.dr, facet::DELAYED, true);
+    let n = rebuild(r, lay)?;
+    derive::set_view_generation(&mut r.parts.dr, derive::TRIG_SEEN, seen);
+    Ok(n)
+}
+
+fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError> {
     let facts = r.facts;
     let s = facts.slots.len();
-    let lay = Layout::of(r.parts.trig_index.len(), s).ok_or(DeriveError::Mismatch)?;
     r.parts.trig_index.fill(0);
     // Every per-object head and entry link starts at NIL (0xFFFF: both bytes
     // 0xFF), filled a range at a time.

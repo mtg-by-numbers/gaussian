@@ -599,6 +599,22 @@ write that zeroes masks (a test) leaves extra summary bits, which cost a test
 and change no result; nothing may set a mask bit except through the marking
 function. A zeroed `derived` has both zero.
 
+**The record-write count and the seen words.** View-generation word 10 counts
+writes to the `ce` records and locked sets: `emit` adds one for each `CeAdd`
+and `CeEnd` it folds, and rollback one for each record, free-mask, locked-set
+or locked-free word it restores; like every generation it only goes up (D11).
+Words 11 to 13 are the **seen words** of the quiet refreshes of `ce`,
+`trig_index` and `repl_index` ([06](06-layers.md#incremental-behaviour),
+[07](07-replacement.md#incremental-behaviour),
+[08](08-triggers.md#incremental-behaviour)): what the view's store-wide inputs
+summed to at its last build. A stale view whose seen word equals that sum now,
+and none of whose sources is in the dirty summary with a dirty input, keeps
+its bytes. The dirty bits a stale view reads stay set until it refreshes,
+because no other view may take them while it is stale, so the summary holds
+every slot that changed since its last build. Word 14 is free. No store byte
+is added; a zeroed `derived` restarts the count and seen words at 0 with the
+view generations, so every view rebuilds.
+
 Generations only go up within a game (D11), even on rollback: a view entry
 that cached generation 41 must see 42 after a rollback, not 41 again. Each
 view entry keeps the generations it was built from; a refresh compares them

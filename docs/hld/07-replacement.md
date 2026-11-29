@@ -341,7 +341,12 @@ stateDiagram-v2
 ```
 
 An entry's presence depends only on the source's zone, abilities and phasing
-(CR 614.4), or on a shield row. A pull refreshes the entries of a slot whose
+(CR 614.4), or on a shield row. **Quiet refresh:** a stale index keeps its
+bytes when the sum of `SHIELDS`' generation and the `chars` output generation
+equals view word 13 (that sum at its last build) and no slot the dirty summary
+names with a dirty input was a source at the last build or is one now; `CE`
+stays in the stamp but not in the sum, since every zone move writes it and no
+entry reads a record. A pull refreshes the entries of a slot whose
 dirty bits meet `{ZONE, CHARS_ABILITIES, PHASING}`, or whose `COUNTERS`
 changed when the slot has a counter-sourced entry; a `SHIELDS` write refreshes
 the shield entries. Filters are not part of presence: they run at probe time,

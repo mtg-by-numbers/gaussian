@@ -252,8 +252,16 @@ and one mask, not S masks. `chars` walks those slots (plus the reach of any
 effect whose source changed, 06) and records each slot whose entry actually
 changed in the `chars` moves; `sba_cand` re-tests only the slots the summary
 or the moves name and rebuilds legend groups only when one of them is
-legendary or a group exists ([09](09-sba.md#incremental-behaviour)). The
-indexes still rebuild over every slot (P1, P13: left).
+legendary or a group exists ([09](09-sba.md#incremental-behaviour)).
+
+**Nothing to derive, nothing paid.** `ce`, `trig_index` and `repl_index`
+refresh quietly ([03](03-events-journal.md#incremental-behaviour)): when no
+record, delayed trigger or shield moved and no slot in the dirty summary is or
+was one of their sources, they keep their bytes and re-seal, with no scan of S
+and no memset. They still rebuild over every slot when a source moves (P1 and
+P13 for that case: left). At four seats this took `search_mark` from 39,022 to
+23,930 Ir and `transition` from 15,869 to 13,402 (the bench page has the
+current numbers).
 
 The bench budgets below follow this rule:
 

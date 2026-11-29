@@ -23,12 +23,14 @@
 //! index is [`DeriveError::Capacity`], never a dropped entry (07 "Failure
 //! modes").
 
-use crate::derive::{self, Buffer, DeriveError, Program, Pull, Refresh, Source, ViewId, Work};
+use crate::derive::{self, Buffer, DeriveError, Program, Pull, Source, ViewId, Work};
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::event::{EventKind, bucket};
-use gx_state::store::ObjRef;
 use gx_state::store::d07_replacement::ReplEntry;
-use gx_state::zone::{self, ZoneClass, status};
+use gx_state::zone::ZoneClass;
+
+mod build;
+pub(crate) use build::refresh;
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::ReplIndex;
@@ -731,66 +733,4 @@ fn shield_def() -> ReplDef {
         affected: filter::SELF,
         source: filter::ANY,
     }
-}
-
-/// derive's refresh: a full rebuild over the slots and the shield rows.
-/// Returns the slots re-tested; a region of the wrong length is
-/// [`DeriveError::Mismatch`] (F4).
-pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
-    let facts = r.facts;
-    let s = facts.slots.len();
-    let lay = Layout::of(r.parts.repl_index.len(), s).ok_or(DeriveError::Mismatch)?;
-    r.parts.repl_index.fill(0);
-    // Every per-object head and entry link starts at NIL (0xFFFF: both bytes
-    // 0xFF), filled a range at a time.
-    const _: () = assert!(NIL == 0xFFFF);
-    for (at, n) in [(lay.by_object(), s), (lay.next(), lay.e)] {
-        if let Some(x) = r.parts.repl_index.get_mut(at..at + 2 * n) {
-            x.fill(0xFF);
-        }
-    }
-    let bf = zone::battlefield(facts.n);
-    let mut b = Build {
-        buf: r.parts.repl_index,
-        lay,
-        n: 0,
-        kinds: 0,
-        zq: 0,
-    };
-    let hidden = status::PHASED_OUT | status::FACE_DOWN;
-    let ch = &*r.parts.chars;
-    for (si, slot) in facts.slots.iter().enumerate() {
-        // An object that lost all its abilities in layer 6 offers no
-        // replacement (CR 613.1f, 614.4; REVIEW-main F8).
-        let lost = || crate::chars::flags_at(ch, si) & crate::chars::ch_flag::LOST_ALL != 0;
-        if slot.zone == bf && slot.status & hidden == 0 && !lost() {
-            let src = ObjRef {
-                slot: si as u16,
-                incarnation: slot.incarnation,
-            }
-            .to_u32();
-            for def in stub::defs(slot.card) {
-                b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
-            }
-        }
-    }
-    for (row, sh) in facts.shields.iter().enumerate() {
-        let free = facts
-            .shields_free
-            .get(row / 32)
-            .is_none_or(|w| w & (1 << (row % 32)) != 0);
-        if !free && sh.remaining != 0 {
-            b.add(&entry_of(&shield_def(), sh.recipient, row as u16), 0, None)?;
-        }
-    }
-    let (kinds, zq) = (b.kinds, b.zq);
-    if let Some(x) = r.parts.repl_index.get_mut(lay.kinds()..lay.kinds() + 16) {
-        x.copy_from_slice(&kinds.to_le_bytes());
-    }
-    put_u16(r.parts.repl_index, lay.zq(), zq);
-    r.parts.dr.take_slots(r.take_slot);
-    for seat in 0..facts.n {
-        r.parts.dr.take_seat(seat, r.take_seat);
-    }
-    Ok(s as u32)
 }

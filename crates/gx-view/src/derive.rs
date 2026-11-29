@@ -20,18 +20,9 @@
 //! Because the generation holds the stamp, no second slot is spent on it:
 //! of `derived`'s 16 view generations (D11), 8 are views, one is the `chars`
 //! epoch ([`CHARS_EPOCH`], 06 "Data"), one the `chars` output generation
-//! ([`CHARS_OUT`]), one the fresh mask, and 5 are free (F8).
-//!
-//! **Dirty bits** are shared by every view. A refresh takes (clears) a facet's
-//! slot (or seat) dirty bits only when every other built, already-built view
-//! that reads that facet on slots (or seats) is fresh too, so no reader
-//! misses a write (F9). A bit left set is re-tested by its readers at their
-//! next refresh, which is harmless.
-//!
-//! **Inputs** (F6): every view's pull takes the store ([`Source`]), `derived`
-//! ([`Buffer`]), the program ([`Program`]) and the caller's `Scratch`
-//! ([`Work`], D2). Reads go through [`Buffer::view`], a shared borrow (F7).
-//! Views not built yet report [`DeriveError::NotBuilt`]. Nothing here allocates.
+//! ([`CHARS_OUT`]), one gx-state's record-write count ([`CE_RECORDS`]),
+//! three the seen words of the quiet refreshes ([`CE_SEEN`], [`TRIG_SEEN`],
+//! [`REPL_SEEN`]), one the fresh mask, and 1 is free (F8).
 
 pub use crate::ce::part::{NoProgram, Program};
 use gx_state::event::facet::FacetSet;
@@ -216,6 +207,9 @@ const _: () = {
     // generations (D11) without overlapping.
     assert!(CHARS_EPOCH < FRESH_WORD && FRESH_WORD < VIEWS);
     assert!(CHARS_OUT < FRESH_WORD && CHARS_OUT != CHARS_EPOCH);
+    assert!(CE_RECORDS == CHARS_OUT + 1 && CE_SEEN == CE_RECORDS + 1);
+    assert!(TRIG_SEEN == CE_SEEN + 1 && REPL_SEEN == TRIG_SEEN + 1);
+    assert!(REPL_SEEN < FRESH_WORD);
     // gx-state's table of what each view reads (the fresh mask's source,
     // 03 "Incremental behaviour") is exactly these specs' inputs.
     let (mut reads, mut specs): (&[FacetSet], &[Spec]) = (&VIEW_READS, &SPECS);
@@ -484,6 +478,9 @@ impl<'a> PullCx<'a> {
 }
 
 mod layouts;
+mod quiet;
+pub use quiet::{CE_RECORDS, CE_SEEN, REPL_SEEN, TRIG_SEEN};
+pub(crate) use quiet::{any_dirty, seen_sum};
 
 // ---------------------------------------------------------------- stamps
 
@@ -517,7 +514,7 @@ pub const fn sealed(s: u32) -> u32 {
     }
 }
 
-fn set_view_generation(dr: &mut DerivedRegions<'_>, v: usize, g: u32) {
+pub(crate) fn set_view_generation(dr: &mut DerivedRegions<'_>, v: usize, g: u32) {
     let at = 4 * (64 + v);
     if v < VIEWS
         && let Some(b) = dr.generations.get_mut(at..at + 4)

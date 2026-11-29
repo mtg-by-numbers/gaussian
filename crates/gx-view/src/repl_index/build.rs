@@ -1,0 +1,119 @@
+//! `repl_index`'s refresh (07 "Incremental behaviour"): the quiet test,
+//! then a rebuild over the slots and the shield rows when it fails.
+
+use super::{Build, Layout, NIL, SLOT_INPUTS, entry_of, put_u16, shield_def, stub, u16_at};
+use crate::derive::{self, DeriveError, Facts, Refresh};
+use gx_state::event::facet::{self, FacetSet};
+use gx_state::store::ObjRef;
+use gx_state::zone::{self, status};
+
+/// derive's refresh: a full rebuild over the slots and the shield rows.
+/// Returns the slots re-tested; a region of the wrong length is
+/// [`DeriveError::Mismatch`] (F4).
+pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
+    let s = r.facts.slots.len();
+    let lay = Layout::of(r.parts.repl_index.len(), s).ok_or(DeriveError::Mismatch)?;
+    if quiet(r, lay) {
+        r.parts.dr.take_slots(r.take_slot);
+        for seat in 0..r.facts.n {
+            r.parts.dr.take_seat(seat, r.take_seat);
+        }
+        return Ok(0);
+    }
+    let seen = derive::seen_sum(&r.parts.dr, SEEN_FACETS, true);
+    let n = rebuild(r, lay)?;
+    derive::set_view_generation(&mut r.parts.dr, derive::REPL_SEEN, seen);
+    Ok(n)
+}
+
+fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError> {
+    let facts = r.facts;
+    let s = facts.slots.len();
+    r.parts.repl_index.fill(0);
+    // Every per-object head and entry link starts at NIL (0xFFFF: both bytes
+    // 0xFF), filled a range at a time.
+    const _: () = assert!(NIL == 0xFFFF);
+    for (at, n) in [(lay.by_object(), s), (lay.next(), lay.e)] {
+        if let Some(x) = r.parts.repl_index.get_mut(at..at + 2 * n) {
+            x.fill(0xFF);
+        }
+    }
+    let bf = zone::battlefield(facts.n);
+    let mut b = Build {
+        buf: r.parts.repl_index,
+        lay,
+        n: 0,
+        kinds: 0,
+        zq: 0,
+    };
+    let hidden = status::PHASED_OUT | status::FACE_DOWN;
+    let ch = &*r.parts.chars;
+    for (si, slot) in facts.slots.iter().enumerate() {
+        // An object that lost all its abilities in layer 6 offers no
+        // replacement (CR 613.1f, 614.4; REVIEW-main F8).
+        let lost = || crate::chars::flags_at(ch, si) & crate::chars::ch_flag::LOST_ALL != 0;
+        if slot.zone == bf && slot.status & hidden == 0 && !lost() {
+            let src = ObjRef {
+                slot: si as u16,
+                incarnation: slot.incarnation,
+            }
+            .to_u32();
+            for def in stub::defs(slot.card) {
+                b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
+            }
+        }
+    }
+    for (row, sh) in facts.shields.iter().enumerate() {
+        let free = facts
+            .shields_free
+            .get(row / 32)
+            .is_none_or(|w| w & (1 << (row % 32)) != 0);
+        if !free && sh.remaining != 0 {
+            b.add(&entry_of(&shield_def(), sh.recipient, row as u16), 0, None)?;
+        }
+    }
+    let (kinds, zq) = (b.kinds, b.zq);
+    if let Some(x) = r.parts.repl_index.get_mut(lay.kinds()..lay.kinds() + 16) {
+        x.copy_from_slice(&kinds.to_le_bytes());
+    }
+    put_u16(r.parts.repl_index, lay.zq(), zq);
+    r.parts.dr.take_slots(r.take_slot);
+    for seat in 0..facts.n {
+        r.parts.dr.take_seat(seat, r.take_seat);
+    }
+    Ok(s as u32)
+}
+
+/// The store-wide input [`derive::REPL_SEEN`] sums: the shield rows. The
+/// effect set (`CE`, a stamp-only input) is in every zone move's write-set
+/// and changes no entry the rebuild writes, so it is not summed.
+const SEEN_FACETS: FacetSet = facet::SHIELDS;
+
+/// Whether slot `si` is a source a rebuild would list: on the battlefield,
+/// not phased out or face down, not stripped of its abilities (layer 6),
+/// with at least one replacement definition.
+fn lists(facts: &Facts<'_>, chars: &[u8], si: usize) -> bool {
+    let hidden = status::PHASED_OUT | status::FACE_DOWN;
+    facts.slots.get(si).is_some_and(|slot| {
+        slot.zone == zone::battlefield(facts.n)
+            && slot.status & hidden == 0
+            && crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
+            && !stub::defs(slot.card).is_empty()
+    })
+}
+
+/// Whether a rebuild would write the bytes the index holds (07 "Data",
+/// quiet refresh): built before, no shield row or `chars` entry moved
+/// since ([`derive::REPL_SEEN`]), and no slot with a dirty
+/// input was a source at the last build (its per-object head is set) or is
+/// one now.
+fn quiet(r: &Refresh<'_, '_, '_>, lay: Layout) -> bool {
+    let dr = &r.parts.dr;
+    if r.full || dr.view_generation(derive::REPL_SEEN) != derive::seen_sum(dr, SEEN_FACETS, true) {
+        return false;
+    }
+    let (buf, ch, f) = (&*r.parts.repl_index, &*r.parts.chars, r.facts);
+    !derive::any_dirty(dr, SLOT_INPUTS, |si| {
+        u16_at(buf, lay.by_object() + 2 * si) != NIL || lists(f, ch, si)
+    })
+}

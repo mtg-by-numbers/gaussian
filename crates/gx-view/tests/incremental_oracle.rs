@@ -5,18 +5,146 @@
 //! seats, and a pull with nothing bumped since is `Fresh` without work
 //! (03 "Incremental behaviour", 06 "Incremental behaviour", 14 "Incremental
 //! behaviour"; D4, D6, D11; CR 400.7, 613.1, 704.3).
+//!
+//! The cards include statics (a lord, an ability remover, a CDA that works
+//! in every zone), triggered and replacement stubs, and the events add and
+//! end effect records and delayed triggers, so every quiet refresh (`ce`,
+//! `trig_index`, `repl_index`: 06, 07, 08 "quiet refresh") is tested on
+//! both sides of its gate: a wrong "nothing to do" leaves the incremental
+//! bytes different from the rebuild.
 
 gx_alloc::install!();
 
+use gx_state::event::emit::{
+    NO_LKI, RECORD_WORDS, TRIG_RECORD_WORDS, bytes_to_words, ce_scope, delayed_to_bytes,
+    record_to_words,
+};
 use gx_state::event::{Event, EventKind, SEAT_NONE, emit, open_mark, rollback};
 use gx_state::journal::{Journal, NoJournal, Undo};
 use gx_state::rng::Xoshiro256;
+use gx_state::store::d06_layers::CeRecord;
+use gx_state::store::d08_triggers::Delayed;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::derive::{self, Buffer, NoProgram, Pull, ViewId};
+use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, layer, zone_bit};
+use gx_view::derive::{self, Buffer, Pull, ViewId};
+use gx_view::{repl_index, trig_index};
+
+const CREATURE: u16 = 1 << 3;
+
+/// Cards: 2 a lord (other creatures you control get +1/+1, 613.4c); 3 an
+/// ability remover (creatures lose all abilities, 613.1f: the indexes drop
+/// their sources); 4 a CDA that is 5/5 in every zone (604.3); every other
+/// card a 1/1 creature with no statics. Routine 100 is a resolution pump
+/// from regs (611.2d).
+struct Prog;
+
+const LORD: [Static; 1] = [Static {
+    routine: 2,
+    parts: 1,
+    zones: 0,
+}];
+const REMOVER: [Static; 1] = [Static {
+    routine: 3,
+    parts: 1,
+    zones: 0,
+}];
+const CDA: [Static; 1] = [Static {
+    routine: 4,
+    parts: 1,
+    zones: zone_bit::ALL,
+}];
+
+const fn part(layer: u8, op: Op, p: i16, t: i16, filter: Filter) -> Part {
+    Part {
+        layer,
+        op,
+        arg: 0,
+        p,
+        t,
+        from_regs: false,
+        cda: false,
+        filter,
+    }
+}
+
+const CREATURES: Filter = Filter {
+    self_only: false,
+    types_any: CREATURE,
+    ctl: Rel::Any,
+    other: false,
+    attached: false,
+};
+
+impl Program for Prog {
+    fn face(&self, card: u16, _face: u8) -> Face {
+        Face {
+            types: CREATURE,
+            power: 1,
+            toughness: 1,
+            name: u32::from(card),
+            ..Face::default()
+        }
+    }
+    fn statics(&self, card: u16, _face: u8) -> &[Static] {
+        match card {
+            2 => &LORD,
+            3 => &REMOVER,
+            4 => &CDA,
+            _ => &[],
+        }
+    }
+    fn part(&self, routine: u16, i: u8) -> Option<Part> {
+        Some(match (routine, i) {
+            (2, 0) => part(
+                layer::L7C,
+                Op::ModPt,
+                1,
+                1,
+                Filter {
+                    ctl: Rel::You,
+                    other: true,
+                    attached: false,
+                    ..CREATURES
+                },
+            ),
+            (3, 0) => part(layer::L6, Op::RemoveAll, 0, 0, CREATURES),
+            (4, 0) => Part {
+                cda: true,
+                ..part(layer::L7A, Op::SetPt, 5, 5, Filter::SELF)
+            },
+            (100, 0) => Part {
+                from_regs: true,
+                ..part(layer::L7C, Op::ModPt, 0, 0, Filter::SELF)
+            },
+            _ => return None,
+        })
+    }
+}
+
+/// The card a create names: mostly plain, some with statics, some with
+/// triggered or replacement abilities.
+fn card_of(rng: &mut Xoshiro256, next: u32) -> u32 {
+    match rng.below(16) {
+        0 => 2,
+        1 => 3,
+        2 => 4,
+        3 => u32::from(trig_index::stub::DEATH_WATCH),
+        4 => u32::from(trig_index::stub::ENTER_WATCH),
+        5 => u32::from(trig_index::stub::NO_CREATURES),
+        6 => u32::from(repl_index::stub::DRAW_TWO),
+        7 => u32::from(repl_index::stub::PREVENT_SELF),
+        // Plain cards: ids past the ones above.
+        _ => 16 + next,
+    }
+}
 
 /// The views a pull of these three reaches: `ce`, `chars`, both indexes and
 /// `sba_cand` (D4 order).
 const TOP: [ViewId; 3] = [ViewId::TrigIndex, ViewId::ReplIndex, ViewId::SbaCand];
+
+/// Payload words for `emit` and how many are used.
+#[derive(Clone, Copy)]
+struct Payload([u16; 192], usize);
 
 macro_rules! oracle {
     ($m:ident, $name:ident, $seeds:expr, $steps:expr) => {
@@ -25,14 +153,14 @@ macro_rules! oracle {
             use gx_state::scratch::$m::Scratch;
             use gx_state::store::$m::{Derived as Dv, N, S, Store as St};
 
-            fn em<J: Journal>(g: &mut St, d: &mut Dv, ev: Event) -> bool {
-                emit::<J, (), St>(g, d, &mut (), &ev, &[]).is_ok()
+            fn em<J: Journal>(g: &mut St, d: &mut Dv, (ev, p): (Event, Payload)) -> bool {
+                emit::<J, (), St>(g, d, &mut (), &ev, &p.0[..p.1]).is_ok()
             }
 
             fn pull_all(g: &St, d: &mut Dv, w: &mut Scratch) -> u8 {
                 let mut views = 0u8;
                 for v in TOP {
-                    match derive::pull(g, d, &NoProgram, w, v).expect("built") {
+                    match derive::pull(g, d, &Prog, w, v).expect("built") {
                         Pull::Fresh => {}
                         Pull::Refreshed { views: m, .. } => views |= m,
                     }
@@ -70,7 +198,70 @@ macro_rules! oracle {
                 })
             }
 
-            fn random_event(g: &St, rng: &mut Xoshiro256, next: &mut u32) -> Option<Event> {
+            /// A random event and its payload words.
+            fn random_event(
+                g: &St,
+                rng: &mut Xoshiro256,
+                next: &mut u32,
+            ) -> Option<(Event, Payload)> {
+                let mut p = Payload([0; 192], 0);
+                if rng.below(8) == 0 {
+                    return record_event(g, rng, &mut p).map(|e| (e, p));
+                }
+                Some((plain_event(g, rng, next)?, p))
+            }
+
+            /// An effect record or a delayed trigger added or ended: the
+            /// store-wide inputs of `ce` and the indexes.
+            fn record_event(g: &St, rng: &mut Xoshiro256, p: &mut Payload) -> Option<Event> {
+                let bf = g.zone_slots(zone::battlefield(N));
+                let k = rng.below(4);
+                Some(match rng.below(4) {
+                    0 => {
+                        let o = g.obj(*bf.get(rng.below(bf.len().max(1) as u32) as usize)?)?;
+                        // Half the records lock their members at resolution
+                        // (CR 611.2c): set `k` holds the battlefield now, so a
+                        // zone move takes a member out of it.
+                        let locked = rng.below(2) == 0;
+                        let r = CeRecord {
+                            src: o.to_u32(),
+                            scope: if locked {
+                                ce_scope::SET + k
+                            } else {
+                                o.to_u32()
+                            },
+                            routine: 100,
+                            regs: [1 + rng.below(2) as i16, 1, 0],
+                            ..CeRecord::ZERO
+                        };
+                        assert!(record_to_words(&r, &mut p.0));
+                        p.1 = RECORD_WORDS;
+                        if locked {
+                            for &si in bf {
+                                let w = RECORD_WORDS + 2 * (si as usize / 32);
+                                let half = (si as usize % 32) / 16;
+                                p.0[w + half] |= 1 << (si % 16);
+                            }
+                            p.1 = RECORD_WORDS + 2 * (S / 32);
+                        }
+                        Event::new(EventKind::CeAdd, 0).with_c(k)
+                    }
+                    1 => Event::new(EventKind::CeEnd, 0).with_c(k),
+                    2 => {
+                        let rec = Delayed {
+                            named_lki: NO_LKI,
+                            kind: EventKind::ZoneMove as u8,
+                            ..Delayed::ZERO
+                        };
+                        assert!(bytes_to_words(&delayed_to_bytes(&rec), &mut p.0));
+                        p.1 = TRIG_RECORD_WORDS;
+                        Event::new(EventKind::DelayedAdd, 0)
+                    }
+                    _ => Event::new(EventKind::DelayedEnd, 0).with_c(k),
+                })
+            }
+
+            fn plain_event(g: &St, rng: &mut Xoshiro256, next: &mut u32) -> Option<Event> {
                 let seat = rng.below(N as u32) as u8;
                 let bf = g.zone_slots(zone::battlefield(N));
                 let pick = |rng: &mut Xoshiro256, z: &[u16]| -> Option<u32> {
@@ -86,7 +277,7 @@ macro_rules! oracle {
                         };
                         let ev =
                             Event::zone_move(0, *next, pack_dest(to, Pos::Bottom), Cause::Create)
-                                .with_b(*next | u32::from(seat) << 24);
+                                .with_b(card_of(rng, *next) | u32::from(seat) << 24);
                         *next += 1;
                         ev
                     }
@@ -190,7 +381,7 @@ macro_rules! oracle {
                         // moves gather over several refreshes before
                         // `sba_cand` reads them (09 "Incremental behaviour").
                         if step % 3 == 1 {
-                            derive::pull(&*g, &mut *d, &NoProgram, &mut *w, ViewId::Chars)
+                            derive::pull(&*g, &mut *d, &Prog, &mut *w, ViewId::Chars)
                                 .expect("chars");
                             continue;
                         }
