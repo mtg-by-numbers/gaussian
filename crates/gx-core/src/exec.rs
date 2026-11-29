@@ -35,6 +35,7 @@ use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, PullCx, Source};
 
+mod faces;
 mod sets;
 pub use sets::{cast_flag, set_op};
 
@@ -1159,6 +1160,11 @@ impl<'w> Exec<'w> {
             | Opcode::SetOp
             | Opcode::MoveSet
             | Opcode::Cast => self.set_step::<J, L, G>(g, d, log, routine, ins, pc)?,
+            // CR 111, 707, 708, 712: tokens, copies and faces (`faces`).
+            Opcode::CreateToken
+            | Opcode::CreateTokenCopy
+            | Opcode::TurnFaceUp
+            | Opcode::SetFace => self.face_step::<J, L, G>(g, d, log, routine, ins, pc)?,
             other => return Err(ExecError::Unsupported(other)),
         }
         Ok(None)

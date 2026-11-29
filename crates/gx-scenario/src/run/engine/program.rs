@@ -236,7 +236,13 @@ impl ScenarioProgram {
             },
             cost,
             targets: d.targets.iter().copied().map(target).collect(),
-            ops: routine(d.does.as_deref())?,
+            ops: match (mutation, d.does.as_deref()) {
+                // CR 707.2 broken: the copy is a blank token of no card.
+                (Mutation::CopyValuesLost, Some(t)) => routine(Some(
+                    &t.replace("CREATE_TOKEN_COPY r1, r0,", "CREATE_TOKEN r1, #0,"),
+                ))?,
+                (_, text) => routine(text)?,
+            },
             spell: d.types & (INSTANT | 1 << 13) != 0,
             x: d.x,
             modes: d.modes,

@@ -1,0 +1,327 @@
+//! `gx-core::exec` token, copy and face ops (11 "Algorithms", "Legality
+//! checks on face events"; CR 111.2, 111.4, 707.2, 707.2b, 708.2, 708.8,
+//! 712.12a, 712.15, 701.27d, 701.27e, 613.7g), and the `chars` layer-0 and
+//! layer-1 values they lead to. Zero allocations while a routine runs.
+
+gx_alloc::install!();
+
+use gx_core::exec::{Context, Done, Exec, ExecError, Routine, Work};
+use gx_prog::op::assemble;
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_state::event::{Event, EventKind as K, emit};
+use gx_state::event::{Purpose, SourceFlag};
+use gx_state::journal::{Full, FullLog, FullMark};
+use gx_state::rng::{ChanceError, ChanceSource};
+use gx_state::store::{ObjRef, n4};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::derive::PullCx;
+
+/// Card 7: a 1/1 whose back face (1) is a 3/3. Card 8: a 4/5 with no back.
+/// Card 9: a 2/2 whose back face is a sorcery.
+struct Faces;
+
+impl Program for Faces {
+    fn face(&self, card: u16, face: u8) -> Face {
+        let c = |p: i16, t: i16, types: u16| Face {
+            types,
+            power: p,
+            toughness: t,
+            name: u32::from(card) * 16 + u32::from(face) + 1,
+            ..Face::default()
+        };
+        match (card, face) {
+            (7, 0) => c(1, 1, 1 << 3),
+            (7, 1) => c(3, 3, 1 << 3),
+            (8, 0) => c(4, 5, 1 << 3),
+            (9, 0) => c(2, 2, 1 << 3),
+            (9, 1) => c(0, 0, 1 << 9),
+            _ => Face::default(),
+        }
+    }
+    fn statics(&self, _: u16, _: u8) -> &[Static] {
+        &[]
+    }
+    fn part(&self, _: u16, _: u8) -> Option<Part> {
+        None
+    }
+}
+
+type St = n4::Store;
+type Dv = n4::Derived;
+
+/// Counts emitted rows by kind and remembers each row's batch id.
+struct Count {
+    kinds: [u32; 128],
+    batches: [u16; 64],
+    rows: usize,
+}
+
+impl Count {
+    fn new() -> Self {
+        Self {
+            kinds: [0; 128],
+            batches: [0; 64],
+            rows: 0,
+        }
+    }
+    fn of(&self, k: K) -> u32 {
+        self.kinds[k as usize]
+    }
+}
+
+impl FullLog for Count {
+    fn append(&mut self, ev: &Event) {
+        self.kinds[(ev.kind & 0x7f) as usize] += 1;
+        if self.rows < 64 {
+            self.batches[self.rows] = ev.batch;
+        }
+        self.rows += 1;
+    }
+    fn mark(&self) -> FullMark {
+        FullMark::ZERO
+    }
+    fn check(&self, _mark: FullMark) -> Result<(), gx_state::journal::FullLogError> {
+        Ok(())
+    }
+    fn restore(&mut self, _mark: FullMark) -> Result<(), gx_state::journal::FullLogError> {
+        Ok(())
+    }
+}
+
+/// A tape of queued `Chance` values and shuffle orders.
+struct Queue {
+    values: [u32; 8],
+    order: [u16; 8],
+    at: usize,
+}
+
+impl ChanceSource for Queue {
+    const FLAG: SourceFlag = SourceFlag::Tape;
+    fn chance(&mut self, _purpose: Purpose, bound: u32) -> Result<u32, ChanceError> {
+        let v = self.values[self.at];
+        self.at += 1;
+        if v < bound {
+            Ok(v)
+        } else {
+            Err(ChanceError::BadResult { draw: 0 })
+        }
+    }
+    fn shuffle(&mut self, order: &mut [u16]) -> Result<(), ChanceError> {
+        order.copy_from_slice(&self.order[..order.len()]);
+        Ok(())
+    }
+}
+
+fn tape() -> Queue {
+    Queue {
+        values: [0; 8],
+        order: [0; 8],
+        at: 0,
+    }
+}
+
+struct Game {
+    g: Box<St>,
+    d: Box<Dv>,
+    /// The derive walk's `Scratch` (D2).
+    x: Box<gx_state::scratch::n4::Scratch>,
+    log: Count,
+    next: u16,
+    card_id: u16,
+}
+
+impl Game {
+    fn new() -> Self {
+        let mut g = Box::new(St::EMPTY);
+        g.header.seat_fields[0] = 2;
+        for s in 0..2 {
+            g.seats[s].life = 20;
+        }
+        Self {
+            g,
+            d: Box::new(Dv::ZERO),
+            x: Box::new(gx_state::scratch::n4::Scratch::ZERO),
+            log: Count::new(),
+            next: 0,
+            card_id: 7,
+        }
+    }
+
+    /// Brings card `card` owned by `owner` into zone `to`; returns its ObjRef.
+    fn card(&mut self, owner: u8, to: u8) -> ObjRef {
+        let slot = self.next;
+        self.next += 1;
+        let ev = Event::zone_move(0, slot as u32, pack_dest(to, Pos::Bottom), Cause::Create)
+            .with_b(u32::from(self.card_id) | (owner as u32) << 24);
+        let r = emit::<Full, Count, St>(&mut self.g, &mut self.d, &mut Count::new(), &ev, &[]);
+        r.unwrap()
+    }
+
+    fn bf(&mut self, owner: u8) -> ObjRef {
+        self.card(owner, zone::battlefield(4))
+    }
+
+    /// Runs `text` with `regs` preloaded, armed: asserts zero allocations.
+    fn run_with<C: ChanceSource>(
+        &mut self,
+        text: &str,
+        regs: &[u32],
+        chance: &mut C,
+    ) -> Result<(Done, [u32; 8]), ExecError> {
+        let mut ops = [Op::ZERO; 32];
+        let n = assemble(text, &mut ops).expect("assembles");
+        let routine = Routine {
+            ops: &ops[..n + 1],
+            consts: &[3, 40],
+        };
+        let mut staged = [Event::ZERO; 64];
+        let mut payload = [0u16; 128];
+        let armed = gx_alloc::check::arm();
+        let mut ex = Exec::new(
+            Context::seats(0, 0),
+            Work {
+                staged: &mut staged,
+                payload: &mut payload,
+                derive: PullCx::new(&Faces, &mut *self.x),
+            },
+        );
+        ex.regs.r[..regs.len()].copy_from_slice(regs);
+        let r = ex.run::<Full, Count, St, C>(
+            &mut self.g,
+            &mut self.d,
+            &mut self.log,
+            chance,
+            &routine,
+            1000,
+        );
+        let out = ex.regs.r;
+        assert_eq!(armed.disarm(), 0, "exec allocated");
+        r.map(|d| (d, out))
+    }
+
+    fn run(&mut self, text: &str, regs: &[u32]) -> Result<(Done, [u32; 8]), ExecError> {
+        self.run_with(text, regs, &mut tape())
+    }
+
+    fn live(&self, r: ObjRef) -> bool {
+        self.g.resolve(r).is_some()
+    }
+}
+
+impl Game {
+    fn chars(&mut self, r: ObjRef) -> (i16, i16, u32) {
+        gx_view::chars::pull(&*self.g, &mut *self.d, &Faces, &mut *self.x).unwrap();
+        let e =
+            gx_view::chars::get(&gx_view::derive::Buffer::view(&*self.d), r.slot as usize).unwrap();
+        (e.power, e.toughness, e.copy)
+    }
+}
+
+/// CR 111.2, 111.4: a token of card 8 is the creator's, on the battlefield,
+/// with that card's values; the register holds the new object.
+#[test]
+fn create_token_makes_the_creators_token() {
+    let mut t = Game::new();
+    t.next = 4;
+    let (_, regs) = t.run("CREATE_TOKEN r0, #8, r1", &[0, 1]).unwrap();
+    let tok = ObjRef::from_u32(regs[0]);
+    assert!(t.live(tok));
+    let s = t.g.slots[tok.slot as usize];
+    assert_eq!(s.zone, zone::battlefield(4));
+    assert_eq!((s.owner(), s.controller()), (1, 1));
+    assert_ne!(s.status & status::TOKEN, 0);
+    assert_eq!(t.chars(tok).0, 4);
+}
+
+/// CR 707.2, 707.2b: a token copy takes the source's copiable values at
+/// the time it is made; a later face change of the source does not reach it.
+#[test]
+fn token_copy_snapshots_the_copiable_values() {
+    let mut t = Game::new();
+    let src = t.bf(0);
+    t.run("SET_FACE r0, #0, #0", &[src.to_u32()]).unwrap();
+    assert_eq!(t.chars(src).0, 3);
+    t.next = 5;
+    let (_, regs) = t
+        .run("CREATE_TOKEN_COPY r1, r0, ctx.controller", &[src.to_u32()])
+        .unwrap();
+    let tok = ObjRef::from_u32(regs[1]);
+    assert_eq!(t.chars(tok).0, 3, "the copy is the back face");
+    t.run("SET_FACE r0, #0, #0", &[src.to_u32()]).unwrap();
+    assert_eq!(t.chars(src).0, 1);
+    assert_eq!(t.chars(tok).0, 3, "707.2b: the copy did not change");
+}
+
+/// CR 712.15, 613.7g: transforming keeps the object and gives it a new
+/// timestamp; transforming again shows the front.
+#[test]
+fn transform_keeps_the_object_with_a_new_stamp() {
+    let mut t = Game::new();
+    let a = t.bf(0);
+    let ts = t.g.slots[a.slot as usize].timestamp;
+    t.run("SET_FACE r0, #0, #0", &[a.to_u32()]).unwrap();
+    assert!(t.live(a), "same object");
+    let s = t.g.slots[a.slot as usize];
+    assert_eq!((s.face, s.status & status::TRANSFORMED != 0), (1, true));
+    assert!(s.timestamp > ts);
+    assert_eq!(t.chars(a).0, 3);
+    t.run("SET_FACE r0, #0, #0", &[a.to_u32()]).unwrap();
+    assert_eq!(t.chars(a).0, 1);
+}
+
+/// CR 712.12a, 701.27d, 701.27e: a face-down permanent, a card with no
+/// back face and a card whose back is a sorcery do not transform.
+#[test]
+fn refused_transforms_emit_nothing() {
+    let mut t = Game::new();
+    let down = t.bf(0);
+    t.g.slots[down.slot as usize].status |= status::FACE_DOWN;
+    t.card_id = 8;
+    let plain = t.bf(0);
+    t.card_id = 9;
+    let spell = t.bf(0);
+    for o in [down, plain, spell] {
+        let before = t.log.of(K::SetFace);
+        t.run("SET_FACE r0, #0, #0", &[o.to_u32()]).unwrap();
+        assert_eq!(t.log.of(K::SetFace), before, "{o:?}");
+        assert_eq!(t.g.slots[o.slot as usize].face, 0);
+    }
+}
+
+/// CR 708.2, 708.2a, 708.8: face down it is a plain 2/2 whose copiable
+/// values are the profile; turned face up it is itself again, the same object.
+#[test]
+fn face_down_is_a_plain_two_two_until_turned_up() {
+    let mut t = Game::new();
+    t.card_id = 8;
+    let a = t.bf(0);
+    let mut ops = [Event::ZERO; 1];
+    ops[0] = Event::new(K::TurnFaceDown, 0).with_a(a.to_u32());
+    emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &ops[0], &[]).unwrap();
+    let (p, tg, copy) = t.chars(a);
+    assert_eq!((p, tg), (2, 2));
+    assert_eq!(
+        (copy >> 16) as u8 & 0x80,
+        0x80,
+        "copiable values are the profile"
+    );
+    t.run("TURN_FACE_UP r0", &[a.to_u32()]).unwrap();
+    assert!(t.live(a));
+    assert_eq!(t.chars(a).0, 4);
+    assert_eq!(t.g.slots[a.slot as usize].status & status::FACE_DOWN, 0);
+}
+
+/// CR 400.7, 712.6a: a transformed permanent that leaves shows its front.
+#[test]
+fn a_transformed_card_that_leaves_shows_its_front() {
+    let mut t = Game::new();
+    let a = t.bf(0);
+    t.run("SET_FACE r0, #0, #0", &[a.to_u32()]).unwrap();
+    t.run("DESTROY r0", &[a.to_u32()]).unwrap();
+    let s = t.g.slots[a.slot as usize];
+    assert_eq!(
+        (s.zone, s.face, s.status & status::TRANSFORMED),
+        (zone::graveyard(0), 0, 0)
+    );
+}

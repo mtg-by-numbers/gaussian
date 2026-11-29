@@ -242,11 +242,17 @@ pub enum Mutation {
     PlusCountersUnread,
     /// Keyword counters are ordinary counter kinds: layer 6 grants nothing (CR 122.1b).
     KeywordCountersUnread,
+    /// A token copy takes none of the copiable values: the card table's
+    /// `CREATE_TOKEN_COPY` makes a blank token (CR 707.2).
+    CopyValuesLost,
+    /// A face-down permanent shows its printed face: the `face-down` setup
+    /// flag writes nothing (CR 708.2, 708.2a).
+    FaceDownShown,
 }
 
 impl Mutation {
     /// Every wrong engine, with the CR ids whose scenarios must fail on it.
-    pub const ALL: [(Mutation, &'static [&'static str]); 92] = [
+    pub const ALL: [(Mutation, &'static [&'static str]); 94] = [
         (Mutation::LifeUnchanged, &["119.3"]),
         (Mutation::SetLifeSilent, &["119.5"]),
         (Mutation::DrawFromBottom, &["121.1"]),
@@ -339,6 +345,8 @@ impl Mutation {
         (Mutation::SorceryAnyTime, &["307.1"]),
         (Mutation::PlusCountersUnread, &["613.4c"]),
         (Mutation::KeywordCountersUnread, &["122.1b"]),
+        (Mutation::CopyValuesLost, &["707.2"]),
+        (Mutation::FaceDownShown, &["708.2", "708.2a"]),
     ];
 }
 

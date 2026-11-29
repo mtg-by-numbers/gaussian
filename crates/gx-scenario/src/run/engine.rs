@@ -536,6 +536,7 @@ impl<G: Layout> Game<G> {
                 // Setup writes: no event sets these yet.
                 Flag::Sick if !self.sickness_kept() => {}
                 Flag::Sick => self.write_slot(si, |s| s.status |= status::SICK),
+                Flag::FaceDown if self.mutation == Mutation::FaceDownShown => {}
                 Flag::FaceDown => self.write_slot(si, |s| s.status |= status::FACE_DOWN),
                 Flag::Controller(c) => self.write_slot(si, |s| s.set_controller(c.0)),
                 Flag::Damage(n) => {

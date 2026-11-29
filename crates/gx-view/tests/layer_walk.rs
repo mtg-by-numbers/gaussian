@@ -128,7 +128,8 @@ impl Program for Prog {
                 arg: ARTIFACT as u64,
                 ..part(layer::L4, Op::AddTypes, 0, 0, Filter::SELF)
             },
-            (104, 0) => part(layer::L1A, Op::SetPt, 0, 0, Filter::SELF),
+            (104, 0) => part(layer::L3, Op::SetPt, 0, 0, Filter::SELF),
+            (105, 0) => part(layer::L1A, Op::Copy, 0, 0, Filter::SELF),
             _ => return None,
         })
     }
@@ -558,7 +559,7 @@ macro_rules! suite {
                 assert_eq!(armed.disarm(), 0);
             }
 
-            /// A CE whose layer is not built (1a copy) makes `chars` report so instead
+            /// A CE whose layer is not built (3 text) makes `chars` report so instead
             /// of a wrong answer.
             #[test]
             fn unbuilt_layers_report_not_built() {
@@ -574,6 +575,36 @@ macro_rules! suite {
                 );
                 assert!(ce::needs_unbuilt(&d.view()));
                 assert_eq!(armed.disarm(), 0);
+            }
+
+            /// 707.2, 613.2a: a copy effect in sublayer 1a gives the bear the
+            /// copiable values of card 3 (0/4); the 7c pump and lord still apply
+            /// (613.1); `CHARS_COPY` names card 3. 708.10: on a face-down
+            /// member the profile stays until it is turned face up.
+            #[test]
+            fn copy_effect_in_sublayer_1a() {
+                use gx_view::ce::part::copy_val;
+                let (mut g, mut d, _) = game();
+                let bear = g.obj(battlefield(&g)[0]).unwrap().to_u32();
+                let si = gx_state::store::ObjRef::from_u32(bear).slot as usize;
+                let mut payload = [0u16; RECORD_WORDS];
+                let v = copy_val::pack(3, 0, 0);
+                let ev = ce_add(0, bear, bear, 105, copy_val::to_regs(v), 0, &mut payload);
+                assert!(em::<NoJournal>(&mut g, &mut d, ev, &payload));
+                let ev = ce_add(1, bear, bear, 100, [1, 1, 0], 0, &mut payload);
+                assert!(em::<NoJournal>(&mut g, &mut d, ev, &payload));
+                let armed = gx_alloc::check::arm();
+                chars::pull(&*g, &mut *d, &Prog, &mut *sc()).unwrap();
+                assert_eq!(armed.disarm(), 0);
+                let e = chars::get(&d.view(), si).unwrap();
+                // 0/4, the +1/+1 pump and the lords' +1/+1 (7c).
+                assert_eq!((e.power, e.toughness, e.copy), (2, 6, v));
+                let down = Event::new(gx_state::event::EventKind::TurnFaceDown, 0).with_a(bear);
+                assert!(em::<NoJournal>(&mut g, &mut d, down, &[]));
+                chars::pull(&*g, &mut *d, &Prog, &mut *sc()).unwrap();
+                let e = chars::get(&d.view(), si).unwrap();
+                assert_eq!((e.power, e.toughness), (4, 4), "a 2/2 profile, pumped");
+                assert_ne!(copy_val::face(e.copy) & copy_val::PROFILE, 0);
             }
 
             /// A locked set scope (611.2c): the members fixed at resolution, and a new

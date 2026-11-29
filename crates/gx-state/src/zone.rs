@@ -500,7 +500,14 @@ pub const fn reset_transient(old: &Slot, from: ZoneKind, to: ZoneKind) -> Slot {
     s.zone = old.zone;
     s.known = old.known;
     s.card = old.card;
-    s.face = old.face;
+    // CR 400.7, 712.6a, 716.4: a new object shows its main face, except a
+    // spell that resolves (712.10, 716.3b), a token or copy, whose face is
+    // what it is (707.8a), and an object coming into the game (its face is
+    // the `Create` operand).
+    let keep = old.status & status::CARRIED != 0
+        || old.zone == NONE
+        || (matches!(from, ZoneKind::Stack) && matches!(to, ZoneKind::Battlefield));
+    s.face = if keep { old.face } else { 0 };
     s.set_owner(old.owner());
     s.set_controller(old.owner());
     s.origin = old.origin;

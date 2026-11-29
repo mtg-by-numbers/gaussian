@@ -589,7 +589,7 @@ fn other_ops_are_unsupported() {
     let mut t = Game::new();
     let b = t.bf(0);
     for (text, op) in [
-        ("CREATE_TOKEN r0, #1, ctx.controller", Opcode::CreateToken),
+        ("CREATE_EMBLEM #1, ctx.controller", Opcode::CreateEmblem),
         ("SCRY ctx.controller, #1, ctx.controller", Opcode::Scry),
         ("COUNT r0, #1", Opcode::Count),
         ("CHOOSE_MAY r0, ctx.controller", Opcode::ChooseMay),

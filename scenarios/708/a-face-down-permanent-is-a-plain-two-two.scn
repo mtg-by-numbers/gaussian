@@ -1,0 +1,30 @@
+# A face-down permanent with no profile stated is a 2/2 creature with no
+# name and no abilities (CR 708.2, 708.2a), whatever its printed face: a
+# face-down 5/6 reads 2/2.
+scenario a-face-down-permanent-is-a-plain-two-two
+cites 708.2 708.2a
+source cr-rule 708.2a
+seats 2
+format duel
+tag faces layers
+def "Hidden Colossus" creature 5/6
+
+[setup]
+card p1 battlefield "Hidden Colossus" as @c face-down
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @c 2
+toughness @c 2
+
+[actions]
+p1 pass
+
+[expect]
+power @c 2
+toughness @c 2
+zone @c battlefield
+decision p2 priority main1

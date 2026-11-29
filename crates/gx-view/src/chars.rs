@@ -25,7 +25,7 @@
 //! and `RemoveAll`, which also sets `LOST_ALL`), and keyword counters
 //! (CR 122.1b) add theirs at their timestamps within layer 6.
 
-use crate::ce::part::{Op, Part, Rel, layer, zone_bit};
+use crate::ce::part::{Op, Part, Rel, copy_val, layer, zone_bit};
 use crate::ce::{self, flag};
 use crate::derive::{
     self, Buffer, DeriveError, Facts, Program, Pull, Refresh, Source, View, ViewId, Work, seat_bit,
@@ -98,6 +98,7 @@ pub mod sig {
     const _: () = assert!(KEYWORDS == super::kw::AT);
 }
 
+mod copy;
 mod keyword;
 mod seed;
 pub use keyword::{has, kw};
@@ -316,7 +317,7 @@ fn base(f: &Facts<'_>, prog: &dyn Program, si: usize) -> ChEntry {
     if slot.zone == zone::NONE {
         return e;
     }
-    let face = prog.face(slot.card, slot.face);
+    let (face, copy) = copy::layer0(prog, slot);
     let zb = ce::zone_bit_of(slot.zone, f.n);
     let mut s = 0u128;
     set_field(&mut s, sig::TYPES, 16, face.types as u64);
@@ -345,6 +346,7 @@ fn base(f: &Facts<'_>, prog: &dyn Program, si: usize) -> ChEntry {
     e.power = face.power;
     e.toughness = face.toughness;
     e.mana_value = face.mana_value;
+    e.copy = copy;
     e.set_controller(slot.controller());
     e
 }
@@ -498,7 +500,11 @@ impl Walk<'_, '_> {
             .flatten();
         for o in derive::members(mem) {
             if let Some(x) = self.walk.get_mut(o) {
-                apply(&p, x, ctl, regs);
+                match (p.op, regs) {
+                    (Op::Copy, Some(r)) => copy::apply(self.prog, x, copy_val::from_regs(r)),
+                    (Op::Copy, None) => {}
+                    _ => apply(&p, x, ctl, regs),
+                }
             }
         }
         derive::put(self.started, e.effect as usize, true);
@@ -554,6 +560,8 @@ fn apply(p: &Part, x: &mut ChEntry, ctl: u8, regs: Option<[i16; 3]>) {
             x.toughness = x.toughness.saturating_add(tt);
         }
         Op::Switch => (x.power, x.toughness) = (x.toughness, x.power),
+        // Sublayer 1a reads the program (`copy::apply`); never reached here.
+        Op::Copy => {}
     }
     x.signature = s.to_le_bytes();
 }
@@ -739,6 +747,15 @@ fn walk_layers(
         fixed: [0; 63],
         nfixed: 0,
     };
+    // Sublayer 1a (CR 613.2a): copy entries sort first, in timestamp order
+    // (613.7); the pass stops at the first entry of a later layer.
+    for i in 0..n_entries {
+        let e = ce::entry_from_bytes(r.parts.ce_entries.get(CeEntry::SIZE * i..).unwrap_or(&[]));
+        if e.layer != layer::L1A {
+            break;
+        }
+        w.apply_entry(&e)?;
+    }
     for l in layer::WALK {
         // Keyword counters are layer-6 effects at their own timestamps (CR
         // 613.1f, 613.7c): those older than an entry apply before it.

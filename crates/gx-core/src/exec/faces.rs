@@ -1,0 +1,194 @@
+//! `gx-core::exec` token, copy and face ops (11 "Algorithms", "Legality
+//! checks on face events"): `CREATE_TOKEN`, `CREATE_TOKEN_COPY`,
+//! `TURN_FACE_UP` and `SET_FACE`. A refused face change emits nothing.
+//!
+//! Cost: these ops run only when a routine names them; a game without
+//! tokens or faces never enters this module.
+
+use gx_prog::op::{Arg, Instr, Opcode};
+use gx_state::event::emit::{CREATE_TOKEN, face_change};
+use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::store::ObjRef;
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::part::{Face, copy_val};
+use gx_view::derive::{Buffer, Source};
+
+use super::{Exec, ExecError, Routine, live};
+
+/// Card types a face change may not turn to (CR 701.27e, 701.28e).
+const SPELL_TYPES: u16 = (1 << 6) | (1 << 9);
+
+impl Exec<'_> {
+    /// Runs one op of this module.
+    pub(super) fn face_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let op = ins.op;
+        let [a, b, c] = ins.args;
+        let bad = ExecError::Operand { pc, op };
+        match op {
+            Opcode::CreateToken => {
+                let Some(card) = self.val(routine, b, pc, op)? else {
+                    return Ok(());
+                };
+                let Some(who) = self.val(routine, c, pc, op)? else {
+                    return Ok(());
+                };
+                let seat = Self::seat(g, who, pc, op)?;
+                let card = u16::try_from(card).map_err(|_| bad)?;
+                self.create_token::<J, L, G>(g, d, log, a, (copy_val::pack(card, 0, 0), seat), pc)
+            }
+            Opcode::CreateTokenCopy => {
+                let Some(src) = self.val(routine, b, pc, op)?.and_then(|v| live(g, v)) else {
+                    return Ok(());
+                };
+                let Some(who) = self.val(routine, c, pc, op)? else {
+                    return Ok(());
+                };
+                let seat = Self::seat(g, who, pc, op)?;
+                // CR 707.2, 707.2b: the copiable values now, by value.
+                let _ = self
+                    .work
+                    .derive
+                    .pull(&*g, d, gx_view::derive::ViewId::Chars);
+                let v = gx_view::chars::get(&d.view(), src)
+                    .map(|e| e.copy)
+                    .ok_or(bad)?;
+                self.create_token::<J, L, G>(g, d, log, a, (v, seat), pc)
+            }
+            Opcode::TurnFaceUp => {
+                let Some(si) = self.val(routine, a, pc, op)?.and_then(|v| live(g, v)) else {
+                    return Ok(());
+                };
+                let Some((inc, st, zn)) = g
+                    .regions()
+                    .slots
+                    .get(si)
+                    .map(|s| (s.incarnation, s.status, s.zone))
+                else {
+                    return Ok(());
+                };
+                if st & status::FACE_DOWN == 0 || zn != zone::battlefield(g.regions().n) {
+                    return Ok(());
+                }
+                let o = ObjRef {
+                    slot: si as u16,
+                    incarnation: inc,
+                };
+                self.stage(Event::new(K::TurnFaceUp, 0).with_a(o.to_u32()), pc)
+            }
+            Opcode::SetFace => {
+                let Some(si) = self.val(routine, a, pc, op)?.and_then(|v| live(g, v)) else {
+                    return Ok(());
+                };
+                let code = Self::imm(c) as u8;
+                let want = Self::imm(b) as u8;
+                match self.face_target(g, si, code, want) {
+                    Some((o, face)) => self.stage(
+                        Event::new(K::SetFace, 0)
+                            .with_a(o.to_u32())
+                            .with_c(u32::from(face))
+                            .with_cause(code),
+                        pc,
+                    ),
+                    None => Ok(()),
+                }
+            }
+            _ => Err(ExecError::Unsupported(op)),
+        }
+    }
+
+    /// The object and face a face change turns `si` to, or none when 11's
+    /// legality table refuses it.
+    fn face_target<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        si: usize,
+        code: u8,
+        want: u8,
+    ) -> Option<(ObjRef, u8)> {
+        let r = g.regions();
+        let s = r.slots.get(si)?;
+        if s.zone != zone::battlefield(r.n) {
+            return None;
+        }
+        let face = match code {
+            // CR 712.12a: a face-down permanent does not transform.
+            face_change::TRANSFORM | face_change::CONVERT if s.status & status::FACE_DOWN == 0 => {
+                u8::from(s.face == 0)
+            }
+            // CR 710.4: flipping is one way.
+            face_change::FLIP if s.status & status::FLIPPED == 0 => want,
+            _ => return None,
+        };
+        let row = self.prog_face(s.card, face);
+        // CR 712.7, 701.27d: a card with no such face does not change;
+        // 701.27e, 701.28e: nor to an instant or sorcery face.
+        if row == Face::default() || row.types & SPELL_TYPES != 0 {
+            return None;
+        }
+        Some((
+            ObjRef {
+                slot: si as u16,
+                incarnation: s.incarnation,
+            },
+            face,
+        ))
+    }
+
+    fn prog_face(&self, card: u16, face: u8) -> Face {
+        self.work.derive.prog.face(card, face)
+    }
+
+    /// A token with copiable values `v` (its card and face; CR 111.4,
+    /// 707.2), owned and controlled by `seat` (111.2), onto the
+    /// battlefield; register `a` holds it after (400.7). No free slot is a
+    /// capacity refusal.
+    fn create_token<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        a: Arg,
+        (v, seat): (u32, u8),
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let (slot, inc, bf) = {
+            let r = g.regions();
+            let slot = (0..r.slots.len())
+                .find(|&i| zone::bit(r.free, i))
+                .ok_or(ExecError::Staging(pc))?;
+            let inc = r.slots.get(slot).map_or(0, |s| s.incarnation);
+            (slot, inc, zone::battlefield(r.n))
+        };
+        let card = copy_val::card(v);
+        let face = copy_val::face(v);
+        let ev = Event::zone_move(
+            0,
+            slot as u32 | u32::from(card) << 16,
+            pack_dest(bf, Pos::Top),
+            Cause::Create,
+        )
+        .with_b(u32::from(card) | u32::from(face) << 16 | u32::from(seat) << 24)
+        .with_flags(CREATE_TOKEN);
+        self.stage(ev, pc)?;
+        let o = ObjRef {
+            slot: slot as u16,
+            incarnation: inc,
+        };
+        self.moved::<J, L, G>(g, d, log, a, o, pc)
+    }
+}

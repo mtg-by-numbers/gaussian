@@ -239,6 +239,36 @@ event emits nothing.
 | `SetFace{flip}` | the permanent is already flipped (flipping is one way) | 710.4 |
 | `SetFace{unlock}` | the door is already unlocked | 709.5 |
 
+### Built decisions (first build)
+
+These settle points the sections above leave open; the code follows them.
+
+- **The face byte is face state.** D20 lists face state as transient, so the
+  `ZoneMove` fold resets `face` to the main face (0) on every move except a
+  resolving spell (stack to battlefield, 712.10), a token or copy (its face
+  is what it is, 707.8a) and a `Create` (its face is the operand). 01 calls
+  `face` physical; D20 decides. `Shuffle` still permutes it, always 0 there.
+- **Face-down is the `FACE_DOWN` status bit**; `down` names the profile and
+  0 is the plain 2/2 of 708.2a (`Program::face_down`, default the plain
+  profile). Sublayer 1b is applied while layer 0 is read (one bit test on
+  the status word already loaded), and a 1a copy entry leaves a face-down
+  member's characteristics alone (708.10), so 1b still ends up last. A
+  face-down object's copy value is its profile (`CopyVal` face high bit).
+- **Sublayer 1a** runs over the leading `ce` entries only: they sort first
+  by layer, so with no copy effect the walk reads one entry and stops. A
+  copy record holds its `CopyVal` in `regs[0..2]`; its part's op is
+  `Copy`. A static copy effect (707.2c) has no record and is not built.
+- **Layer 0 needs no combine step.** A split card's main row (face 0) is
+  the compiled combination of its halves (709.4), its halves faces 1 and 2;
+  a card cast as a half or an inset has that face index on the stack
+  (709.3b, 716.3b). So layer 0 is always `face(card, face)`.
+- **A token is made with its card and face equal to its copy value**, and
+  `base` holds the same value plus the patch, so layer 0 reads one row.
+- **Face-change legality** (the table above) lives in `exec`'s `SET_FACE`:
+  a face that does not exist is a blank row (no name, no types); transform
+  and convert toggle between faces 0 and 1. `TurnFaceUp` and
+  `TurnFaceDown` on an object already that way leave it as it is.
+
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |
