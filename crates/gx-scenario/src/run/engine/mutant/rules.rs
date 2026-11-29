@@ -247,3 +247,19 @@ impl<G: Layout> Game<G> {
         Ok(())
     }
 }
+
+impl<G: crate::run::engine::Layout> crate::run::engine::Game<G> {
+    /// A `[setup]` tape result as the mutation reads it.
+    pub(in crate::run::engine) fn mutate_tape(
+        &self,
+        t: &crate::dsl::TapeEntry,
+    ) -> crate::dsl::TapeEntry {
+        use crate::dsl::{Seat, TapeEntry};
+        match (self.mutation, t) {
+            (super::Mutation::SeatingIgnored, TapeEntry::Seating(s)) if self.seats > 0 => {
+                TapeEntry::Seating(Seat((s.0 + 1) % self.seats))
+            }
+            _ => t.clone(),
+        }
+    }
+}

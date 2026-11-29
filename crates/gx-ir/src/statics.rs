@@ -1,0 +1,81 @@
+//! `gx-ir::statics`: the typed IR: static abilities (CR 604).
+//!
+//! A static ability does its thing all the time while its source is on the
+//! battlefield (CR 604.1, 604.2): here, a list of [`Change`]s over a scope.
+//! The scope is the source itself, the object the source is attached to
+//! ("enchanted", "equipped", CR 301.5c, 303.4e), or every object of a set
+//! ([`ObjSet`], CR 611.3a: whatever its text indicates at each moment).
+//!
+//! [`Change`] (shared with the effects a spell makes) derives no order or
+//! hash, so [`StaticAbility`] orders and hashes by [`key`], a total key
+//! consistent with its equality.
+//!
+//! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md), [06-layers.md](../../../docs/hld/06-layers.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+
+use crate::change::{Amount, Change};
+use crate::filter::ObjSet;
+use crate::keyword::Keyword;
+
+/// Whom a static ability affects.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Scope {
+    /// Its source ("this creature").
+    This,
+    /// The object its source is attached to (CR 301.5c, 303.4e).
+    Attached,
+    /// Every object of the set, as it stands at each moment (CR 611.3a).
+    Objects(ObjSet),
+}
+
+/// A static ability (CR 604.1): its scope and the changes it makes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StaticAbility {
+    /// Whom it affects.
+    pub scope: Scope,
+    /// What it does, in printed order.
+    pub changes: Vec<Change>,
+}
+
+/// A total order key of one change, consistent with its equality: the
+/// variant, the two amounts (X above every fixed number) and the keyword.
+pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
+    let n = |a: Amount| match a {
+        Amount::Fixed(n) => i32::from(n),
+        Amount::X => i32::MAX,
+    };
+    match *c {
+        Change::Pump { power, toughness } => (0, n(power), n(toughness), None),
+        Change::GrantKeyword(k) => (1, 0, 0, Some(k)),
+        Change::Control => (2, 0, 0, None),
+    }
+}
+
+impl StaticAbility {
+    fn keys(&self) -> impl Iterator<Item = (u8, i32, i32, Option<Keyword>)> + '_ {
+        self.changes.iter().map(key)
+    }
+}
+
+impl PartialOrd for StaticAbility {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for StaticAbility {
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        self.scope
+            .cmp(&other.scope)
+            .then_with(|| self.keys().cmp(other.keys()))
+    }
+}
+
+impl core::hash::Hash for StaticAbility {
+    fn hash<H: core::hash::Hasher>(&self, h: &mut H) {
+        self.scope.hash(h);
+        self.changes.len().hash(h);
+        for k in self.keys() {
+            k.hash(h);
+        }
+    }
+}

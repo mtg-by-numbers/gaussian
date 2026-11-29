@@ -1,0 +1,107 @@
+//! `gx-bench::real::statics`: the real-card program's static abilities
+//! (CR 604) as `gx-view` reads them: `Program::statics` and `Program::part`
+//! of [`super::RealBook`].
+//!
+//! Each compiled `gx_compile::statics::StaticRow` is one [`Static`] whose
+//! routine id is [`BASE`]` + card * 8 + i` (above the spell routines, which
+//! are card ids, and below the mana abilities at `0x4000`), and each of its
+//! part rows one [`Part`]: a pump at layer 7c (CR 613.4c), a keyword grant
+//! at layer 6 (CR 613.1f), a control change at layer 2 (CR 613.1b), the
+//! scope mapped onto `ce::part::Filter` field by field.
+//!
+//! Cost: the `Static` lists are built once with the program; a read is two
+//! vector indexes. A card with no static answers an empty slice, which is
+//! all a program of the proof-of-concept decks ever answers.
+//!
+//! Design: [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use gx_compile::layout::Row;
+use gx_compile::statics::{Op as COp, PartRow, Rel as CRel};
+use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer};
+
+/// Routine ids of static abilities: `BASE + card * 8 + i`.
+pub const BASE: u16 = 0x2000;
+/// The first routine id past the statics' (the mana abilities').
+pub const END: u16 = 0x4000;
+
+/// The statics of every card, by card id - 1.
+pub struct Statics {
+    by_card: Vec<Vec<Static>>,
+}
+
+/// The `gx-view` part of one compiled part row.
+fn part_of(r: &PartRow) -> Part {
+    let (layer, op, arg, p, t) = match r.op {
+        COp::ModPt { p, t } => (layer::L7C, Op::ModPt, 0, p, t),
+        COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0),
+        COp::Control => (layer::L2, Op::Control, Part::EFFECT_CONTROLLER, 0, 0),
+    };
+    let s = r.scope;
+    Part {
+        layer,
+        op,
+        arg,
+        p,
+        t,
+        from_regs: false,
+        cda: false,
+        filter: Filter {
+            self_only: s.self_only,
+            types_any: s.types_any,
+            ctl: match s.ctl {
+                CRel::Any => Rel::Any,
+                CRel::You => Rel::You,
+                CRel::Opponent => Rel::Opponent,
+            },
+            other: s.other,
+            attached: s.attached,
+        },
+    }
+}
+
+impl Statics {
+    /// The statics of `rows` (card id = index + 1). A card whose routine
+    /// ids would pass [`END`] is an error (at most 1,023 cards have room).
+    pub fn of(rows: &[Row]) -> Result<Self, String> {
+        let mut by_card = Vec::with_capacity(rows.len());
+        for (k, r) in rows.iter().enumerate() {
+            let mut v = Vec::with_capacity(r.statics.len());
+            for (i, s) in r.statics.iter().enumerate() {
+                let routine = (k + 1)
+                    .checked_mul(8)
+                    .and_then(|x| x.checked_add(usize::from(BASE) + i))
+                    .filter(|&x| x < usize::from(END))
+                    .ok_or_else(|| format!("card {} has no room for static routine ids", k + 1))?;
+                v.push(Static {
+                    routine: routine as u16,
+                    parts: u8::try_from(s.parts.len()).map_err(|e| e.to_string())?,
+                    zones: 0,
+                });
+            }
+            by_card.push(v);
+        }
+        Ok(Self { by_card })
+    }
+
+    /// The statics of card id `card`, in printed order.
+    pub fn of_card(&self, card: u16) -> &[Static] {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|k| self.by_card.get(k))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// Part `part` of static routine `routine`.
+    pub fn part(&self, rows: &[Row], routine: u16, part: u8) -> Option<Part> {
+        let k = (routine < END)
+            .then(|| routine.checked_sub(BASE))
+            .flatten()?;
+        let row = rows.get(usize::from(k / 8).checked_sub(1)?)?;
+        let p = row
+            .statics
+            .get(usize::from(k % 8))?
+            .parts
+            .get(usize::from(part))?;
+        Some(part_of(p))
+    }
+}

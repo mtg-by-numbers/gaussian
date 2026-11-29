@@ -14,6 +14,7 @@
 
 pub mod ability;
 pub mod filter;
+pub mod statics;
 
 use crate::census::{Census, Schema};
 use crate::json::Value;
@@ -181,10 +182,12 @@ const LOWERED_PREFIX: [&str; 12] = [
 ];
 
 /// Bumped whenever the lowering changes, so a stale cache is never read.
-const VERSION: &str = "w6-trig/1";
+const VERSION: &str = "w7-static/1";
 
 fn lowered(kind: &str) -> bool {
-    LOWERED.contains(&kind) || LOWERED_PREFIX.iter().any(|p| kind.starts_with(p))
+    LOWERED.contains(&kind)
+        || statics::KINDS.contains(&kind)
+        || LOWERED_PREFIX.iter().any(|p| kind.starts_with(p))
 }
 
 /// A refusal: the kind name (or shape reason) that stops a card.

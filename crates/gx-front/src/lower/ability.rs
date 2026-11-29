@@ -482,6 +482,7 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
                 body: body(x.get("body"), announcement(x.get("announcement"))?)?,
             })
         }
+        Some("Static") => super::statics::ability(x),
         other => Err(format!("Ability::{}", other.unwrap_or("?"))),
     }
 }

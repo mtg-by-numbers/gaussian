@@ -1,13 +1,14 @@
 //! `gx-scenario::run::engine::program::words`: the scen-words card-table
 //! words compiled for the engine (docs/hld/16-scenarios.md, "Card table"):
 //! filters in words, cost parts ([`Leg`]), ability and trigger targets,
-//! constant-pool filters, face subtypes and layer-4 subtype statics.
+//! constant-pool filters, face subtypes and statics (layer-4 subtypes,
+//! layer-7c pumps, layer-6 keyword grants).
 //!
 //! Subtype ids are numbered from 1 in the order the scenario's `def` lines
 //! first name them, one table per scenario, as `gx-compile`'s `Subtypes`
 //! numbers a program's (02 "Subtypes in faces and filters").
 
-use super::super::mutant::{Mutation, Word};
+use super::super::mutant::{Mutation, StaticWord, Word};
 use crate::dsl::{Activated, Def, FilterWords, LegWord, Scope, SubOp, TargetKind, Where};
 use gx_prog::filter::{Atom, Clause, Filter, Subtypes, atom, cmp, patch, sig};
 use gx_prog::spell::{Leg, Target, leg};
@@ -230,8 +231,30 @@ pub(super) fn face_subtypes(d: &Def, ids: &mut Ids, m: Mutation) -> Subtypes {
     out
 }
 
-/// A def's `static` words as statics of row `row`, with their layer-4
-/// parts by routine; none under `SubtypeEffectsDropped`.
+/// Whom a `static` word's part affects, as the mutation reads it.
+fn scope_filter(s: Scope, m: Mutation) -> part::Filter {
+    match s {
+        Scope::This => part::Filter::SELF,
+        Scope::Attached if m.is_static(StaticWord::AttachedBonusOnSource) => part::Filter::SELF,
+        Scope::Attached => part::Filter::ATTACHED,
+        _ => part::Filter {
+            self_only: false,
+            types_any: CREATURE,
+            ctl: match s {
+                _ if m.is_static(StaticWord::StaticHitsEveryone) => Rel::Any,
+                Scope::YourCreatures | Scope::OthersYours => Rel::You,
+                Scope::Opponents => Rel::Opponent,
+                _ => Rel::Any,
+            },
+            other: matches!(s, Scope::OtherCreatures | Scope::OthersYours),
+            attached: false,
+        },
+    }
+}
+
+/// A def's `static` words as statics of row `row`, with their parts by
+/// routine: layer 4 for subtypes (none under `SubtypeEffectsDropped`),
+/// 7c for `pump` and 6 for `grant` (none under `StaticPumpIgnored`).
 pub(super) fn statics(
     d: &Def,
     row: usize,
@@ -239,31 +262,28 @@ pub(super) fn statics(
     ids: &mut Ids,
     m: Mutation,
 ) -> (Vec<Static>, Vec<(u16, Part)>) {
-    if m.is(Word::SubtypeEffectsDropped) {
-        return (Vec::new(), Vec::new());
-    }
     let mut st = Vec::new();
     let mut parts = Vec::new();
     for (i, s) in d.statics.iter().enumerate() {
+        let subtype = matches!(s.op, SubOp::Add | SubOp::Remove | SubOp::Set);
+        if (subtype && m.is(Word::SubtypeEffectsDropped))
+            || (!subtype && m.is_static(StaticWord::StaticPumpIgnored))
+        {
+            continue;
+        }
         let routine = STATIC_ROUTINES + u16::try_from(row * 8 + first + i).unwrap_or(0xff);
-        let filter = match s.scope {
-            Scope::This => part::Filter::SELF,
-            _ => part::Filter {
-                self_only: false,
-                types_any: CREATURE,
-                ctl: if s.scope == Scope::YourCreatures {
-                    Rel::You
-                } else {
-                    Rel::Any
-                },
-                other: s.scope == Scope::OtherCreatures,
-                attached: false,
-            },
-        };
-        let op = match s.op {
-            SubOp::Add => Op::AddSubtypes,
-            SubOp::Remove => Op::RemoveSubtypes,
-            SubOp::Set => Op::SetSubtypes,
+        let (layer, op, arg, p, t) = match s.op {
+            SubOp::Add => (layer::L4, Op::AddSubtypes, u64::from(ids.id(&s.name)), 0, 0),
+            SubOp::Remove => (
+                layer::L4,
+                Op::RemoveSubtypes,
+                u64::from(ids.id(&s.name)),
+                0,
+                0,
+            ),
+            SubOp::Set => (layer::L4, Op::SetSubtypes, u64::from(ids.id(&s.name)), 0, 0),
+            SubOp::Pump(p, t) => (layer::L7C, Op::ModPt, 0, p, t),
+            SubOp::Grant(k) => (layer::L6, Op::AddKeywords, k, 0, 0),
         };
         st.push(Static {
             routine,
@@ -273,14 +293,14 @@ pub(super) fn statics(
         parts.push((
             routine,
             Part {
-                layer: layer::L4,
+                layer,
                 op,
-                arg: u64::from(ids.id(&s.name)),
-                p: 0,
-                t: 0,
+                arg,
+                p,
+                t,
                 from_regs: false,
                 cda: false,
-                filter,
+                filter: scope_filter(s.scope, m),
             },
         ));
     }

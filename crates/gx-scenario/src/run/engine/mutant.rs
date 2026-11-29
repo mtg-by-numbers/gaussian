@@ -23,15 +23,17 @@ mod moves;
 mod owed;
 mod replace;
 mod rules;
+mod statics;
 mod trig_faces;
 mod words;
 
 pub(super) use rules::Hidden;
+pub use statics::StaticWord;
 pub use words::Word;
 
 use super::verbs::Kind;
 use super::{Game, Layout, refused};
-use crate::dsl::{Seat, TapeEntry, Verb};
+use crate::dsl::Verb;
 use crate::run::Refusal;
 use gx_prog::op::Opcode;
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -383,6 +385,8 @@ pub enum Mutation {
     /// A "whenever you cast" trigger reads as a draw trigger: it never
     /// triggers when a spell becomes cast (CR 601.2i).
     CastTriggerIgnored,
+    /// w7-static: one of [`StaticWord`]'s wrong engines.
+    Statics(StaticWord),
 }
 
 impl Mutation {
@@ -572,6 +576,19 @@ impl Mutation {
         (Mutation::StubSpellStays, &["608.3a"]),
         // fx5-trig (REVIEW-main-f7b03ba F2, F4)
         (Mutation::CastTriggerIgnored, &["601.2i"]),
+        // w7-static
+        (
+            Mutation::Statics(StaticWord::StaticPumpIgnored),
+            &["604.1", "604.2", "613.1f"],
+        ),
+        (
+            Mutation::Statics(StaticWord::StaticHitsEveryone),
+            &["604.2"],
+        ),
+        (
+            Mutation::Statics(StaticWord::AttachedBonusOnSource),
+            &["301.5c", "303.4e"],
+        ),
     ];
 }
 
@@ -632,16 +649,6 @@ impl<G: Layout> Game<G> {
             _ => true,
         };
         first.then_some(id)
-    }
-
-    /// A `[setup]` tape result as the mutation reads it.
-    pub(super) fn mutate_tape(&self, t: &TapeEntry) -> TapeEntry {
-        match (self.mutation, t) {
-            (Mutation::SeatingIgnored, TapeEntry::Seating(s)) if self.seats > 0 => {
-                TapeEntry::Seating(Seat((s.0 + 1) % self.seats))
-            }
-            _ => t.clone(),
-        }
     }
 
     /// Breaks the deal after `control::game` dealt (CR 103.5).

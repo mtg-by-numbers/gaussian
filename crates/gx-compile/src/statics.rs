@@ -1,0 +1,195 @@
+//! `gx-compile::statics`: static abilities (CR 604) to layer parts.
+//!
+//! [`row`] compiles one `gx-ir` static ability into one [`StaticRow`]: one
+//! [`PartRow`] per change, in printed order. A pump is a layer-7c part
+//! (CR 613.4c), a keyword grant a layer-6 part (CR 613.1f) and a control
+//! change on the attached object a layer-2 part (CR 613.1b). The scope
+//! becomes the five tests the layer walk's filter has today (`gx-view`
+//! `ce::part::Filter`): the source only, the object it is attached to
+//! (CR 301.5c, 303.4e), card types (one of), the controller relation and
+//! "other". A program maps a row onto `ce::part::Part` (this crate has no
+//! `gx-view` edge; `gx-bench::real::statics` does it).
+//!
+//! What the walk cannot test refuses the card, one kind per filter atom
+//! (`engine:static filter <atom>`: subtype, colour, compare, tapped and the
+//! rest), so the census counts what each next engine step would unlock.
+//! An amount of X and a control change over a set or the source refuse as
+//! `engine:static amount`; a ninth static on a face as `engine:static
+//! count` (routine ids leave room for eight).
+//!
+//! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+
+use crate::filter::{Refusal, type_bit};
+use crate::layout::keyword_bit;
+use gx_ir::change::{Amount, Change};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation, Zone};
+use gx_ir::statics::{Scope as IrScope, StaticAbility};
+
+/// Statics a face may have: routine ids are `base + card * 8 + i`.
+pub const MAX_STATICS: usize = 8;
+
+/// The controller relation of a scope to the effect's controller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rel {
+    /// Anyone's.
+    Any,
+    /// The effect's controller's (CR 109.5).
+    You,
+    /// An opponent's.
+    Opponent,
+}
+
+/// Whom a part affects: the five tests of the layer walk's filter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Scope {
+    /// Only the source itself.
+    pub self_only: bool,
+    /// The object the source is attached to (CR 301.5c, 303.4e).
+    pub attached: bool,
+    /// Card type bits (02-signature order) the object must have one of; 0 any.
+    pub types_any: u16,
+    /// Controller relation.
+    pub ctl: Rel,
+    /// Excludes the source ("other").
+    pub other: bool,
+}
+
+impl Scope {
+    const SET: Self = Self {
+        self_only: false,
+        attached: false,
+        types_any: 0,
+        ctl: Rel::Any,
+        other: false,
+    };
+}
+
+/// What a part does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Op {
+    /// Layer 7c: power and toughness change by these (CR 613.4c).
+    ModPt {
+        /// Power change.
+        p: i16,
+        /// Toughness change.
+        t: i16,
+    },
+    /// Layer 6: gains these signature keyword bits (CR 613.1f).
+    AddKeywords(u64),
+    /// Layer 2: the effect's controller controls it (CR 613.1b).
+    Control,
+}
+
+/// One layer part of a static.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PartRow {
+    /// What it does.
+    pub op: Op,
+    /// Whom.
+    pub scope: Scope,
+}
+
+/// One static ability: its parts, in printed order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StaticRow {
+    /// One per change.
+    pub parts: Vec<PartRow>,
+}
+
+/// A face's static abilities, in printed order (`layout::Row::statics`).
+pub type Rows = Vec<StaticRow>;
+
+fn atom(why: &str) -> Refusal {
+    format!("engine:static filter {why}")
+}
+
+/// Folds one conjunct of a set's filter into `s`, or names the atom the
+/// walk cannot test.
+fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
+    let types = |v: &[Filter]| {
+        v.iter().try_fold(0u16, |m, x| match x {
+            Filter::Type(t) => Some(m | 1 << type_bit(*t)),
+            _ => None,
+        })
+    };
+    match f {
+        Filter::Any | Filter::Permanent | Filter::Zone(Zone::Battlefield) => {}
+        Filter::AllOf(v) => v.iter().try_for_each(|x| conjunct(x, s))?,
+        Filter::Type(t) if s.types_any == 0 => s.types_any = 1 << type_bit(*t),
+        Filter::Type(_) => return Err(atom("two types")),
+        Filter::AnyOf(v) => match types(v) {
+            Some(m) if s.types_any == 0 => s.types_any = m,
+            Some(_) => return Err(atom("two types")),
+            None => return Err(atom("any of")),
+        },
+        Filter::Controller(Relation::You) => s.ctl = Rel::You,
+        Filter::Controller(Relation::Opponent) => s.ctl = Rel::Opponent,
+        Filter::Not(b) if **b == Filter::SameObject(ObjRef::Source) => s.other = true,
+        Filter::Not(_) => return Err(atom("not")),
+        Filter::Subtype(_) => return Err(atom("subtype")),
+        Filter::Supertype(_) => return Err(atom("supertype")),
+        Filter::Colour(_) | Filter::Colourless | Filter::Multicoloured => {
+            return Err(atom("colour"));
+        }
+        Filter::Owner(_) => return Err(atom("owner")),
+        Filter::Zone(_) => return Err(atom("zone")),
+        Filter::SameObject(_) => return Err(atom("same object")),
+        Filter::Compare(..) => return Err(atom("compare")),
+        Filter::Tapped => return Err(atom("tapped")),
+        Filter::Attacking => return Err(atom("attacking")),
+        Filter::Blocking => return Err(atom("blocking")),
+        Filter::Token => return Err(atom("token")),
+        Filter::Card => return Err(atom("card")),
+        Filter::Keyword(_) => return Err(atom("keyword")),
+    }
+    Ok(())
+}
+
+/// The scope of a static on the battlefield (CR 611.3a).
+fn scope(s: &IrScope) -> Result<Scope, Refusal> {
+    Ok(match s {
+        IrScope::This | IrScope::Objects(ObjSet::One(ObjRef::Source)) => Scope {
+            self_only: true,
+            ..Scope::SET
+        },
+        IrScope::Attached => Scope {
+            attached: true,
+            ..Scope::SET
+        },
+        IrScope::Objects(ObjSet::One(_)) => return Err(atom("target")),
+        IrScope::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        }) => {
+            let mut out = Scope::SET;
+            conjunct(filter, &mut out)?;
+            out
+        }
+        IrScope::Objects(ObjSet::Zone { .. }) => return Err(atom("zone")),
+    })
+}
+
+/// Compiles one static ability.
+pub fn row(s: &StaticAbility) -> Result<StaticRow, Refusal> {
+    let sc = scope(&s.scope)?;
+    let parts = s
+        .changes
+        .iter()
+        .map(|c| {
+            let op = match *c {
+                Change::Pump {
+                    power: Amount::Fixed(p),
+                    toughness: Amount::Fixed(t),
+                } => Op::ModPt { p, t },
+                Change::GrantKeyword(k) => Op::AddKeywords(keyword_bit(k)),
+                Change::Control if sc.attached => Op::Control,
+                Change::Pump { .. } | Change::Control => {
+                    return Err("engine:static amount".to_owned());
+                }
+            };
+            Ok(PartRow { op, scope: sc })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(StaticRow { parts })
+}

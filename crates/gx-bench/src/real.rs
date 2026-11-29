@@ -13,6 +13,8 @@
 //!
 //! Design: [14-speed-alloc.md](../../../docs/hld/14-speed-alloc.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+pub mod statics;
+
 use gx_compile::layout::{Row, compile, types};
 use gx_front::ir::ability::Ability as IrAbility;
 use gx_front::ir::card::Card;
@@ -43,6 +45,8 @@ pub struct RealBook {
     spell_words: Vec<Vec<u32>>,
     /// Some row has a triggered ability (`Program::has_triggers`).
     triggers: bool,
+    /// The static abilities (`Program::statics`, `Program::part`).
+    statics: statics::Statics,
 }
 
 /// The decks and the program they are built from.
@@ -158,17 +162,17 @@ impl Program for RealBook {
             ..Face::default()
         })
     }
-    fn statics(&self, _: u16, _: u8) -> &[Static] {
-        &[]
+    fn statics(&self, card: u16, _: u8) -> &[Static] {
+        self.statics.of_card(card)
     }
-    fn part(&self, _: u16, _: u8) -> Option<Part> {
-        None
+    fn part(&self, routine: u16, part: u8) -> Option<Part> {
+        self.statics.part(&self.rows, routine, part)
     }
     fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
         self.spell_row(card)
     }
     fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
-        (routine < ABILITIES)
+        (routine < statics::BASE)
             .then(|| self.spell_row(routine))
             .flatten()
     }
@@ -387,7 +391,7 @@ fn poc_shape(c: &Card) -> bool {
                 }
             }
             // Not a proof-of-concept shape: the decks stay as they were.
-            IrAbility::Triggered { .. } => return false,
+            IrAbility::Triggered { .. } | IrAbility::Static(_) => return false,
         }
     }
     if activated - intrinsic > 1 {
@@ -422,7 +426,9 @@ impl RealBook {
             rows.push(r);
         }
         let triggers = rows.iter().any(|r| !r.triggers.is_empty());
+        let statics = statics::Statics::of(&rows)?;
         Ok(Self {
+            statics,
             rows,
             words,
             spell_words,

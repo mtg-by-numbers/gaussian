@@ -1,0 +1,532 @@
+//! Static abilities from card text, proved on real cards (w7-static, CR
+//! 604): each card is chosen by its shape (never by name), lowered,
+//! compiled into static rows and read through the layer walk (`gx-view`
+//! `ce` and `chars`) under the armed checking allocator (zero
+//! allocations). Prints counts only. Skips, saying so, when the release is
+//! absent.
+//!
+//! - an anthem for the creatures its controller controls (CR 604.1, 604.2,
+//!   611.3a, 613.4c): its controller's creatures gain, an opponent's do
+//!   not, and its source only when its text does not say "other";
+//! - an Aura's bonus on the enchanted creature (CR 303.4e), gone when the
+//!   Aura leaves (CR 604.1: it functions only on the battlefield);
+//! - an Equipment's bonus following it to a new creature (CR 301.5c);
+//! - a keyword grant (layer 6, CR 613.1f) that changes a combat result: an
+//!   attacker given flying is no longer blocked by a ground creature
+//!   (702.9b).
+//!
+//! Auras and Equipment do not lower yet (their enchant and equip abilities
+//! are another family): their static abilities are lowered from the real
+//! card's text and attached by an `Attach` event, as an effect would
+//! attach them (CR 701.3a).
+
+gx_alloc::install!();
+
+use gx_bench::real::RealBook;
+use gx_compile::layout::{Row, types};
+use gx_compile::statics::{Op, Rel, Scope};
+use gx_core::control::game::{self, Setup};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::legal::{class, class_of};
+use gx_front::ir::ability::Ability;
+use gx_front::ir::card::Card;
+use gx_front::ir::filter::CardType;
+use gx_front::ir::statics::Scope as IrScope;
+use gx_front::lower::{self, Lowered};
+use gx_front::ogram;
+use gx_state::event::{Event, EventKind};
+use gx_state::journal::NoJournal;
+use gx_state::rng::Xoshiro256;
+use gx_state::scratch::n4::Scratch;
+use gx_state::store::{ObjRef as Ref, n4};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::chars::{self, kw};
+use gx_view::derive::{Buffer, ViewId};
+
+type St = n4::Store;
+type Dv = n4::Derived;
+type J = NoJournal;
+
+struct W {
+    g: Box<St>,
+    d: Box<Dv>,
+    x: Box<Scratch>,
+    book: RealBook,
+    next: u16,
+}
+
+impl W {
+    /// A four-seat game at its first priority decision; every library
+    /// cycles the program's card ids.
+    fn new(book: RealBook) -> W {
+        let mut w = W {
+            g: Box::new(St::EMPTY),
+            d: Box::new(Dv::ZERO),
+            x: Box::new(Scratch::ZERO),
+            book,
+            next: 400,
+        };
+        w.g.set_rng(&Xoshiro256::from_seed(7));
+        let ids = w.book.len() as u16;
+        let deck: Vec<u16> = (0..40).map(|i| 1 + (i % ids)).collect();
+        let decks: [&[u16]; 4] = [&deck; 4];
+        w.with(|cx| {
+            game::start(
+                cx,
+                &Setup {
+                    decks: &decks,
+                    life: 20,
+                    format: 0,
+                },
+            )
+            .unwrap();
+        });
+        let o = w.step();
+        w.until(o, |_, d| d.kind == DecisionKind::Priority);
+        w
+    }
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, (), St, StoreRng>) -> R) -> R {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        let mut log = ();
+        let mut cx =
+            Ctx::<J, (), St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
+        f(&mut cx)
+    }
+    fn step(&mut self) -> Outcome {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        step::<J, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env).unwrap()
+    }
+    fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        apply::<J, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i).unwrap()
+    }
+    /// Answers entry 0 until `stop` holds at a decision (returned).
+    fn until(
+        &mut self,
+        mut o: Outcome,
+        mut stop: impl FnMut(&mut W, &Decision) -> bool,
+    ) -> Outcome {
+        for _ in 0..2000 {
+            let Outcome::Decision(d) = o else {
+                return o;
+            };
+            if stop(self, &d) {
+                return o;
+            }
+            o = self.apply(&d, 0);
+        }
+        panic!("no stop");
+    }
+    /// Legal code `i` of decision `d`.
+    fn code(&mut self, d: &Decision, i: u16) -> u32 {
+        self.with(|cx| {
+            let f = cx.frame(d.frame).unwrap();
+            gx_core::legal::nth(cx, f, d.kind, u32::from(i)).unwrap()
+        })
+    }
+    /// The first legal entry of `d` whose code passes `f`.
+    fn entry(&mut self, d: &Decision, f: impl Fn(u32) -> bool) -> Option<u16> {
+        (0..d.count).find(|&i| f(self.code(d, i)))
+    }
+    fn active(&mut self) -> u8 {
+        gx_core::control::step::active(&mut *self.g)
+    }
+    /// Puts card `card` onto the battlefield under `owner`, not summoning sick.
+    fn create(&mut self, card: u16, owner: u8) -> Ref {
+        let slot = self.next;
+        self.next += 1;
+        let r = self.with(|cx| {
+            let b = cx.batch().unwrap();
+            let ev = Event::zone_move(
+                b,
+                u32::from(slot),
+                pack_dest(zone::battlefield(n4::N), Pos::Bottom),
+                Cause::Create,
+            )
+            .with_b(u32::from(card) | u32::from(owner) << 24);
+            cx.emit_with(&ev, &[]).unwrap()
+        });
+        self.g.slots[usize::from(r.slot)].set_controller(owner);
+        self.g.slots[usize::from(r.slot)].status &= !status::SICK;
+        r
+    }
+    /// Attaches `a` to `host` (CR 701.3a).
+    fn attach(&mut self, a: Ref, host: Ref) {
+        self.with(|cx| {
+            let ev = Event::new(EventKind::Attach, 0)
+                .with_a(a.to_u32())
+                .with_b(host.to_u32());
+            cx.emit(&ev).unwrap();
+        });
+    }
+    /// Moves `o` to its owner's graveyard.
+    fn bury(&mut self, o: Ref) {
+        let gy = zone::graveyard(usize::from(self.g.slots[usize::from(o.slot)].owner()));
+        self.with(|cx| {
+            let b = cx.batch().unwrap();
+            let ev = Event::zone_move(b, o.to_u32(), pack_dest(gy, Pos::Top), Cause::Effect);
+            cx.emit_with(&ev, &[]).unwrap();
+        });
+    }
+    /// Power, toughness and keywords of `o` after the layer walk.
+    fn chars(&mut self, o: Ref) -> (i16, i16, u64) {
+        self.with(|cx| {
+            cx.pull(ViewId::Chars).unwrap();
+            let v = cx.d.view();
+            let s = usize::from(o.slot);
+            (
+                chars::power(&v, s).unwrap(),
+                chars::toughness(&v, s).unwrap(),
+                chars::get(&v, s).map_or(0, |e| chars::keywords(&e)),
+            )
+        })
+    }
+}
+
+fn compiled(l: &Lowered) -> Option<Row> {
+    gx_compile::layout::compile(&l.card, &gx_compile::filter::Subtypes::default()).ok()
+}
+
+/// The lowered pool and the release directory, or None (absent).
+fn pool() -> Option<(std::path::PathBuf, Vec<Lowered>)> {
+    let dir = ogram::default_dir()?;
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let cards = lower::cached(&rel).expect("the faces decode");
+    Some((dir, cards))
+}
+
+/// A vanilla creature with positive toughness.
+fn vanilla(pool: &[Lowered]) -> &Lowered {
+    pool.iter()
+        .find(|l| {
+            l.card.is(CardType::Creature)
+                && l.card.types.len() == 1
+                && l.card.abilities.is_empty()
+                && l.card.pt.is_some_and(|p| p.0 > 0 && p.1 > 0)
+                && compiled(l).is_some()
+        })
+        .expect("a vanilla creature")
+}
+
+/// The one static of a compiled card whose every other ability is a keyword.
+fn only_static(l: &Lowered, r: &Row) -> bool {
+    r.statics.len() == 1
+        && l.card
+            .abilities
+            .iter()
+            .all(|a| matches!(a, Ability::Keyword(_) | Ability::Static(_)))
+}
+
+/// "Creatures you control" (optionally "other").
+fn yours(s: &Scope, other: bool) -> bool {
+    s.types_any == types::CREATURE
+        && s.ctl == Rel::You
+        && s.other == other
+        && !s.self_only
+        && !s.attached
+}
+
+/// A card whose one static pumps the creatures its controller controls,
+/// "other" or not, a creature if the pool has one (a lord); its total pump
+/// (power, toughness).
+fn lord(pool: &[Lowered], other: bool) -> Option<(&Lowered, (i16, i16))> {
+    let shape = |l: &&Lowered| {
+        let r = compiled(l)?;
+        if !only_static(l, &r) {
+            return None;
+        }
+        let mut pump = (0, 0);
+        for p in &r.statics[0].parts {
+            match p.op {
+                Op::ModPt { p: dp, t: dt } if yours(&p.scope, other) => {
+                    pump = (pump.0 + dp, pump.1 + dt);
+                }
+                _ => return None,
+            }
+        }
+        (pump.0 > 0 && pump.1 >= 0).then_some(pump)
+    };
+    let creature = |l: &&Lowered| l.card.is(CardType::Creature);
+    let pick = |want: bool| {
+        pool.iter()
+            .filter(|l| creature(l) == want)
+            .find_map(|l| shape(&l).map(|p| (l, p)))
+    };
+    pick(true).or_else(|| pick(false))
+}
+
+/// A real Aura or Equipment face (subtype `sub`) whose only static pumps
+/// the object it is attached to, lowered from its text with only that
+/// static (its enchant or equip ability is another family).
+fn attachment(dir: &std::path::Path, sub: &str, ty: CardType) -> Option<(Lowered, (i16, i16))> {
+    let rel = ogram::Release::open(dir).expect("the pinned release checks");
+    let mut found = None;
+    rel.faces(|f, _| {
+        if found.is_some() || !f.pool || f.layout != "normal" || f.status != "unique" {
+            return;
+        }
+        let ch = f.card.get("characteristics");
+        let subs = ch.and_then(|c| c.get("subtypes")).and_then(|s| s.arr());
+        if !subs.is_some_and(|s| s.iter().any(|x| x.str() == Some(sub))) {
+            return;
+        }
+        let abilities = f.card.get("abilities").and_then(|a| a.arr()).unwrap_or(&[]);
+        let statics: Vec<Ability> = abilities
+            .iter()
+            .filter(|a| a.get("kind").and_then(|k| k.str()) == Some("Static"))
+            .filter_map(|a| lower::ability::ability(a).ok())
+            .collect();
+        let [Ability::Static(s)] = statics.as_slice() else {
+            return;
+        };
+        if s.scope != IrScope::Attached {
+            return;
+        }
+        let card = Card {
+            types: vec![ty],
+            subtypes: vec![sub.to_owned()],
+            abilities: statics.clone(),
+            ..Card::default()
+        };
+        let l = Lowered {
+            oracle_id: f.oracle_id.clone(),
+            name: String::new(),
+            kinds: Default::default(),
+            card,
+        };
+        let Some(r) = compiled(&l) else {
+            return;
+        };
+        let mut pump = (0, 0);
+        for p in &r.statics[0].parts {
+            match p.op {
+                Op::ModPt { p: dp, t: dt } if p.scope.attached => {
+                    pump = (pump.0 + dp, pump.1 + dt);
+                }
+                _ => return,
+            }
+        }
+        if pump.0 > 0 && pump.1 >= 0 {
+            found = Some((l, pump));
+        }
+    })
+    .expect("the faces decode");
+    found
+}
+
+fn base(l: &Lowered) -> (i16, i16) {
+    l.card.pt.expect("a creature")
+}
+
+fn add(a: (i16, i16), b: (i16, i16)) -> (i16, i16) {
+    (a.0 + b.0, a.1 + b.1)
+}
+
+/// CR 604.1, 604.2, 611.3a, 613.4c: a lord without "other" pumps itself
+/// and its controller's other creatures; one with "other" pumps only the
+/// others; neither pumps an opponent's creature.
+#[test]
+fn an_anthem_pumps_its_controllers_creatures_only() {
+    let Some((_, pool)) = pool() else {
+        println!("real_statics: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let plain = vanilla(&pool);
+    let mut ran = 0;
+    for other in [false, true] {
+        let Some((lord, pump)) = lord(&pool, other) else {
+            println!("real_statics: no lord with other={other} in the pool");
+            continue;
+        };
+        let book = RealBook::of(&[lord, plain]).expect("the cards compile");
+        let mut w = W::new(book);
+        let armed = gx_alloc::check::arm();
+        let a = w.active();
+        let opp = (a + 1) % 4;
+        let src = w.create(1, a);
+        let mine = w.create(2, a);
+        let theirs = w.create(2, opp);
+        let got = (w.chars(src), w.chars(mine), w.chars(theirs));
+        assert_eq!(armed.disarm(), 0);
+        // The source is in its own scope only as a creature, and only
+        // when the text does not say "other".
+        if lord.card.is(CardType::Creature) {
+            let me = if other {
+                base(lord)
+            } else {
+                add(base(lord), pump)
+            };
+            assert_eq!((got.0.0, got.0.1), me, "the source (other={other})");
+        }
+        println!(
+            "real_statics: lord other={other} creature={}",
+            lord.card.is(CardType::Creature)
+        );
+        assert_eq!(
+            (got.1.0, got.1.1),
+            add(base(plain), pump),
+            "its controller's creature"
+        );
+        assert_eq!((got.2.0, got.2.1), base(plain), "an opponent's creature");
+        ran += 1;
+    }
+    assert!(ran > 0, "a lord of either shape is in the pool");
+    println!("real_statics: lords proved {ran}");
+}
+
+/// CR 303.4e, 604.1: an Aura's static pumps the enchanted creature and
+/// no other; when the Aura leaves the battlefield the bonus is gone.
+#[test]
+fn an_auras_bonus_is_on_the_enchanted_creature_until_it_leaves() {
+    let Some((dir, pool)) = pool() else {
+        println!("real_statics: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let (aura, pump) = attachment(&dir, "Aura", CardType::Enchantment).expect("an Aura that pumps");
+    let plain = vanilla(&pool);
+    let book = RealBook::of(&[&aura, plain]).expect("the cards compile");
+    let mut w = W::new(book);
+    let armed = gx_alloc::check::arm();
+    let a = w.active();
+    let host = w.create(2, a);
+    let bystander = w.create(2, a);
+    let au = w.create(1, a);
+    w.attach(au, host);
+    let on = (w.chars(host), w.chars(bystander));
+    w.bury(au);
+    let off = w.chars(host);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(
+        (on.0.0, on.0.1),
+        add(base(plain), pump),
+        "the enchanted creature"
+    );
+    assert_eq!((on.1.0, on.1.1), base(plain), "another creature");
+    assert_eq!((off.0, off.1), base(plain), "the Aura has left");
+}
+
+/// CR 301.5c: an Equipment's bonus is on the creature it is attached to,
+/// and follows it when it is attached to another.
+#[test]
+fn an_equipments_bonus_follows_it_to_a_new_creature() {
+    let Some((dir, pool)) = pool() else {
+        println!("real_statics: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let (eq, pump) =
+        attachment(&dir, "Equipment", CardType::Artifact).expect("an Equipment that pumps");
+    let plain = vanilla(&pool);
+    let book = RealBook::of(&[&eq, plain]).expect("the cards compile");
+    let mut w = W::new(book);
+    let armed = gx_alloc::check::arm();
+    let a = w.active();
+    let first = w.create(2, a);
+    let second = w.create(2, a);
+    let e = w.create(1, a);
+    w.attach(e, first);
+    let before = (w.chars(first), w.chars(second));
+    w.attach(e, second);
+    let after = (w.chars(first), w.chars(second));
+    assert_eq!(armed.disarm(), 0);
+    let up = add(base(plain), pump);
+    assert_eq!(
+        ((before.0.0, before.0.1), (before.1.0, before.1.1)),
+        (up, base(plain))
+    );
+    assert_eq!(
+        ((after.0.0, after.0.1), (after.1.0, after.1.1)),
+        (base(plain), up)
+    );
+}
+
+/// CR 613.1f, 702.9b: a static that gives its controller's creatures
+/// flying turns a blockable attacker into one a ground creature cannot
+/// block.
+#[test]
+fn a_keyword_grant_changes_who_can_block() {
+    let Some((_, pool)) = pool() else {
+        println!("real_statics: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let granter = pool
+        .iter()
+        .find(|l| {
+            compiled(l).is_some_and(|r| {
+                only_static(l, &r)
+                    && r.statics[0].parts.iter().all(|p| match p.op {
+                        Op::AddKeywords(k) => {
+                            k == kw::FLYING
+                                && p.scope.ctl == Rel::You
+                                && !p.scope.self_only
+                                && !p.scope.attached
+                                && p.scope.types_any & types::CREATURE != 0
+                        }
+                        _ => true,
+                    })
+                    && r.statics[0]
+                        .parts
+                        .iter()
+                        .any(|p| p.op == Op::AddKeywords(kw::FLYING))
+            })
+        })
+        .expect("a static that grants flying to its controller's creatures");
+    let plain = vanilla(&pool);
+    // Blocks offered to the defender's ground creature, with and without
+    // the granting permanent on the attacker's side.
+    let blocks = |with: bool| {
+        let book = RealBook::of(&[granter, plain]).expect("the cards compile");
+        let mut w = W::new(book);
+        let a = w.active();
+        let def = (a + 1) % 4;
+        if with {
+            w.create(1, a);
+        }
+        let att = w.create(2, a);
+        let _ground = w.create(2, def);
+        let armed = gx_alloc::check::arm();
+        let flying = w.chars(att).2 & kw::FLYING != 0;
+        let o = w.step();
+        let o = w.until(o, |_, d| d.kind == DecisionKind::DeclareAttackers);
+        let Outcome::Decision(d) = o else {
+            panic!("{o:?}")
+        };
+        let want = (u32::from(att.slot) << 12) | u32::from(def);
+        let at = w
+            .entry(&d, |c| {
+                class_of(c) == class::ATTACK && c & 0xFF_FFFF == want
+            })
+            .expect("the attack is offered");
+        let o = w.apply(&d, at);
+        let Outcome::Decision(d) = o else {
+            panic!("{o:?}")
+        };
+        let o = w.apply(&d, d.count - 1);
+        // A seat with no legal block is asked nothing (CR 509.1a): the
+        // unblocked attacker then deals its combat damage (510.1).
+        let o = w.until(o, |w, d| {
+            d.kind == DecisionKind::DeclareBlockers || w.g.seats[usize::from(def)].life < 20
+        });
+        let Outcome::Decision(d) = o else {
+            panic!("{o:?}")
+        };
+        let n = if d.kind == DecisionKind::DeclareBlockers {
+            (0..d.count)
+                .filter(|&i| class_of(w.code(&d, i)) == class::BLOCK)
+                .count()
+        } else {
+            0
+        };
+        assert_eq!(armed.disarm(), 0);
+        (flying, n, 20 - w.g.seats[usize::from(def)].life)
+    };
+    let power = i32::from(base(plain).0);
+    assert_eq!(
+        blocks(false),
+        (false, 1, 0),
+        "a ground attacker can be blocked"
+    );
+    assert_eq!(blocks(true), (true, 0, power), "the granted flier cannot");
+}

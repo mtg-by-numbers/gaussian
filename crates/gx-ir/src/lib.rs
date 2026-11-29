@@ -6,8 +6,10 @@
 
 pub mod ability;
 pub mod card;
+pub mod change;
 pub mod cost;
 pub mod effect;
 pub mod filter;
 pub mod keyword;
+pub mod statics;
 pub mod value;
