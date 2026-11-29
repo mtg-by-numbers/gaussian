@@ -201,14 +201,15 @@ An option is its stable `id` plus a structured description: what it does
 (`act`), its source object, and a cost, target or operand where it has one.
 
 <details>
-<summary>Full numbers: every option member, 7 rows</summary>
+<summary>Full numbers: every option member, 9 rows</summary>
 
 | Member | Holds |
 |---|---|
 | `id` | the stable option id: the engine's action code |
 | `act` | `pass`, `keep`, `mulligan`, `play_land`, `mana`, `cast`, `activate`, `choose`, `order`, `attack`, `block`, `done` or `abandon` (a mana window that can never pay gives up the cast, CR 601.2h, 734.1) |
 | `src` | the source object: `o` (slot), `card` when visible, `own`, `ctl`, `st`, `dmg` |
-| `cost` | a spell's mana cost in pip-vector order (W, U, B, R, G, C, snow, generic) |
+| `cost` | a spell's mana cost in pip-vector order (W, U, B, R, G, C, snow, generic); from the command zone, the commander tax is in the generic part |
+| `from`, `tax` | on a cast from the command zone: `command`, and the commander tax (CR 903.8) |
 | `target` | `{"seat":s}` or an object, for an attack and for a target of a spell or ability being cast or activated (115.1) |
 | `ability`, `attacker_row` | an activation's ability index; a block's attacker row |
 | `n`, `own` | a `choose` option's operand, and the owner of slot `n - 16` when `n` is at least 16 |
@@ -234,6 +235,19 @@ layer 6), read from `chars` (CR 613.4). The session pulls `chars` before
 writing a view; when a layer it does not build is live the pull fails and
 no `pt` or `kw` is sent. Nothing is computed for the wire: counts and links
 are store fields, numbers are `chars` entries.
+
+In a Commander game (CR 903) a seat row also carries `cmdrs` (its commander
+card ids, public, 903.3), `cmd_casts` (casts of each from the command zone so
+far, 903.8; the tax is twice that) and `cmd_dmg` (combat damage this seat has
+taken, one cell per seat and commander in seat order, 903.10a), and an object
+the seat knows carries `cmdr` when it is a commander, wherever it is. Each is
+written only when present: a game without commanders sends the same bytes as
+before. A `cast` option from the command zone carries `from` `command` and
+`tax`, and its `cost` already holds the tax in the generic part. A decision
+that is a commander's move offer (the 903.9a state-based offer, or the 903.9b
+replacement) carries `offer` `commander` and `obj`, read by `Posed` from the
+frame (`commander::open_return`) or the replacement index entry
+(`repl_index::commander::owner_decides`); no engine code was added.
 
 Every object reference is written with `o` first and `card` right after it,
 and `card` only when visible: a hidden slot can never appear as
@@ -417,17 +431,6 @@ From this protocol they need:
 
 ## Adapter to the reference web client
 
-`gx-web` lets the reference engine's browser client (gorge's `web/`, a
-Svelte page that holds no rules and renders what its server sends) play one
-four-seat session: seat 0 in the browser, the other three seats `gx-server`
-bot policies. It is a translator only. It reads the human seat's own lines
-(`update`, `decision`, `over`, and the `view` of a `resync`), writes them as
-the client's frames and records, and turns the client's answer back into
-option ids that `Session::answer` checks like any seat's answer. No line of
-another seat reaches it, so it cannot send a card the seat may not know
-(CR 400.2); the byte-level check of this page's "Hidden information" row
-still holds underneath.
-
 ```mermaid
 sequenceDiagram
   participant B as browser client
@@ -454,6 +457,17 @@ sequenceDiagram
   end
   W-->>B: decision frame, or match_end
 ```
+
+`gx-web` lets the reference engine's browser client (gorge's `web/`, a
+Svelte page that holds no rules and renders what its server sends) play one
+four-seat session: seat 0 in the browser, the other three seats `gx-server`
+bot policies. It is a translator only. It reads the human seat's own lines
+(`update`, `decision`, `over`, and the `view` of a `resync`), writes them as
+the client's frames and records, and turns the client's answer back into
+option ids that `Session::answer` checks like any seat's answer. No line of
+another seat reaches it, so it cannot send a card the seat may not know
+(CR 400.2); the byte-level check of this page's "Hidden information" row
+still holds underneath.
 
 Transport is plain HTTP/1.1 with Server-Sent Events, so no crate beyond the
 workspace is needed (`deny.toml` unchanged except the new crate's line). One
@@ -490,7 +504,7 @@ until then).
 ### Mapping
 
 <details>
-<summary>Every frame, route and field the client uses during one game, and its source in the session</summary>
+<summary>Full numbers: every frame, route and field the client uses during one game, and its source in the session</summary>
 
 The client's types are [`protocol.ts`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/protocol.ts#L27);
 its stream is [`stream.ts`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/lib/stream.ts#L25)
@@ -508,8 +522,10 @@ a seated page applies frames in [`match.svelte.ts`](https://github.com/adams-sha
 | `snapshot` | `view`, `turn_starts`, `head`, `seats` | the seat view of the latest `resync`; `turn_starts` are the `turn` events' numbers | mapped (the seat's view, never a spectator's) |
 | `event` | `EventBody`: `event` (`seq`, `kind`, `player`, `obj`, `to`, `amount`), `line` | each event of seat 0's `update`, numbered from 1; kinds renamed (`move` to `zone_change`, `seat_leaves` to `player_lost`, ...); priority, pool, chance and moves into a library are left out of the transcript | mapped |
 | `decision` | `DecisionBody`: `player`, `kind`, `prompt` | seat 0's `decision`; each also adds a `decision_ask` event whose number is the `Decision.seq` | mapped |
-| `match_end` | `result`, `winner`, `head` | `over`: `winners` (one seat: `win`; none: `draw`), `halt` gives `aborted` | mapped |
+| `match_end` | `result`, `winner`, `head` | `over`: `winners` (one seat: `win`; none: `draw`), `halt` gives `aborted`; added `winners`, `losses` (seat and cause) and `seed`, written from the final board | mapped |
+| `POST /api/table`, `POST /api/concede` (token) | not in the client: a new game with an optional deck; a concession | `table::read_deck` and `format::deck::check`; `Session::concede` | added (17 "Commander at the table") |
 | `GET .../matches/1/view?seq&seat&token` | `View`: `viewer`, `visibility`, `turn`, `step`, `phase`, `active`, `priority`, `over`, `winner`, `players` (`PlayerView`), `stack` (`StackView`), `pending`, `decision` | the `view` member: seat rows give life and counts, zones give hand (own only), battlefield by controller, graveyards, exile and command by owner, stack | mapped; `seq` is ignored (the current view) |
+| `PlayerView` Commander fields | `command`, `commanders` (roster), `commander_casts`, `cmd_damage` (by commander object id); `lost_to` added | seat rows `cmdrs`, `cmd_casts`, `cmd_dmg`; objects' `cmdr` (17 "Commander at the table") | mapped |
 | `CardView` | `id`, `name`, `types`, `mana_cost`, `printing.name`, `tapped`, `power`, `toughness`, `printed_pt`, `damage`, `attacking`, `counters`, `keywords`, `attached_to`, `controller`, `owner`, `summon_sick`, `face_down` | object `o`, `card` (when visible), `own`, `ctl`, `st` bits, `dmg`, `ctr`, `att`, `pt`, `kw`; `defs` give name, type bits, printed power and toughness, cost | mapped; counters keyed `P1P1`, `M1M1`, `LOYALTY`, a keyword counter by its keyword |
 | `StackView.targets` | `TargetView`: `obj` or `player`, `is_player` | `tg` | mapped |
 | object ids | stable per object | slot reused after an object leaves (CR 400.7): `id = moves of the slot * 65536 + slot + 1` | mapped |
@@ -575,6 +591,57 @@ read, its counter spill chain and one `chars` entry. A decision line reads
 one frame header; a mana window adds one matching over twelve pool cells.
 Nothing runs per event, and a game with no session pays nothing.
 
+### Commander at the table
+
+```mermaid
+flowchart LR
+  P["person: POST /api/table, optional deck"] --> T{"token?"}
+  T -->|no| U["401, nothing read"]
+  T -->|yes| B{"at most 4 KiB, 100 names?"}
+  B -->|no| R4["413 or 400"]
+  B -->|yes| D["table::read_deck, format::deck::check"]
+  D -->|refused| RT["400 with the check's reason"]
+  D -->|ok| G["Commander session: 40 life, each commander in the command zone"]:::key
+  G --> V["seat rows: cmdrs, cmd_casts, cmd_dmg; objects: cmdr"]:::data
+  V --> PV["PlayerView: command, commanders, commander_casts, cmd_damage"]
+  G --> E["last frame: winners, losses with causes, seed"]
+```
+
+`gx-web` seats a four-seat Commander game by default: the four decks of
+`gx-bench::real_cmdr`, one commander each, at 40 life (CR 903.6, 903.7);
+`gx-web --classic` keeps the 20-life bench table. `POST /api/table` with the
+seat's token starts a new game, with the person's deck for seat 0 when the
+body holds `deck` (`main` names or `[name, count]` pairs, `commanders`
+names), else seat 0's built deck. Names come only from the request; an
+unknown name or a failed deck check is refused with its reason as text. A
+stream whose table was replaced is sent `match_start` and `snapshot` again.
+
+The client's `PlayerView` gets `command` (the command zone), `commanders`
+(the roster, each where it is now, CR 903.3), `commander_casts` (parallel to
+the roster, 903.8) and `cmd_damage` (taken, keyed by each commander's object
+id, absent when none, 903.10a), all from the seat rows and objects above. A
+command-zone cast is labelled with its cost and tax and carries `zone`
+`command`. A commander's move offer is a `choose` with `topic` `commander`,
+prompt "commander: move to the command zone?" and options `yes` and `no`.
+
+`POST /api/concede` with the seat's token concedes through
+`Session::concede` (CR 104.3a); the bots play on. The last frame,
+`match_end`, adds `winners`, `losses` (each losing seat and its cause:
+`life` 704.5a, `commander_damage` 704.6c, `empty_library` 704.5b,
+`conceded`, or `other`) and the seed, shown only now; `PlayerView` adds
+`lost_to`. Causes are read from the seat's own messages: a concession made
+here, then life, then 21 from one commander, then a public `draw` with no
+card.
+
+Cost: no engine path. Per frame sent, each seat row reads four bytes of the
+seat record and 2N bytes of the damage matrix, and each listed object one
+more byte; per cast option one slot read and, from the command zone, one
+seat byte; per decision of topic `state_based` or `replacement`, one frame or
+index read. The demo board's `View` is 3,278 bytes before and after (no
+member is written without a commander); the Commander board's first `View`
+is 5,808 bytes against 3,350 for the classic table, most of it the four
+command-zone objects and their roster copies.
+
 ### Cards in the browser
 
 The repository holds no card names or text. A session reads names from the
@@ -594,6 +661,16 @@ names a slot hidden from seat 0 (`Session::hidden_from`, CR 400.2, 708.2),
 and that oversized, unauthorised, stale and path-escaping requests are
 refused. The fixed policy answered from the client's side gives the
 driver's result (seat 3 wins, life -3, -7, -1, 5, 23 turns).
+
+`crates/gx-web/tests/web_cmdr.rs` plays a Commander game over HTTP to its
+end with a scripted person (casts its commander when offered, says yes to
+every commander offer, blocks with its first blocker): 40 life and a
+commander in every command zone at the start, the commander cast, dead,
+returned and cast again with `commander_casts` 2 and `(tax {2})` in the
+listed cost, no other seat's hand in any view, and a last frame with a
+winner and three causes. It then checks 401 on both new routes without the
+token, 400 for 101 names and an unknown name, 413 over 4 KiB, a person's own
+deck accepted, and a concession named `conceded`.
 
 `manual_payment_and_board_facts` plays a real-card game with `--no-autopay`:
 every spell is paid through the window, `Pay` is listed only when `owed` is
@@ -619,6 +696,9 @@ an X announced, and a trigger order answered as one permutation.
    optional additional cost yet.
 5. A spectator view, the lobby's game creation, draft and art are not
    offered.
+6. Commander: a commander out of the seat's sight (a library, another
+   hand) is listed in `commanders` from its definition alone, id 0; a lobby
+   bot deck has no commander yet (18).
 
 ## How the reference engines do it
 

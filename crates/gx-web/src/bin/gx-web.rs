@@ -1,16 +1,22 @@
-//! `gx-web`: one four-seat game of the bench's real cards, seat 0 played
+//! `gx-web`: one four-seat Commander game of real cards, seat 0 played
 //! from the reference engine's browser client and the other seats by bots
-//! (17, "Adapter to the reference web client").
+//! (17, "Adapter to the reference web client"). The decks are
+//! `gx-bench::real_cmdr`'s four, one commander each, at 40 life (CR 903.6,
+//! 903.7); `POST /api/table` starts a new game, optionally with the
+//! person's own deck for seat 0.
 //!
 //! ```text
 //! gx-web --web DIR [--listen 127.0.0.1:7342] [--seed N] [--bots fixed]
-//!        [--no-autopay] [--game g1] [--demo]
+//!        [--no-autopay] [--game g1] [--demo | --classic]
 //! ```
 //!
 //! Without `--seed` the game's seed is drawn from the system's random
 //! source (W6-4), and the bot seats' seed from a second draw; the game's
 //! seed is printed for the host and sent to the client only once the game
-//! is over.
+//! is over. A table made later by `POST /api/table` draws its own seeds.
+//!
+//! `--classic` seats the 20-life bench decks without commanders (the
+//! table the bench compares against).
 //!
 //! `--demo` seats the invented-card table of `gx_web::demo` instead of the
 //! real cards (counters, an Aura, X, ordered triggers); it needs no card
@@ -30,7 +36,7 @@ use std::process::ExitCode;
 use gx_server::session::Session;
 use gx_view::ce::part::Program;
 use gx_web::http::Limits;
-use gx_web::serve::{self, Shared};
+use gx_web::serve::{self, Maker, Shared};
 use gx_web::table::{Config, Seeds, Table};
 
 struct Args {
@@ -41,6 +47,7 @@ struct Args {
     autopay: bool,
     game: String,
     demo: bool,
+    classic: bool,
 }
 
 fn args() -> Result<Args, String> {
@@ -52,6 +59,7 @@ fn args() -> Result<Args, String> {
         autopay: true,
         game: "g1".into(),
         demo: false,
+        classic: false,
     };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
@@ -64,6 +72,7 @@ fn args() -> Result<Args, String> {
             "--game" => a.game = val()?,
             "--no-autopay" => a.autopay = false,
             "--demo" => a.demo = true,
+            "--classic" => a.classic = true,
             other => return Err(format!("unknown argument {other}")),
         }
     }
@@ -85,18 +94,39 @@ fn run() -> Result<(), String> {
     if let Some(w) = a.web.as_ref().filter(|w| !w.join("index.html").is_file()) {
         return Err(format!("--web {}: no index.html there", w.display()));
     }
-    let seeds = gx_web::table::Seeds::draw(a.seed, gx_server::real::fresh_seed)?;
+    let seeds = Seeds::draw(a.seed, gx_server::real::fresh_seed)?;
+    let absent =
+        || "the card release is absent: put it in .cards/oracle-grammar/ at the workspace root";
     if a.demo {
         let (prog, names, setup) = gx_web::demo::game(seeds.game, a.autopay)?;
-        return seat(&a, seeds, Session::new(prog, names, setup)?);
+        return seat(&a, seeds, Session::new(prog, names, setup)?, None);
     }
-    let Some((book, names, setup)) = gx_server::real::bench_game(seeds.game, a.autopay)? else {
-        return Err(
-            "the card release is absent: put it in .cards/oracle-grammar/ at the workspace root"
-                .into(),
-        );
+    if a.classic {
+        let Some((book, names, setup)) = gx_server::real::bench_game(seeds.game, a.autopay)? else {
+            return Err(absent().into());
+        };
+        return seat(&a, seeds, Session::new(book, names, setup)?, None);
+    }
+    let Some(r) = gx_server::real::commander()? else {
+        return Err(absent().into());
     };
-    seat(&a, seeds, Session::new(book, names, setup)?)
+    let tok = token()?;
+    let session = gx_web::table::commander_session(r, seeds.game, a.autopay, None)?;
+    let maker =
+        gx_web::table::commander_maker(r, config(&a, seeds, &tok), gx_server::real::fresh_seed);
+    seat_with(&a, seeds, session, Some(maker), tok)
+}
+
+fn config(a: &Args, seeds: Seeds, token: &str) -> Config {
+    Config {
+        id: a.game.clone(),
+        human: 0,
+        token: token.to_owned(),
+        policy: a.bots.clone(),
+        seed: seeds.game,
+        bot_seed: seeds.bots,
+        autopay: a.autopay,
+    }
 }
 
 /// Seats `session` and serves it until the process ends.
@@ -104,16 +134,19 @@ fn seat<P: Program + Send + 'static>(
     a: &Args,
     seeds: Seeds,
     session: Session<P>,
+    maker: Option<Maker<P>>,
 ) -> Result<(), String> {
-    let cfg = Config {
-        id: a.game.clone(),
-        human: 0,
-        token: token()?,
-        policy: a.bots.clone(),
-        seed: seeds.game,
-        bot_seed: seeds.bots,
-        autopay: a.autopay,
-    };
+    seat_with(a, seeds, session, maker, token()?)
+}
+
+fn seat_with<P: Program + Send + 'static>(
+    a: &Args,
+    seeds: Seeds,
+    session: Session<P>,
+    maker: Option<Maker<P>>,
+    tok: String,
+) -> Result<(), String> {
+    let cfg = config(a, seeds, &tok);
     let join = format!("/t/{}?seat=0&token={}", a.game, cfg.token);
     let table = Table::new(session, cfg)?;
     let listener = TcpListener::bind(&a.listen).map_err(|e| format!("bind {}: {e}", a.listen))?;
@@ -127,7 +160,7 @@ fn seat<P: Program + Send + 'static>(
     println!("seat 0: http://{addr}{join}");
     serve::serve(
         listener,
-        Shared::new(table, a.web.clone(), Limits::default()),
+        Shared::with_maker(table, a.web.clone(), Limits::default(), maker),
     );
     Ok(())
 }

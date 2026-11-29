@@ -10,7 +10,7 @@
 // allocator.
 
 use gx_core::control::step::id as stepid;
-use gx_core::legal::{self, arg_of, class, class_of};
+use gx_core::legal::{self, arg_of, class, class_of, code};
 
 use crate::real::{self, Real};
 use crate::real_cmdr::Reach;
@@ -463,6 +463,15 @@ impl RealWorld {
             *k += 1;
         }
         match d.kind {
+            // CR 903.9a: the state-based offer lists stay, then go; the
+            // policy sends a dead or exiled commander home, so its tax is
+            // paid on the next cast (903.8).
+            DecisionKind::Choose
+                if d.topic == Topic::StateBased
+                    && codes == [code(class::CHOOSE, 0), code(class::CHOOSE, 1)] =>
+            {
+                return Some(1);
+            }
             DecisionKind::Choose if d.topic != Topic::Mana => return Some(0),
             DecisionKind::Choose => return self.free_mana(codes),
             DecisionKind::Priority => {}

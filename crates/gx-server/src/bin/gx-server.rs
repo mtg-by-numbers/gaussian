@@ -5,7 +5,7 @@
 //! ```text
 //! gx-server [--listen 127.0.0.1:7341] [--seats human,fixed,fixed,random]
 //!           [--seed N] [--autopay] [--game g1]
-//!           [--lobby] [--records DIR] [--no-sync] [--games N]
+//!           [--lobby] [--records DIR] [--no-sync] [--games N] [--commander]
 //! ```
 //!
 //! Without `--seed` the seed is drawn from the system's random source and
@@ -17,6 +17,11 @@
 //! an unfinished game is resumed by replay at start or at its next `hello`.
 //! Without `--lobby` the process exits when its game is over and no person
 //! is connected.
+//!
+//! `--commander`: the four Commander decks of `gx-bench::real_cmdr`, one
+//! commander each, at 40 life (CR 903.6, 903.7), instead of the 20-life
+//! bench decks. A lobby's bot seats still hold their decks without a
+//! commander (the lobby seats bots in `host`).
 
 gx_alloc::install!();
 
@@ -36,6 +41,7 @@ struct Args {
     autopay: bool,
     game: String,
     lobby: bool,
+    commander: bool,
     records: Option<std::path::PathBuf>,
     sync: bool,
     games: usize,
@@ -52,6 +58,7 @@ fn args() -> Result<Args, String> {
         autopay: false,
         game: "g1".into(),
         lobby: false,
+        commander: false,
         records: None,
         sync: true,
         games: gx_server::host::Caps::DEFAULT.games,
@@ -66,6 +73,7 @@ fn args() -> Result<Args, String> {
             "--game" => a.game = val()?,
             "--autopay" => a.autopay = true,
             "--lobby" => a.lobby = true,
+            "--commander" => a.commander = true,
             "--records" => a.records = Some(val()?.into()),
             "--no-sync" => a.sync = false,
             "--games" => a.games = val()?.parse().map_err(|e| format!("--games: {e}"))?,
@@ -88,17 +96,27 @@ fn run() -> Result<(), String> {
         Some(s) => s,
         None => gx_server::real::fresh_seed()?,
     };
-    let Some(real) = gx_server::real::program()? else {
-        return Err(gx_front_absent());
+    let (book, names, lobby, setup) = if a.commander {
+        let Some(r) = gx_server::real::commander()? else {
+            return Err(gx_front_absent());
+        };
+        let mut setup = gx_server::real::commander_setup(r, seed);
+        setup.autopay = a.autopay;
+        let lobby = gx_server::real::commander_lobby(r, a.records.clone(), a.sync);
+        (&r.book, r.names.clone(), lobby, setup)
+    } else {
+        let Some(real) = gx_server::real::program()? else {
+            return Err(gx_front_absent());
+        };
+        let setup = gx_server::real::setup(real, seed, a.autopay);
+        let lobby = gx_server::real::lobby(real, a.records.clone(), a.sync);
+        (&real.book, real.names.clone(), lobby, setup)
     };
     let caps = Caps {
         games: a.games,
         ..Caps::DEFAULT
     };
-    let mut host = Host::with_lobby(
-        gx_server::real::lobby(real, a.records.clone(), a.sync),
-        caps,
-    );
+    let mut host = Host::with_lobby(lobby, caps);
     if let Some(dir) = &a.records {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         for id in gx_server::record::unfinished(dir)? {
@@ -117,8 +135,7 @@ fn run() -> Result<(), String> {
         net::serve(listener, shared);
         return Ok(());
     }
-    let setup = gx_server::real::setup(real, seed, a.autopay);
-    let session = Session::new(&real.book, real.names.clone(), setup)?;
+    let session = Session::new(book, names, setup)?;
     let tokens: [String; N] = [token()?, token()?, token()?, token()?];
     let gi = host.add(&a.game, session, tokens.clone());
     let shared = Shared::new(host);

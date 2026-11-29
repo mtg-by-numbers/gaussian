@@ -28,6 +28,11 @@ pub struct Posed {
     pub codes: Vec<u32>,
     /// Which choice a `Choose` decision is (the decision's `topic`).
     pub topic: Topic,
+    /// The commander slot when the decision is a commander's move offer: the
+    /// 903.9a state-based offer (`StateBased`, listing exactly stay and go)
+    /// or the 903.9b replacement (`Replacement`, whose listed entry is the
+    /// commander entry). `None` for every other decision.
+    pub commander: Option<u16>,
 }
 
 impl Posed {
@@ -49,10 +54,56 @@ pub fn pose(g: &mut St, d: &mut Dv, x: &mut Scratch, prog: &dyn Program, dec: De
         Some(list) => list.to_vec(),
         None => enumerate(g, d, x, prog, dec),
     };
+    let commander = commander_offer(g, d, x, prog, dec, &codes);
     Posed {
         decision: dec,
         codes,
         topic: dec.topic,
+        commander,
+    }
+}
+
+/// The commander a 903.9a or 903.9b offer is about (CR 903.9a, 903.9b),
+/// read without engine changes: for `StateBased`, the frame's open return
+/// (`commander::open_return`) when the list is exactly stay and go (the
+/// legend rule lists slots instead); for `Replacement`, the first listed
+/// entry when `repl_index::commander::owner_decides` names it a commander
+/// entry. Cost: one frame read or one index entry read, only for those two
+/// topics; nothing for any other decision.
+fn commander_offer(
+    g: &mut St,
+    d: &mut Dv,
+    x: &mut Scratch,
+    prog: &dyn Program,
+    dec: Decision,
+    codes: &[u32],
+) -> Option<u16> {
+    use gx_core::legal::{arg_of, class, class_of, code};
+    match dec.topic {
+        Topic::StateBased => {
+            let pair = [code(class::CHOOSE, 0), code(class::CHOOSE, 1)];
+            if codes != pair {
+                return None;
+            }
+            let mut src = StoreRng;
+            let mut env = Env::new(&mut src, prog, x);
+            let mut log = ();
+            let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(g, d, &mut log, &mut env);
+            let f = cx.frame(dec.frame)?;
+            gx_core::control::commander::open_return(&mut cx, f).map(|(_, slot)| slot)
+        }
+        Topic::Replacement => {
+            let first = codes.iter().find(|&&c| class_of(c) == class::CHOOSE)?;
+            let i = (arg_of(*first) & 0x7fff) as usize;
+            let idx = gx_view::repl_index::read(&*d).ok()?;
+            let e = idx.entry(i);
+            if !gx_view::repl_index::commander::owner_decides(&e) {
+                return None;
+            }
+            let slot = gx_state::store::ObjRef::from_u32(e.source).slot;
+            Some(slot)
+        }
+        _ => None,
     }
 }
 
