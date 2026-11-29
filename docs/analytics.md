@@ -5,16 +5,16 @@ rule coverage: the [CR ledger](hld/16-scenarios.md) leads, and card counts measu
 data is [`analytics.json`](hld/spec/analytics.json), one row per commit; the design is
 [analytics](hld/19-analytics.md).
 
-Latest row: commit `b4a9d3a`, 2026-11-29 17:36; 148 rows of history since `23ab2a7`.
+Latest row: commit `3dda0f1`; 149 rows of history since `23ab2a7`.
 
 <!-- main-table -->
 | Measure | Now | First row | Source |
 |---|---|---|---|
-| Rule ids that follow | 197 of 3,329 | n/a | `gx-ledger` |
-| Rule ids partial, not-impl | 0, 2,582 | n/a, n/a | `gx-ledger` |
+| Rule ids that follow | 198 of 3,329 | n/a | `gx-ledger` |
+| Rule ids partial, not-impl | 0, 2,581 | n/a, n/a | `gx-ledger` |
 | Rule ids n/a, deferred | 219, 331 | n/a, n/a | `gx-ledger` |
 | Multiplayer ids still needing a four-seat pass | 221 | n/a | `gx-ledger` |
-| Scenarios, mutants | 158, 149 | 0, n/a | `scenarios/`, mutation catalogue |
+| Scenarios, mutants | 160, 150 | 0, n/a | `scenarios/`, mutation catalogue |
 | Pool cards that lower | 3,084 of 31,593 | n/a | census pin |
 | Pool cards that compile | 2,864 | n/a | census pin |
 | Instructions per decision, four seats | 11,630 | n/a | bench baseline |
@@ -37,7 +37,7 @@ row by CR section.
 | 2xx Parts of a card | 1 | 0 | 94 | 38 | 1 |
 | 3xx Card types | 5 | 0 | 154 | 20 | 1 |
 | 4xx Zones | 2 | 0 | 68 | 11 | 6 |
-| 5xx Turn structure | 25 | 0 | 122 | 15 | 3 |
+| 5xx Turn structure | 26 | 0 | 121 | 15 | 3 |
 | 6xx Spells, abilities, effects | 48 | 0 | 261 | 26 | 0 |
 | 7xx Additional rules | 65 | 0 | 1,410 | 63 | 39 |
 | 8xx Multiplayer | 6 | 0 | 28 | 4 | 145 |
