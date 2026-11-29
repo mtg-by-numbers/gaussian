@@ -137,6 +137,20 @@ Derived records:
 
 ![ChSpill, 16 bytes](img/06-ch-spill.svg)
 
+`ChEntry.gen` is a per-slot counter, not a game-wide clock: a reader keeps the
+slot's `gen` it last saw and refreshes when the two differ. A counter that would
+wrap past 65,535 resets to zero and bumps the `chars` view's u32 epoch in
+`derived`; every reader compares (epoch, `gen`), so the pair only goes up within
+a game ([D11](00-decisions.md)) and no reader mistakes a wrapped count for an
+unchanged slot.
+
+A `ChSpill` entry of kind *can't have* lists the abilities an object can't have
+or gain (CR 113.11, "can't have or gain flying"). Layer 6 gathers these first,
+from every live layer-6 entry that prohibits an ability, whatever its timestamp;
+each grant or keyword counter applied in layer 6 then tests the list and fails
+for a listed ability, and layer 6 ends by removing any listed ability the object
+still has. The list commits with the entry, so LKI copies carry it.
+
 Store records for last known information (D17): an LKI record copies the
 48-byte `chars` entry, and the departing object's spill chain is copied into
 the store's own LKI spill pool, so no store record points into `derived`,
@@ -480,6 +494,8 @@ predicates without a trial (phase.rs), and per-object dependency order
 | A creature that becomes a copy of a lord (layer 1) pumps others in layer 7c in the same walk | 613.6, 707.2, walk-made entry |
 | A creature lord and an effect that turns lands into creatures: the lands are in the cluster before the trial | 613.8a, potential scope |
 | A creature with five granted abilities dies; a trigger reads its LKI abilities after the slot is reused | 608.2h, D17, LKI spill pool |
+| "Can't have or gain flying" with an earlier timestamp than a flying grant: the creature has no flying either way | 113.11, can't-have list |
+| One slot changed 65,536 times in a loop: its reader still refreshes | D11, chars epoch |
 | Two type-changing effects, the later one turning lands into creatures and the earlier one affecting creatures: later applies first | 613.8a, 613.8b |
 | Three effects in a dependency loop in layer 4 apply in timestamp order; a fourth depending on one of them waits | 613.8b |
 | Ability-removing effect with an earlier timestamp than a lord granting P/T: lord still applies (layer 7 after layer 6 started) and the reverse case | 613.6, 613.1f, 613.1g |
@@ -522,7 +538,9 @@ predicates without a trial (phase.rs), and per-object dependency order
 - **CeEntry**: one `ce` entry: one part of one continuous effect in one layer or sublayer.
 - **locked set**: a store pool record of the slots a resolution effect fixed (611.2c).
 - **member set**: a derived record of the slots a `ce` entry affects, maintained by per-object re-tests.
-- **spill pool**: derived entries holding a `chars` entry's overflow (granted abilities, subtypes, text-map pairs); overflow is a capacity stall.
+- **spill pool**: derived entries holding a `chars` entry's overflow (granted abilities, can't-have abilities, subtypes, text-map pairs); overflow is a capacity stall.
+- **can't-have list**: a spill entry kind listing abilities an object can't have or gain (CR 113.11); layer 6 tests grants against it.
+- **chars epoch**: the `chars` view's u32 counter in `derived`, bumped when a slot's 16-bit `gen` wraps; readers compare (epoch, `gen`).
 - **text slot**: a word in a routine or filter that a text-changing effect may replace.
 - **text map**: the per-object list of text-slot replacements after layer 3.
 - **dependency candidate**: a pair of entries whose program read-sets and write-sets allow a dependency; confirmed by trial.
@@ -531,7 +549,7 @@ predicates without a trial (phase.rs), and per-object dependency order
 - **walk-made entry**: a `Scratch` entry for a static that a layer-1 copy or layer-3 text change created during the walk; it joins later layers of the same walk.
 - **LKI spill pool**: the store pool (S/8 entries of 16 bytes) holding the spill entries an LKI record copies (D17).
 - **`board_reads`**: facets a filter or value reads on objects other than the tested one and the source (counts, "for each").
-- Facets (store): `TIMESTAMP`, `CE`, beside `FACE`, `ATTACH`, `DESIGNATION`, `CONTROLLER` from 03.
+- Facets (store): `TIMESTAMP`, `CE`, beside `CHARS_BASE`, `ATTACH`, `DESIGNATION`, `CONTROLLER` from 03.
 - Chars fields (derived, D12): `CHARS_COPY`, `CHARS_NAME`, `CHARS_TEXT`, `CHARS_TYPES`, `CHARS_SUBTYPES`, `CHARS_COLORS`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER`. The store's `CONTROLLER` is the controller events set; `CHARS_CONTROLLER` is the layer-2 result filters read.
 - Removed: **stage** (a frame's position only, D13) and **trivial object** (D9).
 

@@ -105,7 +105,7 @@ combatant has first or double strike, then for the regular step (510.4).
 | Declaration shape | One `Choose` per candidate creature, slot order, with a *finish* option; one `DeclareAttacker` or `DeclareBlocker` event per action, into the combatant table | One decision listing every declaration; one pair list validated at submit (gorge, Forge, XMage) | Declarations are exponential in creatures. Validate-at-submit lets a seat build an illegal declaration (CR 508.1, 509.1 then reverse it per CR 733); offering only extendable options makes every action legal, which search and scenarios need. [D16](00-decisions.md). |
 | Finding the requirement maximum | Min-cost flow over the pair graph in `Scratch`; branch only on attackers with a minimum blocker count; checks the solver cannot model are refused at compile | Bounded branch-and-bound (gorge), exhaustive search with memo (phase.rs), local per-creature tests (Forge, XMage blocks) | Flow is exact and polynomial for capacities and covering rewards, which is nearly every printed requirement. A node budget that gives up early answers the wrong maximum silently. |
 | Requirements that need a cost | Not counted as "able" for M; still legal to declare | Count them (would force payment) | CR 508.1d and 509.1c: a player is never required to pay a cost to satisfy a requirement. |
-| Removal from combat | a `RemoveFromCombat` event issued by `act` (after a combatant's `ZoneMove`, `ControlChange` or `PhaseOut`, and by the combat check below), by the regeneration routine, or by an effect's op | Lazy checks at damage time (gorge partly); derive emitting it | CR 506.4 removes immediately; a view never writes, so only `act` and ops issue it. One event kind keeps the write-set honest. |
+| Removal from combat | a combatant's `ZoneMove` or `ControlChange` clears its combat status in its own fold (03); a `RemoveFromCombat` event only for explicit removals: an effect's op, type loss (the combat check below), `PhaseOut`, the regeneration routine | Lazy checks at damage time (gorge partly); derive emitting it | CR 506.4 removes immediately; a view never writes, so only folds, `act` and ops clear it. A zone move or control change already resets the slot, so a second event would only duplicate that write. |
 | First strike participants | an `fs_snap` bit in each combatant row, set as the first damage step begins | Re-read keywords at each step (wrong for 702.7c), "dealt first-strike damage" list (Forge) | CR 510.4 names the state as the first step began, plus current double strike; a row bit scales with the table at any seat count. |
 | Damage assignment shape | Sequential `Choose` of an amount per recipient, bounded by legal remainders | One decision per division (C(P+k-1, k-1) actions) | Each decision has at most P+1 actions; trample's lethal-first rule (702.19b) is a bound on the remainder, so 510.1e cannot fail. |
 | Batch | Every assignment of one damage step goes into one event batch of `DamageDealt` events | One batch per creature | CR 510.2 simultaneity; 120.9 and 120.10 read the batch. |
@@ -225,8 +225,9 @@ ends every event batch whose write-set meets `CE`, `CONTROLLER` or `CHARS_BASE`
 (the inputs of types and control) by pulling `chars` for each combatant row.
 A creature that stopped being a creature, or an attacked planeswalker or
 battle that stopped being one, gets a `RemoveFromCombat` in the same `act`
-(506.4, 506.4d, 506.4e). A combatant's `ZoneMove`, `ControlChange` or
-`PhaseOut` gets one directly. Outside combat the check costs one compare.
+(506.4, 506.4d, 506.4e). A combatant's `PhaseOut` gets one directly; its
+`ZoneMove` or `ControlChange` needs none, since that event's fold clears its
+combatant row and status bits. Outside combat the check costs one compare.
 
 **Damage assignment (CR 510.1).**
 
@@ -287,14 +288,18 @@ member, because every member gives the same blocks.
 | `DeclareAttacker` event | | `COMBAT` |
 | `DeclareBlocker` event | | `COMBAT` |
 | `RemoveFromCombat` event | | `COMBAT` |
+| `ZoneMove`, `ControlChange` of a combatant | | `COMBAT` (in their own folds, 03) |
 | combat check in `act` | `COMBAT`, `CHARS_TYPES` | `COMBAT` (through `RemoveFromCombat`) |
 | `CombatDamage` frame | `COMBAT`, `CHARS_PT`, `CHARS_ABILITIES`, `DAMAGE` | `CONTROL` (its registers), `COMBAT` (`fs_snap`), then the damage events' write-sets |
 | end of combat (511.3) | | `COMBAT` (through `RemoveFromCombat`) |
 
 `COMBAT` is a new facet (see *Glossary additions*): the combat header, the
 combatant rows, the block pairs, and each slot's attacking and blocking status
-bits. No other event kind adds `COMBAT` to its write-set: removal is always
-its own `RemoveFromCombat` event.
+bits. `DeclareAttacker`, `DeclareBlocker` and `RemoveFromCombat` write it, and
+so do `ZoneMove` and `ControlChange`, whose folds clear the object's combat
+status (CR 506.4, [03](03-events-journal.md)). `RemoveFromCombat` is only for
+explicit removals: an effect, type loss, phasing, regeneration, and the end of
+combat (511.3).
 
 ### Incremental behaviour
 
@@ -317,7 +322,8 @@ stateDiagram-v2
 A creature put onto the battlefield attacking enters attacking (508.4) and is
 unblocked when it entered late (508.4d); a blocked attacker stays blocked
 when its blockers leave (509.1h). Combat rows are rewritten only by combat
-events; no view writes them.
+events and by the `ZoneMove` and `ControlChange` folds, which also reach
+*Removed*; no view writes them.
 
 ### Cost and allocation
 

@@ -104,7 +104,7 @@ and random results, which costs time but not determinism (D17).
 | Codec | fixed-width little-endian sections, each tagged with its facet | JSON; protobuf | fixed records make diff by facet direct and encode without allocation |
 | History | a closed list of history facts the IR's conditions can read (spells cast this turn, lands played, life lost this turn, creatures died this turn, attacked this turn) | engine watchers verbatim | XMage keeps history in [`Watcher`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/watchers/Watcher.java) objects, Forge on cards; only a closed list can be compared |
 | Replay between sync points | an engine-neutral intent tape ([D22](00-decisions.md)); each harness translates intents into its engine's own decisions | engine decisions verbatim; one sync point per decision | engines split one action into different decision sequences (cast stages, one creature per action or a whole-board form), so only the action's meaning is shared |
-| Ties in canonical order | sort by (zone class, key, rank); objects equal in key whose order no rule consults share their class's lowest rank | engine timestamps; slot order | equal objects are interchangeable, and an engine that stamps simultaneous objects alike must export the same bytes (613.7m) |
+| Ties in canonical order | sort by (zone class, key, rank); ranks are never merged, and objects tied in timestamp take consecutive ranks in key order | engine timestamps; slot order; one shared rank for equal objects | two permanents that differ only in timestamp are not interchangeable (613.7: their effects apply in that order), so their relative order is kept; objects tied in both key and timestamp are interchangeable, so either rank order gives the same bytes |
 | Certification | A: two of Forge, XMage, phase.rs agree with gaussian; gorge never counts alone | majority of all engines | gorge and gaussian share design lineage (family); agreement within a family proves little |
 
 ## LLD
@@ -194,23 +194,23 @@ canon(objects):
                       (attached_to, copy_of, exiled-with, targets, effect sets),
                       sorted keys[r] of objects that reference o)
        stop when the partition no longer splits
-  4. rank(o) = dense rank of o's timestamp among objects and effects (613.7)
-     within each class of equal key[final] whose order no rule consults:
-       rank := lowest rank in the class
-  5. sort by (zone class, key[final], rank); objects still tied are equal in
-     every facet, reference and rank: swapping them changes no byte
+  4. rank(o) = position of o in the sort of objects and effects by
+     (timestamp, key[final])                # 613.7: never merged
+  5. sort by (zone class, key[final], rank); ranks are distinct, so no
+     tie is left to break
   6. CIx = sorted position; rewrite every reference to CIx
 ```
 
-Step 5 is why canonical order needs no engine ids: two objects that remain
-tied are interchangeable in every facet, reference and rank, so any order of
-them gives the same bytes. Objects that share characteristics but differ in
-timestamp sort by rank, so the earlier comes first in every engine. A class
-of equal objects whose relative order no rule consults (no 613.7m decision
-was offered for them, [06](06-layers.md)) shares one rank: gaussian stamps
-simultaneous tokens apart, another engine may stamp them alike, and both
-export the same bytes. Where the order was a decision, the blob carries the
-chosen order ([D15](00-decisions.md)) and the ranks stay distinct.
+Canonical order needs no engine ids, and it keeps timestamp order (CR 613.7):
+two permanents that differ only in timestamp are not interchangeable, since
+effects they generate apply in that order, so the earlier always takes the lower
+rank and sorts first in every engine. Rank breaks a timestamp tie by key only,
+never by an engine id or slot. Objects tied in both timestamp and key are equal
+in every facet and reference, so either of their consecutive ranks gives the
+same bytes: gaussian stamps simultaneous tokens apart, another engine may stamp
+them alike, and both export the same blob. Where the order was a decision
+(613.7m), the blob carries the chosen order ([D15](00-decisions.md)) as
+distinct timestamps.
 
 **Intents between sync points (D22).**
 
@@ -413,6 +413,7 @@ field names are its own. Avoid replays that need the original decks and seed
 | Two identical tokens with different counters swap slots in a fork: equal blobs | canonical order ignores slots |
 | Two tokens made by one effect, stamped apart by gaussian and alike by Forge: equal blobs | 613.7m, rank tie-break |
 | Two identical creatures entering on different turns: the earlier sorts first in every engine | 613.7, rank tie-break |
+| Two otherwise identical creatures, one stamped before a resolved ability-removing effect and one after: each keeps its rank relative to the effect, so the blob does not merge them | 613.7, ranks never merged |
 | One cast intent (modes, X, targets, payment) replayed through gaussian, Forge and XMage: equal L0 hashes at the next priority | D22, 601.2 |
 | A whole-board declare-attackers intent replayed into gaussian's one-creature-per-action frame and XMage's bulk form | D16, D22, 508.1 |
 | Aura on one of two identical creatures: colour refinement separates the two | references enter canonical order |

@@ -137,12 +137,17 @@ needs the store pools below; the ledger in 01 sizes and places them (D8).
 | day or night | a game designation, 2 bits in the store header (`DESIGNATION`) | 1 | `SetFace{day-night}` |
 
 **Patch lifetime.** A patch's `refs` counts its holders: `CeRecord`s whose copy
-value names it, slot `base` values that name it, and child patches. Only event
-folds in `gx-state::emit` change it: `CeAdd` and a `ZoneMove{cause Create}`
-whose base names it add one; `CeEnd` of a copy record, a `ZoneMove` of a token
-or copy out of the battlefield or stack (its base cleared), and the freeing of a
-child subtract one. The fold that drops `refs` to zero frees the patch in the
-same event and subtracts one from its parent, so undo restores both together.
+value names it, slot `base` values that name it, LKI records, and child patches.
+Only event folds in `gx-state::emit` change it: `CeAdd` and a `ZoneMove{cause Create}`
+whose base names it add one; so does the `ZoneMove` fold that writes an LKI record
+whose copied `chars` entry has a copy value naming the patch, since that record
+still reports the copied characteristics (CR 608.2h). `CeEnd` of a copy record, a
+`ZoneMove` of a token or copy out of the battlefield or stack (its base cleared),
+the freeing of an LKI record that names it (its own reference count reaching zero,
+D17), and the freeing of a child subtract one. A patch is therefore never reused
+while an LKI record still names it. The fold that drops `refs` to zero frees the
+patch in the same event and subtracts one from its parent, so undo restores both
+together.
 
 ### Algorithms
 
@@ -271,7 +276,7 @@ piles are fixed store pools whose exhaustion is a declared capacity stall.
 `face = main` and `cast_as = normal` (712.8a, 715.4, 720.4); `flipped` never
 clears while the object exists (710.4); a pile's `len` is at least 2; the top
 component's token flag equals the object's token status (730.2d); every
-patch's `refs` equals the count of its holders found by a scan.
+patch's `refs` equals the count of its holders (LKI records included) found by a scan.
 
 ### Failure modes
 

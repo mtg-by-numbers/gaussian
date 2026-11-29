@@ -233,8 +233,18 @@ changes zones (CR 603.7c by incarnation, CR 400.7).
 | delayed record | a once-only trigger fires (CR 603.7b) | `gx-core::trigger`, in the observe step (`DelayedEnd`) |
 | delayed record | its `expires` turn has passed | `control::turn` at cleanup (`DelayedEnd`) |
 | delayed record | its controller leaves the game (CR 800.4a) | `control::game` (`DelayedEnd`) |
-| trigger record | its source no longer resolves, or `last_turn` is past and `on_stack` clear | `gx-core::trigger`: the next `TriggerPend` that needs a row overwrites the lowest such row |
+| trigger record | its source's ObjRef goes stale (CR 400.7) | the `ZoneMove` fold of the source in `gx-state::emit`, which clears every row naming the old ObjRef |
+| trigger record | it holds only `last_turn` (`on_stack` clear) and a new turn begins (CR 603.2h) | the `TurnBegin` fold in `gx-state::emit`, which clears every row with `on_stack` clear |
 | LKI held by a row | the row is freed | the LKI reference count ([D17](00-decisions.md)) |
+
+Both frees happen inside the event's own fold, so the journal carries the
+cleared rows and undo restores them. `TriggerPend` takes the lowest free row.
+A row is live only while its source exists and its ability either fired this
+turn under "only once each turn" or is a state trigger pending or on the stack.
+Filling 64 rows needs 64 such abilities on distinct live objects firing in one
+turn; a four-seat Commander game of 100-card singleton decks holds a handful,
+so the reachable path is a mass of token copies of one such creature, which is
+a counted capacity stall (the row count per game is measured at G0).
 
 ### Read-sets and write-sets
 
