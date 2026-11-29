@@ -11,8 +11,9 @@
 //! **activators**, set `N + seat` the **mana sources**. The word masks let a
 //! read visit the few words that hold members, not all S/32. A slot is an activator of `seat`
 //! when it is on the battlefield, `chars` says `seat` controls it in layer 2
-//! (CR 613.1b), it has not lost all abilities (CR 613.1f) and its face has an
-//! activated ability (CR 602.1); a mana source when one of those abilities
+//! (CR 613.1b), it has not lost all abilities (CR 613.1f) and the face
+//! `chars::ability_face` names (none face down, a copy's copiable values)
+//! has an activated ability (CR 602.1); a mana source when one of those abilities
 //! is a mana ability (CR 605.1a). A phased-out permanent stays in its set:
 //! the readers test `PHASED_OUT` (CR 702.26b), a store bit no `chars` field
 //! carries.
@@ -48,10 +49,13 @@ pub fn classify(
     if s.zone != zone::battlefield(f.n) {
         return None;
     }
-    // The face's abilities first: a vanilla permanent decodes no entry.
+    // The face's abilities first: a vanilla permanent decodes no entry. A
+    // face-down one has none (CR 708.2a); a copy has its copiable values'
+    // (707.2, 613.2a); a transformed one its back face's (712.6d).
+    let (card, face) = chars::ability_face(chars::copies(v.ce_orders), s, v.chars, si)?;
     let (mut any, mut mana) = (false, false);
     for i in 0..MAX_ABILITIES {
-        let Some(ab) = prog.ability(s.card, s.face, i) else {
+        let Some(ab) = prog.ability(card, face, i) else {
             break;
         };
         any = true;

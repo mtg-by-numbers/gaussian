@@ -491,9 +491,7 @@ fn abandon_casts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         let base = f.at as usize;
         let marked = match f.kind {
             FrameKind::Cast => true,
-            FrameKind::Activate => {
-                cx.read(base + flags_at, 1) as u8 & super::activate::flag::NO_STACK == 0
-            }
+            FrameKind::Activate => super::activate::flag::marked(cx.read(base + flags_at, 1) as u8),
             _ => false,
         };
         if marked && seat_in(mask, cx.read(base + seat_at, 1) as u8) {

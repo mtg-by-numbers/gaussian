@@ -240,13 +240,13 @@ struct Seen<'a> {
 }
 
 /// The object a row names (`a` of a zone move, a tap, an attack or block
-/// declaration or a cast): as it was (phase 2) or the object now in the
-/// same slot (phase 4, CR 400.7: a moved object is a new one); 0 for a
-/// player event.
+/// declaration or a spell becoming cast, `CastCommitted`, CR 601.2i): as it
+/// was (phase 2) or the object now in the same slot (phase 4, CR 400.7: a
+/// moved object is a new one); 0 for a player event.
 fn subject_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, back: bool) -> u32 {
     if !matches!(
         ev.event_kind(),
-        Some(K::ZoneMove | K::Tap | K::DeclareAttacker | K::DeclareBlocker | K::PushSpell)
+        Some(K::ZoneMove | K::Tap | K::DeclareAttacker | K::DeclareBlocker | K::CastCommitted)
     ) {
         return 0;
     }

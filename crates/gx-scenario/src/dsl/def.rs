@@ -160,7 +160,15 @@ pub struct Triggered {
 }
 
 /// The event words of `triggered`.
-pub const TRIGGER_EVENTS: [&str; 6] = ["enters", "dies", "upkeep", "end", "gain-life", "draw"];
+pub const TRIGGER_EVENTS: [&str; 7] = [
+    "enters",
+    "dies",
+    "upkeep",
+    "end",
+    "gain-life",
+    "draw",
+    "cast",
+];
 
 /// The layout words of `layout W` (gx-view `ce::part::layout`).
 pub const LAYOUTS: [(&str, u8); 4] = [

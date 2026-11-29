@@ -83,6 +83,7 @@ pub mod ch_flag;
 pub mod sig;
 
 mod copy;
+pub use copy::{ability_face, copies, face_of};
 mod keyword;
 mod patch;
 mod seed;
@@ -612,10 +613,10 @@ fn commit(r: &mut Refresh<'_, '_, '_>, si: usize, work: &ChEntry) -> bool {
     if moved && !r.full {
         r.parts.dr.set_chars_moved(si);
     }
-    // The indexes read one `chars` bit per slot, `LOST_ALL`: a slot that
-    // lost or regained its abilities is owed to both (06 "Incremental
-    // behaviour"). A refresh from zero owes every slot ([`refresh`]).
-    if (old.flags ^ new.flags) & ch_flag::LOST_ALL != 0 {
+    // The indexes read `LOST_ALL` and the copy value (which face's
+    // abilities, `ability_face`): a slot whose either moved is owed to both
+    // (06 "Incremental behaviour"). A refresh from zero owes every slot.
+    if (old.flags ^ new.flags) & ch_flag::LOST_ALL != 0 || old.copy != new.copy {
         for which in 0..gx_state::event::emit::OWED_VIEWS {
             r.parts.dr.set_owed(which, si);
         }

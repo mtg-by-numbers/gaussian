@@ -74,12 +74,13 @@ pub mod flag {
 }
 
 /// Header bytes of `ce_orders` this view owns.
-mod head {
+pub(crate) mod head {
     pub const COUNT: usize = 0;
     pub const FLAGS: usize = 2;
     pub const SUM: usize = 4;
     /// Bit 0: some entry removes abilities or changes control; bit 1: some
-    /// entry changes control (layer 2, [`super::controls`]).
+    /// entry changes control (layer 2, [`super::controls`]); bit 2: some
+    /// entry is a layer-1a copy (`chars::copies`, CR 613.2a).
     pub const SPECIAL: usize = 8;
     /// Header flag: the entry set changed since `chars` last consumed it.
     pub const CHANGED: u16 = 1;
@@ -238,7 +239,7 @@ pub(crate) fn take_changed(orders: &mut [u8], s: usize) -> bool {
 /// Whether some entry removes abilities or changes control (CR 613.6,
 /// 613.1b): what makes a dirty source widen `chars`' walk.
 pub(crate) fn special(orders: &[u8]) -> bool {
-    u16_at(orders, head::SPECIAL) != 0
+    u16_at(orders, head::SPECIAL) & 1 != 0
 }
 
 /// Whether some entry changes control, or some slot's store controller is
@@ -330,19 +331,20 @@ fn key(e: &CeEntry) -> (u8, u8, u32, u16, u8) {
 struct Builder<'b> {
     out: &'b mut [u8],
     n: usize,
-    /// Some pushed part removes abilities or changes control: `chars` then
-    /// widens its walk from any dirty source (see `chars::seed`).
-    special: bool,
-    /// Some pushed part changes control (layer 2).
-    control: bool,
+    /// The [`head::SPECIAL`] bits of the parts pushed: bit 0 makes `chars`
+    /// widen its walk from any dirty source (see `chars::seed`).
+    special: u16,
 }
 
 impl Builder<'_> {
     /// Notes a pushed part's op in the header bits.
     fn mark(&mut self, op: Option<part::Op>) {
-        let control = op == Some(part::Op::Control);
-        self.special |= control || op == Some(part::Op::RemoveAll);
-        self.control |= control;
+        self.special |= match op {
+            Some(part::Op::Control) => 3,
+            Some(part::Op::RemoveAll) => 1,
+            Some(part::Op::Copy) => 4,
+            _ => 0,
+        };
     }
 
     fn push(&mut self, e: CeEntry) -> Result<(), DeriveError> {
@@ -477,7 +479,7 @@ fn add_statics(
         // A store controller still away from its base (`ctl_base`) keeps
         // the control bit on after the last control effect ends, so the
         // store follows layer 2 back (CR 613.1b): one byte read per slot.
-        b.control |= slot.ctl_base != 0;
+        b.special |= u16::from(slot.ctl_base != 0) << 1;
         if slot.zone == gx_state::zone::NONE || slot.status & hidden != 0 {
             continue;
         }
@@ -645,13 +647,12 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u16), DeriveE
     let mut b = Builder {
         out,
         n: 0,
-        special: false,
-        control: false,
+        special: 0,
     };
     let first = add_records(r.facts, r.prog, &mut b)?;
     add_statics(r.facts, r.prog, &mut b, first, effects)?;
     b.sort();
-    Ok((b.n, u16::from(b.special) | u16::from(b.control) << 1))
+    Ok((b.n, b.special))
 }
 
 /// Rebuilds the entries from the store and program (06 "`ce` refresh"),

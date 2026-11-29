@@ -99,6 +99,8 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
         "end" => (On::Step(10), seat::YOU),
         "gain-life" => (On::GainLife, seat::YOU),
         "draw" => (On::Draw, seat::YOU),
+        // "Whenever you cast a spell" (CR 601.2i).
+        "cast" => (mutation.cast_trigger_on(), seat::YOU),
         w => return Err(format!("triggered {w:?}")),
     };
     let this = if mutation == Mutation::TriggerSourceIgnored {
@@ -602,8 +604,8 @@ impl Program for ScenarioProgram {
     fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
         self.spell_row(usize::from(routine).checked_sub(1)?)
     }
-    fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
-        self.ability_row(*self.bound.get(&card)?, usize::from(i))
+    fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>> {
+        self.ability_row(self.face_row(card, face)?, usize::from(i))
     }
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
         let k = usize::from(routine.checked_sub(ABILITY_ROUTINES)?);
@@ -614,8 +616,8 @@ impl Program for ScenarioProgram {
     fn has_triggers(&self) -> bool {
         self.rows.iter().any(|r| !r.triggers.is_empty())
     }
-    fn trigger(&self, card: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
-        self.trigger_row(*self.bound.get(&card)?, usize::from(i))
+    fn trigger(&self, card: u16, face: u8, i: u8) -> Option<Trigger<'_>> {
+        self.trigger_row(self.face_row(card, face)?, usize::from(i))
     }
     fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
         let k = usize::from(routine.checked_sub(TRIGGER_ROUTINES)?);

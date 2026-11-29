@@ -168,7 +168,7 @@ Bucket keys are 03's (kind, qualifier) pairs ([D5](00-decisions.md)): `ZoneMove`
 by zone-move class ("dies" is `Die`, "enters" is `Enter`, "leaves the
 battlefield" is `Die` and the four `Leave*` classes, `LeaveOther` included),
 with the entry's qualifier row testing cause and zones after the bucket, `Draw`,
-`DamageDealt`, `GainLife`, `LoseLife`, `AddCounters`, `Tap`, `PushSpell` (cast),
+`DamageDealt`, `GainLife`, `LoseLife`, `AddCounters`, `Tap`, `CastCommitted` (cast, 601.2i),
 `PushAbility` (activate), `TurnBegin`, `StepBegin` with a step id,
 `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`, `ControlChange`,
 `PhaseOut`, `Unattach`, `SeatLeaves`. State triggers carry the `state` flag and
@@ -199,7 +199,9 @@ life), a player relation (any, you, an opponent), an object relation
 event's object, and its effect routine. The build maps `On` to the
 bucket key: the zone changes to `ZoneMove` and their classes ("leaves the
 battlefield" is `Die` and every `Leave*` class), the rest to `StepBegin`
-with the step id, `DeclareAttacker`, `DeclareBlocker`, `Tap`, `PushSpell`,
+with the step id, `DeclareAttacker`, `DeclareBlocker`, `Tap`, `CastCommitted`
+(a spell becomes cast at 601.2i, after its targets, X and costs; a rolled-back
+proposal and a spell copy, 707.10, emit none, so neither triggers),
 `Draw`, `GainLife` and `LoseLife`. A zone change out of the battlefield
 sets the look-back flag (CR 603.10a), so a "dies" trigger reads the
 pre-batch `chars`; an "enters" trigger is matched in phase 4 against the
@@ -376,14 +378,31 @@ dirty bits meet those facets, and the delayed entries when `DELAYED` has a new
 generation. **Quiet refresh:** a stale index keeps its bytes when `DELAYED`'s generation equals view word 12
 (its value at the last build) and no slot the dirty summary names with a dirty
 input, or its owed set names ([03](03-events-journal.md#incremental-behaviour):
-a take by another view, or `chars` flipping the slot's `LOST_ALL` flag), was a
+a take by another view, or `chars` flipping the slot's `LOST_ALL` flag or
+changing its copy value), was a
 source then (its per-object head is set) or is one now (on the battlefield,
 not phased out or face down, not stripped of its abilities, with a triggered
-ability). A move of a slot that is not and was not a source costs one test; a
+ability on its ability face). A move of a slot that is not and was not a source costs one test; a
 rebuild is a full relink, run only for a source. A game of creatures with no
 triggered abilities pays a walk over the dirty summary per zone move, not a
 memset and a scan of S. The subject filter runs at observe time, so a subject's change of
 controller or type never touches the index.
+
+<a id="ability-face"></a>**Ability face** (REVIEW-main-f7b03ba F4; decision of
+2026-11-29). The triggered abilities a source lists, and the activated ones
+`act_sets` and `Activate` read, are those of one (card, face),
+`gx_view::chars::ability_face`: none for a face-down permanent (CR 708.2a);
+the copiable values `chars` computed when a copy effect exists (707.2,
+613.2a; a face-down copy keeps its profile, 708.10); else the slot's card
+and up face, so a transformed or flipped permanent lists its back or flipped
+face (712.6d, 710.1a). Whether a copy effect exists is bit 2 of `ce`'s
+`SPECIAL` header word, which `ce`'s build writes. Cost: a game with no copy
+effect reads only the slot record the walk already holds; with one, one
+4-byte `chars` read per listed slot. A face change is a source change with
+no scan: `TurnFaceUp`, `TurnFaceDown` and `SetFace` write `CHARS_BASE`, a
+`SLOT_INPUTS` facet, and `chars` owes a slot whose copy value changed
+(one u32 compare per committed entry), so a copy effect that begins or ends
+relinks for that slot.
 
 ### Cost and allocation
 

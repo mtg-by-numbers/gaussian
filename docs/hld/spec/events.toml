@@ -135,7 +135,7 @@ names = "phasing (702.26)"
 ordinal = 11
 name = "TurnFaceUp"
 group = "status"
-writes = ["FACE_DOWN", "CHARS_BASE", "KNOWN"]
+writes = ["FACE_DOWN", "CHARS_BASE", "KNOWN", "TIMESTAMP"]
 payload = [{ operand = "a", width = 32, means = "obj" }]
 names = "turn face up (701.40, 702.37)"
 
@@ -143,7 +143,7 @@ names = "turn face up (701.40, 702.37)"
 ordinal = 12
 name = "TurnFaceDown"
 group = "status"
-writes = ["FACE_DOWN", "CHARS_BASE", "KNOWN"]
+writes = ["FACE_DOWN", "CHARS_BASE", "KNOWN", "TIMESTAMP"]
 payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "cause", width = 8, means = "manifest or cloak" }]
 names = "manifest (701.40), cloak (701.58)"
 

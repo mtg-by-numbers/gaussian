@@ -1,0 +1,23 @@
+# A face-down permanent has no abilities (CR 708.2a): the activated ability
+# its printed face has is not offered while it is face down, and the same
+# card face up offers it.
+scenario a-face-down-permanent-has-no-abilities
+cites 708.2a
+source cr-rule 708.2a
+seats 2
+format duel
+tag faces activate
+def "Veiled Sage" creature 1/1 activated {T} "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Veiled Sage" as @down face-down
+card p1 battlefield "Veiled Sage" as @up
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @down
+offered activate @up
+power @down 2

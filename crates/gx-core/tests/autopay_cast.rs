@@ -11,9 +11,10 @@ use gx_core::control::cast::autopay::{self, Auto};
 use gx_core::control::game::{self, Options, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal::{class, class_of, code};
+use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, Spell, Timing, mana_bit};
+use gx_prog::spell::{Ability, Leg, Spell, Timing, leg, mana_bit};
 use gx_state::event::{Event, mana, open_mark, rollback, verify};
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
@@ -35,6 +36,16 @@ const STONE: u16 = 2;
 const MOSS: u16 = 5;
 /// "Ember Charm": `{T}`: add `{R}` and gain 1 life (a side effect).
 const CHARM: u16 = 6;
+/// "Blood Stone": `{T}`, pay 15 life, pay 15 life: add `{R}` (two cost
+/// parts past `{T}`; at 20 life the second cannot be paid once the first
+/// is, CR 118.3, 602.2b).
+const BLOOD: u16 = 8;
+const LIFE_15: Leg = Leg {
+    kind: leg::LIFE,
+    n: 15,
+    filter: Filter::ANY,
+};
+const BLOOD_LEGS: [Leg; 2] = [LIFE_15, LIFE_15];
 const RED: u32 = mana::word(mana::key(0, 3, mana::GENERIC), 1);
 const GREEN: u32 = mana::word(mana::key(0, 4, mana::GENERIC), 1);
 const KR: [u32; 1] = [RED];
@@ -82,8 +93,10 @@ impl Book {
             (STONE, 0) | (DUAL, 0) => (&self.add, &KR, 20 + 2 * card),
             (MOSS, 0) | (DUAL, 1) => (&self.add, &KG, 21 + 2 * card),
             (CHARM, 0) => (&self.charm, &KR, 40),
+            (BLOOD, 0) => (&self.add, &KR, 42),
             _ => return None,
         };
+        let costs: &[Leg] = if card == BLOOD { &BLOOD_LEGS } else { &[] };
         Some(Ability {
             cost: [0; 8],
             tap: true,
@@ -94,7 +107,7 @@ impl Book {
                 routine,
                 ..Spell::EMPTY
             },
-            costs: &[],
+            costs,
         })
     }
 }
@@ -119,7 +132,7 @@ impl Program for Book {
         self.ability_of(card, i)
     }
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
-        [DUAL, STONE, MOSS, CHARM]
+        [DUAL, STONE, MOSS, CHARM, BLOOD]
             .iter()
             .flat_map(|&c| (0..2).map(move |i| (c, i)))
             .filter_map(|(c, i)| self.ability_of(c, i))
@@ -128,6 +141,8 @@ impl Program for Book {
 }
 
 const DECK: [u16; 20] = [1; 20];
+/// {1}.
+const ONE: [u8; 8] = [0, 0, 0, 0, 0, 0, 0, 1];
 /// {R}{1}.
 const RED_ONE: [u8; 8] = [0, 0, 0, 1, 0, 0, 0, 1];
 
@@ -431,4 +446,52 @@ fn a_refused_cast_code_leaves_the_decision_pending() {
     assert_eq!((again.tag, again.kind), (d.tag, d.kind), "still pending");
     let p = decision(w.apply(&again, at));
     assert_eq!(p.kind, DecisionKind::Priority, "then the cast goes through");
+}
+
+/// REVIEW-main-f7b03ba F6: a mana ability with a cost part past `{T}` (pay
+/// life) is not mechanical (05 "Automatic payment", rule 1): automatic
+/// payment takes the higher-slot plain source, never the lower-slot one
+/// with the cost part (which the old rule chose on the slot tie).
+#[test]
+fn autopay_skips_a_source_with_a_cost_part() {
+    let mut w = World::new(ONE, true, &[BLOOD, MOSS]);
+    let d = w.until_cast();
+    let at = w.find(&d, class::CAST).unwrap();
+    let me = d.seat;
+    let armed = gx_alloc::check::arm();
+    let p = decision(w.apply(&d, at));
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(p.kind, DecisionKind::Priority, "paid with no window");
+    assert!(
+        !w.tapped(src(me, 0)),
+        "the source with a cost part stays untapped"
+    );
+    assert!(w.tapped(src(me, 1)));
+    assert_eq!(w.g.seats[usize::from(me)].life, 20);
+}
+
+/// REVIEW-main-f7b03ba F6: a mana ability whose second cost part cannot be
+/// paid once `{T}` and the first are (CR 602.2b, 118.3) rolls the whole
+/// activation back (CR 734.1): the source is untapped, no life is lost,
+/// no mana is added, and the window is posed again.
+#[test]
+fn a_mana_ability_whose_cost_part_fails_rolls_back() {
+    let mut w = World::new(ONE, false, &[BLOOD, MOSS]);
+    let d = w.until_cast();
+    let at = w.find(&d, class::CAST).unwrap();
+    let me = d.seat;
+    let win = decision(w.apply(&d, at));
+    assert_eq!(win.kind, DecisionKind::Choose);
+    let pick = w.index_of(&win, mana_code(src(me, 0), 0)).unwrap();
+    let armed = gx_alloc::check::arm();
+    let again = decision(w.apply(&win, pick));
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(again.kind, DecisionKind::Choose, "the window again");
+    assert!(!w.tapped(src(me, 0)), "{{T}} rolled back");
+    assert_eq!(
+        w.g.seats[usize::from(me)].life,
+        20,
+        "the paid life rolled back"
+    );
+    assert_eq!(w.pool_units(usize::from(me)), 0);
 }

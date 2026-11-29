@@ -51,7 +51,9 @@ pub(super) fn bits(
     if unattached && types & ENCHANTMENT == 0 {
         return 0;
     }
-    let kind = prog.face(s.card, s.face).attach;
+    // The face its copiable values name (CR 707.2, 613.2a; a face-down
+    // profile has no attachment kind, 708.2a): the entry in hand.
+    let kind = chars::face_of(prog, e.copy).attach;
     if unattached {
         return if kind == attach::AURA {
             1 << obj::AURA
@@ -70,15 +72,15 @@ pub(super) fn bits(
     let Some(he) = host.and_then(|h| chars::get(v, h)) else {
         return illegal(kind);
     };
-    if host_fits(prog, s.card, s.face, e, &he) {
+    if host_fits(prog, e, &he) {
         0
     } else {
         illegal(kind)
     }
 }
 
-/// Whether the attachment of card `card` face `face`, with `chars` entry
-/// `e`, may be attached to the permanent with entry `he`: an Aura to what
+/// Whether the attachment with `chars` entry `e` (its face is the one its
+/// copiable values name, `e.copy`: CR 707.2, 613.2a, 708.2a) may be attached to the permanent with entry `he`: an Aura to what
 /// its enchant restriction allows (CR 303.4a), Equipment to a creature
 /// (301.5), a Fortification to a land (301.6), and never to a permanent
 /// with protection from one of its colours (702.16c, 702.16d). A
@@ -86,12 +88,10 @@ pub(super) fn bits(
 /// attach op (`gx-core::exec`, CR 701.3b).
 pub fn host_fits(
     prog: &dyn Program,
-    card: u16,
-    face: u8,
     e: &gx_state::store::d06_layers::ChEntry,
     he: &gx_state::store::d06_layers::ChEntry,
 ) -> bool {
-    let f = prog.face(card, face);
+    let f = chars::face_of(prog, e.copy);
     let ht = chars::types(he);
     let protected = chars::protection(he) & chars::colours(e) & COLOURS != 0;
     let fits = match f.attach {

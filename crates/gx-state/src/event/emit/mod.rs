@@ -394,7 +394,7 @@ layout!(n4);
 layout!(n8);
 
 /// Header byte offsets the journal saves (01-header.toml).
-mod header_at;
+pub(crate) mod header_at;
 
 /// What a fold changed, for set-dirty.
 #[derive(Clone, Copy, Default)]

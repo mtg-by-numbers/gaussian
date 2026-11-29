@@ -1,6 +1,7 @@
 //! The face folds (11 "Face changes"): `TurnFaceUp`, `TurnFaceDown` and
 //! `SetFace`. Each keeps the object (same incarnation, CR 712.15, 708.8);
-//! `SetFace` gives it a new timestamp (CR 613.7g). The legality checks of
+//! each gives it a new timestamp (CR 613.7f for turning face up or down,
+//! 613.7g for `SetFace`; REVIEW-main-f7b03ba F9). The legality checks of
 //! 11's table are tests in the op (`gx-core::exec`); a fold only refuses a
 //! bad operand.
 
@@ -26,8 +27,11 @@ pub mod face_change {
 
 impl<B: MarkOps> Regions<'_, B> {
     /// `TurnFaceUp` (CR 708.8, 702.37e): the permanent is face up, its
-    /// profile gone, its identity known to every seat; a double-faced one
-    /// turns up front face up (712.12a).
+    /// profile gone, its identity known to every seat, with a new
+    /// timestamp (613.7f); a double-faced one turns up front face up
+    /// (712.12a). A flipped flip card keeps its flipped face: flipped is a
+    /// status of its own, which turning face down or up leaves alone (CR
+    /// 110.5, 710.1a).
     pub(super) fn fold_turn_face_up(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let si = self.live(ev.a)?;
         // A face-up permanent stays as it is (the op tests first).
@@ -38,20 +42,22 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save_slot(si, slot_at::KNOWN, 1, ev.batch)?;
         self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
         self.save_slot(si, slot_at::DOWN, 1, ev.batch)?;
+        let ts = self.stamp(si, ev)?;
         let all = ((1u32 << self.n) - 1) as u8;
         let s = self.slot_mut(si, ev)?;
         s.status &= !status::FACE_DOWN;
         s.down = 0;
         s.known = all;
-        if s.status & (status::TOKEN | status::COPY) == 0 {
+        s.timestamp = ts;
+        if s.status & (status::TOKEN | status::COPY | status::FLIPPED) == 0 {
             s.face = 0;
         }
         Ok(touched(si))
     }
 
     /// `TurnFaceDown` (CR 708.2, 701.40, 701.58): the permanent is face down
-    /// with profile `cause` (0 the plain 2/2 of 708.2a); only its controller
-    /// knows what it is (708.5).
+    /// with profile `cause` (0 the plain 2/2 of 708.2a), with a new
+    /// timestamp (613.7f); only its controller knows what it is (708.5).
     pub(super) fn fold_turn_face_down(
         &mut self,
         ev: &Event,
@@ -63,7 +69,9 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save_slot(si, slot_at::KNOWN, 1, ev.batch)?;
         self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
         self.save_slot(si, slot_at::DOWN, 1, ev.batch)?;
+        let ts = self.stamp(si, ev)?;
         let s = self.slot_mut(si, ev)?;
+        s.timestamp = ts;
         s.status |= status::FACE_DOWN;
         s.down = ev.cause;
         s.known = (1u32 << s.controller()) as u8;
@@ -83,11 +91,9 @@ impl<B: MarkOps> Regions<'_, B> {
             face_change::FLIP => status::FLIPPED,
             _ => return Err(EmitError::BadOperand(k)),
         };
-        self.save_header(header_at::NEXT_TS, 4, ev.batch)?;
         self.save_slot(si, slot_at::FACE, 1, ev.batch)?;
         self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
-        self.save_slot(si, slot_at::TIMESTAMP, 4, ev.batch)?;
-        let ts = *self.next_ts;
+        let ts = self.stamp(si, ev)?;
         let s = self.slot_mut(si, ev)?;
         s.face = face;
         s.timestamp = ts;
@@ -96,8 +102,18 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             s.status ^= bit;
         }
-        *self.next_ts = ts.wrapping_add(1);
         Ok(touched(si))
+    }
+
+    /// Takes the next timestamp for slot `si`'s face change (CR 613.7f,
+    /// 613.7g): journals the header's `next_ts` and the slot's timestamp,
+    /// advances `next_ts` and returns the stamp the caller writes.
+    fn stamp(&mut self, si: usize, ev: &Event) -> Result<u32, EmitError> {
+        self.save_header(header_at::NEXT_TS, 4, ev.batch)?;
+        self.save_slot(si, slot_at::TIMESTAMP, 4, ev.batch)?;
+        let ts = *self.next_ts;
+        *self.next_ts = ts.wrapping_add(1);
+        Ok(ts)
     }
 }
 

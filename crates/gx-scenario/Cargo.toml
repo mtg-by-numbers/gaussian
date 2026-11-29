@@ -24,5 +24,9 @@ path = "bin/ledger.rs"
 name = "corpus"
 path = "corpus/corpus.rs"
 
+[[test]]
+name = "trig_faces"
+path = "corpus/trig_faces.rs"
+
 [lints]
 workspace = true

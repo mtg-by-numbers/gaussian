@@ -23,6 +23,7 @@ mod moves;
 mod owed;
 mod replace;
 mod rules;
+mod trig_faces;
 mod words;
 
 pub(super) use rules::Hidden;
@@ -378,6 +379,10 @@ pub enum Mutation {
     /// leaves the stack as it resolves: a permanent spell does not enter the
     /// battlefield (CR 608.3a).
     StubSpellStays,
+    // fx5-trig (REVIEW-main-f7b03ba F2, F4): triggers and faces.
+    /// A "whenever you cast" trigger reads as a draw trigger: it never
+    /// triggers when a spell becomes cast (CR 601.2i).
+    CastTriggerIgnored,
 }
 
 impl Mutation {
@@ -565,6 +570,8 @@ impl Mutation {
         (Mutation::FilterPatchIgnored, &["108.3", "110.2"]),
         // fx-turn4 (gx-fxturn4)
         (Mutation::StubSpellStays, &["608.3a"]),
+        // fx5-trig (REVIEW-main-f7b03ba F2, F4)
+        (Mutation::CastTriggerIgnored, &["601.2i"]),
     ];
 }
 
