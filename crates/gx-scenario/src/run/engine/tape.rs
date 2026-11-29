@@ -77,6 +77,8 @@ pub struct ScenarioTape {
     /// While `control::game` deals or mulligans, the shuffled library is
     /// the record's seat (the deal shuffles in seat order, CR 103.3).
     pub(super) deal: bool,
+    /// The `ShuffleSkipped` mutation: the deal reads no shuffle result.
+    pub(super) skip_shuffles: bool,
 }
 
 impl ScenarioTape {
@@ -123,6 +125,11 @@ impl ChanceSource for ScenarioTape {
     }
 
     fn shuffle(&mut self, order: &mut [u16]) -> Result<(), ChanceError> {
+        // An empty library has one order: nothing random is read, and 16's
+        // grammar has no empty `tape shuffle` (REVIEW-228 F12).
+        if order.is_empty() || (self.skip_shuffles && self.deal) {
+            return Ok(());
+        }
         let expected = Ask::shuffle(order.len());
         let r = self.next(expected)?;
         match r {

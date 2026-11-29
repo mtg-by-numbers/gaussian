@@ -8,8 +8,8 @@ format duel
 
 [setup]
 life p1 14
-card p1 library "Forest" x 5
-card p2 library "Forest" x 5
+card p1 library "Moss Plot" x 5
+card p2 library "Moss Plot" x 5
 turn p1 main1
 priority p1
 

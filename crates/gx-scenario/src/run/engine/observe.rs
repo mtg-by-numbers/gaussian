@@ -52,7 +52,7 @@ impl<G: Layout> Game<G> {
                 else {
                     return Observed::Differs(format!("no event kind {kind}"));
                 };
-                let c = self.log.0[k as usize];
+                let c = self.log.of(k as u8);
                 check(c == *v, format!("{c} {kind}"))
             }
             Expect::Lost(s) | Expect::Alive(s) => {
@@ -88,13 +88,16 @@ impl<G: Layout> Game<G> {
         let seg = zone::segment(r.order, r.zones, r.index, zn);
         let c = match z {
             Zone::Library | Zone::Hand | Zone::Graveyard => seg.len(),
-            // CR 108.4, 110.2: shared zones count what the seat controls.
+            // CR 108.4, 110.2: the battlefield and the stack count what the
+            // seat controls; exile and the command zone, where nothing has a
+            // controller, what it owns (CR 108.4a; REVIEW-228 F11).
             _ => seg
                 .iter()
                 .filter(|&&sl| {
-                    r.slots
-                        .get(sl as usize)
-                        .is_some_and(|s| s.controller() == seat)
+                    r.slots.get(sl as usize).is_some_and(|s| match z {
+                        Zone::Battlefield | Zone::Stack => s.controller() == seat,
+                        _ => s.owner() == seat,
+                    })
                 })
                 .count(),
         };
@@ -141,7 +144,7 @@ impl<G: Layout> Game<G> {
             OpArg::Imm(u16::from(id)),
         );
         let ops = [ins.encode().ok()?, Op::ZERO];
-        let mut log = Counts([0; 128]);
+        let mut log = Counts::default();
         let mut tape = ScenarioTape::default();
         let mut ex = Exec::new(
             Context::default(),

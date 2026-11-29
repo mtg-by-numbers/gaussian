@@ -66,12 +66,24 @@ fn corpus_on(engine: impl Fn() -> run::CoreEngine) -> (ledger::Inputs, Vec<run::
 }
 
 /// Every scenario passes on gaussian or stops at a statement it cannot run
-/// yet (not-impl), never fails; every id a passing scenario proves follows,
-/// unless it is multiplayer and no four-seat scenario passes it. The
-/// expected outcomes come from the scenarios themselves (REVIEW-219 F23).
+/// yet (not-impl), never fails; every id a passing scenario proves (a
+/// mutation naming it makes the scenario fail, REVIEW-228 F4) follows,
+/// unless it is multiplayer and no four-seat scenario passes it, and no other
+/// id follows. The expected outcomes come from the scenarios themselves
+/// (REVIEW-219 F23).
 #[test]
 fn the_corpus_runs_on_the_core_engine() {
-    let (inputs, results) = corpus_on(run::CoreEngine::new);
+    let (inputs, raw) = corpus_on(run::CoreEngine::new);
+    for r in &raw {
+        assert!(
+            matches!(r.outcome, run::Outcome::Pass | run::Outcome::NotImpl(_)),
+            "{}: {:?}",
+            r.path,
+            r.outcome
+        );
+    }
+    let root = ledger::root().expect("repo root");
+    let results = run::prove(&root, &inputs.pin, raw);
     for r in &results {
         assert!(
             matches!(r.outcome, run::Outcome::Pass | run::Outcome::NotImpl(_)),
@@ -100,11 +112,23 @@ fn the_corpus_runs_on_the_core_engine() {
             }
         }
     }
+    let named: Vec<&str> = run::engine::Mutation::ALL
+        .iter()
+        .flat_map(|(_, ids)| ids.iter().copied())
+        .collect();
+    for row in rows.iter().filter(|r| r.status == ledger::Status::Follows) {
+        assert!(
+            named.contains(&row.id.as_str()),
+            "CR {} follows with no mutation",
+            row.id
+        );
+    }
 }
 
-/// The mutation check (AUDIT-w3 W3-7, REVIEW-219 F20): on each deliberately
-/// wrong engine, every scenario that passes on gaussian and cites a rule the
-/// mutation breaks must fail, and at least one such scenario exists.
+/// The mutation check (AUDIT-w3 W3-7, REVIEW-219 F20, REVIEW-228 F4): on
+/// each deliberately wrong engine, every scenario that passes on gaussian and
+/// cites a rule the mutation breaks must fail, and at least one such
+/// scenario exists.
 #[test]
 fn every_rule_claim_fails_on_an_engine_that_breaks_it() {
     let (_, good) = corpus_on(run::CoreEngine::new);

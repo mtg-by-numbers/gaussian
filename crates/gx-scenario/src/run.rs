@@ -50,8 +50,9 @@ impl std::fmt::Display for Refusal {
 pub trait Engine {
     /// Builds the starting state from the header and setup statements. It
     /// queues every `Setup::Tape` result first, in file order, so the setup
-    /// itself can read them.
-    fn setup(&mut self, sc: &Scenario) -> Result<(), Refusal>;
+    /// itself can read them. A refusal carries the line of the statement
+    /// it refuses, 0 for the header (16: "a `fail` at its line").
+    fn setup(&mut self, sc: &Scenario) -> Result<(), Lined<Refusal>>;
     /// Queues one random result on the `Tape`.
     fn tape(&mut self, entry: &dsl::TapeEntry) -> Result<(), Refusal>;
     /// Answers the pending decision; returns the transitions it took.
@@ -65,7 +66,7 @@ pub trait Engine {
 pub struct DryEngine;
 
 impl Engine for DryEngine {
-    fn setup(&mut self, _sc: &Scenario) -> Result<(), Refusal> {
+    fn setup(&mut self, _sc: &Scenario) -> Result<(), Lined<Refusal>> {
         Ok(())
     }
     fn tape(&mut self, _entry: &dsl::TapeEntry) -> Result<(), Refusal> {
@@ -327,8 +328,8 @@ pub fn run<E: Engine>(sc: &Scenario, pin: &Pin, engine: &mut E) -> Outcome {
     // `[setup]` tape results are `Setup::Tape` items: the engine's setup
     // queues them before it builds the state, so a start game's shuffles and
     // seating read them (16 "Grammar"; REVIEW-neon F4).
-    if let Err(e) = engine.setup(sc) {
-        return stopped(Vec::new(), 0, "setup", e);
+    if let Err(Lined { line, item }) = engine.setup(sc) {
+        return stopped(Vec::new(), line, "setup", item);
     }
     let mut spent: u32 = 0;
     let mut fails = Vec::new();
@@ -397,6 +398,53 @@ pub struct RunResult {
     pub cites: Vec<String>,
     pub seats: u8,
     pub outcome: Outcome,
+}
+
+/// The mutation check over the real engine's results (REVIEW-228 F4): a
+/// passing scenario proves only the cited ids that some [`engine::Mutation`]
+/// naming them makes it fail. Each pass is split in two: a `Pass` citing the
+/// proven ids, and a `NotImpl` citing the rest with the reason, which the
+/// ledger counts as `dry` (16 "Dry proves nothing"). Every other result is kept.
+pub fn prove(root: &Path, pin: &Pin, good: Vec<RunResult>) -> Vec<RunResult> {
+    let mut out = Vec::with_capacity(good.len());
+    for r in good {
+        if r.outcome != Outcome::Pass {
+            out.push(r);
+            continue;
+        }
+        let mut killed: Vec<&str> = Vec::new();
+        for (m, ids) in engine::Mutation::ALL {
+            if !r.cites.iter().any(|c| ids.contains(&c.as_str())) {
+                continue;
+            }
+            let bad = run_file(root, &root.join(&r.path), pin, &mut CoreEngine::mutant(m));
+            if matches!(bad.outcome, Outcome::Fail(_)) {
+                killed.extend(ids.iter().copied());
+            }
+        }
+        let (proven, unproven): (Vec<String>, Vec<String>) = r
+            .cites
+            .iter()
+            .cloned()
+            .partition(|c| killed.contains(&c.as_str()));
+        if !unproven.is_empty() {
+            out.push(RunResult {
+                cites: unproven.clone(),
+                outcome: Outcome::NotImpl(vec![Problem {
+                    line: 0,
+                    msg: format!(
+                        "passes, but no mutation it fails on breaks CR {}",
+                        unproven.join(" ")
+                    ),
+                }]),
+                ..r.clone()
+            });
+        }
+        if !proven.is_empty() {
+            out.push(RunResult { cites: proven, ..r });
+        }
+    }
+    out
 }
 
 /// Every `scenarios/**/*.scn` under `root`, sorted by path.

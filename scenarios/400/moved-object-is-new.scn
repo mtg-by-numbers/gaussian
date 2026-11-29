@@ -8,10 +8,10 @@ format duel
 tag zone identity
 
 [setup]
-card p1 battlefield "Grizzly Bears" as @bear
-card p2 battlefield "Elk" as @elk tapped counter p1p1 1 controller p1
-card p1 library "Forest" x 5
-card p2 library "Forest" x 5
+card p1 battlefield "Bramble Cub" as @bear
+card p2 battlefield "Antler Grazer" as @elk tapped counter p1p1 1 controller p1
+card p1 library "Moss Plot" x 5
+card p2 library "Moss Plot" x 5
 turn p1 main1
 priority p1
 
@@ -27,8 +27,9 @@ events ZoneMove 1
 
 # A tapped, damaged, countered permanent p2 owns and p1 controls: the move
 # makes a new object in its owner's graveyard (CR 400.3), the old one is gone.
+# The damage source is a live permanent: @bear is gone (REVIEW-228 F13).
 [actions]
-p1 op DEAL_DAMAGE @bear @elk 1
+p1 op DEAL_DAMAGE @elk @elk 1
 
 [expect]
 damage @elk 1

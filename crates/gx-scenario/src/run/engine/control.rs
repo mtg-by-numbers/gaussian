@@ -2,8 +2,8 @@
 //! game`, `pass`, `keep`, `mulligan` and `choose` run `step` and `apply`
 //! over one `Env` on the scenario tape (docs/hld/16-scenarios.md, 04).
 
-use super::{Bound, Counts, Game, Layout, ScenarioTape, not_impl, refused};
-use crate::dsl::{Action, Arg, Scenario, Setup, Verb, Zone};
+use super::{Bound, Counts, Game, Layout, ScenarioTape, at, not_impl, refused};
+use crate::dsl::{Action, Arg, Lined, Scenario, Setup, Verb, Zone};
 use crate::run::Refusal;
 use gx_core::control::{self as ctl, Ctx, Env, FrameKind, Outcome, StepError};
 use gx_core::legal::{self, class, code};
@@ -44,8 +44,9 @@ impl<G: Layout> Game<G> {
 
     /// `start game` (16, CR 103): every `card pN library` line is that seat's
     /// deck, in file order; `control::game` deals from the tape, and the run
-    /// stops at the first mulligan decision.
-    pub(super) fn start_game(&mut self, sc: &Scenario, life: i32) -> Result<(), Refusal> {
+    /// stops at the first mulligan decision. A statement's refusal carries
+    /// its line; the deal's, the header's (0).
+    pub(super) fn start_game(&mut self, sc: &Scenario, life: i32) -> Result<(), Lined<Refusal>> {
         let n = sc.seats as usize;
         let mut decks: Vec<Vec<u16>> = vec![Vec::new(); n];
         let mut handles = Vec::new();
@@ -60,14 +61,10 @@ impl<G: Layout> Game<G> {
                     flags,
                 } if flags.is_empty() => {
                     for i in 0..(*copies).max(1) {
-                        let id = u16::try_from(self.names.len() + 1)
-                            .ok()
-                            .filter(|&id| id < gx_view::repl_index::stub::FIRST)
-                            .ok_or_else(|| refused("too many cards"))?;
-                        self.names.push(name.clone());
+                        let id = self.next_card().map_err(at(st.line))?;
                         decks
                             .get_mut(owner.0 as usize)
-                            .ok_or_else(|| refused("seat past the game"))?
+                            .ok_or_else(|| at(st.line)(refused("seat past the game")))?
                             .push(id);
                         if let (0, Some(h)) = (i, handle) {
                             handles.push((h.clone(), id));
@@ -76,9 +73,9 @@ impl<G: Layout> Game<G> {
                 }
                 Setup::Tape(_) => {}
                 other => {
-                    return Err(not_impl(format!(
+                    return Err(at(st.line)(not_impl(format!(
                         "start game with {other:?}: only library cards and tape"
-                    )));
+                    ))));
                 }
             }
         }
@@ -95,20 +92,22 @@ impl<G: Layout> Game<G> {
         self.control(|g, d, log, env| {
             let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
             ctl::game::start(&mut cx, &setup)
-        })?;
+        })
+        .map_err(at(0))?;
         for (h, card) in handles {
             let r = self.g.regions();
             let slot = (0..r.slots.len())
                 .find(|&i| !zone::bit(r.free, i) && r.slots[i].card == card)
-                .ok_or_else(|| refused("handle card not created"))?;
+                .ok_or_else(|| at(0)(refused("handle card not created")))?;
             let obj = ObjRef {
                 slot: slot as u16,
                 incarnation: r.slots[slot].incarnation,
             };
             self.handles.insert(h, Bound { obj, card });
         }
-        self.control(|g, d, log, env| ctl::step::<Full, Counts, G, ScenarioTape>(g, d, log, env))?;
-        Ok(())
+        self.control(|g, d, log, env| ctl::step::<Full, Counts, G, ScenarioTape>(g, d, log, env))
+            .map_err(at(0))?;
+        self.mutate_deal().map_err(at(0))
     }
 
     /// The action code a decision verb names (04 action classes).
@@ -144,6 +143,17 @@ impl<G: Layout> Game<G> {
     /// code (04 "Algorithms": `step`, `apply`).
     pub(super) fn decide(&mut self, a: &Action) -> Result<u32, Refusal> {
         let want = self.code_for(a)?;
+        if let Some(n) = self.mutate_decide(a.verb) {
+            return Ok(n);
+        }
+        let before = self.before(None, &[0; 8]);
+        let n = self.answer(a, want)?;
+        self.after(before)?;
+        Ok(n)
+    }
+
+    /// Enters the turn if need be, finds the pending decision and answers it.
+    fn answer(&mut self, a: &Action, want: u32) -> Result<u32, Refusal> {
         if self.g.regions().control.depth == 0 {
             let cursor = self.g.regions().turn_plan.cursor;
             self.control(|g, d, log, env| {
@@ -192,6 +202,11 @@ impl<G: Layout> Game<G> {
                 a.verb, dec.kind
             ))
         })?;
+        let index = if source.is_some() {
+            self.mutate_choice(index, u32::from(dec.count))
+        } else {
+            index
+        };
         // A replacement choice an `op` met at a written position (no turn
         // entered) is the only frame on the stack: once it is answered the
         // stack is empty again, which `apply`'s next step reports as

@@ -41,7 +41,7 @@ tag a b-c
 life p4 40
 commander p1 "Name, With \"Quotes\"" as @cmd
 card p1 battlefield "Bear" as @b tapped sick counter p1p1 2 controller p2
-card p2 library "Forest" x 7
+card p2 library "Moss Plot" x 7
 turn p3 upkeep number 4
 priority p3
 tape shuffle p2 3 1 2 4 5 6 7
@@ -191,16 +191,16 @@ fn the_parser_follows_16s_grammar() {
     assert_eq!(line_of(&format!("{head}tag\n")), 5);
     // `["x" N]`: two tokens.
     let sc = dsl::parse(&format!(
-        "{base}card p1 library \"Forest\" x 5\n[expect]\nlife p1 20\n"
+        "{base}card p1 library \"Moss Plot\" x 5\n[expect]\nlife p1 20\n"
     ))
     .expect("parses");
     assert!(matches!(sc.setup[1].item, Setup::Card { copies: 5, .. }));
     assert_eq!(
-        line_of(&format!("{base}card p1 library \"Forest\" x5\n")),
+        line_of(&format!("{base}card p1 library \"Moss Plot\" x5\n")),
         7
     );
     assert_eq!(
-        line_of(&format!("{base}card p1 library \"Forest\" x 0\n")),
+        line_of(&format!("{base}card p1 library \"Moss Plot\" x 0\n")),
         7
     );
 }

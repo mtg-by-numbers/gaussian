@@ -11,7 +11,9 @@ gx_alloc::install!();
 use gx_scenario::dsl;
 use gx_scenario::ledger::Pin;
 use gx_scenario::run::{self, CoreEngine, Outcome};
+use gx_state::event::EventKind;
 use gx_state::event::facet::{self, FacetSet};
+use gx_state::zone::Cause;
 
 fn pin() -> Pin {
     Pin::parse("119.5\n")
@@ -63,7 +65,7 @@ fn seat_counter_names_map_to_the_fixed_ids() {
 /// 16 "Failure modes", CR 705.1).
 #[test]
 fn a_pick_on_the_tape_does_not_answer_a_coin_flip() {
-    let lib = format!("card p1 library \"Forest\" x 2\n{TURN}");
+    let lib = format!("card p1 library \"Moss Plot\" x 2\n{TURN}");
     let (o, _) = go(
         &lib,
         "[actions]\ntape pick 2 0\np1 op FLIP p1\n[expect]\ntape-empty\n",
@@ -79,7 +81,8 @@ fn a_pick_on_the_tape_does_not_answer_a_coin_flip() {
 /// F7: a shuffle result names its seat; another seat's shuffle does not read it (CR 701.24a).
 #[test]
 fn a_shuffle_result_is_for_its_own_seat() {
-    let libs = format!("card p1 library \"Forest\" x 2\ncard p2 library \"Island\" x 2\n{TURN}");
+    let libs =
+        format!("card p1 library \"Moss Plot\" x 2\ncard p2 library \"Tide Shoal\" x 2\n{TURN}");
     let (o, _) = go(
         &libs,
         "[actions]\ntape shuffle p2 2 1\np1 op SHUFFLE p1\n[expect]\ntape-empty\n",
@@ -92,20 +95,33 @@ fn a_shuffle_result_is_for_its_own_seat() {
     assert_eq!(o, Outcome::Pass);
 }
 
-/// F14: a cause word fills the op's cause slot (CR 701.8: a destroy is its own cause).
+/// F14, REVIEW-228 F17: a cause word fills the op's cause slot and reaches
+/// the event (CR 701.8: a destroy is its own cause); an unknown word fails.
 #[test]
 fn an_op_takes_its_cause_word() {
+    let bear = format!("card p1 battlefield \"Bear\" as @b\n{TURN}");
+    for (word, cause) in [("destroy", Cause::Destroy), ("sacrifice", Cause::Sacrifice)] {
+        let (o, e) = go(
+            &bear,
+            &format!(
+                "[actions]\np1 op MOVE @b graveyard {word}\n[expect]\nzone @b graveyard\nevents ZoneMove 1\n"
+            ),
+        );
+        assert_eq!(o, Outcome::Pass, "{word}");
+        let got = e.last(EventKind::ZoneMove).map(|ev| ev.cause);
+        assert_eq!(got, Some(cause as u8), "{word}");
+    }
     let (o, _) = go(
-        &format!("card p1 battlefield \"Bear\" as @b\n{TURN}"),
-        "[actions]\np1 op MOVE @b graveyard destroy\n[expect]\nzone @b graveyard\nevents ZoneMove 1\n",
+        &bear,
+        "[actions]\np1 op MOVE @b graveyard smite\n[expect]\nzone @b graveyard\n",
     );
-    assert_eq!(o, Outcome::Pass);
+    assert!(is_fail(&o), "{o:?}");
 }
 
 /// F14: a typo after the operands fails the scenario; only `may` is not-impl.
 #[test]
 fn an_extra_op_argument_fails_and_may_is_not_impl() {
-    let bear = format!("card p1 battlefield \"Bear\" as @b\ncard p1 library \"Forest\"\n{TURN}");
+    let bear = format!("card p1 battlefield \"Bear\" as @b\ncard p1 library \"Moss Plot\"\n{TURN}");
     let (o, _) = go(
         &bear,
         "[actions]\np1 op TAP @b sideways\n[expect]\ntapped @b\n",
@@ -239,7 +255,7 @@ fn setup_writes_are_seen_by_derived() {
 #[test]
 fn a_zone_follows_its_card_through_a_shuffle() {
     let libs = format!(
-        "card p1 library \"Forest\" as @top\ncard p1 library \"Island\" as @bottom\n{TURN}"
+        "card p1 library \"Moss Plot\" as @top\ncard p1 library \"Tide Shoal\" as @bottom\n{TURN}"
     );
     let (o, _) = go(
         &libs,
