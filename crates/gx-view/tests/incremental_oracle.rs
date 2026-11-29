@@ -72,6 +72,7 @@ const CREATURES: Filter = Filter {
     types_any: CREATURE,
     ctl: Rel::Any,
     other: false,
+    attached: false,
 };
 
 impl Program for Prog {
@@ -102,6 +103,7 @@ impl Program for Prog {
                 Filter {
                     ctl: Rel::You,
                     other: true,
+                    attached: false,
                     ..CREATURES
                 },
             ),
