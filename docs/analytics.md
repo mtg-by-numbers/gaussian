@@ -5,20 +5,20 @@ rule coverage: the [CR ledger](hld/16-scenarios.md) leads, and card counts measu
 data is [`analytics.json`](hld/spec/analytics.json), one row per commit; the design is
 [analytics](hld/19-analytics.md).
 
-Latest row: commit `cc0b55d`, 2026-11-29 16:04; 146 rows of history since `23ab2a7`.
+Latest row: commit `06f1fda`, 2026-11-29 16:52; 147 rows of history since `23ab2a7`.
 
 <!-- main-table -->
 | Measure | Now | First row | Source |
 |---|---|---|---|
-| Rule ids that follow | 159 of 3,329 | n/a | `gx-ledger` |
-| Rule ids partial, not-impl | 0, 2,620 | n/a, n/a | `gx-ledger` |
+| Rule ids that follow | 191 of 3,329 | n/a | `gx-ledger` |
+| Rule ids partial, not-impl | 0, 2,588 | n/a, n/a | `gx-ledger` |
 | Rule ids n/a, deferred | 219, 331 | n/a, n/a | `gx-ledger` |
 | Multiplayer ids still needing a four-seat pass | 221 | n/a | `gx-ledger` |
-| Scenarios, mutants | 125, 140 | 0, n/a | `scenarios/`, mutation catalogue |
+| Scenarios, mutants | 150, 148 | 0, n/a | `scenarios/`, mutation catalogue |
 | Pool cards that lower | 2,875 of 31,593 | n/a | census pin |
 | Pool cards that compile | 2,809 | n/a | census pin |
 | Instructions per decision, four seats | 11,630 | n/a | bench baseline |
-| Review reports, blockers filed | 20, 104 | 0, 0 | `docs/reports/` |
+| Review reports, blockers filed | 22, 112 | 0, 0 | `docs/reports/` |
 
 ## Rule ledger
 
@@ -33,13 +33,13 @@ row by CR section.
 
 | Section | follows | partial | not-impl | n/a | deferred |
 |---|---|---|---|---|---|
-| 1xx Game concepts | 25 | 0 | 427 | 35 | 43 |
-| 2xx Parts of a card | 0 | 0 | 95 | 38 | 1 |
+| 1xx Game concepts | 36 | 0 | 416 | 35 | 43 |
+| 2xx Parts of a card | 1 | 0 | 94 | 38 | 1 |
 | 3xx Card types | 3 | 0 | 156 | 20 | 1 |
 | 4xx Zones | 2 | 0 | 68 | 11 | 6 |
 | 5xx Turn structure | 25 | 0 | 122 | 15 | 3 |
-| 6xx Spells, abilities, effects | 36 | 0 | 273 | 26 | 0 |
-| 7xx Additional rules | 53 | 0 | 1,422 | 63 | 39 |
+| 6xx Spells, abilities, effects | 44 | 0 | 265 | 26 | 0 |
+| 7xx Additional rules | 65 | 0 | 1,410 | 63 | 39 |
 | 8xx Multiplayer | 6 | 0 | 28 | 4 | 145 |
 | 9xx Casual variants | 9 | 0 | 29 | 7 | 93 |
 
@@ -129,9 +129,9 @@ Findings filed in every [report](reports/README.md), by severity, and the latest
 
 | Severity | blocker | fix-soon | later | nit | perf |
 |---|---:|---:|---:|---:|---:|
-| Findings filed | 104 | 181 | 79 | 33 | 33 |
+| Findings filed | 112 | 193 | 85 | 36 | 43 |
 
-Latest review of main: [review-main-c078104](reports/review-main-c078104.md), filed 2026-11-29 14:10 UTC: 16 blockers, 20 fix-soon.
+Latest review of main: [review-main-f7b03ba](reports/review-main-f7b03ba.md), filed 2026-11-29 16:30 UTC: 7 blockers, 8 fix-soon.
 
 ## Merges per day
 

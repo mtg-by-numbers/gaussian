@@ -1,5 +1,9 @@
 # Triggered abilities (HLD to LLD)
 
+Triggers are found by the observe step of `act`, matched against `trig_index` before and after the batch is written. An event no ability listens to costs one AND.
+
+<div class="stats"><div class="stat"><span class="stat-q">No listener</span><span class="stat-v">1</span><span class="stat-u">AND on the kind mask</span></div><div class="stat"><span class="stat-q">Look-back</span><span class="stat-v">603.10</span><span class="stat-u">look-back (603.10a) reads the pre-batch chars and index</span></div><div class="stat"><span class="stat-q">Placement</span><span class="stat-v">APNAP</span><span class="stat-u">CR 603.3</span></div><div class="stat"><span class="stat-q">Pending rows</span><span class="stat-v">store</span><span class="stat-u">canonical; the index is rebuilt</span></div></div>
+
 A trigger is found by the observe step of `act`, which runs as phases 2 and 4 of
 03's [batch contract](03-events-journal.md#event-batches)
 ([D4](00-decisions.md)): look-back entries are matched for every member of an

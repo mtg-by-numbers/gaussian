@@ -9,8 +9,8 @@ protocol mapping: [docs/hld/17-wire-protocol.md](../../docs/hld/17-wire-protocol
 
 ## Run
 
-1. Put the card release in `.cards/oracle-grammar/` at the workspace root
-   (gitignored; card names are read from it at run time).
+1. Run `tools/cards/fetch.sh`: it downloads the pinned card release, checks it and links it at
+   `.cards/oracle-grammar/` at the workspace root (gitignored; card names are read from it at run time).
 2. Build the reference client once, outside this repository, and note the
    directory holding its `index.html` and `assets/` (a prebuilt copy ships
    with the reference engine's server as its embedded web directory). It is

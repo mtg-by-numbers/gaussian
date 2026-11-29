@@ -1,5 +1,9 @@
 # Replacement and prevention (HLD to LLD)
 
+Every event batch is tested against `repl_index` before any member is written, so the common event pays one AND and one branch. At a choice the staged batch moves into a `Replace` frame.
+
+<div class="stats"><div class="stat"><span class="stat-q">Empty bucket</span><span class="stat-v">1</span><span class="stat-u">AND and one branch, empty bucket</span></div><div class="stat"><span class="stat-q">Staged event</span><span class="stat-v">16</span><span class="stat-u">bytes in the Replace frame</span></div><div class="stat"><span class="stat-q">Rule order</span><span class="stat-v">616.1</span><span class="stat-u">earliest class first</span></div><div class="stat"><span class="stat-q">Applied twice</span><span class="stat-v">never</span><span class="stat-u">each entry recorded, CR 614.5</span></div></div>
+
 An op never writes an event directly: it calls `act` with an event batch, often
 of one. Replacement is phase 1 of 03's [batch
 contract](03-events-journal.md#event-batches): every proposed member is tested

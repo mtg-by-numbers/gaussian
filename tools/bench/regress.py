@@ -14,7 +14,12 @@ The baseline's `gate` object holds the switch and the row list:
 and a result row may carry its own `tolerance_pct`. In `report` mode the table
 prints and the step passes.
 
-  python3 tools/bench/regress.py [--baseline FILE] [--from RUN.json] [--no-build]
+tools/bench/gate-rows.json ({"rows": [...]}) is merged over that list: its rows are gated
+too (a name already in the baseline's list counts once). It lets the row list grow without
+a pull request touching the owner-review baseline; to move it there, copy its rows into
+`gate.rows` in the baseline and delete the file.
+
+  python3 tools/bench/regress.py [--baseline FILE] [--gate-rows FILE] [--from RUN.json] [--no-build]
   python3 tools/bench/regress.py --refresh [--fallback PERF.json] [--from RUN.json]   # owner-approved
 
 Without valgrind it prints a loud skip and exits 0, except under CI=true, where it fails.
@@ -34,6 +39,7 @@ import run  # noqa: E402
 
 ROOT = run.ROOT
 BASELINE = os.path.join(ROOT, "docs", "hld", "spec", "bench-baseline.json")
+GATE_ROWS = os.path.join(ROOT, "tools", "bench", "gate-rows.json")
 DEFAULT_TOLERANCE_PCT = 2.0
 MODES = ("report", "enforce")
 # Keys a refresh carries from the old baseline: not counts, so a run does not write them.
@@ -46,16 +52,28 @@ def key(row):
     return f"{row['bench']}@{row['seats']}"
 
 
-def gate_config(doc):
-    """(mode, default tolerance %, gated row keys) from a baseline document."""
+def load_gate_rows(path):
+    """The row keys in a gate-rows file; none if the file is absent (the rows moved into the baseline)."""
+    if not path or not os.path.exists(path):
+        return []
+    rows = json.load(open(path)).get("rows", [])
+    if not isinstance(rows, list) or not all(isinstance(k, str) and "@" in k for k in rows):
+        raise ValueError(f"{path}: rows must be a list of 'bench@seats' names")
+    return rows
+
+
+def gate_config(doc, extra=()):
+    """(mode, default tolerance %, gated row keys) from a baseline document, with `extra` rows merged in."""
     g = doc.get("gate") or {}
     mode = g.get("mode", "report")
     if mode not in MODES:
         raise ValueError(f"gate.mode is {mode!r}; want one of {', '.join(MODES)}")
-    return mode, float(g.get("tolerance_pct", DEFAULT_TOLERANCE_PCT)), list(g.get("rows", []))
+    rows = list(g.get("rows", []))
+    rows += [k for k in dict.fromkeys(extra) if k not in rows]
+    return mode, float(g.get("tolerance_pct", DEFAULT_TOLERANCE_PCT)), rows
 
 
-def compare(base_doc, now, rows=None, ci=False):
+def compare(base_doc, now, rows=None, ci=False, extra=()):
     """Verdicts for the gated rows.
 
     `now` maps a row key to a measured row ({"instructions": float, ...}), to
@@ -63,7 +81,7 @@ def compare(base_doc, now, rows=None, ci=False):
     longer lists. Returns a list of dicts: row, base, now, delta_pct, tol, verdict,
     fails (bool), message. `ci`: a row not measured fails (on a developer box it warns).
     """
-    _, default_tol, gated = gate_config(base_doc)
+    _, default_tol, gated = gate_config(base_doc, extra)
     rows = gated if rows is None else rows
     base = {key(r): r for r in base_doc.get("results", [])}
     out = []
@@ -134,6 +152,16 @@ def verdict_lines(verdicts, mode):
         return lines, 0
     lines.append(f"bench-regress: FAIL on {len(bad)} row(s)")
     return lines, 1
+
+
+def card_data_needed(ci):
+    """Loud lines saying what a runner needs for the rows that did not run."""
+    head = "bench-regress: ERROR:" if ci else "bench-regress: WARNING:"
+    return [
+        f"{head} rows did not run: the card data is absent. Rows on real cards need the pinned",
+        f"{head} oracle-grammar release in .cards/oracle-grammar/ at the workspace root (gitignored; a clean",
+        f"{head} checkout removes it). Run tools/cards/fetch.sh once: it downloads, checks and links the pin.",
+    ]
 
 
 def skipped(name, seats):
@@ -213,9 +241,10 @@ def refresh(a):
         print(f"bench-regress: refresh: the run used {fresh.get('backend')}; the baseline is Callgrind only")
         return 1
     doc = merge_refresh(old, fresh)
-    _, _, gated = gate_config(doc)
+    extra = load_gate_rows(a.gate_rows)
+    _, _, gated = gate_config(doc, extra)
     now = {key(r): r for r in fresh["results"]}
-    print(table(compare(old, now, gated), "Before/after (paste into the pull request body):"))
+    print(table(compare(old, now, gated, extra=extra), "Before/after (paste into the pull request body):"))
     write_baseline(a.baseline, doc)
     print(f"bench-regress: wrote {a.baseline} at commit {str(doc.get('commit'))[:10]}", flush=True)
     pg = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "bench", "page.py")])
@@ -226,6 +255,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--baseline", default=BASELINE)
     ap.add_argument("--from", dest="from_file", help="compare a run.py output instead of measuring")
+    ap.add_argument("--gate-rows", default=GATE_ROWS, help="rows merged over the baseline's gate.rows "
+                    "(default tools/bench/gate-rows.json; absent is fine)")
     ap.add_argument("--no-build", action="store_true")
     ap.add_argument("--refresh", action="store_true", help="owner-approved: rewrite the baseline from a fresh run")
     ap.add_argument("--fallback", help="with --refresh: a perf-backend run whose spreads to embed (run.py --fallback)")
@@ -234,7 +265,8 @@ def main(argv=None):
         return refresh(a)
     ci = os.environ.get("CI") == "true"
     base = load(a.baseline)
-    mode, _, gated = gate_config(base)
+    extra = load_gate_rows(a.gate_rows)
+    mode, _, gated = gate_config(base, extra)
     if a.from_file:
         now = {key(r): r for r in load(a.from_file)["results"]}
     else:
@@ -249,11 +281,13 @@ def main(argv=None):
             print("bench-regress: FAIL: cargo build --release -p gx-bench failed")
             return 1
         now = measure_rows(gated)
-    verdicts = compare(base, now, gated, ci=ci)
+    verdicts = compare(base, now, gated, ci=ci, extra=extra)
     print(table(verdicts, f"bench-regress: Callgrind Ir per unit vs baseline {str(base.get('commit'))[:10]} "
                           f"(mode {mode})"))
     lines, rc = verdict_lines(verdicts, mode)
     print("\n".join(lines))
+    if any(v["verdict"] == "not run" for v in verdicts):
+        print("\n".join(card_data_needed(ci)))
     return rc
 
 

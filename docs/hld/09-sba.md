@@ -1,5 +1,9 @@
 # State-based and turn-based actions (HLD to LLD)
 
+State-based actions are never a scan: `sba_cand` keeps the candidates of each check and a slot is re-tested only when its dirty facets meet the read-set. The common case, nothing to do, is one compare.
+
+<div class="stats"><div class="stat"><span class="stat-q">No action</span><span class="stat-v">1</span><span class="stat-u">compare on a 32-bit word</span></div><div class="stat"><span class="stat-q">Candidate sets</span><span class="stat-v">704.5</span><span class="stat-u">and 704.6: one candidate set per check</span></div><div class="stat"><span class="stat-q">Per pass</span><span class="stat-v">1</span><span class="stat-u">one four-phase contract</span></div><div class="stat"><span class="stat-q">Action limit</span><span class="stat-v">none</span><span class="stat-u">loop until a pass does nothing</span></div></div>
+
 State-based actions are never a scan. `sba_cand`, a view in `derived`, keeps for
 each CR 704.5 and 704.6 SBA check the set of slots or seats whose last refresh
 met that check's condition; a slot is re-tested only when its dirty facets meet

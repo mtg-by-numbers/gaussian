@@ -1,5 +1,9 @@
 # Casting, activating and resolving (HLD to LLD)
 
+Casting and activating are one resumable frame of nine stages, and resolving is a second frame that rechecks targets and runs the routine. A legal-completion check over two views replaces any payment simulation.
+
+<div class="stats"><div class="stat"><span class="stat-q">Cast stages</span><span class="stat-v">9</span><span class="stat-u">CR 601.2a to 601.2i</span></div><div class="stat"><span class="stat-q">Payability check</span><span class="stat-v">~900</span><span class="stat-u">integer operations</span></div><div class="stat"><span class="stat-q">With snow or pip units</span><span class="stat-v">~3,000</span><span class="stat-u">integer operations</span></div><div class="stat"><span class="stat-q">Mana subsets</span><span class="stat-v">64</span><span class="stat-u">six types, Hall's condition</span></div></div>
+
 Casting (CR 601.2a to 601.2i) is one `Cast` frame of nine resumable stages, and
 activating (CR 602) is the same frame with a different first stage. Every action
 a stage offers must leave a completion reachable, tested by one combinatorial

@@ -150,12 +150,21 @@ def run_bin(args):
     return subprocess.run([BIN] + args, capture_output=True, text=True)
 
 
+# The measured program runs in this fixed environment: the size of the environment moves the
+# stack, which moves an alignment-dependent path or two (about 1% of a small row), so counts taken
+# in a shell, a CI job or a gate would otherwise differ. For the same reason the program runs from a
+# link at a path of fixed length (a worktree's own path would move the stack too).
+MEASURE_ENV = {"PATH": "/usr/bin:/bin"}
+
+
 def callgrind(name, seats, n, keep=None):
     """{Ir, D1 misses, LL misses} of one run; the out file is kept at `keep`."""
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(prefix="gxb", dir="/tmp") as tmp:
         out = keep or os.path.join(tmp, "cg.out")
+        exe = os.path.join(tmp, "gx-bench")
+        os.symlink(os.path.abspath(BIN), exe)
         p = subprocess.run(["valgrind", "--tool=callgrind", "--cache-sim=yes", f"--callgrind-out-file={out}",
-                            BIN, name, str(n), str(seats)], capture_output=True, text=True)
+                            exe, name, str(n), str(seats)], capture_output=True, text=True, env=MEASURE_ENV)
         if p.returncode != 0:
             return None, p.stderr.strip().splitlines()[-1:] or ["failed"], p.stdout
         events = summary = None
