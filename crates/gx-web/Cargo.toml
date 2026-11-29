@@ -1,0 +1,25 @@
+[package]
+name = "gx-web"
+description = "gaussian: the HTTP and Server-Sent-Events adapter to the reference web client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "gx-web"
+path = "src/bin/gx-web.rs"
+
+[dependencies]
+gx-server = { path = "../gx-server" }
+gx-front = { path = "../gx-front" }
+gx-view = { path = "../gx-view" }
+gx-alloc = { path = "../gx-alloc" }
+
+[dev-dependencies]
+# The real-card program type the tests name.
+gx-bench = { path = "../gx-bench" }
+
+[lints]
+workspace = true

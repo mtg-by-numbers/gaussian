@@ -1,0 +1,375 @@
+//! `gx-web::serve`: the routes the reference web client calls, its event
+//! stream, and its static files.
+//!
+//! One thread per connection, admitted through [`Gate`]; every request is
+//! read under [`Limits`]. The table sits behind one lock; an answer runs the
+//! bot seats to the human seat's next decision before it returns, then
+//! wakes every stream.
+//!
+//! Design: [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md), "Adapter to the reference web client".
+
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::net::{TcpListener, TcpStream};
+use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::thread;
+use std::time::Duration;
+
+use gx_front::json::{self, Value};
+use gx_view::ce::part::Program;
+
+use crate::frames;
+use crate::http::{self, Gate, Limits, Pass, Request};
+use crate::table::Table;
+
+/// How long an idle stream waits before a keep-alive comment.
+const PING: Duration = Duration::from_secs(15);
+
+/// One stream connection's subscription.
+#[derive(Clone, Copy, Debug, Default)]
+struct Sub {
+    /// The stream showed the human seat's token.
+    seated: bool,
+    /// The client subscribed to the table.
+    focused: bool,
+}
+
+/// The table and the open streams.
+pub struct Hub<P: Program> {
+    /// The table.
+    pub table: Table<P>,
+    subs: BTreeMap<u64, Sub>,
+    next: u64,
+}
+
+/// What every connection shares.
+pub struct Shared<P: Program> {
+    hub: Mutex<Hub<P>>,
+    changed: Condvar,
+    web: Option<PathBuf>,
+    limits: Limits,
+    gate: Arc<Gate>,
+}
+
+impl<P: Program> Shared<P> {
+    /// Shares `table`, serving the client's files from `web` when given.
+    pub fn new(table: Table<P>, web: Option<PathBuf>, limits: Limits) -> Arc<Self> {
+        Arc::new(Self {
+            hub: Mutex::new(Hub {
+                table,
+                subs: BTreeMap::new(),
+                next: 1,
+            }),
+            changed: Condvar::new(),
+            web,
+            gate: Gate::new(limits.connections),
+            limits,
+        })
+    }
+
+    /// The hub, locked (a poisoned lock is taken as is).
+    pub fn lock(&self) -> MutexGuard<'_, Hub<P>> {
+        self.hub
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Connections open now.
+    pub fn open(&self) -> usize {
+        self.gate.open()
+    }
+}
+
+/// Accepts connections on `listener` forever, one thread each.
+pub fn serve<P: Program + Send + 'static>(listener: TcpListener, shared: Arc<Shared<P>>) {
+    for s in listener.incoming() {
+        let Ok(mut s) = s else {
+            continue;
+        };
+        let Some(pass) = shared.gate.admit() else {
+            http::error(&mut s, 503, "busy", "too many connections");
+            continue;
+        };
+        let sh = Arc::clone(&shared);
+        thread::spawn(move || handle(s, &sh, pass));
+    }
+}
+
+fn handle<P: Program>(mut s: TcpStream, sh: &Shared<P>, _pass: Pass) {
+    let _ = s.set_write_timeout(Some(sh.limits.head_timeout));
+    let req = match http::read(&s, &sh.limits) {
+        Ok(r) => r,
+        Err(http::Bad(code)) => {
+            http::error(&mut s, code, "bad_request", http::reason(code));
+            return;
+        }
+    };
+    if req.path.starts_with("/api/") {
+        api(&mut s, sh, &req);
+    } else if req.path.starts_with("/art/") {
+        http::error(&mut s, 404, "not_found", "no art: placeholders only");
+    } else if req.method == "GET" {
+        files(&mut s, sh, &req.path);
+    } else {
+        http::error(&mut s, 405, "method", "method not allowed");
+    }
+}
+
+fn body(req: &Request) -> Option<Value> {
+    json::parse(&req.body).ok()
+}
+
+fn api<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
+    let parts: Vec<&str> = req.path.trim_end_matches('/').split('/').skip(2).collect();
+    match (req.method.as_str(), parts.as_slice()) {
+        ("GET", ["stream"]) => stream(s, sh, req),
+        ("POST", ["subscribe"]) => subscribe(s, sh, req, true),
+        ("POST", ["unsubscribe"]) => subscribe(s, sh, req, false),
+        ("GET", ["tables"]) => {
+            let t = frames::table_info(&sh.lock().table);
+            http::json(s, 200, &format!("[{t}]"));
+        }
+        ("GET", ["capabilities"]) => {
+            let c = r#"{"events":false,"engine":"gaussian","manual_mana":false,"paired_bots":[]}"#;
+            http::json(s, 200, c);
+        }
+        (m, ["tables", t, rest @ ..]) => table_route(s, sh, req, m, t, rest),
+        _ => http::error(s, 404, "not_found", "no such route"),
+    }
+}
+
+fn table_route<P: Program>(
+    s: &mut TcpStream,
+    sh: &Shared<P>,
+    req: &Request,
+    method: &str,
+    table: &str,
+    rest: &[&str],
+) {
+    let mut hub = sh.lock();
+    if hub.table.config().id != table {
+        drop(hub);
+        return http::error(s, 404, "not_found", "no such table");
+    }
+    let seat = req.param("seat").and_then(|x| x.parse().ok());
+    let token = req.param("token").or_else(|| req.bearer.clone());
+    let authed = match rest {
+        [_, _, "intent"] => hub.table.token_ok(req.bearer.as_deref()),
+        ["matches"] => true,
+        _ => hub.table.authorised(seat, token.as_deref()),
+    };
+    if !authed {
+        drop(hub);
+        return http::error(s, 401, "unauthorized", "this seat's token is required");
+    }
+    match (method, rest) {
+        ("GET", ["matches"]) => {
+            let m = frames::match_infos(&hub.table);
+            drop(hub);
+            http::json(s, 200, &m);
+        }
+        ("GET", ["matches", k, what]) if *k == "1" => {
+            let out = read_route(&hub.table, what, req);
+            drop(hub);
+            match out {
+                Ok(b) => http::json(s, 200, &b),
+                Err((st, c, m)) => http::error(s, st, c, &m),
+            }
+        }
+        ("POST", ["matches", "1", "intent"]) => {
+            let out = intent(&mut hub.table, req);
+            drop(hub);
+            sh.changed.notify_all();
+            match out {
+                Ok(()) => http::json(s, 200, "{}"),
+                Err((st, c, m)) => http::error(s, st, c, &m),
+            }
+        }
+        ("POST", ["matches", "1", "undo"]) => {
+            drop(hub);
+            http::error(s, 409, "unsupported", "undo is not offered")
+        }
+        _ => {
+            drop(hub);
+            http::error(s, 404, "not_found", "no such route")
+        }
+    }
+}
+
+fn read_route<P: Program>(
+    t: &Table<P>,
+    what: &str,
+    req: &Request,
+) -> Result<String, crate::table::Refused> {
+    match what {
+        "view" => Ok(t.view()),
+        "events" => {
+            let since = req.param("since").and_then(|x| x.parse().ok()).unwrap_or(0);
+            Ok(t.events_since(since))
+        }
+        "pending" => t.pending().map(str::to_owned).ok_or((
+            409,
+            "conflict",
+            "no decision is pending for this seat".into(),
+        )),
+        _ => Err((404, "not_found", "no such route".into())),
+    }
+}
+
+fn intent<P: Program>(t: &mut Table<P>, req: &Request) -> Result<(), crate::table::Refused> {
+    let v = body(req).ok_or((400, "bad_request", "the intent is not JSON".into()))?;
+    let i = |k: &str| v.get(k).and_then(Value::int);
+    let (Some(seq), Some(player)) = (i("seq"), i("player")) else {
+        return Err((400, "bad_request", "seq and player are required".into()));
+    };
+    let choices: Vec<i64> = v
+        .get("choices")
+        .and_then(Value::arr)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(Value::int)
+        .collect();
+    t.intent(seq, player, &choices)
+}
+
+fn subscribe<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request, on: bool) {
+    let v = body(req).unwrap_or(Value::Null);
+    let session = v.get("session").and_then(Value::str).unwrap_or("");
+    let table = v.get("table").and_then(Value::str).unwrap_or("");
+    let id = session
+        .strip_prefix('s')
+        .and_then(|x| x.parse::<u64>().ok());
+    let mut hub = sh.lock();
+    let mine = hub.table.config().id == table;
+    let found = match id.and_then(|i| hub.subs.get_mut(&i)) {
+        Some(sub) => {
+            if mine {
+                sub.focused = on;
+            }
+            true
+        }
+        None => false,
+    };
+    drop(hub);
+    sh.changed.notify_all();
+    if found {
+        http::json(s, 200, "{}");
+    } else {
+        http::error(s, 404, "not_found", "no such stream session");
+    }
+}
+
+/// The event stream: `hello`, then once subscribed (with the seat's token)
+/// `match_start`, `snapshot` and every frame after.
+fn stream<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
+    let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: keep-alive\r\n\r\n";
+    let (id, hello) = {
+        let mut hub = sh.lock();
+        let seated = hub.table.token_ok(req.param("token").as_deref());
+        let id = hub.next;
+        hub.next += 1;
+        hub.subs.insert(
+            id,
+            Sub {
+                seated,
+                focused: false,
+            },
+        );
+        let t = seated.then_some(&hub.table);
+        (id, frames::hello(t, &format!("s{id}")))
+    };
+    let ok = s
+        .write_all(head.as_bytes())
+        .and_then(|()| s.write_all(hello.as_bytes()));
+    if ok.and_then(|()| s.flush()).is_ok() {
+        follow(s, sh, id);
+    }
+    sh.lock().subs.remove(&id);
+}
+
+fn follow<P: Program>(s: &mut TcpStream, sh: &Shared<P>, id: u64) {
+    let mut cursor: Option<usize> = None;
+    loop {
+        let out = {
+            let mut hub = sh.lock();
+            loop {
+                let sub = hub.subs.get(&id).copied().unwrap_or_default();
+                let out = pending_frames(&hub.table, sub, &mut cursor);
+                if !out.is_empty() {
+                    break out;
+                }
+                let (h, w) = sh
+                    .changed
+                    .wait_timeout(hub, PING)
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                hub = h;
+                if w.timed_out() {
+                    break ": ping\n\n".to_owned();
+                }
+            }
+        };
+        if s.write_all(out.as_bytes())
+            .and_then(|()| s.flush())
+            .is_err()
+        {
+            return;
+        }
+    }
+}
+
+/// What stream `sub` is owed: the primer once, then frames past `cursor`.
+fn pending_frames<P: Program>(t: &Table<P>, sub: Sub, cursor: &mut Option<usize>) -> String {
+    if !(sub.seated && sub.focused) {
+        return String::new();
+    }
+    match cursor {
+        None => {
+            *cursor = Some(t.frame_count());
+            frames::primer(t)
+        }
+        Some(c) => {
+            let out: String = t.frames_from(*c).concat();
+            *c = t.frame_count();
+            out
+        }
+    }
+}
+
+fn content_type(p: &Path) -> &'static str {
+    match p.extension().and_then(|e| e.to_str()).unwrap_or("") {
+        "html" => "text/html; charset=utf-8",
+        "js" | "mjs" => "text/javascript",
+        "css" => "text/css",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "webp" => "image/webp",
+        "ico" => "image/x-icon",
+        "json" | "map" => "application/json",
+        "woff2" => "font/woff2",
+        "txt" => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
+    }
+}
+
+/// A static file of the client, or its `index.html` for a client route.
+fn files<P: Program>(s: &mut TcpStream, sh: &Shared<P>, path: &str) {
+    let Some(root) = &sh.web else {
+        return http::error(s, 404, "not_found", "no client directory was given");
+    };
+    let rel = Path::new(path.trim_start_matches('/'));
+    if rel.components().any(|c| !matches!(c, Component::Normal(_))) {
+        return http::error(s, 404, "not_found", "no such file");
+    }
+    let mut file = root.join(rel);
+    if !file.is_file() {
+        if rel.extension().is_some() {
+            return http::error(s, 404, "not_found", "no such file");
+        }
+        file = root.join("index.html");
+    }
+    match std::fs::read(&file) {
+        Ok(b) => http::respond(s, 200, content_type(&file), &b),
+        Err(_) => http::error(s, 404, "not_found", "no such file"),
+    }
+}
