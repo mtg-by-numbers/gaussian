@@ -21,4 +21,7 @@ rust_library(
 )
 
 # One rust_test per tests/*.rs (tools/build/tests.bzl).
-gx_tests(lib = ":gx_blob")
+gx_tests(
+    lib = ":gx_blob",
+    deps = ["//crates/gx-state:gx_state"],
+)

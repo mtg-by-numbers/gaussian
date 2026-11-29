@@ -9,6 +9,8 @@ publish = false
 
 [dependencies]
 gx-core = { path = "../gx-core" }
+gx-state = { path = "../gx-state" }
+gx-prog = { path = "../gx-prog" }
 gx-alloc = { path = "../gx-alloc" }
 
 # The ledger report (docs/hld/16-scenarios.md, Data).
