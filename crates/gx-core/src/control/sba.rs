@@ -335,9 +335,14 @@ fn action_of(check: usize, owner: usize) -> Option<(u32, Cause)> {
 /// Stages the pass's events into `env.staged`: one move per leaving slot,
 /// 704.5q's removals for the rest, then one `SeatLeaves` for every losing
 /// seat. Returns the row count.
-fn stage_rows<G: EmitStore>(g: &mut G, p: &Pending, out: &mut [Event]) -> Result<usize, StepError> {
+fn stage_rows<G: EmitStore>(
+    g: &mut G,
+    p: &Pending,
+    out: &mut [Event],
+    moved: &mut [u8; MAX_SET],
+) -> Result<usize, StepError> {
+    let losers = losers(p);
     let r = g.regions();
-    let mut moved = [0u8; MAX_SET];
     let mut n = 0usize;
     let mut push = |ev: Event| -> Result<(), StepError> {
         *out.get_mut(n).ok_or(StepError::Stall(full(n)))? = ev;
@@ -346,7 +351,13 @@ fn stage_rows<G: EmitStore>(g: &mut G, p: &Pending, out: &mut [Event]) -> Result
     };
     for (c, set) in p.sets.iter().enumerate() {
         for si in 0..r.slots.len() {
-            let Some(s) = r.slots.get(si).filter(|_| has(set, si) && !has(&moved, si)) else {
+            // A losing seat's objects leave with it (800.4a): the Leave
+            // rows move them, not this pass.
+            let Some(s) = r.slots.get(si).filter(|s| {
+                has(set, si)
+                    && !has(&moved[..], si)
+                    && u32::from(losers) & (1u32 << (s.owner() & 15)) == 0
+            }) else {
                 continue;
             };
             let o = ObjRef {
@@ -367,17 +378,18 @@ fn stage_rows<G: EmitStore>(g: &mut G, p: &Pending, out: &mut [Event]) -> Result
                 }
             } else if let Some((to, cause)) = action_of(c, s.owner() as usize) {
                 push(Event::zone_move(0, o, to, cause))?;
-                put(&mut moved, si);
+                put(&mut moved[..], si);
             }
         }
     }
-    let losers = LOSSES.iter().fold(0u8, |m, &c| {
-        m | p.seats.get(c as usize).copied().unwrap_or(0)
-    });
-    if losers != 0 {
-        push(Event::new(K::SeatLeaves, 0).with_b(losers as u32))?;
-    }
     Ok(n)
+}
+
+/// The seats that lose in this pass (704.5a, 704.5b, 704.5c, 704.6c).
+fn losers(p: &Pending) -> u8 {
+    LOSSES.iter().fold(0u8, |m, &c| {
+        m | p.seats.get(c as usize).copied().unwrap_or(0)
+    })
 }
 
 fn full(n: usize) -> gx_state::journal::CapacityExceeded {
@@ -394,7 +406,21 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     let p = pending(cx.g, f);
-    let n = stage_rows(cx.g, &p, cx.env.staged)?;
+    let mut moved = [0u8; MAX_SET];
+    let mut n = stage_rows(cx.g, &p, cx.env.staged, &mut moved)?;
+    // Losing seats leave the game in the same batch (CR 704.5a with
+    // 800.4a; 13 "Leave"), and the last seat standing wins (104.2a).
+    let losers = losers(&p) & cx.live_mask();
+    if losers != 0 {
+        let live = cx.live_mask();
+        let env = &mut *cx.env;
+        let rest = env.staged.get_mut(n..).unwrap_or(&mut []);
+        n += super::game::stage_leave(cx.g, cx.d, &mut env.derive, losers, &moved, rest)?;
+        if let Some(ev) = super::game::game_over_row(live & !losers) {
+            *env.staged.get_mut(n).ok_or(StepError::Stall(full(n)))? = ev;
+            n += 1;
+        }
+    }
     if n == 0 {
         return finish(cx, false);
     }

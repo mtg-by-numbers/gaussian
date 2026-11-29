@@ -26,7 +26,7 @@
 
 use core::mem::offset_of;
 
-use gx_state::event::{EmitStore, Event, Purpose, SourceFlag, emit};
+use gx_state::event::{EmitStore, Event, EventKind, Purpose, SourceFlag, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::{ChanceSource, Rng, Xoshiro256};
 use gx_state::store::ObjRef;
@@ -516,5 +516,263 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     }
     if round < limit {
         sink.push(code(class::MULLIGAN, 0));
+    }
+}
+
+// ---------------------------------------------------------------- leaving
+
+/// The rows of one departure (13 "Leave", CR 800.4a), staged into a
+/// caller's buffer: the caller proposes them as one event batch through
+/// `act`, alone or after rows of its own (the `Sba` pass, `LOSE_GAME`).
+struct Rows<'o> {
+    out: &'o mut [Event],
+    n: usize,
+}
+
+impl Rows<'_> {
+    fn push(&mut self, ev: Event) -> Result<(), StepError> {
+        let n = self.n;
+        let row =
+            self.out
+                .get_mut(n)
+                .ok_or(StepError::Stall(gx_state::journal::CapacityExceeded {
+                    what: gx_state::journal::Capacity::Record,
+                    need: n as u32 + 1,
+                    free: n as u32,
+                }))?;
+        *row = ev;
+        self.n += 1;
+        Ok(())
+    }
+}
+
+/// Whether bit `i` of slot bitset `set` is set (a short set has none).
+fn in_set(set: &[u8], i: usize) -> bool {
+    set.get(i / 8).is_some_and(|b| b & (1 << (i % 8)) != 0)
+}
+
+/// Whether seat `s` is in seat mask `mask`.
+fn seat_in(mask: u8, s: u8) -> bool {
+    s < 8 && mask & (1 << s) != 0
+}
+
+/// The seats a `ce` record's layer-2 parts give control to (CR 613.1b):
+/// a part's seat operand, its `regs` seat, or the effect's controller. The
+/// record's parts run from its first part to the routine's last (06).
+fn grantees(
+    prog: &dyn gx_view::ce::part::Program,
+    routine: u16,
+    part: u8,
+    ctl: u8,
+    regs: [i16; 3],
+) -> u8 {
+    use gx_view::ce::part::{Op, Part};
+    (0..8u8)
+        .map_while(|i| prog.part(routine, part.wrapping_add(i)))
+        .filter(|p| p.op == Op::Control)
+        .fold(0u8, |m, p| {
+            let seat = match (p.from_regs, p.arg) {
+                (true, _) => regs[0] as u8,
+                (false, Part::EFFECT_CONTROLLER) => ctl,
+                (false, a) => a as u8,
+            };
+            m | 1u8.checked_shl(u32::from(seat)).unwrap_or(0)
+        })
+}
+
+/// Stages the rows of seats `mask` leaving the game (13 "Leave", CR
+/// 800.4a's steps in rule order): `SeatLeaves`; every object a leaver owns
+/// ceases to exist, from any zone, the stack included (`ZoneMove` cause
+/// `Cease`); every `ce` record that gives a leaver control ends (`CeEnd`);
+/// every object a leaver still controls but does not own is exiled (cause
+/// `Leave`), or ceases to exist when it is not a card (a token or a copy on
+/// the stack); every pending trigger a leaver controls is dropped
+/// (`TriggerPut` drop, 800.4d). Slots in `skip` (moved by rows the caller
+/// staged before) are left alone. Returns the rows written into `out`.
+///
+/// An object counts as still controlled when its layer-2 controller and
+/// the store's controller are both leavers: control a `ce` record gave a
+/// leaver ends with the record, and the object returns (the known
+/// approximation: an older record giving it to a live seat is not walked).
+pub fn stage_leave<G: GameStore>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut gx_view::derive::PullCx<'_>,
+    mask: u8,
+    skip: &[u8],
+    out: &mut [Event],
+) -> Result<usize, StepError> {
+    pcx.pull(&*g, d, gx_view::derive::ViewId::Chars)
+        .map_err(|_| StepError::Derive)?;
+    let mut rows = Rows { out, n: 0 };
+    rows.push(Event::new(EventKind::SeatLeaves, 0).with_b(u32::from(mask)))?;
+    let lv = Leavers { mask, skip };
+    lv.owned(g, &mut rows)?;
+    lv.control_ends(g, pcx.prog, &mut rows)?;
+    lv.controlled(g, d, &mut rows)?;
+    lv.pending(g, &mut rows)?;
+    Ok(rows.n)
+}
+
+/// The leaving seats and the slots the caller's rows already move.
+struct Leavers<'s> {
+    mask: u8,
+    skip: &'s [u8],
+}
+
+fn obj_u32(i: usize, incarnation: u16) -> u32 {
+    ObjRef {
+        slot: i as u16,
+        incarnation,
+    }
+    .to_u32()
+}
+
+fn word_used(free: &[u32], i: usize) -> bool {
+    free.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) == 0)
+}
+
+impl Leavers<'_> {
+    fn here(&self, s: &gx_state::store::d01_store_identity_zones::Slot, i: usize) -> bool {
+        s.zone != zone::NONE && !in_set(self.skip, i)
+    }
+
+    /// 800.4a, first step: every object a leaver owns ceases to exist.
+    fn owned<G: GameStore>(&self, g: &G, rows: &mut Rows<'_>) -> Result<(), StepError> {
+        let f = g.facts();
+        let gone = pack_dest(zone::NONE, Pos::Top);
+        for (i, s) in f.slots.iter().enumerate() {
+            if self.here(s, i) && seat_in(self.mask, s.owner()) {
+                rows.push(Event::zone_move(
+                    0,
+                    obj_u32(i, s.incarnation),
+                    gone,
+                    Cause::Cease,
+                ))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// 800.4a, second step: every `ce` record giving a leaver control ends.
+    fn control_ends<G: GameStore>(
+        &self,
+        g: &G,
+        prog: &dyn gx_view::ce::part::Program,
+        rows: &mut Rows<'_>,
+    ) -> Result<(), StepError> {
+        let f = g.facts();
+        for (k, rec) in f.ce.iter().enumerate() {
+            if word_used(f.ce_free, k)
+                && grantees(prog, rec.routine, rec.part, rec.controller(), rec.regs) & self.mask
+                    != 0
+            {
+                rows.push(Event::new(EventKind::CeEnd, 0).with_c(k as u32))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// 800.4a, third step: what a leaver still controls is exiled, or
+    /// ceases to exist when it is a token or copy on the stack.
+    fn controlled<G: GameStore>(
+        &self,
+        g: &G,
+        d: &G::Derived,
+        rows: &mut Rows<'_>,
+    ) -> Result<(), StepError> {
+        use gx_view::derive::Buffer;
+        let f = g.facts();
+        let v = d.view();
+        let exile = pack_dest(zone::exile(f.n), Pos::Top);
+        let gone = pack_dest(zone::NONE, Pos::Top);
+        for (i, s) in f.slots.iter().enumerate() {
+            if !self.here(s, i) || seat_in(self.mask, s.owner()) {
+                continue;
+            }
+            let ctl = gx_view::chars::get(&v, i).map_or(s.controller(), |e| e.controller());
+            if !(seat_in(self.mask, ctl) && seat_in(self.mask, s.controller())) {
+                continue;
+            }
+            let not_card = s.zone == zone::stack(f.n)
+                && s.status & (zone::status::TOKEN | zone::status::COPY) != 0;
+            let (to, cause) = if not_card {
+                (gone, Cause::Cease)
+            } else {
+                (exile, Cause::Leave)
+            };
+            rows.push(Event::zone_move(0, obj_u32(i, s.incarnation), to, cause))?;
+        }
+        Ok(())
+    }
+
+    /// 800.4a, last step (800.4d): pending triggers a leaver controls are dropped.
+    fn pending<G: GameStore>(&self, g: &mut G, rows: &mut Rows<'_>) -> Result<(), StepError> {
+        let r = g.regions();
+        for (i, p) in r.pending.iter().enumerate() {
+            if word_used(r.pending_free, i) && seat_in(self.mask, p.controller & 15) {
+                rows.push(
+                    Event::new(EventKind::TriggerPut, 0)
+                        .with_c(i as u32)
+                        .with_cause(gx_state::event::emit::trig_put::DROP),
+                )?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The `GameOver` row once seats `rest` are all that remain (CR 104.2a: the
+/// last seat wins; 104.4a: none left is a draw), else none.
+pub fn game_over_row(rest: u8) -> Option<Event> {
+    (rest.count_ones() <= 1).then(|| Event::new(EventKind::GameOver, 0).with_b(u32::from(rest)))
+}
+
+/// Seats `mask` leave the game on their own (a concession, CR 104.3a, or
+/// any loss outside the `Sba` pass): [`stage_leave`]'s rows, then
+/// `GameOver` when at most one seat remains (104.2a, 104.4a), as one event
+/// batch through `act`. Seats already gone are ignored; a game already over
+/// or a mask of none writes nothing. Returns whether a batch was proposed.
+pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mask: u8,
+) -> Result<bool, StepError> {
+    let live = cx.live_mask();
+    let mask = mask & live;
+    let flags = {
+        let r = cx.g.regions();
+        r.seat_fields
+            .get(offset_of!(
+                gx_state::store::d13_multiplayer::SeatHeader,
+                flags
+            ))
+            .copied()
+            .unwrap_or(0)
+    };
+    if mask == 0 || flags & super::GAME_OVER_FLAG != 0 {
+        return Ok(false);
+    }
+    let env = &mut *cx.env;
+    let mut n = stage_leave(cx.g, cx.d, &mut env.derive, mask, &[], env.staged)?;
+    if let Some(ev) = game_over_row(live & !mask) {
+        let mut rows = Rows { out: env.staged, n };
+        rows.push(ev)?;
+        n = rows.n;
+    }
+    let rows = env.staged.get(..n).ok_or(StepError::Derive)?;
+    match crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows, &[], &[]) {
+        Ok(_) => Ok(true),
+        Err(e) => Err(act_error(e)),
+    }
+}
+
+/// `act`'s error as a step error (as the `Sba` pass maps it).
+pub(super) fn act_error(e: crate::act::ActError) -> StepError {
+    use crate::act::ActError;
+    match e {
+        ActError::Frame(e) => e,
+        ActError::Replace(_) => StepError::Derive,
+        ActError::Emit { err, .. } | ActError::Batch(err) => err.into(),
+        ActError::Trigger(t) => crate::trigger::step_error(t),
     }
 }
