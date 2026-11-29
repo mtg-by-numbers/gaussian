@@ -16,7 +16,9 @@
 //!
 //! A compiled trigger with targets chooses them as it is put (CR 603.3d;
 //! [`targets`]): a row with a target that has no legal candidate is
-//! dropped, and after the put the frame's pc counts the targets chosen.
+//! dropped, and after the put the frame's pc counts the targets chosen. A
+//! target stage that finds the current target with no candidate (a seat
+//! left meanwhile) removes the ability from the stack (603.3d).
 //!
 //! The order of rows is read from the store's pending area each time (rows
 //! in ascending row order), never kept in the frame: the pending area is
@@ -288,13 +290,14 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     if f.pc >= targets::BASE {
-        return match targets::pending(cx, f.pc) {
-            Some((seat, _)) => Ok(Flow::Decide(Ask {
+        return match targets::stage(cx, f)? {
+            targets::Stage::Ask(seat) => Ok(Flow::Decide(Ask {
                 seat,
                 answerer: seat,
                 kind: DecisionKind::Choose,
             })),
-            None => cx.set_pc(f.at, 0).map(|()| Flow::Continue),
+            targets::Stage::Removed => Ok(Flow::Continue),
+            targets::Stage::Done => cx.set_pc(f.at, 0).map(|()| Flow::Continue),
         };
     }
     let c = census(cx);
