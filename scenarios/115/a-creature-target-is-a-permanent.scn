@@ -1,0 +1,33 @@
+# A target word naming a card type means a permanent of that type: a
+# creature card in a graveyard is no legal target, so the spell cannot be
+# cast until a creature is on the battlefield.
+scenario a-creature-target-is-a-permanent
+cites 115.2 109.2
+source cr-rule 115.2
+seats 2
+format duel
+tag target
+def "Grave Bolt" sorcery cost {1} target creature does "DESTROY r0; RET"
+def "Field Hound" creature 2/2 cost {G}
+
+[setup]
+card p1 hand "Grave Bolt" as @bolt
+card p2 graveyard "Field Hound" as @dead
+card p1 hand "Field Hound" as @hound
+mana p1 {1}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @bolt
+
+[actions]
+p1 cast @hound
+p1 pass
+p2 pass
+
+[expect]
+zone @hound battlefield
+castable @bolt

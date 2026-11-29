@@ -82,7 +82,8 @@ impl<G: Layout> Game<G> {
             | Expect::Poison(..)
             | Expect::Winner(..)
             | Expect::CmdDamage(..)
-            | Expect::Deck(..) => self.observe_keyword(e),
+            | Expect::Deck(..)
+            | Expect::Subtype(..) => self.observe_keyword(e),
             Expect::TapeEmpty => check(self.tape.is_empty(), "tape not empty".into()),
             Expect::Pool(s, v) => {
                 let u = self.pool_units(s.0 as usize);
@@ -147,6 +148,15 @@ impl<G: Layout> Game<G> {
         }
     }
 
+    /// The permanent's subtype ids after layer 4 (CR 205.3a, 613.1d).
+    fn subtypes(&mut self, si: usize) -> Option<gx_prog::filter::Subtypes> {
+        use gx_view::derive::Buffer;
+        gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.walk).ok()?;
+        let v = self.d.view();
+        let e = gx_view::chars::get(&v, si)?;
+        Some(gx_view::chars::subtypes(&self.prog, &e))
+    }
+
     /// The slot of the live object the handle's card is attached to, wherever
     /// the card is now (`follow`); `None` when it is attached to nothing live
     /// (CR 701.3, 400.7: a link to a departed host names nothing).
@@ -207,6 +217,16 @@ impl<G: Layout> Game<G> {
                     over && w == want,
                     format!("game over {over}, winners {w:#b}"),
                 )
+            }
+            Expect::Subtype(h, name, want) => {
+                let id = self.prog.subtype_id(name);
+                self.on_live(h, |g, si| match g.subtypes(si) {
+                    Some(st) => {
+                        let has = id.is_some_and(|i| st.contains(&i));
+                        check(has == *want, format!("subtype ids {st:?}"))
+                    }
+                    None => Observed::Unknown,
+                })
             }
             Expect::Deck(s, want) => match self.decks.get(usize::from(s.0)) {
                 Some(v) => check(v == want, format!("deck {v}")),

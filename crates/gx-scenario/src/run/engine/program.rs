@@ -8,20 +8,22 @@
 //! blank face, as under `NoProgram`. Lookups are `BTreeMap` reads, so the
 //! armed engine never allocates through the program.
 
-use super::mutant::Mutation;
-use crate::dsl::{Activated, Def, TargetKind, Triggered, Where};
+mod words;
+
+use super::mutant::{Mutation, Word};
+use crate::dsl::{Activated, Def, Triggered, Where};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{
-    Ability, GENERIC, On, Pips, SNOW, Spell, Target, Timing, Trigger, mana_bit, seat, this,
+    Ability, GENERIC, Leg, On, Pips, SNOW, Spell, Target, Timing, Trigger, mana_bit, seat, this,
 };
 use gx_view::ce::part::{Face, Part, Program, Static, zone_bit};
 use std::collections::BTreeMap;
+use words::Ids;
 
 /// Ops per scenario spell routine, the terminator included.
 const OPS: usize = 32;
 
-const CREATURE: u16 = 1 << 3;
 const INSTANT: u16 = 1 << 6;
 const PLANESWALKER: u16 = 1 << 11;
 const LEGENDARY: u8 = 1 << 1;
@@ -45,13 +47,18 @@ struct Row {
     layout: u8,
     /// Triggered abilities (CR 603.1).
     triggers: Vec<TriggerRow>,
-    /// Static abilities (CR 604): `control-enchanted`'s, at most one.
+    /// The spell routine's constant pool (`filter` words).
+    consts: Vec<u32>,
+    /// Face subtype ids (CR 205.3a).
+    subtypes: gx_prog::filter::Subtypes,
+    /// Static abilities (CR 604): `control-enchanted`'s first (layer 2),
+    /// then the layer-4 subtype statics (CR 613.1d).
     statics: Vec<Static>,
 }
 
-/// Routine ids of static abilities: `STATIC_ROUTINES + row`, above every
-/// triggered ability's.
-const STATIC_ROUTINES: u16 = 0x700;
+/// Routine ids of static abilities: `STATIC_ROUTINES + row * 8 + i`, above
+/// every triggered ability's; `control-enchanted`'s is `i` 0.
+use words::STATIC_ROUTINES;
 
 /// `control-enchanted`'s one layer part: the effect's controller controls
 /// the object the source is attached to (CR 613.1b, 303.4e).
@@ -73,6 +80,9 @@ struct TriggerRow {
     seat: u8,
     this: u8,
     ops: Vec<Op>,
+    /// Its targets (CR 115.1d, 603.3d) and constant pool.
+    targets: Vec<Target>,
+    consts: Vec<u32>,
 }
 
 /// Routine ids of triggered abilities: `TRIGGER_ROUTINES + row * 8 + i`,
@@ -81,7 +91,7 @@ const TRIGGER_ROUTINES: u16 = 0x600;
 
 /// A `triggered` ability's row; under `TriggerSourceIgnored` its "this"
 /// test is dropped (CR 603.6a broken).
-fn trigger_row(t: &Triggered, mutation: Mutation) -> Result<TriggerRow, String> {
+fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<TriggerRow, String> {
     let (on, seat) = match t.on.as_str() {
         "enters" => (On::Enter, seat::ANY),
         "dies" => (On::Die, seat::ANY),
@@ -96,11 +106,18 @@ fn trigger_row(t: &Triggered, mutation: Mutation) -> Result<TriggerRow, String> 
     } else {
         t.this
     };
+    let targets = if mutation.is(Word::TriggerTargetsDropped) {
+        Vec::new()
+    } else {
+        words::ability_targets(&t.aim, ids, mutation)
+    };
     Ok(TriggerRow {
         on,
         seat,
         this,
-        ops: routine(Some(&t.does))?,
+        ops: routine(Some(&words::text(&t.does, mutation)))?,
+        consts: words::pool(Vec::new(), &t.aim.filters, ids, mutation),
+        targets,
     })
 }
 
@@ -116,6 +133,8 @@ struct AbilityRow {
     ops: Vec<Op>,
     consts: Vec<u32>,
     regs: u8,
+    /// Cost parts past mana and `{T}` (CR 602.2b).
+    legs: Vec<Leg>,
 }
 
 /// Routine ids of activated abilities: `ABILITY_ROUTINES + row * 8 + i`,
@@ -161,21 +180,32 @@ fn mana_ability(ops: &[Op], mutation: Mutation) -> bool {
     }
 }
 
-fn ability_row(a: &Activated, mutation: Mutation) -> Result<AbilityRow, String> {
-    let ops = routine(Some(&a.does))?;
+fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<AbilityRow, String> {
+    let ops = routine(Some(&words::text(&a.does, mutation)))?;
+    let adds = a
+        .adds
+        .iter()
+        .map(|m| mana_word(m))
+        .collect::<Result<_, _>>()?;
+    let targets = if mutation.is(Word::AbilityTargetsDropped) {
+        Vec::new()
+    } else {
+        words::ability_targets(&a.aim, ids, mutation)
+    };
     Ok(AbilityRow {
         cost: pips(&a.cost, false)?,
         tap: a.tap,
-        mana: mana_ability(&ops, mutation),
-        consts: a
-            .adds
-            .iter()
-            .map(|m| mana_word(m))
-            .collect::<Result<_, _>>()?,
+        mana: targets.is_empty() && mana_ability(&ops, mutation),
+        consts: words::pool(adds, &a.aim.filters, ids, mutation),
         regs: regs_of(Some(&a.does)),
         ops,
-        targets: Vec::new(),
-        timing: Timing::Instant,
+        legs: words::legs(a, ids, mutation),
+        targets,
+        timing: if a.sorcery && !mutation.is(Word::ActivateAnyTime) {
+            Timing::Sorcery
+        } else {
+            Timing::Instant
+        },
     })
 }
 
@@ -193,7 +223,7 @@ fn equip_row(cost: &str, mutation: Mutation) -> Result<AbilityRow, String> {
         mana: false,
         targets: vec![Target {
             zones: zone_bit::BATTLEFIELD | Target::YOURS,
-            types: CREATURE,
+            types: 1 << 3,
             players: false,
             filter: gx_prog::filter::Filter::ANY,
         }],
@@ -205,6 +235,7 @@ fn equip_row(cost: &str, mutation: Mutation) -> Result<AbilityRow, String> {
         ops: routine(Some(does))?,
         consts: Vec::new(),
         regs: regs_of(None),
+        legs: Vec::new(),
     })
 }
 
@@ -232,6 +263,10 @@ fn attach_face(face: &mut Face, d: &Def, targets: &[Target], mutation: Mutation)
 #[derive(Default)]
 pub struct ScenarioProgram {
     rows: Vec<Row>,
+    /// Layer-4 parts of `static` words, by routine.
+    parts: BTreeMap<u16, Part>,
+    /// Subtype ids by name (`program::words::Ids`).
+    ids: Ids,
     names: BTreeMap<String, usize>,
     /// Card id to row.
     bound: BTreeMap<u16, usize>,
@@ -264,72 +299,21 @@ pub fn pips(m: &str, generic_is_colourless: bool) -> Result<Pips, String> {
     Ok(p)
 }
 
-fn target(k: TargetKind) -> Target {
-    match k {
-        TargetKind::Player => Target {
-            zones: 0,
-            types: 0,
-            players: true,
-            filter: gx_prog::filter::Filter::ANY,
-        },
-        TargetKind::Creature => Target {
-            zones: zone_bit::BATTLEFIELD,
-            types: CREATURE,
-            players: false,
-            filter: gx_prog::filter::Filter::ANY,
-        },
-        TargetKind::Permanent => Target {
-            zones: zone_bit::BATTLEFIELD,
-            types: 0,
-            players: false,
-            filter: gx_prog::filter::Filter::ANY,
-        },
-        TargetKind::Spell => Target {
-            zones: zone_bit::STACK,
-            types: 0,
-            players: false,
-            filter: gx_prog::filter::Filter::ANY,
-        },
-    }
-}
-
 /// Target `i`'s spec with its `where` words compiled into its filter (02
-/// "Filter form"): one clause with the controller patch, the power atoms
-/// residual. The mutations drop the patch or the atoms.
-fn filtered(mut t: Target, d: &Def, i: usize, mutation: Mutation) -> Target {
-    use gx_prog::filter::{Atom, Clause, Filter, atom, cmp, patch};
-    let mut f = Filter::ANY;
-    let mut c = Clause::default();
-    for &(at, w) in &d.wheres {
-        if usize::from(at) != i {
-            continue;
-        }
-        f.n = 1;
-        match w {
-            Where::YouControl => c.patch = patch::CTRL_EQ,
-            Where::OpponentControls => c.patch = patch::CTRL_NE,
-            Where::PowerAtMost(n) => {
-                if let Some(a) = f.atoms.get_mut(usize::from(f.atoms_n)) {
-                    *a = Atom {
-                        kind: atom::POWER,
-                        cmp: cmp::LE,
-                        value: n,
-                        clauses: 1,
-                    };
-                    f.atoms_n += 1;
-                }
-            }
-        }
+/// "Filter form"): one clause with the controller or owner patch, the
+/// power, subtype and source atoms residual (`program::words::filter`).
+fn filtered(d: &Def, i: usize, ids: &mut Ids, mutation: Mutation) -> Option<Target> {
+    let mut t = words::target(*d.targets.get(i)?, mutation);
+    let ws: Vec<&Where> = d
+        .wheres
+        .iter()
+        .filter(|(at, _)| usize::from(*at) == i)
+        .map(|(_, w)| w)
+        .collect();
+    if !ws.is_empty() {
+        t.filter = words::filter(0, &ws, 0, ids, mutation);
     }
-    if mutation == Mutation::FilterPatchIgnored {
-        c.patch = patch::NONE;
-    }
-    if mutation == Mutation::FilterResidualIgnored {
-        f.atoms_n = 0;
-    }
-    f.clauses[0] = c;
-    t.filter = f.with_reads();
-    t
+    Some(t)
 }
 
 /// A routine's `regs` byte (gx-prog `Spell::regs`): one scalar register in
@@ -361,8 +345,16 @@ impl ScenarioProgram {
     /// The table of a scenario's `def` lines, as `mutation` reads it.
     pub fn new(defs: &[&Def], mutation: Mutation) -> Result<Self, (usize, String)> {
         let mut p = Self::default();
+        let mut ids = Ids::default();
         for (i, d) in defs.iter().enumerate() {
-            let row = Self::row(d, i, mutation).map_err(|e| (i, e))?;
+            let mut row = Self::row(d, i, &mut ids, mutation).map_err(|e| (i, e))?;
+            row.subtypes = words::face_subtypes(d, &mut ids, mutation);
+            if let Some(c) = row.statics.first() {
+                p.parts.insert(c.routine, CONTROL_PART);
+            }
+            let (st, parts) = words::statics(d, i, row.statics.len(), &mut ids, mutation);
+            row.statics.extend(st);
+            p.parts.extend(parts);
             if p.names.insert(d.name.clone(), i).is_some() {
                 return Err((i, format!("a second def of {:?}", d.name)));
             }
@@ -383,10 +375,11 @@ impl ScenarioProgram {
             }
         }
         p.faced = p.rows.iter().any(|r| r.layout != 0);
+        p.ids = ids;
         Ok(p)
     }
 
-    fn row(d: &Def, i: usize, mutation: Mutation) -> Result<Row, String> {
+    fn row(d: &Def, i: usize, ids: &mut Ids, mutation: Mutation) -> Result<Row, String> {
         let (power, toughness) = d.pt.unwrap_or((0, 0));
         let mut face = Face {
             types: d.types,
@@ -411,16 +404,13 @@ impl ScenarioProgram {
         let mut abilities: Vec<AbilityRow> = d
             .activated
             .iter()
-            .map(|a| ability_row(a, mutation))
+            .map(|a| ability_row(a, ids, mutation))
             .collect::<Result<_, _>>()?;
         if let Some(c) = &d.equip {
             abilities.push(equip_row(c, mutation)?);
         }
-        let targets: Vec<Target> = d
-            .targets
-            .iter()
-            .enumerate()
-            .map(|(i, &k)| filtered(target(k), d, i, mutation))
+        let targets: Vec<Target> = (0..d.targets.len())
+            .filter_map(|i| filtered(d, i, ids, mutation))
             .collect();
         attach_face(&mut face, d, &targets, mutation);
         if d.triggered.len() > ABILITIES {
@@ -429,11 +419,12 @@ impl ScenarioProgram {
         let triggers = d
             .triggered
             .iter()
-            .map(|t| trigger_row(t, mutation))
+            .map(|t| trigger_row(t, ids, mutation))
             .collect::<Result<_, _>>()?;
         let statics = if d.control {
             vec![Static {
-                routine: STATIC_ROUTINES + u16::try_from(i).map_err(|e| e.to_string())?,
+                routine: STATIC_ROUTINES
+                    + u16::try_from(i * ABILITIES).map_err(|e| e.to_string())?,
                 parts: 1,
                 zones: 0,
             }]
@@ -464,8 +455,10 @@ impl ScenarioProgram {
                 (Mutation::SpellCopyLost, Some(t)) => routine(Some(
                     &t.replace("COPY_STACK_OBJECT r1, r0, ctx.controller", "RET"),
                 ))?,
-                (_, text) => routine(text)?,
+                (_, text) => routine(text.map(|t| words::text(t, mutation)).as_deref())?,
             },
+            consts: words::pool(Vec::new(), &d.filters, ids, mutation),
+            subtypes: [0; gx_prog::filter::SUBTYPE_CELLS],
             spell: d.types & (INSTANT | 1 << 13) != 0 || d.attach == 1 || d.cost.is_some(),
             x: d.x,
             modes: d.modes,
@@ -484,6 +477,11 @@ impl ScenarioProgram {
                         .map_or(0, |(_, v)| *v)
                 }),
         })
+    }
+
+    /// The id of a subtype the scenario names, if any `def` names it.
+    pub fn subtype_id(&self, name: &str) -> Option<u16> {
+        self.ids.get(name)
     }
 
     /// The row a card name names, if the table defines it.
@@ -524,7 +522,7 @@ impl ScenarioProgram {
             targets: &r.targets,
             timing: r.timing,
             ops: &r.ops,
-            consts: &[],
+            consts: &r.consts,
             regs: r.regs,
             routine: u16::try_from(row + 1).unwrap_or(u16::MAX),
             modes: r.modes,
@@ -543,6 +541,8 @@ impl ScenarioProgram {
             filter: gx_prog::filter::Filter::ANY,
             effect: Spell {
                 ops: &t.ops,
+                targets: &t.targets,
+                consts: &t.consts,
                 regs: 1,
                 routine,
                 ..Spell::EMPTY
@@ -566,7 +566,7 @@ impl ScenarioProgram {
                 routine,
                 ..Spell::EMPTY
             },
-            costs: &[],
+            costs: &a.legs,
         })
     }
 }
@@ -583,14 +583,18 @@ impl Program for ScenarioProgram {
     fn has_faces(&self) -> bool {
         self.faced
     }
+    fn subtypes(&self, card: u16, face: u8) -> gx_prog::filter::Subtypes {
+        self.face_row(card, face)
+            .and_then(|r| self.rows.get(r))
+            .map_or([0; gx_prog::filter::SUBTYPE_CELLS], |r| r.subtypes)
+    }
     fn statics(&self, card: u16, _: u8) -> &[Static] {
-        self.at(card).map_or(&[], |r| &r.statics)
+        self.at(card).map_or(&[], |r| r.statics.as_slice())
     }
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
-        let row = self
-            .rows
-            .get(usize::from(routine.checked_sub(STATIC_ROUTINES)?))?;
-        (i == 0 && !row.statics.is_empty()).then_some(CONTROL_PART)
+        (i == 0)
+            .then(|| self.parts.get(&routine).copied())
+            .flatten()
     }
     fn spell(&self, card: u16, face: u8) -> Option<Spell<'_>> {
         self.spell_row(self.face_row(card, face)?)
@@ -615,7 +619,9 @@ impl Program for ScenarioProgram {
     }
     fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
         let k = usize::from(routine.checked_sub(TRIGGER_ROUTINES)?);
-        self.trigger_row(k / ABILITIES, k % ABILITIES)
+        (routine < STATIC_ROUTINES)
+            .then(|| self.trigger_row(k / ABILITIES, k % ABILITIES))
+            .flatten()
     }
 }
 

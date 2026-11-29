@@ -1,0 +1,44 @@
+# A cost that sacrifices another creature: the activator chooses one it
+# controls that is not the source. With only the source and an
+# opponent's creature left, the ability is not offered.
+scenario a-sacrifice-cost-takes-another-creature-you-control
+cites 602.2b 701.21a
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate cost
+def "Pack Caller" creature 2/2 activated {1} "GAIN_LIFE ctx.controller, #2; RET" cost sacrifice 1 "creature another"
+def "Field Hound" creature 2/2
+def "Brass Idol" artifact
+
+[setup]
+card p1 battlefield "Pack Caller" as @caller
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Brass Idol" as @idol
+card p2 battlefield "Field Hound" as @theirs
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @caller
+
+[actions]
+p1 activate @caller sacrifice @hound
+
+[expect]
+zone @hound graveyard
+zone @caller battlefield
+zone @idol battlefield
+zone @theirs battlefield
+not-offered activate @caller
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+decision p1 priority main1

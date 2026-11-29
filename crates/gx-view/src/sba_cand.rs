@@ -6,15 +6,12 @@
 //! the u32 summary word, 23 object slot sets of S bits, 6 seat masks of one
 //! byte, then S/8 legend groups of 4 bytes. All little-endian bytes.
 //!
-//! Built: the seat SBA checks (CR 704.5a, 704.5b, 704.5c, 704.6c, whose
-//! threshold is the format row's) and the object SBA checks of [`obj`] that
-//! [`OBJ_BUILT`] lists (704.5d, 704.5f, 704.5g, 704.5h, 704.5i, 704.5j with
-//! its legend groups, 704.5m, 704.5n, 704.5p, 704.5q), read over `chars`
-//! and the store. Seats are
-//! re-tested per dirty seat; the object checks re-test only the slots the
-//! dirty summary or the `chars` moves name (09 "Incremental behaviour"). Not
-//! built: 704.6a and 704.6b (no format row has teams) and every other object
-//! check; their sets stay empty.
+//! Built: the seat SBA checks (CR 704.5a, 704.5b, 704.5c, 704.6c, whose threshold is the
+//! format row's) and the object SBA checks of [`obj`] that [`OBJ_BUILT`] lists (704.5d,
+//! 704.5f, 704.5g, 704.5h, 704.5i, 704.5j with its legend groups, 704.5m, 704.5n, 704.5p,
+//! 704.5q), read over `chars` and the store. Seats are re-tested per dirty seat; the object
+//! checks re-test only the slots the dirty summary or the `chars` moves name (09
+//! "Incremental behaviour"). Not built: 704.6a, 704.6b (no team formats), other objects'.
 
 use crate::act_sets::{self, ActSets};
 use crate::chars;

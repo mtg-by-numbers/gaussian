@@ -8,6 +8,7 @@
 //! its effect as `gx-prog::op` assembly. The engine serves the table as its
 //! `Program`, so `chars`, filters and `cast` read real characteristics.
 
+use super::words::{self, Aim, FilterWords, LegWord, Owner, SubStatic};
 use super::{Cur, Problem, err, is_mana};
 
 /// Card types, in 02-signature bit order (docs/hld/layouts/02-signature.toml).
@@ -32,8 +33,8 @@ pub const TYPES: [&str; 15] = [
 /// Supertypes, in 02-signature bit order.
 pub const SUPERTYPES: [&str; 5] = ["basic", "legendary", "ongoing", "snow", "world"];
 
-/// What a spell's target may be (CR 115.1): `player`, `creature` (a
-/// creature permanent) or `permanent`.
+/// What a target may be (CR 115.1): `player`, `creature` (a creature
+/// permanent), `permanent`, `any` (CR 115.4) or `player-or-planeswalker`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TargetKind {
     Player,
@@ -41,11 +42,15 @@ pub enum TargetKind {
     Permanent,
     /// A spell or ability on the stack (CR 115.1a).
     Spell,
+    /// A player, or a creature, planeswalker or battle permanent (CR 115.4).
+    Any,
+    /// A player or a planeswalker permanent.
+    PlayerOrPlaneswalker,
 }
 
 /// One word of a target's `where` filter (02 "Filter form"): a context
 /// patch or a residual atom of the target's compiled filter.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Where {
     /// "You control" (CR 109.5): the clause's `CTRL_EQ` patch.
     YouControl,
@@ -53,6 +58,14 @@ pub enum Where {
     OpponentControls,
     /// "With power N or less": a residual atom (`power<=N`).
     PowerAtMost(i16),
+    /// "You own" (CR 108.3): the `OWNER_EQ` patch.
+    YouOwn,
+    /// "Another": not the ability's source (the `SOURCE` atom, `NE`).
+    Another,
+    /// Has that subtype (CR 205.3): the `SUBTYPE` atom, `EQ`.
+    Subtype(String),
+    /// Lacks that subtype: the `SUBTYPE` atom, `NE`.
+    NotSubtype(String),
 }
 
 /// One `def` line: an invented card's characteristics and abilities.
@@ -105,6 +118,14 @@ pub struct Def {
     /// `control-enchanted`: an Aura's static, "you control enchanted
     /// permanent" (layer 2, CR 613.1b, 303.4e).
     pub control: bool,
+    /// `subtype NAME`: its subtypes, at most four (CR 205.3a).
+    pub subtypes: Vec<String>,
+    /// `static ...`: layer-4 subtype statics (CR 613.1d).
+    pub statics: Vec<SubStatic>,
+    /// `filter "WORDS"` before any ability word: the spell's pool.
+    pub filters: Vec<FilterWords>,
+    /// The routine the last ability word opened.
+    pub last: Owner,
 }
 
 /// The colour bits of `W U B R G` words (02-signature order), at least one.
@@ -134,6 +155,8 @@ pub struct Triggered {
     pub this: u8,
     /// The effect, statements split by `;`.
     pub does: String,
+    /// Its targets, `where` words and filters (CR 115.1d).
+    pub aim: Aim,
 }
 
 /// The event words of `triggered`.
@@ -168,6 +191,12 @@ pub struct Activated {
     pub does: String,
     /// The constant pool: one mana word per `adds` (`{R}`, `{G}{G}`).
     pub adds: Vec<String>,
+    /// Cost parts past mana and `{T}` (CR 602.2b): `cost ...` words.
+    pub costs: Vec<LegWord>,
+    /// `as-sorcery`: activate only as a sorcery (CR 602.5d).
+    pub sorcery: bool,
+    /// Its targets, `where` words and filters (CR 115.1c).
+    pub aim: Aim,
 }
 
 /// An activation cost word: mana symbols and `{T}`, in any order.
@@ -178,6 +207,30 @@ fn activation_cost(line: u32, w: &str) -> Result<(String, bool), Problem> {
         return err(line, format!("bad activation cost {w:?}"));
     }
     Ok((rest, tap))
+}
+
+/// The rest of a `triggered EVENT [this|another] "ASM"` word.
+fn triggered(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let on = c.word("a trigger event")?;
+    if !TRIGGER_EVENTS.contains(&on) {
+        return err(line, format!("triggered {on:?}: one of {TRIGGER_EVENTS:?}"));
+    }
+    let this = match c.peek_word() {
+        Some("this") => 1,
+        Some("another") => 2,
+        _ => 0,
+    };
+    c.i += usize::from(this > 0);
+    let does = c.string("op assembly")?;
+    d.triggered.push(Triggered {
+        on: on.to_string(),
+        this,
+        does,
+        aim: Aim::default(),
+    });
+    d.last = Owner::Triggered(d.triggered.len() - 1);
+    Ok(())
 }
 
 /// The `def` words after `activated`, `adds`, `x`, `modes` and `divide`.
@@ -191,8 +244,9 @@ fn ability_word(c: &mut Cur<'_>, d: &mut Def, w: &str) -> Result<bool, Problem> 
                 cost,
                 tap,
                 does,
-                adds: Vec::new(),
+                ..Activated::default()
             });
+            d.last = Owner::Activated(d.activated.len() - 1);
         }
         "adds" => {
             let m = c.word("a mana word")?;
@@ -204,24 +258,7 @@ fn ability_word(c: &mut Cur<'_>, d: &mut Def, w: &str) -> Result<bool, Problem> 
             };
             a.adds.push(m.to_string());
         }
-        "triggered" => {
-            let on = c.word("a trigger event")?;
-            if !TRIGGER_EVENTS.contains(&on) {
-                return err(line, format!("triggered {on:?}: one of {TRIGGER_EVENTS:?}"));
-            }
-            let this = match c.peek_word() {
-                Some("this") => 1,
-                Some("another") => 2,
-                _ => 0,
-            };
-            c.i += usize::from(this > 0);
-            let does = c.string("op assembly")?;
-            d.triggered.push(Triggered {
-                on: on.to_string(),
-                this,
-                does,
-            });
-        }
+        "triggered" => triggered(c, d)?,
         "x" => d.x = true,
         "aura" => d.attach = 1,
         "control-enchanted" => d.control = true,
@@ -303,6 +340,7 @@ pub(super) fn def(c: &mut Cur<'_>) -> Result<Def, Problem> {
             d.supertypes |= 1 << i;
         } else if let Some(v) = pt(w) {
             d.pt = Some(v);
+        } else if words::word(c, &mut d, w)? {
         } else {
             match w {
                 "ability" => d.ability = Some(c.string("a stub ability name")?),
@@ -315,34 +353,13 @@ pub(super) fn def(c: &mut Cur<'_>) -> Result<Def, Problem> {
                 }
                 "target" => d
                     .targets
-                    .push(match c.word("player, creature or permanent")? {
-                        "player" => TargetKind::Player,
-                        "creature" => TargetKind::Creature,
-                        "permanent" => TargetKind::Permanent,
-                        "spell" => TargetKind::Spell,
-                        t => {
-                            return err(
-                                line,
-                                format!("target {t:?}: player, creature or permanent"),
-                            );
-                        }
-                    }),
+                    .push(words::target_kind(line, c.word("a target kind")?)?),
                 "where" => {
                     let i = d.targets.len().checked_sub(1).ok_or_else(|| Problem {
                         line,
                         msg: "where follows a target".into(),
                     })?;
-                    let w = c.word("you-control, opponent-controls or power<=N")?;
-                    let at = w
-                        .strip_prefix("power<=")
-                        .and_then(|n| n.parse().ok())
-                        .map(Where::PowerAtMost);
-                    let x = match (w, at) {
-                        ("you-control", _) => Where::YouControl,
-                        ("opponent-controls", _) => Where::OpponentControls,
-                        (_, Some(x)) => x,
-                        _ => return err(line, format!("where {w:?}")),
-                    };
+                    let x = words::where_word(c)?;
                     d.wheres.push((i as u8, x));
                 }
                 "does" => d.does = Some(c.string("op assembly")?),
@@ -373,8 +390,6 @@ pub(super) fn def(c: &mut Cur<'_>) -> Result<Def, Problem> {
     if d.equip.is_some() && d.attach != 2 {
         return err(line, "equip belongs to equipment");
     }
-    // A permanent card may have a cost: it is then a permanent spell (CR
-    // 110.4) with no effect.
     if d.control && d.attach != 1 {
         return err(line, "control-enchanted belongs to an aura");
     }
@@ -393,5 +408,6 @@ pub(super) fn def(c: &mut Cur<'_>) -> Result<Def, Problem> {
     if d.targets.len() > 4 {
         return err(line, "a def has at most 4 targets");
     }
+    words::check(line, &d)?;
     Ok(d)
 }

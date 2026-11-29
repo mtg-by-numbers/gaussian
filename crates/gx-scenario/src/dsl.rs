@@ -9,10 +9,12 @@
 //! never runs on an armed thread.
 
 mod def;
+mod words;
 
 pub use def::{Activated, Def, LAYOUTS, SUPERTYPES, TYPES, TargetKind, Triggered, Where};
 use std::collections::BTreeSet;
 use std::fmt;
+pub use words::{Aim, FilterWords, LegWord, Owner, Scope, SubOp, SubStatic};
 
 /// A parse or check problem at a line of a scenario file (line 0: the whole file).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -319,6 +321,9 @@ pub enum Expect {
     /// `controller @h SEAT`: the store's controller of the handle's card,
     /// wherever it is now, is that seat (CR 108.4, 110.2a, 613.1b).
     Controller(String, Seat),
+    /// `subtype @h NAME`, `not-subtype @h NAME`: whether the permanent has
+    /// that subtype now, after layer 4 (CR 205.3a, 613.1d).
+    Subtype(String, String, bool),
 }
 
 /// A combat fact a scenario checks (10-combat).
@@ -1128,6 +1133,9 @@ fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
         "tape-empty" => Expect::TapeEmpty,
         "attached" => Expect::AttachedTo(c.handle()?, c.handle()?),
         "unattached" => Expect::Unattached(c.handle()?),
+        w @ ("subtype" | "not-subtype") => {
+            Expect::Subtype(c.handle()?, c.word("a subtype")?.into(), w == "subtype")
+        }
         "deck" => Expect::Deck(c.seat()?, c.word("verdict")?.to_string()),
         "controller" => Expect::Controller(c.handle()?, c.seat()?),
         "mode" => Expect::Mode(c.handle()?, c.uint("a mode index")?),

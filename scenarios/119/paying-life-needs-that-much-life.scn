@@ -1,0 +1,46 @@
+# A cost that pays 3 life: a seat with 2 life cannot activate it; with 4
+# it can, and pays at once, before the ability resolves.
+scenario paying-life-needs-that-much-life
+cites 119.4
+source cr-rule 119.4
+seats 2
+format duel
+tag activate cost life
+def "Blood Lantern" artifact activated {T} "GAIN_LIFE ctx.controller, #1; RET" cost pay life 3
+def "Healing Font" artifact activated {T} "GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+life p1 2
+card p1 battlefield "Blood Lantern" as @lantern
+card p1 battlefield "Healing Font" as @font
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @lantern
+
+[actions]
+p1 activate @font
+p1 pass
+p2 pass
+
+[expect]
+life p1 4
+offered activate @lantern
+
+[actions]
+p1 activate @lantern
+
+[expect]
+life p1 1
+tapped @lantern
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 2
+decision p1 priority main1

@@ -1,0 +1,32 @@
+# An activated ability whose only target left the battlefield before it
+# resolves does nothing: none of its effect happens. Its "another" target
+# word excludes its own source.
+scenario an-ability-whose-target-left-does-nothing
+cites 115.1c
+source cr-rule 115.1c
+seats 2
+format duel
+tag activate target
+def "Spark Adept" creature 1/4 activated {1} "DEAL_DAMAGE ctx.self, r0, #2; GAIN_LIFE ctx.controller, #3; RET" target creature where another
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Spark Adept" as @adept
+card p2 battlefield "Field Hound" as @hound
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @adept target @hound
+p1 op EXILE @hound
+p1 pass
+p2 pass
+
+[expect]
+zone @hound exile
+life p1 20
+damage @adept 0
+decision p1 priority main1

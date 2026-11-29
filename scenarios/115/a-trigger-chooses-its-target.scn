@@ -1,0 +1,41 @@
+# A triggered ability with a target: its controller chooses the target as
+# the trigger is put on the stack, among creatures an opponent controls.
+scenario a-trigger-chooses-its-target
+cites 115.1d
+source cr-rule 115.1d
+seats 2
+format duel
+tag trigger target
+def "Ember Herald" creature 1/1 triggered enters this "DEAL_DAMAGE ctx.self, r0, #2; RET" target creature where opponent-controls
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 hand "Ember Herald" as @herald
+card p1 battlefield "Field Hound" as @mine
+card p2 battlefield "Field Hound" as @hound
+card p2 battlefield "Field Hound" as @hound2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @herald battlefield
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @hound2
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @hound2 graveyard
+zone @hound battlefield
+zone @mine battlefield
