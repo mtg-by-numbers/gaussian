@@ -94,7 +94,7 @@ pub mod stage {
 }
 
 /// A target code's operand: seat `s` is `s`, slot `i` is `i + 16`.
-const SLOT_BASE: u32 = 16;
+const SLOT_BASE: u32 = crate::legal::operand::OBJECT_BASE;
 
 fn spell_of<'p, G: EmitStore>(
     g: &mut G,
@@ -425,9 +425,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             };
             // 903.8: the commander tax, an additional cost that stays
             // when the spell is cast without paying its mana cost (118.9).
-            if cx.read(at + FROM, 1) as u8 == crate::exec::zone_code::COMMAND {
-                t = with_generic(t, super::commander::tax(cx.g, o.slot));
-            }
+            t = with_generic(t, announce::command_tax(cx, f, o));
             // 601.2f: X counts in the total as generic (107.3). The plan
             // holds a byte per colour: a generic total past it is a counted
             // capacity stall, never a cut to the low byte (F30).
@@ -756,38 +754,4 @@ fn frame_spell<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> Option<(Spell<'p>, ObjRef)> {
     let o = obj(cx, f);
     spell_of(cx.g, prog, o.slot).map(|s| (s, o))
-}
-
-/// The largest X `seat` can pay on top of `spell`'s total (CR 107.3a,
-/// 601.2f; 05 "X max"): payability is monotone in the generic count, so a
-/// binary search over the units the pool and its mana abilities could make.
-fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    spell: &Spell<'_>,
-) -> u8 {
-    let cells = super::activate::potential(cx, seat);
-    let base = locked_total(spell);
-    let generic = base.get(gx_prog::spell::GENERIC).copied().unwrap_or(0);
-    let units: u32 = cells
-        .iter()
-        .map(|&c| u32::from(gx_state::event::mana::count(c)))
-        .sum();
-    let pays = |x: u8| {
-        let mut t = base;
-        if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
-            *g = generic.saturating_add(x);
-        }
-        mana::plan(&cells, &t, 0).is_some()
-    };
-    let (mut lo, mut hi) = (0u8, units.min(u32::from(u8::MAX - generic)) as u8);
-    while lo < hi {
-        let mid = lo + (hi - lo).div_ceil(2);
-        if pays(mid) {
-            lo = mid;
-        } else {
-            hi = mid - 1;
-        }
-    }
-    lo
 }

@@ -53,6 +53,134 @@ pub mod class {
     pub const DONE: u8 = 0xF0;
 }
 
+/// Action-code operand decoders, one per class (04 "the legal list"): what a
+/// host or a policy reads from a listed code without its own copy of the
+/// bit layout. Each is the inverse of the encoder its class's enumerator
+/// uses; tests hold them equal.
+pub mod operand {
+    use super::{arg_of, class, class_of};
+
+    /// A `CHOOSE` answer to a target (Topic `Target`) or an attack target:
+    /// below this a seat, else the object in slot `x - OBJECT_BASE`.
+    pub const OBJECT_BASE: u32 = 16;
+
+    /// A seat or an object named by an operand.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum Ref {
+        /// A seat.
+        Seat(u8),
+        /// The object in this slot.
+        Object(u16),
+    }
+
+    /// The seat or object a target operand `x` names (the seat/object split).
+    pub const fn target(x: u32) -> Ref {
+        if x < OBJECT_BASE {
+            Ref::Seat(x as u8)
+        } else {
+            Ref::Object((x - OBJECT_BASE) as u16)
+        }
+    }
+
+    /// One listed action, decoded.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum Action {
+        /// Pass priority.
+        Pass,
+        /// Keep the opening hand.
+        Keep,
+        /// Take a mulligan.
+        Mulligan,
+        /// Play the land in `slot` (a special action).
+        PlayLand {
+            /// The land.
+            slot: u16,
+        },
+        /// Activate mana ability `ability` of `slot`.
+        Mana {
+            /// The source.
+            slot: u16,
+            /// The ability's index.
+            ability: u8,
+        },
+        /// Cast the card in `slot`.
+        Cast {
+            /// The card.
+            slot: u16,
+        },
+        /// Activate ability `ability` of `slot`.
+        Activate {
+            /// The source.
+            slot: u16,
+            /// The ability's index.
+            ability: u8,
+        },
+        /// Answer `n` to a `Choose` decision; for a target, [`target`] names it.
+        Choose {
+            /// The option.
+            n: u32,
+        },
+        /// Put the pending trigger in row `row` next.
+        Order {
+            /// The row.
+            row: u32,
+        },
+        /// Declare `slot` attacking `target`.
+        Attack {
+            /// The attacker.
+            slot: u16,
+            /// The seat or permanent attacked.
+            target: Ref,
+        },
+        /// Declare `slot` blocking the attacker in combat row `attacker_row`.
+        Block {
+            /// The blocker.
+            slot: u16,
+            /// The attacker's row.
+            attacker_row: u32,
+        },
+        /// Finish a declaration.
+        Done,
+        /// A class this build does not list.
+        Other,
+    }
+
+    /// Decodes action code `code`.
+    pub const fn decode(code: u32) -> Action {
+        let arg = arg_of(code);
+        match class_of(code) {
+            class::PASS => Action::Pass,
+            class::KEEP => Action::Keep,
+            class::MULLIGAN => Action::Mulligan,
+            class::SPECIAL => Action::PlayLand { slot: arg as u16 },
+            class::CAST => Action::Cast { slot: arg as u16 },
+            class::MANA | class::ACTIVATE => {
+                let (slot, ability) = crate::control::activate::split(arg);
+                if class_of(code) == class::MANA {
+                    Action::Mana { slot, ability }
+                } else {
+                    Action::Activate { slot, ability }
+                }
+            }
+            class::CHOOSE => Action::Choose { n: arg },
+            class::ORDER => Action::Order { row: arg },
+            class::ATTACK => {
+                let (slot, t) = crate::control::combat::split(arg);
+                Action::Attack {
+                    slot,
+                    target: target(t),
+                }
+            }
+            class::BLOCK => {
+                let (slot, attacker_row) = crate::control::combat::split(arg);
+                Action::Block { slot, attacker_row }
+            }
+            class::DONE => Action::Done,
+            _ => Action::Other,
+        }
+    }
+}
+
 /// An action code from a class and a 24-bit operand.
 pub const fn code(class: u8, arg: u32) -> u32 {
     (class as u32) << 24 | (arg & 0x00ff_ffff)

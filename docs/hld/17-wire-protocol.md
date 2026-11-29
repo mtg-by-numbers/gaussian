@@ -51,11 +51,16 @@ flowchart LR
   ST[("store")] --> VIEW
 ```
 
-`posed` is the one function that knows how the engine poses a decision
-today; `view` is the one place that decides what a seat may see. The
-engine's `seat_view` is not built yet ([12](12-state-blob.md)), so `view`
-reads the store's `known` mask directly; when `seat_view` lands, `view`
-reads it instead and nothing on the wire changes.
+`posed` is the one function that knows how the engine poses a decision:
+it reads the legal list `step` left in `Scratch` (`legal::posed`) and the
+decision's `topic`, listing again only on a tag miss. `view` asks the
+engine what a seat may see: `gx-view::seat_view::sees_at` per slot, the
+same rule `gx-blob::redact` applies to a blob ([12](12-state-blob.md)): the
+slot's `known` mask, which the folds narrow to the controller for a
+face-down permanent. Options are decoded with `gx_core::legal::operand`
+(the seat/object split of a target answer is `operand::OBJECT_BASE`), and
+a `CHOOSE` option names its target only when the decision's topic is
+`Target`.
 
 ### Flow
 

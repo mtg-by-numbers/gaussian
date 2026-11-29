@@ -154,3 +154,33 @@ fn combat_folds_refuse_bad_operands() {
         Err(bad(K::DeclareAttacker))
     );
 }
+
+/// CR 506.4: a permanent whose controller changes is removed from combat in
+/// the `ControlChange` fold: an attacker that is stolen leaves its row, its
+/// blocker's pair loses it, its `ATTACKING` bit clears, and it is summoning
+/// sick under the new controller once a turn has begun (302.6). Rollback is
+/// byte-equal.
+#[test]
+fn combat_a_control_change_removes_from_combat() {
+    let (mut g, mut d) = game();
+    g.turn_plan.turn_no = 1;
+    let x = put(&mut g, &mut d, 10, 0);
+    let y = put(&mut g, &mut d, 11, 1);
+    em(&mut g, &mut d, attack(x, 1)).unwrap();
+    em(&mut g, &mut d, block(y, x)).unwrap();
+    let snap = *g;
+    let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+    let armed = gx_alloc::check::arm();
+    let steal = Event::new(K::ControlChange, 2)
+        .with_a(x.to_u32())
+        .with_seat(2);
+    em(&mut g, &mut d, steal).unwrap();
+    assert_eq!(g.slots[10].controller(), 2);
+    assert_eq!(g.combatants[0].obj, 0, "506.4: the attacker's row is gone");
+    assert_eq!(g.slots[10].status & status::ATTACKING, 0);
+    assert_ne!(g.slots[10].status & status::SICK, 0, "302.6");
+    assert_eq!(g.slots[11].controller(), 1, "the blocker stays");
+    rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert!(*g == snap, "byte-equal after rollback");
+}

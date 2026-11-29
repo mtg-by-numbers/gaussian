@@ -1,12 +1,12 @@
 //! `gx-server::view`: what one seat is sent: its view of the board, the
 //! events it may see, and its options described.
 //!
-//! The engine's `gx-view::seat_view` is not built yet, so this module reads
-//! the store directly and applies one visibility rule (CR 400.2): an object's
-//! identity goes to seat `s` only when the slot's `known` mask holds `s`
-//! (the `ZoneMove` fold keeps it: every seat in a public zone, the owner in
-//! its hand, nobody in a library), and a face-down object's only to its
-//! controller (CR 708.2). Every object reference on the wire is written
+//! Visibility is the engine's `gx-view::seat_view` (CR 400.2, 708.5): an
+//! object's identity goes to seat `s` only when the slot's `known` mask
+//! holds `s`; the folds keep the mask (every seat in a public zone, the owner
+//! in its hand, nobody in a library, a face-down permanent's controller
+//! only). Action codes are decoded by `gx_core::legal::operand`. Every
+//! object reference on the wire is written
 //! `{"o":slot,"card":id,...}` with `card` right after `o` and only when
 //! visible, so a test can check the bytes sent for a hidden slot.
 //!
@@ -14,28 +14,22 @@
 
 use std::collections::BTreeSet;
 
-use gx_core::control::FrameKind;
-use gx_core::legal::{arg_of, class, class_of};
+use gx_core::control::Topic;
+use gx_core::legal::operand::{self, Action, Ref};
+use gx_core::legal::{class, class_of};
 use gx_state::event::{EmitStore, Event, EventKind as K};
-use gx_state::zone::{self, ZoneKind, status};
+use gx_state::zone::{self, ZoneKind};
 use gx_view::ce::part::Program;
+use gx_view::seat_view;
 
 use crate::json::Out;
 use crate::session::{N, St};
 
-/// Status bits every seat sees (tapped, face down, phased out, token, copy,
-/// summoning sick, attacking, blocking).
-pub const PUBLIC_STATUS: u16 = status::TAPPED
-    | status::FACE_DOWN
-    | status::PHASED_OUT
-    | status::TOKEN
-    | status::COPY
-    | status::SICK
-    | status::ATTACKING
-    | status::BLOCKING;
+/// Status bits every seat sees (`gx-view::seat_view`).
+pub use gx_view::seat_view::PUBLIC_STATUS;
 
-/// Object references at or above this are ObjRefs (slot in the low 16
-/// bits); below it, seats (04 "the legal list", `TARGET_OBJ`).
+/// Event operands below this name a seat; an ObjRef is never below it (its
+/// incarnation is at least 1).
 const SEAT_LIMIT: u32 = 16;
 
 /// Card ids one seat has been sent definitions of, and the ones a message
@@ -66,31 +60,20 @@ pub struct For<'a> {
     pub defs: &'a mut Defs,
 }
 
-/// Whether seat `seat` may know slot `slot`'s identity (CR 400.2, 708.2).
+/// Whether seat `seat` may know slot `slot`'s identity (`gx-view::seat_view`).
 pub fn visible(g: &mut St, slot: usize, seat: u8) -> bool {
-    let r = EmitStore::regions(g);
-    let Some(s) = r.slots.get(slot) else {
-        return false;
-    };
-    if zone::kind(s.zone, N) == ZoneKind::None || seat >= 8 {
-        return false;
-    }
-    let known = s.known & (1u8 << seat) != 0;
-    known && (s.status & status::FACE_DOWN == 0 || s.controller() == seat)
+    seat_view::sees_at(EmitStore::regions(g).slots, slot, seat, N)
 }
 
 /// The slots whose identity seat `seat` may not know, in slot order (for
 /// tests and the hidden-card check).
 pub fn hidden_from(g: &mut St, seat: u8) -> Vec<u16> {
-    let n = EmitStore::regions(g).slots.len();
-    (0..n)
+    let r = EmitStore::regions(g);
+    (0..r.slots.len())
         .filter(|&i| {
-            let r = EmitStore::regions(g);
-            let live = r
-                .slots
+            r.slots
                 .get(i)
-                .is_some_and(|s| zone::kind(s.zone, N) != ZoneKind::None);
-            live && !visible(g, i, seat)
+                .is_some_and(|s| seat_view::hidden(s, seat, N))
         })
         .filter_map(|i| u16::try_from(i).ok())
         .collect()
@@ -385,78 +368,70 @@ pub const fn act_name(c: u8) -> &'static str {
 }
 
 /// Writes option `code` as an array element: its id, action name and
-/// structured description (source object, target, cost).
-pub fn write_option(
-    o: &mut Out,
-    f: &mut For<'_>,
-    prog: &dyn Program,
-    code: u32,
-    frame: Option<FrameKind>,
-) {
-    let c = class_of(code);
-    let arg = arg_of(code);
+/// structured description (source object, target, cost), decoded by
+/// `gx_core::legal::operand`.
+pub fn write_option(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, code: u32, topic: Topic) {
     o.obj();
     o.int("id", i64::from(code));
-    o.str("act", act_name(c));
-    match c {
-        class::SPECIAL | class::CAST => {
-            let slot = (arg & 0xffff) as usize;
-            o.obj_at("src");
-            object(o, f, slot);
-            o.end_obj();
-            if c == class::CAST {
-                cost(o, f.g, prog, slot);
+    o.str("act", act_name(class_of(code)));
+    match operand::decode(code) {
+        Action::PlayLand { slot } | Action::Cast { slot } => {
+            src(o, f, slot);
+            if class_of(code) == class::CAST {
+                cost(o, f.g, prog, usize::from(slot));
             }
         }
-        class::MANA | class::ACTIVATE | class::ATTACK | class::BLOCK => {
-            let (slot, x) = gx_core::control::combat::split(arg);
-            o.obj_at("src");
-            object(o, f, usize::from(slot));
-            o.end_obj();
-            match c {
-                class::ATTACK => obj_ref(o, f, "target", target_of(x)),
-                class::BLOCK => {
-                    o.int("attacker_row", i64::from(x));
-                }
-                _ => {
-                    o.int("ability", i64::from(x));
-                }
-            }
+        Action::Mana { slot, ability } | Action::Activate { slot, ability } => {
+            src(o, f, slot);
+            o.int("ability", i64::from(ability));
         }
-        class::CHOOSE => choose(o, f, arg, frame),
-        class::ORDER => {
-            o.int("n", i64::from(arg));
+        Action::Attack { slot, target } => {
+            src(o, f, slot);
+            ref_of(o, f, "target", target);
+        }
+        Action::Block { slot, attacker_row } => {
+            src(o, f, slot);
+            o.int("attacker_row", i64::from(attacker_row));
+        }
+        Action::Choose { n } => choose(o, f, n, topic),
+        Action::Order { row } => {
+            o.int("n", i64::from(row));
         }
         _ => {}
     }
     o.end_obj();
 }
 
-/// A `CHOOSE` option: its operand `n`, and for a target of a spell or
-/// ability being cast or activated, the seat or object it names. `own` is
-/// the owner of slot `n - 16` (every seat knows owners), for any operand at
-/// or above 16, as the bench's fixed policy reads it.
-fn choose(o: &mut Out, f: &mut For<'_>, arg: u32, frame: Option<FrameKind>) {
-    o.int("n", i64::from(arg));
-    if arg >= SEAT_LIMIT {
-        let slot = (arg - SEAT_LIMIT) as usize;
-        let own = EmitStore::regions(f.g)
-            .slots
-            .get(slot)
-            .map_or(u8::MAX, |s| s.owner());
-        o.int("own", i64::from(own));
-    }
-    if matches!(frame, Some(FrameKind::Cast | FrameKind::Activate)) {
-        obj_ref(o, f, "target", target_of(arg));
+/// `"src"`: the action's object.
+fn src(o: &mut Out, f: &mut For<'_>, slot: u16) {
+    o.obj_at("src");
+    object(o, f, usize::from(slot));
+    o.end_obj();
+}
+
+/// Member `k`: a seat or an object.
+fn ref_of(o: &mut Out, f: &mut For<'_>, k: &str, r: Ref) {
+    match r {
+        Ref::Seat(s) => obj_ref(o, f, k, u32::from(s)),
+        Ref::Object(slot) => obj_ref(o, f, k, obj_of(u32::from(slot))),
     }
 }
 
-/// A seat below 16, else slot `x - 16` as an object reference.
-const fn target_of(x: u32) -> u32 {
-    if x < SEAT_LIMIT {
-        x
-    } else {
-        obj_of(x - SEAT_LIMIT)
+/// A `CHOOSE` option: its operand `n`, and for a target (topic `Target`,
+/// CR 601.2c) the seat or object it names. `own` is the owner of the
+/// object an operand at or above `OBJECT_BASE` would name (every seat knows
+/// owners), as the bench's fixed policy reads it.
+fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
+    o.int("n", i64::from(n));
+    if let Ref::Object(slot) = operand::target(n) {
+        let own = EmitStore::regions(f.g)
+            .slots
+            .get(usize::from(slot))
+            .map_or(u8::MAX, |s| s.owner());
+        o.int("own", i64::from(own));
+    }
+    if topic == Topic::Target {
+        ref_of(o, f, "target", operand::target(n));
     }
 }
 

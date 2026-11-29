@@ -274,6 +274,21 @@ the game, as for an unsupported card.
   702.106b, [15](15-everything-in.md)); a library becomes its count plus the
   known positions; then re-canonicalise.
 
+  Built: `gx-blob::redact::redact(layout, blob, seat, out)` over the blob's
+  bytes, and `gx-view::seat_view` over the store (`sees`, `hidden`,
+  `sees_at` per slot, `redact_slot`, `redact_slots`, `redact_links`). Both
+  read only `ZONE` and `KNOWN`: no separate face-down test, since the
+  `TurnFaceDown` fold narrows `known` to the controller (CR 708.5). A hidden
+  object keeps zone, owner, controller, counters, damage, attachments and
+  the public status bits (tapped, face down, phased out, token, copy,
+  summoning sick, attacking, blocking; flipped and transformed name a face,
+  so they go); its card becomes the unknown card (id 0), and its face,
+  copiable values (`base`), commander marker and subgame origin are cleared.
+  The library count with known positions and the re-canonicalisation wait on
+  `canon`: until then the slot order is the identity, so the seat blob still
+  carries slot indexes. The seat view is computed on demand, not kept as a
+  derived view (`seat_view::pull` stays not built).
+
 - **Random results** use 03's `ChanceSource` (in `gx-state::rng`): `Rng` in a
   game's own play, `Tape` in replication and import, `Search` when determinising.
   A shuffle is one `Shuffle` event whose payload is the new order; a coin flip,

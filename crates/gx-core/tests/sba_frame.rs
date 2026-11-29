@@ -28,6 +28,8 @@ const ZERO: u16 = 102;
 const LEGEND: u16 = 103;
 const WALKER: u16 = 104;
 const BIG: u16 = 105;
+/// An Aura with "enchant creature".
+const AURA: u16 = 106;
 
 /// Invented cards: a 2/2, a 0/0, a legendary 2/2, a planeswalker, a 5/5.
 struct Cards;
@@ -41,6 +43,15 @@ impl Program for Cards {
             LEGEND => (creature, 1 << 1, 2, 2),
             WALKER => (1 << 11, 0, 0, 0),
             BIG => (creature, 0, 5, 5),
+            AURA => {
+                return Face {
+                    types: 1 << 5,
+                    attach: gx_view::ce::part::attach::AURA,
+                    enchant: creature,
+                    name: card as u32,
+                    ..Face::default()
+                };
+            }
             _ => return Face::default(),
         };
         Face {
@@ -399,4 +410,33 @@ fn sba_nothing_to_do_pushes_no_frame() {
         .filter(|e| e.c() & 0xff == sba as u32)
         .count();
     assert_eq!(pushes, 0);
+}
+
+/// CR 704.3, 704.5g, 704.5m: two dependent actions. A creature with lethal
+/// damage is destroyed in the first pass; only then is the Aura on it
+/// attached to nothing, so the second pass puts the Aura into its owner's
+/// graveyard; a third pass finds nothing.
+#[test]
+fn sba_second_pass_sees_what_the_first_caused() {
+    let mut w = W::new(7);
+    let bear = w.create(BEAR, 0, 0);
+    let aura = w.create(AURA, 1, 0);
+    w.em(Event::new(K::Attach, 0)
+        .with_a(aura.to_u32())
+        .with_b(bear.to_u32()));
+    w.em(damage(bear, 2, false));
+    let from = w.log.n;
+    let armed = gx_alloc::check::arm();
+    w.next_check();
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(w.zone(bear), zone::graveyard(0), "704.5g");
+    assert_eq!(w.zone(aura), zone::graveyard(1), "704.5m, to its owner's");
+    let moves: Vec<(u16, u16)> = w
+        .rows(from, K::ZoneMove)
+        .map(|e| ((e.a & 0xffff) as u16, e.batch))
+        .collect();
+    assert_eq!(moves.len(), 2, "{moves:?}");
+    assert_eq!(moves[0].0, bear.slot, "the creature first");
+    assert_eq!(moves[1].0, aura.slot, "the Aura in the next pass");
+    assert_ne!(moves[0].1, moves[1].1, "two passes, two batches");
 }
