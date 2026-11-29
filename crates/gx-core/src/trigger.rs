@@ -62,7 +62,7 @@ pub fn step_error(e: TrigError) -> crate::control::StepError {
             need: MAX_MATCHES as u32 + 1,
             free: MAX_MATCHES as u32,
         }),
-        TrigError::Derive(_) => crate::control::StepError::Derive,
+        TrigError::Derive(d) => crate::control::derive_error(d),
     }
 }
 

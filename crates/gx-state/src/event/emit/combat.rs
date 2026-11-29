@@ -419,13 +419,14 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// A combat phase begins (`StepBegin` of [`BEGIN_COMBAT`], CR 507.1):
     /// the header's declared flags and `defending` from an earlier combat
-    /// return to 0, journalled. Nothing is written when they are already 0.
-    pub(super) fn combat_begins(&mut self, ev: &Event) -> Result<(), EmitError> {
+    /// return to 0, journalled. Nothing is written when they are already 0;
+    /// returns whether the header was written (`emit` bumps `COMBAT` then).
+    pub(super) fn combat_begins(&mut self, ev: &Event) -> Result<bool, EmitError> {
         let set = [at::DEFENDING, at::FLAGS]
             .iter()
             .any(|&f| self.combat.get(f).is_some_and(|&b| b != 0));
         if !set {
-            return Ok(());
+            return Ok(false);
         }
         self.save_combat_header(ev.batch)?;
         for f in [at::DEFENDING, at::FLAGS] {
@@ -433,7 +434,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 *b = 0;
             }
         }
-        Ok(())
+        Ok(true)
     }
 
     /// Whether removing `row` empties the table.

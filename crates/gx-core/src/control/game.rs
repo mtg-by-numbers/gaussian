@@ -552,11 +552,5 @@ pub use super::leave::{game_over_row, leave, stage_leave};
 
 /// `act`'s error as a step error (as the `Sba` pass maps it).
 pub(super) fn act_error(e: crate::act::ActError) -> StepError {
-    use crate::act::ActError;
-    match e {
-        ActError::Frame(e) => e,
-        ActError::Replace(_) => StepError::Derive,
-        ActError::Emit { err, .. } | ActError::Batch(err) => err.into(),
-        ActError::Trigger(t) => crate::trigger::step_error(t),
-    }
+    super::act_error(e, StepError::Derive)
 }

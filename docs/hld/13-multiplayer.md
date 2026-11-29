@@ -161,7 +161,17 @@ leave(mask):
       emit TriggerPut{p, cause drop}             # PENDING (800.4d)
   if active in mask: header.flags.active_left = 1  # turn runs on, 800.4j
   batch_close()
+  if a priority decision is pending and its answerer is in mask:
+      emit ChoiceMade{code WITHDRAWN}            # CONTROL: the decision is withdrawn
 ```
+
+A concession can come while a decision is pending (CR 104.3a). A pending
+priority decision whose answerer left is withdrawn (`ChoiceMade` with code
+`WITHDRAWN`, `u32::MAX`, no action of any legal list), so the `Priority`
+frame runs again: its departure step brings `live` and the pass counter up to
+date and clears the loop-done flag in one `FrameSet`, so CR 117.5's loop (state-based
+actions, then triggers) runs before the next live seat gets priority. Any
+other decision of a left seat stays pending (not done yet).
 
 **Split departure** (CR 800.4a; decided by the lead for the late
 four-seat game). When one batch's staged rows (S/2, 320 at four seats) cannot

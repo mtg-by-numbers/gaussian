@@ -259,6 +259,12 @@ pub enum Capacity {
     Pool,
     /// A slot's u16 incarnation would wrap, so an old ObjRef would resolve again (01 "Failure modes", CR 400.7).
     Incarnation,
+    /// A derived view's pool ran out (06 "Cost and allocation"); `need` is
+    /// the view's id.
+    View,
+    /// A transition's staged rows (`Scratch`'s event batch or the
+    /// replacement staging) are full (03 "Event batches", 07).
+    Staging,
 }
 
 /// A capacity stall: counted and shown to the gate, never a fork (D6).

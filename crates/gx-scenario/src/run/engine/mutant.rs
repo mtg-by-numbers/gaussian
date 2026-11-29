@@ -185,7 +185,7 @@ pub enum Mutation {
     ModifyIgnored,
     /// An "instead" replacement is no source (CR 614.1a).
     InsteadIgnored,
-    /// A "skip" replacement is no source (CR 614.10).
+    /// A "skip" replacement is no source, its "instead" form included (CR 614.10, 614.10b).
     SkipIgnored,
     /// A "can't" effect is no source (CR 614.17c).
     CantIgnored,
@@ -366,7 +366,7 @@ impl Mutation {
         (Mutation::CombatNeverEnds, &["511.3"]),
         (Mutation::ModifyIgnored, &["614.1"]),
         (Mutation::InsteadIgnored, &["614.1a"]),
-        (Mutation::SkipIgnored, &["614.10"]),
+        (Mutation::SkipIgnored, &["614.10", "614.10b"]),
         (Mutation::CantIgnored, &["614.17c"]),
         (Mutation::PreventionIgnored, &["615.1"]),
         (Mutation::PassSkipsSeat, &["117.3d"]),
@@ -477,7 +477,7 @@ impl<G: Layout> Game<G> {
                 "Stub Destroy To Exile",
                 "Stub Destroy Self To Exile",
             ],
-            Mutation::SkipIgnored => &["Stub Skip Step"],
+            Mutation::SkipIgnored => &["Stub Skip Step", "Stub Skip Step Gain"],
             Mutation::CantIgnored => &["Stub Opponents Cant Gain"],
             Mutation::PreventionIgnored => &[
                 "Stub Prevent Self",

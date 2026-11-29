@@ -295,3 +295,26 @@ fn every_fold_writes_only_its_write_set() {
     let missing: Vec<K> = missing.iter().flatten().copied().collect();
     assert!(missing.is_empty(), "no event reached: {missing:?}");
 }
+
+/// `StepBegin` of the beginning of combat step clears an earlier combat's
+/// header (CR 507.1): `COMBAT` is in its write-set and its generation moves
+/// then; a `StepBegin` that clears nothing leaves `COMBAT`'s generation where
+/// it was, so views keyed on it do not recompute every step (D4, D5;
+/// REVIEW-main-c078104 F8).
+#[test]
+fn step_begin_writes_combat_only_when_it_clears_the_header() {
+    use gx_state::event::EmitDerived;
+    use gx_state::event::emit::combat_at;
+    use gx_state::event::facet;
+    let (mut g, mut d, _) = board();
+    let bit = facet::bit::COMBAT as usize;
+    let gen_of = |d: &mut Dv| EmitDerived::regions(d).generation(bit);
+    let quiet = gen_of(&mut d);
+    let ev = Event::new(K::StepBegin, 1).with_c(4);
+    assert_eq!(tries(ev, &[], &mut g, &mut d), 1);
+    assert_eq!(gen_of(&mut d), quiet, "nothing cleared: COMBAT untouched");
+    g.combat[combat_at::DEFENDING] = 1;
+    g.combat[combat_at::FLAGS] = 1;
+    assert_eq!(tries(ev, &[], &mut g, &mut d), 1);
+    assert_eq!(gen_of(&mut d), quiet + 1, "the clear bumps COMBAT");
+}

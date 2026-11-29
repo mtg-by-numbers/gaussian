@@ -1,0 +1,27 @@
+# "Skip each of your steps; you gain 1 life instead": every StepBegin of the
+# seat's turn is replaced by a life gain, so none of its steps happens (the
+# replacement emits a row, yet the step is skipped): its tapped permanent
+# stays tapped, and the turn passes to the next seat.
+scenario skip-step-gain-instead
+cites 614.10b
+source cr-rule 614.10b
+seats 2
+format duel
+tag replace turn
+
+[setup]
+card p1 battlefield "Filler Card" as @mine tapped
+card p1 battlefield "Stub Skip Step Gain"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+tapped @mine
+events Untap 0
+decision p2 priority

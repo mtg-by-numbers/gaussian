@@ -151,6 +151,49 @@ pub const ANY_READ: FacetSet = {
     m
 };
 
+/// The kinds whose `CONTROL` write is the set sweep's alone.
+const SWEEP_FREE_CONTROL: u128 = EventKind::ZoneMove.mask()
+    | EventKind::Draw.mask()
+    | EventKind::Shuffle.mask()
+    | EventKind::PushSpell.mask()
+    | EventKind::PushAbility.mask()
+    | EventKind::PopStack.mask();
+
+/// The kinds whose `COMBAT` write is conditional: `StepBegin` writes it only
+/// when the beginning of combat step clears an earlier combat's header
+/// (CR 507.1). Without that clear `emit` drops `COMBAT` from the bump, so the
+/// views keyed on it stay fresh across the other steps (REVIEW-main-c078104
+/// F8: bumping it on every step cost 16.6% of a transition).
+const COND_COMBAT: u128 = EventKind::StepBegin.mask();
+
+/// Write-set narrowing: one test per event for the rare kinds above.
+const NARROWED: u128 = SWEEP_FREE_CONTROL | COND_COMBAT;
+
+/// `StepBegin`'s stale views with no header clear.
+const STEP_QUIET_STALE: u32 = stale_of(EventKind::StepBegin.writes() & !facet::COMBAT);
+
+/// The facets `emit` bumps for `kind` and the views they make stale, from
+/// the kind's write-set `w` and what its fold did: `CONTROL` only when the
+/// set sweep ran (02 "Set registers": with no sweep neither its generation,
+/// the decision tag, nor its dirty bits move), `StepBegin`'s `COMBAT` only
+/// when it cleared the combat header.
+#[inline]
+pub(super) fn narrow(kind: EventKind, w: FacetSet, swept: bool, combat: bool) -> (FacetSet, u32) {
+    let stale = STALES.get(kind as usize).copied().unwrap_or(u32::MAX);
+    if NARROWED & kind.mask() == 0 {
+        return (w, stale);
+    }
+    if !swept && SWEEP_FREE_CONTROL & kind.mask() != 0 {
+        // `CONTROL` is no view's input, so the kind's `STALES` row is exact
+        // for the stripped write-set too (asserted below).
+        return (w & !facet::CONTROL, stale);
+    }
+    if !combat && COND_COMBAT & kind.mask() != 0 {
+        return (w & !facet::COMBAT, STEP_QUIET_STALE);
+    }
+    (w, stale)
+}
+
 // No view reads `CONTROL`, so `emit` dropping it from a write-set (no set
 // sweep) leaves [`STALES`] exact; frame and decision writes keep views fresh.
 const _: () = assert!(stale_of(facet::CONTROL) == 0);

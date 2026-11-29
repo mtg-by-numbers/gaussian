@@ -375,12 +375,7 @@ fn full(n: usize) -> StepError {
 }
 
 fn act_error(e: ActError, at: u16) -> StepError {
-    match e {
-        ActError::Frame(e) => e,
-        ActError::Replace(_) => StepError::BadFrame(at),
-        ActError::Emit { err, .. } | ActError::Batch(err) => err.into(),
-        ActError::Trigger(t) => crate::trigger::step_error(t),
-    }
+    super::act_error(e, StepError::BadFrame(at))
 }
 
 /// Rows of `CeEnd` for the records whose duration ends at `at` (06

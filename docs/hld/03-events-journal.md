@@ -236,7 +236,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 36 | control | `FramePop` | none | `CONTROL` | none |
 | 37 | control | `FrameSet` | c frame-byte offset (bits 0 to 15) and width (16 to 17: 1, 2, 4 or 8 bytes), b value, a the high word of an 8-byte value | `CONTROL` | pass counter (117.4) |
 | 38 | turn | `TurnBegin` | seat, flags 1 = the newest queued extra turn | `TURN`, `CONTROL`, `TURN_PLAN`, `CONTROL_SINCE`, `TALLY`, `PENDING` | 500.1; `BeginTurn`; frees the once-each-turn trigger records off the stack (603.2h, 08); clears summoning sickness of every permanent the seat controls (302.6) and the seat's `lands_played` (305.2) |
-| 39 | turn | `StepBegin` | c step id (the plan's cursor) | `TURN`, `TURN_PLAN` | 500.1; `BeginPhase`, `BeginStep` |
+| 39 | turn | `StepBegin` | c step id (the plan's cursor) | `TURN`, `TURN_PLAN`, `COMBAT` | 500.1; `BeginPhase`, `BeginStep`; the beginning of combat step clears an earlier combat's header (507.1): `COMBAT` is written, and bumped, only then |
 | 40 | turn | `StepEnd` | c step id (no store bytes; the step is the `Step` frame's) | `TURN` | 500.2 |
 | 41 | turn | `PriorityTo` | seat | `CONTROL`, `TURN` | 117.3 |
 | 42 | turn | `AddTurn` | seat, flags (queued newest first; eight at most) | `TURN_PLAN` | 500.7 |

@@ -408,6 +408,8 @@ struct Touched {
     /// Hosts an `Attach` or `Unattach` joined or left: their attached set
     /// changed, so their characteristics are re-walked (06, CR 613.7e).
     hosts: [Option<u16>; 2],
+    /// `StepBegin` cleared an earlier combat's header (CR 507.1).
+    combat: bool,
 }
 
 /// A validated zone move.
@@ -633,13 +635,10 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
 /// The kinds whose fold writes a `ce` record or locked set (06).
 const RECORD_WRITERS: u128 = K::CeAdd.mask() | K::CeEnd.mask();
 
-/// The kinds whose `CONTROL` write is the set sweep's alone.
-const SWEEP_FREE_CONTROL: u128 = K::ZoneMove.mask()
-    | K::Draw.mask()
-    | K::Shuffle.mask()
-    | K::PushSpell.mask()
-    | K::PushAbility.mask()
-    | K::PopStack.mask();
+/// The beginning of combat step's id, for [`Event::may_write`].
+pub(crate) const fn combat_begin_step() -> u32 {
+    combat::BEGIN_COMBAT
+}
 
 /// Emits one event (03 "Algorithms", D4): journals the prior bytes of the
 /// fields it writes while a mark is open, folds it into the store, bumps the
@@ -677,18 +676,9 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             return Err(e);
         }
     };
-    // `CONTROL` is in a bumping kind's write-set for the set sweep only
-    // (02 "Set registers"): with no sweep it is not written, so neither its
-    // generation (the decision tag) nor its dirty bits move.
-    let w = if t.swept || SWEEP_FREE_CONTROL & kind.mask() == 0 {
-        w
-    } else {
-        w & !facet::CONTROL
-    };
+    let (w, stale) = derived::narrow(kind, w, t.swept, t.combat);
     let mut dr = d.regions();
-    // `CONTROL` is no view's input, so the kind's `STALES` row is exact for
-    // the stripped write-set too (derived.rs asserts it).
-    dr.bump_stale(w, STALES.get(kind as usize).copied().unwrap_or(u32::MAX));
+    dr.bump_stale(w, stale);
     // The record folds are the only forward writers of the `ce` records and
     // locked sets, a zone move's locked-set clear aside (gx-view's `ce`
     // reads that from the slot's dirty bits).

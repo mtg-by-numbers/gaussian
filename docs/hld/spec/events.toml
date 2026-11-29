@@ -353,9 +353,9 @@ names = "500.1; `BeginTurn`"
 ordinal = 39
 name = "StepBegin"
 group = "turn"
-writes = ["TURN", "TURN_PLAN"]
+writes = ["TURN", "TURN_PLAN", "COMBAT"]
 payload = [{ operand = "c", width = 24, means = "step id" }]
-names = "500.1; `BeginPhase`, `BeginStep`"
+names = "500.1; `BeginPhase`, `BeginStep`; the beginning of combat step clears an earlier combat's header (507.1): `COMBAT` is written, and bumped, only then"
 
 [[kind]]
 ordinal = 40
