@@ -116,8 +116,9 @@ impl ChanceSource for ScenarioTape {
     }
 }
 
-/// A store layout the engine can build: the empty store of its module.
-pub trait Layout: EmitStore {
+/// A store layout the engine can build: the empty store of its module. Its
+/// views are pulled by `act` (`gx_view::derive`, 07).
+pub trait Layout: EmitStore<Derived: gx_view::derive::Buffer> + gx_view::derive::Source {
     /// A boxed empty store.
     fn fresh() -> Box<Self>;
     /// A boxed zero `derived`.
@@ -230,6 +231,9 @@ impl<G: Layout> Game<G> {
     }
 
     fn card_id(&mut self, name: &str) -> u16 {
+        if let Some(id) = gx_view::repl_index::stub::by_name(name) {
+            return id; // hand-built replacement sources (07), until cards carry them
+        }
         let next = self.cards.len() as u16 + 1;
         *self.cards.entry(name.to_string()).or_insert(next)
     }

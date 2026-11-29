@@ -126,6 +126,7 @@ dependencies = [
  "gx-core",
  "gx-prog",
  "gx-state",
+ "gx-view",
 ]
 
 [[package]]

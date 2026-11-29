@@ -1,0 +1,23 @@
+# A creature's "prevent all damage that would be dealt to it": the damage
+# event never happens, so no damage is marked.
+scenario prevent-damage-to-self
+cites 615.1 615.6
+source cr-rule 615.1
+seats 2
+format duel
+tag replace damage
+
+[setup]
+card p1 battlefield "Stub Prevent Self" as @wall
+card p2 battlefield "Grizzly Bears" as @bear
+card p1 library "Forest" x5
+card p2 library "Forest" x5
+turn p1 main1
+priority p1
+
+[actions]
+p2 op DEAL_DAMAGE @bear @wall 3
+
+[expect]
+damage @wall 0
+events MarkDamage 0

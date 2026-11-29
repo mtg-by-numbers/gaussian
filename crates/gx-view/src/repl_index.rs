@@ -1,16 +1,645 @@
 //! `gx-view::repl_index`: kind-mask buckets for replacement effects.
 //!
-//! Design: [07-replacement.md](../../../docs/hld/07-replacement.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+//! Design: [07-replacement.md](../../../docs/hld/07-replacement.md) ("Data",
+//! "Incremental behaviour"); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 //!
-//! Not built yet: [`pull`] reports [`DeriveError::NotBuilt`]; its place in
-//! the dependency order is [`crate::derive::SPECS`].
+//! The view lives in `derived` (D1) as fixed parts (07 "Data"): E entries of
+//! 16 bytes (`ReplEntry`, generated from `07-repl-entry.toml`), an E-bit
+//! `live` set, one E-bit set per bucket id (03 "Bucket keys",
+//! `gx_state::event::bucket`), the u128 kind mask (D24), the u16 zone-move
+//! class mask, `by_object` per slot and `next` per entry. E is S/4.
+//!
+//! Sources: every live slot whose definition carries replacement entries, and
+//! every used shield row of the store (CR 615.7). Until the layer agent lands
+//! `chars`, a source's abilities are read through [`stub`]: a fixed table of
+//! hand-built definitions keyed by card id, standing in for the program.
+//!
+//! A refresh is a full rebuild from the store: one pass over the slots and
+//! the shield rows. Presence depends only on a source's zone, abilities and
+//! phasing (CR 614.4); filters run at probe time (gx-core `replace`).
 
-use crate::derive::{self, Buffer, DeriveError, Pull, Source, ViewId};
+use crate::derive::{self, Buffer, DeriveError, Parts, Pull, Refresh, Source, ViewId};
+use core::sync::atomic::{AtomicU32, Ordering};
+use gx_state::event::facet::{self, FacetSet};
+use gx_state::event::{EventKind, bucket};
+use gx_state::store::ObjRef;
+use gx_state::store::d07_replacement::ReplEntry;
+use gx_state::zone::{self, ZoneClass};
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::ReplIndex;
 
-/// Pulls the view current; reports [`DeriveError::NotBuilt`] until its refresh exists.
-pub fn pull<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &mut D) -> Result<Pull, DeriveError> {
+/// Slot facets an entry's presence reads (07 "Read-sets and write-sets").
+pub const SLOT_INPUTS: FacetSet =
+    facet::ZONE | facet::INCARNATION | facet::CHARS_BASE | facet::PHASING;
+
+/// Seat-side inputs: the shield table and the effect set (stamp only).
+pub const SEAT_INPUTS: FacetSet = facet::SHIELDS | facet::CE;
+
+/// An E-bit set; E is at most 256 (eight seats).
+pub type Bits = [u64; 4];
+
+/// The empty set.
+pub const EMPTY: Bits = [0; 4];
+
+/// Whether `b` holds entry `i`.
+pub fn has(b: &Bits, i: usize) -> bool {
+    b.get(i / 64).is_some_and(|w| w & (1 << (i % 64)) != 0)
+}
+
+/// Adds entry `i` to `b`.
+pub fn insert(b: &mut Bits, i: usize) {
+    if let Some(w) = b.get_mut(i / 64) {
+        *w |= 1 << (i % 64);
+    }
+}
+
+/// Removes entry `i` from `b`.
+pub fn remove(b: &mut Bits, i: usize) {
+    if let Some(w) = b.get_mut(i / 64) {
+        *w &= !(1 << (i % 64));
+    }
+}
+
+/// Whether `b` is empty.
+pub fn is_empty(b: &Bits) -> bool {
+    b.iter().all(|w| *w == 0)
+}
+
+/// Entries in `b`.
+pub fn count(b: &Bits) -> u32 {
+    b.iter().map(|w| w.count_ones()).sum()
+}
+
+/// The lowest entry in `b`.
+pub fn first(b: &Bits) -> Option<usize> {
+    b.iter()
+        .enumerate()
+        .find(|(_, w)| **w != 0)
+        .map(|(i, w)| 64 * i + w.trailing_zeros() as usize)
+}
+
+/// `b` as `bytes` little-endian bytes (a frame's E-bit field).
+pub fn to_bytes(b: &Bits, out: &mut [u8]) {
+    for (i, o) in out.iter_mut().enumerate() {
+        *o = b.get(i / 8).map_or(0, |w| (w >> (8 * (i % 8))) as u8);
+    }
+}
+
+/// The set from little-endian bytes.
+pub fn from_bytes(src: &[u8]) -> Bits {
+    let mut b = EMPTY;
+    for (i, x) in src.iter().enumerate().take(32) {
+        if let Some(w) = b.get_mut(i / 8) {
+            *w |= (*x as u64) << (8 * (i % 8));
+        }
+    }
+    b
+}
+
+/// CR 616.1 replacement classes, the entry's 3-bit `class` (07 "Decisions").
+pub mod class {
+    /// "Can't" effects: they win over every replacement (CR 614.17c).
+    pub const CANT: u8 = 0;
+    /// Control of an entering object (CR 616.1b).
+    pub const CONTROL: u8 = 1;
+    /// Copy effects on an entering object (CR 616.1c).
+    pub const COPY: u8 = 2;
+    /// Back face up on entering (CR 616.1d).
+    pub const BACK_FACE: u8 = 3;
+    /// Every other replacement and prevention effect (CR 616.1e).
+    pub const OTHER: u8 = 4;
+}
+
+/// The entry's 5-bit `flags` (07-repl-entry.toml).
+pub mod flags {
+    /// The affected player or controller may decline it.
+    pub const OPTIONAL: u8 = 1;
+    /// A prevention effect (CR 615).
+    pub const PREVENTION: u8 = 2;
+    /// Ends after one use (CR 615.8).
+    pub const ONCE: u8 = 4;
+    /// Sourced by the rules, not an object.
+    pub const RULES: u8 = 8;
+    /// An ETB replacement of the entering object itself (CR 614.12).
+    pub const ETB: u8 = 16;
+}
+
+/// Entry routines: until gx-prog carries replacement routines, `routine` is a
+/// built-in rewrite, `form << 12 | arg`; gx-core `replace` interprets it.
+pub mod routine {
+    /// No rewrite (an entry with no routine never applies).
+    pub const NONE: u8 = 0;
+    /// Drop the event: a skip or a "can't" (CR 614.10, 614.17).
+    pub const DROP: u8 = 1;
+    /// Prevent `arg` of the amount, `0xFFF` = all (CR 615.1).
+    pub const PREVENT: u8 = 2;
+    /// Multiply the amount by `arg` (modified event, CR 614.1a).
+    pub const MULTIPLY: u8 = 3;
+    /// Add `arg` to the amount (modified event).
+    pub const ADD: u8 = 4;
+    /// Send a `ZoneMove` to zone code `arg` instead (gx-core `exec::zone_code`; CR 614.1a).
+    pub const REDIRECT: u8 = 5;
+    /// Instead, `arg` copies of the event (CR 614.1a, "instead" form).
+    pub const REPEAT: u8 = 6;
+    /// Instead, the affected seat gains `arg` life ("instead" form).
+    pub const GAIN_INSTEAD: u8 = 7;
+    /// "All" for [`PREVENT`].
+    pub const ALL: u16 = 0xFFF;
+
+    /// The routine id of `form` with `arg` (12 bits).
+    pub const fn code(form: u8, arg: u16) -> u16 {
+        (form as u16) << 12 | (arg & 0xFFF)
+    }
+    /// The form of a routine id.
+    pub const fn form(id: u16) -> u8 {
+        (id >> 12) as u8
+    }
+    /// The argument of a routine id.
+    pub const fn arg(id: u16) -> u16 {
+        id & 0xFFF
+    }
+}
+
+/// Affected and source filters: until `gx-prog::filter` reads `chars`, a
+/// filter id is one of these relations to the entry's source.
+pub mod filter {
+    /// Anything.
+    pub const ANY: u16 = 0;
+    /// The source object itself.
+    pub const SELF: u16 = 1;
+    /// The source's controller, or an object that player controls.
+    pub const YOU: u16 = 2;
+    /// A player other than the source's controller, or their object.
+    pub const OPPONENT: u16 = 3;
+}
+
+/// One replacement definition of a card: an entry without its source.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ReplDef {
+    /// The event kind it replaces (its bucket key's kind, 03).
+    pub kind: EventKind,
+    /// For `ZoneMove`: the zone-move classes it can hit, one bit per
+    /// [`ZoneClass`] (07 "Data": "would die" is `Die`).
+    pub zq: u16,
+    /// For `ZoneMove`: the cause it requires plus one, 0 = any.
+    pub qualifier: u8,
+    /// Its [`class`].
+    pub class: u8,
+    /// Its [`flags`].
+    pub flags: u8,
+    /// Its [`routine`].
+    pub routine: u16,
+    /// Its affected [`filter`].
+    pub affected: u16,
+    /// Its source [`filter`].
+    pub source: u16,
+}
+
+/// Hand-built definitions keyed by card id: the stand-in for a source's
+/// abilities until `chars` and the program carry them (the layer agent).
+/// Card ids from [`stub::FIRST`] up are reserved for these.
+pub mod stub {
+    use super::{ReplDef, class, filter, flags, routine};
+    use gx_state::event::EventKind as K;
+    use gx_state::zone::ZoneClass;
+
+    /// The first reserved stub card id.
+    pub const FIRST: u16 = 0xFF00;
+    /// "If you would draw a card, draw two instead."
+    pub const DRAW_TWO: u16 = 0xFF00;
+    /// "If you would draw a card, gain 1 life instead."
+    pub const DRAW_TO_LIFE: u16 = 0xFF01;
+    /// "If a creature would die, exile it instead."
+    pub const DIE_TO_EXILE: u16 = 0xFF02;
+    /// "Prevent all damage that would be dealt to this creature."
+    pub const PREVENT_SELF: u16 = 0xFF03;
+    /// "If counters would be put on a permanent you control, twice that many."
+    pub const DOUBLE_COUNTERS: u16 = 0xFF04;
+    /// "Your opponents can't gain life."
+    pub const OPPONENTS_CANT_GAIN: u16 = 0xFF05;
+    /// "If you would gain life, gain that much plus 1."
+    pub const GAIN_PLUS_ONE: u16 = 0xFF06;
+    /// "Skip your untap step" (a `StepBegin` skip, CR 614.10).
+    pub const SKIP_STEP: u16 = 0xFF07;
+
+    const fn def(kind: K, routine: u16, affected: u16) -> ReplDef {
+        ReplDef {
+            kind,
+            zq: 0,
+            qualifier: 0,
+            class: class::OTHER,
+            flags: 0,
+            routine,
+            affected,
+            source: filter::ANY,
+        }
+    }
+
+    const DRAW_TWO_DEFS: [ReplDef; 1] =
+        [def(K::Draw, routine::code(routine::REPEAT, 2), filter::YOU)];
+    const DRAW_TO_LIFE_DEFS: [ReplDef; 1] = [def(
+        K::Draw,
+        routine::code(routine::GAIN_INSTEAD, 1),
+        filter::YOU,
+    )];
+    const DIE_TO_EXILE_DEFS: [ReplDef; 1] = [ReplDef {
+        zq: 1 << ZoneClass::Die as u16,
+        ..def(
+            K::ZoneMove,
+            routine::code(routine::REDIRECT, 5),
+            filter::ANY,
+        )
+    }];
+    const PREVENT_SELF_DEFS: [ReplDef; 1] = [ReplDef {
+        flags: flags::PREVENTION,
+        ..def(
+            K::MarkDamage,
+            routine::code(routine::PREVENT, routine::ALL),
+            filter::SELF,
+        )
+    }];
+    const DOUBLE_COUNTERS_DEFS: [ReplDef; 1] = [def(
+        K::AddCounters,
+        routine::code(routine::MULTIPLY, 2),
+        filter::YOU,
+    )];
+    const OPPONENTS_CANT_GAIN_DEFS: [ReplDef; 1] = [ReplDef {
+        class: class::CANT,
+        ..def(
+            K::GainLife,
+            routine::code(routine::DROP, 0),
+            filter::OPPONENT,
+        )
+    }];
+    const GAIN_PLUS_ONE_DEFS: [ReplDef; 1] = [def(
+        K::GainLife,
+        routine::code(routine::ADD, 1),
+        filter::YOU,
+    )];
+    const SKIP_STEP_DEFS: [ReplDef; 1] = [def(
+        K::StepBegin,
+        routine::code(routine::DROP, 0),
+        filter::YOU,
+    )];
+
+    /// The stub card a scenario names (`"Stub Draw Two"` and so on), if any.
+    pub fn by_name(name: &str) -> Option<u16> {
+        Some(match name {
+            "Stub Draw Two" => DRAW_TWO,
+            "Stub Draw To Life" => DRAW_TO_LIFE,
+            "Stub Die To Exile" => DIE_TO_EXILE,
+            "Stub Prevent Self" => PREVENT_SELF,
+            "Stub Double Counters" => DOUBLE_COUNTERS,
+            "Stub Opponents Cant Gain" => OPPONENTS_CANT_GAIN,
+            "Stub Gain Plus One" => GAIN_PLUS_ONE,
+            "Stub Skip Step" => SKIP_STEP,
+            _ => return None,
+        })
+    }
+
+    /// The replacement definitions of card `card` (none for a real card yet).
+    pub fn defs(card: u16) -> &'static [ReplDef] {
+        match card {
+            DRAW_TWO => &DRAW_TWO_DEFS,
+            DRAW_TO_LIFE => &DRAW_TO_LIFE_DEFS,
+            DIE_TO_EXILE => &DIE_TO_EXILE_DEFS,
+            PREVENT_SELF => &PREVENT_SELF_DEFS,
+            DOUBLE_COUNTERS => &DOUBLE_COUNTERS_DEFS,
+            OPPONENTS_CANT_GAIN => &OPPONENTS_CANT_GAIN_DEFS,
+            GAIN_PLUS_ONE => &GAIN_PLUS_ONE_DEFS,
+            SKIP_STEP => &SKIP_STEP_DEFS,
+            _ => &[],
+        }
+    }
+}
+
+/// "None" in `by_object`, `next` and a shield link.
+pub const NIL: u16 = 0xFFFF;
+
+static STALLS: AtomicU32 = AtomicU32::new(0);
+
+/// Entries dropped because the index was full: counted capacity stalls (07
+/// "Failure modes"), visible to the gate.
+pub fn stalls() -> u32 {
+    STALLS.load(Ordering::Relaxed)
+}
+
+/// Byte offsets of the parts in a `repl_index` region of E entries at S slots
+/// (07 "Data"; `gx_state::store::index_bytes` counts the same parts).
+#[derive(Clone, Copy, Debug)]
+pub struct Layout {
+    /// Entries E.
+    pub e: usize,
+    /// Slots S.
+    pub s: usize,
+}
+
+impl Layout {
+    /// The layout of a region of `len` bytes at `s` slots, if it is one.
+    pub const fn of(len: usize, s: usize) -> Option<Self> {
+        let e = s / 4;
+        if len == gx_state::store::index_bytes(e, s) && e <= 256 && e.is_multiple_of(8) {
+            Some(Self { e, s })
+        } else {
+            None
+        }
+    }
+    const fn set_bytes(&self) -> usize {
+        self.e / 8
+    }
+    const fn live(&self) -> usize {
+        ReplEntry::SIZE * self.e
+    }
+    const fn bucket(&self, b: usize) -> usize {
+        self.live() + self.set_bytes() * (1 + b)
+    }
+    const fn kinds(&self) -> usize {
+        self.bucket(bucket::MAX)
+    }
+    const fn zq(&self) -> usize {
+        self.kinds() + 16
+    }
+    const fn by_object(&self) -> usize {
+        self.zq() + 2
+    }
+    const fn next(&self) -> usize {
+        self.by_object() + 2 * self.s
+    }
+}
+
+fn u16_at(b: &[u8], at: usize) -> u16 {
+    b.get(at..at + 2)
+        .and_then(|x| <[u8; 2]>::try_from(x).ok())
+        .map_or(NIL, u16::from_le_bytes)
+}
+
+fn put_u16(b: &mut [u8], at: usize, v: u16) {
+    if let Some(x) = b.get_mut(at..at + 2) {
+        x.copy_from_slice(&v.to_le_bytes());
+    }
+}
+
+fn entry_from(b: &[u8]) -> ReplEntry {
+    let w = |i: usize| b.get(i).copied().unwrap_or(0);
+    let h = |i: usize| u16::from_le_bytes([w(i), w(i + 1)]);
+    ReplEntry {
+        source: u32::from_le_bytes([w(0), w(1), w(2), w(3)]),
+        routine: h(4),
+        affected_filter: h(6),
+        source_filter: h(8),
+        kind: w(10),
+        qualifier: w(11),
+        bits_class: w(12),
+        reserve: w(13),
+        shield: h(14),
+    }
+}
+
+fn entry_bytes(e: &ReplEntry) -> [u8; 16] {
+    let mut o = [0u8; 16];
+    o[0..4].copy_from_slice(&e.source.to_le_bytes());
+    o[4..6].copy_from_slice(&e.routine.to_le_bytes());
+    o[6..8].copy_from_slice(&e.affected_filter.to_le_bytes());
+    o[8..10].copy_from_slice(&e.source_filter.to_le_bytes());
+    o[10] = e.kind;
+    o[11] = e.qualifier;
+    o[12] = e.bits_class;
+    o[13] = e.reserve;
+    o[14..16].copy_from_slice(&e.shield.to_le_bytes());
+    o
+}
+
+/// A read view of a current `repl_index`.
+pub struct ReplIndex<'d> {
+    buf: &'d [u8],
+    lay: Layout,
+}
+
+impl ReplIndex<'_> {
+    /// Entries E.
+    pub fn capacity(&self) -> usize {
+        self.lay.e
+    }
+    /// The OR of the live entries' kind bits (u128, D24).
+    pub fn kinds(&self) -> u128 {
+        let mut b = [0u8; 16];
+        if let Some(x) = self.buf.get(self.lay.kinds()..self.lay.kinds() + 16) {
+            b.copy_from_slice(x);
+        }
+        u128::from_le_bytes(b)
+    }
+    /// The OR of the live zone-move entries' class bits.
+    pub fn zq(&self) -> u16 {
+        u16_at(self.buf, self.lay.zq())
+    }
+    /// Entry `i`.
+    pub fn entry(&self, i: usize) -> ReplEntry {
+        let at = ReplEntry::SIZE * i;
+        self.buf
+            .get(at..at + ReplEntry::SIZE)
+            .map_or(ReplEntry::ZERO, entry_from)
+    }
+    fn set_at(&self, at: usize) -> Bits {
+        self.buf
+            .get(at..at + self.lay.set_bytes())
+            .map_or(EMPTY, from_bytes)
+    }
+    /// The live set.
+    pub fn live(&self) -> Bits {
+        self.set_at(self.lay.live())
+    }
+    /// Bucket `b`'s entries (03 bucket ids), live ones only.
+    pub fn bucket(&self, b: u8) -> Bits {
+        if b == bucket::NONE || b as usize >= bucket::MAX {
+            return EMPTY;
+        }
+        let mut s = self.set_at(self.lay.bucket(b as usize));
+        let l = self.live();
+        for (w, m) in s.iter_mut().zip(l.iter()) {
+            *w &= *m;
+        }
+        s
+    }
+    /// The first entry of slot `slot`, then [`next`](Self::next) along it.
+    pub fn by_object(&self, slot: usize) -> u16 {
+        u16_at(self.buf, self.lay.by_object() + 2 * slot)
+    }
+    /// The entry after `i` of the same slot.
+    pub fn next(&self, i: usize) -> u16 {
+        u16_at(self.buf, self.lay.next() + 2 * i)
+    }
+}
+
+/// Pulls the view current and returns it to read (D4: pull-based).
+pub fn pull<'d, G: Source + ?Sized, D: Buffer + ?Sized>(
+    g: &G,
+    d: &'d mut D,
+) -> Result<ReplIndex<'d>, DeriveError> {
+    derive::pull(g, d, ID)?;
+    let s = g.facts().slots.len();
+    let Parts { repl_index, .. } = d.parts();
+    let lay = Layout::of(repl_index.len(), s).ok_or(DeriveError::Mismatch)?;
+    Ok(ReplIndex {
+        buf: repl_index,
+        lay,
+    })
+}
+
+/// Pulls the view current without reading it.
+pub fn refresh_only<G: Source + ?Sized, D: Buffer + ?Sized>(
+    g: &G,
+    d: &mut D,
+) -> Result<Pull, DeriveError> {
     derive::pull(g, d, ID)
+}
+
+/// The builder of one rebuild: writes entries into the region.
+struct Build<'b> {
+    buf: &'b mut [u8],
+    lay: Layout,
+    n: usize,
+    kinds: u128,
+    zq: u16,
+}
+
+impl Build<'_> {
+    fn set_bit(&mut self, at: usize, i: usize) {
+        if let Some(x) = self.buf.get_mut(at + i / 8) {
+            *x |= 1 << (i % 8);
+        }
+    }
+
+    /// Adds `e` for slot `slot` (or none); false when the index is full.
+    fn add(&mut self, e: &ReplEntry, zq: u16, slot: Option<usize>) -> bool {
+        if self.n >= self.lay.e {
+            STALLS.fetch_add(1, Ordering::Relaxed);
+            return false;
+        }
+        let i = self.n;
+        self.n += 1;
+        if let Some(x) = self
+            .buf
+            .get_mut(ReplEntry::SIZE * i..ReplEntry::SIZE * (i + 1))
+        {
+            x.copy_from_slice(&entry_bytes(e));
+        }
+        self.set_bit(self.lay.live(), i);
+        let Some(kind) = EventKind::from_u8(e.kind) else {
+            return true;
+        };
+        self.kinds |= kind.mask();
+        if matches!(kind, EventKind::ZoneMove) {
+            self.zq |= zq;
+            for c in 0..ZoneClass::COUNT as u8 {
+                if zq & (1 << c) != 0 {
+                    let cl = ZoneClass::from_u8(c).unwrap_or(ZoneClass::Other);
+                    let b = bucket::id(kind, cl) as usize;
+                    self.set_bit(self.lay.bucket(b), i);
+                }
+            }
+        } else {
+            let b = bucket::id(kind, ZoneClass::Enter);
+            if b != bucket::NONE {
+                self.set_bit(self.lay.bucket(b as usize), i);
+            }
+        }
+        if let Some(s) = slot {
+            let head = u16_at(self.buf, self.lay.by_object() + 2 * s);
+            put_u16(self.buf, self.lay.next() + 2 * i, head);
+            put_u16(self.buf, self.lay.by_object() + 2 * s, i as u16);
+        }
+        true
+    }
+}
+
+/// Entry `def` of a source at `source`.
+pub fn entry_of(def: &ReplDef, source: u32, shield: u16) -> ReplEntry {
+    let mut e = ReplEntry {
+        source,
+        routine: def.routine,
+        affected_filter: def.affected,
+        source_filter: def.source,
+        kind: def.kind as u8,
+        qualifier: def.qualifier,
+        bits_class: 0,
+        reserve: 0,
+        shield,
+    };
+    e.set_class(def.class);
+    e.set_flags(def.flags);
+    e
+}
+
+/// The shield entry of row `row`: prevention of damage to its recipient
+/// (CR 615.7); the routine prevents up to the row's remaining amount.
+fn shield_def() -> ReplDef {
+    ReplDef {
+        kind: EventKind::MarkDamage,
+        zq: 0,
+        qualifier: 0,
+        class: class::OTHER,
+        flags: flags::PREVENTION | flags::RULES,
+        routine: routine::code(routine::PREVENT, routine::ALL),
+        affected: filter::SELF,
+        source: filter::ANY,
+    }
+}
+
+/// derive's refresh: a full rebuild over the slots and the shield rows.
+/// Returns the slots re-tested.
+pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> u32 {
+    let facts = r.facts;
+    let s = facts.slots.len();
+    let Some(lay) = Layout::of(r.parts.repl_index.len(), s) else {
+        return 0;
+    };
+    r.parts.repl_index.fill(0);
+    for i in 0..s {
+        put_u16(r.parts.repl_index, lay.by_object() + 2 * i, NIL);
+    }
+    for i in 0..lay.e {
+        put_u16(r.parts.repl_index, lay.next() + 2 * i, NIL);
+    }
+    let bf = zone::battlefield(facts.n);
+    let mut b = Build {
+        buf: r.parts.repl_index,
+        lay,
+        n: 0,
+        kinds: 0,
+        zq: 0,
+    };
+    for (si, slot) in facts.slots.iter().enumerate() {
+        if slot.zone == bf {
+            let src = ObjRef {
+                slot: si as u16,
+                incarnation: slot.incarnation,
+            }
+            .to_u32();
+            for def in stub::defs(slot.card) {
+                b.add(&entry_of(def, src, NIL), def.zq, Some(si));
+            }
+        }
+    }
+    for (row, sh) in facts.shields.iter().enumerate() {
+        let free = facts
+            .shields_free
+            .get(row / 32)
+            .is_none_or(|w| w & (1 << (row % 32)) != 0);
+        if !free {
+            b.add(&entry_of(&shield_def(), sh.recipient, row as u16), 0, None);
+        }
+    }
+    let (kinds, zq) = (b.kinds, b.zq);
+    if let Some(x) = r.parts.repl_index.get_mut(lay.kinds()..lay.kinds() + 16) {
+        x.copy_from_slice(&kinds.to_le_bytes());
+    }
+    put_u16(r.parts.repl_index, lay.zq(), zq);
+    for si in 0..s {
+        r.parts.dr.take_slot(si, r.take_slot);
+    }
+    for seat in 0..facts.n {
+        r.parts.dr.take_seat(seat, r.take_seat);
+    }
+    s as u32
 }

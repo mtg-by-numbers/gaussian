@@ -8,10 +8,9 @@
 //! [`Exec::run`] interprets a routine of 8-byte ops over a register file
 //! ([`Regs`]) and a context ([`Context`]). Every event an op proposes is staged
 //! in a caller buffer ([`Work`], from `Scratch`, D2) and emitted through
-//! `gx_state::event::emit_batch`, one event batch per op, or one for every op
-//! between `BATCH_OPEN` and `BATCH_CLOSE`. Today phase 3 of D4 is the whole
-//! batch: replacement (07) and trigger probes (08) are not wired yet, so `act`
-//! is a plain emit here.
+//! [`crate::act::act`], one event batch per op, or one for every op between
+//! `BATCH_OPEN` and `BATCH_CLOSE`, under D4's four phases (replacement in
+//! phase 1, the observe hook in phases 2 and 4).
 //!
 //! Covered: the control and register ops, and the ops whose events
 //! `gx_state::event::FOLDED` folds (zone moves, life, tap and untap, damage
@@ -28,12 +27,13 @@
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Ctx, DecodeError, Instr, Opcode, REGS};
 use gx_state::event::{
-    EmitError, EmitStore, Event, EventKind as K, Purpose, SourceFlag, counter, emit_batch, tally,
+    EmitError, EmitStore, Event, EventKind as K, Purpose, SourceFlag, counter, tally,
 };
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::{ChanceError, ChanceSource, MAX_SHUFFLE, Rng, Xoshiro256};
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::derive::{Buffer, Source};
 
 /// Values below this in an `obj` operand are seats, not ObjRefs.
 pub const SEAT_LIMIT: u32 = 0x1_0000;
@@ -194,6 +194,22 @@ pub enum ExecError {
     },
     /// A random result from `Rng` while the store's generator is all zero.
     Unseeded(u16),
+    /// The batch ending at `pc` met a replacement choice: it waits in the
+    /// `Replace` frame at `frame` (07). The op restarts at its pc once the
+    /// frame finishes; that restart is the `Resolve` frame's (04).
+    Suspended {
+        /// Op index.
+        pc: u16,
+        /// The frame's byte offset.
+        frame: u16,
+    },
+    /// `act` failed for the batch ending at `pc` (07: staging, depth, frame).
+    Act {
+        /// Op index.
+        pc: u16,
+        /// The reason.
+        err: crate::act::ActError,
+    },
 }
 
 /// One interpreter run: registers, context, pc and the open batch.
@@ -288,7 +304,7 @@ impl<'w> Exec<'w> {
     /// `budget` ops. `J` and `L` are the journal mode and its log (03),
     /// `C` supplies random results (`Tape`, `Search`; with `Rng` the store's
     /// header generator is used, so a live run and its fold agree).
-    pub fn run<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized, C: ChanceSource>(
+    pub fn run<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, C: ChanceSource>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
@@ -296,7 +312,10 @@ impl<'w> Exec<'w> {
         chance: &mut C,
         routine: &Routine<'_>,
         budget: u32,
-    ) -> Result<Done, ExecError> {
+    ) -> Result<Done, ExecError>
+    where
+        G::Derived: Buffer,
+    {
         let mut steps = 0u32;
         loop {
             if steps >= budget {
@@ -388,13 +407,16 @@ impl<'w> Exec<'w> {
     }
 
     /// Emits the staged rows as one event batch (D4 phase 3) and clears them.
-    fn flush<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    fn flush<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
         log: &mut L,
         pc: u16,
-    ) -> Result<(), ExecError> {
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
         if self.staged == 0 {
             return Ok(());
         }
@@ -402,13 +424,17 @@ impl<'w> Exec<'w> {
         self.staged = 0;
         let payload = &self.work.payload[..self.payload];
         self.payload = 0;
-        emit_batch::<J, L, G>(g, d, log, &mut self.work.staged[..n], payload, &mut []).map_err(
-            |(row, err)| ExecError::Emit {
-                pc,
-                row: row as u16,
-                err,
-            },
-        )?;
+        let rows = self.work.staged.get(..n).unwrap_or(&[]);
+        match crate::act::act::<J, L, G>(g, d, log, rows, &[], payload) {
+            Ok(crate::act::Acted::Done { .. }) => {}
+            Ok(crate::act::Acted::Suspended { frame, .. }) => {
+                return Err(ExecError::Suspended { pc, frame });
+            }
+            Err(crate::act::ActError::Emit { row, err }) => {
+                return Err(ExecError::Emit { pc, row, err });
+            }
+            Err(err) => return Err(ExecError::Act { pc, err }),
+        }
         self.batches += 1;
         Ok(())
     }
@@ -488,7 +514,7 @@ impl<'w> Exec<'w> {
 
     /// Runs one op; `Some(result)` when the routine returns.
     #[allow(clippy::too_many_arguments)]
-    fn step<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized, C: ChanceSource>(
+    fn step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, C: ChanceSource>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
@@ -497,7 +523,10 @@ impl<'w> Exec<'w> {
         routine: &Routine<'_>,
         ins: &Instr,
         pc: u16,
-    ) -> Result<Option<u32>, ExecError> {
+    ) -> Result<Option<u32>, ExecError>
+    where
+        G::Derived: Buffer,
+    {
         let op = ins.op;
         let [a, b, c] = ins.args;
         let v = |x: Arg| self.val(routine, x, pc, op);

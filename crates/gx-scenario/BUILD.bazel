@@ -7,6 +7,7 @@ rust_library(
     deps = [
         "//crates/gx-core:gx_core",
         "//crates/gx-state:gx_state",
+        "//crates/gx-view:gx_view",
         "//crates/gx-prog:gx_prog",
         "//crates/gx-alloc:gx_alloc",
     ],
