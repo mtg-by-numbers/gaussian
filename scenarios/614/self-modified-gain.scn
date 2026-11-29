@@ -1,7 +1,7 @@
 # A replacement that modifies an event: the gain happens, one more than
 # proposed, as one event.
 scenario self-modified-gain
-cites 614.1 614.4
+cites 614.1
 source cr-rule 614.1
 seats 2
 format duel
@@ -9,8 +9,8 @@ tag replace life
 
 [setup]
 card p1 battlefield "Stub Gain Plus One"
-card p1 library "Forest" x 5
-card p2 library "Forest" x 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
 turn p1 main1
 priority p1
 
