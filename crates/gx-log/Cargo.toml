@@ -8,7 +8,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
-gx-core = { path = "../gx-core" }
+gx-state = { path = "../gx-state" }
 gx-alloc = { path = "../gx-alloc" }
 
 [lints]
