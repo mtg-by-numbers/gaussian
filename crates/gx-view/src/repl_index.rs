@@ -389,7 +389,8 @@ pub mod stub {
             "Stub May Draw Two" => MAY_DRAW_TWO,
             "Stub Prevent From Opponents" => PREVENT_FROM_OPPONENTS,
             "Stub Destroy To Exile" => DESTROY_TO_EXILE,
-            _ => return None,
+            // Triggered-ability stubs (08) share the scenario name table.
+            _ => return crate::trig_index::stub::by_name(name),
         })
     }
 

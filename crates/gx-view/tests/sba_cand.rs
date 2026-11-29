@@ -412,7 +412,7 @@ fn views_not_built_report_so() {
         gx_view::seat_view::pull(&*g, &mut *d, p, &mut *sc4()),
         Err(DeriveError::NotBuilt(ViewId::SeatView))
     );
-    assert!(gx_view::trig_index::pull(&*g, &mut *d, p, &mut *sc4()).is_err());
+    assert!(gx_view::trig_index::pull(&*g, &mut *d, p, &mut *sc4()).is_ok());
     // repl_index is built (07): its closure refreshes ce and chars, and its
     // sources read through `repl_index::stub`.
     assert!(gx_view::repl_index::pull(&*g, &mut *d, p, &mut *sc4()).is_ok());
@@ -425,7 +425,8 @@ fn views_not_built_report_so() {
             "{v:?} depends only on lower ids"
         );
     }
-    assert_eq!(derive::view_generation(&*d, ViewId::TrigIndex), 0);
+    // trig_index is built (08): its closure refreshes ce and chars.
+    assert_ne!(derive::view_generation(&*d, ViewId::TrigIndex), 0);
     assert_eq!(armed.disarm(), 0);
 }
 

@@ -38,6 +38,7 @@ mod random;
 mod save;
 mod seats;
 mod shields;
+mod triggers;
 
 pub use ce::{
     ADD_KEEP_TS as CE_ADD_KEEP_TS, CE_FREE_TARGET, LOCKED_FREE_TARGET, RECORD_WORDS, dur,
@@ -47,6 +48,11 @@ pub use ce::{
 pub use control::{DECISION_PENDING, NO_BODY, frame, frame_bytes, frame_set, set_decision};
 pub use marks::{close_mark, keep, mark_state, open_mark, rollback};
 pub use moves::{CREATE_COPY, CREATE_TOKEN};
+pub use triggers::{
+    LKI_WORDS as TRIG_LKI_WORDS, NO_LKI, RECORD_WORDS as TRIG_RECORD_WORDS, bytes_to_words,
+    delayed_from_bytes, delayed_to_bytes, lki_from_bytes, lki_to_bytes, pend, pending_from_bytes,
+    pending_to_bytes, pflag, put as trig_put,
+};
 
 // ---------------------------------------------------------------- errors
 
@@ -133,6 +139,22 @@ pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     pub shields: &'a mut [crate::store::d07_replacement::Shield],
     /// The shield row free mask (set = free).
     pub shields_free: &'a mut [u32],
+    /// The pending area (08, D1).
+    pub pending: &'a mut [crate::store::d08_triggers::Pending],
+    /// The pending free mask (set = free).
+    pub pending_free: &'a mut [u32],
+    /// The delayed records (08, D1).
+    pub delayed: &'a mut [crate::store::d08_triggers::Delayed],
+    /// The delayed free mask (set = free).
+    pub delayed_free: &'a mut [u32],
+    /// The trigger records (08, D1).
+    pub trig_records: &'a mut [crate::store::d08_triggers::TrigMark],
+    /// The trigger record free mask (set = free).
+    pub trig_free: &'a mut [u32],
+    /// The LKI records (01, D17).
+    pub lki: &'a mut [crate::store::d01_store_identity_zones::Lki],
+    /// The LKI free mask (set = free).
+    pub lki_free: &'a mut [u32],
     /// This-turn tallies per seat.
     pub history: &'a mut [[u16; 64]],
     /// The control header and decision record.
@@ -171,6 +193,14 @@ impl<'a, B: MarkOps + 'static> Regions<'a, B> {
             locked_free,
             shields,
             shields_free,
+            pending,
+            pending_free,
+            delayed,
+            delayed_free,
+            trig_records,
+            trig_free,
+            lki,
+            lki_free,
             history,
             control,
             turn_plan,
@@ -198,6 +228,14 @@ impl<'a, B: MarkOps + 'static> Regions<'a, B> {
             locked_free,
             shields,
             shields_free,
+            pending,
+            pending_free,
+            delayed,
+            delayed_free,
+            trig_records,
+            trig_free,
+            lki,
+            lki_free,
             history,
             control,
             turn_plan,
@@ -364,6 +402,14 @@ macro_rules! layout {
                     locked_free: &mut self.locked_free,
                     shields: &mut self.shields,
                     shields_free: &mut self.shields_free,
+                    pending: &mut self.pending,
+                    pending_free: &mut self.pending_free,
+                    delayed: &mut self.delayed,
+                    delayed_free: &mut self.delayed_free,
+                    trig_records: &mut self.trig_records,
+                    trig_free: &mut self.trig_free,
+                    lki: &mut self.lki,
+                    lki_free: &mut self.lki_free,
                     history: &mut self.history,
                     control: &mut self.control,
                     turn_plan: &mut self.turn_plan,
@@ -523,6 +569,10 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::CeAdd => self.fold_ce_add(ev, payload),
             K::CeEnd => self.fold_ce_end(ev),
             K::ShieldUse => self.fold_shield_use(ev),
+            K::TriggerPend => self.fold_trigger_pend(ev, payload),
+            K::TriggerPut => self.fold_trigger_put(ev),
+            K::DelayedAdd => self.fold_delayed_add(ev, payload),
+            K::DelayedEnd => self.fold_delayed_end(ev),
             other => Err(EmitError::Unsupported(other)),
         }
     }
@@ -568,7 +618,11 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::SkipNext.mask()
     | K::CeAdd.mask()
     | K::CeEnd.mask()
-    | K::ShieldUse.mask();
+    | K::ShieldUse.mask()
+    | K::TriggerPend.mask()
+    | K::TriggerPut.mask()
+    | K::DelayedAdd.mask()
+    | K::DelayedEnd.mask();
 
 // ---------------------------------------------------------------- emit
 

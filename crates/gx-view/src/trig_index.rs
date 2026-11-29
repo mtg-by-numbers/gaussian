@@ -1,22 +1,596 @@
 //! `gx-view::trig_index`: kind-mask buckets for triggered abilities.
 //!
-//! Design: [08-triggers.md](../../../docs/hld/08-triggers.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+//! Design: [08-triggers.md](../../../docs/hld/08-triggers.md) ("Data",
+//! "Incremental behaviour"); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 //!
-//! Not built yet: [`pull`] reports [`DeriveError::NotBuilt`]; its place in
-//! the dependency order is [`crate::derive::SPECS`].
+//! The view lives in `derived` (D1) in the same parts as `repl_index` (08
+//! "Data"): E = S/2 entries of 16 bytes (`TrigEntry`, generated from
+//! `08-trig-entry.toml`), an E-bit `live` set, one E-bit set per bucket id
+//! (03 "Bucket keys"), the u128 kind mask (D24), the u16 zone-move class
+//! mask, `by_object` per slot and `next` per entry.
+//!
+//! Sources: every battlefield slot whose definition carries triggered
+//! abilities (a phased-out or face-down one has none, CR 702.26b, 708.2a),
+//! and every used delayed record of the store (CR 603.7; D1: the index is
+//! rebuilt from them). Until `chars` carries abilities, a source's triggered
+//! abilities are read through [`stub`]: hand-built definitions keyed by card
+//! id, as `repl_index::stub` does for replacements. A state entry (CR 603.8)
+//! carries [`flags::STATE`] and no kind: it is live but in no bucket.
+//!
+//! A refresh is a full rebuild; subject filters and conditions run at
+//! observe time (gx-core `trigger`). A full index is
+//! [`DeriveError::Capacity`], never a dropped entry (08 "Cost and allocation").
 
-use crate::derive::{self, Buffer, DeriveError, Program, Pull, Source, ViewId, Work};
+use crate::derive::{self, Buffer, DeriveError, Program, Pull, Refresh, Source, ViewId, Work};
+use gx_state::event::facet::{self, FacetSet};
+use gx_state::event::{EventKind, bucket};
+use gx_state::store::ObjRef;
+use gx_state::store::d08_triggers::TrigEntry;
+use gx_state::zone::{self, ZoneClass, status};
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::TrigIndex;
 
-/// Pulls the view current; reports [`DeriveError::NotBuilt`] until its refresh exists.
-pub fn pull<G, D, P, W>(g: &G, d: &mut D, p: &P, w: &mut W) -> Result<Pull, DeriveError>
+/// Slot facets an entry's presence reads (08 "Read-sets and write-sets").
+pub const SLOT_INPUTS: FacetSet =
+    facet::ZONE | facet::INCARNATION | facet::CHARS_BASE | facet::PHASING | facet::FACE_DOWN;
+
+/// Store-wide inputs: the delayed records (stamp only; no seat dirty bit).
+pub const SEAT_INPUTS: FacetSet = facet::DELAYED;
+
+/// The most entries a `trig_index` holds: E = S/2 at the eight-seat layout
+/// (640 at S = 1,280; 08 "Data").
+pub const MAX_E: usize = gx_state::store::n8::S / 2;
+
+/// An E-bit set, E at most [`MAX_E`].
+pub type Bits = [u64; MAX_E.div_ceil(64)];
+
+/// The empty set.
+pub const EMPTY: Bits = [0; MAX_E.div_ceil(64)];
+
+/// "None" in `by_object`, `next` and an entry's `row`.
+pub const NIL: u16 = 0xFFFF;
+
+/// The `kind` byte of a state entry: no event kind (08 "Bucket keys").
+pub const NO_KIND: u8 = 0xFF;
+
+/// The high bit of an entry's or pending row's `ability`: a delayed record
+/// (low bits its row) or a reflexive routine (08-pending.toml).
+pub const ABILITY_RECORD: u16 = 0x8000;
+
+/// `TrigEntry.flags` (08-trig-entry.toml).
+pub mod flags {
+    /// Matched in phase 2 against the pre-batch state (CR 603.10a).
+    pub const LOOK_BACK: u8 = 1;
+    /// "One or more": once per event batch (CR 603.2c).
+    pub const BATCH: u8 = 2;
+    /// "You may" (CR 603.5).
+    pub const OPTIONAL: u8 = 4;
+    /// From a delayed record (CR 603.7).
+    pub const DELAYED: u8 = 8;
+    /// A state trigger (CR 603.8).
+    pub const STATE: u8 = 16;
+    /// "This ability triggers only once each turn" (CR 603.2h).
+    pub const ONCE_EACH_TURN: u8 = 32;
+    /// A delayed trigger that fires once and ends (CR 603.7b).
+    pub const ONCE: u8 = 64;
+}
+
+/// Subject filter bits, tested at observe against the event's subject
+/// (`chars`, pre-batch for look-back entries). 0 = any.
+pub mod filter {
+    /// The subject is a creature (CR 302).
+    pub const CREATURE: u16 = 1;
+    /// The subject is not the source ("another").
+    pub const OTHER: u16 = 2;
+    /// The subject's controller is the source's controller ("you control").
+    pub const YOURS: u16 = 4;
+    /// The subject is the source ("this creature").
+    pub const SELF: u16 = 8;
+    /// The event's seat is the source's controller ("your upkeep", "you gain").
+    pub const YOUR_SEAT: u16 = 16;
+}
+
+/// Built-in condition routines (CR 603.4 intervening "if", 603.8 states),
+/// standing in for program routines until gx-prog carries them.
+pub mod condition {
+    /// No condition.
+    pub const NONE: u16 = 0;
+    /// "If you have 10 or more life."
+    pub const LIFE_10: u16 = 1;
+    /// "You control no creatures" (a state, CR 603.8).
+    pub const NO_CREATURES: u16 = 2;
+}
+
+/// The type bit of "creature" in the `chars` signature (02-signature bit order).
+pub const TYPE_CREATURE: u16 = 1 << 3;
+
+/// One triggered ability of a card: an entry without its source.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct TrigDef {
+    /// The event kind it listens to, or `None` for a state trigger.
+    pub kind: Option<EventKind>,
+    /// For `ZoneMove`: the zone-move classes, one bit per [`ZoneClass`].
+    pub zq: u16,
+    /// For `StepBegin`: the step id + 1 (0 = any step); otherwise 0.
+    pub qualifier: u8,
+    /// Its [`filter`] bits.
+    pub subject: u16,
+    /// Its [`condition`].
+    pub condition: u16,
+    /// Its [`flags`].
+    pub flags: u8,
+    /// What it does at resolution: a stub effect code (gx-core `trigger::effect`).
+    pub effect: u16,
+}
+
+/// Hand-built triggered abilities keyed by card id, beside
+/// `repl_index::stub`; ids from [`stub::FIRST`] to [`stub::LAST`].
+pub mod stub {
+    use super::{TrigDef, condition, filter, flags};
+    use gx_state::event::EventKind as K;
+    use gx_state::zone::ZoneClass;
+
+    /// Effect codes (gx-core `trigger::effect`).
+    pub mod effect {
+        /// Each opponent loses 1 life.
+        pub const DRAIN_1: u16 = 1;
+        /// You gain 1 life.
+        pub const GAIN_1: u16 = 2;
+        /// Draw a card.
+        pub const DRAW_1: u16 = 3;
+    }
+
+    /// The first reserved trigger stub id.
+    pub const FIRST: u16 = 0xFE00;
+    /// "Whenever a creature dies, each opponent loses 1 life."
+    pub const DEATH_WATCH: u16 = 0xFE00;
+    /// "Whenever another creature you control dies, each opponent loses 1 life."
+    pub const OWN_DEATH_WATCH: u16 = 0xFE01;
+    /// "At the beginning of your upkeep, you gain 1 life."
+    pub const UPKEEP_GAIN: u16 = 0xFE02;
+    /// "At the beginning of your upkeep, if you have 10 or more life, draw a card."
+    pub const UPKEEP_IF_TEN: u16 = 0xFE03;
+    /// "Whenever a creature enters, you gain 1 life."
+    pub const ENTER_WATCH: u16 = 0xFE04;
+    /// "When you control no creatures, draw a card" (a state trigger).
+    pub const NO_CREATURES: u16 = 0xFE05;
+    /// "Whenever one or more creatures die, you gain 1 life."
+    pub const BATCH_DEATH_WATCH: u16 = 0xFE06;
+    /// A vanilla creature (no triggered ability), for boards.
+    pub const VANILLA: u16 = 0xFE07;
+    /// The last reserved trigger stub id.
+    pub const LAST: u16 = 0xFE0F;
+
+    const fn on(kind: K, subject: u16, effect: u16) -> TrigDef {
+        TrigDef {
+            kind: Some(kind),
+            zq: 0,
+            qualifier: 0,
+            subject,
+            condition: condition::NONE,
+            flags: 0,
+            effect,
+        }
+    }
+    const DIES: u16 = 1 << ZoneClass::Die as u16;
+    const UPKEEP: u8 = 1 + 1;
+
+    const DEATH_WATCH_DEFS: [TrigDef; 1] = [TrigDef {
+        zq: DIES,
+        flags: flags::LOOK_BACK,
+        ..on(K::ZoneMove, filter::CREATURE, effect::DRAIN_1)
+    }];
+    const OWN_DEATH_WATCH_DEFS: [TrigDef; 1] = [TrigDef {
+        zq: DIES,
+        flags: flags::LOOK_BACK,
+        ..on(
+            K::ZoneMove,
+            filter::CREATURE | filter::OTHER | filter::YOURS,
+            effect::DRAIN_1,
+        )
+    }];
+    const UPKEEP_GAIN_DEFS: [TrigDef; 1] = [TrigDef {
+        qualifier: UPKEEP,
+        ..on(K::StepBegin, filter::YOUR_SEAT, effect::GAIN_1)
+    }];
+    const UPKEEP_IF_TEN_DEFS: [TrigDef; 1] = [TrigDef {
+        qualifier: UPKEEP,
+        condition: condition::LIFE_10,
+        ..on(K::StepBegin, filter::YOUR_SEAT, effect::DRAW_1)
+    }];
+    const ENTER_WATCH_DEFS: [TrigDef; 1] = [TrigDef {
+        zq: 1 << ZoneClass::Enter as u16,
+        ..on(K::ZoneMove, filter::CREATURE, effect::GAIN_1)
+    }];
+    const NO_CREATURES_DEFS: [TrigDef; 1] = [TrigDef {
+        kind: None,
+        condition: condition::NO_CREATURES,
+        flags: flags::STATE,
+        ..on(K::ZoneMove, 0, effect::DRAW_1)
+    }];
+    const BATCH_DEATH_WATCH_DEFS: [TrigDef; 1] = [TrigDef {
+        zq: DIES,
+        flags: flags::LOOK_BACK | flags::BATCH,
+        ..on(K::ZoneMove, filter::CREATURE, effect::GAIN_1)
+    }];
+
+    /// The stub card a scenario names, if any.
+    pub fn by_name(name: &str) -> Option<u16> {
+        Some(match name {
+            "Stub Death Watch" => DEATH_WATCH,
+            "Stub Own Death Watch" => OWN_DEATH_WATCH,
+            "Stub Upkeep Gain" => UPKEEP_GAIN,
+            "Stub Upkeep If Ten" => UPKEEP_IF_TEN,
+            "Stub Enter Watch" => ENTER_WATCH,
+            "Stub No Creatures" => NO_CREATURES,
+            "Stub Batch Death Watch" => BATCH_DEATH_WATCH,
+            "Stub Vanilla" => VANILLA,
+            _ => return None,
+        })
+    }
+
+    /// The triggered abilities of card `card` (none for a real card yet).
+    pub fn defs(card: u16) -> &'static [TrigDef] {
+        match card {
+            DEATH_WATCH => &DEATH_WATCH_DEFS,
+            OWN_DEATH_WATCH => &OWN_DEATH_WATCH_DEFS,
+            UPKEEP_GAIN => &UPKEEP_GAIN_DEFS,
+            UPKEEP_IF_TEN => &UPKEEP_IF_TEN_DEFS,
+            ENTER_WATCH => &ENTER_WATCH_DEFS,
+            NO_CREATURES => &NO_CREATURES_DEFS,
+            BATCH_DEATH_WATCH => &BATCH_DEATH_WATCH_DEFS,
+            _ => &[],
+        }
+    }
+
+    /// Ability `ability` of card `card`.
+    pub fn def(card: u16, ability: u16) -> Option<TrigDef> {
+        defs(card).get(ability as usize).copied()
+    }
+}
+
+/// Byte offsets of the parts of a region of E = S/2 entries (08 "Data";
+/// `gx_state::store::index_bytes` counts the same parts).
+#[derive(Clone, Copy, Debug)]
+pub struct Layout {
+    /// Entries E.
+    pub e: usize,
+    /// Slots S.
+    pub s: usize,
+}
+
+impl Layout {
+    /// The layout of a region of `len` bytes at `s` slots, if it is one.
+    pub const fn of(len: usize, s: usize) -> Option<Self> {
+        let e = s / 2;
+        if len == gx_state::store::index_bytes(e, s) && e <= MAX_E && e.is_multiple_of(8) {
+            Some(Self { e, s })
+        } else {
+            None
+        }
+    }
+    const fn set_bytes(&self) -> usize {
+        self.e / 8
+    }
+    const fn live(&self) -> usize {
+        TrigEntry::SIZE * self.e
+    }
+    const fn bucket(&self, b: usize) -> usize {
+        self.live() + self.set_bytes() * (1 + b)
+    }
+    const fn kinds(&self) -> usize {
+        self.bucket(bucket::MAX)
+    }
+    const fn zq(&self) -> usize {
+        self.kinds() + 16
+    }
+    const fn by_object(&self) -> usize {
+        self.zq() + 2
+    }
+    const fn next(&self) -> usize {
+        self.by_object() + 2 * self.s
+    }
+}
+
+fn u16_at(b: &[u8], at: usize) -> u16 {
+    b.get(at..at + 2)
+        .and_then(|x| <[u8; 2]>::try_from(x).ok())
+        .map_or(NIL, u16::from_le_bytes)
+}
+
+fn put_u16(b: &mut [u8], at: usize, v: u16) {
+    if let Some(x) = b.get_mut(at..at + 2) {
+        x.copy_from_slice(&v.to_le_bytes());
+    }
+}
+
+fn entry_from(b: &[u8]) -> TrigEntry {
+    let w = |i: usize| b.get(i).copied().unwrap_or(0);
+    let h = |i: usize| u16::from_le_bytes([w(i), w(i + 1)]);
+    TrigEntry {
+        source: u32::from_le_bytes([w(0), w(1), w(2), w(3)]),
+        ability: h(4),
+        subject_filter: h(6),
+        condition: h(8),
+        kind: w(10),
+        qualifier: w(11),
+        zones: w(12),
+        flags: w(13),
+        row: h(14),
+    }
+}
+
+fn entry_bytes(e: &TrigEntry) -> [u8; 16] {
+    let mut o = [0u8; 16];
+    o[0..4].copy_from_slice(&e.source.to_le_bytes());
+    o[4..6].copy_from_slice(&e.ability.to_le_bytes());
+    o[6..8].copy_from_slice(&e.subject_filter.to_le_bytes());
+    o[8..10].copy_from_slice(&e.condition.to_le_bytes());
+    o[10] = e.kind;
+    o[11] = e.qualifier;
+    o[12] = e.zones;
+    o[13] = e.flags;
+    o[14..16].copy_from_slice(&e.row.to_le_bytes());
+    o
+}
+
+fn from_bytes(src: &[u8]) -> Bits {
+    let mut b = EMPTY;
+    for (i, x) in src.iter().enumerate() {
+        if let Some(w) = b.get_mut(i / 8) {
+            *w |= u64::from(*x) << (8 * (i % 8));
+        }
+    }
+    b
+}
+
+/// A read view of a current `trig_index`.
+pub struct TrigIndex<'d> {
+    buf: &'d [u8],
+    lay: Layout,
+}
+
+impl TrigIndex<'_> {
+    /// Entries E.
+    pub fn capacity(&self) -> usize {
+        self.lay.e
+    }
+    /// The OR of the live entries' kind bits (u128, D24).
+    pub fn kinds(&self) -> u128 {
+        let mut b = [0u8; 16];
+        if let Some(x) = self.buf.get(self.lay.kinds()..self.lay.kinds() + 16) {
+            b.copy_from_slice(x);
+        }
+        u128::from_le_bytes(b)
+    }
+    /// The OR of the live zone-move entries' class bits.
+    pub fn zq(&self) -> u16 {
+        u16_at(self.buf, self.lay.zq())
+    }
+    /// Entry `i`.
+    pub fn entry(&self, i: usize) -> TrigEntry {
+        let at = TrigEntry::SIZE * i;
+        self.buf
+            .get(at..at + TrigEntry::SIZE)
+            .map_or(TrigEntry::ZERO, entry_from)
+    }
+    fn set_at(&self, at: usize) -> Bits {
+        self.buf
+            .get(at..at + self.lay.set_bytes())
+            .map_or(EMPTY, from_bytes)
+    }
+    /// The live set.
+    pub fn live(&self) -> Bits {
+        self.set_at(self.lay.live())
+    }
+    /// Bucket `b`'s live entries (03 bucket ids).
+    pub fn bucket(&self, b: u8) -> Bits {
+        if b == bucket::NONE || b as usize >= bucket::MAX {
+            return EMPTY;
+        }
+        let mut s = self.set_at(self.lay.bucket(b as usize));
+        for (w, m) in s.iter_mut().zip(self.live().iter()) {
+            *w &= *m;
+        }
+        s
+    }
+    /// The first entry of slot `slot`, then [`next`](Self::next) along it.
+    pub fn by_object(&self, slot: usize) -> u16 {
+        u16_at(self.buf, self.lay.by_object() + 2 * slot)
+    }
+    /// The entry after `i` of the same slot.
+    pub fn next(&self, i: usize) -> u16 {
+        u16_at(self.buf, self.lay.next() + 2 * i)
+    }
+}
+
+/// Pulls the view current and returns it (D4: pull-based). Its closure
+/// refreshes `ce` and `chars` first.
+pub fn pull<'d, G, D, P, W>(
+    g: &G,
+    d: &'d mut D,
+    prog: &P,
+    w: &mut W,
+) -> Result<TrigIndex<'d>, DeriveError>
 where
     G: Source + ?Sized,
     D: Buffer + ?Sized,
     P: Program,
     W: Work + ?Sized,
 {
-    derive::pull(g, d, p, w, ID)
+    derive::pull(g, d, prog, w, ID)?;
+    read(d)
+}
+
+/// Reads the view as it stands, without a pull: the pre-batch index during
+/// a batch's phase 3 (08 "Flow": nothing is pulled between phase 2 and the
+/// last member's emit).
+pub fn read<D: Buffer + ?Sized>(d: &D) -> Result<TrigIndex<'_>, DeriveError> {
+    let v = d.view();
+    let lay = Layout::of(v.trig_index.len(), v.s).ok_or(DeriveError::Mismatch)?;
+    Ok(TrigIndex {
+        buf: v.trig_index,
+        lay,
+    })
+}
+
+/// Pulls the view current without reading it.
+pub fn refresh_only<G, D, P, W>(g: &G, d: &mut D, prog: &P, w: &mut W) -> Result<Pull, DeriveError>
+where
+    G: Source + ?Sized,
+    D: Buffer + ?Sized,
+    P: Program,
+    W: Work + ?Sized,
+{
+    derive::pull(g, d, prog, w, ID)
+}
+
+/// Whether a region of `len` bytes fits S = `s` (derive's check).
+pub const fn region_fits(len: usize, s: usize) -> bool {
+    Layout::of(len, s).is_some()
+}
+
+struct Build<'b> {
+    buf: &'b mut [u8],
+    lay: Layout,
+    n: usize,
+    kinds: u128,
+    zq: u16,
+}
+
+impl Build<'_> {
+    fn set_bit(&mut self, at: usize, i: usize) {
+        if let Some(x) = self.buf.get_mut(at + i / 8) {
+            *x |= 1 << (i % 8);
+        }
+    }
+
+    /// Adds `e` (zone-move classes `zq`) for slot `slot`, or none.
+    fn add(&mut self, e: &TrigEntry, zq: u16, slot: Option<usize>) -> Result<(), DeriveError> {
+        if self.n >= self.lay.e {
+            return Err(DeriveError::Capacity(ID));
+        }
+        let i = self.n;
+        self.n += 1;
+        if let Some(x) = self
+            .buf
+            .get_mut(TrigEntry::SIZE * i..TrigEntry::SIZE * (i + 1))
+        {
+            x.copy_from_slice(&entry_bytes(e));
+        }
+        self.set_bit(self.lay.live(), i);
+        if let Some(s) = slot {
+            let head = u16_at(self.buf, self.lay.by_object() + 2 * s);
+            put_u16(self.buf, self.lay.next() + 2 * i, head);
+            put_u16(self.buf, self.lay.by_object() + 2 * s, i as u16);
+        }
+        let Some(kind) = EventKind::from_u8(e.kind) else {
+            return Ok(());
+        };
+        self.kinds |= kind.mask();
+        if matches!(kind, EventKind::ZoneMove) {
+            self.zq |= zq;
+            for c in 0..ZoneClass::COUNT as u8 {
+                if zq & (1 << c) != 0 {
+                    let cl = ZoneClass::from_u8(c).unwrap_or(ZoneClass::Other);
+                    let b = bucket::id(kind, cl) as usize;
+                    self.set_bit(self.lay.bucket(b), i);
+                }
+            }
+        } else {
+            let b = bucket::id(kind, ZoneClass::Enter);
+            if b != bucket::NONE {
+                self.set_bit(self.lay.bucket(b as usize), i);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The entry of definition `def` (ability `ability`) of a source at `source`.
+pub fn entry_of(def: &TrigDef, source: u32, ability: u16) -> TrigEntry {
+    TrigEntry {
+        source,
+        ability,
+        subject_filter: def.subject,
+        condition: def.condition,
+        kind: def.kind.map_or(NO_KIND, |k| k as u8),
+        qualifier: def.qualifier,
+        zones: 0,
+        flags: def.flags,
+        row: NIL,
+    }
+}
+
+/// derive's refresh: a full rebuild over the battlefield slots and the used
+/// delayed records. Returns the slots re-tested.
+pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
+    let facts = r.facts;
+    let s = facts.slots.len();
+    let lay = Layout::of(r.parts.trig_index.len(), s).ok_or(DeriveError::Mismatch)?;
+    r.parts.trig_index.fill(0);
+    for i in 0..s {
+        put_u16(r.parts.trig_index, lay.by_object() + 2 * i, NIL);
+    }
+    for i in 0..lay.e {
+        put_u16(r.parts.trig_index, lay.next() + 2 * i, NIL);
+    }
+    let bf = zone::battlefield(facts.n);
+    let mut b = Build {
+        buf: r.parts.trig_index,
+        lay,
+        n: 0,
+        kinds: 0,
+        zq: 0,
+    };
+    let hidden = status::PHASED_OUT | status::FACE_DOWN;
+    for (si, slot) in facts.slots.iter().enumerate() {
+        if slot.zone != bf || slot.status & hidden != 0 {
+            continue;
+        }
+        let src = ObjRef {
+            slot: si as u16,
+            incarnation: slot.incarnation,
+        }
+        .to_u32();
+        for (k, def) in stub::defs(slot.card).iter().enumerate() {
+            b.add(&entry_of(def, src, k as u16), def.zq, Some(si))?;
+        }
+    }
+    for (row, rec) in facts.delayed.iter().enumerate() {
+        if derive::has(facts.delayed_free, row) {
+            continue;
+        }
+        let mut f = flags::DELAYED;
+        if rec.flags & 1 != 0 {
+            f |= flags::ONCE;
+        }
+        let e = TrigEntry {
+            source: rec.source,
+            ability: ABILITY_RECORD | row as u16,
+            subject_filter: rec.subject_filter,
+            condition: condition::NONE,
+            kind: rec.kind,
+            qualifier: rec.qualifier,
+            zones: 0,
+            flags: f,
+            row: row as u16,
+        };
+        let zq = if rec.kind == EventKind::ZoneMove as u8 {
+            u16::from(rec.qualifier)
+        } else {
+            0
+        };
+        b.add(&e, zq, None)?;
+    }
+    let (kinds, zq) = (b.kinds, b.zq);
+    if let Some(x) = r.parts.trig_index.get_mut(lay.kinds()..lay.kinds() + 16) {
+        x.copy_from_slice(&kinds.to_le_bytes());
+    }
+    put_u16(r.parts.trig_index, lay.zq(), zq);
+    for si in 0..s {
+        r.parts.dr.take_slot(si, r.take_slot);
+    }
+    Ok(s as u32)
 }

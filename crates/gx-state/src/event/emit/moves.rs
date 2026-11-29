@@ -293,8 +293,11 @@ impl<B: MarkOps> Regions<'_, B> {
         if sl.stack_source == 0 || sl.spill != zone::END {
             return Err(EmitError::BadOperand(k));
         }
+        let (src, ability) = (sl.stack_source, sl.stack_ability);
         let plan = self.plan_move(si as u16, stack, zone::NONE, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
+        // A state trigger leaving the stack may trigger again (CR 603.8).
+        self.set_on_stack(src, ability, false, ev.batch)?;
         self.parts()
             .move_slot(si as u16, stack, zone::NONE, Pos::Top)?;
         Ok((
