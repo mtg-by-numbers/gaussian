@@ -18,10 +18,12 @@ gx-view = { path = "../gx-view" }
 gx-state = { path = "../gx-state" }
 gx-scenario = { path = "../gx-scenario" }
 gx-alloc = { path = "../gx-alloc" }
-
-[dev-dependencies]
-# The real-card program type the tests name.
+# The lobby's card pool: lowered cards compiled and linked per table, and
+# the deck check's facts (CR 903.5).
 gx-bench = { path = "../gx-bench" }
+gx-compile = { path = "../gx-compile" }
+gx-prog = { path = "../gx-prog" }
+gx-core = { path = "../gx-core" }
 
 [lints]
 workspace = true

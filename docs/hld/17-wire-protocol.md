@@ -431,6 +431,10 @@ From this protocol they need:
 
 ## Adapter to the reference web client
 
+gaussian's own client ([21](21-web-client.md), `web/`) speaks this same adapter
+for a table, and adds the lobby's routes; every table route below is per table
+id and seat token, for the default table and each lobby table alike.
+
 ```mermaid
 sequenceDiagram
   participant B as browser client

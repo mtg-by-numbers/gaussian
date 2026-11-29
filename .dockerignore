@@ -14,3 +14,6 @@ docs/blog
 docs/bench
 deploy/docker/.env
 **/__pycache__
+web/node_modules
+web/dist
+web/test-results

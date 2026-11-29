@@ -42,6 +42,9 @@ pub struct Lobby<P> {
     pub facts: Vec<DeckFacts>,
     /// A bot seat's deck, by seat.
     pub bot_decks: Vec<Vec<u16>>,
+    /// A bot seat's commanders (CR 903.3), by seat; empty outside
+    /// Commander (and for a seat past the list).
+    pub bot_commanders: Vec<Vec<u16>>,
     /// The record directory; `None` keeps no record (and resumes nothing).
     pub records: Option<PathBuf>,
     /// Whether each record append reaches the disk before it is published.

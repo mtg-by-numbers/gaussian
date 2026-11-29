@@ -3,7 +3,11 @@ load("//tools/build:tests.bzl", "gx_tests")
 
 DEPS = [
     "//crates/gx-alloc:gx_alloc",
+    "//crates/gx-bench:gx_bench",
+    "//crates/gx-compile:gx_compile",
+    "//crates/gx-core:gx_core",
     "//crates/gx-front:gx_front",
+    "//crates/gx-prog:gx_prog",
     "//crates/gx-scenario:gx_scenario",
     "//crates/gx-server:gx_server",
     "//crates/gx-state:gx_state",
@@ -34,4 +38,4 @@ rust_binary(
 )
 
 # One rust_test per tests/*.rs (tools/build/tests.bzl).
-gx_tests(lib = ":gx_web", deps = DEPS + ["//crates/gx-bench:gx_bench"])
+gx_tests(lib = ":gx_web", deps = DEPS)

@@ -8,7 +8,15 @@
 //! ```text
 //! gx-web --web DIR [--listen 127.0.0.1:7342] [--seed N] [--bots fixed]
 //!        [--no-autopay] [--game g1] [--demo | --classic]
+//!        [--data DIR] [--tables N] [--art DIR]
 //! ```
+//!
+//! The Commander server also runs the lobby at `/` (21-web-client.md):
+//! decks from the card release, card facts from the card data set named by
+//! `GX_CARDDB` (none when unset: the lobby says so), saved decks kept under
+//! `--data DIR` or `GX_DATA` (not kept when neither is given), at most
+//! `--tables N` lobby tables (8 by default) besides the pre-made one, and
+//! art only from a local directory the operator names with `--art DIR`.
 //!
 //! Without `--seed` the game's seed is drawn from the system's random
 //! source (W6-4), and the bot seats' seed from a second draw; the game's
@@ -35,7 +43,11 @@ use std::process::ExitCode;
 
 use gx_server::session::Session;
 use gx_view::ce::part::Program;
+use gx_web::carddb::CardDb;
 use gx_web::http::Limits;
+use gx_web::lobby::Lobby;
+use gx_web::pool::Pool;
+use gx_web::serve::Creator;
 use gx_web::serve::{self, Maker, Shared};
 use gx_web::table::{Config, Seeds, Table};
 
@@ -48,6 +60,9 @@ struct Args {
     game: String,
     demo: bool,
     classic: bool,
+    data: Option<PathBuf>,
+    tables: usize,
+    art: Option<PathBuf>,
 }
 
 fn args() -> Result<Args, String> {
@@ -60,6 +75,9 @@ fn args() -> Result<Args, String> {
         game: "g1".into(),
         demo: false,
         classic: false,
+        data: std::env::var_os("GX_DATA").map(PathBuf::from),
+        tables: serve::TABLES,
+        art: None,
     };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
@@ -73,6 +91,11 @@ fn args() -> Result<Args, String> {
             "--no-autopay" => a.autopay = false,
             "--demo" => a.demo = true,
             "--classic" => a.classic = true,
+            "--data" => a.data = Some(PathBuf::from(val()?)),
+            "--tables" => {
+                a.tables = val()?.parse().map_err(|e| format!("--tables: {e}"))?;
+            }
+            "--art" => a.art = Some(PathBuf::from(val()?)),
             other => return Err(format!("unknown argument {other}")),
         }
     }
@@ -114,7 +137,27 @@ fn run() -> Result<(), String> {
     let session = gx_web::table::commander_session(r, seeds.game, a.autopay, None)?;
     let maker =
         gx_web::table::commander_maker(r, config(&a, seeds, &tok), gx_server::real::fresh_seed);
-    seat_with(&a, seeds, session, Some(maker), tok)
+    let db = CardDb::from_env();
+    if db.is_none() {
+        println!("gx-web: card details unavailable (GX_CARDDB unset or without public/cards)");
+    }
+    if a.data.is_none() {
+        println!("gx-web: saved decks are not kept (no --data or GX_DATA)");
+    }
+    let lobby = Lobby::open(db, a.data.clone(), a.art.clone());
+    let lobby = match Pool::get()? {
+        Some(pool) => {
+            let make = gx_web::table::lobby_creator(
+                pool,
+                config(&a, seeds, &tok),
+                gx_server::real::fresh_seed,
+                gx_server::table::random_hex,
+            );
+            Some((lobby, make, a.tables))
+        }
+        None => None,
+    };
+    serve_on(&a, seeds, session, Some(maker), tok, lobby)
 }
 
 fn config(a: &Args, seeds: Seeds, token: &str) -> Config {
@@ -136,16 +179,18 @@ fn seat<P: Program + Send + 'static>(
     session: Session<P>,
     maker: Option<Maker<P>>,
 ) -> Result<(), String> {
-    seat_with(a, seeds, session, maker, token()?)
+    serve_on(a, seeds, session, maker, token()?, None)
 }
 
-fn seat_with<P: Program + Send + 'static>(
+fn serve_on<P: Program + Send + 'static>(
     a: &Args,
     seeds: Seeds,
     session: Session<P>,
     maker: Option<Maker<P>>,
     tok: String,
+    lobby: Option<(Lobby, Creator<P>, usize)>,
 ) -> Result<(), String> {
+    let has_lobby = lobby.is_some();
     let cfg = config(a, seeds, &tok);
     let join = format!("/t/{}?seat=0&token={}", a.game, cfg.token);
     let table = Table::new(session, cfg)?;
@@ -158,9 +203,12 @@ fn seat_with<P: Program + Send + 'static>(
         a.game, seeds.game
     );
     println!("seat 0: http://{addr}{join}");
+    if has_lobby {
+        println!("lobby: http://{addr}/");
+    }
     serve::serve(
         listener,
-        Shared::with_maker(table, a.web.clone(), Limits::default(), maker),
+        Shared::with_lobby(table, a.web.clone(), Limits::default(), maker, lobby),
     );
     Ok(())
 }

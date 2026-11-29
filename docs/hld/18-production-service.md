@@ -55,9 +55,12 @@ The default table is a Commander table. `gx-web` seats the four decks of
 `gx-web --classic` keeps the 20-life bench table the bench compares against;
 `gx-server --commander` seats the same decks. A person brings a deck with
 `POST /api/table` (17 "Commander at the table"), read by the same
-`table::read_deck`. A lobby's bot seats still hold their decks without a
-commander: `Host::create` builds their `Checked` with no commander list, so a
-Commander lobby needs a commander list per bot deck in `Lobby` first.
+`table::read_deck`. A lobby's bot seats hold their commanders: `Lobby`
+carries `bot_commanders` by seat, which `real::commander_lobby` fills and
+`Host::create` seats. The browser's lobby ([21](21-web-client.md)) starts
+tables beside the default one: a deck by id (built in or imported), one
+person and three bots, each table with its own program linked from the card
+pool, at most `--tables N` of them.
 
 The soak ([`soak.rs`](../../crates/gx-server/tests/soak.rs)) runs eight clients
 creating three bot tables each against a cap of eight games. Every game ends,

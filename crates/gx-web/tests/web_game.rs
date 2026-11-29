@@ -306,7 +306,7 @@ fn a_whole_game_through_the_reference_client_protocol() {
         let (code, v) = get(addr, &format!("/api/tables/g1/matches/1/view?{q}"));
         assert_eq!(code, 200, "{v}");
         let view = parse(&v);
-        let hidden = shared.lock().table.hidden_from_human();
+        let hidden = shared.lock().table_mut().hidden_from_human();
         check_view(&view, &hidden);
         if view
             .get("over")
@@ -333,7 +333,7 @@ fn a_whole_game_through_the_reference_client_protocol() {
     }
     let (over, halted) = {
         let h = shared.lock();
-        (h.table.over(), h.table.halted().map(str::to_owned))
+        (h.table().over(), h.table().halted().map(str::to_owned))
     };
     assert!(over, "the game did not end");
     assert_eq!(halted, None);
@@ -375,7 +375,7 @@ fn a_whole_game_through_the_reference_client_protocol() {
     }
     println!(
         "web_game: {answers} human answers, winners {:#06b}",
-        shared.lock().table.winners()
+        shared.lock().table().winners()
     );
 }
 
@@ -411,7 +411,7 @@ fn requests_over_the_limits_or_without_the_token_are_refused() {
     assert!(code == 409 || code == 400);
     let (code, _) = get(addr, "/../etc/passwd");
     assert_eq!(code, 404);
-    assert!(shared.lock().table.head() > 0);
+    assert!(shared.lock().table().head() > 0);
 }
 
 /// What a game showed the human seat, counted over every view and decision.
@@ -523,8 +523,8 @@ type Driver = fn(&Value, &Value, &mut i64, &mut Seen) -> Vec<i64>;
 fn play(addr: SocketAddr, shared: &Sh) -> Seen {
     let seen = play_with(addr, shared, choose_manual, |_| false);
     let h = shared.lock();
-    assert!(h.table.over(), "the game did not end");
-    assert_eq!(h.table.halted(), None);
+    assert!(h.table().over(), "the game did not end");
+    assert_eq!(h.table().halted(), None);
     seen
 }
 
@@ -542,7 +542,7 @@ fn play_with<P: Program + Send + 'static>(
         let (code, v) = get(addr, &format!("/api/tables/g1/matches/1/view?{q}"));
         assert_eq!(code, 200, "{v}");
         let view = parse(&v);
-        let hidden = shared.lock().table.hidden_from_human();
+        let hidden = shared.lock().table_mut().hidden_from_human();
         check_view(&view, &hidden);
         board_facts(&view, &mut seen);
         if enough(&seen)
@@ -568,7 +568,7 @@ fn play_with<P: Program + Send + 'static>(
         let (code, r) = http(addr, &head, &body);
         assert_eq!(code, 200, "intent {body} refused: {r}");
     }
-    assert_eq!(shared.lock().table.halted(), None);
+    assert_eq!(shared.lock().table().halted(), None);
     seen
 }
 

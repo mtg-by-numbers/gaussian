@@ -1,5 +1,11 @@
-//! `gx-web::serve`: the routes the reference web client calls, its event
-//! stream, and its static files.
+//! `gx-web::serve`: the routes the browser client calls, its event
+//! stream, and its static files, for the pre-made table and the tables the
+//! lobby starts ([`crate::lobby`]).
+//!
+//! Tables: the pre-made table is always first and never removed; a table
+//! the lobby starts is added beside it, each with its own id, seat token
+//! and streams, up to [`Shared::table_cap`] of them (a finished table
+//! makes room; a live one is never dropped).
 //!
 //! One thread per connection, admitted through [`Gate`]; every request is
 //! read under [`Limits`]. A request without the seat's token for a route
@@ -26,7 +32,16 @@ use gx_view::ce::part::Program;
 
 use crate::frames;
 use crate::http::{self, Gate, Limits, Pass, Request};
+use crate::lobby::{self, Lobby};
 use crate::table::Table;
+
+/// Tables the lobby may hold besides the pre-made one, by default.
+pub const TABLES: usize = 8;
+
+/// Makes a lobby table from checked deck lists (the person's first, then
+/// the bots'); `Err` is the refusal's status, code and text.
+pub type Creator<P> =
+    Box<dyn FnMut(&[crate::pool::List]) -> Result<Table<P>, crate::table::Refused> + Send>;
 
 /// Bot answers run under one hold of the table's lock.
 pub const SLICE: usize = 64;
@@ -51,17 +66,107 @@ struct Sub {
     focused: bool,
 }
 
-/// The table and the open streams.
-pub struct Hub<P: Program> {
+/// One table and its open streams.
+pub struct Slot<P: Program> {
     /// The table.
     pub table: Table<P>,
     subs: BTreeMap<u64, Sub>,
-    next: u64,
-    /// Makes the next table (`POST /api/table`); `None` for a table that
-    /// takes no deck (the demo).
-    maker: Option<Maker<P>>,
-    /// Tables made so far: a stream whose table was replaced is primed again.
+    /// Tables made in this slot so far: a stream whose table was replaced
+    /// (`POST /api/table`) is primed again.
     epoch: u64,
+    /// Makes the slot's next table (`POST /api/table`); `None` for a table
+    /// that takes no deck.
+    maker: Option<Maker<P>>,
+}
+
+impl<P: Program> Slot<P> {
+    fn new(table: Table<P>, maker: Option<Maker<P>>) -> Self {
+        Self {
+            table,
+            subs: BTreeMap::new(),
+            epoch: 0,
+            maker,
+        }
+    }
+}
+
+/// The tables and the open streams.
+pub struct Hub<P: Program> {
+    /// The pre-made table.
+    first: Slot<P>,
+    /// The tables the lobby started, oldest first.
+    more: Vec<Slot<P>>,
+    next: u64,
+}
+
+impl<P: Program> Hub<P> {
+    /// The pre-made table.
+    pub fn table(&self) -> &Table<P> {
+        &self.first.table
+    }
+
+    /// The pre-made table, to change.
+    pub fn table_mut(&mut self) -> &mut Table<P> {
+        &mut self.first.table
+    }
+
+    /// Every table, the pre-made one first.
+    pub fn tables(&self) -> impl Iterator<Item = &Table<P>> {
+        core::iter::once(&self.first)
+            .chain(&self.more)
+            .map(|s| &s.table)
+    }
+
+    /// The lobby's tables.
+    pub fn started(&self) -> usize {
+        self.more.len()
+    }
+
+    fn slots_mut(&mut self) -> impl Iterator<Item = &mut Slot<P>> {
+        core::iter::once(&mut self.first).chain(self.more.iter_mut())
+    }
+
+    fn by_id(&mut self, id: &str) -> Option<&mut Slot<P>> {
+        self.slots_mut().find(|s| s.table.config().id == id)
+    }
+
+    fn by_token(&mut self, token: Option<&str>) -> Option<&mut Slot<P>> {
+        token?;
+        self.slots_mut().find(|s| s.table.token_ok(token))
+    }
+
+    fn by_sub(&mut self, sub: u64) -> Option<&mut Slot<P>> {
+        self.slots_mut().find(|s| s.subs.contains_key(&sub))
+    }
+
+    /// Streams open over every table.
+    fn stream_count(&self) -> usize {
+        core::iter::once(&self.first)
+            .chain(&self.more)
+            .map(|s| s.subs.len())
+            .sum()
+    }
+
+    /// Makes room for one more lobby table under `cap`: drops the oldest
+    /// finished table with no open stream, else the oldest finished one;
+    /// `false` when every table is still being played.
+    fn room(&mut self, cap: usize) -> bool {
+        if self.more.len() < cap {
+            return true;
+        }
+        let quiet = self
+            .more
+            .iter()
+            .position(|s| s.table.over() && s.subs.is_empty())
+            .or_else(|| self.more.iter().position(|s| s.table.over()));
+        match quiet {
+            Some(i) => {
+                self.more.remove(i);
+                true
+            }
+            None => false,
+        }
+    }
 }
 
 /// What every connection shares.
@@ -71,6 +176,13 @@ pub struct Shared<P: Program> {
     web: Option<PathBuf>,
     limits: Limits,
     gate: Arc<Gate>,
+    /// The deck store and card data, when the server runs a lobby.
+    lobby: Option<Mutex<Lobby>>,
+    /// Makes a lobby table (outside the hub's lock: linking a program and
+    /// running the bots to the first decision take a while).
+    create: Mutex<Option<Creator<P>>>,
+    /// Lobby tables held at most besides the pre-made one.
+    pub table_cap: usize,
 }
 
 impl<P: Program> Shared<P> {
@@ -86,18 +198,35 @@ impl<P: Program> Shared<P> {
         limits: Limits,
         maker: Option<Maker<P>>,
     ) -> Arc<Self> {
+        Self::with_lobby(table, web, limits, maker, None)
+    }
+
+    /// [`Shared::with_maker`] with a lobby: its store and card data, the
+    /// maker of its tables, and how many it may hold.
+    pub fn with_lobby(
+        table: Table<P>,
+        web: Option<PathBuf>,
+        limits: Limits,
+        maker: Option<Maker<P>>,
+        lobby: Option<(Lobby, Creator<P>, usize)>,
+    ) -> Arc<Self> {
+        let (lobby, create, table_cap) = match lobby {
+            Some((l, c, n)) => (Some(Mutex::new(l)), Some(c), n),
+            None => (None, None, 0),
+        };
         Arc::new(Self {
             hub: Mutex::new(Hub {
-                table,
-                subs: BTreeMap::new(),
+                first: Slot::new(table, maker),
+                more: Vec::new(),
                 next: 1,
-                maker,
-                epoch: 0,
             }),
             changed: Condvar::new(),
             web,
             gate: Gate::new(limits.connections),
             limits,
+            lobby,
+            create: Mutex::new(create),
+            table_cap,
         })
     }
 
@@ -106,6 +235,13 @@ impl<P: Program> Shared<P> {
         self.hub
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// The lobby, locked, if the server runs one.
+    pub fn lobby(&self) -> Option<MutexGuard<'_, Lobby>> {
+        self.lobby
+            .as_ref()
+            .map(|l| l.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
     }
 
     /// Connections being read or answered now (event streams apart).
@@ -120,7 +256,54 @@ impl<P: Program> Shared<P> {
 
     /// Event streams open now.
     pub fn streams(&self) -> usize {
-        self.lock().subs.len()
+        self.lock().stream_count()
+    }
+
+    /// `POST /api/tables`: a new lobby table for checked deck lists.
+    /// Refused with 503 when no lobby runs, 429 when every table is being
+    /// played; the creator's refusal otherwise. Gives the table's
+    /// `TableInfo`, its id and seat token.
+    pub fn start(
+        &self,
+        lists: &[crate::pool::List],
+    ) -> Result<(String, String, String), crate::table::Refused> {
+        let full = || {
+            (
+                429,
+                "table_limit",
+                format!(
+                    "all {} tables are being played; finish or leave one and try again",
+                    self.table_cap
+                ),
+            )
+        };
+        if self.lobby.is_none() {
+            return Err((503, "no_lobby", "this server starts no tables".into()));
+        }
+        if !self.lock().room(self.table_cap) {
+            return Err(full());
+        }
+        let t = {
+            let mut c = self
+                .create
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let f =
+                c.as_mut()
+                    .ok_or((503, "no_lobby", "this server starts no tables".to_owned()))?;
+            f(lists)?
+        };
+        let mut hub = self.lock();
+        if !hub.room(self.table_cap) {
+            return Err(full());
+        }
+        let out = (
+            frames::table_info(&t),
+            t.config().id.clone(),
+            t.config().token.clone(),
+        );
+        hub.more.push(Slot::new(t, None));
+        Ok(out)
     }
 }
 
@@ -153,7 +336,7 @@ fn handle<P: Program>(mut s: TcpStream, sh: &Shared<P>, pass: Pass) {
     } else if req.path.starts_with("/api/") {
         api(&mut s, sh, &req);
     } else if req.path.starts_with("/art/") {
-        http::error(&mut s, 404, "not_found", "no art: placeholders only");
+        lobby::art(&mut s, sh.lobby().as_deref(), &req.path);
     } else if req.method == "GET" {
         files(&mut s, sh, &req.path);
     } else {
@@ -171,12 +354,13 @@ fn api<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
         ("POST", ["subscribe"]) => subscribe(s, sh, req, true),
         ("POST", ["unsubscribe"]) => subscribe(s, sh, req, false),
         ("GET", ["tables"]) => {
-            let t = frames::table_info(&sh.lock().table);
-            http::json(s, 200, &format!("[{t}]"));
+            let t: Vec<String> = sh.lock().tables().map(frames::table_info).collect();
+            http::json(s, 200, &format!("[{}]", t.join(",")));
         }
+        ("POST", ["tables"]) => lobby::start(s, sh, req),
         ("GET", ["capabilities"]) => {
             // Manual mana is offered when the table pays by hand (`--no-autopay`).
-            let manual = !sh.lock().table.config().autopay;
+            let manual = !sh.lock().table().config().autopay;
             let c = format!(
                 r#"{{"events":false,"engine":"gaussian","manual_mana":{manual},"paired_bots":[]}}"#
             );
@@ -185,7 +369,7 @@ fn api<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
         ("POST", ["concede"]) => concede(s, sh, req),
         ("POST", ["table"]) => make_table(s, sh, req),
         (m, ["tables", t, rest @ ..]) => table_route(s, sh, req, m, t, rest),
-        _ => http::error(s, 404, "not_found", "no such route"),
+        (m, rest) => lobby::route(s, sh, req, m, rest),
     }
 }
 
@@ -198,16 +382,21 @@ fn table_route<P: Program>(
     rest: &[&str],
 ) {
     let mut hub = sh.lock();
-    if hub.table.config().id != table {
+    let Some(slot) = hub.by_id(table) else {
         drop(hub);
-        return http::error(s, 404, "not_found", "no such table");
-    }
+        return http::error(
+            s,
+            404,
+            "gone",
+            "no such table: it ended or the server restarted",
+        );
+    };
     let seat = req.param("seat").and_then(|x| x.parse().ok());
     let token = req.param("token").or_else(|| req.bearer.clone());
     let authed = match rest {
-        [_, _, "intent"] => hub.table.token_ok(req.bearer.as_deref()),
+        [_, _, "intent"] => slot.table.token_ok(req.bearer.as_deref()),
         ["matches"] => true,
-        _ => hub.table.authorised(seat, token.as_deref()),
+        _ => slot.table.authorised(seat, token.as_deref()),
     };
     if !authed {
         drop(hub);
@@ -215,12 +404,12 @@ fn table_route<P: Program>(
     }
     match (method, rest) {
         ("GET", ["matches"]) => {
-            let m = frames::match_infos(&hub.table);
+            let m = frames::match_infos(&slot.table);
             drop(hub);
             http::json(s, 200, &m);
         }
         ("GET", ["matches", k, what]) if *k == "1" => {
-            let out = read_route(&hub.table, what, req);
+            let out = read_route(&slot.table, what, req);
             drop(hub);
             match out {
                 Ok(b) => http::json(s, 200, &b),
@@ -228,11 +417,12 @@ fn table_route<P: Program>(
             }
         }
         ("POST", ["matches", "1", "intent"]) => {
-            let out = intent(&mut hub.table, req);
+            let out = intent(&mut slot.table, req);
+            let id = slot.table.config().id.clone();
             drop(hub);
             sh.changed.notify_all();
             if out.is_ok() {
-                bots(sh);
+                bots(sh, &id);
             }
             match out {
                 Ok(()) => http::json(s, 200, "{}"),
@@ -290,9 +480,12 @@ fn intent<P: Program>(t: &mut Table<P>, req: &Request) -> Result<(), crate::tabl
 /// per hold of the lock, waking the streams after each slice. No other
 /// intent can start meanwhile: no decision is pending until the bots are
 /// done.
-fn bots<P: Program>(sh: &Shared<P>) {
+fn bots<P: Program>(sh: &Shared<P>, id: &str) {
     loop {
-        let done = sh.lock().table.drain_some(SLICE);
+        let done = sh
+            .lock()
+            .by_id(id)
+            .is_none_or(|s| s.table.drain_some(SLICE));
         sh.changed.notify_all();
         if done {
             return;
@@ -310,15 +503,16 @@ fn token_of(req: &Request) -> Option<String> {
 /// the last frame. 401 without the token, before anything is read.
 fn concede<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
     let mut hub = sh.lock();
-    if !hub.table.token_ok(token_of(req).as_deref()) {
+    let Some(slot) = hub.by_token(token_of(req).as_deref()) else {
         drop(hub);
         return http::error(s, 401, "unauthorized", "this seat's token is required");
-    }
-    let out = hub.table.concede();
+    };
+    let out = slot.table.concede();
+    let id = slot.table.config().id.clone();
     drop(hub);
     sh.changed.notify_all();
     if out.is_ok() {
-        bots(sh);
+        bots(sh, &id);
     }
     match out {
         Ok(()) => http::json(s, 200, "{}"),
@@ -340,7 +534,8 @@ fn names_in(v: &Value) -> usize {
 /// first (401), then at most [`TABLE_BODY`] bytes (413), then at most
 /// [`TABLE_NAMES`] names (400).
 fn make_table<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
-    if !sh.lock().table.token_ok(token_of(req).as_deref()) {
+    let tok = token_of(req);
+    if sh.lock().by_token(tok.as_deref()).is_none() {
         return http::error(s, 401, "unauthorized", "this seat's token is required");
     }
     if req.body.len() > TABLE_BODY {
@@ -359,15 +554,19 @@ fn make_table<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
         return http::error(s, 400, "too_many", "a deck request names at most 100 cards");
     }
     let mut hub = sh.lock();
-    let Some(maker) = hub.maker.as_mut() else {
+    let Some(slot) = hub.by_token(tok.as_deref()) else {
+        drop(hub);
+        return http::error(s, 401, "unauthorized", "this seat's token is required");
+    };
+    let Some(maker) = slot.maker.as_mut() else {
         drop(hub);
         return http::error(s, 409, "unsupported", "this table takes no deck");
     };
     let out = maker(deck);
     let out = out.map(|t| {
         let info = frames::table_info(&t);
-        hub.table = t;
-        hub.epoch += 1;
+        slot.table = t;
+        slot.epoch += 1;
         info
     });
     drop(hub);
@@ -386,10 +585,10 @@ fn subscribe<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request, on: b
         .strip_prefix('s')
         .and_then(|x| x.parse::<u64>().ok());
     let mut hub = sh.lock();
-    let mine = hub.table.config().id == table;
-    let found = match id.and_then(|i| hub.subs.get_mut(&i)) {
-        Some(sub) => {
-            if mine {
+    let found = match id.and_then(|i| hub.by_sub(i).map(|s| (i, s))) {
+        Some((i, slot)) => {
+            let mine = slot.table.config().id == table;
+            if let Some(sub) = slot.subs.get_mut(&i).filter(|_| mine) {
                 sub.focused = on;
             }
             true
@@ -416,20 +615,21 @@ fn stream<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request, pass: Pa
     let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: keep-alive\r\n\r\n";
     let (id, hello) = {
         let mut hub = sh.lock();
-        if !hub.table.token_ok(token.as_deref()) {
+        let id = hub.next;
+        let Some(slot) = hub.by_token(token.as_deref()) else {
             drop(hub);
             return http::error(s, 401, "unauthorized", "this seat's token is required");
-        }
-        while hub.subs.len() >= sh.limits.streams.max(1) {
-            let Some(oldest) = hub.subs.keys().next().copied() else {
+        };
+        while slot.subs.len() >= sh.limits.streams.max(1) {
+            let Some(oldest) = slot.subs.keys().next().copied() else {
                 break;
             };
-            hub.subs.remove(&oldest);
+            slot.subs.remove(&oldest);
         }
-        let id = hub.next;
+        slot.subs.insert(id, Sub { focused: false });
+        let hello = frames::hello(&slot.table, &format!("s{id}"));
         hub.next += 1;
-        hub.subs.insert(id, Sub { focused: false });
-        (id, frames::hello(&hub.table, &format!("s{id}")))
+        (id, hello)
     };
     drop(pass);
     sh.changed.notify_all();
@@ -439,7 +639,9 @@ fn stream<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request, pass: Pa
     if ok.and_then(|()| s.flush()).is_ok() {
         follow(s, sh, id);
     }
-    sh.lock().subs.remove(&id);
+    if let Some(slot) = sh.lock().by_sub(id) {
+        slot.subs.remove(&id);
+    }
 }
 
 /// What one wait of a stream gave.
@@ -456,19 +658,22 @@ enum Next {
 fn follow<P: Program>(s: &mut TcpStream, sh: &Shared<P>, id: u64) {
     let mut cursor: Option<usize> = None;
     let mut idle = 0u32;
-    let mut epoch = sh.lock().epoch;
+    let mut epoch = sh.lock().by_sub(id).map_or(0, |s| s.epoch);
     loop {
         let next = {
             let mut hub = sh.lock();
             loop {
-                if hub.epoch != epoch {
-                    epoch = hub.epoch;
-                    cursor = None;
-                }
-                let Some(sub) = hub.subs.get(&id).copied() else {
+                let Some(slot) = hub.by_sub(id) else {
                     break Next::Close;
                 };
-                let out = pending_frames(&hub.table, sub, &mut cursor);
+                if slot.epoch != epoch {
+                    epoch = slot.epoch;
+                    cursor = None;
+                }
+                let Some(sub) = slot.subs.get(&id).copied() else {
+                    break Next::Close;
+                };
+                let out = pending_frames(&slot.table, sub, &mut cursor);
                 if !out.is_empty() {
                     break Next::Frames(out);
                 }

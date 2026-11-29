@@ -14,13 +14,14 @@ use std::collections::BTreeMap;
 
 use gx_front::json::Value;
 use gx_server::bot::Policy;
-use gx_server::real::{RealBook, RealCmdr};
+use gx_server::real::RealCmdr;
 use gx_server::session::{N, Session, State};
 use gx_server::wire;
 use gx_view::ce::part::Program;
 
 use crate::ask::{self, Bad, Pending};
 use crate::board::{self, Board, Cause, Def, End, Names, Obj};
+use crate::book::Book;
 use crate::frames;
 use crate::out::W;
 
@@ -86,7 +87,7 @@ pub fn commander_session(
     seed: u64,
     autopay: bool,
     deck: Option<&Value>,
-) -> Result<Session<&'static RealBook>, String> {
+) -> Result<Session<Book>, String> {
     let mut setup = gx_server::real::commander_setup(r, seed);
     setup.autopay = autopay;
     if let Some(d) = deck {
@@ -99,7 +100,49 @@ pub fn commander_session(
             *x = c.commanders;
         }
     }
-    Session::new(&r.book, r.names.clone(), setup)
+    Session::new(Book::Shared(&r.book), r.names.clone(), setup)
+}
+
+/// The maker of the lobby's tables (`serve::Creator`): links one program
+/// for the four checked lists ([`crate::pool::Pool::link`]: the person's in
+/// seat 0, the bots' after), seats them at 40 life with one commander each
+/// (CR 903.6, 903.7), and gives the table a fresh id, seat token and seeds
+/// drawn from `fresh` (W6-4). `cfg` gives the policy and payment option.
+pub fn lobby_creator(
+    pool: &'static crate::pool::Pool,
+    cfg: Config,
+    mut fresh: impl FnMut() -> Result<u64, String> + Send + 'static,
+    mut hex: impl FnMut() -> Result<String, String> + Send + 'static,
+) -> crate::serve::Creator<Book> {
+    Box::new(move |lists| {
+        let e500 = |e: String| (500, "server", e);
+        let refs: Vec<&crate::pool::List> = lists.iter().collect();
+        let l = pool.link(&refs).map_err(|e| (400, "unplayable", e))?;
+        let seeds = Seeds::draw(None, &mut fresh).map_err(e500)?;
+        let setup = gx_server::session::Setup {
+            decks: l.decks,
+            commanders: l.commanders,
+            life: gx_core::control::commander::starting_life(0, N).unwrap_or(40),
+            format: 0,
+            seed: seeds.game,
+            autopay: cfg.autopay,
+        };
+        let session = Session::new(Book::Own(Box::new(l.book)), l.names, setup).map_err(e500)?;
+        let id = hex().map_err(e500)?;
+        Table::new(
+            session,
+            Config {
+                id: format!("t{}", id.get(..10).unwrap_or("0")),
+                human: 0,
+                token: hex().map_err(e500)?,
+                policy: cfg.policy.clone(),
+                seed: seeds.game,
+                bot_seed: seeds.bots,
+                autopay: cfg.autopay,
+            },
+        )
+        .map_err(e500)
+    })
 }
 
 /// The maker of `gx-web`'s Commander tables (`serve::Maker`): each new
@@ -110,7 +153,7 @@ pub fn commander_maker(
     r: &'static RealCmdr,
     cfg: Config,
     mut fresh: impl FnMut() -> Result<u64, String> + Send + 'static,
-) -> crate::serve::Maker<&'static RealBook> {
+) -> crate::serve::Maker<Book> {
     Box::new(move |deck| {
         let seeds = Seeds::draw(None, &mut fresh)?;
         let s = commander_session(r, seeds.game, cfg.autopay, deck)?;
