@@ -402,7 +402,7 @@ fn legend_groups(
     groups.fill(0);
     let cap = groups.len() / 4;
     let mut used = 0usize;
-    for si in 0..f.slots.len() {
+    for si in 0..f.slot_high {
         let Some((name, ctl)) = legend_key(f, v, si) else {
             continue;
         };
@@ -422,14 +422,14 @@ fn legend_groups(
             [*n0, *n1, *c, *k] = [name as u8, (name >> 8) as u8, ctl, k.saturating_add(1)];
         }
     }
-    for si in 0..f.slots.len() {
+    for si in 0..f.slot_high {
         let Some(key) = legend_key(f, v, si) else {
             continue;
         };
         let short = (key.0 as u16, key.1);
         let many = (0..used).any(|g| {
             group_key(groups, g) == Some(short) && groups.get(4 * g + 3).is_some_and(|&n| n >= 2)
-        }) && (0..f.slots.len()).any(|y| y != si && legend_key(f, v, y) == Some(key));
+        }) && (0..f.slot_high).any(|y| y != si && legend_key(f, v, y) == Some(key));
         put_bit(set, si, many);
     }
     Ok(())
@@ -563,7 +563,7 @@ fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32
             sets.fill(0);
         }
         // The sets are zero: only the checks a slot meets are written.
-        for si in 0..s {
+        for si in 0..r.facts.slot_high {
             let mut m = obj_bits(r.facts, &v, r.prog, si);
             while m != 0 {
                 let c = m.trailing_zeros() as usize;

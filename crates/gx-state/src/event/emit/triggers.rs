@@ -300,6 +300,9 @@ fn full(need: u32) -> EmitError {
     })
 }
 
+mod sweep;
+pub(super) use sweep::Sweep;
+
 // ---------------------------------------------------------------- folds
 
 impl<B: MarkOps> Regions<'_, B> {

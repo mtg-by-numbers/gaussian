@@ -130,7 +130,11 @@ fn sixty_three_kinds_in_use_each_with_a_write_set() {
     for (o, w) in WRITES.iter().enumerate() {
         assert_eq!(*w != 0, USED & (1u128 << o) != 0, "ordinal {o}");
     }
-    assert_eq!(WRITES[EventKind::ZoneMove as usize], write_set::MOVE);
+    // The move group and the trigger records its fold frees (08 "Lifetimes", F24).
+    assert_eq!(
+        WRITES[EventKind::ZoneMove as usize],
+        write_set::MOVE | facet::PENDING
+    );
     assert_eq!(check_catalogue(USED, DEFERRED, &WRITES), Ok(()));
     assert_eq!(armed.disarm(), 0);
 }
@@ -303,7 +307,7 @@ fn event_row_round_trips_and_constructors_fill_payloads() {
         (e.batch, e.a, e.c(), e.cause, e.seat()),
         (7, 0x0102_0304, 0x00ab_cdef, 3, SEAT_NONE)
     );
-    assert_eq!(e.write_set(), write_set::MOVE);
+    assert_eq!(e.write_set(), write_set::MOVE | facet::PENDING);
     let b = e.to_bytes();
     assert_eq!(b[0], 0);
     assert_eq!(&b[4..8], &[4, 3, 2, 1]);

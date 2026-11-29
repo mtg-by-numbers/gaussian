@@ -371,7 +371,7 @@ fn add_statics(
     // A phased-out permanent's statics do not function (702.26b), and a
     // face-down one has none of its printed abilities (708.2a).
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
-    for (si, slot) in f.slots.iter().enumerate() {
+    for (si, slot) in f.slots.iter().take(f.slot_high).enumerate() {
         // Cheapest tests first: most slots are free or hold a card with no
         // statics, and the zone bit is only needed for one that has some.
         if slot.zone == gx_state::zone::NONE || slot.status & hidden != 0 {

@@ -467,7 +467,9 @@ macro_rules! layout {
                 /// The lowest free slot, or `None` when all S are live (01,
                 /// "Failure modes": more than S objects is a capacity stall).
                 pub fn alloc_slot(&self) -> Option<u16> {
-                    (0..S).find(|&i| zone::bit(&self.free, i)).map(|i| i as u16)
+                    // The lowest free slot is at most the high-water mark (01).
+                    let hi = usize::from(self.header.slot_high);
+                    (0..S.min(hi + 1)).find(|&i| zone::bit(&self.free, i)).map(|i| i as u16)
                 }
 
                 /// The regions a zone fold works on (zone.rs).
@@ -480,6 +482,7 @@ macro_rules! layout {
                         zones: &mut self.zones,
                         index: &ZONE_HEADER_IDX,
                         next_ts: &mut self.header.next_ts,
+                        slot_high: &mut self.header.slot_high,
                         seats: &mut self.seats,
                         counter_spill: &mut self.counter_spill,
                         counter_free: &mut self.counter_free,

@@ -59,7 +59,16 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> bool {
         })
     };
     let set = r.work.sets.get_mut(..words).unwrap_or(&mut []);
-    set.fill(if view_full { u32::MAX } else { 0 });
+    // A full R is every slot below `derived`'s mark (01 "Slot high-water mark").
+    let hi = r.parts.dr.high();
+    for (k, w) in set.iter_mut().enumerate() {
+        let below = hi.saturating_sub(32 * k).min(32) as u32;
+        *w = if view_full && below > 0 {
+            u32::MAX >> (32 - below)
+        } else {
+            0
+        };
+    }
     if !view_full {
         // R from the dirty summary (03 "Incremental behaviour"): only the
         // slots it names can hold a dirty input, a word of 64 at a time.

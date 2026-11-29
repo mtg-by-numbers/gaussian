@@ -90,6 +90,9 @@ impl<B: MarkOps> Regions<'_, B> {
         if p.to != zone::NONE {
             self.save_header(header_at::NEXT_TS, 4, ev)?;
         }
+        if p.from == zone::NONE && p.to != zone::NONE && p.slot >= *self.slot_high {
+            self.save_header(header_at::SLOT_HIGH, 2, ev)?;
+        }
         let mut cell = self.slots[si].spill;
         let mut steps = 0;
         while cell != END
@@ -185,7 +188,12 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             self.unchain_save(si, ev.batch)?
         };
+        // CR 400.7: the trigger records naming the departing object are
+        // freed with it (08 "Lifetimes", F24).
+        let stale = (!create).then_some(super::triggers::Sweep::Stale(ev.a));
+        self.marks_sweep_save(stale, ev.batch)?;
         let r = self.parts().zone_move(si as u16, from, to, pos, cause)?;
+        self.marks_sweep_put(stale);
         if let Some(u) = unchain {
             self.unchain_put(u);
         }

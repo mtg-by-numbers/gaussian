@@ -249,7 +249,10 @@ changes zones (CR 603.7c by incarnation, CR 400.7).
 | LKI held by a row | the row is freed | the LKI reference count ([D17](00-decisions.md)) |
 
 Both frees happen inside the event's own fold, so the journal carries the
-cleared rows and undo restores them. `TriggerPend` takes the lowest free row.
+cleared rows and undo restores them. `ZoneMove` and `TurnBegin` therefore
+hold `PENDING` in their write-sets ([03](03-events-journal.md), `events.toml`).
+The sweep walks the used rows only, a free-mask word at a time, so a game
+with no trigger record pays one word test per 32 rows per move and no scan. `TriggerPend` takes the lowest free row.
 A row is live only while its source exists and its ability either fired this
 turn under "only once each turn" or is a state trigger pending or on the stack.
 Filling 80 rows needs 80 such abilities on distinct live objects firing in one

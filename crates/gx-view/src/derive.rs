@@ -22,7 +22,8 @@
 //! epoch ([`CHARS_EPOCH`], 06 "Data"), one the `chars` output generation
 //! ([`CHARS_OUT`]), one gx-state's record-write count ([`CE_RECORDS`]),
 //! three the seen words of the quiet refreshes ([`CE_SEEN`], [`TRIG_SEEN`],
-//! [`REPL_SEEN`]), one the fresh mask, and 1 is free (F8).
+//! [`REPL_SEEN`]), one gx-state's slot high-water mark (`SLOT_HIGH`, 01
+//! "Slot high-water mark") and one the fresh mask (F8).
 
 pub use crate::ce::part::{NoProgram, Program};
 use gx_state::event::facet::FacetSet;
@@ -210,6 +211,8 @@ const _: () = {
     assert!(CE_RECORDS == CHARS_OUT + 1 && CE_SEEN == CE_RECORDS + 1);
     assert!(TRIG_SEEN == CE_SEEN + 1 && REPL_SEEN == TRIG_SEEN + 1);
     assert!(REPL_SEEN < FRESH_WORD);
+    assert!(gx_state::event::emit::SLOT_HIGH == REPL_SEEN + 1);
+    assert!(gx_state::event::emit::SLOT_HIGH < FRESH_WORD);
     // gx-state's table of what each view reads (the fresh mask's source,
     // 03 "Incremental behaviour") is exactly these specs' inputs.
     let (mut reads, mut specs): (&[FacetSet], &[Spec]) = (&VIEW_READS, &SPECS);
@@ -315,6 +318,10 @@ pub struct Facts<'a> {
     pub format: u8,
     /// The slots (01): `ce`, `chars` and `repl_index` sources.
     pub slots: &'a [Slot],
+    /// The store's slot high-water mark (01 "Slot high-water mark"), at
+    /// most S: every slot at or past it is a never-used free slot, so a
+    /// rebuild that collects from live slots stops there.
+    pub slot_high: usize,
     /// The `ce` records (06).
     pub ce: &'a [CeRecord],
     /// The `ce` record free mask (set = free).
@@ -660,6 +667,9 @@ where
     let mut parts = d.parts();
     let work = w.work();
     check(&facts, &parts, &work)?;
+    // `derived`'s mark covers the store's (a zeroed `derived` after a load
+    // starts at 0): one compare (01 "Slot high-water mark").
+    parts.dr.raise_high(facts.slot_high);
     for x in ViewId::ALL {
         if need & x.bit() != 0 && !x.spec().built {
             return Err(DeriveError::NotBuilt(x));

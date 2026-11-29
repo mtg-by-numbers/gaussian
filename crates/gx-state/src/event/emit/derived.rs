@@ -24,6 +24,18 @@ pub const FRESH_WORD: usize = VIEWS - 1;
 /// `gx-view`'s `derive::CE_RECORDS` is this word.
 pub const CE_RECORDS: usize = 10;
 
+/// The view-generation word that holds `derived`'s **slot high-water mark**
+/// (01 "Slot high-water mark", 14 "Capacity fixed, cost follows use"): one
+/// past the highest slot whose dirty mask, summary bits, `chars` entry or
+/// view rows were ever written in this `derived`. It only goes up (D11):
+/// every slot marking raises it ([`DerivedRegions::set_dirty_slot`]) and a
+/// pull raises it to the store's mark ([`DerivedRegions::raise_high`]), so
+/// it is at least the store's mark. Rollback lowers the store's mark, never
+/// this one: the rows a rolled-back slot left are still re-tested. Every
+/// slot-sized walk over `derived` runs to it, and every slot-indexed byte at
+/// or past it is still zero, as in [`EmitDerived::ZERO`](super::EmitDerived).
+pub const SLOT_HIGH: usize = 14;
+
 /// The store facets each view reads, on slots or seats, by view id (06 to 09;
 /// gx-view's `derive::SPECS` asserts its inputs equal these at compile time).
 /// Views 5 to 15 read nothing yet.
@@ -183,6 +195,10 @@ impl DerivedRegions<'_> {
         if slot >= self.s {
             return;
         }
+        // One compare per marking: a slot past the mark raises it (SLOT_HIGH).
+        if slot >= self.high() {
+            self.set_generation(64 + SLOT_HIGH, slot as u32 + 1);
+        }
         if let Some(w) = self.dirty.as_chunks_mut::<8>().0.get_mut(slot) {
             *w = (u64::from_le_bytes(*w) | f).to_le_bytes();
         }
@@ -217,10 +233,27 @@ impl DerivedRegions<'_> {
             b.copy_from_slice(&v.to_le_bytes());
         }
     }
-    /// Words of 64 slots in a slot bitmap: S/64.
+    /// The slot high-water mark ([`SLOT_HIGH`]), at most S: no slot at or
+    /// past it was ever marked or built in this `derived`.
+    #[inline]
+    pub fn high(&self) -> usize {
+        (self.generation(64 + SLOT_HIGH) as usize).min(self.s)
+    }
+    /// Raises the slot high-water mark to `h` (the store's mark, at a pull):
+    /// never lowers it (D11).
+    #[inline]
+    pub fn raise_high(&mut self, h: usize) {
+        let h = h.min(self.s);
+        if h > self.high() {
+            self.set_generation(64 + SLOT_HIGH, h as u32);
+        }
+    }
+    /// Words of 64 slots in a slot bitmap up to the slot high-water mark:
+    /// every summary and `chars`-moves walk runs to it, not to S/64 (a word
+    /// past it is zero; [`SLOT_HIGH`]).
     #[inline]
     pub fn slot_words(&self) -> usize {
-        self.s / 64
+        self.high().div_ceil(64)
     }
     /// Dirty-summary word `k`: bit `b` set when slot `64k + b` may hold a
     /// dirty facet some view reads (a superset; 03 "Incremental behaviour").
@@ -238,9 +271,15 @@ impl DerivedRegions<'_> {
     /// Records every slot as `chars`-moved (a `chars` rebuilt from zero).
     #[inline]
     pub fn set_all_chars_moved(&mut self) {
-        let at = self.s / 8;
-        if let Some(b) = self.marks.get_mut(at..at + self.s / 8) {
+        let (at, hi) = (self.s / 8, self.high());
+        if let Some(b) = self.marks.get_mut(at..at + hi / 8) {
             b.fill(0xff);
+        }
+        // The partial byte at the mark: bits below it only (SLOT_HIGH).
+        if hi % 8 != 0
+            && let Some(b) = self.marks.get_mut(at + hi / 8)
+        {
+            *b |= (1u8 << (hi % 8)) - 1;
         }
     }
     /// Takes `chars`-moves word `k`: returns it and clears it (09).
@@ -343,10 +382,15 @@ impl DerivedRegions<'_> {
     /// Clears facets `f` on every slot and seat (a view that rebuilt in full).
     #[inline]
     pub fn clear_all(&mut self, f: FacetSet) {
-        for w in self.dirty.as_chunks_mut::<8>().0 {
+        // Slots up to the mark, then the seats: a slot past the mark has
+        // no bit set (SLOT_HIGH).
+        let (s, hi) = (self.s, self.high());
+        let chunks = self.dirty.as_chunks_mut::<8>().0;
+        let (slots, seats) = chunks.split_at_mut(s.min(chunks.len()));
+        for w in slots.iter_mut().take(hi).chain(seats.iter_mut()) {
             *w = (u64::from_le_bytes(*w) & !f).to_le_bytes();
         }
-        for si in 0..self.s {
+        for si in 0..hi {
             if self.mask(si) & ANY_READ == 0 {
                 self.put_mark(si, false);
             }

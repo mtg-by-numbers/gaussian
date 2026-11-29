@@ -102,6 +102,12 @@ pub enum CodecError {
     },
     /// The sections do not hash to the header's `hash`.
     Hash,
+    /// A slot at or past the header's slot high-water mark is not a
+    /// never-used free slot (01 "Slot high-water mark").
+    SlotHigh {
+        /// The first such slot.
+        slot: usize,
+    },
 }
 
 /// A cursor writing into a caller's buffer.
@@ -444,7 +450,15 @@ macro_rules! codec {
                 let body = bytes.get(..end).ok_or(CodecError::Truncated { at: 0, need: end })?;
                 let mut r = Reader::new(body);
                 r.take(BlobHeader::SIZE)?;
-                schema::$m::get(self, &mut r)
+                schema::$m::get(self, &mut r)?;
+                // Every slot past the mark is `ZERO`'s, or the bounded walks
+                // would skip a live one (01 "Slot high-water mark").
+                let hi = usize::from(self.header.slot_high);
+                let empty = &gx_state::store::$m::Store::EMPTY.slots;
+                match self.slots.iter().zip(empty.iter()).skip(hi).position(|(a, b)| a != b) {
+                    Some(k) => Err(CodecError::SlotHigh { slot: hi + k }),
+                    None => Ok(()),
+                }
             }
         }
     )+};
