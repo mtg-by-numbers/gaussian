@@ -267,8 +267,9 @@ pub struct Exec<'w> {
     /// [`ExecError::Suspended`] it counts the suspended batch too, which the
     /// `Replace` frame finishes (D4, 04-frame-resolve `iter`; audit W4-7).
     pub iter: u16,
-    /// The op's word kept across a suspension (04-frame-resolve `aux`); no
-    /// op needs one since `DEAL_DAMAGE` became one batch (07 "Damage").
+    /// The op's word kept across a suspension (04-frame-resolve `aux`):
+    /// a token creation's new object (F7); `DEAL_DAMAGE` needs none since
+    /// it became one batch (07 "Damage").
     pub aux: u32,
     /// The byte offset of the `Resolve` frame's set tail, when the routine
     /// has set registers (02 "Set registers"; 04-frame-resolve-sets.toml).
@@ -1228,6 +1229,19 @@ impl<'w> Exec<'w> {
                     if let Some(seat) = owner {
                         self.shuffle(g, chance, seat, pc)?;
                     }
+                }
+            }
+            // A creation the `Replace` frame finished: the token in its
+            // slot (`aux`, CR 111.1) goes to register `a` (F7); a creation
+            // replaced away leaves the slot free and the register alone.
+            Opcode::CreateToken | Opcode::CreateTokenCopy if self.aux != 0 => {
+                let o = ObjRef::from_u32(self.aux);
+                let made = {
+                    let r = g.regions();
+                    !zone::bit(r.free, usize::from(o.slot))
+                };
+                if let (Arg::Reg(_), true) = (a, made) {
+                    self.follow(g, a, self.aux);
                 }
             }
             _ => {}

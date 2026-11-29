@@ -151,7 +151,8 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         .to_u32()
     };
     // CR 115.5: never the ability itself.
-    let colours = target::source_colours(cx, o.to_u32())?;
+    // CR 702.16b: the ability's source's colours (REVIEW-main-f7b03ba F1).
+    let colours = target::stack_colours(cx, o.to_u32())?;
     if v == o.to_u32() || !target::legal(cx, &spec, v, by, colours)? {
         return Err(StepError::OutOfRange);
     }

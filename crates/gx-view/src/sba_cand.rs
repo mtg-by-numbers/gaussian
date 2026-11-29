@@ -282,8 +282,7 @@ pub fn supertypes(e: &gx_state::store::d06_layers::ChEntry) -> u8 {
     (u128::from_le_bytes(e.signature) >> chars::sig::SUPER) as u8
 }
 
-/// Whether slot `si` is a permanent the checks see: on the battlefield and
-/// not phased out (CR 110.1, 702.26b).
+/// Whether slot `si` is a permanent the checks see (CR 110.1, 702.26b).
 fn on_battlefield(f: &Facts<'_>, s: &Slot) -> bool {
     s.zone == zone::battlefield(f.n) && s.status & status::PHASED_OUT == 0
 }
@@ -353,9 +352,8 @@ pub fn commander_returns(f: &Facts<'_>, s: &Slot) -> bool {
             .is_some_and(|x| cmdr::flags(x) & cmdr::return_bit(k) != 0)
 }
 
-/// The 704.6d set (CR 903.9a): only when some seat has a pending-return
-/// bit, and then only the graveyards' and exile's segments, so no check of
-/// every slot is added to a refresh.
+/// The 704.6d set (CR 903.9a): only with a pending-return bit, and then
+/// only the graveyards' and exile's segments, never every slot.
 fn return_set(f: &Facts<'_>, set: &mut [u8]) {
     use gx_state::event::emit::commander as cmdr;
     let any = cmdr::return_bit(0) | cmdr::return_bit(1);

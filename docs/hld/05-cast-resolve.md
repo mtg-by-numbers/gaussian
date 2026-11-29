@@ -561,10 +561,14 @@ controls: equip's "creature you control".
 **Aura spells** (CR 303.4a, 608.3c, 608.3e). An Aura is a permanent spell
 with a spell row: its enchant target is its target. At the end of `Resolve`
 an enchantment whose face is an Aura goes to the battlefield and, in the
-next event batch of the same resolution (before any check or priority),
-`Attach` links it to its target; with its target illegal it goes to its
-owner's graveyard instead. A replacement that sends the entering Aura
-elsewhere leaves it unattached. An Aura put onto the battlefield without
+same event batch, right after its `ZoneMove`, `Attach` links the object the
+move makes (the slot's next incarnation, 400.7) to its target, so triggers
+collected after the batch see it attached (603.6a) and a batch that waits on
+a replacement choice keeps the `Attach` with it; with its target illegal it
+goes to its owner's graveyard instead. A replacement that sends the entering
+Aura elsewhere leaves it unattached: phase 1 drops an `Attach` whose object
+is neither live nor the one the `ZoneMove` before it makes on the
+battlefield. An Aura put onto the battlefield without
 being cast (303.4f) is not built: no choice is posed.
 
 ### Read-sets and write-sets

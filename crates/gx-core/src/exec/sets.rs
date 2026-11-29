@@ -421,9 +421,12 @@ impl Exec<'_> {
                 .slots
                 .get(si)
                 .map_or((0, 0), |s| (s.card, s.face));
-            let mv: u32 = prog
-                .spell(card, face)
-                .map_or(u32::MAX, |sp| sp.cost.iter().map(|&p| u32::from(p)).sum());
+            // CR 305.9, 608.2g: a card with no spell (a land) is never
+            // cast; it stays in the set like one over the cap.
+            let Some(sp) = prog.spell(card, face) else {
+                continue;
+            };
+            let mv: u32 = sp.cost.iter().map(|&p| u32::from(p)).sum();
             if cap != 0xFFFF && mv > cap {
                 continue;
             }

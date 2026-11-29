@@ -242,9 +242,13 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
+        // CR 111.1: each token is a new object. In an open batch the
+        // slots its earlier creations staged are still free in the store,
+        // so the search starts past them (REVIEW-main-f7b03ba F7).
+        let floor = self.staged_creations();
         let (slot, inc, bf) = {
             let r = g.regions();
-            let slot = (0..r.slots.len())
+            let slot = (floor..r.slots.len())
                 .find(|&i| zone::bit(r.free, i))
                 .ok_or(ExecError::Staging(pc))?;
             let inc = r.slots.get(slot).map_or(0, |s| s.incarnation);
@@ -265,6 +269,25 @@ impl Exec<'_> {
             slot: slot as u16,
             incarnation: inc,
         };
+        // A creation that waits on a replacement choice names its slot in
+        // `aux`, so the restart can leave the token in register `a` (F7).
+        self.aux = o.to_u32();
         self.moved::<J, L, G>(g, d, log, a, o, pc)
+    }
+
+    /// The first slot past every `Cause::Create` zone move staged in the
+    /// open batch (0 with none, or outside a batch): creations take free
+    /// slots in ascending order, so the next one starts there. Cost: a walk
+    /// over the staged rows, only for a creation inside an open batch.
+    fn staged_creations(&self) -> usize {
+        if !self.open {
+            return 0;
+        }
+        let rows = self.work.staged.get(..self.staged).unwrap_or(&[]);
+        rows.iter()
+            .filter(|e| e.event_kind() == Some(K::ZoneMove) && e.cause == Cause::Create as u8)
+            .map(|e| (e.a & 0xFFFF) as usize + 1)
+            .max()
+            .unwrap_or(0)
     }
 }
