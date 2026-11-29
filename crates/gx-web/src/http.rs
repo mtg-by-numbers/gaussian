@@ -151,10 +151,12 @@ fn line(r: &mut impl BufRead, max: usize) -> Result<String, Bad> {
 struct Counted<'a> {
     s: &'a TcpStream,
     left: usize,
+    gate: &'a Gate,
 }
 
 impl Read for Counted<'_> {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.gate.reads.fetch_add(1, Ordering::AcqRel);
         self.left = self
             .left
             .checked_sub(1)
@@ -165,9 +167,13 @@ impl Read for Counted<'_> {
 }
 
 /// Reads one request from `s` under `lim`.
-pub fn read(s: &TcpStream, lim: &Limits) -> Result<Request, Bad> {
+pub fn read(s: &TcpStream, lim: &Limits, gate: &Gate) -> Result<Request, Bad> {
     let _ = s.set_read_timeout(Some(lim.head_timeout));
-    let mut r = BufReader::new(Counted { s, left: lim.reads });
+    let mut r = BufReader::new(Counted {
+        s,
+        left: lim.reads,
+        gate,
+    });
     let first = line(&mut r, lim.line)?;
     let mut parts = first.split(' ');
     let (Some(method), Some(target), Some(ver)) = (parts.next(), parts.next(), parts.next()) else {
@@ -262,6 +268,9 @@ pub fn error(s: &mut TcpStream, status: u16, code: &str, message: &str) {
 #[derive(Debug)]
 pub struct Gate {
     open: AtomicUsize,
+    /// Socket reads begun by requests, refused ones too: a test's way to
+    /// wait until the server has taken what was sent.
+    reads: AtomicUsize,
     cap: usize,
 }
 
@@ -274,6 +283,7 @@ impl Gate {
     pub fn new(cap: usize) -> Arc<Self> {
         Arc::new(Self {
             open: AtomicUsize::new(0),
+            reads: AtomicUsize::new(0),
             cap,
         })
     }
@@ -291,6 +301,11 @@ impl Gate {
     /// Connections open now.
     pub fn open(&self) -> usize {
         self.open.load(Ordering::Acquire)
+    }
+
+    /// Socket reads begun so far by requests being read.
+    pub fn reads(&self) -> usize {
+        self.reads.load(Ordering::Acquire)
     }
 }
 

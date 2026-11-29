@@ -127,10 +127,18 @@ fn eventually(mut f: impl FnMut() -> bool) -> bool {
 #[test]
 fn streams_without_the_token_are_refused_at_once_and_hold_no_place() {
     let (sh, addr) = start(Limits::default());
-    let socks: Vec<TcpStream> = (0..70).map(|_| open_stream(addr, None)).collect();
-    for s in socks {
-        let (status, body) = rest(s);
-        assert_eq!(status, 401, "{body}");
+    // The gate rightly answers 503 while 64 handlers are still reading, and
+    // a handler's place is freed only once it has answered and the socket
+    // reads EOF. So the 70 go in waves of 35 (under the cap), each wave read
+    // to its close before the next opens: the waited-on condition is the
+    // places coming back, not the clock. Together they exceed the cap, so a
+    // stream that held its place would show as a 503 in a later wave.
+    for _ in 0..2 {
+        let wave: Vec<TcpStream> = (0..35).map(|_| open_stream(addr, None)).collect();
+        for s in wave {
+            let (status, body) = rest(s);
+            assert_eq!(status, 401, "{body}");
+        }
     }
     let wrong = open_stream(addr, Some("not-the-token"));
     assert_eq!(rest(wrong).0, 401);
@@ -175,12 +183,22 @@ fn idle_streams_are_closed_after_counted_keepalives() {
         idle_pings: 3,
         ..Limits::default()
     };
-    let (sh, addr) = start(lim);
+    let (_, addr) = start(lim);
     let mut lone = open_stream(addr, Some(TOKEN));
-    read_until(&mut lone, "event: hello");
+    // The pings are counted wherever they arrive: a read that returns the
+    // hello may already hold the first of them.
+    let seen = read_until(&mut lone, "event: hello");
     let (_, tail) = rest(lone);
-    assert_eq!(tail.matches(": ping").count(), 2, "{tail}");
+    let pings = seen.matches(": ping").count() + tail.matches(": ping").count();
+    assert_eq!(pings, 2, "{seen}{tail}");
 
+    // A second table whose unfocused bound is out of reach, so the stream
+    // cannot be closed before the subscription arrives, however slowly.
+    let lim = Limits {
+        unfocused_pings: u32::MAX,
+        ..lim
+    };
+    let (sh, addr) = start(lim);
     let mut s = open_stream(addr, Some(TOKEN));
     let hello = read_until(&mut s, "event: hello");
     let session = hello
@@ -200,7 +218,10 @@ fn idle_streams_are_closed_after_counted_keepalives() {
     assert_eq!(rest(sub).0, 200);
     let (_, tail) = rest(s);
     assert!(tail.contains("event: snapshot"), "{tail:.300}");
-    assert_eq!(tail.matches(": ping").count(), 3, "{tail:.300}");
+    // Only the keep-alives after the primer count: those before the
+    // subscription arrived reset to nothing, however long it took.
+    let after = tail.split("event: snapshot").nth(1).unwrap_or_default();
+    assert_eq!(after.matches(": ping").count(), 3, "{tail:.300}");
     assert!(eventually(|| sh.streams() == 0));
 }
 
@@ -215,23 +236,24 @@ fn a_trickled_request_is_closed_after_its_reads() {
     };
     let (sh, addr) = start(lim);
     let mut s = connect(addr);
-    let _ = s.set_read_timeout(Some(Duration::from_millis(30)));
     let mut sent = 0;
-    let mut got = Vec::new();
+    // One byte at a time, each only once the server has taken it (its next
+    // read has begun), so no two bytes share a read; the server's answer
+    // follows its refused read, whenever that is scheduled.
     for &b in b"GET /api/tables HTTP/1.1\r\nHost: t\r\n\r\n" {
         if s.write_all(&[b]).is_err() {
             break;
         }
         sent += 1;
-        // A timed wait on the socket: the server answers once its reads run out.
-        let mut buf = [0u8; 512];
-        if let Ok(n) = s.read(&mut buf)
-            && n > 0
-        {
-            got.extend_from_slice(buf.get(..n).unwrap_or_default());
+        assert!(
+            eventually(|| sh.reads() > sent),
+            "the server took byte {sent}"
+        );
+        if sent >= lim.reads {
             break;
         }
     }
+    let mut got = Vec::new();
     let _ = s.set_read_timeout(Some(Duration::from_secs(10)));
     let mut tail = Vec::new();
     let _ = s.read_to_end(&mut tail);
@@ -252,7 +274,10 @@ fn a_trickled_request_is_closed_after_its_reads() {
 fn the_gate_refuses_past_its_cap_and_frees_its_places() {
     let lim = Limits {
         connections: 3,
-        head_timeout: Duration::from_millis(100),
+        // The silent connections must still be held when the third request
+        // is answered; their timeout is what frees them, so it is long
+        // against any scheduling stall and the test waits it out.
+        head_timeout: Duration::from_secs(2),
         ..Limits::default()
     };
     let (sh, addr) = start(lim);
