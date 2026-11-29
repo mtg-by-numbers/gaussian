@@ -144,6 +144,15 @@ set read as different things even at the same width.
 
 ![Face, 48 bytes](img/02-face.svg)
 
+The figure's 4-byte `reserve` is the home of the attachment facts the layer
+walk reads at layer 0 (exactly 4 bytes): `attach` (u8, none, Aura, Equipment, Fortification; CR 301.5,
+301.6, 303.4), `enchant` (u16, the card types an Aura's host must have one of,
+0 for any permanent; CR 702.5a) and `protection` (u8, the colours the face has
+protection from; CR 702.16a). The face the layer walk reads (a `Program`
+supplies it as `gx_view::ce::part::Face`) already carries all three
+(`crates/gx-view/src/ce/part.rs:198-221`); no program table encodes the 48-byte
+record yet, and `layouts/02-face.toml` still lists those bytes as reserve.
+
 ![AbilityRec, 24 bytes](img/02-ability.svg)
 
 An ability's `trig_kind` and `trig_qual` are its **bucket key**

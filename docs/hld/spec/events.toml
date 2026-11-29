@@ -171,6 +171,8 @@ writes = ["ATTACH"]
 payload = [{ operand = "a", width = 32, means = "obj" }]
 names = "unattach (701.3)"
 
+# The fold (crates/gx-state/src/event/emit/attach.rs) writes no TIMESTAMP (CR 613.7 gives a
+# control change none); the write-set below is the static union, kept as 03 row 16 lists it.
 [[kind]]
 ordinal = 16
 name = "ControlChange"

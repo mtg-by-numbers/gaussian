@@ -299,6 +299,12 @@ effect, type loss (the combat check), phasing and regeneration.
 
 </details>
 
+**`ControlChange` writes a subset of its write-set.** Row 16 lists the union, kept for the
+static `WRITES` table. The fold (`crates/gx-state/src/event/emit/attach.rs:269-312`) writes
+the controller, the `ctl_base` byte (inside `CONTROLLER`; `verify` maps byte 59 to it), the
+slot's summoning-sickness bit (`CONTROL_SINCE`) and, for a combatant, `COMBAT`. It writes no
+timestamp: CR 613.7 gives a control change none.
+
 `fight`, `investigate`, `amass`, regeneration and other composite actions are
 routines of several events, never one kind; regeneration is `Tap`, `ClearDamage`
 and `RemoveFromCombat` in one batch. Ending the turn (CR 725.1a) is one batch of

@@ -110,7 +110,7 @@ remains (104.2a, 104.4a).
 
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
-| Seat count | const generic `N` (2 to 8), one build per `N` used (2, 4, 8) | runtime `Vec` of seats | store stays `Copy` and fixed; 4-seat Commander is the headline (CR 903.2) |
+| Seat count | const generic `N` (up to 8), one build per `N` used: built for 4 seats (S = 640) and 8 (S = 1,280) (`crates/gx-state/src/store.rs:693-694`); no 2-seat build; `gx-server` sessions seat four | runtime `Vec` of seats | store stays `Copy` and fixed; 4-seat Commander is the headline (CR 903.2) |
 | Seat order | turn order = seat order fixed at game start; seating chosen by the table (CR 800.5, 806.3) | engine shuffles seats | seating is outside the game's rules; a random seating is a random result carried by the replay |
 | Departed seat | seat record kept with the `left` bit; it is the player's LKI (CR 800.4i) | delete the seat | 800.4i reads the last information about a departed player; seat indexes stay stable for the blob |
 | Leaving | one `Leave` procedure in `control::game`, CR 800.4a steps in order, simultaneous leavers in one mask | per-player sequential removal | phase.rs departs simultaneous leavers together ([`eliminate_players`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/elimination.rs#L199)); sequential removal lets one leaver's exile trigger see another's objects |
