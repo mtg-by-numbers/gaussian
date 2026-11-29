@@ -311,6 +311,56 @@ an op that needs a value reads `chars`, or LKI when its ObjRef is stale
 (608.2h). Last, the final ZoneMove (608.2n) and the `PopStack` event that
 `trig_index` matches (608.2p).
 
+**Sets during resolution (planned).** A routine that declares k set registers
+gets a `Resolve` frame with a set tail of 8 + k x S/8 bytes
+([04](04-control-stack.md#data)); the push zeroes it and the pop drops it.
+Set-producing ops collect what their own batch moved or created (400.7j), and
+every other incarnation bump clears the slot from every set (400.7); the design,
+its measurements and the rejected designs are in
+[02](02-ir-program-filters.md#set-registers). The frame holds a reference on the
+LKI record of each member that left the battlefield, so Before-phase reads work
+until it pops (608.2h, D17).
+
+**Divide at cast (601.2d), planned.**
+
+```mermaid
+flowchart LR
+  T["stage 2:<br/>targets chosen"] --> D{"divided<br/>spec?"}
+  D -->|no| C["stage 4<br/>check"]
+  D -->|yes| A["Choose number<br/>per target"]
+  A --> W[("choice pool:<br/>shares")]
+  W --> C
+  W -.->|resolution| S["TARGET_SHARE i"]
+```
+
+Stage 3 asks the caster for target i's share, one `Choose` of kind number per
+target, offering only 1 to (left minus targets still to come), so each target
+gets at least one and the total comes out exact (601.2d, no dead end). Shares
+are u16, two to a choice-pool word, after the mode word at the stack object's
+`choice_at`, written under the undo mark by the planned `StackWord` event.
+
+Resolution reads them with `TARGET_SHARE`; an illegal target's share is simply
+not dealt (608.2b), and new targets keep the shares by index (115.7f). Measured:
+114 pool cards carry a divided target spec, at most 5 constant targets or X.
+
+**Cast during resolution (608.2g), planned.** The `CAST` op pushes a `Cast`
+frame above the `Resolve` frame ([04](04-control-stack.md#algorithms)). That
+frame runs stages 0 to 8 as usual with its own undo mark, skips the 601.3 timing
+test, and on `CastCommitted` returns to the `Resolve` frame with no priority.
+
+| `CAST` flag | Meaning | CR |
+|---|---|---|
+| free | the alternative cost "without paying its mana cost": the cost plan's base is zero; additional costs still apply | 118.9, 118.6a, 601.2f |
+| may | the caster may decline: `Choose` offers `DONE` | 608.2g |
+| copy | cast a copy of the card, not the card | 707.12 |
+| any number | after each cast the op offers the remaining candidates again, in the caster's order | 608.2g |
+| mana value cap (operand c) | the resulting spell's mana value is checked at stage 4; above it, rollback | 702.85a, 701.57a |
+
+`CHANGE_TARGETS` runs during resolution too: it pushes `Choose` of kind targets
+over the stack object's targets pool, checks only the final set (115.7e) with
+`gx-core::target`, and writes each change by `StackWord`; a copy that may
+choose new targets is the same op after `COPY_STACK_OBJECT` (707.10c).
+
 **Rollback (CR 734, 601.2e).** At 601.2a the frame asks the journal for an
 undo mark and stores it in `mark`; every event since then sits in the
 journal's fixed mark buffer in every mode ([03](03-events-journal.md)).
@@ -370,6 +420,8 @@ ability is reversed; the seat can activate it again with priority (CR 734.2).
 | stage 7 pay (601.2h) | `POOL`, leg candidates | `POOL`, `TAPPED`, `ZONE`, `LIFE`, `COUNTERS` |
 | stage 8 cast (601.2i) | `CE` "as cast" effects | through `CastCommitted`: `CAST_TALLY` |
 | `Resolve` | targets' `ZONE`, `CHARS_*`, LKI | per op |
+| `Resolve` set tail (planned) | `INCARNATION` of swept slots | `CONTROL` (through `FrameSet`) |
+| stage 3 divide (planned) | the divided spec's total | the choice pool (through `StackWord`) |
 | linked-ability records | `LINK` | `LINK` (through `LinkSet`, `LinkClear`) |
 
 ### Incremental behaviour
@@ -431,6 +483,8 @@ of `cast_cand` after a fork is measured at G0.
 | Mana of an undefined type | 106.5 | `AddMana` with an empty type adds nothing |
 | Spell whose cost is unpayable | 118.6 | `cast_cand` verdict no unless an alternative cost applies |
 | Target became illegal between 601.2c and 601.2e | 601.2e | stage 4 rechecks; rollback |
+| A spell cast during resolution cannot complete | 608.2g, 734 | rollback to its own mark; the `CAST` op clears the card from its candidates and offers the rest |
+| A divided spec with more targets than shares can cover | 601.2d | stage 2 offers at most as many targets as the total (each needs at least 1) |
 
 ## How the reference engines do it
 
@@ -503,6 +557,9 @@ How each engine decides that a spell is affordable:
 | A source that left the battlefield deals damage using its LKI power | 608.2h |
 | Copy of a permanent whose chosen colour was set: the copy reads no choice | 607.5a |
 | Loyalty ability activated twice in a turn: second not offered | 606.3 |
+| Planned: divided damage over three targets; one becomes illegal; the other two take their shares | 601.2d, 608.2b |
+| Planned: a cascade card is cast free from the `Resolve` frame; its triggers wait until the resolution ends | 608.2g, 118.9 |
+| Planned: change the target of a divided spell; the shares stay with their index | 115.7a, 115.7f |
 
 ## Epics and stories
 

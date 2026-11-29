@@ -349,7 +349,7 @@ From the frame table in [04](hld/04-control-stack.md); sizes are there.
 | `Priority` | pass counter, live seats | yes | `control::priority` |
 | `Cast` | casting, undo mark, cost plan | via `Choose` | `control::cast` |
 | `Activate` | activating, as `Cast` | via `Choose` | `control::activate` |
-| `Resolve` | object, routine, 8 registers | via `Choose` | `control::resolve` |
+| `Resolve` | object, routine, 8 registers, a set tail of k set registers (planned) | via `Choose` | `control::resolve` |
 | `Choose` | one player choice | yes | `control::choose` |
 | `TriggerOrder` | putting pending triggers on the stack | yes | `control::trigger` |
 | `Sba` | one round of SBA actions | via `Choose` | `control::sba` |

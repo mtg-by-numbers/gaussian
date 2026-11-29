@@ -1,6 +1,6 @@
 [map]
 name = "04-stack-map"
-title = "control stack bytes at four moments, four seats"
+title = "control stack bytes at five moments, four seats"
 target = 3072
 target_label = "cap"
 tick = 1024
@@ -46,5 +46,17 @@ regions = [
   { name = "Step", bytes = 16, kind = "procedure" },
   { name = "Sba", bytes = 1496, kind = "procedure" },
   { name = "Replace, 80 events", bytes = 1336, kind = "procedure" },
+  { name = "Choose", bytes = 24, kind = "procedure" },
+]
+
+[[map.bars]]
+label = "cascade, two sets"
+regions = [
+  { name = "Game", bytes = 80, kind = "procedure" },
+  { name = "Turn", bytes = 16, kind = "procedure" },
+  { name = "Step", bytes = 16, kind = "procedure" },
+  { name = "Priority", bytes = 16, kind = "procedure" },
+  { name = "Resolve, 2 sets", bytes = 216, kind = "procedure" },
+  { name = "Cast", bytes = 64, kind = "procedure" },
   { name = "Choose", bytes = 24, kind = "procedure" },
 ]
