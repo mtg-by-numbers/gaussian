@@ -360,6 +360,7 @@ impl Event {
     }
 
     /// The kind, if the `kind` byte names a defined one.
+    #[inline]
     pub const fn event_kind(&self) -> Option<EventKind> {
         EventKind::from_u8(self.kind)
     }
