@@ -131,7 +131,7 @@ another game on the same `Scratch` misses the tag and falls back to `nth`.
 |---|---|---|---|
 | Where suspended procedures live | frames in the store | the host language's call stack (Forge, XMage), engine fields outside the saved state (gorge) | An L1 blob at any decision resumes; fork is a `memcpy`; phase.rs shows a stored `WaitingFor` works in Rust ([`WaitingFor`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/game_state.rs#L17201)). |
 | Frame shape | a byte stack of variable-size frames, each with an 8-byte header (kind, size, pc), payload inline ([D7](00-decisions.md)) | one fixed record per frame; a Rust enum per kind; payloads in side pools | A `Sba` frame (1,496 B at four seats) and a `Priority` frame (16 B) share one buffer with no slack and no side record; `Copy` and pointer-free still hold. |
-| Writes to frames | `emit` of `FramePush`, `FramePop`, `FrameSet`, `SetDecision` ([03](03-events-journal.md), [D5](00-decisions.md)), recorded by the `Full` journal only ([D17](00-decisions.md)) | journal frame events in every mode | Rollback never needs them: an undo mark records the control-stack pointer, no frame below the marking frame is written while it is open, and rollback truncates the stack to that pointer ([D6](00-decisions.md)). |
+| Writes to frames | `emit` of `FramePush`, `FramePop`, `FrameSet`, `SetDecision` ([03](03-events-journal.md), [D5](00-decisions.md)), recorded by the `Full` journal only ([D17](00-decisions.md)) | journal frame events in every mode | Rollback never needs them: an undo mark records the control header (`top`, `used`, `depth`, flags) and the decision record, no frame below the marking frame is written while it is open, and rollback restores all of them, so no control-stack bytes leak ([D6](00-decisions.md), [03](03-events-journal.md)). |
 | Action encoding | an index into a canonical enumeration | a structured action the seat builds | The seat stays rules-ignorant; illegal actions cannot be expressed; search branches are dense integers. |
 | Legal list | enumerated once at the decision into `Scratch` ([D2](00-decisions.md)); `apply` indexes it | re-enumerate in `apply` (`legal::nth` every time) | Saves the second enumeration on the hot path; the tag makes a stale list a miss, never a wrong action. |
 | All pass in succession | one pass counter in the `Priority` frame (CR 117.4), reset by any action, a mana ability activated with priority included ([D17](00-decisions.md)) | a per-player "passed" set (XMage [`allPassed`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L1973)) | One byte; a seat that leaves lowers the live count. |
@@ -171,8 +171,8 @@ links each frame to the one underneath, so a pop is `top = frame.below`.
 | `TriggerOrder` | seat, count, cursor, 64 pending row indexes (128 at eight seats) | 80 | 144 | yes | [08](08-triggers.md) |
 | `Sba` | batch id, step, count; one slot bitset of pending actions per object SBA check (23, scales), 6 seat masks ([D21](00-decisions.md)) | 1,496 | 2,968 | no (pushes `Choose`) | [09](09-sba.md) |
 | `Replace` | applied and candidate sets over `repl_index` entries (scales), decider, cursors, then the staged event batch inline, 16 B per event (k events) | 56 + 16k | 88 + 16k | no (pushes `Choose`); pushed only when a replacement choice is needed | [07](07-replacement.md) |
-| `DeclareAttackers` | seat, candidate cursor, requirement bound, batch id | 24 | 24 | yes | [10](10-combat.md) |
-| `DeclareBlockers` | as `DeclareAttackers`, per defending seat | 24 | 24 | yes | [10](10-combat.md) |
+| `DeclareAttackers` | seat, candidate cursor, requirement bound, batch id, 4-byte undo mark handle (opened at 508.1a, [10](10-combat.md)) | 32 | 32 | yes | [10](10-combat.md) |
+| `DeclareBlockers` | as `DeclareAttackers`, per defending seat; mark opened at 509.1a | 32 | 32 | yes | [10](10-combat.md) |
 | `CombatDamage` | step (first strike or regular), batch id, assignment cursor, damage left | 24 | 24 | no (pushes `Choose`) | [10](10-combat.md) |
 
 The 04-owned payloads:
@@ -446,7 +446,6 @@ gorge keeps the pending decision, pending triggers and resume hooks in
 
 1. Is `4 x S` bytes of frames enough? Measure the high-water mark in the cross-engine corpus at G0, with the largest staged batch at a replacement choice beside the `Sba` frame (22 events fit at four seats).
 2. A card that reads a this-turn tally can change behaviour inside a loop the fingerprint masks; find one in the corpus or prove none exists before G0.
-3. CR 724.1a clears the pending area with `TriggerPut{cause drop}` ([03](03-events-journal.md)); confirm no pending row survives `EndTurn` in the 724 scenarios.
 
 ## Glossary additions
 

@@ -1,0 +1,9 @@
+[record]
+name = "03-full-mark"
+title = "Full journal mark: 16 bytes in gx-log, pushed and popped with each store undo mark"
+size = 16
+fields = [
+  { name = "ring_tail", short = "tail", bytes = 4, type = "u32", kind = "link", note = "the log ring's tail when the mark opened; rollback truncates the ring to it" },
+  { name = "reserve", bytes = 4, kind = "reserve" },
+  { name = "chain_hash", short = "hash", bytes = 8, type = "u64", kind = "control", note = "the rolling chain hash when the mark opened; rollback restores it" },
+]

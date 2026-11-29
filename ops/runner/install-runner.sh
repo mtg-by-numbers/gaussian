@@ -34,7 +34,7 @@ if [ ! -x ./config.sh ]; then
 fi
 
 ./config.sh --unattended --replace --url "$ORG_URL" --token "$TOKEN" \
-  --name "$NAME" --labels "$LABELS" --work _work
+  --name "$NAME" --labels "$LABELS" --work _work --runnergroup "${GAUSSIAN_RUNNER_GROUP:-gaussian}"
 
 touch "$HOME/.config/gaussian/runner.env"
 cat > "$HOME/.config/systemd/user/$UNIT" <<EOF

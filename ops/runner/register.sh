@@ -4,7 +4,10 @@
 #   register.sh ORG local NAME [user@host NAME ...]
 #
 # "local" installs on this box. Box addresses come from the caller (for example
-# the fleet's local config), never from this repo. Needs `gh` with admin:org.
+# an ~/.ssh/config Host entry), never from this repo. Needs `gh` with admin:org.
+# Runners join the org runner group "gaussian", which serves only this repo; the
+# repo requires approval before any outside contributor's workflow runs. Name
+# runners neutrally (gaussian-runner-N): public workflow logs show the name.
 set -euo pipefail
 ORG=${1:?org}; shift
 LABELS=${GAUSSIAN_RUNNER_LABELS:-gaussian,bazel}
@@ -14,7 +17,7 @@ while [ $# -ge 2 ]; do
   target=$1 name=$2; shift 2
   token=$(gh api -X POST "orgs/$ORG/actions/runners/registration-token" --jq .token)
   if [ "$target" = local ]; then
-    printf '%s' "$token" | bash "$HERE/install-runner.sh" "https://github.com/$ORG" "$name" "$LABELS"
+    printf '%s' "$token" | GAUSSIAN_RUNNER_GROUP=gaussian bash "$HERE/install-runner.sh" "https://github.com/$ORG" "$name" "$LABELS"
   else
     ssh -o BatchMode=yes "$target" 'cat > /tmp/gaussian-install-runner.sh' < "$HERE/install-runner.sh"
     printf '%s' "$token" | ssh -o BatchMode=yes "$target" \

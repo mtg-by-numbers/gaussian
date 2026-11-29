@@ -8,7 +8,7 @@ fields = [
   { name = "name", bytes = 4, type = "u32 name id", kind = "chars" },
   { name = "power", short = "pow", bytes = 2, type = "i16", kind = "chars" },
   { name = "toughness", short = "tgh", bytes = 2, type = "i16", kind = "chars" },
-  { name = "gen", bytes = 2, type = "u16 view gen", kind = "dirty", note = "this entry's view generation, bumped when any field changes (D12)" },
+  { name = "gen", bytes = 2, type = "u16 view gen", kind = "dirty", note = "per-slot counter, bumped when any field changes; wrap bumps the chars epoch (D11, D12)" },
   { name = "changed", bytes = 2, type = "u16 field mask", kind = "dirty", note = "chars fields changed at that generation: copy, name, text, types, subtypes, colours, abilities, pt, controller" },
   { name = "subtypes", bytes = 8, type = "u16 x 4", kind = "chars", note = "first four subtype ids; more go to the spill pool" },
   { name = "spill", bytes = 2, type = "u16 spill id", kind = "link", note = "head of this slot's spill chain, or none" },
