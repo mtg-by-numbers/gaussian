@@ -35,7 +35,7 @@ use gx_state::zone::{self, status};
 pub const ID: ViewId = ViewId::Chars;
 
 /// Store facets `chars` reads per slot: 06's `CHAR_INPUTS` and the status
-/// facets its signature copies.
+/// facets its signature copies (`CONTROL_SINCE` owns `status::SICK`, F2).
 pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::INCARNATION
     | facet::CHARS_BASE
@@ -49,7 +49,13 @@ pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::TAPPED
     | facet::PHASING
     | facet::FACE_DOWN
-    | facet::COMBAT;
+    | facet::COMBAT
+    | facet::CONTROL_SINCE
+    | facet::STACK;
+
+/// Slot-set words the walk holds on its stack for one entry's members
+/// (S at most 1,024; a larger S is a [`DeriveError::Mismatch`]).
+const MAX_WORDS: usize = 32;
 
 /// `ChEntry.flags` bits (06-ch-entry.toml).
 pub mod ch_flag {
@@ -99,8 +105,26 @@ fn sig_of(e: &ChEntry) -> u128 {
     u128::from_le_bytes(e.signature)
 }
 
-/// Signature status bits from the store's slot status (02-signature `status`).
-fn status_bits(st: u16, zone_b: u8, token: bool) -> u64 {
+/// The signature colour byte from colours `c`: the WUBRG bits 0 to 4 as
+/// given, bit 5 (colourless) iff none, bit 6 (multicoloured) iff two or more
+/// (02-signature `colours`, CR 105.2).
+pub const fn colour_byte(c: u64) -> u64 {
+    let wubrg = c & 0x1f;
+    let mut b = wubrg;
+    if wubrg == 0 {
+        b |= 1 << 5;
+    }
+    if wubrg.count_ones() >= 2 {
+        b |= 1 << 6;
+    }
+    b
+}
+
+/// Signature status bits from the store's slot (02-signature `status`): an
+/// ability on the stack is an ability, not a spell or card (CR 113.1, 112.1);
+/// a copy of a spell is no card (CR 707.10a, 108.2b).
+fn status_bits(slot: &gx_state::store::d01_store_identity_zones::Slot, zone_b: u8) -> u64 {
+    let st = slot.status;
     let mut b = (st & 0x3f) as u64; // tapped, flipped, face-down, phased out, token, copy
     let map = [
         (status::TRANSFORMED, 6),
@@ -113,10 +137,15 @@ fn status_bits(st: u16, zone_b: u8, token: bool) -> u64 {
             b |= 1 << at;
         }
     }
-    if zone_b == zone_bit::STACK {
+    let ability = zone_b == zone_bit::STACK && slot.stack_source != 0;
+    let token = st & status::TOKEN != 0;
+    let copy = st & status::COPY != 0;
+    if ability {
+        b |= 1 << 12;
+    } else if zone_b == zone_bit::STACK {
         b |= 1 << 11;
     }
-    if !token {
+    if !token && !copy && !ability {
         b |= 1 << 13;
     }
     if zone_b == zone_bit::BATTLEFIELD {
@@ -272,7 +301,7 @@ fn base(f: &Facts<'_>, prog: &dyn Program, si: usize) -> ChEntry {
     let mut s = 0u128;
     set_field(&mut s, sig::TYPES, 16, face.types as u64);
     set_field(&mut s, sig::SUPER, 8, face.supertypes as u64);
-    set_field(&mut s, sig::COLOURS, 8, face.colours as u64);
+    set_field(&mut s, sig::COLOURS, 8, colour_byte(face.colours as u64));
     set_field(
         &mut s,
         sig::CTL,
@@ -286,8 +315,7 @@ fn base(f: &Facts<'_>, prog: &dyn Program, si: usize) -> ChEntry {
         seat_bit(slot.owner() as usize) as u64,
     );
     set_field(&mut s, sig::ZONE, 8, zb as u64);
-    let token = slot.status & status::TOKEN != 0;
-    set_field(&mut s, sig::STATUS, 16, status_bits(slot.status, zb, token));
+    set_field(&mut s, sig::STATUS, 16, status_bits(slot, zb));
     set_field(&mut s, sig::KEYWORDS, 48, face.keywords);
     e.signature = s.to_le_bytes();
     e.name = face.name;
@@ -332,8 +360,11 @@ impl Walk<'_, '_> {
             .map(|i| i + 1)
     }
 
-    /// Whether `o` passes `e`'s scope now (611.2c locked, 611.3a filter).
-    fn scoped(&self, e: &CeEntry, p: &Part, o: usize) -> bool {
+    /// Whether `o` passes `e`'s scope in the walk as it stands (611.2c
+    /// locked, 611.3a filter); `you` is the effect's controller, taken before
+    /// the entry applies (F3). A phased-out permanent is not on the
+    /// battlefield for a battlefield effect (702.26b).
+    fn scoped(&self, e: &CeEntry, p: &Part, you: u8, o: usize) -> bool {
         if let Some(set) = ce_scope::set(e.scope) {
             let w = self.words;
             return derive::has(self.f.locked.get(set * w..(set + 1) * w).unwrap_or(&[]), o);
@@ -350,13 +381,20 @@ impl Walk<'_, '_> {
             return false;
         };
         let s = sig_of(w);
-        if field(s, sig::ZONE, 8) as u8 != zone_bit::BATTLEFIELD || (fl.other && o == src) {
+        let phased = self
+            .f
+            .slots
+            .get(o)
+            .is_some_and(|x| x.status & status::PHASED_OUT != 0);
+        if field(s, sig::ZONE, 8) as u8 != zone_bit::BATTLEFIELD
+            || phased
+            || (fl.other && self.f.resolve(e.src) == Some(o))
+        {
             return false;
         }
         if fl.types_any != 0 && field(s, sig::TYPES, 16) as u16 & fl.types_any == 0 {
             return false;
         }
-        let you = effect_controller(self.f, self.walk, e);
         match fl.ctl {
             Rel::Any => true,
             Rel::You => w.controller() == you,
@@ -376,52 +414,63 @@ impl Walk<'_, '_> {
             .is_some_and(|w| w.flags & ch_flag::LOST_ALL == 0)
     }
 
-    fn apply_entry(&mut self, e: &CeEntry) {
+    /// `e`'s members in R, decided for every slot before any slot changes
+    /// (613.6, F3): its fixed set once started, else its scope now.
+    fn members(&self, e: &CeEntry, p: &Part, fixed: Option<usize>, out: &mut [u32]) {
+        let w = self.words;
+        let you = effect_controller(self.f, self.walk, e);
+        let set = fixed.and_then(|k| self.sets.get(k * w..(k + 1) * w));
+        for o in (0..self.walk.len()).filter(|&o| self.in_r(o)) {
+            let member = match set {
+                Some(set) => derive::has(set, o),
+                None => self.scoped(e, p, you, o),
+            };
+            derive::put(out, o, member);
+        }
+    }
+
+    /// Applies `e` to its members in R. More than 63 started multi-part
+    /// effects is a capacity stall (06 "Cost and allocation", F7).
+    fn apply_entry(&mut self, e: &CeEntry) -> Result<(), DeriveError> {
         let Some(p) = self.prog.part(e.routine, e.part) else {
-            return;
+            return Ok(());
         };
         if !self.live(e) {
-            return;
+            return Ok(());
         }
         let started = derive::has(self.started, e.effect as usize);
-        let fixed = if started {
-            self.fixed_set(e.effect)
-        } else {
-            None
-        };
-        let record_new = !started && e.flags & flag::MULTI != 0 && self.nfixed < self.fixed.len();
-        let new_set = if record_new { self.nfixed + 1 } else { 0 };
+        let fixed = started.then(|| self.fixed_set(e.effect)).flatten();
+        let record_new = !started && e.flags & flag::MULTI != 0;
+        if record_new && self.nfixed >= self.fixed.len() {
+            return Err(DeriveError::Capacity(ID));
+        }
+        let w = self.words;
+        let mut buf = [0u32; MAX_WORDS];
+        let mem = buf.get_mut(..w).ok_or(DeriveError::Mismatch)?;
+        self.members(e, &p, fixed, mem);
+        if record_new {
+            let k = self.nfixed + 1;
+            let dst = self
+                .sets
+                .get_mut(k * w..(k + 1) * w)
+                .ok_or(DeriveError::Mismatch)?;
+            dst.copy_from_slice(mem);
+            if let Some(slot) = self.fixed.get_mut(self.nfixed) {
+                *slot = e.effect;
+            }
+            self.nfixed += 1;
+        }
         let ctl = effect_controller(self.f, self.walk, e);
         let regs = (e.record != ce::NO_RECORD)
             .then(|| self.f.ce.get(e.record as usize).map(|r| r.regs))
             .flatten();
-        let w = self.words;
-        for o in 0..self.walk.len() {
-            if !self.in_r(o) {
-                continue;
-            }
-            let member = match fixed {
-                Some(k) => derive::has(self.sets.get(k * w..(k + 1) * w).unwrap_or(&[]), o),
-                None => self.scoped(e, &p, o),
-            };
-            if record_new {
-                derive::put(
-                    self.sets
-                        .get_mut(new_set * w..(new_set + 1) * w)
-                        .unwrap_or(&mut []),
-                    o,
-                    member,
-                );
-            }
-            if member && let Some(x) = self.walk.get_mut(o) {
+        for (o, x) in self.walk.iter_mut().enumerate() {
+            if derive::has(mem, o) {
                 apply(&p, x, ctl, regs);
             }
         }
-        if record_new && let Some(slot) = self.fixed.get_mut(self.nfixed) {
-            *slot = e.effect;
-            self.nfixed += 1;
-        }
         derive::put(self.started, e.effect as usize, true);
+        Ok(())
     }
 }
 
@@ -447,8 +496,8 @@ fn apply(p: &Part, x: &mut ChEntry, ctl: u8, regs: Option<[i16; 3]>) {
         Op::AddTypes => set_field(&mut s, sig::TYPES, 16, types | p.arg),
         Op::SetTypes => set_field(&mut s, sig::TYPES, 16, p.arg),
         Op::RemoveTypes => set_field(&mut s, sig::TYPES, 16, types & !p.arg),
-        Op::AddColors => set_field(&mut s, sig::COLOURS, 8, col | p.arg),
-        Op::SetColors => set_field(&mut s, sig::COLOURS, 8, p.arg),
+        Op::AddColors => set_field(&mut s, sig::COLOURS, 8, colour_byte(col | p.arg)),
+        Op::SetColors => set_field(&mut s, sig::COLOURS, 8, colour_byte(p.arg)),
         Op::AddKeywords => set_field(&mut s, sig::KEYWORDS, 48, kw | p.arg),
         Op::RemoveKeywords => set_field(&mut s, sig::KEYWORDS, 48, kw & !p.arg),
         Op::RemoveAll => {
@@ -506,7 +555,12 @@ fn diff(a: &ChEntry, b: &ChEntry) -> u16 {
 /// Writes `work` as slot `si`'s entry when it differs; bumps `gen` and the
 /// epoch on a wrap (06 "Data", D11). Returns whether it changed.
 fn commit(r: &mut Refresh<'_, '_, '_>, si: usize, work: &ChEntry) -> bool {
-    let old = entry_at(r.parts.chars, si);
+    // A full refresh rebuilds from zero: no prior bytes carry over (F13, D11).
+    let old = if r.full {
+        ChEntry::ZERO
+    } else {
+        entry_at(r.parts.chars, si)
+    };
     let mut new = *work;
     new.r#gen = old.r#gen;
     new.changed = old.changed;
@@ -589,7 +643,7 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         }
     }
     r.work.started.fill(0);
-    walk_layers(r, n_entries, words);
+    walk_layers(r, n_entries, words)?;
     for si in 0..s {
         if derive::has(r.work.sets.get(..words).unwrap_or(&[]), si) {
             let w = r.work.walk.get(si).copied().unwrap_or(ChEntry::ZERO);
@@ -600,7 +654,11 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     Ok(count)
 }
 
-fn walk_layers(r: &mut Refresh<'_, '_, '_>, n_entries: usize, words: usize) {
+fn walk_layers(
+    r: &mut Refresh<'_, '_, '_>,
+    n_entries: usize,
+    words: usize,
+) -> Result<(), DeriveError> {
     let mut w = Walk {
         f: r.facts,
         prog: r.prog,
@@ -616,8 +674,9 @@ fn walk_layers(r: &mut Refresh<'_, '_, '_>, n_entries: usize, words: usize) {
             let e =
                 ce::entry_from_bytes(r.parts.ce_entries.get(CeEntry::SIZE * i..).unwrap_or(&[]));
             if e.layer == l {
-                w.apply_entry(&e);
+                w.apply_entry(&e)?;
             }
         }
     }
+    Ok(())
 }

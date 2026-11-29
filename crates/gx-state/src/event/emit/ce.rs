@@ -51,9 +51,13 @@ pub mod flag {
     pub const RULES: u8 = 2;
     /// A player effect (613.10).
     pub const PLAYER: u8 = 4;
-    /// `CeAdd` keeps the staged `ts` instead of stamping (a keep re-emit).
-    pub const KEEP_TS: u8 = 8;
+    /// A copy effect (layer 1a, 707.2; 06-ce-record.toml `flags` bit 3).
+    pub const COPY: u8 = 8;
 }
+
+/// `CeAdd` row flag (events.toml `CeAdd` payload `flags`): keep the staged
+/// `ts` instead of stamping (a keep re-emit).
+pub const ADD_KEEP_TS: u8 = 1;
 
 /// `CeRecord.dur_kind` (CR 611.2a, 611.2b; 06 "Durations").
 pub mod dur {
@@ -238,7 +242,7 @@ impl<B: MarkOps> Regions<'_, B> {
         // Journal, then write (a failed emit changes nothing).
         self.save_ce(k, ev.batch)?;
         self.save_ce_word(CE_FREE_TARGET, k / 32, ev.batch)?;
-        let keep = rec.flags() & flag::KEEP_TS != 0;
+        let keep = ev.flags() & ADD_KEEP_TS != 0;
         if !keep {
             self.save_header(header_at::NEXT_TS, 4, ev.batch)?;
         }
@@ -260,7 +264,6 @@ impl<B: MarkOps> Regions<'_, B> {
             rec.ts = *self.next_ts;
             *self.next_ts = self.next_ts.wrapping_add(1);
         }
-        rec.set_flags(rec.flags() & !flag::KEEP_TS);
         let src = rec.src;
         if let Some(row) = self.ce.get_mut(k) {
             *row = rec;
@@ -312,11 +315,14 @@ pub(super) fn restore<B: MarkOps>(
         } else {
             &mut *r.locked_free
         };
+        if !off.is_multiple_of(4) {
+            return false;
+        }
         let (Some(w), Ok(v)) = (words.get_mut(off / 4), <[u8; 4]>::try_from(p)) else {
             return false;
         };
         *w = u32::from_le_bytes(v);
-        return off.is_multiple_of(4);
+        return true;
     }
     let k = target as usize;
     let Some(row) = r.ce.get(k) else {

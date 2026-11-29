@@ -419,8 +419,8 @@ names = "506.4 explicit removals: an effect, type loss (the combat check), phasi
 ordinal = 48
 name = "CeAdd"
 group = "effect"
-writes = ["CE"]
-payload = [{ operand = "c", width = 24, means = "ce record" }]
+writes = ["CE", "TIMESTAMP"]
+payload = [{ operand = "c", width = 24, means = "ce record" }, { operand = "a", width = 32, means = "payload offset of the staged record" }, { operand = "flags", width = 4, means = "keep the staged stamp 1" }]
 names = "611.2"
 
 [[kind]]

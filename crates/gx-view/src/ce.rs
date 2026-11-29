@@ -27,15 +27,25 @@ use gx_state::event::emit::{ce_flag, ce_scope, dur};
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::{CeEntry, CeRecord};
+use gx_state::zone::status;
 use part::{layer, zone_bit};
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::Ce;
 
 /// Store facets `ce` reads per slot (06 "Read-sets and write-sets": `ZONE`,
-/// `CE`, and the source's card, controller and stamp).
-pub const SLOT_INPUTS: FacetSet =
-    facet::ZONE | facet::CE | facet::CHARS_BASE | facet::CONTROLLER | facet::TIMESTAMP;
+/// `CE`, and the source's card, controller and stamp), and `PHASING`: a
+/// phased-out source's statics do not function (CR 702.26b).
+pub const SLOT_INPUTS: FacetSet = facet::ZONE
+    | facet::CE
+    | facet::CHARS_BASE
+    | facet::CONTROLLER
+    | facet::TIMESTAMP
+    | facet::PHASING;
+
+/// Layer parts one `CeRecord` expands to at most (06 "Data": one record, one
+/// or more entries).
+pub const RECORD_PARTS: u8 = 8;
 
 /// `CeEntry.record` of a static's entry: no store record.
 pub const NO_RECORD: u16 = 0xFFFF;
@@ -270,8 +280,26 @@ impl Builder<'_> {
     }
 }
 
-fn record_entry(k: usize, rec: &CeRecord, prog: &dyn Program) -> Option<CeEntry> {
-    let p = prog.part(rec.routine, rec.part)?;
+/// Layer parts of `rec`: its routine's parts from `rec.part` on, up to the
+/// first that is not a layer part (06: `CeRecord` 1 to 1..* `CeEntry`).
+fn record_parts(rec: &CeRecord, prog: &dyn Program) -> u8 {
+    let mut n = 0;
+    while n < RECORD_PARTS && prog.part(rec.routine, rec.part.wrapping_add(n)).is_some() {
+        n += 1;
+    }
+    n
+}
+
+fn record_entry(
+    k: usize,
+    effect: usize,
+    rec: &CeRecord,
+    i: u8,
+    multi: bool,
+    prog: &dyn Program,
+) -> Option<CeEntry> {
+    let part = rec.part.wrapping_add(i);
+    let p = prog.part(rec.routine, part)?;
     let mut flags = 0;
     if p.cda {
         flags |= flag::CDA;
@@ -279,12 +307,15 @@ fn record_entry(k: usize, rec: &CeRecord, prog: &dyn Program) -> Option<CeEntry>
     if rec.flags() & ce_flag::LOCKED != 0 {
         flags |= flag::LOCKED;
     }
+    if multi {
+        flags |= flag::MULTI;
+    }
     Some(CeEntry {
         src: rec.src,
         ts: rec.ts,
         scope: rec.scope,
         routine: rec.routine,
-        part: rec.part,
+        part,
         layer: p.layer,
         record: k as u16,
         filter: 0,
@@ -294,33 +325,46 @@ fn record_entry(k: usize, rec: &CeRecord, prog: &dyn Program) -> Option<CeEntry>
         zones: zone_bit::ALL,
         text_map: 0,
         cluster: 0,
-        effect: k as u16,
+        effect: effect as u16,
         reserve: 0,
     })
 }
 
-fn add_records(f: &Facts<'_>, prog: &dyn Program, b: &mut Builder<'_>) -> Result<(), DeriveError> {
+/// Pushes every live record's parts; effect ids are dense from 0 (F15).
+/// Returns the next free effect id.
+fn add_records(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    b: &mut Builder<'_>,
+) -> Result<usize, DeriveError> {
+    let mut effect = 0;
     for (k, rec) in f.ce.iter().enumerate() {
         if derive::has(f.ce_free, k) {
             continue;
         }
-        if let Some(e) = record_entry(k, rec, prog) {
-            b.push(e)?;
+        let parts = record_parts(rec, prog);
+        for i in 0..parts {
+            if let Some(e) = record_entry(k, effect, rec, i, parts > 1, prog) {
+                b.push(e)?;
+            }
         }
+        effect += 1;
     }
-    Ok(())
+    Ok(effect)
 }
 
 fn add_statics(
     f: &Facts<'_>,
     prog: &dyn Program,
     b: &mut Builder<'_>,
+    first: usize,
     effects: usize,
 ) -> Result<(), DeriveError> {
-    let mut effect = f.ce.len();
+    let mut effect = first;
     for (si, slot) in f.slots.iter().enumerate() {
         let here = zone_bit_of(slot.zone, f.n);
-        if slot.zone == gx_state::zone::NONE || here == 0 {
+        // A phased-out permanent's statics do not function (702.26b).
+        if slot.zone == gx_state::zone::NONE || here == 0 || slot.status & status::PHASED_OUT != 0 {
             continue;
         }
         let src = ObjRef {
@@ -372,11 +416,30 @@ fn add_statics(
     Ok(())
 }
 
-fn checksum(b: &[u8]) -> u32 {
+const FNV: u32 = 0x811c_9dc5;
+
+fn checksum(h: u32, b: &[u8]) -> u32 {
     // FNV-1a: only "same or different" matters.
-    b.iter().fold(0x811c_9dc5u32, |h, &x| {
-        (h ^ x as u32).wrapping_mul(0x0100_0193)
-    })
+    b.iter()
+        .fold(h, |h, &x| (h ^ x as u32).wrapping_mul(0x0100_0193))
+}
+
+/// Folds every live record's bytes (regs, controller, flags) and its locked
+/// set's words into `h`: everything `chars` reads from a record (F12).
+fn record_sum(f: &Facts<'_>, mut h: u32) -> u32 {
+    let words = f.locked.len() / ce_scope::SETS as usize;
+    for (k, rec) in f.ce.iter().enumerate() {
+        if derive::has(f.ce_free, k) {
+            continue;
+        }
+        h = checksum(h, &gx_state::event::emit::record_to_bytes(rec));
+        if let Some(set) = ce_scope::set(rec.scope) {
+            for w in f.locked.get(set * words..(set + 1) * words).unwrap_or(&[]) {
+                h = checksum(h, &w.to_le_bytes());
+            }
+        }
+    }
+    h
 }
 
 /// Rebuilds the entries from the store and program (06 "`ce` refresh").
@@ -389,20 +452,30 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         out: r.parts.ce_entries,
         n: 0,
     };
-    add_records(r.facts, r.prog, &mut b)?;
-    add_statics(r.facts, r.prog, &mut b, effects)?;
+    let first = add_records(r.facts, r.prog, &mut b)?;
+    add_statics(r.facts, r.prog, &mut b, first, effects)?;
     b.sort();
     let n = b.n;
-    let sum = checksum(b.out.get(..CeEntry::SIZE * n).unwrap_or(&[]));
-    if let Some(rest) = b
-        .out
-        .get_mut(CeEntry::SIZE * n..CeEntry::SIZE * old_n.max(n))
-    {
+    let sum = record_sum(
+        r.facts,
+        checksum(FNV, b.out.get(..CeEntry::SIZE * n).unwrap_or(&[])),
+    );
+    // A full refresh rebuilds from zero: the whole tail is cleared (F13).
+    let end = if r.full {
+        b.out.len()
+    } else {
+        (CeEntry::SIZE * old_n.max(n)).min(b.out.len())
+    };
+    if let Some(rest) = b.out.get_mut(CeEntry::SIZE * n..end) {
         rest.fill(0);
     }
     let o = &mut *r.parts.ce_orders;
-    let mut flags = u16_at(o, head::FLAGS);
-    if r.full || n != old_n || sum != old_sum {
+    let mut flags = if r.full {
+        head::CHANGED
+    } else {
+        u16_at(o, head::FLAGS)
+    };
+    if n != old_n || sum != old_sum {
         flags |= head::CHANGED;
     }
     set_u16(o, head::COUNT, n as u16);
@@ -428,43 +501,62 @@ pub enum Point {
     Check,
 }
 
-fn ends_at(f: &Facts<'_>, rec: &CeRecord, at: Point) -> bool {
+/// What [`watch`] found.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Watch {
+    /// Indices written into `out`.
+    pub written: usize,
+    /// Records whose duration ends now. When it exceeds `written`, the
+    /// caller ends the written ones and calls again for the rest (F11).
+    pub total: usize,
+}
+
+fn ends_at(f: &Facts<'_>, v: &View<'_>, rec: &CeRecord, at: Point) -> bool {
+    let on_bf = |r: u32| {
+        f.resolve(r).filter(|&s| {
+            f.slots
+                .get(s)
+                .is_some_and(|x| x.zone == gx_state::zone::battlefield(f.n))
+        })
+    };
     match (rec.dur_kind, at) {
         (dur::END_OF_TURN, Point::Cleanup) => true,
         (dur::UNTIL_STEP, Point::StepBegins(code)) => rec.until == code,
         (dur::UNTIL_YOUR_NEXT_TURN, Point::TurnBegins(s)) => rec.controller() == s,
-        (dur::WHILE_ON_BATTLEFIELD, _) => !f
-            .resolve(rec.until)
-            .and_then(|s| f.slots.get(s))
-            .is_some_and(|s| s.zone == gx_state::zone::battlefield(f.n)),
-        (dur::WHILE_CONTROLLED, _) => !f
-            .resolve(rec.until)
-            .and_then(|s| f.slots.get(s))
-            .is_some_and(|s| {
-                s.zone == gx_state::zone::battlefield(f.n) && s.controller() == rec.controller()
-            }),
+        (dur::WHILE_ON_BATTLEFIELD, _) => on_bf(rec.until).is_none(),
+        // The controller is layer 2's, from `chars` (D12, 611.2b).
+        (dur::WHILE_CONTROLLED, _) => !on_bf(rec.until)
+            .and_then(|s| crate::chars::get(v, s))
+            .is_some_and(|e| e.controller() == rec.controller()),
         _ => false,
     }
 }
 
 /// The duration watch (06 "Durations"; D4 puts the call in `act`'s observe
 /// step and in the turn and step frames): writes into `out` the indices of
-/// the records whose duration ends at `at`, in record order, and returns
-/// how many. The caller emits one `CeEnd` for each, as one event batch.
-/// Every duration of CR 611.2 ends here; [`dur::INDEFINITE`] never does.
-pub fn watch<G: Source + ?Sized>(g: &G, at: Point, out: &mut [u16]) -> usize {
+/// the records whose duration ends at `at`, in record order, and says how
+/// many end (F11: never silent when `out` is short). `v` is a current
+/// `derived` (pull `chars` first): "for as long as you control" reads the
+/// layer-2 controller (D12). The caller emits one `CeEnd` for each, as one
+/// event batch. Every duration of CR 611.2 ends here; [`dur::INDEFINITE`]
+/// never does.
+pub fn watch<G: Source + ?Sized>(g: &G, v: &View<'_>, at: Point, out: &mut [u16]) -> Watch {
     let f = g.facts();
-    let mut n = 0;
+    let mut w = Watch {
+        written: 0,
+        total: 0,
+    };
     for (k, rec) in f.ce.iter().enumerate() {
-        if derive::has(f.ce_free, k) || !ends_at(&f, rec, at) {
+        if derive::has(f.ce_free, k) || !ends_at(&f, v, rec, at) {
             continue;
         }
-        if let Some(o) = out.get_mut(n) {
+        if let Some(o) = out.get_mut(w.total) {
             *o = k as u16;
-            n += 1;
+            w.written += 1;
         }
+        w.total += 1;
     }
-    n
+    w
 }
 
 /// Whether any entry needs a layer the walk does not build (1a, 1b, 3,

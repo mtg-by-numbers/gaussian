@@ -553,6 +553,27 @@ fn locked_set_scope() {
     assert_eq!(chars::power(&v, bf[1] as usize), Some(before[1]));
     assert_eq!(chars::power(&v, bf[2] as usize), Some(before[2] + 2));
     assert_eq!(g.locked_free[0] & (1 << 3), 0);
+    // bf[0] leaves and a new creature takes its slot: not a member (400.7).
+    let gone = g.obj(bf[0]).unwrap().to_u32();
+    let ev = Event::zone_move(0, gone, pack_dest(zone::exile(N), Pos::Top), Cause::Destroy);
+    assert!(em::<NoJournal>(&mut g, &mut d, ev, &[]));
+    let back = g.obj(bf[0]).unwrap().to_u32();
+    assert_ne!(back, gone);
+    let ev = Event::zone_move(
+        0,
+        back,
+        pack_dest(zone::battlefield(N), Pos::Bottom),
+        Cause::Destroy,
+    );
+    assert!(em::<NoJournal>(&mut g, &mut d, ev, &[]));
+    chars::pull(&*g, &mut *d, &Prog, &mut *sc()).unwrap();
+    let v = d.view();
+    assert_eq!(
+        chars::power(&v, bf[0] as usize),
+        Some(before[0]),
+        "a new object"
+    );
+    assert_eq!(chars::power(&v, bf[2] as usize), Some(before[2] + 2));
     assert!(em::<NoJournal>(
         &mut g,
         &mut d,
