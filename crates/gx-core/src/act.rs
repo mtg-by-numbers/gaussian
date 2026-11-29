@@ -451,13 +451,15 @@ fn draw_nth<G: EmitStore + ?Sized>(g: &mut G, seat: u8, k: usize) -> u32 {
 /// control (10 "Combat check").
 const COMBAT_INPUTS: gx_state::event::facet::FacetSet = gx_state::event::facet::CE
     | gx_state::event::facet::CONTROLLER
-    | gx_state::event::facet::CHARS_BASE;
+    | gx_state::event::facet::CHARS_BASE
+    | gx_state::event::facet::ATTACH;
 
-/// [`commit_rows`], then the combat check (10 "Combat check", CR 506.4):
+/// [`commit_rows`] with the combat check (10 "Combat check", CR 506.4):
 /// while the combatant table is not empty, a batch whose write-set meets
 /// [`COMBAT_INPUTS`] pulls `chars` and emits a `RemoveFromCombat` per
-/// combatant that left, in the same batch. Outside combat, or for a batch
-/// that changes no type or control, it costs one compare.
+/// combatant that left, in the same batch and under its guard, so a stall
+/// rolls the whole batch back. Outside combat, or for a batch that changes
+/// no type, control or attachment, it costs one compare.
 fn commit<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     g: &mut G,
     d: &mut G::Derived,
@@ -471,13 +473,24 @@ where
     G::Derived: Buffer,
     O: observe::Observe + ?Sized,
 {
-    let payload = run.payload;
-    commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, run)?;
-    if crate::control::combat::rows(&*g.regions().combat) == 0
-        || !rows.iter().any(|e| e.may_write() & COMBAT_INPUTS != 0)
-    {
-        return Ok(());
-    }
+    let combat = crate::control::combat::rows(&*g.regions().combat) != 0
+        && rows.iter().any(|e| e.may_write() & COMBAT_INPUTS != 0);
+    commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat))
+}
+
+/// The combat check's rows, emitted and observed (phase 4) until `chars`
+/// leaves none, inside the batch's guard.
+fn leave_combat<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    (batch, payload): (u16, &[u16]),
+    matches: &mut crate::trigger::Matches,
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+{
     loop {
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
         let mut out = [Event::ZERO; 16];
@@ -486,6 +499,8 @@ where
             return Ok(());
         };
         emit_rows::<J, L, G>(g, d, log, gone, batch, payload)?;
+        crate::trigger::after_write::<J, L, G>(g, d, log, pcx, gone, batch, matches)
+            .map_err(ActError::Trigger)?;
     }
 }
 
@@ -496,7 +511,7 @@ fn commit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     pcx: &mut PullCx<'_>,
     rows: &[Event],
     batch: u16,
-    run: Run<'_, O>,
+    (run, combat): (Run<'_, O>, bool),
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -511,7 +526,7 @@ where
         let lki = lki_of(g, &ev);
         run.obs.look_back(&ev, lki.as_ref());
     }
-    if listen::unheard(&*g, &mut *d, pcx.prog, rows) {
+    if !combat && listen::unheard(&*g, &mut *d, pcx.prog, rows) {
         quiet::<J, L, G>(g, d, log, rows, batch, run.payload)?;
         for ev in rows {
             run.obs.after_write(&stamped(ev));
@@ -532,6 +547,13 @@ where
                 crate::trigger::after_write::<J, L, G>(g, d, log, pcx, rows, batch, &mut matches)
             })
             .map_err(ActError::Trigger)
+            .and_then(|()| {
+                if !combat {
+                    return Ok(());
+                }
+                let at = (batch, run.payload);
+                leave_combat::<J, L, G>(g, d, log, pcx, at, &mut matches)
+            })
     });
     if let Err(err) = res {
         undo_guard::<J, L, G>(g, d, log, m).map_err(ActError::Batch)?;
@@ -576,9 +598,10 @@ fn quiet<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     commit_guard(g, m).map_err(|e| ActError::Batch(EmitError::Mark(e)))
 }
 
-/// The most results one damage row stages (CR 120.3): marked damage and
-/// lost loyalty on a creature planeswalker, and lifelink's life gain.
-pub const MAX_RESULTS: usize = 3;
+/// The most results one damage row stages (CR 120.3): counters, a
+/// deathtouch flag, lost loyalty on a creature planeswalker, and lifelink's
+/// life gain.
+pub const MAX_RESULTS: usize = 4;
 
 /// Card-type bit of a battle (02-signature `types` bit 1).
 const BATTLE: u16 = 1 << 1;
@@ -709,6 +732,14 @@ where
     if t & ty::CREATURE != 0 && minus {
         let c = u32::from(counter::MINUS_ONE) | n.min(0xFFFF) << 8;
         put(Event::new(K::AddCounters, ev.batch).with_a(to).with_c(c));
+        // Deathtouch still counts when the damage is dealt as counters (CR
+        // 702.2b, 704.5h): a zero-damage mark that only flags it.
+        if kw & chars::kw::DEATHTOUCH != 0 {
+            put(Event::new(K::MarkDamage, ev.batch)
+                .with_a(to)
+                .with_b(src)
+                .with_flags(1));
+        }
     } else if t == 0 || t & (ty::CREATURE | BATTLE) != 0 {
         let dt = u8::from(kw & chars::kw::DEATHTOUCH != 0);
         put(Event::new(K::MarkDamage, ev.batch)

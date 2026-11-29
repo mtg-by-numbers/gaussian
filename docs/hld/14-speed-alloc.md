@@ -261,7 +261,10 @@ thread drains it. A full ring blocks the writer (never drops), and the stall is 
 times (about 6.7 pulls per posed decision, AUDIT-perf). Each pull first tests
 `derived`'s fresh mask ([03](03-events-journal.md#incremental-behaviour)):
 the whole dependency closure fresh is one word load and a compare, and only a
-bumped view pays the stamp sums, the layout check and the refresh.
+bumped view pays the stamp sums, the layout check and the refresh. A view
+whose refresh failed keeps a rebuild-owed bit in the high byte of that word
+(one bit test per refreshed view), so its next pull rebuilds it in full and
+never seals a half-written region.
 
 **A refresh costs what changed.** A stale view finds its changed slots through
 the dirty summary ([03](03-events-journal.md#incremental-behaviour)): S/64

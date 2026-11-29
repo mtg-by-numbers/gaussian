@@ -379,7 +379,10 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok((
             ObjRef::NONE,
             Touched {
-                seats: (1 << s) | if old < self.n { 1 << old } else { 0 },
+                seats: (1 << s)
+                    | if old < self.n { 1 << old } else { 0 }
+                    | u16::from(fresh.0)
+                    | u16::from(fresh.1),
                 controlled: Some(s as u8),
                 ..Touched::default()
             },
@@ -389,53 +392,83 @@ impl<B: MarkOps> Regions<'_, B> {
     /// Journals what [`Self::this_turn_put`] clears: every non-zero
     /// this-turn tally (ids below [`tally::HISTORY_FROM`] but the commander
     /// casts, which count for the game, CR 903.8) of every seat, and the
-    /// combat header when a seat attacked this turn. Returns
-    /// (tallies to clear, attacked set). Cost: one pass over 48 u16 per
-    /// seat at `TurnBegin` (once a turn); a save only for a non-zero one.
-    fn this_turn_save(&mut self, ev: u16) -> Result<(bool, bool), EmitError> {
-        let live = |id: usize, v: u16| v != 0 && id != tally::COMMANDER_CASTS;
-        let mut any = false;
-        for s in 0..self.history.len().min(self.n) {
-            for id in 0..tally::HISTORY_FROM {
-                let v = self
-                    .history
-                    .get(s)
-                    .and_then(|h| h.get(id))
-                    .copied()
-                    .unwrap_or(0);
-                if live(id, v) {
-                    self.save_tally(s, id, ev)?;
-                    any = true;
+    /// combat header when a seat attacked this turn. Returns the seats whose
+    /// tallies it will clear and the seats whose attacked-seats byte it will
+    /// clear, each as a seat mask. Cost: each seat's 48 tallies are read as
+    /// 12 u64 words and a zero word is skipped; a save only for a non-zero
+    /// tally and only when a mark is open.
+    fn this_turn_save(&mut self, ev: u16) -> Result<(u8, u8), EmitError> {
+        let open = self.mb.is_open();
+        let (mut tallies, mut attacked) = (0u8, 0u8);
+        for s in 0..self.history.len().min(self.n).min(8) {
+            for w in 0..tally::HISTORY_FROM / 4 {
+                let Some(c) =
+                    (self.history.get(s)).and_then(|r| r.as_chunks::<4>().0.get(w).copied())
+                else {
+                    continue;
+                };
+                if c == [0; 4] {
+                    continue;
                 }
-            }
-        }
-        let at = super::combat::at::ATTACKED_SEATS;
-        let attacked = self
-            .combat
-            .get(at..at + self.n)
-            .is_some_and(|b| b.iter().any(|&x| x != 0));
-        if attacked {
-            self.save_combat_header(ev)?;
-        }
-        Ok((any, attacked))
-    }
-
-    /// Clears what [`Self::this_turn_save`] journalled.
-    fn this_turn_put(&mut self, (tallies, attacked): (bool, bool)) {
-        if tallies {
-            for h in self.history.iter_mut() {
-                for (id, v) in h.iter_mut().enumerate().take(tally::HISTORY_FROM) {
-                    if id != tally::COMMANDER_CASTS {
-                        *v = 0;
+                for (k, v) in c.into_iter().enumerate() {
+                    let id = 4 * w + k;
+                    if v != 0 && id != tally::COMMANDER_CASTS {
+                        if open {
+                            self.save_tally(s, id, ev)?;
+                        }
+                        tallies |= 1 << s;
                     }
                 }
             }
         }
-        if attacked {
-            let at = super::combat::at::ATTACKED_SEATS;
-            let n = self.n;
-            if let Some(b) = self.combat.get_mut(at..at + n) {
-                b.fill(0);
+        let at = super::combat::at::ATTACKED_SEATS;
+        for s in 0..self.n.min(8) {
+            if self.combat.get(at + s).is_some_and(|&x| x != 0) {
+                attacked |= 1 << s;
+            }
+        }
+        if attacked != 0 {
+            self.save_combat_header(ev)?;
+        }
+        Ok((tallies, attacked))
+    }
+
+    /// Clears what [`Self::this_turn_save`] journalled: the words of the
+    /// seats it named that are not zero already.
+    fn this_turn_put(&mut self, (tallies, attacked): (u8, u8)) {
+        for s in 0..self.history.len().min(8) {
+            if tallies & (1 << s) == 0 {
+                continue;
+            }
+            let Some(row) = self.history.get_mut(s) else {
+                continue;
+            };
+            for (w, c) in row
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .enumerate()
+                .take(tally::HISTORY_FROM / 4)
+            {
+                if *c == [0; 4] {
+                    continue;
+                }
+                let keep = tally::COMMANDER_CASTS.checked_sub(4 * w).filter(|&k| k < 4);
+                let kept = keep.and_then(|k| c.get(k).copied());
+                *c = [0; 4];
+                if let (Some(k), Some(v)) = (keep, kept)
+                    && let Some(x) = c.get_mut(k)
+                {
+                    *x = v;
+                }
+            }
+        }
+        let at = super::combat::at::ATTACKED_SEATS;
+        for s in 0..8 {
+            if attacked & (1 << s) != 0
+                && let Some(b) = self.combat.get_mut(at + s)
+            {
+                *b = 0;
             }
         }
     }

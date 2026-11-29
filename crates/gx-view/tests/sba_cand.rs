@@ -10,7 +10,7 @@ use gx_state::event::{EmitDerived, Event, EventKind, counter, emit, facet, open_
 use gx_state::journal::{NoJournal, Undo};
 use gx_state::rng::Xoshiro256;
 use gx_state::store::{n4, n8};
-use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{self, DeriveError, NoProgram, Pull, ViewId};
 use gx_view::sba_cand::{self, SeatCheck, SeatSets};
 use std::sync::{Mutex, MutexGuard};
@@ -267,7 +267,10 @@ fn no_work_when_nothing_is_dirty() {
         .summary();
     assert!(em::<NoJournal>(&mut g, &mut d, Event::tap(0, o)));
     let p = derive::pull(&*g, &mut *d, &NoProgram, &mut *sc4(), ViewId::SbaCand).unwrap();
-    assert!(matches!(p, Pull::Refreshed { .. }), "{p:?}");
+    assert!(
+        matches!(p, Pull::Refreshed { views, .. } if views == ViewId::Chars.bit()),
+        "{p:?}"
+    );
     let after = sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4()).unwrap();
     assert_eq!(after.summary(), summary, "a tap needs no action");
     let gen0 = derive::view_generation(&*d, ViewId::SbaCand);
@@ -552,4 +555,16 @@ fn a_format_change_retests_commander_damage() {
     assert_eq!(v.seats(SeatCheck::CommanderDamage), 0b100);
     assert_eq!(v.seat_sets(), sba_cand::recompute(&*g));
     assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 704.5e, 702.26b, 707.10a: a copy that is on the battlefield is never
+/// "gone", phased out or not (the check is for a copy in another zone).
+#[test]
+fn a_phased_out_copy_on_the_battlefield_is_not_gone() {
+    let (mut g, mut d) = game(3);
+    let bf = g.zone_slots(zone::battlefield(N))[0];
+    g.slots[usize::from(bf)].status |= status::PHASED_OUT | status::COPY;
+    let c = sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4()).unwrap();
+    let set = c.slots(sba_cand::obj::COPY_GONE);
+    assert_eq!(set.iter().map(|b| b.count_ones()).sum::<u32>(), 0);
 }

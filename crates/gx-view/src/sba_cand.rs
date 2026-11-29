@@ -300,7 +300,10 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
         let gone = s.status & status::TOKEN != 0 && s.zone != zone::battlefield(f.n);
         // CR 704.5e, 707.10a: a copy (not a token) off the stack and the
         // battlefield; one status test already loaded.
-        let copy = !gone && s.status & status::COPY != 0 && s.zone != zone::stack(f.n);
+        let copy = !gone
+            && s.status & status::COPY != 0
+            && s.zone != zone::stack(f.n)
+            && s.zone != zone::battlefield(f.n);
         return u32::from(gone) << obj::TOKEN_GONE | u32::from(copy) << obj::COPY_GONE;
     }
     let Some(e) = chars::get(v, si) else {
@@ -319,7 +322,7 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
             if i32::from(s.damage) >= i32::from(t) {
                 b |= 1 << obj::LETHAL;
             }
-            if s.damage > 0 && s.status & status::DEATHTOUCHED != 0 {
+            if s.status & status::DEATHTOUCHED != 0 {
                 b |= 1 << obj::DEATHTOUCH;
             }
         }
@@ -404,6 +407,9 @@ fn put_slot(sc: &mut [u8], lay: Layout, si: usize, bits: u32) {
     }
 }
 
+/// The facets the activation sets depend on besides `chars`.
+const ACT_INPUTS: FacetSet =
+    facet::ZONE | facet::INCARNATION | facet::CHARS_BASE | facet::CONTROLLER;
 /// This view's owed set (gx-state `OWED_READS`).
 const OWED: usize = 2;
 /// The activation sets and the program that classifies a slot for them
@@ -448,19 +454,29 @@ fn retest_changed(
     for k in 0..dr.slot_words() {
         // Owed slots (another view took their bit) re-test like dirty ones.
         let mut m = dr.take_chars_moved(k) | dr.owed_word(OWED, k);
+        // The activation sets read only these (328-F17): a moved or owed
+        // slot, or one whose dirty mask meets them.
+        let mut a = m;
         let mut d = dr.summary_word(k);
         while d != 0 {
             let b = d.trailing_zeros();
             d &= d - 1;
-            if dr.dirty_slot(64 * k + b as usize) & SLOT_INPUTS != 0 {
+            let mask = dr.dirty_slot(64 * k + b as usize);
+            if mask & SLOT_INPUTS != 0 {
                 m |= 1 << b;
+            }
+            if mask & ACT_INPUTS != 0 {
+                a |= 1 << b;
             }
         }
         while m != 0 {
-            let si = 64 * k + m.trailing_zeros() as usize;
+            let bit = m.trailing_zeros();
+            let si = 64 * k + bit as usize;
             m &= m - 1;
             put_slot(sc, lay, si, obj_bits(f, v, prog, si));
-            act.put(f, v, si);
+            if a & (1 << bit) != 0 {
+                act.put(f, v, si);
+            }
             // A changed host re-tests what is attached to it (704.5m to
             // 704.5p): its slot's chain, empty for most slots.
             for x in gx_state::event::emit::chain_of(f.slots, si) {
@@ -499,10 +515,8 @@ fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32
     };
     let (tested, legend) = if r.full {
         let sc = &mut *r.parts.sba_cand;
-        if let Some(sets) = sc.get_mut(lay.obj(0)..lay.obj(OBJ_CHECKS)) {
-            sets.fill(0);
-        }
-        // The sets are zero: only the checks a slot meets are written.
+        // The sets are zero (`refresh` zeroed the whole region, 328-F18):
+        // only the checks a slot meets are written.
         for si in 0..r.facts.slot_high {
             let mut m = obj_bits(r.facts, &v, r.prog, si);
             while m != 0 {
@@ -535,8 +549,13 @@ fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32
     };
     let sc = &mut *r.parts.sba_cand;
     let ret = lay.obj(obj::COMMANDER_RETURN);
+    // Zeroed only when it held a member (its summary bit) or is about to
+    // (328-F15); a full refresh found the region zero.
+    let held = read_summary(sc) & (1 << obj::COMMANDER_RETURN) != 0;
     if let Some(set) = sc.get_mut(ret..ret + lay.set_bytes) {
-        set.fill(0);
+        if held {
+            set.fill(0);
+        }
         return_set(r.facts, set);
     }
     if legend {
@@ -544,7 +563,9 @@ fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32
         let set = head
             .get_mut(lay.obj(obj::LEGEND)..lay.obj(obj::LEGEND + 1))
             .ok_or(DeriveError::Mismatch)?;
-        set.fill(0);
+        if !r.full {
+            set.fill(0);
+        }
         legend_groups(r.facts, &v, groups, set)?;
     }
     let mut summary = 0u32;
