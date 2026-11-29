@@ -19,7 +19,9 @@ IDX = json.load(open(os.path.join(ROOT, ".spike/index.json")))
 ORDER, P = IDX["order"], IDX["pins"]
 POS = {r: i for i, r in enumerate(ORDER)}
 TOK = re.compile(r"\d{3}(?:\.\d+[a-z]?)?")
-SCOPE = re.compile(r"\b(private companion|PyTorch|private (?:repo|module|work)|training (?:loop|data|run)s?)\b", re.I)
+_SCOPE_FILE = os.path.join(ROOT, ".spike/scope-words.txt")  # local, gitignored: phrases rule 9 keeps out
+_SCOPE_WORDS = [w.strip() for w in open(_SCOPE_FILE)] if os.path.exists(_SCOPE_FILE) else []
+SCOPE = re.compile(r"\b(" + "|".join(w for w in _SCOPE_WORDS if w) + r")\b", re.I) if _SCOPE_WORDS else re.compile(r"(?!x)x")
 
 
 def ids_in(cell):

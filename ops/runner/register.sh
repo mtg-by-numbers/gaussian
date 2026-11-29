@@ -16,7 +16,7 @@ while [ $# -ge 2 ]; do
   if [ "$target" = local ]; then
     printf '%s' "$token" | bash "$HERE/install-runner.sh" "https://github.com/$ORG" "$name" "$LABELS"
   else
-    scp -q "$HERE/install-runner.sh" "$target:/tmp/gaussian-install-runner.sh"
+    ssh -o BatchMode=yes "$target" 'cat > /tmp/gaussian-install-runner.sh' < "$HERE/install-runner.sh"
     printf '%s' "$token" | ssh -o BatchMode=yes "$target" \
       "bash /tmp/gaussian-install-runner.sh https://github.com/$ORG $name $LABELS; rm -f /tmp/gaussian-install-runner.sh"
   fi
