@@ -3,14 +3,17 @@
 //! applied sets, moved to the new entry numbers (07 "Entry numbering"), and
 //! phase 1 runs again from the cursor. Run on a departure only.
 
-use gx_state::event::{EmitStore, Event};
+use gx_state::event::{EmitStore, Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::repl_index::{self, Bits};
 
 use super::super::{Ctx, FrameKind, FrameRef, GameStore, StepError};
 use super::{carry_on, load, step_error};
-use crate::replace::{self as repl, Rows};
+use crate::replace::{self as repl, MAX_ROWS, Rows};
+
+/// Words of the per-row bit set of [`Keys`].
+const HELD_WORDS: usize = MAX_ROWS.div_ceil(64);
 
 /// The entries the open frame's applied sets name, keyed by what survives a
 /// renumbering: (source ObjRef, shield row, place among the source's
@@ -22,6 +25,11 @@ use crate::replace::{self as repl, Rows};
 pub(in crate::control) struct Keys {
     key: [u64; repl_index::MAX_E],
     set: Bits,
+    /// Bit `i`: row `i` of the frame had every operand live before the
+    /// departure ([`Regions::operands_resolve`]), so a row that does not
+    /// now lost one in it; a row that did not was read through last-known
+    /// information and stays.
+    held: [u64; HELD_WORDS],
 }
 
 impl Keys {
@@ -29,6 +37,7 @@ impl Keys {
     pub(in crate::control) const NONE: Self = Self {
         key: [0; repl_index::MAX_E],
         set: repl_index::EMPTY,
+        held: [0; HELD_WORDS],
     };
 
     /// The keys of the top frame's applied sets when it is a `Replace`
@@ -53,6 +62,15 @@ impl Keys {
         };
         let mut rows = Rows::EMPTY;
         load(cx, f, &mut rows)?;
+        for i in 0..rows.n {
+            let prev = i.checked_sub(1).and_then(|p| rows.ev.get(p));
+            let ev = rows.ev.get(i).ok_or(StepError::BadFrame(f.at))?;
+            if cx.g.regions().operands_resolve(ev, prev)
+                && let Some(w) = k.held.get_mut(i / 64)
+            {
+                *w |= 1 << (i % 64);
+            }
+        }
         let env = &mut *cx.env;
         let idx = repl_index::pull(&*cx.g, &mut *cx.d, &env.derive.prog, &mut env.derive.work)
             .map_err(super::super::derive_error)?;
@@ -83,6 +101,26 @@ fn key_of(idx: &repl_index::ReplIndex<'_>, i: usize) -> u64 {
     u64::from(e.source) << 32 | u64::from(e.shield) << 16 | place
 }
 
+/// Whether `r` is a row `advance` staged from the final `DamageDealt` row
+/// `d` (CR 120.3): the damage marked on or counters put on the recipient, the
+/// life lost or poison counter of a seat, the source's lifelink gain.
+fn result_of(d: &Event, r: &Event) -> bool {
+    use gx_state::event::{EventKind as K, SEAT_NONE};
+    match r.event_kind() {
+        Some(K::MarkDamage) => r.a == d.b && r.b == d.a,
+        Some(K::AddCounters | K::RemoveCounters) => {
+            if r.seat() == SEAT_NONE {
+                r.a == d.b
+            } else {
+                u32::from(r.seat()) == d.b
+            }
+        }
+        Some(K::LoseLife) => u32::from(r.seat()) == d.b && r.a == d.a,
+        Some(K::GainLife) => r.a == d.a,
+        _ => false,
+    }
+}
+
 /// Whether row `ev` cannot happen after a departure (CR 800.4a): what it
 /// affects ceased to exist, or it happens to a seat that left. A seat's
 /// turn and steps go on without it (800.4j), so those rows are kept.
@@ -90,6 +128,9 @@ fn gone<G: EmitStore>(g: &mut G, ev: &Event, live: u8) -> bool {
     use gx_state::event::EventKind as K;
     let left = |s: u8| live & 1u8.checked_shl(u32::from(s)).unwrap_or(0) == 0;
     match repl::affected(ev) {
+        // An `Attach` may name the object the move before it makes, which
+        // does not exist yet: `operands_resolve` decides it.
+        _ if ev.event_kind() == Some(K::Attach) => false,
         repl::Affected::Obj(v) => {
             gx_state::store::resolve(g.regions().slots, gx_state::store::ObjRef::from_u32(v))
                 .is_none()
@@ -124,13 +165,32 @@ pub(in crate::control) fn rebuilt<
     let mut rows = Rows::EMPTY;
     let (batch, mut cursor) = load(cx, f, &mut rows)?;
     let live = cx.live_mask();
-    let mut i = 0;
+    // `i` is the row looked at, `o` its number before any drop: the row of
+    // `keys`' bits.
+    let (mut i, mut o) = (0, 0);
     while let Some(ev) = rows.ev.get(i).filter(|_| i < rows.n).copied() {
-        if gone(cx.g, &ev, live) {
+        let prev = i.checked_sub(1).and_then(|p| rows.ev.get(p)).copied();
+        let lost = keys.held(o) && !cx.g.regions().operands_resolve(&ev, prev.as_ref());
+        o += 1;
+        if !(lost || gone(cx.g, &ev, live)) {
+            i += 1;
+            continue;
+        }
+        let passed = i < cursor;
+        rows.remove(i);
+        cursor -= usize::from(passed);
+        // A dropped damage row takes the rows staged from it (CR 120.3,
+        // 702.15b): a lifelink gain, marked damage, a life loss.
+        while passed && ev.event_kind() == Some(EventKind::DamageDealt) {
+            let Some(r) = rows.ev.get(i).filter(|_| i < rows.n) else {
+                break;
+            };
+            if !result_of(&ev, r) {
+                break;
+            }
             rows.remove(i);
             cursor -= usize::from(i < cursor);
-        } else {
-            i += 1;
+            o += 1;
         }
     }
     translate(cx, &mut rows, keys)?;
@@ -142,6 +202,15 @@ pub(in crate::control) fn rebuilt<
     match run(cx, &mut rows) {
         Ok(acted) => super::super::sba::resumed(cx, acted),
         Err(e) => Err(step_error(e, f)),
+    }
+}
+
+impl Keys {
+    /// Whether row `i` had every operand live before the departure.
+    fn held(&self, i: usize) -> bool {
+        self.held
+            .get(i / 64)
+            .is_some_and(|w| w & (1 << (i % 64)) != 0)
     }
 }
 
