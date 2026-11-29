@@ -1,0 +1,44 @@
+# Mergify merge queue. A pull request to main enters the queue once its own gate is green; the queue batches up
+# to five on a mergify/merge-queue/* branch, runs the gate once on the batch, and squashes each in when it is
+# green. A red batch is split to find the pull request that broke it. Nothing needs a rebase by hand: the queue
+# tests each batch on top of main.
+queue_rules:
+  - name: default
+    queue_conditions:
+      - base=main
+      - -draft
+      - -label=hold
+      - check-success=gate
+    merge_conditions:
+      - check-success=gate
+    batch_size: 5
+    batch_max_wait_time: 2 min
+    merge_method: squash
+
+merge_queue:
+  # One runner pool: one batch gate at a time.
+  max_parallel_checks: 1
+
+# A fix for a red main goes first: push it on a hotfix/* branch. Only the `hotfix` label interrupts a running batch.
+priority_rules:
+  - name: hotfix interrupts
+    conditions:
+      - label=hotfix
+    priority: high
+    allow_checks_interruption: true
+  - name: hotfix branch first
+    conditions:
+      - head~=^hotfix/
+      - -label=hotfix
+    priority: high
+    allow_checks_interruption: false
+
+pull_request_rules:
+  # Every pull request to main is queued. Label one `hold` to keep it out (a change waiting on its owner's review).
+  - name: queue every PR to main
+    conditions:
+      - base=main
+      - -draft
+      - -label=hold
+    actions:
+      queue:
