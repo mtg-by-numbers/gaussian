@@ -243,7 +243,7 @@ fn keep_records_come_back_in_order() {
     let h = buf.open(state(0)).unwrap();
     write(&mut buf, &mut reg, 0, 1, 0, &[7; 5]).unwrap();
     let shuffle = Event::new(EventKind::Shuffle, 3).with_seat(1);
-    let moved = Event::zone_move(3, 42, 9, 0);
+    let moved = Event::zone_move(3, 42, 9, gx_state::zone::Cause::Effect);
     assert_eq!(buf.push_keep(1, &[shuffle, moved]), Ok(true));
     write(&mut buf, &mut reg, 2, 1, 2, &[8; 5]).unwrap();
     let reveal = Event::new(EventKind::Reveal, 4);

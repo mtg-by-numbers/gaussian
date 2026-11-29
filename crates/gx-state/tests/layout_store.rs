@@ -1,0 +1,181 @@
+//! Byte-ledger pins: every store, `derived` and `Scratch` row of 01's ledger,
+//! and their totals, at four seats (N=4, S=512) and eight (N=8, S=1024).
+//!
+//! Design: docs/hld/01-store-identity-zones.md, "Byte ledger" (D8, D17);
+//! docs/hld/14-speed-alloc.md, "Scratch" (D2).
+
+gx_alloc::install!();
+
+use core::mem::{align_of, offset_of, size_of};
+use gx_state::scratch::Scratch;
+use gx_state::store::{Derived, Store, n4, n8};
+
+/// Bytes from field `a` up to field `b` (or the end) of a struct: one ledger row.
+macro_rules! rows {
+    ($t:ty, $total:expr; $($a:ident),+ $(,)?) => {{
+        let offs = [$(offset_of!($t, $a)),+];
+        let names = [$(stringify!($a)),+];
+        let mut out = Vec::new();
+        for i in 0..offs.len() {
+            let end = if i + 1 < offs.len() { offs[i + 1] } else { $total };
+            out.push((names[i], end - offs[i]));
+        }
+        out
+    }};
+}
+
+/// Ledger rows of the store, in ledger order: (first region of the row, bytes at 4 seats, at 8).
+/// A pool row's bytes include its free mask.
+const STORE_ROWS: &[(&str, usize, usize)] = &[
+    ("header", 64, 64),
+    ("seats", 384, 768),
+    ("cmd_damage", 32, 128),
+    ("slots", 32_768, 65_536),
+    ("free", 64, 128),
+    ("order", 1_024, 2_048),
+    ("zones", 180, 324),
+    ("lki", 4_104, 8_208),
+    ("lki_spill_pool", 1_032, 2_056),
+    ("control", 3_088, 6_160),
+    ("mark_buffer", 4_160, 4_160),
+    ("pending", 1_544, 3_088),
+    ("delayed", 776, 1_544),
+    ("trig_records", 520, 1_040),
+    ("shields", 520, 1_032),
+    ("ce", 3_600, 7_200),
+    ("locked", 1_032, 2_056),
+    ("combat", 20, 24),
+    ("combatants", 2_048, 4_096),
+    ("block_pairs", 512, 1_024),
+    ("targets", 1_056, 2_112),
+    ("counter_spill", 776, 1_552),
+    ("choices", 528, 1_056),
+    ("links", 1_040, 2_080),
+    ("patches", 776, 1_544),
+    ("piles", 776, 1_544),
+    ("stickers", 516, 1_032),
+    ("history", 512, 1_024),
+];
+
+fn store_rows4() -> Vec<(&'static str, usize)> {
+    rows!(n4::Store, size_of::<n4::Store>();
+        header, seats, cmd_damage, slots, free, order, zones, lki, lki_spill_pool, control,
+        mark_buffer, pending, delayed, trig_records, shields, ce, locked, combat, combatants,
+        block_pairs, targets, counter_spill, choices, links, patches, piles, stickers, history)
+}
+
+fn store_rows8() -> Vec<(&'static str, usize)> {
+    rows!(n8::Store, size_of::<n8::Store>();
+        header, seats, cmd_damage, slots, free, order, zones, lki, lki_spill_pool, control,
+        mark_buffer, pending, delayed, trig_records, shields, ce, locked, combat, combatants,
+        block_pairs, targets, counter_spill, choices, links, patches, piles, stickers, history)
+}
+
+/// Store total: 63,452 B at four seats (2,084 B under 64 KB), 122,628 B at eight (D17).
+#[test]
+fn store_totals_match_the_ledger() {
+    assert_eq!(size_of::<Store<4, 512>>(), 63_452);
+    assert_eq!(size_of::<Store<8, 1024>>(), 122_628);
+    assert_eq!(65_536 - size_of::<Store<4, 512>>(), 2_084);
+}
+
+/// Each store region is one ledger row, in ledger order, at its ledger size (D8).
+#[test]
+fn store_rows_match_the_ledger_in_order() {
+    let (r4, r8) = (store_rows4(), store_rows8());
+    assert_eq!(r4.len(), STORE_ROWS.len());
+    for (i, &(name, b4, b8)) in STORE_ROWS.iter().enumerate() {
+        assert_eq!(r4[i], (name, b4), "row {name} at four seats");
+        assert_eq!(r8[i], (name, b8), "row {name} at eight seats");
+    }
+    assert_eq!(STORE_ROWS.iter().map(|r| r.1).sum::<usize>(), 63_452);
+    assert_eq!(STORE_ROWS.iter().map(|r| r.2).sum::<usize>(), 122_628);
+}
+
+/// `derived`: 77,802 B at four seats, 155,258 B at eight, row by row (D1, D8).
+#[test]
+fn derived_rows_match_the_ledger() {
+    const ROWS: &[(&str, usize, usize)] = &[
+        ("dirty", 4_128, 8_256),
+        ("generations", 320, 320),
+        ("chars", 24_576, 49_152),
+        ("chars_spill", 4_096, 8_192),
+        ("ce_entries", 8_192, 16_384),
+        ("ce_members", 2_048, 4_096),
+        ("ce_orders", 3_584, 7_168),
+        ("repl_index", 4_376, 8_744),
+        ("trig_index", 7_720, 15_432),
+        ("sba_cand", 1_738, 3_466),
+        ("mana_potential", 8_320, 16_640),
+        ("cast_cand", 8_192, 16_384),
+        ("seat_view", 512, 1_024),
+    ];
+    let r4 = rows!(n4::Derived, size_of::<n4::Derived>();
+        dirty, generations, chars, chars_spill, ce_entries, ce_members, ce_orders, repl_index,
+        trig_index, sba_cand, mana_potential, cast_cand, seat_view);
+    let r8 = rows!(n8::Derived, size_of::<n8::Derived>();
+        dirty, generations, chars, chars_spill, ce_entries, ce_members, ce_orders, repl_index,
+        trig_index, sba_cand, mana_potential, cast_cand, seat_view);
+    for (i, &(name, b4, b8)) in ROWS.iter().enumerate() {
+        assert_eq!(r4[i], (name, b4), "row {name} at four seats");
+        assert_eq!(r8[i], (name, b8), "row {name} at eight seats");
+    }
+    assert_eq!(size_of::<Derived<4, 512>>(), 77_802);
+    assert_eq!(size_of::<Derived<8, 1024>>(), 155_258);
+}
+
+/// A fork copies the store and `derived`: 141,254 B at four seats, 277,886 B at eight.
+#[test]
+fn fork_bytes_match_the_ledger() {
+    assert_eq!(
+        size_of::<Store<4, 512>>() + size_of::<Derived<4, 512>>(),
+        141_254
+    );
+    assert_eq!(
+        size_of::<Store<8, 1024>>() + size_of::<Derived<8, 1024>>(),
+        277_886
+    );
+}
+
+/// `Scratch`: 111,024 B at four seats, 215,248 B at eight (D2; 14 "Scratch").
+#[test]
+fn scratch_rows_match_the_ledger() {
+    const ROWS: &[(&str, usize, usize)] = &[
+        ("walk", 24_608, 49_216),
+        ("walk_made", 2_048, 2_048),
+        ("walk_members", 4_096, 8_192),
+        ("cant_have", 8_192, 16_384),
+        ("nodes", 6_144, 12_288),
+        ("arcs", 49_152, 98_304),
+        ("etb", 768, 1_536),
+        ("legal", 4_112, 4_112),
+        ("ranks", 2_560, 5_120),
+        ("staging", 1_024, 2_048),
+        ("staged", 4_096, 8_192),
+        ("lki_copies", 3_072, 6_144),
+        ("matches", 512, 1_024),
+        ("zeta", 640, 640),
+    ];
+    use gx_state::scratch::{n4 as s4, n8 as s8};
+    let r4 = rows!(s4::Scratch, size_of::<s4::Scratch>();
+        walk, walk_made, walk_members, cant_have, nodes, arcs, etb, legal, ranks, staging,
+        staged, lki_copies, matches, zeta);
+    let r8 = rows!(s8::Scratch, size_of::<s8::Scratch>();
+        walk, walk_made, walk_members, cant_have, nodes, arcs, etb, legal, ranks, staging,
+        staged, lki_copies, matches, zeta);
+    for (i, &(name, b4, b8)) in ROWS.iter().enumerate() {
+        assert_eq!(r4[i], (name, b4), "row {name} at four seats");
+        assert_eq!(r8[i], (name, b8), "row {name} at eight seats");
+    }
+    assert_eq!(size_of::<Scratch<4, 512>>(), 111_024);
+    assert_eq!(size_of::<Scratch<8, 1024>>(), 215_248);
+}
+
+/// The store is 4-aligned (its totals are not multiples of 8) and `derived`
+/// byte-aligned, so neither has padding beyond the ledger.
+#[test]
+fn buffers_have_no_padding() {
+    assert_eq!(align_of::<Store<4, 512>>(), 4);
+    assert_eq!(align_of::<Store<8, 1024>>(), 4);
+    assert_eq!(align_of::<Derived<4, 512>>(), 1);
+}

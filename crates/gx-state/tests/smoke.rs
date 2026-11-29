@@ -19,11 +19,9 @@ fn crate_is_no_std_without_alloc() {
 #[test]
 fn use_allocates_nothing() {
     let armed = gx_alloc::check::arm();
-    let h = black_box(gx_state::store::HeaderPlaceholder::ZERO);
+    let st = black_box(gx_state::store::n4::Store::EMPTY);
+    assert_eq!(core::mem::size_of_val(&st), 63_452);
+    let h = black_box(st.header());
     assert_eq!(core::mem::size_of_val(&h), 64);
-    assert_eq!(
-        core::mem::align_of::<gx_state::store::HeaderPlaceholder>(),
-        64
-    );
     assert_eq!(armed.disarm(), 0);
 }
