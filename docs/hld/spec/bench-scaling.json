@@ -12,13 +12,13 @@
      "replacements": 0,
      "yard": 0
     },
-    "restore": 222025.4,
-    "pass": 30866.8,
-    "turn": 27006.5,
-    "change": 31404.0,
-    "anthem": 371188.0,
-    "enter": 69818.2,
-    "legal": 9774.1
+    "restore": 222031.7,
+    "pass": 24061.4,
+    "turn": 17759.8,
+    "change": 30992.6,
+    "anthem": 340651.6,
+    "enter": 71706.8,
+    "legal": 6758.0
    },
    {
     "axis": "perms",
@@ -31,13 +31,13 @@
      "replacements": 0,
      "yard": 0
     },
-    "restore": 222025.2,
-    "pass": 45635.4,
-    "turn": 39389.6,
-    "change": 42764.0,
-    "anthem": 377108.2,
-    "enter": 82403.2,
-    "legal": 14249.1
+    "restore": 222031.2,
+    "pass": 33160.4,
+    "turn": 21356.8,
+    "change": 40913.0,
+    "anthem": 346147.6,
+    "enter": 82832.2,
+    "legal": 8803.1
    },
    {
     "axis": "perms",
@@ -50,13 +50,13 @@
      "replacements": 0,
      "yard": 0
     },
-    "restore": 222025.2,
-    "pass": 75177.4,
-    "turn": 67802.1,
-    "change": 65500.0,
-    "anthem": 388977.2,
-    "enter": 107619.2,
-    "legal": 23201.1
+    "restore": 222031.2,
+    "pass": 51392.4,
+    "turn": 28770.5,
+    "change": 60774.0,
+    "anthem": 357161.6,
+    "enter": 105137.2,
+    "legal": 12905.1
    },
    {
     "axis": "perms",
@@ -69,13 +69,13 @@
      "replacements": 0,
      "yard": 0
     },
-    "restore": 222025.2,
-    "pass": 134283.4,
-    "turn": 139207.4,
-    "change": 111018.0,
-    "anthem": 412705.2,
-    "enter": 158029.2,
-    "legal": 41101.1
+    "restore": 222031.2,
+    "pass": 87862.4,
+    "turn": 44462.3,
+    "change": 100545.0,
+    "anthem": 379184.6,
+    "enter": 149714.2,
+    "legal": 21085.1
    },
    {
     "axis": "effects",
@@ -88,13 +88,13 @@
      "replacements": 0,
      "yard": 0
     },
-    "restore": 222025.2,
-    "pass": 45635.4,
-    "turn": 39389.6,
-    "change": 42764.0,
-    "anthem": 377108.2,
-    "enter": 82403.2,
-    "legal": 14249.1
+    "restore": 222031.2,
+    "pass": 33160.4,
+    "turn": 21356.8,
+    "change": 40913.0,
+    "anthem": 346147.6,
+    "enter": 82832.2,
+    "legal": 8803.1
    },
    {
     "axis": "effects",
@@ -107,13 +107,13 @@
      "replacements": 0,
      "yard": 0
     },
-    "restore": 222025.2,
-    "pass": 48521.4,
-    "turn": 53386.0,
-    "change": 449840.0,
-    "anthem": 528516.2,
-    "enter": 490562.2,
-    "legal": 15144.1
+    "restore": 222031.2,
+    "pass": 34914.4,
+    "turn": 33512.2,
+    "change": 412424.0,
+    "anthem": 492364.6,
+    "enter": 455479.2,
+    "legal": 9212.1
    },
    {
     "axis": "effects",
@@ -126,13 +126,13 @@
      "replacements": 0,
      "yard": 0
     },
-    "restore": 222025.5,
-    "pass": 57182.8,
-    "turn": 71927.2,
-    "change": 902819.0,
-    "anthem": 985973.7,
-    "enter": 948045.8,
-    "legal": 17831.0
+    "restore": 222031.5,
+    "pass": 40199.8,
+    "turn": 49354.2,
+    "change": 849485.0,
+    "anthem": 933867.7,
+    "enter": 897040.2,
+    "legal": 10451.0
    },
    {
     "axis": "effects",
@@ -145,13 +145,13 @@
      "replacements": 0,
      "yard": 0
     },
-    "restore": 222025.5,
-    "pass": 91830.8,
-    "turn": 147495.8,
-    "change": 2763720.0,
-    "anthem": 2864801.6,
-    "enter": 2826957.8,
-    "legal": 28573.0
+    "restore": 222031.5,
+    "pass": 61280.8,
+    "turn": 113931.7,
+    "change": 2640951.0,
+    "anthem": 2743115.6,
+    "enter": 2706504.2,
+    "legal": 15371.0
    },
    {
     "axis": "triggers",
@@ -164,13 +164,13 @@
      "replacements": 0,
      "yard": 0
     },
-    "restore": 222025.2,
-    "pass": 45635.4,
-    "turn": 39389.6,
-    "change": 42764.0,
-    "anthem": 377108.2,
-    "enter": 82403.2,
-    "legal": 14249.1
+    "restore": 222031.2,
+    "pass": 33160.4,
+    "turn": 21356.8,
+    "change": 40913.0,
+    "anthem": 346147.6,
+    "enter": 82832.2,
+    "legal": 8803.1
    },
    {
     "axis": "triggers",
@@ -183,13 +183,13 @@
      "replacements": 0,
      "yard": 0
     },
-    "restore": 222025.2,
-    "pass": 48521.4,
-    "turn": 40588.6,
-    "change": 45036.0,
-    "anthem": 379083.2,
-    "enter": 85870.2,
-    "legal": 15144.1
+    "restore": 222031.2,
+    "pass": 34914.4,
+    "turn": 21842.8,
+    "change": 42897.0,
+    "anthem": 348012.6,
+    "enter": 85981.2,
+    "legal": 9212.1
    },
    {
     "axis": "triggers",
@@ -202,13 +202,13 @@
      "replacements": 0,
      "yard": 0
     },
-    "restore": 222025.5,
-    "pass": 57182.8,
-    "turn": 44172.8,
-    "change": 51868.0,
-    "anthem": 384497.7,
-    "enter": 95776.8,
-    "legal": 17831.0
+    "restore": 222031.5,
+    "pass": 40199.8,
+    "turn": 23293.0,
+    "change": 48870.0,
+    "anthem": 353186.6,
+    "enter": 95029.2,
+    "legal": 10451.0
    },
    {
     "axis": "triggers",
@@ -221,13 +221,13 @@
      "replacements": 0,
      "yard": 0
     },
-    "restore": 222025.5,
-    "pass": 91830.8,
-    "turn": 58504.0,
-    "change": 79163.0,
-    "anthem": 406193.7,
-    "enter": 135382.8,
-    "legal": 28573.0
+    "restore": 222031.5,
+    "pass": 61280.8,
+    "turn": 29059.4,
+    "change": 72713.0,
+    "anthem": 373918.6,
+    "enter": 131182.2,
+    "legal": 15371.0
    },
    {
     "axis": "replacements",
@@ -240,13 +240,13 @@
      "replacements": 0,
      "yard": 0
     },
-    "restore": 222025.2,
-    "pass": 45635.4,
-    "turn": 39389.6,
-    "change": 42764.0,
-    "anthem": 377108.2,
-    "enter": 82403.2,
-    "legal": 14249.1
+    "restore": 222031.2,
+    "pass": 33160.4,
+    "turn": 21356.8,
+    "change": 40913.0,
+    "anthem": 346147.6,
+    "enter": 82832.2,
+    "legal": 8803.1
    },
    {
     "axis": "replacements",
@@ -259,13 +259,13 @@
      "replacements": 4,
      "yard": 0
     },
-    "restore": 222025.2,
-    "pass": 48521.4,
-    "turn": 40893.4,
-    "change": 45776.0,
-    "anthem": 389688.2,
-    "enter": 96475.2,
-    "legal": 15144.1
+    "restore": 222031.2,
+    "pass": 34914.4,
+    "turn": 22145.9,
+    "change": 43625.0,
+    "anthem": 358573.6,
+    "enter": 96542.2,
+    "legal": 9212.1
    },
    {
     "axis": "replacements",
@@ -278,13 +278,13 @@
      "replacements": 16,
      "yard": 0
     },
-    "restore": 222025.5,
-    "pass": 57182.8,
-    "turn": 44473.6,
-    "change": 54828.0,
-    "anthem": 394982.7,
-    "enter": 106261.8,
-    "legal": 17831.0
+    "restore": 222031.5,
+    "pass": 40199.8,
+    "turn": 23589.2,
+    "change": 51782.0,
+    "anthem": 363579.6,
+    "enter": 105422.2,
+    "legal": 10451.0
    },
    {
     "axis": "yard",
@@ -297,13 +297,13 @@
      "replacements": 0,
      "yard": 0
     },
-    "restore": 222025.2,
-    "pass": 45635.4,
-    "turn": 39389.6,
-    "change": 42764.0,
-    "anthem": 377108.2,
-    "enter": 82403.2,
-    "legal": 14249.1
+    "restore": 222031.2,
+    "pass": 33160.4,
+    "turn": 21356.8,
+    "change": 40913.0,
+    "anthem": 346147.6,
+    "enter": 82832.2,
+    "legal": 8803.1
    },
    {
     "axis": "yard",
@@ -316,13 +316,13 @@
      "replacements": 0,
      "yard": 50
     },
-    "restore": 222025.5,
-    "pass": 54796.8,
-    "turn": 39454.1,
-    "change": 70961.0,
-    "anthem": 388305.7,
-    "enter": 113122.8,
-    "legal": 14249.0
+    "restore": 222031.5,
+    "pass": 42118.8,
+    "turn": 21418.5,
+    "change": 65469.0,
+    "anthem": 356340.6,
+    "enter": 109860.2,
+    "legal": 8803.0
    },
    {
     "axis": "yard",
@@ -335,13 +335,13 @@
      "replacements": 0,
      "yard": 200
     },
-    "restore": 222025.4,
-    "pass": 82271.0,
-    "turn": 39646.4,
-    "change": 155505.0,
-    "anthem": 421883.2,
-    "enter": 205259.8,
-    "legal": 14249.1
+    "restore": 222031.3,
+    "pass": 68987.4,
+    "turn": 21602.1,
+    "change": 139081.0,
+    "anthem": 386910.2,
+    "enter": 190917.8,
+    "legal": 8803.0
    },
    {
     "axis": "seats",
@@ -354,13 +354,13 @@
      "replacements": 0,
      "yard": 0
     },
-    "restore": 222025.2,
-    "pass": 32223.4,
-    "turn": 52877.0,
-    "change": 30954.0,
-    "anthem": 351954.2,
-    "enter": 65692.2,
-    "legal": 10591.1
+    "restore": 222031.2,
+    "pass": 25630.4,
+    "turn": 28966.2,
+    "change": 30569.0,
+    "anthem": 323679.6,
+    "enter": 67729.2,
+    "legal": 7675.1
    },
    {
     "axis": "seats",
@@ -373,13 +373,13 @@
      "replacements": 0,
      "yard": 0
     },
-    "restore": 222025.2,
-    "pass": 45635.4,
-    "turn": 39389.6,
-    "change": 42764.0,
-    "anthem": 377108.2,
-    "enter": 82403.2,
-    "legal": 14249.1
+    "restore": 222031.2,
+    "pass": 33160.4,
+    "turn": 21356.8,
+    "change": 40913.0,
+    "anthem": 346147.6,
+    "enter": 82832.2,
+    "legal": 8803.1
    },
    {
     "axis": "seats",
@@ -392,13 +392,13 @@
      "replacements": 0,
      "yard": 0
     },
-    "restore": 442617.2,
-    "pass": 59712.4,
-    "turn": 47195.7,
-    "change": 69660.0,
-    "anthem": 720887.2,
-    "enter": 143161.2,
-    "legal": 17885.1
+    "restore": 442623.2,
+    "pass": 41400.4,
+    "turn": 23218.8,
+    "change": 66876.0,
+    "anthem": 661070.6,
+    "enter": 145127.2,
+    "legal": 9919.1
    },
    {
     "axis": "seats",
@@ -411,13 +411,13 @@
      "replacements": 0,
      "yard": 0
     },
-    "restore": 442617.2,
-    "pass": 73148.4,
-    "turn": 44973.2,
-    "change": 81505.0,
-    "anthem": 746361.2,
-    "enter": 160178.2,
-    "legal": 21545.1
+    "restore": 442623.2,
+    "pass": 48948.4,
+    "turn": 21781.6,
+    "change": 77253.0,
+    "anthem": 683762.6,
+    "enter": 160440.2,
+    "legal": 11059.1
    }
   ],
   "dirac": [
@@ -823,7 +823,7 @@
   ]
  },
  "commits": {
-  "gaussian": "2a89b8dadb1fc398ac89e99c57b0d4c8387d7ced",
+  "gaussian": "d1a26877dd7f481c2faeb9550cc6154069e85538",
   "dirac": "28d54c578e2addac839f9cc5b159087290a9160e"
  },
  "schema": 1,
@@ -1339,39 +1339,29 @@
    "to": 40,
    "symbols": [
     [
-     "gx_view::chars::entry_at",
-     3520.0,
-     28160.0
-    ],
-    [
-     "gx_view::sba_cand::refresh",
-     5122.0,
-     27826.0
+     "gx_view::derive::refresh_closure",
+     6854.0,
+     30672.0
     ],
     [
      "gx_core::control::activate::controlled",
-     3516.0,
-     24726.0
-    ],
-    [
-     "gx_view::chars::get",
-     1920.0,
-     15360.0
+     2862.0,
+     20712.0
     ],
     [
      "gx_view::sba_cand::obj_bits",
-     1700.0,
-     13600.0
+     1620.0,
+     12960.0
     ],
     [
      "gx_core::control::activate::list",
-     2328.0,
-     8908.0
+     2540.0,
+     10388.0
     ],
     [
      "gx_core::control::activate::potential",
-     1030.0,
-     3342.0
+     1040.0,
+     3354.0
     ],
     [
      "ScaleBook::ability",
@@ -1388,44 +1378,29 @@
    "to": 40,
    "symbols": [
     [
-     "gx_core::control::combat::unit",
-     5665.2,
-     57770.4
-    ],
-    [
-     "gx_view::chars::entry_at",
-     1406.5,
-     18639.1
-    ],
-    [
      "gx_core::control::combat::attack::options",
-     2283.7,
-     16793.1
-    ],
-    [
-     "gx_view::chars::get",
-     1022.9,
-     13555.7
+     1858.4,
+     13959.6
     ],
     [
      "gx_core::control::activate::controlled",
-     1654.7,
-     11636.7
+     1346.9,
+     9747.6
     ],
     [
      "gx_core::control::activate::list",
-     1095.6,
-     4192.3
+     1193.5,
+     4888.9
     ],
     [
      "gx_core::control::activate::potential",
-     484.3,
-     1572.8
+     488.5,
+     1578.5
     ],
     [
-     "gx_view::chars::refresh",
-     200.4,
-     680.7
+     "gx_view::derive::refresh_closure",
+     2348.1,
+     3053.3
     ],
     [
      "ScaleBook::ability",
@@ -1433,9 +1408,24 @@
      338.9
     ],
     [
-     "gx_state::zone::segment",
-     212.2,
-     332.9
+     "gx_state::event::emit::emit",
+     162.6,
+     225.0
+    ],
+    [
+     "gx_core::control::dispatch",
+     779.9,
+     836.2
+    ],
+    [
+     "ScaleBook::statics",
+     104.7,
+     161.0
+    ],
+    [
+     "gx_core::control::step::untap",
+     9.6,
+     65.9
     ]
    ]
   },
@@ -1447,39 +1437,29 @@
    "to": 64,
    "symbols": [
     [
-     "gx_view::chars::entry_at",
-     7040.0,
-     18304.0
-    ],
-    [
-     "gx_view::sba_cand::refresh",
-     8362.0,
-     18742.0
+     "gx_view::derive::refresh_closure",
+     10254.0,
+     21143.0
     ],
     [
      "gx_core::control::activate::controlled",
-     6546.0,
-     16242.0
-    ],
-    [
-     "gx_view::chars::get",
-     3840.0,
-     9984.0
+     5412.0,
+     13572.0
     ],
     [
      "gx_view::sba_cand::obj_bits",
-     3400.0,
-     7752.0
+     3240.0,
+     7336.0
     ],
     [
      "gx_core::control::activate::list",
-     3268.0,
-     6276.0
+     3652.0,
+     7268.0
     ],
     [
      "gx_core::control::activate::potential",
-     1358.0,
-     2422.0
+     1366.0,
+     2438.0
     ],
     [
      "ScaleBook::ability",
@@ -1496,39 +1476,29 @@
    "to": 64,
    "symbols": [
     [
-     "gx_view::chars::entry_at",
-     7040.0,
-     18304.0
-    ],
-    [
-     "gx_view::sba_cand::refresh",
-     8362.0,
-     18742.0
+     "gx_view::derive::refresh_closure",
+     10254.0,
+     21143.0
     ],
     [
      "gx_core::control::activate::controlled",
-     6546.0,
-     16242.0
-    ],
-    [
-     "gx_view::chars::get",
-     3840.0,
-     9984.0
+     5412.0,
+     13572.0
     ],
     [
      "gx_view::sba_cand::obj_bits",
-     3400.0,
-     7752.0
+     3240.0,
+     7336.0
     ],
     [
      "gx_core::control::activate::list",
-     3268.0,
-     6276.0
+     3652.0,
+     7268.0
     ],
     [
      "gx_core::control::activate::potential",
-     1358.0,
-     2422.0
+     1366.0,
+     2438.0
     ],
     [
      "ScaleBook::ability",
@@ -1545,39 +1515,29 @@
    "to": 16,
    "symbols": [
     [
-     "gx_view::chars::entry_at",
-     7040.0,
-     9856.0
-    ],
-    [
-     "gx_view::sba_cand::refresh",
-     8362.0,
-     10954.0
+     "gx_view::derive::refresh_closure",
+     10254.0,
+     12974.0
     ],
     [
      "gx_core::control::activate::controlled",
-     6546.0,
-     8970.0
-    ],
-    [
-     "gx_view::chars::get",
-     3840.0,
-     5376.0
+     5412.0,
+     7452.0
     ],
     [
      "gx_view::sba_cand::obj_bits",
-     3400.0,
-     4488.0
+     3240.0,
+     4264.0
     ],
     [
      "gx_core::control::activate::list",
-     3268.0,
-     4020.0
+     3652.0,
+     4564.0
     ],
     [
      "gx_core::control::activate::potential",
-     1358.0,
-     1626.0
+     1366.0,
+     1638.0
     ],
     [
      "ScaleBook::ability",
@@ -1594,14 +1554,14 @@
    "to": 200,
    "symbols": [
     [
-     "gx_view::sba_cand::refresh",
-     8362.0,
-     37798.0
+     "gx_view::derive::refresh_closure",
+     10254.0,
+     39881.0
     ],
     [
      "gx_view::sba_cand::obj_bits",
-     3400.0,
-     10600.0
+     3240.0,
+     9440.0
     ]
    ]
   },
@@ -1613,29 +1573,14 @@
    "to": 64,
    "symbols": [
     [
-     "gx_view::chars::entry_at",
-     3076.3,
-     7981.4
-    ],
-    [
      "gx_core::control::activate::controlled",
-     3080.7,
-     7643.9
-    ],
-    [
-     "gx_view::chars::get",
-     2237.3,
-     5804.6
-    ],
-    [
-     "gx_core::control::combat::unit",
-     11020.8,
-     13470.7
+     2547.0,
+     6387.3
     ],
     [
      "gx_core::control::activate::list",
-     1538.0,
-     2953.6
+     1720.6,
+     3424.3
     ],
     [
      "Build::add",
@@ -1644,23 +1589,38 @@
     ],
     [
      "gx_core::control::activate::potential",
-     639.6,
-     1140.8
+     643.8,
+     1149.3
+    ],
+    [
+     "gx_view::derive::refresh_closure",
+     2448.8,
+     2878.9
     ],
     [
      "gx_core::control::combat::attack::options",
-     4167.5,
-     4419.0
+     3371.1,
+     3669.7
     ],
     [
-     "gx_view::chars::refresh",
-     269.0,
-     489.1
+     "ScaleBook::ability",
+     84.7,
+     220.3
     ],
     [
-     "gx_view::trig_index::refresh",
-     392.4,
-     535.9
+     "gx_state::event::emit::emit",
+     171.5,
+     200.0
+    ],
+    [
+     "ScaleBook::statics",
+     112.7,
+     138.5
+    ],
+    [
+     "gx_core::control::step::untap",
+     17.6,
+     43.4
     ]
    ]
   },
@@ -1672,24 +1632,14 @@
    "to": 40,
    "symbols": [
     [
-     "gx_view::chars::refresh",
-     10375.0,
-     74119.0
-    ],
-    [
-     "gx_view::repl_index::refresh",
-     6426.0,
-     11490.0
+     "gx_view::derive::refresh_closure",
+     20176.0,
+     81868.0
     ],
     [
      "Walk::keyword_counters",
-     894.0,
-     5814.0
-    ],
-    [
-     "gx_view::chars::seed::seed",
-     1000.0,
-     3806.0
+     871.0,
+     5651.0
     ],
     [
      "ScaleBook::face",
@@ -1712,28 +1662,18 @@
    "symbols": [
     [
      "gx_core::control::activate::controlled",
-     1758.0,
-     12363.0
-    ],
-    [
-     "gx_view::chars::entry_at",
-     1320.0,
-     10560.0
-    ],
-    [
-     "gx_view::chars::get",
-     960.0,
-     7680.0
+     1431.0,
+     10356.0
     ],
     [
      "gx_core::control::activate::list",
-     1164.0,
-     4454.0
+     1266.0,
+     5194.0
     ],
     [
      "gx_core::control::activate::potential",
-     514.0,
-     1671.0
+     518.0,
+     1677.0
     ],
     [
      "ScaleBook::ability",
@@ -1750,29 +1690,24 @@
    "to": 64,
    "symbols": [
     [
-     "gx_view::chars::refresh",
-     19475.0,
-     2597075.0
+     "gx_view::derive::refresh_closure",
+     28976.0,
+     2488094.0
     ],
     [
      "gx_view::ce::entry_from_bytes",
      0.0,
-     113457.0
+     112640.0
     ],
     [
      "Walk::keyword_counters",
-     1594.0,
-     22681.0
+     1551.0,
+     22038.0
     ],
     [
      "ScaleBook::face",
      680.0,
      5848.0
-    ],
-    [
-     "gx_view::repl_index::refresh",
-     7146.0,
-     9462.0
     ],
     [
      "Program::face",
@@ -1799,24 +1734,14 @@
    "to": 200,
    "symbols": [
     [
-     "gx_view::chars::refresh",
-     19475.0,
-     112341.0
+     "gx_view::derive::refresh_closure",
+     28976.0,
+     115914.0
     ],
     [
      "Walk::keyword_counters",
-     1594.0,
-     8624.0
-    ],
-    [
-     "gx_view::repl_index::refresh",
-     7146.0,
-     11582.0
-    ],
-    [
-     "gx_view::chars::seed::seed",
-     1400.0,
-     5409.0
+     1551.0,
+     8381.0
     ],
     [
      "ScaleBook::face",
@@ -1838,39 +1763,19 @@
    "to": 200,
    "symbols": [
     [
-     "gx_view::chars::refresh",
-     19876.0,
-     112753.0
+     "gx_view::derive::refresh_closure",
+     51523.0,
+     144707.0
     ],
     [
      "Walk::keyword_counters",
-     1629.0,
-     8664.0
-    ],
-    [
-     "gx_view::repl_index::refresh",
-     7146.0,
-     11582.0
-    ],
-    [
-     "gx_view::trig_index::refresh",
-     7368.0,
-     11801.0
-    ],
-    [
-     "gx_view::chars::seed::seed",
-     1420.0,
-     5429.0
+     1585.0,
+     8420.0
     ],
     [
      "ScaleBook::face",
      697.0,
      4097.0
-    ],
-    [
-     "gx_view::ce::refresh",
-     11298.0,
-     13298.0
     ],
     [
      "ScaleBook::statics",
@@ -1879,13 +1784,23 @@
     ],
     [
      "ScaleWorld::create_in",
-     1824.0,
-     3074.0
+     1825.0,
+     3075.0
     ],
     [
      "Program::statics",
      1405.0,
      2405.0
+    ],
+    [
+     "Program::face",
+     205.0,
+     1205.0
+    ],
+    [
+     "__memcpy_avx_unaligned_erms",
+     222543.0,
+     222560.0
     ]
    ]
   },
@@ -1897,29 +1812,14 @@
    "to": 40,
    "symbols": [
     [
-     "gx_view::chars::refresh",
-     284267.0,
-     309043.0
-    ],
-    [
-     "gx_view::repl_index::refresh",
-     6426.0,
-     11490.0
-    ],
-    [
-     "gx_view::trig_index::refresh",
-     6708.0,
-     11350.0
+     "gx_view::derive::refresh_closure",
+     282744.0,
+     315641.0
     ],
     [
      "ScaleBook::face",
      4437.0,
      6817.0
-    ],
-    [
-     "gx_view::ce::refresh",
-     11326.0,
-     12726.0
     ],
     [
      "ScaleBook::statics",
@@ -1928,8 +1828,8 @@
     ],
     [
      "ScaleWorld::create_in",
-     1699.0,
-     2574.0
+     1700.0,
+     2575.0
     ],
     [
      "Program::statics",
@@ -1951,34 +1851,19 @@
    "to": 8,
    "symbols": [
     [
-     "gx_view::sba_cand::refresh",
-     12576.0,
-     16110.0
-    ],
-    [
-     "gx_view::chars::entry_at",
-     10560.0,
-     14080.0
+     "gx_view::derive::refresh_closure",
+     14604.0,
+     18264.0
     ],
     [
      "gx_core::control::activate::controlled",
-     9306.0,
-     12066.0
-    ],
-    [
-     "gx_view::chars::get",
-     5760.0,
-     7680.0
+     7692.0,
+     9972.0
     ],
     [
      "gx_view::sba_cand::obj_bits",
-     5100.0,
-     6800.0
-    ],
-    [
-     "gx_core::control::priority::next_live",
-     29.0,
-     33.0
+     4860.0,
+     6480.0
     ]
    ]
   }
@@ -1988,288 +1873,288 @@
    "engine": "gaussian",
    "axis": "perms",
    "op": "pass",
-   "intercept": 16088.2,
-   "slope": 738.7,
+   "intercept": 14936.9,
+   "slope": 455.8,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "perms",
    "op": "turn",
-   "intercept": 7649.4,
-   "slope": 809.4,
+   "intercept": 13746.9,
+   "slope": 191.2,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "perms",
    "op": "change",
-   "intercept": 20018.9,
-   "slope": 568.7,
+   "intercept": 21043.2,
+   "slope": 496.8,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "perms",
    "op": "anthem",
-   "intercept": 365250.9,
-   "slope": 296.6,
+   "intercept": 335141.8,
+   "slope": 275.3,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "perms",
    "op": "enter",
-   "intercept": 57207.9,
-   "slope": 630.1,
+   "intercept": 60553.7,
+   "slope": 557.3,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "perms",
    "op": "legal",
-   "intercept": 5298.9,
-   "slope": 223.8,
+   "intercept": 4712.0,
+   "slope": 102.3,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "effects",
    "op": "pass",
-   "intercept": 45634.5,
-   "slope": 721.8,
+   "intercept": 33161.7,
+   "slope": 439.4,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "effects",
    "op": "turn",
-   "intercept": 43792.1,
-   "slope": 1631.3,
+   "intercept": 25231.5,
+   "slope": 1395.6,
    "shape": "sublinear"
   },
   {
    "engine": "gaussian",
    "axis": "effects",
    "op": "change",
-   "intercept": 186716.9,
-   "slope": 40622.3,
+   "intercept": 167853.8,
+   "slope": 38956.6,
    "shape": "sublinear"
   },
   {
    "engine": "gaussian",
    "axis": "effects",
    "op": "anthem",
-   "intercept": 371740.6,
-   "slope": 38921.9,
+   "intercept": 341411.5,
+   "slope": 37498.2,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "effects",
    "op": "enter",
-   "intercept": 226113.8,
-   "slope": 40994.2,
+   "intercept": 209561.9,
+   "slope": 39328.7,
    "shape": "sublinear"
   },
   {
    "engine": "gaussian",
    "axis": "effects",
    "op": "legal",
-   "intercept": 14249.3,
-   "slope": 223.8,
+   "intercept": 8804.2,
+   "slope": 102.6,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "triggers",
    "op": "pass",
-   "intercept": 45634.5,
-   "slope": 721.8,
+   "intercept": 33161.7,
+   "slope": 439.4,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "triggers",
    "op": "turn",
-   "intercept": 39392.6,
-   "slope": 298.6,
+   "intercept": 21361.6,
+   "slope": 120.3,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "triggers",
    "op": "change",
-   "intercept": 42764.1,
-   "slope": 568.7,
+   "intercept": 40913.7,
+   "slope": 496.9,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "triggers",
    "op": "anthem",
-   "intercept": 377203.3,
-   "slope": 453.2,
+   "intercept": 346225.6,
+   "slope": 432.9,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "triggers",
    "op": "enter",
-   "intercept": 82500.9,
-   "slope": 826.5,
+   "intercept": 82913.2,
+   "slope": 754.4,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "triggers",
    "op": "legal",
-   "intercept": 14249.3,
-   "slope": 223.8,
+   "intercept": 8804.2,
+   "slope": 102.6,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "replacements",
    "op": "pass",
-   "intercept": 45635.0,
-   "slope": 721.7,
+   "intercept": 33157.7,
+   "slope": 440.1,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "replacements",
    "op": "turn",
-   "intercept": 39497.0,
-   "slope": 313.3,
+   "intercept": 21463.4,
+   "slope": 135.1,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "replacements",
    "op": "change",
-   "intercept": 42762.2,
-   "slope": 754.1,
+   "intercept": 40910.6,
+   "slope": 679.4,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "replacements",
    "op": "anthem",
-   "intercept": 380851.9,
-   "slope": 961.2,
+   "intercept": 349871.3,
+   "slope": 934.3,
    "shape": "sublinear"
   },
   {
    "engine": "gaussian",
    "axis": "replacements",
    "op": "enter",
-   "intercept": 86145.1,
-   "slope": 1335.3,
+   "intercept": 86553.4,
+   "slope": 1256.8,
    "shape": "sublinear"
   },
   {
    "engine": "gaussian",
    "axis": "replacements",
    "op": "legal",
-   "intercept": 14248.9,
-   "slope": 223.9,
+   "intercept": 8801.7,
+   "slope": 103.1,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "yard",
    "op": "pass",
-   "intercept": 45636.6,
-   "slope": 183.2,
+   "intercept": 33161.2,
+   "slope": 179.1,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "yard",
    "op": "turn",
-   "intercept": 39389.7,
-   "slope": 1.3,
+   "intercept": 21357.0,
+   "slope": 1.2,
    "shape": "flat"
   },
   {
    "engine": "gaussian",
    "axis": "yard",
    "op": "change",
-   "intercept": 42769.4,
-   "slope": 563.7,
+   "intercept": 40919.5,
+   "slope": 490.8,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "yard",
    "op": "anthem",
-   "intercept": 377109.9,
-   "slope": 223.9,
+   "intercept": 346148.7,
+   "slope": 203.8,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "yard",
    "op": "enter",
-   "intercept": 82405.7,
-   "slope": 614.3,
+   "intercept": 82835.2,
+   "slope": 540.4,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "yard",
    "op": "legal",
-   "intercept": 14249.1,
-   "slope": 0.0,
+   "intercept": 8803.1,
+   "slope": -0.0,
    "shape": "flat"
   },
   {
    "engine": "gaussian",
    "axis": "seats",
    "op": "pass",
-   "intercept": 18466.9,
-   "slope": 6842.6,
+   "intercept": 17736.4,
+   "slope": 3909.7,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "seats",
    "op": "turn",
-   "intercept": 50085.2,
-   "slope": -795.3,
+   "intercept": 28753.8,
+   "slope": -984.6,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "seats",
    "op": "change",
-   "intercept": 11583.5,
-   "slope": 8927.5,
+   "intercept": 12399.0,
+   "slope": 8300.8,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "seats",
    "op": "anthem",
-   "intercept": 167327.7,
-   "slope": 76350.0,
+   "intercept": 154872.1,
+   "slope": 69758.6,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "seats",
    "op": "enter",
-   "intercept": 26804.7,
-   "slope": 17210.8,
+   "intercept": 28925.2,
+   "slope": 17021.4,
    "shape": "linear"
   },
   {
    "engine": "gaussian",
    "axis": "seats",
    "op": "legal",
-   "intercept": 6943.1,
-   "slope": 1824.9,
+   "intercept": 6547.1,
+   "slope": 563.4,
    "shape": "linear"
   },
   {
@@ -2565,7 +2450,7 @@
   {
    "axis": "perms",
    "op": "pass",
-   "gaussian_at_base": 45636,
+   "gaussian_at_base": 33169,
    "dirac_at_base": 4064,
    "lower_at_base": "dirac",
    "cross_at": null
@@ -2573,7 +2458,7 @@
   {
    "axis": "perms",
    "op": "turn",
-   "gaussian_at_base": 40025,
+   "gaussian_at_base": 21395,
    "dirac_at_base": 7637,
    "lower_at_base": "dirac",
    "cross_at": null
@@ -2581,7 +2466,7 @@
   {
    "axis": "perms",
    "op": "change",
-   "gaussian_at_base": 42767,
+   "gaussian_at_base": 40915,
    "dirac_at_base": 27947,
    "lower_at_base": "dirac",
    "cross_at": null
@@ -2589,23 +2474,23 @@
   {
    "axis": "perms",
    "op": "anthem",
-   "gaussian_at_base": 377115,
+   "gaussian_at_base": 346154,
    "dirac_at_base": 106449,
    "lower_at_base": "dirac",
-   "cross_at": 271
+   "cross_at": 241
   },
   {
    "axis": "perms",
    "op": "enter",
-   "gaussian_at_base": 82412,
+   "gaussian_at_base": 82846,
    "dirac_at_base": 68815,
    "lower_at_base": "dirac",
-   "cross_at": null
+   "cross_at": 366
   },
   {
    "axis": "perms",
    "op": "legal",
-   "gaussian_at_base": 14251,
+   "gaussian_at_base": 8804,
    "dirac_at_base": 19695,
    "lower_at_base": "gaussian",
    "cross_at": null
@@ -2613,7 +2498,7 @@
   {
    "axis": "effects",
    "op": "pass",
-   "gaussian_at_base": 45634,
+   "gaussian_at_base": 33162,
    "dirac_at_base": 4063,
    "lower_at_base": "dirac",
    "cross_at": null
@@ -2621,7 +2506,7 @@
   {
    "axis": "effects",
    "op": "turn",
-   "gaussian_at_base": 43792,
+   "gaussian_at_base": 25232,
    "dirac_at_base": 8149,
    "lower_at_base": "dirac",
    "cross_at": null
@@ -2629,7 +2514,7 @@
   {
    "axis": "effects",
    "op": "change",
-   "gaussian_at_base": 186717,
+   "gaussian_at_base": 167854,
    "dirac_at_base": 35691,
    "lower_at_base": "dirac",
    "cross_at": null
@@ -2637,7 +2522,7 @@
   {
    "axis": "effects",
    "op": "anthem",
-   "gaussian_at_base": 371741,
+   "gaussian_at_base": 341412,
    "dirac_at_base": 110616,
    "lower_at_base": "dirac",
    "cross_at": null
@@ -2645,7 +2530,7 @@
   {
    "axis": "effects",
    "op": "enter",
-   "gaussian_at_base": 226114,
+   "gaussian_at_base": 209562,
    "dirac_at_base": 85697,
    "lower_at_base": "dirac",
    "cross_at": null
@@ -2653,7 +2538,7 @@
   {
    "axis": "effects",
    "op": "legal",
-   "gaussian_at_base": 14249,
+   "gaussian_at_base": 8804,
    "dirac_at_base": 18982,
    "lower_at_base": "gaussian",
    "cross_at": null
@@ -2661,7 +2546,7 @@
   {
    "axis": "triggers",
    "op": "pass",
-   "gaussian_at_base": 45634,
+   "gaussian_at_base": 33162,
    "dirac_at_base": 4063,
    "lower_at_base": "dirac",
    "cross_at": null
@@ -2669,7 +2554,7 @@
   {
    "axis": "triggers",
    "op": "turn",
-   "gaussian_at_base": 39393,
+   "gaussian_at_base": 21362,
    "dirac_at_base": 7524,
    "lower_at_base": "dirac",
    "cross_at": null
@@ -2677,7 +2562,7 @@
   {
    "axis": "triggers",
    "op": "change",
-   "gaussian_at_base": 42764,
+   "gaussian_at_base": 40914,
    "dirac_at_base": 27088,
    "lower_at_base": "dirac",
    "cross_at": null
@@ -2685,15 +2570,15 @@
   {
    "axis": "triggers",
    "op": "anthem",
-   "gaussian_at_base": 377203,
+   "gaussian_at_base": 346226,
    "dirac_at_base": 106014,
    "lower_at_base": "dirac",
-   "cross_at": 2368
+   "cross_at": 1782
   },
   {
    "axis": "triggers",
    "op": "enter",
-   "gaussian_at_base": 82501,
+   "gaussian_at_base": 82913,
    "dirac_at_base": 68562,
    "lower_at_base": "dirac",
    "cross_at": null
@@ -2701,7 +2586,7 @@
   {
    "axis": "triggers",
    "op": "legal",
-   "gaussian_at_base": 14249,
+   "gaussian_at_base": 8804,
    "dirac_at_base": 18910,
    "lower_at_base": "gaussian",
    "cross_at": null
@@ -2709,7 +2594,7 @@
   {
    "axis": "replacements",
    "op": "pass",
-   "gaussian_at_base": 45635,
+   "gaussian_at_base": 33158,
    "dirac_at_base": 4014,
    "lower_at_base": "dirac",
    "cross_at": null
@@ -2717,39 +2602,39 @@
   {
    "axis": "replacements",
    "op": "turn",
-   "gaussian_at_base": 39497,
+   "gaussian_at_base": 21463,
    "dirac_at_base": 7601,
    "lower_at_base": "dirac",
-   "cross_at": 252
+   "cross_at": 45
   },
   {
    "axis": "replacements",
    "op": "change",
-   "gaussian_at_base": 42762,
+   "gaussian_at_base": 40911,
    "dirac_at_base": 26738,
    "lower_at_base": "dirac",
-   "cross_at": 25
+   "cross_at": 20
   },
   {
    "axis": "replacements",
    "op": "anthem",
-   "gaussian_at_base": 380852,
+   "gaussian_at_base": 349871,
    "dirac_at_base": 106407,
    "lower_at_base": "dirac",
-   "cross_at": 78
+   "cross_at": 69
   },
   {
    "axis": "replacements",
    "op": "enter",
-   "gaussian_at_base": 86145,
+   "gaussian_at_base": 86553,
    "dirac_at_base": 68814,
    "lower_at_base": "dirac",
-   "cross_at": 29
+   "cross_at": 26
   },
   {
    "axis": "replacements",
    "op": "legal",
-   "gaussian_at_base": 14249,
+   "gaussian_at_base": 8802,
    "dirac_at_base": 18393,
    "lower_at_base": "gaussian",
    "cross_at": null
@@ -2757,7 +2642,7 @@
   {
    "axis": "yard",
    "op": "pass",
-   "gaussian_at_base": 45637,
+   "gaussian_at_base": 33161,
    "dirac_at_base": 4102,
    "lower_at_base": "dirac",
    "cross_at": null
@@ -2765,15 +2650,15 @@
   {
    "axis": "yard",
    "op": "turn",
-   "gaussian_at_base": 39390,
+   "gaussian_at_base": 21357,
    "dirac_at_base": 7554,
    "lower_at_base": "dirac",
-   "cross_at": 2226
+   "cross_at": 959
   },
   {
    "axis": "yard",
    "op": "change",
-   "gaussian_at_base": 42769,
+   "gaussian_at_base": 40920,
    "dirac_at_base": 28627,
    "lower_at_base": "dirac",
    "cross_at": null
@@ -2781,7 +2666,7 @@
   {
    "axis": "yard",
    "op": "anthem",
-   "gaussian_at_base": 377110,
+   "gaussian_at_base": 346149,
    "dirac_at_base": 106512,
    "lower_at_base": "dirac",
    "cross_at": null
@@ -2789,7 +2674,7 @@
   {
    "axis": "yard",
    "op": "enter",
-   "gaussian_at_base": 82406,
+   "gaussian_at_base": 82835,
    "dirac_at_base": 69180,
    "lower_at_base": "dirac",
    "cross_at": null
@@ -2797,15 +2682,15 @@
   {
    "axis": "yard",
    "op": "legal",
-   "gaussian_at_base": 14249,
+   "gaussian_at_base": 8803,
    "dirac_at_base": 20361,
    "lower_at_base": "gaussian",
-   "cross_at": 269
+   "cross_at": 509
   },
   {
    "axis": "seats",
    "op": "pass",
-   "gaussian_at_base": 45837,
+   "gaussian_at_base": 33375,
    "dirac_at_base": 4082,
    "lower_at_base": "dirac",
    "cross_at": null
@@ -2813,15 +2698,15 @@
   {
    "axis": "seats",
    "op": "turn",
-   "gaussian_at_base": 46904,
+   "gaussian_at_base": 24815,
    "dirac_at_base": 7405,
    "lower_at_base": "dirac",
-   "cross_at": 57
+   "cross_at": 23
   },
   {
    "axis": "seats",
    "op": "change",
-   "gaussian_at_base": 47294,
+   "gaussian_at_base": 45602,
    "dirac_at_base": 26696,
    "lower_at_base": "dirac",
    "cross_at": null
@@ -2829,7 +2714,7 @@
   {
    "axis": "seats",
    "op": "anthem",
-   "gaussian_at_base": 472728,
+   "gaussian_at_base": 433906,
    "dirac_at_base": 105872,
    "lower_at_base": "dirac",
    "cross_at": null
@@ -2837,7 +2722,7 @@
   {
    "axis": "seats",
    "op": "enter",
-   "gaussian_at_base": 95648,
+   "gaussian_at_base": 97011,
    "dirac_at_base": 68426,
    "lower_at_base": "dirac",
    "cross_at": null
@@ -2845,7 +2730,7 @@
   {
    "axis": "seats",
    "op": "legal",
-   "gaussian_at_base": 14243,
+   "gaussian_at_base": 8801,
    "dirac_at_base": 18554,
    "lower_at_base": "gaussian",
    "cross_at": null
