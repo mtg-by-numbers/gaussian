@@ -160,6 +160,7 @@ pub const LOWERED: &[&str] = &[
     "Operation::AddMana",
     "ManaProduction::Amount",
     "ManaProduction::All",
+    "ManaProduction::ChooseOne",
     "CounterKind::PowerToughness",
     "MovementDestination::OwnersHand",
     "MovementDestination::OwnersGraveyard",
@@ -184,7 +185,7 @@ const LOWERED_PREFIX: [&str; 12] = [
 ];
 
 /// Bumped whenever the lowering changes, so a stale cache is never read.
-const VERSION: &str = "w7-token-effect/1";
+const VERSION: &str = "w7-token-effect-mana/1";
 
 fn lowered(kind: &str) -> bool {
     LOWERED.contains(&kind)

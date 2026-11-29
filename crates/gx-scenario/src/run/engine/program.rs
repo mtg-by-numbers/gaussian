@@ -12,7 +12,7 @@ mod effects;
 mod tokens;
 mod words;
 
-use super::mutant::{Mutation, Word};
+use super::mutant::{ManaWord, Mutation, Word};
 use crate::dsl::{Activated, Def, Triggered, Where};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
@@ -213,6 +213,43 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
     })
 }
 
+/// The mana abilities of `mana-choice` (CR 106.1, 605.1a): `{T}`: add one
+/// mana of one colour, one ability per colour in W U B R G order, so the
+/// player chooses the colour by choosing the ability. Under
+/// `FlexPaysTwice` one ability adds every colour at once.
+fn choice_rows(mask: u8, mutation: Mutation) -> Result<Vec<AbilityRow>, String> {
+    let names = ["{W}", "{U}", "{B}", "{R}", "{G}"];
+    let colours: Vec<&str> = (0..5)
+        .filter(|i| mask & 1 << i != 0)
+        .filter_map(|i| names.get(i).copied())
+        .collect();
+    let groups: Vec<Vec<&str>> = if mutation == Mutation::Mana(ManaWord::FlexPaysTwice) {
+        vec![colours]
+    } else {
+        colours.into_iter().map(|c| vec![c]).collect()
+    };
+    let mut out = Vec::new();
+    for g in groups.into_iter().filter(|g| !g.is_empty()) {
+        let text: String = (0..g.len())
+            .map(|k| format!("ADD_MANA ctx.controller, k{k}; "))
+            .collect::<String>()
+            + "RET";
+        let ops = routine(Some(&text))?;
+        out.push(AbilityRow {
+            cost: [0; 8],
+            tap: true,
+            mana: mana_ability(&ops, mutation),
+            targets: Vec::new(),
+            timing: Timing::Instant,
+            consts: g.iter().map(|m| mana_word(m)).collect::<Result<_, _>>()?,
+            regs: 1,
+            ops,
+            legs: Vec::new(),
+        });
+    }
+    Ok(out)
+}
+
 /// An equip ability (CR 702.6a): `cost`, sorcery timing, one target (a
 /// creature its controller controls) and `ATTACH_TO` the source to it.
 fn equip_row(cost: &str, mutation: Mutation) -> Result<AbilityRow, String> {
@@ -279,6 +316,9 @@ pub struct ScenarioProgram {
     /// Whether any row has a layout other than normal (`Program::has_faces`),
     /// set once when the table is built.
     faced: bool,
+    /// Whether any row has two or more cost-free mana abilities
+    /// (`Program::has_flex_mana`), set once when the table is built.
+    flex: bool,
 }
 
 /// A mana cost's pips (WUBRG C, snow, generic): `{N}` is generic.
@@ -385,6 +425,11 @@ impl ScenarioProgram {
         }
         tokens::link(&mut p, defs, mutation)?;
         p.faced = p.rows.iter().any(|r| r.layout != 0);
+        p.flex = mutation != Mutation::Mana(ManaWord::FlexCountsFirstOnly)
+            && p.rows.iter().any(|r| {
+                let free = |a: &&AbilityRow| a.mana && a.cost == [0; 8] && a.legs.is_empty();
+                r.abilities.iter().filter(free).count() >= 2
+            });
         p.ids = ids;
         Ok(p)
     }
@@ -408,7 +453,8 @@ impl ScenarioProgram {
         }
         let cost = pips(d.cost.as_deref().unwrap_or(""), false)?;
         face.mana_value = cost.iter().sum();
-        if d.activated.len() + usize::from(d.equip.is_some()) > ABILITIES {
+        let choices = d.mana_choice.count_ones() as usize;
+        if d.activated.len() + usize::from(d.equip.is_some()) + choices > ABILITIES {
             return Err(format!("at most {ABILITIES} activated abilities"));
         }
         let mut abilities: Vec<AbilityRow> = d
@@ -419,6 +465,7 @@ impl ScenarioProgram {
         if let Some(c) = &d.equip {
             abilities.push(equip_row(c, mutation)?);
         }
+        abilities.extend(choice_rows(d.mana_choice, mutation)?);
         let targets: Vec<Target> = (0..d.targets.len())
             .filter_map(|i| filtered(d, i, ids, mutation))
             .collect();
@@ -624,6 +671,9 @@ impl Program for ScenarioProgram {
     }
     fn has_triggers(&self) -> bool {
         self.rows.iter().any(|r| !r.triggers.is_empty())
+    }
+    fn has_flex_mana(&self) -> bool {
+        self.flex
     }
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<Trigger<'_>> {
         self.trigger_row(self.face_row(card, face)?, usize::from(i))

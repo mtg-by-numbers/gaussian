@@ -176,6 +176,111 @@ fn add_yield<G: EmitStore, D: gx_view::derive::Buffer + ?Sized>(
     }
 }
 
+/// Flexible mechanical sources (05 "Mana potential"): per unit of the
+/// supply's `flex`, its slot and, per type, its lowest-index mechanical
+/// ability adding that type. Stack arrays, no allocation (D2).
+struct FlexAt {
+    slot: [u16; mana::FLEX],
+    abil: [[u8; unit::TYPES]; mana::FLEX],
+}
+
+/// One source's mechanical abilities: the type mask, per type the first
+/// ability adding it, whether every one adds one unit of one shared class
+/// and attributes, that key, and the first ability.
+struct Mech {
+    mask: u8,
+    abil: [u8; unit::TYPES],
+    units: bool,
+    rest: Option<u16>,
+    first: Option<u8>,
+}
+
+fn mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> Mech {
+    let prog = cx.env.derive.prog;
+    let mut m = Mech {
+        mask: 0,
+        abil: [u8::MAX; unit::TYPES],
+        units: true,
+        rest: None,
+        first: None,
+    };
+    for i in 0..MAX_ABILITIES {
+        let Some(ab) = act_::ability_of(cx.g, &*cx.d, prog, slot, i) else {
+            break;
+        };
+        if mechanical(&ab) == 0 || !act_::ready(cx, seat, slot, &ab, true) {
+            continue;
+        }
+        m.first.get_or_insert(i);
+        match act_::one_unit(&ab) {
+            Some(k) if m.rest.is_none_or(|r| r == k & 0xf0ff) => {
+                m.rest = Some(k & 0xf0ff);
+                let t = unit::ty(k);
+                if let Some(a) = m.abil.get_mut(usize::from(t)).filter(|a| **a == u8::MAX) {
+                    *a = i;
+                }
+                m.mask |= 1 << t;
+            }
+            _ => m.units = false,
+        }
+    }
+    m
+}
+
+/// The flexible step of the rule (05 "Automatic payment"), run only when
+/// the program has flexible sources: the pool, every other mechanical
+/// source's first ability as fixed units and every flexible source as a
+/// unit go into one exact matching. When it pays and assigns a flexible
+/// unit, activate the lowest-slot such source with the ability adding the
+/// type it was assigned: the tapped mana is in the pool at the next
+/// opening, so the matching still pays, and no source is tapped for a type
+/// the plan did not assign. When it cannot pay, ask. Returns the flexible
+/// sources too, which the greedy step then leaves alone.
+fn flex_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    pips: &Pips,
+    cells: [u32; unit::CELLS],
+) -> (Option<Auto>, [u32; SLOT_WORDS]) {
+    let prog = cx.env.derive.prog;
+    let mine = act_::controlled(cx, seat, true);
+    let mut s = mana::Supply::of(cells);
+    let mut at = FlexAt {
+        slot: [0; mana::FLEX],
+        abil: [[u8::MAX; unit::TYPES]; mana::FLEX],
+    };
+    let mut flex = [0u32; SLOT_WORDS];
+    for slot in act_::bits(&mine) {
+        let m = mech(cx, seat, slot);
+        let i = usize::from(s.flex.len);
+        if m.units && m.mask.count_ones() >= 2 && s.flex.push(m.rest.unwrap_or(0), m.mask) {
+            if let (Some(sl), Some(ab)) = (at.slot.get_mut(i), at.abil.get_mut(i)) {
+                *sl = slot;
+                *ab = m.abil;
+            }
+            if let Some(w) = flex.get_mut(usize::from(slot) / 32) {
+                *w |= 1 << (slot % 32);
+            }
+        } else if let Some(i) = m.first {
+            add_yield((cx.g, &*cx.d), prog, slot, i, &mut s.cells);
+        }
+    }
+    let Some((_, ty)) = mana::plan_flex(&s, pips, 0) else {
+        return (Some(Auto::Ask), flex);
+    };
+    let pick = ty
+        .iter()
+        .zip(at.slot.iter().zip(&at.abil))
+        .take(usize::from(s.flex.len))
+        .filter_map(|(&t, (&slot, abil))| Some((slot, *abil.get(usize::from(t))?)))
+        .min_by_key(|&(slot, _)| slot);
+    (pick.map(|(s, i)| Auto::Activate(s, i)), flex)
+}
+
 /// The rule's step for `seat` paying `pips` (the module doc): pay, the
 /// lowest-slot source of the plan, or ask.
 pub fn next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -187,9 +292,17 @@ pub fn next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if mana::plan(&cells, pips, 0).is_some() {
         return Auto::Pay;
     }
+    // A program with no flexible source never builds the supply.
+    let mut taken = [0u32; SLOT_WORDS];
+    if cx.env.derive.prog.has_flex_mana() {
+        let (a, flex) = flex_step(cx, seat, pips, cells);
+        if let Some(a) = a {
+            return a;
+        }
+        taken = flex;
+    }
     let prog = cx.env.derive.prog;
     let mine = act_::controlled(cx, seat, true);
-    let mut taken = [0u32; SLOT_WORDS];
     let mut low: Option<(u16, u8)> = None;
     let sources: u32 = mine.iter().map(|w| w.count_ones()).sum();
     for _ in 0..sources {

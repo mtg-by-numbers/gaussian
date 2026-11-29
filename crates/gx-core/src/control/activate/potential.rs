@@ -1,12 +1,17 @@
 //! `gx-core::control::activate::potential`: the mana an ability adds when it
-//! is a constant, and a seat's potential mana (CR 601.2g, 605.3a); moved out
-//! of `activate` whole (file length), unchanged.
+//! is a constant, and a seat's potential mana (CR 601.2g, 605.3a, 106.1).
+//!
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 
+use gx_prog::spell::Ability;
+use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::{Ctx, GameStore, MAX_ABILITIES, ability_of, each, ready};
-use crate::mana;
+use crate::mana::{self, Supply};
+use gx_view::chars;
+use gx_view::derive::Buffer;
 
 /// The mana word an `ADD_MANA` op adds when its amount is a constant or an
 /// immediate (a register amount is not known before the ability runs).
@@ -20,36 +25,186 @@ pub(crate) fn yield_of(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u3
     }
 }
 
-/// `seat`'s pool plus what its untapped mana sources could add now: for
-/// each permanent, its first mana ability with no mana cost, by the
-/// constant amounts of its `ADD_MANA` ops (CR 601.2g, 605.3a). A direct
-/// scan standing in for `mana_potential` (05): one ability per source, so
-/// a source with a choice of colours counts its first; a source whose
-/// ability costs mana is coupled and not counted.
+/// Whether `ab` is counted by the potential: no mana cost and no cost
+/// part past `{T}` (a mana cost or a side cost makes a coupled source).
+fn free(ab: &Ability<'_>) -> bool {
+    ab.cost == [0; 8] && ab.costs.is_empty()
+}
+
+/// Adds every constant `ADD_MANA` of `ab` to `cells`.
+fn merge_all(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>) {
+    for &op in ab.effect.ops {
+        if let Some(w) = yield_of(op, ab.effect.consts) {
+            mana::merge(cells, w);
+        }
+    }
+}
+
+/// The one unit `ab` adds, when it adds exactly one unit of one type.
+pub(crate) fn one_unit(ab: &Ability<'_>) -> Option<u16> {
+    let mut out = None;
+    for &op in ab.effect.ops {
+        if let Some(w) = yield_of(op, ab.effect.consts) {
+            let k = unit::key_of(w);
+            if out.is_some() || (w >> 16) & 0xff != 1 || usize::from(unit::ty(k)) >= unit::TYPES {
+                return None;
+            }
+            out = Some(k);
+        }
+    }
+    out
+}
+
+/// `seat`'s pool plus what its untapped mana sources could add now (CR
+/// 601.2g, 605.3a). Each source's mana abilities with no cost but `{T}`
+/// are read in index order. One such ability: its constant `ADD_MANA`
+/// amounts are fixed units. Two or more, each adding one unit of the same
+/// class and attributes: one flexible unit whose mask holds their types
+/// (106.1, the choice of a colour is the choice of an ability). Anything
+/// else, or a flexible source past [`mana::FLEX`]: the first ability only,
+/// counted in `env.mana_approx` (its mana is truly there, so no listed cast
+/// is unpayable). With `Program::has_flex_mana` false every source has at
+/// most one such ability, and the scan stops at the first as it always
+/// did: no mask, no extra ability read.
 pub fn potential<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-) -> [u32; gx_state::event::mana::CELLS] {
-    let mut cells = mana::pool(cx.g, seat);
-    // `ready` refuses a slot `seat` does not control on the battlefield, so
-    // only the mana sources are asked for their abilities, in slot order.
-    each(cx, seat, true, |cx, slot| {
-        let prog = cx.env.derive.prog;
-        for i in 0..MAX_ABILITIES {
-            let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
-                break;
-            };
-            if ab.cost != [0; 8] || !ab.costs.is_empty() || !ready(cx, seat, slot, &ab, true) {
-                continue;
-            }
-            for &op in ab.effect.ops {
-                if let Some(w) = yield_of(op, ab.effect.consts) {
-                    mana::merge(&mut cells, w);
+) -> Supply {
+    let mut s = Supply::of([0; unit::CELLS]);
+    potential_into(cx, seat, &mut s);
+    s
+}
+
+/// [`potential`] written into `s` in place (a listing keeps one, so the
+/// supply is never copied).
+pub fn potential_into<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    s: &mut Supply,
+) {
+    s.cells = mana::pool(cx.g, seat);
+    s.flex.len = 0;
+    if !cx.env.derive.prog.has_flex_mana() {
+        // `ready` refuses a slot `seat` does not control on the
+        // battlefield, so only the mana sources are asked for their
+        // abilities, in slot order.
+        each(cx, seat, true, |cx, slot| {
+            let prog = cx.env.derive.prog;
+            for i in 0..MAX_ABILITIES {
+                let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
+                    break;
+                };
+                if !free(&ab) || !ready(cx, seat, slot, &ab, true) {
+                    continue;
                 }
+                merge_all(&mut s.cells, &ab);
+                break;
             }
-            break;
-        }
+            true
+        });
+        return;
+    }
+    each(cx, seat, true, |cx, slot| {
+        source(cx, seat, slot, s);
         true
     });
-    cells
+}
+
+/// The card and face whose abilities the permanent in `slot` has (as
+/// [`super::ability_of`] reads them), read once per source.
+fn face_of<G: GameStore, D: Buffer + ?Sized>(g: &mut G, d: &D, slot: u16) -> Option<(u16, u8)> {
+    let s = g.regions().slots.get(slot as usize).copied()?;
+    let v = d.view();
+    chars::ability_face(chars::copies(v.ce_orders), &s, v.chars, slot.into())
+}
+
+/// A source's alternatives so far: their type mask, the class and
+/// attributes they all share, and whether each adds one unit of them.
+struct Alts {
+    mask: u8,
+    rest: Option<u16>,
+    units: bool,
+}
+
+impl Alts {
+    fn note(&mut self, ab: &Ability<'_>) {
+        match one_unit(ab) {
+            Some(k) if self.units && self.rest.is_none_or(|r| r == k & 0xf0ff) => {
+                self.rest = Some(k & 0xf0ff);
+                self.mask |= 1 << unit::ty(k);
+            }
+            _ => self.units = false,
+        }
+    }
+}
+
+/// One source's share of [`potential`] when the program has flexible
+/// sources. The face is read once; `ready` runs once per `{T}` shape, as
+/// every cost-free mana ability of one source has no target (605.1a) and
+/// instant timing, so only its `{T}` part can differ.
+fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    s: &mut Supply,
+) {
+    let prog = cx.env.derive.prog;
+    let Some((card, face)) = face_of(cx.g, &*cx.d, slot) else {
+        return;
+    };
+    let (mut first, mut n) = (None, 0u8);
+    let mut alt = Alts {
+        mask: 0,
+        rest: None,
+        units: true,
+    };
+    // `ready` by `{T}` part: untapped-only and not.
+    let mut ok: [Option<bool>; 2] = [None; 2];
+    for i in 0..MAX_ABILITIES {
+        let Some(ab) = prog.ability(card, face, i) else {
+            break;
+        };
+        if !free(&ab) || !ab.mana {
+            continue;
+        }
+        let k = usize::from(ab.tap);
+        let fresh = !ab.effect.targets.is_empty()
+            || ab.effect.timing != gx_prog::spell::Timing::Instant
+            || ok.get(k).copied().flatten().is_none();
+        let r = if fresh {
+            let r = ready(cx, seat, slot, &ab, true);
+            if let Some(o) = ok.get_mut(k) {
+                *o = Some(r);
+            }
+            r
+        } else {
+            ok.get(k).copied().flatten().unwrap_or(false)
+        };
+        if !r {
+            continue;
+        }
+        n += 1;
+        // A source's units are read only once it has a second ability, so
+        // a one-ability source costs what it did before (no decode).
+        match (n, first) {
+            (1, _) => first = Some(ab),
+            (2, Some(f)) => {
+                alt.note(&f);
+                alt.note(&ab);
+            }
+            _ => alt.note(&ab),
+        }
+    }
+    let Some(ab) = first else {
+        return;
+    };
+    // Every alternative the same one unit: the first is exact.
+    let same = alt.units && alt.mask.count_ones() == 1;
+    if n >= 2 && !same {
+        if alt.units && s.flex.push(alt.rest.unwrap_or(0), alt.mask) {
+            return;
+        }
+        cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
+    }
+    merge_all(&mut s.cells, &ab);
 }

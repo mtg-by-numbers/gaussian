@@ -190,16 +190,13 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         .copied()
         .unwrap_or(0)
         .saturating_add(tax);
-    let units: u32 = cells
-        .iter()
-        .map(|&c| u32::from(gx_state::event::mana::count(c)))
-        .sum();
+    let units = cells.units();
     let pays = |x: u8| {
         let mut t = base;
         if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
             *g = generic.saturating_add(x);
         }
-        mana::plan(&cells, &t, 0).is_some()
+        mana::pays(&cells, &t, 0)
     };
     let (mut lo, mut hi) = (0u8, units.min(u32::from(u8::MAX - generic)) as u8);
     while lo < hi {

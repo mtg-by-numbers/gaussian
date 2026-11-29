@@ -34,6 +34,12 @@ pub struct Env<'a, C> {
     pub derive: PullCx<'a>,
     /// Capacity stalls this environment met (04 "Failure modes", W3-9).
     pub stalls: u32,
+    /// Mana sources the potential counted by their first ability only (05
+    /// "Mana potential"): several abilities of unequal or larger yields, or
+    /// a flexible source past `mana::FLEX`. Reported, never a stall: the
+    /// first ability's mana is truly available, so no listed cast is
+    /// unpayable, but a payable one may go unlisted.
+    pub mana_approx: u32,
 }
 
 impl<'a, C: ChanceSource> Env<'a, C> {
@@ -95,6 +101,7 @@ macro_rules! core_scratch {
                         },
                     },
                     stalls: 0,
+                    mana_approx: 0,
                 }
             }
             fn legal_list(&self) -> (&[u32], &[u8; 16]) {

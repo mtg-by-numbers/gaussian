@@ -126,6 +126,15 @@ pub enum Effect {
     CreateTokens(Box<crate::tokens::CreateTokens>),
     /// A continuous effect until end of turn (CR 611.2; `continuous`).
     Continuous(crate::continuous::Continuous),
+    /// Add `amount` mana of one type its controller chooses among
+    /// `colours`, in W U B R G C order (CR 106.1, 106.4): compiled to one
+    /// mana ability per type, so the choice is the choice of an ability.
+    AddManaChoice {
+        /// The types to choose from, at least two.
+        colours: Vec<Mana>,
+        /// How many of the chosen type.
+        amount: u8,
+    },
 }
 
 /// An ability's announced targets and its effects in order.

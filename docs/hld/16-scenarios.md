@@ -138,7 +138,7 @@ DEFWORD   := TYPE | SUPERTYPE | P "/" T | "ability" STR | "cost" MANA
            | "triggered" EVENT ["this" | "another"] STR
            | "keywords" KEYWORD+
            | "aura" | "equipment" | "equip" MANA
-           | "colour" COLOUR+ | "protection" COLOUR+
+           | "colour" COLOUR+ | "protection" COLOUR+ | "mana-choice" COLOUR+
            | "subtype" NAME | "static" SUBOP NAME SCOPE
            | "static" ("pump" "+P/+T" | "grant" KEYWORD) SCOPE
            | "token" (N | "x") STR
@@ -340,7 +340,11 @@ its target's card types are its enchant restriction (303.4a). `equip MANA` adds
 an equip ability after the `activated` ones: that cost, sorcery timing, one
 target creature its controller controls, effect `ATTACH_TO ctx.self, r0`
 (702.6a). `colour C...` sets the face's colours and `protection C...`
-protection from those colours with the protection keyword (702.16a). The setup
+protection from those colours with the protection keyword (702.16a).
+`mana-choice C...` adds, after the `activated` and `equip` abilities, one mana
+ability per colour in W U B R G order, each `{T}`: add one mana of that colour,
+so the player chooses the colour by choosing the ability (106.1, 605.1a; 05
+"Mana potential"). The setup
 flag `attached @h` attaches the card to a permanent bound on an earlier line
 through an `Attach` event (701.3a); `attached @a @h` holds when the card `@a` is
 now attached to `@h`'s live object, `unattached @a` when it is attached to

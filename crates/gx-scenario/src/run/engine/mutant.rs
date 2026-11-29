@@ -21,6 +21,7 @@ mod effects;
 mod fx8;
 mod keyword;
 mod leave;
+mod mana;
 mod moves;
 mod owed;
 mod replace;
@@ -31,6 +32,7 @@ mod trig_faces;
 mod words;
 
 pub use effects::EffectWord;
+pub use mana::ManaWord;
 pub(super) use rules::Hidden;
 pub use statics::StaticWord;
 pub use tokens::TokenWord;
@@ -397,6 +399,8 @@ pub enum Mutation {
     Tokens(TokenWord),
     /// w7-effect: one of [`EffectWord`]'s wrong engines.
     Effects(EffectWord),
+    /// w7-mana: one of [`ManaWord`]'s wrong engines.
+    Mana(ManaWord),
 }
 
 impl Mutation {
@@ -610,6 +614,9 @@ impl Mutation {
             &["611.2c"],
         ),
         (Mutation::Effects(EffectWord::PumpIgnored), &["611.2"]),
+        // w7-mana
+        (Mutation::Mana(ManaWord::FlexCountsFirstOnly), &["106.1"]),
+        (Mutation::Mana(ManaWord::FlexPaysTwice), &["106.4"]),
     ];
 }
 

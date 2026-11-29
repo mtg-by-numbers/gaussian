@@ -39,33 +39,124 @@ const G_GENERIC: usize = mana::TYPES + 1;
 /// No cell (a path's start).
 const START: u8 = u8::MAX;
 
-/// Whether a unit of `key` can pay a pip of group `g`.
-fn accepts(g: usize, key: u16) -> bool {
-    match g {
-        G_SNOW => mana::attr(key) & mana::SNOW != 0,
-        G_GENERIC => mana::attr(key) & mana::GENERIC != 0,
-        _ => mana::ty(key) as usize == g,
+/// Flexible units one seat's potential holds (05 "Mana potential"): a
+/// source with two or more cost-free mana abilities, each adding one unit
+/// of the same restriction class and attributes, is one unit that pays as
+/// any of their types. Past this many, a source counts by its first
+/// ability and the environment's `mana_approx` counts it.
+pub const FLEX: usize = 40;
+/// Supply nodes of a matching with flexible units: the pool's cells, then
+/// the units.
+const NODES: usize = mana::CELLS + FLEX;
+
+/// A seat's flexible units (05 "Mana potential"): per unit, its key (the
+/// restriction class and attributes; the type nibble is unused) and its
+/// type mask (bit t: it can be type t). Fixed arrays, no allocation (D2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Flex {
+    /// Units held.
+    pub len: u8,
+    /// Each unit's key.
+    pub keys: [u16; FLEX],
+    /// Each unit's type mask.
+    pub masks: [u8; FLEX],
+}
+
+impl Flex {
+    /// No unit.
+    pub const NONE: Self = Self {
+        len: 0,
+        keys: [0; FLEX],
+        masks: [0; FLEX],
+    };
+
+    /// Adds a unit of `key` that can be any type in `mask`; false, and
+    /// nothing added, when [`FLEX`] are held.
+    pub fn push(&mut self, key: u16, mask: u8) -> bool {
+        let i = usize::from(self.len);
+        match (self.keys.get_mut(i), self.masks.get_mut(i)) {
+            (Some(k), Some(m)) => {
+                *k = key | u16::from(mana::NO_TYPE) << 8;
+                *m = mask;
+                self.len += 1;
+                true
+            }
+            _ => false,
+        }
     }
 }
 
-/// A payment being built: units left per cell and units each group takes
-/// from each cell. Fixed arrays, no allocation (D2).
-struct Match {
-    keys: [u16; mana::CELLS],
-    left: [u16; mana::CELLS],
-    take: [[u16; mana::CELLS]; GROUPS],
+/// What a seat could pay with (05 "Mana potential"): the pool's cells with
+/// every fixed unit merged in, and the flexible units.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Supply {
+    /// Pool cells plus fixed units.
+    pub cells: [u32; mana::CELLS],
+    /// Flexible units.
+    pub flex: Flex,
 }
 
-/// A breadth-first search's state over the cells (one augmenting path).
-struct Search {
-    prev: [(u8, u8); mana::CELLS],
-    seen: [bool; mana::CELLS],
-    queue: [u8; mana::CELLS],
+impl Supply {
+    /// The cells alone, no flexible unit.
+    pub const fn of(cells: [u32; mana::CELLS]) -> Self {
+        // A literal, not `Flex::NONE`: zeroed in place, never copied from
+        // a constant.
+        Self {
+            cells,
+            flex: Flex {
+                len: 0,
+                keys: [0; FLEX],
+                masks: [0; FLEX],
+            },
+        }
+    }
+
+    /// Every unit, fixed and flexible.
+    pub fn units(&self) -> u32 {
+        self.cells
+            .iter()
+            .map(|&c| u32::from(mana::count(c)))
+            .sum::<u32>()
+            + u32::from(self.flex.len)
+    }
+}
+
+/// The type mask of a key: its type's bit (none for no type).
+fn type_mask(key: u16) -> u8 {
+    1u8.checked_shl(u32::from(mana::ty(key))).unwrap_or(0)
+}
+
+/// Whether a unit of `key` and type mask `mask` can pay a pip of group `g`.
+fn accepts(g: usize, key: u16, mask: u8) -> bool {
+    match g {
+        G_SNOW => mana::attr(key) & mana::SNOW != 0,
+        G_GENERIC => mana::attr(key) & mana::GENERIC != 0,
+        _ => (mask >> (g & 7)) & 1 != 0,
+    }
+}
+
+/// A payment being built over `N` supply nodes (the pool's cells, then
+/// flexible units): units left per node and units each group takes from
+/// each node. Fixed arrays, no allocation (D2).
+struct Match<const N: usize> {
+    /// Nodes in use.
+    len: usize,
+    keys: [u16; N],
+    masks: [u8; N],
+    left: [u16; N],
+    take: [[u16; N]; GROUPS],
+}
+
+/// A breadth-first search's state over the nodes (one augmenting path).
+struct Search<const N: usize> {
+    prev: [(u8, u8); N],
+    seen: [bool; N],
+    queue: [u8; N],
     tail: usize,
 }
 
-impl Search {
-    /// Marks cell `c`, reached by group `h` from cell `p`, and queues it.
+impl<const N: usize> Search<N> {
+    /// Marks node `c`, reached by group `h` from node `p`, and queues it.
     fn visit(&mut self, c: usize, p: u8, h: usize) {
         if let (Some(s), Some(v)) = (self.seen.get_mut(c), self.prev.get_mut(c)) {
             *s = true;
@@ -82,7 +173,53 @@ impl Search {
     }
 }
 
-impl Match {
+impl<const N: usize> Match<N> {
+    /// Nothing held, nothing taken: a literal, zeroed in place.
+    #[inline]
+    fn empty() -> Self {
+        Self {
+            len: N,
+            keys: [0; N],
+            masks: [0; N],
+            left: [0; N],
+            // Built row by row: a nested repeat over the const `N` is
+            // zeroed in a temporary and copied.
+            take: core::array::from_fn(|_| [0; N]),
+        }
+    }
+
+    /// Nodes in use: every one for the pool's cells alone (a constant the
+    /// loops fold), else the cells and the flexible units held.
+    #[inline]
+    fn n(&self) -> usize {
+        if N == mana::CELLS { N } else { self.len.min(N) }
+    }
+
+    /// Node `i` holds `n` units of `key` that can be the types in `mask`,
+    /// counted only when `admit` lets them pay.
+    fn set(&mut self, i: usize, key: u16, mask: u8, n: u16, admit: u64) {
+        if let (Some(k), Some(m), Some(l)) = (
+            self.keys.get_mut(i),
+            self.masks.get_mut(i),
+            self.left.get_mut(i),
+        ) {
+            *k = key;
+            *m = mask;
+            *l = if admits(admit, key) { n } else { 0 };
+        }
+    }
+
+    fn accepts(&self, g: usize, c: usize) -> bool {
+        let k = self.key(c);
+        // A cell's mask is its type's bit (no store for the pool's cells).
+        let m = if c < mana::CELLS {
+            type_mask(k)
+        } else {
+            self.masks.get(c).copied().unwrap_or(0)
+        };
+        accepts(g, k, m)
+    }
+
     fn key(&self, c: usize) -> u16 {
         self.keys.get(c).copied().unwrap_or(0)
     }
@@ -99,35 +236,37 @@ impl Match {
             .unwrap_or(0)
     }
 
-    /// Moves one unit of cell `c` into (`up`) or out of group `g`'s take.
+    /// Moves one unit of node `c` into (`up`) or out of group `g`'s take.
     fn give(&mut self, g: usize, c: usize, up: bool) {
         if let Some(t) = self.take.get_mut(g).and_then(|t| t.get_mut(c)) {
             *t = if up { *t + 1 } else { t.saturating_sub(1) };
         }
     }
 
-    /// Whether cell `c` holds any admitted unit (free or taken).
+    /// Whether node `c` holds any admitted unit (free or taken).
     fn holds(&self, c: usize) -> bool {
         self.free(c) > 0 || (0..GROUPS).any(|g| self.taken(g, c) > 0)
     }
 
-    /// A free cell group `g` can take, colourless first for generic pips
-    /// (a canonical payment keeps coloured mana a later cost may need).
+    /// A free node group `g` can take, colourless first for generic pips
+    /// (a canonical payment keeps coloured mana a later cost may need);
+    /// cells come before flexible units, so a flexible unit pays only
+    /// what fixed mana cannot.
     fn direct(&self, g: usize) -> Option<usize> {
         let colourless = (mana::TYPES - 1) as u8;
-        let free = |c: &usize| self.free(*c) > 0 && accepts(g, self.key(*c));
+        let free = |c: &usize| self.free(*c) > 0 && self.accepts(g, *c);
         if g == G_GENERIC
-            && let Some(c) = (0..mana::CELLS)
+            && let Some(c) = (0..self.n())
                 .filter(free)
                 .find(|&c| mana::ty(self.key(c)) == colourless)
         {
             return Some(c);
         }
-        (0..mana::CELLS).find(free)
+        (0..self.n()).find(free)
     }
 
-    /// One more unit for group `g`: a free cell, else an augmenting path
-    /// that moves other groups' units along to a free cell (Hall's
+    /// One more unit for group `g`: a free node, else an augmenting path
+    /// that moves other groups' units along to a free node (Hall's
     /// condition holds iff every unit finds one; 05 "Payable").
     fn augment(&mut self, g: usize) -> bool {
         if let Some(c) = self.direct(g) {
@@ -136,12 +275,12 @@ impl Match {
             return true;
         }
         let mut s = Search {
-            prev: [(START, 0); mana::CELLS],
-            seen: [false; mana::CELLS],
-            queue: [0; mana::CELLS],
+            prev: [(START, 0); N],
+            seen: [false; N],
+            queue: [0; N],
             tail: 0,
         };
-        for c in (0..mana::CELLS).filter(|&c| accepts(g, self.key(c)) && self.holds(c)) {
+        for c in (0..self.n()).filter(|&c| self.accepts(g, c) && self.holds(c)) {
             s.visit(c, START, g);
         }
         let mut head = 0;
@@ -155,12 +294,12 @@ impl Match {
         false
     }
 
-    /// Visits every cell a group using cell `c` could move to; returns the
+    /// Visits every node a group using node `c` could move to; returns the
     /// first free one.
-    fn expand(&self, s: &mut Search, c: usize) -> Option<usize> {
+    fn expand(&self, s: &mut Search<N>, c: usize) -> Option<usize> {
         for h in (0..GROUPS).filter(|&h| self.taken(h, c) > 0) {
-            for c2 in 0..mana::CELLS {
-                if s.seen(c2) || !accepts(h, self.key(c2)) || !self.holds(c2) {
+            for c2 in 0..self.n() {
+                if s.seen(c2) || !self.accepts(h, c2) || !self.holds(c2) {
                     continue;
                 }
                 s.visit(c2, c as u8, h);
@@ -178,11 +317,11 @@ impl Match {
         }
     }
 
-    /// Applies the path ending at free cell `end`.
-    fn shift(&mut self, prev: &[(u8, u8); mana::CELLS], end: usize) {
+    /// Applies the path ending at free node `end`.
+    fn shift(&mut self, prev: &[(u8, u8); N], end: usize) {
         self.take_free(end);
         let mut cur = end;
-        for _ in 0..mana::CELLS {
+        for _ in 0..N {
             let Some(&(p, h)) = prev.get(cur) else {
                 return;
             };
@@ -193,6 +332,32 @@ impl Match {
             self.give(h as usize, p as usize, false);
             cur = p as usize;
         }
+    }
+
+    /// Matches every pip of `pips` in group order; false at the first
+    /// that finds no unit (the matching is maximum, so none can).
+    #[inline]
+    fn fill(&mut self, pips: &Pips) -> bool {
+        for g in 0..GROUPS {
+            for _ in 0..pips.get(pip_of(g)).copied().unwrap_or(0) {
+                if !self.augment(g) {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    /// Units spent from each of the first [`mana::CELLS`] nodes.
+    #[inline]
+    fn spent(&self) -> [u16; mana::CELLS] {
+        let mut out = [0u16; mana::CELLS];
+        for t in &self.take {
+            for (o, x) in out.iter_mut().zip(t) {
+                *o += x;
+            }
+        }
+        out
     }
 }
 
@@ -206,20 +371,35 @@ const fn pip_of(g: usize) -> usize {
     }
 }
 
-impl Match {
+impl Match<{ mana::CELLS }> {
     /// The pool `cells` with only the units `admit` lets pay, nothing taken.
+    #[inline]
     fn of(cells: &[u32; mana::CELLS], admit: u64) -> Self {
-        let mut m = Match {
-            keys: [0; mana::CELLS],
-            left: [0; mana::CELLS],
-            take: [[0; mana::CELLS]; GROUPS],
-        };
+        let mut m = Self::empty();
         for ((k, l), c) in m.keys.iter_mut().zip(m.left.iter_mut()).zip(cells) {
             *k = mana::key_of(*c);
             if admits(admit, *k) {
                 *l = mana::count(*c);
             }
         }
+        m
+    }
+}
+
+impl Match<NODES> {
+    /// A supply's cells, then its flexible units, one unit each.
+    #[inline]
+    fn of_supply(s: &Supply, admit: u64) -> Self {
+        let mut m = Self::empty();
+        for (i, &c) in s.cells.iter().enumerate() {
+            let k = mana::key_of(c);
+            m.set(i, k, type_mask(k), mana::count(c), admit);
+        }
+        let n = usize::from(s.flex.len).min(FLEX);
+        for (i, (&k, &mask)) in s.flex.keys.iter().zip(&s.flex.masks).take(n).enumerate() {
+            m.set(mana::CELLS + i, k, mask, 1, admit);
+        }
+        m.len = mana::CELLS + n;
         m
     }
 }
@@ -253,21 +433,52 @@ pub fn owed(cells: &[u32; mana::CELLS], pips: &Pips, admit: u64) -> Pips {
 /// units, matched by augmenting paths, so no cell order makes a payable
 /// cost look unpayable (REVIEW-main-1b83484 F12).
 pub fn plan(cells: &[u32; mana::CELLS], pips: &Pips, admit: u64) -> Option<[u16; mana::CELLS]> {
+    // Nothing to pay (most mana abilities' costs, which every listing
+    // checks): no matching to build.
+    if *pips == [0; 8] {
+        return Some([0; mana::CELLS]);
+    }
     let mut m = Match::of(cells, admit);
-    for g in 0..GROUPS {
-        for _ in 0..pips.get(pip_of(g)).copied().unwrap_or(0) {
-            if !m.augment(g) {
-                return None;
-            }
+    m.fill(pips).then(|| m.spent())
+}
+
+/// [`plan`] over a supply with flexible units (CR 601.2g, 601.2h, 106.1):
+/// the same matching, where a flexible unit pays one pip of any group its
+/// mask admits or one generic pip. Returns the units spent per cell and,
+/// per flexible unit, the type it was assigned ([`mana::NO_TYPE`] when it
+/// pays nothing; for a generic or `{S}` pip, its lowest type). Cells are
+/// tried first, so a flexible unit is assigned only where fixed mana does
+/// not pay. Cost: one supply node per flexible unit; with none it is
+/// [`plan`].
+pub fn plan_flex(s: &Supply, pips: &Pips, admit: u64) -> Option<([u16; mana::CELLS], [u8; FLEX])> {
+    let mut m = Match::of_supply(s, admit);
+    if !m.fill(pips) {
+        return None;
+    }
+    let mut ty = [mana::NO_TYPE; FLEX];
+    for (i, t) in ty.iter_mut().enumerate().take(usize::from(s.flex.len)) {
+        let c = mana::CELLS + i;
+        let mask = m.masks.get(c).copied().unwrap_or(0);
+        if let Some(g) = (0..GROUPS).find(|&g| m.taken(g, c) > 0) {
+            *t = if g < mana::TYPES {
+                g as u8
+            } else {
+                mask.trailing_zeros() as u8
+            };
         }
     }
-    let mut out = [0u16; mana::CELLS];
-    for t in &m.take {
-        for (o, x) in out.iter_mut().zip(t) {
-            *o += x;
-        }
+    Some((m.spent(), ty))
+}
+
+/// Whether `s` pays `pips` (CR 601.2g): [`plan`] on the cells when it has
+/// no flexible unit, so a game without one pays nothing more.
+#[inline]
+pub fn pays(s: &Supply, pips: &Pips, admit: u64) -> bool {
+    if s.flex.len == 0 {
+        plan(&s.cells, pips, admit).is_some()
+    } else {
+        plan_flex(s, pips, admit).is_some()
     }
-    Some(out)
 }
 
 /// Adds `n` units of `key` to `seat`'s pool (CR 106.4): one `AddMana`.

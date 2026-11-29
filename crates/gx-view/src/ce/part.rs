@@ -371,6 +371,14 @@ pub trait Program {
     fn has_triggers(&self) -> bool {
         false
     }
+    /// Whether any card of the program has two or more mana abilities with
+    /// no cost but `{T}` (a choice of colours compiles to one ability per
+    /// colour): a fact computed when the program is built, so a game with
+    /// none counts each source's first ability only and pays nothing more
+    /// (05 "Mana potential"). False by default.
+    fn has_flex_mana(&self) -> bool {
+        false
+    }
     /// Triggered ability `i` of face `face` of card `card`, in printed
     /// order (08; `trig_index` and the observe step). None by default.
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Trigger<'_>> {
@@ -423,6 +431,9 @@ impl<T: Program + ?Sized> Program for &T {
     }
     fn has_triggers(&self) -> bool {
         (**self).has_triggers()
+    }
+    fn has_flex_mana(&self) -> bool {
+        (**self).has_flex_mana()
     }
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Trigger<'_>> {
         (**self).trigger(card, face, i)

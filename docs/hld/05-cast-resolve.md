@@ -288,6 +288,56 @@ comparisons with one bin (no attributed unit at the seat, `attr_any` = 0),
 about 3,000 with four, no branch on the board size; the zeta tables are
 5 x 64 cells in `Scratch` ([D2](00-decisions.md)).
 
+#### Mana potential (built)
+
+Decision of 2026-11-29 (w7-mana, owner-approved model). What is built
+today is a per-decision scan, `gx-core::control::activate::potential`,
+standing in for the `mana_potential` view above, and one exact matching,
+`gx-core::mana::{plan, plan_flex, owed}`, in place of the Hall table:
+
+```mermaid
+flowchart LR
+  S["each ready source:<br/>cost-free mana abilities"] --> K{"how many?"}
+  K -->|one| F["fixed units<br/>into the cells"]
+  K -->|"several, one unit each"| X["one flexible unit<br/>type mask"]
+  K -->|"other, or past 40"| A["first ability only<br/>mana_approx + 1"]
+  F & X --> M["exact matching:<br/>cells + units vs pips"]
+```
+
+- **A choice is several abilities.** "Add one mana of any one of these
+  types" compiles to one mana ability per type, W U B R G then C order,
+  each with the source ability's cost and the 605.1a bit (CR 106.1,
+  605.1a); choosing the ability chooses the type, so there is no choice op
+  and no decision kind. A face holds at most 8 abilities; more is refused
+  `engine:ability count`.
+- **Flexible units.** A source whose two or more cost-free ready mana
+  abilities each add one unit of the same class and attributes is one
+  unit with a type mask; one with a single such ability adds fixed units
+  as before. At most 40 flexible units per seat (`mana::FLEX`, a stack
+  array, no allocation); a 41st source, or one whose alternatives add
+  more or unequal amounts, counts its first ability only and adds one to
+  the environment's `mana_approx` (reported, never a stall: that mana is
+  truly there, so no listed cast is unpayable, but a payable one may go
+  unlisted).
+- **One matching.** Supply is the pool's cells plus the flexible units; a
+  unit pays one pip of any group its mask admits, or one generic pip,
+  matched by augmenting paths as before (Hall's condition holds iff each
+  pip finds one). `plan_flex` also returns each unit's assigned type.
+- **Zero when absent.** `Program::has_flex_mana`, computed when the
+  program is built, is false when no card has two or more cost-free mana
+  abilities: the scan then stops at each source's first ability as before
+  and the matching runs over the 12 cells only.
+- **Activations.** A non-mana ability still pays from the pool at its
+  stage 7 with no window, so its listing reads the pool, not the
+  potential.
+
+Cost per priority listing (Callgrind, test bench `mana_flex.rs
+flex_listing_cost`, 20 sources, one spell): 40,692 with the flag off,
+41,298 with it on and no flexible source, 52,972 with 8, 69,828 with 20
+(most of it listing twice the mana abilities). The bench rows, flag off:
+`transition@4` +1.06%, `legal@4` +1.30%, `cast_resolve@4` +0.11%,
+`real_game@4` -0.63% against the same tree without the change.
+
 #### X max
 
 `payable` is monotone in the generic count, so the largest X is a
@@ -422,6 +472,14 @@ answering the window with those abilities in slot order, less the
 
 - **Mechanical source.** A mana ability (605.1a) with a `{T}` cost and no
   other cost, no target, and an effect of constant `ADD_MANA` ops only.
+- **Flexible sources first.** When the program has flexible sources, the
+  pool, every other mechanical source's first ability (fixed) and every
+  flexible mechanical source (a unit) go into one `plan_flex`. When it
+  pays and assigns a unit, the lowest-slot such source is activated with
+  the ability adding its assigned type; its mana is in the pool at the
+  next opening, so the matching still pays and no source is tapped for a
+  type the plan did not assign. When it cannot pay, the window is posed.
+  Once no unit is assigned, the rule below runs over the other sources.
 - **The rule.** While the pool plus the chosen sources' mana cannot pay: if
   a coloured pip, in W, U, B, R, G, C order, has fewer unrestricted units of
   its type than pips, choose for it the untaken source whose mechanical
