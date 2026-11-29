@@ -1129,7 +1129,7 @@ impl<'w> Exec<'w> {
             }
             Opcode::LoseGame => {
                 let s = Self::seat(g, get!(a), pc, op)?;
-                self.lose_game(g, s, pc)?;
+                self.lose_game(g, d, s, pc)?;
             }
             Opcode::ForEachIn
             | Opcode::Next
@@ -1293,29 +1293,41 @@ impl<'w> Exec<'w> {
         }
     }
 
-    /// `LOSE_GAME` (CR 104.3, 800.4a): the seat leaves; when one seat or
-    /// none is left the game is over, the last one winning (CR 104.2a) or
-    /// a draw (CR 104.4a). A seat already gone, or a game already over, is
-    /// nothing.
-    fn lose_game<G: EmitStore + ?Sized>(
+    /// `LOSE_GAME` (CR 104.3, 800.4a): the seat leaves, with 800.4a's
+    /// steps as rows of the op's batch (`control::game::stage_leave`);
+    /// when one seat or none is left the game is over, the last one
+    /// winning (CR 104.2a) or a draw (CR 104.4a). A seat already gone, or
+    /// a game already over, is nothing.
+    fn lose_game<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
+        d: &mut G::Derived,
         s: u8,
         pc: u16,
-    ) -> Result<(), ExecError> {
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
         let all = (1u32 << seats(g)) - 1;
         let (left, flags) = {
             let r = g.regions();
-            (u32::from(r.seat_fields[LEFT_AT]), r.seat_fields[FLAGS_AT])
+            let at = |i: usize| r.seat_fields.get(i).copied().unwrap_or(0);
+            (u32::from(at(LEFT_AT)), at(FLAGS_AT))
         };
         let me = 1u32 << s;
         if flags & verify::GAME_OVER != 0 || left & me != 0 {
             return Ok(());
         }
-        self.stage(Event::new(K::SeatLeaves, 0).with_b(me), pc)?;
-        let rest = all & !left & !me;
-        if rest.count_ones() <= 1 {
-            self.stage(Event::new(K::GameOver, 0).with_b(rest), pc)?;
+        let rest = self
+            .work
+            .staged
+            .get_mut(self.staged..)
+            .ok_or(ExecError::Staging(pc))?;
+        let n = crate::control::game::stage_leave(g, d, &mut self.work.derive, me as u8, &[], rest)
+            .map_err(|_| ExecError::Staging(pc))?;
+        self.staged += n;
+        if let Some(ev) = crate::control::game::game_over_row((all & !left & !me) as u8) {
+            self.stage(ev, pc)?;
         }
         Ok(())
     }

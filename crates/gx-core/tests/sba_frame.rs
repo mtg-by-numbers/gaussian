@@ -296,14 +296,20 @@ fn sba_simultaneous_actions_share_one_batch() {
     );
     let left = w.g.regions().seat_fields[4];
     assert_eq!(left & 1 << 3, 1 << 3, "704.5a");
-    // One batch: the first pass's moves, removals and the seat loss.
+    // One batch: the first pass's moves, removals and the seat loss, with
+    // seat 3's twelve cards ceasing to exist as it leaves (800.4a).
     let leaves = w.rows(from, K::SeatLeaves).next().copied().unwrap();
+    let cease = w
+        .rows(from, K::ZoneMove)
+        .filter(|e| e.cause == Cause::Cease as u8)
+        .count();
+    assert_eq!(cease, 12, "800.4a");
     let batch: Vec<u16> = w
         .rows(from, K::ZoneMove)
         .chain(w.rows(from, K::RemoveCounters))
         .map(|e| e.batch)
         .collect();
-    assert_eq!(batch.len(), 5);
+    assert_eq!(batch.len(), 5 + 12);
     assert!(
         batch.iter().all(|&b| b == leaves.batch),
         "{batch:?} vs {}",

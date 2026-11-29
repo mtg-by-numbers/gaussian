@@ -1,0 +1,367 @@
+//! A player leaves the game (docs/hld/13-multiplayer.md "Leave", CR 800.4a):
+//! one event batch through `act` that runs 800.4a's steps in rule order,
+//! at four seats, from a concession (CR 104.3a, `control::game::leave`)
+//! and from the `Sba` pass (704.5a); the last seat standing wins (104.2a)
+//! and seats that all leave at once draw (104.4a), as a `GameOver` event
+//! (D4, D21). Every engine call runs armed with zero allocations.
+
+gx_alloc::install!();
+
+use gx_core::control::game::{self, Setup};
+use gx_core::control::{Ctx, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, record_to_words};
+use gx_state::event::{Event, EventKind as K, emit, emit::EmitStore};
+use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
+use gx_state::rng::Xoshiro256;
+use gx_state::scratch::n4::Scratch;
+use gx_state::store::d06_layers::CeRecord;
+use gx_state::store::{ObjRef, n4};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, layer};
+use gx_view::derive::{Buffer, ViewId};
+
+type St = n4::Store;
+type Dv = n4::Derived;
+
+const BEAR: u16 = 101;
+/// Routine of a layer-2 "gain control of it" to the effect's controller.
+const STEAL: u16 = 7;
+
+/// Invented cards: a 2/2; routine [`STEAL`] gives control to its controller.
+struct Cards;
+
+impl Program for Cards {
+    fn face(&self, card: u16, _face: u8) -> Face {
+        if card != BEAR {
+            return Face::default();
+        }
+        Face {
+            types: 1 << 3,
+            power: 2,
+            toughness: 2,
+            name: card as u32,
+            ..Face::default()
+        }
+    }
+    fn statics(&self, _card: u16, _face: u8) -> &[Static] {
+        &[]
+    }
+    fn part(&self, routine: u16, i: u8) -> Option<Part> {
+        (routine == STEAL && i == 0).then_some(Part {
+            layer: layer::L2,
+            op: Op::Control,
+            arg: Part::EFFECT_CONTROLLER,
+            p: 0,
+            t: 0,
+            from_regs: false,
+            cda: false,
+            filter: Filter::SELF,
+        })
+    }
+}
+
+static PROG: Cards = Cards;
+
+struct Log {
+    ev: [Event; 8192],
+    n: usize,
+}
+
+impl FullLog for Log {
+    fn append(&mut self, ev: &Event) {
+        if let Some(e) = self.ev.get_mut(self.n) {
+            *e = *ev;
+        }
+        self.n += 1;
+    }
+    fn mark(&self) -> FullMark {
+        FullMark::ZERO
+    }
+    fn check(&self, _m: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+    fn restore(&mut self, _m: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+}
+
+struct W {
+    g: Box<St>,
+    d: Box<Dv>,
+    x: Box<Scratch>,
+    log: Box<Log>,
+    next: u16,
+}
+
+const DECK: [u16; 12] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+
+impl W {
+    /// A four-seat game at its first priority decision.
+    fn new(seed: u64) -> W {
+        let mut g = Box::new(St::EMPTY);
+        g.set_rng(&Xoshiro256::from_seed(seed));
+        let mut w = W {
+            g,
+            d: Box::new(Dv::ZERO),
+            x: Box::new(Scratch::ZERO),
+            log: Box::new(Log {
+                ev: [Event::ZERO; 8192],
+                n: 0,
+            }),
+            next: 500,
+        };
+        let decks: [&[u16]; 4] = [&DECK; 4];
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &PROG, &mut *w.x);
+        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        game::start(
+            &mut cx,
+            &Setup {
+                decks: &decks,
+                life: 20,
+                format: 0,
+            },
+        )
+        .unwrap();
+        let mut o = w.step();
+        for _ in 0..200 {
+            match o {
+                Outcome::Decision(d) if d.kind != DecisionKind::Priority => o = w.apply(&d, 0),
+                _ => break,
+            }
+        }
+        w
+    }
+
+    fn step(&mut self) -> Outcome {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &PROG, &mut *self.x);
+        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
+    }
+
+    fn apply(&mut self, d: &gx_core::control::Decision, i: u16) -> Outcome {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &PROG, &mut *self.x);
+        apply::<Full, Log, St, StoreRng>(
+            &mut self.g,
+            &mut self.d,
+            &mut *self.log,
+            &mut env,
+            d.tag,
+            i,
+        )
+        .unwrap()
+    }
+
+    /// Seats `mask` concede (CR 104.3a) through `control::game::leave`.
+    fn leave(&mut self, mask: u8) -> bool {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &PROG, &mut *self.x);
+        let mut cx =
+            Ctx::<Full, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
+        game::leave(&mut cx, mask).unwrap()
+    }
+
+    fn em(&mut self, ev: Event) -> ObjRef {
+        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
+    }
+
+    /// Puts a bear into zone `z` owned by `owner`, its store controller `ctl`.
+    fn create_in(&mut self, z: u8, owner: u8, ctl: u8, flags: u8) -> ObjRef {
+        let slot = self.next;
+        self.next += 1;
+        let ev = Event::zone_move(0, slot as u32, pack_dest(z, Pos::Bottom), Cause::Create)
+            .with_b(BEAR as u32 | (owner as u32) << 24)
+            .with_flags(flags);
+        let r = self.em(ev);
+        self.g.slots[r.slot as usize].set_controller(ctl);
+        r
+    }
+
+    fn create(&mut self, owner: u8, ctl: u8) -> ObjRef {
+        self.create_in(zone::battlefield(n4::N), owner, ctl, 0)
+    }
+
+    /// A resolved "gain control of `o`" effect controlled by `ctl` (613.1b).
+    fn steal(&mut self, k: u32, o: ObjRef, ctl: u8) {
+        let mut r = CeRecord {
+            src: o.to_u32(),
+            scope: o.to_u32(),
+            routine: STEAL,
+            dur_kind: dur::INDEFINITE,
+            ..CeRecord::ZERO
+        };
+        r.set_controller(ctl);
+        r.set_flags(ce_flag::LOCKED);
+        let mut p = [0u16; RECORD_WORDS];
+        assert!(record_to_words(&r, &mut p));
+        let ev = Event::new(K::CeAdd, 0).with_c(k);
+        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &p).unwrap();
+    }
+
+    /// The layer-2 controller of `o` (D12).
+    fn controller(&mut self, o: ObjRef) -> u8 {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &PROG, &mut *self.x);
+        env.derive
+            .pull(&*self.g, &mut *self.d, ViewId::Chars)
+            .unwrap();
+        gx_view::chars::get(&self.d.view(), o.slot as usize)
+            .unwrap()
+            .controller()
+    }
+
+    fn zone(&self, o: ObjRef) -> u8 {
+        self.g.slots[o.slot as usize].zone
+    }
+
+    fn rows(&self, from: usize, kind: K) -> impl Iterator<Item = &Event> {
+        self.log.ev[from..self.log.n.min(8192)]
+            .iter()
+            .filter(move |e| e.event_kind() == Some(kind))
+    }
+
+    fn left(&mut self) -> u8 {
+        self.g.regions().seat_fields[4]
+    }
+}
+
+/// CR 800.4a at four seats: seat 1 concedes while it controls seat 2's
+/// creature through a control effect, seat 3's creature it put onto the
+/// battlefield, and its own creature. Its own objects cease to exist from
+/// every zone; the control effect ends and seat 2's creature stays, under
+/// seat 2; seat 3's creature is exiled (cause `Leave`). One batch, in
+/// 800.4a's order: `SeatLeaves`, the ceases, `CeEnd`, the exile.
+#[test]
+fn leave_runs_800_4a_steps_in_one_batch() {
+    let mut w = W::new(11);
+    let own = w.create(1, 1);
+    let stolen = w.create(2, 2);
+    w.steal(0, stolen, 1);
+    let lent = w.create(3, 1);
+    assert_eq!(w.controller(stolen), 1, "613.1b");
+    let from = w.log.n;
+    let armed = gx_alloc::check::arm();
+    assert!(w.leave(1 << 1));
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(w.left(), 1 << 1);
+    assert_eq!(w.zone(own), zone::NONE, "800.4a: owned objects cease");
+    assert_eq!(w.zone(stolen), zone::battlefield(n4::N), "800.4a: returns");
+    assert_eq!(w.controller(stolen), 2, "800.4a: the control effect ends");
+    assert_eq!(w.zone(lent), zone::exile(n4::N), "800.4a: exiled");
+    // Nothing seat 1 owned is left in any zone (13 "Invariants").
+    let owned = (0..w.g.slots.len())
+        .filter(|&i| w.g.slots[i].zone != zone::NONE && w.g.slots[i].owner() == 1)
+        .count();
+    assert_eq!(owned, 0);
+    // One batch, rule order.
+    let kinds: Vec<(u8, u8, u16)> = w.log.ev[from..w.log.n]
+        .iter()
+        .filter(|e| {
+            matches!(
+                e.event_kind(),
+                Some(K::SeatLeaves | K::ZoneMove | K::CeEnd | K::GameOver)
+            )
+        })
+        .map(|e| (e.kind, e.cause, e.batch))
+        .collect();
+    let b = kinds[0].2;
+    assert!(kinds.iter().all(|&(_, _, x)| x == b), "{kinds:?}");
+    assert_eq!(kinds[0].0, K::SeatLeaves as u8);
+    let ceases = w
+        .rows(from, K::ZoneMove)
+        .filter(|e| e.cause == Cause::Cease as u8)
+        .count();
+    assert_eq!(ceases, 13, "twelve deck cards and one creature");
+    let ce = kinds.iter().position(|&(k, _, _)| k == K::CeEnd as u8);
+    assert_eq!(ce, Some(1 + ceases), "CeEnd after the ceases");
+    let exile = kinds
+        .iter()
+        .position(|&(k, c, _)| k == K::ZoneMove as u8 && c == Cause::Leave as u8);
+    assert_eq!(exile, Some(2 + ceases), "the exile last");
+    assert_eq!(w.rows(from, K::GameOver).count(), 0, "three seats remain");
+}
+
+/// CR 800.4a: a spell a leaver owns on the stack ceases to exist; a card a
+/// leaver controls on the stack but does not own is exiled.
+#[test]
+fn leave_clears_the_leavers_stack_objects() {
+    let mut w = W::new(12);
+    let mine = w.create_in(zone::stack(n4::N), 2, 2, 0);
+    let borrowed = w.create_in(zone::stack(n4::N), 0, 2, 0);
+    let armed = gx_alloc::check::arm();
+    assert!(w.leave(1 << 2));
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(w.zone(mine), zone::NONE);
+    assert_eq!(w.zone(borrowed), zone::exile(n4::N));
+}
+
+/// CR 104.2a, 104.3a: when three of four seats have conceded, the last
+/// seat standing wins: `GameOver` names it, in the third leaver's batch.
+/// A seat already gone, or any leave after the end, writes nothing.
+#[test]
+fn leave_last_seat_standing_wins() {
+    let mut w = W::new(13);
+    let armed = gx_alloc::check::arm();
+    assert!(w.leave(1 << 0));
+    assert!(w.leave(1 << 0 | 1 << 2));
+    assert_eq!(armed.disarm(), 0);
+    let from = w.log.n;
+    assert!(w.leave(1 << 3));
+    let over: Vec<u32> = w.rows(from, K::GameOver).map(|e| e.b).collect();
+    assert_eq!(over, [1 << 1], "104.2a");
+    assert_eq!(w.left(), 0b1101);
+    assert!(!w.leave(1 << 1), "the game is over");
+    assert!(matches!(w.step(), Outcome::Over));
+}
+
+/// CR 704.5a with 800.4a and 104.4a: all four seats at 0 life lose in one
+/// `Sba` pass; their objects leave in that batch and the game is a draw
+/// (`GameOver` with no winner).
+#[test]
+fn leave_all_seats_at_once_is_a_draw() {
+    let mut w = W::new(14);
+    let bear = w.create(0, 0);
+    for s in 0..4 {
+        w.em(Event::lose_life(0, s, 20, 0));
+    }
+    let from = w.log.n;
+    let armed = gx_alloc::check::arm();
+    let Outcome::Decision(d) = w.step() else {
+        panic!("no decision");
+    };
+    let o = w.apply(&d, 0);
+    assert_eq!(armed.disarm(), 0);
+    assert!(matches!(o, Outcome::Over), "{o:?}");
+    let over: Vec<u32> = w.rows(from, K::GameOver).map(|e| e.b).collect();
+    assert_eq!(over, [0], "104.4a");
+    assert_eq!(w.zone(bear), zone::NONE);
+    let leaves = w.rows(from, K::SeatLeaves).next().unwrap();
+    assert_eq!(leaves.b, 0b1111);
+    assert!(
+        w.rows(from, K::GameOver).all(|e| e.batch == leaves.batch),
+        "one batch"
+    );
+}
+
+/// CR 704.5a with 800.4a: one seat at 0 life loses in the `Sba` pass; a
+/// creature it owns that the same pass would destroy ceases to exist
+/// instead, and the game goes on with three seats and no `GameOver`.
+#[test]
+fn leave_from_the_sba_pass_keeps_three_seats() {
+    let mut w = W::new(15);
+    let bear = w.create(3, 3);
+    w.em(Event::new(K::MarkDamage, 0).with_a(bear.to_u32()).with_c(2));
+    w.em(Event::lose_life(0, 3, 20, 0));
+    let from = w.log.n;
+    let armed = gx_alloc::check::arm();
+    let Outcome::Decision(d) = w.step() else {
+        panic!("no decision");
+    };
+    let o = w.apply(&d, 0);
+    assert_eq!(armed.disarm(), 0);
+    assert!(matches!(o, Outcome::Decision(_)), "{o:?}");
+    assert_eq!(w.left(), 1 << 3);
+    assert_eq!(w.zone(bear), zone::NONE, "800.4a, not 704.5g");
+    assert_eq!(w.rows(from, K::GameOver).count(), 0);
+}
