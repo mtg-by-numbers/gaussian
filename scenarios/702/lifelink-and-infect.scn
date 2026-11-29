@@ -1,0 +1,34 @@
+# Lifelink gains its controller the damage in the same batch; infect gives
+# poison counters instead of life loss.
+scenario lifelink-and-infect
+cites 702.15b 702.90b 120.3b 120.3f
+source cr-rule 120.3f
+seats 4
+format duel
+tag combat keyword damage
+def "Leech Bat" creature 2/2 keywords lifelink
+def "Rot Grub" creature 2/2 keywords infect
+
+[setup]
+card p1 battlefield "Leech Bat" as @bat
+card p1 battlefield "Rot Grub" as @grub
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bat p2
+p1 attack @grub p3
+p1 pass-to p1 main2
+
+[expect]
+life p1 22
+life p2 18
+life p3 20
+poison p3 2

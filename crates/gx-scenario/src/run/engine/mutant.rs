@@ -14,6 +14,8 @@
 
 mod cast;
 mod combat;
+mod keyword;
+mod leave;
 mod replace;
 mod rules;
 
@@ -190,11 +192,61 @@ pub enum Mutation {
     /// State-based actions are checked only when the active seat would
     /// receive priority, not when any seat would (CR 704.2).
     SbaActiveSeatOnly,
+    /// No permanent is ever summoning sick: the `sick` setup flag writes
+    /// nothing and every action clears the bit (CR 302.6).
+    SicknessIgnored,
+    /// The card table drops haste (CR 702.10b).
+    NoHaste,
+    /// The card table drops defender (CR 702.3b).
+    NoDefender,
+    /// The card table drops vigilance (CR 702.20b).
+    NoVigilance,
+    /// The card table drops flying (CR 702.9b).
+    NoFlying,
+    /// The card table drops reach (CR 702.17b).
+    NoReach,
+    /// The card table drops menace (CR 702.111b).
+    NoMenace,
+    /// The card table drops first strike: no first-strike damage step (CR 702.7b, 510.4).
+    NoFirstStrike,
+    /// The card table drops double strike (CR 702.4b).
+    NoDoubleStrike,
+    /// The card table drops trample (CR 702.19b).
+    NoTrample,
+    /// The card table drops deathtouch (CR 702.2b, 702.2c).
+    NoDeathtouch,
+    /// The card table drops lifelink (CR 702.15b, 120.3f).
+    NoLifelink,
+    /// The card table drops infect (CR 702.90b, 702.90c, 120.3b).
+    NoInfect,
+    /// The card table drops wither (CR 702.80b, 120.3d).
+    NoWither,
+    /// The card table drops indestructible (CR 702.12b).
+    NoIndestructible,
+    /// A leaving seat's departure is one bare `SeatLeaves`: its objects stay (CR 800.4a).
+    LeaverKeepsObjects,
+    /// Objects a leaver controls but does not own stay on the battlefield (CR 800.4a).
+    StolenStays,
+    /// The last seat's departure writes no `GameOver` (CR 104.2a).
+    NoGameOver,
+    /// A game every seat left names the active seat its winner (CR 104.4a).
+    DrawHasWinner,
+    /// Combat damage is dealt to a seat that left the game (CR 800.4e).
+    DamageToLeaver,
+    /// The active seat's departure ends the turn: priority passes on to the
+    /// next turn (CR 800.4j).
+    ActiveLeaveEndsTurn,
+    /// Every spell has instant timing: a sorcery is cast at any priority (CR 307.1).
+    SorceryAnyTime,
+    /// +1/+1 counters are a kind layer 7c does not read (CR 613.4c).
+    PlusCountersUnread,
+    /// Keyword counters are ordinary counter kinds: layer 6 grants nothing (CR 122.1b).
+    KeywordCountersUnread,
 }
 
 impl Mutation {
     /// Every wrong engine, with the CR ids whose scenarios must fail on it.
-    pub const ALL: [(Mutation, &'static [&'static str]); 68] = [
+    pub const ALL: [(Mutation, &'static [&'static str]); 92] = [
         (Mutation::LifeUnchanged, &["119.3"]),
         (Mutation::SetLifeSilent, &["119.5"]),
         (Mutation::DrawFromBottom, &["121.1"]),
@@ -263,6 +315,30 @@ impl Mutation {
         (Mutation::TriggerEventMisread, &["603.2"]),
         (Mutation::LeaveTriggersIgnored, &["603.6c"]),
         (Mutation::SbaActiveSeatOnly, &["704.2"]),
+        (Mutation::SicknessIgnored, &["302.6"]),
+        (Mutation::NoHaste, &["702.10b"]),
+        (Mutation::NoDefender, &["702.3b"]),
+        (Mutation::NoVigilance, &["702.20b"]),
+        (Mutation::NoFlying, &["702.9b"]),
+        (Mutation::NoReach, &["702.17b"]),
+        (Mutation::NoMenace, &["702.111b"]),
+        (Mutation::NoFirstStrike, &["702.7b", "510.4"]),
+        (Mutation::NoDoubleStrike, &["702.4b"]),
+        (Mutation::NoTrample, &["702.19b"]),
+        (Mutation::NoDeathtouch, &["702.2b", "702.2c"]),
+        (Mutation::NoLifelink, &["702.15b", "120.3f"]),
+        (Mutation::NoInfect, &["702.90b", "702.90c", "120.3b"]),
+        (Mutation::NoWither, &["702.80b", "120.3d"]),
+        (Mutation::NoIndestructible, &["702.12b"]),
+        (Mutation::LeaverKeepsObjects, &["800.4a"]),
+        (Mutation::StolenStays, &["800.4a"]),
+        (Mutation::NoGameOver, &["104.2a"]),
+        (Mutation::DrawHasWinner, &["104.4a"]),
+        (Mutation::DamageToLeaver, &["800.4e"]),
+        (Mutation::ActiveLeaveEndsTurn, &["800.4j"]),
+        (Mutation::SorceryAnyTime, &["307.1"]),
+        (Mutation::PlusCountersUnread, &["613.4c"]),
+        (Mutation::KeywordCountersUnread, &["122.1b"]),
     ];
 }
 
@@ -455,6 +531,8 @@ impl<G: Layout> Game<G> {
         self.unhide(&b.hidden);
         self.turn_mutation(b.turns);
         self.combat_after(&b);
+        self.keyword_after();
+        self.leave_after(&b);
         match self.mutation {
             Mutation::LifeUnchanged if !b.decided => {
                 for (s, l) in self.g.regions().seats.iter_mut().zip(&b.lives) {

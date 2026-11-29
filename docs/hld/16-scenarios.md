@@ -128,6 +128,8 @@ DEFWORD   := TYPE | SUPERTYPE | P "/" T | "ability" STR | "cost" MANA
            | "target" ("player" | "creature" | "permanent") | "does" STR
            | "x" | "modes" N | "divide" N
            | "activated" ACOST STR ("adds" MANA)*
+           | "keywords" KEYWORD+
+KEYWORD   := a 02-signature `[[keyword]]` name, `_` written `-` (first-strike)
 ACOST     := MANA and "{T}" symbols, in any order
 TYPE      := artifact | battle | conspiracy | creature | dungeon | enchantment
            | instant | kindred | land | phenomenon | plane | planeswalker
@@ -160,6 +162,9 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | "mode" @h N | "share" @h I N | "library" SEAT @h+
            | "attacking" @h | "blocking" @h | "blocked" @h | "out-of-combat" @h
            | "castable" @h | "not-castable" @h
+           | ("offered" | "not-offered") OFFER | "poison" SEAT N
+           | "winner" (SEAT | "none")
+OFFER     := "attack" @h (SEAT | @h) | "block" @h @h | "activate" @h [N]
 DKIND     := priority | choose | trigger-order | attackers | blockers | mulligan
 ZONE      := library | hand | battlefield | graveyard | stack | exile | command
 STEP      := untap | upkeep | draw | main1 | begin-combat | attackers
@@ -194,8 +199,20 @@ nothing to declare is not asked. `attacking`, `blocking` and
 that left the battlefield is out of combat, 506.4); `blocked @h` holds for
 an attacker blocked this combat, even with no blocker left (509.1h).
 `castable @h` and `not-castable @h` step to the pending decision and check
-whether its legal list holds casting the card (307.1). `concede` takes the seat out of
-the game at once, whatever decision is pending (CR 104.3a). Event kinds are 03's names (`ZoneMove`, `LoseLife`); `events`
+whether its legal list holds casting the card (307.1). `offered OFFER` and
+`not-offered OFFER` do the same for an attack (`attack @h SEAT|@w`), a block
+(`block @b @a`) or an activation (`activate @h [N]`, as a mana ability or
+onto the stack), so a scenario proves what a keyword or summoning sickness
+allows (302.6, 702). `poison SEAT N` reads the seat's poison counters
+(120.3b), and `winner SEAT` or `winner none` the seat header's winners once
+the game is over (104.2a; none is a draw, 104.4a). `concede` takes the seat out of
+the game at once, whatever decision is pending (CR 104.3a), through
+`gx-core::control::game::leave`: its objects leave in the same batch
+(800.4a), and `GameOver` joins it when at most one seat remains (104.2a,
+104.4a). `pass-to SEAT STEP` answers each pending priority decision with
+`pass`, whoever holds it, until priority in that step of that seat's turn
+is pending; any other decision on the way refuses the action, so a
+scenario declares its attackers and blockers itself. Event kinds are 03's names (`ZoneMove`, `LoseLife`); `events`
 counts them from the first action. A four-seat Commander game start is `format
 commander`, `seats 4`, `start game`, four `commander` lines, the decks as
 `card ... library`, and `tape shuffle` and `tape seating` for the start. A
@@ -211,7 +228,11 @@ card then takes that stub's id, so one stub ability belongs to one `def`. An
 instant or sorcery is a spell row: `cost` in pips, `target` specs in order (a
 player; a creature or any permanent on the battlefield) and its effect in
 `gx-prog::op` assembly, statements split by `;`. A card no `def` names has a blank
-face, as under `NoProgram`. A spell row may also have `x` (its cost has
+face, as under `NoProgram`. `keywords K...` sets the face's printed keyword
+bits (02 "Keyword bits"), which `chars` copies at layer 0, so combat,
+damage results and `exec` read them. A def's effect text that names set
+registers (`s0` to `s5`) gets that many in its routine's `regs` high
+nibble, so its `Resolve` frame carries the set tail its set ops write. A spell row may also have `x` (its cost has
 `{X}`, announced at 601.2b and read by `ctx.x` at resolution), `modes N`
 (one of N modes announced first) and `divide N` (N divided among its
 targets, at least one each). `activated ACOST "ASM"` gives any def an
@@ -223,7 +244,11 @@ abilities, and `activate` on it is `not-impl`. `mode @h N` and `share @h I N` re
 handle's card became (the mode mask holds bit N; target I's share), and
 `library SEAT @h...` holds when the library's top cards are those cards, top
 first. Object counter kinds `+1/+1`, `-1/-1` and `loyalty` are
-the ids the state-based checks read.
+the ids the state-based checks read; a keyword's word (`flying`,
+`first-strike`) is a keyword counter kind, id `KEYWORD_FROM` plus its bit,
+which layer 6 grants as that keyword (CR 122.1b). A permanent created in
+`[setup]` before the `turn` line is not summoning sick; the `sick` flag
+makes it so (302.6).
 
 **Decisions.** `decision SEAT DKIND [STEP]` steps the game to its pending decision,
 entering the turn at a written position as the next verb would, and checks who
@@ -412,6 +437,11 @@ implements the trait; today `DryEngine` allocates nothing.
 | `scenarios/508/two-seats-are-attacked-at-once.scn`: four seats, two seats attacked; the attacked seats declare blockers in turn order, the unattacked one is never asked | 508.1b, 509.1a, 510.1a |
 | `scenarios/509/blocked-creatures-trade.scn`: a 3/3 blocked by a 2/2; both deal damage at once | 509.1a, 510.1d, 510.2 |
 | `scenarios/506/blocker-leaves-attacker-stays-blocked.scn`: the blocker is exiled; it is out of combat, the attacker stays blocked and deals no damage | 506.4, 509.1h, 510.1c |
+| `scenarios/302/haste-lifts-summoning-sickness.scn`, `a-sick-creature-cannot-pay-tap.scn`: four seats; a sick creature is not offered as an attacker or for a `{T}` cost, one with haste and a sick artifact are | 302.6, 702.10b |
+| `scenarios/702/*.scn` (11 files) and `scenarios/510/first-strike-kills-blocker-first.scn`: four seats, one keyword rule each: defender, vigilance, flying and reach, menace, first and double strike, trample with deathtouch, deathtouch, lifelink with infect, infect and wither on a creature, indestructible | 702.2b, 702.2c, 702.3b, 702.4b, 702.7b, 510.4, 702.9b, 702.17b, 702.111b, 702.19b, 702.15b, 702.90b, 702.90c, 702.80b, 702.12b, 702.20b, 120.3b, 120.3d, 120.3f |
+| `scenarios/800/a-leavers-objects-leave-in-one-batch.scn`, `active-seat-concedes-turn-runs-on.scn`, `an-attacked-seat-leaves-before-damage.scn`; `scenarios/104/last-seat-standing-wins.scn`, `every-seat-loses-at-once-is-a-draw.scn`: four seats leaving through `game::leave` | 800.4a, 800.4j, 800.4e, 104.2a, 104.4a |
+| `scenarios/122/a-flying-counter-grants-flying.scn`: a `counter flying 1` setup flag; layer 6 grants flying, so a seat with no flier or reach is not asked to block | 122.1b |
+| `scenarios/614/destroyed-this-way-counts-the-replaced-out.scn`: a set-op sorcery through the card table; the replaced-out creature is not in the moved set | 614.1a |
 | A file with an undefined handle, a seat beyond `seats` and an id not at the pin: `invalid` at each line | the static checks |
 | The same inputs twice: equal reports byte for byte | determinism |
 

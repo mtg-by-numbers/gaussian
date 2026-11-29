@@ -1,0 +1,41 @@
+# Four seats: the second seat concedes while it controls a creature the
+# third seat owns. Everything the second seat owns ceases to exist, from
+# every zone; the third seat's creature it still controls is exiled; one
+# batch holds the departure (CR 800.4a; 13 "Leave").
+scenario a-leavers-objects-leave-in-one-batch
+cites 800.4a 104.3a
+source cr-rule 800.4a
+seats 4
+format duel
+tag multiplayer leave
+
+def "Marsh Vole" creature 2/2 ability "Stub Vanilla"
+
+[setup]
+card p2 battlefield "Marsh Vole" as @own
+card p2 battlefield "Marsh Vole" token as @tok
+card p3 battlefield "Marsh Vole" controller p2 as @lent
+card p4 battlefield "Marsh Vole" as @bystander
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+alive p1
+alive p3
+alive p4
+stale @own
+stale @tok
+zone @lent exile
+zone @bystander battlefield
+count p2 library 0
+events SeatLeaves 1
+events GameOver 0
+decision p1 priority main1

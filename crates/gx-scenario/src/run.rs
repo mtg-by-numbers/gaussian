@@ -295,7 +295,18 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
                 | Expect::Decision(s, _, _)
                 | Expect::Pool(s, _)
                 | Expect::Lost(s)
-                | Expect::Alive(s) => seats.push(*s),
+                | Expect::Alive(s)
+                | Expect::Poison(s, _)
+                | Expect::Winner(Some(s)) => seats.push(*s),
+                Expect::Offered(_, _, args) => {
+                    for a in args {
+                        match a {
+                            dsl::Arg::Handle(h) => used.push(h),
+                            dsl::Arg::Seat(s) => seats.push(*s),
+                            _ => {}
+                        }
+                    }
+                }
                 Expect::Zone(h, _)
                 | Expect::Stale(h)
                 | Expect::Live(h)
@@ -313,7 +324,10 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
                     seats.push(*s);
                     used.extend(hs.iter().map(String::as_str));
                 }
-                Expect::Events(..) | Expect::TapeEmpty | Expect::NoDecision => {}
+                Expect::Events(..)
+                | Expect::TapeEmpty
+                | Expect::NoDecision
+                | Expect::Winner(None) => {}
             },
         }
         for h in used {

@@ -13,6 +13,9 @@ use gx_state::store::ObjRef;
 use gx_state::zone;
 use gx_view::repl_index;
 
+/// Passes a `pass-to` answers before it gives up.
+const PASS_TO_LIMIT: u32 = 256;
+
 impl<G: Layout> Game<G> {
     /// Runs `f` over the store with an [`Env`] on the scenario tape and the
     /// walk `Scratch`, armed: an allocation refuses the action.
@@ -159,6 +162,9 @@ impl<G: Layout> Game<G> {
         if a.verb == Verb::Concede {
             return self.concede(a.seat.0);
         }
+        if a.verb == Verb::PassTo {
+            return self.pass_to(a);
+        }
         let answers = match a.verb {
             Verb::Cast => self.cast_answers(a)?,
             Verb::Activate => self.activate_answers(a)?,
@@ -206,19 +212,55 @@ impl<G: Layout> Game<G> {
         Ok(n)
     }
 
-    /// `concede` (CR 104.3a): the seat leaves the game at once, one
-    /// `SeatLeaves`, whatever decision is pending.
+    /// `concede` (CR 104.3a): the seat leaves the game at once, whatever
+    /// decision is pending, through `control::game::leave` (800.4a: its
+    /// objects leave in the same batch; 104.2a: `GameOver` once one seat
+    /// is left).
     fn concede(&mut self, seat: u8) -> Result<u32, Refusal> {
-        let mut mask = 1u32 << seat;
+        let mut mask = 1u8 << seat;
         if self.mutation == super::Mutation::LeaveEndsGame && self.seats > 2 {
             // The wrong engine: the game ends, one seat stays (800.4 broken).
             let active = self.g.regions().turn_plan.active;
-            mask = ((1u32 << self.seats) - 1) & !(1 << active);
+            mask = (((1u16 << self.seats) - 1) as u8) & !(1 << active);
         }
-        let ev =
-            gx_state::event::Event::new(gx_state::event::EventKind::SeatLeaves, 0).with_b(mask);
-        self.emit(ev)?;
+        self.leave_seats(mask)?;
         Ok(1)
+    }
+
+    /// `pass-to SEAT STEP`: each seat asked passes priority until a
+    /// priority decision in that step of that seat's turn is pending; any
+    /// other decision on the way is refused (it would be answered blindly).
+    fn pass_to(&mut self, a: &Action) -> Result<u32, Refusal> {
+        let [Arg::Seat(s), Arg::Word(w)] = a.args.as_slice() else {
+            return Err(refused("pass-to SEAT STEP"));
+        };
+        let step = crate::dsl::STEPS
+            .iter()
+            .position(|x| x == w)
+            .ok_or_else(|| refused(format!("no step {w}")))?;
+        for n in 0..PASS_TO_LIMIT {
+            let dec = self.pending()?.ok_or_else(|| refused("the game is over"))?;
+            if dec.kind != ctl::DecisionKind::Priority {
+                return Err(refused(format!(
+                    "pass-to met a {} decision of p{}",
+                    super::observe::kind_name(dec.kind),
+                    dec.answerer + 1
+                )));
+            }
+            let plan = self.g.regions().turn_plan;
+            if plan.active == s.0 && usize::from(plan.cursor) == step {
+                return Ok(n);
+            }
+            let pass = Action {
+                seat: crate::dsl::Seat(dec.answerer),
+                verb: Verb::Pass,
+                args: Vec::new(),
+            };
+            self.decide(&pass)?;
+        }
+        Err(refused(format!(
+            "pass-to {w}: not reached in {PASS_TO_LIMIT} passes"
+        )))
     }
 
     /// The decision the game poses next, entering the turn at a written
@@ -233,6 +275,8 @@ impl<G: Layout> Game<G> {
         }
         let o = self
             .control(|g, d, log, env| ctl::step::<Full, Counts, G, ScenarioTape>(g, d, log, env))?;
+        // CR 104.4a broken: the state-based check this step ran may have ended the game.
+        self.draw_mutation();
         match o {
             Outcome::Decision(dec) => Ok(Some(dec)),
             Outcome::Halt(k) => Err(not_impl(format!("the {k:?} frame needs gx-core::control"))),

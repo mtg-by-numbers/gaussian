@@ -307,11 +307,16 @@ impl<G: Layout> Game<G> {
         } else {
             obj::MINUS_ONE
         };
+        let plus = if mutation == Mutation::PlusCountersUnread {
+            10
+        } else {
+            obj::PLUS_ONE
+        };
         let counters = [
             ("poison", counter::POISON),
             ("rad", counter::RAD),
             ("energy", counter::ENERGY),
-            ("+1/+1", obj::PLUS_ONE),
+            ("+1/+1", plus),
             ("-1/-1", minus),
             ("loyalty", obj::LOYALTY),
         ];
@@ -324,7 +329,11 @@ impl<G: Layout> Game<G> {
             seats: sc.seats,
             handles: BTreeMap::new(),
             cards: 0,
-            counters: counters.iter().map(|(k, v)| (k.to_string(), *v)).collect(),
+            counters: counters
+                .iter()
+                .map(|(k, v)| (k.to_string(), *v))
+                .chain(program::keyword_counters(mutation))
+                .collect(),
             staged: vec![Event::ZERO; G::SLOTS / 2].into_boxed_slice(),
             payload: vec![0u16; 1024].into_boxed_slice(),
             mutation,
@@ -525,6 +534,7 @@ impl<G: Layout> Game<G> {
                     self.emit(ev)?;
                 }
                 // Setup writes: no event sets these yet.
+                Flag::Sick if !self.sickness_kept() => {}
                 Flag::Sick => self.write_slot(si, |s| s.status |= status::SICK),
                 Flag::FaceDown => self.write_slot(si, |s| s.status |= status::FACE_DOWN),
                 Flag::Controller(c) => self.write_slot(si, |s| s.set_controller(c.0)),

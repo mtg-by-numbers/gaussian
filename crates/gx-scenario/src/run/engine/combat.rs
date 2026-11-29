@@ -10,7 +10,7 @@
 //! declares no attack (CR 508.8).
 
 use super::{Game, Layout, Observed, refused};
-use crate::dsl::{Action, Arg, CombatFact};
+use crate::dsl::{Action, Arg, CombatFact, Verb};
 use crate::run::Refusal;
 use gx_core::control::combat::{self as cb, TARGET_OBJ, operand};
 use gx_core::legal::{class, code};
@@ -45,6 +45,35 @@ impl<G: Layout> Game<G> {
         }
     }
 
+    /// The codes an `offered VERB ARG...` expectation looks for in the
+    /// pending legal list, read as the real engine names them (no mutation).
+    pub(super) fn offered_codes(&mut self, verb: Verb, args: &[Arg]) -> Option<[u32; 2]> {
+        match (verb, args) {
+            (Verb::Attack, [Arg::Handle(h), to]) => {
+                let slot = self.live_slot(h)? as u16;
+                let t = match to {
+                    Arg::Seat(s) => u32::from(s.0),
+                    Arg::Handle(w) => TARGET_OBJ + self.live_slot(w)? as u32,
+                    _ => return None,
+                };
+                let c = code(class::ATTACK, operand(slot, t));
+                Some([c, c])
+            }
+            (Verb::Block, [Arg::Handle(b), Arg::Handle(at)]) => {
+                let slot = self.live_slot(b)? as u16;
+                let row = self.row_of(at, combat_role::ATTACKER)?;
+                let c = code(class::BLOCK, operand(slot, row as u32));
+                Some([c, c])
+            }
+            (Verb::Activate, [Arg::Handle(h), Arg::Int(i)]) => {
+                let slot = self.live_slot(h)? as u16;
+                let o = gx_core::control::activate::operand(slot, u8::try_from(*i).ok()?);
+                Some([code(class::ACTIVATE, o), code(class::MANA, o)])
+            }
+            _ => None,
+        }
+    }
+
     fn combat_slot(&mut self, h: &str) -> Result<u16, Refusal> {
         self.live_slot(h)
             .map(|s| s as u16)
@@ -52,7 +81,7 @@ impl<G: Layout> Game<G> {
     }
 
     /// The combat row of the object `h` names, in `role`, while it is live.
-    fn row_of(&mut self, h: &str, role: u8) -> Option<usize> {
+    pub(super) fn row_of(&mut self, h: &str, role: u8) -> Option<usize> {
         let slot = self.live_slot(h)?;
         let g = &mut *self.g;
         (0..cb::n_rows(g)).find(|&i| {

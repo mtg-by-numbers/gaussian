@@ -1,0 +1,31 @@
+# A creature that came under its controller's control this turn cannot
+# attack; one with haste can. Needs: `def ... keywords haste` and the `sick`
+# setup flag reading as the ZoneMove fold's SICK bit.
+scenario haste-lifts-summoning-sickness
+cites 302.6 702.10b
+source cr-rule 302.6
+seats 4
+format duel
+tag combat keyword
+def "Filler Bear" creature 2/2
+def "Quick Hound" creature 2/2 keywords haste
+
+[setup]
+card p1 battlefield "Filler Bear" sick as @bear
+card p1 battlefield "Quick Hound" sick as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @hound p2
+not-offered attack @bear p2

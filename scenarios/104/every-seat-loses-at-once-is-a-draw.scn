@@ -1,0 +1,36 @@
+# Four seats, each at 1 life: an effect makes each player lose 1 life.
+# All four are at 0 at the same state-based check and leave together;
+# the game is a draw (CR 104.4a, 704.5a, 800.4a).
+scenario every-seat-loses-at-once-is-a-draw
+cites 104.4a
+source cr-rule 104.4a
+seats 4
+format duel
+tag multiplayer leave game-end sba
+
+[setup]
+life p1 1
+life p2 1
+life p3 1
+life p4 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p1 1
+p1 op LOSE_LIFE p2 1
+p1 op LOSE_LIFE p3 1
+p1 op LOSE_LIFE p4 1
+
+[expect]
+decision none
+lost p1
+lost p2
+lost p3
+lost p4
+events GameOver 1
+winner none

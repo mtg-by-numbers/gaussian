@@ -1,0 +1,35 @@
+# Trample with deathtouch: 1 is lethal to the blocker, the rest tramples over.
+scenario trample-deathtouch-assigns-one
+cites 702.19b 702.2c
+source cr-rule 702.19b
+seats 4
+format duel
+tag combat keyword
+def "Moss Crusher" creature 5/5 keywords trample deathtouch
+def "Filler Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Moss Crusher" as @crusher
+card p2 battlefield "Filler Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @crusher p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @bear @crusher
+p1 pass-to p1 main2
+
+[expect]
+life p2 16
+zone @bear graveyard
