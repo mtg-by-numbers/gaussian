@@ -1,0 +1,66 @@
+# Roadmap: where the build is today
+
+One chart of the whole buildout, with a line at "we are here". The target is a
+mostly playable four-seat Commander engine by 2026-12-31; what comes after that
+date is in [everything in](hld/15-everything-in.md).
+
+![Buildout: what is done, what is in work, what is planned](img/roadmap.svg)
+
+## How to read it
+
+| Mark | Meaning |
+|---|---|
+| Solid bar | Finished work, or the time already spent on work still open |
+| Pale bar | The time left on work that has started |
+| Grey bar | Planned work that has not started |
+| Arrow at the end | The work continues past the milestone |
+| Vertical line | We are here: the time the data was last updated |
+| Broken axis | The first day is drawn by the hour, later days by the day |
+
+A solid bar shows time, not how complete the work is. The **Measure** column
+carries the count that says how complete it is, where one exists. End dates
+after the line are estimates by the project lead; they move when the data file
+is updated.
+
+## The same data as a table
+
+<!-- roadmap-table:begin -->
+As of 2026-11-29 13:07 UTC.
+
+| Area | Workstream | State | Start | End | Measure |
+|---|---|---|---|---|---|
+| Foundation | Design docs: a home for every rule id | done | Nov 29 03:04 | Nov 29 05:30 | 3,329 rule ids homed |
+| Foundation | Workspace, gate and CI | done | Nov 29 05:30 | Nov 29 05:45 | one required check |
+| Foundation | Store, events, journal, program | done | Nov 29 05:37 | Nov 29 07:12 | waves 1 and 2 |
+| Foundation | Control stack and turn structure | done | Nov 29 07:30 | Nov 29 08:20 | wave 3 |
+| Rules machinery | Replacement, layers, triggers, SBA, casting | done | Nov 29 08:30 | Nov 29 11:25 | 6 review findings open |
+| Rules machinery | Combat, keywords, players leaving | done | Nov 29 10:56 | Nov 29 11:45 | 48 keyword bits |
+| Rules machinery | Commander | in work | Nov 29 12:02 | Dec 02 | tax and returns in |
+| Rules machinery | Attachments, control change, protection | planned | Nov 30 | Dec 03 | not started |
+| Rules machinery | Copies, faces, the remaining keywords | planned | Dec 01 | Dec 31 and on | not started |
+| Cards | Front end: proof of concept | done | Nov 29 11:30 | Nov 29 12:21 | parser release read |
+| Cards | Lowering card text, family by family | in work | Nov 29 12:21 | Dec 31 and on | 925 of 31,593 cards lower |
+| Proof | Scenario ledger: rules proven by mutants | in work | Nov 29 05:54 | Dec 31 and on | 103 of 3,329 rule ids |
+| Proof | Reviews and audits of main | in work | Nov 29 08:00 | Dec 31 and on | 6 reports published |
+| Proof | Cross-engine state comparison | planned | Dec 03 | Dec 17 | blob codec in |
+| Speed | Bench suite and structural passes | in work | Nov 29 10:32 | Dec 31 and on | 15,982 instr. per decision |
+| Speed | Search surface: autopay, random play | in work | Nov 29 12:30 | Dec 03 | three agents running |
+| Play | Server and browser client | planned | Dec 07 | Dec 21 | not started |
+| Play | Four-seat Commander games, real decks | planned | Dec 10 | Dec 31 | not started |
+<!-- roadmap-table:end -->
+
+## Where each number comes from
+
+| Number | Source |
+|---|---|
+| Rule ids homed | [`tools/spike/check.py`](../tools/spike/check.py) over the rule-group docs |
+| Rule ids that follow | The scenario ledger, [scenarios](hld/16-scenarios.md): a scenario counts only when a wrong engine fails it |
+| Cards that lower | The front-end census test over the pinned parser release, [IR and program](hld/02-ir-program-filters.md) |
+| Instructions per decision | [Benchmark results](bench/results.md), the four-seat transition |
+| Review findings | [Reports](reports/README.md) |
+
+## Keeping it current
+
+The chart and the table are generated from [`roadmap.json`](roadmap.json) by
+[`tools/site/roadmap.py`](../tools/site/roadmap.py). Update the data file and
+its `as_of` time, run the tool, and commit all three.
