@@ -39,6 +39,8 @@ pub enum TargetKind {
     Player,
     Creature,
     Permanent,
+    /// A spell or ability on the stack (CR 115.1a).
+    Spell,
 }
 
 /// One word of a target's `where` filter (02 "Filter form"): a context
@@ -94,6 +96,12 @@ pub struct Def {
     pub equip: Option<String>,
     /// Its triggered abilities in printed order (CR 603.1).
     pub triggered: Vec<Triggered>,
+    /// Its other faces, by the names of other defs, in face order from 1:
+    /// `back "N"` (a double-faced card's back, an Adventurer's inset) or
+    /// `half "N"` twice (a split card's halves; 11 "Choosing a face").
+    pub faces: Vec<String>,
+    /// Its layout word (`layout modal`): normal when absent.
+    pub layout: Option<String>,
 }
 
 /// The colour bits of `W U B R G` words (02-signature order), at least one.
@@ -127,6 +135,14 @@ pub struct Triggered {
 
 /// The event words of `triggered`.
 pub const TRIGGER_EVENTS: [&str; 6] = ["enters", "dies", "upkeep", "end", "gain-life", "draw"];
+
+/// The layout words of `layout W` (gx-view `ce::part::layout`).
+pub const LAYOUTS: [(&str, u8); 4] = [
+    ("split", 1),
+    ("transforming", 3),
+    ("modal", 4),
+    ("adventure", 6),
+];
 
 /// A keyword's mask by its scenario word: 02-signature's `[[keyword]]`
 /// name with `_` written `-` (`first-strike`).
@@ -218,6 +234,17 @@ fn ability_word(c: &mut Cur<'_>, d: &mut Def, w: &str) -> Result<bool, Problem> 
             }
             d.equip = Some(m.to_string());
         }
+        "back" | "half" => d.faces.push(c.string("a def name")?),
+        "layout" => {
+            let w = c.word("a layout word")?;
+            if !LAYOUTS.iter().any(|(n, _)| *n == w) {
+                return err(
+                    line,
+                    format!("layout {w:?}: split, transforming, modal or adventure"),
+                );
+            }
+            d.layout = Some(w.to_string());
+        }
         "keywords" => {
             let mut any = false;
             while let Some(m) = c.peek_word().and_then(keyword) {
@@ -288,6 +315,7 @@ pub(super) fn def(c: &mut Cur<'_>) -> Result<Def, Problem> {
                         "player" => TargetKind::Player,
                         "creature" => TargetKind::Creature,
                         "permanent" => TargetKind::Permanent,
+                        "spell" => TargetKind::Spell,
                         t => {
                             return err(
                                 line,
@@ -341,7 +369,9 @@ pub(super) fn def(c: &mut Cur<'_>) -> Result<Def, Problem> {
     if d.equip.is_some() && d.attach != 2 {
         return err(line, "equip belongs to equipment");
     }
-    let spellish = d.does.is_some() || !d.targets.is_empty() || d.cost.is_some();
+    // A permanent card may have a cost: it is then a permanent spell (CR
+    // 110.4) with no effect.
+    let spellish = d.does.is_some() || !d.targets.is_empty();
     if (spellish || d.x || d.modes > 0 || d.divide > 0) && !spell {
         return err(
             line,

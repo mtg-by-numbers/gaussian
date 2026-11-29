@@ -101,7 +101,123 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 }
 
+/// A slot's `cast_as` byte (11 "Face state"; slot.toml): how a spell was
+/// cast, read by layer 0 and resolution.
+pub mod cast_as {
+    /// Cast normally, or not a spell.
+    pub const NORMAL: u8 = 0;
+    /// Cast as one half of a split card (CR 709.3).
+    pub const HALF: u8 = 1;
+    /// Cast fused (CR 702.102).
+    pub const FUSED: u8 = 2;
+    /// Cast as the inset, an Adventure (CR 716.3).
+    pub const INSET: u8 = 3;
+    /// Cast as a prototype (CR 721.3).
+    pub const PROTOTYPE: u8 = 4;
+    /// Cast transformed (CR 712.8a).
+    pub const TRANSFORMED: u8 = 5;
+    /// Cast face down (CR 708.4).
+    pub const FACE_DOWN: u8 = 6;
+    /// In exile after resolving as an Adventure: its controller may cast
+    /// it as the creature from there (CR 716.3d). Any later move clears it.
+    pub const ON_ADVENTURE: u8 = 7;
+}
+
+/// What a zone move carries past `reset_transient` for faces (11 "Built
+/// decisions, second build").
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct FaceCarry {
+    /// CR 707.10f: a copy of a permanent spell resolves into a token.
+    token: bool,
+    /// CR 708.4: a face-down spell resolves face down, this profile.
+    down: Option<u8>,
+    /// CR 708.9: a face-down object leaving the battlefield or stack is revealed.
+    reveal: bool,
+    /// CR 716.3d: a resolved Adventure goes on an adventure in exile.
+    adventure: bool,
+    /// The owner whose `adventures` count changes: up for `adventure`,
+    /// down for a card leaving its adventure.
+    count: Option<usize>,
+}
+
 impl<B: MarkOps> Regions<'_, B> {
+    /// The save half of a move's face carry: read before the move resets
+    /// the slot. One status read and three compares; nothing else.
+    pub(super) fn face_carry(
+        &mut self,
+        si: usize,
+        (from, to, cause): (u8, u8, Cause),
+        ev: u16,
+    ) -> Result<FaceCarry, EmitError> {
+        let c = self.face_carry_of(si, from, to, cause);
+        if let Some(o) = c.count {
+            self.save_seat(o, seat_at::ADVENTURES, 1, ev)?;
+        }
+        Ok(c)
+    }
+
+    #[inline]
+    fn face_carry_of(&self, si: usize, from: u8, to: u8, cause: Cause) -> FaceCarry {
+        let (stack, bf) = (zone::stack(self.n), zone::battlefield(self.n));
+        // Every carry starts on the stack, the battlefield or in exile: a
+        // draw, a discard or a mill reads no slot here.
+        if from != stack && from != bf && from != zone::exile(self.n) {
+            return FaceCarry::default();
+        }
+        let Some(s) = self.slots.get(si) else {
+            return FaceCarry::default();
+        };
+        let resolves = from == stack && to == bf;
+        let down = s.status & status::FACE_DOWN != 0;
+        let adventure = cause == Cause::Resolve
+            && from == stack
+            && to == zone::exile(self.n)
+            && s.cast_as == cast_as::INSET;
+        let leaves = from == zone::exile(self.n) && s.cast_as == cast_as::ON_ADVENTURE;
+        let owner = s.owner() as usize;
+        FaceCarry {
+            count: (adventure || leaves)
+                .then_some(owner)
+                .filter(|&o| o < self.n),
+            token: resolves && s.status & status::COPY != 0,
+            down: (resolves && down).then_some(s.down),
+            reveal: down && !resolves && (from == stack || from == bf),
+            adventure,
+        }
+    }
+
+    /// The write half, after the move. It cannot fail.
+    #[inline]
+    pub(super) fn face_carry_put(&mut self, si: usize, c: FaceCarry) {
+        if c == FaceCarry::default() {
+            return;
+        }
+        let all = ((1u32 << self.n) - 1) as u8;
+        let Some(s) = self.slots.get_mut(si) else {
+            return;
+        };
+        if c.token {
+            s.status |= status::TOKEN;
+        }
+        if let Some(p) = c.down {
+            s.status |= status::FACE_DOWN;
+            s.down = p;
+        }
+        if c.reveal {
+            s.known = all;
+        }
+        if c.adventure {
+            s.cast_as = cast_as::ON_ADVENTURE;
+        }
+        if let Some(seat) = c.count.and_then(|o| self.seats.get_mut(o)) {
+            seat.adventures = if c.adventure {
+                seat.adventures.saturating_add(1)
+            } else {
+                seat.adventures.saturating_sub(1)
+            };
+        }
+    }
+
     fn slot_status(&self, si: usize, ev: &Event) -> Result<u16, EmitError> {
         self.slots
             .get(si)

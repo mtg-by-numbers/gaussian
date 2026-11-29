@@ -56,6 +56,8 @@ impl Answer {
 /// The parsed pairs of one `cast` or `activate` action.
 #[derive(Default)]
 struct Pairs {
+    /// The face cast and its cast-as mode (11 "Choosing a face").
+    face: u32,
     mode: Option<u32>,
     x: Option<u32>,
     targets: Vec<u32>,
@@ -72,8 +74,16 @@ fn int_of(a: Option<&Arg>, what: &str) -> Result<u32, Refusal> {
 
 impl<G: Layout> Game<G> {
     /// A handle's live slot, or a refusal naming it.
+    /// A handle whose card has moved to the stack (cast) or to exile (an
+    /// Adventure resolved, CR 716.3d) follows it there (16 "Handles").
     fn slot_of(&mut self, h: &str) -> Result<u32, Refusal> {
+        let n = self.g.regions().n;
+        let moved = self.follow(h).filter(|&i| {
+            let z = self.g.regions().slots.get(i).map(|s| s.zone);
+            z == Some(zone::stack(n)) || z == Some(zone::exile(n))
+        });
         self.live_slot(h)
+            .or(moved)
             .map(|s| s as u32)
             .ok_or_else(|| refused(format!("@{h} is gone")))
     }
@@ -88,6 +98,15 @@ impl<G: Layout> Game<G> {
             match w.as_str() {
                 "mode" => p.mode = Some(int_of(it.next(), "mode")?),
                 "x" => p.x = Some(int_of(it.next(), "x")?),
+                "face" => p.face |= (int_of(it.next(), "face")? & 0xf) << 16,
+                "as" => {
+                    let m = match it.next() {
+                        Some(Arg::Word(w)) if w == "half" => 1,
+                        Some(Arg::Word(w)) if w == "inset" => 3,
+                        other => return Err(refused(format!("as {other:?}: half or inset"))),
+                    };
+                    p.face |= m << 20;
+                }
                 "target" => {
                     let v = match it.next() {
                         Some(Arg::Seat(s)) => u32::from(s.0),
@@ -127,7 +146,7 @@ impl<G: Layout> Game<G> {
         let slot = self.slot_of(h)?;
         let p = self.pairs(a)?;
         let choose = |k: Kind, v: u32| Answer::of(k, code(class::CHOOSE, v));
-        let mut out = vec![Answer::of(Kind::Verb, code(class::CAST, slot))];
+        let mut out = vec![Answer::of(Kind::Verb, code(class::CAST, slot | p.face))];
         out.extend(p.mode.map(|v| choose(Kind::Announce, v)));
         out.extend(p.x.map(|v| choose(Kind::Announce, v)));
         out.extend(p.targets.iter().map(|&v| choose(Kind::Target, v)));

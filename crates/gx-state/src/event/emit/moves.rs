@@ -114,6 +114,22 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok(())
     }
 
+    /// CR 712.9, 712.11a: a move onto the battlefield may name the face the
+    /// permanent enters with (`b`, [`enter_face`]; 0 from a `Create`, whose
+    /// `b` is its card); elsewhere `b` is ignored.
+    #[inline]
+    fn enter_face_put(&mut self, si: usize, b: u32, to: u8, create: bool) {
+        if create || b == 0 || to != zone::battlefield(self.n) {
+            return;
+        }
+        if let Some(sl) = self.slots.get_mut(si) {
+            sl.face = (b & enter_face::FACE) as u8;
+            if b & enter_face::TRANSFORMED != 0 {
+                sl.status |= status::TRANSFORMED;
+            }
+        }
+    }
+
     pub(super) fn fold_zone_move(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::ZoneMove;
         let cause = Cause::from_u8(ev.cause).ok_or(EmitError::BadOperand(k))?;
@@ -161,6 +177,7 @@ impl<B: MarkOps> Regions<'_, B> {
             self.slots[si].face = face;
             self.slots[si].set_owner(owner);
         }
+        let carry = self.face_carry(si, (from, to, cause), ev.batch)?;
         // CR 506.4: a combatant that moves leaves combat in this fold (10).
         let combat = if create {
             None
@@ -202,6 +219,8 @@ impl<B: MarkOps> Regions<'_, B> {
         if to == zone::battlefield(self.n) && self.turn_plan.turn_no != 0 {
             self.slots[si].status |= status::SICK;
         }
+        self.face_carry_put(si, carry);
+        self.enter_face_put(si, ev.b, to, create);
         if made.0 || made.1 {
             // D20, CR 111.4, 707.10: what the object is; a zone move carries both.
             let sl = &mut self.slots[si];
@@ -323,6 +342,9 @@ impl<B: MarkOps> Regions<'_, B> {
         let r = self.parts().push_spell(si as u16)?;
         let sl = &mut self.slots[si];
         sl.stack_ability = routine;
+        // CR 601.2a, 709.3, 712.8a, 716.3: the face cast and its cast-as mode.
+        sl.face = ev.c() as u8;
+        sl.cast_as = (ev.c() >> 8) as u8;
         if let Some(c) = caster {
             sl.set_controller(c);
         }
@@ -449,4 +471,16 @@ pub(super) fn incarnation_wrap() -> EmitError {
         free: 0,
     }
     .into()
+}
+
+/// A `ZoneMove`'s `b` on a move onto the battlefield that is not a
+/// `Create` (events.toml): the face the permanent enters with (CR 712.9 a
+/// modal card's land face, 712.11a a transforming card put onto the
+/// battlefield transformed). 0 is the main face, so every other move is
+/// unchanged; the fold's only cost is the `b != 0` test.
+pub mod enter_face {
+    /// The face index (low 4 bits).
+    pub const FACE: u32 = 0xf;
+    /// It enters transformed (the `TRANSFORMED` status, 712.11a).
+    pub const TRANSFORMED: u32 = 1 << 8;
 }

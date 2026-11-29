@@ -1,6 +1,7 @@
 /// CR 704.5d: a token in a zone other than the battlefield.
 pub const TOKEN_GONE: usize = 0;
-/// CR 704.5e: a copy of a card outside the stack (not built).
+/// CR 704.5e: a copy of a spell off the stack, or of a card off the
+/// stack and the battlefield.
 pub const COPY_GONE: usize = 1;
 /// CR 704.5f: a creature with toughness 0 or less.
 pub const TOUGHNESS: usize = 2;

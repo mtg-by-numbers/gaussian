@@ -38,10 +38,10 @@ replace.
 | 712.8b | A modal card's face is chosen before casting | `gx-core::control::cast` 601.2a | `frame` | follows |
 | 712.8c | Only that face is checked and goes on the stack | `gx-view::cast_cand` per face | `view` | follows |
 | 712.8d | A front-face ability that allows a transformed cast is read when checking | `gx-view::cast_cand` reads the front row's permission | `view` | follows |
-| 712.9 | Playing a modal card as a land: choose a land face | `gx-core::control::priority` play-land action per face | `frame` | follows |
+| 712.9 | Playing a modal card as a land: choose a land face | `gx-core::control::land` lists `PLAY_BACK` for a modal card's land back face; the `ZoneMove`'s `b` names the face it enters with | `frame` | follows |
 | 712.10 | A resolving double-faced spell enters with the same face up | `gx-core::control::resolve` | `frame` | follows |
 | 712.11 | From another zone: front face up by default | `gx-state::zone` `ZoneMove` | `event` | partial |
-| 712.11a | Put onto the battlefield transformed: back face up, if it is a double-faced card | `gx-state::zone` with the 712.7 check | `event` | partial: non-double-faced still enters |
+| 712.11a | Put onto the battlefield transformed: back face up, if it is a double-faced card | `gx-state::emit` `ZoneMove` `b` (`enter_face::TRANSFORMED`) sets the face and the transformed status | `event` | partial: no op names it yet, and the 712.7 check is not built |
 | 712.11b | Told to enter with an instant or sorcery face up: it stays where it is, or goes to the graveyard from the stack (widened from the modal-only rule) | `gx-state::zone` `ZoneMove` check on the face it would enter with | `event` | unknown: not located |
 | 712.12 | Cast or put face down: no face up; profile applies | `gx-view::chars` layer 1b | `view` | partial |
 | 712.12a | A face-down double-faced permanent cannot transform; turned up, front face up | `gx-core::exec` `SetFace` (transform) check; `TurnFaceUp` sets the front | `op` | follows |

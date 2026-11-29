@@ -421,7 +421,7 @@ ops! {
         emits [ZoneMove];
     CreateEmblem = 0x52 "CREATE_EMBLEM" Zone [Card Obj None] reads [ZONE] chars [] emits [ZoneMove];
     CopyStackObject = 0x53 "COPY_STACK_OBJECT" Zone [Dst Obj Obj] reads [STACK] chars [CHARS_COPY]
-        emits [PushSpell PushAbility];
+        emits [CopyStack];
     Meld = 0x54 "MELD" Zone [Obj Obj Card] reads [ZONE PILE] chars [] emits [ZoneMove];
     Manifest = 0x55 "MANIFEST" Zone [Dst Obj Index] reads [ZONE ORDER] chars [] emits [ZoneMove TurnFaceDown];
     MoveSet = 0x56 "MOVE_SET" Zone [Set Zone Cause] reads [ZONE ORDER CHARS_BASE]

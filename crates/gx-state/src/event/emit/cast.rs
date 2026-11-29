@@ -377,7 +377,7 @@ impl<B: MarkOps> Regions<'_, B> {
         self.put_targets_at(si, 0);
     }
 
-    fn put_targets_at(&mut self, si: usize, v: u16) {
+    pub(super) fn put_targets_at(&mut self, si: usize, v: u16) {
         if let Some(sl) = self.slots.get_mut(si) {
             sl.targets_at = v;
         }
@@ -390,7 +390,12 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// Journals each free word that entries `first..end` touch, once.
-    fn save_free_words(&mut self, first: usize, end: usize, ev: u16) -> Result<(), EmitError> {
+    pub(super) fn save_free_words(
+        &mut self,
+        first: usize,
+        end: usize,
+        ev: u16,
+    ) -> Result<(), EmitError> {
         if first >= end {
             return Ok(());
         }
@@ -402,7 +407,7 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok(())
     }
 
-    fn put_free(&mut self, i: usize, free: bool) {
+    pub(super) fn put_free(&mut self, i: usize, free: bool) {
         if let Some(w) = self.targets_free.get_mut(i / 32) {
             if free {
                 *w |= 1 << (i % 32);
@@ -413,7 +418,7 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// The first entry of the lowest free run of `count` entries; writes nothing.
-    fn find_run(&self, count: usize) -> Result<usize, EmitError> {
+    pub(super) fn find_run(&self, count: usize) -> Result<usize, EmitError> {
         let len = self.targets.len();
         (0..len.saturating_sub(count - 1))
             .find(|&f| (f..f + count).all(|i| self.free_bit(i)))

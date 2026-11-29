@@ -27,6 +27,12 @@ note = "ordinary growth"
 
 [[free]]
 start = 71
+end = 75
+reserved = false
+note = "ordinary growth"
+
+[[free]]
+start = 77
 end = 95
 reserved = false
 note = "ordinary growth; the ordinal test fails a 97th kind"
@@ -42,7 +48,7 @@ ordinal = 0
 name = "ZoneMove"
 group = "zone"
 writes = ["MOVE", "PENDING"]
-payload = [{ operand = "a", width = 32, means = "obj; with Create, slot (low 16) and base card (high 16)" }, { operand = "b", width = 32, means = "with Create: card, face, owner" }, { operand = "c", width = 24, means = "to zone and position" }, { operand = "cause", width = 8, means = "" }, { operand = "flags", width = 4, means = "with Create: token 1, copy 2" }]
+payload = [{ operand = "a", width = 32, means = "obj; with Create, slot (low 16) and base card (high 16)" }, { operand = "b", width = 32, means = "with Create: card, face, owner; any other move onto the battlefield: the face it enters with (low 4 bits, 0 the main face) and bit 8 transformed (712.9, 712.11a)" }, { operand = "c", width = 24, means = "to zone and position" }, { operand = "cause", width = 8, means = "" }, { operand = "flags", width = 4, means = "with Create: token 1, copy 2" }]
 names = "destroy (701.8), sacrifice (701.21), exile (701.13), discard (701.9), mill (701.17), counter (701.6), return, put onto the battlefield; `Destroy`, `Discard`, `Sacrifice`, `CeaseToExist`"
 
 [[kind]]
@@ -274,8 +280,8 @@ ordinal = 29
 name = "PushSpell"
 group = "stack"
 writes = ["MOVE"]
-payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "b", width = 32, means = "routine" }, { operand = "seat", width = 4, means = "controller, none for the owner" }]
-names = "cast (601.2a); copy of a spell (707.10)"
+payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "b", width = 32, means = "routine" }, { operand = "c", width = 24, means = "the face cast (low 8) and cast-as mode (bits 8 to 15): 601.2a, 709.3, 712.8a, 716.3" }, { operand = "seat", width = 4, means = "controller, none for the owner" }]
+names = "cast (601.2a), with the face chosen (709.3, 712.8b, 716.3)"
 
 [[kind]]
 ordinal = 30
@@ -652,3 +658,11 @@ group = "combat"
 writes = ["COMBAT"]
 payload = [{ operand = "a", width = 32, means = "obj or 0" }]
 names = "510.4: the first-strike snapshot (fs_snap) of one combatant row, and the header's first-step flag"
+
+[[kind]]
+ordinal = 76
+name = "CopyStack"
+group = "stack"
+writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "TIMESTAMP", "KNOWN", "CONTROLLER", "CONTROL", "CHARS_BASE"]
+payload = [{ operand = "a", width = 32, means = "new obj (a free slot)" }, { operand = "b", width = 32, means = "the copied stack object" }, { operand = "seat", width = 4, means = "the copy's controller and owner" }]
+names = "copy a spell or ability on the stack (707.10, 707.10b): the copy keeps the original's card, face, cast-as mode, X, modes and targets; not cast (707.10)"

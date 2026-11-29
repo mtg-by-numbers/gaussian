@@ -28,7 +28,7 @@ D6, D11 and D24 of [00-decisions](00-decisions.md) set this page.
 | 701 (all keyword actions) | each keyword action is one event kind, a `ZoneMove` with a named `cause`, or an `Act` notification (catalogue below) | the 701 docs |
 | 121.1, 121.2, 121.5 | `Draw` is its own kind; a library-to-hand `ZoneMove` is not a draw | [121](../rules/121-drawing.md) |
 | 103.4, 119.3, 119.5 | life changes only through `GainLife` and `LoseLife`; there is no "set life" kind. Starting life is not a change: `GameSetup` writes it before the game begins (103.4) | [119](../rules/119-life.md) |
-| 400.7 | every kind whose write-set holds `ZONE` also holds `INCARNATION`: `ZoneMove`, `Draw`, `PushSpell`, `PushAbility`, `PopStack`; `Shuffle` also bumps the library's slots because it moves card identity between them ([01](01-store-identity-zones.md)) | 400 docs, [01](01-store-identity-zones.md) |
+| 400.7 | every kind whose write-set holds `ZONE` also holds `INCARNATION`: `ZoneMove`, `Draw`, `PushSpell`, `PushAbility`, `PopStack`, `CopyStack`; `Shuffle` also bumps the library's slots because it moves card identity between them ([01](01-store-identity-zones.md)) | 400 docs, [01](01-store-identity-zones.md) |
 | 500.12 | no event is emitted between steps; `StepEnd` and `StepBegin` are adjacent | [500 to 505](../rules/500-505-turn-beginning-main.md) |
 | 603.2, 603.2c, 603.10a | trigger events are emitted events; a batch is one look-back state, probed before any member is written, and one occurrence for "one or more" triggers | [08](08-triggers.md) |
 | 704.3, 510.2, 800.4a | state-based actions, combat damage and a departure are each one event batch | [09](09-sba.md), [10](10-combat.md), [13](13-multiplayer.md) |
@@ -241,7 +241,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 26 | mana | `AddMana` | seat, c mana word | `POOL` | add mana (106) |
 | 27 | mana | `SpendMana` | seat, c mana word | `POOL` | pay mana (601.2h) |
 | 28 | mana | `EmptyPool` | seat | `POOL` | 500.4 |
-| 29 | stack | `PushSpell` | a obj, b routine, seat controller (none for the owner) | MOVE | cast (601.2a); copy of a spell (707.10) |
+| 29 | stack | `PushSpell` | a obj, b routine, c the face cast (low 8) and cast-as mode (bits 8 to 15), seat controller (none for the owner) | MOVE | cast (601.2a), with the face chosen (709.3, 712.8b, 716.3); a copy of a spell is `CopyStack` |
 | 30 | stack | `PushAbility` | seat controller, a new obj (a free slot), b source, c ability ordinal, flags activated 1 (602; sets the object's `cast_flags` bit 15), else triggered (603.3) | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `TIMESTAMP`, `ACT_LOG`, `KNOWN`, `CONTROLLER`, `CONTROL` | activate (602), trigger put (603.3) |
 | 31 | stack | `PopStack` | a ability obj, cause `Resolve` or `Counter` | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `PENDING`, `KNOWN`, `CONTROLLER`, `TIMESTAMP`, `CONTROL`, `LKI` | an ability leaves the stack and releases the LKI rows it held (D17); a spell leaves by `ZoneMove` |
 | 32 | stack | `CastCommitted` | a obj, cause cast zone | `CAST_TALLY` | 601.2i, 602.2b; commander tax count (903.8); `CommanderCast`, `BecameTarget` |
@@ -280,7 +280,9 @@ effect, type loss (the combat check), phasing and regeneration.
 | 65 | turn | `DropTurn` | seat, the newest queued extra turn's | `TURN_PLAN` | 500.11, 800.4j: the newest queued extra turn leaves the queue with no `TurnBegin` (skipped, or its seat has left) |
 | 66 to 69 | none | free | | | ordinary growth |
 | 70 | combat | `CombatSnap` | a obj or 0 | `COMBAT` | 510.4: as the first combat damage step begins, sets the combatant row's `fs_snap` bit (a obj) and the header's first-step flag |
-| 71 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
+| 71 to 75 | none | free | | | ordinary growth |
+| 76 | stack | `CopyStack` | a new obj (a free slot), b the copied stack object, seat the copy's controller | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `TIMESTAMP`, `KNOWN`, `CONTROLLER`, `CONTROL`, `CHARS_BASE` | 707.10, 707.10b: a copy of a spell or ability on the stack with the original's card, face, cast-as mode, X, modes and targets; it is not cast (707.10), and its `base` is the original's copiable values |
+| 77 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
 | 96 | deferred | `StickerPut` | a obj, c sticker record | `STICKERS` | reserved for Stickers (123.3, 123.3d), [15](15-everything-in.md) |
 | 97 | deferred | `StickerRemove` | c sticker record | `STICKERS` | reserved for Stickers (123.5) |
 | 98 | deferred | `OwnerChange` | a obj, seat | `OWNER`, `CHARS_BASE` | reserved for Ante (407.4, 800.4n) |
@@ -378,7 +380,7 @@ masks:
 
 | Mask | Kinds |
 |---|---|
-| `K_ZONE` | `ZoneMove`, `Draw`, `PushSpell`, `PushAbility`, `PopStack` (every `ZONE` writer) |
+| `K_ZONE` | `ZoneMove`, `Draw`, `PushSpell`, `PushAbility`, `PopStack`, `CopyStack` (every `ZONE` writer) |
 | `K_DAMAGE` | `MarkDamage`, `DamageDealt`, `LoseLife` with a source |
 | `K_LIFE` | `GainLife`, `LoseLife` |
 | `K_COUNTERS` | `AddCounters`, `RemoveCounters` |

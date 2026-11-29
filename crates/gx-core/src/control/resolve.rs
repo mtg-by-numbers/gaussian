@@ -161,8 +161,13 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // then the `Cast` frame goes above it; the op runs again once it pops.
         Err(ExecError::Cast { pc, card, flags }) => {
             suspend(cx, f, &regs, pc, [u64::from(iter), u64::from(aux)])?;
-            let free = flags & crate::exec::cast_flag::FREE != 0;
-            cast::begin_resolving(cx, ctl, ObjRef::from_u32(card), free)?;
+            let card = ObjRef::from_u32(card);
+            if flags & crate::exec::cast_flag::NEW_TARGETS != 0 {
+                cast::begin_new_targets(cx, ctl, card)?;
+            } else {
+                let free = flags & crate::exec::cast_flag::FREE != 0;
+                cast::begin_resolving(cx, ctl, card, free)?;
+            }
             Ok(Flow::Continue)
         }
         Err(e) => Err(super::exec_error(e, last)),
@@ -470,6 +475,11 @@ fn destination<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(u8, Option<()>), StepError> {
     use gx_view::derive::Buffer;
     use gx_view::sba_cand::ty::PERMANENT;
+    // CR 716.3d: an Adventure resolves into exile, not the graveyard.
+    let inset = cx.g.regions().slots.get(si).map(|s| s.cast_as);
+    if inset == Some(gx_state::event::emit::cast_as::INSET) {
+        return Ok((zone::exile(cx.layout_seats()), None));
+    }
     cx.pull(gx_view::derive::ViewId::Chars)?;
     let t = gx_view::chars::get(&cx.d.view(), si).map_or(0, |e| gx_view::chars::types(&e));
     let gy = zone::graveyard(owner as usize);

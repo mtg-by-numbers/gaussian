@@ -317,7 +317,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     if class_of(action) == class::CAST {
         // CR 601.2: the Cast frame takes over; priority returns at 601.2i.
-        return super::cast::begin(cx, d.seat, crate::legal::arg_of(action) as u16);
+        return super::cast::begin(cx, d.seat, crate::legal::arg_of(action));
     }
     if matches!(class_of(action), class::MANA | class::ACTIVATE) {
         // CR 602.2, 605.3: the Activate frame takes over.

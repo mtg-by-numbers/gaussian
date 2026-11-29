@@ -223,6 +223,26 @@ pub struct Face {
     pub protection: u8,
 }
 
+/// A card definition's layout byte (02-card-def.toml `layout`): which
+/// faces a card may be cast or played as (11 "Choosing a face").
+pub mod layout {
+    /// One face.
+    pub const NORMAL: u8 = 0;
+    /// Two halves, faces 1 and 2; face 0 is their combination (CR 709.4).
+    pub const SPLIT: u8 = 1;
+    /// A flip card (CR 710).
+    pub const FLIP: u8 = 2;
+    /// A transforming double-faced card (CR 712.2): cast front face up.
+    pub const TRANSFORMING: u8 = 3;
+    /// A modal double-faced card (CR 712.3): either face, chosen as cast
+    /// or played (712.8b, 712.9).
+    pub const MODAL: u8 = 4;
+    /// A meld card (CR 713.1).
+    pub const MELD: u8 = 5;
+    /// An Adventurer card (CR 716.1): face 0 the creature, face 1 the inset.
+    pub const ADVENTURE: u8 = 6;
+}
+
 /// [`Face::attach`] codes.
 pub mod attach {
     /// Not an attachment: attached to anything, it becomes unattached (704.5p).
@@ -304,6 +324,20 @@ pub trait Program {
     }
     /// The static abilities of that face, in printed order.
     fn statics(&self, card: u16, face: u8) -> &[Static];
+    /// The card's [`layout`] (02-card-def `layout`); a program without
+    /// one has only normal cards.
+    fn layout(&self, card: u16) -> u8 {
+        let _ = card;
+        layout::NORMAL
+    }
+    /// Whether any card of the program has a layout other than normal
+    /// (split, flip, double-faced, meld, Adventurer): a fact of the program,
+    /// computed when it is built, never by a scan at play. False lets the
+    /// cast and land listings skip all face work (11 "Built decisions,
+    /// third build"); the default suits a program with no [`layout`] method.
+    fn has_faces(&self) -> bool {
+        false
+    }
     /// Part `part` of routine `routine`, if it is a layer part.
     fn part(&self, routine: u16, part: u8) -> Option<Part>;
     /// The spell ability of face `face` of card `card` (05; `gx-core`'s
@@ -365,6 +399,12 @@ impl<T: Program + ?Sized> Program for &T {
     }
     fn statics(&self, card: u16, face: u8) -> &[Static] {
         (**self).statics(card, face)
+    }
+    fn layout(&self, card: u16) -> u8 {
+        (**self).layout(card)
+    }
+    fn has_faces(&self) -> bool {
+        (**self).has_faces()
     }
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         (**self).part(routine, part)

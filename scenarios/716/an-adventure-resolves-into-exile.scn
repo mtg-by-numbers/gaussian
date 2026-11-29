@@ -1,0 +1,40 @@
+# An Adventurer card may be cast as its Adventure (CR 716.3); that spell
+# resolves into exile instead of the graveyard, and its owner may later cast
+# the creature from exile (716.3d).
+scenario an-adventure-resolves-into-exile
+cites 716.3 716.3d
+source cr-rule 716.3d
+seats 2
+format duel
+tag faces cast
+def "Wandering Squire" creature 2/2 cost {1} back "Errand Abroad" layout adventure
+def "Errand Abroad" sorcery cost {R} target player does "LOSE_LIFE r0, #2; RET"
+
+[setup]
+card p1 hand "Wandering Squire" as @sq
+mana p1 {R}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sq face 1 as inset target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+zone @sq exile
+count p1 graveyard 0
+
+[actions]
+p1 cast @sq
+p1 pass
+p2 pass
+
+[expect]
+zone @sq battlefield
+count p1 battlefield 1
+count p1 exile 0
+decision p1 priority main1

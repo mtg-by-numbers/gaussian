@@ -10,11 +10,12 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
 
-use super::{FLAGS, FROM, H, MARK, OBJ, SEAT, put, stage};
+use super::{FACE, FLAGS, FROM, H, MARK, OBJ, SEAT, faces, put, stage};
 use crate::control::{Ctx, FrameKind, GameStore, StepError};
 use crate::target;
 
-/// Starts casting the card in `slot` for `seat` (CR 601.2): checks the
+/// Starts casting for `seat` the card the cast operand `arg` names (its
+/// slot, face and cast-as mode, `faces::split`; CR 601.2, 601.2a): checks the
 /// slot ([`prepare`]), opens the undo mark, then pushes the `Cast` frame at
 /// stage 0 with the mark and the zone it is cast from in it ([`open`]). A
 /// refused push rolls the mark back, so no error path leaves it open
@@ -22,9 +23,9 @@ use crate::target;
 pub fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    slot: u16,
+    arg: u32,
 ) -> Result<(), StepError> {
-    let r = prepare(cx, seat, slot)?;
+    let r = prepare(cx, seat, arg)?;
     open(cx, r)
 }
 
@@ -37,6 +38,8 @@ pub struct Ready {
     /// The frame's first `flags` (05-cast-frame.toml), written with the
     /// frame so no write follows the mark (F24).
     pub(super) flags: u8,
+    face: u8,
+    cast_as: u8,
 }
 
 /// [`begin`]'s checks, writing nothing: every refusal of [`begin`] that is
@@ -44,8 +47,9 @@ pub struct Ready {
 pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    slot: u16,
+    arg: u32,
 ) -> Result<Ready, StepError> {
+    let (slot, face, cast_as) = faces::split(arg);
     let r = cx.g.regions();
     let s = r.slots.get(slot as usize).ok_or(StepError::OutOfRange)?;
     let from = target::code_of(s.zone, r.n).unwrap_or(crate::exec::zone_code::HAND);
@@ -59,6 +63,8 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         obj,
         from,
         flags: 0,
+        face,
+        cast_as,
     })
 }
 
@@ -75,6 +81,7 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     put(&mut body, MARK - H, &h.0.to_le_bytes());
     put(&mut body, FROM - H, &[r.from]);
     put(&mut body, FLAGS - H, &[r.flags]);
+    put(&mut body, FACE - H, &[r.face, r.cast_as]);
     if let Err(e) = cx.push(FrameKind::Cast, stage::PROPOSE, &body) {
         rollback::<J, L, G>(cx.g, cx.d, cx.log, h, &mut [], &[])?;
         return Err(e);

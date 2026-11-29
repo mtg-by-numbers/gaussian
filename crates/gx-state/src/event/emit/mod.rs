@@ -37,7 +37,8 @@ pub mod commander;
 mod control;
 mod counters;
 mod faces;
-pub use faces::face_change;
+pub use faces::{cast_as, face_change};
+mod copies;
 mod derived;
 mod game;
 mod marks;
@@ -72,7 +73,7 @@ pub use derived::{
 pub use marks::{
     Guard, close_mark, commit_guard, guard, keep, mark_state, open_mark, rollback, undo_guard,
 };
-pub use moves::{CREATE_COPY, CREATE_TOKEN, SOURCELESS};
+pub use moves::{CREATE_COPY, CREATE_TOKEN, SOURCELESS, enter_face};
 pub use objects::DEALT_COMBAT;
 pub use sets::{COLLECT_NONE, MAX_SETS, RESOLVE_KIND, tail as set_tail};
 pub use shields::shield_flag;
@@ -565,6 +566,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::TurnFaceUp => self.fold_turn_face_up(ev),
             K::TurnFaceDown => self.fold_turn_face_down(ev),
             K::SetFace => self.fold_set_face(ev),
+            K::CopyStack => self.fold_copy_stack(ev),
             other => Err(EmitError::Unsupported(other)),
         }
     }
@@ -576,6 +578,7 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::TurnFaceUp.mask()
     | K::TurnFaceDown.mask()
     | K::SetFace.mask()
+    | K::CopyStack.mask()
     | K::Draw.mask()
     | K::PushSpell.mask()
     | K::Tap.mask()
