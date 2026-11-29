@@ -8,17 +8,23 @@
 //! the views are pulled again and every one must equal a rebuild from a
 //! zeroed `derived`. The same is checked with no pull between the event and
 //! the rollback. Every folded kind must succeed at least once, at four and
-//! at eight seats, and nothing allocates.
+//! at eight seats, and nothing allocates. A kind that journals no byte across
+//! every operand tried proves nothing, so it fails unless `NO_OP` names it;
+//! `extra` gives the kinds that are no-ops on the plain board the state they
+//! change (a face-down, tapped or damaged permanent, a pool, a commander).
 
 gx_alloc::install!();
 
+use gx_state::event::emit::DEALT_COMBAT;
 use gx_state::event::emit::{
     COLLECT_NONE, NO_BODY, NO_LKI, RECORD_WORDS, RESOLVE_KIND, TRIG_LKI_WORDS, TRIG_RECORD_WORDS,
     bytes_to_words, delayed_to_bytes, frame_bytes, frame_set, mana, pending_to_bytes,
     record_to_words, set_tail,
 };
+use gx_state::event::verify::GAME_OVER;
 use gx_state::event::{
-    Event, EventKind as K, FOLDED, Purpose, SourceFlag, emit, open_mark, rollback,
+    EmitStore, Event, EventKind as K, FOLDED, Purpose, SEAT_NONE, SourceFlag, counter, designation,
+    emit, open_mark, rollback,
 };
 use gx_state::journal::{Journal, NoJournal, Undo};
 use gx_state::rng::Xoshiro256;
@@ -160,6 +166,23 @@ impl Program for Prog {
 /// `sba_cand` and the activation sets it keeps (D4 order).
 const TOP: [ViewId; 3] = [ViewId::TrigIndex, ViewId::ReplIndex, ViewId::SbaCand];
 
+/// Kinds that journal nothing on this board, each with its reason (the
+/// vacuous guard in `every_kind` fails on any other).
+const NO_OP: [(K, &str); 3] = [
+    (
+        K::FramePush,
+        "bytes above the mark's frame line are restored by `used`, not journalled",
+    ),
+    (
+        K::SetDecision,
+        "the control record is restored from the mark's saved state",
+    ),
+    (
+        K::StepEnd,
+        "writes no store bytes (the step lives in its frame)",
+    ),
+];
+
 macro_rules! rollback_oracle {
     ($m:ident, $name:ident) => {
         mod $m {
@@ -228,7 +251,7 @@ macro_rules! rollback_oracle {
             /// slot. Operands: the host, the Equipment that is not its
             /// chain's head, the control Aura, a library card, a hand card,
             /// the spell, the ability, a creature, and the raw words 1 and 0.
-            fn board(ctl: bool) -> (Box<St>, Box<Dv>, [u32; 10]) {
+            fn board(ctl: bool, over: bool) -> (Box<St>, Box<Dv>, [u32; 10]) {
                 let mut g = Box::new(St::EMPTY);
                 g.set_rng(&Xoshiro256::from_seed(11));
                 g.header.seat_fields[0] = N as u8;
@@ -299,6 +322,11 @@ macro_rules! rollback_oracle {
                     1,
                     0,
                 ];
+                if over {
+                    // A game that ended: the header's flags byte holds GAME_OVER.
+                    let end = Event::new(K::GameOver, 1).with_b(1);
+                    em::<NoJournal>(&mut g, &mut d, end, &[]).expect("game over");
+                }
                 (g, d, objs)
             }
 
@@ -373,6 +401,9 @@ macro_rules! rollback_oracle {
                         .with_c(1 << 8),
                     K::Chance => Event::chance(1, Purpose::Die, 1, 0, SourceFlag::Rng),
                     K::Draw => Event::draw(1, 2, g.obj(8).expect("top").to_u32()),
+                    K::AddMana => Event::new(k, 1)
+                        .with_seat(1 + i as u8)
+                        .with_c(mana::word(mana::key(0, 1, mana::GENERIC), 1 + i as u8)),
                     K::SpendMana => {
                         let key = mana::key(0, 1, mana::GENERIC);
                         let add = Event::new(K::AddMana, 1).with_seat(1).with_c(mana::word(key, 2));
@@ -441,6 +472,68 @@ macro_rules! rollback_oracle {
                     K::Attach => Event::new(K::Attach, 1)
                         .with_a([objs[1], objs[2]][i % 2])
                         .with_b([objs[7], objs[0]][i % 2]),
+                    // Each of these kinds is a no-op on the plain board: the setup
+                    // gives it bytes to change (the vacuous guard checks it).
+                    K::TurnFaceUp => {
+                        let a = [objs[7], objs[0]][i % 2];
+                        pre(g, Event::new(K::TurnFaceDown, 1).with_a(a), &[]);
+                        Event::new(k, 1).with_a(a)
+                    }
+                    K::Untap => {
+                        pre(g, Event::new(K::Tap, 1).with_a(objs[7]), &[]);
+                        Event::new(k, 1).with_a(objs[7])
+                    }
+                    K::ClearDamage => {
+                        let hit = Event::new(K::MarkDamage, 1).with_a(objs[7]).with_c(2);
+                        pre(g, hit.with_flags(1), &[]);
+                        Event::new(k, 1).with_a(objs[7]).with_b([0, 1, 5][i])
+                    }
+                    // Inline cell, partly then wholly removed; a spill cell.
+                    K::RemoveCounters => {
+                        let id = [0x10, 0x10, 0x80][i] as u32;
+                        let add = Event::new(K::AddCounters, 1).with_a(objs[7]);
+                        pre(g, add.with_c(id | 3 << 8), &[]);
+                        Event::new(k, 1).with_a(objs[7]).with_c(id | [1, 3, 3][i] << 8)
+                    }
+                    K::Undesignate => {
+                        let c = [0, 1, designation::SPEED as u32 | 2 << 8][i];
+                        pre(g, Event::new(K::Designate, 1).with_seat(1).with_c(c), &[]);
+                        Event::new(k, 1).with_seat(1).with_c(c)
+                    }
+                    K::EmptyPool => {
+                        let key = mana::key(0, 1, mana::GENERIC);
+                        let add = Event::new(K::AddMana, 1).with_seat(1).with_c(mana::word(key, 2));
+                        pre(g, add, &[]);
+                        Event::new(k, 1).with_seat(1)
+                    }
+                    K::Restart => {
+                        if g.header.seat_fields[7] & GAME_OVER == 0 {
+                            pre(g, Event::new(K::GameOver, 1).with_b(1), &[]);
+                        }
+                        Event::new(k, 1)
+                    }
+                    // A commander permanent (CR 903.10a) dealt combat damage.
+                    K::DamageDealt => {
+                        let mark = Event::new(K::Designate, 1)
+                            .with_a(objs[7])
+                            .with_seat(SEAT_NONE)
+                            .with_c(designation::COMMANDER as u32 | 1 << 8);
+                        pre(g, mark, &[]);
+                        Event::new(k, 1)
+                            .with_a(objs[7])
+                            .with_b([0, 2, 3][i])
+                            .with_c([7, 21, 300][i])
+                            .with_flags(DEALT_COMBAT)
+                    }
+                    // Create into a free slot; Cease of a host and of a creature.
+                    K::ZoneMove => {
+                        let to = |z: u8| pack_dest(z, Pos::Bottom);
+                        match i {
+                            0 => Event::zone_move(1, (7 * N + 10) as u32, to(zone::battlefield(N)), Cause::Create)
+                                .with_b(2 | 1 << 24),
+                            _ => Event::zone_move(1, [objs[0], objs[7]][i - 1], to(zone::NONE), Cause::Cease),
+                        }
+                    }
                     _ => return None,
                 };
                 Some((ev, 0))
@@ -455,26 +548,21 @@ macro_rules! rollback_oracle {
                 base: (&St, &Dv),
                 bufs: (&mut St, &mut Dv, &mut Dv, &mut Scratch),
                 bad: &mut Bad,
-            ) -> bool {
+            ) -> Option<usize> {
                 let (g, d, full, w) = bufs;
                 *g = *base.0;
                 *d = *base.1;
                 pull_all(g, d, w);
                 let h = open_mark::<Undo, (), St>(g, &()).expect("mark");
+                let at = g.regions().mb.head();
                 if em::<Undo>(g, d, ev, p).is_none() {
                     rollback::<Undo, (), St>(g, d, &mut (), h, &mut [], &[]).expect("rollback");
-                    return false;
+                    return None;
                 }
+                // Bytes the event journalled: 0 means it changed nothing.
+                let used = g.regions().mb.head() - at;
                 if pull_between {
                     pull_all(g, d, w);
-                    if std::env::var("FWD").is_ok() {
-                        *full = Dv::ZERO;
-                        pull_all(g, full, w);
-                        let df = diff(d, full);
-                        if !df.is_empty() {
-                            println!("FORWARD {ev:?}: {df}");
-                        }
-                    }
                 }
                 rollback::<Undo, (), St>(g, d, &mut (), h, &mut [], &[]).expect("rollback");
                 pull_all(g, d, w);
@@ -486,7 +574,7 @@ macro_rules! rollback_oracle {
                         *at = Some((ev, df, pull_between));
                     }
                 }
-                true
+                Some(used)
             }
 
             /// Failures: the event, the view that differs, whether pulled between.
@@ -496,8 +584,9 @@ macro_rules! rollback_oracle {
             fn $name() {
                 // Whole-store copies sit on the stack in an unoptimised build.
                 let run = || {
-                    for ctl in [false, true] {
-                        every_kind(ctl);
+                    // The plain board, the control-Aura board, a finished game.
+                    for (ctl, over) in [(false, false), (true, false), (false, true)] {
+                        every_kind(ctl, over);
                     }
                 };
                 std::thread::Builder::new()
@@ -508,15 +597,72 @@ macro_rules! rollback_oracle {
                     .expect("every kind");
             }
 
+            /// `GameSetup` of two seats rolled back to a header with `N_SEATS`
+            /// 0, which the views read as all N seats (CR 103.1): seats 2 and
+            /// up hold poison and a drew-from-empty flag (CR 704.5c, 704.5b),
+            /// which the forward setup drops and the rollback must restore.
+            #[test]
+            #[ignore = "GameSetup rollback from N_SEATS 0: issue 346"]
+            fn game_setup_rolls_back_from_zero_seats() {
+                let run = || {
+                    let (mut g, mut d, _) = board(false, false);
+                    g.header.seat_fields[0] = 0;
+                    let mut w = Box::new(Scratch::ZERO);
+                    pull_all(&g, &mut d, &mut w);
+                    for s in 2..N {
+                        let poison = Event::new(K::AddCounters, 1)
+                            .with_seat(s as u8)
+                            .with_c(counter::POISON as u32 | 10 << 8);
+                        em::<NoJournal>(&mut g, &mut d, poison, &[]).expect("poison");
+                        for k in 0..4 {
+                            let o = g.obj((4 * s + k) as u16).expect("library").to_u32();
+                            let to = pack_dest(zone::graveyard(s), Pos::Top);
+                            let mv = Event::new(K::ZoneMove, 1).with_a(o).with_c(to).with_cause(0);
+                            em::<NoJournal>(&mut g, &mut d, mv, &[]).expect("mill");
+                        }
+                        let empty = Event::draw(1, s as u8, 0);
+                        em::<NoJournal>(&mut g, &mut d, empty, &[]).expect("drew empty");
+                        assert!(g.seats[s].flags & zone::DREW_EMPTY != 0, "drew empty");
+                    }
+                    let mut full = Box::new(Dv::ZERO);
+                    let mut sc = Box::new(*g);
+                    let mut bad: Bad = [None; 32];
+                    let ev = Event::new(K::GameSetup, 1).with_seat(0).with_c(2);
+                    // Not vacuous: the forward setup changes a view of this board.
+                    let (mut g2, mut d2, mut d0) = (Box::new(*g), Box::new(*d), Box::new(*d));
+                    pull_all(&g, &mut d0, &mut w);
+                    em::<NoJournal>(&mut g2, &mut d2, ev, &[]).expect("setup");
+                    pull_all(&g2, &mut d2, &mut w);
+                    assert!(!diff(&d0, &d2).is_empty(), "the forward setup changes nothing");
+                    let base = (&*g, &*d);
+                    let mut ran = Box::new(*d);
+                    for between in [true, false] {
+                        let bufs = (&mut *sc, &mut *ran, &mut *full, &mut *w);
+                        assert!(check(ev, &[], between, base, bufs, &mut bad).is_some());
+                    }
+                    for (ev, df, between) in bad.iter().flatten() {
+                        println!("{ev:?} (pull between: {between}): {df} differs from a rebuild");
+                    }
+                    assert!(bad[0].is_none(), "views differ from a rebuild after a rollback");
+                };
+                std::thread::Builder::new()
+                    .stack_size(1 << 28)
+                    .spawn(run)
+                    .expect("thread")
+                    .join()
+                    .expect("game setup");
+            }
+
             /// Each folded kind on the board with (or without) a control Aura.
-            fn every_kind(ctl: bool) {
-                let (base, base_d, objs) = board(ctl);
+            fn every_kind(ctl: bool, over: bool) {
+                let (base, base_d, objs) = board(ctl, over);
                 let mut g = Box::new(St::EMPTY);
                 let mut d = Box::new(Dv::ZERO);
                 let mut full = Box::new(Dv::ZERO);
                 let mut w = Box::new(Scratch::ZERO);
                 let mut words = [0u16; 192];
                 let mut missing = [None; 128];
+                let mut vacuous = [None; 128];
                 let mut bad: Bad = [None; 32];
                 let (mut sg, mut sd) = (Box::new(*base), Box::new(*base_d));
                 let b_s = [0, 1, 2, objs[0], objs[7]];
@@ -532,7 +678,11 @@ macro_rules! rollback_oracle {
                     if FOLDED & k.mask() == 0 {
                         continue;
                     }
-                    let mut ok = 0;
+                    // The finished game only needs the kinds that read its flags.
+                    if over && !matches!(k, K::Restart | K::GameSetup) {
+                        continue;
+                    }
+                    let (mut ok, mut bytes) = (0, 0);
                     for i in 0..3 {
                         (*sg, *sd) = (*base, *base_d);
                         let mut xw = [0u16; 192];
@@ -545,7 +695,9 @@ macro_rules! rollback_oracle {
                             };
                             for between in [true, false] {
                                 let bufs = (&mut *g, &mut *d, &mut *full, &mut *w);
-                                ok += usize::from(check(ev, p, between, (&sg, &sd), bufs, &mut bad));
+                                let r = check(ev, p, between, (&sg, &sd), bufs, &mut bad);
+                                ok += usize::from(r.is_some());
+                                bytes += r.unwrap_or(0);
                             }
                         }
                     }
@@ -569,7 +721,9 @@ macro_rules! rollback_oracle {
                                     for between in [true, false] {
                                         let bufs = (&mut *g, &mut *d, &mut *full, &mut *w);
                                         let base = (&*base, &*base_d);
-                                        here += usize::from(check(ev, &words[..n], between, base, bufs, &mut bad));
+                                        let r = check(ev, &words[..n], between, base, bufs, &mut bad);
+                                        here += usize::from(r.is_some());
+                                        bytes += r.unwrap_or(0);
                                     }
                                 }
                             }
@@ -579,6 +733,11 @@ macro_rules! rollback_oracle {
                     if ok == 0 {
                         missing[k as usize] = Some(k);
                     }
+                    // No bytes journalled across every operand: the comparison
+                    // proves nothing (a no-op the board never gives work).
+                    if ok > 0 && bytes == 0 && !NO_OP.iter().any(|&(n, _)| n == k) {
+                        vacuous[k as usize] = Some(k);
+                    }
                 }
                 assert_eq!(armed.disarm(), 0, "nothing allocates");
                 for (ev, df, between) in bad.iter().flatten() {
@@ -587,6 +746,8 @@ macro_rules! rollback_oracle {
                 assert!(bad[0].is_none(), "views differ from a rebuild after a rollback");
                 let missing: Vec<K> = missing.iter().flatten().copied().collect();
                 assert!(missing.is_empty(), "no event reached: {missing:?}");
+                let vacuous: Vec<K> = vacuous.iter().flatten().copied().collect();
+                assert!(vacuous.is_empty(), "journalled nothing, so proved nothing: {vacuous:?}");
             }
         }
     };
