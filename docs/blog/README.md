@@ -1,8 +1,9 @@
 # Articles: how gaussian is designed and built
 
-A series in ten parts. A game in gaussian is an immutable **program**, a flat
+A series in thirteen parts. A game in gaussian is an immutable **program**, a flat
 **store** and a **control stack** inside the store; the articles take those three
-apart, then show how the rules are proved and how the code is being built. The
+apart, then show how the rules are proved, how the code is being built, and how
+people play it over the wire. The
 [series map](00-series-map.md) draws the crate graph and the build vs run split.
 
 | # | Article | Read it for |
@@ -17,6 +18,9 @@ apart, then show how the rules are proved and how the code is being built. The
 | 07 | [Proving the rules](07-proving-the-rules.md) | scenarios, the CR ledger, the static gate |
 | 08 | [Building it with agents](08-building-with-agents.md) | waves, reviews, fix-forward, and what broke |
 | 09 | [Copy, undo or play it out](09-search-copy-undo-playout.md) | what a search step costs, redeals and runouts, and self-play throughput |
+| 10 | [Intents in, views out](10-wire-protocol-and-clients.md) | the wire protocol, what a seat is told, and what a client is for |
+| 11 | [Anatomy of a reference server](11-anatomy-of-a-reference-server.md) | the server's pieces, one answer through the code, its tests and limits |
+| 12 | [From reference server to service](12-from-reference-server-to-service.md) | the plan for users, stored games and history ([18](../hld/18-production-service.md)) |
 
 ## Reading paths
 
@@ -28,6 +32,7 @@ flowchart LR
   A04 --> A07["07 proving"]
   A06 --> A07 --> A08["08 agents"]
   A06 --> A09["09 search"]
+  A06 --> A10["10 wire"] --> A11["11 server"] --> A12["12 service"]
 ```
 
 Read 01 first: it says why the design looks the way it does. Readers who know
