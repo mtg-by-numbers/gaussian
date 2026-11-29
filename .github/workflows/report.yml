@@ -31,6 +31,9 @@ jobs:
         env:
           BASE: HEAD~1
         run: tools/static/report.sh
+      - name: remove mutation scratch copies
+        if: always()
+        run: rm -rf target/mutants-scratch
       # Report-only instruction counts (docs/bench/README.md): Callgrind, or
       # perf stat where valgrind is missing; prints the table and the change
       # against the committed baseline, and never fails on a number.
