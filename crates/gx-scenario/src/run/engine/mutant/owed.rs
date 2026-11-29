@@ -119,7 +119,12 @@ impl<G: Layout> Game<G> {
                 }
             }
             (Mutation::UnattachedLeaves, Some((Opcode::Unattach, _))) => self.owed_moves(b)?,
-            (Mutation::CastLeavesNoStack | Mutation::PermanentSpellLost, None) => {
+            (
+                Mutation::CastLeavesNoStack
+                | Mutation::PermanentSpellLost
+                | Mutation::StubSpellStays,
+                None,
+            ) => {
                 self.owed_moves(b)?;
             }
             _ => {}
@@ -170,6 +175,16 @@ impl<G: Layout> Game<G> {
         }
     }
 
+    /// Whether spell routine `r` has no effect: none at all (a stub), or
+    /// one whose every op is `RET` (a def with a cost alone; 608.3a).
+    fn no_effect(&self, r: u16) -> bool {
+        self.prog.spell_by_routine(r).is_none_or(|sp| {
+            sp.ops
+                .iter()
+                .all(|&op| gx_prog::op::Instr::decode(op).is_ok_and(|i| i.op == Opcode::Ret))
+        })
+    }
+
     /// The zone moves of the owed mutations: a cast card back to its
     /// owner's hand (601.2a), a resolved permanent spell or an unattached
     /// permanent on to its owner's graveyard (608.3, 701.3d).
@@ -194,6 +209,14 @@ impl<G: Layout> Game<G> {
                         && self.prog.face(now.card, now.face).attach != attach::AURA =>
                 {
                     zone::graveyard(owner)
+                }
+                Mutation::StubSpellStays
+                    if old.zone == stack
+                        && now.zone != stack
+                        && old.stack_source == 0
+                        && self.no_effect(old.stack_ability) =>
+                {
+                    stack
                 }
                 Mutation::UnattachedLeaves
                     if old.zone == bf

@@ -476,7 +476,10 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if cx.g.regions().turn_plan.turn_no != want {
                 return no_turn(cx, seat, extra);
             }
-            step::end_durations(cx, f.at, Point::TurnBegins(seat))?;
+            if step::end_durations(cx, f.at, Point::TurnBegins(seat))? {
+                // F27 (b): the rest end on the next entry (`after_proposed`).
+                cx.set(at + FLAGS, 1, (fl | flag::BEGUN | flag::PROPOSED) as u64)?;
+            }
             Ok(Flow::Continue)
         }
         Proposed::Suspended => {
@@ -525,7 +528,10 @@ fn after_proposed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if cx.g.regions().turn_plan.turn_no != want {
         return no_turn(cx, seat, fl & flag::EXTRA != 0);
     }
-    step::end_durations(cx, f.at, Point::TurnBegins(seat))?;
+    if step::end_durations(cx, f.at, Point::TurnBegins(seat))? {
+        // F27 (b): the rest end on the next entry, back here.
+        cx.set(at + FLAGS, 1, u64::from(fl | flag::PROPOSED))?;
+    }
     Ok(Flow::Continue)
 }
 

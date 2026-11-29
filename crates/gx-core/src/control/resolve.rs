@@ -285,7 +285,10 @@ fn load_regs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// (CR 603.4) and takes it off the stack (608.2n). A stub effect that waits
 /// on a replacement choice keeps this frame under the `Replace` frame
 /// ([`flag::PROPOSED`]); the next entry only takes the ability off the
-/// stack (W4B-1, F3). An object with no routine and no ability just pops.
+/// stack (W4B-1, F3). A spell with no routine resolves with no effect and
+/// still leaves the stack through [`finish`]: a permanent spell enters the
+/// battlefield (CR 608.3a), any other goes to its owner's graveyard
+/// (608.2n). Popping the frame alone left it on the stack for ever.
 fn stub<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -298,7 +301,7 @@ fn stub<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return finish(cx, f, o, 0, false);
     }
     if !ability {
-        return done(cx);
+        return finish(cx, f, o, 0, false);
     }
     let r = crate::trigger::resolve::<J, L, G>(cx.g, cx.d, cx.log, &mut cx.env.derive, o)
         .map_err(|e| super::replace::step_error(e, f))?;

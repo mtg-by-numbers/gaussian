@@ -359,6 +359,9 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         // CR 603.2h: a once-each-turn row off the stack is spent (08 "Lifetimes", F24).
         self.marks_sweep_save(Some(super::triggers::Sweep::Spent), ev.batch)?;
+        // This-turn tallies and the seats attacked this turn start again
+        // (REVIEW-main-c078104 F19).
+        let fresh = self.this_turn_save(ev.batch)?;
         self.seat_fields[Self::ACTIVE] = s as u8;
         self.seat_fields[Self::PRIORITY] = s as u8;
         p.turn_no = p.turn_no.wrapping_add(1);
@@ -369,6 +372,7 @@ impl<B: MarkOps> Regions<'_, B> {
         *self.turn_plan = p;
         self.clear_sick(s);
         self.marks_sweep_put(Some(super::triggers::Sweep::Spent));
+        self.this_turn_put(fresh);
         if let Some(x) = self.seats.get_mut(s) {
             x.lands_played = 0;
         }
@@ -380,6 +384,60 @@ impl<B: MarkOps> Regions<'_, B> {
                 ..Touched::default()
             },
         ))
+    }
+
+    /// Journals what [`Self::this_turn_put`] clears: every non-zero
+    /// this-turn tally (ids below [`tally::HISTORY_FROM`] but the commander
+    /// casts, which count for the game, CR 903.8) of every seat, and the
+    /// combat header when a seat attacked this turn. Returns
+    /// (tallies to clear, attacked set). Cost: one pass over 48 u16 per
+    /// seat at `TurnBegin` (once a turn); a save only for a non-zero one.
+    fn this_turn_save(&mut self, ev: u16) -> Result<(bool, bool), EmitError> {
+        let live = |id: usize, v: u16| v != 0 && id != tally::COMMANDER_CASTS;
+        let mut any = false;
+        for s in 0..self.history.len().min(self.n) {
+            for id in 0..tally::HISTORY_FROM {
+                let v = self
+                    .history
+                    .get(s)
+                    .and_then(|h| h.get(id))
+                    .copied()
+                    .unwrap_or(0);
+                if live(id, v) {
+                    self.save_tally(s, id, ev)?;
+                    any = true;
+                }
+            }
+        }
+        let at = super::combat::at::ATTACKED_SEATS;
+        let attacked = self
+            .combat
+            .get(at..at + self.n)
+            .is_some_and(|b| b.iter().any(|&x| x != 0));
+        if attacked {
+            self.save_combat_header(ev)?;
+        }
+        Ok((any, attacked))
+    }
+
+    /// Clears what [`Self::this_turn_save`] journalled.
+    fn this_turn_put(&mut self, (tallies, attacked): (bool, bool)) {
+        if tallies {
+            for h in self.history.iter_mut() {
+                for (id, v) in h.iter_mut().enumerate().take(tally::HISTORY_FROM) {
+                    if id != tally::COMMANDER_CASTS {
+                        *v = 0;
+                    }
+                }
+            }
+        }
+        if attacked {
+            let at = super::combat::at::ATTACKED_SEATS;
+            let n = self.n;
+            if let Some(b) = self.combat.get_mut(at..at + n) {
+                b.fill(0);
+            }
+        }
     }
 
     /// Journals the status of every summoning-sick permanent seat `s`

@@ -231,10 +231,13 @@ drive!(n8);
 // F33): the blob hash now covers the header's fields before it (magic,
 // schema, level, seats, CR edition, card table length, object count), so
 // every blob hash moved.
-const WALK4: (u64, u64, u64) = (34780, 13006669334575297011, 63764495704585425);
-const WALK8: (u64, u64, u64) = (27486, 13862572861210411206, 9513556531733180682);
-const SEARCH4: u64 = 5752934701486583965;
-const SEARCH8: u64 = 9572322887308160593;
+// Re-pinned a sixth time (REVIEW-main-c078104 F19), rows and row hashes
+// unchanged: `TurnBegin` now zeroes every seat's this-turn tallies and the
+// attacked-seats masks, so the store bytes after the first turn differ.
+const WALK4: (u64, u64, u64) = (34780, 13006669334575297011, 17581908746949825346);
+const WALK8: (u64, u64, u64) = (27486, 13862572861210411206, 8311047839423080560);
+const SEARCH4: u64 = 6380130603794488453;
+const SEARCH8: u64 = 4776673257720901025;
 // Moved by REVIEW-main-c078104 F14 (D17): a placed trigger's `PushAbility`
 // now precedes its `TriggerPut`, which names the new stack object, and the
 // object holds the pending row's LKI rows until `PopStack`; the row count is

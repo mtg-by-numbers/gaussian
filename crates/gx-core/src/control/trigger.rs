@@ -368,3 +368,35 @@ fn placing_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let has = has & u32::from(live);
     apnap(active, live, n).find(|&s| has & (1 << (s & 15)) != 0)
 }
+
+/// Stages from row `n` a `DelayedEnd` for every delayed record whose
+/// `expires` turn is this turn or earlier (0xFFFF: none); returns the new
+/// row count. A free-mask word at a time: a game with no delayed record
+/// pays one word test per 32 rows, once per cleanup.
+pub(super) fn expire_delayed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mut n: usize,
+) -> Result<usize, StepError> {
+    let words = cx.g.regions().delayed_free.len();
+    for w in 0..words {
+        let (mut used, turn) = {
+            let r = cx.g.regions();
+            let free = r.delayed_free.get(w).copied().unwrap_or(u32::MAX);
+            (!free, r.turn_plan.turn_no)
+        };
+        while used != 0 {
+            let row = 32 * w + used.trailing_zeros() as usize;
+            used &= used - 1;
+            let exp =
+                cx.g.regions()
+                    .delayed
+                    .get(row)
+                    .map_or(u16::MAX, |d| d.expires);
+            if exp != u16::MAX && u32::from(exp) <= turn {
+                super::step::stage(cx, n, Event::new(K::DelayedEnd, 0).with_c(row as u32))?;
+                n += 1;
+            }
+        }
+    }
+    Ok(n)
+}

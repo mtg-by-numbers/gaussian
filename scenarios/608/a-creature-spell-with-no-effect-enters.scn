@@ -1,0 +1,26 @@
+# A creature spell with a cost and no effect (its routine does nothing) is
+# put on the stack and resolves: it still becomes a permanent on the
+# battlefield (CR 608.3a). It neither stays on the stack nor vanishes.
+scenario a-creature-spell-with-no-effect-enters
+cites 608.3a
+source cr-rule 608.3a
+seats 2
+format duel
+tag resolve
+def "Quiet Cub" creature 2/2 cost {G}
+
+[setup]
+card p1 stack "Quiet Cub" as @cub
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @cub battlefield
+count p1 battlefield 1
+decision p1 priority main1

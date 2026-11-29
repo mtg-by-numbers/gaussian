@@ -351,7 +351,7 @@ names = "pass counter (117.4)"
 ordinal = 38
 name = "TurnBegin"
 group = "turn"
-writes = ["TURN", "CONTROL", "TURN_PLAN", "CONTROL_SINCE", "TALLY", "PENDING"]
+writes = ["TURN", "CONTROL", "TURN_PLAN", "CONTROL_SINCE", "LIFE_TALLY", "DRAW_TALLY", "CAST_TALLY", "TALLY", "PENDING", "COMBAT"]
 payload = [{ operand = "seat", width = 4, means = "" }, { operand = "flags", width = 4, means = "extra turn from the queue" }]
 names = "500.1; `BeginTurn`"
 

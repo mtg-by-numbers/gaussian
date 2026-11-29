@@ -47,6 +47,9 @@ struct Book {
     types: u16,
     /// The face's keywords (`chars::kw` bits).
     keywords: u64,
+    /// Whether `spell_by_routine` finds the routine; false models a card
+    /// with no compiled routine (a stub).
+    compiled: bool,
 }
 
 impl Book {
@@ -60,6 +63,7 @@ impl Book {
             timing: Timing::Instant,
             types: 0,
             keywords: 0,
+            compiled: true,
         }
     }
     fn spell(&self) -> Spell<'_> {
@@ -98,7 +102,7 @@ impl Program for Book {
         Some(self.spell())
     }
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
-        (r == ROUTINE).then(|| self.spell())
+        (r == ROUTINE && self.compiled).then(|| self.spell())
     }
 }
 
@@ -359,6 +363,38 @@ fn a_permanent_spell_with_no_legal_target_goes_to_the_graveyard() {
         assert_eq!(w.stack_len(), 0, "types {types:#x}");
         let s = &w.g.slots[spell as usize];
         assert_eq!(s.zone, zone::graveyard(caster as usize), "types {types:#x}");
+    }
+}
+
+/// CR 608.3a: a permanent spell with no compiled routine still resolves:
+/// it enters the battlefield (608.3), and an instant-like one goes to its
+/// owner's graveyard (608.2n). Neither stays on the stack nor vanishes
+/// (the stub path used to pop the frame and leave the spell there).
+#[test]
+fn a_spell_with_no_routine_still_resolves() {
+    for (types, bf) in [(1u16 << 3, true), (0, false)] {
+        let mut book = Book::new("RET", &[]);
+        book.types = types;
+        book.compiled = false;
+        let mut w = World::new(book);
+        let armed = gx_alloc::check::arm();
+        let d = w.until_cast();
+        let caster = d.seat;
+        let p = decision(w.apply(&d, 1));
+        assert_eq!(w.stack_len(), 1);
+        let spell = w.with(|cx| {
+            let r = cx.g.regions();
+            zone::segment(r.order, r.zones, r.index, zone::stack(4))[0]
+        });
+        let (_, _) = resolve_all(&mut w, p);
+        assert_eq!(w.stack_len(), 0, "types {types:#x}");
+        let want = if bf {
+            zone::battlefield(4)
+        } else {
+            zone::graveyard(caster as usize)
+        };
+        assert_eq!(w.g.slots[spell as usize].zone, want, "types {types:#x}");
+        assert_eq!(armed.disarm(), 0);
     }
 }
 
