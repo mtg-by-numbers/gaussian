@@ -178,7 +178,13 @@ in one transition under the caller's one undo mark. The owed rest is read,
 never scanned for: a left seat with a card in its own library, hand or
 graveyard (three zone-header lengths per left seat, nothing while no seat
 has left). Between two batches no player has priority, so nothing but the
-departure moves those cards.
+departure moves those cards. Because the owed rest is read from the own zones, a
+batch that cannot also hold the tail ceases at most all but one own-zone card:
+that card waits for the batch that holds the tail, so the tail is never
+dropped. A departure whose tail cannot fit a batch beside one card, or that
+must split with no own-zone card to hold back, is a counted capacity stall.
+An ability on the stack has no owner (CR 113.8): the leavers' abilities cease
+to exist with the controlled objects, and other seats' abilities stay.
 
 ```text
 leave_rest():

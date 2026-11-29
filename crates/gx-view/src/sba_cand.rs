@@ -624,6 +624,51 @@ fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32
     Ok((summary, tested))
 }
 
+/// The seat checks of seats `0..n` whose dirty facets meet a check's
+/// read-set, re-tested into `masks`; the dirty bits each seat may give up
+/// go to `taken`, taken by the caller only once the object refresh has
+/// succeeded (REVIEW F15). Returns the seats re-tested.
+fn seat_masks(
+    r: &mut Refresh<'_, '_, '_>,
+    n: usize,
+    masks: &mut [u8; SEAT_CHECKS],
+    taken: &mut [FacetSet; 8],
+) -> u32 {
+    let mut entries = 0;
+    for seat in 0..n {
+        let dirty = if r.full {
+            SEAT_INPUTS
+        } else {
+            r.parts.dr.dirty_seat(seat) & SEAT_INPUTS
+        };
+        if dirty == 0 {
+            continue;
+        }
+        let bits = seat_bits(r.facts, seat);
+        for chk in SeatCheck::ALL {
+            if chk.built() && chk.reads() & dirty != 0 {
+                let c = chk as usize;
+                if let Some(m) = masks.get_mut(c) {
+                    if bits & (1 << c) != 0 {
+                        *m |= seat_bit(seat);
+                    } else {
+                        *m &= !seat_bit(seat);
+                    }
+                }
+            }
+        }
+        if let Some(t) = taken.get_mut(seat) {
+            *t = if r.full {
+                r.take_seat
+            } else {
+                dirty & r.take_seat
+            };
+        }
+        entries += 1;
+    }
+    entries
+}
+
 /// The refresh `derive` runs (09 "Refresh"): per seat whose dirty facets
 /// meet a check's read-set, re-test that check; then take the dirty bits it
 /// may. Returns the seats re-tested. A full refresh rebuilds from zero (F5);
@@ -642,38 +687,20 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
             *m = r.parts.sba_cand.get(lay.seat(c)).copied().unwrap_or(0) & used;
         }
     }
-    let mut entries = 0;
-    for seat in 0..n {
-        let dirty = if r.full {
-            SEAT_INPUTS
-        } else {
-            r.parts.dr.dirty_seat(seat) & SEAT_INPUTS
-        };
-        if dirty == 0 {
-            continue;
-        }
-        let bits = seat_bits(r.facts, seat);
-        for chk in SeatCheck::ALL {
-            if chk.built() && chk.reads() & dirty != 0 {
-                let c = chk as usize;
-                if bits & (1 << c) != 0 {
-                    masks[c] |= seat_bit(seat);
-                } else {
-                    masks[c] &= !seat_bit(seat);
-                }
-            }
-        }
-        if r.full {
-            r.parts.dr.take_seat(seat, r.take_seat);
-        } else {
-            r.parts.dr.take_seat(seat, dirty & r.take_seat);
-        }
-        entries += 1;
-    }
+    let mut taken = [0 as FacetSet; 8];
+    let mut entries = seat_masks(r, n, &mut masks, &mut taken);
     if r.full {
         r.parts.sba_cand.fill(0);
     }
     let (objs, tested) = refresh_objects(r, lay)?;
+    // The seat dirty bits are taken only once the object refresh, which can
+    // stall, has succeeded: a stalled refresh leaves them for the retry
+    // (REVIEW F15).
+    for (seat, &t) in taken.iter().enumerate().take(n) {
+        if t != 0 {
+            r.parts.dr.take_seat(seat, t);
+        }
+    }
     entries += tested;
     let mut summary = (read_summary(r.parts.sba_cand) & seat_summary_mask()) | objs;
     for chk in SeatCheck::ALL {

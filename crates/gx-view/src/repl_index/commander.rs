@@ -1,6 +1,6 @@
 //! The CR 903.9b rules entries of `repl_index` (13 "903.9b return"): one
 //! per commander outside the command zone. No entry, and no cost beyond one
-//! byte test per slot in the rebuild, in a game without commanders.
+//! test per rebuild ([`game_has`]), in a game without commanders.
 
 use super::{Build, NIL, ReplDef, class, entry_of, filter, flags, qual, routine};
 use crate::derive::DeriveError;
@@ -17,7 +17,8 @@ pub const COMMANDER_ZQ: u16 = 1 << ZoneClass::LeaveHand as u16
 
 /// The 903.9b rules entry of one commander (13 "903.9b return"): a
 /// `ZoneMove` of the commander itself to a hand or a library may go to the
-/// command zone instead. Optional (the decider applies or declines it), sourced
+/// command zone instead. Optional (its owner applies or declines it, CR
+/// 903.9b: [`owner_decides`]), sourced
 /// by the rules, ordered with every other replacement (CR 616.1e).
 pub const fn commander_def() -> ReplDef {
     ReplDef {
@@ -58,4 +59,28 @@ pub(super) fn add(
     .to_u32();
     let def = commander_def();
     b.add(&entry_of(&def, src, NIL), def.zq, Some(si))
+}
+
+/// Whether the game can hold a commander (CR 903.3): its format row names
+/// a commander rule, or a seat has designated one (`cmd_card`, set by
+/// `Designate`). At most eight seat reads, once per rebuild (W5-8).
+pub fn game_has(facts: &crate::derive::Facts<'_>) -> bool {
+    use core::mem::offset_of;
+    use gx_state::store::d13_multiplayer::SeatCmdr;
+    const CARD: usize = offset_of!(SeatCmdr, cmd_card_0);
+    gx_prog::format::format(facts.format).is_some_and(|f| f.commander.is_some())
+        || facts.seats.iter().take(facts.n).any(|s| {
+            s.commander
+                .get(CARD..CARD + 4)
+                .is_some_and(|c| c.iter().any(|&b| b != 0))
+        })
+}
+
+/// Whether entry `e` is a 903.9b entry, which the commander's owner, not
+/// its controller, applies or declines (CR 903.9b; the 616.1 decider still
+/// orders the entries). The entry's flags have no free bit (07-repl-entry,
+/// 5 bits), so it is known by its rules flag and routine.
+pub fn owner_decides(e: &gx_state::store::d07_replacement::ReplEntry) -> bool {
+    let def = commander_def();
+    e.flags() & flags::RULES != 0 && e.routine == def.routine
 }

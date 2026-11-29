@@ -113,8 +113,9 @@ pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     // CR 702.18a: shroud, by anyone; 702.11a: hexproof, by an opponent
-    // (every other seat is one in a free-for-all game, 102.3).
-    if k & chars::kw::SHROUD != 0 || (k & chars::kw::HEXPROOF != 0 && by != ctl) {
+    // (every other seat is one in a free-for-all game, 102.3), against the
+    // layer-2 controller (D12; REVIEW F17).
+    if k & chars::kw::SHROUD != 0 || (k & chars::kw::HEXPROOF != 0 && by != lc) {
         return Ok(false);
     }
     // CR 702.6a, 115.1: "you control" names the source's controller, the

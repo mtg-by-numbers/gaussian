@@ -51,6 +51,10 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError>
     };
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
     let ch = &*r.parts.chars;
+    // 903.9b is tested per slot only in a game that can hold a commander
+    // (the format names one, or a seat has designated one): one test per
+    // rebuild otherwise (W5-8).
+    let commanders = commander::game_has(facts);
     for (si, slot) in facts.slots.iter().take(facts.slot_high).enumerate() {
         // An object that lost all its abilities in layer 6 offers no
         // replacement (CR 613.1f, 614.4; REVIEW-main F8).
@@ -65,8 +69,9 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError>
                 b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
             }
         }
-        // 903.9b: a commander's rules entry (one byte test per slot).
-        if commander_here(slot, facts.n) {
+        // 903.9b: a commander's rules entry (one byte test per slot, in a
+        // game with commanders).
+        if commanders && commander_here(slot, facts.n) {
             commander::add(&mut b, slot, si)?;
         }
     }

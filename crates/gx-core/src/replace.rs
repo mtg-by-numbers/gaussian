@@ -195,6 +195,7 @@ pub fn affected(ev: &Event) -> Affected {
             | K::PhaseOut
             | K::PhaseIn
             | K::Attach
+            | K::Unattach
             | K::ControlChange
             | K::Tap
             | K::Untap
@@ -230,6 +231,13 @@ fn controller_of<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, v: u32) -> Opt
     } else {
         s.owner()
     })
+}
+
+/// The owner of live object `v`, if it is one (CR 108.3).
+fn owner_of<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<u8> {
+    let r = g.regions();
+    let si = store::resolve(r.slots, ObjRef::from_u32(v))?;
+    r.slots.get(usize::from(si)).map(|s| s.owner())
 }
 
 /// The seat that orders the replacements of `ev` (CR 616.1; 07 "Decider"):
@@ -723,7 +731,13 @@ where
             apply_entry(g, &idx, &ch, rows, cursor, first)?;
             continue;
         }
-        let decider = decider(g, &ch, &ev);
+        // A lone entry its affected object's owner decides (903.9b) asks
+        // that owner; otherwise the 616.1 decider chooses.
+        let owner = (repl_index::count(&sub) == 1
+            && repl_index::commander::owner_decides(&idx.entry(first)))
+        .then(|| owner_of(g, ev.a))
+        .flatten();
+        let decider = owner.unwrap_or_else(|| decider(g, &ch, &ev));
         return Ok(Phase1::Choose {
             cursor,
             cand: sub,

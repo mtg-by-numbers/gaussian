@@ -173,20 +173,14 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             self.commander_move_save(si, to, ev.batch)?
         };
-        // CR 305.2: a land played counts toward its player's lands this turn
-        // (`lands_played`, cleared by that seat's `TurnBegin`).
-        let played = (cause == Cause::Play && to == zone::battlefield(self.n))
-            .then(|| self.slots[si].owner() as usize)
-            .filter(|&s| s < self.n);
+        let played = self.played_seat(ev, si, cause, to);
         if let Some(s) = played {
             self.save_seat(s, seat_at::LANDS_PLAYED, 1, ev.batch)?;
         }
-        // CR 701.3, 400.7: an attached object that moves is attached to
-        // nothing; its host's chain skips it (attach.rs).
-        let unchain = if create {
-            None
+        let links = if create {
+            Links::default()
         } else {
-            self.unchain_save(si, ev.batch)?
+            self.links_save(si, to, ev.batch)?
         };
         // CR 400.7: the trigger records naming the departing object are
         // freed with it (08 "Lifetimes", F24).
@@ -194,9 +188,7 @@ impl<B: MarkOps> Regions<'_, B> {
         self.marks_sweep_save(stale, ev.batch)?;
         let r = self.parts().zone_move(si as u16, from, to, pos, cause)?;
         self.marks_sweep_put(stale);
-        if let Some(u) = unchain {
-            self.unchain_put(u);
-        }
+        let host = self.links_put(links);
         if let Some(s) = played {
             self.seats[s].lands_played = self.seats[s].lands_played.saturating_add(1);
         }
@@ -217,14 +209,56 @@ impl<B: MarkOps> Regions<'_, B> {
                 if made.0 { status::TOKEN } else { 0 } | if made.1 { status::COPY } else { 0 };
             sl.base = (ev.a >> 16) | (face as u32) << 16;
         }
+        let seats = owner_seat | played.map_or(0, |s| 1 << s);
         Ok((
             r,
             Touched {
                 slot: Some(si as u16),
-                seats: owner_seat,
+                seats,
+                hosts: [host.map(|h| h as u16), None],
                 ..Touched::default()
             },
         ))
+    }
+
+    /// CR 305.2: the seat a land played counts toward (`lands_played`,
+    /// cleared by that seat's `TurnBegin`): the row's seat, the player who
+    /// played it, who need not be its owner; a row with no seat charges the
+    /// card's controller (its hand's seat). `None` for any other move.
+    fn played_seat(&self, ev: &Event, si: usize, cause: Cause, to: u8) -> Option<usize> {
+        if cause != Cause::Play || to != zone::battlefield(self.n) {
+            return None;
+        }
+        match ev.seat() {
+            SEAT_NONE => self.slots.get(si).map(|s| s.controller() as usize),
+            p => Some(p as usize),
+        }
+        .filter(|&s| s < self.n)
+    }
+
+    /// Saves the attach-chain edits of moving slot `si` to `to` (CR 701.3,
+    /// 400.7): an attached object leaves its host's chain (attach.rs); a
+    /// host that ceases to exist frees its slot, so what was attached to it
+    /// is unlinked and the free slot keeps no chain (W5-1).
+    fn links_save(&mut self, si: usize, to: u8, batch: u16) -> Result<Links, EmitError> {
+        let unchain = self.unchain_save(si, batch)?;
+        let orphans = if to == zone::NONE {
+            self.cease_chain_save(si, batch)?
+        } else {
+            0
+        };
+        Ok(Links { unchain, orphans })
+    }
+
+    /// Writes what [`Self::links_save`] saved; returns the host whose chain
+    /// changed, if any.
+    fn links_put(&mut self, l: Links) -> Option<usize> {
+        let host = l.unchain.and_then(|u| u.host());
+        if let Some(u) = l.unchain {
+            self.unchain_put(u);
+        }
+        self.cease_chain_put(l.orphans);
+        host
     }
 
     pub(super) fn fold_draw(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
@@ -379,6 +413,13 @@ impl<B: MarkOps> Regions<'_, B> {
             },
         ))
     }
+}
+
+/// A move's planned attach-chain edits ([`Regions::links_save`]).
+#[derive(Clone, Copy, Default)]
+struct Links {
+    unchain: Option<super::attach::Unchain>,
+    orphans: u16,
 }
 
 /// The `stack_source` of a sourceless ability on the stack (`PushAbility`

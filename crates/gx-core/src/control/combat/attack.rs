@@ -255,16 +255,24 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let k = cx.read(at + DECLARED, 2);
     cx.set(at + DECLARED, 2, k.saturating_add(1))?;
     let obj = live_ref(cx, slot).ok_or(StepError::OutOfRange)?;
-    let target = if t < TARGET_OBJ {
-        t
+    let seat = cx.read(at + SEAT, 1) as u8;
+    // The seats are layer 2's (D12, CR 508.1a, 508.1b): the attacking
+    // player, and a planeswalker's or battle's controller in `chars`.
+    let (target, def) = if t < TARGET_OBJ {
+        (t, t as u8)
     } else {
-        live_ref(cx, (t - TARGET_OBJ) as u16)
+        let p = (t - TARGET_OBJ) as u16;
+        let def = super::unit(cx, usize::from(p))
             .ok_or(StepError::OutOfRange)?
-            .to_u32()
+            .controller;
+        let r = live_ref(cx, p).ok_or(StepError::OutOfRange)?;
+        (r.to_u32(), def)
     };
     let ev = Event::new(K::DeclareAttacker, 0)
         .with_a(obj.to_u32())
-        .with_b(target);
+        .with_b(target)
+        .with_seat(seat)
+        .with_c(u32::from(def) + 1);
     propose_one(cx, f.at, ev)?;
     Ok(())
 }

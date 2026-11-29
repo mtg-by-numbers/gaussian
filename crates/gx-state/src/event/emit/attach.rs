@@ -67,12 +67,35 @@ pub fn chain_of(slots: &[Slot], host: usize) -> impl Iterator<Item = usize> + '_
     })
 }
 
+/// Where a slot sits in its host's chain ([`Regions::unchain_save`]).
+#[derive(Clone, Copy)]
+pub(super) enum Link {
+    /// The host's `attach_head` names it.
+    Head,
+    /// Slot `p`'s `attach_next` names it.
+    After(usize),
+    /// No chain member names it: its host slot was freed (a host that
+    /// ceased to exist unlinks its members, [`Regions::cease_chain_save`]),
+    /// so the edit writes nothing but the slot's own link (REVIEW F9, W5-2).
+    Absent,
+}
+
 /// A planned chain edit ([`Regions::unchain_save`]).
 #[derive(Clone, Copy)]
 pub(super) struct Unchain {
     host: usize,
-    prev: Option<usize>,
+    at: Link,
     next: u16,
+}
+
+impl Unchain {
+    /// The host slot whose chain changed, if any did.
+    pub(super) fn host(&self) -> Option<usize> {
+        match self.at {
+            Link::Absent => None,
+            _ => Some(self.host),
+        }
+    }
 }
 
 impl<B: MarkOps> Regions<'_, B> {
@@ -88,47 +111,91 @@ impl<B: MarkOps> Regions<'_, B> {
         let next = s.attach_next;
         let me = link_of(x);
         let head = self.slots.get(host).map_or(0, |h| h.attach_head);
-        let prev = if head == me {
+        let at = if head == me {
             self.save_slot(host, slot_at::ATTACH_HEAD, 2, ev)?;
-            None
+            Link::Head
         } else {
             let p = chain_of(self.slots, host)
                 .find(|&p| self.slots.get(p).is_some_and(|q| q.attach_next == me));
-            if let Some(p) = p {
-                self.save_slot(p, slot_at::ATTACH_NEXT, 2, ev)?;
+            match p {
+                Some(p) => {
+                    self.save_slot(p, slot_at::ATTACH_NEXT, 2, ev)?;
+                    Link::After(p)
+                }
+                None => Link::Absent,
             }
-            p
         };
-        Ok(Some(Unchain { host, prev, next }))
+        Ok(Some(Unchain { host, at, next }))
     }
 
     /// Writes a planned [`Regions::unchain_save`] edit: the host's chain
     /// skips `x`. `x`'s own link is the caller's to clear.
     pub(super) fn unchain_put(&mut self, u: Unchain) {
-        let w = match u.prev {
-            None => self.slots.get_mut(u.host).map(|h| &mut h.attach_head),
-            Some(p) => self.slots.get_mut(p).map(|q| &mut q.attach_next),
+        let w = match u.at {
+            Link::Head => self.slots.get_mut(u.host).map(|h| &mut h.attach_head),
+            Link::After(p) => self.slots.get_mut(p).map(|q| &mut q.attach_next),
+            Link::Absent => None,
         };
         if let Some(w) = w {
             *w = u.next;
         }
     }
 
+    /// Saves the `attach_next` of every member of slot `si`'s chain and
+    /// returns the chain's head word, before slot `si` is freed (a host that
+    /// ceases to exist, CR 400.7): [`Regions::cease_chain_put`] then clears
+    /// each member's link, so no member stays linked to a free slot and a
+    /// free slot is `FREE_SLOT` (W5-1, W5-2). Each member keeps its stale
+    /// `attached`, which resolves to nothing, for 704.5m to 704.5p. The walk
+    /// is the host's attachments; a host with none pays one load.
+    pub(super) fn cease_chain_save(&mut self, si: usize, ev: u16) -> Result<u16, EmitError> {
+        let head = self.slots.get(si).map_or(0, |h| h.attach_head);
+        let mut at = slot_of(head);
+        let mut steps = 0usize;
+        while let Some(x) = at {
+            steps += 1;
+            if steps > self.slots.len() {
+                break;
+            }
+            self.save_slot(x, slot_at::ATTACH_NEXT, 2, ev)?;
+            at = self.slots.get(x).and_then(|s| slot_of(s.attach_next));
+        }
+        Ok(head)
+    }
+
+    /// Writes what [`Regions::cease_chain_save`] saved: every member of the
+    /// chain that began at `head` is unlinked.
+    pub(super) fn cease_chain_put(&mut self, head: u16) {
+        let mut at = slot_of(head);
+        let mut steps = 0usize;
+        while let Some(x) = at {
+            steps += 1;
+            if steps > self.slots.len() {
+                break;
+            }
+            at = self.slots.get_mut(x).and_then(|s| {
+                let n = s.attach_next;
+                s.attach_next = 0;
+                slot_of(n)
+            });
+        }
+    }
+
     /// Takes slot `x` out of its host's chain and clears its link (saved
-    /// first). Returns the host slot it left, if it was attached.
+    /// first). Returns the host slot whose chain it left, if any.
     fn unlink(&mut self, x: usize, ev: u16) -> Result<Option<usize>, EmitError> {
         let Some(u) = self.unchain_save(x, ev)? else {
             return Ok(None);
         };
         self.save_slot(x, slot_at::ATTACHED, 4, ev)?;
         self.save_slot(x, slot_at::ATTACH_NEXT, 2, ev)?;
-        let host = u.host;
+        let host = u.host();
         self.unchain_put(u);
         if let Some(s) = self.slots.get_mut(x) {
             s.attached = ObjRef::NONE.to_u32();
             s.attach_next = 0;
         }
-        Ok(Some(host))
+        Ok(host)
     }
 
     /// `Attach` (CR 701.3a, 613.7e): `a` becomes attached to host `b`,
@@ -148,7 +215,7 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save_slot(x, slot_at::ATTACHED, 4, ev.batch)?;
         self.save_slot(x, slot_at::ATTACH_NEXT, 2, ev.batch)?;
         self.save_header(header_at::NEXT_TS, 4, ev.batch)?;
-        let old = un.map(|u| u.host);
+        let old = un.and_then(|u| u.host());
         if let Some(u) = un {
             self.unchain_put(u);
         }

@@ -180,7 +180,15 @@ fn stage_steps<G: GameStore>(
         lv.tail(g, d, pcx.prog, rows)?;
         return Ok(true);
     }
-    lv.owned(g, rows, Place::Own, room)?;
+    // The owed rest is read from the own zones ([`owed`]), so one own-zone
+    // card always waits for the batch that holds the tail: ceasing them all
+    // here would leave nothing that says the tail is owed (REVIEW F4). With
+    // no own-zone card to hold back, or a tail that never fits one batch,
+    // the departure is a counted capacity stall, never a dropped step.
+    if own == 0 || tail >= rows.out.len().saturating_sub(1) {
+        return Err(StepError::Stall(full(rows.n + own + tail)));
+    }
+    lv.owned(g, rows, Place::Own, room.min(own - 1))?;
     Ok(false)
 }
 
@@ -206,6 +214,12 @@ fn obj_u32(i: usize, incarnation: u16) -> u32 {
         incarnation,
     }
     .to_u32()
+}
+
+/// Whether slot `s` is an ability on the stack (`PushAbility` gave it a
+/// source; a spell has none).
+fn ability(s: &gx_state::store::d01_store_identity_zones::Slot) -> bool {
+    s.stack_source != 0
 }
 
 fn word_used(free: &[u32], i: usize) -> bool {
@@ -238,7 +252,9 @@ impl Leavers<'_> {
             } else {
                 Place::Shared
             };
-            if self.here(s, i) && seat_in(self.mask, s.owner()) && at == place {
+            // An ability on the stack has no owner (CR 113.8): it is not
+            // here; [`Leavers::controlled`] takes the leavers' (F3).
+            if self.here(s, i) && !ability(s) && seat_in(self.mask, s.owner()) && at == place {
                 rows.push(Event::zone_move(
                     0,
                     obj_u32(i, s.incarnation),
@@ -298,7 +314,23 @@ impl Leavers<'_> {
         let exile = pack_dest(zone::exile(f.n), Pos::Top);
         let gone = pack_dest(zone::NONE, Pos::Top);
         for (i, s) in f.slots.iter().enumerate() {
-            if !self.here(s, i) || seat_in(self.mask, s.owner()) {
+            if !self.here(s, i) {
+                continue;
+            }
+            // An ability a leaver controls ceases to exist (800.4a; no
+            // owner, CR 113.8); another seat's stays (F3).
+            if ability(s) {
+                if seat_in(self.mask, s.controller()) {
+                    rows.push(Event::zone_move(
+                        0,
+                        obj_u32(i, s.incarnation),
+                        gone,
+                        Cause::Cease,
+                    ))?;
+                }
+                continue;
+            }
+            if seat_in(self.mask, s.owner()) {
                 continue;
             }
             let ctl = gx_view::chars::get(&v, i).map_or(s.controller(), |e| e.controller());
@@ -432,6 +464,10 @@ pub fn leave_rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     };
     stage_steps(cx.g, cx.d, &mut env.derive, lv, &mut rows)?;
     let n = rows.n;
+    if n == 0 {
+        // Owed but nothing fits: a stall, never an empty batch in a loop.
+        return Err(StepError::Stall(full(0)));
+    }
     let rows = env.staged.get(..n).ok_or(StepError::Derive)?;
     // A batch that waits on a replacement choice ends the loop: its
     // `Replace` frame poses the choice, and the SBA hook finds the rest.

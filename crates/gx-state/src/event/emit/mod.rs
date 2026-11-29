@@ -392,21 +392,7 @@ layout!(n4);
 layout!(n8);
 
 /// Header byte offsets the journal saves (01-header.toml).
-mod header_at {
-    pub const N_SEATS: usize = 0;
-    pub const STARTING: usize = 1;
-    pub const LEFT: usize = 4;
-    pub const WINNERS: usize = 5;
-    pub const FORMAT: usize = 6;
-    pub const FLAGS: usize = 7;
-    pub const RNG: usize = 8;
-    pub const NEXT_TS: usize = 40;
-    pub const BATCH_NEXT: usize = 44;
-    pub const SLOT_HIGH: usize = 56;
-    /// End of the header bytes a fold may write and rollback restores: every
-    /// field up to the 6-byte reserve (01-header.toml, 58).
-    pub const END: usize = 58;
-}
+mod header_at;
 
 /// What a fold changed, for set-dirty.
 #[derive(Clone, Copy, Default)]
@@ -673,6 +659,17 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     let w = WRITES[kind as usize];
     let mut r = g.regions();
     let head = r.mb.head();
+    // A host that ceases to exist unlinks its attachments (attach.rs), so
+    // the chain is walked here, before the fold clears it: each member's
+    // `ATTACH` goes dirty and `sba_cand` re-tests it (CR 704.5m to 704.5p,
+    // W5-1). One compare per row; the walk is the host's attachments.
+    if kind == K::ZoneMove && zone::unpack_dest(ev.c()).0 == zone::NONE {
+        let host = ObjRef::from_u32(ev.a).slot as usize;
+        let mut dr = d.regions();
+        for x in attach::chain_of(r.slots, host) {
+            dr.set_dirty_slot(x, facet::ATTACH);
+        }
+    }
     let (obj, t) = match r.fold(kind, ev, payload) {
         Ok(x) => x,
         Err(e) => {

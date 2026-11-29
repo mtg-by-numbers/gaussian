@@ -199,7 +199,7 @@ effect, type loss (the combat check), phasing and regeneration.
 |---:|---|---|---|---|---|
 | 0 | zone | `ZoneMove` | a obj (with cause `Create`: slot in the low 16 bits, `base` card in the high 16), b with cause `Create`: card (bits 0 to 15), face (16 to 23), owner (24 to 31), c to zone and position, cause, flags with cause `Create`: token 1, copy 2 (D20) | MOVE, `PENDING` | destroy (701.8), sacrifice (701.21), exile (701.13), discard (701.9), mill (701.17), counter (701.6), return, put onto the battlefield; `Destroy`, `Discard`, `Sacrifice`, `CeaseToExist`; frees the trigger records naming the departing object (08) |
 | 1 | zone | `Draw` | seat, a obj (none when the library is empty) | MOVE, `DRAW_TALLY`, `SEAT_STATUS` | draw (121); from an empty library it moves nothing and sets the seat's drew-from-empty flag (704.5b) |
-| 2 | zone | `Shuffle` | seat, c payload offset of the new order, flags source | `ORDER`, `KNOWN`, `CHARS_BASE`, `INCARNATION`, `RNG`, `CONTROL` | shuffle (701.24); `Shuffled` |
+| 2 | zone | `Shuffle` | seat, c payload offset of the new order, flags source | `ORDER`, `KNOWN`, `CHARS_BASE`, `DESIGNATION`, `INCARNATION`, `RNG`, `CONTROL` | shuffle (701.24); `Shuffled` |
 | 3 | zone | `LibraryOrder` | seat, c payload offset of the chosen order | `ORDER`, `KNOWN` | scry (701.22), surveil (701.25) order part |
 | 4 | zone | `Reveal` | a obj or zone, b seat mask | `KNOWN` | reveal (701.20) |
 | 5 | zone | `LookAt` | a obj or zone, b seat mask | `KNOWN` | look at |
@@ -242,7 +242,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 42 | turn | `AddTurn` | seat, flags (queued newest first; eight at most) | `TURN_PLAN` | 500.7 |
 | 43 | turn | `AddStep` | c step id (bits 0 to 7) and the step it follows (8 to 15); eight at most | `TURN_PLAN` | 500.8 |
 | 44 | turn | `SkipNext` | seat, c skip bit (0 untap, 1 upkeep, 2 draw, 3 combat, 4 turn), flags 1 clears it | `TURN_PLAN` | 500.11 |
-| 45 | combat | `DeclareAttacker` | a attacker, b target, flags entered | `COMBAT`, `HISTORY` | 508.1; `AttackDeclared`; flag entered is 506.3 and 508.4 (put onto the battlefield attacking, not declared), `EnterAttacking` |
+| 45 | combat | `DeclareAttacker` | seat attacking seat (layer 2's), a attacker, b target, c a permanent target's layer-2 controller plus one, flags entered | `COMBAT`, `HISTORY` | 508.1; `AttackDeclared`; flag entered is 506.3 and 508.4 (put onto the battlefield attacking, not declared), `EnterAttacking` |
 | 46 | combat | `DeclareBlocker` | a blocker, b attacker, flags first pair, entered | `COMBAT`, `HISTORY` | 509.1; `BecomeBlocked`, `BecomeBlocking`; flag entered is 509.4, `EnterBlocking` |
 | 47 | combat | `RemoveFromCombat` | a obj | `COMBAT` | 506.4 explicit removals: an effect, type loss (the combat check), phasing, regeneration; a zone move or control change clears combat in its own fold |
 | 48 | effect | `CeAdd` | c ce record, a payload offset, flags keep stamp | `CE`, `TIMESTAMP` | 611.2 |

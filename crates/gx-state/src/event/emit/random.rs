@@ -80,30 +80,47 @@ impl<B: MarkOps> Regions<'_, B> {
         if next.is_some() {
             self.save_header(header_at::RNG, 32, ev.batch)?;
         }
+        // What an object is (a token, a copy: its status bits and `base`,
+        // D20, CR 111.7) moves with the card; a library of cards only (the
+        // common case) has none, so those bytes are journalled only when
+        // one position holds a token or a copy.
+        let made = (0..len).any(|p| self.slots[self.order[start + p] as usize].status & MADE != 0);
         for p in 0..len {
             let si = self.order[start + p] as usize;
             self.save_slot(si, 0, slot_at::STATUS, ev.batch)?;
             // A shuffle hides a revealed card (CR 401.5): its status word is
             // journalled only when it changes, so the common shuffle's
             // records keep 01's size.
-            if self.slots[si].status & status::REVEALED != 0 {
+            if made || self.slots[si].status & status::REVEALED != 0 {
                 self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
+            }
+            if made {
+                self.save_slot(si, slot_at::BASE, 4, ev.batch)?;
             }
             self.save_slot(si, slot_at::ORIGIN, 3, ev.batch)?;
         }
         // Gather the physical slices (D20), then write position p from order[p].
-        let mut phys = [(0u16, 0u8, 0u16, 0u8); MAX_SHUFFLE];
+        let mut phys = [(0u16, 0u8, 0u16, 0u8, 0u16, 0u32); MAX_SHUFFLE];
         for (p, ph) in phys.iter_mut().enumerate().take(len) {
             let sl = &self.slots[self.order[start + p] as usize];
-            *ph = (sl.card, sl.face, sl.origin, sl.cmdr);
+            *ph = (
+                sl.card,
+                sl.face,
+                sl.origin,
+                sl.cmdr,
+                sl.status & MADE,
+                sl.base,
+            );
         }
         for p in 0..len {
-            let (card, face, origin, cmdr) = phys[order[p] as usize];
+            let (card, face, origin, cmdr, what, base) = phys[order[p] as usize];
             let sl = &mut self.slots[self.order[start + p] as usize];
             sl.card = card;
             sl.face = face;
             sl.origin = origin;
             sl.cmdr = cmdr;
+            sl.status = (sl.status & !MADE) | what;
+            sl.base = base;
             sl.incarnation = zone::next_incarnation(sl.incarnation);
             sl.known = 0;
             sl.status &= !status::REVEALED;
@@ -120,3 +137,7 @@ impl<B: MarkOps> Regions<'_, B> {
         ))
     }
 }
+
+/// The status bits that say what an object is (a token, a copy; D20): they
+/// travel with the card through a shuffle.
+const MADE: u16 = status::TOKEN | status::COPY;
