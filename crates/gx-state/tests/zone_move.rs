@@ -40,7 +40,7 @@ fn verify(st: &Store) {
             assert_eq!(seg.iter().filter(|&&x| x as usize == i).count(), 1);
         }
     }
-    let mut seen = [0u8; 512];
+    let mut seen = [0u8; 640];
     for &e in &order[..at] {
         seen[e as usize] += 1;
     }
@@ -292,7 +292,7 @@ fn bad_moves_change_nothing() {
         Err(MoveError::BadZone)
     );
     assert_eq!(
-        st.zone_move(600, zone::library(0), g, Pos::Top, Cause::Effect),
+        st.zone_move(700, zone::library(0), g, Pos::Top, Cause::Effect),
         Err(MoveError::BadSlot)
     );
     assert_eq!(st.create(1, 1, 0, 0, BF, Pos::Top), Err(MoveError::NotFree));

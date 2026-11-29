@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl Regions<'_> {
+impl<B: MarkOps> Regions<'_, B> {
     // ------------------------------------------------ zone moves
 
     /// Validates a move as `Parts::move_slot` will, and finds its segment edit.

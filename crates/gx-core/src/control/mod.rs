@@ -174,15 +174,16 @@ pub const fn frame_size(kind: FrameKind, s: usize, k: usize) -> usize {
         FrameKind::Cast | FrameKind::Activate => CastFrame::SIZE,
         FrameKind::Resolve => FrameResolve::SIZE,
         FrameKind::Choose => FrameChoose::SIZE,
-        // Seat, count, cursor, then one u8 index per pending row (S/8, 01
-        // ledger): 80 at four seats, 144 at eight (04 frame table; no TOML).
-        FrameKind::TriggerOrder => FrameHeader::SIZE + 8 + s / 8,
+        // Seat, count, cursor, then one u16 index per pending row (S/4, 01
+        // ledger: 160 at four seats, 320 at eight): 336 at four seats, 656 at
+        // eight (04 frame table; no TOML).
+        FrameKind::TriggerOrder => FrameHeader::SIZE + 8 + 2 * (s / 4),
         // Head, 23 S-bit sets, 6 seat masks, padded (09-sba-frame-map.toml).
         FrameKind::Sba => pad8(SbaFrame::SIZE + SBA_OBJECT_CHECKS * (s / 8) + SBA_SEAT_MASKS),
         // ReplaceFrame is drawn at four seats with k = 1: its two E-bit sets
         // (E = S/4) scale, the rest does not (07-replace-frame.toml).
         FrameKind::Replace => {
-            let fixed = ReplaceFrame::SIZE - FrameHeader::SIZE - 2 * (512 / 4 / 8) - EventRow::SIZE;
+            let fixed = ReplaceFrame::SIZE - FrameHeader::SIZE - 2 * (640 / 4 / 8) - EventRow::SIZE;
             FrameHeader::SIZE + 2 * (s / 4 / 8) + fixed + EventRow::SIZE * k
         }
         // 04 frame table (10 owns the payloads; no TOML yet).
@@ -380,7 +381,7 @@ pub fn frame_at(frames: &[u8], used: u16, at: u16) -> Option<FrameRef> {
 }
 
 /// Largest frame body in u16 words: the whole stack at eight seats.
-const BODY_WORDS: usize = 6 * 1024 / 2;
+const BODY_WORDS: usize = 6 * gx_state::store::n8::S / 2;
 
 /// One transition's working context: the store, its `derived`, the `Full`
 /// log and the payload staging area of `Scratch` (D2). Frame handlers take it.

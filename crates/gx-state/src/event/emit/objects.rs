@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl Regions<'_> {
+impl<B: MarkOps> Regions<'_, B> {
     // ------------------------------------------------ status, damage, life
 
     pub(super) fn fold_tap(

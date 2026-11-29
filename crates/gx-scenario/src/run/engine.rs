@@ -677,9 +677,9 @@ impl CoreEngine {
     /// Reads the current game's store and `derived`; `None` before a setup.
     pub fn inspect<R>(
         &mut self,
-        f: impl FnOnce(Regions<'_>, DerivedRegions<'_>) -> R,
+        f: impl FnOnce(Regions<'_, dyn core::any::Any>, DerivedRegions<'_>) -> R,
     ) -> Option<R> {
-        each!(self, g => Some(f(g.g.regions(), g.d.regions())), None)
+        each!(self, g => Some(f(g.g.regions().erased(), g.d.regions())), None)
     }
 }
 

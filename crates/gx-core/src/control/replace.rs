@@ -96,7 +96,7 @@ impl Off {
 }
 
 /// The largest frame body: eight seats and [`MAX_ROWS`] rows.
-const MAX_BODY: usize = frame_size(FrameKind::Replace, 1024, MAX_ROWS);
+const MAX_BODY: usize = frame_size(FrameKind::Replace, gx_state::store::n8::S, MAX_ROWS);
 
 fn put(body: &mut [u8], at: usize, bytes: &[u8]) {
     if let Some(x) = body.get_mut(at..at + bytes.len()) {
@@ -118,7 +118,7 @@ pub fn suspend<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     let k = rows.n;
     let size = frame_size(FrameKind::Replace, s, k);
     let mut body = [0u8; MAX_BODY];
-    let mut set = [0u8; 32];
+    let mut set = [0u8; repl_index::SET_BYTES];
     repl_index::to_bytes(&rows.applied_of(open.cursor), &mut set);
     put(&mut body, o.applied() - 8, set.get(..o.sets).unwrap_or(&[]));
     repl_index::to_bytes(&open.cand, &mut set);
@@ -201,7 +201,7 @@ fn load<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
         rows.push(Event::from_bytes(&(hi << 64 | lo).to_le_bytes()))
             .map_err(|_| StepError::BadFrame(f.at))?;
     }
-    let mut set = [0u8; 32];
+    let mut set = [0u8; repl_index::SET_BYTES];
     for (j, x) in set.iter_mut().enumerate().take(o.sets) {
         *x = cx.read(base + o.applied() + j, 1) as u8;
     }

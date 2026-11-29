@@ -134,7 +134,7 @@ fn move_encoding_round_trips() {
 #[test]
 fn replay_gives_the_same_hash_and_store() {
     let _s = serial();
-    // Several 108 KB stores by value: run on a thread with a larger stack.
+    // Several 122 KB stores by value: run on a thread with a larger stack.
     std::thread::Builder::new()
         .stack_size(64 << 20)
         .spawn(replay_gives_the_same_hash_and_store_body)
@@ -296,6 +296,16 @@ fn eight_seats_body() {
 #[test]
 fn replay_goes_through_emit() {
     let _s = serial();
+    // Several 122 KB stores by value: run on a thread with a larger stack.
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(replay_goes_through_emit_body)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn replay_goes_through_emit_body() {
     let mut live = n4::Store::EMPTY;
     let mut d = Box::new(n4::Derived::ZERO);
     let mut rec = Record::new(live);

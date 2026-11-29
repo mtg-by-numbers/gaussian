@@ -252,7 +252,7 @@ fn frame_overflow_is_a_capacity_stall() {
     let (mut g, mut d) = game();
     stack(&mut g, &mut d);
     let before = *g;
-    match em::<NoJournal>(&mut g, &mut d, push(3000, 9, NO_BODY), &[]) {
+    match em::<NoJournal>(&mut g, &mut d, push(3800, 9, NO_BODY), &[]) {
         Err(EmitError::Capacity(c)) => assert_eq!(c.what, Capacity::Frames),
         r => panic!("{r:?}"),
     }

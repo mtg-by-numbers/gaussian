@@ -36,11 +36,18 @@ pub const SLOT_INPUTS: FacetSet =
 /// Seat-side inputs: the shield table and the effect set (stamp only).
 pub const SEAT_INPUTS: FacetSet = facet::SHIELDS | facet::CE;
 
-/// An E-bit set; E is at most 256 (eight seats).
-pub type Bits = [u64; 4];
+/// The most entries a `repl_index` holds: E = S/4 at the eight-seat layout
+/// (320 at S = 1,280, ledger v2; 01 "Byte ledger").
+pub const MAX_E: usize = gx_state::store::n8::S / 4;
+
+/// Bytes of an E-bit set at [`MAX_E`] (a frame's set field is at most this).
+pub const SET_BYTES: usize = MAX_E / 8;
+
+/// An E-bit set, E at most [`MAX_E`].
+pub type Bits = [u64; MAX_E.div_ceil(64)];
 
 /// The empty set.
-pub const EMPTY: Bits = [0; 4];
+pub const EMPTY: Bits = [0; MAX_E.div_ceil(64)];
 
 /// Whether `b` holds entry `i`.
 pub fn has(b: &Bits, i: usize) -> bool {
@@ -89,7 +96,7 @@ pub fn to_bytes(b: &Bits, out: &mut [u8]) {
 /// The set from little-endian bytes.
 pub fn from_bytes(src: &[u8]) -> Bits {
     let mut b = EMPTY;
-    for (i, x) in src.iter().enumerate().take(32) {
+    for (i, x) in src.iter().enumerate().take(SET_BYTES) {
         if let Some(w) = b.get_mut(i / 8) {
             *w |= (*x as u64) << (8 * (i % 8));
         }
@@ -339,7 +346,7 @@ impl Layout {
     /// The layout of a region of `len` bytes at `s` slots, if it is one.
     pub const fn of(len: usize, s: usize) -> Option<Self> {
         let e = s / 4;
-        if len == gx_state::store::index_bytes(e, s) && e <= 256 && e.is_multiple_of(8) {
+        if len == gx_state::store::index_bytes(e, s) && e <= MAX_E && e.is_multiple_of(8) {
             Some(Self { e, s })
         } else {
             None

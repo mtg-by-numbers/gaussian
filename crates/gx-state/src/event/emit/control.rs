@@ -137,7 +137,7 @@ fn u16_at(b: &[u8], at: usize) -> u16 {
     u16::from_le_bytes([b[at], b[at + 1]])
 }
 
-impl Regions<'_> {
+impl<B: MarkOps> Regions<'_, B> {
     /// The newest open mark's `used`, or 0 with no mark open.
     fn mark_used(&self) -> usize {
         let n = self.mb.open_marks();

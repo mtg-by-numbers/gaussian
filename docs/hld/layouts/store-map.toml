@@ -1,74 +1,76 @@
 [map]
 name = "store-map"
-title = "store, derived and Scratch, bytes by region, from the ledger in 01"
-target = 65536
-target_label = "64 KB four-seat store target"
+title = "store, derived and Scratch, bytes by region, from the ledger in 01 (v2)"
+target = 131072
+target_label = "128 KB four-seat store ceiling (D17)"
 tick = 32768
 
 [[map.bars]]
 label = "store, 4 seats"
 regions = [
   { name = "seats, header", bytes = 480, kind = "seatsg" },
-  { name = "slots", bytes = 32768, kind = "objects" },
-  { name = "zones", bytes = 1268, kind = "objects" },
-  { name = "LKI, spill", bytes = 5136, kind = "objects" },
-  { name = "control, marks", bytes = 7288, kind = "procedure" },
-  { name = "triggers, shields", bytes = 3360, kind = "procedure" },
-  { name = "effects", bytes = 4632, kind = "effectsg" },
-  { name = "combat", bytes = 2580, kind = "procedure" },
-  { name = "pools", bytes = 5980, kind = "procedure" },
-  { name = "padding", bytes = 124, kind = "reserve" },
+  { name = "slots", bytes = 40960, kind = "objects" },
+  { name = "zones", bytes = 1540, kind = "objects" },
+  { name = "LKI, spill", bytes = 7448, kind = "objects" },
+  { name = "control", bytes = 3896, kind = "procedure" },
+  { name = "undo marks", bytes = 45600, kind = "procedure" },
+  { name = "triggers, shields", bytes = 6136, kind = "procedure" },
+  { name = "effects", bytes = 5792, kind = "effectsg" },
+  { name = "combat", bytes = 3220, kind = "procedure" },
+  { name = "pools", bytes = 7228, kind = "procedure" },
+  { name = "padding", bytes = 132, kind = "reserve" },
 ]
 
 [[map.bars]]
 label = "store, 8 seats"
 regions = [
   { name = "seats, header", bytes = 960, kind = "seatsg" },
-  { name = "slots", bytes = 65536, kind = "objects" },
-  { name = "zones", bytes = 2500, kind = "objects" },
-  { name = "LKI, spill", bytes = 10264, kind = "objects" },
-  { name = "control, marks", bytes = 10360, kind = "procedure" },
-  { name = "triggers, shields", bytes = 6704, kind = "procedure" },
-  { name = "effects", bytes = 9256, kind = "effectsg" },
-  { name = "combat", bytes = 5144, kind = "procedure" },
-  { name = "pools", bytes = 11944, kind = "procedure" },
-  { name = "padding", bytes = 84, kind = "reserve" },
+  { name = "slots", bytes = 81920, kind = "objects" },
+  { name = "zones", bytes = 3044, kind = "objects" },
+  { name = "LKI, spill", bytes = 14880, kind = "objects" },
+  { name = "control", bytes = 7736, kind = "procedure" },
+  { name = "undo marks", bytes = 90720, kind = "procedure" },
+  { name = "triggers, shields", bytes = 12256, kind = "procedure" },
+  { name = "effects", bytes = 11568, kind = "effectsg" },
+  { name = "combat", bytes = 6424, kind = "procedure" },
+  { name = "pools", bytes = 14424, kind = "procedure" },
+  { name = "padding", bytes = 100, kind = "reserve" },
 ]
 
 [[map.bars]]
 label = "derived, 4 seats"
 regions = [
-  { name = "dirty, generations", bytes = 4448, kind = "book" },
-  { name = "chars", bytes = 28672, kind = "effectsg" },
-  { name = "ce", bytes = 13824, kind = "effectsg" },
-  { name = "indexes", bytes = 13854, kind = "indexes" },
-  { name = "cast views", bytes = 17024, kind = "indexes" },
-  { name = "padding", bytes = 18, kind = "reserve" },
+  { name = "dirty, generations", bytes = 5472, kind = "book" },
+  { name = "chars", bytes = 35840, kind = "effectsg" },
+  { name = "ce", bytes = 17280, kind = "effectsg" },
+  { name = "indexes", bytes = 21146, kind = "indexes" },
+  { name = "cast views", bytes = 19584, kind = "indexes" },
+  { name = "padding", bytes = 14, kind = "reserve" },
 ]
 
 [[map.bars]]
 label = "derived, 8 seats"
 regions = [
-  { name = "dirty, generations", bytes = 8576, kind = "book" },
-  { name = "chars", bytes = 57344, kind = "effectsg" },
-  { name = "ce", bytes = 27648, kind = "effectsg" },
-  { name = "indexes", bytes = 27662, kind = "indexes" },
-  { name = "cast views", bytes = 34048, kind = "indexes" },
+  { name = "dirty, generations", bytes = 10624, kind = "book" },
+  { name = "chars", bytes = 71680, kind = "effectsg" },
+  { name = "ce", bytes = 34560, kind = "effectsg" },
+  { name = "indexes", bytes = 42246, kind = "indexes" },
+  { name = "cast views", bytes = 39168, kind = "indexes" },
   { name = "padding", bytes = 18, kind = "reserve" },
 ]
 
 [[map.bars]]
 label = "Scratch, 4 seats"
 regions = [
-  { name = "layer walk", bytes = 39712, kind = "effectsg" },
-  { name = "combat solver", bytes = 55296, kind = "procedure" },
-  { name = "decisions, batches", bytes = 16016, kind = "indexes" },
+  { name = "layer walk", bytes = 48168, kind = "effectsg" },
+  { name = "combat solver", bytes = 69120, kind = "procedure" },
+  { name = "decisions, batches", bytes = 20432, kind = "indexes" },
 ]
 
 [[map.bars]]
 label = "Scratch, 8 seats"
 regions = [
-  { name = "layer walk", bytes = 77376, kind = "effectsg" },
-  { name = "combat solver", bytes = 110592, kind = "procedure" },
-  { name = "decisions, batches", bytes = 27280, kind = "indexes" },
+  { name = "layer walk", bytes = 94288, kind = "effectsg" },
+  { name = "combat solver", bytes = 138240, kind = "procedure" },
+  { name = "decisions, batches", bytes = 36112, kind = "indexes" },
 ]

@@ -116,17 +116,26 @@ pub fn seat_range_facets(off: usize, len: usize) -> FacetSet {
         .fold(0, |f, (_, _, x)| f | x)
 }
 
-/// Facets owning any byte of header bytes `off..off + len` (01-header.toml, 13-seat-header.toml).
+/// Facets owning any byte of header bytes `off..off + len` (01-header.toml,
+/// 13-seat-header.toml): every byte up to the reserve, so a restored header
+/// byte always sets its facet dirty. Byte 5 is `winners` and bit 1 of byte 7
+/// `game_over` (GAME, CR 104.2); byte 6 is `format`, `GameSetup`'s (GAME).
 pub fn header_range_facets(off: usize, len: usize) -> FacetSet {
-    const R: [(usize, usize, FacetSet); 8] = [
+    const R: [(usize, usize, FacetSet); 14] = [
         (0, 4, facet::TURN | facet::CONTROL),
         (4, 5, facet::SEAT_STATUS),
+        (5, 6, facet::GAME),
         (6, 7, facet::GAME),
-        (7, 8, facet::SEAT_STATUS),
+        (7, 8, facet::SEAT_STATUS | facet::GAME),
         (8, 40, facet::RNG),
         (40, 44, facet::TIMESTAMP),
         (44, 46, facet::CONTROL),
         (46, 48, facet::TALLY),
+        (48, 49, facet::DESIGNATION),
+        (49, 50, facet::TEAM),
+        (50, 51, facet::TURN),
+        (51, 52, facet::NEST),
+        (52, 56, facet::MARKERS),
     ];
     let end = off + len;
     R.iter()
@@ -216,6 +225,10 @@ pub fn seat_facets(a: &Seat, b: &Seat) -> FacetSet {
     f
 }
 
+/// Bit of the seat header's `flags` byte that says the game is over
+/// (13-seat-header.toml; set by `GameOver`, cleared by `Restart`).
+pub const GAME_OVER: u8 = 1 << 1;
+
 /// Facets whose fields differ between two store headers.
 pub fn header_facets(a: &Header, b: &Header) -> FacetSet {
     let mut f = 0;
@@ -223,12 +236,16 @@ pub fn header_facets(a: &Header, b: &Header) -> FacetSet {
     if sa[0..4] != sb[0..4] {
         f |= facet::TURN | facet::CONTROL;
     }
-    if sa[4] != sb[4] || sa[7] != sb[7] {
+    if sa[4] != sb[4] || (sa[7] ^ sb[7]) & !GAME_OVER != 0 {
         f |= facet::SEAT_STATUS;
     }
-    if sa[5] != sb[5] {
-        f |= facet::ALL;
+    // `winners` and the `game_over` flag (13-seat-header.toml; CR 104.2).
+    if sa[5] != sb[5] || (sa[7] ^ sb[7]) & GAME_OVER != 0 {
+        f |= facet::GAME;
     }
+    // `format`: written once, by `GameSetup` (CR 103.1), whose write-set is
+    // `GAME` (events.toml); no live kind may write `facet::ALL`, which holds
+    // the reserved facets (event_catalogue), so `GAME` owns the byte.
     if sa[6] != sb[6] {
         f |= facet::GAME;
     }

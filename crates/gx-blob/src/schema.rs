@@ -382,7 +382,7 @@ macro_rules! store_layouts {
     ($($m:ident),+) => {$(
         store_sections! {
             $m;
-            pads: [pad_slots, pad_control, pad_end];
+            pads: [pad_slots, pad_order, pad_control, pad_end];
             mark: mark_buffer;
             regions: [
                 header, seats, cmd_damage, #[ordered] slots, free, order, zones,

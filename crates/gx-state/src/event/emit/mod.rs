@@ -18,8 +18,8 @@ use super::verify;
 use super::{Event, EventKind as K, Purpose, SEAT_NONE, SourceFlag, WRITES};
 use super::{counter, designation, tally};
 use crate::journal::{
-    Capacity, CapacityExceeded, FullLog, Journal, MarkBuffer, MarkError, MarkHandle, MarkState,
-    UndoRec, UndoTarget, pool, region,
+    Capacity, CapacityExceeded, FullLog, Journal, MarkBuffer, MarkError, MarkHandle, MarkOps,
+    MarkState, UndoRec, UndoTarget, pool, region,
 };
 use crate::rng::{ChanceSource, MAX_SHUFFLE, Rng, Xoshiro256, is_permutation};
 use crate::store::ObjRef;
@@ -88,7 +88,7 @@ impl From<MoveError> for EmitError {
 
 /// The store regions `emit` reads and writes, borrowed from one store
 /// through its public fields (one body serves every seat count).
-pub struct Regions<'a> {
+pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     /// Seat count N.
     pub n: usize,
     /// The slots.
@@ -135,7 +135,65 @@ pub struct Regions<'a> {
     /// The frame byte stack (04, D7): `6 x S` bytes.
     pub frames: &'a mut [u8],
     /// The undo mark buffer.
-    pub mb: &'a mut MarkBuffer,
+    pub mb: &'a mut B,
+}
+
+impl<'a, B: MarkOps + 'static> Regions<'a, B> {
+    /// The same regions with the mark buffer's type erased, so one reader
+    /// serves every seat count's [`EmitStore::Marks`] (the eight-seat mark
+    /// buffer is a different type, 01 "Bookkeeping worst cases").
+    pub fn erased(self) -> Regions<'a, dyn core::any::Any> {
+        let Regions {
+            n,
+            slots,
+            free,
+            order,
+            zones,
+            index,
+            seat_fields,
+            rng,
+            next_ts,
+            batch_next,
+            seats,
+            counter_spill,
+            cmd_damage,
+            counter_free,
+            locked,
+            ce,
+            ce_free,
+            locked_free,
+            history,
+            control,
+            turn_plan,
+            frames,
+            mb,
+        } = self;
+        Regions {
+            n,
+            slots,
+            free,
+            order,
+            zones,
+            index,
+            seat_fields,
+            rng,
+            next_ts,
+            batch_next,
+            seats,
+            counter_spill,
+            cmd_damage,
+            counter_free,
+            locked,
+            ce,
+            ce_free,
+            locked_free,
+            history,
+            control,
+            turn_plan,
+            frames,
+            mb,
+        }
+    }
 }
 
 /// View generations in `derived` (16, after the 64 facet generations; D11).
@@ -254,8 +312,10 @@ impl DerivedRegions<'_> {
 pub trait EmitStore {
     /// Its `derived`.
     type Derived: EmitDerived;
+    /// Its undo mark buffer: each seat count sizes its own (01).
+    type Marks: MarkOps;
     /// The regions `emit` works on.
-    fn regions(&mut self) -> Regions<'_>;
+    fn regions(&mut self) -> Regions<'_, Self::Marks>;
 }
 
 /// A `derived` `emit` sets dirty.
@@ -270,7 +330,8 @@ macro_rules! layout {
     ($m:ident) => {
         impl EmitStore for crate::store::$m::Store {
             type Derived = crate::store::$m::Derived;
-            fn regions(&mut self) -> Regions<'_> {
+            type Marks = crate::store::$m::Marks;
+            fn regions(&mut self) -> Regions<'_, Self::Marks> {
                 Regions {
                     n: crate::store::$m::N,
                     slots: &mut self.slots,
@@ -322,8 +383,9 @@ mod header_at {
     pub const RNG: usize = 8;
     pub const NEXT_TS: usize = 40;
     pub const BATCH_NEXT: usize = 44;
-    /// End of the header bytes `emit` writes.
-    pub const END: usize = 46;
+    /// End of the header bytes a fold may write and rollback restores: every
+    /// field up to the 8-byte reserve (01-header.toml, 56).
+    pub const END: usize = 56;
 }
 
 /// What a fold changed, for set-dirty.
@@ -349,7 +411,7 @@ struct MovePlan {
 const ORDER_REMOVED: u8 = 1;
 const ORDER_INSERTED: u8 = 2;
 
-impl<'a> Regions<'a> {
+impl<'a, B: MarkOps> Regions<'a, B> {
     /// The zone fold's regions.
     pub fn parts(&mut self) -> Parts<'_> {
         Parts {

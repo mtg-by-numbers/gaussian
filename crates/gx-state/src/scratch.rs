@@ -10,7 +10,7 @@
 
 use crate::store::{Dims, Layout};
 
-/// `Scratch` at N seats and S slots: `Scratch<4, 512>` or `Scratch<8, 1024>`.
+/// `Scratch` at N seats and S slots: `Scratch<4, 640>` or `Scratch<8, 1280>`.
 pub type Scratch<const N: usize, const S: usize> = <Dims<N, S> as Layout>::Scratch;
 
 macro_rules! scratch {
@@ -54,10 +54,16 @@ macro_rules! scratch {
                 pub staging: [u16; S],
                 /// Batch phase 1 staged rows (03): 16 B x S/2.
                 pub staged: [Event; S / 2],
-                /// Batch phase 2 LKI copies (03, 08): 48 B x S/8.
+                /// Batch phase 2 LKI copies (03, 08): 48 B x S/8, 20 per seat.
+                /// 01 "Bookkeeping worst cases": the wipe's 10 departures per
+                /// seat, twice over for a batch that also moves 10 objects per
+                /// seat out of a graveyard (leaves-the-graveyard looks back too,
+                /// CR 603.10a).
                 pub lki_copies: [ChEntry; S / 8],
-                /// Batch phase 2 look-back matches: entry, member, LKI index (08): 8 B x S/8.
-                pub matches: [[u16; 4]; S / 8],
+                /// Batch phase 2 look-back matches: entry, member, LKI index (08):
+                /// 8 B x S/4, one per pending row (40 per seat: the wipe's four
+                /// death triggers for each of 10 permanents per seat).
+                pub matches: [[u16; 4]; S / 4],
                 /// Hall-test zeta tables: four attribute bins and demand (05): 5 x 64 x 2 B.
                 pub zeta: [[u16; 64]; 5],
             }
@@ -79,7 +85,7 @@ macro_rules! scratch {
                     staging: [0; S],
                     staged: [Event::ZERO; S / 2],
                     lki_copies: [ChEntry::ZERO; S / 8],
-                    matches: [[0; 4]; S / 8],
+                    matches: [[0; 4]; S / 4],
                     zeta: [[0; 64]; 5],
                 };
             }
@@ -87,5 +93,5 @@ macro_rules! scratch {
     };
 }
 
-scratch!(n4, 512);
-scratch!(n8, 1024);
+scratch!(n4, 640);
+scratch!(n8, 1280);

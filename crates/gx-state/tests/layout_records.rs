@@ -40,7 +40,7 @@ fn header_and_seat_records_are_pinned() {
     assert_eq!(offset_of!(Seat, life), 76);
     assert_eq!(offset_of!(Seat, flags), 88);
     assert_eq!(offset_of!(Seat, team), 89);
-    assert_eq!(offset_of!(Store<4, 512>, header), 0);
+    assert_eq!(offset_of!(Store<4, 640>, header), 0);
     assert_eq!(offset_of!(n4::Store, seats), 64);
     assert_eq!(offset_of!(n8::Store, seats), 64);
 }
@@ -77,15 +77,15 @@ fn is_plain<T: Copy + Send + Sync + 'static>() {}
 /// a fork is two `memcpy`s (D1, D17); building and copying them allocates nothing.
 #[test]
 fn buffers_are_pointer_free_copy() {
-    is_plain::<Store<4, 512>>();
-    is_plain::<Store<8, 1024>>();
-    is_plain::<Derived<4, 512>>();
-    is_plain::<Derived<8, 1024>>();
+    is_plain::<Store<4, 640>>();
+    is_plain::<Store<8, 1280>>();
+    is_plain::<Derived<4, 640>>();
+    is_plain::<Derived<8, 1280>>();
     let armed = gx_alloc::check::arm();
     let a = std::hint::black_box(n4::Store::EMPTY);
     let b = a;
     assert!(a == b);
     let d = std::hint::black_box(n4::Derived::ZERO);
-    assert_eq!(d.chars.len(), 48 * 512);
+    assert_eq!(d.chars.len(), 48 * 640);
     assert_eq!(armed.disarm(), 0);
 }
