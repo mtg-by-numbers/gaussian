@@ -55,7 +55,7 @@ def main(argv=None):
     ap.add_argument("files", nargs="*")
     ap.add_argument("--dry-run", action="store_true", help="count hunks, write nothing")
     ap.add_argument("--merge", action="store_true", help="the lower side is main's (a merge, not a rebase)")
-    args = ap.parse_args(argv)
+    args = ap.parse_intermixed_args(argv)
     if args.rule == "list":
         print("\n".join(conflicted()))
         return 0
