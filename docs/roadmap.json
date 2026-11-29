@@ -27,7 +27,7 @@
       {"name": "Cross-engine state comparison", "start": "2026-12-03", "end": "2026-12-17", "state": "planned", "measure": "blob codec in"}
     ]},
     {"name": "Speed", "rows": [
-      {"name": "Bench suite and structural passes", "start": "2026-11-29T10:32", "end": "2026-12-31", "state": "active", "measure": "15,982 instr. per decision", "open": true},
+      {"name": "Bench suite and structural passes", "start": "2026-11-29T10:32", "end": "2026-12-31", "state": "active", "measure": "14,756 instr. per decision", "open": true},
       {"name": "Search surface: autopay, random play", "start": "2026-11-29T12:30", "end": "2026-12-03", "state": "active", "measure": "three agents running"}
     ]},
     {"name": "Play", "rows": [
