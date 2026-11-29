@@ -53,6 +53,13 @@ pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, v: u32) {
     set_field(&mut s, sig::COLOURS, 8, colour_byte(f.colours as u64));
     set_field(&mut s, sig::KEYWORDS, 48, f.keywords);
     x.signature = s.to_le_bytes();
+    // The protection quality is a copiable value with its keyword (CR
+    // 707.2, 702.16a; AUDIT-w5 W5-12): the copied face's, as layer 0 seeds it.
+    x.protection = if f.keywords & super::kw::PROTECTION != 0 {
+        f.protection
+    } else {
+        0
+    };
     x.name = f.name;
     x.power = f.power;
     x.toughness = f.toughness;

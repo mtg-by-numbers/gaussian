@@ -131,8 +131,8 @@ panic:indexing_slicing	gx-state	crates/gx-state/src/zone.rs	segment
 panic:indexing_slicing	gx-state	crates/gx-state/src/zone.rs	set_bit
 panic:indexing_slicing	gx-state	crates/gx-state/src/zone.rs	zone_class
 panic:indexing_slicing	gx-view	crates/gx-view/src/derive.rs	ViewId::spec
-panic:indexing_slicing	gx-view	crates/gx-view/src/derive.rs	_
 panic:indexing_slicing	gx-view	crates/gx-view/src/derive.rs	closure
+panic:indexing_slicing	gx-view	crates/gx-view/src/derive/specs.rs	_
 panic:indexing_slicing	gx-view	crates/gx-view/src/sba_cand.rs	SbaCand::seat_sets
 panic:indexing_slicing	gx-view	crates/gx-view/src/sba_cand.rs	SbaCand::seats
 panic:indexing_slicing	gx-view	crates/gx-view/src/sba_cand.rs	SbaCand::slots

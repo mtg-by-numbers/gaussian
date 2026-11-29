@@ -85,6 +85,18 @@ impl Program for Prog {
             3 => (0, 4, 0),
             4 => (0, 0, 0),
             5 => (1, 1, FLYING),
+            // Card 6: a 3/3 with protection from white (CR 702.16a).
+            6 => {
+                return Face {
+                    types: CREATURE,
+                    power: 3,
+                    toughness: 3,
+                    keywords: gx_view::chars::kw::PROTECTION,
+                    protection: 1,
+                    name: 6,
+                    ..Face::default()
+                };
+            }
             // The replacement stubs (`repl_index::stub`) are 1/1 creatures here.
             0xFF00.. => (1, 1, 0),
             _ => return Face::default(),
@@ -605,6 +617,26 @@ macro_rules! suite {
                 let e = chars::get(&d.view(), si).unwrap();
                 assert_eq!((e.power, e.toughness), (4, 4), "a 2/2 profile, pumped");
                 assert_ne!(copy_val::face(e.copy) & copy_val::PROFILE, 0);
+            }
+
+            /// CR 707.2, 702.16a (AUDIT-w5 W5-12, REVIEW-main-c078104 F29): a
+            /// copy in sublayer 1a copies the protection quality with the
+            /// keyword; a copy of a creature with protection from white has it.
+            #[test]
+            fn copy_effect_copies_protection() {
+                use gx_view::ce::part::copy_val;
+                let (mut g, mut d, _) = game();
+                let bear = g.obj(battlefield(&g)[0]).unwrap().to_u32();
+                let si = gx_state::store::ObjRef::from_u32(bear).slot as usize;
+                let mut payload = [0u16; RECORD_WORDS];
+                let v = copy_val::pack(6, 0, 0);
+                let ev = ce_add(0, bear, bear, 105, copy_val::to_regs(v), 0, &mut payload);
+                assert!(em::<NoJournal>(&mut g, &mut d, ev, &payload));
+                let armed = gx_alloc::check::arm();
+                chars::pull(&*g, &mut *d, &Prog, &mut *sc()).unwrap();
+                assert_eq!(armed.disarm(), 0);
+                let e = chars::get(&d.view(), si).unwrap();
+                assert_eq!(chars::protection(&e), 1, "protection from white, copied");
             }
 
             /// A locked set scope (611.2c): the members fixed at resolution, and a new

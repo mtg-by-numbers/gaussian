@@ -197,20 +197,30 @@ fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         free: 0,
     }))?;
     let b = cx.batch()?;
-    let tp = Event::new(K::TriggerPut, b)
-        .with_c(row as u32)
-        .with_cause(trig_put::PUT);
-    cx.emit_with(&tp, &[])?;
     let obj = ObjRef {
         slot: slot as u16,
-        incarnation: 0,
+        incarnation: cx.g.regions().slots.get(slot).map_or(0, |s| s.incarnation),
     };
+    // A compiled trigger's object says so: its `stack_ability` is a routine
+    // id, never resolved as a stub's index (REVIEW-main-c078104 F2).
+    let program = p.flags & gx_state::event::emit::pflag::PROGRAM != 0;
     let push = Event::new(K::PushAbility, b)
         .with_seat(p.controller)
         .with_a(obj.to_u32())
         .with_b(p.source)
-        .with_c(u32::from(p.ability));
-    cx.emit_with(&push, &[])?;
+        .with_c(u32::from(p.ability))
+        .with_flags(if program {
+            gx_state::event::push_ability::PROGRAM_FLAG
+        } else {
+            0
+        });
+    let r = cx.emit_with(&push, &[])?;
+    // The row's LKI references pass to the object (D17, CR 608.2h; F14).
+    let tp = Event::new(K::TriggerPut, b)
+        .with_a(r.to_u32())
+        .with_c(row as u32)
+        .with_cause(trig_put::PUT);
+    cx.emit_with(&tp, &[])?;
     if targets::trigger_of(cx, p.ability).is_some_and(|t| !t.effect.targets.is_empty()) {
         cx.set_pc(f.at, targets::BASE)?;
     }

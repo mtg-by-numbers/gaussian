@@ -17,22 +17,35 @@ pub enum Resolved {
     Leaving,
 }
 
-/// The card whose definition a stack ability `source` names (CR 113.7a):
-/// the live object's card, compared by incarnation (CR 400.7). A stale
-/// ObjRef names the same card while its slot holds the object that moved
-/// (the slot keeps its card after a zone change, 01); a slot now holding a
-/// stack ability, a new object, gives none (REVIEW-main F15).
-fn source_card(slots: &[gx_state::store::d01_store_identity_zones::Slot], source: u32) -> u16 {
+/// The card whose definition stack ability `obj` names (CR 113.7a): its
+/// live source's card; a departed source's from the LKI record the object
+/// holds (D17, CR 608.2h; REVIEW-main-c078104 F14); else a stale ObjRef to
+/// a card, whose slot is never reused (01), names that card. A slot that
+/// now holds a token, an ability or nothing may be a new object: none.
+fn source_card(
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    lki: &[gx_state::store::d01_store_identity_zones::Lki],
+    obj: &gx_state::store::d01_store_identity_zones::Slot,
+) -> u16 {
+    use gx_state::event::push_ability::{ACTIVATED, LKI_MASK};
+    let source = obj.stack_source;
     let r = ObjRef::from_u32(source);
     let Some(s) = slots.get(r.slot as usize) else {
         return 0;
     };
-    let live = s.incarnation == r.incarnation;
-    if live || s.stack_source == 0 {
-        s.card
-    } else {
-        0
+    if s.incarnation == r.incarnation {
+        return s.card;
     }
+    let held = (obj.cast_flags & ACTIVATED == 0)
+        .then(|| (obj.cast_flags & LKI_MASK).checked_sub(1))
+        .flatten()
+        .and_then(|row| lki.get(row as usize))
+        .filter(|l| l.old == source);
+    if let Some(l) = held {
+        return gx_view::ce::part::copy_val::card(gx_view::chars::from_bytes(&l.chars_copy).copy);
+    }
+    let card = s.stack_source == 0 && s.status & zone::status::TOKEN == 0 && s.zone != zone::NONE;
+    if card { s.card } else { 0 }
 }
 
 /// The intervening "if" of the triggered ability on the stack at slot `si`,
@@ -46,7 +59,7 @@ pub fn still_holds<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D, si: usi
     if obj.stack_ability & ABILITY_RECORD != 0 {
         return true;
     }
-    let card = source_card(f.slots, obj.stack_source);
+    let card = source_card(f.slots, f.lki, obj);
     let c = trig_index::stub::def(card, obj.stack_ability).map_or(condition::NONE, |x| x.condition);
     condition_holds(g, d, c, obj.controller())
 }
@@ -69,6 +82,9 @@ where
     G::Derived: Buffer,
 {
     let si = obj.slot as usize;
+    // The intervening "if" reads `chars` as they are now (CR 603.4; F28).
+    pcx.pull(&*g, d, ViewId::Chars)
+        .map_err(|e| crate::act::ActError::Trigger(TrigError::Derive(e)))?;
     let holds = still_holds(&*g, &*d, si);
     if holds {
         let mut ev = [Event::ZERO; 8];
@@ -107,7 +123,7 @@ fn effect<G: EmitStore + ?Sized>(g: &mut G, si: usize, out: &mut [Event]) -> usi
     let Some(obj) = r.slots.get(si).copied() else {
         return 0;
     };
-    let card = source_card(r.slots, obj.stack_source);
+    let card = source_card(r.slots, r.lki, &obj);
     let ctl = obj.controller();
     // A seat that left the game is no opponent (CR 800.4a, F15).
     let left = r

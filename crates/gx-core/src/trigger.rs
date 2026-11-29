@@ -565,14 +565,19 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match) -> Pending {
     if e.flags & flags::STATE != 0 {
         fl |= pflag::STATE;
     }
+    if e.subject_filter & filter::PROGRAM != 0 {
+        fl |= pflag::PROGRAM;
+    }
     // 03 catalogue: life in `b`, damage in `c`, a count in `c`'s bits 8 up
     // (REVIEW-main F14).
+    // A count past the row's two bytes saturates, never wraps (F28).
     let amount = match ev.event_kind() {
-        Some(K::GainLife | K::LoseLife) => ev.b as u16,
-        Some(K::DamageDealt) => ev.c() as u16,
-        Some(K::AddCounters) => (ev.c() >> 8) as u16,
+        Some(K::GainLife | K::LoseLife) => ev.b,
+        Some(K::DamageDealt) => ev.c(),
+        Some(K::AddCounters) => ev.c() >> 8,
         _ => 0,
     };
+    let amount = u16::try_from(amount).unwrap_or(u16::MAX);
     Pending {
         source: e.source,
         subject: x.subject,

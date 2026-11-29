@@ -282,14 +282,14 @@ ordinal = 30
 name = "PushAbility"
 group = "stack"
 writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "TIMESTAMP", "ACT_LOG", "KNOWN", "CONTROLLER", "CONTROL"]
-payload = [{ operand = "seat", width = 4, means = "controller" }, { operand = "a", width = 32, means = "new obj" }, { operand = "b", width = 32, means = "source" }, { operand = "c", width = 24, means = "ability ordinal" }, { operand = "flags", width = 4, means = "activated 1 (602; the object's cast_flags ACTIVATED bit), else triggered (603.3)" }]
+payload = [{ operand = "seat", width = 4, means = "controller" }, { operand = "a", width = 32, means = "new obj" }, { operand = "b", width = 32, means = "source" }, { operand = "c", width = 24, means = "ability ordinal" }, { operand = "flags", width = 4, means = "activated 1 (602; the object's cast_flags ACTIVATED bit), compiled triggered 2 (603.3; the PROGRAM bit: c is a routine id), else a stub's triggered ability (603.3)" }]
 names = "activate (602), trigger put (603.3)"
 
 [[kind]]
 ordinal = 31
 name = "PopStack"
 group = "stack"
-writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "PENDING", "KNOWN", "CONTROLLER", "TIMESTAMP", "CONTROL"]
+writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "PENDING", "KNOWN", "CONTROLLER", "TIMESTAMP", "CONTROL", "LKI"]
 payload = [{ operand = "a", width = 32, means = "ability obj" }, { operand = "cause", width = 8, means = "resolved or countered" }]
 names = "an ability leaves the stack; a spell leaves by `ZoneMove`"
 
@@ -473,8 +473,8 @@ names = "603.2"
 ordinal = 54
 name = "TriggerPut"
 group = "effect"
-writes = ["PENDING", "LKI"]
-payload = [{ operand = "c", width = 24, means = "pending record" }, { operand = "cause", width = 8, means = "put or drop" }]
+writes = ["PENDING", "LKI", "STACK"]
+payload = [{ operand = "a", width = 32, means = "put: the new stack object, which takes the row's LKI references (D17); 0 releases them" }, { operand = "c", width = 24, means = "pending record" }, { operand = "cause", width = 8, means = "put or drop" }]
 names = "603.3; drop is 800.4d and 725.1a (ending the turn removes pending triggers)"
 
 [[kind]]

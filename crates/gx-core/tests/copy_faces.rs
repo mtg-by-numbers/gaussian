@@ -18,7 +18,9 @@ use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::derive::PullCx;
 
 /// Card 7: a 1/1 whose back face (1) is a 3/3. Card 8: a 4/5 with no back.
-/// Card 9: a 2/2 whose back face is a sorcery.
+/// Card 9: a 2/2 whose back face is a sorcery (02-signature bit 13).
+/// Card 10: a 2/2 whose back face is a phenomenon (bit 9): not an instant
+/// or sorcery, so not refused by 701.27e.
 struct Faces;
 
 impl Program for Faces {
@@ -35,7 +37,9 @@ impl Program for Faces {
             (7, 1) => c(3, 3, 1 << 3),
             (8, 0) => c(4, 5, 1 << 3),
             (9, 0) => c(2, 2, 1 << 3),
-            (9, 1) => c(0, 0, 1 << 9),
+            (9, 1) => c(0, 0, 1 << 13),
+            (10, 0) => c(2, 2, 1 << 3),
+            (10, 1) => c(0, 0, 1 << 3 | 1 << 9),
             _ => Face::default(),
         }
     }
@@ -324,4 +328,30 @@ fn a_transformed_card_that_leaves_shows_its_front() {
         (s.zone, s.face, s.status & status::TRANSFORMED),
         (zone::graveyard(0), 0, 0)
     );
+}
+
+/// 02 `SET_FACE`: `b` is the face-change code, `c` the face. Code 2 is a
+/// flip (CR 710.4): the flipped permanent has `FLIPPED`, never `TRANSFORMED`
+/// (REVIEW-main-c078104 F12).
+#[test]
+fn set_face_reads_the_code_from_b_and_the_face_from_c() {
+    let mut t = Game::new();
+    let a = t.bf(0);
+    t.run("SET_FACE r0, #2, #1", &[a.to_u32()]).unwrap();
+    let s = t.g.slots[a.slot as usize];
+    assert_eq!(s.face, 1);
+    assert_ne!(s.status & status::FLIPPED, 0, "flipped");
+    assert_eq!(s.status & status::TRANSFORMED, 0, "not transformed");
+}
+
+/// CR 701.27e: only an instant or sorcery face is refused; a face that is a
+/// creature and a phenomenon (02-signature bit 9) is a transform's target
+/// (REVIEW-main-c078104 F12: the mask named bit 9, not sorcery's bit 13).
+#[test]
+fn only_instant_and_sorcery_faces_refuse_a_transform() {
+    let mut t = Game::new();
+    t.card_id = 10;
+    let a = t.bf(0);
+    t.run("SET_FACE r0, #0, #0", &[a.to_u32()]).unwrap();
+    assert_eq!(t.g.slots[a.slot as usize].face, 1);
 }

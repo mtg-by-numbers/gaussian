@@ -261,6 +261,11 @@ These settle points the sections above leave open; the code follows them.
   by layer, so with no copy effect the walk reads one entry and stops. A
   copy record holds its `CopyVal` in `regs[0..2]`; its part's op is
   `Copy`. A static copy effect (707.2c) has no record and is not built.
+  A copy takes the copied face's protection quality with its keyword
+  (707.2, 702.16a; AUDIT-w5 W5-12). Not built: the object's static,
+  triggered and replacement abilities are still read by its slot's card,
+  so an object that became a copy keeps its own and gains none (707.2);
+  `copy_val::patch` is not applied in 1a.
 - **Layer 0 needs no combine step.** A split card's main row (face 0) is
   the compiled combination of its halves (709.4), its halves faces 1 and 2;
   a card cast as a half or an inset has that face index on the stack

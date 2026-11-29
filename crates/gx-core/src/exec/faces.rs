@@ -16,8 +16,10 @@ use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine, live};
 
-/// Card types a face change may not turn to (CR 701.27e, 701.28e).
-const SPELL_TYPES: u16 = (1 << 6) | (1 << 9);
+/// Card types a face change may not turn to (CR 701.27e, 701.28e):
+/// instant (02-signature bit 6) and sorcery (bit 13; REVIEW-main-c078104
+/// F12, it named phenomenon's bit 9).
+const SPELL_TYPES: u16 = (1 << 6) | (1 << 13);
 
 impl Exec<'_> {
     /// Runs one op of this module.
@@ -91,8 +93,9 @@ impl Exec<'_> {
                 let Some(si) = self.val(routine, a, pc, op)?.and_then(|v| live(g, v)) else {
                     return Ok(());
                 };
-                let code = Self::imm(c) as u8;
-                let want = Self::imm(b) as u8;
+                // 02 `SET_FACE`: `b` the face-change code, `c` the face (F12).
+                let code = Self::imm(b) as u8;
+                let want = Self::imm(c) as u8;
                 match self.face_target(g, si, code, want) {
                     Some((o, face)) => self.stage(
                         Event::new(K::SetFace, 0)

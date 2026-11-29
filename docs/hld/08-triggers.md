@@ -300,6 +300,29 @@ turn; a four-seat Commander game of 100-card singleton decks holds a handful,
 so the reachable path is a mass of token copies of one such creature, which is
 a counted capacity stall (the row count per game is measured at G0).
 
+**LKI held on the stack** (decision of 2026-11-29, REVIEW-main-c078104
+F14; D17, CR 113.7a, 608.2h). A pending row's two LKI rows pass to its
+stack object: `control::trigger` emits `PushAbility`, then `TriggerPut`
+naming the new object in `a`; the fold writes the subject's row + 1 into
+the object's `cast_x` and the source's row + 1 into `cast_flags` bits 0 to
+12 (0 none; a triggered ability object has no X and no cast flags), and
+releases nothing. `PopStack` releases them. A drop (`TriggerPut` with `a`
+0) releases them as before. Resolution reads a departed source's card from
+the LKI it holds, never from a slot that may hold a new object. Cost: two
+2-byte slot writes per put and two reference drops per pop, only for
+triggered abilities; a game with no triggers never runs either. Not built:
+an LKI spill chain is not deep-copied into the store's LKI spill pool, and
+a `CeRecord` holds no LKI row.
+
+**The stack object says its kind** (REVIEW-main-c078104 F2). A pending row
+from a program entry carries `pflag::PROGRAM`; its `PushAbility` sets the
+object's `cast_flags` bit 14 (`push_ability::PROGRAM`). `Resolve` and the
+priority frame pick the routine by the object's kind
+(`control::resolve::effect_of`): a spell its spell routine, an activated
+ability its ability's effect, a compiled trigger its row's effect, and a
+stub's trigger (whose `stack_ability` is an index into its source's stub
+list) none, so a routine id never reaches another kind's table.
+
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |

@@ -54,6 +54,9 @@ pub mod pflag {
     pub const STATE: u8 = 4;
     /// From a delayed record (CR 603.7).
     pub const DELAYED: u8 = 8;
+    /// A triggered ability compiled from card text: `ability` is its effect
+    /// routine (08 "Compiled triggered abilities").
+    pub const PROGRAM: u8 = 16;
 }
 
 /// "No LKI row" in a pending or delayed record (08-pending.toml).
@@ -300,7 +303,10 @@ fn full(need: u32) -> EmitError {
     })
 }
 
+mod lki;
 mod sweep;
+use crate::event::push_ability::LKI_MASK;
+use lki::lki_ref;
 pub(super) use sweep::Sweep;
 
 // ---------------------------------------------------------------- folds
@@ -382,74 +388,6 @@ impl<B: MarkOps> Regions<'_, B> {
             return Some((i, false));
         }
         lowest_free_but(self.lki_free, rows, skip).map(|i| (i, true))
-    }
-
-    /// Journals LKI row `row`, and for a free row its free word, before
-    /// [`Self::lki_hold`].
-    fn lki_save(&mut self, row: usize, fresh: bool, ev: u16) -> Result<(), EmitError> {
-        let prior = self.lki.get(row).map(lki_to_bytes).ok_or(full(1))?;
-        self.save_row(region::LKI, target::LKI, Lki::SIZE * row, &prior, ev)?;
-        if fresh {
-            self.free_word(region::LKI, target::LKI_FREE, row / 32, ev)?;
-        }
-        Ok(())
-    }
-
-    /// Adds `refs` holders to row `row`: a free row takes image `b`.
-    fn lki_hold(&mut self, row: usize, fresh: bool, b: &[u8; Lki::SIZE], refs: u8) {
-        if !fresh {
-            if let Some(x) = self.lki.get_mut(row) {
-                x.refs = x.refs.saturating_add(refs);
-            }
-            return;
-        }
-        let mut rec = lki_from_bytes(b);
-        rec.refs = refs;
-        self.set_bit(region::LKI, target::LKI_FREE, row, false);
-        if let Some(x) = self.lki.get_mut(row) {
-            *x = rec;
-        }
-    }
-
-    /// Journals what [`Self::lki_release_put`] writes for row `row`.
-    fn lki_release_save(&mut self, row: u16, n: u8, ev: u16) -> Result<(), EmitError> {
-        let k = row as usize;
-        if row == NO_LKI || is_free(self.lki_free, k) {
-            return Ok(());
-        }
-        let Some(prior) = self.lki.get(k).copied() else {
-            return Ok(());
-        };
-        self.save_row(
-            region::LKI,
-            target::LKI,
-            Lki::SIZE * k,
-            &lki_to_bytes(&prior),
-            ev,
-        )?;
-        if prior.refs <= n {
-            self.free_word(region::LKI, target::LKI_FREE, k / 32, ev)?;
-        }
-        Ok(())
-    }
-
-    /// Drops `n` holders of LKI row `row`; the last frees it (D17).
-    fn lki_release_put(&mut self, row: u16, n: u8) {
-        let k = row as usize;
-        if row == NO_LKI || is_free(self.lki_free, k) {
-            return;
-        }
-        let Some(prior) = self.lki.get(k).copied() else {
-            return;
-        };
-        if prior.refs <= n {
-            self.set_bit(region::LKI, target::LKI_FREE, k, true);
-            if let Some(x) = self.lki.get_mut(k) {
-                *x = Lki::ZERO;
-            }
-        } else if let Some(x) = self.lki.get_mut(k) {
-            x.refs -= n;
-        }
     }
 
     /// The trigger record of (`source`, `ability`), if any.
@@ -623,12 +561,29 @@ impl<B: MarkOps> Regions<'_, B> {
             ev.batch,
         )?;
         self.free_word(region::PENDING, target::PENDING_FREE, row / 32, ev.batch)?;
+        // A put that names its new stack object (`a`) hands the row's LKI
+        // references to it (D17, CR 608.2h); `PopStack` releases them.
+        let held = if ev.cause == put::PUT && ev.a != 0 {
+            let si = self.live(ev.a)?;
+            if self.ability_lki(si) != [NO_LKI; 2]
+                || self.slots.get(si).is_none_or(|x| x.stack_source == 0)
+            {
+                return Err(bad);
+            }
+            self.save_slot(si, slot_at::CAST_X, 2, ev.batch)?;
+            self.save_slot(si, slot_at::CAST_FLAGS, 2, ev.batch)?;
+            Some(si)
+        } else {
+            None
+        };
         // Each LKI field holds one reference, the same row twice included.
         let two = p.source_lki != p.subject_lki;
         let n = if two { 1 } else { 2 };
-        self.lki_release_save(p.subject_lki, n, ev.batch)?;
-        if two {
-            self.lki_release_save(p.source_lki, 1, ev.batch)?;
+        if held.is_none() {
+            self.lki_release_save(p.subject_lki, n, ev.batch)?;
+            if two {
+                self.lki_release_save(p.source_lki, 1, ev.batch)?;
+            }
         }
         let drop = p.flags & pflag::STATE != 0 && ev.cause == put::DROP;
         let mark = if drop {
@@ -636,9 +591,14 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             None
         };
-        self.lki_release_put(p.subject_lki, n);
-        if two {
-            self.lki_release_put(p.source_lki, 1);
+        if let Some(x) = held.and_then(|si| self.slots.get_mut(si)) {
+            x.cast_x = lki_ref(p.subject_lki);
+            x.cast_flags = (x.cast_flags & !LKI_MASK) | (lki_ref(p.source_lki) & LKI_MASK);
+        } else {
+            self.lki_release_put(p.subject_lki, n);
+            if two {
+                self.lki_release_put(p.source_lki, 1);
+            }
         }
         self.mark_put(mark, p.source, p.ability, false);
         self.set_bit(region::PENDING, target::PENDING_FREE, row, true);
