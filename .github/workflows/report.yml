@@ -1,24 +1,24 @@
 # Report-only static checks (tools/static/report.sh): coverage per crate, mutants
-# over the PR's changed code, dependency advisories. They print and never fail,
-# and this job is not a required check; the `gate` job (gate.yml) is.
+# over the last merge's changed code, dependency advisories. They print and never
+# fail, and this job is not a required check; the `gate` job (gate.yml) is.
+# It runs on main only, one run at a time (a newer merge cancels an older run), so
+# it never holds the self-hosted runners that pull requests' gates are queued for.
 name: report
 
 on:
   push:
     branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: report-${{ github.ref }}
+  group: report
   cancel-in-progress: true
 
 jobs:
   report:
-    # Never run a fork's code on the self-hosted runners.
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, gaussian]
     timeout-minutes: 60
     continue-on-error: true
@@ -29,5 +29,5 @@ jobs:
           fetch-depth: 0
       - name: report
         env:
-          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD~1' }}
+          BASE: HEAD~1
         run: tools/static/report.sh
