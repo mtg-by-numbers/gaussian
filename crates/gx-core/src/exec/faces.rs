@@ -270,8 +270,10 @@ impl Exec<'_> {
             incarnation: inc,
         };
         // A creation that waits on a replacement choice names its slot in
-        // `aux`, so the restart can leave the token in register `a` (F7).
-        self.aux = o.to_u32();
+        // `aux` as `slot + 1` (0 is none), so the restart can leave the
+        // token in register `a` whatever the slot's incarnation (F7,
+        // REVIEW-338 F2). Slots fit u16, so `slot + 1` fits the u32 word.
+        self.aux = u32::from(o.slot) + 1;
         self.moved::<J, L, G>(g, d, log, a, o, pc)
     }
 

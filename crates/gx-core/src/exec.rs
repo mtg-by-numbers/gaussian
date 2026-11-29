@@ -1235,16 +1235,26 @@ impl<'w> Exec<'w> {
                 }
             }
             // A creation the `Replace` frame finished: the token in its
-            // slot (`aux`, CR 111.1) goes to register `a` (F7); a creation
-            // replaced away leaves the slot free and the register alone.
+            // slot (`aux` is `slot + 1`, 0 none; CR 111.1) goes to register
+            // `a` at the slot's incarnation now (400.7; F7, REVIEW-338 F2);
+            // a creation replaced away leaves the slot free and the
+            // register alone.
             Opcode::CreateToken | Opcode::CreateTokenCopy if self.aux != 0 => {
-                let o = ObjRef::from_u32(self.aux);
-                let made = {
+                let slot = self.aux - 1;
+                let now = {
                     let r = g.regions();
-                    !zone::bit(r.free, usize::from(o.slot))
+                    let i = slot as usize;
+                    r.slots
+                        .get(i)
+                        .filter(|_| !zone::bit(r.free, i))
+                        .map(|s| s.incarnation)
                 };
-                if let (Arg::Reg(_), true) = (a, made) {
-                    self.follow(g, a, self.aux);
+                if let (Arg::Reg(_), Some(incarnation)) = (a, now) {
+                    let o = ObjRef {
+                        slot: slot as u16,
+                        incarnation,
+                    };
+                    self.set(a, o.to_u32());
                 }
             }
             _ => {}
