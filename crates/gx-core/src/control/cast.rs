@@ -314,15 +314,15 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 pub fn targets_of<G: EmitStore>(g: &mut G, o: ObjRef, count: usize) -> [u32; 8] {
     let mut out = [ObjRef::NONE.to_u32(); 8];
     let r = g.regions();
-    let at = r
+    let run = r
         .slots
         .get(o.slot as usize)
-        .map_or(0, |s| s.targets_at as usize);
-    if at == 0 {
+        .and_then(|s| stack_word::run(s.targets_at));
+    let Some((first, n)) = run else {
         return out;
-    }
-    for (i, v) in out.iter_mut().enumerate().take(count.min(8)) {
-        if let Some(t) = r.targets.get(at - 1 + i) {
+    };
+    for (i, v) in out.iter_mut().enumerate().take(count.min(n).min(8)) {
+        if let Some(t) = r.targets.get(first + i) {
             *v = t.to_u32();
         }
     }

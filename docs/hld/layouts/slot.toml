@@ -23,7 +23,7 @@ fields = [
   { name = "cast_x", bytes = 2, type = "u16", kind = "stack" },
   { name = "cast_flags", short = "flags", bytes = 2, type = "u16", kind = "stack" },
   { name = "stack_ability", short = "ability", bytes = 2, type = "u16", kind = "stack" },
-  { name = "targets_at", short = "targets", bytes = 2, type = "u16", kind = "stack" },
+  { name = "targets_at", short = "targets", bytes = 2, type = "u16", kind = "stack", note = "the targets pool run: bits 0 to 10 its first entry + 1 (0 none), bits 11 to 15 its count - 1; freed when the object leaves the stack" },
   { name = "choice_at", short = "choices", bytes = 2, type = "u16", kind = "stack" },
   { name = "pile", bytes = 2, type = "u16", kind = "link", note = "merged-permanent pile record (CR 731)" },
   { name = "cast_as", short = "cast as", bytes = 1, type = "u8 enum", kind = "stack", note = "11's face state: normal, half, fused, inset, prototype, transformed, face-down" },

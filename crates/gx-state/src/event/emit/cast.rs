@@ -71,6 +71,27 @@ pub mod stack_word {
     pub const fn c(pool: u32, index: u8, count: u8) -> u32 {
         index as u32 | (count as u32) << 8 | pool << 20
     }
+    /// Bits of a slot's `targets_at` that hold the run's first entry + 1;
+    /// the bits above hold its count - 1 (slot.toml `targets_at`). The pool
+    /// holds S/2 entries, 640 at eight seats, so 11 bits always fit it.
+    pub const FIRST_BITS: u32 = 11;
+    /// The most targets one run holds (5 bits of count); more is a capacity
+    /// stall.
+    pub const MAX_RUN: usize = 1 << (16 - FIRST_BITS);
+    /// A slot's `targets_at` for a run at `first` of `count` (1 to
+    /// [`MAX_RUN`]) entries.
+    pub const fn at(first: usize, count: usize) -> u16 {
+        ((first + 1) as u32 | ((count as u32 - 1) << FIRST_BITS)) as u16
+    }
+    /// The run `targets_at` names: its first entry and count; none for 0.
+    pub const fn run(at: u16) -> Option<(usize, usize)> {
+        let first = (at as u32 & ((1 << FIRST_BITS) - 1)) as usize;
+        if first == 0 {
+            None
+        } else {
+            Some((first - 1, (at as usize >> FIRST_BITS) + 1))
+        }
+    }
 }
 
 impl<B: MarkOps> Regions<'_, B> {
@@ -196,10 +217,15 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// `StackWord` (05 "Divide at cast"; CR 601.2c, 115.7): writes entry
     /// `index` of stack object `a`'s run of `count` targets to `b`. The
-    /// slot's `targets_at` is 0 for no run, else the run's first entry + 1;
-    /// the first write allocates the run (contiguous, set = free). With
-    /// `RELEASE` the run is freed and `targets_at` cleared. A full pool is a
-    /// capacity stall.
+    /// slot's `targets_at` names the run ([`stack_word::at`]: first entry
+    /// and count, 0 for none); the first write allocates the run
+    /// (contiguous, set = free), and a later write must give the same
+    /// count. With `RELEASE` the run is freed and `targets_at` cleared. A
+    /// full pool, or a run over [`stack_word::MAX_RUN`], is a capacity stall.
+    ///
+    /// Every check and every save comes before the first write, so a stall
+    /// on the undo mark leaves the store as it was (all or nothing,
+    /// REVIEW-main F4).
     pub(super) fn fold_stack_word(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::StackWord;
         let si = self.live(ev.a)?;
@@ -207,36 +233,31 @@ impl<B: MarkOps> Regions<'_, B> {
         let pool = ev.c() >> 20;
         let stack = zone::stack(self.n);
         let at = match self.slots.get(si) {
-            Some(sl) if sl.zone == stack => sl.targets_at as usize,
+            Some(sl) if sl.zone == stack => stack_word::run(sl.targets_at),
             _ => return Err(EmitError::BadOperand(k)),
         };
         if pool != stack_word::TARGETS || count == 0 || index >= count {
             return Err(EmitError::BadOperand(k));
         }
-        // Every save comes before the first write, so a stall on the undo
-        // mark leaves the store as it was (all or nothing, REVIEW-main F4).
+        if count > stack_word::MAX_RUN {
+            return Err(EmitError::Capacity(CapacityExceeded {
+                what: Capacity::Pool,
+                need: count as u32,
+                free: stack_word::MAX_RUN as u32,
+            }));
+        }
         if ev.c() & stack_word::RELEASE != 0 {
-            if at == 0 {
+            if at.is_none() {
                 return Err(EmitError::BadOperand(k));
             }
-            let (first, end) = (at - 1, (at - 1 + count).min(self.targets.len()));
-            for i in first..end {
-                self.save_word(pool::TARGETS, i, ev.batch)?;
-            }
-            self.save_free_words(first, end, ev.batch)?;
-            self.save_slot(si, slot_at::TARGETS_AT, 2, ev.batch)?;
-            for i in first..end {
-                if let Some(t) = self.targets.get_mut(i) {
-                    *t = ObjRef::NONE;
-                }
-                self.put_free(i, true);
-            }
-            self.put_targets_at(si, 0);
+            let plan = self.release_save(si, ev.batch)?;
+            self.release_put(si, plan);
         } else {
-            let (first, fresh) = if at == 0 {
-                (self.find_run(count)?, true)
-            } else {
-                (at - 1, false)
+            let (first, fresh) = match at {
+                None => (self.find_run(count)?, true),
+                // A run is written with the count it was allocated with.
+                Some((f, n)) if n == count => (f, false),
+                Some(_) => return Err(EmitError::BadOperand(k)),
             };
             let e = first + index;
             if e >= self.targets.len() {
@@ -251,7 +272,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 for i in first..first + count {
                     self.put_free(i, false);
                 }
-                self.put_targets_at(si, (first + 1) as u16);
+                self.put_targets_at(si, stack_word::at(first, count));
             }
             if let Some(t) = self.targets.get_mut(e) {
                 *t = ObjRef::from_u32(ev.b);
@@ -264,6 +285,47 @@ impl<B: MarkOps> Regions<'_, B> {
                 ..Touched::default()
             },
         ))
+    }
+
+    /// Frees slot `si`'s targets run, if it has one, and clears its
+    /// `targets_at`: every way a stack object leaves the stack (resolved,
+    /// countered, moved; `ZoneMove` and `PopStack` call it) frees its run,
+    /// so none leaks into a capacity stall (05, CR 608.2n, 701.6a).
+    ///
+    /// The save half: journals the run's entries, their free words and
+    /// `targets_at`, and writes nothing. It returns the plan (the run's
+    /// entries, none for no run) that [`Self::release_put`] writes.
+    pub(super) fn release_save(
+        &mut self,
+        si: usize,
+        ev: u16,
+    ) -> Result<Option<(usize, usize)>, EmitError> {
+        let at = self.slots.get(si).map_or(0, |sl| sl.targets_at);
+        let Some((first, count)) = stack_word::run(at) else {
+            return Ok(None);
+        };
+        let end = (first + count).min(self.targets.len());
+        for i in first..end {
+            self.save_word(pool::TARGETS, i, ev)?;
+        }
+        self.save_free_words(first, end, ev)?;
+        self.save_slot(si, slot_at::TARGETS_AT, 2, ev)?;
+        Ok(Some((first, end)))
+    }
+
+    /// The write half of a release: frees the planned entries and clears
+    /// `targets_at`. It cannot fail.
+    pub(super) fn release_put(&mut self, si: usize, plan: Option<(usize, usize)>) {
+        let Some((first, end)) = plan else {
+            return;
+        };
+        for i in first..end {
+            if let Some(t) = self.targets.get_mut(i) {
+                *t = ObjRef::NONE;
+            }
+            self.put_free(i, true);
+        }
+        self.put_targets_at(si, 0);
     }
 
     fn put_targets_at(&mut self, si: usize, v: u16) {

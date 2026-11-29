@@ -351,3 +351,111 @@ fn cost_reduction_plus_an_additional_cost() {
     );
     assert_eq!(armed.disarm(), 0);
 }
+
+/// Puts a card with id `card` onto the battlefield in a free slot, under `seat`.
+fn put_card(w: &mut World, slot: u32, card: u16, seat: u8) -> ObjRef {
+    let o = w.with(|cx| {
+        let b = cx.batch().unwrap();
+        let to = pack_dest(zone::battlefield(4), Pos::Bottom);
+        let ev = Event::zone_move(b, slot, to, Cause::Create).with_b(u32::from(card));
+        cx.emit_with(&ev, &[]).unwrap()
+    });
+    w.g.slots[o.slot as usize].set_controller(seat);
+    o
+}
+
+/// Answers every decision (entry 0) until the stack is empty again and a
+/// priority decision is posed; returns it and the `Choose` decisions seen.
+fn resolve_all(w: &mut World, p: Decision) -> (Decision, u32) {
+    let (mut d, mut choices) = (p, 0);
+    for _ in 0..64 {
+        let o = w.apply(&d, 0);
+        d = decision(o);
+        if d.kind == DecisionKind::Choose {
+            choices += 1;
+        } else if d.kind == DecisionKind::Priority && w.stack_len() == 0 {
+            return (d, choices);
+        }
+    }
+    panic!("the resolution never ended");
+}
+
+/// Restart after a suspension (audit W4-7, REVIEW-main F3; D4, CR 614.5,
+/// 616.1, 121.2): two "draw two instead" effects and `DRAW 2`. Each draw
+/// meets a choice of which applies first; the other then applies to both
+/// new draws, so each draw is four. The op restarts at its pc past the draw
+/// already done: 8 cards, not 4 (draw lost) or 12 (draw repeated).
+#[test]
+fn resolve_restarts_draw_two_after_each_choice() {
+    use gx_view::repl_index::stub;
+    let mut w = World::new(Book::new("DRAW ctx.controller, #2\nRET", &[]));
+    let armed = gx_alloc::check::arm();
+    let d = w.until_cast();
+    let caster = d.seat;
+    put_card(&mut w, 300, stub::DRAW_TWO, caster);
+    put_card(&mut w, 301, stub::DRAW_TWO, caster);
+    let p = decision(w.apply(&d, 1));
+    assert_eq!((p.kind, w.stack_len()), (DecisionKind::Priority, 1));
+    let hand = w.g.zone_slots(zone::hand(caster as usize)).len();
+    let (_, choices) = resolve_all(&mut w, p);
+    assert_eq!(choices, 2, "one ordering choice per original draw (616.1)");
+    assert_eq!(
+        w.g.zone_slots(zone::hand(caster as usize)).len(),
+        hand + 8,
+        "two draws, each replaced into four"
+    );
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// Targets are freed however a spell leaves the stack (05; CR 608.2n,
+/// 701.6a, 400.7): cast with a target and counter it, then return the card
+/// and cast again, more times than the targets pool has entries (S/2). No
+/// cast stalls, and the pool is empty at the end.
+#[test]
+fn cast_and_counter_past_the_targets_pool_without_a_stall() {
+    let mut w = World::new(Book::new("LOSE_LIFE r0, #1\nRET", &PLAYER));
+    let armed = gx_alloc::check::arm();
+    let mut d = w.until_cast();
+    let caster = d.seat;
+    // Mana for the next cast is in the pool before this one commits, so the
+    // priority decision posed at 601.2i already lists it.
+    w.add_mana(caster);
+    let casts = w.g.targets.len() + 8;
+    for i in 0..casts {
+        assert_eq!(class_of(w.code(&d, 1)), class::CAST, "cast {i} offered");
+        let t = decision(w.apply(&d, 1));
+        assert_eq!(t.kind, DecisionKind::Choose, "cast {i}: targets");
+        let p = decision(w.apply(&t, 2));
+        assert_eq!(
+            (p.kind, w.stack_len()),
+            (DecisionKind::Priority, 1),
+            "cast {i}"
+        );
+        let spell = w.with(|cx| {
+            let r = cx.g.regions();
+            let s = zone::segment(r.order, r.zones, r.index, zone::stack(4))[0];
+            ObjRef {
+                slot: s,
+                incarnation: r.slots[s as usize].incarnation,
+            }
+        });
+        // Countered (to the graveyard), then returned to its owner's hand.
+        let owner = w.g.slots[spell.slot as usize].owner() as usize;
+        let gone = w.with(|cx| {
+            let b = cx.batch().unwrap();
+            let to = pack_dest(zone::graveyard(owner), Pos::Top);
+            let ev = Event::zone_move(b, spell.to_u32(), to, Cause::Counter);
+            cx.emit_with(&ev, &[]).unwrap()
+        });
+        w.with(|cx| {
+            let b = cx.batch().unwrap();
+            let to = pack_dest(zone::hand(owner), Pos::Top);
+            let ev = Event::zone_move(b, gone.to_u32(), to, Cause::Effect);
+            cx.emit_with(&ev, &[]).unwrap();
+        });
+        w.add_mana(caster);
+        d = decision(w.step());
+    }
+    assert_eq!(w.g.targets_free, St::EMPTY.targets_free, "no run leaked");
+    assert_eq!(armed.disarm(), 0);
+}

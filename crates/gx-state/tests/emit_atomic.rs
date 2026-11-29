@@ -302,7 +302,71 @@ fn cast_folds_are_all_or_nothing() {
     em::<NoJournal>(&mut g, &mut d, release, &[]).unwrap();
     assert_eq!(armed.disarm(), 0);
     assert_eq!(g.slots[5].targets_at, 0);
-    assert!((0..g.targets.len()).all(|i| g.targets_free[i / 32] & (1 << (i % 32)) != 0));
+    let all_free =
+        |g: &St| (0..g.targets.len()).all(|i| g.targets_free[i / 32] & (1 << (i % 32)) != 0);
+    assert!(all_free(&g));
+
+    // A spell's run is freed when it leaves the stack by `ZoneMove`
+    // (countered, CR 701.6a): the release is saved with the move.
+    let again = word(1, obj(&g, 4));
+    em::<NoJournal>(&mut g, &mut d, again, &[]).unwrap();
+    assert!(!all_free(&g));
+    let counter = Event::zone_move(
+        1,
+        o,
+        pack_dest(zone::graveyard(2), Pos::Top),
+        Cause::Counter,
+    )
+    .with_b(105 | 2 << 24);
+    let moved_alone = {
+        let (mut h, mut hd) = (Box::new(*g), Box::new(*d));
+        let rel = Event::new(K::StackWord, 1)
+            .with_a(o)
+            .with_c(stack_word::c(stack_word::TARGETS, 0, 3) | stack_word::RELEASE);
+        em::<NoJournal>(&mut h, &mut hd, rel, &[]).unwrap();
+        all_or_nothing(&h, &hd, counter, &[])
+    };
+    assert!(all_or_nothing(&g, &d, counter, &[]) > moved_alone);
+    let armed = gx_alloc::check::arm();
+    em::<NoJournal>(&mut g, &mut d, counter, &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(g.slots[5].zone, zone::graveyard(2));
+    assert_eq!(g.slots[5].targets_at, 0);
+    assert!(all_free(&g));
+
+    // An ability's run is freed when it leaves by `PopStack` (CR 608.2n).
+    let push = Event::new(K::PushAbility, 1)
+        .with_seat(1)
+        .with_a(20)
+        .with_b(obj(&g, 4))
+        .with_c(2);
+    em::<NoJournal>(&mut g, &mut d, push, &[]).unwrap();
+    let a = obj(&g, 20);
+    let aim = Event::new(K::StackWord, 1)
+        .with_a(a)
+        .with_b(obj(&g, 6))
+        .with_c(stack_word::c(stack_word::TARGETS, 1, 2));
+    em::<NoJournal>(&mut g, &mut d, aim, &[]).unwrap();
+    assert_ne!(g.slots[20].targets_at, 0);
+    assert!(!all_free(&g));
+    let pop = Event::new(K::PopStack, 1)
+        .with_a(a)
+        .with_cause(Cause::Resolve as u8);
+    let popped_alone = {
+        let (mut h, mut hd) = (Box::new(*g), Box::new(*d));
+        let rel = Event::new(K::StackWord, 1)
+            .with_a(a)
+            .with_c(stack_word::c(stack_word::TARGETS, 0, 2) | stack_word::RELEASE);
+        em::<NoJournal>(&mut h, &mut hd, rel, &[]).unwrap();
+        all_or_nothing(&h, &hd, pop, &[])
+    };
+    assert!(all_or_nothing(&g, &d, pop, &[]) > popped_alone);
+    let armed = gx_alloc::check::arm();
+    em::<NoJournal>(&mut g, &mut d, pop, &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(g.slots[20].zone, zone::NONE);
+    assert_eq!(g.slots[20].targets_at, 0);
+    assert!(all_free(&g));
 }
 
 /// CR 903.10a: only combat damage from a commander is commander damage

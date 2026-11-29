@@ -324,7 +324,7 @@ A **set-valued receipt** ("the cards exiled this way", "the chosen creatures",
 S/8 bytes (80 at four seats, 160 at eight). A routine declares k set registers,
 0 to 6, at compile time; the `Resolve` frame then carries a **set tail** of
 8 + 80k bytes after its 8 registers ([04](04-control-stack.md#data)), and a
-routine with none keeps the 48-byte frame. Every fold that bumps a slot's
+routine with none keeps the 56-byte frame. Every fold that bumps a slot's
 incarnation clears that slot's bit in every set register (CR 400.7), except the
 **collect register** of the op now running, where it sets the bit (400.7j).
 
@@ -803,7 +803,7 @@ order an implementing agent meets them; w4-cast needs the rows marked **cast**.
 
 | Crate | File | Change | Needed by |
 |---|---|---|---|
-| `gx-core` | `src/control/mod.rs` | `frame_size(Resolve, s, k)`: 48 when k = 0, else 56 + k x s/8 (k is already a parameter, used by `Replace`) | **cast** |
+| `gx-core` | `src/control/mod.rs` | `frame_size(Resolve, s, k)`: 56 when k = 0, else 64 + k x s/8 (k is already a parameter, used by `Replace`) | **cast** |
 | `gx-core` | `src/control/priority.rs` | the `Resolve` push sizes the body from the routine's k and zeroes the tail | **cast** |
 | `gx-core` | `src/control/cast.rs`, `src/control/resolve.rs` (stubs today) | a `Cast` frame whose `below` is a `Resolve` frame: no 601.3 timing test, `CastCommitted` pops back to `Resolve` with no `PriorityTo` (608.2g); stage 3 divides (601.2d) | **cast** |
 | `gx-core` | `src/control/choose.rs` | `deliver` to `reg` 8 + i sets a bit; kinds vote and targets; never offer a picked object | **cast** (targets), sets |

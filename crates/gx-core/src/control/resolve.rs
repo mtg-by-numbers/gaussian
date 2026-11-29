@@ -16,10 +16,12 @@
 //!    effect (608.2b) and the frame pops.
 //! 2. The routine runs through `exec` from the frame's pc with the frame's
 //!    registers (608.2c). A dead register makes the op that reads it skip.
-//! 3. A suspension at a replacement choice (07) writes the registers and
-//!    `pc + 1` back into the frame: the `Replace` frame finishes that op's
-//!    batch, so the op is not run again (REVIEW-main F3, audit W4-7 for
-//!    single-batch ops; see the w4-cast handoff for multi-batch ops).
+//! 3. A suspension at a replacement choice (07) writes the registers, the
+//!    op's pc, its batch count `iter` and its saved word `aux` into the
+//!    frame. The `Replace` frame finishes the suspended batch; the op then
+//!    restarts at its pc past every batch it emitted (REVIEW-main F3, audit
+//!    W4-7), so `DRAW n` draws the rest and `DEAL_DAMAGE` writes its
+//!    `DamageDealt` from the finished result.
 //! 4. At the end: the targets run is released, the spell goes to its
 //!    owner's graveyard (608.2n) or an ability leaves by `PopStack`, the
 //!    frame pops and the active player receives priority (CR 117.3b,
@@ -43,6 +45,8 @@ const OBJ: usize = offset_of!(FrameResolve, obj);
 const CTL: usize = offset_of!(FrameResolve, ctl);
 const FLAGS: usize = offset_of!(FrameResolve, flags);
 const REGS: usize = offset_of!(FrameResolve, regs);
+const ITER: usize = offset_of!(FrameResolve, iter);
+const AUX: usize = offset_of!(FrameResolve, aux);
 
 /// The value of a dead register: an illegal target (CR 608.2b). It is an
 /// ObjRef that never resolves, so exec's ops skip it.
@@ -115,14 +119,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return finish(cx, o, n);
         }
     }
-    let mut regs = Regs::ZERO;
-    for (i, r) in regs.r.iter_mut().enumerate() {
-        *r = cx.read(at + reg_at(i), 4) as u32;
-        if *r == DEAD {
-            regs.dead |= 1 << i;
-        }
-    }
+    let regs = load_regs(cx, at);
     let ctl = cx.read(at + CTL, 1) as u8;
+    let (iter, aux) = (cx.read(at + ITER, 2) as u16, cx.read(at + AUX, 4) as u32);
     let active =
         cx.g.regions()
             .seat_fields
@@ -151,22 +150,62 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     );
     ex.regs = regs;
     ex.pc = f.pc;
+    ex.iter = iter;
+    ex.aux = aux;
     let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, BUDGET);
-    let (regs, last) = (ex.regs, ex.pc.saturating_sub(1));
+    let (regs, last, iter, aux) = (ex.regs, ex.pc.saturating_sub(1), ex.iter, ex.aux);
     match r {
         Ok(_) => finish(cx, o, spell.targets.len().min(8)),
         Err(ExecError::Suspended { pc, .. }) => {
-            for (i, v) in regs.r.iter().enumerate() {
-                let v = if regs.dead & (1 << i) != 0 { DEAD } else { *v };
-                if cx.read(at + reg_at(i), 4) as u32 != v {
-                    cx.set(at + reg_at(i), 4, u64::from(v))?;
-                }
-            }
-            cx.set_pc(f.at, pc.saturating_add(1))?;
-            Ok(Flow::Continue)
+            suspend(cx, f, &regs, pc, [u64::from(iter), u64::from(aux)])
         }
         Err(_) => Err(StepError::Exec(last)),
     }
+}
+
+/// The frame's registers, a dead one ([`DEAD`]) marked dead.
+fn load_regs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> Regs {
+    let mut regs = Regs::ZERO;
+    for (i, r) in regs.r.iter_mut().enumerate() {
+        *r = cx.read(at + reg_at(i), 4) as u32;
+        if *r == DEAD {
+            regs.dead |= 1 << i;
+        }
+    }
+    regs
+}
+
+/// A suspension (07): writes the registers, `iter` and `aux` into the frame
+/// and sets its pc to the suspended op. The op restarts at that pc past the
+/// `iter` batches it emitted, the suspended one included (D4, W4-7): a
+/// multi-batch op such as `DRAW n` or `DEAL_DAMAGE` loses nothing and
+/// repeats nothing.
+fn suspend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    regs: &Regs,
+    pc: u16,
+    [iter, aux]: [u64; 2],
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    for (i, v) in regs.r.iter().enumerate() {
+        let v = if regs.dead & (1 << i) != 0 { DEAD } else { *v };
+        if cx.read(at + reg_at(i), 4) as u32 != v {
+            cx.set(at + reg_at(i), 4, u64::from(v))?;
+        }
+    }
+    for (off, w, v) in [(ITER, 2, iter), (AUX, 4, aux)] {
+        if cx.read(at + off, w) != v {
+            cx.set(at + off, w, v)?;
+        }
+    }
+    if pc != f.pc {
+        cx.set_pc(f.at, pc)?;
+    }
+    Ok(Flow::Continue)
 }
 
 /// 608.2n: releases the targets run, moves a spell to its owner's
