@@ -604,7 +604,7 @@ fn answer_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     entry: u16,
 ) -> Result<act::Acted, act::ActError> {
     check_entry(cx, f, entry)?;
-    check_numbering(cx, f)?;
+    check_numbering(cx)?;
     let mut rows = Rows::EMPTY;
     let (batch, cursor) = load(cx, f, &mut rows).map_err(act::ActError::Frame)?;
     let next = repl::phase1(
@@ -658,10 +658,14 @@ fn carry_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The frame's sets and its legal list's codes are entry numbers: 07's
-/// pinned numbering must hold before any is read back (D17, W4-14).
+/// pinned numbering must hold before any is read back (D17, W4-14). The
+/// pull is what makes it hold: every refresh form writes the slot entries
+/// in slot order, then the shield rows in row order (gx-view
+/// `repl_index::build`; byte-equal to a rebuild from zero, tests
+/// `w9_repl_build`, `incremental_oracle`), so no rescan follows it (#379).
+/// [`repl::numbering_ok`] stays the tests' oracle of that order.
 fn check_numbering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
 ) -> Result<(), act::ActError> {
     repl_index::refresh_only(
         &*cx.g,
@@ -669,10 +673,6 @@ fn check_numbering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         &cx.env.derive.prog,
         &mut cx.env.derive.work,
     )
-    .map_err(|e| act::ActError::Replace(ReplError::Derive(e)))?;
-    if repl::numbering_ok(&*cx.g, &*cx.d) {
-        Ok(())
-    } else {
-        Err(act::ActError::Frame(StepError::BadFrame(f.at)))
-    }
+    .map(|_| ())
+    .map_err(|e| act::ActError::Replace(ReplError::Derive(e)))
 }

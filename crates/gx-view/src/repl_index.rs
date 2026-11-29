@@ -170,16 +170,20 @@ pub mod qual {
     pub const ANY: u8 = 0;
     /// "Would be destroyed" (CR 701.8): cause `Destroy`, any zones.
     pub const DESTROYED: u8 = 1;
+    /// Cause `Create` only: a token creation (CR 111.1).
+    pub const CREATED: u8 = 2;
+    /// Every cause but `Create`.
+    pub const NOT_CREATED: u8 = 3;
 
-    const ROWS: [Row; 1] = [Row {
-        causes: 1 << Cause::Destroy as u32,
-        from: ALL,
-        to: ALL,
-    }];
+    const CREATE: u32 = 1 << Cause::Create as u32;
+    /// Each row's causes; every row takes any from-zone and to-zone.
+    const CAUSES: [u32; 3] = [1 << Cause::Destroy as u32, CREATE, ALL & !CREATE];
 
     /// Row `q`, or `None` for [`ANY`] and an id with no row.
     pub fn row(q: u8) -> Option<Row> {
-        ROWS.get(usize::from(q.checked_sub(1)?)).copied()
+        let causes = *CAUSES.get(usize::from(q.checked_sub(1)?))?;
+        let (from, to) = (ALL, ALL);
+        Some(Row { causes, from, to })
     }
 
     fn bit(v: u8) -> u32 {
@@ -270,10 +274,17 @@ pub mod stub {
     /// cleanup batch that holds it waits on a choice, CR 616.1, 514.2).
     pub const MAY_KEEP_DAMAGE: u16 = 0xFF0E;
     /// "If a permanent would enter the battlefield, you may have it enter the
-    /// battlefield instead" (optional; it rewrites nothing, so only its
-    /// choice shows: a batch holding an entering object waits on it,
-    /// CR 614.1a, 616.1).
+    /// battlefield instead" (optional; a batch holding an entering object
+    /// waits on it, CR 614.1a, 616.1). It redirects the move to the
+    /// battlefield's top: applied or declined, the object enters (a token
+    /// creation keeps its move as staged).
     pub const MAY_ENTER: u16 = 0xFF0F;
+    /// "If a permanent would enter the battlefield, you may exile it
+    /// instead" (optional, CR 614.1a, 616.1): an entering card or spell goes
+    /// to exile (an Aura's `Attach` is then dropped, CR 303.4f); a token
+    /// creation is dropped, so no token is made (it would cease to exist in
+    /// exile, CR 704.5d). Test card set and scenarios.
+    pub const MAY_EXILE_ENTERING: u16 = 0xFF12;
     /// "Players can't lose the game" (a `SeatLeaves` drop, CR 104.3, 704.3;
     /// test card set only).
     pub const NOBODY_LOSES: u16 = 0xFF10;
@@ -362,6 +373,19 @@ pub mod stub {
         )
     }];
 
+    const MAY_EXILE_ENTERING_DEFS: [ReplDef; 2] = [
+        ReplDef {
+            qualifier: qual::NOT_CREATED,
+            routine: routine::code(routine::REDIRECT, 5),
+            ..MAY_ENTER_DEFS[0]
+        },
+        ReplDef {
+            qualifier: qual::CREATED,
+            routine: routine::code(routine::DROP, 0),
+            ..MAY_ENTER_DEFS[0]
+        },
+    ];
+
     const NOBODY_LOSES_DEFS: [ReplDef; 1] = [ReplDef {
         class: class::CANT,
         ..def(K::SeatLeaves, routine::code(routine::DROP, 0), filter::ANY)
@@ -430,6 +454,7 @@ pub mod stub {
             "Stub Skip Step Gain" => SKIP_STEP_GAIN,
             "Stub May Keep Damage" => MAY_KEEP_DAMAGE,
             "Stub May Enter" => MAY_ENTER,
+            "Stub May Exile Entering" => MAY_EXILE_ENTERING,
             // Triggered-ability stubs (08) share the scenario name table.
             _ => return crate::trig_index::stub::by_name(name),
         })
@@ -456,6 +481,7 @@ pub mod stub {
             MAY_ENTER => &MAY_ENTER_DEFS,
             NOBODY_LOSES => &NOBODY_LOSES_DEFS,
             NOT_DESTROYED => &NOT_DESTROYED_DEFS,
+            MAY_EXILE_ENTERING => &MAY_EXILE_ENTERING_DEFS,
             _ => &[],
         }
     }

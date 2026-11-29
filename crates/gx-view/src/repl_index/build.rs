@@ -1,85 +1,256 @@
 //! `repl_index`'s refresh (07 "Incremental behaviour"): the quiet test,
-//! then a rebuild over the slots and the shield rows when it fails.
+//! then a rebuild when it fails, in the cheapest of three forms (#393):
+//!
+//! - **Full** (a view never built, a rebuild owed, or the game's commander
+//!   test changed): the region is zeroed and every slot below the mark and
+//!   every shield row is visited.
+//! - **Shields** (no slot the dirty summary or the owed set names is, or
+//!   was, a source): the slot entries stay and the shield tail is written
+//!   again from the kept slot-entry count.
+//! - **Slots** (otherwise): the kept source-slot set is updated for the
+//!   dirty and owed slots only, and the entries are written again from its
+//!   set bits: O(sources + S/64), never O(S).
+//!
+//! All three write the same bytes (07 "Entry numbering", D17): the slot
+//! entries in slot order, then the shield rows in row order. The kept
+//! words sit in the top five of the 128 bucket sets, which no bucket key
+//! uses (03 "Bucket keys": [`bucket::COUNT`] in use).
 
 use super::{
-    Build, Layout, NIL, SLOT_INPUTS, commander, commander_here, entry_of, put_u16, shield_def,
-    stub, u16_at,
+    Build, Layout, NIL, SLOT_INPUTS, commander, commander_here, entry_from, entry_of, put_u16,
+    shield_def, stub, u16_at,
 };
 use crate::derive::{self, DeriveError, Facts, Refresh};
 use gx_state::event::facet::{self, FacetSet};
+use gx_state::event::{EventKind, bucket};
 use gx_state::store::ObjRef;
-use gx_state::zone::{self, status};
+use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d07_replacement::ReplEntry;
+use gx_state::zone::{self, ZoneClass, status};
 
 /// This view's owed set (gx-state `OWED_READS`).
 const OWED: usize = 1;
 
-/// derive's refresh: a full rebuild over the slots and the shield rows.
-/// Returns the slots re-tested; a region of the wrong length is
-/// [`DeriveError::Mismatch`] (F4).
+/// Bucket sets the kept words take, from the top id down: the source-slot
+/// set (S bits: four E-bit sets, E = S/4), then one for the counts.
+const KEPT: usize = 5;
+const _: () = assert!(bucket::COUNT + KEPT <= bucket::MAX);
+
+/// Where the source-slot set starts (bit `si`: slot `si` has entries).
+const fn sources_at(lay: &Layout) -> usize {
+    lay.bucket(bucket::MAX - KEPT)
+}
+
+/// Where the kept counts start: the slot-entry count (u16), then the
+/// commander byte (1 + whether the build tested commanders).
+const fn counts_at(lay: &Layout) -> usize {
+    lay.bucket(bucket::MAX - 1)
+}
+
+/// derive's refresh. Returns the slots a rebuild re-tests (S, whatever
+/// its form: the count owed-set readers tell a rebuild by) or 0 for a
+/// quiet refresh; a region of the wrong length is [`DeriveError::Mismatch`] (F4).
 pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let s = r.facts.slots.len();
     let lay = Layout::of(r.parts.repl_index.len(), s).ok_or(DeriveError::Mismatch)?;
-    if quiet(r, lay) {
-        r.parts.dr.take_slots(r.take_slot);
-        for seat in 0..r.facts.n {
-            r.parts.dr.take_seat(seat, r.take_seat);
-        }
-        r.parts.dr.clear_owed(OWED);
-        return Ok(0);
-    }
     let seen = derive::seen_sum(&r.parts.dr, SEEN_FACETS);
-    let n = rebuild(r, lay)?;
-    derive::set_view_generation(&mut r.parts.dr, derive::REPL_SEEN, seen);
+    let shields_moved = r.full || r.parts.dr.view_generation(derive::REPL_SEEN) != seen;
+    let moved = !r.full && slots_moved(r, &lay);
+    let n = if shields_moved || moved {
+        rebuild(r, lay, moved)?;
+        derive::set_view_generation(&mut r.parts.dr, derive::REPL_SEEN, seen);
+        s as u32
+    } else {
+        0
+    };
+    r.parts.dr.take_slots(r.take_slot);
+    for seat in 0..r.facts.n {
+        r.parts.dr.take_seat(seat, r.take_seat);
+    }
     r.parts.dr.clear_owed(OWED);
     Ok(n)
 }
 
-fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError> {
+/// Picks the rebuild's form (module doc) and runs it; `moved` is
+/// [`slots_moved`].
+fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout, moved: bool) -> Result<(), DeriveError> {
+    // 903.9b is tested per slot only in a game that can hold a commander
+    // (the format names one, or a seat has designated one; W5-8).
+    let commanders = commander::game_has(r.facts);
+    let counts = counts_at(&lay);
+    let buf = &*r.parts.repl_index;
+    let kept = buf.get(counts + 2).copied();
+    if r.full || kept != Some(1 + u8::from(commanders)) {
+        return full(r, lay, commanders);
+    }
+    let old = live_count(buf, &lay);
+    let k = usize::from(u16_at(buf, counts)).min(old);
+    if moved {
+        slots(r, lay, commanders, old)
+    } else {
+        shields(r, lay, commanders, k, old)
+    }
+}
+
+/// The full form: zero the region, visit every slot below the mark.
+fn full(r: &mut Refresh<'_, '_, '_>, lay: Layout, commanders: bool) -> Result<(), DeriveError> {
     let facts = r.facts;
     let s = facts.slots.len();
-    r.parts.repl_index.fill(0);
+    let buf = &mut *r.parts.repl_index;
+    buf.fill(0);
     // Every per-object head and entry link starts at NIL (0xFFFF: both bytes
     // 0xFF), filled a range at a time.
     const _: () = assert!(NIL == 0xFFFF);
     for (at, n) in [(lay.by_object(), s), (lay.next(), lay.e)] {
-        if let Some(x) = r.parts.repl_index.get_mut(at..at + 2 * n) {
+        if let Some(x) = buf.get_mut(at..at + 2 * n) {
             x.fill(0xFF);
         }
     }
-    let bf = zone::battlefield(facts.n);
+    let ch = &*r.parts.chars;
     let mut b = Build {
-        buf: r.parts.repl_index,
+        buf,
         lay,
         n: 0,
         kinds: 0,
         zq: 0,
     };
-    let hidden = status::PHASED_OUT | status::FACE_DOWN;
-    let ch = &*r.parts.chars;
-    // 903.9b is tested per slot only in a game that can hold a commander
-    // (the format names one, or a seat has designated one): one test per
-    // rebuild otherwise (W5-8).
-    let commanders = commander::game_has(facts);
     for (si, slot) in facts.slots.iter().take(facts.slot_high).enumerate() {
-        // An object that lost all its abilities in layer 6 offers no
-        // replacement (CR 613.1f, 614.4; REVIEW-main F8).
-        let lost = || crate::chars::flags_at(ch, si) & crate::chars::ch_flag::LOST_ALL != 0;
-        if slot.zone == bf && slot.status & hidden == 0 && !lost() {
-            let src = ObjRef {
-                slot: si as u16,
-                incarnation: slot.incarnation,
-            }
-            .to_u32();
-            for def in stub::defs(slot.card) {
-                b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
-            }
-        }
-        // 903.9b: a commander's rules entry (one byte test per slot, in a
-        // game with commanders).
-        if commanders && commander_here(slot, facts.n) {
-            commander::add(&mut b, slot, si)?;
+        add_slot(&mut b, facts, ch, commanders, si, slot)?;
+    }
+    finish(b, facts, commanders)
+}
+
+/// The slots form: the source-slot set takes the dirty and owed slots,
+/// then every entry is written again from its set bits.
+fn slots(
+    r: &mut Refresh<'_, '_, '_>,
+    lay: Layout,
+    commanders: bool,
+    old: usize,
+) -> Result<(), DeriveError> {
+    let facts = r.facts;
+    let parts = &mut *r.parts;
+    let (dr, buf, ch) = (&parts.dr, &mut *parts.repl_index, &*parts.chars);
+    let src = sources_at(&lay);
+    let bytes = facts.slots.len() / 8;
+    // The old sources' heads go back to NIL: each is written again below.
+    let mut was = Ones::new(buf, src, bytes);
+    while let Some(si) = was.next_in(buf) {
+        put_u16(buf, lay.by_object() + 2 * si, NIL);
+    }
+    derive::any_owed(dr, SLOT_INPUTS, OWED, |si| {
+        let on = facts
+            .slots
+            .get(si)
+            .is_some_and(|sl| has_entries(facts, ch, commanders, si, sl));
+        put_bit(buf, src, si, on);
+        false
+    });
+    clear(buf, &lay, 0, old);
+    let mut b = Build {
+        buf,
+        lay,
+        n: 0,
+        kinds: 0,
+        zq: 0,
+    };
+    let mut at = Ones::new(b.buf, src, bytes);
+    while let Some(si) = at.next_in(b.buf) {
+        if let Some(slot) = facts.slots.get(si) {
+            add_slot(&mut b, facts, ch, commanders, si, slot)?;
         }
     }
+    finish(b, facts, commanders)
+}
+
+/// The shields form: entries from `k` (the slot-entry count) are written
+/// again; the slot entries, their kinds and their zone-move classes stay.
+fn shields(
+    r: &mut Refresh<'_, '_, '_>,
+    lay: Layout,
+    commanders: bool,
+    k: usize,
+    old: usize,
+) -> Result<(), DeriveError> {
+    let buf = &mut *r.parts.repl_index;
+    clear(buf, &lay, k, old);
+    let mut kinds = 0u128;
+    for i in 0..k {
+        if let Some(kind) = kind_at(buf, i) {
+            kinds |= kind.mask();
+        }
+    }
+    // A shield entry adds no zone-move class: the kept OR is the slots'.
+    let zq = u16_at(buf, lay.zq());
+    let b = Build {
+        buf,
+        lay,
+        n: k,
+        kinds,
+        zq,
+    };
+    finish(b, r.facts, commanders)
+}
+
+/// Whether a slot with a dirty input or owed to the view (another view
+/// took its bit, or `chars` flipped its abilities) was a source at the last
+/// build (its per-object head is set) or is one now. With no such slot and
+/// no shield row moved since ([`derive::REPL_SEEN`]) the refresh is quiet:
+/// a rebuild would write the bytes the index holds (07 "Data").
+fn slots_moved(r: &Refresh<'_, '_, '_>, lay: &Layout) -> bool {
+    let (buf, ch, f) = (&*r.parts.repl_index, &*r.parts.chars, r.facts);
+    derive::any_owed(&r.parts.dr, SLOT_INPUTS, OWED, |si| {
+        u16_at(buf, lay.by_object() + 2 * si) != NIL || lists(f, ch, si)
+    })
+}
+
+/// Whether slot `si` offers its own entries: on the battlefield, not phased
+/// out or face down, not stripped of its abilities in layer 6 (CR 613.1f,
+/// 614.4; REVIEW-main F8).
+fn visible(facts: &Facts<'_>, ch: &[u8], si: usize, slot: &Slot) -> bool {
+    slot.zone == zone::battlefield(facts.n)
+        && slot.status & (status::PHASED_OUT | status::FACE_DOWN) == 0
+        && crate::chars::flags_at(ch, si) & crate::chars::ch_flag::LOST_ALL == 0
+}
+
+/// Whether a rebuild writes an entry for slot `si`.
+fn has_entries(facts: &Facts<'_>, ch: &[u8], commanders: bool, si: usize, slot: &Slot) -> bool {
+    (commanders && commander_here(slot, facts.n))
+        || !stub::defs(slot.card).is_empty() && visible(facts, ch, si, slot)
+}
+
+/// Adds slot `si`'s entries, then its 903.9b rules entry (one byte test per
+/// slot in a game with commanders), and keeps its source bit.
+fn add_slot(
+    b: &mut Build<'_>,
+    facts: &Facts<'_>,
+    ch: &[u8],
+    commanders: bool,
+    si: usize,
+    slot: &Slot,
+) -> Result<(), DeriveError> {
+    let first = b.n;
+    if visible(facts, ch, si, slot) {
+        let src = ObjRef {
+            slot: si as u16,
+            incarnation: slot.incarnation,
+        }
+        .to_u32();
+        for def in stub::defs(slot.card) {
+            b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
+        }
+    }
+    if commanders && commander_here(slot, facts.n) {
+        commander::add(b, slot, si)?;
+    }
+    put_bit(b.buf, sources_at(&b.lay), si, b.n > first);
+    Ok(())
+}
+
+/// Adds the live shield rows in row order (CR 615.7), then writes the kind
+/// mask, the zone-move classes and the kept counts.
+fn finish(mut b: Build<'_>, facts: &Facts<'_>, commanders: bool) -> Result<(), DeriveError> {
+    let k = b.n;
     for (row, sh) in facts.shields.iter().enumerate() {
         let free = facts
             .shields_free
@@ -89,16 +260,115 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError>
             b.add(&entry_of(&shield_def(), sh.recipient, row as u16), 0, None)?;
         }
     }
-    let (kinds, zq) = (b.kinds, b.zq);
-    if let Some(x) = r.parts.repl_index.get_mut(lay.kinds()..lay.kinds() + 16) {
+    let (lay, kinds, zq) = (b.lay, b.kinds, b.zq);
+    let buf = b.buf;
+    if let Some(x) = buf.get_mut(lay.kinds()..lay.kinds() + 16) {
         x.copy_from_slice(&kinds.to_le_bytes());
     }
-    put_u16(r.parts.repl_index, lay.zq(), zq);
-    r.parts.dr.take_slots(r.take_slot);
-    for seat in 0..facts.n {
-        r.parts.dr.take_seat(seat, r.take_seat);
+    put_u16(buf, lay.zq(), zq);
+    let counts = counts_at(&lay);
+    put_u16(buf, counts, k as u16);
+    if let Some(x) = buf.get_mut(counts + 2) {
+        *x = 1 + u8::from(commanders);
     }
-    Ok(s as u32)
+    Ok(())
+}
+
+/// The kind of entry `i`.
+fn kind_at(buf: &[u8], i: usize) -> Option<EventKind> {
+    let e = buf
+        .get(ReplEntry::SIZE * i..ReplEntry::SIZE * (i + 1))
+        .map(entry_from)?;
+    EventKind::from_u8(e.kind)
+}
+
+/// Entries in the live set (`0..n`: the set is a prefix).
+fn live_count(buf: &[u8], lay: &Layout) -> usize {
+    buf.get(lay.live()..lay.live() + lay.set_bytes())
+        .map_or(0, |x| x.iter().map(|b| b.count_ones() as usize).sum())
+}
+
+/// Removes entries `from..to`: their bucket bits (by their kind; a
+/// zone-move entry's from every class), live bits, links and bytes.
+fn clear(buf: &mut [u8], lay: &Layout, from: usize, to: usize) {
+    for i in from..to {
+        match kind_at(buf, i) {
+            Some(kind @ EventKind::ZoneMove) => {
+                for c in 0..ZoneClass::COUNT as u8 {
+                    let cl = ZoneClass::from_u8(c).unwrap_or(ZoneClass::Other);
+                    put_bit(buf, lay.bucket(bucket::id(kind, cl) as usize), i, false);
+                }
+            }
+            Some(kind) => {
+                let b = bucket::id(kind, ZoneClass::Enter);
+                if b != bucket::NONE {
+                    put_bit(buf, lay.bucket(b as usize), i, false);
+                }
+            }
+            None => {}
+        }
+        put_bit(buf, lay.live(), i, false);
+        put_u16(buf, lay.next() + 2 * i, NIL);
+        if let Some(x) = buf.get_mut(ReplEntry::SIZE * i..ReplEntry::SIZE * (i + 1)) {
+            x.fill(0);
+        }
+    }
+}
+
+/// Sets or clears bit `i` of the set at byte `at`.
+fn put_bit(buf: &mut [u8], at: usize, i: usize, on: bool) {
+    if let Some(x) = buf.get_mut(at + i / 8) {
+        if on {
+            *x |= 1 << (i % 8);
+        } else {
+            *x &= !(1 << (i % 8));
+        }
+    }
+}
+
+/// The set bits of a byte set, ascending, a 64-bit word at a time; the
+/// words are read from the buffer handed to each step, so a caller may
+/// write the buffer between steps (bits already passed are not read again).
+struct Ones {
+    at: usize,
+    bytes: usize,
+    word: usize,
+    m: u64,
+}
+
+impl Ones {
+    fn new(buf: &[u8], at: usize, bytes: usize) -> Self {
+        let mut o = Self {
+            at,
+            bytes,
+            word: 0,
+            m: 0,
+        };
+        o.m = o.load(buf);
+        o
+    }
+    fn load(&self, buf: &[u8]) -> u64 {
+        let lo = 8 * self.word;
+        let mut w = [0u8; 8];
+        for (j, x) in w.iter_mut().enumerate() {
+            if lo + j < self.bytes {
+                *x = buf.get(self.at + lo + j).copied().unwrap_or(0);
+            }
+        }
+        u64::from_le_bytes(w)
+    }
+    fn next_in(&mut self, buf: &[u8]) -> Option<usize> {
+        while self.m == 0 {
+            self.word += 1;
+            if 8 * self.word >= self.bytes {
+                return None;
+            }
+            self.m = self.load(buf);
+        }
+        let b = self.m.trailing_zeros() as usize;
+        self.m &= self.m - 1;
+        Some(64 * self.word + b)
+    }
 }
 
 /// The store-wide input [`derive::REPL_SEEN`] sums: the shield rows. The
@@ -118,22 +388,6 @@ fn lists(facts: &Facts<'_>, chars: &[u8], si: usize) -> bool {
                 && slot.status & hidden == 0
                 && crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
                 && !stub::defs(slot.card).is_empty()
-    })
-}
-
-/// Whether a rebuild would write the bytes the index holds (07 "Data",
-/// quiet refresh): built before, no shield row moved since
-/// ([`derive::REPL_SEEN`]), and no slot with a dirty input or owed to the
-/// view (another view took its bit, or `chars` flipped its abilities) was a
-/// source at the last build (its per-object head is set) or is one now.
-fn quiet(r: &Refresh<'_, '_, '_>, lay: Layout) -> bool {
-    let dr = &r.parts.dr;
-    if r.full || dr.view_generation(derive::REPL_SEEN) != derive::seen_sum(dr, SEEN_FACETS) {
-        return false;
-    }
-    let (buf, ch, f) = (&*r.parts.repl_index, &*r.parts.chars, r.facts);
-    !derive::any_owed(dr, SLOT_INPUTS, OWED, |si| {
-        u16_at(buf, lay.by_object() + 2 * si) != NIL || lists(f, ch, si)
     })
 }
 
