@@ -29,7 +29,7 @@ None. This page homes no rule id; the ledger it reads is designed in
 flowchart LR
   L[("ledger.tsv<br/>gx-ledger")] --> T["analytics tool"]
   S[("scenarios and<br/>mutation catalogue")] --> T
-  C[("census pin<br/>census.counts")] --> T
+  C[("census floors<br/>census.counts")] --> T
   B[("bench baseline")] --> T
   R[("review reports")] --> T
   G[("main's merges<br/>git log")] --> T
@@ -94,9 +94,9 @@ not go red because main moved.
 | Four-seat debt | the ledger's `four_seat` column | count `needed` | `ledger.four_seat_needed` | Which multiplayer ids still lack a four-seat pass? |
 | Scenarios | `scenarios/**/*.scn` | count files | `scenarios` | Is the proof growing? |
 | Mutants | the mutation catalogue's length | read `Mutation::ALL`'s size | `mutants` | Does each rule have a wrong engine to fail? |
-| Pool cards | `census.counts` | read the pin | `census.cards` | What is the denominator of reach? |
-| Cards that lower, compile | `census.counts` | read the pin | `census.lowered`, `census.compiled` | How far does the front end and the compiler reach? |
-| Top refusing kinds | `census.counts` | top 10 of the pin | `census.top` | What blocks the most cards? |
+| Pool cards | `census.counts` | read the floor | `census.cards` | What is the denominator of reach? |
+| Cards that lower, compile | `census.counts` | read the floors | `census.lowered`, `census.compiled` | How far does the front end and the compiler reach? |
+| Top refusing kinds | the census test's `top` lines | top 10 of the run | `census.top` | What blocks the most cards? |
 | Cards one gap unlocks | the census test's `sole` lines | top 10 by cards | `census.run.sole` (newest row) | Which engine gap pays most? |
 | Compile refusals | the census test's `compile` lines | top 10 | `census.run.compile` (newest row) | Which lowered cards wait on the compiler or engine? |
 | Bench rows | `bench-baseline.json` | instructions per unit by bench and seats | `bench.rows`, `bench.baseline` | Did a merge cost instructions? |

@@ -3,7 +3,7 @@
 
 The design is docs/hld/19-analytics.md. A row holds counts and kind names only, never card
 names or text. Sources, all in the repo: the CR ledger (gx-ledger's .spike/ledger.tsv), the
-scenario files and the mutation catalogue, the card census pin
+scenario files and the mutation catalogue, the card census floors
 (crates/gx-compile/tests/census.counts), the bench baseline (docs/hld/spec/bench-baseline.json)
 and the review reports (docs/reports/*.md).
 
@@ -148,7 +148,8 @@ def ledger_from_roadmap(text):
 
 
 def census(text, run=None):
-    """The pinned census: card, lowered and compiled counts, the top refusing kinds."""
+    """The census floors: card, lowered and compiled counts. The top refusing kinds are not
+    pinned (the file holds floors only); they come from the census run's printed lines."""
     if not text:
         return None
     out = {"top": []}
@@ -160,16 +161,18 @@ def census(text, run=None):
             out["top"].append([w[1], int(w[2])])
     if run:
         out["run"] = run
+        if not out["top"]:
+            out["top"] = run.get("top", [])[:TOP]
     return out
 
 
 def census_run(stdout):
-    """The census test's printed lines: sole kinds (cards one gap unlocks), compile refusals, families."""
-    run = {"sole": [], "compile": [], "families": []}
+    """The census test's printed lines: top refusing kinds, sole kinds (cards one gap unlocks), compile refusals, families."""
+    run = {"top": [], "sole": [], "compile": [], "families": []}
     for line in stdout.split("\n"):
-        m = re.match(r"census: (sole|compile|family) (.+)\t(\d+)$", line)
+        m = re.match(r"census: (top|sole|compile|family) (.+)\t(\d+)$", line)
         if m:
-            key = {"sole": "sole", "compile": "compile", "family": "families"}[m.group(1)]
+            key = {"top": "top", "sole": "sole", "compile": "compile", "family": "families"}[m.group(1)]
             run[key].append([m.group(2), int(m.group(3))])
     for k in run:
         run[k] = sorted(run[k], key=lambda kv: (-kv[1], kv[0]))[:TOP]
