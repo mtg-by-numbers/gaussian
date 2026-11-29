@@ -58,6 +58,64 @@ pub mod region {
     pub const HISTORY: u8 = 10;
     /// Keep records: `len` counts 16-byte events rollback re-emits (CR 733.1).
     pub const KEEP: u8 = 11;
+    /// The `Full` journal mark saved beside an undo mark: one 16-byte
+    /// [`FullMark`](super::FullMark) body, never restored as bytes (03, `Full` journal mark).
+    pub const FULL: u8 = 12;
+}
+
+/// Pool ids: an `UndoRec`'s `target` under region [`region::POOLS`]; its
+/// `offset` is a byte offset into that pool's bytes.
+pub mod pool {
+    /// The slot free bitmap (u32 words).
+    pub const FREE: u16 = 0;
+    /// The counter spill pool's cells (12 bytes each).
+    pub const COUNTER_CELLS: u16 = 1;
+    /// The counter spill pool's free mask (u32 words).
+    pub const COUNTER_FREE: u16 = 2;
+    /// The 16 locked sets, flattened (u32 words).
+    pub const LOCKED: u16 = 3;
+}
+
+// ---------------------------------------------------------------- full log
+
+/// The `Full` journal's event log, implemented in `gx-log` (gx-state cannot
+/// depend on it, D3). `()` is the no-op log `NoJournal` and `Undo` pass.
+pub trait FullLog {
+    /// Append one event row to the ring and fold it into the chain hash.
+    fn append(&mut self, ev: &Event);
+    /// The ring tail and chain hash, saved beside an open undo mark (03, `Full` journal mark).
+    fn mark(&self) -> FullMark;
+    /// Truncate to a saved mark and restore its hash (rollback, D6).
+    fn restore(&mut self, mark: FullMark);
+}
+
+impl FullLog for () {
+    fn append(&mut self, _ev: &Event) {}
+    fn mark(&self) -> FullMark {
+        FullMark::ZERO
+    }
+    fn restore(&mut self, _mark: FullMark) {}
+}
+
+/// Bytes of a [`region::FULL`] record's body.
+pub const FULL_BYTES: usize = 16;
+
+const fn full_to_bytes(m: &FullMark) -> [u8; FULL_BYTES] {
+    let t = m.ring_tail.to_le_bytes();
+    let r = m.reserve.to_le_bytes();
+    let h = m.chain_hash.to_le_bytes();
+    [
+        t[0], t[1], t[2], t[3], r[0], r[1], r[2], r[3], h[0], h[1], h[2], h[3], h[4], h[5], h[6],
+        h[7],
+    ]
+}
+
+const fn full_from_bytes(b: &[u8]) -> FullMark {
+    FullMark {
+        ring_tail: u32::from_le_bytes([b[0], b[1], b[2], b[3]]),
+        reserve: u32::from_le_bytes([b[4], b[5], b[6], b[7]]),
+        chain_hash: u64::from_le_bytes([b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]]),
+    }
 }
 
 // ---------------------------------------------------------------- modes
@@ -122,6 +180,8 @@ pub enum Capacity {
     Record,
     /// The caller's keep output is shorter than the keep records to re-emit.
     KeepOut,
+    /// The counter spill pool (01, "counter cell": a fourth kind past the inline cells).
+    Counters,
 }
 
 /// A capacity stall: counted and shown to the gate, never a fork (D6).
@@ -378,7 +438,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         if !self.is_open() {
             return Ok(false);
         }
-        if prior.len() > MAX_PRIOR || rec.region == region::KEEP {
+        if prior.len() > MAX_PRIOR || rec.region >= region::KEEP {
             let need = prior.len() as u32;
             return Err(CapacityExceeded {
                 what: Capacity::Record,
@@ -432,6 +492,48 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         Ok(true)
     }
 
+    /// Pushes the `Full` journal mark right after the newest mark opened, so
+    /// rollback can hand it back ([`MarkBuffer::full_mark`]). Ok(false) when no
+    /// mark is open. Overflow changes nothing.
+    pub fn push_full(&mut self, m: &FullMark) -> Result<bool, CapacityExceeded> {
+        if !self.is_open() {
+            return Ok(false);
+        }
+        let at = self.reserve(UndoRec::SIZE + FULL_BYTES)?;
+        let h = UndoRec {
+            region: region::FULL,
+            len: FULL_BYTES as u8,
+            target: 0,
+            offset: 0,
+            event: 0,
+        };
+        self.write_header(at, &h);
+        let p = at + UndoRec::SIZE;
+        self.rec_mut()[p..p + FULL_BYTES].copy_from_slice(&full_to_bytes(m));
+        self.set_head(at + UndoRec::SIZE + FULL_BYTES);
+        Ok(true)
+    }
+
+    /// The `Full` journal mark saved for mark `h`: the record at the mark's
+    /// offset when it is a [`region::FULL`] record.
+    pub fn full_mark(&self, h: MarkHandle) -> Option<FullMark> {
+        let i = self.resolve(h).ok()?;
+        let at = self.marks[i].buffer_at as usize;
+        if at + UndoRec::SIZE + FULL_BYTES > self.head() {
+            return None;
+        }
+        let hd = self.read_header(at);
+        (hd.region == region::FULL).then(|| full_from_bytes(&self.rec()[at + UndoRec::SIZE..]))
+    }
+
+    /// Drops every record pushed after `head` (a failed emit's partial
+    /// records; `head` is a value [`MarkBuffer::head`] returned). No-op past the head.
+    pub fn truncate_to(&mut self, head: usize) {
+        if head < self.head() {
+            self.truncate(head);
+        }
+    }
+
     /// The bytes of the record at `at`, header included; `None` past `end`.
     fn record_size(&self, at: usize, end: usize) -> Option<usize> {
         if at + UndoRec::SIZE > end {
@@ -444,7 +546,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
             pad8(h.len as usize)
         };
         let size = UndoRec::SIZE + body;
-        (h.region <= region::KEEP && at + size <= end).then_some(size)
+        (h.region <= region::FULL && at + size <= end).then_some(size)
     }
 
     fn resolve(&self, h: MarkHandle) -> Result<usize, MarkError> {
@@ -531,7 +633,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
             for k in 0..take {
                 let off = ring[(n - 1 - k) % 64] as usize;
                 let hd = self.read_header(off);
-                if hd.region == region::KEEP {
+                if hd.region >= region::KEEP {
                     continue;
                 }
                 let p = off + UndoRec::SIZE;

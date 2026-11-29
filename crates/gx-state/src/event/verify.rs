@@ -1,0 +1,362 @@
+//! The facet-to-field map: which store facet (D12) owns each store field, and
+//! [`StoreFacets::touched`], the facets whose bytes differ between two stores.
+//! 03 "Invariants and verify": every fold writes only `WRITES[kind]`; a test
+//! or a `verify` caller compares a store before and after a fold and checks
+//! `touched & !WRITES[kind] == 0`. The mark buffer is the journal itself and
+//! belongs to no facet. A change in a field no facet owns (a reserve byte, an
+//! undefined status bit) reports [`facet::ALL`], so it fails every check.
+
+use super::facet::{self, FacetSet};
+use super::tally;
+use crate::store::d01_store_identity_zones::{Header, Seat, Slot};
+use crate::zone::{self, status};
+
+/// The facet of each slot status bit (01 "Records"); undefined bits own nothing.
+const STATUS_FACETS: [FacetSet; 16] = [
+    facet::TAPPED,
+    facet::CHARS_BASE,
+    facet::FACE_DOWN,
+    facet::PHASING,
+    facet::CHARS_BASE,
+    facet::CHARS_BASE,
+    facet::CONTROL_SINCE,
+    facet::CHARS_BASE,
+    facet::COMBAT,
+    facet::COMBAT,
+    facet::KNOWN,
+    facet::PILE,
+    facet::DEATHTOUCHED,
+    facet::ALL,
+    facet::ALL,
+    facet::ALL,
+];
+
+const _: () = assert!(status::DEATHTOUCHED == 1 << 12 && status::PILE_DOWN == 1 << 11);
+
+/// Facets of a status change from `a` to `b`.
+pub const fn status_facets(a: u16, b: u16) -> FacetSet {
+    let d = a ^ b;
+    let mut f = 0;
+    let mut i = 0;
+    while i < 16 {
+        if d & (1 << i) != 0 {
+            f |= STATUS_FACETS[i];
+        }
+        i += 1;
+    }
+    f
+}
+
+/// Slot byte ranges and their facets (slot.toml), for rollback's set-dirty.
+const SLOT_RANGES: [(usize, usize, FacetSet); 22] = [
+    (0, 2, facet::INCARNATION),
+    (2, 5, facet::CHARS_BASE),
+    (5, 6, facet::ZONE),
+    (6, 7, facet::OWNER | facet::CONTROLLER),
+    (7, 8, facet::KNOWN),
+    (
+        8,
+        10,
+        facet::TAPPED
+            | facet::CHARS_BASE
+            | facet::FACE_DOWN
+            | facet::PHASING
+            | facet::CONTROL_SINCE
+            | facet::COMBAT
+            | facet::KNOWN
+            | facet::PILE
+            | facet::DEATHTOUCHED,
+    ),
+    (10, 12, facet::DAMAGE),
+    (12, 16, facet::TIMESTAMP),
+    (16, 20, facet::ATTACH),
+    (20, 24, facet::STACK),
+    (24, 36, facet::COUNTERS),
+    (36, 38, facet::COUNTERS),
+    (38, 48, facet::STACK),
+    (48, 50, facet::PILE),
+    (50, 51, facet::CHARS_BASE),
+    (51, 52, facet::FACE_DOWN),
+    (52, 56, facet::CHARS_BASE),
+    (56, 58, facet::CHARS_BASE),
+    (58, 59, facet::CHARS_BASE),
+    (59, 64, 0),
+    (64, 64, 0),
+    (64, 64, 0),
+];
+
+/// Facets owning any byte of slot bytes `off..off + len`.
+pub fn slot_range_facets(off: usize, len: usize) -> FacetSet {
+    let end = off + len;
+    SLOT_RANGES
+        .iter()
+        .filter(|(s, e, _)| *s < end && off < *e)
+        .fold(0, |f, (_, _, x)| f | x)
+}
+
+/// Seat byte ranges and their facets (01-seat.toml).
+const SEAT_RANGES: [(usize, usize, FacetSet); 9] = [
+    (0, 64, facet::POOL),
+    (64, 76, facet::DESIGNATION),
+    (76, 80, facet::LIFE),
+    (80, 86, facet::SEAT_COUNTERS),
+    (86, 88, facet::DESIGNATION),
+    (88, 89, facet::SEAT_STATUS),
+    (89, 94, facet::TEAM),
+    (94, 96, 0),
+    (96, 96, 0),
+];
+
+/// Facets owning any byte of seat bytes `off..off + len`.
+pub fn seat_range_facets(off: usize, len: usize) -> FacetSet {
+    let end = off + len;
+    SEAT_RANGES
+        .iter()
+        .filter(|(s, e, _)| *s < end && off < *e)
+        .fold(0, |f, (_, _, x)| f | x)
+}
+
+/// Facets owning any byte of header bytes `off..off + len` (01-header.toml, 13-seat-header.toml).
+pub fn header_range_facets(off: usize, len: usize) -> FacetSet {
+    const R: [(usize, usize, FacetSet); 8] = [
+        (0, 4, facet::TURN | facet::CONTROL),
+        (4, 5, facet::SEAT_STATUS),
+        (6, 7, facet::GAME),
+        (7, 8, facet::SEAT_STATUS),
+        (8, 40, facet::RNG),
+        (40, 44, facet::TIMESTAMP),
+        (44, 46, facet::CONTROL),
+        (46, 48, facet::TALLY),
+    ];
+    let end = off + len;
+    R.iter()
+        .filter(|(s, e, _)| *s < end && off < *e)
+        .fold(0, |f, (_, _, x)| f | x)
+}
+
+/// Facets whose fields differ between two slot records. Writing a free slot
+/// (`Create`) or wiping one (`Cease`) is the zone change itself: the slot's
+/// identity there counts as `ZONE`, not `OWNER` (01, `Store::create`).
+pub fn slot_facets(a: &Slot, b: &Slot) -> FacetSet {
+    let mut f = 0;
+    if a.incarnation != b.incarnation {
+        f |= facet::INCARNATION;
+    }
+    if a.card != b.card || a.face != b.face {
+        f |= facet::CHARS_BASE;
+    }
+    if a.zone != b.zone {
+        f |= facet::ZONE;
+    }
+    if a.owner() != b.owner() {
+        f |= facet::OWNER;
+    }
+    if a.controller() != b.controller() {
+        f |= facet::CONTROLLER;
+    }
+    if a.known != b.known {
+        f |= facet::KNOWN;
+    }
+    f |= status_facets(a.status, b.status);
+    if a.damage != b.damage {
+        f |= facet::DAMAGE;
+    }
+    if a.timestamp != b.timestamp {
+        f |= facet::TIMESTAMP;
+    }
+    if a.attached != b.attached {
+        f |= facet::ATTACH;
+    }
+    if a.counters_0 != b.counters_0
+        || a.counters_1 != b.counters_1
+        || a.counters_2 != b.counters_2
+        || a.spill != b.spill
+    {
+        f |= facet::COUNTERS;
+    }
+    if a.stack_source != b.stack_source
+        || a.cast_x != b.cast_x
+        || a.cast_flags != b.cast_flags
+        || a.stack_ability != b.stack_ability
+        || a.targets_at != b.targets_at
+        || a.choice_at != b.choice_at
+    {
+        f |= facet::STACK;
+    }
+    if a.pile != b.pile {
+        f |= facet::PILE;
+    }
+    if a.cast_as != b.cast_as || a.base != b.base || a.origin != b.origin || a.cmdr != b.cmdr {
+        f |= facet::CHARS_BASE;
+    }
+    if a.down != b.down {
+        f |= facet::FACE_DOWN;
+    }
+    if a.reserve != b.reserve {
+        f |= facet::ALL;
+    }
+    if (a.zone == zone::NONE || b.zone == zone::NONE) && f != 0 {
+        f = (f & !facet::OWNER) | facet::ZONE;
+    }
+    f
+}
+
+/// Facets whose fields differ between two seat records.
+pub fn seat_facets(a: &Seat, b: &Seat) -> FacetSet {
+    let (x, y) = (
+        super::bytes::seat_to_bytes(a),
+        super::bytes::seat_to_bytes(b),
+    );
+    let mut f = 0;
+    for (s, e, fs) in SEAT_RANGES {
+        if x[s..e] != y[s..e] {
+            f |= if fs == 0 { facet::ALL } else { fs };
+        }
+    }
+    f
+}
+
+/// Facets whose fields differ between two store headers.
+pub fn header_facets(a: &Header, b: &Header) -> FacetSet {
+    let mut f = 0;
+    let (sa, sb) = (a.seat_fields, b.seat_fields);
+    if sa[0..4] != sb[0..4] {
+        f |= facet::TURN | facet::CONTROL;
+    }
+    if sa[4] != sb[4] || sa[7] != sb[7] {
+        f |= facet::SEAT_STATUS;
+    }
+    if sa[5] != sb[5] {
+        f |= facet::ALL;
+    }
+    if sa[6] != sb[6] {
+        f |= facet::GAME;
+    }
+    if a.rng != b.rng {
+        f |= facet::RNG;
+    }
+    if a.next_ts != b.next_ts {
+        f |= facet::TIMESTAMP;
+    }
+    if a.batch_next != b.batch_next {
+        f |= facet::CONTROL;
+    }
+    if a.spells_prev_active != b.spells_prev_active || a.spells_prev_max != b.spells_prev_max {
+        f |= facet::TALLY;
+    }
+    if a.day_night != b.day_night {
+        f |= facet::DESIGNATION;
+    }
+    if a.options != b.options {
+        f |= facet::TEAM;
+    }
+    if a.planar_ctl != b.planar_ctl {
+        f |= facet::TURN;
+    }
+    if a.nest_depth != b.nest_depth {
+        f |= facet::NEST;
+    }
+    let (ma, mb, da, db) = (a.markers, b.markers, a.marker_drop, b.marker_drop);
+    if ma != mb || da != db {
+        f |= facet::MARKERS;
+    }
+    let (ra, rb) = (a.reserve, b.reserve);
+    if ra != rb {
+        f |= facet::ALL;
+    }
+    f
+}
+
+/// Facets of a change in this-turn tally `id` ([`tally`]).
+pub const fn tally_facet(id: usize) -> FacetSet {
+    tally::facet_of(id)
+}
+
+/// The facets whose store bytes differ between two stores of one layout.
+pub trait StoreFacets {
+    /// Every facet owning a field that differs; the mark buffer is ignored.
+    fn touched(&self, other: &Self) -> FacetSet;
+}
+
+macro_rules! cmp {
+    ($f:ident, $a:ident, $b:ident, $facet:expr, $($field:ident),+) => {
+        $( {
+            let (x, y) = ($a.$field, $b.$field);
+            if x != y {
+                $f |= $facet;
+            }
+        } )+
+    };
+}
+
+macro_rules! touched {
+    ($m:ident) => {
+        impl StoreFacets for crate::store::$m::Store {
+            fn touched(&self, b: &Self) -> FacetSet {
+                let a = self;
+                let mut f = 0;
+                f |= header_facets(&{ a.header }, &{ b.header });
+                for (x, y) in a.seats.iter().zip(b.seats.iter()) {
+                    f |= seat_facets(x, y);
+                }
+                for (x, y) in a.slots.iter().zip(b.slots.iter()) {
+                    f |= slot_facets(x, y);
+                }
+                for (x, y) in a.history.iter().zip(b.history.iter()) {
+                    for id in 0..64 {
+                        if x[id] != y[id] {
+                            f |= tally_facet(id);
+                        }
+                    }
+                }
+                cmp!(f, a, b, facet::CMDR_DAMAGE, cmd_damage);
+                cmp!(f, a, b, facet::ZONE, free);
+                cmp!(f, a, b, facet::ORDER, order, zones);
+                cmp!(
+                    f,
+                    a,
+                    b,
+                    facet::LKI,
+                    lki,
+                    lki_free,
+                    lki_spill_pool,
+                    lki_spill
+                );
+                cmp!(f, a, b, facet::CONTROL, control, frames);
+                cmp!(
+                    f,
+                    a,
+                    b,
+                    facet::PENDING,
+                    pending,
+                    pending_free,
+                    trig_records,
+                    trig_free
+                );
+                cmp!(f, a, b, facet::DELAYED, delayed, delayed_free);
+                cmp!(f, a, b, facet::SHIELDS, shields, shields_free);
+                cmp!(f, a, b, facet::CE, ce, ce_free, locked, locked_free);
+                cmp!(f, a, b, facet::COMBAT, combat, combatants, block_pairs);
+                cmp!(
+                    f,
+                    a,
+                    b,
+                    facet::STACK,
+                    targets,
+                    targets_free,
+                    choices,
+                    choices_free
+                );
+                cmp!(f, a, b, facet::COUNTERS, counter_spill, counter_free);
+                cmp!(f, a, b, facet::LINK, links, links_free);
+                cmp!(f, a, b, facet::CHARS_BASE, patches, patches_free);
+                cmp!(f, a, b, facet::PILE, piles, piles_free);
+                cmp!(f, a, b, facet::STICKERS, stickers, stickers_free);
+                f
+            }
+        }
+    };
+}
+
+touched!(n4);
+touched!(n8);
