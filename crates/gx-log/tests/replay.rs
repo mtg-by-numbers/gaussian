@@ -8,7 +8,8 @@ gx_alloc::install!();
 use gx_alloc::check;
 use gx_log::log::{SCOPE, chain};
 use gx_log::replay::{Record, ReplayError, replay, verify};
-use gx_state::event::{Event, Purpose, SourceFlag};
+use gx_state::event::{Event, EventKind, Purpose, SourceFlag, emit};
+use gx_state::journal::NoJournal;
 use gx_state::rng::{ChanceError, ChanceSource, Rng, Xoshiro256};
 use gx_state::store::{n4, n8};
 use gx_state::zone::{self, Cause, Pos};
@@ -34,43 +35,44 @@ fn start() -> n4::Store {
     st
 }
 
-/// Plays a short game on `live` and records it: draws, coin flips from a
-/// live generator, plays, a destroy, mills, a cease; `tweak` edits one event
-/// before it is logged (identity for the honest recording).
+/// Plays a short game on `live` through `emit` and records it: draws, coin
+/// flips from a live generator, plays, a destroy, mills, a cease; `tweak`
+/// edits one event before it is logged (identity for the honest recording).
+/// A coin is logged as an `Rng` row and folds into `live` as its recorded
+/// result, as a replay folds it.
 fn record(live: &mut n4::Store, tweak: impl Fn(u32, Event) -> Event) -> Record<n4::Store> {
     let mut rec = Record::new(*live);
+    let mut d = n4::Derived::ZERO;
     let mut rng = Rng::new(Xoshiro256::from_seed(0x5eed));
     let mut k = 0u32;
-    let mut log = |rec: &mut Record<n4::Store>, e: Event| {
+    let mut go = |live: &mut n4::Store, rec: &mut Record<n4::Store>, e: Event| {
+        let fold = if e.event_kind() == Some(EventKind::Chance) {
+            e.with_flags(SourceFlag::Tape as u8)
+        } else {
+            e
+        };
+        emit::<NoJournal, (), n4::Store>(live, &mut d, &mut (), &fold, &[]).unwrap();
         rec.record(&tweak(k, e));
         k += 1;
     };
     for turn in 0..6u16 {
         let seat = (turn % 2) as u8;
         rec.push_action(0x100 | turn as u32);
-        // Draw.
-        live.draw(seat as usize).unwrap();
-        log(&mut rec, Event::draw(turn, seat, 0));
-        // A coin flip, recorded as a random result.
+        let top = live.zone_slots(zone::library(seat as usize))[0];
+        let obj = live.obj(top).unwrap().to_u32();
+        go(live, &mut rec, Event::draw(turn, seat, obj));
         let v = rng.chance(Purpose::Coin, 2).unwrap();
         rec.push_chance(Purpose::Coin, 2, v).unwrap();
-        log(
+        go(
+            live,
             &mut rec,
             Event::chance(turn, Purpose::Coin, 2, v, SourceFlag::Rng),
         );
-        // Play the hand's first card.
         let hand = live.zone_slots(zone::hand(seat as usize))[0];
         let obj = live.obj(hand).unwrap();
         let to = zone::battlefield(N);
-        live.zone_move(
-            hand,
-            zone::hand(seat as usize),
-            to,
-            Pos::Bottom,
-            Cause::Play,
-        )
-        .unwrap();
-        log(
+        go(
+            live,
             &mut rec,
             Event::zone_move(
                 turn,
@@ -79,13 +81,11 @@ fn record(live: &mut n4::Store, tweak: impl Fn(u32, Event) -> Event) -> Record<n
                 Cause::Play,
             ),
         );
-        // Mill one onto the top of the graveyard.
         let top = live.zone_slots(zone::library(seat as usize))[0];
         let obj = live.obj(top).unwrap();
         let gy = zone::graveyard(seat as usize);
-        live.zone_move(top, zone::library(seat as usize), gy, Pos::Top, Cause::Mill)
-            .unwrap();
-        log(
+        go(
+            live,
             &mut rec,
             Event::zone_move(
                 turn,
@@ -95,39 +95,22 @@ fn record(live: &mut n4::Store, tweak: impl Fn(u32, Event) -> Event) -> Record<n
             ),
         );
     }
-    // Destroy one permanent, cease another.
     let bf = live.zone_slots(zone::battlefield(N));
     let (a, b) = (bf[0], bf[1]);
     let oa = live.obj(a).unwrap();
     let owner = live.slots[a as usize].owner() as usize;
-    live.zone_move(
-        a,
-        zone::battlefield(N),
-        zone::graveyard(owner),
-        Pos::FromTop(1),
-        Cause::Destroy,
-    )
-    .unwrap();
-    log(
+    let gy = zone::pack_dest(zone::graveyard(owner), Pos::FromTop(1));
+    go(
+        live,
         &mut rec,
-        Event::zone_move(
-            9,
-            oa.to_u32(),
-            zone::pack_dest(zone::graveyard(owner), Pos::FromTop(1)),
-            Cause::Destroy,
-        ),
+        Event::zone_move(9, oa.to_u32(), gy, Cause::Destroy),
     );
     let ob = live.obj(b).unwrap();
-    live.zone_move(b, zone::battlefield(N), zone::NONE, Pos::Top, Cause::Cease)
-        .unwrap();
-    log(
+    let none = zone::pack_dest(zone::NONE, Pos::Top);
+    go(
+        live,
         &mut rec,
-        Event::zone_move(
-            9,
-            ob.to_u32(),
-            zone::pack_dest(zone::NONE, Pos::Top),
-            Cause::Cease,
-        ),
+        Event::zone_move(9, ob.to_u32(), none, Cause::Cease),
     );
     rec
 }
@@ -256,28 +239,89 @@ fn stale_reference_and_unsupported_kind() {
     assert_eq!(replay(&rec).err(), Some(ReplayError::BadRow { index: 1 }));
 
     let mut rec = Record::new(start());
-    rec.record(&Event::tap(0, obj.to_u32()));
+    rec.record(&Event::new(EventKind::DeclareAttacker, 0).with_a(obj.to_u32()));
     assert!(matches!(
         replay(&rec).err(),
         Some(ReplayError::Unsupported { index: 0, .. })
     ));
 }
 
-/// The eight-seat layout replays the same way.
+/// The eight-seat layout replays the same way. Its store and `derived` are
+/// 278 KB of values, so it runs on a thread with a larger stack.
 #[test]
 fn eight_seats() {
     let _s = serial();
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(eight_seats_body)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn eight_seats_body() {
     let mut st = n8::Store::EMPTY;
     for i in 0..8u16 {
         st.create(i, 1, 0, 7, zone::library(7), Pos::Bottom)
             .unwrap();
     }
     let mut rec = Record::new(st);
+    let mut d = Box::new(n8::Derived::ZERO);
     for _ in 0..3 {
-        st.draw(7).unwrap();
-        rec.record(&Event::draw(0, 7, 0));
+        let top = st.obj(st.zone_slots(zone::library(7))[0]).unwrap().to_u32();
+        let ev = Event::draw(0, 7, top);
+        emit::<NoJournal, (), n8::Store>(&mut st, &mut d, &mut (), &ev, &[]).unwrap();
+        rec.record(&ev);
     }
     let r = verify(&rec, &st).unwrap();
     assert_eq!(st.zone_slots(zone::hand(7)).len(), 3);
     assert_eq!(r.events, 3);
+}
+
+/// Replay folds what `emit` folds: a `Create`, a tape `Shuffle`, a tap and the
+/// draw tally; a `Draw` for no seat is a bad row, never a panic (F4, F5).
+#[test]
+fn replay_goes_through_emit() {
+    let _s = serial();
+    let mut live = n4::Store::EMPTY;
+    let mut d = Box::new(n4::Derived::ZERO);
+    let mut rec = Record::new(live);
+    let mut go = |live: &mut n4::Store, rec: &mut Record<n4::Store>, e: Event, p: &[u16]| {
+        emit::<NoJournal, (), n4::Store>(live, &mut d, &mut (), &e, p).unwrap();
+        rec.record(&e);
+    };
+    for i in 0..5u32 {
+        let c = Event::zone_move(
+            0,
+            i,
+            zone::pack_dest(zone::library(1), Pos::Bottom),
+            Cause::Create,
+        )
+        .with_b((50 + i) | (1 << 24));
+        go(&mut live, &mut rec, c, &[]);
+    }
+    let order = [4u16, 2, 0, 1, 3];
+    rec.push_shuffle(&order).unwrap();
+    go(
+        &mut live,
+        &mut rec,
+        Event::shuffle(1, 1, 0, SourceFlag::Tape),
+        &order,
+    );
+    let top = live
+        .obj(live.zone_slots(zone::library(1))[0])
+        .unwrap()
+        .to_u32();
+    go(&mut live, &mut rec, Event::draw(2, 1, top), &[]);
+    let card = live
+        .obj(live.zone_slots(zone::hand(1))[0])
+        .unwrap()
+        .to_u32();
+    go(&mut live, &mut rec, Event::tap(3, card), &[]);
+    let r = verify(&rec, &live).unwrap();
+    assert_eq!(r.events, 8);
+
+    let mut bad = Record::new(n4::Store::EMPTY);
+    bad.record(&Event::new(EventKind::Draw, 0));
+    assert_eq!(replay(&bad).err(), Some(ReplayError::BadRow { index: 0 }));
 }

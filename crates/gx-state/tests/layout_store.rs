@@ -38,7 +38,7 @@ const STORE_ROWS: &[(&str, usize, usize)] = &[
     ("lki", 4_104, 8_208),
     ("lki_spill_pool", 1_032, 2_056),
     ("pad_control", 60, 36),
-    ("control", 3_088, 6_160),
+    ("control", 3_128, 6_200),
     ("mark_buffer", 4_160, 4_160),
     ("pending", 1_544, 3_088),
     ("delayed", 776, 1_544),
@@ -57,7 +57,7 @@ const STORE_ROWS: &[(&str, usize, usize)] = &[
     ("piles", 776, 1_544),
     ("stickers", 516, 1_032),
     ("history", 512, 1_024),
-    ("pad_end", 8, 24),
+    ("pad_end", 32, 48),
 ];
 
 fn store_rows4() -> Vec<(&'static str, usize)> {
@@ -76,12 +76,12 @@ fn store_rows8() -> Vec<(&'static str, usize)> {
         stickers, history, pad_end)
 }
 
-/// Store total: 63,552 B at four seats (1,984 B under 64 KB), 122,688 B at eight (D17).
+/// Store total: 63,616 B at four seats (1,920 B under 64 KB), 122,752 B at eight (D17).
 #[test]
 fn store_totals_match_the_ledger() {
-    assert_eq!(size_of::<Store<4, 512>>(), 63_552);
-    assert_eq!(size_of::<Store<8, 1024>>(), 122_688);
-    assert_eq!(65_536 - size_of::<Store<4, 512>>(), 1_984);
+    assert_eq!(size_of::<Store<4, 512>>(), 63_616);
+    assert_eq!(size_of::<Store<8, 1024>>(), 122_752);
+    assert_eq!(65_536 - size_of::<Store<4, 512>>(), 1_920);
 }
 
 /// Each store region is one ledger row, in ledger order, at its ledger size (D8).
@@ -93,17 +93,17 @@ fn store_rows_match_the_ledger_in_order() {
         assert_eq!(r4[i], (name, b4), "row {name} at four seats");
         assert_eq!(r8[i], (name, b8), "row {name} at eight seats");
     }
-    assert_eq!(STORE_ROWS.iter().map(|r| r.1).sum::<usize>(), 63_552);
-    assert_eq!(STORE_ROWS.iter().map(|r| r.2).sum::<usize>(), 122_688);
-    // Padding rows: 100 B at four seats, 60 B at eight.
+    assert_eq!(STORE_ROWS.iter().map(|r| r.1).sum::<usize>(), 63_616);
+    assert_eq!(STORE_ROWS.iter().map(|r| r.2).sum::<usize>(), 122_752);
+    // Padding rows: 124 B at four seats, 84 B at eight.
     let pad = |r: &&(&str, usize, usize)| r.0.starts_with("pad_");
     assert_eq!(
         STORE_ROWS.iter().filter(pad).map(|r| r.1).sum::<usize>(),
-        100
+        124
     );
     assert_eq!(
         STORE_ROWS.iter().filter(pad).map(|r| r.2).sum::<usize>(),
-        60
+        84
     );
 }
 
@@ -143,16 +143,16 @@ fn derived_rows_match_the_ledger() {
     assert_eq!(size_of::<Derived<8, 1024>>(), 155_296);
 }
 
-/// A fork copies the store and `derived`: 141,392 B at four seats, 277,984 B at eight.
+/// A fork copies the store and `derived`: 141,456 B at four seats, 278,048 B at eight.
 #[test]
 fn fork_bytes_match_the_ledger() {
     assert_eq!(
         size_of::<Store<4, 512>>() + size_of::<Derived<4, 512>>(),
-        141_392
+        141_456
     );
     assert_eq!(
         size_of::<Store<8, 1024>>() + size_of::<Derived<8, 1024>>(),
-        277_984
+        278_048
     );
 }
 

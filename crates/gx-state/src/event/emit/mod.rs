@@ -1,0 +1,540 @@
+//! `emit`: the one mutation door (03 "Algorithms", D4). It journals, folds,
+//! sets dirty and bumps generations, and never probes, derives or suspends.
+//!
+//! Every fold runs in three steps, so a failed emit changes nothing:
+//! validate the operands; journal the prior bytes of every store field it
+//! will write (only while an undo mark is open, D6); then write. A capacity
+//! stall or a bad operand returns an [`EmitError`], and the journal records
+//! the attempt pushed are dropped. Nothing panics and nothing allocates.
+//!
+//! Journal records are prior bytes of a record range ([`journal::region`]),
+//! with one compact exception: a zone fold's segment edit is one 8-byte
+//! `ORDER` record (remove at (header, index), insert at (header, index)),
+//! which rollback inverts, instead of the order array's moved bytes.
+
+use super::bytes::{self, CELL_BYTES, SLOT_BYTES, seat_at, slot_at};
+use super::facet::{self, FacetSet};
+use super::verify;
+use super::{Event, EventKind as K, Purpose, SEAT_NONE, SourceFlag, WRITES};
+use super::{counter, designation, tally};
+use crate::journal::{
+    Capacity, CapacityExceeded, FullLog, Journal, MarkBuffer, MarkError, MarkHandle, MarkState,
+    UndoRec, UndoTarget, pool, region,
+};
+use crate::rng::{ChanceSource, MAX_SHUFFLE, Rng, Xoshiro256, is_permutation};
+use crate::store::ObjRef;
+use crate::store::d01_store_identity_zones::{CounterCell, Seat, Slot};
+use crate::store::d04_control_stack::{Control, TurnPlan};
+use crate::zone::{self, Cause, END, MoveError, Parts, Pos, ZoneHeader, status};
+
+mod control;
+mod counters;
+mod marks;
+mod moves;
+mod objects;
+mod random;
+mod save;
+mod seats;
+
+pub use control::{DECISION_PENDING, NO_BODY, frame, frame_bytes, frame_set, set_decision};
+pub use marks::{close_mark, keep, mark_state, open_mark, rollback};
+pub use moves::{CREATE_COPY, CREATE_TOKEN};
+
+// ---------------------------------------------------------------- errors
+
+/// Why an emit, a batch or a rollback did nothing (the store is unchanged,
+/// except after a [`MarkError::Target`] or [`MarkError::Corrupt`] rollback, a
+/// verify-class failure).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum EmitError {
+    /// The `kind` byte names no kind.
+    Undefined(u8),
+    /// A defined kind whose fold does not exist yet (its store region is
+    /// still a byte array, or it is reserved-for-deferred).
+    Unsupported(K),
+    /// An operand ObjRef that no longer resolves (CR 400.7); `act` drops these first.
+    Stale(u32),
+    /// An operand out of range for its kind (seat, counter id, bound, order).
+    BadOperand(K),
+    /// The zone fold refused the move.
+    Move(MoveError),
+    /// A capacity stall: counted, never a fork (D6).
+    Capacity(CapacityExceeded),
+    /// A `Chance` or `Shuffle` from `Rng` while the store's generator is all zero.
+    Unseeded,
+    /// A live random result that the store's generator does not reproduce.
+    Divergence(K),
+    /// A rollback or close that cannot run.
+    Mark(MarkError),
+}
+
+impl From<CapacityExceeded> for EmitError {
+    fn from(e: CapacityExceeded) -> Self {
+        Self::Capacity(e)
+    }
+}
+impl From<MoveError> for EmitError {
+    fn from(e: MoveError) -> Self {
+        Self::Move(e)
+    }
+}
+
+// ---------------------------------------------------------------- regions
+
+/// The store regions `emit` reads and writes, borrowed from one store
+/// through its public fields (one body serves every seat count).
+pub struct Regions<'a> {
+    /// Seat count N.
+    pub n: usize,
+    /// The slots.
+    pub slots: &'a mut [Slot],
+    /// The free bitmap (set = free).
+    pub free: &'a mut [u32],
+    /// The order array.
+    pub order: &'a mut [u16],
+    /// The zone headers.
+    pub zones: &'a mut [ZoneHeader],
+    /// Zone number to header index.
+    pub index: &'a [u8; 256],
+    /// The header's seat fields (13).
+    pub seat_fields: &'a mut [u8; 8],
+    /// The header's generator state.
+    pub rng: &'a mut [u8; 32],
+    /// The header's next timestamp.
+    pub next_ts: &'a mut u32,
+    /// The header's next batch id.
+    pub batch_next: &'a mut u16,
+    /// The seat records.
+    pub seats: &'a mut [Seat],
+    /// The counter spill cells.
+    pub counter_spill: &'a mut [CounterCell],
+    /// The counter spill free mask.
+    pub counter_free: &'a mut [u32],
+    /// The locked sets, flattened.
+    pub locked: &'a mut [u32],
+    /// This-turn tallies per seat.
+    pub history: &'a mut [[u16; 64]],
+    /// The control header and decision record.
+    pub control: &'a mut Control,
+    /// The turn plan (04).
+    pub turn_plan: &'a mut TurnPlan,
+    /// The frame byte stack (04, D7): `6 x S` bytes.
+    pub frames: &'a mut [u8],
+    /// The undo mark buffer.
+    pub mb: &'a mut MarkBuffer,
+}
+
+/// View generations in `derived` (16, after the 64 facet generations; D11).
+pub const VIEWS: usize = 16;
+
+/// `derived`'s dirty bits and generations (03, D11).
+pub struct DerivedRegions<'a> {
+    /// u64 facet masks, LE: slots `0..S`, then seats.
+    pub dirty: &'a mut [u8],
+    /// u32 generations, LE: 64 facets, then 16 views.
+    pub generations: &'a mut [u8],
+    /// Slot count S.
+    pub s: usize,
+}
+
+impl DerivedRegions<'_> {
+    fn or_mask(&mut self, i: usize, f: FacetSet) {
+        if let Some(b) = self.dirty.get_mut(8 * i..8 * i + 8) {
+            let mut w = [0u8; 8];
+            w.copy_from_slice(b);
+            b.copy_from_slice(&(u64::from_le_bytes(w) | f).to_le_bytes());
+        }
+    }
+    fn mask(&self, i: usize) -> FacetSet {
+        let mut w = [0u8; 8];
+        if let Some(b) = self.dirty.get(8 * i..8 * i + 8) {
+            w.copy_from_slice(b);
+        }
+        u64::from_le_bytes(w)
+    }
+    /// Sets dirty facets `f` of slot `slot`.
+    pub fn set_dirty_slot(&mut self, slot: usize, f: FacetSet) {
+        if slot < self.s {
+            self.or_mask(slot, f);
+        }
+    }
+    /// Sets dirty facets `f` of seat `seat`.
+    pub fn set_dirty_seat(&mut self, seat: usize, f: FacetSet) {
+        self.or_mask(self.s + seat, f);
+    }
+    /// Slot `slot`'s dirty facets.
+    pub fn dirty_slot(&self, slot: usize) -> FacetSet {
+        self.mask(slot)
+    }
+    /// Seat `seat`'s dirty facets.
+    pub fn dirty_seat(&self, seat: usize) -> FacetSet {
+        self.mask(self.s + seat)
+    }
+    /// Facet bit `bit`'s generation.
+    pub fn generation(&self, bit: usize) -> u32 {
+        let mut w = [0u8; 4];
+        if let Some(b) = self.generations.get(4 * bit..4 * bit + 4) {
+            w.copy_from_slice(b);
+        }
+        u32::from_le_bytes(w)
+    }
+    /// Clears facets `f` of slot `slot` and returns the ones that were set:
+    /// a view consumes the dirty bits it refreshed from (03 "Incremental behaviour").
+    pub fn take_slot(&mut self, slot: usize, f: FacetSet) -> FacetSet {
+        if slot >= self.s {
+            return 0;
+        }
+        self.take(slot, f)
+    }
+    /// Clears facets `f` of seat `seat` and returns the ones that were set.
+    pub fn take_seat(&mut self, seat: usize, f: FacetSet) -> FacetSet {
+        self.take(self.s + seat, f)
+    }
+    fn take(&mut self, i: usize, f: FacetSet) -> FacetSet {
+        let had = self.mask(i);
+        if let Some(b) = self.dirty.get_mut(8 * i..8 * i + 8) {
+            b.copy_from_slice(&(had & !f).to_le_bytes());
+        }
+        had & f
+    }
+    /// Clears facets `f` on every slot and seat (a view that rebuilt in full).
+    pub fn clear_all(&mut self, f: FacetSet) {
+        for w in self.dirty.as_chunks_mut::<8>().0 {
+            *w = (u64::from_le_bytes(*w) & !f).to_le_bytes();
+        }
+    }
+    /// View `v`'s generation (16 views after the 64 facets, D11).
+    pub fn view_generation(&self, v: usize) -> u32 {
+        if v >= VIEWS {
+            return 0;
+        }
+        self.generation(64 + v)
+    }
+    /// One more generation for view `v` (0 to 15), after it refreshed; never down (D11).
+    pub fn bump_view(&mut self, v: usize) {
+        if v >= VIEWS {
+            return;
+        }
+        let at = 4 * (64 + v);
+        let g = self.generation(64 + v).wrapping_add(1);
+        if let Some(b) = self.generations.get_mut(at..at + 4) {
+            b.copy_from_slice(&g.to_le_bytes());
+        }
+    }
+    /// One more generation for every facet in `f`. Generations only go up
+    /// within a game epoch (D11); a u32 wraps after 2^32 bumps of one facet.
+    pub fn bump(&mut self, f: FacetSet) {
+        let mut m = f;
+        while m != 0 {
+            let bit = m.trailing_zeros() as usize;
+            let g = self.generation(bit).wrapping_add(1);
+            if let Some(b) = self.generations.get_mut(4 * bit..4 * bit + 4) {
+                b.copy_from_slice(&g.to_le_bytes());
+            }
+            m &= m - 1;
+        }
+    }
+}
+
+/// A store `emit` folds into.
+pub trait EmitStore {
+    /// Its `derived`.
+    type Derived: EmitDerived;
+    /// The regions `emit` works on.
+    fn regions(&mut self) -> Regions<'_>;
+}
+
+/// A `derived` `emit` sets dirty.
+pub trait EmitDerived {
+    /// The all-zero `derived` (a new game epoch, D11).
+    const ZERO: Self;
+    /// Its dirty bits and generations.
+    fn regions(&mut self) -> DerivedRegions<'_>;
+}
+
+macro_rules! layout {
+    ($m:ident) => {
+        impl EmitStore for crate::store::$m::Store {
+            type Derived = crate::store::$m::Derived;
+            fn regions(&mut self) -> Regions<'_> {
+                Regions {
+                    n: crate::store::$m::N,
+                    slots: &mut self.slots,
+                    free: &mut self.free,
+                    order: &mut self.order,
+                    zones: &mut self.zones,
+                    index: &crate::store::$m::ZONE_HEADER_IDX,
+                    seat_fields: &mut self.header.seat_fields,
+                    rng: &mut self.header.rng,
+                    next_ts: &mut self.header.next_ts,
+                    batch_next: &mut self.header.batch_next,
+                    seats: &mut self.seats,
+                    counter_spill: &mut self.counter_spill,
+                    counter_free: &mut self.counter_free,
+                    locked: self.locked.as_flattened_mut(),
+                    history: &mut self.history,
+                    control: &mut self.control,
+                    turn_plan: &mut self.turn_plan,
+                    frames: &mut self.frames,
+                    mb: &mut self.mark_buffer,
+                }
+            }
+        }
+        impl EmitDerived for crate::store::$m::Derived {
+            const ZERO: Self = crate::store::$m::Derived::ZERO;
+            fn regions(&mut self) -> DerivedRegions<'_> {
+                DerivedRegions {
+                    dirty: &mut self.dirty,
+                    generations: &mut self.generations,
+                    s: crate::store::$m::S,
+                }
+            }
+        }
+    };
+}
+layout!(n4);
+layout!(n8);
+
+/// Header byte offsets the journal saves (01-header.toml).
+mod header_at {
+    pub const LEFT: usize = 4;
+    pub const RNG: usize = 8;
+    pub const NEXT_TS: usize = 40;
+    pub const BATCH_NEXT: usize = 44;
+    /// End of the header bytes `emit` writes.
+    pub const END: usize = 46;
+}
+
+/// What a fold changed, for set-dirty.
+#[derive(Clone, Copy, Default)]
+struct Touched {
+    slot: Option<u16>,
+    seats: u16,
+    library: Option<u8>,
+}
+
+/// A validated zone move.
+#[derive(Clone, Copy)]
+struct MovePlan {
+    slot: u16,
+    from: u8,
+    to: u8,
+    hf: Option<usize>,
+    pf: usize,
+    ht: Option<usize>,
+    pt: usize,
+}
+
+const ORDER_REMOVED: u8 = 1;
+const ORDER_INSERTED: u8 = 2;
+
+impl<'a> Regions<'a> {
+    /// The zone fold's regions.
+    pub fn parts(&mut self) -> Parts<'_> {
+        Parts {
+            n: self.n,
+            slots: self.slots,
+            free: self.free,
+            order: self.order,
+            zones: self.zones,
+            index: self.index,
+            next_ts: self.next_ts,
+            seats: self.seats,
+            counter_spill: self.counter_spill,
+            counter_free: self.counter_free,
+            locked: self.locked,
+        }
+    }
+
+    fn header_image(&self) -> [u8; header_at::END] {
+        let mut b = [0u8; header_at::END];
+        b[0..8].copy_from_slice(self.seat_fields);
+        b[8..40].copy_from_slice(self.rng);
+        b[40..44].copy_from_slice(&self.next_ts.to_le_bytes());
+        b[44..46].copy_from_slice(&self.batch_next.to_le_bytes());
+        b
+    }
+
+    fn set_header_image(&mut self, b: &[u8; header_at::END]) {
+        self.seat_fields.copy_from_slice(&b[0..8]);
+        self.rng.copy_from_slice(&b[8..40]);
+        *self.next_ts = u32::from_le_bytes([b[40], b[41], b[42], b[43]]);
+        *self.batch_next = u16::from_le_bytes([b[44], b[45]]);
+    }
+
+    // ------------------------------------------------ resolve
+
+    fn live(&self, a: u32) -> Result<usize, EmitError> {
+        crate::store::resolve(self.slots, ObjRef::from_u32(a))
+            .map(|s| s as usize)
+            .ok_or(EmitError::Stale(a))
+    }
+
+    fn seat(&self, ev: &Event, k: K) -> Result<usize, EmitError> {
+        let s = ev.seat() as usize;
+        if s < self.n && s < self.seats.len() {
+            Ok(s)
+        } else {
+            Err(EmitError::BadOperand(k))
+        }
+    }
+
+    fn fold(
+        &mut self,
+        kind: K,
+        ev: &Event,
+        payload: &[u16],
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        match kind {
+            K::ZoneMove => self.fold_zone_move(ev),
+            K::Draw => self.fold_draw(ev),
+            K::PushSpell => self.fold_push_spell(ev),
+            K::Tap => self.fold_tap(ev, true),
+            K::Untap => self.fold_tap(ev, false),
+            K::MarkDamage => self.fold_damage(ev, true),
+            K::ClearDamage => self.fold_damage(ev, false),
+            K::GainLife => self.fold_life(ev, true),
+            K::LoseLife => self.fold_life(ev, false),
+            K::AddCounters => self.fold_counters(ev, true),
+            K::RemoveCounters => self.fold_counters(ev, false),
+            K::Chance => self.fold_chance(ev),
+            K::Shuffle => self.fold_shuffle(ev, payload),
+            K::Designate => self.fold_designate(ev, true),
+            K::Undesignate => self.fold_designate(ev, false),
+            K::SeatLeaves => self.fold_seat_leaves(ev),
+            K::Tally => self.fold_tally(ev),
+            K::PushAbility => self.fold_push_ability(ev),
+            K::PopStack => self.fold_pop_stack(ev),
+            K::FramePush => self.fold_frame_push(ev, payload),
+            K::FramePop => self.fold_frame_pop(ev),
+            K::FrameSet => self.fold_frame_set(ev),
+            K::SetDecision => self.fold_set_decision(ev),
+            K::ChoiceMade => self.fold_choice_made(ev),
+            K::PriorityTo => self.fold_priority_to(ev),
+            K::TurnBegin => self.fold_turn_begin(ev),
+            K::StepBegin => self.fold_step(ev, true),
+            K::StepEnd => self.fold_step(ev, false),
+            K::AddTurn => self.fold_add_turn(ev),
+            K::AddStep => self.fold_add_step(ev),
+            K::SkipNext => self.fold_skip_next(ev),
+            other => Err(EmitError::Unsupported(other)),
+        }
+    }
+}
+
+/// The kinds `emit` folds today; every other defined kind is
+/// [`EmitError::Unsupported`].
+pub const FOLDED: u128 = K::ZoneMove.mask()
+    | K::Draw.mask()
+    | K::PushSpell.mask()
+    | K::Tap.mask()
+    | K::Untap.mask()
+    | K::MarkDamage.mask()
+    | K::ClearDamage.mask()
+    | K::GainLife.mask()
+    | K::LoseLife.mask()
+    | K::AddCounters.mask()
+    | K::RemoveCounters.mask()
+    | K::Chance.mask()
+    | K::Shuffle.mask()
+    | K::Designate.mask()
+    | K::Undesignate.mask()
+    | K::SeatLeaves.mask()
+    | K::Tally.mask()
+    | K::PushAbility.mask()
+    | K::PopStack.mask()
+    | K::FramePush.mask()
+    | K::FramePop.mask()
+    | K::FrameSet.mask()
+    | K::SetDecision.mask()
+    | K::ChoiceMade.mask()
+    | K::PriorityTo.mask()
+    | K::TurnBegin.mask()
+    | K::StepBegin.mask()
+    | K::StepEnd.mask()
+    | K::AddTurn.mask()
+    | K::AddStep.mask()
+    | K::SkipNext.mask();
+
+// ---------------------------------------------------------------- emit
+
+/// Emits one event (03 "Algorithms", D4): journals the prior bytes of the
+/// fields it writes while a mark is open, folds it into the store, bumps the
+/// generation of every facet in `WRITES[kind]` and sets them dirty on the
+/// slots and seats it wrote, then, under `Full`, appends the row to `log`.
+/// `payload` is the transition's staged payload in `Scratch` (a `Shuffle`'s
+/// order at offset `c`). Returns the new ObjRef of a zone move, else
+/// `ObjRef::NONE`. On an error nothing changed.
+pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    ev: &Event,
+    payload: &[u16],
+) -> Result<ObjRef, EmitError> {
+    let kind = ev.event_kind().ok_or(EmitError::Undefined(ev.kind))?;
+    let w = WRITES[kind as usize];
+    let mut r = g.regions();
+    let head = r.mb.head();
+    let (obj, t) = match r.fold(kind, ev, payload) {
+        Ok(x) => x,
+        Err(e) => {
+            r.mb.truncate_to(head);
+            return Err(e);
+        }
+    };
+    let mut dr = d.regions();
+    dr.bump(w);
+    if let Some(s) = t.slot {
+        dr.set_dirty_slot(s as usize, w);
+    }
+    let mut seats = t.seats;
+    while seats != 0 {
+        dr.set_dirty_seat(seats.trailing_zeros() as usize, w);
+        seats &= seats - 1;
+    }
+    if let Some(s) = t.library {
+        for &slot in zone::segment(r.order, r.zones, r.index, zone::library(s as usize)) {
+            dr.set_dirty_slot(slot as usize, w);
+        }
+    }
+    if J::RECORDS_EVENTS {
+        log.append(ev);
+    }
+    Ok(obj)
+}
+
+/// Hands out the next event-batch id from the header's `batch_next` (03
+/// "Event batches"; a u16 that wraps). Journalled while a mark is open, so a
+/// rollback restores it.
+pub fn next_batch<G: EmitStore + ?Sized>(g: &mut G) -> Result<u16, EmitError> {
+    let mut r = g.regions();
+    let id = *r.batch_next;
+    r.save_header(header_at::BATCH_NEXT, 2, id)?;
+    *r.batch_next = id.wrapping_add(1);
+    Ok(id)
+}
+
+/// Emits a staged batch (D4 phase 3): takes one batch id, stamps it on every
+/// row, then emits the rows in order. `out[i]` (when `out` is long enough)
+/// gets row `i`'s result. An error at row `i` stops there and returns
+/// `(i, error)`: rows before it stay emitted, and the transition stops (a
+/// capacity stall, or an operand `act` should have dropped).
+pub fn emit_batch<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    rows: &mut [Event],
+    payload: &[u16],
+    out: &mut [ObjRef],
+) -> Result<u16, (usize, EmitError)> {
+    let id = next_batch(g).map_err(|e| (0, e))?;
+    for (i, row) in rows.iter_mut().enumerate() {
+        row.batch = id;
+        let r = emit::<J, L, G>(g, d, log, row, payload).map_err(|e| (i, e))?;
+        if let Some(o) = out.get_mut(i) {
+            *o = r;
+        }
+    }
+    Ok(id)
+}

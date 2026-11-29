@@ -323,6 +323,7 @@ macro_rules! touched {
                     lki_spill
                 );
                 cmp!(f, a, b, facet::CONTROL, control, frames);
+                cmp!(f, a, b, facet::TURN_PLAN, turn_plan);
                 cmp!(
                     f,
                     a,

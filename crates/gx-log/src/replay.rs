@@ -13,69 +13,42 @@
 //! tape instead of a seed, and refolds the chain hash; [`verify`] checks the
 //! hash and the final store against the recording.
 //!
-//! Applied kinds, until `emit` lands and replay goes through it:
-//!
-//! | Kind | Fold |
-//! |---|---|
-//! | `ZoneMove` | `a` is the moved object's `ObjRef`; `c` is `gx_state::zone::pack_dest`'s `to | pos << 8`; `from` is the object's zone now; every cause but `Create` (whose physical fields are not in the row) |
-//! | `Draw` | the seat's top library card to its hand (CR 121.1, 704.5b) |
-//! | `Chance` | the tape's next result for (`cause` purpose, `a` bound) must equal `b` |
-//!
-//! Any other kind stops the replay with [`ReplayError::Unsupported`].
+//! Replay goes through `gx_state::event::emit` (`NoJournal`), so it folds
+//! every kind `emit` folds, `Create` included, with the same tallies, dirty
+//! bits and checks as the live game; there is no second set of folds. Random
+//! rows (`Chance`, `Shuffle`) take their results from the tape and fold as
+//! `Tape` rows whatever source the game used, so a replay needs no seed and
+//! never advances the start's generator; [`verify`] therefore compares the
+//! final store with the generator state left out (03: a replay carries random
+//! results, not seeds). A kind `emit` does not fold stops the replay with
+//! [`ReplayError::Unsupported`].
 
 use crate::log::{self, FullRing};
-use gx_state::event::{Event, EventKind, Purpose};
+use gx_state::event::{
+    EmitDerived, EmitError, EmitStore, Event, EventKind, Purpose, SourceFlag, emit,
+};
+use gx_state::journal::NoJournal;
 use gx_state::rng::{ChanceError, ChanceSource, MAX_SHUFFLE, Recorder, Tape};
-use gx_state::store::{ObjRef, n4, n8};
-use gx_state::zone::{Cause, MoveError, Pos, unpack_dest};
+use gx_state::zone::{self, MoveError};
 
-/// The store operations a replay folds through: one impl per seat-count layout.
-pub trait ReplayStore: Copy + PartialEq {
-    /// Resolves an object reference (CR 400.7).
-    fn resolve(&self, r: ObjRef) -> Option<u16>;
-    /// The zone byte of `slot`.
-    fn zone_of(&self, slot: u16) -> u8;
-    /// The store-side `ZoneMove` fold.
-    fn zone_move(
-        &mut self,
-        slot: u16,
-        from: u8,
-        to: u8,
-        pos: Pos,
-        cause: Cause,
-    ) -> Result<ObjRef, MoveError>;
-    /// The `Draw` fold.
-    fn draw(&mut self, seat: usize) -> Result<Option<ObjRef>, MoveError>;
+/// A store a replay folds into: any `emit` store that copies and compares
+/// (one impl per seat-count layout, through `EmitStore`).
+pub trait ReplayStore: EmitStore + Copy + PartialEq {
+    /// The store header's generator bytes.
+    fn generator(&self) -> [u8; 32];
 }
 
-macro_rules! replay_store {
-    ($m:ident) => {
-        impl ReplayStore for $m::Store {
-            fn resolve(&self, r: ObjRef) -> Option<u16> {
-                $m::Store::resolve(self, r)
-            }
-            fn zone_of(&self, slot: u16) -> u8 {
-                self.slots[slot as usize].zone
-            }
-            fn zone_move(
-                &mut self,
-                slot: u16,
-                from: u8,
-                to: u8,
-                pos: Pos,
-                cause: Cause,
-            ) -> Result<ObjRef, MoveError> {
-                $m::Store::zone_move(self, slot, from, to, pos, cause)
-            }
-            fn draw(&mut self, seat: usize) -> Result<Option<ObjRef>, MoveError> {
-                $m::Store::draw(self, seat)
-            }
-        }
-    };
+impl ReplayStore for gx_state::store::n4::Store {
+    fn generator(&self) -> [u8; 32] {
+        self.header.rng
+    }
 }
 
-replay_store!(n4);
-replay_store!(n8);
+impl ReplayStore for gx_state::store::n8::Store {
+    fn generator(&self) -> [u8; 32] {
+        self.header.rng
+    }
+}
 
 /// A recording: the start, the actions and random results after it, and the
 /// `Full` journal of the events they produced (12 "Replication").
@@ -173,6 +146,9 @@ pub enum ReplayError {
     Hash { recorded: u64, replayed: u64 },
     /// The final store differs from the expected one.
     Store,
+    /// `emit` refused the row for another reason (a capacity stall, a
+    /// divergence, a mark error).
+    Emit { index: u32, err: EmitError },
 }
 
 /// What a replay produced.
@@ -185,15 +161,24 @@ pub struct Replayed<St> {
     pub events: u32,
 }
 
-/// Re-applies every logged event of `rec` to a copy of its start, with random
-/// results from its tape and no seed. Allocates nothing.
+/// Re-applies every logged event of `rec` to a copy of its start through
+/// `emit`, with random results from its tape and no seed. Allocates nothing.
 pub fn replay<St: ReplayStore>(rec: &Record<St>) -> Result<Replayed<St>, ReplayError> {
     let mut st = rec.start;
+    let mut d = <St::Derived as EmitDerived>::ZERO;
     let mut tape = Tape::new(&rec.tape);
     let mut hash = log::SEED;
     let mut index = 0u32;
+    let mut order = [0u16; MAX_SHUFFLE];
     for row in rec.log.rows() {
-        apply(&mut st, &mut tape, index, &Event::from_bytes(row))?;
+        apply(
+            &mut st,
+            &mut d,
+            &mut tape,
+            &mut order,
+            index,
+            &Event::from_bytes(row),
+        )?;
         hash = log::step(hash, row);
         index += 1;
     }
@@ -210,7 +195,7 @@ pub fn replay<St: ReplayStore>(rec: &Record<St>) -> Result<Replayed<St>, ReplayE
 }
 
 /// Replays `rec` and checks the refolded hash against its log's and the
-/// final store against `expected`.
+/// final store against `expected`, generator state aside (module doc).
 pub fn verify<St: ReplayStore>(
     rec: &Record<St>,
     expected: &St,
@@ -222,7 +207,12 @@ pub fn verify<St: ReplayStore>(
             replayed: r.hash,
         });
     }
-    if r.store != *expected {
+    let mut r = r;
+    let replayed = *r.store.regions().rng;
+    *r.store.regions().rng = expected.generator();
+    let same = r.store == *expected;
+    *r.store.regions().rng = replayed;
+    if !same {
         return Err(ReplayError::Store);
     }
     Ok(r)
@@ -230,35 +220,20 @@ pub fn verify<St: ReplayStore>(
 
 fn apply<St: ReplayStore>(
     st: &mut St,
+    d: &mut St::Derived,
     tape: &mut Tape<'_>,
+    order: &mut [u16; MAX_SHUFFLE],
     index: u32,
-    ev: &Event,
+    row: &Event,
 ) -> Result<(), ReplayError> {
-    let mv = |err| ReplayError::Move { index, err };
+    let bad = ReplayError::BadRow { index };
+    let tape_err = |err| ReplayError::Chance { index, err };
+    let mut ev = *row;
+    let mut len = 0;
     match ev.event_kind() {
-        Some(EventKind::ZoneMove) => {
-            let cause = Cause::from_u8(ev.cause).ok_or(ReplayError::BadRow { index })?;
-            if cause == Cause::Create {
-                return Err(ReplayError::Unsupported {
-                    index,
-                    kind: ev.kind,
-                });
-            }
-            let slot = st
-                .resolve(ObjRef::from_u32(ev.a))
-                .ok_or(ReplayError::BadRow { index })?;
-            let (to, pos) = unpack_dest(ev.c());
-            let from = st.zone_of(slot);
-            st.zone_move(slot, from, to, pos, cause).map_err(mv)?;
-        }
-        Some(EventKind::Draw) => {
-            st.draw(ev.seat() as usize).map_err(mv)?;
-        }
         Some(EventKind::Chance) => {
-            let purpose = Purpose::from_u8(ev.cause).ok_or(ReplayError::BadRow { index })?;
-            let got = tape
-                .chance(purpose, ev.a)
-                .map_err(|err| ReplayError::Chance { index, err })?;
+            let purpose = Purpose::from_u8(ev.cause).ok_or(bad)?;
+            let got = tape.chance(purpose, ev.a).map_err(tape_err)?;
             if got != ev.b {
                 return Err(ReplayError::ChanceValue {
                     index,
@@ -266,13 +241,29 @@ fn apply<St: ReplayStore>(
                     tape: got,
                 });
             }
+            ev = ev.with_flags(SourceFlag::Tape as u8);
         }
-        _ => {
-            return Err(ReplayError::Unsupported {
-                index,
-                kind: ev.kind,
-            });
+        Some(EventKind::Shuffle) => {
+            let r = st.regions();
+            let lib = zone::library(ev.seat() as usize);
+            let h = zone::header_of(r.index, lib).filter(|_| (ev.seat() as usize) < r.n);
+            len = h.map(|h| r.zones[h].len as usize).ok_or(bad)?;
+            if len > MAX_SHUFFLE {
+                return Err(bad);
+            }
+            tape.shuffle(&mut order[..len]).map_err(tape_err)?;
+            ev = ev.with_flags(SourceFlag::Tape as u8).with_c(0);
         }
+        _ => {}
     }
+    emit::<NoJournal, (), St>(st, d, &mut (), &ev, &order[..len]).map_err(|err| match err {
+        EmitError::Move(err) => ReplayError::Move { index, err },
+        EmitError::Undefined(_) | EmitError::Unsupported(_) => ReplayError::Unsupported {
+            index,
+            kind: row.kind,
+        },
+        EmitError::Stale(_) | EmitError::BadOperand(_) => bad,
+        err => ReplayError::Emit { index, err },
+    })?;
     Ok(())
 }

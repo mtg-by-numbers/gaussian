@@ -1,0 +1,109 @@
+//! Random folds: `Chance`, `Shuffle` (03 "Randomness").
+
+use super::*;
+
+impl Regions<'_> {
+    // ------------------------------------------------ randomness
+
+    pub(super) fn generator(&self) -> Result<Xoshiro256, EmitError> {
+        Xoshiro256::from_bytes(self.rng).ok_or(EmitError::Unseeded)
+    }
+
+    pub(super) fn fold_chance(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let k = K::Chance;
+        let purpose = Purpose::from_u8(ev.cause).ok_or(EmitError::BadOperand(k))?;
+        let source = SourceFlag::from_u8(ev.flags()).ok_or(EmitError::BadOperand(k))?;
+        let (bound, value) = (ev.a, ev.b);
+        if bound == 0 || value >= bound {
+            return Err(EmitError::BadOperand(k));
+        }
+        if source == SourceFlag::Rng {
+            let mut r = Rng::new(self.generator()?);
+            let v = r
+                .chance(purpose, bound)
+                .map_err(|_| EmitError::BadOperand(k))?;
+            if v != value {
+                return Err(EmitError::Divergence(k));
+            }
+            self.save_header(header_at::RNG, 32, ev.batch)?;
+            *self.rng = r.state.to_bytes();
+        }
+        Ok((ObjRef::NONE, Touched::default()))
+    }
+
+    pub(super) fn fold_shuffle(
+        &mut self,
+        ev: &Event,
+        payload: &[u16],
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        let k = K::Shuffle;
+        let s = self.seat(ev, k)?;
+        let source = SourceFlag::from_u8(ev.flags()).ok_or(EmitError::BadOperand(k))?;
+        let lib = zone::library(s);
+        let h = zone::header_of(self.index, lib).ok_or(EmitError::BadOperand(k))?;
+        let (start, len) = (self.zones[h].start as usize, self.zones[h].len as usize);
+        if len > MAX_SHUFFLE {
+            return Err(EmitError::BadOperand(k));
+        }
+        let at = ev.c() as usize;
+        let staged = payload.get(at..at + len);
+        let mut order = [0u16; MAX_SHUFFLE];
+        let order = &mut order[..len];
+        let mut next = None;
+        if source == SourceFlag::Rng {
+            let mut r = Rng::new(self.generator()?);
+            r.shuffle(order).map_err(|_| EmitError::BadOperand(k))?;
+            if let Some(st) = staged
+                && len > 0
+                && st != &order[..]
+            {
+                return Err(EmitError::Divergence(k));
+            }
+            next = Some(r.state);
+        } else {
+            let st = staged.ok_or(EmitError::BadOperand(k))?;
+            if !is_permutation(st) {
+                return Err(EmitError::BadOperand(k));
+            }
+            order.copy_from_slice(st);
+        }
+        if (0..len).any(|p| self.slots[self.order[start + p] as usize].incarnation == u16::MAX) {
+            return Err(super::moves::incarnation_wrap());
+        }
+        if next.is_some() {
+            self.save_header(header_at::RNG, 32, ev.batch)?;
+        }
+        for p in 0..len {
+            let si = self.order[start + p] as usize;
+            self.save_slot(si, 0, slot_at::STATUS, ev.batch)?;
+            self.save_slot(si, slot_at::ORIGIN, 3, ev.batch)?;
+        }
+        // Gather the physical slices (D20), then write position p from order[p].
+        let mut phys = [(0u16, 0u8, 0u8, 0u16, 0u8); MAX_SHUFFLE];
+        for (p, ph) in phys.iter_mut().enumerate().take(len) {
+            let sl = &self.slots[self.order[start + p] as usize];
+            *ph = (sl.card, sl.face, sl.bits_owner, sl.origin, sl.cmdr);
+        }
+        for p in 0..len {
+            let (card, face, own, origin, cmdr) = phys[order[p] as usize];
+            let sl = &mut self.slots[self.order[start + p] as usize];
+            sl.card = card;
+            sl.face = face;
+            sl.bits_owner = own;
+            sl.origin = origin;
+            sl.cmdr = cmdr;
+            sl.incarnation = zone::next_incarnation(sl.incarnation);
+            sl.known = 0;
+        }
+        if let Some(st) = next {
+            *self.rng = st.to_bytes();
+        }
+        Ok((
+            ObjRef::NONE,
+            Touched {
+                library: Some(s as u8),
+                ..Touched::default()
+            },
+        ))
+    }
+}

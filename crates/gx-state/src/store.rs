@@ -122,7 +122,7 @@ macro_rules! layout {
             use super::d01_store_identity_zones::{CounterCell, Header, Lki, Seat, Slot};
             use crate::journal::MarkBuffer;
             use crate::rng::Xoshiro256;
-            use super::d04_control_stack::Control;
+            use super::d04_control_stack::{Control, TurnPlan};
             use super::d05_cast_resolve::LinkedAbilityRecord;
             use super::d06_layers::{CeRecord, LkiSpill, LkiSpillPool};
             use super::d07_replacement::Shield;
@@ -167,6 +167,7 @@ macro_rules! layout {
             const BEFORE_END: usize = BEFORE_CONTROL
                 + PAD_CONTROL
                 + size_of::<Control>()
+                + size_of::<TurnPlan>()
                 + 6 * S
                 + size_of::<MarkBuffer>()
                 + size_of::<[Pending; S / 8]>()
@@ -237,6 +238,8 @@ macro_rules! layout {
                 pub pad_control: [u8; PAD_CONTROL],
                 /// Control header and decision record (04): 16 B.
                 pub control: Control,
+                /// The turn plan (04, CR 500.7 to 500.11): 40 B.
+                pub turn_plan: TurnPlan,
                 /// The frame byte stack (04, D7): 6 B x S.
                 pub frames: [u8; 6 * S],
                 /// Undo mark buffer: `UndoRec`s since the open marks and the
@@ -305,7 +308,7 @@ macro_rules! layout {
                 pub stickers_free: [u32; (8 * N).div_ceil(32)],
                 /// This-turn tallies, `Tally` (03): 2 B x 64 x N.
                 pub history: [[u16; 64]; N],
-                /// Padding to a whole line (8 B at four seats, 24 at eight).
+                /// Padding to a whole line (32 B at four seats, 48 at eight).
                 pub pad_end: [u8; PAD_END],
             }
 
@@ -319,6 +322,9 @@ macro_rules! layout {
                 assert!(offset_of!(Store, order) % 64 == 0);
                 assert!(offset_of!(Store, zones) % 64 == 0);
                 assert!(offset_of!(Store, control) % 64 == 0);
+                assert!(offset_of!(Store, turn_plan) == offset_of!(Store, control) + 16);
+                assert!(offset_of!(Store, frames) == offset_of!(Store, turn_plan) + 40);
+                assert!(offset_of!(Store, frames) % 8 == 0);
                 assert!(offset_of!(Store, pad_control) == BEFORE_CONTROL);
             };
 
@@ -355,6 +361,7 @@ macro_rules! layout {
                         lki_spill: [LkiSpill::ZERO; S / 8],
                         pad_control: [0; PAD_CONTROL],
                         control: Control::ZERO,
+                        turn_plan: TurnPlan::ZERO,
                         frames: [0; 6 * S],
                         mark_buffer: MarkBuffer::ZERO,
                         pending: [Pending::ZERO; S / 8],

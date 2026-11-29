@@ -12,12 +12,12 @@ regions = [
   { name = "slots", bytes = 32768, kind = "objects" },
   { name = "zones", bytes = 1268, kind = "objects" },
   { name = "LKI, spill", bytes = 5136, kind = "objects" },
-  { name = "control, marks", bytes = 7248, kind = "procedure" },
+  { name = "control, marks", bytes = 7288, kind = "procedure" },
   { name = "triggers, shields", bytes = 3360, kind = "procedure" },
   { name = "effects", bytes = 4632, kind = "effectsg" },
   { name = "combat", bytes = 2580, kind = "procedure" },
   { name = "pools", bytes = 5980, kind = "procedure" },
-  { name = "padding", bytes = 100, kind = "reserve" },
+  { name = "padding", bytes = 124, kind = "reserve" },
 ]
 
 [[map.bars]]
@@ -27,12 +27,12 @@ regions = [
   { name = "slots", bytes = 65536, kind = "objects" },
   { name = "zones", bytes = 2500, kind = "objects" },
   { name = "LKI, spill", bytes = 10264, kind = "objects" },
-  { name = "control, marks", bytes = 10320, kind = "procedure" },
+  { name = "control, marks", bytes = 10360, kind = "procedure" },
   { name = "triggers, shields", bytes = 6704, kind = "procedure" },
   { name = "effects", bytes = 9256, kind = "effectsg" },
   { name = "combat", bytes = 5144, kind = "procedure" },
   { name = "pools", bytes = 11944, kind = "procedure" },
-  { name = "padding", bytes = 60, kind = "reserve" },
+  { name = "padding", bytes = 84, kind = "reserve" },
 ]
 
 [[map.bars]]

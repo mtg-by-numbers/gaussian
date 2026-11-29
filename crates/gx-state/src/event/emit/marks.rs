@@ -1,0 +1,373 @@
+//! Undo marks: open, close, keep and rollback (03 "Undo marks", D6, CR 733.1).
+
+use super::*;
+
+// ---------------------------------------------------------------- marks
+
+/// The mark state of a control header (04): `top`, `used`, `depth`, flags and the decision record.
+pub fn mark_state(c: &Control) -> MarkState {
+    let (f, n) = (c.frame.to_le_bytes(), c.count.to_le_bytes());
+    MarkState {
+        top: c.top,
+        used: c.used,
+        depth: c.depth,
+        cflags: c.flags,
+        decision: [
+            c.seat, c.answerer, c.dkind, c.dflags, f[0], f[1], n[0], n[1],
+        ],
+    }
+}
+
+fn restore_control(c: &mut Control, m: &MarkState) {
+    c.top = m.top;
+    c.used = m.used;
+    c.depth = m.depth;
+    c.flags = m.cflags;
+    let d = m.decision;
+    c.seat = d[0];
+    c.answerer = d[1];
+    c.dkind = d[2];
+    c.dflags = d[3];
+    c.frame = u16::from_le_bytes([d[4], d[5]]);
+    c.count = u16::from_le_bytes([d[6], d[7]]);
+}
+
+/// Opens an undo mark (CR 601.2a, 602.2a; 03 "Undo marks"): saves the
+/// control header and decision record and, under `Full`, the log's
+/// [`FullMark`](journal::FullMark) as the mark's first record.
+pub fn open_mark<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    log: &L,
+) -> Result<MarkHandle, CapacityExceeded> {
+    let r = g.regions();
+    let state = mark_state(r.control);
+    let h = r.mb.open(state)?;
+    if J::RECORDS_EVENTS
+        && let Err(e) = r.mb.push_full(&log.mark())
+    {
+        // The mark was just opened and holds no record: closing it undoes the open.
+        let _ = r.mb.close(h);
+        return Err(e);
+    }
+    Ok(h)
+}
+
+/// Closes the newest mark (`CastCommitted`).
+pub fn close_mark<G: EmitStore + ?Sized>(g: &mut G, h: MarkHandle) -> Result<(), MarkError> {
+    g.regions().mb.close(h)
+}
+
+/// Pushes a keep record: final events rollback re-emits (CR 733.1). A kept
+/// `Shuffle` must have its order staged in `payload` at its `c`, whatever its
+/// source: the order is copied into the mark buffer beside the record, since
+/// `Scratch` does not survive a decision (D2). Ok(false) with no mark open.
+/// On an error nothing was pushed.
+pub fn keep<G: EmitStore + ?Sized>(
+    g: &mut G,
+    events: &[Event],
+    payload: &[u16],
+) -> Result<bool, EmitError> {
+    let r = g.regions();
+    if !r.mb.is_open() {
+        return Ok(false);
+    }
+    let head = r.mb.head();
+    let ev = events.first().map_or(0, |e| e.batch);
+    r.mb.push_keep(ev, events)?;
+    for (i, e) in events.iter().enumerate() {
+        if e.event_kind() != Some(K::Shuffle) {
+            continue;
+        }
+        let lib = zone::library(e.seat() as usize);
+        let len = zone::header_of(r.index, lib).map(|h| r.zones[h].len as usize);
+        let at = e.c() as usize;
+        let Some(order) = len.and_then(|n| payload.get(at..at + n)) else {
+            r.mb.truncate_to(head);
+            return Err(EmitError::BadOperand(K::Shuffle));
+        };
+        for (c, chunk) in order.chunks(KEEP_DATA_WORDS).enumerate() {
+            let off = (c * KEEP_DATA_WORDS) as u16;
+            if let Err(x) = r.mb.push_keep_data(i as u16, off, chunk) {
+                r.mb.truncate_to(head);
+                return Err(x.into());
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// Order words per keep-data record (248 bytes of prior-byte room).
+const KEEP_DATA_WORDS: usize = 124;
+
+/// Words of kept shuffle orders rollback can hold: the mark buffer's size.
+const KEPT_WORDS: usize = crate::journal::MARK_BUFFER_BYTES / 2;
+
+/// Writes prior bytes back into the store and sets dirty what it restored.
+struct Restore<'r, 'a, 'd> {
+    r: &'r mut Regions<'a>,
+    d: &'r mut DerivedRegions<'d>,
+    facets: FacetSet,
+    /// End of the highest frame bytes restored.
+    frames_hi: usize,
+}
+
+impl Restore<'_, '_, '_> {
+    fn order(&mut self, slot: u16, p: &[u8]) -> bool {
+        if p.len() != 8 {
+            return false;
+        }
+        let (flags, hf, pf, ht, pt) = (
+            p[0],
+            p[1] as usize,
+            u16::from_le_bytes([p[2], p[3]]) as usize,
+            p[4] as usize,
+            u16::from_le_bytes([p[6], p[7]]) as usize,
+        );
+        let r = &mut *self.r;
+        if flags & ORDER_INSERTED != 0 {
+            if ht >= r.zones.len() || pt >= r.zones[ht].len as usize {
+                return false;
+            }
+            if r.order[r.zones[ht].start as usize + pt] != slot {
+                return false;
+            }
+            zone::remove(r.order, r.zones, ht, pt);
+        }
+        if flags & ORDER_REMOVED != 0 {
+            if hf >= r.zones.len() || zone::used(r.zones) >= r.order.len() {
+                return false;
+            }
+            zone::insert(r.order, r.zones, hf, pf, slot);
+        }
+        self.facets |= facet::ORDER;
+        self.d.set_dirty_slot(slot as usize, facet::ORDER);
+        true
+    }
+
+    fn word(&mut self, pool_id: u16, off: usize, p: &[u8]) -> bool {
+        if p.len() != 4 || !off.is_multiple_of(4) {
+            return false;
+        }
+        let v = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
+        let per_set = self.r.locked.len() / 16;
+        let (words, f) = match pool_id {
+            pool::FREE => (&mut *self.r.free, facet::ZONE),
+            pool::COUNTER_FREE => (&mut *self.r.counter_free, facet::COUNTERS),
+            pool::LOCKED => (&mut *self.r.locked, facet::CE),
+            _ => return false,
+        };
+        let changed = match words.get_mut(off / 4) {
+            Some(w) => core::mem::replace(w, v) ^ v,
+            None => return false,
+        };
+        // Set dirty the slots whose bit the restore flipped (gx-view pulls per slot).
+        let first = match pool_id {
+            pool::FREE => Some(32 * (off / 4)),
+            pool::LOCKED if per_set > 0 => Some(32 * ((off / 4) % per_set)),
+            _ => None,
+        };
+        if let Some(first) = first {
+            let mut m = changed;
+            while m != 0 {
+                self.d
+                    .set_dirty_slot(first + m.trailing_zeros() as usize, f);
+                m &= m - 1;
+            }
+        }
+        self.facets |= f;
+        true
+    }
+}
+
+impl UndoTarget for Restore<'_, '_, '_> {
+    fn restore(&mut self, rec: &UndoRec, p: &[u8]) -> bool {
+        let (t, off) = (rec.target as usize, rec.offset as usize);
+        match rec.region {
+            region::SLOT => {
+                if t >= self.r.slots.len() || off + p.len() > SLOT_BYTES {
+                    return false;
+                }
+                let mut b = bytes::slot_to_bytes(&self.r.slots[t]);
+                b[off..off + p.len()].copy_from_slice(p);
+                self.r.slots[t] = bytes::slot_from_bytes(&b);
+                let f = verify::slot_range_facets(off, p.len());
+                self.d.set_dirty_slot(t, f);
+                self.facets |= f;
+                true
+            }
+            region::SEAT => {
+                if t >= self.r.seats.len() || off + p.len() > bytes::SEAT_BYTES {
+                    return false;
+                }
+                let mut b = bytes::seat_to_bytes(&self.r.seats[t]);
+                b[off..off + p.len()].copy_from_slice(p);
+                self.r.seats[t] = bytes::seat_from_bytes(&b);
+                let f = verify::seat_range_facets(off, p.len());
+                self.d.set_dirty_seat(t, f);
+                self.facets |= f;
+                true
+            }
+            region::HEADER => {
+                if off + p.len() > header_at::END {
+                    return false;
+                }
+                let old = self.r.header_image();
+                let mut b = old;
+                b[off..off + p.len()].copy_from_slice(p);
+                self.r.set_header_image(&b);
+                self.header_seats(&old, &b);
+                self.facets |= verify::header_range_facets(off, p.len());
+                true
+            }
+            region::ORDER => self.order(rec.target, p),
+            region::POOLS => match rec.target {
+                pool::COUNTER_CELLS => {
+                    let c = off / CELL_BYTES;
+                    if !off.is_multiple_of(CELL_BYTES)
+                        || p.len() != CELL_BYTES
+                        || c >= self.r.counter_spill.len()
+                    {
+                        return false;
+                    }
+                    let mut b = [0u8; CELL_BYTES];
+                    b.copy_from_slice(p);
+                    let cell = bytes::cell_from_bytes(&b);
+                    let owner = self.r.counter_spill[c].slot;
+                    self.r.counter_spill[c] = cell;
+                    self.d.set_dirty_slot(owner as usize, facet::COUNTERS);
+                    self.d.set_dirty_slot(cell.slot as usize, facet::COUNTERS);
+                    self.facets |= facet::COUNTERS;
+                    true
+                }
+                id => self.word(id, off, p),
+            },
+            region::HISTORY => {
+                let id = off / 2;
+                if t >= self.r.history.len() || p.len() != 2 || !off.is_multiple_of(2) || id >= 64 {
+                    return false;
+                }
+                self.r.history[t][id] = u16::from_le_bytes([p[0], p[1]]);
+                let f = tally::facet_of(id);
+                self.d.set_dirty_seat(t, f);
+                self.facets |= f;
+                true
+            }
+            region::CONTROL => self.control(rec.target, off, p),
+            _ => false,
+        }
+    }
+}
+
+impl Restore<'_, '_, '_> {
+    /// Seat dirty bits for restored header seat fields (F8): the left mask's
+    /// changed seats get `SEAT_STATUS`; the old and new active and priority
+    /// seats get `TURN | CONTROL`.
+    fn header_seats(&mut self, old: &[u8], new: &[u8]) {
+        let n = self.r.n;
+        let mut left = (old[header_at::LEFT] ^ new[header_at::LEFT]) as u32 & ((1 << n) - 1);
+        while left != 0 {
+            self.d
+                .set_dirty_seat(left.trailing_zeros() as usize, facet::SEAT_STATUS);
+            left &= left - 1;
+        }
+        for i in [2, 3] {
+            if old[i] != new[i] {
+                for s in [old[i], new[i]] {
+                    if (s as usize) < n {
+                        self.d
+                            .set_dirty_seat(s as usize, facet::TURN | facet::CONTROL);
+                    }
+                }
+            }
+        }
+    }
+
+    fn control(&mut self, target: u16, off: usize, p: &[u8]) -> bool {
+        use super::control::{plan_from_bytes, plan_to_bytes, target as t};
+        match target {
+            t::TURN_PLAN => {
+                if off + p.len() > TurnPlan::SIZE {
+                    return false;
+                }
+                let mut b = plan_to_bytes(self.r.turn_plan);
+                b[off..off + p.len()].copy_from_slice(p);
+                *self.r.turn_plan = plan_from_bytes(&b);
+                self.facets |= facet::TURN_PLAN;
+                true
+            }
+            t::FRAMES => match self.r.frames.get_mut(off..off + p.len()) {
+                Some(dst) => {
+                    dst.copy_from_slice(p);
+                    self.frames_hi = self.frames_hi.max(off + p.len());
+                    self.facets |= facet::CONTROL;
+                    true
+                }
+                None => false,
+            },
+            _ => false,
+        }
+    }
+}
+
+/// Rolls back to mark `h` (CR 733.1; 03 "Undo marks", D6): restores every
+/// store field written since the mark, newest first; sets dirty the facets it
+/// restored and bumps their generations (D11: never down; `derived` is never
+/// journalled); restores the control header and decision record from the
+/// mark; under `Full`, truncates the log to the mark's `FullMark`; then
+/// re-emits the keep records in order (copied to the front of `keeps` for the
+/// caller's after-write probe). Returns the number of keep events.
+pub fn rollback<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    h: MarkHandle,
+    keeps: &mut [Event],
+    _payload: &[u16],
+) -> Result<usize, EmitError> {
+    let mut words = [0u16; KEPT_WORDS];
+    let nkeep = {
+        let mut r = g.regions();
+        let mut dr = d.regions();
+        let full = if J::RECORDS_EVENTS {
+            r.mb.full_mark(h)
+        } else {
+            None
+        };
+        let used_now = r.control.used as usize;
+        let mut mb = *r.mb;
+        let mut t = Restore {
+            r: &mut r,
+            d: &mut dr,
+            facets: 0,
+            frames_hi: 0,
+        };
+        let (state, nkeep) = mb
+            .rollback_kept(h, &mut t, keeps, &mut words)
+            .map_err(EmitError::Mark)?;
+        let (facets, frames_hi) = (t.facets, t.frames_hi);
+        let hi = used_now.max(frames_hi).min(r.frames.len());
+        *r.mb = mb;
+        // Bytes above the mark's `used` were zero at the mark (control.rs).
+        let lo = (state.used as usize).min(hi);
+        r.frames[lo..hi].fill(0);
+        restore_control(r.control, &state);
+        dr.bump(facets | facet::CONTROL);
+        if let Some(fm) = full {
+            log.restore(fm);
+        }
+        nkeep
+    };
+    for k in 0..nkeep {
+        let mut ev = *keeps.get(k).ok_or(EmitError::Mark(MarkError::NoMark))?;
+        // A kept random result is re-emitted as recorded, never redrawn from
+        // the restored generator (03 "Keep records", CR 733.1).
+        if matches!(ev.event_kind(), Some(K::Shuffle | K::Chance)) {
+            ev = ev.with_flags(SourceFlag::Tape as u8);
+            if let Some(slot) = keeps.get_mut(k) {
+                *slot = ev;
+            }
+        }
+        emit::<J, L, G>(g, d, log, &ev, &words)?;
+    }
+    Ok(nkeep)
+}

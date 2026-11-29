@@ -176,7 +176,9 @@ fn mark_buffer_overflow_is_a_capacity_stall() {
 }
 
 /// Keep records: a library shuffle by a mana ability is not reversed; rollback
-/// restores the bytes, then re-emits the kept events in order (CR 733.1).
+/// restores the bytes, then re-emits the kept events in order (CR 733.1). The
+/// kept shuffle keeps its order, recorded in the mark buffer: it is not
+/// redrawn from the restored generator, which stays as it was at the mark.
 #[test]
 fn keep_records_are_re_emitted_after_rollback() {
     let (mut g, mut d) = game(4);
@@ -184,18 +186,24 @@ fn keep_records_are_re_emitted_after_rollback() {
     let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
     let a = obj(&g, 60);
     em::<Undo>(&mut g, &mut d, Event::tap(1, a)).unwrap();
+    let mut order = [0u16; 12];
+    Rng::new(g.rng().unwrap()).shuffle(&mut order).unwrap();
     let sh = Event::shuffle(2, 1, 0, SourceFlag::Rng);
-    em::<Undo>(&mut g, &mut d, sh).unwrap();
-    assert!(keep(&mut *g, &[sh]).unwrap());
+    emit::<Undo, (), St>(&mut g, &mut d, &mut (), &sh, &order).unwrap();
+    assert!(keep(&mut *g, &[sh], &order).unwrap());
     em::<Undo>(&mut g, &mut d, Event::lose_life(3, 0, 1, 0)).unwrap();
     let mut keeps = [Event::ZERO; 4];
     let armed = gx_alloc::check::arm();
     let n = rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut keeps, &[]).unwrap();
     assert_eq!(armed.disarm(), 0);
-    assert_eq!((n, keeps[0]), (1, sh));
+    let tape = sh.with_flags(SourceFlag::Tape as u8);
+    assert_eq!((n, keeps[0]), (1, tape));
     let (mut want, mut wd) = (Box::new(snap), Box::new(Dv::ZERO));
-    em::<NoJournal>(&mut want, &mut wd, sh).unwrap();
-    assert!(*g == *want, "only the kept shuffle remains");
+    emit::<NoJournal, (), St>(&mut want, &mut wd, &mut (), &tape, &order).unwrap();
+    assert!(
+        *g == *want,
+        "only the kept shuffle remains, generator as at the mark"
+    );
 }
 
 /// Nested marks: rolling back the inner one leaves the outer one's work; the outer one undoes all.
