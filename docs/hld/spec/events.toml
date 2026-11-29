@@ -33,6 +33,12 @@ note = "ordinary growth"
 
 [[free]]
 start = 77
+end = 79
+reserved = false
+note = "ordinary growth"
+
+[[free]]
+start = 82
 end = 95
 reserved = false
 note = "ordinary growth; the ordinal test fails a 97th kind"
@@ -668,3 +674,19 @@ group = "stack"
 writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "TIMESTAMP", "KNOWN", "CONTROLLER", "CONTROL", "CHARS_BASE"]
 payload = [{ operand = "a", width = 32, means = "new obj (a free slot)" }, { operand = "b", width = 32, means = "the copied stack object" }, { operand = "seat", width = 4, means = "the copy's controller and owner" }]
 names = "copy a spell or ability on the stack (707.10, 707.10b): the copy keeps the original's card, face, cast-as mode, X, modes and targets; not cast (707.10)"
+
+[[kind]]
+ordinal = 80
+name = "ShieldEnd"
+group = "effect"
+writes = ["SHIELDS"]
+payload = [{ operand = "c", width = 24, means = "shield record" }]
+names = "514.2, 615.1, 800.4a: a prevention shield's duration ends (cleanup) or its source's owner, its recipient or its recipient's owner leaves; the row is freed and zeroed"
+
+[[kind]]
+ordinal = 81
+name = "SbaChecked"
+group = "control"
+writes = ["SEAT_STATUS"]
+payload = [{ operand = "a", width = 32, means = "seat mask" }]
+names = "704.5b: the state-based check read the seats' drew-from-empty flags; it clears them, whether or not the loss happens"

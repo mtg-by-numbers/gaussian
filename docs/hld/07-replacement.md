@@ -294,14 +294,19 @@ can't be prevented (CR 615.12) runs the rider with `n = 0` and leaves
 `remaining` untouched.
 
 **Shield lifetime.** Every shield has one owner that frees it: the `ShieldUse`
-fold for a used-up shield, `CeEnd` for the rest:
+fold for a used-up shield, `ShieldEnd` (kind 80) for the rest. Both free the
+whole row and zero it, journalled through the `SHIELD_ROW` undo pool code:
 
 | Shield ends when | Freed by |
 |---|---|
 | used up, or a "next time" shield used once (CR 615.8) | the `ShieldUse` fold, which frees the row when `remaining` reaches 0 ([03](03-events-journal.md), kind 50) |
-| its duration ends, "this turn" included (CR 514.2) | `control::turn` at cleanup |
-| its recipient no longer resolves (CR 400.7) | `control::turn` at cleanup; inert until then |
-| its controller leaves the game (CR 800.4a) | `control::game` |
+| its duration ends, "this turn" included (CR 514.2) | `control::step`'s cleanup (`wear_off`): one `ShieldEnd` per used row in the 514.2 batch. A shield made by a resolving effect lasts until end of turn; nothing makes a static shield yet (it would take a "static" flag bit and be skipped) |
+| its recipient no longer resolves (CR 400.7) | the same cleanup batch; inert until then |
+| its recipient leaves, or a leaver owns its source or recipient (CR 800.4a) | the departure's tail (`control::leave`), one `ShieldEnd` each |
+
+Cost: the walk reads the free mask's words first and stops when every row is
+free, so a game with no shield pays a few word compares per cleanup and per
+departure.
 
 #### Skip (CR 614.10, 614.1b)
 

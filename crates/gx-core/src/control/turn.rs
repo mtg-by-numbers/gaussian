@@ -56,8 +56,7 @@ pub mod flag {
     /// `TurnBegin` has been proposed (and the stage moved on).
     pub const BEGUN: u8 = 2;
     /// `TurnBegin` went into a `Replace` frame: the next run checks whether
-    /// it happened (the plan's turn number) and ends "until your next turn"
-    /// durations, or drops the turn.
+    /// it happened (the plan's turn number), or drops the turn.
     pub const PROPOSED: u8 = 4;
 }
 
@@ -435,9 +434,15 @@ fn clear_skip<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// The seat header's format byte (13-seat-header.toml, `GameSetup`).
 const HEADER_FORMAT: usize = 6;
 
-/// Starts the turn: `act(TurnBegin)` (CR 500.1, 500.7; D4, W4-2), then the
-/// "until your next turn" durations of the seat end (611.2, one `CeEnd`
-/// batch). A set skip-turn bit (500.11) drops the seat's next turn of
+/// Starts the turn: the "until your next turn" durations of the seat end
+/// (611.2, `CeEnd` batches) and the store controller follows layer 2
+/// (613.1b, `control::follow`), then `act(TurnBegin)` (CR 500.1, 500.7; D4,
+/// W4-2), so a permanent whose control returns is its controller's as the
+/// turn begins and `TurnBegin` clears its sickness (302.6). A `CeEnd` batch
+/// that waits in a `Replace` frame ends this entry; the next one ends the
+/// rest (an ended record is not live) and goes on. With no live effect
+/// record this is one free-mask test and the follow's header bit. A set
+/// skip-turn bit (500.11) drops the seat's next turn of
 /// either kind instead (W4-9): the bit clears, an extra turn leaves the
 /// queue (`DropTurn`), and the frame pops with no `TurnBegin`, so the
 /// `Game` frame takes the next turn as though the skipped one did not exist
@@ -463,6 +468,11 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         clear_skip(cx, seat, skip::TURN)?;
         return no_turn(cx, seat, extra);
     }
+    step::end_durations(cx, f.at, Point::TurnBegins(seat))?;
+    if cx.top().map(|t| t.at) != Some(f.at) {
+        return Ok(Flow::Continue);
+    }
+    super::follow::sync(cx)?;
     cx.set(at + FLAGS, 1, (fl | flag::BEGUN) as u64)?;
     cx.set_pc(f.at, (LAST_NONE as u16) << 8)?;
     let ev = Event::new(K::TurnBegin, 0)
@@ -475,10 +485,6 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let want = cx.read(at + TURN_NO, 4) as u32;
             if cx.g.regions().turn_plan.turn_no != want {
                 return no_turn(cx, seat, extra);
-            }
-            if step::end_durations(cx, f.at, Point::TurnBegins(seat))? {
-                // F27 (b): the rest end on the next entry (`after_proposed`).
-                cx.set(at + FLAGS, 1, (fl | flag::BEGUN | flag::PROPOSED) as u64)?;
             }
             Ok(Flow::Continue)
         }
@@ -514,8 +520,8 @@ pub fn drop_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 }
 
 /// After a `TurnBegin` that waited in a `Replace` frame: whether it
-/// happened (the plan's turn number is the frame's) decides between ending
-/// the seat's durations and dropping the turn.
+/// happened (the plan's turn number is the frame's) decides whether the
+/// turn goes on or is dropped.
 fn after_proposed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -527,10 +533,6 @@ fn after_proposed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let want = cx.read(at + TURN_NO, 4) as u32;
     if cx.g.regions().turn_plan.turn_no != want {
         return no_turn(cx, seat, fl & flag::EXTRA != 0);
-    }
-    if step::end_durations(cx, f.at, Point::TurnBegins(seat))? {
-        // F27 (b): the rest end on the next entry, back here.
-        cx.set(at + FLAGS, 1, u64::from(fl | flag::PROPOSED))?;
     }
     Ok(Flow::Continue)
 }

@@ -22,6 +22,11 @@
 //!    that ceases the last of them also holds the rest of the steps (control
 //!    ends, controlled objects exiled, pending triggers dropped).
 //!
+//! A loss the `Sba` pass finds (CR 704.5a to 704.5c, 704.6c) puts only
+//! `SeatLeaves` in the pass's batch; the departure is staged on the frame's
+//! next entry, from the seats whose left flag is then set ([`tail_batch`]),
+//! so a `SeatLeaves` a replacement drops ceases nothing and ends nothing.
+//!
 //! Each batch is atomic. [`leave`] and the `Sba` pass run the next batches
 //! at once, and the `Priority` frame's SBA hook runs any still owed before a
 //! seat gets priority, so the whole departure lands in one transition, under
@@ -278,7 +283,10 @@ impl Leavers<'_> {
     ) -> Result<(), StepError> {
         self.control_ends(g, prog, rows)?;
         self.controlled(g, d, rows)?;
-        self.pending(g, rows)
+        self.pending(g, rows)?;
+        // 800.4a, 615.1: a shield whose source or recipient a leaver owns,
+        // or whose recipient is a leaver, ends (07 "Shield lifetime").
+        shield_ends(g, Some(self.mask), |ev| rows.push(ev))
     }
 
     /// 800.4a, second step: every `ce` record giving a leaver control ends.
@@ -370,6 +378,60 @@ impl Leavers<'_> {
         }
         Ok(())
     }
+}
+
+/// Calls `push` with one `ShieldEnd` per prevention shield in use (CR 514.2,
+/// 615.1; 07 "Shield lifetime"): every one at cleanup (`leavers` none; a
+/// shield made by a resolving effect lasts until end of turn, and nothing
+/// makes a static one yet), or, for seats `leavers` leaving (800.4a), those
+/// whose recipient is a leaver or whose source or recipient a leaver owns.
+/// Cost: the free mask's words while the pool is empty (one compare each),
+/// else one pass over the S/16 rows.
+pub fn shield_ends<G: GameStore>(
+    g: &G,
+    leavers: Option<u8>,
+    mut push: impl FnMut(Event) -> Result<(), StepError>,
+) -> Result<(), StepError> {
+    let f = g.facts();
+    if f.shields_free.iter().all(|&w| w == u32::MAX) {
+        return Ok(());
+    }
+    let owner = |v: u32| {
+        gx_state::store::resolve(f.slots, ObjRef::from_u32(v))
+            .and_then(|si| f.slots.get(usize::from(si)))
+            .map(|s| s.owner())
+    };
+    for (k, sh) in f.shields.iter().enumerate() {
+        if !word_used(f.shields_free, k) {
+            continue;
+        }
+        let ends = leavers.is_none_or(|m| {
+            let seat = (sh.recipient < crate::exec::SEAT_LIMIT).then_some(sh.recipient as u8);
+            [seat, owner(sh.recipient), owner(sh.source)]
+                .into_iter()
+                .flatten()
+                .any(|s| seat_in(m, s))
+        });
+        if ends {
+            push(Event::new(EventKind::ShieldEnd, 0).with_c(k as u32))?;
+        }
+    }
+    Ok(())
+}
+
+/// [`shield_ends`] at cleanup (CR 514.2), staged into `env.staged` from row
+/// `from`; returns the next free row.
+pub fn stage_shield_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    from: usize,
+) -> Result<usize, StepError> {
+    let mut rows = Rows {
+        out: cx.env.staged.get_mut(from..).unwrap_or(&mut []),
+        n: 0,
+        count_only: false,
+    };
+    shield_ends(&*cx.g, None, |ev| rows.push(ev))?;
+    Ok(from + rows.n)
 }
 
 /// The `GameOver` row once seats `rest` are all that remain (CR 104.2a: the
@@ -537,6 +599,50 @@ pub fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 .any(|&z| !zone::segment(r.order, r.zones, r.index, z).is_empty())
         })
         .fold(0, |m, s| m | 1 << s)
+}
+
+/// The departure tail of seats `mask`, whose `SeatLeaves` the `Sba` pass's
+/// batch already emitted (09 "Pass"; CR 704.5a to 704.5c with 800.4a): the
+/// 800.4a steps after `SeatLeaves` for those seats, then `GameOver` when at
+/// most one seat remains (104.2a, 104.4a), as one batch through `act`, then
+/// the rest of a split departure. Nothing when `mask` is none or the game
+/// is over. A pending decision whose answerer left is then withdrawn, as
+/// after [`leave`]. Returns whether the batch waits in a `Replace` frame.
+pub fn tail_batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mask: u8,
+) -> Result<bool, StepError> {
+    if mask == 0 || header_flags(cx) & super::GAME_OVER_FLAG != 0 {
+        return Ok(false);
+    }
+    let live = cx.live_mask();
+    let env = &mut *cx.env;
+    let mut rows = Rows {
+        out: env.staged,
+        n: 0,
+        count_only: false,
+    };
+    let lv = Leavers { mask, skip: &[] };
+    stage_steps(cx.g, cx.d, &mut env.derive, lv, &mut rows)?;
+    if let Some(ev) = game_over_row(live) {
+        rows.push(ev)?;
+    }
+    let n = rows.n;
+    let rows = env.staged.get(..n).ok_or(StepError::Derive)?;
+    if n == 0 {
+        return Ok(false);
+    }
+    match crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows, &[], &[]) {
+        Ok(crate::act::Acted::Done { .. }) => {
+            while leave_rest(cx)? {}
+            withdraw(cx)?;
+            Ok(false)
+        }
+        // A choice the batch poses to a seat that just left is withdrawn
+        // (800.4h), as after a concession ([`leave`]).
+        Ok(_) => withdraw(cx).map(|()| true),
+        Err(e) => Err(super::game::act_error(e)),
+    }
 }
 
 /// The next batch of a split departure (module doc): more of the left

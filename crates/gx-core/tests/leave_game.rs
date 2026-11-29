@@ -316,8 +316,8 @@ fn leave_last_seat_standing_wins() {
 }
 
 /// CR 704.5a with 800.4a and 104.4a: all four seats at 0 life lose in one
-/// `Sba` pass; their objects leave in that batch and the game is a draw
-/// (`GameOver` with no winner).
+/// `Sba` pass; their objects leave in the departure batch that follows the
+/// `SeatLeaves` batch, and the game is a draw (`GameOver` with no winner).
 #[test]
 fn leave_all_seats_at_once_is_a_draw() {
     let mut w = W::new(14);
@@ -339,8 +339,8 @@ fn leave_all_seats_at_once_is_a_draw() {
     let leaves = w.rows(from, K::SeatLeaves).next().unwrap();
     assert_eq!(leaves.b, 0b1111);
     assert!(
-        w.rows(from, K::GameOver).all(|e| e.batch == leaves.batch),
-        "one batch"
+        w.rows(from, K::GameOver).all(|e| e.batch > leaves.batch),
+        "the departure tail's batch (F23)"
     );
 }
 

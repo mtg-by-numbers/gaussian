@@ -260,6 +260,16 @@ fn extra(k: K, g: &mut St, d: &mut Dv, objs: &[u32; 8], w: &mut [u16; 64]) -> Op
             g.shields[0].remaining = 5;
             Event::new(K::ShieldUse, 1).with_b(2).with_c(0)
         }
+        // 704.5b: a flag the check read, cleared in its batch.
+        K::SbaChecked => {
+            g.seats[0].flags |= gx_state::zone::DREW_EMPTY;
+            Event::new(K::SbaChecked, 1).with_a(1)
+        }
+        K::ShieldEnd => {
+            g.shields_free[0] &= !1;
+            g.shields[0].remaining = 5;
+            Event::new(K::ShieldEnd, 1).with_c(0)
+        }
         K::DelayedEnd => {
             let n = payload(K::DelayedAdd, w);
             pre(g, d, Event::new(K::DelayedAdd, 1), &w[..n]);

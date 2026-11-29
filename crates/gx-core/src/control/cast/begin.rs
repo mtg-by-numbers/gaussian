@@ -88,3 +88,42 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     Ok(())
 }
+
+/// Proposes `PushSpell` row `ev` (CR 601.2a) through `act` for the `Cast`
+/// frame at `at`. A commander cast from a graveyard or exile with its
+/// 903.9a return pending also gets, in the same batch, the `Undesignate`
+/// that clears it (CR 903.9a: once cast it is no longer offered the command
+/// zone). Cost: one `cmdr` byte of the cast slot; a non-commander adds
+/// nothing.
+pub fn push_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    ev: gx_state::event::Event,
+) -> Result<crate::control::step::Proposed, StepError> {
+    use gx_state::event::emit::commander as cmdr;
+    use gx_state::event::{EventKind as K, designation};
+    let undo = {
+        let r = cx.g.regions();
+        let o = ObjRef::from_u32(ev.a);
+        r.slots.get(usize::from(o.slot)).and_then(|s| {
+            let k = cmdr::index_of(s.cmdr)?;
+            let owner = s.owner();
+            let pending = r
+                .seats
+                .get(usize::from(owner))
+                .is_some_and(|x| cmdr::flags(x) & cmdr::return_bit(k) != 0);
+            (pending && cmdr::returns_from(s.zone, r.n)).then(|| {
+                gx_state::event::Event::new(K::Undesignate, 0)
+                    .with_seat(owner)
+                    .with_c(u32::from(designation::CMDR_RETURN) | 1 << (8 + k))
+            })
+        })
+    };
+    let step = crate::control::step::stage;
+    step(cx, 0, ev)?;
+    let n = match undo {
+        Some(u) => step(cx, 1, u).map(|()| 2)?,
+        None => 1,
+    };
+    crate::control::step::propose(cx, at, n)
+}

@@ -54,7 +54,7 @@ pub use announce::{mode_of, share_of};
 pub use autopay::autopay_on;
 mod begin;
 mod resolving;
-pub use begin::{Ready, begin, open, prepare};
+pub use begin::{Ready, begin, open, prepare, push_spell};
 use candidates::{candidates, targets_feasible};
 pub use resolving::{begin_new_targets, begin_resolving, flag};
 
@@ -430,7 +430,7 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .with_b(u32::from(spell.routine))
             .with_c(face)
             .with_seat(seat);
-        if super::step::propose_one(cx, f.at, ev)? == super::step::Proposed::Suspended {
+        if begin::push_spell(cx, f.at, ev)? == super::step::Proposed::Suspended {
             return Ok(Flow::Continue);
         }
     }
@@ -517,7 +517,7 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let ev = Event::new(K::CastCommitted, 0)
             .with_a(o.to_u32())
             .with_cause(from);
-        if super::step::propose_one(cx, f.at, ev)? == super::step::Proposed::Suspended {
+        if begin::push_spell(cx, f.at, ev)? == super::step::Proposed::Suspended {
             cx.set(at + FLAGS, 1, u64::from(fl | flag::COMMITTED))?;
             return Ok(Flow::Continue);
         }

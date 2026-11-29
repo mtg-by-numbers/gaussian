@@ -162,10 +162,12 @@ destination is a graveyard or exile and clears it for any other destination.
 
 The check's predicate is then a pure function of the store: the slot is
 `cmdr`-marked, in a graveyard or exile, and its owner's bit for that commander
-is set; `verify` recomputes it like any other check. Gather clears the bits it
-offers with one `Undesignate` per seat, emitted before the choice, so a declined
-return is never offered again and an accepted one moves to the command zone in
-the pass's batch.
+is set; `verify` recomputes it like any other check. The pass's batch clears the
+bits it offered with one `Undesignate` per seat (the frame's decided mask names
+them), in the batch that moves the accepted ones to the command zone, so a
+declined return is never offered again and no write precedes the batch. A cast
+from a graveyard or exile of a commander whose bit is set clears it in the
+`PushSpell` batch (CR 903.9a; `control::cast::push_spell`).
 
 ### Algorithms
 
@@ -185,18 +187,27 @@ legend: on CHARS_TYPES, CHARS_NAME, CONTROLLER, ZONE change of a slot,
 ```text
 gather:  for chk in set summary bits: frame.obj[chk] = sba_cand.obj_check[chk]   # one copy of S bits
          frame.seat[i] = sba_cand.seat_check[i]
-         for slot in frame.obj[704.6d]: emit Undesignate(owner, CMDR_RETURN)   # 903.9a: offered once
 choose:  for chk in {704.5j, 704.5u, 704.5y, 704.6d} with bits, APNAP: push Choose; clear kept bits
          #   704.6d: the owner chooses; a declined commander's bit is cleared, so it stays
-propose: batch = for chk, slot in set bits, in check then slot order: the action's event
+propose: batch = Undesignate(owner, CMDR_RETURN) per seat with a decided commander   # 903.9a
+               + SbaChecked(seats with the drew-from-empty flag)                     # 704.5b
+               + 704.5n, 704.5p, 704.5q rows for every set bit, a moving slot included
+               + one move per set bit, in check then slot order (no zone: skipped)
+               + SeatLeaves(losers)
          act(batch)                                 # the four phases of 03; may suspend in phase 1
-done:    loop to gather while the pass performed anything
+leave:   left = losers whose left flag is set in the store                    # never the staged list
+         act(800.4a tail of left + GameOver when one seat remains)            # a second batch
+done:    loop to gather while the pass performed anything (the first two rows are no action)
 ```
 
-Seat losses (704.5a to 704.5c, 704.6c) become one set of `SeatLeaves` events
-in the batch. The batch holds `ZoneMove` (cause `Destroy` for 704.5g and
-704.5h, a plain move to the graveyard for 704.5f), `RemoveCounters`,
-`Unattach` and `SeatLeaves`. A choice is a `Choose` frame above the `Sba`
+Seat losses (704.5a to 704.5c, 704.6c) become one `SeatLeaves` row in the
+batch. The batch holds `Undesignate`, `SbaChecked`, `ZoneMove` (cause `Destroy`
+for 704.5g and 704.5h, a plain move to the graveyard for 704.5f),
+`RemoveCounters`, `Unattach` and `SeatLeaves`. The departure (800.4a: owned
+objects cease, control ends, controlled objects exiled, triggers and shields
+end) is a second batch on the frame's next entry, for the seats whose
+`SeatLeaves` the first batch emitted: a replacement that drops a `SeatLeaves`
+leaves that seat in the game with everything it owns, and the game goes on. A choice is a `Choose` frame above the `Sba`
 frame; a replacement choice in phase 1 is a `Replace` frame holding the staged
 batch ([07](07-replacement.md)). Either way the pending actions are bits in
 the store, so a fork or an L1 blob at that decision resumes the pass.
@@ -249,7 +260,7 @@ call, so replacements apply, and pending triggers and priority follow (703.3).
 | 704.5m, 704.5n, 704.5p, 704.5z | `ATTACH`, `CHARS_TYPES`, `CHARS_ABILITIES` (protection, enchant) | `sba_cand` (view) |
 | 704.5d, 704.5e | `ZONE`, token and copy status bits | `sba_cand` (view) |
 | 704.6d | `ZONE` of `cmdr`-marked slots, `DESIGNATION` of the owner seat (the pending-return bits) | `sba_cand` (view); a change of a seat's bits re-tests the cmdr-marked slots in its graveyard and in exile |
-| `Sba` frame | `sba_cand` (view), `TURN`, the store fields its actions' arguments read | `CONTROL` (the bitsets); `DESIGNATION` (the 704.6d bits it offers); the batch's events: `ZONE`, `COUNTERS`, `ATTACH`, `SEAT_STATUS`, `DEATHTOUCHED` |
+| `Sba` frame | `sba_cand` (view), `TURN`, the store fields its actions' arguments read | `CONTROL` (the bitsets); the batch's events: `DESIGNATION` (`Undesignate`, the 704.6d bits it offered), `SEAT_STATUS` (`SbaChecked`, kind 81; `SeatLeaves`), `ZONE`, `COUNTERS`, `ATTACH`, `DEATHTOUCHED`; the departure batch also `CE`, `PENDING`, `DELAYED`, `SHIELDS` (`ShieldEnd`, kind 80), `GAME` |
 
 </details>
 
@@ -313,6 +324,9 @@ one slot and rebuilds nothing else. An action that a replacement changed
 - Every action of a pass is computed before any is applied (asserted by the
   frame's step order), and every action of a pass carries the frame's batch id.
 - A pass's bitsets are a subset of `sba_cand`'s sets at the pass's gather.
+- After a pass, no live seat has the drew-from-empty flag (`SbaChecked`
+  cleared every flag the gather read), and no seat whose `SeatLeaves` was
+  dropped lost an object to the departure.
 - The legend group counts equal a fresh count by (controller, name).
 
 ### Failure modes

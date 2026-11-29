@@ -274,6 +274,12 @@ pub mod stub {
     /// choice shows: a batch holding an entering object waits on it,
     /// CR 614.1a, 616.1).
     pub const MAY_ENTER: u16 = 0xFF0F;
+    /// "Players can't lose the game" (a `SeatLeaves` drop, CR 104.3, 704.3;
+    /// test card set only).
+    pub const NOBODY_LOSES: u16 = 0xFF10;
+    /// "If this permanent would be destroyed, it isn't" (a `ZoneMove` drop
+    /// with qualifier cause `Destroy`, affected SELF; test card set only).
+    pub const NOT_DESTROYED: u16 = 0xFF11;
 
     const fn def(kind: K, routine: u16, affected: u16) -> ReplDef {
         ReplDef {
@@ -356,6 +362,11 @@ pub mod stub {
         )
     }];
 
+    const NOBODY_LOSES_DEFS: [ReplDef; 1] = [ReplDef {
+        class: class::CANT,
+        ..def(K::SeatLeaves, routine::code(routine::DROP, 0), filter::ANY)
+    }];
+
     const MAY_DRAW_TWO_DEFS: [ReplDef; 1] = [ReplDef {
         flags: flags::OPTIONAL,
         ..DRAW_TWO_DEFS[0]
@@ -377,6 +388,11 @@ pub mod stub {
     const DESTROY_SELF_TO_EXILE_DEFS: [ReplDef; 1] = [ReplDef {
         affected: filter::SELF,
         ..DESTROY_TO_EXILE_DEFS[0]
+    }];
+    const NOT_DESTROYED_DEFS: [ReplDef; 1] = [ReplDef {
+        class: class::CANT,
+        routine: routine::code(routine::DROP, 0),
+        ..DESTROY_SELF_TO_EXILE_DEFS[0]
     }];
 
     const DOUBLE_PREVENT_ONE_DEFS: [ReplDef; 2] = [
@@ -438,6 +454,8 @@ pub mod stub {
             SKIP_STEP_GAIN => &SKIP_STEP_GAIN_DEFS,
             MAY_KEEP_DAMAGE => &MAY_KEEP_DAMAGE_DEFS,
             MAY_ENTER => &MAY_ENTER_DEFS,
+            NOBODY_LOSES => &NOBODY_LOSES_DEFS,
+            NOT_DESTROYED => &NOT_DESTROYED_DEFS,
             _ => &[],
         }
     }

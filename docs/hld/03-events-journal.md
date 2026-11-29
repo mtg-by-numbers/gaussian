@@ -286,7 +286,10 @@ effect, type loss (the combat check), phasing and regeneration.
 | 70 | combat | `CombatSnap` | a obj or 0 | `COMBAT` | 510.4: as the first combat damage step begins, sets the combatant row's `fs_snap` bit (a obj) and the header's first-step flag |
 | 71 to 75 | none | free | | | ordinary growth |
 | 76 | stack | `CopyStack` | a new obj (a free slot), b the copied stack object, seat the copy's controller | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `TIMESTAMP`, `KNOWN`, `CONTROLLER`, `CONTROL`, `CHARS_BASE` | 707.10, 707.10b: a copy of a spell or ability on the stack with the original's card, face, cast-as mode, X, modes and targets; it is not cast (707.10), and its `base` is the original's copiable values |
-| 77 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
+| 77 to 79 | none | free | | | ordinary growth |
+| 80 | effect | `ShieldEnd` | c shield record | `SHIELDS` | 514.2, 615.1, 800.4a: a prevention shield's duration ends (cleanup) or its source's owner, its recipient or its recipient's owner leaves; the row is freed and zeroed |
+| 81 | control | `SbaChecked` | a seat mask | `SEAT_STATUS` | 704.5b: the state-based check read the seats' drew-from-empty flags; it clears them, whether or not the loss happens |
+| 82 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
 | 96 | deferred | `StickerPut` | a obj, c sticker record | `STICKERS` | reserved for Stickers (123.3, 123.3d), [15](15-everything-in.md) |
 | 97 | deferred | `StickerRemove` | c sticker record | `STICKERS` | reserved for Stickers (123.5) |
 | 98 | deferred | `OwnerChange` | a obj, seat | `OWNER`, `CHARS_BASE` | reserved for Ante (407.4, 800.4n) |

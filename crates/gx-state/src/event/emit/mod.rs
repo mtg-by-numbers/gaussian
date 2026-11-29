@@ -552,6 +552,8 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::CeAdd => self.fold_ce_add(ev, payload),
             K::CeEnd => self.fold_ce_end(ev),
             K::ShieldUse => self.fold_shield_use(ev),
+            K::ShieldEnd => self.fold_shield_end(ev),
+            K::SbaChecked => self.fold_sba_checked(ev),
             K::TriggerPend => self.fold_trigger_pend(ev, payload),
             K::TriggerPut => self.fold_trigger_put(ev),
             K::DelayedAdd => self.fold_delayed_add(ev, payload),
@@ -622,6 +624,8 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::CeAdd.mask()
     | K::CeEnd.mask()
     | K::ShieldUse.mask()
+    | K::ShieldEnd.mask()
+    | K::SbaChecked.mask()
     | K::TriggerPend.mask()
     | K::TriggerPut.mask()
     | K::DelayedAdd.mask()
