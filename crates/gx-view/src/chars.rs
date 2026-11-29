@@ -58,6 +58,17 @@ pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::CONTROL_SINCE
     | facet::STACK;
 
+/// Most slots of R the walk lists once; a larger R is read from its set.
+const RLIST: usize = 16;
+
+/// R's members: its list when it has one, else the set's bits.
+fn r_slots<'a>(list: &'a [u16], set: &'a [u32]) -> impl Iterator<Item = usize> + 'a {
+    let set = if list.is_empty() { set } else { &[] };
+    list.iter()
+        .map(|&o| usize::from(o))
+        .chain(derive::members(set))
+}
+
 /// Slot-set words the walk holds on its stack for one entry's members: the
 /// eight-seat store's S (D17), the largest layout.
 const MAX_WORDS: usize = gx_state::store::n8::SET_WORDS;
@@ -72,8 +83,10 @@ pub mod sig;
 
 mod copy;
 mod keyword;
+mod patch;
 mod seed;
 pub use keyword::{has, kw};
+use patch::{diff, patch_status};
 use seed::seed;
 
 fn field(s: u128, at: u32, bits: u32) -> u64 {
@@ -344,6 +357,11 @@ struct Walk<'w, 'f> {
     started: &'w mut [u32],
     sets: &'w mut [u32],
     words: usize,
+    /// R's slots, ascending, when there are at most [`RLIST`] of them: what
+    /// each entry's members are tested against, listed once so an entry
+    /// costs |R| and not S/32 words twice. Empty when R is larger (the walk
+    /// then reads set 0).
+    rlist: &'w [u16],
     /// Effect ids holding a fixed member set, by set index - 1.
     fixed: [u16; 63],
     nfixed: usize,
@@ -430,8 +448,7 @@ impl Walk<'_, '_> {
         let w = self.words;
         let you = effect_controller(self.f, self.walk, e);
         let set = fixed.and_then(|k| self.sets.get(k * w..(k + 1) * w));
-        let r_set = self.sets.get(..w).unwrap_or(&[]);
-        for o in derive::members(r_set) {
+        for o in r_slots(self.rlist, self.sets.get(..w).unwrap_or(&[])) {
             let member = match set {
                 Some(set) => derive::has(set, o),
                 None => self.scoped(e, p, you, o),
@@ -557,46 +574,6 @@ pub fn protection(e: &ChEntry) -> u8 {
     }
 }
 
-/// The chars fields where `a` and `b` differ (06-ch-entry `changed`).
-fn diff(a: &ChEntry, b: &ChEntry) -> u16 {
-    let (sa, sb) = (sig_of(a), sig_of(b));
-    let mut m = 0;
-    let fields = [
-        (
-            field(sa, sig::TYPES, 24) != field(sb, sig::TYPES, 24),
-            cf::CHARS_TYPES,
-        ),
-        (
-            field(sa, sig::COLOURS, 8) != field(sb, sig::COLOURS, 8),
-            cf::CHARS_COLORS,
-        ),
-        (
-            field(sa, sig::KEYWORDS, 48) != field(sb, sig::KEYWORDS, 48)
-                || a.flags != b.flags
-                || a.protection != b.protection,
-            cf::CHARS_ABILITIES,
-        ),
-        (
-            (a.power, a.toughness) != (b.power, b.toughness),
-            cf::CHARS_PT,
-        ),
-        (a.controller() != b.controller(), cf::CHARS_CONTROLLER),
-        (
-            a.name != b.name || a.mana_value != b.mana_value,
-            cf::CHARS_NAME,
-        ),
-        (a.copy != b.copy, cf::CHARS_COPY),
-    ];
-    for (d, bit) in fields {
-        if d {
-            m |= bit;
-        }
-    }
-    // Zone, owner and status bits of the signature change no chars field;
-    // the entry still commits them.
-    m
-}
-
 /// Writes `work` as slot `si`'s entry when it differs; bumps `gen` and the
 /// epoch on a wrap (06 "Data", D11). Returns whether a chars field changed
 /// (a status-only change, a tap, returns false).
@@ -633,30 +610,36 @@ fn commit(r: &mut Refresh<'_, '_, '_>, si: usize, work: &ChEntry) -> bool {
 /// Refreshes `chars` over R (06 "The walk over R"). Returns |R|.
 pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let n_entries = ce::count_raw(r.parts.ce_orders);
-    let mut unbuilt = false;
-    for i in 0..n_entries {
-        let e = ce::entry_from_bytes(r.parts.ce_entries.get(CeEntry::SIZE * i..).unwrap_or(&[]));
-        unbuilt |= !layer::built(e.layer);
-    }
+    let unbuilt = (0..n_entries).any(|i| !layer::built(ce::layer_at(r.parts.ce_entries, i)));
     if unbuilt {
         return Err(DeriveError::NotBuilt(ID));
     }
     // `CHANGED` is cleared only once the walk succeeds, so a failed walk
     // retries in full (F18).
     let changed = ce::changed(r.parts.ce_orders);
-    let full = r.full || changed;
-    let all = seed(r, full);
+    let full = r.full || ce::wide(r.parts.ce_orders);
+    let seeded = seed(r, full);
+    let all = seeded.all;
     if r.full {
         // Rebuilt from zero: every entry may differ from what `sba_cand` read.
         r.parts.dr.set_all_chars_moved();
     }
     let s = r.parts.dr.s;
     let words = s / 32;
-    let count = seed_walk(r, n_entries, words);
-    r.work.started.fill(0);
-    walk_layers(r, n_entries, words)?;
+    let mut count = 0;
+    for &si in seeded.patch.iter().take(seeded.patches) {
+        patch_status(r, usize::from(si));
+        count += 1;
+    }
+    // R empty: a status-only change, or an entry added with nothing to reach.
+    if seeded.nonempty {
+        count += seed_walk(r, n_entries, words);
+        r.work.started.fill(0);
+        let list = seeded.list.get(..seeded.listed).unwrap_or(&[]);
+        walk_layers(r, n_entries, words, list)?;
+    }
     if changed {
-        ce::take_changed(r.parts.ce_orders);
+        ce::take_changed(r.parts.ce_orders, r.parts.dr.s);
     }
     let mut moved = r.full;
     for k in 0..words {
@@ -697,8 +680,7 @@ fn seed_walk(r: &mut Refresh<'_, '_, '_>, n_entries: usize, words: usize) -> u32
         }
     }
     for i in 0..n_entries {
-        let e = ce::entry_from_bytes(r.parts.ce_entries.get(CeEntry::SIZE * i..).unwrap_or(&[]));
-        let src = e.src as u16 as usize;
+        let src = ce::src_at(r.parts.ce_entries, i) as u16 as usize;
         if src < r.parts.dr.s
             && !derive::has(r.work.sets.get(..words).unwrap_or(&[]), src)
             && let Some(x) = r.work.walk.get_mut(src)
@@ -713,6 +695,7 @@ fn walk_layers(
     r: &mut Refresh<'_, '_, '_>,
     n_entries: usize,
     words: usize,
+    rlist: &[u16],
 ) -> Result<(), DeriveError> {
     let mut w = Walk {
         f: r.facts,
@@ -721,34 +704,36 @@ fn walk_layers(
         started: &mut *r.work.started,
         sets: &mut *r.work.sets,
         words,
+        rlist,
         fixed: [0; 63],
         nfixed: 0,
     };
+    // Entries are in walk order, layer first (`ce` sorts them), so each
+    // layer's entries are one run and one sweep decodes each entry once.
     // Sublayer 1a (CR 613.2a): copy entries sort first, in timestamp order
-    // (613.7); the pass stops at the first entry of a later layer.
-    for i in 0..n_entries {
-        let e = ce::entry_from_bytes(r.parts.ce_entries.get(CeEntry::SIZE * i..).unwrap_or(&[]));
-        if e.layer != layer::L1A {
-            break;
-        }
+    // (613.7); that pass stops at the first entry of a later layer.
+    let mut next = 0;
+    while next < n_entries && ce::layer_at(r.parts.ce_entries, next) == layer::L1A {
+        let at = CeEntry::SIZE * next;
+        let e = ce::entry_from_bytes(r.parts.ce_entries.get(at..).unwrap_or(&[]));
+        next += 1;
         w.apply_entry(&e)?;
     }
     for l in layer::WALK {
         // Keyword counters are layer-6 effects at their own timestamps (CR
         // 613.1f, 613.7c): those older than an entry apply before it.
         let mut kw_from = 0u32;
-        for i in 0..n_entries {
-            let e =
-                ce::entry_from_bytes(r.parts.ce_entries.get(CeEntry::SIZE * i..).unwrap_or(&[]));
-            if e.layer == l {
-                // CDAs apply first whatever their timestamps (CR 613.3), so
-                // only a non-CDA entry moves the counters' window (F14).
-                if l == layer::L6 && e.flags & ce::flag::CDA == 0 {
-                    w.keyword_counters(kw_from, e.ts);
-                    kw_from = kw_from.max(e.ts);
-                }
-                w.apply_entry(&e)?;
+        while next < n_entries && ce::layer_at(r.parts.ce_entries, next) <= l {
+            let at = CeEntry::SIZE * next;
+            let e = ce::entry_from_bytes(r.parts.ce_entries.get(at..).unwrap_or(&[]));
+            next += 1;
+            // CDAs apply first whatever their timestamps (CR 613.3), so
+            // only a non-CDA entry moves the counters' window (F14).
+            if l == layer::L6 && e.flags & ce::flag::CDA == 0 {
+                w.keyword_counters(kw_from, e.ts);
+                kw_from = kw_from.max(e.ts);
             }
+            w.apply_entry(&e)?;
         }
         if l == layer::L6 {
             w.keyword_counters(kw_from, u32::MAX);

@@ -14,15 +14,17 @@
 //!
 //! `ce_orders` holds this view's header: the entry count, a changed flag
 //! that `chars` consumes (the entry set differs from the one `chars` last
-//! walked), and a checksum of the entries. The `ReadIndex`, member sets,
+//! walked), and a checksum of the live records (the entries are compared one by one). The `ReadIndex`, member sets,
 //! dependency candidates and clusters (613.8) are not built.
 
+mod delta;
 pub mod part;
 pub mod stamp;
 
 use crate::derive::{
     self, Buffer, DeriveError, Facts, Program, Pull, Refresh, Source, View, ViewId, Work,
 };
+use delta::{Diff, compare};
 use gx_state::event::emit::{ce_flag, ce_scope, dur};
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::store::ObjRef;
@@ -76,8 +78,17 @@ mod head {
     pub const COUNT: usize = 0;
     pub const FLAGS: usize = 2;
     pub const SUM: usize = 4;
+    /// 1 when some entry removes abilities or changes control.
+    pub const SPECIAL: usize = 8;
     /// Header flag: the entry set changed since `chars` last consumed it.
     pub const CHANGED: u16 = 1;
+    /// Header flag: the change is more than static entries added (an entry
+    /// went, a record changed, the set was rebuilt from zero), so `chars`
+    /// walks every slot. Cleared with `CHANGED`.
+    pub const WIDE: u16 = 2;
+    /// First byte of the delta set: S bits, the slots the entries added
+    /// since `chars` last consumed may reach.
+    pub const DELTA: usize = 16;
 }
 
 // ---------------------------------------------------------------- codec
@@ -138,6 +149,26 @@ pub fn entry_from_bytes(b: &[u8]) -> CeEntry {
     }
 }
 
+/// Entry `i`'s layer byte, read in place (the codec's offset 15), without
+/// decoding the other 31 bytes.
+pub(crate) fn layer_at(entries: &[u8], i: usize) -> u8 {
+    entries.get(CeEntry::SIZE * i + 15).copied().unwrap_or(0)
+}
+
+/// Entry `i`'s scope and flags, read in place (offsets 8 and 24).
+pub(crate) fn scope_flags_at(entries: &[u8], i: usize) -> (u32, u8) {
+    let at = CeEntry::SIZE * i;
+    (
+        u32_at(entries, at + 8),
+        entries.get(at + 24).copied().unwrap_or(0),
+    )
+}
+
+/// Entry `i`'s source ObjRef, read in place (the codec's offset 0).
+pub(crate) fn src_at(entries: &[u8], i: usize) -> u32 {
+    u32_at(entries, CeEntry::SIZE * i)
+}
+
 fn u16_at(b: &[u8], at: usize) -> u16 {
     b.get(at..at + 2)
         .and_then(|x| <[u8; 2]>::try_from(x).ok())
@@ -194,10 +225,56 @@ pub(crate) fn changed(orders: &[u8]) -> bool {
     u16_at(orders, head::FLAGS) & head::CHANGED != 0
 }
 
-pub(crate) fn take_changed(orders: &mut [u8]) -> bool {
+pub(crate) fn take_changed(orders: &mut [u8], s: usize) -> bool {
     let f = u16_at(orders, head::FLAGS);
-    set_u16(orders, head::FLAGS, f & !head::CHANGED);
+    set_u16(orders, head::FLAGS, f & !(head::CHANGED | head::WIDE));
+    if let Some(d) = orders.get_mut(head::DELTA..head::DELTA + s / 4) {
+        d.fill(0);
+    }
     f & head::CHANGED != 0
+}
+
+/// Whether some entry removes abilities or changes control (CR 613.6,
+/// 613.1b): what makes a dirty source widen `chars`' walk.
+pub(crate) fn special(orders: &[u8]) -> bool {
+    u16_at(orders, head::SPECIAL) != 0
+}
+
+/// Whether the change `chars` has not yet consumed is more than static
+/// entries added: `chars` then walks every slot.
+pub(crate) fn wide(orders: &[u8]) -> bool {
+    u16_at(orders, head::FLAGS) & head::WIDE != 0
+}
+
+/// Whether every entry sourced by slot `si` was added since `chars` last
+/// consumed (a new object's statics): nothing was walked with them yet.
+pub(crate) fn added_src(orders: &[u8], s: usize, si: usize) -> bool {
+    orders
+        .get(head::DELTA + s / 8 + si / 8)
+        .is_some_and(|b| b & (1 << (si % 8)) != 0)
+}
+
+/// The slots the entries added since `chars` last consumed may reach (a
+/// superset of the objects those entries change), ascending.
+pub(crate) fn delta_slots(orders: &[u8], s: usize) -> impl Iterator<Item = usize> + '_ {
+    orders
+        .get(head::DELTA..head::DELTA + s / 8)
+        .unwrap_or(&[])
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .enumerate()
+        .flat_map(|(k, w)| {
+            let mut m = u64::from_le_bytes(*w);
+            core::iter::from_fn(move || {
+                if m == 0 {
+                    return None;
+                }
+                let b = m.trailing_zeros() as usize;
+                m &= m - 1;
+                Some(64 * k + b)
+            })
+        })
 }
 
 /// Pulls `ce` current.
@@ -243,6 +320,9 @@ fn key(e: &CeEntry) -> (u8, u8, u32, u16, u8) {
 struct Builder<'b> {
     out: &'b mut [u8],
     n: usize,
+    /// Some pushed part removes abilities or changes control: `chars` then
+    /// widens its walk from any dirty source (see `chars::seed`).
+    special: bool,
 }
 
 impl Builder<'_> {
@@ -352,6 +432,9 @@ fn add_records(
         let parts = record_parts(rec, prog);
         for i in 0..parts {
             if let Some(e) = record_entry(k, effect, rec, i, parts > 1, prog) {
+                b.special |= prog
+                    .part(e.routine, e.part)
+                    .is_some_and(|p| matches!(p.op, part::Op::RemoveAll | part::Op::Control));
                 b.push(e)?;
             }
         }
@@ -409,6 +492,7 @@ fn add_statics(
                 if st.parts > 1 {
                     flags |= flag::MULTI;
                 }
+                b.special |= matches!(p.op, part::Op::RemoveAll | part::Op::Control);
                 b.push(CeEntry {
                     src: src.to_u32(),
                     ts: slot.timestamp,
@@ -528,42 +612,81 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     Ok(n)
 }
 
-fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
+/// Builds the sorted entry list from the store and program into the entry
+/// region from entry `at` on; returns its length.
+fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, bool), DeriveError> {
     let effects = 32 * r.work.started.len();
-    let old_n = u16_at(r.parts.ce_orders, head::COUNT) as usize;
-    let old_sum = u32_at(r.parts.ce_orders, head::SUM);
+    let out = r
+        .parts
+        .ce_entries
+        .get_mut(CeEntry::SIZE * at..)
+        .unwrap_or(&mut []);
     let mut b = Builder {
-        out: r.parts.ce_entries,
+        out,
         n: 0,
+        special: false,
     };
     let first = add_records(r.facts, r.prog, &mut b)?;
     add_statics(r.facts, r.prog, &mut b, first, effects)?;
     b.sort();
-    let n = b.n;
-    let sum = record_sum(
-        r.facts,
-        checksum(FNV, b.out.get(..CeEntry::SIZE * n).unwrap_or(&[])),
-    );
-    // A full refresh rebuilds from zero: the whole tail is cleared (F13).
-    let end = if r.full {
-        b.out.len()
-    } else {
-        (CeEntry::SIZE * old_n.max(n)).min(b.out.len())
+    Ok((b.n, b.special))
+}
+
+/// Rebuilds the entries from the store and program (06 "`ce` refresh"),
+/// not when [`quiet`]. Returns the entries written.
+///
+/// An incremental refresh builds the new list after the old one, compares
+/// them ([`diff_entries`]), and moves it down. The header tells `chars` what
+/// to do: nothing for the same entries, walk the delta set for added
+/// statics, walk every slot otherwise.
+fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
+    let old_n = u16_at(r.parts.ce_orders, head::COUNT) as usize;
+    let old_sum = u32_at(r.parts.ce_orders, head::SUM);
+    let side = !r.full && old_n.saturating_mul(2) <= r.parts.ce_entries.len() / CeEntry::SIZE;
+    // The new list beside the old; when it does not fit there, over it.
+    let ((n, special), side, spilled) = match side.then(|| build(r, old_n)) {
+        Some(Ok(b)) => (b, true, false),
+        Some(Err(DeriveError::Capacity(_))) => (build(r, 0)?, false, true),
+        None => (build(r, 0)?, false, false),
+        Some(Err(e)) => return Err(e),
     };
-    if let Some(rest) = b.out.get_mut(CeEntry::SIZE * n..end) {
+    let diff = match (side, old_n | n) {
+        (false, _) => Diff::Wide,
+        (true, 0) => Diff::Same,
+        (true, _) => compare(r, old_n, n),
+    };
+    let ents = &mut *r.parts.ce_entries;
+    let used = if side {
+        ents.copy_within(CeEntry::SIZE * old_n..CeEntry::SIZE * (old_n + n), 0);
+        old_n + n
+    } else if r.full || spilled {
+        ents.len() / CeEntry::SIZE
+    } else {
+        old_n.max(n)
+    };
+    // A full refresh rebuilds from zero: the whole tail is cleared (F13).
+    let end = (CeEntry::SIZE * used).min(ents.len());
+    if let Some(rest) = ents.get_mut(CeEntry::SIZE * n..end) {
         rest.fill(0);
     }
+    let sum = record_sum(r.facts, FNV);
     let o = &mut *r.parts.ce_orders;
     let mut flags = if r.full {
-        head::CHANGED
+        head::CHANGED | head::WIDE
     } else {
         u16_at(o, head::FLAGS)
     };
-    if n != old_n || sum != old_sum {
-        flags |= head::CHANGED;
+    flags |= match diff {
+        Diff::Same => 0,
+        Diff::Added => head::CHANGED,
+        Diff::Wide => head::CHANGED | head::WIDE,
+    };
+    if sum != old_sum {
+        flags |= head::CHANGED | head::WIDE;
     }
     set_u16(o, head::COUNT, n as u16);
     set_u16(o, head::FLAGS, flags);
+    set_u16(o, head::SPECIAL, u16::from(special));
     if let Some(x) = o.get_mut(head::SUM..head::SUM + 4) {
         x.copy_from_slice(&sum.to_le_bytes());
     }

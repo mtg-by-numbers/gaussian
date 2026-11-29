@@ -48,6 +48,16 @@ const REMOVER: [Static; 1] = [Static {
     parts: 1,
     zones: 0,
 }];
+const ANTHEM: [Static; 1] = [Static {
+    routine: 6,
+    parts: 1,
+    zones: 0,
+}];
+const TYPER: [Static; 1] = [Static {
+    routine: 7,
+    parts: 1,
+    zones: 0,
+}];
 const CDA: [Static; 1] = [Static {
     routine: 4,
     parts: 1,
@@ -90,6 +100,8 @@ impl Program for Prog {
             2 => &LORD,
             3 => &REMOVER,
             4 => &CDA,
+            6 => &ANTHEM,
+            7 => &TYPER,
             _ => &[],
         }
     }
@@ -112,6 +124,41 @@ impl Program for Prog {
                 cda: true,
                 ..part(layer::L7A, Op::SetPt, 5, 5, Filter::SELF)
             },
+            // Layered runs: an anthem (creatures you control, 613.4c), a
+            // type changer (613.1d) and resolution parts: control change
+            // (613.1b), switch (613.4d), "becomes an artifact".
+            (6, 0) => part(
+                layer::L7C,
+                Op::ModPt,
+                1,
+                1,
+                Filter {
+                    ctl: Rel::You,
+                    ..CREATURES
+                },
+            ),
+            (7, 0) => Part {
+                arg: 1,
+                ..part(
+                    layer::L4,
+                    Op::AddTypes,
+                    0,
+                    0,
+                    Filter {
+                        ctl: Rel::You,
+                        ..CREATURES
+                    },
+                )
+            },
+            (101, 0) => Part {
+                arg: Part::EFFECT_CONTROLLER,
+                ..part(layer::L2, Op::Control, 0, 0, Filter::SELF)
+            },
+            (102, 0) => part(layer::L7D, Op::Switch, 0, 0, Filter::SELF),
+            (103, 0) => Part {
+                arg: 1,
+                ..part(layer::L4, Op::AddTypes, 0, 0, Filter::SELF)
+            },
             (100, 0) => Part {
                 from_regs: true,
                 ..part(layer::L7C, Op::ModPt, 0, 0, Filter::SELF)
@@ -123,7 +170,10 @@ impl Program for Prog {
 
 /// The card a create names: mostly plain, some with statics, some with
 /// triggered or replacement abilities.
-fn card_of(rng: &mut Xoshiro256, next: u32) -> u32 {
+fn card_of(rng: &mut Xoshiro256, next: u32, layered: bool) -> u32 {
+    if layered && rng.below(4) == 0 {
+        return 6 + rng.below(2);
+    }
     match rng.below(16) {
         0 => 2,
         1 => 3,
@@ -148,10 +198,17 @@ struct Payload([u16; 192], usize);
 
 macro_rules! oracle {
     ($m:ident, $name:ident, $seeds:expr, $steps:expr) => {
-        mod $m {
+        oracle!($m, $m, $name, $seeds, $steps, false);
+    };
+    ($m:ident, $modname:ident, $name:ident, $seeds:expr, $steps:expr, $layered:expr) => {
+        mod $modname {
             use super::*;
             use gx_state::scratch::$m::Scratch;
             use gx_state::store::$m::{Derived as Dv, N, S, Store as St};
+
+            /// The layered run: anthems, type changers, control changes and
+            /// objects moved through graveyards and exile as well.
+            const LAYERED: bool = $layered;
 
             fn em<J: Journal>(g: &mut St, d: &mut Dv, (ev, p): (Event, Payload)) -> bool {
                 emit::<J, (), St>(g, d, &mut (), &ev, &p.0[..p.1]).is_ok()
@@ -246,10 +303,18 @@ macro_rules! oracle {
                             } else {
                                 o.to_u32()
                             },
-                            routine: 100,
+                            routine: if LAYERED {
+                                100 + rng.below(4) as u16
+                            } else {
+                                100
+                            },
                             regs: [1 + rng.below(2) as i16, 1, 0],
                             ..CeRecord::ZERO
                         };
+                        let mut r = r;
+                        if LAYERED {
+                            r.set_controller(rng.below(N as u32) as u8);
+                        }
                         assert!(record_to_words(&r, &mut p.0));
                         p.1 = RECORD_WORDS;
                         if locked {
@@ -284,16 +349,18 @@ macro_rules! oracle {
                     let s = *z.get(rng.below(z.len().max(1) as u32) as usize)?;
                     g.obj(s).map(|o| o.to_u32())
                 };
-                Some(match rng.below(14) {
+                Some(match rng.below(if LAYERED { 16 } else { 14 }) {
                     0 if (*next as usize) < S / 2 => {
                         let to = if rng.below(2) == 0 {
                             zone::battlefield(N)
+                        } else if LAYERED && rng.below(2) == 0 {
+                            [zone::graveyard(seat as usize), zone::exile(N)][rng.below(2) as usize]
                         } else {
                             zone::library(seat as usize)
                         };
                         let ev =
                             Event::zone_move(0, *next, pack_dest(to, Pos::Bottom), Cause::Create)
-                                .with_b(card_of(rng, *next) | u32::from(seat) << 24);
+                                .with_b(card_of(rng, *next, LAYERED) | u32::from(seat) << 24);
                         *next += 1;
                         ev
                     }
@@ -360,7 +427,7 @@ macro_rules! oracle {
                         let o = pick(rng, z)?;
                         Event::zone_move(0, o, pack_dest(zone::NONE, Pos::Top), Cause::Cease)
                     }
-                    _ => {
+                    13 => {
                         let slot = g.alloc_slot()?;
                         Event::zone_move(
                             0,
@@ -368,7 +435,28 @@ macro_rules! oracle {
                             pack_dest(zone::battlefield(N), Pos::Bottom),
                             Cause::Create,
                         )
-                        .with_b(card_of(rng, u32::from(slot)) | u32::from(seat) << 24)
+                        .with_b(card_of(rng, u32::from(slot), LAYERED) | u32::from(seat) << 24)
+                    }
+                    // Layered runs only: a permanent to exile, and one back
+                    // from a graveyard or exile.
+                    14 => Event::zone_move(
+                        0,
+                        pick(rng, bf)?,
+                        pack_dest(zone::exile(N), Pos::Top),
+                        Cause::Effect,
+                    ),
+                    _ => {
+                        let z = if rng.below(2) == 0 {
+                            zone::graveyard(seat as usize)
+                        } else {
+                            zone::exile(N)
+                        };
+                        Event::zone_move(
+                            0,
+                            pick(rng, g.zone_slots(z))?,
+                            pack_dest(zone::battlefield(N), Pos::Bottom),
+                            Cause::Effect,
+                        )
                     }
                 })
             }
@@ -469,4 +557,21 @@ oracle!(
     incremental_views_equal_a_rebuild_at_eight_seats,
     1..=2u64,
     500
+);
+
+oracle!(
+    n4,
+    layered4,
+    layered_views_equal_a_rebuild_at_four_seats,
+    1..=4u64,
+    900,
+    true
+);
+oracle!(
+    n8,
+    layered8,
+    layered_views_equal_a_rebuild_at_eight_seats,
+    1..=2u64,
+    600,
+    true
 );
