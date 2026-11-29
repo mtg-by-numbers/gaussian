@@ -23,6 +23,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::store::n4 as lay;
 use gx_state::zone;
 use gx_view::ce::part::Program;
+use gx_view::derive::Buffer;
 
 use crate::json::Out;
 use crate::posed::{self, Posed};
@@ -562,23 +563,33 @@ impl<P: Program> Session<P> {
         };
         o.int("stack", stack as i64);
         let mut defs = core::mem::take(&mut self.defs[usize::from(seat) % N]);
+        let pulled = self.pull_chars();
         {
+            let ch = self.d.view();
             let mut f = For {
                 g: &mut self.g,
                 seat,
                 defs: &mut defs,
             };
+            view::write_ask(&mut o, &mut f, &self.prog, p);
             o.arr_at("options");
             for &c in &p.codes {
                 view::write_option(&mut o, &mut f, &self.prog, c, p.topic);
             }
             o.end_arr();
-            view::write_view(&mut o, &mut f);
+            view::write_view_with(&mut o, &mut f, pulled.then_some(&ch));
         }
         view::write_defs(&mut o, &mut defs, &self.prog, &self.names);
         self.defs[usize::from(seat) % N] = defs;
         o.end_obj();
         o.finish()
+    }
+
+    /// Pulls `chars` current for a view's derived numbers (a cache the
+    /// engine pulls itself; no event, no store write). `false` when a layer
+    /// the view does not build is live: the view then sends none.
+    fn pull_chars(&mut self) -> bool {
+        gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.x).is_ok()
     }
 
     /// The `over` message: winners, life, turns, decisions, and why a halt.
@@ -607,13 +618,15 @@ impl<P: Program> Session<P> {
         let mut o = Out::new();
         self.header(&mut o, "view");
         let mut defs = core::mem::take(&mut self.defs[usize::from(seat)]);
+        let pulled = self.pull_chars();
         {
+            let ch = self.d.view();
             let mut f = For {
                 g: &mut self.g,
                 seat,
                 defs: &mut defs,
             };
-            view::write_view(&mut o, &mut f);
+            view::write_view_with(&mut o, &mut f, pulled.then_some(&ch));
         }
         view::write_defs(&mut o, &mut defs, &self.prog, &self.names);
         self.defs[usize::from(seat)] = defs;

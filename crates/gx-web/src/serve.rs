@@ -131,8 +131,12 @@ fn api<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
             http::json(s, 200, &format!("[{t}]"));
         }
         ("GET", ["capabilities"]) => {
-            let c = r#"{"events":false,"engine":"gaussian","manual_mana":false,"paired_bots":[]}"#;
-            http::json(s, 200, c);
+            // Manual mana is offered when the table pays by hand (`--no-autopay`).
+            let manual = !sh.lock().table.config().autopay;
+            let c = format!(
+                r#"{{"events":false,"engine":"gaussian","manual_mana":{manual},"paired_bots":[]}}"#
+            );
+            http::json(s, 200, &c);
         }
         (m, ["tables", t, rest @ ..]) => table_route(s, sh, req, m, t, rest),
         _ => http::error(s, 404, "not_found", "no such route"),

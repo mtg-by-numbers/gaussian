@@ -201,7 +201,10 @@ impl<P: Program> Table<P> {
             Bad::Stale => (409, "stale", format!("decision {seq} is not pending")),
             Bad::Choice(m) => (400, "bad_choice", m),
         })?;
-        if !ids.is_empty() {
+        let order = p.kind == "trigger_order";
+        if order {
+            self.order(p.tag, &ids)?;
+        } else if !ids.is_empty() {
             let a = Answer { tag: p.tag, ids };
             self.session
                 .answer(self.cfg.human, &a)
@@ -219,6 +222,43 @@ impl<P: Program> Table<P> {
         self.pending = None;
         self.drain();
         Ok(())
+    }
+
+    /// A trigger order (CR 603.3b) as the session takes it: one `ORDER`
+    /// id per decision, the first under `tag`, each later one only while
+    /// the session still poses the seat's `trigger_order` listing it (the
+    /// engine puts a seat's last row by itself). Every id is checked by
+    /// `Session::answer`; a refusal of the first changes nothing, a refusal
+    /// of a later one halts the table (the permutation was checked whole
+    /// against the listed rows, which stay put while the seat orders).
+    fn order(&mut self, tag: u32, ids: &[u32]) -> Result<(), Refused> {
+        let mut tag = Some(tag);
+        for (k, &id) in ids.iter().enumerate() {
+            let Some(t) = tag.take() else { break };
+            let a = Answer {
+                tag: t,
+                ids: vec![id],
+            };
+            match self.session.answer(self.cfg.human, &a) {
+                Ok(()) => {}
+                Err(r) if k == 0 => return Err((409, "refused", r.reason())),
+                Err(r) => {
+                    self.stop(format!("ordering triggers: {}", r.reason()));
+                    return Ok(());
+                }
+            }
+            tag = ids.get(k + 1).and_then(|&next| self.still_ordering(next));
+        }
+        Ok(())
+    }
+
+    /// The tag of the human seat's `trigger_order`, when the session still
+    /// poses one that lists `id`.
+    fn still_ordering(&self, id: u32) -> Option<u32> {
+        let p = self.session.posed()?;
+        let k = gx_server::session::kind_name(p.decision.kind);
+        (p.decision.answerer == self.cfg.human && k == "trigger_order" && p.index_of(id).is_some())
+            .then_some(p.decision.tag)
     }
 
     /// The tag of the human seat's declaration, when the session still
@@ -363,10 +403,16 @@ impl<P: Program> Table<P> {
         let seq = self.head() + 1;
         let turn = self.board.head[3];
         let p = {
+            let pool = self
+                .board
+                .seats
+                .get(usize::from(self.cfg.human))
+                .map_or(&[][..], |r| r.pool.as_slice());
             let cx = ask::Cx {
                 names: self.names(),
                 seats: &self.seat_names,
                 attackers: &self.attackers,
+                pool,
             };
             ask::pending(v, &cx, seq, turn)
         };
