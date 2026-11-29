@@ -268,6 +268,12 @@ flowchart LR
 | **scope id** | An entry of the sign-off file; `alloc_scope!(id)` opens it for the current thread. | | [14](hld/14-speed-alloc.md) |
 | **memory pool** | One of store slab, node slab, bump arena, ring: memory with one user and one lifetime. | a mana pool; a spill pool | [14](hld/14-speed-alloc.md) |
 | **differenced count** | Instructions per transition from two run lengths, so setup cancels. | | [14](hld/14-speed-alloc.md) |
+| **search sim** | One simulation of a search, the unit of the search-sim bench: make a child of a root, apply one root action, roll out D more common decisions with the fixed policy, read the leaf, drop the child. | a whole tree search; one `apply` | [search sim](bench/search-sim.md) |
+| **root** | A position a search sim starts from: the first decision with two or more common actions at or after every 50th common decision of the real-card game. | the game's first decision | [search sim](bench/search-sim.md) |
+| **child** | The search sim's working copy of a root: an undo mark on the root itself, or a live-bytes fork of it. Dropping it leaves the root's live bytes unchanged. | a seat view | [search sim](bench/search-sim.md) |
+| **rollout** | The D common decisions a search sim answers with the fixed policy after its root action. | a random playout (unless the policy says random) | [search sim](bench/search-sim.md) |
+| **leaf** | Where a rollout ends: each seat's life and whether the game is over. | an evaluator's score | [search sim](bench/search-sim.md) |
+| **common decision** | A decision both engines pose: every posed decision except gaussian's mana-window and mulligan decisions and a reference engine's lone closing `Done` of a declaration. | a posed decision | [search sim](bench/search-sim.md) |
 | **dirac** | gorge's fast engine; its instructions per transition are the reference point (1,014,846 at four seats, which may include bot search, [D18](hld/00-decisions.md)). | a gaussian crate | [14](hld/14-speed-alloc.md) |
 | **G0** | The first gate: the end of build phase 1 (Foundations: store, control stack, events, the gate pipeline). Open capacities (frame depth, pools, mark buffer) and the first instruction counts are measured there. Its date is open (scope doc row 15). | | [14](hld/14-speed-alloc.md) |
 

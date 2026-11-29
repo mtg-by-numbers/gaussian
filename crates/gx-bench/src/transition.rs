@@ -12,6 +12,7 @@ pub mod n4 {
     include!("world.rs");
     include!("benches.rs");
     include!("real_game.rs");
+    include!("search_sim.rs");
 }
 
 /// The eight-seat layout (S = 1,280).
@@ -22,4 +23,5 @@ pub mod n8 {
     include!("world.rs");
     include!("benches.rs");
     include!("real_game.rs");
+    include!("search_sim.rs");
 }

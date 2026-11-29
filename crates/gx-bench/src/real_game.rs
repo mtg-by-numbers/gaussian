@@ -150,10 +150,10 @@ impl RealWorld {
         step::<NoJournal, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env)
     }
 
-    fn apply(&mut self, d: &Decision, i: u16) -> Result<Outcome, StepError> {
+    fn apply<J: Journal>(&mut self, d: &Decision, i: u16) -> Result<Outcome, StepError> {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.real.book, &mut *self.x);
-        apply::<NoJournal, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i)
+        apply::<J, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i)
     }
 
     /// Copies `from`'s store, `derived` and counters (a restart).
@@ -285,6 +285,11 @@ impl RealWorld {
 
     /// One policy step: answers `d` and steps to the next outcome.
     pub fn play(&mut self, d: &Decision) -> Result<Outcome, Error> {
+        self.play_j::<NoJournal>(d)
+    }
+
+    /// [`Self::play`] under journal `J` (`Undo` inside a search mark).
+    pub fn play_j<J: Journal>(&mut self, d: &Decision) -> Result<Outcome, Error> {
         let active = self.g.header.seat_fields[2];
         if active != self.active {
             self.active = active;
@@ -296,7 +301,7 @@ impl RealWorld {
         let i = self.choose(d)?;
         let c0 = self.cursor();
         let before = self.life();
-        let o = self.apply(d, i).map_err(Error::of("apply"))?;
+        let o = self.apply::<J>(d, i).map_err(Error::of("apply"))?;
         self.stats.decisions += 1;
         if (stepid::ATTACKERS..=stepid::DAMAGE).contains(&c0) {
             self.stats.combat_damage += (before - self.life()).max(0);

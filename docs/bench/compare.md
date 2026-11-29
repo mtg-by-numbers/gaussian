@@ -2,87 +2,59 @@
 
 | Question | gaussian | dirac | gorge | Comparable? |
 |---|---:|---:|---:|---|
-| How much work is one decision in a game where everyone passes? (instructions) | 15,982 (best) | 17,823 (1.1x) | 149,243 (9.3x) | partly: same pass-only workload, but stub cards against compiled cards; Callgrind `Ir` |
-| How much work is one full turn? (instructions) | 525,821 (best) | 586,377 (1.1x) | 4,895,170 (9.3x) | partly: the row above times decisions per turn (32.9 / 32.9 / 32.8); a pass-only turn, not a played one |
-| How much does it cost to copy a game for search? (instructions) | 100,800 (22.0x) | 4,590 (best) | 390,470 (85.1x) | partly: same operation on states of different sizes; Callgrind counts every copied word (hardware counter: 8,343 / 1,031 / 309,199) |
-| How much does it cost to try one move and take it back? (instructions) | 37,641 (best) | 804,547 (21.4x) | 1,849,108 (49.1x) | partly: gaussian undoes, the references copy then drop; dirac's step also runs its skipped one-option decisions |
-| How much memory is one game? (bytes) | 221,992 (5.2x) | 42,576 (best) | 758,768 (17.8x) | partly: gaussian is store + `derived` (`Scratch` is per thread), dirac its fixed state; gorge has no fixed size, so this is what one full clone allocates, event log included |
-| Does the engine allocate while it plays? (allocations per decision) | 0 (best) | 0 (best) | 11.5 (best is 0) | yes: allocation calls per posed decision of the same pass-only game |
-| How much work is one turn of a real game on the same decks? (instructions) | to be measured | to be measured | to be measured | planned: a like-for-like game once gaussian plays compiled cards |
+| One pass-only decision | 15,982&nbsp;(best) | 17,823&nbsp;(1.1x) | 149,243&nbsp;(9.3x) | partly [1] |
+| One pass-only turn | 525,821&nbsp;(best) | 586,377&nbsp;(1.1x) | 4,895,170&nbsp;(9.3x) | partly [2] |
+| Copy one mid-game state | 100,800&nbsp;(22.0x) | 4,590&nbsp;(best) | 390,470&nbsp;(85.1x) | partly [3] |
+| Try one move, take it back | 37,641&nbsp;(best) | 804,547&nbsp;(21.4x) | 1,849,108&nbsp;(49.1x) | partly [4] |
+| Bytes of one game | 221,992&nbsp;(5.2x) | 42,576&nbsp;(best) | 758,768&nbsp;(17.8x) | partly [5] |
+| Allocations per decision | 0&nbsp;(best) | 0&nbsp;(best) | 11.5&nbsp;(best is 0) | yes [6] |
+| One real game, same decks | 39,874,372&nbsp;(3.3x) | 12,060,667&nbsp;(best) | 137,729,548&nbsp;(11.4x) | partly [7] |
+| One search sim, depth 8 | 607,070&nbsp;(5.6x) | 108,267&nbsp;(best) | to be measured | yes [8] |
 
-What can be concluded today: per decision gaussian sits below both reference engines, trying a move is the cheapest of the three (21x below the next) because gaussian undoes instead of copying, and its copy costs 22x dirac's under Callgrind (8x on the hardware counter) because its state is 5.2x larger, though it stays below gorge's pointer-graph copy; what cannot: none of this is a full engine-to-engine comparison until gaussian plays real compiled cards, so a like-for-like game on the same decks is planned (the last row, to be measured).
+Why each row is or is not like for like:
+
+1. same pass-only workload, but stub cards against compiled cards; Callgrind `Ir`.
+2. the row above times decisions per turn (32.9 / 32.9 / 32.8); a pass-only turn, not a played one.
+3. same operation on states of different sizes; Callgrind counts every copied word (hardware counter: 8,343 / 1,031 / 309,199).
+4. gaussian undoes, the references copy then drop; dirac's step also runs its skipped one-option decisions.
+5. gaussian is store + `derived` (`Scratch` is per thread), dirac its fixed state; gorge has no fixed size, so this is what one full clone allocates, event log included.
+6. allocation calls per posed decision of the same pass-only game.
+7. all three play the identical 23-turn game (the same lands, casts, attackers, combat damage and winner); per game, since a decision means different things per engine (gaussian poses each payment, gorge declares attackers at once, dirac pays itself); gaussian's is `real_game` per posed decision times 1,053 posed decisions; every decision posed on the references.
+8. the same roots, actions and rollouts on the real game ([search sim](search-sim.md)); gaussian by mark and rollback, dirac by fork, every decision posed; gorge not run.
+
+What can be concluded today: per decision gaussian sits below both reference engines, trying a move is the cheapest of the three (21x below the next) because gaussian undoes instead of copying, and its copy costs 22x dirac's under Callgrind (8x on the hardware counter) because its state is 5.2x larger, though it stays below gorge's pointer-graph copy; the real-game and search-sim rows put the engines on the identical game of real cards, while the pass-only rows still run stub cards on gaussian.
 
 ### One pass-only decision
 
-How much work is one decision in a game where everyone passes? (instructions)
-
-```mermaid
-xychart-beta
-  title "One pass-only decision"
-  x-axis ["gaussian", "dirac", "gorge"]
-  y-axis "instructions" 0 --> 171630
-  bar [15982, 17823, 149243]
-```
+![One pass-only decision: gaussian 15,982; dirac 17,823; gorge 149,243](img/one-pass-only-decision.svg)
 
 ### One pass-only turn
 
-How much work is one full turn? (instructions)
-
-```mermaid
-xychart-beta
-  title "One pass-only turn"
-  x-axis ["gaussian", "dirac", "gorge"]
-  y-axis "instructions" 0 --> 5629446
-  bar [525821, 586377, 4895170]
-```
+![One pass-only turn: gaussian 525,821; dirac 586,377; gorge 4,895,170](img/one-pass-only-turn.svg)
 
 ### Copy one mid-game state
 
-How much does it cost to copy a game for search? (instructions)
-
-```mermaid
-xychart-beta
-  title "Copy one mid-game state"
-  x-axis ["gaussian", "dirac", "gorge"]
-  y-axis "instructions" 0 --> 449041
-  bar [100800, 4590, 390470]
-```
+![Copy one mid-game state: gaussian 100,800; dirac 4,590; gorge 390,470](img/copy-one-mid-game-state.svg)
 
 ### Try one move, take it back
 
-How much does it cost to try one move and take it back? (instructions)
-
-```mermaid
-xychart-beta
-  title "Try one move, take it back"
-  x-axis ["gaussian", "dirac", "gorge"]
-  y-axis "instructions" 0 --> 2126475
-  bar [37641, 804547, 1849108]
-```
+![Try one move, take it back: gaussian 37,641; dirac 804,547; gorge 1,849,108](img/try-one-move-take-it-back.svg)
 
 ### Bytes of one game
 
-How much memory is one game? (bytes)
-
-```mermaid
-xychart-beta
-  title "Bytes of one game"
-  x-axis ["gaussian", "dirac", "gorge"]
-  y-axis "bytes" 0 --> 872584
-  bar [221992, 42576, 758768]
-```
+![Bytes of one game: gaussian 221,992; dirac 42,576; gorge 758,768](img/bytes-of-one-game.svg)
 
 ### Allocations per pass-only decision
 
-Does the engine allocate while it plays? (allocations per decision)
+![Allocations per pass-only decision: gaussian 0; dirac 0; gorge 12](img/allocations-per-pass-only-decision.svg)
 
-```mermaid
-xychart-beta
-  title "Allocations per pass-only decision"
-  x-axis ["gaussian", "dirac", "gorge"]
-  y-axis "allocations" 0 --> 14
-  bar [0, 0, 11.5]
-```
+### One real game on the same decks
+
+![One real game on the same decks: gaussian 39,874,372; dirac 12,060,667; gorge 137,729,548](img/one-real-game-on-the-same-decks.svg)
+
+### One search sim at depth 8
+
+![One search sim at depth 8: gaussian 607,070; dirac 108,267; gorge waiting](img/one-search-sim-at-depth-8.svg)
 
 ## Method and sources
 
@@ -99,13 +71,7 @@ Generated by `tools/bench/page.py` from [`bench-baseline.json`](../hld/spec/benc
 
 One posed decision of a pass-only four-seat game, Callgrind `Ir`. dirac runs with `NoElide`, so it poses every decision as gaussian and gorge do. The references still generate legal options over real compiled cards; gaussian does not.
 
-```mermaid
-xychart-beta
-  title "Pass-only, per posed decision"
-  x-axis ["dirac", "gaussian", "gorge"]
-  y-axis "instructions" 0 --> 171630
-  bar [17823, 15982, 149243]
-```
+![Pass-only, per posed decision: dirac 17,823; gaussian 15,982; gorge 149,243](img/pass-only-per-posed-decision.svg)
 
 | Engine | Workload | Ir per decision | Decisions per turn | Ir per turn | Allocations per transition |
 |---|---|---:|---:|---:|---:|
@@ -115,25 +81,13 @@ xychart-beta
 
 Per turn, four seats:
 
-```mermaid
-xychart-beta
-  title "Pass-only, per turn"
-  x-axis ["dirac", "gaussian", "gorge"]
-  y-axis "instructions" 0 --> 5629446
-  bar [586377, 525821, 4895170]
-```
+![Pass-only, per turn: dirac 586,377; gaussian 525,821; gorge 4,895,170](img/pass-only-per-turn.svg)
 
 ## Fork
 
 Copying a mid-game state for a search node. Callgrind counts each iteration of a string copy, so its copy counts run far above the hardware counter's: compare Callgrind with Callgrind, and `perf` with `perf`.
 
-```mermaid
-xychart-beta
-  title "Fork, Callgrind Ir"
-  x-axis ["dirac", "gaussian", "gorge"]
-  y-axis "instructions" 0 --> 449041
-  bar [4590, 100800, 390470]
-```
+![Fork, Callgrind Ir: dirac 4,590; gaussian 100,800; gorge 390,470](img/fork-callgrind-ir.svg)
 
 | Engine | Workload | Ir (Callgrind) | instructions:u (perf) | Bytes | Allocations |
 |---|---|---:|---:|---:|---:|
@@ -148,13 +102,7 @@ State bytes: dirac's state is 42,576 B; gaussian's four-seat store is 122,496 B 
 
 One action tried at a priority root, no policy. Neither reference engine has undo, so theirs is fork, apply to the next posed decision, discard; gaussian runs both its mark-and-rollback and its fork-and-discard loops. Callgrind `Ir`, four seats.
 
-```mermaid
-xychart-beta
-  title "Per action tried, Callgrind Ir"
-  x-axis ["dirac fork", "gaussian mark", "gaussian fork", "gorge fork"]
-  y-axis "instructions" 0 --> 2126475
-  bar [804547, 37641, 113731, 1849108]
-```
+![Per action tried, Callgrind Ir: dirac fork 804,547; gaussian mark 37,641; gaussian fork 113,731; gorge fork 1,849,108](img/per-action-tried-callgrind-ir.svg)
 
 | Engine | Workload | Ir per action | Allocations |
 |---|---|---:|---:|

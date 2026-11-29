@@ -13,6 +13,7 @@ One move of a game and the rules work it sets off.
 | `trigger_wipe` | A wipe destroys 10 creatures per seat; one watcher per seat triggers on each death, and every trigger goes on the stack in APNAP order. | one wipe with every trigger placed, including one restore copy | play: a large trigger batch | 832,111 | 1,992,073 |
 | `trigger_wipe4` | The same wipe with four watchers per seat. | one wipe, four times the triggers | play: the sizing case for trigger storage | 2,471,361 | 6,879,384 |
 | `replace_choice` | A player draws; a draw-two and a gain-life-instead effect both apply, and the player picks the order (CR 616.1). | one draw with its two replacements and the choice | play: replacement effects | 46,241 | 52,988 |
+| `real_game` | Four seats play a whole game of real cards (four 100-card decks, a fixed policy) to its end. | one posed decision of that game: the policy reads the legal list, answers, and the engine steps to the next decision | play: a real game, not a pass-only walk | 37,867 | waiting |
 
 The measured loop:
 
@@ -107,6 +108,7 @@ Each number is `(Ir(n_large) - Ir(n_small)) / (n_large - n_small)` per unit; spr
 | `derive_full` | derived zeroed, full pull of chars (and ce) | 405,310 | 808,191 | 0.000% / 0.000% | 4,786.0 | 0.0 | 0 |
 | `legal` | enumerate the legal list at a main-phase priority | 4,553 | 4,557 | 0.000% / 0.000% | -0.0 | 0.0 | 0 |
 | `blob` | encode + decode the state blob | 3,037,764 | 6,050,282 | 0.000% / 0.000% | 8,159.0 | 0.0 | 0 |
+| `real_game` | one posed decision of a four-seat game of real cards (policy, apply, step); skips with no release | 37,867 | waiting | 0.000% / - | 451.2 | 0.0 | 0 |
 
 ## How the numbers moved
 
@@ -121,15 +123,7 @@ Each committed baseline, the change that moved it (its pull request subject, fro
 
 The same, as a share of the first baseline (#252 = 100); lines in table order: `transition`, `search_mark`, `cast_resolve`.
 
-```mermaid
-xychart-beta
-  title "Instructions per unit, first baseline = 100"
-  x-axis ["PR 252", "PR 256", "PR 266", "now"]
-  y-axis "percent of first" 0 --> 110
-  line [100.0, 50.0, 42.5, 27.3]
-  line [100.0, 26.3, 17.7, 13.6]
-  line [100.0, 56.5, 45.5, 32.8]
-```
+![Instructions per unit, first baseline = 100: transition now 27.3; search_mark now 13.6; cast_resolve now 32.8](img/instructions-per-unit-first-baseline-100.svg)
 
 ## Fallback spread
 
@@ -173,13 +167,7 @@ xychart-beta
 
 Callgrind counts every iteration of a `rep movs` or `rep stos` copy as an instruction, while the hardware counter counts the instruction about once, so copy-heavy benches (`fork`, `search_fork`, each restore copy) read far higher under Callgrind. Cheaper probe at four seats: mark and rollback under Callgrind, fork and discard under the hardware counter. Neither backend is wall time.
 
-```mermaid
-xychart-beta
-  title "Four seats: Callgrind Ir and perf instructions:u"
-  x-axis ["fork Ir", "fork perf", "search_mark Ir", "search_mark perf", "search_fork Ir", "search_fork perf"]
-  y-axis "instructions" 0 --> 130791
-  bar [100800, 8343, 37641, 36123, 113731, 21268]
-```
+![Four seats: Callgrind Ir and perf instructions:u: fork Ir 100,800; fork perf 8,343; search_mark Ir 37,641; search_mark perf 36,123; search_fork Ir 113,731; search_fork perf 21,268](img/four-seats-callgrind-ir-and-perf-instructions-u.svg)
 
 ## What a fork copies
 
@@ -194,35 +182,17 @@ A fork copies the store and `derived` and never `Scratch` ([14](../hld/14-speed-
 
 One action tried at a main-phase priority decision: open an undo mark, `apply` to the next decision, roll back and re-pose; against copying the game to a second buffer, `apply` there, and dropping it.
 
-```mermaid
-xychart-beta
-  title "Instructions per action tried"
-  x-axis ["mark 4 seats", "fork 4 seats", "mark 8 seats", "fork 8 seats"]
-  y-axis "instructions" 0 --> 312043
-  bar [37641, 113731, 55662, 271341]
-```
+![Instructions per action tried: mark 4 seats 37,641; fork 4 seats 113,731; mark 8 seats 55,662; fork 8 seats 271,341](img/instructions-per-action-tried.svg)
 
 ## Undo per event
 
 Open a mark, emit k events, roll back; per event, four seats.
 
-```mermaid
-xychart-beta
-  title "Instructions per event under one mark"
-  x-axis ["k = 1", "k = 16", "k = 256"]
-  y-axis "instructions" 0 --> 1839
-  bar [1599, 1055, 1136]
-```
+![Instructions per event under one mark: k = 1 1,599; k = 16 1,055; k = 256 1,136](img/instructions-per-event-under-one-mark.svg)
 
 ## Four seats against eight
 
-```mermaid
-xychart-beta
-  title "Instructions per unit by seat count"
-  x-axis ["transition 4 seats", "transition 8 seats", "legal 4 seats", "legal 8 seats"]
-  y-axis "instructions" 0 --> 18380
-  bar [15982, 13701, 4553, 4557]
-```
+![Instructions per unit by seat count: transition 4 seats 15,982; transition 8 seats 13,701; legal 4 seats 4,553; legal 8 seats 4,557](img/instructions-per-unit-by-seat-count.svg)
 
 ## Where `search_mark` spends its instructions (4 seats)
 

@@ -28,7 +28,7 @@ import math
 ENGINES = {
     "gaussian": "#338ced",
     "dirac": "#e76624",
-    "gorge": "#00a888",
+    "gorge": "#009a7c",
 }
 SPARE = ["#d28e05", "#e24d8b"]  # the next reference engines, in this order
 
@@ -53,6 +53,10 @@ def colour(engine, extra=None):
     """The engine's colour; unknown engines take the spare slots in the order met."""
     if engine in ENGINES:
         return ENGINES[engine]
+    # "gaussian mark", "dirac NoElide": one engine measured one way keeps its engine's colour
+    head = engine.split(" ", 1)[0]
+    if head in ENGINES:
+        return ENGINES[head]
     extra = extra if extra is not None else []
     if engine not in extra:
         extra.append(engine)

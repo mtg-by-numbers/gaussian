@@ -10,18 +10,27 @@ site build runs the check so the two cannot drift.
 
 import json
 import os
+import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import charts  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BASELINE = os.path.join(ROOT, "docs", "hld", "spec", "bench-baseline.json")
 PAGE = os.path.join(ROOT, "docs", "bench", "results.md")
 COMPARE = os.path.join(ROOT, "docs", "bench", "compare.md")
 REFERENCE = os.path.join(ROOT, "docs", "hld", "spec", "bench-reference.json")
+SEARCH_SIM = os.path.join(ROOT, "docs", "hld", "spec", "bench-search-sim.json")
+SEARCH_PAGE = os.path.join(ROOT, "docs", "bench", "search-sim.md")
+IMG = os.path.join(ROOT, "docs", "bench", "img")
+# Charts each render writes, {file name: SVG}; filled by the page functions, written or checked by main.
+IMAGES = {}
 GORGE = "https://github.com/adams-shaun/gorge/tree/28d54c578e2addac839f9cc5b159087290a9160e"
 
 ORDER = ["transition", "cast_resolve", "trigger_wipe", "trigger_wipe4", "replace_choice", "fork",
          "search_mark", "search_fork", "undo_1", "undo_16", "undo_256", "derive_dirty1", "derive_full",
-         "legal", "blob"]
+         "legal", "blob", "real_game"]
 
 
 # What each bench is, in a player's words: (heading, what a player would see, what one unit is,
@@ -38,6 +47,9 @@ DESC = {
                    "one posed decision: `apply` plus `step` to the next decision", "play and training throughput: one move of a self-play game"),
     "cast_resolve": (PLAYING, "A player casts a spell at another player, everyone passes, and it resolves.",
                      "one cast-to-resolve cycle, including one restore copy of the position", "play: the smallest real action"),
+    "real_game": (PLAYING, "Four seats play a whole game of real cards (four 100-card decks, a fixed policy) to its end.",
+                  "one posed decision of that game: the policy reads the legal list, answers, and the engine steps to "
+                  "the next decision", "play: a real game, not a pass-only walk"),
     "replace_choice": (PLAYING, "A player draws; a draw-two and a gain-life-instead effect both apply, and the player picks the order (CR 616.1).",
                        "one draw with its two replacements and the choice", "play: replacement effects"),
     "trigger_wipe": (PLAYING, "A wipe destroys 10 creatures per seat; one watcher per seat triggers on each death, and every trigger goes on the stack in APNAP order.",
@@ -103,13 +115,32 @@ def by_key(doc):
     return {(r["bench"], r["seats"]): r for r in doc["results"]}
 
 
+def slug(title):
+    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:60]
+
+
+def image(title, svg, alt):
+    """Registers chart `svg` under a name from `title`; the markdown line that shows it."""
+    name = slug(title)
+    while name in IMAGES and IMAGES[name] != svg:
+        name += "-2"
+    IMAGES[name] = svg
+    return [f"![{alt}](img/{name}.svg)"]
+
+
+def alt_of(title, labels, values):
+    return f"{title}: " + "; ".join(f"{lab} {num(v)}" for lab, v in zip(labels, values))
+
+
 def chart(title, labels, values, axis="instructions"):
-    top = max(values) if values else 1
-    hi = int(top * 1.15) + 1
-    xs = ", ".join(f'"{x}"' for x in labels)
-    ys = ", ".join(str(round(v)) if abs(v) >= 100 else f"{v:g}" for v in values)
-    return ["```mermaid", "xychart-beta", f'  title "{title}"', f"  x-axis [{xs}]",
-            f'  y-axis "{axis}" 0 --> {hi}', f"  bar [{ys}]", "```"]
+    """A bar chart as an SVG image (tools/bench/charts.py): one bar per engine in the engine's colour
+    when every label names an engine, else one gaussian-coloured bar per label."""
+    rows = list(zip(labels, values))
+    if all(lab.split(" ", 1)[0] in charts.ENGINES for lab in labels):
+        svg = charts.engine_bars(title, axis, rows)
+    else:
+        svg = charts.grouped_bars(title, axis, [(lab, {"gaussian": v}) for lab, v in rows], ["gaussian"])
+    return image(title, svg, alt_of(title, labels, values))
 
 
 def groups(doc):
@@ -156,12 +187,13 @@ def trend(doc, ref):
     first = hist[0]
     out += ["", f"The same, as a share of the first baseline ({'#' + str(first['pr']) if first.get('pr') else 'first'} = 100); "
             "lines in table order: " + ", ".join(f"`{k}`" for k, _ in keys) + ".", "",
-            "```mermaid", "xychart-beta", '  title "Instructions per unit, first baseline = 100"',
-            "  x-axis [" + ", ".join(f'"PR {h["pr"]}"' if h.get("pr") else '"now"' for h in hist) + "]",
-            '  y-axis "percent of first" 0 --> 110']
-    for k, _ in keys:
-        out.append("  line [" + ", ".join(f"{100 * h[k] / first[k]:.1f}" for h in hist) + "]")
-    out += ["```", ""]
+            ]
+    labels = [f"PR {h['pr']}" if h.get("pr") else "now" for h in hist]
+    series = {k: [round(100 * h[k] / first[k], 1) for h in hist] for k, _ in keys}
+    title = "Instructions per unit, first baseline = 100"
+    out += image(title, charts.trend(title, "percent of the first baseline", labels, series),
+                 f"{title}: " + "; ".join(f"{k} now {v[-1]}" for k, v in series.items()))
+    out += [""]
     return out
 
 
@@ -305,38 +337,61 @@ def at_a_glance(doc, ref):
     fb = {(r["bench"], r["seats"]): r.get("instructions") for r in doc.get("fallback", {}).get("results", [])}
     game_bytes = sz.get("store", 0) + sz.get("derived", 0)
     t = rows[("transition", 4)]
-    # (question, chart title, axis, {engine: value}, decimals, comparable?)
+    rg = {e: pick("real_game", e) for e in ("dirac", "gorge")}
+    g_rg = rows.get(("real_game", 4))
+    dpg = ref.get("gaussian_real_game", {}).get("decisions_per_game")
+    g_game = g_rg["instructions"] * dpg if g_rg and g_rg.get("instructions") is not None and dpg else None
+    ss = load(SEARCH_SIM) if os.path.exists(SEARCH_SIM) else None
+    ssv = {}
+    if ss:
+        for r in ss["rows"]:
+            if r["depth"] == 8 and r["counter"] == "callgrind" and r["policy"] == "fixed" and r["format"] == "plain":
+                if (r["engine"], r["child"]) in (("gaussian", "mark"), ("dirac", "fork")) and r.get("elision", "none") != "default":
+                    ssv[r["engine"]] = r["instructions"]
+    # (question, chart title, axis, {engine: value}, decimals, comparable, why)
     table = [
-        ("How much work is one decision in a game where everyone passes? (instructions)", "One pass-only decision",
+        ("One pass-only decision", "One pass-only decision",
          "instructions", {"gaussian": val("transition"), "dirac": p["dirac"]["callgrind"], "gorge": p["gorge"]["callgrind"]}, 0,
-         "partly: same pass-only workload, but stub cards against compiled cards; Callgrind `Ir`"),
-        ("How much work is one full turn? (instructions)", "One pass-only turn", "instructions",
+         "partly", "same pass-only workload, but stub cards against compiled cards; Callgrind `Ir`"),
+        ("One pass-only turn", "One pass-only turn", "instructions",
          {"gaussian": val("transition") * dpt, "dirac": p["dirac"]["callgrind"] * p["dirac"]["decisions_per_turn"],
           "gorge": p["gorge"]["callgrind"] * p["gorge"]["decisions_per_turn"]}, 0,
-         f"partly: the row above times decisions per turn ({dpt} / {p['dirac']['decisions_per_turn']} / "
+         "partly", f"the row above times decisions per turn ({dpt} / {p['dirac']['decisions_per_turn']} / "
          f"{p['gorge']['decisions_per_turn']}); a pass-only turn, not a played one"),
-        ("How much does it cost to copy a game for search? (instructions)", "Copy one mid-game state", "instructions",
+        ("Copy one mid-game state", "Copy one mid-game state", "instructions",
          {"gaussian": val("fork"), "dirac": f["dirac"]["callgrind"], "gorge": f["gorge"]["callgrind"]}, 0,
-         "partly: same operation on states of different sizes; Callgrind counts every copied word (hardware counter: "
+         "partly", "same operation on states of different sizes; Callgrind counts every copied word (hardware counter: "
          f"{num(fb.get(('fork', 4)))} / {f['dirac']['perf']:,} / {f['gorge']['perf']:,})"),
-        ("How much does it cost to try one move and take it back? (instructions)", "Try one move, take it back",
+        ("Try one move, take it back", "Try one move, take it back",
          "instructions", {"gaussian": val("search_mark"), "dirac": s["dirac"]["callgrind"], "gorge": s["gorge"]["callgrind"]}, 0,
-         "partly: gaussian undoes, the references copy then drop; dirac's step also runs its skipped one-option decisions"),
-        ("How much memory is one game? (bytes)", "Bytes of one game", "bytes",
+         "partly", "gaussian undoes, the references copy then drop; dirac's step also runs its skipped one-option decisions"),
+        ("Bytes of one game", "Bytes of one game", "bytes",
          {"gaussian": game_bytes, "dirac": f["dirac"]["state_bytes"], "gorge": clone["bytes"]}, 0,
-         "partly: gaussian is store + `derived` (`Scratch` is per thread), dirac its fixed state; gorge has no fixed size, "
+         "partly", "gaussian is store + `derived` (`Scratch` is per thread), dirac its fixed state; gorge has no fixed size, "
          "so this is what one full clone allocates, event log included"),
-        ("Does the engine allocate while it plays? (allocations per decision)", "Allocations per pass-only decision",
+        ("Allocations per decision", "Allocations per pass-only decision",
          "allocations", {"gaussian": t.get("allocs", 0), "dirac": p["dirac"]["allocs"], "gorge": p["gorge"]["allocs"]}, 1,
-         "yes: allocation calls per posed decision of the same pass-only game"),
-        ("How much work is one turn of a real game on the same decks? (instructions)", None, None,
-         {e: None for e in ENGINES}, 0, "planned: a like-for-like game once gaussian plays compiled cards"),
+         "yes", "allocation calls per posed decision of the same pass-only game"),
+        ("One real game, same decks", "One real game on the same decks", "instructions per game",
+         {"gaussian": g_game, "dirac": rg["dirac"]["per_game"] if rg["dirac"] else None,
+          "gorge": rg["gorge"]["per_game"] if rg["gorge"] else None}, 0,
+         "partly", "all three play the identical 23-turn game (the same lands, casts, attackers, combat damage and winner); "
+         "per game, since a decision means different things per engine (gaussian poses each payment, gorge declares "
+         "attackers at once, dirac pays itself); gaussian's is `real_game` per posed decision times "
+         f"{num(dpg)} posed decisions; every decision posed on the references"),
+        ("One search sim, depth 8", "One search sim at depth 8", "instructions per simulation",
+         {"gaussian": ssv.get("gaussian"), "dirac": ssv.get("dirac"), "gorge": None}, 0,
+         "yes", "the same roots, actions and rollouts on the real game ([search sim](search-sim.md)); gaussian by "
+         "mark and rollback, dirac by fork, every decision posed; gorge not run"),
     ]
     out = ["| Question | gaussian | dirac | gorge | Comparable? |", "|---|---:|---:|---:|---|"]
-    for q, _, _, v, nd, why in table:
+    for i, (q, _, _, v, nd, cmp, _) in enumerate(table):
         vals = [v[e] for e in ENGINES]
-        out.append(f"| {q} | " + " | ".join(ratio_cell(v[e], vals, nd if v[e] != int(v[e] or 0) else 0) for e in ENGINES)
-                   + f" | {why} |")
+        cells = [ratio_cell(v[e], vals, nd if v[e] != int(v[e] or 0) else 0) if any(x is not None for x in vals)
+                 else "to be measured" for e in ENGINES]
+        out.append(f"| {q} | " + " | ".join(c.replace(" (", "&nbsp;(") for c in cells) + f" | {cmp} [{i + 1}] |")
+    out += ["", "Why each row is or is not like for like:", ""]
+    out += [f"{i + 1}. {why}." for i, (_, _, _, _, _, _, why) in enumerate(table)]
     # The verdict, worded from the numbers.
     dec, cp, tr, mem = (table[i][3] for i in (0, 2, 3, 4))
     lo, hi = sorted((dec["dirac"], dec["gorge"]))
@@ -352,13 +407,15 @@ def at_a_glance(doc, ref):
                  + f"because its state is "
                  f"{mem['gaussian'] / mem['dirac']:.1f}x larger, though it stays below gorge's pointer-graph copy")
     out += ["", f"What can be concluded today: per decision gaussian sits {where}, trying a move is {try_word}, and "
-            f"{copy_word}; what cannot: none of this is a full engine-to-engine comparison until gaussian plays real "
-            "compiled cards, so a like-for-like game on the same decks is planned (the last row, to be measured).", ""]
-    for q, title, axis, v, _, _ in table:
-        if title is None:
+            f"{copy_word}; the real-game and search-sim rows put the engines on the identical game of real cards, "
+            "while the pass-only rows still run stub cards on gaussian.", ""]
+    for q, title, axis, v, _, _, _ in table:
+        if all(v[e] is None for e in ENGINES):
             continue
-        out += [f"### {title}", "", q, ""]
-        out += chart(title, list(ENGINES), [v[e] for e in ENGINES], axis)
+        out += [f"### {title}", ""]
+        rows_ = [(e, v[e]) if v[e] is not None else (e, None, "to be measured") for e in ENGINES]
+        out += image(title, charts.engine_bars(title, axis, rows_),
+                     alt_of(title, list(ENGINES), [v[e] for e in ENGINES]))
         out.append("")
     return out
 
@@ -465,27 +522,319 @@ def compare(doc, ref):
     return "\n".join(out) + "\n"
 
 
+# ---------------------------------------------------------------------------
+# The search sim page (docs/bench/search-sim.md), from bench-search-sim.json.
+
+# How the reference game is played: the one table the drivers mirror
+# (crates/gx-bench/src/real_game.rs and search_sim.rs; the reference driver copies say the same).
+# (setting, value)
+SETTINGS = [
+    ("Seats", "4, turn order by seat number"),
+    ("Format row and starting life", "plain: format row 0 with 20 life, no commander, no command zone (the Commander variant is separate, below)"),
+    ("Decks", "gaussian's four real-card decks: the four colours with the most mono-coloured nonland cards gaussian lowers "
+     "(ties in WUBRG order); each is 60 singleton nonland cards of its colour or colourless, in (mana value, Oracle id) "
+     "order, plus 40 basic lands of its colour: 100 cards, no commander. No card name appears in any tracked file."),
+    ("Deal", "Xoshiro256** seeded through splitmix64 from 3 (gx-state `rng`); the starting seat is `below(4)` (seat 2); "
+     "then each seat's library is a Fisher-Yates shuffle with swap index `below(i + 1)`; the opening hand is the top 7. "
+     "The reference engines receive the same hands and library order as a scripted start, and the engine seed whose "
+     "first-player toss is seat 2."),
+    ("Mulligans", "gaussian poses each seat's London mulligan decision once (the fixed policy keeps); the references are "
+     "started with mulligans off, so they pose none"),
+    ("Turn cap", "40 turns; the fixed game ends on turn 23 (seat 3 wins)"),
+]
+
+# (decision kind, how the fixed policy answers, how gaussian poses it, how dirac poses it; the count keys in the JSON)
+DECISIONS = [
+    ("Mulligan", "keep", "one decision per seat, keep or mulligan", "none (started with mulligans off)", "mulligan"),
+    ("Priority, nothing to do", "pass", "posed to every seat at every priority", "posed with every decision posed "
+     "(`NoElide`); answered in place by default, being a single option", "priority_pass"),
+    ("Land play", "the active seat, stack empty, at its first precombat-main priority of the turn: the lowest-slot land "
+     "in hand, else pass", "a listed `SPECIAL` action at priority", "a listed play-land option at priority", "land"),
+    ("Cast choice", "the active seat, stack empty, at postcombat main: the castable spell with the lowest slot (seat x 100 "
+     "plus its library position after the deal), else pass", "a listed `CAST` action at priority", "a listed cast option "
+     "at priority", "cast"),
+    ("Mode, X, divided amount", "not in this workload (no lowered card has one)", "a `Choose` decision", "a mode or "
+     "choose decision", None),
+    ("Target", "an opponent seat (the lowest seat number that is not the caster), else the lowest-slot object an "
+     "opponent owns", "a `Choose` decision listing seats and objects", "a target decision", "target"),
+    ("Mana payment", "the mana window: `DONE` if listed, else the first listed mana ability", "explicit: one `Choose` "
+     "decision per mana ability activated, then `DONE`", "automatic: the engine pays itself; nothing posed", "mana"),
+    ("Attacker declaration and its target", "every creature that can attack, one at a time, lowest slot first, at the "
+     "lowest-numbered live opponent", "one decision per attacker (attacker, defender) until none is left; the "
+     "declaration closes itself", "one decision per attacker, then a lone closing `Done` (not a common decision)",
+     "attackers"),
+    ("Blocker declaration", "no blocks: `DONE`", "one decision (blocker, attacker row) pairs plus `DONE`",
+     "the same pairs plus `Done`", "blockers"),
+    ("Combat damage assignment", "not posed: no attacker is blocked by the policy", "not in this workload",
+     "not in this workload", None),
+    ("Trigger order", "the first listed", "a `TriggerOrder` decision", "an order decision", "order"),
+    ("Replacement choice", "not in this workload (no lowered card has one)", "a `Choose` decision", "a choose decision", None),
+    ("State-based choices (legend rule, commander return)", "not in this workload (no legendary permanent is cast; no "
+     "commander)", "a `Choose` decision", "a choose decision", None),
+    ("Discard to hand size", "not in this workload (no seat ends a turn above seven cards)", "a `Choose` decision",
+     "a choose decision", None),
+]
+
+
+def cell(r):
+    """The matrix cell a number belongs to (rule: no number without its cell)."""
+    el = {"none": "every decision posed", "default": "default elision"}.get(r.get("elision", "none"), r.get("elision"))
+    return (f"{r['format']}, {r['policy']} policy, {r['payment']} payment, child by {r['child']}, D = {r['depth']}, "
+            f"{r['counter']}" + (f", {el}" if r["engine"] == "dirac" else ""))
+
+
+def mermaid_path(engine, stages):
+    """One engine's path through a search sim, stages as nodes (labels at most four words)."""
+    ids = []
+    lines = ["```mermaid", "flowchart LR"]
+    for i, st in enumerate(stages):
+        if st["instructions"] <= 0:
+            continue
+        ids.append(f"S{i}")
+        lines.append(f'  S{i}["{st["label"]}"]')
+    for a, b in zip(ids, ids[1:]):
+        lines.append(f"  {a} --> {b}")
+    lines.append("```")
+    return lines
+
+
+def render_search_sim(sim):
+    d = sim["definition"]
+    g = sim["game"]
+    out = ["# Search sim", "",
+           f"Generated by `tools/bench/page.py` from [`bench-search-sim.json`](../hld/spec/bench-search-sim.json) "
+           f"(gaussian commit `{sim['gaussian_commit'][:10]}`; the public reference engine dirac at gorge commit "
+           f"[`{sim['gorge_commit'][:10]}`]({GORGE}), measured from an untracked driver copy); do not edit by hand. "
+           "How numbers are taken: [benchmarks](README.md); the other engine rows: [comparison](compare.md).", "",
+           "## What one search sim is", "",
+           "A search explores moves without playing them. One **search sim** is the unit of that work, the same on "
+           "every engine:", ""]
+    out += ["```mermaid", "flowchart LR",
+            '  R{"root decision"} --> C[("make child")]',
+            '  C --> A["apply root action"]',
+            '  A --> P["roll out D"]',
+            '  P --> L["read leaf"]',
+            '  L --> X["drop child"]',
+            '  X -->|"next sim"| R', "```", ""]
+    out += ["| Part | Definition | Why |", "|---|---|---|",
+            f"| Roots | the first decision with two or more common actions at or after every {d['every']}th common "
+            f"decision of the fixed game below, plus the first declare-attackers decision with two or more actions from "
+            f"common decision {d['attack_from']} on when the regular roots hold none: {len(sim['roots'])} roots | a "
+            "one-action root is no search; the extra root guarantees a combat root (the regular ones are priorities "
+            "and one blockers decision) |",
+            "| Child | gaussian: an undo mark on the root itself, rolled back after the leaf, then the root decision "
+            "re-posed; and separately a live-bytes fork into a second buffer, discarded. dirac: `Rollout.Fork` "
+            "(`State.CopyFrom` into the rollout's working state on its fork pool), reused for the next sim | each "
+            "engine's own way to branch |",
+            f"| Root action | simulation `j` of a root (j = 0 to {d['per_root'] - 1}) applies action `j mod n` of the "
+            "root's common actions sorted by an engine-independent key (kind, source slot, target), so every action "
+            "is tried in turn and both engines try the same one | the engines list options in different orders |",
+            "| Rollout | D more common decisions answered by the fixed policy, D in {0, 8, 32}, then any non-common "
+            "decision up to the next common one | D = 0 measures branch overhead alone |",
+            "| Common decision | every posed decision except gaussian's mana-window and mulligan decisions (dirac pays "
+            "itself and is started without mulligans) and dirac's lone closing `Done` of a declaration (gaussian "
+            "closes a declaration itself) | the only count both engines share decision for decision |",
+            "| Leaf | each seat's life and whether the game is over | what an evaluator would read |",
+            "| Sequence | simulation `i` of a run uses root `(i / 16) mod R` and `j = i mod 16`; runs of "
+            f"{d['n_small']} and {d['n_large']} simulations are differenced, so every root counts equally | setup "
+            "(card load, the game that finds the roots) cancels |",
+            "| Sameness | an FNV-1a hash over every simulation's (root, action index, leaf lives, game over), per "
+            "engine and depth | a mismatch is a finding, not noise |", ""]
+
+    out += ["## How the game is played", "",
+            "Everything a driver needs to replay the game the roots come from. The same game runs on gaussian, dirac "
+            "and gorge ([comparison](compare.md)).", "", "| Setting | Value |", "|---|---|"]
+    out += [f"| {k} | {v} |" for k, v in SETTINGS]
+    out += ["", f"The fixed game: {g['turns']} turns, {g['lands']} lands played, {g['casts']} spells cast, "
+            f"{g['attacks']} attackers, {g['combat_damage']} combat damage to players, seat {g['winner']} wins, on all "
+            "three engines.", "",
+            "Each kind of decision, with how often it is posed in that one game and how each engine poses it:", "",
+            "| Decision | Fixed policy's answer | gaussian poses | dirac poses | Per game (gaussian / dirac) |",
+            "|---|---|---|---|---:|"]
+    for kind, ans, gx, di, key in DECISIONS:
+        cnt = "0 / 0"
+        if key:
+            c = g["counts"].get(key, [0, 0])
+            cnt = f"{c[0]:,} / {c[1]:,}"
+        out.append(f"| {kind} | {ans} | {gx} | {di} | {cnt} |")
+    out += ["", f"Posed decisions per game: gaussian {g['posed'][0]:,}, dirac {g['posed'][1]:,} with every decision "
+            f"posed; common decisions: {g['common']:,} on both, kind for kind and option list for option list except "
+            f"{len(sim['sameness']['list_differences'])} blocker decisions (below).", ""]
+
+    out += ["## Roots", "", "| Root | Common decision | Turn | Kind | Common actions |", "|---:|---:|---:|---|---:|"]
+    out += [f"| {i} | {r['at']:,} | {r['turn']} | {r['kind']} | {r['n']} |" for i, r in enumerate(sim["roots"])]
+
+    rows = sim["rows"]
+    out += ["", "## Results", "",
+            "Instructions per simulation and per rollout decision (differenced). Every row names its cell: format, "
+            "policy, payment, child method, depth, counter.", "",
+            "| Engine | Cell | Instructions per sim | Per rollout decision | Common decisions per sim | Allocations per sim | "
+            "Bytes per sim | Sims per second, one core (estimate) |", "|---|---|---:|---:|---:|---:|---:|---:|"]
+    for r in rows:
+        per = num(r.get("per_decision")) if r.get("per_decision") is not None else "-"
+        rate = (f"{3e9 / r['instructions'] / 3:,.0f} to {3e9 / r['instructions']:,.0f}" if r["counter"] == "perf" else "-")
+        out.append(f"| {r['engine']} | {cell(r)} | {num(r['instructions'])} | {per} | {r['decisions_per_sim']:.2f} | "
+                   f"{r['allocs']} | {r['bytes_note']} | {rate} |")
+    out += ["", "Per rollout decision is `(I(D) - I(0)) / (common decisions(D) - common decisions(0))`. Sims per second "
+            "assume 1 to 3 instructions per cycle at 3 GHz on the hardware counter's count: a rule of thumb, not a "
+            "measurement.", ""]
+    for counter in ("callgrind", "perf"):
+        for depth in d["depths"]:
+            sel = [r for r in rows if r["depth"] == depth and r["counter"] == counter and r["policy"] == "fixed"]
+            if not sel:
+                continue
+            labs = [f"{r['engine']} {r['label']}" for r in sel]
+            title = f"One search sim at D = {depth}, {counter}"
+            out += ["", f"### D = {depth}, {counter}", ""]
+            out += image(title, charts.engine_bars(title, "instructions per simulation",
+                                                   [(lab, r["instructions"]) for lab, r in zip(labs, sel)]),
+                         alt_of(title, labs, [r["instructions"] for r in sel]))
+    series = {}
+    for r in rows:
+        if r["counter"] == "callgrind" and r["policy"] == "fixed":
+            series.setdefault(f"{r['engine']} {r['label']}", {})[r["depth"]] = r["instructions"]
+    title = "Instructions per search sim by rollout depth, callgrind"
+    out += ["", "### By depth", ""]
+    out += image(title, charts.trend(title, "instructions per simulation", [f"D = {x}" for x in d["depths"]],
+                                     {k: [v.get(x) for x in d["depths"]] for k, v in series.items()}),
+                 f"{title}: " + "; ".join(f"{k} at D = 32 {num(v.get(32))}" for k, v in series.items()))
+
+    sm = sim["sameness"]
+    out += ["", "## Same actions, same leaves?", "",
+            f"Each depth runs {sm['sims']} simulations ({len(sim['roots'])} roots x {d['per_root']}). gaussian's mark "
+            f"and fork children give the same hash at every depth, and after every run all {len(sim['roots'])} roots "
+            "hold the same live bytes as before it.", "",
+            "| Depth | gaussian hash | dirac hash (every decision posed) | Simulations that differ | Roots they come from |",
+            "|---:|---|---|---:|---|"]
+    for row in sm["per_depth"]:
+        out.append(f"| {row['depth']} | `{row['gaussian']}` | `{row['dirac']}` | {row['differ']} | "
+                   f"{', '.join(str(x) for x in row['roots']) or 'none'} |")
+    out += ["", "Why they differ: " + sm["why"], "",
+            f"With dirac's default elision the hashes differ at every depth by construction: an elided rollout runs on "
+            "through single-option decisions after its last counted one, so its leaf is later in the game "
+            f"(common decisions per sim at D = 0: {sm['elided_progress'][0]:.2f}, D = 8: {sm['elided_progress'][1]:.2f}, "
+            f"D = 32: {sm['elided_progress'][2]:.2f}).", ""]
+
+    st = sim["stages"]
+    out += ["## The path each engine takes (D = 8)", "",
+            "Where one simulation at D = 8 spends its instructions, from Callgrind self cost per function, differenced "
+            "like the totals and grouped into stages by function name. Rollout decisions break into advance, "
+            "state-based actions and triggers, view or cache refresh, legal-option generation and the policy read; "
+            "the grouping is by name pattern, so a stage's figure is close, not exact.", ""]
+    for key, label in (("gaussian mark", "gaussian, child by mark"), ("gaussian fork", "gaussian, child by fork"),
+                       ("dirac", "dirac, child by fork, every decision posed")):
+        t = st[key]
+        out += [f"### {label}", ""]
+        out += mermaid_path(key, t["stages"])
+        out += ["", "| Stage | Instructions per sim | Share | Top functions (instructions) |", "|---|---:|---:|---|"]
+        for x in t["stages"]:
+            tops = "; ".join(f"`{f}` {v:,}" for f, v in x["top"][:3]) or "none"
+            out.append(f"| {x['label']} | {x['instructions']:,} | {x['share']:.1f}% | {tops} |")
+        out.append("")
+    labels = [x["label"] for x in st["gaussian mark"]["stages"]]
+    groups_ = []
+    for lab in labels:
+        vals = {}
+        for key, eng in (("gaussian mark", "gaussian mark"), ("gaussian fork", "gaussian fork"), ("dirac", "dirac")):
+            hit = [x for x in st[key]["stages"] if x["label"] == lab]
+            vals[eng] = hit[0]["instructions"] if hit and hit[0]["instructions"] > 0 else None
+        groups_.append((lab, vals))
+    out += ["### Side by side", "", "| Stage | gaussian mark | gaussian fork | dirac | Gap, gaussian mark / dirac | On |",
+            "|---|---:|---:|---:|---:|---|"]
+    for lab, v in groups_:
+        gm, gf, dv = v["gaussian mark"], v["gaussian fork"], v["dirac"]
+        gap = f"{gm / dv:,.1f}x" if gm and dv else "-"
+        on = "both" if (gm or gf) and dv else ("gaussian only" if (gm or gf) else "dirac only")
+        out.append(f"| {lab} | {num(gm)} | {num(gf)} | {num(dv)} | {gap} | {on} |")
+    title = "Search sim at D = 8, stage by stage, callgrind"
+    out += [""] + image(title, charts.grouped_bars(title, "instructions per simulation", groups_,
+                                                   ["gaussian mark", "gaussian fork", "dirac"]),
+                        f"{title}: " + "; ".join(f"{lab} gaussian mark {num(v['gaussian mark'])}, dirac {num(v['dirac'])}"
+                                                 for lab, v in groups_))
+    out += ["", "## What this means", ""]
+    out += [f"{i + 1}. {m}" for i, m in enumerate(sim["meaning"])]
+
+    pay = sim["payment"]
+    out += ["", "## Payment is its own axis", "",
+            "gaussian has no automatic payment today: every cast goes through explicit mana-window decisions. dirac "
+            "always pays automatically. The rows above measure gaussian as it is.", "",
+            "| Measure | gaussian, explicit payment | gaussian, automatic payment |", "|---|---:|---:|",
+            f"| Mana-window decisions per game (fixed game) | {g['counts']['mana'][0]} | to be measured |",
+            f"| Share of a D = 8 simulation's posed decisions | {pay['posed_share']:.1f}% | to be measured |",
+            f"| Share of a D = 8 simulation's instructions (mark) | {pay['instr_share']:.1f}% | to be measured |", "",
+            "The payment window also changes play: the policy pays from the first listed mana ability, which can tap "
+            "a creature that dirac's automatic payment leaves untapped (the cause of the leaf differences above). "
+            "The automatic-payment row waits for gaussian's engine option; the driver switch is `SIM_AUTOPAY`, off.", ""]
+
+    rnd = sim["random"]
+    out += ["## Random policy", "", rnd["definition"], "",
+            "| Engine | Cell | Posed decisions | Turns | Game over | Instructions per game | Per posed decision |",
+            "|---|---|---:|---:|---|---:|---:|"]
+    for r in rnd["rows"]:
+        out.append(f"| {r['engine']} | plain, random policy seed {rnd['seed']}, {r['payment']} payment, "
+                   f"{r['counter']}{', ' + r['elision'] if r.get('elision') else ''} | {r['posed']:,} | {r['turns']} | "
+                   f"{'yes' if r['over'] else 'no (turn cap)'} | {num(r.get('per_game'))} | {num(r.get('per_decision'))} |")
+    out += ["", "First decision where the two engines' option lists differ: " + rnd["first_difference"], "",
+            rnd["gate"], ""]
+
+    cm = sim["commander"]
+    out += ["## Four-seat Commander", "", cm["definition"], "", "| What | Status |", "|---|---|"]
+    out += [f"| {k} | {v} |" for k, v in cm["status"]]
+
+    out += ["", "## Cells not run", "", "| Cell | Why |", "|---|---|"]
+    out += [f"| {c} | {w} |" for c, w in sim["not_run"]]
+    out += ["", "## Findings for the engine API", ""]
+    out += [f"- {f}" for f in sim["api_findings"]]
+    out += ["", "## References", "",
+            "- [14 speed and allocation](../hld/14-speed-alloc.md): how instructions are counted.",
+            "- [results](results.md): `search_mark`, `search_fork` and `real_game`, the single-step benches.",
+            f"- dirac's search API at gorge [`{sim['gorge_commit'][:10]}`]({GORGE}): `dirac/driver.go` (`Rollout.Fork`, "
+            "`Rollout.Play`), `dirac/statecopy.go` (`CopyFrom`, the fork pool), `dirac/README.md` (`Config.NoElide`).",
+            "- gaussian: `crates/gx-bench/src/search_sim.rs` (the sim and both child methods), `real_game.rs` (the "
+            "game and policy), `tools/bench/run.py` (the differenced counts)."]
+    return "\n".join(out) + "\n"
+
+
 def load(path):
     with open(path) as f:
         return json.load(f)
 
 
-PAGES = ((PAGE, lambda doc: render(doc)), (COMPARE, lambda doc: compare(doc, load(REFERENCE))))
+PAGES = ((PAGE, lambda doc: render(doc)), (COMPARE, lambda doc: compare(doc, load(REFERENCE))),
+         (SEARCH_PAGE, lambda doc: render_search_sim(load(SEARCH_SIM)) if os.path.exists(SEARCH_SIM) else None))
+
+
+def build(doc):
+    """{path: text} of every page and chart, generated afresh."""
+    IMAGES.clear()
+    out = {}
+    for path, make in PAGES:
+        text = make(doc)
+        if text is not None:
+            out[path] = text
+    for name, svg in sorted(IMAGES.items()):
+        out[os.path.join(IMG, name + ".svg")] = svg + "\n"
+    return out
 
 
 def check():
-    """None when the pages match the JSON, else the problem."""
+    """None when the pages and charts match the JSON, else the problem."""
     if not os.path.exists(BASELINE):
         return None
     with open(BASELINE) as f:
         doc = json.load(f)
-    for path, make in PAGES:
+    want = build(doc)
+    for path, text in want.items():
         rel = os.path.relpath(path, ROOT)
         if not os.path.exists(path):
             return f"{rel} is missing: run tools/bench/page.py"
         with open(path, encoding="utf-8") as f:
-            if f.read() != make(doc):
-                return f"{rel} disagrees with docs/hld/spec/bench-baseline.json: run tools/bench/page.py"
+            if f.read() != text:
+                return f"{rel} disagrees with the bench JSON: run tools/bench/page.py"
+    if os.path.isdir(IMG):
+        for name in os.listdir(IMG):
+            if os.path.join(IMG, name) not in want:
+                return f"docs/bench/img/{name} is stale: run tools/bench/page.py"
     return None
 
 
@@ -499,11 +848,16 @@ def main():
         return 0
     with open(BASELINE) as f:
         doc = json.load(f)
-    os.makedirs(os.path.dirname(PAGE), exist_ok=True)
-    for path, make in PAGES:
+    os.makedirs(IMG, exist_ok=True)
+    want = build(doc)
+    for name in os.listdir(IMG):
+        if os.path.join(IMG, name) not in want:
+            os.remove(os.path.join(IMG, name))
+    for path, text in want.items():
         with open(path, "w", encoding="utf-8") as f:
-            f.write(make(doc))
-        print(f"bench page: wrote {os.path.relpath(path, ROOT)}")
+            f.write(text)
+        if path.endswith(".md"):
+            print(f"bench page: wrote {os.path.relpath(path, ROOT)}")
     return 0
 
 

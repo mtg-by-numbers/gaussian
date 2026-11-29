@@ -52,6 +52,12 @@ COUNTS = {
     "legal": (500, 2500),
     "blob": (10, 50),
     "real_game": (1000, 5000),
+    "search_sim_d0_mark": (336, 672),
+    "search_sim_d8_mark": (336, 672),
+    "search_sim_d32_mark": (336, 672),
+    "search_sim_d0_fork": (336, 672),
+    "search_sim_d8_fork": (336, 672),
+    "search_sim_d32_fork": (336, 672),
 }
 # Benches whose top symbols the report lists (14 "Measured").
 TOP = [("transition", 4), ("search_mark", 4)]
@@ -111,6 +117,11 @@ def parse_out(stdout):
     return (int(m.group(1)), int(m.group(2))) if m else (None, None)
 
 
+def parse_work(stdout):
+    m = re.search(r"work=(\d+)", stdout or "")
+    return int(m.group(1)) if m else None
+
+
 def run_bin(args):
     return subprocess.run([BIN] + args, capture_output=True, text=True)
 
@@ -165,9 +176,11 @@ def measure(bench, backend):
     reps = CALLGRIND_REPEATS if backend == "callgrind" else PERF_REPEATS
     count = callgrind if backend == "callgrind" else perf
     units, d1, ll = [], [], []
+    works = []
     for _ in range(reps):
-        a, err, _ = count(name, seats, lo)
+        a, err, out_a = count(name, seats, lo)
         b, err2, out = count(name, seats, hi)
+        works.append((parse_work(out_a), parse_work(out)))
         if a is None or b is None:
             row["error"] = " ".join(err or err2)
             return row
@@ -181,6 +194,10 @@ def measure(bench, backend):
     row["instructions"] = round(sorted(units)[len(units) // 2], 1)
     row["runs"] = [round(u, 3) for u in units]
     row["spread"] = spread(units)
+    wa, wb = works[0]
+    if name.startswith("search_sim") and wa is not None and wb is not None and wb > wa:
+        # Work per unit (rollout decisions per simulation), differenced like the count.
+        row["work_per_unit"] = round((wb - wa) / (hi - lo), 4)
     if d1:
         row["d1_misses"] = round(d1[0], 2)
         row["ll_misses"] = round(ll[0], 2)
