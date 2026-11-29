@@ -1,0 +1,213 @@
+//! `gx-scenario::dsl::ast`: the statement types of the scenario language
+//! (docs/hld/16-scenarios.md, "Grammar"), re-exported by `dsl`.
+
+use super::{Seat, TapeEntry, Zone};
+
+/// An argument of an action or a card flag list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Arg {
+    Handle(String),
+    Seat(Seat),
+    Int(i64),
+    Word(String),
+    Name(String),
+    Mana(String),
+}
+
+/// A setup statement.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Setup {
+    Life(Seat, i64),
+    /// `card SEAT ZONE "Name" [xN] [as @h] {flag}`. Library cards are listed top first.
+    Card {
+        owner: Seat,
+        zone: Zone,
+        name: String,
+        copies: u32,
+        handle: Option<String>,
+        flags: Vec<Flag>,
+    },
+    /// `commander SEAT "Name" [ZONE] [as @h]`: the card with the commander
+    /// marker, in the command zone unless a zone is named.
+    Commander {
+        owner: Seat,
+        name: String,
+        handle: Option<String>,
+        zone: Zone,
+    },
+    /// `turn SEAT STEP [number N]`: the active seat and step.
+    Turn {
+        seat: Seat,
+        step: String,
+        number: u32,
+    },
+    /// `priority SEAT`.
+    Priority(Seat),
+    /// A `tape` result in `[setup]`: queued before the engine's setup runs.
+    Tape(TapeEntry),
+    /// `mana SEAT MANA`: units in the seat's pool, `{N}` as N colourless.
+    Mana(Seat, String),
+}
+
+/// A flag on a `card` statement.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Flag {
+    Tapped,
+    FaceDown,
+    Sick,
+    /// `counter KIND N`.
+    Counter(String, u32),
+    /// `controller SEAT`, when it differs from the owner.
+    Controller(Seat),
+    /// `damage N`: damage marked on the permanent (CR 120.3).
+    Damage(u32),
+    /// `deathtouched`: dealt damage by a source with deathtouch (CR 704.5h).
+    Deathtouched,
+    /// `token`: the object is a token (CR 111.1).
+    Token,
+    /// `attached @h`: attached to the handle's permanent, bound on an
+    /// earlier setup line, through an `Attach` event (CR 701.3a).
+    Attached(String),
+}
+
+/// An action at a decision: `SEAT VERB {ARG}`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Action {
+    pub seat: Seat,
+    pub verb: Verb,
+    pub args: Vec<Arg>,
+}
+
+/// The decisions a scenario can answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verb {
+    Pass,
+    Play,
+    Cast,
+    Activate,
+    Choose,
+    Attack,
+    Block,
+    Order,
+    Keep,
+    Mulligan,
+    Concede,
+    /// Pass priority until the named step of the named seat's turn.
+    PassTo,
+    /// Run one op directly, as from a resolving effect this seat controls.
+    Op,
+}
+
+impl Verb {
+    pub(super) fn parse(s: &str) -> Option<Verb> {
+        Some(match s {
+            "pass" => Verb::Pass,
+            "play" => Verb::Play,
+            "cast" => Verb::Cast,
+            "activate" => Verb::Activate,
+            "choose" => Verb::Choose,
+            "attack" => Verb::Attack,
+            "block" => Verb::Block,
+            "order" => Verb::Order,
+            "keep" => Verb::Keep,
+            "mulligan" => Verb::Mulligan,
+            "concede" => Verb::Concede,
+            "pass-to" => Verb::PassTo,
+            "op" => Verb::Op,
+            _ => return None,
+        })
+    }
+}
+
+/// An expected fact, checked at the point it appears.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Expect {
+    Life(Seat, i64),
+    /// `count SEAT ZONE N`.
+    Count(Seat, Zone, u32),
+    /// `zone @h ZONE`: where the card the handle named is now.
+    Zone(String, Zone),
+    /// `stale @h`: the handle's object reference no longer resolves (CR 400.7).
+    Stale(String),
+    /// `live @h`: it still resolves.
+    Live(String),
+    /// `events KIND N`: events of this kind since the first action.
+    Events(String, u32),
+    /// `decision SEAT KIND [STEP]`: the pending decision, its kind and,
+    /// when given, the step it is posed in.
+    Decision(Seat, String, Option<String>),
+    /// `decision none`: no decision is pending (the game is over).
+    NoDecision,
+    /// `pool SEAT N`: mana units in the seat's pool.
+    Pool(Seat, u32),
+    Lost(Seat),
+    Alive(Seat),
+    Tapped(String),
+    Untapped(String),
+    Counter(String, String, u32),
+    Damage(String, u32),
+    Power(String, i64),
+    Toughness(String, i64),
+    /// `tape-empty`: every recorded random result was consumed.
+    TapeEmpty,
+    /// `mode @h N`: the mode the spell the handle's card became announced (CR 601.2b).
+    Mode(String, u32),
+    /// `share @h I N`: that spell's share for target I, from 0 (CR 601.2d).
+    Share(String, u32, u32),
+    /// `library SEAT @h...`: the seat's library starts with these cards, top first.
+    Library(Seat, Vec<String>),
+    /// `attacking @h`, `blocking @h`, `blocked @h`, `out-of-combat @h`:
+    /// the permanent's combat role (CR 506.4, 509.1h).
+    Combat(String, CombatFact),
+    /// `castable @h`, `not-castable @h`: whether the pending priority
+    /// decision lists casting the handle's card (CR 117.1a, 307.1).
+    Castable(String, bool),
+    /// `offered VERB ARG...`, `not-offered VERB ARG...`: whether the pending
+    /// decision lists that answer: `attack @h SEAT|@w`, `block @b @a` or
+    /// `activate @h [N]` (CR 302.6, 508.1a, 509.1a, 702).
+    Offered(bool, Verb, Vec<Arg>),
+    /// `poison SEAT N`: the seat's poison counters (CR 122.1f, 120.3b).
+    Poison(Seat, u32),
+    /// `cmd-damage SEAT @h N`: combat damage the seat was dealt by that
+    /// commander this game, its damage-matrix cell (CR 903.10a).
+    CmdDamage(Seat, String, u32),
+    /// `winner SEAT`, `winner none`: the game's winners are that seat, or
+    /// none (a draw, CR 104.4a); read from the seat header's `winners`.
+    Winner(Option<Seat>),
+    /// `attached @a @h`: the first handle's permanent is attached to the
+    /// second's (CR 701.3a, 303.4b, 301.5a).
+    AttachedTo(String, String),
+    /// `unattached @a`: the handle's permanent is attached to nothing
+    /// (CR 701.3d, 704.5n, 704.5p).
+    Unattached(String),
+    /// `deck SEAT VERDICT`: the seat's deck check, `legal` or its first
+    /// failure (`size`, `copies`, `identity`, `commander`; CR 903.5).
+    Deck(Seat, String),
+    /// `controller @h SEAT`: the store's controller of the handle's card,
+    /// wherever it is now, is that seat (CR 108.4, 110.2a, 613.1b).
+    Controller(String, Seat),
+    /// `subtype @h NAME`, `not-subtype @h NAME`: whether the permanent has
+    /// that subtype now, after layer 4 (CR 205.3a, 613.1d).
+    Subtype(String, String, bool),
+}
+
+/// A combat fact a scenario checks (10-combat).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CombatFact {
+    /// An attacking creature (CR 508.1).
+    Attacking,
+    /// A blocking creature (CR 509.1).
+    Blocking,
+    /// An attacking creature that is blocked, even with no blocker left (CR 509.1h).
+    Blocked,
+    /// Neither attacking nor blocking (CR 506.4, 511.3).
+    OutOfCombat,
+}
+
+/// One body statement, in file order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Step {
+    Act(Action),
+    Tape(TapeEntry),
+    Expect(Expect),
+}

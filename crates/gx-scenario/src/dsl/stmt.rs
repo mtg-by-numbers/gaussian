@@ -1,0 +1,368 @@
+//! `gx-scenario::dsl::stmt`: the `[setup]`, `[actions]` and `[expect]`
+//! statements and the tape (docs/hld/16-scenarios.md, "Grammar").
+//! Parsing is tooling: it allocates.
+
+use super::*;
+
+pub(super) fn setup_stmt(c: &mut Cur<'_>) -> Result<Setup, Problem> {
+    let line = c.line;
+    let kw = c.word("a setup keyword")?;
+    Ok(match kw {
+        "life" => Setup::Life(c.seat()?, c.int("a life total")?),
+        "card" => {
+            let owner = c.seat()?;
+            let zone = c.zone()?;
+            let name = c.string("a card name")?;
+            let mut copies = 1;
+            let mut handle = None;
+            let mut flags = Vec::new();
+            while let Some(w) = c.peek_word() {
+                c.i += 1;
+                match w {
+                    // 16 "Grammar": `["x" N]`, two tokens.
+                    "x" => {
+                        copies = c.uint("a number of copies after x")?;
+                        if copies == 0 {
+                            return err(line, "copies x 0");
+                        }
+                    }
+                    "as" => handle = Some(c.handle()?),
+                    "tapped" => flags.push(Flag::Tapped),
+                    "face-down" => flags.push(Flag::FaceDown),
+                    "sick" => flags.push(Flag::Sick),
+                    "counter" => {
+                        let k = c.word("a counter kind")?.to_string();
+                        flags.push(Flag::Counter(k, c.uint("a counter number")?));
+                    }
+                    "controller" => flags.push(Flag::Controller(c.seat()?)),
+                    "damage" => flags.push(Flag::Damage(c.uint("damage")?)),
+                    "deathtouched" => flags.push(Flag::Deathtouched),
+                    "token" => flags.push(Flag::Token),
+                    "attached" => flags.push(Flag::Attached(c.handle()?)),
+                    _ => return err(line, format!("unknown card flag {w:?}")),
+                }
+            }
+            if handle.is_some() && copies > 1 {
+                return err(line, "a handle names one card: drop xN or the handle");
+            }
+            Setup::Card {
+                owner,
+                zone,
+                name,
+                copies,
+                handle,
+                flags,
+            }
+        }
+        "commander" => {
+            let owner = c.seat()?;
+            let name = c.string("a card name")?;
+            let zone = c.peek_word().and_then(Zone::parse).unwrap_or(Zone::Command);
+            c.i += usize::from(c.peek_word().and_then(Zone::parse).is_some());
+            let handle = if c.peek_word() == Some("as") {
+                c.i += 1;
+                Some(c.handle()?)
+            } else {
+                None
+            };
+            Setup::Commander {
+                owner,
+                name,
+                handle,
+                zone,
+            }
+        }
+        "turn" => {
+            let seat = c.seat()?;
+            let step = c.word("a step")?;
+            if !STEPS.contains(&step) {
+                return err(line, format!("not a step: {step:?}"));
+            }
+            let mut number = 1;
+            if c.peek_word() == Some("number") {
+                c.i += 1;
+                number = c.uint("a turn number")?;
+            }
+            Setup::Turn {
+                seat,
+                step: step.to_string(),
+                number,
+            }
+        }
+        "priority" => Setup::Priority(c.seat()?),
+        "mana" => {
+            let s = c.seat()?;
+            let m = c.word("mana")?;
+            if !is_mana(m) {
+                return err(line, format!("bad mana {m:?}"));
+            }
+            Setup::Mana(s, m.to_string())
+        }
+        _ => return err(line, format!("unknown setup keyword {kw:?}")),
+    })
+}
+
+pub(super) fn tape(c: &mut Cur<'_>) -> Result<TapeEntry, Problem> {
+    let line = c.line;
+    let kind = c.word("a tape kind")?;
+    Ok(match kind {
+        "coin" => match c.word("heads or tails")? {
+            "heads" => TapeEntry::Coin(true),
+            "tails" => TapeEntry::Coin(false),
+            w => return err(line, format!("coin {w:?}: heads or tails")),
+        },
+        "die" => {
+            let sides = c.uint("die sides")?;
+            let value = c.uint("a die result")?;
+            if sides == 0 || value == 0 || value > sides {
+                return err(line, format!("die {sides} {value}: result in 1..={sides}"));
+            }
+            TapeEntry::Die { sides, value }
+        }
+        "pick" => {
+            let bound = c.uint("a bound")?;
+            let value = c.uint("a pick")?;
+            if value >= bound {
+                return err(line, format!("pick {bound} {value}: pick in 0..{bound}"));
+            }
+            TapeEntry::Pick { bound, value }
+        }
+        "shuffle" => {
+            let seat = c.seat()?;
+            let mut order = Vec::new();
+            while !c.done() {
+                order.push(c.uint("a library position")?);
+            }
+            let mut sorted = order.clone();
+            sorted.sort_unstable();
+            if sorted.is_empty() || sorted.iter().enumerate().any(|(i, &p)| p as usize != i + 1) {
+                return err(line, "shuffle order must be a permutation of 1..=n");
+            }
+            TapeEntry::Shuffle { seat, order }
+        }
+        "seating" => TapeEntry::Seating(c.seat()?),
+        _ => {
+            return err(
+                line,
+                format!("tape {kind:?}: one of coin, die, pick, shuffle, seating"),
+            );
+        }
+    })
+}
+
+fn arg(c: &mut Cur<'_>) -> Result<Arg, Problem> {
+    let line = c.line;
+    if let Some(Tok::Str(_)) = c.toks.get(c.i) {
+        return Ok(Arg::Name(c.string("a name")?));
+    }
+    let w = c.word("an argument")?;
+    if let Some(h) = parse_handle(w) {
+        return Ok(Arg::Handle(h));
+    }
+    if let Some(s) = parse_seat(w) {
+        return Ok(Arg::Seat(s));
+    }
+    if let Ok(n) = w.parse::<i64>() {
+        return Ok(Arg::Int(n));
+    }
+    if w.starts_with('{') {
+        return if is_mana(w) {
+            Ok(Arg::Mana(w.to_string()))
+        } else {
+            err(line, format!("bad mana {w:?}"))
+        };
+    }
+    let ok = w
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'+' || b == b'/');
+    if ok {
+        Ok(Arg::Word(w.to_string()))
+    } else {
+        err(line, format!("bad argument {w:?}"))
+    }
+}
+
+/// Mana in braces: `{2}{G}{W/U}{C}{X}`.
+pub(super) fn is_mana(w: &str) -> bool {
+    let mut rest = w;
+    if rest.is_empty() {
+        return false;
+    }
+    while !rest.is_empty() {
+        let Some(r) = rest.strip_prefix('{') else {
+            return false;
+        };
+        let Some(end) = r.find('}') else {
+            return false;
+        };
+        let sym = &r[..end];
+        let ok = !sym.is_empty()
+            && sym
+                .bytes()
+                .all(|b| b.is_ascii_digit() || b"WUBRGCXSP/".contains(&b));
+        if !ok {
+            return false;
+        }
+        rest = &r[end + 1..];
+    }
+    true
+}
+
+pub(super) fn action(c: &mut Cur<'_>) -> Result<Action, Problem> {
+    let line = c.line;
+    let seat = c.seat()?;
+    let v = c.word("a verb")?;
+    let verb = Verb::parse(v).ok_or_else(|| Problem {
+        line,
+        msg: format!("unknown verb {v:?}"),
+    })?;
+    let mut args = Vec::new();
+    while !c.done() {
+        args.push(arg(c)?);
+    }
+    let shape_ok = match verb {
+        Verb::Pass | Verb::Keep | Verb::Mulligan | Verb::Concede => args.is_empty(),
+        Verb::Play => matches!(args.as_slice(), [Arg::Handle(_)]),
+        Verb::Cast | Verb::Activate => matches!(args.first(), Some(Arg::Handle(_))),
+        Verb::Choose | Verb::Order => !args.is_empty(),
+        Verb::Attack => {
+            matches!(
+                args.as_slice(),
+                [Arg::Handle(_), Arg::Seat(_) | Arg::Handle(_)]
+            ) || is_done(&args)
+        }
+        Verb::Block => {
+            matches!(args.as_slice(), [Arg::Handle(_), Arg::Handle(_)]) || is_done(&args)
+        }
+        Verb::PassTo => {
+            matches!(args.as_slice(), [Arg::Seat(_), Arg::Word(s)] if STEPS.contains(&s.as_str()))
+        }
+        Verb::Op => matches!(args.first(), Some(Arg::Word(w)) if is_op_name(w)),
+    };
+    if !shape_ok {
+        return err(
+            line,
+            format!("{v}: wrong arguments (see 16-scenarios, grammar)"),
+        );
+    }
+    Ok(Action { seat, verb, args })
+}
+
+/// `attack done`, `block done`: the declaration is finished (16).
+fn is_done(args: &[Arg]) -> bool {
+    matches!(args, [Arg::Word(w)] if w == "done")
+}
+
+/// An op name of gx-prog's op set (16: `op NAME`, NAME from `gx-prog::op`).
+pub fn is_op_name(w: &str) -> bool {
+    gx_prog::op::Opcode::from_name(w).is_some()
+}
+
+/// An event kind name of 03's catalogue (`ZoneMove`, `LoseLife`).
+pub fn is_event_name(w: &str) -> bool {
+    (0..128u8)
+        .filter_map(gx_state::event::EventKind::from_u8)
+        .any(|k| k.name() == w)
+}
+
+/// `offered VERB ARG...`: `attack @h SEAT|@w`, `block @b @a`, `activate @h [N]`.
+fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
+    let line = c.line;
+    let verb = c.word("attack, block or activate")?;
+    let h = c.handle()?;
+    let (verb, rest) = match verb {
+        "attack" => match c.peek_word() {
+            Some(w) if w.starts_with('@') => (Verb::Attack, Arg::Handle(c.handle()?)),
+            _ => (Verb::Attack, Arg::Seat(c.seat()?)),
+        },
+        "block" => (Verb::Block, Arg::Handle(c.handle()?)),
+        "activate" if c.done() => (Verb::Activate, Arg::Int(0)),
+        "activate" => (Verb::Activate, Arg::Int(c.int("an ability index")?)),
+        v => return err(line, format!("offered {v:?}: attack, block or activate")),
+    };
+    Ok(Expect::Offered(want, verb, vec![Arg::Handle(h), rest]))
+}
+
+pub(super) fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
+    let line = c.line;
+    let kw = c.word("an expectation")?;
+    Ok(match kw {
+        "life" => Expect::Life(c.seat()?, c.int("a life total")?),
+        "count" => Expect::Count(c.seat()?, c.zone()?, c.uint("a count")?),
+        "zone" => Expect::Zone(c.handle()?, c.zone()?),
+        "stale" => Expect::Stale(c.handle()?),
+        "live" => Expect::Live(c.handle()?),
+        "events" => {
+            let k = c.word("an event kind")?;
+            if !is_event_name(k) {
+                return err(line, format!("event kind {k:?}: UpperCamel, as in 03"));
+            }
+            Expect::Events(k.to_string(), c.uint("an event count")?)
+        }
+        "decision" if c.peek_word() == Some("none") => {
+            c.i += 1;
+            Expect::NoDecision
+        }
+        "decision" => {
+            let s = c.seat()?;
+            let k = c.word("a decision kind")?.to_string();
+            let step = match c.peek_word() {
+                Some(w) if STEPS.contains(&w) => {
+                    c.i += 1;
+                    Some(w.to_string())
+                }
+                _ => None,
+            };
+            Expect::Decision(s, k, step)
+        }
+        "pool" => Expect::Pool(c.seat()?, c.uint("mana units")?),
+        "lost" => Expect::Lost(c.seat()?),
+        "alive" => Expect::Alive(c.seat()?),
+        "tapped" => Expect::Tapped(c.handle()?),
+        "untapped" => Expect::Untapped(c.handle()?),
+        "attacking" => Expect::Combat(c.handle()?, CombatFact::Attacking),
+        "blocking" => Expect::Combat(c.handle()?, CombatFact::Blocking),
+        "blocked" => Expect::Combat(c.handle()?, CombatFact::Blocked),
+        "out-of-combat" => Expect::Combat(c.handle()?, CombatFact::OutOfCombat),
+        "offered" | "not-offered" => offered(c, kw == "offered")?,
+        "poison" => Expect::Poison(c.seat()?, c.uint("poison counters")?),
+        "cmd-damage" => Expect::CmdDamage(c.seat()?, c.handle()?, c.uint("damage")?),
+        "winner" if c.peek_word() == Some("none") => {
+            c.i += 1;
+            Expect::Winner(None)
+        }
+        "winner" => Expect::Winner(Some(c.seat()?)),
+        "castable" => Expect::Castable(c.handle()?, true),
+        "not-castable" => Expect::Castable(c.handle()?, false),
+        "counter" => {
+            let h = c.handle()?;
+            let k = c.word("a counter kind")?.to_string();
+            Expect::Counter(h, k, c.uint("a counter number")?)
+        }
+        "damage" => Expect::Damage(c.handle()?, c.uint("damage")?),
+        "power" => Expect::Power(c.handle()?, c.int("power")?),
+        "toughness" => Expect::Toughness(c.handle()?, c.int("toughness")?),
+        "tape-empty" => Expect::TapeEmpty,
+        "attached" => Expect::AttachedTo(c.handle()?, c.handle()?),
+        "unattached" => Expect::Unattached(c.handle()?),
+        w @ ("subtype" | "not-subtype") => {
+            Expect::Subtype(c.handle()?, c.word("a subtype")?.into(), w == "subtype")
+        }
+        "deck" => Expect::Deck(c.seat()?, c.word("verdict")?.to_string()),
+        "controller" => Expect::Controller(c.handle()?, c.seat()?),
+        "mode" => Expect::Mode(c.handle()?, c.uint("a mode index")?),
+        "library" => {
+            let s = c.seat()?;
+            let mut hs = vec![c.handle()?];
+            while !c.done() {
+                hs.push(c.handle()?);
+            }
+            Expect::Library(s, hs)
+        }
+        "share" => {
+            let h = c.handle()?;
+            Expect::Share(h, c.uint("a target index")?, c.uint("a share")?)
+        }
+        _ => return err(line, format!("unknown expectation {kw:?}")),
+    })
+}

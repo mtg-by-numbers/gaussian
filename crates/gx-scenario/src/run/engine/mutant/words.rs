@@ -3,8 +3,8 @@
 //! targets of activated and triggered abilities, subtypes and layer-4
 //! subtype statics, "player or planeswalker", what a target word means
 //! and "each opponent". Most are the card table read wrongly
-//! (`program::words`); [`Word::PaidToExile`] breaks the store after an
-//! action and [`Word::CostChoiceIgnored`] misreads a cost choice. A
+//! (`program::words`); `PaidToExile` breaks the store after an
+//! action and `CostChoiceIgnored` misreads a cost choice. A
 //! fixture, never a game.
 
 use super::super::{Game, Layout, refused};
@@ -12,9 +12,8 @@ use super::{Before, Mutation};
 use crate::run::Refusal;
 use gx_state::zone::{self, Pos};
 
-/// One wrong engine for the scen-words rules.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Word {
+family! {
+    Words;
     /// The card table drops every cost part past mana and `{T}` (CR 602.2b).
     CostLegsDropped,
     /// The card table drops life payments (CR 119.4).
@@ -44,20 +43,41 @@ pub enum Word {
     TargetZonesWidened,
     /// "Each opponent" reads as each player (CR 102.2).
     OpponentsAreEveryone,
+    /// A target filter's context patch is dropped: "you control" holds for
+    /// any controller (CR 109.5).
+    FilterPatchIgnored,
+    /// A target filter's residual atoms are dropped: "with power 2 or less"
+    /// holds for any power (CR 115.1).
+    FilterResidualIgnored,
 }
 
-impl Mutation {
-    /// Whether this is the scen-words mutation `w`.
-    pub(in crate::run::engine) fn is(self, w: Word) -> bool {
-        self == Mutation::Words(w)
-    }
-}
+/// This family's wrong engines, each with the CR ids whose scenarios must
+/// fail on it.
+pub const ALL: &[(M, &[&str])] = &[
+    (M::FilterPatchIgnored, &["109.5"]),
+    (M::FilterResidualIgnored, &["115.1"]),
+    (M::CostLegsDropped, &["602.2b"]),
+    (M::LifeFree, &["119.4"]),
+    (M::PaidToExile, &["701.21", "701.21a", "701.9", "701.9a"]),
+    (M::CostChoiceIgnored, &["701.9b"]),
+    (M::ActivateAnyTime, &["602.5d"]),
+    (M::AbilityTargetsDropped, &["115.1c"]),
+    (M::TriggerTargetsDropped, &["115.1d", "603.3d"]),
+    (M::FaceSubtypesDropped, &["205.3a"]),
+    (M::SubtypeEffectsDropped, &["613.1d"]),
+    (M::SourceNeverTarget, &["115.5"]),
+    (M::AnyTargetPlayersOnly, &["115.4"]),
+    (M::TargetZonesWidened, &["115.2", "109.2"]),
+    (M::OpponentsAreEveryone, &["102.2"]),
+    (M::FilterPatchIgnored, &["108.3", "110.2"]),
+];
+
 
 impl<G: Layout> Game<G> {
-    /// After a decision verb, under [`Word::PaidToExile`], every object that
+    /// After a decision verb, under `PaidToExile`, every object that
     /// left the battlefield or a hand for a graveyard goes on to exile.
     pub(super) fn words_after(&mut self, b: &Before) -> Result<(), Refusal> {
-        if !self.mutation.is(Word::PaidToExile) || !b.decided {
+        if self.mutation != Mutation::PaidToExile || !b.decided {
             return Ok(());
         }
         let n = self.n();

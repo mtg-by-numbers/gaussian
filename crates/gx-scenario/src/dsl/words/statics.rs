@@ -1,0 +1,135 @@
+//! `gx-scenario::dsl::words::statics`: `subtype NAME` and `static ...`:
+//! subtypes and static abilities (CR 205.3a, 604, 613.1d, 613.4c,
+//! 613.1f).
+
+use super::Word;
+use crate::dsl::{Cur, Def, Problem, err};
+
+/// A def's subtypes and static abilities.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct StaticWords {
+    /// `subtype NAME`: its subtypes, at most four (CR 205.3a).
+    pub subtypes: Vec<String>,
+    /// `static ...`: its statics (layer 4 subtypes, 7c pump, 6 grant).
+    pub list: Vec<SubStatic>,
+}
+
+/// What a `static` word changes: a layer-4 subtype (CR 613.1d, 205.3),
+/// power and toughness in layer 7c (`pump`, CR 613.4c) or a keyword in
+/// layer 6 (`grant`, CR 613.1f; its bit).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SubOp {
+    Add,
+    Remove,
+    Set,
+    Pump(i16, i16),
+    Grant(u64),
+}
+
+/// Whom a `static` affects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scope {
+    /// `self`: its source.
+    This,
+    /// `creatures`: every creature.
+    Creatures,
+    /// `your-creatures`: creatures its controller controls.
+    YourCreatures,
+    /// `other-creatures`: every creature but its source.
+    OtherCreatures,
+    /// `attached`: the object its source is attached to (CR 301.5c, 303.4e).
+    Attached,
+    /// `others-yours`: its controller's creatures but its source.
+    OthersYours,
+    /// `opponents`: creatures an opponent controls.
+    Opponents,
+}
+
+/// `static add-subtype|remove-subtype|set-subtype NAME SCOPE`: a static
+/// ability with one layer-4 part.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubStatic {
+    pub op: SubOp,
+    pub name: String,
+    pub scope: Scope,
+}
+
+/// `+P/+T` (either sign) as a power and toughness change.
+pub(super) fn pump(line: u32, w: &str) -> Result<SubOp, Problem> {
+    let n = |x: &str| x.parse::<i16>().ok();
+    match w.split_once('/').map(|(p, t)| (n(p), n(t))) {
+        Some((Some(p), Some(t))) => Ok(SubOp::Pump(p, t)),
+        _ => err(line, format!("static pump {w:?}: +P/+T")),
+    }
+}
+
+fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
+    let line = c.line;
+    let (op, name) = match c.word("add-subtype, remove-subtype, set-subtype, pump or grant")? {
+        "add-subtype" => (SubOp::Add, c.word("a subtype name")?.to_string()),
+        "remove-subtype" => (SubOp::Remove, c.word("a subtype name")?.to_string()),
+        "set-subtype" => (SubOp::Set, c.word("a subtype name")?.to_string()),
+        "pump" => (pump(line, c.word("+P/+T")?)?, String::new()),
+        "grant" => {
+            let k = c.word("a keyword name (first-strike)")?;
+            let Some(bit) = super::face::keyword(k) else {
+                return err(line, format!("static grant {k:?}"));
+            };
+            (SubOp::Grant(bit), k.to_string())
+        }
+        w => return err(line, format!("static {w:?}")),
+    };
+    let scope =
+        match c.word("a static scope (this, attached, yours, others-yours, opponents, all)")? {
+            "self" | "this" => Scope::This,
+            "creatures" | "all" => Scope::Creatures,
+            "your-creatures" | "yours" => Scope::YourCreatures,
+            "other-creatures" => Scope::OtherCreatures,
+            "attached" => Scope::Attached,
+            "others-yours" => Scope::OthersYours,
+            "opponents" => Scope::Opponents,
+            w => return err(line, format!("static scope {w:?}")),
+        };
+    Ok(SubStatic { op, name, scope })
+}
+
+fn subtype(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.statics
+        .subtypes
+        .push(c.word("a subtype name")?.to_string());
+    Ok(())
+}
+
+fn static_(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.statics.list.push(sub_static(c)?);
+    Ok(())
+}
+
+/// At most four subtypes (02 "Subtypes in faces and filters") and eight
+/// statics, `control-enchanted` included.
+pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
+    if d.statics.subtypes.len() > gx_prog::filter::SUBTYPE_CELLS {
+        return err(line, "a def has at most 4 subtypes");
+    }
+    if d.statics.list.len() + usize::from(d.attach.control) > 8 {
+        return err(
+            line,
+            "a def has at most 8 statics, control-enchanted included",
+        );
+    }
+    Ok(())
+}
+
+/// The subtype and static words.
+pub const WORDS: &[Word] = &[
+    Word {
+        name: "subtype",
+        parse: subtype,
+        help: "subtype NAME: a subtype (CR 205.3a)",
+    },
+    Word {
+        name: "static",
+        parse: static_,
+        help: "static OP ARG SCOPE: a static ability (CR 604)",
+    },
+];

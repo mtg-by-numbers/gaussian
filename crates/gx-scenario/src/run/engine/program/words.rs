@@ -8,20 +8,16 @@
 //! first name them, one table per scenario, as `gx-compile`'s `Subtypes`
 //! numbers a program's (02 "Subtypes in faces and filters").
 
-use super::super::mutant::{Mutation, StaticWord, Word};
-use crate::dsl::{Activated, Def, FilterWords, LegWord, Scope, SubOp, TargetKind, Where};
-use gx_prog::filter::{Atom, Clause, Filter, Subtypes, atom, cmp, patch, sig};
+use super::super::mutant::Mutation;
+use crate::dsl::{Activated, FilterWords, LegWord, TargetKind, Where};
+use gx_prog::filter::{Atom, Clause, Filter, atom, cmp, patch, sig};
 use gx_prog::spell::{Leg, Target, leg};
-use gx_view::ce::part::{self, Op, Part, Rel, Static, layer, zone_bit};
+use gx_view::ce::part::zone_bit;
 use std::collections::BTreeMap;
 
-const CREATURE: u16 = 1 << 3;
+pub(super) const CREATURE: u16 = 1 << 3;
 const BATTLE: u16 = 1 << 1;
 const PLANESWALKER: u16 = 1 << 11;
-
-/// Routine ids of `static` abilities: `STATIC_ROUTINES + row * 8 + i`,
-/// above every triggered ability's.
-pub(super) const STATIC_ROUTINES: u16 = 0x700;
 
 /// The scenario's subtype ids, by name.
 #[derive(Default)]
@@ -114,12 +110,14 @@ fn words_filter(fw: &FilterWords, zone: u8, ids: &mut Ids, m: Mutation) -> Filte
 /// A target kind's spec before its `where` words, as the mutation reads it.
 pub(super) fn target(k: TargetKind, m: Mutation) -> Target {
     let k = match k {
-        TargetKind::Any | TargetKind::PlayerOrPlaneswalker if m.is(Word::AnyTargetPlayersOnly) => {
+        TargetKind::Any | TargetKind::PlayerOrPlaneswalker
+            if m == Mutation::AnyTargetPlayersOnly =>
+        {
             TargetKind::Player
         }
         k => k,
     };
-    let wide = if m.is(Word::TargetZonesWidened) {
+    let wide = if m == Mutation::TargetZonesWidened {
         zone_bit::HAND | zone_bit::GRAVEYARD | zone_bit::EXILE
     } else {
         0
@@ -155,7 +153,7 @@ pub(super) fn ability_targets(aim: &crate::dsl::Aim, ids: &mut Ids, m: Mutation)
                 .filter(|(at, _)| usize::from(*at) == i)
                 .map(|(_, w)| w)
                 .collect();
-            if m.is(Word::SourceNeverTarget) {
+            if m == Mutation::SourceNeverTarget {
                 ws.push(&Where::Another);
             }
             let mut t = target(k, m);
@@ -189,12 +187,12 @@ pub(super) fn pool(
 
 /// An activated ability's cost parts, as the mutation reads them.
 pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Vec<Leg> {
-    if m.is(Word::CostLegsDropped) {
+    if m == Mutation::CostLegsDropped {
         return Vec::new();
     }
     a.costs
         .iter()
-        .filter(|l| !(m.is(Word::LifeFree) && matches!(l, LegWord::Life(_))))
+        .filter(|l| !(m == Mutation::LifeFree && matches!(l, LegWord::Life(_))))
         .map(|l| match l {
             LegWord::SacrificeThis => Leg {
                 kind: leg::SACRIFICE_SELF,
@@ -219,98 +217,10 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Vec<Leg> {
         .collect()
 }
 
-/// A def's face subtypes, as the mutation reads them.
-pub(super) fn face_subtypes(d: &Def, ids: &mut Ids, m: Mutation) -> Subtypes {
-    let mut out: Subtypes = [0; gx_prog::filter::SUBTYPE_CELLS];
-    if m.is(Word::FaceSubtypesDropped) {
-        return out;
-    }
-    for (cell, s) in out.iter_mut().zip(&d.subtypes) {
-        *cell = ids.id(s);
-    }
-    out
-}
-
-/// Whom a `static` word's part affects, as the mutation reads it.
-fn scope_filter(s: Scope, m: Mutation) -> part::Filter {
-    match s {
-        Scope::This => part::Filter::SELF,
-        Scope::Attached if m.is_static(StaticWord::AttachedBonusOnSource) => part::Filter::SELF,
-        Scope::Attached => part::Filter::ATTACHED,
-        _ => part::Filter {
-            self_only: false,
-            types_any: CREATURE,
-            ctl: match s {
-                _ if m.is_static(StaticWord::StaticHitsEveryone) => Rel::Any,
-                Scope::YourCreatures | Scope::OthersYours => Rel::You,
-                Scope::Opponents => Rel::Opponent,
-                _ => Rel::Any,
-            },
-            other: matches!(s, Scope::OtherCreatures | Scope::OthersYours),
-            attached: false,
-        },
-    }
-}
-
-/// A def's `static` words as statics of row `row`, with their parts by
-/// routine: layer 4 for subtypes (none under `SubtypeEffectsDropped`),
-/// 7c for `pump` and 6 for `grant` (none under `StaticPumpIgnored`).
-pub(super) fn statics(
-    d: &Def,
-    row: usize,
-    first: usize,
-    ids: &mut Ids,
-    m: Mutation,
-) -> (Vec<Static>, Vec<(u16, Part)>) {
-    let mut st = Vec::new();
-    let mut parts = Vec::new();
-    for (i, s) in d.statics.iter().enumerate() {
-        let subtype = matches!(s.op, SubOp::Add | SubOp::Remove | SubOp::Set);
-        if (subtype && m.is(Word::SubtypeEffectsDropped))
-            || (!subtype && m.is_static(StaticWord::StaticPumpIgnored))
-        {
-            continue;
-        }
-        let routine = STATIC_ROUTINES + u16::try_from(row * 8 + first + i).unwrap_or(0xff);
-        let (layer, op, arg, p, t) = match s.op {
-            SubOp::Add => (layer::L4, Op::AddSubtypes, u64::from(ids.id(&s.name)), 0, 0),
-            SubOp::Remove => (
-                layer::L4,
-                Op::RemoveSubtypes,
-                u64::from(ids.id(&s.name)),
-                0,
-                0,
-            ),
-            SubOp::Set => (layer::L4, Op::SetSubtypes, u64::from(ids.id(&s.name)), 0, 0),
-            SubOp::Pump(p, t) => (layer::L7C, Op::ModPt, 0, p, t),
-            SubOp::Grant(k) => (layer::L6, Op::AddKeywords, k, 0, 0),
-        };
-        st.push(Static {
-            routine,
-            parts: 1,
-            zones: 0,
-        });
-        parts.push((
-            routine,
-            Part {
-                layer,
-                op,
-                arg,
-                p,
-                t,
-                from_regs: false,
-                cda: false,
-                filter: scope_filter(s.scope, m),
-            },
-        ));
-    }
-    (st, parts)
-}
-
 /// A routine's text as the mutation reads it: under `OpponentsAreEveryone`
 /// a `FOR_EACH_SEAT` over the opponents (`seats` 1) walks every seat (0).
 pub(super) fn text(t: &str, m: Mutation) -> String {
-    if !m.is(Word::OpponentsAreEveryone) {
+    if m != Mutation::OpponentsAreEveryone {
         return t.to_string();
     }
     t.split(';')

@@ -102,7 +102,7 @@ fn the_corpus_runs_on_the_core_engine() {
     // what `prove` wrote, so an unproven citation could never fail it).
     let mut proven: Vec<(String, u8)> = Vec::new();
     for r in raw.iter().filter(|r| r.outcome == run::Outcome::Pass) {
-        for &(m, ids) in run::engine::Mutation::ALL {
+        for (m, ids) in run::engine::Mutation::all() {
             let hit: Vec<&String> = r
                 .cites
                 .iter()
@@ -161,7 +161,7 @@ fn the_corpus_runs_on_the_core_engine() {
 #[test]
 fn every_rule_claim_fails_on_an_engine_that_breaks_it() {
     let (_, good) = corpus_on(run::CoreEngine::new);
-    for &(m, ids) in run::engine::Mutation::ALL {
+    for (m, ids) in run::engine::Mutation::all() {
         let (_, bad) = corpus_on(|| run::CoreEngine::mutant(m));
         let mut claims = 0;
         let mut survivors = Vec::new();

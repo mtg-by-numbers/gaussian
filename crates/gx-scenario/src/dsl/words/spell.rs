@@ -1,0 +1,129 @@
+//! `gx-scenario::dsl::words::spell`: the spell's card-table words: `ability`
+//! (a stub by name), `cost`, `target`, `where`, `does`, `x`, `modes` and
+//! `divide` (CR 601.2, 115.1). `cost`, `target` and `where` after an
+//! ability word belong to that ability (`ability`). Their fields are
+//! `Def`'s own.
+
+use super::ability::Owner;
+use super::{Word, ability};
+use crate::dsl::{Cur, Def, Problem, err, is_mana};
+
+fn stub(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.ability = Some(c.string("a stub ability name")?);
+    Ok(())
+}
+
+/// `cost MANA`, or after an activated ability `cost sacrifice|discard|pay`.
+fn cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    if matches!(c.peek_word(), Some("sacrifice" | "discard" | "pay")) {
+        return ability::cost_leg(c, d);
+    }
+    let line = c.line;
+    let m = c.word("a mana cost")?;
+    if !is_mana(m) {
+        return err(line, format!("bad mana cost {m:?}"));
+    }
+    d.cost = Some(m.to_string());
+    Ok(())
+}
+
+fn target(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    if d.last != Owner::Spell {
+        return ability::target(c, d);
+    }
+    let k = ability::target_kind(c.line, c.word("a target kind")?)?;
+    d.targets.push(k);
+    Ok(())
+}
+
+fn where_(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    if d.last != Owner::Spell {
+        return ability::where_(c, d);
+    }
+    let line = c.line;
+    let i = d.targets.len().checked_sub(1).ok_or_else(|| Problem {
+        line,
+        msg: "where follows a target".into(),
+    })?;
+    let x = ability::where_word(c)?;
+    d.wheres.push((i as u8, x));
+    Ok(())
+}
+
+fn does(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.does = Some(c.string("op assembly")?);
+    Ok(())
+}
+
+fn x(_: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.x = true;
+    Ok(())
+}
+
+fn modes(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    d.modes = u8::try_from(c.uint("a mode count")?)
+        .ok()
+        .filter(|&m| m >= 2)
+        .ok_or_else(|| Problem {
+            line,
+            msg: "modes: 2 to 255".into(),
+        })?;
+    Ok(())
+}
+
+fn divide(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    d.divide = u16::try_from(c.uint("an amount to divide")?)
+        .ok()
+        .filter(|&n| n >= 1)
+        .ok_or_else(|| Problem {
+            line,
+            msg: "divide: 1 to 65535".into(),
+        })?;
+    Ok(())
+}
+
+/// The spell's words.
+pub const WORDS: &[Word] = &[
+    Word {
+        name: "ability",
+        parse: stub,
+        help: "ability \"STUB\": a stub ability by name",
+    },
+    Word {
+        name: "cost",
+        parse: cost,
+        help: "cost MANA, or a cost part of the last activated ability",
+    },
+    Word {
+        name: "target",
+        parse: target,
+        help: "target KIND: of the spell, or of the last ability",
+    },
+    Word {
+        name: "where",
+        parse: where_,
+        help: "where WORD: for the last target",
+    },
+    Word {
+        name: "does",
+        parse: does,
+        help: "does \"ASM\": the spell's effect",
+    },
+    Word {
+        name: "x",
+        parse: x,
+        help: "x: the cost has {X} (CR 107.3)",
+    },
+    Word {
+        name: "modes",
+        parse: modes,
+        help: "modes N: choose one of N (CR 700.2)",
+    },
+    Word {
+        name: "divide",
+        parse: divide,
+        help: "divide N: divided among the targets (CR 601.2d)",
+    },
+];

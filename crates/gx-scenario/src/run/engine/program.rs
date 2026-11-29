@@ -8,18 +8,24 @@
 //! blank face, as under `NoProgram`. Lookups are `BTreeMap` reads, so the
 //! armed engine never allocates through the program.
 
+mod ability;
+mod attach;
 mod effects;
+mod face;
+mod faces;
+mod mana;
+mod statics;
 mod tokens;
 mod words;
 
-use super::mutant::{ManaWord, Mutation, Word};
-use crate::dsl::{Activated, Def, Triggered, Where};
+use super::mutant::Mutation;
+use crate::dsl::{Def, Where};
+use ability::{ABILITIES, ABILITY_ROUTINES, AbilityRow, TRIGGER_ROUTINES, TriggerRow};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{
-    Ability, GENERIC, Leg, On, Pips, SNOW, Spell, Target, Timing, Trigger, mana_bit, seat, this,
-};
-use gx_view::ce::part::{Face, Part, Program, Static, zone_bit};
+use gx_prog::spell::{Ability, GENERIC, Pips, SNOW, Spell, Target, Timing, Trigger};
+use gx_view::ce::part::{Face, Part, Program, Static};
+use statics::STATIC_ROUTINES;
 use std::collections::BTreeMap;
 use words::Ids;
 
@@ -56,253 +62,6 @@ struct Row {
     /// Static abilities (CR 604): `control-enchanted`'s first (layer 2),
     /// then the layer-4 subtype statics (CR 613.1d).
     statics: Vec<Static>,
-}
-
-/// Routine ids of static abilities: `STATIC_ROUTINES + row * 8 + i`, above
-/// every triggered ability's; `control-enchanted`'s is `i` 0.
-use words::STATIC_ROUTINES;
-
-/// `control-enchanted`'s one layer part: the effect's controller controls
-/// the object the source is attached to (CR 613.1b, 303.4e).
-const CONTROL_PART: Part = Part {
-    layer: gx_view::ce::part::layer::L2,
-    op: gx_view::ce::part::Op::Control,
-    arg: Part::EFFECT_CONTROLLER,
-    p: 0,
-    t: 0,
-    from_regs: false,
-    cda: false,
-    filter: gx_view::ce::part::Filter::ATTACHED,
-};
-
-/// One triggered ability of a row: event, player relation, object
-/// relation and routine, as `gx-compile::layout::TriggerRow`.
-struct TriggerRow {
-    on: On,
-    seat: u8,
-    this: u8,
-    ops: Vec<Op>,
-    /// Its targets (CR 115.1d, 603.3d) and constant pool.
-    targets: Vec<Target>,
-    consts: Vec<u32>,
-}
-
-/// Routine ids of triggered abilities: `TRIGGER_ROUTINES + row * 8 + i`,
-/// above every activated ability's.
-const TRIGGER_ROUTINES: u16 = 0x600;
-
-/// A `triggered` ability's row; under `TriggerSourceIgnored` its "this"
-/// test is dropped (CR 603.6a broken).
-fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<TriggerRow, String> {
-    let (on, seat) = match t.on.as_str() {
-        "enters" => (On::Enter, seat::ANY),
-        "dies" => (On::Die, seat::ANY),
-        "upkeep" => (On::Step(1), seat::YOU),
-        "end" => (On::Step(10), seat::YOU),
-        "gain-life" => (On::GainLife, seat::YOU),
-        "draw" => (On::Draw, seat::YOU),
-        // "Whenever you cast a spell" (CR 601.2i).
-        "cast" => (mutation.cast_trigger_on(), seat::YOU),
-        w => return Err(format!("triggered {w:?}")),
-    };
-    let this = if mutation == Mutation::TriggerSourceIgnored {
-        this::ANY
-    } else {
-        t.this
-    };
-    let targets = if mutation.is(Word::TriggerTargetsDropped) {
-        Vec::new()
-    } else {
-        words::ability_targets(&t.aim, ids, mutation)
-    };
-    Ok(TriggerRow {
-        on,
-        seat,
-        this,
-        ops: routine(Some(&words::text(&t.does, mutation)))?,
-        consts: words::pool(Vec::new(), &t.aim.filters, ids, mutation),
-        targets,
-    })
-}
-
-/// One activated ability of a row (CR 602.1).
-struct AbilityRow {
-    cost: Pips,
-    tap: bool,
-    mana: bool,
-    /// Its targets (an equip ability's creature you control, CR 702.6a).
-    targets: Vec<Target>,
-    /// Sorcery timing ("activate only as a sorcery", CR 602.5d).
-    timing: Timing,
-    ops: Vec<Op>,
-    consts: Vec<u32>,
-    regs: u8,
-    /// Cost parts past mana and `{T}` (CR 602.2b).
-    legs: Vec<Leg>,
-}
-
-/// Routine ids of activated abilities: `ABILITY_ROUTINES + row * 8 + i`,
-/// above every spell row's `row + 1`.
-const ABILITY_ROUTINES: u16 = 0x400;
-/// Activated abilities per def.
-const ABILITIES: usize = 8;
-
-/// One `adds` mana word: a single mana type's units (`{R}`, `{G}{G}`, `{2}`
-/// as colourless), as `gx-state::event::mana::word`.
-fn mana_word(m: &str) -> Result<u32, String> {
-    use gx_state::event::mana;
-    let p = pips(m, true)?;
-    let mut kinds = p.iter().enumerate().filter(|(_, n)| **n > 0);
-    match (kinds.next(), kinds.next()) {
-        (Some((ty, &n)), None) if ty < mana::TYPES => {
-            Ok(mana::word(mana::key(0, ty as u8, mana::GENERIC), n))
-        }
-        _ => Err(format!("adds {m}: one mana type per word")),
-    }
-}
-
-/// The 605.1a mana-ability bit of an effect (gx-prog `mana_bit`): no target
-/// (activated abilities have none here), an `ADD_MANA`, no loyalty cost, and
-/// no card moved to or from a library (`DRAW`, `MILL`, `SHUFFLE`, `SEARCH`).
-fn mana_ability(ops: &[Op], mutation: Mutation) -> bool {
-    use gx_prog::op::{Instr, Opcode};
-    let codes = || {
-        ops.iter()
-            .filter_map(|o| Instr::decode(*o).ok().map(|i| i.op))
-    };
-    let adds = codes().any(|c| c == Opcode::AddMana);
-    let library = codes().any(|c| {
-        matches!(
-            c,
-            Opcode::Draw | Opcode::Mill | Opcode::Shuffle | Opcode::Search
-        )
-    });
-    match mutation {
-        Mutation::ManaBitIgnored => false,
-        Mutation::AbilityWithoutStack => true,
-        _ => mana_bit(false, adds, false, library),
-    }
-}
-
-fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<AbilityRow, String> {
-    let ops = routine(Some(&words::text(&a.does, mutation)))?;
-    let adds = a
-        .adds
-        .iter()
-        .map(|m| mana_word(m))
-        .collect::<Result<_, _>>()?;
-    let targets = if mutation.is(Word::AbilityTargetsDropped) {
-        Vec::new()
-    } else {
-        words::ability_targets(&a.aim, ids, mutation)
-    };
-    Ok(AbilityRow {
-        cost: pips(&a.cost, false)?,
-        tap: a.tap,
-        mana: targets.is_empty() && mana_ability(&ops, mutation),
-        consts: words::pool(adds, &a.aim.filters, ids, mutation),
-        regs: regs_of(Some(&a.does)),
-        ops,
-        legs: words::legs(a, ids, mutation),
-        targets,
-        timing: if a.sorcery && !mutation.is(Word::ActivateAnyTime) {
-            Timing::Sorcery
-        } else {
-            Timing::Instant
-        },
-    })
-}
-
-/// The mana abilities of `mana-choice` (CR 106.1, 605.1a): `{T}`: add one
-/// mana of one colour, one ability per colour in W U B R G order, so the
-/// player chooses the colour by choosing the ability. Under
-/// `FlexPaysTwice` one ability adds every colour at once.
-fn choice_rows(mask: u8, mutation: Mutation) -> Result<Vec<AbilityRow>, String> {
-    let names = ["{W}", "{U}", "{B}", "{R}", "{G}"];
-    let colours: Vec<&str> = (0..5)
-        .filter(|i| mask & 1 << i != 0)
-        .filter_map(|i| names.get(i).copied())
-        .collect();
-    let groups: Vec<Vec<&str>> = if mutation == Mutation::Mana(ManaWord::FlexPaysTwice) {
-        vec![colours]
-    } else {
-        colours.into_iter().map(|c| vec![c]).collect()
-    };
-    let mut out = Vec::new();
-    for g in groups.into_iter().filter(|g| !g.is_empty()) {
-        let text: String = (0..g.len())
-            .map(|k| format!("ADD_MANA ctx.controller, k{k}; "))
-            .collect::<String>()
-            + "RET";
-        let ops = routine(Some(&text))?;
-        out.push(AbilityRow {
-            cost: [0; 8],
-            tap: true,
-            mana: mana_ability(&ops, mutation),
-            targets: Vec::new(),
-            timing: Timing::Instant,
-            consts: g.iter().map(|m| mana_word(m)).collect::<Result<_, _>>()?,
-            regs: 1,
-            ops,
-            legs: Vec::new(),
-        });
-    }
-    Ok(out)
-}
-
-/// An equip ability (CR 702.6a): `cost`, sorcery timing, one target (a
-/// creature its controller controls) and `ATTACH_TO` the source to it.
-fn equip_row(cost: &str, mutation: Mutation) -> Result<AbilityRow, String> {
-    let does = match mutation {
-        Mutation::AttachIgnored => "RET",
-        Mutation::EquipReattaches => "UNATTACH ctx.self; ATTACH_TO ctx.self, r0; RET",
-        _ => "ATTACH_TO ctx.self, r0; RET",
-    };
-    Ok(AbilityRow {
-        cost: pips(cost, false)?,
-        tap: false,
-        mana: false,
-        targets: vec![Target {
-            zones: zone_bit::BATTLEFIELD | Target::YOURS,
-            types: 1 << 3,
-            players: false,
-            filter: gx_prog::filter::Filter::ANY,
-        }],
-        timing: if mutation == Mutation::EquipAnyTime {
-            Timing::Instant
-        } else {
-            Timing::Sorcery
-        },
-        ops: routine(Some(does))?,
-        consts: Vec::new(),
-        regs: regs_of(None),
-        legs: Vec::new(),
-    })
-}
-
-/// A def's attachment kind, colours and protection on its face, as the
-/// mutation reads them (CR 303.4, 301.5, 105.1, 702.16a). An Aura's
-/// enchant restriction is its target's card types (303.4a).
-fn attach_face(face: &mut Face, d: &Def, targets: &[Target], mutation: Mutation) {
-    use gx_view::ce::part::attach;
-    face.colours = d.colours;
-    face.protection = d.protection;
-    face.landwalk = if mutation == Mutation::LandwalkIgnored {
-        0
-    } else {
-        d.landwalk
-    };
-    face.attach = match (d.attach, mutation) {
-        (1, Mutation::AuraNotAura) => attach::NONE,
-        (2, Mutation::EquipmentAsAura) | (1, _) => attach::AURA,
-        (2, _) => attach::EQUIPMENT,
-        _ => attach::NONE,
-    };
-    face.enchant = targets.first().map_or(0, |t| t.types);
-    if mutation == Mutation::NoProtection {
-        face.protection = 0;
-        face.keywords &= !gx_view::chars::kw::PROTECTION;
-    }
 }
 
 /// The card table of one scenario.
@@ -393,7 +152,8 @@ fn routine(text: Option<&str>) -> Result<Vec<Op>, String> {
 }
 
 impl ScenarioProgram {
-    /// The table of a scenario's `def` lines, as `mutation` reads it.
+    /// The table of a scenario's `def` lines, as `mutation` reads it: each
+    /// family of words compiled by its own file (`program::<family>`).
     pub fn new(defs: &[&Def], mutation: Mutation) -> Result<Self, (usize, String)> {
         let mut p = Self::default();
         let mut ids = Ids::default();
@@ -401,11 +161,12 @@ impl ScenarioProgram {
             let made = effects::with_does(d, mutation);
             let d = &made;
             let mut row = Self::row(d, i, &mut ids, mutation).map_err(|e| (i, e))?;
-            row.subtypes = words::face_subtypes(d, &mut ids, mutation);
+            row.subtypes = statics::face_subtypes(&d.statics, &mut ids, mutation);
             if let Some(c) = row.statics.first() {
-                p.parts.insert(c.routine, CONTROL_PART);
+                p.parts.insert(c.routine, attach::CONTROL_PART);
             }
-            let (st, parts) = words::statics(d, i, row.statics.len(), &mut ids, mutation);
+            let (st, parts) =
+                statics::statics(&d.statics, i, row.statics.len(), &mut ids, mutation);
             row.statics.extend(st);
             p.parts.extend(parts);
             p.effects.extend(effects::parts(d, i, mutation));
@@ -414,27 +175,9 @@ impl ScenarioProgram {
             }
             p.rows.push(row);
         }
-        // Faces name other defs: resolved once every def has a row.
-        for (i, d) in defs.iter().enumerate() {
-            let mut faces = Vec::new();
-            for n in &d.faces {
-                faces.push(p.def_of(n).ok_or((i, format!("face {n:?} has no def")))?);
-            }
-            if let Some(r) = p
-                .rows
-                .get_mut(i)
-                .filter(|_| mutation != Mutation::FacesIgnored)
-            {
-                r.faces = faces;
-            }
-        }
+        faces::link(&mut p, defs, mutation)?;
         tokens::link(&mut p, defs, mutation)?;
-        p.faced = p.rows.iter().any(|r| r.layout != 0);
-        p.flex = mutation != Mutation::Mana(ManaWord::FlexCountsFirstOnly)
-            && p.rows.iter().any(|r| {
-                let free = |a: &&AbilityRow| a.mana && a.cost == [0; 8] && a.legs.is_empty();
-                r.abilities.iter().filter(free).count() >= 2
-            });
+        p.flex = mana::flex(&p, mutation);
         p.ids = ids;
         Ok(p)
     }
@@ -446,10 +189,10 @@ impl ScenarioProgram {
             supertypes: d.supertypes,
             power,
             toughness,
-            keywords: d.keywords & !mutation.dropped_keywords(),
             name: u32::try_from(i + 1).unwrap_or(u32::MAX),
             ..Face::default()
         };
+        face::build(&mut face, &d.face, mutation);
         match mutation {
             Mutation::NoLegendRule => face.supertypes &= !LEGENDARY,
             Mutation::NoLoyaltyCheck => face.types &= !PLANESWALKER,
@@ -458,44 +201,20 @@ impl ScenarioProgram {
         }
         let cost = pips(d.cost.as_deref().unwrap_or(""), false)?;
         face.mana_value = cost.iter().sum();
-        let choices = d.mana_choice.count_ones() as usize;
-        if d.activated.len() + usize::from(d.equip.is_some()) + choices > ABILITIES {
+        let choices = d.mana.choice.count_ones() as usize;
+        if d.activated.len() + usize::from(d.attach.equip.is_some()) + choices > ABILITIES {
             return Err(format!("at most {ABILITIES} activated abilities"));
         }
-        let mut abilities: Vec<AbilityRow> = d
-            .activated
-            .iter()
-            .map(|a| ability_row(a, ids, mutation))
-            .collect::<Result<_, _>>()?;
-        if let Some(c) = &d.equip {
-            abilities.push(equip_row(c, mutation)?);
-        }
-        abilities.extend(choice_rows(d.mana_choice, mutation)?);
+        let mut abilities = ability::activated(&d.activated, ids, mutation)?;
+        attach::abilities(&d.attach, mutation, &mut abilities)?;
+        mana::abilities(&d.mana, mutation, &mut abilities)?;
         let targets: Vec<Target> = (0..d.targets.len())
             .filter_map(|i| filtered(d, i, ids, mutation))
             .collect();
-        attach_face(&mut face, d, &targets, mutation);
-        if d.triggered.len() > ABILITIES {
-            return Err(format!("at most {ABILITIES} triggered abilities"));
-        }
-        let triggers = d
-            .triggered
-            .iter()
-            .map(|t| trigger_row(t, ids, mutation))
-            .collect::<Result<_, _>>()?;
-        let statics = if d.control {
-            vec![Static {
-                routine: STATIC_ROUTINES
-                    + u16::try_from(i * ABILITIES).map_err(|e| e.to_string())?,
-                parts: 1,
-                zones: 0,
-            }]
-        } else {
-            Vec::new()
-        };
+        attach::face(&mut face, &d.attach, &targets, mutation);
         Ok(Row {
-            statics,
-            triggers,
+            statics: attach::statics(&d.attach, i)?,
+            triggers: ability::triggered(&d.triggered, ids, mutation)?,
             face,
             timing: if d.types & INSTANT != 0 || mutation == Mutation::SorceryAnyTime {
                 Timing::Instant
@@ -503,7 +222,7 @@ impl ScenarioProgram {
                 Timing::Sorcery
             },
             cost,
-            targets: if mutation == Mutation::AuraUntargeted && d.attach == 1 {
+            targets: if mutation == Mutation::AuraUntargeted && d.attach.kind == 1 {
                 Vec::new()
             } else {
                 targets
@@ -521,23 +240,14 @@ impl ScenarioProgram {
             },
             consts: words::pool(Vec::new(), &d.filters, ids, mutation),
             subtypes: [0; gx_prog::filter::SUBTYPE_CELLS],
-            spell: d.types & (INSTANT | 1 << 13) != 0 || d.attach == 1 || d.cost.is_some(),
+            spell: d.types & (INSTANT | 1 << 13) != 0 || d.attach.kind == 1 || d.cost.is_some(),
             x: d.x,
             modes: d.modes,
             divide: d.divide,
             abilities,
             regs: regs_of(d.does.as_deref()),
             faces: Vec::new(),
-            layout: d
-                .layout
-                .as_deref()
-                .filter(|_| mutation != Mutation::FacesIgnored)
-                .map_or(0, |w| {
-                    crate::dsl::LAYOUTS
-                        .iter()
-                        .find(|(n, _)| *n == w)
-                        .map_or(0, |(_, v)| *v)
-                }),
+            layout: faces::layout(&d.faces, mutation),
         })
     }
 

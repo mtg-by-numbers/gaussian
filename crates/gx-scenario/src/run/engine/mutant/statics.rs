@@ -5,11 +5,8 @@
 //! dropped, or an attachment's bonus put on its source. A fixture, never a
 //! game.
 
-use super::Mutation;
-
-/// One wrong engine for static abilities from card words.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StaticWord {
+family! {
+    Statics;
     /// A static's power and toughness change and keyword grant apply
     /// nothing (CR 604.1, 604.2, 613.1f).
     StaticPumpIgnored,
@@ -22,9 +19,11 @@ pub enum StaticWord {
     AttachedBonusOnSource,
 }
 
-impl Mutation {
-    /// Whether this is the static-word mutation `w`.
-    pub(in crate::run::engine) fn is_static(self, w: StaticWord) -> bool {
-        self == Mutation::Statics(w)
-    }
-}
+/// This family's wrong engines, each with the CR ids whose scenarios must
+/// fail on it.
+pub const ALL: &[(M, &[&str])] = &[
+    (M::StaticPumpIgnored, &["604.1", "604.2", "613.1f"]),
+    (M::StaticHitsEveryone, &["604.2"]),
+    (M::AttachedBonusOnSource, &["301.5c", "303.4e"]),
+];
+

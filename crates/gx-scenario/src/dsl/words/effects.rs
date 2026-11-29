@@ -1,0 +1,75 @@
+//! `gx-scenario::dsl::words::effects`: `effect ...`: one continuous
+//! effect the spell makes, until end of turn (w7-effect; CR 611.2).
+
+use super::Word;
+use super::statics::{SubOp, pump};
+use crate::dsl::{Cur, Def, Problem, err};
+
+/// A def's `effect` words.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct EffectWords {
+    /// `effect ...`: one continuous effect its spell makes (CR 611.2).
+    pub list: Vec<SubEffect>,
+}
+
+/// Whom an `effect` affects (w7-effect; CR 611.2c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EffectScope {
+    /// `target`: the spell's first target.
+    Target,
+    /// `each-yours`: the permanents of its filter its controller controls,
+    /// fixed as it resolves.
+    EachYours,
+    /// `each`: every permanent of its filter, fixed as it resolves.
+    Each,
+}
+
+/// One `effect` word: a change until end of turn (CR 611.2a).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubEffect {
+    /// `pump` or `grant` (as `static`'s).
+    pub op: SubOp,
+    /// `control`: its controller controls the object (CR 613.1b).
+    pub control: bool,
+    /// Whom.
+    pub scope: EffectScope,
+}
+
+/// `effect pump +P/+T|grant KEYWORD|control SCOPE eot`.
+fn sub_effect(c: &mut Cur<'_>) -> Result<SubEffect, Problem> {
+    let line = c.line;
+    let (op, control) = match c.word("pump, grant or control")? {
+        "pump" => (pump(line, c.word("+P/+T")?)?, false),
+        "grant" => {
+            let k = c.word("a keyword name (first-strike)")?;
+            let Some(bit) = super::face::keyword(k) else {
+                return err(line, format!("effect grant {k:?}"));
+            };
+            (SubOp::Grant(bit), false)
+        }
+        "control" => (SubOp::Pump(0, 0), true),
+        w => return err(line, format!("effect {w:?}")),
+    };
+    let scope = match c.word("an effect scope (target, each-yours, each)")? {
+        "target" => EffectScope::Target,
+        "each-yours" => EffectScope::EachYours,
+        "each" => EffectScope::Each,
+        w => return err(line, format!("effect scope {w:?}")),
+    };
+    if c.word("a duration (eot)")? != "eot" {
+        return err(line, "an effect lasts until end of turn: eot");
+    }
+    Ok(SubEffect { op, control, scope })
+}
+
+fn effect(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.effects.list.push(sub_effect(c)?);
+    Ok(())
+}
+
+/// The effect word.
+pub const WORDS: &[Word] = &[Word {
+    name: "effect",
+    parse: effect,
+    help: "effect OP SCOPE eot: a continuous effect (CR 611.2)",
+}];

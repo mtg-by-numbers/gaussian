@@ -16,6 +16,55 @@ use gx_state::store::{self, ObjRef};
 use gx_state::zone;
 use gx_view::ce::part::Program;
 
+family! {
+    Cast;
+    /// A pass changes nothing: priority stays, the step never ends (CR 117.3d, 117.4, 500.2).
+    PassIgnored,
+    /// A target choice takes another candidate than the one chosen (CR 601.2c).
+    TargetIgnored,
+    /// A mode or X announcement takes another value than the one chosen (CR 601.2b).
+    AnnounceIgnored,
+    /// A divided amount's list starts at 0: each share but the last reads
+    /// one lower, the last takes the rest (CR 601.2d).
+    ShareShifted,
+    /// X is left out of the total cost: X units come back after the cast (CR 601.2f).
+    XLeftOut,
+    /// After a cast the caster passes at once: priority goes to the next seat (CR 117.3c).
+    CastPassesPriority,
+    /// After a resolution the active seat passes at once (CR 117.3b).
+    ResolvePassesPriority,
+    /// A spell whose targets are all illegal resolves anyway: its effect
+    /// runs on what it can (CR 608.2b).
+    NoTargetRecheck,
+    /// A step that gives priority gives it first to the seat after the
+    /// active one: the active seat passes at once (CR 117.3a).
+    StepPassesPriority,
+    /// A pass gives priority to the seat after the next: the next seat passes at once (CR 117.3d).
+    PassSkipsSeat,
+    /// The active seat's pass with an empty stack ends the step: the others pass at once (CR 500.2).
+    OnePassEndsStep,
+    /// Every spell has instant timing: a sorcery is cast at any priority (CR 307.1).
+    SorceryAnyTime,
+}
+
+/// This family's wrong engines, each with the CR ids whose scenarios must
+/// fail on it.
+pub const ALL: &[(M, &[&str])] = &[
+    (M::PassIgnored, &["117.4"]),
+    (M::TargetIgnored, &["601.2c"]),
+    (M::ShareShifted, &["601.2d"]),
+    (M::XLeftOut, &["601.2f"]),
+    (M::AnnounceIgnored, &["601.2b"]),
+    (M::CastPassesPriority, &["117.3c"]),
+    (M::ResolvePassesPriority, &["117.3b"]),
+    (M::NoTargetRecheck, &["608.2b"]),
+    (M::StepPassesPriority, &["117.3a"]),
+    (M::PassSkipsSeat, &["117.3d"]),
+    (M::OnePassEndsStep, &["500.2"]),
+    (M::SorceryAnyTime, &["307.1"]),
+    (M::AnnounceIgnored, &["107.3a"]),
+];
+
 /// A spell on the stack before a pass, for [`Mutation::NoTargetRecheck`].
 pub(in crate::run::engine) struct OnStack {
     obj: ObjRef,

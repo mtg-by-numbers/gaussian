@@ -10,9 +10,8 @@ use gx_state::event::emit::ce_scope;
 use gx_state::event::facet;
 use gx_state::zone;
 
-/// One wrong engine for continuous effects from card words.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EffectWord {
+family! {
+    Effects;
     /// The effect is made with no duration: it never ends (CR 611.2a).
     EffectNeverEnds,
     /// The effect's set is not locked: after every action each permanent
@@ -22,11 +21,19 @@ pub enum EffectWord {
     PumpIgnored,
 }
 
+/// This family's wrong engines, each with the CR ids whose scenarios must
+/// fail on it.
+pub const ALL: &[(M, &[&str])] = &[
+    (M::EffectNeverEnds, &["611.2a"]),
+    (M::EffectSetNotLocked, &["611.2c"]),
+    (M::PumpIgnored, &["611.2"]),
+];
+
 impl<G: Layout> Game<G> {
     /// `EffectSetNotLocked`: widens every live locked set to the
     /// permanents its record's controller controls now, outside `emit`.
     pub(super) fn effects_after(&mut self) {
-        if self.mutation != Mutation::Effects(EffectWord::EffectSetNotLocked) {
+        if self.mutation != Mutation::EffectSetNotLocked {
             return;
         }
         let n = self.n();

@@ -253,10 +253,22 @@ def mutants(tree):
         return int(m.group(1))
     # Since the list became a slice (no length to edit on every append): count its entries.
     at = text.find("pub const ALL:")
-    if at < 0:
-        return None
-    body = text[at:text.find("\n    ];", at)]
-    return len(re.findall(r"\bMutation::\w+,", body)) or None
+    if at >= 0:
+        body = text[at:text.find("\n    ];", at)]
+        return len(re.findall(r"\bMutation::\w+,", body)) or None
+    if not text:
+        return None  # before the mutation catalogue existed
+    # Since scen-split: each family file under mutant/ has its own `pub const ALL` rows.
+    n = 0
+    files = [f for f in tree.list(MUTANTS[:-len(".rs")]) if f.endswith(".rs")]
+    for f in files:
+        t = tree.read(f) or ""
+        at = t.find("pub const ALL:")
+        if at >= 0:
+            n += len(re.findall(r"\(M::\w+,", t[at:t.find("\n];", at)]))
+    if not n:
+        raise SystemExit(f"analytics: no mutant ALL rows in {len(files)} family files under {MUTANTS[:-3]}/")
+    return n
 
 
 def scenarios(tree):

@@ -16,6 +16,74 @@ use gx_state::zone::{self, DREW_EMPTY, Pos, status};
 use gx_view::ce::part::{Program, attach};
 use gx_view::chars::kw;
 
+family! {
+    Owed;
+    /// A cast leaves the card where it was: it never moves to the stack (CR 601.2a).
+    CastLeavesNoStack,
+    /// A permanent spell that resolves goes to its owner's graveyard (CR 608.3).
+    PermanentSpellLost,
+    /// The combat damage step gives no priority: the turn goes on to end of combat (CR 510.3).
+    DamageStepWithoutPriority,
+    /// No attackers declared skips nothing: the turn goes on to the damage step (CR 508.8).
+    NoAttackersNoSkip,
+    /// State-based actions never see a seat that drew from an empty library (CR 704.5b).
+    DrewEmptyIgnored,
+    /// State-based actions never see ten or more poison counters (CR 704.5c).
+    PoisonIgnored,
+    /// Damage dealt by an op changes no life total, damage or counter (CR 120.3, 120.3a, 120.3c, 120.3e).
+    DamageResultsDropped,
+    /// Damage from a source that left its zone is not dealt (CR 608.2h).
+    DepartedSourceHarmless,
+    /// An unattached permanent leaves the battlefield for its owner's graveyard (CR 701.3d).
+    UnattachedLeaves,
+    /// The card table drops flash (CR 702.8a).
+    NoFlash,
+    /// The card table drops hexproof (CR 702.11b).
+    NoHexproof,
+    /// The card table drops shroud (CR 702.18a).
+    NoShroud,
+    /// The card table drops intimidate (CR 702.13b).
+    NoIntimidate,
+    /// The card table drops shadow (CR 702.28b).
+    NoShadow,
+    /// The card table drops horsemanship (CR 702.31b).
+    NoHorsemanship,
+    /// The card table drops fear (CR 702.36b).
+    NoFear,
+    /// The card table drops skulk (CR 702.118b).
+    NoSkulk,
+    /// The card table drops every evasion keyword (CR 509.1b).
+    EvasionIgnored,
+    /// A spell with no effect (no routine, or one of `RET` alone) never
+    /// leaves the stack as it resolves: a permanent spell does not enter the
+    /// battlefield (CR 608.3a).
+    StubSpellStays,
+}
+
+/// This family's wrong engines, each with the CR ids whose scenarios must
+/// fail on it.
+pub const ALL: &[(M, &[&str])] = &[
+    (M::CastLeavesNoStack, &["601.2a"]),
+    (M::PermanentSpellLost, &["608.3"]),
+    (M::DamageStepWithoutPriority, &["510.3"]),
+    (M::NoAttackersNoSkip, &["508.8"]),
+    (M::DrewEmptyIgnored, &["704.5b"]),
+    (M::PoisonIgnored, &["704.5c"]),
+    (M::DamageResultsDropped, &["120.3", "120.3a", "120.3c", "120.3e"]),
+    (M::DepartedSourceHarmless, &["608.2h"]),
+    (M::UnattachedLeaves, &["701.3d"]),
+    (M::NoFlash, &["702.8a"]),
+    (M::NoHexproof, &["702.11b"]),
+    (M::NoShroud, &["702.18a"]),
+    (M::NoIntimidate, &["702.13b"]),
+    (M::NoShadow, &["702.28b"]),
+    (M::NoHorsemanship, &["702.31b"]),
+    (M::NoFear, &["702.36b"]),
+    (M::NoSkulk, &["702.118b"]),
+    (M::EvasionIgnored, &["509.1b"]),
+    (M::StubSpellStays, &["608.3a"]),
+];
+
 /// The declare attackers, combat damage and end of combat indexes of `dsl::STEPS`.
 const ATTACKERS: u8 = 5;
 const DAMAGE: u8 = 7;

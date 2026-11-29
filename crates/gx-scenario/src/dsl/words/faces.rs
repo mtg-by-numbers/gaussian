@@ -1,0 +1,61 @@
+//! `gx-scenario::dsl::words::faces`: `back "N"`, `half "N"` and `layout W`
+//! (11 "Choosing a face"; CR 709, 712, 715, 716).
+
+use super::Word;
+use crate::dsl::{Cur, Def, Problem, err};
+
+/// A def's other faces and layout.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct FaceNames {
+    /// Its other faces, by the names of other defs, in face order from 1:
+    /// `back "N"` (a double-faced card's back, an Adventurer's inset) or
+    /// `half "N"` twice (a split card's halves; 11 "Choosing a face").
+    pub names: Vec<String>,
+    /// Its layout word (`layout modal`): normal when absent.
+    pub layout: Option<String>,
+}
+
+/// The layout words of `layout W` (gx-view `ce::part::layout`).
+pub const LAYOUTS: [(&str, u8); 4] = [
+    ("split", 1),
+    ("transforming", 3),
+    ("modal", 4),
+    ("adventure", 6),
+];
+
+fn face(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.faces.names.push(c.string("a def name")?);
+    Ok(())
+}
+
+fn layout(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let w = c.word("a layout word")?;
+    if !LAYOUTS.iter().any(|(n, _)| *n == w) {
+        return err(
+            line,
+            format!("layout {w:?}: split, transforming, modal or adventure"),
+        );
+    }
+    d.faces.layout = Some(w.to_string());
+    Ok(())
+}
+
+/// The face words.
+pub const WORDS: &[Word] = &[
+    Word {
+        name: "back",
+        parse: face,
+        help: "back \"N\": the def of its back face",
+    },
+    Word {
+        name: "half",
+        parse: face,
+        help: "half \"N\": the def of a split half",
+    },
+    Word {
+        name: "layout",
+        parse: layout,
+        help: "layout W: split, transforming, modal or adventure",
+    },
+];

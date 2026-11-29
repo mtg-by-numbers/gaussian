@@ -14,6 +14,50 @@ use gx_state::event::facet;
 use gx_state::store::d13_multiplayer::SeatCmdr;
 use gx_state::zone;
 
+family! {
+    Commander;
+    /// A cast from the command zone is never counted: no tax (CR 903.8).
+    CommanderTaxIgnored,
+    /// A commander put into a graveyard or exile is never offered the
+    /// command zone: the pending-return bit is lost (CR 903.9a, 704.6d).
+    CommanderReturnLost,
+    /// The 903.9a offer is a pure zone test: a declined commander is
+    /// offered again at every check (CR 903.9a).
+    CommanderReturnRearmed,
+    /// No 903.9b rules entry: a commander goes to a hand or a library (CR 903.9b).
+    CommanderReplacementIgnored,
+    /// Combat damage from a commander is not tallied (CR 903.10a, 704.6c).
+    CommanderDamageIgnored,
+    /// Commander damage is one total over every commander (CR 903.10a).
+    CommanderDamageSummed,
+    /// The game starts at 20 life (CR 903.7).
+    CommanderLifeTwenty,
+    /// Commanders start in their owners' libraries (CR 903.6).
+    CommanderInLibrary,
+    /// The deck check reads any deck size as legal (CR 903.5a).
+    DeckSizeIgnored,
+    /// The deck check reads any number of copies as legal (CR 903.5b).
+    DeckCopiesIgnored,
+    /// The deck check reads no colour identity (CR 903.5c).
+    DeckIdentityIgnored,
+}
+
+/// This family's wrong engines, each with the CR ids whose scenarios must
+/// fail on it.
+pub const ALL: &[(M, &[&str])] = &[
+    (M::CommanderTaxIgnored, &["903.8"]),
+    (M::CommanderReturnLost, &["903.9a", "704.6d"]),
+    (M::CommanderReturnRearmed, &["903.9a"]),
+    (M::CommanderReplacementIgnored, &["903.9b"]),
+    (M::CommanderDamageIgnored, &["903.10a", "704.6c"]),
+    (M::CommanderDamageSummed, &["903.10a"]),
+    (M::CommanderLifeTwenty, &["903.7"]),
+    (M::CommanderInLibrary, &["903.6"]),
+    (M::DeckSizeIgnored, &["903.5a"]),
+    (M::DeckCopiesIgnored, &["903.5b"]),
+    (M::DeckIdentityIgnored, &["903.5c"]),
+];
+
 const CASTS: usize = offset_of!(SeatCmdr, cmd_casts_0);
 const FLAGS: usize = offset_of!(SeatCmdr, cmdr_flags);
 

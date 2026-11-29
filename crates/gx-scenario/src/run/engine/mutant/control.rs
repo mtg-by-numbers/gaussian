@@ -7,6 +7,28 @@ use super::super::{Game, Layout};
 use super::{Before, Mutation};
 use gx_state::zone;
 
+family! {
+    Control;
+    /// The store controller does not follow layer 2: a permanent whose
+    /// controller changed in place gets its old one back (CR 613.1b).
+    ControlNotFollowed,
+    /// A permanent spell enters under its owner's control, not its
+    /// controller's (CR 110.2a).
+    EntersUnderOwner,
+    /// The controller a stolen permanent returns to is lost: the store's
+    /// `ctl_base` is cleared, so an ended control effect leaves it with
+    /// the thief (CR 611.3a).
+    ControlBaseLost,
+}
+
+/// This family's wrong engines, each with the CR ids whose scenarios must
+/// fail on it.
+pub const ALL: &[(M, &[&str])] = &[
+    (M::ControlNotFollowed, &["613.1b"]),
+    (M::EntersUnderOwner, &["110.2a"]),
+    (M::ControlBaseLost, &["611.3a"]),
+];
+
 impl<G: Layout> Game<G> {
     /// Applies the control mutation after an action.
     pub(super) fn control_after(&mut self, b: &Before) {

@@ -545,6 +545,40 @@ when its home module equals it or sits below it; a scenario is affected when it
 cites a hit id. A changed `docs/rules/<doc>.md` hits every id it homes, and a
 changed `.scn` file selects itself. `gx-ledger --affected <paths>` prints them.
 
+### Adding a word or a mutant
+
+```mermaid
+flowchart LR
+  W["dsl/words/FAMILY.rs: a WORDS row and its Def field"]:::key --> F[("words::FAMILIES: one line per family")]
+  W -.-> P["run/engine/program/FAMILY.rs: the program half"]
+  M["run/engine/mutant/FAMILY.rs: a variant and an ALL row"]:::key --> R[("families!: one file::Variant pair per family")]
+  M -.-> H["the family's hook, in the same file"]
+```
+
+Each family of card-table words and of mutants lives in one file, and the
+crate registers families, never single words or mutants. A new word or a new
+mutant touches its family's file; a new family adds a file and one line.
+
+- **A card-table word** (`dsl/words/<family>.rs`) is a row of that file's
+  `WORDS`: name, parser (`fn(&mut Cur, &mut Def)`) and a help line. The
+  parser fills its family's struct on `Def` (`def.attach`, `def.face`,
+  `def.faces`, `def.statics`, `def.effects`, `def.mana`); the spell's and the
+  abilities' words fill `Def`'s own fields. A family's checks after the
+  whole line are its `check`. `dsl::words::FAMILIES` holds one line per
+  family; a word name is unique across families (`tests/families.rs`).
+- **Its program half** (`run/engine/program/<family>.rs`) turns that
+  struct into program rows; `program.rs` calls each family once per def, in
+  the order abilities, routines and statics are numbered.
+- **A mutant** (`run/engine/mutant/<family>.rs`) is a variant inside the
+  file's `family!` block (with its doc comment), a row of its `ALL` (the CR
+  ids its scenarios must fail on), and the hook that matches on it, in the
+  same file. `family!` also makes the variant an associated const of
+  `Mutation` under its bare name (`Mutation::NoHaste`), so engine code and
+  patterns read it as before. `families!` in `mutant.rs` builds `Mutation`
+  (`None` or one family's variant), its name (the bare variant name, unique
+  across families), `Mutation::by_name` and `Mutation::all()`, which chains
+  the families' `ALL` rows in the `families!` order.
+
 ### Cost and allocation
 
 <details>

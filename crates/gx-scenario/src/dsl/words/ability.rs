@@ -1,0 +1,387 @@
+//! `gx-scenario::dsl::words::ability`: the card-table words of activated
+//! and triggered abilities: `activated`, `adds`, `triggered`, `as-sorcery`,
+//! `filter`, and the ability halves of `cost`, `target` and `where` (CR
+//! 602.1, 603.1, 115.1c, 115.1d). A `target` or `where` after an
+//! `activated` or `triggered` word belongs to that ability; before any, to
+//! the spell. A `filter "WORDS"` goes to the constant pool of the same
+//! routine. Parsing is tooling: it allocates.
+
+use super::Word;
+use crate::dsl::def::{TYPES, TargetKind, Where};
+use crate::dsl::{Cur, Def, Problem, Tok, err, is_mana};
+
+/// Which routine the last `activated` or `triggered` word opened.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Owner {
+    /// The spell (no ability word yet).
+    #[default]
+    Spell,
+    /// Activated ability `i`.
+    Activated(usize),
+    /// Triggered ability `i`.
+    Triggered(usize),
+}
+
+/// The targets, `where` words and filters of one ability (CR 115.1c,
+/// 115.1d).
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Aim {
+    pub targets: Vec<TargetKind>,
+    /// `where` words, each for the target before it (index, word).
+    pub wheres: Vec<(u8, Where)>,
+    /// `filter "WORDS"`: filters for the routine's constant pool, in order.
+    pub filters: Vec<FilterWords>,
+}
+
+/// One filter in words: card types (any listed type is required, all of
+/// them) and `where` words (02 "Filter form").
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct FilterWords {
+    /// Card type bits (02-signature order), all required.
+    pub types: u16,
+    pub wheres: Vec<Where>,
+}
+
+/// One cost part past mana and `{T}` (CR 118.3, 602.2b): `gx_prog::spell::Leg`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LegWord {
+    /// `cost sacrifice this` (CR 701.21a).
+    SacrificeThis,
+    /// `cost sacrifice N "FILTER"`: N permanents its controller controls.
+    Sacrifice(u16, FilterWords),
+    /// `cost discard N ["FILTER"]` (CR 701.9a).
+    Discard(u16, FilterWords),
+    /// `cost pay life N` (CR 119.4).
+    Life(u16),
+}
+
+/// One `triggered EVENT [this|another] "ASM"` ability (CR 603.1): a
+/// program row as the compiler writes one (`gx_prog::spell::Trigger`).
+/// EVENT is `enters`, `dies`, `upkeep`, `end`, `gain-life` or `draw`.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Triggered {
+    /// The event word.
+    pub on: String,
+    /// The object relation: 0 any, 1 `this`, 2 `another` (`spell::this`).
+    pub this: u8,
+    /// The effect, statements split by `;`.
+    pub does: String,
+    /// Its targets, `where` words and filters (CR 115.1d).
+    pub aim: Aim,
+}
+
+/// The event words of `triggered`.
+pub const TRIGGER_EVENTS: [&str; 7] = [
+    "enters",
+    "dies",
+    "upkeep",
+    "end",
+    "gain-life",
+    "draw",
+    "cast",
+];
+
+/// One `activated COST "ASM" [adds MANA]...` ability (CR 602.1): its mana
+/// cost, `{T}` (CR 107.5), its effect in `gx-prog::op` assembly and the
+/// mana words its `ADD_MANA` ops read as constants `k0`, `k1`, ... in order.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Activated {
+    /// The mana part of the cost, `{T}` removed (`""` for none).
+    pub cost: String,
+    /// `{T}` is part of the cost.
+    pub tap: bool,
+    /// The effect, statements split by `;`.
+    pub does: String,
+    /// The constant pool: one mana word per `adds` (`{R}`, `{G}{G}`).
+    pub adds: Vec<String>,
+    /// Cost parts past mana and `{T}` (CR 602.2b): `cost ...` words.
+    pub costs: Vec<LegWord>,
+    /// `as-sorcery`: activate only as a sorcery (CR 602.5d).
+    pub sorcery: bool,
+    /// Its targets, `where` words and filters (CR 115.1c).
+    pub aim: Aim,
+}
+
+/// An activation cost word: mana symbols and `{T}`, in any order.
+fn activation_cost(line: u32, w: &str) -> Result<(String, bool), Problem> {
+    let tap = w.contains("{T}");
+    let rest = w.replace("{T}", "");
+    if !rest.is_empty() && !is_mana(&rest) {
+        return err(line, format!("bad activation cost {w:?}"));
+    }
+    Ok((rest, tap))
+}
+
+/// A target word: `player`, `creature`, `permanent`, `any` (a player, or a
+/// creature, planeswalker or battle, CR 115.4) or `player-or-planeswalker`.
+pub(in crate::dsl) fn target_kind(line: u32, w: &str) -> Result<TargetKind, Problem> {
+    Ok(match w {
+        "player" => TargetKind::Player,
+        "creature" => TargetKind::Creature,
+        "permanent" => TargetKind::Permanent,
+        "any" => TargetKind::Any,
+        "player-or-planeswalker" => TargetKind::PlayerOrPlaneswalker,
+        "spell" => TargetKind::Spell,
+        t => {
+            return err(
+                line,
+                format!(
+                    "target {t:?}: player, creature, permanent, any, player-or-planeswalker or spell"
+                ),
+            );
+        }
+    })
+}
+
+/// One `where` word, from `c` (`subtype` takes the next word as its name).
+pub(in crate::dsl) fn where_word(c: &mut Cur<'_>) -> Result<Where, Problem> {
+    let line = c.line;
+    let w = c.word("a where word")?;
+    where_of(line, w, || c.word("a subtype name").map(str::to_string))
+}
+
+fn where_of(
+    line: u32,
+    w: &str,
+    mut next: impl FnMut() -> Result<String, Problem>,
+) -> Result<Where, Problem> {
+    let at = w
+        .strip_prefix("power<=")
+        .and_then(|n| n.parse().ok())
+        .map(Where::PowerAtMost);
+    Ok(match (w, at) {
+        ("you-control", _) => Where::YouControl,
+        ("opponent-controls", _) => Where::OpponentControls,
+        ("you-own", _) => Where::YouOwn,
+        ("another", _) => Where::Another,
+        ("subtype", _) => Where::Subtype(next()?),
+        ("not-subtype", _) => Where::NotSubtype(next()?),
+        (_, Some(x)) => x,
+        _ => return err(line, format!("where {w:?}")),
+    })
+}
+
+/// A quoted filter: card type words and `where` words, split on spaces.
+pub(in crate::dsl) fn filter_words(line: u32, s: &str) -> Result<FilterWords, Problem> {
+    let mut f = FilterWords::default();
+    let mut it = s.split_whitespace();
+    while let Some(w) = it.next() {
+        if let Some(i) = TYPES.iter().position(|t| *t == w) {
+            f.types |= 1 << i;
+            continue;
+        }
+        let x = where_of(line, w, || {
+            it.next().map(str::to_string).ok_or_else(|| Problem {
+                line,
+                msg: format!("filter {s:?}: {w} needs a name"),
+            })
+        })?;
+        f.wheres.push(x);
+    }
+    Ok(f)
+}
+
+fn count(c: &mut Cur<'_>, what: &str) -> Result<u16, Problem> {
+    let line = c.line;
+    u16::try_from(c.uint(what)?)
+        .ok()
+        .filter(|&n| n >= 1)
+        .ok_or_else(|| Problem {
+            line,
+            msg: format!("{what}: 1 to 65535"),
+        })
+}
+
+/// `cost sacrifice this | sacrifice N "F" | discard N ["F"] | pay life N`.
+fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
+    let line = c.line;
+    Ok(match c.word("sacrifice, discard or pay")? {
+        "sacrifice" if c.peek_word() == Some("this") => {
+            c.i += 1;
+            LegWord::SacrificeThis
+        }
+        "sacrifice" => {
+            let n = count(c, "a sacrifice count")?;
+            LegWord::Sacrifice(n, filter_words(line, &c.string("a filter")?)?)
+        }
+        "discard" => {
+            let n = count(c, "a discard count")?;
+            let f = match c.toks.get(c.i) {
+                Some(Tok::Str(_)) => filter_words(line, &c.string("a filter")?)?,
+                _ => FilterWords::default(),
+            };
+            LegWord::Discard(n, f)
+        }
+        "pay" => {
+            if c.word("life")? != "life" {
+                return err(line, "cost pay life N");
+            }
+            let n = u16::try_from(c.uint("life to pay")?).map_err(|_| Problem {
+                line,
+                msg: "cost pay life: 0 to 65535".into(),
+            })?;
+            LegWord::Life(n)
+        }
+        w => return err(line, format!("cost {w:?}: sacrifice, discard or pay life")),
+    })
+}
+
+/// The ability the last ability word opened, if any.
+pub(super) fn aim(d: &mut Def) -> Option<&mut Aim> {
+    match d.last {
+        Owner::Spell => None,
+        Owner::Activated(i) => d.activated.get_mut(i).map(|a| &mut a.aim),
+        Owner::Triggered(i) => d.triggered.get_mut(i).map(|t| &mut t.aim),
+    }
+}
+
+/// The rest of a `triggered EVENT [this|another] "ASM"` word.
+fn triggered_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let on = c.word("a trigger event")?;
+    if !TRIGGER_EVENTS.contains(&on) {
+        return err(line, format!("triggered {on:?}: one of {TRIGGER_EVENTS:?}"));
+    }
+    let this = match c.peek_word() {
+        Some("this") => 1,
+        Some("another") => 2,
+        _ => 0,
+    };
+    c.i += usize::from(this > 0);
+    let does = c.string("op assembly")?;
+    d.triggered.push(Triggered {
+        on: on.to_string(),
+        this,
+        does,
+        aim: Aim::default(),
+    });
+    d.last = Owner::Triggered(d.triggered.len() - 1);
+    Ok(())
+}
+
+/// `activated COST "ASM"`: a new activated ability (CR 602.1).
+fn activated(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let (cost, tap) = activation_cost(c.line, c.word("an activation cost")?)?;
+    let does = c.string("op assembly")?;
+    d.activated.push(Activated {
+        cost,
+        tap,
+        does,
+        ..Activated::default()
+    });
+    d.last = Owner::Activated(d.activated.len() - 1);
+    Ok(())
+}
+
+/// `adds MANA`: a constant of the last activated ability.
+fn adds(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let m = c.word("a mana word")?;
+    if !is_mana(m) {
+        return err(line, format!("bad mana word {m:?}"));
+    }
+    let Some(a) = d.activated.last_mut() else {
+        return err(line, "adds follows an activated ability");
+    };
+    a.adds.push(m.to_string());
+    Ok(())
+}
+
+/// `as-sorcery`: the last activated ability only as a sorcery (CR 602.5d).
+fn as_sorcery(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    match d.last {
+        Owner::Activated(i) => {
+            if let Some(a) = d.activated.get_mut(i) {
+                a.sorcery = true;
+            }
+            Ok(())
+        }
+        _ => err(c.line, "as-sorcery follows an activated ability"),
+    }
+}
+
+/// `cost sacrifice|discard|pay ...`: a cost part of the last activated
+/// ability (CR 602.2b); the spell's `cost` calls it for those words.
+pub(super) fn cost_leg(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let l = leg(c)?;
+    match d.last {
+        Owner::Activated(i) => {
+            if let Some(a) = d.activated.get_mut(i) {
+                a.costs.push(l);
+            }
+            Ok(())
+        }
+        _ => err(line, "a cost part follows an activated ability"),
+    }
+}
+
+/// `filter "WORDS"`: a filter for the open routine's constant pool.
+fn filter(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let f = filter_words(c.line, &c.string("filter words")?)?;
+    match aim(d) {
+        Some(a) => a.filters.push(f),
+        None => d.filters.push(f),
+    }
+    Ok(())
+}
+
+/// `target KIND` after an ability word: that ability's target.
+pub(super) fn target(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let k = target_kind(c.line, c.word("a target kind")?)?;
+    if let Some(a) = aim(d) {
+        a.targets.push(k);
+    }
+    Ok(())
+}
+
+/// `where WORD` after an ability word: for that ability's last target.
+pub(super) fn where_(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let x = where_word(c)?;
+    let Some(a) = aim(d) else { return Ok(()) };
+    let Some(i) = a.targets.len().checked_sub(1) else {
+        return err(line, "where follows a target");
+    };
+    a.wheres.push((i as u8, x));
+    Ok(())
+}
+
+/// At most four targets per ability (02 "Subtypes in faces and filters").
+pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
+    let many = d.activated.iter().any(|a| a.aim.targets.len() > 4)
+        || d.triggered.iter().any(|t| t.aim.targets.len() > 4);
+    if many {
+        return err(line, "an ability has at most 4 targets");
+    }
+    Ok(())
+}
+
+/// The words of activated and triggered abilities.
+pub const WORDS: &[Word] = &[
+    Word {
+        name: "activated",
+        parse: activated,
+        help: "activated COST \"ASM\": an activated ability (CR 602.1)",
+    },
+    Word {
+        name: "adds",
+        parse: adds,
+        help: "adds MANA: a constant of the last activated ability",
+    },
+    Word {
+        name: "triggered",
+        parse: triggered_word,
+        help: "triggered EVENT [this|another] \"ASM\" (CR 603.1)",
+    },
+    Word {
+        name: "as-sorcery",
+        parse: as_sorcery,
+        help: "as-sorcery: the last activated ability as a sorcery (CR 602.5d)",
+    },
+    Word {
+        name: "filter",
+        parse: filter,
+        help: "filter \"WORDS\": a filter in the open routine's pool",
+    },
+];

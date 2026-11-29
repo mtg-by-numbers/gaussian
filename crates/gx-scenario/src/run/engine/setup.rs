@@ -1,0 +1,211 @@
+//! `gx-scenario::run::engine::setup`: a scenario's game built from its
+//! header and `[setup]` lines (docs/hld/16-scenarios.md, "Grammar"): the
+//! store, the seats, the cards and the turn.
+
+use super::*;
+
+impl<G: Layout> Game<G> {
+    pub(super) fn new(sc: &Scenario, mutation: Mutation, prog: ScenarioProgram) -> Self {
+        // Object counter kinds the checks read (gx-view sba_cand::counter);
+        // `CountersKept` files -1/-1 under a kind they do not read.
+        use gx_view::sba_cand::counter as obj;
+        let minus = if mutation == Mutation::CountersKept {
+            9
+        } else {
+            obj::MINUS_ONE
+        };
+        let plus = if mutation == Mutation::PlusCountersUnread {
+            10
+        } else {
+            obj::PLUS_ONE
+        };
+        let counters = [
+            ("poison", counter::POISON),
+            ("rad", counter::RAD),
+            ("energy", counter::ENERGY),
+            ("+1/+1", plus),
+            ("-1/-1", minus),
+            ("loyalty", obj::LOYALTY),
+        ];
+        Game {
+            g: G::fresh(),
+            d: G::fresh_derived(),
+            walk: G::fresh_walk(),
+            log: Counts::default(),
+            tape: ScenarioTape::default(),
+            seats: sc.seats,
+            handles: BTreeMap::new(),
+            cmdr_handles: Vec::new(),
+            cards: 0,
+            counters: counters
+                .iter()
+                .map(|(k, v)| (k.to_string(), *v))
+                .chain(program::keyword_counters(mutation))
+                .collect(),
+            staged: vec![Event::ZERO; G::SLOTS / 2].into_boxed_slice(),
+            payload: vec![0u16; 1024].into_boxed_slice(),
+            mutation,
+            dealing: false,
+            prog,
+            decks: Vec::new(),
+            abilities: sc.defs.iter().map(|d| d.item.ability.clone()).collect(),
+        }
+    }
+
+    /// Builds the game; a refusal carries the line of the setup statement
+    /// that caused it, 0 for the header (16 "The run loop"; REVIEW-228 F5).
+    pub(super) fn setup(sc: &Scenario, mutation: Mutation) -> Result<Self, Lined<Refusal>> {
+        let defs: Vec<&dsl::Def> = sc.defs.iter().map(|d| &d.item).collect();
+        let prog = ScenarioProgram::new(&defs, mutation).map_err(|(i, e)| {
+            let line = sc.defs.get(i).map_or(0, |d| d.line);
+            at(line)(refused(e))
+        })?;
+        let mut gm = Self::new(sc, mutation, prog);
+        gm.tape.skip_shuffles = mutation == Mutation::ShuffleSkipped;
+        for st in &sc.setup {
+            if let Setup::Tape(t) = &st.item {
+                gm.tape
+                    .push(Rec::of(&gm.mutate_tape(t), sc.seats).map_err(at(st.line))?);
+            }
+        }
+        if !(1..=gm.n()).contains(&(sc.seats as usize)) {
+            let n = gm.n();
+            return Err(at(0)(refused(format!(
+                "seats {} on a {n}-seat store",
+                sc.seats
+            ))));
+        }
+        // CR 103.4, 119.1: starting life is the format row's (F23).
+        let row = format_row(&sc.format).ok_or_else(|| {
+            at(0)(refused(format!(
+                "format {:?} is not a format row",
+                sc.format
+            )))
+        })?;
+        let life = gx_prog::format::format(row).map_or(20, |f| i32::from(f.life(sc.seats)));
+        gm.decks = deck::verdicts(sc, row, mutation);
+        // A written position has no `GameSetup`: its header takes the seat
+        // count and format row directly (13-seat-header bytes 0 and 6).
+        gm.g.regions().seat_fields[0] = sc.seats;
+        if let Some(b) = gm.g.regions().seat_fields.get_mut(6) {
+            *b = row;
+        }
+        gm.touched(None, None, facet::TURN | facet::CONTROL);
+        for s in 0..sc.seats as usize {
+            gm.set_life(s, life);
+        }
+        if sc.start == dsl::Start::Game {
+            gm.dealing = true;
+            gm.start_game(sc, row)?;
+        } else {
+            gm.position(sc)?;
+        }
+        gm.log.clear(); // `events` counts from the first action (16)
+        Ok(gm)
+    }
+
+    /// The `[setup]` statements of a game set up at a position.
+    pub(super) fn position(&mut self, sc: &Scenario) -> Result<(), Lined<Refusal>> {
+        let mut priority = None;
+        let mut commanders = [0u8; 8];
+        for st in &sc.setup {
+            let r = match &st.item {
+                Setup::Life(s, n) => int32(*n, "life").map(|v| self.set_life(s.0 as usize, v)),
+                Setup::Card {
+                    owner,
+                    zone: z,
+                    name,
+                    copies,
+                    handle,
+                    flags,
+                } => self.cards(owner.0, *z, name, *copies, handle.as_deref(), flags),
+                Setup::Commander {
+                    owner,
+                    name,
+                    handle,
+                    zone: z,
+                } => {
+                    let k = commanders.get_mut(owner.0 as usize).map_or(3, |k| {
+                        *k += 1;
+                        *k
+                    });
+                    self.commander(owner.0, name, handle.as_deref(), k, *z)
+                }
+                Setup::Turn { seat, step, number } => {
+                    self.turn(seat.0, step, *number);
+                    Ok(())
+                }
+                Setup::Priority(s) => {
+                    priority = Some(s.0);
+                    Ok(())
+                }
+                Setup::Tape(_) => Ok(()),
+                Setup::Mana(s, m) => self.add_mana(s.0, m),
+            };
+            r.map_err(at(st.line))?;
+        }
+        // `priority` holds whichever order the lines came in (16 imposes none).
+        if let Some(p) = priority {
+            self.g.regions().seat_fields[3] = p;
+            self.touched(None, None, facet::TURN | facet::CONTROL);
+        }
+        Ok(())
+    }
+
+    /// A starting life total: a write, not a gain or loss (CR 103.4, 119.1),
+    /// so it moves no this-turn tally.
+    pub(super) fn set_life(&mut self, seat: usize, life: i32) {
+        if let Some(s) = self.g.regions().seats.get_mut(seat) {
+            s.life = life;
+            self.touched(None, Some(seat), facet::LIFE);
+        }
+    }
+
+    pub(super) fn cards(
+        &mut self,
+        owner: u8,
+        z: Zone,
+        name: &str,
+        copies: u32,
+        handle: Option<&str>,
+        flags: &[Flag],
+    ) -> Result<(), Refusal> {
+        // CR 108.4a: only the battlefield and the stack have controllers.
+        if !matches!(z, Zone::Battlefield | Zone::Stack)
+            && flags.iter().any(|f| matches!(f, Flag::Controller(_)))
+        {
+            return Err(refused(format!(
+                "controller in {z:?}: only a permanent or a stack object has one"
+            )));
+        }
+        let to = self.zone_number(z, owner as usize);
+        for i in 0..copies.max(1) {
+            let b = self.create(owner, to, name)?;
+            if i == 0
+                && let Some(h) = handle
+            {
+                self.handles.insert(h.to_string(), b);
+            }
+            self.flags(b.obj, flags)?;
+            // A card set up on the stack is a spell (CR 112.1): it resolves
+            // with its def's spell routine, as `PushSpell` would name it.
+            if let (Zone::Stack, Some(row)) = (z, self.prog.def_of(name)) {
+                let routine = u16::try_from(row + 1).unwrap_or(u16::MAX);
+                self.write_slot(b.obj.slot as usize, |s| s.stack_ability = routine);
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn turn(&mut self, seat: u8, step: &str, number: u32) {
+        let cursor = dsl::STEPS.iter().position(|s| *s == step).unwrap_or(0);
+        let r = self.g.regions();
+        r.turn_plan.turn_no = number.max(1);
+        r.turn_plan.active = seat;
+        r.turn_plan.cursor = cursor as u8;
+        r.seat_fields[1] = seat;
+        r.seat_fields[2] = seat;
+        r.seat_fields[3] = seat;
+        self.touched(None, None, facet::TURN | facet::CONTROL | facet::TURN_PLAN);
+    }
+}

@@ -9,6 +9,49 @@ use gx_state::store::ObjRef;
 use gx_state::zone::{self, Pos};
 use gx_view::ce::part::{Program, attach};
 
+family! {
+    Attach;
+    /// The card table's equip ability attaches nothing (CR 701.3a).
+    AttachIgnored,
+    /// The card table's equip ability has instant timing (CR 702.6a).
+    EquipAnyTime,
+    /// The card table's Auras are no Auras: an illegal one becomes
+    /// unattached instead of going to the graveyard (CR 704.5m).
+    AuraNotAura,
+    /// The card table's Equipment are Auras: an illegal one goes to the
+    /// graveyard instead of becoming unattached (CR 704.5n).
+    EquipmentAsAura,
+    /// An unattach by any action is undone: the old link is written back (CR 704.5p).
+    UnattachUndone,
+    /// The card table's Aura spells have no target (CR 303.4a).
+    AuraUntargeted,
+    /// An Aura spell that resolves onto the battlefield is unattached (CR 608.3c).
+    AuraEntersUnattached,
+    /// An Aura spell whose target is illegal goes to the battlefield, not
+    /// its owner's graveyard (CR 608.3e).
+    IllegalAuraEnters,
+    /// A permanent spell's target is not rechecked as it resolves: an Aura
+    /// with an illegal target enters anyway (CR 608.3b).
+    AuraTargetNotRechecked,
+    /// The card table's equip ability unattaches first: attaching to the same host attaches again (CR 701.3c).
+    EquipReattaches,
+}
+
+/// This family's wrong engines, each with the CR ids whose scenarios must
+/// fail on it.
+pub const ALL: &[(M, &[&str])] = &[
+    (M::AttachIgnored, &["701.3a"]),
+    (M::EquipAnyTime, &["702.6a"]),
+    (M::AuraNotAura, &["704.5m"]),
+    (M::EquipmentAsAura, &["704.5n"]),
+    (M::UnattachUndone, &["704.5p"]),
+    (M::AuraUntargeted, &["303.4a"]),
+    (M::AuraEntersUnattached, &["608.3c"]),
+    (M::IllegalAuraEnters, &["608.3e"]),
+    (M::EquipReattaches, &["701.3c"]),
+    (M::AuraTargetNotRechecked, &["608.3b"]),
+];
+
 impl<G: Layout> Game<G> {
     /// Applies the attachment mutation after an action.
     pub(super) fn attach_after(&mut self, b: &Before) -> Result<(), Refusal> {
