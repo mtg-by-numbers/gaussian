@@ -1,0 +1,6 @@
+# Cargo, clippy, rustfmt and the generator compile test run this Rust; it is the
+# version MODULE.bazel pins for Bazel, and tools/gate.sh fails when they differ.
+[toolchain]
+channel = "1.98.0"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

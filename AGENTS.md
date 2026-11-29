@@ -3,7 +3,7 @@
 A rules-first Magic engine suite in Rust. The design docs in [`docs/`](docs/README.md)
 are the spec: [`docs/hld/00-overview.md`](docs/hld/00-overview.md) (suite, crate
 graph, module map), [`docs/hld/00-decisions.md`](docs/hld/00-decisions.md) (D1 to
-D19; a decision beats any topic doc), [`docs/glossary.md`](docs/glossary.md) (the
+D24; a decision beats any topic doc), [`docs/glossary.md`](docs/glossary.md) (the
 only words to use). Code that disagrees with the docs is wrong, or the docs change
 first.
 
@@ -29,7 +29,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 python3 tools/spike/check.py                    # every CR id has one home; diagrams; pinned links
 ```
 
-`tools/gate.sh` fetches bazelisk into `.bin/` (gitignored), pinned by version and checksum.
+`tools/gate.sh` fetches bazelisk into `.bin/` (gitignored), pinned by version and checksum,
+and installs `rust-toolchain.toml`'s Rust for the Cargo steps; it must equal MODULE.bazel's.
 Generated code is never committed: `tools/gen/` turns `docs/hld/layouts/*.toml` and
 `docs/hld/spec/*.toml` into the records and event tables of `gx-state`, `gx-prog` and
 `gx-blob`, through `gx_gen` (`tools/gen/gen.bzl`) under Bazel and each crate's `build.rs`

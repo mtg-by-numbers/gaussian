@@ -38,6 +38,20 @@ fetch_bazelisk() {
 	chmod +x .bin/bazelisk.part && mv .bin/bazelisk.part .bin/bazelisk
 }
 
+# rust-toolchain.toml's Rust (Cargo steps, generator compile test) must be MODULE.bazel's;
+# installs it on a runner that lacks it, so no step depends on a box's rustup default.
+toolchain() {
+	local want have
+	want=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+	have=$(sed -n 's/.*versions = \["\([^"]*\)"\].*/\1/p' MODULE.bazel)
+	if [ -z "$want" ] || [ "$want" != "$have" ]; then
+		echo "rust-toolchain.toml has '$want', MODULE.bazel has '$have'"
+		return 1
+	fi
+	rustup toolchain install "$want" --profile minimal --component clippy,rustfmt --no-self-update >/dev/null || return 1
+	rustc --version
+}
+
 # step NAME CMD...: runs CMD, prints its time; on failure prints the verdict and exits.
 step() {
 	local name=$1 t0 rc
@@ -52,6 +66,7 @@ step() {
 
 t_start=$SECONDS
 step bazelisk fetch_bazelisk
+step toolchain toolchain
 step spike-check python3 tools/spike/check.py
 step layout-check python3 tools/spike/layout.py --check
 step gen-tests python3 -m unittest tools/gen/test_gen.py
