@@ -1,0 +1,39 @@
+# Three seats: p2 concedes while its keep-or-mulligan decision is pending.
+# The decision is withdrawn and the next live seat decides; the game then
+# begins with p2 gone.
+scenario a-seat-concedes-while-deciding-a-mulligan
+cites 104.3a
+source cr-rule 104.3a
+seats 3
+format duel
+start game
+tag multiplayer leave mulligan
+
+[setup]
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+tape shuffle p2 1 2 3 4 5 6 7 8 9
+tape shuffle p3 1 2 3 4 5 6 7 8 9
+
+[actions]
+p1 keep
+
+[expect]
+decision p2 mulligan
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+decision p3 mulligan
+
+[actions]
+p3 keep
+
+[expect]
+count p3 hand 7
+decision p1 priority

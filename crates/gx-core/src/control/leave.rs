@@ -37,7 +37,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
-use super::{Ctx, GameStore, StepError};
+use super::{Ctx, FrameKind, GameStore, StepError};
 
 /// The rows of one departure batch, staged into a caller's buffer: the
 /// caller proposes them as one event batch through `act`, alone or after
@@ -400,6 +400,7 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if mask == 0 || header_flags(cx) & super::GAME_OVER_FLAG != 0 {
         return Ok(false);
     }
+    abandon_casts(cx, mask)?;
     let env = &mut *cx.env;
     let mut n = stage_leave(cx.g, cx.d, &mut env.derive, mask, &[], env.staged)?;
     if let Some(ev) = game_over_row(live & !mask) {
@@ -418,26 +419,95 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// `ChoiceMade`'s code for a priority decision withdrawn because its
-/// answerer left the game: no action of the legal list.
+/// `ChoiceMade`'s code for a decision withdrawn because its answerer left
+/// the game: no action of any legal list.
 pub const WITHDRAWN: u32 = u32::MAX;
 
-/// CR 104.3a, 800.4a, 117.5: a priority decision whose answerer left is
-/// withdrawn (one `ChoiceMade` with [`WITHDRAWN`], the frame unchanged), so
-/// the `Priority` frame runs again: its departure step clears the loop-done
-/// flag and gives priority to the next live seat after CR 117.5's loop. Any
-/// other pending decision, or one whose answerer is still in the game, is
-/// left as it is. One header read when no decision is pending.
+/// CR 104.3a, 800.4a, 117.5, 800.4h: a pending decision whose answerer left
+/// is withdrawn (one `ChoiceMade` with [`WITHDRAWN`], the frame unchanged),
+/// so its posing frame runs again and re-reads who is still in the game
+/// (13 "Leave", one row per decision kind): `Priority` clears its loop-done
+/// flag and gives priority on after CR 117.5's loop; `Choose` skips the
+/// left seat (its APNAP turn passes); the `Sba` pass re-finds its legend
+/// and commander choices without the left seat's objects; `Replace` poses
+/// its choice to the next live seat in turn order (800.4h);
+/// `TriggerOrder` drops the left seat's rows (800.4d) and, at a target
+/// stage, goes back to ordering, since the ability ceased with its
+/// controller; the declarations find nothing of the left seat's to declare;
+/// `Mulligan` passes to the next live seat. A decision whose answerer is
+/// still in the game is left as it is. One header read when no decision is
+/// pending. A cast's or activation's decisions never reach here: the
+/// frame was rolled back first ([`abandon_casts`]).
 fn withdraw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<(), StepError> {
     let Some(d) = cx.decision()? else {
         return Ok(());
     };
-    if d.kind != super::DecisionKind::Priority || seat_in(cx.live_mask(), d.answerer) {
+    if seat_in(cx.live_mask(), d.answerer) {
         return Ok(());
     }
-    cx.answer(d.frame, WITHDRAWN)
+    cx.answer(d.frame, WITHDRAWN)?;
+    match cx.frame(d.frame) {
+        Some(f) if f.kind == FrameKind::TriggerOrder => super::trigger::withdrawn(cx, f),
+        _ => Ok(()),
+    }
+}
+
+/// CR 800.4a, 601.2, 602.2: a cast or a stack ability's activation that a
+/// leaving seat is still making is rolled back to its mark before the
+/// departure (the card back where it was, every payment undone), so the
+/// departure is never inside a mark a later rollback would undo, and the
+/// card ceases from its zone. The outermost such frame's mark is taken.
+/// Nothing is read while no mark is open; otherwise one walk of the control
+/// stack, on a departure only.
+fn abandon_casts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mask: u8,
+) -> Result<(), StepError> {
+    use gx_state::journal::MarkOps;
+    use gx_state::store::d05_cast_resolve::CastFrame;
+    if !cx.g.regions().mb.is_open() {
+        return Ok(());
+    }
+    let (seat_at, flags_at, mark_at) = (
+        offset_of!(CastFrame, seat),
+        offset_of!(CastFrame, flags),
+        offset_of!(CastFrame, mark),
+    );
+    let mut at = cx.top();
+    let mut mark = None;
+    for _ in 0..=u8::MAX {
+        let Some(f) = at else {
+            break;
+        };
+        let base = f.at as usize;
+        let marked = match f.kind {
+            FrameKind::Cast => true,
+            FrameKind::Activate => {
+                cx.read(base + flags_at, 1) as u8 & super::activate::flag::NO_STACK == 0
+            }
+            _ => false,
+        };
+        if marked && seat_in(mask, cx.read(base + seat_at, 1) as u8) {
+            mark = Some(cx.read(base + mark_at, 4) as u32);
+        }
+        if f.below == gx_state::event::emit::frame::NONE_BELOW {
+            break;
+        }
+        at = cx.frame(f.below);
+    }
+    if let Some(h) = mark {
+        gx_state::event::rollback::<J, L, G>(
+            cx.g,
+            cx.d,
+            cx.log,
+            gx_state::journal::MarkHandle(h),
+            &mut [],
+            &[],
+        )?;
+    }
+    Ok(())
 }
 
 /// The left seats that still own a card in their own library, hand or

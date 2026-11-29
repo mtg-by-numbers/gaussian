@@ -132,6 +132,25 @@ pub fn act_error(e: crate::act::ActError, bad: StepError) -> StepError {
     }
 }
 
+/// An `exec` failure in the `Resolve` or `Activate` frame as a step error
+/// (F30): a full staging, an `emit` capacity and an `act` capacity are
+/// counted stalls, through the same mapping as [`act_error`]; any other
+/// failure stays `Exec(pc)`, the op index. Error paths only.
+pub fn exec_error(e: crate::exec::ExecError, pc: u16) -> StepError {
+    use crate::exec::ExecError;
+    let s = match e {
+        ExecError::Staging(_) => StepError::Stall(CapacityExceeded {
+            what: Capacity::Staging,
+            need: 1,
+            free: 0,
+        }),
+        ExecError::Emit { err, .. } => err.into(),
+        ExecError::Act { err, .. } => act_error(err, StepError::Exec(pc)),
+        _ => return StepError::Exec(pc),
+    };
+    if is_stall(&s) { s } else { StepError::Exec(pc) }
+}
+
 // ---------------------------------------------------------------- errors, outcomes
 
 /// Why `step`, `apply` or a frame operation stopped. After an error the

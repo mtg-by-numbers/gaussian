@@ -213,3 +213,37 @@ impl<G: Layout> Game<G> {
         }
     }
 }
+
+impl<G: Layout> Game<G> {
+    /// [`Mutation::CleanupNoRecheck`]: priority given in a cleanup step is
+    /// passed by every seat at once, as an engine that read no action
+    /// performed would give none, so the turn goes on past the cleanup.
+    pub(in crate::run::engine) fn cleanup_mutation(&mut self) -> Result<(), crate::run::Refusal> {
+        if self.mutation != Mutation::CleanupNoRecheck {
+            return Ok(());
+        }
+        for _ in 0..16 {
+            if self.g.regions().turn_plan.cursor != CLEANUP {
+                return Ok(());
+            }
+            let Some(d) = self.pending()? else {
+                return Ok(());
+            };
+            if d.kind != gx_core::control::DecisionKind::Priority {
+                return Ok(());
+            }
+            let pass = crate::dsl::Action {
+                seat: crate::dsl::Seat(d.answerer),
+                verb: crate::dsl::Verb::Pass,
+                args: Vec::new(),
+            };
+            let ans = super::super::verbs::Answer {
+                want: gx_core::legal::code(gx_core::legal::class::PASS, 0),
+                alt: None,
+                kind: super::super::verbs::Kind::Verb,
+            };
+            self.answer(&pass, ans)?;
+        }
+        Ok(())
+    }
+}

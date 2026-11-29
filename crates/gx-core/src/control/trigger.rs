@@ -24,7 +24,7 @@
 //! poses the same list.
 
 use gx_state::event::emit::trig_put;
-use gx_state::event::{Event, EventKind as K};
+use gx_state::event::{EmitError, Event, EventKind as K, commit_guard, guard, undo_guard};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -196,11 +196,31 @@ fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         need: 1,
         free: 0,
     }))?;
-    let b = cx.batch()?;
+    // REVIEW-main-c078104 F27 (c): the rows and the stage write are all or
+    // nothing (D4): a stall on the second leaves no `TriggerPut` behind.
+    // One savepoint (or mark) per trigger put, never per event.
+    let m = guard::<J, L, G>(cx.g, &*cx.log).map_err(super::stall)?;
     let obj = ObjRef {
         slot: slot as u16,
         incarnation: cx.g.regions().slots.get(slot).map_or(0, |s| s.incarnation),
     };
+    if let Err(e) = put_rows(cx, f, row, obj, &p) {
+        undo_guard::<J, L, G>(cx.g, cx.d, cx.log, m)?;
+        return Err(e);
+    }
+    commit_guard(cx.g, m).map_err(|e| StepError::from(EmitError::Mark(e)))
+}
+
+/// [`put`]'s rows, in order: `PushAbility`, `TriggerPut`, then the target
+/// stage when the ability has targets.
+fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    row: usize,
+    obj: ObjRef,
+    p: &gx_state::store::d08_triggers::Pending,
+) -> Result<(), StepError> {
+    let b = cx.batch()?;
     // A compiled trigger's object says so: its `stack_ability` is a routine
     // id, never resolved as a stub's index (REVIEW-main-c078104 F2).
     let program = p.flags & gx_state::event::emit::pflag::PROGRAM != 0;
@@ -223,6 +243,20 @@ fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.emit_with(&tp, &[])?;
     if targets::trigger_of(cx, p.ability).is_some_and(|t| !t.effect.targets.is_empty()) {
         cx.set_pc(f.at, targets::BASE)?;
+    }
+    Ok(())
+}
+
+/// A decision of this frame was withdrawn because its answerer left the
+/// game (13 "Leave"): at a target stage the ability ceased with its
+/// controller (CR 800.4a), so the frame goes back to ordering; the
+/// ordering stage itself drops the left seat's rows (800.4d) when it runs.
+pub(super) fn withdrawn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), StepError> {
+    if f.pc >= targets::BASE {
+        cx.set_pc(f.at, 0)?;
     }
     Ok(())
 }

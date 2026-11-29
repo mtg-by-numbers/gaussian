@@ -30,3 +30,36 @@ fn view_and_staging_capacity_are_stalls() {
     let trig = gx_core::trigger::TrigError::Derive(DeriveError::Capacity(ViewId::TrigIndex));
     assert!(is_stall(&gx_core::trigger::step_error(trig)));
 }
+
+/// F30 leftover: an `exec` capacity failure in the `Resolve` or `Activate`
+/// frame (a full staging, an `emit` or an `act` capacity) is a counted
+/// stall; any other `exec` failure stays `Exec(pc)`.
+#[test]
+fn exec_capacity_is_a_stall() {
+    use gx_core::control::exec_error;
+    use gx_core::exec::ExecError;
+    use gx_state::event::EmitError;
+    use gx_state::journal::{Capacity, CapacityExceeded};
+    let cap = CapacityExceeded {
+        what: Capacity::Undo,
+        need: 9,
+        free: 1,
+    };
+    assert!(is_stall(&exec_error(ExecError::Staging(3), 3)));
+    let emit = ExecError::Emit {
+        pc: 4,
+        row: 0,
+        err: EmitError::Capacity(cap),
+    };
+    assert_eq!(exec_error(emit, 4), StepError::Stall(cap));
+    let act = ExecError::Act {
+        pc: 5,
+        err: ActError::Replace(ReplError::Staging),
+    };
+    assert!(is_stall(&exec_error(act, 5)));
+    assert_eq!(exec_error(ExecError::Budget, 6), StepError::Exec(6));
+    assert_eq!(
+        exec_error(ExecError::DivideByZero(7), 7),
+        StepError::Exec(7)
+    );
+}
