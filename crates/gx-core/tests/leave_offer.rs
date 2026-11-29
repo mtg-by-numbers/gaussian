@@ -279,11 +279,11 @@ impl W {
     }
 }
 
-/// CR 903.8: a commander is cast from the command zone only by its owner;
-/// each cast from there costs `{2}` more than the last (601.2f), counted by
-/// `CastCommitted` with cause command zone in the owner's `cmd_casts`.
-/// `Sba` frame still holds the commander's `ObjRef`, which ceased to exist
-/// with the leaver's objects, and the withdrawn offer re-reads it. Minimal
+/// CR 903.9a, 800.4a: the owner of a commander in the graveyard concedes at
+/// its offer to return it to the command zone. The `Sba` frame still holds
+/// the commander's `ObjRef`, which ceased to exist with the leaver's
+/// objects; the withdrawn offer re-reads the store, so the commander is not
+/// moved and the departed seat is asked nothing.
 #[test]
 fn a_seat_that_concedes_at_its_commander_offer_is_asked_nothing() {
     let (mut w, _) = W::new(8);
@@ -444,8 +444,9 @@ fn a_seat_that_concedes_at_its_legend_choice_is_asked_nothing() {
     assert_eq!(next.seat, 2, "the next legend group is seat 2's");
 }
 
-/// CR 616.1, 800.4h: the seat asked which replacement applies concedes; the
-/// frame poses it to the next live seat or the batch goes on.
+/// CR 616.1, 800.4a: the seat asked which replacement applies concedes; the
+/// frame is rebuilt: the row it chose for (its own draw) and its other rows
+/// drop, and the batch goes on without it.
 #[test]
 fn a_seat_that_concedes_at_a_replacement_choice_is_asked_nothing() {
     let (mut w, _) = W::new(14);
