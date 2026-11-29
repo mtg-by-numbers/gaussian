@@ -23,11 +23,11 @@ every rule id has exactly one home. Epics come from `hld/`, stories from `rules/
 
 ## Reading order
 
-1. [glossary.md](glossary.md): the vocabulary. Every doc uses these words and no synonyms.
-2. [hld/00-overview.md](hld/00-overview.md): the suite, the module map (the only legal values for a rule's home) and the step loop.
-   [hld/00-decisions.md](hld/00-decisions.md): lead decisions; where a topic disagrees, the decision wins.
-3. `hld/` core topics: the hard mechanisms, each from HLD down to LLD.
-4. `rules/`: one doc per CR rule group, mapping every rule id to its home.
+1. [glossary.md](glossary.md): the vocabulary, facet catalogue, chars fields, frames and event kinds. Every doc uses these words and no synonyms.
+2. [hld/00-decisions.md](hld/00-decisions.md): the lead decisions D1 to D19. Where a topic disagrees, the decision wins.
+3. [hld/00-overview.md](hld/00-overview.md): the suite, the module map (the only legal values for a rule's home) and the step loop.
+4. `hld/` core topics: the hard mechanisms, each from HLD down to LLD.
+5. `rules/`: one doc per CR rule group, mapping every rule id to its home.
 
 ## Rules for every doc
 
@@ -50,6 +50,13 @@ python3 tools/spike/index.py              # build .spike/index.json from the pin
 python3 tools/spike/refs.py 613           # every rule id in group 613: CR text to read, gorge row, cited source links
 python3 tools/spike/refs.py 702.19 --brief
 python3 tools/spike/check.py              # every id has exactly one home; diagrams; pinned links
+python3 tools/spike/check.py --labels     # also list every diagram label over the word limit
+python3 tools/spike/layout.py             # render docs/hld/layouts/*.toml byte layouts to docs/hld/img/*.svg
+python3 tools/spike/layout.py --check     # fail if an SVG is missing or stale, or a record's fields miss its size
+python3 tools/spike/site.py .spike/page.html            # build the review page from every doc
+python3 tools/spike/render_check.py "$PWD/.spike/page.html"  # absolute path; render every Mermaid diagram, list failures
 ```
 
 The CR text is fetched locally (`.cr/`, gitignored) and is for reading only.
+Byte layouts are TOML specs in `hld/layouts/` (a `[record]` grid or a `[map]` of
+regions), embedded as `![<record>, <size> bytes](img/NN-<record>.svg)`.
