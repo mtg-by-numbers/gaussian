@@ -1,4 +1,5 @@
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//tools/build:tests.bzl", "gx_tests")
 
 rust_library(
     name = "gx_core",
@@ -11,12 +12,5 @@ rust_library(
     visibility = ["//visibility:public"],
 )
 
-rust_test(
-    name = "smoke",
-    srcs = ["tests/smoke.rs"],
-    compile_data = ["src/lib.rs"],
-    deps = [
-        ":gx_core",
-        "//crates/gx-alloc:gx_alloc",
-    ],
-)
+# One rust_test per tests/*.rs (tools/build/tests.bzl).
+gx_tests(lib = ":gx_core")

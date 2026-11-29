@@ -1,4 +1,5 @@
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//tools/build:tests.bzl", "gx_tests")
 load("//tools/gen:gen.bzl", "gx_gen")
 
 # Records and event kinds from the specs; never committed.
@@ -16,21 +17,5 @@ rust_library(
     visibility = ["//visibility:public"],
 )
 
-rust_test(
-    name = "smoke",
-    srcs = ["tests/smoke.rs"],
-    compile_data = ["src/lib.rs"],
-    deps = [
-        ":gx_state",
-        "//crates/gx-alloc:gx_alloc",
-    ],
-)
-
-rust_test(
-    name = "gen",
-    srcs = ["tests/gen.rs"],
-    deps = [
-        ":gx_state",
-        "//crates/gx-alloc:gx_alloc",
-    ],
-)
+# One rust_test per tests/*.rs (tools/build/tests.bzl).
+gx_tests(lib = ":gx_state")

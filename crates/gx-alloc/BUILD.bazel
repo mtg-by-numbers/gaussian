@@ -1,4 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_doc_test", "rust_library", "rust_test")
+load("//tools/build:tests.bzl", "gx_tests")
 
 rust_library(
     name = "gx_alloc",
@@ -13,13 +14,10 @@ rust_test(
     crate = ":gx_alloc",
 )
 
-rust_test(
-    name = "unscoped",
-    srcs = ["tests/unscoped.rs"],
-    deps = [":gx_alloc"],
-)
-
 rust_doc_test(
     name = "doc",
     crate = ":gx_alloc",
 )
+
+# One rust_test per tests/*.rs (tools/build/tests.bzl).
+gx_tests(lib = ":gx_alloc")

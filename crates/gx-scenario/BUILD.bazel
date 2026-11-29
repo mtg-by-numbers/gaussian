@@ -1,4 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//tools/build:tests.bzl", "gx_tests")
 
 rust_library(
     name = "gx_scenario",
@@ -9,3 +10,6 @@ rust_library(
     ],
     visibility = ["//visibility:public"],
 )
+
+# One rust_test per tests/*.rs (tools/build/tests.bzl).
+gx_tests(lib = ":gx_scenario")
