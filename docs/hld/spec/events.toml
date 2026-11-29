@@ -449,7 +449,7 @@ names = "615.7; lowers a prevention shield's remaining amount, and a used-up shi
 ordinal = 51
 name = "DelayedAdd"
 group = "effect"
-writes = ["DELAYED"]
+writes = ["DELAYED", "LKI"]
 payload = [{ operand = "c", width = 24, means = "delayed record" }]
 names = "603.7"
 

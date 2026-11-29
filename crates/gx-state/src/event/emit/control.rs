@@ -143,7 +143,8 @@ impl<B: MarkOps> Regions<'_, B> {
     fn mark_used(&self) -> usize {
         let n = self.mb.open_marks();
         if n == 0 {
-            return 0;
+            // A bare savepoint's line (zero with none open).
+            return self.mb.save_used();
         }
         let used = self.mb.mark(n - 1).map_or(0, |m| m.used as usize);
         used.max(self.mb.save_used())
@@ -158,9 +159,15 @@ impl<B: MarkOps> Regions<'_, B> {
         let mut p = at;
         while p < end {
             let q = (p + CHUNK).min(end);
-            let mut buf = [0u8; CHUNK];
-            buf[..q - p].copy_from_slice(&self.frames[p..q]);
-            self.save(region::CONTROL, target::FRAMES, p, &buf[..q - p], ev)?;
+            // Straight from the frame bytes: no staging buffer to clear.
+            let rec = UndoRec {
+                region: region::CONTROL,
+                len: 0,
+                target: target::FRAMES,
+                offset: p as u16,
+                event: ev,
+            };
+            self.mb.push(rec, self.frames.get(p..q).unwrap_or(&[]))?;
             p = q;
         }
         Ok(())

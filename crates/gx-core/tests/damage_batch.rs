@@ -27,6 +27,8 @@ type Dv = n4::Derived;
 const CREATURE: u16 = 1;
 const PLANESWALKER: u16 = 2;
 const LAND: u16 = 3;
+/// A creature with lifelink.
+const LEECH: u16 = 4;
 
 /// A program whose faces have the card type their id names; stub cards are
 /// creatures (02-signature `types`: creature 3, land 8, planeswalker 11).
@@ -39,8 +41,14 @@ impl Program for Faces {
             LAND => 1 << 8,
             _ => 1 << 3,
         };
+        let keywords = if card == LEECH {
+            gx_view::chars::kw::LIFELINK
+        } else {
+            0
+        };
         Face {
             types,
+            keywords,
             ..Default::default()
         }
     }
@@ -292,4 +300,30 @@ fn combat_damage_is_one_act_call() {
     let batch = t.log.rows[0].batch;
     assert!(t.log.rows[..6].iter().all(|e| e.batch == batch));
     assert!(t.log.of(K::DamageDealt).all(|e| e.flags() == 1));
+}
+
+/// REVIEW-main F5 (CR 120.1a, 120.8, 702.15b): a lifelink source dealing
+/// damage to a land deals none, so its controller gains nothing and no
+/// `DamageDealt` row survives. Damage to a creature still gains life. Before
+/// the fix the gain was staged with no damage result, keeping the row.
+#[test]
+fn lifelink_gains_nothing_from_damage_to_a_land() {
+    let mut t = Game::new();
+    let src = t.bf(LEECH, 0);
+    let land = t.bf(LAND, 1);
+    t.run(
+        "DEAL_DAMAGE r0, r1, #3\nRET",
+        &[src.to_u32(), land.to_u32()],
+    );
+    assert_eq!(t.damage(land), 0);
+    assert_eq!(t.g.seats[0].life, 20, "no life from undealt damage");
+    assert_eq!(t.log.of(K::DamageDealt).count(), 0);
+    assert_eq!(t.log.of(K::GainLife).count(), 0);
+    let bear = t.bf(CREATURE, 1);
+    t.run(
+        "DEAL_DAMAGE r0, r1, #3\nRET",
+        &[src.to_u32(), bear.to_u32()],
+    );
+    assert_eq!(t.damage(bear), 3);
+    assert_eq!(t.g.seats[0].life, 23);
 }

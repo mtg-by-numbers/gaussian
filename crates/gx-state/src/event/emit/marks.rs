@@ -109,6 +109,33 @@ const KEEP_DATA_WORDS: usize = 124;
 /// does not clear 44 KB of stack; more kept order words is `KeepOut`.
 const KEPT_WORDS: usize = 2 * crate::rng::MAX_SHUFFLE;
 
+/// The facets a slot restore of bytes `off..off + len` sets dirty (F32, P10):
+/// each restored byte's own facet from the slot byte table, except the
+/// status word, whose bits each own a different facet: there only the
+/// facets of the bits the restore flipped (`was` to `now`). A rolled-back
+/// tap then sets `TAPPED` dirty, not every status facet with `CHARS_BASE`,
+/// so a rollback no longer forces a full `ce` and `chars` refresh.
+fn slot_restore_facets(off: usize, len: usize, was: u16, now: u16) -> FacetSet {
+    let (st, st_end, end) = (slot_at::STATUS, slot_at::STATUS + 2, off + len);
+    let below = if off < st {
+        verify::slot_range_facets(off, end.min(st) - off)
+    } else {
+        0
+    };
+    let above = if end > st_end {
+        let from = off.max(st_end);
+        verify::slot_range_facets(from, end - from)
+    } else {
+        0
+    };
+    let status = if off < st_end && end > st {
+        verify::status_facets(was, now)
+    } else {
+        0
+    };
+    below | above | status
+}
+
 /// Writes prior bytes back into the store and sets dirty what it restored.
 struct Restore<'r, 'a, 'd, B> {
     r: &'r mut Regions<'a, B>,
@@ -206,10 +233,11 @@ impl<B: MarkOps> UndoTarget for Restore<'_, '_, '_, B> {
                 if t >= self.r.slots.len() || off + p.len() > SLOT_BYTES {
                     return false;
                 }
+                let was = self.r.slots[t].status;
                 let mut b = bytes::slot_to_bytes(&self.r.slots[t]);
                 b[off..off + p.len()].copy_from_slice(p);
                 self.r.slots[t] = bytes::slot_from_bytes(&b);
-                let f = verify::slot_range_facets(off, p.len());
+                let f = slot_restore_facets(off, p.len(), was, self.r.slots[t].status);
                 self.d.set_dirty_slot(t, f);
                 self.facets |= f;
                 true
@@ -619,15 +647,15 @@ pub fn guard<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 ) -> Result<Guard, CapacityExceeded> {
     let r = g.regions();
     let state = mark_state(r.control);
-    if let Some(sp) = r.mb.savepoint(state.used) {
-        let full = if J::RECORDS_EVENTS {
-            log.mark()
-        } else {
-            FullMark::ZERO
-        };
-        return Ok(Guard::Save { sp, state, full });
-    }
-    open_mark::<J, L, G>(g, log).map(Guard::Mark)
+    // A savepoint under the newest mark, or a bare one with none open: no
+    // mark level is taken either way (03 "Savepoints").
+    let sp = r.mb.bare(state.used);
+    let full = if J::RECORDS_EVENTS {
+        log.mark()
+    } else {
+        FullMark::ZERO
+    };
+    Ok(Guard::Save { sp, state, full })
 }
 
 /// Commits a batch guard: closes its mark, or releases its savepoint (its

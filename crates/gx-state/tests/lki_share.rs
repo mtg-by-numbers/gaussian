@@ -7,11 +7,12 @@
 gx_alloc::install!();
 
 use gx_state::event::emit::{
-    NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, pend, pending_to_bytes, trig_put,
+    NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, pend,
+    pending_to_bytes, trig_put,
 };
 use gx_state::event::{EmitError, Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
-use gx_state::store::d08_triggers::Pending;
+use gx_state::store::d08_triggers::{Delayed, Pending};
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
@@ -167,4 +168,40 @@ fn the_sizing_wipe_fits_the_lki_rows() {
         em(&mut g, &mut d, put(row), &[]).unwrap();
     }
     assert_eq!(taken(&g.lki_free), lki0);
+}
+
+/// REVIEW-main F4 (CR 603.7, D17): a delayed record naming an LKI row holds a
+/// reference to it. Putting the pending trigger that took the row keeps it
+/// for the delayed record; the record's `DelayedEnd` frees it. Before the fix
+/// `DelayedAdd` took no reference, so the put freed the row the record still
+/// named and `DelayedEnd` released a free row.
+#[test]
+fn a_delayed_record_holds_its_named_lki_row() {
+    let (mut g, mut d) = game();
+    let lki0 = taken(&g.lki_free);
+    let mut w = [0u16; 128];
+    let n = payload(5, 6, &[9], &mut w);
+    em(&mut g, &mut d, pend_ev(pend::SUBJECT_LKI), &w[..n]).unwrap();
+    let r = g.pending[0].subject_lki;
+    let rec = Delayed {
+        source: 5,
+        named_lki: r,
+        ..Delayed::ZERO
+    };
+    let mut dw = [0u16; TRIG_RECORD_WORDS];
+    assert!(bytes_to_words(&delayed_to_bytes(&rec), &mut dw));
+    let armed = gx_alloc::check::arm();
+    em(&mut g, &mut d, Event::new(K::DelayedAdd, 1), &dw).unwrap();
+    assert_eq!(g.lki[r as usize].refs, 2, "the delayed record's reference");
+    em(&mut g, &mut d, put(0), &[]).unwrap();
+    assert_eq!(taken(&g.lki_free), lki0 + 1, "the row outlives the put");
+    assert_eq!(g.lki[r as usize].refs, 1);
+    em(&mut g, &mut d, Event::new(K::DelayedEnd, 1).with_c(0), &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(taken(&g.lki_free), lki0, "DelayedEnd frees it");
+    // A record naming a free row is refused, changing nothing.
+    let before = *g;
+    let e = em(&mut g, &mut d, Event::new(K::DelayedAdd, 1), &dw);
+    assert!(e.is_err());
+    assert!(*g == before);
 }

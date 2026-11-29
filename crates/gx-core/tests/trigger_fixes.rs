@@ -310,3 +310,33 @@ fn trigger_order_frame_is_its_header() {
         FrameHeader::SIZE
     );
 }
+
+/// REVIEW-main F10 (CR 603.10a, 800.4a, D17): a look-back trigger whose
+/// source ceases to exist in the same batch keeps the source's owner in its
+/// LKI image. Phase 3 wipes a ceased slot before the image is taken, so the
+/// owner is the one phase 2 recorded; before the fix it read seat 0.
+#[test]
+fn trigger_lki_of_a_ceased_source_keeps_its_owner() {
+    let mut w = world(&PROG);
+    let watcher = w.create(2, stub::DEATH_WATCH);
+    let victim = w.create(2, 1);
+    let cease = Event::zone_move(
+        0,
+        watcher.to_u32(),
+        pack_dest(zone::NONE, Pos::Top),
+        Cause::Cease,
+    );
+    let armed = gx_alloc::check::arm();
+    w.act(&[destroy(victim, 2), cease]);
+    assert_eq!(armed.disarm(), 0);
+    let row = w.used()[0];
+    let p = w.g.pending[row];
+    assert_ne!(
+        p.source_lki,
+        gx_state::event::emit::NO_LKI,
+        "the source left: its LKI is kept"
+    );
+    let lki = w.g.lki[p.source_lki as usize];
+    assert_eq!(lki.old, watcher.to_u32());
+    assert_eq!(lki.owner(), 2, "the owner as the source last existed");
+}

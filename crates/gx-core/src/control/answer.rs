@@ -3,7 +3,7 @@
 //!
 //! Design: [04-control-stack.md](../../../../docs/hld/04-control-stack.md).
 
-use gx_state::event::{EmitError, Guard, commit_guard, guard, rollback, undo_guard};
+use gx_state::event::{EmitError, Guard, commit_guard, guard, undo_guard};
 use gx_state::journal::{FullLog, Journal, MarkOps};
 use gx_state::rng::ChanceSource;
 
@@ -66,12 +66,18 @@ fn answer_atomic<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         undo_guard::<J, L, G>(cx.g, cx.d, cx.log, m)?;
         return Err(e);
     }
-    match m {
-        Guard::Mark(h) if (h.0 & 0xff) as usize + 1 != cx.g.regions().mb.open_marks() => {
-            rollback::<J, L, G>(cx.g, cx.d, cx.log, h, &mut [], &[])?;
-            cx.answer(dec.frame, code)?;
-            resume(cx, posing, dec, code).map(|_| ())
-        }
-        m => commit_guard(cx.g, m).map_err(|e| StepError::from(EmitError::Mark(e))),
+    // A resume that opened a mark of its own (a cast or an activation
+    // begins) cannot be committed under the guard: undo the guard and run
+    // the answer again unguarded, so the mark buffer is byte-equal to an
+    // unguarded answer (03 "Bare savepoints").
+    let inner = match m {
+        Guard::Save { sp, .. } => cx.g.regions().mb.open_marks() > sp.marks as usize,
+        Guard::Mark(h) => (h.0 & 0xff) as usize + 1 != cx.g.regions().mb.open_marks(),
+    };
+    if inner {
+        undo_guard::<J, L, G>(cx.g, cx.d, cx.log, m)?;
+        cx.answer(dec.frame, code)?;
+        return resume(cx, posing, dec, code).map(|_| ());
     }
+    commit_guard(cx.g, m).map_err(|e| StepError::from(EmitError::Mark(e)))
 }
