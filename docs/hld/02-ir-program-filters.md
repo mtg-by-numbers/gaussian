@@ -1250,6 +1250,17 @@ slice). Build time: `front.parse`, `front.lower`, `compile.card` and
   canonical IR (`gx-compile` test).
 - No program offset points outside its section; checked once at load.
 
+The tests that read the pinned release (the census floors, the real-card games
+and sessions) find it through `gx_front::ogram::default_dir`: `GX_ORACLE_DIR`
+when set, else `.cards/oracle-grammar/` at the workspace root. Under Bazel only
+the variable works, since a test runs far from the source tree, so a host with
+the data passes `--test_env=GX_ORACLE_DIR=<abs path> --test_env=GX_ORACLE_REQUIRE=1`
+(in its own `~/.bazelrc` or `user.bazelrc`). With `GX_ORACLE_REQUIRE=1` a missing
+release fails the test instead of skipping it; without the data (hosted CI, a
+fresh clone) the tests still skip and print why. The lowered-faces cache in the
+release directory is read when present; a read-only directory, as in the Bazel
+sandbox, only means it is computed in memory.
+
 ### Failure modes
 
 <details>

@@ -124,8 +124,22 @@ fn hosted(limits: Limits) -> Option<(SocketAddr, Arc<Shared<gx_bench::real::Real
     Some(listen(host, limits))
 }
 
+/// Whether seat `seat` of game 0 is joined.
+fn is_joined<P: gx_view::ce::part::Program>(shared: &Shared<P>, seat: usize) -> bool {
+    shared.lock().games.get(&0).is_some_and(|g| g.joined[seat])
+}
+
+/// Resyncs a never-reading seat may send before the test calls it undropped:
+/// far past what fills a loopback socket's buffers, at which point the
+/// server's writer blocks and its waiting lines pass the limit.
+const RESYNCS: usize = 100_000;
+
 /// A seat that sends `resync` and never reads is dropped once its waiting
-/// lines pass the limit, and the lines are freed with it.
+/// lines pass the limit, and the lines are freed with it. The client sends
+/// until the server has dropped the seat (not a fixed count): how many lines
+/// the kernel's socket buffers absorb before the writer blocks depends on
+/// scheduling, so a fixed count can end with every reply buffered and the
+/// seat, correctly, still joined.
 #[test]
 fn a_seat_that_never_reads_is_dropped() {
     let mut limits = small();
@@ -136,16 +150,30 @@ fn a_seat_that_never_reads_is_dropped() {
     };
     let mut c = TcpStream::connect(addr).unwrap_or_else(|e| panic!("{e}"));
     let _ = writeln!(c, "{}", wire::hello("g1", 1, "token-1"));
+    {
+        let mut h = shared.lock();
+        while !h.games.get(&0).is_some_and(|g| g.joined[1]) {
+            h = shared.wait(h);
+        }
+    }
     let resync = format!("{}\n", wire::bare("resync"));
-    for _ in 0..200 {
+    let mut sent = 0;
+    while is_joined(&shared, 1) {
+        assert!(
+            sent < RESYNCS,
+            "the seat was never dropped after {sent} resyncs"
+        );
         if c.write_all(resync.as_bytes()).is_err() {
             break;
         }
+        sent += 1;
     }
-    let _ = closed_by_server(&mut c).unwrap_or_else(|| panic!("the seat was never dropped"));
+    println!("limits: the seat was dropped after {sent} resyncs");
     let h = left(&shared, 1);
     assert_eq!(h.waiting(0, 1), 0, "lines kept for a dropped seat");
     assert!(!h.games[&0].joined[1], "a dropped seat stays joined");
+    drop(h);
+    let _ = closed_by_server(&mut c).unwrap_or_else(|| panic!("the connection stayed open"));
 }
 
 /// A seat that leaves keeps no lines, and can join again (resynced).

@@ -7,8 +7,8 @@
 //! here only for legality and paper printing: the pool), `manifest.json`, `SHA256SUMS`, and the frozen IR schema of the release's
 //! schema version as `schema-229.json` (oracle-grammar's
 //! `crates/oracle-ir/schema/229.json`). Its files carry card text, so they
-//! live outside the repository: [`default_dir`] is the gitignored
-//! `.cards/oracle-grammar/` at the workspace root, and any directory can be
+//! live outside the repository: [`default_dir`] is `GX_ORACLE_DIR` when set,
+//! else the gitignored `.cards/oracle-grammar/` at the workspace root, and any directory can be
 //! passed to [`Release::open`]. With no release present, everything that
 //! needs one skips and says so.
 //!
@@ -57,17 +57,51 @@ pub enum Error {
     Gzip(inflate::Error),
 }
 
-/// The gitignored release directory at the workspace root, if present.
+/// The run-time variable naming the release directory (absolute; it holds
+/// `manifest.json`). Bazel tests pass it with `--test_env`, since the
+/// workspace path below is a compile-sandbox path that is gone at test time.
+pub const DIR_ENV: &str = "GX_ORACLE_DIR";
+/// Set to `1` where the release must be present: [`default_dir`] then panics
+/// with [`ABSENT`] instead of returning `None`, so a skip cannot pass.
+pub const REQUIRE_ENV: &str = "GX_ORACLE_REQUIRE";
+
+/// The release directory: `GX_ORACLE_DIR` when set (and only it), else the
+/// gitignored `.cards/oracle-grammar/` at the workspace root, if present.
+/// Panics when `GX_ORACLE_REQUIRE=1` and no release is found.
 pub fn default_dir() -> Option<PathBuf> {
-    let d = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .join(".cards/oracle-grammar");
-    d.join("manifest.json").is_file().then_some(d)
+    let env = std::env::var_os(DIR_ENV).map(PathBuf::from);
+    let require = std::env::var_os(REQUIRE_ENV).is_some_and(|v| v == "1");
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    locate(env.as_deref(), require, &workspace)
+}
+
+/// [`default_dir`] with its inputs passed in: `env_dir` is `GX_ORACLE_DIR`,
+/// `require` is `GX_ORACLE_REQUIRE=1`, `workspace` the workspace root. A set
+/// `env_dir` is the only place looked at, so a wrong one is never masked.
+///
+/// # Panics
+///
+/// When `require` holds and no release directory is found.
+pub fn locate(env_dir: Option<&Path>, require: bool, workspace: &Path) -> Option<PathBuf> {
+    let d = match env_dir {
+        Some(d) => d.to_path_buf(),
+        None => workspace.join(".cards/oracle-grammar"),
+    };
+    if d.join("manifest.json").is_file() {
+        return Some(d);
+    }
+    assert!(
+        !require,
+        "{REQUIRE_ENV}=1 and no release at {}: {ABSENT}",
+        d.display()
+    );
+    None
 }
 
 /// Why a data-backed test or bench is skipping.
 pub const ABSENT: &str = "oracle-grammar release absent: put the pinned release (faces.jsonl.gz, \
-oracle-source.jsonl.gz, manifest.json, SHA256SUMS, schema-229.json) in .cards/oracle-grammar/ at the workspace root";
+oracle-source.jsonl.gz, manifest.json, SHA256SUMS, schema-229.json) in .cards/oracle-grammar/ at the workspace root, \
+or name its directory in GX_ORACLE_DIR (Bazel: --test_env=GX_ORACLE_DIR=<abs path>)";
 
 /// A checked release.
 pub struct Release {
