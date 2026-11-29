@@ -28,7 +28,7 @@ D6, D11 and D24 of [00-decisions](00-decisions.md) set this page.
 | 704.3, 510.2, 800.4a | state-based actions, combat damage and a departure are each one event batch | [09](09-sba.md), [10](10-combat.md), [13](13-multiplayer.md) |
 | 704.5b | `Draw` from an empty library writes `SEAT_STATUS` (the drew-from-empty flag) | [09](09-sba.md) |
 | 701.24, 705, 706 | shuffles, coin flips and die rolls are `Shuffle` and `Chance` events carrying their results | 701 and 705/706 docs |
-| 733.1 | an illegal cast or activation rolls back to its undo mark | [732, 733](../rules/732-733-shortcuts-illegal-actions.md), [05](05-cast-resolve.md) |
+| 734.1 | an illegal cast or activation rolls back to its undo mark | [733, 734](../rules/733-734-shortcuts-illegal-actions.md), [05](05-cast-resolve.md) |
 
 ## HLD
 
@@ -202,11 +202,11 @@ regeneration.
 | 10 | status | `PhaseIn` | a obj | `PHASING` | phasing (702.26) |
 | 11 | status | `TurnFaceUp` | a obj | `FACE_DOWN`, `CHARS_BASE`, `KNOWN` | turn face up (701.40, 702.37) |
 | 12 | status | `TurnFaceDown` | a obj, cause manifest or cloak | `FACE_DOWN`, `CHARS_BASE`, `KNOWN` | manifest (701.40), cloak (701.58) |
-| 13 | status | `SetFace` | a obj, c face index, cause face-change code: transform, convert, flip, meld, merge, unlock, day and night | `CHARS_BASE`, `TIMESTAMP`, `PILE`, `DESIGNATION` | transform (701.27), convert (701.28), flip (709), meld (701.42), merge (730), unlock (709.5); `Transform`, `Convert`, `Flip`, `Merge`, `DayNight` |
+| 13 | status | `SetFace` | a obj, c face index, cause face-change code: transform, convert, flip, meld, merge, unlock, day and night | `CHARS_BASE`, `TIMESTAMP`, `PILE`, `DESIGNATION` | transform (701.27), convert (701.28), flip (709), meld (701.42), merge (731), unlock (709.5); `Transform`, `Convert`, `Flip`, `Merge`, `DayNight` |
 | 14 | status | `Attach` | a obj, b host | `ATTACH`, `TIMESTAMP` | attach (701.3) |
 | 15 | status | `Unattach` | a obj | `ATTACH` | unattach (701.3) |
 | 16 | status | `ControlChange` | a obj, seat, b ce record | `CONTROLLER`, `CONTROL_SINCE`, `TIMESTAMP`, `COMBAT` | exchange control (701.12); `ChangeControl` |
-| 17 | status | `Designate` | a obj or seat, c designation id and value | `DESIGNATION` | goad (701.15), suspect, monarch (725), initiative (726), speed, commander (903.3), the venture marker's room (309.4, 309.4c triggers on it) |
+| 17 | status | `Designate` | a obj or seat, c designation id and value | `DESIGNATION` | goad (701.15), suspect, monarch (726), initiative (727), speed, commander (903.3), the venture marker's room (309.4, 309.4c triggers on it) |
 | 18 | status | `Undesignate` | a obj or seat, c designation id | `DESIGNATION` | the same designations ending |
 | 19 | counter | `AddCounters` | a obj or seat, c counter id and n | `COUNTERS` or `SEAT_COUNTERS`, `TIMESTAMP` | proliferate (701.34), the counter part of many |
 | 20 | counter | `RemoveCounters` | a obj or seat, c counter id and n | `COUNTERS` or `SEAT_COUNTERS` | remove counters |
@@ -243,13 +243,13 @@ regeneration.
 | 51 | effect | `DelayedAdd` | c delayed record | `DELAYED` | 603.7 |
 | 52 | effect | `DelayedEnd` | c delayed record | `DELAYED` | 603.7c |
 | 53 | effect | `TriggerPend` | c pending record | `PENDING` | 603.2 |
-| 54 | effect | `TriggerPut` | c pending record, cause put or drop | `PENDING` | 603.3; drop is 800.4d and 724.1a (ending the turn removes pending triggers) |
+| 54 | effect | `TriggerPut` | c pending record, cause put or drop | `PENDING` | 603.3; drop is 800.4d and 725.1a (ending the turn removes pending triggers) |
 | 55 | effect | `LinkSet` | a source, c linked-ability record | `LINK` | 607 |
 | 56 | effect | `LinkClear` | c linked-ability record | `LINK` | 607 |
 | 57 | random | `Chance` | a bound, b value (0 to bound - 1; die natural result = value + 1), cause purpose: coin, die, pick, planar, seating, reroll; flags source | `RNG` | flip a coin (705), roll a die (706), random choice; `CoinFlipped`, `DieRolled`, `DieRerolled`, `RandomChosen` |
 | 58 | game | `SeatLeaves` | b seat mask, cause reason | `SEAT_STATUS` | concede (104.3a), 800.4a; `PlayerLeft` |
 | 59 | game | `GameOver` | b seat mask of winners | `SEAT_STATUS`, `GAME` | 104.2 |
-| 60 | game | `Restart` | none | `GAME` | restart (727) |
+| 60 | game | `Restart` | none | `GAME` | restart (728) |
 | 61 | history | `Tally` | seat, c counter id and n | `TALLY` | "this turn" counts |
 | 62 | history | `Act` | cause action id, a obj, b second obj | `HISTORY` | notifications with no state of their own: `Cycled`, `Crewed`, `Saddled`, `Exploited`, `Evolved`, `Mentored`, `Trained`, `Firebent`, `Plotted`, `PhenomenonEncountered` (312.5), `Planeswalk`, `RollToVisit`, `DieStored`, `BlockersDeclared` (509.1h: closes a `DeclareBlockers` batch, frenzy listens) |
 | 63 | game | `GameSetup` | seat starting seat, c seat count and format row | `TURN`, `CONTROL`, `GAME` | start of game (103.1, 103.2): the header's seat count, starting seat and format |
@@ -258,15 +258,15 @@ regeneration.
 | 97 | deferred | `StickerRemove` | c sticker record | `STICKERS` | reserved for Stickers (123.5) |
 | 98 | deferred | `OwnerChange` | a obj, seat | `OWNER`, `CHARS_BASE` | reserved for Ante (407.4, 800.4n) |
 | 99 | deferred | `SeatSetup` | seat, c team, range, hand and life modifiers | `TEAM` | reserved for Teams, Vanguard, Range (805.2, 809.3a, 902.4, 902.5) |
-| 100 | deferred | `SubgameBegin` | c Subgame frame offset, b seat mask | `NEST`, `CONTROL` | reserved for Subgames (729.2) |
-| 101 | deferred | `SubgameEnd` | b winner mask | `NEST`, `CONTROL` | reserved for Subgames (729.1a, 729.5) |
+| 100 | deferred | `SubgameBegin` | c Subgame frame offset, b seat mask | `NEST`, `CONTROL` | reserved for Subgames (730.2) |
+| 101 | deferred | `SubgameEnd` | b winner mask | `NEST`, `CONTROL` | reserved for Subgames (730.1a, 730.5) |
 | 102 | deferred | `MarkerPass` | seat from, b seat to | `MARKERS` | reserved for Grand Melee (807.4c, 807.4d) |
 | 103 | deferred | `MarkerDrop` | b seat | `MARKERS` | reserved for Grand Melee (807.4e, 807.4g) |
 | 104 to 127 | none | reserved, free | | | slack for a deferred group; claimed only by amending [15](15-everything-in.md) (D23, D24) |
 
 `fight`, `investigate`, `amass`, regeneration and other composite actions are
 routines of several events, never one kind; regeneration is `Tap`,
-`ClearDamage` and `RemoveFromCombat` in one batch. Ending the turn (CR 724.1a)
+`ClearDamage` and `RemoveFromCombat` in one batch. Ending the turn (CR 725.1a)
 is one batch of `ZoneMove{cause Exile}` for spells, `PopStack` for abilities
 and `TriggerPut{cause drop}` for pending triggers. `WouldDraw` is a
 `repl_index` probe on `Draw`, not an event. A new notification takes an `Act`
@@ -280,7 +280,7 @@ them until the group's landing in [15](15-everything-in.md).
 ([D20](00-decisions.md)) between the library's slots as well as their order, so a slot number reveals nothing ([01](01-store-identity-zones.md)); it
 therefore writes `CHARS_BASE` and bumps each library slot's incarnation.
 `SetFace` with code day and night and no object sets the game's day or night
-designation (CR 731); with an object it turns a daybound or nightbound
+designation (CR 732); with an object it turns a daybound or nightbound
 permanent. Every name in a write-set is a store facet (D12): the `CHARS_*`
 fields of the `chars` view are never written by an event.
 
@@ -297,7 +297,7 @@ fields of the `chars` view are never written by an event.
 | `Leave` | exiled because its controller left the game | 800.4a |
 | `Create` | a token, emblem or card brought into the game, from zone `NONE` | 111.1, 114.1 |
 | `Cease` | ceases to exist, to zone `NONE`; `trig_index` masks it out of "leaves" | 111.7, 800.4a |
-| `Meld` | two cards become one melded permanent | 701.42, 712.4 |
+| `Meld` | two cards become one melded permanent | 701.42, 713.1 |
 
 **Bucket keys** (D5). `trig_index` and `repl_index` bucket entries by a
 **bucket key** of (kind, qualifier). For every kind but `ZoneMove` the
@@ -475,7 +475,7 @@ flowchart LR
 ```
 
 The `Cast` and `Activate` frames open a mark at 601.2a (602.2a) and close it
-at `CastCommitted`; CR 733.1 rolls back to it. The mark records the
+at `CastCommitted`; CR 734.1 rolls back to it. The mark records the
 control header below the marking frame (`top`, `used`, `depth`, flags) and the
 decision record. Rollback walks the records backwards, restores each prior
 byte range, then restores the whole control header and decision record from
@@ -490,7 +490,7 @@ mark pops both. An overflow stops the transition
 with `CapacityExceeded{undo}`, counted and shown to the gate; there is no
 fork fallback and no compensating event.
 
-**Keep records** (CR 733.1). An `UndoRec` with region `keep` holds, in place
+**Keep records** (CR 734.1). An `UndoRec` with region `keep` holds, in place
 of prior bytes, the final 16-byte events of a mana ability that rollback may
 not reverse: one that moved a card to or out of a library (not to the stack),
 shuffled a library or revealed library cards, plus the earlier mana abilities
@@ -603,11 +603,11 @@ such a change is detected with high probability, not with certainty.
 |---|---|---|
 | Replacement turns one event into several | 614.1 | `act` emits each in one batch; the journal sees them in order |
 | An event targets a stale ObjRef | 400.7 | `act` drops it before `emit`; the op reports "did nothing" for 609.3 |
-| Mark buffer full in a long cast | 733.1 | capacity stall `CapacityExceeded{undo}`, counted; the size is measured at G0 |
+| Mark buffer full in a long cast | 734.1 | capacity stall `CapacityExceeded{undo}`, counted; the size is measured at G0 |
 | Tape runs out, or kind, bound or purpose differs on replay | none | replay stops with `Divergence{event index, expected, got}` |
 | New kind inserted mid-enum, a 97th kind, or an unplanned reserved ordinal | none | ordinal test fails the build |
 | A staged batch too large for the control stack at a replacement choice | 616.1 | capacity stall, counted; [04](04-control-stack.md) sizes the stack |
-| Mandatory loop | 104.4b, 732.4 | detected by `control::game`; see [04](04-control-stack.md) |
+| Mandatory loop | 104.4b, 733.4 | detected by `control::game`; see [04](04-control-stack.md) |
 
 ## How the reference engines do it
 
@@ -627,9 +627,9 @@ itself; the other three describe mutations already made.
 
 | Engine | Where | Approach | Verdict | Evidence |
 |---|---|---|---|---|
-| gorge | [`events.Apply`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/apply.go#L155), [`Engine.emit`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/emit.go#L44), [`Log`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/log.go#L16), [`replay.Replay`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/replay/replay.go#L62) | one fold function per kind; append-only `Kind`; SHA-256 chain over events; replay re-runs the intents from the logged seed and compares event by event | one door: correct; exact replay: correct but seed-bound; undo: partial | `Apply` is the only writer of `state.Game`, and `TestHeads` ([heads_test.go](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/heads_test.go#L44)) pins golden chain heads. Replay sets `cfg.Seed = l.Seed` and re-executes, so it depends on the generator and on every draw site staying put. CR 733.1 is a compensating `SpellCastReversed` event ([cast_reversal.go](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/cast_reversal.go)) that readers must skip, not a rollback; search clones the whole `state.Game` ([`CloneIntoDirty`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/state/game.go#L1239)). |
+| gorge | [`events.Apply`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/apply.go#L155), [`Engine.emit`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/emit.go#L44), [`Log`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/log.go#L16), [`replay.Replay`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/replay/replay.go#L62) | one fold function per kind; append-only `Kind`; SHA-256 chain over events; replay re-runs the intents from the logged seed and compares event by event | one door: correct; exact replay: correct but seed-bound; undo: partial | `Apply` is the only writer of `state.Game`, and `TestHeads` ([heads_test.go](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/heads_test.go#L44)) pins golden chain heads. Replay sets `cfg.Seed = l.Seed` and re-executes, so it depends on the generator and on every draw site staying put. CR 734.1 is a compensating `SpellCastReversed` event ([cast_reversal.go](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/cast_reversal.go)) that readers must skip, not a rollback; search clones the whole `state.Game` ([`CloneIntoDirty`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/state/game.go#L1239)). |
 | Forge | [`GameSnapshot`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameSnapshot.java#L27), [`GameActionUtil.rollbackAbility`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameActionUtil.java#L949), [`PlanarDice`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/PlanarDice.java#L45) | objects mutate themselves; `GameEvent*` classes notify the UI and log; randomness comes from the process-wide `MyRandom` | one door: absent; exact replay: absent; undo: partial | A cancelled cast first tries `restoreGameState`, which only works with the off-by-default flag at [Game.java:104](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/Game.java#L104); otherwise it moves the card back by hand. Die rolls and ante picks call `MyRandom.getRandom()` directly ([Game.java:1121](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/Game.java#L1121)), so no per-game seed or record exists. |
-| XMage | [`GameImpl.bookmarkState`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L978), [`restoreState`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L998), [`GameState.copy`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameState.java#L294), [`RandomUtil`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/util/RandomUtil.java#L14) | direct mutation; a `GameEvent` goes through `replaceEvent` before and `fireEvent` after ([3537](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L3537)); undo restores a deep copy of `GameState` | one door: absent; exact replay: wrong; undo: correct, costly | Every bookmark calls `saveState`, which deep-copies the whole `GameState`, and rollback swaps it back: correct for CR 733 at the price of a full copy per priority. `RandomUtil` holds one static `Random` for the process, so two games on one server share a stream and no game can replay its own draws. |
+| XMage | [`GameImpl.bookmarkState`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L978), [`restoreState`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L998), [`GameState.copy`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameState.java#L294), [`RandomUtil`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/util/RandomUtil.java#L14) | direct mutation; a `GameEvent` goes through `replaceEvent` before and `fireEvent` after ([3537](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L3537)); undo restores a deep copy of `GameState` | one door: absent; exact replay: wrong; undo: correct, costly | Every bookmark calls `saveState`, which deep-copies the whole `GameState`, and rollback swaps it back: correct for CR 734 at the price of a full copy per priority. `RandomUtil` holds one static `Random` for the process, so two games on one server share a stream and no game can replay its own draws. |
 | phase.rs | [`GameRng`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/game_state.rs#L127), [`apply`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/engine.rs#L862), [`CastUndoForm`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/engine_casting.rs#L199), [`reconstruct_initial_state`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/replay.rs#L73) | `apply(&mut GameState, actor, action)` mutates directly and returns `GameEvent`s; a per-game ChaCha20 split into placement and outcome draws; cast undo serialises the state to JSON | one door: absent; exact replay: partial; undo: correct, costly | Replay rebuilds from a header seed and re-applies actions. The generator is skipped by serde and rehydrated from a saved word position, and the code's own note at [game_state.rs:16822](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/game_state.rs#L16822) records a bug where a decoded state replayed used entropy. Cast undo captures the whole state as a `serde_json::Value`, which is exact but allocates the game's full size per cast. |
 
 ```mermaid
@@ -661,7 +661,7 @@ flowchart LR
 | Cast a spell from hand: `PushSpell` bumps the incarnation; an ObjRef to the card in hand no longer resolves | 400.7, 601.2a |
 | "Put the top card into your hand" emits `ZoneMove`, not `Draw`; a "whenever you draw" trigger does not fire | 121.5 |
 | Set life to 10 from 14: one `LoseLife 4`; a "whenever you lose life" trigger fires once | 119.5 |
-| Cast, pay half the cost, find the target illegal: rollback to the mark gives a byte-equal store under `NoJournal` | 733.1 |
+| Cast, pay half the cost, find the target illegal: rollback to the mark gives a byte-equal store under `NoJournal` | 734.1 |
 | A cast whose records pass the mark buffer: `CapacityExceeded{undo}`, counted, no fork | D6 |
 | Wrath destroys five creatures: one batch; "whenever one or more creatures die" fires once, "whenever a creature dies" five times | 603.2c, 603.10a |
 | A replacement choice inside a ten-event batch: the batch is in the `Replace` frame; fork at the decision, answer differently on each branch: both finish the same batch id | D2, D4, D7 |
@@ -711,7 +711,7 @@ journal (D17); an open mark saves prior bytes for them only below its `used` ("U
 - **MOVE**: the write-set of `ZoneMove`, shared by `Draw` and `PushSpell`.
 - **game epoch**: the span from game start or a blob import; generations start at zero in each.
 - **payload staging**: the `Scratch` region that holds an event's variable-length data (a shuffle's order) within one transition step, never across a decision.
-- **keep record**: a 16-byte final event of an irreversible mana ability, held in the mark buffer after an `UndoRec` of region `keep`; rollback re-emits it (CR 733.1).
+- **keep record**: a 16-byte final event of an irreversible mana ability, held in the mark buffer after an `UndoRec` of region `keep`; rollback re-emits it (CR 734.1).
 - **reserved-for-deferred kind**: an event kind (ordinals 96 to 103) whose name, payload and write-set are fixed now and emitted only once its group lands ([15](15-everything-in.md)); 104 to 127 stay free.
 
 ## Module map additions

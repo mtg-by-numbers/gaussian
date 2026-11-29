@@ -65,7 +65,7 @@ value is computed by `chars` when the object's face, zone or X changes.
 | 201.4c | Flip cards: the alternative name may be chosen | `gx-prog::table` name entry per face | `table` | follows |
 | 201.4d | Back faces of double-faced cards may be named | `gx-prog::table` name entry per face | `table` | follows |
 | 201.4e | The melded back face may be named | `gx-prog::table` name entry for the melded card | `table` | follows |
-| 201.4f | Adventurer alternative names may be named | `gx-prog::table` name entry per face | `table` | follows |
+| 201.4f | Alternative names of adventurer, omen and preparation cards may be named (omen and preparation added at the 2026-11-06 pin) | `gx-prog::table` name entry per face | `table` | follows |
 | 201.4g | Choosing an interchangeable name names its whole class | `gx-core::control::choose` returns the alias class id | `decision` | not-impl |
 | 201.5 | Self-reference by name means this object | `gx-front::ogram` binds the name to the IR self reference | `front` | follows: self-reference by name = this object |
 | 201.5a | A granted ability naming its granter's source names that source | `gx-front::ogram` binds to the granting source; `gx-compile::keyword` template parameter | `front` | unknown: not settled |
@@ -143,7 +143,7 @@ value is computed by `chars` when the object's face, zone or X changes.
 | 208.2 | A star in P/T | `gx-prog::card` star flags | `table` | follows: star P/T via CDA |
 | 208.2a | A CDA sets the star | `gx-view::chars` layer 7a | `view` | follows |
 | 208.2b | A replacement sets P/T as it enters | `gx-core::replace` entering replacement | `index` | follows |
-| 208.3 | Noncreatures have no P/T | `gx-view::chars` P/T only when creature | `view` | partial: printed-P/T noncreatures (Vehicles) |
+| 208.3 | Noncreature permanents have no P/T; off the battlefield a noncreature has P/T only if printed outside its abilities (the abilities clause added at the 2026-11-06 pin) | `gx-view::chars` P/T only when creature | `view` | partial: printed-P/T noncreatures (Vehicles) |
 | 208.3a | P/T effects on a noncreature apply once it becomes a creature | `gx-view::ce` record kept; `chars` applies it when the creature bit is set | `view` | unknown |
 | 208.4 | Base power and toughness | `gx-view::chars` base P/T after layer 7b | `view` | follows |
 | 208.4a | Setting base P/T | `gx-view::ce` layer 7b | `view` | follows |

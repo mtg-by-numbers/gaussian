@@ -93,8 +93,8 @@ abilities cost what any ability costs. No allocation.
 | 303.4j | Attaching an Aura illegally: it does not move | `gx-core::exec` attach op legality check first | `check` | partial: the Aura moves, then the SBA bins it |
 | 303.4k | An Aura turned face up and attaching | `gx-core::exec` face-up op with attach check | `op` | n/a |
 | 303.4m | "Enchanted" means whatever it is attached to | `gx-compile::filter` atom attached-to | `filter` | follows |
-| 303.5 | Saga subtype | `gx-compile::layout` Saga chapters (CR 714) | `compile` | definition |
-| 303.6 | Class subtype | `gx-compile::layout` Class levels (CR 716) | `compile` | definition |
+| 303.5 | Saga subtype | `gx-compile::layout` Saga chapters (CR 715) | `compile` | definition |
+| 303.6 | Class subtype | `gx-compile::layout` Class levels (CR 717) | `compile` | definition |
 | 303.7 | Role subtype | `gx-prog::table` | `table` | definition |
 | 303.7a | Several Roles from one controller: only the newest stays | `gx-core::control::sba` (704.5z) | `check` | follows |
 | 304 | Group title | none | `definition` | none |

@@ -227,7 +227,7 @@ def main():
             t = html.escape(title_of(text, rel))
             nav.append(f'<a href="#{doc_id(rel)}">{t}</a>')
             arts.append(f'<article>{render(rel, known)}<p style="color:var(--muted);font-size:12px">docs/{html.escape(rel)}</p></article>')
-    nav.append(f'<div class="stat">{len(homed)} / {total} CR ids homed<br/>{len(hld)} core topics, {len(rules)} rule docs<br/>CR 2026-09-25</div>')
+    nav.append(f'<div class="stat">{len(homed)} / {total} CR ids homed<br/>{len(hld)} core topics, {len(rules)} rule docs<br/>CR 2026-11-06</div>')
     page = (
         '<title>gaussian design docs</title>\n'
         '<meta name="claude:viewport-fit-sides" content="cover">\n'

@@ -46,7 +46,7 @@ conditioned on level counters. Mechanism:
 | 711.4 | Other abilities work normally; level up is activated | `gx-compile::keyword` level up as an activated ability | `compile` | follows |
 | 711.5 | Below the first band: uppermost P/T | `gx-compile::layout` printed P/T row | `compile` | follows |
 | 711.6 | Off the battlefield: uppermost P/T | `gx-compile::layout` printed P/T row | `compile` | follows |
-| 711.7 | Class levels are not level up | `gx-compile::keyword` class bars are separate (716) | `compile` | follows |
+| 711.7 | Class levels are not level up | `gx-compile::keyword` class bars are separate (717) | `compile` | follows |
 
 ## How the reference engines do it
 

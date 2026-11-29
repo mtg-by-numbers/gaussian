@@ -256,24 +256,24 @@ const RULE_DOCS: &[(&str, &str)] = &[
         include_str!("../../../docs/rules/709-711-split-flip-leveler.md"),
     ),
     (
-        "712-713-double-faced.md",
-        include_str!("../../../docs/rules/712-713-double-faced.md"),
+        "712-714-double-faced.md",
+        include_str!("../../../docs/rules/712-714-double-faced.md"),
     ),
     (
-        "714-722-card-frames.md",
-        include_str!("../../../docs/rules/714-722-card-frames.md"),
+        "715-723-card-frames.md",
+        include_str!("../../../docs/rules/715-723-card-frames.md"),
     ),
     (
-        "723-729-control-designations-subgames.md",
-        include_str!("../../../docs/rules/723-729-control-designations-subgames.md"),
+        "724-730-control-designations-subgames.md",
+        include_str!("../../../docs/rules/724-730-control-designations-subgames.md"),
     ),
     (
-        "730-731-merge-day-night.md",
-        include_str!("../../../docs/rules/730-731-merge-day-night.md"),
+        "731-732-merge-day-night.md",
+        include_str!("../../../docs/rules/731-732-merge-day-night.md"),
     ),
     (
-        "732-733-shortcuts-illegal-actions.md",
-        include_str!("../../../docs/rules/732-733-shortcuts-illegal-actions.md"),
+        "733-734-shortcuts-illegal-actions.md",
+        include_str!("../../../docs/rules/733-734-shortcuts-illegal-actions.md"),
     ),
     (
         "800-multiplayer.md",

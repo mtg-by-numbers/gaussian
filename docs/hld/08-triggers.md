@@ -233,7 +233,7 @@ changes zones (CR 603.7c by incarnation, CR 400.7).
 | Record | Freed when | Freed by |
 |---|---|---|
 | pending row | put on the stack or dropped (CR 603.3) | `control::trigger` (`TriggerPut`) |
-| pending row | the turn ends with it unplaced (CR 724.1a) | `control::turn` |
+| pending row | the turn ends with it unplaced (CR 725.1a) | `control::turn` |
 | delayed record | a once-only trigger fires (CR 603.7b) | `gx-core::trigger`, in the observe step (`DelayedEnd`) |
 | delayed record | its `expires` turn has passed | `control::turn` at cleanup (`DelayedEnd`) |
 | delayed record | its controller leaves the game (CR 800.4a) | `control::game` (`DelayedEnd`) |

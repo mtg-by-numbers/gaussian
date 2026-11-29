@@ -1,5 +1,5 @@
 //! Deck checks over an invented pool (no card data): Commander (CR 903.3 to
-//! 903.5e, 702.124), Brawl (903.12c to 903.12e) and constructed (100.2a,
+//! 903.5f, 702.124), Brawl (903.12c to 903.12e) and constructed (100.2a,
 //! 100.4a) decks built by hand pass and fail, and checking allocates nothing.
 
 gx_alloc::install!();

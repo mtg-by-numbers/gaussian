@@ -134,12 +134,12 @@ the mana part (601.2h).
 | Cast procedure | One frame, stages 0 to 8 in the frame header's pc; each stage that needs a seat pushes `Choose` or returns a decision | Recursive calls with callbacks (Forge, XMage); a pending-cast record plus a waiting-for enum (phase.rs) | Resumable stages fit `step()`/`apply()` and fork; phase.rs's `PendingCast` shows the record works at scale, ours lives in the store as a 64-byte frame ([04](04-control-stack.md)). CR 601.2 |
 | Affordability | Hall's condition over unit histograms in `mana_potential`, then an exact bounded search only for coupled sources | Simulate payment on a clone (phase.rs, gorge for side-cost witnesses); greedy test payment (Forge AI); enumerate every mana combination (XMage) | No fork, no emit, no allocation; exact for independent units. CR 118.3, 601.2g |
 | Dead ends | An option is offered only if a completion stays feasible | Let the seat walk into an illegal proposal and roll back | CR 601.3a allows look-ahead; rollback becomes the rare path (601.6). gorge's partial rows on 601.2g and 601.5 come from offer and pay reading different code |
-| Rollback | The journal's undo mark, opened at 601.2a and closed at `CastCommitted` ([D6](00-decisions.md)); no compensating events | A second undo log in the store; snapshot the whole state (XMage `bookmarkState`); hand-written per-cost refunds (Forge `refundPayment`) | One mechanism in every journal mode, `NoJournal` included; the events are already the only mutations. CR 733, 601.2e |
+| Rollback | The journal's undo mark, opened at 601.2a and closed at `CastCommitted` ([D6](00-decisions.md)); no compensating events | A second undo log in the store; snapshot the whole state (XMage `bookmarkState`); hand-written per-cost refunds (Forge `refundPayment`) | One mechanism in every journal mode, `NoJournal` included; the events are already the only mutations. CR 734, 601.2e |
 | Restricted mana | A mana unit is (type, attributes, restriction class) in the pool, in `mana_potential` and in payment; up to 255 restriction classes per program and 12 distinct unit keys per seat at once, a capacity stall beyond | Price ignoring restrictions, check at spend (gorge's LOUD 106.6 gap); 4 classes per program | One unit type for all three makes the gap impossible; a Commander board holds a handful of restricted sources at once, the program holds many. CR 106.6 |
 | Snow and per-pip restrictions | Two unit attributes: snow (pays `{S}`) and pays-generic (clear for mana that can't be spent on generic costs); Hall runs over four attribute bins, about 3,000 operations, and over one bin, 900, when the seat has no attributed units | A seventh and eighth mana type (4,096-cell zeta); check at spend | Snow is not a type (107.4h) and the restriction is per pip, not per spell, so both are attributes of the unit; six reserved attribute bits leave room (D23). CR 107.4h, 106.6 |
 | Coupled non-mana costs | Life-costed mana abilities, convoke and improvise candidates that are also mana sources or leg candidates join the bounded exact search with a life budget | Price convoke as extra mana; ignore the life total until payment | One object pays one tap, and life paid by every leg together is bounded by the life total (119.4). CR 119.4, 702.51a, 702.126a |
 | Target-dependent costs | `cast_cand` prices the cheapest outcome over the target-condition counts reachable from legal candidates; each 601.2c target option is offered only if that outcome stays payable after it | Lock the cost before targets; reject the cast when the full cost is unaffordable | 601.2f follows 601.2c, so the reduction is real at lock time; pricing reachable outcomes gives no false "no" and no dead end. CR 601.2c, 601.2f |
-| Irreversible mana abilities | Rollback undoes to the mark, then re-emits the kept span: mana abilities that moved a card to or out of a library (not to the stack), shuffled or revealed a library, and every earlier mana ability of the cast when a kept one paid a mana cost | Undo everything; forbid such abilities mid-cast | CR 733.1 forbids reversing exactly those; keeping a reversible mana ability is always allowed, which makes the earlier-ability closure legal without tracking which unit paid what |
+| Irreversible mana abilities | Rollback undoes to the mark, then re-emits the kept span: mana abilities that moved a card to or out of a library (not to the stack; since the 2026-11-06 pin only through another object's replacement effect, because 605.1a makes an ability whose own cost or effect does so a stack ability), shuffled or revealed a library, and every earlier mana ability of the cast when a kept one paid a mana cost | Undo everything; forbid such abilities mid-cast | CR 734.1 forbids reversing exactly those; keeping a reversible mana ability is always allowed, which makes the earlier-ability closure legal without tracking which unit paid what |
 | Cost total | One `cost` routine computes base, additional, increases, reductions (118.7), locked at 601.2f into the cost plan | Recompute during payment | CR 601.2f locks it; CR 601.8 and 602.4 then hold for free |
 | Mana abilities | `Activate` frame with the `no_stack` flag; resolves inside the frame; resets the pass counter when activated with priority ([D17](00-decisions.md)) | Put on the stack and resolve at once | CR 605.3b, 117.4; no priority, no `Resolve` frame |
 | Linked abilities | Linked-ability records keyed by (ObjRef, link instance id), written by `LinkSet` and `LinkClear` | One chosen value per object (gorge) | gorge's 607 partial and deviates rows all come from per-object storage. CR 607.1, 607.5 |
@@ -163,7 +163,12 @@ The store holds one mana pool per seat and the linked-ability records.
 
 ![Linked-ability record, 8 bytes](img/05-linked-ability-record.svg)
 
-`derived` holds the two views. `mana_potential` keeps a 32-byte header and
+`derived` holds the two views. Only abilities with the compile-time
+mana-ability bit (605.1a) are sources in `mana_potential` and are offered in
+the `Cast` stage 6 mana window and by `PAY_COST`. An ability that adds mana but
+whose own cost or effect moves a library card has no bit: it is an ordinary
+activated ability, listed by `legal` only with priority, and it uses the stack.
+`mana_potential` keeps a 32-byte header and
 12 planes of 64 `u16` cells per seat (1,568 bytes), each indexed by the
 six-bit producible-type mask. A plane holds the units of one key, a
 restriction class and an attribute set: plane 0 is plain unrestricted mana,
@@ -243,7 +248,7 @@ binary search over 0 to `total`: at most 7 calls for 127 units.
 one chosen colour, converters with mana costs, sources with side costs such as
 sacrifice, conditional output) are enumerated by a bounded depth-first search
 over those sources only, with the independent units still tested by Hall at
-each leaf. The bound is 6 coupled sources per seat (729 leaves at most); above
+each leaf. The bound is 6 coupled sources per seat (730 leaves at most); above
 it the verdict is `maybe` and the exact search runs when the seat chooses that
 cast. Object cost legs (sacrifice, discard, exile, tap untapped creatures)
 use Hall over leg subsets: for every subset of the at most 4 legs, total
@@ -306,7 +311,7 @@ an op that needs a value reads `chars`, or LKI when its ObjRef is stale
 (608.2h). Last, the final ZoneMove (608.2n) and the `PopStack` event that
 `trig_index` matches (608.2p).
 
-**Rollback (CR 733, 601.2e).** At 601.2a the frame asks the journal for an
+**Rollback (CR 734, 601.2e).** At 601.2a the frame asks the journal for an
 undo mark and stores it in `mark`; every event since then sits in the
 journal's fixed mark buffer in every mode ([03](03-events-journal.md)).
 An illegal proposal undoes those events newest first, then truncates the
@@ -328,23 +333,29 @@ flowchart TB
   BUF --> RE
 ```
 
-CR 733.1 lets a player reverse any mana ability activated during the failed
+Since the 2026-11-06 pin (605.1a), an ability whose own cost or effect moves a
+card to or from a library is not a mana ability, so it never runs in the mana
+window. A mana ability can still move a library card when another object's
+replacement effect redirects one of its events; the test ignores that, so the
+ability stays a mana ability and the keep path below still covers it.
+
+CR 734.1 lets a player reverse any mana ability activated during the failed
 cast, except one that moved a card to a library, moved a library card to any
 zone but the stack (a draw, a mill), shuffled a library or revealed library
 cards, and except one whose mana a kept mana ability spent. When a mana ability
 of the first kind runs inside a `Cast` or `Activate` frame, its final events
 are also written to the mark buffer as keep records (16 bytes each, after an
-`UndoRec` with region `keep`). If that ability paid a mana cost (Chromatic
-Sphere), every mana ability activated earlier in the same cast is kept too: CR
-733.1 makes reversal optional, so keeping more is legal and no unit needs to
+`UndoRec` with region `keep`). If that ability paid a mana cost (an invented
+"{1}, sacrifice: add one mana" artifact), every mana ability activated earlier in the same cast is kept too: CR
+734.1 makes reversal optional, so keeping more is legal and no unit needs to
 remember its source. Rollback undoes to the mark, then re-emits each kept
 ability's records as one event batch through phases 2, 3 and 4 of
 [03's batch contract](03-events-journal.md#event-batches), skipping only
 phase 1 (their replacements already applied): the look-back probe of phase 2
-sees a sacrificed source leave the battlefield (Chromatic Sphere, CR 603.10a)
+sees a sacrificed source leave the battlefield (that artifact, CR 603.10a)
 and takes its LKI copy, phase 3 emits, and phase 4 probes after-write triggers. Hand-revealed
 cards, life paid and sacrificed permanents are reversible. Every other mana
-ability is reversed; the seat can activate it again with priority (CR 733.2).
+ability is reversed; the seat can activate it again with priority (CR 734.2).
 
 ### Read-sets and write-sets
 
@@ -410,12 +421,12 @@ of `cast_cand` after a fork is measured at G0.
 
 | Case | CR | Handling |
 |---|---|---|
-| A mana ability's trigger or a replacement makes the proposal illegal mid-cast | 601.6, 733 | rollback to the undo mark; the mana from the reversed mana abilities goes with it |
-| A cast fails after a mana ability drew, milled, shuffled or revealed library cards | 733.1 | that ability and the earlier mana abilities it spent are kept: rollback re-emits their keep records ([04](04-control-stack.md)) |
+| A mana ability's trigger or a replacement makes the proposal illegal mid-cast | 601.6, 734 | rollback to the undo mark; the mana from the reversed mana abilities goes with it |
+| A cast fails after a mana ability drew, milled, shuffled or revealed library cards | 734.1 | that ability and the earlier mana abilities it spent are kept: rollback re-emits their keep records ([04](04-control-stack.md)) |
 | A 13th distinct mana unit in a pool, or a 13th plane key at one seat | 106.6 | capacity stall, counted |
 | Life costs of a leaf exceed the seat's life | 119.4 | the leaf fails; the cast is offered only through a leaf that fits |
 | Target-dependent cost terms above the bound | 601.2c, 601.2f | `maybe`; exact search when chosen |
-| Mark buffer overflows during a long cast | 733 | capacity stall ([D6](00-decisions.md)), counted, never a fork |
+| Mark buffer overflows during a long cast | 734 | capacity stall ([D6](00-decisions.md)), counted, never a fork |
 | Coupled sources above the bound | 601.2g | `maybe` verdict; exact search when chosen; listed but proven before the decision is returned |
 | Mana of an undefined type | 106.5 | `AddMana` with an empty type adds nothing |
 | Spell whose cost is unpayable | 118.6 | `cast_cand` verdict no unless an alternative cost applies |
@@ -458,7 +469,7 @@ How each engine decides that a spell is affordable:
 |---|---|---|---|---|
 | gorge | [`continueCast`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/cast_begin.go#L1073), [`PotentialPaymentPlans`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/potential_plan.go#L92), [`castWindowProbeUnits`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/cast_window.go#L289) | A cast step machine with a mode switch per alternative cost; offer (`legal.go`) and pay stages read shared helpers by convention | partial | 601: 15 follows, 5 partial, 5 unknown. 601.2g: window opens only when the pool is short, no manual mana, the probe tries every split of a filter fee. 601.2h: objects chosen after the mana window, autopay sources. 106.6: restricted mana was priced unrestricted (LOUD). 608.2b: protection read from the live source, not LKI. |
 | Forge | [`PlaySpellAbility.playAbility`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/player/PlaySpellAbility.java#L581), [`CostPayment.payCost`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/cost/CostPayment.java#L136), [`ComputerUtilMana.payManaCost`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-ai/src/main/java/forge/ai/ComputerUtilMana.java#L598) | Charm modes and X chosen before the card moves to the stack ([L624](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/player/PlaySpellAbility.java#L624)); then targets, timing, and `payCost` over cost parts in an order the player picks; failure calls `rollbackAbility` | 601.2 partial; 601.2h correct | Modal choices precede the 601.2a move, so a spell's stack characteristics are absent while modes are chosen. Parts are paid one by one, each refundable. `HumanPlaySpellAbility`, named in the assignment, is now this class (its header keeps the old name). |
-| XMage | [`PlayerImpl.cast`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/players/PlayerImpl.java#L1344), [`AbilityImpl.activate`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/AbilityImpl.java#L282), [`getManaAvailable`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/players/PlayerImpl.java#L3592), [`canPlay`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/players/PlayerImpl.java#L3787) | Bookmarks the whole state, moves the card to the stack, then X ([L359](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/AbilityImpl.java#L359)), modes ([L379](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/AbilityImpl.java#L379)), targets ([L432](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/AbilityImpl.java#L432)), mana ([L464](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/AbilityImpl.java#L464)), other costs ([L469](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/AbilityImpl.java#L469)); restores the bookmark on failure | 601.2 partial | X is announced before modes, against 601.2b's order, which matters for 601.4. Rollback is a whole-state restore, correct for CR 733 but a copy per cast. Affordability on a copy with cost modification applied, against an enumerated `ManaOptions`. |
+| XMage | [`PlayerImpl.cast`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/players/PlayerImpl.java#L1344), [`AbilityImpl.activate`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/AbilityImpl.java#L282), [`getManaAvailable`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/players/PlayerImpl.java#L3592), [`canPlay`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/players/PlayerImpl.java#L3787) | Bookmarks the whole state, moves the card to the stack, then X ([L359](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/AbilityImpl.java#L359)), modes ([L379](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/AbilityImpl.java#L379)), targets ([L432](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/AbilityImpl.java#L432)), mana ([L464](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/AbilityImpl.java#L464)), other costs ([L469](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/AbilityImpl.java#L469)); restores the bookmark on failure | 601.2 partial | X is announced before modes, against 601.2b's order, which matters for 601.4. Rollback is a whole-state restore, correct for CR 734 but a copy per cast. Affordability on a copy with cost modification applied, against an enumerated `ManaOptions`. |
 | phase.rs | [`PendingCast`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/game_state.rs#L8823), [`can_pay_cost_after_auto_tap_with_probe`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/casting.rs#L23187), [`object_legs_have_joint_assignment`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/cost_payability.rs#L897) | A pending-cast record resumed through `WaitingFor`; affordability clones the state and runs the real payer; object cost legs solved by augmenting-path matching | 601.2 not established; affordability correct | The clone-and-pay probe is exact by construction and costs a full state clone per candidate. Joint object legs use bipartite matching over hash maps, the same problem our leg-subset Hall check solves without allocation. |
 
 ## What we take and what we avoid
@@ -482,7 +493,8 @@ How each engine decides that a spell is affordable:
 | A seat at 1 life cannot use a pay-1-life source and a Phyrexian pip paid with life together | 119.4, coupled search |
 | A green elf that taps for `{G}` convokes or makes mana, not both | 702.51a, dual use |
 | Spell costing `{2}` less if it targets a creature you control is offered with 2 lands when such a creature exists, and its other targets are not offered | 601.2c, 601.2f, no dead end |
-| Cast fails after Chromatic Sphere drew a card: the card stays in hand, the Sphere stays sacrificed, the land that paid for it stays tapped | 733.1 |
+| Cast fails after an invented "{1}, sacrifice: add one mana" artifact, paid for by a land, was put on top of its library by an opponent's invented replacement: the artifact stays in the library, the land stays tapped | 734.1, 605.1a |
+| An invented "tap: add one mana, then draw a card" artifact is not offered in the mana window and `mana_potential` does not count it; with priority it goes on the stack | 605.1a, 605.5 |
 | Delve cannot exile the card being cast | 601.2a, 601.2h |
 | Kicker known before modes are offered; an unaffordable kicked mode is not offered | 601.4, 601.3a |
 | Cost reduction of `{1}` on a spell with no generic part reduces nothing | 118.7a, 601.2f |
@@ -513,7 +525,7 @@ How each engine decides that a spell is affordable:
    search (dynamic programming over the 64-cell histogram)?
 2. Should the seat choose the order of non-random cost parts (601.2h allows any
    order), or is a canonical order safe for every card in the corpus?
-3. CR 733.1 lets a seat keep a reversible mana ability; the canonical choice
+3. CR 734.1 lets a seat keep a reversible mana ability; the canonical choice
    reverses all of them. Is a seat ever worse off, for a mana ability limited
    to once each turn, and should keeping one become a decision (D15)?
 
@@ -526,7 +538,7 @@ How each engine decides that a spell is affordable:
 - **mana attribute**: a per-pip limit carried by a mana unit: `snow` (pays `{S}`, CR 107.4h) and `generic` (may pay generic pips); six bits reserved.
 - **plane**: one 64-cell histogram of a seat's `mana_potential`, holding the units of one key (restriction class and attributes).
 - **dual use**: an object that is both a mana source and a convoke or improvise candidate; counted once when its mana unit dominates, coupled otherwise.
-- **keep record**: a final event of an irreversible mana ability written to the mark buffer so that rollback re-emits it (CR 733.1).
+- **keep record**: a final event of an irreversible mana ability written to the mark buffer so that rollback re-emits it (CR 734.1).
 - **coupled source**: a mana source whose units are not independent (one colour for k units, a mana cost, a side cost, a conditional output); needs the exact layer.
 - **object leg**: one object cost part (sacrifice, discard, exile, tap untapped) with a filter and a count.
 - **linked-ability record**: a stored value (choice, note or exile set) keyed by an object and a link instance id (CR 607), written by `LinkSet` and cleared by `LinkClear`.

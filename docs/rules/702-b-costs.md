@@ -162,6 +162,9 @@ records are fixed store slots.
 | 702.194 | Teamwork: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.194a-702.194b | Teamwork: optional cost of tapping creatures with total power N; cast using teamwork | `gx-core::control::cast` 601.2b additional cost choice with an object leg; `teamwork` link bit | `decision` | follows |
 | 702.194c | Teamwork: targets of a teamwork-only part chosen only if used | cost plan `addl` bit read by 601.2c target slots | `frame` | follows |
+| 702.196 | Beam me up: group title (new at the 2026-11-06 pin) | `gx-compile::keyword` keyword row | `compile` | unknown: not located |
+| 702.196a | Beam me up: cast an instant or sorcery from the graveyard for an alternative cost plus returning a creature you control to hand; exiled instead of going anywhere else | `gx-view::cast_cand` graveyard permission; `gx-core::cost` alternative cost with an object leg; `gx-core::replace` exile-instead replacement | `decision` | unknown: not located |
+| 702.196b | Beam me up: a creature that can't be beamed up can't pay the return part | `gx-core::cost` object-leg candidate filter | `check` | unknown: not located |
 
 ## How the reference engines do it
 

@@ -48,7 +48,7 @@ flowchart LR
 | **alias class** | A group of interchangeable names that compare equal (CR 201.3). | | [200](rules/200-213-parts-of-a-card.md) |
 | **type table** | The program table with one row per card type: timing, resolve destination, intrinsic abilities, checks. | | [300](rules/300-310-card-types.md) |
 | **intrinsic ability** | An ability the CR gives a card type or subtype (CR 305.6, 306.5b, 310.4b), compiled into every face of that type. | | [300](rules/300-310-card-types.md) |
-| **inherent triggered ability** | A sourceless triggered ability the rules attach to a designation or counter (monarch, initiative, rad), stored once in the program. | | [723](rules/723-729-control-designations-subgames.md) |
+| **inherent triggered ability** | A sourceless triggered ability the rules attach to a designation or counter (monarch, initiative, rad), stored once in the program. | | [724](rules/724-730-control-designations-subgames.md) |
 | **format table** | The `gx-prog::format` rows, one per format (Commander, Brawl, Legacy, Vintage, Pauper, Modern, Pioneer, Standard): deck size, copies, sideboard, starting life, hand, commander rules, commander damage threshold, mulligan and draw rules, seat range. Free-for-All and two-player are columns, not rows. | a row per seat count | [15](hld/15-everything-in.md) |
 | **deck facts** | The per-card record deck checks read (`gx-prog::card::DeckFacts`, one per card definition at the same `CardId`): name id, colour identity, mana produced, basic land types, legality word, kinds, pairing kind. | the card definition | [15](hld/15-everything-in.md) |
 | **zone mask** | An ability's set of zones it functions in (CR 113.6), including a keyword's or cast permission's zone. | zone gate | [113](rules/113-abilities.md) |
@@ -100,7 +100,7 @@ flowchart LR
 | **spill pool** | A fixed region for records that overflow their inline home: the counter spill pool (store, more than three counter kinds), the `chars` spill pool (derived) and the LKI spill pool. Overflow is a capacity stall. | counter pool; a memory pool | [06](hld/06-layers.md) |
 | **LKI spill pool** | The store region (S/8 16-byte entries after an 8-byte header) that holds copies of the `chars` spill entries an LKI record names, so no store record points into `derived` ([D17](hld/00-decisions.md)). | a reference into the `chars` spill pool | [06](hld/06-layers.md) |
 | **physical field** | A slot field that belongs to the card and travels with it: `card`, `face`, `owner`, `origin`, `cmdr` ([D20](hld/00-decisions.md)). All others are **transient** and reset on a zone move, except a token's or copy's `TOKEN` and `COPY` status bits and `base`, carried until it ceases. | | [01](hld/01-store-identity-zones.md) |
-| **origin** | The slot's physical u16: the outer game's slot a subgame card came from, 0xFFFF if none (CR 729.2, 729.5). | | [15](hld/15-everything-in.md) |
+| **origin** | The slot's physical u16: the outer game's slot a subgame card came from, 0xFFFF if none (CR 730.2, 730.5). | | [15](hld/15-everything-in.md) |
 | **capacity stall** | A game that hits a fixed limit (slots, LKI records, frames, mark buffer, spill); counted and visible to the gate, never silent. | a fork fallback | [01](hld/01-store-identity-zones.md) |
 | **LKI** | Last known information: an LKI record of an object as it last existed (CR 608.2h, 603.10), freed by reference count over its holders ([D17](hld/00-decisions.md)). | a snapshot of the store | [01](hld/01-store-identity-zones.md) |
 | **CeRecord** | A store record of a continuous effect from a resolving spell or ability (CR 611.2). | a `ce` entry | [06](hld/06-layers.md) |
@@ -132,7 +132,7 @@ flowchart LR
 | **seat** | A player's index in the store (`N` up to 8), and the decision-maker attached to it (a human, a bot, a test). | player | [13](hld/13-multiplayer.md) |
 | **APNAP order** | The seats from a starting seat in turn order, minus the left mask (CR 101.4). | | [13](hld/13-multiplayer.md) |
 | **left mask** | The u8 of seats that have left the game. | | [13](hld/13-multiplayer.md) |
-| **answering seat** | The seat that answers a decision; differs from the decision's seat while one player controls another (CR 723). | | [04](hld/04-control-stack.md) |
+| **answering seat** | The seat that answers a decision; differs from the decision's seat while one player controls another (CR 724). | | [04](hld/04-control-stack.md) |
 | **commander marker** | The slot's 2-bit physical `cmdr` field (none, commander 0, commander 1), set at setup from the seat's `cmd_card`; it travels through `ZoneMove` and `Shuffle` with the card, and a token or copy never has it (CR 903.3, [D20](hld/00-decisions.md)). | a seat's `cmd_card` id alone | [13](hld/13-multiplayer.md) |
 | **commander index** | 0 or 1: which of a seat's commanders; indexes the damage matrix and the tax. | | [13](hld/13-multiplayer.md) |
 
@@ -161,7 +161,7 @@ flowchart LR
 | **journal** | The record of emitted events, a type parameter: `NoJournal`, `Undo`, `Full`. Frame events go in `Full` only. | the log | [03](hld/03-events-journal.md) |
 | **undo mark** | A 16-byte record (mark-buffer offset, control header, decision record) that a rollback returns the store to, with a `Full` journal mark (ring tail, chain hash) under `Full`; the one rollback mechanism ([D6](hld/00-decisions.md)). The only meaning of "mark". | undo log; a designation | [03](hld/03-events-journal.md) |
 | **mark buffer** | The fixed store region in every journal mode holding the undo records (**`UndoRec`**: an 8-byte header and the prior bytes) since the oldest open undo mark. | | [03](hld/03-events-journal.md) |
-| **keep record** | A 16-byte final event of an irreversible mana ability, held in the mark buffer after an `UndoRec` of region `keep`; rollback re-emits it (CR 733.1: library moves, shuffles and library reveals; a hand reveal is reversible). | moving the mark | [03](hld/03-events-journal.md), [05](hld/05-cast-resolve.md) |
+| **keep record** | A 16-byte final event of an irreversible mana ability, held in the mark buffer after an `UndoRec` of region `keep`; rollback re-emits it (CR 734.1: library moves, which since 605.1a at the 2026-11-06 pin reach a mana ability only through another object's replacement, shuffles and library reveals; a hand reveal is reversible). | moving the mark | [03](hld/03-events-journal.md), [05](hld/05-cast-resolve.md) |
 | **reserved-for-deferred kind** | An event kind (ordinals 96 to 103: `StickerPut`, `StickerRemove`, `OwnerChange`, `SeatSetup`, `SubgameBegin`, `SubgameEnd`, `MarkerPass`, `MarkerDrop`) fixed now and emitted only once its group lands; 104 to 127 stay free. | | [03](hld/03-events-journal.md), [15](hld/15-everything-in.md) |
 
 ## Control
@@ -182,9 +182,9 @@ flowchart LR
 | **canonical legal order** | A decision's action codes in strictly ascending order; `fill`, `nth` and `check` run one enumerator per posing frame, so they agree. | the blob's canonical order | [04](hld/04-control-stack.md) |
 | **decision tag** | The `CONTROL` facet generation read right after the decision's `SetDecision`; `apply` refuses any other tag as stale. | a view generation | [04](hld/04-control-stack.md) |
 | **transition** | `apply(action)` then `step()` to the next decision. The unit every speed budget counts. | a turn | [04](hld/04-control-stack.md) |
-| **run** | A sequence of action indexes a seat proposes as a shortcut (CR 732.2), applied by `apply_run`. | | [04](hld/04-control-stack.md) |
+| **run** | A sequence of action indexes a seat proposes as a shortcut (CR 733.2), applied by `apply_run`. | | [04](hld/04-control-stack.md) |
 | **pass counter** | The `Priority` frame byte counting consecutive passes since the last action (CR 117.4). The only pass state. | a passed mask | [04](hld/04-control-stack.md) |
-| **loop fingerprint** | A 64-bit hash of the store with incarnations, timestamps and tallies masked (CR 732.4). | | [04](hld/04-control-stack.md) |
+| **loop fingerprint** | A 64-bit hash of the store with incarnations, timestamps and tallies masked (CR 733.4). | | [04](hld/04-control-stack.md) |
 | **cost plan** | The `Cast` frame's record of the chosen costs, X, pip splits and object legs. | | [05](hld/05-cast-resolve.md) |
 | **cost part** | One element of a cost (pips, tap, untap, life, an object leg, counters, energy), paid by one `PAY_COST`. | | [118](rules/118-costs.md) |
 | **object leg** | A cost part that names objects (sacrifice, discard, exile, tap, return), with a filter and a count. | | [05](hld/05-cast-resolve.md) |

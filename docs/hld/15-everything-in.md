@@ -22,18 +22,18 @@ freeze test proves it. Terms: [glossary](../glossary.md).
 | Archenemy | 904 to 904.13d, 703.4e, 704.6e, 505.3, 119.1e | 27 | [904-905](../rules/904-905-archenemy-conspiracy.md), [703-704](../rules/703-704-turn-and-state-based-actions.md), [500-505](../rules/500-505-turn-beginning-main.md), [119](../rules/119-life.md) |
 | Conspiracy and hidden agenda | 905 to 905.6, 116.2j, 103.2e, 702.106 to 702.106f | 24 | [904-905](../rules/904-905-archenemy-conspiracy.md), [116-117](../rules/116-117-special-actions-priority.md), [100-105](../rules/100-105-general.md), [702-b](../rules/702-b-multiplayer.md) |
 | Grand Melee | 807 to 807.5b | 21 | [806-811](../rules/806-811-multiplayer-variants.md) |
-| Subgames and their restarts | 729.1 to 729.6, 727.6, 727.7 | 18 | [723-729](../rules/723-729-control-designations-subgames.md) |
+| Subgames and their restarts | 730.1 to 730.6, 728.6, 728.7 | 18 | [724-730](../rules/724-730-control-designations-subgames.md) |
 | Formats and limited | 100.5, 100.7, 206.4, 315.1, 903.12b, 903.13 to 903.13g | 13 | [100-105](../rules/100-105-general.md), [200-213](../rules/200-213-parts-of-a-card.md), [311-315](../rules/311-315-nontraditional-card-types.md), [903](../rules/903-commander.md) |
 | Vanguard | 902 to 902.7, 119.1b | 11 | [900-902](../rules/900-902-casual-variants.md), [119](../rules/119-life.md) |
 | Attractions and Contraptions | 701.45, 701.45a, 701.51 to 701.51c, 701.52, 701.52a, 505.5 | 9 | [701-choices](../rules/701-choices-and-faces.md), [500-505](../rules/500-505-turn-beginning-main.md) |
 | Ante | 407 to 407.4, 800.4n | 6 | [400-408](../rules/400-408-zones.md), [800](../rules/800-multiplayer.md) |
 | Host-imposed results | 104.3k, 104.4i | 2 | [100-105](../rules/100-105-general.md) |
-| **Should be `definition`** | 201.1, 201.3c, 201.6, 203.1, 204.1, 206.1, 206.2, 206.5, 207.2b, 207.3, 213.1 to 213.1g, 306.4, 306.7, 732.1a, 732.1c, 800.3, 100.6, 100.6a, 100.6b, 723.5b, 713.1 to 713.5 | 34 | [200-213](../rules/200-213-parts-of-a-card.md), [300-310](../rules/300-310-card-types.md), [732-733](../rules/732-733-shortcuts-illegal-actions.md), [800](../rules/800-multiplayer.md), [100-105](../rules/100-105-general.md), [723-729](../rules/723-729-control-designations-subgames.md), [712-713](../rules/712-713-double-faced.md) |
+| **Should be `definition`** | 201.1, 201.3c, 201.6, 203.1, 204.1, 206.1, 206.2, 206.5, 207.2b, 207.3, 213.1 to 213.1g, 306.4, 306.7, 733.1a, 733.1c, 800.3, 100.6, 100.6a, 100.6b, 724.5b, 714.1 to 714.5 | 34 | [200-213](../rules/200-213-parts-of-a-card.md), [300-310](../rules/300-310-card-types.md), [733-734](../rules/733-734-shortcuts-illegal-actions.md), [800](../rules/800-multiplayer.md), [100-105](../rules/100-105-general.md), [724-730](../rules/724-730-control-designations-subgames.md), [712-714](../rules/712-714-double-faced.md) |
 
 The `definition` rows describe printing, presentation, retired rules or tournament
-procedure; they constrain nothing the engine does. CR 713 (substitute cards) is
+procedure; they constrain nothing the engine does. CR 714 (substitute cards) is
 among them: the engine always holds the real double-faced or meld card, so a
-substitute is a client rendering of the front face in hidden zones. CR 723.5b holds
+substitute is a client rendering of the front face in hidden zones. CR 724.5b holds
 by construction, because the engine poses only rules decisions.
 
 ## HLD
@@ -109,9 +109,9 @@ games that do not use the group must reproduce their hash chains bit for bit.
 |---|---|---|---|
 | Status for rules not yet built | `deferred` with a group and a landing plan | `out-of-scope`; silently absent | D23: nothing is out forever; a group name makes the work fileable |
 | Hooks for team rules | the seat's `team` field exists from G0 and every team query goes through it; a seat's team defaults to itself | add teams when 2HG lands | an identity team map makes Free-for-All and 2HG one code path; no `if two_headed_giant` later (CR 805.4, 810.4) |
-| Supplementary decks | each is a command-zone segment with its own zone number | one command zone with a tag per slot | CR 717.2, 901.4 and 904.4 keep them in the command zone; Forge does the same ([`PART_OF_COMMAND_ZONE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/zone/ZoneType.java#L38)) |
+| Supplementary decks | each is a command-zone segment with its own zone number | one command zone with a tag per slot | CR 718.2, 901.4 and 904.4 keep them in the command zone; Forge does the same ([`PART_OF_COMMAND_ZONE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/zone/ZoneType.java#L38)) |
 | Reserved zone numbers | fixed blocks from 64, 16 numbers per per-seat zone | numbers after 3N+4 | fixed numbers stay valid at every N, 16 seats included |
-| Subgames | a caller-owned `Nest` of stores, one per depth; stores never point at each other | one store with a game id per slot | CR 729.1b: no effect crosses games; two whole stores keep every record format unchanged |
+| Subgames | a caller-owned `Nest` of stores, one per depth; stores never point at each other | one store with a game id per slot | CR 730.1b: no effect crosses games; two whole stores keep every record format unchanged |
 | Grand Melee | lands last, on a 16-seat build whose seat masks widen | cap at 8 seats forever | CR 807.1 wants ten or more players; widening is a per-N layout family, not a change to N of 8 or less |
 | Card-level refusal | refusal kind `deferred` naming the group | refuse as `no-lowering` | the ledger counts cards blocked per group, so the order of work is by cards unlocked |
 | Format legality | one 16-bit legality word per card in `gx-prog::format` | per-format card lists | a deck check is one load per card; adding a format uses a spare field |
@@ -129,8 +129,8 @@ to 95 stay free for ordinary growth; 96 to 127 are held for the deferred groups.
 | 97 | `StickerRemove` | c sticker record | `STICKERS` | Stickers | 123.5 |
 | 98 | `OwnerChange` | a obj, seat | `OWNER`, `CHARS_BASE` | Ante | 407.4, 800.4n |
 | 99 | `SeatSetup` | seat, c team, range, hand and life modifiers | `TEAM` | Teams, Vanguard, Range | 805.2, 809.3a, 902.4, 902.5 |
-| 100 | `SubgameBegin` | c Subgame frame offset, b seat mask | `NEST`, `CONTROL` | Subgames | 729.2 |
-| 101 | `SubgameEnd` | b winner mask | `NEST`, `CONTROL` | Subgames | 729.1a, 729.5 |
+| 100 | `SubgameBegin` | c Subgame frame offset, b seat mask | `NEST`, `CONTROL` | Subgames | 730.2 |
+| 101 | `SubgameEnd` | b winner mask | `NEST`, `CONTROL` | Subgames | 730.1a, 730.5 |
 | 102 | `MarkerPass` | seat from, b seat to | `MARKERS` | Grand Melee | 807.4c, 807.4d |
 | 103 | `MarkerDrop` | b seat | `MARKERS` | Grand Melee | 807.4e, 807.4g |
 | 104 to 127 | unassigned | | | slack for a group's surprise; claimed only by amending this page | |
@@ -162,10 +162,10 @@ seats and 51 at sixteen). Seat `s` of a per-seat zone is block start plus `s`.
 | Zones | Numbers | Signature zone bit | Group | CR |
 |---|---|---|---|---|
 | ante | 64 | spare bit 7 becomes ante | Ante | 407.2 |
-| subgame held | 65 | none | Subgames | 729.2, 729.4a |
+| subgame held | 65 | none | Subgames | 730.2, 730.4a |
 | extra stacks 2 to 4 | 66 to 68 | stack | Grand Melee | 807.5 |
-| Attraction deck | 80 to 95 | command | Attractions | 717.2, 701.51b |
-| junkyard (a pile, not a zone; a segment for order) | 96 to 111 | command | Attractions | 717.6a |
+| Attraction deck | 80 to 95 | command | Attractions | 718.2, 701.51b |
+| junkyard (a pile, not a zone; a segment for order) | 96 to 111 | command | Attractions | 718.6a |
 | scheme deck | 112 to 127 | command | Archenemy | 904.4 |
 | planar deck | 128 to 143 | command | Planechase | 901.4 |
 | Contraption deck | 144 to 159 | command | Contraptions | 701.45 |
@@ -277,7 +277,7 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 | Store pools | none |
 | IR constructs | none; `gx-core::target` and `control::choose` filter by `in_range(seat, obj)` (801.4, 801.5) |
 | Program tables | format rows with range 1 or 2; the leaving rules of 801.10 and 801.14 as `Game` frame rows |
-| Scenarios | an Aura cannot enchant out of range (801.8); "you win" with opponents out of range (801.14); restart involves everyone (801.17, 727.7) |
+| Scenarios | an Aura cannot enchant out of range (801.8); "you win" with opponents out of range (801.14); restart involves everyone (801.17, 728.7) |
 | Why no record changes | `in_range` exists from G0 and returns true for 0xFF; the check moves no field |
 
 #### Grand Melee (21 ids)
@@ -381,7 +381,7 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 
 | Needs | What |
 |---|---|
-| CR ids | 701.45, 701.45a, 701.51 to 701.51c, 701.52, 701.52a, 505.5 (717 and 702.159 already have homes) |
+| CR ids | 701.45, 701.45a, 701.51 to 701.51c, 701.52, 701.52a, 505.5 (718 and 702.159 already have homes) |
 | Event kinds | none new: `ZoneMove`, `TurnFaceUp`, `Chance` purpose visit, `Act` `Visit`, `OpenAttraction`, `Assemble`, `Crank` |
 | Facets | `DESIGNATION` (`SPROCKET`) |
 | Zones | Attraction deck, junkyard, Contraption deck, scrapheap |
@@ -389,8 +389,8 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 | Seat fields | none |
 | Store pools | none |
 | IR constructs | visit abilities, "open an Attraction", "assemble a Contraption" |
-| Program tables | Attraction and Contraption cards with lit numbers and sprockets; deck rules (717.2a, 717.2b) |
-| Scenarios | the visit roll triggers only matching lit numbers (701.52a); an Astrotorium card goes to the junkyard instead of a graveyard (717.6) |
+| Program tables | Attraction and Contraption cards with lit numbers and sprockets; deck rules (718.2a, 718.2b) |
+| Scenarios | the visit roll triggers only matching lit numbers (701.52a); an Astrotorium card goes to the junkyard instead of a graveyard (718.6) |
 | Why no record changes | reserved zone blocks and appended codes |
 
 #### Ante (6 ids)
@@ -413,16 +413,16 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 
 | Needs | What |
 |---|---|
-| CR ids | 729.1 to 729.6, 727.6, 727.7 |
+| CR ids | 730.1 to 730.6, 728.6, 728.7 |
 | Event kinds | `SubgameBegin` (100), `SubgameEnd` (101); `ZoneMove` cause `Subgame` |
 | Facets | `NEST` |
-| Zones | subgame held 65 (729.2, 729.4a) |
+| Zones | subgame held 65 (730.2, 730.4a) |
 | Frames | `Subgame` (24 bytes) |
 | Seat fields | none; header `nest_depth` |
 | Store pools | none in the store; the caller's `Nest` holds one store and one `derived` per depth |
-| IR constructs | "play a subgame", winner and loser references (729.1a) |
+| IR constructs | "play a subgame", winner and loser references (730.1a) |
 | Program tables | none new; the program is shared by every depth |
-| Scenarios | main-game leave triggers wait for the main game (729.4a); counters stay in their game (729.4b); a restarted subgame leaves the main game alone (727.6) |
+| Scenarios | main-game leave triggers wait for the main game (730.4a); counters stay in their game (730.4b); a restarted subgame leaves the main game alone (728.6) |
 | Why no record changes | a second whole store, not a field in the first; the slot's carved `origin` is a physical field |
 
 #### Formats and limited (13 ids)
@@ -462,7 +462,7 @@ flowchart LR
 One byte load and a compare. With no team variant every seat's team is itself,
 so the branch always takes "own cell" and the existing behaviour is unchanged.
 
-**Subgame nest** (CR 729): three participants exchange messages.
+**Subgame nest** (CR 730): three participants exchange messages.
 
 ```mermaid
 sequenceDiagram
@@ -540,7 +540,7 @@ from `alloc_scope!(nest)`, listed in the sign-off file, from a buffer pool.
 
 | Case | CR | Handling |
 |---|---|---|
-| A subgame inside a subgame beyond D | 729.6 | capacity stall, counted |
+| A subgame inside a subgame beyond D | 730.6 | capacity stall, counted |
 | A sticker pool full | 123.3 | capacity stall, counted |
 | A card needs a group that has not landed | 100.7 | refusal kind `deferred` naming the group; the card is not in the pool |
 | A landing needs capacity not on this page | none | the freeze test or review fails; amend this page first |
@@ -610,7 +610,7 @@ starting seat skips its first draw only at two seats.
 | Row | the header's `format` byte ([13](13-multiplayer.md)) | same | same |
 | Deck | 903.5a | 903.12d | 100.2a, 100.5 |
 | Copies | 903.5b | 903.12a (903.5b) | 100.2a |
-| Sideboard | 903.5e | 903.12a (903.5e) | 100.4a |
+| Sideboard | 903.5f | 903.12a (903.5f) | 100.4a |
 | Life 2 / multi | 119.1c, 903.7 | 119.1d, 903.12f | 103.4, 119.1 |
 | Hand | 903.7 | 903.12a (903.7) | 103.5 |
 | Commanders | 903.3, 702.124g | 903.12c, 702.124g | none |
@@ -673,7 +673,7 @@ targets set by the order, not commitments.
 | Engine | Where | Approach | Verdict | Evidence |
 |---|---|---|---|---|
 | gorge | [`cr-scope-exclusions.tsv`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/crcoverage/cr-scope-exclusions.tsv#L1), [`800-multiplayer.md`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/crcoverage/800-multiplayer.md#L48) | a list of excluded CR groups (stickers, planes, phenomena, vanguards and more) with no landing plan; Two-Headed Giant marked unreachable for want of teams | absent | the exclusion file names whole groups; 810 is `not-impl` |
-| Forge | [`ZoneType`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/zone/ZoneType.java#L24), [`GameType`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameType.java#L35), [`GameRules`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameRules.java#L13), [`SubgameEffect`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/ability/effects/SubgameEffect.java#L30) | zones for ante, scheme, planar, Attraction and Contraption decks and the junkyard, grouped as parts of the command zone; game types Vanguard, Planechase, Archenemy and Archenemy Rumble; a play-for-ante rule; a subgame is a new game object that refers to its main game and maps cards between them | partial | broadest support of the four; the subgame shares object references across games, where CR 729.1b keeps them apart; per-rule correctness not established |
+| Forge | [`ZoneType`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/zone/ZoneType.java#L24), [`GameType`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameType.java#L35), [`GameRules`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameRules.java#L13), [`SubgameEffect`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/ability/effects/SubgameEffect.java#L30) | zones for ante, scheme, planar, Attraction and Contraption decks and the junkyard, grouped as parts of the command zone; game types Vanguard, Planechase, Archenemy and Archenemy Rumble; a play-for-ante rule; a subgame is a new game object that refers to its main game and maps cards between them | partial | broadest support of the four; the subgame shares object references across games, where CR 730.1b keeps them apart; per-rule correctness not established |
 | XMage | [`Zone`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/constants/Zone.java#L9), [`MultiplayerAttackOption`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/constants/MultiplayerAttackOption.java#L8), [`GameImpl`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L175), [`RollPlanarDieEffect`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/effects/common/RollPlanarDieEffect.java#L23) | range of influence and attack multiple, left or right are game constructor options; a planar die effect; the zone enum has no ante or supplementary-deck zones | partial | range and attack direction present; ante and supplementary decks absent from the zone model |
 | phase.rs | [`FormatConfig`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/format.rs#L1550), [`teammates`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/players.rs#L475), [`custom_format`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/custom_format.rs#L143) | a format config with a team flag and an archenemy seat; a teammates query used by Two-Headed Giant; ante as a schema-only policy gated until an ante zone exists | partial | teams and 2HG wired through config; ante, subgames and stickers absent |
 
@@ -682,7 +682,7 @@ targets set by the order, not commitments.
 - Take from Forge: supplementary decks as parts of the command zone.
 - Take from phase.rs: one team query every rule calls, and format config as data.
 - Avoid Forge's subgame that holds references into its main game; we keep two
-  whole stores joined only by integers (CR 729.1b).
+  whole stores joined only by integers (CR 730.1b).
 - Avoid gorge's exclusion list: an exclusion with no plan becomes a special case
   when it lands.
 
@@ -700,8 +700,8 @@ targets set by the order, not commitments.
 | Sticker carried across public zones | 400.7m, 123.5 |
 | Roll to visit triggers matching Attractions | 505.5, 701.52a |
 | Ante then ownership exchange | 407.4, 800.4n |
-| Shahrazad: leave triggers wait, counters stay | 729.4a, 729.4b |
-| Restarted subgame leaves main game alone | 727.6 |
+| Shahrazad: leave triggers wait, counters stay | 730.4a, 730.4b |
+| Restarted subgame leaves main game alone | 728.6 |
 | Grand Melee marker spacing and removal | 807.4d, 807.4e |
 
 ## Epics and stories
@@ -746,6 +746,6 @@ targets set by the order, not commitments.
 | Crate | Module | Owns | Mechanisms |
 |---|---|---|---|
 | `gx-state` | `nest` | the `Nest` layout: D stores, D `derived`, depth | `table` |
-| `gx-core` | `control::subgame` | `Subgame` frame (CR 729) | `frame` |
+| `gx-core` | `control::subgame` | `Subgame` frame (CR 730) | `frame` |
 | `gx-core` | `control::melee` | `Melee` frame, turn markers (CR 807) | `frame` |
 | `gx-state` | `freeze` | `layout_freeze` and `layouts.lock` | `check` |

@@ -39,9 +39,8 @@ parts: [CR 120](120-damage.md). Terms: [glossary](../glossary.md).
 | 614.12b | Combined costs of several entering choices must be payable | `gx-core::control::replace` joint legality of the choice | `check` | unknown |
 | 614.12c | Enter with a chosen anchor-word ability | `gx-compile::keyword` linked choice stored on the object | `compile` | unknown |
 | 614.13 | Entering replacements may move other objects | `gx-core::control::replace` instead routine | `frame` | unknown: not reached |
-| 614.13a | Choosing a number of objects while applying | `gx-core::control::choose` | `decision` | unknown: not reached |
-| 614.13b | An object can't be chosen to move twice | `gx-core::control::replace` chosen-set register | `check` | unknown: not reached |
-| 614.13c | A library card that is entering is not milled or exiled | `gx-core::control::replace` excludes the moving ObjRef | `check` | unknown: not reached |
+| 614.13a | Choosing a number of objects while applying; nothing already entering or leaving a zone in the same event may be chosen (widened at the 2026-11-06 pin from objects entering to objects entering or leaving any zone; the old no-second-move subrule is gone) | `gx-core::control::choose` candidates exclude every ObjRef in the event's move set | `decision` | unknown: not reached |
+| 614.13b | A library card that is entering is not milled or exiled | `gx-core::control::replace` excludes the moving ObjRef | `check` | unknown: not reached |
 | 614.14 | Exiling replacement linked to "the exiled cards" | `gx-compile::routine` linked-ability id written on the exiled objects | `compile` | unknown |
 | 614.15 | Self-replacement effects are part of the effect | `gx-compile::routine` inline branch before the proposal | `compile` | follows |
 | 614.16 | Token and counter replacements also apply to replacement output | `gx-core::control::replace` child events probe the index | `index` | follows |

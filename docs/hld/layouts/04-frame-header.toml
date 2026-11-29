@@ -4,7 +4,7 @@ title = "Frame header: 8 bytes, first in every frame"
 size = 8
 fields = [
   { name = "kind", bytes = 1, type = "u8", kind = "control", note = "frame kind: an index into the frame table" },
-  { name = "flags", bytes = 1, type = "u8", kind = "control", note = "unwinding (CR 724), no_stack, holds an open undo mark" },
+  { name = "flags", bytes = 1, type = "u8", kind = "control", note = "unwinding (CR 725), no_stack, holds an open undo mark" },
   { name = "size", bytes = 2, type = "u16", kind = "control", note = "bytes of this frame, header included, a multiple of 8" },
   { name = "pc", bytes = 2, type = "u16", kind = "stack", note = "the frame's position: its stage, or the op index in a Resolve frame" },
   { name = "below", bytes = 2, type = "u16", kind = "control", note = "byte offset of the frame underneath; 0xFFFF under Game" },

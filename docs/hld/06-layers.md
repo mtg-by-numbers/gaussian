@@ -20,7 +20,7 @@ pairs. Terms: [glossary](../glossary.md).
 | 611 (all) | effects from resolution (store `CeRecord`) and from statics (`ce` view), durations, locked affected sets | [611-612-continuous-and-text](../rules/611-612-continuous-and-text.md) |
 | 612 (all) | text maps in layer 3, text slots in routines and filters | [611-612-continuous-and-text](../rules/611-612-continuous-and-text.md) |
 | 613 (all) | the layer walk, sublayers, timestamps, dependencies, player and rules effects | [613-layers](../rules/613-layers.md) |
-| 707 to 731 (layer 1 inputs) | face state and copy effects feed sublayers 1a and 1b | [11-copy-faces](11-copy-faces.md) |
+| 707 to 732 (layer 1 inputs) | face state and copy effects feed sublayers 1a and 1b | [11-copy-faces](11-copy-faces.md) |
 
 ## HLD
 

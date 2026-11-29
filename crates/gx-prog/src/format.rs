@@ -8,7 +8,7 @@
 //!   rules code reads its columns, never the format id (15, "No special case by
 //!   format"). The store header's `format` byte is the row's index (13).
 //! - [`Legality`]: the per-card legality word, two bits per format field.
-//! - [`deck::check`]: the deck checks (CR 100.2a, 100.4a, 903.3 to 903.5e,
+//! - [`deck::check`]: the deck checks (CR 100.2a, 100.4a, 903.3 to 903.5f,
 //!   903.12c to 903.12e, 702.124), over [`DeckFacts`](crate::card::DeckFacts).
 //!
 //! Nothing here allocates (`tests/format_deck.rs`).
@@ -87,7 +87,7 @@ pub struct Format {
     /// Most copies of one English name across deck and sideboard, basic lands
     /// excepted (CR 100.2a, 100.4a, 903.5b). A restricted card allows one.
     pub copies: u8,
-    /// Most sideboard cards; 0 means no sideboard (CR 100.4a, 903.5e).
+    /// Most sideboard cards; 0 means no sideboard (CR 100.4a, 903.5f).
     pub sideboard: u8,
     /// Starting life in a two-player game (CR 119.1, 119.1c, 119.1d).
     pub life_two: u8,
@@ -117,7 +117,7 @@ pub struct Format {
 }
 
 const COMMANDER_CITES: &[&str] = &[
-    "903.1", "903.2", "903.3", "903.5a", "903.5b", "903.5e", "903.7", "119.1c", "903.10a",
+    "903.1", "903.2", "903.3", "903.5a", "903.5b", "903.5f", "903.7", "119.1c", "903.10a",
     "903.11", "800.6", "800.7", "103.8a", "702.124g", "806.2",
 ];
 const BRAWL_CITES: &[&str] = &[
@@ -294,7 +294,7 @@ pub const BUILT: &[&str] = &[
     "903.5b",
     "903.5c",
     "903.5d",
-    "903.5e",
+    "903.5f",
     "903.7",
     "903.11",
     "903.12a",
@@ -307,5 +307,6 @@ pub const BUILT: &[&str] = &[
 ];
 
 /// Cells homed here and not built yet: companion needs the outside-the-game
-/// zone and a companion condition filter (702-b).
-pub const NOT_BUILT: &[&str] = &["702.139a", "702.139b"];
+/// zone and a companion condition filter (702-b); a commander's own
+/// deck-construction abilities (903.5e) need the deck check to read them.
+pub const NOT_BUILT: &[&str] = &["702.139a", "702.139b", "903.5e"];

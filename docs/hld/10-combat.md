@@ -102,7 +102,7 @@ combatant has first or double strike, then for the regular step (510.4).
 
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
-| Declaration shape | One `Choose` per candidate creature, slot order, with a *finish* option; one `DeclareAttacker` or `DeclareBlocker` event per action, into the combatant table | One decision listing every declaration; one pair list validated at submit (gorge, Forge, XMage) | Declarations are exponential in creatures. Validate-at-submit lets a seat build an illegal declaration (CR 508.1, 509.1 then reverse it per CR 733); offering only extendable options makes every action legal, which search and scenarios need. [D16](00-decisions.md). |
+| Declaration shape | One `Choose` per candidate creature, slot order, with a *finish* option; one `DeclareAttacker` or `DeclareBlocker` event per action, into the combatant table | One decision listing every declaration; one pair list validated at submit (gorge, Forge, XMage) | Declarations are exponential in creatures. Validate-at-submit lets a seat build an illegal declaration (CR 508.1, 509.1 then reverse it per CR 734); offering only extendable options makes every action legal, which search and scenarios need. [D16](00-decisions.md). |
 | Finding the requirement maximum | Min-cost flow over the pair graph in `Scratch`; branch only on attackers with a minimum blocker count; checks the solver cannot model are refused at compile | Bounded branch-and-bound (gorge), exhaustive search with memo (phase.rs), local per-creature tests (Forge, XMage blocks) | Flow is exact and polynomial for capacities and covering rewards, which is nearly every printed requirement. A node budget that gives up early answers the wrong maximum silently. |
 | Requirements that need a cost | Not counted as "able" for M; still legal to declare | Count them (would force payment) | CR 508.1d and 509.1c: a player is never required to pay a cost to satisfy a requirement. |
 | Removal from combat | a combatant's `ZoneMove` or `ControlChange` clears its combat status in its own fold (03); a `RemoveFromCombat` event only for explicit removals: an effect's op, type loss (the combat check below), `PhaseOut`, the regeneration routine | Lazy checks at damage time (gorge partly); derive emitting it | CR 506.4 removes immediately; a view never writes, so only folds, `act` and ops clear it. A zone move or control change already resets the slot, so a second event would only duplicate that write. |
@@ -371,7 +371,7 @@ arcs; a larger pair set uses the same arrays in passes over attacker blocks).
 | Battle would become a combatant | 506.3f, 506.3g | that part does nothing |
 | Requirement only obeyable by paying | 508.1d, 509.1c | not counted in M; counted in M_T once the seat pays it |
 | A blocker blocks one member of an attacking band | 702.22h, 702.22i, 509.1b | the declared pair is checked against that member's bounds only; block pairs and blocked flags spread to every member in one event batch after the declaration |
-| Attack cost cannot be paid after finishing | 508.1h, 733 | rollback to the frame's undo mark |
+| Attack cost cannot be paid after finishing | 508.1h, 734 | rollback to the frame's undo mark |
 | No attackers at all | 508.8 | Step frame skips declare blockers and combat damage |
 | Combatant table full | none | capacity stall, counted |
 
