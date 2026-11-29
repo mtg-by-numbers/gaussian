@@ -10,7 +10,7 @@ use gx_state::event::{
     self, Event, EventKind, Purpose, SourceFlag, WRITES, bucket, counter, designation, emit,
     emit_batch, facet, next_batch, open_mark, rollback, tally,
 };
-use gx_state::journal::{Full, FullLog, FullMark, NoJournal, Undo};
+use gx_state::journal::{Full, FullLog, FullLogError, FullMark, NoJournal, Undo};
 use gx_state::rng::{ChanceSource, Rng, Xoshiro256};
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, ZoneClass, pack_dest, status};
@@ -423,14 +423,24 @@ impl FullLog for Log {
     }
     fn mark(&self) -> FullMark {
         FullMark {
-            ring_tail: self.n,
-            reserve: 0,
+            ring_tail: self.n as u64,
             chain_hash: self.hash,
         }
     }
-    fn restore(&mut self, m: FullMark) {
-        self.n = m.ring_tail;
+    fn check(&self, m: FullMark) -> Result<(), FullLogError> {
+        if m.ring_tail > self.n as u64 {
+            return Err(FullLogError::Ahead {
+                mark: m.ring_tail,
+                tail: self.n as u64,
+            });
+        }
+        Ok(())
+    }
+    fn restore(&mut self, m: FullMark) -> Result<(), FullLogError> {
+        self.check(m)?;
+        self.n = m.ring_tail as u32;
         self.hash = m.chain_hash;
+        Ok(())
     }
 }
 

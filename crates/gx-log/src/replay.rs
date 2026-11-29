@@ -61,21 +61,53 @@ pub struct Record<St> {
     pub log: FullRing,
 }
 
+/// Action words a [`Record`] holds: one per `Full` ring row, so the actions of
+/// any log the ring replays fit (14 "`Full` journal ring").
+pub const ACTION_WORDS: usize = log::RING_ROWS;
+/// Random-result words a [`Record`] holds: two per ring row (a `Chance` is
+/// three words, a 99-card `Shuffle` 101, and neither is most rows).
+pub const TAPE_WORDS: usize = 2 * log::RING_ROWS;
+
+/// A [`Record`] buffer is full: the recording stops with a checked error,
+/// never a reallocation (sign-off `log.ring`: 0 allocations per transition).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct RecordFull;
+
 impl<St: ReplayStore> Record<St> {
-    /// An empty recording from `start`; allocates nothing.
+    /// An empty recording from `start`. Its allocations, the ring and the
+    /// action and tape buffers, all inside `log.ring`, are made here once.
     pub fn new(start: St) -> Self {
+        let (actions, tape) = {
+            gx_alloc::alloc_scope!(log.ring);
+            (
+                Vec::with_capacity(ACTION_WORDS),
+                Vec::with_capacity(TAPE_WORDS),
+            )
+        };
         Self {
             start,
-            actions: Vec::new(),
-            tape: Vec::new(),
+            actions,
+            tape,
             log: FullRing::new(),
         }
     }
 
-    /// Appends one action word (opaque until D22's intent schema).
-    pub fn push_action(&mut self, a: u32) {
-        gx_alloc::alloc_scope!(log.ring);
+    /// Appends one action word (opaque until D22's intent schema); a full
+    /// action buffer is refused, never grown.
+    pub fn push_action(&mut self, a: u32) -> Result<(), RecordFull> {
+        if self.actions.len() == self.actions.capacity() {
+            return Err(RecordFull);
+        }
         self.actions.push(a);
+        Ok(())
+    }
+
+    fn push_tape(&mut self, words: &[u32]) -> Result<(), ChanceError> {
+        if self.tape.capacity() - self.tape.len() < words.len() {
+            return Err(ChanceError::TapeFull);
+        }
+        self.tape.extend_from_slice(words);
+        Ok(())
     }
 
     /// Records a `Chance` result in the tape encoding of `gx_state::rng`.
@@ -88,9 +120,8 @@ impl<St: ReplayStore> Record<St> {
         let mut buf = [0u32; 3];
         let mut r = Recorder::new(&mut buf);
         r.chance(purpose, bound, value)?;
-        gx_alloc::alloc_scope!(log.ring);
-        self.tape.extend_from_slice(r.words());
-        Ok(())
+        let words = r.words();
+        self.push_tape(words)
     }
 
     /// Records a `Shuffle` order in the tape encoding of `gx_state::rng`.
@@ -98,9 +129,8 @@ impl<St: ReplayStore> Record<St> {
         let mut buf = [0u32; MAX_SHUFFLE + 2];
         let mut r = Recorder::new(&mut buf);
         r.shuffle(order)?;
-        gx_alloc::alloc_scope!(log.ring);
-        self.tape.extend_from_slice(r.words());
-        Ok(())
+        let words = r.words();
+        self.push_tape(words)
     }
 
     /// Logs one event in the `Full` journal.
@@ -140,6 +170,10 @@ pub enum ReplayError {
     Chance { index: u32, err: ChanceError },
     /// The tape's result differs from the logged one.
     ChanceValue { index: u32, logged: u32, tape: u32 },
+    /// The log's ring has wrapped over its first rows: replay from game start
+    /// needs the export ring, or a state-blob checkpoint and the rows after it
+    /// (12; 14 "`Full` journal ring").
+    Overwritten { oldest: u64 },
     /// Random results left on the tape after the last event.
     TapeLeft { draws: u32 },
     /// The refolded chain hash differs from the recording's.
@@ -170,6 +204,11 @@ pub fn replay<St: ReplayStore>(rec: &Record<St>) -> Result<Replayed<St>, ReplayE
     let mut hash = log::SEED;
     let mut index = 0u32;
     let mut order = [0u16; MAX_SHUFFLE];
+    if rec.log.oldest() != 0 {
+        return Err(ReplayError::Overwritten {
+            oldest: rec.log.oldest(),
+        });
+    }
     for row in rec.log.rows() {
         apply(
             &mut st,

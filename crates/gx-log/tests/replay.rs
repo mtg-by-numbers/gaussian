@@ -57,7 +57,7 @@ fn record(live: &mut n4::Store, tweak: impl Fn(u32, Event) -> Event) -> Record<n
     };
     for turn in 0..6u16 {
         let seat = (turn % 2) as u8;
-        rec.push_action(0x100 | turn as u32);
+        rec.push_action(0x100 | turn as u32).unwrap();
         let top = live.zone_slots(zone::library(seat as usize))[0];
         let obj = live.obj(top).unwrap().to_u32();
         go(live, &mut rec, Event::draw(turn, seat, obj));
@@ -131,6 +131,16 @@ fn move_encoding_round_trips() {
 #[test]
 fn replay_gives_the_same_hash_and_store() {
     let _s = serial();
+    // Several 108 KB stores by value: run on a thread with a larger stack.
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(replay_gives_the_same_hash_and_store_body)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn replay_gives_the_same_hash_and_store_body() {
     let armed = check::arm();
     let mut live = start();
     let rec = record(&mut live, honest);
@@ -324,4 +334,19 @@ fn replay_goes_through_emit() {
     let mut bad = Record::new(n4::Store::EMPTY);
     bad.record(&Event::new(EventKind::Draw, 0));
     assert_eq!(replay(&bad).err(), Some(ReplayError::BadRow { index: 0 }));
+}
+
+/// A log longer than the ring has lost its first rows: replay from game
+/// start refuses it (it needs the export ring or a blob checkpoint, 14).
+#[test]
+fn a_wrapped_log_does_not_replay_from_the_start() {
+    let _s = serial();
+    let mut rec = Record::new(n4::Store::EMPTY);
+    for _ in 0..gx_log::log::RING_ROWS + 3 {
+        rec.record(&Event::new(EventKind::Draw, 0));
+    }
+    assert_eq!(
+        replay(&rec).err(),
+        Some(ReplayError::Overwritten { oldest: 3 })
+    );
 }

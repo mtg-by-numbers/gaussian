@@ -150,7 +150,8 @@ fn mark_buffer_overflow_is_a_capacity_stall() {
     let snap = *g;
     let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
     let mut stalled = false;
-    for i in 0..200u32 {
+    // 44,664 B of records hold 429 moves at 104 B (01): 1,000 overflow it.
+    for i in 0..1_000u32 {
         let s = 60 + (i % 6) as u16;
         let to = if i % 2 == 0 {
             zone::exile(4)

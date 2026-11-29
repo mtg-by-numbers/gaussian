@@ -99,8 +99,11 @@ pub fn keep<G: EmitStore + ?Sized>(
 /// Order words per keep-data record (248 bytes of prior-byte room).
 const KEEP_DATA_WORDS: usize = 124;
 
-/// Words of kept shuffle orders rollback can hold: the mark buffer's size.
-const KEPT_WORDS: usize = crate::journal::MARK_BUFFER_BYTES / 2;
+/// Words of kept shuffle orders rollback can hold: two whole libraries at
+/// the longest shuffle (`rng::MAX_SHUFFLE`), 4 KB on the stack. It no longer
+/// follows the mark buffer's size, which grew to 44,672 B (01), so a rollback
+/// does not clear 44 KB of stack; more kept order words is `KeepOut`.
+const KEPT_WORDS: usize = 2 * crate::rng::MAX_SHUFFLE;
 
 /// Writes prior bytes back into the store and sets dirty what it restored.
 struct Restore<'r, 'a, 'd> {
@@ -333,6 +336,12 @@ pub fn rollback<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         } else {
             None
         };
+        // A `Full` mark the ring has wrapped past is refused before any
+        // store byte moves, so a refused rollback changes nothing (14).
+        if let Some(fm) = full {
+            log.check(fm)
+                .map_err(|e| EmitError::Mark(MarkError::FullLog(e)))?;
+        }
         let used_now = r.control.used as usize;
         let mut mb = *r.mb;
         let mut t = Restore {
@@ -353,7 +362,8 @@ pub fn rollback<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         restore_control(r.control, &state);
         dr.bump(facets | facet::CONTROL);
         if let Some(fm) = full {
-            log.restore(fm);
+            log.restore(fm)
+                .map_err(|e| EmitError::Mark(MarkError::FullLog(e)))?;
         }
         nkeep
     };

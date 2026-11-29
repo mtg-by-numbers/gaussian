@@ -51,15 +51,15 @@ max_allocs_per_transition = 0
 max_bytes_per_transition = 0
 reason = "gx-alloc pool test: one ring buffer"
 
-# gx-log's `Full` journal (docs/hld/03-events-journal.md "Cost and allocation";
-# docs/hld/14-speed-alloc.md "Cost and allocation"): event rows in 64 KB pages,
-# one node-slab chunk of 4,096 16-byte rows each, plus the slab's page table;
-# and a replay record's action and random-result word buffers (gx-log::replay).
+# gx-log's `Full` journal (docs/hld/14-speed-alloc.md "`Full` journal ring";
+# docs/hld/03-events-journal.md "Cost and allocation"): one ring of N = 32,768
+# 16-byte event rows, allocated once when the log is built and freed with it;
+# and a replay record's action and random-result buffers, also allocated once.
 
 [scope."log.ring"]
 crate = "gx-log"
 owner = "operator"
-pool = "node-slab"
-max_allocs_per_transition = 2
-max_bytes_per_transition = 98304
-reason = "Full journal: one 64 KB page of 4,096 event rows per 4,096 events, and the page table's growth; pages are kept across rollback and freed with the game's log; a replay record's action and tape words"
+pool = "ring"
+max_allocs_per_transition = 0
+max_bytes_per_transition = 0
+reason = "Full journal: one ring of 16 x N = 16 x 32,768 = 524,288 B allocated once when the log is built (it wraps over the oldest rows, no capacity stall) and freed with it; a replay record's action words (4 x 32,768 = 131,072 B) and tape words (4 x 65,536 = 262,144 B), allocated once with it; nothing per transition"

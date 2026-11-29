@@ -1,17 +1,20 @@
-//! The `Full` ring: 64 KB pages allocated only inside `alloc_scope!(log.ring)`,
-//! the `Full` journal mark, and rollback (docs/hld/03-events-journal.md "Undo
-//! marks", "Cost and allocation"; docs/hld/14-speed-alloc.md).
+//! The `Full` ring: N = 32,768 rows of 16 B allocated once inside
+//! `alloc_scope!(log.ring)`, a monotonic u64 tail, wrap over the oldest rows
+//! with no capacity stall, the chain hash folding across wraps, and a `Full`
+//! mark older than N rows refused (docs/hld/14-speed-alloc.md "`Full` journal
+//! ring"; docs/hld/03-events-journal.md "Undo marks", "Cost and allocation").
 
 gx_alloc::install!();
 
 use gx_alloc::check;
 use gx_alloc::pool::Ring;
-use gx_log::log::{FullRing, PAGE_BYTES, ROWS_PER_PAGE, Row, SCOPE, SEED, chain};
+use gx_log::log::{FullRing, Overwritten, RING_BYTES, RING_ROWS, Row, SCOPE, SEED, chain};
 use gx_state::event::Event;
-use gx_state::journal::FullMark;
+use gx_state::journal::{FullLogError, FullMark};
 use gx_state::zone::Cause;
 
-fn ev(i: u32) -> Event {
+fn ev(i: u64) -> Event {
+    let i = i as u32;
     Event::zone_move(
         (i % 7) as u16,
         i,
@@ -35,144 +38,139 @@ fn allocs_in(f: impl FnOnce()) -> u64 {
     check::counters(SCOPE).0 - before
 }
 
+const N: u64 = RING_ROWS as u64;
+
 /// The inherent methods carry `gx_state::journal::FullLog`'s exact signatures.
 #[test]
 fn full_log_signatures() {
     let _append: fn(&mut FullRing, &Event) = FullRing::append;
     let _mark: fn(&FullRing) -> FullMark = FullRing::mark;
-    let _restore: fn(&mut FullRing, FullMark) = FullRing::restore;
+    let _check: fn(&FullRing, FullMark) -> Result<(), FullLogError> = FullRing::check;
+    let _restore: fn(&mut FullRing, FullMark) -> Result<(), FullLogError> = FullRing::restore;
+    assert!(RING_ROWS.is_power_of_two());
+    assert_eq!(RING_BYTES, 16 * RING_ROWS);
 }
 
+/// The ring's one allocation is at `new`, inside `log.ring`; appending past
+/// several wraps, marking, restoring and dropping allocate nothing more.
 #[test]
-fn empty_ring_allocates_nothing() {
+fn allocates_once_at_creation() {
     let _s = serial();
     let armed = check::arm();
-    let n = allocs_in(|| {
-        let ring = FullRing::new();
-        assert_eq!(ring.len(), 0);
-        assert_eq!(ring.hash(), SEED);
-        assert_eq!(ring.pages(), 0);
-        assert_eq!(
-            ring.mark(),
-            FullMark {
-                ring_tail: 0,
-                reserve: 0,
-                chain_hash: SEED
-            }
-        );
-    });
-    assert_eq!(n, 0);
-    assert_eq!(armed.disarm(), 0);
-}
-
-/// Pages come one per 4,096 rows, all inside `log.ring`; nothing else allocates.
-#[test]
-fn pages_allocate_only_in_log_ring() {
-    let _s = serial();
-    let armed = check::arm();
-    let mut ring = FullRing::new();
-    let first = allocs_in(|| ring.append(&ev(0)));
-    assert!(first > 0);
-    assert_eq!(ring.pages(), 1);
-    assert!(ring.arena_bytes() >= PAGE_BYTES as u64);
-
-    // The rest of the first page: no allocation at all.
-    let same_page = allocs_in(|| {
-        for i in 1..ROWS_PER_PAGE as u32 {
-            ring.append(&ev(i));
-        }
-    });
-    assert_eq!(same_page, 0);
-
+    let mut ring = None;
+    let made = allocs_in(|| ring = Some(FullRing::new()));
+    assert_eq!(made, 1);
+    let mut ring = ring.unwrap();
+    assert_eq!(ring.ring_bytes(), RING_BYTES);
+    assert_eq!((ring.len(), ring.hash(), ring.oldest()), (0, SEED, 0));
     let more = allocs_in(|| {
-        for i in ROWS_PER_PAGE as u32..10_000 {
+        for i in 0..3 * N + 5 {
             ring.append(&ev(i));
         }
+        let m = ring.mark();
+        ring.append(&ev(1));
+        ring.restore(m).unwrap();
     });
-    assert!((2..=4).contains(&more), "{more}");
-    assert_eq!(ring.pages(), 3);
-    assert!(ring.arena_bytes() >= 3 * PAGE_BYTES as u64);
-    assert_eq!(ring.len(), 10_000);
-    assert_eq!(ring.event(1234), Some(ev(1234)));
-    assert_eq!(ring.event(10_000), None);
-    drop(ring); // frees inside the scope too
+    assert_eq!(more, 0);
+    assert_eq!(ring.len(), 3 * N + 5);
+    drop(ring);
     assert_eq!(armed.disarm(), 0);
 }
 
-/// Restore truncates to the mark's tail and restores its hash; replaying the
-/// same events after it gives the same hash and reuses the kept pages.
+/// Past N rows the ring overwrites its oldest; the slot is tail mod N, the
+/// chain hash covers every row since the start.
+#[test]
+fn wraps_over_the_oldest_rows() {
+    let _s = serial();
+    let mut ring = FullRing::new();
+    let mut h = SEED;
+    for i in 0..N + 100 {
+        ring.append(&ev(i));
+        h = gx_log::log::step(h, &ev(i).to_bytes());
+    }
+    assert_eq!(ring.len(), N + 100);
+    assert_eq!(ring.oldest(), 100);
+    assert_eq!(ring.hash(), h);
+    assert_eq!(ring.event(99), None);
+    assert_eq!(ring.event(100), Some(ev(100)));
+    assert_eq!(ring.event(N + 99), Some(ev(N + 99)));
+    assert_eq!(ring.event(N + 100), None);
+    assert_eq!(ring.rows().count() as u64, N);
+    assert!(
+        ring.rows().eq((100..N + 100)
+            .map(|i| ev(i).to_bytes())
+            .collect::<Vec<_>>()
+            .iter())
+    );
+}
+
+/// Restore truncates to the mark's tail and restores its hash; nested marks
+/// restore innermost first; a mark past the tail is refused.
 #[test]
 fn mark_and_restore() {
     let _s = serial();
-    let armed = check::arm();
     let mut ring = FullRing::new();
     for i in 0..5000 {
         ring.append(&ev(i));
     }
     let m = ring.mark();
     assert_eq!(m.ring_tail, 5000);
-    assert_eq!(m.chain_hash, ring.hash());
     let at_mark = ring.hash();
     for i in 5000..9000 {
         ring.append(&ev(i));
     }
     let full = ring.hash();
-    let rows: Vec<Row> = {
-        gx_alloc::alloc_scope!(log.ring);
-        ring.rows().copied().collect()
-    };
-
-    ring.restore(m);
-    assert_eq!(ring.len(), 5000);
-    assert_eq!(ring.hash(), at_mark);
+    let rows: Vec<Row> = ring.rows().copied().collect();
+    ring.restore(m).unwrap();
+    assert_eq!((ring.len(), ring.hash()), (5000, at_mark));
     assert_eq!(ring.hash(), chain(&rows[..5000]));
     assert_eq!(ring.event(5000), None);
-
-    // A different branch after the mark, then back again.
-    ring.append(&ev(77));
-    assert_ne!(ring.hash(), chain(&rows[..5001]));
-    ring.restore(m);
-
-    let again = allocs_in(|| {
-        for i in 5000..9000 {
-            ring.append(&ev(i));
-        }
-    });
-    assert_eq!(again, 0, "kept pages are reused");
+    for i in 5000..9000 {
+        ring.append(&ev(i));
+    }
     assert_eq!(ring.hash(), full);
-    assert!(ring.rows().eq(rows.iter()));
-
-    // Nested marks restore innermost first.
     let outer = ring.mark();
     ring.append(&ev(1));
     let inner = ring.mark();
     ring.append(&ev(2));
-    ring.restore(inner);
-    assert_eq!(ring.len(), 9001);
-    ring.restore(outer);
+    ring.restore(inner).unwrap();
+    ring.restore(outer).unwrap();
     assert_eq!(ring.hash(), full);
-    rows_scope(rows);
-    drop(ring);
-    assert_eq!(armed.disarm(), 0);
-}
-
-fn rows_scope(v: Vec<Row>) {
-    gx_alloc::alloc_scope!(log.ring);
-    drop(v);
-}
-
-#[test]
-#[should_panic(expected = "past the ring tail")]
-fn restore_past_tail_panics() {
-    let _s = serial();
-    let mut ring = FullRing::new();
-    ring.append(&ev(0));
-    let m = FullMark {
-        ring_tail: 2,
-        reserve: 0,
+    let ahead = FullMark {
+        ring_tail: 9001,
         chain_hash: 0,
     };
-    ring.restore(m);
+    assert_eq!(
+        ring.restore(ahead),
+        Err(FullLogError::Ahead {
+            mark: 9001,
+            tail: 9000
+        })
+    );
+    assert_eq!(ring.hash(), full);
+}
+
+/// A `Full` mark older than N rows is refused as a checked error and changes
+/// nothing; a mark exactly N rows old still restores.
+#[test]
+fn a_mark_older_than_n_rows_is_refused() {
+    let _s = serial();
+    let mut ring = FullRing::new();
+    let old = ring.mark();
+    ring.append(&ev(0));
+    let edge = ring.mark();
+    for i in 1..=N {
+        ring.append(&ev(i));
+    }
+    assert_eq!(ring.oldest(), 1);
+    let (tail, hash) = (ring.len(), ring.hash());
+    assert_eq!(
+        ring.restore(old),
+        Err(FullLogError::Overwritten { mark: 0, oldest: 1 })
+    );
+    assert_eq!((ring.len(), ring.hash()), (tail, hash));
+    ring.restore(edge).unwrap();
+    assert_eq!(ring.len(), 1);
 }
 
 /// The same events give the same hash on every run and every ring.
@@ -189,7 +187,8 @@ fn hash_is_stable_across_rings() {
     assert_eq!(a.hash(), chain(a.rows()));
 }
 
-/// Export copies rows into a ring allocated up front; exporting allocates nothing.
+/// Export copies rows into a ring allocated up front and allocates nothing;
+/// rows the ring has wrapped over are refused.
 #[test]
 fn export_allocates_nothing() {
     let _s = serial();
@@ -200,9 +199,9 @@ fn export_allocates_nothing() {
     }
     let armed = check::arm();
     let n = allocs_in(|| {
-        let cur = ring.export(0, &out);
+        let cur = ring.export(0, &out).unwrap();
         assert_eq!(cur, 10);
-        assert_eq!(ring.export(cur, &out), 10);
+        assert_eq!(ring.export(cur, &out), Ok(10));
     });
     assert_eq!(n, 0);
     assert_eq!(armed.disarm(), 0);
@@ -210,4 +209,14 @@ fn export_allocates_nothing() {
         assert_eq!(out.pop(), Some(ev(i).to_bytes()));
     }
     assert_eq!(out.pop(), None);
+    for i in 10..N + 20 {
+        ring.append(&ev(i));
+    }
+    assert_eq!(
+        ring.export(10, &out),
+        Err(Overwritten {
+            from: 10,
+            oldest: 20
+        })
+    );
 }

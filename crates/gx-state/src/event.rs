@@ -132,8 +132,10 @@ pub mod bucket {
 
     /// No bucket.
     pub const NONE: u8 = 0xFF;
-    /// At most this many buckets (03).
-    pub const MAX: usize = 64;
+    /// At most this many buckets (03 "Bucket keys"): 60 used by today's
+    /// catalogue, plus one per reserved-for-deferred kind (32) and room for
+    /// the zone-move classes and listened kinds those landings add; one u8 id.
+    pub const MAX: usize = 128;
 
     /// Kinds with no bucket (besides the reserved-for-deferred ones).
     pub const UNNAMED: u128 = K::FramePush.mask()

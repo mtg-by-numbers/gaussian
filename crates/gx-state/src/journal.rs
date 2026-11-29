@@ -21,8 +21,12 @@ use crate::event::Event;
 
 pub use crate::store::d03_events_journal::{FullMark, Mark, UndoRec};
 
-/// The mark buffer's bytes in every mode (01 "Byte ledger": 4,096 B plus four 16-byte marks).
-pub const MARK_BUFFER_BYTES: usize = 4096;
+/// The mark buffer's bytes in every mode (01 "Byte ledger", "Bookkeeping worst
+/// cases"): the cursor plus 44,664 record bytes, which hold the largest stated
+/// four-seat transition under one `Undo` mark (each seat shuffles a 10-card
+/// hand and a 50-card graveyard into its library and draws seven: 44,664 B),
+/// rounded to a whole 64-byte line. Then four 16-byte marks.
+pub const MARK_BUFFER_BYTES: usize = 44_672;
 /// Open undo marks at most (03 "Data": the mark stack is four deep).
 pub const MAX_MARKS: usize = 4;
 /// Bytes at the start of the buffer that hold its cursor.
@@ -82,6 +86,28 @@ pub mod pool {
 
 // ---------------------------------------------------------------- full log
 
+/// Why a `Full` log cannot roll back to a [`FullMark`] (03 "Undo marks"; 14
+/// "`Full` journal ring").
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FullLogError {
+    /// The ring has wrapped over rows after the mark: the mark is older than
+    /// the ring's N rows, so rolling back to it cannot be exact.
+    Overwritten {
+        /// The mark's tail.
+        mark: u64,
+        /// The oldest row the ring still holds.
+        oldest: u64,
+    },
+    /// The mark's tail is past the ring's tail: it was never taken from this
+    /// ring, or an earlier rollback went below it.
+    Ahead {
+        /// The mark's tail.
+        mark: u64,
+        /// The ring's tail.
+        tail: u64,
+    },
+}
+
 /// The `Full` journal's event log, implemented in `gx-log` (gx-state cannot
 /// depend on it, D3). `()` is the no-op log `NoJournal` and `Undo` pass.
 pub trait FullLog {
@@ -89,8 +115,12 @@ pub trait FullLog {
     fn append(&mut self, ev: &Event);
     /// The ring tail and chain hash, saved beside an open undo mark (03, `Full` journal mark).
     fn mark(&self) -> FullMark;
-    /// Truncate to a saved mark and restore its hash (rollback, D6).
-    fn restore(&mut self, mark: FullMark);
+    /// Check that a rollback to `mark` can run, changing nothing (rollback
+    /// asks before it restores any store byte).
+    fn check(&self, mark: FullMark) -> Result<(), FullLogError>;
+    /// Truncate to a saved mark and restore its hash (rollback, D6); a mark
+    /// the ring has wrapped past, or one ahead of its tail, is refused.
+    fn restore(&mut self, mark: FullMark) -> Result<(), FullLogError>;
 }
 
 impl FullLog for () {
@@ -98,7 +128,12 @@ impl FullLog for () {
     fn mark(&self) -> FullMark {
         FullMark::ZERO
     }
-    fn restore(&mut self, _mark: FullMark) {}
+    fn check(&self, _mark: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+    fn restore(&mut self, _mark: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
 }
 
 /// Bytes of a [`region::FULL`] record's body.
@@ -106,18 +141,16 @@ pub const FULL_BYTES: usize = 16;
 
 const fn full_to_bytes(m: &FullMark) -> [u8; FULL_BYTES] {
     let t = m.ring_tail.to_le_bytes();
-    let r = m.reserve.to_le_bytes();
     let h = m.chain_hash.to_le_bytes();
     [
-        t[0], t[1], t[2], t[3], r[0], r[1], r[2], r[3], h[0], h[1], h[2], h[3], h[4], h[5], h[6],
+        t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], h[0], h[1], h[2], h[3], h[4], h[5], h[6],
         h[7],
     ]
 }
 
 const fn full_from_bytes(b: &[u8]) -> FullMark {
     FullMark {
-        ring_tail: u32::from_le_bytes([b[0], b[1], b[2], b[3]]),
-        reserve: u32::from_le_bytes([b[4], b[5], b[6], b[7]]),
+        ring_tail: u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]),
         chain_hash: u64::from_le_bytes([b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]]),
     }
 }
@@ -218,6 +251,10 @@ pub enum MarkError {
     Target(u16),
     /// A capacity ran out (the keep output).
     Capacity(CapacityExceeded),
+    /// The `Full` log refused the mark's [`FullMark`]: the ring wrapped past
+    /// it (a `Full` mark older than the ring's N rows), checked before any
+    /// store byte is restored (14 "`Full` journal ring").
+    FullLog(FullLogError),
 }
 
 // ---------------------------------------------------------------- marks
