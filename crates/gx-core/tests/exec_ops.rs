@@ -377,6 +377,8 @@ fn deal_damage_marks_or_loses() {
     assert_eq!((t.log.of(K::MarkDamage), t.log.of(K::LoseLife)), (1, 1));
     // Each dealing is also its `DamageDealt` occurrence (CR 120.9); 0 is none (120.8).
     assert_eq!(t.log.of(K::DamageDealt), 2);
+    // REVIEW-229 F1: the occurrence follows the result, in its own batch.
+    assert_ne!(t.log.batches[2], t.log.batches[3]);
 }
 
 /// CR 701.69a: removing marked damage is a `ClearDamage` with its amount;
@@ -590,7 +592,7 @@ fn other_ops_are_unsupported() {
         ("COUNT r0, #1", Opcode::Count),
         ("CHOOSE_MAY r0, ctx.controller", Opcode::ChooseMay),
         ("ADD_MANA ctx.controller, #1", Opcode::AddMana),
-        ("LOSE_GAME ctx.controller", Opcode::LoseGame),
+        ("WIN_GAME ctx.controller", Opcode::WinGame),
     ] {
         assert_eq!(
             t.run(text, &[b.to_u32()]),

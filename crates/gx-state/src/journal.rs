@@ -618,7 +618,9 @@ impl<const LEN: usize> MarkBuffer<LEN> {
             return None;
         }
         let hd = self.read_header(at);
-        (hd.region == region::FULL).then(|| full_from_bytes(&self.rec()[at + UndoRec::SIZE..]))
+        // The record must be a whole `FullMark` (REVIEW-220 F6).
+        (hd.region == region::FULL && hd.len as usize == FULL_BYTES)
+            .then(|| full_from_bytes(&self.rec()[at + UndoRec::SIZE..]))
     }
 
     /// Drops every record pushed after `head` (a failed emit's partial

@@ -87,6 +87,15 @@ pub trait ChanceSource {
     /// old position of the card now at `k` (CR 701.24a). This order is the
     /// random result; [`permute`] applies it.
     fn shuffle(&mut self, order: &mut [u16]) -> Result<(), ChanceError>;
+
+    /// The live generator this source draws from, if it has one: `Rng`'s
+    /// state, or the inner source's for a wrapper. `gx-core::exec` sets it
+    /// to the store header's generator before a draw and reads it back
+    /// after, so a live run and its fold agree and a [`Recording`] still
+    /// sees every result (03 "Randomness").
+    fn generator(&mut self) -> Option<&mut Xoshiro256> {
+        None
+    }
 }
 
 /// Flips a coin: `true` is heads (value 0), `false` tails (value 1) (CR 705.1).
@@ -326,6 +335,10 @@ impl ChanceSource for Rng {
         check_shuffle_len(order.len())?;
         let state = &mut self.state;
         fisher_yates(order, |b| Ok(state.below(b)))
+    }
+
+    fn generator(&mut self) -> Option<&mut Xoshiro256> {
+        Some(&mut self.state)
     }
 }
 
@@ -567,5 +580,9 @@ impl<S: ChanceSource> ChanceSource for Recording<'_, S> {
     fn shuffle(&mut self, order: &mut [u16]) -> Result<(), ChanceError> {
         self.inner.shuffle(order)?;
         self.rec.shuffle(order)
+    }
+
+    fn generator(&mut self) -> Option<&mut Xoshiro256> {
+        self.inner.generator()
     }
 }

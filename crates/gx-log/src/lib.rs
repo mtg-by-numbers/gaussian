@@ -3,7 +3,7 @@
 //! Design: [03-events-journal.md](../../../docs/hld/03-events-journal.md); crate graph and module map in [00-overview](../../../docs/hld/00-overview.md#module-map).
 //!
 //! [`log`] holds the `Full` journal: every 16-byte event row in a ring of
-//! 64 KB pages, allocated only inside `alloc_scope!(log.ring)`, with the
+//! one fixed ring of rows, allocated only inside `alloc_scope!(log.ring)`, with the
 //! 64-bit chain hash folded over each row and the `Full` journal mark that
 //! rollback restores. [`replay`] re-applies a recorded log to its starting
 //! store and checks the chain hash and the final store.

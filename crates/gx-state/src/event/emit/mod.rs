@@ -30,6 +30,7 @@ use crate::zone::{self, Cause, END, MoveError, Parts, Pos, ZoneHeader, status};
 mod ce;
 mod control;
 mod counters;
+mod game;
 mod marks;
 mod moves;
 mod objects;
@@ -379,7 +380,9 @@ mod header_at {
     pub const N_SEATS: usize = 0;
     pub const STARTING: usize = 1;
     pub const LEFT: usize = 4;
+    pub const WINNERS: usize = 5;
     pub const FORMAT: usize = 6;
+    pub const FLAGS: usize = 7;
     pub const RNG: usize = 8;
     pub const NEXT_TS: usize = 40;
     pub const BATCH_NEXT: usize = 44;
@@ -487,6 +490,9 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::SeatLeaves => self.fold_seat_leaves(ev),
             K::DamageDealt => self.fold_damage_dealt(ev),
             K::GameSetup => self.fold_game_setup(ev),
+            K::GameOver => self.fold_game_over(ev),
+            K::Restart => self.fold_restart(ev),
+            K::EmptyPool => self.fold_empty_pool(ev),
             K::Tally => self.fold_tally(ev),
             K::PushAbility => self.fold_push_ability(ev),
             K::PopStack => self.fold_pop_stack(ev),
@@ -529,6 +535,9 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::Undesignate.mask()
     | K::SeatLeaves.mask()
     | K::GameSetup.mask()
+    | K::GameOver.mask()
+    | K::Restart.mask()
+    | K::EmptyPool.mask()
     | K::Tally.mask()
     | K::PushAbility.mask()
     | K::PopStack.mask()

@@ -238,15 +238,23 @@ impl Drop for Scope {
 /// Checking on this thread; see [`arm`].
 #[must_use = "checking stops when the guard is dropped"]
 pub struct Armed {
+    /// Whether an enclosing guard was armed (REVIEW-neon F13).
+    outer: bool,
+    /// The enclosing guard's unscoped count when this one armed.
+    outer_unscoped: u32,
     _not_send: core::marker::PhantomData<*const ()>,
 }
 
 /// Starts checking this thread: unscoped allocations are counted until the
-/// guard drops, and the drop panics if there were any.
+/// guard drops, and the drop panics if there were any. Guards nest: an inner
+/// guard counts from zero, and when it ends the outer guard is still armed
+/// and its count includes the inner one's (REVIEW-neon F13).
 pub fn arm() -> Armed {
-    UNSCOPED.with(|u| u.set(0));
-    ARMED.with(|a| a.set(true));
+    let outer_unscoped = UNSCOPED.with(|u| u.replace(0));
+    let outer = ARMED.with(|a| a.replace(true));
     Armed {
+        outer,
+        outer_unscoped,
         _not_send: core::marker::PhantomData,
     }
 }
@@ -259,17 +267,24 @@ impl Armed {
 
     /// Stops checking without failing; returns the unscoped count.
     pub fn disarm(self) -> u32 {
-        ARMED.with(|a| a.set(false));
-        let n = UNSCOPED.with(Cell::get);
+        let n = self.end();
         core::mem::forget(self);
+        n
+    }
+
+    /// Hands checking back to the enclosing guard (or stops it); returns
+    /// this guard's unscoped count.
+    fn end(&self) -> u32 {
+        let n = UNSCOPED.with(Cell::get);
+        ARMED.with(|a| a.set(self.outer));
+        UNSCOPED.with(|u| u.set(self.outer_unscoped.saturating_add(n)));
         n
     }
 }
 
 impl Drop for Armed {
     fn drop(&mut self) {
-        ARMED.with(|a| a.set(false));
-        let n = UNSCOPED.with(Cell::get);
+        let n = self.end();
         if n > 0 && !std::thread::panicking() {
             let size = FIRST_UNSCOPED_SIZE.with(Cell::get);
             panic!(
