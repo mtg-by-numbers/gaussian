@@ -1,9 +1,11 @@
 //! `ce`'s comparison of the entry list a refresh built with the one `chars`
-//! last walked: which static entries were added (and what they can reach), and
-//! whether anything else moved (06 "Incremental behaviour").
+//! last walked: which static entries were added or removed (and what they can
+//! reach), and whether anything else moved (06 "Incremental behaviour").
 
-use super::{CeEntry, NO_RECORD, entry_from_bytes, flag, head, u16_at, u32_at};
-use crate::derive::Refresh;
+use super::{CeEntry, NO_RECORD, entry_from_bytes, flag, head, layer, u16_at, u32_at};
+use crate::ce::part::{Op, Program};
+use crate::derive::{self, Facts, Refresh};
+use gx_state::event::emit::ce_scope;
 
 /// Bytes of the delta set at the largest layout (S/8 at eight seats).
 pub(super) const DELTA_MAX: usize = gx_state::store::n8::S / 8;
@@ -57,9 +59,11 @@ impl Sets {
 pub(super) enum Diff {
     /// The same entries (effect ids may have shifted).
     Same,
-    /// Only static entries were added; their reach went to the delta set.
-    Added,
-    /// An entry went, a record entry came, or the order is ambiguous.
+    /// Only static entries were added or removed; their reach went to the
+    /// delta set.
+    Narrow,
+    /// A record entry came, a record or control entry went, or the order is
+    /// ambiguous.
     Wide,
 }
 
@@ -68,8 +72,11 @@ fn entry_at_bytes(b: &[u8], i: usize) -> &[u8] {
         .unwrap_or(&[])
 }
 
-/// Marks in `delta` the slots static entry `e` newly reaches: its source for
-/// a self or characteristic-defining part, else every battlefield slot.
+/// Marks in `delta` the slots static entry `e` reaches: the object its source
+/// is attached to now for an "enchanted" or "equipped" part (CR 301.5c,
+/// 303.4e; none when unattached; the host it left is dirty from the move,
+/// `hosts_moved`), its source for a self or characteristic-defining part,
+/// else every battlefield slot (an object that left is dirty from its move).
 fn reach_of(r: &Refresh<'_, '_, '_>, e: &CeEntry, delta: &mut [u8; DELTA_MAX]) {
     let Some(p) = r.prog.part(e.routine, e.part) else {
         return;
@@ -79,21 +86,80 @@ fn reach_of(r: &Refresh<'_, '_, '_>, e: &CeEntry, delta: &mut [u8; DELTA_MAX]) {
             *b |= 1 << (si % 8);
         }
     };
+    let f = r.facts;
+    if p.filter.attached {
+        let host = f.slots.get(e.src as u16 as usize).map(|x| x.attached);
+        if let Some(h) = host.and_then(|a| f.resolve(a)) {
+            set(h);
+        }
+        return;
+    }
     if p.filter.self_only || p.cda {
         set(e.src as u16 as usize);
         return;
     }
-    let f = r.facts;
     for &si in gx_state::zone::segment(f.order, f.zones, f.index, gx_state::zone::battlefield(f.n))
     {
         set(usize::from(si));
     }
 }
 
+/// Whether a removed entry's change stays inside its reach: a static that
+/// neither changes control (every "you control" filter reads it, 613.1b),
+/// removes abilities (613.1f), copies, nor needs a full walk.
+fn narrow_gone(r: &Refresh<'_, '_, '_>, e: &CeEntry) -> bool {
+    e.record == NO_RECORD
+        && e.flags & flag::FULL_WALK == 0
+        && r.prog
+            .part(e.routine, e.part)
+            .is_some_and(|p| !matches!(p.op, Op::Control | Op::RemoveAll | Op::Copy))
+}
+
+/// Takes old entry `i` as removed: its reach goes to `delta`, unless it is
+/// not [`narrow_gone`] (then false).
+fn gone(r: &Refresh<'_, '_, '_>, old: &[u8], i: usize, sets: &mut Sets) -> bool {
+    let e = entry_from_bytes(entry_at_bytes(old, i));
+    let ok = narrow_gone(r, &e);
+    if ok {
+        reach_of(r, &e, &mut sets.delta);
+    }
+    ok
+}
+
+/// Takes the old entries from `i` on that sort strictly before new entry
+/// `n` as removed; returns the index of the first old entry left and
+/// whether it is `n`, or `None` when a removed one is not [`narrow_gone`].
+/// A kept entry costs one compare.
+fn gone_before(
+    r: &Refresh<'_, '_, '_>,
+    old: &[u8],
+    old_n: usize,
+    mut i: usize,
+    n: &[u8],
+    sets: &mut Sets,
+) -> Option<(usize, bool)> {
+    loop {
+        let Some(o) = (i < old_n).then(|| entry_at_bytes(old, i)) else {
+            return Some((i, false));
+        };
+        if same_entry(o, n) {
+            return Some((i, true));
+        }
+        if order_key(o) >= order_key(n) {
+            return Some((i, false));
+        }
+        if !gone(r, old, i, sets) {
+            return None;
+        }
+        i += 1;
+    }
+}
+
 /// Compares the old entries with the new ones, both in walk order, writing
-/// the reach of added static entries into `delta`. Survivors keep their
-/// relative order (effect ids follow record then slot order), so a mismatch
-/// is an addition when the new entry sorts strictly before the old one, and
+/// the reach of added and removed static entries into `delta`. Survivors
+/// keep their relative order (effect ids follow record then slot order), so
+/// a mismatch is an addition when the new entry sorts strictly before the
+/// old one, a removal when the old one sorts strictly before the new, and
 /// anything else is [`Diff::Wide`].
 fn diff_entries(
     r: &Refresh<'_, '_, '_>,
@@ -103,11 +169,15 @@ fn diff_entries(
     new_n: usize,
     sets: &mut Sets,
 ) -> Diff {
-    let (mut i, mut added) = (0, false);
+    let (mut i, mut moved) = (0, false);
     for j in 0..new_n {
         let n = entry_at_bytes(new, j);
         let src = u32_at(n, 0) as u16 as usize;
-        if i < old_n && same_entry(entry_at_bytes(old, i), n) {
+        let Some((k, same)) = gone_before(r, old, old_n, i, n, sets) else {
+            return Diff::Wide;
+        };
+        (i, moved) = (k, moved || k > i);
+        if same {
             sets.put(Sets::KEPT, src);
             i += 1;
             continue;
@@ -119,17 +189,19 @@ fn diff_entries(
         }
         reach_of(r, &entry_from_bytes(n), &mut sets.delta);
         sets.put(Sets::ADDED, src);
-        added = true;
+        moved = true;
     }
-    match (i == old_n, added) {
-        (false, _) => Diff::Wide,
-        (true, true) => Diff::Added,
-        (true, false) => Diff::Same,
+    for k in i..old_n {
+        if !gone(r, old, k, sets) {
+            return Diff::Wide;
+        }
+        moved = true;
     }
+    if moved { Diff::Narrow } else { Diff::Same }
 }
 
 /// [`diff_entries`] over the old list and the new one beside it, and, for
-/// added statics, the header's sets brought up to date.
+/// added or removed statics, the header's sets brought up to date.
 pub(super) fn compare(r: &mut Refresh<'_, '_, '_>, old_n: usize, n: usize) -> Diff {
     let mut sets = Sets {
         delta: [0; DELTA_MAX],
@@ -138,7 +210,7 @@ pub(super) fn compare(r: &mut Refresh<'_, '_, '_>, old_n: usize, n: usize) -> Di
     };
     let (old, new) = r.parts.ce_entries.split_at(CeEntry::SIZE * old_n);
     let diff = diff_entries(r, old, old_n, new, n, &mut sets);
-    if matches!(diff, Diff::Added) {
+    if matches!(diff, Diff::Narrow) {
         let s = r.parts.dr.s;
         let dlen = (s / 8).min(DELTA_MAX);
         let o = &mut *r.parts.ce_orders;
@@ -155,4 +227,55 @@ pub(super) fn compare(r: &mut Refresh<'_, '_, '_>, old_n: usize, n: usize) -> Di
         }
     }
     diff
+}
+
+/// Whether control entry `y` can reach slot `x`, as `chars`' scope test
+/// reads it: its locked set or ObjRef, its source's host for an attached
+/// part, its source for a self part; any other filter may (CR 613.1b). An
+/// attached link moves only with `Attach`, which re-stamps the attachment
+/// and so rebuilds `ce` (CR 613.7e); a link `Unattach` cleared reaches less.
+fn reaches(f: &Facts<'_>, prog: &dyn Program, y: &CeEntry, x: usize) -> bool {
+    if let Some(set) = ce_scope::set(y.scope) {
+        let w = f.locked.len() / ce_scope::SETS as usize;
+        return derive::has(f.locked.get(set * w..(set + 1) * w).unwrap_or(&[]), x);
+    }
+    if y.scope != ce_scope::NONE {
+        return f.resolve(y.scope) == Some(x);
+    }
+    let Some(p) = prog.part(y.routine, y.part) else {
+        return false;
+    };
+    let src = y.src as u16 as usize;
+    if p.filter.attached {
+        return f.slots.get(src).and_then(|s| f.resolve(s.attached)) == Some(x);
+    }
+    !(p.filter.self_only || p.cda) || src == x
+}
+
+/// Whether some static control entry's source can be reached by another
+/// control entry among the `n` sorted entries in `ents` (06 "Layer 2's
+/// you"): only then can a later layer-2 entry make the source's committed
+/// controller differ from the one its own entry applies with (613.7), so
+/// `chars` must walk the source (#353). Layers 1 and 2 only; entries are few.
+pub(super) fn control_reached(f: &Facts<'_>, prog: &dyn Program, ents: &[u8], n: usize) -> bool {
+    let control = |i: usize| {
+        let e = entry_from_bytes(entry_at_bytes(ents, i));
+        let c = e.layer == layer::L2
+            && prog
+                .part(e.routine, e.part)
+                .is_some_and(|p| p.op == Op::Control);
+        c.then_some(e)
+    };
+    let l2 = (0..n)
+        .take_while(|&i| super::layer_at(ents, i) <= layer::L2)
+        .count();
+    (0..l2)
+        .filter_map(|i| control(i).map(|e| (i, e)))
+        .any(|(i, x)| {
+            x.record == NO_RECORD
+                && (0..l2).any(|j| {
+                    j != i
+                        && control(j).is_some_and(|y| reaches(f, prog, &y, x.src as u16 as usize))
+                })
+        })
 }

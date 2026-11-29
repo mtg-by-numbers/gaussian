@@ -80,18 +80,32 @@ pub(crate) mod head {
     pub const COUNT: usize = 0;
     pub const FLAGS: usize = 2;
     pub const SUM: usize = 4;
-    /// Bit 0: some entry removes abilities or changes control; bit 1: some
-    /// entry changes control (layer 2, [`super::controls`]); bit 2: some
-    /// entry is a layer-1a copy (`chars::copies`, CR 613.2a).
+    /// Bits ([`special`]), all written at every build: what makes `chars`
+    /// widen or decode entries, so a refresh tests one u16, never the list.
     pub const SPECIAL: usize = 8;
+    /// [`SPECIAL`] bits.
+    pub mod special {
+        /// Some entry removes all abilities (CR 613.1f): R is every slot.
+        pub const REMOVE_ALL: u16 = 1;
+        /// Some entry changes control, or some slot's `ctl_base` is away from
+        /// its base (CR 613.1b, [`super::super::controls`]).
+        pub const CONTROLS: u16 = 2;
+        /// Some entry is a layer-1a copy (`chars::copies`, CR 613.2a).
+        pub const COPY: u16 = 4;
+        /// Some layer-2 entry changes control.
+        pub const CONTROL_ENTRY: u16 = 8;
+        /// Some static control entry's source can be reached by another
+        /// control entry (`chars` then walks every layer-2 source, 613.7).
+        pub const CONTROL_REACHED: u16 = 16;
+    }
     /// Header flag: the entry set changed since `chars` last consumed it.
     pub const CHANGED: u16 = 1;
-    /// Header flag: the change is more than static entries added (an entry
-    /// went, a record changed, the set was rebuilt from zero), so `chars`
-    /// walks every slot. Cleared with `CHANGED`.
+    /// Header flag: the change is more than static entries added or gone (a
+    /// record or control entry changed, the set was rebuilt from zero), so
+    /// `chars` walks every slot. Cleared with `CHANGED`.
     pub const WIDE: u16 = 2;
-    /// First byte of the delta set: S bits, the slots the entries added
-    /// since `chars` last consumed may reach.
+    /// First byte of the delta set: S bits, the slots the entries added or
+    /// removed since `chars` last consumed may reach.
     pub const DELTA: usize = 16;
 }
 
@@ -238,10 +252,9 @@ pub(crate) fn take_changed(orders: &mut [u8], s: usize) -> bool {
     f & head::CHANGED != 0
 }
 
-/// Whether some entry removes abilities or changes control (CR 613.6,
-/// 613.1b): what makes a dirty source widen `chars`' walk.
-pub(crate) fn special(orders: &[u8]) -> bool {
-    u16_at(orders, head::SPECIAL) & 1 != 0
+/// The [`head::special`] bits of a `ce_orders` region.
+pub(crate) fn special(orders: &[u8]) -> u16 {
+    u16_at(orders, head::SPECIAL)
 }
 
 /// Whether some entry changes control, or some slot's store controller is
@@ -250,7 +263,7 @@ pub(crate) fn special(orders: &[u8]) -> bool {
 /// (`gx-core::control::follow`). Written at every build, so a game with no
 /// control change reads a clear bit and walks nothing.
 pub fn controls(v: &View<'_>) -> bool {
-    u16_at(v.ce_orders, head::SPECIAL) & 2 != 0
+    special(v.ce_orders) & head::special::CONTROLS != 0
 }
 
 /// Whether the change `chars` has not yet consumed is more than static
@@ -267,8 +280,8 @@ pub(crate) fn added_src(orders: &[u8], s: usize, si: usize) -> bool {
         .is_some_and(|b| b & (1 << (si % 8)) != 0)
 }
 
-/// The slots the entries added since `chars` last consumed may reach (a
-/// superset of the objects those entries change), ascending.
+/// The slots the entries added or removed since `chars` last consumed may
+/// reach (a superset of the objects those entries change), ascending.
 pub(crate) fn delta_slots(orders: &[u8], s: usize) -> impl Iterator<Item = usize> + '_ {
     orders
         .get(head::DELTA..head::DELTA + s / 8)
@@ -333,18 +346,18 @@ fn key(e: &CeEntry) -> (u8, u8, u32, u16, u8) {
 struct Builder<'b> {
     out: &'b mut [u8],
     n: usize,
-    /// The [`head::SPECIAL`] bits of the parts pushed: bit 0 makes `chars`
-    /// widen its walk from any dirty source (see `chars::seed`).
+    /// The [`head::special`] bits of the parts pushed (see `chars::seed`).
     special: u16,
 }
 
 impl Builder<'_> {
     /// Notes a pushed part's op in the header bits.
     fn mark(&mut self, op: Option<part::Op>) {
+        use head::special as sp;
         self.special |= match op {
-            Some(part::Op::Control) => 3,
-            Some(part::Op::RemoveAll) => 1,
-            Some(part::Op::Copy) => 4,
+            Some(part::Op::Control) => sp::CONTROLS | sp::CONTROL_ENTRY,
+            Some(part::Op::RemoveAll) => sp::REMOVE_ALL,
+            Some(part::Op::Copy) => sp::COPY,
             _ => 0,
         };
     }
@@ -475,13 +488,15 @@ fn add_statics(
     // A phased-out permanent's statics do not function (702.26b), and a
     // face-down one has none of its printed abilities (708.2a).
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
+    let mut bases = 0u8;
     for (si, slot) in f.slots.iter().take(f.slot_high).enumerate() {
         // Cheapest tests first: most slots are free or hold a card with no
         // statics, and the zone bit is only needed for one that has some.
         // A store controller still away from its base (`ctl_base`) keeps
         // the control bit on after the last control effect ends, so the
-        // store follows layer 2 back (CR 613.1b): one byte read per slot.
-        b.special |= u16::from(slot.ctl_base != 0) << 1;
+        // store follows layer 2 back (CR 613.1b): one OR per slot. Only the
+        // low nibble is the base; the high one is reserved (D8).
+        bases |= slot.ctl_base;
         if slot.zone == gx_state::zone::NONE || slot.status & hidden != 0 {
             continue;
         }
@@ -540,6 +555,7 @@ fn add_statics(
             effect += 1;
         }
     }
+    b.special |= u16::from(bases & 0xF != 0) * head::special::CONTROLS;
     Ok(())
 }
 
@@ -603,7 +619,13 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u16), DeriveE
     let first = add_records(r.facts, r.prog, &mut b)?;
     add_statics(r.facts, r.prog, &mut b, first, effects)?;
     b.sort();
-    Ok((b.n, b.special))
+    let mut special = b.special;
+    if special & head::special::CONTROL_ENTRY != 0
+        && delta::control_reached(r.facts, r.prog, b.out, b.n)
+    {
+        special |= head::special::CONTROL_REACHED;
+    }
+    Ok((b.n, special))
 }
 
 /// Rebuilds the entries from the store and program (06 "`ce` refresh"),
@@ -652,7 +674,7 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     };
     flags |= match diff {
         Diff::Same => 0,
-        Diff::Added => head::CHANGED,
+        Diff::Narrow => head::CHANGED,
         Diff::Wide => head::CHANGED | head::WIDE,
     };
     if sum != old_sum {
