@@ -104,6 +104,47 @@ fn ability_of<'p, G: EmitStore>(
     prog.ability(s.card, s.face, i)
 }
 
+/// Words in a slot bitset at the largest layout.
+const SLOT_WORDS: usize = gx_state::store::n8::S.div_ceil(32);
+
+/// The slots of the permanents `seat` controls, as a bitset walked in slot
+/// order: built from the battlefield's segment (01 "zone order"), so an
+/// enumeration costs the battlefield, not S. The eight-seat layout has the
+/// most slots, so every layout's slots fit.
+fn controlled<G: EmitStore>(g: &mut G, seat: u8) -> [u32; SLOT_WORDS] {
+    let mut set = [0u32; SLOT_WORDS];
+    let r = g.regions();
+    let bf = zone::battlefield(r.n);
+    for &slot in zone::segment(r.order, r.zones, r.index, bf) {
+        let on = r
+            .slots
+            .get(slot as usize)
+            .is_some_and(|s| s.zone == bf && s.controller() == seat);
+        if !on {
+            continue;
+        }
+        if let Some(w) = set.get_mut(slot as usize / 32) {
+            *w |= 1 << (slot % 32);
+        }
+    }
+    set
+}
+
+/// The set bits of `set`, ascending.
+fn bits(set: &[u32]) -> impl Iterator<Item = u16> + '_ {
+    set.iter().enumerate().flat_map(|(k, &w)| {
+        let mut m = w;
+        core::iter::from_fn(move || {
+            if m == 0 {
+                return None;
+            }
+            let b = m.trailing_zeros() as usize;
+            m &= m - 1;
+            Some((32 * k + b) as u16)
+        })
+    })
+}
+
 /// Whether `seat` may activate ability `i` of the permanent in `slot` now:
 /// `seat` controls it on the battlefield (CR 602.2), `{T}` finds it
 /// untapped (602.5a), the pool pays its mana cost (602.2b), it has no
@@ -156,17 +197,8 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) {
     let mana_class = cls == crate::legal::class::MANA;
     let prog = cx.env.derive.prog;
-    let n = cx.g.regions().slots.len();
-    for slot in 0..n as u16 {
-        let on = {
-            let r = cx.g.regions();
-            r.slots
-                .get(slot as usize)
-                .is_some_and(|s| s.zone == zone::battlefield(r.n) && s.controller() == seat)
-        };
-        if !on {
-            continue;
-        }
+    let mine = controlled(cx.g, seat);
+    for slot in bits(&mine) {
         for i in 0..MAX_ABILITIES {
             let Some(ab) = ability_of(cx.g, prog, slot, i) else {
                 break;
@@ -454,8 +486,10 @@ pub fn potential<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 ) -> [u32; gx_state::event::mana::CELLS] {
     let mut cells = mana::pool(cx.g, seat);
     let prog = cx.env.derive.prog;
-    let n = cx.g.regions().slots.len();
-    for slot in 0..n as u16 {
+    // `ready` refuses a slot `seat` does not control on the battlefield, so
+    // only those are asked for their abilities, in slot order.
+    let mine = controlled(cx.g, seat);
+    for slot in bits(&mine) {
         for i in 0..MAX_ABILITIES {
             let Some(ab) = ability_of(cx.g, prog, slot, i) else {
                 break;

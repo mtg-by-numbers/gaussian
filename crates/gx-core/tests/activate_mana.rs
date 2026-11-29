@@ -350,3 +350,77 @@ fn an_ability_that_draws_uses_the_stack() {
     assert_eq!(w.hand(seat), hand + 1, "it drew");
     assert_eq!(armed.disarm(), 0);
 }
+
+/// Every slot, every ability index, through the public `activatable` test:
+/// the reference `activate::list` must equal, code for code (CR 602.2,
+/// 605.3a). `list` walks only the battlefield's segment; this walks all S.
+fn naive(
+    cx: &mut Ctx<'_, '_, J, NoLog, St, StoreRng>,
+    seat: u8,
+    cls: u8,
+    out: &mut [u32],
+) -> usize {
+    use gx_core::control::activate::{MAX_ABILITIES, activatable, operand};
+    let mut n = 0;
+    for slot in 0..n4::S as u16 {
+        for i in 0..MAX_ABILITIES {
+            let mana = activatable(cx, seat, slot, i, true);
+            let any = activatable(cx, seat, slot, i, false);
+            let take = if cls == class::MANA {
+                mana
+            } else {
+                any && !mana
+            };
+            if take && n < out.len() {
+                out[n] = gx_core::legal::code(cls, operand(slot, i));
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+#[test]
+fn the_activation_list_walks_the_battlefield_in_slot_order() {
+    let (mut w, stones) = world_with(STONE);
+    // Idols for every seat at higher slots, then one stone stolen and one
+    // tapped, so the controller, zone and `{T}` tests all bite.
+    for s in 0..4u32 {
+        let o = w.with(|cx| {
+            let b = cx.batch().unwrap();
+            let to = pack_dest(zone::battlefield(4), Pos::Top);
+            let ev = Event::zone_move(b, 310 + s, to, Cause::Create).with_b(u32::from(IDOL));
+            cx.emit_with(&ev, &[]).unwrap()
+        });
+        w.g.slots[o.slot as usize].set_controller(3 - s as u8);
+    }
+    w.g.slots[stones[0].slot as usize].set_controller(2);
+    w.g.slots[stones[1].slot as usize].status |= status::TAPPED;
+    let armed = gx_alloc::check::arm();
+    let mut o = w.step();
+    let mut checked = 0;
+    for step in 0..200u16 {
+        let d = decision(o);
+        if d.kind == DecisionKind::Priority {
+            for seat in 0..4u8 {
+                for cls in [class::MANA, class::ACTIVATE] {
+                    let (mut a, mut b) = ([0u32; 16], [0u32; 16]);
+                    let (na, nb) = w.with(|cx| {
+                        let mut sink = gx_core::legal::Sink::all(&mut a);
+                        gx_core::control::activate::list(cx, seat, cls, &mut sink);
+                        (sink.count() as usize, naive(cx, seat, cls, &mut b))
+                    });
+                    assert_eq!(
+                        a[..na],
+                        b[..nb],
+                        "seat {seat} class {cls:#x} at step {step}"
+                    );
+                    checked += na;
+                }
+            }
+        }
+        o = w.apply(&d, step % d.count);
+    }
+    assert_eq!(armed.disarm(), 0);
+    assert!(checked > 0, "some activation was listed");
+}

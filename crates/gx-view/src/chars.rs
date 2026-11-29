@@ -348,10 +348,6 @@ struct Walk<'w, 'f> {
 }
 
 impl Walk<'_, '_> {
-    fn in_r(&self, o: usize) -> bool {
-        derive::has(self.sets.get(..self.words).unwrap_or(&[]), o)
-    }
-
     fn fixed_set(&self, effect: u16) -> Option<usize> {
         self.fixed
             .get(..self.nfixed)?
@@ -420,7 +416,8 @@ impl Walk<'_, '_> {
         let w = self.words;
         let you = effect_controller(self.f, self.walk, e);
         let set = fixed.and_then(|k| self.sets.get(k * w..(k + 1) * w));
-        for o in (0..self.walk.len()).filter(|&o| self.in_r(o)) {
+        let r_set = self.sets.get(..w).unwrap_or(&[]);
+        for o in derive::members(r_set) {
             let member = match set {
                 Some(set) => derive::has(set, o),
                 None => self.scoped(e, p, you, o),
@@ -464,8 +461,8 @@ impl Walk<'_, '_> {
         let regs = (e.record != ce::NO_RECORD)
             .then(|| self.f.ce.get(e.record as usize).map(|r| r.regs))
             .flatten();
-        for (o, x) in self.walk.iter_mut().enumerate() {
-            if derive::has(mem, o) {
+        for o in derive::members(mem) {
+            if let Some(x) = self.walk.get_mut(o) {
                 apply(&p, x, ctl, regs);
             }
         }
@@ -606,10 +603,22 @@ fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> bool {
                 || (reach(&e) && r.parts.dr.dirty_slot(src) & SLOT_INPUTS != 0)
         })
     };
+    // A word of R at a time from 32 slots' dirty masks (S is a multiple of 32).
     let set = r.work.sets.get_mut(..words).unwrap_or(&mut []);
-    for si in 0..s {
-        let on = view_full || r.parts.dr.dirty_slot(si) & SLOT_INPUTS != 0;
-        derive::put(set, si, on);
+    let masks = r.parts.dr.dirty.as_chunks::<8>().0;
+    for (k, w) in set.iter_mut().enumerate() {
+        *w = if view_full {
+            u32::MAX
+        } else {
+            let mut x = 0u32;
+            let at = 32 * k;
+            for (b, m) in masks.get(at..at + 32).unwrap_or(&[]).iter().enumerate() {
+                if u64::from_le_bytes(*m) & SLOT_INPUTS != 0 {
+                    x |= 1 << b;
+                }
+            }
+            x
+        };
     }
     view_full
 }
@@ -630,29 +639,46 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     seed(r, full);
     let s = r.parts.dr.s;
     let words = s / 32;
-    let mut count = 0;
-    for si in 0..s {
-        let in_r = derive::has(r.work.sets.get(..words).unwrap_or(&[]), si);
-        let w = if in_r {
-            count += 1;
-            base(r.facts, r.prog, si)
-        } else {
-            entry_at(r.parts.chars, si)
-        };
-        if let Some(x) = r.work.walk.get_mut(si) {
-            *x = w;
-        }
-    }
+    let count = seed_walk(r, n_entries, words);
     r.work.started.fill(0);
     walk_layers(r, n_entries, words)?;
-    for si in 0..s {
-        if derive::has(r.work.sets.get(..words).unwrap_or(&[]), si) {
+    for k in 0..words {
+        let word = r.work.sets.get(k).copied().unwrap_or(0);
+        for si in derive::members(&[word]).map(|b| 32 * k + b) {
             let w = r.work.walk.get(si).copied().unwrap_or(ChEntry::ZERO);
             commit(r, si, &w);
             r.parts.dr.take_slot(si, r.take_slot);
         }
     }
     Ok(count)
+}
+
+/// Fills the walk before layer 1: layer 0 ([`base`]) for every slot in R,
+/// and the committed entry for each `ce` entry's source outside R. The walk
+/// reads a slot outside R only as a source (`live`, `effect_controller`):
+/// `scoped`, `apply` and `commit` touch members of R alone. So a one-slot R
+/// costs one slot plus the sources, not S (06 "Incremental behaviour").
+/// Returns |R|.
+fn seed_walk(r: &mut Refresh<'_, '_, '_>, n_entries: usize, words: usize) -> u32 {
+    let mut count = 0;
+    let set = r.work.sets.get(..words).unwrap_or(&[]);
+    for si in derive::members(set) {
+        count += 1;
+        if let Some(x) = r.work.walk.get_mut(si) {
+            *x = base(r.facts, r.prog, si);
+        }
+    }
+    for i in 0..n_entries {
+        let e = ce::entry_from_bytes(r.parts.ce_entries.get(CeEntry::SIZE * i..).unwrap_or(&[]));
+        let src = e.src as u16 as usize;
+        if src < r.parts.dr.s
+            && !derive::has(r.work.sets.get(..words).unwrap_or(&[]), src)
+            && let Some(x) = r.work.walk.get_mut(src)
+        {
+            *x = entry_at(r.parts.chars, src);
+        }
+    }
+    count
 }
 
 fn walk_layers(

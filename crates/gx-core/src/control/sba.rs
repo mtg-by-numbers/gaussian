@@ -88,15 +88,17 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let s = cx.g.regions().slots.len();
     let sb = s / 8;
     let len = frame_size(FrameKind::Sba, s, 0) - H;
-    let mut body = [0u8; MAX_BODY];
     let mut any = false;
-    {
+    // The body is zeroed only once a candidate exists: most passes have
+    // none, and the buffer is sized for the largest layout.
+    let mut body = {
         let env = &mut *cx.env;
         let cand = sba_cand::pull(&*cx.g, &mut *cx.d, &env.derive.prog, &mut env.derive.work)
             .map_err(|_| StepError::Derive)?;
         if cand.summary() == 0 {
             return Ok(false);
         }
+        let mut body = [0u8; MAX_BODY];
         for c in 0..OBJ_CHECKS {
             let at = SETS - H + c * sb;
             if let (Some(dst), true) = (body.get_mut(at..at + sb), OBJ_BUILT & (1 << c) != 0) {
@@ -112,7 +114,8 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
             any |= m != 0;
         }
-    }
+        body
+    };
     if !any {
         return Ok(false);
     }

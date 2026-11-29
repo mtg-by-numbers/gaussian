@@ -279,6 +279,7 @@ pub struct DerivedRegions<'a> {
 }
 
 impl DerivedRegions<'_> {
+    #[inline]
     fn or_mask(&mut self, i: usize, f: FacetSet) {
         if let Some(b) = self.dirty.get_mut(8 * i..8 * i + 8) {
             let mut w = [0u8; 8];
@@ -286,6 +287,7 @@ impl DerivedRegions<'_> {
             b.copy_from_slice(&(u64::from_le_bytes(w) | f).to_le_bytes());
         }
     }
+    #[inline]
     fn mask(&self, i: usize) -> FacetSet {
         let mut w = [0u8; 8];
         if let Some(b) = self.dirty.get(8 * i..8 * i + 8) {
@@ -294,24 +296,29 @@ impl DerivedRegions<'_> {
         u64::from_le_bytes(w)
     }
     /// Sets dirty facets `f` of slot `slot`.
+    #[inline]
     pub fn set_dirty_slot(&mut self, slot: usize, f: FacetSet) {
         if slot < self.s {
             self.or_mask(slot, f);
         }
     }
     /// Sets dirty facets `f` of seat `seat`.
+    #[inline]
     pub fn set_dirty_seat(&mut self, seat: usize, f: FacetSet) {
         self.or_mask(self.s + seat, f);
     }
     /// Slot `slot`'s dirty facets.
+    #[inline]
     pub fn dirty_slot(&self, slot: usize) -> FacetSet {
         self.mask(slot)
     }
     /// Seat `seat`'s dirty facets.
+    #[inline]
     pub fn dirty_seat(&self, seat: usize) -> FacetSet {
         self.mask(self.s + seat)
     }
     /// Facet bit `bit`'s generation.
+    #[inline]
     pub fn generation(&self, bit: usize) -> u32 {
         let mut w = [0u8; 4];
         if let Some(b) = self.generations.get(4 * bit..4 * bit + 4) {
@@ -321,6 +328,7 @@ impl DerivedRegions<'_> {
     }
     /// Clears facets `f` of slot `slot` and returns the ones that were set:
     /// a view consumes the dirty bits it refreshed from (03 "Incremental behaviour").
+    #[inline]
     pub fn take_slot(&mut self, slot: usize, f: FacetSet) -> FacetSet {
         if slot >= self.s {
             return 0;
@@ -328,9 +336,11 @@ impl DerivedRegions<'_> {
         self.take(slot, f)
     }
     /// Clears facets `f` of seat `seat` and returns the ones that were set.
+    #[inline]
     pub fn take_seat(&mut self, seat: usize, f: FacetSet) -> FacetSet {
         self.take(self.s + seat, f)
     }
+    #[inline]
     fn take(&mut self, i: usize, f: FacetSet) -> FacetSet {
         let had = self.mask(i);
         if let Some(b) = self.dirty.get_mut(8 * i..8 * i + 8) {
@@ -339,12 +349,14 @@ impl DerivedRegions<'_> {
         had & f
     }
     /// Clears facets `f` on every slot and seat (a view that rebuilt in full).
+    #[inline]
     pub fn clear_all(&mut self, f: FacetSet) {
         for w in self.dirty.as_chunks_mut::<8>().0 {
             *w = (u64::from_le_bytes(*w) & !f).to_le_bytes();
         }
     }
     /// View `v`'s generation (16 views after the 64 facets, D11).
+    #[inline]
     pub fn view_generation(&self, v: usize) -> u32 {
         if v >= VIEWS {
             return 0;
@@ -352,6 +364,7 @@ impl DerivedRegions<'_> {
         self.generation(64 + v)
     }
     /// One more generation for view `v` (0 to 15), after it refreshed; never down (D11).
+    #[inline]
     pub fn bump_view(&mut self, v: usize) {
         if v >= VIEWS {
             return;
@@ -364,6 +377,7 @@ impl DerivedRegions<'_> {
     }
     /// One more generation for every facet in `f`. Generations only go up
     /// within a game epoch (D11); a u32 wraps after 2^32 bumps of one facet.
+    #[inline]
     pub fn bump(&mut self, f: FacetSet) {
         let mut m = f;
         while m != 0 {
@@ -400,6 +414,7 @@ macro_rules! layout {
         impl EmitStore for crate::store::$m::Store {
             type Derived = crate::store::$m::Derived;
             type Marks = crate::store::$m::Marks;
+            #[inline]
             fn regions(&mut self) -> Regions<'_, Self::Marks> {
                 Regions {
                     n: crate::store::$m::N,
@@ -444,6 +459,7 @@ macro_rules! layout {
         }
         impl EmitDerived for crate::store::$m::Derived {
             const ZERO: Self = crate::store::$m::Derived::ZERO;
+            #[inline]
             fn regions(&mut self) -> DerivedRegions<'_> {
                 DerivedRegions {
                     dirty: &mut self.dirty,

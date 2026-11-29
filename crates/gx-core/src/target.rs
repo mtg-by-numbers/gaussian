@@ -22,7 +22,15 @@ use crate::exec::{SEAT_LIMIT, zone_code};
 
 /// The zone code (exec's `zone_code`) of zone number `z` at `n` seats.
 fn code_of(z: u8, n: usize) -> Option<u8> {
-    let codes = [zone_code::LIBRARY, zone_code::HAND, zone_code::GRAVEYARD];
+    // Seat zones come first, three per seat (library, hand, graveyard), so
+    // the code is the zone number mod 3: no walk over the seats.
+    if (z as usize) < 3 * n {
+        return Some(match z % 3 {
+            0 => zone_code::LIBRARY,
+            1 => zone_code::HAND,
+            _ => zone_code::GRAVEYARD,
+        });
+    }
     if z == zone::battlefield(n) {
         return Some(zone_code::BATTLEFIELD);
     }
@@ -35,13 +43,7 @@ fn code_of(z: u8, n: usize) -> Option<u8> {
     if z == zone::command(n) {
         return Some(zone_code::COMMAND);
     }
-    (0..n).find_map(|s| {
-        codes.iter().copied().find(|&c| match c {
-            zone_code::LIBRARY => zone::library(s) == z,
-            zone_code::HAND => zone::hand(s) == z,
-            _ => zone::graveyard(s) == z,
-        })
-    })
+    None
 }
 
 /// Whether `v` (a seat below `SEAT_LIMIT`, else an ObjRef) is a legal
