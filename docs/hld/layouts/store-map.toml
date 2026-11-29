@@ -10,13 +10,13 @@ label = "store, 4 seats"
 regions = [
   { name = "seats, header", bytes = 480, kind = "seatsg" },
   { name = "slots", bytes = 32768, kind = "objects" },
-  { name = "zones", bytes = 1152, kind = "objects" },
+  { name = "zones", bytes = 1220, kind = "objects" },
   { name = "LKI", bytes = 4104, kind = "objects" },
   { name = "control, marks", bytes = 6176, kind = "procedure" },
   { name = "triggers, shields", bytes = 3360, kind = "procedure" },
   { name = "effects", bytes = 4632, kind = "effectsg" },
   { name = "combat", bytes = 5140, kind = "procedure" },
-  { name = "pools", bytes = 5464, kind = "procedure" },
+  { name = "pools", bytes = 5724, kind = "procedure" },
 ]
 
 [[map.bars]]
@@ -24,13 +24,13 @@ label = "store, 8 seats"
 regions = [
   { name = "seats, header", bytes = 960, kind = "seatsg" },
   { name = "slots", bytes = 65536, kind = "objects" },
-  { name = "zones", bytes = 2288, kind = "objects" },
+  { name = "zones", bytes = 2420, kind = "objects" },
   { name = "LKI", bytes = 8208, kind = "objects" },
   { name = "control, marks", bytes = 8224, kind = "procedure" },
   { name = "triggers, shields", bytes = 6704, kind = "procedure" },
   { name = "effects", bytes = 9256, kind = "effectsg" },
   { name = "combat", bytes = 10264, kind = "procedure" },
-  { name = "pools", bytes = 10912, kind = "procedure" },
+  { name = "pools", bytes = 11432, kind = "procedure" },
 ]
 
 [[map.bars]]

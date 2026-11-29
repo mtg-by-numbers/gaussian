@@ -8,7 +8,7 @@ fields = [
   { name = "active", bytes = 1, type = "seat", kind = "seats" },
   { name = "priority", short = "prio", bytes = 1, type = "seat", kind = "seats" },
   { name = "left", bytes = 1, type = "seat mask", kind = "seats", note = "seats that have left the game (SEAT_STATUS, CR 800.4a)" },
-  { name = "passes", bytes = 1, type = "u8", kind = "control", note = "the one pass counter (CR 117.4, D7)" },
+  { name = "reserve", bytes = 1, kind = "reserve", note = "was the pass counter; it lives in the Priority frame (04, D7)" },
   { name = "format", bytes = 1, type = "u8", kind = "identity", note = "row of gx-prog::format" },
   { name = "flags", bytes = 1, type = "u8 bits", kind = "status", note = "active_left (CR 800.4j)" },
 ]

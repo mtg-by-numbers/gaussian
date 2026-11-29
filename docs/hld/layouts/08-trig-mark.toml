@@ -1,6 +1,6 @@
 [record]
 name = "08-trig-mark"
-title = "Trigger mark (store): 8 bytes"
+title = "Trigger record (store): 8 bytes"
 size = 8
 fields = [
   { name = "source", bytes = 4, type = "ObjRef", kind = "identity" },

@@ -1,0 +1,10 @@
+[record]
+name = "06-lki-spill-pool"
+title = "LKI spill pool header: 8 bytes, then S/8 LkiSpill entries (1,032 bytes at four seats, 2,056 at eight)"
+size = 8
+fields = [
+  { name = "free", bytes = 2, type = "u16 LKI spill id", kind = "link", note = "head of the free list" },
+  { name = "used", bytes = 2, type = "u16", kind = "counters" },
+  { name = "high", bytes = 2, type = "u16", kind = "counters", note = "high-water mark, reported per game" },
+  { name = "reserve", bytes = 2, kind = "reserve" },
+]

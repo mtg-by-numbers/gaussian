@@ -111,8 +111,11 @@ combatant has first or double strike, then for the regular step (510.4).
 ![BlockPair, 4 bytes](img/10-block-pair.svg)
 
 Every width scales with the seat count S (512 slots at four seats, 1,024 at
-eight). The combatant table holds S/2 rows (256 at four seats, 512 at eight)
-and as many block pairs; row indexes are u16. An object's combat role is the
+eight). The combatant table holds S/4 rows (128 at four seats, 256 at eight,
+2,048 and 4,096 bytes) and as many block pairs (512 and 1,024 bytes); row
+indexes are u16. A 129th combatant or block pair at four seats is a capacity
+stall, counted, never a silent drop; G0 measures the largest token combat in
+the corpus against it. An object's combat role is the
 attacking and blocking bits of its slot status; its row is found by a scan of
 the live rows, which number a few dozen in a typical combat. The table is
 cleared when the combat phase ends (CR 511.3). Exceeding a capacity is a
@@ -144,7 +147,7 @@ restriction, requirement and cost into a check record of one of these kinds.
 | `BlockCapacity(blocker, n)` | blocker | "can block an additional creature" | source arc capacity `n` |
 | `CountBound(side, max)` | declaration | "no more than two creatures can attack" | sink capacity |
 | `Alone(subject, mode)` | declaration | "can't attack alone", "can attack only alone" (506.5) | case split, at most three cases |
-| `AttackCost`, `BlockCost` | pair | propaganda-style taxes (508.1g-j, 509.1d-f) | legal edge, never "able" for rewards |
+| `AttackCost`, `BlockCost` | pair | propaganda-style taxes (508.1g-j, 509.1d-f) | legal edge; no reward until the seat chooses to pay it, then a free edge with its reward |
 
 A check kind outside this table makes `gx-compile` refuse the card by name.
 These are the kinds behind the named checks of the keyword expansion
@@ -170,18 +173,31 @@ flowchart TB
 The graph runs from a source to each blocker (capacity n), from blocker to
 attacker for each legal pair, and from each attacker to the sink (capacity
 max). With no requirement, every locally legal option is extendable except
-under menace and count bounds. Rewards are cost -1 on arcs that obey a
-requirement unit; each attacker with a minimum blocker count that a reward
+under menace and count bounds. Rewards are cost -k on an arc that obeys k
+requirement units at once (a blocker under "blocks each combat if able" and
+"must block this creature" blocking that creature weighs 2), so the flow's
+cost counts requirements, not arcs; each attacker with a minimum blocker count that a reward
 touches gets two cases, 0 or at least `min`; successive shortest paths stop at
 the first non-negative path, and M is minus the best cost over the cases.
 
 ```text
 extendable(prefix, option):
+  T = taxed edges the seat has chosen to pay in prefix and option
   fix every decided creature's edges to its chosen value, and option for this one
   if alone or count checks are violated by the fixed part alone: false
-  run the maximum with those edges fixed (same graph, fixed arcs as lower bounds)
-  true iff it reaches M and the alone checks have a legal completion
+  M_T = the maximum with T's edges free and rewarded, other taxed edges unrewarded
+  run the maximum with the fixed edges as lower bounds, same rewards
+  true iff it reaches M_T and the alone checks have a legal completion
 ```
+
+The seat is never required to pay a tax (508.1d, 509.1c), so M, with no tax
+paid, is the bar for a declaration that pays none. Once the seat chooses to
+pay the tax on an edge that obeys requirements, that edge counts toward the
+maximum like a free one: without it, attacking a Ghostly Prison player with a
+goaded creature would score below the bar and be falsely rejected. The
+witness completion pays no further tax; a completion that pays another is the
+seat's next choice and is tested when offered. M_T reuses the frame's cached
+optimum when T is empty.
 
 Cost: with no requirement (most combats) the solver never runs; with
 requirements, a flow is O(F * E) with F at most the number of requirement
@@ -228,8 +244,29 @@ the step frame then runs the `Sba` frame, triggers and priority (510.3).
 
 Lethal for an assignment reads `chars` toughness, the `DAMAGE` facet and the
 running total of this step's earlier assignments to that creature; a
-deathtouch source needs 1 (702.2c). Banding (702.22j, k) changes only which
-seat answers the `Choose`.
+deathtouch source needs 1 (702.2c). In damage, banding (702.22j, k) changes
+only which seat answers the `Choose`.
+
+**Banding in declare blockers (CR 702.22h, 702.22i).**
+
+```mermaid
+flowchart LR
+  BL["blocker"] -->|"declared on"| AM["band member"]
+  AM --> BN[("band node<br/>in the graph")]
+  BN --> SP["pairs for<br/>every member"]
+  SP --> BF["blocked flag<br/>on the band"]
+```
+
+An attacking band is one attacker node in the pair graph. A blocker has an arc
+to the band when it may legally block at least one member, and declaring it on
+that member blocks every member (702.22h): the `DeclareBlocker` act writes a
+block pair for each member in one event batch and sets the blocked flag on all
+of them. An effect that makes one member blocked makes the whole band blocked
+(702.22i), by the same spread. The arc's reward is the requirement units
+obeyed by blocking any member; since all members share the band's blockers, a
+member's blocker bound applies to the band node (the largest minimum, the
+smallest maximum). The frame offers one option per band, its lowest-row legal
+member, because every member gives the same blocks.
 
 ### Read-sets and write-sets
 
@@ -279,7 +316,7 @@ events; no view writes them.
 | attack candidates scan | 1 mask test per battlefield object | S |
 | solver runs per declaration | 0 (no requirements) | one per offered option |
 | combat check per batch | 1 compare outside combat | one `chars` pull per combatant row |
-| damage step | one damage batch, one `repl_index` probe per pair (CR 120) | S/2 assignments |
+| damage step | one damage batch, one `repl_index` probe per pair (CR 120) | S/4 assignments |
 | decisions per combat | attackers + blockers + split assignments | the same, never a product |
 
 No allocation. The solver's graph lives in `Scratch` (at most S nodes and 8S
@@ -307,7 +344,8 @@ arcs; a larger pair set uses the same arrays in passes over attacker blocks).
 | Creature enters attacking a gone player | 506.3c, 508.4a-b | enters, no combatant row |
 | Creature enters attacking under a non-attacking player | 506.3b | enters, no combatant row |
 | Battle would become a combatant | 506.3f, 506.3g | that part does nothing |
-| Requirement only obeyable by paying | 508.1d, 509.1c | not counted in M |
+| Requirement only obeyable by paying | 508.1d, 509.1c | not counted in M; counted in M_T once the seat pays it |
+| A blocker blocks one member of an attacking band | 702.22h, 702.22i | block pairs and blocked flags for every member, one event batch |
 | Attack cost cannot be paid after finishing | 508.1h, 733 | rollback to the frame's undo mark |
 | No attackers at all | 508.8 | Step frame skips declare blockers and combat damage |
 | Combatant table full | none | capacity stall, counted |
@@ -389,6 +427,9 @@ partial).
 | "Must be blocked if able" menace attacker, two possible blockers, one also bound to block another attacker: M counts the better trade | 509.1c, 702.111b |
 | Requirement obeyable only by paying a block tax: not blocking is legal | 509.1c, 509.1d |
 | "Attacks each combat if able" creature with a Propaganda tax: not attacking is legal | 508.1d |
+| Goaded creature, the only other opponent has Ghostly Prison: attacking that opponent and paying is legal, and not attacking is legal | 508.1d, M_T |
+| Blocker under "blocks each combat if able" and "must block this creature": blocking that creature obeys both, beating a declaration that obeys one elsewhere | 509.1c, weight k |
+| Blocker declared on one creature of a three-creature attacking band: all three are blocked by it | 702.22h |
 | Goaded creature, two opponents, one is the goader: only the other is offered while able | 508.1d, 701.15 |
 | First striker gains double strike after the first step; a regular creature gains first strike after it | 510.4, 702.4d, 702.7c |
 | Attacked planeswalker becomes an artifact: removed from combat; its attacker stays attacking, unblocked, deals no damage | 506.4, 506.4c, 510.1b |
@@ -415,8 +456,8 @@ partial).
 1. The combat check runs at the end of the `act` that changed a type, so a
    later op of the same routine sees the removal. Is there a card whose
    resolution reads "attacking" inside the same `act` that changed the type?
-2. 256 combatant rows at four seats: measure the largest token combat in the
-   corpus before fixing the const.
+2. 128 combatant rows at four seats (S/4): measure the largest token combat in
+   the corpus before fixing the const.
 
 ## Glossary additions
 
@@ -425,7 +466,10 @@ partial).
 - **combatant**: an object with a row in the combat table: an attacking or
   blocking creature, or an attacked planeswalker or battle.
 - **requirement maximum** (`M`): the most requirement units any legal
-  declaration obeys without paying a cost (CR 508.1d, 509.1c).
+  declaration obeys without paying a cost (CR 508.1d, 509.1c); `M_T` is the
+  same maximum once the seat has chosen to pay the taxed edges T.
+- **band node**: an attacking band drawn as one attacker node in the block
+  graph, so one block spreads to every member (CR 702.22h).
 - **extendable**: an option that still admits a legal declaration reaching the
   requirement maximum.
 - **first-strike snapshot**: the `fs_snap` bits of the combatant rows, set as

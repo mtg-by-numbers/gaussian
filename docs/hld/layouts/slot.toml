@@ -18,7 +18,7 @@ fields = [
   { name = "counters[0]", bytes = 4, type = "kind 8 | n 24", kind = "counters" },
   { name = "counters[1]", bytes = 4, type = "kind 8 | n 24", kind = "counters" },
   { name = "counters[2]", bytes = 4, type = "kind 8 | n 24", kind = "counters" },
-  { name = "spill", bytes = 2, type = "u16", kind = "counters", note = "first counter pool cell: kinds past three, and every keyword counter" },
+  { name = "spill", bytes = 2, type = "u16", kind = "counters", note = "first counter spill pool cell: kinds past three, and every keyword counter" },
   { name = "cast_x", bytes = 2, type = "u16", kind = "stack" },
   { name = "cast_flags", short = "flags", bytes = 2, type = "u16", kind = "stack" },
   { name = "stack_ability", short = "ability", bytes = 2, type = "u16", kind = "stack" },

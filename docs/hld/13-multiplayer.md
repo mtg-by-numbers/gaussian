@@ -2,25 +2,28 @@
 
 Commander in four-seat pods is the headline format, and the store is sized for
 it: a const seat count `N` up to 8, one `left` bit per seat, APNAP as a rotate
-over a u8 seat mask, one pass counter, and Commander bookkeeping in a 12-byte
-part of each seat record plus an `N x 2N` commander damage matrix. The
-commander marker is the seat's commander card id, so it survives every zone
-change. A player leaving the game (CR 800.4) is one `Game` frame procedure
+over a u8 seat mask, one pass counter in the `Priority` frame
+([04](04-control-stack.md)), and Commander bookkeeping in a 12-byte part of
+each seat record plus an `N x 2N` commander damage matrix. The commander
+marker is a physical field of the slot ([D20](00-decisions.md)): it belongs to
+the card, so `ZoneMove` keeps it and `Shuffle` permutes it with the card. A player leaving the game (CR 800.4) is one `Game` frame procedure
 that runs CR 800.4a's four steps in order as one event batch
 ([03](03-events-journal.md)); every later 800.4 rule is a `check` at the place
 it bites.
-Range of influence and team variants are out of scope at launch.
+Range of influence and team variants are deferred ([D23](00-decisions.md)):
+the seat record already reserves a team field for Two-Headed Giant
+([D24](00-decisions.md)), and [15](15-everything-in.md) holds the landing plan.
 
 ## Rules designed here
 
 | CR | What this topic designs | Rule doc |
 |---|---|---|
 | 800.1 to 800.7 | seat count, seating, leaving the game, multiplayer mulligan and first draw | [800 multiplayer general](../rules/800-multiplayer.md) |
-| 801 to 805 | range of influence, attack options, deploy, shared team turns: 802 designed, the rest out of scope | [801 to 805 multiplayer options](../rules/801-805-multiplayer-options.md) |
-| 806 to 811 | Free-for-All designed; Grand Melee, team variants out of scope | [806 to 811 multiplayer variants](../rules/806-811-multiplayer-variants.md) |
+| 801 to 805 | range of influence, attack options, deploy, shared team turns: 802 designed, the rest deferred (D23) | [801 to 805 multiplayer options](../rules/801-805-multiplayer-options.md) |
+| 806 to 811 | Free-for-All designed; Grand Melee and team variants deferred (D23), Two-Headed Giant's team field reserved (D24) | [806 to 811 multiplayer variants](../rules/806-811-multiplayer-variants.md) |
 | 903 | Commander: designation, colour identity, deck rules, command zone, tax, return, commander damage, Brawl | [903 Commander](../rules/903-commander.md) |
-| 101.4, 603.3b | APNAP at more than two seats | `rules/100-game-concepts.md`, `rules/603-triggered.md` |
-| 408.3, 704.6c | command zone start, commander damage loss | `rules/400-zones.md`, `rules/704-sba.md` |
+| 101.4, 603.3b | APNAP at more than two seats | [100-105-general.md](../rules/100-105-general.md), [603-triggered-abilities.md](../rules/603-triggered-abilities.md) |
+| 408.3, 704.6c | command zone start, commander damage loss | [400-408-zones.md](../rules/400-408-zones.md), [703-704-turn-and-state-based-actions.md](../rules/703-704-turn-and-state-based-actions.md) |
 
 ## HLD
 
@@ -59,7 +62,7 @@ flowchart LR
 
 The format table fixes starting life, deck size, the commander damage
 threshold and the mulligan and first-draw rules. The header holds the left
-mask, turn order and the pass counter; `sba` reads the damage matrix for
+mask and turn order; the pass counter is the `Priority` frame's (04); `sba` reads the damage matrix for
 CR 704.6c and offers the 903.9a return.
 
 ### Flow
@@ -96,14 +99,16 @@ remains (104.2a, 104.4a).
 | Leaving | one `Leave` procedure in `control::game`, CR 800.4a steps in order, simultaneous leavers in one mask | per-player sequential removal | phase.rs departs simultaneous leavers together ([`eliminate_players`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/elimination.rs#L199)); sequential removal lets one leaver's exile trigger see another's objects |
 | APNAP | `apnap(start) = seats from start in turn order, minus the left mask`, a rotate and mask, no list | a sorted list per call | 101.4, 603.3b and 802.4 call it every turn; it costs a few instructions |
 | Attack target | per attacker: a player, a planeswalker or a battle (CR 802.3), stored as a CIx-free u16 (seat or ObjRef slot) | one defending player per combat | Commander uses attack multiple players (CR 903.2, 806.2b) |
-| Commander marker | the seat record's `cmd_card[2]`: an object is a commander when its owner is that seat, its `card` is that id and it is not a token | a status bit on the slot; an ObjRef | `ZoneMove` resets the slot's status bits and an ObjRef changes on every zone change (CR 400.7), and `Shuffle` moves card identity between slots ([03](03-events-journal.md)); 903.3d asks about the card in any zone, and singleton decks (903.5b) make owner and card id unique |
+| Commander marker | a 2-bit physical `cmdr` field in the slot (none, commander 0, commander 1), set at setup from the seat's `cmd_card[2]`; physical like card and owner, so `ZoneMove` keeps it and `Shuffle` permutes it with card, face and owner as one unit ([D20](00-decisions.md)); a token or a copy never has it | a transient status bit; an ObjRef; a test of (owner, card id) | status bits reset on a zone move and an ObjRef changes on every zone change (CR 400.7); 903.3d asks about the physical card in any zone; a field travels with the card even where card ids repeat (non-singleton casual variants), which a card-id test does not |
+| Pass counter | one counter in the `Priority` frame ([04](04-control-stack.md)), not the store header | a header byte; a pass mask | the counter lives as long as the priority round it counts; D7 |
+| Two-Headed Giant | deferred (D23); the seat record reserves a `team` byte (01, D24), 0xFF for none | team records added later | a shared life total, shared turns and team priority (CR 810) land on the reserved field without changing any record format |
 | Commander damage | matrix `cmd_damage[victim][commander index]`, u8, `N x 2N` cells, written by `DamageDealt` | a watcher log | 704.6c reads one cell; 32 bytes at four seats, 128 at eight |
 | Commander tax | `cmd_casts[2]` per seat, counted by `CastCommitted` when the spell was cast from the command zone; cost adds 2 generic per cast (CR 903.8) | count from the event log | the cost total must not read history |
 | 903.9a return | a `Choose` in the `Sba` frame, offered for each commander put into graveyard or exile since the last check | a replacement effect | the rule is a state-based choice, not a replacement, so dies triggers see the commander die (CR 903.9a) |
 | 903.9b return | a rules replacement in `repl_index`, one entry per commander | special case in zone moves | it is a replacement effect and must order with others (CR 616) |
 | Format numbers | `gx-prog::format` table: starting life, deck size, singleton, commander damage threshold, first mulligan free, starting player draws | constants in code | Commander, Brawl and plain multiplayer differ only in these numbers (CR 903.7, 903.12d, 903.12f, 903.12h, 800.6, 800.7) |
-| Range of influence | out of scope | a seat mask per seat | 801.10 changes every effect, 801.14 and 801.15 make a win or draw partial; no supported format uses it (806.2a) |
-| Teams | out of scope | team records | no team variant is a supported format; see open questions |
+| Range of influence | deferred (D23) | a seat mask per seat | 801.10 changes every effect, 801.14 and 801.15 make a win or draw partial; no supported format uses it (806.2a) |
+| Other team variants | deferred (D23), on the same `team` field | team records | landing plans in [15](15-everything-in.md) |
 
 ## LLD
 
@@ -150,7 +155,7 @@ leave(mask):
 
 **Commander damage** (CR 903.10a): `DEAL_DAMAGE` emits `DamageDealt` with the
 combat flag; when the recipient is a player and the source, or a component
-of a merged source, is a commander by the marker test, the fold adds the
+of a merged source, carries the `cmdr` marker, the fold adds the
 amount to `cmd_damage[victim][index]` (saturating at 255). `sba_cand` marks
 the victim; `Sba` checks `cmd_damage >= format.threshold`.
 
@@ -166,7 +171,7 @@ command zone increments `cmd_casts[k]` at CR 601.2i.
 | `Leave` procedure | `ZONE`, `CONTROLLER`, `CE`, `PENDING` | `SEAT_STATUS`, MOVE, `CE`, `PENDING` |
 | 800.4b control-change check | `SEAT_STATUS` of the new controller | none (the event is dropped) |
 | 800.4e combat damage check | `SEAT_STATUS` of the attack target | none |
-| commander damage | `DESIGNATION` (the marker), `CHARS_BASE` of the source | `CMDR_DAMAGE` (through `DamageDealt`) |
+| commander damage | `DESIGNATION` (the slot's physical `cmdr` marker), `CHARS_BASE` of the source | `CMDR_DAMAGE` (through `DamageDealt`) |
 | 704.6c check | `CMDR_DAMAGE` | `SEAT_STATUS` through `Leave` |
 | tax | `CAST_TALLY`, `ZONE` of the spell before the cast | `CAST_TALLY` (through `CastCommitted`) |
 | 903.9a offer | `ZONE`, `DESIGNATION`, the zone-move batches since the last `Sba` | MOVE |
@@ -222,7 +227,7 @@ reads for that seat only.
 | A departed player would pay a cost | 800.4f | not paid |
 | A departed player would choose for an object | 800.4g | the object's controller chooses another player |
 | A rule asks a departed player to choose | 800.4h | the next seat in turn order chooses |
-| A commander merged or melded | 903.3b, 903.3c, 903.9c | the marker test runs on each component in the pile; the return moves every component |
+| A commander merged or melded | 903.3b, 903.3c, 903.9c | each component in the pile keeps its own `cmdr` marker; the return moves every component |
 | Two commanders (partner) | 903.3, 903.8 | two commander indexes per seat; tax and damage per commander |
 | All remaining seats leave at once | 104.4a | the game is a draw |
 
@@ -262,6 +267,9 @@ says only that damage is not assigned).
 
 | Scenario | Proves |
 |---|---|
+| A commander shuffled into its owner's library and drawn: still a commander in hand, tax and damage kept | 903.3, 701.24, D20 |
+| A commander that dies and returns to the battlefield keeps its marker; a token copy of it has none | 903.3, 707.2, 111.1 |
+| Four seats pass in turn with an empty stack: the `Priority` frame's counter reaches the live count and the step ends | 117.4, 800.4g |
 | Four seats; seat 2 loses while controlling seat 3's creature: the creature returns to seat 3, seat 2's own creatures cease to exist, a token seat 2 controls but seat 1 owns is exiled | 800.4a |
 | Active player concedes in their main phase: the turn runs to cleanup, priority starts at the next seat | 800.4j, 800.4k |
 | Attackers at two players; one leaves before damage: no damage to them, attackers stay attacking | 800.4e, 802.3 |
@@ -288,9 +296,9 @@ says only that damage is not assigned).
 
 ## Open questions
 
-1. Two-Headed Giant is the one team variant players ask for. Shared life and
-   shared turns touch the seat record and the turn frame; is it in scope for
-   the year, and should the seat record use its reserve byte for a team now?
+1. Two-Headed Giant is deferred (D23) with its `team` byte reserved (D24);
+   the operator keeps "this year" open. Shared turns touch the `Turn` frame:
+   does its landing plan in 15 need a frame field reserved now?
 2. Should a game ended for some players only (801.14, 801.15) ever be
    supported, given that it is the main cost of range of influence?
 
@@ -298,7 +306,8 @@ says only that damage is not assigned).
 
 - **left mask**: the header's u8 of seats that have left the game.
 - **APNAP order**: the seats from a starting seat in turn order, minus the left mask (CR 101.4).
-- **commander marker**: a seat record's `cmd_card` id; a non-token object owned by that seat with that card id is a commander in every zone (CR 903.3).
+- **commander marker**: the slot's 2-bit physical `cmdr` field (none, commander 0, commander 1) of the owner's commanders; it travels through `ZoneMove` and `Shuffle` with the card (CR 903.3, D20).
+- **team field**: the seat record's reserved `team` byte for Two-Headed Giant (CR 810), deferred under D23 (D24).
 - **pass counter**: the header's count of seats that passed priority in succession (CR 117.4); any action resets it.
 - **commander index**: 0 or 1, a seat's commander (two with partner); indexes the damage matrix and the tax.
 - **format table**: the `gx-prog::format` row that fixes starting life, deck size, singleton, commander damage threshold and the multiplayer mulligan and draw rules.

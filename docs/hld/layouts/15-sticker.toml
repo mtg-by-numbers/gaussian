@@ -1,0 +1,12 @@
+[record]
+name = "15-sticker"
+title = "Sticker record: 16 bytes, in the reserved sticker pool (CR 123)"
+size = 16
+fields = [
+  { name = "obj", bytes = 4, type = "ObjRef", kind = "identity", note = "the object the sticker is on; a public-to-public move carries it (CR 400.7m)" },
+  { name = "sticker", bytes = 2, type = "u16", kind = "identity", note = "row of the program's sticker table: sheet and sticker index" },
+  { name = "owner", bytes = 1, type = "seat", kind = "seats", note = "the seat whose sheet it came from (CR 123.3)" },
+  { name = "sticker_kind", short = "kind", bytes = 1, type = "u8", kind = "chars", note = "name, art, ability or power and toughness" },
+  { name = "value", bytes = 4, type = "u32", kind = "chars", note = "the chosen name part, ability id or power and toughness pair" },
+  { name = "ts", bytes = 4, type = "u32", kind = "status", note = "CR 613.7 timestamp of the sticker's effect" },
+]

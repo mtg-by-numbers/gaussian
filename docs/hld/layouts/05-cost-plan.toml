@@ -3,12 +3,12 @@ name = "05-cost-plan"
 title = "Cost plan: 32 bytes, inside the Cast frame"
 size = 32
 fields = [
-  { name = "pips", bytes = 12, type = "pip vector", kind = "stack", note = "base cost until 601.2f, then the locked total" },
+  { name = "pips", bytes = 14, type = "pip vector", kind = "stack", note = "base cost until 601.2f, then the locked total" },
   { name = "x", bytes = 2, type = "u16", kind = "stack" },
   { name = "life", bytes = 2, type = "u16", kind = "stack", note = "life to pay (119.4)" },
   { name = "addl", bytes = 2, type = "u16 bits", kind = "stack", note = "additional costs chosen (601.2b)" },
   { name = "alt", bytes = 1, type = "u8", kind = "stack", note = "alternative cost index, 255 none (118.9)" },
   { name = "split", bytes = 1, type = "u8 bits", kind = "stack", note = "generic-hybrid and Phyrexian pips split as coloured" },
   { name = "legs[4]", bytes = 8, type = "part u8 | count u8", kind = "stack", note = "object legs: cost part index and count" },
-  { name = "reserve", bytes = 4, kind = "reserve" },
+  { name = "reserve", bytes = 2, kind = "reserve" },
 ]

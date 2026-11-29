@@ -19,7 +19,7 @@ Mechanism: the layer walk in [continuous effects and layers](06-layers.md). Term
 | 709 to 711 | split halves and Rooms, flip faces, leveler bands | [709-711-split-flip-leveler](../rules/709-711-split-flip-leveler.md) |
 | 712, 713 | double-faced and meld faces, transform and convert, hidden-zone sameness | [712-713-double-faced](../rules/712-713-double-faced.md) |
 | 714 to 722 | Saga, Adventure, Class, Attraction, Prototype, Case, Omen, Station, Preparation frames | [714-722-card-frames](../rules/714-722-card-frames.md) |
-| 730, 731 | merged permanents (piles), day and night | [730-731-merge-day-night](../rules/730-731-merge-day-night.md) |
+| 730, 731 | merged permanents (piles), day or night as a designation | [730-731-merge-day-night](../rules/730-731-merge-day-night.md) |
 
 ## HLD
 
@@ -103,7 +103,7 @@ main face (715.4), and a designation keeps the later cast permission. A later
 
 ```mermaid
 classDiagram
-  CardDef "1" *-- "1..8" Face
+  CardDefinition "1" *-- "1..8" Face
   FaceState --> CopyVal : base
   CopyVal --> Face
   CopyVal --> Patch
@@ -112,9 +112,9 @@ classDiagram
   Pile --> FaceState
 ```
 
-`CardDef` and `Face` are [02](02-ir-program-filters.md)'s records; a face-down
+The card definition and `Face` are [02](02-ir-program-filters.md)'s records; a face-down
 profile is a `Face` row of kind face-down profile (no name, no cost, no colour,
-2/2, its abilities in its ability span). The `CardDef.meld` field links meld
+2/2, its abilities in its ability span). The card definition's `meld` field links meld
 pieces and the melded card.
 
 ![CopyVal, 4 bytes](img/11-copy-value.svg)
@@ -134,7 +134,7 @@ needs the store pools below; the ledger in 01 sizes and places them (D8).
 | face state per slot | 6 B (`cast_as`, `down`, `base`) | S | the slot: reset by every `ZoneMove` fold |
 | patch pool | `Patch`, 24 B | 32 to start, measured at G0 | its `refs` count, below |
 | pile pool | `Pile`, 48 B | 16 to start | freed by the `ZoneMove` fold that moves the pile's permanent |
-| day and night | 2 bits in the store header | 1 | `SetFace{day-night}` |
+| day or night | a game designation, 2 bits in the store header (`DESIGNATION`) | 1 | `SetFace{day-night}` |
 
 **Patch lifetime.** A patch's `refs` counts its holders: `CeRecord`s whose copy
 value names it, slot `base` values that name it, and child patches. Only event
@@ -235,22 +235,22 @@ event emits nothing.
 
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
-| `SetFace{transform}`, `SetFace{convert}` | `FACE`, `ZONE` | `FACE`, `CHARS_BASE`, `TIMESTAMP` |
-| `TurnFaceUp`, `TurnFaceDown` | `FACE`, pile components | `FACE`, `CHARS_BASE`, `TIMESTAMP` |
-| `SetFace{flip}` | `FACE` | `FACE`, `TIMESTAMP` |
-| `ZoneMove{cause Meld}` and `SetFace{meld}` in one batch | `ZONE` of both cards | `ZONE`, `INCARNATION`, `FACE`, `PILE`, `TIMESTAMP` |
-| `SetFace{merge}` (mutate) and `ZoneMove{cause Cease}` of the spell | `ZONE` | `PILE`, `FACE`; no `TIMESTAMP` (730.2c) |
+| `SetFace{transform}`, `SetFace{convert}` | `CHARS_BASE`, `ZONE` | `CHARS_BASE`, `TIMESTAMP` |
+| `TurnFaceUp`, `TurnFaceDown` | `CHARS_BASE`, pile components | `CHARS_BASE`, `TIMESTAMP` |
+| `SetFace{flip}` | `CHARS_BASE` | `CHARS_BASE`, `TIMESTAMP` |
+| `ZoneMove{cause Meld}` and `SetFace{meld}` in one batch | `ZONE` of both cards | `ZONE`, `INCARNATION`, `CHARS_BASE`, `PILE`, `TIMESTAMP` |
+| `SetFace{merge}` (mutate) and `ZoneMove{cause Cease}` of the spell | `ZONE` | `PILE`, `CHARS_BASE`; no `TIMESTAMP` (730.2c) |
 | `SetFace{unlock}` | `DESIGNATION` | `DESIGNATION`, `CHARS_BASE` |
 | `Designate` (class level, solved, prepared) | none | `DESIGNATION` |
-| `SetFace{day-night}` | header spell counts of the previous turn | `DAY_NIGHT` |
-| `ZoneMove{cause Create}` of a spell copy | the copied spell's stack fields | `ZONE`, `INCARNATION`, `TARGETS`, `PATCH` |
-| `CeEnd` of a copy record | none | `CE`, `PATCH` |
-| layer 0 and sublayers 1a, 1b | `FACE`, `ZONE`, `PILE`, `PATCH`, `CE` copy records | chars field `CHARS_COPY` |
+| `SetFace{day-night}` | header spell counts of the previous turn | `DESIGNATION` |
+| `ZoneMove{cause Create}` of a spell copy | the copied spell's stack fields | `ZONE`, `INCARNATION`, `STACK` (targets), `CHARS_BASE` |
+| `CeEnd` of a copy record | none | `CE`, `CHARS_BASE` |
+| layer 0 and sublayers 1a, 1b | `CHARS_BASE`, `ZONE`, `PILE`, `CE` copy records | chars field `CHARS_COPY` |
 | statics from level, station, class and chapter bands | `COUNTERS` (level, charge, lore), `DESIGNATION` | their own layer's chars fields |
 
 ### Incremental behaviour
 
-A face event sets `FACE` dirty on one object, so R starts with that object. Its
+A face event sets `CHARS_BASE` dirty on one object, so R starts with that object. Its
 dependents join R by the usual rule: entries whose filters read
 `CHARS_COPY`-derived chars fields (name, types, colours) and copy entries whose
 source is that object, but only for **static** copy effects (707.2c); a
@@ -357,6 +357,7 @@ Avoid: per-frame state objects (Forge, gorge) and field-by-field copying
 
 ## Glossary additions
 
+- Renamed: `CardDef` is now **card definition**; the facets `FACE` and `PATCH` are now `CHARS_BASE`, and day or night is a designation in `DESIGNATION` ([glossary](../glossary.md)).
 - **face table**: a card definition's rows of characteristics, one per face or alternative frame.
 - **face state**: an object's face index, cast-as mode, face-down profile and flags in the store.
 - **face-down profile**: a program row giving the characteristics of a face-down object (708.2).
@@ -364,7 +365,7 @@ Avoid: per-frame state objects (Forge, gorge) and field-by-field copying
 - **patch**: a store record of copy exceptions (707.9) that chains to an earlier patch; freed by the fold that drops its `refs` to zero.
 - **face-change code**: the byte on `SetFace` naming the change: transform, convert, flip, meld, merge, unlock, day-night (D5).
 - **pile**: the store record listing the components of a merged or melded permanent.
-- Facets (store): `PILE`, `PATCH`, `DAY_NIGHT`.
+- Facets (store): `PILE`, `CHARS_BASE` (face state and patches, D12), `DESIGNATION` (day or night).
 
 ## Module map additions
 

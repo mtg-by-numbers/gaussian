@@ -1,0 +1,9 @@
+[record]
+name = "03-mark"
+title = "Undo mark: 4 bytes, one per open mark"
+size = 4
+width = 4
+fields = [
+  { name = "buffer_at", short = "buf at", bytes = 2, type = "u16", kind = "link", note = "offset in the mark buffer of the first UndoRec saved after this mark" },
+  { name = "control_sp", short = "sp", bytes = 2, type = "u16", kind = "control", note = "control-stack pointer when the mark opened; rollback sets top to it (D6)" },
+]

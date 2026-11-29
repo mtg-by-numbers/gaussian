@@ -1,13 +1,9 @@
 [record]
 name = "05-mana-pool"
-title = "Mana pool: 64 bytes per seat"
+title = "Mana pool: 64 bytes per seat, 12 unit cells and 4 rider cells"
 size = 64
 fields = [
-  { name = "W[4]", bytes = 8, type = "u16 x 4 classes", kind = "counters", note = "units of each type per restriction class; class 0 is unrestricted (106.6)" },
-  { name = "U[4]", bytes = 8, type = "u16 x 4", kind = "counters" },
-  { name = "B[4]", bytes = 8, type = "u16 x 4", kind = "counters" },
-  { name = "R[4]", bytes = 8, type = "u16 x 4", kind = "counters" },
-  { name = "G[4]", bytes = 8, type = "u16 x 4", kind = "counters" },
-  { name = "C[4]", bytes = 8, type = "u16 x 4", kind = "counters" },
-  { name = "riders[4]", bytes = 16, type = "rider u16 | type u8 | n u8", kind = "link", note = "units that carry an effect when spent (106.4 riders)" },
+  { name = "cells[0..5]", bytes = 24, type = "mana cell x 6", kind = "counters", note = "a mana cell is rclass u8 | type u4 | attr u4 | n u16: one count per distinct mana unit (type, attributes, restriction class); class 0 is unrestricted (106.6)" },
+  { name = "cells[6..11]", bytes = 24, type = "mana cell x 6", kind = "counters", note = "a 13th distinct unit at one seat is a capacity stall, counted" },
+  { name = "riders[4]", bytes = 16, type = "rider u16 | type u8 | n u8", kind = "link", note = "units that carry an effect or a delayed trigger when spent (106.6 riders)" },
 ]

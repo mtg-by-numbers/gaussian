@@ -107,7 +107,7 @@ residual routine and its read-sets.
 
 ```mermaid
 classDiagram
-  CardDef "1" *-- "1..8" Face
+  CardDefinition "1" *-- "1..8" Face
   Face "1" *-- "*" AbilityRec
   AbilityRec --> Routine
   AbilityRec --> FilterRec
@@ -124,7 +124,7 @@ set read as different things even at the same width.
 
 ![Program header, 88 bytes](img/02-program-header.svg)
 
-![CardDef, 16 bytes](img/02-card-def.svg)
+![Card definition, 16 bytes](img/02-card-def.svg)
 
 ![Face, 48 bytes](img/02-face.svg)
 
@@ -237,7 +237,7 @@ A granted keyword (CR 613 layer 6) adds `(template id, parameter index)` to the
 object's ability list in `chars`; the parameters (costs, filters, numbers) were
 compiled with the card that grants it.
 
-**Card layout** (`gx-compile::layout`): one `CardDef` per Oracle card; the face
+**Card layout** (`gx-compile::layout`): one card definition per Oracle card; the face
 table holds every face the CR treats as a set of characteristics.
 
 | Layout | Faces | Notes |
@@ -246,7 +246,7 @@ table holds every face the CR treats as a set of characteristics.
 | split, fused split | 2 halves; the combined characteristics are derived in `chars` (CR 709.4) | mana value off the stack is the sum (CR 202.3d) |
 | flip | 2 (unflipped, flipped) | CR 710 |
 | transforming DFC, modal DFC | 2 | back face mana value from the front (CR 202.3b) |
-| meld piece, melded | 1 each; the melded card is its own `CardDef` that names its two pieces | CR 713, 202.3c |
+| meld piece, melded | 1 each; the melded card is its own card definition that names its two pieces | CR 713, 202.3c |
 | adventurer (CR 715), omen, preparer | 2 (the card, the spell part) | layouts as oracle-grammar names them |
 | room | 2 doors | a split layout (CR 709) |
 | dungeon, plane, phenomenon, scheme, vanguard, conspiracy | 1 | command-zone cards, CR 309 to 315 |
@@ -272,9 +272,9 @@ table compares this with a generic zero-allocation AST evaluator.
 
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
-| filter signature clause | chars fields of its bits (`CHARS_TYPES`, `CHARS_COLORS`, `CHARS_ABILITIES`, `CHARS_CONTROLLER`) and store facets (`OWNER`, `ZONE`, `TAPPED`, `STATUS`, `COMBAT`) | none |
+| filter signature clause | chars fields of its bits (`CHARS_TYPES`, `CHARS_COLORS`, `CHARS_ABILITIES`, `CHARS_CONTROLLER`) and store facets (`CHARS_BASE` for the owner, `ZONE`, `TAPPED`, `PHASING`, `FACE_DOWN`, `COMBAT`) | none |
 | filter context patch | `SRC_CONTROLLER`, `SRC_SELF` | none |
-| residual atoms | chars fields `CHARS_PT`, `CHARS_SUBTYPES`, `CHARS_NAME`; store facets `COUNTERS`, `DAMAGE`, `ATTACH`, `HISTORY`, `TARGETS` as the atom needs | none |
+| residual atoms | chars fields `CHARS_PT`, `CHARS_SUBTYPES`, `CHARS_NAME`; store facets `COUNTERS`, `DAMAGE`, `ATTACH`, `HISTORY`, `STACK` (targets) as the atom needs | none |
 | routine | `reads` and `chars_reads`: the union of its ops' reads | the union of the write-sets of the kinds in `events`; a layer part also `chars_writes` |
 | compile and link | IR files | program bytes (build time only) |
 
@@ -460,6 +460,7 @@ hand-written and its `Effect` and `TargetFilter` trees are walked at run time.
 
 ## Glossary additions
 
+- Renamed: `CardDef` is now **card definition**; the facets `OWNER`, `STATUS` and `TARGETS` are now `CHARS_BASE`, `TAPPED`/`PHASING`/`FACE_DOWN` and `STACK` ([glossary](../glossary.md)).
 - **clause**: one `(sig & mask) == want` test of a filter, with an optional context patch.
 - **context patch**: the rule that ORs a context value (the source's controller, owner) into a clause's mask and want at test time.
 - **residual**: the routine a filter runs after a clause matches, for atoms the signature cannot hold.

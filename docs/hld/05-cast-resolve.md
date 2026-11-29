@@ -6,7 +6,8 @@ action a stage offers must leave a completion reachable, tested by one
 combinatorial check over two views, `mana_potential` and `cast_cand`, never by
 simulating a payment: Hall's condition over the 64 subsets of the six mana
 types (the scope's 32 colour subsets plus colourless) costs about 900 integer
-operations per check. An illegal proposal rolls back to the journal's undo
+operations per check, and about 3,000 when snow or pip-restricted units are
+in play. An illegal proposal rolls back to the journal's undo
 mark, the only rollback mechanism ([D6](00-decisions.md)). Resolution (CR 608)
 is a `Resolve` frame that rechecks targets, then runs the routine's ops in
 order. Terms: [glossary](../glossary.md).
@@ -134,7 +135,11 @@ the mana part (601.2h).
 | Affordability | Hall's condition over unit histograms in `mana_potential`, then an exact bounded search only for coupled sources | Simulate payment on a clone (phase.rs, gorge for side-cost witnesses); greedy test payment (Forge AI); enumerate every mana combination (XMage) | No fork, no emit, no allocation; exact for independent units. CR 118.3, 601.2g |
 | Dead ends | An option is offered only if a completion stays feasible | Let the seat walk into an illegal proposal and roll back | CR 601.3a allows look-ahead; rollback becomes the rare path (601.6). gorge's partial rows on 601.2g and 601.5 come from offer and pay reading different code |
 | Rollback | The journal's undo mark, opened at 601.2a and closed at `CastCommitted` ([D6](00-decisions.md)); no compensating events | A second undo log in the store; snapshot the whole state (XMage `bookmarkState`); hand-written per-cost refunds (Forge `refundPayment`) | One mechanism in every journal mode, `NoJournal` included; the events are already the only mutations. CR 733, 601.2e |
-| Restricted mana | The restriction class is part of the mana unit, in the pool, in `mana_potential` and in payment | Price ignoring restrictions, check at spend (gorge's LOUD 106.6 gap) | One unit type for all three makes the gap impossible. CR 106.6 |
+| Restricted mana | A mana unit is (type, attributes, restriction class) in the pool, in `mana_potential` and in payment; up to 255 restriction classes per program and 12 distinct unit keys per seat at once, a capacity stall beyond | Price ignoring restrictions, check at spend (gorge's LOUD 106.6 gap); 4 classes per program | One unit type for all three makes the gap impossible; a Commander board holds a handful of restricted sources at once, the program holds many. CR 106.6 |
+| Snow and per-pip restrictions | Two unit attributes: snow (pays `{S}`) and pays-generic (clear for mana that can't be spent on generic costs); Hall runs over four attribute bins, about 3,000 operations, and over one bin, 900, when the seat has no attributed units | A seventh and eighth mana type (4,096-cell zeta); check at spend | Snow is not a type (107.4h) and the restriction is per pip, not per spell, so both are attributes of the unit; six reserved attribute bits leave room (D23). CR 107.4h, 106.6 |
+| Coupled non-mana costs | Life-costed mana abilities, convoke and improvise candidates that are also mana sources or leg candidates join the bounded exact search with a life budget | Price convoke as extra mana; ignore the life total until payment | One object pays one tap, and life paid by every leg together is bounded by the life total (119.4). CR 119.4, 702.51a, 702.126a |
+| Target-dependent costs | `cast_cand` prices the cheapest outcome over the target-condition counts reachable from legal candidates; each 601.2c target option is offered only if that outcome stays payable after it | Lock the cost before targets; reject the cast when the full cost is unaffordable | 601.2f follows 601.2c, so the reduction is real at lock time; pricing reachable outcomes gives no false "no" and no dead end. CR 601.2c, 601.2f |
+| Irreversible mana abilities | Rollback undoes to the mark, then re-emits the kept span: mana abilities that moved a card to or out of a library (not to the stack), shuffled or revealed a library, and every earlier mana ability of the cast when a kept one paid a mana cost | Undo everything; forbid such abilities mid-cast | CR 733.1 forbids reversing exactly those; keeping a reversible mana ability is always allowed, which makes the earlier-ability closure legal without tracking which unit paid what |
 | Cost total | One `cost` routine computes base, additional, increases, reductions (118.7), locked at 601.2f into the cost plan | Recompute during payment | CR 601.2f locks it; CR 601.8 and 602.4 then hold for free |
 | Mana abilities | `Activate` frame with the `no_stack` flag; resolves inside the frame; resets the pass counter when activated with priority ([D17](00-decisions.md)) | Put on the stack and resolve at once | CR 605.3b, 117.4; no priority, no `Resolve` frame |
 | Linked abilities | Linked-ability records keyed by (ObjRef, link instance id), written by `LinkSet` and `LinkClear` | One chosen value per object (gorge) | gorge's 607 partial and deviates rows all come from per-object storage. CR 607.1, 607.5 |
@@ -150,7 +155,7 @@ frame header, then its payload inline. `Activate` uses the same layout.
 
 ![Cost plan, 32 bytes](img/05-cost-plan.svg)
 
-![Pip vector, 12 bytes](img/05-pip-vector.svg)
+![Pip vector, 14 bytes](img/05-pip-vector.svg)
 
 The store holds one mana pool per seat and the linked-ability records.
 
@@ -158,12 +163,15 @@ The store holds one mana pool per seat and the linked-ability records.
 
 ![Linked-ability record, 8 bytes](img/05-linked-ability-record.svg)
 
-`derived` holds the two views. `mana_potential` keeps an 8-byte header and
-four histograms of 64 `u16` cells per seat (520 bytes), indexed by the six-bit
-producible-type mask, one histogram per restriction class, plus a 4-byte
-source entry per slot so a tapped land removes exactly what it added.
+`derived` holds the two views. `mana_potential` keeps a 32-byte header and
+12 planes of 64 `u16` cells per seat (1,568 bytes), each indexed by the
+six-bit producible-type mask. A plane holds the units of one key, a
+restriction class and an attribute set: plane 0 is plain unrestricted mana,
+plane 1 untapped creatures for convoke (by colour), plane 2 untapped artifacts
+for improvise, and planes 3 to 11 are assigned on demand. A 4-byte source
+entry per slot lets a tapped land remove exactly what it added.
 
-![mana_potential seat header, 8 bytes](img/05-mana-potential.svg)
+![mana_potential seat header, 32 bytes](img/05-mana-potential.svg)
 
 ![mana_potential source entry, 4 bytes](img/05-mana-source.svg)
 
@@ -174,39 +182,59 @@ source entry per slot so a tapped land removes exactly what it added.
 | `Cast` or `Activate` frame | store, control stack | 64 | at most 4 nested | same |
 | mana pool | store, seat record | 64 | 4 | 8 |
 | linked-ability record | store | 8 | 128 | 256 |
-| `mana_potential` seat entry | `derived` | 520 | 4 | 8 |
+| `mana_potential` seat entry | `derived` | 1,568 | 4 | 8 |
 | `mana_potential` source entry | `derived` | 4 | S = 512 | S = 1,024 |
 | `cast_cand` entry | `derived` | 32 | 256 | 512 |
 
 [01](01-store-identity-zones.md) carries these into the byte ledger. A pool
-cell is `u16` and a histogram cell `u16`, so a pool or a seat's sources past
-65,535 units of one type and class is a capacity stall, counted.
+cell counts `u16` and a plane cell `u16`, so a pool or a seat's sources past
+65,535 units of one key is a capacity stall, counted, as is a 13th distinct
+unit in one pool or a 13th plane key at one seat.
 
 ### Algorithms
 
-**Payable (Hall over mana types).** A cost's pips each accept a set of the six
-types (a `{W}` pip accepts {W}, `{W/U}` accepts {W, U}, `{C}` accepts {C},
-generic accepts all six). A unit from source mask `m` can pay a pip with
-accept set `a` when `m & a != 0`.
+**Mana units.** A mana unit is a type (W, U, B, R, G, C), an attribute set
+and a restriction class. Attributes are per-pip limits: `snow` (made by a
+snow source, so it can pay `{S}`, CR 107.4h, 106.3) and `generic` (it may pay
+generic pips; clear for mana that "can't be spent to pay generic mana
+costs"). Six attribute bits stay reserved. A restriction class is a
+program-wide id for a per-spell limit ("spend only on creature spells", CR
+106.6): a cost admits a class when the thing being paid matches the class's
+filter. The unit's key, (class, attributes), travels unchanged through
+`AddMana`, the pool cell, the `mana_potential` plane and `SpendMana`.
+
+**Payable (Hall over mana types).** A cost's pips fall into three kinds. A
+coloured pip accepts a set `a` of the six types (`{W}` accepts {W}, `{W/U}`
+accepts {W, U}, `{C}` accepts {C}); a unit of mask `m` pays it when
+`m & a != 0`. A generic pip accepts any unit with `generic`. A snow pip
+accepts any unit with `snow`. Hall's condition runs over every set of coloured
+accept sets inside a type set X, with or without all generic pips (`iG`) and
+with or without all snow pips (`iS`): 64 x 4 conditions.
 
 ```text
-payable(cost, seat, admitted_classes):
-  H = sum of hist[r] for r in admitted_classes                     # 64 entries
-  H[{t}] += pool[t][r] for each type t and admitted class r         # pool units, from the store
-  D[a] = number of pips with accept set a                          # 64 entries
-  sub = zeta(H)      # sub[Y] = units whose mask is a subset of Y   (6 x 64 adds)
-  dem = zeta(D)      # dem[X] = pips whose accept set is inside X   (6 x 64 adds)
-  total = sub[ALL]
-  for X in 1..63:
-    if dem[X] > total - sub[ALL ^ X]: return NO       # units meeting X fall short
+payable(cost, seat, admitted):
+  for each attribute bin b in {snow?, generic?}:               # 4 bins, 1 on the fast path
+    H[b] = sum of plane[p] for admitted planes p with attr(p) == b   # 64 cells each
+    H[b][{t}] += pool cells of type t, bin b, admitted class         # pool units, from the store
+    sub[b] = zeta(H[b])      # sub[b][Y] = units of bin b whose mask is inside Y
+  D[a] = coloured pips with accept set a; g = generic pips; s = snow pips
+  dem = zeta(D)              # dem[X] = coloured pips whose accept set is inside X
+  total = sum of sub[b][ALL] over the bins
+  for X in 0..63, iG in {0,1}, iS in {0,1}:
+    need = dem[X] + iG * g + iS * s
+    miss = sum of sub[b][ALL ^ X] over bins b with (not iG or not generic(b)) and (not iS or not snow(b))
+    if need > total - miss: return NO               # units able to pay these pips fall short
   return YES if coupled == 0 else EXACT
 ```
 
-Two-colour hybrid with a generic half (`{2/W}`) and Phyrexian pips are split
-at 601.2b (CR 118.13a), so by payment every pip has a fixed accept set; for
-the listing, `cast_cand` tries each split class, at most 3 per pip kind.
-Cost: about 900 additions and comparisons, no branch on the board size; the
-zeta tables are 2 x 64 cells in `Scratch` ([D2](00-decisions.md)).
+A unit outside N(P) is one whose mask misses X and that the included generic
+and snow pips also reject, which is what `miss` counts. Two-colour hybrid with
+a generic half (`{2/W}`) and Phyrexian pips are split at 601.2b (CR 118.13a),
+so by payment every pip has a fixed kind; for the listing, `cast_cand` tries
+each split class, at most 3 per pip kind. Cost: about 900 additions and
+comparisons with one bin (no attributed unit at the seat, `attr_any` = 0),
+about 3,000 with four, no branch on the board size; the zeta tables are
+5 x 64 cells in `Scratch` ([D2](00-decisions.md)).
 
 **X max.** `payable` is monotone in the generic count, so the largest X is a
 binary search over 0 to `total`: at most 7 calls for 127 units.
@@ -222,10 +250,45 @@ use Hall over leg subsets: for every subset of the at most 4 legs, total
 demand must not exceed the popcount of the union of their S-bit candidate
 sets, and mana sources that are also leg candidates count as coupled.
 
+**Coupled non-mana costs.** Three couplings join the same bounded search.
+Life: a mana ability with a life cost ("pay 1 life: add one mana of any
+colour") is a coupled source, and each leaf sums the life its activations,
+its Phyrexian splits and the spell's life costs pay; the leaf fails when that
+sum exceeds the seat's life (CR 119.4; paying 0 life always succeeds). Damage
+a painland deals is an effect, not a cost, and does not enter the budget.
+Convoke and improvise: an untapped creature is a convoke unit of its colours
+with `generic` (CR 702.51a), an untapped artifact an improvise unit of no
+type with `generic` (CR 702.126a); their planes count only for a spell with
+the keyword. One object pays one tap, so an object that is both a mana source
+and a convoke or improvise candidate is **dual use**: when its mana unit is
+unrestricted and its mask covers its colours (a Forest-coloured elf making G,
+a Birds of Paradise), the mana unit dominates and it is counted once, in
+plane 0; otherwise it is coupled. A tap use and a sacrifice use of one object
+do not conflict (601.2h pays in any order); two tap uses do, and a mana
+ability that sacrifices the object conflicts with every other use.
+
+**Target-dependent costs.** A cost static whose amount reads the spell's
+targets ("costs {2} less if it targets a creature you control", "{1} more for
+each target beyond the first") sets `tdep` on the candidate. Its term depends
+only on the number of chosen targets that pass the static's filter, at most 4
+such terms per spell. `cast_cand` enumerates the target-condition counts
+reachable from the legal candidates (each filter's candidate count, read from
+signature tests, capped by the target count) and keeps the cheapest locked
+total in `min_pips`: the verdict is `yes` exactly when some legal target
+choice makes the cast payable, so there is no false rejection. In the `Cast`
+frame, each 601.2c option is offered only if the cheapest outcome still
+reachable after it is payable, so there is no dead end; 601.2f then locks the
+total for the targets actually chosen. Above the enumeration bound (more than
+4 terms, or more than 256 count combinations) the verdict is `maybe` and the
+exact search runs when the seat chooses the cast. Ward, Spellskite and Kira,
+Great Glass-Spinner are abilities (a ward trigger, an activated redirect, a
+counter trigger), not costs of the spell: they act after 601.2i and never
+enter the total.
+
 **Total cost (601.2f).** Base (mana cost, or the chosen alternative cost; an
 unpayable cost stays unpayable unless an alternative replaces it, 118.6a), plus
 additional costs, plus increases, minus reductions in the order 118.7a to
-118.7g: generic reductions touch only generic, coloured reductions beyond the
+118.7g: generic reductions touch only generic and never `{S}` (107.4h), coloured reductions beyond the
 coloured part reduce generic (118.7c), and so on. One routine, run once, locked.
 
 **Payment order (601.2h).** Mana parts and every part that moves no library
@@ -251,11 +314,40 @@ control stack to the `Cast` frame's `below` ([04](04-control-stack.md)).
 `CastCommitted` closes the mark. A mark buffer overflow is a capacity stall,
 counted and visible to the gate, never a fork ([D6](00-decisions.md)).
 
+```mermaid
+flowchart TB
+  MA["mana ability<br/>during the cast"] --> IR{"library move,<br/>shuffle or reveal?"}
+  IR -->|no| UN["reversible"]
+  IR -->|yes| KP["kept"]
+  KP --> PM{"paid a<br/>mana cost?"}
+  PM -->|yes| ER["earlier mana<br/>abilities kept"]
+  PM -->|no| BUF
+  ER --> BUF[("mark buffer:<br/>keep records")]
+  FAIL["proposal illegal"] --> UD["undo to mark"]
+  UD --> RE["re-emit keep records"]
+  BUF --> RE
+```
+
+CR 733.1 lets a player reverse any mana ability activated during the failed
+cast, except one that moved a card to a library, moved a library card to any
+zone but the stack (a draw, a mill), shuffled a library or revealed library
+cards, and except one whose mana a kept mana ability spent. When a mana ability
+of the first kind runs inside a `Cast` or `Activate` frame, its final events
+are also written to the mark buffer as keep records (16 bytes each, after an
+`UndoRec` with region `keep`). If that ability paid a mana cost (Chromatic
+Sphere), every mana ability activated earlier in the same cast is kept too: CR
+733.1 makes reversal optional, so keeping more is legal and no unit needs to
+remember its source. Rollback undoes to the mark, then re-emits the keep
+records in order through `emit` and the after-write trigger probe, without a
+second replacement probe (their replacements already applied). Hand-revealed
+cards, life paid and sacrificed permanents are reversible. Every other mana
+ability is reversed; the seat can activate it again with priority (CR 733.2).
+
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
-| `mana_potential` source entry | `ZONE`, `CONTROLLER`, `TAPPED`, `CHARS_ABILITIES`, `CHARS_TYPES`, `COUNTERS` (for counted output), `CONTROL_SINCE` (summoning sickness) | none (view) |
+| `mana_potential` source entry and convoke, improvise planes | `ZONE`, `CONTROLLER`, `TAPPED`, `CHARS_ABILITIES`, `CHARS_TYPES` (snow, creature, artifact), `CHARS_COLORS` (convoke), `COUNTERS` (for counted output), `CONTROL_SINCE` (summoning sickness) | none (view) |
 | `cast_cand` entry | `ZONE`, `CHARS_*` of the candidate, `TURN`, `STACK`, `TALLY`, `CE` cost statics, `POOL`, its seat's `mana_potential` generation | none (view) |
 | `Cast` stage 0 (601.2a) | `ZONE` | through `PushSpell`: `ZONE`, `INCARNATION`, `STACK`; `CONTROL` |
 | stages 1 to 3 (601.2b to d) | `chars`, `cast_cand` | `CONTROL` (frame bytes) |
@@ -280,7 +372,7 @@ stateDiagram-v2
 ```
 
 A source is dirty when its `TAPPED`, `ZONE`, `CONTROLLER`, `CHARS_ABILITIES`
-or `COUNTERS` facet is: its 4-byte entry is rebuilt and one histogram cell
+or `COUNTERS` facet is: its 4-byte entry is rebuilt and one plane cell
 moves, one decrement for a tapped land. The pool is read from the store at
 test time, so `AddMana`, `SpendMana` and `EmptyPool` only bump the seat's
 generation. `cast_cand` entries of other seats keep their verdicts; a cost
@@ -315,7 +407,11 @@ of `cast_cand` after a fork is measured at G0.
 
 | Case | CR | Handling |
 |---|---|---|
-| A mana ability's trigger or a replacement makes the proposal illegal mid-cast | 601.6, 733 | rollback to the undo mark; the mana from the activated mana abilities goes with it |
+| A mana ability's trigger or a replacement makes the proposal illegal mid-cast | 601.6, 733 | rollback to the undo mark; the mana from the reversed mana abilities goes with it |
+| A cast fails after a mana ability drew, milled, shuffled or revealed library cards | 733.1 | that ability and the earlier mana abilities it spent are kept: rollback re-emits their keep records ([04](04-control-stack.md)) |
+| A 13th distinct mana unit in a pool, or a 13th plane key at one seat | 106.6 | capacity stall, counted |
+| Life costs of a leaf exceed the seat's life | 119.4 | the leaf fails; the cast is offered only through a leaf that fits |
+| Target-dependent cost terms above the bound | 601.2c, 601.2f | `maybe`; exact search when chosen |
 | Mark buffer overflows during a long cast | 733 | capacity stall ([D6](00-decisions.md)), counted, never a fork |
 | Coupled sources above the bound | 601.2g | `maybe` verdict; exact search when chosen; listed but proven before the decision is returned |
 | Mana of an undefined type | 106.5 | `AddMana` with an empty type adds nothing |
@@ -378,6 +474,12 @@ How each engine decides that a spell is affordable:
 |---|---|
 | Two Plains and a Plains-or-Island dual pay `{W}{U}{1}`, but not `{U}{U}{1}` | 601.2g, 118.3, Hall test |
 | Mana restricted to creature spells pays a creature but is not counted for an instant | 106.6, `cast_cand` |
+| Two snow lands pay `{S}{S}`; a non-snow land does not; a `{1}` reduction leaves `{S}` | 107.4h, 118.7 |
+| Mana that can't be spent on generic pays `{W}{U}` of `{2}{W}{U}` but not the `{2}` | 106.6, Hall attribute bins |
+| A seat at 1 life cannot use a pay-1-life source and a Phyrexian pip paid with life together | 119.4, coupled search |
+| A green elf that taps for `{G}` convokes or makes mana, not both | 702.51a, dual use |
+| Spell costing `{2}` less if it targets a creature you control is offered with 2 lands when such a creature exists, and its other targets are not offered | 601.2c, 601.2f, no dead end |
+| Cast fails after Chromatic Sphere drew a card: the card stays in hand, the Sphere stays sacrificed, the land that paid for it stays tapped | 733.1 |
 | Delve cannot exile the card being cast | 601.2a, 601.2h |
 | Kicker known before modes are offered; an unaffordable kicked mode is not offered | 601.4, 601.3a |
 | Cost reduction of `{1}` on a spell with no generic part reduces nothing | 118.7a, 601.2f |
@@ -403,18 +505,25 @@ How each engine decides that a spell is affordable:
 
 ## Open questions
 
-1. Is a bound of 6 coupled sources per seat enough for Commander boards with
+1. Is a bound of 6 coupled sources per seat (life-costed and dual-use sources included) enough for Commander boards with
    many filter lands and rituals, or does the exact layer need a smarter
    search (dynamic programming over the 64-cell histogram)?
 2. Should the seat choose the order of non-random cost parts (601.2h allows any
    order), or is a canonical order safe for every card in the corpus?
+3. CR 733.1 lets a seat keep a reversible mana ability; the canonical choice
+   reverses all of them. Is a seat ever worse off, for a mana ability limited
+   to once each turn, and should keeping one become a decision (D15)?
 
 ## Glossary additions
 
 - **cost plan**: the `Cast` frame's record of the chosen alternative cost, additional costs, X, pip splits and object legs; after 601.2f its pips are the locked total.
 - **pip vector**: a cost's mana symbols as counts: one per type, generic, and two-colour hybrid pairs.
-- **mana unit**: one mana in a pool or one a source can make, with its type, restriction class and rider.
-- **restriction class**: a small program-wide id for a CR 106.6 spending restriction; part of every mana unit.
+- **mana unit**: one mana in a pool or one a source can make, with its type, attributes, restriction class and rider.
+- **restriction class**: a program-wide id (u8, 255 at most) for a CR 106.6 per-spell spending restriction; part of every mana unit.
+- **mana attribute**: a per-pip limit carried by a mana unit: `snow` (pays `{S}`, CR 107.4h) and `generic` (may pay generic pips); six bits reserved.
+- **plane**: one 64-cell histogram of a seat's `mana_potential`, holding the units of one key (restriction class and attributes).
+- **dual use**: an object that is both a mana source and a convoke or improvise candidate; counted once when its mana unit dominates, coupled otherwise.
+- **keep record**: a final event of an irreversible mana ability written to the mark buffer so that rollback re-emits it (CR 733.1).
 - **coupled source**: a mana source whose units are not independent (one colour for k units, a mana cost, a side cost, a conditional output); needs the exact layer.
 - **object leg**: one object cost part (sacrifice, discard, exile, tap untapped) with a filter and a count.
 - **linked-ability record**: a stored value (choice, note or exile set) keyed by an object and a link instance id (CR 607), written by `LinkSet` and cleared by `LinkClear`.

@@ -137,6 +137,17 @@ Derived records:
 
 ![ChSpill, 16 bytes](img/06-ch-spill.svg)
 
+Store records for last known information (D17): an LKI record copies the
+48-byte `chars` entry, and the departing object's spill chain is copied into
+the store's own LKI spill pool, so no store record points into `derived`,
+which `verify` may renumber. The copied entry's `spill` field then names an
+`LkiSpill` id. Freeing the LKI record (its reference count reaches zero)
+returns its chain to the pool's free list.
+
+![LKI spill pool header, 8 bytes](img/06-lki-spill-pool.svg)
+
+![LkiSpill, 16 bytes](img/06-lki-spill.svg)
+
 | Part | Where | Count | Record |
 |---|---|---|---|
 | `CeRecord` | store | ledger in [01](01-store-identity-zones.md) | 28 B |
@@ -147,9 +158,10 @@ Derived records:
 | layer orders, candidate pairs, `ReadIndex` | derived (`ce`) | ledger in 01 | per-layer arrays; `ReadIndex` is 64 facets x a bit per entry |
 | `ChEntry` | derived (`chars`) | exactly S | 48 B |
 | `ChSpill` | derived (`chars`) | ledger in 01; S/2 to start | 16 B |
-| walk work copies, per-layer started bits | `Scratch` (D2) | up to S | 48 B per object in R |
+| LKI spill pool | store | S/8 entries (64 at four seats, 128 at eight) after an 8-byte header | 16 B; 1,032 B at four seats, 2,056 at eight |
+| walk work copies, started bits per effect id, walk-made entries | `Scratch` (D2) | up to S objects; one bit per effect id; up to 64 walk-made entries | 48 B per object in R; 32 B per walk-made entry |
 
-Running out of `CeEntry`, member sets, locked sets or spill entries is a
+Running out of `CeEntry`, member sets, locked sets, spill or LKI spill entries, or walk-made entries, is a
 declared capacity stall: the game stops with a named error and the gate counts
 it. `ChEntry` cannot run out: every slot has one.
 
@@ -178,23 +190,44 @@ their result is the copiable values (613.2c). Layer 6 applies grants, removals
 and keyword counters by stamp; statics that exist after layer 6 become live at
 later layers (613.6).
 
+**Started is per effect (613.6).** An effect that starts to apply in one layer
+keeps applying to the same objects in every later layer it has a part in, even
+if layer 6 removes the ability that generates it. "Started" therefore belongs
+to the effect, not to one of its entries: every `CeEntry` names its effect id
+(its `CeRecord`, or the static as source and ability), and the walk keeps one
+started bit and one fixed member set per effect id in `Scratch`. An effect with
+a layer-4 part and a layer-6 part (a type change that also grants an ability)
+that started in layer 4 still applies its layer-6 part when an earlier layer-6
+entry removes the source's abilities, and to the members fixed in layer 4.
+
+**Statics made mid-walk.** A layer-1 copy effect gives an object the copied
+statics, and a layer-3 text change can create or rewrite one (a changed land
+type in an anthem's text). After sublayer 1b and after layer 3, the walk scans
+`work[o]` for o in R for statics with no `ce` entry and adds them as
+walk-made entries in `Scratch`, with the object's timestamp (613.7a) and a new
+effect id; they join the live sets of every later layer of the same walk, and
+a static that the change removed stays dormant from that layer on. At commit,
+the `ce` refresh turns walk-made entries into ordinary entries with the same
+order, so the next walk sees the same result (`verify` checks it).
+
 **The walk over R.** At most 25 lines; `work` is in `Scratch` (D2).
 
 ```text
 derive_chars(dirty):
-  R  = objects whose dirty facets meet CHAR_INPUTS (ZONE FACE CHARS_BASE COUNTERS TIMESTAMP ATTACH CONTROLLER DESIGNATION CE)
+  R  = objects whose dirty facets meet CHAR_INPUTS (ZONE CHARS_BASE COUNTERS TIMESTAMP ATTACH CONTROLLER DESIGNATION CE)
   R |= members (old and new) of ce entries added, removed, or whose source's facets meet ctx reads
   R |= dependency clusters that R meets                       # see below
   loop:
     work[o] = layer-0 values of o (face table, or copy source)  for o in R
     for layer in 1a..7d, player, rules:
-      live = entries at layer whose ability exists in work[src] (or src not in R), or started (613.6)
+      live = entries at layer whose ability exists in work[src] (or src not in R), or started[e.effect] (613.6)
       order = layer_order(layer, live)                          # 613.3, 613.7, 613.8
       while order not empty:
         e = pick(order)                                         # earliest ready; re-test candidate pairs (613.8c)
-        if not e.started: e.affected[R] = filter(e, work) unless e.locked   # 611.3a, 611.2c
-        e.started = true
-        for o in e.affected & R: apply(e, work[o])
+        if not started[e.effect]: members[e.effect] = filter(e, work) unless e.locked   # 611.3a, 611.2c
+        started[e.effect] = true                                # one bit per effect, all layers
+        for o in members[e.effect] & R: apply(e, work[o])
+      if layer in {1b, 3}: add walk-made entries for new statics in work[R]   # 613.6
     diff[o] = chars fields where work[o] != chars[o]
     grow = members gained or lost by entries whose read-sets meet diff
          | members of entries whose source is in diff and ctx reads meet it
@@ -249,8 +282,14 @@ read-sets of A's filter and value, A's ability id) plus the layer. `ce` keeps
 the list of candidate pairs per layer, rebuilt when a layer's live entries
 change. A **dependency cluster** is the union of the potential scopes of a
 layer's candidate entries; when R meets a cluster, the whole cluster joins R,
-so trial application always sees true layer-input values. Clusters are empty
-on most boards.
+so trial application always sees true layer-input values. A potential scope
+is wider than the current members: for a candidate pair (A, B) it holds every
+object that would pass A's filter if B rewrote the fields B's routine part may
+write, found by one signature test with those bits cleared from A's mask
+(`(sig & (mask & ~writes(B))) == (want & ~writes(B))`). Objects A does not
+affect now but would affect after B's trial application (a land that becomes
+a creature for a creature lord) are in the cluster, so the trial can see A's
+membership change (613.8a(b)). Clusters are empty on most boards.
 
 **Timestamps (613.7).** The store header holds a u32 stamp counter. `emit`
 assigns stamps for zone entry, attachment, turning face up or down,
@@ -287,7 +326,7 @@ static whose ability is absent before its first layer stays dormant (613.6).
 |---|---|---|
 | `ZoneMove` event | none | `ZONE`, `TIMESTAMP`, `CE` (the moved slot's bit cleared in every locked set) |
 | `Attach` event | none | `ATTACH`, `TIMESTAMP` of the attached Aura or Equipment |
-| `TurnFaceUp`, `TurnFaceDown`, `SetFace` (transform, convert and the other face-change codes, D5) | none | `FACE`, `CHARS_BASE`, `TIMESTAMP` |
+| `TurnFaceUp`, `TurnFaceDown`, `SetFace` (transform, convert and the other face-change codes, D5) | none | `CHARS_BASE`, `TIMESTAMP` |
 | `AddCounters`, `RemoveCounters` | none | `COUNTERS`, keyword-counter stamps |
 | `CeAdd` (resolution of a continuous effect) | `chars` of the targets (to lock the set) | `CE` |
 | `CeEnd` | none | `CE` |
@@ -361,7 +400,10 @@ within one store.
 
 | Case | CR | Handling |
 |---|---|---|
-| Ability removed in layer 6 after its effect applied in layer 4 | 613.6 | `started` bit keeps the entry live in later layers for the same members |
+| Ability removed in layer 6 after its effect applied in layer 4 | 613.6 | the effect's started bit keeps all its later-layer parts live for the members fixed in layer 4 |
+| A copy effect or text change creates a static during the walk | 613.6, 707.2, 612.2 | walk-made entry joins every later layer of the same walk |
+| An object B's trial would bring into A's scope is outside R | 613.8a | potential scope with B's write bits cleared puts it in the cluster |
+| LKI spill pool exhausted | none | capacity stall, counted; high-water mark reported per game |
 | Ability removed before its first layer | 613.6, 611.3a | entry stays dormant this walk |
 | Dependency loop | 613.8b | SCC; timestamp order inside, outside providers still respected |
 | Text change rewrites the word that defines another effect's scope | 612.2, 613.8a | layer-3 candidate pair (text write meets filter text slot) |
@@ -434,6 +476,10 @@ predicates without a trial (phase.rs), and per-object dependency order
 
 | Scenario | Proves |
 |---|---|
+| An effect that makes a creature an artifact and grants it an ability (layers 4 and 6) keeps granting after an earlier-stamped layer-6 effect removes its source's abilities | 613.6, effect id |
+| A creature that becomes a copy of a lord (layer 1) pumps others in layer 7c in the same walk | 613.6, 707.2, walk-made entry |
+| A creature lord and an effect that turns lands into creatures: the lands are in the cluster before the trial | 613.8a, potential scope |
+| A creature with five granted abilities dies; a trigger reads its LKI abilities after the slot is reused | 608.2h, D17, LKI spill pool |
 | Two type-changing effects, the later one turning lands into creatures and the earlier one affecting creatures: later applies first | 613.8a, 613.8b |
 | Three effects in a dependency loop in layer 4 apply in timestamp order; a fourth depending on one of them waits | 613.8b |
 | Ability-removing effect with an earlier timestamp than a lord granting P/T: lord still applies (layer 7 after layer 6 started) and the reverse case | 613.6, 613.1f, 613.1g |
@@ -480,7 +526,10 @@ predicates without a trial (phase.rs), and per-object dependency order
 - **text slot**: a word in a routine or filter that a text-changing effect may replace.
 - **text map**: the per-object list of text-slot replacements after layer 3.
 - **dependency candidate**: a pair of entries whose program read-sets and write-sets allow a dependency; confirmed by trial.
-- **dependency cluster**: the objects a layer's candidate pairs could reach; they are walked together.
+- **dependency cluster**: the objects a layer's candidate pairs could reach, including objects a trial application could bring into scope; they are walked together.
+- **effect id**: the id shared by every `CeEntry` of one continuous effect (its `CeRecord`, or a static's source and ability); CR 613.6 "started" is kept per effect id.
+- **walk-made entry**: a `Scratch` entry for a static that a layer-1 copy or layer-3 text change created during the walk; it joins later layers of the same walk.
+- **LKI spill pool**: the store pool (S/8 entries of 16 bytes) holding the spill entries an LKI record copies (D17).
 - **`board_reads`**: facets a filter or value reads on objects other than the tested one and the source (counts, "for each").
 - Facets (store): `TIMESTAMP`, `CE`, beside `FACE`, `ATTACH`, `DESIGNATION`, `CONTROLLER` from 03.
 - Chars fields (derived, D12): `CHARS_COPY`, `CHARS_NAME`, `CHARS_TEXT`, `CHARS_TYPES`, `CHARS_SUBTYPES`, `CHARS_COLORS`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER`. The store's `CONTROLLER` is the controller events set; `CHARS_CONTROLLER` is the layer-2 result filters read.

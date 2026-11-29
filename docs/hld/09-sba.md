@@ -5,10 +5,13 @@ for each CR 704.5 and 704.6 SBA check the set of slots or seats whose last
 refresh met that check's condition; a slot is re-tested only when its dirty
 facets meet the check's read-set. When a player would get priority, the `Sba`
 frame pulls `sba_cand` and reads one 32-bit summary word: zero means no
-action, the common case, at one compare. Otherwise it gathers every action
-from one state, makes the choices the rules ask for (the legend rule, a
-battle's protector), applies everything through `act` as one event batch, and
-loops until a pass performs nothing (CR 704.3). Turn-based actions (CR 703)
+action, the common case, at one compare. Otherwise it copies every SBA
+check's candidates into the frame as one bitset of pending actions per SBA
+check, all from one state, makes the choices the rules ask for (the legend
+rule, a battle's protector), proposes everything to `act` as one event batch
+under 03's four-phase [batch contract](03-events-journal.md#event-batches),
+and loops until a pass performs nothing (CR 704.3). There is no action limit
+per pass and no chunking ([D21](00-decisions.md)). Turn-based actions (CR 703)
 are ops of the step frames, run once as a step begins or ends.
 
 ## Rules designed here
@@ -65,15 +68,16 @@ flowchart TB
   G --> C{"choices needed?"}
   C -->|yes| CH["Choose, APNAP"]
   C -->|no| B
-  CH --> B["act: one batch"]
+  CH --> B["act: one batch,<br/>four phases"]
   B --> PL
 ```
 
 Every SBA check reads the same state before any action is applied, which is
-CR 704.3's simultaneity. The batch shares one event batch id, so look-back
-triggers see every departure together (CR 704.8, 603.10a), and replacements
-apply per event inside the batch (regeneration for 704.5g, never for 704.5f).
-Placing triggers loops back to the SBA check (CR 117.5).
+CR 704.3's simultaneity. One pass is one event batch: replacements resolve
+over the whole batch first (regeneration for 704.5g, never for 704.5f), the
+look-back probe sees every departure against the pre-batch state (CR 704.8,
+603.10a), then every action is emitted. Placing triggers loops back to the SBA
+check (CR 117.5).
 
 ### Decisions
 
@@ -81,7 +85,8 @@ Placing triggers loops back to the SBA check (CR 117.5).
 |---|---|---|---|
 | Finding candidates | `sba_cand` view: per SBA check a slot set, refreshed on pull from dirty facets | rescan every permanent per pass (Forge, XMage, phase.rs) | most checks find nothing; a summary word makes the empty check one compare |
 | Pass limit | none: loop until a pass performs nothing; a `verify`-mode guard reports a state that repeats | a fixed cap of 9 (Forge, phase.rs) or 32 (gorge) | CR 704.3 has no cap; a repeat is a loop to report (CR 104.4b), not a silent stop |
-| Simultaneity | gather all SBA checks from one state, then one event batch | apply each action as found (XMage) | CR 704.3 |
+| Simultaneity | gather all SBA checks from one state into the frame's bitsets, then one event batch under the four phases | apply each action as found (XMage); 64-action chunks under one batch id | CR 704.3, 603.10a; [D21](00-decisions.md) |
+| Pending actions | one slot bitset per object SBA check and one seat mask per seat SBA check, in the `Sba` frame in the store | a list of 8-byte action rows | no size limit per pass, and a choice that suspends the pass leaves its state in the store ([D2](00-decisions.md)) |
 | Choices inside SBAs | `Choose` sub-decisions before the batch is emitted, APNAP | auto-pick | CR 704.5j, 704.5y, 704.5u |
 | Turn-based actions | ops in the step frame's entry and exit routines | stack objects | CR 703.1, 703.2 |
 | State triggers | evaluated when the `Sba` frame is idle | inside the SBA pass | CR 704.1a, 603.8 |
@@ -91,7 +96,9 @@ Placing triggers loops back to the SBA check (CR 117.5).
 
 ### Data
 
-![SbaAction, 8 bytes](img/09-sba-action.svg)
+![Sba frame head, 16 bytes](img/09-sba-frame.svg)
+
+![Sba frame, 1,496 bytes at four seats and 2,968 at eight](img/09-sba-frame-map.svg)
 
 ![LegendGroup, 4 bytes](img/09-legend-group.svg)
 
@@ -106,9 +113,13 @@ one byte, which holds eight seats.
 | `seat_check` | seat mask, u8 | 6 | 6 |
 | `legend` | `LegendGroup`, 4 B | 64 | 128 |
 
-The `Sba` frame is 528 bytes, as in 04's frame table: the 8-byte header, a
-batch id (u16), a row count (u8), a step (u8: gather, choose, emit), 4 bytes
-reserve, then 64 `SbaAction` rows of 8 bytes inline.
+The `Sba` frame is 1,496 bytes at four seats and 2,968 at eight, as in 04's
+frame table and 01's ledger: the 16-byte head, then 23 object bitsets of S
+bits (one per object SBA check), then 6 seat masks of one byte, padded to a
+multiple of 8. A set bit is a pending action on that slot or seat. Arguments
+need no storage: counters to remove (704.5q, 704.5r) and the creature kept by
+a choice are read from the store, which no action of the pass changes before
+phase 3, and a choice clears the bits of what it keeps.
 
 Object SBA checks: 704.5d (token off battlefield), 704.5e (copy off its zone),
 704.5f, 704.5g, 704.5h, 704.5i, 704.5j (via legend groups), 704.5k, 704.5m,
@@ -130,13 +141,24 @@ legend: on CHARS_TYPES, CHARS_NAME, CONTROLLER, ZONE change of a slot,
   move its count between groups; summary bit set when any group count >= 2
 ```
 
-**Pass** (`Sba` frame, cost O(candidates)): every set SBA check turns its
-candidate bits into `SbaAction` rows. Seat losses (704.5a to 704.5c, 704.6c)
-are collected together into one set of `SeatLeaves` events. Choices (704.5j,
-704.5u, 704.5y) are asked of each controller in APNAP order. Then the frame
-calls `act` for every row in one event batch: `ZoneMove` (cause `Destroy` for
-704.5g and 704.5h, a plain move to the graveyard for 704.5f), `RemoveCounters`,
-`Unattach`, `SeatLeaves`.
+**Pass** (`Sba` frame, cost O(candidates)):
+
+```text
+gather:  for chk in set summary bits: frame.obj[chk] = sba_cand.obj_check[chk]   # one copy of S bits
+         frame.seat[i] = sba_cand.seat_check[i]
+choose:  for chk in {704.5j, 704.5u, 704.5y} with bits, APNAP: push Choose; clear kept bits
+propose: batch = for chk, slot in set bits, in check then slot order: the action's event
+         act(batch)                                 # the four phases of 03; may suspend in phase 1
+done:    loop to gather while the pass performed anything
+```
+
+Seat losses (704.5a to 704.5c, 704.6c) become one set of `SeatLeaves` events
+in the batch. The batch holds `ZoneMove` (cause `Destroy` for 704.5g and
+704.5h, a plain move to the graveyard for 704.5f), `RemoveCounters`,
+`Unattach` and `SeatLeaves`. A choice is a `Choose` frame above the `Sba`
+frame; a replacement choice in phase 1 is a `Replace` frame holding the staged
+batch ([07](07-replacement.md)). Either way the pending actions are bits in
+the store, so a fork or an L1 blob at that decision resumes the pass.
 
 **Repeat guard** (`verify` and the scenario runner only): hash the store after
 each pass of one `Sba` frame; a repeated hash fails with the pass list. A real
@@ -176,13 +198,13 @@ call, so replacements apply, and pending triggers and priority follow (703.3).
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
 | 704.5a, 704.5c, 704.6c refresh | `LIFE`, `SEAT_COUNTERS`, `CMDR_DAMAGE` | `sba_cand` (view) |
-| 704.5b | `SEAT_STATUS` (drew from an empty library) | `sba_cand` (view) |
+| 704.5b | `SEAT_STATUS` (the drew-from-empty flag, written by 03's `Draw` from an empty library) | `sba_cand` (view) |
 | 704.5f, 704.5g, 704.5h refresh | `CHARS_PT`, `CHARS_TYPES`, `DAMAGE`, `DEATHTOUCHED` | `sba_cand` (view) |
 | 704.5i, 704.5q, 704.5r, 704.5s, 704.5v, 704.5w | `COUNTERS`, `CHARS_TYPES`, `CHARS_ABILITIES` | `sba_cand` (view) |
 | 704.5j, 704.5k | `CHARS_TYPES`, `CHARS_NAME`, `CONTROLLER`, `ZONE`, `TIMESTAMP` | `sba_cand` (view) |
 | 704.5m, 704.5n, 704.5p, 704.5z | `ATTACH`, `CHARS_TYPES`, `CHARS_ABILITIES` (protection, enchant) | `sba_cand` (view) |
 | 704.5d, 704.5e, 704.6d | `ZONE`, token and copy status bits | `sba_cand` (view) |
-| `Sba` frame | `sba_cand` (view), `TURN` | `CONTROL`; the batch's events: `ZONE`, `COUNTERS`, `ATTACH`, `SEAT_STATUS`, `DEATHTOUCHED` |
+| `Sba` frame | `sba_cand` (view), `TURN`, the store fields its actions' arguments read | `CONTROL` (the bitsets); the batch's events: `ZONE`, `COUNTERS`, `ATTACH`, `SEAT_STATUS`, `DEATHTOUCHED` |
 
 ### Incremental behaviour
 
@@ -212,10 +234,10 @@ the condition holds.
 - Pass with actions: O(candidates) plus the batch's `act` calls, each with its
   probe and observe ([07](07-replacement.md), [08](08-triggers.md)).
 - Turn-based actions: the step's fixed ops; no search.
-- Allocation: none. The action list is 64 rows in the frame; more than 64
-  actions in one pass (a board wipe of more than 64 permanents) are applied in
-  chunks under one batch id, which keeps the batch simultaneous because every
-  action was gathered from the same state first.
+- Allocation: none. The pending actions are the frame's bitsets, one bit per
+  slot per object SBA check, so a pass has no action limit and is never
+  chunked ([D21](00-decisions.md)); the proposed batch is staged in `Scratch`
+  within the step, or in a `Replace` frame at a replacement choice.
 
 ### Invariants and verify
 
@@ -223,7 +245,8 @@ the condition holds.
   and seat, and compares with `sba_cand`; a difference fails with the SBA
   check and slot.
 - Every action of a pass is computed before any is applied (asserted by the
-  frame's step order).
+  frame's step order), and every action of a pass carries the frame's batch id.
+- A pass's bitsets are a subset of `sba_cand`'s sets at the pass's gather.
 - The legend group counts equal a fresh count by (controller, name).
 
 ### Failure modes
@@ -280,6 +303,9 @@ cards in all zones:
 | Scenario | Proves |
 |---|---|
 | Wrath-like damage: twelve creatures with lethal damage die in one batch; "whenever another creature dies" sees all | 704.3, 704.8, 704.5g |
+| Ninety tokens at toughness 0 after one effect: one pass, one batch of ninety moves, no chunk | 704.3, D21 |
+| Two legends and a regenerating creature in one pass: the legend choice and then a replacement choice suspend; a fork at each resumes the same pass | 704.5j, 616.1, D2 |
+| Draw from an empty library, then the next SBA check: the seat loses | 121.4, 704.5b |
 | Two legends with the same name: the controller keeps one; the other goes to the graveyard | 704.5j |
 | Toughness 0 with a regeneration shield: dies anyway | 704.5f |
 | Deathtouch 1 damage to a 5/5: dies; the deathtouch mark is cleared | 704.5h |
@@ -305,10 +331,9 @@ cards in all zones:
 1. 704.5j and 704.5u choices inside one pass: when two controllers choose, is
    APNAP the right order, or are these choices simultaneous with no observable
    order? Our seats see each other's choice; it may need a hidden-choice mode.
-2. Chunking a batch above 64 actions keeps one batch id; does any replacement
-   (616.1 decider per event) observe the chunk boundary?
-3. 704.6e and 704.6f (Archenemy, Planechase) are variants outside the first
-   release; do they keep SBA checks, or become `out-of-scope` homes?
+2. 704.6e and 704.6f (Archenemy, Planechase) keep their SBA checks now; their
+   zones are reserved in [01](01-store-identity-zones.md) and their landing
+   is `deferred` with a plan in [15](15-everything-in.md).
 
 ## Glossary additions
 

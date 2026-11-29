@@ -3,7 +3,7 @@ name = "13-seat-cmdr"
 title = "Commander and departure fields of a seat record: 12 bytes"
 size = 12
 fields = [
-  { name = "cmd_card[0]", short = "card 0", bytes = 2, type = "card id", kind = "identity", note = "commander marker: with the seat as owner, names the physical card in any zone (CR 903.3)" },
+  { name = "cmd_card[0]", short = "card 0", bytes = 2, type = "card id", kind = "identity", note = "the card chosen as commander at setup (CR 903.3), read by colour identity and the blob; the marker itself is the slot's physical cmdr field (D20)" },
   { name = "cmd_card[1]", short = "card 1", bytes = 2, type = "card id", kind = "identity", note = "the partner, or none" },
   { name = "cmd_casts[0]", short = "casts 0", bytes = 1, type = "u8", kind = "counters", note = "casts from the command zone (CR 903.8)" },
   { name = "cmd_casts[1]", short = "casts 1", bytes = 1, type = "u8", kind = "counters" },

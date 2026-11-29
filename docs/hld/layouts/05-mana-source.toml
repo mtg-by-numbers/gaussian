@@ -3,9 +3,10 @@ name = "05-mana-source"
 title = "mana_potential source entry: 4 bytes per slot"
 size = 4
 fields = [
-  { name = "mask", bytes = 1, type = "u8", kind = "index", note = "producible types, six bits" },
+  { name = "mask", bits = 6, type = "u6", kind = "index", note = "producible types" },
+  { name = "attr", bits = 2, type = "u2 bits", kind = "index", note = "snow (107.4h), pays generic (clear for mana that can't be spent on generic)" },
   { name = "units", bytes = 1, type = "u8", kind = "index", note = "units per activation" },
-  { name = "rclass", bits = 4, type = "u4", kind = "index", note = "restriction class of its units" },
-  { name = "skind", bits = 4, type = "u4", kind = "index", note = "independent, one colour for k, converter, side cost, conditional" },
-  { name = "flags", bytes = 1, type = "u8", kind = "index", note = "counted in a histogram; counts output from counters" },
+  { name = "rclass", bytes = 1, type = "u8", kind = "index", note = "restriction class of its units, program-wide id, 0 unrestricted" },
+  { name = "skind", bits = 4, type = "u4", kind = "index", note = "independent, one colour for k, converter, side cost, life cost, conditional, dual use" },
+  { name = "flags", bits = 4, type = "u4 bits", kind = "index", note = "counted in a plane; output counted from counters; convoke or improvise candidate" },
 ]

@@ -1,0 +1,13 @@
+[record]
+name = "12-intent"
+title = "IntentRec header: 8 bytes, then 4-byte items"
+size = 8
+fields = [
+  { name = "kind", bytes = 1, type = "u8 enum", kind = "control", note = "pass, play land, cast, activate, declare attackers, declare blockers, choose" },
+  { name = "seat", bytes = 1, type = "u8", kind = "seats" },
+  { name = "n_items", short = "items", bytes = 1, type = "u8", kind = "counters", note = "4-byte items that follow: tag u8 | value u8 | CIx u16" },
+  { name = "flags", bytes = 1, type = "u8 bits", kind = "control", note = "payment given in full, or left to the engine's payer and checked at the next sync point" },
+  { name = "subject", bytes = 2, type = "CIx u16", kind = "identity", note = "the card cast or played, the ability's source; none for pass and declarations" },
+  { name = "ability", short = "abil", bytes = 1, type = "u8", kind = "stack", note = "ability ordinal in Oracle text order, or face and alternative cost for a cast" },
+  { name = "reserve", bytes = 1, kind = "reserve" },
+]

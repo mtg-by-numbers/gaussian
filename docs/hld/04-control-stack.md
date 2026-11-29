@@ -130,8 +130,8 @@ another game on the same `Scratch` misses the tag and falls back to `nth`.
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
 | Where suspended procedures live | frames in the store | the host language's call stack (Forge, XMage), engine fields outside the saved state (gorge) | An L1 blob at any decision resumes; fork is a `memcpy`; phase.rs shows a stored `WaitingFor` works in Rust ([`WaitingFor`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/game_state.rs#L17201)). |
-| Frame shape | a byte stack of variable-size frames, each with an 8-byte header (kind, size, pc), payload inline ([D7](00-decisions.md)) | one fixed record per frame; a Rust enum per kind; payloads in side pools | A `Sba` frame (528 B) and a `Priority` frame (16 B) share one buffer with no slack and no side record; `Copy` and pointer-free still hold. |
-| Writes to frames | `emit` of `FramePush`, `FramePop`, `FrameSet`, `SetDecision` ([03](03-events-journal.md), [D5](00-decisions.md)), recorded by the `Full` journal only ([D17](00-decisions.md)) | journal frame events in every mode | Rollback never needs them: while an undo mark is open, no frame below the marking frame is written, so rollback truncates the stack to the marking frame. |
+| Frame shape | a byte stack of variable-size frames, each with an 8-byte header (kind, size, pc), payload inline ([D7](00-decisions.md)) | one fixed record per frame; a Rust enum per kind; payloads in side pools | A `Sba` frame (1,496 B at four seats) and a `Priority` frame (16 B) share one buffer with no slack and no side record; `Copy` and pointer-free still hold. |
+| Writes to frames | `emit` of `FramePush`, `FramePop`, `FrameSet`, `SetDecision` ([03](03-events-journal.md), [D5](00-decisions.md)), recorded by the `Full` journal only ([D17](00-decisions.md)) | journal frame events in every mode | Rollback never needs them: an undo mark records the control-stack pointer, no frame below the marking frame is written while it is open, and rollback truncates the stack to that pointer ([D6](00-decisions.md)). |
 | Action encoding | an index into a canonical enumeration | a structured action the seat builds | The seat stays rules-ignorant; illegal actions cannot be expressed; search branches are dense integers. |
 | Legal list | enumerated once at the decision into `Scratch` ([D2](00-decisions.md)); `apply` indexes it | re-enumerate in `apply` (`legal::nth` every time) | Saves the second enumeration on the hot path; the tag makes a stale list a miss, never a wrong action. |
 | All pass in succession | one pass counter in the `Priority` frame (CR 117.4), reset by any action, a mana ability activated with priority included ([D17](00-decisions.md)) | a per-player "passed" set (XMage [`allPassed`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L1973)) | One byte; a seat that leaves lowers the live count. |
@@ -169,8 +169,8 @@ links each frame to the one underneath, so a pop is `top = frame.below`.
 | `Resolve` | object, routine, 8 registers; pc is the op index | 48 | 48 | no (pushes `Choose`) | 04, stages in [05](05-cast-resolve.md) |
 | `Choose` | choice kind, bounds, filter, destination frame and register | 24 | 24 | yes | 04 |
 | `TriggerOrder` | seat, count, cursor, 64 pending row indexes (128 at eight seats) | 80 | 144 | yes | [08](08-triggers.md) |
-| `Sba` | batch id, count, 64 SBA actions of 8 B | 528 | 528 | no (pushes `Choose`) | [09](09-sba.md) |
-| `Replace` | proposed event row, applied and candidate sets over `repl_index` entries (scales), decider, cursors | 64 | 96 | no (pushes `Choose`) | [07](07-replacement.md) |
+| `Sba` | batch id, step, count; one slot bitset of pending actions per object SBA check (23, scales), 6 seat masks ([D21](00-decisions.md)) | 1,496 | 2,968 | no (pushes `Choose`) | [09](09-sba.md) |
+| `Replace` | applied and candidate sets over `repl_index` entries (scales), decider, cursors, then the staged event batch inline, 16 B per event (k events) | 56 + 16k | 88 + 16k | no (pushes `Choose`); pushed only when a replacement choice is needed | [07](07-replacement.md) |
 | `DeclareAttackers` | seat, candidate cursor, requirement bound, batch id | 24 | 24 | yes | [10](10-combat.md) |
 | `DeclareBlockers` | as `DeclareAttackers`, per defending seat | 24 | 24 | yes | [10](10-combat.md) |
 | `CombatDamage` | step (first strike or regular), batch id, assignment cursor, damage left | 24 | 24 | no (pushes `Choose`) | [10](10-combat.md) |
@@ -189,12 +189,17 @@ The 04-owned payloads:
 
 ![Choose frame, 24 bytes](img/04-frame-choose.svg)
 
-![Control stack at three moments, against 2,048 bytes](img/04-stack-map.svg)
+![Control stack at four moments, against 2,048 bytes](img/04-stack-map.svg)
 
-A pass uses 128 bytes; a cast inside a resolution, with a mana ability whose
-event is replaced and a choice open, uses 392; an SBA check with a legend-rule
-choice uses 664. A push past capacity is a capacity stall, counted and visible
-to the gate; the real high-water mark is measured at G0.
+Every size is padded to a multiple of 8 bytes, so inline `ObjRef`, u32 and
+u64 fields stay aligned ([D7](00-decisions.md)). A pass uses 128 bytes; a cast
+inside a resolution, with a mana ability whose event is replaced and a choice
+open, uses 400; an SBA pass with a legend-rule choice uses 1,632; an SBA pass
+whose 20-event batch waits on a replacement choice uses 2,008. Beside the
+`Sba` frame, a staged batch at a choice holds at most 22 events at four seats
+and 112 inside an ordinary resolution. A push past capacity is a capacity
+stall, counted and visible to the gate; the real high-water mark is measured
+at G0 and sets the capacity ([D7](00-decisions.md)).
 
 `Scratch` holds the legal list: up to 1,024 action codes of 4 bytes plus a
 12-byte tag (store address, `CONTROL` view generation). [14](14-speed-alloc.md)
@@ -243,10 +248,12 @@ dispatch, one `FrameSet`, one `PriorityTo` and one enumeration of the holder's
 `cast_cand` entries. The counter resets only when the action completes, so a
 rolled-back cast leaves it as it was (CR 733.2).
 
-**Rollback (CR 733).** The `Cast` frame stores the journal's undo mark taken
-at 601.2a. Rollback undoes the events since the mark ([03](03-events-journal.md)),
-then sets `top` to the `Cast` frame's `below`: the frame and everything above
-it go. Nothing below was written while the mark was open, which `verify`
+**Rollback (CR 733).** The `Cast` frame opens an undo mark at 601.2a; the
+mark is a store record of the mark-buffer offset and the control-stack
+pointer, which is the `Cast` frame's `below` ([03](03-events-journal.md)).
+Rollback undoes the store writes since the mark, then sets `top` to that
+pointer: the frame and everything above it go, so frame events need no undo
+records outside the `Full` journal ([D6](00-decisions.md), [D17](00-decisions.md)). Nothing below was written while the mark was open, which `verify`
 checks by comparing the bytes under the marking frame at open and close.
 
 **Loop detection (CR 732.4, 104.4b).**
@@ -274,7 +281,8 @@ the same distance twice in the ring, the cycle is a mandatory loop and
 | incarnation in slots and in every stored ObjRef | masked to 0 | bumps on every zone change (CR 400.7), so a bounce loop never repeats raw |
 | slot timestamps, `ce` timestamps, the header's next timestamp | replaced by rank among live values | grow every cycle; only their order matters (CR 613.7) |
 | this-turn history tallies, event batch counter, payload area | masked | grow or churn every cycle |
-| LKI records | masked | follow the objects; freed by reference count ([D17](00-decisions.md)) |
+| LKI records and the LKI spill pool | masked | follow the objects; freed by reference count ([D17](00-decisions.md)) |
+| mark buffer | masked | no mark is open at a `Priority` push; its bytes are stale records |
 | everything else: zones, slots, counters, life, pools, frames, RNG state | kept | a real loop repeats them exactly; a shuffle draws new results, so no repeat |
 
 The rank pass and the hash run in `Scratch`: one walk of the store, about
@@ -353,7 +361,7 @@ and new holders, and no `chars`, `ce` or index entry moves.
 | A seat leaves while holding priority | 800.4 | `SeatLeaves` lowers the live count; priority moves to the next live seat; passes are kept |
 | A mandatory loop | 104.4b, 732.4 | masked fingerprint repeats at one period twice: `GameOver`, draw |
 | A cast fails after a mana ability revealed a library card | 733.1 | that mana ability is not reversible: the `Cast` frame's mark is moved past it |
-| Frame bytes over capacity | none | capacity stall, counted as a declared limit |
+| Frame bytes over capacity, a large staged batch at a replacement choice included | none | capacity stall, counted as a declared limit |
 | Undo mark buffer overflows | 733 | capacity stall ([D6](00-decisions.md)), never a fork |
 | An effect ends the turn during cleanup | 724.1d | a new cleanup step: the cursor stays at Cleanup and `Step.repeat` rises |
 
@@ -418,7 +426,8 @@ gorge keeps the pending decision, pending triggers and resume hooks in
 | Time Stop with a trigger waiting: the trigger is gone, stack exiled, cleanup with priority if a trigger fires | 724.1a to 724.1f, 514.3a |
 | An extra turn and an extra combat added in one turn: the plan runs them in order | 500.7, 500.8 |
 | Two mandatory triggers bounce two creatures forever: draw, though incarnations and timestamps grew | 732.4, 104.4b |
-| An SBA check with a legend-rule choice inside a resolution fits under capacity | frame table |
+| An SBA pass with a legend-rule choice fits under capacity at four and eight seats | frame table |
+| Fork at a replacement choice inside a Wrath batch: both branches finish the batch from the `Replace` frame | D2, D7 |
 
 ## Epics and stories
 
@@ -435,9 +444,9 @@ gorge keeps the pending decision, pending triggers and resume hooks in
 
 ## Open questions
 
-1. Is `4 x S` bytes of frames enough? Measure the high-water mark in the cross-engine corpus at G0.
+1. Is `4 x S` bytes of frames enough? Measure the high-water mark in the cross-engine corpus at G0, with the largest staged batch at a replacement choice beside the `Sba` frame (22 events fit at four seats).
 2. A card that reads a this-turn tally can change behaviour inside a loop the fingerprint masks; find one in the corpus or prove none exists before G0.
-3. No event kind in [03](03-events-journal.md) clears the pending area for CR 724.1a; 03 should name one.
+3. CR 724.1a clears the pending area with `TriggerPut{cause drop}` ([03](03-events-journal.md)); confirm no pending row survives `EndTurn` in the 724 scenarios.
 
 ## Glossary additions
 

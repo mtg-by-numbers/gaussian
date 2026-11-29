@@ -8,5 +8,5 @@ fields = [
   { name = "rev", bytes = 2, type = "arc u16", kind = "link" },
   { name = "cap", bytes = 2, type = "u16", kind = "counters" },
   { name = "flow", bytes = 2, type = "u16", kind = "counters" },
-  { name = "cost", bytes = 2, type = "i16", kind = "effects", note = "-1 on an arc that obeys a requirement unit" },
+  { name = "cost", bytes = 2, type = "i16", kind = "effects", note = "-k on an arc that obeys k requirement units" },
 ]

@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -4 876 246" width="876" role="img" aria-label="Sba frame bytes by region, four and eight seats"><style>
+.lt{font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--svg-fg,#18202b)}
+.ls{font:11px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--svg-muted,#5a6474)}
+.lty{font:500 11px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--svg-type,#1f5fbf)}
+.lh{font:600 13px system-ui,-apple-system,"Segoe UI",sans-serif;fill:var(--svg-fg,#18202b)}
+.le{stroke:var(--svg-rule,#9aa3b0);stroke-width:1}
+.lg{stroke:var(--svg-rule,#9aa3b0);stroke-width:1;stroke-dasharray:3 3}
+.ltg{stroke:var(--svg-accent,#c0392b);stroke-width:1.5;stroke-dasharray:6 4}
+.lta{font:600 11px system-ui,sans-serif;fill:var(--svg-accent,#c0392b)}
+.lbg{fill:var(--svg-bg,#ffffff)}
+.lk-identity{fill:var(--svg-k-identity,#dbe6fb)}
+.lk-zone{fill:var(--svg-k-zone,#d9efe6)}
+.lk-status{fill:var(--svg-k-status,#f6e7c8)}
+.lk-counters{fill:var(--svg-k-counters,#f3dcd0)}
+.lk-stack{fill:var(--svg-k-stack,#e7dcf6)}
+.lk-link{fill:var(--svg-k-link,#d6eef3)}
+.lk-chars{fill:var(--svg-k-chars,#e3e8d2)}
+.lk-control{fill:var(--svg-k-control,#efd8e3)}
+.lk-effects{fill:var(--svg-k-effects,#dde3f0)}
+.lk-seats{fill:var(--svg-k-seats,#ece5da)}
+.lk-index{fill:var(--svg-k-index,#f1e3d3)}
+.lk-dirty{fill:var(--svg-k-dirty,#e1e1e1)}
+.lk-reserve{fill:var(--svg-k-reserve,#f5f6f8)}
+.lk-objects{fill:var(--svg-k-objects,#cddcf8)}
+.lk-effectsg{fill:var(--svg-k-effectsg,#d3ecc4)}
+.lk-procedure{fill:var(--svg-k-procedure,#e2d5f8)}
+.lk-seatsg{fill:var(--svg-k-seatsg,#fae0ab)}
+.lk-indexes{fill:var(--svg-k-indexes,#f8cfbf)}
+.lk-book{fill:var(--svg-k-book,#dedfe3)}
+@media (prefers-color-scheme: dark){
+.lt,.lh{fill:var(--svg-fg,#e3e7ee)}.lty{fill:var(--svg-type,#7fb0ff)}.ls{fill:var(--svg-muted,#9aa4b4)}.le,.lg{stroke:var(--svg-rule,#4a5260)}
+.lbg{fill:var(--svg-bg,#171c24)}.ltg{stroke:var(--svg-accent,#ff8f7a)}.lta{fill:var(--svg-accent,#ff8f7a)}
+.lk-identity{fill:var(--svg-k-identity-d,#22345a)}
+.lk-zone{fill:var(--svg-k-zone-d,#1d3d33)}
+.lk-status{fill:var(--svg-k-status-d,#4a3a1a)}
+.lk-counters{fill:var(--svg-k-counters-d,#4d2c1f)}
+.lk-stack{fill:var(--svg-k-stack-d,#352a4f)}
+.lk-link{fill:var(--svg-k-link-d,#1c3f47)}
+.lk-chars{fill:var(--svg-k-chars-d,#363d22)}
+.lk-control{fill:var(--svg-k-control-d,#47243a)}
+.lk-effects{fill:var(--svg-k-effects-d,#2b3346)}
+.lk-seats{fill:var(--svg-k-seats-d,#3c352b)}
+.lk-index{fill:var(--svg-k-index-d,#45331f)}
+.lk-dirty{fill:var(--svg-k-dirty-d,#333840)}
+.lk-reserve{fill:var(--svg-k-reserve-d,#1a1f27)}
+.lk-objects{fill:var(--svg-k-objects-d,#24375d)}
+.lk-effectsg{fill:var(--svg-k-effectsg-d,#28401f)}
+.lk-procedure{fill:var(--svg-k-procedure-d,#3a2b57)}
+.lk-seatsg{fill:var(--svg-k-seatsg-d,#4d3b14)}
+.lk-indexes{fill:var(--svg-k-indexes-d,#55291c)}
+.lk-book{fill:var(--svg-k-book-d,#383d46)}}
+</style><rect class="lbg" x="-8" y="-4" width="876" height="246" rx="6"/><text class="lh" x="0" y="18">Sba frame bytes by region, four and eight seats</text><line class="lg" x1="150.0" y1="38" x2="150.0" y2="184"/><text class="ls" x="150.0" y="198" text-anchor="middle">0 KB</text><line class="lg" x1="380.0" y1="38" x2="380.0" y2="184"/><text class="ls" x="380.0" y="198" text-anchor="middle">1 KB</text><line class="lg" x1="610.0" y1="38" x2="610.0" y2="184"/><text class="ls" x="610.0" y="198" text-anchor="middle">2 KB</text><line class="lg" x1="840.0" y1="38" x2="840.0" y2="184"/><text class="ls" x="840.0" y="198" text-anchor="middle">3 KB</text><text class="lt" x="140" y="62.0" text-anchor="end">Sba, 4 seats</text><text class="ls" x="140" y="75.0" text-anchor="end">1.5 KB</text><rect class="lk-procedure le" x="150.0" y="44" width="3.6" height="34"/><rect class="lk-index le" x="153.6" y="44" width="330.6" height="34"/><text class="lt" x="318.9" y="60.0" text-anchor="middle">23 object checks x 512 bits</text><text class="ls" x="318.9" y="73.0" text-anchor="middle">1.4 KB</text><rect class="lk-seatsg le" x="484.2" y="44" width="1.3" height="34"/><rect class="lk-reserve le" x="485.6" y="44" width="0.8" height="34"/><rect class="lbg" x="148" y="81" width="694" height="18"/><text class="ls" x="150" y="93">narrow: head 16 B, 6 seat masks 6 B, pad 2 B</text><text class="lt" x="140" y="141.0" text-anchor="end">Sba, 8 seats</text><text class="ls" x="140" y="154.0" text-anchor="end">2.9 KB</text><rect class="lk-procedure le" x="150.0" y="123" width="3.6" height="34"/><rect class="lk-index le" x="153.6" y="123" width="661.2" height="34"/><text class="lt" x="484.2" y="139.0" text-anchor="middle">23 object checks x 1,024 bits</text><text class="ls" x="484.2" y="152.0" text-anchor="middle">2.9 KB</text><rect class="lk-seatsg le" x="814.8" y="123" width="1.3" height="34"/><rect class="lk-reserve le" x="816.2" y="123" width="0.8" height="34"/><rect class="lbg" x="148" y="160" width="694" height="18"/><text class="ls" x="150" y="172">narrow: head 16 B, 6 seat masks 6 B, pad 2 B</text><rect class="lk-procedure le" x="150" y="214" width="12" height="12" rx="2"/><text class="ls" x="167" y="224">procedure: stack, choices, control, pending, combat</text><rect class="lk-index le" x="522.5999999999999" y="214" width="12" height="12" rx="2"/><text class="ls" x="539.5999999999999" y="224">indexes</text><rect class="lk-seatsg le" x="604.8" y="214" width="12" height="12" rx="2"/><text class="ls" x="621.8" y="224">seats and header</text><rect class="lk-reserve le" x="746.4" y="214" width="12" height="12" rx="2"/><text class="ls" x="763.4" y="224">reserve</text></svg>

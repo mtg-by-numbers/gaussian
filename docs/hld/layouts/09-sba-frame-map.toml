@@ -1,0 +1,22 @@
+[map]
+name = "09-sba-frame-map"
+title = "Sba frame bytes by region, four and eight seats"
+tick = 1024
+
+[[map.bars]]
+label = "Sba, 4 seats"
+regions = [
+  { name = "head", bytes = 16, kind = "procedure" },
+  { name = "23 object checks x 512 bits", bytes = 1472, kind = "index" },
+  { name = "6 seat masks", bytes = 6, kind = "seatsg" },
+  { name = "pad", bytes = 2, kind = "reserve" },
+]
+
+[[map.bars]]
+label = "Sba, 8 seats"
+regions = [
+  { name = "head", bytes = 16, kind = "procedure" },
+  { name = "23 object checks x 1,024 bits", bytes = 2944, kind = "index" },
+  { name = "6 seat masks", bytes = 6, kind = "seatsg" },
+  { name = "pad", bytes = 2, kind = "reserve" },
+]

@@ -1,14 +1,19 @@
 # Triggered abilities (HLD to LLD)
 
-A trigger is found by the observe step of `act(event)`, after `emit` has
-written the event ([D4](00-decisions.md)). `trig_index`, a view in `derived`,
-has one bucket per 03 event kind and a u64 kind mask; an event no ability
-listens to costs one AND. A match is tested by signature against the event's
-subject, or against its LKI for look-back triggers (CR 603.10a), and becomes a
-row in the store's pending area. `control::trigger` puts pending triggers on
-the stack in APNAP order, with a `TriggerOrder` frame for each player who has
-two or more. Delayed triggers and per-trigger bookkeeping are canonical, so
-they live in the store ([D1](00-decisions.md)); the index is rebuilt from them.
+A trigger is found by the observe step of `act`, which runs as phases 2 and 4
+of 03's [batch contract](03-events-journal.md#event-batches)
+([D4](00-decisions.md)): look-back entries are matched for every member of an
+event batch against the pre-batch `trig_index` and `chars` before any member
+is written (CR 603.10a), and the other entries after every member is written.
+`trig_index`, a view in `derived`, has one bucket per 03 bucket key (kind,
+qualifier; `ZoneMove` split by zone-move class) and a u128 kind mask; an event
+no ability listens to costs one AND. A match is tested by signature against
+the event's subject, or against its pre-batch `chars` for look-back triggers,
+and becomes a row in the store's pending area. `control::trigger` puts pending
+triggers on the stack in APNAP order, with a `TriggerOrder` frame for each
+player who has two or more. Delayed records and trigger records are canonical,
+so they live in the store ([D1](00-decisions.md)); the index is rebuilt from
+them.
 
 ## Rules designed here
 
@@ -29,8 +34,8 @@ they live in the store ([D1](00-decisions.md)); the index is rebuilt from them.
 flowchart LR
   subgraph state["gx-state: store"]
     PA[("pending area")]
-    DL[("delayed rows")]
-    MK[("trigger marks")]
+    DL[("delayed records")]
+    MK[("trigger records")]
     LK[("LKI")]
   end
   subgraph view["gx-view: derived"]
@@ -51,58 +56,54 @@ flowchart LR
 
 `gx-core::trigger` owns the observe step; `gx-core::control::trigger` owns
 placement; `gx-view` derives `trig_index` from the program, the objects and
-the delayed rows. Only `act` and the resolving routine (reflexive triggers)
+the delayed records. Only `act` and the resolving routine (reflexive triggers)
 write the pending area.
 
 ### Flow
 
 ```mermaid
 flowchart TB
-  A["act(event)"] --> R["replacement step"]
-  R --> LB{"look-back kind?"}
-  LB -->|yes| PL["pull trig_index"]
-  LB -->|no| EM
-  PL --> EM["emit"]
-  EM --> BC{"batch closed?"}
-  BC -->|no| RET["back to op"]
-  BC -->|yes| O1["observe look-back"]
-  LK[("LKI")] --> O1
-  O1 --> PU["pull trig_index"]
-  PU --> O2["observe others"]
-  O1 & O2 --> PA[("pending area")]
-  PA --> RET
+  P1["phase 1: replace<br/>whole batch"] --> PL["pull trig_index<br/>and chars"]
+  PL --> O1["phase 2: observe<br/>look-back, all members"]
+  O1 --> SM[("Scratch: matches,<br/>LKI copies")]
+  SM --> EM["phase 3: emit<br/>members, TriggerPend"]
+  EM --> PU["pull trig_index<br/>and chars"]
+  PU --> O2["phase 4: observe<br/>others, all members"]
+  O2 --> PA[("pending area")]
+  EM --> PA
 ```
 
-Look-back entries are matched against the index as it stood before the batch:
-`act` pulls the index current before the first member is emitted, and nothing
-refreshes it until the look-back observe has run for every member (CR 603.10a,
-704.8). Then the index is pulled again and the other entries are matched
-against the new state. A single event is a batch of one; the `Sba` frame,
-combat and simultaneous ops open a larger batch and close it themselves.
+Look-back entries see the index and `chars` as they stood before the batch,
+because phase 1 writes nothing and phase 2 runs before the first emit
+(CR 603.10a, 704.8). Phase 3 emits every member, then one `TriggerPend` per
+phase-2 match, whose LKI the member's `ZoneMove` fold copied from phase 2.
+Phase 4 matches the other entries against the new state. A single event is a
+batch of one; the `Sba` frame, combat and simultaneous ops propose a larger
+batch.
 
 **Per-event cost.** The observe step is one generation compare, one AND of the
-kind bit against `trig_index.kinds` and one branch: about 4 instructions for an
-event nothing listens to, the same as the replacement probe of
-[07](07-replacement.md). A look-back kind adds one pull before `emit`, which
-is one compare when the index is already current. With k candidates the step
+kind bit against `trig_index.kinds` (and of the zone-move class against `zq`)
+and one branch: about 4 instructions for an event nothing listens to, the same
+as the replacement probe of [07](07-replacement.md). Each phase pulls the
+index once per batch, one compare when it is already current. With k candidates the step
 adds k signature tests and the residual ops of those that pass.
 
 The scope's example: "Whenever another creature you control dies, each opponent
-loses 1 life" is entry `{kind ZoneMove, qualifier Battlefield to Graveyard,
-subject filter F12, look-back}`. The observe tests F12's signature mask
+loses 1 life" is entry `{kind ZoneMove, zone-move class Die, subject filter
+F12, look-back}`. The observe tests F12's signature mask
 (creature type bit) and residual ops (controller equals the source's
-controller, subject is not the source) against the dying creature's LKI.
+controller, subject is not the source) against the dying creature's pre-batch `chars`.
 
 ### Decisions
 
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
-| Who observes | `act`, after `emit`, never `emit` itself | probe inside `emit` | [D4](00-decisions.md): `emit` only journals and writes |
-| Finding candidates | `trig_index` bucket per 03 event kind, u64 kind mask | scan every trigger per event (Forge, XMage); rebuild after layers (phase.rs) | an empty bucket is one AND; CR 603.2 needs only abilities that exist at the event |
-| Look back in time | observe look-back entries before the index is pulled again; filters read LKI | clone the whole state before the event (gorge); keep a battlefield snapshot (Forge) | CR 603.10a; no copy of the store |
-| Batches | observe runs once the event batch closes, look-back first for every member | one observe per member as it moves | CR 603.10a, 704.8: one look-back state for a simultaneous event |
+| Who observes | `act`, in phases 2 and 4 of the batch contract, never `emit` itself | probe inside `emit`; observe after each member's emit | [D4](00-decisions.md): `emit` only journals and writes |
+| Finding candidates | `trig_index` bucket per 03 bucket key (kind, qualifier), u128 kind mask | scan every trigger per event (Forge, XMage); rebuild after layers (phase.rs) | an empty bucket is one AND; CR 603.2 needs only abilities that exist at the event |
+| Look back in time | observe look-back entries for the whole batch before its first emit; filters read the pre-batch `chars`, which phase 3 copies into LKI | clone the whole state before the event (gorge); keep a battlefield snapshot (Forge) | CR 603.10a; no copy of the store |
+| Batches | phase 2 for every member before any emit, phase 4 for every member after the last | one observe per member as it moves | CR 603.10a, 704.8: one look-back state for a simultaneous event |
 | Pending area | fixed rows in the store, in emit order | a heap list | fork is a `memcpy`; deterministic order |
-| Delayed triggers and marks | store rows (`DelayedAdd`, `DelayedEnd`; marks written by `TriggerPend`) | entries only in the index | [D1](00-decisions.md): `verify` rebuild and undo must not lose them |
+| Delayed triggers and trigger records | store records (`DelayedAdd`, `DelayedEnd`; trigger records written by `TriggerPend`) | entries only in the index | [D1](00-decisions.md): `verify` rebuild and undo must not lose them |
 | Placement | `control::trigger` after the `Sba` frame, APNAP, `TriggerOrder` decision per seat with two or more | auto-order | CR 603.3b, 117.5 |
 | Intervening "if" | the condition routine runs at observe and again when the Resolve frame starts | once | CR 603.4 |
 | State triggers | entries keyed by a `state` flag, evaluated when the `Sba` frame is idle | a scan at every check (XMage) | CR 603.8 |
@@ -118,7 +119,7 @@ Store records (canonical):
 
 ![Delayed trigger, 24 bytes](img/08-delayed.svg)
 
-![Trigger mark, 8 bytes](img/08-trig-mark.svg)
+![Trigger record, 8 bytes](img/08-trig-mark.svg)
 
 Derived record:
 
@@ -130,12 +131,13 @@ eight).
 | Part | Lives in | Element | Count at four seats | at eight |
 |---|---|---|---|---|
 | pending area | store | pending row, 24 B | 64 | 128 |
-| delayed rows | store | delayed row, 24 B | 32 | 64 |
-| trigger marks | store | mark, 8 B | 64 | 128 |
+| delayed records | store | delayed record, 24 B | 32 | 64 |
+| trigger records | store | trigger record, 8 B | 64 | 128 |
 | `trig_index.entries` | derived | `TrigEntry`, 16 B | E = 256 | E = 512 |
 | `trig_index.live` | derived | E bits | 1 | 1 |
-| `trig_index.bucket` | derived | E bits | 64, one per 03 kind | 64 |
-| `trig_index.kinds` | derived | u64 | 1 | 1 |
+| `trig_index.bucket` | derived | E bits | 64 dense bucket ids, one per bucket key in use (03) | 64 |
+| `trig_index.kinds` | derived | u128 | 1 | 1 |
+| `trig_index.zq` | derived | u16, zone-move classes | 1 | 1 |
 | `trig_index.by_object` | derived | u16, `0xFFFF` = none | 512 | 1,024 |
 | `trig_index.next` | derived | u16, `0xFFFF` = end | E | E |
 
@@ -144,9 +146,10 @@ it at any seat count. Generations and dirty bits for the index sit in
 `derived`. The `TriggerOrder` frame holds up to 64 pending row indexes (128 at
 eight seats) plus a cursor.
 
-Bucket keys are 03's event kinds, refined by the entry's `qualifier`:
-`ZoneMove` with a cause or zones ("dies" is `ZoneMove` from Battlefield to
-Graveyard), `Draw`, `DamageDealt`, `GainLife`, `LoseLife`, `AddCounters`,
+Bucket keys are 03's (kind, qualifier) pairs ([D5](00-decisions.md)):
+`ZoneMove` by zone-move class ("dies" is `Die`, "enters" is `Enter`, "leaves
+the battlefield" is `Die` and the three `Leave*` classes), with the entry's
+qualifier row testing cause and zones after the bucket, `Draw`, `DamageDealt`, `GainLife`, `LoseLife`, `AddCounters`,
 `Tap`, `PushSpell` (cast), `PushAbility` (activate), `TurnBegin`, `StepBegin`
 with a step id, `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`,
 `ControlChange`, `PhaseOut`, `Unattach`, `SeatLeaves`. State triggers carry
@@ -154,25 +157,33 @@ the `state` flag and no kind.
 
 ### Algorithms
 
-**Observe** (in `act`, after the batch's events are emitted):
+**Observe** (in `act`: phase 2 before the batch's first emit, phase 4 after its last):
 
 ```text
-observe(batch, phase):                        # phase = LOOK_BACK first, then OTHERS
+observe(batch, phase):                        # phase = LOOK_BACK (2), then OTHERS (4)
+  trig_index.pull(); chars.pull()             # phase 2: still the pre-batch state
   for E in batch:
-    if trig_index.kinds & bit(kind(E)) == 0: continue
-    c = trig_index.bucket[kind(E)] & trig_index.live
+    if trig_index.kinds & bit(kind(E)) == 0: continue          # u128
+    q = zone_move_class(E)                                     # NONE unless ZoneMove (03)
+    if q != NONE and trig_index.zq & bit(q) == 0: continue
+    c = trig_index.bucket[BUCKET[kind(E), q]] & trig_index.live
     c &= (phase == LOOK_BACK) ? look_back_mask : ~look_back_mask
     for e in bits(c):                           # ascending entry id: deterministic
-      if e.qualifier and e.qualifier != qualifier(E): continue
-      s = subject(E); v = e.look_back ? lki(s) : chars(s)
+      if !qual_test(e.qualifier, E): continue   # cause, from and to zone masks
+      s = subject(E); v = chars(s)              # phase 2 reads pre-batch chars
       if !sig_test(v, e.subject_filter): continue         # (sig & mask) == want
       if residual ops of the filter fail on v: continue
       if e.batch and pending holds (e.source, e.ability, batch): continue   # 603.2c
-      if e.once_each_turn and mark(e).last_turn == turn: continue         # 603.2h
+      if e.once_each_turn and record(e).last_turn == turn: continue         # 603.2h
       if e.condition and !run(e.condition): continue      # intervening if (603.4)
-      emit TriggerPend(e.source, e.ability, controller at event, regs(E)) # 603.3a
-      if e.delayed and e.once: emit DelayedEnd(e.row)     # 603.7b
+      match(e, E, controller at event, regs(E))           # phase 2: to Scratch; phase 4: emit TriggerPend
+      if e.delayed and e.once: DelayedEnd(e.row)          # 603.7b, emitted in phase 3 or 4
 ```
+
+Phase 2 also copies the pre-batch `chars` of each departing member to
+`Scratch` for its LKI record. Phase 3 emits the members, then one
+`TriggerPend` per phase-2 match naming that LKI (603.3a). Nothing of phase 2
+waits across a decision: phases 2 to 4 pose none.
 
 **Placement** (`control::trigger`, runs when the `Sba` frame is idle):
 
@@ -199,13 +210,13 @@ the CR 117.5 loop.
 **State triggers** (CR 603.8): each `state` entry has a condition routine and
 its read-set. When the `Sba` frame is idle, `control::trigger` runs the
 condition of each live `state` entry whose read-set facets have new
-generations since it last ran and whose mark has `on_stack` clear. `on_stack`
+generations since it last ran and whose trigger record has `on_stack` clear. `on_stack`
 is set by `TriggerPend` and cleared by `PopStack` of its stack object or by
 `TriggerPut` dropping the row, so it triggers once and not again until its
 ability leaves the stack.
 
 **Delayed triggers** (CR 603.7): a resolving routine op `DELAY routine, kind,
-filter, once` emits `DelayedAdd`, which writes a delayed row with the creating
+filter, once` emits `DelayedAdd`, which writes a delayed record with the creating
 ability's controller and source (CR 603.7d, 603.7e). Its `named` ObjRef keeps
 naming the object across characteristic changes and fails once the object
 changes zones (CR 603.7c by incarnation, CR 400.7).
@@ -216,18 +227,18 @@ changes zones (CR 603.7c by incarnation, CR 400.7).
 |---|---|---|
 | pending row | put on the stack or dropped (CR 603.3) | `control::trigger` (`TriggerPut`) |
 | pending row | the turn ends with it unplaced (CR 724.1a) | `control::turn` |
-| delayed row | a once-only trigger fires (CR 603.7b) | `gx-core::trigger`, in the observe step (`DelayedEnd`) |
-| delayed row | its `expires` turn has passed | `control::turn` at cleanup (`DelayedEnd`) |
-| delayed row | its controller leaves the game (CR 800.4a) | `control::game` (`DelayedEnd`) |
-| trigger mark | its source no longer resolves, or `last_turn` is past and `on_stack` clear | `gx-core::trigger`: the next `TriggerPend` that needs a row overwrites the lowest such row |
+| delayed record | a once-only trigger fires (CR 603.7b) | `gx-core::trigger`, in the observe step (`DelayedEnd`) |
+| delayed record | its `expires` turn has passed | `control::turn` at cleanup (`DelayedEnd`) |
+| delayed record | its controller leaves the game (CR 800.4a) | `control::game` (`DelayedEnd`) |
+| trigger record | its source no longer resolves, or `last_turn` is past and `on_stack` clear | `gx-core::trigger`: the next `TriggerPend` that needs a row overwrites the lowest such row |
 | LKI held by a row | the row is freed | the LKI reference count ([D17](00-decisions.md)) |
 
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
-| observe, others | `trig_index` (view); the subject's signature (`CHARS_TYPES`, `CHARS_ABILITIES`, `CONTROLLER`, `ZONE`) and the filter's `ctx_reads`; `PENDING` (marks) | `PENDING` (through `TriggerPend`) |
-| observe, look-back | `trig_index` as of the batch start; `LKI` of the subject and source | `PENDING`, `DELAYED` (through `DelayedEnd`) |
+| observe, others | `trig_index` (view); the subject's signature (`CHARS_TYPES`, `CHARS_ABILITIES`, `CONTROLLER`, `ZONE`) and the filter's `ctx_reads`; `PENDING` (trigger records) | `PENDING` (through `TriggerPend`) |
+| observe, look-back (phase 2) | `trig_index` and `chars` as of the batch start | the `Scratch` match list; `PENDING`, `LKI`, `DELAYED` in phase 3 (through the members' folds, `TriggerPend`, `DelayedEnd`) |
 | condition (CR 603.4) | the routine's read-set | none |
 | `control::trigger` | `PENDING`, `TURN` (APNAP), the cast stages' read-sets | `STACK`, `PENDING` (through `TriggerPut`) |
 | `DelayedAdd`, `DelayedEnd` | none | `DELAYED` |
@@ -250,34 +261,37 @@ stateDiagram-v2
 ```
 
 Presence depends on the source's zone, abilities, face-down status and
-phasing, or on a delayed row. A pull refreshes the entries of a slot whose
+phasing, or on a delayed record. A pull refreshes the entries of a slot whose
 dirty bits meet those facets, and the delayed entries when `DELAYED` has a new
 generation. The subject filter runs at observe time, so a subject's change of
 controller or type never touches the index.
 
 ### Cost and allocation
 
-- One observe per event: one AND and one branch when nothing listens; a
-  look-back kind adds one pull before `emit`, one compare when current.
+- One observe per event and phase: one AND and one branch when nothing
+  listens; one pull per phase per batch, one compare when current.
 - k candidates: k signature tests (2 to 4 instructions), residual ops for those
   that pass, a condition routine for those with an intervening "if".
 - Placement: O(pending) plus one decision per seat with two or more triggers.
 - Pull: O(entries of each dirty slot), through `by_object` and `next`.
-- Allocation: none. A full pending area, delayed table or mark table is a
+- Allocation: none. A full pending area, delayed table or trigger record table is a
   counted capacity stall with the event that caused it, never a dropped
   trigger.
 
 ### Invariants and verify
 
 - `verify` rebuilds `trig_index` from every object in every zone and every
-  delayed row, and compares `live`, `kinds` and every bucket.
+  delayed record, and compares `live`, `kinds` and every bucket.
 - `verify` also recomputes, for each event batch, the full set of matching
   abilities by scanning every object (pre-batch for look-back kinds) and fails
   if the observe step found a different set. phase.rs checks only for stale
   off-battlefield entries, in debug builds
   ([trigger_index.rs:35](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/trigger_index.rs#L35)).
-- `emit` never reads `trig_index`; no pull happens between a look-back kind's
-  `emit` and its look-back observe.
+- `emit` never reads `trig_index`; the look-back observe of a batch finishes
+  for every member before the batch's first emit, and the after-write observe
+  starts after its last.
+- A phase-2 match list or LKI copy in `Scratch` never outlives the step it was
+  made in.
 - Pending order equals emit order; placement order is a function of the
   pending order, APNAP and the seats' actions only.
 
@@ -285,14 +299,15 @@ controller or type never touches the index.
 
 | Case | CR | Handling |
 |---|---|---|
-| A creature and the creature with "whenever another creature dies" die together | 603.10a | look-back observe for the whole batch runs before the index is pulled again |
+| A creature and the creature with "whenever another creature dies" die together | 603.10a | phase 2 observes the whole batch against the pre-batch index and `chars` |
+| A lord dies with the creatures it pumps | 603.10a, 608.2h | each member's LKI is copied in phase 2, so it shows the pumped values |
 | A trigger's source leaves before it goes on the stack | 603.3a, 603.10 | the pending row keeps the source LKI and the controller from the event |
 | An event replaced so that it never happens | 603.2g | observe runs only for events `act` emitted |
 | Intervening "if" false at resolution | 603.4 | Resolve frame removes the ability, does nothing |
 | A state trigger's state still true after it resolves | 603.8 | triggers again at the next idle `Sba` frame |
 | A trigger with no legal targets | 603.3d | removed from pending, never on the stack |
-| "Do this only once each turn" | 603.2h | `last_turn` in the store's trigger mark |
-| `verify` or undo after a delayed trigger was created | 603.7 | the delayed row is in the store, so the rebuild and the rollback both keep it |
+| "Do this only once each turn" | 603.2h | `last_turn` in the store's trigger record |
+| `verify` or undo after a delayed trigger was created | 603.7 | the delayed record is in the store, so the rebuild and the rollback both keep it |
 
 ## How the reference engines do it
 
@@ -335,6 +350,8 @@ Probe work per event, on a board with T triggered abilities among N objects:
 | Scenario | Proves |
 |---|---|
 | Board wipe kills four creatures and a "whenever another creature you control dies" creature: it triggers three times | 603.10a, 603.2c |
+| Wrath of God destroys Blood Artist and three other creatures: one batch; phase 2 matches Blood Artist's look-back entry (it and each other creature dying) against the pre-batch index for all four `ZoneMove`s, so it triggers four times with its LKI as source | 603.10a, 603.6c, 603.3a |
+| A "whenever a creature enters" creature enters in the same batch as another creature: phase 4 sees both | 603.6a, 603.2 |
 | Two seats each have two upkeep triggers: AP orders and stacks first, NAP second, NAP's resolve first | 603.3b, 101.4 |
 | Intervening "if you have 10 or more life" with life dropping before resolution: does nothing | 603.4 |
 | "At the beginning of the next end step, return it": the object blinked meanwhile is not returned | 603.7c, 400.7 |
@@ -349,9 +366,9 @@ Probe work per event, on a board with T triggered abilities among N objects:
 |---|---|---|---|
 | Triggered abilities | epic | area/trigger | every 603 id has a passing scenario |
 | `trig_index` buckets and refresh | story | area/view | verify rebuild matches on corpus games |
-| Observe in `act` after `emit`, look-back first, LKI reads | story | area/core | look-back scenarios pass; full-scan verify agrees |
+| Observe in phases 2 and 4 of the batch contract, LKI copies in phase 2 | story | area/core | Blood Artist and look-back scenarios pass; full-scan verify agrees |
 | Pending area and `control::trigger` placement | story | area/control | APNAP scenarios pass at 2, 4 and 8 seats |
-| Delayed rows and trigger marks in the store, state and reflexive triggers | story | area/trigger | 603.7, 603.8, 603.12 scenarios pass; undo and `verify` keep delayed rows |
+| Delayed records and trigger records in the store, state and reflexive triggers | story | area/trigger | 603.7, 603.8, 603.12 scenarios pass; undo and `verify` keep delayed records |
 | Intervening "if" at both points | story | area/trigger | 603.4 scenarios pass |
 
 ## Open questions
@@ -363,26 +380,26 @@ Probe work per event, on a board with T triggered abilities among N objects:
    before fixing the const.
 3. Does a state trigger's condition always have a static read-set, or can a
    condition read a count over all objects (then its refresh is a scan)?
-4. `PopStack` and `TriggerPut` clear a mark's `on_stack`, so their write-sets in
-   03 include `PENDING`; 03 owns that table.
+4. Settled: `PopStack` and `TriggerPut` clear a trigger record's `on_stack`, and their write-sets in
+   03 include `PENDING`.
 
 ## Glossary additions
 
 - **pending area**: the store's fixed rows of triggered abilities that have
   triggered but are not yet on the stack (CR 603.3).
-- **observe**: the last step of `act`: match the event batch against
-  `trig_index` and LKI and emit `TriggerPend` for each match.
-- **look-back observe**: the observe pass for leaves-the-battlefield and other
-  look-back entries, run against the index as it stood before the batch
-  (CR 603.10a).
-- **delayed row**: a store record for a CR 603.7 delayed trigger.
-- **trigger mark**: a store record holding a trigger's `last_turn` (CR 603.2h)
+- **observe**: phases 2 and 4 of `act`'s batch contract: match the event
+  batch against `trig_index` and emit `TriggerPend` for each match.
+- **look-back observe**: phase 2, for leaves-the-battlefield and other
+  look-back entries, run against the index and `chars` as they stood before
+  the batch (CR 603.10a).
+- **delayed record**: a store record for a CR 603.7 delayed trigger.
+- **trigger record**: a store record holding a trigger's `last_turn` (CR 603.2h)
   and `on_stack` (CR 603.8) bookkeeping.
 - **state entry**: a `trig_index` entry for a CR 603.8 state trigger.
 
 ## Module map additions
 
-- Facets `PENDING` (pending area and trigger marks), `DELAYED` (delayed rows),
+- Facets `PENDING` (pending area and trigger records), `DELAYED` (delayed records),
   `LKI`, `FACE_DOWN`, `PHASING` if not already listed. No new module:
   `gx-core::trigger` (observe), `gx-core::control::trigger` (placement) and
   `gx-view` (`trig_index`) hold everything here.

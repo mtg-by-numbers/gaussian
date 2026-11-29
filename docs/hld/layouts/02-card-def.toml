@@ -1,12 +1,12 @@
 [record]
 name = "02-card-def"
-title = "CardDef: one Oracle card, 16 bytes"
+title = "Card definition: one Oracle card, 16 bytes"
 size = 16
 fields = [
   { name = "name", bytes = 4, type = "u32 name id", kind = "identity" },
   { name = "keyword_span", short = "keywords", bytes = 4, type = "first 24 | n 8", kind = "link", note = "keyword template instances with their parameter indexes" },
   { name = "first_face", short = "face", bytes = 2, type = "u16 face id", kind = "link" },
-  { name = "meld", bytes = 2, type = "u16 card id", kind = "link", note = "a meld piece names the melded CardDef; a melded card names its first piece (CR 713)" },
+  { name = "meld", bytes = 2, type = "u16 card id", kind = "link", note = "a meld piece names the melded card definition; a melded card names its first piece (CR 713)" },
   { name = "layout", bytes = 1, type = "u8 enum", kind = "identity", note = "normal, split, flip, transforming, modal, meld, adventure, omen, prepare, prototype, room, command-zone" },
   { name = "face_count", short = "faces", bytes = 1, type = "u8", kind = "identity" },
   { name = "flags", bytes = 2, type = "u16 bits", kind = "status", note = "token definition, fused split, has CDA, has text slots" },

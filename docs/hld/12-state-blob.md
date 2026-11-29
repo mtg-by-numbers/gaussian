@@ -16,12 +16,12 @@ gaussian.
 
 | CR | What this topic designs | Rule docs that point here |
 |---|---|---|
-| 400.2 | public and hidden zones: what the blob carries in full and what a seat view removes | `rules/400-zones.md` |
-| 401.2, 404.2, 405.1, 406.3, 408.1 | which zones have an order the rules give (library, graveyard, stack) and which are unordered (hand, battlefield, exile, command) | `rules/400-zones.md` |
-| 613.7 | timestamps carried as ranks, not engine clock values | `rules/613-layers.md` |
-| 701.24a, 705.1, 706.1 | shuffles, coin flips and die rolls travel as explicit random results (`Shuffle` and `Chance`, [03](03-events-journal.md)) | `rules/701-keyword-actions.md`, `rules/705-706-coins-dice.md` |
-| 117.3d, 101.4, 117.4 | the L0 sync point: a seat receiving priority, with turn order carried for APNAP and the pass counter |
-| 601.2, 733.1 | L1: a blob taken mid-cast carries the control stack and the open undo mark | `rules/117-timing-priority.md` |
+| 400.2 | public and hidden zones: what the blob carries in full and what a seat view removes | [400-408-zones.md](../rules/400-408-zones.md) |
+| 401.2, 404.2, 405.1, 406.3, 408.1 | which zones have an order the rules give (library, graveyard, stack) and which are unordered (hand, battlefield, exile, command) | [400-408-zones.md](../rules/400-408-zones.md) |
+| 613.7 | timestamps carried as ranks, not engine clock values; the tie-break for equal objects | [613-layers.md](../rules/613-layers.md) |
+| 701.24a, 705.1, 706.1 | shuffles, coin flips and die rolls travel as explicit random results (`Shuffle` and `Chance`, [03](03-events-journal.md)) | [701-information.md](../rules/701-information.md), [705-706-coins-and-dice.md](../rules/705-706-coins-and-dice.md) |
+| 117.3d, 101.4, 117.4 | the L0 sync point: a seat receiving priority, with turn order carried for APNAP and the pass counter | [116-117-special-actions-priority.md](../rules/116-117-special-actions-priority.md) |
+| 601.2, 733.1 | L1: a blob taken mid-cast carries the control stack and the open undo mark | [600-601-casting.md](../rules/600-601-casting.md), [732-733-shortcuts-illegal-actions.md](../rules/732-733-shortcuts-illegal-actions.md) |
 | 903.8, 903.10a | commander tax and commander damage as blob facets | [`rules/903-commander.md`](../rules/903-commander.md) |
 
 This topic homes no rule id itself; it designs the data every other home must
@@ -103,6 +103,8 @@ and random results, which costs time but not determinism (D17).
 | Card identity | card key: Oracle name plus face index, interned in the blob's card table | set and collector number; engine card ids | Oracle name is the only identity all four engines and the front end share |
 | Codec | fixed-width little-endian sections, each tagged with its facet | JSON; protobuf | fixed records make diff by facet direct and encode without allocation |
 | History | a closed list of history facts the IR's conditions can read (spells cast this turn, lands played, life lost this turn, creatures died this turn, attacked this turn) | engine watchers verbatim | XMage keeps history in [`Watcher`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/watchers/Watcher.java) objects, Forge on cards; only a closed list can be compared |
+| Replay between sync points | an engine-neutral intent tape ([D22](00-decisions.md)); each harness translates intents into its engine's own decisions | engine decisions verbatim; one sync point per decision | engines split one action into different decision sequences (cast stages, one creature per action or a whole-board form), so only the action's meaning is shared |
+| Ties in canonical order | sort by (zone class, key, rank); objects equal in key whose order no rule consults share their class's lowest rank | engine timestamps; slot order | equal objects are interchangeable, and an engine that stamps simultaneous objects alike must export the same bytes (613.7m) |
 | Certification | A: two of Forge, XMage, phase.rs agree with gaussian; gorge never counts alone | majority of all engines | gorge and gaussian share design lineage (family); agreement within a family proves little |
 
 ## LLD
@@ -150,7 +152,10 @@ classDiagram
 
 The card table holds each Oracle name (UTF-8, length-prefixed) with its face
 index, sorted by name bytes. Combat is a list of 4-byte pairs: (attacker CIx,
-target) and (blocker CIx, blocked CIx), then the damage order as CIx lists.
+target) and (blocker CIx, blocked CIx). There is no damage-assignment order:
+the current CR divides a blocked creature's damage among its blockers as its
+controller chooses at assignment (CR 510.1c), so nothing is ordered at
+declaration.
 Knowledge holds, per library, its known positions; per hidden object the mask
 is the ObjectRec's `known_to`. The seat record has a fixed 16-byte commander
 damage row, so one schema serves every seat count.
@@ -189,15 +194,62 @@ canon(objects):
                       (attached_to, copy_of, exiled-with, targets, effect sets),
                       sorted keys[r] of objects that reference o)
        stop when the partition no longer splits
-  4. sort by (zone class, key[final]); ties are objects with equal keys
-     whose references are also equal: swapping them changes no byte
-  5. CIx = sorted position; rewrite every reference to CIx
+  4. rank(o) = dense rank of o's timestamp among objects and effects (613.7)
+     within each class of equal key[final] whose order no rule consults:
+       rank := lowest rank in the class
+  5. sort by (zone class, key[final], rank); objects still tied are equal in
+     every facet, reference and rank: swapping them changes no byte
+  6. CIx = sorted position; rewrite every reference to CIx
 ```
 
-Step 4 is why canonical order needs no engine ids: two objects that remain
-tied are interchangeable in every facet and every reference, so any order of
-them gives the same bytes. Ranks (613.7) are recomputed from each engine's
-own timestamp order after step 5.
+Step 5 is why canonical order needs no engine ids: two objects that remain
+tied are interchangeable in every facet, reference and rank, so any order of
+them gives the same bytes. Objects that share characteristics but differ in
+timestamp sort by rank, so the earlier comes first in every engine. A class
+of equal objects whose relative order no rule consults (no 613.7m decision
+was offered for them, [06](06-layers.md)) shares one rank: gaussian stamps
+simultaneous tokens apart, another engine may stamp them alike, and both
+export the same bytes. Where the order was a decision, the blob carries the
+chosen order ([D15](00-decisions.md)) and the ranks stay distinct.
+
+**Intents between sync points (D22).**
+
+```mermaid
+flowchart LR
+  T[("intent tape")] --> GA["gaussian<br/>adapter"]
+  T --> FA["Forge harness"]
+  T --> XA["XMage harness"]
+  T --> PA["phase.rs harness"]
+  subgraph own["each engine's decisions"]
+    GA --> GD["Choose frames"]
+    FA --> FD["controller calls"]
+    XA --> XD["player prompts"]
+    PA --> PD["WaitingFor answers"]
+  end
+  GD & FD & XD & PD --> SP[("L0 blob hash<br/>at next sync")]
+```
+
+An intent states what a seat does between two sync points, in CIx and Oracle
+ordinals only. Each harness answers its engine's questions from the intent,
+in whatever order and shape that engine asks them; a question the intent does
+not settle (an engine that auto-pays) is answered by the engine and checked
+at the next sync point's hash.
+
+![IntentRec header, 8 bytes](img/12-intent.svg)
+
+| Intent | Carries | gaussian translation |
+|---|---|---|
+| pass | seat | `Priority` pass |
+| play land | card CIx, face | play-land action |
+| cast | card CIx, face or alternative cost, modes, X, hybrid and Phyrexian splits, targets in Oracle order, payment (mana sources by CIx and units, object legs by CIx) | `Cast` stages 601.2a to 601.2i, then the mana window |
+| activate | source CIx, ability ordinal, modes, X, targets, payment | `Activate` frame |
+| declare attackers | map from attacker CIx to seat, planeswalker or battle CIx, taxes paid | one `DeclareAttacker` per creature, then finish ([D16](00-decisions.md)) |
+| declare blockers | map from blocker CIx to attacker CIx list | one `DeclareBlocker` per creature, then finish |
+| choose | purpose (the asking rule and source CIx), answer as a CIx list, a number or an option ordinal | the `Choose` frame whose purpose matches |
+
+A harness that cannot express an intent in its engine (an action its engine
+offers no way to take) reports it untranslatable, and that engine abstains for
+the game, as for an unsupported card.
 
 **Encode**: write each section into a caller-provided buffer of 64 KB;
 no allocation. **Decode** into a gaussian store: build the program from the
@@ -290,6 +342,7 @@ differential runs, so it never touches the play budget.
 | Random results run out, or kind, bound or purpose differ | 701.24a, 705.1 | the transition fails with the sync point and draw index; never fall back to a seed |
 | Two engines name the same rule state with different objects (Forge effect cards in the command zone) | 408.1 | the harness folds them into `EffectRec` before export |
 | A face-down object whose identity an engine does not track | 708.2 | exported with the unknown card key and flagged; that facet leaves the coverage mask |
+| An intent its engine cannot express | none | untranslatable: that engine abstains for the game |
 | A player who has left the game | 800.4a | the seat stays in the blob with the left bit set and no objects; see [multiplayer](13-multiplayer.md) |
 
 ## How the reference engines do it
@@ -358,6 +411,10 @@ field names are its own. Avoid replays that need the original decks and seed
 | Scenario | Proves |
 |---|---|
 | Two identical tokens with different counters swap slots in a fork: equal blobs | canonical order ignores slots |
+| Two tokens made by one effect, stamped apart by gaussian and alike by Forge: equal blobs | 613.7m, rank tie-break |
+| Two identical creatures entering on different turns: the earlier sorts first in every engine | 613.7, rank tie-break |
+| One cast intent (modes, X, targets, payment) replayed through gaussian, Forge and XMage: equal L0 hashes at the next priority | D22, 601.2 |
+| A whole-board declare-attackers intent replayed into gaussian's one-creature-per-action frame and XMage's bulk form | D16, D22, 508.1 |
 | Aura on one of two identical creatures: colour refinement separates the two | references enter canonical order |
 | Shuffle with `Tape` results in gaussian and the Forge harness: equal library order | random results replay across generators |
 | Four-seat game, export at every sync point, import into a fresh store, export again: equal bytes | round trip |
@@ -393,6 +450,8 @@ history fact bumps the blob's schema version.
 
 ## Glossary additions
 
+- **intent**: an engine-neutral statement of one seat action between sync points (pass, play land, cast, activate, declare attackers, declare blockers, choose), in CIx and Oracle ordinals ([D22](00-decisions.md)).
+- **intent tape**: the intents of a replay between sync points, which each harness translates into its engine's own decisions.
 - **sync point**: a point where L0 blobs are compared: a seat receiving priority
   with no choice pending, the game's start and its end.
 - **canonical index** (CIx): an object's position in the blob's canonical order; the only object name inside a blob.
