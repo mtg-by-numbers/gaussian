@@ -902,6 +902,17 @@ impl<'w> Exec<'w> {
                 self.need_flush(pc)?;
                 self.shuffle(g, chance, s, pc)?;
             }
+            // ---------------- mana (CR 106.4)
+            Opcode::AddMana => {
+                // `b` is a mana word (gx-state `event::mana::word`): a key
+                // and a count; no count adds nothing (106.5).
+                let s = Self::seat(g, get!(a), pc, op)?;
+                let w = get!(b);
+                if (w >> 16) & 0xff == 0 {
+                    return Ok(None);
+                }
+                self.stage(Event::new(K::AddMana, 0).with_seat(s).with_c(w), pc)?;
+            }
             // ---------------- status (CR 701.26)
             Opcode::Tap | Opcode::Untap => {
                 let Some(si) = live(g, get!(a)) else {

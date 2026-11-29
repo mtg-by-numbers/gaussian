@@ -369,6 +369,58 @@ fn cast_folds_are_all_or_nothing() {
     assert!(all_free(&g));
 }
 
+/// `StackWord` pools 1 and 2 (05 "Divide at cast"; CR 601.2b, 601.2d,
+/// 107.3): a choice-pool first write (run, slot, word), a later write, X
+/// into `cast_x`, and the release when the spell leaves the stack; each is
+/// all or nothing.
+#[test]
+fn choice_pool_folds_are_all_or_nothing() {
+    let (mut g, mut d) = game();
+    let spell = Event::new(K::PushSpell, 1).with_a(obj(&g, 5)).with_b(9);
+    em::<NoJournal>(&mut g, &mut d, spell, &[]).unwrap();
+    let o = obj(&g, 5);
+    let n = stack_word::run_words(3) as u8;
+    let word = |i: u8, v: u32| {
+        Event::new(K::StackWord, 1)
+            .with_a(o)
+            .with_b(v)
+            .with_c(stack_word::c(stack_word::CHOICES, i, n))
+    };
+    let first = word(0, 0b10);
+    assert!(all_or_nothing(&g, &d, first, &[]) >= 3);
+    em::<NoJournal>(&mut g, &mut d, first, &[]).unwrap();
+    assert_ne!(g.slots[5].choice_at, 0);
+    let shares = word(1, 2 | 1 << 16);
+    assert!(all_or_nothing(&g, &d, shares, &[]) >= 1);
+    em::<NoJournal>(&mut g, &mut d, shares, &[]).unwrap();
+    let x = Event::new(K::StackWord, 1)
+        .with_a(o)
+        .with_b(7)
+        .with_c(stack_word::c(stack_word::X, 0, 1));
+    assert!(all_or_nothing(&g, &d, x, &[]) >= 1);
+    em::<NoJournal>(&mut g, &mut d, x, &[]).unwrap();
+    assert_eq!(g.slots[5].cast_x, 7);
+    let all_free =
+        |g: &St| (0..g.choices.len()).all(|i| g.choices_free[i / 32] & (1 << (i % 32)) != 0);
+    assert!(!all_free(&g));
+    let counter = Event::zone_move(
+        1,
+        o,
+        pack_dest(zone::graveyard(2), Pos::Top),
+        Cause::Counter,
+    )
+    .with_b(105 | 2 << 24);
+    assert!(all_or_nothing(&g, &d, counter, &[]) >= 1);
+    let armed = gx_alloc::check::arm();
+    em::<NoJournal>(&mut g, &mut d, counter, &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(g.slots[5].choice_at, 0);
+    assert!(
+        all_free(&g),
+        "the run is freed when the spell leaves the stack"
+    );
+}
+
 /// CR 903.10a: only combat damage from a commander is commander damage
 /// (F6); noncombat damage from it writes nothing.
 #[test]

@@ -65,6 +65,7 @@ pub mod mana {
 pub mod stack_word {
     /// Pool bits 20 to 23: the targets pool.
     pub const TARGETS: u32 = 0;
+    pub use super::super::choice::{CHOICES, X, run_words, share_at};
     /// Bit 16: free the object's run (the object is leaving the stack).
     pub const RELEASE: u32 = 1 << 16;
     /// The `c` of a write of entry `index` of a run of `count` in `pool`.
@@ -92,6 +93,14 @@ pub mod stack_word {
             Some((first - 1, (at as usize >> FIRST_BITS) + 1))
         }
     }
+}
+
+/// What a stack object's release frees: its targets run and its choice run
+/// (each saved first, written after; all or nothing).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Release {
+    targets: Option<(usize, usize)>,
+    choices: Option<(usize, usize)>,
 }
 
 impl<B: MarkOps> Regions<'_, B> {
@@ -236,8 +245,18 @@ impl<B: MarkOps> Regions<'_, B> {
             Some(sl) if sl.zone == stack => stack_word::run(sl.targets_at),
             _ => return Err(EmitError::BadOperand(k)),
         };
-        if pool != stack_word::TARGETS || count == 0 || index >= count {
+        if count == 0 || index >= count {
             return Err(EmitError::BadOperand(k));
+        }
+        if pool != stack_word::TARGETS {
+            self.fold_choice_word(ev, si, index, count)?;
+            return Ok((
+                ObjRef::NONE,
+                Touched {
+                    slot: Some(si as u16),
+                    ..Touched::default()
+                },
+            ));
         }
         if count > stack_word::MAX_RUN {
             return Err(EmitError::Capacity(CapacityExceeded {
@@ -299,6 +318,26 @@ impl<B: MarkOps> Regions<'_, B> {
         &mut self,
         si: usize,
         ev: u16,
+    ) -> Result<Option<Release>, EmitError> {
+        let targets = self.targets_release_save(si, ev)?;
+        let choices = self.choice_release_save(si, ev)?;
+        Ok((targets.is_some() || choices.is_some()).then_some(Release { targets, choices }))
+    }
+
+    /// The write half of [`Self::release_save`]: frees both runs. It cannot
+    /// fail.
+    pub(super) fn release_put(&mut self, si: usize, plan: Option<Release>) {
+        let Some(p) = plan else {
+            return;
+        };
+        self.targets_release_put(si, p.targets);
+        self.choice_release_put(si, p.choices);
+    }
+
+    fn targets_release_save(
+        &mut self,
+        si: usize,
+        ev: u16,
     ) -> Result<Option<(usize, usize)>, EmitError> {
         let at = self.slots.get(si).map_or(0, |sl| sl.targets_at);
         let Some((first, count)) = stack_word::run(at) else {
@@ -313,9 +352,9 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok(Some((first, end)))
     }
 
-    /// The write half of a release: frees the planned entries and clears
-    /// `targets_at`. It cannot fail.
-    pub(super) fn release_put(&mut self, si: usize, plan: Option<(usize, usize)>) {
+    /// The write half of a targets release: frees the planned entries and
+    /// clears `targets_at`. It cannot fail.
+    fn targets_release_put(&mut self, si: usize, plan: Option<(usize, usize)>) {
         let Some((first, end)) = plan else {
             return;
         };

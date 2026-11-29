@@ -29,6 +29,7 @@ use crate::zone::{self, Cause, END, MoveError, Parts, Pos, ZoneHeader, status};
 
 mod cast;
 mod ce;
+mod choice;
 mod control;
 mod counters;
 mod game;
@@ -162,6 +163,10 @@ pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     pub targets: &'a mut [ObjRef],
     /// The targets pool free mask (set = free).
     pub targets_free: &'a mut [u32],
+    /// The choice pool: stack objects' mode words and divided shares (05).
+    pub choices: &'a mut [u32],
+    /// The choice pool free mask (set = free).
+    pub choices_free: &'a mut [u32],
     /// This-turn tallies per seat.
     pub history: &'a mut [[u16; 64]],
     /// The control header and decision record.
@@ -210,6 +215,8 @@ impl<'a, B: MarkOps + 'static> Regions<'a, B> {
             lki_free,
             targets,
             targets_free,
+            choices,
+            choices_free,
             history,
             control,
             turn_plan,
@@ -247,6 +254,8 @@ impl<'a, B: MarkOps + 'static> Regions<'a, B> {
             lki_free,
             targets,
             targets_free,
+            choices,
+            choices_free,
             history,
             control,
             turn_plan,
@@ -423,6 +432,8 @@ macro_rules! layout {
                     lki_free: &mut self.lki_free,
                     targets: &mut self.targets,
                     targets_free: &mut self.targets_free,
+                    choices: &mut self.choices,
+                    choices_free: &mut self.choices_free,
                     history: &mut self.history,
                     control: &mut self.control,
                     turn_plan: &mut self.turn_plan,

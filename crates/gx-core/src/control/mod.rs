@@ -614,6 +614,7 @@ fn dispatch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         FrameKind::Sba => sba::run(cx, top),
         FrameKind::TriggerOrder => trigger::run(cx, top),
         FrameKind::Cast => cast::run(cx, top),
+        FrameKind::Activate => activate::run(cx, top),
         FrameKind::Resolve => resolve::run(cx, top),
         other => Ok(Flow::Halt(other)),
     }

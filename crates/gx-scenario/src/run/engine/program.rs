@@ -172,6 +172,10 @@ impl ScenarioProgram {
             consts: &[],
             regs: 1,
             routine: u16::try_from(row + 1).unwrap_or(u16::MAX),
+            // The card table has no modes, X or divided amounts yet (16).
+            modes: 0,
+            x: false,
+            divide: 0,
         })
     }
 }

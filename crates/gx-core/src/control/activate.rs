@@ -1,3 +1,475 @@
 //! `gx-core::control::activate`: Activate (CR 602, 605).
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+//!
+//! The `Activate` frame uses the `Cast` frame's layout (05-cast-frame.toml):
+//! `obj` is the source, `ability` the ability's index on its face, `flags`
+//! bit [`flag::NO_STACK`] marks a mana ability. Whether an ability is a mana
+//! ability is the compile-time bit of its program row
+//! (`gx_prog::spell::Ability::mana`, set from `mana_bit`: no target, could
+//! add mana, not loyalty, and no card moved to or from a library by its
+//! cost or effect, CR 605.1a). Only those abilities:
+//!
+//! - are listed while a cost is being paid (the `Cast` frame's stage 6,
+//!   CR 601.2g, 605.3a) as well as with priority (class `MANA`);
+//! - skip the stack: the frame pays the cost and then runs the effect
+//!   itself (CR 605.3b), with no undo mark of its own (inside a cast, the
+//!   cast's mark covers it, CR 734.1);
+//! - activated with priority, reset the pass counter (D17, CR 117.4), and
+//!   the holder keeps priority.
+//!
+//! Every other ability is listed only with priority (class `ACTIVATE`,
+//! CR 602.2) and uses the stack:
+//!
+//! | pc | stage | CR |
+//! |---|---|---|
+//! | 0 | propose: undo mark, `PushAbility` | 602.2a |
+//! | 5 | total: the cost into the cost plan | 602.2b, 601.2f |
+//! | 7 | pay: mana from the pool, then `{T}` (else rollback) | 602.2b, 601.2h |
+//! | 8 | activated: close the mark, priority to the activator | 602.2e, 117.3c |
+//!
+//! A mana ability starts at stage 5 and runs its effect at stage 8 through
+//! `exec`; a suspension keeps the op's pc in `cursor` and its batch count in
+//! `part`, so the op restarts past them (W4-7). Not built yet: targets of
+//! activated abilities (only target-free abilities are listed), loyalty
+//! (606), summoning sickness for `{T}` (302.6), activation restrictions
+//! (602.5) and `mana_potential` (a listed ability is one the pool pays now).
+
+use core::mem::offset_of;
+
+use gx_prog::spell::Ability;
+use gx_state::event::{EmitStore, Event, EventKind as K, close_mark, open_mark, rollback};
+use gx_state::journal::{FullLog, Journal, MarkHandle};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::store::d04_control_stack::{FrameHeader, FramePriority};
+use gx_state::store::d05_cast_resolve::CastFrame;
+use gx_state::zone::{self, status};
+
+use super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError};
+use crate::exec::{Context, Exec, ExecError, Routine, Work};
+use crate::legal::{Sink, code};
+use crate::mana;
+
+const H: usize = FrameHeader::SIZE;
+const OBJ: usize = offset_of!(CastFrame, obj);
+const ABILITY: usize = offset_of!(CastFrame, ability);
+const FLAGS: usize = offset_of!(CastFrame, flags);
+const SEAT: usize = offset_of!(CastFrame, seat);
+const CURSOR: usize = offset_of!(CastFrame, cursor);
+const PART: usize = offset_of!(CastFrame, part);
+const MARK: usize = offset_of!(CastFrame, mark);
+const PLAN: usize = offset_of!(CastFrame, plan);
+
+/// Activated abilities read per face (indices 0 to 7).
+pub const MAX_ABILITIES: u8 = 8;
+
+/// `Activate` frame flag bits (05-cast-frame.toml `flags`).
+pub mod flag {
+    /// A mana ability: no stack, no undo mark (CR 605.3b).
+    pub const NO_STACK: u8 = 1;
+}
+
+/// Stage numbers in the frame header's pc.
+pub mod stage {
+    /// 602.2a.
+    pub const PROPOSE: u16 = 0;
+    /// 602.2b, 601.2f.
+    pub const TOTAL: u16 = 5;
+    /// 602.2b, 601.2h.
+    pub const PAY: u16 = 7;
+    /// 602.2e (605.3b: a mana ability's effect).
+    pub const COMMIT: u16 = 8;
+}
+
+/// The action operand of ability `i` of the permanent in `slot`: the slot
+/// in bits 8 to 23, the index in bits 0 to 7, so slot order then index
+/// order is ascending (canonical order).
+pub const fn operand(slot: u16, i: u8) -> u32 {
+    (slot as u32) << 8 | i as u32
+}
+
+/// The (slot, index) of an action operand.
+pub const fn split(arg: u32) -> (u16, u8) {
+    ((arg >> 8) as u16, arg as u8)
+}
+
+fn ability_of<'p, G: EmitStore>(
+    g: &mut G,
+    prog: &'p dyn gx_view::derive::Program,
+    slot: u16,
+    i: u8,
+) -> Option<Ability<'p>> {
+    let s = g.regions().slots.get(slot as usize).copied()?;
+    prog.ability(s.card, s.face, i)
+}
+
+/// Whether `seat` may activate ability `i` of the permanent in `slot` now:
+/// `seat` controls it on the battlefield (CR 602.2), `{T}` finds it
+/// untapped (602.5a), the pool pays its mana cost (602.2b), it has no
+/// target (not built), and while `paying` only a mana ability (CR 605.3a).
+pub fn activatable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    i: u8,
+    paying: bool,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    ability_of(cx.g, prog, slot, i).is_some_and(|ab| ready(cx, seat, slot, &ab, paying))
+}
+
+/// Whether ability `ab` of the permanent in `slot` may be activated by
+/// `seat` now (see [`activatable`]).
+fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+    paying: bool,
+) -> bool {
+    if (paying && !ab.mana) || !ab.effect.targets.is_empty() {
+        return false;
+    }
+    let r = cx.g.regions();
+    let Some(s) = r.slots.get(slot as usize) else {
+        return false;
+    };
+    if s.zone != zone::battlefield(r.n) || s.controller() != seat {
+        return false;
+    }
+    if ab.tap && s.status & status::TAPPED != 0 {
+        return false;
+    }
+    let cells = mana::pool(cx.g, seat);
+    mana::plan(&cells, &ab.cost, 0).is_some()
+}
+
+/// Appends `seat`'s activations of class `cls` (`class::MANA` for mana
+/// abilities, `class::ACTIVATE` for the rest; `paying` lists mana abilities
+/// only, CR 605.3a) in slot, then index, order.
+pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    cls: u8,
+    sink: &mut Sink,
+) {
+    let mana_class = cls == crate::legal::class::MANA;
+    let prog = cx.env.derive.prog;
+    let n = cx.g.regions().slots.len();
+    for slot in 0..n as u16 {
+        let on = {
+            let r = cx.g.regions();
+            r.slots
+                .get(slot as usize)
+                .is_some_and(|s| s.zone == zone::battlefield(r.n) && s.controller() == seat)
+        };
+        if !on {
+            continue;
+        }
+        for i in 0..MAX_ABILITIES {
+            let Some(ab) = ability_of(cx.g, prog, slot, i) else {
+                break;
+            };
+            if ab.mana == mana_class
+                && ready(cx, seat, slot, &ab, false)
+                && !sink.push(code(cls, operand(slot, i)))
+            {
+                return;
+            }
+        }
+    }
+}
+
+/// Appends the mana abilities `seat` may activate while paying (CR 601.2g,
+/// 605.3a), as `class::MANA` codes.
+pub fn list_paying<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    sink: &mut Sink,
+) {
+    list(cx, seat, crate::legal::class::MANA, sink);
+}
+
+/// Whether `seat` has a mana ability it may activate now.
+pub fn any_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> bool {
+    let mut s = Sink::nth(0);
+    list_paying(cx, seat, &mut s);
+    s.count() > 0
+}
+
+/// Starts activating ability `i` of the permanent in `slot` for `seat`
+/// (CR 602.2, 605.3): a mana ability's frame starts at the total with no
+/// mark; any other opens the undo mark first, then pushes at stage 0. The
+/// ability must be one [`list`] offers.
+pub fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    i: u8,
+) -> Result<(), StepError> {
+    let prog = cx.env.derive.prog;
+    let ab = ability_of(cx.g, prog, slot, i).ok_or(StepError::OutOfRange)?;
+    if !ready(cx, seat, slot, &ab, false) {
+        return Err(StepError::OutOfRange);
+    }
+    let inc =
+        cx.g.regions()
+            .slots
+            .get(slot as usize)
+            .map(|s| s.incarnation)
+            .ok_or(StepError::OutOfRange)?;
+    let mut body = [0u8; CastFrame::SIZE - H];
+    let src = ObjRef {
+        slot,
+        incarnation: inc,
+    };
+    put(&mut body, OBJ - H, &src.to_u32().to_le_bytes());
+    put(&mut body, ABILITY - H, &u16::from(i).to_le_bytes());
+    put(&mut body, SEAT - H, &[seat]);
+    if ab.mana {
+        put(&mut body, FLAGS - H, &[flag::NO_STACK]);
+        cx.push(FrameKind::Activate, stage::TOTAL, &body)?;
+        return Ok(());
+    }
+    let h = open_mark::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
+    put(&mut body, MARK - H, &h.0.to_le_bytes());
+    cx.push(FrameKind::Activate, stage::PROPOSE, &body)?;
+    Ok(())
+}
+
+fn put(body: &mut [u8], at: usize, v: &[u8]) {
+    if let Some(b) = body.get_mut(at..at + v.len()) {
+        b.copy_from_slice(v);
+    }
+}
+
+/// Rolls a stack ability's activation back to its mark (CR 602.2, 734); a
+/// mana ability that cannot be paid just pops (nothing was written).
+fn abandon<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    no_stack: bool,
+) -> Result<Flow, StepError> {
+    if no_stack {
+        cx.pop()?;
+        return Ok(Flow::Continue);
+    }
+    let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
+    rollback::<J, L, G>(cx.g, cx.d, cx.log, h, &mut [], &[])?;
+    Ok(Flow::Continue)
+}
+
+/// The `Activate` frame's handler: runs the stage in its pc.
+pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    let seat = cx.read(at + SEAT, 1) as u8;
+    let no_stack = cx.read(at + FLAGS, 1) as u8 & flag::NO_STACK != 0;
+    let src = ObjRef::from_u32(cx.read(at + OBJ, 4) as u32);
+    let i = cx.read(at + ABILITY, 2) as u8;
+    let prog = cx.env.derive.prog;
+    let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
+    let Some(ab) = ability_of(cx.g, prog, src.slot, i).filter(|_| live) else {
+        return abandon(cx, f, no_stack);
+    };
+    match f.pc {
+        stage::PROPOSE => {
+            propose(cx, seat, src, &ab)?;
+            cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue)
+        }
+        stage::TOTAL => {
+            cx.set(at + PLAN, 8, u64::from_le_bytes(ab.cost))?;
+            cx.set_pc(f.at, stage::PAY).map(|()| Flow::Continue)
+        }
+        stage::PAY => {
+            if !pay(cx, f, seat, src, &ab)? {
+                return abandon(cx, f, no_stack);
+            }
+            cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue)
+        }
+        stage::COMMIT if no_stack => effect(cx, f, seat, src, &ab),
+        stage::COMMIT => commit(cx, f, seat),
+        _ => Err(StepError::BadFrame(f.at)),
+    }
+}
+
+/// 602.2a: the ability becomes a stack object on the lowest free slot,
+/// controlled by the activator, naming its source and its routine.
+fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    src: ObjRef,
+    ab: &Ability<'_>,
+) -> Result<(), StepError> {
+    let slot = {
+        let r = cx.g.regions();
+        (0..r.slots.len()).find(|&i| zone::bit(r.free, i))
+    };
+    let slot = slot.ok_or(StepError::NoSlot)?;
+    let b = cx.batch()?;
+    let obj = ObjRef {
+        slot: slot as u16,
+        incarnation: 0,
+    };
+    let ev = Event::new(K::PushAbility, b)
+        .with_seat(seat)
+        .with_a(obj.to_u32())
+        .with_b(src.to_u32())
+        .with_c(u32::from(ab.effect.routine));
+    cx.emit_with(&ev, &[])?;
+    Ok(())
+}
+
+/// 601.2h, 602.2b: the locked mana from the pool, then `{T}`. `Ok(false)`
+/// when a part cannot be paid.
+fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    src: ObjRef,
+    ab: &Ability<'_>,
+) -> Result<bool, StepError> {
+    let tapped =
+        cx.g.regions()
+            .slots
+            .get(src.slot as usize)
+            .is_none_or(|s| s.status & status::TAPPED != 0);
+    if ab.tap && tapped {
+        return Ok(false);
+    }
+    let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+    if !mana::pay(cx, seat, &t, 0)? {
+        return Ok(false);
+    }
+    if ab.tap {
+        let b = cx.batch()?;
+        cx.emit_with(&Event::tap(b, src.to_u32()), &[])?;
+    }
+    Ok(true)
+}
+
+/// 605.3b: a mana ability's effect runs in the frame, from the op in
+/// `cursor` past the `part` batches it emitted; then the frame pops and,
+/// activated with priority, the pass counter resets (D17).
+fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    src: ObjRef,
+    ab: &Ability<'_>,
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    let (pc, iter) = (cx.read(at + CURSOR, 1) as u16, cx.read(at + PART, 1) as u16);
+    let active = super::priority::holder(cx.g);
+    let mut ctx = Context::seats(seat, active);
+    if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::Source as usize) {
+        *s = src.to_u32();
+    }
+    let rt = Routine {
+        ops: ab.effect.ops,
+        consts: ab.effect.consts,
+    };
+    let env = &mut *cx.env;
+    let mut ex = Exec::new(
+        ctx,
+        Work {
+            staged: &mut *env.staged,
+            payload: &mut *env.staging,
+            derive: gx_view::derive::PullCx {
+                prog: env.derive.prog,
+                work: gx_view::derive::Work::work(&mut env.derive.work),
+            },
+        },
+    );
+    ex.pc = pc;
+    ex.iter = iter;
+    let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, 256);
+    let (pc, iter) = (ex.pc, ex.iter);
+    match r {
+        Ok(_) => {}
+        // A replacement choice (07): the `Replace` frame finishes the batch,
+        // then the op restarts here past it. A mana routine reads only its
+        // context, so no register is kept.
+        Err(ExecError::Suspended { .. }) => {
+            cx.set(at + CURSOR, 1, u64::from(pc.min(255)))?;
+            cx.set(at + PART, 1, u64::from(iter.min(255)))?;
+            return Ok(Flow::Continue);
+        }
+        Err(_) => return Err(StepError::Exec(pc)),
+    }
+    cx.pop()?;
+    if let Some(p) = cx.frame(f.below).filter(|p| p.kind == FrameKind::Priority) {
+        cx.set(p.at as usize + offset_of!(FramePriority, passes), 1, 0)?;
+    }
+    Ok(Flow::Continue)
+}
+
+/// 602.2e: the ability is activated; the mark closes, the frame pops, and
+/// the activator receives priority with the pass count reset (CR 117.3c).
+fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> Result<Flow, StepError> {
+    let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
+    close_mark(cx.g, h).map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
+    cx.pop()?;
+    if let Some(p) = cx.frame(f.below).filter(|p| p.kind == FrameKind::Priority) {
+        let pa = p.at as usize;
+        cx.set(pa + offset_of!(FramePriority, passes), 1, 0)?;
+        cx.set(pa + offset_of!(FramePriority, flags), 1, 0)?;
+    }
+    let b = cx.batch()?;
+    cx.emit_with(&Event::new(K::PriorityTo, b).with_seat(seat), &[])?;
+    Ok(Flow::Continue)
+}
+
+/// The mana word an `ADD_MANA` op adds when its amount is a constant or an
+/// immediate (a register amount is not known before the ability runs).
+fn yield_of(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32]) -> Option<u32> {
+    use gx_prog::op::{Arg, Instr, Opcode};
+    let ins = Instr::decode(op).ok().filter(|i| i.op == Opcode::AddMana)?;
+    match ins.args.get(1)? {
+        Arg::Const(k) => consts.get(*k as usize).copied(),
+        Arg::Imm(v) => Some(u32::from(*v)),
+        _ => None,
+    }
+}
+
+/// `seat`'s pool plus what its untapped mana sources could add now: for
+/// each permanent, its first mana ability with no mana cost, by the
+/// constant amounts of its `ADD_MANA` ops (CR 601.2g, 605.3a). A direct
+/// scan standing in for `mana_potential` (05): one ability per source, so
+/// a source with a choice of colours counts its first; a source whose
+/// ability costs mana is coupled and not counted.
+pub fn potential<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> [u32; gx_state::event::mana::CELLS] {
+    let mut cells = mana::pool(cx.g, seat);
+    let prog = cx.env.derive.prog;
+    let n = cx.g.regions().slots.len();
+    for slot in 0..n as u16 {
+        for i in 0..MAX_ABILITIES {
+            let Some(ab) = ability_of(cx.g, prog, slot, i) else {
+                break;
+            };
+            if ab.cost != [0; 8] || !ready(cx, seat, slot, &ab, true) {
+                continue;
+            }
+            for &op in ab.effect.ops {
+                if let Some(w) = yield_of(op, ab.effect.consts) {
+                    mana::merge(&mut cells, w);
+                }
+            }
+            break;
+        }
+    }
+    cells
+}

@@ -126,3 +126,22 @@ pub fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     Ok(true)
 }
+
+/// Adds mana word `w` to a copy of a pool's cells (the `AddMana` fold's
+/// rule: the cell of its key, else the first empty cell; a 13th key or a
+/// word of no type is dropped, as a listing must not stall).
+pub fn merge(cells: &mut [u32; mana::CELLS], w: u32) {
+    let key = mana::key_of(w);
+    let n = (w >> 16) & 0xff;
+    if n == 0 || mana::ty(key) == mana::NO_TYPE {
+        return;
+    }
+    let at = cells
+        .iter()
+        .position(|&c| mana::count(c) > 0 && mana::key_of(c) == key)
+        .or_else(|| cells.iter().position(|&c| mana::count(c) == 0));
+    if let Some(c) = at.and_then(|i| cells.get_mut(i)) {
+        let total = u32::from(mana::count(*c)).saturating_add(n).min(0xffff);
+        *c = u32::from(key) | total << 16;
+    }
+}

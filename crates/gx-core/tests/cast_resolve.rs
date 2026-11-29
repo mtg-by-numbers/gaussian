@@ -58,6 +58,7 @@ impl Book {
             consts: &[],
             regs: 1,
             routine: ROUTINE,
+            ..Spell::EMPTY
         }
     }
 }

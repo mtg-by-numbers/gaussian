@@ -311,6 +311,11 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // CR 601.2: the Cast frame takes over; priority returns at 601.2i.
         return super::cast::begin(cx, d.seat, crate::legal::arg_of(action) as u16);
     }
+    if matches!(class_of(action), class::MANA | class::ACTIVATE) {
+        // CR 602.2, 605.3: the Activate frame takes over.
+        let (slot, i) = super::activate::split(crate::legal::arg_of(action));
+        return super::activate::begin(cx, d.seat, slot, i);
+    }
     if class_of(action) != class::PASS {
         return Err(StepError::OutOfRange);
     }
@@ -341,6 +346,10 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if kind == DecisionKind::Priority {
         sink.push(code(class::PASS, 0));
         let h = holder(cx.g);
+        // Canonical order: mana abilities (CR 605.3a), casts, then other
+        // activated abilities (CR 602.2).
+        super::activate::list(cx, h, class::MANA, sink);
         super::cast::list(cx, h, sink);
+        super::activate::list(cx, h, class::ACTIVATE, sink);
     }
 }
