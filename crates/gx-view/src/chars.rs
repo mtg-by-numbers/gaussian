@@ -662,7 +662,10 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         ce::take_changed(r.parts.ce_orders, r.parts.dr.s);
     }
     let mut moved = r.full;
-    for k in 0..words {
+    // R's members are below `derived`'s mark, and R is empty after a
+    // status-only patch: the commit walks what R can hold (REVIEW F23).
+    let filled = words.min(r.parts.dr.high().div_ceil(32)) * usize::from(seeded.nonempty);
+    for k in 0..filled {
         let word = r.work.sets.get(k).copied().unwrap_or(0);
         for si in derive::members(&[word]).map(|b| 32 * k + b) {
             let w = r.work.walk.get(si).copied().unwrap_or(ChEntry::ZERO);

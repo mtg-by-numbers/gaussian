@@ -51,6 +51,20 @@ pub fn attached_to(slots: &[Slot], host: usize) -> impl Iterator<Item = usize> +
     })
 }
 
+/// The host slots a change of one slot's `attached` link from `was` to
+/// `now` sets dirty (06 "Incremental behaviour", CR 613.7e): the host it
+/// joins and, when that differs, the one it leaves. A host's `chars` entry
+/// is computed from its attachments' links, which live in the attachments'
+/// slots, so a host whose chain the edit did not write (the attachment is
+/// not its chain's head) holds no changed byte of its own. `emit` sets
+/// these dirty after `Attach`, `Unattach` and a zone move, and rollback
+/// after it restores an `attached` field: one function, so an undone edit
+/// dirties exactly the hosts the forward edit did (W6-1). Two compares.
+pub(super) fn hosts_moved(was: u32, now: u32) -> [Option<u16>; 2] {
+    let host = |a: u32| (a != ObjRef::NONE.to_u32()).then_some(ObjRef::from_u32(a).slot);
+    [host(now), if was == now { None } else { host(was) }]
+}
+
 /// Every member of slot `host`'s chain, stale links included (what
 /// `sba_cand` re-tests when the host changes, 704.5m to 704.5p).
 pub fn chain_of(slots: &[Slot], host: usize) -> impl Iterator<Item = usize> + '_ {
@@ -86,16 +100,6 @@ pub(super) struct Unchain {
     host: usize,
     at: Link,
     next: u16,
-}
-
-impl Unchain {
-    /// The host slot whose chain changed, if any did.
-    pub(super) fn host(&self) -> Option<usize> {
-        match self.at {
-            Link::Absent => None,
-            _ => Some(self.host),
-        }
-    }
 }
 
 impl<B: MarkOps> Regions<'_, B> {
@@ -182,20 +186,19 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// Takes slot `x` out of its host's chain and clears its link (saved
-    /// first). Returns the host slot whose chain it left, if any.
-    fn unlink(&mut self, x: usize, ev: u16) -> Result<Option<usize>, EmitError> {
+    /// first).
+    fn unlink(&mut self, x: usize, ev: u16) -> Result<(), EmitError> {
         let Some(u) = self.unchain_save(x, ev)? else {
-            return Ok(None);
+            return Ok(());
         };
         self.save_slot(x, slot_at::ATTACHED, 4, ev)?;
         self.save_slot(x, slot_at::ATTACH_NEXT, 2, ev)?;
-        let host = u.host();
         self.unchain_put(u);
         if let Some(s) = self.slots.get_mut(x) {
             s.attached = ObjRef::NONE.to_u32();
             s.attach_next = 0;
         }
-        Ok(host)
+        Ok(())
     }
 
     /// `Attach` (CR 701.3a, 613.7e): `a` becomes attached to host `b`,
@@ -209,13 +212,13 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(EmitError::BadOperand(K::Attach));
         }
         // Every save before any write, so a capacity stall changes nothing.
+        let was = self.slots.get(x).map_or(0, |s| s.attached);
         let un = self.unchain_save(x, ev.batch)?;
         self.save_slot(h, slot_at::ATTACH_HEAD, 2, ev.batch)?;
         self.save_slot(x, slot_at::TIMESTAMP, 4, ev.batch)?;
         self.save_slot(x, slot_at::ATTACHED, 4, ev.batch)?;
         self.save_slot(x, slot_at::ATTACH_NEXT, 2, ev.batch)?;
         self.save_header(header_at::NEXT_TS, 4, ev.batch)?;
-        let old = un.and_then(|u| u.host());
         if let Some(u) = un {
             self.unchain_put(u);
         }
@@ -234,7 +237,7 @@ impl<B: MarkOps> Regions<'_, B> {
             ObjRef::NONE,
             Touched {
                 slot: Some(x as u16),
-                hosts: [Some(h as u16), old.map(|o| o as u16)],
+                hosts: hosts_moved(was, ev.b),
                 ..Touched::default()
             },
         ))
@@ -243,12 +246,13 @@ impl<B: MarkOps> Regions<'_, B> {
     /// `Unattach` (CR 701.3d): `a` stops being attached; it stays where it is.
     pub(super) fn fold_unattach(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let x = self.live(ev.a)?;
-        let old = self.unlink(x, ev.batch)?;
+        let was = self.slots.get(x).map_or(0, |s| s.attached);
+        self.unlink(x, ev.batch)?;
         Ok((
             ObjRef::NONE,
             Touched {
                 slot: Some(x as u16),
-                hosts: [old.map(|o| o as u16), None],
+                hosts: hosts_moved(was, ObjRef::NONE.to_u32()),
                 ..Touched::default()
             },
         ))

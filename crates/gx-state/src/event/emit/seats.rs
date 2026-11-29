@@ -2,6 +2,16 @@
 
 use super::*;
 
+/// The seats a game whose header names `n_seats` seats sets dirty when its
+/// game fields change (`GameSetup`: seat count, starting seat, format,
+/// autopay; 09 reads the format as a seat input of 704.6c): seats 0 to
+/// `n_seats - 1`, at most `n`. `emit` uses it for `GameSetup`, rollback for
+/// a restore of those header bytes, so an undone setup dirties the seats the
+/// forward one did (W6-1).
+pub(super) fn setup_seats(n_seats: u8, n: usize) -> u16 {
+    ((1u32 << usize::from(n_seats).min(n).min(16)) - 1) as u16
+}
+
 impl<B: MarkOps> Regions<'_, B> {
     // ------------------------------------------------ designations, seats, tallies
 
@@ -152,7 +162,7 @@ impl<B: MarkOps> Regions<'_, B> {
         // Every seat in the game is dirty: the format (`GAME`) is a seat
         // input of 704.6c even when no life is set (09; REVIEW-main F15).
         let touched = Touched {
-            seats: ((1u32 << seats) - 1) as u16,
+            seats: setup_seats(seats as u8, self.n),
             ..Touched::default()
         };
         if life != 0 {

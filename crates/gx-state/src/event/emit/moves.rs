@@ -156,6 +156,8 @@ impl<B: MarkOps> Regions<'_, B> {
         if create && owner as usize >= self.n {
             return Err(EmitError::BadOperand(k));
         }
+        // The link before the move: the host it leaves goes dirty (attach.rs).
+        let was = self.slots.get(si).map_or(0, |s| s.attached);
         let plan = self.plan_move(si as u16, from, to, pos)?;
         self.journal_move(&plan, ev.batch)?;
         // A spell leaving the stack frees its targets run: saved here with
@@ -205,7 +207,7 @@ impl<B: MarkOps> Regions<'_, B> {
         self.marks_sweep_save(stale, ev.batch)?;
         let r = self.parts().zone_move(si as u16, from, to, pos, cause)?;
         self.marks_sweep_put(stale);
-        let host = self.links_put(links);
+        self.links_put(links);
         if let Some(s) = played {
             self.seats[s].lands_played = self.seats[s].lands_played.saturating_add(1);
         }
@@ -234,7 +236,10 @@ impl<B: MarkOps> Regions<'_, B> {
             Touched {
                 slot: Some(si as u16),
                 seats,
-                hosts: [host.map(|h| h as u16), None],
+                hosts: super::attach::hosts_moved(
+                    was,
+                    self.slots.get(si).map_or(0, |s| s.attached),
+                ),
                 ..Touched::default()
             },
         ))
@@ -269,15 +274,12 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok(Links { unchain, orphans })
     }
 
-    /// Writes what [`Self::links_save`] saved; returns the host whose chain
-    /// changed, if any.
-    fn links_put(&mut self, l: Links) -> Option<usize> {
-        let host = l.unchain.and_then(|u| u.host());
+    /// Writes what [`Self::links_save`] saved.
+    fn links_put(&mut self, l: Links) {
         if let Some(u) = l.unchain {
             self.unchain_put(u);
         }
         self.cease_chain_put(l.orphans);
-        host
     }
 
     pub(super) fn fold_draw(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
