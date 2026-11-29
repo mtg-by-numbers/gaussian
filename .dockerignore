@@ -1,0 +1,16 @@
+# Keep the build context to the sources the image builds from; no card data, no
+# build output, no local state.
+.git
+.github
+.worktrees
+.spike
+.cards
+.bin
+target
+bazel-*
+site
+docs/reports
+docs/blog
+docs/bench
+deploy/docker/.env
+**/__pycache__

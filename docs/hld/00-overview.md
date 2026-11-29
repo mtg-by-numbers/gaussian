@@ -276,6 +276,7 @@ Hard mechanisms, each written from HLD down to LLD in its own doc.
 | 17 | [sessions and the wire protocol](17-wire-protocol.md) | none | `gx-server` sessions, the JSON-lines protocol, seat views on the wire, bot seats, the terminal client |
 | 18 | [production service (planning)](18-production-service.md) | none | a plan, not built: accounts, tables, the game record, version pins, replay, spectators, clocks, scaling, the roadmap |
 | 19 | [analytics (planning)](19-analytics.md) | none | the measures kept per commit: the CR ledger, scenarios and mutants, card reach, bench rows, review findings, merges; their sources, history file and page |
+| 20 | [the demo container image](20-container-image.md) | none | `deploy/docker`, the image's build stages, first-start card fetch, loopback publishing, the publish workflow |
 
 </details>
 

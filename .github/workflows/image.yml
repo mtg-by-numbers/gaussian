@@ -1,0 +1,89 @@
+# The demo container image (deploy/docker, docs/hld/20-container-image.md).
+#
+# A pull request that touches the image's inputs builds it, to prove the
+# Dockerfile still builds; nothing is pushed. A push to main (or a manual run
+# on main) builds and pushes ghcr.io/<owner>/<repo> tagged main, the short
+# commit and latest. It is its own workflow and never a required check: the
+# `gate` job does not wait for it and a failure here blocks no merge.
+name: image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - deploy/docker/**
+      - .dockerignore
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - alloc/**
+      - crates/**
+      - tools/gen/**
+      - tools/cards/fetch.sh
+      - tools/spike/pins.toml
+      - docs/hld/layouts/**
+      - docs/hld/spec/**
+      - .github/workflows/image.yml
+  pull_request:
+    paths:
+      - deploy/docker/**
+      - .dockerignore
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - alloc/**
+      - crates/**
+      - tools/gen/**
+      - tools/cards/fetch.sh
+      - tools/spike/pins.toml
+      - docs/hld/layouts/**
+      - docs/hld/spec/**
+      - .github/workflows/image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  image:
+    # Never run a fork's code on the self-hosted runners.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, gaussian]
+    timeout-minutes: 90
+    env:
+      PUSH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # GHCR names are lower case.
+      - name: image name and tags
+        id: name
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          {
+            echo "image=$image"
+            echo "tags=$image:main,$image:${GITHUB_SHA::7},$image:latest"
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: log in to ghcr.io
+        if: env.PUSH == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: build, and push on main
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          push: ${{ env.PUSH == 'true' }}
+          tags: ${{ steps.name.outputs.tags }}
+          cache-from: type=registry,ref=${{ steps.name.outputs.image }}:buildcache
+          cache-to: ${{ env.PUSH == 'true' && format('type=registry,ref={0}:buildcache,mode=max', steps.name.outputs.image) || '' }}
