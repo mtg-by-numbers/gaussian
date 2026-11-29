@@ -1,0 +1,596 @@
+#!/usr/bin/env python3
+"""gaussian's analytics: one row of measures per commit, the history file and its page.
+
+The design is docs/hld/19-analytics.md. A row holds counts and kind names only, never card
+names or text. Sources, all in the repo: the CR ledger (gx-ledger's .spike/ledger.tsv), the
+scenario files and the mutation catalogue, the card census pin
+(crates/gx-compile/tests/census.counts), the bench baseline (docs/hld/spec/bench-baseline.json)
+and the review reports (docs/reports/*.md).
+
+  python3 -I tools/analytics/analytics.py snapshot [--no-run] [--commit SHA] [--date ISO] [--pr N]
+        measure the working tree (runs gx-ledger and the census test unless --no-run), put
+        its row in docs/hld/spec/analytics.json, then write the page and the roadmap
+  python3 -I tools/analytics/analytics.py backfill (--git-log [REV] | COMMIT ...)
+        add a row per merge commit from git (`git log`, `git show`, `git ls-tree`, read only);
+        a commit already in the file keeps its row and gains only a missing date or PR
+  python3 -I tools/analytics/analytics.py page      write docs/analytics.md and its charts
+  python3 -I tools/analytics/analytics.py --check   exit 1 if the page or a chart is stale
+  python3 -I tools/analytics/analytics.py support [OUT]
+        per-card status rows (engine gaussian): carddb support shards under OUT/tree and the
+        same rows for `carddb put support` in OUT/support-put.tsv (default OUT .spike/carddb,
+        gitignored); never published by this tool
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
+import charts  # noqa: E402  (one chart system)
+
+DATA = os.path.join(ROOT, "docs", "hld", "spec", "analytics.json")
+PAGE = os.path.join(ROOT, "docs", "analytics.md")
+IMG = {"ledger": os.path.join(ROOT, "docs", "img", "analytics-ledger.svg"),
+       "census": os.path.join(ROOT, "docs", "img", "analytics-census.svg")}
+LEDGER_TSV = os.path.join(ROOT, ".spike", "ledger.tsv")
+STATUSES = ["follows", "partial", "not-impl", "n/a", "deferred"]
+SEVERITIES = ["blocker", "fix-soon", "later", "nit", "perf"]
+SECTIONS = {"1": "Game concepts", "2": "Parts of a card", "3": "Card types", "4": "Zones",
+            "5": "Turn structure", "6": "Spells, abilities, effects", "7": "Additional rules",
+            "8": "Multiplayer", "9": "Casual variants"}
+MUTANTS = "crates/gx-scenario/src/run/engine/mutant.rs"
+CENSUS = "crates/gx-compile/tests/census.counts"
+BENCH = "docs/hld/spec/bench-baseline.json"
+KEY_BENCHES = ["transition", "cast_resolve", "fork", "search_mark", "legal", "real_game"]
+TOP = 10
+
+
+# ---------------------------------------------------------------- trees
+
+
+class WorkTree:
+    """The files of a checkout, read from disk."""
+
+    def __init__(self, root=ROOT):
+        self.root = root
+
+    def read(self, rel):
+        try:
+            with open(os.path.join(self.root, rel)) as f:
+                return f.read()
+        except OSError:
+            return None
+
+    def list(self, rel):
+        out = []
+        for d, _, files in os.walk(os.path.join(self.root, rel)):
+            out.extend(os.path.relpath(os.path.join(d, f), self.root) for f in files)
+        return sorted(out)
+
+
+class GitTree:
+    """The files of one commit, read through git (read only)."""
+
+    def __init__(self, commit, root=ROOT):
+        self.commit, self.root = commit, root
+
+    def _git(self, *args):
+        p = subprocess.run(["git", "-C", self.root, *args], capture_output=True, text=True)
+        return p.stdout if p.returncode == 0 else None
+
+    def read(self, rel):
+        return self._git("show", f"{self.commit}:{rel}")
+
+    def list(self, rel):
+        out = self._git("ls-tree", "-r", "--name-only", self.commit, "--", rel)
+        return sorted(out.split()) if out else []
+
+
+def head_commit(root=ROOT):
+    """HEAD's sha read from the git files (no git process), else None."""
+    try:
+        gitdir = os.path.join(root, ".git")
+        if os.path.isfile(gitdir):
+            gitdir = open(gitdir).read().split("gitdir:", 1)[1].strip()
+        common = gitdir
+        if os.path.exists(os.path.join(gitdir, "commondir")):
+            common = os.path.normpath(os.path.join(gitdir, open(os.path.join(gitdir, "commondir")).read().strip()))
+        head = open(os.path.join(gitdir, "HEAD")).read().strip()
+        if not head.startswith("ref:"):
+            return head
+        ref = head.split(None, 1)[1]
+        for base in (gitdir, common):
+            p = os.path.join(base, ref)
+            if os.path.exists(p):
+                return open(p).read().strip()
+        for line in open(os.path.join(common, "packed-refs")):
+            if line.rstrip().endswith(" " + ref):
+                return line.split()[0]
+    except (OSError, IndexError):
+        return None
+    return None
+
+
+# ---------------------------------------------------------------- measures
+
+
+def ledger_from_tsv(text, source="gx-ledger"):
+    """Status counts overall and by CR section, from gx-ledger's report."""
+    if not text:
+        return None
+    lines = text.strip().split("\n")
+    head = lines[0].split("\t")
+    if head[:2] != ["cr", "status"]:
+        return None
+    four = head.index("four_seat") if "four_seat" in head else None
+    out = {"source": source, "ids": 0, **dict.fromkeys(STATUSES, 0), "four_seat_needed": 0, "sections": {}}
+    for line in lines[1:]:
+        c = line.split("\t")
+        status = c[1]
+        out["ids"] += 1
+        out[status] = out.get(status, 0) + 1
+        sec = out["sections"].setdefault(c[0][0], dict.fromkeys(STATUSES, 0))
+        sec[status] = sec.get(status, 0) + 1
+        if four is not None and c[four] == "needed":
+            out["four_seat_needed"] += 1
+    return out
+
+
+def ledger_from_roadmap(text):
+    """History before the writer: the typed ledger count in docs/roadmap.json, if any."""
+    m = re.search(r'"(\d[\d,]*) of (\d[\d,]*) rule ids"', text or "")
+    if not m:
+        return None
+    n = lambda s: int(s.replace(",", ""))  # noqa: E731
+    return {"source": "roadmap.json", "ids": n(m.group(2)), "follows": n(m.group(1))}
+
+
+def census(text, run=None):
+    """The pinned census: card, lowered and compiled counts, the top refusing kinds."""
+    if not text:
+        return None
+    out = {"top": []}
+    for line in text.strip().split("\n"):
+        w = line.split("\t")
+        if w[0] in ("cards", "lowered", "compiled"):
+            out[w[0]] = int(w[1])
+        elif w[0] == "top" and len(out["top"]) < TOP:
+            out["top"].append([w[1], int(w[2])])
+    if run:
+        out["run"] = run
+    return out
+
+
+def census_run(stdout):
+    """The census test's printed lines: sole kinds (cards one gap unlocks), compile refusals, families."""
+    run = {"sole": [], "compile": [], "families": []}
+    for line in stdout.split("\n"):
+        m = re.match(r"census: (sole|compile|family) (.+)\t(\d+)$", line)
+        if m:
+            key = {"sole": "sole", "compile": "compile", "family": "families"}[m.group(1)]
+            run[key].append([m.group(2), int(m.group(3))])
+    for k in run:
+        run[k] = sorted(run[k], key=lambda kv: (-kv[1], kv[0]))[:TOP]
+    return run if any(run.values()) else None
+
+
+def bench(text):
+    """The committed baseline: its commit and instructions per unit by bench and seat count."""
+    if not text:
+        return None
+    d = json.loads(text)
+    rows = {f'{r["bench"]}/{r["seats"]}': r["instructions"] for r in d.get("results", [])
+            if r.get("instructions") is not None}
+    return {"baseline": (d.get("commit") or "")[:12], "backend": d.get("backend"), "rows": rows}
+
+
+def table_after(lines, i):
+    rows = []
+    for line in lines[i:]:
+        if not line.startswith("|"):
+            break
+        rows.append([c.strip() for c in line.strip().strip("|").split("|")])
+    return rows[0], rows[2:]
+
+
+def report(text):
+    """One report's Filed field and its findings by severity (the reports index's reading)."""
+    lines = text.split("\n")
+    meta = {"filed": "", "counts": {}}
+    for i, line in enumerate(lines):
+        if not line.startswith("|") or (i and lines[i - 1].startswith("|")):
+            continue
+        head, rows = table_after(lines, i)
+        low = [h.lower() for h in head]
+        if low[:2] == ["field", "value"]:
+            for r in rows:
+                if r[0].lower() == "filed" and len(r) > 1:
+                    meta["filed"] = r[1]
+        elif "severity" in low:
+            col = low.index("severity")
+            for r in rows:
+                sev = r[col].strip("*` ").lower() if col < len(r) else ""
+                # "fix-soon (blocker before ...)" counts as its leading severity
+                sev = next((s for s in SEVERITIES if sev.startswith(s)), sev)
+                meta["counts"][sev] = meta["counts"].get(sev, 0) + 1
+    return meta
+
+
+def reviews(tree):
+    rels = [r for r in tree.list("docs/reports") if re.fullmatch(r"docs/reports/[^/]+\.md", r)
+            and not r.endswith("README.md")]
+    metas = []
+    for rel in rels:
+        m = report(tree.read(rel) or "")
+        m["report"] = os.path.basename(rel)[:-3]
+        metas.append(m)
+    findings = dict.fromkeys(SEVERITIES, 0)
+    for m in metas:
+        for k, v in m["counts"].items():
+            findings[k] = findings.get(k, 0) + v
+    main = sorted((m for m in metas if m["report"].startswith("review-main-")),
+                  key=lambda m: (m["filed"], m["report"]))
+    latest = None
+    if main:
+        m = main[-1]
+        latest = {"report": m["report"], "filed": m["filed"],
+                  "blocker": m["counts"].get("blocker", 0), "fix-soon": m["counts"].get("fix-soon", 0)}
+    return {"reports": len(metas), "findings": findings, "latest_main": latest}
+
+
+def mutants(tree):
+    m = re.search(r"ALL: \[\(Mutation, [^\]]*\]\); (\d+)\]", tree.read(MUTANTS) or "")
+    return int(m.group(1)) if m else None
+
+
+def scenarios(tree):
+    return len([r for r in tree.list("scenarios") if r.endswith(".scn")])
+
+
+def row(tree, commit, date=None, pr=None, ledger=None, census_extra=None):
+    """One row of measures for a tree."""
+    if ledger is None:
+        ledger = ledger_from_roadmap(tree.read("docs/roadmap.json"))
+    return {"commit": commit, "date": date, "pr": pr, "ledger": ledger,
+            "scenarios": scenarios(tree), "mutants": mutants(tree),
+            "census": census(tree.read(CENSUS), census_extra), "bench": bench(tree.read(BENCH)),
+            "reviews": reviews(tree)}
+
+
+# ---------------------------------------------------------------- history file
+
+
+def load():
+    try:
+        with open(DATA) as f:
+            return json.load(f)
+    except OSError:
+        return {"schema": 1, "rows": []}
+
+
+def order(rows):
+    """Dated rows by date (stable), then undated ones in the order met."""
+    dated = sorted((r for r in rows if r.get("date")), key=lambda r: r["date"])
+    out = dated + [r for r in rows if not r.get("date")]
+    # the census run's kind lists are kept on the newest row only, so a row stays small
+    for r in out[:-1]:
+        (r.get("census") or {}).pop("run", None)
+    return out
+
+
+def dump(data):
+    rows = ",\n".join("    " + json.dumps(r, sort_keys=True) for r in data["rows"])
+    return ('{\n  "schema": 1,\n  "doc": "docs/hld/19-analytics.md: one row per commit, counts and kind names only",\n'
+            f'  "rows": [\n{rows}\n  ]\n}}\n')
+
+
+def put(data, new, replace):
+    """Adds a row keyed by commit. `replace` overwrites an existing row (a fresh measurement of
+    the same commit); otherwise an existing row keeps its measures and gains a missing date or PR."""
+    for i, r in enumerate(data["rows"]):
+        if r["commit"] == new["commit"]:
+            if replace:
+                new["date"] = new["date"] or r.get("date")
+                new["pr"] = new["pr"] or r.get("pr")
+                # a --no-run measurement keeps the census run of the same pinned counts
+                old, cur = r.get("census") or {}, new.get("census") or {}
+                same = all(old.get(k) == cur.get(k) for k in ("cards", "lowered", "compiled"))
+                if cur and "run" not in cur and "run" in old and same:
+                    cur["run"] = old["run"]
+                data["rows"][i] = new
+            else:
+                r["date"] = r.get("date") or new["date"]
+                r["pr"] = r.get("pr") or new["pr"]
+            break
+    else:
+        data["rows"].append(new)
+    data["rows"] = order(data["rows"])
+
+
+# ---------------------------------------------------------------- the page
+
+
+def num(v):
+    return "n/a" if v is None else f"{v:,}"
+
+
+def thin(labels, keep=8):
+    """Axis labels: every one when few, else about `keep` evenly spaced, always the last."""
+    if len(labels) <= keep:
+        return labels
+    step = -(-len(labels) // keep)
+    return [l if i % step == 0 or i == len(labels) - 1 else "" for i, l in enumerate(labels)]
+
+
+def picture(rows):
+    """The two trend charts over the history."""
+    led = [r for r in rows if r.get("ledger")]
+    cen = [r for r in rows if r.get("census")]
+    out = {}
+    out["ledger"] = charts.trend(
+        "CR ledger: rule ids that follow", "rule ids", thin([r["commit"][:7] for r in led]),
+        {"follows": [r["ledger"].get("follows") for r in led],
+         "partial": [r["ledger"].get("partial") for r in led]},
+        log=False, note="follows: a passing scenario cites the id and a mutant fails it") + "\n"
+    out["census"] = charts.trend(
+        "Card census: pool cards that lower and compile", "cards", thin([r["commit"][:7] for r in cen]),
+        {"lowered": [r["census"].get("lowered") for r in cen],
+         "compiled": [r["census"].get("compiled") for r in cen]},
+        log=False, note="Commander-legal pool of the pinned parser release") + "\n"
+    return out
+
+
+def fold(summary, head, rows):
+    body = [f"| {' | '.join(head)} |", "|" + "---|" * len(head)]
+    body += [f"| {' | '.join(str(c) for c in r)} |" for r in rows]
+    return ["<details>", f"<summary>{summary}: {len(rows)} rows</summary>", ""] + body + ["", "</details>", ""]
+
+
+def text(data):
+    rows = data["rows"]
+    now = rows[-1] if rows else None
+    first = rows[0] if rows else None
+    out = ["# Analytics: the build's measures over time", "",
+           "What gaussian measures on every merge to main, and how each measure moved. The target is",
+           "rule coverage: the [CR ledger](hld/16-scenarios.md) leads, and card counts measure reach. The",
+           "data is [`analytics.json`](hld/spec/analytics.json), one row per commit; the design is",
+           "[analytics](hld/19-analytics.md).", ""]
+    if not now:
+        return "\n".join(out + ["No rows yet: run `python3 -I tools/analytics/analytics.py snapshot`.", ""])
+    led, cen, bch, rev = now.get("ledger") or {}, now.get("census") or {}, now.get("bench") or {}, now.get("reviews") or {}
+    led0, cen0 = (first.get("ledger") or {}), (first.get("census") or {})
+    latest = rev.get("latest_main") or {}
+    stamp = f"`{now['commit'][:7]}`" + (f", {now['date'][:16].replace('T', ' ')}" if now.get("date") else "")
+    out += [f"Latest row: commit {stamp}; {len(rows)} row{'s' if len(rows) != 1 else ''} of history since "
+            f"`{first['commit'][:7]}`.", "",
+            "<!-- main-table -->",
+            "| Measure | Now | First row | Source |", "|---|---|---|---|",
+            f"| Rule ids that follow | {num(led.get('follows'))} of {num(led.get('ids'))} | {num(led0.get('follows'))} | `gx-ledger` |",
+            f"| Rule ids partial, not-impl | {num(led.get('partial'))}, {num(led.get('not-impl'))} | {num(led0.get('partial'))}, {num(led0.get('not-impl'))} | `gx-ledger` |",
+            f"| Rule ids n/a, deferred | {num(led.get('n/a'))}, {num(led.get('deferred'))} | {num(led0.get('n/a'))}, {num(led0.get('deferred'))} | `gx-ledger` |",
+            f"| Multiplayer ids still needing a four-seat pass | {num(led.get('four_seat_needed'))} | {num(led0.get('four_seat_needed'))} | `gx-ledger` |",
+            f"| Scenarios, mutants | {num(now.get('scenarios'))}, {num(now.get('mutants'))} | {num(first.get('scenarios'))}, {num(first.get('mutants'))} | `scenarios/`, mutation catalogue |",
+            f"| Pool cards that lower | {num(cen.get('lowered'))} of {num(cen.get('cards'))} | {num(cen0.get('lowered'))} | census pin |",
+            f"| Pool cards that compile | {num(cen.get('compiled'))} | {num(cen0.get('compiled'))} | census pin |",
+            f"| Instructions per decision, four seats | {num(round(bch['rows']['transition/4'])) if 'transition/4' in bch.get('rows', {}) else 'n/a'} | "
+            f"{num(round(first['bench']['rows']['transition/4'])) if (first.get('bench') or {}).get('rows', {}).get('transition/4') else 'n/a'} | bench baseline |",
+            f"| Review reports, blockers filed | {num(rev.get('reports'))}, {num((rev.get('findings') or {}).get('blocker'))} | "
+            f"{num((first.get('reviews') or {}).get('reports'))}, {num(((first.get('reviews') or {}).get('findings') or {}).get('blocker'))} | `docs/reports/` |",
+            ""]
+    out += ["## Rule ledger", "",
+            "A rule id follows only when a passing scenario cites it and a deliberately wrong engine fails",
+            "that scenario ([16](hld/16-scenarios.md)). The line is the history; the table splits today's",
+            "row by CR section.", "", "![CR ledger: rule ids that follow](img/analytics-ledger.svg)", ""]
+    if led.get("sections"):
+        out += ["| Section | " + " | ".join(STATUSES) + " |", "|---|" + "---:|" * len(STATUSES)]
+        for k in sorted(led["sections"]):
+            s = led["sections"][k]
+            out.append(f"| {k}xx {SECTIONS.get(k, '')} | " + " | ".join(num(s.get(st, 0)) for st in STATUSES) + " |")
+        out.append("")
+    out += ["## Card reach", "",
+            "How much of the pool the front end lowers and the compiler takes. A sole kind is the only gap",
+            "on its cards, so the count beside it is the cards that one engine gap unlocks.", "",
+            "![Card census: pool cards that lower and compile](img/analytics-census.svg)", ""]
+    if cen.get("top"):
+        out += fold("Top refusing kinds, cards each refuses", ["Kind", "Cards"],
+                    [[f"`{k}`", num(n)] for k, n in cen["top"]])
+    run = cen.get("run") or {}
+    if run.get("sole"):
+        out += fold("Cards one gap unlocks (sole refusing kind)", ["Kind", "Cards"],
+                    [[f"`{k}`", num(n)] for k, n in run["sole"]])
+    if run.get("compile"):
+        out += fold("Compile and engine refusals of lowered cards", ["Kind", "Cards"],
+                    [[f"`{k}`", num(n)] for k, n in run["compile"]])
+    if bch.get("rows"):
+        b0 = (first.get("bench") or {}).get("rows", {})
+        out += ["## Bench", "",
+                f"Instructions per unit from the committed baseline (commit `{bch.get('baseline', '')[:7]}`,"
+                f" {bch.get('backend')}); the [results](bench/results.md) page names each unit.", "",
+                "| Bench | Four seats | Eight seats | Four seats, first row |", "|---|---:|---:|---:|"]
+        for name in KEY_BENCHES:
+            r = bch["rows"]
+            fmt = lambda v: num(round(v)) if v is not None else "n/a"  # noqa: E731
+            out.append(f"| {name} | {fmt(r.get(name + '/4'))} | {fmt(r.get(name + '/8'))} | {fmt(b0.get(name + '/4'))} |")
+        out.append("")
+    if rev:
+        f = rev.get("findings") or {}
+        out += ["## Reviews", "",
+                "Findings filed in every [report](reports/README.md), by severity, and the latest review of main.", "",
+                "| Severity | " + " | ".join(SEVERITIES) + " |", "|---|" + "---:|" * len(SEVERITIES),
+                "| Findings filed | " + " | ".join(num(f.get(s, 0)) for s in SEVERITIES) + " |", ""]
+        if latest:
+            out += [f"Latest review of main: [{latest['report']}](reports/{latest['report']}.md), filed {latest['filed']}:"
+                    f" {latest['blocker']} blockers, {latest['fix-soon']} fix-soon.", ""]
+    dated = [r for r in rows if r.get("date") and r.get("pr")]
+    out += ["## Merges per day", ""]
+    if dated:
+        days = {}
+        for r in dated:
+            days[r["date"][:10]] = days.get(r["date"][:10], 0) + 1
+        out += ["| Day | Pull requests merged |", "|---|---:|"] + [f"| {d} | {n} |" for d, n in sorted(days.items())] + [""]
+    else:
+        out += ["No row carries a merge date and pull request yet; `backfill --git-log` adds them from main's", "merge commits.", ""]
+    out += ["## Keeping it current", "",
+            "```sh",
+            "python3 -I tools/analytics/analytics.py snapshot          # measure the tree, add its row, write this page",
+            "python3 -I tools/analytics/analytics.py backfill --git-log  # a row per merge on main, from git (read only)",
+            "python3 -I tools/analytics/analytics.py --check            # the gate: this page matches the data",
+            "```", ""]
+    return "\n".join(out)
+
+
+def outputs(data):
+    pics = picture(data["rows"])
+    return {PAGE: text(data), IMG["ledger"]: pics["ledger"], IMG["census"]: pics["census"]}
+
+
+def write_page(data):
+    for path, want in outputs(data).items():
+        with open(path, "w") as f:
+            f.write(want)
+
+
+def check():
+    data = load()
+    problems = []
+    seen = set()
+    for r in data.get("rows", []):
+        if not re.fullmatch(r"[0-9a-f]{7,40}", r.get("commit", "")):
+            problems.append(f"analytics: a row without a commit sha: {r.get('commit')!r}")
+        if r.get("commit") in seen:
+            problems.append(f"analytics: commit {r['commit']} has two rows")
+        seen.add(r.get("commit"))
+    if os.path.exists(DATA) and open(DATA).read() != dump(data):
+        problems.append("analytics: docs/hld/spec/analytics.json is not in the writer's form; run the tool")
+    for path, want in outputs(data).items():
+        if not os.path.exists(path) or open(path).read() != want:
+            problems.append(f"analytics: {os.path.relpath(path, ROOT)} is stale; run tools/analytics/analytics.py page")
+    for p in problems:
+        print(p)
+    return 1 if problems else 0
+
+
+# ---------------------------------------------------------------- verbs
+
+
+def cargo(*args, env=None):
+    p = subprocess.run(["cargo", *args], cwd=ROOT, capture_output=True, text=True,
+                       env={**os.environ, **(env or {})})
+    sys.stderr.write(p.stderr[-2000:] if p.returncode else "")
+    return p
+
+
+def finish(data):
+    with open(DATA, "w") as f:
+        f.write(dump(data))
+    write_page(data)
+    # the roadmap reads its ledger and census measures from the newest row
+    subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "site", "roadmap.py")], check=True)
+
+
+def snapshot(args):
+    opt = {"--commit": None, "--date": None, "--pr": None}
+    for k in opt:
+        if k in args:
+            opt[k] = args[args.index(k) + 1]
+    commit = opt["--commit"] or head_commit()
+    if not commit:
+        print("analytics: no commit: pass --commit")
+        return 2
+    extra = None
+    if "--no-run" not in args:
+        led = cargo("run", "-q", "-p", "gx-scenario", "--bin", "gx-ledger", "--", "--out", LEDGER_TSV)
+        print(led.stdout.strip())
+        cen = cargo("test", "-q", "-p", "gx-compile", "--test", "census", "--", "--nocapture")
+        extra = census_run(cen.stdout)
+    ledger = ledger_from_tsv(WorkTree().read(os.path.relpath(LEDGER_TSV, ROOT)))
+    data = load()
+    put(data, row(WorkTree(), commit, opt["--date"], int(opt["--pr"]) if opt["--pr"] else None,
+                  ledger, extra), replace=True)
+    finish(data)
+    print(f"analytics: {commit[:12]}: {len(data['rows'])} rows")
+    return 0
+
+
+def merges(rev):
+    """(sha, date, pr) for every merge on the first-parent line of `rev`, oldest first."""
+    p = subprocess.run(["git", "-C", ROOT, "log", "--first-parent", "--merges", "--reverse",
+                        "--format=%H %cI %s", rev], capture_output=True, text=True, check=True)
+    out = []
+    for line in p.stdout.splitlines():
+        sha, date, subject = line.split(" ", 2)
+        m = re.search(r"#(\d+)", subject)
+        out.append((sha, date, int(m.group(1)) if m else None))
+    return out
+
+
+def backfill(args, tree_of=GitTree, log=merges, write=None):
+    """Adds a row per commit; `tree_of`, `log` and `write` are seams for the tests."""
+    if args and args[0] == "--git-log":
+        commits = log(args[1] if len(args) > 1 else "main")
+    else:
+        commits = [(c, None, None) for c in args]
+    data = load()
+    for sha, date, pr in commits:
+        put(data, row(tree_of(sha), sha, date, pr), replace=False)
+    (write or finish)(data)
+    print(f"analytics: {len(commits)} commits read; {len(data['rows'])} rows")
+    return 0
+
+
+def support(args):
+    """carddb-shaped support shards (engine gaussian) under a gitignored directory."""
+    pos = [a for i, a in enumerate(args) if not a.startswith("--") and (i == 0 or args[i - 1] != "--measured")]
+    out = os.path.abspath(pos[0] if pos else os.path.join(ROOT, ".spike", "carddb"))
+    flat_dir = os.path.join(out, "flat")
+    p = cargo("test", "-q", "-p", "gx-compile", "--test", "support_rows", "--", "--nocapture",
+              env={"GX_SUPPORT_OUT": flat_dir})
+    flat = os.path.join(flat_dir, "support-gaussian.tsv")
+    if p.returncode or not os.path.exists(flat):
+        print(p.stdout.strip())
+        print("analytics: support rows not written (is the card release in .cards/?)")
+        return 1
+    commit = head_commit() or "-"
+    # carddb requires a date; this output is local and untracked, so today is the default
+    measured = args[args.index("--measured") + 1] if "--measured" in args else str(__import__("datetime").date.today())
+    cols = ["oracle_id", "engine", "status", "pin", "why", "measured", "writer"]
+    shards = {}
+    lines = open(flat).read().strip().split("\n")[1:]
+    for line in lines:
+        oid, engine, status, why = line.split("\t")
+        stem = oid[:2] if re.fullmatch(r"[0-9a-f]{2}", oid[:2]) else "other"
+        shards.setdefault(stem, []).append([oid, engine, status, commit, why or "-", measured, "gaussian"])
+    os.makedirs(os.path.join(out, "tree", "support"), exist_ok=True)
+    for stem, rs in shards.items():
+        rs.sort(key=lambda r: (r[0].encode(), r[1].encode()))
+        body = ["#carddb support v1", "\t".join(cols)] + ["\t".join(r) for r in rs]
+        with open(os.path.join(out, "tree", "support", stem + ".tsv"), "w") as f:
+            f.write("\n".join(body) + "\n")
+    with open(os.path.join(out, "support-put.tsv"), "w") as f:
+        f.write("\t".join(cols) + "\n" + "\n".join(
+            "\t".join(r) for stem in sorted(shards) for r in shards[stem]) + "\n")
+    print(f"analytics: {len(lines)} support rows in {len(shards)} shards under {out}")
+    return 0
+
+
+def main(argv):
+    if "--check" in argv:
+        return check()
+    verb, rest = (argv[0], argv[1:]) if argv else ("", [])
+    if verb == "snapshot":
+        return snapshot(rest)
+    if verb == "backfill":
+        return backfill(rest)
+    if verb == "page":
+        write_page(load())
+        return 0
+    if verb == "support":
+        return support(rest)
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

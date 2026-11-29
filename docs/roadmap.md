@@ -66,6 +66,9 @@ As of 2026-11-29 14:46 UTC.
 | Instructions per decision | [Benchmark results](bench/results.md), the four-seat transition |
 | Review findings | [Reports](reports/README.md) |
 
+The rule ids that follow and the cards that lower are read from the newest row of
+[analytics](analytics.md) (`docs/hld/spec/analytics.json`), never typed.
+
 ## Keeping it current
 
 The chart and the table are generated from [`roadmap.json`](roadmap.json) by
