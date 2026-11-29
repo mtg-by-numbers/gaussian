@@ -10,9 +10,9 @@ tag turn choose
 [setup]
 card p1 hand "Forest" as @a
 card p1 hand "Island" as @b
-card p1 hand "Plains" x7
-card p1 library "Forest" x2
-card p2 library "Forest" x2
+card p1 hand "Plains" x 7
+card p1 library "Forest" x 2
+card p2 library "Forest" x 2
 turn p1 end
 priority p1
 

@@ -8,6 +8,7 @@
 //! carries its 1-based line number. Parsing is tooling: it allocates freely and
 //! never runs on an armed thread.
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 /// A parse or check problem at a line of a scenario file (line 0: the whole file).
@@ -53,7 +54,7 @@ pub enum Zone {
 }
 
 impl Zone {
-    fn parse(s: &str) -> Option<Zone> {
+    pub fn parse(s: &str) -> Option<Zone> {
         Some(match s {
             "library" => Zone::Library,
             "hand" => Zone::Hand,
@@ -170,6 +171,8 @@ pub enum Setup {
     },
     /// `priority SEAT`.
     Priority(Seat),
+    /// A `tape` result in `[setup]`: queued before the engine's setup runs.
+    Tape(TapeEntry),
 }
 
 /// A flag on a `card` statement.
@@ -344,7 +347,9 @@ fn tokens(line: u32, text: &str) -> Result<Vec<Tok>, Problem> {
         } else {
             let mut s = String::new();
             while let Some(&ch) = it.peek() {
-                if ch == ' ' || ch == '\t' || ch == '"' {
+                // A word ends at a blank, a string, a comment or a control
+                // character (16 "Grammar": `#` comments outside strings).
+                if ch == ' ' || ch == '\t' || ch == '"' || ch == '#' || ch.is_control() {
                     break;
                 }
                 s.push(ch);
@@ -498,6 +503,7 @@ pub fn parse(text: &str) -> Result<Scenario, Problem> {
     let mut steps = Vec::new();
     let mut section = Section::Header;
     let mut seen_setup = false;
+    let mut once: BTreeSet<String> = BTreeSet::new();
 
     for (i, raw) in text.split('\n').enumerate() {
         let line = u32::try_from(i + 1).unwrap_or(u32::MAX);
@@ -515,6 +521,10 @@ pub fn parse(text: &str) -> Result<Scenario, Problem> {
                     Section::Setup
                 }
                 "[setup]" => return err(line, "[setup] comes once, right after the header"),
+                // 16 "Grammar": `file := header "[setup]" setup* body*`.
+                "[actions]" | "[expect]" if !seen_setup => {
+                    return err(line, format!("{w} before [setup]"));
+                }
                 "[actions]" => Section::Actions,
                 "[expect]" => Section::Expect,
                 _ => return err(line, format!("unknown section {w}")),
@@ -529,6 +539,9 @@ pub fn parse(text: &str) -> Result<Scenario, Problem> {
         match section {
             Section::Header => {
                 let kw = c.word("a header keyword")?;
+                if name.is_none() && kw != "scenario" {
+                    return err(line, "the scenario line comes first");
+                }
                 match kw {
                     "scenario" => {
                         if name.is_some() {
@@ -589,6 +602,7 @@ pub fn parse(text: &str) -> Result<Scenario, Problem> {
                             }
                         });
                     }
+                    "seats" if seats.is_some() => return err(line, "a second seats line"),
                     "seats" => {
                         let n = c.uint("a seat count")?;
                         if !(2..=8).contains(&n) {
@@ -596,12 +610,16 @@ pub fn parse(text: &str) -> Result<Scenario, Problem> {
                         }
                         seats = Some(n as u8);
                     }
+                    "format" if format.is_some() => return err(line, "a second format line"),
                     "format" => {
                         let f = c.word("a format")?;
                         if !is_name_word(f) {
                             return err(line, format!("format {f:?}: a-z, 0-9 and -"));
                         }
                         format = Some(f.to_string());
+                    }
+                    "start" | "budget" if !once.insert(kw.to_string()) => {
+                        return err(line, format!("a second {kw} line"));
                     }
                     "start" => {
                         start = match c.word("play or game")? {
@@ -617,6 +635,9 @@ pub fn parse(text: &str) -> Result<Scenario, Problem> {
                         }
                     }
                     "tag" => {
+                        if c.done() {
+                            return err(line, "tag needs at least one name");
+                        }
                         while !c.done() {
                             let t = c.word("a tag")?;
                             if !is_name_word(t) {
@@ -630,15 +651,12 @@ pub fn parse(text: &str) -> Result<Scenario, Problem> {
                 c.end()?;
             }
             Section::Setup => {
-                let kw = c.peek_word();
-                let item = if kw == Some("tape") {
+                // A setup tape result stays in `setup`: the runner queues it
+                // before the engine's setup, which may read it (a start game's
+                // shuffles and seating, 16 "Grammar").
+                let item = if c.peek_word() == Some("tape") {
                     c.i += 1;
-                    steps.push(Lined {
-                        line,
-                        item: Step::Tape(tape(&mut c)?),
-                    });
-                    c.end()?;
-                    continue;
+                    Setup::Tape(tape(&mut c)?)
                 } else {
                     setup_stmt(&mut c)?
                 };
@@ -705,17 +723,14 @@ fn setup_stmt(c: &mut Cur<'_>) -> Result<Setup, Problem> {
             let mut flags = Vec::new();
             while let Some(w) = c.peek_word() {
                 c.i += 1;
-                if let Some(n) = w.strip_prefix('x') {
-                    copies = n.parse().map_err(|_| Problem {
-                        line,
-                        msg: format!("copies {w:?}: x then a number"),
-                    })?;
-                    if copies == 0 {
-                        return err(line, "copies x0");
-                    }
-                    continue;
-                }
                 match w {
+                    // 16 "Grammar": `["x" N]`, two tokens.
+                    "x" => {
+                        copies = c.uint("a number of copies after x")?;
+                        if copies == 0 {
+                            return err(line, "copies x 0");
+                        }
+                    }
                     "as" => handle = Some(c.handle()?),
                     "tapped" => flags.push(Flag::Tapped),
                     "face-down" => flags.push(Flag::FaceDown),
@@ -919,19 +934,16 @@ fn action(c: &mut Cur<'_>) -> Result<Action, Problem> {
     Ok(Action { seat, verb, args })
 }
 
-/// An op name from gx-prog's op set: UPPER_SNAKE.
+/// An op name of gx-prog's op set (16: `op NAME`, NAME from `gx-prog::op`).
 pub fn is_op_name(w: &str) -> bool {
-    !w.is_empty()
-        && w.as_bytes()[0].is_ascii_uppercase()
-        && w.bytes()
-            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+    gx_prog::op::Opcode::from_name(w).is_some()
 }
 
-/// An event kind name from 03's catalogue: UpperCamel.
+/// An event kind name of 03's catalogue (`ZoneMove`, `LoseLife`).
 pub fn is_event_name(w: &str) -> bool {
-    !w.is_empty()
-        && w.as_bytes()[0].is_ascii_uppercase()
-        && w.bytes().all(|b| b.is_ascii_alphanumeric())
+    (0..128u8)
+        .filter_map(gx_state::event::EventKind::from_u8)
+        .any(|k| k.name() == w)
 }
 
 fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {

@@ -1,7 +1,7 @@
 # A permanent that goes to the graveyard is a new object there: a reference
 # taken on the battlefield no longer resolves, but the card is found.
 scenario moved-object-is-new
-cites 400.7
+cites 400.7 400.3
 source cr-rule 400.7
 seats 2
 format duel
@@ -9,8 +9,9 @@ tag zone identity
 
 [setup]
 card p1 battlefield "Grizzly Bears" as @bear
-card p1 library "Forest" x5
-card p2 library "Forest" x5
+card p2 battlefield "Elk" as @elk tapped counter p1p1 1 controller p1
+card p1 library "Forest" x 5
+card p2 library "Forest" x 5
 turn p1 main1
 priority p1
 
@@ -20,6 +21,27 @@ p1 op MOVE @bear graveyard
 [expect]
 stale @bear
 zone @bear graveyard
-count p1 battlefield 0
+count p1 battlefield 1
 count p1 graveyard 1
 events ZoneMove 1
+
+# A tapped, damaged, countered permanent p2 owns and p1 controls: the move
+# makes a new object in its owner's graveyard (CR 400.3), the old one is gone.
+[actions]
+p1 op DEAL_DAMAGE @bear @elk 1
+
+[expect]
+damage @elk 1
+tapped @elk
+counter @elk p1p1 1
+
+[actions]
+p1 op MOVE @elk graveyard
+
+[expect]
+stale @elk
+zone @elk graveyard
+count p2 graveyard 1
+count p1 graveyard 1
+count p1 battlefield 0
+events ZoneMove 2

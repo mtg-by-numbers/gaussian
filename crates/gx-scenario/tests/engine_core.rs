@@ -1,0 +1,309 @@
+//! `CoreEngine`, the scenario engine over gaussian's store and `exec`: each
+//! test runs a small scenario and checks the outcome, and where the outcome
+//! alone cannot tell, the store through `CoreEngine::inspect`
+//! (docs/hld/16-scenarios.md, "gaussian implements `Engine`"; REVIEW-219
+//! F6, F7, F14 to F17, F20; AUDIT-w3 W3-15). The engine arms the checking
+//! allocator around every `emit` and `exec` and refuses an action that
+//! allocates, so a `Pass` here also proves zero allocations in core code.
+
+gx_alloc::install!();
+
+use gx_scenario::dsl;
+use gx_scenario::ledger::Pin;
+use gx_scenario::run::{self, CoreEngine, Outcome};
+use gx_state::event::facet::{self, FacetSet};
+
+fn pin() -> Pin {
+    Pin::parse("119.5\n")
+}
+
+/// A scenario citing 119.5 with `seats`, a `[setup]` block and a body.
+fn scn(seats: u8, setup: &str, body: &str) -> dsl::Scenario {
+    let text = format!(
+        "scenario t\ncites 119.5\nsource cr-rule 119.5\nseats {seats}\n[setup]\n{setup}\n{body}"
+    );
+    dsl::parse(&text).unwrap_or_else(|p| panic!("parse: {p:?}"))
+}
+
+/// Runs a two-seat scenario on a fresh engine; the engine is kept for `inspect`.
+fn go(setup: &str, body: &str) -> (Outcome, CoreEngine) {
+    let mut e = CoreEngine::new();
+    let o = run::run(&scn(2, setup, body), &pin(), &mut e);
+    (o, e)
+}
+
+fn is_fail(o: &Outcome) -> bool {
+    matches!(o, Outcome::Fail(_))
+}
+
+const TURN: &str = "turn p1 main1";
+
+fn bit(f: FacetSet) -> usize {
+    f.trailing_zeros() as usize
+}
+
+/// F6: seat counter names map to gx-state's fixed ids (CR 122.1f, 122.1g),
+/// whatever object counter kinds were named first.
+#[test]
+fn seat_counter_names_map_to_the_fixed_ids() {
+    let (o, mut e) = go(
+        &format!("card p1 battlefield \"Bear\" as @b counter p1p1 1\n{TURN}"),
+        "[actions]\np1 op ADD_COUNTERS p2 energy 3\np1 op ADD_COUNTERS p2 poison 2\n\
+         [expect]\ncounter @b p1p1 1\n",
+    );
+    assert_eq!(o, Outcome::Pass);
+    let got = e.inspect(|r, _| {
+        let s = r.seats[1];
+        (s.poison, s.rad, s.energy)
+    });
+    assert_eq!(got, Some((2, 0, 3)), "poison, rad, energy of p2");
+}
+
+/// F7: a tape result of another purpose is a divergence (03 "Tape runs out",
+/// 16 "Failure modes", CR 705.1).
+#[test]
+fn a_pick_on_the_tape_does_not_answer_a_coin_flip() {
+    let lib = format!("card p1 library \"Forest\" x 2\n{TURN}");
+    let (o, _) = go(
+        &lib,
+        "[actions]\ntape pick 2 0\np1 op FLIP p1\n[expect]\ntape-empty\n",
+    );
+    assert!(is_fail(&o), "{o:?}");
+    let (o, _) = go(
+        &lib,
+        "[actions]\ntape coin tails\np1 op FLIP p1\n[expect]\ntape-empty\nevents Chance 1\n",
+    );
+    assert_eq!(o, Outcome::Pass);
+}
+
+/// F7: a shuffle result names its seat; another seat's shuffle does not read it (CR 701.24a).
+#[test]
+fn a_shuffle_result_is_for_its_own_seat() {
+    let libs = format!("card p1 library \"Forest\" x 2\ncard p2 library \"Island\" x 2\n{TURN}");
+    let (o, _) = go(
+        &libs,
+        "[actions]\ntape shuffle p2 2 1\np1 op SHUFFLE p1\n[expect]\ntape-empty\n",
+    );
+    assert!(is_fail(&o), "{o:?}");
+    let (o, _) = go(
+        &libs,
+        "[actions]\ntape shuffle p1 2 1\np1 op SHUFFLE p1\n[expect]\ntape-empty\n",
+    );
+    assert_eq!(o, Outcome::Pass);
+}
+
+/// F14: a cause word fills the op's cause slot (CR 701.8: a destroy is its own cause).
+#[test]
+fn an_op_takes_its_cause_word() {
+    let (o, _) = go(
+        &format!("card p1 battlefield \"Bear\" as @b\n{TURN}"),
+        "[actions]\np1 op MOVE @b graveyard destroy\n[expect]\nzone @b graveyard\nevents ZoneMove 1\n",
+    );
+    assert_eq!(o, Outcome::Pass);
+}
+
+/// F14: a typo after the operands fails the scenario; only `may` is not-impl.
+#[test]
+fn an_extra_op_argument_fails_and_may_is_not_impl() {
+    let bear = format!("card p1 battlefield \"Bear\" as @b\ncard p1 library \"Forest\"\n{TURN}");
+    let (o, _) = go(
+        &bear,
+        "[actions]\np1 op TAP @b sideways\n[expect]\ntapped @b\n",
+    );
+    assert!(is_fail(&o), "{o:?}");
+    let (o, _) = go(
+        &bear,
+        "[actions]\np1 op DRAW p1 1 may\n[expect]\ncount p1 hand 1\n",
+    );
+    assert!(matches!(o, Outcome::NotImpl(_)), "{o:?}");
+}
+
+/// F14: an object operand is a handle or a seat, never a raw number.
+#[test]
+fn an_int_is_refused_for_an_object_operand() {
+    let (o, _) = go(
+        &format!("card p1 battlefield \"Bear\" as @b\n{TURN}"),
+        "[actions]\np1 op TAP 0\n[expect]\nuntapped @b\n",
+    );
+    assert!(is_fail(&o), "{o:?}");
+}
+
+/// F14: numbers past i32 are refused, never truncated (CR 107.1, 119.5).
+#[test]
+fn a_life_past_i32_is_refused_not_truncated() {
+    let (o, _) = go(
+        TURN,
+        "[actions]\np1 op SET_LIFE p1 4294967306\n[expect]\nlife p1 10\n",
+    );
+    assert!(is_fail(&o), "{o:?}");
+    let (o, _) = go(
+        &format!("life p1 4294967306\n{TURN}"),
+        "[expect]\nlife p1 10\n",
+    );
+    assert!(is_fail(&o), "{o:?}");
+}
+
+/// F15: a counter on a stale handle is no live object, not zero (CR 400.7).
+#[test]
+fn a_counter_on_a_stale_handle_differs() {
+    let (o, _) = go(
+        &format!("card p1 battlefield \"Bear\" as @b counter p1p1 1\n{TURN}"),
+        "[actions]\np1 op MOVE @b graveyard\n[expect]\ncounter @b p1p1 0\n",
+    );
+    assert!(is_fail(&o), "{o:?}");
+}
+
+/// F15: reading counters writes nothing to the run's event log.
+#[test]
+fn observing_counters_adds_no_events() {
+    let (o, _) = go(
+        &format!("card p1 battlefield \"Bear\" as @b counter p1p1 2\n{TURN}"),
+        "[actions]\np1 op TAP @b\n[expect]\ncounter @b p1p1 2\ncounter @b p1p1 2\nevents Tap 1\n",
+    );
+    assert_eq!(o, Outcome::Pass);
+}
+
+/// F16: `priority` before `turn` still holds (16's setup order is free).
+#[test]
+fn priority_and_turn_compose_in_any_order() {
+    let (o, mut e) = go("priority p2\nturn p1 main1", "[expect]\nlife p1 20\n");
+    assert_eq!(o, Outcome::Pass);
+    assert_eq!(
+        e.inspect(|r, _| (r.seat_fields[1], r.seat_fields[3])),
+        Some((0, 1))
+    );
+}
+
+/// F16: a seat's second commander is commander 1; a third is refused (CR 903.3,
+/// 702.124 partner; glossary `cmdr`).
+#[test]
+fn two_commanders_get_their_own_markers() {
+    let two = format!("commander p1 \"A\" as @a\ncommander p1 \"B\" as @b\n{TURN}");
+    let (o, mut e) = go(&two, "[expect]\nzone @a command\nzone @b command\n");
+    assert_eq!(o, Outcome::Pass);
+    let marks = e.inspect(|r, _| {
+        let mut m: Vec<u8> = r
+            .slots
+            .iter()
+            .map(|s| s.cmdr & 3)
+            .filter(|&c| c != 0)
+            .collect();
+        m.sort_unstable();
+        m
+    });
+    assert_eq!(marks, Some(vec![1, 2]));
+    let (o, _) = go(
+        &format!("commander p1 \"C\"\n{two}"),
+        "[expect]\nzone @a command\n",
+    );
+    assert!(is_fail(&o), "{o:?}");
+}
+
+/// F16, W3-15: setup's direct writes dirty and bump their facets, so `derived` sees them (D11).
+#[test]
+fn setup_writes_are_seen_by_derived() {
+    let (o, mut e) = go(
+        &format!(
+            "life p1 7\ncard p1 battlefield \"Bear\" as @b sick controller p2 face-down\n{TURN}"
+        ),
+        "[expect]\nlife p1 7\n",
+    );
+    assert_eq!(o, Outcome::Pass);
+    let seen = e.inspect(|r, d| {
+        let slot = r
+            .slots
+            .iter()
+            .position(|s| s.card != 0)
+            .unwrap_or(usize::MAX);
+        let gens = [
+            facet::LIFE,
+            facet::TURN,
+            facet::TURN_PLAN,
+            facet::CONTROLLER,
+            facet::CONTROL_SINCE,
+            facet::FACE_DOWN,
+        ]
+        .map(|f| d.generation(bit(f)) > 0);
+        let dirty = (
+            d.dirty_seat(0) & facet::LIFE != 0,
+            d.dirty_slot(slot) & (facet::CONTROLLER | facet::CONTROL_SINCE | facet::FACE_DOWN),
+        );
+        (gens, dirty)
+    });
+    let all = facet::CONTROLLER | facet::CONTROL_SINCE | facet::FACE_DOWN;
+    assert_eq!(seen, Some(([true; 6], (true, all))));
+}
+
+/// F17: a zone expectation follows the card through a shuffle and a draw
+/// (D20: a shuffle permutes cards across library slots; CR 121.1).
+#[test]
+fn a_zone_follows_its_card_through_a_shuffle() {
+    let libs = format!(
+        "card p1 library \"Forest\" as @top\ncard p1 library \"Island\" as @bottom\n{TURN}"
+    );
+    let (o, _) = go(
+        &libs,
+        "[actions]\ntape shuffle p1 2 1\np1 op SHUFFLE p1\np1 op DRAW p1 1\n\
+         [expect]\nzone @bottom hand\nzone @top library\ncount p1 hand 1\ntape-empty\n",
+    );
+    assert_eq!(o, Outcome::Pass);
+    let (o, _) = go(
+        &libs,
+        "[actions]\np1 op DRAW p1 1\n[expect]\nzone @top hand\nzone @bottom library\nlive @bottom\nstale @top\n",
+    );
+    assert_eq!(o, Outcome::Pass);
+}
+
+/// Flags and status expectations: tapped, untapped, damage (CR 120.3), lost and alive.
+#[test]
+fn setup_flags_and_status_expectations() {
+    let (o, _) = go(
+        &format!(
+            "card p1 battlefield \"Bear\" as @b tapped\ncard p2 battlefield \"Elk\" as @e\n{TURN}"
+        ),
+        "[actions]\np1 op DEAL_DAMAGE @b @e 2\np1 op UNTAP @b\n\
+         [expect]\nuntapped @b\nuntapped @e\ndamage @e 2\ndamage @b 0\nalive p1\nalive p2\n",
+    );
+    assert_eq!(o, Outcome::Pass);
+    let (o, _) = go(
+        &format!("card p1 battlefield \"Bear\" as @b\n{TURN}"),
+        "[expect]\ntapped @b\nlost p1\n",
+    );
+    let Outcome::Fail(ps) = o else {
+        panic!("{o:?}")
+    };
+    assert_eq!(ps.len(), 2, "{ps:?}");
+}
+
+/// The eight-seat layout runs a scenario past four seats (D-row: n8 store).
+#[test]
+fn six_seats_run_on_the_eight_seat_layout() {
+    let mut e = CoreEngine::new();
+    let sc = scn(
+        6,
+        &format!("card p6 battlefield \"Bear\" as @b\n{TURN}"),
+        "[actions]\np1 op LOSE_LIFE p6 3\np1 op MOVE @b exile\n[expect]\nlife p6 17\nzone @b exile\ncount p6 battlefield 0\n",
+    );
+    assert_eq!(run::run(&sc, &pin(), &mut e), Outcome::Pass);
+    assert_eq!(e.seats(), 6);
+}
+
+/// What `CoreEngine` cannot run yet stops the run as not-impl, never pass.
+#[test]
+fn unbuilt_paths_are_not_impl_or_unknown() {
+    let (o, _) = go(TURN, "[actions]\np1 pass\n[expect]\nlife p1 20\n");
+    assert!(matches!(o, Outcome::NotImpl(_)), "{o:?}");
+    let (o, _) = go(TURN, "[actions]\ntape seating p1\n[expect]\nlife p1 20\n");
+    assert!(matches!(o, Outcome::NotImpl(_)), "{o:?}");
+    let (o, _) = go(
+        &format!("card p1 battlefield \"Bear\" as @b\n{TURN}"),
+        "[expect]\npower @b 2\nlife p1 20\n",
+    );
+    assert_eq!(o, Outcome::Dry);
+    let text = "scenario t\ncites 119.5\nsource cr-rule 119.5\nseats 2\nstart game\n[setup]\n[expect]\nlife p1 20\n";
+    let sc = dsl::parse(text).expect("parses");
+    assert!(matches!(
+        run::run(&sc, &pin(), &mut CoreEngine::new()),
+        Outcome::NotImpl(_)
+    ));
+}

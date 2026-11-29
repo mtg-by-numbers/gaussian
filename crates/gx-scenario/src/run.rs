@@ -48,7 +48,9 @@ impl std::fmt::Display for Refusal {
 
 /// The seam the rules engine implements: set up, apply an action, observe.
 pub trait Engine {
-    /// Builds the starting state from the header and setup statements.
+    /// Builds the starting state from the header and setup statements. It
+    /// queues every `Setup::Tape` result first, in file order, so the setup
+    /// itself can read them.
     fn setup(&mut self, sc: &Scenario) -> Result<(), Refusal>;
     /// Queues one random result on the `Tape`.
     fn tape(&mut self, entry: &dsl::TapeEntry) -> Result<(), Refusal>;
@@ -94,12 +96,22 @@ pub enum Outcome {
 }
 
 impl Outcome {
+    /// The ledger column the outcome counts in: `not-impl` counts as `dry`
+    /// (16 "The run loop": like `dry` it proves nothing).
     pub fn word(&self) -> &'static str {
         match self {
             Outcome::Pass => "pass",
             Outcome::Fail(_) => "fail",
             Outcome::Dry | Outcome::NotImpl(_) => "dry",
             Outcome::Invalid(_) => "invalid",
+        }
+    }
+    /// The outcome's own name, one of 16's five: `pass`, `fail`, `dry`,
+    /// `not-impl` and `invalid` (glossary additions, "outcome").
+    pub fn name(&self) -> &'static str {
+        match self {
+            Outcome::NotImpl(_) => "not-impl",
+            other => other.word(),
         }
     }
 }
@@ -148,7 +160,10 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
     for Lined { line, item } in &sc.setup {
         let line = *line;
         match item {
-            Setup::Life(s, _) | Setup::Priority(s) => {
+            Setup::Tape(dsl::TapeEntry::Shuffle { seat: s, .. })
+            | Setup::Tape(dsl::TapeEntry::Seating(s))
+            | Setup::Life(s, _)
+            | Setup::Priority(s) => {
                 if !seat_ok(*s) {
                     out.push(Problem {
                         line,
@@ -156,6 +171,7 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
                     });
                 }
             }
+            Setup::Tape(_) => {}
             Setup::Turn { seat, .. } => {
                 if turn_seen {
                     out.push(Problem {
@@ -308,15 +324,11 @@ pub fn run<E: Engine>(sc: &Scenario, pin: &Pin, engine: &mut E) -> Outcome {
     if !problems.is_empty() {
         return Outcome::Invalid(problems);
     }
-    let stop = |line: u32, what: &str, e: Refusal| match e {
-        Refusal::NotImpl(m) => Outcome::NotImpl(vec![Problem { line, msg: m }]),
-        Refusal::Refused(m) => Outcome::Fail(vec![Problem {
-            line,
-            msg: format!("{what} refused: {m}"),
-        }]),
-    };
+    // `[setup]` tape results are `Setup::Tape` items: the engine's setup
+    // queues them before it builds the state, so a start game's shuffles and
+    // seating read them (16 "Grammar"; REVIEW-neon F4).
     if let Err(e) = engine.setup(sc) {
-        return stop(0, "setup", e);
+        return stopped(Vec::new(), 0, "setup", e);
     }
     let mut spent: u32 = 0;
     let mut fails = Vec::new();
@@ -325,7 +337,7 @@ pub fn run<E: Engine>(sc: &Scenario, pin: &Pin, engine: &mut E) -> Outcome {
         match item {
             Step::Tape(t) => {
                 if let Err(e) = engine.tape(t) {
-                    return stop(*line, "tape", e);
+                    return stopped(fails, *line, "tape", e);
                 }
             }
             Step::Act(a) => match engine.apply(a) {
@@ -339,17 +351,7 @@ pub fn run<E: Engine>(sc: &Scenario, pin: &Pin, engine: &mut E) -> Outcome {
                         return Outcome::Fail(fails);
                     }
                 }
-                Err(e) => {
-                    return match stop(*line, "action", e) {
-                        Outcome::Fail(mut f) => {
-                            fails.append(&mut f);
-                            Outcome::Fail(fails)
-                        }
-                        // Facts already differing still fail the scenario.
-                        other if fails.is_empty() => other,
-                        _ => Outcome::Fail(fails),
-                    };
-                }
+                Err(e) => return stopped(fails, *line, "action", e),
             },
             Step::Expect(e) => match engine.observe(e) {
                 Observed::Holds => {}
@@ -367,6 +369,22 @@ pub fn run<E: Engine>(sc: &Scenario, pin: &Pin, engine: &mut E) -> Outcome {
         Outcome::Dry
     } else {
         Outcome::Pass
+    }
+}
+
+/// The outcome of a run the engine stopped at `line`. Facts that already
+/// differed still fail the scenario: a later not-impl never hides them.
+fn stopped(mut fails: Vec<Problem>, line: u32, what: &str, e: Refusal) -> Outcome {
+    match e {
+        Refusal::Refused(m) => {
+            fails.push(Problem {
+                line,
+                msg: format!("{what} refused: {m}"),
+            });
+            Outcome::Fail(fails)
+        }
+        Refusal::NotImpl(_) if !fails.is_empty() => Outcome::Fail(fails),
+        Refusal::NotImpl(msg) => Outcome::NotImpl(vec![Problem { line, msg }]),
     }
 }
 

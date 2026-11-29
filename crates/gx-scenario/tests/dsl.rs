@@ -41,7 +41,7 @@ tag a b-c
 life p4 40
 commander p1 "Name, With \"Quotes\"" as @cmd
 card p1 battlefield "Bear" as @b tapped sick counter p1p1 2 controller p2
-card p2 library "Forest" x7
+card p2 library "Forest" x 7
 turn p3 upkeep number 4
 priority p3
 tape shuffle p2 3 1 2 4 5 6 7
@@ -93,7 +93,7 @@ tape-empty
     );
     assert!(matches!(&sc.setup[3].item, Setup::Card { copies: 7, .. }));
     assert!(
-        matches!(&sc.steps[0].item, Step::Tape(TapeEntry::Shuffle { order, .. }) if order.len() == 7)
+        matches!(&sc.setup[6].item, Setup::Tape(TapeEntry::Shuffle { order, .. }) if order.len() == 7)
     );
     let cast = sc
         .steps
@@ -143,7 +143,8 @@ fn errors_carry_line_numbers() {
 
 #[test]
 fn missing_header_lines_are_file_errors() {
-    assert_eq!(line_of("cites 119.5\nsource cr-rule 119.5\nseats 2\n"), 0);
+    // 16 "Grammar": `"scenario" NAME`, required, first statement.
+    assert_eq!(line_of("cites 119.5\nsource cr-rule 119.5\nseats 2\n"), 1);
     assert_eq!(line_of("scenario x\nsource cr-rule 119.5\nseats 2\n"), 0);
     assert_eq!(line_of("scenario x\ncites 119.5\nseats 2\n"), 0);
     assert_eq!(
@@ -167,4 +168,60 @@ fn parse_is_deterministic_and_crlf_blind() {
     let a = dsl::parse(MIN).expect("parses");
     let b = dsl::parse(&MIN.replace('\n', "\r\n")).expect("parses");
     assert_eq!(a, b);
+}
+
+/// REVIEW-neon F12: the parser agrees with 16's grammar case by case.
+#[test]
+fn the_parser_follows_16s_grammar() {
+    let head = "scenario x\ncites 119.5\nsource cr-rule 119.5\nseats 2\n";
+    let base = format!("{head}[setup]\nturn p1 main1\n");
+    // A comment may touch a word; a control character inside a word is an error.
+    let sc = dsl::parse(&format!("{base}life p1 3#three\n[expect]\nlife p1 3\n")).expect("parses");
+    assert!(matches!(sc.setup[1].item, Setup::Life(Seat(0), 3)));
+    assert_eq!(line_of(&format!("{base}life p1 3\u{7}\n")), 7);
+    // `[actions]` and `[expect]` come after `[setup]`.
+    assert_eq!(line_of(&format!("{head}[actions]\np1 pass\n")), 5);
+    assert_eq!(line_of(&format!("{head}[expect]\nlife p1 20\n")), 5);
+    // Header lines: scenario first, the single-valued ones once, tag with a name.
+    assert_eq!(line_of("seats 2\nscenario x\n"), 1);
+    assert_eq!(line_of(&format!("{head}seats 3\n")), 5);
+    for twice in ["format duel", "start play", "budget 5"] {
+        assert_eq!(line_of(&format!("{head}{twice}\n{twice}\n")), 6, "{twice}");
+    }
+    assert_eq!(line_of(&format!("{head}tag\n")), 5);
+    // `["x" N]`: two tokens.
+    let sc = dsl::parse(&format!(
+        "{base}card p1 library \"Forest\" x 5\n[expect]\nlife p1 20\n"
+    ))
+    .expect("parses");
+    assert!(matches!(sc.setup[1].item, Setup::Card { copies: 5, .. }));
+    assert_eq!(
+        line_of(&format!("{base}card p1 library \"Forest\" x5\n")),
+        7
+    );
+    assert_eq!(
+        line_of(&format!("{base}card p1 library \"Forest\" x 0\n")),
+        7
+    );
+}
+
+/// REVIEW-neon F4: a `[setup]` tape result is setup, so the engine's setup can
+/// read it; `op NAME` and `events KIND` name real ops and event kinds.
+#[test]
+fn setup_tapes_stay_in_setup_and_names_are_checked() {
+    let base = "scenario x\ncites 119.5\nsource cr-rule 119.5\nseats 2\n[setup]\nturn p1 main1\n";
+    let sc = dsl::parse(&format!("{base}tape coin heads\n[expect]\ntape-empty\n")).expect("parses");
+    assert!(matches!(
+        sc.setup[1].item,
+        Setup::Tape(TapeEntry::Coin(true))
+    ));
+    assert!(!sc.steps.iter().any(|s| matches!(s.item, Step::Tape(_))));
+    assert_eq!(
+        line_of(&format!(
+            "{base}[actions]\np1 op SACRIFICE_EACH creature 1\n"
+        )),
+        8
+    );
+    assert_eq!(line_of(&format!("{base}[expect]\nevents LifeLost 1\n")), 8);
+    assert!(dsl::parse(&format!("{base}[expect]\nevents LoseLife 1\n")).is_ok());
 }

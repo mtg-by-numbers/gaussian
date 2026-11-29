@@ -1,0 +1,36 @@
+# To draw is to put the top card of the library into the hand: the second
+# card stays, now on top, and a later draw takes it.
+scenario draw-takes-the-top-card
+cites 121.1
+source cr-rule 121.1
+seats 2
+format duel
+
+[setup]
+card p1 library "Forest" as @first
+card p1 library "Island" as @second
+card p1 library "Swamp" as @third
+card p2 library "Forest" x 3
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p1 1
+
+[expect]
+zone @first hand
+zone @second library
+zone @third library
+count p1 hand 1
+count p1 library 2
+count p2 library 3
+events Draw 1
+
+[actions]
+p2 op DRAW p1 1
+
+[expect]
+zone @second hand
+zone @third library
+count p1 hand 2
+count p2 hand 0

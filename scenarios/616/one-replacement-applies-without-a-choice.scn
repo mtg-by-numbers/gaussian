@@ -9,8 +9,8 @@ tag replace draw
 
 [setup]
 card p1 battlefield "Stub Draw Two"
-card p1 library "Forest" x5
-card p2 library "Forest" x5
+card p1 library "Forest" x 5
+card p2 library "Forest" x 5
 turn p1 main1
 priority p1
 

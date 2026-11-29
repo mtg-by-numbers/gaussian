@@ -10,8 +10,8 @@ tag turn
 [setup]
 card p1 battlefield "Forest" as @mine tapped
 card p2 battlefield "Forest" as @theirs tapped
-card p1 library "Forest" x2
-card p2 library "Forest" x2
+card p1 library "Forest" x 2
+card p2 library "Forest" x 2
 turn p2 end
 priority p2
 

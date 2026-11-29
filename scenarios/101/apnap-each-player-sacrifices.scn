@@ -1,5 +1,10 @@
 # Four-seat Commander: when each player must sacrifice a creature, the active
 # seat chooses first, then the others in turn order; all go at once.
+#
+# not-impl: no single op makes each player sacrifice. The effect is a routine
+# (FOR_EACH_SEAT, CHOOSE_OBJ in APNAP order, SACRIFICE in one batch), so the
+# scenario casts a card with that text; it runs once casting, priority and the
+# Choose frame are wired into CoreEngine (gx-core::control).
 scenario apnap-each-player-sacrifices
 cites 101.4
 source cr-example 101.4
@@ -24,15 +29,22 @@ card p3 battlefield "Grizzly Bears" as @d1
 card p3 battlefield "Runeclaw Bear" as @d2
 card p4 battlefield "Grizzly Bears" as @e1
 card p4 battlefield "Runeclaw Bear" as @e2
-card p1 library "Plains" x10
-card p2 library "Plains" x10
-card p3 library "Mountain" x10
-card p4 library "Island" x10
+card p1 library "Plains" x 10
+card p2 library "Plains" x 10
+card p3 library "Mountain" x 10
+card p4 library "Island" x 10
+card p2 hand "Hollow Tithe" as @spell
+card p2 battlefield "Swamp" as @swamp
 turn p2 main1 number 3
 priority p2
 
 [actions]
-p2 op SACRIFICE_EACH creature 1
+p2 activate @swamp
+p2 cast @spell
+p2 pass
+p3 pass
+p4 pass
+p1 pass
 
 [expect]
 decision p2 choose
@@ -53,4 +65,5 @@ zone @b2 battlefield
 zone @d2 battlefield
 zone @e1 battlefield
 zone @c1 command
-events ZoneMove 4
+zone @spell graveyard
+events ZoneMove 6

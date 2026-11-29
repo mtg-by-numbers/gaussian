@@ -8,8 +8,8 @@ format duel
 
 [setup]
 life p1 14
-card p1 library "Forest" x5
-card p2 library "Forest" x5
+card p1 library "Forest" x 5
+card p2 library "Forest" x 5
 turn p1 main1
 priority p1
 
@@ -27,4 +27,14 @@ p1 op SET_LIFE p1 15
 [expect]
 life p1 15
 events LoseLife 1
+events GainLife 1
+
+# The seat operand is the seat whose life changes, not the seat acting.
+[actions]
+p2 op SET_LIFE p1 12
+
+[expect]
+life p1 12
+life p2 20
+events LoseLife 2
 events GainLife 1

@@ -1,0 +1,167 @@
+//! `gx-scenario::run::engine::observe`: the facts `CoreEngine` reads from the
+//! store for `[expect]` (16-scenarios.md, the run loop's "engine observe").
+//!
+//! Observation never writes the run's state: counters are read through a
+//! one-op `exec` with its own throwaway log and an empty tape.
+
+use super::tape::ScenarioTape;
+use super::{Counts, Game, Layout};
+use crate::dsl::{Expect, Zone};
+use crate::run::Observed;
+use gx_core::exec::{Context, Exec, Routine, Work};
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::op::{Arg as OpArg, Instr, Opcode};
+use gx_state::event::EventKind;
+use gx_state::journal::Full;
+use gx_state::store::{self, ObjRef};
+use gx_state::zone::{self, status};
+
+fn check(ok: bool, got: String) -> Observed {
+    if ok {
+        Observed::Holds
+    } else {
+        Observed::Differs(got)
+    }
+}
+
+impl<G: Layout> Game<G> {
+    pub(super) fn observe(&mut self, e: &Expect) -> Observed {
+        match e {
+            Expect::Life(s, v) => {
+                let l = self
+                    .g
+                    .regions()
+                    .seats
+                    .get(s.0 as usize)
+                    .map_or(0, |x| x.life);
+                check(i64::from(l) == *v, format!("life {l}"))
+            }
+            Expect::Count(s, z, v) => self.count(s.0, *z, *v),
+            Expect::Zone(h, z) => self.zone_of(h, *z),
+            Expect::Stale(h) | Expect::Live(h) => match self.bound(h) {
+                Some(b) => {
+                    let live = store::resolve(self.g.regions().slots, b.obj).is_some();
+                    check(live == matches!(e, Expect::Live(_)), format!("live {live}"))
+                }
+                None => Observed::Unknown,
+            },
+            Expect::Events(kind, v) => {
+                let Some(k) = (0..128u8)
+                    .filter_map(EventKind::from_u8)
+                    .find(|k| k.name() == kind)
+                else {
+                    return Observed::Differs(format!("no event kind {kind}"));
+                };
+                let c = self.log.0[k as usize];
+                check(c == *v, format!("{c} {kind}"))
+            }
+            Expect::Lost(s) | Expect::Alive(s) => {
+                let left = self.g.regions().seat_fields[4] & (1 << s.0) != 0;
+                check(left == matches!(e, Expect::Lost(_)), format!("left {left}"))
+            }
+            Expect::Tapped(h) | Expect::Untapped(h) => self.on_live(h, |g, si| {
+                let t = g.g.regions().slots[si].status & status::TAPPED != 0;
+                check(t == matches!(e, Expect::Tapped(_)), format!("tapped {t}"))
+            }),
+            Expect::Damage(h, v) => self.on_live(h, |g, si| {
+                let d = u32::from(g.g.regions().slots[si].damage);
+                check(d == *v, format!("damage {d}"))
+            }),
+            Expect::Counter(h, kind, v) => self.counter(h, kind, *v),
+            Expect::TapeEmpty => check(self.tape.is_empty(), "tape not empty".into()),
+            // Views (power, toughness) and frames (decisions) are not built yet.
+            Expect::Decision(..) | Expect::Power(..) | Expect::Toughness(..) => Observed::Unknown,
+        }
+    }
+
+    /// A fact about the live object a handle named; a stale handle differs (CR 400.7).
+    fn on_live(&mut self, h: &str, f: impl FnOnce(&mut Self, usize) -> Observed) -> Observed {
+        match self.live_slot(h) {
+            Some(si) => f(self, si),
+            None => Observed::Differs("no live object".into()),
+        }
+    }
+
+    fn count(&mut self, seat: u8, z: Zone, v: u32) -> Observed {
+        let zn = self.zone_number(z, seat as usize);
+        let r = self.g.regions();
+        let seg = zone::segment(r.order, r.zones, r.index, zn);
+        let c = match z {
+            Zone::Library | Zone::Hand | Zone::Graveyard => seg.len(),
+            // CR 108.4, 110.2: shared zones count what the seat controls.
+            _ => seg
+                .iter()
+                .filter(|&&sl| {
+                    r.slots
+                        .get(sl as usize)
+                        .is_some_and(|s| s.controller() == seat)
+                })
+                .count(),
+        };
+        check(c == v as usize, format!("count {c}"))
+    }
+
+    /// The zone of the card a handle named, wherever it went: the card is
+    /// found by its identity, not by its setup slot (D20: a shuffle permutes
+    /// cards across library slots; CR 400.7: a move makes a new object).
+    fn zone_of(&mut self, h: &str, z: Zone) -> Observed {
+        let Some(si) = self.follow(h) else {
+            return Observed::Differs("the card is in no zone".into());
+        };
+        let zn = self.g.regions().slots[si].zone;
+        let got = self.zone_name(zn);
+        check(got == Some(z), format!("zone {got:?}"))
+    }
+
+    fn counter(&mut self, h: &str, kind: &str, v: u32) -> Observed {
+        let Some(si) = self.live_slot(h) else {
+            return Observed::Differs("no live object".into());
+        };
+        // A kind no statement named was never added: the live object has none.
+        let Some(&id) = self.counters.get(kind) else {
+            return check(v == 0, format!("no {kind} counters"));
+        };
+        let o = ObjRef {
+            slot: si as u16,
+            incarnation: self.g.regions().slots[si].incarnation,
+        };
+        match self.count_counters(o, id) {
+            Some(n) => check(n == v, format!("{n} {kind}")),
+            None => Observed::Unknown,
+        }
+    }
+
+    /// COUNT_COUNTERS through exec, so the reader is the interpreter's; its
+    /// log and tape are throwaways, so observing changes nothing the run reads.
+    fn count_counters(&mut self, o: ObjRef, id: u8) -> Option<u32> {
+        let ins = Instr::new(
+            Opcode::CountCounters,
+            OpArg::Reg(0),
+            OpArg::Reg(1),
+            OpArg::Imm(u16::from(id)),
+        );
+        let ops = [ins.encode().ok()?, Op::ZERO];
+        let mut log = Counts([0; 128]);
+        let mut tape = ScenarioTape::default();
+        let mut ex = Exec::new(
+            Context::default(),
+            Work {
+                staged: &mut self.staged,
+                payload: &mut self.payload,
+            },
+        );
+        ex.regs.r[1] = o.to_u32();
+        let r = ex.run::<Full, Counts, G, ScenarioTape>(
+            &mut self.g,
+            &mut self.d,
+            &mut log,
+            &mut tape,
+            &Routine {
+                ops: &ops,
+                consts: &[],
+            },
+            4,
+        );
+        r.ok().map(|_| ex.regs.r[0])
+    }
+}
