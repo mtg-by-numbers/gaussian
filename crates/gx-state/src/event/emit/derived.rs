@@ -193,7 +193,8 @@ const SWEEP_FREE_CONTROL: u128 = EventKind::ZoneMove.mask()
     | EventKind::Shuffle.mask()
     | EventKind::PushSpell.mask()
     | EventKind::PushAbility.mask()
-    | EventKind::PopStack.mask();
+    | EventKind::PopStack.mask()
+    | EventKind::CopyStack.mask();
 
 /// The kinds whose `COMBAT` write is conditional: `StepBegin` writes it only
 /// when the beginning of combat step clears an earlier combat's header

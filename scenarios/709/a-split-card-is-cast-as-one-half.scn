@@ -1,0 +1,30 @@
+# A split card is cast as one half (CR 709.3): only that half goes on the
+# stack and resolves (709.3b), so casting the right half does only what that
+# half does.
+scenario a-split-card-is-cast-as-one-half
+cites 709.3 709.3b
+source cr-rule 709.3b
+seats 2
+format duel
+tag faces cast
+def "Ember and Frost" instant sorcery cost {R}{U} half "Ember Half" half "Frost Half" layout split
+def "Ember Half" sorcery cost {R} target player does "LOSE_LIFE r0, #5; RET"
+def "Frost Half" instant cost {U} target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+card p1 hand "Ember and Frost" as @ef
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ef face 2 as half target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 19
+zone @ef graveyard
+decision p1 priority main1

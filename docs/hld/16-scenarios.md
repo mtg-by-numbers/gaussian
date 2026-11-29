@@ -270,11 +270,18 @@ stub ability by its stub name (`gx-view` `repl_index::stub`,
 belongs to one `def`.
 
 An instant or sorcery is a spell row: `cost` in pips, `target` specs in order (a
-player; a creature or any permanent on the battlefield) and its effect in
-`gx-prog::op` assembly, statements split by `;`. A permanent card with a `cost`
-and no other spell word is a permanent spell: it is cast like one and resolves
-onto the battlefield (CR 608.3), and `keywords flash` gives it instant timing
-(702.8a). A card no `def` names has a
+player; a creature or any permanent on the battlefield; `spell`, an object on
+the stack) and its effect in `gx-prog::op` assembly, statements split by `;`.
+A permanent card with a `cost` and no other spell word is a permanent spell:
+it is cast like one and resolves onto the battlefield (CR 608.3), and
+`keywords flash` gives it instant timing (702.8a). `back "N"` names another
+def as the card's face 1 (a double-faced card's back, an Adventurer's inset),
+`half "N"` twice names a split card's halves (faces 1 and 2), and `layout W`
+(`split`, `transforming`, `modal`, `adventure`) is the card's 02-card-def
+layout, which says which faces a cast offers. A cast names its face with
+`face N` and its mode with `as half` or `as inset`. A handle whose card was
+cast, or went on an adventure, follows the card to the stack or exile for
+`cast` and `target`. A card no `def` names has a
 blank face, as under `NoProgram`. `keywords K...` sets the face's printed
 keyword bits (02 "Keyword bits"), which `chars` copies at layer 0, so combat,
 damage results and `exec` read them.

@@ -12,7 +12,9 @@
 //!   hand is walked, in ascending slot order; each land card gives
 //!   `code(SPECIAL, slot)` (action [`action::PLAY_LAND`] in operand bits 16
 //!   to 23). A card in hand is read by its printed face (no effect changes a
-//!   hand card's types yet).
+//!   hand card's types yet). A modal double-faced card whose back face is a
+//!   land also lists [`action::PLAY_BACK`] (CR 712.9): it enters with that
+//!   face up, through the `ZoneMove`'s `b` (`gx_state` `enter_face`).
 //! - **Action.** The land moves to the battlefield by a `ZoneMove` with
 //!   cause `Play` through `act` (D4: enters-the-battlefield replacements and
 //!   triggers see it; it never uses the stack, 305.1, 116.3). The fold counts
@@ -33,6 +35,9 @@ use crate::legal::{Sink, class, code};
 pub mod action {
     /// Play a land (CR 116.2a, 305.1).
     pub const PLAY_LAND: u32 = 0;
+    /// Play a modal double-faced card with its back face up, when that
+    /// face is a land (CR 712.9, 712.8b).
+    pub const PLAY_BACK: u32 = 1;
 }
 
 /// The land card type bit (02-signature order).
@@ -70,22 +75,37 @@ fn may_play<G: EmitStore>(g: &mut G, seat: u8) -> bool {
     active == Some(seat) && main && stack == 0 && played(g, seat) < limit(g, seat)
 }
 
-/// Whether the card in `slot` is a land in `seat`'s hand.
+/// Which faces of `card` may be played as a land: bit 0 its main face, bit
+/// 1 the back face of a modal double-faced card (CR 712.9; a transforming
+/// card is played front face up, 712.8). The layout is read only when the
+/// program has multi-faced cards (`Program::has_faces`, read once per
+/// listing), once per hand card while a land play is open ([`may_play`]).
+fn land_faces(prog: &dyn gx_view::derive::Program, faced: bool, card: u16) -> u8 {
+    use gx_view::ce::part::layout;
+    let main = u8::from(prog.face(card, 0).types & LAND != 0);
+    let back = faced && prog.layout(card) == layout::MODAL && prog.face(card, 1).types & LAND != 0;
+    main | u8::from(back) << 1
+}
+
+/// Whether the card in `slot` is in `seat`'s hand and may be played with
+/// face `face` up (`action` of [`action`]).
 fn land_in_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
+    face: u32,
 ) -> bool {
     let prog = cx.env.derive.prog;
     cx.g.regions()
         .slots
         .get(usize::from(slot))
         .filter(|s| s.zone == zone::hand(usize::from(seat)))
-        .is_some_and(|s| prog.face(s.card, s.face).types & LAND != 0)
+        .is_some_and(|s| face < 2 && land_faces(prog, prog.has_faces(), s.card) & (1 << face) != 0)
 }
 
-/// Appends `seat`'s play-land actions, `code(SPECIAL, slot)` in ascending
-/// slot order, to a priority decision's list. Walks the hand only.
+/// Appends `seat`'s play-land actions, `code(SPECIAL, slot | action <<
+/// 16)` in ascending slot order and, for one card, main face first, to a
+/// priority decision's list. Walks the hand only.
 pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -95,6 +115,7 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return;
     }
     let mut last: Option<u16> = None;
+    let faced = cx.env.derive.prog.has_faces();
     loop {
         // The least land slot above the last one: ascending order without a
         // sort buffer; the hand is short and copies are rare enough.
@@ -106,22 +127,23 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 .iter()
                 .copied()
                 .filter(|&s| last.is_none_or(|l| s > l))
-                .filter(|&s| {
-                    slots
+                .filter_map(|s| {
+                    let f = slots
                         .get(usize::from(s))
-                        .is_some_and(|x| prog.face(x.card, x.face).types & LAND != 0)
+                        .map_or(0, |x| land_faces(prog, faced, x.card));
+                    (f != 0).then_some((s, f))
                 })
                 .min()
         };
-        let Some(slot) = next else {
+        let Some((slot, faces)) = next else {
             return;
         };
         last = Some(slot);
-        if !sink.push(code(
-            class::SPECIAL,
-            u32::from(slot) | action::PLAY_LAND << 16,
-        )) {
-            return;
+        for a in [action::PLAY_LAND, action::PLAY_BACK] {
+            if faces & (1 << a) != 0 && !sink.push(code(class::SPECIAL, u32::from(slot) | a << 16))
+            {
+                return;
+            }
         }
     }
 }
@@ -135,8 +157,8 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     arg: u32,
 ) -> Result<(), StepError> {
-    let slot = (arg & 0xffff) as u16;
-    if arg >> 16 != action::PLAY_LAND || !may_play(cx.g, seat) || !land_in_hand(cx, seat, slot) {
+    let (slot, face) = ((arg & 0xffff) as u16, arg >> 16);
+    if !may_play(cx.g, seat) || !land_in_hand(cx, seat, slot, face) {
         return Err(StepError::OutOfRange);
     }
     let inc =
@@ -151,7 +173,10 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     priority::after_action(cx, f)?;
     let to = pack_dest(zone::battlefield(cx.layout_seats()), Pos::Bottom);
-    let ev = Event::zone_move(0, o.to_u32(), to, Cause::Play).with_seat(seat);
+    // CR 712.9: it enters with the face it was played as (`b`, 0 the main face).
+    let ev = Event::zone_move(0, o.to_u32(), to, Cause::Play)
+        .with_seat(seat)
+        .with_b(face);
     // A replacement choice pushes its `Replace` frame above this one; the
     // `Priority` frame poses again once it pops.
     step::propose_one(cx, f.at, ev)?;

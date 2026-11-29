@@ -1,0 +1,151 @@
+//! The `CopyStack` fold (11 "Copying a spell"; CR 707.10): a copy of a
+//! spell or ability on the stack is a new object in a free slot, put on top
+//! of the stack, with the original's card, face, cast-as mode, X, cast
+//! flags, routine, source (707.10b), mode word, divided shares and targets
+//! (707.10). It is not cast: no `CastCommitted` follows it, so nothing that
+//! counts casts sees it. Its `base` is the original's copiable values and
+//! its status has `COPY`, so it ceases to exist off the stack (704.5e).
+//!
+//! Every check and every save comes before the first write (all or
+//! nothing, as `StackWord`).
+//!
+//! Cost: one fold per copy, plus one save and one write per target and
+//! choice entry; nothing runs in a game that copies nothing.
+
+use super::*;
+
+/// The fields a copy takes from its original.
+#[derive(Clone, Copy)]
+struct Original {
+    card: u16,
+    face: u8,
+    cast_as: u8,
+    cast_x: u16,
+    cast_flags: u16,
+    stack_source: u32,
+    stack_ability: u16,
+    base: u32,
+    targets: Option<(usize, usize)>,
+    choices: Option<(usize, usize)>,
+}
+
+impl<B: MarkOps> Regions<'_, B> {
+    /// `CopyStack` (CR 707.10): slot `a` (free) becomes a copy of stack
+    /// object `b`, controlled and owned by `seat`, on top of the stack.
+    pub(super) fn fold_copy_stack(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let k = K::CopyStack;
+        let s = self.seat(ev, k)?;
+        let src = self.live(ev.b)?;
+        let si = ObjRef::from_u32(ev.a).slot as usize;
+        let stack = zone::stack(self.n);
+        let o = self.original(src, stack).ok_or(EmitError::BadOperand(k))?;
+        if si >= self.slots.len() || si == src {
+            return Err(EmitError::BadOperand(k));
+        }
+        let plan = self.plan_move(si as u16, zone::NONE, stack, Pos::Top)?;
+        self.journal_move(&plan, ev.batch)?;
+        // The copy's runs: found and journalled before any write.
+        let targets = match o.targets {
+            Some((first, n)) => {
+                let at = self.find_run(n)?;
+                self.save_free_words(at, at + n, ev.batch)?;
+                for i in at..at + n {
+                    self.save_word(pool::TARGETS, i, ev.batch)?;
+                }
+                Some((first, at, n))
+            }
+            None => None,
+        };
+        let choices = match o.choices {
+            Some((first, n)) => {
+                let at = self.choice_find_run(n)?;
+                self.choice_save_free(at, at + n, ev.batch)?;
+                for i in at..at + n {
+                    self.save_word(pool::CHOICES, i, ev.batch)?;
+                }
+                Some((first, at, n))
+            }
+            None => None,
+        };
+        let r = self
+            .parts()
+            .move_slot(si as u16, zone::NONE, stack, Pos::Top)?;
+        self.copy_runs(si, targets, choices);
+        let sl = self.slots.get_mut(si).ok_or(EmitError::BadOperand(k))?;
+        sl.card = o.card;
+        sl.face = o.face;
+        sl.cast_as = o.cast_as;
+        sl.cast_x = o.cast_x;
+        sl.cast_flags = o.cast_flags;
+        sl.stack_source = o.stack_source;
+        sl.stack_ability = o.stack_ability;
+        sl.base = o.base;
+        sl.status |= status::COPY;
+        sl.set_owner(s as u8);
+        sl.set_controller(s as u8);
+        Ok((
+            r,
+            Touched {
+                slot: Some(si as u16),
+                ..Touched::default()
+            },
+        ))
+    }
+
+    /// What a copy of stack object `src` takes, or none when `src` is not
+    /// on the stack.
+    fn original(&self, src: usize, stack: u8) -> Option<Original> {
+        let s = self.slots.get(src).filter(|s| s.zone == stack)?;
+        // CR 707.10: the copiable values of a token or copy are its base;
+        // of a card, its card and face (the CopyVal layout: card 16 | face 8).
+        let base = if s.status & status::CARRIED != 0 {
+            s.base
+        } else {
+            u32::from(s.card) | u32::from(s.face) << 16
+        };
+        Some(Original {
+            card: s.card,
+            face: s.face,
+            cast_as: s.cast_as,
+            cast_x: s.cast_x,
+            cast_flags: s.cast_flags,
+            stack_source: s.stack_source,
+            stack_ability: s.stack_ability,
+            base,
+            targets: stack_word::run(s.targets_at),
+            choices: stack_word::run(s.choice_at),
+        })
+    }
+
+    /// The write half: copies each run's entries into the copy's new run
+    /// and names it on slot `si`. It cannot fail.
+    fn copy_runs(
+        &mut self,
+        si: usize,
+        targets: Option<(usize, usize, usize)>,
+        choices: Option<(usize, usize, usize)>,
+    ) {
+        if let Some((from, at, n)) = targets {
+            for i in 0..n {
+                let v = self.targets.get(from + i).copied().unwrap_or(ObjRef::NONE);
+                if let Some(t) = self.targets.get_mut(at + i) {
+                    *t = v;
+                }
+                self.put_free(at + i, false);
+            }
+            self.put_targets_at(si, stack_word::at(at, n));
+        }
+        if let Some((from, at, n)) = choices {
+            for i in 0..n {
+                let v = self.choices.get(from + i).copied().unwrap_or(0);
+                if let Some(w) = self.choices.get_mut(at + i) {
+                    *w = v;
+                }
+                self.choice_put_free(at + i, false);
+            }
+            if let Some(sl) = self.slots.get_mut(si) {
+                sl.choice_at = stack_word::at(at, n);
+            }
+        }
+    }
+}

@@ -608,7 +608,7 @@ fn cast_begin_refusal_leaves_no_mark() {
     let mut w = World::new(Book::new("LOSE_LIFE r0, #3\nRET", &PLAYER));
     let armed = gx_alloc::check::arm();
     for _ in 0..5 {
-        let r = w.with(|cx| gx_core::control::cast::begin(cx, 0, u16::MAX));
+        let r = w.with(|cx| gx_core::control::cast::begin(cx, 0, u32::from(u16::MAX)));
         assert_eq!(r, Err(gx_core::control::StepError::OutOfRange));
     }
     assert_eq!(armed.disarm(), 0);

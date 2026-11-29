@@ -348,11 +348,17 @@ pub enum Mutation {
     /// The cleanup reads no state-based action as performed (its frame's
     /// `sba` byte ignored): no priority after one, no second cleanup (CR 514.3a).
     CleanupNoRecheck,
+    /// A spell copy is never made: the card table's `COPY_STACK_OBJECT`
+    /// does nothing (CR 707.10, 707.10c).
+    SpellCopyLost,
+    /// Cards have one face: every layout reads normal and no `back` or
+    /// `half` face exists (CR 709.3, 709.3b, 712.6d, 716.3, 716.3d).
+    FacesIgnored,
 }
 
 impl Mutation {
     /// Every wrong engine, with the CR ids whose scenarios must fail on it.
-    pub const ALL: [(Mutation, &'static [&'static str]); 140] = [
+    pub const ALL: &'static [(Mutation, &'static [&'static str])] = &[
         (Mutation::LifeUnchanged, &["119.3"]),
         (Mutation::SetLifeSilent, &["119.5"]),
         (Mutation::DrawFromBottom, &["121.1"]),
@@ -500,6 +506,11 @@ impl Mutation {
         (Mutation::EvasionIgnored, &["509.1b"]),
         (Mutation::NoHaste, &["702.10c"]),
         (Mutation::CleanupNoRecheck, &["514.3a"]),
+        (Mutation::SpellCopyLost, &["707.10", "707.10c"]),
+        (
+            Mutation::FacesIgnored,
+            &["709.3", "709.3b", "712.6d", "716.3", "716.3d"],
+        ),
     ];
 }
 

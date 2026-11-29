@@ -151,7 +151,7 @@ fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     use crate::legal::{arg_of, class, class_of};
     let arg = arg_of(code);
     if class_of(code) == class::CAST {
-        return super::cast::prepare(cx, seat, arg as u16).map(Ready::Cast);
+        return super::cast::prepare(cx, seat, arg).map(Ready::Cast);
     }
     let (slot, i) = super::activate::split(arg);
     super::activate::prepare(cx, seat, slot, i).map(Ready::Activate)

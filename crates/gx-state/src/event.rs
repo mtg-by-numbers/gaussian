@@ -36,12 +36,14 @@ pub const MAX_USED: u32 = 96;
 pub mod kinds {
     use super::EventKind as K;
 
-    /// Every `ZONE` writer: `ZoneMove`, `Draw`, `PushSpell`, `PushAbility`, `PopStack`.
+    /// Every `ZONE` writer: `ZoneMove`, `Draw`, `PushSpell`, `PushAbility`,
+    /// `PopStack`, `CopyStack`.
     pub const K_ZONE: u128 = K::ZoneMove.mask()
         | K::Draw.mask()
         | K::PushSpell.mask()
         | K::PushAbility.mask()
-        | K::PopStack.mask();
+        | K::PopStack.mask()
+        | K::CopyStack.mask();
     /// `MarkDamage`, `DamageDealt`, `LoseLife` (with a source).
     pub const K_DAMAGE: u128 = K::MarkDamage.mask() | K::DamageDealt.mask() | K::LoseLife.mask();
     /// `GainLife`, `LoseLife`.

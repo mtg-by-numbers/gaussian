@@ -297,6 +297,61 @@ These settle points the sections above leave open; the code follows them.
   and convert toggle between faces 0 and 1. `TurnFaceUp` and
   `TurnFaceDown` on an object already that way leave it as it is.
 
+### Built decisions (second build)
+
+- **A spell or ability copy is its own event kind, `CopyStack` (76)**, not
+  a `ZoneMove{Create}` nor a `PushSpell`: its fold takes a free slot onto
+  the stack and copies card, face, `cast_as`, `cast_x`, `cast_flags`,
+  `stack_source` (707.10b), `stack_ability`, and duplicates the targets and
+  choice runs (modes, shares), all saves before the first write. Its
+  `base` is the original's copiable values and it has the `COPY` status.
+  No `CastCommitted` follows, so cast counts and cast triggers never see
+  it (707.10).
+- **`COPY_STACK_OBJECT dst, src, who` offers new targets itself** (707.10c)
+  while `CHANGE_TARGETS` is unbuilt: when the copy has a target, the op
+  asks the `Resolve` frame for a `Cast` frame with the `NEW_TARGETS` flag,
+  which starts at 601.2c over the copy's run, checks at 601.2e, and pops
+  with no payment and no `CastCommitted`. Keeping a target is answering
+  with it; a target that is no longer legal cannot be kept (a deviation
+  from 707.10c's "even if illegal").
+- **A copy of a permanent spell becomes a token as it resolves**
+  (707.10f, 608.3f): the `ZoneMove` fold sets `TOKEN` on a `COPY` object
+  moving from the stack to the battlefield. 704.5e is the `COPY_GONE`
+  object check: a copy that is not a token, off the stack, ceases to exist.
+- **The face cast is the cast action's operand**: slot (bits 0 to 15),
+  face (16 to 19), cast-as mode (20 to 23). The `Cast` frame keeps them in
+  `face` and `cast_as`, and `PushSpell`'s `c` writes them on the stack
+  object. `Program::layout` (02-card-def `layout`) says which faces a card
+  offers: modal both (712.8b), split each half (709.3), Adventurer the
+  creature or the inset (716.3); a normal card lists one action whose code
+  is unchanged.
+- **An Adventure resolves into exile** (716.3d): `destination` sends an
+  `INSET` spell to exile, and the `ZoneMove` fold (cause `Resolve`) marks
+  it `cast_as = ON_ADVENTURE`, which any later move clears. The permission
+  is its owner's (the rule says its controller; they differ only for a
+  spell cast from another seat's cards). The seat's `adventures` count
+  (01-seat, the last reserve byte) is kept by the same fold, so the cast
+  listing reads exile only when the count is not 0.
+- **Face state through resolution**: a face-down spell resolves face down
+  with its profile (708.4), and a face-down object leaving the stack or
+  battlefield any other way is known to every seat (708.9).
+
+### Built decisions (third build)
+
+- **A move onto the battlefield may name its face.** A `ZoneMove` that is
+  not a `Create` carries in `b` the face the permanent enters with (low 4
+  bits) and bit 8 for transformed (712.9, 712.11a); 0 is the main face, so
+  every existing move is unchanged and the fold's cost is one `b != 0`
+  test. Playing a land sets it from the action.
+- **Playing a modal card's land face** is its own special action,
+  `PLAY_BACK` (operand bits 16 to 23 = 1), listed after `PLAY_LAND` for a
+  card whose layout is modal and whose face 1 is a land (712.9). The
+  layout is read only while a land play is open, once per hand card. A
+  transforming card is played front face up (712.8).
+- **The cast listing reads each slot once** (`faces::read_card`) and a
+  normal card lists through the same single call as before faces
+  existed; the layout is the only added program read per hand card.
+
 ### Read-sets and write-sets
 
 <details>

@@ -45,6 +45,10 @@ pub mod cast_flag {
     pub const COPY: u16 = 4;
     /// Any number of the candidates (not built).
     pub const ANY: u16 = 8;
+    /// Not a cast: `COPY_STACK_OBJECT`'s copy, whose controller may choose
+    /// new targets (CR 707.10c) in a `Cast` frame that starts at 601.2c
+    /// and ends with no payment and no `CastCommitted` (707.10).
+    pub const NEW_TARGETS: u16 = 16;
 }
 
 /// The geometry of the frame's set tail.

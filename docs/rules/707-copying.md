@@ -31,10 +31,10 @@ Mechanism: [copies, faces and merged permanents](../hld/11-copy-faces.md),
 | 707.9e | Additional effects that ride with a copy replacement | `gx-core::replace` rider routine after the copy is set | `index` | partial: no check for a later copy |
 | 707.9f | Conditional exceptions judged on the copy's values | `gx-view::chars` patch condition evaluated after the copy is applied | `view` | partial |
 | 707.9g | Copy replacements linked to triggers in the same paragraph | `gx-compile::routine` link the replacement and trigger (603.11) | `compile` | unknown: not located |
-| 707.10 | Copying a spell or ability puts a copy on the stack; it is not cast or activated | `gx-core::exec` `COPY_STACK_OBJECT` | `op` | partial |
+| 707.10 | Copying a spell or ability puts a copy on the stack; it is not cast or activated | `gx-core::exec` `COPY_STACK_OBJECT` | `op` | follows |
 | 707.10a | Spell copies outside the stack, and card copies outside the stack or battlefield, cease to exist | `gx-core::control::sba` (704.5d) | `check` | follows |
 | 707.10b | An ability copy has the original's source | `gx-core::exec` copy keeps the source ObjRef | `op` | follows |
-| 707.10c | The copy's controller may choose new targets | `gx-core::control::choose` new-targets decision during the copying resolution | `decision` | follows |
+| 707.10c | The copy's controller may choose new targets | `gx-core::control::choose` new-targets decision during the copying resolution | `decision` | follows: a target no longer legal cannot be kept |
 | 707.10d | A copy for each player or object the original could target | `gx-core::exec` loop over `gx-core::target` legal candidates | `op` | partial |
 | 707.10e | A copy with a specified new target | `gx-core::exec` copy with target operand | `op` | partial |
 | 707.10f | A permanent spell copy becomes a token as it resolves | `gx-core::control::resolve` (608.3f) | `frame` | follows |

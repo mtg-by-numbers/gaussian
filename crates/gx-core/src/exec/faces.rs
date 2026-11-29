@@ -68,6 +68,7 @@ impl Exec<'_> {
                     .ok_or(bad)?;
                 self.create_token::<J, L, G>(g, d, log, a, (v, seat), pc)
             }
+            Opcode::CopyStackObject => self.copy_stack::<J, L, G>(g, d, log, routine, ins, pc),
             Opcode::TurnFaceUp => {
                 let Some(si) = self.val(routine, a, pc, op)?.and_then(|v| live(g, v)) else {
                     return Ok(());
@@ -109,6 +110,78 @@ impl Exec<'_> {
             }
             _ => Err(ExecError::Unsupported(op)),
         }
+    }
+
+    /// `COPY_STACK_OBJECT dst, src, who` (CR 707.10): a copy of stack
+    /// object `src` on top of the stack, controlled by seat `who`; `dst`
+    /// holds it after. With a target, its controller may choose new
+    /// targets (707.10c; `CHANGE_TARGETS` is not built): [`ExecError::Cast`]
+    /// with `NEW_TARGETS` asks the `Resolve` frame for a `Cast` frame at
+    /// 601.2c. The op runs again when that frame pops; its batch is then
+    /// already emitted (`iter`), so it is done.
+    fn copy_stack<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let op = ins.op;
+        let [a, b, c] = ins.args;
+        if self.iter > 0 {
+            return Ok(());
+        }
+        self.need_flush(pc)?;
+        let Some(src) = self.val(routine, b, pc, op)?.and_then(|v| live(g, v)) else {
+            return Ok(());
+        };
+        let Some(who) = self.val(routine, c, pc, op)? else {
+            return Ok(());
+        };
+        let seat = Self::seat(g, who, pc, op)?;
+        let (slot, inc, src_ref, tgts) = {
+            let r = g.regions();
+            let slot = (0..r.slots.len())
+                .find(|&i| zone::bit(r.free, i))
+                .ok_or(ExecError::Staging(pc))?;
+            let inc = r.slots.get(slot).map_or(0, |s| s.incarnation);
+            let s = r.slots.get(src).ok_or(ExecError::Operand { pc, op })?;
+            let o = ObjRef {
+                slot: src as u16,
+                incarnation: s.incarnation,
+            };
+            (slot, inc, o, s.targets_at != 0)
+        };
+        let o = ObjRef {
+            slot: slot as u16,
+            incarnation: inc,
+        };
+        let ev = Event::new(K::CopyStack, 0)
+            .with_a(o.to_u32())
+            .with_b(src_ref.to_u32())
+            .with_seat(seat);
+        self.stage(ev, pc)?;
+        self.flush::<J, L, G>(g, d, log, pc)?;
+        let new = ObjRef {
+            slot: o.slot,
+            incarnation: g.regions().slots.get(slot).map_or(inc, |s| s.incarnation),
+        };
+        if let Arg::Reg(_) = a {
+            self.set(a, new.to_u32());
+        }
+        if tgts {
+            return Err(ExecError::Cast {
+                pc,
+                card: new.to_u32(),
+                flags: super::cast_flag::NEW_TARGETS,
+            });
+        }
+        Ok(())
     }
 
     /// The object and face a face change turns `si` to, or none when 11's

@@ -138,7 +138,12 @@ impl<B: MarkOps> Regions<'_, B> {
             .is_some_and(|w| w & (1 << (i % 32)) != 0)
     }
 
-    fn choice_save_free(&mut self, first: usize, end: usize, ev: u16) -> Result<(), EmitError> {
+    pub(super) fn choice_save_free(
+        &mut self,
+        first: usize,
+        end: usize,
+        ev: u16,
+    ) -> Result<(), EmitError> {
         if first >= end {
             return Ok(());
         }
@@ -150,7 +155,7 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok(())
     }
 
-    fn choice_put_free(&mut self, i: usize, free: bool) {
+    pub(super) fn choice_put_free(&mut self, i: usize, free: bool) {
         if let Some(w) = self.choices_free.get_mut(i / 32) {
             if free {
                 *w |= 1 << (i % 32);
@@ -160,7 +165,7 @@ impl<B: MarkOps> Regions<'_, B> {
         }
     }
 
-    fn choice_find_run(&self, count: usize) -> Result<usize, EmitError> {
+    pub(super) fn choice_find_run(&self, count: usize) -> Result<usize, EmitError> {
         let len = self.choices.len();
         (0..len.saturating_sub(count - 1))
             .find(|&f| (f..f + count).all(|i| self.choice_free_bit(i)))

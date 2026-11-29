@@ -39,6 +39,10 @@ struct Row {
     abilities: Vec<AbilityRow>,
     /// The routine's `regs` byte (02 "Set registers").
     regs: u8,
+    /// Its other faces' rows, face 1 first (`back`, `half`).
+    faces: Vec<usize>,
+    /// Its layout (gx-view `ce::part::layout`).
+    layout: u8,
     /// Triggered abilities (CR 603.1).
     triggers: Vec<TriggerRow>,
 }
@@ -212,6 +216,9 @@ pub struct ScenarioProgram {
     names: BTreeMap<String, usize>,
     /// Card id to row.
     bound: BTreeMap<u16, usize>,
+    /// Whether any row has a layout other than normal (`Program::has_faces`),
+    /// set once when the table is built.
+    faced: bool,
 }
 
 /// A mana cost's pips (WUBRG C, snow, generic): `{N}` is generic.
@@ -254,6 +261,12 @@ fn target(k: TargetKind) -> Target {
         },
         TargetKind::Permanent => Target {
             zones: zone_bit::BATTLEFIELD,
+            types: 0,
+            players: false,
+            filter: gx_prog::filter::Filter::ANY,
+        },
+        TargetKind::Spell => Target {
+            zones: zone_bit::STACK,
             types: 0,
             players: false,
             filter: gx_prog::filter::Filter::ANY,
@@ -336,6 +349,21 @@ impl ScenarioProgram {
             }
             p.rows.push(row);
         }
+        // Faces name other defs: resolved once every def has a row.
+        for (i, d) in defs.iter().enumerate() {
+            let mut faces = Vec::new();
+            for n in &d.faces {
+                faces.push(p.def_of(n).ok_or((i, format!("face {n:?} has no def")))?);
+            }
+            if let Some(r) = p
+                .rows
+                .get_mut(i)
+                .filter(|_| mutation != Mutation::FacesIgnored)
+            {
+                r.faces = faces;
+            }
+        }
+        p.faced = p.rows.iter().any(|r| r.layout != 0);
         Ok(p)
     }
 
@@ -403,6 +431,10 @@ impl ScenarioProgram {
                 (Mutation::CopyValuesLost, Some(t)) => routine(Some(
                     &t.replace("CREATE_TOKEN_COPY r1, r0,", "CREATE_TOKEN r1, #0,"),
                 ))?,
+                // CR 707.10 broken: the copy op does nothing.
+                (Mutation::SpellCopyLost, Some(t)) => routine(Some(
+                    &t.replace("COPY_STACK_OBJECT r1, r0, ctx.controller", "RET"),
+                ))?,
                 (_, text) => routine(text)?,
             },
             spell: d.types & (INSTANT | 1 << 13) != 0 || d.attach == 1 || d.cost.is_some(),
@@ -411,6 +443,17 @@ impl ScenarioProgram {
             divide: d.divide,
             abilities,
             regs: regs_of(d.does.as_deref()),
+            faces: Vec::new(),
+            layout: d
+                .layout
+                .as_deref()
+                .filter(|_| mutation != Mutation::FacesIgnored)
+                .map_or(0, |w| {
+                    crate::dsl::LAYOUTS
+                        .iter()
+                        .find(|(n, _)| *n == w)
+                        .map_or(0, |(_, v)| *v)
+                }),
         })
     }
 
@@ -432,6 +475,16 @@ impl ScenarioProgram {
 
     fn at(&self, card: u16) -> Option<&Row> {
         self.rows.get(*self.bound.get(&card)?)
+    }
+
+    /// The row of face `face` of `card`: its own for face 0, else the def
+    /// its `back` or `half` names; none for a face it does not have.
+    fn face_row(&self, card: u16, face: u8) -> Option<usize> {
+        let row = *self.bound.get(&card)?;
+        match face {
+            0 => Some(row),
+            f => self.rows.get(row)?.faces.get(usize::from(f) - 1).copied(),
+        }
     }
 
     fn spell_row(&self, row: usize) -> Option<Spell<'_>> {
@@ -490,8 +543,16 @@ impl ScenarioProgram {
 }
 
 impl Program for ScenarioProgram {
-    fn face(&self, card: u16, _: u8) -> Face {
-        self.at(card).map_or_else(Face::default, |r| r.face)
+    fn face(&self, card: u16, face: u8) -> Face {
+        self.face_row(card, face)
+            .and_then(|r| self.rows.get(r))
+            .map_or_else(Face::default, |r| r.face)
+    }
+    fn layout(&self, card: u16) -> u8 {
+        self.at(card).map_or(0, |r| r.layout)
+    }
+    fn has_faces(&self) -> bool {
+        self.faced
     }
     fn statics(&self, _: u16, _: u8) -> &[Static] {
         &[]
@@ -499,8 +560,8 @@ impl Program for ScenarioProgram {
     fn part(&self, _: u16, _: u8) -> Option<Part> {
         None
     }
-    fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
-        self.spell_row(*self.bound.get(&card)?)
+    fn spell(&self, card: u16, face: u8) -> Option<Spell<'_>> {
+        self.spell_row(self.face_row(card, face)?)
     }
     fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
         self.spell_row(usize::from(routine).checked_sub(1)?)

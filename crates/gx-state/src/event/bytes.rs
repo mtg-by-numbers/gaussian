@@ -116,7 +116,7 @@ pub fn seat_to_bytes(s: &Seat) -> [u8; SEAT_BYTES] {
     b[at::HAND_MOD] = s.hand_mod as u8;
     put(&mut b, at::LIFE_MOD, &s.life_mod.to_le_bytes());
     b[at::LANDS_PLAYED] = s.lands_played;
-    b[at::RESERVE] = s.reserve;
+    b[at::ADVENTURES] = s.adventures;
     b
 }
 
@@ -142,7 +142,7 @@ pub fn seat_from_bytes(b: &[u8; SEAT_BYTES]) -> Seat {
         hand_mod: b[at::HAND_MOD] as i8,
         life_mod: u16_at(b, at::LIFE_MOD) as i16,
         lands_played: b[at::LANDS_PLAYED],
-        reserve: b[at::RESERVE],
+        adventures: b[at::ADVENTURES],
     }
 }
 

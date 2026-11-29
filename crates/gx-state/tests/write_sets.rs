@@ -173,6 +173,11 @@ fn extra(k: K, g: &mut St, d: &mut Dv, objs: &[u32; 8], w: &mut [u16; 64]) -> Op
             .with_a(31)
             .with_b(objs[1])
             .with_c(3),
+        // CR 707.10: a copy of the spell on the stack, in a free slot.
+        K::CopyStack => Event::new(K::CopyStack, 1)
+            .with_seat(1)
+            .with_a(32)
+            .with_b(objs[4]),
         K::PopStack => Event::new(K::PopStack, 1)
             .with_a(objs[5])
             .with_cause(Cause::Resolve as u8),

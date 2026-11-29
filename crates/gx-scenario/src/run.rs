@@ -506,7 +506,7 @@ pub fn prove(root: &Path, pin: &Pin, good: Vec<RunResult>) -> Vec<RunResult> {
             continue;
         }
         let mut killed: Vec<&str> = Vec::new();
-        for (m, ids) in engine::Mutation::ALL {
+        for &(m, ids) in engine::Mutation::ALL {
             if !r.cites.iter().any(|c| ids.contains(&c.as_str())) {
                 continue;
             }

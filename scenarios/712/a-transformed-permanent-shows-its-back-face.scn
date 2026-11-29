@@ -1,0 +1,35 @@
+# A transforming double-faced permanent turned to its back face has the back
+# face's characteristics (CR 712.6d) and stays the same object (712.15): the
+# `back` word gives the card row its second face.
+scenario a-transformed-permanent-shows-its-back-face
+cites 712.6d
+source cr-rule 712.6d
+seats 2
+format duel
+tag faces layers
+def "Village Watcher" creature 2/2 back "Night Prowler" layout transforming
+def "Night Prowler" creature 4/4
+def "Moon Rite" sorcery cost {G} target creature does "SET_FACE r0, #1, #0; RET"
+
+[setup]
+card p1 battlefield "Village Watcher" as @w
+card p1 hand "Moon Rite" as @rite
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @w 2
+
+[actions]
+p1 cast @rite target @w
+p1 pass
+p2 pass
+
+[expect]
+power @w 4
+toughness @w 4
+zone @w battlefield
+decision p1 priority main1

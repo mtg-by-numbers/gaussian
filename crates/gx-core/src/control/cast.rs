@@ -47,6 +47,8 @@ use crate::{cost, mana, target};
 mod announce;
 pub mod autopay;
 pub(super) mod candidates;
+mod faces;
+mod total;
 use announce::{announce_answer, announce_list};
 pub use announce::{mode_of, share_of};
 pub use autopay::autopay_on;
@@ -54,7 +56,7 @@ mod begin;
 mod resolving;
 pub use begin::{Ready, begin, open, prepare};
 use candidates::{candidates, targets_feasible};
-pub use resolving::{begin_resolving, flag};
+pub use resolving::{begin_new_targets, begin_resolving, flag};
 
 const H: usize = FrameHeader::SIZE;
 const OBJ: usize = offset_of!(CastFrame, obj);
@@ -68,6 +70,8 @@ const PART: usize = offset_of!(CastFrame, part);
 const FLAGS: usize = offset_of!(CastFrame, flags);
 const MODES: usize = offset_of!(CastFrame, modes);
 const FROM: usize = offset_of!(CastFrame, from);
+/// The frame's `face` and `cast_as` bytes, read as one u16 (PushSpell's `c`).
+const FACE: usize = offset_of!(CastFrame, face);
 /// Modes a mode word can name (`1 << v`, REVIEW-main F34).
 const MAX_MODES: u32 = 32;
 /// The cost plan's `x` (05-cost-plan.toml: after the 14-byte pip vector).
@@ -150,7 +154,7 @@ pub fn castable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     slot: u16,
 ) -> Result<bool, StepError> {
     let mut memo = Listing::NEW;
-    castable_in(cx, seat, slot, &mut memo)
+    castable_in(cx, seat, slot, 0, &mut memo)
 }
 
 /// What one listing computes once (audit W4B-3, W4B-5): the seat's mana
@@ -171,23 +175,35 @@ impl Listing {
 /// [`castable`] with the seat's mana potential computed at most once per
 /// listing, not once per hand card, and the payability of the same card's
 /// locked total reused ([`Listing`]).
+#[inline]
 fn castable_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
+    face: u8,
+    memo: &mut Listing,
+) -> Result<bool, StepError> {
+    let (card, in_hand, _) = faces::read_card(cx.g, seat, slot);
+    castable_card(cx, seat, slot, (card, in_hand), face, memo)
+}
+
+/// [`castable_in`] for a card already read: `at` is its card id and whether
+/// its seat may cast it from where it is (a hand, or an adventure in exile,
+/// CR 716.3d), so a listing reads the slot once per card.
+#[inline(always)]
+fn castable_card<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    at: (u16, bool),
+    face: u8,
     memo: &mut Listing,
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
-    let (in_hand, card, face) =
-        cx.g.regions()
-            .slots
-            .get(slot as usize)
-            .map_or((false, 0, 0), |s| {
-                (s.zone == zone::hand(seat as usize), s.card, s.face)
-            });
+    let (card, in_hand) = at;
     // 903.8: a commander its owner may cast from the command zone.
     let command = !in_hand && super::commander::from_command(cx.g, seat, slot);
-    let Some(spell) = spell_of(cx.g, prog, slot).filter(|_| in_hand || command) else {
+    let Some(spell) = prog.spell(card, face).filter(|_| in_hand || command) else {
         return Ok(false);
     };
     // 307.5, 117.1a: a sorcery needs the active seat, an empty stack and a
@@ -227,19 +243,13 @@ fn castable_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // answer is its own and is never shared with a copy in hand.
     if command {
         let tax = super::commander::tax(cx.g, slot);
-        return Ok(mana::plan(&cells, &with_generic(locked_total(&spell), tax), 0).is_some());
+        return Ok(
+            mana::plan(&cells, &total::with_generic(locked_total(&spell), tax), 0).is_some(),
+        );
     }
     let ok = mana::plan(&cells, &locked_total(&spell), 0).is_some();
     memo.paid = Some((card, face, ok));
     Ok(ok)
-}
-
-/// `t` with `n` more generic (the commander tax, CR 903.8, 601.2f).
-fn with_generic(mut t: Pips, n: u8) -> Pips {
-    if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
-        *g = g.saturating_add(n);
-    }
-    t
 }
 
 /// Appends `seat`'s cast actions, `code(CAST, slot)` in slot order, to a
@@ -256,6 +266,9 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // least slot above the last one.
     let mut last: Option<u16> = None;
     let mut memo = Listing::NEW;
+    // A program with no multi-faced card lists exactly as before faces
+    // existed: one read of the program fact per listing (11, third build).
+    let faced = cx.env.derive.prog.has_faces();
     // The next commander, found again only once it is taken.
     let mut command = super::commander::next_in_command(cx.g, seat, None);
     loop {
@@ -275,12 +288,19 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             command = super::commander::next_in_command(cx.g, seat, next);
         }
         let Some(slot) = next else {
+            if faced {
+                faces::list_adventures(cx, seat, sink, &mut memo);
+            }
             return;
         };
         last = Some(slot);
-        if castable_in(cx, seat, slot, &mut memo).unwrap_or(false)
-            && !sink.push(code(class::CAST, u32::from(slot)))
-        {
+        let more = if faced {
+            faces::list_card(cx, seat, slot, sink, &mut memo)
+        } else {
+            !castable_in(cx, seat, slot, 0, &mut memo).unwrap_or(false)
+                || sink.push(code(class::CAST, u32::from(slot)))
+        };
+        if !more {
             return;
         }
     }
@@ -319,7 +339,14 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let seat = cx.read(at + SEAT, 1) as u8;
     let prog = cx.env.derive.prog;
     let o = obj(cx, f);
-    let Some(spell) = spell_of(cx.g, prog, o.slot) else {
+    // 601.2a: before the spell moves, the frame names the face cast.
+    let face = cx.read(at + FACE, 2) as u32;
+    let spell = if f.pc == stage::PROPOSE {
+        faces::spell_at(cx.g, prog, o.slot, face as u8)
+    } else {
+        spell_of(cx.g, prog, o.slot)
+    };
+    let Some(spell) = spell else {
         return abandon(cx, f);
     };
     match f.pc {
@@ -359,36 +386,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if !targets_legal(cx, o, &spell)? {
                 return abandon(cx, f);
             }
+            if cx.read(at + FLAGS, 1) as u8 & flag::NEW_TARGETS != 0 {
+                return resolving::new_targets_chosen(cx, f);
+            }
             cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue)
         }
-        stage::TOTAL => {
-            // 118.9: cast without paying its mana cost; additional costs stay.
-            let free = cx.read(at + FLAGS, 1) as u8 & flag::FREE != 0;
-            let mut t = if free {
-                cost::total(&[0; 8], &[spell.additional], &[0; 8], &[0; 8])
-            } else {
-                locked_total(&spell)
-            };
-            // 903.8: the commander tax, an additional cost that stays
-            // when the spell is cast without paying its mana cost (118.9).
-            t = with_generic(t, announce::command_tax(cx, f, o));
-            // 601.2f: X counts in the total as generic (107.3). The plan
-            // holds a byte per colour: a generic total past it is a counted
-            // capacity stall, never a cut to the low byte (F30).
-            let x = cx.read(at + X_AT, 2);
-            if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
-                let sum = u64::from(*g) + x;
-                *g = u8::try_from(sum).map_err(|_| {
-                    super::stall(gx_state::journal::CapacityExceeded {
-                        what: gx_state::journal::Capacity::Pool,
-                        need: sum as u32,
-                        free: u32::from(u8::MAX),
-                    })
-                })?;
-            }
-            cx.set(at + PLAN, 8, u64::from_le_bytes(t))?;
-            cx.set_pc(f.at, stage::MANA).map(|()| Flow::Continue)
-        }
+        stage::TOTAL => total::total(cx, f, o, &spell),
         stage::MANA => mana_window(cx, f, seat),
         stage::PAY => {
             let t = cx.read(at + PLAN, 8).to_le_bytes();
@@ -419,9 +422,13 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let fl = cx.read(at + FLAGS, 1) as u8;
     if fl & flag::PUSHED == 0 {
         cx.set(at + FLAGS, 1, u64::from(fl | flag::PUSHED))?;
+        // 601.2a, 709.3, 712.8b, 716.3: `c` is the face cast and its
+        // cast-as mode, which the fold writes on the stack object.
+        let face = cx.read(at + FACE, 2) as u32;
         let ev = Event::new(K::PushSpell, 0)
             .with_a(o.to_u32())
             .with_b(u32::from(spell.routine))
+            .with_c(face)
             .with_seat(seat);
         if super::step::propose_one(cx, f.at, ev)? == super::step::Proposed::Suspended {
             return Ok(Flow::Continue);
@@ -667,88 +674,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.set(at + CURSOR, 1, u64::from(i) + 1)
 }
 
-/// The mana window's list (CR 601.2g, 605.3a): the caster's mana
-/// abilities, then `DONE` (pay now) when the pool pays the locked total,
-/// or [`ABANDON`] when neither the pool nor the abilities it could still
-/// activate can pay it: a window always has a way out (601.2h, 734.1;
-/// REVIEW-main-c078104 F24).
-fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    sink: &mut Sink,
-) {
-    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
-    super::activate::list_paying(cx, seat, sink);
-    if pool_pays(cx, f, seat) {
-        sink.push(code(class::DONE, 0));
-    } else if stuck(cx, f, seat) {
-        sink.push(code(class::DONE, ABANDON));
-    }
-}
-
-/// The `DONE` operand that abandons a cast the window can never pay: the
-/// payment fails and the cast rolls back to its mark (601.2h, 734.1).
-pub const ABANDON: u32 = 1;
-
-/// Whether neither `seat`'s pool nor the mana abilities it could still
-/// activate pay the frame's locked total (the listing's potential, 601.2g).
-/// Run only when the pool alone cannot pay, so a window that pays costs
-/// nothing more.
-fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    seat: u8,
-) -> bool {
-    let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
-    let cells = super::activate::potential(cx, seat);
-    mana::plan(&cells, &t, 0).is_none()
-}
-
-/// Whether `seat`'s pool pays the frame's locked total now (601.2h).
-fn pool_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    seat: u8,
-) -> bool {
-    let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
-    let cells = mana::pool(cx.g, seat);
-    mana::plan(&cells, &t, 0).is_some()
-}
-
-/// Answers the mana window: a mana ability pushes its `Activate` frame
-/// above this one (CR 605.3b; the window is posed again when it pops);
-/// `DONE` moves on to payment (601.2h); [`ABANDON`] to one that fails.
-fn answer_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    action: u32,
-) -> Result<(), StepError> {
-    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
-    match class_of(action) {
-        class::MANA => {
-            let (slot, i) = super::activate::split(arg_of(action));
-            if !super::activate::activatable(cx, seat, slot, i, true) {
-                return Err(StepError::OutOfRange);
-            }
-            super::activate::begin(cx, seat, slot, i)
-        }
-        // `DONE` only as `window` lists it: once the pool pays (F23), or
-        // as [`ABANDON`] once nothing can (payment fails, the cast rolls
-        // back; F24).
-        class::DONE => {
-            let ok = match arg_of(action) {
-                0 => pool_pays(cx, f, seat),
-                ABANDON => !pool_pays(cx, f, seat) && stuck(cx, f, seat),
-                _ => false,
-            };
-            if !ok {
-                return Err(StepError::OutOfRange);
-            }
-            cx.set_pc(f.at, stage::PAY)
-        }
-        _ => Err(StepError::OutOfRange),
-    }
-}
+mod mana_window;
+pub use mana_window::ABANDON;
+use mana_window::*;
 
 mod asked;
 pub use asked::{Asked, asked};

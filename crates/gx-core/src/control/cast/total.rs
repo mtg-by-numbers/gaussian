@@ -1,0 +1,59 @@
+//! `gx-core::control::cast::total`: stage `TOTAL` of the `Cast` frame,
+//! the total cost locked at CR 601.2f (the commander tax, 903.8; X as
+//! generic, 107.3), split out of `cast` for the file-length ratchet.
+//!
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
+
+use gx_prog::spell::{Pips, Spell};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+
+use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, stall};
+use super::{FLAGS, PLAN, X_AT, announce, flag, locked_total, stage};
+use crate::cost;
+
+/// Stage `TOTAL` (CR 601.2f): the locked total with the commander tax and
+/// X as generic, into the frame's plan.
+pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    spell: &Spell<'_>,
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    // 118.9: cast without paying its mana cost; additional costs stay.
+    let free = cx.read(at + FLAGS, 1) as u8 & flag::FREE != 0;
+    let mut t = if free {
+        cost::total(&[0; 8], &[spell.additional], &[0; 8], &[0; 8])
+    } else {
+        locked_total(spell)
+    };
+    // 903.8: the commander tax, an additional cost that stays
+    // when the spell is cast without paying its mana cost (118.9).
+    t = with_generic(t, announce::command_tax(cx, f, o));
+    // 601.2f: X counts in the total as generic (107.3). The plan
+    // holds a byte per colour: a generic total past it is a counted
+    // capacity stall, never a cut to the low byte (F30).
+    let x = cx.read(at + X_AT, 2);
+    if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
+        let sum = u64::from(*g) + x;
+        *g = u8::try_from(sum).map_err(|_| {
+            stall(gx_state::journal::CapacityExceeded {
+                what: gx_state::journal::Capacity::Pool,
+                need: sum as u32,
+                free: u32::from(u8::MAX),
+            })
+        })?;
+    }
+    cx.set(at + PLAN, 8, u64::from_le_bytes(t))?;
+    cx.set_pc(f.at, stage::MANA).map(|()| Flow::Continue)
+}
+
+/// `t` with `n` more generic (the commander tax, CR 903.8, 601.2f).
+pub(super) fn with_generic(mut t: Pips, n: u8) -> Pips {
+    if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
+        *g = g.saturating_add(n);
+    }
+    t
+}

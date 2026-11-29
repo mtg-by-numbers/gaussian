@@ -7,8 +7,11 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
-use super::super::{Ctx, GameStore, StepError};
-use super::begin;
+use gx_state::event::close_mark;
+use gx_state::journal::MarkHandle;
+
+use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
+use super::{MARK, N_TGT, begin, stage};
 
 /// `Cast` frame `flags` bits (05-cast-frame.toml: no_stack, free, as_flash).
 pub mod flag {
@@ -20,6 +23,9 @@ pub mod flag {
     /// `PushSpell` was proposed (601.2a): a re-entry after a `Replace`
     /// frame only reads where the card went (REVIEW-main-c078104 F24).
     pub const PUSHED: u8 = 16;
+    /// A copy's new targets (CR 707.10c): the frame starts at 601.2c and
+    /// ends after 601.2e with no payment and no `CastCommitted` (707.10).
+    pub const NEW_TARGETS: u8 = 32;
 }
 
 /// A cast during a resolution (CR 608.2g; 05 "Cast during resolution"):
@@ -47,9 +53,53 @@ pub fn begin_resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     }
     // The flags go into the frame with its push: no write after the mark
     // opens can fail and leave it open (F24).
-    let mut r = begin::prepare(cx, seat, card.slot)?;
+    let mut r = begin::prepare(cx, seat, u32::from(card.slot))?;
     if free {
         r.flags = flag::FREE;
     }
     begin::open(cx, r)
+}
+
+/// CR 707.10c: the controller of copy `copy` may choose new targets. A
+/// `Cast` frame with [`flag::NEW_TARGETS`] opens its undo mark and poses
+/// the 601.2c target decisions over the copy's run, whose current targets
+/// are among the candidates when still legal; it never moves the copy,
+/// asks for no payment and emits no `CastCommitted`, so the copy is not
+/// cast (707.10). A target left illegal rolls the choices back to the
+/// copied ones.
+pub fn begin_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    copy: ObjRef,
+) -> Result<(), StepError> {
+    if gx_state::store::resolve(cx.g.regions().slots, copy).is_none() {
+        return Ok(());
+    }
+    let prog = cx.env.derive.prog;
+    let n = super::spell_of(cx.g, prog, copy.slot).map_or(0, |s| s.targets.len().min(8));
+    // The frame names the copy's face, which the copy already shows.
+    let face =
+        cx.g.regions()
+            .slots
+            .get(usize::from(copy.slot))
+            .map_or(0, |s| s.face);
+    // The flag goes into the frame with its push (F24).
+    let mut r = begin::prepare(cx, seat, super::faces::arg(copy.slot, face, 0))?;
+    r.flags = flag::NEW_TARGETS;
+    begin::open(cx, r)?;
+    let top = cx.top().ok_or(StepError::NoGame)?;
+    cx.set(top.at as usize + N_TGT, 1, n as u64)?;
+    cx.set_pc(top.at, stage::TARGETS)
+}
+
+/// The end of a copy's new targets: the mark closes and the frame pops
+/// back to the `Resolve` frame, whose routine goes on.
+pub(super) fn new_targets_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Flow, StepError> {
+    let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
+    close_mark(cx.g, h).map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
+    cx.pop()?;
+    Ok(Flow::Continue)
 }

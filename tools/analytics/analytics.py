@@ -241,8 +241,16 @@ def reviews(tree):
 
 
 def mutants(tree):
-    m = re.search(r"ALL: \[\(Mutation, [^\]]*\]\); (\d+)\]", tree.read(MUTANTS) or "")
-    return int(m.group(1)) if m else None
+    text = tree.read(MUTANTS) or ""
+    m = re.search(r"ALL: \[\(Mutation, [^\]]*\]\); (\d+)\]", text)
+    if m:
+        return int(m.group(1))
+    # Since the list became a slice (no length to edit on every append): count its entries.
+    at = text.find("pub const ALL:")
+    if at < 0:
+        return None
+    body = text[at:text.find("\n    ];", at)]
+    return len(re.findall(r"\bMutation::\w+,", body)) or None
 
 
 def scenarios(tree):

@@ -214,7 +214,7 @@ record! {
     }
     Seat = Seat::ZERO => {
         mana_pool, commander, life, poison, rad, energy, speed, designations, flags,
-        team, range, hand_mod, life_mod, lands_played, reserve
+        team, range, hand_mod, life_mod, lands_played, adventures
     }
     Slot = Slot::ZERO => {
         incarnation, card, face, zone, bits_owner, known, status, damage, timestamp,

@@ -18,5 +18,5 @@ fields = [
   { name = "hand_mod", short = "hand", bytes = 1, type = "i8", kind = "counters", note = "15's carve: vanguard hand modifier (CR 902.3)" },
   { name = "life_mod", short = "life mod", bytes = 2, type = "i16", kind = "counters", note = "15's carve: vanguard life modifier (CR 119.1b)" },
   { name = "lands_played", short = "lands", bytes = 1, type = "u8", kind = "counters", note = "lands played this turn (CR 305.2), written by a ZoneMove with cause Play and cleared by the seat's TurnBegin (TALLY)" },
-  { name = "reserve", bytes = 1, kind = "reserve" },
+  { name = "adventures", short = "adv", bytes = 1, type = "u8", kind = "counters", note = "11's count of this seat's cards on an adventure in exile (CR 716.3d), kept by the ZoneMove fold, so the cast listing reads exile only when it is not 0 (DESIGNATION)" },
 ]

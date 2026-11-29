@@ -114,7 +114,8 @@ const SEAT_RANGES: [(usize, usize, FacetSet); 14] = [
     (89, 94, facet::TEAM),
     // `lands_played` (CR 305.2): a this-turn count.
     (94, 95, facet::TALLY),
-    (95, 96, 0),
+    // `adventures` (CR 716.3d): a count kept with the cards it counts.
+    (95, 96, facet::DESIGNATION),
     (96, 96, 0),
 ];
 
