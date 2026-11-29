@@ -51,14 +51,14 @@ As of 2026-11-29 16:05 UTC.
 | Cards | Triggered abilities from real cards | done | Nov 29 14:29 | Nov 29 15:01 | through the trigger path |
 | Cards | Ability targets and costs | done | Nov 29 15:08 | Nov 29 15:09 | sacrifice, discard, life costs |
 | Cards | Subtypes in faces, filters, layer 4 | done | Nov 29 15:41 | Nov 29 15:47 | another-target filters in |
-| Proof | Scenario ledger: rules proven by mutants | in work | Nov 29 05:54 | Dec 31 and on | 159 of 3,329 rule ids |
+| Proof | Scenario ledger: rules proven by mutants | in work | Nov 29 05:54 | Dec 31 and on | 191 of 3,329 rule ids |
 | Proof | Reviews and audits of main | in work | Nov 29 08:00 | Dec 31 and on | 2 reviews open, fixes in work |
 | Proof | Cross-engine state comparison | planned | Dec 03 | Dec 17 | blob codec in |
 | Proof | Analytics: ledger, reach, speed over time | in work | Nov 29 14:40 | Dec 02 | first slice in work |
 | Speed | Bench suite and structural passes | in work | Nov 29 10:32 | Dec 31 and on | 11,630 instr. per decision |
 | Speed | Search sim and random play | done | Nov 29 12:30 | Nov 29 13:45 | measured on both engines |
 | Speed | Automatic mana payment | done | Nov 29 12:30 | Nov 29 13:20 | per-game option, off by default |
-| Speed | Merge gate on instruction counts | done | Nov 29 15:18 | Nov 29 15:23 | report-only until armed |
+| Speed | Merge gate on instruction counts | done | Nov 29 15:18 | Nov 29 15:23 | 16 rows, armed |
 | Play | Server and browser client | in work | Nov 29 13:00 | Dec 03 | browser adapter, card facts, limits in |
 | Play | Four-seat Commander games, real decks | planned | Dec 10 | Dec 31 | not started |
 <!-- roadmap-table:end -->

@@ -79,7 +79,7 @@ fails above the budget set from that week's numbers.
 | Unit of speed | instructions per transition (Callgrind `Ir`); `perf stat instructions:u` only where valgrind is missing | wall time | Deterministic on any host and under load; dirac's gate already uses differenced instruction counts ([dirac-gate.sh](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/scripts/dirac-gate.sh#L16)). Callgrind does not need perf counters, so it runs in containers. |
 | Setup removal | difference two runs: `(Ir(N_large) - Ir(N_small)) / (N_large - N_small)` | subtract a separate empty run | Cancels process start, program load and corpus parse exactly. |
 | When | once per merge-queue batch, head against merge base | per PR | Per-batch keeps cost flat as concurrency grows (operator, 11-27); a red batch bisects. |
-| Budgets | the committed baseline is the ceiling: the gate's `bench-regress` step fails a row more than its tolerance over it ([Regression gate](#regression-gate)); report-only until the owner arms it | a number now; per-PR pinned ceilings | Operator, 11-28: measure first; 11-29: no regression without the owner's approval. One-sided, so no concurrent pull request edits a number. |
+| Budgets | the committed baseline is the ceiling: the gate's `bench-regress` step fails a row more than its tolerance over it ([Regression gate](#regression-gate)); armed (enforce) since 2026-11-29 | a number now; per-PR pinned ceilings | Operator, 11-28: measure first; 11-29: no regression without the owner's approval. One-sided, so no concurrent pull request edits a number. |
 | Cache behaviour | Callgrind cache simulation (D1, LL misses) reported, never gating | hardware counters | Advisory: the simulator's cache is not the host's. |
 | Hash maps | none in `gx-core`, `gx-view`, `gx-search`; elsewhere only off the transition path, with a sign-off | `FxHashMap` with a fixed seed | Iteration order must never reach an event; direct indexing by slot, seat or kind is both deterministic and faster. |
 | Allocator in binaries | jemalloc (`tikv-jemalloc-sys`, gx-alloc feature `jemalloc`), explicit arenas through `mallctl` | system malloc; mimalloc (phase.rs AI binaries) | Explicit arenas let each pool own its memory and be reset or reported on its own. |
@@ -391,7 +391,7 @@ the file. The baseline is an owner-review path, as are `regress.py`, `run.py`, `
 |---|---|
 | `gate.mode` | `report` prints the table and passes; `enforce` fails the gate |
 | `gate.rows` | the gated rows, `bench@seats`; `tools/bench/gate-rows.json` adds rows over this list (move them here with one edit, then delete the file) |
-| `gate.tolerance_pct` | default 2.0: three clean rebuilds at one commit gave 0.000% spread; the margin absorbs codegen drift from unrelated edits |
+| `gate.tolerance_pct` | default 3.0: counts are exact for one binary and one fixed environment (`run.py` runs it from a fixed-length path with a fixed environment; the environment size alone moved a small row 1.7%); the margin absorbs codegen drift from unrelated edits and the baseline having been taken in another environment |
 | `tolerance_pct` on a result row | that row's own tolerance |
 
 <details>

@@ -173,6 +173,16 @@ class Main(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("WARNING: rows did not run", out)
 
+    def test_the_committed_baseline_is_armed_and_a_regression_exits_non_zero(self):
+        doc = r.load(r.BASELINE)
+        self.assertEqual(doc["gate"]["mode"], "enforce")
+        _, _, rows = r.gate_config(doc, r.load_gate_rows(r.GATE_ROWS))
+        k = rows[0]
+        b = next(x for x in doc["results"] if r.key(x) == k)
+        measured = {k: {"instructions": b["instructions"] * 1.5}}
+        v = r.compare(doc, measured, [k])
+        self.assertEqual(r.verdict_lines(v, "enforce")[1], 1)
+
     def test_the_committed_baseline_is_well_formed(self):
         doc = r.load(r.BASELINE)
         mode, tol, rows = r.gate_config(doc, r.load_gate_rows(r.GATE_ROWS))
@@ -181,6 +191,11 @@ class Main(unittest.TestCase):
         have = {r.key(x) for x in doc["results"] if x.get("instructions") is not None}
         self.assertTrue(rows)
         self.assertEqual([k for k in rows if k not in have], [], "every gated row has a baseline count")
+
+
+class Measure(unittest.TestCase):
+    def test_the_measured_program_runs_in_a_fixed_environment(self):
+        self.assertEqual(sorted(r.run.MEASURE_ENV), ["PATH"])
 
 
 class GateRows(unittest.TestCase):
