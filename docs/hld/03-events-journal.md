@@ -252,7 +252,7 @@ regeneration.
 | 60 | game | `Restart` | none | `GAME` | restart (728) |
 | 61 | history | `Tally` | seat, c counter id and n | `TALLY` | "this turn" counts |
 | 62 | history | `Act` | cause action id, a obj, b second obj | `HISTORY` | notifications with no state of their own: `Cycled`, `Crewed`, `Saddled`, `Exploited`, `Evolved`, `Mentored`, `Trained`, `Firebent`, `Plotted`, `PhenomenonEncountered` (312.5), `Planeswalk`, `RollToVisit`, `DieStored`, `BlockersDeclared` (509.1h: closes a `DeclareBlockers` batch, frenzy listens) |
-| 63 | game | `GameSetup` | seat starting seat, c seat count and format row, b starting life (0 leaves life unchanged) | `TURN`, `CONTROL`, `GAME`, `LIFE` | start of game (103.1, 103.2, 103.4): the header's seat count, starting seat and format, and each seat's starting life, which is not a life gain (119.1) |
+| 63 | game | `GameSetup` | seat starting seat, c seat count, format row and the automatic payment option (bit 16), b starting life (0 leaves life unchanged) | `TURN`, `CONTROL`, `GAME`, `LIFE` | start of game (103.1, 103.2, 103.4): the header's seat count, starting seat and format, and each seat's starting life, which is not a life gain (119.1) |
 | 64 | stack | `StackWord` | a stack object, b value, c index, count, release and pool | `STACK` | a stack object's targets and choice pools: 601.2b, 601.2c, 601.2d, 115.7, 707.10c |
 | 65 | turn | `DropTurn` | seat, the newest queued extra turn's | `TURN_PLAN` | 500.11, 800.4j: the newest queued extra turn leaves the queue with no `TurnBegin` (skipped, or its seat has left) |
 | 66 to 69 | none | free | | | ordinary growth |

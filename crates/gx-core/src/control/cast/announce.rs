@@ -94,3 +94,60 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     cx.emit_with(&ev, &[])?;
     Ok(())
 }
+
+/// Share `i` of stack object `o`'s divided amount, 0 when unwritten.
+pub fn share_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef, i: usize) -> u16 {
+    let r = g.regions();
+    let run = r
+        .slots
+        .get(o.slot as usize)
+        .and_then(|s| stack_word::run(s.choice_at));
+    let (w, hi) = stack_word::share_at(i);
+    let word = run
+        .filter(|&(_, n)| w < n)
+        .and_then(|(first, _)| r.choices.get(first + w).copied())
+        .unwrap_or(0);
+    if hi { (word >> 16) as u16 } else { word as u16 }
+}
+
+/// The mode word of stack object `o` (CR 601.2b): bit m set for each
+/// chosen mode m, 0 when it has no choice run (the run's word 0, 05).
+pub fn mode_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> u32 {
+    let r = g.regions();
+    r.slots
+        .get(o.slot as usize)
+        .and_then(|s| stack_word::run(s.choice_at))
+        .and_then(|(first, _)| r.choices.get(first).copied())
+        .unwrap_or(0)
+}
+
+/// The choice-pool words of `spell`'s run: the mode word, then two shares
+/// a word; none when it neither has modes nor divides.
+pub(super) fn choice_words(spell: &Spell<'_>) -> u8 {
+    let n = if spell.divide > 0 {
+        spell.targets.len().min(8)
+    } else {
+        0
+    };
+    if spell.modes > 0 || spell.divide > 0 {
+        stack_word::run_words(n) as u8
+    } else {
+        0
+    }
+}
+
+/// The bounds of target `i`'s share (CR 601.2d): at least 1, and at most
+/// what is left after one for each target still to come, so the total
+/// comes out exact (05 "no dead end"); the last target takes the rest.
+pub(super) fn share_bounds<G: EmitStore>(
+    g: &mut G,
+    o: ObjRef,
+    spell: &Spell<'_>,
+    i: usize,
+) -> (u16, u16) {
+    let n = spell.targets.len().min(8);
+    let given: u16 = (0..i).map(|k| share_of(g, o, k)).sum();
+    let left = spell.divide.saturating_sub(given);
+    let max = left.saturating_sub((n - 1 - i.min(n - 1)) as u16);
+    if i + 1 == n { (left, left) } else { (1, max) }
+}

@@ -7,7 +7,7 @@ use gx_state::event::{EmitError, Guard, commit_guard, guard, undo_guard};
 use gx_state::journal::{FullLog, Journal, MarkOps};
 use gx_state::rng::ChanceSource;
 
-use super::{Ctx, Decision, FrameRef, GameStore, StepError, legal, resume, stall};
+use super::{Ctx, Decision, FrameKind, FrameRef, GameStore, StepError, legal, resume, stall};
 
 pub(super) fn answer_decision<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -52,12 +52,21 @@ pub(super) fn answer_decision<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
 /// where it cannot close (marks are a stack): the guard is undone and the
 /// answer runs again unguarded, which repeats the same writes (no
 /// nondeterminism), and those begins roll their own mark back on failure.
+/// When no mark is open such an answer skips the guard up front
+/// ([`opens_own_mark`]): the guard there would always be undone and the
+/// answer run twice.
 fn answer_atomic<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     dec: Decision,
     posing: FrameRef,
     code: u32,
 ) -> Result<(), StepError> {
+    if opens_own_mark(cx, posing, code) {
+        // 04 "apply": the action's own mark makes it all or nothing from
+        // its first write on, and nothing before it can fail (below).
+        cx.answer(dec.frame, code)?;
+        return resume(cx, posing, dec, code).map(|_| ());
+    }
     let m = guard::<J, L, G>(cx.g, &*cx.log).map_err(stall)?;
     let r = cx
         .answer(dec.frame, code)
@@ -80,4 +89,30 @@ fn answer_atomic<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return resume(cx, posing, dec, code).map(|_| ());
     }
     commit_guard(cx.g, m).map_err(|e| StepError::from(EmitError::Mark(e)))
+}
+
+/// Whether `code`, answering `posing`, is a priority cast or activation
+/// (CR 601.2a, 602.2a) whose `begin` opens its own undo mark with no mark
+/// open, so the answer needs no guard of its own: `ChoiceMade` is the only
+/// write before that mark, and the only refusals after it that `begin` does
+/// not roll back are capacity ones, checked here first. With no mark open
+/// nothing is journalled, so `ChoiceMade` cannot stall; a mark level is
+/// free (`MAX_MARKS` is at least 1); the frame stack must hold the frame.
+/// A listed code names a slot and, for an activation, an ability `begin`
+/// accepts, as `legal` and `begin` run the same tests (05 "no dead end").
+fn opens_own_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    posing: FrameRef,
+    code: u32,
+) -> bool {
+    use crate::legal::{class, class_of};
+    use gx_state::store::d05_cast_resolve::CastFrame;
+    if posing.kind != FrameKind::Priority
+        || !matches!(class_of(code), class::CAST | class::ACTIVATE)
+    {
+        return false;
+    }
+    let r = cx.g.regions();
+    let used = usize::from(r.control.used);
+    !r.mb.is_open() && used + CastFrame::SIZE <= r.frames.len() && r.control.depth < u8::MAX
 }

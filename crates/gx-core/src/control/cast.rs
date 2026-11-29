@@ -45,8 +45,11 @@ use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::{cost, mana, target};
 
 mod announce;
+pub mod autopay;
 mod candidates;
 use announce::{announce_answer, announce_list};
+pub use announce::{mode_of, share_of};
+pub use autopay::autopay_on;
 mod resolving;
 use candidates::{candidates, first_candidate};
 pub use resolving::{begin_resolving, flag};
@@ -433,18 +436,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set(at + PLAN, 8, u64::from_le_bytes(t))?;
             cx.set_pc(f.at, stage::MANA).map(|()| Flow::Continue)
         }
-        stage::MANA => {
-            // 601.2g: with a mana ability to activate the caster decides
-            // (activate one, or pay); with none the pool pays as it is.
-            if super::activate::any_mana(cx, seat) {
-                return Ok(Flow::Decide(Ask {
-                    seat,
-                    answerer: seat,
-                    kind: DecisionKind::Choose,
-                }));
-            }
-            cx.set_pc(f.at, stage::PAY).map(|()| Flow::Continue)
-        }
+        stage::MANA => mana_window(cx, f, seat),
         stage::PAY => {
             let t = cx.read(at + PLAN, 8).to_le_bytes();
             if !mana::pay(cx, seat, &t, 0)? {
@@ -536,6 +528,40 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let b = cx.batch()?;
     cx.emit_with(&Event::new(K::PriorityTo, b).with_seat(seat), &[])?;
     Ok(Flow::Continue)
+}
+
+/// Stage 6 (601.2g): automatic payment's rule when the game option is set
+/// (05 "Automatic payment"), else the window when the caster has a mana
+/// ability to activate, else straight to pay.
+fn mana_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    // 05 "Automatic payment": the option's rule pays when it can.
+    if autopay_on(cx.g) {
+        let t = cx.read(at + PLAN, 8).to_le_bytes();
+        match autopay::next(cx, seat, &t) {
+            autopay::Auto::Pay => {
+                return cx.set_pc(f.at, stage::PAY).map(|()| Flow::Continue);
+            }
+            autopay::Auto::Activate(slot, i) => {
+                return super::activate::begin(cx, seat, slot, i).map(|()| Flow::Continue);
+            }
+            autopay::Auto::Ask => {}
+        }
+    }
+    // 601.2g: with a mana ability to activate the caster decides
+    // (activate one, or pay); with none the pool pays as it is.
+    if super::activate::any_mana(cx, seat) {
+        return Ok(Flow::Decide(Ask {
+            seat,
+            answerer: seat,
+            kind: DecisionKind::Choose,
+        }));
+    }
+    cx.set_pc(f.at, stage::PAY).map(|()| Flow::Continue)
 }
 
 /// The target decision's list: every legal candidate for the target at the
@@ -668,7 +694,15 @@ fn answer_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             }
             super::activate::begin(cx, seat, slot, i)
         }
-        class::DONE => cx.set_pc(f.at, stage::PAY),
+        // `DONE` only as `window` lists it: once the pool pays (F23).
+        class::DONE => {
+            let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+            let cells = mana::pool(cx.g, seat);
+            if mana::plan(&cells, &t, 0).is_none() {
+                return Err(StepError::OutOfRange);
+            }
+            cx.set_pc(f.at, stage::PAY)
+        }
         _ => Err(StepError::OutOfRange),
     }
 }
@@ -745,56 +779,4 @@ fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     lo
-}
-
-/// Share `i` of stack object `o`'s divided amount, 0 when unwritten.
-pub fn share_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef, i: usize) -> u16 {
-    let r = g.regions();
-    let run = r
-        .slots
-        .get(o.slot as usize)
-        .and_then(|s| stack_word::run(s.choice_at));
-    let (w, hi) = stack_word::share_at(i);
-    let word = run
-        .filter(|&(_, n)| w < n)
-        .and_then(|(first, _)| r.choices.get(first + w).copied())
-        .unwrap_or(0);
-    if hi { (word >> 16) as u16 } else { word as u16 }
-}
-
-/// The mode word of stack object `o` (CR 601.2b): bit m set for each
-/// chosen mode m, 0 when it has no choice run (the run's word 0, 05).
-pub fn mode_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> u32 {
-    let r = g.regions();
-    r.slots
-        .get(o.slot as usize)
-        .and_then(|s| stack_word::run(s.choice_at))
-        .and_then(|(first, _)| r.choices.get(first).copied())
-        .unwrap_or(0)
-}
-
-/// The choice-pool words of `spell`'s run: the mode word, then two shares
-/// a word; none when it neither has modes nor divides.
-fn choice_words(spell: &Spell<'_>) -> u8 {
-    let n = if spell.divide > 0 {
-        spell.targets.len().min(8)
-    } else {
-        0
-    };
-    if spell.modes > 0 || spell.divide > 0 {
-        stack_word::run_words(n) as u8
-    } else {
-        0
-    }
-}
-
-/// The bounds of target `i`'s share (CR 601.2d): at least 1, and at most
-/// what is left after one for each target still to come, so the total
-/// comes out exact (05 "no dead end"); the last target takes the rest.
-fn share_bounds<G: EmitStore>(g: &mut G, o: ObjRef, spell: &Spell<'_>, i: usize) -> (u16, u16) {
-    let n = spell.targets.len().min(8);
-    let given: u16 = (0..i).map(|k| share_of(g, o, k)).sum();
-    let left = spell.divide.saturating_sub(given);
-    let max = left.saturating_sub((n - 1 - i.min(n - 1)) as u16);
-    if i + 1 == n { (left, left) } else { (1, max) }
 }

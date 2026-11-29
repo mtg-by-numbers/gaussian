@@ -100,7 +100,7 @@ pub const fn split(arg: u32) -> (u16, u8) {
     ((arg >> 8) as u16, arg as u8)
 }
 
-fn ability_of<'p, G: EmitStore>(
+pub(crate) fn ability_of<'p, G: EmitStore>(
     g: &mut G,
     prog: &'p dyn gx_view::derive::Program,
     slot: u16,
@@ -111,7 +111,7 @@ fn ability_of<'p, G: EmitStore>(
 }
 
 /// Words in a slot bitset at the largest layout.
-const SLOT_WORDS: usize = gx_state::store::n8::S.div_ceil(32);
+pub(crate) const SLOT_WORDS: usize = gx_state::store::n8::S.div_ceil(32);
 
 /// The slots of the permanents that may activate for `seat`, as a bitset
 /// walked in slot order: built from the battlefield's segment (01 "zone
@@ -121,7 +121,7 @@ const SLOT_WORDS: usize = gx_state::store::n8::S.div_ceil(32);
 /// has not lost all abilities (CR 613.1f; F9). The eight-seat layout has
 /// the most slots, so every layout's slots fit. An unreadable `chars` view
 /// offers nothing.
-fn controlled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn controlled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> [u32; SLOT_WORDS] {
@@ -170,7 +170,7 @@ fn may_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The set bits of `set`, ascending.
-fn bits(set: &[u32]) -> impl Iterator<Item = u16> + '_ {
+pub(crate) fn bits(set: &[u32]) -> impl Iterator<Item = u16> + '_ {
     set.iter().enumerate().flat_map(|(k, &w)| {
         let mut m = w;
         core::iter::from_fn(move || {
@@ -228,7 +228,7 @@ pub fn activatable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 /// Whether ability `ab` of the permanent in `slot`, which [`controlled`]
 /// or [`may_activate`] admitted for `seat`, may be activated now (see
 /// [`activatable`]).
-fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
@@ -547,7 +547,7 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The mana word an `ADD_MANA` op adds when its amount is a constant or an
 /// immediate (a register amount is not known before the ability runs).
-fn yield_of(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32]) -> Option<u32> {
+pub(crate) fn yield_of(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32]) -> Option<u32> {
     use gx_prog::op::{Arg, Instr, Opcode};
     let ins = Instr::decode(op).ok().filter(|i| i.op == Opcode::AddMana)?;
     match ins.args.get(1)? {

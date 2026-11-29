@@ -141,6 +141,7 @@ the mana part (601.2h).
 | Target-dependent costs | `cast_cand` prices the cheapest outcome over the target-condition counts reachable from legal candidates; each 601.2c target option is offered only if that outcome stays payable after it | Lock the cost before targets; reject the cast when the full cost is unaffordable | 601.2f follows 601.2c, so the reduction is real at lock time; pricing reachable outcomes gives no false "no" and no dead end. CR 601.2c, 601.2f |
 | Irreversible mana abilities | Rollback undoes to the mark, then re-emits the kept span: mana abilities that moved a card to or out of a library (not to the stack; since the 2026-11-06 pin only through another object's replacement effect, because 605.1a makes an ability whose own cost or effect does so a stack ability), shuffled or revealed a library, and every earlier mana ability of the cast when a kept one paid a mana cost | Undo everything; forbid such abilities mid-cast | CR 734.1 forbids reversing exactly those; keeping a reversible mana ability is always allowed, which makes the earlier-ability closure legal without tracking which unit paid what |
 | Cost total | One `cost` routine computes base, additional, increases, reductions (118.7), locked at 601.2f into the cost plan | Recompute during payment | CR 601.2f locks it; CR 601.8 and 602.4 then hold for free |
+| Automatic payment | A game option chosen at setup and kept in the store; one deterministic rule over mechanical sources, activated through the window's own path in slot order; the window is posed whenever the rule does not pay | Always pay automatically; a policy outside the engine answering the window | Search and simulation want explicit payment where it matters and none where it does not; going through `activate::begin` keeps the events of the explicit path, and the fallback keeps every non-mechanical choice the seat's. CR 601.2g, 601.2h, 605.3a |
 | Mana abilities | `Activate` frame with the `no_stack` flag; resolves inside the frame; resets the pass counter when activated with priority ([D17](00-decisions.md)) | Put on the stack and resolve at once | CR 605.3b, 117.4; no priority, no `Resolve` frame |
 | Linked abilities | Linked-ability records keyed by (ObjRef, link instance id), written by `LinkSet` and `LinkClear` | One chosen value per object (gorge) | gorge's 607 partial and deviates rows all come from per-object storage. CR 607.1, 607.5 |
 
@@ -301,6 +302,58 @@ card and has no random element, in the seat's order (a decision only when two
 parts read each other's results, otherwise canonical order), then the random
 and library-to-public parts. Each part is one `PAY_COST` op that also serves
 resolution-time costs (118.12).
+
+**Automatic payment (game option).**
+
+```mermaid
+flowchart LR
+  W["stage 6<br/>window"] --> O{"autopay<br/>set?"}
+  O -->|no| A["pose window"]
+  O -->|yes| P{"pool<br/>pays?"}
+  P -->|yes| Y["stage 7<br/>pay"]
+  P -->|no| R{"rule<br/>pays?"}
+  R -->|no| A
+  R -->|yes| M["activate lowest<br/>slot source"]
+  M -->|"frame pops"| W
+```
+
+The option is chosen at setup (`game::Options`) and written by `GameSetup`
+into bit 2 of 13's seat header `flags`, so replays and blobs carry it; it is
+off by default. Each time the window would open, the frame runs the rule on
+the current state and activates its lowest-slot source through the same
+`activate::begin` a window answer calls. The events are those of a seat
+answering the window with those abilities in slot order, less the
+`SetDecision` and `ChoiceMade` rows.
+
+- **Mechanical source.** A mana ability (605.1a) with a `{T}` cost and no
+  other cost, no target, and an effect of constant `ADD_MANA` ops only.
+- **The rule.** While the pool plus the chosen sources' mana cannot pay: if
+  a coloured pip, in W, U, B, R, G, C order, has fewer unrestricted units of
+  its type than pips, choose for it the untaken source whose mechanical
+  abilities add the fewest types, ties by lowest slot, with its lowest-index
+  ability adding that type; otherwise (generic and `{S}` pips) the untaken
+  source adding the fewest types, ties by lowest slot, with its lowest-index
+  mechanical ability. Each source is chosen once, and the rule reads only
+  the store, so one state gives one plan.
+- **Still asked.** The window is posed as without the option when the rule
+  runs out of sources: a cost only a mana ability with a mana cost, a side
+  effect or a register amount can pay; restricted mana the cost does not
+  admit; `{S}` from a source that is not snow; a greedy choice that strands
+  a pip. Modes, X and divisions are still announced at stages 1 and 3.
+  Hybrid and Phyrexian pips are not in the cost vector yet.
+- **Activations.** A non-mana ability pays its mana cost from the pool at
+  its stage 7 with no window today, so the option changes nothing there.
+- **Cost.** The rule reads the pool, `chars` (controller) and the battlefield
+  segment's slot status, and writes nothing itself; each opening runs at most
+  one `mana::plan` per chosen source, no allocation (D2).
+
+The listing is unchanged (`castable` reads the same potential), so a cost
+no source can pay is refused the same way with the option on or off.
+
+| 23-turn real-card game | window decisions | decisions | result |
+|---|---:|---:|---|
+| explicit | 65 | 1,053 | seat 3 wins, life -3, -7, -1, 5 |
+| automatic | 0 | 988 | the same |
 
 **Resolve (608.2).** `pc` walks the routine. Stage 0 rechecks an intervening
 "if" (608.2a). Stage 1 re-resolves every target ObjRef (a stale incarnation is
@@ -598,6 +651,8 @@ How each engine decides that a spell is affordable:
 - **keep record**: a final event of an irreversible mana ability written to the mark buffer so that rollback re-emits it (CR 734.1).
 - **coupled source**: a mana source whose units are not independent (one colour for k units, a mana cost, a side cost, a conditional output); needs the exact layer.
 - **object leg**: one object cost part (sacrifice, discard, exile, tap untapped) with a filter and a count.
+- **automatic payment**: the game option under which the engine pays a cast's mana by one documented rule from mechanical sources instead of posing the mana window.
+- **mechanical source**: a permanent with a mana ability whose only cost is `{T}`, with no target and an effect of constant `ADD_MANA` ops only; the only sources automatic payment chooses.
 - **linked-ability record**: a stored value (choice, note or exile set) keyed by an object and a link instance id (CR 607), written by `LinkSet` and cleared by `LinkClear`.
 - **no dead end**: the rule that every option a `Cast` or `Activate` decision offers keeps a completion reachable.
 - Removed: **undo log** (the journal's undo mark replaces it, [D6](00-decisions.md)); **link record** (now linked-ability record, [D13](00-decisions.md)).

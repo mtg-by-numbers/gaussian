@@ -85,6 +85,12 @@ impl RealWorld {
     /// each deck that holds a legendary creature, that card as its commander
     /// in the command zone (taken out of the deck, so it stays 100 cards).
     pub fn started_as(commander: bool) -> Result<Option<(Self, Decision)>, Error> {
+        Self::started_with(commander, game::Options::DEFAULT)
+    }
+
+    /// [`Self::started_as`] with game options (`autopay`: the engine pays
+    /// casts by 05's rule; the same decks, deal and policy).
+    pub fn started_with(commander: bool, options: game::Options) -> Result<Option<(Self, Decision)>, Error> {
         if N != 4 {
             return Err(Error::at("real_game", "four-seat decks only"));
         }
@@ -135,7 +141,7 @@ impl RealWorld {
             if commander {
                 gx_core::control::commander::start(&mut cx, &setup, &lists)
             } else {
-                game::start(&mut cx, &setup)
+                game::start_with(&mut cx, &setup, options)
             }
             .map_err(Error::of("start"))?;
         }
@@ -333,7 +339,14 @@ pub fn real_play(turns: u32) -> Result<Option<(RealStats, Real)>, Error> {
 /// [`real_play`]; with `commander`, at Commander settings
 /// ([`RealWorld::started_as`]).
 pub fn real_play_as(turns: u32, commander: bool) -> Result<Option<(RealStats, Real)>, Error> {
-    let Some((mut w, mut d)) = RealWorld::started_as(commander)? else {
+    real_play_with(turns, commander, game::Options::DEFAULT)
+}
+
+/// [`real_play_as`] with game options: `real_play_with(turns, false,
+/// Options { autopay: true })` is the automatic-payment variant (05
+/// "Automatic payment").
+pub fn real_play_with(turns: u32, commander: bool, options: game::Options) -> Result<Option<(RealStats, Real)>, Error> {
+    let Some((mut w, mut d)) = RealWorld::started_with(commander, options)? else {
         return Ok(None);
     };
     let a = gx_alloc::check::arm();
@@ -362,11 +375,21 @@ const BENCH_TURNS: u32 = 40;
 /// [`BENCH_TURNS`], restarts from its first decision (one copy). Skips
 /// (zero work) when the release is absent.
 pub fn real_game(n: u64) -> Result<Run, Error> {
-    let Some((mut w, first)) = RealWorld::started()? else {
+    real_game_with(n, game::Options::DEFAULT)
+}
+
+/// [`real_game`] with automatic payment (05 "Automatic payment"): the same
+/// decks, deal and policy; a unit is still one posed decision.
+pub fn real_game_autopay(n: u64) -> Result<Run, Error> {
+    real_game_with(n, game::Options { autopay: true })
+}
+
+fn real_game_with(n: u64, options: game::Options) -> Result<Run, Error> {
+    let Some((mut w, first)) = RealWorld::started_with(false, options)? else {
         eprintln!("real_game: SKIP: {}", gx_front::ogram::ABSENT);
         return Ok(Run::default());
     };
-    let Some((mut snap, _)) = RealWorld::started()? else {
+    let Some((mut snap, _)) = RealWorld::started_with(false, options)? else {
         return Ok(Run::default());
     };
     snap.copy_from(&w);
