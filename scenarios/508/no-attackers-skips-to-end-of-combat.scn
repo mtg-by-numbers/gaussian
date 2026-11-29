@@ -1,0 +1,32 @@
+# No creature is declared as an attacker: the declare blockers and combat
+# damage steps are skipped, so the next priority after the declare
+# attackers step is in the end of combat step (CR 508.8).
+scenario no-attackers-skips-to-end-of-combat
+cites 508.8
+source cr-rule 508.8
+seats 2
+format duel
+tag combat step
+def "Filler Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Filler Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack done
+
+[expect]
+decision p1 priority attackers
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end-combat
+untapped @bear

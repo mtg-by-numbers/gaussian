@@ -1,0 +1,31 @@
+# An attacker with fear can be blocked only by an artifact creature or a
+# black creature (CR 702.36b, 509.1b).
+scenario fear-blocked-by-black-or-artifact
+cites 702.36b 509.1b
+source cr-rule 702.36b
+seats 2
+format duel
+tag combat keyword
+def "Night Stalker" creature 2/2 colour B keywords fear
+def "Grave Bear" creature 2/2 colour B
+def "Green Bear" creature 2/2 colour G
+
+[setup]
+card p1 battlefield "Night Stalker" as @a
+card p2 battlefield "Grave Bear" as @ok
+card p2 battlefield "Green Bear" as @no
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @ok @a
+not-offered block @no @a

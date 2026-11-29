@@ -25,6 +25,7 @@ mod combat;
 mod commander;
 mod control;
 mod counts;
+mod deck;
 mod flags;
 mod mutant;
 mod observe;
@@ -123,6 +124,8 @@ pub struct Game<G: Layout> {
     prog: ScenarioProgram,
     /// The stub ability each table row names, if any.
     abilities: Vec<Option<String>>,
+    /// Each seat's deck-check verdict (`deck`, CR 903.5).
+    decks: Vec<String>,
 }
 
 /// A refusal: the scenario fails at that line.
@@ -345,6 +348,7 @@ impl<G: Layout> Game<G> {
             mutation,
             dealing: false,
             prog,
+            decks: Vec::new(),
             abilities: sc.defs.iter().map(|d| d.item.ability.clone()).collect(),
         }
     }
@@ -380,6 +384,7 @@ impl<G: Layout> Game<G> {
             )))
         })?;
         let life = gx_prog::format::format(row).map_or(20, |f| i32::from(f.life(sc.seats)));
+        gm.decks = deck::verdicts(sc, row, mutation);
         // A written position has no `GameSetup`: its header takes the seat
         // count and format row directly (13-seat-header bytes 0 and 6).
         gm.g.regions().seat_fields[0] = sc.seats;

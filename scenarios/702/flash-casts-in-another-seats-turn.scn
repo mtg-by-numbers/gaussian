@@ -1,0 +1,23 @@
+# A creature card with flash can be cast whenever its owner could cast an
+# instant: in another seat's main phase. One without flash can't (CR 702.8a).
+scenario flash-casts-in-another-seats-turn
+cites 702.8a
+source cr-rule 702.8a
+seats 2
+format duel
+tag cast keyword
+def "Swift Elk" creature 2/2 cost {G} keywords flash
+def "Slow Elk" creature 2/2 cost {G}
+
+[setup]
+card p1 hand "Swift Elk" as @swift
+card p1 hand "Slow Elk" as @slow
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p1
+mana p1 {G}
+
+[expect]
+castable @swift
+not-castable @slow

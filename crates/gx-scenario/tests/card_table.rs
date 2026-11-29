@@ -42,7 +42,8 @@ fn a_def_line_parses() {
     assert_eq!(j.targets, vec![dsl::TargetKind::Player]);
     for bad in [
         "def \"X\" 2/2\n",
-        "def \"X\" creature cost {R}\n",
+        // A creature with a cost is a permanent spell; an effect is not its own.
+        "def \"X\" creature cost {R} does \"RET\"\n",
         "def \"X\" creature wings\n",
     ] {
         let t = format!("scenario t\ncites 119.5\nsource cr-rule 119.5\nseats 2\n{bad}[setup]\n");

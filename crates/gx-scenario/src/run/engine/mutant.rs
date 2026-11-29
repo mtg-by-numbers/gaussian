@@ -18,6 +18,8 @@ mod combat;
 mod commander;
 mod keyword;
 mod leave;
+mod moves;
+mod owed;
 mod replace;
 mod rules;
 
@@ -29,7 +31,7 @@ use crate::dsl::{Seat, TapeEntry, Verb};
 use crate::run::Refusal;
 use gx_prog::op::Opcode;
 use gx_state::store::d01_store_identity_zones::Slot;
-use gx_state::zone::{self, Pos, ZoneKind, status};
+use gx_state::zone::{self, Pos, ZoneKind};
 use gx_view::repl_index::stub;
 
 /// One way to break `CoreEngine`.
@@ -298,11 +300,56 @@ pub enum Mutation {
     /// An Aura spell whose target is illegal goes to the battlefield, not
     /// its owner's graveyard (CR 608.3e).
     IllegalAuraEnters,
+    // scen-owed (gx-5ce0): rules built before they had scenarios.
+    /// A cast leaves the card where it was: it never moves to the stack (CR 601.2a).
+    CastLeavesNoStack,
+    /// A permanent spell that resolves goes to its owner's graveyard (CR 608.3).
+    PermanentSpellLost,
+    /// The combat damage step gives no priority: the turn goes on to end of combat (CR 510.3).
+    DamageStepWithoutPriority,
+    /// No attackers declared skips nothing: the turn goes on to the damage step (CR 508.8).
+    NoAttackersNoSkip,
+    /// State-based actions never see a seat that drew from an empty library (CR 704.5b).
+    DrewEmptyIgnored,
+    /// State-based actions never see ten or more poison counters (CR 704.5c).
+    PoisonIgnored,
+    /// The deck check reads any deck size as legal (CR 903.5a).
+    DeckSizeIgnored,
+    /// The deck check reads any number of copies as legal (CR 903.5b).
+    DeckCopiesIgnored,
+    /// The deck check reads no colour identity (CR 903.5c).
+    DeckIdentityIgnored,
+    /// Damage dealt by an op changes no life total, damage or counter (CR 120.3, 120.3a, 120.3c, 120.3e).
+    DamageResultsDropped,
+    /// Damage from a source that left its zone is not dealt (CR 608.2h).
+    DepartedSourceHarmless,
+    /// The card table's equip ability unattaches first: attaching to the same host attaches again (CR 701.3c).
+    EquipReattaches,
+    /// An unattached permanent leaves the battlefield for its owner's graveyard (CR 701.3d).
+    UnattachedLeaves,
+    /// The card table drops flash (CR 702.8a).
+    NoFlash,
+    /// The card table drops hexproof (CR 702.11b).
+    NoHexproof,
+    /// The card table drops shroud (CR 702.18a).
+    NoShroud,
+    /// The card table drops intimidate (CR 702.13b).
+    NoIntimidate,
+    /// The card table drops shadow (CR 702.28b).
+    NoShadow,
+    /// The card table drops horsemanship (CR 702.31b).
+    NoHorsemanship,
+    /// The card table drops fear (CR 702.36b).
+    NoFear,
+    /// The card table drops skulk (CR 702.118b).
+    NoSkulk,
+    /// The card table drops every evasion keyword (CR 509.1b).
+    EvasionIgnored,
 }
 
 impl Mutation {
     /// Every wrong engine, with the CR ids whose scenarios must fail on it.
-    pub const ALL: [(Mutation, &'static [&'static str]); 114] = [
+    pub const ALL: [(Mutation, &'static [&'static str]); 139] = [
         (Mutation::LifeUnchanged, &["119.3"]),
         (Mutation::SetLifeSilent, &["119.5"]),
         (Mutation::DrawFromBottom, &["121.1"]),
@@ -420,6 +467,35 @@ impl Mutation {
         (Mutation::AuraUntargeted, &["303.4a"]),
         (Mutation::AuraEntersUnattached, &["608.3c"]),
         (Mutation::IllegalAuraEnters, &["608.3e"]),
+        // scen-owed (gx-5ce0)
+        (Mutation::CastLeavesNoStack, &["601.2a"]),
+        (Mutation::PermanentSpellLost, &["608.3"]),
+        (Mutation::DamageStepWithoutPriority, &["510.3"]),
+        (Mutation::NoAttackersNoSkip, &["508.8"]),
+        (Mutation::DrewEmptyIgnored, &["704.5b"]),
+        (Mutation::PoisonIgnored, &["704.5c"]),
+        (Mutation::DeckSizeIgnored, &["903.5a"]),
+        (Mutation::DeckCopiesIgnored, &["903.5b"]),
+        (Mutation::DeckIdentityIgnored, &["903.5c"]),
+        (Mutation::AnnounceIgnored, &["107.3a"]),
+        (Mutation::AttackTargetIgnored, &["802.3"]),
+        (
+            Mutation::DamageResultsDropped,
+            &["120.3", "120.3a", "120.3c", "120.3e"],
+        ),
+        (Mutation::DepartedSourceHarmless, &["608.2h"]),
+        (Mutation::EquipReattaches, &["701.3c"]),
+        (Mutation::UnattachedLeaves, &["701.3d"]),
+        (Mutation::NoFlash, &["702.8a"]),
+        (Mutation::NoHexproof, &["702.11b"]),
+        (Mutation::NoShroud, &["702.18a"]),
+        (Mutation::NoIntimidate, &["702.13b"]),
+        (Mutation::NoShadow, &["702.28b"]),
+        (Mutation::NoHorsemanship, &["702.31b"]),
+        (Mutation::NoFear, &["702.36b"]),
+        (Mutation::NoSkulk, &["702.118b"]),
+        (Mutation::EvasionIgnored, &["509.1b"]),
+        (Mutation::NoHaste, &["702.10c"]),
     ];
 }
 
@@ -439,28 +515,8 @@ pub(super) struct Before {
     cursor: u8,
     /// Commander markers hidden from the action (903.9b broken).
     cmdr_hid: Vec<(usize, u8)>,
-}
-
-/// The kind and seat of a seat-owned zone (library, hand, graveyard).
-fn owned(z: u8, seats: usize) -> Option<(ZoneKind, usize)> {
-    (0..seats).find_map(|s| {
-        [
-            (ZoneKind::Library, zone::library(s)),
-            (ZoneKind::Hand, zone::hand(s)),
-            (ZoneKind::Graveyard, zone::graveyard(s)),
-        ]
-        .into_iter()
-        .find(|(_, n)| *n == z)
-        .map(|(k, _)| (k, s))
-    })
-}
-
-fn owned_zone(k: ZoneKind, seat: usize) -> u8 {
-    match k {
-        ZoneKind::Library => zone::library(seat),
-        ZoneKind::Hand => zone::hand(seat),
-        _ => zone::graveyard(seat),
-    }
+    /// What the scen-owed mutations hid or saw.
+    owed: owed::Owed,
 }
 
 impl<G: Layout> Game<G> {
@@ -597,9 +653,11 @@ impl<G: Layout> Game<G> {
         };
         let turns = self.log.of(gx_state::event::EventKind::TurnBegin as u8);
         let cmdr_hid = self.commander_before();
+        let owed = self.owed_before(code, regs);
         let r = self.g.regions();
         Some(Before {
             cmdr_hid,
+            owed,
             slots: r.slots.to_vec(),
             lives: r.seats.iter().map(|s| s.life).collect(),
             library,
@@ -620,6 +678,7 @@ impl<G: Layout> Game<G> {
         self.leave_after(&b);
         self.commander_after(&b.cmdr_hid);
         self.attach_after(&b)?;
+        self.owed_after(&b)?;
         match self.mutation {
             Mutation::LifeUnchanged if !b.decided => {
                 for (s, l) in self.g.regions().seats.iter_mut().zip(&b.lives) {
@@ -648,120 +707,5 @@ impl<G: Layout> Game<G> {
             _ => {}
         }
         Ok(())
-    }
-
-    fn keep_objects(&mut self, b: &Before) {
-        for (s, old) in self.g.regions().slots.iter_mut().zip(&b.slots) {
-            if s.zone != old.zone && old.zone != zone::NONE && s.zone != zone::NONE {
-                s.incarnation = old.incarnation;
-                s.status = old.status;
-                s.damage = old.damage;
-                s.counters_0 = old.counters_0;
-                s.counters_1 = old.counters_1;
-                s.counters_2 = old.counters_2;
-            }
-        }
-    }
-
-    /// The drawn card takes the identity of the library's bottom card.
-    fn draw_from_bottom(&mut self, b: &Before) {
-        let (Some(&top), Some(&bottom)) = (b.library.first(), b.library.last()) else {
-            return;
-        };
-        let r = self.g.regions();
-        let (t, m) = (top as usize, bottom as usize);
-        let (Some(&a), Some(&c)) = (r.slots.get(t), r.slots.get(m)) else {
-            return;
-        };
-        if t == m {
-            return;
-        }
-        for (i, from) in [(t, c), (m, a)] {
-            if let Some(s) = r.slots.get_mut(i) {
-                s.card = from.card;
-                s.face = from.face;
-                s.cmdr = from.cmdr;
-            }
-        }
-    }
-
-    /// Moves every card that went into its owner's library, hand or
-    /// graveyard from under another seat's control into that seat's instead.
-    fn move_to_controller(&mut self, b: &Before) -> Result<(), Refusal> {
-        let seats = self.seats as usize;
-        for (i, old) in b.slots.iter().enumerate() {
-            let mut r = self.g.regions();
-            let Some(now) = r.slots.get(i).copied() else {
-                continue;
-            };
-            let (ctl, own) = (usize::from(old.controller()), usize::from(now.owner()));
-            if now.zone == old.zone || ctl == own || ctl >= seats {
-                continue;
-            }
-            if let Some((k, _)) = owned(now.zone, seats) {
-                r.parts()
-                    .move_slot(i as u16, now.zone, owned_zone(k, ctl), Pos::Top)
-                    .map_err(|e| refused(format!("{e:?}")))?;
-            }
-        }
-        Ok(())
-    }
-
-    /// Puts back every card that went from a `from` zone to a `to` zone.
-    fn undo_moves(&mut self, b: &Before, from: ZoneKind, to: ZoneKind) -> Result<(), Refusal> {
-        let seats = self.seats as usize;
-        for (i, old) in b.slots.iter().enumerate() {
-            let mut r = self.g.regions();
-            let Some(z) = r.slots.get(i).map(|s| s.zone) else {
-                continue;
-            };
-            let (Some((fk, _)), Some((tk, _))) = (owned(old.zone, seats), owned(z, seats)) else {
-                continue;
-            };
-            if fk == from && tk == to {
-                r.parts()
-                    .move_slot(i as u16, z, old.zone, Pos::Top)
-                    .map_err(|e| refused(format!("{e:?}")))?;
-            }
-        }
-        Ok(())
-    }
-
-    /// Every card that went from the stack to a graveyard goes on to exile.
-    fn exile_resolved(&mut self, b: &Before) -> Result<(), Refusal> {
-        let n = self.n();
-        for (i, old) in b.slots.iter().enumerate() {
-            let mut r = self.g.regions();
-            let Some(z) = r.slots.get(i).map(|s| s.zone) else {
-                continue;
-            };
-            let to_gy = matches!(
-                owned(z, self.seats as usize),
-                Some((ZoneKind::Graveyard, _))
-            );
-            if old.zone == zone::stack(n) && to_gy {
-                r.parts()
-                    .move_slot(i as u16, z, zone::exile(n), Pos::Top)
-                    .map_err(|e| refused(format!("{e:?}")))?;
-            }
-        }
-        Ok(())
-    }
-
-    /// When the action untapped anything, every permanent untaps.
-    fn untap_all(&mut self, b: &Before) {
-        let n = self.n();
-        let r = self.g.regions();
-        let untapped = r.slots.iter().zip(&b.slots).any(|(s, o)| {
-            o.status & status::TAPPED != 0 && s.status & status::TAPPED == 0 && s.zone == o.zone
-        });
-        if !untapped {
-            return;
-        }
-        for s in r.slots.iter_mut() {
-            if s.zone == zone::battlefield(n) {
-                s.status &= !status::TAPPED;
-            }
-        }
     }
 }

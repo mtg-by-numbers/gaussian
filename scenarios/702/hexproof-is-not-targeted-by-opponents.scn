@@ -1,0 +1,22 @@
+# A creature with hexproof can't be the target of a spell an opponent
+# controls: with it the only creature, the spell can't be cast (CR 702.11b).
+scenario hexproof-is-not-targeted-by-opponents
+cites 702.11b
+source cr-rule 702.11b
+seats 2
+format duel
+tag target keyword
+def "Spark Dart" instant cost {R} target creature does "RET"
+def "Veiled Lynx" creature 2/2 keywords hexproof
+
+[setup]
+card p1 hand "Spark Dart" as @dart
+card p2 battlefield "Veiled Lynx" as @lynx
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+mana p1 {R}
+
+[expect]
+not-castable @dart

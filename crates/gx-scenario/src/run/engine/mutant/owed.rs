@@ -1,0 +1,215 @@
+//! `gx-scenario::run::engine::mutant::owed`: mutations for rules that were
+//! built before they had scenarios (scen-owed, gx-5ce0): casting and
+//! resolving (601.2a, 608.3), the combat steps (508.8, 510.3), seat checks
+//! (704.5b, 704.5c), damage results (120.3, 608.2h), attachments (701.3d)
+//! and the keywords the card table drops. The deck-check ones (903.5a to
+//! 903.5c) live in `deck`, the equip one (701.3c) in `program`. Each breaks
+//! the store around one action, outside `emit`: a fixture, never a game.
+
+use super::super::{Game, Layout, refused};
+use super::{Before, Mutation};
+use crate::run::Refusal;
+use gx_prog::op::Opcode;
+use gx_state::event::facet;
+use gx_state::store::{self, ObjRef};
+use gx_state::zone::{self, DREW_EMPTY, Pos, status};
+use gx_view::ce::part::{Program, attach};
+use gx_view::chars::kw;
+
+/// The declare attackers, combat damage and end of combat indexes of `dsl::STEPS`.
+const ATTACKERS: u8 = 5;
+const DAMAGE: u8 = 7;
+const END_COMBAT: u8 = 8;
+
+/// What an owed mutation hid or saw before an action.
+#[derive(Default)]
+pub(super) struct Owed {
+    /// The action's op and its first register, when it was an `op`.
+    op: Option<(Opcode, u32)>,
+    /// (seat, poison) hidden from a decision verb.
+    seats: Vec<(usize, u32)>,
+}
+
+impl Mutation {
+    /// The keyword bits the card table drops under an owed mutation.
+    pub(in crate::run::engine) fn owed_keywords(self) -> u64 {
+        match self {
+            Mutation::NoFlash => kw::FLASH,
+            Mutation::NoHexproof => kw::HEXPROOF,
+            Mutation::NoShroud => kw::SHROUD,
+            Mutation::NoIntimidate => kw::INTIMIDATE,
+            Mutation::NoShadow => kw::SHADOW,
+            Mutation::NoHorsemanship => kw::HORSEMANSHIP,
+            Mutation::NoFear => kw::FEAR,
+            Mutation::NoSkulk => kw::SKULK,
+            Mutation::EvasionIgnored => {
+                kw::FLYING
+                    | kw::MENACE
+                    | kw::INTIMIDATE
+                    | kw::SHADOW
+                    | kw::HORSEMANSHIP
+                    | kw::FEAR
+                    | kw::SKULK
+            }
+            _ => 0,
+        }
+    }
+}
+
+impl<G: Layout> Game<G> {
+    /// Hides from a decision verb the poison counters the mutation ignores
+    /// (704.5c), and notes an `op`'s code.
+    pub(super) fn owed_before(&mut self, code: Option<Opcode>, regs: &[u32; 8]) -> Owed {
+        let mut o = Owed {
+            op: code.map(|c| (c, regs[0])),
+            seats: Vec::new(),
+        };
+        if code.is_some() || self.mutation != Mutation::PoisonIgnored {
+            return o;
+        }
+        for si in 0..self.seats as usize {
+            let Some(s) = self.g.regions().seats.get_mut(si) else {
+                continue;
+            };
+            let p = u32::from(s.poison);
+            if p < 10 {
+                continue;
+            }
+            s.poison = 0;
+            o.seats.push((si, p));
+            self.touched(None, Some(si), facet::SEAT_COUNTERS);
+        }
+        o
+    }
+
+    /// Restores what [`Game::owed_before`] hid, then breaks the store after
+    /// the action as the owed mutation says.
+    pub(super) fn owed_after(&mut self, b: &Before) -> Result<(), Refusal> {
+        for &(si, p) in &b.owed.seats {
+            if let Some(s) = self.g.regions().seats.get_mut(si) {
+                s.poison = s.poison.saturating_add(p as _);
+            }
+            self.touched(None, Some(si), facet::SEAT_COUNTERS);
+        }
+        if self.mutation == Mutation::DrewEmptyIgnored {
+            self.forget_empty_draws();
+        }
+        let cursor = self.g.regions().turn_plan.cursor;
+        let to = match self.mutation {
+            Mutation::DamageStepWithoutPriority if b.decided && cursor == DAMAGE => END_COMBAT,
+            Mutation::NoAttackersNoSkip
+                if b.decided && b.cursor == ATTACKERS && cursor == END_COMBAT =>
+            {
+                DAMAGE
+            }
+            _ => cursor,
+        };
+        if to != cursor {
+            self.g.regions().turn_plan.cursor = to;
+            self.touched(None, None, facet::TURN_PLAN);
+        }
+        match (self.mutation, b.owed.op) {
+            (Mutation::DamageResultsDropped, Some((Opcode::DealDamage, _))) => {
+                self.undo_op_damage(b, true);
+            }
+            (Mutation::DepartedSourceHarmless, Some((Opcode::DealDamage, src))) => {
+                let gone = store::resolve(self.g.regions().slots, ObjRef::from_u32(src)).is_none();
+                if gone {
+                    self.undo_op_damage(b, false);
+                }
+            }
+            (Mutation::UnattachedLeaves, Some((Opcode::Unattach, _))) => self.owed_moves(b)?,
+            (Mutation::CastLeavesNoStack | Mutation::PermanentSpellLost, None) => {
+                self.owed_moves(b)?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// No seat keeps the drew-from-empty mark past an action (704.5b broken).
+    fn forget_empty_draws(&mut self) {
+        for si in 0..self.seats as usize {
+            let marked = self.g.regions().seats.get_mut(si).is_some_and(|s| {
+                let m = s.flags & DREW_EMPTY != 0;
+                s.flags &= !DREW_EMPTY;
+                m
+            });
+            if marked {
+                self.touched(None, Some(si), facet::SEAT_STATUS);
+            }
+        }
+    }
+
+    /// Puts back the life totals and, with `objects`, the damage, counters
+    /// and deathtouch marks an op's damage wrote (120.3 broken).
+    fn undo_op_damage(&mut self, b: &Before, objects: bool) {
+        for (si, l) in b.lives.iter().enumerate() {
+            self.set_life(si, *l);
+        }
+        if !objects {
+            return;
+        }
+        for (i, old) in b.slots.iter().enumerate() {
+            let same = self
+                .g
+                .regions()
+                .slots
+                .get(i)
+                .is_some_and(|s| s.zone == old.zone && s.incarnation == old.incarnation);
+            if same {
+                self.write_slot(i, |s| {
+                    s.damage = old.damage;
+                    s.counters_0 = old.counters_0;
+                    s.counters_1 = old.counters_1;
+                    s.counters_2 = old.counters_2;
+                    s.status =
+                        (s.status & !status::DEATHTOUCHED) | (old.status & status::DEATHTOUCHED);
+                });
+            }
+        }
+    }
+
+    /// The zone moves of the owed mutations: a cast card back to its
+    /// owner's hand (601.2a), a resolved permanent spell or an unattached
+    /// permanent on to its owner's graveyard (608.3, 701.3d).
+    fn owed_moves(&mut self, b: &Before) -> Result<(), Refusal> {
+        let n = self.n();
+        let none = ObjRef::NONE.to_u32();
+        let (stack, bf) = (zone::stack(n), zone::battlefield(n));
+        for (i, old) in b.slots.iter().enumerate() {
+            let Some(now) = self.g.regions().slots.get(i).copied() else {
+                continue;
+            };
+            let owner = usize::from(now.owner());
+            let to = match self.mutation {
+                Mutation::CastLeavesNoStack
+                    if old.zone == zone::hand(owner) && now.zone == stack =>
+                {
+                    zone::hand(owner)
+                }
+                Mutation::PermanentSpellLost
+                    if old.zone == stack
+                        && now.zone == bf
+                        && self.prog.face(now.card, now.face).attach != attach::AURA =>
+                {
+                    zone::graveyard(owner)
+                }
+                Mutation::UnattachedLeaves
+                    if old.zone == bf
+                        && now.zone == bf
+                        && old.attached != none
+                        && now.attached == none =>
+                {
+                    zone::graveyard(owner)
+                }
+                _ => continue,
+            };
+            let mut r = self.g.regions();
+            r.parts()
+                .move_slot(i as u16, now.zone, to, Pos::Top)
+                .map_err(|e| refused(format!("{e:?}")))?;
+        }
+        Ok(())
+    }
+}
