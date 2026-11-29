@@ -1,0 +1,345 @@
+//! A program linked per game from deck lists (`gx_bench::real_cmdr::link`)
+//! and the legality word from the release's statuses (15 "Legality word",
+//! CR 100.2a, 903.5): a banned card is refused by a format row reading the
+//! field it is banned in and passes a row whose field marks it legal; the
+//! four Commander decks still pass; linking their lists by Oracle id plays
+//! the same game; a list with blocked cards is refused card by card; more
+//! cards than the program's id space is refused. Prints Oracle ids and
+//! counts only; skips, saying so, when the release is absent.
+
+gx_alloc::install!();
+
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+use gx_bench::real::{Missing, Real};
+use gx_bench::real_cmdr::{self, link};
+use gx_bench::transition::n4;
+use gx_prog::card::CardId;
+use gx_prog::format::{DeckError, FIELDS, FORMATS, Format, LegalityField, Status};
+
+/// Turns a game may take (as `real_commander`'s test).
+const TURNS: u32 = 240;
+
+/// The pool, loaded once for the binary: (pool, load CPU ms on this
+/// thread, resident kB before and after).
+fn pool() -> Option<&'static link::Pool> {
+    static POOL: OnceLock<Option<(link::Pool, u64, u64, u64)>> = OnceLock::new();
+    POOL.get_or_init(|| {
+        let before = rss_kb();
+        let t = cpu_ms();
+        let p = match link::Pool::load() {
+            Ok(p) => p,
+            Err(Missing::Absent) => return None,
+            Err(Missing::Broken(e)) => panic!("{e}"),
+        };
+        let (d, after) = (cpu_ms() - t, rss_kb());
+        println!("link: Pool::load cpu_ms={d} rss_kb_before={before} rss_kb_after={after}");
+        Some((p, d, before, after))
+    })
+    .as_ref()
+    .map(|(p, ..)| p)
+}
+
+fn skip() {
+    println!("link: SKIP: {}", gx_front::ogram::ABSENT);
+}
+
+/// This thread's CPU time in ms (Linux `schedstat`), 0 elsewhere: the
+/// workspace bans the wall clock, and CPU time is steady on a loaded box.
+fn cpu_ms() -> u64 {
+    std::fs::read_to_string("/proc/thread-self/schedstat")
+        .ok()
+        .and_then(|s| s.split_whitespace().next()?.parse::<u64>().ok())
+        .map_or(0, |ns| ns / 1_000_000)
+}
+
+/// Resident set size in kB (Linux), 0 elsewhere.
+fn rss_kb() -> u64 {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|s| {
+            s.lines()
+                .find(|l| l.starts_with("VmRSS:"))
+                .and_then(|l| l.split_whitespace().nth(1)?.parse().ok())
+        })
+        .unwrap_or(0)
+}
+
+/// The constructed row reading `field` (no commanders, 60 cards).
+fn row_of(field: LegalityField) -> Option<&'static Format> {
+    FORMATS
+        .iter()
+        .find(|f| f.commander.is_none() && f.legality == field)
+}
+
+/// The Oracle id of `c`'s card id `id`, through its name.
+fn oracle_of(p: &link::Pool, c: &real_cmdr::RealCmdr, id: u16) -> String {
+    let name = &c.names[usize::from(id) - 1];
+    p.resolve(name).expect("a deck card resolves").to_owned()
+}
+
+/// CR 100.2a: a pool card the release marks banned in a constructed field
+/// fails the deck check of the row reading that field, and passes the row
+/// of a field marking it legal. Prints pool counts by status per field.
+#[test]
+fn banned_card_refused_by_its_field_only() {
+    let Some(p) = pool() else { return skip() };
+    let mut counts = [[0usize; 4]; 7];
+    for id in p.lowered_ids() {
+        let w = p.legality(id);
+        for (k, (f, _)) in FIELDS.iter().enumerate() {
+            counts[k][w.get(*f) as usize] += 1;
+        }
+    }
+    for (k, (_, name)) in FIELDS.iter().enumerate() {
+        let [n, l, r, b] = counts[k];
+        println!("link: lowered pool {name} not_legal={n} legal={l} restricted={r} banned={b}");
+    }
+    let pick = p.lowered_ids().find_map(|id| {
+        let w = p.legality(id);
+        let banned = FIELDS
+            .iter()
+            .map(|f| f.0)
+            .find(|&f| w.get(f) == Status::Banned && row_of(f).is_some())?;
+        let legal = FIELDS
+            .iter()
+            .map(|f| f.0)
+            .find(|&f| w.get(f) == Status::Legal && row_of(f).is_some())?;
+        p.reasons(id)
+            .is_empty()
+            .then(|| (id.to_owned(), banned, legal))
+    });
+    let (card, banned, legal) =
+        pick.expect("a linkable pool card banned in one constructed field and legal in another");
+    println!("link: banned card {card} field {banned:?}, legal in {legal:?}");
+    let c = real_cmdr::load().unwrap_or_else(|e| panic!("{e:?}"));
+    let basic = oracle_of(p, &c, *c.decks[0].last().expect("a deck"));
+    let list = link::List {
+        main: vec![(card.clone(), 1), (basic, 59)],
+        commanders: Vec::new(),
+    };
+    let l = link::link(p, &[list]).unwrap_or_else(|r| panic!("{:?}", r.by_reason));
+    let id = l.decks[0][0];
+    let fb = row_of(banned).expect("row");
+    let fl = row_of(legal).expect("row");
+    assert_eq!(
+        l.check(0, fb),
+        Err(DeckError::Banned(CardId(id))),
+        "banned in {}",
+        fb.name
+    );
+    assert_eq!(l.check(0, fl), Ok(()), "legal in {}", fl.name);
+}
+
+/// CR 903.5: the four built decks pass the Commander check under the
+/// release's own statuses, and the facts carry those statuses (not one
+/// word for every card).
+#[test]
+fn commander_decks_pass_with_release_statuses() {
+    let c = match real_cmdr::load() {
+        Ok(c) => c,
+        Err(Missing::Absent) => return skip(),
+        Err(Missing::Broken(e)) => panic!("{e}"),
+    };
+    for k in 0..4 {
+        c.check(k).unwrap_or_else(|e| panic!("deck {k}: {e:?}"));
+    }
+    let words: std::collections::BTreeSet<u16> =
+        c.facts.iter().skip(1).map(|f| f.legality.0).collect();
+    println!(
+        "link: distinct legality words in the Commander program: {}",
+        words.len()
+    );
+    assert!(words.len() > 1, "the facts carry each card's own statuses");
+    assert!(
+        c.facts.iter().skip(1).all(
+            |f| f.legality.get(LegalityField::Commander) == Status::Legal
+                || f.legality.get(LegalityField::Commander) == Status::Restricted
+        ),
+        "every pool card is Commander-legal"
+    );
+}
+
+/// The four Commander decks' lists, by Oracle id, in library order.
+fn lists_of(p: &link::Pool, c: &real_cmdr::RealCmdr) -> Vec<link::List> {
+    (0..4)
+        .map(|k| {
+            let mut main: Vec<(String, u32)> = Vec::new();
+            for &id in &c.decks[k] {
+                let o = oracle_of(p, c, id);
+                match main.last_mut() {
+                    Some((last, n)) if *last == o => *n += 1,
+                    _ => main.push((o, 1)),
+                }
+            }
+            link::List {
+                main,
+                commanders: vec![oracle_of(p, c, c.commanders[k])],
+            }
+        })
+        .collect()
+}
+
+/// Linking the four decks' lists gives the same program ids, decks and
+/// facts as `real_cmdr::load`, and its seed-1 game the same chain hash,
+/// turns and winners as `real_cmdr_play(1, ..)`. Prints the link time.
+#[test]
+fn linked_lists_play_the_built_game() {
+    let Some(p) = pool() else { return skip() };
+    let c = real_cmdr::load().unwrap_or_else(|e| panic!("{e:?}"));
+    let lists = lists_of(p, &c);
+    let t = cpu_ms();
+    let l = link::link(p, &lists).unwrap_or_else(|r| panic!("{:?}", r.by_reason));
+    println!(
+        "link: link of four 100-card lists cpu_ms={} cards={}",
+        cpu_ms() - t,
+        l.book.len()
+    );
+    assert_eq!(l.names, c.names, "same cards, same ids");
+    assert_eq!(l.facts, c.facts, "same deck facts");
+    for k in 0..4 {
+        assert_eq!(l.decks[k], c.decks[k], "deck {k}");
+        assert_eq!(l.commanders[k], vec![c.commanders[k]], "commander {k}");
+        l.check(k, &FORMATS[0])
+            .unwrap_or_else(|e| panic!("deck {k}: {e:?}"));
+    }
+    let want = n4::real_cmdr_play(1, TURNS)
+        .unwrap_or_else(|e| panic!("{e:?}"))
+        .expect("release present");
+    let colours: [u8; 4] = core::array::from_fn(|k| {
+        let cm = l.commanders[k][0];
+        l.facts[usize::from(cm)].identity.bits().trailing_zeros() as u8
+    });
+    let real = Real {
+        lowerable: l.book.len(),
+        decks: core::array::from_fn(|k| l.decks[k].clone()),
+        names: l.names.clone(),
+        colours,
+        spells: [real_cmdr::SPELLS; 4],
+        facts: l.facts.clone(),
+        book: l.book,
+    };
+    let seating = n4::Seating {
+        libraries: core::array::from_fn(|i| real.decks[i % 4].clone()),
+        commanders: core::array::from_fn(|i| Some(l.commanders[i % 4][0])),
+        seed: 1,
+        commander: true,
+        options: gx_core::control::game::Options::DEFAULT,
+        policy: n4::Policy::Commander,
+        record: true,
+    };
+    let (mut w, mut d) = n4::RealWorld::seat(real, seating).unwrap_or_else(|e| panic!("{e:?}"));
+    while w.stats.turns <= TURNS {
+        match w
+            .play_j::<gx_state::journal::Full>(&d)
+            .unwrap_or_else(|e| panic!("{e:?}"))
+        {
+            gx_core::control::Outcome::Decision(next) => d = next,
+            _ => break,
+        }
+    }
+    let hash = w.reach.as_ref().expect("recorded").hash();
+    println!(
+        "link: seed 1 turns={} winners={:#06b}",
+        w.stats.turns, w.stats.winners
+    );
+    assert_eq!(hash, want.reach.hash(), "chain hash");
+    assert_eq!(w.stats.turns, want.stats.turns, "turns");
+    assert_eq!(w.stats.winners, want.stats.winners, "winners");
+}
+
+/// A list naming an unknown card, a pool card the front end refuses and a
+/// lowered card the compiler refuses is refused with each card's reasons,
+/// counted by reason, and no program.
+#[test]
+fn blocked_cards_refused_with_reasons() {
+    let Some(p) = pool() else { return skip() };
+    let engine = |k: &str| k.starts_with("engine:") || k.starts_with("compile:");
+    let front = p
+        .ids()
+        .find(|id| !p.is_lowered(id) && !p.reasons(id).is_empty())
+        .expect("a pool card the front end refuses")
+        .to_owned();
+    let compile = p
+        .lowered_ids()
+        .find(|id| p.reasons(id).iter().any(|k| engine(k)))
+        .expect("a lowered card the compiler refuses")
+        .to_owned();
+    let good = p
+        .lowered_ids()
+        .find(|id| p.reasons(id).is_empty())
+        .expect("a card that links")
+        .to_owned();
+    let unknown = "no-such-card".to_owned();
+    let list = link::List {
+        main: vec![
+            (good, 1),
+            (unknown.clone(), 1),
+            (front.clone(), 2),
+            (compile.clone(), 1),
+        ],
+        commanders: Vec::new(),
+    };
+    let r = match link::link(p, &[list]) {
+        Ok(_) => panic!("a list with blocked cards links"),
+        Err(r) => r,
+    };
+    println!("link: refused {:?}", r.by_reason);
+    let by: BTreeMap<&str, &Vec<String>> = r.cards.iter().map(|(k, v)| (k.as_str(), v)).collect();
+    assert_eq!(
+        r.cards.len(),
+        3,
+        "one entry per blocked card: {:?}",
+        r.cards
+    );
+    assert_eq!(
+        by.get(unknown.as_str()).map(|v| v.as_slice()),
+        Some(&["pool:absent".to_owned()][..])
+    );
+    assert!(
+        by[front.as_str()]
+            .iter()
+            .all(|k| !engine(k) && k != "pool:absent"),
+        "front-end kinds"
+    );
+    assert!(
+        by[compile.as_str()].iter().all(|k| engine(k)),
+        "compiler kinds"
+    );
+    assert_eq!(r.by_reason.get("pool:absent"), Some(&1));
+    let total: usize = r.cards.iter().map(|(_, v)| v.len()).sum();
+    assert_eq!(
+        r.by_reason.values().sum::<usize>(),
+        total,
+        "each card counted once per reason"
+    );
+}
+
+/// More distinct cards than the program's routine id space (1,023) is
+/// refused `link:id space` before anything compiles.
+#[test]
+fn past_the_id_space_is_refused() {
+    let Some(p) = pool() else { return skip() };
+    let main: Vec<(String, u32)> = p
+        .lowered_ids()
+        .take(link::ID_SPACE + 1)
+        .map(|id| (id.to_owned(), 1))
+        .collect();
+    assert_eq!(main.len(), link::ID_SPACE + 1);
+    let r = match link::link(
+        p,
+        &[link::List {
+            main,
+            commanders: Vec::new(),
+        }],
+    ) {
+        Ok(_) => panic!("1,024 cards link"),
+        Err(r) => r,
+    };
+    assert_eq!(
+        r.by_reason.get("link:id space"),
+        Some(&(link::ID_SPACE + 1))
+    );
+    assert!(r.cards.is_empty());
+}

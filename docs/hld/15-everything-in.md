@@ -667,7 +667,15 @@ to the published IR or is refused with a kind (02's kinds plus `deferred`), and
 cards refused as `deferred` by group, and cards refused for any other kind.
 
 **Legality word** in `gx-prog::format`: 16 bits per card, two bits per format
-(not legal, legal, restricted, banned).
+(not legal, legal, restricted, banned). The word comes from the face release's
+own statuses: `gx-front::ogram::Release::legalities` reads the Oracle
+snapshot's `legalities` per card (legal 1, restricted 2, banned 3, anything else
+0, in the field order below), and `gx-bench` packs them into each card's
+`DeckFacts::legality` when it builds a program; a card the snapshot does not list
+gets the empty word. The deck check (`format::deck::check`) then refuses a card
+banned or not legal in its row's field (CR 100.2a). A game's program is linked
+from its deck lists (`gx-bench::real_cmdr::link`: the pool loaded once, the
+lists' cards compiled per game, at most 1,023 cards).
 
 <details>
 <summary>Full numbers: card coverage by format, 8 rows</summary>
@@ -677,7 +685,7 @@ cards refused as `deferred` by group, and cards refused for any other kind.
 | 0 to 1 | Commander | also feeds Brawl and Oathbreaker rows' card checks |
 | 2 to 3 | Legacy | |
 | 4 to 5 | Vintage | the only use of restricted |
-| 6 to 7 | Pauper | from printed rarities in the card data |
+| 6 to 7 | Pauper | the snapshot's pauper status |
 | 8 to 9 | Modern | |
 | 10 to 11 | Pioneer | |
 | 12 to 13 | Standard | |
@@ -856,8 +864,8 @@ targets set by the order, not commitments.
    the Commander pool is mostly playable. Recommended: keep January.
 2. Grand Melee needs ten or more seats (CR 807.1) and several stacks (807.5); is a
    16-seat build acceptable, or should Grand Melee be capped at a smaller pod?
-3. Pauper legality comes from printed rarities: does the Oracle card data the
-   front end reads carry them, or does `gx-prog::format` need a second input?
+3. Answered: Pauper legality comes from the Oracle snapshot's own pauper status
+   (`Release::legalities`); `gx-prog::format` needs no second input.
 4. Should D stay 2 for subgames, with deeper nesting a stall, given one card uses it?
 
 ## Glossary additions

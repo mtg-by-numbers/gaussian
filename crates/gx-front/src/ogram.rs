@@ -23,7 +23,7 @@
 
 use crate::json::{self, Value};
 use crate::{inflate, sha256};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// The pinned release tag.
@@ -41,6 +41,17 @@ pub const SCHEMA_VERSION: i64 = 229;
 pub const SCHEMA_SHA256: &str = "831b4bf4bd872e214f98cce0326d15c0ec4e3c3895c51ad8a27dd96e25bfa8d4";
 /// The schema file's name inside a release directory.
 pub const SCHEMA_FILE: &str = "schema-229.json";
+/// The snapshot's `legalities` keys [`Release::legalities`] reads, in the
+/// legality word's field order (`gx_prog::format::legality::FIELDS`).
+pub const LEGALITY_FORMATS: [&str; 7] = [
+    "commander",
+    "legacy",
+    "vintage",
+    "pauper",
+    "modern",
+    "pioneer",
+    "standard",
+];
 
 /// Why a release was refused.
 #[derive(Debug)]
@@ -221,6 +232,36 @@ impl Release {
             Ok(())
         })?;
         Ok(pool)
+    }
+
+    /// Each snapshot card's legality status codes by Oracle id (the
+    /// `card_faces` fallback as [`Release::pool`]), in [`LEGALITY_FORMATS`]
+    /// order (the legality word's field order, 15 "Legality word"): `legal`
+    /// 1, `restricted` 2, `banned` 3, anything else (or absent) 0.
+    pub fn legalities(&self) -> Result<BTreeMap<String, [u8; 7]>, Error> {
+        let mut out = BTreeMap::new();
+        self.lines("oracle-source.jsonl.gz", SOURCE_SHA256, |r, _| {
+            let Some(id) = r.get("oracle_id").and_then(Value::str).or_else(|| {
+                r.get("card_faces")
+                    .and_then(Value::arr)
+                    .and_then(|f| f.first())
+                    .and_then(|f| f.get("oracle_id"))
+                    .and_then(Value::str)
+            }) else {
+                return Ok(());
+            };
+            let l = r.get("legalities");
+            let codes =
+                LEGALITY_FORMATS.map(|f| match l.and_then(|l| l.get(f)).and_then(Value::str) {
+                    Some("legal") => 1,
+                    Some("restricted") => 2,
+                    Some("banned") => 3,
+                    _ => 0,
+                });
+            out.insert(id.to_owned(), codes);
+            Ok(())
+        })?;
+        Ok(out)
     }
 
     /// The directory the release was opened from.

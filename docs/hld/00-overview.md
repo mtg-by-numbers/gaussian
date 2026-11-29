@@ -75,7 +75,7 @@ needs a module not listed proposes it under *Module map additions*.
 | | `routine` | effects, costs, conditions to routines | `compile` |
 | | `keyword` | keywords expanded into abilities, statics, replacements, checks | `compile` |
 | | `layout` | card definition layout, face tables | `compile` |
-| | `link` | linking one game's program from card IR | `compile` |
+| | `link` | doc comment only: a game's program is linked in `gx-bench::real_cmdr::link` (pool, deck lists, legality word, `RealBook::of`) | `compile` |
 | `gx-prog` | `op` | the op set and its 8-byte encoding | `op` |
 | | `card`, `table` | card definitions, deck facts, static tables (types, subtypes, counters, colours, names) | `table` |
 | | `filter` | filter records, clauses and read-sets | `filter` |

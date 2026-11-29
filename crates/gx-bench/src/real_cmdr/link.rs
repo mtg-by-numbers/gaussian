@@ -1,0 +1,308 @@
+//! A program linked per game from its deck lists (CR 100.2a, 903.5).
+//!
+//! A program holds at most [`ID_SPACE`] cards (its routine ids: triggers at
+//! `0x6000 + card * 8` below `0x8000`), so the whole compiled pool is never
+//! one program. A game's program is the cards its lists name:
+//!
+//! 1. [`Pool::load`], once per process: the release's lowered cards, the
+//!    front end's verdicts (the refusal kinds of the rest) and the legality
+//!    status codes, by Oracle id. It compiles nothing.
+//! 2. [`link`], once per game: resolve each list line (an Oracle id, or the
+//!    name of a lowered card) in the pool, refuse the lists when the
+//!    distinct cards pass [`ID_SPACE`] (`link:id space`) or any card is
+//!    blocked (its [`Pool::reasons`]), else compile the chosen cards through
+//!    [`RealBook::of`], ids dense from 1 in Oracle-id order, with each card's
+//!    deck facts and legality word.
+//! 3. [`Linked::check`] per deck and format row: the format's deck check
+//!    (`gx_prog::format::check`) over the linked facts; a card banned or not
+//!    legal in the row's field comes back `Banned` or `NotLegal`.
+//!
+//! Reasons are strings, one table for [`link`] and the deck-list report
+//! ([`super::lists::report`]): `pool:absent` (not a card of the release's
+//! Commander-legal paper pool, or a name no lowered card has), the front
+//! end's refusal kinds, or the compiler's `engine:` and `compile:` kinds.
+//!
+//! Design: [15-everything-in.md](../../../../docs/hld/15-everything-in.md) ("Legality word"); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use std::collections::BTreeMap;
+
+use gx_front::{lower, ogram};
+use gx_prog::card::{CardId, DeckFacts, Identity};
+use gx_prog::format::{Deck, DeckError, Entry, Format, Legality};
+
+use crate::real::{Missing, RealBook, deck_facts, legality_of};
+
+/// The most distinct cards one program holds (its routine id space).
+pub const ID_SPACE: usize = 1_023;
+
+/// The reason for a card the release's pool does not hold.
+pub const ABSENT: &str = "pool:absent";
+/// The reason for lists naming more than [`ID_SPACE`] distinct cards.
+pub const PAST_ID_SPACE: &str = "link:id space";
+/// The reason when the chosen cards compile one by one but not as one
+/// program (the program's own error follows in [`Refused::cards`]).
+pub const PROGRAM: &str = "link:program";
+
+/// The compiled pool, loaded once per process: lowered cards, their compile
+/// verdicts, legality codes, names and Oracle ids.
+pub struct Pool {
+    /// Lowered cards in Oracle-id order.
+    lowered: Vec<lower::Lowered>,
+    /// Oracle id to lowered index.
+    by_id: BTreeMap<String, usize>,
+    /// Name to lowered index (the first in Oracle-id order).
+    by_name: BTreeMap<String, usize>,
+    /// Every pool card's front-end refusal kinds, empty when it lowers.
+    verdicts: BTreeMap<String, Vec<String>>,
+    /// Legality status codes by Oracle id ([`ogram::Release::legalities`]).
+    legal: BTreeMap<String, [u8; 7]>,
+}
+
+impl Pool {
+    /// Reads the release's lowered cards (`lower::cached`), verdicts and
+    /// legality codes. [`Missing::Absent`] with no release.
+    pub fn load() -> Result<Pool, Missing> {
+        let dir = ogram::default_dir().ok_or(Missing::Absent)?;
+        let broken = |e: &dyn core::fmt::Debug| Missing::Broken(format!("{e:?}"));
+        let rel = ogram::Release::open(&dir).map_err(|e| broken(&e))?;
+        let lowered = lower::cached(&rel).map_err(|e| broken(&e))?;
+        let verdicts = lower::verdicts(&rel).map_err(|e| broken(&e))?;
+        let mut legal = rel.legalities().map_err(|e| broken(&e))?;
+        legal.retain(|id, _| verdicts.contains_key(id));
+        let mut by_id = BTreeMap::new();
+        let mut by_name = BTreeMap::new();
+        for (i, l) in lowered.iter().enumerate() {
+            by_id.insert(l.oracle_id.clone(), i);
+            by_name.entry(l.name.clone()).or_insert(i);
+        }
+        Ok(Pool {
+            lowered,
+            by_id,
+            by_name,
+            verdicts,
+            legal,
+        })
+    }
+
+    /// The Oracle id a list line names: itself when it is a pool card's
+    /// Oracle id, else the lowered card of that name; `None` otherwise.
+    pub fn resolve<'a>(&'a self, line: &'a str) -> Option<&'a str> {
+        if let Some((k, _)) = self.verdicts.get_key_value(line) {
+            return Some(k.as_str());
+        }
+        let &i = self.by_name.get(line)?;
+        self.lowered.get(i).map(|l| l.oracle_id.as_str())
+    }
+
+    /// Why the card `oracle_id` cannot be linked, empty when it can: the
+    /// compiler's refusal for a lowered card (compiled here, on demand),
+    /// the front end's kinds for a pool card that does not lower, else
+    /// [`ABSENT`].
+    pub fn reasons(&self, oracle_id: &str) -> Vec<String> {
+        if let Some(l) = self.by_id.get(oracle_id).and_then(|&i| self.lowered.get(i)) {
+            let st = gx_compile::filter::Subtypes::default();
+            return gx_compile::layout::compile(&l.card, &st)
+                .err()
+                .into_iter()
+                .collect();
+        }
+        match self.verdicts.get(oracle_id) {
+            Some(ks) if !ks.is_empty() => ks.clone(),
+            _ => vec![ABSENT.to_owned()],
+        }
+    }
+
+    /// The card's legality word from the release ([`Legality::NONE`] for a
+    /// card outside the pool).
+    pub fn legality(&self, oracle_id: &str) -> Legality {
+        legality_of(self.legal.get(oracle_id))
+    }
+
+    /// Whether the card lowered (it may still fail to compile).
+    pub fn is_lowered(&self, oracle_id: &str) -> bool {
+        self.by_id.contains_key(oracle_id)
+    }
+
+    /// Every pool card's Oracle id, in order.
+    pub fn ids(&self) -> impl Iterator<Item = &str> {
+        self.verdicts.keys().map(String::as_str)
+    }
+
+    /// The lowered cards' Oracle ids, in order.
+    pub fn lowered_ids(&self) -> impl Iterator<Item = &str> {
+        self.lowered.iter().map(|l| l.oracle_id.as_str())
+    }
+}
+
+/// One deck: card names or Oracle ids, with counts; commanders apart.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct List {
+    /// The deck's lines in library order, commanders not repeated.
+    pub main: Vec<(String, u32)>,
+    /// The commanders (none for a format without them).
+    pub commanders: Vec<String>,
+}
+
+/// One game's program and its decks as card ids.
+pub struct Linked {
+    /// The program: the lists' cards, ids dense from 1 in Oracle-id order.
+    pub book: RealBook,
+    /// Names per card id (index = id - 1), for a gitignored list only.
+    pub names: Vec<String>,
+    /// The deck check's facts by card id (index 0 unused), each with its
+    /// legality word from the release.
+    pub facts: Vec<DeckFacts>,
+    /// Each list's main deck, one id per copy, in list order.
+    pub decks: Vec<Vec<u16>>,
+    /// Each list's commanders.
+    pub commanders: Vec<Vec<u16>>,
+}
+
+/// Why lists were not linked: no program is built.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Refused {
+    /// Cards per reason (each distinct card once per reason), or
+    /// [`PAST_ID_SPACE`] with the distinct card count.
+    pub by_reason: BTreeMap<String, usize>,
+    /// Each blocked card as its list line names it (Oracle id or name),
+    /// with its reasons; empty for [`PAST_ID_SPACE`].
+    pub cards: Vec<(String, Vec<String>)>,
+}
+
+impl Refused {
+    fn one(reason: &str, n: usize, cards: Vec<(String, Vec<String>)>) -> Self {
+        Refused {
+            by_reason: BTreeMap::from([(reason.to_owned(), n)]),
+            cards,
+        }
+    }
+}
+
+/// Links one game's program from its lists: every card resolved, linkable
+/// and inside [`ID_SPACE`], else [`Refused`] with every blocked card. The
+/// deck check is the caller's ([`Linked::check`]).
+pub fn link(pool: &Pool, lists: &[List]) -> Result<Linked, Refused> {
+    let lines = lists
+        .iter()
+        .flat_map(|l| l.main.iter().map(|(c, _)| c).chain(l.commanders.iter()));
+    // Line text to its Oracle id, when it resolves.
+    let mut seen: BTreeMap<&str, Option<&str>> = BTreeMap::new();
+    for line in lines {
+        seen.entry(line.as_str())
+            .or_insert_with(|| pool.resolve(line));
+    }
+    let mut chosen: Vec<usize> = Vec::new();
+    let mut blocked: Vec<(String, Vec<String>)> = Vec::new();
+    for (&line, &id) in &seen {
+        match id.and_then(|id| pool.by_id.get(id)) {
+            Some(&i) => chosen.push(i),
+            None => blocked.push((line.to_owned(), pool.reasons(id.unwrap_or(line)))),
+        }
+    }
+    chosen.sort_unstable();
+    chosen.dedup();
+    if chosen.len() + blocked.len() > ID_SPACE {
+        return Err(Refused::one(
+            PAST_ID_SPACE,
+            chosen.len() + blocked.len(),
+            Vec::new(),
+        ));
+    }
+    for (&line, &id) in &seen {
+        if let Some(id) = id.filter(|id| pool.by_id.contains_key(*id)) {
+            let r = pool.reasons(id);
+            if !r.is_empty() {
+                blocked.push((line.to_owned(), r));
+            }
+        }
+    }
+    if !blocked.is_empty() {
+        blocked.sort();
+        let mut by_reason = BTreeMap::new();
+        for k in blocked.iter().flat_map(|(_, r)| r) {
+            *by_reason.entry(k.clone()).or_default() += 1;
+        }
+        return Err(Refused {
+            by_reason,
+            cards: blocked,
+        });
+    }
+    assemble(pool, &seen, &chosen, lists)
+}
+
+/// The program of the chosen lowered indexes and the lists as ids.
+fn assemble(
+    pool: &Pool,
+    seen: &BTreeMap<&str, Option<&str>>,
+    chosen: &[usize],
+    lists: &[List],
+) -> Result<Linked, Refused> {
+    let cards: Vec<&lower::Lowered> = chosen.iter().filter_map(|&i| pool.lowered.get(i)).collect();
+    let book = RealBook::of(&cards)
+        .map_err(|e| Refused::one(PROGRAM, 1, vec![(PROGRAM.to_owned(), vec![e])]))?;
+    let facts = deck_facts(&cards, &book.rows, &pool.legal);
+    // A line's card id: its lowered index's place in `chosen`, plus one.
+    let id = |line: &str| -> u16 {
+        seen.get(line)
+            .copied()
+            .flatten()
+            .and_then(|o| pool.by_id.get(o))
+            .and_then(|i| chosen.binary_search(i).ok())
+            .map_or(0, |k| (k + 1) as u16)
+    };
+    let decks = lists
+        .iter()
+        .map(|l| {
+            l.main
+                .iter()
+                .flat_map(|(c, n)| core::iter::repeat_n(id(c), *n as usize))
+                .collect()
+        })
+        .collect();
+    let commanders = lists
+        .iter()
+        .map(|l| l.commanders.iter().map(|c| id(c)).collect())
+        .collect();
+    Ok(Linked {
+        names: cards.iter().map(|l| l.name.clone()).collect(),
+        facts,
+        book,
+        decks,
+        commanders,
+    })
+}
+
+impl Linked {
+    /// Deck `k` (its commanders and its main deck as counted lines) against
+    /// `format`'s deck check (CR 100.2a, 903.5): `Ok` when legal, else the
+    /// first failure (`Size`, `Banned`, `NotLegal`, `Copies`, `Identity`,
+    /// ...). A `k` past the lists checks an empty deck.
+    pub fn check(&self, k: usize, format: &Format) -> Result<(), DeckError> {
+        let mut counts: BTreeMap<u16, u16> = BTreeMap::new();
+        for &c in self.decks.get(k).map_or(&[][..], Vec::as_slice) {
+            let n = counts.entry(c).or_default();
+            *n = n.saturating_add(1);
+        }
+        let main: Vec<Entry> = counts
+            .into_iter()
+            .map(|(card, count)| Entry {
+                card: CardId(card),
+                count,
+            })
+            .collect();
+        let commanders: Vec<CardId> = self
+            .commanders
+            .get(k)
+            .map_or(&[][..], Vec::as_slice)
+            .iter()
+            .map(|&c| CardId(c))
+            .collect();
+        let deck = Deck {
+            commanders: &commanders,
+            chosen: Identity::NONE,
+            main: &main,
+            sideboard: &[],
+        };
+        gx_prog::format::check(format, &self.facts, &deck)
+    }
+}

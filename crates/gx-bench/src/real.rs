@@ -79,9 +79,8 @@ pub struct Real {
     pub spells: [usize; 4],
     /// The deck check's facts by card id (index 0 unused): identity, the
     /// colours a card could produce and its basic land types from its faces
-    /// (`gx_compile::layout::deck_facts`), its kinds from its row, legal in
-    /// every field (the release is already the legal paper pool; the
-    /// program carries no legality word).
+    /// (`gx_compile::layout::deck_facts`), its kinds from its row, its
+    /// legality word from the release's statuses (15 "Legality word").
     pub facts: Vec<gx_prog::card::DeckFacts>,
 }
 
@@ -513,18 +512,36 @@ fn faces(rows: &[Row], tokens: &[u32]) -> Vec<Face> {
         .collect()
 }
 
+/// A card's legality word from the release's status codes
+/// ([`ogram::Release::legalities`], field order), [`Legality::NONE`] for a
+/// card the release does not list (15 "Legality word").
+///
+/// [`Legality::NONE`]: gx_prog::format::Legality::NONE
+pub(crate) fn legality_of(codes: Option<&[u8; 7]>) -> gx_prog::format::Legality {
+    use gx_prog::format::{FIELDS, Legality, Status};
+    let mut w = Legality::NONE;
+    for ((field, _), &c) in FIELDS.iter().zip(codes.into_iter().flatten()) {
+        w = w.with(*field, Status::from_bits(u16::from(c)));
+    }
+    w
+}
+
 /// The deck check's facts per card id (see [`Real::facts`]); a name's
-/// first id is its name id, so copies of one name count together.
-pub(crate) fn deck_facts(cards: &[&lower::Lowered], rows: &[Row]) -> Vec<gx_prog::card::DeckFacts> {
+/// first id is its name id, so copies of one name count together; the
+/// legality word from `legal` by Oracle id ([`legality_of`]).
+pub(crate) fn deck_facts(
+    cards: &[&lower::Lowered],
+    rows: &[Row],
+    legal: &std::collections::BTreeMap<String, [u8; 7]>,
+) -> Vec<gx_prog::card::DeckFacts> {
     use gx_prog::card::{DeckFacts, Kinds};
-    use gx_prog::format::Legality;
     use gx_prog::table::NameId;
     let mut first = std::collections::BTreeMap::new();
     let mut v = vec![DeckFacts::new(NameId(0))];
     for (i, (l, r)) in cards.iter().zip(rows).enumerate() {
         let name = *first.entry(l.name.as_str()).or_insert(i as u32 + 1);
         let mut f = gx_compile::layout::deck_facts(NameId(name), &[&l.card]);
-        f.legality = Legality::ALL_LEGAL;
+        f.legality = legality_of(legal.get(&l.oracle_id));
         let mut k = 0;
         if r.supertypes & 2 != 0 {
             k |= Kinds::LEGENDARY.0;
@@ -610,7 +627,7 @@ pub fn load() -> Result<Real, Missing> {
         decks[k] = d;
         colours[k] = c;
     }
-    let facts = deck_facts(&cards, rows);
+    let facts = deck_facts(&cards, rows, &rel.legalities().map_err(|e| broken(&e))?);
     Ok(Real {
         facts,
         book,
