@@ -18,6 +18,8 @@ gx-state = { path = "../gx-state" }
 gx-view = { path = "../gx-view" }
 gx-prog = { path = "../gx-prog" }
 gx-blob = { path = "../gx-blob" }
+gx-compile = { path = "../gx-compile" }
+gx-front = { path = "../gx-front" }
 
 [lints]
 workspace = true

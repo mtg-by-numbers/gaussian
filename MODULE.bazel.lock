@@ -478,14 +478,14 @@
           "REPO_MAPPING:rules_rust+,bazel_tools bazel_tools",
           "REPO_MAPPING:rules_rust+,rules_cc rules_cc+",
           "REPO_MAPPING:rules_rust+,rules_rust rules_rust+",
-          "FILE:@@//Cargo.lock b3e76f2e45bfdd260e8c6178a1e545e60dbd2a9e8736f72a64a7b6b5f5acd3a8",
-          "FILE:@@//Cargo.toml 0d5469e5a44000f763ab38e07c5fbf55b249b988f5c56944a161168d84755983",
+          "FILE:@@//Cargo.lock b5e7e046bc34dcb6fcd7e1eb510f94687acdbc4150912220e14d29bdcf7c58d7",
+          "FILE:@@//Cargo.toml 7319a85036dc462763484a06bb09ba4a1183cef13e7a25d09b8c016b84f68d02",
           "FILE:@@//crates/gx-state/Cargo.toml f4ffe13deb1c05b53746615d1c77cb875975bd76ccffef38105d3d1db425312a",
           "FILE:@@//crates/gx-prog/Cargo.toml dcef7a8547b2ec37696ad010dbe135363a715f220404fd5a96b63e0d666ffdba",
           "FILE:@@//crates/gx-view/Cargo.toml 4b94649c661c5d2366569d1a790e45981b0ecaf9b0b18e24d674f4224f3e2a1c",
           "FILE:@@//crates/gx-core/Cargo.toml e774f082f086efcd545dd8e73024c1ab4f4a8b583129511c78fa57e6c4409880",
           "FILE:@@//crates/gx-ir/Cargo.toml ffbfdb981507ffb2c7445c0af2d78fbb42da563a5ac57c926c0856fe5c7f2f45",
-          "FILE:@@//crates/gx-front/Cargo.toml 5ea4174bdd9f53a373aa6dbd251fc1e2d3b8462ea6f3b3ef22d2d8cd6b654dce",
+          "FILE:@@//crates/gx-front/Cargo.toml 1a4ae54a7c7e8d6987cddc6998eb558436520b42f6d83f19c7c5428c6a4ce1c2",
           "FILE:@@//crates/gx-compile/Cargo.toml b64c269062df5d4adbe8dee6b598db15b05597568030096090d3509bf8fb8efd",
           "FILE:@@//crates/gx-alloc/Cargo.toml 971a6e6b441f87921f646f276ae46eddda73b9817c306666a5f4ef2b7bcf61ce",
           "FILE:@@//crates/gx-blob/Cargo.toml 2b53f7d25dd0b9a34a42adc394779e248d50140cf4699fd6260d19392cd541c4",
@@ -497,7 +497,7 @@
           "FILE:@@//crates/gx-server/Cargo.toml b063a6f8eb3233f069c0dd9bfa0f6e36db1eceb73fc3e89d687a0901b33a7d36",
           "FILE:@@//crates/gx-client/Cargo.toml 6f4f6d842c212816a385ad0146e25c3235b7e1a84c9fc12c02b070218001c44f",
           "FILE:@@//crates/gx-oracle/Cargo.toml c97921adbc0758bc39d61333c52b30ec9fbfb13a00b28f8a306404c85541668c",
-          "FILE:@@//crates/gx-bench/Cargo.toml 609125d602b2ac271bea9b86e22417d88936551d47ad2112361ad4be4c94fb30"
+          "FILE:@@//crates/gx-bench/Cargo.toml ce04c2511088bd7d8fa243cce3e53b9ad295e21d7a26f154507925ced19ebd42"
         ],
         "generatedRepoSpecs": {
           "crates": {

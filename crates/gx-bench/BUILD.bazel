@@ -4,6 +4,8 @@ load("//tools/build:tests.bzl", "gx_tests")
 DEPS = [
     "//crates/gx-alloc:gx_alloc",
     "//crates/gx-blob:gx_blob",
+    "//crates/gx-compile:gx_compile",
+    "//crates/gx-front:gx_front",
     "//crates/gx-core:gx_core",
     "//crates/gx-prog:gx_prog",
     "//crates/gx-state:gx_state",

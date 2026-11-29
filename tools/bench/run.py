@@ -51,6 +51,7 @@ COUNTS = {
     "derive_full": (20, 100),
     "legal": (500, 2500),
     "blob": (10, 50),
+    "real_game": (1000, 5000),
 }
 # Benches whose top symbols the report lists (14 "Measured").
 TOP = [("transition", 4), ("search_mark", 4)]

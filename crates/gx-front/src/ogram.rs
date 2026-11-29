@@ -1,3 +1,280 @@
 //! `gx-front::ogram`: Oracle text to IR through oracle-grammar.
 //!
+//! The parser runs upstream; gaussian reads one pinned face release of it
+//! (docs/open-questions.md L2). A release is a directory holding
+//! `faces.jsonl.gz` (one face per line, its readings as the parser's IR),
+//! `oracle-source.jsonl.gz` (the Scryfall Oracle snapshot it parsed, read
+//! here only for legality and paper printing: the pool), `manifest.json`, `SHA256SUMS`, and the frozen IR schema of the release's
+//! schema version as `schema-229.json` (oracle-grammar's
+//! `crates/oracle-ir/schema/229.json`). Its files carry card text, so they
+//! live outside the repository: [`default_dir`] is the gitignored
+//! `.cards/oracle-grammar/` at the workspace root, and any directory can be
+//! passed to [`Release::open`]. With no release present, everything that
+//! needs one skips and says so.
+//!
+//! [`Release::open`] checks the pins: the manifest and faces hashes in
+//! `SHA256SUMS`, the faces hash the manifest names, the release tag, the
+//! manifest's schema version and the schema file's own hash and version.
+//! [`Release::faces`] decodes the faces and hands each face to a callback as
+//! a [`FaceRec`]; the IR stays a [`Value`] that [`crate::census`] walks by
+//! the schema (type-directed, so field names are never kinds).
+//!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+
+use crate::json::{self, Value};
+use crate::{inflate, sha256};
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+/// The pinned release tag.
+pub const TAG: &str = "faces-oracle-20261126100203-s229-g0.8.0-r1";
+/// SHA-256 of the pinned release's `faces.jsonl.gz`.
+pub const FACES_SHA256: &str = "092b03c09c19a2cf50c8f9545a5654b0b798562450510d5db97811e6e3bab4ce";
+/// SHA-256 of the pinned release's `manifest.json`.
+pub const MANIFEST_SHA256: &str =
+    "854abca932c92b3a0a2a6a3488c15db42c19cb0c593bcf0c49528f8a2691488d";
+/// SHA-256 of the pinned release's `oracle-source.jsonl.gz`.
+pub const SOURCE_SHA256: &str = "30f26d420de629a9c701e1ed5a6b3ebb72f19c1e32227036adadb8bee5b13e8e";
+/// The IR schema version the release is built at.
+pub const SCHEMA_VERSION: i64 = 229;
+/// SHA-256 of oracle-grammar's frozen `schema/229.json`.
+pub const SCHEMA_SHA256: &str = "831b4bf4bd872e214f98cce0326d15c0ec4e3c3895c51ad8a27dd96e25bfa8d4";
+/// The schema file's name inside a release directory.
+pub const SCHEMA_FILE: &str = "schema-229.json";
+
+/// Why a release was refused.
+#[derive(Debug)]
+pub enum Error {
+    /// A file is missing or unreadable.
+    Io(PathBuf, std::io::Error),
+    /// A file's hash is not the pinned one.
+    Hash(&'static str),
+    /// A manifest or schema field disagrees with the pin.
+    Pin(&'static str),
+    /// A JSON file or line did not parse.
+    Json(&'static str, json::Error),
+    /// The faces did not decompress.
+    Gzip(inflate::Error),
+}
+
+/// The gitignored release directory at the workspace root, if present.
+pub fn default_dir() -> Option<PathBuf> {
+    let d = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(".cards/oracle-grammar");
+    d.join("manifest.json").is_file().then_some(d)
+}
+
+/// Why a data-backed test or bench is skipping.
+pub const ABSENT: &str = "oracle-grammar release absent: put the pinned release (faces.jsonl.gz, \
+oracle-source.jsonl.gz, manifest.json, SHA256SUMS, schema-229.json) in .cards/oracle-grammar/ at the workspace root";
+
+/// A checked release.
+pub struct Release {
+    dir: PathBuf,
+    /// The parsed schema.
+    pub schema: Value,
+}
+
+fn read(p: &Path) -> Result<Vec<u8>, Error> {
+    std::fs::read(p).map_err(|e| Error::Io(p.to_path_buf(), e))
+}
+
+fn sums_line<'a>(sums: &'a str, file: &str) -> Option<&'a str> {
+    sums.lines().find_map(|l| {
+        let (h, f) = l.split_once("  ")?;
+        (f.trim() == file).then_some(h.trim())
+    })
+}
+
+impl Release {
+    /// Opens and checks the release in `dir`.
+    pub fn open(dir: &Path) -> Result<Self, Error> {
+        let sums = String::from_utf8_lossy(&read(&dir.join("SHA256SUMS"))?).into_owned();
+        if sums_line(&sums, "manifest.json") != Some(MANIFEST_SHA256)
+            || sums_line(&sums, "faces.jsonl.gz") != Some(FACES_SHA256)
+            || sums_line(&sums, "oracle-source.jsonl.gz") != Some(SOURCE_SHA256)
+        {
+            return Err(Error::Pin("SHA256SUMS"));
+        }
+        let mbytes = read(&dir.join("manifest.json"))?;
+        if sha256::hex(&mbytes) != MANIFEST_SHA256 {
+            return Err(Error::Hash("manifest.json"));
+        }
+        let m = json::parse(&mbytes).map_err(|e| Error::Json("manifest.json", e))?;
+        if m.get("tag").and_then(Value::str) != Some(TAG) {
+            return Err(Error::Pin("manifest tag"));
+        }
+        let sv = m.get("model").and_then(|x| x.get("schema_version"));
+        if sv.and_then(Value::int) != Some(SCHEMA_VERSION) {
+            return Err(Error::Pin("manifest schema_version"));
+        }
+        let fh = m
+            .get("assets")
+            .and_then(|a| a.get("faces.jsonl.gz"))
+            .and_then(|a| a.get("sha256"))
+            .and_then(Value::str);
+        if fh != Some(FACES_SHA256) {
+            return Err(Error::Pin("manifest faces sha256"));
+        }
+        let src = m
+            .get("source_oracle")
+            .and_then(|a| a.get("sha256"))
+            .and_then(Value::str);
+        if src != Some(SOURCE_SHA256) {
+            return Err(Error::Pin("manifest source sha256"));
+        }
+        let sbytes = read(&dir.join(SCHEMA_FILE))?;
+        if sha256::hex(&sbytes) != SCHEMA_SHA256 {
+            return Err(Error::Hash(SCHEMA_FILE));
+        }
+        let schema = json::parse(&sbytes).map_err(|e| Error::Json(SCHEMA_FILE, e))?;
+        if schema.get("schema_version").and_then(Value::int) != Some(SCHEMA_VERSION) {
+            return Err(Error::Pin("schema schema_version"));
+        }
+        Ok(Self {
+            dir: dir.to_path_buf(),
+            schema,
+        })
+    }
+
+    fn lines(
+        &self,
+        file: &'static str,
+        sha: &str,
+        mut f: impl FnMut(Value, &[u8]) -> Result<(), Error>,
+    ) -> Result<usize, Error> {
+        let gz = read(&self.dir.join(file))?;
+        if sha256::hex(&gz) != sha {
+            return Err(Error::Hash(file));
+        }
+        let text = inflate::gunzip(&gz).map_err(Error::Gzip)?;
+        drop(gz);
+        let mut n = 0;
+        for line in text.split(|&c| c == b'\n').filter(|l| !l.is_empty()) {
+            f(json::parse(line).map_err(|e| Error::Json(file, e))?, line)?;
+            n += 1;
+        }
+        Ok(n)
+    }
+
+    /// The pool: Oracle ids of the snapshot's cards that are Commander-legal
+    /// (legal or restricted) and printed on paper.
+    pub fn pool(&self) -> Result<BTreeSet<String>, Error> {
+        let mut pool = BTreeSet::new();
+        self.lines("oracle-source.jsonl.gz", SOURCE_SHA256, |r, _| {
+            let legal = r
+                .get("legalities")
+                .and_then(|l| l.get("commander"))
+                .and_then(Value::str);
+            let paper = r
+                .get("games")
+                .and_then(Value::arr)
+                .is_some_and(|g| g.iter().any(|x| x.str() == Some("paper")));
+            let id = r.get("oracle_id").and_then(Value::str).or_else(|| {
+                r.get("card_faces")
+                    .and_then(Value::arr)
+                    .and_then(|f| f.first())
+                    .and_then(|f| f.get("oracle_id"))
+                    .and_then(Value::str)
+            });
+            if let Some(id) = id
+                && matches!(legal, Some("legal" | "restricted"))
+                && paper
+            {
+                pool.insert(id.to_owned());
+            }
+            Ok(())
+        })?;
+        Ok(pool)
+    }
+
+    /// The directory the release was opened from.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Decodes the faces (hash checked) and calls `f` on each in file order
+    /// with its raw line, `pool` set from [`Release::pool`].
+    pub fn faces(&self, mut f: impl FnMut(&FaceRec, &[u8])) -> Result<usize, Error> {
+        let pool = self.pool()?;
+        self.lines("faces.jsonl.gz", FACES_SHA256, |v, line| {
+            if v.get("schema_version").and_then(Value::int) != Some(SCHEMA_VERSION) {
+                return Err(Error::Pin("face schema_version"));
+            }
+            let mut r = FaceRec::of(v);
+            r.pool = pool.contains(&r.oracle_id);
+            f(&r, line);
+            Ok(())
+        })
+    }
+}
+
+/// One face record of the release.
+pub struct FaceRec {
+    /// The card's Oracle id (`identity.provider_id`).
+    pub oracle_id: String,
+    /// The face's index on its card.
+    pub face_index: i64,
+    /// The card's layout (`normal`, `transform`, ...).
+    pub layout: String,
+    /// In the pool ([`Release::pool`]).
+    pub pool: bool,
+    /// The parse status (`unique`, ...).
+    pub status: String,
+    /// Readings the parser kept.
+    pub readings: usize,
+    /// The first reading's card IR (`readings[0].card`), else `Null`.
+    pub card: Value,
+    /// Its printed power and toughness kind (`Known`, `Absent`, ...).
+    pub printed_pt: String,
+    /// The face's name, for gitignored deck lists only.
+    pub name: String,
+}
+
+impl FaceRec {
+    /// A face from one parsed line (`pool` false).
+    pub fn of(mut v: Value) -> Self {
+        let s = |v: &Value, path: &[&str]| -> String {
+            let mut x = v;
+            for k in path {
+                match x.get(k) {
+                    Some(y) => x = y,
+                    None => return String::new(),
+                }
+            }
+            x.str().unwrap_or_default().to_owned()
+        };
+        let readings = v.get("readings").and_then(Value::arr).map_or(0, <[_]>::len);
+        let card = match &mut v {
+            Value::Obj(m) => m
+                .iter_mut()
+                .find(|(k, _)| k == "readings")
+                .and_then(|(_, r)| match r {
+                    Value::Arr(a) => a.first_mut(),
+                    _ => None,
+                })
+                .and_then(|r| match r {
+                    Value::Obj(m) => m.iter_mut().find(|(k, _)| k == "card"),
+                    _ => None,
+                })
+                .map_or(Value::Null, |(_, c)| core::mem::replace(c, Value::Null)),
+            _ => Value::Null,
+        };
+        Self {
+            oracle_id: s(&v, &["identity", "provider_id"]),
+            face_index: v
+                .get("identity")
+                .and_then(|i| i.get("face_index"))
+                .and_then(Value::int)
+                .unwrap_or(0),
+            layout: s(&v, &["identity", "layout"]),
+            pool: false,
+            status: s(&v, &["status"]),
+            readings,
+            card,
+            printed_pt: s(&v, &["context", "printed_power_toughness", "kind"]),
+            name: s(&v, &["name"]),
+        }
+    }
+}

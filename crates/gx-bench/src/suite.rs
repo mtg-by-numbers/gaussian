@@ -70,7 +70,7 @@ pub struct Bench {
 }
 
 macro_rules! rows {
-    ($m:ident, $seats:literal) => {
+    ($m:ident, $seats:literal, $real_waiting:literal) => {
         [
             Bench { name: "transition", seats: $seats, per: 1, unit: "apply + step to the next decision, all seats pass", run: $m::transition, waiting: "" },
             Bench { name: "cast_resolve", seats: $seats, per: 1, unit: "cast with a target, all pass, resolved (incl. one restore copy)", run: $m::cast_resolve, waiting: "" },
@@ -87,12 +87,13 @@ macro_rules! rows {
             Bench { name: "derive_full", seats: $seats, per: 1, unit: "derived zeroed, full pull of chars (and ce)", run: $m::derive_full, waiting: "" },
             Bench { name: "legal", seats: $seats, per: 1, unit: "enumerate the legal list at a main-phase priority", run: $m::legal, waiting: "" },
             Bench { name: "blob", seats: $seats, per: 1, unit: "encode + decode the state blob", run: $m::blob, waiting: "" },
+            Bench { name: "real_game", seats: $seats, per: 1, unit: "one posed decision of a four-seat game of real cards (policy, apply, step); skips with no release", run: $m::real_game, waiting: $real_waiting },
         ]
     };
 }
 
-static N4: [Bench; 15] = rows!(n4, 4);
-static N8: [Bench; 15] = rows!(n8, 8);
+static N4: [Bench; 16] = rows!(n4, 4, "");
+static N8: [Bench; 16] = rows!(n8, 8, "four-seat decks only");
 
 /// Every bench at four seats, then at eight.
 pub fn all() -> impl Iterator<Item = &'static Bench> {
