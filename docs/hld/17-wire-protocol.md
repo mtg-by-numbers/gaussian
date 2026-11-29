@@ -1,0 +1,334 @@
+# Sessions and the wire protocol (HLD to LLD)
+
+A person plays gaussian through a **session**: one seated game held by
+`gx-server`, stepped by the engine and spoken to over a small versioned
+**wire protocol** of JSON lines. The server lists each decision's legal
+actions once, sends them to the answering seat as **options** with stable
+ids, takes an **answer** back, checks it against what it listed, and applies
+it. Every seat is sent only what it may see (CR 400.2). Bot seats read the
+same lines a person's client reads. Terms: [glossary](../glossary.md);
+decisions [D1 to D24](00-decisions.md) win over this page.
+
+## Rules designed here
+
+| Rule | What this topic designs | Rule doc |
+|---|---|---|
+| 400.2 | what a seat is sent: hidden zones and face-down objects (708.2) stay hidden | [400-408-zones.md](../rules/400-408-zones.md) |
+| 117.3, 601.2 | a decision is posed to one seat; the answer is one listed action | [04](04-control-stack.md) |
+| 508.1, 509.1 | a declaration may be answered with several ids at once (D16) | [10](10-combat.md) |
+| 103.5 | the mulligan decision on the wire like any other | [04](04-control-stack.md) |
+
+This page homes no rule id: each row's id is designed in the doc it names;
+this page fixes how a decision and its answer cross the wire.
+
+## HLD
+
+### Context
+
+```mermaid
+flowchart LR
+  subgraph clients[Clients]
+    TERM["gx-play<br/>terminal client"]
+    BOT["bot seat"]
+    WEB["browser client<br/>planned"]
+  end
+  subgraph server[gx-server]
+    NET["net: TCP lines"]
+    HOST["host: games, tokens"]
+    SES["session"]
+    POSE["posed: adapter"]
+    VIEW["view: seat filter"]
+  end
+  subgraph core[gx-core]
+    ENG["step and apply"]
+    LEG["legal enumerate"]
+  end
+  TERM & BOT & WEB --> NET
+  NET --> HOST --> SES
+  SES --> ENG
+  SES --> POSE --> LEG
+  SES --> VIEW
+  ST[("store")] --> VIEW
+```
+
+`posed` is the one function that knows how the engine poses a decision
+today; `view` is the one place that decides what a seat may see. The
+engine's `seat_view` is not built yet ([12](12-state-blob.md)), so `view`
+reads the store's `known` mask directly; when `seat_view` lands, `view`
+reads it instead and nothing on the wire changes.
+
+### Flow
+
+```mermaid
+sequenceDiagram
+  participant C as client
+  participant H as host
+  participant S as session
+  participant E as engine
+  C->>H: hello with token
+  H->>S: resync for seat
+  S-->>C: welcome, view, decision
+  C->>H: answer tag and ids
+  H->>S: answer from seat
+  S->>S: check against options
+  alt refused
+    S-->>C: refused with reason
+  else accepted
+    S->>E: apply index
+    E-->>S: outcome and events
+    S-->>C: update per seat
+    S-->>C: decision to answerer
+  end
+```
+
+The session steps the engine under the `Full` journal into a collector, so
+it knows every event of a transition ([03](03-events-journal.md)). After the
+transition it writes one `update` per seat with the events that seat may
+see, then the next `decision` to its answering seat, or `over` to all.
+
+### Decisions
+
+| Decision | Chosen | Alternatives | Why (refs) |
+|---|---|---|---|
+| Encoding | JSON objects, one per line; a version number in every message | a binary frame; the state blob's sections | readable in a terminal and a browser; the blob codec has no seat view yet (12) |
+| JSON code | the writer is hand-written in `gx-server::json`; the reader is `gx-front::json` | a third-party JSON crate | `deny.toml` allows no JSON crate; `gx-front` needs only `gx-ir`, so sharing its reader makes no cycle |
+| Transport | TCP with JSON lines | WebSocket | `deny.toml` allows no WebSocket crate, and a hand-written WebSocket framing is not worth its risk before the browser client exists; the browser client needs a WebSocket bridge or that crate allowed |
+| Option id | the engine's action code (class and operand, [04](04-control-stack.md)) | the option's index in the list | an index changes when the list changes; a code names the same action every time it is listed |
+| Validation | the answer's tag must be the posed decision's, its seat the answering seat, each id listed | trust the client's index | the client sends intents only; a refused answer changes nothing |
+| Declarations | several ids in one answer, applied in order, all or none: the session copies the store and `derived` first and restores both on any refusal | one id per message only | D16's whole-board form; a bad id half-way must leave no attacker declared |
+| Hidden information | an object's card goes to a seat only when the slot's `known` mask holds that seat, and a face-down object's only to its controller | send everything and trust the client | CR 400.2, 708.2; the bytes are checked by a test |
+| Events | a fixed table of event kinds is sent, each with its public operands only; frame, effect, designation and history kinds are never sent | every event row | a shuffle's order or a hidden choice's value would leak hidden cards |
+| Card definitions | sent once per seat, the first time a card is visible to it | the whole card table at join | the card table would reveal every deck |
+| Determinism | the export is the setup plus every answer, in order; replay re-plays it | a store blob per decision | the same setup and answers give the same game (03 "Randomness": the seed is in the setup) |
+| Seats and tokens | one random token per seat, issued when the game is created; the hello must carry it | open seats | a connection acts for one seat only |
+| Export | over the wire only after the game is over | at any time | the setup holds every deck and the seed |
+| Layout | the four-seat store (`store::n4`) | generic over layouts | four-seat pods are the headline ([13](13-multiplayer.md)); the bench decks are four |
+
+## LLD
+
+### Messages from a client
+
+| `t` | Members | Server's answer |
+|---|---|---|
+| `hello` | `v` 1, `game`, `seat`, `token` | `welcome`, `view`, then the `decision` if it is this seat's; or `refused` and the connection closes |
+| `answer` | `v`, `tag`, `ids` (one id, or several for a declaration) | the next `update`s and `decision`, or `refused` |
+| `resync` | `v` | `view` with every definition the seat needs, then the `decision` again if it is this seat's |
+| `export` | `v` | `replay` once the game is over, else `refused` |
+| `bye` | `v` | the connection closes; the seat may join again |
+
+### Messages from the server
+
+| `t` | Members | When |
+|---|---|---|
+| `welcome` | `v`, `game`, `seat`, `seats` | after a good `hello` |
+| `update` | `v`, `seq`, `events`, `defs`, `rollback` when a rollback undid events already sent (CR 734) | after a transition, to each seat that may see at least one of its events |
+| `decision` | `v`, `seq`, `tag`, `seat`, `answerer`, `kind`, `multi`, `stack`, `options`, `view`, `defs` | to the answering seat of the posed decision |
+| `view` | `v`, `seq`, `view`, `defs` | the answer to `resync` and to `hello` |
+| `over` | `v`, `seq`, `winners` (seat mask), `life`, `turns`, `decisions`, `halt` when the engine stopped | to every seat when the game ends |
+| `refused` | `v`, `tag` when it was an answer, `reason` | after an answer or request the server did not take |
+| `replay` | `v`, `setup` (`seed`, `life`, `format`, `autopay`, `decks`, `commanders`), `answers` | the answer to `export` |
+
+`kind` is one of `priority`, `choose`, `trigger_order`,
+`declare_attackers`, `declare_blockers` and `mulligan`; `multi` is true for
+the two declarations.
+
+### An option
+
+| Member | Holds |
+|---|---|
+| `id` | the stable option id: the engine's action code |
+| `act` | `pass`, `keep`, `mulligan`, `play_land`, `mana`, `cast`, `activate`, `choose`, `order`, `attack`, `block` or `done` |
+| `src` | the source object: `o` (slot), `card` when visible, `own`, `ctl`, `st`, `dmg` |
+| `cost` | a spell's mana cost in pip-vector order (W, U, B, R, G, C, snow, generic) |
+| `target` | `{"seat":s}` or an object, for an attack and for a target of a spell or ability being cast or activated (115.1) |
+| `ability`, `attacker_row` | an activation's ability index; a block's attacker row |
+| `n`, `own` | a `choose` option's operand, and the owner of slot `n - 16` when `n` is at least 16 |
+
+### The seat view
+
+`view` holds `seat`, `active`, `priority`, `left`, `turn`, `step` (04's base
+step list), one row per seat (`life`, and counts of `hand`, `library`,
+`graveyard`, plus `pool` when not empty), and `zones`: the seat's own hand,
+every graveyard, the battlefield, the stack, exile and the command zone, each
+object written as an option's `src` is. No library and no other seat's hand
+is listed; their counts are in the seat rows.
+
+Every object reference is written with `o` first and `card` right after it,
+and `card` only when visible: a hidden slot can never appear as
+`"o":<slot>,"card"`, which is what the hidden-card test searches the bytes for.
+
+### Events sent
+
+| Event kinds | Sent as | Operands sent |
+|---|---|---|
+| `ZoneMove` | `move` | `obj`, `to` (zone and its seat), `cause` |
+| `Draw`, `Tap`, `Untap`, `PhaseOut`, `PhaseIn`, `TurnFaceUp`, `TurnFaceDown`, `Unattach`, `RemoveFromCombat`, `ControlChange`, `CastCommitted`, `PushSpell`, `Reveal`, `LookAt` | their names in snake case (`cast` for `PushSpell`) | `obj` (and `seat` where the row has one) |
+| `Attach`, `DeclareAttacker`, `DeclareBlocker`, `MarkDamage`, `DamageDealt`, `PushAbility` | `attach`, `attack`, `block`, `mark_damage`, `damage`, `ability` | `obj`, `with`, and `n` and `combat` for damage |
+| `GainLife`, `LoseLife`, `AddMana`, `SpendMana`, `AddCounters`, `RemoveCounters`, `StepBegin` | their names | `seat` or `obj`, `n` |
+| `Shuffle`, `EmptyPool`, `TurnBegin`, `PriorityTo` | their names | `seat` only: a shuffle's new order stays home |
+| `PopStack`, `SetFace`, `Chance`, `SeatLeaves`, `GameOver` | `resolve`, `set_face`, `chance`, `seat_leaves`, `game_over` | `obj` and `cause`; a chance's `bound`, `value` and purpose; a seat mask |
+| every other kind | not sent | none |
+
+An object in an event is written as in the view, with `card` only when the
+slot is visible to the receiving seat after the transition.
+
+### Visibility
+
+```mermaid
+flowchart TB
+  S["slot of an object"] --> Z{"zone live?"}
+  Z -- no --> H["hidden"]
+  Z -- yes --> K{"known holds seat?"}
+  K -- no --> H
+  K -- yes --> F{"face down?"}
+  F -- no --> V["visible"]
+  F -- yes --> C{"seat controls it?"}
+  C -- yes --> V
+  C -- no --> H
+```
+
+The `known` mask is the `ZoneMove` fold's ([01](01-store-identity-zones.md)):
+every seat in a public zone, the owner in its hand, no seat in a library.
+
+### A seat's connection
+
+```mermaid
+stateDiagram-v2
+  [*] --> Joining: connect
+  Joining --> Seated: hello accepted
+  Joining --> [*]: refused
+  Seated --> Seated: update or answer
+  Seated --> Seated: resync
+  Seated --> Done: over sent
+  Seated --> [*]: bye or drop
+  Done --> [*]: bye
+```
+
+A dropped seat joins again with the same token and is sent a `view` and
+the posed decision: the session never waits on a connection.
+
+### Determinism
+
+A session is a pure function of its setup and its answers: the setup's seed
+seeds the store's generator before `game::start`, and every random result is
+drawn from the store ([03](03-events-journal.md)). The session folds every
+event row of the game into one hash; a replay of the export gives the same
+hash, the same answers and the same result (tested).
+
+### Read-sets, costs and allocation
+
+| Path | Runs | Cost | When no session runs |
+|---|---|---|---|
+| collector `append` | per event, under `Full` | one 16-byte push | nothing: the engine is generic over the journal; other callers keep `NoJournal` and its empty log |
+| event filter | per event, per seat | one table lookup by kind, plus one `known` read per object operand | not reached |
+| option listing | per decision | one `legal::enumerate`, as the bench driver | not reached |
+| option description | per option | one slot read; a cast also reads the program's spell row | not reached |
+| seat view | per decision, for the answering seat only | O(slots in the listed zones) | not reached |
+| answer check and snapshot | per answer | one scan of the listed codes and two copies (store and `derived`) | not reached |
+
+None of these paths is in a core crate, and none changes engine state: the
+engine's own per-transition cost is the same as under the bench driver plus
+the `Full` journal's appends. The session's allocation sites are listed in
+the module docs and below; none is on an armed thread.
+
+| Allocation | Where | How often |
+|---|---|---|
+| the store, `derived` and `Scratch` boxes | `Session::new` | once per game |
+| the event rows of one transition | the collector | per transition, reused only by length |
+| the legal list | `posed::pose` | per decision |
+| a snapshot's two boxes | `Session::answer` | per answer |
+| every message string, and definitions sent | `session`, `view`, `json` | per message |
+| a seat's waiting lines | `session`, `host` | per message |
+| a line read, a parsed value | `net`, `wire` (through `gx-front::json`) | per message |
+
+### Failure modes
+
+| Case | Handling |
+|---|---|
+| malformed line, unknown `t` | `refused`, nothing changes |
+| wrong token, seat taken, no such game | `refused`, connection closed |
+| answer from a seat no decision waits on, stale tag, unlisted id, no id, several ids for a non-declaration | `refused` with the reason; state, answers and event hash unchanged (tested) |
+| one bad id in a declaration's list | the whole answer is refused; the copies restore the store and `derived`, the legal list's tag is cleared (04 "Flow") |
+| the engine refuses a transition | `refused` with the engine's error, state restored |
+| the engine halts at a frame with no handler | `over` with `halt` |
+| a rollback reaches events already sent (CR 734) | the next `update` carries `rollback`; the client asks for `resync` |
+
+## What a browser client and the reference web client's adapter need
+
+The module map names `gx-client::wasm` (the browser client) and
+`gx-client::adapter` (the reference web client's adapter); neither is built.
+From this protocol they need:
+
+1. A WebSocket transport carrying the same lines, one message per text
+   frame: a bridge process, or a WebSocket crate allowed in `deny.toml`.
+2. The `decision` message as is: `options` with stable ids and structured
+   descriptions, so an adapter maps its own action shapes onto ids without
+   re-running rules (D22's intents are the same idea between engines).
+3. The `update` stream and `resync`, so a client keeps a board without the
+   store; `defs` for names, types, power and toughness, and costs.
+4. For the adapter: a seat-view message keyed by its own object ids. Slots
+   are reused after an object ceases to exist, so the adapter keeps its own
+   map from (slot, the `move` event that put it there) to its ids.
+
+## How the reference engines do it
+
+| Engine | Where | Approach | Verdict | Evidence |
+|---|---|---|---|---|
+| gorge | not read for this page | not read | not established | the host protocols were not compared here |
+| Forge | not read for this page | not read | not established | as above |
+| XMage | not read for this page | not read | not established | as above |
+| phase.rs | not read for this page | not read | not established | as above |
+
+The comparison of host protocols waits on the browser client, whose
+transport it would inform.
+
+## Scenarios
+
+| Test | Proves |
+|---|---|
+| four bot clients over TCP play the bench's real-card game to the end | the same winners, life, decisions and turns as the in-process driver |
+| invalid answers | each is refused; nothing changes |
+| several ids for a declaration, one of them bad | all or none (D16) |
+| a whole game, every line to every seat | no hidden card is sent (CR 400.2) |
+| export and replay, a whole fixed game and a cut-short random one | the same event hash, answers and result |
+| a whole game rendered by the terminal client | every line fits 100 columns |
+
+## Glossary additions
+
+- **session**: one seated game held by `gx-server`: store, `derived`,
+  `Scratch`, program, setup, answers so far, and each seat's waiting lines.
+- **wire protocol**: the versioned message set between a client and the
+  server, one JSON object per line.
+- **option**: one legal action of a posed decision as sent to a seat: a
+  stable id (the action code) and a structured description.
+- **answer**: a seat's reply to a decision: the decision's tag and one
+  option id, or several for a declaration.
+- **seat token**: the secret issued per seat when a game is created; a
+  connection that shows it acts for that seat.
+- **card definition**: a card's name, types, power, toughness and cost, sent
+  to a seat the first time that card is visible to it.
+
+## Module map additions
+
+| Crate | Module | Owns | Mechanisms |
+|---|---|---|---|
+| `gx-server` | `posed` | the adapter to the engine's posed decision and its legal list | `decision` |
+| | `view` | what one seat is sent: visibility, the seat view, events, options | `view` |
+| | `wire`, `json` | the message set, the JSON writer | `table` |
+| | `host`, `net` | games, seat tokens, TCP lines, bot seats | `decision` |
+| | `bot` | the fixed and random policies over wire messages | `decision` |
+| | `real` | the bench's real-card game as a setup | `table` |
+| `gx-client` | `term` | the terminal client | `decision` |
+
+## Open questions
+
+1. When `gx-view::seat_view` and `gx-blob::redact` land, should `resync`
+   send the seat's redacted blob as well as the JSON view?
+2. Should options carry the intent form of [12](12-state-blob.md) so a
+   cross-engine harness and a client share one description?
+
+## References
+
+- Comprehensive Rules at the pin: the URL in [`tools/spike/pins.toml`](../../tools/spike/pins.toml); rule ids only here.
+- [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259): the JSON data interchange format.
+- [RFC 6455](https://www.rfc-editor.org/rfc/rfc6455): the WebSocket protocol, for the planned browser transport.

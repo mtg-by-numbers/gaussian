@@ -1,11 +1,15 @@
 [package]
 name = "gx-client"
-description = "gaussian: the browser client and the gorge client adapter"
+description = "gaussian: the terminal client, the browser client and the gorge client adapter"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
+
+[[bin]]
+name = "gx-play"
+path = "src/bin/gx-play.rs"
 
 [dependencies]
 gx-server = { path = "../gx-server" }

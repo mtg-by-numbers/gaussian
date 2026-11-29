@@ -12,8 +12,6 @@ file-length	gx-core	crates/gx-core/src/exec.rs	-
 file-length	gx-scenario	crates/gx-scenario/src/dsl.rs	-
 file-length	gx-state	crates/gx-state/src/journal.rs	-
 file-length	gx-state	crates/gx-state/src/zone.rs	-
-machete	gx-client	crates/gx-client/Cargo.toml	gx-alloc
-machete	gx-client	crates/gx-client/Cargo.toml	gx-server
 machete	gx-encode	crates/gx-encode/Cargo.toml	gx-alloc
 machete	gx-encode	crates/gx-encode/Cargo.toml	gx-view
 machete	gx-infer	crates/gx-infer/Cargo.toml	gx-alloc
@@ -24,8 +22,6 @@ machete	gx-oracle	crates/gx-oracle/Cargo.toml	gx-scenario
 machete	gx-search	crates/gx-search/Cargo.toml	gx-alloc
 machete	gx-search	crates/gx-search/Cargo.toml	gx-core
 machete	gx-search	crates/gx-search/Cargo.toml	gx-infer
-machete	gx-server	crates/gx-server/Cargo.toml	gx-alloc
-machete	gx-server	crates/gx-server/Cargo.toml	gx-core
 panic:indexing_slicing	gx-core	crates/gx-core/src/exec.rs	Context::seats
 panic:indexing_slicing	gx-core	crates/gx-core/src/exec.rs	Exec::flush
 panic:indexing_slicing	gx-core	crates/gx-core/src/exec.rs	Exec::set

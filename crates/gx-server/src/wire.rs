@@ -1,0 +1,266 @@
+//! `gx-server::wire`: the version 1 message set, one JSON object per line
+//! ([17](../../../docs/hld/17-wire-protocol.md)): encoders for the client's
+//! messages and for the replay export, and a typed reading of the server's
+//! `decision` message that bots and clients share.
+//!
+//! Reading uses `gx-front::json` (objects in written order, no hashing).
+//!
+//! Design: [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+
+pub use gx_front::json::{Value, parse};
+
+use crate::json::Out;
+use crate::session::{Answer, Setup, VERSION};
+
+/// Parses one line into a JSON value, with the reason as text.
+pub fn read(line: &str) -> Result<Value, String> {
+    parse(line.as_bytes()).map_err(|e| format!("bad JSON at byte {}: expected {}", e.at, e.what))
+}
+
+/// A message's type, `"t"`.
+pub fn kind(v: &Value) -> &str {
+    v.get("t").and_then(Value::str).unwrap_or("")
+}
+
+/// Member `k` as an integer.
+pub fn int(v: &Value, k: &str) -> Option<i64> {
+    v.get(k).and_then(Value::int)
+}
+
+/// `hello`: a seat joins game `game` with its token.
+pub fn hello(game: &str, seat: u8, token: &str) -> String {
+    let mut o = Out::new();
+    o.obj()
+        .str("t", "hello")
+        .int("v", VERSION)
+        .str("game", game);
+    o.int("seat", i64::from(seat)).str("token", token).end_obj();
+    o.finish()
+}
+
+/// `answer`: option ids for the decision with `tag`.
+pub fn answer(a: &Answer) -> String {
+    let mut o = Out::new();
+    o.obj()
+        .str("t", "answer")
+        .int("v", VERSION)
+        .int("tag", i64::from(a.tag));
+    o.ints("ids", a.ids.iter().map(|&i| i64::from(i))).end_obj();
+    o.finish()
+}
+
+/// A message with only a type: `resync`, `export`, `bye`.
+pub fn bare(t: &str) -> String {
+    let mut o = Out::new();
+    o.obj().str("t", t).int("v", VERSION).end_obj();
+    o.finish()
+}
+
+/// `refused`: why an answer or request was not taken.
+pub fn refused(tag: Option<u32>, reason: &str) -> String {
+    let mut o = Out::new();
+    o.obj().str("t", "refused").int("v", VERSION);
+    if let Some(t) = tag {
+        o.int("tag", i64::from(t));
+    }
+    o.str("reason", reason).end_obj();
+    o.finish()
+}
+
+/// `welcome`: the seat is in.
+pub fn welcome(game: &str, seat: u8, seats: usize) -> String {
+    let mut o = Out::new();
+    o.obj()
+        .str("t", "welcome")
+        .int("v", VERSION)
+        .str("game", game);
+    o.int("seat", i64::from(seat))
+        .int("seats", seats as i64)
+        .end_obj();
+    o.finish()
+}
+
+/// Reads an `answer` message.
+pub fn read_answer(v: &Value) -> Result<Answer, String> {
+    let tag = int(v, "tag")
+        .and_then(|t| u32::try_from(t).ok())
+        .ok_or("answer: no tag")?;
+    let ids = v
+        .get("ids")
+        .and_then(Value::arr)
+        .ok_or("answer: no ids")?
+        .iter()
+        .map(|x| {
+            x.int()
+                .and_then(|i| u32::try_from(i).ok())
+                .ok_or("answer: an id is not a u32")
+        })
+        .collect::<Result<Vec<u32>, _>>()?;
+    Ok(Answer { tag, ids })
+}
+
+fn lists(o: &mut Out, k: &str, l: &[Vec<u16>]) {
+    o.arr_at(k);
+    for d in l {
+        o.arr_at_item();
+        for &c in d {
+            o.item(i64::from(c));
+        }
+        o.end_arr();
+    }
+    o.end_arr();
+}
+
+/// The `replay` line: setup plus answers (17, "Determinism").
+pub fn replay_line(s: &Setup, answers: &[u32]) -> String {
+    let mut o = Out::new();
+    o.obj().str("t", "replay").int("v", VERSION);
+    o.obj_at("setup");
+    o.int("seed", s.seed as i64)
+        .int("life", i64::from(s.life))
+        .int("format", i64::from(s.format));
+    o.bool("autopay", s.autopay);
+    lists(&mut o, "decks", &s.decks);
+    lists(&mut o, "commanders", &s.commanders);
+    o.end_obj();
+    o.ints("answers", answers.iter().map(|&a| i64::from(a)));
+    o.end_obj();
+    o.finish()
+}
+
+fn read_lists(v: Option<&Value>) -> Result<Vec<Vec<u16>>, String> {
+    let Some(a) = v.and_then(Value::arr) else {
+        return Ok(Vec::new());
+    };
+    a.iter()
+        .map(|d| {
+            d.arr()
+                .ok_or("a deck is not an array")?
+                .iter()
+                .map(|c| {
+                    c.int()
+                        .and_then(|i| u16::try_from(i).ok())
+                        .ok_or("a card id is not a u16")
+                })
+                .collect::<Result<Vec<u16>, _>>()
+                .map_err(String::from)
+        })
+        .collect()
+}
+
+/// Reads a `replay` line back into its setup and answers.
+pub fn parse_replay(line: &str) -> Result<(Setup, Vec<u32>), String> {
+    let v = read(line)?;
+    if kind(&v) != "replay" || int(&v, "v") != Some(VERSION) {
+        return Err("not a version 1 replay".into());
+    }
+    let s = v.get("setup").ok_or("replay: no setup")?;
+    let setup = Setup {
+        decks: read_lists(s.get("decks"))?,
+        commanders: read_lists(s.get("commanders"))?,
+        life: int(s, "life")
+            .and_then(|x| u32::try_from(x).ok())
+            .ok_or("replay: life")?,
+        format: int(s, "format")
+            .and_then(|x| u8::try_from(x).ok())
+            .ok_or("replay: format")?,
+        seed: int(s, "seed").ok_or("replay: seed")? as u64,
+        autopay: matches!(s.get("autopay"), Some(Value::Bool(true))),
+    };
+    let answers = v
+        .get("answers")
+        .and_then(Value::arr)
+        .ok_or("replay: no answers")?
+        .iter()
+        .map(|x| {
+            x.int()
+                .and_then(|i| u32::try_from(i).ok())
+                .ok_or("replay: an answer is not a u32")
+        })
+        .collect::<Result<Vec<u32>, _>>()?;
+    Ok((setup, answers))
+}
+
+/// One option of a `decision`, as a bot or client reads it.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Opt {
+    /// The stable option id.
+    pub id: u32,
+    /// The action name (`pass`, `play_land`, `cast`, `mana`, `choose`, ...).
+    pub act: String,
+    /// A `choose` option's operand.
+    pub n: Option<i64>,
+    /// The owner of slot `n - 16`, for a `choose` operand at or above 16.
+    pub own: Option<i64>,
+    /// The target seat, when the target is a seat.
+    pub target_seat: Option<i64>,
+    /// The source object's card id, when visible.
+    pub card: Option<i64>,
+}
+
+/// A `decision` message, as a bot or client reads it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ask {
+    /// Its tag, echoed in the answer.
+    pub tag: u32,
+    /// Whose decision.
+    pub seat: u8,
+    /// The kind name.
+    pub kind: String,
+    /// Whether several ids may be sent (a declaration).
+    pub multi: bool,
+    /// Objects on the stack.
+    pub stack: i64,
+    /// The active seat.
+    pub active: i64,
+    /// The step id (04's base step list).
+    pub step: i64,
+    /// The turn number.
+    pub turn: i64,
+    /// The options, in listed order.
+    pub options: Vec<Opt>,
+    /// The whole message.
+    pub raw: Value,
+}
+
+fn opt(v: &Value) -> Opt {
+    let target = v.get("target");
+    Opt {
+        id: int(v, "id")
+            .and_then(|i| u32::try_from(i).ok())
+            .unwrap_or(u32::MAX),
+        act: v.get("act").and_then(Value::str).unwrap_or("").to_string(),
+        n: int(v, "n"),
+        own: int(v, "own"),
+        target_seat: target.and_then(|t| int(t, "seat")),
+        card: v.get("src").and_then(|s| int(s, "card")),
+    }
+}
+
+/// Reads a `decision` message.
+pub fn read_ask(v: &Value) -> Result<Ask, String> {
+    if kind(v) != "decision" {
+        return Err("not a decision".into());
+    }
+    let view = v.get("view").ok_or("decision: no view")?;
+    let options = v
+        .get("options")
+        .and_then(Value::arr)
+        .ok_or("decision: no options")?;
+    Ok(Ask {
+        tag: int(v, "tag")
+            .and_then(|t| u32::try_from(t).ok())
+            .ok_or("decision: no tag")?,
+        seat: int(v, "seat")
+            .and_then(|t| u8::try_from(t).ok())
+            .ok_or("decision: no seat")?,
+        kind: v.get("kind").and_then(Value::str).unwrap_or("").to_string(),
+        multi: matches!(v.get("multi"), Some(Value::Bool(true))),
+        stack: int(v, "stack").unwrap_or(0),
+        active: int(view, "active").unwrap_or(-1),
+        step: int(view, "step").unwrap_or(-1),
+        turn: int(view, "turn").unwrap_or(0),
+        options: options.iter().map(opt).collect(),
+        raw: v.clone(),
+    })
+}

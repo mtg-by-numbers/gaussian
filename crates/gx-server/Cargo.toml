@@ -1,15 +1,25 @@
 [package]
 name = "gx-server"
-description = "gaussian: seated sessions"
+description = "gaussian: seated sessions, the wire protocol and the game server"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
 
+[[bin]]
+name = "gx-server"
+path = "src/bin/gx-server.rs"
+
 [dependencies]
 gx-core = { path = "../gx-core" }
+gx-state = { path = "../gx-state" }
+gx-view = { path = "../gx-view" }
 gx-alloc = { path = "../gx-alloc" }
+# The JSON reader the wire shares (no dependency cycle: gx-front needs only gx-ir).
+gx-front = { path = "../gx-front" }
+# The real-card program and decks (`gx-bench::real`) the server hosts.
+gx-bench = { path = "../gx-bench" }
 
 [lints]
 workspace = true
