@@ -60,12 +60,41 @@ def rule_maps(path):
     return rows
 
 
+def module_map():
+    """crate::first-segment pairs listed in the overview's module map."""
+    text = open(os.path.join(ROOT, "docs/hld/00-overview.md")).read()
+    a = text.find("## Module map")
+    b = text.find("\n## ", a + 5)
+    mods, crate = set(), None
+    for line in text[a:b].split("\n"):
+        if not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) < 2:
+            continue
+        m = re.search(r"`(gx-[a-z]+)`", cells[0])
+        if m:
+            crate = m.group(1)
+        if crate:
+            for tok in re.findall(r"`([a-z_]+(?:::[a-z_]+)*)", cells[1]):
+                mods.add(f"{crate}::{tok.split('::')[0]}")
+        for tok in re.findall(r"(gx-[a-z]+)::([a-z_]+)", line):
+            mods.add(f"{tok[0]}::{tok[1]}")
+    return mods
+
+
 def main():
     only = [a for a in sys.argv[1:] if not a.startswith("--")]
     fails, warns = [], []
     seen = {}
+    mods = module_map()
     for path in sorted(glob.glob(os.path.join(ROOT, "docs/rules/*.md"))):
         rel = os.path.relpath(path, ROOT)
+        for line_no, line in enumerate(open(path), 1):
+            if line.startswith("| ") and re.match(r"\| *`?\d{3}", line):
+                for crate, mod in re.findall(r"(gx-[a-z]+)::([a-z_]+)", line):
+                    if f"{crate}::{mod}" not in mods:
+                        warns.append(f"{rel}:{line_no}: home {crate}::{mod} is not in the module map")
         for n, cell in rule_maps(path):
             for rid in ids_in(cell):
                 if isinstance(rid, tuple):
@@ -109,12 +138,19 @@ def main():
         for m in SCOPE.finditer(text):
             fails.append(f"{rel}: out-of-scope word {m.group(0)!r} (rule 9)")
     total = len(ORDER)
-    print(f"homed {len(seen)}/{total} CR ids; {len(fails)} problems; {len(warns)} long diagram labels")
+    nlab = sum(1 for w in warns if "diagram label" in w)
+    nhome = len(warns) - nlab
+    print(f"homed {len(seen)}/{total} CR ids; {len(fails)} problems; {nlab} long diagram labels; {nhome} homes not in the module map")
     for f in fails[:200]:
         print("  " + f)
     if "--labels" in sys.argv:
         for w in warns:
-            print("  label: " + w)
+            if "diagram label" in w:
+                print("  label: " + w)
+    if "--homes" in sys.argv:
+        for w in warns:
+            if "module map" in w:
+                print("  home: " + w)
     sys.exit(1 if fails else 0)
 
 
