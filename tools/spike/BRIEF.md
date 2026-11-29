@@ -34,7 +34,8 @@ Worktree (write only here): `/home/sadams/projects/gaussian/.worktrees/spike`
   "Whenever another creature you control dies, each opponent loses 1 life" =
   Trigger{event ZoneMove Battlefield->Graveyard, subject filter F12, lki yes};
   F12 = types has Creature, controller == ctx.controller, obj != ctx.self;
-  self_reads {CHARS_TYPES, CONTROLLER}, ctx_reads {SRC_CONTROLLER};
+  chars_reads {CHARS_TYPES, CHARS_CONTROLLER}, ctx_reads {SRC_CONTROLLER}
+  (store facets and chars fields are separate read-sets: docs/hld/00-decisions.md D12);
   code: ForEachPlayer r0 in Opponents(ctx.controller); LoseLife r0, 1; End.
 - **emit(event)** is the single mutation door; each event kind has a static
   **write-set**; facet **generations** and per-object **dirty** bits record writes.
