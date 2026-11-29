@@ -1,3 +1,220 @@
 //! `gx-core::legal`: the legal list at a decision.
 //!
 //! Design: [04-control-stack.md](../../../docs/hld/04-control-stack.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+//!
+//! An action is a `u32` **action code**: its class in bits 24 to 31 and the
+//! class's operand in bits 0 to 23 ([`code`]). A decision's legal list is its
+//! codes in **canonical order**: strictly ascending code. Each posing frame's
+//! enumerator emits its codes in that order into a [`Sink`], and the one
+//! enumerator serves both [`fill`] (the whole list into `Scratch`, once per
+//! decision) and [`nth`] (rebuild entry `i` on a tag miss), so the two cannot
+//! disagree. A sink that sees a code out of order counts it
+//! ([`Sink::disorder`]) and tests fail on it.
+//!
+//! The list lives in `Scratch` ([D2](../../../docs/hld/00-decisions.md)): 1,024
+//! codes and a 16-byte tag (store address, the decision's `CONTROL`
+//! generation, the count). A decision with more actions keeps no list and
+//! `apply` uses `nth` (04 "Data"). Reads `CONTROL`, `TURN` and the posing
+//! frame (04 "Read-sets"); writes only `Scratch`. No allocation.
+
+use gx_state::event::EmitStore;
+
+use crate::control::{DecisionKind, FrameKind, FrameRef, game, priority};
+
+/// Action classes: bits 24 to 31 of an action code. Canonical order sorts by
+/// class first, so a pass is always entry 0 of a priority decision.
+pub mod class {
+    /// Pass priority (CR 117.3d).
+    pub const PASS: u8 = 0x00;
+    /// Keep the opening hand (CR 103.5).
+    pub const KEEP: u8 = 0x01;
+    /// Take a mulligan (CR 103.5).
+    pub const MULLIGAN: u8 = 0x02;
+    /// A special action (CR 116); operand: the object's slot and action.
+    pub const SPECIAL: u8 = 0x10;
+    /// Activate a mana ability with priority (CR 605.3a, D17).
+    pub const MANA: u8 = 0x20;
+    /// Cast a spell (CR 601); operand: the object's slot and mode.
+    pub const CAST: u8 = 0x30;
+    /// Activate an ability (CR 602).
+    pub const ACTIVATE: u8 = 0x40;
+    /// An answer to a `Choose` frame; operand: the option index.
+    pub const CHOOSE: u8 = 0x50;
+    /// Put the pending trigger with this row next (CR 603.3b).
+    pub const ORDER: u8 = 0x60;
+    /// Declare this attacker at this target (CR 508.1, D16).
+    pub const ATTACK: u8 = 0x70;
+    /// Declare this blocker for this attacker (CR 509.1, D16).
+    pub const BLOCK: u8 = 0x80;
+    /// Finish a declaration (no more attackers or blockers).
+    pub const DONE: u8 = 0xF0;
+}
+
+/// An action code from a class and a 24-bit operand.
+pub const fn code(class: u8, arg: u32) -> u32 {
+    (class as u32) << 24 | (arg & 0x00ff_ffff)
+}
+
+/// The class of an action code.
+pub const fn class_of(code: u32) -> u8 {
+    (code >> 24) as u8
+}
+
+/// The operand of an action code.
+pub const fn arg_of(code: u32) -> u32 {
+    code & 0x00ff_ffff
+}
+
+/// Codes the `Scratch` legal list holds (01 ledger, 14).
+pub const LIST: usize = 1024;
+
+/// The `Scratch` regions `step` and `apply` use: the legal list, its tag and
+/// the payload staging area (D2). Implemented for both seat-count layouts.
+pub trait LegalScratch {
+    /// The legal list, its tag and the staging words, borrowed apart.
+    fn parts(&mut self) -> (&mut [u32], &mut [u8; 16], &mut [u16]);
+}
+
+macro_rules! scratch {
+    ($m:ident) => {
+        impl LegalScratch for gx_state::scratch::$m::Scratch {
+            fn parts(&mut self) -> (&mut [u32], &mut [u8; 16], &mut [u16]) {
+                (&mut self.legal, &mut self.legal_tag, &mut self.staging)
+            }
+        }
+    };
+}
+scratch!(n4);
+scratch!(n8);
+
+/// The store's address, the first part of the list tag (04 "Flow").
+pub fn store_addr<G>(g: &G) -> u64 {
+    core::ptr::from_ref(g).cast::<u8>().addr() as u64
+}
+
+/// Tags the list: address, `CONTROL` generation, count + 1 (so an all-zero
+/// tag never matches). A count over the list's `cap` keeps no list.
+pub fn set_tag(tag: &mut [u8; 16], addr: u64, generation: u32, count: u16, cap: usize) {
+    if count as usize > cap {
+        clear_tag(tag);
+        return;
+    }
+    tag[0..8].copy_from_slice(&addr.to_le_bytes());
+    tag[8..12].copy_from_slice(&generation.to_le_bytes());
+    tag[12..14].copy_from_slice(&(count as u32 + 1).to_le_bytes()[..2]);
+    tag[14..16].copy_from_slice(&[0, 0]);
+}
+
+/// Whether the list is this store's list for the decision at `generation`.
+pub fn hit(tag: &[u8; 16], addr: u64, generation: u32) -> bool {
+    tag[12..14] != [0, 0]
+        && tag[0..8] == addr.to_le_bytes()
+        && tag[8..12] == generation.to_le_bytes()
+}
+
+/// Forgets the list (the decision it served was answered).
+pub fn clear_tag(tag: &mut [u8; 16]) {
+    *tag = [0; 16];
+}
+
+/// Where an enumerator puts its codes.
+pub struct Sink<'a> {
+    out: &'a mut [u32],
+    want: u32,
+    n: u32,
+    last: Option<u32>,
+    found: Option<u32>,
+    disorder: u32,
+}
+
+impl<'a> Sink<'a> {
+    /// A sink that keeps every code (up to `out.len()`) and counts them all.
+    pub fn all(out: &'a mut [u32]) -> Self {
+        Self {
+            out,
+            want: u32::MAX,
+            n: 0,
+            last: None,
+            found: None,
+            disorder: 0,
+        }
+    }
+
+    /// A sink that keeps nothing and stops at entry `i`.
+    pub fn nth(i: u32) -> Sink<'static> {
+        Sink {
+            out: &mut [],
+            want: i,
+            n: 0,
+            last: None,
+            found: None,
+            disorder: 0,
+        }
+    }
+
+    /// Adds the next code; `false` means stop enumerating.
+    pub fn push(&mut self, code: u32) -> bool {
+        if self.last.is_some_and(|l| code <= l) {
+            self.disorder += 1;
+        }
+        self.last = Some(code);
+        if let Some(o) = self.out.get_mut(self.n as usize) {
+            *o = code;
+        }
+        if self.n == self.want {
+            self.found = Some(code);
+            self.n += 1;
+            return false;
+        }
+        self.n += 1;
+        true
+    }
+
+    /// Codes seen.
+    pub fn count(&self) -> u32 {
+        self.n
+    }
+
+    /// The code at the wanted index, once seen.
+    pub fn found(&self) -> Option<u32> {
+        self.found
+    }
+
+    /// Codes that broke canonical order (an enumerator bug).
+    pub fn disorder(&self) -> u32 {
+        self.disorder
+    }
+}
+
+/// Runs the posing frame's enumerator. Frame kinds with no enumerator yet
+/// enumerate nothing.
+pub fn enumerate<G: EmitStore>(g: &mut G, posing: FrameRef, kind: DecisionKind, sink: &mut Sink) {
+    match posing.kind {
+        FrameKind::Game => game::enumerate(g, posing, kind, sink),
+        FrameKind::Priority => priority::enumerate(g, posing, kind, sink),
+        _ => {}
+    }
+}
+
+/// Enumerates the whole list into `out` (as much as fits) and returns the
+/// count (04 "Algorithms": `legal::fill`).
+pub fn fill<G: EmitStore>(g: &mut G, posing: FrameRef, kind: DecisionKind, out: &mut [u32]) -> u32 {
+    let mut s = Sink::all(out);
+    enumerate(g, posing, kind, &mut s);
+    s.count()
+}
+
+/// Rebuilds entry `i` of the list (04: `legal::nth`): one enumeration up to `i`.
+pub fn nth<G: EmitStore>(g: &mut G, posing: FrameRef, kind: DecisionKind, i: u32) -> Option<u32> {
+    let mut s = Sink::nth(i);
+    enumerate(g, posing, kind, &mut s);
+    s.found()
+}
+
+/// Enumerates the whole list and returns (count, disorder): for tests and
+/// `verify`, which re-enumerates at every `apply` (04 "Invariants").
+pub fn check<G: EmitStore>(g: &mut G, posing: FrameRef, kind: DecisionKind) -> (u32, u32) {
+    let mut s = Sink::all(&mut []);
+    enumerate(g, posing, kind, &mut s);
+    (s.count(), s.disorder())
+}
