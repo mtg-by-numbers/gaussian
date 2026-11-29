@@ -1,18 +1,20 @@
 # State-based and turn-based actions (HLD to LLD)
 
-State-based actions are never a scan. `sba_cand`, a view in `derived`, keeps
-for each CR 704.5 and 704.6 SBA check the set of slots or seats whose last
-refresh met that check's condition; a slot is re-tested only when its dirty
-facets meet the check's read-set. When a player would get priority, the `Sba`
-frame pulls `sba_cand` and reads one 32-bit summary word: zero means no
-action, the common case, at one compare. Otherwise it copies every SBA
-check's candidates into the frame as one bitset of pending actions per SBA
-check, all from one state, makes the choices the rules ask for (the legend
-rule, a battle's protector), proposes everything to `act` as one event batch
-under 03's four-phase [batch contract](03-events-journal.md#event-batches),
-and loops until a pass performs nothing (CR 704.3). There is no action limit
-per pass and no chunking ([D21](00-decisions.md)). Turn-based actions (CR 703)
-are ops of the step frames, run once as a step begins or ends.
+State-based actions are never a scan. `sba_cand`, a view in `derived`, keeps for
+each CR 704.5 and 704.6 SBA check the set of slots or seats whose last refresh
+met that check's condition; a slot is re-tested only when its dirty facets meet
+the check's read-set. When a player would get priority, the `Sba` frame pulls
+`sba_cand` and reads one 32-bit summary word: zero means no action, the common
+case, at one compare.
+
+Otherwise it copies every SBA check's candidates into the frame as one bitset of
+pending actions per SBA check, all from one state, makes the choices the rules
+ask for (the legend rule, a battle's protector), proposes everything to `act` as
+one event batch under 03's four-phase [batch
+contract](03-events-journal.md#event-batches), and loops until a pass performs
+nothing (CR 704.3). There is no action limit per pass and no chunking
+([D21](00-decisions.md)). Turn-based actions (CR 703) are ops of the step
+frames, run once as a step begins or ends.
 
 ## Rules designed here
 
@@ -140,18 +142,21 @@ that could not lose then does not lose later. 704.6c compares
 ([15](15-everything-in.md#card-coverage-by-format)): 21 for Commander, none
 for Brawl (CR 903.12h).
 
-**704.6d is edge-triggered.** CR 903.9a asks for a commander put into a
-graveyard or exile *since the last time state-based actions were checked*, so
-a commander whose owner declined stays where it is and is not offered again.
-The edge is store state: each seat's `cmdr_flags` holds a pending-return bit
-per commander ([13](13-multiplayer.md)). The `ZoneMove` fold of a `cmdr`-marked
-slot sets its owner's bit when the destination is a graveyard or exile and
-clears it for any other destination. The check's predicate is then a pure
-function of the store: the slot is `cmdr`-marked, in a graveyard or exile, and
-its owner's bit for that commander is set; `verify` recomputes it like any
-other check. Gather clears the bits it offers with one `Undesignate` per seat,
-emitted before the choice, so a declined return is never offered again and an
-accepted one moves to the command zone in the pass's batch.
+#### 704.6d is edge-triggered
+
+CR 903.9a asks for a commander put into a graveyard or exile *since the last
+time state-based actions were checked*, so a commander whose owner declined
+stays where it is and is not offered again. The edge is store state: each seat's
+`cmdr_flags` holds a pending-return bit per commander ([13](13-multiplayer.md)).
+The `ZoneMove` fold of a `cmdr`-marked slot sets its owner's bit when the
+destination is a graveyard or exile and clears it for any other destination.
+
+The check's predicate is then a pure function of the store: the slot is
+`cmdr`-marked, in a graveyard or exile, and its owner's bit for that commander
+is set; `verify` recomputes it like any other check. Gather clears the bits it
+offers with one `Undesignate` per seat, emitted before the choice, so a declined
+return is never offered again and an accepted one moves to the command zone in
+the pass's batch.
 
 ### Algorithms
 
@@ -251,22 +256,24 @@ pull. A continuous effect that changes the toughness of many creatures marks
 each affected slot through `chars`, so the refresh cost is the number of
 affected creatures, not the number of permanents.
 
-The refresh (not full) re-tests exactly: the slots the dirty summary names
-whose masks meet the object checks' slot inputs
+The refresh (not full) re-tests exactly: the slots the dirty summary names whose
+masks meet the object checks' slot inputs
 ([03](03-events-journal.md#incremental-behaviour)), and the slots in the
-**`chars` moves**, a bit per slot whose `chars` entry changed in any field
-since `sba_cand`'s last refresh (the second half of 01's "slot summaries"
-row; `chars` sets it at commit, `sba_cand` clears it). A changed slot clears
-its bit in all 23 sets and sets the checks it meets now. The 704.6d set is
-rebuilt from the graveyard and exile segments (it costs a seat test when no
-return is pending). Legend groups are rebuilt only when a changed slot is
-legendary now or the group table is not empty, which covers "was legendary": a
-slot that was a legendary permanent at the last refresh has a group. The
-summary word ORs the built sets a word at a time. A tap or a card moving from a
-library to a hand changes no `chars` field and no check, so it re-tests one
-slot and rebuilds nothing else. An action that a
-replacement changed (regeneration, CR 614.8) leaves its slot a candidate while
-the condition holds.
+**`chars` moves**, a bit per slot whose `chars` entry changed in any field since
+`sba_cand`'s last refresh (the second half of 01's "slot summaries" row; `chars`
+sets it at commit, `sba_cand` clears it).
+
+A changed slot clears its bit in all 23 sets and sets the checks it meets now.
+The 704.6d set is rebuilt from the graveyard and exile segments (it costs a seat
+test when no return is pending). Legend groups are rebuilt only when a changed
+slot is legendary now or the group table is not empty, which covers "was
+legendary": a slot that was a legendary permanent at the last refresh has a
+group.
+
+The summary word ORs the built sets a word at a time. A tap or a card moving
+from a library to a hand changes no `chars` field and no check, so it re-tests
+one slot and rebuilds nothing else. An action that a replacement changed
+(regeneration, CR 614.8) leaves its slot a candidate while the condition holds.
 
 ### Cost and allocation
 

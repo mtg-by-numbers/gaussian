@@ -5,8 +5,10 @@ CR ids it proves, a setup, actions at decisions, random results and expected
 facts. `gx-scenario` parses it (`dsl`), drives it through an engine (`run`) and
 turns every result into one status per CR id (`ledger`). The ledger is the only
 measure of how much of the CR gaussian follows, and each id that does not follow
-becomes a ticket from one template. Terms: [glossary](../glossary.md); where this
-page disagrees, the [lead decisions](00-decisions.md) win.
+becomes a ticket from one template.
+
+Terms: [glossary](../glossary.md); where this page disagrees, the [lead
+decisions](00-decisions.md) win.
 
 ## Rules designed here
 
@@ -173,98 +175,128 @@ STEP      := untap | upkeep | draw | main1 | begin-combat | attackers
 ```
 
 Each verb has a fixed argument shape: `play @h`; `cast @h` then key and value
-pairs (`mode`, `x`, `target`, `divide`, `pay`); `activate @h [ability N]`; `attack @h SEAT|@h`
-or `attack done`; `block @h @h` or `block done`; `pass-to SEAT STEP`; `op NAME` with `NAME` in UPPER_SNAKE from
-`gx-prog::op`. `op NAME @a @b ...` (two to six handles and nothing else) runs
-the op once per object inside one event batch (`BATCH_OPEN` to `BATCH_CLOSE`,
-[03](03-events-journal.md)). `cast @h` answers the priority decision with that
-cast, then each decision the cast poses, in the order the Cast frame poses
-them whatever the order of the pairs: `mode N` and `x N` (601.2b), each
-`target SEAT|@h` (601.2c), `divide A B ...` (one share per target, the last
-included, 601.2d), and `pay @h [N]` for each mana ability, ability N of `@h`
-(default 0), activated in the mana window (601.2g, 605.3a). When the window
-still offers `DONE` after the last `pay`, the cast answers it and pays from
-the pool (601.2h). `activate @h [ability N]` activates ability N (default
-0) of `@h` at priority, as a mana ability or onto the stack as the engine
-lists it (602.2, 605.3b); `activate ... target` is `not-impl` until
-targeted abilities are listed. `attack @h SEAT|@w` answers the declare
-attackers decision with that creature attacking that seat or planeswalker
-(508.1a, 508.1b); `block @b @a` answers a defending seat's declare blockers
-decision with `@b` blocking the attacking `@a` (509.1a). `attack done` and
-`block done` finish the seat's declaration while the frame still poses one;
-a frame with no creature left to declare finishes by itself, so a `done`
-there is refused, and a first `attack done` declares no attack (508.8).
-Defending seats declare in turn order from the active seat; one with
-nothing to declare is not asked. `attacking`, `blocking` and
-`out-of-combat` read the card's combat status wherever it is now (a card
-that left the battlefield is out of combat, 506.4); `blocked @h` holds for
-an attacker blocked this combat, even with no blocker left (509.1h).
+pairs (`mode`, `x`, `target`, `divide`, `pay`); `activate @h [ability N]`;
+`attack @h SEAT|@h` or `attack done`; `block @h @h` or `block done`; `pass-to
+SEAT STEP`; `op NAME` with `NAME` in UPPER_SNAKE from `gx-prog::op`. `op NAME @a
+@b ...` (two to six handles and nothing else) runs the op once per object inside
+one event batch (`BATCH_OPEN` to `BATCH_CLOSE`, [03](03-events-journal.md)).
+
+<details>
+<summary>What each verb does, from cast to concede: 7 paragraphs</summary>
+
+`cast @h` answers the priority decision with that cast, then each decision the
+cast poses, in the order the Cast frame poses them whatever the order of the
+pairs: `mode N` and `x N` (601.2b), each `target SEAT|@h` (601.2c), `divide A B
+...` (one share per target, the last included, 601.2d), and `pay @h [N]` for
+each mana ability, ability N of `@h` (default 0), activated in the mana window
+(601.2g, 605.3a). When the window still offers `DONE` after the last `pay`, the
+cast answers it and pays from the pool (601.2h).
+
+`activate @h [ability N]` activates ability N (default 0) of `@h` at priority,
+as a mana ability or onto the stack as the engine lists it (602.2, 605.3b);
+`activate ... target` is `not-impl` until targeted abilities are listed. `attack
+@h SEAT|@w` answers the declare attackers decision with that creature attacking
+that seat or planeswalker (508.1a, 508.1b); `block @b @a` answers a defending
+seat's declare blockers decision with `@b` blocking the attacking `@a` (509.1a).
+
+`attack done` and `block done` finish the seat's declaration while the frame
+still poses one; a frame with no creature left to declare finishes by itself, so
+a `done` there is refused, and a first `attack done` declares no attack (508.8).
+Defending seats declare in turn order from the active seat; one with nothing to
+declare is not asked. `attacking`, `blocking` and `out-of-combat` read the
+card's combat status wherever it is now (a card that left the battlefield is out
+of combat, 506.4); `blocked @h` holds for an attacker blocked this combat, even
+with no blocker left (509.1h).
+
 `castable @h` and `not-castable @h` step to the pending decision and check
 whether its legal list holds casting the card (307.1). `offered OFFER` and
 `not-offered OFFER` do the same for an attack (`attack @h SEAT|@w`), a block
-(`block @b @a`) or an activation (`activate @h [N]`, as a mana ability or
-onto the stack), so a scenario proves what a keyword or summoning sickness
-allows (302.6, 702). `poison SEAT N` reads the seat's poison counters
-(120.3b), and `winner SEAT` or `winner none` the seat header's winners once
-the game is over (104.2a; none is a draw, 104.4a). `concede` takes the seat out of
-the game at once, whatever decision is pending (CR 104.3a), through
-`gx-core::control::game::leave`: its objects leave in the same batch
-(800.4a), and `GameOver` joins it when at most one seat remains (104.2a,
-104.4a). `pass-to SEAT STEP` answers each pending priority decision with
-`pass`, whoever holds it, until priority in that step of that seat's turn
-is pending; any other decision on the way refuses the action, so a
-scenario declares its attackers and blockers itself. Event kinds are 03's names (`ZoneMove`, `LoseLife`); `events`
-counts them from the first action. A `commander` line marks its card with
-`Designate` (`designation::COMMANDER`, so the owner's `cmd_card` is set
-through `emit`); its handle follows the card through zones, as the
-designation does (CR 903.3), so a scenario can cast a commander again after
-it returned. `cmd-damage SEAT @h N` reads the seat's damage-matrix cell for
-that commander (CR 903.10a). A four-seat Commander game start is `format
-commander`, `seats 4`, `start game`, four `commander` lines, the decks as
-`card ... library`, and `tape shuffle` and `tape seating` for the start; it runs
-`gx-core::control::commander::start`. A
-`tape shuffle` names at least one position, so an empty library's shuffle
-reads no tape result and has no tape line.
+(`block @b @a`) or an activation (`activate @h [N]`, as a mana ability or onto
+the stack), so a scenario proves what a keyword or summoning sickness allows
+(302.6, 702).
 
-**Card table.** A `def` line gives an invented card name (never a real one) its
+`poison SEAT N` reads the seat's poison counters (120.3b), and `winner SEAT` or
+`winner none` the seat header's winners once the game is over (104.2a; none is a
+draw, 104.4a). `concede` takes the seat out of the game at once, whatever
+decision is pending (CR 104.3a), through `gx-core::control::game::leave`: its
+objects leave in the same batch (800.4a), and `GameOver` joins it when at most
+one seat remains (104.2a, 104.4a). `pass-to SEAT STEP` answers each pending
+priority decision with `pass`, whoever holds it, until priority in that step of
+that seat's turn is pending; any other decision on the way refuses the action,
+so a scenario declares its attackers and blockers itself.
+
+Event kinds are 03's names (`ZoneMove`, `LoseLife`); `events` counts them from
+the first action.
+
+A `commander` line marks its card with `Designate` (`designation::COMMANDER`, so
+the owner's `cmd_card` is set through `emit`); its handle follows the card
+through zones, as the designation does (CR 903.3), so a scenario can cast a
+commander again after it returned. `cmd-damage SEAT @h N` reads the seat's
+damage-matrix cell for that commander (CR 903.10a). A four-seat Commander game
+start is `format commander`, `seats 4`, `start game`, four `commander` lines,
+the decks as `card ... library`, and `tape shuffle` and `tape seating` for the
+start; it runs `gx-core::control::commander::start`. A `tape shuffle` names at least
+one position, so an empty library's shuffle reads no tape result and has no tape
+line.
+
+</details>
+
+#### Card table
+
+A `def` line gives an invented card name (never a real one) its
 characteristics, and `CoreEngine` serves the table as its `Program`
-(`run::engine::program`), so `chars`, filters and `cast` read them: card types and
-supertypes in the 02-signature bit order, printed power and toughness, and a stub
-ability by its stub name (`gx-view` `repl_index::stub`, `trig_index::stub`): the
-card then takes that stub's id, so one stub ability belongs to one `def`. An
-instant or sorcery is a spell row: `cost` in pips, `target` specs in order (a
-player; a creature or any permanent on the battlefield) and its effect in
-`gx-prog::op` assembly, statements split by `;`. A card no `def` names has a blank
-face, as under `NoProgram`. `keywords K...` sets the face's printed keyword
-bits (02 "Keyword bits"), which `chars` copies at layer 0, so combat,
-damage results and `exec` read them. A def's effect text that names set
-registers (`s0` to `s5`) gets that many in its routine's `regs` high
-nibble, so its `Resolve` frame carries the set tail its set ops write. A spell row may also have `x` (its cost has
-`{X}`, announced at 601.2b and read by `ctx.x` at resolution), `modes N`
-(one of N modes announced first) and `divide N` (N divided among its
-targets, at least one each). `activated ACOST "ASM"` gives any def an
-activated ability, in printed order: its mana cost, `{T}`, its effect, and
-one constant `kI` per `adds MANA` (a mana word of one type, for `ADD_MANA`).
-Its mana-ability bit (605.1a) is computed: an `ADD_MANA`, no target, and no
-`DRAW`, `MILL`, `SHUFFLE` or `SEARCH`. A def with no `activated` line has no
-abilities, and `activate` on it is `not-impl`. `mode @h N` and `share @h I N` read the stack object the
-handle's card became (the mode mask holds bit N; target I's share), and
-`library SEAT @h...` holds when the library's top cards are those cards, top
-first. Object counter kinds `+1/+1`, `-1/-1` and `loyalty` are
-the ids the state-based checks read; a keyword's word (`flying`,
-`first-strike`) is a keyword counter kind, id `KEYWORD_FROM` plus its bit,
-which layer 6 grants as that keyword (CR 122.1b). A permanent created in
-`[setup]` before the `turn` line is not summoning sick; the `sick` flag
-makes it so (302.6).
+(`run::engine::program`), so `chars`, filters and `cast` read them: card types
+and supertypes in the 02-signature bit order, printed power and toughness, and a
+stub ability by its stub name (`gx-view` `repl_index::stub`,
+`trig_index::stub`): the card then takes that stub's id, so one stub ability
+belongs to one `def`.
 
-**Decisions.** `decision SEAT DKIND [STEP]` steps the game to its pending decision,
+An instant or sorcery is a spell row: `cost` in pips, `target` specs in order (a
+player; a creature or any permanent on the battlefield) and its effect in
+`gx-prog::op` assembly, statements split by `;`. A card no `def` names has a
+blank face, as under `NoProgram`. `keywords K...` sets the face's printed
+keyword bits (02 "Keyword bits"), which `chars` copies at layer 0, so combat,
+damage results and `exec` read them.
+
+<details>
+<summary>More def fields: set registers, x, modes, activated abilities, counters: 3 paragraphs</summary>
+
+A def's effect text that names set registers (`s0` to `s5`) gets that many in
+its routine's `regs` high nibble, so its `Resolve` frame carries the set tail
+its set ops write. A spell row may also have `x` (its cost has `{X}`, announced
+at 601.2b and read by `ctx.x` at resolution), `modes N` (one of N modes
+announced first) and `divide N` (N divided among its targets, at least one
+each).
+
+`activated ACOST "ASM"` gives any def an activated ability, in printed order:
+its mana cost, `{T}`, its effect, and one constant `kI` per `adds MANA` (a mana
+word of one type, for `ADD_MANA`). Its mana-ability bit (605.1a) is computed: an
+`ADD_MANA`, no target, and no `DRAW`, `MILL`, `SHUFFLE` or `SEARCH`. A def with
+no `activated` line has no abilities, and `activate` on it is `not-impl`. `mode
+@h N` and `share @h I N` read the stack object the handle's card became (the
+mode mask holds bit N; target I's share), and `library SEAT @h...` holds when
+the library's top cards are those cards, top first.
+
+Object counter kinds `+1/+1`, `-1/-1` and `loyalty` are the ids the state-based
+checks read; a keyword's word (`flying`, `first-strike`) is a keyword counter
+kind, id `KEYWORD_FROM` plus its bit, which layer 6 grants as that keyword (CR
+122.1b). A permanent created in `[setup]` before the `turn` line is not
+summoning sick; the `sick` flag makes it so (302.6).
+
+</details>
+
+#### Decisions
+
+`decision SEAT DKIND [STEP]` steps the game to its pending decision,
 entering the turn at a written position as the next verb would, and checks who
 answers it, its kind and, when given, the step of the turn; `decision none` holds
 when the game is over. A run whose last action leaves a decision other than
 priority open, with no `decision` expectation after that action, fails at line 0:
 an open choice proves nothing about what follows it.
 
-**AST** (`dsl`): `Scenario { name, cites, source, seats, format, start, budget,
+#### AST (`dsl`)
+
+`Scenario { name, cites, source, seats, format, start, budget,
 tags, defs, setup, steps }`, where `setup` is `Vec<Lined<Setup>>` and `steps` is
 `Vec<Lined<Step>>` with `Step` one of `Act(Action)`, `Tape(TapeEntry)` and
 `Expect(Expect)`. Every node keeps its line; a `Problem { line, msg }` is the one
@@ -429,6 +461,9 @@ implements the trait; today `DryEngine` allocates nothing.
 
 ## Scenarios
 
+<details>
+<summary>Every scenario and what it proves: 20 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | `scenarios/400/moved-object-is-new.scn`: a creature put into the graveyard; the battlefield handle is stale, the card is found there | 400.7 |
@@ -451,6 +486,8 @@ implements the trait; today `DryEngine` allocates nothing.
 | `scenarios/614/destroyed-this-way-counts-the-replaced-out.scn`: a set-op sorcery through the card table; the replaced-out creature is not in the moved set | 614.1a |
 | A file with an undefined handle, a seat beyond `seats` and an id not at the pin: `invalid` at each line | the static checks |
 | The same inputs twice: equal reports byte for byte | determinism |
+
+</details>
 
 ```mermaid
 xychart-beta

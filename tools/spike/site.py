@@ -110,6 +110,19 @@ def render(rel, known, link=None, md=None, text=None):
         figs.append(f'<figure class="lay">{inline_svg(src)}</figure>')
         return f"\n\nFIGBLOCK{len(figs) - 1}\n\n"
     text = re.sub(r"!\[([^\]]*)\]\(([^)\s]+\.svg)\)", fig, text)
+    # Folds (docs/README.md rule 2): `<details>` and `<summary>…</summary>` on their own
+    # lines, Markdown inside, `</details>` on its own line. Each marker becomes a placeholder
+    # paragraph, so the Markdown between them (tables, code, diagrams, figures) renders as usual.
+    summaries = []
+
+    def fold_open(m):
+        summaries.append(m.group(2))
+        return f"\n\nFOLDOPEN{len(summaries) - 1}{'X' if m.group(1) else ''}\n\n"
+    def folds(chunk):
+        chunk = re.sub(r"^<details( open)?>[ \t]*\n<summary>(.*?)</summary>[ \t]*$", fold_open, chunk, flags=re.M)
+        return re.sub(r"^</details>[ \t]*$", "\n\nFOLDCLOSE\n\n", chunk, flags=re.M)
+    # Fenced code keeps its text: a `<details>` example inside a fence is not a fold.
+    text = "".join(p if p.startswith("```") else folds(p) for p in re.split(r"(^```.*?^```)", text, flags=re.M | re.S))
 
     def relink(label, target):
         if re.match(r"^[a-z]+://", target) or target.startswith("#"):
@@ -139,6 +152,13 @@ def render(rel, known, link=None, md=None, text=None):
         body = body.replace(f"<p>MERMAIDBLOCK{i}</p>", f'<div class="dia" id="dia-{doc_id(rel)}-{i}"><pre class="mermaid">{html.escape(b)}</pre></div>')
     for i, f in enumerate(figs):
         body = body.replace(f"<p>FIGBLOCK{i}</p>", f)
+    for i, s in enumerate(summaries):
+        inline = re.sub(r"^<p>|</p>$", "", markdown.markdown(s).strip())
+        fid = f"fold-{doc_id(rel)}-{i}"
+        for opened in ("", "X"):
+            body = body.replace(f"<p>FOLDOPEN{i}{opened}</p>",
+                                f'<details class="fold" id="{fid}"{" open" if opened else ""}><summary>{inline}</summary><div class="fold-body">')
+    body = body.replace("<p>FOLDCLOSE</p>", "</div></details>")
     body = body.replace("<table>", '<div class="tw"><table>').replace("</table>", "</table></div>")
     did = doc_id(rel)
     body = re.sub(r"<h1>(.*?)</h1>", lambda m: f'<h1 id="{did}">{m.group(1)}</h1>', body, count=1)
@@ -198,6 +218,9 @@ code.mech { font-weight: 600; background: none; border: 1px solid currentColor; 
 code.m-frame { color: var(--m-frame); } code.m-op { color: var(--m-op); } code.m-event { color: var(--m-event); }
 code.m-view, code.m-filter { color: var(--m-view); } code.m-check { color: var(--m-check); }
 code.m-index { color: var(--m-index); } code.m-other { color: var(--m-other); }
+details.fold { margin: 12px 0; border: 1px solid var(--rule); border-radius: 5px; }
+details.fold > summary { cursor: pointer; padding: 6px 10px; font-weight: 600; }
+.fold-body { padding: 0 10px 6px; }
 a[href^="#pending-"] { color: var(--muted); text-decoration: underline dotted; }
 @media (max-width: 860px) { .wrap { grid-template-columns: minmax(0, 1fr); } nav { position: static; max-height: none; }
   article { padding: 4px 16px 16px; } }

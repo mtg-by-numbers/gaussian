@@ -1,16 +1,17 @@
 # Casting, activating and resolving (HLD to LLD)
 
 Casting (CR 601.2a to 601.2i) is one `Cast` frame of nine resumable stages, and
-activating (CR 602) is the same frame with a different first stage. Every
-action a stage offers must leave a completion reachable, tested by one
-combinatorial check over two views, `mana_potential` and `cast_cand`, never by
-simulating a payment: Hall's condition over the 64 subsets of the six mana
-types (the scope's 32 colour subsets plus colourless) costs about 900 integer
-operations per check, and about 3,000 when snow or pip-restricted units are
-in play. An illegal proposal rolls back to the journal's undo
-mark, the only rollback mechanism ([D6](00-decisions.md)). Resolution (CR 608)
-is a `Resolve` frame that rechecks targets, then runs the routine's ops in
-order. Terms: [glossary](../glossary.md).
+activating (CR 602) is the same frame with a different first stage. Every action
+a stage offers must leave a completion reachable, tested by one combinatorial
+check over two views, `mana_potential` and `cast_cand`, never by simulating a
+payment: Hall's condition over the 64 subsets of the six mana types (the scope's
+32 colour subsets plus colourless) costs about 900 integer operations per check,
+and about 3,000 when snow or pip-restricted units are in play. An illegal
+proposal rolls back to the journal's undo mark, the only rollback mechanism
+([D6](00-decisions.md)).
+
+Resolution (CR 608) is a `Resolve` frame that rechecks targets, then runs the
+routine's ops in order. Terms: [glossary](../glossary.md).
 
 ## Rules designed here
 
@@ -169,7 +170,10 @@ mana-ability bit (605.1a) are sources in `mana_potential` and are offered in
 the `Cast` stage 6 mana window and by `PAY_COST`. An ability that adds mana but
 whose own cost or effect moves a library card has no bit: it is an ordinary
 activated ability, listed by `legal` only with priority, and it uses the stack.
-**Activation sets (built first).** The listing walks no permanent it does
+
+#### Activation sets
+
+Built first. The listing walks no permanent it does
 not have to. The first 2 x N x (S/8 + 8) bytes of the `mana_potential` region
 (the Hall planes that follow are unbuilt) hold, per seat, two slot sets and
 their word masks: the **activators** (a battlefield permanent that `chars`
@@ -256,62 +260,82 @@ comparisons with one bin (no attributed unit at the seat, `attr_any` = 0),
 about 3,000 with four, no branch on the board size; the zeta tables are
 5 x 64 cells in `Scratch` ([D2](00-decisions.md)).
 
-**X max.** `payable` is monotone in the generic count, so the largest X is a
+#### X max
+
+`payable` is monotone in the generic count, so the largest X is a
 binary search over 0 to `total`: at most 7 calls for 127 units.
 
-**Exact layer (`EXACT`).** Sources whose units are not independent (k units of
+#### Exact layer (`EXACT`)
+
+Sources whose units are not independent (k units of
 one chosen colour, converters with mana costs, sources with side costs such as
 sacrifice, conditional output) are enumerated by a bounded depth-first search
-over those sources only, with the independent units still tested by Hall at
-each leaf. The bound is 6 coupled sources per seat (730 leaves at most); above
-it the verdict is `maybe` and the exact search runs when the seat chooses that
-cast. Object cost legs (sacrifice, discard, exile, tap untapped creatures)
-use Hall over leg subsets: for every subset of the at most 4 legs, total
-demand must not exceed the popcount of the union of their S-bit candidate
-sets, and mana sources that are also leg candidates count as coupled.
+over those sources only, with the independent units still tested by Hall at each
+leaf.
 
-**Coupled non-mana costs.** Three couplings join the same bounded search.
-Life: a mana ability with a life cost ("pay 1 life: add one mana of any
-colour") is a coupled source, and each leaf sums the life its activations,
-its Phyrexian splits and the spell's life costs pay; the leaf fails when that
-sum exceeds the seat's life (CR 119.4; paying 0 life always succeeds). Damage
-a painland deals is an effect, not a cost, and does not enter the budget.
+The bound is 6 coupled sources per seat (730 leaves at most); above it the
+verdict is `maybe` and the exact search runs when the seat chooses that cast.
+Object cost legs (sacrifice, discard, exile, tap untapped creatures) use Hall
+over leg subsets: for every subset of the at most 4 legs, total demand must not
+exceed the popcount of the union of their S-bit candidate sets, and mana sources
+that are also leg candidates count as coupled.
+
+#### Coupled non-mana costs
+
+Three couplings join the same bounded search. Life:
+a mana ability with a life cost ("pay 1 life: add one mana of any colour") is a
+coupled source, and each leaf sums the life its activations, its Phyrexian
+splits and the spell's life costs pay; the leaf fails when that sum exceeds the
+seat's life (CR 119.4; paying 0 life always succeeds).
+
+Damage a painland deals is an effect, not a cost, and does not enter the budget.
 Convoke and improvise: an untapped creature is a convoke unit of its colours
-with `generic` (CR 702.51a), an untapped artifact an improvise unit of no
-type with `generic` (CR 702.126a); their planes count only for a spell with
-the keyword. One object pays one tap, so an object that is both a mana source
-and a convoke or improvise candidate is **dual use**: when its mana unit is
-unrestricted and its mask covers its colours (a Forest-coloured elf making G,
-a Birds of Paradise), the mana unit dominates and it is counted once, in
-plane 0; otherwise it is coupled. A tap use and a sacrifice use of one object
-do not conflict (601.2h pays in any order); two tap uses do, and a mana
-ability that sacrifices the object conflicts with every other use.
+with `generic` (CR 702.51a), an untapped artifact an improvise unit of no type
+with `generic` (CR 702.126a); their planes count only for a spell with the
+keyword.
 
-**Target-dependent costs.** A cost static whose amount reads the spell's
-targets ("costs {2} less if it targets a creature you control", "{1} more for
-each target beyond the first") sets `tdep` on the candidate. Its term depends
-only on the number of chosen targets that pass the static's filter, at most 4
-such terms per spell. `cast_cand` enumerates the target-condition counts
-reachable from the legal candidates (each filter's candidate count, read from
-signature tests, capped by the target count) and keeps the cheapest locked
-total in `min_pips`: the verdict is `yes` exactly when some legal target
-choice makes the cast payable, so there is no false rejection. In the `Cast`
-frame, each 601.2c option is offered only if the cheapest outcome still
-reachable after it is payable, so there is no dead end; 601.2f then locks the
-total for the targets actually chosen. Above the enumeration bound (more than
-4 terms, or more than 256 count combinations) the verdict is `maybe` and the
-exact search runs when the seat chooses the cast. Ward, Spellskite and Kira,
-Great Glass-Spinner are abilities (a ward trigger, an activated redirect, a
-counter trigger), not costs of the spell: they act after 601.2i and never
-enter the total.
+One object pays one tap, so an object that is both a mana source and a convoke
+or improvise candidate is **dual use**: when its mana unit is unrestricted and
+its mask covers its colours (a Forest-coloured elf making G, a Birds of
+Paradise), the mana unit dominates and it is counted once, in plane 0; otherwise
+it is coupled. A tap use and a sacrifice use of one object do not conflict
+(601.2h pays in any order); two tap uses do, and a mana ability that sacrifices
+the object conflicts with every other use.
 
-**Total cost (601.2f).** Base (mana cost, or the chosen alternative cost; an
-unpayable cost stays unpayable unless an alternative replaces it, 118.6a), plus
-additional costs, plus increases, minus reductions in the order 118.7a to
-118.7g: generic reductions touch only generic and never `{S}` (107.4h), coloured reductions beyond the
-coloured part reduce generic (118.7c), and so on. One routine, run once, locked.
+#### Target-dependent costs
 
-**Payment order (601.2h).** Mana parts and every part that moves no library
+A cost static whose amount reads the spell's targets
+("costs {2} less if it targets a creature you control", "{1} more for each
+target beyond the first") sets `tdep` on the candidate. Its term depends only on
+the number of chosen targets that pass the static's filter, at most 4 such terms
+per spell.
+
+`cast_cand` enumerates the target-condition counts reachable from the legal
+candidates (each filter's candidate count, read from signature tests, capped by
+the target count) and keeps the cheapest locked total in `min_pips`: the verdict
+is `yes` exactly when some legal target choice makes the cast payable, so there
+is no false rejection. In the `Cast` frame, each 601.2c option is offered only
+if the cheapest outcome still reachable after it is payable, so there is no dead
+end; 601.2f then locks the total for the targets actually chosen.
+
+Above the enumeration bound (more than 4 terms, or more than 256 count
+combinations) the verdict is `maybe` and the exact search runs when the seat
+chooses the cast. Ward, Spellskite and Kira, Great Glass-Spinner are abilities
+(a ward trigger, an activated redirect, a counter trigger), not costs of the
+spell: they act after 601.2i and never enter the total.
+
+#### Total cost (601.2f)
+
+Base (mana cost, or the chosen alternative cost; an unpayable cost stays
+unpayable unless an alternative replaces it, 118.6a), plus additional costs,
+plus increases, minus reductions in the order 118.7a to 118.7g: generic
+reductions touch only generic and never `{S}` (107.4h), coloured reductions
+beyond the coloured part reduce generic (118.7c), and so on. One routine, run
+once, locked.
+
+#### Payment order (601.2h)
+
+Mana parts and every part that moves no library
 card and has no random element, in the seat's order (a decision only when two
 parts read each other's results, otherwise canonical order), then the random
 and library-to-public parts. Each part is one `PAY_COST` op that also serves
@@ -460,19 +484,23 @@ CR 734.1 lets a player reverse any mana ability activated during the failed
 cast, except one that moved a card to a library, moved a library card to any
 zone but the stack (a draw, a mill), shuffled a library or revealed library
 cards, and except one whose mana a kept mana ability spent. When a mana ability
-of the first kind runs inside a `Cast` or `Activate` frame, its final events
-are also written to the mark buffer as keep records (16 bytes each, after an
-`UndoRec` with region `keep`). If that ability paid a mana cost (an invented
-"{1}, sacrifice: add one mana" artifact), every mana ability activated earlier in the same cast is kept too: CR
+of the first kind runs inside a `Cast` or `Activate` frame, its final events are
+also written to the mark buffer as keep records (16 bytes each, after an
+`UndoRec` with region `keep`).
+
+If that ability paid a mana cost (an invented "{1}, sacrifice: add one mana"
+artifact), every mana ability activated earlier in the same cast is kept too: CR
 734.1 makes reversal optional, so keeping more is legal and no unit needs to
-remember its source. Rollback undoes to the mark, then re-emits each kept
-ability's records as one event batch through phases 2, 3 and 4 of
-[03's batch contract](03-events-journal.md#event-batches), skipping only
-phase 1 (their replacements already applied): the look-back probe of phase 2
-sees a sacrificed source leave the battlefield (that artifact, CR 603.10a)
-and takes its LKI copy, phase 3 emits, and phase 4 probes after-write triggers. Hand-revealed
-cards, life paid and sacrificed permanents are reversible. Every other mana
-ability is reversed; the seat can activate it again with priority (CR 734.2).
+remember its source.
+
+Rollback undoes to the mark, then re-emits each kept ability's records as one
+event batch through phases 2, 3 and 4 of [03's batch
+contract](03-events-journal.md#event-batches), skipping only phase 1 (their
+replacements already applied): the look-back probe of phase 2 sees a sacrificed
+source leave the battlefield (that artifact, CR 603.10a) and takes its LKI copy,
+phase 3 emits, and phase 4 probes after-write triggers. Hand-revealed cards,
+life paid and sacrificed permanents are reversible. Every other mana ability is
+reversed; the seat can activate it again with priority (CR 734.2).
 
 ### Read-sets and write-sets
 
@@ -605,6 +633,9 @@ How each engine decides that a spell is affordable:
 
 ## Scenarios
 
+<details>
+<summary>Every scenario and what it proves: 20 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Two Plains and a Plains-or-Island dual pay `{W}{U}{1}`, but not `{U}{U}{1}` | 601.2g, 118.3, Hall test |
@@ -627,6 +658,8 @@ How each engine decides that a spell is affordable:
 | Planned: divided damage over three targets; one becomes illegal; the other two take their shares | 601.2d, 608.2b |
 | Planned: a cascade card is cast free from the `Resolve` frame; its triggers wait until the resolution ends | 608.2g, 118.9 |
 | Planned: change the target of a divided spell; the shares stay with their index | 115.7a, 115.7f |
+
+</details>
 
 ## Epics and stories
 

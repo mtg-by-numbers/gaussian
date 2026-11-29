@@ -3,13 +3,15 @@
 The engine's position in the rules procedure is the **control stack**: a byte
 stack inside the store holding variable-size **frames**, each opened by an
 8-byte **frame header** (kind, size, pc). A large frame carries its payload
-inline, so one buffer of `6 x S` bytes ([Data](#data) gives the bytes)
-holds every suspended procedure. `step()` runs the top frame until it needs a
+inline, so one buffer of `6 x S` bytes ([Data](#data) gives the bytes) holds
+every suspended procedure. `step()` runs the top frame until it needs a
 **decision**; `apply(action)` hands the answer to the frame that posed it and
-calls `step()` again. Because every suspended procedure is bytes in the store,
-an L1 state blob ([12](12-state-blob.md)) taken at any decision, including one
-halfway through a cast, resumes with no Rust call stack to rebuild.
-Terms: [glossary](../glossary.md); lead decisions [D7, D17](00-decisions.md).
+calls `step()` again.
+
+Because every suspended procedure is bytes in the store, an L1 state blob
+([12](12-state-blob.md)) taken at any decision, including one halfway through a
+cast, resumes with no Rust call stack to rebuild. Terms:
+[glossary](../glossary.md); lead decisions [D7, D17](00-decisions.md).
 
 ## Rules designed here
 
@@ -206,6 +208,7 @@ width follows S ([D8](00-decisions.md)). A frame with no layout TOML takes its
 size from this table, and gx-core's frame test checks every row at four and
 eight seats.
 
+<!-- main-table -->
 | Frame | Payload | Bytes, 4 seats | Bytes, 8 seats | Poses decisions | Layout owner |
 |---|---|---:|---:|---|---|
 | `Game` | starting seat, mulligan round, kept-seat mask and mulligan cursor, loop ring | 80 | 80 | mulligans | 04 |
@@ -247,13 +250,14 @@ name the one register the running op gathers into ([02](02-ir-program-filters.md
 
 ![Control stack at five moments, against the four-seat capacity](img/04-stack-map.svg)
 
-Every size is padded to a multiple of 8 bytes, so inline `ObjRef`, u32 and
-u64 fields stay aligned ([D7](00-decisions.md)). A pass uses 128 bytes; a cast
+Every size is padded to a multiple of 8 bytes, so inline `ObjRef`, u32 and u64
+fields stay aligned ([D7](00-decisions.md)). A pass uses 128 bytes; a cast
 inside a resolution, with a mana ability whose event is replaced and a choice
 open, uses 408; an SBA pass with a legend-rule choice uses 2,000; an SBA pass
-whose 80-event batch waits on a replacement choice uses 3,344. A cascade whose routine holds two set registers, casting with a choice open, uses 432 (planned). The capacity is
-6 x S bytes, 3,840 at four seats and 7,680 at eight, so that a board wipe in a
-Commander game with two replacement effects out fits.
+whose 80-event batch waits on a replacement choice uses 3,344. A cascade whose
+routine holds two set registers, casting with a choice open, uses 432 (planned).
+The capacity is 6 x S bytes, 3,840 at four seats and 7,680 at eight, so that a
+board wipe in a Commander game with two replacement effects out fits.
 
 <a id="staged-batch-capacity"></a>**Staged-batch capacity** (the one home of
 these counts, [D8](00-decisions.md)). A staged batch at a replacement choice is
@@ -331,17 +335,17 @@ fn apply<J, L, G, X>(g, d, log, scratch, tag, i): Result
   step(g, d, log, scratch)
 ```
 
-`apply` is all or nothing over `ChoiceMade` and the posing frame's
-`resume` (D6), not over the `step` after it: a resume that fails leaves the
-decision pending and the store, the decision record and the `Full` log as
-they were. The guard is a savepoint under an open mark, else a mark of its
-own. A priority cast or activation (`CAST`, `ACTIVATE`; 601.2a, 602.2a)
-answered with no mark open skips the guard: its `begin` opens the action's
-own undo mark, so `ChoiceMade` is its only earlier write, and the capacity
-refusals that `begin` does not roll back (a mark level, frame stack room)
-are checked first. Per-game options chosen at setup (automatic payment,
-[05](05-cast-resolve.md)) live in 13's seat header `flags`, written by
-`GameSetup`.
+`apply` is all or nothing over `ChoiceMade` and the posing frame's `resume`
+(D6), not over the `step` after it: a resume that fails leaves the decision
+pending and the store, the decision record and the `Full` log as they were. The
+guard is a savepoint under an open mark, else a mark of its own.
+
+A priority cast or activation (`CAST`, `ACTIVATE`; 601.2a, 602.2a) answered with
+no mark open skips the guard: its `begin` opens the action's own undo mark, so
+`ChoiceMade` is its only earlier write, and the capacity refusals that `begin`
+does not roll back (a mark level, frame stack room) are checked first. Per-game
+options chosen at setup (automatic payment, [05](05-cast-resolve.md)) live in
+13's seat header `flags`, written by `GameSetup`.
 
 ```text
 Priority handler (CR 117)
@@ -370,33 +374,32 @@ mask and lowers `passes` once for each departed seat among those that passed
 before the holder. The counter resets only when the action completes, so a
 rolled-back cast leaves it as it was (CR 734.2).
 
-**Turn and Step frames (CR 500 to 514).** The `Turn` frame's `pc` holds
-the walk's position: the next base step index in the low byte and the last
-completed plan node in the high byte (a base step id, `0x40 | e` for inserted
-entry e run to its end, `0x80 | j << 4 | s` for step s of the inserted phase
-entry j in progress, or `0xFF` before any step). Its `taken` byte is the mask
-of inserted entries already taken and `phase_at` the phase entry in progress.
-Each inserted entry hangs off a **parent**: the newest older entry whose run
-completes the id it follows, else the base plan. After a node completes, the
-entries hanging off it run newest first, each followed by its own, and then
-the walk goes back up; a skipped or dropped step leaves the position where it
-was, so nothing queued after it runs (CR 500.8 to 500.11).
+#### Turn and Step frames (CR 500 to 514)
 
-`TurnBegin`, `StepBegin` and every turn-based action (the untap, the
-draw-step draw, the cleanup discard, damage wearing off, the opening hands
-and the mulligan's moves) are proposed through `act` (D4), so replacements
-apply and observers see them. A frame writes its next stage before it
-proposes, so a batch that waits in a `Replace` frame resumes at the next stage
-and is never proposed twice. A dropped `TurnBegin` or `StepBegin` skips the
-turn or step (CR 614.10). A skip bit drops the seat's next turn of either
-kind; a queued extra turn that does not happen, skipped or of a seat that
-has left, leaves the queue by `DropTurn` (CR 500.11, 800.4j). Durations end
-through `ce::watch`, one `CeEnd` batch at each point: "until end of turn" in
-the cleanup's wear-off batch with the damage (CR 514.2), "until <step>" after
-that step's `StepBegin`, "until your next turn" after that seat's
-`TurnBegin`.
-
-**Cast during resolution (CR 608.2g), planned.**
+- The `Turn` frame's `pc` holds the walk's position: the next base step index in
+  the low byte and the last completed plan node in the high byte (a base step id,
+  `0x40 | e` for inserted entry e run to its end, `0x80 | j << 4 | s` for step s
+  of the inserted phase entry j in progress, or `0xFF` before any step).
+- Its `taken` byte is the mask of inserted entries already taken and `phase_at`
+  the phase entry in progress. Each inserted entry hangs off a **parent**: the
+  newest older entry whose run completes the id it follows, else the base plan.
+  After a node completes, the entries hanging off it run newest first, each
+  followed by its own, and then the walk goes back up; a skipped or dropped step
+  leaves the position where it was, so nothing queued after it runs (CR 500.8 to
+  500.11).
+- `TurnBegin`, `StepBegin` and every turn-based action (the untap, the draw-step
+  draw, the cleanup discard, damage wearing off, the opening hands and the
+  mulligan's moves) are proposed through `act` (D4), so replacements apply and
+  observers see them. A frame writes its next stage before it proposes, so a batch
+  that waits in a `Replace` frame resumes at the next stage and is never proposed
+  twice. A dropped `TurnBegin` or `StepBegin` skips the turn or step (CR 614.10).
+- A skip bit drops the seat's next turn of either kind; a queued extra turn that
+  does not happen, skipped or of a seat that has left, leaves the queue by
+  `DropTurn` (CR 500.11, 800.4j). Durations end through `ce::watch`, one `CeEnd`
+  batch at each point: "until end of turn" in the cleanup's wear-off batch with
+  the damage (CR 514.2), "until <step>" after that step's `StepBegin`, "until your
+  next turn" after that seat's `TurnBegin`.
+- **Cast during resolution (CR 608.2g), planned.**
 
 ```mermaid
 flowchart TB
@@ -430,13 +433,16 @@ slot order, then `DONE` once `min` picks are made).
 | vote | `VOTE` | vote | adds one vote to the option's tally row; a seat with extra votes answers again at once | every voter in turn order from `seat` has voted | 701.38a, 701.38d |
 | new targets | `CHANGE_TARGETS` | targets | for target index `picked`: keep, or a legal new target; written by `StackWord` | every index offered; only the final set is checked | 115.7a to 115.7e, 707.10c |
 
-**Rollback (CR 734).** The `Cast` frame opens an undo mark at 601.2a; the
-mark is a store record of the mark-buffer offset and the control-stack
-pointer, which is the `Cast` frame's `below` ([03](03-events-journal.md)).
-Rollback undoes the store writes since the mark, then sets `top` to that
-pointer: the frame and everything above it go, so frame events need no undo
-records under a `Cast` mark ([D6](00-decisions.md), [D17](00-decisions.md)). Nothing below was written while the mark was open, which `verify`
-checks by comparing the bytes under the marking frame at open and close.
+#### Rollback (CR 734)
+
+The `Cast` frame opens an undo mark at 601.2a; the mark is a store record of the
+mark-buffer offset and the control-stack pointer, which is the `Cast` frame's
+`below` ([03](03-events-journal.md)). Rollback undoes the store writes since the
+mark, then sets `top` to that pointer: the frame and everything above it go, so
+frame events need no undo records under a `Cast` mark ([D6](00-decisions.md),
+[D17](00-decisions.md)). Nothing below was written while the mark was open,
+which `verify` checks by comparing the bytes under the marking frame at open and
+close.
 
 **Loop detection (CR 733.4, 104.4b).**
 

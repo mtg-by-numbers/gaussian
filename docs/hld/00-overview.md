@@ -2,11 +2,13 @@
 
 gaussian is a rules-first Magic engine suite in Rust. A game is an immutable
 **program**, a flat **store** and a **control stack** inside the store. Every
-mutation is an **event** with a static write-set. Every derived fact is a
-**view** in the `derived` buffer with a read-set, refreshed when read while
-dirty. This doc fixes the crates, the module map (the only legal values for a
-rule's home) and the step loop. Terms: [glossary](../glossary.md); where a
-topic disagrees, the [lead decisions](00-decisions.md) win.
+mutation is an **event** with a static write-set.
+
+Every derived fact is a **view** in the `derived` buffer with a read-set,
+refreshed when read while dirty. This doc fixes the crates, the module map (the
+only legal values for a rule's home) and the step loop. Terms:
+[glossary](../glossary.md); where a topic disagrees, the [lead
+decisions](00-decisions.md) win.
 
 ## The suite
 
@@ -58,6 +60,7 @@ and rust-analyzer.
 A rule's **home** is one row of this table plus a **mechanism**. A doc that
 needs a module not listed proposes it under *Module map additions*.
 
+<!-- main-table -->
 | Crate | Module | Owns | Mechanisms |
 |---|---|---|---|
 | `gx-front` | `ogram` | Oracle text to IR through oracle-grammar | `front` |
@@ -177,9 +180,10 @@ flowchart LR
 ```
 
 `emit` only marks; nothing is recomputed until something reads. A read of a
-dirty entry refreshes it in dependency order: `ce`, then `chars` and
-signatures, then the indexes and candidate views. Under `verify`, every view
-is also recomputed from nothing and compared.
+dirty entry refreshes it in dependency order: `ce`, then `chars` and signatures,
+then the indexes and candidate views. Under `verify`, every view is also
+recomputed from nothing and compared.
+
 ## The store
 
 ```mermaid
@@ -244,6 +248,9 @@ slabs, search nodes, the encoder batch arena and log rings
 
 Hard mechanisms, each written from HLD down to LLD in its own doc.
 
+<details>
+<summary>The core topics, their CR groups and what each holds: 17 rows</summary>
+
 | # | Doc | CR | Holds |
 |---|---|---|---|
 | 00 | [lead decisions](00-decisions.md) | none | D1 to D24: the rulings that settle conflicts between topics |
@@ -266,5 +273,7 @@ Hard mechanisms, each written from HLD down to LLD in its own doc.
 | 17 | [sessions and the wire protocol](17-wire-protocol.md) | none | `gx-server` sessions, the JSON-lines protocol, seat views on the wire, bot seats, the terminal client |
 | 18 | [production service (planning)](18-production-service.md) | none | a plan, not built: accounts, tables, the game record, version pins, replay, spectators, clocks, scaling, the roadmap |
 
-CR numbers in this table are a first cut; each core topic lists the exact ids
-it designs and the rule docs that point to it.
+</details>
+
+CR numbers in this table are a first cut; each core topic lists the exact ids it
+designs and the rule docs that point to it.

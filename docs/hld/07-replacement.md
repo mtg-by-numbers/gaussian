@@ -1,18 +1,19 @@
 # Replacement and prevention (HLD to LLD)
 
-An op never writes an event directly: it calls `act` with an event batch,
-often of one. Replacement is phase 1 of 03's
-[batch contract](03-events-journal.md#event-batches): every proposed member is
-tested against `repl_index`, a view in `derived` whose buckets are keyed by
-03's bucket keys, (kind, qualifier), before any member is written. An empty
-bucket costs one AND and one branch, so the common event pays nothing for
-CR 614 to 616. When entries apply, `act` keeps the earliest CR 616.1
-replacement class present, asks the deciding seat when a choice is needed, and
-records each applied entry so it never applies twice (CR 614.5). At a choice
-the whole staged batch moves inline into a `Replace` frame, 16 bytes per event,
-because nothing in `Scratch` survives a decision ([D2](00-decisions.md),
-[D7](00-decisions.md)). Only after phase 1 does `act` run look-back, `emit`
-and after-write ([D4](00-decisions.md)).
+An op never writes an event directly: it calls `act` with an event batch, often
+of one. Replacement is phase 1 of 03's [batch
+contract](03-events-journal.md#event-batches): every proposed member is tested
+against `repl_index`, a view in `derived` whose buckets are keyed by 03's bucket
+keys, (kind, qualifier), before any member is written. An empty bucket costs one
+AND and one branch, so the common event pays nothing for CR 614 to 616. When
+entries apply, `act` keeps the earliest CR 616.1 replacement class present, asks
+the deciding seat when a choice is needed, and records each applied entry so it
+never applies twice (CR 614.5).
+
+At a choice the whole staged batch moves inline into a `Replace` frame,
+16 bytes per event, because nothing in `Scratch` survives a decision
+([D2](00-decisions.md), [D7](00-decisions.md)). Only after phase 1 does `act`
+run look-back, `emit` and after-write ([D4](00-decisions.md)).
 
 ## Rules designed here
 
@@ -126,37 +127,43 @@ ops of those that pass, then one more probe per application.
 
 ![Replace frame at four seats, 64 + 16k + pad8(24m + 2p) bytes, drawn with one staged event, one run and four payload words](img/07-replace-frame.svg)
 
-The frame is variable-size: 64 bytes plus 16 per staged event at four seats,
-104 plus 16 per event at eight, then the applied-set runs and the payload,
-padded to a multiple of 8 ([04](04-control-stack.md)'s frame table). Rows
-before `cursor` are final, the row at `cursor` is being replaced under
-`applied` and `cand`, and the rest wait. A waiting row keeps its own applied
-set (CR 614.5, 616.1f): an "instead" child waits under its parent's set, so
-the frame stores, after the rows, `m` runs, each a first row, a length and
-one E-bit set shared by that stretch of rows (24 B at four seats, 44 at
-eight); a waiting row in no run holds the empty set. One run per "instead"
-is the common case, so a batch with none costs nothing; more than 32 runs is
-a counted capacity stall. The batch's staged payload (03: the shuffle orders
-its `Shuffle` rows index) follows the runs as `p` u16 words, each `Shuffle`
-row's `c` rebased to its order there, so nothing of the batch waits in
-`Scratch` ([D2](00-decisions.md)); more than 256 words is a counted stall.
-On resume the payload is copied to the front of `Scratch`'s payload staging.
+The frame is variable-size: 64 bytes plus 16 per staged event at four seats, 104
+plus 16 per event at eight, then the applied-set runs and the payload, padded to
+a multiple of 8 ([04](04-control-stack.md)'s frame table). Rows before `cursor`
+are final, the row at `cursor` is being replaced under `applied` and `cand`, and
+the rest wait.
 
-**Entry numbering** ([D17](00-decisions.md)). The frame's sets and the
-`ChoiceMade` action code name entries by their `repl_index` number, so the
-number is pinned as a function of the store alone: the battlefield's indexed
-slots in slot order, each slot's definitions in definition order, a
-commander's 903.9b rules entry right after its slot's own (a marked card in
-any zone but the command zone, [13](13-multiplayer.md)), then the
-live shield rows in row order. A battlefield slot is indexed when it is
-neither phased out nor face down and its `chars` entry has not lost all
-abilities in layer 6 (CR 613.1f; `chars` is itself a function of the store);
-the numbering and the refresh apply this one test, so a permanent that lost
-its abilities shifts no number. A refresh, full or incremental, must produce
-this numbering; `gx-core::replace::numbering_ok` checks it, and the frame
-refuses an answer (nothing written) when it fails. Keying by source ObjRef and
-definition index instead was not chosen: an ObjRef does not fit the 24-bit
-action operand, and every set would become a variable-length list.
+A waiting row keeps its own applied set (CR 614.5, 616.1f): an "instead" child
+waits under its parent's set, so the frame stores, after the rows, `m` runs,
+each a first row, a length and one E-bit set shared by that stretch of rows (24
+B at four seats, 44 at eight); a waiting row in no run holds the empty set. One
+run per "instead" is the common case, so a batch with none costs nothing; more
+than 32 runs is a counted capacity stall.
+
+The batch's staged payload (03: the shuffle orders its `Shuffle` rows index)
+follows the runs as `p` u16 words, each `Shuffle` row's `c` rebased to its order
+there, so nothing of the batch waits in `Scratch` ([D2](00-decisions.md)); more
+than 256 words is a counted stall. On resume the payload is copied to the front
+of `Scratch`'s payload staging.
+
+#### Entry numbering ([D17](00-decisions.md))
+
+The frame's sets and the `ChoiceMade` action code name entries by their
+`repl_index` number, so the number is pinned as a function of the store alone:
+the battlefield's indexed slots in slot order, each slot's definitions in
+definition order, a commander's 903.9b rules entry right after its slot's own
+(a marked card in any zone but the command zone, [13](13-multiplayer.md)), then
+the live shield rows in row order. A battlefield slot is
+indexed when it is neither phased out nor face down and its `chars` entry has
+not lost all abilities in layer 6 (CR 613.1f; `chars` is itself a function of
+the store); the numbering and the refresh apply this one test, so a permanent
+that lost its abilities shifts no number.
+
+A refresh, full or incremental, must produce this numbering;
+`gx-core::replace::numbering_ok` checks it, and the frame refuses an answer
+(nothing written) when it fails. Keying by source ObjRef and definition index
+instead was not chosen: an ObjRef does not fit the 24-bit action operand, and
+every set would become a variable-length list.
 
 `repl_index` lives in `derived` and is rebuilt from the store and the program.
 Every width scales with the seat count S: there are E = S/4 entries, and
@@ -282,39 +289,48 @@ fold for a used-up shield, `CeEnd` for the rest:
 | its recipient no longer resolves (CR 400.7) | `control::turn` at cleanup; inert until then |
 | its controller leaves the game (CR 800.4a) | `control::game` |
 
-**Skip** (CR 614.10, 614.1b): `control::turn` and `control::step` call
-`act(TurnBegin)` or `act(StepBegin)` before they push the frame. A skip
-routine drops the event, so nothing scheduled for that occurrence happens
-(CR 614.10a). A phase skip matches `StepBegin` of the phase's first step and
-drops the whole phase. "Skip, then do X" (CR 614.10b) is an instead routine.
+#### Skip (CR 614.10, 614.1b)
 
-**Damage** (CR 120.3, 120.4, 615): an op or procedure that deals damage
-proposes the damage itself, one `DamageDealt` row per source and recipient
-(a source, b recipient, a seat below `SEAT_LIMIT` or an ObjRef, c n, flags
-combat). Damage that must be simultaneous (CR 120.9; combat damage, 510.2;
-"deals N damage to each creature") is one batch of such rows, so `DEAL_DAMAGE`
-also works inside an open batch. The probe tests each `DamageDealt` row on its
-own: a prevention entry or a shield row (an object's or a seat's, matched on
-the row's recipient) lowers its `c` or drops it, and a damage replacement
-(double, redirect, plus N) rewrites it, each to completion like any member.
-When phase 1's cursor moves past a final `DamageDealt` row, `act` stages that
-row's results right after it, with empty applied sets, and the cursor goes on
-through them, so they are probed in turn (a life-loss or counter replacement
-applies to them): to a seat, `LoseLife` of n (120.3a; poison with infect,
-120.3b); to a planeswalker, `RemoveCounters` of n loyalty (120.3c); to a
-creature, `MarkDamage` of n (120.3e; -1/-1 `AddCounters` with wither or
-infect, 120.3d; the deathtouch flag, 702.2b); to a battle, defense removed
-(120.3h); lifelink adds `GainLife` of n for the source's controller (120.3f).
-A row whose recipient cannot be dealt damage (gone, CR 400.7, or not a
-creature, planeswalker or battle on the battlefield, 120.1a) or whose `c` is 0
-(120.8) is dropped there with no results. So the `DamageDealt` row that
-reaches phase 3 reports what was really dealt to that recipient, in the same
-batch as its results, and fully prevented damage leaves no row. The results
-read the pre-batch `chars` of source and recipient, as one simultaneous event
-must. The cursor passes each row once, so a batch resumed from its `Replace`
-frame never stages a result twice.
+`control::turn` and `control::step` call `act(TurnBegin)` or `act(StepBegin)`
+before they push the frame. A skip routine drops the event, so nothing scheduled
+for that occurrence happens (CR 614.10a). A phase skip matches `StepBegin` of
+the phase's first step and drops the whole phase. "Skip, then do X" (CR 614.10b)
+is an instead routine.
 
-**Draw** (CR 614.11): `act(Draw)` runs whether or not the library is empty;
+#### Damage (CR 120.3, 120.4, 615)
+
+An op or procedure that deals damage proposes the damage itself, one
+`DamageDealt` row per source and recipient (a source, b recipient, a seat below
+`SEAT_LIMIT` or an ObjRef, c n, flags combat). Damage that must be simultaneous
+(CR 120.9; combat damage, 510.2; "deals N damage to each creature") is one batch
+of such rows, so `DEAL_DAMAGE` also works inside an open batch.
+
+The probe tests each `DamageDealt` row on its own: a prevention entry or a
+shield row (an object's or a seat's, matched on the row's recipient) lowers its
+`c` or drops it, and a damage replacement (double, redirect, plus N) rewrites
+it, each to completion like any member.
+
+When phase 1's cursor moves past a final `DamageDealt` row, `act` stages that row's results right after it, with empty applied sets, and the cursor goes on through them, so they are probed in turn (a life-loss or counter replacement applies to them):
+
+- to a seat, `LoseLife` of n (120.3a; poison with infect, 120.3b)
+- to a planeswalker, `RemoveCounters` of n loyalty (120.3c)
+- to a creature, `MarkDamage` of n (120.3e; -1/-1 `AddCounters` with wither or infect, 120.3d; the deathtouch flag, 702.2b)
+- to a battle, defense removed (120.3h)
+- lifelink adds `GainLife` of n for the source's controller (120.3f).
+
+A row whose recipient cannot be dealt damage (gone, CR 400.7, or not a creature,
+planeswalker or battle on the battlefield, 120.1a) or whose `c` is 0 (120.8) is
+dropped there with no results.
+
+So the `DamageDealt` row that reaches phase 3 reports what was really dealt to
+that recipient, in the same batch as its results, and fully prevented damage
+leaves no row. The results read the pre-batch `chars` of source and recipient,
+as one simultaneous event must. The cursor passes each row once, so a batch
+resumed from its `Replace` frame never stages a result twice.
+
+#### Draw (CR 614.11)
+
+`act(Draw)` runs whether or not the library is empty;
 only an unreplaced draw from an empty library writes `SEAT_STATUS`, the
 drew-from-empty flag that 704.5b reads ([03](03-events-journal.md), [09](09-sba.md)).
 

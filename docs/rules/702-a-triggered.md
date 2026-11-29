@@ -36,6 +36,7 @@ events. No allocation.
 
 Each *Expands to* entry is written in the columns of the keyword expansion contract in [IR, program and filters](../hld/02-ir-program-filters.md): sig bit, abilities, statics, replacements, checks, cast options, instances (`independent` or `redundant`, CR 113.2c) and events. A check named here as `AttackForbid`, `BlockForbid` or `TargetForbid` is the kind of the contract's named check (for flying, `BLOCK_EVASION_FLYING` is a `BlockForbid`).
 
+<!-- main-table -->
 | Keyword | Expands to (`gx-compile::keyword`) | Forge `Keyword` | XMage class |
 |---|---|---|---|
 | Rampage (702.23) | `DeclareBlocker`; the count read at resolution (one trigger per instance) | [`RAMPAGE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L153) | [`RampageAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/RampageAbility.java) |
@@ -69,6 +70,9 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 
 ## Rule map
 
+<details>
+<summary>Rule map, every rule id to its home: 28 rows</summary>
+
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
 | 702.23-702.23c | Rampage: whenever it becomes blocked, +N/+N for each blocker beyond the first | `gx-core::trigger` with `gx-view::trig_index`, `DeclareBlocker`; the count read at resolution | `index` | partial: printed K:Rampage expands to one AttackerBlocked trigger per line,... |
@@ -99,6 +103,8 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | 702.92-702.92a | Living Weapon: when it enters, create a 0/0 Germ token and attach this to it | `gx-core::trigger` with `gx-view::trig_index`, enters | `index` | follows |
 | 702.93-702.93a | Undying: when it dies with no +1/+1 counters, return it with a +1/+1 counter | `gx-core::trigger` with `gx-view::trig_index`, dies with an LKI counter condition | `index` | follows |
 | 702.95-702.95e | Soulbond: pair with another unpaired creature as either enters; paired bonuses while both stay | `gx-core::trigger` with `gx-view::trig_index`, enters (either creature), a pair record; bonuses are `ce` statics conditioned on the pair | `index` | follows |
+
+</details>
 
 ## How the reference engines do it
 

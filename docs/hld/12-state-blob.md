@@ -1,16 +1,16 @@
 # State blob and cross-engine replication (HLD to LLD)
 
-Cross-engine analysis rests on full state export: a game taken from any
-engine is one **state blob** plus the **actions** and **random results** that
-follow it. The blob is canonical (objects are ordered by what they are, never
-by an engine's ids), full-information (every library in order, every hand,
-every face-down identity) and small: at most 32 KB at four seats before
-compression. It has two levels (D10): **L0** is engine-neutral state at a
-priority point with no frames, exported by every reference engine; **L1** is
-L0 plus the canonical control stack, exported by gaussian only, at any
-decision. A divergence found at **sync point** k re-runs from blob k-1
-alone, and a result is certified A only when two non-family engines agree with
-gaussian.
+Cross-engine analysis rests on full state export: a game taken from any engine
+is one **state blob** plus the **actions** and **random results** that follow
+it. The blob is canonical (objects are ordered by what they are, never by an
+engine's ids), full-information (every library in order, every hand, every
+face-down identity) and small: at most 32 KB at four seats before compression.
+It has two levels (D10): **L0** is engine-neutral state at a priority point with
+no frames, exported by every reference engine; **L1** is L0 plus the canonical
+control stack, exported by gaussian only, at any decision.
+
+A divergence found at **sync point** k re-runs from blob k-1 alone, and a result
+is certified A only when two non-family engines agree with gaussian.
 
 ## Rules designed here
 
@@ -152,13 +152,12 @@ classDiagram
 
 The card table holds each Oracle name (UTF-8, length-prefixed) with its face
 index, sorted by name bytes. Combat is a list of 4-byte pairs: (attacker CIx,
-target) and (blocker CIx, blocked CIx). There is no damage-assignment order:
-the current CR divides a blocked creature's damage among its blockers as its
+target) and (blocker CIx, blocked CIx). There is no damage-assignment order: the
+current CR divides a blocked creature's damage among its blockers as its
 controller chooses at assignment (CR 510.1c), so nothing is ordered at
-declaration.
-Knowledge holds, per library, its known positions; per hidden object the mask
-is the ObjectRec's `known_to`. The seat record has a fixed 16-byte commander
-damage row, so one schema serves every seat count.
+declaration. Knowledge holds, per library, its known positions; per hidden
+object the mask is the ObjectRec's `known_to`. The seat record has a fixed
+16-byte commander damage row, so one schema serves every seat count.
 
 | Section at four seats | Records | Bytes |
 |---|---|---:|
@@ -253,35 +252,35 @@ A harness that cannot express an intent in its engine (an action its engine
 offers no way to take) reports it untranslatable, and that engine abstains for
 the game, as for an unsupported card.
 
-**Encode**: write each section into a caller-provided buffer of 64 KB;
-no allocation. **Decode** into a gaussian store: build the program from the
-card table through the front end (cached per card set), allocate slots in CIx
-order with incarnation 1, write facets through import events, rebuild
-`EffectRec` entries as `ce` records that point at the source ability's
-routine, then run `derive` once. An L1 blob also pushes its frames and
-reopens its undo mark, with CIx targets mapped back to slots. Import starts a
-new game epoch: every generation and `batch_next` start at zero (D11).
+- **Encode**: write each section into a caller-provided buffer of 64 KB;
+  no allocation. **Decode** into a gaussian store: build the program from the
+  card table through the front end (cached per card set), allocate slots in CIx
+  order with incarnation 1, write facets through import events, rebuild
+  `EffectRec` entries as `ce` records that point at the source ability's
+  routine, then run `derive` once. An L1 blob also pushes its frames and
+  reopens its undo mark, with CIx targets mapped back to slots. Import starts a
+  new game epoch: every generation and `batch_next` start at zero (D11).
 
-**Diff** (in `gx-blob::diff`): align sections by tag; align objects by a stable
-key (zone, owner, card key, position in ordered zones, else key0) and pair the
-rest greedily by fewest differing facets; print one line per differing facet:
-`COUNTERS battlefield/seat1/<card key>#0 (+1/+1): 2 vs 1 [gaussian, xmage]`.
+- **Diff** (in `gx-blob::diff`): align sections by tag; align objects by a stable
+  key (zone, owner, card key, position in ordered zones, else key0) and pair the
+  rest greedily by fewest differing facets; print one line per differing facet:
+  `COUNTERS battlefield/seat1/<card key>#0 (+1/+1): 2 vs 1 [gaussian, xmage]`.
 
-**Redact** to seat s (in `gx-blob::redact`): for every object in a hidden zone
-or face down whose `known_to` lacks s, replace card, face and chosen values
-with the unknown card key and keep zone, owner, position and the public status
-bits; blank the value of every linked-ability record (CR 607) whose owning
-object is so hidden, since a hidden agenda's named card lives there (CR
-702.106b, [15](15-everything-in.md)); a library becomes its count plus the
-known positions; then re-canonicalise.
+- **Redact** to seat s (in `gx-blob::redact`): for every object in a hidden zone
+  or face down whose `known_to` lacks s, replace card, face and chosen values
+  with the unknown card key and keep zone, owner, position and the public status
+  bits; blank the value of every linked-ability record (CR 607) whose owning
+  object is so hidden, since a hidden agenda's named card lives there (CR
+  702.106b, [15](15-everything-in.md)); a library becomes its count plus the
+  known positions; then re-canonicalise.
 
-**Random results** use 03's `ChanceSource` (in `gx-state::rng`): `Rng` in a
-game's own play, `Tape` in replication and import, `Search` when determinising.
-A shuffle is one `Shuffle` event whose payload is the new order; a coin flip,
-die roll or random pick is one `Chance` event with its bound, value and
-purpose. Under `Tape` each draw reads the next recorded result and fails the
-transition if its kind, bound or purpose differs. Between sync points the
-differ hands every engine the same tape, with shuffle orders as CIx lists.
+- **Random results** use 03's `ChanceSource` (in `gx-state::rng`): `Rng` in a
+  game's own play, `Tape` in replication and import, `Search` when determinising.
+  A shuffle is one `Shuffle` event whose payload is the new order; a coin flip,
+  die roll or random pick is one `Chance` event with its bound, value and
+  purpose. Under `Tape` each draw reads the next recorded result and fails the
+  transition if its kind, bound or purpose differs. Between sync points the
+  differ hands every engine the same tape, with shuffle orders as CIx lists.
 
 ### Read-sets and write-sets
 

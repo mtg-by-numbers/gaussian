@@ -2,9 +2,10 @@
 
 One word per concept ([D13](hld/00-decisions.md)). Every doc uses these terms
 and no synonyms. A doc that needs a new term adds it under its own *Glossary
-additions*; it is merged here. CR terms keep their CR meaning; where gaussian
-needs a narrower word, the table says which. Each term is defined once, in the
-section of the doc that owns it.
+additions*; it is merged here.
+
+CR terms keep their CR meaning; where gaussian needs a narrower word, the table
+says which. Each term is defined once, in the section of the doc that owns it.
 
 ```mermaid
 flowchart LR
@@ -25,6 +26,9 @@ flowchart LR
 ```
 
 ## Build time
+
+<details>
+<summary>Build-time terms: 28 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -57,6 +61,8 @@ flowchart LR
 | **target slot** | One target requirement of an ability: filter, count range, uniqueness group. | | [115](rules/115-targets.md) |
 | **text slot** | A word in a routine or filter that a text-changing effect may replace. | | [06](hld/06-layers.md) |
 
+</details>
+
 ## Evaluation
 
 | Term | Meaning | Not | Owner |
@@ -78,6 +84,9 @@ flowchart LR
 | **check kind** | A compiled check the combat solver and target tests understand: `AttackForbid`, `BlockForbid`, `TargetForbid`. | | [10](hld/10-combat.md) |
 
 ## Store and state
+
+<details>
+<summary>Store and state terms: 42 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -124,6 +133,8 @@ flowchart LR
 | **legend group** | A (controller, name) count kept for CR 704.5j. | | [09](hld/09-sba.md) |
 | **planar controller** | The seat that controls face-up planes and phenomena (CR 311.5), in the store header. | | [311](rules/311-315-nontraditional-card-types.md) |
 
+</details>
+
 ## Seats and players
 
 | Term | Meaning | Not | Owner |
@@ -137,6 +148,9 @@ flowchart LR
 | **commander index** | 0 or 1: which of a seat's commanders; indexes the damage matrix and the tax. | | [13](hld/13-multiplayer.md) |
 
 ## Events and journal
+
+<details>
+<summary>Events and journal terms: 24 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -165,7 +179,12 @@ flowchart LR
 | **keep record** | A 16-byte final event of an irreversible mana ability, held in the mark buffer after an `UndoRec` of region `keep`; rollback re-emits it (CR 734.1: library moves, which since 605.1a at the 2026-11-06 pin reach a mana ability only through another object's replacement, shuffles and library reveals; a hand reveal is reversible). | moving the mark | [03](hld/03-events-journal.md), [05](hld/05-cast-resolve.md) |
 | **reserved-for-deferred kind** | An event kind (ordinals 96 to 103: `StickerPut`, `StickerRemove`, `OwnerChange`, `SeatSetup`, `SubgameBegin`, `SubgameEnd`, `MarkerPass`, `MarkerDrop`) fixed now and emitted only once its group lands; 104 to 127 stay free. | | [03](hld/03-events-journal.md), [15](hld/15-everything-in.md) |
 
+</details>
+
 ## Control
+
+<details>
+<summary>Control terms: 40 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -210,7 +229,12 @@ flowchart LR
 | **seat check** | A check the `Sba` frame runs per seat that sets a designation or speed (ascend, start your engines!). | | [702-b](rules/702-b-state.md) |
 | **immediate pass** | A non-CR-704 check run at the `Sba` frame's points (daybound and nightbound). | | [702-b](rules/702-b-state.md) |
 
+</details>
+
 ## Views and derive
+
+<details>
+<summary>Views and derive terms: 19 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -234,7 +258,12 @@ flowchart LR
 | **encoder** | Turns a seat view into fixed-layout rows of numbers. | a serializer | [12](hld/12-state-blob.md) |
 | **verify** | A build feature that recomputes `derived` from scratch after each transition and fails on any difference. | a test | [14](hld/14-speed-alloc.md) |
 
+</details>
+
 ## Blob and correctness
+
+<details>
+<summary>Blob and correctness terms: 21 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -260,6 +289,8 @@ flowchart LR
 | **ledger** | The generated table of every CR id with a status computed from scenarios. | the byte ledger in [01](hld/01-store-identity-zones.md) | [README](README.md) |
 | **follows / partial / deviates / absent** | A rule's status in an engine, from evidence; *not established* when there is none. | | [README](README.md) |
 
+</details>
+
 ## Speed and allocation
 
 | Term | Meaning | Not | Owner |
@@ -283,6 +314,9 @@ flowchart LR
 ## Facet catalogue
 
 Every store facet, as named in the write-sets of [03](hld/03-events-journal.md): 41 of 64 in use, and 5 reserved for deferred groups (46).
+
+<details>
+<summary>Every store facet: 43 rows</summary>
 
 | Facet | Holds | Owner |
 |---|---|---|
@@ -330,6 +364,8 @@ Every store facet, as named in the write-sets of [03](hld/03-events-journal.md):
 | `MARKERS` | the header's turn markers and removal mask (reserved) | [15](hld/15-everything-in.md) |
 | `NEST` | the header's nest depth and the `Subgame` frame's result (reserved) | [15](hld/15-everything-in.md) |
 
+</details>
+
 ## Chars fields
 
 Outputs of the layer walk in `derived`, read through `chars_reads`, versioned by
@@ -372,6 +408,9 @@ From the frame table in [04](hld/04-control-stack.md); sizes are there.
 
 The catalogue in [03](hld/03-events-journal.md), by event group: 63 kinds (0 to 62), 63 to 95 free, 96 to 103 reserved for deferred groups, 104 to 127 free.
 
+<details>
+<summary>Event kinds by group: 16 rows</summary>
+
 | Event group | Kinds |
 |---|---|
 | zone | `ZoneMove`, `Draw`, `Shuffle`, `LibraryOrder`, `Reveal`, `LookAt`, `Conceal` |
@@ -391,6 +430,8 @@ The catalogue in [03](hld/03-events-journal.md), by event group: 63 kinds (0 to 
 | history | `Tally`, `Act` |
 | deferred (reserved, 96 to 103) | `StickerPut`, `StickerRemove`, `OwnerChange`, `SeatSetup`, `SubgameBegin`, `SubgameEnd`, `MarkerPass`, `MarkerDrop` |
 
+</details>
+
 `ZoneMove` causes: `Effect`, `Destroy`, `Sacrifice`, `Exile`, `Discard`,
 `Mill`, `Counter`, `Resolve`, `Play`, `Cost`, `Sba`, `Leave`, `Create`,
 `Cease`, `Meld`. There are no compensating events (`CastReversed` is gone).
@@ -399,6 +440,9 @@ The catalogue in [03](hld/03-events-journal.md), by event group: 63 kinds (0 to 
 
 Words the docs used for a concept that has one name above. A doc using the
 left column is wrong.
+
+<details>
+<summary>Retired words and their replacements: 36 rows</summary>
 
 | Retired | Use |
 |---|---|
@@ -438,6 +482,8 @@ left column is wrong.
 | `CHARS_COST` | `CHARS_COPY` |
 | `REPL_INDEX`, `TRIG_INDEX`, `SBA_CAND` (as facets) | the views `repl_index`, `trig_index`, `sba_cand` |
 | `gx-core::store`, `zone`, `event`, `journal`, `rng` | `gx-state::store`, `zone`, `event`, `journal`, `rng` |
+
+</details>
 
 ## The same idea in each engine
 

@@ -38,7 +38,7 @@ every rule id has exactly one home. Epics come from `hld/`, stories from `rules/
 | # | Rule | Check |
 |---|---|---|
 | 1 | **Common terminology.** Use [glossary](glossary.md) terms only. A new term goes in your doc's *Glossary additions* section, never inline as a synonym. | review |
-| 2 | **Pictures before prose, and no prose inside pictures.** A mechanism is a diagram first, then at most three short sentences per paragraph. Labels are at most four words; a self-message is a flowchart step; sequence diagrams only when three or more participants exchange messages; data as cylinders, decisions as diamonds, cadence as subgraphs; byte layouts from `tools/spike/layout.py`. | `check.py` counts diagrams and long labels |
+| 2 | **Pictures before prose, and no prose inside pictures.** A mechanism is a diagram first, then at most three short sentences per paragraph. Labels are at most four words; a self-message is a flowchart step; sequence diagrams only when three or more participants exchange messages; data as cylinders, decisions as diamonds, cadence as subgraphs; byte layouts from `tools/spike/layout.py`. **No walls of text:** a page opens with what it is for in at most three sentences and one picture or small table; a reference table over about 15 rows goes in a [fold](#folds) with a summary line, except the page's one main table; a prose paragraph over about 120 words is split or turned into a table or list. | `check.py` counts diagrams and long labels; `prose_check.py` reports walls and long open tables, per page |
 | 3 | **Comparisons are charts.** a vs b, or a now vs a before: a Mermaid `xychart-beta` chart, or a table when the values are of different kinds. Never a comparison in prose. | review |
 | 4 | **Always references.** Every rule cites its CR id. Every claim about gorge, Forge, XMage or phase.rs links pinned source (`tools/spike/refs.py` prints the links). | `check.py` link pins |
 | 5 | **Judge the competition.** For each reference engine: what it does, where, and a verdict (correct, partial, wrong, absent, not established) with the evidence. | review |
@@ -60,11 +60,35 @@ python3 tools/spike/layout.py --check     # fail if an SVG is missing or stale, 
 python3 tools/spike/site.py .spike/page.html            # build the review page from every doc
 python3 tools/site/build.py OUT_DIR                      # build the GitHub Pages site; fails on a broken link or anchor
 python3 tools/spike/render_check.py "$PWD/.spike/page.html"  # absolute path; render every Mermaid diagram, list failures
+python3 tools/spike/prose_check.py --all     # walls of text and long open tables, worst page first (report only)
 ```
 
 The CR text is fetched locally (`.cr/`, gitignored) and is for reading only.
 Byte layouts are TOML specs in `hld/layouts/` (a `[record]` grid or a `[map]` of
 regions), embedded as `![<record>, <size> bytes](img/NN-<record>.svg)`.
+
+### Folds
+
+A fold keeps reference detail one click away. The site renders it as a closed
+disclosure with its summary line; GitHub renders the same Markdown the same way.
+
+```html
+<details>
+<summary>Byte ledger: 41 rows</summary>
+
+| Record | Size |
+|---|---|
+| ... | ... |
+
+</details>
+```
+
+| Part | Rule |
+|---|---|
+| summary | one line: what is inside and how big ("Every event kind: 75 rows"); `prose_check.py` checks a stated row count |
+| inside | any Markdown: tables, code, Mermaid, byte-layout figures, headings; links to anchors inside still work and open the fold |
+| main table | the one table a reader comes for stays open: a `<!-- main-table -->` line just above it; in a rules doc the rule map is the default |
+| site | an "Expand all" button per page; a link, a search hit or printing opens the folds it needs |
 
 ## Pin changes
 

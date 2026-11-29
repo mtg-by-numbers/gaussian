@@ -1,17 +1,18 @@
 # CR 605 Mana Abilities and CR 606 Loyalty Abilities
 
-A mana ability is an `Activate` frame with the `no_stack` flag: it pays its
-cost and runs its routine inside the frame, with no priority and no `Resolve`
-frame (605.3b). Compile flags an ability as a mana ability from the IR (no
-target, could add mana, not a loyalty ability, and neither its cost nor its
-effect moves a card to or from a library), so the test is never made at run
-time. The library test reads the ability's own cost and effect only: replacement
-effects from other objects are ignored, its own self-replacement effects count
-(605.1a). An ability that fails the test is an ordinary activated ability: it
-uses the stack and is activated only with priority (602.2). Loyalty abilities are activated abilities whose cost part is an
-`AddCounters` or `RemoveCounters` of loyalty, with a once-per-turn filter on
-`ACT_LOG`. Mechanism:
-[casting, activating and resolving](../hld/05-cast-resolve.md). Terms:
+A mana ability is an `Activate` frame with the `no_stack` flag: it pays its cost
+and runs its routine inside the frame, with no priority and no `Resolve` frame
+(605.3b). Compile flags an ability as a mana ability from the IR (no target,
+could add mana, not a loyalty ability, and neither its cost nor its effect moves
+a card to or from a library), so the test is never made at run time. The library
+test reads the ability's own cost and effect only: replacement effects from
+other objects are ignored, its own self-replacement effects count (605.1a).
+
+An ability that fails the test is an ordinary activated ability: it uses the
+stack and is activated only with priority (602.2). Loyalty abilities are
+activated abilities whose cost part is an `AddCounters` or `RemoveCounters` of
+loyalty, with a once-per-turn filter on `ACT_LOG`. Mechanism: [casting,
+activating and resolving](../hld/05-cast-resolve.md). Terms:
 [glossary](../glossary.md).
 
 ## Mechanism

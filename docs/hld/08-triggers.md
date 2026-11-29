@@ -1,19 +1,20 @@
 # Triggered abilities (HLD to LLD)
 
-A trigger is found by the observe step of `act`, which runs as phases 2 and 4
-of 03's [batch contract](03-events-journal.md#event-batches)
+A trigger is found by the observe step of `act`, which runs as phases 2 and 4 of
+03's [batch contract](03-events-journal.md#event-batches)
 ([D4](00-decisions.md)): look-back entries are matched for every member of an
-event batch against the pre-batch `trig_index` and `chars` before any member
-is written (CR 603.10a), and the other entries after every member is written.
+event batch against the pre-batch `trig_index` and `chars` before any member is
+written (CR 603.10a), and the other entries after every member is written.
 `trig_index`, a view in `derived`, has one bucket per 03 bucket key (kind,
 qualifier; `ZoneMove` split by zone-move class) and a u128 kind mask; an event
-no ability listens to costs one AND. A match is tested by signature against
-the event's subject, or against its pre-batch `chars` for look-back triggers,
-and becomes a row in the store's pending area. `control::trigger` puts pending
-triggers on the stack in APNAP order, with a `TriggerOrder` frame for each
-player who has two or more. Delayed records and trigger records are canonical,
-so they live in the store ([D1](00-decisions.md)); the index is rebuilt from
-them.
+no ability listens to costs one AND. A match is tested by signature against the
+event's subject, or against its pre-batch `chars` for look-back triggers, and
+becomes a row in the store's pending area.
+
+`control::trigger` puts pending triggers on the stack in APNAP order, with a
+`TriggerOrder` frame for each player who has two or more. Delayed records and
+trigger records are canonical, so they live in the store
+([D1](00-decisions.md)); the index is rebuilt from them.
 
 ## Rules designed here
 
@@ -153,17 +154,18 @@ it at any seat count. Generations and dirty bits for the index sit in
 `derived`. The `TriggerOrder` frame holds up to 160 pending row indexes, u16 each (320 at
 eight seats), plus a cursor: one per pending row.
 
-Bucket keys are 03's (kind, qualifier) pairs ([D5](00-decisions.md)):
-`ZoneMove` by zone-move class ("dies" is `Die`, "enters" is `Enter`, "leaves
-the battlefield" is `Die` and the four `Leave*` classes, `LeaveOther` included), with the entry's
-qualifier row testing cause and zones after the bucket, `Draw`, `DamageDealt`, `GainLife`, `LoseLife`, `AddCounters`,
-`Tap`, `PushSpell` (cast), `PushAbility` (activate), `TurnBegin`, `StepBegin`
-with a step id, `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`,
-`ControlChange`, `PhaseOut`, `Unattach`, `SeatLeaves`. State triggers carry
-the `state` flag and no kind. Combat triggers fire at the end of the declare frames, when
-their batch closes ([10](10-combat.md)): exalted on `DeclareAttacker` with an
-attacks-alone batch test, frenzy on `Act{BlockersDeclared}`; an event with the
-`entered` flag (508.4, 509.4) never matches an "attacks" or "blocks" entry.
+Bucket keys are 03's (kind, qualifier) pairs ([D5](00-decisions.md)): `ZoneMove`
+by zone-move class ("dies" is `Die`, "enters" is `Enter`, "leaves the
+battlefield" is `Die` and the four `Leave*` classes, `LeaveOther` included),
+with the entry's qualifier row testing cause and zones after the bucket, `Draw`,
+`DamageDealt`, `GainLife`, `LoseLife`, `AddCounters`, `Tap`, `PushSpell` (cast),
+`PushAbility` (activate), `TurnBegin`, `StepBegin` with a step id,
+`DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`, `ControlChange`,
+`PhaseOut`, `Unattach`, `SeatLeaves`. State triggers carry the `state` flag and
+no kind. Combat triggers fire at the end of the declare frames, when their batch
+closes ([10](10-combat.md)): exalted on `DeclareAttacker` with an attacks-alone
+batch test, frenzy on `Act{BlockersDeclared}`; an event with the `entered` flag
+(508.4, 509.4) never matches an "attacks" or "blocks" entry.
 
 ### Algorithms
 

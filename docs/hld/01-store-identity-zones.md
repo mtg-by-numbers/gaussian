@@ -1,19 +1,20 @@
 # Store, identity and zones (HLD to LLD)
 
-A game is {program, store, derived}, run with a per-thread `Scratch`. The
-store is one flat, pointer-free `Copy` buffer of 122,496 bytes at four seats
-(640 slots of 64 bytes plus fixed regions, 64-byte aligned) holding only canonical rules state:
-what the state blob exports, what hashing covers and what undo restores
-([D1](00-decisions.md)). Every view, dirty bit and generation lives in
+A game is {program, store, derived}, run with a per-thread `Scratch`. The store
+is one flat, pointer-free `Copy` buffer of 122,496 bytes at four seats (640
+slots of 64 bytes plus fixed regions, 64-byte aligned) holding only canonical
+rules state: what the state blob exports, what hashing covers and what undo
+restores ([D1](00-decisions.md)). Every view, dirty bit and generation lives in
 `derived`, a second fixed pointer-free buffer (99,496 bytes) owned by `gx-view`,
-so a fork is two `memcpy`s and nothing needs a destructor. This topic holds the
-one byte ledger for the store, `derived` and `Scratch` ([D8](00-decisions.md));
-other topics cite it. An object is a slot at one incarnation; every zone move
-bumps the incarnation (CR 400.7), so a stale ObjRef fails to resolve instead of
-reaching the new object. Hidden information is only the `card` and `face`
-fields of slots in hidden zones plus each slot's `known` seat mask, which is
-what makes determinisation and the seat view a pass over one field.
-Terms: [glossary](../glossary.md).
+so a fork is two `memcpy`s and nothing needs a destructor.
+
+This topic holds the one byte ledger for the store, `derived` and `Scratch`
+([D8](00-decisions.md)); other topics cite it. An object is a slot at one
+incarnation; every zone move bumps the incarnation (CR 400.7), so a stale ObjRef
+fails to resolve instead of reaching the new object. Hidden information is only
+the `card` and `face` fields of slots in hidden zones plus each slot's `known`
+seat mask, which is what makes determinisation and the seat view a pass over one
+field. Terms: [glossary](../glossary.md).
 
 ## Rules designed here
 
@@ -139,6 +140,9 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 
 **Store**
 
+<details>
+<summary>Store byte ledger, record by record: 33 rows</summary>
+
 | Record | Holds | Owner | Size | 4 seats | 8 seats | Why |
 |---|---|---|---|---:|---:|---|
 | header | seat fields (with `winners` and `game_over`), RNG, next timestamp, `batch_next`, day and night | [01](#store-header), seat fields [13](13-multiplayer.md) | 64 B | 64 | 64 | one line of game-wide fields; the end of a game is state (CR 104.2) |
@@ -175,7 +179,12 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | padding | total a whole number of lines | 01 | to 64 B | 56 | 32 | 64-byte store total (14) |
 | **total** | | | | **122,496** | **244,032** | |
 
+</details>
+
 **derived**
+
+<details>
+<summary>`derived` byte ledger, record by record: 18 rows</summary>
 
 | Record | Holds | Owner | Size | 4 seats | 8 seats | Why |
 |---|---|---|---|---:|---:|---|
@@ -197,6 +206,8 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | `cast_cand` | castable and activatable candidates | [05](05-cast-resolve.md) | 32 B x S/2 | 10,240 | 20,480 | half the objects castable or activatable at once (*stated*) |
 | `seat_view` | visible and countable sets | 01 | 128 B x N | 512 | 1,024 | one per seat (CR 400.2) |
 | **total** | | | | **99,496** | **198,616** | |
+
+</details>
 
 **Scratch** (per thread, sized at the largest seat count the thread runs)
 
@@ -277,13 +288,15 @@ seats it is 244,032 B, which [D17](00-decisions.md) accepts as measured.
 **Amendments carried here.** The mark buffer is a store region, so a fork
 carries an open mark ([D6](00-decisions.md)). Frames are padded to multiples of
 8 bytes ([D7](00-decisions.md)); the control stack is 6 x S bytes (3,840 at four
-seats, 7,680 at eight), so a large staged batch fits beside the `Sba` frame. The `Sba` frame becomes one bitset
-per SBA check ([D21](00-decisions.md)): 8-byte header, 8 bytes of batch id,
-step and count, 23 object checks of S bits and 6 seat checks of one byte, so
-1,864 B at four seats and 3,704 B at eight. With it an SBA pass with a choice
-uses 2,000 B at four seats and 3,840 B at eight, which leaves room for a
-`Replace` frame; [04](04-control-stack.md#staged-batch-capacity) counts the
-staged events it holds.
+seats, 7,680 at eight), so a large staged batch fits beside the `Sba` frame.
+
+The `Sba` frame becomes one bitset per SBA check ([D21](00-decisions.md)):
+8-byte header, 8 bytes of batch id, step and count, 23 object checks of S bits
+and 6 seat checks of one byte, so 1,864 B at four seats and 3,704 B at eight.
+With it an SBA pass with a choice uses 2,000 B at four seats and 3,840 B at
+eight, which leaves room for a `Replace` frame;
+[04](04-control-stack.md#staged-batch-capacity) counts the staged events it
+holds.
 
 <a id="reserved-capacity"></a>**Reserved capacity** ([D23](00-decisions.md),
 [D24](00-decisions.md)). Every deferred rule lands in capacity reserved now, so
@@ -307,13 +320,14 @@ With every reservation and padding row the four-seat store is 122,496 B:
 ### Records
 
 Every object is one 64-byte slot. Fields are ordered so that every multi-byte
-field is aligned. Following [D20](00-decisions.md), the identity-coloured
-fields (`card`, `face`, `owner`, `origin`, `cmdr`) are **physical**: they belong
-to the card, `Shuffle` permutes them as one unit across library slots, and the seat
+field is aligned. Following [D20](00-decisions.md), the identity-coloured fields
+(`card`, `face`, `owner`, `origin`, `cmdr`) are **physical**: they belong to the
+card, `Shuffle` permutes them as one unit across library slots, and the seat
 record's `cmd_card` names commanders by them. Every other field is
 **transient**: it belongs to the object and a `ZoneMove` resets it, except the
 carry fields below. A token or a copy keeps its `TOKEN` or `COPY` bit and its
-`base` through every move until it ceases (D20; CR 111.7, 707.10a). `incarnation`, `zone` and `known` belong to the slot.
+`base` through every move until it ceases (D20; CR 111.7, 707.10a).
+`incarnation`, `zone` and `known` belong to the slot.
 
 ![Slot record, 64 bytes](img/slot.svg)
 
@@ -360,21 +374,23 @@ count 24); a fourth kind, and every keyword counter, goes to the counter spill p
 
 ![Counter spill pool cell, 12 bytes](img/01-counter-cell.svg)
 
-Zones are numbered seat-major: seat `s`'s library, hand and graveyard are
-3s, 3s+1 and 3s+2 (3N numbers), then battlefield, stack, exile and command are
-3N to 3N+3. Zone `NONE` is `0xFF`, a sentinel that means "in no zone", not a
-numbered zone: a free slot, or one being created or ceasing to exist.
-After them the reserved numbers of
-[reserved capacity](#reserved-capacity) follow, sparse as
-[15](15-everything-in.md) assigns them. Zone headers are dense: a const table
-`ZONE_HEADER_IDX: [u8; 256]`, built per N at compile time, maps a zone number to
-its header and holds `0xFF` for an unused number. Numbers 0 to 3N+3 map to
-themselves; 64 to 68 (ante, subgame held, extra stacks 2 to 4) map to 3N+4 to
-3N+8; seat `s` of the six per-seat blocks at 80 + 16b (b = 0 for the Attraction
-deck up to 5 for the scrapheap) maps to 3N+9 + bN + s. That is 9N+9 headers,
-153 at sixteen seats, so a u8 index suffices; a lookup is one load from the
-program's constant data, not the store. Each header is 4 bytes: its segment's
-first order entry and its length.
+Zones are numbered seat-major: seat `s`'s library, hand and graveyard are 3s,
+3s+1 and 3s+2 (3N numbers), then battlefield, stack, exile and command are 3N to
+3N+3. Zone `NONE` is `0xFF`, a sentinel that means "in no zone", not a numbered
+zone: a free slot, or one being created or ceasing to exist. After them the
+reserved numbers of [reserved capacity](#reserved-capacity) follow, sparse as
+[15](15-everything-in.md) assigns them.
+
+Zone headers are dense: a const table `ZONE_HEADER_IDX: [u8; 256]`, built per N
+at compile time, maps a zone number to its header and holds `0xFF` for an unused
+number. Numbers 0 to 3N+3 map to themselves; 64 to 68 (ante, subgame held, extra
+stacks 2 to 4) map to 3N+4 to 3N+8; seat `s` of the six per-seat blocks at 80 +
+16b (b = 0 for the Attraction deck up to 5 for the scrapheap) maps to 3N+9 + bN
++ s.
+
+That is 9N+9 headers, 153 at sixteen seats, so a u8 index suffices; a lookup is
+one load from the program's constant data, not the store. Each header is 4
+bytes: its segment's first order entry and its length.
 
 ![Zone header, 4 bytes](img/01-zone-header.svg)
 

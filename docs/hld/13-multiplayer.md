@@ -3,15 +3,19 @@
 Commander in four-seat pods is the headline format, and the store is sized for
 it: a const seat count `N` up to 8, one `left` bit per seat, APNAP as a rotate
 over a u8 seat mask, one pass counter in the `Priority` frame
-([04](04-control-stack.md)), and Commander bookkeeping in a 12-byte part of
-each seat record plus an `N x 2N` commander damage matrix. The commander
-marker is a physical field of the slot ([D20](00-decisions.md)): it belongs to
-the card, so `ZoneMove` keeps it and `Shuffle` permutes it with the card. A player leaving the game (CR 800.4) is one `Game` frame procedure
-that runs CR 800.4a's four steps in order as one event batch
-([03](03-events-journal.md)); every later 800.4 rule is a `check` at the place
-it bites.
-Range of influence and team variants are deferred ([D23](00-decisions.md)):
-the seat record already reserves a team field for Two-Headed Giant
+([04](04-control-stack.md)), and Commander bookkeeping in a 12-byte part of each
+seat record plus an `N x 2N` commander damage matrix.
+
+The commander marker is a physical field of the slot ([D20](00-decisions.md)):
+it belongs to the card, so `ZoneMove` keeps it and `Shuffle` permutes it with
+the card.
+
+A player leaving the game (CR 800.4) is one `Game` frame procedure that runs CR
+800.4a's four steps in order as one event batch ([03](03-events-journal.md));
+every later 800.4 rule is a `check` at the place it bites.
+
+Range of influence and team variants are deferred ([D23](00-decisions.md)): the
+seat record already reserves a team field for Two-Headed Giant
 ([D24](00-decisions.md)), and [15](15-everything-in.md) holds the landing plan.
 
 ## Rules designed here
@@ -92,6 +96,9 @@ remains (104.2a, 104.4a).
 
 ### Decisions
 
+<details>
+<summary>Chosen, alternatives and why: 16 rows</summary>
+
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
 | Seat count | const generic `N` (2 to 8), one build per `N` used (2, 4, 8) | runtime `Vec` of seats | store stays `Copy` and fixed; 4-seat Commander is the headline (CR 903.2) |
@@ -110,6 +117,8 @@ remains (104.2a, 104.4a).
 | Format numbers | `gx-prog::format` table: starting life, deck size, singleton, commander damage threshold, first mulligan free, starting player draws | constants in code | Commander, Brawl and plain multiplayer differ only in these numbers (CR 903.7, 903.12d, 903.12f, 903.12h, 800.6, 800.7) |
 | Range of influence | deferred (D23) | a seat mask per seat | 801.10 changes every effect, 801.14 and 801.15 make a win or draw partial; no supported format uses it (806.2a) |
 | Other team variants | deferred (D23), on the same `team` field | team records | landing plans in [15](15-everything-in.md) |
+
+</details>
 
 ## LLD
 

@@ -5,9 +5,11 @@ Every card frame in CR 707 to 723, 731 and 732 is **data in the program** (the
 face-down profiles, keyword expansions) plus a few bytes of **face state** in
 the store. Layer 1 of the `chars` walk turns the two into copiable values: a
 4-byte **copy value** that a copy effect can snapshot by value. No frame has its
-own code path through `chars`. Every face change is one event, `SetFace` with a
-face-change code (D5); a spell copy is a new object created through `act`.
-Mechanism: the layer walk in [continuous effects and layers](06-layers.md). Terms:
+own code path through `chars`.
+
+Every face change is one event, `SetFace` with a face-change code (D5); a spell
+copy is a new object created through `act`. Mechanism: the layer walk in
+[continuous effects and layers](06-layers.md). Terms:
 [glossary](../glossary.md).
 
 ## Rules designed here
@@ -141,16 +143,17 @@ needs the store pools below; the ledger in 01 sizes and places them (D8).
 
 **Patch lifetime.** A patch's `refs` counts its holders: `CeRecord`s whose copy
 value names it, slot `base` values that name it, LKI records, and child patches.
-Only event folds in `gx-state::emit` change it: `CeAdd` and a `ZoneMove{cause Create}`
-whose base names it add one; so does the `ZoneMove` fold that writes an LKI record
-whose copied `chars` entry has a copy value naming the patch, since that record
-still reports the copied characteristics (CR 608.2h). `CeEnd` of a copy record, a
-`ZoneMove` of a token or copy out of the battlefield or stack (its base cleared),
-the freeing of an LKI record that names it (its own reference count reaching zero,
-D17), and the freeing of a child subtract one. A patch is therefore never reused
-while an LKI record still names it. The fold that drops `refs` to zero frees the
-patch in the same event and subtracts one from its parent, so undo restores both
-together.
+Only event folds in `gx-state::emit` change it: `CeAdd` and a `ZoneMove{cause
+Create}` whose base names it add one; so does the `ZoneMove` fold that writes an
+LKI record whose copied `chars` entry has a copy value naming the patch, since
+that record still reports the copied characteristics (CR 608.2h).
+
+`CeEnd` of a copy record, a `ZoneMove` of a token or copy out of the battlefield
+or stack (its base cleared), the freeing of an LKI record that names it (its own
+reference count reaching zero, D17), and the freeing of a child subtract one. A
+patch is therefore never reused while an LKI record still names it. The fold
+that drops `refs` to zero frees the patch in the same event and subtracts one
+from its parent, so undo restores both together.
 
 ### Algorithms
 
@@ -407,7 +410,7 @@ Avoid: per-frame state objects (Forge, gorge) and field-by-field copying
 
 ## Module map additions
 
-None: faces and layouts are `gx-compile::layout`, face events are
-`gx-state` event kinds applied through `gx-core::act`, piles and patches are
+None: faces and layouts are `gx-compile::layout`, face events are `gx-state`
+event kinds applied through `gx-core::act`, piles and patches are
 `gx-state::store` pools changed by event folds, layer 0 and layer 1 are
 `gx-view::chars`.
