@@ -49,6 +49,7 @@ mod save;
 mod seats;
 mod sets;
 mod shields;
+mod staged;
 mod triggers;
 
 pub use attach::{attached_to, chain_of};
@@ -677,6 +678,8 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             dr.set_dirty_slot(x, facet::ATTACH);
         }
     }
+    // Under a log that takes staged payloads only (staged.rs; a constant).
+    let rng = (J::RECORDS_EVENTS && L::STAGED).then(|| staged::rng_before(&r, kind, ev));
     let (obj, t) = match r.fold(kind, ev, payload) {
         Ok(x) => x,
         Err(e) => {
@@ -721,6 +724,9 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         }
     }
     if J::RECORDS_EVENTS {
+        if L::STAGED {
+            staged::stage(log, &r, kind, ev, payload, rng.flatten());
+        }
         log.append(ev);
     }
     Ok(obj)

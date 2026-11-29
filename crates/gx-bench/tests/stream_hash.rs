@@ -22,10 +22,10 @@
 //!   not the blob, which omits a closed mark buffer and the `pad_*` rows)
 //!   equal to the start (D6; CR 734.1), and all 200 probes must run.
 //!
-//!   The walks are not replayed through `gx_log::replay::verify` yet: that
-//!   needs the staged payloads (a frame body, a shuffle order, a trigger
-//!   record) beside each row, and `FullLog::append` hands the log the row
-//!   alone, so a `Record` fed from it replays to `BodiesLeft`.
+//!   The seeded walk is also replayed from its own log, in `tests/replay.rs`:
+//!   a `gx_log::replay::Record` fed by the game (each row's staged payload
+//!   reaches it through `FullLog::stage`) rebuilds a byte-equal store with
+//!   the same rows and chain hash, and a write undo reverses fails it (#371).
 
 gx_alloc::install!();
 
