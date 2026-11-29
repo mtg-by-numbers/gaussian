@@ -90,12 +90,12 @@ flowchart LR
 
 | Bench | What a player would see | One unit, and what it stands for | 4 seats | 8 seats |
 |---|---|---|---:|---:|
-| `transition` | Every seat keeps its hand and passes; the game walks to the next point where someone must decide. | one posed decision: `apply` plus `step` to the next decision; stands for play and training throughput: one move of a self-play game | 14,756 | 12,348 |
-| `cast_resolve` | A player casts a spell at another player, everyone passes, and it resolves. | one cast-to-resolve cycle, including one restore copy of the position; stands for play: the smallest real action | 393,574 | 740,042 |
-| `trigger_wipe` | A wipe destroys 10 creatures per seat; one watcher per seat triggers on each death, and every trigger goes on the stack in APNAP order. | one wipe with every trigger placed, including one restore copy; stands for play: a large trigger batch | 773,905 | 1,834,869 |
-| `trigger_wipe4` | The same wipe with four watchers per seat. | one wipe, four times the triggers; stands for play: the sizing case for trigger storage | 2,313,339 | 6,469,066 |
-| `replace_choice` | A player draws; a draw-two and a gain-life-instead effect both apply, and the player picks the order (CR 616.1). | one draw with its two replacements and the choice; stands for play: replacement effects | 44,234 | 52,659 |
-| `real_game` | Four seats play a whole game of real cards (four 100-card decks, a fixed policy) to its end. | one posed decision of that game: the policy reads the legal list, answers, and the engine steps to the next decision; stands for play: a real game, not a pass-only walk | 28,918 | waiting |
+| `transition` | Every seat keeps its hand and passes; the game walks to the next point where someone must decide. | one posed decision: `apply` plus `step` to the next decision; stands for play and training throughput: one move of a self-play game | 11,630 | 8,719 |
+| `cast_resolve` | A player casts a spell at another player, everyone passes, and it resolves. | one cast-to-resolve cycle, including one restore copy of the position; stands for play: the smallest real action | 312,429 | 570,793 |
+| `trigger_wipe` | A wipe destroys 10 creatures per seat; one watcher per seat triggers on each death, and every trigger goes on the stack in APNAP order. | one wipe with every trigger placed, including one restore copy; stands for play: a large trigger batch | 829,233 | 1,910,572 |
+| `trigger_wipe4` | The same wipe with four watchers per seat. | one wipe, four times the triggers; stands for play: the sizing case for trigger storage | 2,422,281 | 6,662,945 |
+| `replace_choice` | A player draws; a draw-two and a gain-life-instead effect both apply, and the player picks the order (CR 616.1). | one draw with its two replacements and the choice; stands for play: replacement effects | 50,078 | 62,988 |
+| `real_game` | Four seats play a whole game of real cards (four 100-card decks, a fixed policy) to its end. | one posed decision of that game: the policy reads the legal list, answers, and the engine steps to the next decision; stands for play: a real game, not a pass-only walk | 17,448 | waiting |
 
 </details>
 
@@ -119,10 +119,10 @@ flowchart LR
 
 | Bench | What a player would see | One unit, and what it stands for | 4 seats | 8 seats |
 |---|---|---|---:|---:|
-| `fork` | Nothing visible: a mid-game position is copied to a second buffer. | one copy of the store and `derived`; stands for search: every branch that starts from a copy | 100,800 | 258,162 |
-| `search_mark` | A search tries one legal action at a main-phase priority, then takes it back. | one action tried: mark, `apply` to the next decision, roll back, re-pose; stands for search with undo: the inner loop of tree search | 39,493 | 59,164 |
-| `search_fork` | The same try, made on a copy that is then thrown away. | one action tried: fork, `apply` to the next decision, drop the copy; stands for search without undo: the loop the reference engines run | 110,370 | 267,999 |
-| `legal` | The engine lists every legal action at a main-phase priority, casts included. | one listing of the legal list; stands for play and search: every posed decision lists its options | 4,034 | 4,013 |
+| `fork` | Nothing visible: a mid-game position is copied to a second buffer. | one copy of the store and `derived`; stands for search: every branch that starts from a copy | 73,989 | 195,313 |
+| `search_mark` | A search tries one legal action at a main-phase priority, then takes it back. | one action tried: mark, `apply` to the next decision, roll back, re-pose; stands for search with undo: the inner loop of tree search | 34,501 | 43,664 |
+| `search_fork` | The same try, made on a copy that is then thrown away. | one action tried: fork, `apply` to the next decision, drop the copy; stands for search without undo: the loop the reference engines run | 90,459 | 215,076 |
+| `legal` | The engine lists every legal action at a main-phase priority, casts included. | one listing of the legal list; stands for play and search: every posed decision lists its options | 3,129 | 3,108 |
 
 </details>
 
@@ -144,11 +144,11 @@ flowchart LR
 
 | Bench | What a player would see | One unit, and what it stands for | 4 seats | 8 seats |
 |---|---|---|---:|---:|
-| `undo_1` | Nothing visible: a permanent taps once, then the engine rewinds. | one event under a mark (k = 1: mark, one event, roll back); stands for search: the fixed cost of a mark | 1,422 | 1,422 |
-| `undo_16` | The same with 16 taps and untaps before the rewind. | one event under a mark (k = 16); stands for search: undo per event in a typical move | 926 | 926 |
-| `undo_256` | The same with 256 taps and untaps before the rewind. | one event under a mark (k = 256); stands for search: undo per event in a long move | 992 | 992 |
-| `derive_dirty1` | One of 10 creatures per seat taps, and the engine refreshes what every object currently is. | one change plus the `chars` pull; stands for play: `derived` after one change, the common case | 5,129 | 6,696 |
-| `derive_full` | The same board's `chars` (and `ce`) rebuilt from nothing. | one full rebuild of `derived`; stands for replication: the first pull after a load | 338,929 | 675,120 |
+| `undo_1` | Nothing visible: a permanent taps once, then the engine rewinds. | one event under a mark (k = 1: mark, one event, roll back); stands for search: the fixed cost of a mark | 1,421 | 1,421 |
+| `undo_16` | The same with 16 taps and untaps before the rewind. | one event under a mark (k = 16); stands for search: undo per event in a typical move | 923 | 923 |
+| `undo_256` | The same with 256 taps and untaps before the rewind. | one event under a mark (k = 256); stands for search: undo per event in a long move | 989 | 989 |
+| `derive_dirty1` | One of 10 creatures per seat taps, and the engine refreshes what every object currently is. | one change plus the `chars` pull; stands for play: `derived` after one change, the common case | 3,300 | 4,468 |
+| `derive_full` | The same board's `chars` (and `ce`) rebuilt from nothing. | one full rebuild of `derived`; stands for replication: the first pull after a load | 136,922 | 270,971 |
 
 </details>
 
@@ -167,7 +167,7 @@ flowchart LR
 
 | Bench | What a player would see | One unit, and what it stands for | 4 seats | 8 seats |
 |---|---|---|---:|---:|
-| `blob` | Nothing visible: a mid-game store is written to its blob and read back into a second store. | one encode plus one decode; stands for replication: saving, sending and replaying a game | 2,823,850 | 5,621,294 |
+| `blob` | Nothing visible: a mid-game store is written to its blob and read back into a second store. | one encode plus one decode; stands for replication: saving, sending and replaying a game | 2,959,177 | 5,889,235 |
 
 </details>
 
@@ -205,7 +205,7 @@ The cards are stubs (see [comparison](README.md#not-like-for-like)).
 
 ## Bench results
 
-Numbers from: commit `4798005593`, backend `callgrind`, release profile (fat link-time optimisation, 1 codegen unit). Every number is Callgrind instructions per unit unless a section says otherwise ([how to read these numbers](#how-to-read-these-numbers)); how the numbers are taken: [14](../hld/14-speed-alloc.md#measured).
+Numbers from: commit `cc0b55dbb8`, backend `callgrind`, release profile (fat link-time optimisation, 1 codegen unit). Every number is Callgrind instructions per unit unless a section says otherwise ([how to read these numbers](#how-to-read-these-numbers)); how the numbers are taken: [14](../hld/14-speed-alloc.md#measured).
 
 ### Instructions per unit
 
@@ -216,22 +216,22 @@ Each number is `(Ir(n_large) - Ir(n_small)) / (n_large - n_small)` per unit; spr
 
 | Bench | Unit | 4 seats | 8 seats | Spread (4 / 8) | D1 misses (4) | LL misses (4) | Allocations |
 |---|---|---:|---:|---:|---:|---:|---:|
-| `transition` | apply + step to the next decision, all seats pass | 14,756 | 12,348 | 0.000% / 0.000% | 213.0 | 0.0 | 0 |
-| `cast_resolve` | cast with a target, all pass, resolved (incl. one restore copy) | 393,574 | 740,042 | 0.000% / 0.000% | 11,772.0 | 0.0 | 0 |
-| `trigger_wipe` | 10 creatures per seat destroyed in one batch, 1 watcher per seat (9 triggers per seat), all placed APNAP (incl. one restore copy) | 773,905 | 1,834,869 | 0.000% / 0.000% | 10,323.0 | 0.1 | 0 |
-| `trigger_wipe4` | the same wipe with 4 watchers per seat (36 triggers per seat) | 2,313,339 | 6,469,066 | 0.000% / 0.000% | 11,106.0 | 0.1 | 0 |
-| `replace_choice` | a draw meeting two replacements and a choice | 44,234 | 52,659 | 0.000% / 0.000% | 1,042.0 | 0.0 | 0 |
-| `fork` | copy store + derived to a second buffer | 100,800 | 258,162 | 0.000% / 0.000% | 4,781.0 | -0.0 | 0 |
-| `search_mark` | action tried: mark, apply to the next decision, rollback | 39,493 | 59,164 | 0.000% / 0.000% | 705.9 | 0.0 | 0 |
-| `search_fork` | action tried: fork, apply to the next decision, discard | 110,370 | 267,999 | 0.000% / 0.000% | 4,919.4 | 0.0 | 0 |
-| `undo_1` | event under a mark, k = 1 (mark + emit + rollback) | 1,422 | 1,422 | 0.000% / 0.000% | 0.0 | 0.0 | 0 |
-| `undo_16` | event under a mark, k = 16 | 926 | 926 | 0.000% / 0.000% | 0.0 | 0.0 | 0 |
-| `undo_256` | event under a mark, k = 256 | 992 | 992 | 0.000% / 0.000% | 0.0 | 0.0 | 0 |
-| `derive_dirty1` | Tap one of 10 creatures per seat, pull chars | 5,129 | 6,696 | 0.000% / 0.000% | 0.0 | -0.0 | 0 |
-| `derive_full` | derived zeroed, full pull of chars (and ce) | 338,929 | 675,120 | 0.000% / 0.000% | 4,814.0 | -0.0 | 0 |
-| `legal` | enumerate the legal list at a main-phase priority | 4,034 | 4,013 | 0.000% / 0.000% | -0.0 | 0.0 | 0 |
-| `blob` | encode + decode the state blob | 2,823,850 | 5,621,294 | 0.000% / 0.000% | 8,127.0 | 0.0 | 0 |
-| `real_game` | one posed decision of a four-seat game of real cards (policy, apply, step); skips with no release | 28,918 | waiting | 0.000% / - | 464.6 | 0.0 | 0 |
+| `transition` | apply + step to the next decision, all seats pass | 11,630 | 8,719 | 0.000% / 0.000% | 42.9 | 0.0 | 0 |
+| `cast_resolve` | cast with a target, all pass, resolved (incl. one restore copy) | 312,429 | 570,793 | 0.000% / 0.000% | 7,517.0 | 0.0 | 0 |
+| `trigger_wipe` | 10 creatures per seat destroyed in one batch, 1 watcher per seat (9 triggers per seat), all placed APNAP (incl. one restore copy) | 829,233 | 1,910,572 | 0.000% / 0.000% | 8,010.0 | 0.1 | 0 |
+| `trigger_wipe4` | the same wipe with 4 watchers per seat (36 triggers per seat) | 2,422,281 | 6,662,945 | 0.000% / 0.000% | 9,027.0 | 0.0 | 0 |
+| `replace_choice` | a draw meeting two replacements and a choice | 50,078 | 62,988 | 0.000% / 0.000% | 1,040.0 | 0.0 | 0 |
+| `fork` | copy store + derived to a second buffer | 73,989 | 195,313 | 0.000% / 0.000% | 3,915.0 | 0.0 | 0 |
+| `search_mark` | action tried: mark, apply to the next decision, rollback | 34,501 | 43,664 | 0.000% / 0.000% | 0.0 | 0.0 | 0 |
+| `search_fork` | action tried: fork, apply to the next decision, discard | 90,459 | 215,076 | 0.000% / 0.000% | 4,251.9 | 0.0 | 0 |
+| `undo_1` | event under a mark, k = 1 (mark + emit + rollback) | 1,421 | 1,421 | 0.000% / 0.000% | 0.0 | 0.0 | 0 |
+| `undo_16` | event under a mark, k = 16 | 923 | 923 | 0.000% / 0.000% | 0.0 | 0.0 | 0 |
+| `undo_256` | event under a mark, k = 256 | 989 | 989 | 0.000% / 0.000% | 0.0 | 0.0 | 0 |
+| `derive_dirty1` | Tap one of 10 creatures per seat, pull chars | 3,300 | 4,468 | 0.000% / 0.000% | -0.0 | -0.0 | 0 |
+| `derive_full` | derived zeroed, full pull of chars (and ce) | 136,922 | 270,971 | 0.000% / 0.000% | 1,837.0 | -0.0 | 0 |
+| `legal` | enumerate the legal list at a main-phase priority | 3,129 | 3,108 | 0.000% / 0.000% | -0.0 | 0.0 | 0 |
+| `blob` | encode + decode the state blob | 2,959,177 | 5,889,235 | 0.000% / 0.000% | 8,624.0 | 0.0 | 0 |
+| `real_game` | one posed decision of a four-seat game of real cards (policy, apply, step); skips with no release | 17,448 | waiting | 0.000% / - | 115.8 | 0.0 | 0 |
 
 </details>
 
@@ -239,7 +239,7 @@ Each number is `(Ir(n_large) - Ir(n_small)) / (n_large - n_small)` per unit; spr
 ### Waiting
 
 <details>
-<summary>Full numbers: waiting, 7 rows</summary>
+<summary>Full numbers: waiting, 14 rows</summary>
 
 | Bench | Seats | Why |
 |---|---:|---|
@@ -250,6 +250,13 @@ Each number is `(Ir(n_large) - Ir(n_small)) / (n_large - n_small)` per unit; spr
 | `search_sim_d8_fork` | 8 | four-seat decks only |
 | `search_sim_d32_mark` | 8 | four-seat decks only |
 | `search_sim_d32_fork` | 8 | four-seat decks only |
+| `real_game_autopay` | 8 | four-seat decks only |
+| `search_sim_d0_mark_autopay` | 8 | four-seat decks only |
+| `search_sim_d0_fork_autopay` | 8 | four-seat decks only |
+| `search_sim_d8_mark_autopay` | 8 | four-seat decks only |
+| `search_sim_d8_fork_autopay` | 8 | four-seat decks only |
+| `search_sim_d32_mark_autopay` | 8 | four-seat decks only |
+| `search_sim_d32_fork_autopay` | 8 | four-seat decks only |
 
 </details>
 
@@ -258,47 +265,54 @@ Each number is `(Ir(n_large) - Ir(n_small)) / (n_large - n_small)` per unit; spr
 `perf stat -e instructions:u`, 5 runs per count on the baseline host: the relative range of the differenced count per unit, and the per-unit count for scale (never compared with the Callgrind column).
 
 <details>
-<summary>Full numbers: fallback spread, 37 rows</summary>
+<summary>Full numbers: fallback spread, 44 rows</summary>
 
 | Bench | Seats | Instructions per unit (perf) | Spread | Above 0.1%? |
 |---|---:|---:|---:|---|
-| `transition` | 4 | 13,596 | 0.002% | no |
-| `cast_resolve` | 4 | 150,974 | 0.005% | no |
-| `trigger_wipe` | 4 | 531,890 | 0.007% | no |
-| `trigger_wipe4` | 4 | 2,048,736 | 0.000% | no |
-| `replace_choice` | 4 | 14,500 | 0.008% | no |
-| `fork` | 4 | 8,342 | 0.020% | no |
-| `search_mark` | 4 | 37,920 | 0.005% | no |
-| `search_fork` | 4 | 17,895 | 0.016% | no |
-| `undo_1` | 4 | 1,389 | 0.013% | no |
-| `undo_16` | 4 | 927 | 0.021% | no |
-| `undo_256` | 4 | 980 | 0.011% | no |
-| `derive_dirty1` | 4 | 5,121 | 0.019% | no |
-| `derive_full` | 4 | 232,173 | 0.005% | no |
-| `legal` | 4 | 4,007 | 0.015% | no |
-| `blob` | 4 | 2,779,492 | 0.001% | no |
-| `real_game` | 4 | 26,544 | 0.001% | no |
-| `search_sim_d0_mark` | 4 | 103,338 | 0.180% | yes |
-| `search_sim_d0_fork` | 4 | 80,520 | 0.262% | yes |
-| `search_sim_d8_mark` | 4 | 334,265 | 0.063% | no |
-| `search_sim_d8_fork` | 4 | 278,714 | 0.079% | no |
-| `search_sim_d32_mark` | 4 | 1,191,477 | 0.020% | no |
-| `search_sim_d32_fork` | 4 | 962,502 | 0.018% | no |
-| `transition` | 8 | 11,042 | 0.009% | no |
-| `cast_resolve` | 8 | 249,366 | 0.002% | no |
-| `trigger_wipe` | 8 | 1,346,542 | 0.001% | no |
-| `trigger_wipe4` | 8 | 5,932,720 | 0.000% | no |
-| `replace_choice` | 8 | 22,963 | 0.004% | no |
-| `fork` | 8 | 15,450 | 0.009% | no |
-| `search_mark` | 8 | 55,763 | 0.005% | no |
-| `search_fork` | 8 | 25,260 | 0.011% | no |
-| `undo_1` | 8 | 1,389 | 0.055% | no |
-| `undo_16` | 8 | 927 | 0.012% | no |
-| `undo_256` | 8 | 980 | 0.025% | no |
-| `derive_dirty1` | 8 | 6,677 | 0.017% | no |
-| `derive_full` | 8 | 461,975 | 0.001% | no |
-| `legal` | 8 | 3,986 | 0.013% | no |
-| `blob` | 8 | 5,533,050 | 0.001% | no |
+| `transition` | 4 | 11,614 | 0.002% | no |
+| `cast_resolve` | 4 | 100,287 | 0.004% | no |
+| `trigger_wipe` | 4 | 593,929 | 0.005% | no |
+| `trigger_wipe4` | 4 | 2,165,567 | 0.002% | no |
+| `replace_choice` | 4 | 20,343 | 0.008% | no |
+| `fork` | 4 | 7,146 | 0.017% | no |
+| `search_mark` | 4 | 34,259 | 0.007% | no |
+| `search_fork` | 4 | 23,446 | 0.021% | no |
+| `undo_1` | 4 | 1,388 | 0.058% | no |
+| `undo_16` | 4 | 924 | 0.019% | no |
+| `undo_256` | 4 | 977 | 0.007% | no |
+| `derive_dirty1` | 4 | 3,291 | 0.027% | no |
+| `derive_full` | 4 | 29,921 | 0.042% | no |
+| `legal` | 4 | 3,129 | 0.013% | no |
+| `blob` | 4 | 2,914,582 | 0.001% | no |
+| `real_game` | 4 | 16,840 | 0.002% | no |
+| `search_sim_d0_mark` | 4 | 68,544 | 0.458% | yes |
+| `search_sim_d0_fork` | 4 | 53,640 | 0.342% | yes |
+| `search_sim_d8_mark` | 4 | 212,875 | 0.089% | no |
+| `search_sim_d8_fork` | 4 | 167,305 | 0.182% | yes |
+| `search_sim_d32_mark` | 4 | 833,775 | 0.008% | no |
+| `search_sim_d32_fork` | 4 | 622,661 | 0.026% | no |
+| `real_game_autopay` | 4 | 18,286 | 0.002% | no |
+| `search_sim_d0_mark_autopay` | 4 | 69,042 | 0.223% | yes |
+| `search_sim_d0_fork_autopay` | 4 | 54,405 | 0.337% | yes |
+| `search_sim_d8_mark_autopay` | 4 | 213,480 | 0.136% | yes |
+| `search_sim_d8_fork_autopay` | 4 | 168,159 | 0.092% | no |
+| `search_sim_d32_mark_autopay` | 4 | 836,145 | 0.034% | no |
+| `search_sim_d32_fork_autopay` | 4 | 626,215 | 0.050% | no |
+| `transition` | 8 | 8,714 | 0.003% | no |
+| `cast_resolve` | 8 | 148,159 | 0.007% | no |
+| `trigger_wipe` | 8 | 1,438,089 | 0.003% | no |
+| `trigger_wipe4` | 8 | 6,144,808 | 0.001% | no |
+| `replace_choice` | 8 | 33,292 | 0.004% | no |
+| `fork` | 8 | 12,975 | 0.007% | no |
+| `search_mark` | 8 | 43,385 | 0.007% | no |
+| `search_fork` | 8 | 32,551 | 0.012% | no |
+| `undo_1` | 8 | 1,388 | 0.048% | no |
+| `undo_16` | 8 | 924 | 0.011% | no |
+| `undo_256` | 8 | 977 | 0.013% | no |
+| `derive_dirty1` | 8 | 4,458 | 0.036% | no |
+| `derive_full` | 8 | 57,370 | 0.020% | no |
+| `legal` | 8 | 3,108 | 0.025% | no |
+| `blob` | 8 | 5,800,510 | 0.000% | no |
 
 </details>
 
@@ -306,7 +320,7 @@ Each number is `(Ir(n_large) - Ir(n_small)) / (n_large - n_small)` per unit; spr
 
 Callgrind counts every iteration of a `rep movs` or `rep stos` copy as an instruction, while the hardware counter counts the instruction about once, so copy-heavy benches (`fork`, `search_fork`, each restore copy) read far higher under Callgrind. Cheaper probe at four seats: mark and rollback under Callgrind, fork and discard under the hardware counter. Neither backend is wall time.
 
-![Four seats: Callgrind Ir and perf instructions:u: fork Ir 100,800; fork perf 8,342; search_mark Ir 39,493; search_mark perf 37,920; search_fork Ir 110,370; search_fork perf 17,895](img/four-seats-callgrind-ir-and-perf-instructions-u.svg)
+![Four seats: Callgrind Ir and perf instructions:u: fork Ir 73,989; fork perf 7,146; search_mark Ir 34,501; search_mark perf 34,259; search_fork Ir 90,459; search_fork perf 23,446](img/four-seats-callgrind-ir-and-perf-instructions-u.svg)
 
 ### What a fork copies
 
@@ -314,24 +328,24 @@ A fork copies the store and `derived` and never `Scratch` ([14](../hld/14-speed-
 
 | Seats | Store (B) | `derived` (B) | Fork total (B) | `Scratch`, not copied (B) |
 |---:|---:|---:|---:|---:|
-| 4 | 122,496 | 99,496 | 221,992 | 137,720 |
-| 8 | 244,032 | 198,616 | 442,648 | 268,640 |
+| 4 | 122,496 | 99,736 | 222,232 | 137,720 |
+| 8 | 244,032 | 199,096 | 443,128 | 268,640 |
 
 ### Mark and rollback against fork and discard
 
 One action tried at a main-phase priority decision: open an undo mark, `apply` to the next decision, roll back and re-pose; against copying the game to a second buffer, `apply` there, and dropping it.
 
-![Instructions per action tried: mark 4 seats 39,493; fork 4 seats 110,370; mark 8 seats 59,164; fork 8 seats 267,999](img/instructions-per-action-tried.svg)
+![Instructions per action tried: mark 4 seats 34,501; fork 4 seats 90,459; mark 8 seats 43,664; fork 8 seats 215,076](img/instructions-per-action-tried.svg)
 
 ### Undo per event
 
 Open a mark, emit k events, roll back; per event, four seats.
 
-![Instructions per event under one mark: k = 1 1,422; k = 16 926; k = 256 992](img/instructions-per-event-under-one-mark.svg)
+![Instructions per event under one mark: k = 1 1,421; k = 16 923; k = 256 989](img/instructions-per-event-under-one-mark.svg)
 
 ### Four seats against eight
 
-![Instructions per unit by seat count: transition 4 seats 14,756; transition 8 seats 12,348; legal 4 seats 4,034; legal 8 seats 4,013](img/instructions-per-unit-by-seat-count.svg)
+![Instructions per unit by seat count: transition 4 seats 11,630; transition 8 seats 8,719; legal 4 seats 3,129; legal 8 seats 3,108](img/instructions-per-unit-by-seat-count.svg)
 
 ### Where `search_mark` spends its instructions (4 seats)
 
@@ -342,16 +356,16 @@ Self instructions per unit by symbol, differenced like the totals (`callgrind_an
 
 | Symbol | Instructions per unit | Share |
 |---|---:|---:|
-| `gx_view::derive::refresh_closure` | 19,700 | 49.9% |
-| `__memset_avx2_unaligned_erms` | 1,773 | 4.5% |
-| `Program::statics` | 1,750 | 4.4% |
-| `gx_state::event::emit::control::emit_control` | 1,590 | 4.0% |
-| `gx_core::legal::enumerate` | 1,588 | 4.0% |
-| `Book::statics` | 1,050 | 2.7% |
-| `gx_core::control::env::push_frame` | 919 | 2.3% |
-| `gx_core::control::activate::list` | 872 | 2.2% |
-| `MarkBuffer::rollback_kept` | 719 | 1.8% |
-| `Restore::restore` | 676 | 1.7% |
+| `gx_view::derive::refresh_closure` | 15,150 | 43.9% |
+| `DerivedRegions::take_slots` | 2,454 | 7.1% |
+| `gx_core::legal::enumerate` | 1,782 | 5.2% |
+| `gx_state::event::emit::control::emit_control` | 1,756 | 5.1% |
+| `gx_core::control::env::push_frame` | 919 | 2.7% |
+| `gx_view::derive::pull` | 825 | 2.4% |
+| `MarkBuffer::rollback_kept` | 714 | 2.1% |
+| `Restore::restore` | 692 | 2.0% |
+| `__memcpy_avx_unaligned_erms` | 664 | 1.9% |
+| `MarkBuffer::read_header` | 635 | 1.8% |
 
 </details>
 
@@ -364,71 +378,71 @@ Self instructions per unit by symbol, differenced like the totals (`callgrind_an
 
 | Symbol | Instructions per unit | Share |
 |---|---:|---:|
-| `gx_view::derive::refresh_closure` | 2,774 | 18.8% |
-| `gx_core::legal::enumerate` | 1,890 | 12.8% |
-| `gx_state::event::emit::control::emit_control` | 1,724 | 11.7% |
-| `__memset_avx2_unaligned_erms` | 1,195 | 8.1% |
-| `gx_core::control::step::end_after` | 969 | 6.6% |
-| `gx_core::control::dispatch` | 804 | 5.4% |
-| `gx_core::control::activate::list` | 677 | 4.6% |
-| `gx_core::mana::plan` | 406 | 2.8% |
-| `gx_core::control::run_step` | 366 | 2.5% |
-| `gx_core::control::activate::potential` | 338 | 2.3% |
+| `gx_core::legal::enumerate` | 1,814 | 15.6% |
+| `gx_state::event::emit::control::emit_control` | 1,733 | 14.9% |
+| `gx_view::derive::refresh_closure` | 1,228 | 10.6% |
+| `gx_core::control::step::end_after` | 977 | 8.4% |
+| `gx_core::control::dispatch` | 815 | 7.0% |
+| `gx_core::control::run_step` | 459 | 3.9% |
+| `DerivedRegions::take_slots` | 372 | 3.2% |
+| `gx_core::control::cast::candidates::first_candidate` | 308 | 2.6% |
+| `MarkBuffer::push` | 264 | 2.3% |
+| `Match::augment` | 255 | 2.2% |
 
 </details>
 
 ## Reference engines
 
-Numbers from: gaussian commit `4798005593`, release profile (fat link-time optimisation, 1 codegen unit); gorge and dirac at gorge commit `28d54c578e`, go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1 (read from each driver binary with `go version -m`: build settings list no -gcflags, no -race, no -ldflags).
+Numbers from: gaussian commit `cc0b55dbb8`, release profile (fat link-time optimisation, 1 codegen unit); gorge and dirac at gorge commit `28d54c578e`, go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1 (read from each driver binary with `go version -m`: build settings list no -gcflags, no -race, no -ldflags).
 
 ### Method and sources
 
-Generated by `tools/bench/page.py` from [`bench-baseline.json`](../hld/spec/bench-baseline.json) (commit `4798005593`) and [`bench-reference.json`](../hld/spec/bench-reference.json); do not edit by hand. gorge and dirac (gorge's second engine, under `dirac/`) are public reference engines, measured at gorge commit [`28d54c578e`](https://github.com/adams-shaun/gorge/tree/28d54c578e2addac839f9cc5b159087290a9160e) with driver copies of the engines' own bench loops, differenced the same way. Every row names its workload; Callgrind is compared only with Callgrind.
+Generated by `tools/bench/page.py` from [`bench-baseline.json`](../hld/spec/bench-baseline.json) (commit `cc0b55dbb8`) and [`bench-reference.json`](../hld/spec/bench-reference.json); do not edit by hand. gorge and dirac (gorge's second engine, under `dirac/`) are public reference engines, measured at gorge commit [`28d54c578e`](https://github.com/adams-shaun/gorge/tree/28d54c578e2addac839f9cc5b159087290a9160e) with driver copies of the engines' own bench loops, differenced the same way. Every row names its workload; Callgrind is compared only with Callgrind.
 
 ### Pass-only transition
 
 One posed decision of a pass-only four-seat game, Callgrind `Ir`. dirac runs with `NoElide`, so it poses every decision as gaussian and gorge do. The references still generate legal options over real compiled cards; gaussian does not.
 
-![Pass-only, per posed decision: dirac 17,823; gaussian 14,756; gorge 149,243](img/pass-only-per-posed-decision.svg)
+![Pass-only, per posed decision: dirac 17,823; gaussian 11,630; gorge 149,243](img/pass-only-per-posed-decision.svg)
 
 | Engine | Workload | Ir per decision | Decisions per turn | Ir per turn | Allocations per transition |
 |---|---|---:|---:|---:|---:|
 | dirac | pass-only game, NoElide: every decision posed (one posed decision) | 17,823 | 32.9 | 586,377 | 0 |
-| gaussian | `transition`: pass-only game, stub cards | 14,756 | 32.9 | 485,476 | 0 |
+| gaussian | `transition`: pass-only game, stub cards | 11,630 | 32.9 | 382,611 | 0 |
 | gorge | pass-only Commander pod (one Submit) | 149,243 | 32.8 | 4,895,170 | 11.5 |
 
 Per turn, four seats:
 
-![Pass-only, per turn: dirac 586,377; gaussian 485,476; gorge 4,895,170](img/pass-only-per-turn.svg)
+![Pass-only, per turn: dirac 586,377; gaussian 382,611; gorge 4,895,170](img/pass-only-per-turn.svg)
 
 ### Fork
 
 Copying a mid-game state for a search node. Callgrind counts each iteration of a string copy, so its copy counts run far above the hardware counter's: compare Callgrind with Callgrind, and `perf` with `perf`.
 
-![Fork, Callgrind Ir: dirac 4,590; gaussian 100,800; gorge 390,470](img/fork-callgrind-ir.svg)
+![Fork, Callgrind Ir: dirac 4,590; gaussian 73,989; gorge 390,470](img/fork-callgrind-ir.svg)
 
 | Engine | Workload | Ir (Callgrind) | instructions:u (perf) | Bytes | Allocations |
 |---|---|---:|---:|---:|---:|
 | dirac | State.CopyFrom mid-game: 37,432 B copied of a 42,576 B state | 4,590 | 1,031 | 37,432 copied | 0 |
-| gaussian | `fork`: store + `derived` | 100,800 | 8,342 | 221,992 copied | 0 |
+| gaussian | `fork`: store + `derived` | 73,989 | 7,146 | 222,232 copied | 0 |
 | gorge | search fork: CloneInto a spare + Release mid-game (heap-linked state) | 390,470 | 309,199 | 10,776 allocated | 36 |
 | gorge | plain Engine.Clone mid-game: 758,768 B allocated | 419,700 | 332,680 | 758,768 allocated | 83 |
 
-State bytes: dirac's state is 42,576 B; gaussian's four-seat store is 122,496 B and `derived` 99,496 B (`Scratch`, 137,720 B, is never copied); gorge's state is heap-linked and has no fixed size.
+State bytes: dirac's state is 42,576 B; gaussian's four-seat store is 122,496 B and `derived` 99,736 B (`Scratch`, 137,720 B, is never copied); gorge's state is heap-linked and has no fixed size.
 
 ### Search inner loop
 
 One action tried at a priority root, no policy. Neither reference engine has undo, so theirs is fork, apply to the next posed decision, discard; gaussian runs both its mark-and-rollback and its fork-and-discard loops. Callgrind `Ir`, four seats.
 
-![Per action tried, Callgrind Ir: dirac fork 804,365; gaussian mark 39,493; gaussian fork 110,370; gorge fork 1,849,108](img/per-action-tried-callgrind-ir.svg)
+![Per action tried, Callgrind Ir: dirac fork 804,365; gaussian mark 34,501; gaussian fork 90,459; gorge fork 1,849,108](img/per-action-tried-callgrind-ir.svg)
 
 | Engine | Workload | Ir per action | Allocations |
 |---|---|---:|---:|
 | dirac | fork + apply + step to the next posed decision, priority root (3 options), every decision posed (NoElide) | 804,365 | 0 |
 | dirac | fork + apply + step to the next posed decision, priority root (3 options), every decision posed (NoElide) | 804,365 | 0 |
 | gorge | CloneInto + Submit(option) + Release (3 options) | 1,849,108 | 236 |
-| gaussian | `search_mark`: mark, apply to the next decision, rollback, re-pose | 39,493 | 0 |
-| gaussian | `search_fork`: fork, apply to the next decision, discard | 110,370 | 0 |
+| gaussian | `search_mark`: mark, apply to the next decision, rollback, re-pose | 34,501 | 0 |
+| gaussian | `search_fork`: fork, apply to the next decision, discard | 90,459 | 0 |
 
 ### Cast and resolve (upper references only)
 
@@ -438,7 +452,7 @@ Different spells on each engine; the references run real card text. Not comparab
 |---|---|---:|---:|
 | dirac | restore + cast a targeted spell + resolve (real card text, 3 decisions) | 284,028 | 0 |
 | gorge | restore + cast a targeted spell + resolve (real card text, 17 decisions, board-wide effect) | 17,765,907 | 2216 |
-| gaussian | `cast_resolve`: restore + cast a stub spell + target + resolve | 393,574 | 0 |
+| gaussian | `cast_resolve`: restore + cast a stub spell + target + resolve | 312,429 | 0 |
 
 ### Open question M8: dirac's rules-only transition
 
@@ -452,7 +466,7 @@ dirac's gate figure is already rules-only: a random policy with no bot search. M
 
 ## Search sim
 
-From [`bench-search-sim.json`](../hld/spec/bench-search-sim.json) (assembled by `tools/bench/search_sim.py`). Numbers from: gaussian commit `4798005593`, release profile: fat LTO, one codegen unit; dirac at gorge commit [`28d54c578e`](https://github.com/adams-shaun/gorge/tree/28d54c578e2addac839f9cc5b159087290a9160e), go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1 (read from the binary with `go version -m`), from an untracked driver copy.
+From [`bench-search-sim.json`](../hld/spec/bench-search-sim.json) (assembled by `tools/bench/search_sim.py`). Numbers from: gaussian commit `cc0b55dbb8`, release profile: fat LTO, one codegen unit; dirac at gorge commit [`28d54c578e`](https://github.com/adams-shaun/gorge/tree/28d54c578e2addac839f9cc5b159087290a9160e), go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1 (read from the binary with `go version -m`), from an untracked driver copy.
 
 ### What one search sim is
 
@@ -570,30 +584,30 @@ Instructions per simulation and per rollout decision (differenced). Every row na
 
 | Engine | Cell | Instructions per sim | Per rollout decision | Common decisions per sim | Elided per sim | Allocations per sim | Bytes per sim | Sims per second, one core (estimate) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| gaussian | plain, fixed policy, explicit payment, child by mark, D = 0, callgrind | 118,979 | - | 0.00 | 0.00 | 0 | 240 saved in the mark buffer | - |
-| gaussian | plain, fixed policy, explicit payment, child by mark, D = 8, callgrind | 367,375 | 31,050 | 8.00 | 0.00 | 0 | 1,517 saved in the mark buffer | - |
-| gaussian | plain, fixed policy, explicit payment, child by mark, D = 32, callgrind | 1,279,922 | 36,510 | 31.80 | 0.00 | 0 | 7,228 saved in the mark buffer | - |
-| gaussian | plain, fixed policy, explicit payment, child by fork, D = 0, callgrind | 182,109 | - | 0.00 | 0.00 | 0 | 221,992 (whole store + `derived`; the live-bytes copy is less) | - |
-| gaussian | plain, fixed policy, explicit payment, child by fork, D = 8, callgrind | 396,339 | 26,779 | 8.00 | 0.00 | 0 | 221,992 (whole store + `derived`; the live-bytes copy is less) | - |
-| gaussian | plain, fixed policy, explicit payment, child by fork, D = 32, callgrind | 1,127,645 | 29,736 | 31.80 | 0.00 | 0 | 221,992 (whole store + `derived`; the live-bytes copy is less) | - |
-| gaussian | plain, fixed policy, explicit payment, child by mark, D = 0, perf | 103,338 | - | 0.00 | 0.00 | 0 | 240 saved in the mark buffer | 9,677 to 29,031 |
-| gaussian | plain, fixed policy, explicit payment, child by mark, D = 8, perf | 334,265 | 28,866 | 8.00 | 0.00 | 0 | 1,517 saved in the mark buffer | 2,992 to 8,975 |
-| gaussian | plain, fixed policy, explicit payment, child by mark, D = 32, perf | 1,191,477 | 34,221 | 31.80 | 0.00 | 0 | 7,228 saved in the mark buffer | 839 to 2,518 |
-| gaussian | plain, fixed policy, explicit payment, child by fork, D = 0, perf | 80,520 | - | 0.00 | 0.00 | 0 | 221,992 (whole store + `derived`; the live-bytes copy is less) | 12,419 to 37,258 |
-| gaussian | plain, fixed policy, explicit payment, child by fork, D = 8, perf | 278,714 | 24,774 | 8.00 | 0.00 | 0 | 221,992 (whole store + `derived`; the live-bytes copy is less) | 3,588 to 10,764 |
-| gaussian | plain, fixed policy, explicit payment, child by fork, D = 32, perf | 962,502 | 27,737 | 31.80 | 0.00 | 0 | 221,992 (whole store + `derived`; the live-bytes copy is less) | 1,039 to 3,117 |
-| gaussian | plain, fixed policy, automatic payment, child by mark, D = 0, callgrind | 115,579 | - | 0.00 | 0.00 | 0 | 226 saved in the mark buffer | - |
-| gaussian | plain, fixed policy, automatic payment, child by mark, D = 8, callgrind | 363,043 | 30,933 | 8.00 | 0.00 | 0 | 1,500 saved in the mark buffer | - |
-| gaussian | plain, fixed policy, automatic payment, child by mark, D = 32, callgrind | 1,269,494 | 36,289 | 31.80 | 0.00 | 0 | 7,182 saved in the mark buffer | - |
-| gaussian | plain, fixed policy, automatic payment, child by fork, D = 0, callgrind | 179,066 | - | 0.00 | 0.00 | 0 | 221,992 (whole store + `derived`; the live-bytes copy is less) | - |
-| gaussian | plain, fixed policy, automatic payment, child by fork, D = 8, callgrind | 392,438 | 26,672 | 8.00 | 0.00 | 0 | 221,992 (whole store + `derived`; the live-bytes copy is less) | - |
-| gaussian | plain, fixed policy, automatic payment, child by fork, D = 32, callgrind | 1,118,440 | 29,542 | 31.80 | 0.00 | 0 | 221,992 (whole store + `derived`; the live-bytes copy is less) | - |
-| gaussian | plain, fixed policy, automatic payment, child by mark, D = 0, perf | 100,121 | - | 0.00 | 0.00 | 0 | 226 saved in the mark buffer | 9,988 to 29,964 |
-| gaussian | plain, fixed policy, automatic payment, child by mark, D = 8, perf | 330,091 | 28,746 | 8.00 | 0.00 | 0 | 1,500 saved in the mark buffer | 3,029 to 9,088 |
-| gaussian | plain, fixed policy, automatic payment, child by mark, D = 32, perf | 1,181,380 | 34,004 | 31.80 | 0.00 | 0 | 7,182 saved in the mark buffer | 846 to 2,539 |
-| gaussian | plain, fixed policy, automatic payment, child by fork, D = 0, perf | 77,461 | - | 0.00 | 0.00 | 0 | 221,992 (whole store + `derived`; the live-bytes copy is less) | 12,910 to 38,729 |
-| gaussian | plain, fixed policy, automatic payment, child by fork, D = 8, perf | 274,748 | 24,661 | 8.00 | 0.00 | 0 | 221,992 (whole store + `derived`; the live-bytes copy is less) | 3,640 to 10,919 |
-| gaussian | plain, fixed policy, automatic payment, child by fork, D = 32, perf | 953,557 | 27,552 | 31.80 | 0.00 | 0 | 221,992 (whole store + `derived`; the live-bytes copy is less) | 1,049 to 3,146 |
+| gaussian | plain, fixed policy, explicit payment, child by mark, D = 0, callgrind | 68,930 | - | 0.00 | 0.00 | 0 | 240 saved in the mark buffer | - |
+| gaussian | plain, fixed policy, explicit payment, child by mark, D = 8, callgrind | 215,912 | 18,373 | 8.00 | 0.00 | 0 | 1,517 saved in the mark buffer | - |
+| gaussian | plain, fixed policy, explicit payment, child by mark, D = 32, callgrind | 856,835 | 24,779 | 31.80 | 0.00 | 0 | 7,235 saved in the mark buffer | - |
+| gaussian | plain, fixed policy, explicit payment, child by fork, D = 0, callgrind | 120,856 | - | 0.00 | 0.00 | 0 | 222,232 (whole store + `derived`; the live-bytes copy is less) | - |
+| gaussian | plain, fixed policy, explicit payment, child by fork, D = 8, callgrind | 237,018 | 14,520 | 8.00 | 0.00 | 0 | 222,232 (whole store + `derived`; the live-bytes copy is less) | - |
+| gaussian | plain, fixed policy, explicit payment, child by fork, D = 32, callgrind | 707,259 | 18,442 | 31.80 | 0.00 | 0 | 222,232 (whole store + `derived`; the live-bytes copy is less) | - |
+| gaussian | plain, fixed policy, explicit payment, child by mark, D = 0, perf | 68,544 | - | 0.00 | 0.00 | 0 | 240 saved in the mark buffer | 14,589 to 43,767 |
+| gaussian | plain, fixed policy, explicit payment, child by mark, D = 8, perf | 212,875 | 18,041 | 8.00 | 0.00 | 0 | 1,517 saved in the mark buffer | 4,698 to 14,093 |
+| gaussian | plain, fixed policy, explicit payment, child by mark, D = 32, perf | 833,775 | 24,066 | 31.80 | 0.00 | 0 | 7,235 saved in the mark buffer | 1,199 to 3,598 |
+| gaussian | plain, fixed policy, explicit payment, child by fork, D = 0, perf | 53,640 | - | 0.00 | 0.00 | 0 | 222,232 (whole store + `derived`; the live-bytes copy is less) | 18,643 to 55,928 |
+| gaussian | plain, fixed policy, explicit payment, child by fork, D = 8, perf | 167,305 | 14,208 | 8.00 | 0.00 | 0 | 222,232 (whole store + `derived`; the live-bytes copy is less) | 5,977 to 17,931 |
+| gaussian | plain, fixed policy, explicit payment, child by fork, D = 32, perf | 622,661 | 17,895 | 31.80 | 0.00 | 0 | 222,232 (whole store + `derived`; the live-bytes copy is less) | 1,606 to 4,818 |
+| gaussian | plain, fixed policy, automatic payment, child by mark, D = 0, callgrind | 69,345 | - | 0.00 | 0.00 | 0 | 226 saved in the mark buffer | - |
+| gaussian | plain, fixed policy, automatic payment, child by mark, D = 8, callgrind | 216,414 | 18,384 | 8.00 | 0.00 | 0 | 1,500 saved in the mark buffer | - |
+| gaussian | plain, fixed policy, automatic payment, child by mark, D = 32, callgrind | 859,130 | 24,838 | 31.80 | 0.00 | 0 | 7,189 saved in the mark buffer | - |
+| gaussian | plain, fixed policy, automatic payment, child by fork, D = 0, callgrind | 121,525 | - | 0.00 | 0.00 | 0 | 222,232 (whole store + `derived`; the live-bytes copy is less) | - |
+| gaussian | plain, fixed policy, automatic payment, child by fork, D = 8, callgrind | 237,847 | 14,540 | 8.00 | 0.00 | 0 | 222,232 (whole store + `derived`; the live-bytes copy is less) | - |
+| gaussian | plain, fixed policy, automatic payment, child by fork, D = 32, callgrind | 710,657 | 18,528 | 31.80 | 0.00 | 0 | 222,232 (whole store + `derived`; the live-bytes copy is less) | - |
+| gaussian | plain, fixed policy, automatic payment, child by mark, D = 0, perf | 69,042 | - | 0.00 | 0.00 | 0 | 226 saved in the mark buffer | 14,484 to 43,452 |
+| gaussian | plain, fixed policy, automatic payment, child by mark, D = 8, perf | 213,480 | 18,055 | 8.00 | 0.00 | 0 | 1,500 saved in the mark buffer | 4,684 to 14,053 |
+| gaussian | plain, fixed policy, automatic payment, child by mark, D = 32, perf | 836,145 | 24,125 | 31.80 | 0.00 | 0 | 7,189 saved in the mark buffer | 1,196 to 3,588 |
+| gaussian | plain, fixed policy, automatic payment, child by fork, D = 0, perf | 54,405 | - | 0.00 | 0.00 | 0 | 222,232 (whole store + `derived`; the live-bytes copy is less) | 18,381 to 55,142 |
+| gaussian | plain, fixed policy, automatic payment, child by fork, D = 8, perf | 168,159 | 14,219 | 8.00 | 0.00 | 0 | 222,232 (whole store + `derived`; the live-bytes copy is less) | 5,947 to 17,840 |
+| gaussian | plain, fixed policy, automatic payment, child by fork, D = 32, perf | 626,215 | 17,983 | 31.80 | 0.00 | 0 | 222,232 (whole store + `derived`; the live-bytes copy is less) | 1,597 to 4,791 |
 | dirac | plain, fixed policy, automatic payment, child by fork, D = 0, callgrind, every decision posed | 25,259 | - | 0.00 | 0.00 | 0 | 30,688 copied (`CopyFrom`: core, live permanents, cold buffer) | - |
 | dirac | plain, fixed policy, automatic payment, child by fork, D = 8, callgrind, every decision posed | 108,267 | 10,376 | 8.00 | 0.00 | 0 | 30,688 copied (`CopyFrom`: core, live permanents, cold buffer) | - |
 | dirac | plain, fixed policy, automatic payment, child by fork, D = 32, callgrind, every decision posed | 403,154 | 11,884 | 31.80 | 0.00 | 0 | 30,688 copied (`CopyFrom`: core, live permanents, cold buffer) | - |
@@ -614,23 +628,23 @@ Per rollout decision is `(I(D) - I(0)) / (common decisions(D) - common decisions
 
 #### By depth
 
-![Instructions per search sim by rollout depth, callgrind: gaussian mark at D = 32 1,279,922; gaussian fork at D = 32 1,127,645; gaussian mark, automatic payment at D = 32 1,269,494; gaussian fork, automatic payment at D = 32 1,118,440; dirac every decision posed at D = 32 403,154; dirac default elision at D = 32 469,808](img/instructions-per-search-sim-by-rollout-depth-callgrind.svg)
+![Instructions per search sim by rollout depth, callgrind: gaussian mark at D = 32 856,835; gaussian fork at D = 32 707,259; gaussian mark, automatic payment at D = 32 859,130; gaussian fork, automatic payment at D = 32 710,657; dirac every decision posed at D = 32 403,154; dirac default elision at D = 32 469,808](img/instructions-per-search-sim-by-rollout-depth-callgrind.svg)
 
 <details>
 <summary>Charts: every depth under both counters (6 charts)</summary>
 
 
-![One search sim at D = 0, callgrind: gaussian mark 118,979; gaussian fork 182,109; gaussian mark, automatic payment 115,579; gaussian fork, automatic payment 179,066; dirac every decision posed 25,259; dirac default elision 53,260](img/one-search-sim-at-d-0-callgrind.svg)
+![One search sim at D = 0, callgrind: gaussian mark 68,930; gaussian fork 120,856; gaussian mark, automatic payment 69,345; gaussian fork, automatic payment 121,525; dirac every decision posed 25,259; dirac default elision 53,260](img/one-search-sim-at-d-0-callgrind.svg)
 
-![One search sim at D = 8, callgrind: gaussian mark 367,375; gaussian fork 396,339; gaussian mark, automatic payment 363,043; gaussian fork, automatic payment 392,438; dirac every decision posed 108,267; dirac default elision 153,824](img/one-search-sim-at-d-8-callgrind.svg)
+![One search sim at D = 8, callgrind: gaussian mark 215,912; gaussian fork 237,018; gaussian mark, automatic payment 216,414; gaussian fork, automatic payment 237,847; dirac every decision posed 108,267; dirac default elision 153,824](img/one-search-sim-at-d-8-callgrind.svg)
 
-![One search sim at D = 32, callgrind: gaussian mark 1,279,922; gaussian fork 1,127,645; gaussian mark, automatic payment 1,269,494; gaussian fork, automatic payment 1,118,440; dirac every decision posed 403,154; dirac default elision 469,808](img/one-search-sim-at-d-32-callgrind.svg)
+![One search sim at D = 32, callgrind: gaussian mark 856,835; gaussian fork 707,259; gaussian mark, automatic payment 859,130; gaussian fork, automatic payment 710,657; dirac every decision posed 403,154; dirac default elision 469,808](img/one-search-sim-at-d-32-callgrind.svg)
 
-![One search sim at D = 0, perf: gaussian mark 103,338; gaussian fork 80,520; gaussian mark, automatic payment 100,121; gaussian fork, automatic payment 77,461; dirac every decision posed 20,915; dirac default elision 47,003](img/one-search-sim-at-d-0-perf.svg)
+![One search sim at D = 0, perf: gaussian mark 68,544; gaussian fork 53,640; gaussian mark, automatic payment 69,042; gaussian fork, automatic payment 54,405; dirac every decision posed 20,915; dirac default elision 47,003](img/one-search-sim-at-d-0-perf.svg)
 
-![One search sim at D = 8, perf: gaussian mark 334,265; gaussian fork 278,714; gaussian mark, automatic payment 330,091; gaussian fork, automatic payment 274,748; dirac every decision posed 98,760; dirac default elision 138,133](img/one-search-sim-at-d-8-perf.svg)
+![One search sim at D = 8, perf: gaussian mark 212,875; gaussian fork 167,305; gaussian mark, automatic payment 213,480; gaussian fork, automatic payment 168,159; dirac every decision posed 98,760; dirac default elision 138,133](img/one-search-sim-at-d-8-perf.svg)
 
-![One search sim at D = 32, perf: gaussian mark 1,191,477; gaussian fork 962,502; gaussian mark, automatic payment 1,181,380; gaussian fork, automatic payment 953,557; dirac every decision posed 368,760; dirac default elision 427,669](img/one-search-sim-at-d-32-perf.svg)
+![One search sim at D = 32, perf: gaussian mark 833,775; gaussian fork 622,661; gaussian mark, automatic payment 836,145; gaussian fork, automatic payment 626,215; dirac every decision posed 368,760; dirac default elision 427,669](img/one-search-sim-at-d-32-perf.svg)
 
 </details>
 
@@ -679,12 +693,12 @@ flowchart LR
 | Stage | Instructions per sim | Share | Top functions (instructions) |
 |---|---:|---:|---|
 | make child | 36 | 0.0% | `gx_bench::transition::n4::sim_child_mark` 36 |
-| advance the game | 59,960 | 16.3% | `gx_state::event::emit::control::emit_control::` 15,692; `__memcpy_avx_unaligned_erms` 5,557; `::push` 4,887 |
-| SBA and triggers | 13,285 | 3.6% | `gx_core::control::sba::stage_rows::` 9,699; `gx_core::act::commit::` 907; `gx_core::act::emit_rows::` 509 |
-| view or cache refresh | 133,700 | 36.4% | `gx_view::derive::refresh_closure` 93,177; `__memset_avx2_unaligned_erms` 34,821; `gx_view::derive::pull::` 4,471 |
-| legal option generation | 126,026 | 34.3% | `gx_core::control::activate::list::` 28,513; `gx_core::legal::enumerate::` 21,805; `gx_core::control::activate::controlled::` 18,812 |
-| policy read | 3,372 | 0.9% | `::play_j::` 994; `::list` 924; `::choose` 707 |
-| undo and savepoints | 30,985 | 8.4% | `::read_header` 9,743; `::rollback_kept::` 9,562; `::restore` 7,188 |
+| advance the game | 74,276 | 34.4% | `gx_state::event::emit::control::emit_control::` 15,893; `__memcpy_avx_unaligned_erms` 4,923; `::push` 4,886 |
+| SBA and triggers | 14,154 | 6.6% | `gx_core::control::sba::stage_rows::` 9,698; `gx_core::act::commit::` 890; `gx_core::trigger::collect::` 626 |
+| view or cache refresh | 56,973 | 26.4% | `gx_view::derive::refresh_closure` 47,663; `gx_view::derive::pull::` 3,845; `__memset_avx2_unaligned_erms` 3,724 |
+| legal option generation | 36,060 | 16.7% | `gx_core::legal::enumerate::` 8,862; `gx_core::control::activate::each::` 6,244; `gx_core::mana::plan` 4,112 |
+| policy read | 3,354 | 1.6% | `::play_j::` 1,047; `::list` 800; `::choose` 695 |
+| undo and savepoints | 31,048 | 14.4% | `::read_header` 9,740; `::rollback_kept::` 9,478; `::restore` 7,314 |
 | read leaf | 11 | 0.0% | `::sim_leaf` 11 |
 
 </details>
@@ -715,13 +729,13 @@ flowchart LR
 
 | Stage | Instructions per sim | Share | Top functions (instructions) |
 |---|---:|---:|---|
-| make child | 104,540 | 26.4% | `__memcpy_avx_unaligned_erms` 104,216; `gx_state::fork::n4::fork` 288; `gx_bench::transition::n4::sim_child_fork` 36 |
-| advance the game | 50,948 | 12.9% | `gx_state::event::emit::control::emit_control::` 15,529; `gx_core::control::step::end_after::` 4,417; `gx_core::control::dispatch::` 4,298 |
-| SBA and triggers | 13,142 | 3.3% | `gx_core::control::sba::stage_rows::` 9,699; `gx_core::act::commit::` 889; `gx_core::act::act_observed::` 522 |
-| view or cache refresh | 98,573 | 24.9% | `gx_view::derive::refresh_closure` 67,047; `__memset_avx2_unaligned_erms` 26,507; `gx_view::derive::pull::` 4,110 |
-| legal option generation | 123,545 | 31.2% | `gx_core::control::activate::list::` 28,513; `gx_core::legal::enumerate::` 21,710; `gx_core::control::activate::controlled::` 18,812 |
-| policy read | 3,316 | 0.8% | `::play_j::` 994; `::list` 924; `::choose` 707 |
-| undo and savepoints | 2,311 | 0.6% | `::save_frames` 2,311 |
+| make child | 77,103 | 32.5% | `__memcpy_avx_unaligned_erms` 76,729; `gx_state::fork::n4::fork` 338; `gx_bench::transition::n4::sim_child_fork` 36 |
+| advance the game | 64,420 | 27.2% | `gx_state::event::emit::control::emit_control::` 15,726; `::ability_row` 4,567; `gx_core::control::step::end_after::` 4,454 |
+| SBA and triggers | 14,055 | 5.9% | `gx_core::control::sba::stage_rows::` 9,698; `gx_core::act::commit::` 874; `gx_core::trigger::collect::` 626 |
+| view or cache refresh | 39,939 | 16.9% | `gx_view::derive::refresh_closure` 32,027; `gx_view::derive::pull::` 3,363; `__memset_avx2_unaligned_erms` 3,350 |
+| legal option generation | 35,861 | 15.1% | `gx_core::legal::enumerate::` 8,862; `gx_core::control::activate::each::` 6,244; `gx_core::mana::plan` 4,112 |
+| policy read | 3,299 | 1.4% | `::play_j::` 1,047; `::list` 800; `::choose` 695 |
+| undo and savepoints | 2,329 | 1.0% | `::save_frames` 2,329 |
 | read leaf | 11 | 0.0% | `::sim_leaf` 11 |
 
 </details>
@@ -753,12 +767,12 @@ flowchart LR
 | Stage | Instructions per sim | Share | Top functions (instructions) |
 |---|---:|---:|---|
 | make child | 36 | 0.0% | `gx_bench::transition::n4::sim_child_mark` 36 |
-| advance the game | 64,078 | 17.7% | `gx_state::event::emit::control::emit_control::` 15,331; `::decode` 5,822; `gx_core::control::dispatch::` 5,663 |
-| SBA and triggers | 13,285 | 3.7% | `gx_core::control::sba::stage_rows::` 9,699; `gx_core::act::commit::` 907; `gx_core::act::emit_rows::` 509 |
-| view or cache refresh | 133,286 | 36.7% | `gx_view::derive::refresh_closure` 93,177; `__memset_avx2_unaligned_erms` 34,580; `gx_view::derive::pull::` 4,298 |
-| legal option generation | 118,708 | 32.7% | `gx_core::control::activate::list::` 25,385; `gx_core::legal::enumerate::` 21,612; `gx_core::control::activate::controlled::` 17,302 |
-| policy read | 3,033 | 0.8% | `::play_j::` 896; `::list` 757; `::choose` 634 |
-| undo and savepoints | 30,606 | 8.4% | `::read_header` 9,612; `::rollback_kept::` 9,437; `::restore` 7,139 |
+| advance the game | 78,232 | 36.1% | `gx_state::event::emit::control::emit_control::` 15,527; `gx_core::control::dispatch::` 5,661; `__memcpy_avx_unaligned_erms` 4,898 |
+| SBA and triggers | 14,154 | 6.5% | `gx_core::control::sba::stage_rows::` 9,698; `gx_core::act::commit::` 890; `gx_core::trigger::collect::` 626 |
+| view or cache refresh | 56,749 | 26.2% | `gx_view::derive::refresh_closure` 47,663; `gx_view::derive::pull::` 3,743; `__memset_avx2_unaligned_erms` 3,603 |
+| legal option generation | 33,483 | 15.5% | `gx_core::legal::enumerate::` 8,777; `gx_core::control::activate::each::` 5,581; `gx_core::mana::plan` 3,737 |
+| policy read | 3,077 | 1.4% | `::play_j::` 944; `::list` 720; `::choose` 627 |
+| undo and savepoints | 30,672 | 14.2% | `::read_header` 9,609; `::rollback_kept::` 9,354; `::restore` 7,266 |
 | read leaf | 11 | 0.0% | `::sim_leaf` 11 |
 
 </details>
@@ -805,27 +819,27 @@ flowchart LR
 
 | Stage | gaussian mark | gaussian fork | dirac | Gap, gaussian mark / dirac | On |
 |---|---:|---:|---:|---:|---|
-| make child | 36 | 104,540 | 3,994 | 0.0x | both |
-| advance the game | 59,960 | 50,948 | 18,109 | 3.3x | both |
-| SBA and triggers | 13,285 | 13,142 | 48,993 | 0.3x | both |
-| view or cache refresh | 133,700 | 98,573 | 5,802 | 23.0x | both |
-| legal option generation | 126,026 | 123,545 | 31,375 | 4.0x | both |
-| policy read | 3,372 | 3,316 | 1,356 | 2.5x | both |
-| undo and savepoints | 30,985 | 2,311 | waiting | - | gaussian only |
+| make child | 36 | 77,103 | 3,994 | 0.0x | both |
+| advance the game | 74,276 | 64,420 | 18,109 | 4.1x | both |
+| SBA and triggers | 14,154 | 14,055 | 48,993 | 0.3x | both |
+| view or cache refresh | 56,973 | 39,939 | 5,802 | 9.8x | both |
+| legal option generation | 36,060 | 35,861 | 31,375 | 1.1x | both |
+| policy read | 3,354 | 3,299 | 1,356 | 2.5x | both |
+| undo and savepoints | 31,048 | 2,329 | waiting | - | gaussian only |
 | read leaf | 11 | 11 | 58 | 0.2x | both |
 
 </details>
 
-![Search sim at D = 8, stage by stage, callgrind: make child gaussian mark 36, dirac 3,994; advance the game gaussian mark 59,960, dirac 18,109; SBA and triggers gaussian mark 13,285, dirac 48,993; view or cache refresh gaussian mark 133,700, dirac 5,802; legal option generation gaussian mark 126,026, dirac 31,375; policy read gaussian mark 3,372, dirac 1,356; undo and savepoints gaussian mark 30,985, dirac waiting; read leaf gaussian mark 11, dirac 58](img/search-sim-at-d-8-stage-by-stage-callgrind.svg)
+![Search sim at D = 8, stage by stage, callgrind: make child gaussian mark 36, dirac 3,994; advance the game gaussian mark 74,276, dirac 18,109; SBA and triggers gaussian mark 14,154, dirac 48,993; view or cache refresh gaussian mark 56,973, dirac 5,802; legal option generation gaussian mark 36,060, dirac 31,375; policy read gaussian mark 3,354, dirac 1,356; undo and savepoints gaussian mark 31,048, dirac waiting; read leaf gaussian mark 11, dirac 58](img/search-sim-at-d-8-stage-by-stage-callgrind.svg)
 
 ### What this means
 
-1. View or cache refresh: 133,700 instructions per simulation on gaussian (mark) against 5,802 on dirac (23.0x), the widest gap. Gaussian keeps `derived` views and refreshes the slots a change dirtied; dirac has no derived views, only small type and grant caches.
-2. Legal option generation: 126,026 instructions per simulation on gaussian (mark) against 31,375 on dirac (4.0x). Gaussian rebuilds the list at every posed decision and its policy lists the options again, since a decision carries only their count. Open work: the designed `cast_cand` and `mana_potential` caches.
-3. Advance the game: 59,960 instructions per simulation on gaussian (mark) against 18,109 on dirac (3.3x). Every control write is an emitted event with its journal record under a mark; rollback and re-pose add 30,985 more.
-4. State-based actions and triggers: 13,285 on gaussian against 48,993 on dirac, whose check rescans for seats leaving the game and legend groups at every pass.
-5. Making the child: a mark costs 36 instructions (the cost moves into undo records), gaussian's live-bytes fork 104,540 under Callgrind, which counts every copied word, and dirac's copy 3,994, because its state is about 30 KB, not 222 KB.
-6. Automatic payment removes the mana window: the D = 8 mark simulation's legal option generation falls from 126,026 to 118,708 and its total from 367,374 to 363,042.
+1. View or cache refresh: 56,973 instructions per simulation on gaussian (mark) against 5,802 on dirac (9.8x), the widest gap. Gaussian keeps `derived` views and refreshes the slots a change dirtied; dirac has no derived views, only small type and grant caches.
+2. Advance the game: 74,276 instructions per simulation on gaussian (mark) against 18,109 on dirac (4.1x). Every control write is an emitted event with its journal record under a mark; rollback and re-pose add 31,048 more.
+3. Legal option generation: 36,060 instructions per simulation on gaussian (mark) against 31,375 on dirac (1.1x). Gaussian rebuilds the list at every posed decision and its policy lists the options again, since a decision carries only their count. Open work: the designed `cast_cand` and `mana_potential` caches.
+4. State-based actions and triggers: 14,154 on gaussian against 48,993 on dirac, whose check rescans for seats leaving the game and legend groups at every pass.
+5. Making the child: a mark costs 36 instructions (the cost moves into undo records), gaussian's live-bytes fork 77,103 under Callgrind, which counts every copied word, and dirac's copy 3,994, because its state is about 30 KB, not 222 KB.
+6. Automatic payment removes the mana window: the D = 8 mark simulation's legal option generation falls from 36,060 to 33,483 and its total from 215,912 to 216,414.
 
 ### Payment is its own axis
 
@@ -839,18 +853,18 @@ dirac always pays automatically. gaussian measures both: explicit payment, where
 | Posed decisions per game (fixed game) | 1,053 | 988 |
 | Mana-window decisions per game | 65 | 0 |
 | Share of a D = 8 simulation's posed decisions that are mana windows | 10.0% | 0.0% |
-| Instructions per sim, D0 mark callgrind | 118,979 | 115,579 (-2.9%) |
-| Instructions per sim, D8 mark callgrind | 367,375 | 363,043 (-1.2%) |
-| Instructions per sim, D32 mark callgrind | 1,279,922 | 1,269,494 (-0.8%) |
-| Instructions per sim, D0 fork callgrind | 182,109 | 179,066 (-1.7%) |
-| Instructions per sim, D8 fork callgrind | 396,339 | 392,438 (-1.0%) |
-| Instructions per sim, D32 fork callgrind | 1,127,645 | 1,118,440 (-0.8%) |
-| Instructions per sim, D0 mark perf | 103,338 | 100,121 (-3.1%) |
-| Instructions per sim, D8 mark perf | 334,265 | 330,091 (-1.2%) |
-| Instructions per sim, D32 mark perf | 1,191,477 | 1,181,380 (-0.8%) |
-| Instructions per sim, D0 fork perf | 80,520 | 77,461 (-3.8%) |
-| Instructions per sim, D8 fork perf | 278,714 | 274,748 (-1.4%) |
-| Instructions per sim, D32 fork perf | 962,502 | 953,557 (-0.9%) |
+| Instructions per sim, D0 mark callgrind | 68,930 | 69,345 (+0.6%) |
+| Instructions per sim, D8 mark callgrind | 215,912 | 216,414 (+0.2%) |
+| Instructions per sim, D32 mark callgrind | 856,835 | 859,130 (+0.3%) |
+| Instructions per sim, D0 fork callgrind | 120,856 | 121,525 (+0.6%) |
+| Instructions per sim, D8 fork callgrind | 237,018 | 237,847 (+0.3%) |
+| Instructions per sim, D32 fork callgrind | 707,259 | 710,657 (+0.5%) |
+| Instructions per sim, D0 mark perf | 68,544 | 69,042 (+0.7%) |
+| Instructions per sim, D8 mark perf | 212,875 | 213,480 (+0.3%) |
+| Instructions per sim, D32 mark perf | 833,775 | 836,145 (+0.3%) |
+| Instructions per sim, D0 fork perf | 53,640 | 54,405 (+1.4%) |
+| Instructions per sim, D8 fork perf | 167,305 | 168,159 (+0.5%) |
+| Instructions per sim, D32 fork perf | 622,661 | 626,215 (+0.6%) |
 
 </details>
 
@@ -862,8 +876,8 @@ Seeded uniform-random policy: at every posed decision, seat s answers option `be
 
 | Engine | Cell | Posed decisions | Elided | Turns | Game over | Instructions per game | Per decision (posed + elided) |
 |---|---|---:|---:|---:|---|---:|---:|
-| gaussian | plain, random policy seed 1, explicit payment, perf | 1,834 | 0 | 41 | no (turn cap) | 45,517,085 | 24,818 |
-| gaussian | plain, random policy seed 1, explicit payment, callgrind | 1,834 | 0 | 41 | no (turn cap) | 48,941,361 | 26,686 |
+| gaussian | plain, random policy seed 1, explicit payment, perf | 1,834 | 0 | 41 | no (turn cap) | 29,465,956 | 16,066 |
+| gaussian | plain, random policy seed 1, explicit payment, callgrind | 1,834 | 0 | 41 | no (turn cap) | 30,361,604 | 16,555 |
 | dirac | plain, random policy seed 1, automatic payment, perf, every decision posed | 1,809 | 0 | 41 | no (turn cap) | 11,833,116 | 6,541 |
 | dirac | plain, random policy seed 1, automatic payment, perf, default elision (206 posed, 1,693 elided) | 206 | 1,693 | 41 | no (turn cap) | 14,701,422 | 7,742 |
 
@@ -910,9 +924,9 @@ The Commander variant: four seats, format row 0 (Commander), 40 life (CR 903.7),
 
 How the cost of one decision grows as the board gets more complicated: more permanents, continuous effects, triggered abilities, replacement effects, cards in graveyards and exile, and seats. Each axis is swept on its own from a fixed base, on gaussian and on dirac, and each sweep is fitted to a line. gaussian's design claim is that cost follows what changed, not the size of the board; this page measures where that holds and where it does not.
 
-**Verdict.** At the base (4 seats, 10 creatures each), a pass costs 33,160 instructions on gaussian and 4,030 on dirac. gaussian's pass grows by 455.8 per added permanent and dirac's by 27.1, so on today's code the gap widens with the board and the lines never cross. The growth on gaussian's side is bookkeeping that runs although nothing changed (named below), so the planned bookkeeping is what would narrow the gap; dirac's own Commander-pod cost is mostly characteristic recomputation on demand, which is the work gaussian's maintained views are designed to remove.
+**Verdict.** At the base (4 seats, 10 creatures each), a pass costs 35,469 instructions on gaussian and 4,030 on dirac. gaussian's pass grows by 555.7 per added permanent and dirac's by 27.1, so on today's code the gap widens with the board and the lines never cross. The growth on gaussian's side is bookkeeping that runs although nothing changed (named below), so the planned bookkeeping is what would narrow the gap; dirac's own Commander-pod cost is mostly characteristic recomputation on demand, which is the work gaussian's maintained views are designed to remove.
 
-Every number on this page is Callgrind `Ir` per decision, gaussian [`d1a26877dd`](https://github.com/mtg-by-numbers/gaussian/tree/d1a26877dd7f481c2faeb9550cc6154069e85538) and dirac at gorge [`28d54c578e`](https://github.com/adams-shaun/gorge/tree/28d54c578e2addac839f9cc5b159087290a9160e), unless a row says otherwise.
+Every number on this page is Callgrind `Ir` per decision, gaussian [`cc0b55dbb8`](https://github.com/mtg-by-numbers/gaussian/tree/cc0b55dbb82f0e697fefc8c10715d50681497f02) and dirac at gorge [`28d54c578e`](https://github.com/adams-shaun/gorge/tree/28d54c578e2addac839f9cc5b159087290a9160e), unless a row says otherwise.
 
 ### How to read these numbers
 
@@ -959,49 +973,49 @@ gaussian's 2 and 4 seats use the four-seat layout and 6 and 8 the eight-seat one
 
 ### Slopes
 
-Instructions per added unit of the axis, with the curve's shape; gaussian [`d1a26877dd`](https://github.com/mtg-by-numbers/gaussian/tree/d1a26877dd7f481c2faeb9550cc6154069e85538) and dirac at gorge [`28d54c578e`](https://github.com/adams-shaun/gorge/tree/28d54c578e2addac839f9cc5b159087290a9160e).
+Instructions per added unit of the axis, with the curve's shape; gaussian [`cc0b55dbb8`](https://github.com/mtg-by-numbers/gaussian/tree/cc0b55dbb82f0e697fefc8c10715d50681497f02) and dirac at gorge [`28d54c578e`](https://github.com/adams-shaun/gorge/tree/28d54c578e2addac839f9cc5b159087290a9160e).
 
 <details>
 <summary>Full numbers: slopes, 36 rows</summary>
 
 | Axis | Decision | gaussian at base | gaussian slope | shape | dirac at base | dirac slope | shape |
 |---|---|---:|---:|---|---:|---:|---|
-| Permanents | Pass at priority | 33,169 | 455.8 | linear | 4,064 | 27.1 | linear |
-| Permanents | Pass-only walk | 21,395 | 191.2 | linear | 7,637 | 125.8 | linear |
-| Permanents | One permanent changes | 40,915 | 496.8 | linear | 27,947 | 406.5 | linear |
-| Permanents | An anthem enters | 346,154 | 275.3 | linear | 106,449 | 1,468.9 | linear |
-| Permanents | A creature enters | 82,846 | 557.3 | linear | 68,815 | 600.4 | linear |
-| Permanents | Legal list | 8,804 | 102.3 | linear | 19,695 | 255.3 | linear |
-| Continuous effects | Pass at priority | 33,162 | 439.4 | linear | 4,063 | 27.9 | linear |
-| Continuous effects | Pass-only walk | 25,232 | 1,395.6 | sublinear | 8,149 | 1,173.6 | linear |
-| Continuous effects | One permanent changes | 167,854 | 38,956.6 | sublinear | 35,691 | 16,299.2 | linear |
-| Continuous effects | An anthem enters | 341,412 | 37,498.2 | linear | 110,616 | 33,325.7 | linear |
-| Continuous effects | A creature enters | 209,562 | 39,328.7 | sublinear | 85,697 | 32,406.6 | linear |
-| Continuous effects | Legal list | 8,804 | 102.6 | linear | 18,982 | 991.2 | linear |
-| Triggered abilities | Pass at priority | 33,162 | 439.4 | linear | 4,063 | 27.9 | linear |
-| Triggered abilities | Pass-only walk | 21,362 | 120.3 | linear | 7,524 | 70.1 | linear |
-| Triggered abilities | One permanent changes | 40,914 | 496.9 | linear | 27,088 | 366.2 | linear |
-| Triggered abilities | An anthem enters | 346,226 | 432.9 | linear | 106,014 | 567.7 | linear |
-| Triggered abilities | A creature enters | 82,913 | 754.4 | linear | 68,562 | 479.9 | linear |
-| Triggered abilities | Legal list | 8,804 | 102.6 | linear | 18,910 | 279.6 | linear |
-| Replacement effects | Pass at priority | 33,158 | 440.1 | linear | 4,014 | 36.3 | linear |
-| Replacement effects | Pass-only walk | 21,463 | 135.1 | linear | 7,601 | 440.0 | linear |
-| Replacement effects | One permanent changes | 40,911 | 679.4 | linear | 26,738 | 1,403.2 | linear |
-| Replacement effects | An anthem enters | 349,871 | 934.3 | sublinear | 106,407 | 4,475.3 | linear |
-| Replacement effects | A creature enters | 86,553 | 1,256.8 | sublinear | 68,814 | 1,942.0 | linear |
-| Replacement effects | Legal list | 8,802 | 103.1 | linear | 18,393 | 1,305.3 | linear |
-| Graveyard and exile | Pass at priority | 33,161 | 179.1 | linear | 4,102 | 16.9 | linear |
-| Graveyard and exile | Pass-only walk | 21,357 | 1.2 | flat | 7,554 | 15.6 | linear |
-| Graveyard and exile | One permanent changes | 40,920 | 490.8 | linear | 28,627 | -23.9 | sublinear |
-| Graveyard and exile | An anthem enters | 346,149 | 203.8 | linear | 106,512 | 59.1 | linear |
-| Graveyard and exile | A creature enters | 82,835 | 540.4 | linear | 69,180 | 57.3 | sublinear |
-| Graveyard and exile | Legal list | 8,803 | -0.0 | flat | 20,361 | -22.7 | sublinear |
-| Seats | Pass at priority | 33,375 | 3,909.7 | linear | 4,082 | 225.0 | sublinear |
-| Seats | Pass-only walk | 24,815 | -984.6 | linear | 7,405 | -46.2 | flat |
-| Seats | One permanent changes | 45,602 | 8,300.8 | linear | 26,696 | 3,473.0 | linear |
-| Seats | An anthem enters | 433,906 | 69,758.6 | linear | 105,872 | 16,606.0 | linear |
-| Seats | A creature enters | 97,011 | 17,021.4 | linear | 68,426 | 8,512.0 | linear |
-| Seats | Legal list | 8,801 | 563.4 | linear | 18,554 | 1,966.5 | linear |
+| Permanents | Pass at priority | 35,467 | 555.7 | linear | 4,064 | 27.1 | linear |
+| Permanents | Pass-only walk | 11,505 | 18.8 | linear | 7,637 | 125.8 | linear |
+| Permanents | One permanent changes | 10,636 | 52.4 | linear | 27,947 | 406.5 | linear |
+| Permanents | An anthem enters | 64,948 | 811.8 | linear | 106,449 | 1,468.9 | linear |
+| Permanents | A creature enters | 21,219 | 112.0 | linear | 68,815 | 600.4 | linear |
+| Permanents | Legal list | 3,807 | 0.0 | flat | 19,695 | 255.3 | linear |
+| Continuous effects | Pass at priority | 35,464 | 571.8 | linear | 4,063 | 27.9 | linear |
+| Continuous effects | Pass-only walk | 11,322 | 139.9 | linear | 8,149 | 1,173.6 | linear |
+| Continuous effects | One permanent changes | 10,639 | 106.7 | linear | 35,691 | 16,299.2 | linear |
+| Continuous effects | An anthem enters | 41,184 | 11,060.0 | linear | 110,616 | 33,325.7 | linear |
+| Continuous effects | A creature enters | 21,496 | 1,174.1 | linear | 85,697 | 32,406.6 | linear |
+| Continuous effects | Legal list | 3,807 | 0.0 | flat | 18,982 | 991.2 | linear |
+| Triggered abilities | Pass at priority | 35,464 | 571.8 | linear | 4,063 | 27.9 | linear |
+| Triggered abilities | Pass-only walk | 11,503 | 12.2 | linear | 7,524 | 70.1 | linear |
+| Triggered abilities | One permanent changes | 10,629 | 52.6 | linear | 27,088 | 366.2 | linear |
+| Triggered abilities | An anthem enters | 64,979 | 763.8 | linear | 106,014 | 567.7 | linear |
+| Triggered abilities | A creature enters | 21,259 | 113.4 | linear | 68,562 | 479.9 | linear |
+| Triggered abilities | Legal list | 3,807 | 0.0 | flat | 18,910 | 279.6 | linear |
+| Replacement effects | Pass at priority | 35,469 | 571.0 | linear | 4,014 | 36.3 | linear |
+| Replacement effects | Pass-only walk | 11,504 | 12.2 | flat | 7,601 | 440.0 | linear |
+| Replacement effects | One permanent changes | 15,646 | 993.6 | sublinear | 26,738 | 1,403.2 | linear |
+| Replacement effects | An anthem enters | 69,941 | 1,705.9 | sublinear | 106,407 | 4,475.3 | linear |
+| Replacement effects | A creature enters | 26,226 | 1,054.8 | sublinear | 68,814 | 1,942.0 | linear |
+| Replacement effects | Legal list | 3,807 | 0.0 | flat | 18,393 | 1,305.3 | linear |
+| Graveyard and exile | Pass at priority | 35,475 | 439.7 | linear | 4,102 | 16.9 | linear |
+| Graveyard and exile | Pass-only walk | 11,503 | 0.6 | flat | 7,554 | 15.6 | linear |
+| Graveyard and exile | One permanent changes | 10,644 | 52.3 | linear | 28,627 | -23.9 | sublinear |
+| Graveyard and exile | An anthem enters | 64,939 | 149.1 | linear | 106,512 | 59.1 | linear |
+| Graveyard and exile | A creature enters | 21,211 | 112.0 | linear | 69,180 | 57.3 | sublinear |
+| Graveyard and exile | Legal list | 3,807 | 0.0 | flat | 20,361 | -22.7 | sublinear |
+| Seats | Pass at priority | 37,249 | 7,037.9 | linear | 4,082 | 225.0 | sublinear |
+| Seats | Pass-only walk | 12,678 | -1,104.0 | linear | 7,405 | -46.2 | flat |
+| Seats | One permanent changes | 10,851 | 1,057.8 | linear | 26,696 | 3,473.0 | linear |
+| Seats | An anthem enters | 66,878 | 12,528.7 | linear | 105,872 | 16,606.0 | linear |
+| Seats | A creature enters | 21,743 | 2,653.1 | linear | 68,426 | 8,512.0 | linear |
+| Seats | Legal list | 3,800 | -4.8 | flat | 18,554 | 1,966.5 | linear |
 
 </details>
 
@@ -1015,87 +1029,95 @@ Which engine is lower at the base, and whether the fitted lines cross further al
 | Axis | Decision | Lower at base | If the slopes hold |
 |---|---|---|---|
 | Permanents | Pass at priority | dirac | dirac stays lower |
-| Permanents | Pass-only walk | dirac | dirac stays lower |
-| Permanents | One permanent changes | dirac | dirac stays lower |
-| Permanents | An anthem enters | dirac | gaussian would be lower from about 241 permanents (beyond the sweep) |
-| Permanents | A creature enters | dirac | gaussian would be lower from about 366 permanents (beyond the sweep) |
+| Permanents | Pass-only walk | dirac | gaussian lower from about 76 permanents |
+| Permanents | One permanent changes | gaussian | gaussian stays lower |
+| Permanents | An anthem enters | gaussian | gaussian stays lower |
+| Permanents | A creature enters | gaussian | gaussian stays lower |
 | Permanents | Legal list | gaussian | gaussian stays lower |
 | Continuous effects | Pass at priority | dirac | dirac stays lower |
-| Continuous effects | Pass-only walk | dirac | dirac stays lower |
-| Continuous effects | One permanent changes | dirac | dirac stays lower |
-| Continuous effects | An anthem enters | dirac | dirac stays lower |
-| Continuous effects | A creature enters | dirac | dirac stays lower |
+| Continuous effects | Pass-only walk | dirac | gaussian lower from about 3 anthems |
+| Continuous effects | One permanent changes | gaussian | gaussian stays lower |
+| Continuous effects | An anthem enters | gaussian | gaussian stays lower |
+| Continuous effects | A creature enters | gaussian | gaussian stays lower |
 | Continuous effects | Legal list | gaussian | gaussian stays lower |
 | Triggered abilities | Pass at priority | dirac | dirac stays lower |
-| Triggered abilities | Pass-only walk | dirac | dirac stays lower |
-| Triggered abilities | One permanent changes | dirac | dirac stays lower |
-| Triggered abilities | An anthem enters | dirac | gaussian would be lower from about 1,782 watchers (beyond the sweep) |
-| Triggered abilities | A creature enters | dirac | dirac stays lower |
+| Triggered abilities | Pass-only walk | dirac | gaussian would be lower from about 69 watchers (beyond the sweep) |
+| Triggered abilities | One permanent changes | gaussian | gaussian stays lower |
+| Triggered abilities | An anthem enters | gaussian | dirac would be lower from about 209 watchers (beyond the sweep) |
+| Triggered abilities | A creature enters | gaussian | gaussian stays lower |
 | Triggered abilities | Legal list | gaussian | gaussian stays lower |
 | Replacement effects | Pass at priority | dirac | dirac stays lower |
-| Replacement effects | Pass-only walk | dirac | gaussian would be lower from about 45 sources (beyond the sweep) |
-| Replacement effects | One permanent changes | dirac | gaussian would be lower from about 20 sources (beyond the sweep) |
-| Replacement effects | An anthem enters | dirac | gaussian would be lower from about 69 sources (beyond the sweep) |
-| Replacement effects | A creature enters | dirac | gaussian would be lower from about 26 sources (beyond the sweep) |
+| Replacement effects | Pass-only walk | dirac | gaussian lower from about 9 sources |
+| Replacement effects | One permanent changes | gaussian | gaussian stays lower |
+| Replacement effects | An anthem enters | gaussian | gaussian stays lower |
+| Replacement effects | A creature enters | gaussian | gaussian stays lower |
 | Replacement effects | Legal list | gaussian | gaussian stays lower |
 | Graveyard and exile | Pass at priority | dirac | dirac stays lower |
-| Graveyard and exile | Pass-only walk | dirac | gaussian would be lower from about 959 cards (beyond the sweep) |
-| Graveyard and exile | One permanent changes | dirac | dirac stays lower |
-| Graveyard and exile | An anthem enters | dirac | dirac stays lower |
-| Graveyard and exile | A creature enters | dirac | dirac stays lower |
-| Graveyard and exile | Legal list | gaussian | dirac would be lower from about 509 cards (beyond the sweep) |
+| Graveyard and exile | Pass-only walk | dirac | gaussian would be lower from about 263 cards (beyond the sweep) |
+| Graveyard and exile | One permanent changes | gaussian | dirac would be lower from about 236 cards (beyond the sweep) |
+| Graveyard and exile | An anthem enters | gaussian | dirac would be lower from about 462 cards (beyond the sweep) |
+| Graveyard and exile | A creature enters | gaussian | dirac would be lower from about 877 cards (beyond the sweep) |
+| Graveyard and exile | Legal list | gaussian | dirac would be lower from about 729 cards (beyond the sweep) |
 | Seats | Pass at priority | dirac | dirac stays lower |
-| Seats | Pass-only walk | dirac | gaussian would be lower from about 23 seats (beyond the sweep) |
-| Seats | One permanent changes | dirac | dirac stays lower |
-| Seats | An anthem enters | dirac | dirac stays lower |
-| Seats | A creature enters | dirac | dirac stays lower |
+| Seats | Pass-only walk | dirac | gaussian would be lower from about 9 seats (beyond the sweep) |
+| Seats | One permanent changes | gaussian | gaussian stays lower |
+| Seats | An anthem enters | gaussian | gaussian stays lower |
+| Seats | A creature enters | gaussian | gaussian stays lower |
 | Seats | Legal list | gaussian | gaussian stays lower |
 
 </details>
 
-For a pass, gaussian's line starts higher and climbs faster on every axis, so it would not cross below dirac's at any board size. Removing the growth named below would leave gaussian's pass near flat at its empty-board intercept (14,937 on the permanents fit, est.); that alone narrows the gap but does not close it, because dirac's empty-board pass is 2,980.
+For a pass, gaussian's line starts higher and climbs faster on every axis, so it would not cross below dirac's at any board size. Removing the growth named below would leave gaussian's pass near flat at its empty-board intercept (13,239 on the permanents fit, est.); that alone narrows the gap but does not close it, because dirac's empty-board pass is 2,980.
 
 ### Charts
 
 A pass as permanents grow, the headline axis:
 
-![Pass at priority as permanents grow: gaussian 24,061, 33,160, 51,392, 87,862; dirac 3,490, 4,030, 5,248, 7,270](img/pass-at-priority-as-permanents-grow.svg)
+![Pass at priority as permanents grow: gaussian 24,369, 35,469, 57,669, 102,169; dirac 3,490, 4,030, 5,248, 7,270](img/pass-at-priority-as-permanents-grow.svg)
 
 <details>
 <summary>Charts: the other 5 axes, a change with anthems, the pass-only walk</summary>
 
-![Pass at priority as continuous effects grow: gaussian 33,160, 34,914, 40,200, 61,281; dirac 4,030, 4,138, 4,600, 5,827](img/pass-at-priority-as-continuous-effects-grow.svg)
+![Pass at priority as continuous effects grow: gaussian 35,469, 37,753, 44,605, 72,063; dirac 4,030, 4,138, 4,600, 5,827](img/pass-at-priority-as-continuous-effects-grow.svg)
 
-![Pass at priority as triggered abilities grow: gaussian 33,160, 34,914, 40,200, 61,281; dirac 4,030, 4,138, 4,600, 5,827](img/pass-at-priority-as-triggered-abilities-grow.svg)
+![Pass at priority as triggered abilities grow: gaussian 35,469, 37,753, 44,605, 72,063; dirac 4,030, 4,138, 4,600, 5,827](img/pass-at-priority-as-triggered-abilities-grow.svg)
 
-![Pass at priority as replacement effects grow: gaussian 33,160, 34,914, 40,200; dirac 4,030, 4,138, 4,600](img/pass-at-priority-as-replacement-effects-grow.svg)
+![Pass at priority as replacement effects grow: gaussian 35,469, 37,753, 44,605; dirac 4,030, 4,138, 4,600](img/pass-at-priority-as-replacement-effects-grow.svg)
 
-![Pass at priority as graveyard and exile grow: gaussian 33,160, 42,119, 68,987; dirac 4,030, 5,041, 7,449](img/pass-at-priority-as-graveyard-and-exile-grow.svg)
+![Pass at priority as graveyard and exile grow: gaussian 35,469, 57,469, 123,419; dirac 4,030, 5,041, 7,449](img/pass-at-priority-as-graveyard-and-exile-grow.svg)
 
-![Pass at priority as seats grow: gaussian 25,630, none, 33,160, 41,400, 48,948; dirac 3,580, 3,960, 4,030, none, none](img/pass-at-priority-as-seats-grow.svg)
+![Pass at priority as seats grow: gaussian 24,036, none, 35,469, 52,297, 65,346; dirac 3,580, 3,960, 4,030, none, none](img/pass-at-priority-as-seats-grow.svg)
 
-![One permanent changes as continuous effects grow: gaussian 40,913, 412,424, 849,485, 2,640,951; dirac 26,639, 106,939, 300,984, 1,077,334](img/one-permanent-changes-as-continuous-effects-grow.svg)
+![One permanent changes as continuous effects grow: gaussian 10,638, 11,075, 12,335, 17,471; dirac 26,639, 106,939, 300,984, 1,077,334](img/one-permanent-changes-as-continuous-effects-grow.svg)
 
-![Pass-only walk as permanents grow: gaussian 17,760, 21,357, 28,770, 44,462; dirac 5,900, 7,422, 11,626, 23,209](img/pass-only-walk-as-permanents-grow.svg)
+![Pass-only walk as permanents grow: gaussian 11,139, 11,502, 12,252, 13,771; dirac 5,900, 7,422, 11,626, 23,209](img/pass-only-walk-as-permanents-grow.svg)
 
 </details>
 
 ### Where gaussian's cost grows though nothing changed
 
-Each row names the functions whose self cost grows along an axis in a decision that does not change what they compute, from Callgrind profiles at the axis's two ends (gaussian [`d1a26877dd`](https://github.com/mtg-by-numbers/gaussian/tree/d1a26877dd7f481c2faeb9550cc6154069e85538)); ranked by their cost at the far end. Proposals only: no engine code was changed.
-
-<details>
-<summary>Full numbers: where gaussian's cost grows though nothing changed, 7 rows</summary>
+Each row names the functions whose self cost grows along an axis in a decision that does not change what they compute, from Callgrind profiles at the axis's two ends (gaussian [`cc0b55dbb8`](https://github.com/mtg-by-numbers/gaussian/tree/cc0b55dbb82f0e697fefc8c10715d50681497f02)); ranked by their cost at the far end. Proposals only: the fix column is not yet built.
 
 | Rank | Growth | Bench | Functions | Their cost, near end to far end | Structural fix |
 |---:|---|---|---|---|---|
-| 1 | With continuous effects in play, tapping one creature makes `chars` walk far beyond the tapped slot: about 40,600 more per anthem in play, though a tap changes no characteristic | `scale_tap`, continuous effects 0 to 64 | `gx_view::chars::refresh`, `gx_view::ce::entry_from_bytes` | 0 to 112,640 | Keep the walk to the dirty slots. Check first whether `ce`'s CHANGED flag (set when the entry checksum moves, `ce.rs` refresh) or `chars`'s `seed` widens R to every live slot when entries exist. Then mask dirtiness by facet: a `ce` entry records the facets its filter reads (an anthem reads types and controller, never `TAPPED`), so a tap re-walks no entry; where a slot is re-walked, apply only the entries whose filter can match it, and decode each `CeEntry` once per refresh instead of once per pass over the entries. |
-| 2 | Every posed decision walks every controlled permanent for activated abilities | `scale_pass`, permanents 5 to 40 | `gx_core::control::activate::controlled`, `gx_view::chars::entry_at`, `gx_view::chars::get`, `gx_core::control::activate::list`, `gx_core::control::activate::potential` | 6,442 to 34,454 | A per-seat set of permanents with an activated ability (and one of mana sources), kept in `derived` and changed only when a `chars` entry changes (audit P4's `cast_cand` and `mana_potential`); a pose lists from the set, and `controlled` is computed once per enumeration, not three times. |
-| 3 | Declaring attackers costs more per creature as creatures are added | `scale_turn`, permanents 5 to 40 | `gx_core::control::combat::unit`, `gx_core::control::combat::attack::options` | 1,858 to 13,960 | Build the attack-candidate set once per declaration (untapped, not summoning-sick creatures, as one bitset from `chars`) and list options from it, instead of re-deriving each candidate per option. |
-| 4 | State-based-action candidates are rebuilt at every pass, over every live object | `scale_pass`, graveyard and exile 0 to 200 | `gx_view::sba_cand::refresh`, `gx_view::sba_cand::obj_bits` | 3,240 to 9,440 | Audit P2: recompute `obj_bits` for dirty slots only and flip their bits in the check sets, and let a pass (control events only) leave the facets `sba_cand` reads untouched, so a pass refreshes nothing. |
-| 5 | An anthem entering costs about 284,000 in `chars` whatever the board's size: a rebuild over the whole layout, not over the creatures it affects | `scale_anthem`, permanents 5 to 40 | `gx_view::chars::refresh` | 0 to 0 | A new `ce` entry dirties only the slots its filter can match (permanents on the battlefield, read from the battlefield zone's members), instead of starting a full rebuild over all S slots. |
-| 6 | A one-slot change refreshes `chars` over every live object, graveyard and exile included | `scale_tap`, graveyard and exile 0 to 200 | `gx_view::chars::refresh` | 0 to 0 | The dirty-slot list (audit P1 and P9): `emit` appends each slot it touches, `chars` walks only listed slots, and a card in a graveyard or exile is never visited by a battlefield change. |
-| 7 | The trigger and replacement indexes rebuild on every zone move | `scale_enter`, graveyard and exile 0 to 200 | `gx_view::trig_index::refresh`, `gx_view::repl_index::refresh` | 0 to 0 | Audit P1: unlink and relink the entries of the slots whose `chars` entry changed instead of clearing the index and rescanning all slots. |
+| 1 | A pass's view refresh grows with every card in graveyards and exile, though nothing on the board changes | `scale_pass`, graveyard and exile 0 to 200 | `gx_view::derive::refresh_closure` | 13,743 to 61,293 | Find which inlined view walk (the profile names only the refresh closure) visits slots outside the battlefield at a pass, and bound it by the dirty-slot list as the other views are. |
+| 2 | State-based-action candidates are rebuilt at every pass, over every live object: a pass changes nothing, yet its cost grows with every card in graveyards and exile | `scale_pass`, graveyard and exile 0 to 200 | `gx_view::sba_cand::put_slot`, `gx_view::sba_cand::obj_bits` | 9,840 to 44,840 | Audit P2: recompute `obj_bits` for dirty slots only and flip their bits in the check sets, and let a pass (control events only) leave the facets `sba_cand` reads untouched, so a pass refreshes nothing. |
+
+#### Fixed since the first sweep
+
+Growth the first sweep named that the merged changes removed, each with the fitted number that shows it, then and now: a slope is instructions per added unit of the axis, an intercept the cost on an empty axis.
+
+<details>
+<summary>Full numbers: the 6 fixed growths, then and now</summary>
+
+| Growth | Shown by | Then | Now | Fixed by |
+|---|---|---:|---:|---|
+| With continuous effects in play, tapping one creature made `chars` walk far beyond the tapped slot, though a tap changes no characteristic | One permanent changes, continuous effects, slope | 38,956.6 at `d1a26877dd` | 106.7 | #289, #317 |
+| An anthem entering cost a `chars` rebuild over the whole layout, not over the creatures it affects | An anthem enters, permanents, intercept | 335,141.8 at `d1a26877dd` | 32,476.1 | #317 |
+| A one-slot change refreshed `chars` over every live object, graveyard and exile included | One permanent changes, graveyard and exile, slope | 490.8 at `d1a26877dd` | 52.3 | #301, #317 |
+| Every posed decision walked every controlled permanent for activated abilities | Legal list, permanents, slope | 102.3 at `d1a26877dd` | 0.0 | #294 |
+| Declaring attackers cost more per creature as creatures were added | Pass-only walk, permanents, slope | 191.2 at `d1a26877dd` | 18.8 | #288 |
+| The trigger and replacement indexes rebuilt on every zone move | A creature enters, graveyard and exile, slope | 540.4 at `d1a26877dd` | 112.0 | #289, #324 |
 
 </details>
 
@@ -1154,122 +1176,93 @@ dirac recomputes characteristics on demand: its state-based board scan and its o
 
 ### Method and sources
 
-Generated by `tools/bench/page.py` from [`bench-scaling.json`](../hld/spec/bench-scaling.json); do not edit by hand. The sweep runs with `python3 tools/bench/scale.py` (gaussian through `gx-bench --scale`, the `scale_*` benches of `crates/gx-bench/src/scale.rs`; dirac through an untracked driver copy built from gorge at the recorded commit, `-mode scale`). The registered `scale_*` benches are the base points at four and eight seats; they are listed by `gx-bench --list-scale` and are not in the suite run that writes the committed baseline. Commits: gaussian [`d1a26877dd`](https://github.com/mtg-by-numbers/gaussian/tree/d1a26877dd7f481c2faeb9550cc6154069e85538); dirac at gorge [`28d54c578e`](https://github.com/adams-shaun/gorge/tree/28d54c578e2addac839f9cc5b159087290a9160e).
+Generated by `tools/bench/page.py` from [`bench-scaling.json`](../hld/spec/bench-scaling.json); do not edit by hand. The sweep runs with `python3 tools/bench/scale.py` (gaussian through `gx-bench --scale`, the `scale_*` benches of `crates/gx-bench/src/scale.rs`; dirac through an untracked driver copy built from gorge at the recorded commit, `-mode scale`). The registered `scale_*` benches are the base points at four and eight seats; they are listed by `gx-bench --list-scale` and are not in the suite run that writes the committed baseline. Commits: gaussian [`cc0b55dbb8`](https://github.com/mtg-by-numbers/gaussian/tree/cc0b55dbb82f0e697fefc8c10715d50681497f02); dirac at gorge [`28d54c578e`](https://github.com/adams-shaun/gorge/tree/28d54c578e2addac839f9cc5b159087290a9160e).
 
 ## Number audit
 
-*Number audit, 2026-11-29.*
+*Number audit, 2026-11-29, baseline at cc0b55dbb8.*
 
-Every quantitative claim on the benchmark pages and in articles 00 to 09, checked against the bench
-baseline re-measured with the optimised release profile. Numbers from: gaussian commit `4798005593`,
-release profile (fat link-time optimisation, one codegen unit); gorge and dirac at gorge commit
-`28d54c578e`, default optimised Go build (go1.26.3, `-trimpath`, no `-gcflags`, no `-race`).
+Every quantitative claim on the benchmark pages, in articles 00 to 12 and in design doc 14, checked
+against the baseline re-measured at gaussian commit `cc0b55dbb8` with the optimised release profile (fat
+link-time optimisation, one codegen unit). The reference engines were not re-measured: gorge and dirac
+stay at gorge commit `28d54c578e`, default optimised Go build (go1.26.3, `-trimpath`, no `-gcflags`,
+no `-race`), each row tagged with that commit.
 
-How each number is now kept:
+How each number is kept:
 
 | Kind | Kept by | Check |
 |---|---|---|
-| bench pages ([results](methods.md#bench-results), [comparison](methods.md#reference-engines), [search sim](methods.md#search-sim)) | `tools/bench/page.py` from the three JSON files | `page.py --check` |
+| bench pages ([how fast](methods.md#how-a-number-is-taken), [methods and data](methods.md)) | `tools/bench/page.py` from the four JSON files | `page.py --check` |
 | [article 09](../blog/09-search-copy-undo-playout.md) | `tools/bench/article_charts.py`, into `<!-- gen:... -->` blocks and `docs/blog/img/09-*.svg` | `article_charts.py --check`, run by `page.py --check` |
-| a typed "`bench` N" on a hand-written page | the author | `page.py --check` fails unless N is the baseline's figure or the line names its older commit |
+| a typed number on a hand-written page | the author, re-checked by this audit at each new baseline | `page.py --check` fails on a typed "`bench` N" unless N is the baseline's figure or the line names its older commit |
 | the search sim's JSON | `tools/bench/search_sim.py assemble` from raw outputs | its docstring lists each input and its command |
+| the scaling sweep's JSON | `tools/bench/scale.py` (gaussian re-run; dirac kept at its commit) | `page.py --check` |
 
 ### Re-measured
 
 <details>
-<summary>Full table: re-measured, 11 rows</summary>
+<summary>Full table: re-measured, 8 rows</summary>
 
 | Measurement | Before | Now | Why re-measured |
 |---|---|---|---|
-| search sim, gaussian rows (6 cells x 2 counters) | unoptimised build at the search-sim branch | the baseline's `search_sim_*` rows (commit `4798005593`, release profile) | older build |
-| search sim, automatic payment (12 cells) | not run | `search_sim_d{0,8,32}_{mark,fork}_autopay`, both counters | the engine now has `Options { autopay }`; the benches are registered |
-| `real_game_autopay` | not registered | 31,182 Callgrind, 28,640 perf per posed decision | registered in `suite.rs` |
-| search sim stage tables (D = 8) | older build | re-taken: gaussian mark, fork and mark with automatic payment; dirac's kept (same commit, same optimised binary) | older build |
-| search sim sameness hashes | older build | re-taken for both payments; unchanged hashes | confirm |
-| random games, gaussian | 82,573,665 per game, perf | 45,517,085 perf, 48,941,361 Callgrind | older build |
-| random games, dirac | 12,096,874 and 14,757,391 per game, from 4 games | 11,833,116 and 14,701,422, from 40 games | inputs not on disk; 4 games are inside the driver's setup spread |
-| reference `real_game`, dirac | 12,060,667 per game | 12,461,146 (every decision posed); 12,438,776 with default elision (new row) | did not reproduce; differenced over 40 games now |
-| reference `search`, dirac, both roots | default elision | every decision posed: 804,365 and 132,300 | decision elision rule; elision changes them by under 0.5% |
-| reference `real_game` and `fork`, gorge | 137,729,548 and 390,470 | kept; re-taken at +0.03% and +0.04% | provenance check |
-| every other reference row | as recorded | kept; build settings read from each driver binary, commit recorded per row | provenance confirmed |
+| the whole suite: 58 rows, 44 measured (the 14 real-card rows at eight seats wait: four-seat decks only) | baseline at `4798005593` | Callgrind at `cc0b55dbb8`, two runs per count, equal | view refresh, index relink, per-seat sets, the word-wise key digest and other merges since |
+| the perf fallback | spread at most 0.046% | spread at most 0.46% (`search_sim_d0_mark@4`), under 0.1% on 38 of 44 rows | taken on a loaded host; user-space instruction counts move little with load, so the spread stays small |
+| `real_game_autopay` and the six `search_sim_*_autopay` rows | measured beside the baseline, not in it | in the baseline | registered in `suite.rs`; now part of the suite run |
+| search sim, both payments, both counters (24 cells) | `4798005593` | the baseline's rows | new baseline |
+| search sim stage tables (D = 8) and sameness hashes | `4798005593` | re-taken on gaussian; dirac's kept (same commit, same optimised binary); hashes unchanged | new baseline |
+| random game, gaussian | 45,517,085 perf, 48,941,361 Callgrind per game | 29,465,956 perf, 30,361,604 Callgrind | new baseline |
+| the scaling sweep, gaussian | `d1a26877dd` | `cc0b55dbb8`; dirac's sweep kept at its commit | view refresh and index relink changed it by up to 10x |
+| sizes | the previous baseline's `sizes` | `derived` 99,736 B and 199,096 B (fork 222,232 B and 443,128 B), as 01's ledger; 240 B and 480 B more than before | the layouts grew |
 
 </details>
 
 ### Changed by more than 10%
 
 <details>
-<summary>Full numbers: changed by more than 10%, 25 rows</summary>
+<summary>Full numbers: changed by more than 10%, 16 rows</summary>
 
 | Page | Claim | Old | New |
 |---|---|---:|---:|
-| search sim | gaussian mark, D = 0 / 8 / 32, Callgrind | 194,494 / 607,070 / 2,219,647 | 118,979 / 367,375 / 1,279,922 |
-| search sim | gaussian fork, D = 0 / 8 / 32, Callgrind | 241,504 / 603,572 / 1,976,356 | 182,109 / 396,339 / 1,127,645 |
-| search sim | gaussian mark, D = 0 / 8 / 32, perf | 165,682 / 546,650 / 2,015,835 | 103,338 / 334,265 / 1,191,477 |
-| search sim | gaussian fork, D = 0 / 8 / 32, perf | 128,057 / 461,481 / 1,696,512 | 80,520 / 278,714 / 962,502 |
-| search sim | gaussian mark per rollout decision, D = 8 / 32, Callgrind | 51,572 / 63,689 | 31,050 / 36,510 |
-| search sim | stage totals at D = 8, gaussian mark / fork | 607,068 / 603,600 | 367,374 / 396,386 |
-| search sim | random game, gaussian, perf per game | 82,573,665 | 45,517,085 |
-| search sim | payment's share of a D = 8 mark sim | 15.0% (estimate) | 1.2% (measured, automatic against explicit) |
-| comparison | one search sim at D = 8, gaussian | 607,070 (5.6x dirac) | 367,375 (3.4x dirac) |
-| article 09 | `legal` | 4,553 | 4,034 |
-| article 09 | `real_game` per posed decision | 37,867 | 28,918 |
-| article 09 | apply alone (`search_fork` - `fork`) | 12,931 | 9,570 |
-| article 09 | undo's fixed price R | 24,710 | 29,923 |
-| article 09 | `undo_16` per event | 1,055 | 926 |
-| article 09 | replay beats a blob round trip under | 80 decisions | 98 decisions |
-| article 09 | `derive_full` | 405,310 | 338,929 |
-| article 09 | one search sim at D = 8, gaussian by undo | 415,522 (estimate) | 367,375 (measured) |
-| article 09 | one search sim at D = 8, gaussian by fork | 441,607 (estimate) | 396,339 (measured) |
-| article 09 | gaussian per game | 39.9M | 30.45M |
-| article 09 | gaussian per game against dirac / gorge | 3.3x / 0.29x | 2.4x / 0.22x |
-| article 09 | budget, gaussian by undo, games per core-hour | 1,520 to 4,560 | 1,721 to 5,163 |
-| article 09 | budget, gaussian by fork, games per core-hour | 1,430 to 4,290 | 1,596 to 4,787 |
-| article 09 | runout's mark-buffer need | about 105,000 B (at an assumed 100 B per decision) | about 216,000 B (at the measured 220 B per common decision) |
-| article 09 | crossover depth, Callgrind | 8.3 to 12.2 (model) | about 12 (measured) |
-| article 09 | undo's saving at D = 0 | 55% (estimate) | 35% by Callgrind; fork 22% cheaper by the hardware counter |
+| how fast | one pass-only decision, gaussian | 14,756 (1.2x fewer than dirac) | 11,630 (1.5x fewer) |
+| how fast | try a move and take it back | 39,493 (20x fewer than dirac) | 34,501 (23x fewer) |
+| how fast | copy one mid-game state | 100,800 (22x dirac) | 73,989 (16x dirac) |
+| how fast | one real game on the same decks | 30.45M (2.4x dirac) | 18.37M (1.5x dirac) |
+| how fast | one search sim at D = 8, gaussian by mark | 367,375 (3.4x dirac) | 215,912 (2.0x dirac) |
+| methods | `real_game` per posed decision | 28,918 | 17,448 |
+| methods | `derive_full`, `derive_dirty1` | 338,929; 5,129 | 136,922; 3,300 |
+| methods | `cast_resolve`, `fork`, `search_fork`, `legal` | 393,574; 100,800; 110,370; 4,034 | 312,429; 73,989; 90,459; 3,129 |
+| methods | `replace_choice` (higher) | 44,234 | 50,078 |
+| methods | search sim, D = 0 / 8 / 32, mark, Callgrind | 118,979 / 367,375 / 1,279,922 | 68,930 / 215,912 / 856,835 |
+| methods | search sim, D = 0 / 8 / 32, fork, Callgrind | 182,109 / 396,339 / 1,127,645 | 120,856 / 237,018 / 707,259 |
+| methods | scaling: an anthem enters at the base | 335,142 (intercept) | 32,476 |
+| methods | scaling: a tap per anthem in play | 38,957 | 107 |
+| methods | random game, gaussian, perf per game | 45,517,085 | 29,465,956 |
+| article 11 | `real_game`, `fork`, `search_mark` | 28,918; 100,800; 39,493 | 17,448; 73,989; 34,501 |
+| roadmap | instructions per decision | 12,333 (untagged) | 11,630 (`transition@4`) |
 
 </details>
 
 ### Every claim, page by page
 
 <details>
-<summary>Full table: every claim, page by page, 33 rows</summary>
+<summary>Full table: every claim, page by page, 14 rows</summary>
 
-| Page | Line | Number | Source | Current value | Action |
-|---|---|---|---|---|---|
-| [results](methods.md#bench-results) | all | every bench row, spread, misses, sizes, history | `bench-baseline.json` | as the JSON | regenerated; commit and build line added |
-| [comparison](methods.md#reference-engines) | all | engine table, method rows, M8 rows | `bench-baseline.json`, `bench-reference.json`, `bench-search-sim.json` | as the JSON | regenerated; commit and build line; the search-sim row now picks explicit payment; elided counts beside the M8 rows |
-| [search sim](methods.md#search-sim) | all | definition, game, roots, results, sameness, stages, payment, random | `bench-search-sim.json` | as the JSON | re-measured and regenerated; autopay column filled; elided column added |
-| [benchmarks](methods.md#how-a-number-is-taken) | 14 to 34 | 1 to 3 instructions per cycle, 3 GHz, 0.1 to 0.35 ms per million | rule of thumb | unchanged | kept (labelled a rule of thumb) |
-| [benchmarks](methods.md#how-a-number-is-taken) | bench table | n per bench, seats | `suite.rs`, `run.py` | unchanged | autopay benches added |
-| [glossary](../glossary.md) | dirac row | 1,014,846 at four seats | an older dirac run | not current | removed; points to the comparison page |
-| [14](../hld/14-speed-alloc.md) | 7 | 1,014,846 and 67,848 | older dirac runs | labelled historical in place | kept |
-| [14](../hld/14-speed-alloc.md) | 210, 211 | 221,992 B whole copy; about 153,000 live | `sizes` in the baseline; design estimate | 221,992 | kept |
-| [14](../hld/14-speed-alloc.md) | 221 | 45,496 / 16 = 2,843; 90,616 / 16 = 5,663 | 03's mark buffer sizes | unchanged | kept (design sizes) |
-| [00 series map](../blog/00-series-map.md) | 189 | none | | | article 09's chart list updated (measured depth charts) |
-| [01 gorge lessons](../blog/01-gorge-lessons.md) | 135 | 1,014,846 | an older dirac run | labelled as from an older commit | kept |
-| [01 gorge lessons](../blog/01-gorge-lessons.md) | 114 to 121 | 1,600 B, 42,576 B, chart bars | 01's reference table at the article's pin | unchanged | kept (pinned links) |
-| [05 one door](../blog/05-one-door.md) | 43 to 50 | 63,616; 108,544; 172,032; 122,496; 244,032 B | 01's ledger and `layout_store.rs` at the pin; current sizes | 122,496 and 244,032 match `sizes` | kept |
-| [05 one door](../blog/05-one-door.md) | 59 to 68 | region sizes at the pin | `STORE_ROWS` at the pin | at the pin | kept (labelled "at the pin") |
-| [02](../blog/02-oracle-text-to-bytes.md), [03](../blog/03-what-it-lowers-to.md), [04](../blog/04-effects-are-routines.md), [06](../blog/06-frames.md) | | byte sizes, op counts | design docs at the pin | not bench numbers | kept |
-| [07](../blog/07-proving-the-rules.md), [08](../blog/08-building-with-agents.md) | 41, 151, 169 | budget 10,000; 165 baseline items | ratchet and runner at the pin | not bench numbers | kept |
-| [article 09](../blog/09-search-copy-undo-playout.md) | 15 | commit and build | the three JSON files | `4798005593`, release profile | generated (new) |
-| article 09 | 49 | `legal`, `transition`, `real_game`, `search_mark`, `fork` | baseline | 4,034; 14,756; 28,918; 39,493; 100,800 | generated (was typed at `9a06f75a55`) |
-| article 09 | 89 | store, `derived`, copy table, ratios | baseline `sizes`, `fork`; reference `fork` rows | 122,496 / 99,496 B; 100,800 / 8,342; 4,590 / 1,031; 390,470 / 309,199; 5.2x, 22x, 8x | generated |
-| article 09 | 125 | undo table | baseline; search sim mark bytes | see the page | generated; mark-buffer bytes per decision filled (was to be measured) |
-| article 09 | 146 | buffer reach | search sim | about 207 common decisions | generated (was to be measured) |
-| article 09 | 170 | blob, `real_game`, replay limit | baseline | 2,823,850; 28,918; 98 | generated |
-| article 09 | 186 | crossover by depth | search sim rows, both counters, both engines | see the page | re-done from the measured search sim (was a model with pass-only e and an older u) |
-| article 09 | 202 | which child wins | search sim | measured | generated |
-| article 09 | 240 | redeal costs | baseline `derive_*`, `fork`; D = 8 sim | 5,129; 338,929; 367,375 | generated |
-| article 09 | 270 | runout table | baseline `real_game`; search-sim game counts; reference `real_game` rows | see the page | regenerated; elided count beside the elided row; per decision over posed + elided |
-| article 09 | 280, 294 | elision share, kinds, ratios | the same | see the page | generated |
-| article 09 | 315, 324 | budget inputs and table | search sim at D = 8, both counters; game totals | see the page | re-done: measured per-sim cost, the same 170 searched moves (common decisions with two or more actions, counted on both engines); gorge left out (no search sim) |
-| article 09 | 343, 347 | levers | as above | see the page | generated |
-| article 09 | 365 | where gaussian stands | baseline, reference, search sim | see the page | generated |
-| article 09 | Glossary additions | | | | replaced by a link to the [glossary](../glossary.md#speed-and-allocation), which gained decision elision, redeal and runout |
-| [roadmap](../roadmap.json) | 30 | 14,756 instr. per decision | baseline `transition@4` | 14,756 | kept (matches) |
-| [reports](../reports/README.md) | | dated records | their own commits | | untouched: the performance review already points to the bench pages for current numbers |
+| Page | Number | Source | Action |
+|---|---|---|---|
+| [how fast](methods.md#how-a-number-is-taken), [methods and data](methods.md) | every bench, search-sim, scaling and reference number | the four JSON files | regenerated; commit and build line on each section |
+| [14](../hld/14-speed-alloc.md) | whole copy 222,232 B; live about 153,000 | `sizes` in the baseline; design estimate | kept (matches) |
+| [14](../hld/14-speed-alloc.md) | `search_mark` 39,022 to 23,930, `transition` 15,869 to 13,402 | the quiet-refresh change at its own commit | kept (a dated record of that change; it points here for current numbers) |
+| [14](../hld/14-speed-alloc.md) | 1,014,846 and 67,848 | older dirac runs | kept (labelled historical in place) |
+| [01](../hld/01-store-identity-zones.md) | `derived` 99,736 B; fork 222,232 B and 443,128 B | the layout ledger | kept (matches `sizes`) |
+| [01 gorge lessons](../blog/01-gorge-lessons.md) | 1,600 B, 42,576 B; 1,014,846 | 01's table at the article's pin; an older dirac run | kept (pinned, labelled) |
+| [05 one door](../blog/05-one-door.md) | 63,616; 108,544; 172,032; 122,496; 244,032 B | 01's ledger at the pin; current store sizes | kept (122,496 and 244,032 match `sizes`) |
+| [02](../blog/02-oracle-text-to-bytes.md) to [08](../blog/08-building-with-agents.md) | byte sizes, op counts, budgets | design docs and tools at each article's pin | kept (not bench numbers) |
+| [article 09](../blog/09-search-copy-undo-playout.md) | every measured number | the four JSON files | regenerated at `cc0b55dbb8` |
+| [article 11](../blog/11-anatomy-of-a-reference-server.md) | chart and estimate: `real_game`, `fork`, `search_mark` | baseline | re-typed from the baseline, tagged with its commit |
+| [10](../blog/10-wire-protocol-and-clients.md), [12](../blog/12-from-reference-server-to-service.md) | message sizes, service estimates | the protocol and the service plan | kept (not bench numbers) |
+| [roadmap](../roadmap.md) | instructions per decision | baseline `transition@4` | 11,630 (was an untagged 12,333) |
+| [analytics](../analytics.md) | bench rows over time | `analytics.json`, one row per commit | new row at `cc0b55dbb8` |
+| [reports](../reports/README.md) | dated records | their own commits | untouched |
 
 </details>
 
@@ -1277,26 +1270,32 @@ How each number is now kept:
 
 | What | Why |
 |---|---|
-| gorge on the search sim | no gorge search-sim driver (its copy is a pointer-graph clone); article 09 leaves gorge out of the budget |
-| dirac search-sim rows | kept: the same gorge commit and the same optimised driver binary (build settings read from it); only gaussian's side changed |
-| dirac's gate rows, pass-only rows, cast rows; gorge's pass, cast, clone and search rows | kept: commit and build confirmed from the binaries, and spot re-takes of the search and fork rows reproduce within 0.5% |
+| gorge and dirac, every reference row | the comparison keeps the reference engines at gorge commit `28d54c578e`; only gaussian's side changed |
+| dirac's scaling sweep and Commander-pod profile | same commit, same driver; kept |
+| `decisions_per_turn` | carried from the previous baseline by `regress.py --refresh`, as the gate requires |
 | the history rows of earlier baselines | they are dated records of their own commits |
-| events per real-card decision, the undo tax split | no longer needed: the crossover is measured directly by the search sim |
 
 ## History
 
 Each committed baseline, the change that moved it (its pull request subject, from the git history of `bench-baseline.json`, kept in [`bench-reference.json`](../hld/spec/bench-reference.json)), Callgrind `Ir` per unit at four seats.
+
+<details>
+<summary>Full numbers: history, 6 rows</summary>
 
 | Baseline | Change | `transition` (per decision) | `search_mark` (per action tried) | `cast_resolve` (per cycle) |
 |---|---|---:|---:|---:|
 | #252 | gx-bench: the bench suite, Callgrind counts, a Benchmarks section on the site | 58,509 | 277,378 | 1,204,525 |
 | #256 | perf: the legal list walks controlled permanents, regions inline, one-slot derive reads dirty slots only | 29,262 | 73,064 | 681,015 |
 | #266 | perf: second pass (savepoints, target listing, refresh paths, rollback memset) | 24,865 | 49,187 | 547,693 |
-| `4798005593` | this baseline (not yet in the history) | 14,756 | 39,493 | 393,574 |
+| #276 | perf: views refresh only changed slots; transition 26% down | 15,982 | 37,641 | 395,610 |
+| #283 | build: a release profile (fat LTO, one codegen unit); the bench baseline re-measured | 14,756 | 39,493 | 393,574 |
+| `cc0b55dbb8` | this baseline (not yet in the history) | 11,630 | 34,501 | 312,429 |
+
+</details>
 
 The same, as a share of the first baseline (#252 = 100); lines in table order: `transition`, `search_mark`, `cast_resolve`.
 
-![Instructions per unit, first baseline = 100: transition now 25.2; search_mark now 14.2; cast_resolve now 32.7](img/instructions-per-unit-first-baseline-100.svg)
+![Instructions per unit, first baseline = 100: transition now 19.9; search_mark now 12.4; cast_resolve now 25.9](img/instructions-per-unit-first-baseline-100.svg)
 
 ## Cadence and budgets
 

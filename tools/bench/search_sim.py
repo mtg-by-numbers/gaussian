@@ -208,6 +208,8 @@ def assemble(a):
     roots, gh, gtext = report(os.path.join(G, "ss-g.txt"))
     _, gah, gatext = report(os.path.join(G, "ss-ga.txt"))
     _, dh, dtext = report(os.path.join(a.dirac, "ss-d.txt"))
+    sz = base["sizes"]["4"]
+    whole = sz["store"] + sz["derived"]
     rows = []
     for pay, sfx, hashes in (("explicit", "", gh), ("automatic", "_autopay", gah)):
         for counter in ("callgrind", "perf"):
@@ -229,7 +231,7 @@ def assemble(a):
                         "per_decision": round(per, 1) if per else None, "decisions_per_sim": round(com, 3),
                         "posed_per_sim": round(posed, 3), "elided_per_sim": 0, "allocs": r.get("allocs", 0),
                         "bytes_note": (f"{saved:,.0f} saved in the mark buffer" if child == "mark" else
-                                       "221,992 (whole store + `derived`; the live-bytes copy is less)"),
+                                       f"{whole:,} (whole store + `derived`; the live-bytes copy is less)"),
                         "command": f"python3 tools/bench/run.py --backend {counter} --only search_sim_d{d}_{child}{sfx}@4"})
     D = a.dirac
     work = {}

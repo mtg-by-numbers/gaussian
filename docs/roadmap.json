@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-11-29T14:46",
+  "as_of": "2026-11-29T16:05",
   "hours_day": "2026-11-29",
   "end": "2026-12-31",
   "milestones": [
@@ -71,14 +71,14 @@
           "start": "2026-11-29T13:40",
           "end": "2026-11-30",
           "state": "active",
-          "measure": "Auras, equip, protection in"
+          "measure": "part 1 in; part 2, control change pending"
         },
         {
           "name": "Copies, faces, the remaining keywords",
           "start": "2026-11-29T13:50",
           "end": "2026-12-31",
           "state": "active",
-          "measure": "tokens, copies, faces in",
+          "measure": "part 1 in; parts 2 and 3 pending",
           "open": true
         }
       ]
@@ -100,6 +100,27 @@
           "state": "active",
           "open": true,
           "from": "{compiled:,} of {cards:,} cards compile"
+        },
+        {
+          "name": "Triggered abilities from real cards",
+          "start": "2026-11-29T14:29",
+          "end": "2026-11-29T15:01",
+          "state": "done",
+          "measure": "through the trigger path"
+        },
+        {
+          "name": "Ability targets and costs",
+          "start": "2026-11-29T15:08",
+          "end": "2026-11-29T15:09",
+          "state": "done",
+          "measure": "sacrifice, discard, life costs"
+        },
+        {
+          "name": "Subtypes in faces, filters, layer 4",
+          "start": "2026-11-29T15:41",
+          "end": "2026-11-29T15:47",
+          "state": "done",
+          "measure": "another-target filters in"
         }
       ]
     },
@@ -146,7 +167,7 @@
           "start": "2026-11-29T10:32",
           "end": "2026-12-31",
           "state": "active",
-          "measure": "12,333 instr. per decision",
+          "measure": "11,630 instr. per decision",
           "open": true
         },
         {
@@ -162,6 +183,13 @@
           "end": "2026-11-29T13:20",
           "state": "done",
           "measure": "per-game option, off by default"
+        },
+        {
+          "name": "Merge gate on instruction counts",
+          "start": "2026-11-29T15:18",
+          "end": "2026-11-29T15:23",
+          "state": "done",
+          "measure": "report-only until armed"
         }
       ]
     },
@@ -173,7 +201,7 @@
           "start": "2026-11-29T13:00",
           "end": "2026-12-03",
           "state": "active",
-          "measure": "terminal play; browser next"
+          "measure": "browser adapter, card facts, limits in"
         },
         {
           "name": "Four-seat Commander games, real decks",

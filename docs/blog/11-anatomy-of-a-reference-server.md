@@ -179,18 +179,18 @@ none of this.
 xychart-beta
   title "One answer, instructions, four seats"
   x-axis ["engine decision", "store copy"]
-  y-axis "instructions" 0 --> 110000
-  bar [28918, 100800]
+  y-axis "instructions" 0 --> 80000
+  bar [17448, 73989]
 ```
 
-An estimate from two measured rows: `real_game` (28,918 instructions per posed
+An estimate from two measured rows: `real_game` (17,448 instructions per posed
 decision of a real game, the policy reading the legal list included) and `fork`
-(100,800 per copy of the store and `derived`, which the per-answer snapshot is),
-both Callgrind at four seats ([results](../bench/methods.md#bench-results)). Callgrind counts
+(73,989 per copy of the store and `derived`, which the per-answer snapshot is),
+both Callgrind at four seats on the release build at gaussian commit `cc0b55dbb8` ([results](../bench/methods.md#bench-results)). Callgrind counts
 every copied word, so the copy is overstated against wall time; JSON writing is
 not measured. Even so, the all-or-none copy costs more than the decision it
 protects; an undo mark is the engine's own way to take back an attempt
-(`search_mark`: 39,493 per action tried, apply included) and is the obvious
+(`search_mark`: 34,501 per action tried, apply included) and is the obvious
 replacement.
 
 ## The tests that pin its promises

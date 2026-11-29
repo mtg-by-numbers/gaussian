@@ -33,7 +33,7 @@ is updated.
 <summary>Every workstream as a table: state, dates and measure, one row each</summary>
 
 <!-- roadmap-table:begin -->
-As of 2026-11-29 14:46 UTC.
+As of 2026-11-29 16:05 UTC.
 
 | Area | Workstream | State | Start | End | Measure |
 |---|---|---|---|---|---|
@@ -44,18 +44,22 @@ As of 2026-11-29 14:46 UTC.
 | Rules machinery | Replacement, layers, triggers, SBA, casting | done | Nov 29 08:30 | Nov 29 11:25 | fixes in review round |
 | Rules machinery | Combat, keywords, players leaving | done | Nov 29 10:56 | Nov 29 11:45 | 48 keyword bits |
 | Rules machinery | Commander | in work | Nov 29 12:02 | Dec 01 | deck checks, 903.9b in |
-| Rules machinery | Attachments, control change, protection | in work | Nov 29 13:40 | Nov 30 | Auras, equip, protection in |
-| Rules machinery | Copies, faces, the remaining keywords | in work | Nov 29 13:50 | Dec 31 and on | tokens, copies, faces in |
+| Rules machinery | Attachments, control change, protection | in work | Nov 29 13:40 | Nov 30 | part 1 in; part 2, control change pending |
+| Rules machinery | Copies, faces, the remaining keywords | in work | Nov 29 13:50 | Dec 31 and on | part 1 in; parts 2 and 3 pending |
 | Cards | Front end: proof of concept | done | Nov 29 11:30 | Nov 29 12:21 | parser release read |
-| Cards | Lowering card text, family by family | in work | Nov 29 12:21 | Dec 31 and on | 1,397 of 31,593 cards compile |
-| Proof | Scenario ledger: rules proven by mutants | in work | Nov 29 05:54 | Dec 31 and on | 128 of 3,329 rule ids |
+| Cards | Lowering card text, family by family | in work | Nov 29 12:21 | Dec 31 and on | 2,809 of 31,593 cards compile |
+| Cards | Triggered abilities from real cards | done | Nov 29 14:29 | Nov 29 15:01 | through the trigger path |
+| Cards | Ability targets and costs | done | Nov 29 15:08 | Nov 29 15:09 | sacrifice, discard, life costs |
+| Cards | Subtypes in faces, filters, layer 4 | done | Nov 29 15:41 | Nov 29 15:47 | another-target filters in |
+| Proof | Scenario ledger: rules proven by mutants | in work | Nov 29 05:54 | Dec 31 and on | 159 of 3,329 rule ids |
 | Proof | Reviews and audits of main | in work | Nov 29 08:00 | Dec 31 and on | 2 reviews open, fixes in work |
 | Proof | Cross-engine state comparison | planned | Dec 03 | Dec 17 | blob codec in |
 | Proof | Analytics: ledger, reach, speed over time | in work | Nov 29 14:40 | Dec 02 | first slice in work |
-| Speed | Bench suite and structural passes | in work | Nov 29 10:32 | Dec 31 and on | 12,333 instr. per decision |
+| Speed | Bench suite and structural passes | in work | Nov 29 10:32 | Dec 31 and on | 11,630 instr. per decision |
 | Speed | Search sim and random play | done | Nov 29 12:30 | Nov 29 13:45 | measured on both engines |
 | Speed | Automatic mana payment | done | Nov 29 12:30 | Nov 29 13:20 | per-game option, off by default |
-| Play | Server and browser client | in work | Nov 29 13:00 | Dec 03 | terminal play; browser next |
+| Speed | Merge gate on instruction counts | done | Nov 29 15:18 | Nov 29 15:23 | report-only until armed |
+| Play | Server and browser client | in work | Nov 29 13:00 | Dec 03 | browser adapter, card facts, limits in |
 | Play | Four-seat Commander games, real decks | planned | Dec 10 | Dec 31 | not started |
 <!-- roadmap-table:end -->
 
