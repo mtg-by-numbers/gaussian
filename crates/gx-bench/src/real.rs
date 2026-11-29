@@ -14,6 +14,7 @@
 //! Design: [14-speed-alloc.md](../../../docs/hld/14-speed-alloc.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 pub mod effects;
+pub mod mech;
 pub mod statics;
 pub mod tokens;
 
@@ -57,6 +58,9 @@ pub struct RealBook {
     /// Some row has two or more cost-free mana abilities
     /// (`Program::has_flex_mana`).
     flex: bool,
+    /// The keyword mechanics' program facts (`Program::has_landwalk`,
+    /// `Program::basic_land_subtypes`).
+    mech: mech::Facts,
 }
 
 /// The decks and the program they are built from.
@@ -196,6 +200,12 @@ impl Program for RealBook {
     }
     fn has_flex_mana(&self) -> bool {
         self.flex
+    }
+    fn has_landwalk(&self) -> bool {
+        self.mech.landwalk()
+    }
+    fn basic_land_subtypes(&self) -> [u16; 5] {
+        self.mech.basics()
     }
     fn trigger(&self, card: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
         self.trigger_row(card, i)
@@ -442,6 +452,7 @@ impl RealBook {
         let triggers = rows.iter().any(|r| !r.triggers.is_empty());
         let statics = statics::Statics::of(&rows)?;
         let faces = faces(&rows, &token_names);
+        let mech = mech::Facts::of(&rows, &st)?;
         let flex = rows.iter().any(|r| {
             r.abilities
                 .iter()
@@ -458,6 +469,7 @@ impl RealBook {
             spell_words,
             triggers,
             flex,
+            mech,
         })
     }
 
@@ -472,25 +484,31 @@ impl RealBook {
     }
 }
 
-/// Each row's layer-0 face; the rows past the cards are token faces named
-/// by `tokens` (in order), a card's name id is its card id.
+/// Each row's layer-0 face, with its keyword mechanics' bytes
+/// ([`mech::face`]); the rows past the cards are token faces named by
+/// `tokens` (in order), a card's name id is its card id.
 fn faces(rows: &[Row], tokens: &[u32]) -> Vec<Face> {
     let first = rows.len() - tokens.len();
     rows.iter()
         .enumerate()
-        .map(|(i, r)| Face {
-            types: r.types,
-            supertypes: r.supertypes,
-            colours: r.colours,
-            keywords: r.keywords,
-            power: r.power,
-            toughness: r.toughness,
-            name: i
-                .checked_sub(first)
-                .and_then(|k| tokens.get(k).copied())
-                .unwrap_or(i as u32 + 1),
-            mana_value: r.mana_value,
-            ..Face::default()
+        .map(|(i, r)| {
+            mech::face(
+                r,
+                Face {
+                    types: r.types,
+                    supertypes: r.supertypes,
+                    colours: r.colours,
+                    keywords: r.keywords,
+                    power: r.power,
+                    toughness: r.toughness,
+                    name: i
+                        .checked_sub(first)
+                        .and_then(|k| tokens.get(k).copied())
+                        .unwrap_or(i as u32 + 1),
+                    mana_value: r.mana_value,
+                    ..Face::default()
+                },
+            )
         })
         .collect()
 }

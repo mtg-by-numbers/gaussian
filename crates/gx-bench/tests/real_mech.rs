@@ -10,15 +10,16 @@
 //!   creature is not a legal target of a real spell of that colour (it is
 //!   of another colour's), and a real creature of that colour is not
 //!   offered as its blocker.
-//! - Enchant and equip (702.5a, 303.4a, 702.6a): no pool Aura or Equipment
-//!   compiles yet (each also has a static ability or names the enchanted
-//!   or equipped object), so a real Aura's and a real Equipment's own
-//!   keyword node is lowered with the face's real characteristics and the
-//!   compiled row is checked: the Aura face, its enchant restriction and
-//!   spell target; the equip ability's cost, sorcery timing, "creature you
-//!   control" target and `ATTACH_TO`. Casting and equipping run through the
-//!   engine in `scenarios/303/an-aura-spell-enters-attached.scn` and
-//!   `scenarios/701/equip-attaches-the-equipment.scn`.
+//! - Enchant and equip (702.5a, 303.4a, 702.6a): a real Aura's and a real
+//!   Equipment's own keyword node is lowered with the face's real
+//!   characteristics and the compiled row is checked: the Aura face, its
+//!   enchant restriction and spell target; the equip ability's cost,
+//!   sorcery timing, "creature you control" target and `ATTACH_TO`. Whole
+//!   real Auras and Equipment are cast, attached and equipped through the
+//!   engine in `tests/real_attached.rs`.
+//!
+//! The program is `RealBook` itself: it serves the face bytes and the
+//! basic land types' subtype ids.
 
 gx_alloc::install!();
 
@@ -35,103 +36,29 @@ use gx_front::ir::keyword::Keyword;
 use gx_front::json::Value;
 use gx_front::lower::{self, Lowered};
 use gx_front::ogram::{self, FaceRec};
-use gx_prog::spell::{Ability as Ab, Spell, Trigger};
 use gx_state::event::{Event, emit};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
-use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::ce::part::Program;
 
 type St = n4::Store;
 type Dv = n4::Derived;
 type J = NoJournal;
 
-/// The real program with the face bytes `RealBook` leaves out (the deck
-/// pool there keeps these keywords out): attachment kind, enchant,
-/// protection, landwalk; and the basic land types' subtype ids, read from
-/// the basic lands' own rows.
-struct Mech {
-    book: RealBook,
-    basics: [u16; 5],
-}
-
-impl Mech {
-    fn new(cards: &[&Lowered]) -> Self {
-        let book = RealBook::of(cards).expect("the cards compile");
-        let mut basics = [0u16; 5];
-        for id in 1..=book.len() as u16 {
-            let r = book.row(id).unwrap();
-            if r.types & types::LAND != 0 && r.supertypes & 1 != 0 {
-                let c = usize::from(r.abilities[0].adds[0].0);
-                basics[c] = r.subtypes[0];
-            }
-        }
-        Self { book, basics }
-    }
-}
-
-impl Program for Mech {
-    fn face(&self, card: u16, f: u8) -> Face {
-        let m = self.book.row(card).map(|r| r.mech).unwrap_or_default();
-        Face {
-            attach: m.attach,
-            enchant: m.enchant,
-            protection: m.protection,
-            landwalk: m.landwalk,
-            ..self.book.face(card, f)
-        }
-    }
-    fn subtypes(&self, card: u16, f: u8) -> gx_prog::filter::Subtypes {
-        self.book.subtypes(card, f)
-    }
-    fn statics(&self, card: u16, f: u8) -> &[Static] {
-        self.book.statics(card, f)
-    }
-    fn part(&self, r: u16, p: u8) -> Option<Part> {
-        self.book.part(r, p)
-    }
-    fn spell(&self, card: u16, f: u8) -> Option<Spell<'_>> {
-        self.book.spell(card, f)
-    }
-    fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
-        self.book.spell_by_routine(r)
-    }
-    fn ability(&self, card: u16, f: u8, i: u8) -> Option<Ab<'_>> {
-        self.book.ability(card, f, i)
-    }
-    fn ability_by_routine(&self, r: u16) -> Option<Ab<'_>> {
-        self.book.ability_by_routine(r)
-    }
-    fn has_triggers(&self) -> bool {
-        self.book.has_triggers()
-    }
-    fn trigger(&self, card: u16, f: u8, i: u8) -> Option<Trigger<'_>> {
-        self.book.trigger(card, f, i)
-    }
-    fn trigger_by_routine(&self, r: u16) -> Option<Trigger<'_>> {
-        self.book.trigger_by_routine(r)
-    }
-    fn has_landwalk(&self) -> bool {
-        (1..=self.book.len() as u16).any(|c| self.book.row(c).is_some_and(|r| r.mech.landwalk != 0))
-    }
-    fn basic_land_subtypes(&self) -> [u16; 5] {
-        self.basics
-    }
-}
-
 struct W {
     g: Box<St>,
     d: Box<Dv>,
     x: Box<Scratch>,
-    p: Mech,
+    p: RealBook,
     next: u16,
 }
 
 impl W {
     /// A four-seat game of land decks at its first priority decision.
-    fn new(p: Mech, land: u16) -> W {
+    fn new(p: RealBook, land: u16) -> W {
         let mut w = W {
             g: Box::new(St::EMPTY),
             d: Box::new(Dv::ZERO),
@@ -269,6 +196,13 @@ fn pool() -> Option<Vec<Lowered>> {
     Some(lower::cached(&rel).expect("the faces decode"))
 }
 
+/// The real-card program of `cards`: it serves the face bytes (attachment
+/// kind, enchant, protection, landwalk) and the basic land types' subtype
+/// ids itself.
+fn book(cards: &[&Lowered]) -> RealBook {
+    RealBook::of(cards).expect("the cards compile")
+}
+
 fn row(l: &Lowered) -> Option<Row> {
     compile(&l.card, &gx_compile::filter::Subtypes::default()).ok()
 }
@@ -311,7 +245,7 @@ fn a_real_swampwalker_is_unblockable_only_while_the_defender_has_a_swamp() {
     let island = basic(&pool, "Island");
     // Ids: 1 walker, 2 bear, 3 swamp, 4 island.
     for (land, offered) in [(3u16, false), (4u16, true)] {
-        let mut w = W::new(Mech::new(&[walker, bear, swamp, island]), 4);
+        let mut w = W::new(book(&[walker, bear, swamp, island]), 4);
         assert!(w.p.has_landwalk());
         let a = w.active();
         let def = u8::from(a == 0);
@@ -368,12 +302,12 @@ fn a_real_protection_creature_is_not_targeted_or_blocked_by_its_colour() {
     let (bad, good) = (spell(c).unwrap(), spell(other).unwrap());
     let island = basic(&pool, "Island");
     // Ids: 1 protected, 2 foe, 3 bad spell, 4 good spell, 5 island.
-    let mut w = W::new(Mech::new(&[prot, foe, bad, good, island]), 5);
+    let mut w = W::new(book(&[prot, foe, bad, good, island]), 5);
     let a = w.active();
     let def = u8::from(a == 0);
     let p = w.create(1, a);
     let f = w.create(2, def);
-    let spec_of = |w: &W, id: u16| w.p.book.row(id).unwrap().targets[0];
+    let spec_of = |w: &W, id: u16| w.p.row(id).unwrap().targets[0];
     let (sb, sg) = (spec_of(&w, 3), spec_of(&w, 4));
     let armed = gx_alloc::check::arm();
     let (no, yes) = w.with(|cx| {

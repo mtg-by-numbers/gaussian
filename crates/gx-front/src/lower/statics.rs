@@ -5,8 +5,9 @@
 //! subject is its source ("this object"), the object its source is attached
 //! to ("enchanted" or "equipped", CR 301.5c, 303.4e) or an object set
 //! ([`set`], CR 611.3a), and whose changes are power and toughness by fixed
-//! numbers (layer 7c, CR 613.4c) and grants of the keywords `gx-ir` has
-//! (layer 6, CR 613.1f). Everything else refuses by its kind name: another
+//! numbers (layer 7c, CR 613.4c), grants of the keywords `gx-ir` has
+//! (layer 6, CR 613.1f) and control by the static's controller (layer 2,
+//! CR 613.1b). Everything else refuses by its kind name: another
 //! static kind (`StaticKind::*`), players or rules as the subject
 //! (`EffectSubjects::*`), another change (`Change::*`), a pump amount that is
 //! not a constant (`Expr::*`) and any other object reference
@@ -89,6 +90,11 @@ fn change(c: &Value) -> Result<Change, Refusal> {
                 .map(Change::GrantKeyword)
                 .ok_or_else(|| format!("Keyword::{n}"))
         }
+        // Layer 2 (CR 613.1b): the static's controller controls the object.
+        Some("SetController") => match kind(a) {
+            Some("AbilityController") => Ok(Change::Control),
+            other => Err(format!("PlayerRef::{}", other.unwrap_or("?"))),
+        },
         other => Err(format!("Change::{}", other.unwrap_or("?"))),
     }
 }
