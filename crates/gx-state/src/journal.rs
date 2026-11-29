@@ -82,6 +82,8 @@ pub mod pool {
     pub const COUNTER_FREE: u16 = 2;
     /// The 16 locked sets, flattened (u32 words).
     pub const LOCKED: u16 = 3;
+    /// Commander damage, flattened `[victim][2 x seat + commander]` (one byte each).
+    pub const CMD_DAMAGE: u16 = 4;
 }
 
 // ---------------------------------------------------------------- full log
@@ -777,7 +779,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
                     let p = at + UndoRec::SIZE + j * KEEP_BYTES;
                     let mut row = [0u8; KEEP_BYTES];
                     row.copy_from_slice(&self.rec()[p..p + KEEP_BYTES]);
-                    keeps[k] = Event::from_bytes(&row);
+                    keeps[k] = kept_row(&row);
                     k += 1;
                 }
             }
@@ -791,6 +793,17 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         }
         self.bytes[2] = i as u8;
         Ok((state, nkeep))
+    }
+}
+
+/// A keep record's row. A kept shuffle's order offset is rewritten by its
+/// first data record; an empty library's has none, so it reads 0 (F3).
+fn kept_row(row: &[u8; KEEP_BYTES]) -> Event {
+    let ev = Event::from_bytes(row);
+    if ev.event_kind() == Some(crate::event::EventKind::Shuffle) {
+        ev.with_c(0)
+    } else {
+        ev
     }
 }
 

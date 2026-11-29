@@ -271,12 +271,14 @@ fn read_plan<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     f: FrameRef,
 ) -> Plan {
     let turn_no = cx.read(f.at as usize + TURN_NO, 4) as u32;
+    let seat = cx.read(f.at as usize + ACTIVE, 1) as usize;
     let two = cx.seats() == 2;
     let attackers = step::attackers_declared(cx.g);
     let r = cx.g.regions();
     let t = &*r.turn_plan;
     Plan {
-        skips: t.skips,
+        // The active seat's own skips (CR 500.11: "skip your next ...").
+        skips: t.skips.get(seat).copied().unwrap_or(0),
         n_ins: t.n_ins(),
         inserted: t.inserted,
         no_first_draw: two && turn_no == 1,
@@ -310,7 +312,13 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     let at = f.at as usize;
     let seat = cx.read(at + ACTIVE, 1) as u8;
     let extra = fl & flag::EXTRA != 0;
-    let skips = cx.g.regions().turn_plan.skips;
+    let skips =
+        cx.g.regions()
+            .turn_plan
+            .skips
+            .get(seat as usize)
+            .copied()
+            .unwrap_or(0);
     if !extra && skips & (1 << skip::TURN) != 0 {
         clear_skip(cx, seat, skip::TURN)?;
         let live = cx.live_mask();

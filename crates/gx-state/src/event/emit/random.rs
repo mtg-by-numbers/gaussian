@@ -70,6 +70,13 @@ impl Regions<'_> {
         if (0..len).any(|p| self.slots[self.order[start + p] as usize].incarnation == u16::MAX) {
             return Err(super::moves::incarnation_wrap());
         }
+        // A library holds only its owner's cards, controlled by that owner
+        // (CR 400.3, 108.4a), so owner and controller stay put and the fold
+        // writes neither (WRITES[Shuffle]); a store that breaks this is refused.
+        let own = (s as u8) | (s as u8) << 4;
+        if (0..len).any(|p| self.slots[self.order[start + p] as usize].bits_owner != own) {
+            return Err(EmitError::BadOperand(k));
+        }
         if next.is_some() {
             self.save_header(header_at::RNG, 32, ev.batch)?;
         }
@@ -79,17 +86,16 @@ impl Regions<'_> {
             self.save_slot(si, slot_at::ORIGIN, 3, ev.batch)?;
         }
         // Gather the physical slices (D20), then write position p from order[p].
-        let mut phys = [(0u16, 0u8, 0u8, 0u16, 0u8); MAX_SHUFFLE];
+        let mut phys = [(0u16, 0u8, 0u16, 0u8); MAX_SHUFFLE];
         for (p, ph) in phys.iter_mut().enumerate().take(len) {
             let sl = &self.slots[self.order[start + p] as usize];
-            *ph = (sl.card, sl.face, sl.bits_owner, sl.origin, sl.cmdr);
+            *ph = (sl.card, sl.face, sl.origin, sl.cmdr);
         }
         for p in 0..len {
-            let (card, face, own, origin, cmdr) = phys[order[p] as usize];
+            let (card, face, origin, cmdr) = phys[order[p] as usize];
             let sl = &mut self.slots[self.order[start + p] as usize];
             sl.card = card;
             sl.face = face;
-            sl.bits_owner = own;
             sl.origin = origin;
             sl.cmdr = cmdr;
             sl.incarnation = zone::next_incarnation(sl.incarnation);

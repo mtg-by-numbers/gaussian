@@ -337,9 +337,10 @@ fn an_extra_turn_and_added_steps_run_from_the_plan() {
     assert_eq!(w.g.turn_plan.n_extra(), 0);
 }
 
-/// `SkipNext` drops the next draw step and combat phase (this turn's, CR
-/// 500.11) and the next upkeep, which is the following turn's; the draw
-/// step's draw does not happen and each bit clears once used.
+/// `SkipNext` drops the seat's next draw step and combat phase (this turn's,
+/// CR 500.11); the draw step's draw does not happen and each bit clears once
+/// used. "Skip your next upkeep" is that seat's own: the next seat's turn keeps
+/// its upkeep, and the bit waits for the seat's next turn.
 #[test]
 fn a_skipped_step_does_not_run() {
     let _s = serial();
@@ -373,12 +374,17 @@ fn a_skipped_step_does_not_run() {
             id::CLEANUP
         ]
     );
-    let mut second = FULL_TURN.to_vec();
-    second.retain(|&s| s != id::UPKEEP);
-    assert_eq!(t[1].2, second);
+    assert_ne!(t[1].0, s0, "four seats: turn 2 is another seat's");
+    assert_eq!(t[1].2, FULL_TURN.to_vec(), "another seat keeps its upkeep");
     let draws: Vec<_> = where_(log, K::Draw).map(|(t, _, _)| t).collect();
     assert_eq!(draws, vec![1]);
-    assert_eq!(w.g.turn_plan.skips, 0);
+    for (seat, &bits) in w.g.turn_plan.skips.iter().enumerate() {
+        if seat == s0 as usize {
+            assert_ne!(bits, 0, "the upkeep skip waits for the seat's next turn");
+        } else {
+            assert_eq!(bits, 0, "seat {seat} has no skips");
+        }
+    }
 }
 
 /// A caller's `Undo` mark opened at a priority decision in the first main

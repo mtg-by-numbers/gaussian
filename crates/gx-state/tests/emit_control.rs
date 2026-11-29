@@ -45,8 +45,10 @@ fn game() -> (Box<St>, Box<Dv>) {
         } else {
             zone::battlefield(4)
         };
+        // A library holds only its owner's cards (CR 400.3).
+        let owner = if i < 10 { 0 } else { (i % 4) as u32 };
         let ev = Event::zone_move(0, i as u32, pack_dest(z, Pos::Bottom), Cause::Create)
-            .with_b((100 + i as u32) | (((i % 4) as u32) << 24));
+            .with_b((100 + i as u32) | (owner << 24));
         em::<NoJournal>(&mut g, &mut d, ev, &[]).unwrap();
     }
     (g, d)
@@ -209,7 +211,7 @@ fn control_folds_write_only_their_write_sets() {
     assert_eq!(g.turn_plan.turn_no, 1);
     assert_eq!(
         (g.turn_plan.active, g.turn_plan.cursor, g.turn_plan.skips),
-        (3, 2, 4)
+        (3, 2, [4, 0, 0, 0, 0, 0, 0, 0])
     );
     assert_eq!((g.header.seat_fields[2], g.header.seat_fields[3]), (3, 3));
 }
@@ -451,8 +453,10 @@ fn mark_buffer_capacity_measured() {
         } else {
             zone::battlefield(4)
         };
+        // Library cards are seat 0's own (CR 400.3).
+        let owner = if i < 99 { 0 } else { (i % 4) as u32 };
         let ev = Event::zone_move(0, i as u32, pack_dest(z, Pos::Bottom), Cause::Create)
-            .with_b(i as u32 | ((i % 4) as u32) << 24);
+            .with_b(i as u32 | owner << 24);
         em::<NoJournal>(&mut g, &mut d, ev, &[]).unwrap();
     }
     let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();

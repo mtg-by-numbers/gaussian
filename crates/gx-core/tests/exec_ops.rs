@@ -370,22 +370,26 @@ fn deal_damage_marks_or_loses() {
     assert_eq!(t.g.slots[bear.slot as usize].damage, 2);
     assert_eq!(t.g.seats[1].life, 17);
     assert_eq!((t.log.of(K::MarkDamage), t.log.of(K::LoseLife)), (1, 1));
+    // Each dealing is also its `DamageDealt` occurrence (CR 120.9); 0 is none (120.8).
+    assert_eq!(t.log.of(K::DamageDealt), 2);
 }
 
-/// CR 701.69a: removing all marked damage is a `ClearDamage`.
+/// CR 701.69a: removing marked damage is a `ClearDamage` with its amount;
+/// a partial removal leaves the rest (F18).
 #[test]
 fn remove_damage() {
     let mut t = Game::new();
     let bear = t.bf(1);
     t.run(
-        "DEAL_DAMAGE r0, r0, #2\nREMOVE_DAMAGE r0, #1\nRET",
+        "DEAL_DAMAGE r0, r0, #3\nREMOVE_DAMAGE r0, #1\nRET",
         &[bear.to_u32()],
     )
-    .unwrap_err();
+    .unwrap();
+    assert_eq!(t.g.slots[bear.slot as usize].damage, 2);
     t.run("REMOVE_DAMAGE r0, #9\nRET", &[bear.to_u32()])
         .unwrap();
     assert_eq!(t.g.slots[bear.slot as usize].damage, 0);
-    assert_eq!(t.log.of(K::ClearDamage), 1);
+    assert_eq!(t.log.of(K::ClearDamage), 2);
 }
 
 /// CR 122.1: counters on an object and on a seat; counting reads them back.
@@ -589,4 +593,29 @@ fn other_ops_are_unsupported() {
         );
     }
     const { assert!(SEAT_LIMIT > 8) };
+}
+
+/// W3-2, CR 107.1b: a negative amount is 0. Damage -1 changes no life, a
+/// draw of -1 draws nothing, and SET_LIFE i32::MIN loses life rather than
+/// wrapping to a gain. W3-7: SET_LIFE acts on its operand seat.
+#[test]
+fn negative_amounts_are_zero() {
+    let mut t = Game::new();
+    let src = t.bf(0);
+    let neg = u32::MAX;
+    t.run("DEAL_DAMAGE r0, r1, r2\nRET", &[src.to_u32(), 1, neg])
+        .unwrap();
+    assert_eq!(t.g.seats[1].life, 20);
+    let hand = t.g.zone_slots(gx_state::zone::hand(1)).len();
+    t.run("DRAW r0, r1\nRET", &[1, neg]).unwrap();
+    assert_eq!(t.g.zone_slots(gx_state::zone::hand(1)).len(), hand);
+    t.run("SET_LIFE r0, r1\nRET", &[1, 0x8000_0000]).unwrap();
+    assert!(t.g.seats[1].life < 0, "life {}", t.g.seats[1].life);
+    assert_eq!(t.g.seats[0].life, 20, "SET_LIFE acts on its operand seat");
+    t.run("SET_LIFE r0, r1\nRET", &[0, 7]).unwrap();
+    assert_eq!(t.g.seats[0].life, 7);
+    assert!(
+        t.g.seats[1].life < 0,
+        "seat 1 untouched by a SET_LIFE on seat 0"
+    );
 }

@@ -20,7 +20,7 @@ reserved_from = 96
 MOVE = ["ZONE", "INCARNATION", "ORDER", "LKI", "TIMESTAMP", "CONTROLLER", "CONTROL_SINCE", "KNOWN", "TAPPED", "PHASING", "FACE_DOWN", "CHARS_BASE", "COUNTERS", "DAMAGE", "DEATHTOUCHED", "ATTACH", "DESIGNATION", "COMBAT", "STACK", "CE", "PILE"]
 
 [[free]]
-start = 63
+start = 64
 end = 95
 reserved = false
 note = "ordinary growth; the ordinal test fails a 97th kind"
@@ -187,7 +187,7 @@ names = "the same designations ending"
 ordinal = 19
 name = "AddCounters"
 group = "counter"
-writes = ["COUNTERS", "SEAT_COUNTERS"]
+writes = ["COUNTERS", "SEAT_COUNTERS", "TIMESTAMP"]
 payload = [{ operand = "a", width = 32, means = "obj or seat" }, { operand = "c", width = 24, means = "counter id and n" }]
 names = "proliferate (701.34), the counter part of many"
 
@@ -228,8 +228,8 @@ ordinal = 24
 name = "ClearDamage"
 group = "damage"
 writes = ["DAMAGE", "DEATHTOUCHED"]
-payload = [{ operand = "a", width = 32, means = "obj" }]
-names = "cleanup (514.2), regeneration (701.19)"
+payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "b", width = 32, means = "n; 0 removes all" }]
+names = "cleanup (514.2), regeneration (701.19), remove damage (02 `REMOVE_DAMAGE`)"
 
 [[kind]]
 ordinal = 25
@@ -268,7 +268,7 @@ ordinal = 29
 name = "PushSpell"
 group = "stack"
 writes = ["MOVE"]
-payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "b", width = 32, means = "routine" }]
+payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "b", width = 32, means = "routine" }, { operand = "seat", width = 4, means = "controller, none for the owner" }]
 names = "cast (601.2a); copy of a spell (707.10)"
 
 [[kind]]
@@ -534,6 +534,14 @@ group = "history"
 writes = ["HISTORY"]
 payload = [{ operand = "cause", width = 8, means = "action id" }, { operand = "a", width = 32, means = "obj" }, { operand = "b", width = 32, means = "second obj" }]
 names = "notifications with no state of their own: `Cycled`, `Crewed`, `Saddled`, `Exploited`, `Evolved`, `Mentored`, `Trained`, `Firebent`, `Plotted`, `PhenomenonEncountered` (312.5), `Planeswalk`, `RollToVisit`, `DieStored`, `BlockersDeclared` (509.1h: closes a `DeclareBlockers` batch, frenzy listens)"
+
+[[kind]]
+ordinal = 63
+name = "GameSetup"
+group = "game"
+writes = ["TURN", "CONTROL", "GAME"]
+payload = [{ operand = "seat", width = 4, means = "starting seat" }, { operand = "c", width = 24, means = "seat count (low 8), format row (bits 8 to 15)" }]
+names = "start of game (103.1, 103.2): the header's seat count, starting seat and format"
 
 [[kind]]
 ordinal = 96

@@ -22,12 +22,23 @@
 //! final store with the generator state left out (03: a replay carries random
 //! results, not seeds). A kind `emit` does not fold stops the replay with
 //! [`ReplayError::Unsupported`].
+//!
+//! Out-of-band payloads travel beside the ring: a `FramePush` with a body
+//! ([`Record::push_body`]) and a `Shuffle` order (the tape). Batch ids follow
+//! 03 "Event batches": every event carries an id `next_batch` handed out (a
+//! single event is a batch of one), so a row whose id is the header's
+//! `batch_next` and differs from the previous row's opens a batch, and replay
+//! takes the id through `next_batch` as the live game did. The chain hash is
+//! refolded over the rows `emit` accepted and logged under `Full`, with the
+//! fields replay rewrites (a random row's source, a shuffle's and a body's
+//! payload offset) put back to their recorded values.
 
 use crate::log::{self, FullRing};
+use gx_state::event::emit::{NO_BODY, frame};
 use gx_state::event::{
-    EmitDerived, EmitError, EmitStore, Event, EventKind, Purpose, SourceFlag, emit,
+    EmitDerived, EmitError, EmitStore, Event, EventKind, Purpose, SourceFlag, emit, next_batch,
 };
-use gx_state::journal::NoJournal;
+use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::{ChanceError, ChanceSource, MAX_SHUFFLE, Recorder, Tape};
 use gx_state::zone::{self, MoveError};
 
@@ -57,6 +68,7 @@ pub struct Record<St> {
     pub start: St,
     actions: Vec<u32>,
     tape: Vec<u32>,
+    bodies: Vec<u16>,
     /// The `Full` journal.
     pub log: FullRing,
 }
@@ -67,6 +79,9 @@ pub const ACTION_WORDS: usize = log::RING_ROWS;
 /// Random-result words a [`Record`] holds: two per ring row (a `Chance` is
 /// three words, a 99-card `Shuffle` 101, and neither is most rows).
 pub const TAPE_WORDS: usize = 2 * log::RING_ROWS;
+/// `FramePush` body words a [`Record`] holds: one per ring row (a frame body
+/// is at most the frame region, and most pushes carry none).
+pub const BODY_WORDS: usize = log::RING_ROWS;
 
 /// A [`Record`] buffer is full: the recording stops with a checked error,
 /// never a reallocation (sign-off `log.ring`: 0 allocations per transition).
@@ -77,17 +92,19 @@ impl<St: ReplayStore> Record<St> {
     /// An empty recording from `start`. Its allocations, the ring and the
     /// action and tape buffers, all inside `log.ring`, are made here once.
     pub fn new(start: St) -> Self {
-        let (actions, tape) = {
+        let (actions, tape, bodies) = {
             gx_alloc::alloc_scope!(log.ring);
             (
                 Vec::with_capacity(ACTION_WORDS),
                 Vec::with_capacity(TAPE_WORDS),
+                Vec::with_capacity(BODY_WORDS),
             )
         };
         Self {
             start,
             actions,
             tape,
+            bodies,
             log: FullRing::new(),
         }
     }
@@ -133,9 +150,36 @@ impl<St: ReplayStore> Record<St> {
         self.push_tape(words)
     }
 
+    /// Records the body words of a `FramePush` (its payload at `a`), in log
+    /// order; a full body buffer is refused, never grown.
+    pub fn push_body(&mut self, words: &[u16]) -> Result<(), RecordFull> {
+        if self.bodies.capacity() - self.bodies.len() < words.len() {
+            return Err(RecordFull);
+        }
+        self.bodies.extend_from_slice(words);
+        Ok(())
+    }
+
     /// Logs one event in the `Full` journal.
     pub fn record(&mut self, ev: &Event) {
         self.log.append(ev);
+    }
+
+    /// Logs one event and, for a `FramePush` with a body, the body words it
+    /// read from `payload`: what a live recorder calls with `emit`'s payload.
+    pub fn record_with(&mut self, ev: &Event, payload: &[u16]) -> Result<(), RecordFull> {
+        if ev.event_kind() == Some(EventKind::FramePush) && ev.a != NO_BODY {
+            let o = ev.a as usize;
+            let words = payload.get(o..o + body_words(ev)).ok_or(RecordFull)?;
+            self.push_body(words)?;
+        }
+        self.record(ev);
+        Ok(())
+    }
+
+    /// The recorded `FramePush` body words.
+    pub fn bodies(&self) -> &[u16] {
+        &self.bodies
     }
 
     /// The action stream.
@@ -154,6 +198,7 @@ impl<St> Drop for Record<St> {
         gx_alloc::alloc_scope!(log.ring);
         drop(core::mem::take(&mut self.actions));
         drop(core::mem::take(&mut self.tape));
+        drop(core::mem::take(&mut self.bodies));
     }
 }
 
@@ -176,6 +221,8 @@ pub enum ReplayError {
     Overwritten { oldest: u64 },
     /// Random results left on the tape after the last event.
     TapeLeft { draws: u32 },
+    /// `FramePush` body words left over, or missing, after the last event.
+    BodiesLeft { words: u32 },
     /// The refolded chain hash differs from the recording's.
     Hash { recorded: u64, replayed: u64 },
     /// The final store differs from the expected one.
@@ -200,30 +247,32 @@ pub struct Replayed<St> {
 pub fn replay<St: ReplayStore>(rec: &Record<St>) -> Result<Replayed<St>, ReplayError> {
     let mut st = rec.start;
     let mut d = <St::Derived as EmitDerived>::ZERO;
-    let mut tape = Tape::new(&rec.tape);
+    let mut cx = Cursor {
+        tape: Tape::new(&rec.tape),
+        bodies: &rec.bodies,
+        order: [0u16; MAX_SHUFFLE],
+        prev: None,
+    };
     let mut hash = log::SEED;
     let mut index = 0u32;
-    let mut order = [0u16; MAX_SHUFFLE];
     if rec.log.oldest() != 0 {
         return Err(ReplayError::Overwritten {
             oldest: rec.log.oldest(),
         });
     }
     for row in rec.log.rows() {
-        apply(
-            &mut st,
-            &mut d,
-            &mut tape,
-            &mut order,
-            index,
-            &Event::from_bytes(row),
-        )?;
-        hash = log::step(hash, row);
+        let logged = apply(&mut st, &mut d, &mut cx, index, &Event::from_bytes(row))?;
+        hash = log::step(hash, &logged.to_bytes());
         index += 1;
     }
-    if !tape.is_done() {
+    if !cx.tape.is_done() {
         return Err(ReplayError::TapeLeft {
-            draws: tape.draws(),
+            draws: cx.tape.draws(),
+        });
+    }
+    if !cx.bodies.is_empty() {
+        return Err(ReplayError::BodiesLeft {
+            words: cx.bodies.len() as u32,
         });
     }
     Ok(Replayed {
@@ -257,22 +306,60 @@ pub fn verify<St: ReplayStore>(
     Ok(r)
 }
 
+/// Replay's read positions: the tape, the unread body words, the shuffle
+/// buffer and the previous row's batch id.
+struct Cursor<'a> {
+    tape: Tape<'a>,
+    bodies: &'a [u16],
+    order: [u16; MAX_SHUFFLE],
+    prev: Option<u16>,
+}
+
+/// Body words of a `FramePush` row (`c`'s size field, in 8-byte units, less
+/// the frame header), as `emit` reads them.
+fn body_words(ev: &Event) -> usize {
+    (((ev.c() >> 8) & 0xfff) as usize * 8).saturating_sub(frame::HEADER) / 2
+}
+
+/// The `Full` log replay emits into: it keeps the last row `emit` logged.
+struct Capture(Option<Event>);
+
+impl FullLog for Capture {
+    fn append(&mut self, ev: &Event) {
+        self.0 = Some(*ev);
+    }
+    fn mark(&self) -> FullMark {
+        FullMark::ZERO
+    }
+    fn check(&self, _mark: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+    fn restore(&mut self, _mark: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+}
+
+/// Folds one logged row through `emit` and returns the row `emit` logged,
+/// with replay's rewrites put back (module doc).
 fn apply<St: ReplayStore>(
     st: &mut St,
     d: &mut St::Derived,
-    tape: &mut Tape<'_>,
-    order: &mut [u16; MAX_SHUFFLE],
+    cx: &mut Cursor<'_>,
     index: u32,
     row: &Event,
-) -> Result<(), ReplayError> {
+) -> Result<Event, ReplayError> {
     let bad = ReplayError::BadRow { index };
     let tape_err = |err| ReplayError::Chance { index, err };
+    if cx.prev != Some(row.batch) && row.batch == *st.regions().batch_next {
+        next_batch(st).map_err(|err| ReplayError::Emit { index, err })?;
+    }
+    cx.prev = Some(row.batch);
     let mut ev = *row;
-    let mut len = 0;
+    let mut payload: &[u16] = &[];
     match ev.event_kind() {
         Some(EventKind::Chance) => {
             let purpose = Purpose::from_u8(ev.cause).ok_or(bad)?;
-            let got = tape.chance(purpose, ev.a).map_err(tape_err)?;
+            let got = cx.tape.chance(purpose, ev.a).map_err(tape_err)?;
             if got != ev.b {
                 return Err(ReplayError::ChanceValue {
                     index,
@@ -286,16 +373,28 @@ fn apply<St: ReplayStore>(
             let r = st.regions();
             let lib = zone::library(ev.seat() as usize);
             let h = zone::header_of(r.index, lib).filter(|_| (ev.seat() as usize) < r.n);
-            len = h.map(|h| r.zones[h].len as usize).ok_or(bad)?;
-            if len > MAX_SHUFFLE {
-                return Err(bad);
-            }
-            tape.shuffle(&mut order[..len]).map_err(tape_err)?;
+            let len = h.map(|h| r.zones[h].len as usize).ok_or(bad)?;
+            let order = cx.order.get_mut(..len).ok_or(bad)?;
+            cx.tape.shuffle(order).map_err(tape_err)?;
+            payload = order;
             ev = ev.with_flags(SourceFlag::Tape as u8).with_c(0);
+        }
+        Some(EventKind::FramePush) if ev.a != NO_BODY => {
+            let n = body_words(&ev);
+            if cx.bodies.len() < n {
+                return Err(ReplayError::BodiesLeft {
+                    words: cx.bodies.len() as u32,
+                });
+            }
+            let (body, rest) = cx.bodies.split_at(n);
+            cx.bodies = rest;
+            payload = body;
+            ev.a = 0;
         }
         _ => {}
     }
-    emit::<NoJournal, (), St>(st, d, &mut (), &ev, &order[..len]).map_err(|err| match err {
+    let mut cap = Capture(None);
+    emit::<Full, Capture, St>(st, d, &mut cap, &ev, payload).map_err(|err| match err {
         EmitError::Move(err) => ReplayError::Move { index, err },
         EmitError::Undefined(_) | EmitError::Unsupported(_) => ReplayError::Unsupported {
             index,
@@ -304,5 +403,8 @@ fn apply<St: ReplayStore>(
         EmitError::Stale(_) | EmitError::BadOperand(_) => bad,
         err => ReplayError::Emit { index, err },
     })?;
-    Ok(())
+    let mut logged = cap.0.ok_or(bad)?;
+    logged.a = row.a;
+    logged = logged.with_flags(row.flags()).with_c(row.c());
+    Ok(logged)
 }

@@ -212,12 +212,27 @@ impl Regions<'_> {
         }
     }
 
+    /// `PushSpell` (CR 601.2a): card `a` moves to the top of the stack. Its
+    /// routine `b` is the spell's `stack_ability` (a u16 routine id), and a
+    /// `seat` other than none is its controller, the caster, who need not be
+    /// its owner (601.2a: a player casting another's card from exile).
     pub(super) fn fold_push_spell(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let k = K::PushSpell;
         let si = self.live(ev.a)?;
+        let routine = u16::try_from(ev.b).map_err(|_| EmitError::BadOperand(k))?;
+        let caster = match ev.seat() {
+            SEAT_NONE => None,
+            _ => Some(self.seat(ev, k)? as u8),
+        };
         let from = self.slots[si].zone;
         let plan = self.plan_move(si as u16, from, zone::stack(self.n), Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
         let r = self.parts().push_spell(si as u16)?;
+        let sl = &mut self.slots[si];
+        sl.stack_ability = routine;
+        if let Some(c) = caster {
+            sl.set_controller(c);
+        }
         Ok((
             r,
             Touched {
@@ -270,6 +285,13 @@ impl Regions<'_> {
         let stack = zone::stack(self.n);
         if self.slots[si].zone != stack {
             return Err(MoveError::NotInZone.into());
+        }
+        // Only an ability (PushAbility gave it a source; a spell has none) with
+        // no counter spill, so its move stays inside WRITES[PopStack]. A spell
+        // leaves by ZoneMove.
+        let sl = &self.slots[si];
+        if sl.stack_source == 0 || sl.spill != zone::END {
+            return Err(EmitError::BadOperand(k));
         }
         let plan = self.plan_move(si as u16, stack, zone::NONE, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
