@@ -173,6 +173,15 @@ impl<B: MarkOps> Regions<'_, B> {
             .position(|c| c.obj != 0 && ObjRef::from_u32(c.obj).slot as usize == si)
     }
 
+    /// Whether a live pair already blocks attacker row `arow` with blocker
+    /// row `brow`.
+    fn paired(&self, brow: usize, arow: usize) -> bool {
+        self.block_pairs.get(..self.n_pairs()).is_some_and(|ps| {
+            ps.iter()
+                .any(|p| usize::from(p.blocker) == brow && usize::from(p.attacker) == arow)
+        })
+    }
+
     pub(super) fn save_combat_header(&mut self, ev: u16) -> Result<(), EmitError> {
         if !self.mb.is_open() {
             return Ok(());
@@ -250,6 +259,16 @@ impl<B: MarkOps> Regions<'_, B> {
         })
     }
 
+    /// Whether attacking target `t` needs a new `ATTACKED` row: `t` is an
+    /// object (not a seat index) that has no row yet. `Some(())` when it does.
+    fn attacked_row(&self, t: u32) -> Result<Option<()>, EmitError> {
+        if (t as usize) < self.n {
+            return Ok(None);
+        }
+        let si = self.live(t)?;
+        Ok(self.row_of(si).is_none().then_some(()))
+    }
+
     /// `DeclareAttacker`: `a` the attacker, `b` its target (a seat index or
     /// a planeswalker's or battle's ObjRef), `flags` bit 0 entered (CR 508.4).
     pub(super) fn fold_declare_attacker(
@@ -276,9 +295,19 @@ impl<B: MarkOps> Regions<'_, B> {
         if i >= self.combatants.len() {
             return Err(full(i));
         }
+        // An attacked object (a planeswalker or battle) gets one `ATTACKED`
+        // row, so the combat check sees it stop being one (CR 506.4, 508.1b).
+        let attacked = self.attacked_row(ev.b)?.is_some();
+        let used = i + usize::from(attacked);
+        if used >= self.combatants.len() {
+            return Err(full(used));
+        }
         let entered = ev.flags() & ENTERED != 0;
         self.save_combat_header(ev.batch)?;
         self.save_combatant(i, ev.batch)?;
+        if attacked {
+            self.save_combatant(i + 1, ev.batch)?;
+        }
         self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
         let mut c = Combatant::ZERO;
         c.obj = ev.a;
@@ -286,7 +315,13 @@ impl<B: MarkOps> Regions<'_, B> {
         c.declared_target = ev.b;
         c.flags = role::ATTACKER | if entered { row_flag::ENTERED } else { 0 };
         self.put_row(i, c);
-        self.set_u16(at::N_COMBATANTS, i as u16 + 1);
+        if attacked {
+            let mut t = Combatant::ZERO;
+            t.obj = ev.b;
+            t.flags = role::ATTACKED;
+            self.put_row(i + 1, t);
+        }
+        self.set_u16(at::N_COMBATANTS, used as u16 + 1);
         if let Some(b) = self.combat.get_mut(at::ATTACKING_SEAT) {
             *b = atk as u8;
         }
@@ -324,6 +359,10 @@ impl<B: MarkOps> Regions<'_, B> {
         let existing = self.row_of(si);
         let n = self.n_rows();
         let brow = existing.unwrap_or(n);
+        // CR 509.1a: one pair per (blocker, attacker).
+        if existing.is_some() && self.paired(brow, arow) {
+            return Err(EmitError::BadOperand(k));
+        }
         let p = self.n_pairs();
         if brow >= self.combatants.len() {
             return Err(full(brow));

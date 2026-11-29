@@ -144,7 +144,14 @@ A combatant or block pair past S/4 is a capacity stall, counted, never a silent
 drop; G0 measures the largest token combat in the corpus against it. An object's
 combat role is the attacking and blocking bits of its slot status; its row is
 found by a scan of the live rows, which number a few dozen in a typical combat.
-The table is cleared when the combat phase ends (CR 511.3). Exceeding a capacity
+An attacked planeswalker or battle has its own `ATTACKED` row, written by the
+`DeclareAttacker` fold that targets it (one row however many attackers it
+has; none when the object already has a row), so the combat check can see it
+stop being one (506.4, 508.1b); damage reaches an attacked object only while
+that row is in combat (506.4c). A battle needs a protector (310.8) the store
+lacks (backlog B14). The `DeclareBlocker` fold refuses a second pair of one
+blocker with one attacker (509.1a). The table is cleared when the combat
+phase ends (CR 511.3). Exceeding a capacity
 is a counted capacity stall, never a silent drop.
 
 The three combat frames (04's frame table rows):
@@ -320,6 +327,12 @@ member only when it may legally block that member, and a bound such as menace
 blockers declared on that member, because CR 509.1b and 509.1c apply
 restrictions to the creature blockers are declared on, not to bandmates that
 become blocked through it.
+
+The block listing offers a first `BLOCK` of a menace attacker not yet blocked
+by the seat only when the seat has at least two creatures that can legally
+block it now (509.1b, 702.111b), and once one blocks it, offers only blocks of
+that attacker until a second is declared; with none left the frame is an
+error, never a finished seat.
 
 A menace creature banded with a vanilla one can be blocked by one creature
 declared on the vanilla member. During declaration a `DeclareBlocker` writes

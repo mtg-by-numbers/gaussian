@@ -91,6 +91,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             kind: DecisionKind::DeclareBlockers,
         }));
     }
+    // CR 702.111b: `options` always offers the second blocker a menace
+    // attacker is owed; with none the seat must not finish with one block.
+    if here && owed_menace(cx, seat).is_some() {
+        return Err(StepError::OutOfRange);
+    }
     finish_seat(cx, f)?;
     Ok(Flow::Continue)
 }
@@ -301,6 +306,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     action: u32,
 ) -> Result<(), StepError> {
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    super::pull(cx);
     match class_of(action) {
         class::DONE if owed_menace(cx, seat).is_some() => Err(StepError::OutOfRange),
         class::DONE => finish_seat(cx, f),
