@@ -1,0 +1,5 @@
+.cr/
+/target/
+/.spike/
+/.worktrees/
+/tools/spike/pins.local.toml

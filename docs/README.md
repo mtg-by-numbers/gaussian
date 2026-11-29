@@ -1,0 +1,50 @@
+# gaussian design docs (Phase 0 spike)
+
+Every rule of the game has exactly one home in gaussian. These docs say where,
+why, and how the reference engines handle the same rule. They are written
+before any engine code and become the checked-in HLD when the repo goes to
+GitHub; epics come from `hld/`, stories from `rules/`.
+
+Pins: CR effective 2026-09-25; source shas in [`tools/spike/pins.toml`](../tools/spike/pins.toml).
+
+```mermaid
+flowchart LR
+  G[glossary.md<br/>one word per concept] --> H[hld/<br/>architecture, then<br/>core topics HLD to LLD]
+  H --> R[rules/<br/>one doc per CR group:<br/>every rule id to its home]
+  R --> E[GitHub<br/>epics from hld/<br/>stories from rules/]
+  I[(.spike/index.json<br/>CR ids + gorge, Forge,<br/>XMage, phase.rs refs)] -. refs.py .-> H
+  I -. refs.py .-> R
+  C{{check.py<br/>every id, one home}} --> R
+```
+
+## Reading order
+
+1. [glossary.md](glossary.md): the vocabulary. Every doc uses these words and no synonyms.
+2. [hld/00-overview.md](hld/00-overview.md): the suite, the module map (the only legal values for a rule's home) and the step loop.
+3. `hld/` core topics: the hard mechanisms, each from HLD down to LLD.
+4. `rules/`: one doc per CR rule group, mapping every rule id to its home.
+
+## Rules for every doc
+
+| # | Rule | Check |
+|---|---|---|
+| 1 | **Common terminology.** Use [glossary](glossary.md) terms only. A new term goes in your doc's *Glossary additions* section, never inline as a synonym. | review |
+| 2 | **Pictures before prose.** A mechanism is a Mermaid diagram first (flowchart, sequenceDiagram, stateDiagram-v2, classDiagram), then at most three short sentences per paragraph. | `check.py` counts diagrams in hld/ |
+| 3 | **Comparisons are charts.** a vs b, or a now vs a before: a Mermaid `xychart-beta` chart, or a table when the values are of different kinds. Never a comparison in prose. | review |
+| 4 | **Always references.** Every rule cites its CR id. Every claim about gorge, Forge, XMage or phase.rs links pinned source (`tools/spike/refs.py` prints the links). | `check.py` link pins |
+| 5 | **Judge the competition.** For each reference engine: what it does, where, and a verdict (correct, partial, wrong, absent, not established) with the evidence. | review |
+| 6 | **Every rule id, one home.** Each rules doc has a rule map whose CR column covers its group's ids exactly once. | `check.py` |
+| 7 | **Speed is part of the design.** Each mechanism names its read-set, its write-set, its cost per transition and its allocations (none in core crates; a sign-off id elsewhere). | review |
+| 8 | **Copy nothing.** No code from any engine, no CR text beyond rule titles, no card text. Paraphrase in your own words. | review |
+| 9 | **Scope.** Only the engine suite in [hld/00-overview.md](hld/00-overview.md). No work outside it is mentioned. | review |
+
+## Tools
+
+```sh
+python3 tools/spike/index.py              # build .spike/index.json from the pins (0.2 s)
+python3 tools/spike/refs.py 613           # every rule id in group 613: CR text to read, gorge row, cited source links
+python3 tools/spike/refs.py 702.19 --brief
+python3 tools/spike/check.py              # every id has exactly one home; diagrams; pinned links
+```
+
+The CR text is fetched locally (`.cr/`, gitignored) and is for reading only.

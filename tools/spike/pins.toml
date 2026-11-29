@@ -1,0 +1,25 @@
+# Pins: the exact sources every reference in docs/ is written against.
+# Local checkout paths live in pins.local.toml (gitignored).
+[cr]
+effective = "2026-09-25"
+url = "https://media.wizards.com/2026/downloads/MagicCompRules%2020260925.txt"
+
+[gorge]
+sha = "28d54c578e2addac839f9cc5b159087290a9160e"
+url = "https://github.com/adams-shaun/gorge"
+
+[forge]
+sha = "06a3c05731cbe807e4a00b957d49c69178fc2076"
+url = "https://github.com/Card-Forge/forge"
+
+[xmage]
+sha = "7bbfb31587b33f070d5d5efd153ef0d0217afffa"
+url = "https://github.com/magefree/mage"
+
+[phase]
+sha = "b14f974787d86b6b6ade67aaaed67d32d68d7fd8"
+url = "https://github.com/phase-rs/phase"
+
+[oracle_grammar]
+sha = "727c7c64b2752e993db0732716b2c7beeebfe95c"
+url = "https://github.com/vishvananda/oracle-grammar"

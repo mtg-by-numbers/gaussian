@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Spike doc checks. Exit 1 on any failure.
+
+1. Every CR id at the pin appears in exactly one rule-map row under docs/rules/.
+   A rule map is a table whose header's first cell is "CR". Its first column
+   holds ids, ranges ("601.2a-601.2c" or "601.2a–601.2c") or lists ("601.2a, 601.2c").
+2. Every link into a reference engine's GitHub uses the pinned sha.
+3. Every hld/ core topic has at least three Mermaid blocks; every rules doc with
+   a "## Mechanism" section has at least one.
+4. Scope words that must not appear (rule 9).
+
+  python3 tools/spike/check.py            # all docs
+  python3 tools/spike/check.py 613 702    # only report ids of these groups
+"""
+import glob, json, os, re, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+IDX = json.load(open(os.path.join(ROOT, ".spike/index.json")))
+ORDER, P = IDX["order"], IDX["pins"]
+POS = {r: i for i, r in enumerate(ORDER)}
+TOK = re.compile(r"\d{3}(?:\.\d+[a-z]?)?")
+SCOPE = re.compile(r"\b(companion|PyTorch|private (?:repo|module|work)|training (?:loop|data|run)s?)\b", re.I)
+
+
+def ids_in(cell):
+    cell = cell.replace("`", "").replace("–", "-").replace("—", "-")
+    out = []
+    for part in re.split(r",\s*", cell):
+        part = part.strip()
+        m = re.fullmatch(r"(\d{3}(?:\.\d+[a-z]?)?)\s*-\s*(\d{3}(?:\.\d+[a-z]?)?|[a-z])", part)
+        if m:
+            a, b = m.group(1), m.group(2)
+            if len(b) == 1:
+                b = re.sub(r"[a-z]$", "", a) + b
+            if a in POS and b in POS:
+                out += ORDER[POS[a]:POS[b] + 1]
+            else:
+                out.append(("bad", part))
+        elif TOK.fullmatch(part):
+            out.append(part if part in POS else ("bad", part))
+        elif part:
+            out.append(("bad", part))
+    return out
+
+
+def rule_maps(path):
+    rows, in_map = [], False
+    for n, line in enumerate(open(path), 1):
+        if line.startswith("|"):
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if cells and cells[0] == "CR":
+                in_map = True
+                continue
+            if in_map and set(cells[0]) <= set("-: "):
+                continue
+            if in_map:
+                rows.append((n, cells[0]))
+        else:
+            in_map = False
+    return rows
+
+
+def main():
+    only = sys.argv[1:]
+    fails = []
+    seen = {}
+    for path in sorted(glob.glob(os.path.join(ROOT, "docs/rules/*.md"))):
+        rel = os.path.relpath(path, ROOT)
+        for n, cell in rule_maps(path):
+            for rid in ids_in(cell):
+                if isinstance(rid, tuple):
+                    fails.append(f"{rel}:{n}: not a CR id at the pin: {rid[1]!r}")
+                    continue
+                if rid in seen:
+                    fails.append(f"{rel}:{n}: {rid} already homed at {seen[rid]}")
+                else:
+                    seen[rid] = f"{rel}:{n}"
+    missing = [r for r in ORDER if r not in seen and (not only or any(r == g or r.startswith(g + ".") for g in only))]
+    groups = {}
+    for r in missing:
+        groups.setdefault(r[:3], []).append(r)
+    for g, rs in groups.items():
+        fails.append(f"group {g}: {len(rs)} ids without a home (first: {', '.join(rs[:6])})")
+    pinned = {P[k]["url"].split("github.com/")[1]: P[k]["sha"] for k in P if "url" in P[k] and "github.com" in P[k]["url"]}
+    for path in sorted(glob.glob(os.path.join(ROOT, "docs/**/*.md"), recursive=True)):
+        rel = os.path.relpath(path, ROOT)
+        text = open(path).read()
+        for m in re.finditer(r"https://github\.com/([^/\s]+/[^/\s]+)/blob/([0-9a-f]+)/", text):
+            repo, sha = m.group(1), m.group(2)
+            if repo in pinned and not pinned[repo].startswith(sha) and not sha.startswith(pinned[repo][:10]):
+                fails.append(f"{rel}: link to {repo} at {sha[:10]}, pin is {pinned[repo][:10]}")
+        mer = text.count("```mermaid")
+        if "/hld/" in path and not path.endswith("00-overview.md") and mer < 3:
+            fails.append(f"{rel}: {mer} Mermaid blocks; a core topic needs at least 3")
+        if "/rules/" in path and "## Mechanism" in text and mer < 1:
+            fails.append(f"{rel}: a Mechanism section without a diagram")
+        for m in SCOPE.finditer(text):
+            fails.append(f"{rel}: out-of-scope word {m.group(0)!r} (rule 9)")
+    total = len(ORDER)
+    print(f"homed {len(seen)}/{total} CR ids; {len(fails)} problems")
+    for f in fails[:200]:
+        print("  " + f)
+    sys.exit(1 if fails else 0)
+
+
+if __name__ == "__main__":
+    main()
