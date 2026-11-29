@@ -1,8 +1,17 @@
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/gen:gen.bzl", "gx_gen")
+
+# Records from the specs; never committed.
+GEN = gx_gen(
+    name = "generated",
+    crate = "gx-prog",
+)
 
 rust_library(
     name = "gx_prog",
     srcs = glob(["src/**/*.rs"]),
+    compile_data = GEN.compile_data,
+    rustc_env = GEN.rustc_env,
     visibility = ["//visibility:public"],
 )
 
@@ -10,6 +19,15 @@ rust_test(
     name = "smoke",
     srcs = ["tests/smoke.rs"],
     compile_data = ["src/lib.rs"],
+    deps = [
+        ":gx_prog",
+        "//crates/gx-alloc:gx_alloc",
+    ],
+)
+
+rust_test(
+    name = "gen",
+    srcs = ["tests/gen.rs"],
     deps = [
         ":gx_prog",
         "//crates/gx-alloc:gx_alloc",

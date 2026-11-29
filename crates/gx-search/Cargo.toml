@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 gx-core = { path = "../gx-core" }
+gx-infer = { path = "../gx-infer" }
 gx-alloc = { path = "../gx-alloc" }
 
 [lints]

@@ -7,6 +7,17 @@ D19; a decision beats any topic doc), [`docs/glossary.md`](docs/glossary.md) (th
 only words to use). Code that disagrees with the docs is wrong, or the docs change
 first.
 
+## Before a PR
+
+```sh
+tools/gate.sh                                   # the gate: last line `gate: PASS` or `gate: FAIL <step>`
+```
+
+Run it before opening a PR. A PR merges only on a green gate: CI runs the same
+script (`.github/workflows/gate.yml`, self-hosted runners, never on fork PRs).
+It runs the spike checks, the generator tests, `bazelisk test //...`, clippy and
+`cargo fmt --check`, and fetches the pinned bazelisk into `.bin/` if missing.
+
 ## Run
 
 ```sh
@@ -18,7 +29,11 @@ cargo clippy --workspace --all-targets -- -D warnings
 python3 tools/spike/check.py                    # every CR id has one home; diagrams; pinned links
 ```
 
-Get bazelisk into `.bin/` (gitignored) from the bazelisk GitHub releases.
+`tools/gate.sh` fetches bazelisk into `.bin/` (gitignored), pinned by version and checksum.
+Generated code is never committed: `tools/gen/` turns `docs/hld/layouts/*.toml` and
+`docs/hld/spec/*.toml` into the records and event tables of `gx-state`, `gx-prog` and
+`gx-blob`, through `gx_gen` (`tools/gen/gen.bzl`) under Bazel and each crate's `build.rs`
+under Cargo; sources `include!(env!("GX_GEN_LAYOUTS"))` (and `GX_GEN_EVENTS`).
 Box-local Bazel settings (remote or disk cache, output root) go in `user.bazelrc`
 (gitignored). Pipe long output to a file under `.spike/` and read its tail.
 
@@ -61,7 +76,7 @@ crate's `Cargo.toml` and its `BUILD.bazel` together.
 - event kinds and facets: `crates/gx-state/src/event.rs`, `docs/glossary.md` catalogues
 - IR enums: `crates/gx-ir/src/`
 - `alloc/signoffs.toml`
-- the gate (`.github/`, `tools/gate/`) and perf bases (`crates/gx-bench/bases/`)
+- the gate (`.github/`, `tools/gate.sh`, `tools/gate/`) and perf bases (`crates/gx-bench/bases/`)
 
 CODEOWNERS names `@mtg-by-numbers/maintainers`, a placeholder: the team must exist
 in the GitHub organisation, with write access, before review is enforced.

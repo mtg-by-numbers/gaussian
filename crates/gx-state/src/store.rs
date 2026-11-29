@@ -14,3 +14,7 @@ impl HeaderPlaceholder {
     /// A zeroed header.
     pub const ZERO: Self = Self { _line: [0; 64] };
 }
+
+// Store and derived records from docs/hld/layouts/ (tools/gen/layouts.py), one
+// module per owner doc; generated at build time, never committed.
+include!(env!("GX_GEN_LAYOUTS"));

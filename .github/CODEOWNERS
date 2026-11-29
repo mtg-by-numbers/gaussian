@@ -15,4 +15,5 @@
 # The gate and perf bases
 /.github/                           @mtg-by-numbers/maintainers
 /tools/gate/                        @mtg-by-numbers/maintainers
+/tools/gate.sh                      @mtg-by-numbers/maintainers
 /crates/gx-bench/bases/             @mtg-by-numbers/maintainers

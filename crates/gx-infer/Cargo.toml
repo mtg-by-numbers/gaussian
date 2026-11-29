@@ -8,7 +8,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
-gx-search = { path = "../gx-search" }
+gx-core = { path = "../gx-core" }
 gx-alloc = { path = "../gx-alloc" }
 
 [lints]

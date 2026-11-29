@@ -4,3 +4,7 @@
 
 /// Placeholder so the smoke test has a type to touch; replaced by the design.
 pub struct Placeholder;
+
+// Program records from docs/hld/layouts/02-*.toml (tools/gen/layouts.py);
+// generated at build time, never committed.
+include!(env!("GX_GEN_LAYOUTS"));

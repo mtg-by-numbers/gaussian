@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# The gate: run before opening a PR; a PR merges only on a green gate (AGENTS.md).
+# CI runs this same script (.github/workflows/gate.yml).
+#
+#   tools/gate.sh                    # every step, in order; stops at the first failure
+#
+# The last line is `gate: PASS` or `gate: FAIL <step>`; the exit status is 0 or 1.
+# Bazelisk is fetched into .bin/ (gitignored) when missing, pinned by version and checksum.
+set -uo pipefail
+
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.cargo/bin:$PATH"
+
+BAZELISK_VERSION=v1.30.0
+BAZELISK_SHA256_LINUX_AMD64=a248ae2b2b62b5baebb748f6fba7203bff1a27e5d01b55399a8406744cb539e8
+BAZELISK_SHA256_LINUX_ARM64=b2bcc040c213b44586b121bda6d983c35df121b917c3a7a66fb16f2fa0df1a4f
+
+fail() {
+	echo "gate: FAIL $1"
+	exit 1
+}
+
+fetch_bazelisk() {
+	[ -x .bin/bazelisk ] && return 0
+	local arch sum
+	case "$(uname -m)" in
+	x86_64) arch=amd64 sum=$BAZELISK_SHA256_LINUX_AMD64 ;;
+	aarch64 | arm64) arch=arm64 sum=$BAZELISK_SHA256_LINUX_ARM64 ;;
+	*)
+		echo "no pinned bazelisk for $(uname -m)"
+		return 1
+		;;
+	esac
+	mkdir -p .bin
+	curl -fsSL -o .bin/bazelisk.part \
+		"https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-linux-$arch" || return 1
+	echo "$sum  .bin/bazelisk.part" | sha256sum -c --quiet - || return 1
+	chmod +x .bin/bazelisk.part && mv .bin/bazelisk.part .bin/bazelisk
+}
+
+# step NAME CMD...: runs CMD, prints its time; on failure prints the verdict and exits.
+step() {
+	local name=$1 t0 rc
+	shift
+	echo "== $name"
+	t0=$SECONDS
+	"$@"
+	rc=$?
+	echo "== $name: rc=$rc $((SECONDS - t0))s"
+	[ "$rc" -eq 0 ] || fail "$name"
+}
+
+t_start=$SECONDS
+step bazelisk fetch_bazelisk
+step spike-check python3 tools/spike/check.py
+step layout-check python3 tools/spike/layout.py --check
+step gen-tests python3 -m unittest tools/gen/test_gen.py
+step bazel-test .bin/bazelisk test //...
+step clippy cargo clippy --workspace --all-targets -- -D warnings
+step fmt cargo fmt --check
+echo "gate: total $((SECONDS - t_start))s"
+echo "gate: PASS"

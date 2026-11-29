@@ -1,0 +1,29 @@
+# The gate (tools/gate.sh) on the self-hosted gaussian runners. A PR merges only
+# on a green gate (AGENTS.md). The review page (tools/spike/site.py) is not built
+# in CI.
+name: gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  gate:
+    # Never run a fork's code on the self-hosted runners.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, gaussian]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: gate
+        run: tools/gate.sh

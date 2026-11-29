@@ -68,7 +68,7 @@ name = "gx-infer"
 version = "0.0.0"
 dependencies = [
  "gx-alloc",
- "gx-search",
+ "gx-core",
 ]
 
 [[package]]
@@ -113,6 +113,7 @@ version = "0.0.0"
 dependencies = [
  "gx-alloc",
  "gx-core",
+ "gx-infer",
 ]
 
 [[package]]

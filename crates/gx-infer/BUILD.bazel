@@ -4,7 +4,7 @@ rust_library(
     name = "gx_infer",
     srcs = glob(["src/**/*.rs"]),
     deps = [
-        "//crates/gx-search:gx_search",
+        "//crates/gx-core:gx_core",
         "//crates/gx-alloc:gx_alloc",
     ],
     visibility = ["//visibility:public"],
