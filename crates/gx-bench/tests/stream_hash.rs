@@ -13,10 +13,18 @@
 //!   stream_hash` (it rewrites the file from this run; give the reason in the
 //!   commit message, and on a merge conflict regenerate instead of merging).
 //! - **The store is checked by equality, not by a number.** Two runs of one
-//!   stream end at one store hash; a replay of the answer journal (the
-//!   decision indices the first run recorded) on a fresh start reaches the
-//!   same rows, row hash and store hash; a search probe undone under its mark
-//!   leaves the store byte-equal to the start (D6; CR 734.1).
+//!   stream end at one store hash (that catches nondeterminism). A seeded
+//!   walk runs in chunks, each under an undo mark: after the rollback the
+//!   store must be byte-equal to the chunk's start, so a store write that
+//!   bypasses `emit` (and so the undo journal) fails
+//!   (`an_unexplained_store_byte_fails_the_chunk_rollback_*` flip one). A
+//!   search probe undone under its mark leaves the store byte-equal to the
+//!   start (D6; CR 734.1).
+//!
+//!   The walks are not replayed through `gx_log::replay::verify` yet: that
+//!   needs the staged payloads (a frame body, a shuffle order, a trigger
+//!   record) beside each row, and `FullLog::append` hands the log the row
+//!   alone, so a `Record` fed from it replays to `BodiesLeft`.
 
 gx_alloc::install!();
 
@@ -67,10 +75,13 @@ impl FullLog for HashLog {
     }
 }
 
+/// Steps one undo-marked chunk of the seeded walk takes.
+const CHUNK: usize = 24;
+
 macro_rules! drive {
     ($m:ident) => {
         mod $m {
-            use super::{HashLog, SEED, fnv};
+            use super::{CHUNK, HashLog, SEED, fnv};
             use gx_bench::transition::$m::{N, St, World};
             use gx_blob::StoreCodec;
             use gx_core::act;
@@ -97,29 +108,16 @@ macro_rules! drive {
                 apply::<Full, HashLog, St, StoreRng>(&mut w.g, &mut w.d, log, &mut env, d.tag, i)
             }
 
-            /// `transition`'s walk under `Full`: (rows, row hash, blob hash).
-            /// Each answer is index 0, or the next of `journal` when given
-            /// (a replay); a live run appends the indices it took to `out`.
-            pub fn walk(
-                steps: u32,
-                journal: Option<&[u16]>,
-                out: &mut Vec<u16>,
-            ) -> (u64, u64, u64) {
+            /// `transition`'s walk under `Full`, every answer index 0:
+            /// (rows, row hash, blob hash).
+            pub fn walk(steps: u32) -> (u64, u64, u64) {
                 let (mut w, mut d) = World::started().expect("start");
                 let mut buf = vec![0u8; <St as StoreCodec>::BYTES];
                 let mut log = HashLog::new();
                 let mut bh = SEED;
                 let armed = gx_alloc::check::arm();
                 for k in 0..steps {
-                    let i = match journal {
-                        Some(j) => match j.get(k as usize) {
-                            Some(&i) => i,
-                            None => break,
-                        },
-                        None => 0,
-                    };
-                    out.push(i);
-                    match apply_full(&mut w, &mut log, &d, i).expect("apply") {
+                    match apply_full(&mut w, &mut log, &d, 0).expect("apply") {
                         Outcome::Decision(next) => d = next,
                         _ => break,
                     }
@@ -130,6 +128,61 @@ macro_rules! drive {
                 bh = blob(&w, &mut buf, bh);
                 assert_eq!(armed.disarm(), 0, "the walk allocates nothing");
                 (log.n, log.h, bh)
+            }
+
+            /// A walk with seeded answers, in chunks. Each chunk is run under
+            /// an undo mark and rolled back (the store must equal the chunk's
+            /// start), then run again for real from the same answers. With
+            /// `tamper` one store byte is written outside `emit` before the
+            /// rollback. Returns the blob hash after the last chunk and the
+            /// answer indices used (a bit mask).
+            pub fn undo_walk(chunks: u32, seed: u32, tamper: bool) -> (u64, u64) {
+                let (mut w, mut d) = World::started().expect("start");
+                let mut buf = vec![0u8; <St as StoreCodec>::BYTES];
+                let mut keeps = [Event::ZERO; 4];
+                let (mut bh, mut seen, mut s) = (SEED, 0u64, seed);
+                let armed = gx_alloc::check::arm();
+                for c in 0..chunks {
+                    let start = blob(&w, &mut buf, SEED);
+                    let m = open_mark::<Undo, (), St>(&mut *w.g, &()).expect("mark");
+                    let mut ans = [0u16; CHUNK];
+                    let mut at = d;
+                    let mut n = 0;
+                    for a in &mut ans {
+                        s = s.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                        *a = ((s >> 16) % u32::from(at.count.max(1))) as u16;
+                        seen |= 1 << (*a).min(63);
+                        n += 1;
+                        match w.apply::<Undo>(&at, *a).expect("probe") {
+                            Outcome::Decision(next) => at = next,
+                            _ => break,
+                        }
+                    }
+                    if tamper {
+                        w.g.cmd_damage[0][0] ^= 1;
+                    }
+                    rollback::<Undo, (), St>(&mut w.g, &mut w.d, &mut (), m, &mut keeps, &[])
+                        .expect("rollback");
+                    assert_eq!(
+                        blob(&w, &mut buf, SEED),
+                        start,
+                        "chunk {c}: the rolled-back store is not the chunk's start"
+                    );
+                    match w.step::<Undo>().expect("re-pose") {
+                        Outcome::Decision(first) => d = first,
+                        _ => break,
+                    }
+                    // The same answers, for real.
+                    for a in ans.iter().take(n) {
+                        match w.apply::<Undo>(&d, *a).expect("advance") {
+                            Outcome::Decision(next) => d = next,
+                            _ => break,
+                        }
+                    }
+                    bh = blob(&w, &mut buf, bh);
+                }
+                assert_eq!(armed.disarm(), 0, "the undo walk allocates nothing");
+                (bh, seen)
             }
 
             /// `search_mark`'s loop: each action probed under an `Undo`
@@ -176,12 +229,8 @@ macro_rules! drive {
             }
 
             /// `trigger_wipe4`'s board, wiped and placed under `Full`; the
-            /// answers are as in `walk`.
-            pub fn wipe(
-                watchers: usize,
-                journal: Option<&[u16]>,
-                out: &mut Vec<u16>,
-            ) -> (u64, u64, u64) {
+            /// answers are `asked % count`.
+            pub fn wipe(watchers: usize) -> (u64, u64, u64) {
                 let mut w = World::blank(N as u8, 1).expect("blank");
                 let mut ev = [Event::ZERO; 10 * N];
                 let mut at = ev.iter_mut();
@@ -223,7 +272,7 @@ macro_rules! drive {
                     );
                     gx_core::control::trigger::hook(&mut cx).expect("hook");
                 }
-                let mut asked = 0u64;
+                let (mut asked, mut seen) = (0u64, 0u64);
                 let mut o = {
                     let mut src = StoreRng;
                     let mut env = Env::new(&mut src, &w.book, &mut *w.x);
@@ -231,17 +280,15 @@ macro_rules! drive {
                 };
                 let mut bh = SEED;
                 while let Ok(Outcome::Decision(d)) = o {
-                    let i = match journal {
-                        Some(j) => j.get(asked as usize).copied().unwrap_or(0),
-                        None => (asked % u64::from(d.count.max(1))) as u16,
-                    };
-                    out.push(i);
+                    let i = (asked % u64::from(d.count.max(1))) as u16;
+                    seen |= 1 << i.min(63);
                     o = apply_full(&mut w, &mut log, &d, i);
                     asked += 1;
                     bh = blob(&w, &mut buf, bh);
                 }
                 assert!(matches!(o, Err(StepError::NoGame)), "placed: {o:?}");
                 assert_eq!(armed.disarm(), 0, "the wipe allocates nothing");
+                assert!(seen.count_ones() > 1, "the wipe took one answer");
                 (log.n ^ asked << 32, log.h, bh)
             }
         }
@@ -302,34 +349,53 @@ fn pin(name: &str, rows: u64, hash: u64) {
     std::fs::write(path, text).expect("write the pins");
 }
 
-type Run<'a> = &'a dyn Fn(Option<&[u16]>, &mut Vec<u16>) -> (u64, u64, u64);
-
-/// Two runs of one stream end at one (rows, row hash, store hash); the
-/// journal of the first answers the second, a replay from a fresh start, and
-/// reaches the same triple. No number is pinned for the store.
-fn equal_runs(name: &str, run: Run) -> (u64, u64, u64) {
-    let cap = || Vec::with_capacity(1 << 16);
-    let mut journal = cap();
-    let first = run(None, &mut journal);
-    assert_eq!(
-        run(None, &mut cap()),
-        first,
-        "{name}: two runs of one stream differ"
-    );
-    assert_eq!(
-        run(Some(&journal), &mut cap()),
-        first,
-        "{name}: the replay left the recording"
-    );
+/// Two runs of one stream end at one (rows, row hash, store hash): that
+/// catches nondeterminism.
+fn equal_runs(name: &str, run: &dyn Fn() -> (u64, u64, u64)) -> (u64, u64, u64) {
+    let first = run();
+    assert_eq!(run(), first, "{name}: two runs of one stream differ");
     first
 }
 
 #[test]
 fn a_long_walk_streams_the_same_rows_and_store() {
-    let (rows, hash, _) = equal_runs("walk4", &|j, o| n4::walk(4000, j, o));
+    let (rows, hash, _) = equal_runs("walk4", &|| n4::walk(4000));
     pin("walk4", rows, hash);
-    let (rows, hash, _) = equal_runs("walk8", &|j, o| n8::walk(4000, j, o));
+    let (rows, hash, _) = equal_runs("walk8", &|| n8::walk(4000));
     pin("walk8", rows, hash);
+}
+
+#[test]
+fn a_seeded_walk_rolls_back_to_each_chunk_start() {
+    // Varied answers (the pinned walk takes index 0 throughout), no pin: the
+    // check is the rollback equality inside each chunk.
+    let (a, seen) = n4::undo_walk(40, 0x5eed, false);
+    assert!(seen.count_ones() > 1, "the seeded walk took one answer");
+    assert_eq!(
+        n4::undo_walk(40, 0x5eed, false).0,
+        a,
+        "undo4: two runs differ"
+    );
+    let (a, seen) = n8::undo_walk(40, 0xfeed, false);
+    assert!(seen.count_ones() > 1, "the seeded walk took one answer");
+    assert_eq!(
+        n8::undo_walk(40, 0xfeed, false).0,
+        a,
+        "undo8: two runs differ"
+    );
+}
+
+#[test]
+#[should_panic(expected = "the rolled-back store is not the chunk's start")]
+fn an_unexplained_store_byte_fails_the_chunk_rollback_n4() {
+    // One byte written outside `emit` that no undo row explains.
+    n4::undo_walk(2, 7, true);
+}
+
+#[test]
+#[should_panic(expected = "the rolled-back store is not the chunk's start")]
+fn an_unexplained_store_byte_fails_the_chunk_rollback_n8() {
+    n8::undo_walk(2, 7, true);
 }
 
 #[test]
@@ -346,8 +412,8 @@ fn search_probes_restore_the_same_store() {
 
 #[test]
 fn a_wipe_places_the_same_triggers() {
-    let (rows, hash, _) = equal_runs("wipe4", &|j, o| n4::wipe(4, j, o));
+    let (rows, hash, _) = equal_runs("wipe4", &|| n4::wipe(4));
     pin("wipe4", rows, hash);
-    let (rows, hash, _) = equal_runs("wipe8", &|j, o| n8::wipe(4, j, o));
+    let (rows, hash, _) = equal_runs("wipe8", &|| n8::wipe(4));
     pin("wipe8", rows, hash);
 }
