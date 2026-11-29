@@ -561,7 +561,9 @@ fn a_cleanup_batch_that_waits_on_a_choice_still_ends_every_effect() {
         },
     );
     assert_eq!(armed.disarm(), 0);
-    assert!(waited > 0, "the cleanup batch waited in a Replace frame");
+    // #385 (CR 514.2, 614.5): the damage row is proposed once per cleanup,
+    // so its replacement choice is posed exactly once.
+    assert_eq!(waited, 1, "the damage-removal choice is posed once");
     let log = w.log.rows();
     let ends: Vec<u32> = where_(log, K::CeEnd).map(|(_, _, e)| e.c()).collect();
     assert_eq!(ends.len(), N, "every record ends once: {ends:?}");
