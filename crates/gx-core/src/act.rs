@@ -441,7 +441,49 @@ fn draw_nth<G: EmitStore + ?Sized>(g: &mut G, seat: u8, k: usize) -> u32 {
 /// phase-2 match, and phase 4 observes the other entries
 /// ([`crate::trigger::after_write`]) into the same match list. An empty batch writes nothing and
 /// takes no id.
+/// Facets whose change can end a combatant's place in combat: types and
+/// control (10 "Combat check").
+const COMBAT_INPUTS: gx_state::event::facet::FacetSet = gx_state::event::facet::CE
+    | gx_state::event::facet::CONTROLLER
+    | gx_state::event::facet::CHARS_BASE;
+
+/// [`commit_rows`], then the combat check (10 "Combat check", CR 506.4):
+/// while the combatant table is not empty, a batch whose write-set meets
+/// [`COMBAT_INPUTS`] pulls `chars` and emits a `RemoveFromCombat` per
+/// combatant that left, in the same batch. Outside combat, or for a batch
+/// that changes no type or control, it costs one compare.
 fn commit<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    rows: &[Event],
+    batch: u16,
+    run: Run<'_, O>,
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+    O: observe::Observe + ?Sized,
+{
+    let payload = run.payload;
+    commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, run)?;
+    if crate::control::combat::rows(&*g.regions().combat) == 0
+        || !rows.iter().any(|e| e.may_write() & COMBAT_INPUTS != 0)
+    {
+        return Ok(());
+    }
+    loop {
+        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+        let mut out = [Event::ZERO; 16];
+        let k = crate::control::combat::removals(g, &d.view(), &mut out);
+        let Some(gone) = out.get(..k).filter(|x| !x.is_empty()) else {
+            return Ok(());
+        };
+        emit_rows::<J, L, G>(g, d, log, gone, batch, payload)?;
+    }
+}
+
+fn commit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
@@ -581,6 +623,26 @@ const BATTLE: u16 = 1 << 1;
 /// same batch (120.3f, 702.15b). `chars` is the pre-batch view: the batch's
 /// damage is simultaneous. A source that has left reads no keywords (its LKI
 /// is not consulted yet).
+/// The characteristics of departed source `src` as the resolving stack
+/// object holds them (the top of the stack; a triggered ability's source
+/// LKI row, 08 "Lifetimes"), if it names `src`. Runs only when `src` no
+/// longer resolves: one stack read and one LKI row, never a scan.
+fn held_source_lki<G: EmitStore + ?Sized>(
+    g: &mut G,
+    src: u32,
+) -> Option<gx_state::store::d06_layers::ChEntry> {
+    use gx_state::event::push_ability::{ACTIVATED, LKI_MASK};
+    let r = g.regions();
+    let top = *zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?;
+    let obj = r.slots.get(usize::from(top))?;
+    if obj.cast_flags & ACTIVATED != 0 || obj.stack_source != src {
+        return None;
+    }
+    let row = (obj.cast_flags & LKI_MASK).checked_sub(1)?;
+    let l = r.lki.get(usize::from(row)).filter(|l| l.old == src)?;
+    Some(chars::from_bytes(&l.chars_copy))
+}
+
 pub(crate) fn damage_results<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
@@ -598,7 +660,10 @@ where
     pcx.pull(&*g, d, ViewId::Chars)?;
     let (kw, src_ctl) = {
         let ss = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(src));
-        ss.and_then(|x| chars::get(&d.view(), x as usize))
+        let live = ss.and_then(|x| chars::get(&d.view(), x as usize));
+        // A source that has left reads its last known information (CR
+        // 608.2h, 113.7a): the LKI row the resolving stack object holds.
+        live.or_else(|| held_source_lki(g, src))
             .map_or((0, None), |e| (chars::keywords(&e), Some(e.controller())))
     };
     let life = (kw & chars::kw::LIFELINK != 0)

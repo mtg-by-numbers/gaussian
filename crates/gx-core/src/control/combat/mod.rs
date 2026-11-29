@@ -346,13 +346,89 @@ fn phased_out<G: EmitStore>(g: &mut G, o: ObjRef) -> bool {
 /// 506.4d, 506.4e): not a creature, a controller change, or an attacked
 /// permanent no longer a planeswalker or battle.
 fn leaves(u: &Unit, flags: u8, active: u8, def: u8) -> bool {
-    let creature = u.types & ty::CREATURE != 0;
+    leaves_as(u.types, u.controller, flags, active, def)
+}
+
+/// [`leaves`] from a combatant's types and controller.
+fn leaves_as(types: u16, controller: u8, flags: u8, active: u8, def: u8) -> bool {
+    let creature = types & ty::CREATURE != 0;
     match flags & combat_role::MASK {
-        combat_role::ATTACKER => !creature || u.controller != active,
-        combat_role::BLOCKER => !creature || def & (1u8 << (u.controller & 7)) == 0,
-        combat_role::ATTACKED => u.types & (ty::PLANESWALKER | ty::BATTLE) == 0,
+        combat_role::ATTACKER => !creature || controller != active,
+        combat_role::BLOCKER => !creature || def & (1u8 << (controller & 7)) == 0,
+        combat_role::ATTACKED => types & (ty::PLANESWALKER | ty::BATTLE) == 0,
         _ => false,
     }
+}
+
+/// The seat blocker row `b` defends: the seat its first blocked attacker
+/// attacks, or the controller of the permanent it attacks (CR 509.1a).
+/// `None` when the row blocks nothing or the target is gone.
+fn defended<G: EmitStore>(g: &mut G, v: &gx_view::derive::View<'_>, b: usize) -> Option<u8> {
+    let r = g.regions();
+    let n = u16_at(&*r.combat, combat_at::N_PAIRS) as usize;
+    let p = r
+        .block_pairs
+        .iter()
+        .take(n)
+        .find(|p| usize::from(p.blocker) == b)?;
+    let t = r.combatants.get(usize::from(p.attacker))?.target;
+    if t < crate::exec::SEAT_LIMIT {
+        return u8::try_from(t).ok();
+    }
+    let slot = gx_state::store::resolve(r.slots, ObjRef::from_u32(t))?;
+    chars::get(v, usize::from(slot)).map(|e| e.controller())
+}
+
+/// The combat check at the end of an `act` batch (10 "Combat check", CR
+/// 506.4): `RemoveFromCombat` rows into `out` for every combatant that is
+/// phased out, stopped being a creature (or a planeswalker or battle when
+/// attacked), is an attacker no longer controlled by the active seat, or a
+/// blocker no longer controlled by the seat it defends (a control change
+/// between two defending seats included). `chars` must be fresh. Returns
+/// the rows written; costs one compare when the table is empty.
+pub fn removals<G: EmitStore>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    out: &mut [gx_state::event::Event],
+) -> usize {
+    let n = rows(&*g.regions().combat);
+    if n == 0 {
+        return 0;
+    }
+    let active = super::step::active(g);
+    let def = defending(g);
+    let mut k = 0;
+    for i in 0..n {
+        let Some(c) = g
+            .regions()
+            .combatants
+            .get(i)
+            .copied()
+            .filter(|c| c.obj != 0)
+        else {
+            continue;
+        };
+        let o = ObjRef::from_u32(c.obj);
+        let Some(s) = g.regions().slots.get(usize::from(o.slot)).copied() else {
+            continue;
+        };
+        if s.incarnation != o.incarnation {
+            continue;
+        }
+        let gone = s.status & status::PHASED_OUT != 0
+            || chars::get(v, usize::from(o.slot)).is_some_and(|e| {
+                let ctl = e.controller();
+                leaves_as(chars::types(&e), ctl, c.flags, active, def)
+                    || (c.flags & combat_role::MASK == combat_role::BLOCKER
+                        && defended(g, v, i).is_some_and(|d| d != ctl))
+            });
+        if gone && let Some(slot) = out.get_mut(k) {
+            *slot = gx_state::event::Event::new(gx_state::event::EventKind::RemoveFromCombat, 0)
+                .with_a(c.obj);
+            k += 1;
+        }
+    }
+    k
 }
 
 /// One `RemoveFromCombat` row per live combatant, staged from row `from` of

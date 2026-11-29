@@ -360,3 +360,48 @@ fn damage_to_a_player_with_no_seat_count_is_dealt() {
     assert_eq!(t.g.seats[1].life, 17);
     assert_eq!(t.log.of(K::LoseLife).count(), 1);
 }
+
+/// F22 (CR 608.2h, 113.7a, 702.15b): a lifelink source that has left the
+/// battlefield before its triggered ability resolves still gains its
+/// controller life, read from the LKI row the stack object holds (08
+/// "Lifetimes"). Before the fix the departed source had no keywords, so
+/// its controller gained nothing.
+#[test]
+fn a_departed_lifelink_source_reads_last_known_information() {
+    use gx_state::event::push_ability::LKI_MASK;
+    use gx_state::store::d01_store_identity_zones::Lki;
+    use gx_view::derive::Buffer;
+    let mut t = Game::new();
+    let src = t.bf(LEECH, 0);
+    let mut x = Box::new(gx_state::scratch::n4::Scratch::ZERO);
+    let mut pcx = PullCx::new(&Faces, &mut *x);
+    pcx.pull(&*t.g, &mut *t.d, gx_view::derive::ViewId::Chars)
+        .unwrap();
+    let si = src.slot as usize;
+    let mut lki = Lki {
+        old: src.to_u32(),
+        ..Lki::ZERO
+    };
+    lki.chars_copy
+        .copy_from_slice(&t.d.view().chars[48 * si..48 * si + 48]);
+    let die = Event::zone_move(
+        1,
+        src.to_u32(),
+        pack_dest(zone::graveyard(0), Pos::Top),
+        Cause::Destroy,
+    );
+    t.emit(&die);
+    t.g.lki[0] = lki;
+    t.g.lki_free[0] &= !1;
+    // The triggered ability on the stack, holding its source's LKI row 0.
+    let ab = t.next;
+    t.next += 1;
+    let to = pack_dest(zone::stack(4), Pos::Top);
+    t.emit(&Event::zone_move(0, ab as u32, to, Cause::Create).with_b(u32::from(LEECH)));
+    let s = &mut t.g.slots[ab as usize];
+    s.stack_source = src.to_u32();
+    s.cast_flags = 1 & LKI_MASK;
+    t.run("DEAL_DAMAGE r0, r1, #3\nRET", &[src.to_u32(), 1]);
+    assert_eq!(t.g.seats[1].life, 17, "the damage is dealt");
+    assert_eq!(t.g.seats[0].life, 23, "lifelink by last known information");
+}

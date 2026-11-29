@@ -1,6 +1,7 @@
 //! Undo marks: open, close, keep and rollback (03 "Undo marks", D6, CR 734.1).
 
 use super::*;
+use crate::store::d07_replacement::Shield;
 
 // ---------------------------------------------------------------- marks
 
@@ -146,6 +147,32 @@ struct Restore<'r, 'a, 'd, B> {
 }
 
 impl<B: MarkOps> Restore<'_, '_, '_, B> {
+    /// A shield restore: one row's `remaining`, or a whole freed row (F22).
+    fn shield(&mut self, target: u16, off: usize, p: &[u8]) -> bool {
+        let ok = if target == pool::SHIELD_ROW {
+            let k = off / Shield::SIZE;
+            match (self.r.shields.get_mut(k), super::shields::row_from_bytes(p)) {
+                (Some(sh), Some(v)) if off.is_multiple_of(Shield::SIZE) => {
+                    *sh = v;
+                    true
+                }
+                _ => false,
+            }
+        } else {
+            match (self.r.shields.get_mut(off / 2), p) {
+                (Some(sh), &[lo, hi]) if off.is_multiple_of(2) => {
+                    sh.remaining = u16::from_le_bytes([lo, hi]);
+                    true
+                }
+                _ => false,
+            }
+        };
+        if ok {
+            self.facets |= facet::SHIELDS;
+        }
+        ok
+    }
+
     fn order(&mut self, slot: u16, p: &[u8]) -> bool {
         if p.len() != 8 {
             return false;
@@ -300,16 +327,7 @@ impl<B: MarkOps> UndoTarget for Restore<'_, '_, '_, B> {
                     self.facets |= facet::CMDR_DAMAGE;
                     true
                 }
-                pool::SHIELD_REMAINING => {
-                    match (self.r.shields.get_mut(off / 2), p) {
-                        (Some(sh), &[lo, hi]) if off.is_multiple_of(2) => {
-                            sh.remaining = u16::from_le_bytes([lo, hi]);
-                        }
-                        _ => return false,
-                    }
-                    self.facets |= facet::SHIELDS;
-                    true
-                }
+                pool::SHIELD_REMAINING | pool::SHIELD_ROW => self.shield(rec.target, off, p),
                 id => self.word(id, off, p),
             },
             region::HISTORY => {

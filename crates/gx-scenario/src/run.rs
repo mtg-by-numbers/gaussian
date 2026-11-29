@@ -25,6 +25,9 @@ pub enum Observed {
     Differs(String),
     /// The engine cannot observe this fact yet.
     Unknown,
+    /// The engine failed while observing (an engine or allocation error):
+    /// the run fails at that line, never `dry` (F36; 16 "Dry proves nothing").
+    Broken(String),
 }
 
 /// Why an engine did not take a setup, tape or action statement.
@@ -425,6 +428,10 @@ pub fn run<E: Engine>(sc: &Scenario, pin: &Pin, engine: &mut E) -> Outcome {
                     msg: format!("expected {e:?}, engine has {got}"),
                 }),
                 Observed::Unknown => unknown = true,
+                Observed::Broken(why) => fails.push(Problem {
+                    line: *line,
+                    msg: format!("expected {e:?}, engine error: {why}"),
+                }),
             },
         }
     }

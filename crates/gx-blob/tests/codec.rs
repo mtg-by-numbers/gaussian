@@ -273,7 +273,12 @@ macro_rules! suite {
                         let ev = random_event(&g, &mut p);
                         let _ = em::<Undo>(&mut g, &mut d, ev);
                     }
-                    assert_eq!(g.encode(&mut after), Err(CodecError::OpenMark));
+                    // An open mark makes an L1 blob carrying it (F33): see
+                    // tests/fx_blob.rs for its round trip.
+                    let mut l1 = vec![0u8; St::MAX_BYTES];
+                    let k = g.encode(&mut l1).unwrap();
+                    assert_eq!(l1[hdr!(level)], schema::LEVEL_L1);
+                    assert!(k > St::BYTES);
                     rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
                     let armed = gx_alloc::check::arm();
                     g.encode(&mut after).unwrap();
@@ -403,11 +408,10 @@ macro_rules! suite {
                     g.encode_with(&Holey, &mut buf),
                     Err(CodecError::Order { cix: 3 })
                 );
+                // Only the identity order until `canon` rewrites references (F33).
                 assert_eq!(
                     g.encode_with(&Past(1), &mut buf),
-                    Err(CodecError::Order {
-                        cix: schema::$m::SLOTS - 1
-                    })
+                    Err(CodecError::Order { cix: 0 })
                 );
             }
 
@@ -424,6 +428,7 @@ macro_rules! suite {
                     St::BYTES < core::mem::size_of::<St>(),
                     "no mark buffer, no padding"
                 );
+                assert!(St::MAX_BYTES > St::BYTES);
                 assert_eq!(St::SEATS as usize, N);
             }
         }

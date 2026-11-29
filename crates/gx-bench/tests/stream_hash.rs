@@ -227,16 +227,20 @@ drive!(n8);
 // Re-pinned a fourth time, rows and row hashes unchanged: the store header's
 // reserve gave 2 bytes to the slot high-water mark (01 "Slot high-water
 // mark"), which moved the blob's header schema and every store's bytes.
-const WALK4: (u64, u64, u64) = (34780, 13006669334575297011, 18411967817371921114);
-const WALK8: (u64, u64, u64) = (27486, 13862572861210411206, 9204806097327935699);
-const SEARCH4: u64 = 9756285580118521725;
-const SEARCH8: u64 = 12124737089041380641;
+// Re-pinned a fifth time, rows and row hashes unchanged (REVIEW-main-c078104
+// F33): the blob hash now covers the header's fields before it (magic,
+// schema, level, seats, CR edition, card table length, object count), so
+// every blob hash moved.
+const WALK4: (u64, u64, u64) = (34780, 13006669334575297011, 63764495704585425);
+const WALK8: (u64, u64, u64) = (27486, 13862572861210411206, 9513556531733180682);
+const SEARCH4: u64 = 5752934701486583965;
+const SEARCH8: u64 = 9572322887308160593;
 // Moved by REVIEW-main-c078104 F14 (D17): a placed trigger's `PushAbility`
 // now precedes its `TriggerPut`, which names the new stack object, and the
 // object holds the pending row's LKI rows until `PopStack`; the row count is
 // unchanged.
-const WIPE4: (u64, u64, u64) = (601295422194, 1827569325496035206, 1697310862684787188);
-const WIPE8: (u64, u64, u64) = (1202590844386, 15856522026090138815, 2071462338230629046);
+const WIPE4: (u64, u64, u64) = (601295422194, 1827569325496035206, 12263517755840114702);
+const WIPE8: (u64, u64, u64) = (1202590844386, 15856522026090138815, 155990505465089679);
 
 fn check<T: PartialEq + core::fmt::Debug>(name: &str, got: T, want: T) {
     if std::env::var_os("GX_PRINT_HASHES").is_some() {
