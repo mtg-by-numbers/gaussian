@@ -26,8 +26,12 @@ flowchart LR
 tools/orch/prep.sh NAME origin/main "Commit subject: what changed"
 # A train: each item preps, pushes, opens its PR from $ORCH_STATE/pr/NAME.md, queues, waits.
 nohup tools/orch/train.sh 'w-one:Subject one' 'w-two:Subject two' > "$ORCH_STATE/logs/train-N.log" 2>&1 &
+# The same, pipelined: item two is prepared while item one waits on CI.
+nohup tools/orch/trainp.sh 'w-one:Subject one' 'w-two:Subject two' > "$ORCH_STATE/logs/train-N.log" 2>&1 &
 # Wait for already-queued pull requests, rebasing any that fall behind.
 tools/orch/land.sh 412:w-one 413:w-two
+# Remove merged worktrees (and their build output and local branch): by name, or all of them.
+tools/orch/reap.sh --dry --sweep
 ```
 
 | Rule | Why |
@@ -39,6 +43,14 @@ tools/orch/land.sh 412:w-one 413:w-two
 | an item whose commit is already made takes an empty message (`NAME:`) | prep then commits nothing |
 
 `prep.sh` exit codes: 0 ready; 2 usage; 3 rebase conflict (left in progress); 4 tests; 5 gate; 6 the gate rewrote tracked files. `train.sh` ends with `train: done; landed: ...; failed: NAME(stage) ...` and exits 1 if anything failed; the stage names the log to read (`$ORCH_STATE/logs/prep-NAME.log` or `land-NAME.log`).
+
+## The pipelined train
+
+`trainp.sh` takes the same items as `train.sh`. While item one waits on CI, item two is prepared on top of item one's branch, so the gate and the card-data tests have already run when one merges. After the merge it fetches main: if main's tree is exactly the tree item one had, item two is moved onto main and pushed at once, and its gate result stands. In every other case (item one did not merge, main moved by something else, or the speculative prep failed) item two is taken off item one's commits and prepared in full on main, as in `train.sh`. A failed item is reported and skipped. A branch built on an unmerged one still goes through `train.sh` (it reads `$ORCH_STATE/bases/NAME`). Prep runs only the tests that read the card data through Cargo (the gate runs the rest) and fails at once when `.cards/oracle-grammar/manifest.json` is missing or a test says "release absent"; point `ORCH_CARD_DATA` at a directory holding the data and prep links it there.
+
+## The reaper
+
+Both trains call `reap.sh` after each merge; run it yourself with `--sweep` to clear the backlog. It removes a worktree, its Bazel output base and its local branch only when its branch and HEAD are the head of a merged pull request, nothing outside `.spike/` has changed, no process works inside it (an idle Bazel server is shut down first, not counted), and `.cards` holds only links. Otherwise it keeps the worktree and prints why. It never removes the orchestrator's own worktree (the one holding `$ORCH_STATE`) or a name in `$ORCH_KEEP`. `--dry` shows what would go.
 
 ## Failure classes and remedies
 
