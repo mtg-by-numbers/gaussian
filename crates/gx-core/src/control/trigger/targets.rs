@@ -17,11 +17,13 @@
 //! pays one program lookup at placement; nothing runs per event.
 
 use gx_prog::spell::Trigger;
-use gx_state::event::{Event, EventKind as K, stack_word};
+use gx_state::event::{
+    EmitError, Event, EventKind as K, commit_guard, guard, stack_word, undo_guard,
+};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_state::zone;
+use gx_state::zone::{self, Cause};
 
 use super::super::cast::candidates::{candidates, first_candidate};
 use super::super::{Ctx, FrameRef, GameStore, StepError};
@@ -81,16 +83,65 @@ fn top<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Some((o, by, trigger_of(cx, ability)?))
 }
 
-/// The number of targets the frame at `pc` still chooses, with the cursor;
-/// `None` when it chooses none.
-pub(super) fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// What the target stage at a frame pc is to do next.
+pub(super) enum Stage {
+    /// No target is left to choose.
+    Done,
+    /// Seat `.0` chooses the target at the cursor, which has a legal candidate.
+    Ask(u8),
+    /// The target at the cursor lost every candidate: the ability was
+    /// removed from the stack (CR 603.3d), the frame is back at ordering.
+    Removed,
+}
+
+/// The stage the frame at `pc` is at. A target at the cursor with no legal
+/// candidate (its only candidates left the game with a seat, CR 800.4a)
+/// removes the ability from the stack, and with it the run of targets it
+/// holds (CR 603.3d, 608.2n); a decision is never posed with no action.
+/// One candidate test per entry to a target stage, never per priority.
+pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    pc: u16,
-) -> Option<(u8, u8)> {
-    let i = pc.checked_sub(BASE)?;
-    let (_, (by, _), t) = top(cx)?;
+    f: FrameRef,
+) -> Result<Stage, StepError> {
+    let pc = f.pc;
+    let Some(i) = pc.checked_sub(BASE) else {
+        return Ok(Stage::Done);
+    };
+    let Some((o, by, t)) = top(cx) else {
+        return Ok(Stage::Done);
+    };
     let n = t.effect.targets.len().min(8) as u16;
-    (i < n).then_some((by, i as u8))
+    let Some(spec) = t.effect.targets.get(usize::from(i)).filter(|_| i < n) else {
+        return Ok(Stage::Done);
+    };
+    if first_candidate(cx, spec, o.slot, by)?.is_some() {
+        return Ok(Stage::Ask(by.0));
+    }
+    // The pop and the pc reset are all or nothing (D4), as `put`'s rows are
+    // (REVIEW-main-c078104 F27 (c)): a stall between them under an open mark
+    // would leave this stage reading the ability below. Rare path, so the
+    // savepoint is taken always.
+    let m = guard::<J, L, G>(cx.g, &*cx.log).map_err(super::super::stall)?;
+    if let Err(e) = remove(cx, f, o) {
+        undo_guard::<J, L, G>(cx.g, cx.d, cx.log, m)?;
+        return Err(e);
+    }
+    commit_guard(cx.g, m).map_err(|e| StepError::from(EmitError::Mark(e)))?;
+    Ok(Stage::Removed)
+}
+
+/// `PopStack` of the ability `o`, then the frame back to ordering.
+fn remove<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> Result<(), StepError> {
+    let b = cx.batch()?;
+    let pop = Event::new(K::PopStack, b)
+        .with_a(o.to_u32())
+        .with_cause(Cause::Resolve as u8);
+    cx.emit_with(&pop, &[])?;
+    cx.set_pc(f.at, 0)
 }
 
 /// The target decision's list: every legal candidate for the target at the

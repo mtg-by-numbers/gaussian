@@ -188,7 +188,11 @@ is dropped unplaced (`TriggerPut` with `DROP`), which leaves the store as
 removing it from the stack would. After the put the `TriggerOrder` frame's
 pc is 0x100 plus the target being chosen, one `Choose` decision of the
 controller per target (topic `Target`); the stack object is the top of the
-stack, so the frame stays its header. Each answer is a `StackWord` like a
+stack, so the frame stays its header. A target stage tests the current
+target for a candidate each time it is entered: when a seat left meanwhile
+(800.4a) and none remains, the ability is removed from the stack (`PopStack`,
+which frees the targets already chosen) and the frame goes back to ordering,
+all or nothing under an open mark; a decision with no action is never posed. Each answer is a `StackWord` like a
 spell's target, and `Resolve` rechecks them (608.2b). Cost: one program
 lookup per placed row; nothing per event.
 
@@ -450,7 +454,7 @@ relinks for that slot.
 | An event replaced so that it never happens | 603.2g | observe runs only for events `act` emitted |
 | Intervening "if" false at resolution | 603.4 | Resolve frame removes the ability, does nothing |
 | A state trigger's state still true after it resolves | 603.8 | triggers again at the next idle `Sba` frame |
-| A trigger with no legal targets | 603.3d | removed from pending, never on the stack |
+| A trigger with no legal targets | 603.3d | removed from pending, never on the stack; one whose last candidate leaves with a seat mid-choice is popped from the stack with its chosen targets released |
 | "Do this only once each turn" | 603.2h | `last_turn` in the store's trigger record |
 | `verify` or undo after a delayed trigger was created | 603.7 | the delayed record is in the store, so the rebuild and the rollback both keep it |
 
