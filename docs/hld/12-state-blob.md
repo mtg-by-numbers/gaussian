@@ -152,6 +152,10 @@ classDiagram
 
 ![Blob header, 32 bytes](img/12-blob-header.svg)
 
+The figure's `hash` note is stale: the 128-bit hash covers the seven header fields
+before it (magic to object count) and then every section (`blob_hash`,
+`crates/gx-blob/src/codec.rs:374-377`; `HASHED_HEADER` is the `hash` offset, line 372).
+
 ![Blob turn record, 16 bytes](img/12-blob-turn.svg)
 
 ![Blob seat record, 152 bytes](img/12-blob-seat.svg)

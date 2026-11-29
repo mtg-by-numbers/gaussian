@@ -368,9 +368,10 @@ carry fields below. A token or a copy keeps its `TOKEN` or `COPY` bit and its
 
 **The slot's 14-byte reserve** ([D8](00-decisions.md)) goes to 11's face state
 (6 bytes: `cast_as`, `down`, `base`), 15's subgame `origin` (2 bytes, physical)
-and 13's commander marker `cmdr` (2 bits, physical), and the attach chain
-(4 bytes: `attach_head`, `attach_next`, CR 701.3); 1 byte and 6 bits stay in
-reserve.
+13's commander marker `cmdr` (1 byte, 2 bits used, physical), `ctl_base`
+(1 byte, 4 bits used, the controller layer 2 starts from; 06 "Control follow"),
+and the attach chain (4 bytes: `attach_head`, `attach_next`, CR 701.3). No
+whole byte stays in reserve: 6 bits in `cmdr` and 4 in `ctl_base`.
 
 <details>
 <summary>Full numbers: records, 6 rows</summary>

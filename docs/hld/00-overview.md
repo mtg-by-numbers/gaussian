@@ -40,6 +40,10 @@ flowchart LR
     bench[gx-bench]
     infer[gx-infer] --> search[gx-search]
     server[gx-server] --> client[gx-client]
+    server --> web[gx-web]
+    scen --> web
+    log --> server
+    bench --> server
   end
   state --> blob
   view --> enc
@@ -120,8 +124,9 @@ needs a module not listed proposes it under *Module map additions*.
 | `gx-infer` | `evaluator` | the `Evaluator` trait search calls | `decision` |
 | `gx-oracle` | `gorge`, `forge`, `xmage`, `phase`, `differ` | exporters to the state blob, cross-engine runs | `check` |
 | | `harness` | the process protocol the four harnesses share | `check` |
-| `gx-server` | `session` | seats, shortcut proposals, whole-board combat form as one `apply_run` | `decision` |
-| `gx-client` | `wasm`, `adapter` | the browser client and the gorge client adapter | `decision` |
+| `gx-server` | `session` | four-seat sessions, seats, the whole-board combat form as multi-id answers (no shortcut proposals yet); the other modules are listed in [17](17-wire-protocol.md#module-map-additions) | `decision` |
+| `gx-client` | `wasm`, `adapter` | the browser client and the gorge client adapter (`term`: [17](17-wire-protocol.md#module-map-additions)) | `decision` |
+| `gx-web` | `serve`, `http`, `table`, `ask`, `board`, `frames`, `out`, `demo` | the reference web client's server over `gx-server` sessions; `demo` serves invented cards through `gx-scenario` | `decision`, `table` |
 | `gx-bench` | `transition`, `suite` | instruction counts per transition (differenced counts) | `check` |
 | `gx-alloc` | `check`, `pool` | allocation sign-off, memory pools over jemalloc | `table` |
 

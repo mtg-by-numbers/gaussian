@@ -305,8 +305,10 @@ fold for a used-up shield, `CeEnd` for the rest:
 
 #### Skip (CR 614.10, 614.1b)
 
-`control::turn` and `control::step` call
-`act(TurnBegin)` or `act(StepBegin)` before they push the frame. A skip
+The `Turn` and `Step` frames call
+`act(TurnBegin)` or `act(StepBegin)` from their own begin stage, after the
+frame is pushed, so the frame exists to resume when the batch waits in a
+`Replace` frame (`control/turn.rs:438-490`, `control/step.rs:270-290`). A skip
 routine drops the event, so nothing scheduled for that occurrence happens
 (CR 614.10a). Whether the event happened is read from the fold's own
 mark, never from the batch's emitted count (an instead routine emits other
