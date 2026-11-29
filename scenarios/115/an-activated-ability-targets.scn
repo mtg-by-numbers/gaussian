@@ -1,0 +1,39 @@
+# An activated ability with a target: the target is chosen as it is
+# activated. The ability may target its own source: only the ability
+# itself is not a legal target of itself.
+scenario an-activated-ability-targets
+cites 115.1c 115.5
+source cr-rule 115.1c
+seats 2
+format duel
+tag activate target
+def "Spark Adept" creature 1/4 activated {1} "DEAL_DAMAGE ctx.self, r0, #2; RET" target creature
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Spark Adept" as @adept
+card p2 battlefield "Field Hound" as @hound
+card p2 battlefield "Field Hound" as @hound2
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @adept target @hound2
+p1 pass
+p2 pass
+
+[expect]
+zone @hound2 graveyard
+zone @hound battlefield
+
+[actions]
+p1 activate @adept target @adept
+p1 pass
+p2 pass
+
+[expect]
+damage @adept 2
+decision p1 priority main1

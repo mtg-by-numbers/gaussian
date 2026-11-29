@@ -1,0 +1,39 @@
+# A card's subtypes are part of its type line: a filter on a subtype finds
+# the creature that has it and not one that lacks it.
+scenario a-face-has-its-subtypes
+cites 205.3a
+source cr-rule 205.3a
+seats 2
+format duel
+tag subtype filter
+def "Grove Elf" creature 1/1 subtype Elf subtype Druid
+def "Field Hound" creature 2/2 subtype Hound
+def "Elf Bane" sorcery cost {1} target creature where subtype Elf does "DESTROY r0; RET"
+
+[setup]
+card p1 hand "Elf Bane" as @bane
+card p1 hand "Elf Bane" as @bane2
+card p2 battlefield "Grove Elf" as @elf
+card p2 battlefield "Field Hound" as @hound
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+subtype @elf Elf
+subtype @elf Druid
+subtype @hound Hound
+not-subtype @hound Elf
+castable @bane
+
+[actions]
+p1 cast @bane target @elf
+p1 pass
+p2 pass
+
+[expect]
+zone @elf graveyard
+zone @hound battlefield
+not-castable @bane2

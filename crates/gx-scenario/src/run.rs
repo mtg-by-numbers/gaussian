@@ -341,7 +341,8 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
                 | Expect::Toughness(h, _)
                 | Expect::Mode(h, _)
                 | Expect::Share(h, _, _)
-                | Expect::Unattached(h) => used.push(h),
+                | Expect::Unattached(h)
+                | Expect::Subtype(h, _, _) => used.push(h),
                 Expect::AttachedTo(a, h) => {
                     used.push(a);
                     used.push(h);

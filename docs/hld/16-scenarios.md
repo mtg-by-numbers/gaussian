@@ -132,12 +132,23 @@ header    := "scenario" NAME                      required, first statement
            | "tag" NAME+
            | "def" STR DEFWORD+                   the card table, repeatable
 DEFWORD   := TYPE | SUPERTYPE | P "/" T | "ability" STR | "cost" MANA
-           | "target" ("player" | "creature" | "permanent") | "does" STR
-           | "x" | "modes" N | "divide" N
-           | "activated" ACOST STR ("adds" MANA)*
+           | "target" TKIND | "where" WHERE | "does" STR
+           | "x" | "modes" N | "divide" N | "filter" STR
+           | "activated" ACOST STR ("adds" MANA)* AWORD*
+           | "triggered" EVENT ["this" | "another"] STR
            | "keywords" KEYWORD+
            | "aura" | "equipment" | "equip" MANA
            | "colour" COLOUR+ | "protection" COLOUR+
+           | "subtype" NAME | "static" SUBOP NAME SCOPE
+           | "back" STR | "half" STR | "layout" WORD | "control-enchanted"
+AWORD     := "cost" ("sacrifice" ("this" | N STR) | "discard" N [STR]
+           | "pay" "life" N) | "as-sorcery"
+TKIND     := player | creature | permanent | spell | any
+           | player-or-planeswalker
+WHERE     := you-control | opponent-controls | you-own | another
+           | "power<="N | "subtype" NAME | "not-subtype" NAME
+SUBOP     := add-subtype | remove-subtype | set-subtype
+SCOPE     := self | creatures | your-creatures | other-creatures
 COLOUR    := W | U | B | R | G
 KEYWORD   := a 02-signature `[[keyword]]` name, `_` written `-` (first-strike)
 ACOST     := MANA and "{T}" symbols, in any order
@@ -177,6 +188,7 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | "attached" @h @h | "unattached" @h | "controller" @h SEAT
            | "winner" (SEAT | "none")
            | "deck" SEAT VERDICT
+           | ("subtype" | "not-subtype") @h NAME
 VERDICT   := legal | size | copies | identity | commander
 OFFER     := "attack" @h (SEAT | @h) | "block" @h @h | "activate" @h [N]
 DKIND     := priority | choose | trigger-order | attackers | blockers | mulligan
@@ -186,7 +198,9 @@ STEP      := untap | upkeep | draw | main1 | begin-combat | attackers
 ```
 
 Each verb has a fixed argument shape: `play @h`; `cast @h` then key and value
-pairs (`mode`, `x`, `target`, `divide`, `pay`); `activate @h [ability N]`;
+pairs (`mode`, `x`, `target`, `divide`, `pay`, `face N`, `as half|inset`);
+`activate @h [ability N]` then `target`, `sacrifice @h` and `discard @h` pairs;
+`choose target SEAT|@h`;
 `attack @h SEAT|@h` or `attack done`; `block @h @h` or `block done`; `pass-to
 SEAT STEP`; `op NAME` with `NAME` in UPPER_SNAKE from `gx-prog::op`. `op NAME @a
 @b ...` (two to six handles and nothing else) runs the op once per object inside
@@ -204,8 +218,12 @@ each mana ability, ability N of `@h` (default 0), activated in the mana window
 cast answers it and pays from the pool (601.2h).
 
 `activate @h [ability N]` activates ability N (default 0) of `@h` at priority,
-as a mana ability or onto the stack as the engine lists it (602.2, 605.3b);
-`activate ... target` is `not-impl` until targeted abilities are listed. `attack
+as a mana ability or onto the stack as the engine lists it (602.2, 605.3b),
+then answers each `target SEAT|@h` pair (602.2b, 601.2c) and each `sacrifice
+@h` or `discard @h` pair, the object chosen for a cost part, in the order the
+Activate frame asks (targets first, then the cost parts). `choose target
+SEAT|@h` answers a triggered ability's target decision as it is put on the
+stack (603.3d); the code is the slot + 16, as a cast's target. `attack
 @h SEAT|@w` answers the declare attackers decision with that creature attacking
 that seat or planeswalker (508.1a, 508.1b); `block @b @a` answers a defending
 seat's declare blockers decision with `@b` blocking the attacking `@a` (509.1a).
@@ -330,6 +348,39 @@ permanent spell (110.4), and a card set up on the `stack` resolves with its
 def's spell routine, under the `controller` its flag names (110.2a).
 `controller @h SEAT` reads the store's controller of the card wherever it is
 now, so it proves the store follows layer 2 (06 "Control follow").
+
+</details>
+
+<details>
+<summary>Costs, targets of abilities, filters and subtypes: 4 paragraphs</summary>
+
+After an `activated` word, `cost sacrifice this`, `cost sacrifice N "F"`,
+`cost discard N ["F"]` and `cost pay life N` are its cost parts past mana and
+`{T}` (CR 602.2b, 118.3), in printed order: `gx_prog::spell::Leg`s of
+`Ability::costs`, paid at the Activate frame's cost stage (701.21a, 701.9a,
+119.4). A chosen part is one decision per object, answered by the
+`activate` pairs above. `as-sorcery` gives the ability sorcery timing
+(602.5d).
+
+A `target` or `where` word after an `activated` or `triggered` word belongs
+to that ability (CR 115.1c, 115.1d); before any ability word, to the spell.
+`any` is a player, or a creature, planeswalker or battle (115.4);
+`player-or-planeswalker` a player or a planeswalker. `where you-own` is the
+owner patch (108.3), `where another` the source atom (`NE`: not the ability's
+source), `where subtype NAME` and `not-subtype NAME` the subtype atom.
+
+`filter "WORDS"` appends one encoded filter (`Filter::encode`, 02 "Filters in
+routines") to the constant pool of the same routine, after its `adds` words:
+the first filter of a routine with no `adds` is `#0`, the operand of
+`FOR_EACH_OBJ` and `COUNT`. Its words are card types (all required) and the
+`where` words above, with the battlefield as its zone literal.
+
+`subtype NAME` gives the face a subtype (at most four, CR 205.3a);
+`static SUBOP NAME SCOPE` a static ability with one layer-4 part that adds,
+removes or sets that subtype for its scope (613.1d). Subtype ids are numbered
+from 1 in the order the scenario first names them, one table per scenario, as
+the compiler numbers a program's. `subtype @h NAME` and `not-subtype @h NAME`
+read the live permanent's subtypes after layer 4.
 
 </details>
 
@@ -505,7 +556,7 @@ implements the trait; today `DryEngine` allocates nothing.
 ### Failure modes
 
 <details>
-<summary>Full numbers: failure modes, 10 rows</summary>
+<summary>Full numbers: failure modes, 11 rows</summary>
 
 | Case | CR | Handling |
 |---|---|---|
@@ -517,6 +568,7 @@ implements the trait; today `DryEngine` allocates nothing.
 | Two rule maps home one id | none | a ledger problem and a `check.py` failure |
 | An expectation the engine cannot observe yet | none | `Observed::Unknown`; the run is `dry`, never `pass` |
 | The run ends with a choice open that no `decision` expectation asserts | none | `fail` at line 0 |
+| An `op` runs while a decision is already posed: the posed legal list is not listed again, so `offered` and `castable` read the list from before the op (known defect, not fixed: see "Scenarios") | none | write the op before the first expectation that poses the decision, or change the state with a decision verb instead |
 | An `op` action suspends at a replacement choice with batches still to emit (`DRAW n`, `DEAL_DAMAGE`) | 616.1 | `not-impl`: the one-op routine has no `Resolve` frame to restart it; a one-batch op (several objects included) ends with its batch. A resolving spell's op restarts through its `Resolve` frame, so a scenario casts a spell to prove a restart |
 | A setup line, tape result or action the engine cannot run yet | none | `Refusal::NotImpl`: the run is `not-impl` with the reason at that line, counted as `dry` |
 
@@ -525,7 +577,7 @@ implements the trait; today `DryEngine` allocates nothing.
 ## Scenarios
 
 <details>
-<summary>Every scenario and what it proves: 31 rows</summary>
+<summary>Every scenario and what it proves: 38 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -558,6 +610,13 @@ implements the trait; today `DryEngine` allocates nothing.
 | `scenarios/701/equip-to-the-same-host-does-nothing.scn`, `an-unattached-equipment-stays.scn` | 701.3c, 701.3d |
 | `scenarios/702/` flash, hexproof, shroud, haste with a `{T}` cost, and five evasion files (intimidate, shadow, horsemanship, fear, skulk) | 702.8a, 702.11b, 702.18a, 702.10c, 702.13b, 702.28b, 702.31b, 702.36b, 702.118b, 509.1b |
 | `scenarios/903/deck-size-is-checked.scn`, `deck-singleton-is-checked.scn`, `deck-identity-is-checked.scn`, `commander-x-leaves-room-for-the-tax.scn`; `800/an-attacked-seat-leaves-before-damage.scn` gains a mutant | 903.5a, 903.5b, 903.5c, 903.8, 107.3a, 802.3 |
+| `scenarios/602/a-sacrifice-cost-is-paid-on-activation.scn`, `a-sacrifice-cost-takes-another-creature-you-control.scn`, `an-ability-activated-only-as-a-sorcery.scn`; `119/paying-life-needs-that-much-life.scn`; `701/a-discard-cost-discards-the-chosen-card.scn`: activation cost parts and timing | 602.2b, 701.21, 701.21a, 119.4, 701.9, 701.9a, 701.9b, 602.5d |
+| `scenarios/115/an-activated-ability-targets.scn`, `an-ability-whose-target-left-does-nothing.scn`, `a-trigger-chooses-its-target.scn`; `603/a-trigger-with-no-legal-target-is-removed.scn`: targets of abilities, the source as a target | 115.1c, 115.5, 115.1d, 603.3d |
+| `scenarios/205/a-face-has-its-subtypes.scn`, `613/layer-four-changes-subtypes.scn`: face subtypes, a subtype filter, layer 4 add, remove and set | 205.3a, 613.1d |
+| `scenarios/115/any-target-and-player-or-planeswalker.scn`, `a-creature-target-is-a-permanent.scn`; `108/a-you-own-target.scn`: what a target word means | 115.4, 115.2, 109.2, 108.3, 110.2 |
+| `scenarios/102/each-opponent-is-the-other-seat.scn`, `109/each-creature-an-opponent-controls.scn`: an effect on each opponent and on each object of a filtered set | 102.2, 109.5 |
+| `scenarios/709/a-split-card-is-cast-as-one-half.scn`, `716/an-adventure-resolves-into-exile.scn`, `712/a-transformed-permanent-shows-its-back-face.scn`, `707/a-spell-copy-may-take-new-targets.scn`, `514/cleanup-sba-gives-priority.scn`: faces, layouts, spell copies, the cleanup recheck | 709.3, 709.3b, 712.6d, 716.3, 716.3d, 707.10, 707.10c, 514.3a |
+| `scenarios/613/an-aura-that-steals-moves-control.scn`, `611/control-returns-when-the-aura-leaves.scn`, `110/a-permanent-spell-enters-under-its-controller.scn`, `506/a-stolen-attacker-leaves-combat.scn`, `608/an-aura-with-an-illegal-target-goes-to-the-graveyard.scn` (widened): control change | 613.1b, 611.3a, 110.2a, 608.3b |
 | A file with an undefined handle, a seat beyond `seats` and an id not at the pin: `invalid` at each line | the static checks |
 | The same inputs twice: equal reports byte for byte | determinism |
 

@@ -1,0 +1,41 @@
+# "Any target" may be a creature or a player; "target player or
+# planeswalker" may be a planeswalker. Damage to a planeswalker removes
+# loyalty, to a creature marks damage.
+scenario any-target-and-player-or-planeswalker
+cites 115.4
+source cr-rule 115.4
+seats 2
+format duel
+tag target
+def "Ash Dart" instant cost {1} target any does "DEAL_DAMAGE ctx.self, r0, #1; RET"
+def "Cinder Lash" instant cost {1} target player-or-planeswalker does "DEAL_DAMAGE ctx.self, r0, #2; RET"
+def "Field Hound" creature 2/3
+def "Sky Oracle" planeswalker
+
+[setup]
+card p1 hand "Ash Dart" as @dart
+card p1 hand "Ash Dart" as @dart2
+card p1 hand "Cinder Lash" as @lash
+card p2 battlefield "Field Hound" as @hound
+card p2 battlefield "Sky Oracle" as @pw counter loyalty 4
+mana p1 {3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @dart target @hound
+p1 pass
+p2 pass
+p1 cast @dart2 target p2
+p1 pass
+p2 pass
+p1 cast @lash target @pw
+p1 pass
+p2 pass
+
+[expect]
+damage @hound 1
+life p2 19
+counter @pw loyalty 2

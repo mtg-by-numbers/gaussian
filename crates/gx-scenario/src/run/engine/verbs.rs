@@ -28,6 +28,8 @@ pub(super) enum Kind {
     Pay,
     /// A block declaration (509.1a).
     Block,
+    /// An object chosen to pay a cost part (602.2b, 701.9b).
+    Cost,
 }
 
 /// One answer: the code, and a second code that also answers it (a mana
@@ -172,15 +174,22 @@ impl<G: Layout> Game<G> {
             [Arg::Word(w), n, tail @ ..] if w == "ability" => (int_of(Some(n), "ability")?, tail),
             _ => (0, rest),
         };
-        // `target SEAT|@h` pairs, in the order the Activate frame asks (602.2b).
+        // `target SEAT|@h` pairs, then `sacrifice @h` and `discard @h` cost
+        // choices, in the order the Activate frame asks (602.2b, 601.2c,
+        // 601.2h): targets, then cost parts.
         let mut targets = Vec::new();
+        let mut costs = Vec::new();
         for pair in tail.chunks(2) {
-            let v = match pair {
-                [Arg::Word(w), Arg::Seat(s)] if w == "target" => u32::from(s.0),
-                [Arg::Word(w), Arg::Handle(t)] if w == "target" => self.slot_of(t)? + 16,
+            match pair {
+                [Arg::Word(w), Arg::Seat(s)] if w == "target" => targets.push(u32::from(s.0)),
+                [Arg::Word(w), Arg::Handle(t)] if w == "target" => {
+                    targets.push(self.slot_of(t)? + 16);
+                }
+                [Arg::Word(w), Arg::Handle(t)] if w == "sacrifice" || w == "discard" => {
+                    costs.push(self.slot_of(t)? + 16);
+                }
                 other => return Err(refused(format!("activate {other:?}"))),
-            };
-            targets.push(v);
+            }
         }
         let card = self.g.regions().slots.get(slot as usize).map(|s| s.card);
         let has = card.is_some_and(|c| {
@@ -202,6 +211,11 @@ impl<G: Layout> Game<G> {
             targets
                 .iter()
                 .map(|&v| Answer::of(Kind::Target, code(class::CHOOSE, v))),
+        );
+        out.extend(
+            costs
+                .iter()
+                .map(|&v| Answer::of(Kind::Cost, code(class::CHOOSE, v))),
         );
         Ok(out)
     }

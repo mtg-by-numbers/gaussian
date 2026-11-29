@@ -1,0 +1,36 @@
+# An effect on each creature an opponent controls, from a filter in the
+# routine's constant pool: every such creature is destroyed at once, and
+# none of its controller's.
+scenario each-creature-an-opponent-controls
+cites 109.5
+source cr-rule 109.5
+seats 2
+format duel
+tag each filter
+def "Dust Gale" sorcery cost {1} does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; DESTROY r0; NEXT #1; BATCH_CLOSE; RET" filter "creature opponent-controls"
+def "Field Hound" creature 2/2
+def "Brass Idol" artifact
+
+[setup]
+card p1 hand "Dust Gale" as @gale
+card p1 battlefield "Field Hound" as @mine
+card p2 battlefield "Field Hound" as @a
+card p2 battlefield "Field Hound" as @b
+card p2 battlefield "Brass Idol" as @idol
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gale
+p1 pass
+p2 pass
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+zone @idol battlefield
+zone @mine battlefield
+count p2 graveyard 2

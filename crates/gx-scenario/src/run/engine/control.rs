@@ -147,12 +147,27 @@ impl<G: Layout> Game<G> {
         self.mutate_deal().map_err(at(0))
     }
 
+    /// A target handle's code operand: its live slot + 16 (as `cast`'s).
+    fn target_slot(&mut self, h: &str) -> Result<u32, Refusal> {
+        self.live_slot(h)
+            .map(|s| s as u32 + 16)
+            .ok_or_else(|| refused(format!("@{h} is gone")))
+    }
+
     /// The action code a decision verb names (04 action classes).
     fn code_for(&mut self, a: &Action) -> Result<u32, Refusal> {
         Ok(match a.verb {
             Verb::Pass => code(class::PASS, 0),
             Verb::Keep => code(class::KEEP, 0),
             Verb::Mulligan => code(class::MULLIGAN, 0),
+            // `choose target @h|SEAT`: a triggered ability's target (603.3d).
+            Verb::Choose if matches!(a.args.first(), Some(Arg::Word(w)) if w == "target") => {
+                match a.args.get(1) {
+                    Some(Arg::Handle(h)) => code(class::CHOOSE, self.target_slot(h)?),
+                    Some(Arg::Seat(s)) => code(class::CHOOSE, u32::from(s.0)),
+                    other => return Err(refused(format!("choose target {other:?}"))),
+                }
+            }
             Verb::Choose => match a.args.first() {
                 Some(Arg::Handle(h)) => {
                     let slot = self
@@ -196,10 +211,10 @@ impl<G: Layout> Game<G> {
             _ => vec![Answer {
                 want: self.code_for(a)?,
                 alt: None,
-                kind: if a.verb == Verb::Block {
-                    Kind::Block
-                } else {
-                    Kind::Verb
+                kind: match (a.verb, a.args.first()) {
+                    (Verb::Block, _) => Kind::Block,
+                    (Verb::Choose, Some(Arg::Word(w))) if w == "target" => Kind::Target,
+                    _ => Kind::Verb,
                 },
             }],
         };

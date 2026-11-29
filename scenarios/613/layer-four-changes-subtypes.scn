@@ -1,0 +1,40 @@
+# Layer 4 changes subtypes: a static adds one to its controller's
+# creatures, a later one removes one from every creature, and a static
+# that sets its own subtypes replaces its printed ones.
+scenario layer-four-changes-subtypes
+cites 613.1d
+source cr-rule 613.1d
+seats 2
+format duel
+tag subtype layer
+def "Grove Elf" creature 1/1 subtype Elf
+def "Wild Banner" enchantment static add-subtype Warrior your-creatures
+def "Grey Shroud" enchantment static remove-subtype Elf creatures
+def "Mask Maker" creature 2/2 subtype Elf static set-subtype Golem self
+
+[setup]
+card p1 battlefield "Grove Elf" as @elf
+card p2 battlefield "Grove Elf" as @their
+card p1 battlefield "Mask Maker" as @maker
+card p1 battlefield "Wild Banner"
+card p1 hand "Grey Shroud" as @shroud
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+subtype @elf Elf
+subtype @elf Warrior
+subtype @their Elf
+not-subtype @their Warrior
+subtype @maker Golem
+not-subtype @maker Elf
+
+[actions]
+p1 op MOVE @shroud battlefield
+
+[expect]
+not-subtype @elf Elf
+subtype @elf Warrior
+not-subtype @their Elf

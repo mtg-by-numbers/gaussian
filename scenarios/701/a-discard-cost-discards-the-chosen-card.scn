@@ -1,0 +1,37 @@
+# A cost that discards a card: the activator chooses which card of its
+# hand, and it moves to its owner's graveyard as the cost is paid.
+scenario a-discard-cost-discards-the-chosen-card
+cites 701.9 701.9a 701.9b
+source cr-rule 701.9a
+seats 2
+format duel
+tag activate cost
+def "Scrap Engine" artifact activated {1} "GAIN_LIFE ctx.controller, #2; RET" cost discard 1
+def "Marsh Vole" creature 2/2
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Scrap Engine" as @engine
+card p1 hand "Marsh Vole" as @vole
+card p1 hand "Field Hound" as @hound
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @engine discard @hound
+
+[expect]
+zone @hound graveyard
+zone @vole hand
+count p1 hand 1
+zone @engine battlefield
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 22

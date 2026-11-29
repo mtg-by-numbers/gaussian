@@ -23,8 +23,10 @@ mod moves;
 mod owed;
 mod replace;
 mod rules;
+mod words;
 
 pub(super) use rules::Hidden;
+pub use words::Word;
 
 use super::verbs::Kind;
 use super::{Game, Layout, refused};
@@ -369,6 +371,8 @@ pub enum Mutation {
     /// `ctl_base` is cleared, so an ended control effect leaves it with
     /// the thief (CR 611.3a).
     ControlBaseLost,
+    /// scen-words (gx-5ce1): one of [`Word`]'s wrong engines.
+    Words(Word),
 }
 
 impl Mutation {
@@ -530,6 +534,30 @@ impl Mutation {
         (Mutation::EntersUnderOwner, &["110.2a"]),
         (Mutation::AuraTargetNotRechecked, &["608.3b"]),
         (Mutation::ControlBaseLost, &["611.3a"]),
+        // scen-words (gx-5ce1)
+        (Mutation::Words(Word::CostLegsDropped), &["602.2b"]),
+        (Mutation::Words(Word::LifeFree), &["119.4"]),
+        (
+            Mutation::Words(Word::PaidToExile),
+            &["701.21", "701.21a", "701.9", "701.9a"],
+        ),
+        (Mutation::Words(Word::CostChoiceIgnored), &["701.9b"]),
+        (Mutation::Words(Word::ActivateAnyTime), &["602.5d"]),
+        (Mutation::Words(Word::AbilityTargetsDropped), &["115.1c"]),
+        (
+            Mutation::Words(Word::TriggerTargetsDropped),
+            &["115.1d", "603.3d"],
+        ),
+        (Mutation::Words(Word::FaceSubtypesDropped), &["205.3a"]),
+        (Mutation::Words(Word::SubtypeEffectsDropped), &["613.1d"]),
+        (Mutation::Words(Word::SourceNeverTarget), &["115.5"]),
+        (Mutation::Words(Word::AnyTargetPlayersOnly), &["115.4"]),
+        (
+            Mutation::Words(Word::TargetZonesWidened),
+            &["115.2", "109.2"],
+        ),
+        (Mutation::Words(Word::OpponentsAreEveryone), &["102.2"]),
+        (Mutation::FilterPatchIgnored, &["108.3", "110.2"]),
     ];
 }
 
@@ -650,6 +678,7 @@ impl<G: Layout> Game<G> {
             Kind::Target => Mutation::TargetIgnored,
             Kind::Announce => Mutation::AnnounceIgnored,
             Kind::Block => Mutation::BlockChoiceIgnored,
+            Kind::Cost => Mutation::Words(Word::CostChoiceIgnored),
             Kind::Share if self.mutation == Mutation::ShareShifted => {
                 return index.saturating_sub(1);
             }
@@ -714,6 +743,7 @@ impl<G: Layout> Game<G> {
         self.attach_after(&b)?;
         self.owed_after(&b)?;
         self.control_after(&b);
+        self.words_after(&b)?;
         match self.mutation {
             Mutation::LifeUnchanged if !b.decided => {
                 for (s, l) in self.g.regions().seats.iter_mut().zip(&b.lives) {
