@@ -353,7 +353,7 @@ where
                 decider,
             };
             take_batch(g, batch)?;
-            let frame = control::replace::suspend::<J, L, G>(g, d, log, rows, &open)
+            let frame = control::replace::suspend::<J, L, G>(g, d, log, rows, &open, run.payload)
                 .map_err(ActError::Frame)?;
             Ok(Acted::Suspended { frame, batch })
         }

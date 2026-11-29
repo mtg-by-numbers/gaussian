@@ -1,0 +1,31 @@
+# Two draw-two effects and a draw-to-life effect on one draw: the player
+# chooses a, then b, then b for the last waiting draw. a's children keep
+# their applied set across the second choice (CR 614.5, 616.1f), so each
+# effect applies once per event: four draws become four life gains.
+scenario three-draw-replacements-apply-once-each
+cites 616.1
+source cr-rule 616.1
+seats 2
+format duel
+tag replace draw
+
+[setup]
+card p1 battlefield "Stub Draw Two" as @a
+card p1 battlefield "Stub Draw Two" as @b
+card p1 battlefield "Stub Draw To Life"
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p1 1
+p1 choose @a
+p1 choose @b
+p1 choose @b
+
+[expect]
+life p1 24
+count p1 hand 0
+events Draw 0
+events GainLife 4

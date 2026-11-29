@@ -158,7 +158,7 @@ impl FrameKind {
 }
 
 pub mod size;
-pub use size::{SBA_OBJECT_CHECKS, SBA_SEAT_MASKS, frame_size};
+pub use size::{SBA_OBJECT_CHECKS, SBA_SEAT_MASKS, frame_size, replace_run, replace_size};
 
 // ---------------------------------------------------------------- stalls
 
