@@ -1,0 +1,20 @@
+# A cost that sacrifices this and another permanent: the source is no
+# candidate for the second part, so with nothing else it is not offered.
+scenario a-sacrifice-self-and-another-needs-a-second-permanent
+cites 602.2b
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate cost
+def "Twin Pyre" artifact activated {0} "GAIN_LIFE ctx.controller, #2; RET" cost sacrifice this cost sacrifice 1 "artifact"
+def "Brass Idol" artifact
+
+[setup]
+card p1 battlefield "Twin Pyre" as @pyre
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @pyre

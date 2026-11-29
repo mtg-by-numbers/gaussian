@@ -342,7 +342,18 @@ objects chosen in bits 4 to 7). Pay life checks the total first (119.4);
 "sacrifice this" moves the source at once (701.21a); a chosen sacrifice or
 discard poses one `Choose` decision of the activator per object, listing
 candidates as slot + 16 ascending, and pays each answer through `act`.
-Listing an ability with legs checks that each can be paid (602.2b). Once
+Listing an ability with legs checks that they can be paid together
+(602.2b, 118.3), not one at a time: the life legs sum against the life
+total (119.4); a source sacrificed as "this" is no candidate for any other
+leg; and the chosen legs that draw from one pool (sacrifice and "another":
+the battlefield; discard: the hand) meet Hall's condition: for every
+non-empty subset of them, the objects that fit at least one of its legs
+number at least the sum of their counts, one walk per subset, a slot counted
+once. That is exact for up to four chosen legs in a pool; with more the
+ability is not listed (no compiled card has more). An ability with more
+than 15 legs, or a leg of more than 15 objects, is never listed: the frame's
+`part` byte holds each in a nibble, and `run` fails on a carry. A leg walks
+its zone's segment (a bit set, ascending slot order), never every slot. Once
 the ability is proposed it no longer needs its source (113.7a), so a
 sacrificed source does not abandon the activation. A mana ability with a
 leg is not counted by the `potential` scan. Cost: an ability with no leg

@@ -1,0 +1,32 @@
+# A seat with one possible blocker for a menace attacker is offered no block
+# of it, though it may still block the other attacker.
+scenario a-menace-attacker-is-never-left-with-one-blocker
+cites 509.1c 702.111b
+source cr-rule 702.111b
+seats 2
+format duel
+tag combat keyword
+def "Grim Brute" creature 3/3 keywords menace
+def "Filler Bear" creature 2/2
+def "Filler Ox" creature 3/3
+
+[setup]
+card p1 battlefield "Grim Brute" as @brute
+card p1 battlefield "Filler Bear" as @bear
+card p2 battlefield "Filler Ox" as @ox
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @brute p2
+p1 attack @bear p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @ox @bear
+not-offered block @ox @brute

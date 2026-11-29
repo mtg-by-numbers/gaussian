@@ -17,6 +17,7 @@ mod cast;
 mod combat;
 mod commander;
 mod control;
+mod fx8;
 mod keyword;
 mod leave;
 mod moves;
@@ -376,7 +377,6 @@ pub enum Mutation {
     ControlBaseLost,
     /// scen-words (gx-5ce1): one of [`Word`]'s wrong engines.
     Words(Word),
-    // fx-turn4 (gx-fxturn4)
     /// A spell with no effect (no routine, or one of `RET` alone) never
     /// leaves the stack as it resolves: a permanent spell does not enter the
     /// battlefield (CR 608.3a).
@@ -387,6 +387,9 @@ pub enum Mutation {
     CastTriggerIgnored,
     /// w7-static: one of [`StaticWord`]'s wrong engines.
     Statics(StaticWord),
+    /// A menace attacker may be blocked by one creature: the card table
+    /// drops menace (CR 509.1c, 702.111b).
+    MenaceLoneBlock,
 }
 
 impl Mutation {
@@ -572,11 +575,8 @@ impl Mutation {
         ),
         (Mutation::Words(Word::OpponentsAreEveryone), &["102.2"]),
         (Mutation::FilterPatchIgnored, &["108.3", "110.2"]),
-        // fx-turn4 (gx-fxturn4)
         (Mutation::StubSpellStays, &["608.3a"]),
-        // fx5-trig (REVIEW-main-f7b03ba F2, F4)
         (Mutation::CastTriggerIgnored, &["601.2i"]),
-        // w7-static
         (
             Mutation::Statics(StaticWord::StaticPumpIgnored),
             &["604.1", "604.2", "613.1f"],
@@ -589,6 +589,7 @@ impl Mutation {
             Mutation::Statics(StaticWord::AttachedBonusOnSource),
             &["301.5c", "303.4e"],
         ),
+        (Mutation::MenaceLoneBlock, &["509.1c", "702.111b"]),
     ];
 }
 

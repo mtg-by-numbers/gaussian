@@ -319,5 +319,16 @@ fn recipient<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if (t as usize) < cx.seats() {
         return (cx.live_mask() & (1 << t) != 0).then_some(t);
     }
-    unit_of(cx, t).map(|u| u.obj.to_u32())
+    // CR 506.4c: an object receives it only while its `ATTACKED` row is in
+    // combat (the combat check drops the row when it stops being one).
+    let u = unit_of(cx, t)?;
+    attacked(cx.g, u.obj.to_u32()).then_some(u.obj.to_u32())
+}
+
+/// Whether object `o` has a live `ATTACKED` row.
+fn attacked<G: EmitStore>(g: &mut G, o: u32) -> bool {
+    (0..super::n_rows(g)).any(|i| {
+        super::row(g, i)
+            .is_some_and(|c| c.obj == o && c.flags & combat_role::MASK == combat_role::ATTACKED)
+    })
 }

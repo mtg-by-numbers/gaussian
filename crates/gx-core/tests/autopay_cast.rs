@@ -37,8 +37,8 @@ const MOSS: u16 = 5;
 /// "Ember Charm": `{T}`: add `{R}` and gain 1 life (a side effect).
 const CHARM: u16 = 6;
 /// "Blood Stone": `{T}`, pay 15 life, pay 15 life: add `{R}` (two cost
-/// parts past `{T}`; at 20 life the second cannot be paid once the first
-/// is, CR 118.3, 602.2b).
+/// parts past `{T}`; at 20 life they are not payable together, CR 118.3,
+/// 602.2b, so the window never offers it).
 const BLOOD: u16 = 8;
 const LIFE_15: Leg = Leg {
     kind: leg::LIFE,
@@ -470,28 +470,20 @@ fn autopay_skips_a_source_with_a_cost_part() {
     assert_eq!(w.g.seats[usize::from(me)].life, 20);
 }
 
-/// REVIEW-main-f7b03ba F6: a mana ability whose second cost part cannot be
-/// paid once `{T}` and the first are (CR 602.2b, 118.3) rolls the whole
-/// activation back (CR 734.1): the source is untapped, no life is lost,
-/// no mana is added, and the window is posed again.
+/// REVIEW-main-f7b03ba F6, fx8 (CR 602.2b, 118.3): a mana ability whose cost
+/// parts cannot be paid together (two life legs of 15 at 20 life) is not
+/// offered, so the window never pays one and fails on the second. The
+/// rollback of a part that fails after the first is paid is
+/// `an_activation_whose_second_life_leg_fails_rolls_back` (fx8_costs.rs).
 #[test]
-fn a_mana_ability_whose_cost_part_fails_rolls_back() {
+fn a_mana_ability_whose_cost_parts_exceed_life_is_not_offered() {
     let mut w = World::new(ONE, false, &[BLOOD, MOSS]);
     let d = w.until_cast();
     let at = w.find(&d, class::CAST).unwrap();
     let me = d.seat;
     let win = decision(w.apply(&d, at));
     assert_eq!(win.kind, DecisionKind::Choose);
-    let pick = w.index_of(&win, mana_code(src(me, 0), 0)).unwrap();
-    let armed = gx_alloc::check::arm();
-    let again = decision(w.apply(&win, pick));
-    assert_eq!(armed.disarm(), 0);
-    assert_eq!(again.kind, DecisionKind::Choose, "the window again");
-    assert!(!w.tapped(src(me, 0)), "{{T}} rolled back");
-    assert_eq!(
-        w.g.seats[usize::from(me)].life,
-        20,
-        "the paid life rolled back"
-    );
-    assert_eq!(w.pool_units(usize::from(me)), 0);
+    assert!(w.index_of(&win, mana_code(src(me, 0), 0)).is_none());
+    assert!(w.index_of(&win, mana_code(src(me, 1), 0)).is_some());
+    assert_eq!(w.g.seats[usize::from(me)].life, 20);
 }

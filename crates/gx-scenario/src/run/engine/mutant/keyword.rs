@@ -29,7 +29,7 @@ impl Mutation {
             Mutation::NoInfect => kw::INFECT,
             Mutation::NoWither => kw::WITHER,
             Mutation::NoIndestructible => kw::INDESTRUCTIBLE,
-            _ => self.owed_keywords(),
+            _ => self.owed_keywords() | self.fx8_keywords(),
         }
     }
 }

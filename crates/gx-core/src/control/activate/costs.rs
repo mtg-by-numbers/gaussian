@@ -12,8 +12,12 @@
 //! `act`, so replacements and look-back triggers see it (D4).
 //!
 //! Cost: an ability with no leg never enters this module (`costs` empty is
-//! one compare in [`super::ready`]); listing one with legs counts the
-//! candidates of each chosen leg once.
+//! one compare in [`super::ready`]). Listing one with a single chosen leg
+//! counts that leg's candidates, walking the zone's segment, never every
+//! slot. Two or more chosen legs, or a sacrificed source and a chosen leg,
+//! are payable together (CR 602.2b, 118.3): the life legs sum, the source is
+//! no candidate for another leg, and the legs that draw from one pool meet
+//! Hall's condition (one walk per subset of at most four legs).
 
 use core::mem::offset_of;
 
@@ -27,6 +31,7 @@ use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, ViewId};
 
+use super::super::combat::{SlotSet, members};
 use super::super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError};
 use crate::act;
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -36,18 +41,26 @@ const SEAT: usize = offset_of!(CastFrame, seat);
 const OBJ: usize = offset_of!(CastFrame, obj);
 /// A candidate's code operand: slot `i` is `i + 16`, as targets are.
 const SLOT_BASE: u32 = 16;
+/// The most legs an ability may have and the most objects one leg may take:
+/// the frame's `part` byte holds the leg in bits 0 to 3 and the count in
+/// bits 4 to 7 (328-F4).
+const NIBBLE: usize = 15;
+/// The most chosen legs of one pool [`pool_ok`] decides exactly (Hall's
+/// condition is one walk per subset, 2^4 - 1); no compiled card has more.
+const POOL_LEGS: usize = 4;
 
 /// Whether the object in `si` may pay leg `l` for `seat` with source
 /// `me`: a permanent it controls (layer 2) for a sacrifice, never the
 /// source for "another", a card in its hand for a discard, that passes the
-/// leg's filter; never phased out (CR 702.26b).
+/// leg's filter; never phased out (CR 702.26b). With `no_me` (the ability
+/// sacrifices its source as "this") the source is no candidate for any leg.
 fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
-    (seat, me): (u8, u16),
+    (seat, me, no_me): (u8, u16, bool),
     si: usize,
 ) -> bool {
-    if l.kind == leg::SACRIFICE_OTHER && si == usize::from(me) {
+    if (no_me || l.kind == leg::SACRIFICE_OTHER) && si == usize::from(me) {
         return false;
     }
     let (z, st, obj, src) = {
@@ -90,52 +103,157 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     pf::test(&l.filter, &c, &fx)
 }
 
+/// The slots of the zone leg `l` draws from for `seat`, as a bit set: the
+/// battlefield for a sacrifice, `seat`'s hand for a discard. Built from the
+/// zone's segment (top first, not ascending), so walking the set with
+/// [`members`] is ascending slot order with no sort and no slot scan.
+#[inline(never)]
+fn pool<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+    seat: u8,
+) -> SlotSet {
+    let mut set = [0u32; super::SLOT_WORDS];
+    let r = cx.g.regions();
+    let z = if l.kind == leg::DISCARD {
+        zone::hand(usize::from(seat))
+    } else {
+        zone::battlefield(r.n)
+    };
+    for &slot in zone::segment(r.order, r.zones, r.index, z) {
+        if let Some(w) = set.get_mut(usize::from(slot) / 32) {
+            *w |= 1 << (slot % 32);
+        }
+    }
+    set
+}
+
 /// Calls `f` with each slot that may pay leg `l` for `seat`, ascending,
 /// until it returns false.
 fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
-    seat: (u8, u16),
+    who: (u8, u16, bool),
     mut f: impl FnMut(u16) -> bool,
 ) {
     if cx.pull(ViewId::Chars).is_err() {
         return;
     }
-    let s = cx.g.regions().slots.len();
-    for si in 0..s {
-        if fits(cx, l, seat, si) && !f(si as u16) {
+    let set = pool(cx, l, who.0);
+    for si in members(&set, 0) {
+        if fits(cx, l, who, si) && !f(si as u16) {
             return;
         }
     }
 }
 
+/// Whether leg kind `k` takes chosen objects.
+const fn chosen(k: u8) -> bool {
+    matches!(k, leg::SACRIFICE | leg::SACRIFICE_OTHER | leg::DISCARD)
+}
+
+/// Whether `ab` sacrifices its source as "this".
+fn sacrifices_self(ab: &Ability<'_>) -> bool {
+    ab.costs.iter().any(|l| l.kind == leg::SACRIFICE_SELF)
+}
+
+/// The slots that may pay leg `l`, as a set.
+fn fit_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+    who: (u8, u16, bool),
+) -> SlotSet {
+    let mut set = [0u32; super::SLOT_WORDS];
+    each(cx, l, who, |si| {
+        if let Some(w) = set.get_mut(usize::from(si) / 32) {
+            *w |= 1 << (si % 32);
+        }
+        true
+    });
+    set
+}
+
+/// Hall's condition over the chosen legs of one pool (CR 602.2b, 118.3):
+/// for every non-empty subset of them, the slots fitting at least one of its
+/// legs number at least the sum of their counts, a slot counted once. Exact
+/// for up to [`POOL_LEGS`] legs; with more it is false (no compiled card has
+/// more).
+#[inline(never)]
+fn pool_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    who: (u8, u16, bool),
+    legs: &[Leg],
+    discard: bool,
+) -> bool {
+    let mut sets = [[0u32; super::SLOT_WORDS]; POOL_LEGS];
+    let mut need = [0u32; POOL_LEGS];
+    let mut m = 0;
+    for l in legs
+        .iter()
+        .filter(|l| chosen(l.kind) && (l.kind == leg::DISCARD) == discard)
+    {
+        let (Some(s), Some(n)) = (sets.get_mut(m), need.get_mut(m)) else {
+            return false;
+        };
+        *s = fit_set(cx, l, who);
+        *n = u32::from(l.n);
+        m += 1;
+    }
+    (1usize..1 << m).all(|sub| {
+        let mut union = [0u32; super::SLOT_WORDS];
+        let mut want = 0;
+        for (i, (s, &n)) in sets.iter().zip(&need).enumerate().take(m) {
+            if sub >> i & 1 != 0 {
+                want += n;
+                for (u, &w) in union.iter_mut().zip(s) {
+                    *u |= w;
+                }
+            }
+        }
+        union.iter().map(|w| w.count_ones()).sum::<u32>() >= want
+    })
+}
+
 /// Whether `seat` can pay every leg of `ab` from source `slot` now (CR
-/// 602.2b): life it has (119.4), the source on the battlefield, and
-/// enough candidates for each chosen leg.
+/// 602.2b): the life legs together (119.4, 118.3), and for the chosen legs
+/// enough distinct candidates together, the source being no candidate when
+/// it is sacrificed as "this". An ability with more legs than the frame's
+/// nibble holds, or a leg of more objects, is never payable (328-F4).
 pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
     ab: &Ability<'_>,
 ) -> bool {
-    ab.costs.iter().all(|l| match l.kind {
-        leg::LIFE => {
-            cx.g.regions()
-                .seats
-                .get(usize::from(seat))
-                .is_some_and(|s| s.life >= i32::from(l.n))
+    if ab.costs.len() > NIBBLE {
+        return false;
+    }
+    let (mut life, mut picks) = (0i64, 0usize);
+    for l in ab.costs {
+        match l.kind {
+            leg::LIFE => life += i64::from(l.n),
+            leg::SACRIFICE_SELF => {}
+            k if chosen(k) && usize::from(l.n) <= NIBBLE => picks += 1,
+            _ => return false,
         }
-        leg::SACRIFICE_SELF => true,
-        leg::SACRIFICE | leg::SACRIFICE_OTHER | leg::DISCARD => {
+    }
+    let have = cx.g.regions().seats.get(usize::from(seat)).map(|s| s.life);
+    if life > 0 && have.is_none_or(|h| i64::from(h) < life) {
+        return false;
+    }
+    let who = (seat, slot, sacrifices_self(ab));
+    match picks {
+        0 => true,
+        1 => ab.costs.iter().filter(|l| chosen(l.kind)).all(|l| {
             let mut k = 0u16;
-            each(cx, l, (seat, slot), |_| {
+            each(cx, l, who, |_| {
                 k += 1;
                 k < l.n
             });
             k >= l.n
-        }
-        _ => false,
-    })
+        }),
+        _ => pool_ok(cx, who, ab.costs, false) && pool_ok(cx, who, ab.costs, true),
+    }
 }
 
 /// What the cost stage did.
@@ -163,7 +281,11 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         cx.set(at + PART, 1, 0)?;
         return Ok(Paid::Done);
     };
-    let next = |i: u8| u64::from(i + 1);
+    // The leg index moves on inside its nibble: past 15 is a failure (328-F4).
+    let Some(nx) = i.checked_add(1).filter(|&x| usize::from(x) <= NIBBLE) else {
+        return Ok(Paid::Fail);
+    };
+    let next = |_: u8| u64::from(nx);
     match l.kind {
         leg::LIFE => {
             let life =
@@ -241,7 +363,7 @@ fn chosen_leg<'a, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 ) -> Option<(Leg, u8)> {
     let part = cx.read(f.at as usize + PART, 1) as u8;
     let l = *ab.costs.get(usize::from(part & 15))?;
-    matches!(l.kind, leg::SACRIFICE | leg::SACRIFICE_OTHER | leg::DISCARD).then_some((l, part))
+    chosen(l.kind).then_some((l, part))
 }
 
 /// The cost decision's list: each candidate for the leg in `part`, as
@@ -256,7 +378,7 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let Some((l, _)) = chosen_leg(cx, f, ab) else {
         return;
     };
-    let seat = who(cx, f);
+    let seat = who(cx, f, ab);
     each(cx, &l, seat, |si| {
         sink.push(code(class::CHOOSE, u32::from(si) + SLOT_BASE))
     });
@@ -276,7 +398,7 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Err(StepError::OutOfRange);
     }
     let si = (a - SLOT_BASE) as usize;
-    let seat = who(cx, f);
+    let seat = who(cx, f, ab);
     cx.pull(ViewId::Chars)?;
     if !fits(cx, &l, seat, si) {
         return Err(StepError::OutOfRange);
@@ -286,7 +408,8 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         slot: si as u16,
         incarnation: inc,
     };
-    cx.set(f.at as usize + PART, 1, u64::from(part.wrapping_add(16)))?;
+    let moved = part.checked_add(16).ok_or(StepError::OutOfRange)?;
+    cx.set(f.at as usize + PART, 1, u64::from(moved))?;
     if l.kind == leg::DISCARD {
         let to = pack_dest(zone::graveyard(usize::from(seat.0)), Pos::Top);
         return emit(cx, f, &Event::zone_move(0, o.to_u32(), to, Cause::Discard));
@@ -294,12 +417,14 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     sacrifice(cx, f, o)
 }
 
-/// The frame's activator and source slot.
+/// The frame's activator, source slot, and whether the source is sacrificed
+/// as "this" (no candidate for another leg).
 fn who<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-) -> (u8, u16) {
+    ab: &Ability<'_>,
+) -> (u8, u16, bool) {
     let at = f.at as usize;
     let src = ObjRef::from_u32(cx.read(at + OBJ, 4) as u32);
-    (cx.read(at + SEAT, 1) as u8, src.slot)
+    (cx.read(at + SEAT, 1) as u8, src.slot, sacrifices_self(ab))
 }
