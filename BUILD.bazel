@@ -45,3 +45,10 @@ filegroup(
     srcs = ["docs/hld/15-everything-in.md"],
     visibility = ["//crates/gx-prog:__pkg__"],
 )
+
+# What gx-state's byte-ledger test reads (docs/hld/01-store-identity-zones.md, "Bookkeeping worst cases").
+filegroup(
+    name = "store_ledger_doc",
+    srcs = ["docs/hld/01-store-identity-zones.md"],
+    visibility = ["//crates/gx-state:__pkg__"],
+)

@@ -272,16 +272,6 @@ macro_rules! cases {
 cases!(n4, 4);
 cases!(n8, 8);
 
-/// The wipe's arithmetic at N seats and S slots (01): the spell, 10 deaths a
-/// seat with their LKI writes (104 + 88 B), 40 `TriggerPend` rows a seat (80 B
-/// each), 5 token ceases a seat, and the control stack below the mark.
-/// This is the ledger's *stated* arithmetic (88 B an LKI write, 80 B a
-/// `TriggerPend`), kept so the doc's figure stays pinned; the wipe measured from
-/// emitted records is `measured_wipe_fits_one_undo_mark`, which is larger.
-const fn wipe(n: usize, s: usize) -> usize {
-    SPELL + 10 * n * (MOVE + 88) + 40 * n * 80 + 5 * n * MOVE + undo_control(s)
-}
-
 #[test]
 fn record_costs_are_the_ledgers() {
     assert_eq!(RESHUFFLE_SEAT, 10_288);
@@ -298,33 +288,87 @@ fn record_costs_are_the_ledgers() {
 
 /// Four seats: 4 x 10,288 = 41,152 B under one mark, which leaves 4,344 B for
 /// the spell's move and LKI (192 B), the control stack below the mark
-/// (4,016 B), four `Full` marks (96 B) and 40 B of rounding.
+/// (4,024 B), four `Full` marks (96 B) and 32 B of rounding.
 #[test]
 fn mass_reshuffle_fits_one_undo_mark() {
     assert_eq!(n4::mass_reshuffle(), 41_152);
-    assert_eq!(n4::capacity() - 41_152, 192 + 4_016 + 96 + 40);
+    assert_eq!(n4::capacity() - 41_152, 192 + 4_024 + 96 + 32);
 }
 
 /// Eight seats hold their own worst case: 8 x 10,288 = 82,304 B under one
-/// mark, past the u16 cursor's 65,535, plus 192 + 7,976 + 96 B (D17).
+/// mark, past the u16 cursor's 65,535, plus 192 + 7,984 + 96 B (D17).
 #[test]
 fn eight_seats_hold_their_mass_reshuffle() {
     assert_eq!(n8::mass_reshuffle(), 82_304);
-    assert_eq!(n8::capacity() - 82_304, 192 + 7_976 + 96 + 48);
+    assert_eq!(n8::capacity() - 82_304, 192 + 7_984 + 96 + 40);
 }
 
-/// A board wipe of 40 permanents at four seats journals 4,160 B of moves; with
-/// the LKI writes, 160 `TriggerPend` rows and 20 token ceases of 01's
-/// arithmetic it is 26,776 B, under the reshuffle. At eight seats, 80
-/// permanents: 8,320 B of moves, 53,296 B in all (48-byte turn plan, F26).
+/// A board wipe of 40 permanents at four seats journals 40 moves; at eight
+/// seats 80. The wipe's byte total is the measured one below.
 #[test]
 fn board_wipe_moves_fit_one_undo_mark() {
     assert_eq!(n4::board_wipe(), 40 * MOVE);
     assert_eq!(n8::board_wipe(), 80 * MOVE);
-    assert_eq!(wipe(4, n4::S), 26_776);
-    assert_eq!(wipe(8, n8::S), 53_296);
-    assert!(wipe(4, n4::S) <= n4::capacity());
-    assert!(wipe(8, n8::S) <= n8::capacity());
+}
+
+/// `n` with thousands separators, as the ledger prints it.
+fn grouped(n: usize) -> String {
+    let d = n.to_string();
+    let mut out = String::new();
+    for (i, c) in d.chars().enumerate() {
+        if i > 0 && (d.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// The ledger (01 "Bookkeeping worst cases") states what the wipe measures:
+/// the per-record costs in its paragraph and the totals (records plus the
+/// control stack) in the "board wipe under one mark" row.
+#[test]
+fn ledger_states_the_measured_wipe() {
+    let doc = include_str!("../../../docs/hld/01-store-identity-zones.md");
+    let (used4, _, _, _, _, shapes) = n4::measured_wipe();
+    let (used8, ..) = n8::measured_wipe();
+    let para = doc
+        .split("<a id=\"bookkeeping-worst-cases\">")
+        .nth(1)
+        .and_then(|t| t.split("<details>").next())
+        .expect("the worst-cases paragraph");
+    let flat = para.split_whitespace().collect::<Vec<_>>().join(" ");
+    for cost in [shapes[0][0], shapes[1][0], shapes[0][1] - shapes[0][0]] {
+        assert!(
+            flat.contains(&format!("{cost} B")),
+            "paragraph lacks {cost} B"
+        );
+    }
+    for (n, s) in [(n4::S, "four seats"), (n8::S, "eight")] {
+        let stack = format!("{} B at {s}", grouped(undo_control(n)));
+        assert!(flat.contains(&stack), "paragraph lacks {stack}");
+    }
+    let buf = doc
+        .lines()
+        .find(|l| l.starts_with("| undo mark buffer | 10,288 B"))
+        .expect("the buffer row");
+    let sums = |n: usize| grouped(n * RESHUFFLE_SEAT + SPELL + undo_control(n * 160) + FULL_MARKS);
+    assert!(
+        buf.contains(&format!("{} B and {} B", sums(4), sums(8))),
+        "{buf}"
+    );
+    let row = doc
+        .lines()
+        .find(|l| l.starts_with("| board wipe under one mark"))
+        .expect("the wipe row");
+    let (t4, t8) = (used4 + undo_control(n4::S), used8 + undo_control(n8::S));
+    assert!(
+        row.contains(&format!("| {} B | {} B |", grouped(t4), grouped(t8))),
+        "{row}"
+    );
+    for n in [grouped(used4), grouped(used8), grouped(n4::capacity() - t4)] {
+        assert!(doc.contains(&n), "ledger lacks {n}");
+    }
 }
 
 /// REVIEW-main-c078104 F36: the wipe measured from emitted events. A
@@ -333,8 +377,7 @@ fn board_wipe_moves_fit_one_undo_mark() {
 /// takes a reference on); the first holder of an image adds 16 B for the free
 /// word. The ledger's stated 80 B a pending row and 88 B an LKI write were
 /// arithmetic from before those folds landed. Measured, the four-seat wipe is
-/// 36,448 B with the control stack (4,024 B) under the 45,496 B buffer, not
-/// 26,776 B; at eight seats 72,896 B + 7,984 B under 90,616 B.
+/// 36,448 B with the control stack (4,024 B) under the 45,496 B buffer, (the ledger's earlier arithmetic gave less); at eight seats 72,896 B + 7,984 B under 90,616 B.
 #[test]
 fn measured_wipe_fits_one_undo_mark() {
     let (used, rows, refs, pends, ceases, shapes) = n4::measured_wipe();

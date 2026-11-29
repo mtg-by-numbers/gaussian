@@ -912,7 +912,7 @@ flowchart LR
 
 ## Open questions
 
-1. Closed: the mark buffer is sized from the measured mass reshuffle (`tests/store_worst_cases.rs`): a zone move journals 104 B, a draw 120 B, a 99-card shuffle 3,208 B, so each seat's share is 10,288 B. With the spell, the control stack below the mark and four `Full` marks it is 45,456 B at four seats and 90,568 B at eight; a 40-permanent wipe takes 26,768 B ([01](01-store-identity-zones.md#bookkeeping-worst-cases)). A replay that starts from a checkpoint needs no mark older than the ring: rollback refuses a `Full` mark the ring has passed (`MarkError::FullLog`) before it restores any store byte.
+1. Closed: the mark buffer is sized from the measured mass reshuffle (`tests/store_worst_cases.rs`): a zone move journals 104 B, a draw 120 B, a 99-card shuffle 3,208 B, so each seat's share is 10,288 B. With the spell, the control stack below the mark and four `Full` marks it is 45,464 B at four seats and 90,576 B at eight; a 40-permanent wipe measures 36,448 B plus the 4,024 B control stack ([01](01-store-identity-zones.md#bookkeeping-worst-cases)). A replay that starts from a checkpoint needs no mark older than the ring: rollback refuses a `Full` mark the ring has passed (`MarkError::FullLog`) before it restores any store byte.
 2. Closed: the chain hash is `gxchain64` v1 ("Chain hash" above).
 3. Closed: bucket ids are 128 (`event::bucket::MAX`); 60 are used and the deferred kinds take theirs from the other 68 ([15](15-everything-in.md)); `repl_index` and `trig_index` count 128 buckets in [01](01-store-identity-zones.md)'s ledger.
 
