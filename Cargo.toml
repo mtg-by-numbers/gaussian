@@ -45,6 +45,17 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 
+# Release (and bench, which inherits it): whole-program optimisation. Fat LTO
+# with one codegen unit inlines the hot cross-crate calls (gx-view `chars::get`,
+# gx-core `combat::unit`, gx-state `zone::segment`) that 16 separate units leave
+# as calls: about -12% cycles per stub transition, -5% per search step and -28%
+# per real-card decision on a Ryzen 9950X, in exchange for a slower release
+# link. Kept portable (no target-cpu) and unwinding (panic = abort measured no
+# gain). Cargo only: Bazel builds its own way.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+
 # The front end reads a 256 MB release; its readers run optimised even in
 # test builds so the data-backed census stays inside a test's budget.
 [profile.dev.package.gx-front]
