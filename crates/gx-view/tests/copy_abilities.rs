@@ -132,7 +132,7 @@ impl World {
         assert_eq!(armed.disarm(), 0, "a pull allocated");
         let f = self.g.facts();
         let v = self.d.view();
-        let class = act_sets::classify(&f, &v, &Prog, si);
+        let class = act_sets::classify(&f, &v, &Prog, si).map(|c| (c.seat, c.mana_any));
         let head = trig_index::read(&*self.d).expect("current").by_object(si);
         (class, head)
     }

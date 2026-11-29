@@ -1,12 +1,15 @@
 //! The per-seat activation sets (`act_sets`, kept by `sba_cand`'s refresh)
 //! against a full rebuild: after every event of a seeded game (creates onto
-//! the battlefield, deaths into graveyards, taps, control changes of many
-//! permanents at once, an ability remover and an anthem in play, rollbacks
-//! to undo marks), the incrementally pulled sets equal the sets of a zeroed
-//! `derived`, and each equals the definition read off the store and `chars`
-//! slot by slot (CR 602.2, 605.1a, 613.1b, 613.1f). Four and eight seats;
-//! the checking allocator sees zero allocations (14 "Incremental
-//! behaviour"; D4, D6, D11).
+//! the battlefield, deaths into graveyards, taps and untaps, control changes
+//! of many permanents at once, an ability remover and an anthem in play,
+//! copy effects, face-down permanents, rollbacks to undo marks), the
+//! incrementally pulled sets and per-slot ability masks equal those of a
+//! zeroed `derived`, and each equals the definition read off the store and
+//! `chars` slot by slot: the three sets (any activated ability, a mana
+//! ability, a non-mana ability) and the three masks (non-mana, mana, `{T}`
+//! in the cost) (CR 602.1, 602.2, 605.1a, 107.5, 613.1b, 613.1f, 707.2,
+//! 708.2a). Four and eight seats; the checking allocator sees zero
+//! allocations (14 "Incremental behaviour"; D4, D6, D11).
 
 gx_alloc::install!();
 
@@ -17,7 +20,7 @@ use gx_state::journal::{Journal, NoJournal, Undo};
 use gx_state::rng::Xoshiro256;
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, layer};
+use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, copy_val, layer};
 use gx_view::derive::Buffer;
 use gx_view::{act_sets, chars, sba_cand};
 use std::sync::{Mutex, MutexGuard};
@@ -27,9 +30,11 @@ const CREATURE: u16 = 1 << 3;
 /// Cards: 1 a bear (no ability); 2 a lord (other creatures you control get
 /// +1/+1) with one activated ability; 3 a remover (creatures its
 /// controller controls lose all abilities, layer 6); 4 a mana source (one mana ability); 5 a creature
-/// with an activated ability then a mana ability. Routines 100 on are
-/// resolution parts: 100 a control change to the effect's controller
-/// (613.1b), 101 "loses all abilities" on itself (613.1f).
+/// with a non-`{T}` activated ability then a `{T}` mana ability; 6 one with
+/// a `{T}` non-mana, a non-`{T}` mana and a non-`{T}` non-mana ability.
+/// Routines 100 on are resolution parts: 100 a control change to the
+/// effect's controller (613.1b), 101 "loses all abilities" on itself
+/// (613.1f), 105 a copy of the card its registers name (707.2, 613.2a).
 struct Prog;
 
 const LORD: [Static; 1] = [Static {
@@ -71,10 +76,12 @@ const YOURS: Filter = Filter {
     attached: false,
 };
 
-fn ability(mana: bool) -> Ability<'static> {
+const COPY: u16 = 105;
+
+fn ability(mana: bool, tap: bool) -> Ability<'static> {
     Ability {
         cost: [0; 8],
-        tap: true,
+        tap,
         mana,
         effect: Spell::EMPTY,
         costs: &[],
@@ -107,13 +114,16 @@ impl Program for Prog {
                 ..part(layer::L2, Op::Control, 0, Filter::SELF)
             },
             (101, 0) => part(layer::L6, Op::RemoveAll, 0, Filter::SELF),
+            (COPY, 0) => part(layer::L1A, Op::Copy, 0, Filter::SELF),
             _ => return None,
         })
     }
     fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
         match (card, i) {
-            (2, 0) | (5, 0) => Some(ability(false)),
-            (4, 0) | (5, 1) => Some(ability(true)),
+            (2, 0) | (6, 0) => Some(ability(false, true)),
+            (5, 0) | (6, 2) => Some(ability(false, false)),
+            (4, 0) | (5, 1) => Some(ability(true, true)),
+            (6, 1) => Some(ability(true, false)),
             _ => None,
         }
     }
@@ -148,12 +158,20 @@ macro_rules! suite {
                 (0..g.ce.len()).find(|&k| g.ce_free[k / 32] & (1 << (k % 32)) != 0)
             }
 
-            /// A `CeAdd` of routine `routine` on `o`, run by seat `ctl`.
-            fn ce_add(k: usize, o: u32, routine: u16, ctl: u8, payload: &mut [u16]) -> Event {
+            /// A `CeAdd` of routine `routine` on `o`, run by seat `ctl`, its
+            /// registers `regs`.
+            fn ce_add(
+                k: usize,
+                o: u32,
+                (routine, regs): (u16, [i16; 3]),
+                ctl: u8,
+                payload: &mut [u16],
+            ) -> Event {
                 let mut r = CeRecord {
                     src: o,
                     scope: o,
                     routine,
+                    regs,
                     dur_kind: dur::END_OF_TURN,
                     ..CeRecord::ZERO
                 };
@@ -171,7 +189,7 @@ macro_rules! suite {
                     bf.get(rng.below(bf.len().max(1) as u32) as usize).copied()
                 };
                 let seat = rng.below(N as u32);
-                Some(match rng.below(10) {
+                Some(match rng.below(13) {
                     0..=2 => {
                         let slot =
                             (0..S as u32).find(|&s| g.slots[s as usize].zone == zone::NONE)?;
@@ -181,7 +199,7 @@ macro_rules! suite {
                             zone::battlefield(N)
                         };
                         Event::zone_move(0, slot, pack_dest(to, Pos::Bottom), Cause::Create)
-                            .with_b((1 + rng.below(5)) | seat << 24)
+                            .with_b((1 + rng.below(6)) | seat << 24)
                     }
                     3 => {
                         let o = g.obj(pick(rng)?)?.to_u32();
@@ -201,17 +219,29 @@ macro_rules! suite {
                     6 => {
                         let k = free_record(g)?;
                         let o = g.obj(pick(rng)?)?.to_u32();
-                        ce_add(k, o, 100, seat as u8, payload)
+                        ce_add(k, o, (100, [0; 3]), seat as u8, payload)
                     }
                     7 => {
                         let k = free_record(g)?;
                         let o = g.obj(pick(rng)?)?.to_u32();
-                        ce_add(k, o, 101, seat as u8, payload)
+                        ce_add(k, o, (101, [0; 3]), seat as u8, payload)
                     }
                     8 => {
                         let k =
                             (0..g.ce.len()).find(|&k| g.ce_free[k / 32] & (1 << (k % 32)) == 0)?;
                         Event::new(EventKind::CeEnd, 0).with_c(k as u32)
+                    }
+                    9 => {
+                        // A copy of a random card's face 0 (707.2).
+                        let k = free_record(g)?;
+                        let o = g.obj(pick(rng)?)?.to_u32();
+                        let card = 1 + rng.below(6) as u16;
+                        let regs = copy_val::to_regs(copy_val::pack(card, 0, 0));
+                        ce_add(k, o, (COPY, regs), seat as u8, payload)
+                    }
+                    10 => {
+                        let o = g.obj(pick(rng)?)?.to_u32();
+                        Event::new(EventKind::TurnFaceDown, 0).with_a(o)
                     }
                     _ => Event::untap(0, g.obj(pick(rng)?)?.to_u32()),
                 })
@@ -224,27 +254,54 @@ macro_rules! suite {
                 assert_eq!(armed.disarm(), 0);
             }
 
-            /// The sets by definition, from the store and `chars` alone.
-            fn defined(g: &St, d: &Dv, seat: usize, mana: bool) -> Vec<u16> {
+            /// Slot `si`'s (seat, [non-mana, mana, `{T}`] masks) by
+            /// definition, from the store and `chars` alone: `None` when it
+            /// is no activator of any seat.
+            fn defined_slot(g: &St, d: &Dv, si: usize) -> Option<(usize, [u8; 3])> {
                 let v = d.view();
+                let s = &g.slots[si];
+                let e = chars::get(&v, si).unwrap();
+                if s.zone != zone::battlefield(N) || e.flags & chars::ch_flag::LOST_ALL != 0 {
+                    return None;
+                }
+                // The face whose abilities it has: none face down (708.2a),
+                // a copy's copiable values (707.2).
+                let (card, face) = chars::ability_face(chars::copies(v.ce_orders), s, v.chars, si)?;
+                let mut m = [0u8; 3];
+                for (i, a) in (0..act_sets::MAX_ABILITIES)
+                    .map_while(|i| Prog.ability(card, face, i))
+                    .enumerate()
+                {
+                    m[usize::from(a.mana)] |= 1 << i;
+                    m[2] |= u8::from(a.tap) << i;
+                }
+                (m != [0; 3]).then_some((usize::from(e.controller()), m))
+            }
+
+            /// The sets by definition: `which` 0 any activated ability, 1 a
+            /// mana ability, 2 a non-mana ability.
+            fn defined(g: &St, d: &Dv, seat: usize, which: usize) -> Vec<u16> {
                 (0..S)
                     .filter(|&si| {
-                        let s = &g.slots[si];
-                        let e = chars::get(&v, si).unwrap();
-                        let abs: Vec<_> = (0..act_sets::MAX_ABILITIES)
-                            .map_while(|i| Prog.ability(s.card, s.face, i))
-                            .collect();
-                        s.zone == zone::battlefield(N)
-                            && usize::from(e.controller()) == seat
-                            && e.flags & chars::ch_flag::LOST_ALL == 0
-                            && if mana {
-                                abs.iter().any(|a| a.mana)
-                            } else {
-                                !abs.is_empty()
-                            }
+                        defined_slot(g, d, si).is_some_and(|(s, m)| {
+                            s == seat
+                                && match which {
+                                    0 => m[0] | m[1] != 0,
+                                    1 => m[1] != 0,
+                                    _ => m[0] != 0,
+                                }
+                        })
                     })
                     .map(|si| si as u16)
                     .collect()
+            }
+
+            fn set_of<'v>(d: &'v Dv, seat: usize, which: usize) -> act_sets::Set<'v> {
+                match which {
+                    0 => act_sets::set(&d.view(), seat, false),
+                    1 => act_sets::set(&d.view(), seat, true),
+                    _ => act_sets::nonmana(&d.view(), seat),
+                }
             }
 
             /// Returns the number of members checked.
@@ -254,16 +311,25 @@ macro_rules! suite {
                 pull(g, full);
                 let mut n = 0;
                 for seat in 0..N {
-                    for mana in [false, true] {
-                        let got: Vec<u16> =
-                            act_sets::set(&d.view(), seat, mana).members().collect();
-                        let want = defined(g, d, seat, mana);
-                        assert_eq!(got, want, "{what}: seat {seat} mana {mana}");
-                        let fresh: Vec<u16> =
-                            act_sets::set(&full.view(), seat, mana).members().collect();
-                        assert_eq!(got, fresh, "{what}: rebuild, seat {seat} mana {mana}");
+                    for which in 0..3 {
+                        let got: Vec<u16> = set_of(d, seat, which).members().collect();
+                        let want = defined(g, d, seat, which);
+                        let fresh: Vec<u16> = set_of(full, seat, which).members().collect();
+                        assert_eq!(
+                            fresh, want,
+                            "{what}: rebuild vs definition, seat {seat} set {which}"
+                        );
+                        assert_eq!(got, want, "{what}: seat {seat} set {which}");
+                        assert_eq!(got, fresh, "{what}: rebuild, seat {seat} set {which}");
                         n += got.len();
                     }
+                }
+                for si in 0..S {
+                    let want = defined_slot(g, d, si).map_or([0; 3], |(_, m)| m);
+                    let got = act_sets::masks(&d.view(), si);
+                    let fresh = act_sets::masks(&full.view(), si);
+                    assert_eq!(fresh, want, "{what}: slot {si} masks of a rebuild");
+                    assert_eq!(got, want, "{what}: slot {si} masks");
                 }
                 assert_eq!(
                     d.mana_potential[..act_sets::bytes(N, S)],
@@ -362,14 +428,21 @@ macro_rules! suite {
                     pull(&g, &mut d);
                     pull(&fg, &mut fd);
                     for seat in 0..N {
-                        for mana in [false, true] {
+                        for which in 0..3 {
                             assert!(
-                                act_sets::set(&d.view(), seat, mana)
+                                set_of(&d, seat, which)
                                     .members()
-                                    .eq(act_sets::set(&fd.view(), seat, mana).members()),
-                                "seat {seat} mana {mana}"
+                                    .eq(set_of(&fd, seat, which).members()),
+                                "seat {seat} set {which}"
                             );
                         }
+                    }
+                    for si in 0..S {
+                        assert_eq!(
+                            act_sets::masks(&d.view(), si),
+                            act_sets::masks(&fd.view(), si),
+                            "slot {si}"
+                        );
                     }
                 }
             }
