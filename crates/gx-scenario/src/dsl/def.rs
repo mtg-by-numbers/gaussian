@@ -130,6 +130,9 @@ pub struct Def {
     pub last: Owner,
     /// `token N|x "NAME"`: the spell creates tokens of that def (CR 701.7a).
     pub token: Option<super::TokenWords>,
+    /// `mana-choice C...`: `{T}`: add one mana of any one of those colours,
+    /// one mana ability per colour in W U B R G order (CR 106.1, 605.1a).
+    pub mana_choice: u8,
 }
 
 /// The colour bits of `W U B R G` words (02-signature order), at least one.
@@ -276,6 +279,7 @@ fn ability_word(c: &mut Cur<'_>, d: &mut Def, w: &str) -> Result<bool, Problem> 
         "control-enchanted" => d.control = true,
         "equipment" => d.attach = 2,
         "colour" => d.colours |= colour_words(c, "colour")?,
+        "mana-choice" => d.mana_choice |= colour_words(c, "mana-choice")?,
         "protection" => {
             d.protection |= colour_words(c, "protection")?;
             d.keywords |= keyword("protection").unwrap_or(0);

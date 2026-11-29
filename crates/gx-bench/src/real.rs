@@ -54,6 +54,9 @@ pub struct RealBook {
     /// Each row's layer-0 face, built once (a card's name id is its card
     /// id, a token's by its name, [`tokens`]): `Program::face` is one copy.
     faces: Vec<Face>,
+    /// Some row has two or more cost-free mana abilities
+    /// (`Program::has_flex_mana`).
+    flex: bool,
 }
 
 /// The decks and the program they are built from.
@@ -190,6 +193,9 @@ impl Program for RealBook {
     }
     fn has_triggers(&self) -> bool {
         self.triggers
+    }
+    fn has_flex_mana(&self) -> bool {
+        self.flex
     }
     fn trigger(&self, card: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
         self.trigger_row(card, i)
@@ -436,6 +442,13 @@ impl RealBook {
         let triggers = rows.iter().any(|r| !r.triggers.is_empty());
         let statics = statics::Statics::of(&rows)?;
         let faces = faces(&rows, &token_names);
+        let flex = rows.iter().any(|r| {
+            r.abilities
+                .iter()
+                .filter(|a| a.mana && a.cost == [0; 8] && a.legs.is_empty())
+                .count()
+                >= 2
+        });
         Ok(Self {
             statics,
             tokens: token_names.len(),
@@ -444,6 +457,7 @@ impl RealBook {
             words,
             spell_words,
             triggers,
+            flex,
         })
     }
 

@@ -35,8 +35,8 @@ pub(super) fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     seat: u8,
 ) -> bool {
     let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
-    let cells = super::super::activate::potential(cx, seat);
-    mana::plan(&cells, &t, 0).is_none()
+    let s = super::super::activate::potential(cx, seat);
+    !mana::pays(&s, &t, 0)
 }
 
 /// Whether `seat`'s pool pays the frame's locked total now (601.2h).

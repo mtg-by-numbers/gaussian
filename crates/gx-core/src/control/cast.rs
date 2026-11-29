@@ -153,7 +153,7 @@ pub fn castable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     slot: u16,
 ) -> Result<bool, StepError> {
-    let mut memo = Listing::NEW;
+    let mut memo = Listing::new();
     castable_in(cx, seat, slot, 0, &mut memo)
 }
 
@@ -161,15 +161,22 @@ pub fn castable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// potential, and whether the last card's locked total was payable from it,
 /// keyed by its card and face (a hand often holds copies of one card).
 struct Listing {
-    pot: Option<[u32; gx_state::event::mana::CELLS]>,
+    /// The potential, once `has_pot` is set: filled in place, never copied.
+    pot: mana::Supply,
+    has_pot: bool,
     paid: Option<(u16, u8, bool)>,
 }
 
 impl Listing {
-    const NEW: Self = Self {
-        pot: None,
-        paid: None,
-    };
+    /// Nothing computed yet: a literal, zeroed in place.
+    #[inline]
+    fn new() -> Self {
+        Self {
+            pot: mana::Supply::of([0; gx_state::event::mana::CELLS]),
+            has_pot: false,
+            paid: None,
+        }
+    }
 }
 
 /// [`castable`] with the seat's mana potential computed at most once per
@@ -231,23 +238,23 @@ fn castable_card<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return Ok(ok);
     }
     // The pool and the mana abilities it could still activate (601.2g).
-    let cells = match memo.pot {
-        Some(c) => c,
-        None => {
-            let c = super::activate::potential(cx, seat);
-            memo.pot = Some(c);
-            c
-        }
-    };
+    // By reference: the supply is read in place, never copied per card.
+    if !memo.has_pot {
+        super::activate::potential_into(cx, seat, &mut memo.pot);
+        memo.has_pot = true;
+    }
+    let cells = &memo.pot;
     // 903.8: a commander cast from the command zone pays its tax, so its
     // answer is its own and is never shared with a copy in hand.
     if command {
         let tax = super::commander::tax(cx.g, slot);
-        return Ok(
-            mana::plan(&cells, &total::with_generic(locked_total(&spell), tax), 0).is_some(),
-        );
+        return Ok(mana::pays(
+            cells,
+            &total::with_generic(locked_total(&spell), tax),
+            0,
+        ));
     }
-    let ok = mana::plan(&cells, &locked_total(&spell), 0).is_some();
+    let ok = mana::pays(cells, &locked_total(&spell), 0);
     memo.paid = Some((card, face, ok));
     Ok(ok)
 }
@@ -265,7 +272,7 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // offered however large the hand (audit W4B-12): each round takes the
     // least slot above the last one.
     let mut last: Option<u16> = None;
-    let mut memo = Listing::NEW;
+    let mut memo = Listing::new();
     // A program with no multi-faced card lists exactly as before faces
     // existed: one read of the program fact per listing (11, third build).
     let faced = cx.env.derive.prog.has_faces();

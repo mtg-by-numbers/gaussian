@@ -46,7 +46,7 @@ exceeds is a capacity stall, counted and gated, never silent.
 | # | What | Proposed | Doc |
 |---|---|---|---|
 | M1 | Index entry caps at four seats | E = S/4 replacement, S/2 trigger ([01](hld/01-store-identity-zones.md#byte-ledger)) | [07](hld/07-replacement.md), [08](hld/08-triggers.md) |
-| M2 | Coupled mana sources per seat (filter lands, one colour for several mana, side costs) | 6 | [05](hld/05-cast-resolve.md) |
+| M2 | Coupled mana sources per seat (filter lands, one colour for several mana, side costs) | **decided 2026-11-29 (owner):** every mana ability of a source counts; a source with several one-unit abilities is one unit with a type mask; payment is one exact matching; 40 flexible units per seat, past that the first ability and a `mana_approx` count; sources with a mana or side cost are still not counted (6 coupled, not built) | [05](hld/05-cast-resolve.md#mana-potential-built) |
 | M3 | Combatant and block-pair rows | S/4 each ([01](hld/01-store-identity-zones.md#byte-ledger)) | [10](hld/10-combat.md) |
 | M4 | `chars` spill pool, undo mark buffer, control-stack depth | spill and mark buffer per the ledger; 48 frames | [01](hld/01-store-identity-zones.md), [03](hld/03-events-journal.md), [04](hld/04-control-stack.md) |
 | M5 | Four-seat store against the 128 KB ceiling ([D17](hld/00-decisions.md)) | the total and margin are in 01's ledger; G0 measures real occupancy | [01](hld/01-store-identity-zones.md) |

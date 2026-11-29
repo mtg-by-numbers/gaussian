@@ -63,8 +63,8 @@ mod costs;
 mod potential;
 mod targets;
 
-pub use potential::potential;
-pub(crate) use potential::yield_of;
+pub(crate) use potential::{one_unit, yield_of};
+pub use potential::{potential, potential_into};
 
 const H: usize = FrameHeader::SIZE;
 const OBJ: usize = offset_of!(CastFrame, obj);

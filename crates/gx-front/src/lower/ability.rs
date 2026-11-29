@@ -270,6 +270,17 @@ fn add_mana(a: &Value) -> Result<Effect, Refusal> {
         vec![one(m)?]
     } else if let Some(xs) = m.get("All").and_then(Value::arr) {
         xs.iter().map(one).collect::<Result<_, _>>()?
+    } else if let Some(xs) = m.get("ChooseOne").and_then(Value::arr) {
+        // CR 106.1, 106.4: one type among several, each the same amount.
+        let alts = xs.iter().map(one).collect::<Result<Vec<_>, _>>()?;
+        let amount = alts.first().map_or(0, |a| a.1);
+        if alts.len() < 2 || alts.iter().any(|a| a.1 != amount) {
+            return Err(shape("mana choice"));
+        }
+        let mut colours: Vec<Mana> = alts.into_iter().map(|a| a.0).collect();
+        colours.sort_unstable();
+        colours.dedup();
+        return Ok(Effect::AddManaChoice { colours, amount });
     } else {
         return Err(format!(
             "ManaProduction::{}",

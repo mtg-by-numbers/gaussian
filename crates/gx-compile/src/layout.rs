@@ -450,19 +450,28 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     })
 }
 
-/// A face's colour bits from its cost pips: WUBRG, plus bit 6 when it has
-/// more than one colour.
-fn colours_of(cost: &Pips) -> u8 {
-    let mut colours = 0u8;
-    for (i, &p) in cost.iter().take(5).enumerate() {
-        if p > 0 {
-            colours |= 1 << i;
-        }
+/// Fills `row`'s targets and spell routine from the spell ability `b`.
+fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<(), Refusal> {
+    if b.targets.len() > MAX_TARGETS {
+        return Err("compile:targets".into());
     }
-    if colours.count_ones() > 1 {
-        colours |= 1 << 6;
+    row.targets = b
+        .targets
+        .iter()
+        .map(|t| target(t, Site::SpellTarget, st))
+        .collect::<Result<_, _>>()?;
+    let r = routine::compile(b, st)?;
+    if usize::from(r.targets) > row.targets.len() {
+        return Err("compile:target register".into());
     }
-    colours
+    if r.x && !row.x {
+        return Err("compile:X without {X}".into());
+    }
+    row.ops = r.ops;
+    row.adds = r.adds;
+    row.words = r.words;
+    row.regs = r.regs.max(row.targets.len() as u8).max(1);
+    Ok(())
 }
 
 /// Compiles one lowered card, numbering its subtypes in `st` (one table
@@ -484,10 +493,19 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
         .iter()
         .fold(0u8, |m, &s| m | 1 << (s as u32).min(7));
     let cost = c.cost.as_ref().map_or([0; 8], pips);
+    let mut colours = 0u8;
+    for (i, &p) in cost.iter().take(5).enumerate() {
+        if p > 0 {
+            colours |= 1 << i;
+        }
+    }
+    if colours.count_ones() > 1 {
+        colours |= 1 << 6;
+    }
     let mut row = Row {
         types: t,
         supertypes,
-        colours: colours_of(&cost),
+        colours,
         keywords: 0,
         power: c.pt.map_or(0, |p| p.0),
         toughness: c.pt.map_or(0, |p| p.1),
@@ -517,10 +535,14 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
             Ability::Keyword(k) => row.keywords |= keyword_bit(*k),
             Ability::Spell(b) => spell_body = Some(b),
             Ability::Activated { cost, limits, body } => {
-                if row.abilities.len() == MAX_ABILITIES {
-                    return Err("engine:abilities per face".into());
+                // A choice of mana types is one ability per type (106.1).
+                let split = routine::mana_choices(body)?;
+                for b in split.as_deref().unwrap_or(core::slice::from_ref(body)) {
+                    if row.abilities.len() == MAX_ABILITIES {
+                        return Err("engine:ability count".into());
+                    }
+                    row.abilities.push(ability_row(cost, *limits, b, st)?);
                 }
-                row.abilities.push(ability_row(cost, *limits, body, st)?);
             }
             Ability::Triggered { event, body } => {
                 if row.triggers.len() == usize::from(spell::MAX_TRIGGERS) {
@@ -537,25 +559,7 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
         }
     }
     if let Some(b) = spell_body {
-        if b.targets.len() > MAX_TARGETS {
-            return Err("compile:targets".into());
-        }
-        row.targets = b
-            .targets
-            .iter()
-            .map(|t| target(t, Site::SpellTarget, st))
-            .collect::<Result<_, _>>()?;
-        let r = routine::compile(b, st)?;
-        if usize::from(r.targets) > row.targets.len() {
-            return Err("compile:target register".into());
-        }
-        if r.x && !row.x {
-            return Err("compile:X without {X}".into());
-        }
-        row.ops = r.ops;
-        row.adds = r.adds;
-        row.words = r.words;
-        row.regs = r.regs.max(row.targets.len() as u8).max(1);
+        spell_routine(&mut row, b, st)?;
     } else if t & types::LAND == 0 {
         // A permanent spell has no effect of its own: the `Resolve` frame
         // puts it onto the battlefield (CR 608.3).
@@ -605,18 +609,21 @@ fn intrinsic(a: &Ability, lands: u8) -> bool {
 /// basic land types' intrinsic abilities (the deck check's `produces`, CR
 /// 903.5d).
 fn produced(c: &Card) -> u8 {
-    use gx_ir::effect::Effect;
+    use gx_ir::effect::{Effect, Mana};
     let lands = land_types(c);
     let mut out = 0u8;
     for a in c.abilities.iter().filter(|a| !intrinsic(a, lands)) {
         if let Ability::Activated { body, .. } | Ability::Triggered { body, .. } = a {
             for e in &body.effects {
-                if let Effect::AddMana(v) = e {
-                    out |= v
-                        .iter()
-                        .filter(|(m, _)| (*m as u8) < 5)
-                        .fold(0, |b, (m, _)| b | 1 << (*m as u8));
-                }
+                let types: Vec<Mana> = match e {
+                    Effect::AddMana(v) => v.iter().map(|(m, _)| *m).collect(),
+                    Effect::AddManaChoice { colours, .. } => colours.clone(),
+                    _ => continue,
+                };
+                out |= types
+                    .iter()
+                    .filter(|m| (**m as u8) < 5)
+                    .fold(0, |b, m| b | 1 << (*m as u8));
             }
         }
     }

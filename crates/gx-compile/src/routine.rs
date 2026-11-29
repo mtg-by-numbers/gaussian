@@ -340,6 +340,9 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             let n = amount(n, c, t)?;
             each_seat(p, false, t, |s| format!("{name} {s}, {n}"))?;
         }
+        // Split into one ability per type before compiling
+        // ([`mana_choices`]); reached only outside an activated ability.
+        Effect::AddManaChoice { .. } => return Err("engine:mana choice outside an ability".into()),
         Effect::AddMana(list) => {
             for &(m, n) in list {
                 let k = c.adds.len();
@@ -351,6 +354,40 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Continuous(x) => crate::effects::line(x, c, &mut t.lines, &mut t.next, t.st)?,
     }
     Ok(())
+}
+
+/// Activated abilities a face may have (`gx-core` `MAX_ABILITIES`).
+const ABILITIES: usize = 8;
+
+/// The bodies of the mana abilities a body with a choice of mana types
+/// compiles to (CR 106.1, 605.1a): one per type in W U B R G C order, each
+/// with the choice replaced by that type, so the player chooses the type
+/// by choosing the ability and no choice op exists. None for a body with
+/// no choice; refused for two choices in one body.
+pub fn mana_choices(b: &Body) -> Result<Option<Vec<Body>>, Refusal> {
+    let mut at = b
+        .effects
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| matches!(e, Effect::AddManaChoice { .. }));
+    let Some((i, Effect::AddManaChoice { colours, amount })) = at.next() else {
+        return Ok(None);
+    };
+    if at.next().is_some() {
+        return Err("engine:two mana choices".into());
+    }
+    if colours.len() > ABILITIES {
+        return Err("engine:ability count".into());
+    }
+    let mut out = Vec::with_capacity(colours.len());
+    for &m in colours {
+        let mut one = b.clone();
+        if let Some(e) = one.effects.get_mut(i) {
+            *e = Effect::AddMana(vec![(m, *amount)]);
+        }
+        out.push(one);
+    }
+    Ok(Some(out))
 }
 
 /// Assembles op text into a routine ending in `RET`.
