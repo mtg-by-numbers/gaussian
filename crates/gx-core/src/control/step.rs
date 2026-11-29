@@ -8,14 +8,24 @@
 //!
 //! | pc | stage | does |
 //! |---|---|---|
-//! | [`pc::BEGIN`] | begin | `StepBegin` (CR 500.1; 500.4's `CeEnd` probe is not built) |
+//! | [`pc::BEGIN`] | begin | `act(StepBegin)` (CR 500.1), then the "until <step>" durations end (one `CeEnd` batch) |
 //! | [`pc::ACTIONS`] | turn-based actions | untap (502.3), draw (504.1), cleanup discard (514.1, a `Choose` frame) |
-//! | [`pc::WEAR`] | cleanup only | damage wears off in one batch (514.2), then the 514.3a check |
+//! | [`pc::WEAR`] | cleanup only | damage wears off and "until end of turn" ends, in one batch (514.2) |
+//! | [`pc::CHECK`] | cleanup only | the 514.3a check |
 //! | [`pc::PRIORITY`] | priority | pushes `Priority` with the active seat as holder (117.3a, 500.2) |
 //! | [`pc::END`] | end | mana pools empty (500.4), `StepEnd`; pops, or repeats cleanup (514.3a) |
 //!
 //! The untap and cleanup steps give no priority (502.4, 514.3); a cleanup
 //! in which SBAs or triggers happened gives priority and repeats (514.3a).
+//!
+//! **One door** (D4; AUDIT-w4 W4-2). `StepBegin` and every turn-based
+//! action are proposed through [`crate::act`], so replacements apply to
+//! them (a draw replacement on the draw-step draw, CR 614.11; "skip your
+//! untap step", 614.10) and observers see them. Each stage writes the next
+//! `pc` before it proposes, so a batch that suspends into a `Replace` frame
+//! resumes at the next stage when that frame pops, never repeating the
+//! action. A `StepBegin` that a replacement drops skips the step: the frame
+//! pops with nothing of the step done (614.10a).
 
 use core::mem::offset_of;
 
@@ -26,8 +36,11 @@ use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::{FrameHeader, FrameStep};
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::{self, Point};
+use gx_view::derive::{Buffer, ViewId};
 
 use super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError, choose, priority};
+use crate::act::{self, ActError, Acted};
 
 /// Step ids (the `StepBegin` and `StepEnd` operand; CR 500.1), in base
 /// turn-plan order. The ids follow 16's `STEP` words.
@@ -134,6 +147,8 @@ pub mod pc {
     pub const PRIORITY: u16 = 3;
     /// Empty pools, `StepEnd`, pop or repeat.
     pub const END: u16 = 4;
+    /// Cleanup: the 514.3a check, after the wear-off batch.
+    pub const CHECK: u16 = 5;
 }
 
 /// `Step` frame flag bits (04-frame-step.toml `flags`).
@@ -147,6 +162,10 @@ pub mod flag {
     /// The cleanup discard's batch is taken (CR 514.1: one batch however
     /// many `Choose` rounds a very large hand needs).
     pub const DISCARDING: u8 = 8;
+    /// `StepBegin` went into a `Replace` frame: the next stage first checks
+    /// whether it happened (the plan's cursor) and ends the step's
+    /// durations, or skips the step.
+    pub const PROPOSED: u8 = 16;
 }
 
 const H: usize = FrameHeader::SIZE;
@@ -154,7 +173,6 @@ const STEP: usize = offset_of!(FrameStep, step);
 const PHASE_AT: usize = offset_of!(FrameStep, phase);
 const REPEAT: usize = offset_of!(FrameStep, repeat);
 const FLAGS: usize = offset_of!(FrameStep, flags);
-const BATCH: usize = offset_of!(FrameStep, batch);
 const ACTIVE: usize = offset_of!(SeatHeader, active);
 
 /// Pushes the `Step` frame for `step` at [`pc::BEGIN`].
@@ -192,25 +210,23 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
     let step = cx.read(at + STEP, 1) as u8;
+    let fl = cx.read(at + FLAGS, 1) as u8;
+    if fl & flag::PROPOSED != 0 {
+        cx.set(at + FLAGS, 1, (fl & !flag::PROPOSED) as u64)?;
+        if cx.g.regions().turn_plan.cursor != step {
+            return skipped(cx);
+        }
+        end_durations(cx, f.at, Point::StepBegins(step as u32))?;
+        return Ok(Flow::Continue);
+    }
     match f.pc {
-        pc::BEGIN => {
-            let b = cx.batch()?;
-            cx.set(at + BATCH, 4, b as u64)?;
-            cx.emit_with(&Event::new(K::StepBegin, b).with_c(step as u32), &[])?;
-            cx.set_pc(f.at, pc::ACTIONS)?;
-        }
-        pc::ACTIONS => {
-            if actions(cx, f, step)? {
-                let next = if step == id::CLEANUP {
-                    pc::WEAR
-                } else {
-                    pc::PRIORITY
-                };
-                cx.set_pc(f.at, next)?;
-            }
-        }
+        pc::BEGIN => return begin(cx, f, step),
+        pc::ACTIONS => actions(cx, f, step)?,
         pc::WEAR => {
-            wear_off(cx)?;
+            cx.set_pc(f.at, pc::CHECK)?;
+            wear_off(cx, f.at)?;
+        }
+        pc::CHECK => {
             if cleanup_gives_priority(cx) {
                 let fl = cx.read(at + FLAGS, 1) as u8;
                 cx.set(at + FLAGS, 1, (fl | flag::REPEAT) as u64)?;
@@ -231,6 +247,165 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     Ok(Flow::Continue)
 }
+
+/// `act(StepBegin)` with the active seat as the affected seat (CR 500.1,
+/// 614.10). The stage moves to [`pc::ACTIONS`] first. A dropped `StepBegin`
+/// skips the step; one that waits in a `Replace` frame sets
+/// [`flag::PROPOSED`], checked when the frame is next on top.
+fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    step: u8,
+) -> Result<Flow, StepError> {
+    cx.set_pc(f.at, pc::ACTIONS)?;
+    let a = active(cx.g);
+    let ev = Event::new(K::StepBegin, 0).with_seat(a).with_c(step as u32);
+    match propose_one(cx, f.at, ev)? {
+        Proposed::Done(0) => return skipped(cx),
+        Proposed::Done(_) => end_durations(cx, f.at, Point::StepBegins(step as u32))?,
+        Proposed::Suspended => {
+            let at = f.at as usize + FLAGS;
+            let fl = cx.read(at, 1) as u8;
+            cx.set(at, 1, (fl | flag::PROPOSED) as u64)?;
+        }
+    }
+    Ok(Flow::Continue)
+}
+
+/// A skipped step (CR 614.10a): the frame pops with no turn-based action,
+/// no priority and no `StepEnd`.
+fn skipped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<Flow, StepError> {
+    cx.pop()?;
+    Ok(Flow::Continue)
+}
+
+/// What a proposed batch did.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Proposed {
+    /// Every phase ran; this many rows were emitted (0: all dropped).
+    Done(u16),
+    /// The batch waits in a `Replace` frame (CR 616.1).
+    Suspended,
+}
+
+/// Proposes `env.staged[..n]` as one event batch through [`act::act`] (D4).
+/// `at` is the proposing frame, named in a refused replacement's error.
+pub fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    n: usize,
+) -> Result<Proposed, StepError> {
+    if n == 0 {
+        return Ok(Proposed::Done(0));
+    }
+    let env = &mut *cx.env;
+    let rows = env.staged.get(..n).ok_or_else(|| full(n))?;
+    match act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows, &[], &[]) {
+        Ok(Acted::Done { emitted, .. }) => Ok(Proposed::Done(emitted)),
+        Ok(Acted::Suspended { .. }) => Ok(Proposed::Suspended),
+        Err(e) => Err(act_error(e, at)),
+    }
+}
+
+/// Proposes one event through [`act::act`].
+pub fn propose_one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    ev: Event,
+) -> Result<Proposed, StepError> {
+    stage(cx, 0, ev)?;
+    propose(cx, at, 1)
+}
+
+/// Writes row `i` of `env.staged`; past its end is a capacity stall.
+pub fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    i: usize,
+    ev: Event,
+) -> Result<(), StepError> {
+    let slot = cx.env.staged.get_mut(i).ok_or_else(|| full(i))?;
+    *slot = ev;
+    Ok(())
+}
+
+fn full(n: usize) -> StepError {
+    StepError::Stall(gx_state::journal::CapacityExceeded {
+        what: gx_state::journal::Capacity::Record,
+        need: n as u32 + 1,
+        free: n as u32,
+    })
+}
+
+fn act_error(e: ActError, at: u16) -> StepError {
+    match e {
+        ActError::Frame(e) => e,
+        ActError::Replace(_) => StepError::BadFrame(at),
+        ActError::Emit { err, .. } | ActError::Batch(err) => err.into(),
+        ActError::Trigger(t) => crate::trigger::step_error(t),
+    }
+}
+
+/// Rows of `CeEnd` for the records whose duration ends at `at` (06
+/// "Durations"; AUDIT-w4 W4-16), from row `from` of `env.staged`; returns
+/// the rows staged and whether every ending record fit.
+fn stage_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    from: usize,
+    at: Point,
+) -> Result<(usize, bool), StepError> {
+    cx.pull(ViewId::Chars)?;
+    let mut out = [0u16; ENDS];
+    let room = cx.env.staged.len().saturating_sub(from).min(ENDS);
+    let w = {
+        let v = cx.d.view();
+        let buf = out.get_mut(..room).unwrap_or(&mut []);
+        ce::watch(&*cx.g, &v, at, buf)
+    };
+    for (i, &k) in out.iter().take(w.written).enumerate() {
+        stage(cx, from + i, Event::new(K::CeEnd, 0).with_c(k as u32))?;
+    }
+    Ok((w.written, w.total == w.written))
+}
+
+/// `CeEnd` rows one [`ce::watch`] call can return.
+const ENDS: usize = 32;
+
+/// Ends every duration that ends at `at`, one `CeEnd` batch per watch call,
+/// calling again until the watch's `total` equals what it wrote (F11).
+pub fn end_durations<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: u16,
+    at: Point,
+) -> Result<(), StepError> {
+    end_after(cx, f, 0, at)
+}
+
+/// [`end_durations`] with `n` rows already staged before the first batch's
+/// `CeEnd` rows (the cleanup's wear-off, CR 514.2: one batch).
+fn end_after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: u16,
+    mut n: usize,
+    at: Point,
+) -> Result<(), StepError> {
+    for _ in 0..MAX_END_ROUNDS {
+        let (k, all) = stage_ends(cx, n, at)?;
+        let rows = n + k;
+        if rows > 0 && propose(cx, f, rows)? == Proposed::Suspended {
+            return Ok(());
+        }
+        if all || k == 0 {
+            return Ok(());
+        }
+        n = 0;
+    }
+    Ok(())
+}
+
+/// Bound on [`end_after`]'s rounds: every live record, [`ENDS`] at a time.
+const MAX_END_ROUNDS: usize = 64;
 
 /// CR 117.3a: the active seat (or, if it has left, the next live seat,
 /// 800.4j) receives priority; the step resumes at [`pc::END`] when the
@@ -260,30 +435,35 @@ fn actions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     step: u8,
-) -> Result<bool, StepError> {
+) -> Result<(), StepError> {
     let a = active(cx.g);
     let here = super::choose::has(cx.live_mask(), a);
     let a = a as usize;
+    if step == id::CLEANUP && here && discard_to_hand_size(cx, f, a)? {
+        return Ok(());
+    }
+    // The stage moves on before the action is proposed (W4-2).
+    let at = f.at as usize;
+    let fl = cx.read(at + FLAGS, 1) as u8;
+    cx.set(at + FLAGS, 1, (fl | flag::ACTIONS_DONE) as u64)?;
+    let next = if step == id::CLEANUP {
+        pc::WEAR
+    } else {
+        pc::PRIORITY
+    };
+    cx.set_pc(f.at, next)?;
     match step {
         id::UNTAP => {
             phasing(cx)?;
             if here {
-                untap(cx, a)?;
+                untap(cx, f.at, a)?;
             }
         }
-        id::DRAW if here => draw(cx, a)?,
-        id::CLEANUP if here => {
-            if discard_to_hand_size(cx, f, a)? {
-                return Ok(false);
-            }
-        }
+        id::DRAW if here => draw(cx, f.at, a)?,
         id::ATTACKERS => declare_attackers(cx)?,
         _ => {}
     }
-    let at = f.at as usize;
-    let fl = cx.read(at + FLAGS, 1) as u8;
-    cx.set(at + FLAGS, 1, (fl | flag::ACTIONS_DONE) as u64)?;
-    Ok(true)
+    Ok(())
 }
 
 /// Sets the `Step` frame at `at`'s turn-based-actions-done flag (a host
@@ -350,34 +530,33 @@ fn entry<G: EmitStore>(g: &mut G, z: u8, i: usize) -> Option<(ObjRef, u16, u8, u
 /// exist (702.26b). Untap restrictions (chars) are not built.
 fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: u16,
     a: usize,
 ) -> Result<(), StepError> {
     let bf = zone::battlefield(cx.layout_seats());
-    let mut b = None;
+    let mut n = 0;
     let mut i = 0;
     while let Some((o, st, ctl, _)) = entry(cx.g, bf, i) {
         i += 1;
         if ctl as usize != a || st & status::TAPPED == 0 || st & status::PHASED_OUT != 0 {
             continue;
         }
-        let batch = match b {
-            Some(x) => x,
-            None => *b.insert(cx.batch()?),
-        };
-        cx.emit_with(&Event::untap(batch, o.to_u32()), &[])?;
+        stage(cx, n, Event::untap(0, o.to_u32()))?;
+        n += 1;
     }
+    propose(cx, f, n)?;
     Ok(())
 }
 
-/// CR 504.1: the active seat draws a card (an empty library sets the
-/// drew-from-empty flag, 704.5b).
+/// CR 504.1: the active seat draws a card, through `act` (a draw
+/// replacement applies, 614.11; an empty library sets the drew-from-empty
+/// flag, 704.5b). `act` names the card (W4-13).
 fn draw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: u16,
     a: usize,
 ) -> Result<(), StepError> {
-    let top = entry(cx.g, zone::library(a), 0).map_or(0, |e| e.0.to_u32());
-    let b = cx.batch()?;
-    cx.emit_with(&Event::draw(b, a as u8, top), &[])?;
+    propose_one(cx, f, Event::draw(0, a as u8, 0))?;
     Ok(())
 }
 
@@ -395,9 +574,9 @@ fn hand_count<G: EmitStore>(g: &mut G, s: usize) -> u32 {
 
 /// CR 514.1: with more cards than the maximum hand size, the active seat
 /// chooses that many to discard: a `Choose` frame over its hand, whose
-/// picks are delivered to [`receive`] together when it pops. The discards
-/// share one batch, taken at the first round ([`flag::DISCARDING`]).
-/// Returns whether a `Choose` was pushed.
+/// picks become [`discard_row`]s proposed through `act` as one batch when it
+/// pops (514.1: simultaneously). [`flag::DISCARDING`] marks the discard
+/// begun. Returns whether a `Choose` was pushed.
 fn discard_to_hand_size<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -410,8 +589,6 @@ fn discard_to_hand_size<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let at = f.at as usize;
     let fl = cx.read(at + FLAGS, 1) as u8;
     if fl & flag::DISCARDING == 0 {
-        let b = cx.batch()?;
-        cx.set(at + BATCH, 4, b as u64)?;
         cx.set(at + FLAGS, 1, (fl | flag::DISCARDING) as u64)?;
     }
     let n = over.min(u8::MAX as u32) as u8;
@@ -430,45 +607,37 @@ fn discard_to_hand_size<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     Ok(true)
 }
 
-/// A `Choose` pick delivered to a `Step` frame: the cleanup discard (CR
-/// 514.1, 701.9) moves the card to its owner's graveyard in the step's batch.
-pub fn receive<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    dest: FrameRef,
-    seat: u8,
-    pick: ObjRef,
-) -> Result<(), StepError> {
-    let b = cx.read(dest.at as usize + BATCH, 4) as u16;
-    let ev = Event::zone_move(
-        b,
+/// The row for a `Choose` pick delivered to a `Step` frame: the cleanup
+/// discard (CR 514.1, 701.9) moves the card to its owner's graveyard. The
+/// `Choose` frame proposes every pick's row as one batch.
+pub fn discard_row(seat: u8, pick: ObjRef) -> Event {
+    Event::zone_move(
+        0,
         pick.to_u32(),
         pack_dest(zone::graveyard(seat as usize), Pos::Top),
         Cause::Discard,
-    );
-    cx.emit_with(&ev, &[])?;
-    Ok(())
+    )
 }
 
-/// CR 514.2: all damage marked on permanents (phased-out ones included) is
-/// removed, in one batch. "Until end of turn" effects (`CeEnd`) are not built.
+/// CR 514.2: simultaneously, all damage marked on permanents (phased-out
+/// ones included) is removed and "until end of turn" effects end: one
+/// batch of `ClearDamage` and `CeEnd` rows through `act`.
 fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: u16,
 ) -> Result<(), StepError> {
     let bf = zone::battlefield(cx.layout_seats());
-    let mut b = None;
+    let mut n = 0;
     let mut i = 0;
     while let Some((o, st, _, dmg)) = entry(cx.g, bf, i) {
         i += 1;
         if dmg == 0 && st & status::DEATHTOUCHED == 0 {
             continue;
         }
-        let batch = match b {
-            Some(x) => x,
-            None => *b.insert(cx.batch()?),
-        };
-        cx.emit_with(&Event::new(K::ClearDamage, batch).with_a(o.to_u32()), &[])?;
+        stage(cx, n, Event::new(K::ClearDamage, 0).with_a(o.to_u32()))?;
+        n += 1;
     }
-    Ok(())
+    end_after(cx, f, n, Point::Cleanup)
 }
 
 /// CR 500.4: unspent mana empties from each seat's pool as the step ends;

@@ -1,0 +1,24 @@
+# "Skip your steps" drops the seat's StepBegin, proposed through act: its
+# untap step does not happen, so its tapped permanent stays tapped.
+scenario skip-untap-step
+cites 614.10
+source cr-rule 614.10
+seats 2
+format duel
+tag replace turn
+
+[setup]
+card p1 battlefield "Filler Card" as @mine tapped
+card p1 battlefield "Stub Skip Step"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+tapped @mine
+events Untap 0

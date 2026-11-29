@@ -254,7 +254,8 @@ regeneration.
 | 62 | history | `Act` | cause action id, a obj, b second obj | `HISTORY` | notifications with no state of their own: `Cycled`, `Crewed`, `Saddled`, `Exploited`, `Evolved`, `Mentored`, `Trained`, `Firebent`, `Plotted`, `PhenomenonEncountered` (312.5), `Planeswalk`, `RollToVisit`, `DieStored`, `BlockersDeclared` (509.1h: closes a `DeclareBlockers` batch, frenzy listens) |
 | 63 | game | `GameSetup` | seat starting seat, c seat count and format row | `TURN`, `CONTROL`, `GAME` | start of game (103.1, 103.2): the header's seat count, starting seat and format |
 | 64 | stack | `StackWord` | a stack object, b value, c index, count, release and pool | `STACK` | a stack object's targets and choice pools: 601.2b, 601.2c, 601.2d, 115.7, 707.10c |
-| 65 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
+| 65 | turn | `DropTurn` | seat, the newest queued extra turn's | `TURN_PLAN` | 500.11, 800.4j: the newest queued extra turn leaves the queue with no `TurnBegin` (skipped, or its seat has left) |
+| 66 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
 | 96 | deferred | `StickerPut` | a obj, c sticker record | `STICKERS` | reserved for Stickers (123.3, 123.3d), [15](15-everything-in.md) |
 | 97 | deferred | `StickerRemove` | c sticker record | `STICKERS` | reserved for Stickers (123.5) |
 | 98 | deferred | `OwnerChange` | a obj, seat | `OWNER`, `CHARS_BASE` | reserved for Ante (407.4, 800.4n) |
@@ -681,7 +682,7 @@ flowchart LR
 | Item | Kind | Label | Done when |
 |---|---|---|---|
 | Events and journal | epic | area/core | all stories below closed |
-| Event row, kinds, `WRITES` table, ordinal and `ZONE`-`INCARNATION` tests | story | area/core | 63 kinds with write-sets; renumbering or a 97th kind fails a test |
+| Event row, kinds, `WRITES` table, ordinal and `ZONE`-`INCARNATION` tests | story | area/core | 65 kinds with write-sets; renumbering or a 97th kind fails a test |
 | `emit` with dirty bits and generations in `derived` | story | area/core | verify passes on the damage and zone scenarios |
 | Event batches: the four-phase contract, batch id in every row, staged batch into the `Replace` frame at a choice | story | area/core | the wrath and fork-at-choice scenarios pass |
 | Zone-move classes and dense bucket ids | story | area/core | a dies listener is not probed by a discard; verify's full scan agrees |

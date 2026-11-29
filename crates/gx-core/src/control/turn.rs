@@ -39,8 +39,9 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d04_control_stack::{FrameGame, FrameHeader, FrameTurn};
 use gx_state::store::d13_multiplayer::SeatHeader;
+use gx_view::ce::Point;
 
-use super::step::{self, BASE, PHASE, id, steps_of};
+use super::step::{self, BASE, PHASE, Proposed, id, steps_of};
 use super::{Ctx, Flow, FrameRef, GameStore, StepError, priority};
 
 const ACTIVE: usize = offset_of!(FrameTurn, active);
@@ -52,8 +53,12 @@ const TURN_NO: usize = offset_of!(FrameTurn, turn_no);
 pub mod flag {
     /// An extra turn taken from the plan's queue (CR 500.7).
     pub const EXTRA: u8 = 1;
-    /// `TurnBegin` has been emitted.
+    /// `TurnBegin` has been proposed (and the stage moved on).
     pub const BEGUN: u8 = 2;
+    /// `TurnBegin` went into a `Replace` frame: the next run checks whether
+    /// it happened (the plan's turn number) and ends "until your next turn"
+    /// durations, or drops the turn.
+    pub const PROPOSED: u8 = 4;
 }
 
 /// The turn plan's skip bits (`SkipNext` operand, CR 500.11).
@@ -371,16 +376,20 @@ fn read_plan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Plan {
     let turn_no = cx.read(f.at as usize + TURN_NO, 4) as u32;
     let seat = cx.read(f.at as usize + ACTIVE, 1) as usize;
-    let two = cx.seats() == 2;
+    let n = cx.seats() as u8;
     let attackers = step::attackers_declared(cx.g);
     let r = cx.g.regions();
+    // CR 103.8a: the format row says whether the starting seat draws
+    // (REVIEW-main F21).
+    let format = r.seat_fields.get(HEADER_FORMAT).copied().unwrap_or(0);
+    let draws = gx_prog::format::format(format).is_none_or(|x| x.starting_player_draws(n));
     let t = &*r.turn_plan;
     Plan {
         // The active seat's own skips (CR 500.11: "skip your next ...").
         skips: t.skips.get(seat).copied().unwrap_or(0),
         n_ins: t.n_ins(),
         inserted: t.inserted,
-        no_first_draw: two && turn_no == 1,
+        no_first_draw: !draws && turn_no == 1,
         attackers,
     }
 }
@@ -399,13 +408,18 @@ fn clear_skip<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// Starts the turn: `TurnBegin` (CR 500.1, 500.7). A set skip-turn bit
-/// (500.11) drops an ordinary turn instead: the bit clears and the frame
-/// pops with no `TurnBegin`, so the `Game` frame takes the next turn from
-/// the seat after, as though the skipped turn did not exist (the turn
-/// number unchanged). An extra turn is not skipped: dropping it from the
-/// queue without `TurnBegin` needs an event `gx-state` does not fold yet
-/// (handoff).
+/// The seat header's format byte (13-seat-header.toml, `GameSetup`).
+const HEADER_FORMAT: usize = 6;
+
+/// Starts the turn: `act(TurnBegin)` (CR 500.1, 500.7; D4, W4-2), then the
+/// "until your next turn" durations of the seat end (611.2, one `CeEnd`
+/// batch). A set skip-turn bit (500.11) drops the seat's next turn of
+/// either kind instead (W4-9): the bit clears, an extra turn leaves the
+/// queue (`DropTurn`), and the frame pops with no `TurnBegin`, so the
+/// `Game` frame takes the next turn as though the skipped one did not exist
+/// (the turn number unchanged). A `TurnBegin` that a replacement drops
+/// (614.10) skips the turn the same way. The stage is written before the
+/// proposal, so a suspended `TurnBegin` is never proposed twice.
 fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -421,18 +435,68 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .get(seat as usize)
             .copied()
             .unwrap_or(0);
-    if !extra && skips & (1 << skip::TURN) != 0 {
+    if skips & (1 << skip::TURN) != 0 {
         clear_skip(cx, seat, skip::TURN)?;
-        cx.pop()?;
-        return Ok(Flow::Continue);
+        return no_turn(cx, seat, extra);
     }
-    let b = cx.batch()?;
-    let ev = Event::new(K::TurnBegin, b)
-        .with_seat(seat)
-        .with_flags(fl & flag::EXTRA);
-    cx.emit_with(&ev, &[])?;
     cx.set(at + FLAGS, 1, (fl | flag::BEGUN) as u64)?;
     cx.set_pc(f.at, (LAST_NONE as u16) << 8)?;
+    let ev = Event::new(K::TurnBegin, 0)
+        .with_seat(seat)
+        .with_flags(fl & flag::EXTRA);
+    match step::propose_one(cx, f.at, ev)? {
+        Proposed::Done(0) => no_turn(cx, seat, extra),
+        Proposed::Done(_) => {
+            step::end_durations(cx, f.at, Point::TurnBegins(seat))?;
+            Ok(Flow::Continue)
+        }
+        Proposed::Suspended => {
+            cx.set(at + FLAGS, 1, (fl | flag::BEGUN | flag::PROPOSED) as u64)?;
+            Ok(Flow::Continue)
+        }
+    }
+}
+
+/// A turn that does not happen (CR 500.11, 614.10): an extra turn leaves
+/// the queue with `DropTurn`, and the frame pops.
+fn no_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    extra: bool,
+) -> Result<Flow, StepError> {
+    if extra {
+        drop_extra(cx, seat)?;
+    }
+    cx.pop()?;
+    Ok(Flow::Continue)
+}
+
+/// `DropTurn`: the newest queued extra turn, `seat`'s, leaves the queue
+/// with no `TurnBegin` (CR 500.11, 800.4j).
+pub fn drop_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<(), StepError> {
+    cx.emit_with(&Event::new(K::DropTurn, 0).with_seat(seat), &[])?;
+    Ok(())
+}
+
+/// After a `TurnBegin` that waited in a `Replace` frame: whether it
+/// happened (the plan's turn number is the frame's) decides between ending
+/// the seat's durations and dropping the turn.
+fn after_proposed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    fl: u8,
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    cx.set(at + FLAGS, 1, (fl & !flag::PROPOSED) as u64)?;
+    let seat = cx.read(at + ACTIVE, 1) as u8;
+    let want = cx.read(at + TURN_NO, 4) as u32;
+    if cx.g.regions().turn_plan.turn_no != want {
+        return no_turn(cx, seat, fl & flag::EXTRA != 0);
+    }
+    step::end_durations(cx, f.at, Point::TurnBegins(seat))?;
     Ok(Flow::Continue)
 }
 
@@ -444,6 +508,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
     if fl & flag::BEGUN == 0 {
         return begin(cx, f, fl);
+    }
+    if fl & flag::PROPOSED != 0 {
+        return after_proposed(cx, f, fl);
     }
     let old = read_pos(cx, f);
     let mut pos = old;

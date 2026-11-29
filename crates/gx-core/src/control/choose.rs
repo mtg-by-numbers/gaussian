@@ -32,7 +32,7 @@
 
 use core::mem::offset_of;
 
-use gx_state::event::EmitStore;
+use gx_state::event::{EmitStore, Event};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -216,8 +216,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return Ok(Flow::Continue);
         }
     }
-    deliver_all(cx, f)?;
+    let n = deliver_all(cx, f)?;
     cx.pop()?;
+    // The object picks are one batch through `act`, after the pop, so a
+    // batch that waits in a `Replace` frame sits above the destination
+    // (CR 514.1, 101.4; D4, W4-2).
+    step::propose(cx, f.at, n)?;
     Ok(Flow::Continue)
 }
 
@@ -236,12 +240,14 @@ fn hand_seat(z: u8, n: usize) -> Option<u8> {
     (s < n && zone::hand(s) == z).then_some(s as u8)
 }
 
-/// Delivers every collected pick at once, in ascending slot order (objects)
-/// or APNAP order from the first seat (yes or no).
+/// Delivers every collected pick at once: object picks, in ascending slot
+/// order, become the destination's rows in `env.staged` (returns how many,
+/// for one `act` batch); yes or no answers go to the destination in APNAP
+/// order from the first seat.
 fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-) -> Result<(), StepError> {
+) -> Result<usize, StepError> {
     let at = f.at as usize;
     let k = byte(cx.g, at + CKIND) & 0x0f;
     let dest = cx.read(at + DEST, 2) as u16;
@@ -253,8 +259,10 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         for s in priority::apnap(start, asked, n) {
             deliver(cx, dest, s, reg, Pick::YesNo(has(yes, s)))?;
         }
-        return Ok(());
+        return Ok(0);
     }
+    let kind = cx.frame(dest).ok_or(StepError::BadFrame(dest))?.kind;
+    let mut rows = 0;
     for i in 0..slots(cx.g) {
         if !picked_slot(cx.g, at, i) {
             continue;
@@ -273,26 +281,34 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             (o, seat)
         };
         let seat = seat.ok_or(StepError::BadFrame(f.at))?;
-        deliver(cx, dest, seat, reg, Pick::Obj(o))?;
+        step::stage(cx, rows, pick_row(kind, seat, o)?)?;
+        rows += 1;
     }
-    Ok(())
+    Ok(rows)
 }
 
-/// Hands a pick to the destination frame. The `Step` frame (cleanup
-/// discard) and the `Game` frame (mulligan bottoming) receive picks; every other destination is `Unbuilt`.
+/// The row an object pick becomes at its destination: the `Step` frame's
+/// cleanup discard or the `Game` frame's mulligan bottoming; every other
+/// destination is `Unbuilt`.
+fn pick_row(dest: FrameKind, seat: u8, o: ObjRef) -> Result<Event, StepError> {
+    match dest {
+        FrameKind::Step => Ok(step::discard_row(seat, o)),
+        FrameKind::Game => Ok(super::game::bottom_row(seat, o)),
+        other => Err(StepError::Unbuilt(other)),
+    }
+}
+
+/// Hands a yes or no answer to the destination frame. No destination takes
+/// one yet: every destination is `Unbuilt`.
 pub fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     dest: u16,
-    seat: u8,
+    _seat: u8,
     _reg: u8,
-    pick: Pick,
+    _pick: Pick,
 ) -> Result<(), StepError> {
     let d = cx.frame(dest).ok_or(StepError::BadFrame(dest))?;
-    match (d.kind, pick) {
-        (FrameKind::Step, Pick::Obj(o)) => step::receive(cx, d, seat, o),
-        (FrameKind::Game, Pick::Obj(o)) => super::game::receive(cx, seat, o),
-        (other, _) => Err(StepError::Unbuilt(other)),
-    }
+    Err(StepError::Unbuilt(d.kind))
 }
 
 /// Answers a choice: `DONE` ends the seat's picks; `CHOOSE | x` adds slot

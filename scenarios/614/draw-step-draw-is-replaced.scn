@@ -1,0 +1,28 @@
+# The draw-step draw is a turn-based action proposed through act, so a
+# "draw two instead" replacement under the active seat applies to it.
+scenario draw-step-draw-is-replaced
+cites 614.1a 504.1
+source cr-rule 614.1a
+seats 4
+format duel
+tag replace draw turn
+
+[setup]
+card p1 battlefield "Stub Draw Two"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2
+count p1 library 3
+events Draw 2
