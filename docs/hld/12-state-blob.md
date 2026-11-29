@@ -5,7 +5,10 @@ engine is one **state blob** plus the **actions** and **random results** that
 follow it. The blob is canonical (objects are ordered by what they are, never
 by an engine's ids), full-information (every library in order, every hand,
 every face-down identity) and small: at most 32 KB at four seats before
-compression. A divergence found at **sync point** k re-runs from blob k-1
+compression. It has two levels (D10): **L0** is engine-neutral state at a
+priority point with no frames, exported by every reference engine; **L1** is
+L0 plus the canonical control stack, exported by gaussian only, at any
+decision. A divergence found at **sync point** k re-runs from blob k-1
 alone, and a result is certified A only when two non-family engines agree with
 gaussian.
 
@@ -16,8 +19,9 @@ gaussian.
 | 400.2 | public and hidden zones: what the blob carries in full and what a seat view removes | `rules/400-zones.md` |
 | 401.2, 404.2, 405.1, 406.3, 408.1 | which zones have an order the rules give (library, graveyard, stack) and which are unordered (hand, battlefield, exile, command) | `rules/400-zones.md` |
 | 613.7 | timestamps carried as ranks, not engine clock values | `rules/613-layers.md` |
-| 701.24a, 705.1, 706.1 | shuffles, coin flips and die rolls travel as explicit random results | `rules/701-keyword-actions.md`, `rules/705-706-coins-dice.md` |
-| 117.3d, 101.4 | the sync point: a seat receiving priority, with turn order carried for APNAP | `rules/117-timing-priority.md` |
+| 701.24a, 705.1, 706.1 | shuffles, coin flips and die rolls travel as explicit random results (`Shuffle` and `Chance`, [03](03-events-journal.md)) | `rules/701-keyword-actions.md`, `rules/705-706-coins-dice.md` |
+| 117.3d, 101.4, 117.4 | the L0 sync point: a seat receiving priority, with turn order carried for APNAP and the pass counter |
+| 601.2, 733.1 | L1: a blob taken mid-cast carries the control stack and the open undo mark | `rules/117-timing-priority.md` |
 | 903.8, 903.10a | commander tax and commander damage as blob facets | [`rules/903-commander.md`](../rules/903-commander.md) |
 
 This topic homes no rule id itself; it designs the data every other home must
@@ -29,14 +33,14 @@ be able to export and import.
 
 ```mermaid
 flowchart LR
-  subgraph core[gx-core and gx-view]
+  subgraph core[gx-state and gx-view]
     ST[(store)] --> SV[seat_view view]
-    RNG[rng: Seeded or Scripted]
+    RNG["rng<br/>ChanceSource"]
   end
   subgraph blob[gx-blob]
     CAN[canon<br/>canonical order] --> COD[codec<br/>sections, bytes]
     COD --> DIF[diff<br/>facet names]
-    RED[redact<br/>blob to seat blob]
+    RED[redact<br/>to seat blob]
   end
   subgraph oracle[gx-oracle]
     HG[gorge harness Go]
@@ -63,39 +67,26 @@ line protocol, plus the differ that drives them in lockstep.
 ### Flow
 
 ```mermaid
-sequenceDiagram
-  autonumber
-  participant D as gx-oracle differ
-  participant G as gaussian
-  participant F as Forge harness
-  participant X as XMage harness
-  participant P as phase.rs harness
-  participant B as gx-blob
-  D->>G: load blob 0 (or a scenario start)
-  D->>F: load blob 0
-  D->>X: load blob 0
-  D->>P: load blob 0
-  loop each sync point k
-    D->>G: apply actions and random results of k
-    D->>F: same
-    D->>X: same
-    D->>P: same
-    G-->>D: blob hash k
-    F-->>D: blob hash k
-    X-->>D: blob hash k
-    P-->>D: blob hash k
-    D->>D: hashes agree on each engine's coverage mask?
+flowchart LR
+  B0[("blob 0")] --> LD["load in<br/>every engine"]
+  LD --> AP["apply actions,<br/>random results"]
+  subgraph each["each sync point k"]
+    AP --> HS["blob hash<br/>per engine"]
+    HS --> AG{"hashes agree<br/>on coverage?"}
   end
-  D->>B: on first disagreement at k: full blobs k-1 and k from all engines
-  B-->>D: diff: facets that differ, per object, per engine
-  D->>G: re-run from blob k-1 with verify and Full journal
-  G-->>D: events between k-1 and k
+  AG -->|yes| AP
+  AG -->|"no, first time"| EX[("full blobs<br/>k-1 and k")]
+  EX --> DF["gx-blob diff"]
+  DF --> RR["re-run from<br/>k-1"]
+  RR --> EVS[("events k-1 to k")]
 ```
 
-Hashes are compared at every sync point; full blobs are exported only around
-the first disagreement. A harness that cannot import a blob replays from
-the game's start with the same actions and random results, which costs time
-but not determinism (see the table under *How the reference engines do it*).
+The `gx-oracle` differ drives gaussian and the three non-family harnesses in
+lockstep and compares only hashes at each sync point. Full blobs are exported
+only around the first disagreement, and gaussian re-runs from blob k-1 with
+`verify` and the `Full` journal to name the first differing event. A harness
+that cannot import a blob replays from the game's start with the same actions
+and random results, which costs time but not determinism (D17).
 
 ### Decisions
 
@@ -105,8 +96,9 @@ but not determinism (see the table under *How the reference engines do it*).
 | Zone order | kept for library, graveyard, stack (CR 401.2, 404.2, 405.1); sorted canonically for hand, battlefield, exile, command | keep every engine's list order | order in an unordered zone is engine noise; keeping it makes every blob differ |
 | Timestamps | ranks (0..n) over objects and effects together | engine clock values | CR 613.7 needs only order; engines count timestamps differently |
 | Continuous effects | only effects that a resolved spell or ability created (CR 611.2), as (source, ability ordinal, locked values, duration, layer, rank) | every effect, including those from static abilities | static-ability effects follow from the objects and are re-derived by `ce`; exporting them would compare an engine's internals |
-| Randomness | explicit results: a shuffle is the resulting order, a flip is a bit, a roll is a value | a seed | engines use different generators (Java `Random`, ChaCha20, Go `math/rand`); a seed replays alike only in one engine |
-| Sync point | a seat receiving priority (CR 117.3) with no choice pending, plus game start and game end | every decision | every engine has priority; other decisions are asked in different orders and shapes ([`WaitingFor`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/game_state.rs#L17201), Forge `PlayerController` calls) |
+| Randomness | explicit random results: a shuffle is the resulting order (`Shuffle`), a flip, a roll or a pick is a `Chance` value with its purpose ([03](03-events-journal.md)) | a seed | engines use different generators (Java `Random`, ChaCha20, Go `math/rand`); a seed replays alike only in one engine |
+| Levels and sync point | L0 at a seat receiving priority (CR 117.3) with no choice pending, plus game start and game end; L1 at any decision, gaussian only | one level at every decision | every engine has priority; other decisions are asked in different orders and shapes ([`WaitingFor`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/game_state.rs#L17201), Forge `PlayerController` calls) |
+| L1 contents | L0 plus the control stack: each frame's 8-byte header and inline payload ([04](04-control-stack.md)) with every object reference rewritten to a CIx, plus the open undo mark's records with their targets rewritten the same way ([03](03-events-journal.md)) | raw store bytes | a mid-cast blob must re-import into a fresh store whose slots follow CIx order, and a CR 733.1 rollback after import needs the mark |
 | Hidden information | carried in full, with a known-to seat mask per hidden object | omit hidden zones | a replay needs every library order; the seat view is a redaction of the blob, not a separate export |
 | Card identity | card key: Oracle name plus face index, interned in the blob's card table | set and collector number; engine card ids | Oracle name is the only identity all four engines and the front end share |
 | Codec | fixed-width little-endian sections, each tagged with its facet | JSON; protobuf | fixed records make diff by facet direct and encode without allocation |
@@ -119,78 +111,68 @@ but not determinism (see the table under *How the reference engines do it*).
 
 ```mermaid
 classDiagram
-  class Blob {
-    magic GXB1, schema u16, cr_edition u32
-    seats u8, card_table_len u16, objects u16
-    hash u128 over all sections after the header
-  }
-  class CardTable {
-    entries: Oracle name (utf-8, length-prefixed), face u8
-    sorted by name bytes
-  }
-  class Turn {
-    turn u16, active u8, step u8, priority u8
-    passed mask u8, extra turns [seat u8; 8]
-    starting seat u8, left mask u8
-  }
-  class Seat {
-    life i32, poison u8, counters [(kind u8, n u16); 8]
-    pool [(colour u8, n u8, restriction u16); 16]
-    lands_played u8, designations u16
-    commander_tax [u8; 2], commander_damage [u8; 16]
-    history [u16; 12]
-  }
-  class ObjectRec {
-    cix u16, card u16, face u8, zone u8, pos u16
-    owner u8, controller u8, status u16
-    counters [(kind u8, n u16); 4] + overflow
-    damage u16, attached_to u16, copy_of u16
-    rank u16, chosen u32, known_to u8
-  }
-  class StackRec {
-    cix u16, kind u8, ability u8, controller u8
-    modes u16, x i16, targets [u16; 4] + overflow
-    paid u32
-  }
-  class PendingRec {
-    source u16 or LKI index, ability u8, controller u8
-    captured [u16; 4], delayed bit, expiry u8
-  }
-  class EffectRec {
-    source u16 or LKI index, ability u8, layer u8
-    rank u16, duration u8, locked set [u16] or filter bit
-    values [i16; 4]
-  }
-  class Combat {
-    attackers [(cix u16, target u16)], blockers [(cix u16, blocked u16)]
-    damage order [u16]
-  }
-  class Knowledge {
-    per hidden object: known_to seat mask
-    per library: known positions
-  }
+  class Blob
+  class CardTable
+  class Turn
+  class Seat
+  class ObjectRec
+  class StackRec
+  class PendingRec
+  class EffectRec
+  class Combat
+  class Knowledge
+  class ControlStack
   Blob *-- CardTable
   Blob *-- Turn
   Blob "1" *-- "2..8" Seat
-  Blob "1" *-- "0..512" ObjectRec
+  Blob "1" *-- "0..S" ObjectRec
   Blob "1" *-- "0..64" StackRec
   Blob *-- PendingRec
   Blob *-- EffectRec
   Blob *-- Combat
   Blob *-- Knowledge
+  Blob "1" *-- "0..1" ControlStack : L1 only
 ```
 
-Budget at four seats: header 32 B; card table about 4 KB (100 distinct cards
-per deck, 4 decks, about 10 B per name after interning); seats 4 x 160 B;
-objects 400 x 32 B = 12.8 KB; stack, pending, effects, combat and knowledge
-about 3 KB in a busy turn. Total about 21 KB; the hard bound is 32 KB at four
-seats and 52 KB at eight. An `ability` byte is the ordinal of the ability in
-the card definition, which the IR numbers in Oracle text order, so every
-engine can name it.
+![Blob header, 32 bytes](img/12-blob-header.svg)
 
-Status bits (u16): tapped, flipped, face down, phased out, transformed,
-summoning sick (CR 302.6), attacking, blocking, monstrous, renowned,
-suspected, saddled, commander, token, copy, LKI.
+![Blob turn record, 16 bytes](img/12-blob-turn.svg)
+
+![Blob seat record, 152 bytes](img/12-blob-seat.svg)
+
+![ObjectRec, 40 bytes](img/12-blob-object.svg)
+
+![StackRec, 24 bytes](img/12-blob-stack.svg)
+
+![PendingRec, 16 bytes](img/12-blob-pending.svg)
+
+![EffectRec, 24 bytes](img/12-blob-effect.svg)
+
+The card table holds each Oracle name (UTF-8, length-prefixed) with its face
+index, sorted by name bytes. Combat is a list of 4-byte pairs: (attacker CIx,
+target) and (blocker CIx, blocked CIx), then the damage order as CIx lists.
+Knowledge holds, per library, its known positions; per hidden object the mask
+is the ObjectRec's `known_to`. The seat record has a fixed 16-byte commander
+damage row, so one schema serves every seat count.
+
+| Section at four seats | Records | Bytes |
+|---|---|---:|
+| header | 1 x 32 | 32 |
+| card table | about 400 names after interning, about 10 B each | about 4,000 |
+| turn | 1 x 16 | 16 |
+| seats | 4 x 152 | 608 |
+| objects | 400 x 40 | 16,000 |
+| stack, pending, effects, combat, knowledge | a busy turn | about 3,000 |
+| **total** | | **about 23,700** |
+
+The hard bound is 32 KB at four seats and 56 KB at eight. An `ability` byte
+is the ordinal of the ability in the card definition, which the IR numbers in
+Oracle text order, so every engine can name it.
+
+ObjectRec status bits (u16): tapped, flipped, face down, phased out,
+transformed, summoning sick (CR 302.6), attacking, blocking, monstrous,
+renowned, suspected, saddled, token, copy, LKI. The commander marker is not a
+status bit: it is a seat designation ([13](13-multiplayer.md)).
 
 ### Algorithms
 
@@ -222,7 +204,9 @@ no allocation. **Decode** into a gaussian store: build the program from the
 card table through the front end (cached per card set), allocate slots in CIx
 order with incarnation 1, write facets through import events, rebuild
 `EffectRec` entries as `ce` records that point at the source ability's
-routine, then run `derive` once.
+routine, then run `derive` once. An L1 blob also pushes its frames and
+reopens its undo mark, with CIx targets mapped back to slots. Import starts a
+new game epoch: every generation and `batch_next` start at zero (D11).
 
 **Diff** (in `gx-blob::diff`): align sections by tag; align objects by a stable
 key (zone, owner, card key, position in ordered zones, else key0) and pair the
@@ -234,39 +218,41 @@ or face down whose `known_to` lacks s, replace card, face and chosen values
 with the unknown card key and keep zone, owner, position and the public status
 bits; a library becomes its count plus the known positions; then re-canonicalise.
 
-**Random results** (in `gx-core::rng`): the random source is a type parameter,
-`Seeded` (a game's own play) or `Scripted` (replication). Every random draw
-emits an event that carries its result: `Shuffled{zone, order}`,
-`CoinFlipped{bit}`, `DieRolled{value}`, `RandomChosen{index}`. Under
-`Scripted`, the draw reads the next result instead of the generator and fails
-the transition if the kind differs.
+**Random results** use 03's `ChanceSource` (in `gx-state::rng`): `Rng` in a
+game's own play, `Tape` in replication and import, `Search` when determinising.
+A shuffle is one `Shuffle` event whose payload is the new order; a coin flip,
+die roll or random pick is one `Chance` event with its bound, value and
+purpose. Under `Tape` each draw reads the next recorded result and fails the
+transition if its kind, bound or purpose differs. Between sync points the
+differ hands every engine the same tape, with shuffle orders as CIx lists.
 
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
 | export (`canon` + `codec::encode`) | all facets; `chars` only for summoning-sick and copy status | none |
-| import (`codec::decode`) | none | all facets, through import events; generations reset |
-| redact | `KNOWN_TO`, `ZONE`, `FACE_DOWN` | none (a new blob) |
-| `rng` under `Scripted` | `RNG` cursor | `RNG` cursor, the zone order or value the result names |
+| import (`codec::decode`) | none | all facets, through import events; a new game epoch, generations from zero |
+| redact | `KNOWN`, `ZONE`, `FACE_DOWN` | none (a new blob) |
+| `rng` under `Tape` | the tape cursor | `RNG` and `ORDER` through `Chance` and `Shuffle` |
 | differ, per sync point | blob hash only | none |
 
 ### Incremental behaviour
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Lockstep: blob 0 loaded in every engine
-  Lockstep --> Lockstep: sync point k, hashes agree on coverage
-  Lockstep --> Divergent: hashes disagree at k
-  Divergent --> Narrow: export full blobs k-1 and k, diff facets
-  Narrow --> Rerun: import blob k-1 in gaussian (and in engines that import)
-  Rerun --> Diagnosed: events between k-1 and k name the first differing event
-  Diagnosed --> [*]: scenario written from blob k-1 plus actions of k
-  Lockstep --> Certified: game end, every sync point agreed
+  [*] --> Lockstep: blob 0 loaded
+  Lockstep --> Lockstep: hashes agree
+  Lockstep --> Divergent: hashes differ
+  Divergent --> Narrow: diff full blobs
+  Narrow --> Rerun: import blob k-1
+  Rerun --> Diagnosed: first event named
+  Diagnosed --> [*]: scenario written
+  Lockstep --> Certified: game end
   Certified --> [*]
 ```
 
-The blob is not maintained incrementally: canonical order depends on every
+Engines that import re-run from blob k-1 too; the diagnosed scenario is blob
+k-1 plus the actions of k. The blob is not maintained incrementally: canonical order depends on every
 object, so a blob is built from scratch at each sync point where one is
 needed. In lockstep runs only the hash is built, from the same buffer.
 
@@ -280,9 +266,8 @@ needed. In lockstep runs only the hash is built, from the same buffer.
 | diff | linear in objects after the stable-key sort | `alloc_scope!(blob.diff)`: the report, pool `report` |
 | harness messages | one line per action, one blob per export | `alloc_scope!(oracle.ipc)`: ring buffers, pool `ipc` |
 
-An export costs about a fifth of one four-seat dirac transition (1,014,846
-instructions), and it runs only in differential runs, so it never touches
-the play budget.
+An export costs about 220,000 instructions at four seats and runs only in
+differential runs, so it never touches the play budget.
 
 ### Invariants and verify
 
@@ -302,7 +287,7 @@ the play budget.
 |---|---|---|
 | An engine cannot export a facet (for example pending triggers) | 603.3 | its coverage mask lacks that facet; the hash for that engine skips the section; certification needs the facet covered by two engines |
 | A card one engine does not support | none | that engine abstains for the whole game; the run is certified only from the others |
-| Random results run out or change kind | 701.24a, 705.1 | the transition fails with the sync point and draw index; never fall back to a seed |
+| Random results run out, or kind, bound or purpose differ | 701.24a, 705.1 | the transition fails with the sync point and draw index; never fall back to a seed |
 | Two engines name the same rule state with different objects (Forge effect cards in the command zone) | 408.1 | the harness folds them into `EffectRec` before export |
 | A face-down object whose identity an engine does not track | 708.2 | exported with the unknown card key and flagged; that facet leaves the coverage mask |
 | A player who has left the game | 800.4a | the seat stays in the blob with the left bit set and no objects; see [multiplayer](13-multiplayer.md) |
@@ -323,9 +308,30 @@ xychart-beta
   bar [9, 6, 10, 12, 12]
 ```
 
-Counts use only cells read at the pinned sha; a cell not read counts zero.
-Forge's `GameSnapshot` and XMage's `GameState` are in-memory copies, not
-exports, which the table makes plain.
+A bar counts the cells marked yes in the table below; partial, no and not
+established count zero. Forge's `GameSnapshot` and XMage's `GameState` are
+in-memory copies, not exports, which the engine table makes plain.
+
+| Category | gorge view record | Forge GameState text | Forge GameSnapshot | XMage GameState | phase.rs JSON |
+|---|---|---|---|---|---|
+| zones and order | yes | yes | yes | yes | yes |
+| status, counters, damage | yes | yes | yes | yes | yes |
+| attachments | not established | yes | yes | yes | yes |
+| stack | yes | partial: re-cast | yes | yes | yes |
+| pending triggers | yes | no | no: suppressed | yes | yes |
+| effects from resolved abilities | no: derived values | no | yes | yes | yes |
+| turn, step, priority | yes | yes | yes | yes | yes |
+| mana pools | yes | yes | yes | yes | yes |
+| hidden information | yes | partial: face-down only | yes | yes | yes |
+| history | partial: four tallies | partial: lands played | partial: cast history TODO | yes | yes |
+| combat | yes | yes | yes | yes | yes |
+| commander bookkeeping | yes | partial: flag only | yes | yes | yes |
+| **yes count** | **9** | **6** | **10** | **12** | **12** |
+
+gorge's cells come from [`view.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/view/view.go#L111)
+and [`card.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/view/card.go#L172);
+Forge's text cells from [`GameState.java`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameState.java#L129),
+which writes `IsCommander` but no commander damage ([line 276](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameState.java#L276)).
 
 | Engine | Where | Approach | Verdict | Evidence |
 |---|---|---|---|---|
@@ -353,7 +359,7 @@ field names are its own. Avoid replays that need the original decks and seed
 |---|---|
 | Two identical tokens with different counters swap slots in a fork: equal blobs | canonical order ignores slots |
 | Aura on one of two identical creatures: colour refinement separates the two | references enter canonical order |
-| Shuffle with `Scripted` results in gaussian and the Forge harness: equal library order | random results replay across generators |
+| Shuffle with `Tape` results in gaussian and the Forge harness: equal library order | random results replay across generators |
 | Four-seat game, export at every sync point, import into a fresh store, export again: equal bytes | round trip |
 | Face-down creature known to its controller only: redact to each seat equals that seat's `seat_view` | seat view agreement, CR 400.2 |
 | Planted bug in a counter op at transition 4,000: differ names `COUNTERS` at sync point k and replays from k-1 in under one second | differential loop |
@@ -367,7 +373,8 @@ field names are its own. Avoid replays that need the original decks and seed
 | Canonical order by colour refinement | story | area/blob | fork and slot-shuffle property tests pass |
 | Diff by facet | story | area/blob | every facet tag prints a named line |
 | Redact and seat view agreement under `verify` | story | area/blob | scenario runs check it every transition |
-| Scripted random source and result events | story | area/core | gaussian replays a Forge shuffle order |
+| `Tape` replay of `Shuffle` and `Chance` results ([03](03-events-journal.md)) | story | area/core | gaussian replays a Forge shuffle order |
+| L1 export and import: frames and the open undo mark | story | area/blob | a blob taken mid-cast round trips and rolls back after import |
 | Cross-engine harnesses | epic | area/oracle | four harnesses export blobs at sync points |
 | gorge harness: export from `state.Game`, import by scripted start | story | area/oracle | blob 0 round trips through gorge |
 | Forge harness: export walker, shuffle hook, scripted generator | story | area/oracle | 100 two-seat games lockstep with gaussian's coverage |
@@ -377,23 +384,21 @@ field names are its own. Avoid replays that need the original decks and seed
 
 ## Open questions
 
-1. Where reference engines cannot import a blob (XMage, Forge beyond the
-   puzzle format), re-running from blob k-1 is gaussian-only. Is a replay
-   from game start, with scripted random results, fast enough for divergences
-   found deep in eight-seat games, or must the Forge and XMage harnesses gain
-   importers?
-2. The history list is closed. Which conditions in the IR read history the
-   list lacks, and does a new history fact need a schema version bump each time?
-3. Certification levels below A: should B (one non-family engine agrees) count
+1. Certification levels below A: should B (one non-family engine agrees) count
    toward a rule's ledger status, or only A?
+
+Settled by D17: Forge and XMage replay from game start with scripted `Chance`
+and `Shuffle` results, and gain importers only if that proves too slow; a new
+history fact bumps the blob's schema version.
 
 ## Glossary additions
 
-- **sync point**: a point where the blob is compared: a seat receiving priority
+- **sync point**: a point where L0 blobs are compared: a seat receiving priority
   with no choice pending, the game's start and its end.
 - **canonical index** (CIx): an object's position in the blob's canonical order; the only object name inside a blob.
 - **card key**: Oracle name plus face index, the engine-neutral card identity in a blob's card table.
-- **random result**: the explicit outcome of a random draw (a shuffle's order, a flip's bit, a roll's value) that a replay carries instead of a seed.
+- **L0 blob**: engine-neutral state at a sync point, with no frames; every reference engine exports it.
+- **L1 blob**: an L0 blob plus the canonical control stack and the open undo mark; gaussian only, at any decision.
 - **coverage mask**: the facets an engine's harness can export; hashes and certification compare only covered facets.
 - **harness**: the process in `gx-oracle` that runs one reference engine, loads and exports blobs, and applies actions.
 - **family**: engines that share design lineage with gaussian (gorge); a family engine's agreement counts only alongside a non-family engine.
@@ -406,4 +411,3 @@ field names are its own. Avoid replays that need the original decks and seed
 | `gx-blob` | `canon` | canonical order by colour refinement, ranks | `table` |
 | `gx-blob` | `redact` | blob to seat blob | `view` |
 | `gx-oracle` | `harness` | process protocol shared by the four harnesses | `check` |
-| `gx-core` | `rng::scripted` | the `Scripted` random source and result events | `op` |

@@ -1,26 +1,30 @@
 # Events, journal and determinism (HLD to LLD)
 
-Every write to the store is one 16-byte **event** passed to `emit`, and each of
-the 56 event kinds declares a static **write-set**. `emit` folds the event,
-bumps the **generation** of each facet it wrote, sets **dirty** bits, and hands
-the event to the **journal**, a type parameter that costs nothing when it is
-`NoJournal`. Random outcomes are `Chance` events whose values the journal
-records, so a **replay** is a state blob plus the actions and chance values
-after it, and never needs the seed. Terms: [glossary](../glossary.md).
+Every write to the store is one 16-byte **event** passed to `emit`. This page
+is the single event catalogue: 63 kinds of at most 64, each with its payload
+and its static **write-set**. `emit` journals the event, folds it into the
+store, sets dirty bits and bumps the **generation** of each facet it wrote;
+dirty bits and generations live in `derived`, never in the store. Every event
+carries an **event-batch** id, so simultaneous events are one batch. Random
+outcomes are `Chance` and `Shuffle` events whose **random results** the
+journal records, so a **replay** is a state blob plus the actions and random
+results after it, and never needs the seed. Rollback has one mechanism, the
+**undo mark**. Terms: [glossary](../glossary.md); decisions D4, D5, D6 and D11
+of [00-decisions](00-decisions.md) set this page.
 
 ## Rules designed here
 
 | CR | What this topic fixes | Rules doc |
 |---|---|---|
-| 701 (all keyword actions) | each keyword action is one event kind, or a `ZoneMove` with a named `cause` (table below) | the 701 docs |
+| 701 (all keyword actions) | each keyword action is one event kind, a `ZoneMove` with a named `cause`, or an `Act` notification (catalogue below) | the 701 docs |
 | 121.1, 121.2, 121.5 | `Draw` is its own kind; a library-to-hand `ZoneMove` is not a draw | [121](../rules/121-drawing.md) |
 | 119.3, 119.5 | life changes only through `GainLife` and `LoseLife`; there is no "set life" kind | [119](../rules/119-life.md) |
-| 400.7 | `ZoneMove` is the only kind that bumps an incarnation | 400 docs, [01](01-store-identity-zones.md) |
+| 400.7 | every kind whose write-set holds `ZONE` also holds `INCARNATION`: `ZoneMove`, `Draw`, `PushSpell`, `PushAbility`, `PopStack`; `Shuffle` also bumps the library's slots because it moves card identity between them ([01](01-store-identity-zones.md)) | 400 docs, [01](01-store-identity-zones.md) |
 | 500.12 | no event is emitted between steps; `StepEnd` and `StepBegin` are adjacent | [500 to 505](../rules/500-505-turn-beginning-main.md) |
-| 603.2 | trigger events are emitted events, matched after the fold | [08](08-triggers.md) |
-| 701.24, 705, 706 | shuffles, coin flips and die rolls draw through `Chance` | 701 and 705/706 docs |
-| 733.1 | the `Undo` journal rolls an illegal action back | [732, 733](../rules/732-733-shortcuts-illegal-actions.md), [04](04-control-stack.md) |
-| 104.4b, 732.4 | a loop of mandatory actions is detected from journal marks | [732, 733](../rules/732-733-shortcuts-illegal-actions.md) |
+| 603.2, 603.2c, 603.10a | trigger events are emitted events; a batch is one look-back state and one occurrence for "one or more" triggers | [08](08-triggers.md) |
+| 704.3, 510.2, 800.4a | state-based actions, combat damage and a departure are each one event batch | [09](09-sba.md), [10](10-combat.md), [13](13-multiplayer.md) |
+| 701.24, 705, 706 | shuffles, coin flips and die rolls are `Shuffle` and `Chance` events carrying their results | 701 and 705/706 docs |
+| 733.1 | an illegal cast or activation rolls back to its undo mark | [732, 733](../rules/732-733-shortcuts-illegal-actions.md), [05](05-cast-resolve.md) |
 
 ## HLD
 
@@ -28,242 +32,407 @@ after it, and never needs the seed. Terms: [glossary](../glossary.md).
 
 ```mermaid
 flowchart LR
-  subgraph core[gx-core]
-    exec[exec<br/>ops and frames] -->|"emit(event)"| em[event::emit]
-    rng[rng<br/>ChanceSource] -->|Chance| em
-    em -->|fold| st[(store facets)]
-    em -->|"gen[f] += 1, dirty bits"| gd[(generations<br/>dirty)]
-    em -->|"J::record"| jr[journal: NoJournal / Undo / Full]
+  subgraph core["gx-core"]
+    OP["op or frame"] --> ACT["act"]
   end
-  gd --> dv[gx-view derive]
-  em -->|"event after fold"| ti[trig_index probe]
-  jr -->|Full| log[gx-log<br/>ring + chain hash]
-  log --> rp[gx-log replay]
-  log --> bl[gx-blob export]
+  subgraph state["gx-state"]
+    EM["emit"]
+    RNG["rng"]
+    JR["journal J"]
+    ST[("store")]
+    DV[("derived:<br/>dirty, generations")]
+  end
+  subgraph view["gx-view"]
+    DR["derive"]
+  end
+  subgraph log["gx-log"]
+    LG[("ring and<br/>chain hash")]
+  end
+  ACT -->|final events| EM
+  RNG -->|random result| ACT
+  EM --> JR
+  EM -->|fold| ST
+  EM -->|set dirty| DV
+  JR -->|Full| LG
+  ST & DV --> DR
+  LG --> RP["replay"]
+  LG --> BL["gx-blob export"]
 ```
 
-`emit` is the only function in the suite that takes `&mut` to a store facet.
-Replacement (`gx-core::replace`) runs before `emit` and rewrites or drops the
-event; triggers read the event after the fold. Views never write.
+`emit` (in `gx-state::event`) is the only function that takes `&mut` to a
+store facet. Ops never call it directly: they call `act` in `gx-core`, which
+probes replacements, emits the final events and observes triggers (D4). Views
+never write.
 
 ### Flow
 
 ```mermaid
-sequenceDiagram
-  autonumber
-  participant X as exec (op or frame)
-  participant R as replace
-  participant E as event::emit
-  participant S as store
-  participant J as journal J
-  participant T as trigger
-  X->>R: proposed event (e.g. ZoneMove cause Destroy)
-  R-->>X: event after replacements (maybe none, maybe several)
-  X->>E: emit(ev)
-  E->>J: J::before(ev, store): Undo saves prior values
-  E->>S: fold(ev): write only facets in WRITES[ev.kind]
-  E->>S: gen[f] += 1 for f in WRITES[kind]; dirty[slot] |= WRITES[kind]
-  E->>J: J::record(ev): Full appends
-  E->>T: match ev against trig_index (pending triggers)
-  E-->>X: done
+flowchart LR
+  OP["op proposes<br/>event"] --> RP{"repl_index<br/>bucket hit?"}
+  RP -->|yes| RF["Replace frame"]
+  RF -->|choice| SUS[["suspend:<br/>Decision"]]
+  RF -->|final events| LB
+  RP -->|no| LB["look-back<br/>trigger probe"]
+  LB --> EM["emit"]
+  subgraph emit["emit, per event"]
+    J1["journal before"] --> FO["fold"] --> DI["set dirty,<br/>bump generations"] --> J2["journal record"]
+  end
+  EM --> J1
+  J2 --> OB["after-write<br/>trigger probe"]
+  OB --> PE[("pending area")]
 ```
+
+`act` probes `repl_index` with the event's kind as bucket key; a hit runs
+the `Replace` frame, and a choice suspends the op, which restarts at its pc
+and reads the frame's result ([07](07-replacement.md)). Look-back probes run
+against the state before the write, after-write probes against the state after
+it ([08](08-triggers.md)). `emit` itself never probes, derives or suspends.
 
 ### Decisions
 
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
-| Mutation door | one `emit`, folds are private to `gx-core::event` | direct field writes with notification events (Forge, XMage, phase.rs) | A missing write-set is a compile error, not a stale view; gorge's [`events.Apply`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/apply.go#L155) proves one door holds in a full engine. |
-| Event size | 16 bytes fixed, variable payload in a side area | an enum of arbitrary size (phase.rs [`GameEvent`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/events.rs#L985)) | Fixed rows journal and hash with no allocation; a shuffle's order goes to the payload area. |
+| Mutation door | one `emit` in `gx-state::event`; folds are private to it | direct field writes with notification events (Forge, XMage, phase.rs) | A missing write-set is a compile error, not a stale view; gorge's [`events.Apply`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/apply.go#L155) proves one door holds in a full engine. |
+| Who probes | `act` in `gx-core`: replace, emit, observe (D4) | probe inside `emit` and suspend it | A suspended `emit` would resume mid-fold; restarting the op at its pc keeps `emit` a straight line. |
+| Event size | 16 bytes fixed, variable payload staged in `Scratch` | an enum of arbitrary size (phase.rs [`GameEvent`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/events.rs#L985)) | Fixed rows journal and hash with no allocation; a shuffle's order is staged in `Scratch` (D2) and folded into the zone's order. |
+| Kind count | at most 64, so a kind set is one u64 | an open enum | `trig_index` and `repl_index` bucket by kind and test a kind mask in one AND (D5). |
 | Kind numbering | `#[repr(u8)]`, append-only, ordinals frozen by a test | renumbering per release | Logs and chain hashes stay valid across versions; gorge does the same ([`Kind`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/event.go#L48)). |
-| Keyword actions | `ZoneMove` with a `cause` byte for the moving ones (destroy, sacrifice, exile, discard, mill, counter, return); own kinds for the rest | one kind per keyword action | Triggers that say "dies" or "leaves" match one kind with a mask on `cause`. |
-| Journal | type parameter `J: Journal`; `NoJournal` is a ZST | a runtime flag; always journal | Search and bench pay nothing; the same code serves undo and replay. |
-| Randomness | `Chance` events; `ChanceSource` is `Rng` live or `Tape` in replay | replay from the seed (gorge, phase.rs) | A replay survives a generator change, an engine fix that draws one more number, and an import from another engine that never had our seed. |
-| Generator | xoshiro256** written in `gx-core::rng`, 32 bytes in the store header | ChaCha20 (phase.rs), PCG (gorge [`rng.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/rng.go#L14)) | Fast, `no_std`, no dependency, `Copy`; cryptographic strength buys nothing once outcomes are recorded. |
-| Undo | inverse records into a caller-lent buffer, rolled back to a mark | whole-state copy at each bookmark (XMage, phase.rs) | A cast rolls back in about the bytes it wrote; fork (`memcpy` of 64 KB) is the fallback when the buffer is full. |
+| Keyword actions | `ZoneMove` with a `cause` for moves; own kinds for state changes; one `Act` kind with an action id for notifications that write nothing else | one kind per keyword action | Keeps the catalogue under 64; "dies" and "leaves" triggers match one kind with a cause mask. |
+| Simultaneity | an event-batch id in every event | one event per object with no grouping | CR 603.2c, 603.10a and 704.3 read a batch as one occurrence and one look-back state. |
+| Journal | type parameter `J: Journal` | a runtime flag; always journal | Search and bench pay only for the open undo mark; the same code serves undo and replay. |
+| Rollback | one undo mark: every journal keeps the events since the newest open mark in a fixed buffer; overflow is a capacity stall (D6) | whole-state copy at each bookmark (XMage, phase.rs); fork when the buffer fills; compensating events (gorge) | A cast rolls back in about the bytes it wrote, under every journal mode, and no reader skips a reversal event. |
+| Randomness | `Chance` and `Shuffle` events; `ChanceSource` is `Rng` live, `Tape` in replay or import, `Search` when determinising | replay from the seed (gorge, phase.rs) | A replay survives a generator change, an engine fix that draws one more number, and an import from an engine that never had our seed. |
+| Generator | xoshiro256** in `gx-state::rng`, 32 bytes in the store header | ChaCha20 (phase.rs), PCG (gorge [`rng.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/rng.go#L14)) | Fast, `no_std`, no dependency, `Copy`; cryptographic strength buys nothing once results are recorded. |
 | Chain hash | 64-bit rolling hash in `gx-log`, over the 16-byte rows | SHA-256 per event (gorge [`Log`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/log.go#L16)) | Divergence detection, not security; the blob differ names the facet. |
 
 ## LLD
 
 ### Data
 
+![Event, 16 bytes](img/03-event.svg)
+
+![UndoRec header, 8 bytes](img/03-undo-rec.svg)
+
 ```mermaid
 classDiagram
-  class Event {
-    kind u8
-    cause u8
-    seat u8
-    flags u8
-    a ObjRef 4
-    b ObjRef_or_i32 4
-    c u32 (amount, zone pair, payload offset)
-  }
-  class FacetGen {
-    gen u32 [64]
-  }
-  class Dirty {
-    slots u64 [8] (one bit per slot)
-    obj u32 [512] (object facet bits)
-    seat u32 [N]
-    global u64
-  }
-  class UndoRec {
-    ev_index u32
-    prior [u8; 8] or payload offset
-  }
   class Journal {
     <<trait>>
-    before(ev, store)
-    record(ev)
-    mark() Mark
-    rollback(store, Mark)
   }
+  class MarkBuffer
+  class LogRing
   Journal <|.. NoJournal
   Journal <|.. Undo
   Journal <|.. Full
-  Undo o-- UndoRec
+  NoJournal *-- MarkBuffer
+  Undo *-- MarkBuffer
+  Full *-- MarkBuffer
+  Full *-- LogRing
+  MarkBuffer "1" *-- "0..*" UndoRec
 ```
 
-| Record | Bytes at 4 seats | at 8 seats | Lives in |
-|---|---|---|---|
-| facet generations, 64 x u32 | 256 | 256 | store |
-| dirty: slot bitmap 64, object bits 2,048, seat bits, global | 2,136 | 2,152 | store |
-| rng state | 32 | 32 | store header |
-| payload area (shuffle orders, multi-object lists), reset each transition | 1,024 | 1,024 | store |
-| Undo buffer (default) | 16 KB lent by caller | 16 KB | caller |
-| Full ring | per game, `alloc_scope!(log.ring)` | same | `gx-log` |
+Every journal holds a mark buffer: a fixed byte array of `UndoRec` headers
+each followed by the prior bytes it saved, plus a stack of at most four open
+marks. The buffer is part of the journal value inside `Game`, so a fork copies
+it with the store. Dirty bits (one u64 facet mask per slot) and the 64 facet
+generations are `derived` regions; [01](01-store-identity-zones.md) holds
+their bytes and the store header's `batch_next` counter.
 
-The dirty and generation records are about 3.4 KB of the 64 KB store budget.
-Object facets fit 32 bits; seat and global facets use the upper half of the
-64-bit facet space.
+| Record | Size | Lives in |
+|---|---|---|
+| `Event` | 16 B, drawn above | journal rows, `Full` ring |
+| `UndoRec` | 8 B header plus prior bytes, padded to 8 | mark buffer |
+| mark buffer | 4 KB under `NoJournal` and `Full`; caller-chosen const under `Undo` (16 KB default) | journal value in `Game` |
+| `Full` ring | per game, `alloc_scope!(log.ring)` | `gx-log` |
+| payload staging (a shuffle's order, multi-object lists) | per transition | `Scratch` (D2) |
 
 ### The event catalogue
 
-Each kind has one write-set, declared beside it in `const WRITES: [FacetSet; 56]`.
-CR 701 agents map keyword actions to the row named here.
+Each kind has one write-set, declared beside it in `const WRITES: [FacetSet; 64]`.
+**MOVE** names the full write-set of `ZoneMove`, which this table owns:
+`ZONE`, `INCARNATION`, `ORDER`, `LKI`, `TIMESTAMP`, `CONTROLLER`, `CONTROL_SINCE`, `KNOWN`,
+`TAPPED`, `PHASING`, `FACE_DOWN`, `CHARS_BASE`, `COUNTERS`, `DAMAGE`,
+`DEATHTOUCHED`, `ATTACH`, `DESIGNATION`, `COMBAT`, `STACK`, `CE`, `PILE`.
+The slot reset (CR 400.7, 110.5b, 122.2, 506.4) writes all of them; `CE` is
+the carry of 400.7a to 400.7d, `CONTROL_SINCE` restarts summoning sickness
+(CR 302.6), and `COMBAT` is the removal from combat, so a zone move needs no
+`RemoveFromCombat`.
 
-| Family | Kind | Payload | Write-set | CR 701 actions mapped here |
-|---|---|---|---|---|
-| zone | `ZoneMove` | obj, to zone, position, `cause` | `ZONE`, `INCARNATION`, `LKI`, `ORDER` | destroy (701.8), sacrifice (701.21), exile (701.13), discard (701.9), mill (701.17), counter (701.6), return, put onto the battlefield |
-| zone | `Draw` | seat, obj | `ZONE`, `INCARNATION`, `ORDER`, `DRAW_TALLY` | draw (121) |
-| zone | `Shuffle` | seat, payload: new order | `ORDER` | shuffle (701.24) |
-| zone | `LibraryOrder` | seat, payload: chosen order | `ORDER` | scry (701.22), surveil (701.25) order part |
-| zone | `Reveal`, `LookAt`, `Conceal` | obj or zone, seats | `KNOWN` | reveal (701.20), look |
-| status | `Tap`, `Untap` | obj | `TAPPED` | tap, untap (701.26) |
-| status | `PhaseOut`, `PhaseIn` | obj | `PHASED` | phasing (702.26) |
-| status | `TurnFaceUp`, `TurnFaceDown`, `SetFace` | obj, face | `FACE`, `CHARS_BASE` | manifest (701.40), cloak (701.58), transform (701.27), convert (701.28) |
-| status | `Attach`, `Unattach` | obj, host | `ATTACH` | attach (701.3), unattach |
-| status | `ControlChange` | obj, seat, ce id | `CONTROLLER` | exchange control (701.12) |
-| status | `Designate`, `Undesignate` | obj or seat, designation id | `DESIGNATION` | goad (701.15), suspect, monarch (725), initiative (726), day and night |
-| counter | `AddCounters`, `RemoveCounters` | obj or seat, counter id, n | `COUNTERS` (or seat `POISON`, `RAD`) | proliferate (701.34), the counter part of many |
-| life | `GainLife`, `LoseLife` | seat, n, source | `LIFE`, `LIFE_TALLY` | pay life (119.4) |
-| damage | `MarkDamage`, `ClearDamage`, `DamageDealt` | obj, n, source, batch | `DAMAGE`, `DEATHTOUCHED`, `PENDING` | fight (701.14) is two damage ops |
-| mana | `AddMana`, `SpendMana`, `EmptyPool` | seat, mana word | `POOL` | add mana (106) |
-| stack | `PushSpell`, `PushAbility`, `PopStack` | obj, routine | `STACK`, `ZONE` | cast (601), activate (602), copy (707.10) |
-| stack | `CastCommitted`, `CastReversed` | obj | `CAST_TALLY` | 733.1 reversal |
-| choice | `ChoiceMade` | frame, value | `CONTROL` | vote (701.38), choose |
-| control | `FramePush`, `FramePop`, `FrameSet` | frame record or register | `CONTROL` | none |
-| turn | `TurnBegin`, `StepBegin`, `StepEnd`, `PriorityTo` | seat, step | `TURN`, `CONTROL` | none |
-| turn | `AddTurn`, `AddStep`, `SkipNext` | seat, step id | `TURN_PLAN` | 500.7 to 500.11 |
-| effect | `CeAdd`, `CeEnd` | ce record | `CE` | none (continuous effects, 611) |
-| effect | `DelayedAdd`, `DelayedEnd`, `TriggerPend`, `TriggerPut` | record | `PENDING`, `STACK` | none |
-| random | `Chance` | bound u32, value u32, purpose | `RNG` | flip a coin (705), roll a die (706), random choice |
-| game | `SeatLeaves`, `GameOver`, `Restart` | seat, reason | `SEATS`, `GAME` | concede (104.3a), restart (727) |
-| history | `Tally` | counter id, seat, n | `TALLY` | "this turn" counts (spells cast, life gained) |
+| # | Event group | Kind | Payload (a, b, c, cause, flags) | Write-set | CR actions and names used elsewhere |
+|---:|---|---|---|---|---|
+| 0 | zone | `ZoneMove` | a obj, c to zone and position, cause | MOVE | destroy (701.8), sacrifice (701.21), exile (701.13), discard (701.9), mill (701.17), counter (701.6), return, put onto the battlefield; `Destroy`, `Discard`, `Sacrifice`, `CeaseToExist` |
+| 1 | zone | `Draw` | seat, a obj | MOVE, `DRAW_TALLY` | draw (121) |
+| 2 | zone | `Shuffle` | seat, c payload offset of the new order, flags source | `ORDER`, `KNOWN`, `CHARS_BASE`, `INCARNATION`, `RNG` | shuffle (701.24); `Shuffled` |
+| 3 | zone | `LibraryOrder` | seat, c payload offset of the chosen order | `ORDER`, `KNOWN` | scry (701.22), surveil (701.25) order part |
+| 4 | zone | `Reveal` | a obj or zone, b seat mask | `KNOWN` | reveal (701.20) |
+| 5 | zone | `LookAt` | a obj or zone, b seat mask | `KNOWN` | look at |
+| 6 | zone | `Conceal` | a obj or zone, b seat mask | `KNOWN` | a revealed card turned back |
+| 7 | status | `Tap` | a obj | `TAPPED` | tap (701.26) |
+| 8 | status | `Untap` | a obj | `TAPPED` | untap (701.26) |
+| 9 | status | `PhaseOut` | a obj | `PHASING` | phasing (702.26) |
+| 10 | status | `PhaseIn` | a obj | `PHASING` | phasing (702.26) |
+| 11 | status | `TurnFaceUp` | a obj | `FACE_DOWN`, `CHARS_BASE`, `KNOWN` | turn face up (701.40, 702.37) |
+| 12 | status | `TurnFaceDown` | a obj, cause manifest or cloak | `FACE_DOWN`, `CHARS_BASE`, `KNOWN` | manifest (701.40), cloak (701.58) |
+| 13 | status | `SetFace` | a obj, c face index, cause face-change code: transform, convert, flip, meld, merge, unlock, day and night | `CHARS_BASE`, `TIMESTAMP`, `PILE`, `DESIGNATION` | transform (701.27), convert (701.28), flip (709), meld (701.42), merge (730), unlock (709.5); `Transform`, `Convert`, `Flip`, `Merge`, `DayNight` |
+| 14 | status | `Attach` | a obj, b host | `ATTACH`, `TIMESTAMP` | attach (701.3) |
+| 15 | status | `Unattach` | a obj | `ATTACH` | unattach (701.3) |
+| 16 | status | `ControlChange` | a obj, seat, b ce record | `CONTROLLER`, `CONTROL_SINCE`, `TIMESTAMP`, `COMBAT` | exchange control (701.12); `ChangeControl` |
+| 17 | status | `Designate` | a obj or seat, c designation id and value | `DESIGNATION` | goad (701.15), suspect, monarch (725), initiative (726), speed, commander (903.3) |
+| 18 | status | `Undesignate` | a obj or seat, c designation id | `DESIGNATION` | the same designations ending |
+| 19 | counter | `AddCounters` | a obj or seat, c counter id and n | `COUNTERS` or `SEAT_COUNTERS` | proliferate (701.34), the counter part of many |
+| 20 | counter | `RemoveCounters` | a obj or seat, c counter id and n | `COUNTERS` or `SEAT_COUNTERS` | remove counters |
+| 21 | life | `GainLife` | seat, b n, a source | `LIFE`, `LIFE_TALLY` | gain life (119) |
+| 22 | life | `LoseLife` | seat, b n, a source | `LIFE`, `LIFE_TALLY` | lose life, pay life (119.4) |
+| 23 | damage | `MarkDamage` | a obj, b source, c n | `DAMAGE`, `DEATHTOUCHED` | damage to a creature or battle (120.3) |
+| 24 | damage | `ClearDamage` | a obj | `DAMAGE`, `DEATHTOUCHED` | cleanup (514.2), regeneration (701.19) |
+| 25 | damage | `DamageDealt` | a source, b recipient, c n, flags combat | `CMDR_DAMAGE`, `TALLY` | the occurrence triggers read (120.9, 120.10); commander damage (903.10a) |
+| 26 | mana | `AddMana` | seat, c mana word | `POOL` | add mana (106) |
+| 27 | mana | `SpendMana` | seat, c mana word | `POOL` | pay mana (601.2h) |
+| 28 | mana | `EmptyPool` | seat | `POOL` | 500.4 |
+| 29 | stack | `PushSpell` | a obj, b routine | MOVE | cast (601.2a); copy of a spell (707.10) |
+| 30 | stack | `PushAbility` | a new obj, b source, c ability ordinal | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `TIMESTAMP`, `ACT_LOG` | activate (602), trigger put (603.3) |
+| 31 | stack | `PopStack` | a ability obj, cause resolved or countered | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `PENDING` | an ability leaves the stack; a spell leaves by `ZoneMove` |
+| 32 | stack | `CastCommitted` | a obj, cause cast zone | `CAST_TALLY` | 601.2i, 602.2b; commander tax count (903.8); `CommanderCast`, `BecameTarget` |
+| 33 | choice | `ChoiceMade` | b value, c frame offset | `CONTROL` | vote (701.38), choose |
+| 34 | choice | `SetDecision` | c decision record | `CONTROL` | the decision `step()` returns ([04](04-control-stack.md)) |
+| 35 | control | `FramePush` | c frame header | `CONTROL` | none |
+| 36 | control | `FramePop` | none | `CONTROL` | none |
+| 37 | control | `FrameSet` | c register and value | `CONTROL` | pass counter (117.4) |
+| 38 | turn | `TurnBegin` | seat | `TURN`, `CONTROL` | 500.1; `BeginTurn` |
+| 39 | turn | `StepBegin` | c step id | `TURN` | 500.1; `BeginPhase`, `BeginStep` |
+| 40 | turn | `StepEnd` | c step id | `TURN` | 500.2 |
+| 41 | turn | `PriorityTo` | seat | `CONTROL` | 117.3 |
+| 42 | turn | `AddTurn` | seat | `TURN_PLAN` | 500.7 |
+| 43 | turn | `AddStep` | c step id | `TURN_PLAN` | 500.8 |
+| 44 | turn | `SkipNext` | seat, c step id | `TURN_PLAN` | 500.11 |
+| 45 | combat | `DeclareAttacker` | a attacker, b target, flags put | `COMBAT`, `HISTORY` | 508.1; `AttackDeclared`; flag put is 506.3, `EnterAttacking` |
+| 46 | combat | `DeclareBlocker` | a blocker, b attacker, flags first pair, put | `COMBAT`, `HISTORY` | 509.1; `BecomeBlocked`, `BecomeBlocking`, `EnterBlocking` |
+| 47 | combat | `RemoveFromCombat` | a obj | `COMBAT` | 506.4 |
+| 48 | effect | `CeAdd` | c ce record | `CE` | 611.2 |
+| 49 | effect | `CeEnd` | c ce record | `CE` | 611.2b, 514.2, 800.4a; `EndEffect` |
+| 50 | effect | `ShieldUse` | c shield record, b amount used | `SHIELDS` | 615.7; lowers a prevention shield's remaining amount, and a used-up shield ends; replaces 07's `CeEnd` plus `CeAdd` stopgap |
+| 51 | effect | `DelayedAdd` | c delayed record | `DELAYED` | 603.7 |
+| 52 | effect | `DelayedEnd` | c delayed record | `DELAYED` | 603.7c |
+| 53 | effect | `TriggerPend` | c pending record | `PENDING` | 603.2 |
+| 54 | effect | `TriggerPut` | c pending record, cause put or drop | `PENDING` | 603.3; drop is 800.4d and 724.1a (ending the turn removes pending triggers) |
+| 55 | effect | `LinkSet` | a source, c linked-ability record | `LINK` | 607 |
+| 56 | effect | `LinkClear` | c linked-ability record | `LINK` | 607 |
+| 57 | random | `Chance` | a bound, b value, cause purpose: coin, die, pick, planar, seating; flags source | `RNG` | flip a coin (705), roll a die (706), random choice; `CoinFlipped`, `DieRolled`, `DieRerolled`, `RandomChosen` |
+| 58 | game | `SeatLeaves` | b seat mask, cause reason | `SEAT_STATUS` | concede (104.3a), 800.4a; `PlayerLeft` |
+| 59 | game | `GameOver` | b seat mask of winners | `SEAT_STATUS`, `GAME` | 104.2 |
+| 60 | game | `Restart` | none | `GAME` | restart (727) |
+| 61 | history | `Tally` | seat, c counter id and n | `TALLY` | "this turn" counts |
+| 62 | history | `Act` | cause action id, a obj, b second obj | `HISTORY` | notifications with no state of their own: `Cycled`, `Crewed`, `Saddled`, `Exploited`, `Evolved`, `Mentored`, `Trained`, `Firebent`, `Plotted`, `VentureMarkerMoved`, `PhenomenonEncountered`, `Planeswalk`, `RollToVisit`, `DieStored` |
+| 63 | none | reserved | | | the last free ordinal |
 
-`fight`, `investigate`, `amass` and other composite actions are routines of
-several events, never one kind. A composite has no write-set of its own.
+`fight`, `investigate`, `amass`, regeneration and other composite actions are
+routines of several events, never one kind; regeneration is `Tap`,
+`ClearDamage` and `RemoveFromCombat` in one batch. Ending the turn (CR 724.1a)
+is one batch of `ZoneMove{cause Exile}` for spells, `PopStack` for abilities
+and `TriggerPut{cause drop}` for pending triggers. `WouldDraw` is a
+`repl_index` probe on `Draw`, not an event. A new notification takes an `Act`
+action id and a new move takes a `ZoneMove` cause, so the reserved ordinal is
+spent only on a new kind of state.
+
+`Shuffle` swaps `(card, face)` between the library's slots as well as their
+order, so a slot number reveals nothing ([01](01-store-identity-zones.md)); it
+therefore writes `CHARS_BASE` and bumps each library slot's incarnation.
+`SetFace` with code day and night and no object sets the game's day or night
+designation (CR 731); with an object it turns a daybound or nightbound
+permanent. Every name in a write-set is a store facet (D12): the `CHARS_*`
+fields of the `chars` view are never written by an event.
+
+**ZoneMove causes** (u8, at most 32 so a cause set is one u32):
+
+| Cause | Meaning | CR |
+|---|---|---|
+| `Effect` | put, return or move by an effect | 400.6 |
+| `Destroy`, `Sacrifice`, `Exile`, `Discard`, `Mill`, `Counter` | the keyword action | 701.8, 701.21, 701.13, 701.9, 701.17, 701.6 |
+| `Resolve` | a spell leaves the stack as it resolves | 608.2n, 608.3 |
+| `Play` | a land is played | 305.1 |
+| `Cost` | moved to pay a cost | 601.2h |
+| `Sba` | moved by a state-based action | 704.5 |
+| `Leave` | exiled because its controller left the game | 800.4a |
+| `Create` | a token, emblem or card brought into the game, from zone `NONE` | 111.1, 114.1 |
+| `Cease` | ceases to exist, to zone `NONE`; `trig_index` masks it out of "leaves" | 111.7, 800.4a |
+| `Meld` | two cards become one melded permanent | 701.42, 712.4 |
+
+**Bucket keys.** `trig_index` and `repl_index` keep one bucket per kind
+ordinal (bucket key = `Event.kind`). An entry declares `kinds: u64`, a
+`causes: u32` and a `flags` mask and want, and sits in every bucket its
+`kinds` names; a probe reads one bucket and tests cause and flags with two
+ANDs. [07](07-replacement.md) and [08](08-triggers.md) cite these masks:
+
+| Mask | Kinds |
+|---|---|
+| `K_ZONE` | `ZoneMove`, `Draw`, `PushSpell`, `PushAbility`, `PopStack` (every `ZONE` writer) |
+| `K_DAMAGE` | `MarkDamage`, `DamageDealt`, `LoseLife` with a source |
+| `K_LIFE` | `GainLife`, `LoseLife` |
+| `K_COUNTERS` | `AddCounters`, `RemoveCounters` |
+| `K_COMBAT` | `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat` |
+| `K_TURN` | `TurnBegin`, `StepBegin`, `StepEnd` |
+| `K_CAST` | `CastCommitted`, `PushAbility` |
+| `K_FACE` | `TurnFaceUp`, `TurnFaceDown`, `SetFace` |
+
+**Store facets** that write-sets name (at most 64, D12): `ZONE`, `INCARNATION`,
+`ORDER`, `LKI`, `TIMESTAMP`, `CONTROLLER`, `CONTROL_SINCE`, `KNOWN`, `TAPPED`,
+`PHASING`, `FACE_DOWN`, `CHARS_BASE`, `COUNTERS`, `SEAT_COUNTERS`, `DAMAGE`,
+`DEATHTOUCHED`, `ATTACH`, `DESIGNATION`, `PILE`, `LIFE`, `LIFE_TALLY`,
+`DRAW_TALLY`, `CAST_TALLY`, `ACT_LOG`, `TALLY`, `HISTORY`, `POOL`, `STACK`,
+`CONTROL`, `TURN`, `TURN_PLAN`, `COMBAT`, `CE`, `SHIELDS`, `DELAYED`,
+`PENDING`, `LINK`, `RNG`, `SEAT_STATUS`, `CMDR_DAMAGE`, `GAME`: 41.
+
+### Event batches
+
+```mermaid
+flowchart TB
+  OPEN["batch_open"] --> RP["probe repl_index<br/>per member"]
+  RP --> LB["look-back probe<br/>every member"]
+  LB --> EM["emit members<br/>in order"]
+  EM --> AW["after-write probe<br/>every member"]
+  AW --> CL["batch_close"]
+  CL --> DD{"once per<br/>batch?"}
+  DD -->|yes| ONE[("one pending<br/>per entry")]
+  DD -->|no| MANY[("one pending<br/>per member")]
+```
+
+A batch opens when `act` takes an op's event: the event and every event a
+replacement turns it into share one id. Procedures that do several things at
+once open one batch for all of them: the `Sba` pass (CR 704.3), the
+`CombatDamage` deal stage (510.2), the untap step (502.3), the `Leave`
+procedure (800.4a) and an op over a set ("destroy all creatures").
+
+The procedure that opened a batch closes it; batches do not nest, and a
+`Replace` frame that suspends inside a batch keeps the batch open. Look-back
+probes for every member run before the first member is emitted, so all
+members see one pre-batch state (603.10a, 704.8). A pending trigger records
+the batch id; an entry flagged "one or more" fires once per batch (603.2c),
+and 120.9 and 120.10 read damage totals by batch.
+
+The id is the store header's `batch_next`, a u16 that wraps; only ids inside
+one transition's pending area are compared, so a wrap is harmless.
 
 ### Algorithms
 
 ```text
-fn emit<J: Journal, C: ChanceSource>(g: &mut Game<J, C>, ev: Event):
-  let w = WRITES[ev.kind]                    // const table, one load
-  g.journal.before(&ev, &g.store)            // Undo: copy prior bytes of w for ev's targets
-  fold(&mut g.store, &ev)                     // match on kind; writes only facets in w
-  for f in w.iter(): g.store.gen[f] += 1      // popcount(w) increments, usually 1 to 4
-  if ev.has_obj(): g.store.dirty.mark(ev.a.slot, w)
-  g.journal.record(&ev)                      // Full: append 16 bytes, fold into chain hash
-  if g.prog.trig_index.interested(ev.kind):  // one bit test
-      trigger::collect(g, &ev)                // pending triggers, CR 603.2
+fn emit<J: Journal>(g: &mut Game<J>, ev: Event):
+  let w = WRITES[ev.kind]                      // const table, one load
+  g.journal.before(&ev, &g.store)              // only while a mark is open: save prior bytes
+  fold(&mut g.store, &ev)                       // match on kind; writes only facets in w
+  for f in w.iter(): g.derived.gen[f] += 1      // popcount(w) increments, 1 to 20
+  if ev.has_obj(): g.derived.dirty[ev.a.slot] |= w
+  g.journal.record(&ev)                        // Full: append 16 bytes, fold into chain hash
 ```
 
-Cost: one table load, one fold, one to four generation bumps, one dirty write,
-and one bit test for triggers. About 30 to 60 instructions before the fold.
-Under `verify`, `emit` also snapshots every facet outside `w` and fails if the
-fold touched one.
+Cost: one table load, one fold, one generation bump per written facet, one
+dirty write and one branch for the mark. About 30 to 60 instructions before
+the fold. Under `verify`, `emit` also snapshots every facet outside `w` and
+fails if the fold touched one.
 
 ```mermaid
 flowchart TB
-  need[exec needs a random value<br/>bound n, purpose] --> src{ChanceSource}
-  src -- Rng, live --> gen[xoshiro256** next, reduce to n<br/>without modulo bias]
-  src -- Tape, replay or import --> tape[next recorded value<br/>check bound and purpose match]
-  src -- Search, determinised --> pick[value chosen by gx-search]
-  gen --> ev[emit Chance bound, value, purpose]
-  tape --> ev
-  pick --> ev
-  ev --> use[exec uses value: shuffle step,<br/>coin result, die face]
+  NEED["needs a<br/>random result"] --> SRC{"ChanceSource"}
+  SRC -->|Rng| GEN["xoshiro256**,<br/>no modulo bias"]
+  SRC -->|Tape| TAPE[("recorded<br/>results")]
+  SRC -->|Search| PICK["gx-search picks"]
+  TAPE --> CHK{"kind, bound,<br/>purpose match?"}
+  CHK -->|no| DIV[["Divergence"]]
+  CHK -->|yes| EV
+  GEN --> EV["emit Chance<br/>or Shuffle"]
+  PICK --> EV
 ```
 
-A shuffle of k cards emits one `Shuffle` with the resulting order in the
-payload area; its k-1 draws are `Chance` events that `Full` stores compactly as
-one run. Replay with a `Tape` checks that the recorded order matches.
+A coin, a die or a random pick is one `Chance` with its bound, value and
+purpose. A shuffle is one `Shuffle` whose staged order is the random result:
+`Rng` draws it internally, `Tape` reads the order, and `Full` records the
+order, not the draws, so a replay from another engine's order works.
+
+### Undo marks
+
+```mermaid
+flowchart LR
+  O["Cast frame<br/>601.2a"] -->|open| M[("mark buffer")]
+  E["emit"] -->|"before()"| M
+  M --> F{"buffer<br/>full?"}
+  F -->|yes| ST[["capacity stall"]]
+  F -->|no| L{"cast legal<br/>at 601.2i?"}
+  L -->|yes| C["CastCommitted<br/>closes mark"]
+  L -->|no| R["rollback<br/>to mark"]
+  R --> D[("derived:<br/>dirty, gen++")]
+```
+
+The `Cast` and `Activate` frames open a mark at 601.2a (602.2a) and close it
+at `CastCommitted`; CR 733.1 rolls back to it. Rollback walks the records
+backwards, restores each prior byte range, sets dirty bits for the restored
+facets and bumps their generations again. An overflow stops the transition
+with `CapacityExceeded{undo}`, counted and shown to the gate; there is no
+fork fallback and no compensating event.
+
+| Mode | Keeps beyond the open mark | Cost with no mark open |
+|---|---|---|
+| `NoJournal` | nothing | one branch per event |
+| `Undo` | marks the caller opens too (search undoes a transition in place) | one branch per event |
+| `Full` | every event in the `Full` ring | 16 bytes and a hash step per event |
 
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
-| `emit` | none beyond the event's targets | `WRITES[kind]`, `gen`, `dirty` |
-| `Undo::before` | the facets in `WRITES[kind]` of the event's targets | the undo buffer (outside the store) |
-| `Undo::rollback` | the undo buffer | every facet recorded since the mark, `gen` bumped again |
+| `emit` | none beyond the event's targets | `WRITES[kind]` in the store; dirty and generations in `derived` |
+| `Journal::before` | the bytes of `WRITES[kind]` for the event's targets | the mark buffer (outside the store) |
+| rollback | the mark buffer | every field recorded since the mark; dirty and generations in `derived` |
 | `Full::record` | the event | the log ring (outside the store) |
-| `rng` live | `RNG` | `RNG` (through `Chance`) |
-| `trigger::collect` | `trig_index`, `chars` of the subject, LKI | `PENDING` (through `TriggerPend`) |
+| `rng` under `Rng` | `RNG` | `RNG` (through `Chance`, `Shuffle`) |
+| `act` observe ([08](08-triggers.md)) | `trig_index`, `chars` of the subject, LKI | `PENDING` (through `TriggerPend`) |
 
 ### Incremental behaviour
 
 ```mermaid
 stateDiagram-v2
   [*] --> Clean
-  Clean --> Dirty: emit writes facet f of slot s<br/>gen[f]++, dirty[s] has f
-  Dirty --> Dirty: more emits
-  Dirty --> Refreshed: derive reads a view whose<br/>read-set meets dirty
-  Refreshed --> Clean: derive clears the bits it consumed<br/>and stores gen[f] seen
-  Dirty --> RolledBack: Undo rollback to a mark
-  RolledBack --> Dirty: rollback re-marks every facet it restored<br/>(gen only increases)
+  Clean --> Dirty: emit
+  Dirty --> Dirty: emit
+  Dirty --> Refreshed: derive reads
+  Refreshed --> Clean: bits consumed
+  Dirty --> RolledBack: rollback
+  RolledBack --> Dirty: restored facets set dirty
 ```
 
-Generations never go down, even on rollback: a view entry that cached
-generation 41 must see 42 after a rollback, not 41 again. Each view entry keeps
-the generations it was built from; a refresh compares them against `gen`.
+Generations only go up within a game (D11), even on rollback: a view entry
+that cached generation 41 must see 42 after a rollback, not 41 again. Each
+view entry keeps the generations it was built from; a refresh compares them
+against `derived.gen`. A blob import starts a new game epoch with every
+generation at zero, which is not a decrease.
 
 ### Cost and allocation
 
 | Path | Work per event | Allocation |
 |---|---|---|
-| `NoJournal` | emit core only | none |
-| `Undo` | plus 8 to 24 bytes copied to the undo buffer | none: buffer lent by caller; full buffer returns `UndoFull`, caller forks instead |
+| `NoJournal`, no mark open | emit core only | none |
+| any mode, mark open | plus 8 B header and 2 to 64 prior bytes copied | none: fixed buffer in the journal value |
 | `Full` | plus 16 bytes appended and a 64-bit hash step | `alloc_scope!(log.ring)` in `gx-log`, a pooled ring of 64 KB pages |
-| rollback of a cast | the inverse records since the mark, typically 5 to 40 events | none |
+| rollback of a cast | the records since the mark, typically 5 to 40 events | none |
 
 ### Invariants and verify
 
 - Every fold writes only `WRITES[kind]` (verify: shadow compare of untouched facets).
-- `INCARNATION` is in exactly one write-set besides `Draw`: `ZoneMove` (CR 400.7).
-- Rollback to a mark gives a store byte-identical to the one at the mark, except `gen` and `dirty` (verify compares with a fork taken at the mark).
+- For every kind, `ZONE` in `WRITES[kind]` implies `INCARNATION` in it (CR 400.7; a const test over the table). `Shuffle` is the one kind with `INCARNATION` and no `ZONE`.
+- At most 64 kinds; the ordinal test fails a renumbering or a 65th kind.
+- Rollback to a mark gives a store byte-identical to the one at the mark (verify compares with a fork taken at the mark); `derived` differs only by higher generations.
+- Every event of one batch carries the same batch id, and the batch's look-back probes all run before its first fold.
 - Replaying a `Full` journal from its starting blob gives the same event rows and chain hash.
-- No `HashMap`, no float, no wall clock, no address-dependent order anywhere in `gx-core` or `gx-view`; padding bytes of the store are zero, so two equal games have equal bytes.
+- No `HashMap`, no float, no wall clock, no address-dependent order anywhere in `gx-state`, `gx-core` or `gx-view`; padding bytes of the store are zero, so two equal games have equal bytes.
 - Iteration that can reach an event is in slot order, seat order from the active player (CR 101.4), or timestamp order.
 
 ### Failure modes
 
 | Case | CR | Handling |
 |---|---|---|
-| Replacement turns one event into several | 614.1 | `replace` emits each; the journal sees them in order |
-| An event targets a stale ObjRef | 400.7 | `emit` drops it, records nothing; the op reports "did nothing" for 609.3 |
-| Undo buffer full in a long cast | 733.1 | `UndoFull` before the cast continues; Cast frame took a fork at its start as fallback |
-| Tape runs out or bound differs on replay | none | replay stops with `Divergence{event index, expected, got}` |
-| New kind inserted mid-enum | none | ordinal test fails the build |
-| Mandatory loop | 104.4b, 732.4 | `control::game` compares journal marks at each `Priority` push; see [04](04-control-stack.md) |
+| Replacement turns one event into several | 614.1 | `act` emits each in one batch; the journal sees them in order |
+| An event targets a stale ObjRef | 400.7 | `act` drops it before `emit`; the op reports "did nothing" for 609.3 |
+| Mark buffer full in a long cast | 733.1 | capacity stall `CapacityExceeded{undo}`, counted; the size is measured at G0 |
+| Tape runs out, or kind, bound or purpose differs on replay | none | replay stops with `Divergence{event index, expected, got}` |
+| New kind inserted mid-enum, or a 65th kind | none | ordinal test fails the build |
+| Mandatory loop | 104.4b, 732.4 | detected by `control::game`; see [04](04-control-stack.md) |
 
 ## How the reference engines do it
 
@@ -272,8 +441,9 @@ xychart-beta
   title "Event kinds declared (gaussian: planned)"
   x-axis ["gaussian", "gorge Kind", "Forge GameEvent classes", "XMage EventType", "phase.rs GameEvent"]
   y-axis "kinds" 0 --> 220
-  bar [56, 156, 59, 210, 145]
+  bar [63, 156, 59, 210, 145]
 ```
+
 
 Counts are from the pinned sources: gorge's `Kind` constants, Forge's
 `GameEvent*` classes in `forge/game/event`, XMage's `EventType` values and
@@ -303,7 +473,7 @@ flowchart LR
 ## What we take and what we avoid
 
 - Take gorge's single fold door, append-only kinds and golden chain heads.
-- Take phase.rs's split of random draws by purpose; record the outcome instead of the seed position.
+- Take phase.rs's split of random draws by purpose; record the result instead of the seed position.
 - Take XMage's "replace before, fire after" placement of replacement and trigger matching around the mutation.
 - Avoid whole-state copies for undo (XMage, phase.rs) and compensating events that every reader must know to skip (gorge).
 - Avoid process-wide random streams (Forge, XMage).
@@ -313,11 +483,14 @@ flowchart LR
 | Scenario | Proves |
 |---|---|
 | Destroy a creature: one `ZoneMove{cause Destroy}`, incarnation bumped, LKI written, "dies" trigger pending | 701.8, 400.7, 603.2 |
+| Cast a spell from hand: `PushSpell` bumps the incarnation; an ObjRef to the card in hand no longer resolves | 400.7, 601.2a |
 | "Put the top card into your hand" emits `ZoneMove`, not `Draw`; a "whenever you draw" trigger does not fire | 121.5 |
 | Set life to 10 from 14: one `LoseLife 4`; a "whenever you lose life" trigger fires once | 119.5 |
-| Cast, pay half the cost, find the target illegal: rollback to the Cast mark gives byte-equal store | 733.1 |
+| Cast, pay half the cost, find the target illegal: rollback to the mark gives a byte-equal store under `NoJournal` | 733.1 |
+| A cast whose records pass the mark buffer: `CapacityExceeded{undo}`, counted, no fork | D6 |
+| Wrath destroys five creatures: one batch; "whenever one or more creatures die" fires once, "whenever a creature dies" five times | 603.2c, 603.10a |
 | Record a game with `Full`, change the generator, replay from the blob with the tape: same chain hash | determinism |
-| Import a blob exported by another engine, apply its actions and chance values: same events | replication |
+| Import a blob exported by another engine, apply its actions and random results: same events | replication |
 | `verify` build: a fold that writes a facet outside its write-set fails | write-set invariant |
 
 ## Epics and stories
@@ -325,28 +498,37 @@ flowchart LR
 | Item | Kind | Label | Done when |
 |---|---|---|---|
 | Events and journal | epic | area/core | all stories below closed |
-| Event row, kinds, `WRITES` table, ordinal test | story | area/core | 56 kinds with write-sets; renumbering fails a test |
-| `emit` with generations and dirty bits | story | area/core | verify passes on the damage and zone scenarios |
-| `NoJournal`, `Undo` with marks and rollback | story | area/core | rollback scenario byte-equal; zero cost under `NoJournal` measured |
+| Event row, kinds, `WRITES` table, ordinal and `ZONE`-`INCARNATION` tests | story | area/core | 63 kinds with write-sets; renumbering or a 65th kind fails a test |
+| `emit` with dirty bits and generations in `derived` | story | area/core | verify passes on the damage and zone scenarios |
+| Event batches: `batch_open`, `batch_close`, batch id in every row | story | area/core | the wrath scenario fires "one or more" once |
+| Mark buffer in every journal, rollback, capacity stall | story | area/core | rollback scenario byte-equal under `NoJournal`; overflow counted |
 | `Full` journal and chain hash in `gx-log` | story | area/log | ring pooled under `log.ring`; hash stable across runs |
 | `rng` and `ChanceSource` (`Rng`, `Tape`, `Search`) | story | area/core | shuffle, coin and die scenarios replay with a tape and no seed |
-| Replay from blob plus actions plus chance tape | story | area/log | cross-engine import scenario passes |
-| Keyword action to event mapping table published for 701 docs | story | area/docs | every 701 id names a kind or a routine |
+| Replay from blob plus actions plus random results | story | area/log | cross-engine import scenario passes |
+| Keyword action to event mapping table published for 701 docs | story | area/docs | every 701 id names a kind, a cause, an `Act` id or a routine |
 
 ## Open questions
 
-1. Are `FramePush`, `FramePop` and `FrameSet` worth journaling in `Full`? They follow from actions, but leaving them out makes the export smaller and mid-cast blobs harder to check.
-2. How big must the default undo buffer be? A cast with many replacement-modified costs could pass 16 KB; measure at G0.
-3. Which 64-bit chain hash: a fixed-key SipHash, or a simple multiply-rotate? It must be identical in every exporter.
+1. How big must the mark buffer be? 4 KB holds about 60 zone moves or 400 small events; measure the largest cast at G0 before fixing it.
+2. Which 64-bit chain hash: a fixed-key SipHash, or a simple multiply-rotate? It must be identical in every exporter.
+
+Frame events (`FramePush`, `FramePop`, `FrameSet`) are recorded in the `Full`
+journal (D17) and, like every event, saved in an open mark.
 
 ## Glossary additions
 
-- **cause**: the byte on a `ZoneMove` that names the keyword action or rule that moved the object (destroy, sacrifice, discard, draw-free move and so on). Triggers match on it.
-- **chance value**: a recorded random outcome (`Chance` event). A replay feeds chance values back instead of a seed.
-- **ChanceSource**: the type parameter that supplies chance values: `Rng` live, `Tape` in replay, `Search` when determinising.
-- **mark**: a position in the `Undo` journal that a rollback returns the store to.
-- **payload area**: the store region that holds an event's variable-length data (a shuffle's order) for the current transition.
+- **cause**: the byte on a `ZoneMove` that names the keyword action or rule that moved the object (destroy, sacrifice, `Create`, `Cease`, `Meld` and so on). Triggers match on it.
+- **random result**: the value a `Chance` event carries (a flip's bit, a roll's value, a pick) or the order a `Shuffle` carries. A replay feeds random results back instead of a seed.
+- **ChanceSource**: the type parameter that supplies random results: `Rng` live, `Tape` in replay or import, `Search` when determinising.
+- **undo mark**: a position in the journal's mark buffer that a rollback returns the store to. The only meaning of "mark".
+- **mark buffer**: the fixed array in every journal that holds the undo records since the oldest open undo mark.
+- **event batch**: events that happen simultaneously; they share one **batch id** and one look-back state.
+- **bucket key**: the event kind ordinal that selects a `trig_index` or `repl_index` bucket; a **kind mask** is a u64 set of them.
+- **MOVE**: the write-set of `ZoneMove`, shared by `Draw` and `PushSpell`.
+- **game epoch**: the span from game start or a blob import; generations start at zero in each.
+- **payload staging**: the `Scratch` region that holds an event's variable-length data (a shuffle's order) during a transition.
 
 ## Module map additions
 
-None. `gx-core::event`, `journal` and `rng` and `gx-log::log`, `replay` cover this topic.
+None. `gx-state::event`, `journal` and `rng`, `gx-core::act`, and `gx-log::log`
+and `replay` cover this topic (D3).

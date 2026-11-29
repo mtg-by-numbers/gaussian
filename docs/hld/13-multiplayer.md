@@ -2,10 +2,13 @@
 
 Commander in four-seat pods is the headline format, and the store is sized for
 it: a const seat count `N` up to 8, one `left` bit per seat, APNAP as a rotate
-over a u8 seat mask, and Commander bookkeeping in 40 bytes per seat (commander
-damage, commander tax, command zone). A player leaving the game (CR 800.4) is
-one `Game` frame procedure that runs CR 800.4a's four steps in order as one
-event batch; every later 800.4 rule is a `check` at the place it bites.
+over a u8 seat mask, one pass counter, and Commander bookkeeping in a 12-byte
+part of each seat record plus an `N x 2N` commander damage matrix. The
+commander marker is the seat's commander card id, so it survives every zone
+change. A player leaving the game (CR 800.4) is one `Game` frame procedure
+that runs CR 800.4a's four steps in order as one event batch
+([03](03-events-journal.md)); every later 800.4 rule is a `check` at the place
+it bites.
 Range of influence and team variants are out of scope at launch.
 
 ## Rules designed here
@@ -25,58 +28,63 @@ Range of influence and team variants are out of scope at launch.
 
 ```mermaid
 flowchart LR
-  subgraph prog[gx-prog]
-    FMT[format table:<br/>life, deck size, threshold,<br/>mulligan, first draw]
-    CI[colour identity per card<br/>from gx-compile::layout]
+  subgraph prog["gx-prog: once per build"]
+    FMT[("format table")]
+    CI[("colour identity<br/>per card")]
   end
-  subgraph core[gx-core]
-    GAME[control::game<br/>start, leave, end]
-    TURN[control::turn and step<br/>next living seat]
-    PRI[control::priority<br/>APNAP passes]
-    CMB[control::combat<br/>attack targets per attacker]
-    TRG[control::trigger<br/>APNAP placement]
-    SBA[control::sba<br/>704.6c, 903.9a]
-    REP[replace<br/>903.9b]
-    COST[cost<br/>903.8 tax]
+  subgraph core["gx-core: per transition"]
+    GAME["control::game<br/>start, leave"]
+    TURN["turn and step"]
+    PRI["priority"]
+    CMB["combat"]
+    TRG["trigger<br/>APNAP placement"]
+    SBA["sba"]
+    REP["replace<br/>903.9b"]
+    COST["cost<br/>903.8 tax"]
   end
-  subgraph store[store]
-    HDR[header: left mask,<br/>turn order, starting seat]
-    SEAT[seats N: commander<br/>damage, tax, identity]
-    CZ[command zone per seat]
+  subgraph store["store"]
+    HDR[("header<br/>seat fields")]
+    SEAT[("seat records")]
+    CMD[("commander<br/>damage matrix")]
+    CZ[("command zone")]
   end
-  FMT --> GAME
-  CI --> GAME
+  FMT & CI --> GAME
   GAME --> HDR & SEAT & CZ
   TURN & PRI & TRG --> HDR
-  CMB --> SEAT
-  SBA --> SEAT
+  CMB --> CMD
+  SBA --> CMD
   COST --> SEAT
   REP --> CZ
 ```
 
+The format table fixes starting life, deck size, the commander damage
+threshold and the mulligan and first-draw rules. The header holds the left
+mask, turn order and the pass counter; `sba` reads the damage matrix for
+CR 704.6c and offers the 903.9a return.
+
 ### Flow
 
-A player leaves the game (CR 800.4a): the four steps run in rule order inside
-one event batch, so triggers and state-based actions see the departure once.
-
 ```mermaid
-sequenceDiagram
-  autonumber
-  participant S as control::sba (or concede)
-  participant G as control::game Leave
-  participant E as event emit
-  participant V as gx-view
-  participant T as control::trigger
-  S->>G: seats leaving now (one mask, CR 104.3 and 704)
-  G->>E: PlayerLeft{mask}: left bits set, priority and turn order skip them
-  G->>E: CeaseToExist for every object the leavers own (any zone, stack included)
-  G->>E: EndControlEffects giving a leaver control (ce records removed)
-  G->>E: ZoneMove to exile for objects still controlled by a leaver
-  E->>V: dirty ZONE, CONTROLLER, SEAT_LEFT
-  V-->>T: trig_index: leaves-the-battlefield triggers of objects not owned by leavers
-  T->>T: drop pending triggers controlled by leavers (800.4d)
-  G-->>S: resume; game ends if one seat or none remains (104.2a)
+flowchart TB
+  IN["sba or concede"] --> OPEN["batch_open"]
+  OPEN --> SL["SeatLeaves"]
+  SL --> CE1["Cease<br/>owned objects"]
+  CE1 --> CE2["CeEnd<br/>control effects"]
+  CE2 --> EX["Leave<br/>controlled objects"]
+  EX --> DR["TriggerPut drop<br/>leavers' triggers"]
+  DR --> CL["batch_close"]
+  CL --> END{"at most<br/>one seat?"}
+  END -->|yes| GO["GameOver"]
+  END -->|no| RES["resume"]
 ```
+
+The four CR 800.4a steps run in rule order inside one event batch, so
+triggers and state-based actions see the departure once. Cease and Leave are
+`ZoneMove` causes ([03](03-events-journal.md)): owned objects cease to exist,
+and objects the leavers control but do not own are exiled. Leaves-the-battlefield
+triggers of objects the leavers do not own still fire; pending triggers the
+leavers control are dropped (800.4d). The game ends when one seat or none
+remains (104.2a, 104.4a).
 
 ### Decisions
 
@@ -88,10 +96,10 @@ sequenceDiagram
 | Leaving | one `Leave` procedure in `control::game`, CR 800.4a steps in order, simultaneous leavers in one mask | per-player sequential removal | phase.rs departs simultaneous leavers together ([`eliminate_players`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/elimination.rs#L199)); sequential removal lets one leaver's exile trigger see another's objects |
 | APNAP | `apnap(start) = seats from start in turn order, minus the left mask`, a rotate and mask, no list | a sorted list per call | 101.4, 603.3b and 802.4 call it every turn; it costs a few instructions |
 | Attack target | per attacker: a player, a planeswalker or a battle (CR 802.3), stored as a CIx-free u16 (seat or ObjRef slot) | one defending player per combat | Commander uses attack multiple players (CR 903.2, 806.2b) |
-| Commander identity | a `COMMANDER` bit on the physical card that survives zone changes, plus `commander[2]` card ids per seat | an ObjRef | ObjRef changes on every zone change (CR 400.7); 903.3d asks about the card in any zone |
-| Commander damage | matrix `cmd_damage[victim][commander]`, u8, 2 commanders per seat | a watcher log | 704.6c reads one cell; at 8 seats the matrix is 128 bytes |
-| Commander tax | `cmd_casts[2]` per seat; cost adds 2 generic per cast (CR 903.8) | count from the event log | the cost total must not read history |
-| 903.9a return | a `Choose` in the `Sba` frame, offered for each commander put into graveyard or exile since the last check | a replacement effect | the rule is a state-based choice, not a replacement (this changed in 2020; dies triggers see the commander die) |
+| Commander marker | the seat record's `cmd_card[2]`: an object is a commander when its owner is that seat, its `card` is that id and it is not a token | a status bit on the slot; an ObjRef | `ZoneMove` resets the slot's status bits and an ObjRef changes on every zone change (CR 400.7), and `Shuffle` moves card identity between slots ([03](03-events-journal.md)); 903.3d asks about the card in any zone, and singleton decks (903.5b) make owner and card id unique |
+| Commander damage | matrix `cmd_damage[victim][commander index]`, u8, `N x 2N` cells, written by `DamageDealt` | a watcher log | 704.6c reads one cell; 32 bytes at four seats, 128 at eight |
+| Commander tax | `cmd_casts[2]` per seat, counted by `CastCommitted` when the spell was cast from the command zone; cost adds 2 generic per cast (CR 903.8) | count from the event log | the cost total must not read history |
+| 903.9a return | a `Choose` in the `Sba` frame, offered for each commander put into graveyard or exile since the last check | a replacement effect | the rule is a state-based choice, not a replacement, so dies triggers see the commander die (CR 903.9a) |
 | 903.9b return | a rules replacement in `repl_index`, one entry per commander | special case in zone moves | it is a replacement effect and must order with others (CR 616) |
 | Format numbers | `gx-prog::format` table: starting life, deck size, singleton, commander damage threshold, first mulligan free, starting player draws | constants in code | Commander, Brawl and plain multiplayer differ only in these numbers (CR 903.7, 903.12d, 903.12f, 903.12h, 800.6, 800.7) |
 | Range of influence | out of scope | a seat mask per seat | 801.10 changes every effect, 801.14 and 801.15 make a win or draw partial; no supported format uses it (806.2a) |
@@ -101,42 +109,16 @@ sequenceDiagram
 
 ### Data
 
-```mermaid
-classDiagram
-  class Header {
-    n_seats u8, starting u8, active u8
-    left u8 mask, priority u8
-    passed u8 mask
-    format u8 (index into gx-prog::format)
-  }
-  class SeatRec {
-    life i32, poison u8
-    cmd_card [u16; 2] card definition ids
-    cmd_casts [u8; 2]
-    cmd_damage [u8; 2N] by commander index
-    identity u8 (WUBRG bits, union of commanders)
-    cmd_identity_known bit (903.4f)
-    left_turn u16, left_step u8
-  }
-  class CommandZone {
-    per seat ordered slot list
-    commanders, emblems, effects sourced there
-  }
-  class AttackDecl {
-    attacker ObjRef
-    target kind u2 (player, planeswalker, battle)
-    target u16 (seat or slot)
-    band u8
-  }
-  Header "1" *-- "N" SeatRec
-  SeatRec *-- CommandZone
-```
+![Seat fields of the store header, 8 bytes](img/13-seat-header.svg)
 
-Commander bytes per seat: `cmd_card` 4, `cmd_casts` 2, `cmd_damage` 2N (8
-at four seats, 16 at eight), identity 1, left record 3: 18 bytes at four seats
-and 26 at eight. With life, poison, counters and pool, a seat record is 160
-bytes at four seats and 168 at eight. Attack declarations live in the
-`CombatDamage` frame's registers: 4 bytes per attacker.
+![Commander part of a seat record, 12 bytes](img/13-seat-cmdr.svg)
+
+The commander damage matrix is `cmd_damage[victim][2 x owner + index]`, one
+u8 per cell: `N x 2N` bytes, 32 at four seats and 128 at eight. Life,
+`SEAT_COUNTERS` and the mana pool are the rest of the seat record; [01](01-store-identity-zones.md)
+places these fields and holds the totals. Attack targets are not here: each
+attacker's target (a player, a planeswalker or a battle, CR 802.3) lives in
+the combatant table of [10](10-combat.md).
 
 ### Algorithms
 
@@ -152,57 +134,64 @@ apnap(start, left, N) -> u8 iterator:
 
 ```text
 leave(mask):
-  emit PlayerLeft{mask}                         # SEAT_LEFT
-  for o in objects where owner in mask:         # any zone, stack included
-      emit CeaseToExist{o}                      # ZONE, slot freed, incarnation bump
+  batch_open()
+  emit SeatLeaves{mask}                          # SEAT_STATUS
+  for o in objects where owner in mask:          # any zone, stack included
+      emit ZoneMove{o, cause Cease}              # MOVE: slot freed, incarnation bump
   for e in ce where e grants control to a seat in mask:
-      emit EndEffect{e}                         # CE
-  for o in objects where controller in mask:    # owned by someone else
-      emit ZoneMove{o, Exile}                   # ZONE
-  drop pending triggers controlled by mask      # PENDING (800.4d)
-  if active in mask: header.active_left = 1     # turn runs on, 800.4j
+      emit CeEnd{e}                              # CE
+  for o in objects where controller in mask:     # owned by someone else
+      emit ZoneMove{o, Exile, cause Leave}       # MOVE
+  for p in pending where controller in mask:
+      emit TriggerPut{p, cause drop}             # PENDING (800.4d)
+  if active in mask: header.flags.active_left = 1  # turn runs on, 800.4j
+  batch_close()
 ```
 
-**Commander damage** (CR 903.10a): in `DEAL_DAMAGE`'s results stage, when the
-damage is combat damage, the recipient is a player, and the source's physical
-card carries `COMMANDER`, add the amount to `cmd_damage[victim][index]`
-(saturating at 255). `sba_cand` marks the victim; `Sba` checks
-`cmd_damage >= format.threshold`.
+**Commander damage** (CR 903.10a): `DEAL_DAMAGE` emits `DamageDealt` with the
+combat flag; when the recipient is a player and the source, or a component
+of a merged source, is a commander by the marker test, the fold adds the
+amount to `cmd_damage[victim][index]` (saturating at 255). `sba_cand` marks
+the victim; `Sba` checks `cmd_damage >= format.threshold`.
 
 **Commander tax** (CR 903.8): `cost` adds `2 x cmd_casts[k]` generic mana
-when the spell is cast from the command zone; `control::cast` emits
-`CommanderCast{seat, k}` at CR 601.2i.
+when the spell is cast from the command zone; `CastCommitted` with cause
+command zone increments `cmd_casts[k]` at CR 601.2i.
 
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
-| `apnap` | `SEAT_LEFT`, `TURN` | none |
-| `Leave` procedure | `ZONE`, `CONTROLLER`, `OWNER`, `CE` | `SEAT_LEFT`, `ZONE`, `CE`, `PENDING` |
-| 800.4b control-change check | `SEAT_LEFT` of the new controller | none (the event is dropped) |
-| 800.4e combat damage check | `SEAT_LEFT` of the attack target | none |
-| commander damage | `CHARS_ABILITIES` none; `COMMANDER` bit of the source card | `CMD_DAMAGE` |
-| 704.6c check | `CMD_DAMAGE` | `SEAT_LEFT` through `Leave` |
-| tax | `CMD_CASTS`, `ZONE` of the spell before the cast | `CMD_CASTS` |
-| 903.9a offer | `ZONE`, `COMMANDER`, the zone-move batch since the last `Sba` | `ZONE` |
-| 903.9b replacement | `COMMANDER` | the replaced `ZoneMove` destination |
+| `apnap` | `SEAT_STATUS`, `TURN` | none |
+| `Leave` procedure | `ZONE`, `CONTROLLER`, `CE`, `PENDING` | `SEAT_STATUS`, MOVE, `CE`, `PENDING` |
+| 800.4b control-change check | `SEAT_STATUS` of the new controller | none (the event is dropped) |
+| 800.4e combat damage check | `SEAT_STATUS` of the attack target | none |
+| commander damage | `DESIGNATION` (the marker), `CHARS_BASE` of the source | `CMDR_DAMAGE` (through `DamageDealt`) |
+| 704.6c check | `CMDR_DAMAGE` | `SEAT_STATUS` through `Leave` |
+| tax | `CAST_TALLY`, `ZONE` of the spell before the cast | `CAST_TALLY` (through `CastCommitted`) |
+| 903.9a offer | `ZONE`, `DESIGNATION`, the zone-move batches since the last `Sba` | MOVE |
+| 903.9b replacement | `DESIGNATION` | the replaced `ZoneMove` destination |
 
 ### Incremental behaviour
 
 ```mermaid
 stateDiagram-v2
   [*] --> InGame
-  InGame --> Leaving: loses (104.3, 704, 903.10a) or concedes
-  Leaving --> Left: CR 800.4a steps done in one batch
-  Left --> Left: turn would begin (800.4k): skipped
-  Left --> Left: asked a choice (800.4g, 800.4h): chooser moves on
+  InGame --> Leaving: loses or concedes
+  Leaving --> Left: batch closed
+  Left --> Left: turn skipped
+  Left --> Left: chooser moves on
   Left --> [*]: game ends
   InGame --> [*]: wins or draws
 ```
 
-`SEAT_LEFT` is a rare facet: views that read it (`cast_cand`, `legal`, every
+A seat loses by CR 104.3, 704 or 903.10a, or concedes; the 800.4a steps close
+in one batch. A left seat's turn is skipped (800.4k), and a choice it would
+make passes to another seat (800.4g, 800.4h).
+
+`SEAT_STATUS` is a rare facet: views that read it (`cast_cand`, `legal`, every
 filter over "each opponent") refresh only on the transition where a seat
-leaves. Commander damage dirties one seat's `CMD_DAMAGE`, which `sba_cand`
+leaves. Commander damage dirties one seat's `CMDR_DAMAGE`, which `sba_cand`
 reads for that seat only.
 
 ### Cost and allocation
@@ -210,7 +199,7 @@ reads for that seat only.
 | Work | Cost per transition | Allocation |
 |---|---|---|
 | APNAP order at every priority pass | about 6 instructions | none |
-| attack-multiple declaration | 1 legality check per attacker per target kind | none: registers in the frame |
+| attack-multiple declaration | 1 legality check per attacker per target kind | none: the combatant table ([10](10-combat.md)) |
 | commander damage | 1 bit test per combat damage result | none |
 | leaving | O(objects owned or controlled by the leaver), about 400 events at worst, once per game per seat | none |
 | colour identity | none at play time: computed at compile | `alloc_scope!(compile.layout)` at build time |
@@ -222,6 +211,7 @@ reads for that seat only.
 - `apnap` never yields a left seat; `priority` is never a left seat.
 - `cmd_damage` only grows; `cmd_casts` only grows.
 - `verify` recomputes commander damage from the `Full` journal and compares.
+- At most one non-token object per seat matches each commander marker.
 
 ### Failure modes
 
@@ -232,7 +222,7 @@ reads for that seat only.
 | A departed player would pay a cost | 800.4f | not paid |
 | A departed player would choose for an object | 800.4g | the object's controller chooses another player |
 | A rule asks a departed player to choose | 800.4h | the next seat in turn order chooses |
-| A commander merged or melded | 903.3b, 903.3c, 903.9c | the merged permanent carries `COMMANDER`; the return moves every component |
+| A commander merged or melded | 903.3b, 903.3c, 903.9c | the marker test runs on each component in the pile; the return moves every component |
 | Two commanders (partner) | 903.3, 903.8 | two commander indexes per seat; tax and damage per commander |
 | All remaining seats leave at once | 104.4a | the game is a draw |
 
@@ -292,7 +282,7 @@ says only that damage is not assigned).
 | Leaving the game | story | area/multiplayer | every 800.4 scenario passes |
 | Commander | epic | area/commander | 903 scenarios pass in four-seat pods |
 | Format table in `gx-prog::format` | story | area/prog | Commander and Brawl differ only in table rows |
-| Commander bit, damage matrix, tax | story | area/commander | 903.8, 903.10a scenarios pass |
+| Commander marker, damage matrix, tax | story | area/commander | 903.8, 903.10a scenarios pass |
 | Command zone returns 903.9a and 903.9b | story | area/commander | death trigger and bounce scenarios pass |
 | Deck checks (903.5, colour identity) | story | area/prog | a deck of 101 cards or off-identity is rejected |
 
@@ -300,17 +290,16 @@ says only that damage is not assigned).
 
 1. Two-Headed Giant is the one team variant players ask for. Shared life and
    shared turns touch the seat record and the turn frame; is it in scope for
-   the year, and should `SeatRec` reserve a team byte now?
+   the year, and should the seat record use its reserve byte for a team now?
 2. Should a game ended for some players only (801.14, 801.15) ever be
    supported, given that it is the main cost of range of influence?
-3. Commander identity is keyed by card definition id per seat; two copies of
-   one commander card in a pod (two seats with the same commander) need the
-   bit on the physical card too. Is the bit enough for every 903.3d lookup?
 
 ## Glossary additions
 
 - **left mask**: the header's u8 of seats that have left the game.
 - **APNAP order**: the seats from a starting seat in turn order, minus the left mask (CR 101.4).
+- **commander marker**: a seat record's `cmd_card` id; a non-token object owned by that seat with that card id is a commander in every zone (CR 903.3).
+- **pass counter**: the header's count of seats that passed priority in succession (CR 117.4); any action resets it.
 - **commander index**: 0 or 1, a seat's commander (two with partner); indexes the damage matrix and the tax.
 - **format table**: the `gx-prog::format` row that fixes starting life, deck size, singleton, commander damage threshold and the multiplayer mulligan and draw rules.
 

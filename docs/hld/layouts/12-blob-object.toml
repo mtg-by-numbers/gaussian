@@ -1,0 +1,25 @@
+[record]
+name = "12-blob-object"
+title = "ObjectRec: one object, 40 bytes"
+size = 40
+fields = [
+  { name = "cix", bytes = 2, type = "u16", kind = "identity", note = "canonical index, the only object name in a blob" },
+  { name = "card", bytes = 2, type = "u16", kind = "identity", note = "card-table index" },
+  { name = "face", bytes = 1, type = "u8", kind = "identity" },
+  { name = "zone", bytes = 1, type = "u8", kind = "zone" },
+  { name = "pos", bytes = 2, type = "u16", kind = "zone", note = "position in an ordered zone, else 0" },
+  { name = "owner", short = "own", bits = 4, type = "u4", kind = "identity" },
+  { name = "controller", short = "ctl", bits = 4, type = "u4", kind = "identity" },
+  { name = "known_to", short = "known", bytes = 1, type = "seat mask", kind = "zone" },
+  { name = "status", bytes = 2, type = "u16 bits", kind = "status" },
+  { name = "damage", bytes = 2, type = "u16", kind = "counters" },
+  { name = "attached_to", short = "attached", bytes = 2, type = "CIx", kind = "link" },
+  { name = "copy_of", bytes = 2, type = "CIx", kind = "link" },
+  { name = "rank", bytes = 2, type = "u16", kind = "status", note = "timestamp rank (CR 613.7)" },
+  { name = "chosen", bytes = 4, type = "u32", kind = "stack", note = "values chosen as it entered: colour, name, number" },
+  { name = "counters[0]", bytes = 4, type = "kind 8 | n 24", kind = "counters" },
+  { name = "counters[1]", bytes = 4, type = "kind 8 | n 24", kind = "counters" },
+  { name = "counters[2]", bytes = 4, type = "kind 8 | n 24", kind = "counters" },
+  { name = "spill", bytes = 2, type = "u16", kind = "counters", note = "index into the counter overflow section" },
+  { name = "reserve", bytes = 2, kind = "reserve" },
+]

@@ -1,0 +1,16 @@
+[record]
+name = "12-blob-effect"
+title = "EffectRec: one effect from a resolved ability, 24 bytes"
+size = 24
+fields = [
+  { name = "source", bytes = 2, type = "CIx or LKI", kind = "identity" },
+  { name = "ability", short = "abil", bytes = 1, type = "u8", kind = "stack" },
+  { name = "layer", bytes = 1, type = "u8", kind = "effects", note = "layer and sublayer (CR 613.1)" },
+  { name = "rank", bytes = 2, type = "u16", kind = "effects" },
+  { name = "duration", short = "dur", bytes = 1, type = "u8", kind = "effects" },
+  { name = "flags", bytes = 1, type = "u8 bits", kind = "effects", note = "locked set or filter (CR 611.2c)" },
+  { name = "values[0..4]", short = "values", bytes = 8, type = "[i16; 4]", kind = "effects" },
+  { name = "locked_at", short = "set at", bytes = 2, type = "u16", kind = "link", note = "offset of the locked CIx list" },
+  { name = "locked_len", short = "set len", bytes = 2, type = "u16", kind = "link" },
+  { name = "reserve", bytes = 4, kind = "reserve" },
+]

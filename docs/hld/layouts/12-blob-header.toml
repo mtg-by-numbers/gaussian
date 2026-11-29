@@ -1,0 +1,14 @@
+[record]
+name = "12-blob-header"
+title = "Blob header: 32 bytes"
+size = 32
+fields = [
+  { name = "magic", bytes = 4, type = "GXB1", kind = "identity" },
+  { name = "schema", bytes = 2, type = "u16", kind = "identity", note = "bumped by any new history fact or record field (D17)" },
+  { name = "level", bytes = 1, type = "u8", kind = "control", note = "0 = L0 at a priority point, 1 = L1 with the control stack" },
+  { name = "seats", bytes = 1, type = "u8", kind = "seats" },
+  { name = "cr_edition", short = "cr ed", bytes = 4, type = "u32", kind = "identity", note = "CR edition date as yyyymmdd" },
+  { name = "card_table_len", short = "cards", bytes = 2, type = "u16", kind = "identity" },
+  { name = "objects", bytes = 2, type = "u16", kind = "objects" },
+  { name = "hash", bytes = 16, type = "u128", kind = "identity", note = "over every section after the header" },
+]

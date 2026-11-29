@@ -1,0 +1,16 @@
+[record]
+name = "12-blob-stack"
+title = "StackRec: one stack object, 24 bytes"
+size = 24
+fields = [
+  { name = "cix", bytes = 2, type = "u16", kind = "identity" },
+  { name = "kind", bytes = 1, type = "u8", kind = "stack", note = "spell, activated, triggered, copy" },
+  { name = "ability", short = "abil", bytes = 1, type = "u8", kind = "stack", note = "ability ordinal in Oracle text order" },
+  { name = "controller", short = "ctl", bytes = 1, type = "seat", kind = "identity" },
+  { name = "reserve", bytes = 1, kind = "reserve" },
+  { name = "modes", bytes = 2, type = "u16 bits", kind = "stack" },
+  { name = "x", bytes = 2, type = "i16", kind = "stack" },
+  { name = "targets[0..4]", short = "targets", bytes = 8, type = "[CIx; 4]", kind = "link" },
+  { name = "target_spill", short = "spill", bytes = 2, type = "u16", kind = "link" },
+  { name = "paid", bytes = 4, type = "u32 bits", kind = "stack", note = "additional and alternative costs paid" },
+]
