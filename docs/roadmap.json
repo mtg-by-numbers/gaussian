@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-11-29T16:05",
+  "as_of": "2026-11-29T17:35",
   "hours_day": "2026-11-29",
   "end": "2026-12-31",
   "milestones": [
@@ -71,14 +71,14 @@
           "start": "2026-11-29T13:40",
           "end": "2026-11-30",
           "state": "active",
-          "measure": "part 1 in; part 2, control change pending"
+          "measure": "parts 1, 2, control change in"
         },
         {
           "name": "Copies, faces, the remaining keywords",
           "start": "2026-11-29T13:50",
           "end": "2026-12-31",
           "state": "active",
-          "measure": "part 1 in; parts 2 and 3 pending",
+          "measure": "parts 1 to 3 in; keywords pending",
           "open": true
         }
       ]
@@ -121,6 +121,13 @@
           "end": "2026-11-29T15:47",
           "state": "done",
           "measure": "another-target filters in"
+        },
+        {
+          "name": "Static abilities from card text",
+          "start": "2026-11-29T16:45",
+          "end": "2026-11-29T17:31",
+          "state": "done",
+          "measure": "pump and keyword grants"
         }
       ]
     },
@@ -140,7 +147,7 @@
           "start": "2026-11-29T08:00",
           "end": "2026-12-31",
           "state": "active",
-          "measure": "2 reviews open, fixes in work",
+          "measure": "review fixes landing",
           "open": true
         },
         {
@@ -201,7 +208,7 @@
           "start": "2026-11-29T13:00",
           "end": "2026-12-03",
           "state": "active",
-          "measure": "browser adapter, card facts, limits in"
+          "measure": "adapter, tables, record, resume in"
         },
         {
           "name": "Four-seat Commander games, real decks",
