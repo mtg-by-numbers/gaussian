@@ -35,6 +35,9 @@ use crate::act::{self, At};
 use crate::legal::{Sink, class, class_of, code};
 use crate::replace::{self as repl, DECLINE, MAX_ROWS, Phase1, ReplError, Rows};
 
+mod rebuild;
+pub(super) use rebuild::{Keys, rebuilt};
+
 /// The frame's stage: waiting on the decider's choice.
 pub const CHOOSE: u16 = 1;
 
@@ -317,7 +320,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let o = Off::at(cx.g.regions().slots.len());
     let seat = cx.read(f.at as usize + o.decider(), 1) as u8;
     // CR 800.4h: a decider who left the game: the next live seat in turn
-    // order chooses (13 "Leave"); one mask test.
+    // order chooses (13 "Leave"); one mask test. After a departure the
+    // rebuild ([`rebuild::rebuilt`]) drops every row of a left seat but its turn and
+    // step rows (800.4j), so only such a row reaches this.
     let live = cx.live_mask();
     let answerer = if live & (1 << (seat & 7)) != 0 {
         seat
@@ -650,38 +655,6 @@ fn carry_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
     })
-}
-
-/// CR 800.4a, 800.4h: the decider of the open choice left the game, so the
-/// row it was choosing for (an event of the leaver's, its objects ceased) is
-/// dropped from the batch, and phase 1 runs again from that row: the leaver's
-/// objects left the replacement index, so every number the frame holds (its
-/// candidates and each row's applied set) is stale, and the candidates are
-/// found again from the store (07 "Entry numbering"). The next choice is
-/// posed to its live decider, or the batch finishes.
-pub(super) fn withdrawn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-) -> Result<(), StepError> {
-    let mut rows = Rows::EMPTY;
-    let (batch, cursor) = load(cx, f, &mut rows)?;
-    rows.remove(cursor);
-    rows.applied.fill(repl_index::EMPTY);
-    let run = |cx: &mut Ctx<'_, '_, J, L, G, C>, rows: &mut Rows| {
-        let next = repl::phase1(
-            &mut *cx.g,
-            &mut *cx.d,
-            &mut cx.env.derive,
-            rows,
-            cursor,
-            None,
-        )?;
-        carry_on(cx, rows, batch, next)
-    };
-    match run(cx, &mut rows) {
-        Ok(acted) => super::sba::resumed(cx, acted),
-        Err(e) => Err(step_error(e, f)),
-    }
 }
 
 /// The frame's sets and its legal list's codes are entry numbers: 07's

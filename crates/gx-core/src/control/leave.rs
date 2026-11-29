@@ -135,9 +135,11 @@ fn grantees(
 /// [`leave_rest`].
 ///
 /// An object counts as still controlled when its layer-2 controller and
-/// the store's controller are both leavers: control a `ce` record gave a
-/// leaver ends with the record, and the object returns (the known
-/// approximation: an older record giving it to a live seat is not walked).
+/// the store's controller are both leavers and no ending `ce` record giving
+/// a leaver control is scoped to it: control such a record gave ends with
+/// it, and the object returns (the known approximation: a record scoped by
+/// a filter rather than to the object, and an older record giving it to a
+/// live seat, are not walked).
 pub fn stage_leave<G: GameStore>(
     g: &mut G,
     d: &mut G::Derived,
@@ -282,7 +284,7 @@ impl Leavers<'_> {
         rows: &mut Rows<'_>,
     ) -> Result<(), StepError> {
         self.control_ends(g, prog, rows)?;
-        self.controlled(g, d, rows)?;
+        self.controlled(g, d, prog, rows)?;
         self.pending(g, rows)?;
         // 800.4a, 615.1: a shield whose source or recipient a leaver owns,
         // or whose recipient is a leaver, ends (07 "Shield lifetime").
@@ -314,6 +316,7 @@ impl Leavers<'_> {
         &self,
         g: &G,
         d: &G::Derived,
+        prog: &dyn gx_view::ce::part::Program,
         rows: &mut Rows<'_>,
     ) -> Result<(), StepError> {
         use gx_view::derive::Buffer;
@@ -342,7 +345,10 @@ impl Leavers<'_> {
                 continue;
             }
             let ctl = gx_view::chars::get(&v, i).map_or(s.controller(), |e| e.controller());
-            if !(seat_in(self.mask, ctl) && seat_in(self.mask, s.controller())) {
+            let obj = obj_u32(i, s.incarnation);
+            if !(seat_in(self.mask, ctl) && seat_in(self.mask, s.controller()))
+                || self.returns(g, prog, obj)
+            {
                 continue;
             }
             let not_card = s.zone == zone::stack(f.n)
@@ -352,9 +358,29 @@ impl Leavers<'_> {
             } else {
                 (exile, Cause::Leave)
             };
-            rows.push(Event::zone_move(0, obj_u32(i, s.incarnation), to, cause))?;
+            rows.push(Event::zone_move(0, obj, to, cause))?;
         }
         Ok(())
+    }
+
+    /// Whether object `obj` goes back to a seat still in the game when the
+    /// `ce` records giving a leaver control end ([`Leavers::control_ends`]):
+    /// one of them is scoped to it. The store's controller follows layer 2
+    /// (`control::follow`), so it names the leaver until that record ends.
+    /// One pass over the records, for an object a leaver controls only.
+    fn returns<G: GameStore>(
+        &self,
+        g: &G,
+        prog: &dyn gx_view::ce::part::Program,
+        obj: u32,
+    ) -> bool {
+        let f = g.facts();
+        f.ce.iter().enumerate().any(|(k, rec)| {
+            word_used(f.ce_free, k)
+                && rec.scope == obj
+                && grantees(prog, rec.routine, rec.part, rec.controller(), rec.regs) & self.mask
+                    != 0
+        })
     }
 
     /// 800.4a, last step (800.4d): pending triggers a leaver controls are
@@ -469,7 +495,8 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if mask == 0 || header_flags(cx) & super::GAME_OVER_FLAG != 0 {
         return Ok(false);
     }
-    abandon_casts(cx, mask)?;
+    abandon_casts(cx)?;
+    let keys = super::replace::Keys::before(cx)?;
     let env = &mut *cx.env;
     let mut n = stage_leave(cx.g, cx.d, &mut env.derive, mask, &[], env.staged)?;
     if let Some(ev) = game_over_row(live & !mask) {
@@ -480,10 +507,10 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     match crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows, &[], &[]) {
         Ok(crate::act::Acted::Done { .. }) => {
             while leave_rest(cx)? {}
-            withdraw(cx)?;
+            withdraw(cx, &keys)?;
             Ok(true)
         }
-        Ok(_) => withdraw(cx).map(|()| true),
+        Ok(_) => withdraw(cx, &keys).map(|()| true),
         Err(e) => Err(super::game::act_error(e)),
     }
 }
@@ -492,59 +519,61 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// the game: no action of any legal list.
 pub const WITHDRAWN: u32 = u32::MAX;
 
-/// CR 104.3a, 800.4a, 117.5, 800.4h: a pending decision whose answerer left
-/// is withdrawn (one `ChoiceMade` with [`WITHDRAWN`], the frame unchanged),
-/// so its posing frame runs again and re-reads who is still in the game
-/// (13 "Leave", one row per decision kind): `Priority` clears its loop-done
-/// flag and gives priority on after CR 117.5's loop; `Choose` skips the
-/// left seat (its APNAP turn passes); the `Sba` pass re-finds its legend
-/// and commander choices without the left seat's objects; `Replace` poses
-/// its choice to the next live seat in turn order (800.4h);
-/// `TriggerOrder` drops the left seat's rows (800.4d) and, at a target
-/// stage, goes back to ordering, since the ability ceased with its
-/// controller; the declarations find nothing of the left seat's to declare;
-/// `Mulligan` passes to the next live seat. A decision whose answerer is
-/// still in the game is left as it is. One header read when no decision is
-/// pending. A cast's or activation's decisions never reach here: the
-/// frame was rolled back first ([`abandon_casts`]).
+/// CR 104.3a, 800.4a, 117.5: after a departure every pending decision is
+/// withdrawn, whoever its answerer (one `ChoiceMade` with [`WITHDRAWN`],
+/// the frame unchanged, and the cached legal list retired), so its posing
+/// frame runs again and re-reads the store (13 "Leave", one row per
+/// decision kind): `Priority` clears its loop-done flag and runs CR 117.5's
+/// loop before priority is given (to the same holder, when it is still in
+/// the game); `Choose` skips a left seat (its APNAP turn passes); the `Sba`
+/// pass re-finds its legend and commander choices without the left seats'
+/// objects; the top `Replace` frame is rebuilt ([`super::replace::rebuilt`]:
+/// the rows that cannot happen any more drop, the rest keep their applied
+/// sets in the new entry numbers through `keys`, and the next choice goes
+/// to its decider now); `TriggerOrder` drops a left seat's rows (800.4d)
+/// and, at a target stage, goes back to ordering, since the ability ceased
+/// with its controller; the declarations find nothing of a left seat's to
+/// declare; `Mulligan` passes to the next live seat. One header read when
+/// no decision is pending. A cast's or activation's decisions never reach
+/// here: the frame was rolled back first ([`abandon_casts`]). A `Replace`
+/// frame that is not the top one (a departure batch that waits on a choice
+/// of its own) is left for its turn, never popped from under another.
 fn withdraw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    keys: &super::replace::Keys,
 ) -> Result<(), StepError> {
     let Some(d) = cx.decision()? else {
         return Ok(());
     };
-    if seat_in(cx.live_mask(), d.answerer) {
-        return Ok(());
-    }
+    let left = !seat_in(cx.live_mask(), d.answerer);
     cx.answer(d.frame, WITHDRAWN)?;
+    crate::legal::clear_tag(cx.env.legal_tag);
+    let top = cx.top().is_some_and(|t| t.at == d.frame);
     match cx.frame(d.frame) {
-        Some(f) if f.kind == FrameKind::TriggerOrder => super::trigger::withdrawn(cx, f),
-        Some(f) if f.kind == FrameKind::Replace => super::replace::withdrawn(cx, f),
+        Some(f) if f.kind == FrameKind::TriggerOrder && left => super::trigger::withdrawn(cx, f),
+        Some(f) if f.kind == FrameKind::Replace && top => super::replace::rebuilt(cx, f, keys),
         _ => Ok(()),
     }
 }
 
-/// CR 800.4a, 601.2, 602.2: a cast or a stack ability's activation that a
-/// leaving seat is still making is rolled back to its mark before the
-/// departure (the card back where it was, every payment undone), so the
-/// departure is never inside a mark a later rollback would undo, and the
-/// card ceases from its zone. The outermost such frame's mark is taken.
+/// CR 104.3a, 800.4a, 601.2, 602.2, 734.1: a cast or a stack ability's
+/// activation that any seat is still making is rolled back to its mark
+/// before the departure (the card back where it was, every payment undone;
+/// the caster keeps priority), so the departure is never inside a mark a
+/// later rollback would undo: not the leaver's own, nor another seat's
+/// whose payment or target check the departure makes fail. A leaver's card
+/// then ceases from its zone. The outermost such frame's mark is taken.
 /// Nothing is read while no mark is open; otherwise one walk of the control
 /// stack, on a departure only.
 fn abandon_casts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    mask: u8,
 ) -> Result<(), StepError> {
     use gx_state::journal::MarkOps;
     use gx_state::store::d05_cast_resolve::CastFrame;
     if !cx.g.regions().mb.is_open() {
         return Ok(());
     }
-    let (seat_at, flags_at, mark_at) = (
-        offset_of!(CastFrame, seat),
-        offset_of!(CastFrame, flags),
-        offset_of!(CastFrame, mark),
-    );
+    let (flags_at, mark_at) = (offset_of!(CastFrame, flags), offset_of!(CastFrame, mark));
     let mut at = cx.top();
     let mut mark = None;
     for _ in 0..=u8::MAX {
@@ -557,7 +586,7 @@ fn abandon_casts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             FrameKind::Activate => super::activate::flag::marked(cx.read(base + flags_at, 1) as u8),
             _ => false,
         };
-        if marked && seat_in(mask, cx.read(base + seat_at, 1) as u8) {
+        if marked {
             mark = Some(cx.read(base + mark_at, 4) as u32);
         }
         if f.below == gx_state::event::emit::frame::NONE_BELOW {
@@ -633,14 +662,16 @@ pub fn tail_batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return Ok(false);
     }
     match crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows, &[], &[]) {
+        // No `Replace` choice was open before this batch: the `Sba` pass
+        // that staged it runs with nothing pending, so no keys are read.
         Ok(crate::act::Acted::Done { .. }) => {
             while leave_rest(cx)? {}
-            withdraw(cx)?;
+            withdraw(cx, &super::replace::Keys::NONE)?;
             Ok(false)
         }
         // A choice the batch poses to a seat that just left is withdrawn
         // (800.4h), as after a concession ([`leave`]).
-        Ok(_) => withdraw(cx).map(|()| true),
+        Ok(_) => withdraw(cx, &super::replace::Keys::NONE).map(|()| true),
         Err(e) => Err(super::game::act_error(e)),
     }
 }

@@ -1,0 +1,41 @@
+# Three seats: p2 is offered an optional "draw two instead" on its draw, and
+# p3, whose replacement permanent is numbered below that offer, concedes
+# while p2 decides. p3's objects leave the replacement index, so every entry
+# number moves; the offer is posed again in the new numbers and p2's answer
+# applies the entry it names: p2 draws two (800.4a, 616.1, 614.1).
+scenario a-bystanders-concession-keeps-an-offer-answerable
+cites 616.1 104.3a
+source cr-rule 616.1
+seats 3
+format duel
+tag multiplayer leave replace
+
+[setup]
+card p3 battlefield "Stub Prevent Self" as @shield
+card p2 battlefield "Stub May Draw Two" as @may
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p2 1
+
+[expect]
+decision p2 choose
+
+[actions]
+p3 concede
+
+[expect]
+lost p3
+stale @shield
+decision p2 choose
+
+[actions]
+p2 choose @may
+
+[expect]
+count p2 hand 2
+events Draw 2
