@@ -63,6 +63,9 @@ other seat's options.
 
 ## The message set
 
+<details>
+<summary>Full table: the message set, 12 rows</summary>
+
 | Direction | `t` | Carries | Sent when |
 |---|---|---|---|
 | client | `hello` | `v`, `game`, `seat`, `token` | first line of a connection |
@@ -77,6 +80,8 @@ other seat's options.
 | server | `over` | `seq`, `winners`, `life`, `turns`, `decisions`, `halt` | to every seat when the game ends |
 | server | `refused` | `tag`, `reason` | an answer or request was not taken |
 | server | `replay` | `setup`, `answers` | the answer to `export` once the game is over |
+
+</details>
 
 Every message carries `t` and `v` (the protocol version, 1 today:
 [`VERSION`](../../crates/gx-server/src/session.rs)). The members are listed in
@@ -119,6 +124,9 @@ the slot, never the card.
 A client is code someone else runs. Each thing it could claim is something the
 server already knows, so the server never asks.
 
+<details>
+<summary>Full table: why the client sends intents only, 7 rows</summary>
+
 | A client could claim | The server instead | Where |
 |---|---|---|
 | which seat it is | binds the connection to the seat whose token it showed, once | [`Host::hello`](../../crates/gx-server/src/host.rs) |
@@ -128,6 +136,8 @@ server already knows, so the server never asks.
 | several moves at once | allows it only for a declaration, all or none | `Session::answer` |
 | what is in a hidden zone | never sends it, so there is nothing to claim | [`view::visible`](../../crates/gx-server/src/view.rs) |
 | the game's history | fetches the export only from the server, after the game | `Host::handle` |
+
+</details>
 
 A client that sends garbage gets `refused` and the game does not move. Nothing a
 client sends can change state except an id the server listed, from the seat it
@@ -270,6 +280,9 @@ action checked in turn, and is not built.
 
 ## Kinds of client
 
+<details>
+<summary>Full table: kinds of client, 6 rows</summary>
+
 | Client | Status | Reads | Where |
 |---|---|---|---|
 | terminal | built | the lines of one seat, rendered in 100 columns | [`gx-play`](../../crates/gx-client/src/bin/gx-play.rs), [`term`](../../crates/gx-client/src/term.rs) |
@@ -278,6 +291,8 @@ action checked in turn, and is not built.
 | test harness | built | a session's lines in process, no socket | [`tests/session.rs`](../../crates/gx-server/tests/session.rs) |
 | browser | planned (`gx-client::wasm`, empty) | the same lines over a WebSocket | [17](../hld/17-wire-protocol.md#what-a-browser-client-and-the-reference-web-clients-adapter-need) |
 | spectator | planned | a seatless view behind a delay | [18](../hld/18-production-service.md) |
+
+</details>
 
 A bot is not special: it reads the `decision` line a person's client reads and
 answers with an id, so every bot game exercises the protocol end to end. Four bot

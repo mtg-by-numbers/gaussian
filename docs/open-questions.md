@@ -49,7 +49,7 @@ exceeds is a capacity stall, counted and gated, never silent.
 | M5 | Four-seat store against the 128 KB ceiling ([D17](hld/00-decisions.md)) | the total and margin are in 01's ledger; G0 measures real occupancy | [01](hld/01-store-identity-zones.md) |
 | M6 | Is replaying Forge and XMage from game start with scripted chance results fast enough deep in eight-seat games, or do they need blob importers? | replay first | [12](hld/12-state-blob.md) |
 | M7 | Copy `derived` on fork, or rebuild `cast_cand` lazily? | copy | [05](hld/05-cast-resolve.md), [14](hld/14-speed-alloc.md) |
-| M8 | dirac's rules-only instructions per transition, as the yardstick | **measured 2026-11-29:** 17,823 per posed decision in a pass-only four-seat game (about 587k per turn); numbers and workloads on the [comparison page](bench/compare.md) | [14](hld/14-speed-alloc.md) |
+| M8 | dirac's rules-only instructions per transition, as the yardstick | **measured 2026-11-29:** 17,823 per posed decision in a pass-only four-seat game (about 587k per turn); numbers and workloads on the [comparison page](bench/methods.md#reference-engines) | [14](hld/14-speed-alloc.md) |
 
 ## For the lead (next fix wave)
 

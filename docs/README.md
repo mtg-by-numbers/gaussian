@@ -90,6 +90,34 @@ disclosure with its summary line; GitHub renders the same Markdown the same way.
 | main table | the one table a reader comes for stays open: a `<!-- main-table -->` line just above it; in a rules doc the rule map is the default |
 | site | an "Expand all" button per page; a link, a search hit or printing opens the folds it needs |
 
+### Diagram vocabulary
+
+Every flowchart on the site is drawn in one theme (`tools/site/assets/diagrams.js`, colours from
+the `--dg-*` tokens in `site.css`, light and dark). The shape says what a node is; a class adds
+what the shape cannot.
+
+```mermaid
+flowchart LR
+  A["a step"] --> D{"a decision?"}
+  D -->|yes| S[("data or store")]
+  D -->|no| K["the point"]:::key
+  E["reference engine"]:::engine -.-> A
+```
+
+| Node | Write it as | Drawn as |
+|---|---|---|
+| step (the default) | `A["apply one action"]` or `:::step` | teal outline, soft teal card |
+| data, a record or bytes | `B[("store")]` (cylinder) or `:::data` on a box | blue outline, soft blue card |
+| store, persisted or shared | `:::store` | blue, heavier outline |
+| decision or check | `C{"dirty?"}` (diamond) or `{{"check.py"}}`, or `:::decision` | amber outline, soft amber card |
+| external engine or tool | `:::engine` | grey dashed outline, muted text |
+| the point of the picture | `:::key`, one or two nodes per diagram at most | filled teal, light text |
+
+Subgraphs are regions (cadence, crate groups, sides of a boundary): a quiet panel with a small
+label. A dotted edge (`-.->`) is a read or a weak link; a solid edge is a call or a flow. The
+classes are defined by the site, so a diagram never writes its own `classDef` for them; on
+GitHub they render unstyled.
+
 ## Pin changes
 
 | CR pin | Ids | What moved in the docs |

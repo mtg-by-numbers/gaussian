@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Assemble docs/hld/spec/bench-search-sim.json from the search sim's measurement outputs.
 
-One entry point for the search sim's data (docs/bench/search-sim.md):
+One entry point for the search sim's data (the search sim section of docs/bench/methods.md):
 
   python3 tools/bench/search_sim.py assemble --gx GX_DIR --dirac DIRAC_DIR --xref XREF_DIR \\
       [--baseline docs/hld/spec/bench-baseline.json] [--runs A.json B.json] [--out docs/hld/spec/bench-search-sim.json]

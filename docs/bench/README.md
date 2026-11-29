@@ -1,114 +1,114 @@
-# Benchmarks
+# How fast is gaussian
 
-gaussian counts speed in instructions, never in wall time
-([14](../hld/14-speed-alloc.md)). This section holds the bench suite's method; the numbers are on
-[results](results.md), and the reference engines are on [comparison](compare.md). Both pages are
-generated from [`bench-baseline.json`](../hld/spec/bench-baseline.json), so a number lives in one place.
-The [search sim](search-sim.md) page defines one search simulation on the real-card game, runs it on gaussian and
-on dirac, and shows each engine's path stage by stage (generated from
-[`bench-search-sim.json`](../hld/spec/bench-search-sim.json)). The [scaling](scaling.md) page sweeps the board
-(permanents, continuous effects, triggers, replacement effects, graveyard and exile, seats) on both engines, fits
-how the cost of one decision grows, and names where gaussian's grows though nothing changed (generated from
-[`bench-scaling.json`](../hld/spec/bench-scaling.json); `python3 tools/bench/scale.py` runs it, and its `scale_*`
-benches stay out of the committed baseline). The [comparison](compare.md) opens with one engine-to-engine table; [results](results.md) describes every
-bench in a player's words, grouped by what it stands for.
+The same work counted in machine instructions on gaussian and on the two reference engines, dirac and gorge. Fewer is faster; every bar carries its count and its ratio to the best. Numbers from: gaussian commit `4798005593`, release profile (fat link-time optimisation, 1 codegen unit); gorge and dirac at gorge commit `28d54c578e`. How they are taken: [methods and data](methods.md).
 
-Every number on these pages comes from an optimised build: gaussian's release profile (fat
-link-time optimisation, one codegen unit, the workspace `Cargo.toml`), and the reference engines'
-default Go build (optimised; each driver's build settings are recorded in
-[`bench-reference.json`](../hld/spec/bench-reference.json)). Each page states its commit and build in
-one line near the top, and `python3 tools/bench/page.py --check` fails when a page, a chart, a
-generated block of an article, or a typed "`bench` N" on a hand-written page disagrees with the JSON.
+<div class="stats"><a class="stat" href="#what-does-one-decision-cost"><span class="stat-q">One decision</span><span class="stat-v">14,756</span><span class="stat-u">instructions, pass-only game</span><span class="stat-c">1.2x fewer than dirac, 10x fewer than gorge</span></a><a class="stat" href="#what-does-trying-a-move-cost"><span class="stat-q">Try a move, take it back</span><span class="stat-v">39,493</span><span class="stat-u">instructions, by undo</span><span class="stat-c">20x fewer than dirac, 47x fewer than gorge</span></a><a class="stat" href="#what-does-a-whole-game-cost"><span class="stat-q">One whole game</span><span class="stat-v">30.5M</span><span class="stat-u">instructions, 23 turns of real cards</span><span class="stat-c">2.4x more than dirac, 4.5x fewer than gorge</span></a><a class="stat" href="#what-does-trying-a-move-cost"><span class="stat-q">One search sim, depth 8</span><span class="stat-v">367k</span><span class="stat-u">instructions, real-card roots</span><span class="stat-c">3.4x more than dirac</span></a></div>
 
-## How to read these numbers
+Per decision gaussian sits below both reference engines, trying a move is the cheapest of the three (20x below the next) because gaussian undoes instead of copying, and its copy costs 22x dirac's under Callgrind (8x on the hardware counter) because its state is 5.2x larger, though it stays below gorge's pointer-graph copy; the real-game and search-sim rows put the engines on the identical game of real cards, while the pass-only rows still run stub cards on gaussian.
 
-> - **Instruction count.** How many machine instructions the measured code executes, counted by a
->   simulator (Callgrind `Ir`) or the processor's own counter. Unlike time, it is the same on every run
->   and every machine load, so a change of a few percent is real, not noise.
-> - **Per unit.** Each bench runs its body at two counts and divides the difference by the difference in
->   units, so start-up and setup cancel. The unit is named per bench: one decision, one action tried,
->   one copy, one event.
-> - **Four and eight seats.** Four is a Commander pod, the design's main case; eight shows how a cost grows
->   with seats. A cost that barely moves (`transition`, `legal`) does not scale with the table.
-> - **0 allocations.** The measured body ran under a checking allocator that counts every heap
->   allocation; 0 means none at all, every iteration.
-> - **Two counters.** Callgrind `Ir` is the primary number; `perf stat -e instructions:u` is the fallback.
->   They read close on ordinary code, but Callgrind counts every step of a block copy
->   (`rep movs`, `rep stos`) where the processor counts it about once, so copy-heavy benches (`fork`,
->   `search_fork`) read many times higher under Callgrind ([results](results.md#copies-count-differently)). Compare a counter only with itself.
-> - **Rough time on one core.** An estimate, assuming a modern core retires 1 to 3 instructions per
->   cycle at about 3 GHz: 1 million instructions take roughly 0.1 to 0.35 ms. Cache misses and block
->   copies move it; the count is the measurement, the time is only a rule of thumb.
+## What does one decision cost?
 
-## How a number is taken
+**gaussian answers a pass in 14,756 instructions: 1.2x fewer than dirac, 10x fewer than gorge.**
 
-```mermaid
-flowchart LR
-  B["gx-bench binary<br/>setup, then n units"] --> S["run at n_small"]
-  B --> L["run at n_large"]
-  S --> C[("Callgrind Ir<br/>D1, LL misses")]
-  L --> C
-  C --> D["difference<br/>per unit"]
-  D --> J[("bench.json")]
-  J --> P["page.py<br/>results, comparison"]
-```
+![One pass-only decision: gaussian 14,756; dirac 17,823; gorge 149,243](img/one-pass-only-decision.svg)
 
-Each bench is a plain function in `crates/gx-bench`: it builds its setup, then runs its measured
-body n times under the armed checking allocator. `tools/bench/run.py` runs it at two counts and
-divides the difference by the difference in units, so process start and setup cancel.
+<details>
+<summary>How it is measured: the pass-only game, per turn, allocations</summary>
 
-| Step | Command |
-|---|---|
-| run the suite | `python3 tools/bench/run.py` (writes `.spike/bench/bench.json`) |
-| one bench | `python3 tools/bench/run.py --only transition@4` |
-| head against a base | `python3 tools/bench/run.py --compare docs/hld/spec/bench-baseline.json` |
-| print a saved run | `python3 tools/bench/run.py --show FILE.json [--compare OLD.json]` |
-| one bench by hand | `cargo run --release -p gx-bench --bin gx-bench -- transition 5000 4` |
-| the search sim's JSON | `python3 tools/bench/search_sim.py assemble --gx DIR --dirac DIR --xref DIR --runs A.json B.json` (its docstring lists every input file and the command that makes it), then `python3 tools/bench/page.py` |
-| article 09's numbers | `python3 tools/bench/article_charts.py` (the article's `<!-- gen:... -->` blocks and figures) |
-| new baseline | `run.py --backend perf --out P.json`, then `run.py --fallback P.json --out docs/hld/spec/bench-baseline.json`, then `python3 tools/bench/page.py`; `run.py` does not write `decisions_per_turn` (a property of the pass-only workload, not a count), so carry that key over from the previous baseline |
+One posed decision of a four-seat game where every seat passes: same pass-only workload, but stub cards against compiled cards; Callgrind `Ir`. A pass-only turn is that times decisions per turn (32.9 / 32.9 / 32.8). Allocations are allocation calls per posed decision of the same pass-only game.
 
-## Backends
+![One pass-only turn: gaussian 485,476; dirac 586,377; gorge 4,895,170](img/one-pass-only-turn.svg)
 
-| Backend | When | Repeats | Determinism |
-|---|---|---|---|
-| Callgrind `Ir`, with `--cache-sim=yes` | `valgrind` on `PATH` (the primary backend, 14) | 2 per count | the two runs must agree exactly |
-| `perf stat -e instructions:u` | no `valgrind` | 5 per count | spread reported; above 0.1% is flagged |
-| none | neither counter | none | `bench: skipped (no counter)`, exit 0 |
+![Allocations per pass-only decision: gaussian 0; dirac 0; gorge 12](img/allocations-per-pass-only-decision.svg)
 
-Each result records its backend, and `--compare` never compares numbers across backends: a
-mismatch prints `backend differs`. Callgrind's D1 and LL misses are the simulator's, not the
-host's, and are advisory only.
+</details>
 
-## The benches
+## What does trying a move cost?
 
-| Bench | One unit | Seats |
-|---|---|---|
-| `transition` | `apply` plus `step` to the next decision; every seat keeps, passes and discards entry 0 (turns, steps, priority, turn-based actions, state-based-action checks) | 4, 8 |
-| `cast_resolve` | cast one spell with a player target, every seat passes, it resolves; includes one restore copy | 4, 8 |
-| `trigger_wipe` | 10 creatures per seat destroyed in one batch, one watcher per seat, every trigger placed in APNAP order; includes one restore copy | 4, 8 |
-| `trigger_wipe4` | the sizing case: four watchers per seat | 4, 8 |
-| `replace_choice` | a draw meeting a draw-two and a draw-to-life replacement; the drawing seat chooses | 4, 8 |
-| `fork` | copy the store and `derived` to a second buffer | 4, 8 |
-| `search_mark` | one action tried at a main-phase priority: open a mark, `apply` to the next decision, roll back, re-pose | 4, 8 |
-| `search_fork` | the same action on a fresh fork, then dropped | 4, 8 |
-| `undo_1`, `undo_16`, `undo_256` | one event under a mark: open, emit k Tap or Untap events, roll back; per event | 4, 8 |
-| `derive_dirty1` | one Tap dirties one slot, then `chars` is pulled | 4, 8 |
-| `derive_full` | `derived` zeroed, then `chars` (and `ce`) rebuilt by a pull | 4, 8 |
-| `legal` | enumerate the legal list at a main-phase priority with casts listed | 4, 8 |
-| `blob` | encode the store's blob and decode it into a second store | 4, 8 |
-| `real_game` | one posed decision of the four-seat real-card game (policy, `apply`, step); skips with no card data | 4 |
-| `real_game_autopay` | `real_game` with the engine's automatic payment (`Options { autopay: true }`): the same game with no mana window | 4 |
-| `search_sim_d{0,8,32}_{mark,fork}` | one [search sim](search-sim.md) from a real-game root at rollout depth D, child by undo mark or by live-bytes fork; skips with no card data | 4 |
-| `search_sim_d{0,8,32}_{mark,fork}_autopay` | the same search sim with automatic payment | 4 |
+**Undo makes a search step cheap: 39,493 instructions to try one move and take it back, 20x fewer than dirac's copy-and-drop.** Copying is where gaussian pays: its state is larger, so a whole search sim still costs more than dirac's.
 
-Every bench also runs once in `crates/gx-bench/tests/suite.rs` under the checking allocator: its body
-must allocate nothing, and a `waiting` bench must still fail, so it is noticed when it starts to pass.
-The cards are stubs (see [comparison](compare.md#not-like-for-like)).
+![Per action tried, Callgrind Ir: dirac fork 804,365; gaussian mark 39,493; gaussian fork 110,370; gorge fork 1,849,108](img/per-action-tried-callgrind-ir.svg)
 
-## Cadence and budgets
+<details>
+<summary>How it is measured: copy cost, state size, the search sim at depth 8</summary>
 
-The `bench` step of the main-only `report` workflow prints the table and the comparison against the
-committed baseline. It never runs on pull requests, never holds the gate and never fails on a number.
-No budget is set: the operator sets per-bench ceilings after a week of reports
-([14](../hld/14-speed-alloc.md#incremental-behaviour)).
+One action tried at a main-phase priority, four seats: gaussian undoes, the references copy then drop; dirac with every decision posed (`NoElide`). Copying one state: same operation on states of different sizes; Callgrind counts every copied word (hardware counter: 8,342 / 1,031 / 309,199). Bytes: gaussian is store + `derived` (`Scratch` is per thread), dirac its fixed state; gorge has no fixed size, so this is what one full clone allocates, event log included. Search sim: the same roots, actions and rollouts on the real game ([search sim](methods.md#search-sim)); gaussian by mark and rollback with explicit payment, dirac by fork, every decision posed; gorge not run.
+
+![Copy one mid-game state: gaussian 100,800; dirac 4,590; gorge 390,470](img/copy-one-mid-game-state.svg)
+
+![Bytes of one game: gaussian 221,992; dirac 42,576; gorge 758,768](img/bytes-of-one-game.svg)
+
+![One search sim at depth 8: gaussian 367,375; dirac 108,267; gorge waiting](img/one-search-sim-at-depth-8.svg)
+
+</details>
+
+## What does a whole game cost?
+
+**On the identical 23-turn game of real cards, gaussian spends 30.5M instructions: 2.4x more than dirac, 4.5x fewer than gorge.**
+
+![One real game on the same decks: gaussian 30,450,128; dirac 12,461,146; gorge 137,729,548](img/one-real-game-on-the-same-decks.svg)
+
+<details>
+<summary>How it is measured: the same game on three engines</summary>
+
+All three play the identical 23-turn game (the same lands, casts, attackers, combat damage and winner); per game, since a decision means different things per engine (gaussian poses each payment, gorge declares attackers at once, dirac pays itself); gaussian's is `real_game` per posed decision times 1,053 posed decisions; every decision posed on the references.
+
+</details>
+
+## How does cost grow with the board?
+
+**A pass on gaussian grows by 455.8 instructions per added permanent, dirac's by 27.1: on today's code the gap widens with the board.** The growth is bookkeeping that runs though nothing changed; the [scaling sweep](methods.md#scaling-with-the-board) names it.
+
+![Pass at priority as permanents grow: gaussian 24,061, 33,160, 51,392, 87,862; dirac 3,490, 4,030, 5,248, 7,270](img/pass-at-priority-as-permanents-grow.svg)
+
+<details>
+<summary>How it is measured: one axis swept from a fixed base</summary>
+
+Each axis is swept on its own from a base of 4 seats and 10 creatures each, on gaussian and on dirac, and fitted to a line; Callgrind `Ir` per decision. The other five axes, the slopes and the crossings are in [methods and data](methods.md#scaling-with-the-board).
+
+</details>
+
+## Every engine-to-engine number
+
+Eight questions, each number with its ratio to the best of the three.
+
+<details>
+<summary>Full numbers: eight questions on three engines, and why each is or is not like for like</summary>
+
+| Question | gaussian | dirac | gorge | Comparable? |
+|---|---:|---:|---:|---|
+| One pass-only decision | 14,756&nbsp;(best) | 17,823&nbsp;(1.2x) | 149,243&nbsp;(10.1x) | partly [1] |
+| One pass-only turn | 485,476&nbsp;(best) | 586,377&nbsp;(1.2x) | 4,895,170&nbsp;(10.1x) | partly [2] |
+| Copy one mid-game state | 100,800&nbsp;(22.0x) | 4,590&nbsp;(best) | 390,470&nbsp;(85.1x) | partly [3] |
+| Try one move, take it back | 39,493&nbsp;(best) | 804,365&nbsp;(20.4x) | 1,849,108&nbsp;(46.8x) | partly [4] |
+| Bytes of one game | 221,992&nbsp;(5.2x) | 42,576&nbsp;(best) | 758,768&nbsp;(17.8x) | partly [5] |
+| Allocations per decision | 0&nbsp;(best) | 0&nbsp;(best) | 11.5&nbsp;(best is 0) | yes [6] |
+| One real game, same decks | 30,450,128&nbsp;(2.4x) | 12,461,146&nbsp;(best) | 137,729,548&nbsp;(11.1x) | partly [7] |
+| One search sim, depth 8 | 367,375&nbsp;(3.4x) | 108,267&nbsp;(best) | to be measured | yes [8] |
+
+Why each row is or is not like for like:
+
+1. same pass-only workload, but stub cards against compiled cards; Callgrind `Ir`.
+2. the row above times decisions per turn (32.9 / 32.9 / 32.8); a pass-only turn, not a played one.
+3. same operation on states of different sizes; Callgrind counts every copied word (hardware counter: 8,342 / 1,031 / 309,199).
+4. gaussian undoes, the references copy then drop; dirac with every decision posed (`NoElide`).
+5. gaussian is store + `derived` (`Scratch` is per thread), dirac its fixed state; gorge has no fixed size, so this is what one full clone allocates, event log included.
+6. allocation calls per posed decision of the same pass-only game.
+7. all three play the identical 23-turn game (the same lands, casts, attackers, combat damage and winner); per game, since a decision means different things per engine (gaussian poses each payment, gorge declares attackers at once, dirac pays itself); gaussian's is `real_game` per posed decision times 1,053 posed decisions; every decision posed on the references.
+8. the same roots, actions and rollouts on the real game ([search sim](methods.md#search-sim)); gaussian by mark and rollback with explicit payment, dirac by fork, every decision posed; gorge not run.
+
+</details>
+
+## Not like for like
+
+The rows above compare the same work, with these differences:
+
+- gaussian runs stub cards: every card is one test spell with a vanilla 3/3 face, and no compiled card text yet.
+- Both reference engines still run legal-option generation over real compiled hands on every decision, even when every seat passes; gaussian's listing scans stub cards.
+- gaussian's `transition` is a pass-only game: every seat keeps, passes and discards entry 0. Nothing is cast and no combat is fought, so it is not a full game.
+- Cast and resolve runs different spells on each engine (real card text on the references), so those rows are upper references only and stay off the charts.
+
+## More
+
+- [Methods and data](methods.md): what each bench measures, every result table, the reference-engine detail, the search sim, the scaling sweep, the number audit and the history.
+- [14 speed and allocation](../hld/14-speed-alloc.md): why speed is counted in instructions.

@@ -25,7 +25,7 @@ or cast options, under one contract that every CR 702 doc fills in. Terms: [glos
 ### Context
 
 ```mermaid
-flowchart LR
+flowchart TB
   OT[("Oracle text")] --> OG["oracle-grammar"]
   OG -->|readings| FR["gx-front::ogram"]
   OG -->|refusal| RF[("refusals.tsv")]
@@ -35,7 +35,7 @@ flowchart LR
   IR --> CK["gx-compile::keyword"]
   IR --> CL["gx-compile::layout"]
   CK --> CF & CR
-  CF & CR & CL --> PG[("gx-prog program")]
+  CF & CR & CL --> PG[("gx-prog program")]:::key
   PG --> EX["gx-core::exec"]
   PG --> CH["gx-view::chars"]
   CH --> EX
@@ -54,7 +54,7 @@ never allocate.
 ### Flow
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph F["front end: once per Oracle update"]
     OT[("Oracle text")] --> OG["oracle-grammar"]
     OG -->|readings| LO["lower,<br/>canonicalise"]
@@ -76,7 +76,7 @@ flowchart LR
   CD --> LK
   KT[("keyword<br/>templates")] --> LK
   NT[("name table")] --> LK
-  LK --> PG[("program")]
+  LK --> PG[("program")]:::key
 ```
 
 Data is drawn as cylinders and steps as boxes. A refusal is a result: the card

@@ -1,6 +1,108 @@
-# Number audit, 2026-11-29
+"""Hand-written method and audit text for docs/bench/methods.md (tools/bench/page.py lays it out).
 
-Every quantitative claim on the benchmark pages and in articles 00 to 09, checked against the bench
+Edit the prose here; the page is generated, so `page.py --check` keeps it in step. Links are written
+relative to docs/bench/ as on the old pages; page.py maps the retired page names to their new homes.
+"""
+
+# The method: how to read, take and run the numbers.
+METHOD = r'''## How to read these numbers
+
+- **Instruction count.** How many machine instructions the measured code executes, counted by a
+  simulator (Callgrind `Ir`) or the processor's own counter. Unlike time, it is the same on every run
+  and every machine load, so a change of a few percent is real, not noise.
+- **Per unit.** Each bench runs its body at two counts and divides the difference by the difference in
+  units, so start-up and setup cancel. The unit is named per bench: one decision, one action tried,
+  one copy, one event.
+- **Four and eight seats.** Four is a Commander pod, the design's main case; eight shows how a cost grows
+  with seats. A cost that barely moves (`transition`, `legal`) does not scale with the table.
+- **0 allocations.** The measured body ran under a checking allocator that counts every heap
+  allocation; 0 means none at all, every iteration.
+- **Two counters.** Callgrind `Ir` is the primary number; `perf stat -e instructions:u` is the fallback.
+  They read close on ordinary code, but Callgrind counts every step of a block copy
+  (`rep movs`, `rep stos`) where the processor counts it about once, so copy-heavy benches (`fork`,
+  `search_fork`) read many times higher under Callgrind ([results](results.md#copies-count-differently)). Compare a counter only with itself.
+- **Rough time on one core.** An estimate, assuming a modern core retires 1 to 3 instructions per
+  cycle at about 3 GHz: 1 million instructions take roughly 0.1 to 0.35 ms. Cache misses and block
+  copies move it; the count is the measurement, the time is only a rule of thumb.
+
+## How a number is taken
+
+```mermaid
+flowchart LR
+  B["gx-bench binary<br/>setup, then n units"] --> S["run at n_small"]
+  B --> L["run at n_large"]
+  S --> C[("Callgrind Ir<br/>D1, LL misses")]
+  L --> C
+  C --> D["difference<br/>per unit"]
+  D --> J[("bench.json")]
+  J --> P["page.py<br/>results, comparison"]
+```
+
+Each bench is a plain function in `crates/gx-bench`: it builds its setup, then runs its measured
+body n times under the armed checking allocator. `tools/bench/run.py` runs it at two counts and
+divides the difference by the difference in units, so process start and setup cancel.
+
+| Step | Command |
+|---|---|
+| run the suite | `python3 tools/bench/run.py` (writes `.spike/bench/bench.json`) |
+| one bench | `python3 tools/bench/run.py --only transition@4` |
+| head against a base | `python3 tools/bench/run.py --compare docs/hld/spec/bench-baseline.json` |
+| print a saved run | `python3 tools/bench/run.py --show FILE.json [--compare OLD.json]` |
+| one bench by hand | `cargo run --release -p gx-bench --bin gx-bench -- transition 5000 4` |
+| the search sim's JSON | `python3 tools/bench/search_sim.py assemble --gx DIR --dirac DIR --xref DIR --runs A.json B.json` (its docstring lists every input file and the command that makes it), then `python3 tools/bench/page.py` |
+| article 09's numbers | `python3 tools/bench/article_charts.py` (the article's `<!-- gen:... -->` blocks and figures) |
+| new baseline | `run.py --backend perf --out P.json`, then `run.py --fallback P.json --out docs/hld/spec/bench-baseline.json`, then `python3 tools/bench/page.py`; `run.py` does not write `decisions_per_turn` (a property of the pass-only workload, not a count), so carry that key over from the previous baseline |
+
+## Backends
+
+| Backend | When | Repeats | Determinism |
+|---|---|---|---|
+| Callgrind `Ir`, with `--cache-sim=yes` | `valgrind` on `PATH` (the primary backend, 14) | 2 per count | the two runs must agree exactly |
+| `perf stat -e instructions:u` | no `valgrind` | 5 per count | spread reported; above 0.1% is flagged |
+| none | neither counter | none | `bench: skipped (no counter)`, exit 0 |
+
+Each result records its backend, and `--compare` never compares numbers across backends: a
+mismatch prints `backend differs`. Callgrind's D1 and LL misses are the simulator's, not the
+host's, and are advisory only.
+
+## The benches
+
+| Bench | One unit | Seats |
+|---|---|---|
+| `transition` | `apply` plus `step` to the next decision; every seat keeps, passes and discards entry 0 (turns, steps, priority, turn-based actions, state-based-action checks) | 4, 8 |
+| `cast_resolve` | cast one spell with a player target, every seat passes, it resolves; includes one restore copy | 4, 8 |
+| `trigger_wipe` | 10 creatures per seat destroyed in one batch, one watcher per seat, every trigger placed in APNAP order; includes one restore copy | 4, 8 |
+| `trigger_wipe4` | the sizing case: four watchers per seat | 4, 8 |
+| `replace_choice` | a draw meeting a draw-two and a draw-to-life replacement; the drawing seat chooses | 4, 8 |
+| `fork` | copy the store and `derived` to a second buffer | 4, 8 |
+| `search_mark` | one action tried at a main-phase priority: open a mark, `apply` to the next decision, roll back, re-pose | 4, 8 |
+| `search_fork` | the same action on a fresh fork, then dropped | 4, 8 |
+| `undo_1`, `undo_16`, `undo_256` | one event under a mark: open, emit k Tap or Untap events, roll back; per event | 4, 8 |
+| `derive_dirty1` | one Tap dirties one slot, then `chars` is pulled | 4, 8 |
+| `derive_full` | `derived` zeroed, then `chars` (and `ce`) rebuilt by a pull | 4, 8 |
+| `legal` | enumerate the legal list at a main-phase priority with casts listed | 4, 8 |
+| `blob` | encode the store's blob and decode it into a second store | 4, 8 |
+| `real_game` | one posed decision of the four-seat real-card game (policy, `apply`, step); skips with no card data | 4 |
+| `real_game_autopay` | `real_game` with the engine's automatic payment (`Options { autopay: true }`): the same game with no mana window | 4 |
+| `search_sim_d{0,8,32}_{mark,fork}` | one [search sim](search-sim.md) from a real-game root at rollout depth D, child by undo mark or by live-bytes fork; skips with no card data | 4 |
+| `search_sim_d{0,8,32}_{mark,fork}_autopay` | the same search sim with automatic payment | 4 |
+
+Every bench also runs once in `crates/gx-bench/tests/suite.rs` under the checking allocator: its body
+must allocate nothing, and a `waiting` bench must still fail, so it is noticed when it starts to pass.
+The cards are stubs (see [comparison](compare.md#not-like-for-like)).
+
+## Cadence and budgets
+
+The `bench` step of the main-only `report` workflow prints the table and the comparison against the
+committed baseline. It never runs on pull requests, never holds the gate and never fails on a number.
+No budget is set: the operator sets per-bench ceilings after a week of reports
+([14](../hld/14-speed-alloc.md#incremental-behaviour)).
+'''
+
+AUDIT_TITLE = 'Number audit, 2026-11-29'
+
+# The number audit of the bench pages and articles.
+AUDIT = r'''Every quantitative claim on the benchmark pages and in articles 00 to 09, checked against the bench
 baseline re-measured with the optimised release profile. Numbers from: gaussian commit `4798005593`,
 release profile (fat link-time optimisation, one codegen unit); gorge and dirac at gorge commit
 `28d54c578e`, default optimised Go build (go1.26.3, `-trimpath`, no `-gcflags`, no `-race`).
@@ -107,3 +209,4 @@ How each number is now kept:
 | dirac's gate rows, pass-only rows, cast rows; gorge's pass, cast, clone and search rows | kept: commit and build confirmed from the binaries, and spot re-takes of the search and fork rows reproduce within 0.5% |
 | the history rows of earlier baselines | they are dated records of their own commits |
 | events per real-card decision, the undo tax split | no longer needed: the crossover is measured directly by the search sim |
+'''

@@ -10,7 +10,7 @@ lists its limits.
 Sources: [17](../hld/17-wire-protocol.md) (the design), the crate
 [`gx-server`](../../crates/gx-server/src) and its tests, the terminal client
 [`gx-client`](../../crates/gx-client/src), and the bench pages
-([results](../bench/results.md), [search sim](../bench/search-sim.md)).
+([results](../bench/methods.md#bench-results), [search sim](../bench/methods.md#search-sim)).
 
 ## The pieces
 
@@ -40,6 +40,9 @@ flowchart LR
   VIEW --> ST
 ```
 
+<details>
+<summary>Full table: the pieces, 11 rows</summary>
+
 | Piece | File | Responsibility | Deliberately does not |
 |---|---|---|---|
 | session | [`session.rs`](../../crates/gx-server/src/session.rs) | one game: setup, step, check an answer, apply it all or none, write each seat's messages, export and replay | know about sockets, tokens or threads |
@@ -53,6 +56,8 @@ flowchart LR
 | real | [`real.rs`](../../crates/gx-server/src/real.rs) | the bench's real-card game as a setup | build a program from deck lists |
 | `gx-server` binary | [`bin/gx-server.rs`](../../crates/gx-server/src/bin/gx-server.rs) | flags, tokens from the system's random source, bot seats, exit when done | host more than one game |
 | terminal client | [`term.rs`](../../crates/gx-client/src/term.rs), [`gx-play.rs`](../../crates/gx-client/src/bin/gx-play.rs) | draw a seat's board in 100 columns, number the options, send the chosen id | validate beyond "is this a listed number" |
+
+</details>
 
 The split follows the rule that each question has one home. Only `posed` knows
 how the engine poses a decision today, and only `view` decides what a seat may
@@ -81,6 +86,9 @@ sequenceDiagram
   W-->>W: take lines, write
 ```
 
+<details>
+<summary>Full table: the life of one answer, 14 rows</summary>
+
 | # | Step | Code |
 |---|---|---|
 | 1 | The connection's reader thread reads one line; `bye` ends the loop | `net::connection` |
@@ -97,6 +105,8 @@ sequenceDiagram
 | 12 | Per seat, write an `update` of the events it may see | `Session::update`, `view::write_event` |
 | 13 | Write the `decision` for its answering seat, or `over` for all | `Session::decision_line`, `over_line` |
 | 14 | Unlock; notify; each writer takes its seat's lines and writes them | `Host::take`, `net::write_loop` |
+
+</details>
 
 Steps 5 to 10 are the whole trust boundary: a client's bytes reach the engine
 only as an index the server found in its own list.
@@ -123,6 +133,9 @@ flowchart TB
   CV -->|wake| MAIN
 ```
 
+<details>
+<summary>Full table: threading and waiting, 7 rows</summary>
+
 | Property | How | Where |
 |---|---|---|
 | one writer of game state | every line is handled under one `Mutex<Host>` | `net::Shared` |
@@ -133,11 +146,16 @@ flowchart TB
 | a dropped seat | the seat is marked not joined; it joins again with the same token and is sent its view and the waiting decision | `Host::leave`, `Host::hello` |
 | ending | the process exits when the game is over and no person is connected | the binary's `run` |
 
+</details>
+
 A session never waits on a connection: an answer that does not come simply
 leaves the decision posed. One lock is enough for one game of four seats; it is
 also the first thing a busier server replaces ([18](../hld/18-production-service.md)).
 
 ## Where it allocates, and why the engine does not
+
+<details>
+<summary>Full table: where it allocates, and why the engine does not, 6 rows</summary>
 
 | Allocation | Where | How often |
 |---|---|---|
@@ -148,9 +166,11 @@ also the first thing a busier server replaces ([18](../hld/18-production-service
 | every message string and the definitions sent | `session`, `view`, `json` | per message |
 | a line read and its parsed value | `net`, `wire` | per message |
 
+</details>
+
 The engine's core crates are `no_std` with no `alloc` (D2, [14](../hld/14-speed-alloc.md)):
 a transition allocates nothing, which the benches check (0 allocations on every
-row of [results](../bench/results.md)). The server is an edge crate: it allocates
+row of [results](../bench/methods.md#bench-results)). The server is an edge crate: it allocates
 freely, on threads the allocation checker does not arm, and none of its work
 changes engine state. The same engine, stepped by a search with no server, pays
 none of this.
@@ -166,7 +186,7 @@ xychart-beta
 An estimate from two measured rows: `real_game` (28,918 instructions per posed
 decision of a real game, the policy reading the legal list included) and `fork`
 (100,800 per copy of the store and `derived`, which the per-answer snapshot is),
-both Callgrind at four seats ([results](../bench/results.md)). Callgrind counts
+both Callgrind at four seats ([results](../bench/methods.md#bench-results)). Callgrind counts
 every copied word, so the copy is overstated against wall time; JSON writing is
 not measured. Even so, the all-or-none copy costs more than the decision it
 protects; an undo mark is the engine's own way to take back an attempt
@@ -174,6 +194,9 @@ protects; an undo mark is the engine's own way to take back an attempt
 replacement.
 
 ## The tests that pin its promises
+
+<details>
+<summary>Full table: the tests that pin its promises, 6 rows</summary>
 
 | Promise | Test | How |
 |---|---|---|
@@ -184,10 +207,15 @@ replacement.
 | an export replays exactly | [`replay_of_the_export_is_identical`](../../crates/gx-server/tests/session.rs) | a whole fixed game and a cut-short random one: the same hash and answers, and the same export |
 | the terminal client fits | [`a_whole_game_renders_in_100_columns`](../../crates/gx-client/tests/term.rs) | every board and option line of a whole game fits 100 columns |
 
+</details>
+
 Each test skips, saying so, when the card release is absent, so they prove
 something only where the release is present.
 
 ## Honest limits today
+
+<details>
+<summary>Full table: honest limits today, 9 rows</summary>
 
 | Limit | Where it shows | What lifts it |
 |---|---|---|
@@ -201,6 +229,8 @@ something only where the release is present.
 | no line length limit | `BufRead::lines` reads to the newline | a cap per line and per answer |
 | no concession or clock | there is no message for leaving the game; time is not read | a recorded leave and service-side timers ([18](../hld/18-production-service.md)) |
 
+</details>
+
 None of these is hidden in the code: each is a module doc, a type, or a flag. They
 are what a reference leaves out so that what it does keep (one rules engine,
 intents only, nothing hidden on the wire, setup plus answers as the whole game)
@@ -211,5 +241,5 @@ stays small enough to read in an afternoon.
 - [17: sessions and the wire protocol](../hld/17-wire-protocol.md): decisions, failure modes, allocation sites.
 - [10: intents in, views out](10-wire-protocol-and-clients.md): the protocol and the client contract.
 - [14: speed and allocation](../hld/14-speed-alloc.md): `no_std`, the allocation checker, sign-offs.
-- [Bench results](../bench/results.md): `real_game`, `fork`, `search_mark`.
+- [Bench results](../bench/methods.md#bench-results): `real_game`, `fork`, `search_mark`.
 - [18: from reference server to production service](../hld/18-production-service.md): the plan beyond these limits.

@@ -7,8 +7,8 @@ article compares the three on measured numbers from gaussian and from the two
 public reference engines, gorge and dirac, then turns those numbers into
 self-play throughput.
 
-Sources: the bench pages ([method](../bench/README.md), [results](../bench/results.md),
-[comparison](../bench/compare.md), [search sim](../bench/search-sim.md)); the design topics
+Sources: the bench pages ([method](../bench/methods.md#how-a-number-is-taken), [results](../bench/methods.md#bench-results),
+[comparison](../bench/methods.md#reference-engines), [search sim](../bench/methods.md#search-sim)); the design topics
 [01](../hld/01-store-identity-zones.md), [03](../hld/03-events-journal.md), [04](../hld/04-control-stack.md),
 [05](../hld/05-cast-resolve.md), [12](../hld/12-state-blob.md) and [14](../hld/14-speed-alloc.md).
 
@@ -25,9 +25,9 @@ Numbers from: gaussian commit `4798005593` (release profile: fat LTO, one codege
 | to be measured | no number yet; listed once, [at the end](#to-be-measured) |
 
 Instructions are the measurement and time is a rule of thumb: a modern core retires
-1 to 3 instructions per cycle at about 3 GHz ([how to read these numbers](../bench/README.md#how-to-read-these-numbers)).
+1 to 3 instructions per cycle at about 3 GHz ([how to read these numbers](../bench/methods.md#how-to-read-these-numbers)).
 Callgrind counts every word of a block copy, the hardware counter about once, so copies
-are given under both ([copies count differently](../bench/results.md#copies-count-differently)).
+are given under both ([copies count differently](../bench/methods.md#copies-count-differently)).
 
 ## 1. What a search needs from a rules engine
 
@@ -42,7 +42,7 @@ flowchart LR
 
 The terms (search sim, root, child, rollout, leaf, common decision, redeal, runout, decision
 elision) are the [glossary](../glossary.md#speed-and-allocation)'s; the
-[search sim page](../bench/search-sim.md#what-one-search-sim-is) defines the measured loop.
+[search sim page](../bench/methods.md#what-one-search-sim-is) defines the measured loop.
 
 The engine owes the search four things, and each has a price:
 
@@ -74,6 +74,9 @@ flowchart TB
   end
 ```
 
+<details>
+<summary>Full table: three ways to come back to the root, 7 rows</summary>
+
 | | Copy (fork) | Undo (mark and rollback) | Play out and replay |
 |---|---|---|---|
 | Cost follows | bytes of the state | bytes the line wrote | decisions since the checkpoint |
@@ -83,6 +86,8 @@ flowchart TB
 | gaussian | live-bytes fork of store and `derived` ([14](../hld/14-speed-alloc.md#live-fork)) | undo mark, the one rollback mechanism ([03](../hld/03-events-journal.md)) | state blob plus actions plus random results ([12](../hld/12-state-blob.md)) |
 | dirac | one flat copy of its fixed-size state | none | none measured |
 | gorge | clone of a pointer graph | none (compensating events) | replay from config and seed ([12](../hld/12-state-blob.md)) |
+
+</details>
 
 ### Copy
 
@@ -99,7 +104,7 @@ gaussian's fork copies two buffers: the store (122,496 B at four seats) and `der
 | dirac | `State.CopyFrom`, 37,432 B of a 42,576 B state | 4,590 | 1,031 | 0 |
 | gorge | `CloneInto` a spare, then release | 390,470 | 309,199 | 36 |
 
-Copy cost follows state size: gaussian's state is 5.2 times dirac's and its copy costs 22 times as many Callgrind instructions, 8 times on the hardware counter ([comparison](../bench/compare.md)).
+Copy cost follows state size: gaussian's state is 5.2 times dirac's and its copy costs 22 times as many Callgrind instructions, 8 times on the hardware counter ([comparison](../bench/methods.md#reference-engines)).
 <!-- /gen:copy -->
 
 ### Undo
@@ -123,6 +128,9 @@ flowchart LR
 ![Undo per event under one mark](img/09-undo.svg)
 
 <!-- gen:undo -->
+<details>
+<summary>Full numbers: undo, 9 rows</summary>
+
 | Undo quantity | Value | Source |
 |---|---:|---|
 | one action tried, mark to rollback and re-pose | 39,493 | `search_mark`, measured |
@@ -134,6 +142,8 @@ flowchart LR
 | mark buffer, bytes for records | 45,496 at four seats | [03](../hld/03-events-journal.md), sized from the mass reshuffle |
 | mark stack | four marks | [01](../hld/01-store-identity-zones.md) byte ledger |
 | largest records | zone move 104 B, draw 120 B, 99-card shuffle 3,208 B | [01](../hld/01-store-identity-zones.md#bookkeeping-worst-cases) |
+
+</details>
 <!-- /gen:undo -->
 
 The buffer bounds the line. It was sized for one worst case under one mark: every seat
@@ -184,7 +194,7 @@ Undo pays a journal tax on every write of the line and a fixed price to roll bac
 copy pays the state's bytes once. Which is cheaper is measured, not modelled:
 
 <!-- gen:crossover -->
-Measured on the [search sim](../bench/search-sim.md): 21 roots of the real-card game, the same 336 simulations at each depth, D counted in common decisions on both engines (dirac with every decision posed), gaussian with explicit payment. Instructions per simulation:
+Measured on the [search sim](../bench/methods.md#search-sim): 21 roots of the real-card game, the same 336 simulations at each depth, D counted in common decisions on both engines (dirac with every decision posed), gaussian with explicit payment. Instructions per simulation:
 
 | D | gaussian mark | gaussian fork | Cheaper, Callgrind | gaussian mark | gaussian fork | Cheaper, hardware counter | dirac fork, Callgrind | dirac fork, hardware counter |
 |---:|---:|---:|---|---:|---:|---|---:|---:|
@@ -200,6 +210,9 @@ By Callgrind, mark is cheaper up to about D = 12, fork beyond (linear between th
 ![One search sim by rollout depth, hardware counter](img/09-depth-perf.svg)
 
 <!-- gen:wins -->
+<details>
+<summary>Full table: which wins, 6 rows</summary>
+
 | Use | Wins | Why |
 |---|---|---|
 | shallow search, many branches (D = 0 to 8) | undo by Callgrind, copy by the hardware counter | the cheaper child at D = 0 and 8: mark and mark under Callgrind, fork and fork on the hardware counter |
@@ -208,6 +221,8 @@ By Callgrind, mark is cheaper up to about D = 12, fork beyond (linear between th
 | parallel workers | copy, or replay to ship work | one child per worker; blob plus actions crosses a wire and checks by hash |
 | hidden-information resampling | copy per sample, undo inside it | a redeal is a large write; sims under it are shallow |
 | verification, divergence hunting | replay | determinism makes replays identical ([12](../hld/12-state-blob.md)) |
+
+</details>
 <!-- /gen:wins -->
 
 ## 3. Hidden information: redeal
@@ -322,6 +337,9 @@ The cost per sim is measured (the search sim at D = 8); the rest are stated choi
 <!-- /gen:budget_inputs -->
 
 <!-- gen:budget -->
+<details>
+<summary>Full numbers: why this decides learning speed, 10 rows</summary>
+
 | Engine (child) | Counter | Cost per sim (measured) | Per move | Per game, search + play | Games per core-hour |
 |---|---|---:|---:|---:|---:|
 | gaussian, child by mark | Callgrind | 367,375 | 36.74M | 6.28G | 1,721 to 5,163 |
@@ -335,6 +353,8 @@ The cost per sim is measured (the search sim at D = 8); the rest are stated choi
 | dirac, child by fork | Callgrind | 108,267 | 10.83M | 1.85G | 5,828 to 17,485 |
 | dirac, child by fork | hardware | 98,760 | 9.88M | 1.69G | 6,388 to 19,165 |
 
+</details>
+
 Estimates over measured inputs: cost per sim is the search-sim bench at D = 8; the game itself is `real_game` times posed decisions on gaussian and the measured whole game on dirac; gorge has no search-sim run and is left out. Every engine is charged the same searched moves, counted in the same common decisions.
 <!-- /gen:budget -->
 
@@ -345,17 +365,22 @@ The search is 99.5% of gaussian's game at this budget; the game itself is the re
 <!-- /gen:budget_text -->
 
 <!-- gen:levers -->
+<details>
+<summary>Full table: why this decides learning speed, 9 rows</summary>
+
 | Design choice | What it moves | Measured | Effect on the budget |
 |---|---|---|---|
 | state size | copy cost, cache footprint | 221,992 B against 42,576 B; `fork` 100,800 against 4,590 | making the child is 26% of a gaussian fork sim at D = 8, 4% of dirac's (Callgrind stage tables) |
 | undo against copy | restore | the search sim by depth, above | mark is cheaper at D = 8 by Callgrind, fork by the hardware counter; the gap is under 17% of a sim |
-| cost per real decision | everything | per rollout decision, D = 0 to 32: gaussian mark 36,510, dirac 11,884 | gaussian's sim is 3.4 times dirac's; this is the gap (stage tables on the [search sim](../bench/search-sim.md) page) |
+| cost per real decision | everything | per rollout decision, D = 0 to 32: gaussian mark 36,510, dirac 11,884 | gaussian's sim is 3.4 times dirac's; this is the gap (stage tables on the [search sim](../bench/methods.md#search-sim) page) |
 | automatic payment | decisions per cast | 65 of 1,053 posed decisions are mana windows | 65 fewer posed decisions per game; a D = 8 sim by mark -1.2% |
 | decision elision | search points, not rules work | dirac: 170 posed, 833 elided per game | the searched-move count; gaussian would need its own one-option count (its common decisions with two or more actions: 170) |
 | maintained legal lists | the legal list per decision | `legal` 4,034 with stub cards; legal option generation 126,026 of a D = 8 sim | the `cast_cand` and `mana_potential` views are reserved, unbuilt |
 | incremental derived state | apply and rollback | `derive_dirty1` 5,129 against `derive_full` 338,929 | `transition` 58,509 to 14,756, `search_mark` 277,378 to 39,493 over the committed baselines |
 | zero allocation | allocator and collector time | 0, 0.036 and 7.24 per real decision | gorge: 236 allocations per action tried |
 | determinism | checkable distributed work | Callgrind repeats agree exactly; blob plus actions replays | a worker's result is verified by re-running its actions |
+
+</details>
 <!-- /gen:levers -->
 
 ![gaussian per unit over its baselines](img/09-history.svg)
@@ -363,15 +388,20 @@ The search is 99.5% of gaussian's game at this budget; the game itself is the re
 ## 6. What gaussian chose, what it costs, what is open
 
 <!-- gen:stands -->
+<details>
+<summary>Full table: what gaussian chose, what it costs, what is open, 7 rows</summary>
+
 | | Where gaussian stands | Evidence |
 |---|---|---|
-| ahead | trying a move by undo: 39,493, against 804,365 (dirac, every decision posed) and 1,849,108 (gorge) for fork, apply, drop | `search_mark`; [comparison](../bench/compare.md) |
+| ahead | trying a move by undo: 39,493, against 804,365 (dirac, every decision posed) and 1,849,108 (gorge) for fork, apply, drop | `search_mark`; [comparison](../bench/methods.md#reference-engines) |
 | ahead | no allocation anywhere in play or search | every bench under the checking allocator |
 | ahead | redeal reads per-slot known masks, so revealed cards stay revealed | [01](../hld/01-store-identity-zones.md), [12](../hld/12-state-blob.md) |
 | behind | state size and copy: 5.2 times dirac's bytes, 22 times its copy (Callgrind) | `fork` |
 | behind | cost per real search sim: 3.4 times dirac's at D = 8 (Callgrind), 2.4 times per whole game | search sim; `real_game` |
 | behind | few cards: the measured decks avoid what the compiler cannot lower yet | the decks |
 | open | which child is cheaper depends on the counter at D = 0 and 8 | search sim by depth, above |
+
+</details>
 <!-- /gen:stands -->
 
 ![Try one move and come back](img/09-try.svg)
@@ -388,7 +418,7 @@ The search is 99.5% of gaussian's game at this budget; the game itself is the re
 
 ## References
 
-- Bench method, results and comparison: [README](../bench/README.md), [results](../bench/results.md), [comparison](../bench/compare.md).
+- Bench method, results and comparison: [README](../bench/methods.md#how-a-number-is-taken), [results](../bench/methods.md#bench-results), [comparison](../bench/methods.md#reference-engines).
 - Every number and figure is generated by `tools/bench/article_charts.py` from the bench JSON
   (`--check` fails when the article disagrees; `tools/bench/page.py --check` runs it).
 - Design: [01](../hld/01-store-identity-zones.md) (store, fork, known masks, determinise, worst
@@ -396,7 +426,7 @@ The search is 99.5% of gaussian's game at this budget; the game itself is the re
   [04](../hld/04-control-stack.md) (decisions and the legal list), [05](../hld/05-cast-resolve.md)
   (the cast's mark), [12](../hld/12-state-blob.md) (blob, replay, redaction),
   [14](../hld/14-speed-alloc.md) (live-bytes fork, allocation).
-- Where the instructions go: the [search sim](../bench/search-sim.md#the-path-each-engine-takes-d--8) stage tables;
+- Where the instructions go: the [search sim](../bench/methods.md#the-path-each-engine-takes-d--8) stage tables;
   the dated [performance review at 1b83484](../reports/audit-performance-1b83484.md).
 - Earlier in this series: [One door](05-one-door.md) for the store and undo marks,
   [Frames, not call stacks](06-frames.md) for decisions, [What gorge and dirac taught us](01-gorge-lessons.md).

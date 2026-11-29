@@ -63,7 +63,7 @@ As of 2026-11-29 14:46 UTC.
 | Rule ids homed | [`tools/spike/check.py`](../tools/spike/check.py) over the rule-group docs |
 | Rule ids that follow | The scenario ledger, [scenarios](hld/16-scenarios.md): a scenario counts only when a wrong engine fails it |
 | Cards that lower | The front-end census test over the pinned parser release, [IR and program](hld/02-ir-program-filters.md) |
-| Instructions per decision | [Benchmark results](bench/results.md), the four-seat transition |
+| Instructions per decision | [Benchmark results](bench/methods.md#bench-results), the four-seat transition |
 | Review findings | [Reports](reports/README.md) |
 
 The rule ids that follow and the cards that lower are read from the newest row of

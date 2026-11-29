@@ -1,4 +1,4 @@
-"""Render docs/bench/scaling.md from docs/hld/spec/bench-scaling.json (called by tools/bench/page.py).
+"""Render the scaling sweep (a section of docs/bench/methods.md) from docs/hld/spec/bench-scaling.json (called by tools/bench/page.py).
 
 The sweep's numbers are measured by tools/bench/scale.py; this module only lays them out, so the page
 and the JSON cannot drift (page.py --check).
@@ -189,10 +189,14 @@ def render(doc, image):
             f"flat at its empty-board intercept ({num(pf['intercept'])} on the permanents fit, est.); that alone "
             "narrows the gap but does not close it, because dirac's empty-board pass is "
             f"{num(dpf['intercept'])}.", "", "## Charts", ""]
+    out += ["A pass as permanents grow, the headline axis:", ""] + axis_chart(doc, image, "perms", "pass") + [""]
+    out += ["<details>", f"<summary>Charts: the other {len(AXIS) - 1} axes, a change with anthems, the pass-only walk"
+            "</summary>", ""]
     for axis in AXIS:
-        out += [f"### {AXIS[axis][0]}", ""] + axis_chart(doc, image, axis, "pass") + [""]
-    out += ["### One permanent changes, with anthems in play", ""] + axis_chart(doc, image, "effects", "change") + [""]
-    out += ["### Pass-only walk, with permanents", ""] + axis_chart(doc, image, "perms", "turn") + [""]
+        if axis != "perms":
+            out += axis_chart(doc, image, axis, "pass") + [""]
+    out += axis_chart(doc, image, "effects", "change") + [""]
+    out += axis_chart(doc, image, "perms", "turn") + ["", "</details>", ""]
     out += ["## Where gaussian's cost grows though nothing changed", "",
             f"Each row names the functions whose self cost grows along an axis in a decision that does not change "
             f"what they compute, from Callgrind profiles at the axis's two ends ({g}); ranked by their cost at "
@@ -216,7 +220,9 @@ def render(doc, image):
         for name, v in sorted(pod["groups"], key=lambda kv: -kv[1]):
             out.append(f"| {name} | {num(v)} | {100 * v / tot:.1f}% |")
         out += ["", "Inclusive cost of its main entry points (they overlap: state-based checks and the option list "
-                "both call the characteristic functions):", "", "| Function | Ir per transition | Share |",
+                "both call the characteristic functions):", "",
+                f"FOLD: Full numbers: dirac's main entry points, inclusive, {len(pod['entries'])} rows",
+                "| Function | Ir per transition | Share |",
                 "|---|---:|---:|"]
         for name, v in pod["entries"]:
             out.append(f"| `{name}` | {num(v)} | {100 * v / tot:.1f}% |")

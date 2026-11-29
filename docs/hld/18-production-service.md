@@ -135,7 +135,7 @@ without that answer, and the client sends it again.
 
 | Item | Size per game | Basis |
 |---|---|---|
-| answers, JSON as the export writes them | at most about 11.6 KB | 1,053 posed decisions in the four-seat real-card game ([search sim](../bench/search-sim.md)), at most 11 bytes per id (a u32 and a comma); most are `pass`, id 0 |
+| answers, JSON as the export writes them | at most about 11.6 KB | 1,053 posed decisions in the four-seat real-card game ([search sim](../bench/methods.md#search-sim)), at most 11 bytes per id (a u32 and a comma); most are `pass`, id 0 |
 | deck lists in the setup | at most about 2.4 KB | 400 card ids at most 6 bytes each |
 | the same record, binary | about 5 KB | 4 bytes per answer, 2 per card id |
 | a state blob, if kept | about 23,700 B, at most 32 KB | 12's section table ([12](12-state-blob.md)) |
@@ -158,11 +158,11 @@ xychart-beta
 
 | Estimate | Value | Inputs |
 |---|---|---|
-| engine work per game | about 30.5 million instructions | `real_game` 28,918 per posed decision x 1,053 decisions ([results](../bench/results.md)) |
+| engine work per game | about 30.5 million instructions | `real_game` 28,918 per posed decision x 1,053 decisions ([results](../bench/methods.md#bench-results)) |
 | the server's all-or-none copies | about 106 million | `fork` 100,800 per copy x 1,053 (Callgrind counts every word; overstated) |
-| CPU per game, both | about 15 to 46 ms | 137 million at 1 to 3 instructions per cycle, 3 GHz ([how to read](../bench/README.md#how-to-read-these-numbers)) |
+| CPU per game, both | about 15 to 46 ms | 137 million at 1 to 3 instructions per cycle, 3 GHz ([how to read](../bench/methods.md#how-to-read-these-numbers)) |
 | resume by replay, engine only | about 3 to 10 ms | 30.5 million instructions; a replay path need not copy per answer |
-| memory per live game | about 222 KB plus `Scratch` and queues | store and `derived` at four seats ([search sim](../bench/search-sim.md)) |
+| memory per live game | about 222 KB plus `Scratch` and queues | store and `derived` at four seats ([search sim](../bench/methods.md#search-sim)) |
 | live games per GiB | under about 4,800 | 1 GiB / 221,992 B |
 
 JSON writing, filtering and transport are not measured. People think for seconds
@@ -366,5 +366,5 @@ Proposals; none is built.
 
 - [17: sessions and the wire protocol](17-wire-protocol.md); [articles 10 to 12](../blog/10-wire-protocol-and-clients.md).
 - [13: multiplayer](13-multiplayer.md): leaving the game.
-- [Bench results](../bench/results.md) and [search sim](../bench/search-sim.md): the measured inputs of every estimate.
+- [Bench results](../bench/methods.md#bench-results) and [search sim](../bench/methods.md#search-sim): the measured inputs of every estimate.
 - [RFC 6455](https://www.rfc-editor.org/rfc/rfc6455): the WebSocket protocol, for the bridge.
