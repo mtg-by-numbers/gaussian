@@ -648,13 +648,15 @@ where
 {
     pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
         .map_err(TrigError::Derive)?;
-    // No live state entry, nothing pends: skip building the match list
-    // (sized for the largest layout's pending rows).
+    // No live state entry, nothing pends: one word the build keeps (08
+    // "Data"), before building the match list (sized for the largest
+    // layout's pending rows).
+    if trig_index::read(&*d)
+        .map_err(TrigError::Derive)?
+        .state_count()
+        == 0
     {
-        let idx = trig_index::read(&*d).map_err(TrigError::Derive)?;
-        if !bits(&idx.live()).any(|i| idx.entry(i).flags & flags::STATE != 0) {
-            return Ok(0);
-        }
+        return Ok(0);
     }
     let mut m = Matches::EMPTY;
     {

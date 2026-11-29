@@ -264,7 +264,7 @@ impl Layout {
     /// The layout of a region of `len` bytes at `s` slots, if it is one.
     pub const fn of(len: usize, s: usize) -> Option<Self> {
         let e = s / 2;
-        if len == gx_state::store::index_bytes(e, s) && e <= MAX_E && e.is_multiple_of(8) {
+        if len == gx_state::store::trig_index_bytes(s) && e <= MAX_E && e.is_multiple_of(8) {
             Some(Self { e, s })
         } else {
             None
@@ -290,6 +290,9 @@ impl Layout {
     }
     const fn next(&self) -> usize {
         self.by_object() + 2 * self.s
+    }
+    const fn state(&self) -> usize {
+        self.next() + 2 * self.e
     }
 }
 
@@ -395,6 +398,14 @@ impl TrigIndex<'_> {
         }
         s
     }
+    /// Live entries with [`flags::STATE`] (CR 603.8): the build keeps the
+    /// count, so the hook before priority reads one word.
+    pub fn state_count(&self) -> u16 {
+        match u16_at(self.buf, self.lay.state()) {
+            NIL => 0,
+            n => n,
+        }
+    }
     /// The first entry of slot `slot`, then [`next`](Self::next) along it.
     pub fn by_object(&self, slot: usize) -> u16 {
         u16_at(self.buf, self.lay.by_object() + 2 * slot)
@@ -457,6 +468,7 @@ struct Build<'b> {
     n: usize,
     kinds: u128,
     zq: u16,
+    state: u16,
 }
 
 impl Build<'_> {
@@ -480,6 +492,9 @@ impl Build<'_> {
             x.copy_from_slice(&entry_bytes(e));
         }
         self.set_bit(self.lay.live(), i);
+        if e.flags & flags::STATE != 0 {
+            self.state += 1;
+        }
         if let Some(s) = slot {
             let head = u16_at(self.buf, self.lay.by_object() + 2 * s);
             put_u16(self.buf, self.lay.next() + 2 * i, head);
@@ -558,6 +573,7 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         n: 0,
         kinds: 0,
         zq: 0,
+        state: 0,
     };
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
     let ch = &*r.parts.chars;
@@ -605,7 +621,8 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         };
         b.add(&e, zq, None)?;
     }
-    let (kinds, zq) = (b.kinds, b.zq);
+    let (kinds, zq, state) = (b.kinds, b.zq, b.state);
+    put_u16(r.parts.trig_index, lay.state(), state);
     if let Some(x) = r.parts.trig_index.get_mut(lay.kinds()..lay.kinds() + 16) {
         x.copy_from_slice(&kinds.to_le_bytes());
     }

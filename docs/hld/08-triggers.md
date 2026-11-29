@@ -140,9 +140,13 @@ eight).
 | `trig_index.zq` | derived | u16, zone-move classes | 1 | 1 |
 | `trig_index.by_object` | derived | u16, `0xFFFF` = none | 640 | 1,280 |
 | `trig_index.next` | derived | u16, `0xFFFF` = end | E | E |
+| `trig_index.state` | derived | u16, live entries with the `state` flag | 1 | 1 |
 
-The `trig_index` parts sum to 12,218 B at four seats and 24,418 B at eight, its
-row of [01](01-store-identity-zones.md#byte-ledger)'s ledger.
+The `trig_index` parts sum to 12,220 B at four seats and 24,420 B at eight, its
+row of [01](01-store-identity-zones.md#byte-ledger)'s ledger. The build keeps
+`state`, so the state-trigger hook before each priority (CR 603.8) reads one
+word and returns when it is 0, with no scan of the live set. Its 2 B come out
+of the padding row after the region (6 B to 4 B), so `derived` keeps its size.
 
 `by_object` is u16 with `0xFFFF` as the sentinel, so no entry id collides with
 it at any seat count. Generations and dirty bits for the index sit in
