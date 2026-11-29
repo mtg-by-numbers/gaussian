@@ -4,8 +4,13 @@
 //! the run loop); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 //!
 //! The runner never reads a clock: a scenario's cost is capped by its transition
-//! `budget`, and the 2 s kill belongs to the gate's process supervisor. Today only
-//! [`DryEngine`] exists; it executes nothing, so a clean run is [`Outcome::Dry`].
+//! `budget`, and the 2 s kill belongs to the gate's process supervisor.
+//! [`DryEngine`] executes nothing, so a clean run is [`Outcome::Dry`];
+//! [`engine::CoreEngine`] runs gaussian's store and op interpreter.
+
+pub mod engine;
+
+pub use engine::CoreEngine;
 
 use crate::dsl::{self, Arg, Expect, Lined, Problem, Scenario, Setup, Step, Verb};
 use crate::ledger::Pin;
@@ -22,14 +27,33 @@ pub enum Observed {
     Unknown,
 }
 
+/// Why an engine did not take a setup, tape or action statement.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// The engine refuses it: the scenario fails at that line.
+    Refused(String),
+    /// The engine cannot run it yet: the run stops and proves nothing
+    /// ([`Outcome::NotImpl`], counted as `dry` by the ledger).
+    NotImpl(String),
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Refusal::Refused(m) => f.write_str(m),
+            Refusal::NotImpl(m) => write!(f, "not-impl: {m}"),
+        }
+    }
+}
+
 /// The seam the rules engine implements: set up, apply an action, observe.
 pub trait Engine {
     /// Builds the starting state from the header and setup statements.
-    fn setup(&mut self, sc: &Scenario) -> Result<(), String>;
+    fn setup(&mut self, sc: &Scenario) -> Result<(), Refusal>;
     /// Queues one random result on the `Tape`.
-    fn tape(&mut self, entry: &dsl::TapeEntry) -> Result<(), String>;
+    fn tape(&mut self, entry: &dsl::TapeEntry) -> Result<(), Refusal>;
     /// Answers the pending decision; returns the transitions it took.
-    fn apply(&mut self, action: &dsl::Action) -> Result<u32, String>;
+    fn apply(&mut self, action: &dsl::Action) -> Result<u32, Refusal>;
     /// Checks one expected fact against the current state.
     fn observe(&mut self, expect: &Expect) -> Observed;
 }
@@ -39,13 +63,13 @@ pub trait Engine {
 pub struct DryEngine;
 
 impl Engine for DryEngine {
-    fn setup(&mut self, _sc: &Scenario) -> Result<(), String> {
+    fn setup(&mut self, _sc: &Scenario) -> Result<(), Refusal> {
         Ok(())
     }
-    fn tape(&mut self, _entry: &dsl::TapeEntry) -> Result<(), String> {
+    fn tape(&mut self, _entry: &dsl::TapeEntry) -> Result<(), Refusal> {
         Ok(())
     }
-    fn apply(&mut self, _action: &dsl::Action) -> Result<u32, String> {
+    fn apply(&mut self, _action: &dsl::Action) -> Result<u32, Refusal> {
         Ok(1)
     }
     fn observe(&mut self, _expect: &Expect) -> Observed {
@@ -64,6 +88,9 @@ pub enum Outcome {
     Dry,
     /// The file does not parse or fails the static checks.
     Invalid(Vec<Problem>),
+    /// Well formed, but the engine cannot run a statement yet (the reason
+    /// at its line). Like `Dry`, it proves nothing; the ledger counts it as `dry`.
+    NotImpl(Vec<Problem>),
 }
 
 impl Outcome {
@@ -71,7 +98,7 @@ impl Outcome {
         match self {
             Outcome::Pass => "pass",
             Outcome::Fail(_) => "fail",
-            Outcome::Dry => "dry",
+            Outcome::Dry | Outcome::NotImpl(_) => "dry",
             Outcome::Invalid(_) => "invalid",
         }
     }
@@ -281,11 +308,15 @@ pub fn run<E: Engine>(sc: &Scenario, pin: &Pin, engine: &mut E) -> Outcome {
     if !problems.is_empty() {
         return Outcome::Invalid(problems);
     }
+    let stop = |line: u32, what: &str, e: Refusal| match e {
+        Refusal::NotImpl(m) => Outcome::NotImpl(vec![Problem { line, msg: m }]),
+        Refusal::Refused(m) => Outcome::Fail(vec![Problem {
+            line,
+            msg: format!("{what} refused: {m}"),
+        }]),
+    };
     if let Err(e) = engine.setup(sc) {
-        return Outcome::Fail(vec![Problem {
-            line: 0,
-            msg: format!("setup refused: {e}"),
-        }]);
+        return stop(0, "setup", e);
     }
     let mut spent: u32 = 0;
     let mut fails = Vec::new();
@@ -294,10 +325,7 @@ pub fn run<E: Engine>(sc: &Scenario, pin: &Pin, engine: &mut E) -> Outcome {
         match item {
             Step::Tape(t) => {
                 if let Err(e) = engine.tape(t) {
-                    return Outcome::Fail(vec![Problem {
-                        line: *line,
-                        msg: format!("tape refused: {e}"),
-                    }]);
+                    return stop(*line, "tape", e);
                 }
             }
             Step::Act(a) => match engine.apply(a) {
@@ -312,11 +340,15 @@ pub fn run<E: Engine>(sc: &Scenario, pin: &Pin, engine: &mut E) -> Outcome {
                     }
                 }
                 Err(e) => {
-                    fails.push(Problem {
-                        line: *line,
-                        msg: format!("action refused: {e}"),
-                    });
-                    return Outcome::Fail(fails);
+                    return match stop(*line, "action", e) {
+                        Outcome::Fail(mut f) => {
+                            fails.append(&mut f);
+                            Outcome::Fail(fails)
+                        }
+                        // Facts already differing still fail the scenario.
+                        other if fails.is_empty() => other,
+                        _ => Outcome::Fail(fails),
+                    };
                 }
             },
             Step::Expect(e) => match engine.observe(e) {
