@@ -383,6 +383,20 @@ store facets on the next read of the slot and never start a walk unless a `ce`
 filter reads them (the `ReadIndex` says so). `emit` only sets dirty; it never
 writes `chars` (D4).
 
+**Pull order and staleness** (`gx-view::derive`). `derive` refreshes the stale
+views in the read view's dependency closure in view-id order: `ce` 0, `chars` 1,
+`trig_index` 2, `repl_index` 3, `sba_cand` 4, `mana_potential` 5, `cast_cand` 6,
+`seat_view` 7 (D4). A view is stale when its view generation is 0 (not built in
+this game epoch) or its **input stamp**, the wrapping sum of its input facets'
+generations, has changed since its last refresh; a fresh view costs one compare.
+The stamp is exact because generations only go up (D11) and every set-dirty in
+`emit` and rollback bumps the same facets.
+
+**Shared dirty bits.** One facet's dirty bits can feed several views. A view
+clears a facet's dirty bits only when every other built view that reads that
+facet is fresh, so no reader misses a write. A bit left set is only re-tested at
+the next refresh, which costs a test and changes no result.
+
 An effect whose filter or value reads a field that its own layer or a later
 layer writes, outside a candidate pair, carries `full_walk`: when it is live,
 R is every object in its scope. Compile reports each such effect; the expected

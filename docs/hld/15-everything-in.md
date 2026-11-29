@@ -582,6 +582,48 @@ Casual variants are format rows, not legality bits: each row names its
 supplementary decks (planar, scheme, Attraction, Contraption), its starting life
 and hand size, its team layout and its option bits.
 
+**Format table** in `gx-prog::format` (`FORMATS`, in `FormatId` order): one row
+per format, read once at game start (CR 806.2). Free-for-All and two-player are
+not rows: every row has a seat range and a multiplayer column, and its
+seat-dependent columns (life, free mulligan, first draw) take the seat count.
+The table below is the built table; gx-prog's `tests/format_rules.rs` checks it
+against `FORMATS` row for row and column for column, from the `| Format | Row |`
+line to the first line that is not a table row.
+
+| Format | Row | Deck | Copies | Sideboard | Life 2 / multi | Hand | Commanders | Planeswalker | Colourless basics | Commander damage | Free mulligan | Two-seat first draw | Seats | Multiplayer | Outside game | Legality field |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Commander | 0 | 100 to 100 | 1 | 0 | 40 / 40 | 7 | 1 to 2 | no | no | 21 | multiplayer | skipped | 2 to 8 | Free-for-All | no | Commander |
+| Brawl | 1 | 60 to 60 | 1 | 0 | 25 / 30 | 7 | 1 to 2 | yes | yes | none | always | skipped | 2 to 8 | Free-for-All | no | Commander |
+| Legacy | 2 | 60 to any | 4 | 15 | 20 / 20 | 7 | none | - | - | - | multiplayer | skipped | 2 to 8 | Free-for-All | yes | Legacy |
+| Vintage | 3 | 60 to any | 4 | 15 | 20 / 20 | 7 | none | - | - | - | multiplayer | skipped | 2 to 8 | Free-for-All | yes | Vintage |
+| Pauper | 4 | 60 to any | 4 | 15 | 20 / 20 | 7 | none | - | - | - | multiplayer | skipped | 2 to 8 | Free-for-All | yes | Pauper |
+| Modern | 5 | 60 to any | 4 | 15 | 20 / 20 | 7 | none | - | - | - | multiplayer | skipped | 2 to 8 | Free-for-All | yes | Modern |
+| Pioneer | 6 | 60 to any | 4 | 15 | 20 / 20 | 7 | none | - | - | - | multiplayer | skipped | 2 to 8 | Free-for-All | yes | Pioneer |
+| Standard | 7 | 60 to any | 4 | 15 | 20 / 20 | 7 | none | - | - | - | multiplayer | skipped | 2 to 8 | Free-for-All | yes | Standard |
+
+Each value's CR id. A `-` is a column with no meaning for that row; "multiplayer"
+in Free mulligan means free only above two seats, and "skipped" means the
+starting seat skips its first draw only at two seats.
+
+| Column | Commander | Brawl | Legacy to Standard |
+|---|---|---|---|
+| Row | the header's `format` byte ([13](13-multiplayer.md)) | same | same |
+| Deck | 903.5a | 903.12d | 100.2a, 100.5 |
+| Copies | 903.5b | 903.12a (903.5b) | 100.2a |
+| Sideboard | 903.5e | 903.12a (903.5e) | 100.4a |
+| Life 2 / multi | 119.1c, 903.7 | 119.1d, 903.12f | 103.4, 119.1 |
+| Hand | 903.7 | 903.12a (903.7) | 103.5 |
+| Commanders | 903.3, 702.124g | 903.12c, 702.124g | none |
+| Planeswalker | 903.3 | 903.12c | none |
+| Colourless basics | 903.5d | 903.12e | none |
+| Commander damage | 704.6c, 903.10a | 903.12h | none |
+| Free mulligan | 800.6 | 103.5c, 903.12g | 800.6 |
+| Two-seat first draw | 103.8a, 800.7 | 103.8a, 800.7 | 103.8a, 800.7 |
+| Seats | 903.2; eight seats is the store's widest layout ([D8](00-decisions.md)) | same | 100.1; same |
+| Multiplayer | 903.2, 806.2 | 903.12a (903.2) | 806.2 |
+| Outside game | 903.11 | 903.12a (903.11) | 400.11b |
+| Legality field | bits 0 to 1 above | the Commander field; 903.12b's Standard pool is `deferred` | its own field above |
+
 **Order of work**: Commander first, because it is the headline format and its pool
 is nearly every card; then the Legacy and Vintage pool, which adds the cards
 Commander bans and the ante and restricted cards; Modern, Pioneer, Standard and

@@ -37,3 +37,11 @@ filegroup(
     srcs = ["docs/hld/02-ir-program-filters.md"],
     visibility = ["//crates/gx-prog:__pkg__"],
 )
+
+# What gx-prog's format tests parse (docs/hld/15-everything-in.md, "Card coverage by format":
+# the legality word and the format table).
+filegroup(
+    name = "everything_in_doc",
+    srcs = ["docs/hld/15-everything-in.md"],
+    visibility = ["//crates/gx-prog:__pkg__"],
+)

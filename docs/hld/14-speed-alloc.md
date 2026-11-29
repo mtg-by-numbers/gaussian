@@ -256,7 +256,11 @@ The undo mark buffer is a store region ([D6](00-decisions.md)), so undo needs no
 
 ### Invariants and verify
 
-- `gx-state`, `gx-view` and `gx-core` build with `#![no_std]` and no `extern crate alloc`; Bazel fails a dependency on `alloc` or `std`.
+- `gx-state`, `gx-prog`, `gx-view` and `gx-core` build with `#![no_std]` for `x86_64-unknown-none`, a target without `std` (gate step `no-std`). No file in their `src/` names `alloc` or `std` (gate step `no-alloc`), since `extern crate alloc` builds on that target and only a scan of every file finds it.
+- Panic freedom in core non-test code is a ratchet: clippy's `indexing_slicing`, `unwrap_used`, `expect_used`, `panic`, `unreachable`, `todo` and `unimplemented` over the core crates' lib targets. Today's violations are listed by crate, file and item in `tools/static/baseline/ratchet.txt`, and a new item fails the gate. The list only shrinks, toward the promise that `emit` never panics.
+- Complexity is a ratchet in the same file: cognitive complexity over 15, functions over 100 lines, more than 7 arguments (thresholds in `clippy.toml`), and source files over 800 lines.
+- Dependencies are held by `deny.toml`: Apache-2.0-compatible licences, crates.io only, and an allowlist naming each crate.
+- Each hard and ratchet check has a fixture that must fail it (`tools/static/fixtures/`, gate step `static-fixtures`).
 - `Vec`, `Box`, `Rc` and `Arc` stay out of the core crates because they are `no_std` without `alloc`. The one workspace `clippy.toml` cannot scope a rule to some crates, and edge crates need `Vec`, so its `disallowed-types` list holds only the hash types (`HashMap`, `HashSet`). `gx-search`'s transition path is open.
 - Every test and bench binary installs `gx-alloc::check` as its first line (`install!`), and a test fails when its armed guard drops with `FAILED` set.
 - A layout test pins the size and alignment of every hot record.

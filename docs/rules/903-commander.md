@@ -59,7 +59,7 @@ victim whose `CMDR_DAMAGE` changed. No allocation.
 | 903.3d | Controlling or casting "a commander" | `gx-compile::filter` commander predicate on the commander marker | `filter` | follows |
 | 903.3e | "Your commander" sees current characteristics in any zone | `gx-view::chars` read of the commander card wherever it is | `view` | follows |
 | 903.4 | Colour identity: colours and mana symbols in cost and text | `gx-compile::layout` identity per card definition | `compile` | follows |
-| 903.4a | Identity is fixed before the game | `gx-prog::table` identity byte per card definition | `table` | follows |
+| 903.4a | Identity is fixed before the game | `gx-prog::card` identity in the deck facts per card definition | `table` | follows |
 | 903.4b | A colour chosen before the game applies to deck construction | `gx-prog::format` deck check reads the pre-game choice | `check` | partial: deck validator ignores the choice |
 | 903.4c | Reminder text is ignored | `gx-compile::layout` | `compile` | follows |
 | 903.4d | Back faces count | `gx-compile::layout` union over faces | `compile` | follows |

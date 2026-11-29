@@ -128,6 +128,19 @@ Object SBA checks: 704.5d (token off battlefield), 704.5e (copy off its zone),
 704.6f (scheme and phenomenon). Seat SBA checks: 704.5a, 704.5b, 704.5c,
 704.6a, 704.6b, 704.6c.
 
+The `sba_cand` region has no layout TOML; the part table above is its layout,
+and gx-view checks its offsets against S/8. `summary` bits 0 to 22 are the
+object SBA checks in the order listed (704.6e and 704.6f share bit 22), bits 23
+to 28 the seat SBA checks in the order listed, and bits 29 to 31 are spare.
+
+704.5b reads `SEAT_STATUS`, the seat's drew-from-empty flag that 03's `Draw`
+sets from an empty library, never `DRAW_TALLY`. Each SBA check that reads a set
+flag clears it in its event batch, whether or not the loss happens, so a seat
+that could not lose then does not lose later. 704.6c compares
+`cmd_damage` with the format row's commander damage threshold
+([15](15-everything-in.md#card-coverage-by-format)): 21 for Commander, none
+for Brawl (CR 903.12h).
+
 **704.6d is edge-triggered.** CR 903.9a asks for a commander put into a
 graveyard or exile *since the last time state-based actions were checked*, so
 a commander whose owner declined stays where it is and is not offered again.

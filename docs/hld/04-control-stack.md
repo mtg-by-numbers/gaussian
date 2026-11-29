@@ -121,8 +121,10 @@ flowchart TB
 
 `step()` is the loop from `dispatch` to `return`. At each decision `legal`
 enumerates once, because the decision's count is needed anyway, and keeps the
-list in `Scratch` tagged with the store's address and the `CONTROL` view
-generation. `apply(i)` then reads entry `i` directly; a fork, an import or
+list in `Scratch` tagged with the store's address and the decision tag.
+The **decision tag** is the `CONTROL` facet generation in `derived`, read right
+after `SetDecision`; every frame event and every rollback bumps it, so an old tag
+is refused. `apply(tag, i)` then reads entry `i` directly; a fork, an import or
 another game on the same `Scratch` misses the tag and falls back to `nth`.
 
 ### Decisions
@@ -132,7 +134,7 @@ another game on the same `Scratch` misses the tag and falls back to `nth`.
 | Where suspended procedures live | frames in the store | the host language's call stack (Forge, XMage), engine fields outside the saved state (gorge) | An L1 blob at any decision resumes; fork is a `memcpy`; phase.rs shows a stored `WaitingFor` works in Rust ([`WaitingFor`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/game_state.rs#L17201)). |
 | Frame shape | a byte stack of variable-size frames, each with an 8-byte header (kind, size, pc), payload inline ([D7](00-decisions.md)) | one fixed record per frame; a Rust enum per kind; payloads in side pools | A `Sba` frame (1,496 B at four seats) and a `Priority` frame (16 B) share one buffer with no slack and no side record; `Copy` and pointer-free still hold. |
 | Writes to frames | `emit` of `FramePush`, `FramePop`, `FrameSet`, `SetDecision` ([03](03-events-journal.md), [D5](00-decisions.md)), recorded by the `Full` journal only ([D17](00-decisions.md)) | journal frame events in every mode | An undo mark records the control header (`top`, `used`, `depth`, flags) and the decision record; a frame write under a mark saves prior bytes only below the mark's `used` (none under a `Cast` mark; the pass counter and popped frames under a caller's `Undo` mark), and rollback zeroes the frame bytes above the mark's `used`, so no control-stack bytes leak ([D6](00-decisions.md), [03](03-events-journal.md)). |
-| Action encoding | an index into a canonical enumeration | a structured action the seat builds | The seat stays rules-ignorant; illegal actions cannot be expressed; search branches are dense integers. |
+| Action encoding | an index into the decision's legal list in canonical legal order (strictly ascending action code, below) | a structured action the seat builds | The seat stays rules-ignorant; illegal actions cannot be expressed; search branches are dense integers. |
 | Legal list | enumerated once at the decision into `Scratch` ([D2](00-decisions.md)); `apply` indexes it | re-enumerate in `apply` (`legal::nth` every time) | Saves the second enumeration on the hot path; the tag makes a stale list a miss, never a wrong action. |
 | All pass in succession | one pass counter in the `Priority` frame (CR 117.4), reset by any action, a mana ability activated with priority included ([D17](00-decisions.md)) | a per-player "passed" set (XMage [`allPassed`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L1973)) | One byte; a seat that leaves lowers the live count. |
 | CR 117.5 loop | `Sba` and `TriggerOrder` frames pushed before every priority | one function call that loops | A trigger-ordering decision inside the loop is then just a frame waiting. |
@@ -155,12 +157,16 @@ links each frame to the one underneath, so a pop is `top = frame.below`.
 
 ![Turn plan, 40 bytes](img/04-turn-plan.svg)
 
-**Frame table.** Every frame any core topic uses. Sizes include the header;
-"scales" marks a payload whose width follows S ([D8](00-decisions.md)).
+**Frame table.** Every frame any core topic uses, in `FrameKind` order (the
+header's kind byte: `Game` 0 to `CombatDamage` 13, then 15's reserved `Subgame`
+14 and `Melee` 15). Sizes include the header; "scales" marks a payload whose
+width follows S ([D8](00-decisions.md)). A frame with no layout TOML takes its
+size from this table, and gx-core's frame test checks every row at four and
+eight seats.
 
 | Frame | Payload | Bytes, 4 seats | Bytes, 8 seats | Poses decisions | Layout owner |
 |---|---|---:|---:|---|---|
-| `Game` | starting seat, mulligan round, loop ring | 80 | 80 | mulligans | 04 |
+| `Game` | starting seat, mulligan round, kept-seat mask and mulligan cursor, loop ring | 80 | 80 | mulligans | 04 |
 | `Turn` | turn number, active seat | 16 | 16 | no | 04 |
 | `Step` | step, phase, cleanup repeat, batch id | 16 | 16 | no | 04 |
 | `Priority` | pass counter, live seats, reserved `team_passed` mask ([15](15-everything-in.md)) | 16 | 16 | yes | 04 |
@@ -168,12 +174,14 @@ links each frame to the one underneath, so a pop is `top = frame.below`.
 | `Activate` | as `Cast` | 64 | 64 | no (pushes `Choose`) | [05](05-cast-resolve.md) |
 | `Resolve` | object, routine, 8 registers; pc is the op index | 48 | 48 | no (pushes `Choose`) | 04, stages in [05](05-cast-resolve.md) |
 | `Choose` | choice kind, bounds, filter, destination frame and register | 24 | 24 | yes | 04 |
-| `TriggerOrder` | seat, count, cursor, 64 pending row indexes (128 at eight seats) | 80 | 144 | yes | [08](08-triggers.md) |
+| `TriggerOrder` | seat, count, cursor in 8 bytes, then one u8 pending row index per S/8 (64 at four seats, 128 at eight): 8 + 8 + S/8 | 80 | 144 | yes | [08](08-triggers.md); no layout TOML, size from this row |
 | `Sba` | batch id, step, count; one slot bitset of pending actions per object SBA check (23, scales), 6 seat masks ([D21](00-decisions.md)) | 1,496 | 2,968 | no (pushes `Choose`) | [09](09-sba.md) |
 | `Replace` | applied and candidate sets over `repl_index` entries (scales), decider, cursors, then the staged event batch inline, 16 B per event (k events) | 56 + 16k | 88 + 16k | no (pushes `Choose`); pushed only when a replacement choice is needed | [07](07-replacement.md) |
-| `DeclareAttackers` | seat, candidate cursor, requirement bound, batch id, 4-byte undo mark handle (opened at 508.1a, [10](10-combat.md)) | 32 | 32 | yes | [10](10-combat.md) |
-| `DeclareBlockers` | as `DeclareAttackers`, per defending seat; mark opened at 509.1a | 32 | 32 | yes | [10](10-combat.md) |
-| `CombatDamage` | step (first strike or regular), batch id, assignment cursor, damage left | 24 | 24 | no (pushes `Choose`) | [10](10-combat.md) |
+| `DeclareAttackers` | seat, candidate cursor, requirement bound, batch id, 4-byte undo mark handle (opened at 508.1a, [10](10-combat.md)) | 32 | 32 | yes | [10](10-combat.md); no layout TOML, size from this row |
+| `DeclareBlockers` | as `DeclareAttackers`, per defending seat; mark opened at 509.1a | 32 | 32 | yes | [10](10-combat.md); no layout TOML, size from this row |
+| `CombatDamage` | step (first strike or regular), batch id, assignment cursor, damage left | 24 | 24 | no (pushes `Choose`) | [10](10-combat.md); no layout TOML, size from this row |
+| `Subgame` | seed, seats, depth, carry, winners, held count (reserved, CR 729) | 24 | 24 | no | [15](15-everything-in.md) |
+| `Melee` | reserved for Grand Melee (CR 807); the header only until its group lands | 8 | 8 | no | [15](15-everything-in.md); no layout TOML, size from this row |
 
 The 04-owned payloads:
 
@@ -206,29 +214,67 @@ stall, counted and visible to the gate; the real high-water mark is measured
 at G0 and sets the capacity ([D7](00-decisions.md)).
 
 `Scratch` holds the legal list: up to 1,024 action codes of 4 bytes plus a
-12-byte tag (store address, `CONTROL` view generation). [14](14-speed-alloc.md)
-sizes `Scratch`; a decision with more actions keeps no list and `apply` uses
-`nth`.
+16-byte tag (store address 8 bytes, decision tag 4, count + 1 in 2, so an
+all-zero tag never matches, then 2 zero bytes). [14](14-speed-alloc.md) sizes
+`Scratch`; a decision with more actions keeps no list and `apply` uses `nth`.
+
+**Canonical legal order.** An **action code** is a u32: the class in bits 24 to
+31, the class's operand in bits 0 to 23. A decision's legal list is its codes in
+strictly ascending order. Each posing frame has one enumerator, and `fill`,
+`nth` and `check` all run it, so they cannot disagree; a code out of order is
+counted and fails the tests.
+
+| Class | Code | Operand | Posed by | CR |
+|---|---:|---|---|---|
+| `PASS` | 0x00 | 0 | `Priority` | 117.3d |
+| `KEEP` | 0x01 | 0 | `Game` (mulligans) | 103.5 |
+| `MULLIGAN` | 0x02 | 0 | `Game` (mulligans) | 103.5 |
+| `SPECIAL` | 0x10 | the object's slot and the special action | `Priority` | 116 |
+| `MANA` | 0x20 | the source's slot and ability | `Priority` | 605.3a, D17 |
+| `CAST` | 0x30 | the object's slot and mode | `Priority` | 601 |
+| `ACTIVATE` | 0x40 | the source's slot and ability | `Priority` | 602 |
+| `CHOOSE` | 0x50 | the option index | `Choose` | 601.2, 608.2 |
+| `ORDER` | 0x60 | the pending row put next | `TriggerOrder` | 603.3b |
+| `ATTACK` | 0x70 | the attacker and its target | `DeclareAttackers` | 508.1, D16 |
+| `BLOCK` | 0x80 | the blocker and the attacker | `DeclareBlockers` | 509.1, D16 |
+| `DONE` | 0xF0 | 0 | the declaration frames | 508.1, 509.1 |
+
+Pass is class 0, so it is always entry 0 of a priority decision. Within a class,
+an operand that holds a slot orders by slot: the order is deterministic within
+one store, and a blob import that renumbers slots enumerates again.
+
+The decision record in the control header holds the seat, the answering seat,
+the decision kind, the posing frame's offset and the count. Decision kinds:
+`Priority` 0, `Choose` 1, `TriggerOrder` 2, `DeclareAttackers` 3,
+`DeclareBlockers` 4, `Mulligan` 5. The record has no tag field: the tag is the
+`CONTROL` facet generation after `SetDecision`.
 
 ### Algorithms
 
 ```text
-fn step<J, C>(g, scratch): Outcome
+fn step<J, L, G, X>(g, d, log, scratch): Outcome
+  if a decision is pending: return it unchanged
   loop:
     if g.game_over(): return Over
     match dispatch(g, g.control.top()):          // one handler per frame kind
       Continue        => {}                       // handler emitted events, pushed or popped
-      NeedDecision(d) =>
-        d.count = legal::fill(g, d, scratch)      // one enumeration, list kept in Scratch
-        g.emit(SetDecision(d)); return Decision
+      Halt(kind)      => return Halt(kind)        // a frame kind with no handler yet
+      Decide(ask)     =>
+        count = legal::fill(g, ask, scratch)      // one enumeration, list kept in Scratch
+        g.emit(SetDecision(ask, count))
+        tag = d.gen[CONTROL]                       // the decision tag
+        scratch.legal_tag = (addr(g), tag, count + 1)
+        return Decision(tag)
 
-fn apply<J, C>(g, scratch, i: u16): Result
-  let d = g.control.decision
-  if i >= d.count: return Err(Illegal)
-  let a = if scratch.legal.tag == (addr(g), g.derived.gen[CONTROL]) { scratch.legal[i] }
-          else { legal::nth(g, d, i) }             // fork, import or a shared Scratch
-  resume(g, d.frame, a)                            // the posing frame records the answer
-  step(g, scratch)
+fn apply<J, L, G, X>(g, d, log, scratch, tag, i): Result
+  let dec = g.control.decision
+  if tag != dec.tag: return Err(Stale)             // store unchanged
+  if i >= dec.count: return Err(OutOfRange)        // store unchanged
+  let a = if scratch.legal_tag == (addr(g), tag) { scratch.legal[i] }
+          else { legal::nth(g, dec, i) }           // fork, import or a shared Scratch
+  resume(g, dec.frame, a)                          // the posing frame records the answer
+  if the pending flag is still set: emit ChoiceMade(current pc)
+  step(g, d, log, scratch)
 ```
 
 ```text
@@ -458,7 +504,10 @@ gorge keeps the pending decision, pending triggers and resume hooks in
 - **turn plan**: the store record of the steps and phases still to come this turn and the extra turns queued (CR 500.7 to 500.11).
 - **pass counter**: the `Priority` frame byte counting consecutive passes since the last action (CR 117.4).
 - **answering seat**: the seat that answers a decision; differs from the decision's seat while one player controls another (CR 723).
-- **legal list**: the current decision's actions, kept in `Scratch` with a tag; `apply` reads it, `nth` rebuilds an entry on a miss.
+- **legal list**: the current decision's actions in canonical legal order, kept in `Scratch` with a 16-byte tag; `apply` reads it, `nth` rebuilds an entry on a miss.
+- **action code**: a u32 action, class in bits 24 to 31 and operand in bits 0 to 23.
+- **canonical legal order**: a decision's action codes in strictly ascending order.
+- **decision tag**: the `CONTROL` facet generation read right after `SetDecision`; `apply` refuses any other.
 - **loop fingerprint**: a 64-bit hash of the store with incarnations, timestamps and tallies masked, compared at armed `Priority` pushes (CR 732.4).
 - **run**: a sequence of action indexes a seat proposes as a shortcut (CR 732.2).
 
