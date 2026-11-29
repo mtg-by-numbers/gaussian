@@ -12,7 +12,11 @@ impl<B: MarkOps> Regions<'_, B> {
     ) -> Result<(ObjRef, Touched), EmitError> {
         let k = if on { K::Designate } else { K::Undesignate };
         if ev.seat() == SEAT_NONE {
-            // Object designations (goad, suspect, commander) have no store bytes yet.
+            // The commander marker is the slot's physical `cmdr` field (13,
+            // D20); goad and suspect have no store bytes yet.
+            if (ev.c() & 0xff) as u8 == designation::COMMANDER {
+                return self.commander_mark(ev, on, k);
+            }
             return Err(EmitError::Unsupported(k));
         }
         let s = self.seat(ev, k)?;
@@ -27,6 +31,9 @@ impl<B: MarkOps> Regions<'_, B> {
                 } else {
                     *d &= !(1 << id);
                 }
+            }
+            designation::CMDR_RETURN => {
+                self.commander_designate(s, value, on, k, ev.batch)?;
             }
             designation::SPEED => {
                 self.save_seat(s, seat_at::SPEED, 1, ev.batch)?;

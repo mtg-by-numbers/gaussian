@@ -123,6 +123,24 @@ pub mod designation {
     pub const CITYS_BLESSING: u8 = 2;
     /// Speed (CR 702.179): the seat's `speed` byte takes the value.
     pub const SPEED: u8 = 8;
+    /// The commander pending-return bits of the seat's `cmdr_flags` (13,
+    /// 09 "704.6d is edge-triggered"; CR 903.9a): the value is a mask of
+    /// commander indexes (bit 0 commander 0, bit 1 commander 1); `Designate`
+    /// sets those bits and `Undesignate` clears them.
+    pub const CMDR_RETURN: u8 = 9;
+    /// The commander marker of an object (`a`, seat `SEAT_NONE`; CR 903.3,
+    /// 13, D20): `Designate` with value 1 or 2 marks the card as its owner's
+    /// commander 0 or 1 and records its card id in the owner's `cmd_card`;
+    /// `Undesignate` clears the marker. Written at setup only (903.6).
+    pub const COMMANDER: u8 = 10;
+}
+
+/// `CastCommitted`'s `cause`: the zone a spell was cast from (03), as
+/// gx-core's zone codes number it. Only the command zone is read here: a
+/// commander cast from it adds to its owner's tax count (CR 903.8).
+pub mod cast_zone {
+    /// The command zone (CR 408, 903.8).
+    pub const COMMAND: u8 = 6;
 }
 
 /// Dense bucket ids for 07's and 08's indexes (03 "Bucket keys", D5): a key

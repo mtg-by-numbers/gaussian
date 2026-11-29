@@ -523,3 +523,56 @@ fn eight_seat_libraries_past_1024_shuffle() {
         .unwrap();
     assert!(*g == snap);
 }
+
+/// The commander paths of the folds (13; CR 903.3, 903.8, 903.9a): the
+/// object `Designate` that marks a commander (slot and `cmd_card`), the
+/// `ZoneMove` that sets its pending-return bit, the seat `Undesignate` that
+/// clears it, and `CastCommitted` from the command zone (the tax count).
+#[test]
+fn commander_folds_are_all_or_nothing() {
+    use gx_state::event::{cast_zone, designation, emit::commander as cmdr};
+    let (mut g, mut d) = game();
+    let mark = Event::new(K::Designate, 1)
+        .with_a(obj(&g, 5))
+        .with_c(u32::from(designation::COMMANDER) | 1 << 8);
+    assert!(all_or_nothing(&g, &d, mark, &[]) >= 2);
+    em::<NoJournal>(&mut g, &mut d, mark, &[]).unwrap();
+    assert_eq!(g.slots[5].cmdr & 3, 1);
+    let dies = Event::zone_move(
+        1,
+        obj(&g, 5),
+        pack_dest(zone::graveyard(2), Pos::Top),
+        Cause::Destroy,
+    );
+    assert!(all_or_nothing(&g, &d, dies, &[]) >= 1);
+    em::<NoJournal>(&mut g, &mut d, dies, &[]).unwrap();
+    assert_ne!(
+        cmdr::flags(&g.seats[2]) & cmdr::return_bit(0),
+        0,
+        "903.9a edge"
+    );
+    let clear = Event::new(K::Undesignate, 1)
+        .with_seat(2)
+        .with_c(u32::from(designation::CMDR_RETURN) | 1 << 8);
+    assert!(all_or_nothing(&g, &d, clear, &[]) >= 1);
+    em::<NoJournal>(&mut g, &mut d, clear, &[]).unwrap();
+    assert_eq!(cmdr::flags(&g.seats[2]) & cmdr::return_bit(0), 0);
+    let to_cz = Event::zone_move(
+        1,
+        obj(&g, 5),
+        pack_dest(zone::command(4), Pos::Top),
+        Cause::Sba,
+    );
+    em::<NoJournal>(&mut g, &mut d, to_cz, &[]).unwrap();
+    let spell = Event::new(K::PushSpell, 1)
+        .with_a(obj(&g, 5))
+        .with_b(9)
+        .with_seat(2);
+    em::<NoJournal>(&mut g, &mut d, spell, &[]).unwrap();
+    let cast = Event::new(K::CastCommitted, 1)
+        .with_a(obj(&g, 5))
+        .with_cause(cast_zone::COMMAND);
+    assert!(all_or_nothing(&g, &d, cast, &[]) >= 2);
+    em::<NoJournal>(&mut g, &mut d, cast, &[]).unwrap();
+    assert_eq!(cmdr::casts(&g.seats[2], 0), 1, "903.8");
+}
