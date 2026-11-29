@@ -115,7 +115,7 @@ go to the card volume and a `tmpfs` at `/tmp`.
 does not wait for it. A pull request that touches the image's inputs builds the image without
 pushing. A push to `main`, or a manual run on `main`, builds and pushes `ghcr.io/<owner>/<repo>`
 tagged `main`, the short commit and `latest`. Actions are pinned by commit sha and the job runs
-on the same runner labels as `gate`; the build cache lives in the registry under `buildcache`.
+on a GitHub-hosted runner (the gate's own runners carry no Docker); the build cache lives in the registry under `buildcache`.
 
 ```mermaid
 flowchart LR
@@ -161,8 +161,8 @@ when: a flag the image passes is not in the server's argument parser; the binary
 `gx-web`; the port differs between `CMD`, `EXPOSE`, the health check, the entrypoint and
 compose; the compose binding is not loopback; the Rust version differs from
 `rust-toolchain.toml`; a `COPY` source is missing; a base image has no digest; the client
-commit differs from `tools/spike/pins.toml`; the workflow's runner labels differ from the
-gate's or an action is not pinned by sha.
+commit differs from `tools/spike/pins.toml`; the workflow does not run on a hosted runner or
+an action is not pinned by sha.
 
 ## How the reference engines do it
 

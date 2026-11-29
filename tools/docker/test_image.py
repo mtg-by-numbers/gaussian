@@ -21,7 +21,6 @@ COMPOSE = "deploy/docker/compose.yaml"
 ENTRY = "deploy/docker/entrypoint.sh"
 ENV = "deploy/docker/.env.example"
 WORKFLOW = ".github/workflows/image.yml"
-GATE = ".github/workflows/gate.yml"
 PARSER = "crates/gx-web/src/bin/gx-web.rs"
 SERVE = "crates/gx-web/src/serve.rs"
 PORT = "8080"
@@ -164,9 +163,9 @@ class ImageFiles(unittest.TestCase):
 
     def test_the_workflow_is_a_separate_unrequired_job(self):
         wf = read(WORKFLOW)
-        n, m = find(WORKFLOW, r"runs-on:\s*(\[.*\])")
-        _, g = find(GATE, r"runs-on:\s*(\[.*\])")
-        self.assertEqual(m.group(1), g.group(1), f"{WORKFLOW}:{n}: runner labels differ from {GATE}")
+        # A hosted runner: the gate's self-hosted runners carry no Docker daemon.
+        n, m = find(WORKFLOW, r"runs-on:\s*(\S.*)")
+        self.assertEqual(m.group(1).strip(), "ubuntu-latest", f"{WORKFLOW}:{n}: the image builds on a hosted runner")
         self.assertRegex(wf, r"permissions:\s*\n\s+contents: read\s*\n\s+packages: write", f"{WORKFLOW}: permissions")
         for n, t in lines(WORKFLOW):
             m = re.search(r"uses:\s*(\S+)", t)
