@@ -1,5 +1,9 @@
 # gaussian design docs (Phase 0 spike)
 
+Read them as a site: <https://mtg-by-numbers.github.io/gaussian/>
+(built by `tools/site/build.py`; also the [reports](reports/README.md) and the
+[articles](blog/README.md)).
+
 Every rule of the game has exactly one home in gaussian. These docs say where,
 why, and how the reference engines handle the same rule. They are written
 before any engine code and become the checked-in HLD when the repo goes to
@@ -54,6 +58,7 @@ python3 tools/spike/check.py --labels     # also list every diagram label over t
 python3 tools/spike/layout.py             # render docs/hld/layouts/*.toml byte layouts to docs/hld/img/*.svg
 python3 tools/spike/layout.py --check     # fail if an SVG is missing or stale, or a record's fields miss its size
 python3 tools/spike/site.py .spike/page.html            # build the review page from every doc
+python3 tools/site/build.py OUT_DIR                      # build the GitHub Pages site; fails on a broken link or anchor
 python3 tools/spike/render_check.py "$PWD/.spike/page.html"  # absolute path; render every Mermaid diagram, list failures
 ```
 

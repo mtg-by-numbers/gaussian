@@ -1,5 +1,8 @@
 # gaussian
 
+**Site:** <https://mtg-by-numbers.github.io/gaussian/>: the design docs, the review
+reports and the article series as HTML.
+
 A rules-first Magic: The Gathering engine suite in Rust. Every rule of the
 Comprehensive Rules (edition 2026-11-06) has exactly one home in the engine, and
 every design decision is written down before the code.
