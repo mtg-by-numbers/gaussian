@@ -9,7 +9,6 @@ complexity:too_many_lines	gx-core	crates/gx-core/src/exec.rs	Exec::step
 complexity:too_many_lines	gx-scenario	crates/gx-scenario/bin/ledger.rs	main
 complexity:too_many_lines	gx-scenario	crates/gx-scenario/src/dsl.rs	parse
 complexity:too_many_lines	gx-scenario	crates/gx-scenario/src/run.rs	check
-complexity:too_many_lines	gx-scenario	crates/gx-scenario/src/run/engine.rs	Game::observe
 complexity:too_many_lines	gx-state	crates/gx-state/src/event/emit/counters.rs	Regions::fold_counters
 file-length	gx-core	crates/gx-core/src/exec.rs	-
 file-length	gx-scenario	crates/gx-scenario/src/dsl.rs	-

@@ -9,7 +9,9 @@
 //! cargo run -p gx-scenario --bin gx-ledger -- --affected crates/gx-core/src/control/sba.rs
 //! ```
 //!
-//! Exit status 1 when a scenario is invalid or a rule map has a problem.
+//! Exit status 1 when a scenario is invalid or fails, or a rule map has a problem.
+//! Diagnostics go to stderr; stdout carries the summary, or with `--affected`
+//! only the affected scenario paths.
 
 gx_alloc::install!();
 
@@ -66,7 +68,8 @@ fn main() -> ExitCode {
     for r in &results {
         if let run::Outcome::NotImpl(ps) = &r.outcome {
             for p in ps {
-                println!("{}: not-impl at {p}", r.path);
+                // stderr: `--affected` keeps stdout to the path list (16 "Affected scenarios").
+                eprintln!("{}: not-impl at {p}", r.path);
             }
         }
         if let run::Outcome::Invalid(ps) | run::Outcome::Fail(ps) = &r.outcome {

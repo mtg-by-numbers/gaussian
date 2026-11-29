@@ -8,7 +8,7 @@ format duel
 tag turn priority
 
 [setup]
-card p1 library "Forest" x3
+card p1 library "Forest" x 3
 turn p1 upkeep
 priority p1
 

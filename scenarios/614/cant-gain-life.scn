@@ -10,8 +10,8 @@ tag replace life
 [setup]
 card p2 battlefield "Stub Opponents Cant Gain"
 card p1 battlefield "Stub Gain Plus One"
-card p1 library "Forest" x5
-card p2 library "Forest" x5
+card p1 library "Forest" x 5
+card p2 library "Forest" x 5
 turn p1 main1
 priority p1
 

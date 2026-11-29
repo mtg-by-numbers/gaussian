@@ -54,23 +54,24 @@ fn every_scenario_dry_runs_and_the_ledger_builds() {
     assert_eq!(tsv.lines().count(), rows.len() + 1);
 }
 
-/// CR 400.7, 119.5, 119.3 follow on gaussian; 101.4 and 121.3 need frames
-/// (`control::choose`), so their scenarios are not-impl, never fail.
-#[test]
-fn the_corpus_runs_on_the_core_engine() {
+/// Runs the whole corpus on one engine.
+fn corpus_on(engine: impl Fn() -> run::CoreEngine) -> (ledger::Inputs, Vec<run::RunResult>) {
     let root = ledger::root().expect("repo root");
     let inputs = ledger::inputs(&root).expect("ledger inputs");
-    let results: Vec<run::RunResult> = run::files(&root)
+    let results = run::files(&root)
         .iter()
-        .map(|p| run::run_file(&root, p, &inputs.pin, &mut run::CoreEngine::new()))
+        .map(|p| run::run_file(&root, p, &inputs.pin, &mut engine()))
         .collect();
-    let outcome = |name: &str| {
-        results
-            .iter()
-            .find(|r| r.name == name)
-            .map(|r| r.outcome.clone())
-            .unwrap_or_else(|| panic!("scenario {name}"))
-    };
+    (inputs, results)
+}
+
+/// Every scenario passes on gaussian or stops at a statement it cannot run
+/// yet (not-impl), never fails; every id a passing scenario proves follows,
+/// unless it is multiplayer and no four-seat scenario passes it. The
+/// expected outcomes come from the scenarios themselves (REVIEW-219 F23).
+#[test]
+fn the_corpus_runs_on_the_core_engine() {
+    let (inputs, results) = corpus_on(run::CoreEngine::new);
     for r in &results {
         assert!(
             matches!(r.outcome, run::Outcome::Pass | run::Outcome::NotImpl(_)),
@@ -79,21 +80,49 @@ fn the_corpus_runs_on_the_core_engine() {
             r.outcome
         );
     }
-    assert_eq!(outcome("moved-object-is-new"), run::Outcome::Pass);
-    assert_eq!(outcome("set-life-is-gain-or-loss"), run::Outcome::Pass);
-    assert!(matches!(
-        outcome("apnap-each-player-sacrifices"),
-        run::Outcome::NotImpl(_)
-    ));
-    assert!(matches!(
-        outcome("draw-from-empty-library"),
-        run::Outcome::NotImpl(_)
-    ));
-
+    let passing: Vec<&run::RunResult> = results
+        .iter()
+        .filter(|r| r.outcome == run::Outcome::Pass)
+        .collect();
+    assert!(!passing.is_empty(), "no scenario passes on gaussian");
     let rows = ledger::derive(&inputs.pin, &inputs.homes, &inputs.multi, &results);
     let status = |id: &str| rows.iter().find(|r| r.id == id).map(|r| r.status);
-    for id in ["400.7", "119.5", "119.3"] {
-        assert_eq!(status(id), Some(ledger::Status::Follows), "CR {id}");
+    for r in &passing {
+        for id in &r.cites {
+            let four = passing.iter().any(|p| p.seats >= 4 && p.cites.contains(id));
+            if !inputs.multi.covers(id) || four {
+                assert_eq!(
+                    status(id),
+                    Some(ledger::Status::Follows),
+                    "CR {id} ({})",
+                    r.path
+                );
+            }
+        }
     }
-    assert_ne!(status("101.4"), Some(ledger::Status::Follows));
+}
+
+/// The mutation check (AUDIT-w3 W3-7, REVIEW-219 F20): on each deliberately
+/// wrong engine, every scenario that passes on gaussian and cites a rule the
+/// mutation breaks must fail, and at least one such scenario exists.
+#[test]
+fn every_rule_claim_fails_on_an_engine_that_breaks_it() {
+    let (_, good) = corpus_on(run::CoreEngine::new);
+    for (m, ids) in run::engine::Mutation::ALL {
+        let (_, bad) = corpus_on(|| run::CoreEngine::mutant(m));
+        let mut claims = 0;
+        let mut survivors = Vec::new();
+        for (g, b) in good.iter().zip(&bad) {
+            let claims_rule = g.cites.iter().any(|c| ids.contains(&c.as_str()));
+            if g.outcome != run::Outcome::Pass || !claims_rule {
+                continue;
+            }
+            claims += 1;
+            if !matches!(b.outcome, run::Outcome::Fail(_)) {
+                survivors.push(g.path.clone());
+            }
+        }
+        assert!(claims > 0, "{m:?}: no passing scenario claims {ids:?}");
+        assert!(survivors.is_empty(), "{m:?} survives {survivors:?}");
+    }
 }
