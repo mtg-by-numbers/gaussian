@@ -55,12 +55,16 @@ pub enum LegWord {
     Life(u16),
 }
 
-/// A layer-4 subtype change of a `static` word (CR 613.1d, 205.3).
+/// What a `static` word changes: a layer-4 subtype (CR 613.1d, 205.3),
+/// power and toughness in layer 7c (`pump`, CR 613.4c) or a keyword in
+/// layer 6 (`grant`, CR 613.1f; its bit).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SubOp {
     Add,
     Remove,
     Set,
+    Pump(i16, i16),
+    Grant(u64),
 }
 
 /// Whom a `static` affects.
@@ -74,6 +78,12 @@ pub enum Scope {
     YourCreatures,
     /// `other-creatures`: every creature but its source.
     OtherCreatures,
+    /// `attached`: the object its source is attached to (CR 301.5c, 303.4e).
+    Attached,
+    /// `others-yours`: its controller's creatures but its source.
+    OthersYours,
+    /// `opponents`: creatures an opponent controls.
+    Opponents,
 }
 
 /// `static add-subtype|remove-subtype|set-subtype NAME SCOPE`: a static
@@ -199,22 +209,42 @@ fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
     })
 }
 
+/// `+P/+T` (either sign) as a power and toughness change.
+fn pump(line: u32, w: &str) -> Result<SubOp, Problem> {
+    let n = |x: &str| x.parse::<i16>().ok();
+    match w.split_once('/').map(|(p, t)| (n(p), n(t))) {
+        Some((Some(p), Some(t))) => Ok(SubOp::Pump(p, t)),
+        _ => err(line, format!("static pump {w:?}: +P/+T")),
+    }
+}
+
 fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
     let line = c.line;
-    let op = match c.word("add-subtype, remove-subtype or set-subtype")? {
-        "add-subtype" => SubOp::Add,
-        "remove-subtype" => SubOp::Remove,
-        "set-subtype" => SubOp::Set,
+    let (op, name) = match c.word("add-subtype, remove-subtype, set-subtype, pump or grant")? {
+        "add-subtype" => (SubOp::Add, c.word("a subtype name")?.to_string()),
+        "remove-subtype" => (SubOp::Remove, c.word("a subtype name")?.to_string()),
+        "set-subtype" => (SubOp::Set, c.word("a subtype name")?.to_string()),
+        "pump" => (pump(line, c.word("+P/+T")?)?, String::new()),
+        "grant" => {
+            let k = c.word("a keyword name (first-strike)")?;
+            let Some(bit) = super::def::keyword(k) else {
+                return err(line, format!("static grant {k:?}"));
+            };
+            (SubOp::Grant(bit), k.to_string())
+        }
         w => return err(line, format!("static {w:?}")),
     };
-    let name = c.word("a subtype name")?.to_string();
-    let scope = match c.word("self, creatures, your-creatures or other-creatures")? {
-        "self" => Scope::This,
-        "creatures" => Scope::Creatures,
-        "your-creatures" => Scope::YourCreatures,
-        "other-creatures" => Scope::OtherCreatures,
-        w => return err(line, format!("static scope {w:?}")),
-    };
+    let scope =
+        match c.word("a static scope (this, attached, yours, others-yours, opponents, all)")? {
+            "self" | "this" => Scope::This,
+            "creatures" | "all" => Scope::Creatures,
+            "your-creatures" | "yours" => Scope::YourCreatures,
+            "other-creatures" => Scope::OtherCreatures,
+            "attached" => Scope::Attached,
+            "others-yours" => Scope::OthersYours,
+            "opponents" => Scope::Opponents,
+            w => return err(line, format!("static scope {w:?}")),
+        };
     Ok(SubStatic { op, name, scope })
 }
 

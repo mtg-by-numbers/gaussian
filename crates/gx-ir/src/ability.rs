@@ -108,4 +108,6 @@ pub enum Ability {
         /// Its targets and effects.
         body: Body,
     },
+    /// A static ability (CR 604.1).
+    Static(crate::statics::StaticAbility),
 }

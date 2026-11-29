@@ -140,6 +140,7 @@ DEFWORD   := TYPE | SUPERTYPE | P "/" T | "ability" STR | "cost" MANA
            | "aura" | "equipment" | "equip" MANA
            | "colour" COLOUR+ | "protection" COLOUR+
            | "subtype" NAME | "static" SUBOP NAME SCOPE
+           | "static" ("pump" "+P/+T" | "grant" KEYWORD) SCOPE
            | "back" STR | "half" STR | "layout" WORD | "control-enchanted"
 AWORD     := "cost" ("sacrifice" ("this" | N STR) | "discard" N [STR]
            | "pay" "life" N) | "as-sorcery"
@@ -148,7 +149,8 @@ TKIND     := player | creature | permanent | spell | any
 WHERE     := you-control | opponent-controls | you-own | another
            | "power<="N | "subtype" NAME | "not-subtype" NAME
 SUBOP     := add-subtype | remove-subtype | set-subtype
-SCOPE     := self | creatures | your-creatures | other-creatures
+SCOPE     := this | attached | yours | others-yours | opponents | all
+           | self | creatures | your-creatures | other-creatures
 COLOUR    := W | U | B | R | G
 KEYWORD   := a 02-signature `[[keyword]]` name, `_` written `-` (first-strike)
 ACOST     := MANA and "{T}" symbols, in any order
@@ -380,7 +382,13 @@ the first filter of a routine with no `adds` is `#0`, the operand of
 removes or sets that subtype for its scope (613.1d). Subtype ids are numbered
 from 1 in the order the scenario first names them, one table per scenario, as
 the compiler numbers a program's. `subtype @h NAME` and `not-subtype @h NAME`
-read the live permanent's subtypes after layer 4.
+read the live permanent's subtypes after layer 4. `static pump +P/+T SCOPE`
+gives a static ability one layer-7c part (613.4c) and `static grant KEYWORD
+SCOPE` one layer-6 part (613.1f). The scope is the source (`this`, `self`),
+the object it is attached to (`attached`, 301.5c, 303.4e), or creatures: its
+controller's (`yours`, `your-creatures`), its controller's but itself
+(`others-yours`), an opponent's (`opponents`), every one (`all`,
+`creatures`) or every one but itself (`other-creatures`).
 
 </details>
 

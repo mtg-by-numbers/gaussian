@@ -69,7 +69,9 @@ fn family(l: &lower::Lowered, r: &gx_compile::layout::Row) -> &'static str {
         }
     }
     let kinds = |k: &[&str]| k.iter().any(|k| l.kinds.contains(*k));
-    if kinds(&["ObjectFilter::Subtype", "Filter::Subtype"]) {
+    if !r.statics.is_empty() {
+        "static ability"
+    } else if kinds(&["ObjectFilter::Subtype", "Filter::Subtype"]) {
         "subtype filter"
     } else if format!("{:?}", l.card.abilities).contains("Not(SameObject(Source))") {
         "another, or the source itself"

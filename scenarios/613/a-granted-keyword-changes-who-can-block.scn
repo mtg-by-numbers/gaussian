@@ -1,0 +1,33 @@
+# Layer 6 adds abilities: a static that gives its controller's creatures
+# flying makes a ground attacker one that only a creature with flying or
+# reach can block.
+scenario a-granted-keyword-changes-who-can-block
+cites 613.1f
+source cr-rule 613.1f
+seats 2
+format duel
+tag static layers combat keyword
+def "Wind Banner" enchantment static grant flying yours
+def "Field Hound" creature 2/2
+def "Tall Spider" creature 1/3 keywords reach
+
+[setup]
+card p1 battlefield "Wind Banner"
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Field Hound" as @ground
+card p2 battlefield "Tall Spider" as @spider
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @hound p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @spider @hound
+not-offered block @ground @hound

@@ -1,0 +1,35 @@
+# An Equipment's static gives the equipped creature +2/+0; equipped to
+# another creature, the bonus moves with it.
+scenario an-equipments-bonus-follows-it
+cites 301.5c
+source cr-rule 301.5c
+seats 2
+format duel
+tag static layers attach
+def "Iron Mace" artifact equipment equip {1} static pump +2/+0 attached
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Field Hound" as @first
+card p1 battlefield "Field Hound" as @second
+card p1 battlefield "Iron Mace" attached @first as @mace
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @first 4
+power @second 2
+
+[actions]
+p1 activate @mace target @second
+p1 pass
+p2 pass
+
+[expect]
+attached @mace @second
+power @first 2
+power @second 4
+toughness @second 2

@@ -365,6 +365,24 @@ abilities"). A triggered mana ability `engine:triggered mana ability`, a zone ch
 engine does not bucket `engine:zone change trigger`. How the engine reads
 the row is 08's "Compiled triggered abilities".
 
+**Static abilities** (decision of 2026-11-29, w7-static). The IR's
+`Ability::Static` holds a `StaticAbility`: a scope (`This`, `Attached`
+for "enchanted" or "equipped", CR 301.5c, 303.4e, or `Objects(ObjSet)`,
+CR 611.3a) and a list of `gx-ir::change::Change`, the change type shared
+with the effects a spell makes. Only `Ordinary` statics over objects
+lower, with pumps by constants (7c) and grants of the keywords `gx-ir` has
+(6); every other static kind, subject, change or amount refuses by its
+kind name. `gx-compile::statics` makes one part row per change and maps
+the scope onto the five tests the layer walk's `ce::part::Filter` has
+(source only, attached, card types any of, controller relation, other);
+any other filter atom refuses as `engine:static filter <atom>` (subtype,
+colour, compare, tapped and the rest), one kind per atom, so the census
+ranks the next filter step. An X amount, or a control change on anything
+but the attached object, refuses as `engine:static amount`; a ninth
+static on a face as `engine:static count`. `gx-compile` has no `gx-view`
+edge, so a program maps the part rows onto `ce::part::Part`
+(`gx-bench::real::statics`: routine ids `0x2000 + card * 8 + i`).
+
 **Routine compile** (`gx-compile::routine`): each IR instruction lowers to a
 fixed op pattern. Cost is linear in IR nodes; no op runs at compile time.
 
