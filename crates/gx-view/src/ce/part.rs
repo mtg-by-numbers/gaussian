@@ -221,6 +221,11 @@ pub struct Face {
     /// The colours the face has protection from (CR 702.16a), read with
     /// its protection keyword.
     pub protection: u8,
+    /// The basic land types the face has landwalk for (CR 702.14a,
+    /// 702.14c): Plains, Island, Swamp, Mountain, Forest at bits 0 to 4
+    /// ([`Program::basic_land_subtypes`] order), read with its landwalk
+    /// keyword.
+    pub landwalk: u8,
 }
 
 /// A card definition's layout byte (02-card-def.toml `layout`): which
@@ -270,6 +275,7 @@ impl Face {
         attach: 0,
         enchant: 0,
         protection: 0,
+        landwalk: 0,
     };
 }
 
@@ -379,6 +385,18 @@ pub trait Program {
     fn has_flex_mana(&self) -> bool {
         false
     }
+    /// Whether some face has landwalk ([`Face::landwalk`]): the block check
+    /// reads faces for it only when this is true (10 "Landwalk"). False by
+    /// default.
+    fn has_landwalk(&self) -> bool {
+        false
+    }
+    /// The program's subtype ids (02 "Subtypes in faces and filters") of
+    /// the basic land types Plains, Island, Swamp, Mountain, Forest; 0 for
+    /// one the program never names. Read only with [`has_landwalk`](Self::has_landwalk).
+    fn basic_land_subtypes(&self) -> [u16; 5] {
+        [0; 5]
+    }
     /// Triggered ability `i` of face `face` of card `card`, in printed
     /// order (08; `trig_index` and the observe step). None by default.
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Trigger<'_>> {
@@ -434,6 +452,12 @@ impl<T: Program + ?Sized> Program for &T {
     }
     fn has_flex_mana(&self) -> bool {
         (**self).has_flex_mana()
+    }
+    fn has_landwalk(&self) -> bool {
+        (**self).has_landwalk()
+    }
+    fn basic_land_subtypes(&self) -> [u16; 5] {
+        (**self).basic_land_subtypes()
     }
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Trigger<'_>> {
         (**self).trigger(card, face, i)

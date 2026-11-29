@@ -458,6 +458,59 @@ knows the keyword exists.
 
 </details>
 
+**Keyword mechanics from card text** (w7-mech; `gx-front::lower::mech`,
+`gx-compile::mech`). The front end lowers a mechanic one of three ways; the
+census prints `census: mechanic <name> <refused> <only gap>`
+(`gx-compile/tests/census_mech.rs`).
+
+```mermaid
+flowchart LR
+  N["mechanic node"] --> A{"engine reads a face byte or bit?"}
+  A -- yes --> K["(a) parameterised Keyword: protection, landwalk, enchant, equip, fortify, devoid"]
+  A -- no --> B{"an ability the compiler takes?"}
+  B -- yes --> X["(b) expanded in the front end: outlast"]
+  B -- no --> C["(c) refused: engine:mechanic NAME"]
+```
+
+- **(a)** `Keyword` carries the parameter; `gx-compile::mech` sets the bit and
+  the face bytes of `Row::mech` (`attach`, `enchant`, `protection`,
+  `landwalk`, served as `Face` fields): protection from colours (702.16a; any
+  other quality refuses `engine:protection quality`), landwalk for a basic land
+  type (702.14a; `engine:landwalk variant` otherwise), enchant (702.5a: the
+  hosts' card types become the face's enchant restriction and the Aura spell's
+  target; enchant player, graveyard cards, a subtype or a controller relation
+  refuse `engine:enchant filter`, since the attachment check reads card types
+  only), equip and fortify (702.6a, 702.67a: an activated ability of the mana
+  cost, sorcery timing, one target creature or land its controller controls,
+  `ATTACH_TO ctx.self, r0`; another cost or target refuses `engine:equip
+  variant`), devoid (702.114a: the face's colours are none, a
+  characteristic-defining ability that applies everywhere, 604.3).
+- **(b)** outlast (702.107a): `{cost}, {T}`, sorcery speed, a +1/+1 counter on
+  the source.
+- **(c)** every other `Ability::Mechanic` name refuses the card as
+  `engine:mechanic <name>`, counted for every card that names it (a name met
+  only in a filter counts too: that filter refuses the card anyway).
+
+<details>
+<summary>Full numbers: the mechanic census at w7-mech, top 12 by cards refused before</summary>
+
+| Mechanic | Way | Refused before | Only gap before | Refused after |
+|---|---|---:|---:|---:|
+| enchant | (a) | 1,228 | 1 | 49 |
+| equip | (a) | 606 | 0 | 0 |
+| protection | (a) | 295 | 80 | 33 |
+| ward | (c) | 220 | 17 | 220 |
+| landwalk | (a) | 180 | 72 | 4 |
+| morph | (c) | 153 | 40 | 153 |
+| devoid | (a) | 132 | 0 | 0 |
+| kicker | (c) | 126 | 0 | 126 |
+| convoke | (c) | 109 | 28 | 109 |
+| prowess | (c) | 97 | 29 | 97 |
+| affinity | (c) | 80 | 30 | 80 |
+| outlast | (b) | 12 | 2 | 0 |
+
+</details>
+
 A granted keyword (CR 613 layer 6) adds `(template id, parameter index)` to the
 object's ability list in `chars`; the parameters (costs, filters, numbers) were
 compiled with the card that grants it.

@@ -133,6 +133,9 @@ pub struct Def {
     /// `mana-choice C...`: `{T}`: add one mana of any one of those colours,
     /// one mana ability per colour in W U B R G order (CR 106.1, 605.1a).
     pub mana_choice: u8,
+    /// `landwalk TYPE`: landwalk for that basic land type (CR 702.14a),
+    /// Plains, Island, Swamp, Mountain, Forest at bits 0 to 4.
+    pub landwalk: u8,
 }
 
 /// The colour bits of `W U B R G` words (02-signature order), at least one.
@@ -290,6 +293,15 @@ fn ability_word(c: &mut Cur<'_>, d: &mut Def, w: &str) -> Result<bool, Problem> 
                 return err(line, format!("bad equip cost {m:?}"));
             }
             d.equip = Some(m.to_string());
+        }
+        "landwalk" => {
+            const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+            let t = c.word("a basic land type")?;
+            let Some(i) = BASICS.iter().position(|b| *b == t) else {
+                return err(line, format!("landwalk {t:?}: a basic land type"));
+            };
+            d.landwalk |= 1 << i;
+            d.keywords |= keyword("landwalk").unwrap_or(0);
         }
         "back" | "half" => d.faces.push(c.string("a def name")?),
         "layout" => {

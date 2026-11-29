@@ -287,6 +287,11 @@ fn attach_face(face: &mut Face, d: &Def, targets: &[Target], mutation: Mutation)
     use gx_view::ce::part::attach;
     face.colours = d.colours;
     face.protection = d.protection;
+    face.landwalk = if mutation == Mutation::LandwalkIgnored {
+        0
+    } else {
+        d.landwalk
+    };
     face.attach = match (d.attach, mutation) {
         (1, Mutation::AuraNotAura) => attach::NONE,
         (2, Mutation::EquipmentAsAura) | (1, _) => attach::AURA,
@@ -674,6 +679,12 @@ impl Program for ScenarioProgram {
     }
     fn has_flex_mana(&self) -> bool {
         self.flex
+    }
+    fn has_landwalk(&self) -> bool {
+        self.rows.iter().any(|r| r.face.landwalk != 0)
+    }
+    fn basic_land_subtypes(&self) -> [u16; 5] {
+        ["Plains", "Island", "Swamp", "Mountain", "Forest"].map(|n| self.ids.get(n).unwrap_or(0))
     }
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<Trigger<'_>> {
         self.trigger_row(self.face_row(card, face)?, usize::from(i))

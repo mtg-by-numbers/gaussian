@@ -1,0 +1,148 @@
+//! `gx-compile::mech`: the parameterised keywords of a face expanded into
+//! its row (02 "Keyword expansion").
+//!
+//! - Protection from colours (CR 702.16a) and landwalk (702.14a): the
+//!   signature bit plus the face byte the engine reads with it
+//!   ([`Mech::protection`], [`Mech::landwalk`]).
+//! - Enchant (702.5a, 303.4a): the face is an Aura, its enchant restriction
+//!   is the hosts' card types, and the Aura spell targets such a permanent
+//!   (303.4a, 608.3c). A controller relation refuses `engine:enchant
+//!   filter`: the attachment check (`gx_view::sba_cand::attach::host_fits`)
+//!   reads card types only.
+//! - Equip (702.6a) and fortify (702.67a): an activated ability of the
+//!   mana cost, sorcery timing, one target "creature (land) you control",
+//!   `ATTACH_TO` the source to it; the face is Equipment (Fortification).
+//!   A face without that subtype refuses `engine:equip variant`.
+//! - Devoid (702.114a): a characteristic-defining ability, so the face's
+//!   colours are none in every zone (604.3, 613.3); its bit is set for
+//!   filters that ask.
+//!
+//! Every other keyword is a bit ([`crate::layout::keyword_bit`]).
+//!
+//! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+
+use gx_ir::card::Card;
+use gx_ir::filter::Zone;
+use gx_ir::keyword::Keyword;
+use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
+use gx_prog::spell::{self, Pips, Target};
+
+use crate::filter::{Refusal, zone_code};
+use crate::layout::{AbilityRow, MAX_ABILITIES, Row, keyword_bit, types};
+use crate::routine;
+
+/// [`Mech::attach`] codes, equal to `gx_view::ce::part::attach`.
+pub mod attach {
+    /// Not an attachment.
+    pub const NONE: u8 = 0;
+    /// An Aura (CR 303.4).
+    pub const AURA: u8 = 1;
+    /// Equipment (CR 301.5).
+    pub const EQUIPMENT: u8 = 2;
+    /// A Fortification (CR 301.6).
+    pub const FORTIFICATION: u8 = 3;
+}
+
+/// The face bytes a program serves in `Face` (`gx_view::ce::part::Face`
+/// fields of the same names).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Mech {
+    /// What kind of attachment the face is ([`attach`]).
+    pub attach: u8,
+    /// An Aura's enchant restriction: host card type bits, 0 any permanent.
+    pub enchant: u16,
+    /// Colours the face has protection from (W U B R G bits 0 to 4).
+    pub protection: u8,
+    /// Basic land types the face has landwalk for (Plains, Island, Swamp,
+    /// Mountain, Forest bits 0 to 4).
+    pub landwalk: u8,
+}
+
+/// The signature bit of a parameterised keyword, 0 for one with none.
+pub fn bit(k: Keyword) -> u64 {
+    match k {
+        Keyword::Protection(_) => kw::PROTECTION,
+        Keyword::Landwalk(_) => kw::LANDWALK,
+        Keyword::Devoid => kw::DEVOID,
+        _ => 0,
+    }
+}
+
+fn subtype(c: &Card, s: &str) -> bool {
+    c.subtypes.iter().any(|x| x == s)
+}
+
+fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
+    let mut p: Pips = [0; 8];
+    for (d, s) in p.iter_mut().zip(m.pips) {
+        *d = s;
+    }
+    if let Some(g) = p.get_mut(spell::GENERIC) {
+        *g = m.generic;
+    }
+    p
+}
+
+/// The equip or fortify ability (CR 702.6a, 702.67a): sorcery speed, one
+/// target of `host` types its controller controls, attach the source.
+fn attach_row(m: &gx_ir::cost::ManaCost, host: u16) -> Result<AbilityRow, Refusal> {
+    let battlefield = 1u8 << zone_code(Zone::Battlefield);
+    Ok(AbilityRow {
+        cost: pips(m),
+        tap: false,
+        mana: spell::mana_bit(true, false, false, false),
+        ops: routine::assemble_text("ATTACH_TO ctx.self, r0\nRET")?,
+        adds: Vec::new(),
+        words: Vec::new(),
+        targets: vec![Target::plain(battlefield | Target::YOURS, host, false)],
+        regs: 1,
+        sorcery: true,
+        legs: Vec::new(),
+    })
+}
+
+/// Applies one keyword of card `c` to its row: the bit, then what the
+/// parameterised ones expand into.
+pub fn keyword(k: Keyword, c: &Card, row: &mut Row) -> Result<(), Refusal> {
+    row.keywords |= keyword_bit(k);
+    let equip = || "engine:equip variant".to_owned();
+    let ability = match k {
+        Keyword::Protection(m) => {
+            row.mech.protection |= m;
+            return Ok(());
+        }
+        Keyword::Landwalk(m) => {
+            row.mech.landwalk |= m;
+            return Ok(());
+        }
+        Keyword::Devoid => {
+            row.colours = 0;
+            return Ok(());
+        }
+        Keyword::Enchant(h) => {
+            if h.controller.is_some() || !subtype(c, "Aura") || !row.targets.is_empty() {
+                return Err("engine:enchant filter".into());
+            }
+            row.mech.attach = attach::AURA;
+            row.mech.enchant = h.types;
+            let battlefield = 1u8 << zone_code(Zone::Battlefield);
+            row.targets = vec![Target::plain(battlefield, h.types, false)];
+            return Ok(());
+        }
+        Keyword::Equip(m) if subtype(c, "Equipment") => {
+            row.mech.attach = attach::EQUIPMENT;
+            attach_row(&m, types::CREATURE)?
+        }
+        Keyword::Fortify(m) if subtype(c, "Fortification") => {
+            row.mech.attach = attach::FORTIFICATION;
+            attach_row(&m, types::LAND)?
+        }
+        Keyword::Equip(_) | Keyword::Fortify(_) => return Err(equip()),
+        _ => return Ok(()),
+    };
+    if row.abilities.len() == MAX_ABILITIES {
+        return Err("engine:abilities per face".into());
+    }
+    row.abilities.push(ability);
+    Ok(())
+}

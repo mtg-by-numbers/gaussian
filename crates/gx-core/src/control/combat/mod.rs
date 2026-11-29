@@ -19,8 +19,8 @@
 //! blockers (702.111), first and double strike add the first-strike damage
 //! step (702.7, 702.4, 510.4), trample assigns the excess to the attacked
 //! player or permanent with deathtouch making 1 lethal (702.19, 702.2c).
-//! Not built: landwalk (its land type is in the ability list, not a bit),
-//! protection's blocking clause (702.16), banding, flanking, and the
+//! Landwalk (702.14c) refuses blockers of a printed landwalker
+//! (`block::can_block`, 10 "Landwalk"). Not built: banding, flanking, and the
 //! attacking seat's own damage division among several blockers (`Choose`):
 //! each blocker but the last gets lethal damage in block order.
 

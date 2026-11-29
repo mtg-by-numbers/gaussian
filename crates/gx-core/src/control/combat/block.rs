@@ -176,6 +176,10 @@ fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !evasion_allows(&a, u) {
         return false;
     }
+    // 702.14c: skipped unless the program has a landwalk face (10 "Landwalk").
+    if a.any(kw::LANDWALK) && cx.env.derive.prog.has_landwalk() && landwalked(cx, &a, seat) {
+        return false;
+    }
     if !a.any(kw::MENACE) || blockers_of(cx, row) > 0 {
         return true;
     }
@@ -224,6 +228,51 @@ fn attacker_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         gx_state::store::ObjRef::from_u32(c.obj),
     )?;
     super::unit(cx, s as usize)
+}
+
+/// CR 702.14c: whether attacker `a` can't be blocked because `seat`, the
+/// defending player, controls a land with a basic land type its face has
+/// landwalk for (702.14a). Printed landwalk only: the face is the one
+/// whose abilities the attacker has (`chars::ability_face`), and an
+/// attacker that lost all abilities (613.1f) has none; the lands' subtypes
+/// are read from `chars` (205.3, 613.1d), so a type-changing effect counts.
+fn landwalked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    a: &Unit,
+    seat: u8,
+) -> bool {
+    use gx_view::chars::{self, ch_flag};
+    use gx_view::derive::Buffer;
+    const LAND: u16 = 1 << 8;
+    let prog = cx.env.derive.prog;
+    let si = usize::from(a.obj.slot);
+    let Some(s) = cx.g.regions().slots.get(si).copied() else {
+        return false;
+    };
+    let field = super::field(cx);
+    let v = cx.d.view();
+    let walks = chars::get(&v, si)
+        .filter(|e| e.flags & ch_flag::LOST_ALL == 0)
+        .and_then(|_| chars::ability_face(chars::copies(v.ce_orders), &s, v.chars, si))
+        .map_or(0, |(card, face)| prog.face(card, face).landwalk);
+    let mut want = [0u16; 5];
+    for (i, (w, id)) in want.iter_mut().zip(prog.basic_land_subtypes()).enumerate() {
+        if walks & 1 << i != 0 {
+            *w = id;
+        }
+    }
+    if want.iter().all(|&w| w == 0) {
+        return false;
+    }
+    super::members(&field, 0).any(|p| {
+        chars::get(&v, p).is_some_and(|e| {
+            e.controller() == seat
+                && chars::types(&e) & LAND != 0
+                && chars::subtypes(prog, &e)
+                    .iter()
+                    .any(|&id| id != 0 && want.contains(&id))
+        })
+    })
 }
 
 /// CR 509.1b and the evasion keywords: whether `b` may block `a`.
