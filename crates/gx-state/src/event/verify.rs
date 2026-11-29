@@ -231,6 +231,11 @@ pub fn seat_facets(a: &Seat, b: &Seat) -> FacetSet {
 /// (13-seat-header.toml; set by `GameOver`, cleared by `Restart`).
 pub const GAME_OVER: u8 = 1 << 1;
 
+/// Bit of the seat header's `flags` byte that says the engine pays costs
+/// itself (13-seat-header.toml; 05 "Automatic payment"): a game option,
+/// written once by `GameSetup` (GAME facet).
+pub const AUTOPAY: u8 = 1 << 2;
+
 /// Facets whose fields differ between two store headers.
 pub fn header_facets(a: &Header, b: &Header) -> FacetSet {
     let mut f = 0;
@@ -238,11 +243,12 @@ pub fn header_facets(a: &Header, b: &Header) -> FacetSet {
     if sa[0..4] != sb[0..4] {
         f |= facet::TURN | facet::CONTROL;
     }
-    if sa[4] != sb[4] || (sa[7] ^ sb[7]) & !GAME_OVER != 0 {
+    if sa[4] != sb[4] || (sa[7] ^ sb[7]) & !(GAME_OVER | AUTOPAY) != 0 {
         f |= facet::SEAT_STATUS;
     }
-    // `winners` and the `game_over` flag (13-seat-header.toml; CR 104.2).
-    if sa[5] != sb[5] || (sa[7] ^ sb[7]) & GAME_OVER != 0 {
+    // `winners`, the `game_over` flag (13-seat-header.toml; CR 104.2) and
+    // the `autopay` option, `GameSetup`'s (GAME).
+    if sa[5] != sb[5] || (sa[7] ^ sb[7]) & (GAME_OVER | AUTOPAY) != 0 {
         f |= facet::GAME;
     }
     // `format`: written once, by `GameSetup` (CR 103.1), whose write-set is

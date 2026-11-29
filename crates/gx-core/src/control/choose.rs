@@ -352,7 +352,8 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 let v = cx.d.view();
                 any_left(cx.g, &v, at, k, d.seat)
             };
-            if picked < byte(cx.g, at + MIN) && left && k != kind::YES_NO {
+            // A yes/no choice lists only `CHOOSE` 0 and 1 (REVIEW-main-1b83484 F23).
+            if k == kind::YES_NO || (picked < byte(cx.g, at + MIN) && left) {
                 return Err(StepError::OutOfRange);
             }
             return cx.set(at + PICKED, 1, max as u64);
@@ -362,6 +363,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let x = arg_of(action) as usize;
     if k == kind::YES_NO {
+        if x > 1 {
+            return Err(StepError::OutOfRange);
+        }
         let bit = 1u16.checked_shl(u32::from(d.seat)).unwrap_or(0);
         let w = cx.read(at + SET, 2) as u16;
         let yes = if x != 0 { bit << 8 } else { 0 };

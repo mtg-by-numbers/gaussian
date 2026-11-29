@@ -316,6 +316,18 @@ fn apply<J, L, G, X>(g, d, log, scratch, tag, i): Result
   step(g, d, log, scratch)
 ```
 
+`apply` is all or nothing over `ChoiceMade` and the posing frame's
+`resume` (D6), not over the `step` after it: a resume that fails leaves the
+decision pending and the store, the decision record and the `Full` log as
+they were. The guard is a savepoint under an open mark, else a mark of its
+own. A priority cast or activation (`CAST`, `ACTIVATE`; 601.2a, 602.2a)
+answered with no mark open skips the guard: its `begin` opens the action's
+own undo mark, so `ChoiceMade` is its only earlier write, and the capacity
+refusals that `begin` does not roll back (a mark level, frame stack room)
+are checked first. Per-game options chosen at setup (automatic payment,
+[05](05-cast-resolve.md)) live in 13's seat header `flags`, written by
+`GameSetup`.
+
 ```text
 Priority handler (CR 117)
   if passes == live:                                                       // 117.4, checked first

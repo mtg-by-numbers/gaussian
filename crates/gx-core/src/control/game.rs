@@ -85,6 +85,17 @@ pub fn start<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     setup: &Setup<'_>,
 ) -> Result<(), StepError> {
+    start_with(cx, setup, Options::DEFAULT)
+}
+
+pub use super::cast::autopay::Options;
+
+/// [`start`] with game options.
+pub fn start_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    setup: &Setup<'_>,
+    options: Options,
+) -> Result<(), StepError> {
     let n = setup.decks.len();
     if cx.g.regions().control.depth != 0 {
         return Err(StepError::Started);
@@ -107,7 +118,8 @@ pub fn start<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let b = cx.batch()?;
     // Starting life is set, not gained (CR 103.4, 119.1): `GameSetup`
     // writes it, so no `GainLife` row and no `LIFE_GAINED` tally.
-    cx.emit_with(&game_setup(b, n, 0, setup.format, setup.life), &[])?;
+    let ev = game_setup(b, n, 0, setup.format, setup.life, options.autopay);
+    cx.emit_with(&ev, &[])?;
     for (s, deck) in setup.decks.iter().enumerate() {
         for &card in deck.iter() {
             let slot = free_slot(cx.g).ok_or_else(no_slot)?;
@@ -124,11 +136,11 @@ pub fn start<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-fn game_setup(b: u16, seats: usize, start: u8, format: u8, life: u32) -> Event {
+fn game_setup(b: u16, seats: usize, start: u8, format: u8, life: u32, autopay: bool) -> Event {
     Event::new(gx_state::event::EventKind::GameSetup, b)
         .with_seat(start)
         .with_b(life)
-        .with_c(seats as u32 & 0xff | (format as u32) << 8)
+        .with_c(seats as u32 & 0xff | (format as u32) << 8 | u32::from(autopay) << 16)
 }
 
 fn no_slot() -> StepError {
@@ -265,7 +277,9 @@ fn deal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .get(HEADER_FORMAT)
             .copied()
             .unwrap_or(0);
-    cx.emit_with(&game_setup(b, n, start as u8, format, 0), &[])?;
+    // The deal's `GameSetup` keeps the options the setup chose.
+    let autopay = super::cast::autopay_on(cx.g);
+    cx.emit_with(&game_setup(b, n, start as u8, format, 0, autopay), &[])?;
     cx.set(at + START, 1, start as u64)?;
     for s in 0..n {
         if live & (1 << s) != 0 {

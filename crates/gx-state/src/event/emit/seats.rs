@@ -105,8 +105,10 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// `GameSetup` (CR 103.1, 103.2, 103.4): writes the header's seat count
-    /// (`c` low byte, 1 to N), starting seat (`seat`) and format row (`c`
-    /// bits 8 to 15), so `control::game` records them through `emit`. A
+    /// (`c` low byte, 1 to N), starting seat (`seat`), format row (`c`
+    /// bits 8 to 15) and the `autopay` game option (`c` bit 16, the seat
+    /// header's `flags` bit 2; 05 "Automatic payment"), so `control::game`
+    /// records them through `emit`. A
     /// nonzero `b` is the starting life every seat of the game begins with
     /// (103.4): a set, not a gain (119.1), so no `LIFE_GAINED` tally moves;
     /// 0 leaves life as it is. Every save comes before the first write.
@@ -118,13 +120,13 @@ impl<B: MarkOps> Regions<'_, B> {
             || seats > self.n
             || seats > self.seats.len()
             || start >= seats
-            || ev.c() >> 16 != 0
+            || ev.c() >> 17 != 0
         {
             return Err(EmitError::BadOperand(k));
         }
         let life = i32::try_from(ev.b).map_err(|_| EmitError::BadOperand(k))?;
         self.save_header(header_at::N_SEATS, 2, ev.batch)?;
-        self.save_header(header_at::FORMAT, 1, ev.batch)?;
+        self.save_header(header_at::FORMAT, 2, ev.batch)?;
         if life != 0 {
             for s in 0..seats {
                 self.save_seat(s, seat_at::LIFE, 4, ev.batch)?;
@@ -138,6 +140,14 @@ impl<B: MarkOps> Regions<'_, B> {
             if let Some(b) = self.seat_fields.get_mut(at) {
                 *b = v;
             }
+        }
+        let autopay = if ev.c() >> 16 & 1 != 0 {
+            verify::AUTOPAY
+        } else {
+            0
+        };
+        if let Some(fl) = self.seat_fields.get_mut(header_at::FLAGS) {
+            *fl = *fl & !verify::AUTOPAY | autopay;
         }
         // Every seat in the game is dirty: the format (`GAME`) is a seat
         // input of 704.6c even when no life is set (09; REVIEW-main F15).

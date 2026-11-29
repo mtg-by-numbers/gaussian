@@ -1,0 +1,205 @@
+//! `gx-core::control::cast::autopay`: automatic payment, a game option
+//! (CR 601.2g, 601.2h, 605.3a, 106.4).
+//!
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Automatic payment".
+//!
+//! With the seat header's `autopay` bit set (`GameSetup`, chosen at setup by
+//! `game::Options`), the `Cast` frame's mana window is not posed when the
+//! engine's one rule pays the locked total from mechanical sources: the
+//! frame activates the rule's lowest-slot source through `activate::begin`,
+//! exactly as an answer to the window would, and opens the window again
+//! when that ability's frame pops; once the pool pays, it pays (601.2h).
+//!
+//! The rule, run on the state at each opening:
+//!
+//! 1. A **mechanical** mana ability is one with the 605.1a bit, a `{T}`
+//!    cost and no other cost, no target, and an effect of constant
+//!    `ADD_MANA` ops only. Every other mana ability (a mana cost, a side
+//!    effect, an amount read from a register) is never chosen by the rule.
+//! 2. While the pool plus the mana the chosen sources add does not pay:
+//!    if a coloured pip (W, U, B, R, G, C, in that order) has fewer
+//!    unrestricted units of its type than pips, choose for it the source
+//!    whose mechanical abilities add the fewest types, ties by lowest
+//!    slot, using its lowest-index ability that adds that type; otherwise
+//!    (generic and snow pips) choose the source adding the fewest types,
+//!    ties by lowest slot, with its lowest-index mechanical ability. A
+//!    source is chosen at most once (one `{T}`).
+//! 3. When no source is left to choose, the rule does not pay and the
+//!    window is posed as without the option.
+//!
+//! The rule reads only the store, so the same state gives the same plan.
+
+use gx_prog::spell::Ability;
+use gx_state::event::{mana as unit, verify};
+
+use super::*;
+use crate::control::activate::{self as act_, MAX_ABILITIES, SLOT_WORDS};
+
+/// Per-game options chosen at setup and kept in the store (the seat
+/// header's `flags`, written by `GameSetup`), so replays and blobs carry
+/// them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Options {
+    /// Automatic payment (05 "Automatic payment"): the engine pays a cast's
+    /// mana by its one documented rule instead of posing the mana window,
+    /// whenever that rule's sources pay; off by default.
+    pub autopay: bool,
+}
+
+impl Options {
+    /// Every option off.
+    pub const DEFAULT: Self = Self { autopay: false };
+}
+
+/// What the mana window does under automatic payment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Auto {
+    /// The pool pays the locked total: pay (601.2h).
+    Pay,
+    /// Activate ability `.1` of the permanent in slot `.0` (605.3a).
+    Activate(u16, u8),
+    /// The rule does not pay: pose the window.
+    Ask,
+}
+
+/// Whether the game was set up with automatic payment (the seat header's
+/// `flags` bit 2, 13-seat-header.toml).
+pub fn autopay_on<G: EmitStore + ?Sized>(g: &mut G) -> bool {
+    g.regions()
+        .seat_fields
+        .get(offset_of!(SeatHeader, flags))
+        .is_some_and(|&f| f & verify::AUTOPAY != 0)
+}
+
+/// The mana types (bit t for type t) a mechanical mana ability adds; 0
+/// when `ab` is not mechanical (see the module doc, rule 1).
+pub fn mechanical(ab: &Ability<'_>) -> u8 {
+    use gx_prog::op::{Instr, Opcode};
+    if !ab.mana || !ab.tap || ab.cost != [0; 8] || !ab.effect.targets.is_empty() {
+        return 0;
+    }
+    let mut types = 0u8;
+    for &op in ab.effect.ops {
+        if let Some(w) = act_::yield_of(op, ab.effect.consts) {
+            let t = unit::ty(unit::key_of(w));
+            if (w >> 16) & 0xff == 0 || usize::from(t) >= unit::TYPES {
+                return 0;
+            }
+            types |= 1 << t;
+        } else if Instr::decode(op).map_or(true, |i| i.op != Opcode::Ret) {
+            return 0;
+        }
+    }
+    types
+}
+
+/// The source the rule chooses among the untaken slots of `mine`: the
+/// fewest types, then the lowest slot; with `want`, only a source with a
+/// mechanical ability adding that type. Returns (slot, ability index).
+fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    mine: &[u32; SLOT_WORDS],
+    taken: &[u32; SLOT_WORDS],
+    want: Option<u8>,
+) -> Option<(u16, u8)> {
+    let prog = cx.env.derive.prog;
+    let mut best: Option<(u32, u16, u8)> = None;
+    for slot in act_::bits(mine) {
+        let gone = taken
+            .get(usize::from(slot) / 32)
+            .is_some_and(|w| w & (1 << (slot % 32)) != 0);
+        if gone {
+            continue;
+        }
+        let (mut all, mut first) = (0u8, None);
+        for i in 0..MAX_ABILITIES {
+            let Some(ab) = act_::ability_of(cx.g, prog, slot, i) else {
+                break;
+            };
+            let m = mechanical(&ab);
+            if m == 0 || !act_::ready(cx, seat, slot, &ab, true) {
+                continue;
+            }
+            all |= m;
+            if first.is_none() && want.is_none_or(|t| m & (1 << t) != 0) {
+                first = Some(i);
+            }
+        }
+        if let Some(i) = first
+            && best.is_none_or(|(n, _, _)| all.count_ones() < n)
+        {
+            best = Some((all.count_ones(), slot, i));
+        }
+    }
+    best.map(|(_, s, i)| (s, i))
+}
+
+/// The first coloured type whose pips outnumber the unrestricted units of
+/// that type in `cells`.
+fn short_colour(cells: &[u32; unit::CELLS], pips: &Pips) -> Option<u8> {
+    (0..unit::TYPES as u8).find(|&t| {
+        let have: u32 = cells
+            .iter()
+            .filter(|&&c| {
+                let k = unit::key_of(c);
+                unit::class(k) == 0 && unit::ty(k) == t
+            })
+            .map(|&c| u32::from(unit::count(c)))
+            .sum();
+        pips.get(usize::from(t))
+            .is_some_and(|&n| u32::from(n) > have)
+    })
+}
+
+/// Adds what ability `i` of the permanent in `slot` makes to `cells`.
+fn add_yield<G: EmitStore>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    slot: u16,
+    i: u8,
+    cells: &mut [u32; unit::CELLS],
+) {
+    if let Some(ab) = act_::ability_of(g, prog, slot, i) {
+        for &op in ab.effect.ops {
+            if let Some(w) = act_::yield_of(op, ab.effect.consts) {
+                mana::merge(cells, w);
+            }
+        }
+    }
+}
+
+/// The rule's step for `seat` paying `pips` (the module doc): pay, the
+/// lowest-slot source of the plan, or ask.
+pub fn next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    pips: &Pips,
+) -> Auto {
+    let mut cells = mana::pool(cx.g, seat);
+    if mana::plan(&cells, pips, 0).is_some() {
+        return Auto::Pay;
+    }
+    let prog = cx.env.derive.prog;
+    let mine = act_::controlled(cx, seat);
+    let mut taken = [0u32; SLOT_WORDS];
+    let mut low: Option<(u16, u8)> = None;
+    let sources: u32 = mine.iter().map(|w| w.count_ones()).sum();
+    for _ in 0..sources {
+        let want = short_colour(&cells, pips);
+        let Some((slot, i)) = pick(cx, seat, &mine, &taken, want) else {
+            return Auto::Ask;
+        };
+        if let Some(w) = taken.get_mut(usize::from(slot) / 32) {
+            *w |= 1 << (slot % 32);
+        }
+        if low.is_none_or(|(s, _)| slot < s) {
+            low = Some((slot, i));
+        }
+        add_yield(cx.g, prog, slot, i, &mut cells);
+        if mana::plan(&cells, pips, 0).is_some() {
+            return low.map_or(Auto::Ask, |(s, i)| Auto::Activate(s, i));
+        }
+    }
+    Auto::Ask
+}
