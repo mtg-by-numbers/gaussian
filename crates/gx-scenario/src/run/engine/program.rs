@@ -9,10 +9,10 @@
 //! armed engine never allocates through the program.
 
 use super::mutant::Mutation;
-use crate::dsl::{Def, TargetKind};
+use crate::dsl::{Activated, Def, TargetKind};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{GENERIC, Pips, SNOW, Spell, Target, Timing};
+use gx_prog::spell::{Ability, GENERIC, Pips, SNOW, Spell, Target, Timing, mana_bit};
 use gx_view::ce::part::{Face, Part, Program, Static, zone_bit};
 use std::collections::BTreeMap;
 
@@ -31,6 +31,77 @@ struct Row {
     targets: Vec<Target>,
     ops: Vec<Op>,
     spell: bool,
+    x: bool,
+    modes: u8,
+    divide: u16,
+    abilities: Vec<AbilityRow>,
+}
+
+/// One activated ability of a row (CR 602.1).
+struct AbilityRow {
+    cost: Pips,
+    tap: bool,
+    mana: bool,
+    ops: Vec<Op>,
+    consts: Vec<u32>,
+}
+
+/// Routine ids of activated abilities: `ABILITY_ROUTINES + row * 8 + i`,
+/// above every spell row's `row + 1`.
+const ABILITY_ROUTINES: u16 = 0x400;
+/// Activated abilities per def.
+const ABILITIES: usize = 8;
+
+/// One `adds` mana word: a single mana type's units (`{R}`, `{G}{G}`, `{2}`
+/// as colourless), as `gx-state::event::mana::word`.
+fn mana_word(m: &str) -> Result<u32, String> {
+    use gx_state::event::mana;
+    let p = pips(m, true)?;
+    let mut kinds = p.iter().enumerate().filter(|(_, n)| **n > 0);
+    match (kinds.next(), kinds.next()) {
+        (Some((ty, &n)), None) if ty < mana::TYPES => {
+            Ok(mana::word(mana::key(0, ty as u8, mana::GENERIC), n))
+        }
+        _ => Err(format!("adds {m}: one mana type per word")),
+    }
+}
+
+/// The 605.1a mana-ability bit of an effect (gx-prog `mana_bit`): no target
+/// (activated abilities have none here), an `ADD_MANA`, no loyalty cost, and
+/// no card moved to or from a library (`DRAW`, `MILL`, `SHUFFLE`, `SEARCH`).
+fn mana_ability(ops: &[Op], mutation: Mutation) -> bool {
+    use gx_prog::op::{Instr, Opcode};
+    let codes = || {
+        ops.iter()
+            .filter_map(|o| Instr::decode(*o).ok().map(|i| i.op))
+    };
+    let adds = codes().any(|c| c == Opcode::AddMana);
+    let library = codes().any(|c| {
+        matches!(
+            c,
+            Opcode::Draw | Opcode::Mill | Opcode::Shuffle | Opcode::Search
+        )
+    });
+    match mutation {
+        Mutation::ManaBitIgnored => false,
+        Mutation::AbilityWithoutStack => true,
+        _ => mana_bit(false, adds, false, library),
+    }
+}
+
+fn ability_row(a: &Activated, mutation: Mutation) -> Result<AbilityRow, String> {
+    let ops = routine(Some(&a.does))?;
+    Ok(AbilityRow {
+        cost: pips(&a.cost, false)?,
+        tap: a.tap,
+        mana: mana_ability(&ops, mutation),
+        consts: a
+            .adds
+            .iter()
+            .map(|m| mana_word(m))
+            .collect::<Result<_, _>>()?,
+        ops,
+    })
 }
 
 /// The card table of one scenario.
@@ -127,6 +198,14 @@ impl ScenarioProgram {
         }
         let cost = pips(d.cost.as_deref().unwrap_or(""), false)?;
         face.mana_value = cost.iter().sum();
+        if d.activated.len() > ABILITIES {
+            return Err(format!("at most {ABILITIES} activated abilities"));
+        }
+        let abilities = d
+            .activated
+            .iter()
+            .map(|a| ability_row(a, mutation))
+            .collect::<Result<_, _>>()?;
         Ok(Row {
             face,
             timing: if d.types & INSTANT != 0 {
@@ -138,6 +217,10 @@ impl ScenarioProgram {
             targets: d.targets.iter().copied().map(target).collect(),
             ops: routine(d.does.as_deref())?,
             spell: d.types & (INSTANT | 1 << 13) != 0,
+            x: d.x,
+            modes: d.modes,
+            divide: d.divide,
+            abilities,
         })
     }
 
@@ -172,10 +255,26 @@ impl ScenarioProgram {
             consts: &[],
             regs: 1,
             routine: u16::try_from(row + 1).unwrap_or(u16::MAX),
-            // The card table has no modes, X or divided amounts yet (16).
-            modes: 0,
-            x: false,
-            divide: 0,
+            modes: r.modes,
+            x: r.x,
+            divide: r.divide,
+        })
+    }
+
+    fn ability_row(&self, row: usize, i: usize) -> Option<Ability<'_>> {
+        let a = self.rows.get(row)?.abilities.get(i)?;
+        let routine = ABILITY_ROUTINES + u16::try_from(row * ABILITIES + i).ok()?;
+        Some(Ability {
+            cost: a.cost,
+            tap: a.tap,
+            mana: a.mana,
+            effect: Spell {
+                ops: &a.ops,
+                consts: &a.consts,
+                regs: 1,
+                routine,
+                ..Spell::EMPTY
+            },
         })
     }
 }
@@ -195,5 +294,12 @@ impl Program for ScenarioProgram {
     }
     fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
         self.spell_row(usize::from(routine).checked_sub(1)?)
+    }
+    fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
+        self.ability_row(*self.bound.get(&card)?, usize::from(i))
+    }
+    fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
+        let k = usize::from(routine.checked_sub(ABILITY_ROUTINES)?);
+        self.ability_row(k / ABILITIES, k % ABILITIES)
     }
 }

@@ -304,7 +304,13 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
                 | Expect::Counter(h, _, _)
                 | Expect::Damage(h, _)
                 | Expect::Power(h, _)
-                | Expect::Toughness(h, _) => used.push(h),
+                | Expect::Toughness(h, _)
+                | Expect::Mode(h, _)
+                | Expect::Share(h, _, _) => used.push(h),
+                Expect::Library(s, hs) => {
+                    seats.push(*s);
+                    used.extend(hs.iter().map(String::as_str));
+                }
                 Expect::Events(..) | Expect::TapeEmpty | Expect::NoDecision => {}
             },
         }

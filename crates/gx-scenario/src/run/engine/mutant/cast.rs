@@ -1,0 +1,162 @@
+//! `gx-scenario::run::engine::mutant::cast`: the casting and priority
+//! mutations (601.2f, 117.3a, 117.3b, 117.3c, 608.2b). Each emulates a wrong engine
+//! around one decision verb (117.3c covers activations too): mana given back, a pass forced on the seat that
+//! should hold priority, or a fizzled spell's effect run anyway. A fixture,
+//! never a game.
+
+use super::super::verbs::{Answer, Kind};
+use super::super::{Game, Layout};
+use super::Mutation;
+use crate::dsl::{Action, Arg, Seat, Verb};
+use crate::run::Refusal;
+use gx_core::control::DecisionKind;
+use gx_core::legal::{class, code};
+use gx_state::event::{Event, EventKind, mana};
+use gx_state::store::{self, ObjRef};
+use gx_state::zone;
+use gx_view::ce::part::Program;
+
+/// A spell on the stack before a pass, for [`Mutation::NoTargetRecheck`].
+pub(in crate::run::engine) struct OnStack {
+    obj: ObjRef,
+    card: u16,
+    seat: u8,
+    /// Its object targets (players are never stale).
+    targets: Vec<u32>,
+    regs: [u32; 8],
+}
+
+impl<G: Layout> Game<G> {
+    /// [`Mutation::XLeftOut`]: X colourless units back after the cast.
+    pub(in crate::run::engine) fn x_refund(&mut self, a: &Action) -> Result<(), Refusal> {
+        if self.mutation != Mutation::XLeftOut {
+            return Ok(());
+        }
+        let x = a
+            .args
+            .windows(2)
+            .find_map(|w| match w {
+                [Arg::Word(k), Arg::Int(v)] if k == "x" => u8::try_from(*v).ok(),
+                _ => None,
+            })
+            .unwrap_or(0);
+        if x > 0 {
+            let key = mana::key(0, 5, mana::GENERIC);
+            let ev = Event::new(EventKind::AddMana, 0)
+                .with_seat(a.seat.0)
+                .with_c(mana::word(key, x));
+            self.emit(ev)?;
+        }
+        Ok(())
+    }
+
+    /// [`Mutation::CastPassesPriority`] after a cast, and
+    /// [`Mutation::ResolvePassesPriority`] after a pass that resolved: the
+    /// seat given priority passes it at once.
+    pub(in crate::run::engine) fn priority_mutation(
+        &mut self,
+        verb: Verb,
+        [stack, steps]: [usize; 2],
+    ) -> Result<(), Refusal> {
+        let now = self.stack_len();
+        let began = self.log.of(EventKind::StepBegin as u8) as usize > steps;
+        let active = self.g.regions().turn_plan.active;
+        let hit = match self.mutation {
+            Mutation::StepPassesPriority => began,
+            Mutation::CastPassesPriority => {
+                matches!(verb, Verb::Cast | Verb::Activate) && now > stack
+            }
+            Mutation::ResolvePassesPriority => verb == Verb::Pass && now < stack,
+            _ => false,
+        };
+        if !hit {
+            return Ok(());
+        }
+        let Some(d) = self.pending()? else {
+            return Ok(());
+        };
+        if d.kind != DecisionKind::Priority
+            || (self.mutation == Mutation::StepPassesPriority && d.answerer != active)
+        {
+            return Ok(());
+        }
+        let pass = Action {
+            seat: Seat(d.answerer),
+            verb: Verb::Pass,
+            args: Vec::new(),
+        };
+        let ans = Answer {
+            want: code(class::PASS, 0),
+            alt: None,
+            kind: Kind::Verb,
+        };
+        self.answer(&pass, ans).map(|_| ())
+    }
+
+    /// The spells on the stack before a pass, when the mutation skips the
+    /// target recheck.
+    pub(in crate::run::engine) fn unchecked_targets(&mut self, verb: Verb) -> Vec<OnStack> {
+        if self.mutation != Mutation::NoTargetRecheck || verb != Verb::Pass {
+            return Vec::new();
+        }
+        let n = self.n();
+        let slots: Vec<u16> = {
+            let r = self.g.regions();
+            zone::segment(r.order, r.zones, r.index, zone::stack(n)).to_vec()
+        };
+        let mut out = Vec::new();
+        for sl in slots {
+            let Some(s) = self.g.regions().slots.get(sl as usize).copied() else {
+                continue;
+            };
+            let Some(spell) = self.prog.spell(s.card, s.face) else {
+                continue;
+            };
+            let count = spell.targets.len();
+            let players: Vec<bool> = spell.targets.iter().map(|t| t.players).collect();
+            let obj = ObjRef {
+                slot: sl,
+                incarnation: s.incarnation,
+            };
+            let regs = gx_core::control::cast::targets_of(&mut *self.g, obj, count);
+            let targets = regs
+                .iter()
+                .zip(&players)
+                .filter(|(_, p)| !**p)
+                .map(|(t, _)| *t)
+                .collect();
+            out.push(OnStack {
+                obj,
+                card: s.card,
+                seat: s.controller(),
+                targets,
+                regs,
+            });
+        }
+        out
+    }
+
+    /// Runs the effect of every spell that left the stack with all its
+    /// object targets gone: what an engine without 608.2b's recheck does.
+    pub(in crate::run::engine) fn resolve_unchecked(
+        &mut self,
+        list: Vec<OnStack>,
+    ) -> Result<(), Refusal> {
+        for s in list {
+            let gone = store::resolve(self.g.regions().slots, s.obj).is_none();
+            let slots = self.g.regions().slots;
+            let fizzled = !s.targets.is_empty()
+                && s.targets
+                    .iter()
+                    .all(|t| store::resolve(slots, ObjRef::from_u32(*t)).is_none());
+            if !gone || !fizzled {
+                continue;
+            }
+            let Some(ops) = self.prog.spell(s.card, 0).map(|sp| sp.ops.to_vec()) else {
+                continue;
+            };
+            let _ = self.exec(s.seat, s.regs, &ops)?;
+        }
+        Ok(())
+    }
+}

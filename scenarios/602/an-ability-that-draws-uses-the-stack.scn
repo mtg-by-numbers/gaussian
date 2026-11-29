@@ -1,0 +1,38 @@
+# An ability that adds mana but also draws a card is not a mana ability:
+# activating it pays its {T} cost and puts it on the stack, and the
+# activator gets priority with it there. Nothing happens until both seats
+# pass; then it adds its mana and draws.
+scenario an-ability-that-draws-uses-the-stack
+cites 602.2a 605.1a 117.3c
+source cr-rule 605.1a
+seats 2
+format duel
+tag activate mana
+def "Seeker Idol" artifact activated {T} "ADD_MANA ctx.controller, k0; DRAW ctx.controller, #1; RET" adds {R}
+
+[setup]
+card p1 battlefield "Seeker Idol" as @idol
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @idol
+
+[expect]
+tapped @idol
+count p1 stack 1
+count p1 hand 0
+pool p1 0
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+count p1 hand 1
+pool p1 1
+decision p1 priority main1

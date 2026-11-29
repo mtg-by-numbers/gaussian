@@ -1,0 +1,77 @@
+//! `gx-scenario::run::engine::mutant::replace`: [`Mutation::AppliedSetsDropped`]
+//! (CR 614.5, 616.1f) and [`Mutation::RestartSkipsOp`] (CR 608.2c). After a decision verb, the open `Replace` frame's
+//! waiting rows lose their applied sets, as an engine whose `load` dropped
+//! them would: a replacement that already modified an event may then apply
+//! to its children again. The byte positions follow gx-core's `replace`
+//! frame (07-replace-frame.toml through `ReplaceFrame`); a fixture, never a game.
+
+use super::super::{Counts, Game, Layout, ScenarioTape};
+use super::Mutation;
+use crate::run::Refusal;
+use core::mem::offset_of;
+use gx_core::control::{Ctx, FrameKind, replace_run};
+use gx_state::journal::Full;
+use gx_state::store::d04_control_stack::FrameResolve;
+use gx_state::store::d07_replacement::ReplaceFrame;
+
+/// A field's place after the applied-set bytes, as `replace::Off` reads it.
+const fn rel(field: usize) -> usize {
+    field - offset_of!(ReplaceFrame, decider)
+}
+
+impl<G: Layout> Game<G> {
+    /// Clears every waiting run's applied set in the top `Replace` frame.
+    pub(in crate::run::engine) fn drop_applied(&mut self) -> Result<(), Refusal> {
+        if self.mutation != Mutation::AppliedSetsDropped || self.g.regions().control.depth == 0 {
+            return Ok(());
+        }
+        let s = self.g.regions().slots.len();
+        self.control(|g, d, log, env| {
+            let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            let Some(f) = cx.top() else { return Ok(()) };
+            if f.kind != FrameKind::Replace {
+                return Ok(());
+            }
+            let sets = s / 4 / 8;
+            let tail = offset_of!(ReplaceFrame, applied) + 2 * sets;
+            let base = f.at as usize;
+            let k = cx.read(base + tail + rel(offset_of!(ReplaceFrame, count)), 2) as usize;
+            let m = cx.read(base + tail + rel(offset_of!(ReplaceFrame, runs)), 1) as usize;
+            let rows = tail + rel(offset_of!(ReplaceFrame, rows));
+            let set = offset_of!(ReplaceFrame, run_applied) - offset_of!(ReplaceFrame, run_first);
+            for j in 0..m {
+                let at = base + rows + 16 * k + j * replace_run(s) + set;
+                for b in 0..sets {
+                    cx.set(at + b, 1, 0)?;
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// Before a choice at a `Replace` frame posed by a resolving op that
+    /// suspended part-way (`iter` batches done): the `Resolve` frame below
+    /// restarts at the next op, as the engine did before restarts landed,
+    /// so the op's remaining batches are lost.
+    pub(in crate::run::engine) fn skip_restart(&mut self) -> Result<(), Refusal> {
+        if self.mutation != Mutation::RestartSkipsOp || self.g.regions().control.depth < 2 {
+            return Ok(());
+        }
+        self.control(|g, d, log, env| {
+            let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            let Some(top) = cx.top() else { return Ok(()) };
+            let Some(below) = cx.frame(top.below) else {
+                return Ok(());
+            };
+            if top.kind != FrameKind::Replace || below.kind != FrameKind::Resolve {
+                return Ok(());
+            }
+            let iter = below.at as usize + offset_of!(FrameResolve, iter);
+            if cx.read(iter, 2) == 0 {
+                return Ok(());
+            }
+            cx.set(iter, 2, 0)?;
+            cx.set_pc(below.at, below.pc.saturating_add(1))
+        })
+    }
+}

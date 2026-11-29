@@ -1,0 +1,83 @@
+//! Activated abilities, X, modes and divided amounts in the scenario card
+//! table, and the expectations that read them (docs/hld/16-scenarios.md,
+//! Data: "Card table"; CR 601.2b, 601.2d, 602.1, 605.1a). `CoreEngine`
+//! arms the checking allocator around every engine call and refuses an
+//! action that allocates, so each pass also proves zero allocations.
+
+gx_alloc::install!();
+
+use gx_scenario::dsl::{self, Expect};
+use gx_scenario::ledger::Pin;
+use gx_scenario::run::{self, CoreEngine, Outcome};
+
+const HEAD: &str = "scenario t\ncites 119.5\nsource cr-rule 119.5\nseats 2\n";
+
+/// `activated`, `adds`, `x`, `modes` and `divide` parse into the def.
+#[test]
+fn ability_and_announce_words_parse() {
+    let sc = dsl::parse(&format!(
+        "{HEAD}def \"Ember Stone\" artifact activated {{T}} \"ADD_MANA ctx.controller, k0; RET\" adds {{R}}\n\
+         def \"Idol\" artifact activated {{2}}{{T}} \"DRAW ctx.controller, #1; RET\"\n\
+         def \"Pulse\" sorcery cost {{R}} x modes 2 target player target player divide 3\n[setup]\n"
+    ))
+    .unwrap();
+    let a = &sc.defs[0].item.activated[0];
+    assert_eq!((a.cost.as_str(), a.tap, a.adds.len()), ("", true, 1));
+    assert_eq!(sc.defs[1].item.activated[0].cost, "{2}");
+    let p = &sc.defs[2].item;
+    assert_eq!((p.x, p.modes, p.divide), (true, 2, 3));
+    for bad in [
+        "def \"A\" artifact adds {R}",
+        "def \"A\" creature x",
+        "def \"A\" instant target player divide 0",
+        "def \"A\" instant modes 1",
+        "def \"A\" artifact activated {Q} \"RET\"",
+    ] {
+        assert!(
+            dsl::parse(&format!("{HEAD}{bad}\n[setup]\n")).is_err(),
+            "{bad}"
+        );
+    }
+}
+
+/// `mode`, `share` and `library` parse with their handles.
+#[test]
+fn announce_and_library_expectations_parse() {
+    let sc = dsl::parse(&format!(
+        "{HEAD}[setup]\n[expect]\nmode @s 1\nshare @s 0 2\nlibrary p1 @a @b\n"
+    ))
+    .unwrap();
+    let got: Vec<&Expect> = sc
+        .steps
+        .iter()
+        .filter_map(|s| match &s.item {
+            dsl::Step::Expect(e) => Some(e),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(got.len(), 3);
+    assert!(matches!(got[2], Expect::Library(_, hs) if hs.len() == 2));
+}
+
+/// A mana ability with priority skips the stack (CR 605.3b): the pool
+/// holds its mana at once and the holder keeps priority; a second
+/// activation of the tapped source is not legal.
+#[test]
+fn a_mana_ability_with_priority_adds_at_once() {
+    let text = format!(
+        "{HEAD}def \"Ember Stone\" artifact activated {{T}} \"ADD_MANA ctx.controller, k0; RET\" adds {{R}}\n\
+         [setup]\ncard p1 battlefield \"Ember Stone\" as @s\ncard p1 library \"Filler\" x 3\n\
+         card p2 library \"Filler\" x 3\nturn p1 main1\n\
+         [actions]\np1 activate @s\n[expect]\npool p1 1\ncount p1 stack 0\ntapped @s\n\
+         decision p1 priority main1\n"
+    );
+    let sc = dsl::parse(&text).unwrap();
+    let pin = Pin::parse("119.5\n");
+    assert_eq!(run::run(&sc, &pin, &mut CoreEngine::new()), Outcome::Pass);
+    let again = format!("{text}[actions]\np1 activate @s\n[expect]\npool p1 1\n");
+    let sc = dsl::parse(&again).unwrap();
+    assert!(matches!(
+        run::run(&sc, &pin, &mut CoreEngine::new()),
+        Outcome::Fail(_)
+    ));
+}

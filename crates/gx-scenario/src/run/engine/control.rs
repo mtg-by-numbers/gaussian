@@ -2,6 +2,7 @@
 //! game`, `pass`, `keep`, `mulligan` and `choose` run `step` and `apply`
 //! over one `Env` on the scenario tape (docs/hld/16-scenarios.md, 04).
 
+use super::verbs::{Answer, Kind};
 use super::{Bound, Counts, Game, Layout, ScenarioTape, at, not_impl, refused};
 use crate::dsl::{Action, Arg, Lined, Scenario, Setup, Verb, Zone};
 use crate::run::Refusal;
@@ -116,15 +117,6 @@ impl<G: Layout> Game<G> {
             Verb::Pass => code(class::PASS, 0),
             Verb::Keep => code(class::KEEP, 0),
             Verb::Mulligan => code(class::MULLIGAN, 0),
-            Verb::Cast => match a.args.first() {
-                Some(Arg::Handle(h)) => {
-                    let slot = self
-                        .live_slot(h)
-                        .ok_or_else(|| refused(format!("@{h} is gone")))?;
-                    code(class::CAST, slot as u32)
-                }
-                other => return Err(refused(format!("cast {other:?}"))),
-            },
             Verb::Choose => match a.args.first() {
                 Some(Arg::Handle(h)) => {
                     let slot = self
@@ -149,7 +141,8 @@ impl<G: Layout> Game<G> {
     /// A decision verb through `control`: a game set up at a position enters
     /// it on the first decision verb (`turn::enter`); the pending decision
     /// must be the acting seat's, and its legal list must hold the verb's
-    /// code (04 "Algorithms": `step`, `apply`).
+    /// code (04 "Algorithms": `step`, `apply`). `cast` and `activate` then
+    /// answer each decision their pairs name ([`super::verbs`]).
     pub(super) fn decide(&mut self, a: &Action) -> Result<u32, Refusal> {
         if let Some(n) = self.mutate_decide(a.verb) {
             return Ok(n);
@@ -157,55 +150,51 @@ impl<G: Layout> Game<G> {
         if a.verb == Verb::Concede {
             return self.concede(a.seat.0);
         }
-        let want = self.code_for(a)?;
-        let targets = if a.verb == Verb::Cast {
-            self.target_codes(a)?
-        } else {
-            Vec::new()
+        let answers = match a.verb {
+            Verb::Cast => self.cast_answers(a)?,
+            Verb::Activate => self.activate_answers(a)?,
+            _ => vec![Answer {
+                want: self.code_for(a)?,
+                alt: None,
+                kind: Kind::Verb,
+            }],
         };
         let pool = self.pool_cells(a.seat.0 as usize);
+        let stack = [
+            self.stack_len(),
+            self.log.of(gx_state::event::EventKind::StepBegin as u8) as usize,
+        ];
         let before = self.before(None, &[0; 8]);
-        let mut n = self.answer(a, want)?;
-        // CR 601.2c: each target is the caster's choice, in order.
-        for t in targets {
-            n += self.answer(a, t)?;
+        let recheck = self.unchecked_targets(a.verb);
+        let mut n = 0;
+        for ans in answers {
+            n += self.answer(a, ans)?;
+        }
+        // CR 601.2h: with every mana ability named, the caster pays.
+        if a.verb == Verb::Cast && self.window_open()? {
+            n += self.answer(a, Answer::done())?;
         }
         if a.verb == Verb::Cast {
             self.refund(a.seat.0, &pool);
+            self.x_refund(a)?;
         }
+        self.resolve_unchecked(recheck)?;
+        self.priority_mutation(a.verb, stack)?;
         self.after(before)?;
         Ok(n)
-    }
-
-    /// The target codes of `cast @h target X target Y`: a seat is its
-    /// index, an object its slot + 16 (gx-core `control::cast`).
-    fn target_codes(&mut self, a: &Action) -> Result<Vec<u32>, Refusal> {
-        let mut out = Vec::new();
-        let mut it = a.args.get(1..).unwrap_or(&[]).iter();
-        while let Some(k) = it.next() {
-            if !matches!(k, Arg::Word(w) if w == "target") {
-                return Err(not_impl(format!("cast {k:?}: only target pairs are built")));
-            }
-            let v = match it.next() {
-                Some(Arg::Seat(s)) => u32::from(s.0),
-                Some(Arg::Handle(h)) => {
-                    let slot = self
-                        .live_slot(h)
-                        .ok_or_else(|| refused(format!("target @{h} is gone")))?;
-                    slot as u32 + 16
-                }
-                other => return Err(refused(format!("target {other:?}"))),
-            };
-            out.push(code(class::CHOOSE, v));
-        }
-        Ok(out)
     }
 
     /// `concede` (CR 104.3a): the seat leaves the game at once, one
     /// `SeatLeaves`, whatever decision is pending.
     fn concede(&mut self, seat: u8) -> Result<u32, Refusal> {
-        let ev = gx_state::event::Event::new(gx_state::event::EventKind::SeatLeaves, 0)
-            .with_b(1u32 << seat);
+        let mut mask = 1u32 << seat;
+        if self.mutation == super::Mutation::LeaveEndsGame && self.seats > 2 {
+            // The wrong engine: the game ends, one seat stays (800.4 broken).
+            let active = self.g.regions().turn_plan.active;
+            mask = ((1u32 << self.seats) - 1) & !(1 << active);
+        }
+        let ev =
+            gx_state::event::Event::new(gx_state::event::EventKind::SeatLeaves, 0).with_b(mask);
         self.emit(ev)?;
         Ok(1)
     }
@@ -230,7 +219,8 @@ impl<G: Layout> Game<G> {
     }
 
     /// Enters the turn if need be, finds the pending decision and answers it.
-    fn answer(&mut self, a: &Action, want: u32) -> Result<u32, Refusal> {
+    pub(super) fn answer(&mut self, a: &Action, ans: Answer) -> Result<u32, Refusal> {
+        let (want, alt) = (ans.want, ans.alt);
         let dec = self.pending()?.ok_or_else(|| refused("the game is over"))?;
         if dec.answerer != a.seat.0 {
             return Err(refused(format!(
@@ -255,8 +245,10 @@ impl<G: Layout> Game<G> {
                 },
                 _ => want,
             };
-            Ok((0..u32::from(dec.count))
-                .find(|&i| legal::nth(&mut cx, posing, dec.kind, i) == Some(want)))
+            Ok((0..u32::from(dec.count)).find(|&i| {
+                let c = legal::nth(&mut cx, posing, dec.kind, i);
+                c == Some(want) || (alt.is_some() && c == alt)
+            }))
         })?;
         let index = index.ok_or_else(|| {
             refused(format!(
@@ -264,12 +256,7 @@ impl<G: Layout> Game<G> {
                 a.verb, dec.kind
             ))
         })?;
-        let target = a.verb == Verb::Cast && legal::class_of(want) == class::CHOOSE;
-        let index = if source.is_some() || target {
-            self.mutate_choice(index, u32::from(dec.count), target)
-        } else {
-            index
-        };
+        let index = self.mutate_choice(index, u32::from(dec.count), source.is_some(), ans.kind);
         // A replacement choice an `op` met at a written position (no turn
         // entered) is the only frame on the stack: once it is answered the
         // stack is empty again, which `apply`'s next step reports as

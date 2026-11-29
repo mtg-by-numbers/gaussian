@@ -1,0 +1,201 @@
+//! `gx-scenario::run::engine::verbs`: the key and value pairs of `cast` and
+//! `activate` (docs/hld/16-scenarios.md, "Each verb has a fixed argument
+//! shape"), as the answers to the decisions a cast or an activation poses,
+//! in the order `gx-core::control::cast` poses them: mode and X (601.2b),
+//! targets (601.2c), shares (601.2d), the mana window's abilities (601.2g,
+//! 605.3a), then `DONE` when the window is still open (601.2h).
+
+use super::{Counts, Game, Layout, ScenarioTape, not_impl, refused};
+use crate::dsl::{Action, Arg};
+use crate::run::Refusal;
+use gx_core::control::{Ctx, FrameKind};
+use gx_core::legal::{self, class, code};
+use gx_state::journal::Full;
+use gx_state::zone;
+
+/// What an answer chooses, for the mutations that misread one kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Kind {
+    /// The verb's own code at priority (`CAST`, `MANA` or `ACTIVATE`).
+    Verb,
+    /// A mode or X (601.2b).
+    Announce,
+    /// A target (601.2c).
+    Target,
+    /// A share of a divided amount (601.2d).
+    Share,
+    /// A mana ability in the mana window (601.2g).
+    Pay,
+}
+
+/// One answer: the code, and a second code that also answers it (a mana
+/// ability's `MANA` and a stack ability's `ACTIVATE` share an operand).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Answer {
+    pub(super) want: u32,
+    pub(super) alt: Option<u32>,
+    pub(super) kind: Kind,
+}
+
+impl Answer {
+    /// `DONE` in the mana window: pay now (601.2h).
+    pub(super) fn done() -> Self {
+        Self::of(Kind::Verb, code(class::DONE, 0))
+    }
+    fn of(kind: Kind, want: u32) -> Self {
+        Self {
+            want,
+            alt: None,
+            kind,
+        }
+    }
+}
+
+/// The parsed pairs of one `cast` or `activate` action.
+#[derive(Default)]
+struct Pairs {
+    mode: Option<u32>,
+    x: Option<u32>,
+    targets: Vec<u32>,
+    shares: Vec<u32>,
+    pays: Vec<u32>,
+}
+
+fn int_of(a: Option<&Arg>, what: &str) -> Result<u32, Refusal> {
+    match a {
+        Some(Arg::Int(i)) => u32::try_from(*i).map_err(|_| refused(format!("{what} {i}"))),
+        other => Err(refused(format!("{what} {other:?}"))),
+    }
+}
+
+impl<G: Layout> Game<G> {
+    /// A handle's live slot, or a refusal naming it.
+    fn slot_of(&mut self, h: &str) -> Result<u32, Refusal> {
+        self.live_slot(h)
+            .map(|s| s as u32)
+            .ok_or_else(|| refused(format!("@{h} is gone")))
+    }
+
+    fn pairs(&mut self, a: &Action) -> Result<Pairs, Refusal> {
+        let mut p = Pairs::default();
+        let mut it = a.args.get(1..).unwrap_or(&[]).iter().peekable();
+        while let Some(k) = it.next() {
+            let Arg::Word(w) = k else {
+                return Err(refused(format!("{:?}: a key word, not {k:?}", a.verb)));
+            };
+            match w.as_str() {
+                "mode" => p.mode = Some(int_of(it.next(), "mode")?),
+                "x" => p.x = Some(int_of(it.next(), "x")?),
+                "target" => {
+                    let v = match it.next() {
+                        Some(Arg::Seat(s)) => u32::from(s.0),
+                        Some(Arg::Handle(h)) => self.slot_of(h)? + 16,
+                        other => return Err(refused(format!("target {other:?}"))),
+                    };
+                    p.targets.push(v);
+                }
+                "divide" => {
+                    while let Some(Arg::Int(_)) = it.peek() {
+                        p.shares.push(int_of(it.next(), "share")?);
+                    }
+                }
+                "pay" => {
+                    let Some(Arg::Handle(h)) = it.next() else {
+                        return Err(refused("pay names a mana source @h"));
+                    };
+                    let slot = self.slot_of(h)?;
+                    let i = match it.peek() {
+                        Some(Arg::Int(_)) => int_of(it.next(), "ability")?,
+                        _ => 0,
+                    };
+                    p.pays
+                        .push(gx_core::control::activate::operand(slot as u16, i as u8));
+                }
+                other => return Err(not_impl(format!("{:?} {other}: not built", a.verb))),
+            }
+        }
+        Ok(p)
+    }
+
+    /// Every answer a `cast` action gives, in the order the Cast frame asks.
+    pub(super) fn cast_answers(&mut self, a: &Action) -> Result<Vec<Answer>, Refusal> {
+        let Some(Arg::Handle(h)) = a.args.first() else {
+            return Err(refused("cast @h"));
+        };
+        let slot = self.slot_of(h)?;
+        let p = self.pairs(a)?;
+        let choose = |k: Kind, v: u32| Answer::of(k, code(class::CHOOSE, v));
+        let mut out = vec![Answer::of(Kind::Verb, code(class::CAST, slot))];
+        out.extend(p.mode.map(|v| choose(Kind::Announce, v)));
+        out.extend(p.x.map(|v| choose(Kind::Announce, v)));
+        out.extend(p.targets.iter().map(|&v| choose(Kind::Target, v)));
+        out.extend(p.shares.iter().map(|&v| choose(Kind::Share, v)));
+        out.extend(
+            p.pays
+                .iter()
+                .map(|&o| Answer::of(Kind::Pay, code(class::MANA, o))),
+        );
+        Ok(out)
+    }
+
+    /// The answer an `activate @h [ability N]` gives at priority (CR 602.2):
+    /// `MANA` or `ACTIVATE`, whichever the engine lists for that ability.
+    pub(super) fn activate_answers(&mut self, a: &Action) -> Result<Vec<Answer>, Refusal> {
+        let Some(Arg::Handle(h)) = a.args.first() else {
+            return Err(refused("activate @h"));
+        };
+        let slot = self.slot_of(h)?;
+        let i = match a.args.get(1..).unwrap_or(&[]) {
+            [] => 0,
+            [Arg::Word(w), n] if w == "ability" => int_of(Some(n), "ability")?,
+            [Arg::Word(w), ..] if w == "target" => {
+                return Err(not_impl(
+                    "activate ... target: targeted abilities need gx-core",
+                ));
+            }
+            other => return Err(refused(format!("activate {other:?}"))),
+        };
+        let card = self.g.regions().slots.get(slot as usize).map(|s| s.card);
+        let has = card.is_some_and(|c| {
+            gx_view::ce::part::Program::ability(&self.prog, c, 0, i as u8).is_some()
+        });
+        if !has {
+            // A card no `def ... activated` names has a blank face (16).
+            return Err(not_impl(format!(
+                "@{h} has no ability {i} in the card table (def ... activated)"
+            )));
+        }
+        let o = gx_core::control::activate::operand(slot as u16, i as u8);
+        Ok(vec![Answer {
+            want: code(class::ACTIVATE, o),
+            alt: Some(code(class::MANA, o)),
+            kind: Kind::Verb,
+        }])
+    }
+
+    /// Whether the pending decision is a Cast frame's mana window that
+    /// offers `DONE` (CR 601.2g, 601.2h).
+    pub(super) fn window_open(&mut self) -> Result<bool, Refusal> {
+        let Some(dec) = self.pending()? else {
+            return Ok(false);
+        };
+        self.control(|g, d, log, env| {
+            let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            let Some(f) = cx.frame(dec.frame) else {
+                return Ok(false);
+            };
+            if f.kind != FrameKind::Cast {
+                return Ok(false);
+            }
+            Ok((0..u32::from(dec.count))
+                .any(|i| legal::nth(&mut cx, f, dec.kind, i) == Some(code(class::DONE, 0))))
+        })
+    }
+
+    /// Objects on the stack.
+    pub(super) fn stack_len(&mut self) -> usize {
+        let n = self.n();
+        let r = self.g.regions();
+        zone::segment(r.order, r.zones, r.index, zone::stack(n)).len()
+    }
+}

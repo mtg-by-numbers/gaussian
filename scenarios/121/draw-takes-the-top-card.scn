@@ -14,10 +14,14 @@ card p2 library "Moss Plot" x 3
 turn p1 main1
 priority p1
 
+[expect]
+library p1 @first @second @third
+
 [actions]
 p1 op DRAW p1 1
 
 [expect]
+library p1 @second @third
 zone @first hand
 zone @second library
 zone @third library

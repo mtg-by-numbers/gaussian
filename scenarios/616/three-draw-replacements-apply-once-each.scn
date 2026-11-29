@@ -3,7 +3,7 @@
 # their applied set across the second choice (CR 614.5, 616.1f), so each
 # effect applies once per event: four draws become four life gains.
 scenario three-draw-replacements-apply-once-each
-cites 616.1
+cites 616.1 614.5 616.1f
 source cr-rule 616.1
 seats 2
 format duel
