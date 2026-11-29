@@ -122,6 +122,8 @@ pub struct Def {
     pub subtypes: Vec<String>,
     /// `static ...`: layer-4 subtype statics (CR 613.1d).
     pub statics: Vec<SubStatic>,
+    /// `effect ...`: one continuous effect its spell makes (CR 611.2).
+    pub effects: Vec<words::SubEffect>,
     /// `filter "WORDS"` before any ability word: the spell's pool.
     pub filters: Vec<FilterWords>,
     /// The routine the last ability word opened.

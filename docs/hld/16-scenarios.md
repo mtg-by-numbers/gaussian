@@ -290,6 +290,8 @@ stub ability by its stub name (`gx-view` `repl_index::stub`,
 `trig_index::stub`): the card then takes that stub's id, so one stub ability
 belongs to one `def`.
 
+`effect pump +P/+T|grant KEYWORD|control SCOPE eot` (w7-effect): one continuous effect until end of turn the def's spell makes (CR 611.2), SCOPE `target` (target 0), `each-yours` or `each` (the def's first `filter`, locked as it resolves, 611.2c). With no `does`, the routine is generated: `ADD_EFFECT` on `r0`, or a `FOR_EACH_OBJ` fill of `s0` then `ADD_EFFECT`. Mutants: `EffectNeverEnds` (611.2a), `EffectSetNotLocked` (611.2c), `PumpIgnored` (611.2).
+
 An instant or sorcery is a spell row: `cost` in pips, `target` specs in order (a
 player; a creature or any permanent on the battlefield; `spell`, an object on
 the stack) and its effect in `gx-prog::op` assembly, statements split by `;`.

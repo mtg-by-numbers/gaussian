@@ -37,6 +37,7 @@ use gx_view::derive::{Buffer, PullCx, Source};
 
 mod attach;
 mod each;
+mod effect;
 mod faces;
 mod sets;
 pub use sets::{cast_flag, set_op};
@@ -1186,6 +1187,8 @@ impl<'w> Exec<'w> {
             | Opcode::SetFace => self.face_step::<J, L, G>(g, d, log, routine, ins, pc)?,
             // CR 701.3: attach and unattach (`attach`).
             Opcode::AttachTo | Opcode::Unattach => self.attach_step(g, d, routine, ins, pc)?,
+            // CR 611.2: a continuous effect from a resolution (`effect`).
+            Opcode::AddEffect => self.effect_step(g, routine, ins, pc)?,
             other => return Err(ExecError::Unsupported(other)),
         }
         Ok(None)

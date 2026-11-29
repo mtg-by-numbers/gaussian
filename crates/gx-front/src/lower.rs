@@ -13,6 +13,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 pub mod ability;
+pub mod effects;
 pub mod filter;
 pub mod statics;
 pub mod tokens;
@@ -183,12 +184,13 @@ const LOWERED_PREFIX: [&str; 12] = [
 ];
 
 /// Bumped whenever the lowering changes, so a stale cache is never read.
-const VERSION: &str = "w7-token/1";
+const VERSION: &str = "w7-token-effect/1";
 
 fn lowered(kind: &str) -> bool {
     LOWERED.contains(&kind)
         || statics::KINDS.contains(&kind)
         || tokens::KINDS.contains(&kind)
+        || effects::KINDS.contains(&kind)
         || LOWERED_PREFIX.iter().any(|p| kind.starts_with(p))
 }
 

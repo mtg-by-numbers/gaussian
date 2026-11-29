@@ -13,6 +13,7 @@
 //!
 //! Design: [14-speed-alloc.md](../../../docs/hld/14-speed-alloc.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+pub mod effects;
 pub mod statics;
 pub mod tokens;
 
@@ -166,7 +167,9 @@ impl Program for RealBook {
         self.statics.of_card(card)
     }
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
-        self.statics.part(&self.rows, routine, part)
+        self.statics
+            .part(&self.rows, routine, part)
+            .or_else(|| effects::part(&self.rows, routine, part))
     }
     fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
         self.spell_row(card)

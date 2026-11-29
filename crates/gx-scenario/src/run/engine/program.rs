@@ -8,6 +8,7 @@
 //! blank face, as under `NoProgram`. Lookups are `BTreeMap` reads, so the
 //! armed engine never allocates through the program.
 
+mod effects;
 mod tokens;
 mod words;
 
@@ -268,6 +269,8 @@ pub struct ScenarioProgram {
     rows: Vec<Row>,
     /// Layer-4 parts of `static` words, by routine.
     parts: BTreeMap<u16, Part>,
+    /// Parts of `effect` words, by (routine, part).
+    effects: BTreeMap<(u16, u8), Part>,
     /// Subtype ids by name (`program::words::Ids`).
     ids: Ids,
     names: BTreeMap<String, usize>,
@@ -350,6 +353,8 @@ impl ScenarioProgram {
         let mut p = Self::default();
         let mut ids = Ids::default();
         for (i, d) in defs.iter().enumerate() {
+            let made = effects::with_does(d, mutation);
+            let d = &made;
             let mut row = Self::row(d, i, &mut ids, mutation).map_err(|e| (i, e))?;
             row.subtypes = words::face_subtypes(d, &mut ids, mutation);
             if let Some(c) = row.statics.first() {
@@ -358,6 +363,7 @@ impl ScenarioProgram {
             let (st, parts) = words::statics(d, i, row.statics.len(), &mut ids, mutation);
             row.statics.extend(st);
             p.parts.extend(parts);
+            p.effects.extend(effects::parts(d, i, mutation));
             if p.names.insert(d.name.clone(), i).is_some() {
                 return Err((i, format!("a second def of {:?}", d.name)));
             }
@@ -599,6 +605,7 @@ impl Program for ScenarioProgram {
         (i == 0)
             .then(|| self.parts.get(&routine).copied())
             .flatten()
+            .or_else(|| self.effects.get(&(routine, i)).copied())
     }
     fn spell(&self, card: u16, face: u8) -> Option<Spell<'_>> {
         self.spell_row(self.face_row(card, face)?)

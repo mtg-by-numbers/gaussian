@@ -17,6 +17,7 @@ mod cast;
 mod combat;
 mod commander;
 mod control;
+mod effects;
 mod fx8;
 mod keyword;
 mod leave;
@@ -29,6 +30,7 @@ mod tokens;
 mod trig_faces;
 mod words;
 
+pub use effects::EffectWord;
 pub(super) use rules::Hidden;
 pub use statics::StaticWord;
 pub use tokens::TokenWord;
@@ -41,7 +43,6 @@ use crate::run::Refusal;
 use gx_prog::op::Opcode;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, ZoneKind};
-use gx_view::repl_index::stub;
 
 /// One way to break `CoreEngine`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -394,6 +395,8 @@ pub enum Mutation {
     MenaceLoneBlock,
     /// w7-token: one of [`TokenWord`]'s wrong engines.
     Tokens(TokenWord),
+    /// w7-effect: one of [`EffectWord`]'s wrong engines.
+    Effects(EffectWord),
 }
 
 impl Mutation {
@@ -600,6 +603,13 @@ impl Mutation {
         ),
         (Mutation::Tokens(TokenWord::UnderNextSeat), &["111.2"]),
         (Mutation::Tokens(TokenWord::FaceIgnored), &["111.3"]),
+        // w7-effect
+        (Mutation::Effects(EffectWord::EffectNeverEnds), &["611.2a"]),
+        (
+            Mutation::Effects(EffectWord::EffectSetNotLocked),
+            &["611.2c"],
+        ),
+        (Mutation::Effects(EffectWord::PumpIgnored), &["611.2"]),
     ];
 }
 
@@ -624,44 +634,6 @@ pub(super) struct Before {
 }
 
 impl<G: Layout> Game<G> {
-    /// The stub id a card name keeps, as the mutation allows (07's stubs).
-    pub(super) fn stub_id(&mut self, name: &str) -> Option<u16> {
-        let id = self.trig_stub(stub::by_name(name)?)?;
-        let family: &[&str] = match self.mutation {
-            Mutation::ModifyIgnored => &["Stub Gain Plus One", "Stub Double Counters"],
-            Mutation::InsteadIgnored => &[
-                "Stub Draw Two",
-                "Stub Draw To Life",
-                "Stub May Draw Two",
-                "Stub Die To Exile",
-                "Stub Destroy To Exile",
-                "Stub Destroy Self To Exile",
-            ],
-            Mutation::SkipIgnored => &["Stub Skip Step", "Stub Skip Step Gain"],
-            Mutation::CantIgnored => &["Stub Opponents Cant Gain"],
-            Mutation::PreventionIgnored => &[
-                "Stub Prevent Self",
-                "Stub Prevent From Opponents",
-                "Stub Double Prevent One",
-            ],
-            _ => &[],
-        };
-        if family.contains(&name) {
-            return None;
-        }
-        let first = match self.mutation {
-            Mutation::NoReplacements => return None,
-            Mutation::OneReplacementOnly => {
-                let r = self.g.regions();
-                !(0..r.slots.len()).any(|i| {
-                    !zone::bit(r.free, i) && r.slots.get(i).is_some_and(|s| s.card >= stub::FIRST)
-                })
-            }
-            _ => true,
-        };
-        first.then_some(id)
-    }
-
     /// Runs an `op` the mutation replaces: `Some` when it did, instead of `exec`.
     pub(super) fn mutate_op(&mut self, code: Opcode, regs: &[u32; 8]) -> Option<u32> {
         if self.mutation != Mutation::SetLifeSilent || code != Opcode::SetLife {
@@ -757,6 +729,7 @@ impl<G: Layout> Game<G> {
         self.attach_after(&b)?;
         self.owed_after(&b)?;
         self.control_after(&b);
+        self.effects_after();
         self.words_after(&b)?;
         match self.mutation {
             Mutation::LifeUnchanged if !b.decided => {

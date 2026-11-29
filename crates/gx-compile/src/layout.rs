@@ -151,6 +151,8 @@ pub struct Row {
     pub statics: crate::statics::Rows,
     /// Token faces its routines create (CR 111.3; [`crate::tokens`]).
     pub tokens: crate::tokens::Rows,
+    /// Continuous effects its routines make (CR 611.2; [`crate::effects`]).
+    pub effects: crate::effects::Rows,
 }
 
 /// The signature keyword mask of a keyword.
@@ -448,6 +450,21 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     })
 }
 
+/// A face's colour bits from its cost pips: WUBRG, plus bit 6 when it has
+/// more than one colour.
+fn colours_of(cost: &Pips) -> u8 {
+    let mut colours = 0u8;
+    for (i, &p) in cost.iter().take(5).enumerate() {
+        if p > 0 {
+            colours |= 1 << i;
+        }
+    }
+    if colours.count_ones() > 1 {
+        colours |= 1 << 6;
+    }
+    colours
+}
+
 /// Compiles one lowered card, numbering its subtypes in `st` (one table
 /// per program, so every face and filter agrees).
 pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
@@ -467,19 +484,10 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
         .iter()
         .fold(0u8, |m, &s| m | 1 << (s as u32).min(7));
     let cost = c.cost.as_ref().map_or([0; 8], pips);
-    let mut colours = 0u8;
-    for (i, &p) in cost.iter().take(5).enumerate() {
-        if p > 0 {
-            colours |= 1 << i;
-        }
-    }
-    if colours.count_ones() > 1 {
-        colours |= 1 << 6;
-    }
     let mut row = Row {
         types: t,
         supertypes,
-        colours,
+        colours: colours_of(&cost),
         keywords: 0,
         power: c.pt.map_or(0, |p| p.0),
         toughness: c.pt.map_or(0, |p| p.1),
@@ -501,6 +509,7 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
         triggers: Vec::new(),
         statics: Vec::new(),
         tokens: crate::tokens::rows(c, st)?,
+        effects: crate::effects::rows(c)?,
     };
     let mut spell_body = None;
     for a in &c.abilities {

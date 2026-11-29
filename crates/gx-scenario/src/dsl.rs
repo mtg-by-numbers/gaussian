@@ -16,7 +16,9 @@ pub use def::{Activated, Def, LAYOUTS, SUPERTYPES, TYPES, TargetKind, Triggered,
 use std::collections::BTreeSet;
 use std::fmt;
 pub use tokens::TokenWords;
-pub use words::{Aim, FilterWords, LegWord, Owner, Scope, SubOp, SubStatic};
+pub use words::{
+    Aim, EffectScope, FilterWords, LegWord, Owner, Scope, SubEffect, SubOp, SubStatic,
+};
 
 /// A parse or check problem at a line of a scenario file (line 0: the whole file).
 #[derive(Clone, Debug, PartialEq, Eq)]

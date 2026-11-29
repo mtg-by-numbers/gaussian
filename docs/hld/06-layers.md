@@ -210,6 +210,27 @@ walk-made entries, walk member sets or can't-have template ids, is a declared
 capacity stall: the game stops with a named error and the gate counts it.
 `ChEntry` cannot run out: every slot has one.
 
+#### Records from a resolution
+
+```mermaid
+flowchart LR
+  R["routine fills s0<br/>FOR_EACH_OBJ, SET_ADD"] --> A["ADD_EFFECT part, obj or s0, eot"]
+  A --> C["one CeAdd: record + locked set copy"]
+  C --> W["layer walk reads the record's parts"]
+  C --> E["cleanup: ce::watch ends it (514.2)"]
+```
+
+`ADD_EFFECT` (`gx-core::exec::effect`) stages one `CeAdd`. Its parts are the
+running routine's part list from the op's first part to the next gap
+(`Program::part(routine, i)`); the routine is the stack object resolving it.
+A part marked `from_regs` names in `p` and `t` the registers whose values the
+record's `regs` copy now (CR 611.2d). The scope is one locked object or the
+members of a set register copied into a free locked set (CR 611.2c): one record
+for the whole set, never one per object. Its controller is the routine's, its
+timestamp the store's next (613.7), its end cleanup (514.2). A full record
+table or locked-set pool is a counted staging stall. Cost: only routines that
+hold the op pay; one record is one `CeAdd` and the set is copied once.
+
 ### Algorithms
 
 **Layers and sublayers.** Each effect part names one layer or sublayer: `1a`
