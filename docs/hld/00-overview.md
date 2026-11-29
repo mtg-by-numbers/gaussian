@@ -262,6 +262,7 @@ Hard mechanisms, each written from HLD down to LLD in its own doc.
 | 13 | [multiplayer and Commander](13-multiplayer.md) | 800 to 811, 903 | range of influence, leaving players, commander rules |
 | 14 | [speed and allocation](14-speed-alloc.md) | none | budgets, measurement, `gx-alloc`, memory pools, `Scratch` |
 | 15 | [everything in](15-everything-in.md) | every deferred id | landing plans that only add, reserved capacity, card coverage by format |
+| 16 | [scenarios and the CR ledger](16-scenarios.md) | none | the scenario file format, the run loop over the `Engine` trait, ledger statuses, tickets, affected scenarios |
 
 CR numbers in this table are a first cut; each core topic lists the exact ids
 it designs and the rule docs that point to it.

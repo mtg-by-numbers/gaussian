@@ -1,0 +1,170 @@
+//! The scenario language: what parses, and errors that name their line
+//! (docs/hld/16-scenarios.md, LLD, Data).
+
+gx_alloc::install!();
+
+use gx_scenario::dsl::{
+    self, Arg, Expect, Seat, Setup, Source, Start, Step, TapeEntry, Verb, Zone,
+};
+
+const MIN: &str = "scenario tiny\ncites 119.5\nsource cr-rule 119.5\nseats 2\n\n[setup]\nturn p1 main1\n\n[expect]\nlife p1 20\n";
+
+#[test]
+fn minimal_file_parses() {
+    let sc = dsl::parse(MIN).expect("parses");
+    assert_eq!(sc.name, "tiny");
+    assert_eq!(sc.cited(), vec!["119.5"]);
+    assert_eq!(sc.source, Source::CrRule("119.5".into()));
+    assert_eq!(sc.seats, 2);
+    assert_eq!(sc.format, "duel");
+    assert_eq!(sc.start, Start::Play);
+    assert_eq!(sc.budget, dsl::DEFAULT_BUDGET);
+    assert_eq!(sc.steps.len(), 1);
+    assert_eq!(sc.steps[0].line, 10);
+    assert_eq!(sc.steps[0].item, Step::Expect(Expect::Life(Seat(0), 20)));
+}
+
+#[test]
+fn every_statement_kind_parses() {
+    let text = r#"
+scenario all-kinds   # comment after a statement
+cites 400.7 704.5b
+cites 101.4
+source import "case-17"
+seats 4
+format commander
+start game
+budget 500
+tag a b-c
+
+[setup]
+life p4 40
+commander p1 "Name, With \"Quotes\"" as @cmd
+card p1 battlefield "Bear" as @b tapped sick counter p1p1 2 controller p2
+card p2 library "Forest" x7
+turn p3 upkeep number 4
+priority p3
+tape shuffle p2 3 1 2 4 5 6 7
+
+[actions]
+tape coin heads
+tape die 20 17
+tape pick 5 0
+tape seating p2
+p3 pass
+p3 cast @b target @cmd mode 2 x 3 pay {2}{G}{W/U}
+p3 activate @b 1
+p3 attack @b p1
+p1 block @cmd @b
+p1 order @b @cmd
+p1 keep
+p2 mulligan
+p3 pass-to p4 main2
+p1 op DEAL_DAMAGE @b 3
+p4 concede
+
+[expect]
+count p1 hand 7
+zone @b graveyard
+stale @b
+live @cmd
+events ZoneMove 2
+decision p1 choose
+lost p4
+alive p1
+tapped @b
+untapped @cmd
+counter @b p1p1 2
+damage @b 3
+power @b -1
+toughness @b 2
+tape-empty
+"#;
+    let sc = dsl::parse(text).expect("parses");
+    assert_eq!(sc.cited(), vec!["400.7", "704.5b", "101.4"]);
+    assert_eq!(sc.start, Start::Game);
+    assert_eq!(sc.budget, 500);
+    assert_eq!(sc.tags, vec!["a", "b-c"]);
+    assert!(
+        matches!(&sc.setup[1].item, Setup::Commander { name, .. } if name == "Name, With \"Quotes\"")
+    );
+    assert!(
+        matches!(&sc.setup[2].item, Setup::Card { zone: Zone::Battlefield, flags, .. } if flags.len() == 4)
+    );
+    assert!(matches!(&sc.setup[3].item, Setup::Card { copies: 7, .. }));
+    assert!(
+        matches!(&sc.steps[0].item, Step::Tape(TapeEntry::Shuffle { order, .. }) if order.len() == 7)
+    );
+    let cast = sc
+        .steps
+        .iter()
+        .find_map(|s| match &s.item {
+            Step::Act(a) if a.verb == Verb::Cast => Some(a.clone()),
+            _ => None,
+        })
+        .expect("a cast");
+    assert_eq!(cast.args.last(), Some(&Arg::Mana("{2}{G}{W/U}".into())));
+    assert_eq!(
+        sc.steps
+            .iter()
+            .filter(|s| matches!(s.item, Step::Expect(_)))
+            .count(),
+        15
+    );
+}
+
+fn line_of(text: &str) -> u32 {
+    dsl::parse(text).expect_err("must not parse").line
+}
+
+#[test]
+fn errors_carry_line_numbers() {
+    let base = "scenario x\ncites 119.5\nsource cr-rule 119.5\nseats 2\n[setup]\nturn p1 main1\n";
+    assert_eq!(line_of(&format!("{base}life p9 3\n")), 7);
+    assert_eq!(line_of(&format!("{base}card p1 battlefield Bear\n")), 7);
+    assert_eq!(line_of(&format!("{base}card p1 nowhere \"Bear\"\n")), 7);
+    assert_eq!(line_of(&format!("{base}[actions]\np1 fly\n")), 8);
+    assert_eq!(line_of(&format!("{base}[actions]\np1 play\n")), 8);
+    assert_eq!(line_of(&format!("{base}[actions]\ntape die 6 7\n")), 8);
+    assert_eq!(
+        line_of(&format!("{base}[actions]\ntape shuffle p1 1 1\n")),
+        8
+    );
+    assert_eq!(line_of(&format!("{base}[expect]\nevents gain_life 1\n")), 8);
+    assert_eq!(line_of(&format!("{base}[expect]\nlife p1\n")), 8);
+    assert_eq!(line_of(&format!("{base}[setup]\n")), 7);
+    assert_eq!(line_of(&format!("{base}[nope]\n")), 7);
+    assert_eq!(line_of("scenario x\ncites 119.5x1\n"), 2);
+    assert_eq!(line_of("scenario Bad_Name\n"), 1);
+    assert_eq!(line_of("scenario x\nseats 9\n"), 2);
+    assert_eq!(line_of("scenario x\nsource web \"a\"\n"), 2);
+    assert_eq!(line_of("scenario x\nnote \"unterminated\n"), 2);
+}
+
+#[test]
+fn missing_header_lines_are_file_errors() {
+    assert_eq!(line_of("cites 119.5\nsource cr-rule 119.5\nseats 2\n"), 0);
+    assert_eq!(line_of("scenario x\nsource cr-rule 119.5\nseats 2\n"), 0);
+    assert_eq!(line_of("scenario x\ncites 119.5\nseats 2\n"), 0);
+    assert_eq!(
+        line_of("scenario x\ncites 119.5\nsource cr-rule 119.5\n"),
+        0
+    );
+}
+
+#[test]
+fn cr_id_forms() {
+    for ok in ["100", "100.1", "100.1a", "702.19c", "119.10"] {
+        assert!(dsl::is_cr_id(ok), "{ok}");
+    }
+    for bad in ["10", "100.", "100.a", "100.1ab", "1000", "100.1A", "abc"] {
+        assert!(!dsl::is_cr_id(bad), "{bad}");
+    }
+}
+
+#[test]
+fn parse_is_deterministic_and_crlf_blind() {
+    let a = dsl::parse(MIN).expect("parses");
+    let b = dsl::parse(&MIN.replace('\n', "\r\n")).expect("parses");
+    assert_eq!(a, b);
+}

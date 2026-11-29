@@ -11,5 +11,15 @@ publish = false
 gx-core = { path = "../gx-core" }
 gx-alloc = { path = "../gx-alloc" }
 
+# The ledger report (docs/hld/16-scenarios.md, Data).
+[[bin]]
+name = "gx-ledger"
+path = "bin/ledger.rs"
+
+# Reads the repo's scenarios, rule maps and CR ids (Bazel declares them as data).
+[[test]]
+name = "corpus"
+path = "corpus/corpus.rs"
+
 [lints]
 workspace = true

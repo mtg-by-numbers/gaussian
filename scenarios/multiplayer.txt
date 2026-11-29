@@ -1,0 +1,17 @@
+# CR ids whose rule a four-seat scenario must prove before the ledger reads `follows`
+# (docs/hld/16-scenarios.md). One id, or a three-digit group covering every id in it.
+101.4
+121.2c
+800
+801
+802
+803
+804
+805
+806
+807
+808
+809
+810
+811
+903

@@ -1,0 +1,56 @@
+# Four-seat Commander: when each player must sacrifice a creature, the active
+# seat chooses first, then the others in turn order; all go at once.
+scenario apnap-each-player-sacrifices
+cites 101.4
+source cr-example 101.4
+seats 4
+format commander
+tag multiplayer apnap
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+commander p1 "Isamaru, Hound of Konda" as @c1
+commander p2 "Kemba, Kha Regent" as @c2
+commander p3 "Krenko, Mob Boss" as @c3
+commander p4 "Zur the Enchanter" as @c4
+card p1 battlefield "Grizzly Bears" as @a1
+card p1 battlefield "Runeclaw Bear" as @a2
+card p2 battlefield "Grizzly Bears" as @b1
+card p2 battlefield "Runeclaw Bear" as @b2
+card p3 battlefield "Grizzly Bears" as @d1
+card p3 battlefield "Runeclaw Bear" as @d2
+card p4 battlefield "Grizzly Bears" as @e1
+card p4 battlefield "Runeclaw Bear" as @e2
+card p1 library "Plains" x10
+card p2 library "Plains" x10
+card p3 library "Mountain" x10
+card p4 library "Island" x10
+turn p2 main1 number 3
+priority p2
+
+[actions]
+p2 op SACRIFICE_EACH creature 1
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @b1
+p3 choose @d1
+p4 choose @e2
+p1 choose @a2
+
+[expect]
+zone @a2 graveyard
+zone @b1 graveyard
+zone @d1 graveyard
+zone @e2 graveyard
+zone @a1 battlefield
+zone @b2 battlefield
+zone @d2 battlefield
+zone @e1 battlefield
+zone @c1 command
+events ZoneMove 4

@@ -1,0 +1,27 @@
+# Offered an optional draw with an empty library, a seat may still take it;
+# having drawn from an empty library, it loses at the next state-based check.
+scenario draw-from-empty-library
+cites 121.3 704.5b
+source cr-rule 121.3
+seats 2
+format duel
+
+[setup]
+card p2 library "Forest" x5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p1 1 may
+
+[expect]
+decision p1 choose
+count p1 library 0
+
+[actions]
+p1 choose yes
+
+[expect]
+count p1 hand 0
+lost p1
+alive p2

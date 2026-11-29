@@ -1,0 +1,6 @@
+# Scenario files and the multiplayer list (docs/hld/16-scenarios.md).
+filegroup(
+    name = "corpus",
+    srcs = glob(["**/*.scn"]) + ["multiplayer.txt"],
+    visibility = ["//visibility:public"],
+)
