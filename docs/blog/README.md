@@ -1,6 +1,6 @@
 # Articles: how gaussian is designed and built
 
-A series in nine parts. A game in gaussian is an immutable **program**, a flat
+A series in ten parts. A game in gaussian is an immutable **program**, a flat
 **store** and a **control stack** inside the store; the articles take those three
 apart, then show how the rules are proved and how the code is being built. The
 [series map](00-series-map.md) draws the crate graph and the build vs run split.
@@ -16,6 +16,7 @@ apart, then show how the rules are proved and how the code is being built. The
 | 06 | [Frames, not call stacks](06-frames.md) | the control stack and resumable decisions |
 | 07 | [Proving the rules](07-proving-the-rules.md) | scenarios, the CR ledger, the static gate |
 | 08 | [Building it with agents](08-building-with-agents.md) | waves, reviews, fix-forward, and what broke |
+| 09 | [Copy, undo or play it out](09-search-copy-undo-playout.md) | what a search step costs, redeals and runouts, and self-play throughput |
 
 ## Reading paths
 
@@ -26,6 +27,7 @@ flowchart LR
   A01 --> A05["05 store"] --> A06["06 frames"]
   A04 --> A07["07 proving"]
   A06 --> A07 --> A08["08 agents"]
+  A06 --> A09["09 search"]
 ```
 
 Read 01 first: it says why the design looks the way it does. Readers who know
