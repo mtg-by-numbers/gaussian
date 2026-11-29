@@ -30,3 +30,10 @@ filegroup(
     srcs = glob(["docs/rules/*.md"]),
     visibility = ["//visibility:public"],
 )
+
+# What gx-prog's op catalogue test parses (docs/hld/02-ir-program-filters.md, "Op catalogue").
+filegroup(
+    name = "op_catalogue_doc",
+    srcs = ["docs/hld/02-ir-program-filters.md"],
+    visibility = ["//crates/gx-prog:__pkg__"],
+)

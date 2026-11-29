@@ -3,5 +3,5 @@
 include!("../../tools/gen/cargo_gen.rs");
 
 fn main() {
-    generate("gx-prog", false);
+    generate("gx-prog", true);
 }
