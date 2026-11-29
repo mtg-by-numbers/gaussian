@@ -9,7 +9,7 @@
 //! armed engine never allocates through the program.
 
 use super::mutant::Mutation;
-use crate::dsl::{Activated, Def, TargetKind};
+use crate::dsl::{Activated, Def, TargetKind, Where};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, GENERIC, Pips, SNOW, Spell, Target, Timing, mana_bit};
@@ -147,18 +147,60 @@ fn target(k: TargetKind) -> Target {
             zones: 0,
             types: 0,
             players: true,
+            filter: gx_prog::filter::Filter::ANY,
         },
         TargetKind::Creature => Target {
             zones: zone_bit::BATTLEFIELD,
             types: CREATURE,
             players: false,
+            filter: gx_prog::filter::Filter::ANY,
         },
         TargetKind::Permanent => Target {
             zones: zone_bit::BATTLEFIELD,
             types: 0,
             players: false,
+            filter: gx_prog::filter::Filter::ANY,
         },
     }
+}
+
+/// Target `i`'s spec with its `where` words compiled into its filter (02
+/// "Filter form"): one clause with the controller patch, the power atoms
+/// residual. The mutations drop the patch or the atoms.
+fn filtered(mut t: Target, d: &Def, i: usize, mutation: Mutation) -> Target {
+    use gx_prog::filter::{Atom, Clause, Filter, atom, cmp, patch};
+    let mut f = Filter::ANY;
+    let mut c = Clause::default();
+    for &(at, w) in &d.wheres {
+        if usize::from(at) != i {
+            continue;
+        }
+        f.n = 1;
+        match w {
+            Where::YouControl => c.patch = patch::CTRL_EQ,
+            Where::OpponentControls => c.patch = patch::CTRL_NE,
+            Where::PowerAtMost(n) => {
+                if let Some(a) = f.atoms.get_mut(usize::from(f.atoms_n)) {
+                    *a = Atom {
+                        kind: atom::POWER,
+                        cmp: cmp::LE,
+                        value: n,
+                        clauses: 1,
+                    };
+                    f.atoms_n += 1;
+                }
+            }
+        }
+    }
+    if mutation == Mutation::FilterPatchIgnored {
+        c.patch = patch::NONE;
+    }
+    if mutation == Mutation::FilterResidualIgnored {
+        f.atoms_n = 0;
+    }
+    f.clauses[0] = c;
+    t.filter = f.with_reads();
+    t
 }
 
 /// A routine's `regs` byte (gx-prog `Spell::regs`): one scalar register in
@@ -235,7 +277,12 @@ impl ScenarioProgram {
                 Timing::Sorcery
             },
             cost,
-            targets: d.targets.iter().copied().map(target).collect(),
+            targets: d
+                .targets
+                .iter()
+                .enumerate()
+                .map(|(i, &k)| filtered(target(k), d, i, mutation))
+                .collect(),
             ops: match (mutation, d.does.as_deref()) {
                 // CR 707.2 broken: the copy is a blank token of no card.
                 (Mutation::CopyValuesLost, Some(t)) => routine(Some(

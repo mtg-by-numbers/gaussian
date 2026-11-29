@@ -59,6 +59,8 @@ dependencies = [
 name = "gx-compile"
 version = "0.0.0"
 dependencies = [
+ "gx-alloc",
+ "gx-front",
  "gx-ir",
  "gx-prog",
 ]

@@ -191,6 +191,39 @@ pub struct Census {
 }
 
 impl Census {
+    /// Counts one card: lowered, or refused by these kinds (a lone
+    /// `shape:` reason is a shape refusal).
+    pub fn count(&mut self, r: Result<(), Vec<String>>) {
+        self.cards += 1;
+        let ks = match r {
+            Ok(()) => {
+                self.lowerable += 1;
+                return;
+            }
+            Err(ks) => ks,
+        };
+        if let [one] = ks.as_slice()
+            && one.starts_with("shape:")
+        {
+            self.refused_by_shape += 1;
+            *self.shapes.entry(one.clone()).or_default() += 1;
+            return;
+        }
+        self.refused_by_kind += 1;
+        if let [one] = ks.as_slice() {
+            *self.sole.entry(one.clone()).or_default() += 1;
+        }
+        let fam = |k: &String| k.split("::").next().unwrap_or("").to_owned();
+        if let Some(f) = ks.first().map(fam)
+            && ks.iter().all(|k| fam(k) == f)
+        {
+            *self.sole_family.entry(f).or_default() += 1;
+        }
+        for k in ks {
+            *self.refusing.entry(k).or_default() += 1;
+        }
+    }
+
     /// The `k` kinds refusing the most cards, most first, then by name.
     pub fn top(&self, k: usize) -> Vec<(&str, usize)> {
         let mut v: Vec<_> = self

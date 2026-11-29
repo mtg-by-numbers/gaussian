@@ -1,0 +1,23 @@
+cards	31593
+lowered	2191
+compiled	1397
+top	Ability::Triggered	12942
+top	EffectSubjects::Objects	10484
+top	Operation::CreateContinuousEffect	6420
+top	EventSpec::ZoneChange	6188
+top	Duration::EndOfTurn	6068
+top	Ability::Static	5753
+top	EffectEvaluation::Snapshot	5397
+top	StaticKind::Ordinary	5373
+top	Change::Pump	4712
+top	Change::GrantKeyword	3606
+top	Instruction::If	3268
+top	Operation::CreateTokens	3208
+top	Ability::Mechanic	3045
+top	TokenRecipe::Defined	2969
+top	TokenName::FromSubtypes	2814
+top	TokenWords::CreatingEffect	2603
+top	EventSpec::Turn	2341
+top	Condition::Compare	2319
+top	Count::UpTo	2307
+top	EventSpec::Object	2263

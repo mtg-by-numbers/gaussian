@@ -11,5 +11,9 @@ publish = false
 gx-ir = { path = "../gx-ir" }
 gx-prog = { path = "../gx-prog" }
 
+[dev-dependencies]
+gx-alloc = { path = "../gx-alloc" }
+gx-front = { path = "../gx-front" }
+
 [lints]
 workspace = true

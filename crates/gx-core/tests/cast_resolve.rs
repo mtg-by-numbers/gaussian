@@ -28,11 +28,13 @@ const PLAYER: [Target; 1] = [Target {
     zones: 0,
     types: 0,
     players: true,
+    filter: gx_prog::filter::Filter::ANY,
 }];
 const PERMANENT: [Target; 1] = [Target {
     zones: 1 << 2,
     types: 0,
     players: false,
+    filter: gx_prog::filter::Filter::ANY,
 }];
 
 /// Every card is the same spell: `{R}{1}` plus an additional `{1}`.

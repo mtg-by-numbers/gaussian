@@ -10,7 +10,7 @@
 
 mod def;
 
-pub use def::{Activated, Def, SUPERTYPES, TYPES, TargetKind};
+pub use def::{Activated, Def, SUPERTYPES, TYPES, TargetKind, Where};
 use std::collections::BTreeSet;
 use std::fmt;
 

@@ -227,6 +227,36 @@ The scope's example "another creature you control" compiles to one clause
 `{CHARS_TYPES, CHARS_CONTROLLER}` (the layer-2 controller, D12), `self_reads`
 is `{ZONE}`, `ctx_reads` is `{SRC_CONTROLLER, SRC_SELF}`.
 
+**Filters at target legality** (decision, 2026-11-29, wave 6 front end).
+A target specification carries its compiled filter inline
+(`gx_prog::filter::Filter`, `Copy`, no program reference), because the
+`Program` trait has no filter table yet; `gx-core::target::legal` tests it
+last, on the `chars` entry it already loads, so a spec with no filter pays one
+compare. Three readings of the design above, fixed here:
+
+- **Patch per clause.** Each clause carries its own patch byte, so
+  "you control" and "an opponent controls" can sit in different clauses of one
+  filter; 02-filter's single `patch` byte is the case of one clause.
+  `CTRL_NE` and `OWNER_NE` hold when some other seat's bit is set (an
+  opponent is every other seat in a free-for-all game, CR 102.3); an object
+  with no controller is controlled by no opponent.
+- **Residual atoms, not a routine, at target legality.** The residual of a
+  target filter is up to four predicate atoms (power, toughness, mana value
+  against a constant, CR 107.1), each tagged with the clauses it applies to:
+  target legality runs where no `Resolve` frame exists (601.2c, 608.2b), and
+  each atom is what the two-op residual routine would compute. A residual
+  that needs ops (subtypes: the program's faces carry none yet; a number that
+  is not a constant) refuses the card with an `engine:` kind.
+- **"Another" in a spell's target** (`Not(SameObject(Source))`) compiles to
+  no literal: the spell is on the stack and cannot target itself (CR 115.5).
+
+A presentation label (an ability word or reminder, CR 207.2c) is lowered
+through and not kept. What the engine cannot run yet refuses the card with an
+`engine:` kind named for the missing op or frame stage (`engine:FOR_EACH_OBJ`,
+`engine:activated targets`, `engine:cost sacrifice`); the census in
+`crates/gx-compile/tests/census.rs` counts them and pins the lowered and
+compiled counts in `census.counts`, which may only rise.
+
 **Routine compile** (`gx-compile::routine`): each IR instruction lowers to a
 fixed op pattern. Cost is linear in IR nodes; no op runs at compile time.
 
