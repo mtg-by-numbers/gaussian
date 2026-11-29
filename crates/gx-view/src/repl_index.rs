@@ -33,7 +33,7 @@ mod build;
 pub(crate) use build::refresh;
 
 mod bits;
-mod commander;
+pub mod commander;
 pub use bits::{count, first, from_bytes, has, insert, is_empty, remove, to_bytes};
 pub use commander::{COMMANDER_ZQ, commander_def, commander_here};
 

@@ -151,7 +151,7 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     priority::after_action(cx, f)?;
     let to = pack_dest(zone::battlefield(cx.layout_seats()), Pos::Bottom);
-    let ev = Event::zone_move(0, o.to_u32(), to, Cause::Play);
+    let ev = Event::zone_move(0, o.to_u32(), to, Cause::Play).with_seat(seat);
     // A replacement choice pushes its `Replace` frame above this one; the
     // `Priority` frame poses again once it pops.
     step::propose_one(cx, f.at, ev)?;

@@ -236,13 +236,18 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// The seat a target names: a seat index, or the controller of a live
-    /// permanent (an attacked planeswalker or battle).
-    fn target_seat(&self, t: u32) -> Result<usize, EmitError> {
+    /// permanent (an attacked planeswalker or battle). A row's `c`, when not
+    /// 0, is that controller plus one as layer 2 has it (D12, CR 508.1b);
+    /// a row without it reads the store's controller.
+    fn target_seat(&self, t: u32, layer2: u32) -> Result<usize, EmitError> {
         if (t as usize) < self.n {
             return Ok(t as usize);
         }
         let si = self.live(t)?;
-        Ok(self.controller_of(si))
+        Ok(match layer2 {
+            0 => self.controller_of(si),
+            c => c as usize - 1,
+        })
     }
 
     /// `DeclareAttacker`: `a` the attacker, `b` its target (a seat index or
@@ -257,9 +262,14 @@ impl<B: MarkOps> Regions<'_, B> {
         if st & (status::ATTACKING | status::BLOCKING) != 0 {
             return Err(EmitError::BadOperand(k));
         }
-        let def = self.target_seat(ev.b)?;
-        let atk = self.controller_of(si);
-        if def == atk || atk >= self.n {
+        let def = self.target_seat(ev.b, ev.c())?;
+        // The attacking seat is the row's, layer 2's controller (D12, CR
+        // 508.1a); a row without one reads the store's controller.
+        let atk = match ev.seat() {
+            SEAT_NONE => self.controller_of(si),
+            s => s as usize,
+        };
+        if def == atk || atk >= self.n || def >= self.n {
             return Err(EmitError::BadOperand(k));
         }
         let i = self.n_rows();

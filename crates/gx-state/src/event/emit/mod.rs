@@ -673,6 +673,17 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     let w = WRITES[kind as usize];
     let mut r = g.regions();
     let head = r.mb.head();
+    // A host that ceases to exist unlinks its attachments (attach.rs), so
+    // the chain is walked here, before the fold clears it: each member's
+    // `ATTACH` goes dirty and `sba_cand` re-tests it (CR 704.5m to 704.5p,
+    // W5-1). One compare per row; the walk is the host's attachments.
+    if kind == K::ZoneMove && zone::unpack_dest(ev.c()).0 == zone::NONE {
+        let host = ObjRef::from_u32(ev.a).slot as usize;
+        let mut dr = d.regions();
+        for x in attach::chain_of(r.slots, host) {
+            dr.set_dirty_slot(x, facet::ATTACH);
+        }
+    }
     let (obj, t) = match r.fold(kind, ev, payload) {
         Ok(x) => x,
         Err(e) => {

@@ -79,7 +79,9 @@ const SLOT_RANGES: [(usize, usize, FacetSet); 22] = [
     (51, 52, facet::FACE_DOWN),
     (52, 56, facet::CHARS_BASE),
     (56, 58, facet::CHARS_BASE),
-    (58, 59, facet::CHARS_BASE),
+    // `cmdr`, the physical commander marker (13 "Commander marker"; its
+    // read-set row names `DESIGNATION`), so `Designate` stays in its set.
+    (58, 59, facet::DESIGNATION),
     (59, 60, 0),
     (60, 64, facet::ATTACH),
     (64, 64, 0),
@@ -95,9 +97,16 @@ pub fn slot_range_facets(off: usize, len: usize) -> FacetSet {
 }
 
 /// Seat byte ranges and their facets (01-seat.toml).
-const SEAT_RANGES: [(usize, usize, FacetSet); 10] = [
+const SEAT_RANGES: [(usize, usize, FacetSet); 14] = [
     (0, 64, facet::POOL),
-    (64, 76, facet::DESIGNATION),
+    // The commander part (13-seat-cmdr): cards, then `cmd_casts` (the
+    // tax count `CastCommitted` writes, `CAST_TALLY`), identity and flags,
+    // then the departure turn and step (`SeatLeaves`, `SEAT_STATUS`).
+    (64, 68, facet::DESIGNATION),
+    (68, 70, facet::CAST_TALLY),
+    (70, 72, facet::DESIGNATION),
+    (72, 75, facet::SEAT_STATUS),
+    (75, 76, 0),
     (76, 80, facet::LIFE),
     (80, 86, facet::SEAT_COUNTERS),
     (86, 88, facet::DESIGNATION),
@@ -198,8 +207,11 @@ pub fn slot_facets(a: &Slot, b: &Slot) -> FacetSet {
     if a.pile != b.pile {
         f |= facet::PILE;
     }
-    if a.cast_as != b.cast_as || a.base != b.base || a.origin != b.origin || a.cmdr != b.cmdr {
+    if a.cast_as != b.cast_as || a.base != b.base || a.origin != b.origin {
         f |= facet::CHARS_BASE;
+    }
+    if a.cmdr != b.cmdr {
+        f |= facet::DESIGNATION;
     }
     if a.down != b.down {
         f |= facet::FACE_DOWN;

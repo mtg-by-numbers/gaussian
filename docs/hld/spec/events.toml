@@ -57,7 +57,7 @@ names = "draw (121); from an empty library it moves nothing and sets the seat's 
 ordinal = 2
 name = "Shuffle"
 group = "zone"
-writes = ["ORDER", "KNOWN", "CHARS_BASE", "INCARNATION", "RNG", "CONTROL"]
+writes = ["ORDER", "KNOWN", "CHARS_BASE", "DESIGNATION", "INCARNATION", "RNG", "CONTROL"]
 payload = [{ operand = "seat", width = 4, means = "" }, { operand = "c", width = 24, means = "payload offset of the new order" }, { operand = "flags", width = 4, means = "source" }]
 names = "shuffle (701.24); `Shuffled`"
 
@@ -402,7 +402,7 @@ ordinal = 45
 name = "DeclareAttacker"
 group = "combat"
 writes = ["COMBAT", "HISTORY"]
-payload = [{ operand = "a", width = 32, means = "attacker" }, { operand = "b", width = 32, means = "target" }, { operand = "flags", width = 4, means = "entered" }]
+payload = [{ operand = "seat", width = 4, means = "attacking seat, layer 2's controller of the attacker (none: the store's)" }, { operand = "a", width = 32, means = "attacker" }, { operand = "b", width = 32, means = "target" }, { operand = "c", width = 24, means = "a permanent target's layer-2 controller plus one (0: the store's)" }, { operand = "flags", width = 4, means = "entered" }]
 names = "508.1; `AttackDeclared`; flag entered is 506.3 and 508.4 (put onto the battlefield attacking, not declared), `EnterAttacking`"
 
 [[kind]]
