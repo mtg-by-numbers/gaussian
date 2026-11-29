@@ -30,7 +30,7 @@ use gx_state::store::d04_control_stack::FrameHeader;
 use gx_state::store::d10_combat::FrameAttackers;
 use gx_state::zone::status;
 
-use super::{TARGET_OBJ, Unit, kw, operand, split, ty};
+use super::{SlotSet, TARGET_OBJ, Unit, kw, operand, split, ty};
 use crate::control::step::{propose, propose_one, stage};
 use crate::control::{
     Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError,
@@ -113,19 +113,45 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     let from = cx.read(f.at as usize + CURSOR, 2) as usize;
     super::pull(cx);
-    let n = super::slots(cx.g);
-    for slot in from..n {
+    // One pass over the battlefield for the candidates and one for the
+    // planeswalkers they may attack, not a slot scan per candidate (F39).
+    let field = super::field(cx);
+    let walkers = walkers(cx, seat, &field);
+    for slot in super::members(&field, from) {
         let Some(u) = super::unit(cx, slot) else {
             continue;
         };
         if !candidate(&u, seat) {
             continue;
         }
-        if !targets(cx, seat, u.obj.slot, sink) {
+        if !targets(cx, seat, u.obj.slot, &walkers, sink) {
             return false;
         }
     }
     true
+}
+
+/// The planeswalkers on `field` a live opponent of `seat` controls
+/// (CR 508.1b).
+#[inline(never)]
+fn walkers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    field: &SlotSet,
+) -> SlotSet {
+    let live = cx.live_mask();
+    let mut set = [0u32; super::super::activate::SLOT_WORDS];
+    for p in super::members(field, 0) {
+        let enemy = super::unit(cx, p).is_some_and(|w| {
+            w.types & ty::PLANESWALKER != 0
+                && w.controller != seat
+                && live & (1 << w.controller) != 0
+        });
+        if enemy && let Some(w) = set.get_mut(p / 32) {
+            *w |= 1 << (p % 32);
+        }
+    }
+    set
 }
 
 /// CR 508.1a: an untapped creature `seat` controls that is not attacking,
@@ -146,6 +172,7 @@ fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
+    walkers: &SlotSet,
     sink: &mut Sink,
 ) -> bool {
     let live = cx.live_mask();
@@ -159,15 +186,10 @@ fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return false;
         }
     }
-    let total = super::slots(cx.g);
-    for p in 0..total {
-        let Some(w) = super::unit(cx, p) else {
-            continue;
-        };
+    for p in super::members(walkers, 0) {
         let t = TARGET_OBJ + p as u32;
-        if w.types & ty::PLANESWALKER != 0
-            && w.controller != seat
-            && live & (1 << w.controller) != 0
+        // The planeswalker targets ask the solver too (CR 508.1c; F30).
+        if super::solver::attack_extendable(slot, t)
             && !sink.push(code(class::ATTACK, operand(slot, t)))
         {
             return false;
@@ -199,9 +221,12 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             && live & (1 << t) != 0
             && super::solver::attack_extendable(slot, t);
     }
-    super::unit(cx, (t - TARGET_OBJ) as usize).is_some_and(|w| {
-        w.types & ty::PLANESWALKER != 0 && w.controller != seat && live & (1 << w.controller) != 0
-    })
+    super::solver::attack_extendable(slot, t)
+        && super::unit(cx, (t - TARGET_OBJ) as usize).is_some_and(|w| {
+            w.types & ty::PLANESWALKER != 0
+                && w.controller != seat
+                && live & (1 << w.controller) != 0
+        })
 }
 
 /// The answer: `ATTACK` proposes one `DeclareAttacker` (the cursor moves on
@@ -263,6 +288,8 @@ fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     at: u16,
 ) -> Result<(), StepError> {
     let mut k = 0;
+    // One pull for the whole batch: nothing is emitted until `propose` (F39).
+    super::pull(cx);
     for i in 0..super::n_rows(cx.g) {
         let Some(c) = super::row(cx.g, i) else {
             continue;
@@ -272,7 +299,6 @@ fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         }
         let slot = ObjRef::from_u32(c.obj).slot as usize;
-        super::pull(cx);
         let Some(u) = super::unit(cx, slot) else {
             continue;
         };

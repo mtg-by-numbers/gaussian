@@ -8,7 +8,7 @@
 use super::{Counts, Game, Layout, ScenarioTape, not_impl, refused};
 use crate::dsl::{Action, Arg};
 use crate::run::Refusal;
-use gx_core::control::{Ctx, FrameKind};
+use gx_core::control::{Ctx, FrameKind, Topic};
 use gx_core::legal::{self, class, code};
 use gx_state::journal::Full;
 use gx_state::zone;
@@ -181,6 +181,12 @@ impl<G: Layout> Game<G> {
         let Some(dec) = self.pending()? else {
             return Ok(false);
         };
+        if dec.topic != Topic::Mana {
+            return Ok(false);
+        }
+        if let Some(codes) = self.posed(&dec) {
+            return Ok(codes.contains(&code(class::DONE, 0)));
+        }
         self.control(|g, d, log, env| {
             let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
             let Some(f) = cx.frame(dec.frame) else {

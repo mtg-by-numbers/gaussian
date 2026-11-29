@@ -1,7 +1,7 @@
 //! The mark buffer and undo marks: push, open, close, rollback to byte-equal
 //! bytes, keep records, and capacity stalls (docs/hld/03-events-journal.md
 //! "Undo marks", "Data"; docs/hld/01-store-identity-zones.md "Byte ledger";
-//! D6; CR 733.1).
+//! D6; CR 734.1).
 
 gx_alloc::install!();
 
@@ -98,7 +98,7 @@ fn push_without_a_mark_keeps_nothing() {
 
 /// Push, then roll back: the region and the buffer are byte-equal to their
 /// state at the mark, and the mark's control header and decision record come
-/// back (CR 733.1; D6; 03 "Invariants": rollback gives a byte-identical store).
+/// back (CR 734.1; D6; 03 "Invariants": rollback gives a byte-identical store).
 #[test]
 fn rollback_restores_byte_equal_bytes() {
     let armed = gx_alloc::check::arm();
@@ -234,7 +234,7 @@ fn nested_marks_close_and_roll_back() {
 }
 
 /// Keep records hold events rollback may not reverse; rollback skips them while
-/// restoring bytes and hands them back in order to re-emit (CR 733.1).
+/// restoring bytes and hands them back in order to re-emit (CR 734.1).
 #[test]
 fn keep_records_come_back_in_order() {
     let armed = gx_alloc::check::arm();

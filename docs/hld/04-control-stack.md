@@ -129,6 +129,21 @@ after `SetDecision`; every frame event and every rollback bumps it, so an old ta
 is refused. `apply(tag, i)` then reads entry `i` directly; a fork, an import or
 another game on the same `Scratch` misses the tag and falls back to `nth`.
 
+<a id="posed-decisions"></a>**What a posed decision tells its caller.** The
+`Decision` that `step` returns carries a `topic` beside its kind: `Plain` when the
+kind says it all (priority, declarations, mulligans, trigger order), else which
+`Choose` it is: `Mana` (a cast's mana window, 601.2g), `Target` (601.2c),
+`Announce` (a mode, X or a divided share, 601.2b, 601.2d), `Hand`, `Permanent` or
+`YesNo` (a `Choose` frame's kind), `Replacement` (616.1) or `StateBased` (the legend
+rule, a commander's return). It is read from the posing frame's kind, stage and
+choice byte when the decision is read, so the store holds nothing new.
+`legal::posed(scratch, store, decision)` lends the caller the list `step` already
+filled, as a slice of its own `Scratch`, while the tag holds; it is `None` when the
+list did not fit or belongs to another store or decision, and the caller then
+lists with `enumerate` or `nth`. A policy, a search and the scenario engine read
+the codes there instead of listing them again (no copy, no allocation; cost: one
+frame lookup per `Choose` decision read, nothing for the other kinds).
+
 <a id="rollback-and-the-decision-tag"></a>**Rollback and the decision tag.**
 Rollback restores the decision record with the control header and bumps
 `CONTROL` (generations never go down, [D11](00-decisions.md)), so the tag a
@@ -197,8 +212,8 @@ eight seats.
 | `Turn` | turn number, active seat | 16 | 16 | no | 04 |
 | `Step` | step, phase, cleanup repeat, batch id | 16 | 16 | no | 04 |
 | `Priority` | pass counter, live seats, reserved `team_passed` mask ([15](15-everything-in.md)) | 16 | 16 | yes | 04 |
-| `Cast` | object, ability, undo mark, modes, cost plan | 64 | 64 | no (pushes `Choose`) | [05](05-cast-resolve.md) |
-| `Activate` | as `Cast` | 64 | 64 | no (pushes `Choose`) | [05](05-cast-resolve.md) |
+| `Cast` | object, ability, undo mark, modes, cost plan | 64 | 64 | yes: the announcements, targets and mana window, as `Choose` ([topic](#posed-decisions)) | [05](05-cast-resolve.md) |
+| `Activate` | as `Cast` | 64 | 64 | no (a payment refused rolls back to its mark) | [05](05-cast-resolve.md) |
 | `Resolve` | object, routine, 8 registers, the op's batch count `iter` and saved word `aux`; pc is the op index; a set tail of k set registers when the routine declares k > 0 (planned, [02](02-ir-program-filters.md#set-registers)) | 56, or 64 + 80k | 56, or 64 + 160k | no (pushes `Choose`, or `Cast` from the planned `CAST` op) | 04, stages in [05](05-cast-resolve.md) |
 | `Choose` | choice kind, bounds, filter, destination frame and register (8 + i: set register i, planned), then a pick set of one bit per slot | 24 + pad8(S/8) = 104 | 184 | yes | 04 |
 | `TriggerOrder` | the header only: the placing seat, its rows and their order are read from the store's pending area each time, never kept in the frame (D1: a fork or rollback poses the same list); listing finds the seat from one pass of controller bits and `nth` stops at its entry | 8 | 8 | yes | [08](08-triggers.md); no layout TOML, size from this row |

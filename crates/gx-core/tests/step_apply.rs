@@ -2,7 +2,7 @@
 //! the hand-off to the first turn, refusal of stale and out-of-range
 //! answers, and rollback of a caller's `Undo` mark to a byte-equal store
 //! (docs/hld/04-control-stack.md "Algorithms", "Invariants"; D2, D6, D7;
-//! CR 103.1, 103.3, 103.5, 103.8, 733.1).
+//! CR 103.1, 103.3, 103.5, 103.8, 734.1).
 
 gx_alloc::install!();
 
@@ -203,7 +203,7 @@ fn stale_and_out_of_range_answers_are_refused() {
 /// Under a caller's `Undo` mark (search undoing a whole transition in
 /// place), a mulligan's apply, its shuffle and its redraw, and the step to the
 /// next decision, roll back to a byte-equal store; the old decision is then
-/// pending again under a new tag (D6, D11, CR 733.1).
+/// pending again under a new tag (D6, D11, CR 734.1).
 #[test]
 fn an_undo_mark_rolls_back_apply_and_step_byte_equal() {
     let _s = serial();

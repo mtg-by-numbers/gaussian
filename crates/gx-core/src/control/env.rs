@@ -71,6 +71,8 @@ impl ChanceSource for StoreRng {
 pub trait CoreScratch {
     /// Splits the buffer into an [`Env`]'s regions.
     fn env<'a, C>(&'a mut self, chance: &'a mut C, prog: &'a dyn Program) -> Env<'a, C>;
+    /// The legal list and its tag, read only ([`crate::legal::posed`]).
+    fn legal_list(&self) -> (&[u32], &[u8; 16]);
 }
 
 macro_rules! core_scratch {
@@ -94,6 +96,9 @@ macro_rules! core_scratch {
                     },
                     stalls: 0,
                 }
+            }
+            fn legal_list(&self) -> (&[u32], &[u8; 16]) {
+                (&self.legal, &self.legal_tag)
             }
         }
     };

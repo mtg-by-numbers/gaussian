@@ -467,7 +467,7 @@ fn an_unreplaced_batch_is_emitted_with_one_id() {
 
 /// An undo mark opened before a batch that meets a choice: the frame push,
 /// the answer and the final events all roll back to a byte-equal store (D6,
-/// D7; CR 733.1).
+/// D7; CR 734.1).
 #[test]
 fn an_undo_mark_over_a_choice_rolls_back_byte_equal() {
     let mut t = Game::new();

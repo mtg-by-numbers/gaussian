@@ -23,7 +23,7 @@ use gx_state::store::d04_control_stack::FrameHeader;
 use gx_state::store::d10_combat::FrameBlockers;
 use gx_state::zone::status;
 
-use super::{Unit, kw, operand, split, ty};
+use super::{SlotSet, Unit, kw, operand, split, ty};
 use crate::control::step::propose_one;
 use crate::control::{
     Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, priority,
@@ -133,19 +133,18 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 702.111b: a menace attacker blocked by one creature of this seat
     // takes this seat's next block, and the seat cannot finish before it.
     let owed = owed_menace(cx, seat);
-    let n = super::slots(cx.g);
-    for slot in 0..n {
+    // The seat's possible blockers once, from the battlefield, not a slot
+    // scan per blocker and row (F39).
+    let mine = blockers(cx, seat);
+    for slot in super::members(&mine, 0) {
         let Some(u) = super::unit(cx, slot) else {
             continue;
         };
-        if !blocker(&u, seat) {
-            continue;
-        }
         for row in 0..super::n_rows(cx.g) {
             if owed.is_some_and(|o| o != row) {
                 continue;
             }
-            if can_block(cx, &u, row, seat)
+            if can_block(cx, &u, row, seat, &mine)
                 && super::solver::block_extendable(slot as u16, row as u32)
                 && !sink.push(code(class::BLOCK, operand(slot as u16, row as u32)))
             {
@@ -164,6 +163,7 @@ fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     u: &Unit,
     row: usize,
     seat: u8,
+    mine: &SlotSet,
 ) -> bool {
     let Some(a) = attacker_unit(cx, row, seat) else {
         return false;
@@ -174,16 +174,33 @@ fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !a.any(kw::MENACE) || blockers_of(cx, row) > 0 {
         return true;
     }
-    let mut others = 0;
-    for slot in 0..super::slots(cx.g) {
-        if slot == u.obj.slot as usize {
-            continue;
-        }
-        if super::unit(cx, slot).is_some_and(|b| blocker(&b, seat) && evasion_allows(&a, &b)) {
-            others += 1;
+    for slot in super::members(mine, 0) {
+        if slot != u.obj.slot as usize
+            && super::unit(cx, slot).is_some_and(|b| evasion_allows(&a, &b))
+        {
+            return true;
         }
     }
-    others > 0
+    false
+}
+
+/// The creatures on the battlefield that may block for `seat` now
+/// (CR 509.1a), from one pass over the battlefield.
+#[inline(never)]
+fn blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> SlotSet {
+    let field = super::field(cx);
+    let mut set = [0u32; super::super::activate::SLOT_WORDS];
+    for p in super::members(&field, 0) {
+        if super::unit(cx, p).is_some_and(|u| blocker(&u, seat))
+            && let Some(w) = set.get_mut(p / 32)
+        {
+            *w |= 1 << (p % 32);
+        }
+    }
+    set
 }
 
 /// Row `row`'s attacker when it is live and attacks `seat` or a permanent
@@ -302,9 +319,10 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     super::pull(cx);
     let u = super::unit(cx, slot as usize).ok_or(StepError::OutOfRange)?;
     let owed = owed_menace(cx, seat);
+    let mine = blockers(cx, seat);
     if !blocker(&u, seat)
         || owed.is_some_and(|o| o != row as usize)
-        || !can_block(cx, &u, row as usize, seat)
+        || !can_block(cx, &u, row as usize, seat, &mine)
     {
         return Err(StepError::OutOfRange);
     }

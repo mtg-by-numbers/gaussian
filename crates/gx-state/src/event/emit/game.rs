@@ -21,7 +21,7 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok((ObjRef::NONE, Touched::default()))
     }
 
-    /// `Restart` (CR 727): the header's end-of-game fields return to a game
+    /// `Restart` (CR 728): the header's end-of-game fields return to a game
     /// in progress, `winners` empty and `flags.game_over` clear. The rest of
     /// a restart is the events that rebuild the game.
     pub(super) fn fold_restart(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {

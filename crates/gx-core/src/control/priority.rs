@@ -1,4 +1,4 @@
-//! `gx-core::control::priority`: Priority, pass counter, apply_run (CR 117, 732).
+//! `gx-core::control::priority`: Priority, pass counter, apply_run (CR 117, 733).
 //!
 //! Design: [04-control-stack.md](../../../../docs/hld/04-control-stack.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 //! Rules: [116, 117](../../../../docs/rules/116-117-special-actions-priority.md); APNAP from [13](../../../../docs/hld/13-multiplayer.md).

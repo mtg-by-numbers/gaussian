@@ -289,12 +289,22 @@ impl<G: Layout> Game<G> {
         let Some(dec) = self.pending()? else {
             return Ok(false);
         };
+        if let Some(codes) = self.posed(&dec) {
+            return Ok(codes.contains(&want));
+        }
         self.control(|g, d, log, env| {
             let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
             let posing = cx.frame(dec.frame).ok_or(StepError::BadFrame(dec.frame))?;
             Ok((0..u32::from(dec.count))
                 .any(|i| legal::nth(&mut cx, posing, dec.kind, i) == Some(want)))
         })
+    }
+
+    /// The pending decision's codes from the list `step` filled when it
+    /// posed `dec` (`legal::posed`), read once instead of listed again
+    /// entry by entry; `None` when the list did not fit the scratch.
+    pub(super) fn posed(&self, dec: &ctl::Decision) -> Option<&[u32]> {
+        legal::posed(&*self.walk, &self.g, dec)
     }
 
     /// Enters the turn if need be, finds the pending decision and answers it.
@@ -314,21 +324,35 @@ impl<G: Layout> Game<G> {
             (Verb::Choose, Some(Arg::Handle(h))) => self.live_slot(h),
             _ => None,
         };
-        let index = self.control(|g, d, log, env| {
-            let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
-            let posing = cx.frame(dec.frame).ok_or(StepError::BadFrame(dec.frame))?;
-            let want = match (posing.kind, source) {
-                (FrameKind::Replace, Some(slot)) => match entry_of_source(&mut cx, posing, slot)? {
-                    Some(i) => code(class::CHOOSE, i as u32),
-                    None => return Ok(None),
-                },
-                _ => want,
-            };
-            Ok((0..u32::from(dec.count)).find(|&i| {
-                let c = legal::nth(&mut cx, posing, dec.kind, i);
-                c == Some(want) || (alt.is_some() && c == alt)
-            }))
-        })?;
+        let fast = match (dec.topic, source) {
+            (ctl::Topic::Replacement, Some(_)) => None,
+            _ => self.posed(&dec).map(|codes| {
+                codes
+                    .iter()
+                    .position(|&c| c == want || alt == Some(c))
+                    .map(|i| i as u32)
+            }),
+        };
+        let index = match fast {
+            Some(i) => i,
+            None => self.control(|g, d, log, env| {
+                let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+                let posing = cx.frame(dec.frame).ok_or(StepError::BadFrame(dec.frame))?;
+                let want = match (posing.kind, source) {
+                    (FrameKind::Replace, Some(slot)) => {
+                        match entry_of_source(&mut cx, posing, slot)? {
+                            Some(i) => code(class::CHOOSE, i as u32),
+                            None => return Ok(None),
+                        }
+                    }
+                    _ => want,
+                };
+                Ok((0..u32::from(dec.count)).find(|&i| {
+                    let c = legal::nth(&mut cx, posing, dec.kind, i);
+                    c == Some(want) || (alt.is_some() && c == alt)
+                }))
+            })?,
+        };
         let index = index.ok_or_else(|| {
             refused(format!(
                 "{:?} is not legal at this {:?} decision",

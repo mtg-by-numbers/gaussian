@@ -34,7 +34,7 @@ pub enum FrameKind {
     DeclareBlockers = 12,
     /// Combat damage assignment (CR 510; 10).
     CombatDamage = 13,
-    /// A subgame (CR 729; 15, reserved).
+    /// A subgame (CR 730; 15, reserved).
     Subgame = 14,
     /// Grand Melee (CR 807; 15, reserved).
     Melee = 15,
@@ -86,5 +86,60 @@ impl FrameKind {
                 | Self::DeclareAttackers
                 | Self::DeclareBlockers
         )
+    }
+}
+
+/// What a posed decision asks, past its [`super::DecisionKind`]: the kind
+/// says it all for priority, declarations, mulligans and trigger order, and
+/// a `Choose` decision names which choice it is (04 "Decisions"). It is read
+/// from the posing frame's kind, stage and choice byte when the decision is
+/// read, so the store holds nothing new and a caller tells a mana window
+/// from a target without listing either (search-sim "Findings for the
+/// engine API").
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Topic {
+    /// The decision kind says it all.
+    Plain = 0,
+    /// A cast's mana window (CR 601.2g): `MANA` codes, `DONE` once payable.
+    Mana = 1,
+    /// One target (CR 601.2c): seats, then slots + 16, ascending.
+    Target = 2,
+    /// A mode, an X or a divided share (CR 601.2b, 601.2d).
+    Announce = 3,
+    /// Cards from a hand (CR 701.9).
+    Hand = 4,
+    /// Permanents the chooser controls (CR 701.21).
+    Permanent = 5,
+    /// Yes or no (an optional action).
+    YesNo = 6,
+    /// Which replacement or prevention effect applies (CR 616.1).
+    Replacement = 7,
+    /// A state-based choice: the legend rule or a commander's return (CR
+    /// 704.5j, 903.9a).
+    StateBased = 8,
+}
+
+/// The [`Topic`] of a decision posed by a frame of `kind` at stage `pc`;
+/// `ckind` is a `Choose` frame's choice byte (unread for other kinds).
+pub const fn topic_of(kind: FrameKind, pc: u16, ckind: u8) -> Topic {
+    use super::cast::stage;
+    use super::choose::kind as ck;
+    match kind {
+        FrameKind::Cast => match pc {
+            stage::MANA => Topic::Mana,
+            stage::TARGETS => Topic::Target,
+            stage::ANNOUNCE | stage::DIVIDE => Topic::Announce,
+            _ => Topic::Plain,
+        },
+        FrameKind::Choose => match ckind & 0x0f {
+            ck::HAND => Topic::Hand,
+            ck::PERMANENT => Topic::Permanent,
+            ck::YES_NO => Topic::YesNo,
+            _ => Topic::Plain,
+        },
+        FrameKind::Replace => Topic::Replacement,
+        FrameKind::Sba => Topic::StateBased,
+        _ => Topic::Plain,
     }
 }

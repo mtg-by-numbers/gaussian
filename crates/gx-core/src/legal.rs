@@ -134,6 +134,32 @@ pub fn clear_tag(tag: &mut [u8; 16]) {
     *tag = [0; 16];
 }
 
+/// The posed decision `d`'s legal list, when the caller's `Scratch` still
+/// holds it: `step` fills it once when it poses `d` (04 "Flow"), so a policy
+/// or a search reads the codes here instead of listing them a second time.
+/// `None` when the list did not fit or is not `d`'s (another store or
+/// decision, a fork, a rollback): then [`enumerate`] or [`nth`] lists it. A
+/// slice of the caller's own buffer; nothing is copied or allocated.
+pub fn posed<'x, X: crate::control::CoreScratch + ?Sized, G>(
+    scratch: &'x X,
+    g: &G,
+    d: &crate::control::Decision,
+) -> Option<&'x [u32]> {
+    let (list, tag) = scratch.legal_list();
+    let id = Id {
+        addr: store_addr(g),
+        generation: d.tag,
+        frame: d.frame,
+        seat: d.seat,
+        kind: d.kind as u8,
+    };
+    if hit(tag, id, d.count) {
+        list.get(..d.count as usize)
+    } else {
+        None
+    }
+}
+
 /// Where an enumerator puts its codes.
 pub struct Sink<'a> {
     out: &'a mut [u32],

@@ -19,7 +19,7 @@ fn ev(k: K) -> Event {
 }
 
 /// CR 104.2a: `GameOver` writes the winners and sets `game_over`; a second
-/// `GameOver` is refused; CR 727 `Restart` clears both; a rollback restores
+/// `GameOver` is refused; CR 728 `Restart` clears both; a rollback restores
 /// the header as it was.
 #[test]
 fn game_over_and_restart_write_the_header_and_roll_back() {

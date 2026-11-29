@@ -101,6 +101,57 @@ impl Unit {
     }
 }
 
+/// A set of slots as bit words over the eight-seat layout's slots (the most
+/// slots any layout has).
+pub type SlotSet = [u32; super::activate::SLOT_WORDS];
+
+/// The battlefield's slots as a [`SlotSet`], built from its zone segment:
+/// one pass over the permanents, never over every slot (REVIEW-main-1b83484
+/// F39). Walking the set with [`members`] keeps ascending slot order, so
+/// every list built from it is in the order a slot scan gave.
+#[inline(never)]
+pub fn field<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> SlotSet {
+    let mut set = [0u32; super::activate::SLOT_WORDS];
+    let bf = zone::battlefield(cx.layout_seats());
+    let r = cx.g.regions();
+    for &slot in zone::segment(r.order, r.zones, r.index, bf) {
+        if let Some(w) = set.get_mut(slot as usize / 32) {
+            *w |= 1 << (slot % 32);
+        }
+    }
+    set
+}
+
+/// The slots of `set` at or after `from`, ascending; empty words are skipped
+/// whole.
+pub fn members(set: &SlotSet, from: usize) -> Members<'_> {
+    let w = from / 32;
+    let cur = set.get(w).map_or(0, |&b| b & (u32::MAX << (from % 32)));
+    Members { set, w, cur }
+}
+
+/// The iterator [`members`] returns.
+pub struct Members<'a> {
+    set: &'a SlotSet,
+    w: usize,
+    cur: u32,
+}
+
+impl Iterator for Members<'_> {
+    type Item = usize;
+    fn next(&mut self) -> Option<usize> {
+        while self.cur == 0 {
+            self.w += 1;
+            self.cur = *self.set.get(self.w)?;
+        }
+        let b = self.cur.trailing_zeros() as usize;
+        self.cur &= self.cur - 1;
+        Some(self.w * 32 + b)
+    }
+}
+
 /// Pulls `chars` once for a declaration or a damage step (10: inputs are
 /// read at fixed points). A failed pull leaves the view as it was.
 pub fn pull<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

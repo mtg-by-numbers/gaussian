@@ -2,7 +2,7 @@
 //! `Cast` and caller marks, the turn plan, stack abilities, rollback's dirty
 //! bits, kept random results, token creation and the seat and incarnation
 //! guards (docs/hld/03-events-journal.md, 04-control-stack.md; D2, D6, D11,
-//! D20; CR 111.1, 117.4, 400.7, 500.7, 602.2a, 733.1).
+//! D20; CR 111.1, 117.4, 400.7, 500.7, 602.2a, 734.1).
 
 gx_alloc::install!();
 
