@@ -13,7 +13,7 @@ use gx_core::control::{
     Ctx, DecisionKind, Env, FrameKind, Outcome, StepError, StoreRng, apply, step,
 };
 use gx_core::legal::{class, code};
-use gx_state::event::{Event, EventKind as K, Purpose, SourceFlag, emit};
+use gx_state::event::{Event, EventKind as K, Purpose, SourceFlag, emit, tally};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark, NoJournal};
 use gx_state::rng::{ChanceError, ChanceSource, Xoshiro256};
 use gx_state::scratch::n4::Scratch;
@@ -229,6 +229,23 @@ fn start_is_all_or_nothing_and_flags_are_checked() {
         cx.push_sized(FrameKind::Game, 80, 0, 0x10, &[]),
         Err(StepError::BadFrame(_))
     ));
+}
+
+/// REVIEW-main F11, CR 103.4, 119.1: each seat of the game begins at the
+/// starting life, set by `GameSetup`, not gained: no seat's `LIFE_GAINED`
+/// tally moves, and a layout seat outside the game is untouched.
+#[test]
+fn starting_life_is_set_not_gained() {
+    let (mut g, mut d, mut x) = fresh(3);
+    let mut src = StoreRng;
+    let decks: [&[u16]; 2] = [&DECK, &DECK];
+    let mut env = Env::new(&mut src, &NoProgram, &mut *x);
+    let armed = gx_alloc::check::arm();
+    start(&mut g, &mut d, &mut env, &decks).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!([g.seats[0].life, g.seats[1].life], [20, 20]);
+    assert_eq!([g.seats[2].life, g.seats[3].life], [0, 0]);
+    assert!((0..4).all(|s| g.history[s][tally::LIFE_GAINED] == 0));
 }
 
 /// W3-12 / F8: `ChoiceMade` is the first event of an answer and carries the

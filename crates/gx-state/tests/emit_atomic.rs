@@ -8,7 +8,7 @@ gx_alloc::install!();
 
 use gx_state::event::emit::{
     DEALT_COMBAT, NO_LKI, SOURCELESS, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words,
-    delayed_to_bytes, pend, pending_to_bytes, pflag, trig_put,
+    delayed_to_bytes, mana, pend, pending_to_bytes, pflag, stack_word, trig_put,
 };
 use gx_state::event::{EmitError, Event, EventKind as K, SourceFlag, counter, emit, open_mark};
 use gx_state::journal::{Capacity, Journal, NoJournal, Undo};
@@ -191,6 +191,52 @@ fn trigger_folds_are_all_or_nothing() {
     assert!(all_or_nothing(&g, &d, pop, &[]) >= 2);
 }
 
+/// CR 603.10a, D17: a pending trigger with a subject and a source LKI takes
+/// two distinct LKI rows, holding each image, and takes only one pending
+/// row; putting it frees both LKI rows and the pending row. The LKI and
+/// pending free words share a target number (1) in different regions, and
+/// before this fix an LKI take cleared a pending free bit instead.
+#[test]
+fn two_lki_images_take_two_lki_rows_and_one_pending_row() {
+    let (mut g, mut d) = game();
+    let mut words = [0u16; 128];
+    let p = Pending {
+        source: obj(&g, 5),
+        subject: obj(&g, 6),
+        ability: 3,
+        controller: 2,
+        source_lki: NO_LKI,
+        subject_lki: NO_LKI,
+        ..Pending::ZERO
+    };
+    let n = pending_payload(&p, 2, &mut words);
+    let taken = |w: &[u32]| {
+        (0..32 * w.len())
+            .filter(|&i| w[i / 32] & (1 << (i % 32)) == 0)
+            .count()
+    };
+    let (pend0, lki0) = (taken(&g.pending_free), taken(&g.lki_free));
+    let pend_ev = Event::new(K::TriggerPend, 1)
+        .with_a(0)
+        .with_cause(pend::SUBJECT_LKI | pend::SOURCE_LKI);
+    let armed = gx_alloc::check::arm();
+    em::<NoJournal>(&mut g, &mut d, pend_ev, &words[..n]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(taken(&g.pending_free), pend0 + 1);
+    assert_eq!(taken(&g.lki_free), lki0 + 2);
+    let row = g.pending[0];
+    assert_ne!(row.subject_lki, row.source_lki);
+    let sub = g.lki[row.subject_lki as usize];
+    let src = g.lki[row.source_lki as usize];
+    assert_ne!(sub, src, "each LKI row holds its own image");
+    let put = Event::new(K::TriggerPut, 1)
+        .with_c(0)
+        .with_cause(trig_put::PUT);
+    em::<NoJournal>(&mut g, &mut d, put, &[]).unwrap();
+    assert_eq!(taken(&g.pending_free), pend0);
+    assert_eq!(taken(&g.lki_free), lki0);
+}
+
 /// Moves, draws, a shuffle, damage, life and taps: the other folds a game
 /// emits most.
 #[test]
@@ -212,6 +258,51 @@ fn object_and_seat_folds_are_all_or_nothing() {
     for ev in evs {
         assert!(all_or_nothing(&g, &d, ev, &[]) > 0, "{:?}", ev.event_kind());
     }
+}
+
+/// The casting folds main gained after F4 (05; CR 106.4, 601.2c, 601.2h,
+/// 601.2i): `AddMana`, `SpendMana`, `CastCommitted`, and `StackWord`'s
+/// first write (run, slot and entry), a later write, and its release.
+#[test]
+fn cast_folds_are_all_or_nothing() {
+    let (mut g, mut d) = game();
+    let w = mana::word(mana::key(0, 1, mana::GENERIC), 2);
+    let add = Event::new(K::AddMana, 1).with_seat(1).with_c(w);
+    assert!(all_or_nothing(&g, &d, add, &[]) >= 1);
+    em::<NoJournal>(&mut g, &mut d, add, &[]).unwrap();
+    let spend = Event::new(K::SpendMana, 1)
+        .with_seat(1)
+        .with_c(mana::word(mana::key(0, 1, mana::GENERIC), 1));
+    assert!(all_or_nothing(&g, &d, spend, &[]) >= 1);
+
+    let spell = Event::new(K::PushSpell, 1).with_a(obj(&g, 5)).with_b(9);
+    em::<NoJournal>(&mut g, &mut d, spell, &[]).unwrap();
+    let o = obj(&g, 5);
+    let cast = Event::new(K::CastCommitted, 1).with_a(o);
+    assert!(all_or_nothing(&g, &d, cast, &[]) >= 1);
+
+    let word = |i: u8, t: u32| {
+        Event::new(K::StackWord, 1)
+            .with_a(o)
+            .with_b(t)
+            .with_c(stack_word::c(stack_word::TARGETS, i, 3))
+    };
+    let first = word(0, obj(&g, 4));
+    assert!(all_or_nothing(&g, &d, first, &[]) >= 3);
+    em::<NoJournal>(&mut g, &mut d, first, &[]).unwrap();
+    assert_ne!(g.slots[5].targets_at, 0);
+    let second = word(2, obj(&g, 6));
+    assert!(all_or_nothing(&g, &d, second, &[]) >= 1);
+    em::<NoJournal>(&mut g, &mut d, second, &[]).unwrap();
+    let release = Event::new(K::StackWord, 1)
+        .with_a(o)
+        .with_c(stack_word::c(stack_word::TARGETS, 0, 3) | stack_word::RELEASE);
+    assert!(all_or_nothing(&g, &d, release, &[]) >= 5);
+    let armed = gx_alloc::check::arm();
+    em::<NoJournal>(&mut g, &mut d, release, &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(g.slots[5].targets_at, 0);
+    assert!((0..g.targets.len()).all(|i| g.targets_free[i / 32] & (1 << (i % 32)) != 0));
 }
 
 /// CR 903.10a: only combat damage from a commander is commander damage

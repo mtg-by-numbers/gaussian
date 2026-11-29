@@ -289,12 +289,15 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok(())
     }
 
-    fn free_word(&mut self, t: u16, word: usize, ev: u16) -> Result<(), EmitError> {
-        let (reg, w) = match t {
-            target::PENDING_FREE => (region::PENDING, self.pending_free.get(word)),
-            target::DELAYED_FREE => (region::PENDING, self.delayed_free.get(word)),
-            target::MARKS_FREE => (region::PENDING, self.trig_free.get(word)),
-            _ => (region::LKI, self.lki_free.get(word)),
+    /// Journals free word `word` of table `t` in region `reg`. The targets
+    /// are numbered per region (`LKI_FREE` and `PENDING_FREE` are both 1),
+    /// so the region picks the table first, as [`restore`] does.
+    fn free_word(&mut self, reg: u8, t: u16, word: usize, ev: u16) -> Result<(), EmitError> {
+        let w = match (reg, t) {
+            (region::LKI, _) => self.lki_free.get(word),
+            (_, target::PENDING_FREE) => self.pending_free.get(word),
+            (_, target::DELAYED_FREE) => self.delayed_free.get(word),
+            _ => self.trig_free.get(word),
         };
         let w = *w.ok_or(EmitError::Capacity(CapacityExceeded {
             what: Capacity::Record,
@@ -304,12 +307,13 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save_row(reg, t, 4 * word, &w.to_le_bytes(), ev)
     }
 
-    fn set_bit(&mut self, t: u16, i: usize, free: bool) {
-        let words = match t {
-            target::PENDING_FREE => &mut *self.pending_free,
-            target::DELAYED_FREE => &mut *self.delayed_free,
-            target::MARKS_FREE => &mut *self.trig_free,
-            _ => &mut *self.lki_free,
+    /// Sets free bit `i` of table `t` in region `reg` (see [`Self::free_word`]).
+    fn set_bit(&mut self, reg: u8, t: u16, i: usize, free: bool) {
+        let words = match (reg, t) {
+            (region::LKI, _) => &mut *self.lki_free,
+            (_, target::PENDING_FREE) => &mut *self.pending_free,
+            (_, target::DELAYED_FREE) => &mut *self.delayed_free,
+            _ => &mut *self.trig_free,
         };
         if let Some(w) = words.get_mut(i / 32) {
             if free {
@@ -329,14 +333,14 @@ impl<B: MarkOps> Regions<'_, B> {
     fn lki_save(&mut self, row: usize, ev: u16) -> Result<(), EmitError> {
         let prior = self.lki.get(row).map(lki_to_bytes).ok_or(full(1))?;
         self.save_row(region::LKI, target::LKI, Lki::SIZE * row, &prior, ev)?;
-        self.free_word(target::LKI_FREE, row / 32, ev)
+        self.free_word(region::LKI, target::LKI_FREE, row / 32, ev)
     }
 
     /// Writes LKI image `b` to free row `row` with `refs` holders.
     fn lki_put(&mut self, row: usize, b: &[u8; Lki::SIZE], refs: u8) {
         let mut rec = lki_from_bytes(b);
         rec.refs = refs;
-        self.set_bit(target::LKI_FREE, row, false);
+        self.set_bit(region::LKI, target::LKI_FREE, row, false);
         if let Some(x) = self.lki.get_mut(row) {
             *x = rec;
         }
@@ -359,7 +363,7 @@ impl<B: MarkOps> Regions<'_, B> {
             ev,
         )?;
         if prior.refs <= 1 {
-            self.free_word(target::LKI_FREE, k / 32, ev)?;
+            self.free_word(region::LKI, target::LKI_FREE, k / 32, ev)?;
         }
         Ok(())
     }
@@ -374,7 +378,7 @@ impl<B: MarkOps> Regions<'_, B> {
             return;
         };
         if prior.refs <= 1 {
-            self.set_bit(target::LKI_FREE, k, true);
+            self.set_bit(region::LKI, target::LKI_FREE, k, true);
             if let Some(x) = self.lki.get_mut(k) {
                 *x = Lki::ZERO;
             }
@@ -413,7 +417,7 @@ impl<B: MarkOps> Regions<'_, B> {
             ),
         };
         if take {
-            self.free_word(target::MARKS_FREE, row / 32, ev)?;
+            self.free_word(region::PENDING, target::MARKS_FREE, row / 32, ev)?;
         }
         let prior = self.trig_records.get(row).copied().ok_or(full(1))?;
         self.save_row(
@@ -432,7 +436,7 @@ impl<B: MarkOps> Regions<'_, B> {
             return;
         };
         if take {
-            self.set_bit(target::MARKS_FREE, row, false);
+            self.set_bit(region::PENDING, target::MARKS_FREE, row, false);
         }
         if let Some(m) = self.trig_records.get_mut(row) {
             if on && m.source != source {
@@ -499,7 +503,7 @@ impl<B: MarkOps> Regions<'_, B> {
             &prior,
             ev.batch,
         )?;
-        self.free_word(target::PENDING_FREE, row / 32, ev.batch)?;
+        self.free_word(region::PENDING, target::PENDING_FREE, row / 32, ev.batch)?;
         let state = p.flags & pflag::STATE != 0;
         let mark = if state {
             self.mark_save(p.source, p.ability, true, ev.batch)?
@@ -520,7 +524,7 @@ impl<B: MarkOps> Regions<'_, B> {
             self.lki_put(r, img, 1);
             p.source_lki = r as u16;
         }
-        self.set_bit(target::PENDING_FREE, row, false);
+        self.set_bit(region::PENDING, target::PENDING_FREE, row, false);
         self.mark_put(mark, p.source, p.ability, true);
         if let Some(x) = self.pending.get_mut(row) {
             *x = p;
@@ -543,7 +547,7 @@ impl<B: MarkOps> Regions<'_, B> {
             &pending_to_bytes(&p),
             ev.batch,
         )?;
-        self.free_word(target::PENDING_FREE, row / 32, ev.batch)?;
+        self.free_word(region::PENDING, target::PENDING_FREE, row / 32, ev.batch)?;
         let two = p.source_lki != p.subject_lki;
         self.lki_release_save(p.subject_lki, ev.batch)?;
         if two {
@@ -560,7 +564,7 @@ impl<B: MarkOps> Regions<'_, B> {
             self.lki_release_put(p.source_lki);
         }
         self.mark_put(mark, p.source, p.ability, false);
-        self.set_bit(target::PENDING_FREE, row, true);
+        self.set_bit(region::PENDING, target::PENDING_FREE, row, true);
         if let Some(x) = self.pending.get_mut(row) {
             *x = Pending::ZERO;
         }
@@ -586,8 +590,8 @@ impl<B: MarkOps> Regions<'_, B> {
             &prior,
             ev.batch,
         )?;
-        self.free_word(target::DELAYED_FREE, row / 32, ev.batch)?;
-        self.set_bit(target::DELAYED_FREE, row, false);
+        self.free_word(region::PENDING, target::DELAYED_FREE, row / 32, ev.batch)?;
+        self.set_bit(region::PENDING, target::DELAYED_FREE, row, false);
         if let Some(x) = self.delayed.get_mut(row) {
             *x = rec;
         }
@@ -609,10 +613,10 @@ impl<B: MarkOps> Regions<'_, B> {
             &delayed_to_bytes(&rec),
             ev.batch,
         )?;
-        self.free_word(target::DELAYED_FREE, row / 32, ev.batch)?;
+        self.free_word(region::PENDING, target::DELAYED_FREE, row / 32, ev.batch)?;
         self.lki_release_save(rec.named_lki, ev.batch)?;
         self.lki_release_put(rec.named_lki);
-        self.set_bit(target::DELAYED_FREE, row, true);
+        self.set_bit(region::PENDING, target::DELAYED_FREE, row, true);
         if let Some(x) = self.delayed.get_mut(row) {
             *x = Delayed::ZERO;
         }

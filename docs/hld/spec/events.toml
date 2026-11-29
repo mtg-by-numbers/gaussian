@@ -539,9 +539,9 @@ names = "notifications with no state of their own: `Cycled`, `Crewed`, `Saddled`
 ordinal = 63
 name = "GameSetup"
 group = "game"
-writes = ["TURN", "CONTROL", "GAME"]
-payload = [{ operand = "seat", width = 4, means = "starting seat" }, { operand = "c", width = 24, means = "seat count (low 8), format row (bits 8 to 15)" }]
-names = "start of game (103.1, 103.2): the header's seat count, starting seat and format"
+writes = ["TURN", "CONTROL", "GAME", "LIFE"]
+payload = [{ operand = "seat", width = 4, means = "starting seat" }, { operand = "c", width = 24, means = "seat count (low 8), format row (bits 8 to 15)" }, { operand = "b", width = 32, means = "starting life (0: unchanged)" }]
+names = "start of game (103.1, 103.2, 103.4): the header's seat count, starting seat and format, and each seat's starting life"
 
 [[kind]]
 ordinal = 64

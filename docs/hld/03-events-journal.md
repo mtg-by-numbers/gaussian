@@ -21,7 +21,7 @@ D6, D11 and D24 of [00-decisions](00-decisions.md) set this page.
 |---|---|---|
 | 701 (all keyword actions) | each keyword action is one event kind, a `ZoneMove` with a named `cause`, or an `Act` notification (catalogue below) | the 701 docs |
 | 121.1, 121.2, 121.5 | `Draw` is its own kind; a library-to-hand `ZoneMove` is not a draw | [121](../rules/121-drawing.md) |
-| 119.3, 119.5 | life changes only through `GainLife` and `LoseLife`; there is no "set life" kind | [119](../rules/119-life.md) |
+| 103.4, 119.3, 119.5 | life changes only through `GainLife` and `LoseLife`; there is no "set life" kind. Starting life is not a change: `GameSetup` writes it before the game begins (103.4) | [119](../rules/119-life.md) |
 | 400.7 | every kind whose write-set holds `ZONE` also holds `INCARNATION`: `ZoneMove`, `Draw`, `PushSpell`, `PushAbility`, `PopStack`; `Shuffle` also bumps the library's slots because it moves card identity between them ([01](01-store-identity-zones.md)) | 400 docs, [01](01-store-identity-zones.md) |
 | 500.12 | no event is emitted between steps; `StepEnd` and `StepBegin` are adjacent | [500 to 505](../rules/500-505-turn-beginning-main.md) |
 | 603.2, 603.2c, 603.10a | trigger events are emitted events; a batch is one look-back state, probed before any member is written, and one occurrence for "one or more" triggers | [08](08-triggers.md) |
@@ -252,7 +252,7 @@ regeneration.
 | 60 | game | `Restart` | none | `GAME` | restart (728) |
 | 61 | history | `Tally` | seat, c counter id and n | `TALLY` | "this turn" counts |
 | 62 | history | `Act` | cause action id, a obj, b second obj | `HISTORY` | notifications with no state of their own: `Cycled`, `Crewed`, `Saddled`, `Exploited`, `Evolved`, `Mentored`, `Trained`, `Firebent`, `Plotted`, `PhenomenonEncountered` (312.5), `Planeswalk`, `RollToVisit`, `DieStored`, `BlockersDeclared` (509.1h: closes a `DeclareBlockers` batch, frenzy listens) |
-| 63 | game | `GameSetup` | seat starting seat, c seat count and format row | `TURN`, `CONTROL`, `GAME` | start of game (103.1, 103.2): the header's seat count, starting seat and format |
+| 63 | game | `GameSetup` | seat starting seat, c seat count and format row, b starting life (0 leaves life unchanged) | `TURN`, `CONTROL`, `GAME`, `LIFE` | start of game (103.1, 103.2, 103.4): the header's seat count, starting seat and format, and each seat's starting life, which is not a life gain (119.1) |
 | 64 | stack | `StackWord` | a stack object, b value, c index, count, release and pool | `STACK` | a stack object's targets and choice pools: 601.2b, 601.2c, 601.2d, 115.7, 707.10c |
 | 65 | turn | `DropTurn` | seat, the newest queued extra turn's | `TURN_PLAN` | 500.11, 800.4j: the newest queued extra turn leaves the queue with no `TurnBegin` (skipped, or its seat has left) |
 | 66 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
