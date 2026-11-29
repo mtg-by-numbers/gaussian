@@ -42,7 +42,7 @@ Each skill is `skills/<name>/SKILL.md`: a front-matter block (`name`, `descripti
 
 ## Scripts the skills run
 
-All live in [`tools/orch/`](../../tools/orch/); each has a usage header and `--help`, and takes its settings from environment variables with discovered defaults (`tools/orch/lib.sh`). Their tests run without network: `python3 -m unittest tools/orch/tests/test_orch.py` (not yet a gate step).
+All live in [`tools/orch/`](../../tools/orch/); each has a usage header and `--help`, and takes its settings from environment variables with discovered defaults (`tools/orch/lib.sh`). Their tests run without network: `python3 -m unittest tools/orch/tests/test_orch.py` they run in the gate (`orch-tests`).
 
 <details>
 <summary>Full numbers: the scripts, 9 rows</summary>
