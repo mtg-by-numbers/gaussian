@@ -21,6 +21,7 @@
 //! An `op` naming several objects runs as one event batch. Verbs `control`
 //! has no frame for, and ops `exec` does not run, are [`Refusal::NotImpl`].
 
+mod combat;
 mod control;
 mod counts;
 mod mutant;
@@ -254,6 +255,20 @@ impl<G: Layout> Game<G> {
     /// A card into a zone: `ZoneMove` cause `Create` on the lowest free slot,
     /// with a card id of its own (a stub source keeps its stub id).
     fn create(&mut self, owner: u8, to: u8, name: &str) -> Result<Bound, Refusal> {
+        let card = self.card_id(name)?;
+        let slot = {
+            let r = self.g.regions();
+            (0..r.slots.len()).find(|&i| zone::bit(r.free, i))
+        }
+        .ok_or_else(|| refused("no free slot"))?;
+        let ev = Event::zone_move(0, slot as u32, pack_dest(to, Pos::Bottom), Cause::Create)
+            .with_b(u32::from(card) | u32::from(owner) << 24);
+        let obj = self.emit(ev)?;
+        Ok(Bound { obj, card })
+    }
+
+    /// The card id a card name gets, bound to its `def` row.
+    fn card_id(&mut self, name: &str) -> Result<u16, Refusal> {
         // A stub replacement source keeps its reserved id, so `repl_index`
         // finds its abilities; two copies of one stub then share an id, so a
         // handle follows its card by slot first (`follow`). Every other card
@@ -269,15 +284,7 @@ impl<G: Layout> Game<G> {
         if let Some(r) = row {
             self.prog.bind(card, r).map_err(refused)?;
         }
-        let slot = {
-            let r = self.g.regions();
-            (0..r.slots.len()).find(|&i| zone::bit(r.free, i))
-        }
-        .ok_or_else(|| refused("no free slot"))?;
-        let ev = Event::zone_move(0, slot as u32, pack_dest(to, Pos::Bottom), Cause::Create)
-            .with_b(u32::from(card) | u32::from(owner) << 24);
-        let obj = self.emit(ev)?;
-        Ok(Bound { obj, card })
+        Ok(card)
     }
 
     /// A card id of its own, below the stub range.

@@ -1,0 +1,28 @@
+# W4B-1 (fixing agent w5-fixa): a triggered ability's draw meets two draw
+# replacements as it resolves. The drawing seat chooses one (CR 616.1); the
+# effect waits for that choice and is not lost: nothing is drawn yet, and
+# the next decision is the replacement choice, not priority.
+scenario a-trigger-effect-meets-a-choice
+cites 603.3
+source cr-rule 603.3
+seats 2
+format duel
+tag waiting trigger replace
+def "Lone Shrine" enchantment ability "Stub No Creatures"
+
+[setup]
+card p1 battlefield "Lone Shrine" as @sh
+card p1 battlefield "Stub Draw Two" as @two
+card p1 battlefield "Stub Draw To Life" as @life
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 0
+decision p1 choose

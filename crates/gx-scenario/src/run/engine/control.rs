@@ -66,7 +66,8 @@ impl<G: Layout> Game<G> {
                     flags,
                 } if flags.is_empty() => {
                     for i in 0..(*copies).max(1) {
-                        let id = self.next_card().map_err(at(st.line))?;
+                        // The card table binds as for any setup card (F25).
+                        let id = self.card_id(name).map_err(at(st.line))?;
                         decks
                             .get_mut(owner.0 as usize)
                             .ok_or_else(|| at(st.line)(refused("seat past the game")))?
@@ -90,13 +91,20 @@ impl<G: Layout> Game<G> {
             life: 0,
             format,
         };
-        self.control(|g, d, log, env| {
-            let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
-            ctl::game::start(&mut cx, &setup)
-        })
-        .map_err(at(0))?;
-        self.control(|g, d, log, env| ctl::step::<Full, Counts, G, ScenarioTape>(g, d, log, env))
-            .map_err(at(0))?;
+        // The `Game` frame deals at its first step.
+        self.tape.deal_next = Some(0);
+        let dealt = self
+            .control(|g, d, log, env| {
+                let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+                ctl::game::start(&mut cx, &setup)
+            })
+            .and_then(|()| {
+                self.control(|g, d, log, env| {
+                    ctl::step::<Full, Counts, G, ScenarioTape>(g, d, log, env)
+                })
+            });
+        self.tape.deal_next = None;
+        dealt.map_err(at(0))?;
         for (h, card) in handles {
             let r = self.g.regions();
             let slot = (0..r.slots.len())
@@ -130,6 +138,7 @@ impl<G: Layout> Game<G> {
                 Some(Arg::Word(w)) if w == "done" => code(class::DONE, 0),
                 other => return Err(refused(format!("choose {other:?}"))),
             },
+            Verb::Attack | Verb::Block => self.combat_code(a)?,
             other => {
                 return Err(not_impl(format!(
                     "the {other:?} verb needs gx-core::control frames"
@@ -156,7 +165,11 @@ impl<G: Layout> Game<G> {
             _ => vec![Answer {
                 want: self.code_for(a)?,
                 alt: None,
-                kind: Kind::Verb,
+                kind: if a.verb == Verb::Block {
+                    Kind::Block
+                } else {
+                    Kind::Verb
+                },
             }],
         };
         let pool = self.pool_cells(a.seat.0 as usize);
@@ -167,9 +180,18 @@ impl<G: Layout> Game<G> {
         let before = self.before(None, &[0; 8]);
         let recheck = self.unchecked_targets(a.verb);
         let mut n = 0;
-        for ans in answers {
-            n += self.answer(a, ans)?;
+        // CR 103.5: a mulligan shuffles the mulliganing seat's library.
+        if a.verb == Verb::Mulligan {
+            self.tape.asker = Some(a.seat.0);
         }
+        for ans in answers {
+            let r = self.answer(a, ans);
+            if r.is_err() {
+                self.tape.asker = None;
+            }
+            n += r?;
+        }
+        self.tape.asker = None;
         // CR 601.2h: with every mana ability named, the caster pays.
         if a.verb == Verb::Cast && self.window_open()? {
             n += self.answer(a, Answer::done())?;
@@ -216,6 +238,19 @@ impl<G: Layout> Game<G> {
             Outcome::Halt(k) => Err(not_impl(format!("the {k:?} frame needs gx-core::control"))),
             Outcome::Over => Ok(None),
         }
+    }
+
+    /// Whether the pending decision lists `want` (`castable`, 16).
+    pub(super) fn listed(&mut self, want: u32) -> Result<bool, Refusal> {
+        let Some(dec) = self.pending()? else {
+            return Ok(false);
+        };
+        self.control(|g, d, log, env| {
+            let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            let posing = cx.frame(dec.frame).ok_or(StepError::BadFrame(dec.frame))?;
+            Ok((0..u32::from(dec.count))
+                .any(|i| legal::nth(&mut cx, posing, dec.kind, i) == Some(want)))
+        })
     }
 
     /// Enters the turn if need be, finds the pending decision and answers it.

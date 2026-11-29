@@ -1,0 +1,43 @@
+# A blocker leaves the battlefield before damage: it is out of combat at
+# once; the attacker stays blocked and, with no blocker left, deals no
+# damage to anyone.
+scenario blocker-leaves-attacker-stays-blocked
+cites 506.4 509.1h 510.1c
+source cr-rule 506.4
+seats 2
+format duel
+tag combat
+def "Filler Bear" creature 2/2
+def "Filler Giant" creature 5/5
+
+[setup]
+card p1 battlefield "Filler Giant" as @atk
+card p2 battlefield "Filler Bear" as @blk
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @atk p2
+p1 pass
+p2 pass
+p2 block @blk @atk
+p1 op MOVE @blk exile
+
+[expect]
+zone @blk exile
+out-of-combat @blk
+blocked @atk
+decision p1 priority blockers
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 20
+damage @atk 0
+events DamageDealt 0
+decision p1 priority damage

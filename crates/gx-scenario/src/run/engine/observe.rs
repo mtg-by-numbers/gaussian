@@ -24,6 +24,8 @@ fn check(ok: bool, got: String) -> Observed {
     }
 }
 
+use gx_core::legal::{class, code};
+
 impl<G: Layout> Game<G> {
     pub(super) fn observe(&mut self, e: &Expect) -> Observed {
         match e {
@@ -68,6 +70,14 @@ impl<G: Layout> Game<G> {
                 check(d == *v, format!("damage {d}"))
             }),
             Expect::Counter(h, kind, v) => self.counter(h, kind, *v),
+            Expect::Combat(h, f) => self.combat_fact(h, *f),
+            Expect::Castable(h, want) => match self.live_slot(h) {
+                None => Observed::Differs("no live object".into()),
+                Some(si) => match self.listed(code(class::CAST, si as u32)) {
+                    Ok(l) => check(l == *want, format!("castable {l}")),
+                    Err(_) => Observed::Unknown,
+                },
+            },
             Expect::TapeEmpty => check(self.tape.is_empty(), "tape not empty".into()),
             Expect::Pool(s, v) => {
                 let u = self.pool_units(s.0 as usize);
@@ -104,7 +114,7 @@ impl<G: Layout> Game<G> {
     }
 
     /// Power and toughness after layer 7, from `chars` (CR 208, 613.4).
-    fn pt(&mut self, si: usize) -> Option<(i16, i16)> {
+    pub(super) fn pt(&mut self, si: usize) -> Option<(i16, i16)> {
         use gx_view::derive::Buffer;
         gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.walk).ok()?;
         let v = self.d.view();
@@ -198,23 +208,38 @@ impl<G: Layout> Game<G> {
     }
 
     fn count(&mut self, seat: u8, z: Zone, v: u32) -> Observed {
+        use gx_view::derive::Buffer;
         let zn = self.zone_number(z, seat as usize);
-        let r = self.g.regions();
-        let seg = zone::segment(r.order, r.zones, r.index, zn);
+        let seg: Vec<u16> = {
+            let r = self.g.regions();
+            zone::segment(r.order, r.zones, r.index, zn).to_vec()
+        };
         let c = match z {
             Zone::Library | Zone::Hand | Zone::Graveyard => seg.len(),
             // CR 108.4, 110.2: the battlefield and the stack count what the
-            // seat controls; exile and the command zone, where nothing has a
-            // controller, what it owns (CR 108.4a; REVIEW-228 F11).
-            _ => seg
-                .iter()
-                .filter(|&&sl| {
-                    r.slots.get(sl as usize).is_some_and(|s| match z {
-                        Zone::Battlefield | Zone::Stack => s.controller() == seat,
-                        _ => s.owner() == seat,
+            // seat controls after layer 2 (D12, REVIEW-main F38); exile and
+            // the command zone, where nothing has a controller, what it owns
+            // (CR 108.4a; REVIEW-228 F11).
+            Zone::Battlefield | Zone::Stack => {
+                if gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.walk)
+                    .is_err()
+                {
+                    return Observed::Unknown;
+                }
+                let v = self.d.view();
+                seg.iter()
+                    .filter(|&&sl| {
+                        gx_view::chars::get(&v, usize::from(sl))
+                            .is_some_and(|e| e.controller() == seat)
                     })
-                })
-                .count(),
+                    .count()
+            }
+            _ => {
+                let r = self.g.regions();
+                seg.iter()
+                    .filter(|&&sl| r.slots.get(sl as usize).is_some_and(|s| s.owner() == seat))
+                    .count()
+            }
         };
         check(c == v as usize, format!("count {c}"))
     }

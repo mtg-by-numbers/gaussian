@@ -30,9 +30,23 @@ pub(in crate::run::engine) struct Hidden {
 impl<G: Layout> Game<G> {
     /// A trigger stub id as the mutation reads it; `None`: no stub at all.
     pub(in crate::run::engine) fn trig_stub(&self, id: u16) -> Option<u16> {
-        let trig = (trig::FIRST..=trig::LAST).contains(&id);
         match self.mutation {
-            Mutation::NoTriggers if trig => None,
+            Mutation::LeaveTriggersIgnored
+                if matches!(
+                    id,
+                    trig::DEATH_WATCH | trig::OWN_DEATH_WATCH | trig::BATCH_DEATH_WATCH
+                ) =>
+            {
+                None
+            }
+            Mutation::TriggerEventMisread
+                if matches!(
+                    id,
+                    trig::DEATH_WATCH | trig::OWN_DEATH_WATCH | trig::BATCH_DEATH_WATCH
+                ) =>
+            {
+                Some(trig::ENTER_WATCH)
+            }
             Mutation::BatchTriggerPerObject if id == trig::BATCH_DEATH_WATCH => {
                 Some(trig::DEATH_WATCH)
             }
@@ -50,6 +64,15 @@ impl<G: Layout> Game<G> {
             }
             Mutation::SbaSkipped | Mutation::SbaOneAtATime => {
                 self.hide_lives(&mut h);
+                return h;
+            }
+            Mutation::SbaActiveSeatOnly => {
+                // The verb's seat is the priority holder: a pass by the
+                // active seat gives priority to another seat, unchecked.
+                let r = self.g.regions();
+                if r.seat_fields[3] == r.turn_plan.active {
+                    self.hide_lives(&mut h);
+                }
                 return h;
             }
             Mutation::LethalIgnored => (true, 0),

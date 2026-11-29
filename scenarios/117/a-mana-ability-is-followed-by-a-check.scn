@@ -1,0 +1,26 @@
+# F9 (fixing agent w5-fixa): after a mana ability is activated at priority,
+# the state-based actions are checked before the seat gets priority again
+# (CR 117.5): the ability's life loss takes p1 to 0 and p1 loses.
+scenario a-mana-ability-is-followed-by-a-check
+cites 117.5
+source cr-rule 117.5
+seats 3
+format duel
+tag waiting mana sba
+def "Grim Stone" artifact activated {T} "LOSE_LIFE ctx.controller, #20; ADD_MANA ctx.controller, k0; RET" adds {B}
+
+[setup]
+card p1 battlefield "Grim Stone" as @stone
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @stone
+
+[expect]
+life p1 0
+lost p1
+alive p2

@@ -158,6 +158,8 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | "counter" @h KIND N | "damage" @h N | "power" @h INT
            | "toughness" @h INT | "tape-empty"
            | "mode" @h N | "share" @h I N | "library" SEAT @h+
+           | "attacking" @h | "blocking" @h | "blocked" @h | "out-of-combat" @h
+           | "castable" @h | "not-castable" @h
 DKIND     := priority | choose | trigger-order | attackers | blockers | mulligan
 ZONE      := library | hand | battlefield | graveyard | stack | exile | command
 STEP      := untap | upkeep | draw | main1 | begin-combat | attackers
@@ -165,8 +167,8 @@ STEP      := untap | upkeep | draw | main1 | begin-combat | attackers
 ```
 
 Each verb has a fixed argument shape: `play @h`; `cast @h` then key and value
-pairs (`mode`, `x`, `target`, `divide`, `pay`); `activate @h [ability N]`; `attack @h SEAT|@h`;
-`block @h @h`; `pass-to SEAT STEP`; `op NAME` with `NAME` in UPPER_SNAKE from
+pairs (`mode`, `x`, `target`, `divide`, `pay`); `activate @h [ability N]`; `attack @h SEAT|@h`
+or `attack done`; `block @h @h` or `block done`; `pass-to SEAT STEP`; `op NAME` with `NAME` in UPPER_SNAKE from
 `gx-prog::op`. `op NAME @a @b ...` (two to six handles and nothing else) runs
 the op once per object inside one event batch (`BATCH_OPEN` to `BATCH_CLOSE`,
 [03](03-events-journal.md)). `cast @h` answers the priority decision with that
@@ -179,7 +181,20 @@ still offers `DONE` after the last `pay`, the cast answers it and pays from
 the pool (601.2h). `activate @h [ability N]` activates ability N (default
 0) of `@h` at priority, as a mana ability or onto the stack as the engine
 lists it (602.2, 605.3b); `activate ... target` is `not-impl` until
-targeted abilities are listed. `concede` takes the seat out of
+targeted abilities are listed. `attack @h SEAT|@w` answers the declare
+attackers decision with that creature attacking that seat or planeswalker
+(508.1a, 508.1b); `block @b @a` answers a defending seat's declare blockers
+decision with `@b` blocking the attacking `@a` (509.1a). `attack done` and
+`block done` finish the seat's declaration while the frame still poses one;
+a frame with no creature left to declare finishes by itself, so a `done`
+there is refused, and a first `attack done` declares no attack (508.8).
+Defending seats declare in turn order from the active seat; one with
+nothing to declare is not asked. `attacking`, `blocking` and
+`out-of-combat` read the card's combat status wherever it is now (a card
+that left the battlefield is out of combat, 506.4); `blocked @h` holds for
+an attacker blocked this combat, even with no blocker left (509.1h).
+`castable @h` and `not-castable @h` step to the pending decision and check
+whether its legal list holds casting the card (307.1). `concede` takes the seat out of
 the game at once, whatever decision is pending (CR 104.3a). Event kinds are 03's names (`ZoneMove`, `LoseLife`); `events`
 counts them from the first action. A four-seat Commander game start is `format
 commander`, `seats 4`, `start game`, four `commander` lines, the decks as
@@ -393,6 +408,10 @@ implements the trait; today `DryEngine` allocates nothing.
 | `scenarios/119/set-life-is-gain-or-loss.scn`: life set from 14 to 10, then to 15; one loss event, then one gain event | 119.5, 119.3 |
 | `scenarios/121/draw-from-empty-library.scn`: an optional draw with an empty library is taken; the seat loses at the next check | 121.3, 704.5b |
 | `scenarios/101/apnap-each-player-sacrifices.scn`: four-seat Commander, each player sacrifices one creature, chosen in turn order from the active seat | 101.4 |
+| `scenarios/508/unblocked-attacker-deals-its-power.scn`: four seats, one attacker of two at the second seat; it taps, only that seat loses 2, it leaves combat at end of combat | 508.1a, 508.1b, 508.1f, 510.1a, 511.3 |
+| `scenarios/508/two-seats-are-attacked-at-once.scn`: four seats, two seats attacked; the attacked seats declare blockers in turn order, the unattacked one is never asked | 508.1b, 509.1a, 510.1a |
+| `scenarios/509/blocked-creatures-trade.scn`: a 3/3 blocked by a 2/2; both deal damage at once | 509.1a, 510.1d, 510.2 |
+| `scenarios/506/blocker-leaves-attacker-stays-blocked.scn`: the blocker is exiled; it is out of combat, the attacker stays blocked and deals no damage | 506.4, 509.1h, 510.1c |
 | A file with an undefined handle, a seat beyond `seats` and an id not at the pin: `invalid` at each line | the static checks |
 | The same inputs twice: equal reports byte for byte | determinism |
 

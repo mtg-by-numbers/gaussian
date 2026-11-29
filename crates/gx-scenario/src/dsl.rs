@@ -284,6 +284,25 @@ pub enum Expect {
     Share(String, u32, u32),
     /// `library SEAT @h...`: the seat's library starts with these cards, top first.
     Library(Seat, Vec<String>),
+    /// `attacking @h`, `blocking @h`, `blocked @h`, `out-of-combat @h`:
+    /// the permanent's combat role (CR 506.4, 509.1h).
+    Combat(String, CombatFact),
+    /// `castable @h`, `not-castable @h`: whether the pending priority
+    /// decision lists casting the handle's card (CR 117.1a, 307.1).
+    Castable(String, bool),
+}
+
+/// A combat fact a scenario checks (10-combat).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CombatFact {
+    /// An attacking creature (CR 508.1).
+    Attacking,
+    /// A blocking creature (CR 509.1).
+    Blocking,
+    /// An attacking creature that is blocked, even with no blocker left (CR 509.1h).
+    Blocked,
+    /// Neither attacking nor blocking (CR 506.4, 511.3).
+    OutOfCombat,
 }
 
 /// One body statement, in file order.
@@ -956,11 +975,15 @@ fn action(c: &mut Cur<'_>) -> Result<Action, Problem> {
         Verb::Play => matches!(args.as_slice(), [Arg::Handle(_)]),
         Verb::Cast | Verb::Activate => matches!(args.first(), Some(Arg::Handle(_))),
         Verb::Choose | Verb::Order => !args.is_empty(),
-        Verb::Attack => matches!(
-            args.as_slice(),
-            [Arg::Handle(_), Arg::Seat(_) | Arg::Handle(_)]
-        ),
-        Verb::Block => matches!(args.as_slice(), [Arg::Handle(_), Arg::Handle(_)]),
+        Verb::Attack => {
+            matches!(
+                args.as_slice(),
+                [Arg::Handle(_), Arg::Seat(_) | Arg::Handle(_)]
+            ) || is_done(&args)
+        }
+        Verb::Block => {
+            matches!(args.as_slice(), [Arg::Handle(_), Arg::Handle(_)]) || is_done(&args)
+        }
         Verb::PassTo => {
             matches!(args.as_slice(), [Arg::Seat(_), Arg::Word(s)] if STEPS.contains(&s.as_str()))
         }
@@ -973,6 +996,11 @@ fn action(c: &mut Cur<'_>) -> Result<Action, Problem> {
         );
     }
     Ok(Action { seat, verb, args })
+}
+
+/// `attack done`, `block done`: the declaration is finished (16).
+fn is_done(args: &[Arg]) -> bool {
+    matches!(args, [Arg::Word(w)] if w == "done")
 }
 
 /// An op name of gx-prog's op set (16: `op NAME`, NAME from `gx-prog::op`).
@@ -1024,6 +1052,12 @@ fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
         "alive" => Expect::Alive(c.seat()?),
         "tapped" => Expect::Tapped(c.handle()?),
         "untapped" => Expect::Untapped(c.handle()?),
+        "attacking" => Expect::Combat(c.handle()?, CombatFact::Attacking),
+        "blocking" => Expect::Combat(c.handle()?, CombatFact::Blocking),
+        "blocked" => Expect::Combat(c.handle()?, CombatFact::Blocked),
+        "out-of-combat" => Expect::Combat(c.handle()?, CombatFact::OutOfCombat),
+        "castable" => Expect::Castable(c.handle()?, true),
+        "not-castable" => Expect::Castable(c.handle()?, false),
         "counter" => {
             let h = c.handle()?;
             let k = c.word("a counter kind")?.to_string();

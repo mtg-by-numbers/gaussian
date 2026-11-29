@@ -13,6 +13,7 @@
 //! after it, a card table read wrongly, or the turn left in another step.
 
 mod cast;
+mod combat;
 mod replace;
 mod rules;
 
@@ -69,8 +70,6 @@ pub enum Mutation {
     OneReplacementOnly,
     /// A replacement choice takes another candidate than the one chosen (CR 616.1, 616.1e).
     ReplaceChoiceIgnored,
-    /// No card is a triggered-ability source: nothing is observed (CR 603.2, 603.6c).
-    NoTriggers,
     /// A "one or more" trigger triggers once per object (CR 603.2c).
     BatchTriggerPerObject,
     /// An op over several objects emits one batch per object, so a leaving
@@ -143,11 +142,59 @@ pub enum Mutation {
     /// A step that gives priority gives it first to the seat after the
     /// active one: the active seat passes at once (CR 117.3a).
     StepPassesPriority,
+    /// An attack declaration takes another creature of the seat than the
+    /// one chosen (CR 508.1a).
+    AttackerIgnored,
+    /// An attack declaration takes the next opponent, not the one chosen (CR 508.1b).
+    AttackTargetIgnored,
+    /// Declaring attackers taps none of them (CR 508.1f).
+    AttackersStayUntapped,
+    /// A block declaration takes the next legal answer, not the one chosen (CR 509.1a).
+    BlockChoiceIgnored,
+    /// An attacker whose blockers all left the battlefield is unblocked again (CR 509.1h).
+    BlockedFlagCleared,
+    /// A permanent that leaves the battlefield keeps its combat role (CR 506.4).
+    LeaverStaysInCombat,
+    /// Combat damage to a seat changes no life total (CR 510.1a).
+    UnblockedDealsNothing,
+    /// A blocked attacker with no blocker left deals its damage to the seat
+    /// it attacks (CR 510.1c).
+    NoBlockerHitsPlayer,
+    /// Blockers deal no combat damage to the attacker they block (CR 510.1d).
+    BlockersDealNothing,
+    /// Combat damage is dealt one creature at a time: a blocker dealt lethal
+    /// damage is gone before it deals its own (CR 510.2).
+    DamageOneAtATime,
+    /// The end of combat removes nothing from combat (CR 511.3).
+    CombatNeverEnds,
+    /// A replacement that modifies how an event happens is no source; "instead"
+    /// and the other kinds still are (CR 614.1).
+    ModifyIgnored,
+    /// An "instead" replacement is no source (CR 614.1a).
+    InsteadIgnored,
+    /// A "skip" replacement is no source (CR 614.10).
+    SkipIgnored,
+    /// A "can't" effect is no source (CR 614.17c).
+    CantIgnored,
+    /// A prevention effect is no source (CR 615.1).
+    PreventionIgnored,
+    /// A pass gives priority to the seat after the next: the next seat passes at once (CR 117.3d).
+    PassSkipsSeat,
+    /// The active seat's pass with an empty stack ends the step: the others pass at once (CR 500.2).
+    OnePassEndsStep,
+    /// A trigger matches the wrong event: a dies trigger reads as an
+    /// enters trigger (CR 603.2).
+    TriggerEventMisread,
+    /// A leaves-the-battlefield trigger does not trigger; other triggers do (CR 603.6c).
+    LeaveTriggersIgnored,
+    /// State-based actions are checked only when the active seat would
+    /// receive priority, not when any seat would (CR 704.2).
+    SbaActiveSeatOnly,
 }
 
 impl Mutation {
     /// Every wrong engine, with the CR ids whose scenarios must fail on it.
-    pub const ALL: [(Mutation, &'static [&'static str]); 48] = [
+    pub const ALL: [(Mutation, &'static [&'static str]); 68] = [
         (Mutation::LifeUnchanged, &["119.3"]),
         (Mutation::SetLifeSilent, &["119.5"]),
         (Mutation::DrawFromBottom, &["121.1"]),
@@ -156,23 +203,17 @@ impl Mutation {
         (Mutation::SeatingIgnored, &["103.1"]),
         (Mutation::ShuffleSkipped, &["103.3"]),
         (Mutation::DealShort, &["103.5"]),
-        (Mutation::PassIgnored, &["117.3d", "117.4", "500.2"]),
+        (Mutation::PassIgnored, &["117.4"]),
         (Mutation::NoTurnDraw, &["504.1"]),
         (Mutation::UntapEverySeat, &["502.3"]),
         (Mutation::NoCleanupDiscard, &["514.1"]),
         (Mutation::DamageStays, &["514.2"]),
-        (
-            Mutation::NoReplacements,
-            &[
-                "614.1", "614.1a", "614.6", "614.10", "614.17c", "615.1", "615.6",
-            ],
-        ),
+        (Mutation::NoReplacements, &["614.6", "615.6"]),
         (Mutation::OneReplacementOnly, &["616.2"]),
         (Mutation::ReplaceChoiceIgnored, &["616.1", "616.1e"]),
-        (Mutation::NoTriggers, &["603.2", "603.6c"]),
         (Mutation::BatchTriggerPerObject, &["603.2c"]),
         (Mutation::BatchSplit, &["603.10a"]),
-        (Mutation::SbaSkipped, &["704.2", "704.5a"]),
+        (Mutation::SbaSkipped, &["704.5a"]),
         (Mutation::SbaOneAtATime, &["704.3"]),
         (Mutation::LethalIgnored, &["704.5g"]),
         (Mutation::DeathtouchIgnored, &["704.5h"]),
@@ -201,6 +242,27 @@ impl Mutation {
         (Mutation::LeaveEndsGame, &["800.4"]),
         (Mutation::LeftSeatTakesTurn, &["800.4k"]),
         (Mutation::StepPassesPriority, &["117.3a"]),
+        (Mutation::AttackerIgnored, &["508.1a"]),
+        (Mutation::AttackTargetIgnored, &["508.1b"]),
+        (Mutation::AttackersStayUntapped, &["508.1f"]),
+        (Mutation::BlockChoiceIgnored, &["509.1a"]),
+        (Mutation::BlockedFlagCleared, &["509.1h"]),
+        (Mutation::LeaverStaysInCombat, &["506.4"]),
+        (Mutation::UnblockedDealsNothing, &["510.1a"]),
+        (Mutation::NoBlockerHitsPlayer, &["510.1c"]),
+        (Mutation::BlockersDealNothing, &["510.1d"]),
+        (Mutation::DamageOneAtATime, &["510.2"]),
+        (Mutation::CombatNeverEnds, &["511.3"]),
+        (Mutation::ModifyIgnored, &["614.1"]),
+        (Mutation::InsteadIgnored, &["614.1a"]),
+        (Mutation::SkipIgnored, &["614.10"]),
+        (Mutation::CantIgnored, &["614.17c"]),
+        (Mutation::PreventionIgnored, &["615.1"]),
+        (Mutation::PassSkipsSeat, &["117.3d"]),
+        (Mutation::OnePassEndsStep, &["500.2"]),
+        (Mutation::TriggerEventMisread, &["603.2"]),
+        (Mutation::LeaveTriggersIgnored, &["603.6c"]),
+        (Mutation::SbaActiveSeatOnly, &["704.2"]),
     ];
 }
 
@@ -216,6 +278,8 @@ pub(super) struct Before {
     hidden: Hidden,
     /// Turns begun before the action.
     turns: u32,
+    /// The turn's step (`dsl::STEPS` index) before the action.
+    cursor: u8,
 }
 
 /// The kind and seat of a seat-owned zone (library, hand, graveyard).
@@ -244,6 +308,28 @@ impl<G: Layout> Game<G> {
     /// The stub id a card name keeps, as the mutation allows (07's stubs).
     pub(super) fn stub_id(&mut self, name: &str) -> Option<u16> {
         let id = self.trig_stub(stub::by_name(name)?)?;
+        let family: &[&str] = match self.mutation {
+            Mutation::ModifyIgnored => &["Stub Gain Plus One", "Stub Double Counters"],
+            Mutation::InsteadIgnored => &[
+                "Stub Draw Two",
+                "Stub Draw To Life",
+                "Stub May Draw Two",
+                "Stub Die To Exile",
+                "Stub Destroy To Exile",
+                "Stub Destroy Self To Exile",
+            ],
+            Mutation::SkipIgnored => &["Stub Skip Step"],
+            Mutation::CantIgnored => &["Stub Opponents Cant Gain"],
+            Mutation::PreventionIgnored => &[
+                "Stub Prevent Self",
+                "Stub Prevent From Opponents",
+                "Stub Double Prevent One",
+            ],
+            _ => &[],
+        };
+        if family.contains(&name) {
+            return None;
+        }
         let first = match self.mutation {
             Mutation::NoReplacements => return None,
             Mutation::OneReplacementOnly => {
@@ -314,6 +400,7 @@ impl<G: Layout> Game<G> {
             _ if replace => Mutation::ReplaceChoiceIgnored,
             Kind::Target => Mutation::TargetIgnored,
             Kind::Announce => Mutation::AnnounceIgnored,
+            Kind::Block => Mutation::BlockChoiceIgnored,
             Kind::Share if self.mutation == Mutation::ShareShifted => {
                 return index.saturating_sub(1);
             }
@@ -358,6 +445,7 @@ impl<G: Layout> Game<G> {
             decided,
             hidden,
             turns,
+            cursor: self.g.regions().turn_plan.cursor,
         })
     }
 
@@ -366,6 +454,7 @@ impl<G: Layout> Game<G> {
         let Some(b) = b else { return Ok(()) };
         self.unhide(&b.hidden);
         self.turn_mutation(b.turns);
+        self.combat_after(&b);
         match self.mutation {
             Mutation::LifeUnchanged if !b.decided => {
                 for (s, l) in self.g.regions().seats.iter_mut().zip(&b.lives) {

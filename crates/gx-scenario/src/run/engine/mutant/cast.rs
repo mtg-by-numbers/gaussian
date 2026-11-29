@@ -67,6 +67,10 @@ impl<G: Layout> Game<G> {
                 matches!(verb, Verb::Cast | Verb::Activate) && now > stack
             }
             Mutation::ResolvePassesPriority => verb == Verb::Pass && now < stack,
+            Mutation::PassSkipsSeat => verb == Verb::Pass && now == stack && !began,
+            Mutation::OnePassEndsStep => {
+                return self.one_pass_ends(verb, now, steps);
+            }
             _ => false,
         };
         if !hit {
@@ -91,6 +95,38 @@ impl<G: Layout> Game<G> {
             kind: Kind::Verb,
         };
         self.answer(&pass, ans).map(|_| ())
+    }
+
+    /// [`Mutation::OnePassEndsStep`]: after the active seat's pass with an
+    /// empty stack, every other seat passes until a step begins.
+    fn one_pass_ends(&mut self, verb: Verb, now: usize, steps: usize) -> Result<(), Refusal> {
+        let active = self.g.regions().turn_plan.active;
+        if verb != Verb::Pass || now != 0 {
+            return Ok(());
+        }
+        for _ in 0..8 {
+            if self.log.of(EventKind::StepBegin as u8) as usize > steps {
+                return Ok(());
+            }
+            let Some(d) = self.pending()? else {
+                return Ok(());
+            };
+            if d.kind != DecisionKind::Priority || d.answerer == active {
+                return Ok(());
+            }
+            let pass = Action {
+                seat: Seat(d.answerer),
+                verb: Verb::Pass,
+                args: Vec::new(),
+            };
+            let ans = Answer {
+                want: code(class::PASS, 0),
+                alt: None,
+                kind: Kind::Verb,
+            };
+            self.answer(&pass, ans)?;
+        }
+        Ok(())
     }
 
     /// The spells on the stack before a pass, when the mutation skips the
