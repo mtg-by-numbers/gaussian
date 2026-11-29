@@ -13,7 +13,10 @@
 //! Byte layout of `MarkBuffer<LEN>` (`#[repr(C)]`, no padding, all-zero is the
 //! empty buffer): `LEN` bytes whose first [`CURSOR_BYTES`] are the cursor
 //! (`head: u32` little-endian, the record bytes in use; `open: u8`, marks
-//! open; three zero bytes), the records after it; then four 24-byte marks.
+//! open; `save_used: u16`, the open savepoint's frame line, zero with none;
+//! one zero byte), the records after it; then four 24-byte marks.
+//! A savepoint ([`MarkBuffer::savepoint`]) is open only inside one event
+//! batch, never across a decision, so `save_used` is zero at every decision.
 //! The cursor and `Mark::buffer_at` are u32 because the eight-seat buffer
 //! passes 64 KB (01 "Bookkeeping worst cases").
 //! Bytes past `head` and marks past `open` are always zero, so a rollback
@@ -37,6 +40,8 @@ pub const MAX_MARKS: usize = 4;
 pub const CURSOR_BYTES: usize = 8;
 /// Cursor byte that holds the open-mark count, after the u32 head.
 const OPEN_AT: usize = 4;
+/// Cursor bytes that hold the open savepoint's frame line (u16), after the count.
+const SAVE_USED_AT: usize = 5;
 /// Prior bytes one record holds at most (`UndoRec::len` is a `u8`).
 pub const MAX_PRIOR: usize = 255;
 /// Bytes of one keep record: one event row.
@@ -330,6 +335,19 @@ impl MarkHandle {
     }
 }
 
+/// A buffer position to undo back to without a mark level of its own
+/// ([`MarkBuffer::savepoint`]; 03 "Savepoints"). It lives on the caller's
+/// stack for one event batch and never across a decision.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Savepoint {
+    /// The buffer head when it was opened.
+    pub head: u32,
+    /// The enclosing savepoint's frame line, put back on release.
+    pub prev_used: u16,
+    /// The control stack's `used` when it was opened.
+    pub used: u16,
+}
+
 /// Where rollback writes prior bytes back.
 pub trait UndoTarget {
     /// Restores `prior` at the record's (region, target, offset); false refuses it.
@@ -444,6 +462,61 @@ impl<const LEN: usize> MarkBuffer<LEN> {
 
     fn rec_mut(&mut self) -> &mut [u8] {
         &mut self.bytes[CURSOR_BYTES..]
+    }
+
+    /// The open savepoint's frame line: control-stack bytes below it are
+    /// saved before a write while it is open, as below a mark's `used`
+    /// (03 "Savepoints"). Zero with none open.
+    pub const fn save_used(&self) -> usize {
+        u16::from_le_bytes([self.bytes[SAVE_USED_AT], self.bytes[SAVE_USED_AT + 1]]) as usize
+    }
+
+    /// Opens a savepoint under the newest open mark (03 "Savepoints"): a
+    /// buffer position to undo back to, with no mark level of its own.
+    /// `used` is the control stack's `used` now. `None` with no mark open
+    /// (nothing is recorded then: open a mark instead).
+    pub fn savepoint(&mut self, used: u16) -> Option<Savepoint> {
+        if !self.is_open() {
+            return None;
+        }
+        let sp = Savepoint {
+            head: self.head() as u32,
+            prev_used: self.save_used() as u16,
+            used,
+        };
+        self.bytes[SAVE_USED_AT..SAVE_USED_AT + 2].copy_from_slice(&used.to_le_bytes());
+        Some(sp)
+    }
+
+    /// Releases savepoint `sp`: its records stay, owned by the newest mark.
+    pub fn release(&mut self, sp: Savepoint) {
+        self.bytes[SAVE_USED_AT..SAVE_USED_AT + 2].copy_from_slice(&sp.prev_used.to_le_bytes());
+    }
+
+    /// Undoes back to savepoint `sp` (03 "Savepoints"): restores every
+    /// record pushed since it through `target`, newest first, truncates the
+    /// buffer to it and releases it; marks are untouched. Keep records
+    /// since it are dropped, not re-emitted: the batch they came in is
+    /// undone whole. A malformed record fails before any byte is restored.
+    pub fn rollback_to<T: UndoTarget>(
+        &mut self,
+        sp: Savepoint,
+        target: &mut T,
+    ) -> Result<(), MarkError> {
+        let (start, end) = (sp.head as usize, self.head());
+        if start > end || !self.is_open() {
+            return Err(MarkError::NoMark);
+        }
+        let mut at = start;
+        while at < end {
+            at += self
+                .record_size(at, end)
+                .ok_or(MarkError::Corrupt(at as u32))?;
+        }
+        self.restore_range(start, end, target)?;
+        self.truncate(start);
+        self.release(sp);
+        Ok(())
     }
 
     /// Opens a mark recording `state` (04's control header and decision record
@@ -841,32 +914,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
             return Err(MarkError::Capacity(ce));
         }
 
-        // Restore newest first, in chunks of up to 64 record offsets (no allocation).
-        let mut limit = end;
-        while limit > start {
-            let mut ring = [0u32; 64];
-            let (mut n, mut at) = (0usize, start);
-            while at < limit {
-                ring[n % 64] = at as u32;
-                n += 1;
-                at += self
-                    .record_size(at, end)
-                    .ok_or(MarkError::Corrupt(at as u32))?;
-            }
-            let take = n.min(64);
-            for k in 0..take {
-                let off = ring[(n - 1 - k) % 64] as usize;
-                let hd = self.read_header(off);
-                if hd.region >= region::KEEP {
-                    continue;
-                }
-                let p = off + UndoRec::SIZE;
-                if !target.restore(&hd, &self.rec()[p..p + hd.len as usize]) {
-                    return Err(MarkError::Target(off as u32));
-                }
-            }
-            limit = ring[(n - take) % 64] as usize;
-        }
+        self.restore_range(start, end, target)?;
 
         // Keep events, oldest first.
         self.copy_keeps(i, start, end, keeps, words)?;
@@ -878,6 +926,47 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         }
         self.bytes[OPEN_AT] = i as u8;
         Ok((state, nkeep))
+    }
+
+    /// Restores the prior bytes of every record from `start` to `end` through
+    /// `target`, newest first, in chunks of up to 64 record offsets (no
+    /// allocation); keep, keep-data and `Full` records restore nothing.
+    #[inline(always)]
+    fn restore_range<T: UndoTarget>(
+        &self,
+        start: usize,
+        end: usize,
+        target: &mut T,
+    ) -> Result<(), MarkError> {
+        let mut limit = end;
+        while limit > start {
+            let mut ring = [0u32; 64];
+            let (mut n, mut at) = (0usize, start);
+            while at < limit {
+                if let Some(x) = ring.get_mut(n % 64) {
+                    *x = at as u32;
+                }
+                n += 1;
+                at += self
+                    .record_size(at, end)
+                    .ok_or(MarkError::Corrupt(at as u32))?;
+            }
+            let take = n.min(64);
+            for k in 0..take {
+                let off = ring.get((n - 1 - k) % 64).copied().unwrap_or(0) as usize;
+                let hd = self.read_header(off);
+                if hd.region >= region::KEEP {
+                    continue;
+                }
+                let p = off + UndoRec::SIZE;
+                let prior = self.rec().get(p..p + hd.len as usize);
+                if !prior.is_some_and(|b| target.restore(&hd, b)) {
+                    return Err(MarkError::Target(off as u32));
+                }
+            }
+            limit = ring.get((n - take) % 64).copied().unwrap_or(0) as usize;
+        }
+        Ok(())
     }
 }
 
@@ -909,6 +998,18 @@ pub trait MarkOps: Copy {
     fn open_marks(&self) -> usize;
     /// [`MarkBuffer::is_open`].
     fn is_open(&self) -> bool;
+    /// [`MarkBuffer::save_used`].
+    fn save_used(&self) -> usize;
+    /// [`MarkBuffer::savepoint`].
+    fn savepoint(&mut self, used: u16) -> Option<Savepoint>;
+    /// [`MarkBuffer::release`].
+    fn release(&mut self, sp: Savepoint);
+    /// [`MarkBuffer::rollback_to`].
+    fn rollback_to<T: UndoTarget>(
+        &mut self,
+        sp: Savepoint,
+        target: &mut T,
+    ) -> Result<(), MarkError>;
     /// [`MarkBuffer::mark`].
     fn mark(&self, index: usize) -> Option<&Mark>;
     /// [`MarkBuffer::open`].
@@ -951,6 +1052,22 @@ impl<const LEN: usize> MarkOps for MarkBuffer<LEN> {
     }
     fn is_open(&self) -> bool {
         Self::is_open(self)
+    }
+    fn save_used(&self) -> usize {
+        Self::save_used(self)
+    }
+    fn savepoint(&mut self, used: u16) -> Option<Savepoint> {
+        Self::savepoint(self, used)
+    }
+    fn release(&mut self, sp: Savepoint) {
+        Self::release(self, sp);
+    }
+    fn rollback_to<T: UndoTarget>(
+        &mut self,
+        sp: Savepoint,
+        target: &mut T,
+    ) -> Result<(), MarkError> {
+        Self::rollback_to(self, sp, target)
     }
     fn mark(&self, index: usize) -> Option<&Mark> {
         Self::mark(self, index)

@@ -165,6 +165,15 @@ fn status_bits(slot: &gx_state::store::d01_store_identity_zones::Slot, zone_b: u
 
 // ---------------------------------------------------------------- codec
 
+/// The `flags` byte of slot `slot`'s entry in `b` alone, at its generated
+/// offset (06-ch-entry), without decoding the other 47 bytes: the index
+/// refreshes read only `LOST_ALL` (CR 613.1f). 0 past the end, as [`entry_at`].
+pub(crate) fn flags_at(b: &[u8], slot: usize) -> u8 {
+    b.get(ChEntry::SIZE * slot + core::mem::offset_of!(ChEntry, flags))
+        .copied()
+        .unwrap_or(0)
+}
+
 pub(crate) fn entry_at(b: &[u8], slot: usize) -> ChEntry {
     let at = ChEntry::SIZE * slot;
     let Some(x) = b.get(at..at + ChEntry::SIZE) else {
@@ -754,6 +763,11 @@ impl Walk<'_, '_> {
             let (Some(s), Some(x)) = (self.f.slots.get(si), self.walk.get_mut(si)) else {
                 continue;
             };
+            // No inline cell and no spill chain: no counter at all, so no
+            // lookup (`counters_of` would find 0 for both kinds).
+            if s.counters_0 | s.counters_1 | s.counters_2 == 0 && s.spill == gx_state::zone::END {
+                continue;
+            }
             let d = i64::from(counters_of(self.f, s, counter::PLUS_ONE))
                 - i64::from(counters_of(self.f, s, counter::MINUS_ONE));
             if d == 0 {

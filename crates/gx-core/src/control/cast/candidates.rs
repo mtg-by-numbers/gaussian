@@ -19,17 +19,31 @@ pub(super) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     me: u16,
     mut each: impl FnMut(u32) -> bool,
 ) -> Result<(), StepError> {
-    let n = cx.seats();
-    for s in 0..n as u32 {
-        if target::legal(cx, spec, s)? && !each(s) {
-            return Ok(());
+    // `target::legal`'s seat test, with the live mask read once: a seat in
+    // the game (CR 800.4a) when the spec takes players.
+    if spec.players {
+        let (n, live) = (cx.seats().min(8), cx.live_mask());
+        for s in 0..n as u32 {
+            if live & (1 << s) != 0 && !each(s) {
+                return Ok(());
+            }
         }
     }
-    let slots = cx.g.regions().slots.len();
+    // A player-only target names no zone: no slot can be legal (CR 115.1).
+    if spec.zones == 0 {
+        return Ok(());
+    }
+    let (slots, layout) = (cx.g.regions().slots.len(), cx.layout_seats());
     for i in 0..slots {
         let Some(s) = cx.g.regions().slots.get(i).copied() else {
             break;
         };
+        // `target::legal`'s zone test, first and without its lookups: a
+        // free slot or one in a zone the spec does not name is skipped.
+        let named = target::code_of(s.zone, layout).is_some_and(|c| spec.zones & (1 << c) != 0);
+        if !named {
+            continue;
+        }
         let r = ObjRef {
             slot: i as u16,
             incarnation: s.incarnation,

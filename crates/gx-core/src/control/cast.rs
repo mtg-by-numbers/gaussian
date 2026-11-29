@@ -136,23 +136,42 @@ pub fn castable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     slot: u16,
 ) -> Result<bool, StepError> {
-    castable_in(cx, seat, slot, &mut None)
+    let mut memo = Listing::NEW;
+    castable_in(cx, seat, slot, &mut memo)
+}
+
+/// What one listing computes once (audit W4B-3, W4B-5): the seat's mana
+/// potential, and whether the last card's locked total was payable from it,
+/// keyed by its card and face (a hand often holds copies of one card).
+struct Listing {
+    pot: Option<[u32; gx_state::event::mana::CELLS]>,
+    paid: Option<(u16, u8, bool)>,
+}
+
+impl Listing {
+    const NEW: Self = Self {
+        pot: None,
+        paid: None,
+    };
 }
 
 /// [`castable`] with the seat's mana potential computed at most once per
-/// listing (`pot`), not once per hand card (audit W4B-3, W4B-5).
+/// listing, not once per hand card, and the payability of the same card's
+/// locked total reused ([`Listing`]).
 fn castable_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-    pot: &mut Option<[u32; gx_state::event::mana::CELLS]>,
+    memo: &mut Listing,
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
-    let in_hand =
+    let (in_hand, card, face) =
         cx.g.regions()
             .slots
             .get(slot as usize)
-            .is_some_and(|s| s.zone == zone::hand(seat as usize));
+            .map_or((false, 0, 0), |s| {
+                (s.zone == zone::hand(seat as usize), s.card, s.face)
+            });
     let Some(spell) = spell_of(cx.g, prog, slot).filter(|_| in_hand) else {
         return Ok(false);
     };
@@ -174,16 +193,25 @@ fn castable_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return Ok(false);
         }
     }
+    // The locked total depends only on the card and face (cost statics are
+    // not read yet), so a copy of the last card has the same answer.
+    if let Some((c, f, ok)) = memo.paid
+        && (c, f) == (card, face)
+    {
+        return Ok(ok);
+    }
     // The pool and the mana abilities it could still activate (601.2g).
-    let cells = match *pot {
+    let cells = match memo.pot {
         Some(c) => c,
         None => {
             let c = super::activate::potential(cx, seat);
-            *pot = Some(c);
+            memo.pot = Some(c);
             c
         }
     };
-    Ok(mana::plan(&cells, &locked_total(&spell), 0).is_some())
+    let ok = mana::plan(&cells, &locked_total(&spell), 0).is_some();
+    memo.paid = Some((card, face, ok));
+    Ok(ok)
 }
 
 /// Appends `seat`'s cast actions, `code(CAST, slot)` in slot order, to a
@@ -198,7 +226,7 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // is offered however large the hand (audit W4B-12): each round takes
     // the least slot above the last one.
     let mut last: Option<u16> = None;
-    let mut pot = None;
+    let mut memo = Listing::NEW;
     loop {
         let next = {
             let r = cx.g.regions();
@@ -212,7 +240,7 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return;
         };
         last = Some(slot);
-        if castable_in(cx, seat, slot, &mut pot).unwrap_or(false)
+        if castable_in(cx, seat, slot, &mut memo).unwrap_or(false)
             && !sink.push(code(class::CAST, u32::from(slot)))
         {
             return;

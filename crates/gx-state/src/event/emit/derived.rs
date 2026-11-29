@@ -85,6 +85,17 @@ impl DerivedRegions<'_> {
         }
         had & f
     }
+    /// Clears facets `f` on every slot, seats untouched: [`Self::take_slot`]
+    /// for each slot in one pass over the slot masks.
+    #[inline]
+    pub fn take_slots(&mut self, f: FacetSet) {
+        let end = (8 * self.s).min(self.dirty.len());
+        if let Some(b) = self.dirty.get_mut(..end) {
+            for w in b.as_chunks_mut::<8>().0 {
+                *w = (u64::from_le_bytes(*w) & !f).to_le_bytes();
+            }
+        }
+    }
     /// Clears facets `f` on every slot and seat (a view that rebuilt in full).
     #[inline]
     pub fn clear_all(&mut self, f: FacetSet) {
