@@ -1,0 +1,135 @@
+# CR 702 (activated family) Activated Keyword Templates
+
+Nine keywords are activated abilities, or rules attached to the activated
+ability printed after them. Each compiles to an ordinary activated ability
+template run by the `Activate` frame (cost legs, timing, routine) or to an
+activation restriction or reduction that `gx-core::legal` and
+`gx-core::cost` read. The power-sum cost of crew and saddle is one object
+leg kind, shared. Design: [casting and resolving](../hld/05-cast-resolve.md)
+(602 activation), [layers](../hld/06-layers.md). Terms:
+[glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+flowchart LR
+  KW[keyword in IR] --> CO["gx-compile::keyword"]
+  CO --> AB["activated ability template<br/>outlast, crew, reconfigure, craft,<br/>saddle, station"]
+  CO --> RS["restriction on the next ability<br/>boast, exhaust"]
+  CO --> RD["reduction on the next ability<br/>power-up"]
+  AB --> LEG["object legs<br/>power-sum tap (crew, saddle),<br/>one creature (station), exile (craft)"]
+  RS --> LG["gx-core::legal"]
+  RD --> CT["gx-core::cost"]
+  LEG --> ACT[Activate frame]
+  LG --> ACT
+  CT --> ACT
+```
+
+**Power-sum leg.** The leg asks for untapped creatures you control other
+than the source with total power at least N. `cast_cand` tests it with one
+sum over the candidate set's power (it is monotone: if the full set falls
+short, no subset meets it); the `Choose` frame then takes a subset. A
+creature that can't crew is filtered out of the candidate set.
+
+| Facet | Read | Written |
+|---|---|---|
+| `TAPPED`, `CHARS_PT`, `CONTROLLER` of candidates | yes, by the power-sum leg | `Tap` on payment |
+| `ACT_LOG`, `HISTORY` (attacked, entered this turn) | yes, by boast, exhaust and power-up | `Activated` |
+| `COUNTERS` (charge) | yes, by station bands | station's routine |
+| `ATTACH`, `DESIGNATION` (saddled) | yes | reconfigure, saddle |
+
+Cost per transition: a power-sum test is one pass over the seat's untapped
+creatures, refreshed when `TAPPED` or `CHARS_PT` is dirty. No allocation.
+
+## Keywords
+
+| Keyword | Expands to (`gx-compile::keyword`) | Core topic | Forge `Keyword` | XMage class |
+|---|---|---|---|---|
+| Outlast (702.107) | activated: cost [cost] + {T}, sorcery timing; effect: one +1/+1 counter | [05 casting](../hld/05-cast-resolve.md) | [`OUTLAST`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L137) | [`OutlastAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/OutlastAbility.java) |
+| Crew (702.122) | activated: cost tap other untapped creatures with total power N or more (an object leg with a power sum); effect: layer 4 artifact creature until end of turn; events `Crewed`, `BecameCrewed` | [05 casting](../hld/05-cast-resolve.md), [06 layers](../hld/06-layers.md) | [`CREW`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L44) | [`CrewAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/CrewAbility.java) |
+| Boast (702.142) | activation restriction on the following ability: only if this creature attacked this turn, once each turn; event `Boasted` | [05 casting](../hld/05-cast-resolve.md) | none by name | [`BoastAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/BoastAbility.java) |
+| Reconfigure (702.151) | two activated abilities, sorcery timing: attach to another creature you control, unattach; a layer 4 static: not a creature while attached | [05 casting](../hld/05-cast-resolve.md), [06 layers](../hld/06-layers.md) | [`RECONFIGURE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L159) | [`ReconfigureAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ReconfigureAbility.java) |
+| Craft (702.167) | activated: cost [cost] + exile this permanent + exile the materials (battlefield or graveyard), sorcery timing; effect: return it transformed; a link record to the exiled materials | [05 casting](../hld/05-cast-resolve.md), [11 copies and faces](../hld/11-copy-faces.md) | [`CRAFT`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L43) | [`CraftAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/CraftAbility.java) |
+| Saddle (702.171) | activated: cost tap other untapped creatures with total power N or more, sorcery timing; effect: `Designate` saddled until end of turn | [05 casting](../hld/05-cast-resolve.md) | [`SADDLE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L167) | [`SaddleAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/SaddleAbility.java) |
+| Exhaust (702.177) | activation restriction on the following ability: once per object (`ACT_LOG` without a turn reset) | [05 casting](../hld/05-cast-resolve.md) | none by name | [`ExhaustAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ExhaustAbility.java) |
+| Station (702.184) | activated: cost tap another untapped creature you control, sorcery timing; effect: charge counters equal to its power; station symbols are statics gated on the charge count | [05 casting](../hld/05-cast-resolve.md), [11 copies and faces](../hld/11-copy-faces.md) | [`STATION`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L184) | [`StationAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/StationAbility.java) |
+| Power-up (702.193) | cost reduction on the following ability while the permanent entered this turn: its mana cost, by type | [05 casting](../hld/05-cast-resolve.md) | none by name | [`PowerUpAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/PowerUpAbility.java) |
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 702.107 | Outlast: group title | `gx-compile::keyword` keyword row | `compile` | follows |
+| 702.107a | Outlast: [cost], {T}: a +1/+1 counter, sorcery timing | `gx-core::control::activate` activated ability | `frame` | follows |
+| 702.122 | Crew: group title | `gx-compile::keyword` keyword row | `compile` | follows |
+| 702.122a | Crew N: tap other creatures with total power N; becomes an artifact creature | `gx-core::control::activate` activated ability with a power-sum object leg; `gx-view::ce` layer 4 entry | `frame` | follows |
+| 702.122b-702.122c | Crew: "crews" and "crewed by" | `gx-core::event` `Crewed` with the tapped set; `LINK` crewed-by list until end of turn | `event` | follows |
+| 702.122d | Crew: "can't crew Vehicles" | object leg filter excludes that restriction bit | `filter` | follows |
+| 702.122e | Crew: "becomes crewed" means a crew ability resolves | `gx-core::event` `BecameCrewed` from the routine | `event` | follows |
+| 702.142 | Boast: group title | `gx-compile::keyword` keyword row | `compile` | follows |
+| 702.142a | Boast: activate only if it attacked this turn and only once each turn | `gx-core::legal` restriction on `HISTORY` attacked and `ACT_LOG` | `check` | follows |
+| 702.142b | Boast: "boasts" means activating a boast ability | `gx-core::event` `Activated` with the boast tag | `event` | follows |
+| 702.151 | Reconfigure: group title | `gx-compile::keyword` keyword row | `compile` | follows |
+| 702.151a | Reconfigure: attach or unattach, sorcery timing | `gx-core::control::activate` activated ability pair; `ATTACH` op | `frame` | follows |
+| 702.151b | Reconfigure: not a creature while attached | `gx-view::ce` layer 4 entry gated on `ATTACH` | `view` | follows |
+| 702.167 | Craft: group title | `gx-compile::keyword` keyword row | `compile` | partial |
+| 702.167a | Craft with materials: exile it and the materials, return it transformed | `gx-core::control::activate` activated ability with exile legs; `Transform` on return | `frame` | partial |
+| 702.167b | Craft: a type without "card" means a permanent or a card in the graveyard | `gx-compile::filter` material filter over two zones | `compile` | partial |
+| 702.167c | Craft: the exiled cards used to craft it | `LinkRecord` exile-set id (607) | `table` | partial |
+| 702.171 | Saddle: group title | `gx-compile::keyword` keyword row | `compile` | follows |
+| 702.171a | Saddle N: tap other creatures with total power N, sorcery timing; saddled until end of turn | `gx-core::control::activate` activated ability with a power-sum object leg | `frame` | follows |
+| 702.171b | Saddle: the saddled designation | `DESIGNATION` saddled, cleared at cleanup | `event` | follows |
+| 702.171c | Saddle: "saddles" | `gx-core::event` `Saddled` with the tapped set | `event` | follows |
+| 702.177 | Exhaust: group title | `gx-compile::keyword` keyword row | `compile` | none |
+| 702.177a | Exhaust: activate only once | `gx-core::legal` restriction on the object's `ACT_LOG` | `check` | follows |
+| 702.177b | Exhaust: "haven't activated an exhaust ability this turn" counts begun activations | `TALLY` bumped at 602.2a, not at resolution | `event` | unknown |
+| 702.184 | Station: group title | `gx-compile::keyword` keyword row | `compile` | partial: a ValidSA$ qualifier after the action kind (`Activated.Station+Spacecraft`) is not read, |
+| 702.184a | Station: tap another creature, charge counters equal to its power, sorcery timing | `gx-core::control::activate` activated ability with a one-creature leg | `frame` | partial: a ValidSA$ qualifier after the action kind (`Activated.Station+Spacecraft`) is not read, |
+| 702.184b | Station: station cards and station symbols | `gx-compile::layout` station bands as statics gated on `COUNTERS` ([11](../hld/11-copy-faces.md)) | `compile` | partial: a ValidSA$ qualifier after the action kind (`Activated.Station+Spacecraft`) is not read, |
+| 702.184c | Station: statics may count another characteristic | routine operand chosen by a `gx-view::ce` rule-modifying entry | `view` | partial: a ValidSA$ qualifier after the action kind (`Activated.Station+Spacecraft`) is not read, |
+| 702.193 | Power-up: group title | `gx-compile::keyword` keyword row | `compile` | follows |
+| 702.193a | Power-up: cost reduced by its mana cost if it entered this turn | `gx-core::cost` reduction reading `HISTORY` entered this turn | `op` | follows |
+| 702.193b | Power-up: reduction by mana type, excess reduces generic | `gx-core::cost` 118.7 reduction order | `op` | follows |
+
+## How the reference engines do it
+
+```mermaid
+xychart-beta
+  title "Activated family: keywords (of 9) each engine names"
+  x-axis ["gorge all ids follow", "Forge Keyword", "XMage class", "phase.rs Keyword"]
+  y-axis "keywords" 0 --> 9
+  bar [6, 6, 9, 6]
+```
+
+Forge's `Keyword` enum and phase.rs's lack boast, exhaust and power-up;
+phase.rs carries them as ability tags matched by its activation trigger
+([`AbilityTag::Boast`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/trigger_matchers.rs#L670)), which is how
+gaussian treats them too: a rule on the next ability, not an ability.
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`kwCrew`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/cards/kw_crew.go), [`stationAmount`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/station.go), [`kwCraft`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/cards/kw_craft.go) | follows 22 of 32 ids, partial 8, unknown 1 | Station ignores a qualifier on the station action, so a Planet stationed by a tripling effect counts tripled too (702.184); craft supports only some material shapes (702.167); 702.177b untraced. |
+| Forge | [crew expansion](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/card/CardFactoryUtil.java#L3706) | crew correct | Crew becomes an animate ability whose cost taps any number of other creatures with a total-power test, making it an artifact creature; tapping is a cost, not {T}, so summoning-sick creatures can crew. |
+| XMage | [`CrewAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/CrewAbility.java#L108) | crew correct | A simple activated ability with a type-adding effect and a crew cost that targets any number of "another untapped creature you control" and sums their power; a crew event is fired per tapped creature. |
+| phase.rs | [crew tests](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/engine_crew_tests.rs#L414) | not established | Tests cover crewing with toughness instead of power and the absence of sorcery timing; the main crew path was not read. |
+
+What gaussian takes: XMage's crew event per crewing creature (CR 702.122b
+"crews" is per creature) and Forge's "tap as a cost, not {T}"; both fall out
+of one power-sum leg kind.
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| A summoning-sick creature crews a Vehicle | 702.122a |
+| A creature with "can't crew Vehicles" is not offered as a crew leg | 702.122d |
+| "Whenever this Vehicle becomes crewed" triggers once for a crew ability with three creatures tapped | 702.122e |
+| Boast activated twice in one turn: second refused | 702.142a |
+| Exhaust ability activated, permanent flickered: the new object can activate it again | 702.177a, 400.7 |
+| Reconfigured Equipment attached: not a creature; unattached: a creature again | 702.151b |
+| Craft with an artifact: the material may be a permanent or an artifact card in the graveyard | 702.167b |
+| Power-up on the turn it entered: cost reduced by its mana cost | 702.193a |
+
+## Glossary additions
+
+- **power-sum leg**: an object leg that taps creatures whose total power meets N (crew, saddle, teamwork).

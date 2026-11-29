@@ -1,0 +1,180 @@
+# CR 702 (triggers family) Triggered Keyword Templates
+
+Twenty-one keywords are a triggered ability and nothing else, or a triggered
+ability plus an event other cards watch ("whenever a creature evolves").
+Each compiles to a **keyword template** with a `trig_index` entry: an event
+kind, a subject filter, an optional intervening if, and a routine. Nothing
+in exec knows the keyword's name. Design:
+[triggered abilities](../hld/08-triggers.md),
+[IR, program and filters](../hld/02-ir-program-filters.md); combat events
+from [combat](../hld/10-combat.md). Terms: [glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+flowchart LR
+  KW[keyword in IR] --> CO["gx-compile::keyword"]
+  CO --> T1["entry: exploit, fabricate, backup,<br/>For Mirrodin!, job select"]
+  CO --> T2["attack: dethrone, myriad, melee, mentor,<br/>training, mobilize, firebending"]
+  CO --> T3["combat damage, blocked: renown, ingest, afflict"]
+  CO --> T4["cast: extort, prowess, increment, demonstrate"]
+  CO --> T5["zone move: evolve, afterlife"]
+  T1 & T2 & T3 & T4 & T5 --> TI[("trig_index<br/>event kind + subject filter")]
+  TI --> TR["control::trigger: put on stack (603.3)"]
+  TR --> RS["control::resolve: intervening if again (608.2a)"]
+  RS --> EV["events other cards watch:<br/>Evolved, Exploited, Mentored, Trained, Firebent"]
+```
+
+The template is built once per keyword; the card supplies only parameters
+(N, a cost). A granted keyword (layer 6) adds `(template id, parameter
+index)`, so prowess granted by an effect costs exactly what printed prowess
+costs.
+
+| Facet | Read | Written |
+|---|---|---|
+| `CHARS_PT`, `CHARS_TYPES` (evolve, mentor, training, increment) | yes, through the subject and intervening-if filters | no |
+| `LIFE` (dethrone), combat record (melee, myriad) | yes | no |
+| `COUNTERS`, `DESIGNATION` (renowned) | intervening if | the routines |
+| `POOL` rider (firebending) | no | `AddMana` with an until-end-of-combat rider |
+
+Cost per transition: one `trig_index` probe per event of the template's
+kind, as for any trigger; an intervening if costs one filter run at trigger
+time and one at resolution. No allocation: pending triggers use the store's
+fixed pending area.
+
+## Keywords
+
+| Keyword | Expands to (`gx-compile::keyword`) | Core topic | Forge `Keyword` | XMage class |
+|---|---|---|---|---|
+| Evolve (702.100) | trigger on `ZoneMove` to the battlefield, subject another creature you control; intervening if: its power or toughness exceeds this creature's (checked again at resolution); effect: one +1/+1 counter; event `Evolved` | [08 triggers](../hld/08-triggers.md) | [`EVOLVE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L77) | [`EvolveAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/EvolveAbility.java) |
+| Extort (702.101) | trigger on `Cast` by you; effect: optional pay {W/B}, each opponent loses 1, you gain the total lost | [08 triggers](../hld/08-triggers.md) | [`EXTORT`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L80) | [`ExtortAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ExtortAbility.java) |
+| Dethrone (702.105) | trigger on `AttackDeclared` for self, defender = player with the most life or tied; effect: one +1/+1 counter | [08 triggers](../hld/08-triggers.md), [10 combat](../hld/10-combat.md) | [`DETHRONE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L54) | [`DethroneAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/DethroneAbility.java) |
+| Prowess (702.108) | trigger on `Cast` of a noncreature spell by you; effect: +1/+1 until end of turn (a layer 7c `ce` entry) | [08 triggers](../hld/08-triggers.md), [06 layers](../hld/06-layers.md) | [`PROWESS`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L151) | [`ProwessAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ProwessAbility.java) |
+| Exploit (702.110) | trigger on self entering; effect: optional sacrifice of a creature; event `Exploited` | [08 triggers](../hld/08-triggers.md) | [`EXPLOIT`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L79) | [`ExploitAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ExploitAbility.java) |
+| Renown (702.112) | trigger on combat damage to a player by self; intervening if: not renowned; effect: N counters, `Designate` renowned | [08 triggers](../hld/08-triggers.md), [10 combat](../hld/10-combat.md) | [`RENOWN`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L162) | [`RenownAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/RenownAbility.java) |
+| Ingest (702.115) | trigger on combat damage to a player by self; effect: that player exiles the top card of their library | [08 triggers](../hld/08-triggers.md) | [`INGEST`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L111) | [`IngestAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/IngestAbility.java) |
+| Myriad (702.116) | trigger on self attacking; effect: per opponent other than the defending player, optional token copy tapped and attacking that player or a planeswalker they control; delayed trigger exiles the tokens at end of combat | [08 triggers](../hld/08-triggers.md), [10 combat](../hld/10-combat.md), [11 copies and faces](../hld/11-copy-faces.md), [13 multiplayer](../hld/13-multiplayer.md) | [`MYRIAD`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L134) | [`MyriadAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/MyriadAbility.java) |
+| Melee (702.121) | trigger on self attacking; effect: +1/+1 per opponent attacked this combat (read from the combat record) | [08 triggers](../hld/08-triggers.md), [10 combat](../hld/10-combat.md), [13 multiplayer](../hld/13-multiplayer.md) | [`MELEE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L123) | [`MeleeAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/MeleeAbility.java) |
+| Fabricate (702.123) | trigger on self entering; effect: choose N +1/+1 counters or N 1/1 Servo tokens | [08 triggers](../hld/08-triggers.md) | [`FABRICATE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L81) | [`FabricateAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/FabricateAbility.java) |
+| Afflict (702.130) | trigger on self becoming blocked; effect: defending player loses N | [08 triggers](../hld/08-triggers.md), [10 combat](../hld/10-combat.md) | [`AFFLICT`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L13) | [`AfflictAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/AfflictAbility.java) |
+| Mentor (702.134) | trigger on self attacking; target an attacking creature with less power; effect: one +1/+1 counter; event `Mentored` | [08 triggers](../hld/08-triggers.md), [10 combat](../hld/10-combat.md) | [`MENTOR`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L124) | [`MentorAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/MentorAbility.java) |
+| Afterlife (702.135) | trigger on self dying (`ZoneMove` battlefield to graveyard, LKI); effect: N 1/1 white and black flying Spirits | [08 triggers](../hld/08-triggers.md) | [`AFTERLIFE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L14) | [`AfterlifeAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/AfterlifeAbility.java) |
+| Demonstrate (702.144) | trigger on casting self; effect: optional copy with new targets, then a chosen opponent copies it too | [08 triggers](../hld/08-triggers.md), [11 copies and faces](../hld/11-copy-faces.md) | [`DEMONSTRATE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L53) | [`DemonstrateAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/DemonstrateAbility.java) |
+| Training (702.149) | trigger on self attacking with another attacker of greater power; effect: one +1/+1 counter; event `Trained` | [08 triggers](../hld/08-triggers.md), [10 combat](../hld/10-combat.md) | [`TRAINING`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L194) | [`TrainingAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/TrainingAbility.java) |
+| For Mirrodin! (702.163) | trigger on self entering; effect: create a 2/2 red Rebel and attach this Equipment to it | [08 triggers](../hld/08-triggers.md) | [`FOR_MIRRODIN`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L90) | [`ForMirrodinAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ForMirrodinAbility.java) |
+| Backup (702.165) | trigger on self entering; target a creature; effect: N +1/+1 counters, and if another creature, a layer 6 grant of this card's printed non-backup abilities fixed on stacking | [08 triggers](../hld/08-triggers.md), [06 layers](../hld/06-layers.md) | [`BACKUP`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L22) | [`BackupAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/BackupAbility.java) |
+| Mobilize (702.181) | trigger on self attacking; effect: N 1/1 red Warriors tapped and attacking; delayed sacrifice at the next end step | [08 triggers](../hld/08-triggers.md), [10 combat](../hld/10-combat.md) | [`MOBILIZE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L128) | [`MobilizeAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/MobilizeAbility.java) |
+| Job Select (702.182) | trigger on self entering; effect: create a 1/1 colourless Hero and attach this Equipment to it | [08 triggers](../hld/08-triggers.md) | [`JOB_SELECT`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L114) | [`JobSelectAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/JobSelectAbility.java) |
+| Firebending (702.189) | trigger on self attacking; effect: add N {R} that does not empty until end of combat; event `Firebent` | [08 triggers](../hld/08-triggers.md) | [`FIREBENDING`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L84) | [`FirebendingAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/FirebendingAbility.java) |
+| Increment (702.191) | trigger on `Cast` by you; intervening if: this is a creature and mana spent exceeds its power or toughness; effect: one +1/+1 counter | [08 triggers](../hld/08-triggers.md) | [`INCREMENT`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L108) | [`IncrementAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/IncrementAbility.java) |
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 702.100 | Evolve: group title | `gx-compile::keyword` trigger template | `compile` | none |
+| 702.100a | Evolve: entering creature with greater power or toughness; one counter | `gx-view::trig_index` entry on `ZoneMove`; intervening if in `gx-core::control::resolve` (608.2a) | `index` | partial |
+| 702.100b | Evolve: "evolves" means a counter was put by its own evolve | `gx-core::event` `Evolved` from the routine | `event` | follows |
+| 702.100c | Evolve: a noncreature has no greater power or toughness | intervening if filter: both sides must be creatures | `filter` | follows |
+| 702.100d | Evolve: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows |
+| 702.101 | Extort: group title | `gx-compile::keyword` trigger template | `compile` | follows |
+| 702.101a | Extort: on each spell you cast, pay {W/B} to drain each opponent 1 | `gx-view::trig_index` entry on `Cast`; resolution-time cost (118.12) | `index` | follows |
+| 702.101b | Extort: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows |
+| 702.105 | Dethrone: group title | `gx-compile::keyword` trigger template | `compile` | follows |
+| 702.105a | Dethrone: attacks the player with the most life or tied | `gx-view::trig_index` entry on `AttackDeclared`, defender filter over `LIFE` | `index` | follows |
+| 702.105b | Dethrone: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows |
+| 702.108 | Prowess: group title | `gx-compile::keyword` trigger template | `compile` | follows |
+| 702.108a | Prowess: noncreature spell cast; +1/+1 until end of turn | `gx-view::trig_index` entry on `Cast` | `index` | follows |
+| 702.108b | Prowess: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows |
+| 702.110 | Exploit: group title | `gx-compile::keyword` trigger template | `compile` | follows |
+| 702.110a | Exploit: optional sacrifice on entry | `gx-view::trig_index` entry on self entering | `index` | follows |
+| 702.110b | Exploit: "exploits a creature" | `gx-core::event` `Exploited` from the routine | `event` | follows |
+| 702.112 | Renown: group title | `gx-compile::keyword` trigger template | `compile` | follows |
+| 702.112a | Renown: combat damage to a player, if not renowned, N counters and renowned | `gx-view::trig_index` entry on `DamageDealt` (combat, player) | `index` | follows |
+| 702.112b | Renown: the renowned designation | `DESIGNATION` renowned; cleared by a zone change (new object) | `event` | follows |
+| 702.112c | Renown: instances trigger separately; only the first does anything | keyword `independent`: one trigger per instance; intervening if rechecked at resolution | `compile` | follows |
+| 702.115 | Ingest: group title | `gx-compile::keyword` trigger template | `compile` | follows |
+| 702.115a | Ingest: combat damage to a player exiles their top card | `gx-view::trig_index` entry on `DamageDealt` (combat, player) | `index` | follows |
+| 702.115b | Ingest: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows |
+| 702.116 | Myriad: group title | `gx-compile::keyword` trigger template | `compile` | follows |
+| 702.116a | Myriad: token copies attacking each other opponent; exiled at end of combat | `gx-view::trig_index` entry on `AttackDeclared`; `gx-core::control::combat` add attacker; delayed trigger | `index` | follows |
+| 702.116b | Myriad: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows |
+| 702.121 | Melee: group title | `gx-compile::keyword` trigger template | `compile` | follows |
+| 702.121a | Melee: +1/+1 per opponent you attacked this combat | `gx-view::trig_index` entry on `AttackDeclared`; count from the combat record | `index` | follows |
+| 702.121b | Melee: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows |
+| 702.123 | Fabricate: group title | `gx-compile::keyword` trigger template | `compile` | follows |
+| 702.123a | Fabricate: N counters or N Servos on entry | `gx-view::trig_index` entry on self entering; `gx-core::control::choose` | `index` | follows |
+| 702.123b | Fabricate: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows |
+| 702.130 | Afflict: group title | `gx-compile::keyword` trigger template | `compile` | follows |
+| 702.130a | Afflict: becomes blocked, defending player loses N | `gx-view::trig_index` entry on `BecameBlocked` | `index` | follows |
+| 702.130b | Afflict: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows |
+| 702.134 | Mentor: group title | `gx-compile::keyword` trigger template | `compile` | follows |
+| 702.134a | Mentor: counter on target attacker with less power | `gx-view::trig_index` entry on `AttackDeclared`; target filter on `CHARS_PT` | `index` | follows |
+| 702.134b | Mentor: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows |
+| 702.134c | Mentor: "mentors" triggers on that ability resolving with that target | `gx-core::event` `Mentored` (source, target) | `event` | follows |
+| 702.135 | Afterlife: group title | `gx-compile::keyword` trigger template | `compile` | follows |
+| 702.135a | Afterlife: dies, N flying Spirit tokens | `gx-view::trig_index` entry on `ZoneMove` battlefield to graveyard, LKI | `index` | follows |
+| 702.135b | Afterlife: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows |
+| 702.144 | Demonstrate: group title | `gx-compile::keyword` trigger template | `compile` | follows |
+| 702.144a | Demonstrate: on cast, optionally copy, then an opponent copies | `gx-view::trig_index` entry on `Cast` of self; `COPY_SPELL` op ([11](../hld/11-copy-faces.md)) | `index` | follows |
+| 702.149 | Training: group title | `gx-compile::keyword` trigger template | `compile` | follows |
+| 702.149a | Training: attacks with a greater-power attacker; one counter | `gx-view::trig_index` entry on `AttackDeclared` with an attacker-set filter | `index` | follows |
+| 702.149b | Training: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows |
+| 702.149c | Training: "trains" means its training put counters | `gx-core::event` `Trained` | `event` | follows |
+| 702.163 | For Mirrodin!: group title | `gx-compile::keyword` trigger template | `compile` | follows |
+| 702.163a | For Mirrodin!: 2/2 Rebel token, attach this Equipment | `gx-view::trig_index` entry on self entering; `CREATE_TOKEN`, `ATTACH` | `index` | follows |
+| 702.165 | Backup: group title | `gx-compile::keyword` trigger template | `compile` | follows |
+| 702.165a | Backup: N counters on target; another creature gains the printed non-backup abilities | `gx-view::trig_index` entry on self entering; `gx-view::ce` layer 6 grant until end of turn | `index` | follows |
+| 702.165b-702.165c | Backup: printed order kept in copies; only printed abilities are granted | `gx-compile::keyword` ability list from the card definition, not `chars` | `compile` | follows |
+| 702.165d | Backup: the granted set is fixed as the trigger is put on the stack | `gx-core::control::trigger` stores the ability span in the stack object | `frame` | follows |
+| 702.181 | Mobilize: group title | `gx-compile::keyword` trigger template | `compile` | follows |
+| 702.181a | Mobilize: N Warriors tapped and attacking, sacrificed at the next end step | `gx-view::trig_index` entry on `AttackDeclared`; delayed trigger | `index` | follows |
+| 702.182 | Job select: group title | `gx-compile::keyword` trigger template | `compile` | follows |
+| 702.182a | Job select: 1/1 Hero token, attach this Equipment | `gx-view::trig_index` entry on self entering; `CREATE_TOKEN`, `ATTACH` | `index` | follows |
+| 702.189 | Firebending: group title | `gx-compile::keyword` trigger template | `compile` | follows |
+| 702.189a | Firebending: add N {R} that stays until end of combat | `gx-view::trig_index` entry on `AttackDeclared`; `gx-core::mana` pool rider until end of combat | `index` | follows |
+| 702.189b | Firebending: "firebends" triggers on its resolution | `gx-core::event` `Firebent` | `event` | follows |
+| 702.191 | Increment: group title | `gx-compile::keyword` trigger template | `compile` | partial: No is-a-creature check |
+| 702.191a | Increment: mana spent exceeds this creature's power or toughness; one counter | `gx-view::trig_index` entry on `Cast`; intervening if reads the cast's mana spent | `index` | partial: No is-a-creature check |
+| 702.191b | Increment: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | partial: No is-a-creature check |
+
+## How the reference engines do it
+
+```mermaid
+xychart-beta
+  title "Triggers family: keywords (of 21) each engine names"
+  x-axis ["gorge all ids follow", "Forge Keyword", "XMage class", "phase.rs Keyword"]
+  y-axis "keywords" 0 --> 21
+  bar [19, 21, 21, 20]
+```
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`kwEvolve`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/cards/kw_evolve.go), [`incrementAdmits`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/trigmatch/cast.go) | follows 61 of 66 ids, partial 4 | Evolve's trigger row is partial (702.100a); increment lacks the is-a-creature check (702.191). |
+| Forge | [evolve and increment conditions](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/trigger/Trigger.java#L377), [evolve trigger string](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/card/CardFactoryUtil.java#L987) | evolve correct at trigger time; resolution recheck not established | The keyword becomes a parsed trigger string (changes zone, creature you control, other); the power and toughness comparison and the both-creatures rule (702.100c) sit in one hard-coded keyword branch of the trigger requirement test. |
+| XMage | [`EvolveAbility.checkInterveningIfClause`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/EvolveAbility.java#L77) | evolve correct | An enters-the-battlefield-all triggered ability with an intervening-if override comparing the source (or its LKI) with the entering creature, which XMage tests both when it triggers and when it resolves. |
+| phase.rs | [trigger matcher registry](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/trigger_matchers.rs#L639) | evolve not established | Evolve is a trigger mode mapped to the shared zone-change matcher in a registry built by `insert` calls; the comparison is delegated to a trigger-condition check that was not read. |
+
+What gaussian takes: XMage's "keyword = ordinary triggered ability with an
+intervening if", which our template is; what it avoids: Forge's per-keyword
+branches inside the generic trigger test, which make every trigger pay for
+evolve's comparison.
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Evolve: a 2/2 enters, the evolver is pumped to 3/3 in response; no counter | 702.100a |
+| Evolve with an entering noncreature artifact: no trigger | 702.100c |
+| Two prowess instances: two triggers, +2/+2 | 702.108b |
+| Renown twice in one combat (double strike): one set of counters | 702.112c |
+| Myriad in a four-player game: tokens attack each other opponent and are exiled at end of combat | 702.116a |
+| Melee after attacking two opponents: +2/+2 | 702.121a |
+| Backup on another creature after the backup creature lost its abilities in response: the grant is unchanged | 702.165d |
+| Firebending mana survives the declare blockers step and is gone after combat | 702.189a |
+| Increment on a noncreature permanent (e.g. an unanimated Vehicle): no trigger | 702.191a |
+
+## Glossary additions
+
+None beyond [triggers](../hld/08-triggers.md#glossary-additions) and
+**keyword template** ([02](../hld/02-ir-program-filters.md)).

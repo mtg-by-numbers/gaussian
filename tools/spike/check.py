@@ -90,7 +90,7 @@ def main():
             if repo in pinned and not pinned[repo].startswith(sha) and not sha.startswith(pinned[repo][:10]):
                 fails.append(f"{rel}: link to {repo} at {sha[:10]}, pin is {pinned[repo][:10]}")
         mer = text.count("```mermaid")
-        if "/hld/" in path and not path.endswith("00-overview.md") and mer < 3:
+        if "/hld/" in path and not os.path.basename(path).startswith("00-") and mer < 3:
             fails.append(f"{rel}: {mer} Mermaid blocks; a core topic needs at least 3")
         if "/rules/" in path and "## Mechanism" in text and mer < 1:
             fails.append(f"{rel}: a Mechanism section without a diagram")

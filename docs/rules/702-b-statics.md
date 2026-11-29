@@ -1,0 +1,125 @@
+# CR 702 (statics family) Static, Replacement and Combat Keyword Templates
+
+Eleven keywords are statics, entry replacements or combat checks. Each
+compiles to one of four things a core mechanism already has: a `ce` entry
+in a layer, a `repl_index` entry on entering the battlefield, a check the
+combat solver models (`BlockForbid`, a minimum blocker count, an attack
+cost), or a value in `chars` that damage reads. Design:
+[layers](../hld/06-layers.md), [replacement](../hld/07-replacement.md),
+[combat](../hld/10-combat.md). Terms: [glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+flowchart LR
+  KW[keyword in IR] --> CO["gx-compile::keyword"]
+  CO --> CE["ce entry<br/>devoid layer 5, living metal layer 4,<br/>riot haste layer 6"]
+  CO --> RP["entry replacement<br/>unleash, tribute, riot, ravenous"]
+  CO --> CK["combat checks<br/>menace min 2, skulk, unleash, decayed"]
+  CO --> AC["attack cost<br/>enlist"]
+  CO --> CH["chars value<br/>total toxic"]
+  CE --> CHARS[chars view]
+  RP --> RI[repl_index]
+  CK & AC --> SOL[combat solver]
+  CH --> DD["DEAL_DAMAGE results stage"]
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `CHARS_PT`, `CHARS_ABILITIES` signature bits | yes, by skulk, menace, decayed checks | no |
+| `COUNTERS` (+1/+1) | yes, by unleash's block check | entry replacements |
+| active seat | yes, by living metal's layer 4 condition | no |
+| `LINK` (tribute paid, enlist X) | yes, by the linked trigger | at entry, at attack |
+
+Cost per transition: a check is one mask test per pair at declaration; a
+layer entry is refreshed only when its condition's facet is dirty (living
+metal: on turn change). Entry replacements cost one `repl_index` probe per
+entering object. No allocation.
+
+## Keywords
+
+| Keyword | Expands to (`gx-compile::keyword`) | Core topic | Forge `Keyword` | XMage class |
+|---|---|---|---|---|
+| Unleash (702.98) | replacement: optional +1/+1 counter on entry; check: `BlockForbid(self, any)` while it has a +1/+1 counter | [07 replacement](../hld/07-replacement.md), [10 combat](../hld/10-combat.md) | [`UNLEASH`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L204) | [`UnleashAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/UnleashAbility.java) |
+| Tribute (702.104) | replacement on entry: a chosen opponent decides on N +1/+1 counters; `tribute paid` link bit read by "if tribute wasn't paid" triggers | [07 replacement](../hld/07-replacement.md), [08 triggers](../hld/08-triggers.md) | [`TRIBUTE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L198) | [`TributeAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/TributeAbility.java) |
+| Menace (702.111) | signature bit; check: minimum blockers 2 in the block solver | [10 combat](../hld/10-combat.md) | [`MENACE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L125) | [`MenaceAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/MenaceAbility.java) |
+| Devoid (702.114) | characteristic-defining static, layer 5: colourless, in every zone | [06 layers](../hld/06-layers.md) | [`DEVOID`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L56) | [`DevoidAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/DevoidAbility.java) |
+| Skulk (702.118) | check: `BlockForbid(self, blocker power > self power)` | [10 combat](../hld/10-combat.md) | [`SKULK`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L171) | [`SkulkAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/SkulkAbility.java) |
+| Riot (702.136) | replacement on entry: choose a +1/+1 counter, else a layer 6 haste grant | [07 replacement](../hld/07-replacement.md), [06 layers](../hld/06-layers.md) | [`RIOT`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L165) | [`RiotAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/RiotAbility.java) |
+| Decayed (702.147) | check: `BlockForbid(any, self)` (can't block); trigger on self attacking: delayed sacrifice at end of combat | [10 combat](../hld/10-combat.md), [08 triggers](../hld/08-triggers.md) | [`DECAYED`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L50) | [`DecayedAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/DecayedAbility.java) |
+| Enlist (702.154) | optional attack cost (508.1g): tap a non-attacking creature you control; linked trigger: +X/+0 where X is that creature's power | [10 combat](../hld/10-combat.md), [08 triggers](../hld/08-triggers.md) | [`ENLIST`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L69) | [`EnlistAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/EnlistAbility.java) |
+| Ravenous (702.156) | replacement: enters with X +1/+1 counters; trigger on entry: if X is 5 or more, draw a card | [07 replacement](../hld/07-replacement.md), [08 triggers](../hld/08-triggers.md) | [`RAVENOUS`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L154) | [`RavenousAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/RavenousAbility.java) |
+| Living Metal (702.161) | static, layer 4: an artifact creature during your turn | [06 layers](../hld/06-layers.md) | [`LIVING_METAL`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L119) | [`LivingMetalAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/LivingMetalAbility.java) |
+| Toxic (702.164) | parameter N summed into a total toxic value (a `chars` field); read by `DEAL_DAMAGE` results stage | [10 combat](../hld/10-combat.md) | [`TOXIC`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L193) | [`ToxicAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ToxicAbility.java) |
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 702.98 | Unleash: group title | `gx-compile::keyword` keyword row | `compile` | follows |
+| 702.98a | Unleash: optional counter on entry; can't block while it has a +1/+1 counter | `gx-core::replace` entry counters; `BlockForbid` in `gx-core::control::combat` solver reading `COUNTERS` | `index` | follows |
+| 702.104 | Tribute: group title | `gx-compile::keyword` keyword row | `compile` | follows |
+| 702.104a | Tribute: a chosen opponent may add N counters as it enters | `gx-core::replace` entry replacement with an opponent's `gx-core::control::choose` | `index` | follows |
+| 702.104b | Tribute: "if tribute wasn't paid" | intervening if reading the `LINK` bit written on entry | `filter` | follows |
+| 702.111 | Menace: group title | `gx-compile::keyword` keyword row | `compile` | follows |
+| 702.111a-702.111b | Menace: an evasion ability; blocked only by two or more | minimum-blockers check in `gx-core::control::combat` solver (509.1c) | `check` | follows |
+| 702.111c | Menace: redundant instances | keyword bit | `compile` | follows |
+| 702.114 | Devoid: group title | `gx-compile::keyword` keyword row | `compile` | follows |
+| 702.114a | Devoid: a colourless characteristic-defining ability everywhere | `gx-view::ce` layer 5 CDA entry (604.3, 613.3) | `view` | follows |
+| 702.118 | Skulk: group title | `gx-compile::keyword` keyword row | `compile` | follows |
+| 702.118a-702.118b | Skulk: an evasion ability; not blockable by greater power | `BlockForbid` in `gx-core::control::combat` solver on `CHARS_PT` | `check` | follows |
+| 702.118c | Skulk: redundant instances | keyword bit | `compile` | follows |
+| 702.136 | Riot: group title | `gx-compile::keyword` keyword row | `compile` | follows |
+| 702.136a | Riot: a +1/+1 counter on entry, or haste | `gx-core::replace` entry choice; `gx-view::ce` layer 6 haste entry | `index` | follows |
+| 702.136b | Riot: instances work separately | keyword `independent` | `compile` | follows |
+| 702.147 | Decayed: group title | `gx-compile::keyword` keyword row | `compile` | follows |
+| 702.147a | Decayed: can't block; sacrificed at end of combat after attacking | `BlockForbid` in `gx-core::control::combat` solver; `gx-core::trigger` delayed trigger | `check` | follows |
+| 702.154 | Enlist: group title | `gx-compile::keyword` keyword row | `compile` | deviates: No reflexive trigger, X frozen |
+| 702.154a-702.154b | Enlist: optional attack cost tapping a non-attacker; linked +X/+0 trigger | `gx-core::control::combat` solver attack cost (508.1g); `LinkRecord` (607.2h) for X | `frame` | deviates: No reflexive trigger, X frozen |
+| 702.154c | Enlist: enlists; not itself | attack cost leg filter excludes self and attackers | `filter` | deviates: No reflexive trigger, X frozen |
+| 702.154d | Enlist: instances independent; each trigger reads its own payment | keyword `independent`, one link record per instance | `compile` | deviates: No reflexive trigger, X frozen |
+| 702.156 | Ravenous: group title | `gx-compile::keyword` keyword row | `compile` | follows |
+| 702.156a | Ravenous: enters with X counters; draw if X is 5 or more | `gx-core::replace` entry counters; trigger on entry reading the cost plan X | `index` | follows |
+| 702.161 | Living metal: group title | `gx-compile::keyword` keyword row | `compile` | none |
+| 702.161a | Living metal: an artifact creature during your turn | `gx-view::ce` layer 4 entry gated on the active seat | `view` | follows |
+| 702.164 | Toxic: group title | `gx-compile::keyword` keyword row | `compile` | follows |
+| 702.164a-702.164b | Toxic N; total toxic value | `gx-view::chars` total toxic field (sum of instances) | `view` | follows |
+| 702.164c | Toxic: combat damage to a player also gives poison equal to the total | `gx-core::exec` `DEAL_DAMAGE` results stage ([120](120-damage.md)) | `op` | follows |
+
+## How the reference engines do it
+
+```mermaid
+xychart-beta
+  title "Statics family: keywords (of 11) each engine names"
+  x-axis ["gorge all ids follow", "Forge Keyword", "XMage class", "phase.rs Keyword"]
+  y-axis "keywords" 0 --> 11
+  bar [10, 11, 11, 11]
+```
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`validateBlockers`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/combat.go), [`applyEnlist`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/enlist.go), [`applyUnleashReplacement`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/unleash.go) | follows 27 of 33 ids, deviates 5 | Enlist deviates on every id: no linked triggered ability, and X is frozen when the cost is paid rather than read on resolution. |
+| Forge | [minimum blockers](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/staticability/StaticAbilityCantAttackBlock.java#L405) | menace correct | The block-count range starts at one and becomes two when the attacker has the menace keyword, before static block restrictions narrow it further. |
+| XMage | [`MenaceAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/MenaceAbility.java#L19) | menace correct | A static ability wrapping a "can't be blocked by one" effect with a minimum of two, read by combat's block validation. |
+| phase.rs | [`min_blockers_required_from_precomputed`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/combat.rs#L8386) | menace correct | The minimum starts at one, rises to two for menace, then takes the maximum with the block-restriction statics gathered once per declaration. |
+
+All three read menace the same way gaussian does: a minimum blocker count
+taken as the maximum over every source, so two menace-like effects never
+add. gaussian keeps that and moves the count into the solver's pair graph.
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Menace attacker, one possible blocker: no legal block with it alone | 702.111b |
+| Skulk 2/2 attacker: a 3/3 can't block it, a 2/2 can | 702.118b |
+| Unleash with the counter chosen, counter later removed: it can block again | 702.98a |
+| Tribute not paid: the "if tribute wasn't paid" trigger resolves | 702.104b |
+| Devoid card in the hand is colourless for a "nonblack card" discard | 702.114a |
+| Enlist a 4/4: the attacker gets +4/+0; the 4/4 is pumped before resolution, X reads the new power | 702.154a |
+| Living metal Vehicle attacks on its controller's turn uncrewed; on an opponent's turn it is not a creature and can't block | 702.161a |
+| Two toxic instances (1 and 2): combat damage gives three poison | 702.164b-c |
+
+## Glossary additions
+
+None beyond [combat](../hld/10-combat.md#glossary-additions).

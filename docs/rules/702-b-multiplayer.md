@@ -1,0 +1,107 @@
+# CR 702 (multiplayer family) Deck Construction and Multiplayer Keywords
+
+Three keywords act before the game or from outside it. Partner and its
+variants and companion are deck rules: they compile to data the deck check
+reads, plus, for companion, a pregame reveal and one special action. Hidden
+agenda is a conspiracy and is out of scope with the rest of Conspiracy
+([904-905](904-905-archenemy-conspiracy.md)). The two commanders a partner
+pair produces are the "two commander indexes" of
+[multiplayer](../hld/13-multiplayer.md). Keywords whose effect depends on
+the number of opponents (myriad, melee, undaunted, surge, assist) live in
+their families: [triggers](702-b-triggers.md), [costs](702-b-costs.md).
+Terms: [glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+flowchart TB
+  subgraph pre[Before the game]
+    DL[deck list + sideboard] --> FC{"gx-prog::format<br/>pairing kinds match?<br/>identity union subset?"}
+    DL --> CP{"companion condition<br/>filter over starting deck"}
+  end
+  FC -->|yes| CZ["control::game setup:<br/>two commander indexes"]
+  CP -->|holds| OG[("outside-the-game slot<br/>revealed companion")]
+  OG --> SA["special action at Priority:<br/>pay 3, sorcery timing"]
+  SA --> HAND["hand: now a game object"]
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| card definitions (pairing kind, colour identity, companion filter) | yes, before the game | no |
+| seat commander indexes, `CMD_CASTS` | yes ([903](903-commander.md)) | at setup |
+| outside-the-game slot, `ZONE` | yes, by the special action's `cast_cand` row | the special action |
+
+Cost per transition: the deck check runs once, before the first transition.
+The companion action is one `cast_cand` row per seat. No allocation in
+core; the deck check runs in `gx-prog`, outside the core crates.
+
+## Keywords
+
+| Keyword | Expands to (`gx-compile::keyword`) | Core topic | Forge `Keyword` | XMage class |
+|---|---|---|---|---|
+| Hidden Agenda (702.106) | out of scope: a conspiracy in the command zone, as [904-905](904-905-archenemy-conspiracy.md) decides; nothing compiled | [13 multiplayer](../hld/13-multiplayer.md) | [`HIDDEN_AGENDA`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L104) | none by name |
+| Partner (702.124) | deck rule only: a pairing kind on the card definition (`partner`, `partner-text`, `partner-with name`, `background`, `doctor's companion`) read by the deck check; `partner with` also compiles an entry trigger (search for the named card) | [13 multiplayer](../hld/13-multiplayer.md) | [`PARTNER`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L142) | [`PartnerAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/PartnerAbility.java) |
+| Companion (702.139) | deck rule: the companion condition as a filter over the starting deck; a pregame reveal; a special action ({3}, sorcery timing) that puts it from outside the game into the hand | [13 multiplayer](../hld/13-multiplayer.md), [04 control stack](../hld/04-control-stack.md) | [`COMPANION`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L39) | [`CompanionAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/CompanionAbility.java) |
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 702.106 | Hidden agenda: group title | none: conspiracies are out of scope ([904-905](904-905-archenemy-conspiracy.md)) | `out-of-scope` | not-impl |
+| 702.106a-702.106f | Hidden agenda and double agenda: face-down conspiracy, a secretly chosen name, the reveal special action, linked abilities, reveal on leaving | none: conspiracies are out of scope | `out-of-scope` | not-impl |
+| 702.124 | Partner: group title | `gx-compile::keyword` keyword row | `compile` | none |
+| 702.124a | Partner abilities modify Commander deck construction before the game | `gx-prog::format` deck check ([903](903-commander.md)) | `check` | follows |
+| 702.124b | Partner: 100 cards including both commanders; both start in the command zone | `gx-prog::format` deck check; `gx-core::control::game` setup | `check` | follows |
+| 702.124c | Partner: colour identity is the union of both | `gx-compile::layout` identity union per seat | `compile` | follows |
+| 702.124d-702.124e | Partner: the two commanders work independently; "your commander" means either | two commander indexes per seat ([13](../hld/13-multiplayer.md)); tax and damage per index | `table` | follows |
+| 702.124f-702.124g | Partner: different partner abilities don't combine; choose one when designating | `gx-prog::format` deck check pairing kind match | `check` | follows |
+| 702.124h-702.124j | Partner, partner with text, partner with a name (and its search trigger) | `gx-prog::format` deck check pairing kinds; `partner with` entry trigger template | `check` | follows |
+| 702.124k | Choose a Background: pair with a legendary Background enchantment | `gx-prog::format` deck check pairing kind `background` | `check` | not-impl |
+| 702.124m | Doctor's companion: pair with a legendary Time Lord Doctor creature | `gx-prog::format` deck check pairing kind `doctor`, filter on subtypes Time Lord and Doctor | `check` | partial: Accepts any Doctor |
+| 702.124n | Partner: naming one partner ability means only it | `gx-compile::keyword` pairing kind ids | `compile` | follows |
+| 702.139 | Companion: group title | `gx-compile::keyword` keyword row | `compile` | none |
+| 702.139a | Companion: reveal from outside the game if the condition holds; {3} special action into the hand | `gx-prog::format` deck check condition filter; `gx-core::control::game` pregame reveal; `gx-core::legal` special action (116.2g) | `check` | partial: registered as understood: the keyword is inert in the deck, but there is no pregame |
+| 702.139b | Companion: the starting deck is the deck after sideboarding; in Commander it includes the commander | `gx-prog::format` deck check input = main deck + command zone cards | `check` | not-impl: no outside-the-game zone or companion special action |
+| 702.139c-702.139d | Companion: once in the hand it stays in the game; it may enter Commander games this way | `gx-core::zone` `ZoneMove` from the seat's outside-the-game slot (`gx-core::store`) into the hand makes a game object | `event` | not-impl: no outside-the-game zone or companion special action |
+
+## How the reference engines do it
+
+```mermaid
+xychart-beta
+  title "Multiplayer family: keywords (of 3) each engine names"
+  x-axis ["gorge all ids follow", "Forge Keyword", "XMage class", "phase.rs Keyword"]
+  y-axis "keywords" 0 --> 3
+  bar [0, 3, 2, 2]
+```
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`IsPartnerPair`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/deck/partner.go), [`partnerPairOK`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/commander_config.go) | partner partial; companion and hidden agenda absent | Partner follows except Choose a Background (not implemented, 702.124k) and Doctor's companion, which accepts any Doctor (702.124m). Companion is inert: no reveal from outside the game and no {3} special action (702.139b-d). |
+| Forge | [`Player.assignCompanion`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/player/Player.java#L3105), [move to command zone](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/player/Player.java#L3175) | companion partial | The companion is picked from the sideboard by testing each condition against the library, then moved into the command zone with an effect that grants the {3} action. CR 702.139a keeps it outside the game, so the command-zone stand-in is visible to command-zone effects, and the test over the library alone does not include a Commander deck's commander (702.139b). |
+| XMage | [`CompanionAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/CompanionAbility.java#L19) | companion special action correct | A `SpecialAction` with a {3} generic cost and sorcery timing; the pregame reveal and condition check were not read. |
+| phase.rs | none read | not established | phase.rs names partner and companion in its `Keyword` enum; no code path was read. |
+
+What gaussian takes: XMage's special-action shape for companion; what it
+avoids: Forge's command-zone stand-in. gaussian holds the companion in an
+outside-the-game slot that no in-game filter can see.
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Two partner commanders: colour identity is the union; each has its own tax | 702.124c-d |
+| "Partner with" pair: the entry trigger may search for the named partner | 702.124j |
+| Partner card and a Background-pairing card: deck rejected | 702.124f |
+| Choose a Background commander with a legendary Background: deck accepted | 702.124k |
+| Doctor's companion with a non-Time-Lord Doctor: deck rejected | 702.124m |
+| Companion in Commander whose condition fails only because of the commander: not revealed | 702.139b |
+| Companion put into the hand for {3} at sorcery timing, then discarded: it is in the graveyard, a game object | 702.139a, 702.139c |
+
+## Glossary additions
+
+- **pairing kind**: the partner variant a card definition carries (partner, partner with text, partner with a name, background, doctor's companion), compared by the deck check.
+- **outside-the-game slot**: a per-seat store slot holding a revealed companion; not a zone filters can see.
+
+## Module map additions
+
+- `gx-prog::format`: deck construction checks (also proposed by [903](903-commander.md)).
