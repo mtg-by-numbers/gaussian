@@ -2,9 +2,25 @@
 //!
 //! The keywords the front end lowers: each has a signature bit (02
 //! "Keyword bits") and a rules check that reads it, so expanding it is
-//! setting that bit (CR 702; 02 "Keyword expansion").
+//! setting that bit (CR 702; 02 "Keyword expansion"). The keywords with a
+//! parameter (protection's colours, landwalk's land types, enchant's hosts,
+//! equip's and fortify's costs) carry it; `gx-compile::mech` expands them.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+
+use crate::cost::ManaCost;
+use crate::filter::Relation;
+
+/// What an Aura may enchant (CR 702.5a, 303.4a): permanents with one of
+/// the card types of `types` (02-signature `types` bits, `1 << CardType`;
+/// 0 is any permanent), controlled by `controller` when set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Hosts {
+    /// Card type bits; 0 is any permanent.
+    pub types: u16,
+    /// "You control" or "an opponent controls", or anyone's.
+    pub controller: Option<Relation>,
+}
 
 /// A keyword (CR 702) with a signature bit and an engine reader.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -53,6 +69,20 @@ pub enum Keyword {
     Hexproof,
     /// 702.18.
     Shroud,
+    /// 702.16a: protection from the colours of a mask (W U B R G, bits 0
+    /// to 4).
+    Protection(u8),
+    /// 702.14a: landwalk for the basic land types of a mask (Plains,
+    /// Island, Swamp, Mountain, Forest, bits 0 to 4).
+    Landwalk(u8),
+    /// 702.5a: enchant.
+    Enchant(Hosts),
+    /// 702.6a: equip for a mana cost.
+    Equip(ManaCost),
+    /// 702.67a: fortify for a mana cost.
+    Fortify(ManaCost),
+    /// 702.114a: devoid.
+    Devoid,
 }
 
 impl Keyword {
@@ -82,6 +112,7 @@ impl Keyword {
             "Flash" => K::Flash,
             "Hexproof" => K::Hexproof,
             "Shroud" => K::Shroud,
+            "Devoid" => K::Devoid,
             _ => return None,
         })
     }

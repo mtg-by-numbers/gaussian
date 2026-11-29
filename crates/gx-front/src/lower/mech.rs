@@ -1,0 +1,244 @@
+//! `gx-front::lower::mech`: keyword mechanics the engine already runs,
+//! lowered from card text (02 "Keyword expansion").
+//!
+//! Each mechanic goes one of three ways:
+//!
+//! - it carries a parameter the engine reads from the face: protection
+//!   from colours (CR 702.16a), landwalk for a basic land type (702.14a),
+//!   enchant (702.5a), equip and fortify (702.6a, 702.67a), devoid
+//!   (702.114a) become a parameterised [`Keyword`];
+//! - it expands into an ability the compiler already takes: outlast
+//!   (702.107a) is a sorcery-speed `{cost}, {T}` ability that puts a +1/+1
+//!   counter on its source;
+//! - it needs engine work: every other mechanic name refuses the card as
+//!   `engine:mechanic <name>` ([`missing`]), so the census counts it.
+//!
+//! A quality, host set or cost the engine cannot read refuses by a named
+//! kind: `engine:protection quality`, `engine:landwalk variant`,
+//! `engine:enchant filter`, `engine:equip variant`.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use super::ability::{announcement, cost};
+use super::filter::{colour, filter};
+use super::{Refusal, args, kind};
+use crate::json::Value;
+use gx_ir::ability::{Ability, Limits};
+use gx_ir::cost::{Cost, CostPart, ManaCost};
+use gx_ir::effect::{Body, Counter, Effect, TargetKind};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation, Zone};
+use gx_ir::keyword::{Hosts, Keyword};
+use gx_ir::value::Value as Num;
+
+/// The kinds this module lowers (added to the lowering's own list).
+pub const LOWERED: &[&str] = &[
+    "Ability::Enchant",
+    "Ability::Mechanic",
+    "ActivationOrigin::Equip",
+    "Operation::Attach",
+    "EnchantHosts::Permanents",
+    "Keyword::Protection",
+    "Keyword::Landwalk",
+    "Keyword::Devoid",
+    "Protection::Objects",
+    "Protection::Each",
+];
+
+/// The `Ability::Mechanic` names that lower.
+pub const MECHANICS: [&str; 2] = ["Outlast", "Fortify"];
+
+/// One `engine:mechanic <name>` refusal per mechanic name among a face's
+/// kinds that does not lower (a name is vocabulary, `Mechanic::<name>`).
+pub fn missing(kinds: &std::collections::BTreeSet<String>) -> impl Iterator<Item = Refusal> + '_ {
+    kinds
+        .iter()
+        .filter_map(|k| k.strip_prefix("Mechanic::"))
+        .filter(|m| !MECHANICS.contains(m))
+        .map(|m| format!("engine:mechanic {m}"))
+}
+
+/// The lowering of a mechanic ability, or `None` when `a` is not one.
+pub fn ability(a: &Value) -> Option<Result<Ability, Refusal>> {
+    let mut a = a;
+    while kind(a) == Some("WithPresentation") {
+        a = args(a).get("ability")?;
+    }
+    let x = args(a);
+    match kind(a)? {
+        "Keyword" => {
+            let k = if kind(x) == Some("WithReminder") {
+                args(x).get("keyword")?
+            } else {
+                x
+            };
+            match kind(k)? {
+                "Protection" => Some(protection(args(k)).map(Ability::Keyword)),
+                "Landwalk" => Some(landwalk(args(k)).map(Ability::Keyword)),
+                _ => None,
+            }
+        }
+        "Enchant" => Some(enchant(x.get("hosts")?).map(Ability::Keyword)),
+        "Mechanic" => Some(mechanic(x)),
+        "Activated" if x.get("origin").and_then(Value::str) == Some("Equip") => {
+            Some(equip(x).map(Ability::Keyword))
+        }
+        _ => None,
+    }
+}
+
+/// The colours of a protection quality (CR 702.16a): objects of one or
+/// more colours, or each of several such qualities.
+fn colours(p: &Value) -> Option<u8> {
+    let (k, v) = match p.obj()? {
+        [(k, v)] => (k.as_str(), v),
+        _ => return None,
+    };
+    match k {
+        "Each" => v.arr()?.iter().try_fold(0u8, |m, q| Some(m | colours(q)?)),
+        "Objects" if v.get("kind").and_then(Value::str) == Some("Any") => {
+            filter_colours(v.get("filter")?)
+        }
+        _ => None,
+    }
+}
+
+fn filter_colours(f: &Value) -> Option<u8> {
+    match kind(f)? {
+        "Color" => Some(1 << colour(args(f).str()?)? as u8),
+        "AnyOf" => args(f)
+            .arr()?
+            .iter()
+            .try_fold(0u8, |m, x| Some(m | filter_colours(x)?)),
+        _ => None,
+    }
+}
+
+fn protection(p: &Value) -> Result<Keyword, Refusal> {
+    colours(p)
+        .map(Keyword::Protection)
+        .ok_or_else(|| "engine:protection quality".into())
+}
+
+/// The basic land types, landwalk mask order (CR 205.3i).
+const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+
+fn landwalk(f: &Value) -> Result<Keyword, Refusal> {
+    let t = (kind(f) == Some("Subtype"))
+        .then(|| args(f).str())
+        .flatten()
+        .and_then(|s| BASICS.iter().position(|b| *b == s));
+    t.map(|i| Keyword::Landwalk(1 << i))
+        .ok_or_else(|| "engine:landwalk variant".into())
+}
+
+/// Card types of a host filter: one type, any of several, or any permanent.
+fn host_types(f: &Filter) -> Option<u16> {
+    match f {
+        Filter::Any | Filter::Permanent => Some(0),
+        Filter::Type(t) => Some(1 << *t as u16),
+        Filter::AnyOf(v) => v.iter().try_fold(0u16, |m, x| match x {
+            Filter::Type(t) => Some(m | 1 << *t as u16),
+            _ => None,
+        }),
+        _ => None,
+    }
+}
+
+fn hosts(f: &Filter) -> Option<Hosts> {
+    if let Some(types) = host_types(f) {
+        return Some(Hosts {
+            types,
+            controller: None,
+        });
+    }
+    let Filter::AllOf(v) = f else { return None };
+    let (c, rest): (Vec<_>, Vec<_>) = v.iter().partition(|x| matches!(x, Filter::Controller(_)));
+    let (&[Filter::Controller(r)], [one]) = (c.as_slice(), rest.as_slice()) else {
+        return None;
+    };
+    Some(Hosts {
+        types: host_types(one)?,
+        controller: Some(match r {
+            Relation::You => Relation::You,
+            Relation::Opponent => Relation::Opponent,
+        }),
+    })
+}
+
+/// Enchant (CR 702.5a): permanents of some card types, perhaps by their
+/// controller. Enchant player and graveyard cards are not built.
+fn enchant(h: &Value) -> Result<Keyword, Refusal> {
+    let refused = || "engine:enchant filter".to_owned();
+    let f = h.get("Permanents").ok_or_else(refused)?;
+    hosts(&filter(f)?).map(Keyword::Enchant).ok_or_else(refused)
+}
+
+/// The one mana part of a cost with no `{X}`, if that is all it is.
+fn mana_only(c: &Cost) -> Option<ManaCost> {
+    match c.parts.as_slice() {
+        [CostPart::Mana(m)] if m.x == 0 => Some(*m),
+        _ => None,
+    }
+}
+
+/// Equip (CR 702.6a): its mana cost, sorcery timing, one target "creature
+/// you control", attach the source to it. Any other cost or target is a
+/// variant the engine does not run.
+fn equip(x: &Value) -> Result<Keyword, Refusal> {
+    let refused = || "engine:equip variant".to_owned();
+    let m = mana_only(&cost(x.get("cost").unwrap_or(&Value::Null))?).ok_or_else(refused)?;
+    let targets = announcement(x.get("announcement"))?;
+    let yours = Filter::AllOf(vec![
+        Filter::Type(gx_ir::filter::CardType::Creature),
+        Filter::Controller(Relation::You),
+    ]);
+    let one = matches!(targets.as_slice(),
+        [t] if t.kind == TargetKind::Object(Zone::Battlefield) && t.filter == yours);
+    let sorcery = x
+        .get("limits")
+        .and_then(|l| l.get("sorcery"))
+        .is_some_and(|s| matches!(s, Value::Bool(true)));
+    let attach = x
+        .get("body")
+        .and_then(|b| b.get("instructions"))
+        .and_then(Value::arr)
+        .is_some_and(|i| {
+            matches!(i, [e] if kind(args(e).get("operation").unwrap_or(&Value::Null)) == Some("Attach"))
+        });
+    (one && sorcery && attach)
+        .then_some(Keyword::Equip(m))
+        .ok_or_else(refused)
+}
+
+/// An `Ability::Mechanic`: outlast expands into its ability, fortify
+/// carries its cost; every other name is engine work.
+fn mechanic(x: &Value) -> Result<Ability, Refusal> {
+    let name = x.get("mechanic").and_then(Value::str).unwrap_or("?");
+    let refused = || format!("engine:mechanic {name}");
+    let c = || -> Result<ManaCost, Refusal> {
+        mana_only(&cost(x.get("cost").unwrap_or(&Value::Null))?).ok_or_else(refused)
+    };
+    match name {
+        // CR 702.107a: "{cost}, {T}: put a +1/+1 counter on this
+        // permanent. Activate only as a sorcery."
+        "Outlast" => Ok(Ability::Activated {
+            cost: Cost {
+                parts: vec![CostPart::Mana(c()?), CostPart::Tap],
+            },
+            limits: Limits {
+                sorcery: true,
+                once_each_turn: false,
+            },
+            body: Body {
+                targets: Vec::new(),
+                effects: vec![Effect::AddCounters {
+                    on: ObjSet::One(ObjRef::Source),
+                    counter: Counter::PlusOne,
+                    count: Num::Fixed(1),
+                }],
+            },
+        }),
+        "Fortify" => Ok(Ability::Keyword(Keyword::Fortify(c()?))),
+        _ => Err(refused()),
+    }
+}

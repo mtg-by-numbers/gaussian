@@ -139,6 +139,7 @@ DEFWORD   := TYPE | SUPERTYPE | P "/" T | "ability" STR | "cost" MANA
            | "keywords" KEYWORD+
            | "aura" | "equipment" | "equip" MANA
            | "colour" COLOUR+ | "protection" COLOUR+ | "mana-choice" COLOUR+
+           | "landwalk" BASIC
            | "subtype" NAME | "static" SUBOP NAME SCOPE
            | "static" ("pump" "+P/+T" | "grant" KEYWORD) SCOPE
            | "token" (N | "x") STR
@@ -340,7 +341,9 @@ its target's card types are its enchant restriction (303.4a). `equip MANA` adds
 an equip ability after the `activated` ones: that cost, sorcery timing, one
 target creature its controller controls, effect `ATTACH_TO ctx.self, r0`
 (702.6a). `colour C...` sets the face's colours and `protection C...`
-protection from those colours with the protection keyword (702.16a).
+protection from those colours with the protection keyword (702.16a);
+`landwalk T` (T one of Plains, Island, Swamp, Mountain, Forest) gives the
+face landwalk for that basic land type with the landwalk keyword (702.14a).
 `mana-choice C...` adds, after the `activated` and `equip` abilities, one mana
 ability per colour in W U B R G order, each `{T}`: add one mana of that colour,
 so the player chooses the colour by choosing the ability (106.1, 605.1a; 05
@@ -624,6 +627,7 @@ implements the trait; today `DryEngine` allocates nothing.
 | `scenarios/704/an-aura-whose-host-dies-goes-to-the-graveyard.scn`, `equipment-on-a-non-creature-falls-off.scn`, `an-attached-creature-becomes-unattached.scn`: the three attachment checks | 704.5m, 704.5n, 704.5p |
 | `scenarios/303/an-aura-spell-enters-attached.scn`, `scenarios/608/an-aura-with-an-illegal-target-goes-to-the-graveyard.scn`: an Aura spell's target, entering attached, and its illegal-target fallback | 303.4a, 608.3c, 608.3e |
 | `scenarios/702/protection-from-a-colour.scn`, `protection-prevents-damage.scn`: protection from a colour against targeting, Auras, blocking and damage | 702.16b, 702.16c, 702.16e, 702.16f |
+| `scenarios/702/landwalk-unblockable-while-the-defender-has-the-land.scn`: a swampwalker is not offered as blocked while the defender controls a land with the swamp subtype; an attacker without it is (`LandwalkIgnored`) | 702.14c |
 | `scenarios/614/destroyed-this-way-counts-the-replaced-out.scn`: a set-op sorcery through the card table; the replaced-out creature is not in the moved set | 614.1a |
 | `scenarios/601/x-is-announced-and-paid.scn` (cites widened), `608/a-creature-spell-enters-the-battlefield.scn`: a cast card is on the stack; a creature spell enters the battlefield | 601.2a, 107.3a, 608.3 |
 | `scenarios/508/no-attackers-skips-to-end-of-combat.scn`, `510/priority-after-combat-damage.scn`: the steps after declaring attackers | 508.8, 510.3 |

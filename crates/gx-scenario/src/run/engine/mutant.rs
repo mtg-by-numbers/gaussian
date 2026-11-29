@@ -401,6 +401,10 @@ pub enum Mutation {
     Effects(EffectWord),
     /// w7-mana: one of [`ManaWord`]'s wrong engines.
     Mana(ManaWord),
+    // w7-mech (gx-b107): landwalk.
+    /// The block check ignores landwalk: a landwalker is blocked while the
+    /// defending player controls a land of its type (CR 702.14c).
+    LandwalkIgnored,
 }
 
 impl Mutation {
@@ -617,6 +621,8 @@ impl Mutation {
         // w7-mana
         (Mutation::Mana(ManaWord::FlexCountsFirstOnly), &["106.1"]),
         (Mutation::Mana(ManaWord::FlexPaysTwice), &["106.4"]),
+        // w7-mech (gx-b107)
+        (Mutation::LandwalkIgnored, &["702.14c"]),
     ];
 }
 

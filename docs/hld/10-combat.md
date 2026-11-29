@@ -195,6 +195,29 @@ restriction, requirement and cost into a check record of one of these kinds.
 
 </details>
 
+**Landwalk** (built, w7-mech; CR 702.14a, 702.14c). Printed landwalk for a
+basic land type is a `BlockForbid` whose blocker side is the defending player:
+the face carries `Face::landwalk` (Plains, Island, Swamp, Mountain, Forest at
+bits 0 to 4) beside the landwalk bit, and `combat::block::can_block` refuses
+every blocker of an attacker that has the bit, has not lost all abilities
+(613.1f), and whose ability face ([11](11-copy-faces.md)) walks a type the
+defending player controls a land of. The lands' subtypes are read from `chars`
+(613.1d), so a type-changing effect counts; the program maps the five types to
+its subtype ids (`Program::basic_land_subtypes`). Not built: landwalk granted
+by an effect (it waits for keyword grants with a parameter), nonbasic and
+supertype landwalk (702.14b, refused `engine:landwalk variant`).
+
+```mermaid
+flowchart LR
+  A["attacker has the landwalk bit"] --> P{"program has a landwalk face?"}
+  P -- no --> OK["evasion checks only"]
+  P -- yes --> F{"lost all abilities?"}
+  F -- yes --> OK
+  F -- no --> L{"defender controls a land of a walked type?"}
+  L -- yes --> X["no blocker offered"]
+  L -- no --> OK
+```
+
 A check kind outside this table makes `gx-compile` refuse the card by name.
 These are the kinds behind the named checks of the keyword expansion
 contract in [IR, program and filters](02-ir-program-filters.md): flying's
@@ -404,6 +427,11 @@ events and by the `ZoneMove` and `ControlChange` folds, which also reach
 | combat check per batch | 1 compare outside combat | one `chars` pull per combatant row |
 | damage step | one damage batch, one `repl_index` probe per pair (CR 120) | S/4 assignments |
 | decisions per combat | attackers + blockers + split assignments | the same, never a product |
+
+Landwalk costs, per candidate blocker and attacker, one load of the program
+fact `has_landwalk` (false in a game with no landwalk face, so nothing more);
+with it, one mask test, and for a landwalker one face read and one pass over
+the battlefield's `chars` entries.
 
 No allocation. The solver's graph lives in `Scratch` (at most S nodes and 8S
 arcs; a larger pair set uses the same arrays in passes over attacker blocks).

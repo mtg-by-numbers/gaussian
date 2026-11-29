@@ -153,6 +153,8 @@ pub struct Row {
     pub tokens: crate::tokens::Rows,
     /// Continuous effects its routines make (CR 611.2; [`crate::effects`]).
     pub effects: crate::effects::Rows,
+    /// Face bytes of its parameterised keywords (`crate::mech`).
+    pub mech: crate::mech::Mech,
 }
 
 /// The signature keyword mask of a keyword.
@@ -181,6 +183,7 @@ pub fn keyword_bit(k: Keyword) -> u64 {
         K::Flash => kw::FLASH,
         K::Hexproof => kw::HEXPROOF,
         K::Shroud => kw::SHROUD,
+        k => crate::mech::bit(k),
     }
 }
 
@@ -528,11 +531,12 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
         statics: Vec::new(),
         tokens: crate::tokens::rows(c, st)?,
         effects: crate::effects::rows(c)?,
+        mech: crate::mech::Mech::default(),
     };
     let mut spell_body = None;
     for a in &c.abilities {
         match a {
-            Ability::Keyword(k) => row.keywords |= keyword_bit(*k),
+            Ability::Keyword(k) => crate::mech::keyword(*k, c, &mut row)?,
             Ability::Spell(b) => spell_body = Some(b),
             Ability::Activated { cost, limits, body } => {
                 // A choice of mana types is one ability per type (106.1).

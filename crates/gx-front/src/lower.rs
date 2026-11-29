@@ -15,6 +15,7 @@
 pub mod ability;
 pub mod effects;
 pub mod filter;
+pub mod mech;
 pub mod statics;
 pub mod tokens;
 
@@ -185,13 +186,14 @@ const LOWERED_PREFIX: [&str; 12] = [
 ];
 
 /// Bumped whenever the lowering changes, so a stale cache is never read.
-const VERSION: &str = "w7-token-effect-mana/1";
+const VERSION: &str = "w7-token-effect-mana-mech/1";
 
 fn lowered(kind: &str) -> bool {
     LOWERED.contains(&kind)
         || statics::KINDS.contains(&kind)
         || tokens::KINDS.contains(&kind)
         || effects::KINDS.contains(&kind)
+        || mech::LOWERED.contains(&kind)
         || LOWERED_PREFIX.iter().any(|p| kind.starts_with(p))
 }
 
@@ -293,7 +295,7 @@ pub fn lower(f: &FaceRec) -> Result<Card, Refusal> {
     let mut card = characteristics(&f.card, &f.printed_pt)?;
     let one_shot = card.is(CardType::Instant) || card.is(CardType::Sorcery);
     for a in f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]) {
-        let ab = ability::ability(a)?;
+        let ab = mech::ability(a).unwrap_or_else(|| ability::ability(a))?;
         match &ab {
             Ability::Spell(_) if !one_shot => return Err(shape("spell ability on a permanent")),
             Ability::Spell(_)
@@ -477,6 +479,7 @@ fn judge(schema: &Schema, f: &FaceRec) -> Result<(Card, BTreeSet<String>), Vec<R
         .filter(|k| !lowered(k) && !schema.is_vocabulary(k))
         .cloned()
         .collect();
+    missing.extend(mech::missing(&kinds));
     // Characteristics refuse by their own kind names, beside the abilities'.
     if let Err(r) = characteristics(&f.card, &f.printed_pt)
         && !r.starts_with("shape:")

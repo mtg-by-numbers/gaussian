@@ -10,6 +10,7 @@ pub mod filter;
 pub mod keyword;
 pub mod layout;
 pub mod link;
+pub mod mech;
 pub mod routine;
 pub mod statics;
 pub mod tokens;

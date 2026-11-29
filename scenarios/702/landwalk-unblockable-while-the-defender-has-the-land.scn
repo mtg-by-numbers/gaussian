@@ -1,0 +1,35 @@
+# Swampwalk: while the defending player controls a land with the swamp
+# subtype, the walker can't be blocked; an attacker without landwalk still
+# can be (CR 702.14c, 509.1b).
+scenario landwalk-unblockable-while-the-defender-has-the-land
+cites 702.14c
+source cr-rule 702.14c
+seats 2
+format duel
+tag combat keyword
+def "Fen Prowler" creature 2/2 landwalk Swamp
+def "Field Ox" creature 2/2
+def "Murk Flat" land subtype Swamp
+def "Reed Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Fen Prowler" as @walker
+card p1 battlefield "Field Ox" as @ox
+card p2 battlefield "Murk Flat"
+card p2 battlefield "Reed Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @walker p2
+p1 attack @ox p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @bear @walker
+offered block @bear @ox
