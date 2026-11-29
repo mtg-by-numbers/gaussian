@@ -31,7 +31,7 @@ use core::mem::offset_of;
 
 use gx_prog::spell::{Pips, Spell, Timing};
 use gx_state::event::{EmitStore, Event};
-use gx_state::event::{EventKind as K, close_mark, open_mark, rollback, stack_word};
+use gx_state::event::{EventKind as K, close_mark, rollback, stack_word};
 use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -50,7 +50,9 @@ pub(super) mod candidates;
 use announce::{announce_answer, announce_list};
 pub use announce::{mode_of, share_of};
 pub use autopay::autopay_on;
+mod begin;
 mod resolving;
+pub use begin::{Ready, begin, open, prepare};
 use candidates::{candidates, first_candidate};
 pub use resolving::{begin_resolving, flag};
 
@@ -288,40 +290,6 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return;
         }
     }
-}
-
-/// Starts casting the card in `slot` for `seat` (CR 601.2): checks the
-/// slot, opens the undo mark, then pushes the `Cast` frame at stage 0 with
-/// the mark and the zone it is cast from in it. A refused push rolls the
-/// mark back, so no error path leaves it open (REVIEW-main F11).
-pub fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    slot: u16,
-) -> Result<(), StepError> {
-    let (s, n) = {
-        let r = cx.g.regions();
-        (r.slots.get(slot as usize).copied(), r.n)
-    };
-    let Some(s) = s else {
-        return Err(StepError::OutOfRange);
-    };
-    let from = target::code_of(s.zone, n).unwrap_or(crate::exec::zone_code::HAND);
-    let h = open_mark::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
-    let mut body = [0u8; CastFrame::SIZE - H];
-    let obj = ObjRef {
-        slot,
-        incarnation: s.incarnation,
-    };
-    put(&mut body, OBJ - H, &obj.to_u32().to_le_bytes());
-    put(&mut body, SEAT - H, &[seat]);
-    put(&mut body, MARK - H, &h.0.to_le_bytes());
-    put(&mut body, FROM - H, &[from]);
-    if let Err(e) = cx.push(FrameKind::Cast, stage::PROPOSE, &body) {
-        rollback::<J, L, G>(cx.g, cx.d, cx.log, h, &mut [], &[])?;
-        return Err(e);
-    }
-    Ok(())
 }
 
 fn put(body: &mut [u8], at: usize, v: &[u8]) {

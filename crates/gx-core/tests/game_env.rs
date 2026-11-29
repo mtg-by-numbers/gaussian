@@ -206,7 +206,9 @@ fn london_mulligan_bottoms_and_the_first_is_free_in_multiplayer() {
         let gf = gx_core::control::frame_size(FrameKind::Game, 0, 0);
         assert!(gf > 0);
         assert_eq!(g.frames[9], 0, "round cleared");
-        assert_eq!(&g.frames[14..16], &[0, 0], "kept mask and cursor cleared");
+        // The low byte's bit 0 then marks the first normal turn pushed
+        // (REVIEW-main-c078104 F7: a skipped first turn still moves the order).
+        assert_eq!(&g.frames[14..16], &[1, 0], "kept mask and cursor cleared");
     }
 }
 

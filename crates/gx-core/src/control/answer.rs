@@ -54,7 +54,9 @@ pub(super) fn answer_decision<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
 /// nondeterminism), and those begins roll their own mark back on failure.
 /// When no mark is open such an answer skips the guard up front
 /// ([`opens_own_mark`]): the guard there would always be undone and the
-/// answer run twice.
+/// answer run twice. All or nothing holds there without it: `begin` is split
+/// into its checks ([`prepare`], no writes, every refusal but capacity) and
+/// its writes, whose capacity refusals [`opens_own_mark`] rules out first.
 fn answer_atomic<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     dec: Decision,
@@ -62,10 +64,13 @@ fn answer_atomic<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     code: u32,
 ) -> Result<(), StepError> {
     if opens_own_mark(cx, posing, code) {
-        // 04 "apply": the action's own mark makes it all or nothing from
-        // its first write on, and nothing before it can fail (below).
+        // 04 "apply": `begin`'s checks run before any write, so a refused
+        // code leaves the decision pending (REVIEW-main-c078104 F11); the
+        // action's own mark makes it all or nothing from its first write on,
+        // and nothing between `ChoiceMade` and it can fail (below).
+        let ready = prepare(cx, dec.seat, code)?;
         cx.answer(dec.frame, code)?;
-        return resume(cx, posing, dec, code).map(|_| ());
+        return ready.open(cx);
     }
     let m = guard::<J, L, G>(cx.g, &*cx.log).map_err(stall)?;
     let r = cx
@@ -94,12 +99,12 @@ fn answer_atomic<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 /// Whether `code`, answering `posing`, is a priority cast or activation
 /// (CR 601.2a, 602.2a) whose `begin` opens its own undo mark with no mark
 /// open, so the answer needs no guard of its own: `ChoiceMade` is the only
-/// write before that mark, and the only refusals after it that `begin` does
-/// not roll back are capacity ones, checked here first. With no mark open
-/// nothing is journalled, so `ChoiceMade` cannot stall; a mark level is
-/// free (`MAX_MARKS` is at least 1); the frame stack must hold the frame.
-/// A listed code names a slot and, for an activation, an ability `begin`
-/// accepts, as `legal` and `begin` run the same tests (05 "no dead end").
+/// write before that mark, [`prepare`] makes every check `begin` makes
+/// before it, and the only refusals after it are capacity ones, checked
+/// here first. With no mark open nothing is journalled, so `ChoiceMade`
+/// cannot stall; a mark level is free (`MAX_MARKS` is at least 1) and the
+/// empty buffer holds the `Full` mark record; the frame stack must hold the
+/// frame.
 fn opens_own_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     posing: FrameRef,
@@ -115,4 +120,39 @@ fn opens_own_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let r = cx.g.regions();
     let used = usize::from(r.control.used);
     !r.mb.is_open() && used + CastFrame::SIZE <= r.frames.len() && r.control.depth < u8::MAX
+}
+
+/// `begin`'s checks for a priority cast or activation, writing nothing.
+enum Ready {
+    Cast(super::cast::Ready),
+    Activate(super::activate::Ready),
+}
+
+impl Ready {
+    /// `begin`'s writes (its mark, then its frame).
+    fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ) -> Result<(), StepError> {
+        match self {
+            Self::Cast(r) => super::cast::open(cx, r),
+            Self::Activate(r) => super::activate::open(cx, r),
+        }
+    }
+}
+
+/// [`super::priority::resume`]'s dispatch for a cast or an activation, its
+/// checks only ([`opens_own_mark`] has the class).
+fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    code: u32,
+) -> Result<Ready, StepError> {
+    use crate::legal::{arg_of, class, class_of};
+    let arg = arg_of(code);
+    if class_of(code) == class::CAST {
+        return super::cast::prepare(cx, seat, arg as u16).map(Ready::Cast);
+    }
+    let (slot, i) = super::activate::split(arg);
+    super::activate::prepare(cx, seat, slot, i).map(Ready::Activate)
 }

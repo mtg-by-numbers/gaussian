@@ -646,3 +646,37 @@ fn a_copy_of_a_commander_carries_no_designation() {
     assert_eq!(tax(&mut *w.g, r.slot), 0);
     assert_eq!(armed.disarm(), 0);
 }
+
+/// CR 514.3a, 704.3, 903.9a (REVIEW-main-c078104 F6): a cleanup whose
+/// 514.3a check offers a commander's return, declined, performed no
+/// state-based action: no priority in that cleanup and no second cleanup.
+/// The commander leaves during the cleanup discard, so the first check that
+/// sees it is the cleanup's.
+#[test]
+fn a_declined_return_in_cleanup_gives_no_priority() {
+    let (mut w, d) = W::new(10);
+    let o = w.apply(&d, 0);
+    let armed = gx_alloc::check::arm();
+    // Pass to the first cleanup discard (a hand of eight after a draw).
+    let o = w.until(o, |w, d| {
+        d.kind == DecisionKind::Choose
+            && w.g.turn_plan.cursor == step::id::CLEANUP
+            && w.posing(d) == Some(FrameKind::Choose)
+    });
+    let dis = decision(o);
+    armed.disarm();
+    let c = w.commander(dis.seat, zone::battlefield(n4::N), 0);
+    let gone = w.move_to(c, zone::exile(n4::N), Cause::Exile);
+    let armed = gx_alloc::check::arm();
+    let offer = decision(w.apply(&dis, 0));
+    assert_eq!(w.posing(&offer), Some(FrameKind::Sba), "the 903.9a offer");
+    let turn = w.g.turn_plan.turn_no;
+    let next = decision(w.apply(&offer, 0));
+    assert_eq!(armed.disarm(), 0);
+    assert!(
+        w.g.turn_plan.turn_no != turn || w.g.turn_plan.cursor != step::id::CLEANUP,
+        "{:?} in the same cleanup",
+        next.kind
+    );
+    assert_eq!(w.g.slots[gone.slot as usize].zone, zone::exile(n4::N));
+}

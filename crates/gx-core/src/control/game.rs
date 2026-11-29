@@ -59,6 +59,9 @@ pub const OPENING_HAND: usize = 7;
 pub const MAX_MULLIGANS: u8 = 7;
 
 const START: usize = offset_of!(FrameGame, start);
+/// The `reserve` byte that, once turns begin, marks the first normal turn
+/// pushed (04-frame-game.toml).
+const TAKEN: usize = offset_of!(FrameGame, reserve);
 const MULL: usize = offset_of!(FrameGame, mull);
 /// Kept-seat mask (low byte) and cursor (high byte).
 const KEPT: usize = offset_of!(FrameGame, reserve);
@@ -402,8 +405,16 @@ fn push_next_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let (seat, flags) = match extra {
         Some(s) => (s, 1u8),
         None => {
-            let from = if turn_no == 0 { last } else { last + 1 };
+            // The first normal turn starts at the starting seat; every later
+            // one after the latest normal turn's seat, even when the first
+            // was skipped and the turn number never moved (CR 500.11, 614.10;
+            // REVIEW-main-c078104 F7): `reserve` bit 0 marks it pushed.
+            let first = turn_no == 0 && cx.read(at + TAKEN, 1) as u8 & 1 == 0;
+            let from = if first { last } else { last + 1 };
             let s = live_from(from % n.max(1), live, n).unwrap_or(last);
+            if first {
+                cx.set(at + TAKEN, 1, 1)?;
+            }
             if s != last {
                 cx.set(at + START, 1, s as u64)?;
             }

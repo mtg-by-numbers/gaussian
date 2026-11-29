@@ -8,5 +8,8 @@ fields = [
   { name = "phase", bytes = 1, type = "u8", kind = "control" },
   { name = "repeat", short = "rep", bytes = 1, type = "u8", kind = "control", note = "cleanup repeats (CR 514.3a)" },
   { name = "flags", bytes = 1, type = "u8", kind = "control", note = "no priority this step; turn-based actions done" },
-  { name = "batch", bytes = 4, type = "u32", kind = "stack", note = "event batch id of the step's turn-based actions" },
+  { name = "step_no", bytes = 1, type = "u8", kind = "control", note = "the turn plan's step_no before this step's StepBegin: a different value says it happened (CR 614.10a)" },
+  { name = "prev", bytes = 1, type = "u8", kind = "control", note = "the Turn frame's last completed plan node before this step; a skipped step puts it back (CR 614.10a)" },
+  { name = "sba", bytes = 1, type = "u8", kind = "control", note = "cleanup: 1 when the Sba pass pushed from the 514.3a check performed an action (CR 514.3a, 704.3)" },
+  { name = "reserve", bytes = 1, kind = "reserve" },
 ]

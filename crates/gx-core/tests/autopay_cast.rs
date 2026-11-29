@@ -403,3 +403,31 @@ fn cast_window_refuses_done_before_the_pool_pays() {
     assert_eq!(r, Err(gx_core::control::StepError::OutOfRange));
     assert_eq!(pc, gx_core::control::cast::stage::MANA);
 }
+
+/// REVIEW-main-c078104 F11 (04 "apply"; D6): a priority cast answer with no
+/// mark open skips the guard, so `begin`'s checks must run before
+/// `ChoiceMade`. A listed entry whose cached code names no slot (a stale
+/// legal cache) is refused with the decision still pending and the store
+/// byte-equal; the same decision then answers normally.
+#[test]
+fn a_refused_cast_code_leaves_the_decision_pending() {
+    let mut w = World::new(RED_ONE, true, &[DUAL, STONE, MOSS]);
+    let d = w.until_cast();
+    let at = w.find(&d, class::CAST).unwrap();
+    // `step` filled the cache for this decision; poison the cast's entry.
+    w.x.legal[at as usize] = code(class::CAST, 0xFFFF);
+    let before = Box::new(*w.g);
+    let armed = gx_alloc::check::arm();
+    let r = {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &w.book, &mut *w.x);
+        apply::<J, (), St, StoreRng>(&mut w.g, &mut w.d, &mut (), &mut env, d.tag, at)
+    };
+    assert_eq!(armed.disarm(), 0);
+    assert!(r.is_err(), "{r:?}");
+    assert!(*w.g == *before, "a refused answer writes nothing");
+    let again = decision(w.step());
+    assert_eq!((again.tag, again.kind), (d.tag, d.kind), "still pending");
+    let p = decision(w.apply(&again, at));
+    assert_eq!(p.kind, DecisionKind::Priority, "then the cast goes through");
+}

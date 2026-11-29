@@ -8,7 +8,7 @@ fields = [
   { name = "cursor", bytes = 1, type = "u8", kind = "control", note = "index into the base step list (CR 500.1)" },
   { name = "n_ins", bits = 4, type = "u4", kind = "control" },
   { name = "n_extra", short = "n_ex", bits = 4, type = "u4", kind = "control" },
-  { name = "reserve", bytes = 1, kind = "reserve" },
+  { name = "step_no", bytes = 1, type = "u8", kind = "control", note = "StepBegins so far, wrapping: a Step frame tells whether its own StepBegin happened (CR 614.10a)" },
   { name = "skips[8]", bytes = 8, type = "[skip bits; 8]", kind = "control", note = "skip bits per seat: skip that player's next untap, upkeep, draw, combat or turn (CR 500.11)" },
   { name = "inserted[8]", bytes = 16, type = "step id u8 | after u8", kind = "control", note = "extra steps and phases this turn (CR 500.8 to 500.10)" },
   { name = "extra_turns[8]", short = "extra[8]", bytes = 16, type = "seat u8 | flags u8", kind = "control", note = "extra turns queued, newest first (CR 500.7)" },

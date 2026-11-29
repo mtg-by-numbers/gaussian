@@ -460,3 +460,61 @@ fn until_your_next_turn_ends_as_it_begins() {
     );
     assert!(!ce_live(&w.g, 0));
 }
+
+/// CR 614.10b (REVIEW-main-c078104 F7): "skip each of your steps; gain 1
+/// life instead" replaces every `StepBegin` of the seat with a `GainLife`:
+/// the batch emits a row, but no step happens, so the seat's tapped
+/// permanent stays tapped and nothing untaps in its turn.
+#[test]
+fn an_instead_step_begin_skips_the_step() {
+    let _s = serial();
+    let mut w = started::<Full, Log>(43, Log::new());
+    let s0 = first_priority(&mut w);
+    let s1 = (s0 + 1) % 4;
+    on_battlefield(&mut w, stub::SKIP_STEP_GAIN, s1);
+    let land = on_battlefield(&mut w, 7, s1);
+    inject(&mut w, &[Event::tap(0, land.to_u32())]);
+    let life = w.g.seats[s1 as usize].life;
+    let pre = w.log.rows().len();
+    let armed = gx_alloc::check::arm();
+    w.drive::<Full>(|g, _| turn_no(g) == 3, |_, _| {});
+    assert_eq!(armed.disarm(), 0);
+    let t = turns(&w.log.rows()[pre..]);
+    let mine = t.iter().find(|t| t.0 == s1).expect("seat 1's turn");
+    assert!(mine.2.is_empty(), "no step begins: {:?}", mine.2);
+    assert!(w.g.seats[s1 as usize].life > life, "the instead rows ran");
+    assert_ne!(
+        w.g.slots[land.slot as usize].status & zone::status::TAPPED,
+        0,
+        "no untap step happened"
+    );
+    assert!(
+        where_(&w.log.rows()[pre..], K::Untap).next().is_none(),
+        "nothing untaps"
+    );
+}
+
+/// CR 500.11, 103.1 (REVIEW-main-c078104 F7): a skipped first turn passes
+/// the turn to the next seat in order; the starting seat does not take it
+/// again just because the turn number never moved.
+#[test]
+fn a_skipped_first_turn_passes_to_the_next_seat() {
+    let _s = serial();
+    let mut w = started::<Full, Log>(53, Log::new());
+    let bit = gx_core::control::turn::skip::TURN as u32;
+    let armed = gx_alloc::check::arm();
+    // The first decision comes before any turn (the mulligans).
+    w.drive::<Full>(|_, _| true, |_, _| {});
+    assert_eq!(turn_no(&w.g), 0, "before the first turn");
+    // The `Game` frame (the bottom one) holds the starting seat (CR 103.1).
+    let seat = w.g.frames[8];
+    inject(
+        &mut w,
+        &[Event::new(K::SkipNext, 0).with_seat(seat).with_c(bit)],
+    );
+    w.drive::<Full>(|g, _| turn_no(g) == 2, |_, _| {});
+    assert_eq!(armed.disarm(), 0);
+    let t = turns(w.log.rows());
+    let seats: Vec<_> = t.iter().map(|t| t.0).collect();
+    assert_eq!(seats, [(seat + 1) % 4, (seat + 2) % 4], "{seats:?}");
+}

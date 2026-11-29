@@ -206,15 +206,21 @@ pub fn resumed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Pops the frame. A pass that performed nothing marks the `Priority` frame
-/// below [`QUIET`] (CR 704.3: no more SBA passes until something changes).
+/// below [`QUIET`] (CR 704.3: no more SBA passes until something changes);
+/// one that performed an action tells a cleanup `Step` frame below (514.3a).
 fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     performed: bool,
 ) -> Result<Flow, StepError> {
     cx.pop()?;
-    if !performed && let Some(p) = cx.top().filter(|p| p.kind == FrameKind::Priority) {
-        let fl = cx.read(p.at as usize + PRIORITY_FLAGS, 1) as u8;
-        cx.set(p.at as usize + PRIORITY_FLAGS, 1, (fl | QUIET) as u64)?;
+    match cx.top() {
+        Some(p) if !performed && p.kind == FrameKind::Priority => {
+            let fl = cx.read(p.at as usize + PRIORITY_FLAGS, 1) as u8;
+            cx.set(p.at as usize + PRIORITY_FLAGS, 1, (fl | QUIET) as u64)?;
+        }
+        // CR 514.3a: the cleanup learns that its pass performed an action.
+        Some(s) if performed && s.kind == FrameKind::Step => super::step::sba_performed(cx, s)?,
+        _ => {}
     }
     Ok(Flow::Continue)
 }

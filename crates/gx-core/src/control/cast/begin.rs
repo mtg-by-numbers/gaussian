@@ -1,0 +1,74 @@
+//! `gx-core::control::cast::begin`: a cast starts (CR 601.2), split into
+//! its checks and its writes so `apply`'s unguarded answer runs the checks
+//! before `ChoiceMade` (04 "apply"; REVIEW-main-c078104 F11).
+//!
+//! Design: [04-control-stack.md](../../../../../docs/hld/04-control-stack.md).
+
+use gx_state::event::{open_mark, rollback};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::store::d05_cast_resolve::CastFrame;
+
+use super::{FROM, H, MARK, OBJ, SEAT, put, stage};
+use crate::control::{Ctx, FrameKind, GameStore, StepError};
+use crate::target;
+
+/// Starts casting the card in `slot` for `seat` (CR 601.2): checks the
+/// slot ([`prepare`]), opens the undo mark, then pushes the `Cast` frame at
+/// stage 0 with the mark and the zone it is cast from in it ([`open`]). A
+/// refused push rolls the mark back, so no error path leaves it open
+/// (REVIEW-main F11).
+pub fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> Result<(), StepError> {
+    let r = prepare(cx, seat, slot)?;
+    open(cx, r)
+}
+
+/// A cast [`prepare`] accepted: what [`open`] writes.
+#[derive(Clone, Copy, Debug)]
+pub struct Ready {
+    seat: u8,
+    obj: ObjRef,
+    from: u8,
+}
+
+/// [`begin`]'s checks, writing nothing: every refusal of [`begin`] that is
+/// not a capacity one happens here (REVIEW-main-c078104 F11).
+pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> Result<Ready, StepError> {
+    let r = cx.g.regions();
+    let s = r.slots.get(slot as usize).ok_or(StepError::OutOfRange)?;
+    let from = target::code_of(s.zone, r.n).unwrap_or(crate::exec::zone_code::HAND);
+    let (incarnation, obj) = (s.incarnation, slot);
+    let obj = ObjRef {
+        slot: obj,
+        incarnation,
+    };
+    Ok(Ready { seat, obj, from })
+}
+
+/// [`begin`]'s writes: the undo mark, then the `Cast` frame. Its only
+/// refusals are capacity ones (a mark level, the frame stack).
+pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    r: Ready,
+) -> Result<(), StepError> {
+    let h = open_mark::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
+    let mut body = [0u8; CastFrame::SIZE - H];
+    put(&mut body, OBJ - H, &r.obj.to_u32().to_le_bytes());
+    put(&mut body, SEAT - H, &[r.seat]);
+    put(&mut body, MARK - H, &h.0.to_le_bytes());
+    put(&mut body, FROM - H, &[r.from]);
+    if let Err(e) = cx.push(FrameKind::Cast, stage::PROPOSE, &body) {
+        rollback::<J, L, G>(cx.g, cx.d, cx.log, h, &mut [], &[])?;
+        return Err(e);
+    }
+    Ok(())
+}

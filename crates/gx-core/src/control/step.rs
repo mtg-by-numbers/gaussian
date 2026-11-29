@@ -24,8 +24,14 @@
 //! untap step", 614.10) and observers see them. Each stage writes the next
 //! `pc` before it proposes, so a batch that suspends into a `Replace` frame
 //! resumes at the next stage when that frame pops, never repeating the
-//! action. A `StepBegin` that a replacement drops skips the step: the frame
-//! pops with nothing of the step done (614.10a).
+//! action. A `StepBegin` that a replacement drops or replaces skips the
+//! step: the frame pops with nothing of the step done (614.10a, 614.10b),
+//! and the `Turn` frame's position goes back to the node before it, so
+//! nothing queued after the step runs. Whether it happened is read from the
+//! turn plan's `step_no`, which every `StepBegin` fold moves, against the
+//! value the frame recorded before proposing (REVIEW-main-c078104 F7): an
+//! emitted-row count says nothing when an instead routine emits other rows,
+//! and the plan's cursor says nothing when the same step id repeats.
 
 use core::mem::offset_of;
 
@@ -171,8 +177,8 @@ pub mod flag {
     /// records it before it proposes, so a suspended batch never repeats.
     pub const COMBAT_ENDED: u8 = 32;
     /// Cleanup (CR 514.3a): an `Sba` frame was pushed from [`pc::CHECK`];
-    /// the frame's `batch` holds the batch counter before it, so the next
-    /// entry tells whether the pass performed anything.
+    /// the frame's `sba` byte, which the pass sets when it performs an
+    /// action ([`sba_performed`]), tells the next entry whether it did.
     pub const SBA_PUSHED: u8 = 64;
     /// Cleanup (CR 514.3a): an SBA was performed or a trigger was put on
     /// the stack during this cleanup: priority, then another cleanup.
@@ -184,13 +190,18 @@ const STEP: usize = offset_of!(FrameStep, step);
 const PHASE_AT: usize = offset_of!(FrameStep, phase);
 const REPEAT: usize = offset_of!(FrameStep, repeat);
 const FLAGS: usize = offset_of!(FrameStep, flags);
-const BATCH: usize = offset_of!(FrameStep, batch);
+const STEP_NO: usize = offset_of!(FrameStep, step_no);
+const PREV: usize = offset_of!(FrameStep, prev);
+const SBA: usize = offset_of!(FrameStep, sba);
 const ACTIVE: usize = offset_of!(SeatHeader, active);
 
-/// Pushes the `Step` frame for `step` at [`pc::BEGIN`].
+/// Pushes the `Step` frame for `step` at [`pc::BEGIN`]; `prev` is the
+/// `Turn` frame's last completed node before this step, put back if the
+/// step is skipped.
 pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     step: u8,
+    prev: u8,
 ) -> Result<u16, StepError> {
     let mut body = [0u8; FrameStep::SIZE - H];
     let fl = if has_priority(step) {
@@ -206,6 +217,12 @@ pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if let Some(b) = body.get_mut(FLAGS - H) {
         *b = fl;
+    }
+    if let Some(b) = body.get_mut(STEP_NO - H) {
+        *b = cx.g.regions().turn_plan.step_no;
+    }
+    if let Some(b) = body.get_mut(PREV - H) {
+        *b = prev;
     }
     cx.push(FrameKind::Step, pc::BEGIN, &body)
 }
@@ -225,11 +242,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let fl = cx.read(at + FLAGS, 1) as u8;
     if fl & flag::PROPOSED != 0 {
         cx.set(at + FLAGS, 1, (fl & !flag::PROPOSED) as u64)?;
-        if cx.g.regions().turn_plan.cursor != step {
-            return skipped(cx);
-        }
-        end_durations(cx, f.at, Point::StepBegins(step as u32))?;
-        return Ok(Flow::Continue);
+        return began(cx, f, step);
     }
     match f.pc {
         pc::BEGIN => return begin(cx, f, step),
@@ -253,9 +266,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// `act(StepBegin)` with the active seat as the affected seat (CR 500.1,
-/// 614.10). The stage moves to [`pc::ACTIONS`] first. A dropped `StepBegin`
-/// skips the step; one that waits in a `Replace` frame sets
-/// [`flag::PROPOSED`], checked when the frame is next on top.
+/// 614.10). The stage moves to [`pc::ACTIONS`] first. A `StepBegin` that
+/// did not happen skips the step ([`began`]); one that waits in a `Replace`
+/// frame sets [`flag::PROPOSED`], checked when the frame is next on top.
 fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -265,8 +278,7 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let a = active(cx.g);
     let ev = Event::new(K::StepBegin, 0).with_seat(a).with_c(step as u32);
     match propose_one(cx, f.at, ev)? {
-        Proposed::Done(0) => return skipped(cx),
-        Proposed::Done(_) => end_durations(cx, f.at, Point::StepBegins(step as u32))?,
+        Proposed::Done(_) => return began(cx, f, step),
         Proposed::Suspended => {
             let at = f.at as usize + FLAGS;
             let fl = cx.read(at, 1) as u8;
@@ -276,12 +288,32 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Flow::Continue)
 }
 
+/// After the step's `StepBegin` batch finished: when the fold ran (the
+/// plan's `step_no` moved since the frame recorded it) the step's "until"
+/// durations end; otherwise the step is skipped (CR 614.10a, 614.10b).
+fn began<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    step: u8,
+) -> Result<Flow, StepError> {
+    let was = cx.read(f.at as usize + STEP_NO, 1) as u8;
+    if cx.g.regions().turn_plan.step_no == was {
+        return skipped(cx, f);
+    }
+    end_durations(cx, f.at, Point::StepBegins(step as u32))?;
+    Ok(Flow::Continue)
+}
+
 /// A skipped step (CR 614.10a): the frame pops with no turn-based action,
-/// no priority and no `StepEnd`.
+/// no priority and no `StepEnd`, and the `Turn` frame's position goes back
+/// to the node before the step, so nothing queued after it runs (500.11).
 fn skipped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
 ) -> Result<Flow, StepError> {
+    let prev = cx.read(f.at as usize + PREV, 1) as u8;
     cx.pop()?;
+    super::turn::step_skipped(cx, prev)?;
     Ok(Flow::Continue)
 }
 
@@ -509,7 +541,7 @@ pub fn attackers_declared<G: EmitStore>(g: &mut G) -> bool {
 
 /// CR 514.3a, the cleanup's [`pc::CHECK`]: the 117.5 hooks run as before
 /// priority. An SBA check with candidates pushes the `Sba` frame (its pass
-/// performed something when the batch counter moved); then pending
+/// performed something when it set the frame's `sba` byte, F6); then pending
 /// triggers go on the stack through the `TriggerOrder` frame. Each frame
 /// returns here, so the check repeats until neither acts. If either acted
 /// during this cleanup, the active seat receives priority and another
@@ -523,19 +555,17 @@ fn cleanup_check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let mut fl = cx.read(at + FLAGS, 1) as u8;
     let mut check_sba = true;
     if fl & flag::SBA_PUSHED != 0 {
-        let before = cx.read(at + BATCH, 4) as u16;
-        let performed = *cx.g.regions().batch_next != before;
+        let performed = cx.read(at + SBA, 1) != 0;
+        if performed {
+            cx.set(at + SBA, 1, 0)?;
+        }
         fl = (fl & !flag::SBA_PUSHED) | if performed { flag::ACTED } else { 0 };
         cx.set(at + FLAGS, 1, u64::from(fl))?;
         // A pass that performed nothing ends the SBA loop (704.3).
         check_sba = performed;
     }
-    if check_sba {
-        let before = *cx.g.regions().batch_next;
-        cx.set(at + BATCH, 4, u64::from(before))?;
-        if super::sba::check(cx)? {
-            return cx.set(at + FLAGS, 1, u64::from(fl | flag::SBA_PUSHED));
-        }
+    if check_sba && super::sba::check(cx)? {
+        return cx.set(at + FLAGS, 1, u64::from(fl | flag::SBA_PUSHED));
     }
     if super::trigger::hook(cx)?.is_some() {
         return cx.set(at + FLAGS, 1, u64::from(fl | flag::ACTED));
@@ -734,11 +764,30 @@ fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.emit_with(&Event::new(K::StepEnd, b).with_c(step as u32), &[])?;
     let fl = cx.read(at + FLAGS, 1) as u8;
     if step == id::CLEANUP && fl & flag::REPEAT != 0 {
-        let rep = cx.read(at + REPEAT, 1) as u8;
-        cx.set(at + REPEAT, 1, rep.saturating_add(1) as u64)?;
-        cx.set(at + FLAGS, 1, (fl & flag::NO_PRIORITY) as u64)?;
+        // `repeat`, `flags` and `step_no` in one write: the new cleanup's
+        // `StepBegin` is told from this one's by the plan's `step_no`.
+        let rep = u64::from((cx.read(at + REPEAT, 1) as u8).saturating_add(1));
+        let no = u64::from(cx.g.regions().turn_plan.step_no);
+        let prev = cx.read(at + PREV, 1);
+        let v = rep | u64::from(fl & flag::NO_PRIORITY) << 8 | no << 16 | prev << 24;
+        cx.set(at + REPEAT, 4, v)?;
         cx.set_pc(f.at, pc::BEGIN)?;
         return Ok(());
     }
     cx.pop()
+}
+
+/// The `Sba` pass that the cleanup's 514.3a check pushed performed an
+/// action (REVIEW-main-c078104 F6): `step` is the `Step` frame now on top.
+/// The cleanup reads it instead of the batch counter, which a dropped batch
+/// or the commander-return offer moves without any SBA performed (704.3).
+pub fn sba_performed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    step: FrameRef,
+) -> Result<(), StepError> {
+    let at = step.at as usize;
+    if cx.read(at + FLAGS, 1) as u8 & flag::SBA_PUSHED == 0 {
+        return Ok(());
+    }
+    cx.set(at + SBA, 1, 1)
 }

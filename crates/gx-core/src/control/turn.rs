@@ -323,7 +323,14 @@ fn base_step(pos: &mut Pos, p: &Plan) -> Option<Next> {
 /// inserted phase as a whole) the entries hanging off it run, newest first,
 /// each followed by its own; then the walk returns to the node's owner.
 pub fn plan_next(pos: &mut Pos, p: &Plan) -> Next {
+    plan_next_prev(pos, p).0
+}
+
+/// [`plan_next`], with the last completed node as it was just before the
+/// move that returned (a pushed step's `prev`, put back if it is skipped).
+fn plan_next_prev(pos: &mut Pos, p: &Plan) -> (Next, u8) {
     for _ in 0..64 {
+        let prev = pos.last;
         let next = if let Some(e) = child(pos, p) {
             take(pos, p, e)
         } else if pos.last & PSTEP != 0 && pos.last != LAST_NONE {
@@ -335,10 +342,27 @@ pub fn plan_next(pos: &mut Pos, p: &Plan) -> Next {
             base_step(pos, p)
         };
         if let Some(n) = next {
-            return n;
+            return (n, prev);
         }
     }
-    Next::End
+    (Next::End, pos.last)
+}
+
+/// A step the `Turn` frame on top pushed did not happen (CR 614.10a): the
+/// position's last completed node goes back to `prev`, the node before it,
+/// so nothing hanging off the skipped step runs (500.11). A `Step` frame
+/// with another frame below (a host's) changes nothing.
+pub fn step_skipped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    prev: u8,
+) -> Result<(), StepError> {
+    let Some(f) = cx.top().filter(|t| t.kind == super::FrameKind::Turn) else {
+        return Ok(());
+    };
+    if (f.pc >> 8) as u8 == prev {
+        return Ok(());
+    }
+    cx.set_pc(f.at, (f.pc & 0xff) | u16::from(prev) << 8)
 }
 
 fn read_pos<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -445,8 +469,13 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_seat(seat)
         .with_flags(fl & flag::EXTRA);
     match step::propose_one(cx, f.at, ev)? {
-        Proposed::Done(0) => no_turn(cx, seat, extra),
         Proposed::Done(_) => {
+            // An instead routine emits other rows: whether the turn began is
+            // the plan's turn number, not the count (REVIEW-main-c078104 F7).
+            let want = cx.read(at + TURN_NO, 4) as u32;
+            if cx.g.regions().turn_plan.turn_no != want {
+                return no_turn(cx, seat, extra);
+            }
             step::end_durations(cx, f.at, Point::TurnBegins(seat))?;
             Ok(Flow::Continue)
         }
@@ -517,14 +546,14 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let seat = cx.read(f.at as usize + ACTIVE, 1) as u8;
     for _ in 0..8 {
         let p = read_plan(cx, f);
-        match plan_next(&mut pos, &p) {
-            Next::Push(s) => {
+        match plan_next_prev(&mut pos, &p) {
+            (Next::Push(s), prev) => {
                 write_pos(cx, f, old, pos)?;
-                step::push(cx, s)?;
+                step::push(cx, s, prev)?;
                 return Ok(Flow::Continue);
             }
-            Next::Skip(bit) => clear_skip(cx, seat, bit)?,
-            Next::End => {
+            (Next::Skip(bit), _) => clear_skip(cx, seat, bit)?,
+            (Next::End, _) => {
                 cx.pop()?;
                 return Ok(Flow::Continue);
             }
@@ -587,7 +616,7 @@ pub fn enter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let pc = (base as u16 + 1) | (step_id as u16) << 8;
     cx.push(super::FrameKind::Turn, pc, &body)?;
-    let at = step::push(cx, step_id)?;
+    let at = step::push(cx, step_id, LAST_NONE)?;
     step::mark_actions_done(cx, at)?;
     if !step::has_priority(step_id) {
         return cx.set_pc(at, step::pc::PRIORITY);
