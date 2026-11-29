@@ -280,3 +280,65 @@ fn the_index_follows_the_pinned_numbering() {
     let idx = repl_index::read(&*t.d).unwrap();
     assert_eq!(repl_index::count(&idx.live()), 2);
 }
+
+/// REVIEW-main-c078104 F27 (d): a `CHOOSE` code whose argument is a
+/// candidate entry plus 0x10000 is no candidate: it is refused with nothing
+/// written, never read as its low 16 bits.
+#[test]
+fn a_choose_code_past_u16_is_refused() {
+    let mut t = Game::new();
+    t.library(0, 5);
+    t.card(stub::DRAW_TWO, 0, zone::battlefield(4));
+    t.card(stub::DRAW_TO_LIFE, 0, zone::battlefield(4));
+    assert!(matches!(
+        t.act::<NoJournal>(&[Event::draw(0, 0, 0)], &[], &[]),
+        Acted::Suspended { .. }
+    ));
+    let c = t.cands();
+    let snap = *t.g;
+    let (mut src, mut log) = (StoreRng, ());
+    let mut env = Env::new(&mut src, &NoProgram, &mut *t.x);
+    let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(&mut t.g, &mut t.d, &mut log, &mut env);
+    let f = cx.top().unwrap();
+    let d = gx_core::control::Decision {
+        seat: 0,
+        answerer: 0,
+        kind: gx_core::control::DecisionKind::Choose,
+        topic: gx_core::control::kind::Topic::Replacement,
+        frame: f.at,
+        count: c.len() as u16,
+        tag: 0,
+    };
+    let wide = gx_core::legal::code(gx_core::legal::class::CHOOSE, 0x1_0000 | c[0] as u32);
+    let armed = gx_alloc::check::arm();
+    let r = rframe::resume(&mut cx, f, d, wide);
+    assert_eq!(armed.disarm(), 0, "resume allocated");
+    assert!(r.is_err(), "a code past u16 was read as entry {}", c[0]);
+    assert!(*t.g == snap, "a refused code wrote");
+}
+
+/// REVIEW-main-c078104 F27 (d): the answer takes one mark level at most
+/// (a savepoint under an open mark), so with every mark level but none
+/// taken by outer marks it still answers; two nested marks did not.
+#[test]
+fn an_answer_under_open_marks_takes_no_new_level() {
+    let mut t = Game::new();
+    t.library(0, 5);
+    t.card(stub::DRAW_TWO, 0, zone::battlefield(4));
+    t.card(stub::DRAW_TO_LIFE, 0, zone::battlefield(4));
+    assert!(matches!(
+        t.act::<Undo>(&[Event::draw(0, 0, 0)], &[], &[]),
+        Acted::Suspended { .. }
+    ));
+    let c = t.cands();
+    // Every mark level taken: only savepoints are left.
+    let mut levels = 0;
+    while gx_state::event::open_mark::<Undo, (), St>(&mut t.g, &()).is_ok() {
+        levels += 1;
+        assert!(levels < 1024, "mark levels never ran out");
+    }
+    assert!(
+        t.answer::<Undo>(c[0]).is_ok(),
+        "the answer needed a new mark level"
+    );
+}

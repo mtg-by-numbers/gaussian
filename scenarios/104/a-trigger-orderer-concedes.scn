@@ -1,0 +1,36 @@
+# Three seats: two of p2's triggers wait for p2 to order them, and p2
+# concedes. The order decision is withdrawn, p2's triggers are dropped
+# (800.4d) and p1 receives priority with nothing put on the stack.
+scenario a-trigger-orderer-concedes
+cites 104.3a
+source cr-rule 104.3a
+seats 3
+format duel
+tag multiplayer leave trigger
+
+def "Grave Lantern" enchantment ability "Stub Death Watch"
+def "Marsh Vole" creature 2/2 ability "Stub Vanilla"
+
+[setup]
+card p2 battlefield "Grave Lantern"
+card p2 battlefield "Grave Lantern"
+card p1 battlefield "Marsh Vole" as @vole
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @vole
+
+[expect]
+decision p2 trigger-order
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+count p1 stack 0
+decision p1 priority main1

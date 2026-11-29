@@ -165,7 +165,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cast::begin_resolving(cx, ctl, ObjRef::from_u32(card), free)?;
             Ok(Flow::Continue)
         }
-        Err(_) => Err(StepError::Exec(last)),
+        Err(e) => Err(super::exec_error(e, last)),
     }
 }
 

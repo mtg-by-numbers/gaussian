@@ -1,0 +1,35 @@
+# Three seats: p1 begins a cast and concedes while choosing its target.
+# The cast is rolled back first (601.2), so the departure is not
+# undone with it: p1 has left, its card is gone, and p2 receives priority.
+scenario a-caster-concedes-while-casting
+cites 104.3a
+source cr-rule 104.3a
+seats 3
+format duel
+tag multiplayer leave cast
+
+def "Slow Bolt" sorcery cost {R} target player does "LOSE_LIFE r0, #3; RET"
+
+[setup]
+card p1 hand "Slow Bolt" as @bolt
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 main1
+priority p1
+mana p1 {R}
+
+[actions]
+p1 cast @bolt
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 concede
+
+[expect]
+lost p1
+count p1 stack 0
+life p2 20
+decision p2 priority main1

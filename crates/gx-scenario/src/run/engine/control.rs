@@ -233,6 +233,7 @@ impl<G: Layout> Game<G> {
         }
         self.resolve_unchecked(recheck)?;
         self.priority_mutation(a.verb, stack)?;
+        self.cleanup_mutation()?;
         self.after(before)?;
         Ok(n)
     }

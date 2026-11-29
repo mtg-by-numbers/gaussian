@@ -1,0 +1,41 @@
+# Four seats: the active seat discards its commander in cleanup and, at the
+# state-based check that follows, puts it into the command zone. An action
+# was performed during cleanup, so the active seat receives priority in that
+# cleanup (CR 514.3a); a declined return would give none.
+scenario cleanup-sba-gives-priority
+cites 514.3a
+source cr-rule 514.3a
+seats 4
+format commander
+tag turn commander sba
+
+def "Ash Thane" legendary creature 2/2
+
+[setup]
+commander p1 "Ash Thane" hand as @thane
+card p1 hand "Filler Card" x 7
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 end
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @thane
+
+[expect]
+zone @thane graveyard
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @thane command
+count p1 hand 7
+decision p1 priority cleanup

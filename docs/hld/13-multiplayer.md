@@ -154,6 +154,7 @@ apnap(start, left, N) -> u8 iterator:
 
 ```text
 leave(mask):
+  if a leaver's cast or activation is open: rollback to its mark   # 601.2, 602.2
   batch_open()
   emit SeatLeaves{mask}                          # SEAT_STATUS
   for o in objects where owner in mask:          # any zone, stack included
@@ -166,17 +167,40 @@ leave(mask):
       emit TriggerPut{p, cause drop}             # PENDING (800.4d)
   if active in mask: header.flags.active_left = 1  # turn runs on, 800.4j
   batch_close()
-  if a priority decision is pending and its answerer is in mask:
-      emit ChoiceMade{code WITHDRAWN}            # CONTROL: the decision is withdrawn
+  if a pending decision's answerer is in mask:
+      emit ChoiceMade{code WITHDRAWN}            # CONTROL: the frame runs again
 ```
 
 A concession can come while a decision is pending (CR 104.3a). A pending
-priority decision whose answerer left is withdrawn (`ChoiceMade` with code
-`WITHDRAWN`, `u32::MAX`, no action of any legal list), so the `Priority`
-frame runs again: its departure step brings `live` and the pass counter up to
-date and clears the loop-done flag in one `FrameSet`, so CR 117.5's loop (state-based
-actions, then triggers) runs before the next live seat gets priority. Any
-other decision of a left seat stays pending (not done yet).
+decision whose answerer left is withdrawn (`ChoiceMade` with code
+`WITHDRAWN`, `u32::MAX`, no action of any legal list) and its posing frame
+runs again, reading who is still in the game. No frame takes a default
+answer for the left seat: each re-reads the store, where the departure has
+already removed what the seat owned or controlled (800.4a, 800.4d). A cast or
+an activation is the one exception: it is rolled back to its mark before the
+departure batch, so no later rollback can undo the departure, and the card
+then ceases from the zone it came from.
+
+<details>
+<summary>Full numbers: what a withdrawn decision does, per kind (8 rows)</summary>
+
+| Decision (posing frame) | Answerer left | Rule |
+|---|---|---|
+| priority (`Priority`) | withdrawn; the departure step updates `live`, the pass counter and clears the loop-done flag in one `FrameSet`, so 117.5's loop runs before the next live seat gets priority | 104.3a, 117.5 |
+| a cast's or activation's choice (`Cast`, `Activate`) | the frame is rolled back first; then priority is withdrawn as above | 601.2, 602.2, 800.4a |
+| a choice of a `Choose` frame | withdrawn; the frame skips the left seat (its APNAP turn passes), delivering the picks of the seats still in | 101.4, 800.4a |
+| the legend or commander choice (`Sba`) | withdrawn; the pass re-finds its choices, without the left seat's objects | 704.5j, 903.9a |
+| which replacement applies (`Replace`) | withdrawn; the frame poses it to the next live seat in turn order | 616.1, 800.4h |
+| trigger order, a trigger's target (`TriggerOrder`) | withdrawn; the left seat's rows are dropped, and a target stage goes back to ordering (its ability ceased) | 603.3b, 800.4d |
+| declare attackers or blockers | withdrawn; nothing of the left seat's is left to declare, so the frame moves on | 508.1, 509.1, 800.4a |
+| keep or mulligan (`Game`) | withdrawn; the next live seat decides | 103.5, 800.4a |
+
+</details>
+
+Cost: on a departure only, one decision read and at most one `ChoiceMade`;
+the cast rollback check reads the open-mark byte and walks the control stack
+only while a mark is open. The `Replace` frame's pose pays one live-mask
+test.
 
 **Split departure** (CR 800.4a; decided by the lead for the late
 four-seat game). When one batch's staged rows (S/2, 320 at four seats) cannot

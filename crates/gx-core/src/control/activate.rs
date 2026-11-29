@@ -679,7 +679,7 @@ fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set(at + PART, 1, u64::from(iter))?;
             return Ok(Flow::Continue);
         }
-        Err(_) => return Err(StepError::Exec(pc)),
+        Err(e) => return Err(super::exec_error(e, pc)),
     }
     cx.pop()?;
     // D17, CR 117.4: an action resets the pass count; CR 117.5: the state

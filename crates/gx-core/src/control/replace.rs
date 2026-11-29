@@ -20,7 +20,7 @@
 
 use core::mem::offset_of;
 
-use gx_state::event::{EmitError, EmitStore, Event, close_mark, open_mark, rollback};
+use gx_state::event::{EmitError, EmitStore, Event, commit_guard, guard, undo_guard};
 use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d07_replacement::ReplaceFrame;
@@ -289,9 +289,17 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Flow, StepError> {
     let o = Off::at(cx.g.regions().slots.len());
     let seat = cx.read(f.at as usize + o.decider(), 1) as u8;
+    // CR 800.4h: a decider who left the game: the next live seat in turn
+    // order chooses (13 "Leave"); one mask test.
+    let live = cx.live_mask();
+    let answerer = if live & (1 << (seat & 7)) != 0 {
+        seat
+    } else {
+        super::priority::next_live(seat, live, cx.seats())
+    };
     Ok(Flow::Decide(Ask {
         seat,
-        answerer: seat,
+        answerer,
         kind: DecisionKind::Choose,
     }))
 }
@@ -488,7 +496,10 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if class_of(action) != class::CHOOSE {
         return Err(StepError::OutOfRange);
     }
-    match answer_frame(cx, f, (action & 0x00ff_ffff) as u16) {
+    // REVIEW-main-c078104 F27 (d): the whole argument is the entry; one
+    // past `u16` is no candidate, never its low 16 bits.
+    let entry = u16::try_from(crate::legal::arg_of(action)).map_err(|_| StepError::OutOfRange)?;
+    match answer_frame(cx, f, entry) {
         Ok(acted) => super::sba::resumed(cx, acted),
         Err(e) => Err(step_error(e, f)),
     }
@@ -527,21 +538,23 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     })
 }
 
-/// Runs `body` under one undo mark: closed when it succeeds, rolled back
-/// when it fails, so the store is as it was (03 "Undo marks").
+/// Runs `body` under one guard (03 "Undo marks"): a savepoint under the
+/// newest open mark, or a mark when none is open, so nested uses (the
+/// answer around [`answer_frame`]) take one mark level at most, never one
+/// each (REVIEW-main-c078104 F27 (d)). Committed when `body` succeeds,
+/// undone when it fails, so the store is as it was.
 fn under_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, T>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     body: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> Result<T, act::ActError>,
 ) -> Result<T, act::ActError> {
-    let m = open_mark::<J, L, G>(cx.g, &*cx.log).map_err(|e| act::ActError::Batch(e.into()))?;
+    let m = guard::<J, L, G>(cx.g, &*cx.log).map_err(|e| act::ActError::Batch(e.into()))?;
     match body(cx) {
         Ok(t) => {
-            close_mark(cx.g, m).map_err(|e| act::ActError::Batch(EmitError::Mark(e)))?;
+            commit_guard(cx.g, m).map_err(|e| act::ActError::Batch(EmitError::Mark(e)))?;
             Ok(t)
         }
         Err(e) => {
-            rollback::<J, L, G>(cx.g, cx.d, cx.log, m, &mut [], &[])
-                .map_err(act::ActError::Batch)?;
+            undo_guard::<J, L, G>(cx.g, cx.d, cx.log, m).map_err(act::ActError::Batch)?;
             Err(e)
         }
     }

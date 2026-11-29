@@ -1,0 +1,40 @@
+# Three seats: p1 attacks p2, and p2 concedes while its declare blockers
+# decision is pending. The decision is withdrawn and the declaration finds
+# nothing of p2's to declare (13 "Leave"); p3 is not attacked, so it is not
+# asked, and p1 receives priority in the declare blockers step.
+scenario a-blocking-seat-concedes-while-declaring
+cites 104.3a
+source cr-rule 104.3a
+seats 3
+format duel
+tag multiplayer leave combat
+
+def "Marsh Vole" creature 2/2 ability "Stub Vanilla"
+
+[setup]
+card p1 battlefield "Marsh Vole" as @a
+card p2 battlefield "Marsh Vole" as @w
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p2 blockers
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+alive p3
+decision p1 priority blockers

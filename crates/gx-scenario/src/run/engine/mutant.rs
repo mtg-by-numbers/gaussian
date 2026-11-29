@@ -345,11 +345,14 @@ pub enum Mutation {
     NoSkulk,
     /// The card table drops every evasion keyword (CR 509.1b).
     EvasionIgnored,
+    /// The cleanup reads no state-based action as performed (its frame's
+    /// `sba` byte ignored): no priority after one, no second cleanup (CR 514.3a).
+    CleanupNoRecheck,
 }
 
 impl Mutation {
     /// Every wrong engine, with the CR ids whose scenarios must fail on it.
-    pub const ALL: [(Mutation, &'static [&'static str]); 139] = [
+    pub const ALL: [(Mutation, &'static [&'static str]); 140] = [
         (Mutation::LifeUnchanged, &["119.3"]),
         (Mutation::SetLifeSilent, &["119.5"]),
         (Mutation::DrawFromBottom, &["121.1"]),
@@ -496,6 +499,7 @@ impl Mutation {
         (Mutation::NoSkulk, &["702.118b"]),
         (Mutation::EvasionIgnored, &["509.1b"]),
         (Mutation::NoHaste, &["702.10c"]),
+        (Mutation::CleanupNoRecheck, &["514.3a"]),
     ];
 }
 

@@ -1,0 +1,31 @@
+# Three seats: p2 draws with two of its replacements applying and concedes
+# while choosing which applies. The choice is withdrawn and passes to the
+# next seat in turn order (800.4h); once made, p1 receives priority.
+scenario a-replacement-chooser-concedes
+cites 800.4h 104.3a
+source cr-rule 800.4h
+seats 3
+format duel
+tag multiplayer leave replace
+
+[setup]
+card p2 battlefield "Stub Draw Two"
+card p2 battlefield "Stub Draw To Life"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p2 1
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+decision p3 choose
