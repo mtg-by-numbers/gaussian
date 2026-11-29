@@ -40,8 +40,9 @@ mod seats;
 mod shields;
 
 pub use ce::{
-    CE_FREE_TARGET, LOCKED_FREE_TARGET, RECORD_WORDS, dur, flag as ce_flag, record_from_bytes,
-    record_from_words, record_to_bytes, record_to_words, scope as ce_scope,
+    ADD_KEEP_TS as CE_ADD_KEEP_TS, CE_FREE_TARGET, LOCKED_FREE_TARGET, RECORD_WORDS, dur,
+    flag as ce_flag, record_from_bytes, record_from_words, record_to_bytes, record_to_words,
+    scope as ce_scope,
 };
 pub use control::{DECISION_PENDING, NO_BODY, frame, frame_bytes, frame_set, set_decision};
 pub use marks::{close_mark, keep, mark_state, open_mark, rollback};

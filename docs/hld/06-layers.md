@@ -353,7 +353,7 @@ static whose ability is absent before its first layer stays dormant (613.6).
 | `Attach` event | none | `ATTACH`, `TIMESTAMP` of the attached Aura or Equipment |
 | `TurnFaceUp`, `TurnFaceDown`, `SetFace` (transform, convert and the other face-change codes, D5) | none | `CHARS_BASE`, `TIMESTAMP` |
 | `AddCounters`, `RemoveCounters` | none | `COUNTERS`, keyword-counter stamps |
-| `CeAdd` (resolution of a continuous effect) | `chars` of the targets (to lock the set) | `CE` |
+| `CeAdd` (resolution of a continuous effect) | `chars` of the targets (to lock the set) | `CE`, `TIMESTAMP` (its stamp, 613.7b) |
 | `CeEnd` | none | `CE` |
 | `ce` refresh | `ZONE`, `CE`; chars fields `CHARS_ABILITIES`, `CHARS_TEXT` of sources | `ce` entries, layer orders, member sets |
 | `derive` walk | `CHAR_INPUTS` of R, `ce` | `chars` entries of R: their view generation and changed mask, over the chars fields `CHARS_COPY`, `CHARS_NAME`, `CHARS_TEXT`, `CHARS_TYPES`, `CHARS_SUBTYPES`, `CHARS_COLORS`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER`; no store facet (D12) |

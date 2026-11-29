@@ -496,11 +496,21 @@ fn set_view_generation(dr: &mut DerivedRegions<'_>, v: usize, g: u32) {
     }
 }
 
-/// Whether `v` is fresh: built in this epoch and no input or dependency
-/// changed since (F1).
-pub fn is_fresh(dr: &DerivedRegions<'_>, v: ViewId) -> bool {
+/// Whether `v` itself is fresh: built in this epoch and no input or direct
+/// dependency's generation changed since its refresh (F1). A dependency may
+/// still be stale; [`pull`] walks the closure in order.
+fn own_fresh(dr: &DerivedRegions<'_>, v: ViewId) -> bool {
     let g = dr.view_generation(v as usize);
     g != 0 && g == sealed(stamp(dr, v.spec()))
+}
+
+/// Whether a read of `v` now is current: `v` and every view it depends on are
+/// fresh, so [`pull`] of `v` would do nothing (F8).
+pub fn is_fresh(dr: &DerivedRegions<'_>, v: ViewId) -> bool {
+    let need = closure(v);
+    ViewId::ALL
+        .iter()
+        .all(|&x| need & x.bit() == 0 || own_fresh(dr, x))
 }
 
 /// Facets of `inputs` whose slot (`seat` false) or seat (`seat` true) dirty
@@ -520,7 +530,7 @@ pub fn takeable(dr: &DerivedRegions<'_>, v: ViewId, inputs: FacetSet, seat: bool
             && spec.built
             && reads & t != 0
             && dr.view_generation(w as usize) != 0
-            && !is_fresh(dr, w)
+            && !own_fresh(dr, w)
         {
             t &= !reads;
         }
@@ -614,7 +624,7 @@ where
     }
     let (mut views, mut entries) = (0u8, 0u32);
     for x in ViewId::ALL {
-        if need & x.bit() == 0 || is_fresh(&parts.dr, x) {
+        if need & x.bit() == 0 || own_fresh(&parts.dr, x) {
             continue;
         }
         let spec = x.spec();

@@ -7,41 +7,99 @@
 
 gx_alloc::install!();
 
-use gx_state::event::emit::{RECORD_WORDS, dur, record_to_words};
+use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, record_to_words};
 use gx_state::event::{Event, EventKind, emit};
 use gx_state::journal::NoJournal;
+use gx_state::scratch::n4::Scratch;
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::n4;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, layer};
 use gx_view::ce::stamp::{Pending, apnap_rank, needs_choice, stamp_order};
 use gx_view::ce::{self, Point};
+use gx_view::chars;
+use gx_view::derive::Buffer;
+use std::sync::Mutex;
+
+static SCRATCH: Mutex<Scratch> = Mutex::new(Scratch::ZERO);
+
+/// Routine 101 is a layer-2 "gain control of it" to the effect's
+/// controller (613.1b); every other routine has no layer part.
+struct Prog;
+
+impl Program for Prog {
+    fn face(&self, _: u16, _: u8) -> Face {
+        Face::default()
+    }
+    fn statics(&self, _: u16, _: u8) -> &[Static] {
+        &[]
+    }
+    fn part(&self, routine: u16, i: u8) -> Option<Part> {
+        (routine == 101 && i == 0).then_some(Part {
+            layer: layer::L2,
+            op: Op::Control,
+            arg: Part::EFFECT_CONTROLLER,
+            p: 0,
+            t: 0,
+            from_regs: false,
+            cda: false,
+            filter: Filter::SELF,
+        })
+    }
+}
 
 type St = n4::Store;
 type Dv = n4::Derived;
 
 fn add(g: &mut St, d: &mut Dv, k: u32, src: u32, kind: u8, until: u32, ctl: u8) {
+    add_routine(g, d, k, src, 100, kind, until, ctl);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn add_routine(
+    g: &mut St,
+    d: &mut Dv,
+    k: u32,
+    src: u32,
+    routine: u16,
+    kind: u8,
+    until: u32,
+    ctl: u8,
+) {
     let mut r = CeRecord {
         src,
-        routine: 100,
+        scope: src,
+        routine,
         dur_kind: kind,
         until,
         ..CeRecord::ZERO
     };
     r.set_controller(ctl);
+    r.set_flags(ce_flag::LOCKED);
     let mut p = [0u16; RECORD_WORDS];
     assert!(record_to_words(&r, &mut p));
     let ev = Event::new(EventKind::CeAdd, 0).with_c(k);
     emit::<NoJournal, (), St>(g, d, &mut (), &ev, &p).unwrap();
 }
 
+/// Pulls `chars`, then ends every record the watch names, two at a time:
+/// a short `out` is resumable, never silent (F11).
 fn end_all(g: &mut St, d: &mut Dv, at: Point) -> usize {
-    let mut out = [0u16; 16];
-    let n = ce::watch(&*g, at, &mut out);
-    for &k in &out[..n] {
-        let ev = Event::new(EventKind::CeEnd, 0).with_c(k as u32);
-        emit::<NoJournal, (), St>(g, d, &mut (), &ev, &[]).unwrap();
+    let mut ended = 0;
+    loop {
+        let mut w = SCRATCH.lock().unwrap_or_else(|e| e.into_inner());
+        chars::pull(&*g, d, &Prog, &mut *w).unwrap();
+        let mut out = [0u16; 2];
+        let r = ce::watch(&*g, &d.view(), at, &mut out);
+        for &k in &out[..r.written] {
+            let ev = Event::new(EventKind::CeEnd, 0).with_c(k as u32);
+            emit::<NoJournal, (), St>(g, d, &mut (), &ev, &[]).unwrap();
+        }
+        ended += r.written;
+        if r.total == r.written {
+            return ended;
+        }
     }
-    n
 }
 
 fn live(g: &St) -> u32 {
@@ -50,7 +108,9 @@ fn live(g: &St) -> u32 {
         .count() as u32
 }
 
-/// 611.2a, 611.2b, 514.2: each duration ends at its own point and no other.
+/// 611.2a, 611.2b, 514.2: each duration ends at its own point and no other;
+/// "for as long as you control" ends when a layer-2 effect takes control
+/// (D12: the watch reads `chars`' controller, F4).
 #[test]
 fn every_duration_ends_through_the_watch() {
     let mut g = Box::new(St::EMPTY);
@@ -93,6 +153,19 @@ fn every_duration_ends_through_the_watch() {
     );
     assert_eq!(end_all(&mut g, &mut d, Point::Cleanup), 1);
     assert_eq!(live(&g), 2, "indefinite and still controlled");
+    // Seat 1 gains control of `a` by a layer-2 effect: the store's
+    // controller is unchanged, the layer-2 one is not.
+    add_routine(&mut g, &mut d, 6, a, 101, dur::INDEFINITE, 0, 1);
+    assert_eq!(g.slots[0].controller(), 0);
+    assert_eq!(end_all(&mut g, &mut d, Point::Check), 1, "control changed");
+    assert_ne!(g.ce_free[0] & 1 << 5, 0, "record 5 ended");
+    assert_eq!(live(&g), 2, "indefinite, and the control effect");
+    // More records end at once than `out` holds: all of them end.
+    for k in 7..12 {
+        add(&mut g, &mut d, k, a, dur::END_OF_TURN, 0, 0);
+    }
+    assert_eq!(end_all(&mut g, &mut d, Point::Cleanup), 5);
+    assert_eq!(live(&g), 2);
     assert_eq!(armed.disarm(), 0);
 }
 

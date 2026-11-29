@@ -37,7 +37,8 @@ pub mod layer {
     /// Rules effects (CR 613.11). Not built.
     pub const RULES: u8 = 13;
     /// Every layer the walk runs, in order.
-    pub const WALK: [u8; 9] = [L2, L4, L5, L6, L7A, L7B, L7C, L7D, PLAYER];
+    /// Player effects join it when they are built (F18).
+    pub const WALK: [u8; 8] = [L2, L4, L5, L6, L7A, L7B, L7C, L7D];
     /// Whether the walk applies parts of this layer (1a, 1b, 3 and rules are not built).
     pub const fn built(l: u8) -> bool {
         matches!(l, L2 | L4 | L5 | L6 | L7A | L7B | L7C | L7D)
