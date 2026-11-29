@@ -1,0 +1,294 @@
+//! `gx-front::lower::filter`: oracle-grammar object filters, object and
+//! player references and sets, and numbers, lowered to `gx-ir::filter` and
+//! `gx-ir::value`.
+//!
+//! Each function returns the IR or the refusal: the kind name of the first
+//! node it has no lowering for (`ObjectFilter::Counters`), or a `shape:`
+//! reason when every kind lowers but the arrangement does not.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use super::{Refusal, args, kind, shape};
+use crate::json::Value;
+use gx_ir::filter::{
+    CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Supertype, Zone,
+};
+use gx_ir::keyword::Keyword;
+use gx_ir::value::{Cmp, Value as Num};
+
+fn refuse<T>(ty: &str, v: &Value) -> Result<T, Refusal> {
+    Err(format!(
+        "{ty}::{}",
+        kind(v).or_else(|| v.str()).unwrap_or("?")
+    ))
+}
+
+/// A card type name.
+pub fn card_type(n: &str) -> Result<CardType, Refusal> {
+    use CardType as T;
+    Ok(match n {
+        "Artifact" => T::Artifact,
+        "Battle" => T::Battle,
+        "Conspiracy" => T::Conspiracy,
+        "Creature" => T::Creature,
+        "Dungeon" => T::Dungeon,
+        "Enchantment" => T::Enchantment,
+        "Instant" => T::Instant,
+        "Kindred" | "Tribal" => T::Kindred,
+        "Land" => T::Land,
+        "Phenomenon" => T::Phenomenon,
+        "Plane" => T::Plane,
+        "Planeswalker" => T::Planeswalker,
+        "Scheme" => T::Scheme,
+        "Sorcery" => T::Sorcery,
+        "Vanguard" => T::Vanguard,
+        _ => return Err(format!("CardType::{n}")),
+    })
+}
+
+/// A supertype name.
+pub fn supertype(n: &str) -> Result<Supertype, Refusal> {
+    use Supertype as S;
+    Ok(match n {
+        "Basic" => S::Basic,
+        "Legendary" => S::Legendary,
+        "Ongoing" => S::Ongoing,
+        "Snow" => S::Snow,
+        "World" => S::World,
+        _ => return Err(format!("Supertype::{n}")),
+    })
+}
+
+/// A colour name; colourless is not a colour (CR 105.1).
+pub fn colour(n: &str) -> Option<Colour> {
+    Some(match n {
+        "White" => Colour::W,
+        "Blue" => Colour::U,
+        "Black" => Colour::B,
+        "Red" => Colour::R,
+        "Green" => Colour::G,
+        _ => return None,
+    })
+}
+
+/// A zone name.
+pub fn zone(n: Option<&str>) -> Result<Zone, Refusal> {
+    Ok(match n {
+        Some("Battlefield") => Zone::Battlefield,
+        Some("Graveyard") => Zone::Graveyard,
+        Some("Hand") => Zone::Hand,
+        Some("Library") => Zone::Library,
+        Some("Exile") => Zone::Exile,
+        Some("Stack") => Zone::Stack,
+        Some("Command") => Zone::Command,
+        other => return Err(format!("EventZone::{}", other.unwrap_or("?"))),
+    })
+}
+
+/// An `Expr` that is a number the engine reads: a constant or X.
+pub fn number(v: &Value) -> Result<Num, Refusal> {
+    match kind(v) {
+        Some("Constant") => args(v)
+            .int()
+            .and_then(|n| i32::try_from(n).ok())
+            .map(Num::Fixed)
+            .ok_or_else(|| shape("constant")),
+        Some("AnnouncedX") => Ok(Num::X),
+        Some("CountObjects") => Ok(Num::Count(Box::new(set(args(v))?))),
+        _ => refuse("Expr", v),
+    }
+}
+
+/// A `Comparison`.
+pub fn comparison(v: &Value) -> Result<Cmp, Refusal> {
+    Ok(match v.str() {
+        Some("Equal") => Cmp::Eq,
+        Some("NotEqual") => Cmp::Ne,
+        Some("Less") => Cmp::Lt,
+        Some("LessOrEqual") => Cmp::Le,
+        Some("Greater") => Cmp::Gt,
+        Some("GreaterOrEqual") => Cmp::Ge,
+        _ => return refuse("Comparison", v),
+    })
+}
+
+/// An `ObjectRef`.
+pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
+    match kind(v) {
+        Some("Source") => Ok(ObjRef::Source),
+        Some("Target") => target_index(args(v)).map(ObjRef::Target),
+        _ => refuse("ObjectRef", v),
+    }
+}
+
+/// The register of `Target { slot, index }`: the slot's target, index 0
+/// (the lowering keeps one target per slot, slot = announcement order).
+pub fn target_index(a: &Value) -> Result<u8, Refusal> {
+    let slot = a.get("slot").and_then(Value::int);
+    let index = a.get("index").and_then(Value::int);
+    match (slot, index) {
+        (Some(s), Some(0)) => u8::try_from(s).map_err(|_| shape("target slot")),
+        _ => Err(shape("target index")),
+    }
+}
+
+/// A `PlayerRef`.
+pub fn player_ref(v: &Value) -> Result<PlayerRef, Refusal> {
+    match kind(v) {
+        Some("AbilityController") => Ok(PlayerRef::You),
+        Some("Target") => target_index(args(v)).map(PlayerRef::Target),
+        Some("ControllerOf") => obj_ref(args(v)).map(PlayerRef::ControllerOf),
+        Some("OwnerOf") => obj_ref(args(v)).map(PlayerRef::OwnerOf),
+        _ => refuse("PlayerRef", v),
+    }
+}
+
+/// A `PlayerSet`.
+pub fn player_set(v: &Value) -> Result<PlayerSet, Refusal> {
+    match kind(v) {
+        Some("One") => player_ref(args(v)).map(PlayerSet::One),
+        Some("All") => Ok(PlayerSet::All),
+        Some("OpponentsOf") => player_ref(args(v)).map(PlayerSet::Opponents),
+        Some("Targets") => args(v)
+            .int()
+            .and_then(|s| u8::try_from(s).ok())
+            .map(|s| PlayerSet::One(PlayerRef::Target(s)))
+            .ok_or_else(|| shape("player targets")),
+        _ => refuse("PlayerSet", v),
+    }
+}
+
+/// The relation of a `PlayerSet` to the ability's controller.
+fn relation(v: &Value) -> Result<Relation, Refusal> {
+    match player_set(v)? {
+        PlayerSet::One(PlayerRef::You) => Ok(Relation::You),
+        PlayerSet::Opponents(PlayerRef::You) => Ok(Relation::Opponent),
+        _ => Err(shape("relation")),
+    }
+}
+
+fn prop(v: &Value) -> Result<Prop, Refusal> {
+    Ok(match v.str() {
+        Some("Power") => Prop::Power,
+        Some("Toughness") => Prop::Toughness,
+        Some("ManaValue") => Prop::ManaValue,
+        _ => return refuse("Property", v),
+    })
+}
+
+fn all(v: &Value) -> Result<Vec<Filter>, Refusal> {
+    v.arr().unwrap_or(&[]).iter().map(filter).collect()
+}
+
+/// A `ZoneScope`: the zone and whose.
+pub fn scope(v: &Value) -> Result<(Zone, Option<PlayerSet>), Refusal> {
+    if let Some(z) = v.get("Shared") {
+        return Ok((zone(z.str())?, None));
+    }
+    if let Some(p) = v.get("Players") {
+        let z = zone(p.get("zone").and_then(Value::str))?;
+        let who = player_set(p.get("players").unwrap_or(&Value::Null))?;
+        return Ok((z, Some(who)));
+    }
+    Err("ZoneScope::?".into())
+}
+
+/// An `ObjectFilter`.
+pub fn filter(v: &Value) -> Result<Filter, Refusal> {
+    let a = args(v);
+    let s = || a.str().unwrap_or("?");
+    Ok(match kind(v) {
+        Some("Any") => Filter::Any,
+        Some("AllOf") => Filter::AllOf(all(a)?),
+        Some("AnyOf") => Filter::AnyOf(all(a)?),
+        Some("Not") => Filter::Not(Box::new(filter(a)?)),
+        Some("CardType") => Filter::Type(card_type(s())?),
+        Some("Supertype") => Filter::Supertype(supertype(s())?),
+        Some("Subtype") => Filter::Subtype(s().to_owned()),
+        Some("Color") => colour(s()).map_or(Filter::Colourless, Filter::Colour),
+        Some("Colorless") => Filter::Colourless,
+        Some("HasKeyword") => kind(a)
+            .and_then(Keyword::of)
+            .map(Filter::Keyword)
+            .ok_or_else(|| format!("Keyword::{}", kind(a).unwrap_or("?")))?,
+        Some("ControlledBy") => Filter::Controller(relation(a)?),
+        Some("OwnedBy") => Filter::Owner(relation(a)?),
+        Some("SameObject") => Filter::SameObject(obj_ref(a)?),
+        Some("Property") => {
+            let p = prop(a.get("property").unwrap_or(&Value::Null))?;
+            let t = a.get("test").unwrap_or(&Value::Null);
+            if kind(t) != Some("Compare") {
+                return refuse("NumberTest", t);
+            }
+            let ta = args(t);
+            let c = comparison(ta.get("comparison").unwrap_or(&Value::Null))?;
+            Filter::Compare(p, c, number(ta.get("value").unwrap_or(&Value::Null))?)
+        }
+        Some("Token") => Filter::Token,
+        Some("Tapped") => Filter::Tapped,
+        Some("Attacking") => Filter::Attacking,
+        Some("Blocking") => Filter::Blocking,
+        Some("IsCard") => Filter::Card,
+        Some("InZone") => {
+            let (z, who) = scope(a)?;
+            match who {
+                None => Filter::Zone(z),
+                Some(p) => {
+                    let owner = match p {
+                        PlayerSet::One(PlayerRef::You) => Relation::You,
+                        PlayerSet::Opponents(PlayerRef::You) => Relation::Opponent,
+                        _ => return Err(shape("zone owner")),
+                    };
+                    Filter::AllOf(vec![Filter::Zone(z), Filter::Owner(owner)])
+                }
+            }
+        }
+        _ => return refuse("ObjectFilter", v),
+    })
+}
+
+/// An `ObjectKind` as a filter (CR 109.2: a permanent, a card, a spell).
+pub fn object_kind(v: &Value) -> Result<Filter, Refusal> {
+    Ok(match v.str() {
+        Some("Any") => Filter::Any,
+        Some("Permanent") => Filter::Permanent,
+        Some("Card") => Filter::Card,
+        _ => return refuse("ObjectKind", v),
+    })
+}
+
+/// Joins two filters, dropping `Any`.
+pub fn and(a: Filter, b: Filter) -> Filter {
+    match (a, b) {
+        (Filter::Any, x) | (x, Filter::Any) => x,
+        (Filter::AllOf(mut v), x) => {
+            v.push(x);
+            Filter::AllOf(v)
+        }
+        (x, y) => Filter::AllOf(vec![x, y]),
+    }
+}
+
+/// An `ObjectSet`.
+pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
+    let a = args(v);
+    match kind(v) {
+        Some("One") => Ok(ObjSet::One(obj_ref(a)?)),
+        Some("Targets") => a
+            .int()
+            .and_then(|s| u8::try_from(s).ok())
+            .map(|s| ObjSet::One(ObjRef::Target(s)))
+            .ok_or_else(|| shape("object targets")),
+        Some("Zone") => {
+            let (zone, players) = scope(a.get("scope").unwrap_or(&Value::Null))?;
+            let k = object_kind(a.get("kind").unwrap_or(&Value::Null))?;
+            let f = filter(a.get("filter").unwrap_or(&Value::Null))?;
+            Ok(ObjSet::Zone {
+                zone,
+                players,
+                filter: and(k, f),
+            })
+        }
+        _ => refuse("ObjectSet", v),
+    }
+}

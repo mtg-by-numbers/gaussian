@@ -30,6 +30,7 @@ const PLAYER: Target = Target {
     zones: 0,
     types: 0,
     players: true,
+    filter: gx_prog::filter::Filter::ANY,
 };
 const ONE: [Target; 1] = [PLAYER];
 const TWO: [Target; 2] = [PLAYER, PLAYER];

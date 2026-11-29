@@ -1,3 +1,218 @@
-//! `gx-ir::filter`: the typed IR: filters.
+//! `gx-ir::filter`: the typed IR: object references, object and player
+//! sets, and filters (02 "Rules designed here": 109, 115).
+//!
+//! A [`Filter`] is the full boolean algebra the parser emits over object
+//! atoms: types, colours, controller and owner relations, zone, identity,
+//! numeric comparisons and status. An [`ObjSet`] is one object or every
+//! object of a zone that passes a filter; a [`PlayerSet`] is one player,
+//! every player, or the opponents of one (CR 102.3). References are
+//! relative to the ability: its source, its controller, its targets in
+//! announcement order (CR 113.7, 113.8, 115.1).
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+
+use crate::keyword::Keyword;
+use crate::value::{Cmp, Value};
+
+/// A zone (CR 400.1), in 02-signature `zone` bit order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Zone {
+    /// 401.
+    Library,
+    /// 402.
+    Hand,
+    /// 403.
+    Battlefield,
+    /// 404.
+    Graveyard,
+    /// 405.
+    Stack,
+    /// 406.
+    Exile,
+    /// 408.
+    Command,
+}
+
+/// A card type (CR 300.1), in 02-signature `types` bit order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum CardType {
+    /// 301.
+    Artifact,
+    /// 310.
+    Battle,
+    /// 313.
+    Conspiracy,
+    /// 302.
+    Creature,
+    /// 314.
+    Dungeon,
+    /// 303.
+    Enchantment,
+    /// 304.
+    Instant,
+    /// 308.
+    Kindred,
+    /// 305.
+    Land,
+    /// 312.
+    Phenomenon,
+    /// 311.
+    Plane,
+    /// 306.
+    Planeswalker,
+    /// 314 (scheme).
+    Scheme,
+    /// 307.
+    Sorcery,
+    /// 315.
+    Vanguard,
+}
+
+/// A supertype (CR 205.4), in 02-signature `supertypes` bit order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Supertype {
+    /// 205.4a.
+    Basic,
+    /// 205.4d.
+    Legendary,
+    /// 205.4e.
+    Ongoing,
+    /// 205.4f.
+    Snow,
+    /// 205.4g.
+    World,
+}
+
+/// A colour (CR 105.1), in WUBRG order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Colour {
+    /// White.
+    W,
+    /// Blue.
+    U,
+    /// Black.
+    B,
+    /// Red.
+    R,
+    /// Green.
+    G,
+}
+
+/// One object the ability names (CR 400.7: an object, not a card).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ObjRef {
+    /// The ability's source (CR 113.7).
+    Source,
+    /// The ability's target `i`, in announcement order (CR 115.1, 601.2c).
+    Target(u8),
+}
+
+/// One player the ability names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PlayerRef {
+    /// The ability's controller, "you" (CR 109.5, 113.8).
+    You,
+    /// The ability's target `i`, a player (CR 115.1).
+    Target(u8),
+    /// The controller of an object (CR 108.4, 110.2).
+    ControllerOf(ObjRef),
+    /// The owner of an object (CR 108.3).
+    OwnerOf(ObjRef),
+}
+
+/// A set of players (CR 102.1, 102.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PlayerSet {
+    /// One player.
+    One(PlayerRef),
+    /// Every player in the game.
+    All,
+    /// Every opponent of a player (in a free-for-all game, every other seat, 102.3).
+    Opponents(PlayerRef),
+}
+
+/// Whose object a filter names, relative to the ability's controller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Relation {
+    /// "You control" or "you own" (CR 109.5).
+    You,
+    /// "An opponent controls" or "an opponent owns".
+    Opponent,
+}
+
+/// A numeric characteristic a filter compares (CR 208.1, 202.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Prop {
+    /// Power.
+    Power,
+    /// Toughness.
+    Toughness,
+    /// Mana value.
+    ManaValue,
+}
+
+/// A filter over objects: the parser's boolean algebra (CR 109.2, 115.1).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Filter {
+    /// Every object.
+    Any,
+    /// Every filter holds.
+    AllOf(Vec<Filter>),
+    /// Some filter holds.
+    AnyOf(Vec<Filter>),
+    /// The filter does not hold.
+    Not(Box<Filter>),
+    /// The object has the card type.
+    Type(CardType),
+    /// The object has the subtype (a subtype name: vocabulary, not text).
+    Subtype(String),
+    /// The object has the supertype.
+    Supertype(Supertype),
+    /// The object is the colour (CR 105.2).
+    Colour(Colour),
+    /// The object is colourless (CR 105.2c).
+    Colourless,
+    /// The object is multicoloured (CR 105.2b).
+    Multicoloured,
+    /// Its controller is (or is an opponent of) the ability's controller.
+    Controller(Relation),
+    /// Its owner is (or is an opponent of) the ability's controller.
+    Owner(Relation),
+    /// It is in the zone.
+    Zone(Zone),
+    /// It is the referenced object.
+    SameObject(ObjRef),
+    /// `prop cmp value`.
+    Compare(Prop, Cmp, Value),
+    /// Tapped (CR 110.5).
+    Tapped,
+    /// Attacking (CR 506.4).
+    Attacking,
+    /// Blocking (CR 506.4).
+    Blocking,
+    /// A token (CR 111.1).
+    Token,
+    /// A card, not a token or copy (CR 108.1).
+    Card,
+    /// A permanent (CR 110.1).
+    Permanent,
+    /// It has the keyword (CR 702).
+    Keyword(Keyword),
+}
+
+/// A set of objects (CR 109).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ObjSet {
+    /// One object.
+    One(ObjRef),
+    /// Every object in a zone whose owner (for a player's zone) is in
+    /// `players`, that passes `filter` (CR 400.1, 608.2c).
+    Zone {
+        /// The zone.
+        zone: Zone,
+        /// For a library, hand or graveyard: whose (None: every player's).
+        players: Option<PlayerSet>,
+        /// What each object must be.
+        filter: Filter,
+    },
+}

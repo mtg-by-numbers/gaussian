@@ -8,6 +8,7 @@
 //! the pip vector's (05-pip-vector.toml): W, U, B, R, G, C, S, generic.
 //! Two-colour hybrid pips are not carried yet (left in the w4-cast handoff).
 
+use crate::filter::Filter;
 use crate::op::d02_ir_program_filters::Op;
 
 /// Pip counts in pip-vector order: W, U, B, R, G, C, `{S}`, generic.
@@ -29,6 +30,21 @@ pub struct Target {
     pub types: u16,
     /// Players may be chosen (CR 115.1, "any target").
     pub players: bool,
+    /// What an object target must also be (CR 115.1, 109.2, 109.5), tested
+    /// after the zone and type tests; [`Filter::ANY`] for none.
+    pub filter: Filter,
+}
+
+impl Target {
+    /// A spec with no filter beyond its zones and types.
+    pub const fn plain(zones: u8, types: u16, players: bool) -> Self {
+        Self {
+            zones,
+            types,
+            players,
+            filter: Filter::ANY,
+        }
+    }
 }
 
 /// Timing of a spell (CR 304.5, 307.5): instant speed or sorcery speed.

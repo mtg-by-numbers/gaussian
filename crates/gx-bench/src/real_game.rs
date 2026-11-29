@@ -71,7 +71,7 @@ impl RealWorld {
 
     /// The first legendary creature of deck `k` (CR 903.3: a commander), if any.
     fn commander_of(&self, k: usize) -> Option<u16> {
-        use gx_compile::poc::types::CREATURE;
+        use gx_compile::layout::types::CREATURE;
         self.real.decks.get(k)?.iter().copied().find(|&c| {
             self.real
                 .book

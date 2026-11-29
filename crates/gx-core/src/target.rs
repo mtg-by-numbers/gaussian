@@ -9,6 +9,10 @@
 //! with no card types at all (a face-less program) passes the type test, the
 //! same stand-in as exec's damage test.
 //!
+//! The rest of a target's description ("you control", "nonland",
+//! "with power 2 or less") is the spec's compiled filter
+//! (`gx_prog::filter`), tested last on the same `chars` entry.
+//!
 //! Keywords that limit targeting (702.11, 702.18), read from current `chars`:
 //! shroud: no spell or ability targets the object; hexproof: none whose
 //! controller is an opponent of the object's controller. Protection's "can't
@@ -16,6 +20,7 @@
 //! signature bit does not hold (02 "Keyword bits": the parameter is read from
 //! the ability list); it is not read yet.
 
+use gx_prog::filter::{self, Candidate, FilterCx};
 use gx_prog::spell::Target;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -93,7 +98,8 @@ pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     cx.pull(ViewId::Chars)?;
-    let (t, k, prot) = chars::get(&cx.d.view(), si).map_or((0, 0, 0), |e| {
+    let e = chars::get(&cx.d.view(), si);
+    let (t, k, prot) = e.map_or((0, 0, 0), |e| {
         (chars::types(&e), chars::keywords(&e), chars::protection(&e))
     });
     // CR 702.16b: protection from a quality the source has.
@@ -106,7 +112,22 @@ pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     // CR 115.1: a typed target needs an object with one of the types.
-    Ok(spec.types == 0 || t & spec.types != 0)
+    if spec.types != 0 && t & spec.types == 0 {
+        return Ok(false);
+    }
+    // CR 115.1, 109.2, 109.5: the rest of the target's description, a
+    // compiled filter over the same `chars` entry (02 "filter test"). A
+    // spec with no filter pays one compare.
+    if spec.filter.is_any() {
+        return Ok(true);
+    }
+    let c = e.map_or(Candidate::default(), |e| Candidate {
+        sig: u128::from_le_bytes(e.signature),
+        power: e.power,
+        toughness: e.toughness,
+        mana_value: e.mana_value,
+    });
+    Ok(filter::test(&spec.filter, &c, &FilterCx { controller: by }))
 }
 
 /// The colours of stack object `o` (an ObjRef) for [`legal`]'s protection

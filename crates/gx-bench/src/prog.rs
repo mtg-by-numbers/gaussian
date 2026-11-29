@@ -22,6 +22,7 @@ const PLAYER: [Target; 1] = [Target {
     zones: 0,
     types: 0,
     players: true,
+    filter: gx_prog::filter::Filter::ANY,
 }];
 
 /// The benches' program.

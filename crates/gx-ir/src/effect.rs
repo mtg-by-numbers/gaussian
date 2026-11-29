@@ -1,3 +1,134 @@
-//! `gx-ir::effect`: the typed IR: effects.
+//! `gx-ir::effect`: the typed IR: targets and one-shot effects (CR 115,
+//! 608.2c, 701).
+//!
+//! A [`Body`] is the targets an ability announces and the effects it runs
+//! in order (CR 601.2c, 608.2c). Each [`Effect`] acts on an object set, a
+//! player set or a target; the engine's op patterns are in
+//! `gx-compile::routine`.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+
+use crate::filter::{Filter, ObjSet, PlayerSet, Zone};
+use crate::value::Value;
+
+/// What one target may be (CR 115.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TargetKind {
+    /// A player.
+    Player,
+    /// An object in a zone.
+    Object(Zone),
+    /// A creature, planeswalker or battle on the battlefield, or a player
+    /// (CR 115.4, "any target").
+    Any,
+}
+
+/// One target specification: its kind and the filter an object target
+/// must pass (CR 115.1, 115.2).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Target {
+    /// What it may be.
+    pub kind: TargetKind,
+    /// What an object target must also be.
+    pub filter: Filter,
+}
+
+/// A counter kind (CR 122.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Counter {
+    /// +1/+1 (CR 122.1a).
+    PlusOne,
+    /// -1/-1 (CR 122.1a).
+    MinusOne,
+}
+
+/// What damage is dealt to (CR 120.1).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Recipient {
+    /// The ability's target `i`: an object or a player.
+    Target(u8),
+    /// Each object of a set.
+    Objects(ObjSet),
+    /// Each player of a set.
+    Players(PlayerSet),
+}
+
+/// A destination of a move (CR 400.3: a card goes to its owner's zone).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Destination {
+    /// Its owner's hand.
+    Hand,
+    /// Its owner's graveyard.
+    Graveyard,
+    /// Exile.
+    Exile,
+    /// Its owner's library, on top.
+    LibraryTop,
+    /// Its owner's library, on the bottom.
+    LibraryBottom,
+}
+
+/// One mana type `ADD_MANA` adds: W, U, B, R, G, colourless (CR 106.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Mana {
+    /// White.
+    W,
+    /// Blue.
+    U,
+    /// Black.
+    B,
+    /// Red.
+    R,
+    /// Green.
+    G,
+    /// Colourless.
+    C,
+}
+
+/// One effect instruction (CR 608.2c).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Effect {
+    /// The source deals damage (CR 120.2).
+    Damage {
+        /// To what.
+        to: Recipient,
+        /// How much.
+        amount: Value,
+    },
+    /// Destroy (CR 701.8).
+    Destroy(ObjSet),
+    /// Tap (CR 701.26a).
+    Tap(ObjSet),
+    /// Untap (CR 701.26b).
+    Untap(ObjSet),
+    /// Move to a zone (CR 400.3, 400.6).
+    Move(ObjSet, Destination),
+    /// Put counters (CR 122.1).
+    AddCounters {
+        /// On what.
+        on: ObjSet,
+        /// Which kind.
+        counter: Counter,
+        /// How many.
+        count: Value,
+    },
+    /// Draw cards (CR 121.1).
+    Draw(PlayerSet, Value),
+    /// Gain life (CR 119.3).
+    GainLife(PlayerSet, Value),
+    /// Lose life (CR 119.3).
+    LoseLife(PlayerSet, Value),
+    /// Mill cards (CR 701.17).
+    Mill(PlayerSet, Value),
+    /// Add mana to the controller's pool (CR 106.3): each type and amount.
+    AddMana(Vec<(Mana, u8)>),
+}
+
+/// An ability's announced targets and its effects in order.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Body {
+    /// Targets, one spec per target (CR 601.2c).
+    pub targets: Vec<Target>,
+    /// Effects, in order (CR 608.2c).
+    pub effects: Vec<Effect>,
+}

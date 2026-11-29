@@ -13,7 +13,12 @@
 //!
 //! Design: [14-speed-alloc.md](../../../docs/hld/14-speed-alloc.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use gx_compile::poc::{Row, compile, types};
+use gx_compile::layout::{Row, compile, types};
+use gx_front::ir::ability::Ability as IrAbility;
+use gx_front::ir::card::Card;
+use gx_front::ir::cost::CostPart;
+use gx_front::ir::effect::{Effect, Recipient, TargetKind};
+use gx_front::ir::filter::{CardType, Filter, Zone};
 use gx_front::{lower, ogram};
 use gx_prog::spell::{Ability, Spell};
 use gx_state::event::mana;
@@ -29,8 +34,10 @@ const ABILITIES: u16 = 0x4000;
 /// The real-card program: one compiled row per card id (id = index + 1).
 pub struct RealBook {
     rows: Vec<Row>,
-    /// One mana word per (row, ability), as `ADD_MANA`'s `k0`.
-    words: Vec<Vec<[u32; 1]>>,
+    /// The `ADD_MANA` constants per (row, ability), as `kI`.
+    words: Vec<Vec<Vec<u32>>>,
+    /// The spell routine's `ADD_MANA` constants per row.
+    spell_words: Vec<Vec<u32>>,
 }
 
 /// The decks and the program they are built from.
@@ -57,17 +64,18 @@ impl RealBook {
 
     fn spell_row(&self, card: u16) -> Option<Spell<'_>> {
         let r = self.row(card).filter(|r| r.types & types::LAND == 0)?;
+        let consts = self.spell_words.get(usize::from(card).checked_sub(1)?)?;
         Some(Spell {
             cost: r.cost,
             additional: [0; 8],
             targets: &r.targets,
             timing: r.timing,
             ops: &r.ops,
-            consts: &[],
-            regs: 1,
+            consts,
+            regs: r.regs,
             routine: card,
             modes: 0,
-            x: false,
+            x: r.x,
             divide: 0,
         })
     }
@@ -77,8 +85,8 @@ impl RealBook {
         let a = self.rows.get(k)?.abilities.get(usize::from(i))?;
         let w = self.words.get(k)?.get(usize::from(i))?;
         Some(Ability {
-            cost: [0; 8],
-            tap: true,
+            cost: a.cost,
+            tap: a.tap,
             mana: a.mana,
             effect: Spell {
                 ops: &a.ops,
@@ -152,33 +160,241 @@ fn colour_of(r: &Row) -> Option<Option<u8>> {
     Some(c)
 }
 
+/// The parser kinds the proof of concept's lowering took (its `LOWERED`
+/// list): the decks keep exactly the cards it lowered, so the bench and
+/// the cross-engine comparison play the same games.
+const POC_KINDS: [&str; 53] = [
+    "Ability::Keyword",
+    "Keyword::WithReminder",
+    "Keyword::Flying",
+    "Keyword::Reach",
+    "Keyword::FirstStrike",
+    "Keyword::DoubleStrike",
+    "Keyword::Deathtouch",
+    "Keyword::Lifelink",
+    "Keyword::Trample",
+    "Keyword::Vigilance",
+    "Keyword::Haste",
+    "Keyword::Menace",
+    "Keyword::Defender",
+    "Keyword::Indestructible",
+    "Keyword::Infect",
+    "Keyword::Wither",
+    "Keyword::Fear",
+    "Keyword::Intimidate",
+    "Keyword::Shadow",
+    "Keyword::Horsemanship",
+    "Keyword::Skulk",
+    "Keyword::Flash",
+    "Keyword::Hexproof",
+    "Keyword::Shroud",
+    "Ability::Activated",
+    "ActivationOrigin::Ordinary",
+    "CostPart::TapSymbol",
+    "Operation::AddMana",
+    "ManaProduction::Amount",
+    "Ability::Spell",
+    "Instruction::Effect",
+    "Expr::Constant",
+    "PlayerRef::AbilityController",
+    "PlayerRef::Target",
+    "PlayerSet::One",
+    "PlayerSet::All",
+    "Count::Exactly",
+    "TargetKind::Player",
+    "TargetKind::DamageRecipient",
+    "TargetKind::Object",
+    "ObjectFilter::Any",
+    "ObjectFilter::CardType",
+    "ObjectRef::Source",
+    "ObjectRef::Target",
+    "ObjectSet::One",
+    "Recipients::Targets",
+    "Operation::DealDamage",
+    "Operation::Draw",
+    "Operation::GainLife",
+    "Operation::LoseLife",
+    "Operation::Destroy",
+    "EventZone::Battlefield",
+    "ObjectKind::Permanent",
+];
+
+fn poc_kind(k: &str) -> bool {
+    POC_KINDS.contains(&k) || k.starts_with("ManaColor::") || k.starts_with("CardType::")
+}
+
+/// The proof of concept's one-effect spells: damage to the target; draw,
+/// gain or lose life for you or the target player; destroy the target. A
+/// target must be used, and only these use it.
+fn poc_effect(e: &Effect, t: Option<TargetKind>) -> bool {
+    use gx_front::ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
+    let who = |p: &PlayerSet| match p {
+        PlayerSet::One(PlayerRef::You) => t.is_none(),
+        PlayerSet::One(PlayerRef::Target(0)) => t == Some(TargetKind::Player),
+        _ => false,
+    };
+    let fixed =
+        |v: &gx_front::ir::value::Value| matches!(v, gx_front::ir::value::Value::Fixed(0..=255));
+    match e {
+        Effect::Damage { to, amount } => {
+            *to == Recipient::Target(0) && t.is_some() && fixed(amount)
+        }
+        Effect::Draw(p, n) | Effect::GainLife(p, n) | Effect::LoseLife(p, n) => who(p) && fixed(n),
+        Effect::Destroy(ObjSet::One(ObjRef::Target(0))) => {
+            matches!(t, Some(TargetKind::Object(Zone::Battlefield)))
+        }
+        _ => false,
+    }
+}
+
+/// Whether a lowered card is in the proof of concept's subset (its shape
+/// rules: one effect and at most one plain target per spell, mana
+/// abilities `{T}: add one mana`, at most one printed).
+fn poc_shape(c: &Card) -> bool {
+    let land = c.is(CardType::Land);
+    let one_shot = c.is(CardType::Instant) || c.is(CardType::Sorcery);
+    if c.cost.is_some_and(|m| m.x > 0) || (one_shot && c.types.len() > 1) {
+        return false;
+    }
+    // Its characteristics: six card types, basic and legendary only.
+    use gx_front::ir::filter::Supertype;
+    let types_ok = c.types.iter().all(|t| {
+        matches!(
+            t,
+            CardType::Artifact
+                | CardType::Creature
+                | CardType::Enchantment
+                | CardType::Instant
+                | CardType::Land
+                | CardType::Sorcery
+        )
+    });
+    if !types_ok
+        || !c
+            .supertypes
+            .iter()
+            .all(|s| matches!(s, Supertype::Basic | Supertype::Legendary))
+    {
+        return false;
+    }
+    let intrinsic = if land {
+        c.subtypes
+            .iter()
+            .filter(|s| {
+                matches!(
+                    s.as_str(),
+                    "Plains" | "Island" | "Swamp" | "Mountain" | "Forest"
+                )
+            })
+            .count()
+    } else {
+        0
+    };
+    let mut activated = 0;
+    for a in &c.abilities {
+        match a {
+            IrAbility::Keyword(_) => {
+                if !c.is(CardType::Creature) {
+                    return false;
+                }
+            }
+            IrAbility::Activated { cost, limits, body } => {
+                activated += 1;
+                let one_mana = matches!(body.effects.as_slice(), [Effect::AddMana(v)] if v.len() == 1 && v[0].1 == 1);
+                if cost.parts != [CostPart::Tap]
+                    || *limits != Default::default()
+                    || !body.targets.is_empty()
+                    || !one_mana
+                {
+                    return false;
+                }
+            }
+            IrAbility::Spell(b) => {
+                let [e] = b.effects.as_slice() else {
+                    return false;
+                };
+                let plain = b.targets.iter().all(|t| {
+                    matches!(t.filter, Filter::Any | Filter::Type(CardType::Creature))
+                        && matches!(
+                            t.kind,
+                            TargetKind::Player
+                                | TargetKind::Any
+                                | TargetKind::Object(Zone::Battlefield)
+                        )
+                });
+                if b.targets.len() > 1 || !plain {
+                    return false;
+                }
+                if !poc_effect(e, b.targets.first().map(|t| t.kind)) {
+                    return false;
+                }
+            }
+        }
+    }
+    if activated - intrinsic > 1 {
+        return false;
+    }
+    let creature = c.is(CardType::Creature);
+    !(!creature && !land && !one_shot && (activated == 0 || c.is(CardType::Enchantment)))
+}
+
+impl RealBook {
+    /// The program of these lowered cards, card id = index + 1; a card that
+    /// does not compile is an error.
+    pub fn of(cards: &[&lower::Lowered]) -> Result<Self, String> {
+        let mut rows = Vec::new();
+        let mut words = Vec::new();
+        let mut spell_words = Vec::new();
+        let word = |&(t, n): &(u8, u8)| mana::word(mana::key(0, t, mana::GENERIC), n);
+        for l in cards {
+            let r = compile(&l.card)?;
+            words.push(
+                r.abilities
+                    .iter()
+                    .map(|a| a.adds.iter().map(word).collect())
+                    .collect(),
+            );
+            spell_words.push(r.adds.iter().map(word).collect());
+            rows.push(r);
+        }
+        Ok(Self {
+            rows,
+            words,
+            spell_words,
+        })
+    }
+
+    /// Cards in the program.
+    pub fn len(&self) -> usize {
+        self.rows.len()
+    }
+
+    /// Whether the program has no card.
+    pub fn is_empty(&self) -> bool {
+        self.rows.is_empty()
+    }
+}
+
 /// Loads, lowers and compiles the release, then builds the four decks.
 pub fn load() -> Result<Real, Missing> {
     use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
     let dir = ogram::default_dir().ok_or(Missing::Absent)?;
     let broken = |e: &dyn core::fmt::Debug| Missing::Broken(format!("{e:?}"));
     let rel = ogram::Release::open(&dir).map_err(|e| broken(&e))?;
-    let cards = lower::cached(&rel).map_err(|e| broken(&e))?;
+    let all = lower::cached(&rel).map_err(|e| broken(&e))?;
+    let cards: Vec<&lower::Lowered> = all
+        .iter()
+        .filter(|l| l.kinds.iter().all(|k| poc_kind(k)) && poc_shape(&l.card))
+        .collect();
     let lowerable = cards.len();
-    let mut rows = Vec::new();
-    let mut names = Vec::new();
-    let mut words = Vec::new();
-    for l in &cards {
-        let r = compile(&l.card).map_err(|e| broken(&e))?;
-        words.push(
-            r.abilities
-                .iter()
-                .map(|a| [mana::word(mana::key(0, a.adds, mana::GENERIC), 1)])
-                .collect(),
-        );
-        rows.push(r);
-        names.push(l.name.clone());
-    }
+    let book = RealBook::of(&cards).map_err(|e| broken(&e))?;
+    let names: Vec<String> = cards.iter().map(|l| l.name.clone()).collect();
+    let rows = &book.rows;
     // Basic land per colour: a basic land whose only mana is that colour.
     let mut basic = [None::<u16>; 5];
     for (i, r) in rows.iter().enumerate() {
         if r.types & types::LAND != 0 && r.supertypes & 1 != 0 && r.abilities.len() == 1 {
-            let c = usize::from(r.abilities[0].adds);
+            let c = usize::from(r.abilities[0].adds.first().map_or(u8::MAX, |a| a.0));
             if c < 5 && basic[c].is_none() {
                 basic[c] = u16::try_from(i + 1).ok();
             }
@@ -228,7 +444,7 @@ pub fn load() -> Result<Real, Missing> {
         colours[k] = c;
     }
     Ok(Real {
-        book: RealBook { rows, words },
+        book,
         decks,
         names,
         lowerable,

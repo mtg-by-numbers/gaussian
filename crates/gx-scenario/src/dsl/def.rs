@@ -41,6 +41,18 @@ pub enum TargetKind {
     Permanent,
 }
 
+/// One word of a target's `where` filter (02 "Filter form"): a context
+/// patch or a residual atom of the target's compiled filter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Where {
+    /// "You control" (CR 109.5): the clause's `CTRL_EQ` patch.
+    YouControl,
+    /// "An opponent controls": the `CTRL_NE` patch.
+    OpponentControls,
+    /// "With power N or less": a residual atom (`power<=N`).
+    PowerAtMost(i16),
+}
+
 /// One `def` line: an invented card's characteristics and abilities.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Def {
@@ -57,6 +69,8 @@ pub struct Def {
     pub cost: Option<String>,
     /// The spell's targets, in order.
     pub targets: Vec<TargetKind>,
+    /// `where` words, each for the target before it (index, word).
+    pub wheres: Vec<(u8, Where)>,
     /// The spell's effect: `gx-prog::op` assembly, statements split by `;`.
     pub does: Option<String>,
     /// The spell's cost has `{X}`, announced at 601.2b (CR 107.3).
@@ -206,6 +220,24 @@ pub(super) fn def(c: &mut Cur<'_>) -> Result<Def, Problem> {
                             );
                         }
                     }),
+                "where" => {
+                    let i = d.targets.len().checked_sub(1).ok_or_else(|| Problem {
+                        line,
+                        msg: "where follows a target".into(),
+                    })?;
+                    let w = c.word("you-control, opponent-controls or power<=N")?;
+                    let at = w
+                        .strip_prefix("power<=")
+                        .and_then(|n| n.parse().ok())
+                        .map(Where::PowerAtMost);
+                    let x = match (w, at) {
+                        ("you-control", _) => Where::YouControl,
+                        ("opponent-controls", _) => Where::OpponentControls,
+                        (_, Some(x)) => x,
+                        _ => return err(line, format!("where {w:?}")),
+                    };
+                    d.wheres.push((i as u8, x));
+                }
                 "does" => d.does = Some(c.string("op assembly")?),
                 _ if ability_word(c, &mut d, w)? => {}
                 _ => return err(line, format!("unknown def word {w:?}")),
