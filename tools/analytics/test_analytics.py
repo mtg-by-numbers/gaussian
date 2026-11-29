@@ -41,6 +41,13 @@ class Readers(unittest.TestCase):
         c = a.census("cards\t10\nlowered\t4\ncompiled\t2\n",
                      a.census_run("census: top Ability::Static\t5\n"))
         self.assertEqual(c["top"], [["Ability::Static", 5]])
+        # `top` is stored once, in census.top; an all-empty run is not stored
+        self.assertNotIn("top", c.get("run", {}))
+        self.assertNotIn("run", c)
+        c = a.census("cards\t10\nlowered\t4\ncompiled\t2\n",
+                     a.census_run("census: top K\t5\ncensus: sole Layout::saga\t3\n"))
+        self.assertNotIn("top", c["run"])
+        self.assertEqual(c["run"]["sole"], [["Layout::saga", 3]])
 
     def test_report_severity_with_a_note(self):
         m = a.report("| Field | Value |\n|---|---|\n| Filed | 2026-11-29 10:00 UTC |\n\n"
@@ -59,6 +66,16 @@ class History(unittest.TestCase):
         self.assertNotIn("x", data["rows"][0])
         a.put(data, {"commit": "a" * 40, "date": None, "pr": None, "x": 1}, replace=True)
         self.assertEqual((data["rows"][0]["x"], data["rows"][0]["pr"]), (1, 1))
+
+    def test_no_run_keeps_the_run_and_the_top(self):
+        floors = {"cards": 10, "lowered": 4, "compiled": 2}
+        old = {"commit": "a" * 40, "date": None, "pr": None,
+               "census": {**floors, "top": [["K", 5]], "run": {"sole": [["S", 1]]}}}
+        data = {"rows": [old]}
+        a.put(data, {"commit": "a" * 40, "date": None, "pr": None,
+                     "census": {**floors, "top": []}}, replace=True)
+        c = data["rows"][0]["census"]
+        self.assertEqual((c["top"], c["run"]), ([["K", 5]], {"sole": [["S", 1]]}))
 
     def test_backfill_over_the_working_tree(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -81,6 +98,42 @@ class History(unittest.TestCase):
         # the page renders from any history, and the dump round-trips
         self.assertIn("Merges per day", a.text(out["data"]))
         self.assertIn('"rows": [', a.dump(out["data"]))
+
+
+class _Done:
+    def __init__(self, code, out=""):
+        self.returncode, self.stdout = code, out
+
+
+class Snapshot(unittest.TestCase):
+    """snapshot writes no row when the ledger run or the census failed or skipped."""
+
+    def run_snapshot(self, ledger, census):
+        calls = []
+
+        def cargo(*args, env=None):
+            calls.append(args[0])
+            return ledger if args[0] == "run" else census
+
+        saved = (a.cargo, a.load, a.finish)
+        a.cargo = cargo
+        a.load = a.finish = lambda *x: self.fail("a row was written")
+        try:
+            return a.snapshot(["--commit", "c" * 40]), calls
+        finally:
+            a.cargo, a.load, a.finish = saved
+
+    def test_a_failed_census_writes_nothing(self):
+        code, calls = self.run_snapshot(_Done(0), _Done(101, "census fell"))
+        self.assertEqual((code, calls), (101, ["run", "test"]))
+
+    def test_a_skipped_census_writes_nothing(self):
+        code, _ = self.run_snapshot(_Done(0), _Done(0, "census: SKIP: absent"))
+        self.assertNotEqual(code, 0)
+
+    def test_a_failed_ledger_stops_before_the_census(self):
+        code, calls = self.run_snapshot(_Done(3), _Done(0))
+        self.assertEqual((code, calls), (3, ["run"]))
 
 
 if __name__ == "__main__":
