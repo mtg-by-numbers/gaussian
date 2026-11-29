@@ -21,6 +21,7 @@ flowchart LR
 
 1. [glossary.md](glossary.md): the vocabulary. Every doc uses these words and no synonyms.
 2. [hld/00-overview.md](hld/00-overview.md): the suite, the module map (the only legal values for a rule's home) and the step loop.
+   [hld/00-decisions.md](hld/00-decisions.md): lead decisions; where a topic disagrees, the decision wins.
 3. `hld/` core topics: the hard mechanisms, each from HLD down to LLD.
 4. `rules/`: one doc per CR rule group, mapping every rule id to its home.
 
