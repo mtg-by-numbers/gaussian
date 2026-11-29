@@ -272,6 +272,7 @@ Hard mechanisms, each written from HLD down to LLD in its own doc.
 | 16 | [scenarios and the CR ledger](16-scenarios.md) | none | the scenario file format, the run loop over the `Engine` trait, ledger statuses, tickets, affected scenarios |
 | 17 | [sessions and the wire protocol](17-wire-protocol.md) | none | `gx-server` sessions, the JSON-lines protocol, seat views on the wire, bot seats, the terminal client |
 | 18 | [production service (planning)](18-production-service.md) | none | a plan, not built: accounts, tables, the game record, version pins, replay, spectators, clocks, scaling, the roadmap |
+| 19 | [analytics (planning)](19-analytics.md) | none | the measures kept per commit: the CR ledger, scenarios and mutants, card reach, bench rows, review findings, merges; their sources, history file and page |
 
 </details>
 

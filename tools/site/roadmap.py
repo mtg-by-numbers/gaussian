@@ -4,7 +4,9 @@
 A Gantt chart with one row per workstream and a "we are here" line. The time axis has two
 parts, because the work so far took hours and the work ahead takes weeks: the first day is
 drawn by the hour, the days after it by the day. Nothing reads the clock: "we are here" is
-`as_of` in the JSON, so the output changes only when the data does.
+`as_of` in the JSON, so the output changes only when the data does. A row with `from` in
+place of `measure` takes its measure from the newest row of docs/hld/spec/analytics.json
+(tools/analytics): `{follows:,} of {ids:,} rule ids` names the ledger and census counts.
 
   python3 tools/site/roadmap.py            write the SVG and the table
   python3 tools/site/roadmap.py --check    exit 1 if either is stale
@@ -20,6 +22,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
 import charts  # noqa: E402  (one chart system: its fonts, text classes and theme tokens)
 
 DATA = os.path.join(ROOT, "docs", "roadmap.json")
+ANALYTICS = os.path.join(ROOT, "docs", "hld", "spec", "analytics.json")
 SVG = os.path.join(ROOT, "docs", "img", "roadmap.svg")
 PAGE = os.path.join(ROOT, "docs", "roadmap.md")
 BEGIN, END = "<!-- roadmap-table:begin -->", "<!-- roadmap-table:end -->"
@@ -147,8 +150,24 @@ def table(data):
     return "\n".join(lines + [END])
 
 
+def measures(data):
+    """Fills each `from` row's measure from the newest analytics row (ledger and census counts)."""
+    rows = json.load(open(ANALYTICS))["rows"] if os.path.exists(ANALYTICS) else []
+    last = rows[-1] if rows else {}
+    values = {k: v for part in ("ledger", "census") for k, v in (last.get(part) or {}).items()
+              if isinstance(v, int)}
+    for s in data["sections"]:
+        for r in s["rows"]:
+            if "from" in r:
+                try:
+                    r["measure"] = r["from"].format(**values)
+                except KeyError:
+                    r["measure"] = "not measured yet"
+    return data
+
+
 def main():
-    data = json.load(open(DATA))
+    data = measures(json.load(open(DATA)))
     picture, page = svg(data), open(PAGE).read()
     head, rest = page.split(BEGIN, 1)
     fresh = head + table(data) + rest.split(END, 1)[1]

@@ -357,6 +357,27 @@ pub fn census(rel: &Release) -> Result<(Census, Vec<Lowered>), crate::ogram::Err
     Ok((c, out))
 }
 
+/// Every pool card's refusal kinds by Oracle id, empty when it lowers: the
+/// same verdicts as [`census`], per card, for the per-card status writer
+/// (`tools/analytics`, gitignored output; ids and kind names only).
+pub fn verdicts(rel: &Release) -> Result<BTreeMap<String, Vec<Refusal>>, crate::ogram::Error> {
+    let schema = Schema::new(&rel.schema).ok_or(crate::ogram::Error::Pin("schema types"))?;
+    let mut out: BTreeMap<String, (usize, Vec<Refusal>)> = BTreeMap::new();
+    rel.faces(|f, _| {
+        if !f.pool {
+            return;
+        }
+        let e = out.entry(f.oracle_id.clone()).or_default();
+        e.0 += 1;
+        e.1 = if e.0 > 1 {
+            vec![format!("Layout::{}", f.layout)]
+        } else {
+            judge(&schema, f).err().unwrap_or_default()
+        };
+    })?;
+    Ok(out.into_iter().map(|(id, (_, ks))| (id, ks)).collect())
+}
+
 /// The lowerable-faces cache of this lowering in a release directory: its
 /// name carries the faces hash and a hash of [`LOWERED`] and [`VERSION`],
 /// so a changed lowering never reads a stale cache.

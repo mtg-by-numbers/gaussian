@@ -190,7 +190,7 @@ def plan():
     def rels(pattern):
         return sorted(os.path.relpath(p, DOCS) for p in glob.glob(os.path.join(DOCS, pattern)))
     hld = rels("hld/*.md")
-    start = [r for r in ("README.md", "roadmap.md", "glossary.md", "open-questions.md") if os.path.exists(os.path.join(DOCS, r))]
+    start = [r for r in ("README.md", "roadmap.md", "analytics.md", "glossary.md", "open-questions.md") if os.path.exists(os.path.join(DOCS, r))]
     docs = [("Start", start), ("Decisions and overview", [r for r in hld if os.path.basename(r).startswith("00-")]),
             ("Core topics", [r for r in hld if not os.path.basename(r).startswith("00-")]),
             ("Rule groups", rels("rules/*.md")), ("Templates", rels("templates/*.md"))]
@@ -397,6 +397,10 @@ class Site:
              "One chart of the whole buildout: what is done, what is in work, what is planned, "
              "and the counts that say how complete each part is.",
              [(out_path("roadmap.md"), "Open the chart")]),
+            (out_path("analytics.md"), "Analytics", "measures over time",
+             "The CR ledger, scenarios and mutants, card reach, bench rows and review findings, "
+             "one row per commit, with their trends.",
+             [(out_path("analytics.md"), "Open the trends"), (out_path("hld/19-analytics.md"), "Design")]),
             ("docs.html", "Design docs", f"{count('docs')} pages",
              f"The glossary, the lead decisions, {hld_core} core topics from HLD down to LLD, and {rules} rule-group docs that give every CR rule id one home.",
              [("docs.html", "Start here"), ("glossary.html", "Glossary"), ("hld/00-decisions.html", "Decisions")]),
