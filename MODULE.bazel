@@ -14,9 +14,11 @@ use_repo(rust, "rust_toolchains")
 
 register_toolchains("@rust_toolchains//:all")
 
-# Third-party crates come from the Cargo workspace. None are used yet; a new
-# one is added to its crate's Cargo.toml, then Cargo.lock, then referenced as
-# "@crates//:<name>".
+# Third-party crates come from the Cargo workspace: a new one is added to its
+# crate's Cargo.toml (with the reason), then Cargo.lock, then referenced as
+# "@crates//:<name>". A crate that is an optional Cargo dependency (behind a
+# feature) is also named in a crate.spec below, since crate_universe resolves
+# default features only.
 crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
 crate.from_cargo(
     name = "crates",
@@ -42,5 +44,14 @@ crate.from_cargo(
         "//crates/gx-oracle:Cargo.toml",
         "//crates/gx-bench:Cargo.toml",
     ],
+)
+
+# gx-alloc's `jemalloc` feature (//crates/gx-alloc:gx_alloc_jemalloc); keep in
+# step with [workspace.dependencies] in Cargo.toml.
+crate.spec(
+    default_features = False,
+    features = ["stats"],
+    package = "tikv-jemalloc-sys",
+    version = "0.7.1",
 )
 use_repo(crate, "crates")

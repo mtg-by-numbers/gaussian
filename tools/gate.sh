@@ -72,6 +72,13 @@ step layout-check python3 tools/spike/layout.py --check
 step gen-tests python3 -m unittest tools/gen/test_gen.py
 step bazel-test .bin/bazelisk test //...
 step clippy cargo clippy --workspace --all-targets -- -D warnings
+# gx-alloc's binaries' build (the checking allocator over jemalloc arenas).
+step clippy-jemalloc cargo clippy -p gx-alloc --all-targets --features jemalloc -- -D warnings
+# Every crates/*/{tests,benches}/*.rs starts with gx_alloc::install!(); the scan
+# needs the source tree, which a Bazel test sandbox lacks, so it runs here.
+step install-check cargo test -q -p gx-alloc --test install
+# clippy.toml's disallowed-types rejects a HashMap in a core-crate fixture.
+step lint-fixture crates/gx-alloc/lint/check.sh
 step fmt cargo fmt --check
 echo "gate: total $((SECONDS - t_start))s"
 echo "gate: PASS"

@@ -1,0 +1,16 @@
+# A lint fixture, never built by the workspace or Bazel: a core-crate stand-in
+# that uses a HashMap, so `crates/gx-alloc/lint/check.sh` (a tools/gate.sh step)
+# shows the workspace clippy.toml's disallowed-types list fails it.
+# Design: docs/hld/14-speed-alloc.md, "Invariants and verify".
+[package]
+name = "gx-core-lint-fixture"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# Its own workspace: not a member of the root one.
+[workspace]
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
