@@ -28,7 +28,7 @@ is updated.
 <summary>Every workstream as a table: state, dates and measure, one row each</summary>
 
 <!-- roadmap-table:begin -->
-As of 2026-11-29 13:07 UTC.
+As of 2026-11-29 14:46 UTC.
 
 | Area | Workstream | State | Start | End | Measure |
 |---|---|---|---|---|---|
@@ -36,19 +36,21 @@ As of 2026-11-29 13:07 UTC.
 | Foundation | Workspace, gate and CI | done | Nov 29 05:30 | Nov 29 05:45 | one required check |
 | Foundation | Store, events, journal, program | done | Nov 29 05:37 | Nov 29 07:12 | waves 1 and 2 |
 | Foundation | Control stack and turn structure | done | Nov 29 07:30 | Nov 29 08:20 | wave 3 |
-| Rules machinery | Replacement, layers, triggers, SBA, casting | done | Nov 29 08:30 | Nov 29 11:25 | 6 review findings open |
+| Rules machinery | Replacement, layers, triggers, SBA, casting | done | Nov 29 08:30 | Nov 29 11:25 | fixes in review round |
 | Rules machinery | Combat, keywords, players leaving | done | Nov 29 10:56 | Nov 29 11:45 | 48 keyword bits |
-| Rules machinery | Commander | in work | Nov 29 12:02 | Dec 02 | tax and returns in |
-| Rules machinery | Attachments, control change, protection | planned | Nov 30 | Dec 03 | not started |
-| Rules machinery | Copies, faces, the remaining keywords | planned | Dec 01 | Dec 31 and on | not started |
+| Rules machinery | Commander | in work | Nov 29 12:02 | Dec 01 | deck checks, 903.9b in |
+| Rules machinery | Attachments, control change, protection | in work | Nov 29 13:40 | Nov 30 | Auras, equip, protection in |
+| Rules machinery | Copies, faces, the remaining keywords | in work | Nov 29 13:50 | Dec 31 and on | tokens, copies, faces in |
 | Cards | Front end: proof of concept | done | Nov 29 11:30 | Nov 29 12:21 | parser release read |
-| Cards | Lowering card text, family by family | in work | Nov 29 12:21 | Dec 31 and on | 925 of 31,593 cards lower |
-| Proof | Scenario ledger: rules proven by mutants | in work | Nov 29 05:54 | Dec 31 and on | 103 of 3,329 rule ids |
-| Proof | Reviews and audits of main | in work | Nov 29 08:00 | Dec 31 and on | 6 reports published |
+| Cards | Lowering card text, family by family | in work | Nov 29 12:21 | Dec 31 and on | 1,397 of 31,593 cards compile |
+| Proof | Scenario ledger: rules proven by mutants | in work | Nov 29 05:54 | Dec 31 and on | 128 of 3,329 rule ids |
+| Proof | Reviews and audits of main | in work | Nov 29 08:00 | Dec 31 and on | 2 reviews open, fixes in work |
 | Proof | Cross-engine state comparison | planned | Dec 03 | Dec 17 | blob codec in |
-| Speed | Bench suite and structural passes | in work | Nov 29 10:32 | Dec 31 and on | 14,756 instr. per decision |
-| Speed | Search surface: autopay, random play | in work | Nov 29 12:30 | Dec 03 | three agents running |
-| Play | Server and browser client | planned | Dec 07 | Dec 21 | not started |
+| Proof | Analytics: ledger, reach, speed over time | in work | Nov 29 14:40 | Dec 02 | first slice in work |
+| Speed | Bench suite and structural passes | in work | Nov 29 10:32 | Dec 31 and on | 12,333 instr. per decision |
+| Speed | Search sim and random play | done | Nov 29 12:30 | Nov 29 13:45 | measured on both engines |
+| Speed | Automatic mana payment | done | Nov 29 12:30 | Nov 29 13:20 | per-game option, off by default |
+| Play | Server and browser client | in work | Nov 29 13:00 | Dec 03 | terminal play; browser next |
 | Play | Four-seat Commander games, real decks | planned | Dec 10 | Dec 31 | not started |
 <!-- roadmap-table:end -->
 
