@@ -1,0 +1,62 @@
+---
+name: measurements
+description: Take and read gaussian's numbers - the instruction-count bench and its regression gate against the committed baseline (tolerance, who may refresh it), the card census and its floors, the rule ledger (follows, scenarios, mutants), the per-commit analytics rows, and the cost clause every fix carries. Use whenever a brief, handoff, pull request or page needs a number, and when a bench row moves.
+---
+
+# Measurements
+
+Every number here is read from a file or a tool at the moment it is needed: this page holds commands, not values. A number quoted in a handoff, pull request or page names the commit and the build it came from.
+
+```mermaid
+flowchart LR
+  B["bench rows"] --> RG{"regress.py vs<br/>baseline"}:::key
+  CN["census"] --> FL[("census.counts<br/>floors")]
+  LG["gx-ledger"] --> LT[("ledger.tsv")]
+  RG & FL & LT --> AN["analytics row<br/>per commit"]
+  AN --> PG["site pages"]
+```
+
+<!-- main-table -->
+| Measure | Command | Source of truth |
+|---|---|---|
+| gated bench rows vs the baseline | `python3 tools/bench/regress.py` | `docs/hld/spec/bench-baseline.json`, plus `tools/bench/gate-rows.json` |
+| any bench rows, compared | `python3 tools/bench/run.py --only ROW@SEATS,... --compare docs/hld/spec/bench-baseline.json` | the run's JSON (`--out FILE`) |
+| the gate's mode, tolerance and rows | `python3 -c 'import json; g = json.load(open("docs/hld/spec/bench-baseline.json"))["gate"]; print(g["mode"], g["tolerance_pct"], g["rows"])'` | the baseline's `gate` object; a row may carry its own `tolerance_pct` |
+| census: cards that lower and compile | `cargo test -p gx-compile --test census -- --nocapture` | `crates/gx-compile/tests/census.counts` |
+| rule ledger: ids that follow | `cargo run -q -p gx-scenario --bin gx-ledger` | `.spike/ledger.tsv` (generated, never committed) |
+| analytics row for this commit | `python3 -I tools/analytics/analytics.py snapshot` | `docs/hld/spec/analytics.json`; `--check` in the gate |
+| stream and store hashes | `GX_PRINT_HASHES=1 cargo test -p gx-bench --test stream_hash -- --nocapture` | the pins in `crates/gx-bench/tests/stream_hash.rs` |
+
+## The bench
+
+Counts are instructions per unit under Callgrind on the optimised release profile (`perf stat` is a fallback; results from two backends are never compared). A row is `bench@seats`. What each row holds steady is listed in `docs/hld/14-speed-alloc.md` ("Regression gate"); the gated list is whatever the baseline and `gate-rows.json` name today.
+
+| Rule | Detail |
+|---|---|
+| one-sided | a row over its tolerance fails the gate; a cheaper row passes and needs no edit |
+| measure on one machine | before and after on the same machine and worktree; quote both numbers |
+| the baseline is the owner's | `python3 tools/bench/regress.py --refresh` writes a new one; it goes in its own pull request, opened and not queued, for the owner to approve |
+| report mode | `gate.mode = "report"` prints the table and passes; `enforce` fails |
+| rows that cannot run | a row needing card data prints `not run` locally (run `tools/cards/fetch.sh`) and fails under CI |
+
+**Finding a regression.** Measure main's tip; if a gated row is over, make one detached worktree and run `python3 tools/bench/regress.py` at each merge since the last clean measurement, oldest first. The first commit over tolerance is the cause; its handoff's cost section says what it expected. Fix forward with a perf brief, or revert if the cause is unclear.
+
+## The census
+
+The front end lowers every pool card of the pinned card release and compiles what it can. `census.counts` pins the counts as floors: lowered and compiled may only rise. A branch that raises them re-pins with `GX_CENSUS_PIN=1 cargo test -p gx-compile --test census` and quotes before and after; the top refusing kinds it prints rank the next front-end work. Without the card data the test skips and says so: that is not a pass.
+
+## The ledger
+
+A rule id `follows` only when a passing scenario cites it, none fails, a four-seat pass exists where the id is multiplayer-sensitive, and **a mutant (a deliberately wrong engine) fails that scenario** (`docs/hld/16-scenarios.md`, "Decisions"). A scenario that passes on a wrong engine proves nothing. Every handoff reports `follows` before and after; a change that builds a rule without a scenario and a mutant leaves it at `not-impl`.
+
+## Analytics
+
+`docs/hld/19-analytics.md` defines one row per merge: ledger by status and section, scenarios, mutants, census counts and top kinds, bench rows against the baseline, findings by severity. `snapshot` measures the tree and writes the row, the page and its charts; `backfill --git-log main` rebuilds history from tracked sources. Publish rounds run it ([publish-round](../publish-round/SKILL.md)).
+
+## Published numbers
+
+Only from the optimised release build, tagged with the commit (`git rev-parse --short HEAD`) and the backend. Re-audit every page that quotes a number when fresh data lands. Generated pages change through their generator (`tools/bench/page.py`, `tools/analytics/analytics.py`, `tools/site/roadmap.py`), never by hand.
+
+## The cost clause
+
+Fixes add cost. Every fix brief and every handoff says, for each path added per event, per decision or per slot: what it costs on the common path, why it is zero when the feature is absent (a count or flag kept by the fold that changes it, never a scan), and the before and after of the brief's rows. A fix that adds more than the gate's tolerance (read it with the command above) must say how the cost is recovered structurally, even if it does not build that. Every review and audit carries the longer clause in [wave-end](../wave-end/SKILL.md).

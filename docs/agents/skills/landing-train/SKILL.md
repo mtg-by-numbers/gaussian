@@ -1,0 +1,72 @@
+---
+name: landing-train
+description: Land finished worktrees onto a protected main - prep (commit, rebase, tests, gate), the train that queues them one after another and skips a failed item, the land loop that keeps queued pull requests up to date, and the remedy for every landing failure seen so far. Use whenever a worker hands back with a passing gate, and whenever a landing fails.
+---
+
+# The landing train
+
+Main requires a green `gate` check and an up-to-date branch, and merges by squash. Every merge leaves every other open pull request behind, so landing is serial: one train at a time, each item rebased onto the newest main and gated again.
+
+```mermaid
+flowchart LR
+  H[("handoff:<br/>gate PASS")] --> P["prep.sh"]
+  P -->|exit 0| PU["push, PR, auto-merge"]
+  P -->|exit 3 to 6| F["failure table"]:::key
+  PU --> L["land.sh"]
+  L -->|BEHIND| RB["rebase, push"]
+  RB --> L
+  L -->|merged| N["next item"]
+  L -->|fail| F
+```
+
+## Commands
+
+```sh
+# One worktree, by hand: commit, rebase onto main, set up, test, gate.
+tools/orch/prep.sh NAME origin/main "Commit subject: what changed"
+# A train: each item preps, pushes, opens its PR from $ORCH_STATE/pr/NAME.md, queues, waits.
+nohup tools/orch/train.sh 'w-one:Subject one' 'w-two:Subject two' > "$ORCH_STATE/logs/train-N.log" 2>&1 &
+# Wait for already-queued pull requests, rebasing any that fall behind.
+tools/orch/land.sh 412:w-one 413:w-two
+```
+
+| Rule | Why |
+|---|---|
+| run prep after EVERY rebase that brings in new main, before any push | a branch pushed after a hand rebase without tests and gate failed in CI more than once |
+| never push a branch whose rebase printed "Could not apply" | it carries an old copy of someone else's commit; prep stops with exit 3 first |
+| one train at a time; append new items to the next train, never chain trains by process id | two trains rebase the same branches against each other |
+| the PR body is written before the train starts (`$ORCH_STATE/pr/NAME.md`, template [pr-body](../worker-briefs/templates/pr-body.md)) | the train refuses an item without one |
+| an item whose commit is already made takes an empty message (`NAME:`) | prep then commits nothing |
+
+`prep.sh` exit codes: 0 ready; 2 usage; 3 rebase conflict (left in progress); 4 tests; 5 gate; 6 the gate rewrote tracked files. `train.sh` ends with `train: done; landed: ...; failed: NAME(stage) ...` and exits 1 if anything failed; the stage names the log to read (`$ORCH_STATE/logs/prep-NAME.log` or `land-NAME.log`).
+
+## Failure classes and remedies
+
+<!-- main-table -->
+| Failure | How it shows | Remedy |
+|---|---|---|
+| rebase conflict in a registration list (module list, dispatch arms, test or mutant list, appended table rows) | prep exit 3; both sides added lines | `python3 tools/orch/conflicts.py both FILE`, read the result, fix ordering or a length, `git add`, `git rebase --continue`, prep again with no message |
+| rebase conflict in a generated file (analytics, roadmap, bench pages, lock file, census pin) | prep exit 3 on a file a tool writes | `conflicts.py main FILE`, continue, run the file's generator (its header names it), amend |
+| the branch duplicates a fix main already has | conflict where both sides do the same thing | `conflicts.py main FILE`; check nothing of the branch's own work was in the hunk |
+| conflict in view or control internals, or any logic | prep exit 3 in engine code that is not a list | do not resolve it yourself: leave the rebase in progress and send the author the [merge hand-back](../worker-briefs/templates/brief-merge-handback.md) brief; `git add` and continue when it reports |
+| file-length ratchet after a merge | gate fails `ratchet` on a file over the cap | move a coherent block (a constant table, a helper family) to a child or family module; never add a baseline line |
+| a shared struct gained a field, or an enum a variant | compile errors in initialisers or a non-exhaustive match | add the field or arm on the branch's side; if the right value is not obvious, hand back |
+| two branches appended the same event-kind ordinal | spec or generator check fails after rebase | the later branch takes the next free ordinal and regenerates; kinds stay append-only |
+| a pinned hash or count moved (stream pins, census pin) | the pin test fails naming the env var to re-pin | re-pin with that variable (for example `GX_CENSUS_PIN=1`), say why in the commit message, and check the cause is the branch's |
+| a branch based on an unmerged branch | the rebase replays the other branch's commits and conflicts | record the base when the worktree is made; `prep.sh --onto SHA` (the train reads `$ORCH_STATE/bases/NAME`) |
+| a test that fails only after the rebase | prep exit 4 on a test the branch did not touch | suspect main first: run that test at main's tip in a clean worktree; red there is a main defect (fix alone, land first); green there means the interaction is the branch author's |
+| the gate rewrote tracked files | prep exit 6 (a lock file, formatted code) | review the diff, `git commit --amend --no-edit` the files, prep again |
+| format failure after a hand merge | gate fails `fmt` | `cargo fmt --all`, amend |
+| pull request DIRTY or its check red in CI only | `land.sh` exits 1 and says which | read the CI log; rebase and prep by hand, push, re-run `land.sh` |
+
+After any hand resolution: build, run the branch's tests and the gate (prep does), and write a journal row naming the file and what was kept.
+
+## A failed item
+
+`train.sh` skips it and lands the rest. For each failed item: read its log, apply the row above, and either put it on the next train or hand it back. A failure that repeats on different items is not the items' fault: stop and fix main or the tools.
+
+## Never
+
+- force-push main, or push any branch whose prep did not exit 0;
+- edit a bench baseline, a ratchet baseline or a protected path to make a landing pass;
+- land a branch whose handoff says the gate failed, without reading why.

@@ -1,0 +1,15 @@
+mod alpha;
+<<<<<<< HEAD
+mod beta;
+mod gamma;
+=======
+mod delta;
+>>>>>>> 1a2b3c4 (add delta)
+mod omega;
+<<<<<<< HEAD
+const N: usize = 3;
+||||||| base
+const N: usize = 2;
+=======
+const N: usize = 4;
+>>>>>>> 1a2b3c4 (add delta)
