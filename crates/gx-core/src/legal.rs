@@ -19,7 +19,7 @@
 
 use gx_state::event::EmitStore;
 
-use crate::control::{DecisionKind, FrameKind, FrameRef, game, priority};
+use crate::control::{DecisionKind, FrameKind, FrameRef, choose, game, priority};
 
 /// Action classes: bits 24 to 31 of an action code. Canonical order sorts by
 /// class first, so a pass is always entry 0 of a priority decision.
@@ -192,6 +192,7 @@ pub fn enumerate<G: EmitStore>(g: &mut G, posing: FrameRef, kind: DecisionKind, 
     match posing.kind {
         FrameKind::Game => game::enumerate(g, posing, kind, sink),
         FrameKind::Priority => priority::enumerate(g, posing, kind, sink),
+        FrameKind::Choose => choose::enumerate(g, posing, kind, sink),
         _ => {}
     }
 }

@@ -1,0 +1,26 @@
+# The next turn's untap step untaps only the active seat's permanents, and
+# gives no priority: the next decision is in the upkeep.
+scenario untap-active-seat-only
+cites 502.3 502.4 500.3
+source cr-rule 502.3
+seats 2
+format duel
+tag turn
+
+[setup]
+card p1 battlefield "Forest" as @mine tapped
+card p2 battlefield "Forest" as @theirs tapped
+card p1 library "Forest" x2
+card p2 library "Forest" x2
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+untapped @mine
+tapped @theirs
+events Untap 1
+events Draw 0

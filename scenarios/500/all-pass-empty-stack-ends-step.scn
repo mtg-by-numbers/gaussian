@@ -1,0 +1,26 @@
+# Four seats pass in succession with an empty stack: the upkeep ends, the
+# draw step begins and the active seat draws one card as it begins.
+scenario all-pass-empty-stack-ends-step
+cites 500.2 117.4 117.3d 504.1 503.1
+source cr-rule 500.2
+seats 4
+format duel
+tag turn priority
+
+[setup]
+card p1 library "Forest" x3
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events StepEnd 1
+events StepBegin 1
+events Draw 1
+count p1 hand 1
+count p1 library 2

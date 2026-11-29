@@ -583,6 +583,7 @@ fn dispatch<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
         FrameKind::Turn => turn::run(cx, top),
         FrameKind::Step => step::run(cx, top),
         FrameKind::Priority => priority::run(cx, top),
+        FrameKind::Choose => choose::run(cx, top),
         other => Ok(Flow::Halt(other)),
     }
 }
@@ -596,6 +597,7 @@ fn resume<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     match posing.kind {
         FrameKind::Game => game::resume(cx, posing, d, code),
         FrameKind::Priority => priority::resume(cx, posing, d, code),
+        FrameKind::Choose => choose::resume(cx, posing, d, code),
         other => Err(StepError::Unbuilt(other)),
     }
 }
