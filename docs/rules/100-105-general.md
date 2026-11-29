@@ -70,7 +70,7 @@ No allocation.
 | 102.2 | Two-player opponent | `gx-compile::filter` `Opponents` operand | `compile` | follows |
 | 102.3-102.4 | Teams, teammates, "your team" | `gx-state::store` seat `team` field (designed in [13](../hld/13-multiplayer.md)) | `table` | n/a: no team modes |
 | 103 | Group title | none | `definition` | none |
-| 103.1 | Who chooses the starting player | `gx-core::control::game` with `gx-state::rng` | `frame` | follows |
+| 103.1 | Who chooses the starting player | `gx-core::control::game` with `gx-state::rng` | `frame` | follows: the random result's winner chooses the starting seat through one `Choose` (`start_choosing`); `start` and `start_with` seat the random result itself |
 | 103.1a-103.1c | Starting team, archenemy, Power Play | `gx-core::control::game` | `frame` | n/a |
 | 103.2-103.2a | Extra steps; sideboards set aside | `gx-core::control::game` | `frame` | follows |
 | 103.2b | Revealing a card with a deck-condition ability from outside the game | `gx-core::control::game` reveal decision | `decision` | not-impl: no reveal |
@@ -79,7 +79,7 @@ No allocation.
 | 103.3-103.3a | Shuffle decks and supplementary decks | `gx-state::zone` `Shuffle` in the `Game` frame | `event` | follows |
 | 103.4 | Starting life 20 | `gx-core::control::game` | `frame` | follows |
 | 103.4a-103.4e | Starting life by variant | `gx-core::control::game` life table by variant | `frame` | n/a except 103.4c (follows) |
-| 103.5 | Opening hand and mulligans | `gx-core::control::game` mulligan decisions | `frame` | deviates: allowance cap |
+| 103.5 | Opening hand and mulligans | `gx-core::control::game` mulligan decisions | `frame` | deviates: allowance cap; the bottoms wait until every live seat has kept, then go one `Choose` per seat in APNAP order from the starting seat |
 | 103.5a | Vanguard hand size | `gx-core::control::game` | `frame` | n/a |
 | 103.5b | Actions "any time you could mulligan" | `gx-core::control::game` mulligan decision lists them | `decision` | not-impl |
 | 103.5c | Free first mulligan in multiplayer and Brawl | `gx-core::control::game` | `frame` | deviates: counts toward the allowance |

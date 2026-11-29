@@ -3,12 +3,14 @@
 //! Design: [04-control-stack.md](../../../../docs/hld/04-control-stack.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 //! Rules: [100 to 105](../../../../docs/rules/100-105-general.md).
 //!
-//! The `Game` frame is always the bottom frame. Its `pc` walks three stages:
+//! The `Game` frame is always the bottom frame. Its `pc` walks these stages:
 //!
 //! | pc | stage | does |
 //! |---|---|---|
 //! | [`pc::DEAL`] | deal | starting seat by a `Chance` from the env's chance source (CR 103.1), every library shuffled through it (103.3), seven cards drawn (103.5) |
 //! | [`pc::MULLIGAN`] | mulligans | one keep-or-mulligan decision per seat in turn order from the starting seat, round after round; a keep after `k` mulligans bottoms `k` cards through a `Choose` (London mulligan, 103.5), one fewer when the format row makes the first mulligan free (103.5c) |
+//! | [`pc::BOTTOM`] | bottoms | once every live seat has kept, each seat that mulliganed bottoms its cards through a `Choose`, in APNAP order from the starting seat (101.4, 103.5) |
+//! | [`pc::FIRST`] | start choice | entered from the deal by [`start_choosing`]: the random result's winner chooses the starting seat through a `Choose` (103.1); the rest of the deal follows the answer |
 //! | [`pc::PLAYING`] | turns | whenever `Game` is the top frame, pushes the next `Turn` frame (103.8, 500.7) |
 //!
 //! [`start`] runs before the first `step`: it checks the whole setup, then
@@ -19,7 +21,10 @@
 //! the setup does not fit (Neon-218 F10). All writes go through `emit`.
 //!
 //! The frame's two reserve bytes hold the mulligan stage's kept-seat mask
-//! (low byte) and cursor (high byte), cleared at [`pc::PLAYING`]; once turns
+//! (low byte) and cursor (high byte), cleared at [`pc::PLAYING`]; before the
+//! deal, [`start_choosing`] sets bit 1 of the low byte. `ring[0]` holds each
+//! seat's bottom count (one byte per seat) from its keep to the bottoms
+//! (the priority ring is unused until turns begin). Once turns
 //! begin, `start` holds the seat of the latest normal turn, so turn order
 //! resumes after an extra turn from that seat (500.7). 04-frame-game.toml
 //! names neither use (doc conflict in the handoff).
@@ -34,7 +39,7 @@ use gx_state::store::d04_control_stack::{FrameGame, FrameHeader, FrameTurn};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
 use super::{Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, step};
-use crate::legal::{Sink, class, class_of, code};
+use crate::legal::{Sink, arg_of, class, class_of, code};
 
 /// The `Game` frame's stages (its header `pc`).
 pub mod pc {
@@ -44,6 +49,12 @@ pub mod pc {
     pub const MULLIGAN: u16 = 1;
     /// Turns: push the next `Turn` frame whenever `Game` is on top.
     pub const PLAYING: u16 = 2;
+    /// Bottoms after every seat has kept: one `Choose` per seat that
+    /// mulliganed, in APNAP order from the starting seat (CR 103.5, 101.4).
+    pub const BOTTOM: u16 = 3;
+    /// The winner of the random result chooses the starting seat (CR 103.1);
+    /// the shuffles, `GameSetup` and hands wait for the answer.
+    pub const FIRST: u16 = 4;
     /// `REDRAW | seat`: the seat's mulligan put its hand on the bottom;
     /// shuffle its library and draw a new hand (CR 103.5), then back to
     /// [`MULLIGAN`]. A stage of its own, so a hand move that waits in a
@@ -65,6 +76,10 @@ const TAKEN: usize = offset_of!(FrameGame, reserve);
 const MULL: usize = offset_of!(FrameGame, mull);
 /// Kept-seat mask (low byte) and cursor (high byte).
 const KEPT: usize = offset_of!(FrameGame, reserve);
+/// `reserve` low byte, before the deal: the winner chooses the starting seat.
+const ASK_START: u64 = 2;
+/// During the mulligans, one byte per seat: the cards it bottoms.
+const BOTTOMS: usize = offset_of!(FrameGame, ring);
 
 /// What the host supplies to start a game (CR 100.2: the deck is the host's).
 #[derive(Clone, Copy, Debug)]
@@ -98,6 +113,27 @@ pub fn start_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     setup: &Setup<'_>,
     options: Options,
+) -> Result<(), StepError> {
+    start_inner(cx, setup, options, false)
+}
+
+/// [`start_with`] where the winner of the random result chooses the
+/// starting seat (CR 103.1): the deal stops at one `Choose` listing every
+/// live seat, and its answer is the starting seat. [`start`] and
+/// [`start_with`] keep the random result as the starting seat.
+pub fn start_choosing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    setup: &Setup<'_>,
+    options: Options,
+) -> Result<(), StepError> {
+    start_inner(cx, setup, options, true)
+}
+
+fn start_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    setup: &Setup<'_>,
+    options: Options,
+    ask: bool,
 ) -> Result<(), StepError> {
     let n = setup.decks.len();
     if cx.g.regions().control.depth != 0 {
@@ -135,6 +171,10 @@ pub fn start_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             .with_b(card as u32 | (s as u32) << 24);
             cx.emit_with(&ev, &[])?;
         }
+    }
+    if ask {
+        let at = cx.top().ok_or(StepError::NoGame)?.at as usize;
+        cx.set(at + KEPT, 1, ASK_START)?;
     }
     Ok(())
 }
@@ -254,6 +294,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     match f.pc {
         pc::DEAL => deal(cx, f),
         pc::MULLIGAN => mulligans(cx, f),
+        pc::BOTTOM => bottoms(cx, f),
+        pc::FIRST => first(cx, f),
         pc::PLAYING => {
             push_next_turn(cx, f.at as usize)?;
             Ok(Flow::Continue)
@@ -269,13 +311,34 @@ fn deal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
     let n = cx.seats();
-    let live = cx.live_mask();
     let b = cx.batch()?;
     let start = seating(cx, n)?;
     cx.emit_with(
         &Event::chance(b, Purpose::Seating, n as u32, start, C::FLAG),
         &[],
     )?;
+    if cx.read(at + KEPT, 1) & ASK_START != 0 {
+        // CR 103.1: the winner chooses; the rest of the deal waits.
+        cx.set(at + START, 1, start as u64)?;
+        cx.set(at + KEPT, 1, 0)?;
+        cx.set_pc(f.at, pc::FIRST)?;
+        return Ok(Flow::Continue);
+    }
+    deal_rest(cx, f, b, start as u8)?;
+    Ok(Flow::Continue)
+}
+
+/// The deal from `GameSetup` on, once the starting seat is known: the
+/// shuffles (CR 103.3) and the opening hands (103.5).
+fn deal_rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    b: u16,
+    start: u8,
+) -> Result<(), StepError> {
+    let at = f.at as usize;
+    let n = cx.seats();
+    let live = cx.live_mask();
     let format =
         cx.g.regions()
             .seat_fields
@@ -284,7 +347,7 @@ fn deal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .unwrap_or(0);
     // The deal's `GameSetup` keeps the options the setup chose.
     let autopay = super::cast::autopay_on(cx.g);
-    cx.emit_with(&game_setup(b, n, start as u8, format, 0, autopay), &[])?;
+    cx.emit_with(&game_setup(b, n, start, format, 0, autopay), &[])?;
     cx.set(at + START, 1, start as u64)?;
     for s in 0..n {
         if live & (1 << s) != 0 {
@@ -301,7 +364,24 @@ fn deal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     step::propose(cx, f.at, k)?;
-    Ok(Flow::Continue)
+    Ok(())
+}
+
+/// [`pc::FIRST`]: the random result's winner, or the next live seat from it
+/// when it has left (CR 800.4a), chooses the starting seat (CR 103.1).
+fn first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Flow, StepError> {
+    let n = cx.seats();
+    let live = cx.live_mask();
+    let w = cx.read(f.at as usize + START, 1) as usize;
+    let seat = live_from(w % n.max(1), live, n).ok_or(StepError::BadFrame(f.at))? as u8;
+    Ok(Flow::Decide(super::Ask {
+        seat,
+        answerer: seat,
+        kind: DecisionKind::Choose,
+    }))
 }
 
 /// [`pc::REDRAW`]: after a mulligan's hand move, seat `s` shuffles and
@@ -361,14 +441,62 @@ fn mulligans<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             answerer: seat,
             kind: DecisionKind::Mulligan,
         })),
-        None => {
-            // Neon-218 F6: the mulligan bytes do not outlive the stage.
-            cx.set(at + KEPT, 2, 0)?;
-            cx.set(at + MULL, 1, 0)?;
-            cx.set_pc(f.at, pc::PLAYING)?;
+        None if cx.read(at + BOTTOMS, 8) != 0 => {
+            // CR 103.5: every seat has kept; the bottoms begin.
+            cx.set_pc(f.at, pc::BOTTOM)?;
             Ok(Flow::Continue)
         }
+        None => finish_mulligans(cx, f),
     }
+}
+
+/// Neon-218 F6: the mulligan bytes do not outlive the stage.
+fn finish_mulligans<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    cx.set(at + KEPT, 2, 0)?;
+    cx.set(at + MULL, 1, 0)?;
+    cx.set_pc(f.at, pc::PLAYING)?;
+    Ok(Flow::Continue)
+}
+
+/// [`pc::BOTTOM`]: the next seat, in APNAP order from the starting seat
+/// (CR 101.4), that still owes cards puts them on the bottom of its library
+/// through a `Choose` (CR 103.5); a seat that has left owes nothing
+/// (CR 800.4a). When none is left the mulligan stage ends.
+fn bottoms<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    let n = cx.seats();
+    let live = cx.live_mask();
+    let start = cx.read(at + START, 1) as usize;
+    for k in 0..n {
+        let s = (start + k) % n;
+        let owed = cx.read(at + BOTTOMS + s, 1) as u8;
+        if owed == 0 {
+            continue;
+        }
+        cx.set(at + BOTTOMS + s, 1, 0)?;
+        if live & (1 << s) == 0 {
+            continue;
+        }
+        let spec = super::choose::Spec {
+            kind: super::choose::kind::HAND,
+            seat: s as u8,
+            min: owed,
+            max: owed,
+            apnap: false,
+            dest: f.at,
+            reg: 0,
+        };
+        super::choose::push(cx, &spec)?;
+        return Ok(Flow::Continue);
+    }
+    finish_mulligans(cx, f)
 }
 
 /// Pushes the next `Turn` frame (CR 103.8, 500.7): the newest queued extra
@@ -467,6 +595,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let at = f.at as usize;
     let s = d.seat as usize;
+    if f.pc == pc::FIRST {
+        return resume_first(cx, f, action);
+    }
     let w = cx.read(at + KEPT, 2) as u16;
     let (mut kept, cur) = ((w & 0xff) as u8, (w >> 8) as u8);
     let round = cx.read(at + MULL, 1) as u8;
@@ -498,18 +629,26 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     cx.set(at + KEPT, 2, (kept as u16 | (cur as u16 + 1) << 8) as u64)?;
     if bottom > 0 {
-        let spec = super::choose::Spec {
-            kind: super::choose::kind::HAND,
-            seat: d.seat,
-            min: bottom,
-            max: bottom,
-            apnap: false,
-            dest: f.at,
-            reg: 0,
-        };
-        super::choose::push(cx, &spec)?;
+        // The bottoms wait until every live seat has kept ([`bottoms`]).
+        cx.set(at + BOTTOMS + s, 1, bottom as u64)?;
     }
     Ok(())
+}
+
+/// The start choice's answer (CR 103.1): the chosen seat starts; the deal
+/// goes on from `GameSetup`.
+fn resume_first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    action: u32,
+) -> Result<(), StepError> {
+    let live = cx.live_mask();
+    let s = arg_of(action);
+    if class_of(action) != class::CHOOSE || s >= 8 || live & (1 << s) == 0 {
+        return Err(StepError::OutOfRange);
+    }
+    let b = cx.batch()?;
+    deal_rest(cx, f, b, s as u8)
 }
 
 /// The row for one bottomed card from a `Choose` (CR 103.5): it goes to
@@ -533,6 +672,15 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     kind: DecisionKind,
     sink: &mut Sink,
 ) {
+    if kind == DecisionKind::Choose && f.pc == pc::FIRST {
+        let live = cx.live_mask();
+        for s in 0..8u32 {
+            if live & (1 << s) != 0 && !sink.push(code(class::CHOOSE, s)) {
+                return;
+            }
+        }
+        return;
+    }
     if kind != DecisionKind::Mulligan {
         return;
     }

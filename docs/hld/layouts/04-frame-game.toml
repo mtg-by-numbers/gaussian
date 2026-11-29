@@ -9,6 +9,6 @@ fields = [
   { name = "forced", bytes = 2, type = "u16", kind = "control", note = "Resolve pops since the last action other than a pass or a one-option choice; arms loop detection at 16" },
   { name = "ring_n", bytes = 1, type = "u8", kind = "control" },
   { name = "ring_at", bytes = 1, type = "u8", kind = "control" },
-  { name = "reserve", bytes = 2, kind = "reserve", note = "mulligans: kept-seat mask (low byte) and cursor (high byte), cleared at PLAYING; then low byte bit 0: the first normal turn was pushed (CR 103.1, 500.11)" },
-  { name = "ring[8]", bytes = 64, type = "u64 x 8", kind = "control", note = "masked fingerprints at the last eight armed Priority pushes (CR 733.4, 104.4b)" },
+  { name = "reserve", bytes = 2, kind = "reserve", note = "mulligans: kept-seat mask (low byte) and cursor (high byte), cleared at PLAYING; then low byte bit 0: the first normal turn was pushed (CR 103.1, 500.11); before the deal, bit 1 asks the winner who starts (CR 103.1)" },
+  { name = "ring[8]", bytes = 64, type = "u64 x 8", kind = "control", note = "masked fingerprints at the last eight armed Priority pushes (CR 733.4, 104.4b); during mulligans, ring[0] holds each seat's bottom count, one byte per seat (CR 103.5)" },
 ]
