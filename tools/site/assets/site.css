@@ -143,6 +143,30 @@ code, kbd, pre { font-family: var(--f-mono); }
 .sev-later { background: var(--sev-2); color: var(--sev-ink-2); }
 .sev-nit { background: var(--sev-3); color: var(--sev-ink-3); }
 
+/* Folds: reference detail closed behind a one-line summary (docs/README.md rule 2) */
+details.fold { margin: 18px 0 22px; border: 1px solid var(--rule); border-radius: 8px; background: var(--panel); max-width: 100%; }
+details.fold > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 10px; padding: 10px 14px;
+  font-size: var(--s-1); font-weight: 600; color: var(--fg); border-radius: 8px; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::before { content: "›"; flex: none; display: inline-block; width: 12px; color: var(--accent); font-weight: 700;
+  transition: transform .12s; }
+details.fold[open] > summary::before { transform: rotate(90deg); }
+details.fold > summary:hover { background: var(--accent-soft); }
+details.fold > summary::after { content: "show"; margin-left: auto; font: 500 11px/1.6 var(--f-mono); color: var(--muted);
+  border: 1px solid var(--rule-strong); border-radius: 99px; padding: 0 8px; }
+details.fold[open] > summary::after { content: "hide"; }
+details.fold[open] > summary { border-bottom: 1px solid var(--rule); border-radius: 8px 8px 0 0; }
+details.fold > summary code { font-weight: 500; }
+.fold-body { padding: 2px 14px 6px; }
+.fold-body > .tw, .fold-body > .dia, .fold-body > figure { margin: 12px 0; }
+/* A table that is the whole fold runs edge to edge, so a wide one loses no width to the frame. */
+.fold-body > .tw:only-child { margin: -2px -14px -6px; max-width: none; border: 0; border-radius: 0 0 8px 8px; }
+.fold-body > p, .fold-body > ul, .fold-body > ol { max-width: var(--measure); }
+.foldbar { display: flex; justify-content: flex-end; margin: -6px 0 10px; max-width: none !important; }
+.foldbar button { font: inherit; font-size: var(--s-0); color: var(--muted); background: var(--panel); cursor: pointer;
+  border: 1px solid var(--rule-strong); border-radius: 7px; padding: 4px 10px; }
+.foldbar button:hover { color: var(--fg); border-color: var(--accent); }
+
 /* Diagrams and figures */
 .dia { margin: 22px 0; padding: 18px 14px; border: 1px solid var(--rule); border-radius: 8px; background: var(--panel); overflow-x: auto; }
 pre.mermaid { margin: 0; background: none; border: 0; text-align: center; font-size: var(--s-0); color: var(--muted); white-space: pre; }
@@ -201,4 +225,5 @@ figure.chart svg { width: 100%; max-width: 760px; height: auto; display: block; 
   .prose h2 { break-after: avoid; } .dia, figure, .tw, pre { break-inside: avoid; }
   .tw { overflow: visible; border: 0; } .tw.wide table { min-width: 0; } .tw th { position: static; }
   .prose a { color: inherit; }
+  .foldbar { display: none; } details.fold > summary::after { display: none; }
 }

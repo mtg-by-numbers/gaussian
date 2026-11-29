@@ -6,13 +6,14 @@ engine applies the agreed prefix with `apply_run` and checks each action as its
 turn comes. Loops are found by comparing store hashes at `Priority` pushes; a
 loop of only mandatory actions ends the game in a draw. An illegal action never
 reaches the store as a committed change: the `Cast` and `Activate` frames open
-the **undo mark** at 601.2a and close it at `CastCommitted` (D6). Every journal
-mode, `NoJournal` included, keeps the events since the newest open mark in a
-fixed buffer in the store, so a fork carries an open mark; overflow is a
-capacity stall. Rolling back restores those events and truncates the control
-stack to the pointer the mark recorded. Mechanisms:
-[the control stack](../hld/04-control-stack.md),
-[events and journal](../hld/03-events-journal.md). Terms: [glossary](../glossary.md).
+the **undo mark** at 601.2a and close it at `CastCommitted` (D6).
+
+Every journal mode, `NoJournal` included, keeps the events since the newest open
+mark in a fixed buffer in the store, so a fork carries an open mark; overflow is
+a capacity stall. Rolling back restores those events and truncates the control
+stack to the pointer the mark recorded. Mechanisms: [the control
+stack](../hld/04-control-stack.md), [events and
+journal](../hld/03-events-journal.md). Terms: [glossary](../glossary.md).
 
 ## Mechanism
 

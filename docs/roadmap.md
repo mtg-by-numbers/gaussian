@@ -24,6 +24,9 @@ is updated.
 
 ## The same data as a table
 
+<details>
+<summary>Every workstream as a table: state, dates and measure, one row each</summary>
+
 <!-- roadmap-table:begin -->
 As of 2026-11-29 13:07 UTC.
 
@@ -48,6 +51,8 @@ As of 2026-11-29 13:07 UTC.
 | Play | Server and browser client | planned | Dec 07 | Dec 21 | not started |
 | Play | Four-seat Commander games, real decks | planned | Dec 10 | Dec 31 | not started |
 <!-- roadmap-table:end -->
+
+</details>
 
 ## Where each number comes from
 

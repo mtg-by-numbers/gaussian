@@ -1,15 +1,20 @@
 # Everything in: deferred rules and their landing plans (HLD to LLD)
 
-Nothing is out of scope forever ([D23](00-decisions.md)). The 365 CR ids that the
-rules docs mark `out-of-scope` today become 331 `deferred` ids in 16 groups, each
-with a landing plan below, and 34 `definition` ids with no game effect. Every
-deferred group lands only on capacity reserved now ([D24](00-decisions.md)): 8 of
-the 32 reserved event kinds, 5 facets, 10 zone-number blocks, 5 seat bytes, 7
-header bytes, one slot field, one store pool and two frame kinds. A landing adds
-rows, tables and code; it never changes an existing record layout or number, and a
-freeze test proves it. Terms: [glossary](../glossary.md).
+Nothing is out of scope forever ([D23](00-decisions.md)). The 365 CR ids that
+the rules docs mark `out-of-scope` today become 331 `deferred` ids in 16 groups,
+each with a landing plan below, and 34 `definition` ids with no game effect.
+Every deferred group lands only on capacity reserved now
+([D24](00-decisions.md)): 8 of the 32 reserved event kinds, 5 facets, 10
+zone-number blocks, 5 seat bytes, 7 header bytes, one slot field, one store pool
+and two frame kinds.
+
+A landing adds rows, tables and code; it never changes an existing record layout
+or number, and a freeze test proves it. Terms: [glossary](../glossary.md).
 
 ## Rules designed here
+
+<details>
+<summary>Deferred rule groups and the rules docs that point here: 16 rows</summary>
 
 | Group | CR ids | Count | Rules docs that point here |
 |---|---|---:|---|
@@ -29,6 +34,8 @@ freeze test proves it. Terms: [glossary](../glossary.md).
 | Ante | 407 to 407.4, 800.4n | 6 | [400-408](../rules/400-408-zones.md), [800](../rules/800-multiplayer.md) |
 | Host-imposed results | 104.3k, 104.4i | 2 | [100-105](../rules/100-105-general.md) |
 | **Should be `definition`** | 201.1, 201.3c, 201.6, 203.1, 204.1, 206.1, 206.2, 206.5, 207.2b, 207.3, 213.1 to 213.1g, 306.4, 306.7, 733.1a, 733.1c, 800.3, 100.6, 100.6a, 100.6b, 724.5b, 714.1 to 714.5 | 34 | [200-213](../rules/200-213-parts-of-a-card.md), [300-310](../rules/300-310-card-types.md), [733-734](../rules/733-734-shortcuts-illegal-actions.md), [800](../rules/800-multiplayer.md), [100-105](../rules/100-105-general.md), [724-730](../rules/724-730-control-designations-subgames.md), [712-714](../rules/712-714-double-faced.md) |
+
+</details>
 
 The `definition` rows describe printing, presentation, retired rules or tournament
 procedure; they constrain nothing the engine does. CR 714 (substitute cards) is
@@ -605,6 +612,9 @@ Each value's CR id. A `-` is a column with no meaning for that row; "multiplayer
 in Free mulligan means free only above two seats, and "skipped" means the
 starting seat skips its first draw only at two seats.
 
+<details>
+<summary>Card coverage by format, column by column: 16 rows</summary>
+
 | Column | Commander | Brawl | Legacy to Standard |
 |---|---|---|---|
 | Row | the header's `format` byte ([13](13-multiplayer.md)) | same | same |
@@ -623,6 +633,8 @@ starting seat skips its first draw only at two seats.
 | Multiplayer | 903.2, 806.2 | 903.12a (903.2) | 806.2 |
 | Outside game | 903.11 | 903.12a (903.11) | 400.11b |
 | Legality field | bits 0 to 1 above | the Commander field; 903.12b's Standard pool is `deferred` | its own field above |
+
+</details>
 
 **Order of work**: Commander first, because it is the headline format and its pool
 is nearly every card; then the Legacy and Vintage pool, which adds the cards

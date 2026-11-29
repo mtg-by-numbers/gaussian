@@ -3,13 +3,14 @@
 Combat is five step frames under one `Turn` frame, plus a `CombatDamage` frame
 that runs once or twice. Declarations are **legal by construction**: a seat
 declares one creature per action ([D16](00-decisions.md)), each action is one
-`DeclareAttacker` or `DeclareBlocker` event written to the combatant table,
-and exec offers an option only when some completion of the declaration still
-obeys every restriction and the maximum number of requirements (CR 508.1d,
-509.1c). The maximum comes from a min-cost flow whose nodes and arcs live in
-`Scratch` ([D2](00-decisions.md)), never from listing declarations. Damage
-leaves the frame as one event batch per damage step
-([CR 120](../rules/120-damage.md)). Terms: [glossary](../glossary.md).
+`DeclareAttacker` or `DeclareBlocker` event written to the combatant table, and
+exec offers an option only when some completion of the declaration still obeys
+every restriction and the maximum number of requirements (CR 508.1d, 509.1c).
+The maximum comes from a min-cost flow whose nodes and arcs live in `Scratch`
+([D2](00-decisions.md)), never from listing declarations.
+
+Damage leaves the frame as one event batch per damage step ([CR
+120](../rules/120-damage.md)). Terms: [glossary](../glossary.md).
 
 ## Rules designed here
 
@@ -92,11 +93,13 @@ Triggers fire at the end of the declare frames, from the closing batch
 the batch (attacks alone, 506.5), once per instance. Frenzy (702.68) is an
 `Act{BlockersDeclared}` entry: the `DeclareBlockers` frame's closing batch
 carries one `Act{BlockersDeclared}` per defending seat, and the entry fires
-when its source's combatant row has no block pair (509.1h). A `DeclareAttacker`
-or `DeclareBlocker` with the `entered` flag (508.4, 509.4) writes `COMBAT` but
-is never "declared": attack, block and exalted entries skip it (508.3a, 509.3a).
-The step frame then pushes `CombatDamage` for the first-strike step if any
-combatant has first or double strike, then for the regular step (510.4).
+when its source's combatant row has no block pair (509.1h).
+
+A `DeclareAttacker` or `DeclareBlocker` with the `entered` flag (508.4, 509.4)
+writes `COMBAT` but is never "declared": attack, block and exalted entries skip
+it (508.3a, 509.3a). The step frame then pushes `CombatDamage` for the
+first-strike step if any combatant has first or double strike, then for the
+regular step (510.4).
 
 ### Decisions
 
@@ -126,13 +129,13 @@ above is the four-seat form; the store sizes the region 16 + N.
 
 Every width scales with the seat count S
 ([01](01-store-identity-zones.md#byte-ledger) gives S and every row's bytes).
-The combatant table holds S/4 rows and as many block pairs; row indexes are
-u16. A combatant or block pair past S/4 is a capacity stall, counted, never a silent drop; G0 measures the largest token combat in
-the corpus against it. An object's combat role is the
-attacking and blocking bits of its slot status; its row is found by a scan of
-the live rows, which number a few dozen in a typical combat. The table is
-cleared when the combat phase ends (CR 511.3). Exceeding a capacity is a
-counted capacity stall, never a silent drop.
+The combatant table holds S/4 rows and as many block pairs; row indexes are u16.
+A combatant or block pair past S/4 is a capacity stall, counted, never a silent
+drop; G0 measures the largest token combat in the corpus against it. An object's
+combat role is the attacking and blocking bits of its slot status; its row is
+found by a scan of the live rows, which number a few dozen in a typical combat.
+The table is cleared when the combat phase ends (CR 511.3). Exceeding a capacity
+is a counted capacity stall, never a silent drop.
 
 The three combat frames (04's frame table rows):
 
@@ -192,14 +195,16 @@ flowchart TB
 ```
 
 The graph runs from a source to each blocker (capacity n), from blocker to
-attacker for each legal pair, and from each attacker to the sink (capacity
-max). With no requirement, every locally legal option is extendable except
-under menace and count bounds. Rewards are cost -k on an arc that obeys k
-requirement units at once (a blocker under "blocks each combat if able" and
-"must block this creature" blocking that creature weighs 2), so the flow's
-cost counts requirements, not arcs; each attacker with a minimum blocker count that a reward
-touches gets two cases, 0 or at least `min`; successive shortest paths stop at
-the first non-negative path, and M is minus the best cost over the cases.
+attacker for each legal pair, and from each attacker to the sink (capacity max).
+With no requirement, every locally legal option is extendable except under
+menace and count bounds.
+
+Rewards are cost -k on an arc that obeys k requirement units at once (a blocker
+under "blocks each combat if able" and "must block this creature" blocking that
+creature weighs 2), so the flow's cost counts requirements, not arcs; each
+attacker with a minimum blocker count that a reward touches gets two cases, 0 or
+at least `min`; successive shortest paths stop at the first non-negative path,
+and M is minus the best cost over the cases.
 
 ```text
 extendable(prefix, option):
@@ -231,14 +236,16 @@ planeswalkers, battles). Without count or alone checks the creatures are
 independent, and an option is extendable iff it obeys as many of that
 creature's requirements as its best option does: O(1) per option.
 
-**Combat check** (CR 506.4): while the combatant table is not empty, `act`
-ends every event batch whose write-set meets `CE`, `CONTROLLER` or `CHARS_BASE`
-(the inputs of types and control) by pulling `chars` for each combatant row.
-A creature that stopped being a creature, or an attacked planeswalker or
-battle that stopped being one, gets a `RemoveFromCombat` in the same `act`
-(506.4, 506.4d, 506.4e). A combatant's `PhaseOut` gets one directly; its
-`ZoneMove` or `ControlChange` needs none, since that event's fold clears its
-combatant row and status bits. Outside combat the check costs one compare.
+#### Combat check (CR 506.4)
+
+While the combatant table is not empty, `act` ends every event batch whose
+write-set meets `CE`, `CONTROLLER` or `CHARS_BASE` (the inputs of types and
+control) by pulling `chars` for each combatant row. A creature that stopped
+being a creature, or an attacked planeswalker or battle that stopped being one,
+gets a `RemoveFromCombat` in the same `act` (506.4, 506.4d, 506.4e). A
+combatant's `PhaseOut` gets one directly; its `ZoneMove` or `ControlChange`
+needs none, since that event's fold clears its combatant row and status bits.
+Outside combat the check costs one compare.
 
 **Damage assignment (CR 510.1).**
 
@@ -280,20 +287,23 @@ flowchart LR
   SP --> BF["blocked flag<br/>on the band"]
 ```
 
-Each member of an attacking band stays its own attacker node in the pair
-graph, with its own evasion and its own blocker bounds: a blocker has an arc to
-a member only when it may legally block that member, and a bound such as
-menace (at least two) or "can't be blocked by more than one creature" counts
-only the blockers declared on that member, because CR 509.1b and 509.1c apply
+Each member of an attacking band stays its own attacker node in the pair graph,
+with its own evasion and its own blocker bounds: a blocker has an arc to a
+member only when it may legally block that member, and a bound such as menace
+(at least two) or "can't be blocked by more than one creature" counts only the
+blockers declared on that member, because CR 509.1b and 509.1c apply
 restrictions to the creature blockers are declared on, not to bandmates that
-become blocked through it. A menace creature banded with a vanilla one can be
-blocked by one creature declared on the vanilla member. During declaration a
-`DeclareBlocker` writes only the declared pair. When the seat finishes and the
-declaration is legal, one event batch spreads it (702.22h, 509.1h): for each
-declared pair on a band member, a block pair for every bandmate and the
-blocked flag on each. An effect that makes one member blocked makes the whole
-band blocked (702.22i) by the same spread. The arc's reward is the requirement
-units obeyed by blocking that member.
+become blocked through it.
+
+A menace creature banded with a vanilla one can be blocked by one creature
+declared on the vanilla member. During declaration a `DeclareBlocker` writes
+only the declared pair.
+
+When the seat finishes and the declaration is legal, one event batch spreads it
+(702.22h, 509.1h): for each declared pair on a band member, a block pair for
+every bandmate and the blocked flag on each. An effect that makes one member
+blocked makes the whole band blocked (702.22i) by the same spread. The arc's
+reward is the requirement units obeyed by blocking that member.
 
 ### Read-sets and write-sets
 
@@ -426,7 +436,8 @@ replaces an invalid proposal by a witness.
 | phase.rs | [`BlockDeclarationConstraints`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/combat.rs#L2822), [`best_free_declaration`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/combat.rs#L3085), [`combat_first_strike_participants`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/combat_damage.rs#L458) | Exact search over each blocker's capacity-bounded choices, pruned by memoized upper bounds; the score is the most requirements obeyable without paying a tax. | blocks correct; damage correct | The maximum is exact and tax-free, matching 509.1c, but the search is exponential in blockers with no bound and keeps its memo in a `HashMap`. First-strike participants are snapshotted once and stored in the combat state ([combat_damage.rs#L158](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/combat_damage.rs#L158)), as 510.4 says. |
 
 Removal from combat, for comparison: Forge
-[`Combat.removeFromCombat`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/combat/Combat.java#L602) and
+[`Combat.removeFromCombat`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/combat/Combat.java#L602)
+and
 [`removeAbsentCombatants`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/combat/Combat.java#L641)
 sweep for absent cards; XMage
 [`Combat.removeFromCombat`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/combat/Combat.java#L1619)

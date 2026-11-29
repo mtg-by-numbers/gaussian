@@ -38,6 +38,7 @@ Cost per transition: `cast_cand` refreshes a card's entries only when its
 
 Each *Expands to* entry is written in the columns of the keyword expansion contract in [IR, program and filters](../hld/02-ir-program-filters.md): sig bit, abilities, statics, replacements, checks, cast options, instances (`independent` or `redundant`, CR 113.2c) and events. A check named here as `AttackForbid`, `BlockForbid` or `TargetForbid` is the kind of the contract's named check (for flying, `BLOCK_EVASION_FLYING` is a `BlockForbid`).
 
+<!-- main-table -->
 | Keyword | Expands to (`gx-compile::keyword`) | Forge `Keyword` | XMage class |
 |---|---|---|---|
 | Equip (702.6) | an activated ability, sorcery timing, "attach to target creature you control"; variants change the target filter | [`EQUIP`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L72) | [`EquipAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/EquipAbility.java) |
@@ -63,6 +64,9 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | Scavenge (702.97) | an activated ability from the graveyard, sorcery timing: exile it, counters equal to its power | [`SCAVENGE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L168) | [`ScavengeAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ScavengeAbility.java) |
 
 ## Rule map
+
+<details>
+<summary>Rule map, every rule id to its home: 25 rows</summary>
 
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
@@ -91,6 +95,8 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | 702.88-702.88c | Rebound: cast from hand: exile on resolution, cast free at your next upkeep | `gx-view::repl_index` resolution destination plus a delayed trigger | `index` | follows |
 | 702.94-702.94b | Miracle: reveal as the first card drawn this turn; cast for its miracle cost from the trigger | `gx-core::trigger` draw entry with a first-draw `HISTORY` condition | `index` | follows |
 | 702.97-702.97a | Scavenge: exile from the graveyard to put +1/+1 counters equal to its power on target creature | `gx-core::control::activate` graveyard ability, sorcery timing | `op` | follows |
+
+</details>
 
 ## How the reference engines do it
 

@@ -65,6 +65,7 @@ records are fixed store slots.
 
 ## Keywords
 
+<!-- main-table -->
 | Keyword | Expands to (`gx-compile::keyword`) | Core topic | Forge `Keyword` | XMage class |
 |---|---|---|---|---|
 | Dash (702.109) | cast option: alternative cost `alt=Dash`; on entry a static grants haste and a delayed trigger returns it to hand at the next end step | [05 casting](../hld/05-cast-resolve.md), [08 triggers](../hld/08-triggers.md) | [`DASH`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L47) | [`DashAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/DashAbility.java) |
@@ -93,6 +94,9 @@ records are fixed store slots.
 | Teamwork (702.194) | cast option: additional optional cost (tap creatures with total power N or more); `teamwork` link bit | [05 casting](../hld/05-cast-resolve.md) | [`TEAMWORK`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L191) | [`TeamworkAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/TeamworkAbility.java) |
 
 ## Rule map
+
+<details>
+<summary>Rule map, every rule id to its home: 69 rows</summary>
 
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
@@ -165,6 +169,8 @@ records are fixed store slots.
 | 702.196 | Beam me up: group title (new at the 2026-11-06 pin) | `gx-compile::keyword` keyword row | `compile` | unknown: not located |
 | 702.196a | Beam me up: cast an instant or sorcery from the graveyard for an alternative cost plus returning a creature you control to hand; exiled instead of going anywhere else | `gx-view::cast_cand` graveyard permission; `gx-core::cost` alternative cost with an object leg; `gx-core::replace` exile-instead replacement | `decision` | unknown: not located |
 | 702.196b | Beam me up: a creature that can't be beamed up can't pay the return part | `gx-core::cost` object-leg candidate filter | `check` | unknown: not located |
+
+</details>
 
 ## How the reference engines do it
 

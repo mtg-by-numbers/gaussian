@@ -3,14 +3,16 @@
 `chars` is never rebuilt from nothing during play. `chars` has one entry per
 slot and a signature for every slot (D9). `derive` is pull-based (D4): a read of
 `chars` while its inputs are dirty refreshes first, in dependency order `ce`,
-then `chars`, then the indexes. The refresh runs the CR 613 layer walk only over
-a **re-derive set**: the objects whose layer inputs were written, closed under
-the `ce` entries that reach them, and re-walked until the set stops growing. A
-transition that writes no facet any `ce` entry or layer reads costs one 64-bit
-AND. The dependency graph of CR 613.8 is built per layer from a compile-time
-candidate test (write-set of one effect meets read-set of another), confirmed by
-trial application, and re-checked after each application only for candidate
-pairs. Terms: [glossary](../glossary.md).
+then `chars`, then the indexes.
+
+The refresh runs the CR 613 layer walk only over a **re-derive set**: the
+objects whose layer inputs were written, closed under the `ce` entries that
+reach them, and re-walked until the set stops growing. A transition that writes
+no facet any `ce` entry or layer reads costs one 64-bit AND. The dependency
+graph of CR 613.8 is built per layer from a compile-time candidate test
+(write-set of one effect meets read-set of another), confirmed by trial
+application, and re-checked after each application only for candidate pairs.
+Terms: [glossary](../glossary.md).
 
 ## Rules designed here
 
@@ -147,15 +149,19 @@ wrap past 65,535 resets to zero and bumps the `chars` view's u32 epoch in
 a game ([D11](00-decisions.md)) and no reader mistakes a wrapped count for an
 unchanged slot.
 
-**Can't have or gain** (CR 113.11, "can't have or gain flying"). Each object in
-R gets a 16-byte can't-have mask in `Scratch` for the layer-6 part of the walk:
-a u64 over the signature's keyword bits and four u16 template ids for any other
-named ability (a fifth is a capacity stall). Layer 6 fills the mask first, from
-every live layer-6 entry that prohibits an ability, whatever its timestamp; each
-grant or keyword counter applied in layer 6 then tests the mask and fails for a
-listed ability, so a later grant respects an earlier prohibition and an earlier
-grant a later one; layer 6 ends by removing any listed ability the object still
-has. The mask is not committed: `ChSpill` has no can't-have kind. Every grant is
+#### Can't have or gain (CR 113.11, "can't have or gain flying")
+
+Each object in R gets a 16-byte can't-have mask in `Scratch` for the layer-6
+part of the walk: a u64 over the signature's keyword bits and four u16 template
+ids for any other named ability (a fifth is a capacity stall).
+
+Layer 6 fills the mask first, from every live layer-6 entry that prohibits an
+ability, whatever its timestamp; each grant or keyword counter applied in layer
+6 then tests the mask and fails for a listed ability, so a later grant respects
+an earlier prohibition and an earlier grant a later one; layer 6 ends by
+removing any listed ability the object still has.
+
+The mask is not committed: `ChSpill` has no can't-have kind. Every grant is
 applied inside layer 6, so once the walk ends the committed abilities already
 show the result; the next walk rebuilds the mask from the live entries, and an
 LKI copy needs only the result. A committed list would cost a spill entry per
@@ -185,9 +191,10 @@ returns its chain to the pool's free list.
 | LKI spill pool | store | S/8 entries after an 8-byte header ([01](01-store-identity-zones.md#byte-ledger) gives the bytes) | 16 B |
 | walk work copies, started bits per effect id, walk-made entries, walk member sets, can't-have masks | `Scratch` (D2) | up to S objects; one bit per effect id; up to 64 walk-made entries; up to 64 effects started per walk | 48 B and 16 B per object in R; 32 B per walk-made entry; S bits per started effect |
 
-Running out of `CeEntry`, member sets, locked sets, spill or LKI spill entries, walk-made entries, walk member sets or can't-have template ids, is a
-declared capacity stall: the game stops with a named error and the gate counts
-it. `ChEntry` cannot run out: every slot has one.
+Running out of `CeEntry`, member sets, locked sets, spill or LKI spill entries,
+walk-made entries, walk member sets or can't-have template ids, is a declared
+capacity stall: the game stops with a named error and the gate counts it.
+`ChEntry` cannot run out: every slot has one.
 
 ### Algorithms
 
@@ -214,25 +221,33 @@ their result is the copiable values (613.2c). Layer 6 applies grants, removals
 and keyword counters by stamp; statics that exist after layer 6 become live at
 later layers (613.6).
 
-**Started is per effect (613.6).** An effect that starts to apply in one layer
-keeps applying to the same objects in every later layer it has a part in, even
-if layer 6 removes the ability that generates it. "Started" therefore belongs
-to the effect, not to one of its entries: every `CeEntry` names its effect id
-(its `CeRecord`, or the static as source and ability), and the walk keeps one
-started bit and one fixed member set per effect id in `Scratch`. An effect with
-a layer-4 part and a layer-6 part (a type change that also grants an ability)
-that started in layer 4 still applies its layer-6 part when an earlier layer-6
-entry removes the source's abilities, and to the members fixed in layer 4.
+#### Started is per effect (613.6)
 
-**Statics made mid-walk.** A layer-1 copy effect gives an object the copied
+An effect that starts to apply in one layer keeps applying to the same objects
+in every later layer it has a part in, even if layer 6 removes the ability that
+generates it. "Started" therefore belongs to the effect, not to one of its
+entries: every `CeEntry` names its effect id (its `CeRecord`, or the static as
+source and ability), and the walk keeps one started bit and one fixed member set
+per effect id in `Scratch`.
+
+An effect with a layer-4 part and a layer-6 part (a type change that also grants
+an ability) that started in layer 4 still applies its layer-6 part when an
+earlier layer-6 entry removes the source's abilities, and to the members fixed
+in layer 4.
+
+#### Statics made mid-walk
+
+A layer-1 copy effect gives an object the copied
 statics, and a layer-3 text change can create or rewrite one (a changed land
-type in an anthem's text). After sublayer 1b and after layer 3, the walk scans
-`work[o]` for o in R for statics with no `ce` entry and adds them as
-walk-made entries in `Scratch`, with the object's timestamp (613.7a) and a new
-effect id; they join the live sets of every later layer of the same walk, and
-a static that the change removed stays dormant from that layer on. At commit,
-the `ce` refresh turns walk-made entries into ordinary entries with the same
-order, so the next walk sees the same result (`verify` checks it).
+type in an anthem's text).
+
+After sublayer 1b and after layer 3, the walk scans `work[o]` for o in R for
+statics with no `ce` entry and adds them as walk-made entries in `Scratch`, with
+the object's timestamp (613.7a) and a new effect id; they join the live sets of
+every later layer of the same walk, and a static that the change removed stays
+dormant from that layer on. At commit, the `ce` refresh turns walk-made entries
+into ordinary entries with the same order, so the next walk sees the same result
+(`verify` checks it).
 
 **The walk over R.** At most 25 lines; `work` is in `Scratch` (D2).
 
@@ -266,15 +281,17 @@ Cost: one pass is `sum over layers of (live entries + |R| x entries reaching R)`
 `R` grows monotonically and is bounded by S, so the loop runs at most once per
 growth; typical transitions converge in one pass.
 
-**Membership without a scan.** An entry's member set is maintained, not
-recomputed. When an object's chars fields or store facets change, it is
-re-tested only against the live entries whose filter read-sets meet the change:
-O(live entries) signature tests for that object, never a board scan. A lord
-that enters fills its member set once, by iterating the zone segment its
-filter's zone bit names (the battlefield) and testing each signature (about 6
-instructions per object). Later transitions touch the set only through the
-per-object re-test. Entries that affect one object (an Aura's "enchanted
-creature", a locked single target) keep an ObjRef scope and have no set.
+#### Membership without a scan
+
+An entry's member set is maintained, not recomputed. When an object's chars
+fields or store facets change, it is re-tested only against the live entries
+whose filter read-sets meet the change: O(live entries) signature tests for that
+object, never a board scan. A lord that enters fills its member set once, by
+iterating the zone segment its filter's zone bit names (the battlefield) and
+testing each signature (about 6 instructions per object). Later transitions
+touch the set only through the per-object re-test. Entries that affect one
+object (an Aura's "enchanted creature", a locked single target) keep an ObjRef
+scope and have no set.
 
 A `CeRecord`'s `part` names the first layer part of its routine; the record
 expands to that part and each following layer part, up to the first part that
@@ -315,27 +332,31 @@ The candidate test reads only the program (write-set of B's routine part, the
 read-sets of A's filter and value, A's ability id) plus the layer. `ce` keeps
 the list of candidate pairs per layer, rebuilt when a layer's live entries
 change. A **dependency cluster** is the union of the potential scopes of a
-layer's candidate entries; when R meets a cluster, the whole cluster joins R,
-so trial application always sees true layer-input values. A potential scope
-is wider than the current members: for a candidate pair (A, B) it holds every
-object that would pass A's filter if B rewrote the fields B's routine part may
-write, found by one signature test with those bits cleared from A's mask
-(`(sig & (mask & ~writes(B))) == (want & ~writes(B))`). Objects A does not
-affect now but would affect after B's trial application (a land that becomes
+layer's candidate entries; when R meets a cluster, the whole cluster joins R, so
+trial application always sees true layer-input values.
+
+A potential scope is wider than the current members: for a candidate pair (A, B)
+it holds every object that would pass A's filter if B rewrote the fields B's
+routine part may write, found by one signature test with those bits cleared from
+A's mask (`(sig & (mask & ~writes(B))) == (want & ~writes(B))`). Objects A does
+not affect now but would affect after B's trial application (a land that becomes
 a creature for a creature lord) are in the cluster, so the trial can see A's
 membership change (613.8a(b)). Clusters are empty on most boards.
 
-**Timestamps (613.7).** The store header holds a u32 stamp counter. `emit`
-assigns stamps for zone entry, attachment, turning face up or down,
-transforming or converting, and counters of a keyword kind (613.7c); the
-object's statics take the later of its stamp and the granting effect's
-(613.7a). Simultaneous stamps (613.7m) are assigned in APNAP order, and within
-one player in the order that player chooses: a decision (D15), asked through a
-`Choose` frame and recorded in the blob as a `SetDecision` event's result. The
-decision is offered only when two of that player's stamped objects have entries
-or keyword counters in one layer, where order can change a result; otherwise
-the order is slot order, and the blob records it the same way. 613.7n puts an
-object's own statics before the resolving effect that set it.
+#### Timestamps (613.7)
+
+The store header holds a u32 stamp counter. `emit`
+assigns stamps for zone entry, attachment, turning face up or down, transforming
+or converting, and counters of a keyword kind (613.7c); the object's statics
+take the later of its stamp and the granting effect's (613.7a). Simultaneous
+stamps (613.7m) are assigned in APNAP order, and within one player in the order
+that player chooses: a decision (D15), asked through a `Choose` frame and
+recorded in the blob as a `SetDecision` event's result.
+
+The decision is offered only when two of that player's stamped objects have
+entries or keyword counters in one layer, where order can change a result;
+otherwise the order is slot order, and the blob records it the same way. 613.7n
+puts an object's own statics before the resolving effect that set it.
 
 ```mermaid
 stateDiagram-v2
@@ -387,17 +408,20 @@ flowchart LR
 neither, `chars` is untouched at the cost of one AND. After a commit, the views
 that read the changed chars fields refresh when next read.
 
-R is seeded from the dirty summary ([03](03-events-journal.md#incremental-behaviour)):
-the slots whose summary bit is set and whose mask meets `chars`' slot inputs,
-found a summary word at a time, so a one-slot change reads one word and one
-mask. A commit whose entry differs in a chars field sets that slot's bit in
-the **`chars` moves** (01 "slot summaries"), which `sba_cand` reads and clears
+R is seeded from the dirty summary
+([03](03-events-journal.md#incremental-behaviour)): the slots whose summary bit
+is set and whose mask meets `chars`' slot inputs, found a summary word at a
+time, so a one-slot change reads one word and one mask. A commit whose entry
+differs in a chars field sets that slot's bit in the **`chars` moves** (01 "slot
+summaries"), which `sba_cand` reads and clears
 ([09](09-sba.md#incremental-behaviour)); a commit that changes only status bits
-(a tap) sets none. When some commit moved a chars field, the refresh bumps
-the **`chars` output generation** (view word 9, `derive::CHARS_OUT`); views that
-depend on `chars` put that word in their stamps instead of `chars`' own
-generation, so a `chars` refresh that moved no field (a tap) leaves them fresh
-and their fresh-mask bits set.
+(a tap) sets none.
+
+When some commit moved a chars field, the refresh bumps the **`chars` output
+generation** (view word 9, `derive::CHARS_OUT`); views that depend on `chars`
+put that word in their stamps instead of `chars`' own generation, so a `chars`
+refresh that moved no field (a tap) leaves them fresh and their fresh-mask bits
+set.
 
 Keyword counters (CR 613.7c) apply in layer 6 at their own timestamps: before
 each non-CDA layer-6 entry, those stamped since the previous one; a CDA, which
@@ -409,19 +433,24 @@ store facets on the next read of the slot and never start a walk unless a `ce`
 filter reads them (the `ReadIndex` says so). `emit` only sets dirty; it never
 writes `chars` (D4).
 
-**Pull order and staleness** (`gx-view::derive`). `derive` refreshes the stale
-views in the read view's dependency closure in view-id order: `ce` 0, `chars` 1,
-`trig_index` 2, `repl_index` 3, `sba_cand` 4, `mana_potential` 5, `cast_cand` 6,
-`seat_view` 7 (D4). A view is stale when its view generation is 0 (not built in
-this game epoch) or its **input stamp**, the wrapping sum of its input facets'
-generations, has changed since its last refresh; a fresh view costs one compare.
+#### Pull order and staleness (`gx-view::derive`)
+
+`derive` refreshes the stale views in the read view's dependency closure in
+view-id order: `ce` 0, `chars` 1, `trig_index` 2, `repl_index` 3, `sba_cand` 4,
+`mana_potential` 5, `cast_cand` 6, `seat_view` 7 (D4). A view is stale when its
+view generation is 0 (not built in this game epoch) or its **input stamp**, the
+wrapping sum of its input facets' generations, has changed since its last
+refresh; a fresh view costs one compare.
+
 The stamp is exact because generations only go up (D11) and every set-dirty in
 `emit` and rollback bumps the same facets. Before any stamp, a pull tests the
-**fresh mask** ([03](03-events-journal.md#incremental-behaviour)): when the
-bits of the whole closure are set it returns at once, with no store read and
-no layout check; the layout checks then run only on the refresh path.
+**fresh mask** ([03](03-events-journal.md#incremental-behaviour)): when the bits
+of the whole closure are set it returns at once, with no store read and no
+layout check; the layout checks then run only on the refresh path.
 
-**Shared dirty bits.** One facet's dirty bits can feed several views. A view
+#### Shared dirty bits
+
+One facet's dirty bits can feed several views. A view
 clears a facet's dirty bits only when every other built view that reads that
 facet is fresh, so no reader misses a write. A bit left set is only re-tested at
 the next refresh, which costs a test and changes no result.
@@ -508,9 +537,10 @@ xychart-beta
 ```
 
 Layers and sublayers counted: 1a, 2, 3, 4, 5, 6, 7a, 7b, 7c, 7d (the ten that
-can hold two effects). phase.rs omits colour and
-switch ([`has_dependency_ordering`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/phase-ast/src/types/layers.rs#L64));
-Forge omits colour, modify and switch ([`CONTINUOUS_LAYERS_WITH_DEPENDENCY`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/staticability/StaticAbilityLayer.java#L47));
+can hold two effects). phase.rs omits colour and switch
+([`has_dependency_ordering`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/phase-ast/src/types/layers.rs#L64));
+Forge omits colour, modify and switch
+([`CONTINUOUS_LAYERS_WITH_DEPENDENCY`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/staticability/StaticAbilityLayer.java#L47));
 XMage orders layers 3 to 6; gorge orders layers 4 and 6.
 
 ```mermaid
@@ -557,6 +587,9 @@ predicates without a trial (phase.rs), and per-object dependency order
 
 ## Scenarios
 
+<details>
+<summary>Every scenario and what it proves: 17 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | An effect that makes a creature an artifact and grants it an ability (layers 4 and 6) keeps granting after an earlier-stamped layer-6 effect removes its source's abilities | 613.6, effect id |
@@ -576,6 +609,8 @@ predicates without a trial (phase.rs), and per-object dependency order
 | Two creatures enter together under two players: APNAP stamps, active player's chosen order | 613.7m |
 | A CDA defining P/T in hand, graveyard and battlefield | 604.3, 613.4a |
 | `verify` on 10,000 random four-seat transitions: no difference | 613.5 |
+
+</details>
 
 ## Epics and stories
 

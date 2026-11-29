@@ -27,6 +27,7 @@ flowchart LR
   SC[("Scratch<br/>per thread, never forked")] -.-> core & view
 ```
 
+<!-- main-table -->
 | # | Decision | Settles | Owner doc |
 |---|---|---|---|
 | D1 | The store holds canonical rules state only: what the blob exports, the hash covers and undo restores. `derived` holds every view, cache, dirty bit and generation. Canonical state now held in views moves to the store: delayed triggers, prevention shields, and per-trigger bookkeeping such as `last_turn` and `on_stack`. | store vs derived | [01](01-store-identity-zones.md) |

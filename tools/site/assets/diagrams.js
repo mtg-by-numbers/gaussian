@@ -73,6 +73,12 @@
   }
   watch();
   window.addEventListener('beforeprint', function () { draw(nodes); });
+  // A diagram in a closed fold draws when the fold opens (the observer catches it too).
+  document.querySelectorAll('details.fold').forEach(function (d) {
+    d.addEventListener('toggle', function () {
+      if (d.open) { draw(Array.prototype.slice.call(d.querySelectorAll('pre.mermaid:not([data-processed])'))); }
+    });
+  });
 
   document.addEventListener('gx-theme', function () {
     queue = queue.then(function () {

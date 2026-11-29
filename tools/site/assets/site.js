@@ -93,6 +93,55 @@
     document.addEventListener('click', function (e) { if (!e.target.closest('.search')) { out.hidden = true; } });
   }
 
+  // Folds: a link, a search hit or a fragment that points inside a fold opens it;
+  // printing opens every fold; one button per page opens or closes them all.
+  var folds = Array.prototype.slice.call(document.querySelectorAll('details.fold'));
+  function reveal(id) {
+    var el = id && document.getElementById(id);
+    if (!el) { return; }
+    var opened = false;
+    for (var d = el.closest ? el.closest('details.fold') : null; d; d = d.parentElement && d.parentElement.closest('details.fold')) {
+      if (!d.open) { d.open = true; opened = true; }
+    }
+    if (opened && el.scrollIntoView) { el.scrollIntoView(); }
+  }
+  function fromHash() { try { reveal(decodeURIComponent(location.hash.slice(1))); } catch (e) { /* bad fragment */ } }
+  if (folds.length) {
+    fromHash();
+    window.addEventListener('hashchange', fromHash);
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('a[href*="#"]');
+      if (!a || a.pathname !== location.pathname) { return; }
+      reveal(decodeURIComponent(a.hash.slice(1)));
+    });
+    var printed = [];
+    window.addEventListener('beforeprint', function () {
+      printed = folds.filter(function (d) { return !d.open; });
+      printed.forEach(function (d) { d.open = true; });
+    });
+    window.addEventListener('afterprint', function () { printed.forEach(function (d) { d.open = false; }); printed = []; });
+    var h1 = document.querySelector('.prose h1');
+    var bar = document.createElement('p');
+    bar.className = 'foldbar';
+    var all = document.createElement('button');
+    all.type = 'button';
+    function sync() {
+      var shut = folds.filter(function (d) { return !d.open; }).length;
+      var n = folds.length === 1 ? 'the fold' : 'all ' + folds.length + ' folds';
+      all.textContent = (shut ? 'Expand ' : 'Collapse ') + n;
+      all.setAttribute('aria-expanded', shut ? 'false' : 'true');
+    }
+    all.addEventListener('click', function () {
+      var open = folds.some(function (d) { return !d.open; });
+      folds.forEach(function (d) { d.open = open; });
+      sync();
+    });
+    folds.forEach(function (d) { d.addEventListener('toggle', sync); });
+    sync();
+    bar.appendChild(all);
+    if (h1 && h1.parentNode) { h1.parentNode.insertBefore(bar, h1.nextSibling); }
+  }
+
   // On-page contents: mark the section being read.
   var tocLinks = Array.prototype.slice.call(document.querySelectorAll('.toc a'));
   if (tocLinks.length && 'IntersectionObserver' in window) {

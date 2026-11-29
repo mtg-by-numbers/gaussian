@@ -14,6 +14,8 @@
 7. Every CR id a comment or test under crates/ cites ("CR 601.2a", "CR 104.2a; 104.4a") is
    an id at the pin. Ids in 713 to 733, the groups the 2026-11-06 pin renumbered, are
    printed for review and never fail, unless CR_REVIEWED_IDS lists them as checked.
+8. Walls of text and long open tables (rule 2, prose_check.py): report only, the
+   count per page, worst first. `--prose` lists every finding.
 
   python3 tools/spike/check.py            # all docs
   python3 tools/spike/check.py 613 702    # only report ids of these groups
@@ -200,6 +202,16 @@ def main():
         print(f"{len(cr_old)} CR cites under crates/ in the renumbered groups 713 to 733 (review, not a failure):")
         for c in cr_old:
             print("  cr: " + c)
+    # 8. Walls of text and long open tables (rule 2): report tier, never a failure.
+    import prose_check
+    prose = prose_check.ranked(prose_check.report(ROOT))
+    print(f"prose: {sum(len(f) for _, f in prose)} findings on {len(prose)} pages (report only, rule 2; "
+          "tools/spike/prose_check.py lists them)")
+    for rel, fs in prose[:15]:
+        print(f"  prose: {len(fs):3d}  {rel}  ({prose_check.kinds(fs)})")
+        if "--prose" in sys.argv:
+            for line, kind, msg in fs:
+                print(f"    {rel}:{line}: {kind}: {msg}")
     if "--labels" in sys.argv:
         for w in warns:
             if "diagram label" in w:

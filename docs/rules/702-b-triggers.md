@@ -44,6 +44,7 @@ fixed pending area.
 
 ## Keywords
 
+<!-- main-table -->
 | Keyword | Expands to (`gx-compile::keyword`) | Core topic | Forge `Keyword` | XMage class |
 |---|---|---|---|---|
 | Evolve (702.100) | trigger on `ZoneMove` to the battlefield, subject another creature you control; intervening if: its power or toughness exceeds this creature's (checked again at resolution); effect: one +1/+1 counter; event `Act` (evolved) | [08 triggers](../hld/08-triggers.md) | [`EVOLVE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L77) | [`EvolveAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/EvolveAbility.java) |
@@ -69,6 +70,9 @@ fixed pending area.
 | Increment (702.191) | trigger on `Cast` by you; intervening if: this is a creature and mana spent exceeds its power or toughness; effect: one +1/+1 counter | [08 triggers](../hld/08-triggers.md) | [`INCREMENT`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L108) | [`IncrementAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/IncrementAbility.java) |
 
 ## Rule map
+
+<details>
+<summary>Rule map, every rule id to its home: 65 rows</summary>
 
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
@@ -137,6 +141,8 @@ fixed pending area.
 | 702.191 | Increment: group title | `gx-compile::keyword` trigger template | `compile` | partial: No is-a-creature check |
 | 702.191a | Increment: mana spent exceeds this creature's power or toughness; one counter | `gx-view::trig_index` entry on `Cast`; intervening if reads the cast's mana spent | `index` | partial: No is-a-creature check |
 | 702.191b | Increment: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | partial: No is-a-creature check |
+
+</details>
 
 ## How the reference engines do it
 

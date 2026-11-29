@@ -4,11 +4,10 @@ Oracle text reaches the engine through one path: oracle-grammar parses it,
 `gx-front::ogram` lowers each accepted reading into `gx-ir`, and `gx-compile`
 turns the IR into a pointer-free **program** of 8-byte **ops**, **filters** and
 **card definitions**. A filter is at most four 128-bit **signature** tests plus
-one residual routine, so the common predicate ("creature you control") costs
-two 128-bit compares and no op dispatch. Keywords are not interpreted at run
-time: each one expands at compile time into abilities, statics, replacements,
-checks or cast options, under one contract that every CR 702 doc fills in.
-Terms: [glossary](../glossary.md).
+one residual routine, so the common predicate ("creature you control") costs two
+128-bit compares and no op dispatch. Keywords are not interpreted at run time:
+each one expands at compile time into abilities, statics, replacements, checks
+or cast options, under one contract that every CR 702 doc fills in. Terms: [glossary](../glossary.md).
 
 ## Rules designed here
 
@@ -87,6 +86,9 @@ residual routine and its read-sets.
 
 ### Decisions
 
+<details>
+<summary>Chosen, alternatives and why: 18 rows</summary>
+
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
 | Whose IR the engine reads | our own `gx-ir`, lowered from oracle-grammar's `oracle-ir` | read `oracle-ir` directly | `oracle-ir` serves printing and round trips: it keeps receipts, spellings and `Named` forms ([`cards.rs`](https://github.com/vishvananda/oracle-grammar/blob/727c7c64b2752e993db0732716b2c7beeebfe95c/crates/oracle-ir/src/ir/cards.rs#L36)), and its schema is at version 229 with 50 frozen versions since 180 ([`ir.rs`](https://github.com/vishvananda/oracle-grammar/blob/727c7c64b2752e993db0732716b2c7beeebfe95c/crates/oracle-ir/src/ir.rs#L9)). One lowering module absorbs that churn. |
@@ -107,6 +109,8 @@ residual routine and its read-sets.
 | Stale members | every incarnation bump clears the slot's bit in every set register, except the op's collect register, which sets it | store an incarnation per member | one rule with 06's locked sets; a bit then always names the slot's current object. CR 400.7, 400.7j |
 | Multi-object choices | `CHOOSE_OBJS`: one `Choose` decision per pick into a set register, `DONE` after `min` | one decision whose answer is a subset | search branches stay dense integers ([04](04-control-stack.md)); 1,542 cards. CR 601.2c, 608.2d |
 | Sets of players | a seat mask in a scalar register, walked by `FOR_EACH_MASK` | a set register | eight seats fit one byte of a 4-byte register. CR 102.1, 608.2f |
+
+</details>
 
 ## LLD
 
@@ -312,6 +316,9 @@ xychart-beta
 Bars are cards using the keyword; the line is cards asking about it. Flying
 leads both (4,290 cards, 369 asking); defender is asked about most after it.
 
+<details>
+<summary>Every keyword bit in the signature: 48 rows</summary>
+
 | Bit (signature bit) | Keyword | CR | Cards | Asks | Why |
 |---|---|---|---|---|---|
 | 0 (80) | flying | 702.9 | 4,290 | 369 | engine |
@@ -362,6 +369,8 @@ leads both (4,290 cards, 369 asking); defender is asked about most after it.
 | 45 (125) | foretell | 702.143 | 52 | 3 | census |
 | 46 (126) | cascade | 702.85 | 47 | 2 | census |
 | 47 (127) | flashback | 702.34 | 6 | 8 | census |
+
+</details>
 
 - **Set and cleared by `chars`** (06): layer 0 copies the face's printed bits;
   layer 6 `AddKeywords`, `RemoveKeywords` and `RemoveAll` (with `LOST_ALL`)
@@ -675,6 +684,9 @@ it writes the slot's next incarnation. `DIV` rounds toward minus infinity
 stages one `DamageDealt` row, in its own batch or the open one; `act` stages its
 results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms)).
 
+<details>
+<summary>Every op with its operands, reads and events: 118 rows</summary>
+
 | Op | Code | a | b | c | Reads | Emits | Owner | Named |
 |---|---|---|---|---|---|---|---|---|
 | `RET` | 0x00 | - | - | - | none | none | [02](#evaluation-model) | new |
@@ -795,6 +807,8 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `RESTART` | 0x9A | - | - | - | `GAME` | `Restart` | [728](../rules/724-730-control-designations-subgames.md) | new |
 | `IN_SET` | 0xA0 | `dst` | `set` | `obj` | none | none | [02](#set-registers) | new |
 | `TARGET_SHARE` | 0xA1 | `dst` | `index` target | - | `STACK` | none | [05](05-cast-resolve.md) | new |
+
+</details>
 
 ```mermaid
 xychart-beta
@@ -921,6 +935,9 @@ Every change is additive (D23, D24): no record shrinks, no opcode or event kind
 moves, and a routine with no set register runs exactly as today. Rows in the
 order an implementing agent meets them; w4-cast needs the rows marked **cast**.
 
+<details>
+<summary>Code impact by crate and file: 16 rows</summary>
+
 | Crate | File | Change | Needed by |
 |---|---|---|---|
 | `gx-core` | `src/control/mod.rs` | `frame_size(Resolve, s, k)`: 56 when k = 0, else 64 + k x s/8 (k is already a parameter, used by `Replace`) | **cast** |
@@ -940,10 +957,15 @@ order an implementing agent meets them; w4-cast needs the rows marked **cast**.
 | `gx-front` | `ogram` lowering | `ObjectSet::Selected`, `Take`, `Observed`, `Created`, `Union`, `Difference`, `Recorded`, `EarlierObjects::*` to set registers; `TargetSpec.distribute` to stage 3 | front end |
 | `gx-blob` | L1 export and import | a `Resolve` tail as k CIx bitsets; a tally register as rows with CIx option codes | blob |
 
+</details>
+
 ### Keyword actions (CR 701)
 
 Each CR 701 keyword action is one op, a routine of ops, a frame, or a cost leg.
 The rule map rows stay in the 701 rules docs; this table only names the ops.
+
+<details>
+<summary>Every CR 701 keyword action and what it lowers to: 29 rows</summary>
 
 | CR 701 | Action | Lowers to |
 |---|---|---|
@@ -977,6 +999,8 @@ The rule map rows stay in the 701 rules docs; this table only names the ops.
 | 701.59, 701.67 | collect evidence, waterbend | `PAY_COST` cost legs ([05](05-cast-resolve.md)) |
 | 701.31, 701.32, 701.33, 701.45, 701.51, 701.52 | planeswalk, set in motion, abandon, assemble, open an Attraction, roll to visit | deferred blocks 0xD8 to 0xEF |
 
+</details>
+
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |
@@ -1001,13 +1025,13 @@ stateDiagram-v2
 ```
 
 An entry goes stale when `emit` writes a facet in its `self_reads` for that
-object, when `derive` reports a change to a field in its `chars_reads`, or
-when a facet in its `ctx_reads` gets a new generation. Filters are what views cache: `trig_index`, `sba_cand` and `cast_cand` keep
-(filter, object) results and refresh one only when its `self_reads` meet the
-object's dirty bits, its `chars_reads` meet the slot's changed fields, or its
-`ctx_reads` meet the dirty facet generations. The
-program itself never changes, so a filter's read-sets are constants the views
-read once at game start.
+object, when `derive` reports a change to a field in its `chars_reads`, or when
+a facet in its `ctx_reads` gets a new generation. Filters are what views cache:
+`trig_index`, `sba_cand` and `cast_cand` keep (filter, object) results and
+refresh one only when its `self_reads` meet the object's dirty bits, its
+`chars_reads` meet the slot's changed fields, or its `ctx_reads` meet the dirty
+facet generations. The program itself never changes, so a filter's read-sets are
+constants the views read once at game start.
 
 ### Cost and allocation
 
@@ -1071,13 +1095,18 @@ xychart-beta
 
 Counts are enum variants or branches at the pins: gorge
 [`APICode`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/cards/compiled_codes.go#L49),
-oracle-grammar [`Operation`](https://github.com/vishvananda/oracle-grammar/blob/727c7c64b2752e993db0732716b2c7beeebfe95c/crates/oracle-ir/src/ir/program.rs#L112)
-and [`ObjectFilter`](https://github.com/vishvananda/oracle-grammar/blob/727c7c64b2752e993db0732716b2c7beeebfe95c/crates/oracle-ir/src/ir/objects.rs#L463),
-Forge [`ApiType`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/ability/ApiType.java#L15)
+oracle-grammar
+[`Operation`](https://github.com/vishvananda/oracle-grammar/blob/727c7c64b2752e993db0732716b2c7beeebfe95c/crates/oracle-ir/src/ir/program.rs#L112)
+and
+[`ObjectFilter`](https://github.com/vishvananda/oracle-grammar/blob/727c7c64b2752e993db0732716b2c7beeebfe95c/crates/oracle-ir/src/ir/objects.rs#L463),
+Forge
+[`ApiType`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/ability/ApiType.java#L15)
 and the `property.equals` or `startsWith` branches of
 [`CardProperty`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/card/CardProperty.java#L42),
-phase.rs [`Effect`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/phase-ast/src/types/ability.rs#L22088)
-and [`TargetFilter`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/phase-ast/src/types/ability.rs#L8198).
+phase.rs
+[`Effect`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/phase-ast/src/types/ability.rs#L22088)
+and
+[`TargetFilter`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/phase-ast/src/types/ability.rs#L8198).
 gaussian's 120 is a target, not a count. A larger vocabulary is not better: the
 op set must be small enough that `verify` and the scenarios cover every op.
 

@@ -1,14 +1,14 @@
 # Speed and allocation (HLD to LLD)
 
-Speed is counted, not timed: Callgrind instruction counts per transition, through
-`tools/bench/run.py` over the `gx-bench` binary, once per merge-queue batch. No budget is
-fixed for the first week. dirac, gorge's fast engine, is the yardstick, re-measured
-rules-only on the [comparison page](../bench/compare.md) (open question M8): the
-1,014,846 and 67,848 once quoted here were older runs of dirac's four-seat random-policy
-gate bench (no bot search) and of a two-seat bench ([D18](00-decisions.md)). Allocation
-is a reviewed act: `gx-state`, `gx-view` and `gx-core` cannot allocate, and everywhere else an
-allocation outside a signed-off `alloc_scope!` fails the test or bench that hits it.
-Terms: [glossary](../glossary.md).
+Speed is counted, not timed: Callgrind instruction counts per transition,
+through `tools/bench/run.py` over the `gx-bench` binary, once per merge-queue
+batch. No budget is fixed for the first week. dirac, gorge's fast engine, is the
+yardstick, re-measured rules-only on the [comparison page](../bench/compare.md)
+(open question M8): the 1,014,846 and 67,848 once quoted here were older runs of
+dirac's four-seat random-policy gate bench (no bot search) and of a two-seat
+bench ([D18](00-decisions.md)). Allocation is a reviewed act: `gx-state`,
+`gx-view` and `gx-core` cannot allocate, and everywhere else an allocation
+outside a signed-off `alloc_scope!` fails the test or bench that hits it. Terms: [glossary](../glossary.md).
 
 ## Rules designed here
 
@@ -125,13 +125,13 @@ flowchart TB
 
 Hot regions come first in each buffer, in the order exec and derive touch them;
 cold regions (LKI, `ce` records, pending, pools, history, mark buffer) follow.
-Every size and total is in the byte ledger of [01](01-store-identity-zones.md#byte-ledger).
-The store type is
-`#[repr(C, align(64))]` with the ledger's padding rows as named fields; the
-store slab block that holds a fork is 4096-aligned. The region order is the
-ledger's ([D8](00-decisions.md)): header, seat records, commander damage,
-slots, free bitmap, zone order, zone headers, LKI, then control and the cold
-pools; each hot region starts on a 64-byte line.
+Every size and total is in the byte ledger of
+[01](01-store-identity-zones.md#byte-ledger). The store type is `#[repr(C,
+align(64))]` with the ledger's padding rows as named fields; the store slab
+block that holds a fork is 4096-aligned. The region order is the ledger's
+([D8](00-decisions.md)): header, seat records, commander damage, slots, free
+bitmap, zone order, zone headers, LKI, then control and the cold pools; each hot
+region starts on a 64-byte line.
 
 Rules for hot regions:
 
@@ -177,10 +177,11 @@ the cached legal list carries a tag that turns a stale list into a miss.
 | batch phase 1 staged rows; phase 2 LKI copies and look-back matches | [03](03-events-journal.md), [08](08-triggers.md) |
 | Hall-test zeta tables | [05](05-cast-resolve.md) |
 
-Every size, row by row and in total, is in the byte ledger of [01](01-store-identity-zones.md#byte-ledger) ([D8](00-decisions.md)); `layout_store.rs` pins them.
-The regions are summed, not overlaid: pull-based derive can run while the
-combat solver reads `chars`, so the walk and the solver may be live together.
-A thread sized for eight seats runs four-seat games too.
+Every size, row by row and in total, is in the byte ledger of
+[01](01-store-identity-zones.md#byte-ledger) ([D8](00-decisions.md));
+`layout_store.rs` pins them. The regions are summed, not overlaid: pull-based
+derive can run while the combat solver reads `chars`, so the walk and the solver
+may be live together. A thread sized for eight seats runs four-seat games too.
 
 ### Algorithms
 
@@ -327,15 +328,16 @@ flowchart LR
   CG & PS --> J[("bench.json<br/>backend per row")]
 ```
 
-The suite and its method are on the [benchmarks pages](../bench/README.md); the numbers are on
-[results](../bench/results.md), generated from the committed snapshot
-[`spec/bench-baseline.json`](spec/bench-baseline.json) (D8: one place), with the top symbols of
-`transition` and `search_mark` from `callgrind_annotate`. Callgrind `Ir` is the backend; `perf stat
--e instructions:u` (user-space instructions) is the fallback on a host without valgrind, and results
-from two backends are never compared. Callgrind's two runs per count must agree exactly; the
-fallback's spread over five runs on the baseline host is on
-[results](../bench/results.md#fallback-spread). The comparison with gorge and dirac is
-[its own page](../bench/compare.md).
+The suite and its method are on the [benchmarks pages](../bench/README.md); the
+numbers are on [results](../bench/results.md), generated from the committed
+snapshot [`spec/bench-baseline.json`](spec/bench-baseline.json) (D8: one place),
+with the top symbols of `transition` and `search_mark` from
+`callgrind_annotate`. Callgrind `Ir` is the backend; `perf stat -e
+instructions:u` (user-space instructions) is the fallback on a host without
+valgrind, and results from two backends are never compared. Callgrind's two runs
+per count must agree exactly; the fallback's spread over five runs on the
+baseline host is on [results](../bench/results.md#fallback-spread). The
+comparison with gorge and dirac is [its own page](../bench/compare.md).
 
 ## How the reference engines do it
 
