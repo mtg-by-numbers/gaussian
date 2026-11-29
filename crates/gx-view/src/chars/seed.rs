@@ -40,21 +40,24 @@ fn widen(r: &Refresh<'_, '_, '_>, s: usize) -> bool {
     let orders: &[u8] = &*r.parts.ce_orders;
     let ents: &[u8] = &*r.parts.ce_entries;
     let special = ce::special(orders);
-    let (mut dirty_reach, mut control_any) = (false, false);
+    // A live removal of abilities widens R whatever is dirty (613.6).
+    if special & ce::head::special::REMOVE_ALL != 0 {
+        return true;
+    }
+    let control_any = special & ce::head::special::CONTROL_ENTRY != 0;
+    let mut dirty_reach = false;
     for i in 0..ce::count_raw(orders) {
         let src = ce::src_at(ents, i) as u16 as usize;
         let src_dirty = r.parts.dr.dirty_slot(src) & SLOT_INPUTS != 0;
         let (scope, flags) = ce::scope_flags_at(ents, i);
-        if special {
+        // Only a layer-2 entry can change control, so only those decode.
+        if control_any && ce::layer_at(ents, i) == layer::L2 {
             let e = ce::entry_from_bytes(ents.get(CeEntry::SIZE * i..).unwrap_or(&[]));
-            let op = r.prog.part(e.routine, e.part).map(|p| p.op);
             // A layer-2 control change moves its members between
             // controllers, which every "you control" filter reads: a dirty
             // source or affected object widens R to every slot (F18).
-            let control = op == Some(Op::Control);
-            control_any |= control;
-            if op == Some(Op::RemoveAll)
-                || (control && (src_dirty || scope_dirty(r.facts, &r.parts.dr, e.scope, s)))
+            if r.prog.part(e.routine, e.part).map(|p| p.op) == Some(Op::Control)
+                && (src_dirty || scope_dirty(r.facts, &r.parts.dr, e.scope, s))
             {
                 return true;
             }
@@ -73,14 +76,28 @@ fn widen(r: &Refresh<'_, '_, '_>, s: usize) -> bool {
     dirty_reach && control_any
 }
 
+/// The controller layer 0 seeds for `slot` (CR 110.2, 613.1b): its base,
+/// the low nibble of `ctl_base` less one, while the store controller
+/// follows a control effect away from it; else the store's. The high
+/// nibble is reserved (D8).
+pub(super) fn base_controller(slot: &gx_state::store::d01_store_identity_zones::Slot) -> u8 {
+    match slot.ctl_base & 0xF {
+        0 => slot.controller(),
+        b => b - 1,
+    }
+}
+
 /// Whether source slot `src` may have a different layer-2 controller (or
-/// lost its abilities) than its committed `chars` entry says.
+/// lost its abilities) than its committed `chars` entry says. It is asked
+/// only with no control entry in play (one widens R anyway), so the
+/// layer-2 controller is the layer-0 one ([`base_controller`]), not the
+/// store's, which lags until the control follow syncs it.
 fn controller_moved(r: &Refresh<'_, '_, '_>, src: usize) -> bool {
     let Some(slot) = r.facts.slots.get(src) else {
         return true;
     };
     let old = super::entry_at(r.parts.chars, src);
-    old.controller() != slot.controller() || old.flags & super::ch_flag::LOST_ALL != 0
+    old.controller() != base_controller(slot) || old.flags & super::ch_flag::LOST_ALL != 0
 }
 
 /// Slots of the status-only patch a seed can hold.
@@ -208,9 +225,11 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
         // effect later in layer 2 may change, so only a walked entry holds
         // it. A walk with any member walks them too, as the full walk does:
         // both read the same walked value (06 "The walk over R", W6-2).
-        // Entries are in layer order, so this reads layers 1 and 2 only:
-        // nothing when no control effect is in play.
-        if out.nonempty {
+        // Only a source another control entry can reach may have a walked
+        // controller that differs from its committed one (#353): the header
+        // bit says whether one exists, so one control effect adds nothing.
+        let reached = ce::special(r.parts.ce_orders) & ce::head::special::CONTROL_REACHED != 0;
+        if out.nonempty && reached {
             over |= layer2_sources(r.parts.ce_entries, r.parts.ce_orders, set, &mut out, lists);
         }
         // The slots static entries added since the last walk may reach.

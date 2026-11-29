@@ -3,8 +3,8 @@
 //! keeps them.
 
 use super::{
-    CeEntry, NO_RECORD, SLOT_INPUTS, count_raw, entry_from_bytes, head, layer, layer_at, part,
-    records, u16_at, zone_bit, zone_bit_of,
+    CeEntry, NO_RECORD, SLOT_INPUTS, count_raw, entry_from_bytes, head, records, special, zone_bit,
+    zone_bit_of,
 };
 use crate::derive::{self, Facts, Program, Refresh};
 use gx_state::event::emit::ce_scope;
@@ -35,34 +35,32 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
         }
         locked |= ce_scope::set(e.scope).is_some();
     }
-    let ctl = u16_at(r.parts.ce_orders, head::SPECIAL) & 2 != 0;
+    // Both bits are the last build's, read once (not per dirty slot).
+    let sp = special(r.parts.ce_orders);
+    let ctl = sp & head::special::CONTROLS != 0;
+    let entry = sp & head::special::CONTROL_ENTRY != 0;
     !derive::any_dirty(dr, SLOT_INPUTS, |si| {
-        locked || functions(r.facts, r.prog, si) || ctl_base_moves(r, si, ctl)
+        locked || functions(r.facts, r.prog, si) || ctl_base_moves(r, si, ctl, entry)
     })
 }
 
-/// Whether dirty slot `si` changes the header's control bit (bit 1 of
-/// [`head::SPECIAL`]: some entry changes control, or some slot's `ctl_base`
-/// is away from its base, CR 613.1b) from `ctl`, the value the last build
-/// wrote. Only a change of `ctl_base` can, which sets `CONTROLLER` (or
-/// `ZONE`, the slot freed): a slot that went away from its base under a
-/// clear bit, or came back under a set bit no control entry holds (then the
-/// rebuild finds whether another slot still does). Entries are in layer
-/// order, so the entry test reads layers 1 and 2 only.
-fn ctl_base_moves(r: &Refresh<'_, '_, '_>, si: usize, ctl: bool) -> bool {
+/// Whether dirty slot `si` changes the header's control bit
+/// ([`head::special::CONTROLS`]: some entry changes control, or some slot's
+/// `ctl_base` is away from its base, CR 613.1b) from `ctl`, the value the
+/// last build wrote; `entry` is its [`head::special::CONTROL_ENTRY`]. Only a
+/// change of `ctl_base` can, which sets `CONTROLLER` (or `ZONE`, the slot
+/// freed): a slot that went away from its base under a clear bit, or came
+/// back under a set bit no control entry holds (then the rebuild finds
+/// whether another slot still does). The base is the low nibble; the high
+/// one is reserved (D8), as the fold and `chars` read it.
+fn ctl_base_moves(r: &Refresh<'_, '_, '_>, si: usize, ctl: bool, entry: bool) -> bool {
     if r.parts.dr.dirty_slot(si) & (facet::CONTROLLER | facet::ZONE) == 0 {
         return false;
     }
-    if r.facts.slots.get(si).is_some_and(|s| s.ctl_base != 0) {
+    if r.facts.slots.get(si).is_some_and(|s| s.ctl_base & 0xF != 0) {
         return !ctl;
     }
-    ctl && !(0..count_raw(r.parts.ce_orders))
-        .map_while(|i| (layer_at(r.parts.ce_entries, i) <= layer::L2).then_some(i))
-        .any(|i| {
-            let e = entry_from_bytes(r.parts.ce_entries.get(CeEntry::SIZE * i..).unwrap_or(&[]));
-            e.layer == layer::L2
-                && r.prog.part(e.routine, e.part).map(|p| p.op) == Some(part::Op::Control)
-        })
+    ctl && !entry
 }
 
 /// Whether slot `si` is the source of a static entry now: a face that is
