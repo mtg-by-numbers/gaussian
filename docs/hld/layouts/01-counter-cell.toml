@@ -2,6 +2,7 @@
 name = "01-counter-cell"
 title = "Counter spill pool cell: 12 bytes"
 size = 12
+offsets = true
 fields = [
   { name = "cell", bytes = 4, type = "kind 8 | n 24", kind = "counters", note = "as a slot's inline counter cell" },
   { name = "stamp", bytes = 4, type = "u32", kind = "status", note = "timestamp of a keyword counter (06), 0 for other kinds" },

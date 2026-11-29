@@ -2,6 +2,7 @@
 name = "slot"
 title = "Slot: 64 bytes; blue identity fields (card, face, owner, origin, cmdr) are physical (D20), the rest transient"
 size = 64
+offsets = true
 fields = [
   { name = "incarnation", short = "inc", bytes = 2, type = "u16", kind = "zone", note = "bumps on every zone change (CR 400.7); an ObjRef with an older value no longer resolves" },
   { name = "card", bytes = 2, type = "u16", kind = "identity", note = "card definition id; physical: Shuffle permutes card, face and owner as one unit (D20)" },

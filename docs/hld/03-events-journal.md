@@ -109,7 +109,7 @@ before the write, after-write probes the state after it ([08](08-triggers.md)).
 | Rollback | one undo mark: the store's mark buffer keeps the prior bytes since the newest open mark, and each mark records the control header (`top`, `used`, `depth`) and the decision record; overflow is a capacity stall (D6) | whole-state copy at each bookmark (XMage, phase.rs); a buffer beside the store; fork when the buffer fills; compensating events (gorge) | A cast rolls back in about the bytes it wrote, under every journal mode; a fork mid-cast carries the open mark; no reader skips a reversal event. |
 | Randomness | `Chance` and `Shuffle` events; `ChanceSource` is `Rng` live, `Tape` in replay or import, `Search` when determinising | replay from the seed (gorge, phase.rs) | A replay survives a generator change, an engine fix that draws one more number, and an import from an engine that never had our seed. |
 | Generator | xoshiro256** in `gx-state::rng`, 32 bytes in the store header | ChaCha20 (phase.rs), PCG (gorge [`rng.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/rng.go#L14)) | Fast, `no_std`, no dependency, `Copy`; cryptographic strength buys nothing once results are recorded. |
-| Chain hash | 64-bit rolling hash in `gx-log`, over the 16-byte rows | SHA-256 per event (gorge [`Log`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/log.go#L16)) | Divergence detection, not security; the blob differ names the facet. |
+| Chain hash | `gxchain64` v1, a 64-bit multiply-rotate fold in `gx-log` over the 16-byte rows ("Chain hash" below) | a fixed-key SipHash; SHA-256 per event (gorge [`Log`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/log.go#L16)) | Divergence detection, not security; about 12 integer operations per row against about 10 SipHash rounds, inside `emit`'s 30 to 60 instructions; the blob differ names the facet. |
 
 ## LLD
 
@@ -157,7 +157,8 @@ their bytes and the store header's `batch_next` counter.
 
 | Field | Codes |
 |---|---|
-| `UndoRec.region` | slot 0, seat 1, header 2, order 3, lki 4, pools 5, control 6, ce 7, pending 8, combat 9, history 10, keep 11 |
+| `UndoRec.region` | slot 0, seat 1, header 2, order 3, lki 4, pools 5, control 6, ce 7, pending 8, combat 9, history 10, keep 11, full 12 (a `Full` journal mark follows) |
+| `ZoneMove.c` | destination zone in the low byte, position in the high 16 bits: 0 the top, k with k objects above it, `0xFFFF` the bottom; the from-zone is the slot's zone |
 | `Chance` source (`flags`) | `Rng` 0, `Tape` 1, `Search` 2 |
 | `Chance` purpose (`cause`) | coin 0, die 1, pick 2, planar 3, seating 4, reroll 5 (CR 706.8b) |
 
@@ -166,7 +167,7 @@ their bytes and the store header's `batch_next` counter.
 | `Event` | 16 B, drawn above | journal rows, `Full` ring, a `Replace` frame's staged batch |
 | `UndoRec` | 8 B header plus prior bytes; `len` is the exact byte count and the stored bytes are padded to 8; region `keep` is followed by 16-byte keep records instead | mark buffer |
 | undo mark | 16 B, drawn above | mark buffer's mark stack, four deep |
-| `Full` journal mark | 16 B, drawn above: ring tail and chain hash | `gx-log`, beside the ring, one per open undo mark |
+| `Full` journal mark | 16 B, drawn above: ring tail and chain hash | the store's mark buffer, after an `UndoRec` of region `full` (12), one per open undo mark under `Full`; `gx-log` keeps no stack of marks |
 | mark buffer | 4 KB in every mode, sized in [01](01-store-identity-zones.md)'s ledger: the first 8 bytes hold its cursor (head u16, open-mark count u8, 5 zero bytes), so 4,088 B hold records; then the four-mark stack | store |
 | `Full` ring | per game, `alloc_scope!(log.ring)` | `gx-log` |
 | payload staging (a shuffle's order, multi-object lists) | within one transition step, never across a decision | `Scratch` (D2) |
@@ -313,13 +314,15 @@ enters, exile and draw listeners never share one hot bucket:
 | `Cease` | cause `Cease`, to none | none of "leaves"; tokens only (111.7) |
 | `ToGraveyard`, `ToExile`, `ToHand`, `ToLibrary` | any other zone to that zone | discard, mill, countered, exiled from a graveyard |
 | `ToStack`, `ToCommand` | to the stack or command zone | cast from an odd zone, commander moves (903.9) |
+| `LeaveOther` | battlefield to the stack or command zone | leaves the battlefield, commander moves (903.9) |
 | `Other` | any reserved zone | landings in [15](15-everything-in.md) |
 
 Keys map to dense bucket ids through a const table, and only keys some entry
-can name get a bucket: at most 64, of which today's catalogue needs about 50.
+can name get a bucket: at most 64, and today's catalogue uses 60 (fourteen
+zone-move classes plus 46 other kinds; open question 3).
 An entry sits in every bucket its kind and qualifier can hit (an
 over-approximation is allowed, never fewer); a "leaves the battlefield" entry
-sits in `Die` and the three `Leave*` classes. Each index keeps `kinds: u128`,
+sits in `Die` and the four `Leave*` classes. Each index keeps `kinds: u128`,
 the OR of its live entries' kinds, and `zq: u16`, the OR of their zone-move
 classes. A probe is one AND on `kinds` (and on `zq` for a `ZoneMove`), one
 bucket read, then the entry's qualifier row (02's `trig_qual`, a cause mask
@@ -350,6 +353,10 @@ are reserved for the deferred groups of [15](15-everything-in.md), making 46:
 reserve's team, range and modifier bytes and the header's options), `MARKERS`
 (the header's turn markers and removal mask) and `NEST` (the header's nest
 depth and the `Subgame` frame's result).
+A `Create` also writes the owner of a free slot, so `verify` counts any write
+to a slot in no zone, before or after the fold, as `ZONE`. The header's
+`batch_next` belongs to `CONTROL`; a slot's `origin` and `cmdr` belong to
+`CHARS_BASE`.
 
 **Zone numbers** (zone is a u8). Library, hand and graveyard per seat take
 0 to 3N - 1, seat-major (seat `s`: 3s, 3s+1, 3s+2), then battlefield, stack,
@@ -478,7 +485,8 @@ dirty bits for the restored facets and bumps their generations again. Frame
 events therefore save no prior bytes: no frame below the marking frame is
 written while the mark is open ([04](04-control-stack.md)), and everything
 above it goes with the restore (D6, D17). Under `Full`, opening a mark also
-pushes a `Full` journal mark (the ring tail and the rolling chain hash);
+pushes a `Full` journal mark (the ring tail and the rolling chain hash)
+into the mark buffer as a region `full` record, so `gx-log` needs no mark stack;
 rollback truncates the ring to that tail and restores the hash, so no event
 of the attempt remains in any journal ([05](05-cast-resolve.md)). Closing a
 mark pops both. An overflow stops the transition
@@ -506,7 +514,7 @@ probe, without a second replacement probe. The mark itself never moves.
 |---|---|---|
 | `emit` | none beyond the event's targets | `WRITES[kind]` in the store; dirty and generations in `derived` |
 | `Journal::before` | the bytes of `WRITES[kind]` for the event's targets; skipped for frame events | the store's mark buffer region |
-| rollback | the mark buffer and the mark's control header and decision record; under `Full`, the `Full` journal mark | every field recorded since the mark, `CONTROL` (header and decision record); the ring tail and chain hash in `gx-log`; dirty and generations in `derived` |
+| rollback | the mark buffer and the mark's control header and decision record; under `Full`, the `Full` journal mark | every field recorded since the mark, `CONTROL` (header and decision record); the ring tail and chain hash in `gx-log`, from the mark buffer's `full` record; dirty and generations in `derived` |
 | `Full::record` | the event | the log ring (outside the store) |
 | `rng` under `Rng` | `RNG` | `RNG` (through `Chance`, `Shuffle`) |
 | `act` observe ([08](08-triggers.md)) | `trig_index`, `chars` of the subject, LKI | `PENDING` (through `TriggerPend`) |
@@ -530,13 +538,51 @@ view entry keeps the generations it was built from; a refresh compares them
 against `derived.gen`. A blob import starts a new game epoch with every
 generation at zero, which is not a decrease.
 
+### Chain hash
+
+The chain hash is `gxchain64` version 1, a multiply-rotate fold over each
+16-byte row in log order. It detects divergence and is not a security
+measure. Every exporter computes it bit for bit; `gx-log` pins it.
+
+```text
+SEED = 0x6A09E667F3BCC908      hash of the empty log
+M1   = 0x9E3779B97F4A7C15
+M2   = 0xD6E8FEB86659FD93
+
+step(h, row):                  row = the event's 16 bytes, Event::to_bytes order
+    w0 = row[0..8]  as a little-endian u64
+    w1 = row[8..16] as a little-endian u64
+    h  = rotl(h ^ (w0 * M1), 29) * M2
+    h  = rotl(h ^ (w1 * M1), 29) * M2
+    h  = h ^ (h >> 32)
+chain(rows) = fold step over rows, in log order, from SEED
+```
+
+Arithmetic is u64 modulo 2^64, `rotl` rotates left and `>>` is a logical
+shift. Each step is a bijection of the running hash for a fixed row, and of
+one row word for the other fixed. So two logs of equal length that differ in
+one 8-byte word of one row always hash differently.
+
+**A row changed in both 8-byte words can collide**: 128 bits map onto 64, so
+such a change is detected with high probability, not with certainty.
+
+| Log | Chain hash |
+|---|---|
+| no rows | `0x6a09e667f3bcc908` |
+| one row of 16 zero bytes | `0xe3855d0319835b6a` |
+| one row `00 01 02 .. 0f` | `0x2f5b2cee248e9380` |
+| one row of 16 `ff` bytes | `0xc9b48c739f842fbd` |
+| the three rows above, in that order | `0xf7ebeee123233546` |
+| 1,000 rows, byte `j` of row `i` = `((16 i + j) * 37 + 11) mod 256` | `0x1bea16c7e22eec17` |
+| `step(0, 00 01 02 .. 0f)` | `0x1bd51036c3bb02d3` |
+
 ### Cost and allocation
 
 | Path | Work per event | Allocation |
 |---|---|---|
 | `NoJournal`, no mark open | emit core only | none |
 | any mode, mark open | plus 8 B header and 2 to 64 prior bytes copied | none: fixed store region |
-| `Full` | plus 16 bytes appended and a 64-bit hash step | `alloc_scope!(log.ring)` in `gx-log`, a pooled ring of 64 KB pages |
+| `Full` | plus 16 bytes appended and a 64-bit hash step | `alloc_scope!(log.ring)` in `gx-log`: 64 KB pages of 4,096 rows from a node slab, one per 4,096 events ([14](14-speed-alloc.md)) |
 | rollback of a cast | the records since the mark, typically 5 to 40 events, and one store to `top` | none |
 
 ### Invariants and verify
@@ -642,8 +688,9 @@ flowchart LR
 
 ## Open questions
 
-1. How big must the mark buffer be? 4 KB holds about 60 zone moves or 400 small events; measure the largest cast at G0 before fixing it.
-2. Which 64-bit chain hash: a fixed-key SipHash, or a simple multiply-rotate? It must be identical in every exporter.
+1. How big must the mark buffer be? Its 4,088 B of records hold, per mark, about 30 zone moves (about 130 B each: slot bytes and an 8-byte segment edit) or one shuffle of about 60 cards (32 B per card). Measure the largest cast at G0 before fixing it.
+2. Closed: the chain hash is `gxchain64` v1 ("Chain hash" above).
+3. Bucket capacity: 60 of the 64 bucket ids are used, and the reserved-for-deferred kinds have none. Landing them needs about 8 more, past the limit: widen the id space or merge buckets before the first deferred kind lands ([15](15-everything-in.md)).
 
 Frame events (`FramePush`, `FramePop`, `FrameSet`) are recorded in the `Full`
 journal only (D17); an open mark saves no prior bytes for them, because
@@ -657,7 +704,7 @@ rollback truncates the control stack to the mark's pointer (D6).
 - **picker**: what `Search` asks for each random result: a pick below a bound or a shuffle order, supplied by `gx-search`.
 - **tape**: the recorded random results of a game, a stream of u32 words read in order.
 - **undo mark**: a 16-byte record of a mark-buffer offset, the control header and the decision record that a rollback returns the store to; a frame names its mark by a 4-byte handle. The only meaning of "mark".
-- **`Full` journal mark**: the ring tail and chain hash `gx-log` saves beside each open undo mark, restored by rollback.
+- **`Full` journal mark**: the ring tail and chain hash saved in the mark buffer with each open undo mark under `Full`, restored by rollback.
 - **mark buffer**: the store region that holds the undo records since the oldest open undo mark.
 - **event batch**: events that happen simultaneously; they share one **batch id** and one look-back state, and run the four-phase **batch contract** (replace, look-back, emit, after-write).
 - **bucket key**: the (kind, qualifier) pair that selects a `trig_index` or `repl_index` bucket; the qualifier is empty except for `ZoneMove`. A **kind mask** is a u128 set of kinds.

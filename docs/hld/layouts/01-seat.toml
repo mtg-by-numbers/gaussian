@@ -2,6 +2,7 @@
 name = "01-seat"
 title = "Seat record: 96 bytes per seat"
 size = 96
+offsets = true
 fields = [
   { name = "mana_pool", short = "mana pool", bytes = 64, type = "see 05", kind = "counters", note = "05's mana pool: units per type and restriction class, riders" },
   { name = "commander", short = "commander part", bytes = 12, type = "see 13", kind = "identity", note = "13's commander and departure fields" },

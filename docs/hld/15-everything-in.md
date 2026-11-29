@@ -196,6 +196,22 @@ frame of the effect that started the subgame.
 **Reserved frame kinds** (the frame header's kind is a u8 index into 04's table):
 `Subgame` and `Melee`, appended after 04's last frame.
 
+**Reserved opcodes** (the op's u8 opcode, [02](02-ir-program-filters.md)'s op
+catalogue; D24). 0x00 to 0x9F hold today's nine op groups and 0xA0 to 0xBF are
+free for ordinary growth. 0xC0 to 0xFF is eight blocks of 8, one per deferred
+group below; a group claims its block only by amending this page.
+
+| Opcodes | Group | Landing plan |
+|---|---|---|
+| 0xC0 to 0xC7 | Stickers and tickets | [Stickers and tickets](#stickers-and-tickets-31-ids) |
+| 0xC8 to 0xCF | Ante | [Ante](#ante-6-ids) |
+| 0xD0 to 0xD7 | Subgames | [Subgames](#subgames-and-their-restarts-18-ids) |
+| 0xD8 to 0xDF | Planechase | [Planechase](#planechase-40-ids) |
+| 0xE0 to 0xE7 | Archenemy | [Archenemy](#archenemy-27-ids) |
+| 0xE8 to 0xEF | Attractions and Contraptions | [Attractions and Contraptions](#attractions-and-contraptions-9-ids) |
+| 0xF0 to 0xF7 | Conspiracy and hidden agenda | [Conspiracy](#conspiracy-and-hidden-agenda-24-ids) |
+| 0xF8 to 0xFF | Grand Melee, teams, unassigned | [Grand Melee](#grand-melee-21-ids) |
+
 ### Landing plans
 
 Each table is one group's whole plan. "Proves" scenarios cite their CR ids.

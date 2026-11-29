@@ -100,7 +100,7 @@ fails above the budget set from that week's numbers.
 | Pool | Unit | Lifetime | Free |
 |---|---|---|---|
 | store slab | one block of store + `derived`, 4096-aligned | one live fork | pushed back on a free list (u32 indexes); the slab freed at search end |
-| node slab | chunks of 4,096 nodes | one search | whole slab at search end |
+| node slab | chunks of 4,096 nodes | one search; or one game's `Full` journal, 16-byte rows | whole slab at search end, or with the game's log |
 | bump arena | base, cursor, end | one encoder batch | `reset()` |
 | ring | power-of-two capacity, fixed records | the process | consumer advances `tail` |
 
@@ -208,7 +208,12 @@ arena when empty, inside scope `search.fork`), then `memcpy` of the store and of
 **Encoder batch**: `arena.reset()`; encode each seat view into rows bumped from the arena;
 hand the batch out; the next batch resets. No per-row free.
 
-**Log export ring**: exec writes fixed `Full` journal records into the ring; the exporter
+**`Full` journal pages**: the journal is a node slab of 16-byte rows, so a page is one
+64 KB chunk. A `pool::Ring` cannot hold it: rollback truncates the journal to a mark and
+replay reads it at random, and a ring only drains in order. Pages past a rollback's tail
+are kept and overwritten, so a retried attempt allocates nothing.
+
+**Log export ring**: exec copies `Full` journal rows from the pages into the ring; the exporter
 thread drains it. A full ring blocks the writer (never drops), and the stall is counted.
 
 ### Read-sets and write-sets
@@ -240,7 +245,8 @@ stateDiagram-v2
 | search tree nodes | one node per expansion, amortised over chunks | `search.node` | node slab |
 | `Scratch` | one buffer per thread, at thread start | `exec.scratch` | jemalloc default arena |
 | encode a batch | rows for the batch | `encode.batch` | bump arena |
-| `Full` journal export | records copied into the ring | `log.ring` | ring |
+| `Full` journal | one 64 KB page of 4,096 rows per 4,096 events, and the page table's growth: at most 2 allocations and 98,304 B per transition | `log.ring` | node slab |
+| `Full` journal export | none: rows copied into a ring allocated when it was built | none | ring |
 | state blob export | one buffer per blob | `blob.export` | bump arena |
 | scenario load, program load | at start only | `scenario.load`, `prog.load` | jemalloc default arena |
 

@@ -151,7 +151,7 @@ eight seats) plus a cursor.
 
 Bucket keys are 03's (kind, qualifier) pairs ([D5](00-decisions.md)):
 `ZoneMove` by zone-move class ("dies" is `Die`, "enters" is `Enter`, "leaves
-the battlefield" is `Die` and the three `Leave*` classes), with the entry's
+the battlefield" is `Die` and the four `Leave*` classes, `LeaveOther` included), with the entry's
 qualifier row testing cause and zones after the bucket, `Draw`, `DamageDealt`, `GainLife`, `LoseLife`, `AddCounters`,
 `Tap`, `PushSpell` (cast), `PushAbility` (activate), `TurnBegin`, `StepBegin`
 with a step id, `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`,
@@ -221,8 +221,9 @@ is set by `TriggerPend` and cleared by `PopStack` of its stack object or by
 `TriggerPut` dropping the row, so it triggers once and not again until its
 ability leaves the stack.
 
-**Delayed triggers** (CR 603.7): a resolving routine op `DELAY routine, kind,
-filter, once` emits `DelayedAdd`, which writes a delayed record with the creating
+**Delayed triggers** (CR 603.7): a resolving routine op `DELAY routine,
+filter, key` ([02](02-ir-program-filters.md)'s op catalogue; `key` packs the event
+kind in bits 0 to 6, `once` in bit 7 and the qualifier row in bits 8 to 15) emits `DelayedAdd`, which writes a delayed record with the creating
 ability's controller and source (CR 603.7d, 603.7e). Its `named` ObjRef keeps
 naming the object across characteristic changes and fails once the object
 changes zones (CR 603.7c by incarnation, CR 400.7).

@@ -76,7 +76,7 @@ for the game). Gated entries refresh only on their bit. No allocation.
 | CR | Subject | Home | Mechanism | gorge |
 |---|---|---|---|---|
 | 702.131 | Ascend: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.131a | Ascend on an instant or sorcery: blessing on resolution at ten permanents | `gx-compile::routine` head op `GRANT_BLESSING` with the count condition | `op` | follows |
+| 702.131a | Ascend on an instant or sorcery: blessing on resolution at ten permanents | `gx-compile::routine` head op `DESIGNATE` (the city's blessing) with the count condition | `op` | follows |
 | 702.131b | Ascend on a permanent: blessing any time you control ten permanents | `gx-core::control::sba` seat check pass (not a 704 action, run with it), reads `ZONE` counts | `check` | follows |
 | 702.131c | Ascend: the city's blessing is a player designation, permanent for the game | seat `DESIGNATION` bit; `Designate` event | `event` | follows |
 | 702.131d | Ascend: continuous effects reapplied before trigger checks | `gx-view::derive` refresh before `trig_index` sees the `Designate` event | `view` | follows |

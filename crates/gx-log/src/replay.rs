@@ -17,7 +17,7 @@
 //!
 //! | Kind | Fold |
 //! |---|---|
-//! | `ZoneMove` | `a` is the moved object's `ObjRef`; `c` is [`encode_move`]'s `to | pos << 8`; `from` is the object's zone now; every cause but `Create` (whose physical fields are not in the row) |
+//! | `ZoneMove` | `a` is the moved object's `ObjRef`; `c` is `gx_state::zone::pack_dest`'s `to | pos << 8`; `from` is the object's zone now; every cause but `Create` (whose physical fields are not in the row) |
 //! | `Draw` | the seat's top library card to its hand (CR 121.1, 704.5b) |
 //! | `Chance` | the tape's next result for (`cause` purpose, `a` bound) must equal `b` |
 //!
@@ -27,55 +27,7 @@ use crate::log::{self, FullRing};
 use gx_state::event::{Event, EventKind, Purpose};
 use gx_state::rng::{ChanceError, ChanceSource, MAX_SHUFFLE, Recorder, Tape};
 use gx_state::store::{ObjRef, n4, n8};
-use gx_state::zone::{Cause, MoveError, Pos};
-
-/// `ZoneMove`'s `c` position half meaning "bottom".
-pub const POS_BOTTOM: u16 = 0xFFFF;
-
-/// Packs a `ZoneMove`'s destination into its 24-bit `c`: the zone in the low
-/// byte, the position in the high 16 bits (0 the top, `n` that many objects
-/// above it, [`POS_BOTTOM`] the bottom).
-pub const fn encode_move(to: u8, pos: Pos) -> u32 {
-    let p = match pos {
-        Pos::Top => 0,
-        Pos::Bottom => POS_BOTTOM,
-        Pos::FromTop(n) => n,
-    };
-    to as u32 | (p as u32) << 8
-}
-
-/// Unpacks [`encode_move`].
-pub const fn decode_move(c: u32) -> (u8, Pos) {
-    let p = (c >> 8) as u16;
-    let pos = match p {
-        0 => Pos::Top,
-        POS_BOTTOM => Pos::Bottom,
-        n => Pos::FromTop(n),
-    };
-    ((c & 0xFF) as u8, pos)
-}
-
-/// The `ZoneMove` cause with this byte.
-pub const fn cause_from_u8(v: u8) -> Option<Cause> {
-    Some(match v {
-        0 => Cause::Effect,
-        1 => Cause::Destroy,
-        2 => Cause::Sacrifice,
-        3 => Cause::Exile,
-        4 => Cause::Discard,
-        5 => Cause::Mill,
-        6 => Cause::Counter,
-        7 => Cause::Resolve,
-        8 => Cause::Play,
-        9 => Cause::Cost,
-        10 => Cause::Sba,
-        11 => Cause::Leave,
-        12 => Cause::Create,
-        13 => Cause::Cease,
-        14 => Cause::Meld,
-        _ => return None,
-    })
-}
+use gx_state::zone::{Cause, MoveError, Pos, unpack_dest};
 
 /// The store operations a replay folds through: one impl per seat-count layout.
 pub trait ReplayStore: Copy + PartialEq {
@@ -285,7 +237,7 @@ fn apply<St: ReplayStore>(
     let mv = |err| ReplayError::Move { index, err };
     match ev.event_kind() {
         Some(EventKind::ZoneMove) => {
-            let cause = cause_from_u8(ev.cause).ok_or(ReplayError::BadRow { index })?;
+            let cause = Cause::from_u8(ev.cause).ok_or(ReplayError::BadRow { index })?;
             if cause == Cause::Create {
                 return Err(ReplayError::Unsupported {
                     index,
@@ -295,7 +247,7 @@ fn apply<St: ReplayStore>(
             let slot = st
                 .resolve(ObjRef::from_u32(ev.a))
                 .ok_or(ReplayError::BadRow { index })?;
-            let (to, pos) = decode_move(ev.c());
+            let (to, pos) = unpack_dest(ev.c());
             let from = st.zone_of(slot);
             st.zone_move(slot, from, to, pos, cause).map_err(mv)?;
         }
