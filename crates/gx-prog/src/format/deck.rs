@@ -6,9 +6,13 @@
 //! Read-set: the program's [`DeckFacts`] table and the row; nothing in the
 //! store. Cost: one facts load per entry, plus a pairwise name merge over the
 //! entries (O(e^2) compares, e about 100), so duplicate entries of one name are
-//! counted together. No allocation.
+//! counted together. No allocation. Every count and length saturates at
+//! `u32::MAX`, so no deck list can wrap a total below a limit.
+//!
+//! A line with a count of 0 puts no card in the deck: only the known-card
+//! check reads it.
 
-use crate::card::{CardId, DeckFacts, Identity, Kinds, LandTypes, Pairing};
+use crate::card::{CardId, CopyLimit, DeckFacts, Identity, Kinds, LandTypes, Pairing};
 use crate::format::{CommanderRule, Format, Status};
 
 /// One deck-list line: a card and how many copies.
@@ -40,12 +44,16 @@ pub struct Deck<'a> {
 pub enum DeckError {
     /// A card id outside the program's facts table.
     UnknownCard(CardId),
-    /// Too many or too few commanders for the row (CR 903.3, 702.124g).
-    CommanderCount(u8),
+    /// Too many or too few commanders for the row (CR 903.3, 702.124g); the
+    /// count saturates at `u32::MAX`.
+    CommanderCount(u32),
     /// The card cannot be a commander (CR 903.3, 903.12c, 702.124k).
     NotCommander(CardId),
     /// Two commanders whose partner abilities do not pair (CR 702.124f to 702.124m).
     Pairing(CardId),
+    /// The colours chosen before the game are more than the commanders with a
+    /// colour choice may choose, one each (CR 903.4b).
+    Chosen(Identity),
     /// The deck has this many cards, outside the row's size (CR 100.2a, 903.5a, 903.12d).
     Size(u32),
     /// The sideboard has this many cards, over the row's limit (CR 100.4a, 903.5e).
@@ -65,7 +73,7 @@ pub enum DeckError {
 }
 
 fn facts(pool: &[DeckFacts], card: CardId) -> Result<&DeckFacts, DeckError> {
-    pool.get(card.0 as usize)
+    pool.get(usize::from(card.0))
         .ok_or(DeckError::UnknownCard(card))
 }
 
@@ -79,24 +87,45 @@ fn lines<'a>(deck: &'a Deck<'a>) -> impl Iterator<Item = Entry> + 'a {
         .chain(deck.sideboard.iter().copied())
 }
 
+/// A length as a u32, saturating.
+fn len32(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
 fn total(entries: &[Entry]) -> u32 {
-    entries.iter().map(|e| u32::from(e.count)).sum()
+    entries
+        .iter()
+        .fold(0u32, |t, e| t.saturating_add(u32::from(e.count)))
 }
 
 /// Checks `deck` against `format` over the program's facts table `pool`.
-/// Returns the first failure, in the order: cards known, commanders, size,
-/// sideboard, legality, copies, identity.
+/// Returns the first failure, in the order: cards known, commanders (with the
+/// chosen colours), size, sideboard, legality, copies, identity. Each stage
+/// covers every line before the next starts.
 pub fn check(format: &Format, pool: &[DeckFacts], deck: &Deck<'_>) -> Result<(), DeckError> {
     for e in lines(deck) {
         facts(pool, e.card)?;
     }
     let identity = match format.commander {
         Some(rule) => Some(commanders(&rule, pool, deck)?),
-        None if deck.commanders.is_empty() => None,
-        None => return Err(DeckError::CommanderCount(deck.commanders.len() as u8)),
+        None if !deck.commanders.is_empty() => {
+            return Err(DeckError::CommanderCount(len32(deck.commanders.len())));
+        }
+        None if !deck.chosen.is_empty() => return Err(DeckError::Chosen(deck.chosen)),
+        None => None,
     };
+    sizes(format, deck)?;
+    legality(format, pool, deck)?;
+    copies(format, pool, deck)?;
+    if let (Some(identity), Some(rule)) = (identity, format.commander) {
+        colours(&rule, pool, deck, identity)?;
+    }
+    Ok(())
+}
 
-    let size = deck.commanders.len() as u32 + total(deck.main);
+/// Deck size with commanders, then sideboard size.
+fn sizes(format: &Format, deck: &Deck<'_>) -> Result<(), DeckError> {
+    let size = len32(deck.commanders.len()).saturating_add(total(deck.main));
     let under = size < u32::from(format.deck_min);
     let over = format.deck_max.is_some_and(|m| size > u32::from(m));
     if under || over {
@@ -106,108 +135,170 @@ pub fn check(format: &Format, pool: &[DeckFacts], deck: &Deck<'_>) -> Result<(),
     if side > u32::from(format.sideboard) {
         return Err(DeckError::Sideboard(side));
     }
+    Ok(())
+}
 
-    // Legality, then copies per name across every line (CR 100.4a).
-    for (i, e) in lines(deck).enumerate() {
-        let f = facts(pool, e.card)?;
-        let limit = match f.legality.get(format.legality) {
+/// Every line's status in the row's legality field: none may be not legal or banned.
+fn legality(format: &Format, pool: &[DeckFacts], deck: &Deck<'_>) -> Result<(), DeckError> {
+    for e in lines(deck).filter(|e| e.count > 0) {
+        match facts(pool, e.card)?.legality.get(format.legality) {
             Status::NotLegal => return Err(DeckError::NotLegal(e.card)),
             Status::Banned => return Err(DeckError::Banned(e.card)),
-            Status::Restricted => 1,
-            Status::Legal => u32::from(format.copies),
-        };
-        if f.kinds.has(Kinds::BASIC) {
-            continue;
+            Status::Legal | Status::Restricted => {}
         }
-        // Count each name once, at its first line.
-        let mut seen = false;
-        let mut copies = 0u32;
-        for (j, o) in lines(deck).enumerate() {
-            if facts(pool, o.card)?.name != f.name {
-                continue;
-            }
-            if j < i {
-                seen = true;
-                break;
-            }
-            copies += u32::from(o.count);
-        }
-        if !seen && copies > limit {
-            return Err(DeckError::Copies(e.card));
-        }
-    }
-
-    if let (Some(identity), Some(rule)) = (identity, format.commander) {
-        colours(&rule, pool, deck, identity)?;
     }
     Ok(())
 }
 
-/// The commanders' checks; returns their combined identity (CR 702.124c, 903.4b).
+/// Copies per name across every line (CR 100.2a, 100.4a, 903.5b). A restricted
+/// card allows one; otherwise a card's own [`CopyLimit`] replaces the row's,
+/// and a basic land is exempt.
+fn copies(format: &Format, pool: &[DeckFacts], deck: &Deck<'_>) -> Result<(), DeckError> {
+    for (i, e) in lines(deck).enumerate() {
+        if e.count == 0 {
+            continue;
+        }
+        let f = facts(pool, e.card)?;
+        let limit = match (f.legality.get(format.legality), f.copy_limit) {
+            (Status::Restricted, _) => 1,
+            (_, CopyLimit::Any) => continue,
+            (_, CopyLimit::UpTo(n)) => u32::from(n),
+            (_, CopyLimit::Row) if f.kinds.has(Kinds::BASIC) => continue,
+            (_, CopyLimit::Row) => u32::from(format.copies),
+        };
+        if named_copies(pool, deck, i, f)?.is_some_and(|n| n > limit) {
+            return Err(DeckError::Copies(e.card));
+        }
+    }
+    Ok(())
+}
+
+/// The copies of `f`'s name over every line, or `None` when a line before
+/// line `at` already has the name (each name is counted once, at its first line).
+fn named_copies(
+    pool: &[DeckFacts],
+    deck: &Deck<'_>,
+    at: usize,
+    f: &DeckFacts,
+) -> Result<Option<u32>, DeckError> {
+    let mut copies = 0u32;
+    for (j, o) in lines(deck).enumerate() {
+        if o.count == 0 || facts(pool, o.card)?.name != f.name {
+            continue;
+        }
+        if j < at {
+            return Ok(None);
+        }
+        copies = copies.saturating_add(u32::from(o.count));
+    }
+    Ok(Some(copies))
+}
+
+/// Whether `f` can be a commander on its own (CR 903.3, 903.3a, 903.12c).
+fn eligible(rule: &CommanderRule, f: &DeckFacts) -> bool {
+    let k = f.kinds;
+    k.has(Kinds::CAN_BE_COMMANDER)
+        || (k.has(Kinds::LEGENDARY)
+            && (k.has(Kinds::CREATURE)
+                || k.has(Kinds::VEHICLE)
+                || k.has(Kinds::SPACECRAFT_PT)
+                || (rule.planeswalker && k.has(Kinds::PLANESWALKER))))
+}
+
+/// A legendary Background enchantment card (CR 702.124k).
+fn background(f: &DeckFacts) -> bool {
+    f.kinds.has(Kinds::LEGENDARY.or(Kinds::BACKGROUND))
+}
+
+fn has_pairing(f: &DeckFacts, p: Pairing) -> bool {
+    f.pairings.contains(&p)
+}
+
+/// The commanders' checks; returns their combined identity (CR 702.124c,
+/// 903.4b). The colours chosen before the game are checked here: one per
+/// commander with a colour choice.
 fn commanders(
     rule: &CommanderRule,
     pool: &[DeckFacts],
     deck: &Deck<'_>,
 ) -> Result<Identity, DeckError> {
     let n = deck.commanders.len();
-    if n == 0 || n > usize::from(rule.max) {
-        return Err(DeckError::CommanderCount(n as u8));
+    if n > rule.max() {
+        return Err(DeckError::CommanderCount(len32(n)));
     }
-    let eligible = |f: &DeckFacts| {
-        let k = f.kinds;
-        k.has(Kinds::CAN_BE_COMMANDER)
-            || (k.has(Kinds::LEGENDARY)
-                && (k.has(Kinds::CREATURE)
-                    || k.has(Kinds::VEHICLE)
-                    || k.has(Kinds::SPACECRAFT_PT)
-                    || (rule.planeswalker && k.has(Kinds::PLANESWALKER))))
+    let (identity, choosers) = match *deck.commanders {
+        [c] => {
+            let f = facts(pool, c)?;
+            if !eligible(rule, f) {
+                return Err(DeckError::NotCommander(c));
+            }
+            (f.identity, u32::from(f.kinds.has(Kinds::CHOOSES_COLOUR)))
+        }
+        [a, b] => {
+            let (fa, fb) = (facts(pool, a)?, facts(pool, b)?);
+            pair(rule, (a, fa), (b, fb))?;
+            let choosers = u32::from(fa.kinds.has(Kinds::CHOOSES_COLOUR))
+                + u32::from(fb.kinds.has(Kinds::CHOOSES_COLOUR));
+            (fa.identity.or(fb.identity), choosers)
+        }
+        _ => return Err(DeckError::CommanderCount(len32(n))),
     };
-    let mut identity = deck.chosen;
-    if n == 1 {
-        let c = deck.commanders[0];
-        let f = facts(pool, c)?;
-        if !eligible(f) {
-            return Err(DeckError::NotCommander(c));
-        }
-        return Ok(identity.or(f.identity));
+    if deck.chosen.count() > choosers {
+        return Err(DeckError::Chosen(deck.chosen));
     }
-    let (a, b) = (deck.commanders[0], deck.commanders[1]);
-    let (fa, fb) = (facts(pool, a)?, facts(pool, b)?);
-    // A Background may only be the second half of a choose-a-Background pair
-    // (CR 702.124k).
-    for (c, f, other) in [(a, fa, fb), (b, fb, fa)] {
-        let background =
-            f.kinds.has(Kinds::BACKGROUND) && other.pairing == Pairing::ChooseBackground;
-        if !eligible(f) && !background {
-            return Err(DeckError::NotCommander(c));
-        }
-    }
-    if !pairs(fa, fb) {
-        return Err(DeckError::Pairing(b));
-    }
-    identity = identity.or(fa.identity).or(fb.identity);
-    Ok(identity)
+    Ok(identity.or(deck.chosen))
 }
 
-/// Whether two commanders' partner abilities let them pair (CR 702.124f to 702.124m).
-fn pairs(a: &DeckFacts, b: &DeckFacts) -> bool {
-    let one_way = |x: &DeckFacts, y: &DeckFacts| match x.pairing {
-        Pairing::ChooseBackground => y.kinds.has(Kinds::BACKGROUND) && y.pairing == Pairing::None,
+/// Two commanders: each eligible, or a legendary Background beside a "choose a
+/// Background" commander (CR 702.124k); and their partner abilities pair.
+fn pair(
+    rule: &CommanderRule,
+    (a, fa): (CardId, &DeckFacts),
+    (b, fb): (CardId, &DeckFacts),
+) -> Result<(), DeckError> {
+    for (c, f, other) in [(a, fa, fb), (b, fb, fa)] {
+        let paired_background = background(f) && has_pairing(other, Pairing::ChooseBackground);
+        if !eligible(rule, f) && !paired_background {
+            return Err(DeckError::NotCommander(c));
+        }
+    }
+    let any = fa
+        .pairings
+        .iter()
+        .any(|&x| fb.pairings.iter().any(|&y| pairs((x, fa), (y, fb))));
+    if any {
+        Ok(())
+    } else {
+        Err(DeckError::Pairing(b))
+    }
+}
+
+/// Whether ability `x` of card `a` pairs with ability `y` of card `b`. One
+/// ability per card is used (CR 702.124g), and different abilities never
+/// combine (CR 702.124f to 702.124m).
+fn pairs((x, a): (Pairing, &DeckFacts), (y, b): (Pairing, &DeckFacts)) -> bool {
+    let legend = Kinds::LEGENDARY.or(Kinds::CREATURE);
+    // The other card of a choose-a-Background or Doctor's companion pair uses
+    // no partner ability of its own.
+    let one_way = |x: Pairing, me: &DeckFacts, other: &DeckFacts| match x {
+        Pairing::ChooseBackground => background(other),
         Pairing::DoctorsCompanion => {
-            y.kinds.has(Kinds::TIME_LORD_DOCTOR)
-                && y.kinds.has(Kinds::LEGENDARY.or(Kinds::CREATURE))
+            me.kinds.has(legend)
+                && other.kinds.has(legend)
+                && other.kinds.has(Kinds::TIME_LORD_DOCTOR)
         }
         _ => false,
     };
-    match (a.pairing, b.pairing) {
+    match (x, y) {
         (Pairing::Partner, Pairing::Partner) => true,
-        (Pairing::PartnerText(x), Pairing::PartnerText(y)) => x == y,
-        (Pairing::PartnerWith(x), Pairing::PartnerWith(y)) => x == b.name && y == a.name,
-        _ => one_way(a, b) || one_way(b, a),
+        (Pairing::PartnerText(p), Pairing::PartnerText(q)) => p == q,
+        (Pairing::PartnerWith(p), Pairing::PartnerWith(q)) => p == b.name && q == a.name,
+        _ => one_way(x, a, b) || one_way(y, b, a),
     }
 }
 
-/// Colour identity checks over every non-commander line (CR 903.5c, 903.5d, 903.12e).
+/// Colour identity checks over every non-commander line (CR 903.5c, 903.5d,
+/// 903.12e). A land's basic land types add their intrinsic mana (CR 305.6).
 fn colours(
     rule: &CommanderRule,
     pool: &[DeckFacts],
@@ -216,20 +307,27 @@ fn colours(
 ) -> Result<(), DeckError> {
     let exempt_basics = rule.colourless_basics && identity.is_empty();
     let mut basic_types = LandTypes::NONE;
-    for e in deck.main.iter().chain(deck.sideboard) {
+    for e in deck
+        .main
+        .iter()
+        .chain(deck.sideboard)
+        .filter(|e| e.count > 0)
+    {
         let f = facts(pool, e.card)?;
         if !f.identity.within(identity) {
             return Err(DeckError::Identity(e.card));
         }
-        if f.land_types.0 != 0 && !f.produces.within(identity) {
-            if exempt_basics && f.kinds.has(Kinds::BASIC) && f.land_types.0.count_ones() == 1 {
-                basic_types = LandTypes(basic_types.0 | f.land_types.0);
-                if basic_types.0.count_ones() == 1 {
-                    continue;
-                }
-            }
-            return Err(DeckError::LandIdentity(e.card));
+        let produces = f.produces.or(f.land_types.mana());
+        if f.land_types.is_empty() || produces.within(identity) {
+            continue;
         }
+        if exempt_basics && f.kinds.has(Kinds::BASIC) && f.land_types.count() == 1 {
+            basic_types = basic_types.or(f.land_types);
+            if basic_types.count() == 1 {
+                continue;
+            }
+        }
+        return Err(DeckError::LandIdentity(e.card));
     }
     Ok(())
 }

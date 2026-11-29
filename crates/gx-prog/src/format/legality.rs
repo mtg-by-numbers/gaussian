@@ -28,42 +28,67 @@ impl Status {
 }
 
 /// One 2-bit field of the legality word: bits `2 x field` and `2 x field + 1`.
+///
+/// An enum, so a field is always one of the eight: a shift is always below 16
+/// and [`Legality::get`] and [`Legality::with`] cannot overflow or touch
+/// another field. A raw index goes through [`LegalityField::from_index`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct LegalityField(pub u8);
+#[repr(u8)]
+pub enum LegalityField {
+    /// Bits 0 to 1; Brawl's card check reads it too.
+    Commander = 0,
+    /// Bits 2 to 3.
+    Legacy = 1,
+    /// Bits 4 to 5: the only field that uses restricted.
+    Vintage = 2,
+    /// Bits 6 to 7.
+    Pauper = 3,
+    /// Bits 8 to 9.
+    Modern = 4,
+    /// Bits 10 to 11.
+    Pioneer = 5,
+    /// Bits 12 to 13.
+    Standard = 6,
+    /// Bits 14 to 15: spare, for the next constructed format.
+    Spare = 7,
+}
 
 impl LegalityField {
-    /// Bits 0 to 1; Brawl's card check reads it too.
-    pub const COMMANDER: LegalityField = LegalityField(0);
-    /// Bits 2 to 3.
-    pub const LEGACY: LegalityField = LegalityField(1);
-    /// Bits 4 to 5: the only field that uses restricted.
-    pub const VINTAGE: LegalityField = LegalityField(2);
-    /// Bits 6 to 7.
-    pub const PAUPER: LegalityField = LegalityField(3);
-    /// Bits 8 to 9.
-    pub const MODERN: LegalityField = LegalityField(4);
-    /// Bits 10 to 11.
-    pub const PIONEER: LegalityField = LegalityField(5);
-    /// Bits 12 to 13.
-    pub const STANDARD: LegalityField = LegalityField(6);
-    /// Bits 14 to 15: spare, for the next constructed format.
-    pub const SPARE: LegalityField = LegalityField(7);
+    /// The field with index `i`, or `None` for an index past the word.
+    pub const fn from_index(i: u8) -> Option<LegalityField> {
+        Some(match i {
+            0 => LegalityField::Commander,
+            1 => LegalityField::Legacy,
+            2 => LegalityField::Vintage,
+            3 => LegalityField::Pauper,
+            4 => LegalityField::Modern,
+            5 => LegalityField::Pioneer,
+            6 => LegalityField::Standard,
+            7 => LegalityField::Spare,
+            _ => return None,
+        })
+    }
 
-    /// The field's lowest bit in the word.
+    /// The field's index, 0 to 7.
+    pub const fn index(self) -> u8 {
+        self as u8
+    }
+
+    /// The field's lowest bit in the word, 0 to 14.
     pub const fn shift(self) -> u32 {
-        2 * self.0 as u32
+        2 * self as u32
     }
 }
 
 /// Every assigned field with the format name 15's table gives it, in bit order.
 pub const FIELDS: [(LegalityField, &str); 7] = [
-    (LegalityField::COMMANDER, "Commander"),
-    (LegalityField::LEGACY, "Legacy"),
-    (LegalityField::VINTAGE, "Vintage"),
-    (LegalityField::PAUPER, "Pauper"),
-    (LegalityField::MODERN, "Modern"),
-    (LegalityField::PIONEER, "Pioneer"),
-    (LegalityField::STANDARD, "Standard"),
+    (LegalityField::Commander, "Commander"),
+    (LegalityField::Legacy, "Legacy"),
+    (LegalityField::Vintage, "Vintage"),
+    (LegalityField::Pauper, "Pauper"),
+    (LegalityField::Modern, "Modern"),
+    (LegalityField::Pioneer, "Pioneer"),
+    (LegalityField::Standard, "Standard"),
 ];
 
 /// A card's legality word.

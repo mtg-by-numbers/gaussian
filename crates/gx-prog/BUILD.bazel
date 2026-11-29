@@ -29,6 +29,8 @@ gx_tests(
         # format rows' cites against the CR ids at the pin.
         "//:rule_docs",
         "//:cr_ids",
+        # tests/format_rules.rs reads the format table from doc 15.
+        "//:everything_in_doc",
     ],
     lib = ":gx_prog",
 )

@@ -4,7 +4,7 @@
 
 gx_alloc::install!();
 
-use gx_prog::card::{CardId, DeckFacts, Identity, Kinds, LandTypes, Pairing};
+use gx_prog::card::{CardId, CopyLimit, DeckFacts, Identity, Kinds, LandTypes, Pairing};
 use gx_prog::format::{
     Deck, DeckError, Entry, FORMATS, Format, FormatId, Legality, LegalityField, Status, check,
 };
@@ -34,7 +34,8 @@ const NOT_PAUPER: u16 = 20; // not legal in Pauper
 const RED: u16 = 21; // red identity
 const FILLER: u16 = 22; // 80 white or colourless spells, 22 to 101
 const REPRINT: u16 = 102; // another printing of FILLER's name
-const POOL: usize = 103;
+const CHOOSER: u16 = 103; // colourless legendary creature that chooses its colour (903.4b)
+const POOL: usize = 104;
 
 fn pool() -> [DeckFacts; POOL] {
     let legend = Kinds::LEGENDARY.or(Kinds::CREATURE);
@@ -54,7 +55,7 @@ fn pool() -> [DeckFacts; POOL] {
         let f = &mut p[c as usize];
         f.identity = id;
         f.kinds = k;
-        f.pairing = pr;
+        f.pairings = [pr, Pairing::None];
     };
     set(
         &mut p,
@@ -115,11 +116,13 @@ fn pool() -> [DeckFacts; POOL] {
     p[GROVE as usize].land_types = LandTypes::FOREST;
     p[GROVE as usize].produces = Identity::G;
     let all = Legality::ALL_LEGAL;
-    p[BANNED as usize].legality = all.with(LegalityField::COMMANDER, Status::Banned);
-    p[RESTRICTED as usize].legality = all.with(LegalityField::VINTAGE, Status::Restricted);
-    p[NOT_PAUPER as usize].legality = all.with(LegalityField::PAUPER, Status::NotLegal);
+    p[BANNED as usize].legality = all.with(LegalityField::Commander, Status::Banned);
+    p[RESTRICTED as usize].legality = all.with(LegalityField::Vintage, Status::Restricted);
+    p[NOT_PAUPER as usize].legality = all.with(LegalityField::Pauper, Status::NotLegal);
     p[RED as usize].identity = Identity::R;
     p[REPRINT as usize] = p[FILLER as usize];
+    p[CHOOSER as usize].identity = Identity::NONE;
+    p[CHOOSER as usize].kinds = legend.or(Kinds::CHOOSES_COLOUR);
     p
 }
 
@@ -150,7 +153,18 @@ fn run(
     main: &[(u16, u16)],
     side: &[(u16, u16)],
 ) -> Result<(), DeckError> {
-    let p = pool();
+    run_pool(&pool(), row(f), cmdrs, chosen, main, side)
+}
+
+/// [`run`] over a given pool and row.
+fn run_pool(
+    p: &[DeckFacts],
+    row: &Format,
+    cmdrs: &[u16],
+    chosen: Identity,
+    main: &[(u16, u16)],
+    side: &[(u16, u16)],
+) -> Result<(), DeckError> {
     let commanders: Vec<CardId> = cmdrs.iter().map(|&c| CardId(c)).collect();
     let (main, sideboard) = (lines(main), lines(side));
     let deck = Deck {
@@ -160,7 +174,7 @@ fn run(
         sideboard: &sideboard,
     };
     let armed = gx_alloc::check::arm();
-    let r = check(row(f), &p, &deck);
+    let r = check(row, p, &deck);
     assert_eq!(armed.disarm(), 0, "check allocated");
     r
 }
@@ -204,13 +218,14 @@ fn commander_rejects_off_identity_and_names_the_card() {
 
 #[test]
 fn commander_chosen_colour_widens_identity() {
-    // L is colourless; a colour chosen before the game joins its identity (903.4b).
+    // CHOOSER is colourless; the colour it chooses before the game joins its
+    // identity (903.4b).
     let mut m = vec![(RED, 1)];
     m.extend((0..40).map(|i| (FILLER + 1 + 2 * i, 1)));
     m.push((MOUNTAIN, 58));
-    assert_eq!(run(CMD, &[L], Identity::R, &m, &[]), Ok(()));
+    assert_eq!(run(CMD, &[CHOOSER], Identity::R, &m, &[]), Ok(()));
     assert_eq!(
-        run(CMD, &[L], NONE, &m, &[]),
+        run(CMD, &[CHOOSER], NONE, &m, &[]),
         Err(DeckError::Identity(CardId(RED)))
     );
 }
@@ -451,8 +466,249 @@ fn legality_word_fields_round_trip() {
         }
     }
     assert_eq!(
-        Legality::ALL_LEGAL.get(LegalityField::SPARE),
+        Legality::ALL_LEGAL.get(LegalityField::Spare),
         Status::NotLegal
     );
     assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 903.4b: a chosen colour needs a commander whose ability chooses it, one
+/// colour each; a commander without one cannot widen its identity (review F7).
+#[test]
+fn chosen_colour_needs_a_choosing_commander() {
+    let mut m = vec![(RED, 1)];
+    m.extend((0..40).map(|i| (FILLER + 1 + 2 * i, 1)));
+    m.push((MOUNTAIN, 58));
+    assert_eq!(
+        run(CMD, &[L], Identity::R, &m, &[]),
+        Err(DeckError::Chosen(Identity::R))
+    );
+    let two = Identity::R.or(Identity::G);
+    assert_eq!(
+        run(CMD, &[CHOOSER], two, &m, &[]),
+        Err(DeckError::Chosen(two))
+    );
+    assert_eq!(
+        run(FormatId::Legacy, &[], Identity::R, &fillers(60, 0), &[]),
+        Err(DeckError::Chosen(Identity::R))
+    );
+    // Bits past WUBRG never reach a set (the signature's colourless bit 5).
+    assert_eq!(Identity::from_bits(0xFF), Identity::ALL);
+    assert_eq!(Identity::from_bits(0x20), Identity::NONE);
+}
+
+/// An R commander with "choose a Background" and an R G deck of 98.
+fn rg98() -> Vec<(u16, u16)> {
+    let mut m: Vec<(u16, u16)> = (0..40).map(|i| (FILLER + 1 + 2 * i, 1)).collect();
+    m.push((MOUNTAIN, 29));
+    m.push((FOREST, 29));
+    m
+}
+
+/// CR 702.124k: the second card must be a legendary Background enchantment
+/// card, and nothing requires it to lack a partner ability (review F2).
+#[test]
+fn background_must_be_legendary_and_may_carry_partner() {
+    let mut p = pool();
+    p[usize::from(H)].kinds = Kinds::BACKGROUND;
+    assert_eq!(
+        run_pool(&p, row(CMD), &[G, H], NONE, &rg98(), &[]),
+        Err(DeckError::NotCommander(CardId(H)))
+    );
+    let mut p = pool();
+    p[usize::from(H)].pairings = [Pairing::Partner, Pairing::None];
+    assert_eq!(run_pool(&p, row(CMD), &[G, H], NONE, &rg98(), &[]), Ok(()));
+    assert_eq!(run_pool(&p, row(CMD), &[H, G], NONE, &rg98(), &[]), Ok(()));
+}
+
+/// CR 702.124g: a card with two partner abilities pairs through either one.
+/// CR 702.124m: the Doctor's companion is itself a legendary creature card.
+#[test]
+fn two_partner_abilities_and_doctors_companion_kinds() {
+    let mut p = pool();
+    p[usize::from(C)].pairings = [Pairing::PartnerText(1), Pairing::Partner];
+    let mut m = fillers(60, 0);
+    m.push((PLAINS, 19));
+    m.push((ISLAND, 19));
+    assert_eq!(run_pool(&p, row(CMD), &[A, C], NONE, &m, &[]), Ok(()));
+    assert_eq!(
+        run_pool(&p, row(CMD), &[C, D], NONE, &m, &[]),
+        Err(DeckError::Pairing(CardId(D)))
+    );
+    let mut p = pool();
+    p[usize::from(I)].kinds = Kinds::CAN_BE_COMMANDER;
+    assert_eq!(
+        run_pool(&p, row(CMD), &[I, J], NONE, &m, &[]),
+        Err(DeckError::Pairing(CardId(J)))
+    );
+}
+
+/// Review F3: totals saturate instead of wrapping. 65537 lines of 65535 plus
+/// 100 would wrap to 99, and one commander to exactly 100.
+#[test]
+fn sizes_and_copies_saturate_instead_of_wrapping() {
+    let mut m: Vec<(u16, u16)> = vec![(PLAINS, u16::MAX); 65537];
+    m.push((PLAINS, 100));
+    assert_eq!(
+        run(CMD, &[L], NONE, &m, &[]),
+        Err(DeckError::Size(u32::MAX))
+    );
+    // Legacy has no maximum, so the copy count is what would wrap (to 4).
+    let mut m: Vec<(u16, u16)> = vec![(FILLER, u16::MAX); 65537];
+    m.push((FILLER, 5));
+    assert_eq!(
+        run(FormatId::Legacy, &[], NONE, &m, &[]),
+        Err(DeckError::Copies(CardId(FILLER)))
+    );
+    // 256 commanders is reported as 256, not truncated to 0.
+    let many = vec![A; 256];
+    assert_eq!(
+        run(CMD, &many, NONE, &[], &[]),
+        Err(DeckError::CommanderCount(256))
+    );
+}
+
+/// Review F4, CR 702.124g: no row can allow a third commander; a row allows
+/// one, or two with partners.
+#[test]
+fn no_row_allows_more_than_two_commanders() {
+    for f in &FORMATS {
+        if let Some(c) = f.commander {
+            assert!(c.max() <= 2, "{}", f.name);
+        }
+    }
+    let mut solo = *row(CMD);
+    let mut rule = solo.commander.expect("commander row");
+    rule.partners = false;
+    solo.commander = Some(rule);
+    assert_eq!(
+        run_pool(&pool(), &solo, &[A, B], NONE, &main98(), &[]),
+        Err(DeckError::CommanderCount(2))
+    );
+    assert_eq!(
+        run(CMD, &[A, B, L], NONE, &fillers(60, 0), &[]),
+        Err(DeckError::CommanderCount(3))
+    );
+}
+
+/// Review F5, CR 305.6 and 903.5d: a basic land type adds its mana even when
+/// `produces` leaves it out; land type bits past Forest never reach a set.
+#[test]
+fn land_types_add_their_intrinsic_mana() {
+    let mut p = pool();
+    p[usize::from(GROVE)].produces = Identity::NONE;
+    let mut m = wu99();
+    m[7] = (GROVE, 1);
+    assert_eq!(
+        run_pool(&p, row(CMD), &[A], NONE, &m, &[]),
+        Err(DeckError::LandIdentity(CardId(GROVE)))
+    );
+    let wide = LandTypes::from_bits(LandTypes::MOUNTAIN.bits() | 0xE0);
+    assert_eq!(wide, LandTypes::MOUNTAIN);
+    assert_eq!(wide.mana(), Identity::R);
+}
+
+/// Review F6: every line's legality is checked before any copy count, in the
+/// documented order.
+#[test]
+fn legality_fails_before_copies() {
+    let mut m = vec![(FILLER, 5), (NOT_PAUPER, 1)];
+    m.extend(fillers(54, 1));
+    assert_eq!(
+        run(FormatId::Pauper, &[], NONE, &m, &[]),
+        Err(DeckError::NotLegal(CardId(NOT_PAUPER)))
+    );
+}
+
+/// Review F6: a restricted basic land is limited to one; only a plain legal
+/// basic is exempt from copy limits.
+#[test]
+fn restricted_basic_land_is_limited_to_one() {
+    let mut p = pool();
+    let f = &mut p[usize::from(ISLAND)];
+    f.legality = f.legality.with(LegalityField::Vintage, Status::Restricted);
+    let mut m = fillers(58, 0);
+    m.push((ISLAND, 2));
+    assert_eq!(
+        run_pool(&p, row(FormatId::Vintage), &[], NONE, &m, &[]),
+        Err(DeckError::Copies(CardId(ISLAND)))
+    );
+    assert_eq!(
+        run_pool(&p, row(FormatId::Legacy), &[], NONE, &m, &[]),
+        Ok(())
+    );
+}
+
+/// Review F6: a line with no copies puts no card in the deck, so it fails no
+/// check, and it does not hide a later line of the same name.
+#[test]
+fn zero_count_lines_hold_no_card() {
+    let mut m: Vec<(u16, u16)> = (0..30).map(|i| (FILLER + 1 + 2 * i, 1)).collect();
+    m.push((MOUNTAIN, 29));
+    m.push((FOREST, 0));
+    m.push((BANNED, 0));
+    m.push((RED, 0));
+    assert_eq!(run(FormatId::Brawl, &[L], NONE, &m, &[]), Ok(()));
+    let mut m = vec![(FILLER, 0), (FILLER, 5)];
+    m.extend(fillers(55, 1));
+    assert_eq!(
+        run(FormatId::Legacy, &[], NONE, &m, &[]),
+        Err(DeckError::Copies(CardId(FILLER)))
+    );
+}
+
+/// Review F1: a field is one of the eight, so every shift stays in the word.
+#[test]
+fn legality_field_index_is_checked() {
+    for i in 0..=7u8 {
+        let f = LegalityField::from_index(i).expect("field");
+        assert_eq!(f.index(), i);
+        assert!(f.shift() < 16);
+    }
+    for i in 8..=u8::MAX {
+        assert_eq!(LegalityField::from_index(i), None);
+    }
+}
+
+/// W3-6, CR 100.2a and 903.5b: a card whose own text lets a deck have any
+/// number of copies is not held to the row's limit, and a card that states
+/// its own number is held to that number instead.
+#[test]
+fn a_card_may_set_its_own_copy_limit() {
+    // A (W U) plus 99: 60 fillers, FILLER's copies, Plains to fill.
+    let deck = |copies: &[(u16, u16)]| {
+        let mut m = fillers(60, 1);
+        m.extend_from_slice(copies);
+        let n: u16 = copies.iter().map(|&(_, c)| c).sum();
+        m.push((PLAINS, 39 - n));
+        m
+    };
+    let thirty = deck(&[(FILLER, 30)]);
+    assert_eq!(
+        run(CMD, &[A], NONE, &thirty, &[]),
+        Err(DeckError::Copies(CardId(FILLER)))
+    );
+    let mut p = pool();
+    p[usize::from(FILLER)].copy_limit = CopyLimit::Any;
+    p[usize::from(REPRINT)].copy_limit = CopyLimit::Any;
+    assert_eq!(run_pool(&p, row(CMD), &[A], NONE, &thirty, &[]), Ok(()));
+    let mut p = pool();
+    p[usize::from(FILLER)].copy_limit = CopyLimit::UpTo(7);
+    p[usize::from(REPRINT)].copy_limit = CopyLimit::UpTo(7);
+    let seven = deck(&[(FILLER, 7)]);
+    assert_eq!(run_pool(&p, row(CMD), &[A], NONE, &seven, &[]), Ok(()));
+    let eight = deck(&[(FILLER, 6), (REPRINT, 2)]);
+    assert_eq!(
+        run_pool(&p, row(CMD), &[A], NONE, &eight, &[]),
+        Err(DeckError::Copies(CardId(FILLER)))
+    );
+    // A restriction still holds the card to one.
+    let f = &mut p[usize::from(FILLER)];
+    f.legality = f
+        .legality
+        .with(LegalityField::Commander, Status::Restricted);
+    assert_eq!(
+        run_pool(&p, row(CMD), &[A], NONE, &deck(&[(FILLER, 2)]), &[]),
+        Err(DeckError::Copies(CardId(FILLER)))
+    );
 }

@@ -135,3 +135,23 @@ fn every_name_of_a_larger_table_is_found() {
     assert_eq!(armed.disarm(), 0);
     assert_eq!(t.len(), 512);
 }
+
+/// Review F9: a packed table exposes its two arrays, so a program can store
+/// them and reopen the same table (ids unchanged) with `NameTable::new`.
+#[test]
+fn packed_arrays_reopen_as_the_same_table() {
+    let mut names = NAMES;
+    let mut text = [0u8; 256];
+    let mut ends = [0u32; 16];
+    let armed = gx_alloc::check::arm();
+    let t = pack(&mut names, &mut text, &mut ends).expect("packs");
+    assert_eq!(t.ends().len(), t.len());
+    assert_eq!(t.ends().last().copied(), u32::try_from(t.text().len()).ok());
+    assert!(t.text().starts_with("Ashen LanternBrine Oracle"));
+    let again = NameTable::new(t.text(), t.ends()).expect("reopens");
+    assert_eq!(again, t);
+    for (id, name) in t.iter() {
+        assert_eq!(again.name(id), Some(name));
+    }
+    assert_eq!(armed.disarm(), 0);
+}

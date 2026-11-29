@@ -61,8 +61,9 @@ pub enum Multiplayer {
 /// The commander columns of a row (CR 903.3, 903.10a, 903.12).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CommanderRule {
-    /// Most commanders a deck may have: two with a partner ability (CR 702.124g).
-    pub max: u8,
+    /// Two commanders may be designated with a partner ability (CR 702.124a).
+    /// A bool, not a count: no row can allow more than two (CR 702.124g).
+    pub partners: bool,
     /// A planeswalker card may be the commander (CR 903.12c).
     pub planeswalker: bool,
     /// A colourless commander allows basic lands of one basic land type (CR 903.12e).
@@ -162,7 +163,7 @@ pub const FORMATS: [Format; 8] = [
         life_multi: 40,
         hand: 7,
         commander: Some(CommanderRule {
-            max: 2,
+            partners: true,
             planeswalker: false,
             colourless_basics: false,
             damage_threshold: Some(21),
@@ -173,7 +174,7 @@ pub const FORMATS: [Format; 8] = [
         seats_max: 8,
         multiplayer: Multiplayer::FreeForAll,
         outside_game: false,
-        legality: LegalityField::COMMANDER,
+        legality: LegalityField::Commander,
         cites: COMMANDER_CITES,
     },
     Format {
@@ -187,7 +188,7 @@ pub const FORMATS: [Format; 8] = [
         life_multi: 30,
         hand: 7,
         commander: Some(CommanderRule {
-            max: 2,
+            partners: true,
             planeswalker: true,
             colourless_basics: true,
             damage_threshold: None,
@@ -200,15 +201,15 @@ pub const FORMATS: [Format; 8] = [
         outside_game: false,
         // 15: the Commander field also feeds Brawl's card check; a Brawl
         // legal-set table (903.12b) is deferred.
-        legality: LegalityField::COMMANDER,
+        legality: LegalityField::Commander,
         cites: BRAWL_CITES,
     },
-    constructed(FormatId::Legacy, "Legacy", LegalityField::LEGACY),
-    constructed(FormatId::Vintage, "Vintage", LegalityField::VINTAGE),
-    constructed(FormatId::Pauper, "Pauper", LegalityField::PAUPER),
-    constructed(FormatId::Modern, "Modern", LegalityField::MODERN),
-    constructed(FormatId::Pioneer, "Pioneer", LegalityField::PIONEER),
-    constructed(FormatId::Standard, "Standard", LegalityField::STANDARD),
+    constructed(FormatId::Legacy, "Legacy", LegalityField::Legacy),
+    constructed(FormatId::Vintage, "Vintage", LegalityField::Vintage),
+    constructed(FormatId::Pauper, "Pauper", LegalityField::Pauper),
+    constructed(FormatId::Modern, "Modern", LegalityField::Modern),
+    constructed(FormatId::Pioneer, "Pioneer", LegalityField::Pioneer),
+    constructed(FormatId::Standard, "Standard", LegalityField::Standard),
 ];
 
 /// The row for a store header's `format` byte.
@@ -217,6 +218,13 @@ pub const fn format(index: u8) -> Option<&'static Format> {
         Some(&FORMATS[index as usize])
     } else {
         None
+    }
+}
+
+impl CommanderRule {
+    /// Most commanders a deck may have: 1, or 2 with [`partners`](CommanderRule::partners).
+    pub const fn max(&self) -> usize {
+        if self.partners { 2 } else { 1 }
     }
 }
 

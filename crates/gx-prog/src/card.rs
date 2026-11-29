@@ -19,8 +19,12 @@ pub struct CardId(pub u16);
 /// A set of the five colours, one bit each in WUBRG order: the signature's
 /// colour bits 0 to 4 (02). Used for colour identity (CR 903.4) and for the
 /// colours of mana a land could produce (CR 903.5d).
+///
+/// The field is private so a set holds only the five colour bits: the
+/// signature's colourless and multicoloured bits (5 and 6) never reach
+/// [`within`](Identity::within) or [`is_empty`](Identity::is_empty).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
-pub struct Identity(pub u8);
+pub struct Identity(u8);
 
 impl Identity {
     /// No colour: a colourless identity.
@@ -38,6 +42,21 @@ impl Identity {
     /// All five colours.
     pub const ALL: Identity = Identity(0x1F);
 
+    /// The set of WUBRG bits 0 to 4 of `bits`; higher bits are dropped.
+    pub const fn from_bits(bits: u8) -> Identity {
+        Identity(bits & 0x1F)
+    }
+
+    /// The colour bits, WUBRG in bits 0 to 4.
+    pub const fn bits(self) -> u8 {
+        self.0
+    }
+
+    /// The number of colours in the set.
+    pub const fn count(self) -> u32 {
+        self.0.count_ones()
+    }
+
     /// The union of two sets.
     pub const fn or(self, other: Identity) -> Identity {
         Identity(self.0 | other.0)
@@ -54,9 +73,10 @@ impl Identity {
     }
 }
 
-/// The five basic land types (CR 305.6), one bit each.
+/// The five basic land types (CR 305.6), one bit each. The field is private so
+/// a set holds only those five bits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
-pub struct LandTypes(pub u8);
+pub struct LandTypes(u8);
 
 impl LandTypes {
     /// No basic land type.
@@ -72,11 +92,36 @@ impl LandTypes {
     /// Forest.
     pub const FOREST: LandTypes = LandTypes(1 << 4);
 
-    /// The colour of mana a basic land type's intrinsic ability adds (CR 305.6).
+    /// The set of type bits 0 to 4 of `bits`; higher bits are dropped.
+    pub const fn from_bits(bits: u8) -> LandTypes {
+        LandTypes(bits & 0x1F)
+    }
+
+    /// The type bits, Plains to Forest in bits 0 to 4.
+    pub const fn bits(self) -> u8 {
+        self.0
+    }
+
+    /// The number of basic land types in the set.
+    pub const fn count(self) -> u32 {
+        self.0.count_ones()
+    }
+
+    /// Whether the set is empty.
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    /// The union of two sets.
+    pub const fn or(self, other: LandTypes) -> LandTypes {
+        LandTypes(self.0 | other.0)
+    }
+
+    /// The colours of mana the types' intrinsic abilities add (CR 305.6).
     pub const fn mana(self) -> Identity {
         // The type bits are in WUBRG order already: Plains W, Island U, Swamp B,
         // Mountain R, Forest G.
-        Identity(self.0 & 0x1F)
+        Identity(self.0)
     }
 }
 
@@ -97,12 +142,15 @@ impl Kinds {
     pub const SPACECRAFT_PT: Kinds = Kinds(1 << 4);
     /// Planeswalker card (a Brawl commander, CR 903.12c).
     pub const PLANESWALKER: Kinds = Kinds(1 << 5);
-    /// Legendary Background enchantment card (CR 702.124k).
+    /// Background enchantment card; CR 702.124k also needs [`LEGENDARY`](Kinds::LEGENDARY).
     pub const BACKGROUND: Kinds = Kinds(1 << 6);
     /// Legendary Time Lord Doctor creature card with no other creature types (CR 702.124m).
     pub const TIME_LORD_DOCTOR: Kinds = Kinds(1 << 7);
     /// "Can be your commander" (CR 903.3a).
     pub const CAN_BE_COMMANDER: Kinds = Kinds(1 << 8);
+    /// A static ability that has the player choose the card's colour before the
+    /// game (CR 903.4b): as a commander it adds one chosen colour to the identity.
+    pub const CHOOSES_COLOUR: Kinds = Kinds(1 << 9);
 
     /// Whether every bit of `k` is set.
     pub const fn has(self, k: Kinds) -> bool {
@@ -134,6 +182,19 @@ pub enum Pairing {
     DoctorsCompanion,
 }
 
+/// How many copies of a card's name a deck may hold, set by the card's own
+/// text (CR 100.2a, 903.5b: the row's limit applies unless the card says otherwise).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum CopyLimit {
+    /// The row's limit (basic lands exempt).
+    #[default]
+    Row,
+    /// Any number of copies.
+    Any,
+    /// At most this many copies, in place of the row's limit.
+    UpTo(u8),
+}
+
 /// What the deck checks know about one card definition, computed at compile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DeckFacts {
@@ -141,7 +202,8 @@ pub struct DeckFacts {
     pub name: NameId,
     /// Colour identity (CR 903.4), union over faces (903.4d, 903.4e).
     pub identity: Identity,
-    /// Colours of mana the card could produce, for a card with a basic land type (CR 903.5d).
+    /// Colours of mana the card could produce beyond its basic land types'
+    /// intrinsic abilities, which the check adds itself (CR 305.6, 903.5d).
     pub produces: Identity,
     /// Its basic land types.
     pub land_types: LandTypes,
@@ -149,8 +211,11 @@ pub struct DeckFacts {
     pub legality: Legality,
     /// Kind bits.
     pub kinds: Kinds,
-    /// Partner ability, if any.
-    pub pairing: Pairing,
+    /// Its partner abilities, [`Pairing::None`] in unused slots. A card with
+    /// two uses one of them when designated (CR 702.124g).
+    pub pairings: [Pairing; 2],
+    /// Its own copy limit, if its text sets one.
+    pub copy_limit: CopyLimit,
 }
 
 impl DeckFacts {
@@ -163,7 +228,8 @@ impl DeckFacts {
             land_types: LandTypes::NONE,
             legality: Legality::NONE,
             kinds: Kinds(0),
-            pairing: Pairing::None,
+            pairings: [Pairing::None; 2],
+            copy_limit: CopyLimit::Row,
         }
     }
 }
