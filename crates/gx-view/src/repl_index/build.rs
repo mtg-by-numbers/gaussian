@@ -2,8 +2,8 @@
 //! then a rebuild over the slots and the shield rows when it fails.
 
 use super::{
-    Build, Layout, NIL, SLOT_INPUTS, commander, commander_here, entry_of, put_u16, shield_def, stub,
-    u16_at,
+    Build, Layout, NIL, SLOT_INPUTS, commander, commander_here, entry_of, put_u16, shield_def,
+    stub, u16_at,
 };
 use crate::derive::{self, DeriveError, Facts, Refresh};
 use gx_state::event::facet::{self, FacetSet};
