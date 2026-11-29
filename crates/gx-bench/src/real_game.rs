@@ -13,6 +13,64 @@ use gx_core::control::step::id as stepid;
 use gx_core::legal::{self, arg_of, class, class_of};
 
 use crate::real::{self, Real};
+use crate::real_cmdr::Reach;
+use gx_state::journal::Full;
+
+/// How [`RealWorld`]'s fixed policy plays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Policy {
+    /// The proof-of-concept games' policy (module doc): its numbers are
+    /// pinned by the stream pins and the `real_game` bench rows.
+    Poc,
+    /// The Commander game's ([`crate::real_cmdr`]): the same, and also it
+    /// casts its commander whenever that is listed at its own main-phase
+    /// priority with an empty stack (CR 903.8), activates the first listed
+    /// ability at its postcombat main when nothing is castable (at most
+    /// [`ACTIVATIONS`] a turn, so a free ability cannot loop), answers a
+    /// `Choose` that is not a mana window with its first listed option
+    /// (targets, modes, cards, replacement and state-based offers) and
+    /// orders triggers first listed first.
+    Commander,
+}
+
+/// Activations per turn the Commander policy makes at most.
+pub const ACTIVATIONS: u32 = 4;
+
+/// A started Commander game: the world, its first decision and the census
+/// family per card id (index = id - 1).
+pub type CmdrStart = (RealWorld, Decision, Vec<&'static str>);
+
+/// How a [`RealWorld`] is seated: what [`RealWorld::seat`] takes.
+pub struct Seating {
+    /// Each seat's library (deck `i % 4` for seat `i`).
+    pub libraries: [Vec<u16>; N],
+    /// Each seat's commander (CR 903.3), set up in the command zone.
+    pub commanders: [Option<u16>; N],
+    /// The store's random seed.
+    pub seed: u64,
+    /// Commander rules: format row 0's multiplayer life (903.7) and the
+    /// commanders through `commander::start_with` (903.6).
+    pub commander: bool,
+    /// Game options (05 "Automatic payment").
+    pub options: game::Options,
+    /// The policy.
+    pub policy: Policy,
+    /// Record the game: the `Full` journal and reach counts ([`Reach`]).
+    pub record: bool,
+}
+
+/// The Commander game's counts beyond [`RealStats`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CmdrStats {
+    /// Commander casts the policy chose (a `CAST` of a commander).
+    pub commander_casts: u32,
+    /// Abilities the policy activated (an `ACTIVATE` answered).
+    pub activations: u32,
+    /// Decisions by topic (`Topic` as index).
+    pub by_topic: [u64; 9],
+    /// Capacity stalls counted by `step` and `apply` (D6, D9).
+    pub stalls: u32,
+}
 
 /// What one real game did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -56,6 +114,13 @@ pub struct RealWorld {
     active: u8,
     /// The counts so far.
     pub stats: RealStats,
+    /// The policy.
+    pub policy: Policy,
+    /// The Commander policy's counts.
+    pub cmdr: CmdrStats,
+    /// The record, when the game is recorded.
+    pub reach: Option<Box<Reach>>,
+    acts_turn: (u32, u32),
 }
 
 fn real_error(m: real::Missing) -> Error {
@@ -67,17 +132,6 @@ impl RealWorld {
     /// `Ok(None)` when the release is absent.
     pub fn started() -> Result<Option<(Self, Decision)>, Error> {
         Self::started_as(false)
-    }
-
-    /// The first legendary creature of deck `k` (CR 903.3: a commander), if any.
-    fn commander_of(&self, k: usize) -> Option<u16> {
-        use gx_compile::layout::types::CREATURE;
-        self.real.decks.get(k)?.iter().copied().find(|&c| {
-            self.real
-                .book
-                .row(c)
-                .is_some_and(|r| r.types & CREATURE != 0 && r.supertypes & 2 != 0)
-        })
     }
 
     /// [`Self::started`]; with `commander`, at the Commander row's settings
@@ -99,8 +153,36 @@ impl RealWorld {
             Err(real::Missing::Absent) => return Ok(None),
             Err(e) => return Err(real_error(e)),
         };
+        let cmdrs: [Option<u16>; N] = core::array::from_fn(|i| if commander { commander_in(&real, i % 4) } else { None });
+        let libraries: [Vec<u16>; N] = core::array::from_fn(|i| {
+            let d = &real.decks[i % 4];
+            match cmdrs[i].and_then(|c| d.iter().position(|&x| x == c)) {
+                Some(p) => d.iter().enumerate().filter(|&(j, _)| j != p).map(|(_, &x)| x).collect(),
+                None => d.clone(),
+            }
+        });
+        let seating = Seating {
+            libraries,
+            commanders: cmdrs,
+            seed: 3,
+            commander,
+            // The Commander settings have always started with the default
+            // options (`commander::start`); kept so its numbers stay.
+            options: if commander { game::Options::DEFAULT } else { options },
+            policy: Policy::Poc,
+            record: false,
+        };
+        Self::seat(real, seating).map(Some)
+    }
+
+    /// The one constructor: a started game of `real`'s program seated as
+    /// `s` says, stepped to its first decision. The proof-of-concept games
+    /// ([`Self::started_with`]) and the Commander game
+    /// ([`Self::commander_game`]) both come through here.
+    pub fn seat(real: Real, s: Seating) -> Result<(Self, Decision), Error> {
         let mut g = Box::new(St::EMPTY);
-        g.set_rng(&Xoshiro256::from_seed(3));
+        g.set_rng(&Xoshiro256::from_seed(s.seed));
+        let reach = s.record.then(|| Box::new(Reach::new(real.book.len())));
         let mut w = Self {
             g,
             d: Box::new(Dv::ZERO),
@@ -110,25 +192,19 @@ impl RealWorld {
             turn: 0,
             active: u8::MAX,
             stats: RealStats::default(),
+            policy: s.policy,
+            cmdr: CmdrStats::default(),
+            reach,
+            acts_turn: (u32::MAX, 0),
         };
-        let cmdrs: [Option<u16>; N] = core::array::from_fn(|i| if commander { w.commander_of(i % 4) } else { None });
-        let owned: [Vec<u16>; N] = core::array::from_fn(|i| {
-            let d = &w.real.decks[i % 4];
-            match cmdrs[i].and_then(|c| d.iter().position(|&x| x == c)) {
-                Some(p) => d.iter().enumerate().filter(|&(j, _)| j != p).map(|(_, &x)| x).collect(),
-                None => d.clone(),
-            }
-        });
-        let decks: [&[u16]; N] = core::array::from_fn(|i| owned[i].as_slice());
-        let lists: [&[u16]; N] = core::array::from_fn(|i| cmdrs[i].as_slice());
-        w.stats.commanders = cmdrs.iter().filter(|c| c.is_some()).count() as u32;
+        let decks: [&[u16]; N] = core::array::from_fn(|i| s.libraries[i].as_slice());
+        let lists: [&[u16]; N] = core::array::from_fn(|i| s.commanders[i].as_slice());
+        w.stats.commanders = s.commanders.iter().filter(|c| c.is_some()).count() as u32;
         {
             let mut src = StoreRng;
             let mut env = Env::new(&mut src, &w.real.book, &mut *w.x);
-            let mut log = ();
-            let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(&mut w.g, &mut w.d, &mut log, &mut env);
             // Format row 0 is Commander (`gx_prog::format::FORMATS`).
-            let life = if commander {
+            let life = if s.commander {
                 gx_core::control::commander::starting_life(0, N).unwrap_or(20)
             } else {
                 20
@@ -138,28 +214,94 @@ impl RealWorld {
                 life,
                 format: 0,
             };
-            if commander {
-                gx_core::control::commander::start(&mut cx, &setup, &lists)
-            } else {
-                game::start_with(&mut cx, &setup, options)
+            match w.reach.as_deref_mut() {
+                None => {
+                    let mut log = ();
+                    let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(&mut w.g, &mut w.d, &mut log, &mut env);
+                    if s.commander {
+                        gx_core::control::commander::start_with(&mut cx, &setup, &lists, s.options)
+                    } else {
+                        game::start_with(&mut cx, &setup, s.options)
+                    }
+                }
+                Some(log) => {
+                    let mut cx = Ctx::<Full, Reach, St, StoreRng>::new(&mut w.g, &mut w.d, log, &mut env);
+                    if s.commander {
+                        gx_core::control::commander::start_with(&mut cx, &setup, &lists, s.options)
+                    } else {
+                        game::start_with(&mut cx, &setup, s.options)
+                    }
+                }
             }
             .map_err(Error::of("start"))?;
         }
         let o = w.step().map_err(Error::of("first step"))?;
         let d = decision(o, "first step")?;
-        Ok(Some((w, d)))
+        Ok((w, d))
+    }
+
+    /// The Commander game of [`crate::real_cmdr`]'s four decks at `seed`:
+    /// a commander at every seat, Commander rules, the Commander policy,
+    /// recorded. `Ok(None)` when the release is absent.
+    pub fn commander_game(seed: u64, options: game::Options) -> Result<Option<CmdrStart>, Error> {
+        if N != 4 {
+            return Err(Error::at("real_cmdr_game", "four-seat decks only"));
+        }
+        let c = match crate::real_cmdr::load() {
+            Ok(c) => c,
+            Err(real::Missing::Absent) => return Ok(None),
+            Err(e) => return Err(real_error(e)),
+        };
+        let colours: [u8; 4] = core::array::from_fn(|k| {
+            c.facts.get(usize::from(c.commanders[k])).map_or(0, |f| f.identity.bits().trailing_zeros() as u8)
+        });
+        let seating = Seating {
+            libraries: core::array::from_fn(|i| c.decks[i % 4].clone()),
+            commanders: core::array::from_fn(|i| Some(c.commanders[i % 4])),
+            seed,
+            commander: true,
+            options,
+            policy: Policy::Commander,
+            record: true,
+        };
+        let real = Real {
+            lowerable: c.book.len(),
+            book: c.book,
+            decks: c.decks,
+            names: c.names,
+            colours,
+            spells: [crate::real_cmdr::SPELLS; 4],
+            facts: c.facts,
+        };
+        let (w, d) = Self::seat(real, seating)?;
+        Ok(Some((w, d, c.families)))
     }
 
     fn step(&mut self) -> Result<Outcome, StepError> {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.real.book, &mut *self.x);
-        step::<NoJournal, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env)
+        let r = match self.reach.as_deref_mut() {
+            None => step::<NoJournal, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env),
+            Some(log) => step::<Full, Reach, St, StoreRng>(&mut self.g, &mut self.d, log, &mut env),
+        };
+        self.cmdr.stalls = self.cmdr.stalls.saturating_add(env.stalls);
+        r
     }
 
     fn apply<J: Journal>(&mut self, d: &Decision, i: u16) -> Result<Outcome, StepError> {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.real.book, &mut *self.x);
-        apply::<J, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i)
+        let r = match self.reach.as_deref_mut() {
+            None => apply::<J, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i),
+            Some(log) => {
+                let r = apply::<Full, Reach, St, StoreRng>(&mut self.g, &mut self.d, log, &mut env, d.tag, i);
+                let slots = &EmitStore::regions(&mut *self.g).slots;
+                log.settle(|slot| slots.get(usize::from(slot)).map_or(0, |s| s.card));
+                r
+            }
+        };
+        self.cmdr.stalls = self.cmdr.stalls.saturating_add(env.stalls);
+        r
     }
 
     /// Copies `from`'s store, `derived` and counters (a restart).
@@ -170,6 +312,8 @@ impl RealWorld {
         self.turn = from.turn;
         self.active = from.active;
         self.stats = from.stats;
+        self.cmdr = from.cmdr;
+        self.acts_turn = from.acts_turn;
     }
 
     fn cursor(&mut self) -> u8 {
@@ -229,6 +373,11 @@ impl RealWorld {
         }
         let find = |c: u8| codes.iter().position(|&x| class_of(x) == c);
         let at = |i: Option<usize>| i.map_or(0, |i| i as u16);
+        if self.policy == Policy::Commander
+            && let Some(i) = self.commander_choice(d, codes)
+        {
+            return Ok(i);
+        }
         Ok(match d.kind {
             DecisionKind::Mulligan => at(find(class::KEEP)),
             DecisionKind::Priority => {
@@ -291,6 +440,72 @@ impl RealWorld {
         })
     }
 
+    /// A mana window: the first mana ability with no mana cost. Paying a
+    /// costed one's cost with itself again is legal (CR 605.3a) and never
+    /// ends, so it stalls the cast's undo mark; `None` falls through.
+    fn free_mana(&mut self, codes: &[u32]) -> Option<u16> {
+        let slots = &EmitStore::regions(&mut *self.g).slots;
+        let i = codes.iter().position(|&x| match legal::operand::decode(x) {
+            legal::operand::Action::Mana { slot, ability } => slots
+                .get(usize::from(slot))
+                .and_then(|s| self.real.book.row(s.card))
+                .and_then(|r| r.abilities.get(usize::from(ability)))
+                .is_some_and(|a| a.cost == [0; 8]),
+            _ => false,
+        })?;
+        Some(i as u16)
+    }
+
+    /// The Commander policy's answers where it differs from the
+    /// proof-of-concept policy; `None` falls through to it.
+    fn commander_choice(&mut self, d: &Decision, codes: &[u32]) -> Option<u16> {
+        if let Some(k) = self.cmdr.by_topic.get_mut(d.topic as usize) {
+            *k += 1;
+        }
+        match d.kind {
+            DecisionKind::Choose if d.topic != Topic::Mana => return Some(0),
+            DecisionKind::Choose => return self.free_mana(codes),
+            DecisionKind::Priority => {}
+            _ => return None,
+        }
+        let active = self.g.header.seat_fields[2];
+        let c = self.cursor();
+        if d.seat != active || World::stack_of(&mut self.g) != 0 {
+            return None;
+        }
+        let main1_done = c == stepid::MAIN1 && self.land_turn[usize::from(d.seat)] == self.turn;
+        if !(main1_done || c == stepid::MAIN2) {
+            return None;
+        }
+        // CR 903.8: the commander, when it is listed.
+        let seat = d.seat;
+        let cmdr = codes.iter().position(|&x| {
+            class_of(x) == class::CAST
+                && matches!(legal::operand::decode(x), legal::operand::Action::Cast { slot }
+                    if gx_core::control::commander::from_command(&mut *self.g, seat, slot))
+        });
+        if let Some(i) = cmdr {
+            self.stats.casts += 1;
+            self.cmdr.commander_casts += 1;
+            return Some(i as u16);
+        }
+        if c != stepid::MAIN2 || codes.iter().any(|&x| class_of(x) == class::CAST) {
+            return None;
+        }
+        if self.acts_turn.0 != self.turn {
+            self.acts_turn = (self.turn, 0);
+        }
+        let act = codes.iter().position(|&x| class_of(x) == class::ACTIVATE);
+        match act {
+            Some(i) if self.acts_turn.1 < ACTIVATIONS => {
+                self.acts_turn.1 += 1;
+                self.cmdr.activations += 1;
+                Some(i as u16)
+            }
+            _ => None,
+        }
+    }
+
     /// One policy step: answers `d` and steps to the next outcome.
     pub fn play(&mut self, d: &Decision) -> Result<Outcome, Error> {
         self.play_j::<NoJournal>(d)
@@ -323,6 +538,16 @@ impl RealWorld {
         }
         Ok(o)
     }
+}
+
+/// The first legendary creature of `real`'s deck `k` (CR 903.3: a commander), if any.
+fn commander_in(real: &Real, k: usize) -> Option<u16> {
+    use gx_compile::layout::types::CREATURE;
+    real.decks.get(k)?.iter().copied().find(|&c| {
+        real.book
+            .row(c)
+            .is_some_and(|r| r.types & CREATURE != 0 && r.supertypes & 2 != 0)
+    })
 }
 
 impl World {
@@ -400,6 +625,120 @@ fn real_game_with(n: u64, options: game::Options) -> Result<Run, Error> {
         let mut work = 0u64;
         for _ in 0..n {
             match w.play(&d)? {
+                Outcome::Decision(next) if w.stats.turns <= BENCH_TURNS => d = next,
+                _ => {
+                    w.copy_from(&snap);
+                    d = first;
+                }
+            }
+            work += 1;
+        }
+        Ok(work)
+    })
+}
+
+/// One Commander game ([`RealWorld::commander_game`]) played to its end or
+/// past `turns` turns, under the armed checking allocator.
+pub struct CmdrRun {
+    /// The proof-of-concept counts.
+    pub stats: RealStats,
+    /// The Commander policy's counts.
+    pub cmdr: CmdrStats,
+    /// The record: chain hash and reach by card id.
+    pub reach: Box<Reach>,
+    /// The program and decks.
+    pub real: Real,
+    /// The census family per card id (index = id - 1).
+    pub families: Vec<&'static str>,
+    /// Commander casts from the command zone per seat and commander index
+    /// (13-seat-cmdr `cmd_casts`).
+    pub casts: [[u8; 2]; N],
+    /// Commander damage per victim seat, summed over every commander
+    /// (12-blob-seat `cmd_damage`), and the most from one commander.
+    pub cmd_damage: [(u32, u8); N],
+    /// Each seat's poison counters.
+    pub poison: [u16; N],
+    /// Seats that drew from an empty library (01-seat `flags`, CR 704.5b).
+    pub drew_empty: u8,
+    /// Seats that left the game (13-seat-header `left`).
+    pub left: u8,
+}
+
+/// Plays the Commander game at `seed` for up to `turns` turns.
+/// `Ok(None)` when the release is absent.
+pub fn real_cmdr_play(seed: u64, turns: u32) -> Result<Option<CmdrRun>, Error> {
+    let Some((mut w, mut d, families)) = RealWorld::commander_game(seed, game::Options::DEFAULT)? else {
+        return Ok(None);
+    };
+    let a = gx_alloc::check::arm();
+    let mut r = Ok(());
+    while w.stats.turns <= turns {
+        match w.play_j::<Full>(&d) {
+            Ok(Outcome::Decision(next)) => d = next,
+            Ok(_) => break,
+            Err(e) => {
+                r = Err(e);
+                break;
+            }
+        }
+    }
+    w.stats.allocs = a.disarm();
+    r?;
+    let n2 = 2 * N;
+    let (casts, cmd_damage, poison, drew_empty) = {
+        let rg = EmitStore::regions(&mut *w.g);
+        let casts = core::array::from_fn(|s| {
+            rg.seats.get(s).map_or([0; 2], |x| {
+                [gx_state::event::emit::commander::casts(x, 0), gx_state::event::emit::commander::casts(x, 1)]
+            })
+        });
+        let dmg = core::array::from_fn(|v| {
+            rg.cmd_damage.get(v * n2..(v + 1) * n2).map_or((0, 0), |c| {
+                (c.iter().map(|&b| u32::from(b)).sum(), c.iter().copied().max().unwrap_or(0))
+            })
+        });
+        let poison = core::array::from_fn(|s| rg.seats.get(s).map_or(0, |x| x.poison));
+        let drew = rg.seats.iter().take(N).enumerate().fold(0u8, |m, (i, x)| {
+            if x.flags & zone::DREW_EMPTY != 0 { m | 1 << i } else { m }
+        });
+        (casts, dmg, poison, drew)
+    };
+    let left = w.g.header.seat_fields[4];
+    let Some(reach) = w.reach.take() else {
+        return Err(Error::at("real_cmdr_play", "no record"));
+    };
+    Ok(Some(CmdrRun {
+        stats: w.stats,
+        cmdr: w.cmdr,
+        reach,
+        real: w.real,
+        families,
+        casts,
+        cmd_damage,
+        poison,
+        drew_empty,
+        left,
+    }))
+}
+
+/// `real_cmdr_game`: one policy step of the four-seat Commander game of
+/// [`crate::real_cmdr`]'s decks per unit (seed 3, recorded); a game that
+/// ends, or reaches [`BENCH_TURNS`], restarts from its first decision.
+/// Skips (zero work) when the release is absent.
+pub fn real_cmdr_game(n: u64) -> Result<Run, Error> {
+    let Some((mut w, first, _)) = RealWorld::commander_game(3, game::Options::DEFAULT)? else {
+        eprintln!("real_cmdr_game: SKIP: {}", gx_front::ogram::ABSENT);
+        return Ok(Run::default());
+    };
+    let Some((mut snap, _, _)) = RealWorld::commander_game(3, game::Options::DEFAULT)? else {
+        return Ok(Run::default());
+    };
+    snap.copy_from(&w);
+    let mut d = first;
+    armed(|| {
+        let mut work = 0u64;
+        for _ in 0..n {
+            match w.play_j::<Full>(&d)? {
                 Outcome::Decision(next) if w.stats.turns <= BENCH_TURNS => d = next,
                 _ => {
                     w.copy_from(&snap);
