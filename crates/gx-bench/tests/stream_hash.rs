@@ -217,18 +217,19 @@ drive!(n8);
 // blob header now carries the pinned rules edition 2026-11-06 (it carried
 // the older one), and the combat header's attackers flag now lasts until the
 // next beginning of combat (CR 508.8).
+// Re-pinned a fourth time (REVIEW-main-c078104 F6, F7): one row fewer per
+// cleanup, which no longer writes the batch counter into its frame before
+// its 514.3a check (the SBA pass reports what it performed instead); the
+// turn plan's reserve byte became `step_no`, moving every store hash.
 // Re-pinned a third time, rows and row hashes unchanged: the slot record's
 // reserve gave 4 bytes to the attach chain (`attach_head`, `attach_next`;
 // CR 701.3), which moved the blob's slot schema.
-// Re-pinned a fourth time, rows and row hashes unchanged: the store header's
-// reserve gave 2 bytes to the slot high-water mark (01 "Slot high-water
-// mark"), which moved the blob's header schema and every store's bytes.
-const WALK4: (u64, u64, u64) = (34900, 8448903381258207421, 12207564981667012653);
-const WALK8: (u64, u64, u64) = (27546, 14825587645686081878, 14381935758335603364);
-const SEARCH4: u64 = 209810021778750269;
-const SEARCH8: u64 = 3809876006977172169;
-const WIPE4: (u64, u64, u64) = (601295422194, 16180285801483516462, 15155857040289849261);
-const WIPE8: (u64, u64, u64) = (1202590844386, 2119612953562649851, 1071708425496235895);
+const WALK4: (u64, u64, u64) = (34780, 13006669334575297011, 4235024621376590357);
+const WALK8: (u64, u64, u64) = (27486, 13862572861210411206, 9553120552691608969);
+const SEARCH4: u64 = 10093924375714088709;
+const SEARCH8: u64 = 15538631789650269681;
+const WIPE4: (u64, u64, u64) = (601295422194, 16180285801483516462, 2225238664732771621);
+const WIPE8: (u64, u64, u64) = (1202590844386, 2119612953562649851, 2513199188154227017);
 
 fn check<T: PartialEq + core::fmt::Debug>(name: &str, got: T, want: T) {
     if std::env::var_os("GX_PRINT_HASHES").is_some() {

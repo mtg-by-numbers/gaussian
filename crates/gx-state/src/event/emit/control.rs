@@ -97,7 +97,7 @@ pub(super) const fn plan_to_bytes(p: &TurnPlan) -> [u8; TurnPlan::SIZE] {
     b[4] = p.active;
     b[5] = p.cursor;
     b[6] = p.bits_n_ins;
-    b[7] = p.reserve;
+    b[7] = p.step_no;
     let mut i = 0;
     while i < 8 {
         b[8 + i] = p.skips[i];
@@ -118,7 +118,7 @@ pub(super) const fn plan_from_bytes(b: &[u8; TurnPlan::SIZE]) -> TurnPlan {
     p.active = b[4];
     p.cursor = b[5];
     p.bits_n_ins = b[6];
-    p.reserve = b[7];
+    p.step_no = b[7];
     let mut i = 0;
     while i < 8 {
         p.skips[i] = b[8 + i];
@@ -347,15 +347,10 @@ impl<B: MarkOps> Regions<'_, B> {
             dequeue(&mut p, s, k)?;
         }
         let old = self.seat_fields[Self::ACTIVE] as usize;
+        // Every save comes before the first store write, so a refused save
+        // leaves the store as it was (D4; REVIEW-main-c078104 F8).
         self.save_header(Self::ACTIVE, 2, ev.batch)?;
         self.save_plan(ev.batch)?;
-        self.seat_fields[Self::ACTIVE] = s as u8;
-        self.seat_fields[Self::PRIORITY] = s as u8;
-        p.turn_no = p.turn_no.wrapping_add(1);
-        p.active = s as u8;
-        p.cursor = 0;
-        p.set_n_ins(0);
-        p.inserted = [0; 16];
         self.clear_sick_save(s, ev.batch)?;
         // CR 305.2: the seat's lands played this turn start at zero.
         let lands = self.seats.get(s).map_or(0, |x| x.lands_played);
@@ -364,6 +359,13 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         // CR 603.2h: a once-each-turn row off the stack is spent (08 "Lifetimes", F24).
         self.marks_sweep_save(Some(super::triggers::Sweep::Spent), ev.batch)?;
+        self.seat_fields[Self::ACTIVE] = s as u8;
+        self.seat_fields[Self::PRIORITY] = s as u8;
+        p.turn_no = p.turn_no.wrapping_add(1);
+        p.active = s as u8;
+        p.cursor = 0;
+        p.set_n_ins(0);
+        p.inserted = [0; 16];
         *self.turn_plan = p;
         self.clear_sick(s);
         self.marks_sweep_put(Some(super::triggers::Sweep::Spent));
@@ -436,10 +438,13 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         if begin {
             self.save_plan(ev.batch)?;
-            self.turn_plan.cursor = step as u8;
+            // The combat header's save may refuse: it runs before the plan's
+            // write (D4; REVIEW-main-c078104 F8).
             if step == super::combat::BEGIN_COMBAT {
                 self.combat_begins(ev)?;
             }
+            self.turn_plan.cursor = step as u8;
+            self.turn_plan.step_no = self.turn_plan.step_no.wrapping_add(1);
         }
         Ok((ObjRef::NONE, Touched::default()))
     }

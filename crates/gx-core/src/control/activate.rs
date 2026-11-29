@@ -349,13 +349,32 @@ pub fn any_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// Starts activating ability `i` of the permanent in `slot` for `seat`
 /// (CR 602.2, 605.3): a mana ability's frame starts at the total with no
 /// mark; any other opens the undo mark first, then pushes at stage 0. The
-/// ability must be one [`list`] offers.
+/// ability must be one [`list`] offers ([`prepare`], then [`open`]).
 pub fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
     i: u8,
 ) -> Result<(), StepError> {
+    let r = prepare(cx, seat, slot, i)?;
+    open(cx, r)
+}
+
+/// An activation [`prepare`] accepted: what [`open`] writes.
+#[derive(Clone, Copy, Debug)]
+pub struct Ready {
+    body: [u8; CastFrame::SIZE - H],
+    mana: bool,
+}
+
+/// [`begin`]'s checks, writing nothing: every refusal of [`begin`] that is
+/// not a capacity one happens here (REVIEW-main-c078104 F11).
+pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    i: u8,
+) -> Result<Ready, StepError> {
     let prog = cx.env.derive.prog;
     let ab = ability_of(cx.g, prog, slot, i).ok_or(StepError::OutOfRange)?;
     if !may_activate(cx, seat, slot) || !ready(cx, seat, slot, &ab, false) {
@@ -375,7 +394,20 @@ pub fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     put(&mut body, OBJ - H, &src.to_u32().to_le_bytes());
     put(&mut body, ABILITY - H, &u16::from(i).to_le_bytes());
     put(&mut body, SEAT - H, &[seat]);
-    if ab.mana {
+    Ok(Ready {
+        body,
+        mana: ab.mana,
+    })
+}
+
+/// [`begin`]'s writes: the frame (a mana ability's with no mark), else the
+/// undo mark, then the frame. Its only refusals are capacity ones.
+pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    r: Ready,
+) -> Result<(), StepError> {
+    let mut body = r.body;
+    if r.mana {
         put(&mut body, FLAGS - H, &[flag::NO_STACK]);
         cx.push(FrameKind::Activate, stage::TOTAL, &body)?;
         return Ok(());

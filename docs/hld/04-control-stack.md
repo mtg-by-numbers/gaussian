@@ -342,10 +342,13 @@ guard is a savepoint under an open mark, else a mark of its own.
 
 A priority cast or activation (`CAST`, `ACTIVATE`; 601.2a, 602.2a) answered with
 no mark open skips the guard: its `begin` opens the action's own undo mark, so
-`ChoiceMade` is its only earlier write, and the capacity refusals that `begin`
-does not roll back (a mark level, frame stack room) are checked first. Per-game
-options chosen at setup (automatic payment, [05](05-cast-resolve.md)) live in
-13's seat header `flags`, written by `GameSetup`.
+`ChoiceMade` is its only earlier write. `begin` is split into its checks
+(`prepare`: no writes, every refusal that is not a capacity one) and its writes
+(`open`); `prepare` runs before `ChoiceMade`, and the capacity refusals of
+`open` (a mark level, frame stack room) are checked before it too, so nothing
+between `ChoiceMade` and the mark can fail. Per-game options chosen at setup
+(automatic payment, [05](05-cast-resolve.md)) live in 13's seat header `flags`,
+written by `GameSetup`.
 
 ```text
 Priority handler (CR 117)

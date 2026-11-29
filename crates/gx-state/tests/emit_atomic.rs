@@ -576,3 +576,24 @@ fn commander_folds_are_all_or_nothing() {
     em::<NoJournal>(&mut g, &mut d, cast, &[]).unwrap();
     assert_eq!(cmdr::casts(&g.seats[2], 0), 1, "903.8");
 }
+
+/// REVIEW-main-c078104 F8 (D4; CR 302.6, 305.2, 500.1, 507.1): `TurnBegin`
+/// with summoning-sick permanents and lands played to clear, and
+/// `StepBegin` of the beginning of combat with an earlier combat's header
+/// to clear, are all or nothing: each journals every byte before its first
+/// store write, so a stall at any fill changes nothing.
+#[test]
+fn turn_and_step_begin_are_all_or_nothing() {
+    let (mut g, d) = game();
+    for s in [4u16, 7] {
+        g.slots[s as usize].status |= status::SICK;
+    }
+    g.seats[0].lands_played = 1;
+    let begin = Event::new(K::TurnBegin, 1).with_seat(0);
+    assert!(all_or_nothing(&g, &d, begin, &[]) > 0, "TurnBegin");
+    let h = gx_state::event::emit::combat_at::DEFENDING;
+    g.combat[h] = 1;
+    g.combat[gx_state::event::emit::combat_at::FLAGS] = 1;
+    let combat = Event::new(K::StepBegin, 1).with_c(4);
+    assert!(all_or_nothing(&g, &d, combat, &[]) > 0, "StepBegin");
+}

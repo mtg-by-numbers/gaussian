@@ -261,6 +261,9 @@ pub mod stub {
     /// "If this permanent would be destroyed, exile it instead" (affected
     /// SELF, qualifier cause `Destroy`; CR 614.1a).
     pub const DESTROY_SELF_TO_EXILE: u16 = 0xFF0C;
+    /// "Skip each of your steps; gain 1 life instead" (an instead routine on
+    /// `StepBegin`, CR 614.10b: the step does not happen).
+    pub const SKIP_STEP_GAIN: u16 = 0xFF0D;
 
     const fn def(kind: K, routine: u16, affected: u16) -> ReplDef {
         ReplDef {
@@ -321,6 +324,11 @@ pub mod stub {
         routine::code(routine::DROP, 0),
         filter::YOU,
     )];
+    const SKIP_STEP_GAIN_DEFS: [ReplDef; 1] = [def(
+        K::StepBegin,
+        routine::code(routine::GAIN_INSTEAD, 1),
+        filter::YOU,
+    )];
 
     const MAY_DRAW_TWO_DEFS: [ReplDef; 1] = [ReplDef {
         flags: flags::OPTIONAL,
@@ -377,6 +385,7 @@ pub mod stub {
             "Stub Destroy To Exile" => DESTROY_TO_EXILE,
             "Stub Double Prevent One" => DOUBLE_PREVENT_ONE,
             "Stub Destroy Self To Exile" => DESTROY_SELF_TO_EXILE,
+            "Stub Skip Step Gain" => SKIP_STEP_GAIN,
             // Triggered-ability stubs (08) share the scenario name table.
             _ => return crate::trig_index::stub::by_name(name),
         })
@@ -398,6 +407,7 @@ pub mod stub {
             DESTROY_TO_EXILE => &DESTROY_TO_EXILE_DEFS,
             DOUBLE_PREVENT_ONE => &DOUBLE_PREVENT_ONE_DEFS,
             DESTROY_SELF_TO_EXILE => &DESTROY_SELF_TO_EXILE_DEFS,
+            SKIP_STEP_GAIN => &SKIP_STEP_GAIN_DEFS,
             _ => &[],
         }
     }

@@ -291,11 +291,16 @@ fold for a used-up shield, `CeEnd` for the rest:
 
 #### Skip (CR 614.10, 614.1b)
 
-`control::turn` and `control::step` call `act(TurnBegin)` or `act(StepBegin)`
-before they push the frame. A skip routine drops the event, so nothing scheduled
-for that occurrence happens (CR 614.10a). A phase skip matches `StepBegin` of
-the phase's first step and drops the whole phase. "Skip, then do X" (CR 614.10b)
-is an instead routine.
+`control::turn` and `control::step` call
+`act(TurnBegin)` or `act(StepBegin)` before they push the frame. A skip
+routine drops the event, so nothing scheduled for that occurrence happens
+(CR 614.10a). Whether the event happened is read from the fold's own
+mark, never from the batch's emitted count (an instead routine emits other
+rows): the turn plan's `turn_no` for `TurnBegin`, its `step_no` (moved by
+every `StepBegin`) for a step, against the value the frame recorded before
+proposing. A skipped step puts the `Turn` frame's last completed node back,
+so the entries queued after it do not run. A phase skip matches `StepBegin` of
+the phase's first step and drops the whole phase. "Skip, then do X" (CR 614.10b) is an instead routine.
 
 #### Damage (CR 120.3, 120.4, 615)
 
