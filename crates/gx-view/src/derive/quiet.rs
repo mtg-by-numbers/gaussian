@@ -89,6 +89,41 @@ pub(crate) fn any_owed(
     false
 }
 
+/// The most slots [`owed_within`] tests before it gives up.
+pub(crate) const OWED_BUDGET: u32 = 8;
+
+/// [`any_owed`] for at most [`OWED_BUDGET`] slots: `Some` whether one of
+/// them satisfies `hit`, `None` when more are named (the caller refreshes
+/// instead, which clears the set). A reader that does not refresh pays a
+/// bounded test, never a walk that grows with the slots left dirty.
+pub(crate) fn owed_within(
+    dr: &DerivedRegions<'_>,
+    f: FacetSet,
+    which: usize,
+    mut hit: impl FnMut(usize) -> bool,
+) -> Option<bool> {
+    let mut seen = 0;
+    for k in 0..dr.slot_words() {
+        let owed = dr.owed_word(which, k);
+        let mut m = dr.summary_word(k) | owed;
+        while m != 0 {
+            let b = m.trailing_zeros();
+            m &= m - 1;
+            let si = 64 * k + b as usize;
+            if (owed >> b) & 1 != 0 || dr.dirty_slot(si) & f != 0 {
+                seen += 1;
+                if seen > OWED_BUDGET {
+                    return None;
+                }
+                if hit(si) {
+                    return Some(true);
+                }
+            }
+        }
+    }
+    Some(false)
+}
+
 /// Whether some slot the dirty summary names holds a dirty facet of `f`
 /// for which `hit` says yes: a walk over the summary's set bits only, never
 /// over S (03 "Incremental behaviour").

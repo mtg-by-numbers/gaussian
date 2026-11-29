@@ -33,6 +33,9 @@ use gx_state::store::ObjRef;
 use gx_state::store::d08_triggers::TrigEntry;
 use gx_state::zone::{self, ZoneClass, status};
 
+mod hear;
+pub use hear::may_hear;
+
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::TrigIndex;
 

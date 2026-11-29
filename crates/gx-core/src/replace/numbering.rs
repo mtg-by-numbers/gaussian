@@ -26,7 +26,11 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D) -> boo
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
     let lost = |si: usize| chars::get(&ch, si).is_some_and(|e| e.flags & ch_flag::LOST_ALL != 0);
     let mut i = 0;
-    for (si, slot) in f.slots.iter().enumerate() {
+    // Slots from the high-water mark on were never used (no entry, no
+    // commander), and 903.9b is tested only in a game that can hold a
+    // commander, as the refresh does (W5-8, W6-8).
+    let commanders = repl_index::commander::game_has(&f);
+    for (si, slot) in f.slots.iter().enumerate().take(f.slot_high) {
         let src = ObjRef {
             slot: si as u16,
             incarnation: slot.incarnation,
@@ -41,7 +45,7 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D) -> boo
             }
         }
         // A commander's 903.9b rules entry follows its slot's own entries.
-        if repl_index::commander_here(slot, f.n) {
+        if commanders && repl_index::commander_here(slot, f.n) {
             if idx.entry(i) != repl_index::entry_of(&repl_index::commander_def(), src, NIL) {
                 return false;
             }

@@ -20,8 +20,7 @@
 //! probe-free (D4).
 
 use gx_state::event::{
-    EmitDerived, EmitError, EmitStore, Event, EventKind as K, commit_guard, emit, guard,
-    next_batch, undo_guard,
+    EmitError, EmitStore, Event, EventKind as K, commit_guard, emit, guard, next_batch, undo_guard,
 };
 use gx_state::journal::MarkOps;
 use gx_state::journal::{FullLog, Journal};
@@ -89,6 +88,8 @@ impl From<ReplError> for ActError {
 /// The observe hook of phases 2 and 4 (08). The caller owns the observer,
 /// so counts are per game, never process-wide (D17); the trigger agent
 /// supplies one that probes `trig_index` and stages `TriggerPend`.
+mod listen;
+
 pub mod observe {
     use gx_state::event::Event;
     use gx_state::store::d01_store_identity_zones::Slot;
@@ -247,21 +248,26 @@ where
 {
     let batch = *g.regions().batch_next;
     if p.own.is_empty() {
-        let idx = gx_view::repl_index::pull(g, d, &pcx.prog, &mut pcx.work)
-            .map_err(|e| ActError::Replace(e.into()))?;
-        let (kinds, zq) = (idx.kinds(), idx.zq());
-        // Damage always takes phase 1: its results are staged there (07
-        // "Damage"). A `ZoneMove` whose class no entry hears is clear too
-        // (the probe's own class test), so the 903.9b entries cost a batch
-        // only its moves to a hand or a library.
-        let clear = p.events.iter().all(|e| match e.event_kind() {
-            None => true,
-            Some(K::DamageDealt) => false,
-            Some(K::ZoneMove) if kinds & K::ZoneMove.mask() != 0 => {
-                zq & (1 << crate::replace::zone_class_of(g, e) as u16) == 0
-            }
-            Some(k) => kinds & k.mask() == 0,
-        });
+        // The no-listener test first, from the index as it stands: a batch
+        // whose kinds the last build, plus the slots dirtied since, cannot
+        // hear needs no refresh (03 "No listener"; P6).
+        let clear = listen::unlistened(&*g, &mut *d, p.events) || {
+            let idx = gx_view::repl_index::pull(g, d, &pcx.prog, &mut pcx.work)
+                .map_err(|e| ActError::Replace(e.into()))?;
+            let (kinds, zq) = (idx.kinds(), idx.zq());
+            // Damage always takes phase 1: its results are staged there (07
+            // "Damage"). A `ZoneMove` whose class no entry hears is clear too
+            // (the probe's own class test), so the 903.9b entries cost a batch
+            // only its moves to a hand or a library.
+            p.events.iter().all(|e| match e.event_kind() {
+                None => true,
+                Some(K::DamageDealt) => false,
+                Some(K::ZoneMove) if kinds & K::ZoneMove.mask() != 0 => {
+                    zq & (1 << crate::replace::zone_class_of(g, e) as u16) == 0
+                }
+                Some(k) => kinds & k.mask() == 0,
+            })
+        };
         if clear {
             let run = Run {
                 payload: p.payload,
@@ -505,7 +511,7 @@ where
         let lki = lki_of(g, &ev);
         run.obs.look_back(&ev, lki.as_ref());
     }
-    if unheard(&mut *d, rows) {
+    if listen::unheard(&*g, &mut *d, pcx.prog, rows) {
         quiet::<J, L, G>(g, d, log, rows, batch, run.payload)?;
         for ev in rows {
             run.obs.after_write(&stamped(ev));
@@ -538,38 +544,7 @@ where
     Ok(())
 }
 
-/// Store facets `trig_index` reads through its closure (`ce`, `chars`, the
-/// index itself): an event that writes none of them leaves a fresh index
-/// fresh (06 "Incremental behaviour").
-const TRIG_READS: gx_state::event::facet::FacetSet =
-    ViewId::Ce.spec().inputs() | ViewId::Chars.spec().inputs() | ViewId::TrigIndex.spec().inputs();
-
-// The closure `TRIG_READS` names is the whole of `trig_index`'s (D4 order).
-const _: () = assert!(
-    gx_view::derive::closure(ViewId::TrigIndex)
-        == ViewId::Ce.bit() | ViewId::Chars.bit() | ViewId::TrigIndex.bit()
-);
-
-/// Whether no trigger entry can hear `rows` (03 "Event batches", "No
-/// listener"; P6): `trig_index` is fresh, so its kind mask is the pre-batch
-/// one, no row's kind is in it (phase 2 matches nothing), and no row writes
-/// a facet the index reads, so after phase 3 it is still fresh with the same
-/// mask (phase 4 matches nothing). Replacements were settled in phase 1.
-fn unheard<D: Buffer + EmitDerived + ?Sized>(d: &mut D, rows: &[Event]) -> bool {
-    if rows.iter().any(|e| e.may_write() & TRIG_READS != 0)
-        || !gx_view::derive::is_fresh(&d.regions(), ViewId::TrigIndex)
-    {
-        return false;
-    }
-    let Ok(idx) = gx_view::trig_index::read(&*d) else {
-        return false;
-    };
-    let kinds = idx.kinds();
-    rows.iter()
-        .all(|e| e.event_kind().is_some_and(|k| kinds & k.mask() == 0))
-}
-
-/// Phase 3 alone, for a batch [`unheard`] cleared. With no mark open one
+/// Phase 3 alone, for a batch [`listen::unheard`] cleared. With no mark open one
 /// row is emitted before its batch id is taken: `emit` changes nothing on
 /// an error, and taking the id journals nothing and cannot fail, so the
 /// pair is all or nothing with no guard. Otherwise the batch runs under the

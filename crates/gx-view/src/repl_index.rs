@@ -30,6 +30,7 @@ use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone::ZoneClass;
 
 mod build;
+pub use build::may_hear;
 pub(crate) use build::refresh;
 
 mod bits;
