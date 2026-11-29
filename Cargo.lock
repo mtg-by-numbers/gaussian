@@ -31,7 +31,9 @@ version = "0.0.0"
 dependencies = [
  "gx-alloc",
  "gx-blob",
+ "gx-compile",
  "gx-core",
+ "gx-front",
  "gx-prog",
  "gx-state",
  "gx-view",
@@ -83,6 +85,7 @@ dependencies = [
 name = "gx-front"
 version = "0.0.0"
 dependencies = [
+ "gx-alloc",
  "gx-ir",
 ]
 

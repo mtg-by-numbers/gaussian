@@ -11,5 +11,6 @@
 #![forbid(unsafe_code)]
 
 pub mod prog;
+pub mod real;
 pub mod suite;
 pub mod transition;

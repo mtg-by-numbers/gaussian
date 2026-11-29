@@ -44,3 +44,8 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+
+# The front end reads a 256 MB release; its readers run optimised even in
+# test builds so the data-backed census stays inside a test's budget.
+[profile.dev.package.gx-front]
+opt-level = 3

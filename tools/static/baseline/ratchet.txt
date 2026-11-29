@@ -14,11 +14,8 @@ file-length	gx-state	crates/gx-state/src/journal.rs	-
 file-length	gx-state	crates/gx-state/src/zone.rs	-
 machete	gx-client	crates/gx-client/Cargo.toml	gx-alloc
 machete	gx-client	crates/gx-client/Cargo.toml	gx-server
-machete	gx-compile	crates/gx-compile/Cargo.toml	gx-ir
-machete	gx-compile	crates/gx-compile/Cargo.toml	gx-prog
 machete	gx-encode	crates/gx-encode/Cargo.toml	gx-alloc
 machete	gx-encode	crates/gx-encode/Cargo.toml	gx-view
-machete	gx-front	crates/gx-front/Cargo.toml	gx-ir
 machete	gx-infer	crates/gx-infer/Cargo.toml	gx-alloc
 machete	gx-infer	crates/gx-infer/Cargo.toml	gx-core
 machete	gx-oracle	crates/gx-oracle/Cargo.toml	gx-alloc
