@@ -71,6 +71,9 @@ fails above the budget set from that week's numbers.
 
 ### Decisions
 
+<details>
+<summary>Full numbers: decisions, 9 rows</summary>
+
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
 | Unit of speed | instructions per transition (Callgrind `Ir`); `perf stat instructions:u` only where valgrind is missing | wall time | Deterministic on any host and under load; dirac's gate already uses differenced instruction counts ([dirac-gate.sh](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/scripts/dirac-gate.sh#L16)). Callgrind does not need perf counters, so it runs in containers. |
@@ -83,9 +86,14 @@ fails above the budget set from that week's numbers.
 | Allocator in tests and benches | `gx-alloc::check`, a global allocator wrapping the system allocator that fails on an allocation with no open scope; only binaries run over jemalloc (feature `jemalloc`) | count only | An allocation nobody signed off is a defect found at the first test, not in a profile. |
 | Pools | four kinds: store slabs, search-node slabs, bump arena per encoder batch, rings for log export | general heap | Each has one owner and one lifetime, so it never frees one object at a time. |
 
+</details>
+
 ## LLD
 
 ### Data
+
+<details>
+<summary>Full numbers: data, 6 rows</summary>
 
 | Sign-off field | Type | Meaning |
 |---|---|---|
@@ -95,6 +103,8 @@ fails above the budget set from that week's numbers.
 | `pool` | pool kind | store slab, node slab, bump arena or ring |
 | `max_allocs_per_transition`, `max_bytes_per_transition` | u32 | per-transition limits, report-only in week 1 |
 | `reason` | string | why the path allocates |
+
+</details>
 
 | Pool | Unit | Lifetime | Free |
 |---|---|---|---|
@@ -165,6 +175,9 @@ its frame in the store. A fork never copies it, because no state in it is
 needed to resume; a fresh or shared `Scratch` gives the same result, and only
 the cached legal list carries a tag that turns a stale list into a miss.
 
+<details>
+<summary>Full numbers: scratch, 9 rows</summary>
+
 | Holds | Owner |
 |---|---|
 | layer walk copies and started bits | [06](06-layers.md) |
@@ -176,6 +189,8 @@ the cached legal list carries a tag that turns a stale list into a miss.
 | event payload staging | [03](03-events-journal.md) |
 | batch phase 1 staged rows; phase 2 LKI copies and look-back matches | [03](03-events-journal.md), [08](08-triggers.md) |
 | Hall-test zeta tables | [05](05-cast-resolve.md) |
+
+</details>
 
 Every size, row by row and in total, is in the byte ledger of
 [01](01-store-identity-zones.md#byte-ledger) ([D8](00-decisions.md));
@@ -280,6 +295,9 @@ stateDiagram-v2
 
 ### Cost and allocation
 
+<details>
+<summary>Full numbers: cost and allocation, 9 rows</summary>
+
 | Path | Allocation | Scope id | Pool |
 |---|---|---|---|
 | `step`, `apply`, derive | none: `no_std` without `alloc` | none | none |
@@ -291,6 +309,8 @@ stateDiagram-v2
 | `Full` journal export | none: rows copied into a ring allocated when it was built | none | ring |
 | state blob export | one buffer per blob | `blob.export` | bump arena |
 | scenario load, program load | at start only | `scenario.load`, `prog.load` | jemalloc default arena |
+
+</details>
 
 Measured per transition: instructions (Ir), D1 and LL misses (advisory), allocations
 and bytes per scope. Reference: dirac, re-measured rules-only ([D18](00-decisions.md)).
@@ -310,6 +330,9 @@ The undo mark buffer is a store region ([D6](00-decisions.md)), so undo needs no
 
 ### Failure modes
 
+<details>
+<summary>Full numbers: failure modes, 6 rows</summary>
+
 | Case | CR | Handling |
 |---|---|---|
 | Unscoped allocation in an edge crate | none | test or bench fails at the armed guard's drop (backtraces planned) |
@@ -318,6 +341,8 @@ The undo mark buffer is a store region ([D6](00-decisions.md)), so undo needs no
 | Export ring full | none | writer blocks; stall counted |
 | Instruction count regresses | none | gate step `bench-regress` names the row and the delta; armed, the pull request is red until it recovers the count or the owner approves a new baseline |
 | Callgrind run too slow for the 1-minute test budget | none | corpus split into shards per seat count |
+
+</details>
 
 ## Measured
 
@@ -424,6 +449,9 @@ like for like ([D18](00-decisions.md)).
 
 ## Epics and stories
 
+<details>
+<summary>Full numbers: epics and stories, 9 rows</summary>
+
 | Item | Kind | Label | Done when |
 |---|---|---|---|
 | Speed measurement | epic | area/bench | each merge-queue batch posts instructions per transition at two and four seats |
@@ -435,6 +463,8 @@ like for like ([D18](00-decisions.md)).
 | jemalloc arenas through `mallctl` | story | area/alloc | each pool reports its arena's bytes |
 | store slab, node slab, bump arena, ring | story | area/alloc | search and encode benches allocate only in their scopes |
 | disallowed-types lint for core crates | story | area/alloc | a `HashMap` in `gx-core` fails lint |
+
+</details>
 
 ## Open questions
 

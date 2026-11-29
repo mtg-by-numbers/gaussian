@@ -69,6 +69,9 @@ its ids are predefined tokens and copy edge cases that gorge's pools never reach
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 6 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Exile a token and return it in one resolution: it stays in exile and ceases to exist | 111.7, 111.8 |
@@ -77,6 +80,8 @@ its ids are predefined tokens and copy edge cases that gorge's pools never reach
 | Steal a creature spell on the stack: it enters under the new controller | 110.2b |
 | A face-down creature flickered returns face up and untapped | 110.5b |
 | Copy of a creature that was sacrificed as the cost uses its last known characteristics | 111.12 |
+
+</details>
 
 ## Glossary additions
 

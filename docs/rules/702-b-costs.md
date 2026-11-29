@@ -196,6 +196,9 @@ row, the spell is one object).
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 10 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Two-Headed Giant: surge enabled by the teammate's spell | 702.117a |
@@ -208,6 +211,8 @@ row, the spell is one object).
 | Two offspring instances, both paid: two token copies | 702.175b |
 | Sneak cast during declare blockers enters attacking the returned creature's defender | 702.190a-b |
 | Assist in a four-player game: the caster chooses one payer | 702.132a |
+
+</details>
 
 ## Glossary additions
 

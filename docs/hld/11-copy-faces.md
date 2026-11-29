@@ -14,6 +14,9 @@ copy is a new object created through `act`. Mechanism: the layer walk in
 
 ## Rules designed here
 
+<details>
+<summary>Full numbers: rules designed here, 6 rows</summary>
+
 | CR | Designed here | Rules doc |
 |---|---|---|
 | 707 | copy values, copy effects in sublayer 1a, copies of spells and abilities, casting copies | [707-copying](../rules/707-copying.md) |
@@ -22,6 +25,8 @@ copy is a new object created through `act`. Mechanism: the layer walk in
 | 712 to 714 | double-faced and meld faces, transform and convert, hidden-zone sameness, substitute cards | [712-714-double-faced](../rules/712-714-double-faced.md) |
 | 715 to 723 | Saga, Adventure, Class, Attraction, Prototype, Case, Omen, Station, Preparation frames | [715-723-card-frames](../rules/715-723-card-frames.md) |
 | 731, 732 | merged permanents (piles), day or night as a designation | [731-732-merge-day-night](../rules/731-732-merge-day-night.md) |
+
+</details>
 
 ## HLD
 
@@ -88,6 +93,9 @@ main face (716.4), and a designation keeps the later cast permission. A later
 
 ### Decisions
 
+<details>
+<summary>Full numbers: decisions, 8 rows</summary>
+
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
 | What a frame is | rows of the face table plus keyword expansions; the only run-time state is which row is up and a few designations | a state object per frame (Forge's card states, gorge's faces with flags) | CR 709 to 723 differ only in which characteristics exist in which zone; that is a lookup, not code |
@@ -98,6 +106,8 @@ main face (716.4), and a designation keeps the later cast permission. A later
 | Patch lifetime | a reference count in the patch, changed only by event folds; the fold that drops it to zero frees it | free by scan; keep forever | 707.9b exceptions live as long as something copies through them; a count in the store survives fork, undo and blob export |
 | Merged permanents | one object plus a pile record listing its components | one object per component with links | 731.2: one permanent, one ObjRef; components matter only for characteristics and leaving the battlefield |
 | Day and night | a header designation with a turn-based check in the untap step | a game-wide effect | 732.1: a designation of the game; 732.2 is a turn-based action |
+
+</details>
 
 ## LLD
 
@@ -160,6 +170,9 @@ from its parent, so undo restores both together.
 **Layer-0 values: which face is up.** One lookup per object in R; no branch per
 frame beyond this table, tested top to bottom.
 
+<details>
+<summary>Full numbers: algorithms, 8 rows</summary>
+
 | Object | Layer-0 values | CR |
 |---|---|---|
 | token or spell copy | its `base` CopyVal | 111.4, 707.10 |
@@ -170,6 +183,8 @@ frame beyond this table, tested top to bottom.
 | on the stack or battlefield, face index set | that row: back, flipped, melded | 712.6c to 712.6e, 713.5b, 713.5c, 710.1b |
 | a split card in any other zone | combined halves | 709.4 |
 | otherwise | the main face | 712.6a, 716.4, 721.4, 723.4 |
+
+</details>
 
 **Sublayers 1a and 1b.** Copy entries apply in timestamp and dependency order;
 each replaces the working `CopyVal` with its snapshot, then applies its own
@@ -233,6 +248,9 @@ object with the main face (400.7). Turning it face down is refused (712.13).
 **Legality checks on face events.** Each is a test inside the op; a refused
 event emits nothing.
 
+<details>
+<summary>Full numbers: algorithms, 6 rows</summary>
+
 | Event | Refused when | CR |
 |---|---|---|
 | `SetFace{transform}`, `SetFace{convert}` | the permanent is not double-faced, is a meld card, or is face down | 712.7, 701.27d, 713.1c, 712.12a |
@@ -241,6 +259,8 @@ event emits nothing.
 | `TurnFaceUp` of a merged permanent | a component is an instant or sorcery card: it stays face down and is revealed | 731.2g |
 | `SetFace{flip}` | the permanent is already flipped (flipping is one way) | 710.4 |
 | `SetFace{unlock}` | the door is already unlocked | 709.5 |
+
+</details>
 
 ### Built decisions (first build)
 
@@ -279,6 +299,9 @@ These settle points the sections above leave open; the code follows them.
 
 ### Read-sets and write-sets
 
+<details>
+<summary>Full numbers: read-sets and write-sets, 12 rows</summary>
+
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
 | `SetFace{transform}`, `SetFace{convert}` | `CHARS_BASE`, `ZONE` | `CHARS_BASE`, `TIMESTAMP` |
@@ -293,6 +316,8 @@ These settle points the sections above leave open; the code follows them.
 | `CeEnd` of a copy record | none | `CE`, `CHARS_BASE` |
 | layer 0 and sublayers 1a, 1b | `CHARS_BASE`, `ZONE`, `PILE`, `CE` copy records | chars field `CHARS_COPY` |
 | statics from level, station, class and chapter bands | `COUNTERS` (level, charge, lore), `DESIGNATION` | their own layer's chars fields |
+
+</details>
 
 ### Incremental behaviour
 
@@ -321,6 +346,9 @@ patch's `refs` equals the count of its holders (LKI records included) found by a
 
 ### Failure modes
 
+<details>
+<summary>Full numbers: failure modes, 8 rows</summary>
+
 | Case | CR | Handling |
 |---|---|---|
 | Copy of a copy with exceptions | 707.9b, 707.3 | the snapshot carries the patch chain |
@@ -331,6 +359,8 @@ patch's `refs` equals the count of its holders (LKI records included) found by a
 | Merged permanent leaves | 731.3, 713.8 | `ZoneMove` of the object moves every component; the owner's order is a decision recorded in the blob (D15) |
 | Effect looks for the object a melded or merged permanent became | 713.8c, 731.3c | the move returns every new ObjRef, and the routine's follow register holds all of them |
 | Room copies | 709.5b | half existence is part of `CopyVal` (face rows), door designations are not |
+
+</details>
 
 ## How the reference engines do it
 
@@ -367,6 +397,9 @@ Avoid: per-frame state objects (Forge, gorge) and field-by-field copying
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 11 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Clone copies a creature that is itself a copy with an exception: copy has the exception | 707.9b, 707.3 |
@@ -381,7 +414,12 @@ Avoid: per-frame state objects (Forge, gorge) and field-by-field copying
 | Melded permanent dies: two cards in the graveyard in the chosen order | 713.8a |
 | Day becomes night when the previous active player cast no spells | 732.2a |
 
+</details>
+
 ## Epics and stories
+
+<details>
+<summary>Full numbers: epics and stories, 8 rows</summary>
 
 | Item | Kind | Label | Done when |
 |---|---|---|---|
@@ -393,6 +431,8 @@ Avoid: per-frame state objects (Forge, gorge) and field-by-field copying
 | Piles: meld and mutate | story | area/faces | 713.8 and 731 scenarios pass |
 | Band keywords: chapters, levels, classes, stations, doors | story | area/compile | 711, 715, 717, 722, 709.5 scenarios pass |
 | Day and night | story | area/turn | 732 scenarios pass |
+
+</details>
 
 ## Open questions
 

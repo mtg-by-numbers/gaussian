@@ -38,6 +38,9 @@ lists a card once per cast option it can use. No allocation.
 
 Each *Expands to* entry is written in the columns of the keyword expansion contract in [IR, program and filters](../hld/02-ir-program-filters.md): sig bit, abilities, statics, replacements, checks, cast options, instances (`independent` or `redundant`, CR 113.2c) and events. A check named here as `AttackForbid`, `BlockForbid` or `TargetForbid` is the kind of the contract's named check (for flying, `BLOCK_EVASION_FLYING` is a `BlockForbid`).
 
+<details>
+<summary>Full numbers: keywords, 14 rows</summary>
+
 | Keyword | Expands to (`gx-compile::keyword`) | Forge `Keyword` | XMage class |
 |---|---|---|---|
 | Buyback (702.27) | additional-cost cast option; resolution routine ends with "to hand" instead of "to graveyard" | [`BUYBACK`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L32) | [`BuybackAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/BuybackAbility.java) |
@@ -54,6 +57,8 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | Prowl (702.76) | an alternative-cost cast option gated by a turn history test (a matching creature dealt combat damage to a player) | [`PROWL`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L152) | [`ProwlAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ProwlAbility.java) |
 | Conspire (702.78) | additional-cost cast option (tap two untapped creatures sharing a colour) plus a cast trigger that copies | [`CONSPIRE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L41) | [`ConspireAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ConspireAbility.java) |
 | Overload (702.96) | an alternative-cost cast option that rewrites "target" to "each" in the routine | [`OVERLOAD`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L140) | [`OverloadAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/OverloadAbility.java) |
+
+</details>
 
 ## Rule map
 
@@ -88,6 +93,9 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 8 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Kicked spell with a kicked-only target: target chosen only when kicked | 702.33g |
@@ -98,6 +106,8 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | Delve exiles two cards: the spell's mana value is unchanged | 702.66a |
 | Evoked creature: enters, sacrifice trigger, its enters trigger also resolves | 702.74a |
 | Overloaded spell has no targets and affects each matching object | 702.96 |
+
+</details>
 
 ## Glossary additions
 

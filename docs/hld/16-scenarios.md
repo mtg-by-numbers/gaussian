@@ -88,6 +88,9 @@ names its old test function in `source test`.
 
 ### Decisions
 
+<details>
+<summary>Full numbers: decisions, 15 rows</summary>
+
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
 | Case form | one data file per scenario | one test function per case; a table inside Rust | A file is diffable, countable and importable; the ledger reads the citations without compiling anything. |
@@ -105,6 +108,8 @@ names its old test function in `source test`.
 | Report | `.spike/ledger.tsv`, generated, never committed; a summary line on stdout | a committed TSV; a published page only | A committed report changes on every merge, so every concurrent change would edit it. TSV sorts, greps and diffs; the review page can render it. |
 | Tickets | one template, rendered per id from its row | hand-filed issues | Every ticket carries the rule id, home, mechanism, rule-map line and scenarios; filing is then mechanical. |
 | Affected scenarios | changed paths to modules, modules to ids by home, ids to citing scenarios | run all | Keeps the gate proportional to the change; a rules-doc or scenario edit selects its own cases. |
+
+</details>
 
 ## LLD
 
@@ -332,6 +337,9 @@ scenarios/
 
 **Report.** `.spike/ledger.tsv`, one header and one line per id in CR order:
 
+<details>
+<summary>Full numbers: AST (dsl), 8 rows</summary>
+
 | Column | Holds |
 |---|---|
 | `cr` | the id |
@@ -342,6 +350,8 @@ scenarios/
 | `four_seat` | `yes` (a four-seat pass), `needed` (multiplayer, none yet) or `-` |
 | `cert` | `A`, `B` or `C` from 12's differ; `-` until it lands |
 | `scenarios` | citing scenario paths, comma-separated, or `-` |
+
+</details>
 
 **Ticket template** (`ledger::ticket`), for every row that is neither `follows`
 nor `n/a`:
@@ -434,6 +444,9 @@ changed `.scn` file selects itself. `gx-ledger --affected <paths>` prints them.
 
 ### Cost and allocation
 
+<details>
+<summary>Full numbers: cost and allocation, 6 rows</summary>
+
 | Path | Work | Allocation |
 |---|---|---|
 | parse one file | linear in its bytes; a few hundred lines | tooling, unscoped: the thread is never armed |
@@ -442,6 +455,8 @@ changed `.scn` file selects itself. `gx-ledger --affected <paths>` prints them.
 | read rule maps | every rules doc once, about 3,300 rows | tooling, unscoped |
 | derive the ledger | one pass over ids, one over results | tooling, unscoped |
 | whole corpus today | 4 files, 3,311 ids | under 0.1 s in a debug build |
+
+</details>
 
 Parsing and the ledger are tooling, so they allocate freely and never arm the
 checking allocator. A run arms only around the engine's `apply`, once gaussian
@@ -462,6 +477,9 @@ implements the trait; today `DryEngine` allocates nothing.
 
 ### Failure modes
 
+<details>
+<summary>Full numbers: failure modes, 10 rows</summary>
+
 | Case | CR | Handling |
 |---|---|---|
 | A file does not parse | none | `invalid` with the line and the message; the corpus test fails |
@@ -474,6 +492,8 @@ implements the trait; today `DryEngine` allocates nothing.
 | The run ends with a choice open that no `decision` expectation asserts | none | `fail` at line 0 |
 | An `op` action suspends at a replacement choice with batches still to emit (`DRAW n`, `DEAL_DAMAGE`) | 616.1 | `not-impl`: the one-op routine has no `Resolve` frame to restart it; a one-batch op (several objects included) ends with its batch. A resolving spell's op restarts through its `Resolve` frame, so a scenario casts a spell to prove a restart |
 | A setup line, tape result or action the engine cannot run yet | none | `Refusal::NotImpl`: the run is `not-impl` with the reason at that line, counted as `dry` |
+
+</details>
 
 ## Scenarios
 
@@ -522,6 +542,9 @@ show as `dry` against their ids.
 
 ## Epics and stories
 
+<details>
+<summary>Full numbers: epics and stories, 12 rows</summary>
+
 | Item | Kind | Label | Done when |
 |---|---|---|---|
 | Scenarios and the CR ledger | epic | area/scenario | every merge-queue batch posts the ledger summary |
@@ -536,6 +559,8 @@ show as `dry` against their ids.
 | certification column from the differ | story | area/oracle | the ledger shows A, B, C or `-` per id ([12](12-state-blob.md)) |
 | ticket filing from the ledger | story | area/scenario | every non-follows id has exactly one open ticket |
 | rules-doc Scenarios tables as files | story | area/scenario | each table row in `rules/` has a `.scn` file citing its ids |
+
+</details>
 
 ## Open questions
 

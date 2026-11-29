@@ -97,6 +97,9 @@ events in one frame step share one walk because nothing refreshes until a read.
 
 ### Decisions
 
+<details>
+<summary>Full numbers: decisions, 12 rows</summary>
+
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
 | Unit of recomputation | re-derive set R, closed under `ce` reach, walked layer by layer | full rebuild on every check (Forge, XMage); per-object on-demand walk with epoch caches (gorge) | CR 613.1 is a function of the whole board, but most transitions touch one or two objects; a set walk keeps the board-level order (613.8) and touches only R |
@@ -111,6 +114,8 @@ events in one frame step share one walk because nothing refreshes until a read.
 | `chars` coverage | one 48-byte entry per slot and a signature for every slot, with a spill pool for long lists | entries only for objects an effect reaches (a "trivial object" cap) | D9: the signature carries zone, controller and status bits no face table holds, and a cap turns a large token board into a stall |
 | Scratch | the walk's working copies in the per-thread `Scratch` | in `derived` | D2: dead between refreshes, so forking it is waste |
 | Simultaneous timestamps | APNAP, then each player's chosen order as a decision recorded in the blob | a fixed default | D15: 613.7m leaves the order to players |
+
+</details>
 
 ## LLD
 
@@ -178,6 +183,9 @@ returns its chain to the pool's free list.
 
 ![LkiSpill, 16 bytes](img/06-lki-spill.svg)
 
+<details>
+<summary>Full numbers: can't have or gain (CR 113.11, "can't have or gain flying"), 10 rows</summary>
+
 | Part | Where | Count | Record |
 |---|---|---|---|
 | `CeRecord` | store | ledger in [01](01-store-identity-zones.md) | 28 B |
@@ -190,6 +198,8 @@ returns its chain to the pool's free list.
 | `ChSpill` | derived (`chars`) | ledger in 01; S/2 to start | 16 B |
 | LKI spill pool | store | S/8 entries after an 8-byte header ([01](01-store-identity-zones.md#byte-ledger) gives the bytes) | 16 B |
 | walk work copies, started bits per effect id, walk-made entries, walk member sets, can't-have masks | `Scratch` (D2) | up to S objects; one bit per effect id; up to 64 walk-made entries; up to 64 effects started per walk | 48 B and 16 B per object in R; 32 B per walk-made entry; S bits per started effect |
+
+</details>
 
 Running out of `CeEntry`, member sets, locked sets, spill or LKI spill entries,
 walk-made entries, walk member sets or can't-have template ids, is a declared
@@ -377,6 +387,9 @@ static whose ability is absent before its first layer stays dormant (613.6).
 
 ### Read-sets and write-sets
 
+<details>
+<summary>Full numbers: read-sets and write-sets, 10 rows</summary>
+
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
 | `ZoneMove` event | none | `ZONE`, `TIMESTAMP`, `CE` (the moved slot's bit cleared in every locked set) |
@@ -389,6 +402,8 @@ static whose ability is absent before its first layer stays dormant (613.6).
 | `derive` walk | `CHAR_INPUTS` of R, `ce` | `chars` entries of R: their view generation and changed mask, over the chars fields `CHARS_COPY`, `CHARS_NAME`, `CHARS_TEXT`, `CHARS_TYPES`, `CHARS_SUBTYPES`, `CHARS_COLORS`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER`; no store facet (D12) |
 | an effect part | its filter's `chars_reads`, `self_reads`, `ctx_reads`, `board_reads`; its value's reads | its layer's chars fields only (`chars_writes` in [02](02-ir-program-filters.md)) |
 | duration check in `act` | each "for as long as" condition's reads | emits `CeEnd` through `act` |
+
+</details>
 
 ### Incremental behaviour
 
@@ -477,6 +492,9 @@ count in real decks is small and is measured.
 
 ### Cost and allocation
 
+<details>
+<summary>Full numbers: cost and allocation, 7 rows</summary>
+
 | Transition shape | Work |
 |---|---|
 | no write meets `ReadIndex` or `CHAR_INPUTS` (priority pass, mana tap with no tapped-filter effect) | one 64-bit AND |
@@ -486,6 +504,8 @@ count in real decks is small and is measured.
 | an anthem with 200 tokens on the battlefield | 200 member bits and 200 entries in R; no cap (D9) |
 | an ability-removing effect starts on a board with lords | R grows through `CHARS_ABILITIES`; at most two passes |
 | two type-changing effects in one layer that interact | cluster joins R; one trial per candidate pair per pick |
+
+</details>
 
 No allocation: `ce`, `chars` and the spill pool are fixed arrays in
 `derived`; the walk's work copies come from `Scratch` (D2). Instruction
@@ -510,6 +530,9 @@ within one store.
 
 ### Failure modes
 
+<details>
+<summary>Full numbers: failure modes, 13 rows</summary>
+
 | Case | CR | Handling |
 |---|---|---|
 | Ability removed in layer 6 after its effect applied in layer 4 | 613.6 | the effect's started bit keeps all its later-layer parts live for the members fixed in layer 4 |
@@ -525,6 +548,8 @@ within one store.
 | X in a resolution effect | 611.2d | value stored in `CeRecord.regs` at resolution |
 | Simultaneous stamps for one player | 613.7m | a decision recorded in the blob (D15) |
 | Pool exhausted (entries, member sets, locked sets, spill) | none | capacity stall, named and counted |
+
+</details>
 
 ## How the reference engines do it
 
@@ -614,6 +639,9 @@ predicates without a trial (phase.rs), and per-object dependency order
 
 ## Epics and stories
 
+<details>
+<summary>Full numbers: epics and stories, 8 rows</summary>
+
 | Item | Kind | Label | Done when |
 |---|---|---|---|
 | Layers and continuous effects | epic | area/layers | all scenarios above pass under `verify` and the ledger shows 604, 611, 612, 613 |
@@ -624,6 +652,8 @@ predicates without a trial (phase.rs), and per-object dependency order
 | Timestamps and APNAP stamp choice | story | area/layers | 613.7 scenarios pass |
 | Text slots in compile and text maps in layer 3 | story | area/compile | 612 scenarios pass |
 | Bench shapes for layer cost | story | area/speed | instruction counts per shape recorded per commit |
+
+</details>
 
 ## Open questions
 

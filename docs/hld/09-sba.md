@@ -83,6 +83,9 @@ check (CR 117.5).
 
 ### Decisions
 
+<details>
+<summary>Full numbers: decisions, 8 rows</summary>
+
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
 | Finding candidates | `sba_cand` view: per SBA check a slot set, refreshed on pull from dirty facets | rescan every permanent per pass (Forge, XMage, phase.rs) | most checks find nothing; a summary word makes the empty check one compare |
@@ -93,6 +96,8 @@ check (CR 117.5).
 | Turn-based actions | ops in the step frame's entry and exit routines | stack objects | CR 703.1, 703.2 |
 | State triggers | evaluated when the `Sba` frame is idle | inside the SBA pass | CR 704.1a, 603.8 |
 | Lethal damage destruction | `act(ZoneMove{cause Destroy})`, probed against `repl_index` | a direct move | CR 704.5g (regeneration), unlike 704.5f |
+
+</details>
 
 ## LLD
 
@@ -227,6 +232,9 @@ call, so replacements apply, and pending triggers and priority follow (703.3).
 
 ### Read-sets and write-sets
 
+<details>
+<summary>Full numbers: read-sets and write-sets, 9 rows</summary>
+
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
 | 704.5a, 704.5c, 704.6c refresh | `LIFE`, `SEAT_COUNTERS`, `CMDR_DAMAGE`; 704.6c also `GAME` (the format row's threshold; `GameSetup` dirties every seat in the game) | `sba_cand` (view) |
@@ -238,6 +246,8 @@ call, so replacements apply, and pending triggers and priority follow (703.3).
 | 704.5d, 704.5e | `ZONE`, token and copy status bits | `sba_cand` (view) |
 | 704.6d | `ZONE` of `cmdr`-marked slots, `DESIGNATION` of the owner seat (the pending-return bits) | `sba_cand` (view); a change of a seat's bits re-tests the cmdr-marked slots in its graveyard and in exile |
 | `Sba` frame | `sba_cand` (view), `TURN`, the store fields its actions' arguments read | `CONTROL` (the bitsets); `DESIGNATION` (the 704.6d bits it offers); the batch's events: `ZONE`, `COUNTERS`, `ATTACH`, `SEAT_STATUS`, `DEATHTOUCHED` |
+
+</details>
 
 ### Incremental behaviour
 
@@ -301,6 +311,9 @@ one slot and rebuilds nothing else. An action that a replacement changed
 
 ### Failure modes
 
+<details>
+<summary>Full numbers: failure modes, 8 rows</summary>
+
 | Case | CR | Handling |
 |---|---|---|
 | Two players at 0 life at once | 704.5a, 104.4a | both losses in one batch; the game is a draw if none remain |
@@ -311,6 +324,8 @@ one slot and rebuilds nothing else. An action that a replacement changed
 | An SBA during resolution | 704.4 | the `Sba` frame is pushed only by `control::priority`, never mid-routine |
 | A repeating SBA state | 704.3, 104.4b | `verify` repeat guard fails with the passes; in play it is a draw by loop handled by `control::game` |
 | Legend group table full | none | a counted capacity stall, never a skipped check |
+
+</details>
 
 ## How the reference engines do it
 
@@ -350,6 +365,9 @@ cards in all zones:
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 13 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Wrath-like damage: twelve creatures with lethal damage die in one batch; "whenever another creature dies" sees all | 704.3, 704.8, 704.5g |
@@ -365,6 +383,8 @@ cards in all zones:
 | Untap step: phasing, then day/night, then untap, in that order | 703.4a, 703.4b, 703.4c |
 | Cleanup: discard to seven, then damage removed and "this turn" effects end | 703.4n, 703.4p |
 | Mana empties as each step ends | 703.4q |
+
+</details>
 
 ## Epics and stories
 

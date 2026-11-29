@@ -205,6 +205,9 @@ Bars: ids gorge follows; line: ids in the group.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 8 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Move an Aura onto a creature it cannot enchant: it stays where it was | 303.4j |
@@ -215,6 +218,8 @@ Bars: ids gorge follows; line: ids in the group.
 | A Siege at 0 defense with its own trigger pending stays until the trigger leaves the stack | 310.7 |
 | A battle's protector leaves the game: its controller picks a new one | 310.11 |
 | Venture from the bottom room: the dungeon is completed and a new one starts | 309.5b, 309.6 |
+
+</details>
 
 ## Glossary additions
 

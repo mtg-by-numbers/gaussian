@@ -43,6 +43,9 @@ pair (CR 120). No allocation.
 
 Each *Expands to* entry is written in the columns of the keyword expansion contract in [IR, program and filters](../hld/02-ir-program-filters.md): sig bit, abilities, statics, replacements, checks, cast options, instances (`independent` or `redundant`, CR 113.2c) and events. A check named here as `AttackForbid`, `BlockForbid` or `TargetForbid` is the kind of the contract's named check (for flying, `BLOCK_EVASION_FLYING` is a `BlockForbid`).
 
+<details>
+<summary>Full numbers: keywords, 9 rows</summary>
+
 | Keyword | Expands to (`gx-compile::keyword`) | Forge `Keyword` | XMage class |
 |---|---|---|---|
 | Enchant (702.5) | target filter for the Aura spell plus an attach-legality filter read by 303.4 and the 704.5m check | [`ENCHANT`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L67) | [`EnchantAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/EnchantAbility.java) |
@@ -54,6 +57,8 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | Phasing (702.26) | a turn-based action in the untap step plus the phased-out `PHASING` bit; every view treats phased-out objects as absent | [`PHASING`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L145) | [`PhasingAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/PhasingAbility.java) |
 | Split Second (702.61) | a `legal` check: while a split-second spell is on the stack, no spells and no non-mana activated abilities | [`SPLIT_SECOND`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L179) | [`SplitSecondAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/SplitSecondAbility.java) |
 | Changeling (702.73) | a characteristic-defining ability: every creature type, in layer 4 and in every zone | [`CHANGELING`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L36) | [`ChangelingAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ChangelingAbility.java) |
+
+</details>
 
 ## Rule map
 
@@ -107,6 +112,9 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 8 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Hexproof creature targeted by its controller's spell: legal; by an opponent's: not offered | 702.11b |
@@ -117,6 +125,8 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | Split second on the stack: only mana abilities and triggers | 702.61b |
 | Changeling card in the library counts as a Goblin for a search | 702.73a |
 | Ward {2} triggered by an opponent's targeted spell, unpaid: spell countered | 702.21a |
+
+</details>
 
 ## Glossary additions
 

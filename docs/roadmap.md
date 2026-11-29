@@ -8,6 +8,9 @@ date is in [everything in](hld/15-everything-in.md).
 
 ## How to read it
 
+<details>
+<summary>Full numbers: how to read it, 6 rows</summary>
+
 | Mark | Meaning |
 |---|---|
 | Solid bar | Finished work, or the time already spent on work still open |
@@ -16,6 +19,8 @@ date is in [everything in](hld/15-everything-in.md).
 | Arrow at the end | The work continues past the milestone |
 | Vertical line | We are here: the time the data was last updated |
 | Broken axis | The first day is drawn by the hour, later days by the day |
+
+</details>
 
 A solid bar shows time, not how complete the work is. The **Measure** column
 carries the count that says how complete it is, where one exists. End dates

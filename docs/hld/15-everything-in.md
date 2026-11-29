@@ -112,6 +112,9 @@ games that do not use the group must reproduce their hash chains bit for bit.
 
 ### Decisions
 
+<details>
+<summary>Full numbers: decisions, 8 rows</summary>
+
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
 | Status for rules not yet built | `deferred` with a group and a landing plan | `out-of-scope`; silently absent | D23: nothing is out forever; a group name makes the work fileable |
@@ -123,12 +126,17 @@ games that do not use the group must reproduce their hash chains bit for bit.
 | Card-level refusal | refusal kind `deferred` naming the group | refuse as `no-lowering` | the ledger counts cards blocked per group, so the order of work is by cards unlocked |
 | Format legality | one 16-bit legality word per card in `gx-prog::format` | per-format card lists | a deck check is one load per card; adding a format uses a spare field |
 
+</details>
+
 ## LLD
 
 ### Data
 
 **Reserved event kinds** (ordinals 96 to 127 of the u8 kind, D24). Ordinals 63
 to 95 stay free for ordinary growth; 96 to 127 are held for the deferred groups.
+
+<details>
+<summary>Full numbers: data, 9 rows</summary>
 
 | # | Kind | Payload (a, b, c, cause, flags) | Write-set | Group | CR |
 |---:|---|---|---|---|---|
@@ -141,6 +149,8 @@ to 95 stay free for ordinary growth; 96 to 127 are held for the deferred groups.
 | 102 | `MarkerPass` | seat from, b seat to | `MARKERS` | Grand Melee | 807.4c, 807.4d |
 | 103 | `MarkerDrop` | b seat | `MARKERS` | Grand Melee | 807.4e, 807.4g |
 | 104 to 127 | unassigned | | | slack for a group's surprise; claimed only by amending this page | |
+
+</details>
 
 Every other action a group needs reuses a kind: a planeswalk is `ZoneMove` plus
 `TurnFaceUp` plus an `Act` id; setting a scheme in motion is the same; ante is
@@ -166,6 +176,9 @@ causes `Ante`, `Subgame`; `Act` ids `Planeswalk`, `ChaosEnsues`, `SetInMotion`,
 **Reserved zone numbers** (zone is a u8; today's numbers end at 3N+3, 27 at eight
 seats and 51 at sixteen). Seat `s` of a per-seat zone is block start plus `s`.
 
+<details>
+<summary>Full numbers: data, 9 rows</summary>
+
 | Zones | Numbers | Signature zone bit | Group | CR |
 |---|---|---|---|---|
 | ante | 64 | spare bit 7 becomes ante | Ante | 407.2 |
@@ -177,6 +190,8 @@ seats and 51 at sixteen). Seat `s` of a per-seat zone is block start plus `s`.
 | planar deck | 128 to 143 | command | Planechase | 901.4 |
 | Contraption deck | 144 to 159 | command | Contraptions | 701.45 |
 | scrapheap (not in the CR; the Unstable pile for Contraptions) | 160 to 175 | command | Contraptions | 701.45a |
+
+</details>
 
 **Store records.** The seat record's 7 reserve bytes, the header's 15 reserve
 bytes and 2 of the slot's 8 reserve bytes are carved as below. A carve renames
@@ -208,6 +223,9 @@ catalogue; D24). 0x00 to 0x9F hold today's nine op groups and 0xA0 to 0xBF are
 free for ordinary growth. 0xC0 to 0xFF is eight blocks of 8, one per deferred
 group below; a group claims its block only by amending this page.
 
+<details>
+<summary>Full numbers: data, 8 rows</summary>
+
 | Opcodes | Group | Landing plan |
 |---|---|---|
 | 0xC0 to 0xC7 | Stickers and tickets | [Stickers and tickets](#stickers-and-tickets-31-ids) |
@@ -219,11 +237,16 @@ group below; a group claims its block only by amending this page.
 | 0xF0 to 0xF7 | Conspiracy and hidden agenda | [Conspiracy](#conspiracy-and-hidden-agenda-24-ids) |
 | 0xF8 to 0xFF | Grand Melee, teams, unassigned | [Grand Melee](#grand-melee-21-ids) |
 
+</details>
+
 ### Landing plans
 
 Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 
 #### Two-Headed Giant (32 ids)
+
+<details>
+<summary>Full numbers: two-Headed Giant (32 ids), 11 rows</summary>
 
 | Needs | What |
 |---|---|
@@ -239,7 +262,12 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 | Scenarios | team at 0 life loses together (704.6a); paying life splits across teammates (119.4a, 810.9b); "each opponent loses 2 life" takes 4 from a team and tallies 2 per seat (810.9a); poison 15 (810.10d); concession removes the team (810.8b) |
 | Why no record changes | the team byte and `TEAM` facet are reserved; with no teams `team(s) = s` and every existing replay is unchanged |
 
+</details>
+
 #### Shared team turns (29 ids)
+
+<details>
+<summary>Full numbers: shared team turns (29 ids), 11 rows</summary>
 
 | Needs | What |
 |---|---|
@@ -255,7 +283,12 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 | Scenarios | both teammates draw in order (121.2d); a team passes only when both pass (805.5b); "each player's upkeep" triggers twice (805.4d) |
 | Why no record changes | an option bit, the reserved team byte and the `Priority` frame's reserved `team_passed` mask; with no shared turns each team is one seat and the mask agrees with the pass counter |
 
+</details>
+
 #### Team variants: Team vs. Team, Emperor, Alternating Teams (32 ids)
+
+<details>
+<summary>Full numbers: team variants: Team vs. Team, Emperor, Alternating Teams (32 ids), 11 rows</summary>
 
 | Needs | What |
 |---|---|
@@ -271,7 +304,12 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 | Scenarios | emperor loses, team loses (809.5b); attack only reachable opponents (809.3c); alternating team turn order (811.3) |
 | Why no record changes | same reserved bytes as 2HG; designations are appended ids |
 
+</details>
+
 #### Range of influence and attack direction (36 ids)
+
+<details>
+<summary>Full numbers: range of influence and attack direction (36 ids), 11 rows</summary>
 
 | Needs | What |
 |---|---|
@@ -287,7 +325,12 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 | Scenarios | an Aura cannot enchant out of range (801.8); "you win" with opponents out of range (801.14); restart involves everyone (801.17, 728.7) |
 | Why no record changes | `in_range` exists from G0 and returns true for 0xFF; the check moves no field |
 
+</details>
+
 #### Grand Melee (21 ids)
+
+<details>
+<summary>Full numbers: grand Melee (21 ids), 11 rows</summary>
 
 | Needs | What |
 |---|---|
@@ -303,7 +346,12 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 | Scenarios | markers four seats apart (807.4b); a marker waits for its gap (807.4d); a departed marker holder (807.4e to 807.4g) |
 | Why no record changes | the 16-seat build is a new layout family: seat masks widen from u8 to u16 by the same rule that doubles slots, while every layout at N of 8 or less stays frozen |
 
+</details>
+
 #### Planechase (40 ids)
+
+<details>
+<summary>Full numbers: planechase (40 ids), 11 rows</summary>
 
 | Needs | What |
 |---|---|
@@ -319,7 +367,12 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 | Scenarios | the die costs one more each roll this turn (116.2i); a phenomenon leaves by SBA (704.6f); the planar controller leaves (800.4p, 901.10) |
 | Why no record changes | reused kinds, a reserved zone block and a reserved header byte |
 
+</details>
+
 #### Archenemy (27 ids)
+
+<details>
+<summary>Full numbers: archenemy (27 ids), 11 rows</summary>
 
 | Needs | What |
 |---|---|
@@ -335,7 +388,12 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 | Scenarios | a non-ongoing scheme is abandoned by SBA (704.6e); an ongoing scheme stays (904.11); the archenemy takes the first turn (904.6) |
 | Why no record changes | reused kinds, a reserved zone block, the reserved team byte |
 
+</details>
+
 #### Vanguard (11 ids)
+
+<details>
+<summary>Full numbers: vanguard (11 ids), 11 rows</summary>
 
 | Needs | What |
 |---|---|
@@ -351,7 +409,12 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 | Scenarios | starting life 20 plus the modifier (902.4); maximum hand size 7 plus the modifier (902.5b); mulligan to the modified size (902.5a) |
 | Why no record changes | reserved seat bytes |
 
+</details>
+
 #### Conspiracy and hidden agenda (24 ids)
+
+<details>
+<summary>Full numbers: conspiracy and hidden agenda (24 ids), 12 rows</summary>
 
 | Needs | What |
 |---|---|
@@ -368,7 +431,12 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 | Scenarios | the named card is hidden from opponents until revealed (702.106b), in the seat view and the redacted blob alike; revealing is a special action (116.2j) |
 | Why no record changes | existing kinds and facets; draft facts arrive as setup input |
 
+</details>
+
 #### Stickers and tickets (31 ids)
+
+<details>
+<summary>Full numbers: stickers and tickets (31 ids), 11 rows</summary>
 
 | Needs | What |
 |---|---|
@@ -384,7 +452,12 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 | Scenarios | a sticker stays across a public-to-public move (400.7m, 123.5); not on an object you do not own (123.3b); a ticket cost paid once (123.3d) |
 | Why no record changes | a reserved pool, reserved kinds and facet; `chars` gains an input, not a field |
 
+</details>
+
 #### Attractions and Contraptions (9 ids)
+
+<details>
+<summary>Full numbers: attractions and Contraptions (9 ids), 11 rows</summary>
 
 | Needs | What |
 |---|---|
@@ -400,7 +473,12 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 | Scenarios | the visit roll triggers only matching lit numbers (701.52a); an Astrotorium card goes to the junkyard instead of a graveyard (718.6) |
 | Why no record changes | reserved zone blocks and appended codes |
 
+</details>
+
 #### Ante (6 ids)
+
+<details>
+<summary>Full numbers: ante (6 ids), 11 rows</summary>
 
 | Needs | What |
 |---|---|
@@ -416,7 +494,12 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 | Scenarios | ante zone objects stay when their owner leaves (800.4n); ownership exchange survives a zone move |
 | Why no record changes | reserved zone, kind and facet; the slot's owner field exists |
 
+</details>
+
 #### Subgames and their restarts (18 ids)
+
+<details>
+<summary>Full numbers: subgames and their restarts (18 ids), 11 rows</summary>
 
 | Needs | What |
 |---|---|
@@ -432,7 +515,12 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 | Scenarios | main-game leave triggers wait for the main game (730.4a); counters stay in their game (730.4b); a restarted subgame leaves the main game alone (728.6) |
 | Why no record changes | a second whole store, not a field in the first; the slot's carved `origin` is a physical field |
 
+</details>
+
 #### Formats and limited (13 ids)
+
+<details>
+<summary>Full numbers: formats and limited (13 ids), 7 rows</summary>
 
 | Needs | What |
 |---|---|
@@ -443,6 +531,8 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 | Program tables | `gx-prog::format` rows and the legality word; limited rows (Commander Draft 903.13) with pool-based deck checks |
 | Scenarios | a 40-card limited deck passes (100.5); a Commander Draft deck of 60 passes (903.13); a conspiracy in a constructed deck fails (315.1) |
 | Why no record changes | the format row is defined at G0 with every column a variant needs |
+
+</details>
 
 #### Host-imposed results (2 ids)
 
@@ -510,6 +600,9 @@ Cost: linear in records, a few milliseconds; it runs in every precheck.
 
 ### Read-sets and write-sets
 
+<details>
+<summary>Full numbers: read-sets and write-sets, 8 rows</summary>
+
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
 | `StickerPut`, `StickerRemove` | `ZONE`, `OWNER` | `STICKERS` |
@@ -520,6 +613,8 @@ Cost: linear in records, a few milliseconds; it runs in every precheck.
 | team lookup | `TEAM` | none |
 | `in_range` | `TEAM` | none |
 | `chars` sticker input | `STICKERS` | chars fields `CHARS_NAME`, `CHARS_ABILITIES`, `CHARS_PT` |
+
+</details>
 
 ### Incremental behaviour
 
@@ -574,6 +669,9 @@ cards refused as `deferred` by group, and cards refused for any other kind.
 **Legality word** in `gx-prog::format`: 16 bits per card, two bits per format
 (not legal, legal, restricted, banned).
 
+<details>
+<summary>Full numbers: card coverage by format, 8 rows</summary>
+
 | Bits | Format | Notes |
 |---|---|---|
 | 0 to 1 | Commander | also feeds Brawl and Oathbreaker rows' card checks |
@@ -584,6 +682,8 @@ cards refused as `deferred` by group, and cards refused for any other kind.
 | 10 to 11 | Pioneer | |
 | 12 to 13 | Standard | |
 | 14 to 15 | spare | the next constructed format |
+
+</details>
 
 Casual variants are format rows, not legality bits: each row names its
 supplementary decks (planar, scheme, Attraction, Contraption), its starting life
@@ -597,6 +697,9 @@ The table below is the built table; gx-prog's `tests/format_rules.rs` checks it
 against `FORMATS` row for row and column for column, from the `| Format | Row |`
 line to the first line that is not a table row.
 
+<details>
+<summary>Full numbers: card coverage by format, 8 rows</summary>
+
 | Format | Row | Deck | Copies | Sideboard | Life 2 / multi | Hand | Commanders | Planeswalker | Colourless basics | Commander damage | Free mulligan | Two-seat first draw | Seats | Multiplayer | Outside game | Legality field |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Commander | 0 | 100 to 100 | 1 | 0 | 40 / 40 | 7 | 1 to 2 | no | no | 21 | multiplayer | skipped | 2 to 8 | Free-for-All | no | Commander |
@@ -607,6 +710,8 @@ line to the first line that is not a table row.
 | Modern | 5 | 60 to any | 4 | 15 | 20 / 20 | 7 | none | - | - | - | multiplayer | skipped | 2 to 8 | Free-for-All | yes | Modern |
 | Pioneer | 6 | 60 to any | 4 | 15 | 20 / 20 | 7 | none | - | - | - | multiplayer | skipped | 2 to 8 | Free-for-All | yes | Pioneer |
 | Standard | 7 | 60 to any | 4 | 15 | 20 / 20 | 7 | none | - | - | - | multiplayer | skipped | 2 to 8 | Free-for-All | yes | Standard |
+
+</details>
 
 Each value's CR id. A `-` is a column with no meaning for that row; "multiplayer"
 in Free mulligan means free only above two seats, and "skipped" means the
@@ -671,6 +776,9 @@ targets set by the order, not commitments.
 
 ## No band-aids: the additive-only invariant
 
+<details>
+<summary>Full numbers: no band-aids: the additive-only invariant, 6 rows</summary>
+
 | Invariant | Checked by | Fails when |
 |---|---|---|
 | No existing record field moves or changes width | `layout_freeze` over every TOML spec and its Rust layout | a field's offset or width differs from `layouts.lock` |
@@ -679,6 +787,8 @@ targets set by the order, not commitments.
 | No special case by format | `gx-core` lint: no match on a format id in `gx-core` or `gx-view` | behaviour keyed on a format instead of a row column or option bit |
 | Old games replay unchanged | golden replays and chain heads | any hash differs on a game that does not use the group |
 | Every deferred id has a plan | `check.py` | a `deferred` row's id is missing from this page's groups |
+
+</details>
 
 ## How the reference engines do it
 
@@ -700,6 +810,9 @@ targets set by the order, not commitments.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 13 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Free-for-All replays bit-identical after each landing | additive-only invariant |
@@ -716,7 +829,12 @@ targets set by the order, not commitments.
 | Restarted subgame leaves main game alone | 728.6 |
 | Grand Melee marker spacing and removal | 807.4d, 807.4e |
 
+</details>
+
 ## Epics and stories
+
+<details>
+<summary>Full numbers: epics and stories, 8 rows</summary>
 
 | Item | Kind | Label | Done when |
 |---|---|---|---|
@@ -728,6 +846,8 @@ targets set by the order, not commitments.
 | One story per group above | story | area/core | its ids flip from `deferred` to `not-impl`, and its passing scenarios flip them to `follows` |
 | `Nest` and the `Subgame` frame | story | area/core | Shahrazad scenarios pass; fork copies the nest |
 | 16-seat layout family | story | area/core | Grand Melee scenarios pass; N of 8 or less layouts unchanged |
+
+</details>
 
 ## Open questions
 

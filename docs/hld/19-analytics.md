@@ -6,6 +6,7 @@ card counts measure reach, not the goal. The first slice is built: the tool
 [`tools/analytics`](../../tools/analytics/analytics.py), the history file
 [`analytics.json`](spec/analytics.json) and the page [analytics](../analytics.md).
 
+<!-- main-table -->
 | Measure | The question it answers |
 |---|---|
 | CR ledger | How much of the CR does gaussian provably follow, and in which sections is it moving? |
@@ -63,7 +64,9 @@ not go red because main moved.
 
 ### Decisions
 
-<!-- main-table -->
+<details>
+<summary>Full numbers: decisions, 8 rows</summary>
+
 | Decision | Chosen | Alternatives | Why |
 |---|---|---|---|
 | Unit of history | one row per commit on main, keyed by sha | per day; per PR | A sha is what every other record cites (reports, bench baseline); days and PRs are columns of the row. |
@@ -74,6 +77,8 @@ not go red because main moved.
 | Census extras | sole kinds, compile refusals, families on the newest row only | on every row | They answer "what next", a question about today; older rows keep the pinned counts. |
 | Gate | `analytics.py --check`: page and charts match the data | also require a row for HEAD | A row for HEAD needs a build; the check stays a text comparison. |
 | Roadmap | measures with `from` read the newest row | typed numbers | One number, one place: the roadmap cannot disagree with the ledger. |
+
+</details>
 
 ## LLD
 
@@ -159,6 +164,9 @@ TSV shards on a data branch, built into one SQLite file by a stdlib-only Python 
 published as a release asset. gaussian's question is narrower, so most of it is not
 needed; the pieces below were read from its public tool and schema only.
 
+<details>
+<summary>Full numbers: card facts and carddb, 11 rows</summary>
+
 | carddb piece | What it is | For gaussian | Reason |
 |---|---|---|---|
 | Card identity (`cards`, `faces`) | one row per Oracle id from MTGJSON, Oracle text as a hash | not needed | the pinned parser release already carries the Oracle id; reach is counted on its pool |
@@ -172,6 +180,8 @@ needed; the pieces below were read from its public tool and schema only.
 | Data branch, weekly release asset | the published store | not needed now | the history is small enough for the tree; revisit past about 3 MB |
 | Boundary check | refuses private tables and copied script text | adapt | the same rule here: tracked rows hold counts and kind names only |
 | Curated lists (game changers, brackets) | human-maintained card lists with a cited source | not needed | deck-power questions are outside rule coverage |
+
+</details>
 
 The `support` output passes carddb's own `validate` and `boundary` checks. To ingest it,
 carddb would register a `gaussian` writer and name `gaussian` among `support`'s engines:

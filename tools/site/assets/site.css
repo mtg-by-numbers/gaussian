@@ -148,10 +148,11 @@ code, kbd, pre { font-family: var(--f-mono); }
 .tw tbody tr:nth-child(even) td { background: var(--row); }
 .tw tbody tr:last-child td { border-bottom: 0; }
 .tw tbody tr:hover td { background: var(--accent-soft); }
-.tw td:first-child { white-space: nowrap; }
+/* Cells wrap between words; a code span stays whole (build.py adds break points after / :: and ,).
+   A no-wrap first column once took a long list's whole width and pushed the other columns off the box. */
+.tw td:first-child { min-width: 9ch; }
 .tw.wide td { min-width: 12ch; }
 .tw td code { white-space: normal; overflow-wrap: normal; word-break: normal; }
-.tw td:first-child code { white-space: nowrap; }
 .sev { display: inline-block; font: 600 11px/1.6 var(--f-mono); padding: 0 7px; border-radius: 99px; white-space: nowrap; }
 .sev-blocker { background: var(--sev-0); color: var(--sev-ink-0); }
 .sev-fix-soon { background: var(--sev-1); color: var(--sev-ink-1); }

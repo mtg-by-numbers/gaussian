@@ -109,6 +109,9 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 8 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Flashback spell countered: exiled, not put into the graveyard | 702.34a |
@@ -119,6 +122,8 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | Unearthed creature would be bounced: exiled instead | 702.84a |
 | Miracle: second card drawn this turn cannot be revealed | 702.94a |
 | Equip at instant speed is not offered | 702.6a |
+
+</details>
 
 ## Glossary additions
 

@@ -75,6 +75,26 @@ def title_of(text, rel):
 # ---------------------------------------------------------------- reports
 
 
+CELL_RUN = 36  # the longest run a table cell may hold with no break point; the build fails past it
+
+
+def breakable(text):
+    """text with a <wbr> after each separator (/ :: _ . , ( | : =) inside any run over 20 characters."""
+    def run(m):
+        return re.sub(r"(::|[/_.,(|:=])(?=[\w!*])", r"\1<wbr>", m.group(0))
+    return re.sub(r"\S{21,}", run, text)
+
+
+def unbreakable(body):
+    """Runs in rendered table cells over CELL_RUN characters with no space, <wbr> or hyphen to break at.
+    Such a run sets its column's minimum width and pushes the other columns past the table's box."""
+    out = []
+    for cell in re.findall(r"<td[^>]*>(.*?)</td>", body, re.S):
+        text = html.unescape(re.sub(r"<(?!wbr)[^>]+>", "", cell))
+        out += [r for r in re.split(r"\s+|<wbr>|(?<=-)", text) if len(r) > CELL_RUN]
+    return out
+
+
 def table_rows(lines, start):
     """Cells of the markdown table whose header is lines[start]."""
     rows = []
@@ -167,13 +187,14 @@ def chart_svg(metas, standalone):
 
 
 def index_markdown(metas, chart):
-    """The generated part of docs/reports/README.md: the table, then the chart."""
+    """The generated part of docs/reports/README.md: the chart, then the table in a closed fold."""
     rows = ["| Filed | Report | Verdict | Blockers | Findings | Target |", "|---|---|---|---|---|---|"]
     for m in metas:
         total = sum(m["counts"].values())
         rows.append(f"| {m['filed']} | [{m['title']}]({os.path.basename(m['rel'])}) | {m['verdict']} "
                     f"| {m['counts'].get('blocker', 0)} | {total} | {m.get('target', '')} |")
-    return "\n".join(rows) + f"\n\nFindings by severity per report, newest first:\n\n{chart}\n"
+    fold = ["<details>", f"<summary>Full numbers: every report, {len(metas)} rows</summary>", ""] + rows + ["", "</details>"]
+    return f"Findings by severity per report, newest first:\n\n{chart}\n\n" + "\n".join(fold) + "\n"
 
 
 def with_index(text, metas, chart):
@@ -282,6 +303,9 @@ class Site:
         if chart:
             body = body.replace(f"<p>{CHART_MARK}</p>", f'<figure class="chart">{chart}</figure>')
         body = re.sub(r'<div class="tw"><table>(.*?)</table></div>', self.table, body, flags=re.S)
+        for run in unbreakable(body):
+            self.errors.append(f"docs/{rel}: a table cell holds a run of over {CELL_RUN} characters with no break "
+                               f"point, which widens its column past the box: {run}")
         if rel.startswith("reports/"):
             sev = "|".join(SEVERITIES)
             body = re.sub(rf"<td>(?:<strong>)?({sev})(?:</strong>)?</td>", r'<td><span class="sev sev-\1">\1</span></td>', body)
@@ -306,8 +330,10 @@ class Site:
         wide = " wide" if cols >= 5 else ""
         if len(re.findall(r"<tr>", inner)) > 16:
             wide += " long"
-        # Long paths and paths in narrow cells break after a separator, never mid-name.
-        inner = re.sub(r"<code>(.*?)</code>", lambda c: "<code>" + re.sub(r"(/|::|,)", r"\1<wbr>", c.group(1)) + "</code>", inner)
+        # A long run (a path, a test name, a slash list) breaks after a separator, never mid-word, so no
+        # cell's minimum width pushes the other columns out of the box (unbreakable() checks what is left).
+        inner = re.sub(r">([^<]+)<", lambda t: ">" + breakable(t.group(1)) + "<", inner)
+        inner = re.sub(r"(</code>[/,:|]?)(?=[^\s<]|<code>)", r"\1<wbr>", inner)  # `a`/`b`: a run across spans
         return f'<div class="tw{wide}" tabindex="0" role="region" aria-label="table"><table>{inner}</table></div>'
 
     # --------------------------------------------------------- chrome

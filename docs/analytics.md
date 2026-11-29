@@ -57,14 +57,19 @@ on its cards, so the count beside it is the cards that one engine gap unlocks.
 
 Instructions per unit from the committed baseline (commit `4798005`, callgrind); the [methods](bench/methods.md) page names each unit.
 
+<details>
+<summary>Full numbers: instructions per unit: 6 rows</summary>
+
 | Bench | Four seats | Eight seats | Four seats, first row |
-|---|---:|---:|---:|
+|---|---|---|---|
 | transition | 14,756 | 12,348 | n/a |
 | cast_resolve | 393,574 | 740,042 | n/a |
 | fork | 100,800 | 258,162 | n/a |
 | search_mark | 39,493 | 59,164 | n/a |
 | legal | 4,034 | 4,013 | n/a |
 | real_game | 28,918 | n/a | n/a |
+
+</details>
 
 ## Reviews
 

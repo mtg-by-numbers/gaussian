@@ -7,6 +7,7 @@ is a **proposal** with its alternatives named; the facts it builds on cite the
 code or a measured page. Terms: [glossary](../glossary.md); decisions
 [D1 to D24](00-decisions.md) win over this page.
 
+<!-- main-table -->
 | Today ([`gx-server`](../../crates/gx-server/src)) | Proposed service |
 |---|---|
 | one process, one game made at start | many tables, games created by players |
@@ -57,6 +58,9 @@ flowchart LR
   RW --> OBJ
 ```
 
+<details>
+<summary>Full numbers: context, 8 rows</summary>
+
 | Role | Holds | Stateless? |
 |---|---|---|
 | connection front door | client connections (TCP and WebSocket), the seat a connection proved | yes: a dropped door loses connections, not games |
@@ -67,6 +71,8 @@ flowchart LR
 | answer log | per game: setup, then every answer and leave, append-only | durable: the system of record |
 | object store | finished games: export, event log, final blob | durable |
 | message bus | lines from workers to the doors holding each seat | no |
+
+</details>
 
 ### Flow
 
@@ -91,6 +97,9 @@ without that answer, and the client sends it again.
 
 ### Decisions: identity and tables
 
+<details>
+<summary>Full numbers: decisions: identity and tables, 8 rows</summary>
+
 | Decision | Proposed | Alternatives | Why |
 |---|---|---|---|
 | Accounts | an account id per person; sign-in by a standard federated identity protocol or passkeys; passwords optional | seat tokens only, as today | a history, a rating and a ban need a stable identity |
@@ -102,7 +111,12 @@ without that answer, and the client sends it again.
 | The seed | drawn by the server from the system's random source when the game starts; secret until it ends | chosen by a player or a client | the seed and the decks determine every library order |
 | Decks | stored per account; checked with `gx-prog::format::deck::check` when a seat is taken and again at start | checked only at start | an illegal deck should be refused at the table, not after three seats wait ([`deck.rs`](../../crates/gx-prog/src/format/deck.rs)) |
 
+</details>
+
 ### Decisions: persistence and history
+
+<details>
+<summary>Full numbers: decisions: persistence and history, 8 rows</summary>
 
 | Decision | Proposed | Alternatives | Why |
 |---|---|---|---|
@@ -115,7 +129,12 @@ without that answer, and the client sends it again.
 | A replay | re-execution of the record by a replay worker, cached as the event log and final blob | a video-like stored stream | one mechanism for history, checks and recovery |
 | Exports | to the game's players after it ends; public only by their choice | public by default | an export holds every deck list |
 
+</details>
+
 ### Decisions: play and operation
+
+<details>
+<summary>Full numbers: decisions: play and operation, 9 rows</summary>
 
 | Decision | Proposed | Alternatives | Why |
 |---|---|---|---|
@@ -128,6 +147,8 @@ without that answer, and the client sends it again.
 | Crash recovery | another worker replays the game's record and takes it over | standby copies | replay is cheap and already tested |
 | Transport | a WebSocket bridge process in front of the TCP lines | a WebSocket crate in the server | `deny.toml` allows no WebSocket crate ([17](17-wire-protocol.md#decisions)) |
 | Upgrades | live games finish on the build they started on; new games start on the new build | restart everything | stored answers are pinned to a build |
+
+</details>
 
 ## LLD
 
@@ -156,6 +177,9 @@ xychart-beta
   bar [30.5, 106.1, 30.5]
 ```
 
+<details>
+<summary>Full numbers: compute and memory per game, 6 rows</summary>
+
 | Estimate | Value | Inputs |
 |---|---|---|
 | engine work per game | about 30.5 million instructions | `real_game` 28,918 per posed decision x 1,053 decisions ([results](../bench/methods.md#bench-results)) |
@@ -164,6 +188,8 @@ xychart-beta
 | resume by replay, engine only | about 3 to 10 ms | 30.5 million instructions; a replay path need not copy per answer |
 | memory per live game | about 222 KB plus `Scratch` and queues | store and `derived` at four seats ([search sim](../bench/methods.md#search-sim)) |
 | live games per GiB | under about 4,800 | 1 GiB / 221,992 B |
+
+</details>
 
 JSON writing, filtering and transport are not measured. People think for seconds
 per decision, so a worker's limit is memory and connections long before CPU: a
@@ -223,6 +249,9 @@ needs a second kind of entry in the record and a new export version.
 
 ### Never trust the client: a checklist
 
+<details>
+<summary>Full numbers: never trust the client: a checklist, 13 rows</summary>
+
 | Check | Today | Where, or proposed |
 |---|---|---|
 | an answer is a listed id from the answering seat, with the posed tag | yes | `Session::check`, `Posed::index_of` |
@@ -238,6 +267,8 @@ needs a second kind of entry in the record and a new export version.
 | a bounded queue per seat | no: lines wait in a `Vec` | proposed: a slow reader is cut off and resyncs |
 | the seed and decks never come from a client in a running game | yes: a game is made by the host | kept: decks via the lobby, checked |
 | fuzzing the parsers | no | proposed: `gx-front::json`, `wire::read_answer`, `wire::parse_replay`, `Host::handle` |
+
+</details>
 
 Timing is a side channel no check closes: how long a player thinks, and whether
 an `update` arrives, are visible to the table. Spectator delay is the defence for
@@ -299,6 +330,9 @@ record itself must stay whole to replay.
 
 ### Engine work and service work
 
+<details>
+<summary>Full numbers: engine work and service work, 6 rows</summary>
+
 | Needs engine work | Why | Status |
 |---|---|---|
 | seat view and redaction in the core | spectators and history must use the one visibility rule, not the server's copy of it | `gx-view::seat_view` reports not built; `gx-blob::redact` is empty |
@@ -308,6 +342,11 @@ record itself must stay whole to replay.
 | leaving the game through a session | concession and timeouts | `control::leave` exists; the session and the export lack it |
 | shortcuts proposed by a client | CR 733.2 runs | designed as `apply_run` in 04, not built |
 
+</details>
+
+<details>
+<summary>Full numbers: engine work and service work, 6 rows</summary>
+
 | Pure service work |
 |---|
 | accounts, sign-in, sessions, seat tokens, roles |
@@ -316,6 +355,8 @@ record itself must stay whole to replay.
 | clocks, grace periods, reconnection takeover, spectator delay |
 | front doors, routing, sharding, crash recovery, upgrades |
 | rate limits, size caps, fuzzing, metrics, logs, retention |
+
+</details>
 
 ## How the reference engines do it
 
@@ -328,6 +369,9 @@ record itself must stay whole to replay.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 6 rows</summary>
+
 | Test (proposed) | Proves |
 |---|---|
 | kill a worker after every k-th answer of a whole game, resume on another | the same event hash and result as the uninterrupted game |
@@ -336,6 +380,8 @@ record itself must stay whole to replay.
 | every line to a spectator of a whole game | no card in a zone some live seat cannot see, and nothing newer than the delay |
 | a stored game replayed on a new build | equal hash re-pins it; unequal holds it and raises the alarm |
 | the parsers under a fuzzer | no panic, no allocation beyond the caps |
+
+</details>
 
 ## Glossary additions
 

@@ -53,6 +53,9 @@ xychart-beta
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 7 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Seat 2 loses while controlling seat 3's creature: it returns; seat 2's tokens and cards cease; seat 1's card under seat 2's control is exiled | 800.4a, 800.4c |
@@ -62,6 +65,8 @@ xychart-beta
 | Active seat concedes in main phase 1: turn reaches cleanup, next turn is the next living seat | 800.4j, 800.4k |
 | "Until your next turn" effect of a departed seat ends at departure | 800.4m |
 | Four-seat game: first mulligan puts no card on the bottom; starting player draws | 800.6, 800.7 |
+
+</details>
 
 ## Glossary additions
 

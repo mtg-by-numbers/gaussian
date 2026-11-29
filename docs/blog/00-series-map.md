@@ -41,6 +41,9 @@ The full graph, with every module, is in
 
 ## Build time and run time
 
+<details>
+<summary>Full numbers: build time and run time, 6 rows</summary>
+
 | | Build time | Run time |
 |---|---|---|
 | Crates | `gx-front`, `gx-ir`, `gx-compile` | `gx-state`, `gx-view`, `gx-core` |
@@ -49,6 +52,8 @@ The full graph, with every module, is in
 | Allocation | signed-off scopes (`front.parse`, `compile.card`, ...) | none: `no_std`, no `alloc` |
 | Runs | once per Oracle update, once per card, once per game (link) | once per transition |
 | Changes when | a card's text or the IR changes | never: the program is read-only |
+
+</details>
 
 ```mermaid
 flowchart LR
@@ -82,6 +87,9 @@ sequenceDiagram
 
 ## Reading order
 
+<details>
+<summary>Full numbers: reading order, 13 rows</summary>
+
 | # | Article | Read it for | Status |
 |---|---|---|---|
 | 00 | The series map (this page) | the crates and the build vs run split | done |
@@ -97,6 +105,8 @@ sequenceDiagram
 | 10 | [Intents in, views out](10-wire-protocol-and-clients.md) | the wire protocol, what a seat is told, and what a client is for | done |
 | 11 | [Anatomy of a reference server](11-anatomy-of-a-reference-server.md) | the server's pieces, one answer through the code, its tests and limits | done |
 | 12 | [From reference server to service](12-from-reference-server-to-service.md) | the plan for users, stored games and history | done |
+
+</details>
 
 ```mermaid
 flowchart LR

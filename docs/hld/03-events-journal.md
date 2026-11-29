@@ -20,6 +20,9 @@ D6, D11 and D24 of [00-decisions](00-decisions.md) set this page.
 
 ## Rules designed here
 
+<details>
+<summary>Full numbers: rules designed here, 10 rows</summary>
+
 | CR | What this topic fixes | Rules doc |
 |---|---|---|
 | 701 (all keyword actions) | each keyword action is one event kind, a `ZoneMove` with a named `cause`, or an `Act` notification (catalogue below) | the 701 docs |
@@ -32,6 +35,8 @@ D6, D11 and D24 of [00-decisions](00-decisions.md) set this page.
 | 704.5b | `Draw` from an empty library writes `SEAT_STATUS` (the drew-from-empty flag) | [09](09-sba.md) |
 | 701.24, 705, 706 | shuffles, coin flips and die rolls are `Shuffle` and `Chance` events carrying their results | 701 and 705/706 docs |
 | 734.1 | an illegal cast or activation rolls back to its undo mark | [733, 734](../rules/733-734-shortcuts-illegal-actions.md), [05](05-cast-resolve.md) |
+
+</details>
 
 ## HLD
 
@@ -98,6 +103,9 @@ before the write, after-write probes the state after it ([08](08-triggers.md)).
 
 ### Decisions
 
+<details>
+<summary>Full numbers: decisions, 13 rows</summary>
+
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
 | Mutation door | one `emit` in `gx-state::event`; folds are private to it | direct field writes with notification events (Forge, XMage, phase.rs) | A missing write-set is a compile error, not a stale view; gorge's [`events.Apply`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/apply.go#L155) proves one door holds in a full engine. |
@@ -113,6 +121,8 @@ before the write, after-write probes the state after it ([08](08-triggers.md)).
 | Randomness | `Chance` and `Shuffle` events; `ChanceSource` is `Rng` live, `Tape` in replay or import, `Search` when determinising | replay from the seed (gorge, phase.rs) | A replay survives a generator change, an engine fix that draws one more number, and an import from an engine that never had our seed. |
 | Generator | xoshiro256** in `gx-state::rng`, 32 bytes in the store header | ChaCha20 (phase.rs), PCG (gorge [`rng.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/rng.go#L14)) | Fast, `no_std`, no dependency, `Copy`; cryptographic strength buys nothing once results are recorded. |
 | Chain hash | `gxchain64` v1, a 64-bit multiply-rotate fold in `gx-log` over the 16-byte rows ("Chain hash" below) | a fixed-key SipHash; SHA-256 per event (gorge [`Log`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/log.go#L16)) | Divergence detection, not security; about 12 integer operations per row against about 10 SipHash rounds, inside `emit`'s 30 to 60 instructions; the blob differ names the facet. |
+
+</details>
 
 ## LLD
 
@@ -164,6 +174,9 @@ store header's `batch_next` counter.
 | `Chance` source (`flags`) | `Rng` 0, `Tape` 1, `Search` 2 |
 | `Chance` purpose (`cause`) | coin 0, die 1, pick 2, planar 3, seating 4, reroll 5 (CR 706.8b) |
 
+<details>
+<summary>Full numbers: data, 7 rows</summary>
+
 | Record | Size | Lives in |
 |---|---|---|
 | `Event` | 16 B, drawn above | journal rows, `Full` ring, a `Replace` frame's staged batch |
@@ -173,6 +186,8 @@ store header's `batch_next` counter.
 | mark buffer | the same in every mode, sized per seat count from the mass reshuffle in [01](01-store-identity-zones.md#bookkeeping-worst-cases): 45,504 B at four seats, 90,624 B at eight (`store::mark_buffer_bytes`). The first 8 bytes hold its cursor (head u32, open-mark count u8, the open savepoint's `save_used` u16, zero with none, and 1 zero byte), so 45,496 B (90,616 B) hold records; then the four-mark stack. A frame's 4-byte mark handle holds the stack index in its low byte and the mark's offset in the high 24 bits | store |
 | `Full` ring | per game, 32,768 rows of 16 B (512 KiB) allocated once in `alloc_scope!(log.ring)`; it wraps over the oldest rows, never stalls, and refuses a mark or an export older than its rows ([14](14-speed-alloc.md#full-journal-ring)) | `gx-log` |
 | payload staging (a shuffle's order, multi-object lists) | within one transition step, never across a decision | `Scratch` (D2) |
+
+</details>
 
 ### The event catalogue
 
@@ -303,6 +318,9 @@ never written by an event.
 
 **ZoneMove causes** (u8, at most 32 so a cause set is one u32):
 
+<details>
+<summary>Full numbers: the event catalogue, 10 rows</summary>
+
 | Cause | Meaning | CR |
 |---|---|---|
 | `Effect` | put, return or move by an effect | 400.6 |
@@ -316,6 +334,8 @@ never written by an event.
 | `Cease` | ceases to exist, to zone `NONE`; `trig_index` masks it out of "leaves" | 111.7, 800.4a |
 | `Meld` | two cards become one melded permanent | 701.42, 713.1 |
 
+</details>
+
 **Bucket keys** (D5). `trig_index` and `repl_index` bucket entries by a
 **bucket key** of (kind, qualifier). For every kind but `ZoneMove` the
 qualifier is empty and the key is the kind. A `ZoneMove` event's qualifier is
@@ -323,6 +343,9 @@ its **zone-move class**, read from a const table `ZQ[cause][from][to]` over
 zone types (library, hand, graveyard, battlefield, stack, exile, command,
 none, and the reserved zones of [01](01-store-identity-zones.md)), so dies,
 enters, exile and draw listeners never share one hot bucket:
+
+<details>
+<summary>Full numbers: the event catalogue, 8 rows</summary>
 
 | Class | From, to, cause | Typical listener |
 |---|---|---|
@@ -334,6 +357,8 @@ enters, exile and draw listeners never share one hot bucket:
 | `ToStack`, `ToCommand` | to the stack or command zone | cast from an odd zone, commander moves (903.9) |
 | `LeaveOther` | battlefield to the stack or command zone | leaves the battlefield, commander moves (903.9) |
 | `Other` | any reserved zone | landings in [15](15-everything-in.md) |
+
+</details>
 
 Keys map to dense bucket ids through a const table, and only keys some entry can
 name get a bucket: at most 64, and today's catalogue uses 60 (fourteen zone-move
@@ -348,6 +373,9 @@ u16`, the OR of their zone-move classes. A probe is one AND on `kinds` (and on
 ANDs. [07](07-replacement.md) and [08](08-triggers.md) cite these keys and
 masks:
 
+<details>
+<summary>Full numbers: the event catalogue, 8 rows</summary>
+
 | Mask | Kinds |
 |---|---|
 | `K_ZONE` | `ZoneMove`, `Draw`, `PushSpell`, `PushAbility`, `PopStack` (every `ZONE` writer) |
@@ -358,6 +386,8 @@ masks:
 | `K_TURN` | `TurnBegin`, `StepBegin`, `StepEnd` |
 | `K_CAST` | `CastCommitted`, `PushAbility` |
 | `K_FACE` | `TurnFaceUp`, `TurnFaceDown`, `SetFace` |
+
+</details>
 
 **Store facets** that write-sets name (at most 64, D12): `ZONE`, `INCARNATION`,
 `ORDER`, `LKI`, `TIMESTAMP`, `CONTROLLER`, `CONTROL_SINCE`, `KNOWN`, `TAPPED`,
@@ -586,6 +616,9 @@ Undoing back to any savepoint restores every record since it newest first, inclu
 
 ### Read-sets and write-sets
 
+<details>
+<summary>Full numbers: read-sets and write-sets, 6 rows</summary>
+
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
 | `emit` | none beyond the event's targets | `WRITES[kind]` in the store; dirty and generations in `derived` |
@@ -594,6 +627,8 @@ Undoing back to any savepoint restores every record since it newest first, inclu
 | `Full::record` | the event | the log ring (outside the store) |
 | `rng` under `Rng` | `RNG` | `RNG` (through `Chance`, `Shuffle`) |
 | `act` observe ([08](08-triggers.md)) | `trig_index`, `chars` of the subject, LKI | `PENDING` (through `TriggerPend`) |
+
+</details>
 
 ### Incremental behaviour
 
@@ -702,6 +737,9 @@ one 8-byte word of one row always hash differently.
 **A row changed in both 8-byte words can collide**: 128 bits map onto 64, so
 such a change is detected with high probability, not with certainty.
 
+<details>
+<summary>Full numbers: chain hash, 7 rows</summary>
+
 | Log | Chain hash |
 |---|---|
 | no rows | `0x6a09e667f3bcc908` |
@@ -711,6 +749,8 @@ such a change is detected with high probability, not with certainty.
 | the three rows above, in that order | `0xf7ebeee123233546` |
 | 1,000 rows, byte `j` of row `i` = `((16 i + j) * 37 + 11) mod 256` | `0x1bea16c7e22eec17` |
 | `step(0, 00 01 02 .. 0f)` | `0x1bd51036c3bb02d3` |
+
+</details>
 
 ### Cost and allocation
 
@@ -735,6 +775,9 @@ such a change is detected with high probability, not with certainty.
 
 ### Failure modes
 
+<details>
+<summary>Full numbers: failure modes, 7 rows</summary>
+
 | Case | CR | Handling |
 |---|---|---|
 | Replacement turns one event into several | 614.1 | `act` emits each in one batch; the journal sees them in order |
@@ -744,6 +787,8 @@ such a change is detected with high probability, not with certainty.
 | New kind inserted mid-enum, a 97th kind, or an unplanned reserved ordinal | none | ordinal test fails the build |
 | A staged batch too large for the control stack at a replacement choice | 616.1 | capacity stall, counted; [04](04-control-stack.md) sizes the stack |
 | Mandatory loop | 104.4b, 733.4 | detected by `control::game`; see [04](04-control-stack.md) |
+
+</details>
 
 ## How the reference engines do it
 
@@ -791,6 +836,9 @@ flowchart LR
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 13 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Destroy a creature: one `ZoneMove{cause Destroy}`, incarnation bumped, LKI written, "dies" trigger pending | 701.8, 400.7, 603.2 |
@@ -807,7 +855,12 @@ flowchart LR
 | Import a blob exported by another engine, apply its actions and random results: same events | replication |
 | `verify` build: a fold that writes a facet outside its write-set fails | write-set invariant |
 
+</details>
+
 ## Epics and stories
+
+<details>
+<summary>Full numbers: epics and stories, 10 rows</summary>
 
 | Item | Kind | Label | Done when |
 |---|---|---|---|
@@ -821,6 +874,8 @@ flowchart LR
 | `rng` and `ChanceSource` (`Rng`, `Tape`, `Search`) | story | area/core | shuffle, coin and die scenarios replay with a tape and no seed |
 | Replay from blob plus actions plus random results | story | area/log | cross-engine import scenario passes |
 | Keyword action to event mapping table published for 701 docs | story | area/docs | every 701 id names a kind, a cause, an `Act` id or a routine |
+
+</details>
 
 ## Open questions
 

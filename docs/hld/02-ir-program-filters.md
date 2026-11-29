@@ -11,6 +11,9 @@ or cast options, under one contract that every CR 702 doc fills in. Terms: [glos
 
 ## Rules designed here
 
+<details>
+<summary>Full numbers: rules designed here, 6 rows</summary>
+
 | CR | What this topic designs | Rules doc |
 |---|---|---|
 | 112 | a spell is a card (or copy) on the stack; its characteristics come from its card definition through `chars` | [112-spells](../rules/112-spells.md) |
@@ -19,6 +22,8 @@ or cast options, under one contract that every CR 702 doc fills in. Terms: [glos
 | 200 to 213 | the parts of a card: which become characteristics in the face table, which stay presentation | [200-213-parts-of-a-card](../rules/200-213-parts-of-a-card.md) |
 | 205, 300 to 315 | the type, subtype and supertype tables, the per-type rules that compile into intrinsic abilities and checks | [300-310-card-types](../rules/300-310-card-types.md), [311-315-nontraditional-card-types](../rules/311-315-nontraditional-card-types.md) |
 | 702 (contract only) | the keyword expansion contract; each keyword's own row lives in its CR 702 doc | the 702 docs |
+
+</details>
 
 ## HLD
 
@@ -319,6 +324,9 @@ the row is 08's "Compiled triggered abilities".
 **Routine compile** (`gx-compile::routine`): each IR instruction lowers to a
 fixed op pattern. Cost is linear in IR nodes; no op runs at compile time.
 
+<details>
+<summary>Full numbers: algorithms, 10 rows</summary>
+
 | IR construct | Op pattern | CR |
 |---|---|---|
 | receipt (the typed result of an earlier instruction) | a register, its type fixed at compile time | 608.2c |
@@ -332,9 +340,14 @@ fixed op pattern. Cost is linear in IR nodes; no op runs at compile time.
 | a number (X, "for each") | constant, register, `ctx.x`, or `COUNT` reading a maintained count | 107.3 |
 | an object reference | a register or context slot holding the ObjRef | 400.7 |
 
+</details>
+
 **Keyword expansion** (`gx-compile::keyword`): the contract every CR 702 doc
 uses. A keyword's row names everything it becomes; nothing else in the engine
 knows the keyword exists.
+
+<details>
+<summary>Full numbers: algorithms, 8 rows</summary>
 
 | Column | Meaning | Example: cycling {2} (702.29) | Example: flying (702.9) | Example: ward {2} (702.21) |
 |---|---|---|---|---|
@@ -346,6 +359,8 @@ knows the keyword exists.
 | cast options | alternative or additional costs, timing, zones it lets a card be cast from | none | none | none |
 | instances | `independent` (each instance works, CR 113.2c) or `redundant` | independent | redundant | independent |
 | events | event kinds it adds for triggers ("when you cycle") | `Cycled` | none | none |
+
+</details>
 
 A granted keyword (CR 613 layer 6) adds `(template id, parameter index)` to the
 object's ability list in `chars`; the parameters (costs, filters, numbers) were
@@ -445,6 +460,9 @@ leads both (4,290 cards, 369 asking); defender is asked about most after it.
 **Card layout** (`gx-compile::layout`): one card definition per Oracle card; the face
 table holds every face the CR treats as a set of characteristics.
 
+<details>
+<summary>Full numbers: algorithms, 8 rows</summary>
+
 | Layout | Faces | Notes |
 |---|---|---|
 | normal, token definition | 1 | |
@@ -455,6 +473,8 @@ table holds every face the CR treats as a set of characteristics.
 | adventurer (CR 716), omen, preparer | 2 (the card, the spell part) | layouts as oracle-grammar names them |
 | room | 2 doors | a split layout (CR 709) |
 | dungeon, plane, phenomenon, scheme, vanguard, conspiracy | 1 | command-zone cards, CR 309 to 315 |
+
+</details>
 
 **Mana-ability bit** (`gx-compile::routine`), once per activated ability:
 
@@ -487,6 +507,9 @@ its ops by program counter; registers live in the `Resolve` frame; constants
 live in the program; working memory comes from the caller's `Scratch` (D2). The
 table compares this with a generic zero-allocation AST evaluator.
 
+<details>
+<summary>Full numbers: evaluation model, 8 rows</summary>
+
 | Technique | Generic zero-alloc evaluator | gaussian | Why |
 |---|---|---|---|
 | node storage | flat node pool or reverse-Polish array | takes it: a routine is a flat run of 8-byte ops with jumps | one load per step; no pointers, so the program is a byte slice |
@@ -497,6 +520,8 @@ table compares this with a generic zero-allocation AST evaluator.
 | side effects | a deferred command buffer applied at the end | rejects it: each op calls `act`, which applies its events before the next op | CR 608.2c: later instructions see the results of earlier ones |
 | simultaneity | implicit in the buffer flush | explicit: events that happen at once share an event batch id (D5) | triggers and replacements see one batch ("dies at the same time") without deferring mutation |
 | sets built in one resolution | a list per result | **set registers**: a bitset over slots in the `Resolve` frame's set tail ([Set registers](#set-registers)) | fixed bytes, one-load membership, and the same kill-on-move rule as 06's locked sets |
+
+</details>
 
 ### Set registers
 
@@ -544,6 +569,9 @@ xychart-beta
 
 **Designs compared.**
 
+<details>
+<summary>Full numbers: set registers, 12 rows</summary>
+
 | Criterion | (a) bitset set registers in the `Resolve` frame (chosen) | (b) ObjRef lists in a store pool, register handles | (c) views over the event log or batch ids |
 |---|---|---|---|
 | where it lives | the frame's set tail, inside the control stack's 6 x S bytes | a new store row, lists of 4-byte ObjRefs | nothing per set; a 4-byte batch id per slot, or the log |
@@ -558,6 +586,8 @@ xychart-beta
 | L1 blob | a CIx bitset per register | a CIx list per handle | the batch ids, renumbered |
 | covers | every receipt kind | every receipt kind | `Transition`, `MovedBy`, `Observed`, `Created` only; not `Selected`, `Take`, `Union`, `Difference` (4,734 cards, summed per kind) |
 | verdict | chosen | rejected: 10 times the bytes and a new ledger row | rejected: covers 2,691 of those 7,425 card counts and pays a slot scan per loop |
+
+</details>
 
 ```mermaid
 xychart-beta
@@ -603,6 +633,9 @@ fold(event e bumping slot s's incarnation):      // ZoneMove, Draw, Shuffle, Pus
       if bit(t.set[i], s) != want: FrameSet the word   // UndoRec when below an open mark's used
 ```
 
+<details>
+<summary>Full numbers: set registers, 7 rows</summary>
+
 | Case | CR | Handling |
 |---|---|---|
 | a member moved by a later op | 400.7 | its bit is cleared; the old object is gone from every other set |
@@ -612,6 +645,8 @@ fold(event e bumping slot s's incarnation):      // ZoneMove, Draw, Shuffle, Pus
 | Before-phase read ("the power it had") | 608.2h | `GET` on a member reads the LKI record of the slot's previous incarnation; the `Resolve` frame holds a reference on each such record until it pops (D17) |
 | a token's slot freed and reused | 111.7, 400.7 | the leave clears the bit before the slot is free, so reuse never inherits it |
 | more than 6 live sets | none | `gx-compile` refuses the card, kind `sets` (no pool card measured needs it) |
+
+</details>
 
 **Order.** Iteration runs in slot order, which is canonical. The rules that ask
 for an order make it a decision at the op: cards put into a library together are
@@ -667,6 +702,9 @@ operand is mode 0 with value 0, so `Op::ZERO` is `RET`.
 | constant | 2 | index into the routine's constant pool (`const_first`) | `k4` |
 | context slot | 3 | a context slot number, below 8 | `ctx.self` |
 
+<details>
+<summary>Full numbers: op catalogue, 8 rows</summary>
+
 | Context slot | # | Holds |
 |---|---|---|
 | `self` | 0 | the source object of the ability |
@@ -678,6 +716,11 @@ operand is mode 0 with value 0, so `Op::ZERO` is `RET`.
 | `event_n` | 6 | the trigger event's amount |
 | `x` | 7 | the value of X (CR 107.3) |
 
+</details>
+
+<details>
+<summary>Full numbers: op catalogue, 8 rows</summary>
+
 | Slot | Accepts | Meaning |
 |---|---|---|
 | `dst` | register | a register the op writes |
@@ -688,6 +731,8 @@ operand is mode 0 with value 0, so `Op::ZERO` is `RET`.
 | `zone` | immediate | zone kind code (bits 0 to 7, in [02-signature](#data)'s zone order: library 0, hand 1, battlefield 2, graveyard 3, stack 4, exile 5, command 6), never a store zone number: exec resolves it to the owner's zone of that kind (CR 400.3), so a routine is seat-count free; position code (bits 8 to 15: 0 top, 1 bottom, 2 shuffled in) |
 | `cause`, `counter`, `designation`, `step`, `prop`, `choice`, `index` | immediate | a code from the event payload tables of [03](03-events-journal.md) or a program table |
 | `key` | immediate | a trigger's bucket key: event kind (bits 0 to 6), `once` (bit 7), qualifier row (bits 8 to 15) |
+
+</details>
 
 Two rules add to every row's listed reads and emits. An `obj` operand also
 reads `INCARNATION`, because the register is resolved first ([01](01-store-identity-zones.md)).
@@ -715,6 +760,9 @@ group first, then 0xA0 to 0xBF. 0xC0 to 0xFF is held for the deferred groups
 of [15](15-everything-in.md), eight opcodes each, and a group claims its block
 only by amending 15 (D23, D24).
 
+<details>
+<summary>Full numbers: op catalogue, 8 rows</summary>
+
 | Opcodes | Held for | Ops it will need (from 15) |
 |---|---|---|
 | 0xC0 to 0xC7 | Stickers and tickets | put and remove a sticker (`StickerPut`, `StickerRemove`) |
@@ -725,6 +773,8 @@ only by amending 15 (D23, D24).
 | 0xE8 to 0xEF | Attractions and Contraptions | open, assemble, crank, visit |
 | 0xF0 to 0xF7 | Conspiracy and hidden agenda | reveal an agenda |
 | 0xF8 to 0xFF | Grand Melee, teams, unassigned | marker pass and drop (`MarkerPass`, `MarkerDrop`) |
+
+</details>
 
 Columns: **a**, **b**, **c** give each operand's slot and role; **Reads** lists
 store facets and chars fields (D12); **Emits** lists 03's kinds; **Owner** is
@@ -932,6 +982,9 @@ code lands ([Code impact](#code-impact)). Opcodes come from each op group's free
 codes first, then 0xA0 (the catalogue's rule above). Operand slot **`set`** is
 new: an immediate set register index, 0 to 5, written `s0` to `s5`.
 
+<details>
+<summary>Full numbers: planned ops, 8 rows</summary>
+
 | Op | Code | a | b | c | Reads | Emits | Owner | Named |
 |---|---|---|---|---|---|---|---|---|
 | `FOR_EACH_MASK` | 0x0D | `dst` seat | `val` seat mask | `pc` exit | `SEAT_STATUS`, `TURN` | none | [02](#set-registers) | new |
@@ -942,6 +995,8 @@ new: an immediate set register index, 0 to 5, written `s0` to `s5`.
 | `TAKE_TOP` | 0x4F | `set` written | `obj` library owner | `val` count; bit 15 takes from the bottom | `ZONE`, `ORDER` | `FrameSet` | [02](#set-registers) | new |
 | `CREATE_TOKENS` | 0x57 | `set` written | `card` | `val` count | `ZONE` | `ZoneMove` | [111](../rules/109-111-objects-permanents-tokens.md) | new |
 | `TALLY` | 0xA2 | `dst` | `set` tally | `val` option; `#0xFFFF` asks for the winner | none | none | [701](../rules/701-choices-and-faces.md) | new |
+
+</details>
 
 ```mermaid
 xychart-beta
@@ -1091,6 +1146,9 @@ constants the views read once at game start.
 
 ### Cost and allocation
 
+<details>
+<summary>Full numbers: cost and allocation, 6 rows</summary>
+
 | Work | Cost per transition |
 |---|---|
 | filter test, signature only | 1 load of 16 B, about 6 instructions per clause |
@@ -1099,6 +1157,8 @@ constants the views read once at game start.
 | op dispatch | 1 load of 8 B, one indirect branch |
 | keyword | no run-time cost beyond the abilities and checks it expanded into |
 | compile, link | none at run time; link of a 4-seat game is measured at G0 |
+
+</details>
 
 Allocations: none in `gx-core` and `gx-view` (the program is a borrowed byte
 slice). Build time: `front.parse`, `front.lower`, `compile.card` and
@@ -1120,6 +1180,9 @@ slice). Build time: `front.parse`, `front.lower`, `compile.card` and
 
 ### Failure modes
 
+<details>
+<summary>Full numbers: failure modes, 8 rows</summary>
+
 | Case | CR | Handling |
 |---|---|---|
 | oracle-grammar refuses the text (lexical, limit, no parse, binding) | none | card not in the pool; `refusals.tsv` row with the refusal kind |
@@ -1130,6 +1193,8 @@ slice). Build time: `front.parse`, `front.lower`, `compile.card` and
 | a filter's DNF exceeds 4 clauses | none | shared atoms stay in the signature, the rest goes residual (slower, still correct) |
 | an object carries more than 4 subtypes | 205.3 | the rest go to the `chars` spill pool ([06](06-layers.md)); spill overflow is a capacity stall, counted |
 | a keyword has no contract row | 702 | refuse the card, kind `keyword` |
+
+</details>
 
 ## How the reference engines do it
 
@@ -1227,6 +1292,9 @@ this way"):
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 12 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | "Another creature you control dies" trigger: compiled filter is one clause and one residual op; the trigger fires for a second creature, not for itself | filter compile, 113.3c, read-sets |
@@ -1242,7 +1310,12 @@ this way"):
 | Planned: fork and export an L1 blob while `CHOOSE_OBJS` waits on its second pick; both resume with the same set | set tail in the store, D10 |
 | Planned: a cast during resolution rolls back; the exiled set holds the card again | sweep under a `Cast` mark, 734, 608.2g |
 
+</details>
+
 ## Epics and stories
+
+<details>
+<summary>Full numbers: epics and stories, 11 rows</summary>
 
 | Item | Kind | Label | Done when |
 |---|---|---|---|
@@ -1257,6 +1330,8 @@ this way"):
 | Card layout and face tables | story | area/compile | every layout in the table above compiles; mana value cases of CR 202.3 pass |
 | Name table for CR 201.4 | story | area/prog | choosing a card name offers every Oracle name and nothing else |
 | Set registers and the planned ops | story | area/core | the [Code impact](#code-impact) rows marked sets land; the four planned set scenarios pass at four and eight seats |
+
+</details>
 
 ## Open questions
 

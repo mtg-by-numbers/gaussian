@@ -43,6 +43,9 @@ creatures, refreshed when `TAPPED` or `CHARS_PT` is dirty. No allocation.
 
 ## Keywords
 
+<details>
+<summary>Full numbers: keywords, 9 rows</summary>
+
 | Keyword | Expands to (`gx-compile::keyword`) | Core topic | Forge `Keyword` | XMage class |
 |---|---|---|---|---|
 | Outlast (702.107) | activated: cost [cost] + {T}, sorcery timing; effect: one +1/+1 counter | [05 casting](../hld/05-cast-resolve.md) | [`OUTLAST`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L137) | [`OutlastAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/OutlastAbility.java) |
@@ -54,6 +57,8 @@ creatures, refreshed when `TAPPED` or `CHARS_PT` is dirty. No allocation.
 | Exhaust (702.177) | activation restriction on the following ability: once per object (`ACT_LOG` without a turn reset) | [05 casting](../hld/05-cast-resolve.md) | none by name | [`ExhaustAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ExhaustAbility.java) |
 | Station (702.184) | activated: cost tap another untapped creature you control, sorcery timing; effect: charge counters equal to its power; station symbols are statics gated on the charge count | [05 casting](../hld/05-cast-resolve.md), [11 copies and faces](../hld/11-copy-faces.md) | [`STATION`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L184) | [`StationAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/StationAbility.java) |
 | Power-up (702.193) | cost reduction on the following ability while the permanent entered this turn: its mana cost, by type | [05 casting](../hld/05-cast-resolve.md) | none by name | [`PowerUpAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/PowerUpAbility.java) |
+
+</details>
 
 ## Rule map
 
@@ -119,6 +124,9 @@ of one power-sum leg kind.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 8 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | A summoning-sick creature crews a Vehicle | 702.122a |
@@ -129,6 +137,8 @@ of one power-sum leg kind.
 | Reconfigured Equipment attached: not a creature; unattached: a creature again | 702.151b |
 | Craft with an artifact: the material may be a permanent or an artifact card in the graveyard | 702.167b |
 | Power-up on the turn it entered: cost reduced by its mana cost | 702.193a |
+
+</details>
 
 ## Glossary additions
 

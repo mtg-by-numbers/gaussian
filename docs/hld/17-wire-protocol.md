@@ -3,23 +3,17 @@
 A person plays gaussian through a **session**: one seated game held by
 `gx-server`, stepped by the engine and spoken to over a small versioned
 **wire protocol** of JSON lines. The server lists each decision's legal
-actions once, sends them to the answering seat as **options** with stable
-ids, takes an **answer** back, checks it against what it listed, and applies
-it. Every seat is sent only what it may see (CR 400.2). Bot seats read the
-same lines a person's client reads. Terms: [glossary](../glossary.md);
-decisions [D1 to D24](00-decisions.md) win over this page.
+actions once as **options** with stable ids, takes an **answer** back, checks
+it against what it listed and applies it; every seat is sent only what it may
+see (CR 400.2), and bot seats read the same lines a person's client reads.
+Terms: [glossary](../glossary.md); decisions [D1 to D24](00-decisions.md) win over this page.
 
-## Rules designed here
-
-| Rule | What this topic designs | Rule doc |
-|---|---|---|
-| 400.2 | what a seat is sent: hidden zones and face-down objects (708.2) stay hidden | [400-408-zones.md](../rules/400-408-zones.md) |
-| 117.3, 601.2 | a decision is posed to one seat; the answer is one listed action | [04](04-control-stack.md) |
-| 508.1, 509.1 | a declaration may be answered with several ids at once (D16) | [10](10-combat.md) |
-| 103.5 | the mulligan decision on the wire like any other | [04](04-control-stack.md) |
-
-This page homes no rule id: each row's id is designed in the doc it names;
-this page fixes how a decision and its answer cross the wire.
+| At a glance | |
+|---|---|
+| Messages | 5 from a client, 7 from the server; one JSON object per line over TCP, a version in each |
+| An option's id | the engine's action code: the same action has the same id every time it is listed |
+| Hidden information | a card goes to a seat only when the slot's `known` mask holds that seat (CR 400.2, 708.2) |
+| Limits | a 16 KiB line, 10 s to `hello`, 64 open connections, 1,024 waiting lines per seat |
 
 ## HLD
 
@@ -30,14 +24,14 @@ flowchart LR
   subgraph clients[Clients]
     TERM["gx-play<br/>terminal client"]
     BOT["bot seat"]
-    WEB["browser client<br/>planned"]
+    WEB["browser client<br/>planned"]:::engine
   end
   subgraph server[gx-server]
     NET["net: TCP lines"]
     HOST["host: games, tokens"]
-    SES["session"]
+    SES["session"]:::key
     POSE["posed: adapter"]
-    VIEW["view: seat filter"]
+    VIEW["view: seat filter"]:::decision
   end
   subgraph core[gx-core]
     ENG["step and apply"]
@@ -51,16 +45,16 @@ flowchart LR
   ST[("store")] --> VIEW
 ```
 
-`posed` is the one function that knows how the engine poses a decision:
-it reads the legal list `step` left in `Scratch` (`legal::posed`) and the
-decision's `topic`, listing again only on a tag miss. `view` asks the
-engine what a seat may see: `gx-view::seat_view::sees_at` per slot, the
-same rule `gx-blob::redact` applies to a blob ([12](12-state-blob.md)): the
-slot's `known` mask, which the folds narrow to the controller for a
-face-down permanent. Options are decoded with `gx_core::legal::operand`
-(the seat/object split of a target answer is `operand::OBJECT_BASE`), and
-a `CHOOSE` option names its target only when the decision's topic is
-`Target`.
+- `posed` is the one function that knows how the engine poses a decision:
+  it reads the legal list `step` left in `Scratch` (`legal::posed`) and the
+  decision's `topic`, listing again only on a tag miss.
+- `view` asks the engine what a seat may see: `gx-view::seat_view::sees_at`
+  per slot, the same rule `gx-blob::redact` applies to a blob
+  ([12](12-state-blob.md)): the slot's `known` mask, which the folds narrow to
+  the controller for a face-down permanent.
+- Options are decoded with `gx_core::legal::operand` (the seat/object split
+  of a target answer is `operand::OBJECT_BASE`); a `CHOOSE` option names its
+  target only when the decision's topic is `Target`.
 
 ### Flow
 
@@ -93,6 +87,13 @@ see, then the next `decision` to its answering seat, or `over` to all.
 
 ### Decisions
 
+Encoding, transport and option ids are the choices a client sees first; the
+rest keep a seat honest (validation, hidden information, tokens) and a game
+replayable (determinism, export).
+
+<details>
+<summary>Full numbers: every decision with its alternatives, 13 rows</summary>
+
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
 | Encoding | JSON objects, one per line; a version number in every message | a binary frame; the state blob's sections | readable in a terminal and a browser; the blob codec has no seat view yet (12) |
@@ -109,6 +110,20 @@ see, then the next `decision` to its answering seat, or `over` to all.
 | Export | over the wire only after the game is over | at any time | the setup holds every deck and the seed |
 | Layout | the four-seat store (`store::n4`) | generic over layouts | four-seat pods are the headline ([13](13-multiplayer.md)); the bench decks are four |
 
+</details>
+
+## Rules designed here
+
+| Rule | What this topic designs | Rule doc |
+|---|---|---|
+| 400.2 | what a seat is sent: hidden zones and face-down objects (708.2) stay hidden | [400-408-zones.md](../rules/400-408-zones.md) |
+| 117.3, 601.2 | a decision is posed to one seat; the answer is one listed action | [04](04-control-stack.md) |
+| 508.1, 509.1 | a declaration may be answered with several ids at once (D16) | [10](10-combat.md) |
+| 103.5 | the mulligan decision on the wire like any other | [04](04-control-stack.md) |
+
+This page homes no rule id: each row's id is designed in the doc it names;
+this page fixes how a decision and its answer cross the wire.
+
 ## LLD
 
 ### Messages from a client
@@ -123,6 +138,12 @@ see, then the next `decision` to its answering seat, or `over` to all.
 
 ### Messages from the server
 
+`welcome` and `view` answer a `hello`; each transition sends `update`s and the
+next `decision`; `over` ends the game and `replay` answers `export`.
+
+<details>
+<summary>Full numbers: every server message and its members, 7 rows</summary>
+
 | `t` | Members | When |
 |---|---|---|
 | `welcome` | `v`, `game`, `seat`, `seats` | after a good `hello` |
@@ -133,11 +154,19 @@ see, then the next `decision` to its answering seat, or `over` to all.
 | `refused` | `v`, `tag` when it was an answer, `reason` | after an answer or request the server did not take |
 | `replay` | `v`, `setup` (`seed`, `life`, `format`, `autopay`, `decks`, `commanders`), `answers` | the answer to `export` |
 
+</details>
+
 `kind` is one of `priority`, `choose`, `trigger_order`,
 `declare_attackers`, `declare_blockers` and `mulligan`; `multi` is true for
 the two declarations.
 
 ### An option
+
+An option is its stable `id` plus a structured description: what it does
+(`act`), its source object, and a cost, target or operand where it has one.
+
+<details>
+<summary>Full numbers: every option member, 7 rows</summary>
 
 | Member | Holds |
 |---|---|
@@ -148,6 +177,8 @@ the two declarations.
 | `target` | `{"seat":s}` or an object, for an attack and for a target of a spell or ability being cast or activated (115.1) |
 | `ability`, `attacker_row` | an activation's ability index; a block's attacker row |
 | `n`, `own` | a `choose` option's operand, and the owner of slot `n - 16` when `n` is at least 16 |
+
+</details>
 
 ### The seat view
 
@@ -164,6 +195,19 @@ and `card` only when visible: a hidden slot can never appear as
 
 ### Events sent
 
+```mermaid
+flowchart LR
+  EV["event row"] --> T{"kind in the table?"}
+  T -->|no| N["not sent"]
+  T -->|yes| P["public operands only"]
+  P --> O{"object visible to seat?"}
+  O -->|yes| C["with card"]:::key
+  O -->|no| S["slot only"]
+```
+
+<details>
+<summary>Full numbers: every event kind sent and its operands, 7 rows</summary>
+
 | Event kinds | Sent as | Operands sent |
 |---|---|---|
 | `ZoneMove` | `move` | `obj`, `to` (zone and its seat), `cause` |
@@ -173,6 +217,8 @@ and `card` only when visible: a hidden slot can never appear as
 | `Shuffle`, `EmptyPool`, `TurnBegin`, `PriorityTo` | their names | `seat` only: a shuffle's new order stays home |
 | `PopStack`, `SetFace`, `Chance`, `SeatLeaves`, `GameOver` | `resolve`, `set_face`, `chance`, `seat_leaves`, `game_over` | `obj` and `cause`; a chance's `bound`, `value` and purpose; a seat mask |
 | every other kind | not sent | none |
+
+</details>
 
 An object in an event is written as in the view, with `card` only when the
 slot is visible to the receiving seat after the transition.
@@ -224,6 +270,14 @@ hash, the same answers and the same result (tested).
 
 ### Read-sets, costs and allocation
 
+None of these paths is in a core crate, and none changes engine state: the
+engine's own per-transition cost is the same as under the bench driver plus
+the `Full` journal's appends. The session's allocation sites are listed in
+the module docs and below; none is on an armed thread.
+
+<details>
+<summary>Full numbers: each session path's cost, 6 rows</summary>
+
 | Path | Runs | Cost | When no session runs |
 |---|---|---|---|
 | collector `append` | per event, under `Full` | one 16-byte push | nothing: the engine is generic over the journal; other callers keep `NoJournal` and its empty log |
@@ -233,10 +287,10 @@ hash, the same answers and the same result (tested).
 | seat view | per decision, for the answering seat only | O(slots in the listed zones) | not reached |
 | answer check and snapshot | per answer | one scan of the listed codes and two copies (store and `derived`) | not reached |
 
-None of these paths is in a core crate, and none changes engine state: the
-engine's own per-transition cost is the same as under the bench driver plus
-the `Full` journal's appends. The session's allocation sites are listed in
-the module docs and below; none is on an armed thread.
+</details>
+
+<details>
+<summary>Full numbers: each allocation site, 7 rows</summary>
 
 | Allocation | Where | How often |
 |---|---|---|
@@ -248,7 +302,21 @@ the module docs and below; none is on an armed thread.
 | a seat's waiting lines | `session`, `host` | per message |
 | a line read, a parsed value | `net`, `wire` (through `gx-front::json`) | per message |
 
+</details>
+
 ### Failure modes
+
+```mermaid
+flowchart LR
+  F["a bad line or answer"] --> R["refused"]:::key
+  R --> U["state unchanged"]
+  L["a limit crossed"] --> D["seat dropped"]
+  D --> J["joins again, resynced"]
+  E["engine halts"] --> O["over with halt"]
+```
+
+<details>
+<summary>Full numbers: every failure and its handling, 13 rows</summary>
 
 | Case | Handling |
 |---|---|
@@ -265,6 +333,8 @@ the module docs and below; none is on an armed thread.
 | more than 1,024 lines wait for a seat (it sends and does not read) | the seat is dropped: connection closed, its waiting lines freed; it joins again and is resynced (`Limits::waiting`). Dropping lines instead would leave the client's state wrong without telling it |
 | one write to a seat blocks for 30 s | the seat is dropped as above (`Limits::write`) |
 | a seat's connection ends for any reason (a panic in the handler included) | the seat leaves and every line waiting for it is freed; a seat no connection holds keeps no lines |
+
+</details>
 
 ## What a browser client and the reference web client's adapter need
 

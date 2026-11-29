@@ -58,6 +58,9 @@ for the game). Gated entries refresh only on their bit. No allocation.
 
 ## Keywords
 
+<details>
+<summary>Full numbers: keywords, 10 rows</summary>
+
 | Keyword | Expands to (`gx-compile::keyword`) | Core topic | Forge `Keyword` | XMage class |
 |---|---|---|---|---|
 | Ascend (702.131) | spell: a routine head that grants the city's blessing; permanent: a seat check (ten or more permanents) that writes the player designation | [09 SBA](../hld/09-sba.md), [06 layers](../hld/06-layers.md) | [`ASCEND`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L18) | [`AscendAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/AscendAbility.java) |
@@ -70,6 +73,8 @@ for the game). Gated entries refresh only on their bit. No allocation.
 | Start Your Engines! (702.179) | a seat check (speed none to 1) run as a state-based action; per seat `DESIGNATION` (speed); an inherent sourceless trigger per seat with speed: opponents lose life on your turn, once per turn, speed + 1 | [09 SBA](../hld/09-sba.md), [08 triggers](../hld/08-triggers.md) | [`START_YOUR_ENGINES`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L182) | [`StartYourEnginesAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/StartYourEnginesAbility.java) |
 | ∞ (Infinity) (702.186) | a static gated on the harnessed designation ([701.64](701-counters-and-marks.md)) | [06 layers](../hld/06-layers.md) | none by name | none by name |
 | Storied (702.195) | a seat check (three or more artifacts, Sagas or legendaries) that writes the enduring story player designation | [09 SBA](../hld/09-sba.md), [06 layers](../hld/06-layers.md) | [`STORIED`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L185) | [`StoriedAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/StoriedAbility.java) |
+
+</details>
 
 ## Rule map
 
@@ -144,6 +149,9 @@ no source object, so "the source of the ability" filters never match it.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 9 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Ascend permanent: tenth permanent enters, blessing granted; dropping to nine keeps it | 702.131b-c |
@@ -155,6 +163,8 @@ no source object, so "the source of the ability" filters never match it.
 | Opponent loses life twice on your turn: speed rises by one, not two | 702.179d |
 | Speed 4: max speed abilities appear; a granted graveyard ability works from the graveyard | 702.178a-b |
 | Storied with two artifacts and a legendary Saga: enduring story | 702.195a |
+
+</details>
 
 ## Glossary additions
 

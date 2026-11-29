@@ -97,6 +97,9 @@ controller, subject is not the source) against the dying creature's pre-batch `c
 
 ### Decisions
 
+<details>
+<summary>Full numbers: decisions, 10 rows</summary>
+
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
 | Who observes | `act`, in phases 2 and 4 of the batch contract, never `emit` itself | probe inside `emit`; observe after each member's emit | [D4](00-decisions.md): `emit` only journals and writes |
@@ -109,6 +112,8 @@ controller, subject is not the source) against the dying creature's pre-batch `c
 | Intervening "if" | the condition routine runs at observe and again when the Resolve frame starts | once | CR 603.4 |
 | State triggers | entries keyed by a `state` flag, evaluated when the `Sba` frame is idle | a scan at every check (XMage) | CR 603.8 |
 | Reflexive triggers | the resolving routine emits `TriggerPend` directly | an index entry | CR 603.12: the trigger event is in the same resolution |
+
+</details>
 
 ## LLD
 
@@ -129,6 +134,9 @@ Derived record:
 Every width scales with the slot count S (640 slots at four seats, 1,280 at
 eight).
 
+<details>
+<summary>Full numbers: data, 11 rows</summary>
+
 | Part | Lives in | Element | Count at four seats | at eight |
 |---|---|---|---|---|
 | pending area | store | pending row, 24 B | 160 (S/4: the board wipe of [01](01-store-identity-zones.md#bookkeeping-worst-cases), 40 a seat) | 320 |
@@ -142,6 +150,8 @@ eight).
 | `trig_index.by_object` | derived | u16, `0xFFFF` = none | 640 | 1,280 |
 | `trig_index.next` | derived | u16, `0xFFFF` = end | E | E |
 | `trig_index.state` | derived | u16, live entries with the `state` flag | 1 | 1 |
+
+</details>
 
 The `trig_index` parts sum to 12,220 B at four seats and 24,420 B at eight, its
 row of [01](01-store-identity-zones.md#byte-ledger)'s ledger. The build keeps
@@ -276,6 +286,9 @@ changes zones (CR 603.7c by incarnation, CR 400.7).
 
 **Lifetimes.** Each store record has one owner that frees it:
 
+<details>
+<summary>Full numbers: algorithms, 9 rows</summary>
+
 | Record | Freed when | Freed by |
 |---|---|---|
 | pending row | put on the stack or dropped (CR 603.3) | `control::trigger` (`TriggerPut`) |
@@ -287,6 +300,8 @@ changes zones (CR 603.7c by incarnation, CR 400.7).
 | trigger record | its ability leaves the stack or its pending row is dropped, holding no `last_turn` (CR 603.8) | the `PopStack` and `TriggerPut` folds in `gx-state::emit`, which clear `on_stack` and free the row |
 | trigger record | it holds only `last_turn` (`on_stack` clear) and a new turn begins (CR 603.2h) | the `TurnBegin` fold in `gx-state::emit`, which clears every row with `on_stack` clear |
 | LKI held by a row | the row is freed | the LKI reference count ([D17](00-decisions.md)) |
+
+</details>
 
 Both frees happen inside the event's own fold, so the journal carries the
 cleared rows and undo restores them. `ZoneMove` and `TurnBegin` therefore
@@ -325,6 +340,9 @@ list) none, so a routine id never reaches another kind's table.
 
 ### Read-sets and write-sets
 
+<details>
+<summary>Full numbers: read-sets and write-sets, 6 rows</summary>
+
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
 | observe, others | `trig_index` (view); the subject's signature (`CHARS_TYPES`, `CHARS_ABILITIES`, `CONTROLLER`, `ZONE`) and the filter's `ctx_reads`; `PENDING` (trigger records) | `PENDING` (through `TriggerPend`) |
@@ -333,6 +351,8 @@ list) none, so a routine id never reaches another kind's table.
 | `control::trigger` | `PENDING`, `TURN` (APNAP), the cast stages' read-sets | `STACK`, `PENDING` (through `TriggerPut`) |
 | `DelayedAdd`, `DelayedEnd` | none | `DELAYED` |
 | index pull for a slot | `ZONE`, `CHARS_ABILITIES`, `PHASING`, `FACE_DOWN`, `DELAYED` | `trig_index` (view) |
+
+</details>
 
 ### Incremental behaviour
 
@@ -393,6 +413,9 @@ controller or type never touches the index.
 
 ### Failure modes
 
+<details>
+<summary>Full numbers: failure modes, 9 rows</summary>
+
 | Case | CR | Handling |
 |---|---|---|
 | A creature and the creature with "whenever another creature dies" die together | 603.10a | phase 2 observes the whole batch against the pre-batch index and `chars` |
@@ -404,6 +427,8 @@ controller or type never touches the index.
 | A trigger with no legal targets | 603.3d | removed from pending, never on the stack |
 | "Do this only once each turn" | 603.2h | `last_turn` in the store's trigger record |
 | `verify` or undo after a delayed trigger was created | 603.7 | the delayed record is in the store, so the rebuild and the rollback both keep it |
+
+</details>
 
 ## How the reference engines do it
 
@@ -443,6 +468,9 @@ Probe work per event, on a board with T triggered abilities among N objects:
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 10 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Board wipe kills four creatures and a "whenever another creature you control dies" creature: it triggers three times | 603.10a, 603.2c |
@@ -456,7 +484,12 @@ Probe work per event, on a board with T triggered abilities among N objects:
 | A trigger with only illegal targets is removed and never resolves | 603.3d |
 | Damage prevented to 0: "whenever dealt damage" does not trigger | 603.2g, 120.8 |
 
+</details>
+
 ## Epics and stories
+
+<details>
+<summary>Full numbers: epics and stories, 6 rows</summary>
 
 | Item | Kind | Label | Done when |
 |---|---|---|---|
@@ -466,6 +499,8 @@ Probe work per event, on a board with T triggered abilities among N objects:
 | Pending area and `control::trigger` placement | story | area/control | APNAP scenarios pass at 2, 4 and 8 seats |
 | Delayed records and trigger records in the store, state and reflexive triggers | story | area/trigger | 603.7, 603.8, 603.12 scenarios pass; undo and `verify` keep delayed records |
 | Intervening "if" at both points | story | area/trigger | 603.4 scenarios pass |
+
+</details>
 
 ## Open questions
 

@@ -24,7 +24,7 @@ check.py prints the totals; this file lists the pages.
 import glob, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-WALL, RUN, ROWS, OPENING = 120, 300, 15, 40
+WALL, RUN, ROWS, OPENING = 120, 300, 5, 40
 MAIN = "<!-- main-table -->"
 SKIP = ("docs/reports/",)  # dated records keep their form
 

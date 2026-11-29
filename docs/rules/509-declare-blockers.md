@@ -82,6 +82,9 @@ allocation.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 8 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Flying attacker, ground blocker without reach: the blocker is not offered that attacker | 509.1b, 702.9b |
@@ -92,6 +95,8 @@ allocation.
 | Creature blocking two attackers: "whenever blocks" once, "blocks a creature" twice | 509.3a, 509.3b |
 | Creature put onto the battlefield blocking: no "whenever blocks" trigger, "becomes blocked by a creature" does | 509.3d, 509.4 |
 | Two defending players: two declarations, APNAP order | 509.1 |
+
+</details>
 
 ## Glossary additions
 

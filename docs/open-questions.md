@@ -40,6 +40,9 @@ writing the scenario that tells the two readings apart.
 Settled by the G0 bench on the Commander corpus. A capacity that real play
 exceeds is a capacity stall, counted and gated, never silent.
 
+<details>
+<summary>Full numbers: measured at G0, 8 rows</summary>
+
 | # | What | Proposed | Doc |
 |---|---|---|---|
 | M1 | Index entry caps at four seats | E = S/4 replacement, S/2 trigger ([01](hld/01-store-identity-zones.md#byte-ledger)) | [07](hld/07-replacement.md), [08](hld/08-triggers.md) |
@@ -50,6 +53,8 @@ exceeds is a capacity stall, counted and gated, never silent.
 | M6 | Is replaying Forge and XMage from game start with scripted chance results fast enough deep in eight-seat games, or do they need blob importers? | replay first | [12](hld/12-state-blob.md) |
 | M7 | Copy `derived` on fork, or rebuild `cast_cand` lazily? | copy | [05](hld/05-cast-resolve.md), [14](hld/14-speed-alloc.md) |
 | M8 | dirac's rules-only instructions per transition, as the yardstick | **measured 2026-11-29:** 17,823 per posed decision in a pass-only four-seat game (about 587k per turn); numbers and workloads on the [comparison page](bench/methods.md#reference-engines) | [14](hld/14-speed-alloc.md) |
+
+</details>
 
 ## For the lead (next fix wave)
 

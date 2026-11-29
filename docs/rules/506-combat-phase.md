@@ -78,6 +78,9 @@ allocation.
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 7 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Attacking creature regenerates: removed from combat, deals no damage | 506.4 |
@@ -87,6 +90,8 @@ allocation.
 | Token put onto the battlefield attacking under an opponent's control: not attacking | 506.3b |
 | Second combat phase: "cast only before blockers" spell legal only in the first | 506.8d |
 | Blockers skipped: "only after blockers are declared" spell not castable | 506.8f |
+
+</details>
 
 ## Glossary additions
 

@@ -66,6 +66,9 @@ xychart-beta
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 6 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | A creature cast with X = 3 has mana value 3 on the stack and its base value with X = 0 in a graveyard | 107.3g |
@@ -74,6 +77,8 @@ xychart-beta
 | "Put -2 +1/+1 counters": nothing happens | 107.1b |
 | Paying a Phyrexian cost with 2 life | 107.4f |
 | A card the opponent controls on the battlefield returns to its owner's hand | 108.3, 108.4 |
+
+</details>
 
 ## Glossary additions
 

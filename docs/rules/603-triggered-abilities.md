@@ -81,6 +81,9 @@ xychart-beta
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 9 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Board wipe with a "whenever another creature dies" creature among the dead | 603.10a, 603.6c |
@@ -92,6 +95,8 @@ xychart-beta
 | Trigger whose only targets became illegal | 603.3d |
 | Reflexive "when you do" after an optional payment | 603.12, 603.12a |
 | Control-loss trigger read with the original controller | 603.10d |
+
+</details>
 
 ## Glossary additions
 

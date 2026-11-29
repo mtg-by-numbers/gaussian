@@ -105,6 +105,9 @@ ops of those that pass, then one more probe per application.
 
 ### Decisions
 
+<details>
+<summary>Full numbers: decisions, 9 rows</summary>
+
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
 | Who probes | `act`, before `emit`; `emit` only journals, writes, sets dirty and bumps generations | probe inside `emit` and suspend it | [D4](00-decisions.md): a suspended `emit` forces a mid-write resume; `act` restarts its op at a pc instead |
@@ -116,6 +119,8 @@ ops of those that pass, then one more probe per application.
 | Suspension for a choice | the `Replace` frame on the control stack, the staged batch inline at 16 B per event; the op restarts at its pc | a callback into the seat; the staged batch in `Scratch` | `step()` must return at every decision, and a fork or an L1 blob at that decision must carry the batch ([D2](00-decisions.md), [D7](00-decisions.md)) |
 | Prevention | same index; a shield is a store record with a remaining amount | a separate prevention pass | CR 615.1 and 616.1 treat both alike; [D1](00-decisions.md) puts shields in the store |
 | ETB replacements | probe the entering object's own definition against its projected `chars`, built in `Scratch` | look only at objects already on the battlefield | CR 614.12; [D2](00-decisions.md) |
+
+</details>
 
 ## LLD
 
@@ -170,6 +175,9 @@ Every width scales with the seat count S: there are E = S/4 entries, and
 per-slot arrays have one element per slot
 ([01](01-store-identity-zones.md#byte-ledger) gives S and the bytes).
 
+<details>
+<summary>Full numbers: entry numbering (D17), 7 rows</summary>
+
 | `repl_index` part | Element | Count |
 |---|---|---|
 | `entries` | `ReplEntry`, 16 B | E |
@@ -179,6 +187,8 @@ per-slot arrays have one element per slot
 | `zq` | u16: OR of the live entries' zone-move classes | 1 |
 | `by_object` | u16, first entry of a slot, `0xFFFF` = none | one per slot |
 | `next` | u16, next entry of the same slot, `0xFFFF` = end | E |
+
+</details>
 
 The parts sum to 6,758 B at four seats and 13,498 B at eight, the `repl_index`
 row of [01](01-store-identity-zones.md#byte-ledger)'s ledger.
@@ -420,6 +430,9 @@ so a change of controller or type never touches the index.
 
 ### Failure modes
 
+<details>
+<summary>Full numbers: failure modes, 8 rows</summary>
+
 | Case | CR | Handling |
 |---|---|---|
 | Two replacements each want to apply first | 616.1 | decider chooses; one application per probe |
@@ -430,6 +443,8 @@ so a change of controller or type never touches the index.
 | A token-creation or counter replacement on an event a replacement produced | 614.16 | child events go through `act` and probe the same buckets |
 | Index entry cap or shield table full | none | a counted capacity stall, visible to the gate; never a dropped entry |
 | A staged batch too large for the control stack at a choice | 616.1 | a counted capacity stall; [04](04-control-stack.md#staged-batch-capacity) counts the events that fit |
+
+</details>
 
 ## How the reference engines do it
 
@@ -470,6 +485,9 @@ N objects:
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 11 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Two "if you would draw" replacements: the player orders them; each applies once | 616.1, 616.1e, 614.5 |
@@ -484,7 +502,12 @@ N objects:
 | A replacement source destroyed by the same event it would replace still applies | 614.4 |
 | Wrath of God over five creatures, two with "if it would die, exile it instead" from two sources: the owner orders; a fork at the choice finishes the same batch from the `Replace` frame | 616.1, D2, D7 |
 
+</details>
+
 ## Epics and stories
+
+<details>
+<summary>Full numbers: epics and stories, 7 rows</summary>
 
 | Item | Kind | Label | Done when |
 |---|---|---|---|
@@ -495,6 +518,8 @@ N objects:
 | Shield rows in the store, riders, lifetimes | story | area/replace | 615.7 to 615.12 scenarios pass |
 | ETB projection | story | area/replace | 614.12 and 616.1b to 616.1d scenarios pass |
 | Skip proposals in turn and step frames | story | area/control | 614.10 scenarios pass |
+
+</details>
 
 ## Open questions
 

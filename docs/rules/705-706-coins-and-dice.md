@@ -83,6 +83,9 @@ xychart-beta
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 6 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Two roll modifiers: the roller picks the order | 706.2b |
@@ -91,6 +94,8 @@ xychart-beta
 | An ignored roll: no "whenever you roll" trigger | 706.6 |
 | A flip replaced by "flip two, ignore one" | 705.3, 706.6 |
 | The same seed and actions produce the same flips | 705.1 |
+
+</details>
 
 ## Glossary additions
 

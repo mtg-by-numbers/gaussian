@@ -55,6 +55,9 @@ Mechanism: [copies, faces and merged permanents](../hld/11-copy-faces.md),
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 6 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Copy a creature, then pump the original: copy unchanged | 707.2b |
@@ -63,3 +66,5 @@ Mechanism: [copies, faces and merged permanents](../hld/11-copy-faces.md),
 | Copy a spell and choose new targets; the copy is not cast (no cast trigger) | 707.10, 707.10c |
 | Copy a permanent spell: resolves as a token | 707.10f |
 | Token copy of a transformed permanent can transform back | 707.8, 707.8a |
+
+</details>

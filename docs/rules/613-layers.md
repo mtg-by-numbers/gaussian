@@ -74,6 +74,9 @@ xychart-beta
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 9 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | A land-animating effect and a later "all lands are Forests"-style type change: dependency orders them | 613.8a, 613.8b |
@@ -85,3 +88,5 @@ xychart-beta
 | A permanent that enters with a characteristic-setting effect and its own static | 613.7n, 611.2e |
 | Player hexproof granted by a static, then removed | 613.10 |
 | Maximum hand size changed by two effects | 613.11 |
+
+</details>

@@ -36,6 +36,9 @@ event; empty indexes cost one mask test. No allocation.
 
 Each *Expands to* entry is written in the columns of the keyword expansion contract in [IR, program and filters](../hld/02-ir-program-filters.md); every keyword here fills only the replacements column (and instances).
 
+<details>
+<summary>Full numbers: keywords, 6 rows</summary>
+
 | Keyword | Expands to (`gx-compile::keyword`) | Forge `Keyword` | XMage class |
 |---|---|---|---|
 | Amplify (702.38) | replacements: an "as enters" reveal choice, +1/+1 counters per revealed card sharing a creature type; instances `independent` | [`AMPLIFY`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L16) | [`AmplifyAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/AmplifyAbility.java) |
@@ -44,6 +47,8 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | Absorb (702.64) | replacements: prevent N of the damage each source would deal to it; instances `independent` | [`ABSORB`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L11) | none |
 | Devour (702.82) | replacements: as it enters, sacrifice any number of creatures; counters N per creature; the sacrificed set is remembered | [`DEVOUR`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L55) | [`DevourAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/DevourAbility.java) |
 | Umbra Armor (702.89) | replacements: if the enchanted permanent would be destroyed, remove all damage and destroy this Aura instead | [`UMBRA_ARMOR`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L200) | [`UmbraArmorAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/UmbraArmorAbility.java) |
+
+</details>
 
 ## Rule map
 
@@ -68,6 +73,9 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 6 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Sunburst creature cast with three colours: three +1/+1 counters | 702.44a |
@@ -76,6 +84,8 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | Absorb 2 against a 3-damage source: 1 dealt | 702.64a |
 | Devour 2, three creatures sacrificed: six counters; "devoured" counts three | 702.82a |
 | Two umbras on one creature that would be destroyed: its controller picks which umbra is destroyed | 702.89a, 616.1 |
+
+</details>
 
 ## Glossary additions
 

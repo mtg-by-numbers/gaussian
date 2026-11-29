@@ -31,6 +31,9 @@ flowchart TD
   T --> W
 ```
 
+<details>
+<summary>Full numbers: scenarios are data, 6 rows</summary>
+
 | Decision | Chosen | Why |
 |---|---|---|
 | case form | one plain-text file per scenario, `scenarios/<group>/<name>.scn` | diffable, countable; the ledger reads citations without compiling |
@@ -39,6 +42,8 @@ flowchart TD
 | random results | `tape` statements | a tape survives a generator change and an import; a seed does not |
 | rule-level actions | `op NAME args` runs one op | proves a rule before any card that uses it compiles |
 | time limit | a deterministic transition `budget` (default 10,000) | the runner reads no clock |
+
+</details>
 
 Source: 16 [Decisions](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/16-scenarios.md#decisions).
 This is gorge's lesson about scripted starts (article 01): a fixed setup and tape
