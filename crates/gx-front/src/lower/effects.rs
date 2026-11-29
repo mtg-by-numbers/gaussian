@@ -1,0 +1,121 @@
+//! `gx-front::lower::effects`: an oracle-grammar `CreateContinuousEffect`
+//! lowered to `gx-ir::continuous` (CR 611.2).
+//!
+//! Lowered: an effect until end of turn (CR 611.2a, 514.2) whose
+//! evaluation is a snapshot (its set is fixed when it is made, CR 611.2c),
+//! made by the ability's source, on objects: one target, the source, or an
+//! object set. Its changes are power and toughness by fixed numbers or X
+//! (layer 7c, CR 613.4c, 611.2d), grants of the keywords `gx-ir` has
+//! (layer 6, CR 613.1f) and "the ability's controller gains control"
+//! (layer 2, CR 613.1b). Everything else refuses by its kind name: another
+//! duration (`Duration::*`), a live evaluation
+//! (`EffectEvaluation::LiveObjects`), players as the subject
+//! (`EffectSubjects::*`), another change (`Change::*`), a control change to
+//! another player (`PlayerRef::*`) and an amount that is neither a constant
+//! nor X (`Expr::*`). Whether the engine can run what lowers is decided by
+//! `gx-compile::effects`.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md), [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use super::filter::set;
+use super::{Refusal, args, kind, shape};
+use crate::json::Value;
+use gx_ir::change::{Amount, Change};
+use gx_ir::continuous::Continuous;
+use gx_ir::effect::{Effect, Recipient};
+use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::keyword::Keyword;
+
+/// The parser kinds this module has a case for (joined to `LOWERED`).
+pub const KINDS: [&str; 5] = [
+    "Operation::CreateContinuousEffect",
+    "Duration::EndOfTurn",
+    "EffectEvaluation::Snapshot",
+    "Change::SetController",
+    "Expr::AnnouncedX",
+];
+
+/// The name of a unit variant (`"EndOfTurn"`) or of a one-key object.
+fn tag(v: &Value) -> &str {
+    v.str().unwrap_or_else(|| {
+        v.obj()
+            .and_then(|o| o.first())
+            .map_or("?", |(k, _)| k.as_str())
+    })
+}
+
+/// A pump amount: a constant, or X as announced (CR 107.3, 611.2d).
+fn amount(v: &Value) -> Result<Amount, Refusal> {
+    match kind(v) {
+        Some("Constant") => args(v)
+            .int()
+            .and_then(|n| i16::try_from(n).ok())
+            .map(Amount::Fixed)
+            .ok_or_else(|| shape("pump amount")),
+        Some("AnnouncedX") => Ok(Amount::X),
+        other => Err(format!("Expr::{}", other.unwrap_or("?"))),
+    }
+}
+
+/// One `Change`.
+fn change(c: &Value) -> Result<Change, Refusal> {
+    let a = args(c);
+    match kind(c) {
+        Some("Pump") => Ok(Change::Pump {
+            power: amount(a.get("power").unwrap_or(&Value::Null))?,
+            toughness: amount(a.get("toughness").unwrap_or(&Value::Null))?,
+        }),
+        Some("GrantKeyword") => {
+            let n = kind(a).unwrap_or("?");
+            Keyword::of(n)
+                .map(Change::GrantKeyword)
+                .ok_or_else(|| format!("Keyword::{n}"))
+        }
+        Some("SetController") => match kind(a) {
+            Some("AbilityController") => Ok(Change::Control),
+            other => Err(format!("PlayerRef::{}", other.unwrap_or("?"))),
+        },
+        other => Err(format!("Change::{}", other.unwrap_or("?"))),
+    }
+}
+
+/// Whom: `EffectSubjects::Objects` of one target, the source or a set.
+fn on(affected: &Value) -> Result<Recipient, Refusal> {
+    let Some([(k, objs)]) = affected.obj() else {
+        return Err(format!("EffectSubjects::{}", tag(affected)));
+    };
+    if k != "Objects" {
+        return Err(format!("EffectSubjects::{k}"));
+    }
+    Ok(match set(objs)? {
+        ObjSet::One(ObjRef::Target(i)) => Recipient::Target(i),
+        s => Recipient::Objects(s),
+    })
+}
+
+/// The arguments of one `CreateContinuousEffect`.
+pub fn effect(a: &Value) -> Result<Effect, Refusal> {
+    let d = a.get("duration").unwrap_or(&Value::Null);
+    if d.str() != Some("EndOfTurn") {
+        return Err(format!("Duration::{}", tag(d)));
+    }
+    let e = a.get("evaluation").unwrap_or(&Value::Null);
+    if e.str() != Some("Snapshot") {
+        return Err(format!("EffectEvaluation::{}", tag(e)));
+    }
+    if kind(a.get("source").unwrap_or(&Value::Null)) != Some("Source") {
+        return Err(shape("effect source"));
+    }
+    let on = on(a.get("affected").unwrap_or(&Value::Null))?;
+    let changes = a
+        .get("changes")
+        .and_then(Value::arr)
+        .unwrap_or(&[])
+        .iter()
+        .map(change)
+        .collect::<Result<Vec<_>, _>>()?;
+    if changes.is_empty() {
+        return Err(shape("effect with no change"));
+    }
+    Ok(Effect::Continuous(Continuous { changes, on }))
+}

@@ -95,6 +95,56 @@ pub struct SubStatic {
     pub scope: Scope,
 }
 
+/// Whom an `effect` affects (w7-effect; CR 611.2c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EffectScope {
+    /// `target`: the spell's first target.
+    Target,
+    /// `each-yours`: the permanents of its filter its controller controls,
+    /// fixed as it resolves.
+    EachYours,
+    /// `each`: every permanent of its filter, fixed as it resolves.
+    Each,
+}
+
+/// One `effect` word: a change until end of turn (CR 611.2a).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubEffect {
+    /// `pump` or `grant` (as `static`'s).
+    pub op: SubOp,
+    /// `control`: its controller controls the object (CR 613.1b).
+    pub control: bool,
+    /// Whom.
+    pub scope: EffectScope,
+}
+
+/// `effect pump +P/+T|grant KEYWORD|control SCOPE eot`.
+fn sub_effect(c: &mut Cur<'_>) -> Result<SubEffect, Problem> {
+    let line = c.line;
+    let (op, control) = match c.word("pump, grant or control")? {
+        "pump" => (pump(line, c.word("+P/+T")?)?, false),
+        "grant" => {
+            let k = c.word("a keyword name (first-strike)")?;
+            let Some(bit) = super::def::keyword(k) else {
+                return err(line, format!("effect grant {k:?}"));
+            };
+            (SubOp::Grant(bit), false)
+        }
+        "control" => (SubOp::Pump(0, 0), true),
+        w => return err(line, format!("effect {w:?}")),
+    };
+    let scope = match c.word("an effect scope (target, each-yours, each)")? {
+        "target" => EffectScope::Target,
+        "each-yours" => EffectScope::EachYours,
+        "each" => EffectScope::Each,
+        w => return err(line, format!("effect scope {w:?}")),
+    };
+    if c.word("a duration (eot)")? != "eot" {
+        return err(line, "an effect lasts until end of turn: eot");
+    }
+    Ok(SubEffect { op, control, scope })
+}
+
 /// A target word: `player`, `creature`, `permanent`, `any` (a player, or a
 /// creature, planeswalker or battle, CR 115.4) or `player-or-planeswalker`.
 pub(super) fn target_kind(line: u32, w: &str) -> Result<TargetKind, Problem> {
@@ -264,6 +314,7 @@ pub(super) fn word(c: &mut Cur<'_>, d: &mut Def, w: &str) -> Result<bool, Proble
         "subtype" => d.subtypes.push(c.word("a subtype name")?.to_string()),
         "static" => d.statics.push(sub_static(c)?),
         "token" => d.token = Some(super::tokens::word(c)?),
+        "effect" => d.effects.push(sub_effect(c)?),
         "as-sorcery" => match d.last {
             Owner::Activated(i) => {
                 if let Some(a) = d.activated.get_mut(i) {

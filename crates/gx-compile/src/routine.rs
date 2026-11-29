@@ -100,7 +100,7 @@ fn obj(o: ObjRef) -> String {
 
 /// A placeholder for filter words at `off` in [`Compiled::words`]; the
 /// immediate is fixed once the mana words are counted.
-fn filter_ref(c: &mut Compiled, f: &Filter, st: &Subtypes) -> Result<String, Refusal> {
+pub(crate) fn filter_ref(c: &mut Compiled, f: &Filter, st: &Subtypes) -> Result<String, Refusal> {
     let pf = filter::compile(f, Site::Other, st)?;
     let off = c.words.len();
     c.words.resize(off + pf.words(), 0);
@@ -112,7 +112,7 @@ fn filter_ref(c: &mut Compiled, f: &Filter, st: &Subtypes) -> Result<String, Ref
 
 /// A set's object filter: its zone, whose, and what, with "other" ("not
 /// the source") split off as a skip (CR 109.2).
-fn set_filter(s: &ObjSet) -> Result<(Filter, bool), Refusal> {
+pub(crate) fn set_filter(s: &ObjSet) -> Result<(Filter, bool), Refusal> {
     let ObjSet::Zone {
         zone,
         players,
@@ -348,6 +348,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             }
         }
         Effect::CreateTokens(k) => tokens::line(k, c, t)?,
+        Effect::Continuous(x) => crate::effects::line(x, c, &mut t.lines, &mut t.next, t.st)?,
     }
     Ok(())
 }
@@ -393,7 +394,7 @@ pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
         text.push_str(&l);
         text.push('\n');
     }
-    c.regs = t.next.max(1);
+    c.regs = t.next.max(1) | crate::effects::sets(&t.lines);
     c.ops = assemble_text(text.trim_end())?;
     Ok(c)
 }

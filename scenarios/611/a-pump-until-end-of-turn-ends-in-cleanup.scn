@@ -1,0 +1,44 @@
+# A spell gives a target creature +2/+2 until end of turn: the creature has
+# it after the spell resolves, a second creature does not, and in the
+# cleanup step the effect ends together with the damage marked on it.
+scenario a-pump-until-end-of-turn-ends-in-cleanup
+cites 611.2 611.2a 514.2
+source cr-rule 611.2a
+seats 2
+format duel
+tag effect layers turn
+def "Sudden Vigor" instant cost {G} target creature effect pump +2/+2 target eot
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 hand "Sudden Vigor" as @vigor
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Field Hound" as @other
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 end
+priority p1
+
+[actions]
+p1 cast @vigor target @hound
+p1 pass
+p2 pass
+p1 op DEAL_DAMAGE @hound @hound 3
+
+[expect]
+power @hound 4
+toughness @hound 4
+power @other 2
+damage @hound 3
+zone @hound battlefield
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+power @hound 2
+toughness @hound 2
+damage @hound 0
+zone @hound battlefield

@@ -124,6 +124,8 @@ pub enum Effect {
     AddMana(Vec<(Mana, u8)>),
     /// Create tokens (CR 111.1, 701.7a).
     CreateTokens(Box<crate::tokens::CreateTokens>),
+    /// A continuous effect until end of turn (CR 611.2; `continuous`).
+    Continuous(crate::continuous::Continuous),
 }
 
 /// An ability's announced targets and its effects in order.

@@ -1070,6 +1070,14 @@ appear elsewhere and mean a catalogue op.
 | `ENCODE` | [702-b-zones](../rules/702-b-zones.md) | `EXILE`, then `LINK` | the encoded card is a linked-ability record (CR 702.99, 607) |
 | "the destroy op", "block-propagation op" | [702-a-static](../rules/702-a-static.md), [702-a-combat-damage](../rules/702-a-combat-damage.md) | `DESTROY`; a `control::combat` step | prose, not names |
 
+**`ADD_EFFECT` operands (built, w7-effect).** `effect` is an immediate: bits 0
+to 7 the first part in the running routine's part list, bits 8 to 11 a set
+register plus one (0: the scope is the `obj` operand). `index` is a `ce::dur`
+code. The op emits one `CeAdd`; the control change follows from layer 2
+([06 "Records from a resolution"](06-layers.md#records-from-a-resolution)).
+`SET_FILTER` is still planned: a routine fills the set with `FOR_EACH_OBJ` and
+`SET_ADD`.
+
 ### Planned ops
 
 These rows are designed, not built: `gx-prog::op` has none of them, so they sit

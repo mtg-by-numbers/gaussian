@@ -4,6 +4,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod effects;
 pub mod family;
 pub mod filter;
 pub mod keyword;

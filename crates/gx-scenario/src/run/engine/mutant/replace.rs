@@ -13,6 +13,8 @@ use gx_core::control::{Ctx, FrameKind, replace_run};
 use gx_state::journal::Full;
 use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::store::d07_replacement::ReplaceFrame;
+use gx_state::zone;
+use gx_view::repl_index::stub;
 
 /// A field's place after the applied-set bytes, as `replace::Off` reads it.
 const fn rel(field: usize) -> usize {
@@ -73,5 +75,45 @@ impl<G: Layout> Game<G> {
             cx.set(iter, 2, 0)?;
             cx.set_pc(below.at, below.pc.saturating_add(1))
         })
+    }
+}
+
+impl<G: Layout> Game<G> {
+    /// The stub id a card name keeps, as the mutation allows (07's stubs).
+    pub(in crate::run::engine) fn stub_id(&mut self, name: &str) -> Option<u16> {
+        let id = self.trig_stub(stub::by_name(name)?)?;
+        let family: &[&str] = match self.mutation {
+            Mutation::ModifyIgnored => &["Stub Gain Plus One", "Stub Double Counters"],
+            Mutation::InsteadIgnored => &[
+                "Stub Draw Two",
+                "Stub Draw To Life",
+                "Stub May Draw Two",
+                "Stub Die To Exile",
+                "Stub Destroy To Exile",
+                "Stub Destroy Self To Exile",
+            ],
+            Mutation::SkipIgnored => &["Stub Skip Step", "Stub Skip Step Gain"],
+            Mutation::CantIgnored => &["Stub Opponents Cant Gain"],
+            Mutation::PreventionIgnored => &[
+                "Stub Prevent Self",
+                "Stub Prevent From Opponents",
+                "Stub Double Prevent One",
+            ],
+            _ => &[],
+        };
+        if family.contains(&name) {
+            return None;
+        }
+        let first = match self.mutation {
+            Mutation::NoReplacements => return None,
+            Mutation::OneReplacementOnly => {
+                let r = self.g.regions();
+                !(0..r.slots.len()).any(|i| {
+                    !zone::bit(r.free, i) && r.slots.get(i).is_some_and(|s| s.card >= stub::FIRST)
+                })
+            }
+            _ => true,
+        };
+        first.then_some(id)
     }
 }

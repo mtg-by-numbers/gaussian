@@ -1,0 +1,61 @@
+//! `gx-bench::real::effects`: the layer parts of the continuous effects a
+//! card's routines make (CR 611.2), served by `Program::part` for the
+//! records `ADD_EFFECT` writes (`gx-core::exec::effect`).
+//!
+//! A record names the routine that made it: the spell's (the card id), an
+//! activated ability's (`ABILITIES + card * 8 + i`) or a triggered
+//! ability's (`TRIGGERS + card * 8 + i`); its part index is the effect's
+//! slot in that routine's `gx_compile::effects::Table`. Every part is
+//! scoped by its record (a locked object or set, CR 611.2c), so the
+//! filter is the source's and never read. Nothing here runs per event:
+//! the walk asks for a record's parts when `ce` is rebuilt.
+
+use gx_compile::effects::{EffectPart, Rows, Table};
+use gx_compile::layout::Row;
+use gx_compile::statics::Op as COp;
+use gx_view::ce::part::{Filter, Op, Part, layer};
+
+use super::{ABILITIES, TRIGGERS, statics::BASE};
+
+fn part_of(e: EffectPart) -> Part {
+    let (layer, op, arg, p, t) = match e.op {
+        COp::ModPt { p, t } => (layer::L7C, Op::ModPt, 0, p, t),
+        COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0),
+        COp::Control => (layer::L2, Op::Control, Part::EFFECT_CONTROLLER, 0, 0),
+    };
+    Part {
+        layer,
+        op,
+        arg,
+        p,
+        t,
+        from_regs: e.from_regs,
+        cda: false,
+        filter: Filter::SELF,
+    }
+}
+
+/// The table of routine `routine` among `rows` (card id = index + 1).
+fn table(rows: &[Row], routine: u16) -> Option<&Table> {
+    let row = |card: u16| rows.get(usize::from(card).checked_sub(1)?);
+    let e = |card: u16| row(card).map(|r| &r.effects);
+    if routine < BASE {
+        return e(routine).map(|x| &x.spell);
+    }
+    let (base, triggers) = if routine >= TRIGGERS {
+        (TRIGGERS, true)
+    } else if routine >= ABILITIES {
+        (ABILITIES, false)
+    } else {
+        return None;
+    };
+    let k = routine.checked_sub(base)?;
+    let x = e(k / 8)?;
+    let tables = if triggers { &x.triggers } else { &x.abilities };
+    tables.get(usize::from(k % 8))
+}
+
+/// Part `part` of the effects routine `routine` makes, if it has one.
+pub fn part(rows: &[Row], routine: u16, part: u8) -> Option<Part> {
+    Rows::part(table(rows, routine)?, part).map(part_of)
+}

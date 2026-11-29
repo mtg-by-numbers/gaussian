@@ -7,6 +7,7 @@
 pub mod ability;
 pub mod card;
 pub mod change;
+pub mod continuous;
 pub mod cost;
 pub mod effect;
 pub mod filter;

@@ -1,0 +1,261 @@
+//! `gx-core::exec` continuous-effect op (CR 611.2; 06 "Records" and
+//! "Locked sets"): `ADD_EFFECT effect, obj, duration`.
+//!
+//! `ADD_EFFECT` stages one `CeAdd` through the routine's open batch (one
+//! batch of its own when none is open). Operands (02 "Op catalogue"):
+//! - `a`, an immediate: bits 0 to 7 the effect's first part in the
+//!   program's part list of the running routine (`Program::part(routine,
+//!   i)`; the record expands to the parts after it up to a gap); bits 8 to
+//!   11, when not 0, name set register `(a >> 8) - 1` as the scope.
+//! - `b`, the affected object when `a` names no set (a target register or
+//!   `ctx.self`). A dead or stale one makes nothing (CR 608.2b, 400.7).
+//! - `c`, the duration code (`ce::dur`): until end of turn (CR 611.2a, ends
+//!   in cleanup, 514.2) or until end of combat.
+//!
+//! The record (06-ce-record.toml): its source is `ctx.source`, its
+//! controller `ctx.controller`, its routine the running one (found as the
+//! stack object resolving it: the spell itself, or the ability whose
+//! source is `ctx.source`), its timestamp the store's next, which the fold
+//! stamps (CR 613.7). A part marked `from_regs` names in `p` and `t` the
+//! registers whose values are copied into the record's `regs` now: X is
+//! fixed when the effect is made (CR 611.2d). The scope is one locked
+//! object, or the set register's members copied into a free locked set
+//! (CR 611.2c): an object that arrives later is not affected.
+//!
+//! A full record table or locked-set pool, or a full staging buffer, is
+//! `ExecError::Staging`: a counted capacity stall (`control::exec_error`,
+//! D6), never a panic.
+//!
+//! Cost: the op runs only when a routine holds it. One record costs one
+//! `CeAdd` (14 payload words, plus S/16 for a locked set: the set is copied
+//! once); the scans are the 32-bit free masks, the open batch's staged
+//! rows and the stack segment. Nothing runs per event, decision or slot.
+
+use gx_prog::op::{Ctx, Instr, Opcode, REGS};
+use gx_state::event::emit::{ce_flag, ce_scope, dur, record_to_words, set_tail};
+use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::store::ObjRef;
+use gx_state::store::d06_layers::CeRecord;
+use gx_state::zone;
+
+use super::{Exec, ExecError, Routine, live};
+
+/// u32 words of the largest locked set (S/32 at eight seats, S = 1,024).
+const LOCKED_WORDS_MAX: usize = 32;
+
+/// `a`'s bits naming the set register (plus one).
+const SET_SHIFT: u16 = 8;
+
+/// Whether bit `i` of a free mask is set (free).
+fn free(words: &[u32], i: usize) -> bool {
+    words.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) != 0)
+}
+
+impl Exec<'_> {
+    /// Indices the open batch's staged `CeAdd` rows already claim: records
+    /// in the low word, locked sets in the high word, as bit masks of the
+    /// first 32 records (enough: a batch holds few effects).
+    fn claimed(&self) -> (u64, u32) {
+        let (mut recs, mut sets) = (0u64, 0u32);
+        for ev in self.work.staged.iter().take(self.staged) {
+            if ev.event_kind() != Some(K::CeAdd) {
+                continue;
+            }
+            if let Some(b) = 1u64.checked_shl(ev.c()) {
+                recs |= b;
+            }
+            let w = self.work.payload.get(ev.a as usize + 2..ev.a as usize + 4);
+            if let Some(&[lo, hi]) = w {
+                let scope = u32::from(lo) | u32::from(hi) << 16;
+                if let Some(s) = ce_scope::set(scope) {
+                    sets |= 1 << s;
+                }
+            }
+        }
+        (recs, sets)
+    }
+
+    /// The running routine's id: the stack object that is `ctx.source`
+    /// itself (a spell) or whose source it is (an ability), topmost first.
+    fn routine_id<G: EmitStore + ?Sized>(&self, g: &mut G) -> u16 {
+        let src = self
+            .ctx
+            .slots
+            .get(Ctx::Source as usize)
+            .copied()
+            .unwrap_or(0);
+        let r = g.regions();
+        for &slot in zone::segment(r.order, r.zones, r.index, zone::stack(r.n)) {
+            let Some(s) = r.slots.get(usize::from(slot)) else {
+                continue;
+            };
+            let me = ObjRef {
+                slot,
+                incarnation: s.incarnation,
+            };
+            if (s.stack_source == 0 && me.to_u32() == src) || (src != 0 && s.stack_source == src) {
+                return s.stack_ability;
+            }
+        }
+        0
+    }
+
+    /// The members of set register `i`, as locked-set words (S/32).
+    fn set_words<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        i: usize,
+        out: &mut [u16],
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let bad = ExecError::Operand {
+            pc,
+            op: Opcode::AddEffect,
+        };
+        let at = usize::from(self.sets.ok_or(bad)?);
+        let r = g.regions();
+        let k = usize::from(*r.frames.get(at + set_tail::K).ok_or(bad)?);
+        let len = r.slots.len() / 8;
+        if i >= k {
+            return Err(bad);
+        }
+        let reg = at + set_tail::SETS + i * len;
+        let bytes = r.frames.get(reg..reg + len).ok_or(bad)?;
+        for (pair, four) in out
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
+            .zip(bytes.as_chunks::<4>().0)
+        {
+            let w = u32::from_le_bytes(*four);
+            *pair = [w as u16, (w >> 16) as u16];
+        }
+        Ok(())
+    }
+
+    /// Runs `ADD_EFFECT` (CR 611.2).
+    pub(super) fn effect_step<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let op = ins.op;
+        let [a, b, c] = ins.args;
+        let bad = ExecError::Operand { pc, op };
+        let (a, kind) = (Self::imm(a), Self::imm(c));
+        let part = a as u8;
+        let set = usize::from(a >> SET_SHIFT & 0xF);
+        let dur_kind = match u8::try_from(kind) {
+            Ok(d @ (dur::INDEFINITE | dur::END_OF_TURN | dur::END_OF_COMBAT)) => d,
+            _ => return Err(bad),
+        };
+        let scope = if set == 0 {
+            let Some(si) = self.val(routine, b, pc, op)?.and_then(|v| live(g, v)) else {
+                return Ok(());
+            };
+            let inc = g.regions().slots.get(si).map_or(0, |s| s.incarnation);
+            ObjRef {
+                slot: si as u16,
+                incarnation: inc,
+            }
+            .to_u32()
+        } else {
+            0
+        };
+        let rid = self.routine_id(g);
+        let prog = self.work.derive.prog;
+        let first = prog.part(rid, part).ok_or(bad)?;
+        let mut regs = [0i16; 3];
+        for i in 0..8u8 {
+            let Some(p) = prog.part(rid, part.wrapping_add(i)) else {
+                break;
+            };
+            if p.from_regs {
+                let reg = |x: i16| {
+                    let r = usize::try_from(x).ok().filter(|&r| r < usize::from(REGS));
+                    r.and_then(|r| self.regs.r.get(r)).map(|&v| v as u16 as i16)
+                };
+                regs = [reg(p.p).ok_or(bad)?, reg(p.t).ok_or(bad)?, 0];
+                break;
+            }
+        }
+        let rec = CeRecord {
+            src: self
+                .ctx
+                .slots
+                .get(Ctx::Source as usize)
+                .copied()
+                .unwrap_or(0),
+            scope,
+            routine: rid,
+            part,
+            layer: first.layer,
+            dur_kind,
+            regs,
+            ..CeRecord::ZERO
+        };
+        self.stage_record(g, rec, set, pc)
+    }
+
+    /// Stages `rec` as a `CeAdd` into a free record, with set register
+    /// `set - 1` copied into a free locked set when `set` is not 0.
+    fn stage_record<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        mut rec: CeRecord,
+        set: usize,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let (recs, sets) = self.claimed();
+        let stall = ExecError::Staging(pc);
+        let (k, locked) = {
+            let r = g.regions();
+            let k = (0..r.ce.len())
+                .find(|&k| free(r.ce_free, k) && (k >= 64 || recs & 1 << k == 0))
+                .ok_or(stall)?;
+            let locked = if set == 0 {
+                None
+            } else {
+                let s = (0..ce_scope::SETS as usize)
+                    .find(|&s| free(r.locked_free, s) && sets & 1 << s == 0)
+                    .ok_or(stall)?;
+                Some(s)
+            };
+            (k, locked)
+        };
+        if let Some(s) = locked {
+            rec.scope = ce_scope::SET + s as u32;
+        }
+        rec.set_controller(
+            self.ctx
+                .slots
+                .get(Ctx::Controller as usize)
+                .map_or(0, |&s| s as u8),
+        );
+        rec.set_flags(ce_flag::LOCKED);
+        let words = if locked.is_some() {
+            g.regions().slots.len() / 16
+        } else {
+            0
+        };
+        let at = self.payload;
+        let n = gx_state::event::emit::RECORD_WORDS + words;
+        let mut locked_words = [0u16; 2 * LOCKED_WORDS_MAX];
+        let tail = locked_words.get_mut(..words).ok_or(stall)?;
+        if set != 0 {
+            self.set_words(g, set - 1, tail, pc)?;
+        }
+        let dst = self.work.payload.get_mut(at..at + n).ok_or(stall)?;
+        let (head, rest) = dst.split_at_mut(gx_state::event::emit::RECORD_WORDS);
+        if !record_to_words(&rec, head) {
+            return Err(stall);
+        }
+        rest.copy_from_slice(tail);
+        let ev = Event::new(K::CeAdd, 0).with_a(at as u32).with_c(k as u32);
+        self.stage(ev, pc)?;
+        self.payload += n;
+        Ok(())
+    }
+}

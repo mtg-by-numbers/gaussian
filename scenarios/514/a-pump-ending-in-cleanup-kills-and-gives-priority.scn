@@ -1,0 +1,40 @@
+# A creature is kept alive only by a pump until end of turn: a -1/-1
+# counter arrives after the pump. In cleanup the pump ends, the creature
+# has toughness 0 and dies at the state-based check that follows, so the
+# active seat receives priority in that cleanup step.
+scenario a-pump-ending-in-cleanup-kills-and-gives-priority
+cites 514.3a
+source cr-rule 514.3a
+seats 2
+format duel
+tag effect turn sba
+def "Sudden Vigor" instant cost {G} target creature effect pump +1/+1 target eot
+def "Marsh Vole" creature 1/1
+
+[setup]
+card p1 hand "Sudden Vigor" as @vigor
+card p1 battlefield "Marsh Vole" as @vole
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 end
+priority p1
+
+[actions]
+p1 cast @vigor target @vole
+p1 pass
+p2 pass
+p1 op ADD_COUNTERS @vole -1/-1 1
+
+[expect]
+power @vole 1
+toughness @vole 1
+zone @vole battlefield
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @vole graveyard
+decision p1 priority cleanup
