@@ -371,7 +371,9 @@ After an `activated` word, `cost sacrifice this`, `cost sacrifice N "F"`,
 `{T}` (CR 602.2b, 118.3), in printed order: `gx_prog::spell::Leg`s of
 `Ability::costs`, paid at the Activate frame's cost stage (701.21a, 701.9a,
 119.4). A chosen part is one decision per object, answered by the
-`activate` pairs above. `as-sorcery` gives the ability sorcery timing
+`activate` pairs above. A part chooses 1 to 15 objects and an ability has at
+most 15 parts: the Activate frame counts both in four bits, so the parser
+refuses more at the `def` line. `as-sorcery` gives the ability sorcery timing
 (602.5d).
 
 A `target` or `where` word after an `activated` or `triggered` word belongs
@@ -379,12 +381,17 @@ to that ability (CR 115.1c, 115.1d); before any ability word, to the spell.
 `any` is a player, or a creature, planeswalker or battle (115.4);
 `player-or-planeswalker` a player or a planeswalker. `where you-own` is the
 owner patch (108.3), `where another` the source atom (`NE`: not the ability's
-source), `where subtype NAME` and `not-subtype NAME` the subtype atom.
+source), `where subtype NAME` and `not-subtype NAME` the subtype atom. `target
+spell` is a spell or ability on the stack, never the one targeting (115.5). One
+filter takes one patch word and at most four atoms, three on an ability's
+target (the mutant `SourceNeverTarget` adds one there); the parser refuses more
+at the `def` line.
 
 `filter "WORDS"` appends one encoded filter (`Filter::encode`, 02 "Filters in
-routines") to the constant pool of the same routine, after its `adds` words:
-the first filter of a routine with no `adds` is `#0`, the operand of
-`FOR_EACH_OBJ` and `COUNT`. Its words are card types (all required) and the
+routines") to the constant pool of the same routine, after its `adds` words,
+in a slot of `MAX_WORDS` (45) words padded with zeros: the first filter of a
+routine with no `adds` is `#0`, the second `#45`, the operand of
+`FOR_EACH_OBJ` and `COUNT`. A mutant that shortens one filter moves no other. Its words are card types (all required) and the
 `where` words above, with the battlefield as its zone literal.
 
 `subtype NAME` gives the face a subtype (at most four, CR 205.3a);
@@ -615,7 +622,7 @@ implements the trait; today `DryEngine` allocates nothing.
 ### Failure modes
 
 <details>
-<summary>Full numbers: failure modes, 11 rows</summary>
+<summary>Full numbers: failure modes, 12 rows</summary>
 
 | Case | CR | Handling |
 |---|---|---|
@@ -630,13 +637,14 @@ implements the trait; today `DryEngine` allocates nothing.
 | An `op` runs while a decision is already posed: the posed legal list is not listed again, so `offered` and `castable` read the list from before the op (known defect, not fixed: see "Scenarios") | none | write the op before the first expectation that poses the decision, or change the state with a decision verb instead |
 | An `op` action suspends at a replacement choice with batches still to emit (`DRAW n`, `DEAL_DAMAGE`) | 616.1 | `not-impl`: the one-op routine has no `Resolve` frame to restart it; a one-batch op (several objects included) ends with its batch. A resolving spell's op restarts through its `Resolve` frame, so a scenario casts a spell to prove a restart |
 | A setup line, tape result or action the engine cannot run yet | none | `Refusal::NotImpl`: the run is `not-impl` with the reason at that line, counted as `dry` |
+| A `def` the engine cannot hold: a cost part over 15 objects, over 15 cost parts, a filter over its atoms or with two patch words, over 1,024 `def` lines (each routine band, abilities `0x1000`, triggers `0x3000`, statics `0x5000`, holds 1,024 rows of 8), over 8 statics on one row | 602.2b | `invalid` at the `def` line (parse), or `fail` at that line (`ScenarioProgram::new`) |
 
 </details>
 
 ## Scenarios
 
 <details>
-<summary>Every scenario and what it proves: 38 rows</summary>
+<summary>Every scenario and what it proves: 39 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -671,7 +679,8 @@ implements the trait; today `DryEngine` allocates nothing.
 | `scenarios/702/` flash, hexproof, shroud, haste with a `{T}` cost, and five evasion files (intimidate, shadow, horsemanship, fear, skulk) | 702.8a, 702.11b, 702.18a, 702.10c, 702.13b, 702.28b, 702.31b, 702.36b, 702.118b, 509.1b |
 | `scenarios/903/deck-size-is-checked.scn`, `deck-singleton-is-checked.scn`, `deck-identity-is-checked.scn`, `commander-x-leaves-room-for-the-tax.scn`; `800/an-attacked-seat-leaves-before-damage.scn` gains a mutant | 903.5a, 903.5b, 903.5c, 903.8, 107.3a, 802.3 |
 | `scenarios/602/a-sacrifice-cost-is-paid-on-activation.scn`, `a-sacrifice-cost-takes-another-creature-you-control.scn`, `an-ability-activated-only-as-a-sorcery.scn`; `119/paying-life-needs-that-much-life.scn`; `701/a-discard-cost-discards-the-chosen-card.scn`: activation cost parts and timing | 602.2b, 701.21, 701.21a, 119.4, 701.9, 701.9a, 701.9b, 602.5d |
-| `scenarios/115/an-activated-ability-targets.scn`, `an-ability-whose-target-left-does-nothing.scn`, `a-trigger-chooses-its-target.scn`; `603/a-trigger-with-no-legal-target-is-removed.scn`: targets of abilities, the source as a target | 115.1c, 115.5, 115.1d, 603.3d |
+| `scenarios/115/an-activated-ability-targets.scn`, `an-ability-whose-target-left-does-nothing.scn`, `a-trigger-chooses-its-target.scn`; `603/a-trigger-with-no-legal-target-is-removed.scn`: targets of abilities, the source as a target, a target gone at resolution | 115.1c, 115.1d, 603.3d |
+| `scenarios/115/a-spell-is-not-its-own-target.scn`: a spell that targets a spell is not castable alone, is with another spell on the stack, and an ability may target its own source | 115.5 |
 | `scenarios/205/a-face-has-its-subtypes.scn`, `613/layer-four-changes-subtypes.scn`: face subtypes, a subtype filter, layer 4 add, remove and set | 205.3a, 613.1d |
 | `scenarios/115/any-target-and-player-or-planeswalker.scn`, `a-creature-target-is-a-permanent.scn`; `108/a-you-own-target.scn`: what a target word means | 115.4, 115.2, 109.2, 108.3, 110.2 |
 | `scenarios/102/each-opponent-is-the-other-seat.scn`, `109/each-creature-an-opponent-controls.scn`: an effect on each opponent and on each object of a filtered set | 102.2, 109.5 |

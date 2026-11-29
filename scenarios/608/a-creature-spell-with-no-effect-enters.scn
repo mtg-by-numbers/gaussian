@@ -1,6 +1,9 @@
 # A creature spell with a cost and no effect (its routine does nothing) is
 # put on the stack and resolves: it still becomes a permanent on the
 # battlefield (CR 608.3a). It neither stays on the stack nor vanishes.
+# A def with a cost compiles a routine of RET alone, so this covers that
+# routine; the routine-less stub (compiled = false) is covered by
+# crates/gx-core/tests/cast_resolve.rs.
 scenario a-creature-spell-with-no-effect-enters
 cites 608.3a
 source cr-rule 608.3a

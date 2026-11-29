@@ -181,14 +181,18 @@ pub(in crate::dsl) fn filter_words(line: u32, s: &str) -> Result<FilterWords, Pr
     Ok(f)
 }
 
+/// Objects one cost part may choose, and cost parts one ability may have:
+/// the Activate frame counts both in a 4-bit field (REVIEW-328 F4).
+pub const MAX_COST: usize = 15;
+
 fn count(c: &mut Cur<'_>, what: &str) -> Result<u16, Problem> {
     let line = c.line;
     u16::try_from(c.uint(what)?)
         .ok()
-        .filter(|&n| n >= 1)
+        .filter(|&n| (1..=MAX_COST as u16).contains(&n))
         .ok_or_else(|| Problem {
             line,
-            msg: format!("{what}: 1 to 65535"),
+            msg: format!("{what}: 1 to {MAX_COST}"),
         })
 }
 
@@ -280,7 +284,11 @@ fn adds(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     if !is_mana(m) {
         return err(line, format!("bad mana word {m:?}"));
     }
-    let Some(a) = d.activated.last_mut() else {
+    // The open routine's, as `cost` and `target` (REVIEW-328 F20).
+    let Some(a) = (match d.last {
+        Owner::Activated(i) => d.activated.get_mut(i),
+        _ => None,
+    }) else {
         return err(line, "adds follows an activated ability");
     };
     a.adds.push(m.to_string());
@@ -347,14 +355,83 @@ pub(super) fn where_(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
-/// At most four targets per ability (02 "Subtypes in faces and filters").
+/// Whether one filter's `where` words fit it (02 "Filter form"): at most
+/// one context patch word, and at most `MAX_ATOMS` residual atoms, one
+/// kept free on an ability's target, where `SourceNeverTarget` adds one
+/// (REVIEW-328 F5).
+fn fits<'a>(wheres: impl Iterator<Item = &'a Where>, spare: usize) -> Result<(), String> {
+    let (mut patches, mut atoms) = (0, 0);
+    for w in wheres {
+        match w {
+            Where::YouControl | Where::OpponentControls | Where::YouOwn => patches += 1,
+            _ => atoms += 1,
+        }
+    }
+    let room = gx_prog::filter::MAX_ATOMS - spare;
+    if patches > 1 {
+        return Err("one filter takes one of you-control, opponent-controls and you-own".into());
+    }
+    if atoms > room {
+        return Err(format!("{atoms} where atoms: a filter here holds {room}"));
+    }
+    Ok(())
+}
+
+/// One aim's targets and filters fit (`fits`); `spare` atoms kept free
+/// on each target.
+fn aim_fits(
+    targets: usize,
+    wheres: &[(u8, Where)],
+    filters: &[FilterWords],
+    spare: usize,
+) -> Result<(), String> {
+    for i in 0..targets {
+        fits(
+            wheres
+                .iter()
+                .filter(|(at, _)| usize::from(*at) == i)
+                .map(|(_, w)| w),
+            spare,
+        )?;
+    }
+    filters.iter().try_for_each(|f| fits(f.wheres.iter(), 0))
+}
+
+/// At most four targets per ability (02 "Subtypes in faces and filters"),
+/// at most [`MAX_COST`] cost parts per activated ability (REVIEW-328 F4),
+/// and every filter fits its words (`fits`).
 pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     let many = d.activated.iter().any(|a| a.aim.targets.len() > 4)
         || d.triggered.iter().any(|t| t.aim.targets.len() > 4);
     if many {
         return err(line, "an ability has at most 4 targets");
     }
-    Ok(())
+    if d.activated.iter().any(|a| a.costs.len() > MAX_COST) {
+        return err(
+            line,
+            format!("an ability has at most {MAX_COST} cost parts"),
+        );
+    }
+    let mut legs = d
+        .activated
+        .iter()
+        .flat_map(|a| &a.costs)
+        .filter_map(|l| match l {
+            LegWord::Sacrifice(_, f) | LegWord::Discard(_, f) => Some(f),
+            _ => None,
+        });
+    let aims = d
+        .activated
+        .iter()
+        .map(|a| &a.aim)
+        .chain(d.triggered.iter().map(|t| &t.aim));
+    aim_fits(d.targets.len(), &d.wheres, &d.filters, 0)
+        .and_then(|()| {
+            aims.clone()
+                .try_for_each(|a| aim_fits(a.targets.len(), &a.wheres, &a.filters, 1))
+        })
+        .and_then(|()| legs.try_for_each(|f| fits(f.wheres.iter(), 0)))
+        .or_else(|e| err(line, e))
 }
 
 /// The words of activated and triggered abilities.

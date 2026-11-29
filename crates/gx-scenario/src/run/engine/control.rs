@@ -147,11 +147,10 @@ impl<G: Layout> Game<G> {
         self.mutate_deal().map_err(at(0))
     }
 
-    /// A target handle's code operand: its live slot + 16 (as `cast`'s).
+    /// A target handle's code operand: its slot + 16, as `cast`'s, following
+    /// the card to the stack or exile (16 "Handles"; REVIEW-328 F7).
     fn target_slot(&mut self, h: &str) -> Result<u32, Refusal> {
-        self.live_slot(h)
-            .map(|s| s as u32 + 16)
-            .ok_or_else(|| refused(format!("@{h} is gone")))
+        self.slot_of(h).map(|s| s + 16)
     }
 
     /// The action code a decision verb names (04 action classes).

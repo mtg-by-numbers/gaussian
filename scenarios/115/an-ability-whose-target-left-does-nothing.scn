@@ -1,6 +1,10 @@
 # An activated ability whose only target left the battlefield before it
-# resolves does nothing: none of its effect happens. Its "another" target
-# word excludes its own source.
+# resolves does nothing: its target is illegal as it resolves, so none of
+# its effect happens (CR 608.2b). Its "another" target word excludes its
+# own source: with mana for it still in the pool and no other creature
+# left, the ability is not offered. 608.2b is named here, not cited: the
+# mutant NoTargetRecheck skips the recheck for spells only, so this
+# ability would not fail on it.
 scenario an-ability-whose-target-left-does-nothing
 cites 115.1c
 source cr-rule 115.1c
@@ -13,7 +17,7 @@ def "Field Hound" creature 2/2
 [setup]
 card p1 battlefield "Spark Adept" as @adept
 card p2 battlefield "Field Hound" as @hound
-mana p1 {1}
+mana p1 {2}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1
@@ -30,3 +34,5 @@ zone @hound exile
 life p1 20
 damage @adept 0
 decision p1 priority main1
+pool p1 1
+not-offered activate @adept

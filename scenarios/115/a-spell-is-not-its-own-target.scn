@@ -1,0 +1,67 @@
+# A spell or ability on the stack is not a legal target for itself, and
+# only for itself. An instant that targets a spell, alone in its owner's
+# hand with nothing on the stack, cannot be cast: the only spell it could
+# target would be itself. With another spell on the stack it can be cast,
+# and that spell is its target. An activated ability may still target its
+# own source: the source is a permanent, not the ability.
+scenario a-spell-is-not-its-own-target
+cites 115.5
+source cr-rule 115.5
+seats 2
+format duel
+tag cast target
+def "Hush Ward" instant cost {U} target spell does "EXILE r0; RET"
+def "Spark Jab" instant cost {R} target player does "LOSE_LIFE r0, #3; RET"
+def "Spark Adept" creature 1/4 activated {1} "DEAL_DAMAGE ctx.self, r0, #2; RET" target creature
+
+[setup]
+card p1 hand "Hush Ward" as @ward
+card p1 battlefield "Spark Adept" as @adept
+card p2 hand "Spark Jab" as @jab
+mana p1 {U}{U}
+mana p2 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+count p1 stack 0
+not-castable @ward
+
+[actions]
+p1 activate @adept target @adept
+p1 pass
+p2 pass
+
+[expect]
+damage @adept 2
+count p1 stack 0
+not-castable @ward
+
+[actions]
+p1 pass
+p2 cast @jab target p1
+
+[expect]
+zone @jab stack
+decision p2 priority main1
+
+[actions]
+p2 pass
+
+[expect]
+decision p1 priority main1
+castable @ward
+
+[actions]
+p1 cast @ward target @jab
+p1 pass
+p2 pass
+
+[expect]
+zone @jab exile
+zone @ward graveyard
+life p1 20
+count p1 stack 0
+decision p1 priority main1

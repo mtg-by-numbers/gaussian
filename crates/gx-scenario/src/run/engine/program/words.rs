@@ -10,7 +10,7 @@
 
 use super::super::mutant::Mutation;
 use crate::dsl::{Activated, FilterWords, LegWord, TargetKind, Where};
-use gx_prog::filter::{Atom, Clause, Filter, atom, cmp, patch, sig};
+use gx_prog::filter::{Atom, Clause, Filter, MAX_WORDS, atom, cmp, patch, sig};
 use gx_prog::spell::{Leg, Target, leg};
 use gx_view::ce::part::zone_bit;
 use std::collections::BTreeMap;
@@ -36,46 +36,62 @@ impl Ids {
     }
 }
 
-fn push_atom(f: &mut Filter, kind: u8, c: u8, value: i16) {
-    if let Some(a) = f.atoms.get_mut(usize::from(f.atoms_n)) {
-        *a = Atom {
-            kind,
-            cmp: c,
-            value,
-            clauses: 1,
-        };
-        f.atoms_n += 1;
-    }
+/// One residual atom more, refused past `MAX_ATOMS` (REVIEW-328 F5).
+fn push_atom(f: &mut Filter, kind: u8, c: u8, value: i16) -> Result<(), String> {
+    let Some(a) = f.atoms.get_mut(usize::from(f.atoms_n)) else {
+        return Err(format!(
+            "a filter holds at most {} where atoms",
+            f.atoms.len()
+        ));
+    };
+    *a = Atom {
+        kind,
+        cmp: c,
+        value,
+        clauses: 1,
+    };
+    f.atoms_n += 1;
+    Ok(())
 }
 
 /// A filter from card types (all required), `where` words and, for a
 /// routine's set, a zone bit (02 "Filter form"; the zone is a signature
 /// literal). `FilterPatchIgnored` drops the patch and
-/// `FilterResidualIgnored` the atoms.
+/// `FilterResidualIgnored` the atoms. More atoms than `MAX_ATOMS`, or a
+/// second context patch word in the clause, is refused (REVIEW-328 F5).
 pub(super) fn filter(
     types: u16,
     wheres: &[&Where],
     zone: u8,
     ids: &mut Ids,
     m: Mutation,
-) -> Filter {
+) -> Result<Filter, String> {
     let mut f = Filter::ANY;
     let mut c = Clause::default();
     let lit = u128::from(types) << sig::TYPES | u128::from(zone) << sig::ZONE;
     c.mask = lit;
     c.want = lit;
     let mut clause = lit != 0;
+    let mut patched = false;
     for w in wheres {
-        clause |= matches!(
-            w,
-            Where::YouControl | Where::OpponentControls | Where::YouOwn
-        );
+        let p = match w {
+            Where::YouControl => Some(patch::CTRL_EQ),
+            Where::OpponentControls => Some(patch::CTRL_NE),
+            Where::YouOwn => Some(patch::OWNER_EQ),
+            _ => None,
+        };
+        if let Some(p) = p {
+            if patched {
+                return Err(
+                    "one clause holds one of you-control, opponent-controls and you-own".into(),
+                );
+            }
+            (patched, clause, c.patch) = (true, true, p);
+        }
         match w {
-            Where::YouControl => c.patch = patch::CTRL_EQ,
-            Where::OpponentControls => c.patch = patch::CTRL_NE,
-            Where::YouOwn => c.patch = patch::OWNER_EQ,
-            Where::PowerAtMost(n) => push_atom(&mut f, atom::POWER, cmp::LE, *n),
-            Where::Another => push_atom(&mut f, atom::SOURCE, cmp::NE, 1),
+            Where::YouControl | Where::OpponentControls | Where::YouOwn => {}
+            Where::PowerAtMost(n) => push_atom(&mut f, atom::POWER, cmp::LE, *n)?,
+            Where::Another => push_atom(&mut f, atom::SOURCE, cmp::NE, 1)?,
             Where::Subtype(s) | Where::NotSubtype(s) => {
                 let c = if matches!(w, Where::Subtype(_)) {
                     cmp::EQ
@@ -83,7 +99,7 @@ pub(super) fn filter(
                     cmp::NE
                 };
                 let id = i16::try_from(ids.id(s)).unwrap_or(i16::MAX);
-                push_atom(&mut f, atom::SUBTYPE, c, id);
+                push_atom(&mut f, atom::SUBTYPE, c, id)?;
             }
         }
     }
@@ -98,11 +114,11 @@ pub(super) fn filter(
         f.n = 1;
         f.clauses[0] = c;
     }
-    f.with_reads()
+    Ok(f.with_reads())
 }
 
 /// A [`FilterWords`] as a filter, with `zone` as its signature literal.
-fn words_filter(fw: &FilterWords, zone: u8, ids: &mut Ids, m: Mutation) -> Filter {
+fn words_filter(fw: &FilterWords, zone: u8, ids: &mut Ids, m: Mutation) -> Result<Filter, String> {
     let ws: Vec<&Where> = fw.wheres.iter().collect();
     filter(fw.types, &ws, zone, ids, m)
 }
@@ -129,8 +145,10 @@ pub(super) fn target(k: TargetKind, m: Mutation) -> Target {
         TargetKind::Permanent => (bf, 0, false),
         TargetKind::Any => (bf, CREATURE | PLANESWALKER | BATTLE, true),
         TargetKind::PlayerOrPlaneswalker => (bf, PLANESWALKER, true),
-        // A spell or ability on the stack (CR 115.1a).
-        TargetKind::Spell => (zone_bit::STACK, 0, false),
+        // A spell or ability on the stack (CR 115.1a). Under
+        // `SpellTargetsItself` the spec offers a candidate the stack does
+        // not hold, as an engine that lists the spell itself does (CR 115.5).
+        TargetKind::Spell => (zone_bit::STACK, 0, m == Mutation::SpellTargetsItself),
     };
     Target {
         zones,
@@ -142,7 +160,11 @@ pub(super) fn target(k: TargetKind, m: Mutation) -> Target {
 
 /// An ability's or a trigger's targets with their `where` words; under
 /// `SourceNeverTarget` each object target also excludes the source.
-pub(super) fn ability_targets(aim: &crate::dsl::Aim, ids: &mut Ids, m: Mutation) -> Vec<Target> {
+pub(super) fn ability_targets(
+    aim: &crate::dsl::Aim,
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<Vec<Target>, String> {
     aim.targets
         .iter()
         .enumerate()
@@ -158,61 +180,63 @@ pub(super) fn ability_targets(aim: &crate::dsl::Aim, ids: &mut Ids, m: Mutation)
             }
             let mut t = target(k, m);
             if !ws.is_empty() {
-                t.filter = filter(0, &ws, 0, ids, m);
+                t.filter = filter(0, &ws, 0, ids, m)?;
             }
-            t
+            Ok(t)
         })
         .collect()
 }
 
 /// A routine's constant pool: its `adds` words, then each `filter` encoded
-/// (`Filter::encode`), so the first filter of a pool with no `adds` is `#0`.
+/// (`Filter::encode`) in a slot of `MAX_WORDS` words, zero-padded, so the
+/// first filter of a pool with no `adds` is `#0`, the next `#45`, and no
+/// mutation that shortens one filter moves a later one (REVIEW-328 F12).
 pub(super) fn pool(
     adds: Vec<u32>,
     filters: &[FilterWords],
     ids: &mut Ids,
     m: Mutation,
-) -> Vec<u32> {
+) -> Result<Vec<u32>, String> {
     let mut out = adds;
     for fw in filters {
-        let f = words_filter(fw, zone_bit::BATTLEFIELD, ids, m);
+        let f = words_filter(fw, zone_bit::BATTLEFIELD, ids, m)?;
         let at = out.len();
-        out.resize(at + f.words(), 0);
+        out.resize(at + MAX_WORDS, 0);
         if let Some(tail) = out.get_mut(at..) {
             f.encode(tail);
         }
     }
-    out
+    Ok(out)
 }
 
 /// An activated ability's cost parts, as the mutation reads them.
-pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Vec<Leg> {
+pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>, String> {
     if m == Mutation::CostLegsDropped {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     a.costs
         .iter()
         .filter(|l| !(m == Mutation::LifeFree && matches!(l, LegWord::Life(_))))
         .map(|l| match l {
-            LegWord::SacrificeThis => Leg {
+            LegWord::SacrificeThis => Ok(Leg {
                 kind: leg::SACRIFICE_SELF,
                 n: 1,
                 filter: Filter::ANY,
-            },
-            LegWord::Sacrifice(n, fw) | LegWord::Discard(n, fw) => Leg {
+            }),
+            LegWord::Sacrifice(n, fw) | LegWord::Discard(n, fw) => Ok(Leg {
                 kind: if matches!(l, LegWord::Discard(..)) {
                     leg::DISCARD
                 } else {
                     leg::SACRIFICE
                 },
                 n: *n,
-                filter: words_filter(fw, 0, ids, m),
-            },
-            LegWord::Life(n) => Leg {
+                filter: words_filter(fw, 0, ids, m)?,
+            }),
+            LegWord::Life(n) => Ok(Leg {
                 kind: leg::LIFE,
                 n: *n,
                 filter: Filter::ANY,
-            },
+            }),
         })
         .collect()
 }

@@ -225,7 +225,8 @@ impl<G: Layout> Game<G> {
                         let has = id.is_some_and(|i| st.contains(&i));
                         check(has == *want, format!("subtype ids {st:?}"))
                     }
-                    None => Observed::Unknown,
+                    // As power and toughness (REVIEW-328 F6).
+                    None => Observed::Broken("subtype: chars failed".into()),
                 })
             }
             Expect::Deck(s, want) => match self.decks.get(usize::from(s.0)) {
