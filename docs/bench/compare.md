@@ -2,35 +2,35 @@
 
 | Question | gaussian | dirac | gorge | Comparable? |
 |---|---:|---:|---:|---|
-| One pass-only decision | 15,982&nbsp;(best) | 17,823&nbsp;(1.1x) | 149,243&nbsp;(9.3x) | partly [1] |
-| One pass-only turn | 525,821&nbsp;(best) | 586,377&nbsp;(1.1x) | 4,895,170&nbsp;(9.3x) | partly [2] |
+| One pass-only decision | 14,756&nbsp;(best) | 17,823&nbsp;(1.2x) | 149,243&nbsp;(10.1x) | partly [1] |
+| One pass-only turn | 485,476&nbsp;(best) | 586,377&nbsp;(1.2x) | 4,895,170&nbsp;(10.1x) | partly [2] |
 | Copy one mid-game state | 100,800&nbsp;(22.0x) | 4,590&nbsp;(best) | 390,470&nbsp;(85.1x) | partly [3] |
-| Try one move, take it back | 37,641&nbsp;(best) | 804,547&nbsp;(21.4x) | 1,849,108&nbsp;(49.1x) | partly [4] |
+| Try one move, take it back | 39,493&nbsp;(best) | 804,547&nbsp;(20.4x) | 1,849,108&nbsp;(46.8x) | partly [4] |
 | Bytes of one game | 221,992&nbsp;(5.2x) | 42,576&nbsp;(best) | 758,768&nbsp;(17.8x) | partly [5] |
 | Allocations per decision | 0&nbsp;(best) | 0&nbsp;(best) | 11.5&nbsp;(best is 0) | yes [6] |
-| One real game, same decks | 39,874,372&nbsp;(3.3x) | 12,060,667&nbsp;(best) | 137,729,548&nbsp;(11.4x) | partly [7] |
+| One real game, same decks | 30,450,128&nbsp;(2.5x) | 12,060,667&nbsp;(best) | 137,729,548&nbsp;(11.4x) | partly [7] |
 | One search sim, depth 8 | 607,070&nbsp;(5.6x) | 108,267&nbsp;(best) | to be measured | yes [8] |
 
 Why each row is or is not like for like:
 
 1. same pass-only workload, but stub cards against compiled cards; Callgrind `Ir`.
 2. the row above times decisions per turn (32.9 / 32.9 / 32.8); a pass-only turn, not a played one.
-3. same operation on states of different sizes; Callgrind counts every copied word (hardware counter: 8,343 / 1,031 / 309,199).
+3. same operation on states of different sizes; Callgrind counts every copied word (hardware counter: 8,342 / 1,031 / 309,199).
 4. gaussian undoes, the references copy then drop; dirac's step also runs its skipped one-option decisions.
 5. gaussian is store + `derived` (`Scratch` is per thread), dirac its fixed state; gorge has no fixed size, so this is what one full clone allocates, event log included.
 6. allocation calls per posed decision of the same pass-only game.
 7. all three play the identical 23-turn game (the same lands, casts, attackers, combat damage and winner); per game, since a decision means different things per engine (gaussian poses each payment, gorge declares attackers at once, dirac pays itself); gaussian's is `real_game` per posed decision times 1,053 posed decisions; every decision posed on the references.
 8. the same roots, actions and rollouts on the real game ([search sim](search-sim.md)); gaussian by mark and rollback, dirac by fork, every decision posed; gorge not run.
 
-What can be concluded today: per decision gaussian sits below both reference engines, trying a move is the cheapest of the three (21x below the next) because gaussian undoes instead of copying, and its copy costs 22x dirac's under Callgrind (8x on the hardware counter) because its state is 5.2x larger, though it stays below gorge's pointer-graph copy; the real-game and search-sim rows put the engines on the identical game of real cards, while the pass-only rows still run stub cards on gaussian.
+What can be concluded today: per decision gaussian sits below both reference engines, trying a move is the cheapest of the three (20x below the next) because gaussian undoes instead of copying, and its copy costs 22x dirac's under Callgrind (8x on the hardware counter) because its state is 5.2x larger, though it stays below gorge's pointer-graph copy; the real-game and search-sim rows put the engines on the identical game of real cards, while the pass-only rows still run stub cards on gaussian.
 
 ### One pass-only decision
 
-![One pass-only decision: gaussian 15,982; dirac 17,823; gorge 149,243](img/one-pass-only-decision.svg)
+![One pass-only decision: gaussian 14,756; dirac 17,823; gorge 149,243](img/one-pass-only-decision.svg)
 
 ### One pass-only turn
 
-![One pass-only turn: gaussian 525,821; dirac 586,377; gorge 4,895,170](img/one-pass-only-turn.svg)
+![One pass-only turn: gaussian 485,476; dirac 586,377; gorge 4,895,170](img/one-pass-only-turn.svg)
 
 ### Copy one mid-game state
 
@@ -38,7 +38,7 @@ What can be concluded today: per decision gaussian sits below both reference eng
 
 ### Try one move, take it back
 
-![Try one move, take it back: gaussian 37,641; dirac 804,547; gorge 1,849,108](img/try-one-move-take-it-back.svg)
+![Try one move, take it back: gaussian 39,493; dirac 804,547; gorge 1,849,108](img/try-one-move-take-it-back.svg)
 
 ### Bytes of one game
 
@@ -50,7 +50,7 @@ What can be concluded today: per decision gaussian sits below both reference eng
 
 ### One real game on the same decks
 
-![One real game on the same decks: gaussian 39,874,372; dirac 12,060,667; gorge 137,729,548](img/one-real-game-on-the-same-decks.svg)
+![One real game on the same decks: gaussian 30,450,128; dirac 12,060,667; gorge 137,729,548](img/one-real-game-on-the-same-decks.svg)
 
 ### One search sim at depth 8
 
@@ -58,7 +58,7 @@ What can be concluded today: per decision gaussian sits below both reference eng
 
 ## Method and sources
 
-Generated by `tools/bench/page.py` from [`bench-baseline.json`](../hld/spec/bench-baseline.json) (commit `9a06f75a55`) and [`bench-reference.json`](../hld/spec/bench-reference.json); do not edit by hand. gorge and dirac (gorge's second engine, under `dirac/`) are public reference engines, measured at gorge commit [`28d54c578e`](https://github.com/adams-shaun/gorge/tree/28d54c578e2addac839f9cc5b159087290a9160e) with driver copies of the engines' own bench loops, differenced the same way. Every row names its workload; Callgrind is compared only with Callgrind.
+Generated by `tools/bench/page.py` from [`bench-baseline.json`](../hld/spec/bench-baseline.json) (commit `4798005593`) and [`bench-reference.json`](../hld/spec/bench-reference.json); do not edit by hand. gorge and dirac (gorge's second engine, under `dirac/`) are public reference engines, measured at gorge commit [`28d54c578e`](https://github.com/adams-shaun/gorge/tree/28d54c578e2addac839f9cc5b159087290a9160e) with driver copies of the engines' own bench loops, differenced the same way. Every row names its workload; Callgrind is compared only with Callgrind.
 
 ## Not like for like
 
@@ -71,17 +71,17 @@ Generated by `tools/bench/page.py` from [`bench-baseline.json`](../hld/spec/benc
 
 One posed decision of a pass-only four-seat game, Callgrind `Ir`. dirac runs with `NoElide`, so it poses every decision as gaussian and gorge do. The references still generate legal options over real compiled cards; gaussian does not.
 
-![Pass-only, per posed decision: dirac 17,823; gaussian 15,982; gorge 149,243](img/pass-only-per-posed-decision.svg)
+![Pass-only, per posed decision: dirac 17,823; gaussian 14,756; gorge 149,243](img/pass-only-per-posed-decision.svg)
 
 | Engine | Workload | Ir per decision | Decisions per turn | Ir per turn | Allocations per transition |
 |---|---|---:|---:|---:|---:|
 | dirac | pass-only game, NoElide: every decision posed (one posed decision) | 17,823 | 32.9 | 586,377 | 0 |
-| gaussian | `transition`: pass-only game, stub cards | 15,982 | 32.9 | 525,821 | 0 |
+| gaussian | `transition`: pass-only game, stub cards | 14,756 | 32.9 | 485,476 | 0 |
 | gorge | pass-only Commander pod (one Submit) | 149,243 | 32.8 | 4,895,170 | 11.5 |
 
 Per turn, four seats:
 
-![Pass-only, per turn: dirac 586,377; gaussian 525,821; gorge 4,895,170](img/pass-only-per-turn.svg)
+![Pass-only, per turn: dirac 586,377; gaussian 485,476; gorge 4,895,170](img/pass-only-per-turn.svg)
 
 ## Fork
 
@@ -92,7 +92,7 @@ Copying a mid-game state for a search node. Callgrind counts each iteration of a
 | Engine | Workload | Ir (Callgrind) | instructions:u (perf) | Bytes | Allocations |
 |---|---|---:|---:|---:|---:|
 | dirac | State.CopyFrom mid-game: 37,432 B copied of a 42,576 B state | 4,590 | 1,031 | 37,432 copied | 0 |
-| gaussian | `fork`: store + `derived` | 100,800 | 8,343 | 221,992 copied | 0 |
+| gaussian | `fork`: store + `derived` | 100,800 | 8,342 | 221,992 copied | 0 |
 | gorge | search fork: CloneInto a spare + Release mid-game (heap-linked state) | 390,470 | 309,199 | 10,776 allocated | 36 |
 | gorge | plain Engine.Clone mid-game: 758,768 B allocated | 419,700 | 332,680 | 758,768 allocated | 83 |
 
@@ -102,15 +102,15 @@ State bytes: dirac's state is 42,576 B; gaussian's four-seat store is 122,496 B 
 
 One action tried at a priority root, no policy. Neither reference engine has undo, so theirs is fork, apply to the next posed decision, discard; gaussian runs both its mark-and-rollback and its fork-and-discard loops. Callgrind `Ir`, four seats.
 
-![Per action tried, Callgrind Ir: dirac fork 804,547; gaussian mark 37,641; gaussian fork 113,731; gorge fork 1,849,108](img/per-action-tried-callgrind-ir.svg)
+![Per action tried, Callgrind Ir: dirac fork 804,547; gaussian mark 39,493; gaussian fork 110,370; gorge fork 1,849,108](img/per-action-tried-callgrind-ir.svg)
 
 | Engine | Workload | Ir per action | Allocations |
 |---|---|---:|---:|
 | dirac | fork + apply + step to the next posed decision, priority root (3 options) | 804,547 | 0 |
 | dirac | the same, attackers root (13 options) | 132,867 | 0 |
 | gorge | CloneInto + Submit(option) + Release (3 options) | 1,849,108 | 236 |
-| gaussian | `search_mark`: mark, apply to the next decision, rollback, re-pose | 37,641 | 0 |
-| gaussian | `search_fork`: fork, apply to the next decision, discard | 113,731 | 0 |
+| gaussian | `search_mark`: mark, apply to the next decision, rollback, re-pose | 39,493 | 0 |
+| gaussian | `search_fork`: fork, apply to the next decision, discard | 110,370 | 0 |
 
 ## Cast and resolve (upper references only)
 
@@ -120,7 +120,7 @@ Different spells on each engine; the references run real card text. Not comparab
 |---|---|---:|---:|
 | dirac | restore + cast a targeted spell + resolve (real card text, 3 decisions) | 284,028 | 0 |
 | gorge | restore + cast a targeted spell + resolve (real card text, 17 decisions, board-wide effect) | 17,765,907 | 2216 |
-| gaussian | `cast_resolve`: restore + cast a stub spell + target + resolve | 395,610 | 0 |
+| gaussian | `cast_resolve`: restore + cast a stub spell + target + resolve | 393,574 | 0 |
 
 ## Open question M8: dirac's rules-only transition
 

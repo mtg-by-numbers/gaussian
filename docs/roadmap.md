@@ -43,7 +43,7 @@ As of 2026-11-29 13:07 UTC.
 | Proof | Scenario ledger: rules proven by mutants | in work | Nov 29 05:54 | Dec 31 and on | 103 of 3,329 rule ids |
 | Proof | Reviews and audits of main | in work | Nov 29 08:00 | Dec 31 and on | 6 reports published |
 | Proof | Cross-engine state comparison | planned | Dec 03 | Dec 17 | blob codec in |
-| Speed | Bench suite and structural passes | in work | Nov 29 10:32 | Dec 31 and on | 15,982 instr. per decision |
+| Speed | Bench suite and structural passes | in work | Nov 29 10:32 | Dec 31 and on | 14,756 instr. per decision |
 | Speed | Search surface: autopay, random play | in work | Nov 29 12:30 | Dec 03 | three agents running |
 | Play | Server and browser client | planned | Dec 07 | Dec 21 | not started |
 | Play | Four-seat Commander games, real decks | planned | Dec 10 | Dec 31 | not started |
