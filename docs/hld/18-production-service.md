@@ -84,6 +84,9 @@ connection counters are back to zero.
 </details>
 
 <!-- main-table -->
+<details>
+<summary>Full numbers: today and proposed, 6 rows</summary>
+
 | Today ([`gx-server`](../../crates/gx-server/src)) | Proposed service |
 |---|---|
 | one process, one game made at start | many tables, games created by players |
@@ -92,6 +95,8 @@ connection counters are back to zero.
 | TCP lines | the same lines over TCP and a WebSocket bridge |
 | no clock, no concession | service-side clocks; leaving recorded as part of the game |
 | visibility computed in the server | the core seat view, also for spectators |
+
+</details>
 
 ## Rules designed here
 

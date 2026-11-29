@@ -22,6 +22,9 @@ flowchart LR
 Placeholders are `{UPPER_CASE}`; delete a section only where the template says it is optional. Every brief points at [house-rules](templates/house-rules.md) instead of repeating it.
 
 <!-- main-table -->
+<details>
+<summary>Full numbers: worker-briefs table, 11 rows</summary>
+
 | Template | For |
 |---|---|
 | [brief-builder](templates/brief-builder.md) | a new mechanism or family, design decided, scenarios and proof owed |
@@ -35,6 +38,8 @@ Placeholders are `{UPPER_CASE}`; delete a section only where the template says i
 | [handoff](templates/handoff.md) | what the worker writes when done |
 | [pr-body](templates/pr-body.md) | the pull-request body the orchestrator files |
 | [final-message](templates/final-message.md) | the worker's last message: short, the same facts as the handoff |
+
+</details>
 
 ## Sections that have earned their place
 

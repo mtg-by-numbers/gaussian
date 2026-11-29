@@ -63,6 +63,9 @@ A rule's **home** is one row of this table plus a **mechanism**. A doc that
 needs a module not listed proposes it under *Module map additions*.
 
 <!-- main-table -->
+<details>
+<summary>Full numbers: module map, 64 rows</summary>
+
 | Crate | Module | Owns | Mechanisms |
 |---|---|---|---|
 | `gx-front` | `ogram` | Oracle text to IR through oracle-grammar | `front` |
@@ -129,6 +132,8 @@ needs a module not listed proposes it under *Module map additions*.
 | `gx-web` | `serve`, `http`, `table`, `ask`, `board`, `frames`, `out`, `demo` | the reference web client's server over `gx-server` sessions; `demo` serves invented cards through `gx-scenario` | `decision`, `table` |
 | `gx-bench` | `transition`, `suite` | instruction counts per transition (differenced counts) | `check` |
 | `gx-alloc` | `check`, `pool` | allocation sign-off, memory pools over jemalloc | `table` |
+
+</details>
 
 ## One transition
 

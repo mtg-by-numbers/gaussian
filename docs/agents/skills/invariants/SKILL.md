@@ -18,6 +18,9 @@ flowchart LR
 ```
 
 <!-- main-table -->
+<details>
+<summary>Full numbers: invariants table, 18 rows</summary>
+
 | Invariant | Enforced by | Check |
 |---|---|---|
 | **Determinism:** no hash maps or sets, no wall clock, no ambient randomness, no sleep in engine code; randomness only from a chance source | `clippy.toml` disallowed types and methods; the `lint-fixture` gate step proves the ban holds | `cargo clippy --workspace --all-targets -- -D warnings`; `crates/gx-alloc/lint/check.sh` |
@@ -38,6 +41,8 @@ flowchart LR
 | **Published numbers** come from the optimised release build, tagged by commit; generated pages match their data | `bench-pages`, `analytics`, `roadmap` gate steps | `python3 tools/bench/page.py --check` |
 | **Docs pages lead with something to look at;** long tables folded; screenshot before landing | `walls.py --check` in `check.py`; review of the screenshot | [docs-pages](../docs-pages/SKILL.md) |
 | **Signing:** commits and pull requests carry an agent id, never a model or vendor name | review | the PR body's last line |
+
+</details>
 
 The whole gate, as CI runs it: `tools/gate.sh` (last line `gate: PASS` or `gate: FAIL <step>`). Read its step list in the script itself; it is the source.
 

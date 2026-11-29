@@ -21,6 +21,9 @@ flowchart LR
 ```
 
 <!-- main-table -->
+<details>
+<summary>Full numbers: worker-workflows table, 7 rows</summary>
+
 | Workflow | Given | Hands back | May not | Template |
 |---|---|---|---|---|
 | build | a brief with the design decided, a worktree on main (or a recorded base) | uncommitted code, tests, scenarios and mutants; handoff; final message | run version control; edit unowned files; make a design call silently | [brief-builder](../worker-briefs/templates/brief-builder.md) |
@@ -30,6 +33,8 @@ flowchart LR
 | brief writing | ranked backlog items, the lanes, running briefs | one ready brief per item, collision-checked, tier named | leave a design call to the builder | [brief-brief-writer](../worker-briefs/templates/brief-brief-writer.md) |
 | publish round | a fresh worktree on main, the merged list, the commit | roadmap, analytics row, bench findings, screenshots looked at | edit the baseline or a generated page by hand | [brief-docs](../worker-briefs/templates/brief-docs.md) |
 | read-only audit | a read-only worktree at a commit, the scope, the cost clause | a verdict, findings table, cost table | edit files, run version control, name itself | [brief-audit](../worker-briefs/templates/brief-audit.md) |
+
+</details>
 
 ## Build
 
