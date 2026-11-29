@@ -1,0 +1,399 @@
+//! Set registers through `step` and `apply` (02 "Set registers", 04
+//! "Data"; CR 400.7, 400.7j, 608.2c, 614.1a): the set tail of the `Resolve`
+//! frame, the stale-slot sweep and the set ops. Every run armed: zero
+//! allocations.
+
+gx_alloc::install!();
+
+use gx_core::control::game::{self, Setup};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_prog::op::assemble;
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::spell::{Spell, Target, Timing};
+use gx_state::event::{Event, EventKind as K, mana};
+use gx_state::journal::{FullLog, FullLogError, FullMark, NoJournal};
+use gx_state::rng::Xoshiro256;
+use gx_state::scratch::n4::Scratch;
+use gx_state::store::{ObjRef, n4};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::repl_index::stub;
+
+type St = n4::Store;
+type Dv = n4::Derived;
+type J = NoJournal;
+
+const ROUTINE: u16 = 7;
+
+/// Every card is the same spell: `{R}{1}` plus an additional `{1}`, with
+/// eight registers and one set register (`regs` 0x18), and constants the
+/// test fills with ObjRefs.
+struct Book {
+    ops: [Op; 32],
+    n: usize,
+    targets: &'static [Target],
+    consts: [u32; 4],
+    regs: u8,
+}
+
+impl Book {
+    fn new(text: &str, targets: &'static [Target]) -> Self {
+        let mut ops = [Op::ZERO; 32];
+        let n = assemble(text, &mut ops).unwrap() + 1;
+        Self {
+            ops,
+            n,
+            targets,
+            consts: [0; 4],
+            regs: 0x18,
+        }
+    }
+    fn spell(&self) -> Spell<'_> {
+        Spell {
+            cost: [0, 0, 0, 1, 0, 0, 0, 1],
+            additional: [0, 0, 0, 0, 0, 0, 0, 1],
+            targets: self.targets,
+            timing: Timing::Instant,
+            ops: &self.ops[..self.n],
+            consts: &self.consts,
+            regs: self.regs,
+            routine: ROUTINE,
+            ..Spell::EMPTY
+        }
+    }
+}
+
+impl Program for Book {
+    fn face(&self, _: u16, _: u8) -> Face {
+        Face::default()
+    }
+    fn statics(&self, _: u16, _: u8) -> &[Static] {
+        &[]
+    }
+    fn part(&self, _: u16, _: u8) -> Option<Part> {
+        None
+    }
+    fn spell(&self, _: u16, _: u8) -> Option<Spell<'_>> {
+        Some(self.spell())
+    }
+    fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
+        (r == ROUTINE).then(|| self.spell())
+    }
+}
+
+struct NoLog;
+impl FullLog for NoLog {
+    fn append(&mut self, _: &Event) {}
+    fn mark(&self) -> FullMark {
+        FullMark::ZERO
+    }
+    fn check(&self, _: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+    fn restore(&mut self, _: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+}
+
+const DECK: [u16; 20] = [1; 20];
+
+struct World {
+    g: Box<St>,
+    d: Box<Dv>,
+    x: Box<Scratch>,
+    book: Book,
+}
+
+impl World {
+    fn new(book: Book) -> Self {
+        let mut w = Self {
+            g: Box::new(St::EMPTY),
+            d: Box::new(Dv::ZERO),
+            x: Box::new(Scratch::ZERO),
+            book,
+        };
+        w.g.set_rng(&Xoshiro256::from_seed(3));
+        let decks: [&[u16]; 4] = [&DECK; 4];
+        w.with(|cx| {
+            game::start(
+                cx,
+                &Setup {
+                    decks: &decks,
+                    life: 20,
+                    format: 0,
+                },
+            )
+            .unwrap();
+        });
+        w
+    }
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, NoLog, St, StoreRng>) -> R) -> R {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        let mut log = NoLog;
+        let mut cx =
+            Ctx::<J, NoLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
+        f(&mut cx)
+    }
+    fn step(&mut self) -> Outcome {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        step::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env).unwrap()
+    }
+    fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        apply::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env, d.tag, i)
+            .unwrap()
+    }
+    fn add_mana(&mut self, seat: u8) {
+        self.with(|cx| {
+            let b = cx.batch().unwrap();
+            for (ty, n) in [(3u8, 1u8), (5, 2)] {
+                let key = mana::key(0, ty, mana::GENERIC);
+                let ev = Event::new(K::AddMana, b)
+                    .with_seat(seat)
+                    .with_c(mana::word(key, n));
+                cx.emit_with(&ev, &[]).unwrap();
+            }
+        });
+    }
+    fn pool_units(&self, seat: usize) -> u32 {
+        (0..mana::CELLS)
+            .map(|i| u32::from(mana::count(mana::cell(&self.g.seats[seat].mana_pool, i))))
+            .sum()
+    }
+    fn life(&self, seat: usize) -> i32 {
+        self.g.seats[seat].life
+    }
+    fn stack_len(&self) -> usize {
+        let z = &self.g.zones[zone::stack(4) as usize];
+        z.len as usize
+    }
+    /// Passes (entry 0) until a priority decision that lists a cast.
+    fn until_cast(&mut self) -> Decision {
+        let mut o = self.step();
+        for _ in 0..2000 {
+            let Outcome::Decision(d) = o else {
+                panic!("{o:?}")
+            };
+            if d.kind == DecisionKind::Priority {
+                if d.count > 1 {
+                    return d;
+                }
+                for s in 0..4 {
+                    self.add_mana(s);
+                }
+            }
+            o = self.apply(&d, 0);
+        }
+        panic!("no cast offered");
+    }
+}
+
+fn decision(o: Outcome) -> Decision {
+    match o {
+        Outcome::Decision(d) => d,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Puts a card with id `card` onto the battlefield in a free slot, under `seat`.
+fn put_card(w: &mut World, slot: u32, card: u16, seat: u8) -> ObjRef {
+    let o = w.with(|cx| {
+        let b = cx.batch().unwrap();
+        let to = pack_dest(zone::battlefield(4), Pos::Bottom);
+        let ev = Event::zone_move(b, slot, to, Cause::Create).with_b(u32::from(card));
+        cx.emit_with(&ev, &[]).unwrap()
+    });
+    w.g.slots[o.slot as usize].set_controller(seat);
+    o
+}
+
+/// Answers every decision (entry 0) until the stack is empty again and a
+/// priority decision is posed; returns it and the `Choose` decisions seen.
+fn resolve_all(w: &mut World, p: Decision) -> (Decision, u32) {
+    let (mut d, mut choices) = (p, 0);
+    for _ in 0..64 {
+        let o = w.apply(&d, 0);
+        d = decision(o);
+        if d.kind == DecisionKind::Choose {
+            choices += 1;
+        } else if d.kind == DecisionKind::Priority && w.stack_len() == 0 {
+            return (d, choices);
+        }
+    }
+    panic!("the resolution never ended");
+}
+
+/// The `Resolve` frame kind byte `gx-state`'s sweep looks for is
+/// `FrameKind::Resolve` (04 frame table).
+#[test]
+fn the_sweep_finds_the_resolve_frame_kind() {
+    assert_eq!(
+        gx_state::event::emit::RESOLVE_KIND,
+        gx_core::control::FrameKind::Resolve as u8
+    );
+}
+
+/// "Destroy them; you lose 1 life for each put into a graveyard this way"
+/// (CR 400.7, 400.7j, 608.2c, 614.1a; 02 "Set registers"). Three invented
+/// permanents go into `s0`; one, "Stub Destroy Self To Exile", is exiled instead.
+/// `MOVE_SET` destroys all three in one batch, and "this way" holds the two
+/// in the graveyard. One of them then moves to a hand: it has left the set
+/// (400.7), so a count says 1 and a later loop over the set exiles only the
+/// other. Life: 20 - 2 - 1. Armed: zero allocations.
+#[test]
+fn set_this_way_tracks_moves_and_replacements() {
+    let text = "\
+LOAD r1, k0
+SET_ADD s0, r1, #0
+LOAD r1, k1
+SET_ADD s0, r1, #0
+LOAD r1, k2
+SET_ADD s0, r1, #0
+MOVE_SET s0, #3, #1
+COUNT_SET r2, s0, #0
+LOSE_LIFE ctx.controller, r2
+FOR_EACH_IN r3, s0, #16
+MOVE r3, #1, #0
+COUNT_SET r4, s0, #0
+LOSE_LIFE ctx.controller, r4
+FOR_EACH_IN r5, s0, #16
+MOVE r5, #5, #0
+NEXT #13
+IN_SET r6, s0, r5
+LOSE_LIFE ctx.controller, r6
+COUNT_SET r7, s0, #0
+LOSE_LIFE ctx.controller, r7
+RET";
+    let mut w = World::new(Book::new(text, &[]));
+    let armed = gx_alloc::check::arm();
+    let a = put_card(&mut w, 300, 1, 0);
+    let b = put_card(&mut w, 301, 1, 0);
+    let c = put_card(&mut w, 302, stub::DESTROY_SELF_TO_EXILE, 0);
+    w.book.consts = [a.to_u32(), b.to_u32(), c.to_u32(), 0];
+    let d = w.until_cast();
+    let caster = d.seat as usize;
+    let life = w.life(caster);
+    let p = decision(w.apply(&d, 1));
+    assert_eq!((p.kind, w.stack_len()), (DecisionKind::Priority, 1));
+    let _ = resolve_all(&mut w, p);
+    let zone_of = |w: &World, o: ObjRef| w.g.slots[o.slot as usize].zone;
+    assert_eq!(zone_of(&w, a), zone::hand(0), "moved out of the set");
+    assert_eq!(zone_of(&w, b), zone::exile(4), "the loop acted on it");
+    assert_eq!(zone_of(&w, c), zone::exile(4), "614.1a: exiled instead");
+    assert_eq!(w.life(caster), life - 3, "2 this way, then 1 left");
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// `SET_OP` and `IN_SET` (02 "Set registers"): a union, then a difference,
+/// read back by membership and count.
+#[test]
+fn set_union_and_difference() {
+    let text = "\
+LOAD r1, k0
+SET_ADD s0, r1, #0
+LOAD r2, k1
+SET_ADD s1, r2, #0
+SET_OP s1, s0, #2
+COUNT_SET r3, s1, #0
+LOSE_LIFE ctx.controller, r3
+SET_OP s1, s0, #3
+IN_SET r4, s1, r1
+LOSE_LIFE ctx.controller, r4
+IN_SET r4, s1, r2
+LOSE_LIFE ctx.controller, r4
+RET";
+    let mut book = Book::new(text, &[]);
+    book.regs = 0x28;
+    let mut w = World::new(book);
+    let armed = gx_alloc::check::arm();
+    let a = put_card(&mut w, 300, 1, 0);
+    let b = put_card(&mut w, 301, 1, 0);
+    w.book.consts = [a.to_u32(), b.to_u32(), 0, 0];
+    let d = w.until_cast();
+    let caster = d.seat as usize;
+    let life = w.life(caster);
+    let p = decision(w.apply(&d, 1));
+    let _ = resolve_all(&mut w, p);
+    assert_eq!(w.life(caster), life - 3, "union of 2, then only b is left");
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// `verify`'s mark check exempts swept tail words (04 "Writes to frames",
+/// 02 "Set registers"): a changed set byte of a `Resolve` tail passes, a
+/// changed register byte of the same frame fails.
+#[test]
+fn verify_exempts_swept_tail_words() {
+    use gx_core::verify::frames_below_mark;
+    use gx_state::event::emit::{RESOLVE_KIND, set_tail};
+    use gx_state::store::d04_control_stack::FrameResolve;
+    let armed = gx_alloc::check::arm();
+    let size = FrameResolve::SIZE + 8 + 80;
+    let mut before = [0u8; 256];
+    before[0] = RESOLVE_KIND;
+    before[2..4].copy_from_slice(&(size as u16).to_le_bytes());
+    let mut after = before;
+    after[FrameResolve::SIZE + set_tail::SETS + 3] = 0x10;
+    assert_eq!(frames_below_mark(&before, &after, size), Ok(()));
+    after[16] = 1;
+    assert_eq!(frames_below_mark(&before, &after, size), Err(16));
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// `CAST` during a resolution (CR 608.2g, 118.9; 05 "Cast during
+/// resolution"): the routine casts a card from exile without paying its mana
+/// cost, then goes on. The `Cast` frame skips the timing test, pays only the
+/// additional `{1}` (118.9a),
+/// and returns to the `Resolve` frame with no priority; the routine's next
+/// op makes its controller lose 1. When the first spell is done, the cast
+/// one is on the stack and the active player has priority (117.3b); it then
+/// resolves too (its own `CAST` finds its constant stale, 400.7).
+#[test]
+fn cast_from_exile_free_during_resolution() {
+    let text = "\
+LOAD r1, k0
+SET_ADD s0, r1, #0
+CAST s0, #1, #65535
+LOSE_LIFE ctx.controller, #1
+RET";
+    let mut w = World::new(Book::new(text, &[]));
+    let armed = gx_alloc::check::arm();
+    let e = w.with(|cx| {
+        let b = cx.batch().unwrap();
+        let to = pack_dest(zone::exile(4), Pos::Top);
+        let ev = Event::zone_move(b, 300, to, Cause::Create).with_b(1);
+        cx.emit_with(&ev, &[]).unwrap()
+    });
+    w.book.consts = [e.to_u32(), 0, 0, 0];
+    let d = w.until_cast();
+    let caster = d.seat as usize;
+    let life = w.life(caster);
+    let p = decision(w.apply(&d, 1));
+    assert_eq!((p.kind, w.stack_len()), (DecisionKind::Priority, 1));
+    // The free cast still pays the additional {1} (118.9a, 601.2f).
+    w.add_mana(caster as u8);
+    let pool = w.pool_units(caster);
+    // Everyone passes: the first spell resolves and casts the exiled card.
+    let mut o = Outcome::Decision(p);
+    for _ in 0..4 {
+        o = w.apply(&decision(o), 0);
+    }
+    let q = decision(o);
+    assert_eq!(w.stack_len(), 1, "the free spell is on the stack");
+    assert_eq!(w.g.slots[e.slot as usize].zone, zone::stack(4));
+    assert_eq!(
+        w.pool_units(caster),
+        pool - 1,
+        "118.9: only the additional {{1}}"
+    );
+    assert_eq!(w.life(caster), life - 1, "the routine went on");
+    assert_eq!(q.kind, DecisionKind::Priority);
+    let active = w.g.header.seat_fields
+        [core::mem::offset_of!(gx_state::store::d13_multiplayer::SeatHeader, active)];
+    assert_eq!(q.seat, active, "117.3b after the resolution, not 117.3c");
+    let _ = resolve_all(&mut w, q);
+    assert_eq!(w.life(caster), life - 2);
+    assert_eq!(armed.disarm(), 0);
+}

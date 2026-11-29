@@ -1,0 +1,207 @@
+//! The stale-slot sweep of the set tail (02 "Set registers", 04 "Data").
+//!
+//! Every fold that gives a slot a new incarnation (`ZoneMove`, `Draw`,
+//! `Shuffle`, `PushSpell`, `PushAbility`, `PopStack`) clears that slot's bit
+//! in every set register of the innermost `Resolve` frame's set tail (CR
+//! 400.7), next to the locked-set bit clear of `Parts::move_slot`; in the
+//! tail's **collect register**, for an event of the tail's collect batch, it
+//! sets the bit instead (400.7j: "the cards exiled this way").
+//!
+//! All or nothing: [`Regions::sweep_save`] runs before the fold and only
+//! saves the prior bytes it will change (by the frame-write rule of
+//! `control.rs`: only bytes below the newest open mark's `used`); the fold
+//! then runs, and [`Regions::sweep_put`] writes only once it succeeded. A
+//! save without its write is harmless: rollback restores the same bytes.
+
+use super::control::frame;
+use super::*;
+use crate::store::d04_control_stack::{FrameResolve, FrameResolveSets};
+
+/// The `Resolve` frame's kind byte: its index in 04's frame table
+/// (gx-core `control::FrameKind::Resolve`, which a gx-core test pins equal).
+pub const RESOLVE_KIND: u8 = 6;
+
+/// The tail's `collect` byte when no op collects (04-frame-resolve-sets.toml).
+pub const COLLECT_NONE: u8 = 0xFF;
+
+/// Byte offsets inside a set tail (04-frame-resolve-sets.toml).
+pub mod tail {
+    use super::FrameResolveSets as T;
+    /// `k`: set registers in the tail.
+    pub const K: usize = core::mem::offset_of!(T, k);
+    /// `collect`: the register the running op collects into.
+    pub const COLLECT: usize = core::mem::offset_of!(T, collect);
+    /// `batch`: the event batch the collect register accepts (u32).
+    pub const BATCH: usize = core::mem::offset_of!(T, batch);
+    /// The first set register.
+    pub const SETS: usize = core::mem::offset_of!(T, set);
+}
+
+/// The most set registers a tail holds (02: 0 to 6).
+pub const MAX_SETS: usize = 6;
+
+/// Which slots an event gives a new incarnation, read before its fold.
+#[derive(Clone, Copy)]
+pub(super) enum Swept {
+    /// None, or no set tail is live.
+    Nothing,
+    /// One slot.
+    One(usize),
+    /// Every slot of a seat's library (`Shuffle`).
+    Library(usize),
+}
+
+impl<B: MarkOps> Regions<'_, B> {
+    /// The innermost `Resolve` frame with a set tail: the tail's byte offset
+    /// and its k. Walks `below` from the top frame, at most `depth` frames.
+    pub(super) fn set_tail(&self) -> Option<(usize, usize)> {
+        let used = self.control.used as usize;
+        if self.control.depth == 0 || used > self.frames.len() {
+            return None;
+        }
+        let mut at = self.control.top as usize;
+        for _ in 0..self.control.depth {
+            let h = self.frames.get(at..at + frame::HEADER)?;
+            let size = u16::from_le_bytes([*h.get(frame::SIZE)?, *h.get(frame::SIZE + 1)?]);
+            let below = u16::from_le_bytes([*h.get(frame::BELOW)?, *h.get(frame::BELOW + 1)?]);
+            if *h.first()? == RESOLVE_KIND && size as usize > FrameResolve::SIZE {
+                let t = at + FrameResolve::SIZE;
+                let k = (*self.frames.get(t + tail::K)? as usize).min(MAX_SETS);
+                let bytes = (self.slots.len() / 8) * k;
+                if t + tail::SETS + bytes > at + size as usize {
+                    return None;
+                }
+                return Some((t, k));
+            }
+            if below == frame::NONE_BELOW {
+                return None;
+            }
+            at = below as usize;
+        }
+        None
+    }
+
+    /// The slots `ev` gives a new incarnation, read before the fold.
+    pub(super) fn swept(&self, kind: K, ev: &Event) -> Swept {
+        if self.control.depth == 0 {
+            return Swept::Nothing;
+        }
+        let slot = |a: u32| crate::store::resolve(self.slots, ObjRef::from_u32(a));
+        let one = match kind {
+            K::ZoneMove if ev.cause == Cause::Create as u8 => Some(ObjRef::from_u32(ev.a).slot),
+            K::PushAbility => Some(ObjRef::from_u32(ev.a).slot),
+            K::ZoneMove | K::PushSpell | K::PopStack => slot(ev.a),
+            K::Draw => {
+                let s = ev.seat() as usize;
+                if s >= self.n {
+                    return Swept::Nothing;
+                }
+                let lib = zone::library(s);
+                zone::segment(self.order, self.zones, self.index, lib)
+                    .first()
+                    .copied()
+            }
+            K::Shuffle if (ev.seat() as usize) < self.n => {
+                return Swept::Library(ev.seat() as usize);
+            }
+            _ => None,
+        };
+        match one {
+            Some(s) if (s as usize) < self.slots.len() => Swept::One(s as usize),
+            _ => Swept::Nothing,
+        }
+    }
+
+    /// The bit slot `si` should hold in register `i` of the tail at `t`
+    /// after event `ev` (02 "Set registers" algorithm).
+    fn wanted(&self, t: usize, i: usize, ev: &Event) -> bool {
+        let collect = self.frames.get(t + tail::COLLECT).copied();
+        let batch = self
+            .frames
+            .get(t + tail::BATCH..t + tail::BATCH + 4)
+            .and_then(|b| b.try_into().ok())
+            .map(u32::from_le_bytes);
+        collect == Some(i as u8) && batch == Some(u32::from(ev.batch))
+    }
+
+    /// Slots `w` names: their count.
+    fn swept_len(&self, w: Swept) -> usize {
+        match w {
+            Swept::Nothing => 0,
+            Swept::One(_) => 1,
+            Swept::Library(s) => {
+                let lib = zone::library(s);
+                zone::segment(self.order, self.zones, self.index, lib).len()
+            }
+        }
+    }
+
+    /// The `p`th slot `w` names.
+    fn swept_at(&self, w: Swept, p: usize) -> Option<usize> {
+        match w {
+            Swept::Nothing => None,
+            Swept::One(si) => Some(si),
+            Swept::Library(s) => {
+                let lib = zone::library(s);
+                zone::segment(self.order, self.zones, self.index, lib)
+                    .get(p)
+                    .map(|&si| si as usize)
+            }
+        }
+    }
+
+    /// Register `i`'s byte for slot `si` in the tail at `t`, its bit, and
+    /// whether the bit must change after `ev`.
+    fn sweep_bit(&self, t: usize, i: usize, si: usize, ev: &Event) -> Option<(usize, u8, bool)> {
+        let at = t + tail::SETS + i * (self.slots.len() / 8) + si / 8;
+        let bit = 1u8 << (si % 8);
+        let want = self.wanted(t, i, ev);
+        let has = self.frames.get(at)? & bit != 0;
+        (has != want).then_some((at, bit, want))
+    }
+
+    /// Saves the prior byte of every tail bit the sweep of `w` will change
+    /// (the frame-write rule), before the fold writes anything.
+    pub(super) fn sweep_save(&mut self, w: Swept, ev: &Event) -> Result<(), EmitError> {
+        if !self.mb.is_open() {
+            return Ok(());
+        }
+        let Some((t, k)) = self.set_tail() else {
+            return Ok(());
+        };
+        for p in 0..self.swept_len(w) {
+            let Some(si) = self.swept_at(w, p) else {
+                continue;
+            };
+            for i in 0..k {
+                if let Some((at, _, _)) = self.sweep_bit(t, i, si, ev) {
+                    self.save_frames(at, 1, ev.batch)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes the sweep of `w` once its fold succeeded.
+    pub(super) fn sweep_put(&mut self, w: Swept, ev: &Event) {
+        let Some((t, k)) = self.set_tail() else {
+            return;
+        };
+        for p in 0..self.swept_len(w) {
+            let Some(si) = self.swept_at(w, p) else {
+                continue;
+            };
+            for i in 0..k {
+                if let Some((at, bit, want)) = self.sweep_bit(t, i, si, ev)
+                    && let Some(b) = self.frames.get_mut(at)
+                {
+                    if want {
+                        *b |= bit;
+                    } else {
+                        *b &= !bit;
+                    }
+                }
+            }
+        }
+    }
+}

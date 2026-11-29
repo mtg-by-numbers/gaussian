@@ -35,6 +35,9 @@ use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, PullCx, Source};
 
+mod sets;
+pub use sets::{cast_flag, set_op};
+
 /// Values below this in an `obj` operand are seats, not ObjRefs.
 pub const SEAT_LIMIT: u32 = 0x1_0000;
 
@@ -227,6 +230,18 @@ pub enum ExecError {
         /// The frame's byte offset.
         frame: u16,
     },
+    /// `CAST` at `pc` casts `card` during the resolution (CR 608.2g): the
+    /// `Resolve` frame keeps its registers and pc and pushes a `Cast` frame
+    /// above itself with `flags` (`exec::cast_flag`). The op runs again when
+    /// that frame pops; the card has already left its candidate set.
+    Cast {
+        /// Op index.
+        pc: u16,
+        /// The card, an ObjRef.
+        card: u32,
+        /// The op's flags operand.
+        flags: u16,
+    },
     /// `act` failed for the batch ending at `pc` (07: staging, depth, frame).
     Act {
         /// Op index.
@@ -252,6 +267,9 @@ pub struct Exec<'w> {
     /// The op's word kept across a suspension (04-frame-resolve `aux`); no
     /// op needs one since `DEAL_DAMAGE` became one batch (07 "Damage").
     pub aux: u32,
+    /// The byte offset of the `Resolve` frame's set tail, when the routine
+    /// has set registers (02 "Set registers"; 04-frame-resolve-sets.toml).
+    pub sets: Option<u16>,
     work: Work<'w>,
     staged: usize,
     payload: usize,
@@ -325,6 +343,7 @@ impl<'w> Exec<'w> {
             pc: 0,
             iter: 0,
             aux: 0,
+            sets: None,
             work,
             staged: 0,
             payload: 0,
@@ -369,7 +388,12 @@ impl<'w> Exec<'w> {
             self.pc = pc.wrapping_add(1);
             self.iter = core::mem::take(&mut resume);
             // `DRAW` counts its own draws in `iter`, so it restarts as itself.
-            let r = if self.iter > 0 && ins.op != Opcode::Draw {
+            let r = if self.iter > 0 && ins.op == Opcode::MoveSet {
+                // The suspended batch is done; its collect ends (02).
+                let zop = Self::imm(ins.args[1]);
+                self.end_collect::<J, L, G>(g, d, log, zop, pc)
+                    .map(|()| None)
+            } else if self.iter > 0 && ins.op != Opcode::Draw {
                 self.restart(g, chance, routine, &ins, pc)
             } else {
                 self.step::<J, L, G, C>(g, d, log, chance, routine, &ins, pc)
@@ -396,7 +420,7 @@ impl<'w> Exec<'w> {
                 // counts its batches, so the run restarts there past them
                 // once the `Replace` frame finishes (REVIEW-219 F19,
                 // REVIEW-229 F10, REVIEW-main F3; D4).
-                Err(e @ ExecError::Suspended { .. }) => {
+                Err(e @ (ExecError::Suspended { .. } | ExecError::Cast { .. })) => {
                     self.pc = pc;
                     return Err(e);
                 }
@@ -1091,6 +1115,14 @@ impl<'w> Exec<'w> {
                 let s = Self::seat(g, get!(a), pc, op)?;
                 self.lose_game(g, s, pc)?;
             }
+            Opcode::ForEachIn
+            | Opcode::Next
+            | Opcode::CountSet
+            | Opcode::InSet
+            | Opcode::SetAdd
+            | Opcode::SetOp
+            | Opcode::MoveSet
+            | Opcode::Cast => self.set_step::<J, L, G>(g, d, log, routine, ins, pc)?,
             other => return Err(ExecError::Unsupported(other)),
         }
         Ok(None)

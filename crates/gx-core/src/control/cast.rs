@@ -44,6 +44,9 @@ use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameSto
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::{cost, mana, target};
 
+mod resolving;
+pub use resolving::{begin_resolving, flag};
+
 const H: usize = FrameHeader::SIZE;
 const OBJ: usize = offset_of!(CastFrame, obj);
 const SEAT: usize = offset_of!(CastFrame, seat);
@@ -52,6 +55,8 @@ const N_TGT: usize = offset_of!(CastFrame, n_tgt);
 const MARK: usize = offset_of!(CastFrame, mark);
 const PLAN: usize = offset_of!(CastFrame, plan);
 const PART: usize = offset_of!(CastFrame, part);
+/// The frame's `flags` byte.
+const FLAGS: usize = offset_of!(CastFrame, flags);
 const MODES: usize = offset_of!(CastFrame, modes);
 /// The cost plan's `x` (05-cost-plan.toml: after the 14-byte pip vector).
 const X_AT: usize = PLAN + 14;
@@ -336,7 +341,13 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue)
         }
         stage::TOTAL => {
-            let mut t = locked_total(&spell);
+            // 118.9: cast without paying its mana cost; additional costs stay.
+            let free = cx.read(at + FLAGS, 1) as u8 & flag::FREE != 0;
+            let mut t = if free {
+                cost::total(&[0; 8], &[spell.additional], &[0; 8], &[0; 8])
+            } else {
+                locked_total(&spell)
+            };
             // 601.2f: X counts in the total as generic (107.3).
             let x = cx.read(at + X_AT, 2) as u8;
             if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
@@ -424,6 +435,14 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
     close_mark(cx.g, h).map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
     cx.pop()?;
+    // 608.2g: cast during a resolution, it returns to the `Resolve` frame
+    // with no priority; the routine goes on.
+    if cx
+        .frame(f.below)
+        .is_some_and(|p| p.kind == FrameKind::Resolve)
+    {
+        return Ok(Flow::Continue);
+    }
     if let Some(p) = cx.frame(f.below).filter(|p| p.kind == FrameKind::Priority) {
         let pa = p.at as usize;
         cx.set(pa + offset_of!(FramePriority, passes), 1, 0)?;

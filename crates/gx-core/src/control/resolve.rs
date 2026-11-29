@@ -29,6 +29,7 @@
 
 use core::mem::offset_of;
 
+use gx_state::event::emit::{COLLECT_NONE, MAX_SETS, set_tail};
 use gx_state::event::{Event, EventKind as K, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -119,6 +120,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             live += usize::from(ok);
             cx.set(at + reg_at(i), 4, u64::from(if ok { v } else { DEAD }))?;
         }
+        init_tail(cx, f, spell.regs)?;
         cx.set(at + FLAGS, 1, u64::from(fl | flag::RECHECKED))?;
         if n > 0 && live == 0 {
             return finish(cx, o, n);
@@ -162,12 +164,21 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ex.pc = f.pc;
     ex.iter = iter;
     ex.aux = aux;
+    ex.sets = has_tail(f).then_some(f.at + FrameResolve::SIZE as u16);
     let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, BUDGET);
     let (regs, last, iter, aux) = (ex.regs, ex.pc.saturating_sub(1), ex.iter, ex.aux);
     match r {
         Ok(_) => finish(cx, o, spell.targets.len().min(8)),
         Err(ExecError::Suspended { pc, .. }) => {
             suspend(cx, f, &regs, pc, [u64::from(iter), u64::from(aux)])
+        }
+        // 608.2g: a cast during the resolution. The frame keeps its state,
+        // then the `Cast` frame goes above it; the op runs again once it pops.
+        Err(ExecError::Cast { pc, card, flags }) => {
+            suspend(cx, f, &regs, pc, [u64::from(iter), u64::from(aux)])?;
+            let free = flags & crate::exec::cast_flag::FREE != 0;
+            cast::begin_resolving(cx, ctl, ObjRef::from_u32(card), free)?;
+            Ok(Flow::Continue)
         }
         Err(_) => Err(StepError::Exec(last)),
     }
@@ -275,7 +286,24 @@ fn to_active<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// Whether the frame holds a set tail (k > 0): its bytes beyond 48.
+/// First entry: the set tail's head (04-frame-resolve-sets.toml): `k` from
+/// the routine's `regs` high nibble (at most [`MAX_SETS`]) and `collect`
+/// none. The push zeroed the registers (02 "Set registers").
+fn init_tail<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    regs: u8,
+) -> Result<(), StepError> {
+    if !has_tail(f) {
+        return Ok(());
+    }
+    let t = f.at as usize + FrameResolve::SIZE;
+    let k = usize::from(regs >> 4).min(MAX_SETS);
+    cx.set(t + set_tail::K, 1, k as u64)?;
+    cx.set(t + set_tail::COLLECT, 1, u64::from(COLLECT_NONE))
+}
+
+/// Whether the frame holds a set tail (k > 0): its bytes beyond 56.
 pub fn has_tail(f: FrameRef) -> bool {
     f.size as usize > FrameResolve::SIZE
 }

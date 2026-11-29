@@ -106,6 +106,8 @@ fn parse_arg(s: &str) -> Option<Arg> {
         "r" => u8::try_from(v).ok().map(Arg::Reg),
         "#" => Some(Arg::Imm(v)),
         "k" => Some(Arg::Const(v)),
+        // A set register (02 "Set registers"): an immediate below 6.
+        "s" if v < 6 => Some(Arg::Imm(v)),
         _ => None,
     }
 }

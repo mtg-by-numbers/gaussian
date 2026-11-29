@@ -573,6 +573,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `NEXT` | 0x09 | `pc` loop head | - | - | `ZONE`, `ORDER`, `SEAT_STATUS`, `TURN` | none | [02](#evaluation-model) | [02](#algorithms) |
 | `BATCH_OPEN` | 0x0A | - | - | - | none | none | [03](03-events-journal.md) | new |
 | `BATCH_CLOSE` | 0x0B | - | - | - | none | none | [03](03-events-journal.md) | new |
+| `FOR_EACH_IN` | 0x0C | `dst` object | `set` | `pc` exit | `ZONE` | none | [02](#set-registers) | new |
 | `LOAD` | 0x10 | `dst` | `val` | - | none | none | [02](#evaluation-model) | new |
 | `EVENT_LOAD` | 0x11 | `dst` | `index` event field | - | `CONTROL` | none | [07](07-replacement.md) | new |
 | `EVENT_STORE` | 0x12 | `index` event field | `val` | - | `CONTROL` | `FrameSet` | [07](07-replacement.md) | new |
@@ -587,6 +588,8 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `NE` | 0x1B | `dst` | `val` | `val` | none | none | [02](#evaluation-model) | [02](#algorithms) |
 | `LT` | 0x1C | `dst` | `val` | `val` | none | none | [02](#evaluation-model) | new |
 | `LE` | 0x1D | `dst` | `val` | `val` | none | none | [02](#evaluation-model) | new |
+| `SET_OP` | 0x1E | `set` left, written | `set` right | `index` clear, copy, union, difference, intersection | none | `FrameSet` | [02](#set-registers) | new |
+| `SET_ADD` | 0x1F | `set` | `obj` | `index` add or remove | none | `FrameSet` | [02](#set-registers) | new |
 | `GET` | 0x20 | `dst` | `obj` | `prop` | `CHARS_BASE`, `CONTROLLER`, `LIFE`, `CHARS_COPY`, `CHARS_TYPES`, `CHARS_COLORS`, `CHARS_PT`, `CHARS_CONTROLLER` | none | [02](#data) | new |
 | `COUNT` | 0x21 | `dst` | `filter` | - | `ZONE`, `ORDER` | none | [02](#evaluation-model) | [02](#algorithms) |
 | `COUNT_COUNTERS` | 0x22 | `dst` | `obj` | `counter` | `COUNTERS`, `SEAT_COUNTERS` | none | [122](../rules/122-123-counters-stickers.md) | new |
@@ -601,6 +604,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `TARGETS_ONLY` | 0x2B | `dst` | `obj` stack object | `filter` | `STACK` | none | [115](../rules/115-targets.md) | [115](../rules/115-targets.md) |
 | `FOLLOW` | 0x2C | `dst` | `obj` | - | `LKI`, `ZONE` | none | [01](01-store-identity-zones.md) | [glossary](../glossary.md) |
 | `GET_TALLY` | 0x2D | `dst` | `obj` seat | `index` tally id | `TALLY`, `LIFE_TALLY`, `DRAW_TALLY`, `CAST_TALLY` | none | [03](03-events-journal.md) | new |
+| `COUNT_SET` | 0x2E | `dst` | `set` | `filter`, 0 for every member | `ZONE` | none | [02](#set-registers) | new |
 | `TARGET` | 0x30 | `dst` | `index` target | - | `STACK`, `ZONE` | none | [115](../rules/115-targets.md) | [02](#algorithms) |
 | `CHOOSE_MAY` | 0x31 | `dst` | `obj` chooser | - | `CONTROL` | `ChoiceMade` | [608](../rules/608-resolving.md) | [02](#algorithms) |
 | `CHOOSE_OBJ` | 0x32 | `dst` | `filter` | `obj` chooser | `ZONE`, `ORDER`, `CONTROL` | `ChoiceMade` | [04](04-control-stack.md) | new |
@@ -630,6 +634,8 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `COPY_STACK_OBJECT` | 0x53 | `dst` | `obj` copied | `obj` controller | `STACK`, `CHARS_COPY` | `PushSpell`, `PushAbility` | [707](../rules/707-copying.md) | [707](../rules/707-copying.md) |
 | `MELD` | 0x54 | `obj` | `obj` | `card` melded | `ZONE`, `PILE` | `ZoneMove` | [712](../rules/712-714-double-faced.md) | [712](../rules/712-714-double-faced.md) |
 | `MANIFEST` | 0x55 | `dst` | `obj` seat | `index` manifest or cloak | `ZONE`, `ORDER` | `ZoneMove`, `TurnFaceDown` | [708](../rules/708-face-down.md) | new |
+| `MOVE_SET` | 0x56 | `set` moved, then the result | `zone`, positions 3 owner orders and 4 random added | `cause` move, destroy, sacrifice, discard, exile, put | `ZONE`, `ORDER`, `CHARS_BASE`, `CHARS_ABILITIES`, `CHARS_CONTROLLER` | `ZoneMove`, `LibraryOrder`, `Chance`, `FrameSet` | [400](../rules/400-408-zones.md) | new |
+| `CAST` | 0x58 | `set` candidates | `index` flags: free, may, copy, any number | `val` mana value cap, `#0xFFFF` none | `ZONE`, `STACK`, `CONTROL` | `ChoiceMade`, `FrameSet`, `PushSpell` | [05](05-cast-resolve.md) | [608](../rules/608-resolving.md) |
 | `TAP` | 0x60 | `obj` | - | - | `TAPPED` | `Tap` | [701](../rules/701-choices-and-faces.md) | new |
 | `UNTAP` | 0x61 | `obj` | - | - | `TAPPED` | `Untap` | [701](../rules/701-choices-and-faces.md) | new |
 | `PHASE_OUT` | 0x62 | `obj` | - | - | `PHASING`, `ATTACH` | `PhaseOut` | [702](../rules/702-b-statics.md) | new |
@@ -671,6 +677,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `WIN_GAME` | 0x98 | `obj` seat | - | - | `SEAT_STATUS` | `GameOver` | [104](../rules/100-105-general.md) | new |
 | `DRAW_GAME` | 0x99 | - | - | - | `SEAT_STATUS` | `GameOver` | [104](../rules/100-105-general.md) | [104](../rules/100-105-general.md) |
 | `RESTART` | 0x9A | - | - | - | `GAME` | `Restart` | [728](../rules/724-730-control-designations-subgames.md) | new |
+| `IN_SET` | 0xA0 | `dst` | `set` | `obj` | none | none | [02](#set-registers) | new |
 | `TARGET_SHARE` | 0xA1 | `dst` | `index` target | - | `STACK` | none | [05](05-cast-resolve.md) | new |
 
 ```mermaid
@@ -678,10 +685,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 24
-  bar [12, 14, 14, 8, 21, 11, 12, 7, 11, 1]
+  bar [13, 16, 15, 8, 23, 11, 12, 7, 11, 2]
 ```
 
-111 ops, against the 120 target of the vocabulary chart below. Every op that
+118 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
@@ -741,20 +748,13 @@ new: an immediate set register index, 0 to 5, written `s0` to `s5`.
 
 | Op | Code | a | b | c | Reads | Emits | Owner | Named |
 |---|---|---|---|---|---|---|---|---|
-| `FOR_EACH_IN` | 0x0C | `dst` object | `set` | `pc` exit | `ZONE` | none | [02](#set-registers) | new |
 | `FOR_EACH_MASK` | 0x0D | `dst` seat | `val` seat mask | `pc` exit | `SEAT_STATUS`, `TURN` | none | [02](#set-registers) | new |
-| `SET_OP` | 0x1E | `set` left, written | `set` right | `index` clear, copy, union, difference, intersection | none | `FrameSet` | [02](#set-registers) | new |
-| `SET_ADD` | 0x1F | `set` | `obj` | `index` add or remove | none | `FrameSet` | [02](#set-registers) | new |
-| `COUNT_SET` | 0x2E | `dst` | `set` | `filter`, 0 for every member | `ZONE` | none | [02](#set-registers) | new |
 | `SET_FILTER` | 0x2F | `set` written | `set` source, or `#all` for every object | `filter` | `ZONE`, `ORDER` | `FrameSet` | [02](#set-registers) | new |
 | `CHOOSE_OBJS` | 0x37 | `set` written | `filter` | `val` bounds word: min, max, source set, chooser register | `ZONE`, `ORDER`, `CONTROL` | `ChoiceMade` | [04](04-control-stack.md) | new |
 | `VOTE` | 0x38 | `set` tally, written | `choice` ballot row | `obj` first voter | `SEAT_STATUS`, `CONTROL` | `ChoiceMade` | [701](../rules/701-choices-and-faces.md) | [701](../rules/701-choices-and-faces.md) |
 | `CHANGE_TARGETS` | 0x39 | `obj` stack object | `index` mode | `obj` chooser, or the fixed new target | `STACK`, `ZONE`, `CONTROL` | `ChoiceMade`, `StackWord` (planned) | [115](../rules/115-targets.md) | new |
 | `TAKE_TOP` | 0x4F | `set` written | `obj` library owner | `val` count; bit 15 takes from the bottom | `ZONE`, `ORDER` | `FrameSet` | [02](#set-registers) | new |
-| `MOVE_SET` | 0x56 | `set` moved, then the result | `zone`, positions 3 owner orders and 4 random added | `cause` move, destroy, sacrifice, discard, exile, put | `ZONE`, `ORDER`, `CHARS_BASE`, `CHARS_ABILITIES`, `CHARS_CONTROLLER` | `ZoneMove`, `LibraryOrder`, `Chance` | [400](../rules/400-408-zones.md) | new |
 | `CREATE_TOKENS` | 0x57 | `set` written | `card` | `val` count | `ZONE` | `ZoneMove` | [111](../rules/109-111-objects-permanents-tokens.md) | new |
-| `CAST` | 0x58 | `set` candidates | `index` flags: free, may, copy, any number | `val` mana value cap, `#0xFFFF` none | `ZONE`, `STACK`, `CONTROL` | `ChoiceMade`; the `Cast` frame's own | [05](05-cast-resolve.md) | [608](../rules/608-resolving.md) |
-| `IN_SET` | 0xA0 | `dst` | `set` | `obj` | none | none | [02](#set-registers) | new |
 | `TALLY` | 0xA2 | `dst` | `set` tally | `val` option; `#0xFFFF` asks for the winner | none | none | [701](../rules/701-choices-and-faces.md) | new |
 
 ```mermaid
@@ -763,10 +763,10 @@ xychart-beta
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 26
   bar [14, 16, 16, 11, 25, 11, 12, 7, 11, 3]
-  line [12, 14, 14, 8, 21, 11, 12, 7, 11, 1]
+  line [13, 16, 15, 8, 23, 11, 12, 7, 11, 2]
 ```
 
-The bars are the 126 ops with the planned rows; the line is today's 111.
+The bars are the 126 ops with the planned rows; the line is today's 118.
 
 **Planned semantics.**
 

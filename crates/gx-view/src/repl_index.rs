@@ -301,6 +301,9 @@ pub mod stub {
     /// to this permanent": two damage entries on one recipient, so its
     /// controller orders them (CR 616.1e, 615).
     pub const DOUBLE_PREVENT_ONE: u16 = 0xFF0B;
+    /// "If this permanent would be destroyed, exile it instead" (affected
+    /// SELF, qualifier cause `Destroy`; CR 614.1a).
+    pub const DESTROY_SELF_TO_EXILE: u16 = 0xFF0C;
 
     const fn def(kind: K, routine: u16, affected: u16) -> ReplDef {
         ReplDef {
@@ -380,6 +383,11 @@ pub mod stub {
         ..DIE_TO_EXILE_DEFS[0]
     }];
 
+    const DESTROY_SELF_TO_EXILE_DEFS: [ReplDef; 1] = [ReplDef {
+        affected: filter::SELF,
+        ..DESTROY_TO_EXILE_DEFS[0]
+    }];
+
     const DOUBLE_PREVENT_ONE_DEFS: [ReplDef; 2] = [
         def(
             super::DAMAGE_KIND,
@@ -411,6 +419,7 @@ pub mod stub {
             "Stub Prevent From Opponents" => PREVENT_FROM_OPPONENTS,
             "Stub Destroy To Exile" => DESTROY_TO_EXILE,
             "Stub Double Prevent One" => DOUBLE_PREVENT_ONE,
+            "Stub Destroy Self To Exile" => DESTROY_SELF_TO_EXILE,
             // Triggered-ability stubs (08) share the scenario name table.
             _ => return crate::trig_index::stub::by_name(name),
         })
@@ -431,6 +440,7 @@ pub mod stub {
             PREVENT_FROM_OPPONENTS => &PREVENT_FROM_OPPONENTS_DEFS,
             DESTROY_TO_EXILE => &DESTROY_TO_EXILE_DEFS,
             DOUBLE_PREVENT_ONE => &DOUBLE_PREVENT_ONE_DEFS,
+            DESTROY_SELF_TO_EXILE => &DESTROY_SELF_TO_EXILE_DEFS,
             _ => &[],
         }
     }
