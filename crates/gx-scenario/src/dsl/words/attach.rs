@@ -13,7 +13,7 @@ pub struct AttachWords {
     /// `equip MANA`: an equip ability for that cost (CR 702.6a).
     pub equip: Option<String>,
     /// `control-enchanted`: an Aura's static, "you control enchanted
-    /// permanent" (layer 2, CR 613.1b, 303.4e).
+    /// permanent" (layer 2, CR 613.1b, 303.4m).
     pub control: bool,
 }
 

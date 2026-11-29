@@ -37,7 +37,7 @@ pub enum Scope {
     YourCreatures,
     /// `other-creatures`: every creature but its source.
     OtherCreatures,
-    /// `attached`: the object its source is attached to (CR 301.5c, 303.4e).
+    /// `attached`: the object its source is attached to (CR 301.5f, 303.4m).
     Attached,
     /// `others-yours`: its controller's creatures but its source.
     OthersYours,

@@ -56,6 +56,18 @@ rust_test(
     ],
 )
 
+# The 301 and 303 scenarios' cited ids are homed where their killing
+# mutation breaks (fx9-cr-ids).
+rust_test(
+    name = "cite_homes",
+    srcs = ["corpus/cite_homes.rs"],
+    data = LEDGER_DATA,
+    deps = [
+        ":gx_scenario",
+        "//crates/gx-alloc:gx_alloc",
+    ],
+)
+
 # One rust_test per tests/*.rs (tools/build/tests.bzl).
 gx_tests(
     lib = ":gx_scenario",

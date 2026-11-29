@@ -377,7 +377,7 @@ the row is 08's "Compiled triggered abilities".
 
 **Static abilities** (decision of 2026-11-29, w7-static). The IR's
 `Ability::Static` holds a `StaticAbility`: a scope (`This`, `Attached`
-for "enchanted" or "equipped", CR 301.5c, 303.4e, or `Objects(ObjSet)`,
+for "enchanted" or "equipped", CR 301.5f, 303.4m, or `Objects(ObjSet)`,
 CR 611.3a) and a list of `gx-ir::change::Change`, the change type shared
 with the effects a spell makes. Only `Ordinary` statics over objects
 lower, with pumps by constants (7c) and grants of the keywords `gx-ir` has

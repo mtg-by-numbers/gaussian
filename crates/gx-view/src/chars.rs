@@ -397,7 +397,7 @@ impl Walk<'_, '_> {
         let src = e.src as u16 as usize;
         let fl = &p.filter;
         // "Enchanted" or "equipped": the object the source is attached to
-        // now (CR 301.5c, 303.4e); the link is read each walk, so a move of
+        // now (CR 301.5f, 303.4m); the link is read each walk, so a move of
         // the attachment re-walks both hosts (emit dirties them).
         if fl.attached {
             return self.f.resolve(e.src).is_some()

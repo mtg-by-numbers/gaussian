@@ -9,11 +9,11 @@
 //! - an Aura (enchant creature, a pump on the enchanted creature) is cast
 //!   with its target and resolves attached to it (CR 303.4f, 608.3c); a
 //!   land, a non-creature permanent, is not offered (303.4a); the host's
-//!   power and toughness rise (303.4e, 613.4c); the host leaves and the Aura
+//!   power and toughness rise (303.4m, 613.4c); the host leaves and the Aura
 //!   goes to its owner's graveyard in the next state-based pass (704.5m);
 //! - an Equipment is cast and enters unattached, is equipped at sorcery
 //!   speed for its cost (702.6a), the bonus applies; equipping a second
-//!   creature moves it and the first loses the bonus (301.5c); the host
+//!   creature moves it and the first loses the bonus (301.5f); the host
 //!   leaves and the Equipment stays, unattached (704.5n);
 //! - a control Aura cast on an opponent's creature gives its caster control
 //!   in layer 2 (613.1b); when the Aura leaves, control returns (611.3a);
@@ -440,7 +440,7 @@ fn equipment(pool: &[Lowered]) -> (&Lowered, (i16, i16)) {
         .expect("an Equipment with equip and a pump")
 }
 
-/// CR 303.4a, 303.4e, 303.4f, 608.3c, 704.5m: a real pump Aura.
+/// CR 303.4a, 303.4m, 303.4f, 608.3c, 704.5m: a real pump Aura.
 #[test]
 fn a_real_aura_resolves_attached_pumps_its_host_and_dies_with_it() {
     let Some(pool) = pool() else { return };
@@ -496,7 +496,7 @@ fn a_real_aura_resolves_attached_pumps_its_host_and_dies_with_it() {
     assert_eq!(
         (after.0, after.1),
         (before.0 + dp, before.1 + dt),
-        "303.4e, 613.4c"
+        "303.4m, 613.4c"
     );
     w.bury(host);
     w.pass();
@@ -509,7 +509,7 @@ fn a_real_aura_resolves_attached_pumps_its_host_and_dies_with_it() {
     println!("real_attached: aura +{dp}/+{dt} cast, attached, buried with its host");
 }
 
-/// CR 702.6a, 301.5c, 704.5n: a real Equipment.
+/// CR 702.6a, 301.5f, 704.5n: a real Equipment.
 #[test]
 fn a_real_equipment_is_equipped_moves_and_stays_when_its_host_leaves() {
     let Some(pool) = pool() else { return };
@@ -553,9 +553,9 @@ fn a_real_equipment_is_equipped_moves_and_stays_when_its_host_leaves() {
         w.target(&t, host.slot);
         assert_eq!(w.attached(eq), host.to_u32(), "702.6a: attached");
         let (p, q, _) = w.chars(host);
-        assert_eq!((p, q), (base.0 + dp, base.1 + dt), "301.5c: the bonus");
+        assert_eq!((p, q), (base.0 + dp, base.1 + dt), "301.5f: the bonus");
         let (p, q, _) = w.chars(other);
-        assert_eq!((p, q), (base.0, base.1), "301.5c: the other has none");
+        assert_eq!((p, q), (base.0, base.1), "301.5f: the other has none");
     }
     w.bury(two);
     w.pass();

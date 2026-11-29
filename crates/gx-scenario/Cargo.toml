@@ -28,5 +28,9 @@ path = "corpus/corpus.rs"
 name = "trig_faces"
 path = "corpus/trig_faces.rs"
 
+[[test]]
+name = "cite_homes"
+path = "corpus/cite_homes.rs"
+
 [lints]
 workspace = true

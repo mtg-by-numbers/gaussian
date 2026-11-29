@@ -10,7 +10,7 @@ use gx_prog::spell::{Target, Timing};
 use gx_view::ce::part::{Face, Part, Static, zone_bit};
 
 /// `control-enchanted`'s one layer part: the effect's controller controls
-/// the object the source is attached to (CR 613.1b, 303.4e).
+/// the object the source is attached to (CR 613.1b, 303.4m).
 pub(super) const CONTROL_PART: Part = Part {
     layer: gx_view::ce::part::layer::L2,
     op: gx_view::ce::part::Op::Control,

@@ -101,7 +101,7 @@ pub struct Filter {
     /// Excludes the source ("other creatures").
     pub other: bool,
     /// The object the source is attached to ("enchanted", "equipped";
-    /// CR 301.5c, 303.4e): the scope is the source's attached-to link.
+    /// CR 301.5f, 303.4m): the scope is the source's attached-to link.
     pub attached: bool,
 }
 
@@ -216,7 +216,7 @@ pub struct Face {
     pub attach: u8,
     /// The card types a host must have one of: an Aura's enchant
     /// restriction (CR 702.5a, 303.4a); 0 is any permanent. Equipment and
-    /// Fortifications read their own rule (301.5c, 301.6).
+    /// Fortifications read their own rule (301.5, 301.6).
     pub enchant: u16,
     /// The colours the face has protection from (CR 702.16a), read with
     /// its protection keyword.
