@@ -1,0 +1,85 @@
+# CR 701 Keyword actions: moving cards, casting and playing
+
+Most keyword actions that move objects are one event kind, `ZoneMove`, with a
+reason flag (destroy, sacrifice, discard, mill, counter, exile), so
+replacement effects and triggers match one kind and filter on the flag.
+Keyword actions that are bundles (investigate, incubate, recruit, forage) are
+expanded by compile into routines of plain ops. Casting and activating as
+keyword actions push the `Cast` or `Activate` frame. Mechanisms:
+[events, journal and determinism](../hld/03-events-journal.md),
+[casting, activating and resolving](../hld/05-cast-resolve.md),
+[store, identity and zones](../hld/01-store-identity-zones.md). Terms:
+[glossary](../glossary.md). The other keyword-action families:
+[counters and marks](701-counters-and-marks.md),
+[information](701-information.md), [choices and faces](701-choices-and-faces.md).
+
+## Mechanism
+
+```mermaid
+flowchart LR
+  OP[op: DESTROY, SACRIFICE, DISCARD,<br/>MILL, COUNTER, EXILE] --> RI[repl_index:<br/>ZoneMove with reason]
+  RI -- regeneration shield? --> RG[Regenerate replacement:<br/>Tap, RemoveFromCombat, ClearDamage]
+  RI --> ZM[emit ZoneMove from, to, reason, batch]
+  ZM --> INC[incarnation bump, LKI kept 400.7]
+  ZM --> TI[trig_index: dies, discarded, milled, countered]
+  B[bundle keyword:<br/>investigate, incubate, recruit] -->|compile| R[routine of CreateToken, Draw, Discard ops]
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `ZONE`, `CONTROLLER` | filters, `repl_index` | `ZoneMove` |
+| `PENDING` regeneration shields | `repl_index` | `AddShield`, `UseShield` |
+| `COUNTERS`, `DAMAGE`, `TAPPED` | none | regeneration's replacement events |
+
+Cost per transition: one `repl_index` probe and one `trig_index` probe per
+moved object; a mill of N cards is one batch. No allocation.
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 701 | Group title | none | `definition` | none |
+| 701.1 | Keyword actions are specialised verbs | `gx-ir::effect` keyword-action vocabulary | `front` | n/a |
+| 701.2-701.2a | Activate: put an activated ability on the stack and pay its costs | `gx-core::control::activate` | `frame` | follows |
+| 701.5-701.5b | Cast: take a spell, put it on the stack, pay its costs | `gx-core::control::cast` | `frame` | n/a |
+| 701.6-701.6b | Counter: cancel a spell or ability; a countered spell goes to the graveyard | `gx-core::event` `ZoneMove` stack to graveyard, reason counter; `StackPop` for abilities | `event` | follows |
+| 701.7-701.7c | Create a token | `gx-core::event` `CreateToken` through `repl_index` | `event` | partial: Clone and Animate entry replacements skipped on tokens |
+| 701.8-701.8c | Destroy: move to the graveyard; regeneration and indestructible | `ZoneMove` reason destroy | `event` | follows |
+| 701.9-701.9c | Discard: hand to graveyard | `ZoneMove` reason discard; random discard through `gx-core::rng` | `event` | follows 2, unknown 1 |
+| 701.13-701.13a | Exile | `ZoneMove` to exile | `event` | follows |
+| 701.16-701.16a | Investigate: create a Clue | `gx-compile::keyword` routine with `CreateToken` | `compile` | follows |
+| 701.17-701.17d | Mill: library top to graveyard | `ZoneMove` batch reason mill | `event` | follows 3, unknown 1 |
+| 701.18-701.18e | Play: a land or cast a card | `gx-core::legal` land play or `control::cast` | `frame` | follows 2, n/a 3 |
+| 701.19-701.19c | Regenerate: a shield that replaces destruction | `gx-core::replace` shield record; `Tap`, `RemoveFromCombat`, `ClearDamage` | `index` | follows 2, unknown 1 |
+| 701.21-701.21a | Sacrifice: controller moves its permanent to the graveyard | `ZoneMove` reason sacrifice; only the controller's permanents | `event` | partial: non-source targets lack the controller check |
+| 701.36-701.36b | Populate: copy a creature token you control | `gx-compile::keyword` routine: `control::choose`, `CreateToken` copy | `compile` | partial: never asks, first token in zone order |
+| 701.48-701.48a | Learn: get a Lesson from outside the game, or rummage | `gx-compile::keyword` routine with a choice; sideboard zone | `compile` | not-impl |
+| 701.53-701.53b | Incubate: create an Incubator token with counters | `gx-compile::keyword` routine | `compile` | follows |
+| 701.59-701.59c | Collect evidence: exile cards with total mana value N | `gx-core::cost` object leg with a sum constraint | `op` | follows |
+| 701.61-701.61a | Forage: exile three from graveyard or sacrifice a Food | `gx-compile::keyword` routine with a choice | `compile` | follows |
+| 701.65-701.65b | Airbend: exile, and the owner may cast it for a fixed cost | `ZoneMove` to exile plus a cast permission record | `event` | follows |
+| 701.70-701.70a | Recruit: draw, discard, maybe a token | `gx-compile::keyword` routine | `compile` | follows |
+| 701.71-701.71a | Empower Jace: create or grow a Jace token | `gx-compile::keyword` routine | `compile` | follows |
+
+## How the reference engines do it
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | coverage rows | mostly follows; partial 701.7, 701.21, 701.36; not-impl 701.48 | Populate never asks and takes the first token in zone order; sacrifice of non-source targets lacks the controller check. |
+| Forge | [`ApiType`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/ability/ApiType.java#L182) (`Sacrifice`, `Destroy`, `Mill`, `Learn`) | not established | One effect class per action; behaviour not traced here. |
+| XMage | [`PopulateEffect.apply`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/effects/common/PopulateEffect.java#L67) | 701.36a correct | The controller chooses, untargeted, a creature token it controls; a token copy of it is created; no token means nothing happens. |
+| phase.rs | effect handlers in `game/effects/` | not established | 204 citations across all of 701. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Populate with two different creature tokens: the seat chooses which | 701.36a |
+| Destroy a regenerating creature: tapped, removed from combat, damage cleared | 701.19, 701.8 |
+| "Sacrifice target artifact" aimed at an opponent's artifact does nothing | 701.21a |
+| Counter an ability: removed from the stack, no graveyard move | 701.6 |
+| Mill five with a "whenever a card is put into a graveyard" trigger: five triggers from one batch | 701.17 |
+
+## Glossary additions
+
+- Event kinds assumed from [03](../hld/03-events-journal.md): `ZoneMove` (with a reason flag and batch id), `CreateToken`, `StackPush`, `StackPop`, `AddShield`, `UseShield`, `RemoveFromCombat`, `ClearDamage`, `Tap`.

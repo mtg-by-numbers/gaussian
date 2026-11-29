@@ -1,0 +1,111 @@
+# CR 116 Special Actions and CR 117 Timing and Priority
+
+Priority is the `Priority` frame of the control stack; special actions are
+legal actions of that frame that run a routine without using the stack and
+leave the same seat holding priority. Timing permissions (instant speed,
+sorcery speed) are columns of the `cast_cand` view that `gx-core::legal` reads.
+Mechanism: [turn, priority and the control stack](../hld/04-control-stack.md);
+casting: [05](../hld/05-cast-resolve.md). Terms: [glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+flowchart TB
+  p[Priority frame, holder H] --> l[legal: Pass, special actions,<br/>casts and activations from cast_cand]
+  l --> a{action}
+  a -- Pass --> c[passes += 1, holder = next live seat]
+  c --> q{passes == live seats?}
+  q -- yes, stack nonempty --> r[push Resolve top]
+  q -- yes, stack empty --> s[step ends, 500.2]
+  q -- no --> p
+  a -- special action --> sa[routine, no stack<br/>passes = 0, holder H]
+  sa --> pre[Sba and TriggerOrder, 117.5]
+  a -- cast or activate --> ca[push Cast or Activate,<br/>passes = 0]
+  ca --> pre
+  r --> pre
+  pre --> p
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `CONTROL` (Priority registers) | yes | `FrameSet` |
+| `STACK` | yes, empty test for sorcery timing and 117.4 | by casts and resolution |
+| `TURN` (step, active seat) | yes, timing | no |
+| `ZONE`, `CHARS_TYPES` of hand cards | through `cast_cand` | no |
+
+Cost per pass: one dispatch and a `legal` count over `cast_cand`. Special
+actions are one routine each, compiled from the keyword that grants them.
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 116 | Group title | none | `definition` | none |
+| 116.1 | Special actions use no stack; not turn-based or state-based actions | `gx-core::legal` special-action rows of the Priority decision | `decision` | follows |
+| 116.2 | The list of special actions | `gx-core::legal` | `decision` | follows |
+| 116.2a | Playing a land; land-play count and timing | `gx-core::legal` land row with `cast_cand` timing and a `TALLY` land count | `decision` | follows |
+| 116.2b | Turning a face-down creature face up | `gx-compile::keyword` morph and disguise turn-up routine, `TurnFaceUp` event | `compile` | partial: manifest and cloak paths never reached |
+| 116.2c | Action that ends a continuous effect or stops a delayed trigger | `gx-compile::routine` "any player may" action row on the effect | `compile` | unknown: not reached |
+| 116.2d | Action to ignore a static ability for a duration | `gx-compile::routine` ignore-action row, `CeAdd` for the duration | `compile` | unknown: not reached |
+| 116.2e | The one card that may be discarded at instant speed | `gx-compile::keyword` card-specific special action | `compile` | unknown: not reached |
+| 116.2f | Exiling a suspend card from hand | `gx-compile::keyword` suspend | `compile` | follows |
+| 116.2g | Putting a chosen companion into hand for {3} | `gx-compile::keyword` companion, `ZoneMove` from outside the game | `compile` | not-impl |
+| 116.2h | Foretelling a card from hand | `gx-compile::keyword` foretell | `compile` | follows |
+| 116.2i | Rolling the planar die | none: Planechase is not supported | `out-of-scope` | not-impl |
+| 116.2j | Turning a conspiracy face up | none: Conspiracy Draft is not supported | `out-of-scope` | n/a |
+| 116.2k | Plotting a card from hand | `gx-compile::keyword` plot | `compile` | follows |
+| 116.2m | Unlocking a locked half | `gx-compile::keyword` door unlock routine | `compile` | follows |
+| 116.3 | After a special action, that player receives priority | `gx-core::control::priority` resume: holder unchanged, passes 0 | `frame` | follows |
+| 117 | Group title | none | `definition` | none |
+| 117.1 | Priority decides who may act unless an effect instructs | `gx-core::control::priority` | `frame` | follows |
+| 117.1a | Instant any time with priority; others main phase, empty stack | `gx-view::cast_cand` timing column | `view` | follows |
+| 117.1b | Activated abilities any time with priority | `gx-view::cast_cand` activation rows | `view` | follows |
+| 117.1c | Special-action timing | `gx-core::legal` per-action timing flag | `decision` | follows |
+| 117.1d | Mana abilities with priority, while paying, or when asked | `gx-core::mana` mana-ability rows in Priority and Cast payment decisions | `decision` | follows: no manual mana abilities at priority |
+| 117.2 | Other abilities and actions happen without priority | `gx-core::control` frame order | `frame` | follows |
+| 117.2a | Triggers can trigger at any time; put on the stack at the next priority | `gx-core::trigger` pending records; `control::trigger` | `index` | follows |
+| 117.2b | Static abilities apply continuously | `gx-view::ce` | `view` | follows |
+| 117.2c | Turn-based actions happen as steps begin, before priority | `gx-core::control::step` Begin and TurnBased stages | `frame` | follows |
+| 117.2d | State-based actions happen before priority | `gx-core::control::sba` | `frame` | follows |
+| 117.2e | Resolving objects may ask for choices or mana abilities | `gx-core::control::choose` above `Resolve` | `frame` | follows |
+| 117.3 | Who has priority | `gx-core::control::priority` holder register | `frame` | follows |
+| 117.3a | Active player gets priority as most steps begin | `gx-core::control::step` pushes Priority with holder = active | `frame` | follows |
+| 117.3b | Active player gets priority after a resolution | `gx-core::control::resolve` pop sets holder = active | `frame` | follows |
+| 117.3c | Casting, activating or a special action keeps priority | `gx-core::control::priority` resume | `frame` | follows |
+| 117.3d | Passing moves priority to the next player; announce floating mana | `gx-core::control::priority` resume Pass | `frame` | follows |
+| 117.4 | All pass in succession: resolve the top object or end the step | `gx-core::control::priority` pass counter | `frame` | follows |
+| 117.5 | SBAs and triggers repeat before each priority | `gx-core::control::priority` pushes `Sba` then `TriggerOrder` until both are empty | `frame` | follows |
+| 117.6 | Shared team turns: teams hold priority | none: shared team turns are not supported | `out-of-scope` | n/a |
+| 117.7 | A newer spell or ability resolves first | `gx-core::zone` stack order, `PopStack` takes the top | `event` | follows |
+
+## How the reference engines do it
+
+```mermaid
+xychart-beta
+  title "CR 116 and 117: ids (of 37) each engine's source names or follows"
+  x-axis ["gorge follows", "phase.rs cites", "XMage cites", "Forge cites"]
+  y-axis "rule ids" 0 --> 37
+  bar [27, 24, 4, 1]
+```
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`handlePriority`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/legal_priority.go#L29), [`priorityRound`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/turn.go#L840), [`drainTriggers`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/turn.go#L920) | follows 27 of 35 rows, partial 1, not-impl 2, unknown 3 | Coverage rows: 116.2b's manifest and cloak paths never reached; companion (116.2g) and the planar die (116.2i) are absent; 117.1d offers no manual mana abilities at priority. |
+| Forge | [`mainLoopStep`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/phase/PhaseHandler.java#L1039) | 117.4 correct; others not established | The pass round ends when priority would return to `pFirstPriority` ([1129](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/phase/PhaseHandler.java#L1129)), which is reset to the acting player whenever someone plays a spell or ability. |
+| XMage | [`playPriority`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L1719) | 117.4 and 117.5 correct; others not established | State-based actions and triggers run (`checkStateAndTriggered`) before each player's priority; `allPassed` with a nonempty stack resolves and then resets every passed flag. |
+| phase.rs | [`handle_priority_pass`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/priority.rs#L43) | not established | Cites 24 of the ids; the pass outcome counts consumed stack entries exactly; behaviour not traced for this doc. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Play a land in the main phase with an empty stack, then cast a sorcery without passing | 116.2a, 116.3, 117.1a |
+| Try to play a land with an ability on the stack: not offered | 116.2a, 117.1a |
+| Turn a morph face up in response to removal: no stack object, the removal still resolves | 116.2b, 116.1 |
+| Three of four seats pass, the fourth casts an instant; all four must pass again | 117.4, 117.3c |
+| A creature dies to an SBA while a trigger waits: SBA, trigger put, then priority | 117.5, 117.2d |
+| Plot a card, then later cast it free on a later turn at sorcery timing | 116.2k |
+
+## Glossary additions
+
+None beyond [04](../hld/04-control-stack.md).

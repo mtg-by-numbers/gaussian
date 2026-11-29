@@ -1,0 +1,78 @@
+# CR 106 Mana
+
+Mana lives in each seat's `ManaPool` in the store as **mana units**: a type
+(one of six), a restriction class and an optional rider. `AddMana` and
+`SpendMana` are the only events that change the pool, and the same unit type
+feeds the `mana_potential` view, so what a seat is told it can afford and what
+it can spend never disagree. Mechanism:
+[casting, activating and resolving](../hld/05-cast-resolve.md). Terms:
+[glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+flowchart LR
+  MA[mana ability or effect] -->|AddMana type, class, rider| P[(ManaPool<br/>count by type and class)]
+  P -->|POOL dirty| MP[mana_potential<br/>pool histogram]
+  P -->|SpendMana, accept mask and admitted classes| C[cost being paid]
+  ST[Step frame, end of step 500.4] -->|EmptyPool| P
+  R[repl_index: mana would be produced] -.->|106.6a extra mana keeps the restriction| MA
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `POOL` | `mana_potential`, payment | `AddMana`, `SpendMana`, `EmptyPool` |
+| `TAPPED`, `ZONE`, `CHARS_ABILITIES` of sources | `mana_potential` source entries | `Tap` (106.12) |
+
+Cost per transition: one histogram cell per unit added or spent; a pool has
+24 counters (6 types by 4 classes) and 4 rider slots. No allocation.
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 106 | Group title | none | `definition` | none |
+| 106.1 | Mana is the resource that pays costs | `gx-core::mana` | `definition` | follows |
+| 106.1a | Five colours of mana | `gx-prog::table` mana types | `table` | follows |
+| 106.1b | Six types of mana, colourless included | `gx-prog::table` mana types (3-bit type) | `table` | follows |
+| 106.2 | Mana symbols represent mana and costs | `gx-ir::cost` pip kinds | `front` | follows |
+| 106.3 | Mana is produced by mana abilities and other effects | `gx-core::exec` `ADD_MANA` op | `op` | follows |
+| 106.4 | Added mana goes to the pool; pools empty between steps | `gx-core::mana` pool; `EmptyPool` from `control::step` | `event` | follows |
+| 106.4a | Mana left after paying a cost is announced | `gx-core::control::cast` stage 7 reports the pool in its decision | `decision` | follows |
+| 106.4b | Mana in the pool is announced on passing priority | `gx-core::control::priority` pass decision shows the pool | `decision` | follows |
+| 106.5 | Mana of an undefined type is not produced | `ADD_MANA` with an empty type set adds nothing | `op` | partial: a mana ability under an unevaluated condition adds nothing |
+| 106.6 | Spending restrictions and riders on produced mana | `gx-core::mana` restriction class and rider on each unit; `gx-view::mana_potential` per class | `check` | partial: LOUD; restricted mana once priced as unrestricted |
+| 106.6a | Extra mana from a replacement keeps the restrictions | `gx-core::replace` copies class and rider to the added units | `index` | partial: same LOUD row |
+| 106.7 | Mana a permanent "could produce" | `gx-view::mana_potential` source producible mask, read by the op | `view` | unknown: not reached |
+| 106.8 | Adding hybrid mana: the player chooses a half | `ADD_MANA` with a `control::choose` type choice | `decision` | unknown: not reached |
+| 106.9 | Adding Phyrexian mana adds its colour | `gx-compile::routine` lowers to a coloured `ADD_MANA` | `compile` | unknown: not reached |
+| 106.10 | Adding generic mana adds colourless | `gx-compile::routine` lowers to colourless | `compile` | unknown: not reached |
+| 106.11 | Adding snow mana adds colourless | `gx-compile::routine` lowers to colourless | `compile` | unknown: not reached |
+| 106.12 | Tapping a permanent for mana defined | `gx-core::event` `Tap` with the for-mana flag | `event` | unknown: not reached |
+| 106.12a | "Tapped for mana" triggers | `gx-core::trigger` on `Tap` for-mana; a mana ability if 605.1b holds | `index` | unknown: not reached |
+| 106.12b | "Tapped for mana" replacements | `gx-core::replace` on `AddMana` from a for-mana tap | `index` | unknown: not reached |
+| 106.13 | Losing unspent mana that another player then adds | `EmptyPool` returns the removed units; `AddMana` adds them, classes kept | `event` | unknown: not reached |
+
+## How the reference engines do it
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`castWindowProbeUnits`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/cast_window.go#L289) | partial | 8 follows, 3 partial, 9 unknown. The LOUD 106.6 row: a potential action is now priced only on mana it may spend, after a gap where it was not. |
+| Forge | [`ManaPool` spend check](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/mana/ManaPool.java#L233) | 106.6 partial | Each `Mana` carries its restrictions and `meetsManaRestrictions` is tested when it is spent; affordability is a separate test payment (see the core topic). |
+| XMage | [`ConditionalMana.apply`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/ConditionalMana.java#L77) | 106.6 partial | Restricted mana is a separate class whose `apply` tests the ability being paid; `getManaAvailable` keeps it but, by its own comment, the conditions are lost in the totals. |
+| phase.rs | [`can_pay_for_spell`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/mana_payment.rs#L1061) | not established | Passes a spend-permission context into the selector, so restrictions reach affordability; 12 citations, behaviour not traced further. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Mana that can be spent only on creature spells pays a creature, is refused for an instant | 106.6 |
+| A doubling replacement on restricted mana: both units keep the restriction | 106.6a |
+| A land that adds one mana of any type a land you control could produce, with only a Plains and a Wastes | 106.7 |
+| Unspent mana empties at the end of the step | 106.4 |
+| Adding `{W/U}`: the seat chooses white or blue | 106.8 |
+
+## Glossary additions
+
+- **mana unit**, **restriction class**: see [the core topic](../hld/05-cast-resolve.md#glossary-additions).
+- **rider**: an effect attached to a mana unit that applies when it is spent (CR 106.6), such as "that spell can't be countered".

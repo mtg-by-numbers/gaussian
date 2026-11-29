@@ -1,0 +1,85 @@
+# CR 600 General and CR 601 Casting Spells
+
+Casting is the `Cast` frame in `gx-core::control::cast`: nine resumable
+stages for 601.2a to 601.2i, each offering only options that keep a completion
+reachable (the no-dead-end rule), tested against `mana_potential` and
+`cast_cand`. The design, its data and its costs are in
+[casting, activating and resolving](../hld/05-cast-resolve.md). Terms:
+[glossary](../glossary.md).
+
+## Why gorge's partial rows cannot recur here
+
+| gorge row | Gap | What prevents it in gaussian |
+|---|---|---|
+| 601.2d partial | division counted only for damage at cast | division is a stage (3) of the frame for every divided effect, from the IR's `divide` operand; no per-effect path |
+| 601.2g partial | window opens only when the pool is short; no manual mana; probe tries every split of a filter fee | the mana window is always a decision; filter lands are coupled sources in a bounded exact layer, not a split search |
+| 601.2h partial | objects chosen after the mana window; autopay sources | stage 7 pays parts in 601.2h order; object legs are tested jointly with mana sources before stage 6 offers anything |
+| 601.3 partial | prohibition sources registered in two routes | one prohibition check, in `cast_cand`, read by `legal` and by stage 4 |
+| 601.5 partial | target-bound costs deferred | target-bound cost parts are in the cost plan, priced at stage 5 after targets, as 601.2f orders |
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 600 | Group title: spells, abilities and effects | none | `definition` | none |
+| 601 | Group title | none | `definition` | none |
+| 601.1 | "Playing" a spell is now "casting" | none | `definition` | definition |
+| 601.1a | "Playing a card": play a land or cast a spell | `gx-ir::effect` play lowers to land play or cast | `front` | n/a |
+| 601.2 | Casting: stack, then costs; the steps in order | `gx-core::control::cast` | `frame` | follows: step machine |
+| 601.2a | Propose: move to the stack, become the top object | `control::cast` stage 0, `ZoneMove` with the proposal flag | `frame` | follows |
+| 601.2b | Modes, splice, alternative and additional costs, X, hybrid and Phyrexian splits | `control::cast` stage 1 via `control::choose` | `frame` | follows |
+| 601.2c | Targets announced | `control::cast` stage 2; `gx-core::target` | `frame` | follows |
+| 601.2d | Division of an effect among targets | `control::cast` stage 3 | `frame` | partial: damage only |
+| 601.2e | Legality check; illegal returns to before the proposal | `control::cast` stage 4, undo log | `check` | follows |
+| 601.2f | Total cost determined and locked | `gx-core::cost` total, stage 5 | `op` | follows |
+| 601.2g | Mana abilities may be activated | `control::cast` stage 6 mana window | `decision` | partial: window gated, no manual mana |
+| 601.2h | Total cost paid, random and library parts last | `control::cast` stage 7, `PAY_COST` | `op` | partial: object choice order |
+| 601.2i | "As cast" effects apply; the spell becomes cast | `control::cast` stage 8, `SpellCast` event | `event` | follows |
+| 601.3 | Casting needs permission and no prohibition | `gx-view::cast_cand` permission and prohibition bits | `view` | partial: two registration routes |
+| 601.3a | Look-ahead past a prohibition through proposal choices | `gx-view::cast_cand` per-option feasibility | `view` | follows |
+| 601.3b | Look-ahead for "as though it had flash" with qualities | `gx-view::cast_cand` timing per option | `view` | unknown |
+| 601.3c | Flash only with an alternative or additional cost | `gx-view::cast_cand` timing tied to the cost plan | `view` | follows |
+| 601.3d | Flash only when conditions are met | `gx-view::cast_cand` condition filter | `filter` | unknown |
+| 601.3e | Alternative characteristics decide castability | `gx-view::cast_cand` reads the face or alternative from `chars` | `view` | unknown |
+| 601.3f | Casting from face-down exiled cards | `gx-view::cast_cand` with `seat_view` look permission | `view` | unknown |
+| 601.4 | Proposal options gated by earlier choices | `control::cast` stage 1 option order | `decision` | follows |
+| 601.5 | Target and division options gated by earlier choices | `control::cast` stages 2 and 3 | `decision` | partial: target-bound costs deferred |
+| 601.6 | Permission lost after the proposal: illegal | `control::cast` stage 4, undo log | `check` | follows |
+| 601.6a | Conditional flash keeps working once begun | `control::cast` frame flag `as_flash` | `frame` | follows |
+| 601.7 | An opponent makes a casting choice | `gx-core::control::choose` chooser register | `decision` | follows |
+| 601.7a | The caster picks which opponent chooses | `control::choose` | `decision` | follows |
+| 601.7b | Caster and another player act at once: caster first | `control::choose` order | `decision` | unknown |
+| 601.8 | Cost changes do not reach spells already on the stack | `gx-core::cost` total locked in each frame | `check` | follows |
+
+## How the reference engines do it
+
+```mermaid
+xychart-beta
+  title "CR 601: rule ids (of 28) named or covered"
+  x-axis ["gorge rows", "phase.rs cites", "XMage cites", "Forge cites"]
+  y-axis "rule ids" 0 --> 28
+  bar [27, 18, 9, 3]
+```
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`continueCast`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/cast_begin.go#L1073) | partial: 15 follows, 5 partial, 5 unknown | Notes above. |
+| Forge | [`playAbility`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/player/PlaySpellAbility.java#L581) | 601.2a partial, 601.2e correct | Charm modes and X are chosen before the move to the stack; failure calls `rollbackAbility` back to the old zone and position ([L700](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/player/PlaySpellAbility.java#L700)). |
+| XMage | [`AbilityImpl.activate`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/AbilityImpl.java#L282) | 601.2b partial, 601.2e correct | X announced before modes; on failure `PlayerImpl.cast` restores the whole-state bookmark. |
+| phase.rs | [`PendingCast`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/game_state.rs#L8823) | not established | Resumable pending-cast record with reductions, snapshots and target constraints; stage order not traced. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Delve cannot exile the card being cast | 601.2a, 601.2h |
+| Kicked mode offered only when kicker was announced | 601.4, 601.2b |
+| A divided damage spell: each target gets at least 1 | 601.2d |
+| Target an opponent's creature, then a prohibition static appears from a mana ability's trigger: rollback | 601.6, 601.2e |
+| "Cast as though it had flash" only by paying an additional cost | 601.3c |
+| Cost reduction entering while a spell is on the stack: the spell's paid total does not change | 601.8 |
+| Opponent chooses the mode of a spell their opponent casts | 601.7, 601.7a |
+
+## Glossary additions
+
+None beyond [the core topic](../hld/05-cast-resolve.md#glossary-additions).

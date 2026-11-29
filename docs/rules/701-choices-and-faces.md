@@ -1,0 +1,74 @@
+# CR 701 Keyword actions: choices, faces and variant formats
+
+Three kinds of keyword action live here. Choice-driven actions (vote, face a
+villainous choice) are `Choose` frames that collect every player's choice in
+order and then branch. Face actions (transform, convert, manifest, cloak,
+manifest dread, meld) are `SetFace` and `TurnFaceDown` events that change the
+face byte of an object, which `chars` reads first
+([copies, faces and merged permanents](../hld/11-copy-faces.md)). Variant-format
+actions (planeswalk, set in motion, abandon, assemble, Attractions) act on
+seat-level variant zones. Terms: [glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+flowchart LR
+  V[VOTE op] --> CF[Choose frame:<br/>each player in APNAP order 701.38a]
+  CF --> TALLY[tally in frame registers]
+  TALLY --> BR[branch ops per result]
+  T[TRANSFORM op] --> G{guards: has a back face,<br/>not instant or sorcery face,<br/>not transformed since stacked}
+  G -- pass --> SF[SetFace event: face byte, same object]
+  G -- fail --> NO[nothing happens]
+  MF[MANIFEST op] --> FD[ZoneMove to battlefield face down:<br/>2/2 face-down chars]
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `FACE`, `FACE_DOWN` | `chars` | `SetFace`, `TurnFaceDown`, `TurnFaceUp` |
+| `CONTROL` frame registers | the branch ops | `Choose` |
+| variant zones (planar deck, scheme deck, Attraction deck) | ops | `ZoneMove` |
+
+Cost per transition: a vote is one decision per player; a face change dirties
+one object's `chars`. No allocation.
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 701.27-701.27g | Transform: flip a double-faced permanent; guards for faces and timing | `gx-core::event` `SetFace` with guards | `event` | follows 2, partial 1, not-impl 2, unknown 2: any multi-face card can flip; no guards |
+| 701.28-701.28f | Convert: transform for convertible cards | `SetFace` with the same guards | `event` | follows 2, partial 1, not-impl 3 |
+| 701.31-701.31d | Planeswalk: move to the next plane | `gx-core::control::game` planar record; single planar controller | `event` | deviates: planes kept per seat |
+| 701.32-701.32c | Set in motion: a scheme becomes ongoing or acts | `control::game` scheme zone, `ZoneMove` | `event` | n/a |
+| 701.33-701.33b | Abandon: an ongoing scheme leaves play | `control::game` scheme zone, `ZoneMove` | `event` | n/a |
+| 701.38-701.38d | Vote: each player votes, in order | `gx-core::control::choose` vote frame | `frame` | follows 3, not-impl 1: extra votes inert |
+| 701.40-701.40h | Manifest: top card face down as a 2/2; turning it up | `ZoneMove` face down; `TurnFaceUp` special action in `gx-core::legal` | `event` | follows 3, not-impl 3: no turn-face-up |
+| 701.42-701.42c | Meld: two cards become one melded permanent | `gx-core::event` `Meld` (two slots to one object) | `event` | follows |
+| 701.45-701.45a | Assemble: put a Contraption onto the battlefield | out of the paper Commander scope (Un-set) | `out-of-scope` | n/a |
+| 701.51-701.51c | Open an Attraction | out of the paper Commander scope (Un-set) | `out-of-scope` | partial: no Attraction deck |
+| 701.52-701.52a | Roll to visit your Attractions | out of the paper Commander scope (Un-set) | `out-of-scope` | n/a |
+| 701.55-701.55d | Face a villainous choice: an opponent picks one of two outcomes | `gx-core::control::choose` chooser = that opponent; APNAP when several | `frame` | follows 2, partial 1, not-impl 1 |
+| 701.58-701.58h | Cloak: manifest with ward 2 | `ZoneMove` face down with a ward grant; `TurnFaceUp` | `event` | follows 2, not-impl 3: no turn-face-up |
+| 701.62-701.62b | Manifest dread: look at two, manifest one, other to graveyard | `gx-compile::keyword` routine: `Look`, choice, manifest | `compile` | deviates: empty library fires no trigger |
+
+## How the reference engines do it
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | coverage rows | transform guards missing; face-up special action absent; planes per seat | 701.27d and 701.27f not implemented; 701.40b to 701.40d and 701.58b to 701.58d have no turn-face-up. |
+| Forge | [`ApiType`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/ability/ApiType.java#L210) (`Vote`, `VillainousChoice`, `Manifest`, `Cloak`, `Planeswalk`) | not established | One effect class per action. |
+| XMage | none read | not established | |
+| phase.rs | none read | not established | |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Transform a permanent whose back face is an instant: nothing happens | 701.27d |
+| A transforming spell's target transformed since it was put on the stack: no transform | 701.27f |
+| Manifested creature card turned face up for its mana cost | 701.40b |
+| Four-seat vote with an extra vote: tally and tie handling | 701.38 |
+| Villainous choice in a four-seat game faced by two opponents: APNAP order | 701.55d |
+
+## Glossary additions
+
+- Event kinds assumed from [03](../hld/03-events-journal.md): `SetFace`, `TurnFaceDown`, `TurnFaceUp`, `Meld`. Facets: `FACE`, `FACE_DOWN`.

@@ -1,0 +1,91 @@
+# CR 701 Keyword actions: counters, status and marks
+
+Keyword actions that change a permanent without moving it are counter events
+(`AddCounters`, `RemoveCounters`), status events (`Tap`, `Untap`, `SetMark`
+for goaded, exerted, detained, suspected, monstrous, harnessed, ring-bearer)
+and the attachment and exchange events. A **mark** is a status bit with an
+expiry (until your next turn, until it leaves) kept in the object's status
+word, so filters test it through the signature. Bundles such as bolster,
+support, adapt, amass and endure are compiled into routines of these events.
+Mechanisms: [events, journal and determinism](../hld/03-events-journal.md),
+[continuous effects and layers](../hld/06-layers.md). Terms:
+[glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+flowchart TB
+  K[keyword action op] --> C{kind}
+  C -- counters --> AC[AddCounters or RemoveCounters<br/>through repl_index]
+  C -- status --> M[SetMark bit, expiry<br/>ClearMark at expiry from control::turn]
+  C -- tap --> T[Tap or Untap]
+  C -- attach --> A[Attach: legality via target check 701.3b]
+  C -- exchange --> X[Exchange: both halves or neither 701.12a]
+  C -- fight --> F[two DEAL_DAMAGE, one batch]
+  AC --> SIG[signature bits refresh: counters, marks]
+  M --> SIG
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `COUNTERS` | filters, `chars` (P/T layer 7c) | `AddCounters`, `RemoveCounters` |
+| `MARKS` | filters via signature | `SetMark`, `ClearMark` |
+| `TAPPED` | filters | `Tap`, `Untap` |
+| `ATTACH`, `CONTROLLER`, `LIFE` | legality | `Attach`, `Exchange` |
+
+Cost per transition: one event per object touched, one signature refresh per
+dirty object. Marks live in the 64-bit status word; no allocation.
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 701.3-701.3d | Attach, unattach, illegal and same-bearer attaches | `gx-core::event` `Attach`; `gx-core::target` legality | `event` | follows 2, partial 2: non-attachment objects not checked; player-leaves unattach |
+| 701.10-701.10g | Double: life, counters, power and toughness, mana, damage | `gx-compile::routine` lowering per doubled quantity | `compile` | follows |
+| 701.11-701.11c | Triple | `gx-compile::routine` lowering per tripled quantity | `compile` | n/a |
+| 701.12-701.12c | Exchange: all or nothing, control, life totals | `gx-core::event` `Exchange` with an all-or-nothing check | `event` | deviates: one prevented side still lets the other apply |
+| 701.12d-701.12h | Exchange of zones, numeric values, text and abilities | `Exchange` variants; ability swaps as a `ce` layer 6 record | `event` | not-impl 3, partial 2 |
+| 701.14-701.14d | Fight: each deals damage equal to its power to the other | `gx-core::exec` two `DEAL_DAMAGE` in one batch | `op` | follows |
+| 701.15-701.15d | Goad: must attack, not the goading player if able | `SetMark` goaded with the goader; `control::combat` requirement | `event` | follows |
+| 701.26-701.26b | Tap and untap | `gx-core::event` `Tap`, `Untap` | `event` | follows |
+| 701.34-701.34b | Proliferate: one more of each kind already there | `gx-compile::keyword` routine: `control::choose` any number, then `AddCounters` | `compile` | follows |
+| 701.35-701.35a | Detain: cannot attack, block or activate until your next turn | `SetMark` detained; `control::combat` and `legal` read it | `event` | not-impl |
+| 701.37-701.37c | Monstrosity: counters and the monstrous mark | `gx-compile::keyword` routine: `AddCounters`, `SetMark` | `compile` | partial: X = 0 never marks monstrous |
+| 701.39-701.39a | Bolster: counters on your creature with least toughness | `gx-compile::keyword` routine with a tie choice | `compile` | follows |
+| 701.41-701.41a | Support: counters on other creatures, targeted | `gx-compile::keyword` routine with targets | `compile` | deviates: not targeted, ignores hexproof and ward |
+| 701.43-701.43d | Exert: does not untap during your next untap step | `SetMark` exerted; `control::step` untap reads it | `event` | follows |
+| 701.46-701.46a | Adapt: counters if it has none | `gx-compile::keyword` routine with a condition | `compile` | follows |
+| 701.47-701.47d | Amass: counters on an Army, creating one if needed | `gx-compile::keyword` routine with `CreateToken`, `AddCounters` | `compile` | follows 2, partial 1, deviates 1: no Army choice |
+| 701.54-701.54e | The Ring tempts you: choose a Ring-bearer, level the emblem | `SetMark` ring-bearer; seat counter `RING_LEVEL` | `event` | follows |
+| 701.60-701.60d | Suspect: menace and cannot block, until it leaves | `SetMark` suspected; `ce` grant read by `chars` | `event` | follows |
+| 701.63-701.63b | Endure: counters or an N/N Spirit token | `gx-compile::keyword` routine with a choice | `compile` | partial: Spirit 0/0 plus rider |
+| 701.64-701.64b | Harness: becomes harnessed | `SetMark` harnessed | `event` | follows |
+| 701.66-701.66b | Earthbend: land becomes a 0/0 creature with counters and a return trigger | `gx-compile::keyword` routine: `ce` record, `AddCounters`, delayed trigger | `compile` | deviates: returns under owner, not the earthbender |
+| 701.67-701.67c | Waterbend: pay a cost, tapping artifacts or creatures for generic | `gx-core::cost` object leg that pays generic pips, coupled in `mana_potential` | `op` | follows |
+| 701.68-701.68d | Blight: -1/-1 counters on a creature you control | `gx-compile::keyword` routine with `AddCounters` | `compile` | follows 2, unknown 1 |
+| 701.69-701.69a | Heal: remove marked damage | `gx-core::event` `ClearDamage` with an amount | `event` | follows |
+
+## How the reference engines do it
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | coverage rows | exchange and support deviate; detain absent | 701.12a: life exchange lets one side apply when the other is prevented; 701.41a: support ignores hexproof and ward. |
+| Forge | [`CountersProliferateEffect.resolve`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/ability/effects/CountersProliferateEffect.java#L35) | 701.34a correct | The player chooses any number of entities with counters ([L63](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/ability/effects/CountersProliferateEffect.java#L63)), each gets one counter of each kind it already has. |
+| XMage | `WaterbendCost` | not established | 38 citations across 701, 4 in the waterbend cost. |
+| phase.rs | `game/effects/` | not established | Densest citations; not read here. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Exchange life totals when one player cannot gain life: no exchange | 701.12a |
+| Proliferate a creature with +1/+1 and a player with poison: both grow | 701.34a |
+| Support targeting a hexproof creature an opponent controls is not allowed | 701.41a |
+| Goaded creature in a four-seat game attacks a player other than the goader | 701.15 |
+| Monstrosity 0 still makes the creature monstrous | 701.37b |
+| Earthbended land dies: returns under the earthbender's control | 701.66a |
+
+## Glossary additions
+
+- **mark**: a status bit with an expiry on an object (goaded, exerted, detained, suspected, monstrous, harnessed, ring-bearer), set by `SetMark` and tested through the signature.
+- Event kinds assumed from [03](../hld/03-events-journal.md): `AddCounters`, `RemoveCounters`, `SetMark`, `ClearMark`, `Tap`, `Untap`, `Attach`, `Exchange`, `ClearDamage`. Facet: `MARKS`.

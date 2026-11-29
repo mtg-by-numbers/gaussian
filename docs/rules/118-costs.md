@@ -1,0 +1,103 @@
+# CR 118 Costs
+
+A cost is a list of **cost parts** in the IR (mana pips, tap, untap, life,
+object legs, counters, energy and the rest), compiled to one `PAY_COST` op per
+part. `gx-core::cost` computes the total once (CR 601.2f), and the same parts
+are tested for payability by `mana_potential` and the object-leg check before
+any option is offered. Resolution-time costs ("if you do", "unless") run the
+same op inside a `Resolve` frame. Mechanism:
+[casting, activating and resolving](../hld/05-cast-resolve.md). Terms:
+[glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+flowchart TB
+  B{alternative cost chosen?} -- yes --> A[base = that alternative 118.9]
+  B -- no --> M[base = mana cost; none means unpayable 118.6]
+  A --> ADD[+ additional costs 118.8]
+  M --> ADD
+  ADD --> INC[+ cost increases]
+  INC --> RED[- reductions in 118.7a to 118.7g order]
+  RED --> U{unpayable flag set?}
+  U -- yes --> N[cast_cand verdict no, 118.6a]
+  U -- no --> L[locked total in the cost plan 601.2f]
+  L --> P[PAY_COST per part: 118.3 resources checked first]
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `CE` cost statics, `chars` of the spell or source | total | none |
+| `POOL`, `LIFE`, `TAPPED`, `ZONE`, `COUNTERS`, energy | payability | by the part paid |
+| `CONTROL` (cost plan registers) | `PAY_COST` | stage 5 |
+
+Cost per transition: the total is one routine run, a few dozen ops; a
+reduction touches the 8-byte pip vector only. No allocation.
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 118 | Group title | none | `definition` | none |
+| 118.1 | What a cost is; paying it | `gx-ir::cost` cost parts | `front` | follows |
+| 118.2 | Mana payment opens the mana window | `gx-core::control::cast` stage 6 | `frame` | follows |
+| 118.3 | A cost needs the resources to pay it fully | `gx-core::cost` payability check per part | `check` | follows |
+| 118.3a | Paying mana removes it from the pool | `gx-core::mana` `SpendMana` | `event` | follows |
+| 118.3b | Paying life subtracts it | `gx-core::cost` life part, `LoseLife` with the paid flag | `event` | follows |
+| 118.3c | Activating mana abilities is never mandatory | `gx-core::control::cast` mana window offers pay at once | `decision` | follows |
+| 118.4 | Costs with X | `gx-core::cost` X register, `cast_cand` X max | `op` | follows |
+| 118.5 | Zero costs are paid by acknowledging them | `gx-core::cost` empty part list | `op` | follows |
+| 118.5a | A spell costing zero is still cast | `gx-core::control::cast` same stages | `frame` | follows |
+| 118.6 | No mana cost means unpayable | `gx-core::cost` unpayable flag | `check` | follows |
+| 118.6a | Increases keep it unpayable; an alternative cost replaces it | `gx-core::cost` total, flag sticky except under an alternative | `check` | follows |
+| 118.7 | Effects change or reduce what a cost needs | `gx-core::cost` reduction stage | `op` | follows |
+| 118.7a | Generic reductions touch only generic | `gx-core::cost` reduction stage | `op` | follows |
+| 118.7b | Reduction by a type the cost lacks | `gx-core::cost` reduction stage | `op` | follows |
+| 118.7c | Coloured reduction beyond the coloured part | `gx-core::cost` reduction stage | `op` | follows |
+| 118.7d | Colourless reduction beyond the colourless part | `gx-core::cost` reduction stage | `op` | follows |
+| 118.7e | Hybrid reduction: the payer picks a half | `gx-core::control::choose` at stage 5 | `decision` | follows |
+| 118.7f | Phyrexian reduction reduces its colour | `gx-core::cost` reduction stage | `op` | follows |
+| 118.7g | Snow reduction reduces generic | `gx-core::cost` reduction stage | `op` | follows |
+| 118.8 | Additional costs defined | `gx-ir::cost` additional list | `front` | follows |
+| 118.8a | Any number of additional costs may apply | `gx-core::cost` cost plan bits | `op` | follows |
+| 118.8b | Optional additional costs | `gx-core::control::cast` stage 1 choice | `decision` | follows |
+| 118.8c | "If able" with a mandatory additional cost | `gx-core::legal` cast-if-able test reads payability | `check` | follows |
+| 118.8d | Additional costs do not change the mana cost | `gx-view::chars` mana value read from the card, never the cost plan | `view` | follows |
+| 118.9 | Alternative costs defined | `gx-ir::cost` alternative list | `front` | follows |
+| 118.9a | Only one alternative cost per spell | `gx-core::cost` cost plan `alt` field | `check` | follows |
+| 118.9b | Alternative costs are usually optional | `gx-core::control::cast` stage 1 choice | `decision` | follows |
+| 118.9c | Alternative costs do not change the mana cost | `gx-view::chars` | `view` | follows |
+| 118.9d | Additional costs, increases and reductions apply on top of an alternative | `gx-core::cost` total order | `op` | follows |
+| 118.10 | One payment pays one cost | `gx-core::cost` each part consumes its own units and objects | `check` | unknown: not reached |
+| 118.11 | A modified payment still counts as paid | `gx-core::cost` part marks paid after replacement | `index` | unknown: not reached |
+| 118.12 | "If you do" and "unless" costs at resolution | `gx-core::exec` `PAY_COST` inside `Resolve` | `op` | unknown: not reached |
+| 118.12a | "Unless a player pays" | `gx-core::control::choose` payer decision, then `PAY_COST` | `decision` | follows |
+| 118.12b | Search, then act on the found cards, as a cost-like choice | `gx-core::exec` search op with optional follow-up | `op` | unknown: not reached |
+| 118.13 | Pips payable in several ways (hybrid, Phyrexian) | `gx-core::cost` pip split | `op` | follows |
+| 118.13a | Split chosen while casting or activating | `gx-core::control::cast` stage 1 (601.2b) | `decision` | follows |
+| 118.13b | Split chosen at payment for resolution costs | `PAY_COST` in `Resolve` | `decision` | follows |
+| 118.13c | Split chosen for special-action costs | `gx-core::legal` special action frame | `decision` | follows |
+| 118.14 | "Mana of any type can be spent" | `gx-core::mana` accept mask widened to all six | `check` | unknown: not reached |
+
+## How the reference engines do it
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`manaToPay`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/cast_pricing.go) | follows 34 of 40, unknown 5 | 118.10 to 118.12 and 118.14 never reached. |
+| Forge | [`CostAdjustment.adjust`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/cost/CostAdjustment.java#L173) | not established | Increases, reductions and offerings applied to a `ManaCostBeingPaid`; order against 118.7 not traced. |
+| XMage | [`CardUtil.adjustCost`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/util/CardUtil.java#L335) | 118.7a, 118.7c, 118.7d correct | Coloured and colourless reductions apply to their own part first; with `convertToGeneric` (set by `reduceCost`) the remainder is counted against generic, which is 118.7c and 118.7d. |
+| phase.rs | `casting_costs.rs` | not established | 26 citations of 40 ids; not read for this doc. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Reduce `{R}` on a spell costing `{1}{U}`: the generic is reduced | 118.7b, 118.7c |
+| Alternative cost on a card with no mana cost makes it castable | 118.6a, 118.9 |
+| One creature cannot pay two "sacrifice a creature" costs | 118.10 |
+| "Unless its controller pays `{2}`": the payer may tap lands | 118.12a, 118.2 |
+| Mana of any type pays a `{G}` pip with a blue unit | 118.14 |
+
+## Glossary additions
+
+- **cost part**: one element of a cost (mana pips, tap, untap, life, an object leg, counters, energy), paid by one `PAY_COST` op.

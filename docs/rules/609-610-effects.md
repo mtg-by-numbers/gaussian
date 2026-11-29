@@ -1,0 +1,89 @@
+# CR 609 Effects and CR 610 One-Shot Effects
+
+An effect is what a routine does when it runs. One-shot effects are ops that
+emit events and end; continuous effects are `ce` records
+([continuous effects and layers](../hld/06-layers.md)). "Do as much as
+possible" (609.3) is the default of every op: an op that cannot act on an
+operand skips it. Effects that change zones or phase out "until" an event
+create a linked return: a delayed trigger keyed on the moved ObjRef, so the
+return fails if the object became a new object. Mechanisms:
+[casting, activating and resolving](../hld/05-cast-resolve.md),
+[triggered abilities](../hld/08-triggers.md). Terms: [glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+sequenceDiagram
+  participant R as Resolve frame
+  participant X as exec
+  participant S as store
+  participant T as gx-core::trigger
+  R->>X: op EXILE_UNTIL target, event kind LeavesBattlefield of source
+  X->>S: emit ZoneMove(battlefield to exile), returns new ObjRef
+  X->>T: delayed trigger: on source leaving, return that ObjRef
+  Note over T: if the source left before the op ran (610.3a), the return fires at once
+  T->>S: later: ZoneMove(exile to battlefield) under owner (610.3c)
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `PENDING` delayed triggers | `trig_index` | `CreateDelayed` |
+| `ZONE`, `PHASED` | the ops | `ZoneMove`, `PhaseOut`, `PhaseIn` |
+
+Cost per transition: one delayed-trigger record (16 bytes) per "until"
+effect; returns batch into one zone-move batch (610.3d). No allocation.
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 609 | Group title | none | `definition` | none |
+| 609.1 | An effect is what a spell or ability does | `gx-compile::routine` | `definition` | follows |
+| 609.2 | Effects apply to permanents unless stated | `gx-compile::filter` default zone battlefield | `compile` | follows |
+| 609.3 | Do as much as possible | `gx-core::exec` ops skip impossible operands | `op` | follows |
+| 609.4 | "As though" effects | `gx-core::legal` and `gx-core::mana` permission bits | `check` | unknown: not audited |
+| 609.4a | Two "as though" conditions for the same thing | `gx-core::legal` either permission suffices | `check` | unknown: not audited |
+| 609.4b | Spending mana "as though it were any type" | `gx-core::mana` accept mask widened per unit or per payment | `check` | unknown: not audited |
+| 609.5 | Ties are resolved by the card's own text | `gx-compile::routine` tie operand | `compile` | n/a |
+| 609.6 | Replacement and prevention effects are continuous effects | `gx-core::replace` | `index` | definition |
+| 609.7 | Effects that apply to damage from a source | `gx-core::replace` source filter | `index` | unknown |
+| 609.7a | Choosing a source of damage | `gx-core::control::choose` source choice filter | `decision` | unknown |
+| 609.7b | Resolved-effect source properties fixed at resolution | `gx-core::replace` source set captured at creation | `index` | follows |
+| 609.7c | Static-ability source properties read continuously | `gx-core::replace` filter read on each event | `index` | unknown |
+| 610 | Group title | none | `definition` | none |
+| 610.1 | One-shot effects happen once, no duration | `gx-core::exec` ops | `op` | definition |
+| 610.2 | One-shot effects that create delayed triggers | `gx-core::trigger` `CreateDelayed` | `index` | unknown: deferred to 603.7 |
+| 610.3 | Zone change "until" an event, and the return | `gx-core::trigger` delayed return keyed on ObjRef | `index` | follows |
+| 610.3a | The event already happened (spell or activated ability): no change | `gx-core::exec` op checks the event before moving | `op` | follows |
+| 610.3b | The event already happened (triggered ability): return at once | `gx-core::exec` op moves, then returns at once | `op` | follows |
+| 610.3c | Returns under its owner's control | delayed return `ZoneMove` controller = owner | `event` | unknown: returns under owner |
+| 610.3d | Several returns after simultaneous events happen together | one zone-move batch | `event` | partial: moves ordered within the batch |
+| 610.4 | Phase out "until" an event | `gx-core::trigger` delayed phase-in | `index` | unknown |
+| 610.4a | Not phased in by the untap step | `PHASED` until-flag read by `control::step` untap | `check` | unknown |
+| 610.4b | Event already happened (spell or activated ability) | op checks the event first | `op` | unknown |
+| 610.4c | Event already happened (triggered ability) | op phases out, then in at once | `op` | unknown |
+| 610.4d | Several phase-ins together | one batch | `event` | unknown |
+| 610.5 | Statics granting abilities to spells as cast | `control::cast` stage 8 "as cast" effects | `frame` | unknown |
+
+## How the reference engines do it
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | coverage rows for 609 and 610 | 609: 4 follows, 6 unknown; 610: 3 follows, 1 partial, 8 unknown | 610.3d: one batch for triggers, but the moves are ordered, so a returning Aura can choose a creature returning with it. |
+| Forge | none | not established | 0 citations. |
+| XMage | none | not established | 2 citations of 609, 0 of 610. |
+| phase.rs | none | not established | 8 citations of 609, 3 of 610. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Exile until the source leaves; source dies first: the card returns at once | 610.3b |
+| Two exiled cards return together: an Aura cannot attach to the creature returning with it | 610.3d |
+| Phased out "until" the next turn: not phased in by the untap step | 610.4a |
+| Mana spent as though it were any colour pays a coloured pip | 609.4b |
+| Destroy all creatures, one is indestructible: the rest are destroyed | 609.3 |
+
+## Glossary additions
+
+None beyond [the core topic](../hld/05-cast-resolve.md#glossary-additions).

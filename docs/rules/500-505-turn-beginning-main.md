@@ -1,0 +1,126 @@
+# CR 500 to 505 Turn Structure, Beginning Phase and Main Phase
+
+A turn is the `Turn` frame walking the **turn plan**, and each step or main
+phase is a `Step` frame with fixed stages: begin (expire "until" effects,
+turn-based actions, "at the beginning of" triggers), priority if the step has
+it, then end (expire effects, empty mana pools). Extra turns, phases and steps
+are entries inserted into the plan. Mechanism:
+[turn, priority and the control stack](../hld/04-control-stack.md); combat
+steps (506 to 511) are in [combat](../hld/10-combat.md).
+Terms: [glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+flowchart LR
+  subgraph plan[turn plan]
+    u[Untap] --> up[Upkeep] --> dr[Draw] --> m1[Main 1] --> cb[Combat steps] --> m2[Main 2] --> en[End] --> cl[Cleanup]
+  end
+  ins[AddStep, AddPhase<br/>inserted after or before an entry] -.-> plan
+  xt[AddTurn: extra-turn queue,<br/>newest first 500.7] -.-> next[next Turn]
+  cl --> next
+```
+
+```mermaid
+flowchart TB
+  b[Step Begin: StepBegin event] --> e1[CeEnd for effects lasting until this step, 500.4]
+  e1 --> tb{turn-based actions of this step}
+  tb -- untap --> t1[phasing 502.1, day and night 502.2, untap 502.3]
+  tb -- draw --> t2[Draw for the active player, 504.1]
+  tb -- precombat main --> t3[Saga lore counters 505.4]
+  tb --> tr[trig_index: at the beginning of, 500.6]
+  tr --> pr{gives priority?}
+  pr -- no: untap --> end
+  pr -- yes --> p[Sba, TriggerOrder, Priority frames]
+  p --> end[Step End: CeEnd until end of step, EmptyPool, 500.5; StepEnd event]
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `TURN`, `TURN_PLAN` | yes | `StepBegin`, `StepEnd`, `TurnBegin`, `AddTurn`, `AddStep`, `SkipNext` |
+| `CE` duration records | yes, by duration kind | `CeEnd` |
+| `POOL` | no | `EmptyPool` |
+| `TAPPED`, `PHASED`, `DESIGNATION` (day, night) | yes | untap step events |
+
+Cost per step change: two events, an expiry probe of `ce` indexed by duration
+kind, one `trig_index` probe for the step's beginning. No allocation.
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 500 | Group title | none | `definition` | none |
+| 500.1 | Five phases in order; steps within them | `gx-prog::table` base turn plan | `table` | follows |
+| 500.2 | A step with priority ends when the stack is empty and all pass | `gx-core::control::priority` pass counter | `frame` | follows |
+| 500.3 | A step without priority ends when its actions are done | `gx-core::control::step` | `frame` | follows |
+| 500.4 | Effects lasting until a step or phase end as it begins | `gx-core::control::step` Begin: `CeEnd` by duration | `frame` | partial: until-your-next-turn expiry timing |
+| 500.5 | Effects lasting until end of a step expire; pools empty | `gx-core::control::step` End: `CeEnd`, `EmptyPool` | `frame` | follows |
+| 500.5a | "Until end of combat" ends with the combat phase | `gx-core::control::step` End of the combat phase | `frame` | follows |
+| 500.5b | "Until end of turn" follows 514.2 | `gx-core::control::step` cleanup (514.2) | `frame` | follows |
+| 500.6 | "At the beginning of" triggers trigger as the step begins | `gx-core::trigger` probe on `StepBegin` | `index` | follows |
+| 500.7 | Extra turns go directly after; the newest is taken first | `gx-core::control::turn` extra-turn queue | `frame` | follows |
+| 500.8 | Extra phases go directly after; the newest first | `gx-core::control::turn` plan insertion | `frame` | partial: same-step grant order |
+| 500.9 | Extra steps go directly after or before a step | `gx-core::control::turn` plan insertion | `frame` | follows |
+| 500.10 | A step added after a phase creates that phase first | `gx-core::control::turn` plan insertion of phase and step | `frame` | follows |
+| 500.10a | "You get" an extra step on another player's turn adds nothing | `gx-core::exec` `ADD_STEP` op checks the active seat | `op` | not-impl: grant taken on another seat's turn |
+| 500.11 | Skipping proceeds as though the step, phase or turn did not exist | `gx-core::control::turn` skip mask | `frame` | follows |
+| 500.12 | No game events between steps, phases or turns | `gx-core::control::step` emits `StepEnd` and `StepBegin` back to back | `frame` | follows |
+| 501 | Group title | none | `definition` | none |
+| 501.1 | Beginning phase: untap, upkeep, draw | `gx-prog::table` base turn plan | `table` | follows |
+| 502 | Group title | none | `definition` | none |
+| 502.1 | Phasing happens first | `gx-core::control::step` untap TurnBased: `PhaseOut`, `PhaseIn` | `frame` | follows |
+| 502.2 | Day becomes night or night day | `gx-core::control::step` untap: reads the previous turn's cast `TALLY`, `Designate` | `frame` | follows |
+| 502.2a | Shared team turns day and night | none: shared team turns are not supported | `out-of-scope` | n/a |
+| 502.3 | The active player untaps their permanents, simultaneously | `gx-core::control::step` untap: one `Untap` batch, choice when restrictions apply | `frame` | follows |
+| 502.4 | No priority in the untap step; triggers wait for upkeep | `gx-core::control::step` untap has no Priority stage | `frame` | follows |
+| 503 | Group title | none | `definition` | none |
+| 503.1 | Upkeep: no turn-based actions; active player gets priority | `gx-core::control::step` | `frame` | follows |
+| 503.1a | Untap and upkeep triggers go on the stack before priority | `gx-core::control::trigger` before the first Priority | `frame` | follows |
+| 503.2 | "After upkeep" with several upkeeps means after the first | `gx-view::cast_cand` timing reads the turn's upkeep count in `TURN` | `view` | unknown: not reached |
+| 504 | Group title | none | `definition` | none |
+| 504.1 | The active player draws; no stack | `gx-core::control::step` draw TurnBased: `DRAW` op | `frame` | follows |
+| 504.2 | Then the active player gets priority | `gx-core::control::step` | `frame` | follows |
+| 505 | Group title | none | `definition` | none |
+| 505.1 | Two main phases, precombat and postcombat | `gx-prog::table` base turn plan | `table` | follows |
+| 505.1a | Only the first main phase is precombat | `gx-core::control::turn` main-phase count in `TURN` | `frame` | follows |
+| 505.1b | "First main phase" and similar count this turn's main phases | `gx-core::control::turn` main-phase count in `TURN` | `frame` | unknown: not reached |
+| 505.2 | A main phase ends when all pass with an empty stack | `gx-core::control::priority` | `frame` | follows |
+| 505.3 | Archenemy scheme set in motion | none: Archenemy is not supported | `out-of-scope` | n/a |
+| 505.4 | Saga lore counter in the precombat main phase | `gx-core::control::step` precombat main TurnBased: `AddCounters` lore | `frame` | follows |
+| 505.5 | Attractions roll to visit | none: Attractions are not supported | `out-of-scope` | not-impl |
+| 505.6 | Then the active player gets priority | `gx-core::control::step` | `frame` | follows |
+| 505.6a | Main phase is when sorcery-speed spells are cast | `gx-view::cast_cand` timing column | `view` | follows |
+| 505.6b | Land play in either main phase | `gx-core::legal` land row (116.2a) | `decision` | follows |
+
+## How the reference engines do it
+
+```mermaid
+xychart-beta
+  title "CR 500 to 505: gorge statuses (of 42 ids)"
+  x-axis ["follows", "partial", "not-impl", "unknown", "n/a", "no row (titles)"]
+  y-axis "ids" 0 --> 42
+  bar [28, 2, 2, 2, 2, 6]
+```
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`finishEnteredStep`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/turn.go#L121), [`step`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/turn.go#L740) | follows 28 of 36 rows, partial 2, not-impl 2, unknown 2 | Coverage rows: until-your-next-turn effects expire at the prior cleanup (500.4); an extra phase granted in the same step as an older grant skips its follow-up main (500.8); 500.10a not enforced. |
+| Forge | [`PhaseHandler.onPhaseBegin`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/phase/PhaseHandler.java#L240) | not established | A switch per phase runs turn-based actions and decides whether priority is given (`givePriorityToPlayer`); individual rules not traced. |
+| XMage | [`Turn.play`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/turn/Turn.java#L84) | not established | Phases are objects played in order; an end-turn request skips to the end phase. 7 cites across these groups. |
+| phase.rs | [`advance_phase`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/turns.rs#L234) | not established | The transition can pause for a choice and store its progress in the state; 29 cites across these groups. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Two extra-turn spells in one turn: the later one's turn comes first | 500.7 |
+| Extra combat then extra main after the first combat: plan order holds | 500.8, 500.10 |
+| Untap with a "doesn't untap" permanent and a phasing permanent: phase first, then untap the rest at once | 502.1, 502.3 |
+| No spell cast last turn while it is day: night as the untap step runs | 502.2 |
+| Trigger during the untap step waits; goes on the stack in upkeep with upkeep triggers | 502.4, 503.1a |
+| Mana floated in upkeep is gone in the draw step | 500.5 |
+| Saga gets a lore counter in precombat main only, not in an extra main | 505.4, 505.1a |
+
+## Glossary additions
+
+None beyond [04](../hld/04-control-stack.md) (turn plan).

@@ -1,0 +1,95 @@
+# CR 732 Taking Shortcuts and CR 733 Handling Illegal Actions
+
+A shortcut is a **run**: a sequence of action indexes the seat with priority
+proposes, which each other seat in turn order may accept or cut short; the
+engine applies the agreed prefix with `apply_run` and checks each action as its
+turn comes. Loops are found by comparing journal marks; a loop of only
+mandatory actions ends the game in a draw. An illegal action never reaches the
+store as a committed change: the `Cast` and `Activate` frames take an `Undo`
+mark when pushed and roll back to it. Mechanisms:
+[the control stack](../hld/04-control-stack.md),
+[events and journal](../hld/03-events-journal.md). Terms: [glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+sequenceDiagram
+  participant P as proposing seat (has priority)
+  participant Sv as gx-server
+  participant O as other seats, turn order
+  participant C as gx-core apply_run
+  P->>Sv: run [a1..ak], loop count n (732.2a)
+  loop each other seat, starting after P (732.2b)
+    Sv->>O: accept, or cut at position j and take a new action there
+  end
+  Sv->>C: apply_run(prefix up to the shortest cut)
+  C->>C: each action checked against legal when reached
+  C-->>Sv: stopped at the cut; the cutting seat acts (732.2c)
+```
+
+```mermaid
+flowchart TB
+  push[Cast or Activate pushed] --> m[Undo mark M]
+  m --> st[stages 601.2a to 601.2i]
+  st --> ok{each stage legal?}
+  ok -- yes --> done[commit: mark dropped]
+  ok -- no, or seat cancels --> rb[rollback to M:<br/>spell back to its zone, payments undone,<br/>no triggers from undone events]
+  rb --> pr[pop to Priority; same holder 733.2]
+  st --> ma{mana ability touched a library?<br/>moved, shuffled or revealed}
+  ma -- yes --> mv[mark moves past it: not reversible 733.1]
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| journal marks and store bytes at `Priority` pushes | loop detection | no |
+| every facet written since mark M | rollback | restored, generations bumped |
+| `PENDING` triggers from undone events | rollback | cleared (733.1: no abilities trigger) |
+
+Cost: rollback is the inverse records since M, typically 5 to 40 events. Loop
+detection is one 64-bit hash compare per `Priority` push. No allocation in
+core; proposals live in `gx-server` under `alloc_scope!(server.shortcut)`.
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 732 | Group title | none | `definition` | none |
+| 732.1 | Players use shortcuts instead of naming each choice | `gx-core::control::priority` `apply_run` | `frame` | n/a: engine poses each choice |
+| 732.1a | Shortcut rules are informal | none: informal play conventions | `out-of-scope` | n/a |
+| 732.1b | Loops: repeated sets of actions | `gx-core::control::game` loop detection by journal marks | `check` | not-impl: only no-progress repeats cut |
+| 732.1c | Tournament shortcut rules | none: tournament rules | `out-of-scope` | n/a |
+| 732.2 | The shortcut procedure | `gx-server` proposal relay, then `gx-core::control::priority` `apply_run` | `decision` | not-impl |
+| 732.2a | The player with priority proposes a run and its stopping point | `gx-core::control::priority` `apply_run` input from the holder only | `decision` | not-impl |
+| 732.2b | Each other player accepts or shortens it | `gx-core::control::priority` `apply_run` takes the shortest prefix | `decision` | not-impl |
+| 732.2c | The shortcut is taken to the last agreed point | `gx-core::control::priority` `apply_run` stops at the cut | `frame` | not-impl |
+| 732.3 | Fragmented loops: each player chooses how many times | `gx-core::control::priority` `apply_run` with a count per seat; the lowest count stops the loop | `decision` | not-impl |
+| 732.4 | A loop of only mandatory actions is a draw | `gx-core::control::game` loop detection: `GameOver` draw | `check` | deviates: panics on a mandatory loop |
+| 732.5 | No one is forced to break a loop except by its own objects | `gx-core::control::game` loop detection never forces an action | `check` | n/a |
+| 732.6 | "[A] unless [B]" loops: no one is forced to do B | `gx-core::control::choose` optional B stays optional across repeats | `decision` | deviates: panics on a mandatory loop |
+| 733 | Group title | none | `definition` | none |
+| 733.1 | An illegal action is reversed entirely; payments cancelled; no triggers; library actions not reversible | `gx-core::journal` `Undo` rollback to the Cast or Activate mark | `event` | follows |
+| 733.2 | The player keeps priority and may redo legally or act otherwise | `gx-core::control::priority` holder unchanged after rollback | `frame` | partial: hold-out ends with the window |
+
+## How the reference engines do it
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`CastReversals`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/cast_reversal.go) | 733.1 follows; 732: not-impl 6, deviates 2 | A reversed cast stays in the log and a later `SpellCastReversed` event tells backward readers to skip it. Coverage rows: no shortcut protocol; a mandatory loop aborts with a livelock error instead of a draw. |
+| Forge | [`rollbackAbility`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameActionUtil.java#L949) | 733.1 partial; 732 not established | Restores a whole-game snapshot only when the off-by-default flag is set; otherwise puts the card back in its old zone position and refunds the payment by hand. |
+| XMage | [`restoreState`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L998) | 733.1 correct; 732 not established | A bookmark at priority start holds a deep copy of the state; a failed or cancelled action restores it. |
+| phase.rs | [`CastUndoForm`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/engine_casting.rs#L199) | 733.1 correct; 732 not established | Cast start captures the state as a JSON value and a cancelled cast restores every value. Cites 732 in 11 ids. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Cast a spell, tap two lands, find the third mana missing: lands untapped, spell in hand, priority kept | 733.1, 733.2 |
+| A mana ability that mills a card during an illegal cast: the mill stays | 733.1 |
+| A "whenever you cast" trigger does not fire for a reversed cast | 733.1 |
+| Seat proposes "repeat this combo 50 times"; another seat cuts at 3 and responds | 732.2a to 732.2c |
+| Two mandatory triggers that recreate each other forever: draw | 732.4 |
+| A loop where one seat may pay to stop it: never forced to pay | 732.5, 732.6 |
+
+## Glossary additions
+
+None beyond [04](../hld/04-control-stack.md) (run).

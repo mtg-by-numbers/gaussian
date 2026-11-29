@@ -1,0 +1,91 @@
+# CR 608 Resolving Spells and Abilities
+
+Resolution is the `Resolve{obj, pc, regs}` frame in
+`gx-core::control::resolve`, pushed when all players pass with an object on
+the stack. It rechecks the intervening "if" and every target first, then
+runs the routine's ops in order; ops read `chars` for live objects and LKI
+for stale ObjRefs, so 608.2h is a property of operand resolution, not of each
+effect. Mechanism: [casting, activating and resolving](../hld/05-cast-resolve.md#algorithms).
+Terms: [glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+flowchart TB
+  P[Priority: all passed] --> R0[Resolve stage 0:<br/>intervening if, 608.2a]
+  R0 -- false --> GONE[removed, no effect]
+  R0 --> R1[stage 1: every target ObjRef<br/>resolves? filter still true?]
+  R1 -- all illegal --> GONE
+  R1 -- some legal --> RUN[ops in order, pc register<br/>dead targets skipped 608.2b, 608.2c]
+  RUN -->|choice| CH[Choose frame 608.2d]
+  CH --> RUN
+  RUN --> FIN{instant, sorcery or ability?}
+  FIN -- instant or sorcery --> GY[ZoneMove stack to graveyard 608.2n]
+  FIN -- ability --> POP[StackPop 608.2n]
+  FIN -- permanent spell --> BF[ZoneMove stack to battlefield 608.3]
+  GY --> EV[Resolved event: trig_index 608.2p]
+  POP --> EV
+  BF --> EV
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `ZONE`, `CHARS_*` of targets, LKI | stage 1 | none |
+| `STACK` | frame | `ZoneMove`, `StackPop`, `Resolved` |
+| per op | the routine's read-set | the routine's write-set |
+
+Cost per transition: one ObjRef check and one filter test per target, then
+the routine's ops. LKI is a fixed pool in the store; no allocation.
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 608 | Group title | none | `definition` | none |
+| 608.1 | The top object resolves when all pass in succession | `gx-core::control::priority` pushes `Resolve` | `frame` | follows |
+| 608.2 | Steps for an instant, sorcery or ability | `gx-core::control::resolve` | `frame` | follows |
+| 608.2a | Intervening "if" rechecked | `control::resolve` stage 0 | `check` | follows |
+| 608.2b | Targets rechecked; all illegal means no resolution; illegal ones are unaffected | `control::resolve` stage 1; `gx-core::target` | `check` | partial: protection read from the live source, not LKI |
+| 608.2c | Instructions followed in order, replacements may change them | `gx-core::exec` `pc` walk | `op` | follows |
+| 608.2d | Choices made on resolution | `gx-core::control::choose` | `decision` | follows |
+| 608.2e | Multi-step actions over several players or objects | `gx-core::exec` per-step loops in routine order | `op` | deviates: a single line over several players moves as one event |
+| 608.2f | Actions on several players in APNAP order | `gx-core::exec` `ForEachPlayer` starts at the active player | `op` | partial: starts at the controller |
+| 608.2g | Mana abilities before paying mana during resolution | `PAY_COST` opens the mana window | `decision` | follows |
+| 608.2h | Game information read when needed; LKI for objects gone | `gx-core::exec` operand resolution: `chars` or LKI | `op` | partial: limited LKI fields |
+| 608.2i | Look-back effects read earlier states | `gx-core::store` turn history counters (`CAST_LOG` and kin) | `table` | follows |
+| 608.2j | A referenced characteristic is checked alone | `gx-compile::filter` single-facet test | `filter` | follows |
+| 608.2k | An untargeted object referred to by the cost | `Cast` stage 7 stores paid ObjRefs in the stack object's registers | `op` | follows |
+| 608.2m | A spell that leaves the stack mid-resolution still finishes | `control::resolve` keeps running after `ZoneMove` of `obj` | `frame` | follows |
+| 608.2n | Instant or sorcery to graveyard; ability removed | `control::resolve` final stage | `event` | follows |
+| 608.2p | "When this resolves" triggers after all steps | `gx-core::event` `Resolved`, matched by `trig_index` | `event` | not-impl: no resolve matcher |
+| 608.3 | Steps for a permanent spell | `control::resolve` permanent path | `frame` | follows |
+| 608.3a | No targets: it enters under its controller | `ZoneMove` stack to battlefield | `event` | follows |
+| 608.3b | With a target: recheck, then enter or fail | stage 1, then `ZoneMove` | `check` | follows |
+| 608.3c | An Aura spell enters attached to its target | `ZoneMove` plus `Attach` in one batch | `event` | follows |
+| 608.3d | A mutating spell merges | `control::resolve` merge path ([copies, faces and merged permanents](../hld/11-copy-faces.md)) | `frame` | follows |
+| 608.3e | A permanent spell that cannot enter goes to the graveyard | `control::resolve` fallback `ZoneMove` | `event` | follows |
+| 608.3f | A copy of a permanent spell becomes a token | `ZoneMove` with the token flag | `event` | follows |
+| 608.3g | A static on the stack that makes a delayed trigger | `gx-core::trigger` delayed trigger created at resolution | `index` | follows |
+
+## How the reference engines do it
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | coverage rows for 608 | partial: 19 follows, 3 partial, 1 deviates, 1 not-impl | 608.2b reads protection from the live source; 608.2f starts at the controller, not the active player; 608.2p has no matcher. |
+| Forge | [`MagicStack.hasFizzled`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/zone/MagicStack.java#L704) | 608.2b correct | Each card target must still match its game timestamp (a new object fails) and pass `canTarget`; illegal targets are dropped, and the spell fizzles only if none remain, sub-abilities included. |
+| XMage | [`Spell.resolve`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/stack/Spell.java#L272) | 608.2b correct at the read depth | Tests `stillLegal` per selected mode ([L453](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/stack/Spell.java#L453)) and resolves the modes whose targets remain. |
+| phase.rs | [`resolve_top`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/stack.rs#L2362) | not established | Cites 608.2b, 608.2c, 608.2h and 608.2n inside `resolve_top`; behaviour not traced. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Two-target spell, one target gains protection: the other is still affected | 608.2b |
+| Sacrificed source's power read for damage after it left: LKI | 608.2h |
+| "Each player sacrifices a creature" in a four-seat game: choices in APNAP order | 608.2f, 608.2e |
+| An Aura spell whose target became illegal goes to the graveyard | 608.3b, 608.3e |
+| "When this spell resolves" trigger | 608.2p |
+
+## Glossary additions
+
+None beyond [the core topic](../hld/05-cast-resolve.md#glossary-additions).

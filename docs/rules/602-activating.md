@@ -1,0 +1,76 @@
+# CR 602 Activating Activated Abilities
+
+Activating is the `Cast` frame's procedure run as an `Activate` frame in
+`gx-core::control::activate`: stage 0 creates the ability object on the stack
+instead of moving a card, and stages 1 to 8 are shared with casting (602.2b).
+Use restrictions ("only once each turn", "only as a sorcery") are filters over
+the `ACT_LOG` facet and the turn state, read by `cast_cand`. Mechanism:
+[casting, activating and resolving](../hld/05-cast-resolve.md). Terms:
+[glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+flowchart LR
+  CC[cast_cand entry<br/>ability of slot 17] --> R{restriction filters:<br/>ACT_LOG count, timing,<br/>summoning sickness 602.5a}
+  R -- fail --> X[not listed]
+  R -- pass --> A[Activate frame stage 0:<br/>StackPush ability object]
+  A --> S[stages 1 to 8 as Cast]
+  S --> L[ActivationLogged: ACT_LOG += 1<br/>keyed by source and ability instance]
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `ACT_LOG` | restriction filters | `ActivationLogged` at stage 8 |
+| `SUMMONING`, `CHARS_TYPES` | 602.5a filter | none |
+| `STACK` | timing | `StackPush` |
+
+Cost per transition: one filter test per restricted ability in `cast_cand`;
+`ACT_LOG` is a fixed table of 64 entries of 4 bytes cleared by the turn frame.
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 602 | Group title | none | `definition` | none |
+| 602.1 | Activated ability shape: cost, colon, effect, instructions | `gx-ir::ability` activated | `front` | follows |
+| 602.1a | The activation cost is everything before the colon | `gx-ir::cost` | `front` | follows |
+| 602.1b | Activation instructions after the colon | `gx-ir::ability` restriction list, compiled to filters | `compile` | follows |
+| 602.1c | Only activated abilities are activated | `gx-ir::ability` kind | `definition` | definition |
+| 602.1d | "Playing" an ability is now "activating" | none | `definition` | n/a |
+| 602.1e | Changes to how an "activation cost" may be paid | `gx-core::cost` total, stage 5 | `op` | unknown: not traced |
+| 602.2 | Activating: stack, then costs | `gx-core::control::activate` | `frame` | follows |
+| 602.2a | Announce; reveal from a hidden zone; the ability goes on the stack | `control::activate` stage 0, `StackPush`, `Reveal` | `frame` | follows |
+| 602.2b | The rest follows 601.2b to 601.2i | `control::activate` stages 1 to 8 shared with `control::cast` | `frame` | follows |
+| 602.3 | An opponent makes an activation choice | `gx-core::control::choose` chooser register | `decision` | follows |
+| 602.3a | The controller picks which opponent | `control::choose` | `decision` | follows |
+| 602.3b | Controller and another player act at once: controller first | `control::choose` order | `decision` | unknown: not traced |
+| 602.4 | Cost changes do not reach abilities on the stack | `gx-core::cost` locked total | `check` | follows |
+| 602.5 | A prohibited ability cannot be begun | `gx-view::cast_cand` prohibition bits | `view` | follows |
+| 602.5a | Tap and untap abilities of creatures need no summoning sickness | `gx-compile::filter` restriction filter on `SUMMONING` | `filter` | follows |
+| 602.5b | Use restrictions keep counting after control changes | `gx-core::store` `ACT_LOG` keyed by object, not controller | `table` | follows |
+| 602.5c | A restriction on an acquired ability applies per acquiring object | `ACT_LOG` keyed by (object, ability instance id) | `table` | unknown: grantors may share a tally |
+| 602.5d | "Only as a sorcery" | `gx-compile::filter` timing filter | `filter` | follows |
+| 602.5e | "Only as an instant" | `gx-compile::filter` timing filter | `filter` | follows |
+
+## How the reference engines do it
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | coverage rows for 602 | follows 14 of 20, unknown 3 | 602.5c: granted identity is a script variable name, so two grantors may share one tally. |
+| Forge | `playAbility` serves spells and abilities | not established | Same path as casting; 0 citations. |
+| XMage | [`AbilityImpl.activate`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/AbilityImpl.java#L282) | 602.2b correct in structure | Spells and abilities share `activate`, so 602.2b's "same as casting" is the code's shape. |
+| phase.rs | `casting.rs` activation paths | not established | 13 citations. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| "Activate only once each turn" on a permanent that changes control: still once | 602.5b |
+| Two permanents each granting the same restricted ability to one creature: each tallies separately | 602.5c |
+| A creature with haste-less tap ability the turn it entered: not offered | 602.5a |
+| "Activate only as a sorcery" with a spell on the stack: not offered | 602.5d |
+
+## Glossary additions
+
+None beyond [the core topic](../hld/05-cast-resolve.md#glossary-additions).
