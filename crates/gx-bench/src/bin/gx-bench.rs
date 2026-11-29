@@ -3,6 +3,9 @@
 //! bytes=<b>`. `gx-bench --list` prints `name seats per waiting unit`, one
 //! bench per line, tab-separated; `gx-bench --sizes` prints `seats store
 //! derived scratch` bytes per layout (14 "Flow: one batch measurement").
+//! `gx-bench --scale <op> <n> <seats> <perms> <effects> <triggers>
+//! <replacements> <yard>` runs one scaling op at one board point
+//! (docs/bench/scaling.md); `--list-scale` lists the registered base points.
 
 gx_alloc::install!();
 
@@ -18,6 +21,18 @@ fn main() -> ExitCode {
             );
         }
         return ExitCode::SUCCESS;
+    }
+    if args.first().map(String::as_str) == Some("--list-scale") {
+        for b in gx_bench::suite::scaling() {
+            println!(
+                "{}\t{}\t{}\t{}\t{}",
+                b.name, b.seats, b.per, b.waiting, b.unit
+            );
+        }
+        return ExitCode::SUCCESS;
+    }
+    if args.first().map(String::as_str) == Some("--scale") {
+        return scale(&args[1..]);
     }
     if args.first().map(String::as_str) == Some("--sizes") {
         use gx_bench::transition::{n4, n8};
@@ -86,6 +101,72 @@ fn main() -> ExitCode {
             eprintln!(
                 "gx-bench: {name} at {seats} seats failed at {}: {}",
                 e.at, e.what
+            );
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `--scale <op> <n> <seats> <perms> <effects> <triggers> <replacements> <yard>`.
+fn scale(a: &[String]) -> ExitCode {
+    use gx_bench::scale_prog::{Point, ScaleOp};
+    let num = |i: usize| a.get(i).and_then(|x| x.parse::<u64>().ok());
+    let (
+        Some(op),
+        Some(n),
+        Some(seats),
+        Some(perms),
+        Some(effects),
+        Some(triggers),
+        Some(repl),
+        Some(yard),
+    ) = (
+        a.first().and_then(|o| ScaleOp::parse(o)),
+        num(1),
+        num(2),
+        num(3),
+        num(4),
+        num(5),
+        num(6),
+        num(7),
+    )
+    else {
+        eprintln!(
+            "usage: gx-bench --scale <op> <n> <seats> <perms> <effects> <triggers> <replacements> <yard>"
+        );
+        return ExitCode::from(2);
+    };
+    let small = |v: u64| u16::try_from(v).unwrap_or(u16::MAX);
+    let p = Point {
+        seats: u8::try_from(seats).unwrap_or(u8::MAX),
+        perms: small(perms),
+        effects: small(effects),
+        triggers: small(triggers),
+        replacements: small(repl),
+        yard: small(yard),
+    };
+    let r = if seats <= 4 {
+        gx_bench::transition::n4::scale_run(op, &p, n)
+    } else {
+        gx_bench::transition::n8::scale_run(op, &p, n)
+    };
+    match r {
+        Ok(r) => {
+            println!(
+                "bench=scale_{} seats={seats} n={n} allocs={} bytes={} work={}",
+                op.name(),
+                r.allocs,
+                r.bytes,
+                r.work
+            );
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!(
+                "gx-bench: scale {} at {p:?} failed at {}: {}",
+                op.name(),
+                e.at,
+                e.what
             );
             ExitCode::FAILURE
         }

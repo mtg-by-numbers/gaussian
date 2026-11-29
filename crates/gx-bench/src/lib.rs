@@ -12,5 +12,6 @@
 
 pub mod prog;
 pub mod real;
+pub mod scale_prog;
 pub mod suite;
 pub mod transition;

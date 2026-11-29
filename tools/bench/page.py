@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Generate docs/bench/results.md and compare.md from docs/hld/spec/bench-baseline.json.
+"""Generate docs/bench/results.md and compare.md from docs/hld/spec/bench-baseline.json (and search-sim.md,
+scaling.md from their own JSON).
 
   python3 tools/bench/page.py            # rewrite the page
   python3 tools/bench/page.py --check    # exit 1 if the page and the JSON disagree
@@ -15,6 +16,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import charts  # noqa: E402
+import scaling_page  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BASELINE = os.path.join(ROOT, "docs", "hld", "spec", "bench-baseline.json")
@@ -23,6 +25,8 @@ COMPARE = os.path.join(ROOT, "docs", "bench", "compare.md")
 REFERENCE = os.path.join(ROOT, "docs", "hld", "spec", "bench-reference.json")
 SEARCH_SIM = os.path.join(ROOT, "docs", "hld", "spec", "bench-search-sim.json")
 SEARCH_PAGE = os.path.join(ROOT, "docs", "bench", "search-sim.md")
+SCALING = os.path.join(ROOT, "docs", "hld", "spec", "bench-scaling.json")
+SCALING_PAGE = os.path.join(ROOT, "docs", "bench", "scaling.md")
 IMG = os.path.join(ROOT, "docs", "bench", "img")
 # Charts each render writes, {file name: SVG}; filled by the page functions, written or checked by main.
 IMAGES = {}
@@ -801,7 +805,8 @@ def load(path):
 
 
 PAGES = ((PAGE, lambda doc: render(doc)), (COMPARE, lambda doc: compare(doc, load(REFERENCE))),
-         (SEARCH_PAGE, lambda doc: render_search_sim(load(SEARCH_SIM)) if os.path.exists(SEARCH_SIM) else None))
+         (SEARCH_PAGE, lambda doc: render_search_sim(load(SEARCH_SIM)) if os.path.exists(SEARCH_SIM) else None),
+         (SCALING_PAGE, lambda doc: scaling_page.render(load(SCALING), image) if os.path.exists(SCALING) else None))
 
 
 def build(doc):

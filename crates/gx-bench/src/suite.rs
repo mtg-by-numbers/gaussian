@@ -101,12 +101,90 @@ macro_rules! rows {
 static N4: [Bench; 22] = rows!(n4, 4, "");
 static N8: [Bench; 22] = rows!(n8, 8, "four-seat decks only");
 
+// The scaling benches at their base point (docs/bench/scaling.md): four or
+// eight seats, 10 vanilla creatures per seat. `tools/bench/scale.py` sweeps
+// them through `gx-bench --scale`; they are not in `all()`, so the
+// committed baseline and its comparison never run them.
+macro_rules! scale_rows {
+    ($m:ident, $seats:literal) => {
+        [
+            Bench {
+                name: "scale_restore",
+                seats: $seats,
+                per: 1,
+                unit: "restore the scaling base position (copy store and derived)",
+                run: $m::scale_restore,
+                waiting: "",
+            },
+            Bench {
+                name: "scale_pass",
+                seats: $seats,
+                per: 1,
+                unit: "restore, then the seat with priority passes (apply to the next decision)",
+                run: $m::scale_pass,
+                waiting: "",
+            },
+            Bench {
+                name: "scale_turn",
+                seats: $seats,
+                per: 1,
+                unit: "one posed decision of a pass-only walk from the scaling base",
+                run: $m::scale_turn,
+                waiting: "",
+            },
+            Bench {
+                name: "scale_tap",
+                seats: $seats,
+                per: 1,
+                unit: "restore, tap one creature, re-pose the decision",
+                run: $m::scale_tap,
+                waiting: "",
+            },
+            Bench {
+                name: "scale_anthem",
+                seats: $seats,
+                per: 1,
+                unit: "restore, an anthem enters, re-pose the decision",
+                run: $m::scale_anthem,
+                waiting: "",
+            },
+            Bench {
+                name: "scale_enter",
+                seats: $seats,
+                per: 1,
+                unit: "restore, a creature enters, the trigger hook runs, re-pose",
+                run: $m::scale_enter,
+                waiting: "",
+            },
+            Bench {
+                name: "scale_legal",
+                seats: $seats,
+                per: 1,
+                unit: "enumerate the legal list at the scaling base",
+                run: $m::scale_legal,
+                waiting: "",
+            },
+        ]
+    };
+}
+
+static S4: [Bench; 7] = scale_rows!(n4, 4);
+static S8: [Bench; 7] = scale_rows!(n8, 8);
+
 /// Every bench at four seats, then at eight.
 pub fn all() -> impl Iterator<Item = &'static Bench> {
     N4.iter().chain(N8.iter())
 }
 
-/// The bench `name` at `seats`.
+/// The scaling benches at their base point, four seats then eight (not in
+/// [`all`]: report-only, outside the baseline).
+pub fn scaling() -> impl Iterator<Item = &'static Bench> {
+    S4.iter().chain(S8.iter())
+}
+
+/// The bench `name` at `seats`, from [`all`] or [`scaling`].
 pub fn find(name: &str, seats: u8) -> Option<&'static Bench> {
-    all().find(|b| b.name == name && b.seats == seats)
+    all()
+        .chain(scaling())
+        .find(|b| b.name == name && b.seats == seats)
 }
