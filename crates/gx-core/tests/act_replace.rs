@@ -8,11 +8,11 @@
 
 gx_alloc::install!();
 
-use gx_core::act::{self, Acted, observe};
+use gx_core::act::{self, Acted, Proposal, observe::Recorder};
 use gx_core::control::replace as rframe;
 use gx_core::control::{Ask, Ctx, DecisionKind, Flow, FrameKind, frame_size};
 use gx_core::replace::{OwnRepl, result};
-use gx_state::event::{Event, EventKind as K, emit, open_mark, rollback};
+use gx_state::event::{EmitDerived, Event, EventKind as K, emit, facet, open_mark, rollback};
 use gx_state::journal::{Journal, NoJournal, Undo};
 use gx_state::store::d07_replacement::Shield;
 use gx_state::store::{ObjRef, n4};
@@ -22,14 +22,6 @@ use gx_view::repl_index::{self, routine, stub};
 
 type St = n4::Store;
 type Dv = n4::Derived;
-
-static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-fn serial() -> std::sync::MutexGuard<'static, ()> {
-    SERIAL
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
 
 struct Game {
     g: Box<St>,
@@ -98,6 +90,38 @@ impl Game {
         );
         assert_eq!(armed.disarm(), 0, "act allocated");
         r.unwrap()
+    }
+
+    /// [`Self::act`] with a per-game observer for phases 2 and 4.
+    fn act_seen(&mut self, rows: &[Event], seen: &mut Recorder) -> Acted {
+        let armed = gx_alloc::check::arm();
+        let p = Proposal {
+            events: rows,
+            own: &[],
+            payload: &[],
+        };
+        let r = act::act_observed::<NoJournal, (), St, _>(
+            &mut self.g,
+            &mut self.d,
+            &mut (),
+            &mut PullCx::new(&NoProgram, &mut *self.x),
+            p,
+            seen,
+        );
+        assert_eq!(armed.disarm(), 0, "act allocated");
+        r.unwrap()
+    }
+
+    /// A used shield row protecting `recipient`, with its `SHIELDS`
+    /// generation bumped as its creating event would (F18).
+    fn shield(&mut self, row: usize, recipient: u32, remaining: u16) {
+        self.g.shields[row] = Shield {
+            recipient,
+            remaining,
+            ..Shield::ZERO
+        };
+        self.g.shields_free[row / 32] &= !(1 << (row % 32));
+        EmitDerived::regions(&mut *self.d).bump(facet::SHIELDS);
     }
 
     /// The open `Replace` frame's candidate entries, ascending, and the
@@ -169,7 +193,6 @@ fn counters(g: &St, r: ObjRef) -> u32 {
 /// the `Replace` frame, so a fork at the choice finishes it too (D2, D7).
 #[test]
 fn two_draw_replacements_the_player_orders_them() {
-    let _s = serial();
     let mut t = Game::new();
     t.library(0, 5);
     t.bf(stub::DRAW_TWO, 0);
@@ -201,7 +224,6 @@ fn two_draw_replacements_the_player_orders_them() {
 /// 616.1f); "instead" children inherit the applied set.
 #[test]
 fn each_replacement_applies_once_per_event() {
-    let _s = serial();
     let mut t = Game::new();
     t.library(0, 6);
     t.bf(stub::DRAW_TWO, 0);
@@ -217,7 +239,6 @@ fn each_replacement_applies_once_per_event() {
 /// Two counter doublers: one counter becomes four (CR 614.5, 616.1f).
 #[test]
 fn two_counter_doublers_make_four() {
-    let _s = serial();
     let mut t = Game::new();
     t.bf(stub::DOUBLE_COUNTERS, 0);
     t.bf(stub::DOUBLE_COUNTERS, 0);
@@ -238,7 +259,6 @@ fn two_counter_doublers_make_four() {
 /// never sees a draw.
 #[test]
 fn self_replacement_goes_first() {
-    let _s = serial();
     let mut t = Game::new();
     t.library(0, 3);
     t.bf(stub::DRAW_TWO, 0);
@@ -264,32 +284,29 @@ fn self_replacement_goes_first() {
 
 /// Prevention (CR 615.1): a creature's own "prevent all damage to it", and a
 /// store shield row for another (CR 615.7, D1); a third takes the damage.
+/// The shield's use is a `ShieldUse` row of the batch; an "all" shield
+/// keeps its amount.
 #[test]
 fn damage_is_prevented() {
-    let _s = serial();
     let mut t = Game::new();
     let p = t.bf(stub::PREVENT_SELF, 0);
     let s = t.bf(7, 1);
     let open = t.bf(7, 1);
-    t.g.shields[0] = Shield {
-        recipient: s.to_u32(),
-        remaining: 0xFFFF,
-        ..Shield::ZERO
-    };
-    t.g.shields_free[0] &= !1;
+    t.shield(0, s.to_u32(), 0xFFFF);
     let dmg = |o: ObjRef| Event::new(K::MarkDamage, 0).with_a(o.to_u32()).with_c(3);
     let a = t.act::<NoJournal>(&[dmg(p), dmg(s), dmg(open)], &[]);
     assert!(
         matches!(
             a,
             Acted::Done {
-                emitted: 1,
+                emitted: 2,
                 result: result::PREVENTED,
                 ..
             }
         ),
         "{a:?}"
     );
+    assert_eq!(t.g.shields[0].remaining, 0xFFFF);
     assert_eq!(t.g.slots[p.slot as usize].damage, 0);
     assert_eq!(t.g.slots[s.slot as usize].damage, 0);
     assert_eq!(t.g.slots[open.slot as usize].damage, 3);
@@ -299,7 +316,6 @@ fn damage_is_prevented() {
 /// gain life" drops the gain before the plus-one replacement is offered.
 #[test]
 fn cant_wins_over_a_replacement() {
-    let _s = serial();
     let mut t = Game::new();
     t.bf(stub::OPPONENTS_CANT_GAIN, 1);
     t.bf(stub::GAIN_PLUS_ONE, 0);
@@ -338,27 +354,25 @@ fn cant_wins_over_a_replacement() {
 /// again in phase 4, in one batch.
 #[test]
 fn a_dying_creature_is_exiled_instead() {
-    let _s = serial();
     let mut t = Game::new();
     t.bf(stub::DIE_TO_EXILE, 1);
     let c = t.bf(7, 0);
-    observe::reset();
+    let mut seen = Recorder::EMPTY;
     let die = Event::zone_move(
         0,
         c.to_u32(),
         pack_dest(zone::graveyard(0), Pos::Top),
         Cause::Destroy,
     );
-    let a = t.act::<NoJournal>(&[die], &[]);
+    let a = t.act_seen(&[die], &mut seen);
     let Acted::Done { batch, result, .. } = a else {
         panic!("{a:?}");
     };
     assert_eq!(result, result::MODIFIED);
     assert_eq!(t.in_zone(zone::graveyard(0)), 0);
     assert_eq!(t.in_zone(zone::exile(4)), 1);
-    let n = observe::counts();
-    assert_eq!((n.look_back, n.lki, n.after_write), (1, 1, 1));
-    let (p2, p4) = (observe::get(0).unwrap(), observe::get(1).unwrap());
+    assert_eq!((seen.look_back, seen.lki, seen.after_write), (1, 1, 1));
+    let (p2, p4) = (seen.get(0).unwrap(), seen.get(1).unwrap());
     assert_eq!((p2.phase, p2.kind, p2.batch), (2, K::ZoneMove as u8, batch));
     assert_eq!((p4.phase, p4.kind, p4.batch), (4, K::ZoneMove as u8, batch));
 }
@@ -366,7 +380,6 @@ fn a_dying_creature_is_exiled_instead() {
 /// A modifying replacement: "gain that much plus 1" (CR 614.1a).
 #[test]
 fn a_gain_is_modified() {
-    let _s = serial();
     let mut t = Game::new();
     t.bf(stub::GAIN_PLUS_ONE, 0);
     let a = t.act::<NoJournal>(&[Event::gain_life(0, 0, 2, 0)], &[]);
@@ -388,7 +401,6 @@ fn a_gain_is_modified() {
 /// 614.10a); the dropped row is never emitted.
 #[test]
 fn a_skip_drops_the_step() {
-    let _s = serial();
     let mut t = Game::new();
     t.bf(stub::SKIP_STEP, 0);
     let begin = Event::new(K::StepBegin, 0).with_seat(0);
@@ -407,15 +419,22 @@ fn a_skip_drops_the_step() {
 }
 
 /// An event nothing replaces is emitted as proposed, with the batch id in
-/// every row (03 "Event batches").
+/// every row (03 "Event batches"), seen by phases 2 and 4 (F18).
 #[test]
 fn an_unreplaced_batch_is_emitted_with_one_id() {
-    let _s = serial();
     let mut t = Game::new();
-    let a = t.act::<NoJournal>(
+    let mut seen = Recorder::EMPTY;
+    let a = t.act_seen(
         &[Event::gain_life(0, 0, 2, 0), Event::lose_life(0, 1, 3, 0)],
-        &[],
+        &mut seen,
     );
+    let Acted::Done { batch, .. } = a else {
+        panic!("{a:?}");
+    };
+    assert_eq!(seen.recorded(), 4);
+    for i in 0..4 {
+        assert_eq!(seen.get(i).unwrap().batch, batch);
+    }
     assert!(
         matches!(
             a,
@@ -435,7 +454,6 @@ fn an_unreplaced_batch_is_emitted_with_one_id() {
 /// D7; CR 733.1).
 #[test]
 fn an_undo_mark_over_a_choice_rolls_back_byte_equal() {
-    let _s = serial();
     let mut t = Game::new();
     t.library(0, 4);
     t.bf(stub::DRAW_TWO, 0);

@@ -1,0 +1,27 @@
+# Two "if you would draw" replacements on one draw: the drawing player
+# chooses which applies first. Draw-two first: both draws are then each
+# replaced by the life gain, once each, so the player gains 2 and draws
+# nothing.
+scenario the-drawing-player-orders-two-replacements
+cites 616.1 616.1e
+source cr-rule 616.1
+seats 2
+format duel
+tag replace draw
+
+[setup]
+card p1 battlefield "Stub Draw Two" as @two
+card p1 battlefield "Stub Draw To Life"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p1 1
+p1 choose @two
+
+[expect]
+life p1 22
+count p1 hand 0
+events Draw 0

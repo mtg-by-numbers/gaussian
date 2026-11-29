@@ -72,6 +72,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let w = match pool_id {
             pool::FREE => self.free[word],
             pool::COUNTER_FREE => self.counter_free[word],
+            pool::SHIELD_FREE => self.shields_free[word],
             _ => self.locked[word],
         };
         self.save(region::POOLS, pool_id, 4 * word, &w.to_le_bytes(), ev)

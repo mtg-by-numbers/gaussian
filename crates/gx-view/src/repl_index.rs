@@ -16,22 +16,27 @@
 //!
 //! A refresh is a full rebuild from the store: one pass over the slots and
 //! the shield rows. Presence depends only on a source's zone, abilities and
-//! phasing (CR 614.4); filters run at probe time (gx-core `replace`).
+//! phasing (CR 614.4): a phased-out permanent is treated as though it does
+//! not exist (CR 702.26b) and a face-down one has no abilities (CR 708.2a),
+//! so neither is indexed; a used-up shield (remaining 0) is not either.
+//! Filters and qualifier rows run at probe time (gx-core `replace`). A full
+//! index is [`DeriveError::Capacity`], never a dropped entry (07 "Failure
+//! modes").
 
 use crate::derive::{self, Buffer, DeriveError, Program, Pull, Refresh, Source, ViewId, Work};
-use core::sync::atomic::{AtomicU32, Ordering};
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::event::{EventKind, bucket};
 use gx_state::store::ObjRef;
 use gx_state::store::d07_replacement::ReplEntry;
-use gx_state::zone::{self, ZoneClass};
+use gx_state::zone::{self, ZoneClass, status};
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::ReplIndex;
 
 /// Slot facets an entry's presence reads (07 "Read-sets and write-sets").
+/// `FACE_DOWN` stands in for the abilities `chars` will supply (CR 708.2a).
 pub const SLOT_INPUTS: FacetSet =
-    facet::ZONE | facet::INCARNATION | facet::CHARS_BASE | facet::PHASING;
+    facet::ZONE | facet::INCARNATION | facet::CHARS_BASE | facet::PHASING | facet::FACE_DOWN;
 
 /// Seat-side inputs: the shield table and the effect set (stamp only).
 pub const SEAT_INPUTS: FacetSet = facet::SHIELDS | facet::CE;
@@ -151,6 +156,9 @@ pub mod routine {
     pub const REPEAT: u8 = 6;
     /// Instead, the affected seat gains `arg` life ("instead" form).
     pub const GAIN_INSTEAD: u8 = 7;
+    /// A shield row's use: prevent up to the row's remaining amount and
+    /// stage a `ShieldUse` with the amount used (CR 615.7; 07 "Shields").
+    pub const SHIELD: u8 = 8;
     /// "All" for [`PREVENT`].
     pub const ALL: u16 = 0xFFF;
 
@@ -181,6 +189,57 @@ pub mod filter {
     pub const OPPONENT: u16 = 3;
 }
 
+/// Qualifier rows (07 "Algorithms": `qual_test`): an entry's `qualifier`
+/// byte is 0 for "any" or `k` for row `k - 1`, a cause mask and from-zone
+/// and to-zone masks (one bit per [`zone::ZoneKind`]).
+pub mod qual {
+    use gx_state::zone::{Cause, ZoneKind};
+
+    /// One qualifier row.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct Row {
+        /// One bit per `ZoneMove` cause (u8, at most 32).
+        pub causes: u32,
+        /// One bit per from-zone kind.
+        pub from: u32,
+        /// One bit per to-zone kind.
+        pub to: u32,
+    }
+
+    /// Every cause or zone kind.
+    pub const ALL: u32 = u32::MAX;
+    /// No qualifier: every event of the bucket.
+    pub const ANY: u8 = 0;
+    /// "Would be destroyed" (CR 701.8): cause `Destroy`, any zones.
+    pub const DESTROYED: u8 = 1;
+
+    const ROWS: [Row; 1] = [Row {
+        causes: 1 << Cause::Destroy as u32,
+        from: ALL,
+        to: ALL,
+    }];
+
+    /// Row `q`, or `None` for [`ANY`] and an id with no row.
+    pub fn row(q: u8) -> Option<Row> {
+        ROWS.get(usize::from(q.checked_sub(1)?)).copied()
+    }
+
+    fn bit(v: u8) -> u32 {
+        1u32.checked_shl(u32::from(v)).unwrap_or(0)
+    }
+
+    /// Whether an event with `cause` from `from` to `to` passes qualifier `q`.
+    /// An id with no row passes nothing.
+    pub fn test(q: u8, cause: u8, from: ZoneKind, to: ZoneKind) -> bool {
+        if q == ANY {
+            return true;
+        }
+        row(q).is_some_and(|r| {
+            r.causes & bit(cause) != 0 && r.from & bit(from as u8) != 0 && r.to & bit(to as u8) != 0
+        })
+    }
+}
+
 /// One replacement definition of a card: an entry without its source.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ReplDef {
@@ -189,7 +248,7 @@ pub struct ReplDef {
     /// For `ZoneMove`: the zone-move classes it can hit, one bit per
     /// [`ZoneClass`] (07 "Data": "would die" is `Die`).
     pub zq: u16,
-    /// For `ZoneMove`: the cause it requires plus one, 0 = any.
+    /// Its [`qual`] row id, 0 = any.
     pub qualifier: u8,
     /// Its [`class`].
     pub class: u8,
@@ -207,7 +266,7 @@ pub struct ReplDef {
 /// abilities until `chars` and the program carry them (the layer agent).
 /// Card ids from [`stub::FIRST`] up are reserved for these.
 pub mod stub {
-    use super::{ReplDef, class, filter, flags, routine};
+    use super::{ReplDef, class, filter, flags, qual, routine};
     use gx_state::event::EventKind as K;
     use gx_state::zone::ZoneClass;
 
@@ -229,6 +288,14 @@ pub mod stub {
     pub const GAIN_PLUS_ONE: u16 = 0xFF06;
     /// "Skip your untap step" (a `StepBegin` skip, CR 614.10).
     pub const SKIP_STEP: u16 = 0xFF07;
+    /// "If you would draw a card, you may draw two instead" (optional).
+    pub const MAY_DRAW_TWO: u16 = 0xFF08;
+    /// "Prevent all damage sources your opponents control would deal to
+    /// creatures you control" (a source filter, CR 615.1).
+    pub const PREVENT_FROM_OPPONENTS: u16 = 0xFF09;
+    /// "If a creature would be destroyed, exile it instead" (a qualifier
+    /// row: cause `Destroy`).
+    pub const DESTROY_TO_EXILE: u16 = 0xFF0A;
 
     const fn def(kind: K, routine: u16, affected: u16) -> ReplDef {
         ReplDef {
@@ -290,6 +357,24 @@ pub mod stub {
         filter::YOU,
     )];
 
+    const MAY_DRAW_TWO_DEFS: [ReplDef; 1] = [ReplDef {
+        flags: flags::OPTIONAL,
+        ..DRAW_TWO_DEFS[0]
+    }];
+    const PREVENT_FROM_OPPONENTS_DEFS: [ReplDef; 1] = [ReplDef {
+        flags: flags::PREVENTION,
+        source: filter::OPPONENT,
+        ..def(
+            K::MarkDamage,
+            routine::code(routine::PREVENT, routine::ALL),
+            filter::YOU,
+        )
+    }];
+    const DESTROY_TO_EXILE_DEFS: [ReplDef; 1] = [ReplDef {
+        qualifier: qual::DESTROYED,
+        ..DIE_TO_EXILE_DEFS[0]
+    }];
+
     /// The stub card a scenario names (`"Stub Draw Two"` and so on), if any.
     pub fn by_name(name: &str) -> Option<u16> {
         Some(match name {
@@ -301,6 +386,9 @@ pub mod stub {
             "Stub Opponents Cant Gain" => OPPONENTS_CANT_GAIN,
             "Stub Gain Plus One" => GAIN_PLUS_ONE,
             "Stub Skip Step" => SKIP_STEP,
+            "Stub May Draw Two" => MAY_DRAW_TWO,
+            "Stub Prevent From Opponents" => PREVENT_FROM_OPPONENTS,
+            "Stub Destroy To Exile" => DESTROY_TO_EXILE,
             _ => return None,
         })
     }
@@ -316,6 +404,9 @@ pub mod stub {
             OPPONENTS_CANT_GAIN => &OPPONENTS_CANT_GAIN_DEFS,
             GAIN_PLUS_ONE => &GAIN_PLUS_ONE_DEFS,
             SKIP_STEP => &SKIP_STEP_DEFS,
+            MAY_DRAW_TWO => &MAY_DRAW_TWO_DEFS,
+            PREVENT_FROM_OPPONENTS => &PREVENT_FROM_OPPONENTS_DEFS,
+            DESTROY_TO_EXILE => &DESTROY_TO_EXILE_DEFS,
             _ => &[],
         }
     }
@@ -323,14 +414,6 @@ pub mod stub {
 
 /// "None" in `by_object`, `next` and a shield link.
 pub const NIL: u16 = 0xFFFF;
-
-static STALLS: AtomicU32 = AtomicU32::new(0);
-
-/// Entries dropped because the index was full: counted capacity stalls (07
-/// "Failure modes"), visible to the gate.
-pub fn stalls() -> u32 {
-    STALLS.load(Ordering::Relaxed)
-}
 
 /// Byte offsets of the parts in a `repl_index` region of E entries at S slots
 /// (07 "Data"; `gx_state::store::index_bytes` counts the same parts).
@@ -528,11 +611,11 @@ impl Build<'_> {
         }
     }
 
-    /// Adds `e` for slot `slot` (or none); false when the index is full.
-    fn add(&mut self, e: &ReplEntry, zq: u16, slot: Option<usize>) -> bool {
+    /// Adds `e` for slot `slot` (or none). A full index is a capacity
+    /// stall the caller sees, never a dropped entry (07 "Failure modes").
+    fn add(&mut self, e: &ReplEntry, zq: u16, slot: Option<usize>) -> Result<(), DeriveError> {
         if self.n >= self.lay.e {
-            STALLS.fetch_add(1, Ordering::Relaxed);
-            return false;
+            return Err(DeriveError::Capacity(ID));
         }
         let i = self.n;
         self.n += 1;
@@ -544,7 +627,7 @@ impl Build<'_> {
         }
         self.set_bit(self.lay.live(), i);
         let Some(kind) = EventKind::from_u8(e.kind) else {
-            return true;
+            return Ok(());
         };
         self.kinds |= kind.mask();
         if matches!(kind, EventKind::ZoneMove) {
@@ -567,7 +650,7 @@ impl Build<'_> {
             put_u16(self.buf, self.lay.next() + 2 * i, head);
             put_u16(self.buf, self.lay.by_object() + 2 * s, i as u16);
         }
-        true
+        Ok(())
     }
 }
 
@@ -589,16 +672,22 @@ pub fn entry_of(def: &ReplDef, source: u32, shield: u16) -> ReplEntry {
     e
 }
 
-/// The shield entry of row `row`: prevention of damage to its recipient
-/// (CR 615.7); the routine prevents up to the row's remaining amount.
+/// The event kind prevention shields and damage prevention listen on: the
+/// marked damage today; `DamageDealt` once `DEAL_DAMAGE` probes its stage
+/// first (CR 120.4b, 07 "Rules designed here").
+pub const DAMAGE_KIND: EventKind = EventKind::MarkDamage;
+
+/// The shield entry of a row: prevention of damage to its recipient, an
+/// object or a seat (CR 615.7); [`routine::SHIELD`] prevents up to the row's
+/// remaining amount.
 fn shield_def() -> ReplDef {
     ReplDef {
-        kind: EventKind::MarkDamage,
+        kind: DAMAGE_KIND,
         zq: 0,
         qualifier: 0,
         class: class::OTHER,
         flags: flags::PREVENTION | flags::RULES,
-        routine: routine::code(routine::PREVENT, routine::ALL),
+        routine: routine::code(routine::SHIELD, 0),
         affected: filter::SELF,
         source: filter::ANY,
     }
@@ -626,15 +715,16 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         kinds: 0,
         zq: 0,
     };
+    let hidden = status::PHASED_OUT | status::FACE_DOWN;
     for (si, slot) in facts.slots.iter().enumerate() {
-        if slot.zone == bf {
+        if slot.zone == bf && slot.status & hidden == 0 {
             let src = ObjRef {
                 slot: si as u16,
                 incarnation: slot.incarnation,
             }
             .to_u32();
             for def in stub::defs(slot.card) {
-                b.add(&entry_of(def, src, NIL), def.zq, Some(si));
+                b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
             }
         }
     }
@@ -643,8 +733,8 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
             .shields_free
             .get(row / 32)
             .is_none_or(|w| w & (1 << (row % 32)) != 0);
-        if !free {
-            b.add(&entry_of(&shield_def(), sh.recipient, row as u16), 0, None);
+        if !free && sh.remaining != 0 {
+            b.add(&entry_of(&shield_def(), sh.recipient, row as u16), 0, None)?;
         }
     }
     let (kinds, zq) = (b.kinds, b.zq);

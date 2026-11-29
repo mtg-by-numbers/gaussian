@@ -9,14 +9,18 @@
 //! the four phases of D4: (1) replace the whole batch (`crate::replace`);
 //! (2) look-back observe of every member against the pre-batch state, with
 //! an LKI copy of each departing object; (3) `emit` every final member; (4)
-//! after-write observe. One batch id, taken when `act` takes the proposal,
-//! goes in every row, "instead" children included. At a replacement choice
+//! after-write observe. One batch id, the header's next, goes in every row,
+//! "instead" children included; it is taken only when a row is emitted or
+//! the batch waits in a frame. Phase 3 runs under an undo mark of its own,
+//! so it is all or nothing. At a replacement choice
 //! the staged batch moves inline into a `Replace` frame
 //! (`control::replace`) and `act` returns [`Acted::Suspended`]: nothing is
 //! written before phase 3 except that frame (D2, D7). `emit` stays
 //! probe-free (D4).
 
-use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, emit, next_batch};
+use gx_state::event::{
+    EmitError, EmitStore, Event, EventKind as K, close_mark, emit, next_batch, open_mark, rollback,
+};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -53,7 +57,7 @@ pub enum Acted {
 pub enum ActError {
     /// Phase 1 failed.
     Replace(ReplError),
-    /// Phase 3: `emit` refused row `row`; rows before it stay emitted.
+    /// Phase 3: `emit` refused row `row`; the whole batch was rolled back.
     Emit {
         /// Row index in the final batch.
         row: u16,
@@ -72,36 +76,35 @@ impl From<ReplError> for ActError {
     }
 }
 
-/// The observe hook of phases 2 and 4 (08). The trigger agent replaces the
-/// bodies with `trig_index` probes and `TriggerPend`; today every member
-/// counts as matched and is recorded, so tests can see the phases run.
+/// The observe hook of phases 2 and 4 (08). The caller owns the observer,
+/// so counts are per game, never process-wide (D17); the trigger agent
+/// supplies one that probes `trig_index` and stages `TriggerPend`.
 pub mod observe {
-    use core::sync::atomic::{AtomicU32, Ordering};
     use gx_state::event::Event;
     use gx_state::store::d01_store_identity_zones::Slot;
 
-    /// Records kept: the newest [`KEPT`] observations.
-    pub const KEPT: usize = 64;
-
-    static LOOK_BACK: AtomicU32 = AtomicU32::new(0);
-    static AFTER_WRITE: AtomicU32 = AtomicU32::new(0);
-    static LKI: AtomicU32 = AtomicU32::new(0);
-    static SEQ: AtomicU32 = AtomicU32::new(0);
-    static RECS: [AtomicU32; KEPT] = [const { AtomicU32::new(0) }; KEPT];
-
-    /// Process-wide counts of observed rows.
-    #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-    pub struct Counts {
-        /// Phase-2 rows.
-        pub look_back: u32,
-        /// Phase-2 LKI copies taken.
-        pub lki: u32,
-        /// Phase-4 rows.
-        pub after_write: u32,
+    /// What phases 2 and 4 tell the trigger side.
+    pub trait Observe {
+        /// Phase 2: `ev` is about to be emitted; `lki` is the pre-batch copy
+        /// of the object it moves, if any (CR 603.10a, 608.2h).
+        fn look_back(&mut self, ev: &Event, lki: Option<&Slot>);
+        /// Phase 4: `ev` was emitted.
+        fn after_write(&mut self, ev: &Event);
     }
 
+    /// The observer that does nothing: zero cost.
+    pub struct NoObserve;
+
+    impl Observe for NoObserve {
+        fn look_back(&mut self, _: &Event, _: Option<&Slot>) {}
+        fn after_write(&mut self, _: &Event) {}
+    }
+
+    /// Records kept by [`Recorder`]: the newest [`KEPT`] observations.
+    pub const KEPT: usize = 64;
+
     /// One observation: phase (2 or 4), event kind byte and batch id.
-    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
     pub struct Rec {
         /// 2 or 4.
         pub phase: u8,
@@ -111,69 +114,90 @@ pub mod observe {
         pub batch: u16,
     }
 
-    fn record(phase: u8, ev: &Event) {
-        let i = SEQ.fetch_add(1, Ordering::Relaxed) as usize % KEPT;
-        let v = phase as u32 | (ev.kind as u32) << 8 | (ev.batch as u32) << 16;
-        if let Some(r) = RECS.get(i) {
-            r.store(v, Ordering::Relaxed);
+    /// A fixed-size observer that counts rows and keeps the last [`KEPT`]
+    /// observations, for tests and tools; one per game.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct Recorder {
+        /// Phase-2 rows.
+        pub look_back: u32,
+        /// Phase-2 LKI copies taken.
+        pub lki: u32,
+        /// Phase-4 rows.
+        pub after_write: u32,
+        seq: u32,
+        recs: [Rec; KEPT],
+    }
+
+    impl Recorder {
+        /// No observations yet.
+        pub const EMPTY: Self = Self {
+            look_back: 0,
+            lki: 0,
+            after_write: 0,
+            seq: 0,
+            recs: [Rec {
+                phase: 0,
+                kind: 0,
+                batch: 0,
+            }; KEPT],
+        };
+
+        fn record(&mut self, phase: u8, ev: &Event) {
+            if let Some(r) = self.recs.get_mut(self.seq as usize % KEPT) {
+                *r = Rec {
+                    phase,
+                    kind: ev.kind,
+                    batch: ev.batch,
+                };
+            }
+            self.seq = self.seq.wrapping_add(1);
+        }
+
+        /// Observations recorded so far.
+        pub fn recorded(&self) -> u32 {
+            self.seq
+        }
+
+        /// Observation `seq` (0 = the first), if still kept.
+        pub fn get(&self, seq: u32) -> Option<Rec> {
+            if seq >= self.seq || self.seq - seq > KEPT as u32 {
+                return None;
+            }
+            self.recs.get(seq as usize % KEPT).copied()
         }
     }
 
-    /// Phase 2: `ev` is about to be emitted; `lki` is the pre-batch copy of
-    /// the object it moves, if any (CR 603.10a, 608.2h).
-    pub fn look_back(ev: &Event, lki: Option<&Slot>) {
-        LOOK_BACK.fetch_add(1, Ordering::Relaxed);
-        if lki.is_some() {
-            LKI.fetch_add(1, Ordering::Relaxed);
+    impl Observe for Recorder {
+        fn look_back(&mut self, ev: &Event, lki: Option<&Slot>) {
+            self.look_back += 1;
+            if lki.is_some() {
+                self.lki += 1;
+            }
+            self.record(2, ev);
         }
-        record(2, ev);
-    }
-
-    /// Phase 4: `ev` was emitted.
-    pub fn after_write(ev: &Event) {
-        AFTER_WRITE.fetch_add(1, Ordering::Relaxed);
-        record(4, ev);
-    }
-
-    /// The counts so far.
-    pub fn counts() -> Counts {
-        Counts {
-            look_back: LOOK_BACK.load(Ordering::Relaxed),
-            lki: LKI.load(Ordering::Relaxed),
-            after_write: AFTER_WRITE.load(Ordering::Relaxed),
+        fn after_write(&mut self, ev: &Event) {
+            self.after_write += 1;
+            self.record(4, ev);
         }
     }
+}
 
-    /// Observations recorded so far (at most [`KEPT`]).
-    pub fn recorded() -> u32 {
-        SEQ.load(Ordering::Relaxed)
-    }
-
-    /// Observation `seq` (0 = the first since [`reset`]), if still kept.
-    pub fn get(seq: u32) -> Option<Rec> {
-        let n = recorded();
-        if seq >= n || n - seq > KEPT as u32 {
-            return None;
-        }
-        let v = RECS.get(seq as usize % KEPT)?.load(Ordering::Relaxed);
-        Some(Rec {
-            phase: v as u8,
-            kind: (v >> 8) as u8,
-            batch: (v >> 16) as u16,
-        })
-    }
-
-    /// Clears every count and record.
-    pub fn reset() {
-        for a in [&LOOK_BACK, &AFTER_WRITE, &LKI, &SEQ] {
-            a.store(0, Ordering::Relaxed);
-        }
-    }
+/// One proposed batch: its events, the proposing effect's self-replacements
+/// (CR 614.15), and the Scratch staging that `Shuffle` rows index (phase 3).
+#[derive(Clone, Copy)]
+pub struct Proposal<'a> {
+    /// The proposed events.
+    pub events: &'a [Event],
+    /// Self-replacements, applied before any probe.
+    pub own: &'a [OwnRepl],
+    /// Payload staging.
+    pub payload: &'a [u16],
 }
 
 /// Runs the proposed batch `proposed` through the four phases (D4). `own`
 /// are the proposing effect's self-replacements (CR 614.15), applied first.
 /// `payload` is the Scratch staging that `Shuffle` rows index (phase 3).
+/// Observes nothing ([`observe::NoObserve`]); see [`act_observed`].
 pub fn act<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
@@ -186,20 +210,85 @@ pub fn act<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
-    let batch = next_batch(g).map_err(ActError::Batch)?;
+    let p = Proposal {
+        events: proposed,
+        own,
+        payload,
+    };
+    act_observed::<J, L, G, _>(g, d, log, pcx, p, &mut observe::NoObserve)
+}
+
+/// [`act`] with observer `obs` for phases 2 and 4. The batch id is the
+/// header's next one, taken (`batch_next` moved) only when a row is emitted
+/// or the batch waits in a `Replace` frame (F9). A batch whose kinds the
+/// index does not hold, with no self-replacement, is emitted straight from
+/// `p.events` with no staging copy (07 "Per-event cost").
+pub fn act_observed<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    p: Proposal<'_>,
+    obs: &mut O,
+) -> Result<Acted, ActError>
+where
+    G::Derived: Buffer,
+    O: observe::Observe + ?Sized,
+{
+    let batch = *g.regions().batch_next;
+    if p.own.is_empty() {
+        let idx = gx_view::repl_index::pull(g, d, &pcx.prog, &mut pcx.work)
+            .map_err(|e| ActError::Replace(e.into()))?;
+        let kinds = idx.kinds();
+        let clear = p
+            .events
+            .iter()
+            .all(|e| e.event_kind().is_none_or(|k| kinds & k.mask() == 0));
+        if clear {
+            let run = Run {
+                payload: p.payload,
+                obs,
+            };
+            commit::<J, L, G, O>(g, d, log, p.events, batch, run)?;
+            return Ok(Acted::Done {
+                batch,
+                emitted: p.events.len() as u16,
+                result: 0,
+            });
+        }
+    }
     let mut rows = Rows::EMPTY;
-    for ev in proposed {
+    for ev in p.events {
         let mut ev = *ev;
         ev.batch = batch;
         rows.push(ev)?;
     }
-    replace::own_first(g, &mut rows, own)?;
+    replace::own_first(g, &mut rows, p.own)?;
     let at = At {
         batch,
         cursor: 0,
         chosen: None,
     };
-    finish::<J, L, G>(g, d, log, pcx, &mut rows, at, payload)
+    let run = Run {
+        payload: p.payload,
+        obs,
+    };
+    finish_observed::<J, L, G, O>(g, d, log, pcx, &mut rows, at, run)
+}
+
+/// Takes batch id `batch` from the header if it is still the next one (it
+/// was peeked, not taken); a batch resumed from its frame took it already.
+fn take_batch<G: EmitStore + ?Sized>(g: &mut G, batch: u16) -> Result<(), ActError> {
+    if *g.regions().batch_next == batch {
+        next_batch(g).map_err(ActError::Batch)?;
+    }
+    Ok(())
+}
+
+/// Phases 2 to 4's companions: the payload staging and the observer.
+struct Run<'a, O: ?Sized> {
+    payload: &'a [u16],
+    obs: &'a mut O,
 }
 
 /// Where phase 1 resumes: the batch, the row, and the entry the decider chose.
@@ -214,7 +303,7 @@ pub struct At {
 }
 
 /// Phase 1 from `cursor` (with the decider's `chosen` entry for that row),
-/// then phases 2 to 4, or a suspension at the next choice.
+/// then phases 2 to 4, or a suspension at the next choice. Observes nothing.
 pub(crate) fn finish<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
@@ -226,6 +315,26 @@ pub(crate) fn finish<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
 ) -> Result<Acted, ActError>
 where
     G::Derived: Buffer,
+{
+    let run = Run {
+        payload,
+        obs: &mut observe::NoObserve,
+    };
+    finish_observed::<J, L, G, observe::NoObserve>(g, d, log, pcx, rows, at, run)
+}
+
+fn finish_observed<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows,
+    at: At,
+    run: Run<'_, O>,
+) -> Result<Acted, ActError>
+where
+    G::Derived: Buffer,
+    O: observe::Observe + ?Sized,
 {
     let batch = at.batch;
     match replace::phase1(g, d, pcx, rows, at.cursor, at.chosen)? {
@@ -240,12 +349,13 @@ where
                 cand,
                 decider,
             };
+            take_batch(g, batch)?;
             let frame = control::replace::suspend::<J, L, G>(g, d, log, rows, &open)
                 .map_err(ActError::Frame)?;
             Ok(Acted::Suspended { frame, batch })
         }
         Phase1::Done => {
-            commit::<J, L, G>(g, d, log, rows, payload)?;
+            commit::<J, L, G, O>(g, d, log, rows.rows(), batch, run)?;
             Ok(Acted::Done {
                 batch,
                 emitted: rows.n as u16,
@@ -281,31 +391,58 @@ fn draw_top<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> u32 {
         .map_or(0, ObjRef::to_u32)
 }
 
-/// Phases 2 to 4 over the final rows.
-fn commit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+/// Phases 2 to 4 over the final rows, each stamped with `batch`. Phase 3 is
+/// all or nothing: it runs under an undo mark of its own (as `emit_batch`
+/// does), so a refused row rolls back the batch id and every row before it
+/// (F9). An empty batch writes nothing and takes no id.
+fn commit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized, O>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
-    rows: &mut Rows,
+    rows: &[Event],
+    batch: u16,
+    run: Run<'_, O>,
+) -> Result<(), ActError>
+where
+    O: observe::Observe + ?Sized,
+{
+    if rows.is_empty() {
+        return Ok(());
+    }
+    for ev in rows {
+        let ev = Event { batch, ..*ev };
+        let lki = lki_of(g, &ev);
+        run.obs.look_back(&ev, lki.as_ref());
+    }
+    let m = open_mark::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
+    if let Err(err) = emit_rows::<J, L, G>(g, d, log, rows, batch, run.payload) {
+        rollback::<J, L, G>(g, d, log, m, &mut [], &[]).map_err(ActError::Batch)?;
+        return Err(err);
+    }
+    close_mark(g, m).map_err(|e| ActError::Batch(EmitError::Mark(e)))?;
+    for ev in rows {
+        run.obs.after_write(&Event { batch, ..*ev });
+    }
+    Ok(())
+}
+
+/// Phase 3: takes the batch id, then emits every row in order.
+fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    rows: &[Event],
+    batch: u16,
     payload: &[u16],
 ) -> Result<(), ActError> {
-    for ev in rows.rows() {
-        let lki = lki_of(g, ev);
-        observe::look_back(ev, lki.as_ref());
-    }
-    for i in 0..rows.n {
-        let Some(row) = rows.ev.get_mut(i) else {
-            break;
-        };
+    take_batch(g, batch)?;
+    for (i, ev) in rows.iter().enumerate() {
+        let mut row = Event { batch, ..*ev };
         if row.event_kind() == Some(K::Draw) {
-            let top = draw_top(g, row.seat());
-            row.a = top;
+            row.a = draw_top(g, row.seat());
         }
-        emit::<J, L, G>(g, d, log, row, payload)
+        emit::<J, L, G>(g, d, log, &row, payload)
             .map_err(|err| ActError::Emit { row: i as u16, err })?;
-    }
-    for ev in rows.rows() {
-        observe::after_write(ev);
     }
     Ok(())
 }

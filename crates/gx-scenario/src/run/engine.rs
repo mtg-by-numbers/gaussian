@@ -574,6 +574,9 @@ impl<G: Layout> Game<G> {
                 "gx-core::exec does not run {} yet",
                 op.name()
             ))),
+            Err(ExecError::Suspended { .. }) => Err(not_impl(
+                "a replacement choice needs the Replace frame wired into control and the choose verb",
+            )),
             Err(e) => Err(refused(format!("{name}: {e:?}"))),
         }
     }

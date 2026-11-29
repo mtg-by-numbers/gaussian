@@ -161,6 +161,7 @@ impl<B: MarkOps> Restore<'_, '_, '_, B> {
             pool::FREE => (&mut *self.r.free, facet::ZONE),
             pool::COUNTER_FREE => (&mut *self.r.counter_free, facet::COUNTERS),
             pool::LOCKED => (&mut *self.r.locked, facet::CE),
+            pool::SHIELD_FREE => (&mut *self.r.shields_free, facet::SHIELDS),
             _ => return false,
         };
         let changed = match words.get_mut(off / 4) {
@@ -254,6 +255,16 @@ impl<B: MarkOps> UndoTarget for Restore<'_, '_, '_, B> {
                     }
                     self.d.set_dirty_seat(v, facet::CMDR_DAMAGE);
                     self.facets |= facet::CMDR_DAMAGE;
+                    true
+                }
+                pool::SHIELD_REMAINING => {
+                    match (self.r.shields.get_mut(off / 2), p) {
+                        (Some(sh), &[lo, hi]) if off.is_multiple_of(2) => {
+                            sh.remaining = u16::from_le_bytes([lo, hi]);
+                        }
+                        _ => return false,
+                    }
+                    self.facets |= facet::SHIELDS;
                     true
                 }
                 id => self.word(id, off, p),
@@ -429,6 +440,8 @@ fn split_marks<'x, B: ?Sized>(
         ce,
         ce_free,
         locked_free,
+        shields,
+        shields_free,
         history,
         control,
         turn_plan,
@@ -454,6 +467,8 @@ fn split_marks<'x, B: ?Sized>(
         ce,
         ce_free,
         locked_free,
+        shields,
+        shields_free,
         history,
         control,
         turn_plan,

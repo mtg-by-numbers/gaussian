@@ -1,0 +1,27 @@
+# A draw replaced by a life gain becomes a gain, and the gaining player's
+# "gain that much plus 1" now applies to it: 1 becomes 2, and no card is
+# drawn.
+scenario a-modified-event-meets-a-new-replacement
+cites 616.2
+source cr-rule 616.2
+seats 2
+format duel
+tag replace draw life
+
+[setup]
+card p1 battlefield "Stub Draw To Life"
+card p1 battlefield "Stub Gain Plus One"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p1 1
+
+[expect]
+life p1 22
+count p1 hand 0
+count p1 library 5
+events Draw 0
+events GainLife 1

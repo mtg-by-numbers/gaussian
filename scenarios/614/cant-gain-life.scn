@@ -1,7 +1,7 @@
 # An opponent's "can't gain life" stops the gain outright, and the gaining
 # player's own plus-one replacement never gets to apply.
 scenario cant-gain-life
-cites 614.17c 614.17a
+cites 614.17c
 source cr-rule 614.17c
 seats 2
 format duel
@@ -10,8 +10,8 @@ tag replace life
 [setup]
 card p2 battlefield "Stub Opponents Cant Gain"
 card p1 battlefield "Stub Gain Plus One"
-card p1 library "Forest" x 5
-card p2 library "Forest" x 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
 turn p1 main1
 priority p1
 

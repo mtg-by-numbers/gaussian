@@ -37,6 +37,7 @@ mod objects;
 mod random;
 mod save;
 mod seats;
+mod shields;
 
 pub use ce::{
     CE_FREE_TARGET, LOCKED_FREE_TARGET, RECORD_WORDS, dur, flag as ce_flag, record_from_bytes,
@@ -127,6 +128,10 @@ pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     pub ce_free: &'a mut [u32],
     /// The locked-set free mask (set = free).
     pub locked_free: &'a mut [u32],
+    /// The prevention shield rows (07, D1).
+    pub shields: &'a mut [crate::store::d07_replacement::Shield],
+    /// The shield row free mask (set = free).
+    pub shields_free: &'a mut [u32],
     /// This-turn tallies per seat.
     pub history: &'a mut [[u16; 64]],
     /// The control header and decision record.
@@ -163,6 +168,8 @@ impl<'a, B: MarkOps + 'static> Regions<'a, B> {
             ce,
             ce_free,
             locked_free,
+            shields,
+            shields_free,
             history,
             control,
             turn_plan,
@@ -188,6 +195,8 @@ impl<'a, B: MarkOps + 'static> Regions<'a, B> {
             ce,
             ce_free,
             locked_free,
+            shields,
+            shields_free,
             history,
             control,
             turn_plan,
@@ -352,6 +361,8 @@ macro_rules! layout {
                     ce: &mut self.ce,
                     ce_free: &mut self.ce_free,
                     locked_free: &mut self.locked_free,
+                    shields: &mut self.shields,
+                    shields_free: &mut self.shields_free,
                     history: &mut self.history,
                     control: &mut self.control,
                     turn_plan: &mut self.turn_plan,
@@ -510,6 +521,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::SkipNext => self.fold_skip_next(ev),
             K::CeAdd => self.fold_ce_add(ev, payload),
             K::CeEnd => self.fold_ce_end(ev),
+            K::ShieldUse => self.fold_shield_use(ev),
             other => Err(EmitError::Unsupported(other)),
         }
     }
@@ -554,7 +566,8 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::AddStep.mask()
     | K::SkipNext.mask()
     | K::CeAdd.mask()
-    | K::CeEnd.mask();
+    | K::CeEnd.mask()
+    | K::ShieldUse.mask();
 
 // ---------------------------------------------------------------- emit
 

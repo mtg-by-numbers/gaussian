@@ -9,9 +9,9 @@ tag replace zone
 
 [setup]
 card p1 battlefield "Stub Die To Exile"
-card p2 battlefield "Grizzly Bears" as @bear
-card p1 library "Forest" x 5
-card p2 library "Forest" x 5
+card p2 battlefield "Test Creature" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
 turn p1 main1
 priority p1
 

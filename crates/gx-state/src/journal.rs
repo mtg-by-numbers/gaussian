@@ -90,6 +90,10 @@ pub mod pool {
     pub const LOCKED: u16 = 3;
     /// Commander damage, flattened `[victim][2 x seat + commander]` (one byte each).
     pub const CMD_DAMAGE: u16 = 4;
+    /// The shield rows' `remaining` fields (u16 each, at `2 x row`; 07).
+    pub const SHIELD_REMAINING: u16 = 5;
+    /// The shield row free mask (u32 words).
+    pub const SHIELD_FREE: u16 = 6;
 }
 
 // ---------------------------------------------------------------- full log
