@@ -32,7 +32,7 @@ use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::{FrameGame, FrameHeader, FrameTurn};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
-use super::{Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
+use super::{Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, step};
 use crate::legal::{Sink, class, class_of, code};
 
 /// The `Game` frame's stages (its header `pc`).
@@ -43,6 +43,11 @@ pub mod pc {
     pub const MULLIGAN: u16 = 1;
     /// Turns: push the next `Turn` frame whenever `Game` is on top.
     pub const PLAYING: u16 = 2;
+    /// `REDRAW | seat`: the seat's mulligan put its hand on the bottom;
+    /// shuffle its library and draw a new hand (CR 103.5), then back to
+    /// [`MULLIGAN`]. A stage of its own, so a hand move that waits in a
+    /// `Replace` frame resumes here (W4-2).
+    pub const REDRAW: u16 = 0x100;
 }
 
 /// Opening hand size (CR 103.5).
@@ -142,26 +147,27 @@ pub fn begun<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> bool {
     cx.frame(0)
-        .is_some_and(|f| f.kind == FrameKind::Game && f.pc >= pc::PLAYING)
+        .is_some_and(|f| f.kind == FrameKind::Game && f.pc == pc::PLAYING)
 }
 
-fn first_of<G: EmitStore>(g: &mut G, z: u8) -> Option<ObjRef> {
+fn nth_of<G: EmitStore>(g: &mut G, z: u8, k: usize) -> Option<ObjRef> {
     let r = g.regions();
-    let slot = *zone::segment(r.order, r.zones, r.index, z).first()?;
+    let slot = *zone::segment(r.order, r.zones, r.index, z).get(k)?;
     let incarnation = r.slots.get(slot as usize)?.incarnation;
     Some(ObjRef { slot, incarnation })
 }
 
-fn draw_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Stages seat `s`'s seven opening draws from row `from` of `env.staged`
+/// (CR 103.5); `act` names each card (W4-13). Returns the next free row.
+fn stage_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    b: u16,
+    from: usize,
     s: usize,
-) -> Result<(), StepError> {
-    for _ in 0..OPENING_HAND {
-        let top = first_of(cx.g, zone::library(s)).map_or(0, ObjRef::to_u32);
-        cx.emit_with(&Event::draw(b, s as u8, top), &[])?;
+) -> Result<usize, StepError> {
+    for i in 0..OPENING_HAND {
+        step::stage(cx, from + i, Event::draw(0, s as u8, 0))?;
     }
-    Ok(())
+    Ok(from + OPENING_HAND)
 }
 
 /// Shuffles seat `s`'s library through the env's chance source (CR 103.3,
@@ -234,6 +240,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             push_next_turn(cx, f.at as usize)?;
             Ok(Flow::Continue)
         }
+        p if p & !0xff == pc::REDRAW => redraw(cx, f, (p & 0xff) as usize),
         _ => Err(StepError::BadFrame(f.at)),
     }
 }
@@ -262,10 +269,33 @@ fn deal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for s in 0..n {
         if live & (1 << s) != 0 {
             shuffle(cx, b, s)?;
-            draw_hand(cx, b, s)?;
         }
     }
+    // The opening hands are one batch of draws through `act` (D4, W4-2),
+    // proposed after the stage moves on.
     cx.set_pc(f.at, pc::MULLIGAN)?;
+    let mut k = 0;
+    for s in 0..n {
+        if live & (1 << s) != 0 {
+            k = stage_hand(cx, k, s)?;
+        }
+    }
+    step::propose(cx, f.at, k)?;
+    Ok(Flow::Continue)
+}
+
+/// [`pc::REDRAW`]: after a mulligan's hand move, seat `s` shuffles and
+/// draws a new hand of seven (CR 103.5), the draws through `act`.
+fn redraw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    s: usize,
+) -> Result<Flow, StepError> {
+    let b = cx.batch()?;
+    shuffle(cx, b, s)?;
+    cx.set_pc(f.at, pc::MULLIGAN)?;
+    let k = stage_hand(cx, 0, s)?;
+    step::propose(cx, f.at, k)?;
     Ok(Flow::Continue)
 }
 
@@ -322,7 +352,8 @@ fn mulligans<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Pushes the next `Turn` frame (CR 103.8, 500.7): the newest queued extra
-/// turn's seat, else the next live seat after the latest normal turn's seat
+/// turn's seat (an extra turn of a seat that has left is dropped first,
+/// 800.4j), else the next live seat after the latest normal turn's seat
 /// (the frame's `start` byte once turns begin, so an extra turn does not move
 /// the order: 500.7), else (the first turn) the first live seat from the
 /// starting seat (800.4j). A normal turn records its seat in `start`. The
@@ -335,11 +366,21 @@ fn push_next_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let n = cx.seats();
     let live = cx.live_mask();
     let last = cx.read(at + START, 1) as usize;
-    let (turn_no, extra) = {
-        let r = cx.g.regions();
-        let p = &*r.turn_plan;
-        let extra = (p.n_extra() > 0).then_some(p.extra_turns[0]);
-        (p.turn_no, extra)
+    let (turn_no, extra) = loop {
+        let (turn_no, extra) = {
+            let r = cx.g.regions();
+            let p = &*r.turn_plan;
+            let extra = (p.n_extra() > 0)
+                .then(|| p.extra_turns.first().copied())
+                .flatten();
+            (p.turn_no, extra)
+        };
+        // CR 800.4j: a queued extra turn of a seat that has left is dropped
+        // (AUDIT-w4 W4-8).
+        match extra {
+            Some(s) if !super::choose::has(live, s) => super::turn::drop_extra(cx, s)?,
+            _ => break (turn_no, extra),
+        }
     };
     let (seat, flags) = match extra {
         Some(s) => (s, 1u8),
@@ -401,28 +442,32 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let w = cx.read(at + KEPT, 2) as u16;
     let (mut kept, cur) = ((w & 0xff) as u8, (w >> 8) as u8);
     let round = cx.read(at + MULL, 1) as u8;
-    let mut bottom = 0;
-    match class_of(action) {
+    let bottom = match class_of(action) {
         class::KEEP => {
             kept |= 1 << s;
-            bottom = to_bottom(cx, round);
+            to_bottom(cx, round)
         }
         class::MULLIGAN => {
-            let b = cx.batch()?;
-            while let Some(o) = first_of(cx.g, zone::hand(s)) {
+            // The hand goes to the bottom in one batch through `act` (D4,
+            // W4-2) after the stage moves to the redraw.
+            cx.set(at + KEPT, 2, (kept as u16 | (cur as u16 + 1) << 8) as u64)?;
+            cx.set_pc(f.at, pc::REDRAW | s as u16)?;
+            let mut k = 0;
+            while let Some(o) = nth_of(cx.g, zone::hand(s), k) {
                 let ev = Event::zone_move(
-                    b,
+                    0,
                     o.to_u32(),
                     pack_dest(zone::library(s), Pos::Bottom),
                     Cause::Effect,
                 );
-                cx.emit_with(&ev, &[])?;
+                step::stage(cx, k, ev)?;
+                k += 1;
             }
-            shuffle(cx, b, s)?;
-            draw_hand(cx, b, s)?;
+            step::propose(cx, f.at, k)?;
+            return Ok(());
         }
         _ => return Err(StepError::OutOfRange),
-    }
+    };
     cx.set(at + KEPT, 2, (kept as u16 | (cur as u16 + 1) << 8) as u64)?;
     if bottom > 0 {
         let spec = super::choose::Spec {
@@ -439,22 +484,16 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// Takes one bottomed card from a `Choose` (CR 103.5): it goes to the
-/// bottom of its owner's library.
-pub fn receive<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    o: ObjRef,
-) -> Result<(), StepError> {
-    let b = cx.batch()?;
-    let ev = Event::zone_move(
-        b,
+/// The row for one bottomed card from a `Choose` (CR 103.5): it goes to
+/// the bottom of its owner's library. The `Choose` frame proposes every
+/// pick's row as one batch.
+pub fn bottom_row(seat: u8, o: ObjRef) -> Event {
+    Event::zone_move(
+        0,
         o.to_u32(),
         pack_dest(zone::library(seat as usize), Pos::Bottom),
         Cause::Effect,
-    );
-    cx.emit_with(&ev, &[])?;
-    Ok(())
+    )
 }
 
 /// The mulligan decision's legal list, in canonical order: keep, then

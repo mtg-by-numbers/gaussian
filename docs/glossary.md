@@ -373,7 +373,7 @@ The catalogue in [03](hld/03-events-journal.md), by event group: 63 kinds (0 to 
 | stack | `PushSpell`, `PushAbility`, `PopStack`, `CastCommitted` |
 | choice | `ChoiceMade`, `SetDecision` |
 | control | `FramePush`, `FramePop`, `FrameSet` |
-| turn | `TurnBegin`, `StepBegin`, `StepEnd`, `PriorityTo`, `AddTurn`, `AddStep`, `SkipNext` |
+| turn | `TurnBegin`, `StepBegin`, `StepEnd`, `PriorityTo`, `AddTurn`, `AddStep`, `SkipNext`, `DropTurn` |
 | combat | `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat` |
 | effect | `CeAdd`, `CeEnd`, `ShieldUse`, `DelayedAdd`, `DelayedEnd`, `TriggerPend`, `TriggerPut`, `LinkSet`, `LinkClear` |
 | random | `Chance` |

@@ -582,6 +582,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::AddTurn => self.fold_add_turn(ev),
             K::AddStep => self.fold_add_step(ev),
             K::SkipNext => self.fold_skip_next(ev),
+            K::DropTurn => self.fold_drop_turn(ev),
             K::CeAdd => self.fold_ce_add(ev, payload),
             K::CeEnd => self.fold_ce_end(ev),
             K::ShieldUse => self.fold_shield_use(ev),
@@ -636,6 +637,7 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::AddTurn.mask()
     | K::AddStep.mask()
     | K::SkipNext.mask()
+    | K::DropTurn.mask()
     | K::CeAdd.mask()
     | K::CeEnd.mask()
     | K::ShieldUse.mask()

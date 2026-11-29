@@ -20,7 +20,7 @@ reserved_from = 96
 MOVE = ["ZONE", "INCARNATION", "ORDER", "LKI", "TIMESTAMP", "CONTROLLER", "CONTROL_SINCE", "KNOWN", "TAPPED", "PHASING", "FACE_DOWN", "CHARS_BASE", "COUNTERS", "DAMAGE", "DEATHTOUCHED", "ATTACH", "DESIGNATION", "COMBAT", "STACK", "CE", "PILE"]
 
 [[free]]
-start = 65
+start = 66
 end = 95
 reserved = false
 note = "ordinary growth; the ordinal test fails a 97th kind"
@@ -630,3 +630,11 @@ deferred = "Grand Melee"
 deferred_cr = "807.4e, 807.4g"
 payload = [{ operand = "b", width = 32, means = "seat" }]
 names = "reserved for Grand Melee (807.4e, 807.4g)"
+
+[[kind]]
+ordinal = 65
+name = "DropTurn"
+group = "turn"
+writes = ["TURN_PLAN"]
+payload = [{ operand = "seat", width = 4, means = "the newest queued extra turn's seat" }]
+names = "500.11, 800.4j: the newest queued extra turn leaves the queue with no `TurnBegin` (skipped, or its seat has left)"

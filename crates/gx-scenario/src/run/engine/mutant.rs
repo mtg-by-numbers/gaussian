@@ -79,7 +79,9 @@ impl Mutation {
         (Mutation::DamageStays, &["514.2"]),
         (
             Mutation::NoReplacements,
-            &["614.1", "614.1a", "614.6", "614.17c", "615.1", "615.6"],
+            &[
+                "614.1", "614.1a", "614.6", "614.10", "614.17c", "615.1", "615.6",
+            ],
         ),
         (Mutation::OneReplacementOnly, &["616.2"]),
         (Mutation::ReplaceChoiceIgnored, &["616.1", "616.1e"]),

@@ -335,13 +335,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let extra = ev.flags() & 1 != 0;
         let mut p = *self.turn_plan;
         if extra {
-            if p.n_extra() == 0 || p.extra_turns[0] as usize != s {
-                return Err(EmitError::BadOperand(k));
-            }
-            p.extra_turns.copy_within(2.., 0);
-            p.extra_turns[14] = 0;
-            p.extra_turns[15] = 0;
-            p.set_n_extra(p.n_extra() - 1);
+            dequeue(&mut p, s, k)?;
         }
         let old = self.seat_fields[Self::ACTIVE] as usize;
         self.save_header(Self::ACTIVE, 2, ev.batch)?;
@@ -361,6 +355,19 @@ impl<B: MarkOps> Regions<'_, B> {
                 ..Touched::default()
             },
         ))
+    }
+
+    /// `DropTurn` (CR 500.11, 800.4j): the newest queued extra turn, which
+    /// must be `seat`'s, leaves the queue with no `TurnBegin`: it is skipped,
+    /// or its seat has left the game. The turn number does not move.
+    pub(super) fn fold_drop_turn(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let k = K::DropTurn;
+        let s = self.seat(ev, k)?;
+        let mut p = *self.turn_plan;
+        dequeue(&mut p, s, k)?;
+        self.save_plan(ev.batch)?;
+        *self.turn_plan = p;
+        Ok((ObjRef::NONE, Touched::default()))
     }
 
     /// `StepBegin` moves the plan's cursor to step `c` (CR 500.1); `StepEnd`
@@ -443,6 +450,20 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         Ok((ObjRef::NONE, Touched::default()))
     }
+}
+
+/// Takes the newest queued extra turn off `p`'s queue; it must be seat
+/// `s`'s (`TurnBegin` with flags 1, `DropTurn`).
+fn dequeue(p: &mut TurnPlan, s: usize, k: K) -> Result<(), EmitError> {
+    if p.n_extra() == 0 || p.extra_turns.first().copied() != Some(s as u8) {
+        return Err(EmitError::BadOperand(k));
+    }
+    p.extra_turns.copy_within(2.., 0);
+    if let Some(t) = p.extra_turns.get_mut(14..) {
+        t.fill(0);
+    }
+    p.set_n_extra(p.n_extra() - 1);
+    Ok(())
 }
 
 fn plan_full(n: u8) -> EmitError {

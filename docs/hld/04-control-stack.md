@@ -178,7 +178,7 @@ eight seats.
 | `Cast` | object, ability, undo mark, modes, cost plan | 64 | 64 | no (pushes `Choose`) | [05](05-cast-resolve.md) |
 | `Activate` | as `Cast` | 64 | 64 | no (pushes `Choose`) | [05](05-cast-resolve.md) |
 | `Resolve` | object, routine, 8 registers; pc is the op index; a set tail of k set registers when the routine declares k > 0 (planned, [02](02-ir-program-filters.md#set-registers)) | 48, or 56 + 80k | 48, or 56 + 160k | no (pushes `Choose`, or `Cast` from the planned `CAST` op) | 04, stages in [05](05-cast-resolve.md) |
-| `Choose` | choice kind, bounds, filter, destination frame and register (8 + i: set register i, planned) | 24 | 24 | yes | 04 |
+| `Choose` | choice kind, bounds, filter, destination frame and register (8 + i: set register i, planned), then a pick set of one bit per slot | 24 + pad8(S/8) = 104 | 184 | yes | 04 |
 | `TriggerOrder` | seat, count, cursor, one u16 index per pending row: 160 (320 at eight seats), the board wipe of [01](01-store-identity-zones.md#bookkeeping-worst-cases) | 336 | 656 | yes | [08](08-triggers.md) |
 | `Sba` | batch id, step, count; one slot bitset of pending actions per object SBA check (23, scales), 6 seat masks ([D21](00-decisions.md)) | 1,864 | 3,704 | no (pushes `Choose`) | [09](09-sba.md) |
 | `Replace` | applied and candidate sets over `repl_index` entries (scales), decider, cursors, then the staged event batch inline, 16 B per event (k events), the waiting rows' applied sets as m runs, and the batch's payload (p words) | 64 + 16k + pad8(24m + 2p) | 104 + 16k + pad8(44m + 2p) | yes: it poses its own replacement choice, since a `Choose` record cannot hold an entry set; pushed only when a replacement choice is needed | [07](07-replacement.md) |
@@ -296,14 +296,17 @@ fn apply<J, L, G, X>(g, d, log, scratch, tag, i): Result
 
 ```text
 Priority handler (CR 117)
-  if not flags.loop_done: push Sba; return Continue                        // 117.5
-  if passes == live:                                                       // 117.4
+  if passes == live:                                                       // 117.4, checked first
       if stack nonempty: passes = 0; push Resolve(top); return Continue
       else: pop Priority; Step.pc = End; return Continue                   // 500.2
+  if not flags.loop_done:                                                  // 117.5
+      for hook in [sba, trigger]:
+          if hook pushed a frame: return Continue                          // re-run when it pops
+      flags.loop_done = 1
   if game.armed: loop_check(g)                                             // 733.4
   return NeedDecision{seat: holder, answerer: controller_of(holder), kind: Priority}
 resume(Priority, a):
-  Pass          -> passes += 1; emit PriorityTo(next live seat)            // 117.3d
+  Pass          -> passes += 1; loop_done = 0; emit PriorityTo(next live seat)  // 117.3d, 117.5
   SpecialAction -> run routine; passes = 0                                 // 116.3
   ManaAbility   -> run it inline; passes = 0                               // 117.4, D17
   Cast/Activate -> push Cast or Activate; passes = 0 at CastCommitted      // 117.3c
@@ -311,9 +314,38 @@ resume(Priority, a):
 
 The holder seat lives in the store header (`TURN`, written by `PriorityTo`);
 the frame keeps only the counter. A pass with an empty stack costs one
-dispatch, one `FrameSet`, one `PriorityTo` and one enumeration of the holder's
-`cast_cand` entries. The counter resets only when the action completes, so a
+dispatch, one 4-byte `FrameSet` (the counter, the live mask and the flags, so
+the pass also re-arms the 117.5 loop), one `PriorityTo` and one enumeration of
+the holder's `cast_cand` entries. A seat that leaves shrinks the frame's live
+mask and lowers `passes` once for each departed seat among those that passed
+before the holder. The counter resets only when the action completes, so a
 rolled-back cast leaves it as it was (CR 734.2).
+
+**Turn and Step frames (CR 500 to 514).** The `Turn` frame's `pc` holds
+the walk's position: the next base step index in the low byte and the last
+completed plan node in the high byte (a base step id, `0x40 | e` for inserted
+entry e run to its end, `0x80 | j << 4 | s` for step s of the inserted phase
+entry j in progress, or `0xFF` before any step). Its `taken` byte is the mask
+of inserted entries already taken and `phase_at` the phase entry in progress.
+Each inserted entry hangs off a **parent**: the newest older entry whose run
+completes the id it follows, else the base plan. After a node completes, the
+entries hanging off it run newest first, each followed by its own, and then
+the walk goes back up; a skipped or dropped step leaves the position where it
+was, so nothing queued after it runs (CR 500.8 to 500.11).
+
+`TurnBegin`, `StepBegin` and every turn-based action (the untap, the
+draw-step draw, the cleanup discard, damage wearing off, the opening hands
+and the mulligan's moves) are proposed through `act` (D4), so replacements
+apply and observers see them. A frame writes its next stage before it
+proposes, so a batch that waits in a `Replace` frame resumes at the next stage
+and is never proposed twice. A dropped `TurnBegin` or `StepBegin` skips the
+turn or step (CR 614.10). A skip bit drops the seat's next turn of either
+kind; a queued extra turn that does not happen, skipped or of a seat that
+has left, leaves the queue by `DropTurn` (CR 500.11, 800.4j). Durations end
+through `ce::watch`, one `CeEnd` batch at each point: "until end of turn" in
+the cleanup's wear-off batch with the damage (CR 514.2), "until <step>" after
+that step's `StepBegin`, "until your next turn" after that seat's
+`TurnBegin`.
 
 **Cast during resolution (CR 608.2g), planned.**
 
