@@ -1,0 +1,5 @@
+mod alpha;
+mod beta;
+mod gamma;
+mod omega;
+const N: usize = 3;

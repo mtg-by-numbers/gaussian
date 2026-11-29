@@ -7,6 +7,9 @@ D24; a decision beats any topic doc), [`docs/glossary.md`](docs/glossary.md) (th
 only words to use). Code that disagrees with the docs is wrong, or the docs change
 first.
 
+Agent skills (orchestration, brief templates and worker contracts, invariants and
+measurements) are indexed in [`docs/agents/README.md`](docs/agents/README.md).
+
 ## Before a PR
 
 ```sh

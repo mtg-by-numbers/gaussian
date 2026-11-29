@@ -1,0 +1,60 @@
+# Agent guide
+
+How gaussian is built by agents and people together: one orchestrator plans, briefs, lands and records; workers write code and docs in their own worktrees. Each skill below is a plain Markdown file any agent or person can follow with a shell and a text editor; no harness, vendor or tool name is assumed.
+
+```mermaid
+flowchart LR
+  T["orchestrate-tick"]:::key --> L["lanes-worktrees"]
+  T --> B["worker-briefs"]
+  B --> W["worker-workflows"]
+  W --> H[("handoff and PR body")]
+  H --> R["landing-train"]:::key
+  R --> E["wave-end"]
+  E --> P["publish-round"]
+  I{{"invariants"}} -.-> W
+  M{{"measurements"}} -.-> W
+  D{{"docs-pages"}} -.-> W
+```
+
+Skills: [orchestrate-tick](skills/orchestrate-tick/) · [lanes-worktrees](skills/lanes-worktrees/) · [landing-train](skills/landing-train/) · [wave-end](skills/wave-end/) · [publish-round](skills/publish-round/) · [worker-briefs](skills/worker-briefs/) · [worker-workflows](skills/worker-workflows/) · [invariants](skills/invariants/) · [measurements](skills/measurements/) · [docs-pages](skills/docs-pages/).
+
+<details>
+<summary>Full numbers: when to use each skill, 10 rows</summary>
+
+| Skill | Use it when |
+|---|---|
+| [orchestrate-tick](skills/orchestrate-tick/) | you run the loop: one tick reads state, lands, routes reports, dispatches, records; the state file, journal, and owner questions |
+| [lanes-worktrees](skills/lanes-worktrees/) | you give work out: lanes, file ownership, the collision check, one worktree per change, stacked branches |
+| [landing-train](skills/landing-train/) | a worker handed back: prep, the train, the land loop, and the remedy for every failure seen so far |
+| [wave-end](skills/wave-end/) | a wave of work has merged: external review, read-only audit, the protected-change list, state and journal |
+| [publish-round](skills/publish-round/) | published state (roadmap, analytics, bench findings) must catch up with main |
+| [worker-briefs](skills/worker-briefs/) | you write a brief, or you are a worker reading one: the templates, the worker rules, choosing a tier |
+| [worker-workflows](skills/worker-workflows/) | you need the contract of a job: build, fix from review, triage, merge hand-back, brief writing, audit |
+| [invariants](skills/invariants/) | you change engine code, layouts, specs or the gate: what must hold, what enforces it, the command |
+| [measurements](skills/measurements/) | you need a number: bench rows and the baseline, census, ledger, analytics, the cost clause |
+| [docs-pages](skills/docs-pages/) | you write or generate a docs page: visuals first, folds, themed diagrams, the screenshot check |
+
+</details>
+
+## Reading a skill
+
+Each skill is `skills/<name>/SKILL.md`: a front-matter block (`name`, `description` saying when to use it), then plain Markdown. A harness that discovers skills by that layout can load them; anyone else opens the file. The brief templates sit beside their skill in [`skills/worker-briefs/templates/`](skills/worker-briefs/templates/).
+
+## Scripts the skills run
+
+All live in [`tools/orch/`](../../tools/orch/); each has a usage header and `--help`, and takes its settings from environment variables with discovered defaults (`tools/orch/lib.sh`). Their tests run without network: `python3 -m unittest tools/orch/tests/test_orch.py` (not yet a gate step).
+
+<details>
+<summary>Full numbers: the scripts, 7 rows</summary>
+
+| Script | Does |
+|---|---|
+| `prep.sh NAME [BASE] [MSG]` | commit, rebase, set up, test, gate one worktree; exit code names the failure |
+| `train.sh NAME:MSG ...` | land worktrees one after another; a failed item is skipped and reported |
+| `land.sh PR:WORKTREE ...` | wait for queued pull requests to merge, rebasing any that fall behind |
+| `conflicts.py both\|main [FILE]` | resolve conflict hunks by keeping both sides, or main's side |
+| `collide.py BRIEF ...` | check that briefs running together own disjoint files |
+| `pub-prep.sh` | start (or `--done`: close) a publish round |
+| `run-low.sh CMD` | optional wrapper: run builds at low CPU and IO priority |
+
+</details>
