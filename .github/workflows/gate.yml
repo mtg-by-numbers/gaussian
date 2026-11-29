@@ -25,5 +25,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The gate's bench-regress step counts instructions with Callgrind and fails
+      # under CI=true when valgrind is missing; install it on a runner that lacks it.
+      - name: valgrind
+        run: |
+          command -v valgrind >/dev/null || { sudo -n apt-get update -q && sudo -n apt-get install -y -q valgrind; }
+          valgrind --version
       - name: gate
         run: tools/gate.sh

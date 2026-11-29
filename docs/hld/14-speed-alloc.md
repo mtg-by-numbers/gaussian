@@ -76,7 +76,7 @@ fails above the budget set from that week's numbers.
 | Unit of speed | instructions per transition (Callgrind `Ir`); `perf stat instructions:u` only where valgrind is missing | wall time | Deterministic on any host and under load; dirac's gate already uses differenced instruction counts ([dirac-gate.sh](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/scripts/dirac-gate.sh#L16)). Callgrind does not need perf counters, so it runs in containers. |
 | Setup removal | difference two runs: `(Ir(N_large) - Ir(N_small)) / (N_large - N_small)` | subtract a separate empty run | Cancels process start, program load and corpus parse exactly. |
 | When | once per merge-queue batch, head against merge base | per PR | Per-batch keeps cost flat as concurrency grows (operator, 11-27); a red batch bisects. |
-| Budgets | none for week 1; then per-bench ceilings set from week-1 numbers | a number now | Operator, 11-28: measure first. |
+| Budgets | the committed baseline is the ceiling: the gate's `bench-regress` step fails a row more than its tolerance over it ([Regression gate](#regression-gate)); report-only until the owner arms it | a number now; per-PR pinned ceilings | Operator, 11-28: measure first; 11-29: no regression without the owner's approval. One-sided, so no concurrent pull request edits a number. |
 | Cache behaviour | Callgrind cache simulation (D1, LL misses) reported, never gating | hardware counters | Advisory: the simulator's cache is not the host's. |
 | Hash maps | none in `gx-core`, `gx-view`, `gx-search`; elsewhere only off the transition path, with a sign-off | `FxHashMap` with a fixed seed | Iteration order must never reach an event; direct indexing by slot, seat or kind is both deterministic and faster. |
 | Allocator in binaries | jemalloc (`tikv-jemalloc-sys`, gx-alloc feature `jemalloc`), explicit arenas through `mallctl` | system malloc; mimalloc (phase.rs AI binaries) | Explicit arenas let each pool own its memory and be reset or reported on its own. |
@@ -272,10 +272,10 @@ The bench budgets below follow this rule:
 stateDiagram-v2
   [*] --> Week1: first batch with gx-bench
   Week1 --> Week1: report only, every batch
-  Week1 --> Budgeted: operator sets per-bench ceilings from week 1
+  Week1 --> Budgeted: owner sets gate.mode enforce
   Budgeted --> Budgeted: batch within ceiling
   Budgeted --> Red: batch above ceiling
-  Red --> Budgeted: culprit ejected, or ceiling raised with sign-off
+  Red --> Budgeted: count recovered, or owner approves a baseline
 ```
 
 ### Cost and allocation
@@ -316,7 +316,7 @@ The undo mark buffer is a store region ([D6](00-decisions.md)), so undo needs no
 | Scope over its per-transition maximum | none | report-only in week 1; later fails the batch |
 | Store slab exhausted | none | the slab grows by one chunk in scope `search.fork`; counted |
 | Export ring full | none | writer blocks; stall counted |
-| Instruction count regresses in a batch | none | report names the bench and the delta; after week 1, batch red, culprit ejected |
+| Instruction count regresses | none | gate step `bench-regress` names the row and the delta; armed, the pull request is red until it recovers the count or the owner approves a new baseline |
 | Callgrind run too slow for the 1-minute test budget | none | corpus split into shards per seat count |
 
 ## Measured
@@ -340,6 +340,54 @@ valgrind, and results from two backends are never compared. Callgrind's two runs
 per count must agree exactly; the fallback's spread over five runs on the
 baseline host is on [results](../bench/methods.md#fallback-spread). The
 comparison with gorge and dirac is [its own page](../bench/methods.md#reference-engines).
+
+## Regression gate
+
+```mermaid
+flowchart TB
+  PR["pull request"] --> G{{"tools/gate.sh"}}
+  G -->|after the tests| R{"regress.py:<br/>row over tolerance?"}
+  R -->|no| OK["gate: PASS"]
+  R -->|yes| F["gate: FAIL"]:::key
+  F --> O{"owner<br/>approves?"}
+  O -->|yes| N["regress.py --refresh"]
+  N --> B[("bench-baseline.json")]:::store
+  B -.->|read| R
+```
+
+The last gate step, `bench-regress`, builds `gx-bench` on the release profile and
+counts the gated rows under Callgrind, one run per count (counts are exact). A row
+more than its tolerance over the baseline fails with the sentence a contributor
+needs; a cheaper row passes with no edit, so concurrent pull requests never touch
+the file. The baseline is an owner-review path, as is `regress.py`.
+
+| Field in `bench-baseline.json` | Meaning |
+|---|---|
+| `gate.mode` | `report` prints the table and passes; `enforce` fails the gate |
+| `gate.rows` | the gated rows, `bench@seats` |
+| `gate.tolerance_pct` | default 2.0: three clean rebuilds at one commit gave 0.000% spread; the margin absorbs codegen drift from unrelated edits |
+| `tolerance_pct` on a result row | that row's own tolerance |
+
+<details>
+<summary>Full numbers: the gated rows, 7 rows</summary>
+
+| Row | What it holds steady |
+|---|---|
+| `transition@4` | the pass-only step loop |
+| `legal@4` | the legal list at main-phase priority |
+| `cast_resolve@4` | cast, pass, resolve |
+| `real_game@4` | a real-card game's decision (needs the data release) |
+| `search_sim_d8_mark@4` | one search sim at D = 8 (needs the data release) |
+| `derive_dirty1@4` | one tap, then a `chars` pull |
+| `undo_1@4` | mark, one event, rollback |
+
+</details>
+
+A row that cannot run (no data release) is reported `not run`; under `CI=true` it
+fails like a missing valgrind. An owner-approved new baseline is
+`python3 tools/bench/regress.py --refresh`, which keeps `decisions_per_turn`, the
+`gate` object and each tolerance, and prints the before/after table for the pull
+request body.
 
 ## How the reference engines do it
 
