@@ -34,87 +34,6 @@ fn render(cards: usize, lowered: usize, compiled: usize) -> String {
     format!("cards\t{cards}\nlowered\t{lowered}\ncompiled\t{compiled}\n")
 }
 
-/// The newest family a compiled card needs (counts only, not pinned).
-fn family(l: &lower::Lowered, r: &gx_compile::layout::Row) -> &'static str {
-    use gx_front::ir::ability::Ability;
-    use gx_front::ir::effect::Effect;
-    let spell = l.card.abilities.iter().find_map(|a| match a {
-        Ability::Spell(b) => Some(b),
-        _ => None,
-    });
-    let simple = |e: &Effect| {
-        matches!(
-            e,
-            Effect::Damage { .. }
-                | Effect::Draw(..)
-                | Effect::GainLife(..)
-                | Effect::LoseLife(..)
-                | Effect::Destroy(_)
-        )
-    };
-    use gx_prog::op::{Instr, Opcode};
-    let ops = r
-        .ops
-        .iter()
-        .chain(r.abilities.iter().flat_map(|a| a.ops.iter()))
-        .chain(r.triggers.iter().flat_map(|t| t.ops.iter()));
-    let mut has = [false; 3];
-    for op in ops {
-        match Instr::decode(*op).map(|i| i.op) {
-            Ok(Opcode::ForEachObj) => has[0] = true,
-            Ok(Opcode::ForEachSeat) => has[1] = true,
-            Ok(Opcode::Count | Opcode::Get) => has[2] = true,
-            _ => {}
-        }
-    }
-    let kinds = |k: &[&str]| k.iter().any(|k| l.kinds.contains(*k));
-    if !r.statics.is_empty() {
-        "static ability"
-    } else if kinds(&["ObjectFilter::Subtype", "Filter::Subtype"]) {
-        "subtype filter"
-    } else if format!("{:?}", l.card.abilities).contains("Not(SameObject(Source))") {
-        "another, or the source itself"
-    } else if r
-        .targets
-        .iter()
-        .chain(r.abilities.iter().flat_map(|a| a.targets.iter()))
-        .chain(r.triggers.iter().flat_map(|t| t.targets.iter()))
-        .any(|t| t.players && !t.filter.is_any())
-    {
-        "player or filtered object target"
-    } else if r.triggers.iter().any(|t| !t.targets.is_empty()) {
-        "trigger with targets"
-    } else if r.abilities.iter().any(|a| !a.legs.is_empty()) {
-        "cost part past mana"
-    } else if r.abilities.iter().any(|a| !a.targets.is_empty()) {
-        "activated ability with targets"
-    } else if has[0] {
-        "each object of a set"
-    } else if has[1] {
-        "each player or opponent"
-    } else if has[2] {
-        "count, controller or owner"
-    } else if r.abilities.iter().any(|a| a.sorcery) {
-        "sorcery-speed activation"
-    } else if !r.triggers.is_empty() {
-        "triggered ability"
-    } else if r.abilities.iter().any(|a| !a.mana) {
-        "activated ability on the stack"
-    } else if r.abilities.iter().any(|a| a.cost != [0; 8]) {
-        "mana ability with a mana cost"
-    } else if r.targets.iter().any(|t| !t.filter.is_any()) {
-        "filtered target"
-    } else if spell.is_some_and(|b| b.effects.len() > 1) {
-        "several effects"
-    } else if spell.is_some_and(|b| !b.effects.iter().all(simple)) || r.x {
-        "new effect or X"
-    } else if l.kinds.contains("Ability::WithPresentation") {
-        "presentation label"
-    } else {
-        "proof-of-concept shapes"
-    }
-}
-
 #[test]
 fn census_ratchet() {
     let Some(dir) = ogram::default_dir() else {
@@ -135,7 +54,9 @@ fn census_ratchet() {
         match gx_compile::layout::compile(&l.card, &st) {
             Ok(r) => {
                 compiled += 1;
-                *families.entry(family(l, &r)).or_default() += 1;
+                *families
+                    .entry(gx_compile::family::family(&l.card, &l.kinds, &r))
+                    .or_default() += 1;
             }
             Err(k) => *c.refusing.entry(k).or_default() += 1,
         }

@@ -1,0 +1,209 @@
+//! A four-seat Commander game of real cards from everything the pipeline
+//! compiles (`gx_bench::real_cmdr`): four legal 100-card decks (CR 903.5a,
+//! 903.5b, 903.5c), a commander at every seat in the command zone (903.6),
+//! 40 life (903.7), commander tax (903.8), commander damage (903.10a), and
+//! the game played by a fixed policy to its end (104.2a) under the armed
+//! checking allocator. Prints counts only (no card names or text); skips,
+//! saying so, when the release is absent.
+//!
+//! Also the deck-list report: lists by Oracle id in the gitignored
+//! `.cards/oracle-grammar/decks/*.txt`, how many cards of each compile, and
+//! what blocks the rest (ids and refusal kinds only).
+
+gx_alloc::install!();
+
+use std::collections::BTreeMap;
+
+use gx_bench::real_cmdr;
+use gx_bench::transition::n4;
+
+/// Turns a game may take before the test calls it stuck.
+const TURNS: u32 = 240;
+/// The seeds played.
+const SEEDS: [u64; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
+
+fn skip() {
+    println!("real_commander: SKIP: {}", gx_front::ogram::ABSENT);
+}
+
+/// CR 903.5: every deck passes the Commander row's deck check, holds 99
+/// cards and a commander.
+#[test]
+fn the_four_decks_are_legal_commander_decks() {
+    let c = match real_cmdr::load() {
+        Ok(c) => c,
+        Err(gx_bench::real::Missing::Absent) => return skip(),
+        Err(gx_bench::real::Missing::Broken(e)) => panic!("{e}"),
+    };
+    println!("real_commander: program cards={}", c.book.len());
+    for k in 0..4 {
+        assert_eq!(c.decks[k].len(), 99, "deck {k}: 99 cards and a commander");
+        c.check(k).unwrap_or_else(|e| panic!("deck {k}: {e:?}"));
+        let mut per: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut spells = c.decks[k].clone();
+        spells.sort_unstable();
+        spells.dedup();
+        for &card in &spells {
+            let lands = c
+                .book
+                .row(card)
+                .is_some_and(|r| r.types & gx_compile::layout::types::LAND != 0);
+            if !lands {
+                *per.entry(c.family(card)).or_default() += 1;
+            }
+        }
+        let mv = c.book.row(c.commanders[k]).map_or(0, |r| r.mana_value);
+        println!(
+            "real_commander: deck {k} commander_mana_value={mv} identity={:#07b} nonland={} families={}",
+            c.facts[usize::from(c.commanders[k])].identity.bits(),
+            per.values().sum::<usize>(),
+            per.len()
+        );
+        for (f, n) in &per {
+            println!("real_commander: deck {k} family {f}\t{n}");
+        }
+    }
+}
+
+/// Eight seeds, each played to its end: zero allocations while armed, zero
+/// counted stalls, four commanders, a winner (CR 104.2a), and the same
+/// chain hash for the same seed (no pinned number).
+#[test]
+fn eight_commander_games_end_with_a_winner() {
+    let mut fam_cards: BTreeMap<&str, (usize, usize, usize, usize)> = BTreeMap::new();
+    let mut lost = [0usize; 5];
+    let mut first_hash = None;
+    for (i, &seed) in SEEDS.iter().enumerate() {
+        let Some(r) =
+            n4::real_cmdr_play(seed, TURNS).unwrap_or_else(|e| panic!("seed {seed}: {e:?}"))
+        else {
+            return skip();
+        };
+        let s = &r.stats;
+        let tax = r
+            .casts
+            .iter()
+            .flatten()
+            .map(|&c| u32::from(c.saturating_sub(1)) * 2)
+            .max()
+            .unwrap_or(0);
+        let from_command: u32 = r.casts.iter().flatten().map(|&c| u32::from(c)).sum();
+        let dealt: u32 = r.cmd_damage.iter().map(|d| d.0).sum();
+        println!(
+            "real_commander: seed {seed} turns={} decisions={} casts={} commander_casts={from_command} highest_tax={tax} activations={} commander_damage={dealt} trigger_puts={} trigger_drops={} over={} winners={:#06b} life={:?}",
+            s.turns,
+            s.decisions,
+            s.casts,
+            r.cmdr.activations,
+            r.reach.puts,
+            r.reach.drops,
+            s.over,
+            s.winners,
+            s.life
+        );
+        println!(
+            "real_commander: seed {seed} by_kind[priority,mana,attackers,blockers,choose,mulligan,order]={:?} by_topic[plain,mana,target,announce,hand,permanent,yesno,replacement,state]={:?}",
+            s.by_kind, r.cmdr.by_topic
+        );
+        // Each loser by cause: life (704.5a), commander damage (704.6c),
+        // poison (704.5c), an empty library (704.5b), else other.
+        for seat in 0..4 {
+            if s.winners & (1 << seat) != 0 {
+                continue;
+            }
+            let cause = if s.life[seat] <= 0 {
+                0
+            } else if r.cmd_damage[seat].1 >= 21 {
+                1
+            } else if r.poison[seat] >= 10 {
+                2
+            } else if r.drew_empty & (1 << seat) != 0 {
+                3
+            } else {
+                4
+            };
+            lost[cause] += 1;
+        }
+        assert_eq!(s.allocs, 0, "seed {seed}: the engine allocated while armed");
+        assert_eq!(r.cmdr.stalls, 0, "seed {seed}: capacity stalls");
+        assert_eq!(s.commanders, 4, "seed {seed}: every seat has a commander");
+        assert!(
+            s.over && s.winners != 0,
+            "seed {seed}: the game ended with a winner"
+        );
+        if i == 0 {
+            for fam in &r.families {
+                fam_cards.entry(fam).or_default().0 += 1;
+            }
+        }
+        for (k, fam) in r.families.iter().enumerate() {
+            let id = k + 1;
+            let e = fam_cards.entry(fam).or_default();
+            if r.reach.counts.cast[id] > 0 {
+                e.1 += 1;
+            }
+            if r.reach.counts.activated[id] > 0 {
+                e.2 += 1;
+            }
+            if r.reach.counts.triggered[id] > 0 {
+                e.3 += 1;
+            }
+        }
+        if i == 0 {
+            first_hash = Some(r.reach.hash());
+        }
+    }
+    // Determinism: the first seed again gives the same chain hash.
+    let again = n4::real_cmdr_play(SEEDS[0], TURNS)
+        .unwrap_or_else(|e| panic!("{e:?}"))
+        .map(|r| r.reach.hash());
+    assert_eq!(again, first_hash, "the same seed gives the same chain hash");
+    println!(
+        "real_commander: losers life={} commander_damage={} poison={} empty_library={} other={}",
+        lost[0], lost[1], lost[2], lost[3], lost[4]
+    );
+    println!(
+        "real_commander: family\tcards\tcast_seeds\tactivated_seeds\ttriggered_seeds (card-seeds over {} seeds)",
+        SEEDS.len()
+    );
+    for (f, (n, c, a, t)) in &fam_cards {
+        println!("real_commander: family {f}\t{n}\t{c}\t{a}\t{t}");
+    }
+}
+
+/// The deck-list report: per list in `.cards/oracle-grammar/decks/`, the
+/// cards that compile and the refusals blocking the rest (ids and kinds
+/// only). Skips, saying so, when there is no list.
+#[test]
+fn deck_lists_report() {
+    let reports = match real_cmdr::lists::report() {
+        Ok(r) => r,
+        Err(gx_bench::real::Missing::Absent) => return skip(),
+        Err(gx_bench::real::Missing::Broken(e)) => panic!("{e}"),
+    };
+    if reports.is_empty() {
+        println!(
+            "deck_lists: SKIP: no list in <release>/decks/*.txt (one `<oracle id> <count>` per line)"
+        );
+        return;
+    }
+    for r in &reports {
+        println!(
+            "deck_lists: {} cards={} distinct={} compiled={} seatable={}",
+            r.name, r.cards, r.distinct, r.compiled, r.seatable
+        );
+        for (k, n) in &r.reasons {
+            println!("deck_lists: {} reason {k}\t{n}", r.name);
+        }
+        for (id, ks) in &r.blocked {
+            println!("deck_lists: {} blocked {id}\t{}", r.name, ks.join(","));
+        }
+    }
+}
+
+#[test]
+fn list_lines_parse() {
+    let l = real_cmdr::lists::parse("# a deck\n\nabc 2\ndef\n").expect("parses");
+    assert_eq!(l, vec![("abc".to_string(), 2), ("def".to_string(), 1)]);
+    assert!(real_cmdr::lists::parse("abc two").is_err());
+}

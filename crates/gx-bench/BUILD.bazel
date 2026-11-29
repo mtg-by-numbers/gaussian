@@ -6,6 +6,7 @@ DEPS = [
     "//crates/gx-blob:gx_blob",
     "//crates/gx-compile:gx_compile",
     "//crates/gx-front:gx_front",
+    "//crates/gx-log:gx_log",
     "//crates/gx-core:gx_core",
     "//crates/gx-prog:gx_prog",
     "//crates/gx-state:gx_state",

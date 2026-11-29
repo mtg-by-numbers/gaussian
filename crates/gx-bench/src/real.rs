@@ -34,11 +34,11 @@ pub const DECK: usize = 100;
 const ABILITIES: u16 = 0x4000;
 /// Routine ids of triggered abilities: `TRIGGERS + card * 8 + i`, below
 /// `0x8000` (the delayed-record bit) for up to 1,023 cards.
-const TRIGGERS: u16 = 0x6000;
+pub(crate) const TRIGGERS: u16 = 0x6000;
 
 /// The real-card program: one compiled row per card id (id = index + 1).
 pub struct RealBook {
-    rows: Vec<Row>,
+    pub(crate) rows: Vec<Row>,
     /// The `ADD_MANA` constants per (row, ability), as `kI`.
     words: Vec<Vec<Vec<u32>>>,
     /// The spell routine's `ADD_MANA` constants per row.
@@ -208,7 +208,7 @@ pub enum Missing {
 
 /// The colour a nonland card's cost needs (WUBRG index), `Some(None)` for
 /// colourless, `None` for two or more colours.
-fn colour_of(r: &Row) -> Option<Option<u8>> {
+pub(crate) fn colour_of(r: &Row) -> Option<Option<u8>> {
     let mut c = None;
     for (i, &p) in r.cost.iter().take(5).enumerate() {
         if p > 0 {
@@ -449,7 +449,7 @@ impl RealBook {
 
 /// The deck check's facts per card id (see [`Real::facts`]); a name's
 /// first id is its name id, so copies of one name count together.
-fn deck_facts(cards: &[&lower::Lowered], rows: &[Row]) -> Vec<gx_prog::card::DeckFacts> {
+pub(crate) fn deck_facts(cards: &[&lower::Lowered], rows: &[Row]) -> Vec<gx_prog::card::DeckFacts> {
     use gx_prog::card::{DeckFacts, Kinds};
     use gx_prog::format::Legality;
     use gx_prog::table::NameId;

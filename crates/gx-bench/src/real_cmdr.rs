@@ -1,0 +1,267 @@
+//! `gx-bench::real_cmdr`: four legal Commander decks of real cards from
+//! everything the pipeline compiles, and the counts of what a game of them
+//! reaches (CR 903).
+//!
+//! The pool is every lowered pool card that `gx_compile::layout::compile`
+//! accepts. Decks are chosen by shape and order, never by name:
+//!
+//! - the four colours are picked as [`crate::real`] picks them (most
+//!   mono-coloured nonland cards by cost, ties in WUBRG order, a basic land
+//!   of the colour needed), here over the whole compiled pool, among colours
+//!   that also have a commander;
+//! - the commander is the legendary creature whose colour identity is
+//!   exactly that colour, lowest (mana value, Oracle id) (CR 903.3, 903.4);
+//! - the [`SPELLS`] other nonland cards are singleton (903.5b), identity
+//!   inside that colour (903.5c), mana value at most [`MAX_MANA_VALUE`],
+//!   taken round-robin over the census families
+//!   ([`gx_compile::family::family`]) in (family name, mana value, Oracle
+//!   id) order, so every family that compiles is in play, leaving out the
+//!   families in [`EXCLUDED`];
+//! - [`BASICS`] of the colour's basic land: 100 cards with the commander
+//!   (903.5a).
+//!
+//! The program holds only the cards in the four decks, numbered densely
+//! ([`RealBook::of`]). Card names stay in memory for gitignored lists only.
+//! [`lists`] reads deck lists by Oracle id from the gitignored card
+//! directory and reports what blocks them.
+//!
+//! Design: [14-speed-alloc.md](../../../docs/hld/14-speed-alloc.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+
+pub mod lists;
+mod reach;
+
+pub use reach::{Reach, ReachCounts};
+
+use std::collections::BTreeMap;
+
+use gx_compile::layout::{Row, compile, types};
+use gx_front::{lower, ogram};
+use gx_prog::card::{CardId, DeckFacts, Identity};
+use gx_prog::format::{Deck, DeckError, Entry, FORMATS, FormatId};
+
+use crate::real::{Missing, RealBook, colour_of, deck_facts};
+
+/// Nonland cards per deck besides the commander.
+pub const SPELLS: usize = 62;
+/// Basic lands per deck.
+pub const BASICS: usize = 37;
+/// The highest mana value a deck card may have.
+pub const MAX_MANA_VALUE: u8 = 6;
+
+/// Census families left out of the decks: each stops a game from ending
+/// (a refusal, a stall or a loop) and has an ignored defect test in
+/// `tests/real_commander.rs`. Families, never cards.
+pub const EXCLUDED: &[&str] = &[];
+
+/// Four Commander decks and the program they are built from.
+pub struct RealCmdr {
+    /// The program: only the decks' cards, ids dense from 1.
+    pub book: RealBook,
+    /// Each deck's 99 cards (the library), commander not included.
+    pub decks: [Vec<u16>; 4],
+    /// Each deck's commander.
+    pub commanders: [u16; 4],
+    /// Names per card id (index = id - 1), for a gitignored deck list only.
+    pub names: Vec<String>,
+    /// The deck check's facts by card id (index 0 unused).
+    pub facts: Vec<DeckFacts>,
+    /// The census family per card id (index = id - 1).
+    pub families: Vec<&'static str>,
+}
+
+/// One compiled pool card.
+struct PoolCard<'a> {
+    l: &'a lower::Lowered,
+    row: Row,
+    identity: u8,
+    family: &'static str,
+}
+
+/// Loads the release and builds the four decks, leaving out [`EXCLUDED`].
+pub fn load() -> Result<RealCmdr, Missing> {
+    build(EXCLUDED)
+}
+
+/// [`load`] leaving out the census families in `excluded`.
+pub fn build(excluded: &[&str]) -> Result<RealCmdr, Missing> {
+    let dir = ogram::default_dir().ok_or(Missing::Absent)?;
+    let broken = |e: &dyn core::fmt::Debug| Missing::Broken(format!("{e:?}"));
+    let rel = ogram::Release::open(&dir).map_err(|e| broken(&e))?;
+    let all = lower::cached(&rel).map_err(|e| broken(&e))?;
+    let st = gx_compile::filter::Subtypes::default();
+    let pool: Vec<PoolCard<'_>> = all
+        .iter()
+        .filter_map(|l| {
+            let row = compile(&l.card, &st).ok()?;
+            Some(PoolCard {
+                identity: gx_compile::layout::identity_of(&[&l.card]),
+                family: gx_compile::family::family(&l.card, &l.kinds, &row),
+                l,
+                row,
+            })
+        })
+        .collect();
+    let picked = pick(&pool, excluded)?;
+    assemble(&pool, &picked)
+}
+
+/// One deck as pool indexes: (commander, spells, basic land).
+type Picked = (usize, Vec<usize>, usize);
+
+/// The colour of a basic land whose only mana is that colour.
+fn basics(pool: &[PoolCard<'_>]) -> [Option<usize>; 5] {
+    let mut basic = [None::<usize>; 5];
+    for (i, p) in pool.iter().enumerate() {
+        let r = &p.row;
+        if r.types & types::LAND != 0 && r.supertypes & 1 != 0 && r.abilities.len() == 1 {
+            let c = usize::from(r.abilities[0].adds.first().map_or(u8::MAX, |a| a.0));
+            if let Some(b) = basic.get_mut(c).filter(|b| b.is_none()) {
+                *b = Some(i);
+            }
+        }
+    }
+    basic
+}
+
+/// The commander of colour `c`: the legendary creature of identity exactly
+/// `c`, lowest (mana value, Oracle id).
+fn commander_of(pool: &[PoolCard<'_>], c: u8) -> Option<usize> {
+    (0..pool.len())
+        .filter(|&i| {
+            let r = &pool[i].row;
+            r.types & types::CREATURE != 0 && r.supertypes & 2 != 0 && pool[i].identity == 1 << c
+        })
+        .min_by(|&a, &b| key(&pool[a]).cmp(&key(&pool[b])))
+}
+
+fn key<'a>(p: &PoolCard<'a>) -> (u8, &'a str) {
+    (p.row.mana_value, p.l.oracle_id.as_str())
+}
+
+/// The four decks' pool indexes.
+fn pick(pool: &[PoolCard<'_>], excluded: &[&str]) -> Result<[Picked; 4], Missing> {
+    let basic = basics(pool);
+    let mut count = [0usize; 5];
+    for p in pool.iter().filter(|p| p.row.types & types::LAND == 0) {
+        if let Some(Some(c)) = colour_of(&p.row) {
+            count[usize::from(c)] += 1;
+        }
+    }
+    let mut colours: Vec<u8> = (0..5u8)
+        .filter(|&c| basic[usize::from(c)].is_some() && commander_of(pool, c).is_some())
+        .collect();
+    colours.sort_by_key(|&c| (core::cmp::Reverse(count[usize::from(c)]), c));
+    if colours.len() < 4 {
+        return Err(Missing::Broken(
+            "fewer than four colours have a basic land and a commander".into(),
+        ));
+    }
+    let mut out: Vec<Picked> = Vec::new();
+    for &c in colours.iter().take(4) {
+        let cmdr = commander_of(pool, c).unwrap_or(0);
+        let spells = spells_of(pool, c, cmdr, excluded);
+        if spells.len() < SPELLS {
+            return Err(Missing::Broken(format!(
+                "colour {c}: {} cards for {SPELLS}",
+                spells.len()
+            )));
+        }
+        out.push((cmdr, spells, basic[usize::from(c)].unwrap_or(0)));
+    }
+    out.try_into()
+        .map_err(|_| Missing::Broken("four decks".into()))
+}
+
+/// The [`SPELLS`] nonland cards of colour `c`, round-robin over families.
+fn spells_of(pool: &[PoolCard<'_>], c: u8, cmdr: usize, excluded: &[&str]) -> Vec<usize> {
+    let mut by_family: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for (i, p) in pool.iter().enumerate() {
+        if i != cmdr
+            && p.row.types & types::LAND == 0
+            && p.identity & !(1 << c) == 0
+            && p.row.mana_value <= MAX_MANA_VALUE
+            && !excluded.contains(&p.family)
+        {
+            by_family.entry(p.family).or_default().push(i);
+        }
+    }
+    for v in by_family.values_mut() {
+        v.sort_by(|&a, &b| key(&pool[a]).cmp(&key(&pool[b])));
+    }
+    let mut out = Vec::with_capacity(SPELLS);
+    let deepest = by_family.values().map(Vec::len).max().unwrap_or(0);
+    'rounds: for k in 0..deepest {
+        for v in by_family.values() {
+            if out.len() == SPELLS {
+                break 'rounds;
+            }
+            if let Some(&i) = v.get(k) {
+                out.push(i);
+            }
+        }
+    }
+    out
+}
+
+/// The program of the picked cards, ids dense in pool (Oracle id) order.
+fn assemble(pool: &[PoolCard<'_>], picked: &[Picked; 4]) -> Result<RealCmdr, Missing> {
+    let mut used: Vec<usize> = picked
+        .iter()
+        .flat_map(|(c, s, b)| core::iter::once(*c).chain(s.iter().copied()).chain([*b]))
+        .collect();
+    used.sort_unstable();
+    used.dedup();
+    let id = |i: usize| -> u16 { used.binary_search(&i).map_or(0, |k| k as u16 + 1) };
+    let cards: Vec<&lower::Lowered> = used.iter().map(|&i| pool[i].l).collect();
+    let book = RealBook::of(&cards).map_err(Missing::Broken)?;
+    let facts = deck_facts(&cards, &book.rows);
+    let decks: [Vec<u16>; 4] = core::array::from_fn(|k| {
+        let (_, s, b) = &picked[k];
+        let mut d: Vec<u16> = s.iter().map(|&i| id(i)).collect();
+        d.resize(SPELLS + BASICS, id(*b));
+        d
+    });
+    Ok(RealCmdr {
+        commanders: core::array::from_fn(|k| id(picked[k].0)),
+        decks,
+        names: cards.iter().map(|l| l.name.clone()).collect(),
+        families: used.iter().map(|&i| pool[i].family).collect(),
+        facts,
+        book,
+    })
+}
+
+impl RealCmdr {
+    /// Deck `k` against the Commander row's deck check (CR 903.5): its
+    /// commander and its 99 as counted lines.
+    pub fn check(&self, k: usize) -> Result<(), DeckError> {
+        let mut counts: BTreeMap<u16, u16> = BTreeMap::new();
+        for &c in self.decks.get(k).map_or(&[][..], Vec::as_slice) {
+            *counts.entry(c).or_default() += 1;
+        }
+        let main: Vec<Entry> = counts
+            .into_iter()
+            .map(|(card, count)| Entry {
+                card: CardId(card),
+                count,
+            })
+            .collect();
+        let commanders = [CardId(self.commanders.get(k).copied().unwrap_or(0))];
+        let deck = Deck {
+            commanders: &commanders,
+            chosen: Identity::NONE,
+            main: &main,
+            sideboard: &[],
+        };
+        gx_prog::format::check(&FORMATS[FormatId::Commander as usize], &self.facts, &deck)
+    }
+
+    /// The census family of card id `card`.
+    pub fn family(&self, card: u16) -> &'static str {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|i| self.families.get(i))
+            .copied()
+            .unwrap_or("?")
+    }
+}

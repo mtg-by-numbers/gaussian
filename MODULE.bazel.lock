@@ -478,7 +478,7 @@
           "REPO_MAPPING:rules_rust+,bazel_tools bazel_tools",
           "REPO_MAPPING:rules_rust+,rules_cc rules_cc+",
           "REPO_MAPPING:rules_rust+,rules_rust rules_rust+",
-          "FILE:@@//Cargo.lock 4fde95fb4b7ab6767ae64bc4941b0963bdde767182792401dca3d17457569681",
+          "FILE:@@//Cargo.lock 7332fa038101bcfa422a2dc32705544c8e8be136925f4c0b4b84c81a0982adc6",
           "FILE:@@//Cargo.toml 2a60b6bb2e10c2116c4af7d2d5f73226415f42d61385d0ed589cb3afca897fc9",
           "FILE:@@//crates/gx-state/Cargo.toml f4ffe13deb1c05b53746615d1c77cb875975bd76ccffef38105d3d1db425312a",
           "FILE:@@//crates/gx-prog/Cargo.toml dcef7a8547b2ec37696ad010dbe135363a715f220404fd5a96b63e0d666ffdba",
@@ -497,7 +497,7 @@
           "FILE:@@//crates/gx-server/Cargo.toml 3da7a1c8429c5782a9015f2ed099b8770242c5ea82e2699cb4f0d5965b9e15e0",
           "FILE:@@//crates/gx-client/Cargo.toml 91b60ce61683fc40976edf4d32d7b0b8da117fd9b0951eb459a32a565dbdb9d8",
           "FILE:@@//crates/gx-oracle/Cargo.toml c97921adbc0758bc39d61333c52b30ec9fbfb13a00b28f8a306404c85541668c",
-          "FILE:@@//crates/gx-bench/Cargo.toml ce04c2511088bd7d8fa243cce3e53b9ad295e21d7a26f154507925ced19ebd42",
+          "FILE:@@//crates/gx-bench/Cargo.toml 399d97e333ed905cd45eb801e2f5cc436f00f3de2556636f4a848345a5b9aa4c",
           "FILE:@@//crates/gx-web/Cargo.toml f7482610735ccbe74a3da75e545b3de5039cbde46bd79dc80cc5eea9559e2d2d"
         ],
         "generatedRepoSpecs": {
