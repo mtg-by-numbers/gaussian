@@ -150,6 +150,7 @@ impl FrameKind {
                 | Self::Choose
                 | Self::TriggerOrder
                 | Self::Replace
+                | Self::Sba
                 | Self::DeclareAttackers
                 | Self::DeclareBlockers
         )
@@ -606,6 +607,7 @@ fn dispatch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         FrameKind::Priority => priority::run(cx, top),
         FrameKind::Choose => choose::run(cx, top),
         FrameKind::Replace => replace::run(cx, top),
+        FrameKind::Sba => sba::run(cx, top),
         other => Ok(Flow::Halt(other)),
     }
 }
@@ -631,6 +633,7 @@ fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         FrameKind::Priority => priority::resume(cx, posing, d, code).map(|()| Resumed::Kept),
         FrameKind::Choose => choose::resume(cx, posing, d, code).map(|()| Resumed::Kept),
         FrameKind::Replace => replace::resume(cx, posing, d, code).map(|()| Resumed::Gone),
+        FrameKind::Sba => sba::resume(cx, posing, d, code).map(|()| Resumed::Kept),
         other => Err(StepError::Unbuilt(other)),
     }
 }

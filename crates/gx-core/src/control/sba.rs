@@ -1,3 +1,389 @@
 //! `gx-core::control::sba`: Sba: the state-based action loop (CR 704).
 //!
 //! Design: [09-sba.md](../../../../docs/hld/09-sba.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+//! Rules: [703, 704](../../../../docs/rules/703-704-turn-and-state-based-actions.md).
+//!
+//! One `Sba` frame is one pass (09 "Flow"):
+//!
+//! 1. **Gather** ([`check`], called by `control::priority`'s SBA hook): pull
+//!    `sba_cand`; a zero summary is no action, one compare (09 "Cost"). Else
+//!    every SBA check's candidates are copied, all from one state, into a new
+//!    `Sba` frame's bitsets (CR 704.3, D21): one `FramePush`.
+//! 2. **Choose**: each open 704.5j legend group's controller, in APNAP order
+//!    from the active seat, keeps one; the frame poses that `Choose` decision
+//!    itself and the kept slot's bit is cleared (CR 704.5j, 101.4).
+//! 3. **Propose**: every pending action becomes one event in check then slot
+//!    order, and the whole set goes to `act` as one event batch under 03's
+//!    four phases (CR 704.3, 603.10a; D4, D21). A slot leaves once: a plain
+//!    move (704.5d, 704.5f, 704.5i, 704.5j) or a destroy (704.5g, 704.5h);
+//!    704.5q's counter removal is skipped for a slot that leaves.
+//! 4. **Done**: the frame pops. After a pass that performed anything the
+//!    `Priority` frame runs CR 117.5's loop again, which gathers again, until
+//!    a pass performs nothing (704.3); then [`QUIET`] lets the trigger hook run.
+//!
+//! The pending actions are bits in the store, so a fork or blob at the
+//! legend choice, or at a replacement choice inside `act` (a `Replace` frame
+//! above this one), resumes the same pass (D2).
+
+use core::mem::offset_of;
+
+use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::store::d04_control_stack::{FrameHeader, FramePriority};
+use gx_state::store::d09_sba::SbaFrame;
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::derive::{Buffer, ViewId};
+use gx_view::sba_cand::{self, OBJ_BUILT, OBJ_CHECKS, SEAT_CHECKS, SeatCheck, counter, obj};
+
+use super::size::frame_size;
+use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
+use crate::act::{self, ActError, Acted};
+use crate::legal::{Sink, arg_of, class, class_of, code};
+
+const H: usize = FrameHeader::SIZE;
+const STEP: usize = offset_of!(SbaFrame, step);
+const CHOICE: usize = offset_of!(SbaFrame, choice);
+const SEAT: usize = offset_of!(SbaFrame, seat);
+/// The object bitsets start after the 16-byte head (09-sba-frame-map).
+const SETS: usize = SbaFrame::SIZE;
+const PRIORITY_FLAGS: usize = offset_of!(FramePriority, flags);
+
+/// Largest slot set, in bytes (S/8 at eight seats).
+const MAX_SET: usize = gx_state::store::n8::S / 8;
+/// Largest frame body after the header.
+const MAX_BODY: usize = SbaFrame::SIZE - H + OBJ_CHECKS * MAX_SET + SEAT_CHECKS + 8;
+
+/// The `Priority` frame `flags` bit the `Sba` frame sets when its pass
+/// performed nothing (CR 704.3: the loop is done), so the next run of the
+/// SBA hook lets the trigger hook run instead of gathering the same state.
+pub const QUIET: u8 = 0x80;
+
+/// The frame's `step` byte (09-sba-frame: gather, choose, propose, done).
+pub mod stage {
+    /// Legend choices (704.5j).
+    pub const CHOOSE: u8 = 1;
+    /// The batch is proposed.
+    pub const PROPOSE: u8 = 2;
+    /// The batch went to `act`; the frame pops.
+    pub const DONE: u8 = 3;
+}
+
+/// Seat checks whose seats lose the game (CR 704.5a, 704.5b, 704.5c, 704.6c).
+const LOSSES: [SeatCheck; 4] = [
+    SeatCheck::Life,
+    SeatCheck::DrewEmpty,
+    SeatCheck::Poison,
+    SeatCheck::CommanderDamage,
+];
+
+/// Gathers (09 "Pass", gather): pulls `sba_cand` and, when any SBA check has
+/// a candidate among the live seats and slots, pushes an `Sba` frame holding
+/// every candidate. Returns whether it pushed.
+pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<bool, StepError> {
+    let live = cx.live_mask();
+    let s = cx.g.regions().slots.len();
+    let sb = s / 8;
+    let len = frame_size(FrameKind::Sba, s, 0) - H;
+    let mut body = [0u8; MAX_BODY];
+    let mut any = false;
+    {
+        let env = &mut *cx.env;
+        let cand = sba_cand::pull(&*cx.g, &mut *cx.d, &env.derive.prog, &mut env.derive.work)
+            .map_err(|_| StepError::Derive)?;
+        if cand.summary() == 0 {
+            return Ok(false);
+        }
+        for c in 0..OBJ_CHECKS {
+            let at = SETS - H + c * sb;
+            if let (Some(dst), true) = (body.get_mut(at..at + sb), OBJ_BUILT & (1 << c) != 0) {
+                let src = cand.slots(c);
+                dst.copy_from_slice(src.get(..sb).ok_or(StepError::Derive)?);
+                any |= src.iter().any(|&b| b != 0);
+            }
+        }
+        for chk in LOSSES {
+            let m = cand.seats(chk) & live;
+            if let Some(b) = body.get_mut(SETS - H + OBJ_CHECKS * sb + chk as usize) {
+                *b = m;
+            }
+            any |= m != 0;
+        }
+    }
+    if !any {
+        return Ok(false);
+    }
+    if let Some(b) = body.get_mut(STEP - H) {
+        *b = stage::CHOOSE;
+    }
+    let body = body.get(..len).ok_or(StepError::Derive)?;
+    cx.push(FrameKind::Sba, 0, body)?;
+    Ok(true)
+}
+
+/// The `Sba` frame's handler (09 "Pass": choose, propose, done).
+pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    match cx.read(at + STEP, 1) as u8 {
+        stage::CHOOSE => match open_legend(cx, f)? {
+            Some((seat, _)) => {
+                cx.set(at + CHOICE, 1, obj::LEGEND as u64)?;
+                cx.set(at + SEAT, 1, seat as u64)?;
+                Ok(Flow::Decide(Ask {
+                    seat,
+                    answerer: seat,
+                    kind: DecisionKind::Choose,
+                }))
+            }
+            None => {
+                cx.set(at + STEP, 1, stage::PROPOSE as u64)?;
+                Ok(Flow::Continue)
+            }
+        },
+        stage::PROPOSE => propose(cx, f),
+        _ => finish(cx, true),
+    }
+}
+
+/// Pops the frame. A pass that performed nothing marks the `Priority` frame
+/// below [`QUIET`] (CR 704.3: no more SBA passes until something changes).
+fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    performed: bool,
+) -> Result<Flow, StepError> {
+    cx.pop()?;
+    if !performed && let Some(p) = cx.top().filter(|p| p.kind == FrameKind::Priority) {
+        let fl = cx.read(p.at as usize + PRIORITY_FLAGS, 1) as u8;
+        cx.set(p.at as usize + PRIORITY_FLAGS, 1, (fl | QUIET) as u64)?;
+    }
+    Ok(Flow::Continue)
+}
+
+/// Bit `i` of a slot set.
+fn has(set: &[u8], i: usize) -> bool {
+    set.get(i / 8).is_some_and(|b| b & (1 << (i % 8)) != 0)
+}
+
+fn put(set: &mut [u8], i: usize) {
+    if let Some(b) = set.get_mut(i / 8) {
+        *b |= 1 << (i % 8);
+    }
+}
+
+/// The frame's pending bits: every object set, then the seat masks.
+struct Pending {
+    sets: [[u8; MAX_SET]; OBJ_CHECKS],
+    seats: [u8; SEAT_CHECKS],
+}
+
+fn pending<G: EmitStore>(g: &mut G, f: FrameRef) -> Pending {
+    let r = g.regions();
+    let sb = r.slots.len() / 8;
+    let mut p = Pending {
+        sets: [[0; MAX_SET]; OBJ_CHECKS],
+        seats: [0; SEAT_CHECKS],
+    };
+    let base = f.at as usize + SETS;
+    for (c, set) in p.sets.iter_mut().enumerate() {
+        if let (Some(dst), Some(src)) = (
+            set.get_mut(..sb),
+            r.frames.get(base + c * sb..base + (c + 1) * sb),
+        ) {
+            dst.copy_from_slice(src);
+        }
+    }
+    let at = base + OBJ_CHECKS * sb;
+    if let Some(src) = r.frames.get(at..at + SEAT_CHECKS) {
+        p.seats.copy_from_slice(src);
+    }
+    p
+}
+
+/// A legend group's (name, controller) key (09-legend-group).
+type LegendKey = (u16, u8);
+
+/// The open legend group (CR 704.5j): the first, in APNAP order from the
+/// active seat and then by slot, whose members are all still pending (a
+/// decided group has its kept member's bit cleared). Its (seat, key).
+fn open_legend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Option<(u8, LegendKey)>, StepError> {
+    let p = pending(cx.g, f);
+    let Some(set) = p.sets.get(obj::LEGEND) else {
+        return Ok(None);
+    };
+    if set.iter().all(|&b| b == 0) {
+        return Ok(None);
+    }
+    cx.pull(ViewId::Chars)?;
+    let live = cx.live_mask();
+    let n = cx.seats();
+    let facts = cx.g.facts();
+    let v = cx.d.view();
+    let key = |si: usize| sba_cand::legend_key(&facts, &v, si);
+    for seat in super::priority::apnap(facts.active, live, n) {
+        for si in 0..facts.slots.len() {
+            let Some(k) = key(si).filter(|k| k.1 == seat && has(set, si)) else {
+                continue;
+            };
+            let undecided = (0..facts.slots.len()).all(|y| key(y) != Some(k) || has(set, y));
+            if undecided {
+                return Ok(Some((seat, k)));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// The legend choice's legal list: `CHOOSE | slot` per member of the open
+/// group, by slot (canonical order).
+pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    kind: DecisionKind,
+    sink: &mut Sink,
+) {
+    if kind != DecisionKind::Choose {
+        return;
+    }
+    let Ok(Some((_, k))) = open_legend(cx, f) else {
+        return;
+    };
+    let facts = cx.g.facts();
+    let v = cx.d.view();
+    for si in 0..facts.slots.len() {
+        if sba_cand::legend_key(&facts, &v, si) == Some(k)
+            && !sink.push(code(class::CHOOSE, si as u32))
+        {
+            return;
+        }
+    }
+}
+
+/// Answers the legend choice: the kept slot must be a member of the open
+/// group; its bit is cleared, so the rest of its group goes in the batch.
+pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    _d: Decision,
+    action: u32,
+) -> Result<(), StepError> {
+    if class_of(action) != class::CHOOSE {
+        return Err(StepError::OutOfRange);
+    }
+    let x = arg_of(action) as usize;
+    let (_, k) = open_legend(cx, f)?.ok_or(StepError::OutOfRange)?;
+    let member = {
+        let facts = cx.g.facts();
+        let v = cx.d.view();
+        sba_cand::legend_key(&facts, &v, x) == Some(k)
+    };
+    if !member {
+        return Err(StepError::OutOfRange);
+    }
+    let sb = cx.g.regions().slots.len() / 8;
+    let word = f.at as usize + SETS + obj::LEGEND * sb + (x / 64) * 8;
+    let w = cx.read(word, 8) & !(1u64 << (x % 64));
+    cx.set(word, 8, w)
+}
+
+/// What one pending object action proposes (09 "Pass", propose).
+fn action_of(check: usize, owner: usize) -> Option<(u32, Cause)> {
+    let grave = pack_dest(zone::graveyard(owner), Pos::Top);
+    match check {
+        obj::TOKEN_GONE => Some((pack_dest(zone::NONE, Pos::Top), Cause::Cease)),
+        obj::TOUGHNESS | obj::LOYALTY | obj::LEGEND => Some((grave, Cause::Sba)),
+        obj::LETHAL | obj::DEATHTOUCH => Some((grave, Cause::Destroy)),
+        _ => None,
+    }
+}
+
+/// Stages the pass's events into `env.staged`: one move per leaving slot,
+/// 704.5q's removals for the rest, then one `SeatLeaves` for every losing
+/// seat. Returns the row count.
+fn stage_rows<G: EmitStore>(g: &mut G, p: &Pending, out: &mut [Event]) -> Result<usize, StepError> {
+    let r = g.regions();
+    let mut moved = [0u8; MAX_SET];
+    let mut n = 0usize;
+    let mut push = |ev: Event| -> Result<(), StepError> {
+        *out.get_mut(n).ok_or(StepError::Stall(full(n)))? = ev;
+        n += 1;
+        Ok(())
+    };
+    for (c, set) in p.sets.iter().enumerate() {
+        for si in 0..r.slots.len() {
+            let Some(s) = r.slots.get(si).filter(|_| has(set, si) && !has(&moved, si)) else {
+                continue;
+            };
+            let o = ObjRef {
+                slot: si as u16,
+                incarnation: s.incarnation,
+            }
+            .to_u32();
+            if c == obj::COUNTERS {
+                let k = sba_cand::counters_of(s, counter::PLUS_ONE)
+                    .min(sba_cand::counters_of(s, counter::MINUS_ONE));
+                for id in [counter::PLUS_ONE, counter::MINUS_ONE] {
+                    push(
+                        Event::new(K::RemoveCounters, 0)
+                            .with_a(o)
+                            .with_c(id as u32 | k << 8),
+                    )?;
+                }
+            } else if let Some((to, cause)) = action_of(c, s.owner() as usize) {
+                push(Event::zone_move(0, o, to, cause))?;
+                put(&mut moved, si);
+            }
+        }
+    }
+    let losers = LOSSES.iter().fold(0u8, |m, &c| {
+        m | p.seats.get(c as usize).copied().unwrap_or(0)
+    });
+    if losers != 0 {
+        push(Event::new(K::SeatLeaves, 0).with_b(losers as u32))?;
+    }
+    Ok(n)
+}
+
+fn full(n: usize) -> gx_state::journal::CapacityExceeded {
+    gx_state::journal::CapacityExceeded {
+        what: gx_state::journal::Capacity::Record,
+        need: n as u32 + 1,
+        free: n as u32,
+    }
+}
+
+/// Proposes the pass as one event batch through `act` (CR 704.3; D4, D21).
+fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Flow, StepError> {
+    let p = pending(cx.g, f);
+    let n = stage_rows(cx.g, &p, cx.env.staged)?;
+    if n == 0 {
+        return finish(cx, false);
+    }
+    cx.set(f.at as usize + STEP, 1, stage::DONE as u64)?;
+    let env = &mut *cx.env;
+    let rows = env.staged.get(..n).ok_or(StepError::Derive)?;
+    match act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows, &[], &[]) {
+        Ok(Acted::Done { emitted, .. }) => finish(cx, emitted > 0),
+        Ok(Acted::Suspended { .. }) => Ok(Flow::Continue),
+        Err(e) => Err(act_error(e, f)),
+    }
+}
+
+fn act_error(e: ActError, f: FrameRef) -> StepError {
+    match e {
+        ActError::Frame(e) => e,
+        ActError::Replace(_) => StepError::BadFrame(f.at),
+        ActError::Emit { err, .. } | ActError::Batch(err) => err.into(),
+    }
+}

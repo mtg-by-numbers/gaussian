@@ -1,0 +1,28 @@
+# A player at 0 life loses the game at the next state-based check, which
+# runs before the next player receives priority.
+scenario zero-life-loses
+cites 704.5a 704.2
+source cr-rule 704.5a
+seats 3
+
+[setup]
+card p1 library "Forest" x 5
+card p2 library "Forest" x 5
+card p3 library "Forest" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op SET_LIFE p2 0
+
+[expect]
+life p2 0
+alive p2
+
+[actions]
+p1 pass
+
+[expect]
+lost p2
+alive p1
+alive p3

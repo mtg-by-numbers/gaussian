@@ -6,17 +6,22 @@
 //! the u32 summary word, 23 object slot sets of S bits, 6 seat masks of one
 //! byte, then S/8 legend groups of 4 bytes. All little-endian bytes.
 //!
-//! Built today: the seat SBA checks that read no characteristics (CR 704.5a,
-//! 704.5b, 704.5c, 704.6c). Each is a pure function of the store, re-tested
-//! on a refresh only for seats whose dirty facets meet its read-set (09
-//! "Refresh"). The object checks, 704.6a, 704.6b and the legend groups are
-//! not built: their sets stay empty.
+//! Built: the seat SBA checks (CR 704.5a, 704.5b, 704.5c, 704.6c, whose
+//! threshold is the format row's) and the object SBA checks of [`obj`] that
+//! [`OBJ_BUILT`] lists (704.5d, 704.5f, 704.5g, 704.5h, 704.5i, 704.5j with
+//! its legend groups, 704.5q), read over `chars` and the store. Seats are
+//! re-tested per dirty seat; the object checks re-test every slot on a
+//! refresh, because `chars` keeps no per-reader change mark (handoff). Not
+//! built: 704.6a and 704.6b (no format row has teams) and every other object
+//! check; their sets stay empty.
 
+use crate::chars;
 use crate::derive::{
-    self, Buffer, DeriveError, Facts, Program, Refresh, Source, ViewId, Work, seat_bit,
+    self, Buffer, DeriveError, Facts, Program, Refresh, Source, View, ViewId, Work, seat_bit,
 };
 use gx_state::event::facet::{self, FacetSet};
-use gx_state::zone::DREW_EMPTY;
+use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::zone::{self, DREW_EMPTY, status};
 
 /// Object SBA checks (09 "Data"), in 09's order; summary bits 0 to 22.
 pub const OBJ_CHECKS: usize = 23;
@@ -82,9 +87,12 @@ pub const SEAT_INPUTS: FacetSet =
 
 /// Poison counters at which a player loses (CR 704.5c).
 pub const POISON_LOSS: u16 = 10;
-/// Combat damage from one commander at which a player loses (CR 704.6c,
-/// 903.10a). The format table (`gx-prog::format`, 13) will own this number.
-pub const COMMANDER_DAMAGE_LOSS: u8 = 21;
+
+/// The commander damage threshold of format row `format` (CR 704.6c,
+/// 903.10a, 903.12h), or `None` when the row has no 704.6c check.
+pub fn commander_threshold(format: u8) -> Option<u8> {
+    gx_prog::format::format(format).and_then(|f| f.damage_threshold())
+}
 
 /// Byte offsets of the parts, from the region's length (09 part table).
 #[derive(Clone, Copy)]
@@ -141,8 +149,9 @@ pub fn seat_bits(f: &Facts<'_>, seat: usize) -> u8 {
         b |= 1 << SeatCheck::Poison as u8;
     }
     let row = 2 * f.n;
-    if let Some(cells) = f.cmd_damage.get(seat * row..seat * row + row)
-        && cells.iter().any(|&c| c >= COMMANDER_DAMAGE_LOSS)
+    if let Some(t) = commander_threshold(f.format)
+        && let Some(cells) = f.cmd_damage.get(seat * row..seat * row + row)
+        && cells.iter().any(|&c| c >= t)
     {
         b |= 1 << SeatCheck::CommanderDamage as u8;
     }
@@ -187,6 +196,256 @@ pub fn recompute<G: Source + ?Sized>(g: &G) -> SeatSets {
         }
     }
     SeatSets::with_summary(masks)
+}
+
+/// Object SBA check indexes: the slot set and summary bit of each, in 09's
+/// order ("Data": 704.5d first, 704.6e and 704.6f sharing the last).
+pub mod obj {
+    /// CR 704.5d: a token in a zone other than the battlefield.
+    pub const TOKEN_GONE: usize = 0;
+    /// CR 704.5e: a copy of a card outside the stack (not built).
+    pub const COPY_GONE: usize = 1;
+    /// CR 704.5f: a creature with toughness 0 or less.
+    pub const TOUGHNESS: usize = 2;
+    /// CR 704.5g: a creature with lethal damage marked.
+    pub const LETHAL: usize = 3;
+    /// CR 704.5h: a creature dealt damage by a deathtouch source.
+    pub const DEATHTOUCH: usize = 4;
+    /// CR 704.5i: a planeswalker with 0 loyalty.
+    pub const LOYALTY: usize = 5;
+    /// CR 704.5j: two or more legendary permanents of one name and controller.
+    pub const LEGEND: usize = 6;
+    /// CR 704.5m: an Aura attached illegally or to nothing (not built).
+    pub const AURA: usize = 8;
+    /// CR 704.5n: an Equipment or Fortification attached illegally (not built).
+    pub const EQUIPMENT: usize = 9;
+    /// CR 704.5q: +1/+1 and -1/-1 counters on one permanent.
+    pub const COUNTERS: usize = 11;
+}
+
+/// The object checks built today, a bit per [`obj`] index.
+pub const OBJ_BUILT: u32 = 1 << obj::TOKEN_GONE
+    | 1 << obj::TOUGHNESS
+    | 1 << obj::LETHAL
+    | 1 << obj::DEATHTOUCH
+    | 1 << obj::LOYALTY
+    | 1 << obj::LEGEND
+    | 1 << obj::COUNTERS;
+
+/// Object counter kinds the checks read. The program owns counter kinds and
+/// has no table yet, so these ids are provisional (handoff, doc conflicts).
+pub mod counter {
+    /// +1/+1 (CR 122.1a).
+    pub const PLUS_ONE: u8 = 1;
+    /// -1/-1 (CR 122.1a).
+    pub const MINUS_ONE: u8 = 2;
+    /// Loyalty (CR 306.5b).
+    pub const LOYALTY: u8 = 3;
+}
+
+/// Card-type bits of `chars::types` (02-signature order).
+pub mod ty {
+    /// Creature.
+    pub const CREATURE: u16 = 1 << 3;
+    /// Planeswalker.
+    pub const PLANESWALKER: u16 = 1 << 11;
+    /// Every permanent card type: artifact, battle, creature, enchantment,
+    /// land, planeswalker (CR 110.4).
+    pub const PERMANENT: u16 = 1 | 1 << 1 | 1 << 3 | 1 << 5 | 1 << 8 | 1 << 11;
+    /// Legendary, in the signature's supertype byte.
+    pub const LEGENDARY: u8 = 1 << 1;
+}
+
+/// Slot facets the object checks read (09 "Read-sets and write-sets"); the
+/// `chars` fields come through the view dependency.
+pub const SLOT_INPUTS: FacetSet = facet::ZONE
+    | facet::INCARNATION
+    | facet::DAMAGE
+    | facet::DEATHTOUCHED
+    | facet::COUNTERS
+    | facet::CONTROLLER
+    | facet::PHASING;
+
+/// The count of counter kind `id` in a slot's inline cells (CR 122). Spill
+/// cells hold kinds past three and are not read (handoff).
+pub fn counters_of(s: &Slot, id: u8) -> u32 {
+    [s.counters_0, s.counters_1, s.counters_2]
+        .iter()
+        .find(|&&c| c != 0 && c & 0xff == id as u32)
+        .map_or(0, |c| c >> 8)
+}
+
+/// The supertype byte of a `chars` entry (02-signature).
+pub fn supertypes(e: &gx_state::store::d06_layers::ChEntry) -> u8 {
+    (u128::from_le_bytes(e.signature) >> chars::sig::SUPER) as u8
+}
+
+/// Whether slot `si` is a permanent the checks see: on the battlefield and
+/// not phased out (CR 110.1, 702.26b).
+fn on_battlefield(f: &Facts<'_>, s: &Slot) -> bool {
+    s.zone == zone::battlefield(f.n) && s.status & status::PHASED_OUT == 0
+}
+
+/// The object checks other than 704.5j that slot `si` meets now, a bit per
+/// [`obj`] index (09 "Refresh": a pure function of the store and `chars`).
+pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, si: usize) -> u32 {
+    let Some(s) = f.slots.get(si) else {
+        return 0;
+    };
+    if s.zone == zone::NONE {
+        return 0;
+    }
+    if !on_battlefield(f, s) {
+        let gone = s.status & status::TOKEN != 0 && s.zone != zone::battlefield(f.n);
+        return u32::from(gone) << obj::TOKEN_GONE;
+    }
+    let Some(e) = chars::get(v, si) else {
+        return 0;
+    };
+    let types = chars::types(&e);
+    let mut b = 0u32;
+    if types & ty::CREATURE != 0 {
+        let t = e.toughness;
+        if t <= 0 {
+            b |= 1 << obj::TOUGHNESS;
+        } else {
+            if i32::from(s.damage) >= i32::from(t) {
+                b |= 1 << obj::LETHAL;
+            }
+            if s.damage > 0 && s.status & status::DEATHTOUCHED != 0 {
+                b |= 1 << obj::DEATHTOUCH;
+            }
+        }
+    }
+    if types & ty::PLANESWALKER != 0 && counters_of(s, counter::LOYALTY) == 0 {
+        b |= 1 << obj::LOYALTY;
+    }
+    if counters_of(s, counter::PLUS_ONE) > 0 && counters_of(s, counter::MINUS_ONE) > 0 {
+        b |= 1 << obj::COUNTERS;
+    }
+    b
+}
+
+/// A legend group key of slot `si`: (name, controller) for a legendary
+/// permanent the checks see (CR 704.5j), else `None`.
+pub fn legend_key(f: &Facts<'_>, v: &View<'_>, si: usize) -> Option<(u16, u8)> {
+    let s = f.slots.get(si)?;
+    if !on_battlefield(f, s) {
+        return None;
+    }
+    let e = chars::get(v, si)?;
+    let legend = supertypes(&e) & ty::LEGENDARY != 0 && chars::types(&e) & ty::PERMANENT != 0;
+    legend.then_some((e.name as u16, e.controller()))
+}
+
+/// The 704.5j legend groups (09-legend-group): rebuilt from the slots on
+/// every refresh. Returns the slot set's members through `set`. A full table
+/// is a capacity stall (09 "Failure modes").
+fn legend_groups(
+    f: &Facts<'_>,
+    v: &View<'_>,
+    groups: &mut [u8],
+    set: &mut [u8],
+) -> Result<(), DeriveError> {
+    groups.fill(0);
+    let cap = groups.len() / 4;
+    let mut used = 0usize;
+    for si in 0..f.slots.len() {
+        let Some((name, ctl)) = legend_key(f, v, si) else {
+            continue;
+        };
+        let at = (0..used).find(|&g| group_key(groups, g) == Some((name, ctl)));
+        let g = match at {
+            Some(g) => g,
+            None if used < cap => {
+                used += 1;
+                used - 1
+            }
+            None => return Err(DeriveError::Capacity(ViewId::SbaCand)),
+        };
+        if let Some([n0, n1, c, k]) = groups.get_mut(4 * g..4 * g + 4) {
+            [*n0, *n1, *c, *k] = [name as u8, (name >> 8) as u8, ctl, k.saturating_add(1)];
+        }
+    }
+    for si in 0..f.slots.len() {
+        let Some(key) = legend_key(f, v, si) else {
+            continue;
+        };
+        let many = (0..used).any(|g| {
+            group_key(groups, g) == Some(key) && groups.get(4 * g + 3).is_some_and(|&n| n >= 2)
+        });
+        put_bit(set, si, many);
+    }
+    Ok(())
+}
+
+fn group_key(groups: &[u8], g: usize) -> Option<(u16, u8)> {
+    match groups.get(4 * g..4 * g + 4)? {
+        &[n0, n1, c, _] => Some((u16::from_le_bytes([n0, n1]), c)),
+        _ => None,
+    }
+}
+
+fn put_bit(set: &mut [u8], i: usize, on: bool) {
+    if let Some(b) = set.get_mut(i / 8) {
+        if on {
+            *b |= 1 << (i % 8);
+        } else {
+            *b &= !(1 << (i % 8));
+        }
+    }
+}
+
+/// Rebuilds every object set and the legend groups (09 "Refresh"), takes
+/// the slot dirty bits it may, and returns the summary's object bits.
+fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32), DeriveError> {
+    let s = r.parts.dr.s;
+    let v = View {
+        n: r.parts.n,
+        s,
+        generations: &[],
+        sba_cand: &[],
+        repl_index: &[],
+        chars: &*r.parts.chars,
+        ce_entries: &[],
+        ce_orders: &[],
+    };
+    let sc = &mut *r.parts.sba_cand;
+    let sets_end = lay.obj(OBJ_CHECKS);
+    if let Some(sets) = sc.get_mut(lay.obj(0)..sets_end) {
+        sets.fill(0);
+    }
+    for si in 0..s {
+        let bits = obj_bits(r.facts, &v, si);
+        let mut m = bits;
+        while m != 0 {
+            let c = m.trailing_zeros() as usize;
+            m &= m - 1;
+            if let Some(set) = sc.get_mut(lay.obj(c)..lay.obj(c + 1)) {
+                put_bit(set, si, true);
+            }
+        }
+    }
+    let legend_at = lay.seat(SEAT_CHECKS);
+    let (head, groups) = sc.split_at_mut(legend_at.min(sc.len()));
+    let set = head
+        .get_mut(lay.obj(obj::LEGEND)..lay.obj(obj::LEGEND + 1))
+        .ok_or(DeriveError::Mismatch)?;
+    legend_groups(r.facts, &v, groups, set)?;
+    let mut summary = 0u32;
+    for c in 0..OBJ_CHECKS {
+        if sc
+            .get(lay.obj(c)..lay.obj(c + 1))
+            .is_some_and(|b| b.iter().any(|&x| x != 0))
+        {
+            summary |= 1 << c;
+        }
+    }
+    let take = r.take_slot & SLOT_INPUTS;
+    for si in 0..s {
+        r.parts.dr.take_slot(si, take);
+    }
+    Ok((summary, s as u32))
 }
 
 /// The refresh `derive` runs (09 "Refresh"): per seat whose dirty facets
@@ -235,7 +494,9 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     if r.full {
         r.parts.sba_cand.fill(0);
     }
-    let mut summary = read_summary(r.parts.sba_cand);
+    let (objs, tested) = refresh_objects(r, lay)?;
+    entries += tested;
+    let mut summary = (read_summary(r.parts.sba_cand) & seat_summary_mask()) | objs;
     for chk in SeatCheck::ALL {
         let c = chk as usize;
         if let Some(b) = r.parts.sba_cand.get_mut(lay.seat(c)) {
