@@ -517,13 +517,38 @@ fn faces(rows: &[Row], tokens: &[u32]) -> Vec<Face> {
 /// card the release does not list (15 "Legality word").
 ///
 /// [`Legality::NONE`]: gx_prog::format::Legality::NONE
-pub(crate) fn legality_of(codes: Option<&[u8; 7]>) -> gx_prog::format::Legality {
+pub fn legality_of(codes: Option<&[u8; 7]>) -> gx_prog::format::Legality {
     use gx_prog::format::{FIELDS, Legality, Status};
     let mut w = Legality::NONE;
     for ((field, _), &c) in FIELDS.iter().zip(codes.into_iter().flatten()) {
         w = w.with(*field, Status::from_bits(u16::from(c)));
     }
     w
+}
+
+/// The release's legality status codes by Oracle id
+/// ([`ogram::Release::legalities`]), read and parsed once per process per
+/// release directory: the snapshot is large, and a game's load runs many
+/// times in one process (C6). Same codes as the direct read.
+///
+/// # Errors
+/// The release's own read error, never cached.
+pub fn legalities(
+    rel: &ogram::Release,
+) -> Result<std::sync::Arc<std::collections::BTreeMap<String, [u8; 7]>>, ogram::Error> {
+    use std::sync::{Arc, Mutex};
+    type Memo = Vec<(
+        std::path::PathBuf,
+        Arc<std::collections::BTreeMap<String, [u8; 7]>>,
+    )>;
+    static MEMO: Mutex<Memo> = Mutex::new(Vec::new());
+    let mut m = MEMO.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, v)) = m.iter().find(|(d, _)| d == rel.dir()) {
+        return Ok(Arc::clone(v));
+    }
+    let v = Arc::new(rel.legalities()?);
+    m.push((rel.dir().to_path_buf(), Arc::clone(&v)));
+    Ok(v)
 }
 
 /// The deck check's facts per card id (see [`Real::facts`]); a name's
@@ -627,7 +652,8 @@ pub fn load() -> Result<Real, Missing> {
         decks[k] = d;
         colours[k] = c;
     }
-    let facts = deck_facts(&cards, rows, &rel.legalities().map_err(|e| broken(&e))?);
+    let legal = legalities(&rel).map_err(|e| broken(&e))?;
+    let facts = deck_facts(&cards, rows, &legal);
     Ok(Real {
         facts,
         book,
