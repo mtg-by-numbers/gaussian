@@ -30,7 +30,7 @@ use gx_state::store::d04_control_stack::FrameHeader;
 use gx_state::store::d10_combat::FrameAttackers;
 use gx_state::zone::status;
 
-use super::{TARGET_OBJ, Unit, operand, split, ty};
+use super::{TARGET_OBJ, Unit, kw, operand, split, ty};
 use crate::control::step::{propose, propose_one, stage};
 use crate::control::{
     Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError,
@@ -128,12 +128,16 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     true
 }
 
-/// CR 508.1a: an untapped creature `seat` controls that is not attacking and
-/// not summoning sick (haste is unreadable, see the module doc).
+/// CR 508.1a: an untapped creature `seat` controls that is not attacking,
+/// has no defender (702.3b) and is not summoning sick unless it has haste
+/// (302.6, 702.10b).
 fn candidate(u: &Unit, seat: u8) -> bool {
+    let sick = u.status & status::SICK != 0 && !u.any(kw::HASTE);
     u.controller == seat
         && u.types & ty::CREATURE != 0
-        && u.status & (status::TAPPED | status::SICK | status::ATTACKING | status::BLOCKING) == 0
+        && !sick
+        && !u.any(kw::DEFENDER)
+        && u.status & (status::TAPPED | status::ATTACKING | status::BLOCKING) == 0
 }
 
 /// Pushes `slot`'s `ATTACK` codes: each live opponent, then each planeswalker
@@ -252,8 +256,8 @@ fn live_ref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     })
 }
 
-/// CR 508.1f: every declared attacker taps, in one batch through `act`
-/// (vigilance is unreadable, see the module doc).
+/// CR 508.1f: every declared attacker taps, in one batch through `act`,
+/// except one with vigilance (702.20b).
 fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
@@ -268,12 +272,11 @@ fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         }
         let slot = ObjRef::from_u32(c.obj).slot as usize;
-        let tapped =
-            cx.g.regions()
-                .slots
-                .get(slot)
-                .is_some_and(|s| s.status & status::TAPPED != 0);
-        if !tapped {
+        super::pull(cx);
+        let Some(u) = super::unit(cx, slot) else {
+            continue;
+        };
+        if u.status & status::TAPPED == 0 && !u.any(kw::VIGILANCE) {
             stage(cx, k, Event::tap(0, c.obj))?;
             k += 1;
         }

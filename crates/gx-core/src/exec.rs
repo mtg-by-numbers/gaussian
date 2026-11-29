@@ -467,6 +467,24 @@ impl<'w> Exec<'w> {
     }
 
     /// A seat operand: below the game's seat count.
+    /// Whether slot `si` has indestructible after layer 6 (02 "Keyword bits").
+    fn indestructible<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        si: usize,
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
+        let _ = self
+            .work
+            .derive
+            .pull(&*g, d, gx_view::derive::ViewId::Chars);
+        gx_view::chars::get(&d.view(), si)
+            .is_some_and(|e| gx_view::chars::has(&e, gx_view::chars::kw::INDESTRUCTIBLE))
+    }
+
     fn seat<G: EmitStore + ?Sized>(
         g: &mut G,
         v: u32,
@@ -873,6 +891,8 @@ impl<'w> Exec<'w> {
                     ),
                     _ => (zn != zone::exile(n), zone::exile(n), Cause::Exile),
                 };
+                // CR 702.12b: an indestructible permanent is not destroyed.
+                let from_ok = from_ok && !(op == Opcode::Destroy && self.indestructible(g, d, si));
                 if from_ok {
                     let obj = ObjRef {
                         slot: si as u16,

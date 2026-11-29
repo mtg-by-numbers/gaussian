@@ -1,7 +1,7 @@
 # Open questions
 
-Sixteen questions are open: four need a rules ruling,
-eight are settled by measurement at G0, and four are design calls for the lead.
+Fifteen questions are open: four need a rules ruling,
+eight are settled by measurement at G0, and three are design calls for the lead.
 Everything else the agents and reviews raised is decided in
 [lead decisions](hld/00-decisions.md). Each row names the doc that changes
 when it is answered.
@@ -10,7 +10,7 @@ when it is answered.
 flowchart LR
   RU["rulings: 4"] --> SN["a scenario<br/>settles each"]
   ME["measurements: 8"] --> G0["G0 bench on<br/>Commander corpus"]
-  LD["lead: 4"] --> NW["next fix wave"]
+  LD["lead: 3"] --> NW["next fix wave"]
 ```
 
 ## Decided
@@ -55,7 +55,7 @@ exceeds is a capacity stall, counted and gated, never silent.
 
 | # | Question | Leaning | Doc |
 |---|---|---|---|
-| L1 | Which 48 keywords get signature bits? | a census of every filter and check in the IR decides | [02](hld/02-ir-program-filters.md) |
+| L1 | Which 48 keywords get signature bits? | **decided 2026-11-29:** the 33 keywords rules checks read at speed, then the 15 most used, from the census of the Commander pool's IR (cards using each keyword, cards asking about it); table and chart in 02 "Keyword bits"; a keyword without a bit is read from the ability list | [02](hld/02-ir-program-filters.md) |
 | L2 | Fork oracle-grammar for the constructs it refuses? | **decided 2026-11-29:** fork now, so refused constructs never wait on upstream; patches are offered upstream; the choice is re-evaluated once the first card pool compiles | [02](hld/02-ir-program-filters.md) |
 | L3 | Card pool for determinising an opponent whose list has not been seen | the format's legal pool weighted by the commander's colour identity | [12](hld/12-state-blob.md) |
 | L4 | Second outside review: rules and cross-engine gaps (snow and per-pip mana restrictions, coupled non-mana costs, target-dependent cost changes, CR 613.6 "started" per effect, statics created mid-walk, dependency clusters, banding's blocked status (702.22h, i), taxed requirement edges and edge weights, canonical timestamp ties, the removed damage-assignment order) | queued as fixes, not questions | 05, 06, 10, 12 |

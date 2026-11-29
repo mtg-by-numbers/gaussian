@@ -23,7 +23,7 @@ use gx_state::store::d04_control_stack::FrameHeader;
 use gx_state::store::d10_combat::FrameBlockers;
 use gx_state::zone::status;
 
-use super::{Unit, operand, split, ty};
+use super::{Unit, kw, operand, split, ty};
 use crate::control::step::propose_one;
 use crate::control::{
     Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, priority,
@@ -130,6 +130,9 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> bool {
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     super::pull(cx);
+    // CR 702.111b: a menace attacker blocked by one creature of this seat
+    // takes this seat's next block, and the seat cannot finish before it.
+    let owed = owed_menace(cx, seat);
     let n = super::slots(cx.g);
     for slot in 0..n {
         let Some(u) = super::unit(cx, slot) else {
@@ -139,7 +142,10 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         }
         for row in 0..super::n_rows(cx.g) {
-            if attacks(cx, row, seat)
+            if owed.is_some_and(|o| o != row) {
+                continue;
+            }
+            if can_block(cx, &u, row, seat)
                 && super::solver::block_extendable(slot as u16, row as u32)
                 && !sink.push(code(class::BLOCK, operand(slot as u16, row as u32)))
             {
@@ -147,7 +153,104 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
     }
-    true
+    owed.is_none()
+}
+
+/// Whether `u` may block attacker row `row` now: the row attacks `seat`,
+/// the evasion rules allow the pair, and a menace attacker not yet blocked
+/// has a second possible blocker (702.111b).
+fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+    row: usize,
+    seat: u8,
+) -> bool {
+    let Some(a) = attacker_unit(cx, row, seat) else {
+        return false;
+    };
+    if !evasion_allows(&a, u) {
+        return false;
+    }
+    if !a.any(kw::MENACE) || blockers_of(cx, row) > 0 {
+        return true;
+    }
+    let mut others = 0;
+    for slot in 0..super::slots(cx.g) {
+        if slot == u.obj.slot as usize {
+            continue;
+        }
+        if super::unit(cx, slot).is_some_and(|b| blocker(&b, seat) && evasion_allows(&a, &b)) {
+            others += 1;
+        }
+    }
+    others > 0
+}
+
+/// Row `row`'s attacker when it is live and attacks `seat` or a permanent
+/// `seat` controls.
+fn attacker_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    row: usize,
+    seat: u8,
+) -> Option<Unit> {
+    if !attacks(cx, row, seat) {
+        return None;
+    }
+    let c = super::row(cx.g, row)?;
+    let s = gx_state::store::resolve(
+        cx.g.regions().slots,
+        gx_state::store::ObjRef::from_u32(c.obj),
+    )?;
+    super::unit(cx, s as usize)
+}
+
+/// CR 509.1b and the evasion keywords: whether `b` may block `a`.
+pub fn evasion_allows(a: &Unit, b: &Unit) -> bool {
+    const ARTIFACT: u16 = 1;
+    const BLACK: u8 = 1 << 2;
+    // 702.9b flying, 702.17b reach; 702.31b horsemanship.
+    let flying = !a.any(kw::FLYING) || b.any(kw::FLYING | kw::REACH);
+    let horse = !a.any(kw::HORSEMANSHIP) || b.any(kw::HORSEMANSHIP);
+    // 702.28b: shadow blocks and is blocked only by shadow.
+    let shadow = a.any(kw::SHADOW) == b.any(kw::SHADOW);
+    // 702.36b fear: artifact creatures and black creatures only.
+    let fear = !a.any(kw::FEAR) || b.types & ARTIFACT != 0 || b.colours & BLACK != 0;
+    // 702.13b intimidate: artifact creatures and creatures sharing a colour.
+    let intim =
+        !a.any(kw::INTIMIDATE) || b.types & ARTIFACT != 0 || b.colours & a.colours & 0x1f != 0;
+    // 702.118b skulk: no creature with greater power.
+    let skulk = !a.any(kw::SKULK) || b.power <= a.power;
+    flying && horse && shadow && fear && intim && skulk
+}
+
+/// Live blockers of attacker row `row`.
+fn blockers_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    row: usize,
+) -> usize {
+    let mut k = 0;
+    for p in 0..super::n_pairs(cx.g) {
+        let Some(pr) = super::pair(cx.g, p) else {
+            continue;
+        };
+        if pr.attacker as usize == row
+            && super::row(cx.g, pr.blocker as usize)
+                .is_some_and(|b| super::is(cx.g, &b, combat_role::BLOCKER))
+        {
+            k += 1;
+        }
+    }
+    k
+}
+
+/// A menace attacker attacking `seat` with exactly one blocker (702.111b).
+fn owed_menace<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Option<usize> {
+    (0..super::n_rows(cx.g)).find(|&row| {
+        attacker_unit(cx, row, seat).is_some_and(|a| a.any(kw::MENACE)) && blockers_of(cx, row) == 1
+    })
 }
 
 /// CR 509.1a: an untapped creature `seat` controls, not in combat yet.
@@ -179,7 +282,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     _d: Decision,
     action: u32,
 ) -> Result<(), StepError> {
+    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     match class_of(action) {
+        class::DONE if owed_menace(cx, seat).is_some() => Err(StepError::OutOfRange),
         class::DONE => finish_seat(cx, f),
         class::BLOCK => declare(cx, f, arg_of(action)),
         _ => Err(StepError::OutOfRange),
@@ -195,7 +300,11 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     super::pull(cx);
     let u = super::unit(cx, slot as usize).ok_or(StepError::OutOfRange)?;
-    if !blocker(&u, seat) || !attacks(cx, row as usize, seat) {
+    let owed = owed_menace(cx, seat);
+    if !blocker(&u, seat)
+        || owed.is_some_and(|o| o != row as usize)
+        || !can_block(cx, &u, row as usize, seat)
+    {
         return Err(StepError::OutOfRange);
     }
     let c = super::row(cx.g, row as usize).ok_or(StepError::OutOfRange)?;

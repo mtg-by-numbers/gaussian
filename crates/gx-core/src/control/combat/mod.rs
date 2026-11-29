@@ -11,13 +11,18 @@
 //! `DeclareAttacker` or `DeclareBlocker` row, and the combatant table in the
 //! store is the only combat state.
 //!
-//! What `chars` cannot give yet (02-signature assigns no keyword bits, so
-//! [`gx_view::chars::keywords`] is always 0): haste (CR 702.10, so a
-//! summoning-sick creature never attacks), vigilance (702.20, so every
-//! attacker taps), first and double strike (702.7, 702.4: only the regular
-//! damage step runs), trample (702.19), deathtouch's lethal 1 (702.2c), and
-//! every evasion check of 702 (flying, reach and the rest: any untapped
-//! creature may block any attacker attacking its controller).
+//! Keywords come from the signature's keyword bits (02 "Keyword bits",
+//! [`kw`]): haste lifts summoning sickness and defender forbids attacking
+//! (702.10, 702.3), vigilance skips the tap (702.20), flying and reach,
+//! shadow, horsemanship, fear, intimidate and skulk restrict blocks (702.9,
+//! 702.17, 702.28, 702.31, 702.36, 702.13, 702.118), menace needs two
+//! blockers (702.111), first and double strike add the first-strike damage
+//! step (702.7, 702.4, 510.4), trample assigns the excess to the attacked
+//! player or permanent with deathtouch making 1 lethal (702.19, 702.2c).
+//! Not built: landwalk (its land type is in the ability list, not a bit),
+//! protection's blocking clause (702.16), banding, flanking, and the
+//! attacking seat's own damage division among several blockers (`Choose`):
+//! each blocker but the last gets lethal damage in block order.
 
 use gx_state::event::EmitStore;
 use gx_state::event::emit::{combat_at, combat_role};
@@ -27,6 +32,7 @@ use gx_state::store::ObjRef;
 use gx_state::store::d10_combat::{BlockPair, Combatant};
 use gx_state::zone::{self, status};
 use gx_view::chars;
+pub use gx_view::chars::kw;
 use gx_view::derive::Buffer;
 use gx_view::derive::ViewId;
 
@@ -80,6 +86,17 @@ pub struct Unit {
     pub toughness: i16,
     /// Damage marked.
     pub damage: u16,
+    /// Keywords after layer 6 (02 "Keyword bits").
+    pub kw: u64,
+    /// Colours after layer 5 (02-signature `colours`).
+    pub colours: u8,
+}
+
+impl Unit {
+    /// Whether it has any keyword in `mask`.
+    pub const fn any(&self, mask: u64) -> bool {
+        self.kw & mask != 0
+    }
 }
 
 /// Pulls `chars` once for a declaration or a damage step (10: inputs are
@@ -121,6 +138,8 @@ pub fn unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         power: e.power,
         toughness: e.toughness,
         damage: dmg,
+        kw: chars::keywords(&e),
+        colours: chars::colours(&e),
     })
 }
 

@@ -13,3 +13,395 @@ fields = [
   { name = "status", bytes = 2, type = "16 bits", kind = "status", note = "store facets TAPPED, STATUS, COMBAT, ZONE: tapped, flipped, face-down, phased out, token, copy, transformed, attacking, blocking, blocked, summoning sick, is spell, is ability, is card, is permanent, spare" },
   { name = "keywords", bytes = 6, type = "48 bits", kind = "chars", note = "the 48 keywords filters and checks ask about most (CHARS_ABILITIES)" },
 ]
+
+# The 48 keyword bits (open question L1, decided in 02 "Keyword bits"): bit is the
+# position inside `keywords` (signature bit 80 + bit). `cards`: pool cards whose IR
+# names the keyword (Keyword::* or Mechanic::* kinds, front-end census of
+# 2026-11-29 over 31,597 Commander-legal paper cards); `asks`: pool cards with a
+# filter or check that asks whether an object has it (HasKeyword, HasKeywordFamily).
+# `reads`: engine = a rules check reads it at speed; census = chosen by count.
+# tools/gen/layouts.py turns these rows into `signature_keywords::<NAME>` masks.
+
+[[keyword]]
+name = "flying"
+bit = 0
+cr = "702.9"
+cards = 4290
+asks = 369
+reads = "engine"
+
+[[keyword]]
+name = "reach"
+bit = 1
+cr = "702.17"
+cards = 538
+asks = 12
+reads = "engine"
+
+[[keyword]]
+name = "first_strike"
+bit = 2
+cr = "702.7"
+cards = 719
+asks = 10
+reads = "engine"
+
+[[keyword]]
+name = "double_strike"
+bit = 3
+cr = "702.4"
+cards = 291
+asks = 7
+reads = "engine"
+
+[[keyword]]
+name = "deathtouch"
+bit = 4
+cr = "702.2"
+cards = 536
+asks = 14
+reads = "engine"
+
+[[keyword]]
+name = "lifelink"
+bit = 5
+cr = "702.15"
+cards = 656
+asks = 6
+reads = "engine"
+
+[[keyword]]
+name = "trample"
+bit = 6
+cr = "702.19"
+cards = 1570
+asks = 12
+reads = "engine"
+
+[[keyword]]
+name = "vigilance"
+bit = 7
+cr = "702.20"
+cards = 1097
+asks = 10
+reads = "engine"
+
+[[keyword]]
+name = "haste"
+bit = 8
+cr = "702.10"
+cards = 1356
+asks = 14
+reads = "engine"
+
+[[keyword]]
+name = "menace"
+bit = 9
+cr = "702.111"
+cards = 612
+asks = 9
+reads = "engine"
+
+[[keyword]]
+name = "defender"
+bit = 10
+cr = "702.3"
+cards = 353
+asks = 34
+reads = "engine"
+
+[[keyword]]
+name = "indestructible"
+bit = 11
+cr = "702.12"
+cards = 477
+asks = 5
+reads = "engine"
+
+[[keyword]]
+name = "hexproof"
+bit = 12
+cr = "702.11"
+cards = 282
+asks = 6
+reads = "engine"
+
+[[keyword]]
+name = "shroud"
+bit = 13
+cr = "702.18"
+cards = 96
+asks = 0
+reads = "engine"
+
+[[keyword]]
+name = "flash"
+bit = 14
+cr = "702.8"
+cards = 623
+asks = 9
+reads = "engine"
+
+[[keyword]]
+name = "infect"
+bit = 15
+cr = "702.90"
+cards = 51
+asks = 3
+reads = "engine"
+
+[[keyword]]
+name = "wither"
+bit = 16
+cr = "702.80"
+cards = 37
+asks = 0
+reads = "engine"
+
+[[keyword]]
+name = "ward"
+bit = 17
+cr = "702.21"
+cards = 246
+asks = 1
+reads = "engine"
+
+[[keyword]]
+name = "protection"
+bit = 18
+cr = "702.16"
+cards = 300
+asks = 1
+reads = "engine"
+
+[[keyword]]
+name = "landwalk"
+bit = 19
+cr = "702.14"
+cards = 182
+asks = 10
+reads = "engine"
+
+[[keyword]]
+name = "fear"
+bit = 20
+cr = "702.36"
+cards = 70
+asks = 0
+reads = "engine"
+
+[[keyword]]
+name = "intimidate"
+bit = 21
+cr = "702.13"
+cards = 39
+asks = 0
+reads = "engine"
+
+[[keyword]]
+name = "shadow"
+bit = 22
+cr = "702.28"
+cards = 35
+asks = 6
+reads = "engine"
+
+[[keyword]]
+name = "horsemanship"
+bit = 23
+cr = "702.31"
+cards = 23
+asks = 5
+reads = "engine"
+
+[[keyword]]
+name = "skulk"
+bit = 24
+cr = "702.118"
+cards = 19
+asks = 1
+reads = "engine"
+
+[[keyword]]
+name = "flanking"
+bit = 25
+cr = "702.25"
+cards = 29
+asks = 3
+reads = "engine"
+
+[[keyword]]
+name = "banding"
+bit = 26
+cr = "702.22"
+cards = 31
+asks = 0
+reads = "engine"
+
+[[keyword]]
+name = "hexproof_from"
+bit = 27
+cr = "702.11d"
+cards = 19
+asks = 0
+reads = "engine"
+
+[[keyword]]
+name = "toxic"
+bit = 28
+cr = "702.164"
+cards = 54
+asks = 9
+reads = "engine"
+
+[[keyword]]
+name = "split_second"
+bit = 29
+cr = "702.61"
+cards = 24
+asks = 0
+reads = "engine"
+
+[[keyword]]
+name = "phasing"
+bit = 30
+cr = "702.26"
+cards = 15
+asks = 1
+reads = "engine"
+
+[[keyword]]
+name = "decayed"
+bit = 31
+cr = "702.147"
+cards = 19
+asks = 2
+reads = "engine"
+
+[[keyword]]
+name = "changeling"
+bit = 32
+cr = "702.73"
+cards = 72
+asks = 0
+reads = "engine"
+
+[[keyword]]
+name = "devoid"
+bit = 33
+cr = "702.114"
+cards = 133
+asks = 1
+reads = "census"
+
+[[keyword]]
+name = "prowess"
+bit = 34
+cr = "702.108"
+cards = 108
+asks = 0
+reads = "census"
+
+[[keyword]]
+name = "exalted"
+bit = 35
+cr = "702.83"
+cards = 39
+asks = 0
+reads = "census"
+
+[[keyword]]
+name = "morph"
+bit = 36
+cr = "702.37"
+cards = 153
+asks = 4
+reads = "census"
+
+[[keyword]]
+name = "disguise"
+bit = 37
+cr = "702.168"
+cards = 43
+asks = 1
+reads = "census"
+
+[[keyword]]
+name = "kicker"
+bit = 38
+cr = "702.33"
+cards = 126
+asks = 2
+reads = "census"
+
+[[keyword]]
+name = "convoke"
+bit = 39
+cr = "702.51"
+cards = 112
+asks = 3
+reads = "census"
+
+[[keyword]]
+name = "affinity"
+bit = 40
+cr = "702.41"
+cards = 81
+asks = 0
+reads = "census"
+
+[[keyword]]
+name = "suspend"
+bit = 41
+cr = "702.62"
+cards = 70
+asks = 7
+reads = "census"
+
+[[keyword]]
+name = "cumulative_upkeep"
+bit = 42
+cr = "702.24"
+cards = 64
+asks = 1
+reads = "census"
+
+[[keyword]]
+name = "unearth"
+bit = 43
+cr = "702.84"
+cards = 60
+asks = 1
+reads = "census"
+
+[[keyword]]
+name = "madness"
+bit = 44
+cr = "702.35"
+cards = 58
+asks = 1
+reads = "census"
+
+[[keyword]]
+name = "foretell"
+bit = 45
+cr = "702.143"
+cards = 52
+asks = 3
+reads = "census"
+
+[[keyword]]
+name = "cascade"
+bit = 46
+cr = "702.85"
+cards = 47
+asks = 2
+reads = "census"
+
+[[keyword]]
+name = "flashback"
+bit = 47
+cr = "702.34"
+cards = 6
+asks = 8
+reads = "census"

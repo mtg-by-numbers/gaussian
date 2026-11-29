@@ -347,14 +347,43 @@ impl<B: MarkOps> Regions<'_, B> {
         p.cursor = 0;
         p.set_n_ins(0);
         p.inserted = [0; 16];
+        self.clear_sick_save(s, ev.batch)?;
         *self.turn_plan = p;
+        self.clear_sick(s);
         Ok((
             ObjRef::NONE,
             Touched {
                 seats: (1 << s) | if old < self.n { 1 << old } else { 0 },
+                controlled: Some(s as u8),
                 ..Touched::default()
             },
         ))
+    }
+
+    /// Journals the status of every summoning-sick permanent seat `s`
+    /// controls (the bits [`Self::clear_sick`] writes).
+    fn clear_sick_save(&mut self, s: usize, ev: u16) -> Result<(), EmitError> {
+        let bf = zone::battlefield(self.n);
+        for i in 0..self.slots.len() {
+            let sick = self.slots.get(i).is_some_and(|x| {
+                x.zone == bf && x.controller() as usize == s && x.status & status::SICK != 0
+            });
+            if sick {
+                self.save_slot(i, slot_at::STATUS, 2, ev)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// CR 302.6: as seat `s`'s turn begins, every permanent it controls has
+    /// been under its control continuously since then (`CONTROL_SINCE`).
+    fn clear_sick(&mut self, s: usize) {
+        let bf = zone::battlefield(self.n);
+        for x in self.slots.iter_mut() {
+            if x.zone == bf && x.controller() as usize == s {
+                x.status &= !status::SICK;
+            }
+        }
     }
 
     /// `DropTurn` (CR 500.11, 800.4j): the newest queued extra turn, which

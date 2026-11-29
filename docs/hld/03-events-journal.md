@@ -1,7 +1,7 @@
 # Events, journal and determinism (HLD to LLD)
 
 Every write to the store is one 16-byte **event** passed to `emit`. This page
-is the single event catalogue: 65 kinds in use, each with its payload and
+is the single event catalogue: 67 kinds in use, each with its payload and
 its static **write-set**. A kind is a u8 and a kind mask a u128; at most 96
 ordinary kinds are used and 96 to 127 are reserved for deferred mechanics, each
 assigned by a landing plan in [15](15-everything-in.md) (D23, D24). `emit` journals the event, folds it into the
@@ -227,7 +227,7 @@ regeneration.
 | 35 | control | `FramePush` | c frame kind (bits 0 to 7), size in 8-byte units (8 to 19), header flags (20 to 23); a payload offset of the body, or `0xFFFFFFFF` for a zero body; b pc | `CONTROL` | none |
 | 36 | control | `FramePop` | none | `CONTROL` | none |
 | 37 | control | `FrameSet` | c frame-byte offset (bits 0 to 15) and width (16 to 17: 1, 2, 4 or 8 bytes), b value, a the high word of an 8-byte value | `CONTROL` | pass counter (117.4) |
-| 38 | turn | `TurnBegin` | seat, flags 1 = the newest queued extra turn | `TURN`, `CONTROL`, `TURN_PLAN` | 500.1; `BeginTurn` |
+| 38 | turn | `TurnBegin` | seat, flags 1 = the newest queued extra turn | `TURN`, `CONTROL`, `TURN_PLAN`, `CONTROL_SINCE` | 500.1; `BeginTurn`; clears summoning sickness of every permanent the seat controls (302.6) |
 | 39 | turn | `StepBegin` | c step id (the plan's cursor) | `TURN`, `TURN_PLAN` | 500.1; `BeginPhase`, `BeginStep` |
 | 40 | turn | `StepEnd` | c step id (no store bytes; the step is the `Step` frame's) | `TURN` | 500.2 |
 | 41 | turn | `PriorityTo` | seat | `CONTROL`, `TURN` | 117.3 |
@@ -255,7 +255,9 @@ regeneration.
 | 63 | game | `GameSetup` | seat starting seat, c seat count and format row, b starting life (0 leaves life unchanged) | `TURN`, `CONTROL`, `GAME`, `LIFE` | start of game (103.1, 103.2, 103.4): the header's seat count, starting seat and format, and each seat's starting life, which is not a life gain (119.1) |
 | 64 | stack | `StackWord` | a stack object, b value, c index, count, release and pool | `STACK` | a stack object's targets and choice pools: 601.2b, 601.2c, 601.2d, 115.7, 707.10c |
 | 65 | turn | `DropTurn` | seat, the newest queued extra turn's | `TURN_PLAN` | 500.11, 800.4j: the newest queued extra turn leaves the queue with no `TurnBegin` (skipped, or its seat has left) |
-| 66 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
+| 66 to 69 | none | free | | | ordinary growth |
+| 70 | combat | `CombatSnap` | a obj or 0 | `COMBAT` | 510.4: as the first combat damage step begins, sets the combatant row's `fs_snap` bit (a obj) and the header's first-step flag |
+| 71 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
 | 96 | deferred | `StickerPut` | a obj, c sticker record | `STICKERS` | reserved for Stickers (123.3, 123.3d), [15](15-everything-in.md) |
 | 97 | deferred | `StickerRemove` | c sticker record | `STICKERS` | reserved for Stickers (123.5) |
 | 98 | deferred | `OwnerChange` | a obj, seat | `OWNER`, `CHARS_BASE` | reserved for Ante (407.4, 800.4n) |
@@ -338,7 +340,7 @@ and from and to zone masks) and flags tested with ANDs.
 | `K_DAMAGE` | `MarkDamage`, `DamageDealt`, `LoseLife` with a source |
 | `K_LIFE` | `GainLife`, `LoseLife` |
 | `K_COUNTERS` | `AddCounters`, `RemoveCounters` |
-| `K_COMBAT` | `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat` |
+| `K_COMBAT` | `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`, `CombatSnap` |
 | `K_TURN` | `TurnBegin`, `StepBegin`, `StepEnd` |
 | `K_CAST` | `CastCommitted`, `PushAbility` |
 | `K_FACE` | `TurnFaceUp`, `TurnFaceDown`, `SetFace` |
@@ -685,7 +687,7 @@ flowchart LR
 | Item | Kind | Label | Done when |
 |---|---|---|---|
 | Events and journal | epic | area/core | all stories below closed |
-| Event row, kinds, `WRITES` table, ordinal and `ZONE`-`INCARNATION` tests | story | area/core | 65 kinds with write-sets; renumbering or a 97th kind fails a test |
+| Event row, kinds, `WRITES` table, ordinal and `ZONE`-`INCARNATION` tests | story | area/core | 67 kinds with write-sets; renumbering or a 97th kind fails a test |
 | `emit` with dirty bits and generations in `derived` | story | area/core | verify passes on the damage and zone scenarios |
 | Event batches: the four-phase contract, batch id in every row, staged batch into the `Replace` frame at a choice | story | area/core | the wrath and fork-at-choice scenarios pass |
 | Zone-move classes and dense bucket ids | story | area/core | a dies listener is not probed by a discard; verify's full scan agrees |

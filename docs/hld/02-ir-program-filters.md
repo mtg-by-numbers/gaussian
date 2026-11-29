@@ -261,6 +261,92 @@ A granted keyword (CR 613 layer 6) adds `(template id, parameter index)` to the
 object's ability list in `chars`; the parameters (costs, filters, numbers) were
 compiled with the card that grants it.
 
+**Keyword bits** (decision, open question L1, 2026-11-29). The 48 `keywords`
+bits of the signature go to every keyword a rules check reads at speed (33,
+whatever their count), then to the 15 most used of the rest. The census is the
+front end's IR over the 31,597 Commander-legal paper cards: `cards` counts the
+cards whose IR names the keyword, `asks` the cards with a filter or check that
+asks "has keyword K" (`HasKeyword`, `HasKeywordFamily`). `02-signature.toml`
+holds the rows; `tools/gen/layouts.py` makes them `signature_keywords::<NAME>`
+masks, which `gx_view::chars::kw` re-exports.
+
+```mermaid
+xychart-beta
+  title "Census: the first 12 keyword bits"
+  x-axis ["flying", "reach", "first strike", "double strike", "deathtouch", "lifelink", "trample", "vigilance", "haste", "menace", "defender", "indestructible"]
+  y-axis "cards" 0 --> 4500
+  bar [4290, 538, 719, 291, 536, 656, 1570, 1097, 1356, 612, 353, 477]
+  line [369, 12, 10, 7, 14, 6, 12, 10, 14, 9, 34, 5]
+```
+
+Bars are cards using the keyword; the line is cards asking about it. Flying
+leads both (4,290 cards, 369 asking); defender is asked about most after it.
+
+| Bit (signature bit) | Keyword | CR | Cards | Asks | Why |
+|---|---|---|---|---|---|
+| 0 (80) | flying | 702.9 | 4,290 | 369 | engine |
+| 1 (81) | reach | 702.17 | 538 | 12 | engine |
+| 2 (82) | first strike | 702.7 | 719 | 10 | engine |
+| 3 (83) | double strike | 702.4 | 291 | 7 | engine |
+| 4 (84) | deathtouch | 702.2 | 536 | 14 | engine |
+| 5 (85) | lifelink | 702.15 | 656 | 6 | engine |
+| 6 (86) | trample | 702.19 | 1,570 | 12 | engine |
+| 7 (87) | vigilance | 702.20 | 1,097 | 10 | engine |
+| 8 (88) | haste | 702.10 | 1,356 | 14 | engine |
+| 9 (89) | menace | 702.111 | 612 | 9 | engine |
+| 10 (90) | defender | 702.3 | 353 | 34 | engine |
+| 11 (91) | indestructible | 702.12 | 477 | 5 | engine |
+| 12 (92) | hexproof | 702.11 | 282 | 6 | engine |
+| 13 (93) | shroud | 702.18 | 96 | 0 | engine |
+| 14 (94) | flash | 702.8 | 623 | 9 | engine |
+| 15 (95) | infect | 702.90 | 51 | 3 | engine |
+| 16 (96) | wither | 702.80 | 37 | 0 | engine |
+| 17 (97) | ward | 702.21 | 246 | 1 | engine |
+| 18 (98) | protection | 702.16 | 300 | 1 | engine |
+| 19 (99) | landwalk | 702.14 | 182 | 10 | engine |
+| 20 (100) | fear | 702.36 | 70 | 0 | engine |
+| 21 (101) | intimidate | 702.13 | 39 | 0 | engine |
+| 22 (102) | shadow | 702.28 | 35 | 6 | engine |
+| 23 (103) | horsemanship | 702.31 | 23 | 5 | engine |
+| 24 (104) | skulk | 702.118 | 19 | 1 | engine |
+| 25 (105) | flanking | 702.25 | 29 | 3 | engine |
+| 26 (106) | banding | 702.22 | 31 | 0 | engine |
+| 27 (107) | hexproof from | 702.11d | 19 | 0 | engine |
+| 28 (108) | toxic | 702.164 | 54 | 9 | engine |
+| 29 (109) | split second | 702.61 | 24 | 0 | engine |
+| 30 (110) | phasing | 702.26 | 15 | 1 | engine |
+| 31 (111) | decayed | 702.147 | 19 | 2 | engine |
+| 32 (112) | changeling | 702.73 | 72 | 0 | engine |
+| 33 (113) | devoid | 702.114 | 133 | 1 | census |
+| 34 (114) | prowess | 702.108 | 108 | 0 | census |
+| 35 (115) | exalted | 702.83 | 39 | 0 | census |
+| 36 (116) | morph | 702.37 | 153 | 4 | census |
+| 37 (117) | disguise | 702.168 | 43 | 1 | census |
+| 38 (118) | kicker | 702.33 | 126 | 2 | census |
+| 39 (119) | convoke | 702.51 | 112 | 3 | census |
+| 40 (120) | affinity | 702.41 | 81 | 0 | census |
+| 41 (121) | suspend | 702.62 | 70 | 7 | census |
+| 42 (122) | cumulative upkeep | 702.24 | 64 | 1 | census |
+| 43 (123) | unearth | 702.84 | 60 | 1 | census |
+| 44 (124) | madness | 702.35 | 58 | 1 | census |
+| 45 (125) | foretell | 702.143 | 52 | 3 | census |
+| 46 (126) | cascade | 702.85 | 47 | 2 | census |
+| 47 (127) | flashback | 702.34 | 6 | 8 | census |
+
+- **Set and cleared by `chars`** (06): layer 0 copies the face's printed bits;
+  layer 6 `AddKeywords`, `RemoveKeywords` and `RemoveAll` (with `LOST_ALL`)
+  change them; a keyword counter `KEYWORD_FROM + k` (CR 122.1b) grants bit `k`
+  at its own timestamp within layer 6.
+- **A keyword without a bit** is read from the object's ability list: a check
+  scans the face's abilities and the granted `(template id, parameter index)`
+  entries for the keyword's template id, a residual atom in a filter. A
+  parameterised keyword with a bit (landwalk, protection, ward, toxic,
+  hexproof from) uses the bit as a fast "has any" test and reads its
+  parameter the same way.
+- **Cost**: a keyword read is one 16-byte `chars` load plus a mask test (two
+  instructions after the load); a combat declaration's candidate scan reads
+  one entry per slot it already loads for types and controller.
+
 **Card layout** (`gx-compile::layout`): one card definition per Oracle card; the face
 table holds every face the CR treats as a set of characteristics.
 
@@ -1061,8 +1147,8 @@ this way"):
 
 1. Subtypes: four inline plus spill, or a per-object 512-bit set: the set
    costs 64 B per slot but makes `HAS_SUBTYPE` one test.
-2. Which 48 keywords get signature bits: a census of filters and checks over the
-   first Standard sets should decide, not this list.
+2. Which 48 keywords get signature bits. **Decided 2026-11-29** from the
+   Commander-pool census: see "Keyword bits" ([open questions](../open-questions.md), L1).
 3. Do we fork oracle-grammar to add constructs it refuses, or file upstream and
    wait? The front-end rule says one front end, ours or a fork; the cost of a
    fork is re-releasing faces. **Decided 2026-11-29:** fork now and offer the

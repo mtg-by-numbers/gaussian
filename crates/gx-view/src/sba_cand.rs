@@ -330,11 +330,14 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, si: usize) -> u32 {
     };
     let types = chars::types(&e);
     let mut b = 0u32;
+    // CR 702.12b: lethal and deathtouch damage destroy, which an
+    // indestructible permanent ignores; 0 toughness is no destroy (704.5f).
+    let indestructible = chars::has(&e, chars::kw::INDESTRUCTIBLE);
     if types & ty::CREATURE != 0 {
         let t = e.toughness;
         if t <= 0 {
             b |= 1 << obj::TOUGHNESS;
-        } else {
+        } else if !indestructible {
             if i32::from(s.damage) >= i32::from(t) {
                 b |= 1 << obj::LETHAL;
             }

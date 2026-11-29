@@ -64,6 +64,21 @@ class Layouts(unittest.TestCase):
                 off += f.get("bits", 8 * f.get("bytes", 0))
         self.assertEqual(n, 3)  # slot, seat and counter cell (gx-state event::bytes)
 
+    def test_signature_keyword_bits_follow_the_toml(self):
+        # L1 (02 "Keyword bits"): 48 rows, bits 0 to 47 once each, masks inside `keywords`.
+        p = os.path.join(SPECS, "02-signature.toml")
+        spec = layouts.load_toml(p)
+        _, body = layouts.record_rs(p, "docs/hld/layouts/02-signature.toml", "02", "x")
+        text = "\n".join(body)
+        self.assertEqual(len(spec["keyword"]), 48)
+        self.assertIn("pub const AT: u32 = 80;", text)
+        for k in spec["keyword"]:
+            self.assertIn(f"pub const {k['name'].upper()}: u64 = 1 << {k['bit']};", text)
+        bad = dict(spec["record"])
+        members = layouts.plan(bad, p)
+        with self.assertRaises(SystemExit):
+            layouts.keywords_rs(bad, members, [{"name": "x", "bit": 1, "cr": "", "cards": 0, "asks": 0, "reads": ""}], p)
+
     def test_every_spec_has_a_known_owner(self):
         for p in sorted(glob.glob(os.path.join(SPECS, "*.toml"))):
             self.assertIn(layouts.prefix_of(p), layouts.OWNERS)
