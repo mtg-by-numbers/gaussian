@@ -1,6 +1,8 @@
-//! Every scenario in the repo parses and passes the dry run, and the ledger
-//! builds over the real pin and rule maps (docs/hld/16-scenarios.md). Bazel
-//! declares the inputs as data; Cargo finds them from CARGO_MANIFEST_DIR.
+//! Every scenario in the repo parses and dry-runs, every scenario runs on
+//! gaussian's `CoreEngine` with no failure, and the ledger built from the
+//! gaussian results shows `follows` for the ids those scenarios prove
+//! (docs/hld/16-scenarios.md, "gaussian implements `Engine`"). Bazel declares
+//! the inputs as data; Cargo finds them from CARGO_MANIFEST_DIR.
 
 gx_alloc::install!();
 
@@ -50,4 +52,48 @@ fn every_scenario_dry_runs_and_the_ledger_builds() {
     assert_eq!(cited.dry, 1);
     let tsv = ledger::tsv(&rows);
     assert_eq!(tsv.lines().count(), rows.len() + 1);
+}
+
+/// CR 400.7, 119.5, 119.3 follow on gaussian; 101.4 and 121.3 need frames
+/// (`control::choose`), so their scenarios are not-impl, never fail.
+#[test]
+fn the_corpus_runs_on_the_core_engine() {
+    let root = ledger::root().expect("repo root");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+    let results: Vec<run::RunResult> = run::files(&root)
+        .iter()
+        .map(|p| run::run_file(&root, p, &inputs.pin, &mut run::CoreEngine::new()))
+        .collect();
+    let outcome = |name: &str| {
+        results
+            .iter()
+            .find(|r| r.name == name)
+            .map(|r| r.outcome.clone())
+            .unwrap_or_else(|| panic!("scenario {name}"))
+    };
+    for r in &results {
+        assert!(
+            matches!(r.outcome, run::Outcome::Pass | run::Outcome::NotImpl(_)),
+            "{}: {:?}",
+            r.path,
+            r.outcome
+        );
+    }
+    assert_eq!(outcome("moved-object-is-new"), run::Outcome::Pass);
+    assert_eq!(outcome("set-life-is-gain-or-loss"), run::Outcome::Pass);
+    assert!(matches!(
+        outcome("apnap-each-player-sacrifices"),
+        run::Outcome::NotImpl(_)
+    ));
+    assert!(matches!(
+        outcome("draw-from-empty-library"),
+        run::Outcome::NotImpl(_)
+    ));
+
+    let rows = ledger::derive(&inputs.pin, &inputs.homes, &inputs.multi, &results);
+    let status = |id: &str| rows.iter().find(|r| r.id == id).map(|r| r.status);
+    for id in ["400.7", "119.5", "119.3"] {
+        assert_eq!(status(id), Some(ledger::Status::Follows), "CR {id}");
+    }
+    assert_ne!(status("101.4"), Some(ledger::Status::Follows));
 }

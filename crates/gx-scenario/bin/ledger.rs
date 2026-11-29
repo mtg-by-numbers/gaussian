@@ -1,4 +1,4 @@
-//! `gx-ledger`: runs every scenario on the dry engine and writes the CR ledger.
+//! `gx-ledger`: runs every scenario on gaussian's [`run::CoreEngine`] and writes the CR ledger.
 //!
 //! Design: [16-scenarios.md](../../../docs/hld/16-scenarios.md) (Data: the report).
 //!
@@ -61,9 +61,14 @@ fn main() -> ExitCode {
     }
     let results: Vec<run::RunResult> = run::files(&root)
         .iter()
-        .map(|p| run::run_file(&root, p, &inputs.pin, &mut run::DryEngine))
+        .map(|p| run::run_file(&root, p, &inputs.pin, &mut run::CoreEngine::new()))
         .collect();
     for r in &results {
+        if let run::Outcome::NotImpl(ps) = &r.outcome {
+            for p in ps {
+                println!("{}: not-impl at {p}", r.path);
+            }
+        }
         if let run::Outcome::Invalid(ps) | run::Outcome::Fail(ps) = &r.outcome {
             bad += 1;
             for p in ps {
