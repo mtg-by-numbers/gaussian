@@ -3,7 +3,7 @@
 //! a change can move.
 
 use super::patch::STATUS_ONLY;
-use super::{CeEntry, Op, RLIST, SLOT_INPUTS, ce, flag};
+use super::{CeEntry, Op, RLIST, SLOT_INPUTS, ce, flag, layer};
 use crate::derive::{self, Facts, Refresh};
 use gx_state::event::emit::ce_scope;
 use gx_state::zone;
@@ -104,6 +104,38 @@ pub(super) struct Seeded {
     pub listed: usize,
 }
 
+/// Puts the source of every layer-2 entry in R ([`seed`], W6-2) and lists
+/// it when R is listed. True when the list overflowed.
+fn layer2_sources(
+    ents: &[u8],
+    orders: &[u8],
+    set: &mut [u32],
+    out: &mut Seeded,
+    lists: bool,
+) -> bool {
+    let s = 32 * set.len();
+    let mut over = false;
+    for i in 0..ce::count_raw(orders) {
+        let l = ce::layer_at(ents, i);
+        if l > layer::L2 {
+            break;
+        }
+        let src = ce::src_at(ents, i) as u16 as usize;
+        if l < layer::L2 || src >= s || derive::has(set, src) {
+            continue;
+        }
+        derive::put(set, src, true);
+        match out.list.get_mut(out.listed) {
+            Some(at) if lists => {
+                *at = src as u16;
+                out.listed += 1;
+            }
+            _ => over = true,
+        }
+    }
+    over
+}
+
 /// Seeds R (set 0 of `sets`) and the status patches.
 pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
     let s = r.parts.dr.s;
@@ -122,22 +154,23 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
     let lists = ce::count_raw(r.parts.ce_orders) > 4;
     let facts = r.facts;
     let set = r.work.sets.get_mut(..words).unwrap_or(&mut []);
-    // A full R is every slot below `derived`'s mark (01 "Slot high-water mark").
+    // A full R is every slot below `derived`'s mark (01 "Slot high-water
+    // mark"); no slot at or past it is ever dirty, so the walks below stop
+    // there (REVIEW F23: a one-slot refresh costs the slots in use, not S).
     let hi = r.parts.dr.high();
-    for (k, w) in set.iter_mut().enumerate() {
-        let below = hi.saturating_sub(32 * k).min(32) as u32;
-        *w = if view_full && below > 0 {
-            u32::MAX >> (32 - below)
-        } else {
-            0
-        };
+    set.fill(0);
+    if view_full {
+        for (k, w) in set.iter_mut().enumerate().take(hi.div_ceil(32)) {
+            let below = hi.saturating_sub(32 * k).min(32) as u32;
+            *w = u32::MAX >> (32 - below);
+        }
     }
     if !view_full {
         // R from the dirty summary (03 "Incremental behaviour"): only the
         // slots it names can hold a dirty input, a word of 64 at a time.
         let dr = &r.parts.dr;
         let mut over = false;
-        for k in 0..dr.slot_words() {
+        for k in 0..dr.slot_words().min(hi.div_ceil(64)) {
             let mut m = dr.summary_word(k);
             while m != 0 {
                 let si = 64 * k + m.trailing_zeros() as usize;
@@ -169,6 +202,16 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
                     }
                 }
             }
+        }
+        // Layer 2's sources (CR 613.1b): a control effect's "you" is its
+        // source's controller as the layers stand when it applies, which an
+        // effect later in layer 2 may change, so only a walked entry holds
+        // it. A walk with any member walks them too, as the full walk does:
+        // both read the same walked value (06 "The walk over R", W6-2).
+        // Entries are in layer order, so this reads layers 1 and 2 only:
+        // nothing when no control effect is in play.
+        if out.nonempty {
+            over |= layer2_sources(r.parts.ce_entries, r.parts.ce_orders, set, &mut out, lists);
         }
         // The slots static entries added since the last walk may reach.
         if added {

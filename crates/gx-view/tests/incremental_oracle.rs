@@ -25,17 +25,22 @@ use gx_state::rng::Xoshiro256;
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::d08_triggers::Delayed;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, layer, zone_bit};
+use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, attach, layer, zone_bit};
 use gx_view::derive::{self, Buffer, Pull, ViewId};
 use gx_view::{repl_index, trig_index};
 
 const CREATURE: u16 = 1 << 3;
+const ENCHANTMENT: u16 = 1 << 5;
+const ARTIFACT: u16 = 1;
 
 /// Cards: 2 a lord (other creatures you control get +1/+1, 613.4c); 3 an
 /// ability remover (creatures lose all abilities, 613.1f: the indexes drop
 /// their sources); 4 a CDA that is 5/5 in every zone (604.3); every other
-/// card a 1/1 creature with no statics. Routine 100 is a resolution pump
-/// from regs (611.2d).
+/// card a 1/1 creature with no statics. Layered runs add 8 an Equipment
+/// (+1/+0 to the equipped creature) and 9 a control Aura (its controller
+/// controls the enchanted creature, 613.1b), attached, unattached and moved
+/// between hosts, and control changes of their own (AUDIT-w6 W6-1, W6-2).
+/// Routine 100 is a resolution pump from regs (611.2d).
 struct Prog;
 
 const LORD: [Static; 1] = [Static {
@@ -55,6 +60,16 @@ const ANTHEM: [Static; 1] = [Static {
 }];
 const TYPER: [Static; 1] = [Static {
     routine: 7,
+    parts: 1,
+    zones: 0,
+}];
+const EQUIP: [Static; 1] = [Static {
+    routine: 8,
+    parts: 1,
+    zones: 0,
+}];
+const CTL_AURA: [Static; 1] = [Static {
+    routine: 9,
     parts: 1,
     zones: 0,
 }];
@@ -87,6 +102,26 @@ const CREATURES: Filter = Filter {
 
 impl Program for Prog {
     fn face(&self, card: u16, _face: u8) -> Face {
+        match card {
+            8 => {
+                return Face {
+                    types: ARTIFACT,
+                    attach: attach::EQUIPMENT,
+                    name: 8,
+                    ..Face::default()
+                };
+            }
+            9 => {
+                return Face {
+                    types: ENCHANTMENT,
+                    attach: attach::AURA,
+                    enchant: CREATURE,
+                    name: 9,
+                    ..Face::default()
+                };
+            }
+            _ => {}
+        }
         Face {
             types: CREATURE,
             power: 1,
@@ -102,6 +137,8 @@ impl Program for Prog {
             4 => &CDA,
             6 => &ANTHEM,
             7 => &TYPER,
+            8 => &EQUIP,
+            9 => &CTL_AURA,
             _ => &[],
         }
     }
@@ -150,6 +187,11 @@ impl Program for Prog {
                     },
                 )
             },
+            (8, 0) => part(layer::L7C, Op::ModPt, 1, 0, Filter::ATTACHED),
+            (9, 0) => Part {
+                arg: Part::EFFECT_CONTROLLER,
+                ..part(layer::L2, Op::Control, 0, 0, Filter::ATTACHED)
+            },
             (101, 0) => Part {
                 arg: Part::EFFECT_CONTROLLER,
                 ..part(layer::L2, Op::Control, 0, 0, Filter::SELF)
@@ -172,7 +214,7 @@ impl Program for Prog {
 /// triggered or replacement abilities.
 fn card_of(rng: &mut Xoshiro256, next: u32, layered: bool) -> u32 {
     if layered && rng.below(4) == 0 {
-        return 6 + rng.below(2);
+        return 6 + rng.below(4);
     }
     match rng.below(16) {
         0 => 2,
@@ -342,6 +384,26 @@ macro_rules! oracle {
                 })
             }
 
+            /// Layered runs: an attachment edit or a control change of a
+            /// permanent (CR 701.3, 613.1b), the events whose rollback must
+            /// set the host dirty as `emit` did (W6-1).
+            fn attach_event(
+                rng: &mut Xoshiro256,
+                seat: u8,
+                pick: &dyn Fn(&mut Xoshiro256, &[u16]) -> Option<u32>,
+                bf: &[u16],
+            ) -> Option<Event> {
+                Some(match rng.below(4) {
+                    0 | 1 => Event::new(EventKind::Attach, 0)
+                        .with_a(pick(rng, bf)?)
+                        .with_b(pick(rng, bf)?),
+                    2 => Event::new(EventKind::Unattach, 0).with_a(pick(rng, bf)?),
+                    _ => Event::new(EventKind::ControlChange, 0)
+                        .with_a(pick(rng, bf)?)
+                        .with_seat(seat),
+                })
+            }
+
             fn plain_event(g: &St, rng: &mut Xoshiro256, next: &mut u32) -> Option<Event> {
                 let seat = rng.below(N as u32) as u8;
                 let bf = g.zone_slots(zone::battlefield(N));
@@ -349,6 +411,9 @@ macro_rules! oracle {
                     let s = *z.get(rng.below(z.len().max(1) as u32) as usize)?;
                     g.obj(s).map(|o| o.to_u32())
                 };
+                if LAYERED && rng.below(5) == 0 {
+                    return attach_event(rng, seat, &pick, bf);
+                }
                 Some(match rng.below(if LAYERED { 16 } else { 14 }) {
                     0 if (*next as usize) < S / 2 => {
                         let to = if rng.below(2) == 0 {
@@ -563,7 +628,7 @@ oracle!(
     n4,
     layered4,
     layered_views_equal_a_rebuild_at_four_seats,
-    1..=4u64,
+    1..=12u64,
     900,
     true
 );
@@ -571,7 +636,7 @@ oracle!(
     n8,
     layered8,
     layered_views_equal_a_rebuild_at_eight_seats,
-    1..=2u64,
+    1..=6u64,
     600,
     true
 );

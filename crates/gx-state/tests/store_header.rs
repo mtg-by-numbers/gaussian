@@ -53,6 +53,10 @@ fn every_mutable_header_byte_has_its_facet() {
         0,
         "the reserve is never written"
     );
+    let a = n4::Store::EMPTY.header();
+    let mut b = a;
+    b.slot_high = 7;
+    assert_eq!(header_facets(&a, &b), facet::ZONE, "slot_high is compared");
 }
 
 /// REVIEW-main-f7b03ba F8: the slot high-water mark (bytes 56 and 57, 01

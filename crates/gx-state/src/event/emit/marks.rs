@@ -264,13 +264,24 @@ impl<B: MarkOps> UndoTarget for Restore<'_, '_, '_, B> {
                 if t >= self.r.slots.len() || off + p.len() > SLOT_BYTES {
                     return false;
                 }
-                let was = self.r.slots[t].status;
+                let (was, linked) = (self.r.slots[t].status, self.r.slots[t].attached);
                 let mut b = bytes::slot_to_bytes(&self.r.slots[t]);
                 b[off..off + p.len()].copy_from_slice(p);
                 self.r.slots[t] = bytes::slot_from_bytes(&b);
                 let f = slot_restore_facets(off, p.len(), was, self.r.slots[t].status);
                 self.d.set_dirty_slot(t, f);
                 self.facets |= f;
+                // A restored `attached` link moves the slot between hosts:
+                // they go dirty as `emit` set them (`hosts_moved`, W6-1).
+                if off < slot_at::ATTACHED + 4 && off + p.len() > slot_at::ATTACHED {
+                    let now = self.r.slots[t].attached;
+                    for h in super::attach::hosts_moved(linked, now)
+                        .into_iter()
+                        .flatten()
+                    {
+                        self.d.set_dirty_slot(usize::from(h), facet::ATTACH);
+                    }
+                }
                 true
             }
             region::SEAT => {
@@ -370,11 +381,28 @@ impl<B: MarkOps> Restore<'_, '_, '_, B> {
 }
 
 impl<B: MarkOps> Restore<'_, '_, '_, B> {
-    /// Seat dirty bits for restored header seat fields (F8): the left mask's
-    /// changed seats get `SEAT_STATUS`; the old and new active and priority
-    /// seats get `TURN | CONTROL`.
+    /// Seat dirty bits for restored header seat fields (F8): the game
+    /// fields' seats get `GameSetup`'s write-set, as its `emit` set them; the left mask's changed
+    /// seats get `SEAT_STATUS`; the old and new active and priority seats get
+    /// `TURN | CONTROL`.
     fn header_seats(&mut self, old: &[u8], new: &[u8]) {
         let n = self.r.n;
+        // The game fields `GameSetup` writes: the seats it set dirty, under
+        // either seat count (`setup_seats`).
+        let byte = |b: &[u8], i: usize| b.get(i).copied().unwrap_or(0);
+        let game = [header_at::N_SEATS, header_at::STARTING, header_at::FORMAT]
+            .iter()
+            .any(|&i| byte(old, i) != byte(new, i))
+            || (byte(old, header_at::FLAGS) ^ byte(new, header_at::FLAGS)) & verify::AUTOPAY != 0;
+        if game {
+            let f = WRITES[K::GameSetup as usize];
+            let (a, b) = (byte(old, header_at::N_SEATS), byte(new, header_at::N_SEATS));
+            let mut m = super::seats::setup_seats(a, n) | super::seats::setup_seats(b, n);
+            while m != 0 {
+                self.d.set_dirty_seat(m.trailing_zeros() as usize, f);
+                m &= m - 1;
+            }
+        }
         let mut left = (old[header_at::LEFT] ^ new[header_at::LEFT]) as u32 & ((1 << n) - 1);
         while left != 0 {
             self.d

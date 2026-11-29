@@ -430,7 +430,27 @@ that read the changed chars fields refresh when next read.
 R is seeded from the dirty summary
 ([03](03-events-journal.md#incremental-behaviour)): the slots whose summary bit
 is set and whose mask meets `chars`' slot inputs, found a summary word at a
-time, so a one-slot change reads one word and one mask. A commit whose entry
+time, so a one-slot change reads one word and one mask. The scan, the walk
+and the commit stop at `derived`'s slot high-water mark (no slot past it is
+ever dirty), and a refresh that only patches status bits commits nothing, so a
+one-slot refresh costs the slots in use, not S.
+
+**Layer 2's "you".** A control effect's controller (the "you" of "you
+control enchanted creature", CR 613.1b) is its source's controller *as the
+layers stand when the effect applies*: an effect later in layer 2 that changes
+the source's own controller does not reach back (613.7 timestamp order; 613.8
+dependencies, which could order such a pair otherwise, are not built). Both
+walks read it the same way, from the source's walked entry: a walk over R with
+any member also puts the source of every layer-2 entry in R. Layer-2 entries
+sort before every later layer, so finding them reads layers 1 and 2 only and
+costs nothing when no control effect is in play.
+
+**Rollback.** A rollback sets dirty what the forward event set dirty, from the
+restored bytes: a restored `attached` link sets the host it names before and
+after dirty (`hosts_moved`, the function `emit` uses for `Attach`, `Unattach`
+and zone moves; a host whose chain the edit did not write holds no changed
+byte of its own), and restored game fields set the game's seats dirty with
+`GameSetup`'s write-set (`setup_seats`). A commit whose entry
 differs in a chars field sets that slot's bit in the **`chars` moves** (01 "slot
 summaries"), which `sba_cand` reads and clears
 ([09](09-sba.md#incremental-behaviour)); a commit that changes only status bits
@@ -489,7 +509,10 @@ bumps on `CeAdd` and `CeEnd` and rollback on every record, free-mask or
 locked-set restore, equals view word 11, the count at the last build; the
 `CE` facet cannot say this, being in every zone move's write-set); no static
 entry's source has a dirty input; no slot with a dirty input has a static
-that functions in its zone (CR 604.5, 604.6); and, while some live record has
+that functions in its zone (CR 604.5, 604.6); no slot with a dirty
+controller or zone moves the header's control bit (`SPECIAL` bit 1, "Control
+follow"): its `ctl_base` set under a clear bit, or clear under a set bit that
+no layer-2 control entry holds; and, while some live record has
 a locked scope (CR 611.2c), no slot is dirty at all, since a zone move takes
 the moved slot out of every locked set (CR 400.7) and the header checksum
 reads the sets. The test walks the dirty summary, never S. A game with no
