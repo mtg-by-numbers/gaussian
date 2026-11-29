@@ -82,8 +82,18 @@ def title_of(text, rel):
     return m.group(1).strip() if m else rel
 
 
-def render(rel, known):
-    text = open(os.path.join(DOCS, rel)).read()
+def inline_svg(path):
+    """A byte-layout SVG for inlining: its own dark-mode block dropped, so the page's tokens theme it."""
+    svg = open(path).read()
+    return re.sub(r"@media \(prefers-color-scheme: dark\)\{.*\}\s*</style>", "</style>", svg, flags=re.S)
+
+
+def render(rel, known, link=None, md=None, text=None):
+    """One doc's HTML body. `link(full, frag)` maps a relative link's target (a path
+    relative to docs/, and its fragment) to an href; the default makes in-page anchors.
+    `md` is a markdown.Markdown to convert with; `text` overrides the file's text."""
+    if text is None:
+        text = open(os.path.join(DOCS, rel)).read()
     blocks = []
 
     def keep(m):
@@ -97,25 +107,34 @@ def render(rel, known):
         src = os.path.normpath(os.path.join(DOCS, base, m.group(2)))
         if not os.path.exists(src):
             return m.group(0)
-        svg = open(src).read()
-        svg = re.sub(r"@media \(prefers-color-scheme: dark\)\{.*\}\s*</style>", "</style>", svg, flags=re.S)
-        figs.append(f'<figure class="lay">{svg}</figure>')
+        figs.append(f'<figure class="lay">{inline_svg(src)}</figure>')
         return f"\n\nFIGBLOCK{len(figs) - 1}\n\n"
     text = re.sub(r"!\[([^\]]*)\]\(([^)\s]+\.svg)\)", fig, text)
 
-    def relink(m):
-        label, target = m.group(1), m.group(2)
+    def relink(label, target):
         if re.match(r"^[a-z]+://", target) or target.startswith("#"):
-            return m.group(0)
+            return f"[{label}]({target})"
         path, _, frag = target.partition("#")
         full = os.path.normpath(os.path.join(base, path)) if path else rel
+        if link:
+            return f"[{label}]({link(full, frag)})"
         if full in known:
             return f"[{label}](#{doc_id(full)})"
         return f"[{label}](#pending-{doc_id(full)})"
     # Relink only prose: fenced code blocks and inline code keep their text exactly.
-    parts = re.split(r"(```.*?```|`[^`\n]*`)", text, flags=re.S)
-    text = "".join(p if i % 2 else re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", relink, p) for i, p in enumerate(parts))
-    body = markdown.markdown(text, extensions=["tables", "fenced_code", "sane_lists"])
+    # Links are found with code blanked out (so a link whose label is code still counts),
+    # then rewritten in the original text.
+    masked = re.sub(r"```.*?```|`(?:[^`\n]|\n(?![ \t]*\n))*`", lambda m: " " * len(m.group(0)), text, flags=re.S)
+    out, last = [], 0
+    for m in re.finditer(r"\[([^\]]+)\]\(([^)\s]+)\)", masked):
+        label = text[m.start(1):m.end(1)]
+        out.append(text[last:m.start()])
+        out.append(relink(label, m.group(2)))
+        last = m.end()
+    text = "".join(out) + text[last:]
+    if md is None:
+        md = markdown.Markdown(extensions=["tables", "fenced_code", "sane_lists"])
+    body = md.convert(text)
     for i, b in enumerate(blocks):
         body = body.replace(f"<p>MERMAIDBLOCK{i}</p>", f'<div class="dia" id="dia-{doc_id(rel)}-{i}"><pre class="mermaid">{html.escape(b)}</pre></div>')
     for i, f in enumerate(figs):
