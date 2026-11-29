@@ -6,9 +6,13 @@
 
 gx_alloc::install!();
 
-use gx_state::event::{Event, SourceFlag, emit, open_mark, rollback};
+use gx_state::event::emit::{
+    NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, pend, pending_to_bytes,
+};
+use gx_state::event::{Event, EventKind, SourceFlag, emit, open_mark, rollback};
 use gx_state::journal::{MARK_BUFFER_BYTES, MarkBuffer, NoJournal, Undo};
 use gx_state::rng::Xoshiro256;
+use gx_state::store::d08_triggers::Pending;
 use gx_state::store::{
     UNDO_DRAW as DRAW, UNDO_MOVE as MOVE, UNDO_SHUFFLE_99 as SHUFFLE_99, mark_buffer_bytes,
     undo_control,
@@ -139,6 +143,128 @@ macro_rules! cases {
                 assert!(*g == *at_mark, "rollback is byte-equal");
                 used
             }
+
+            /// The same wipe with every record *measured* (REVIEW-main-c078104 F36):
+            /// 10 permanents a seat die (a `ZoneMove` each), four watchers a seat
+            /// that also die see the other nine leave (the sizing wipe: 36 pending
+            /// records a seat, each with a subject and a source image, the
+            /// first holder of an image taking a row and every later one a
+            /// reference), plus 4 more records a seat to make the ledger's 40, and
+            /// 5 tokens a seat cease. Returns (journal bytes, LKI row writes, shared
+            /// reference writes, pending-row writes, ceases) as emitted.
+            pub fn measured_wipe() -> (usize, usize, usize, usize, usize, [[usize; 3]; 2]) {
+                let (mut g, mut d) = table();
+                let field = zone::battlefield($n);
+                for s in 0..$n as usize {
+                    let lib: Vec<u16> = g.zone_slots(zone::library(s))[..10].to_vec();
+                    for slot in lib {
+                        let o = g.obj(slot).unwrap().to_u32();
+                        let ev = Event::zone_move(0, o, pack_dest(field, Pos::Bottom), Cause::Play);
+                        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+                    }
+                }
+                // Five tokens a seat, made on the battlefield (111.1).
+                let base = $n as u16 * 99;
+                for i in 0..5 * $n as u16 {
+                    let ev = Event::zone_move(
+                        0,
+                        (base + i) as u32,
+                        pack_dest(field, Pos::Bottom),
+                        Cause::Create,
+                    )
+                    .with_b(2000 + i as u32 | ((i as u32 / 5) << 24))
+                    .with_flags(1);
+                    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+                }
+                let at_mark = g.clone();
+                let dying: Vec<u32> = g.zone_slots(field)[..10 * $n]
+                    .iter()
+                    .map(|&s| g.obj(s).unwrap().to_u32())
+                    .collect();
+                let tokens: Vec<u32> = (0..5 * $n as u16)
+                    .map(|i| g.obj(base + i).unwrap().to_u32())
+                    .collect();
+                let armed = gx_alloc::check::arm();
+                let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+                let mut shapes = [[0usize; 3]; 2];
+                let (mut lki_rows, mut refs, mut pends) = (0, 0, 0);
+                let mut w = [0u16; 128];
+                let mut seen = [false; 128];
+                for s in 0..$n {
+                    for watcher in 0..4usize {
+                        for other in 0..10usize {
+                            let (src, sub) = (s * 10 + watcher, s * 10 + other);
+                            let p = Pending {
+                                source: dying[src],
+                                subject: dying[sub],
+                                ability: 1,
+                                source_lki: NO_LKI,
+                                subject_lki: NO_LKI,
+                                ..Pending::ZERO
+                            };
+                            assert!(bytes_to_words(&pending_to_bytes(&p), &mut w));
+                            // The subject's image, then the source's unless it is the subject.
+                            let own = src == sub;
+                            let imgs: &[usize] = if own { &[sub] } else { &[sub, src] };
+                            for (k, &o) in imgs.iter().enumerate() {
+                                let at = TRIG_RECORD_WORDS + k * TRIG_LKI_WORDS;
+                                w[at..at + TRIG_LKI_WORDS].fill(o as u16 + 1);
+                            }
+                            let n = TRIG_RECORD_WORDS + imgs.len() * TRIG_LKI_WORDS;
+                            let cause = if own {
+                                pend::SUBJECT_LKI | pend::SOURCE_IS_SUBJECT
+                            } else {
+                                pend::SUBJECT_LKI | pend::SOURCE_LKI
+                            };
+                            let before = g.mark_buffer.head();
+                            let ev = Event::new(EventKind::TriggerPend, 1).with_cause(cause);
+                            emit::<Undo, (), St>(&mut g, &mut d, &mut (), &ev, &w[..n]).unwrap();
+                            let fresh = imgs.iter().filter(|&&o| !seen[o]).count();
+                            let cost = g.mark_buffer.head() - before;
+                            // One cost per (images, fresh rows) shape.
+                            let shape = &mut shapes[imgs.len() - 1][fresh];
+                            assert!(
+                                *shape == 0 || *shape == cost,
+                                "a record's cost is fixed by its shape"
+                            );
+                            *shape = cost;
+                            for &o in imgs {
+                                if seen[o] {
+                                    refs += 1;
+                                } else {
+                                    seen[o] = true;
+                                    lki_rows += 1;
+                                }
+                            }
+                            pends += 1;
+                        }
+                    }
+                }
+                // The deaths (a move each), after the pends took their images.
+                for (i, &o) in dying.iter().enumerate() {
+                    let ev = Event::zone_move(
+                        1,
+                        o,
+                        pack_dest(zone::graveyard(i / 10), Pos::Bottom),
+                        Cause::Destroy,
+                    );
+                    emit::<Undo, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+                }
+                for &o in &tokens {
+                    let ev = Event::zone_move(
+                        1,
+                        o,
+                        pack_dest(gx_state::zone::NONE, Pos::Bottom),
+                        Cause::Cease,
+                    );
+                    emit::<Undo, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+                }
+                let used = g.mark_buffer.head();
+                rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+                assert_eq!(armed.disarm(), 0, "the worst case allocates nothing");
+                assert!(*g == *at_mark, "rollback is byte-equal");
+                (used, lki_rows, refs, pends, tokens.len(), shapes)
+            }
         }
     };
 }
@@ -149,9 +275,9 @@ cases!(n8, 8);
 /// The wipe's arithmetic at N seats and S slots (01): the spell, 10 deaths a
 /// seat with their LKI writes (104 + 88 B), 40 `TriggerPend` rows a seat (80 B
 /// each), 5 token ceases a seat, and the control stack below the mark.
-/// The moves are measured from emitted events (`board_wipe`); the LKI and
-/// `TriggerPend` terms are *stated*, not measured, until those folds land
-/// (REVIEW-220 F8): replace them with emitted rows then.
+/// This is the ledger's *stated* arithmetic (88 B an LKI write, 80 B a
+/// `TriggerPend`), kept so the doc's figure stays pinned; the wipe measured from
+/// emitted records is `measured_wipe_fits_one_undo_mark`, which is larger.
 const fn wipe(n: usize, s: usize) -> usize {
     SPELL + 10 * n * (MOVE + 88) + 40 * n * 80 + 5 * n * MOVE + undo_control(s)
 }
@@ -199,4 +325,29 @@ fn board_wipe_moves_fit_one_undo_mark() {
     assert_eq!(wipe(8, n8::S), 53_296);
     assert!(wipe(4, n4::S) <= n4::capacity());
     assert!(wipe(8, n8::S) <= n8::capacity());
+}
+
+/// REVIEW-main-c078104 F36: the wipe measured from emitted events. A
+/// `TriggerPend` row journals 120 B with one image and 192 B with two (the
+/// record, its free word and trigger record, and 72 B for each image row it
+/// takes a reference on); the first holder of an image adds 16 B for the free
+/// word. The ledger's stated 80 B a pending row and 88 B an LKI write were
+/// arithmetic from before those folds landed. Measured, the four-seat wipe is
+/// 36,448 B with the control stack (4,024 B) under the 45,496 B buffer, not
+/// 26,776 B; at eight seats 72,896 B + 7,984 B under 90,616 B.
+#[test]
+fn measured_wipe_fits_one_undo_mark() {
+    let (used, rows, refs, pends, ceases, shapes) = n4::measured_wipe();
+    assert_eq!((rows, pends, ceases), (40, 160, 20));
+    assert_eq!(shapes, [[120, 136, 0], [192, 208, 0]]);
+    assert_eq!(refs, 264);
+    // 40 deaths and 20 ceases are a move each; 16 records name one image,
+    // 144 two; each of the 40 images is first held once (+16 B).
+    assert_eq!(used, 60 * MOVE + 16 * 120 + 144 * 192 + 40 * 16);
+    assert!(used + undo_control(n4::S) <= n4::capacity());
+    let (used8, rows8, _, pends8, ceases8, shapes8) = n8::measured_wipe();
+    assert_eq!((rows8, pends8, ceases8), (80, 320, 40));
+    assert_eq!(shapes8, shapes);
+    assert!(used8 + undo_control(n8::S) <= n8::capacity());
+    assert_eq!(used8, 2 * used);
 }

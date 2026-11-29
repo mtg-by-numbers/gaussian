@@ -518,3 +518,46 @@ fn a_skipped_first_turn_passes_to_the_next_seat() {
     let seats: Vec<_> = t.iter().map(|t| t.0).collect();
     assert_eq!(seats, [(seat + 1) % 4, (seat + 2) % 4], "{seats:?}");
 }
+
+/// CR 514.2, 616.1 (fx-turn4 F27 (b)): the cleanup batch that wears effects
+/// off holds a `ClearDamage` with an optional replacement (a choice), and 40
+/// "until end of turn" records, more than the 32 rows one watch call
+/// returns. The batch waits in a `Replace` frame; once it pops, the step
+/// runs the stage again, so the 8 records past the first 32 end too. Before
+/// the fix the stage was not repeated and they stayed live past the turn.
+#[test]
+fn a_cleanup_batch_that_waits_on_a_choice_still_ends_every_effect() {
+    let _s = serial();
+    let mut w = started::<Full, Log>(59, Log::new());
+    let s0 = first_priority(&mut w);
+    let c = on_battlefield(&mut w, 7, s0);
+    on_battlefield(&mut w, stub::MAY_KEEP_DAMAGE, s0);
+    inject(
+        &mut w,
+        &[Event::new(K::MarkDamage, 0).with_a(c.to_u32()).with_c(2)],
+    );
+    const N: usize = 40;
+    assert!(w.g.ce.len() >= N, "room for {N} effect records");
+    for k in 0..N {
+        add_ce(&mut w, k as u32, dur::END_OF_TURN, s0);
+    }
+    assert!((0..N).all(|k| ce_live(&w.g, k)));
+    let mut waited = 0;
+    let armed = gx_alloc::check::arm();
+    w.drive::<Full>(
+        |g, _| turn_no(g) == 2,
+        |cx, d| {
+            let kind = cx.frame(d.frame).map(|f| f.kind);
+            waited += usize::from(kind == Some(gx_core::control::FrameKind::Replace));
+        },
+    );
+    assert_eq!(armed.disarm(), 0);
+    assert!(waited > 0, "the cleanup batch waited in a Replace frame");
+    let log = w.log.rows();
+    let ends: Vec<u32> = where_(log, K::CeEnd).map(|(_, _, e)| e.c()).collect();
+    assert_eq!(ends.len(), N, "every record ends once: {ends:?}");
+    let batches: std::collections::BTreeSet<u16> =
+        where_(log, K::CeEnd).map(|(_, _, e)| e.batch).collect();
+    assert!(batches.len() >= 2, "the records span batches: {batches:?}");
+    assert!((0..N).all(|k| !ce_live(&w.g, k)), "none left live");
+}

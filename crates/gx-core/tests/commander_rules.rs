@@ -714,3 +714,58 @@ fn commander_game_keeps_the_autopay_option() {
         );
     }
 }
+
+/// CR 800.4a, 800.4d, 903.9a (fx-turn3 "Not done" 5, fx-turn4 item 7): the
+/// seat that owns a commander offered its return at the next check concedes
+/// while the `Sba` frame holds that `Choose`. The offer is withdrawn: the
+/// departed seat is asked nothing more, its commander (an object it owns)
+/// ceases to exist rather than going to the command zone, no `ZoneMove` to
+/// the command zone is logged, and the game goes on with the seats left.
+///
+/// Defect: the step after the departure fails with `Emit(Stale(..))`: the
+/// `Sba` frame still holds the commander's `ObjRef`, which ceased to exist
+/// with the leaver's objects, and the withdrawn offer re-reads it. Minimal
+/// reproduction: this test with the `#[ignore]` removed.
+#[test]
+#[ignore = "defect: step after a seat concedes at its commander offer fails with Emit(Stale)"]
+fn a_seat_that_concedes_at_its_commander_offer_is_asked_nothing() {
+    let (mut w, _) = W::new(8);
+    let c = w.commander(1, zone::battlefield(n4::N), 0);
+    w.em(Event::new(K::MarkDamage, 0).with_a(c.to_u32()).with_c(2));
+    let offer = w.next_sba_choice().expect("the 903.9a offer");
+    assert_eq!((offer.kind, offer.seat), (DecisionKind::Choose, 1));
+    assert_eq!(w.posing(&offer), Some(FrameKind::Sba));
+    let from = w.log.n;
+    let armed = gx_alloc::check::arm();
+    let alive = w.with(|cx| game::leave(cx, 1 << 1).unwrap());
+    assert!(alive, "three seats are left");
+    assert_eq!(w.left() & 0b10, 0b10, "seat 1 has left");
+    let mut src = StoreRng;
+    let mut env = Env::new(&mut src, &BOOK, &mut *w.x);
+    let o = step::<Full, Log, St, StoreRng>(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+    assert_eq!(armed.disarm(), 0);
+    let next = decision(o.expect("the game goes on after the departure"));
+    assert_ne!(next.answerer, 1, "the departed seat is asked nothing");
+    assert_ne!(next.seat, 1);
+    assert_ne!(
+        w.posing(&next),
+        Some(FrameKind::Sba),
+        "the withdrawn offer is not posed again"
+    );
+    let to_command = w.log.ev[from..w.log.n.min(8192)].iter().any(|e| {
+        e.event_kind() == Some(K::ZoneMove) && e.c() & 0xFF == u32::from(zone::command(n4::N))
+    });
+    assert!(
+        !to_command,
+        "no move to the command zone after the departure"
+    );
+    assert_ne!(
+        w.g.slots[c.slot as usize].zone,
+        zone::command(n4::N),
+        "its commander did not return"
+    );
+    assert!(
+        gx_state::store::resolve(w.g.regions().slots, c).is_none(),
+        "an object the departed seat owns has ceased to exist"
+    );
+}

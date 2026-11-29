@@ -264,6 +264,15 @@ pub mod stub {
     /// "Skip each of your steps; gain 1 life instead" (an instead routine on
     /// `StepBegin`, CR 614.10b: the step does not happen).
     pub const SKIP_STEP_GAIN: u16 = 0xFF0D;
+    /// "If damage would be removed from a permanent you control, you may
+    /// leave it marked instead" (an optional drop on `ClearDamage`: the
+    /// cleanup batch that holds it waits on a choice, CR 616.1, 514.2).
+    pub const MAY_KEEP_DAMAGE: u16 = 0xFF0E;
+    /// "If a permanent would enter the battlefield, you may have it enter the
+    /// battlefield instead" (optional; it rewrites nothing, so only its
+    /// choice shows: a batch holding an entering object waits on it,
+    /// CR 614.1a, 616.1).
+    pub const MAY_ENTER: u16 = 0xFF0F;
 
     const fn def(kind: K, routine: u16, affected: u16) -> ReplDef {
         ReplDef {
@@ -330,6 +339,22 @@ pub mod stub {
         filter::YOU,
     )];
 
+    const MAY_KEEP_DAMAGE_DEFS: [ReplDef; 1] = [ReplDef {
+        flags: flags::OPTIONAL,
+        ..def(K::ClearDamage, routine::code(routine::DROP, 0), filter::YOU)
+    }];
+
+    const MAY_ENTER_DEFS: [ReplDef; 1] = [ReplDef {
+        zq: 1 << ZoneClass::Enter as u16,
+        flags: flags::OPTIONAL,
+        // Exec zone code 2: the battlefield.
+        ..def(
+            K::ZoneMove,
+            routine::code(routine::REDIRECT, 2),
+            filter::ANY,
+        )
+    }];
+
     const MAY_DRAW_TWO_DEFS: [ReplDef; 1] = [ReplDef {
         flags: flags::OPTIONAL,
         ..DRAW_TWO_DEFS[0]
@@ -386,6 +411,8 @@ pub mod stub {
             "Stub Double Prevent One" => DOUBLE_PREVENT_ONE,
             "Stub Destroy Self To Exile" => DESTROY_SELF_TO_EXILE,
             "Stub Skip Step Gain" => SKIP_STEP_GAIN,
+            "Stub May Keep Damage" => MAY_KEEP_DAMAGE,
+            "Stub May Enter" => MAY_ENTER,
             // Triggered-ability stubs (08) share the scenario name table.
             _ => return crate::trig_index::stub::by_name(name),
         })
@@ -408,6 +435,8 @@ pub mod stub {
             DOUBLE_PREVENT_ONE => &DOUBLE_PREVENT_ONE_DEFS,
             DESTROY_SELF_TO_EXILE => &DESTROY_SELF_TO_EXILE_DEFS,
             SKIP_STEP_GAIN => &SKIP_STEP_GAIN_DEFS,
+            MAY_KEEP_DAMAGE => &MAY_KEEP_DAMAGE_DEFS,
+            MAY_ENTER => &MAY_ENTER_DEFS,
             _ => &[],
         }
     }

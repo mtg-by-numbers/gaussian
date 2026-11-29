@@ -7,18 +7,22 @@
 
 gx_alloc::install!();
 
+use gx_core::act;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng, apply, frame_at, step,
 };
 use gx_core::legal::{class, class_of};
+use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, record_to_words};
 use gx_state::event::{Event, EventKind as K, emit, emit::EmitStore};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
+use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
-use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, layer};
+use gx_view::derive::PullCx;
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -28,6 +32,13 @@ const ZERO: u16 = 102;
 const LEGEND: u16 = 103;
 const WALKER: u16 = 104;
 const BIG: u16 = 105;
+/// Routines of the invented continuous effects the combat check tests use:
+/// the object loses the creature type (613.1d), gains a type but stays a
+/// creature, and changes controller (613.1b). Each is `Filter::SELF` over
+/// the record's locked object.
+const LOSE_CREATURE: u16 = 900;
+const GAIN_ARTIFACT: u16 = 901;
+const STEAL: u16 = 902;
 
 /// Invented cards: a 2/2, a 0/0, a legendary 2/2, a planeswalker, a 5/5.
 struct Cards;
@@ -55,8 +66,23 @@ impl Program for Cards {
     fn statics(&self, _card: u16, _face: u8) -> &[Static] {
         &[]
     }
-    fn part(&self, _routine: u16, _part: u8) -> Option<Part> {
-        None
+    fn part(&self, routine: u16, part: u8) -> Option<Part> {
+        let (layer, op, arg) = match (routine, part) {
+            (LOSE_CREATURE, 0) => (layer::L4, Op::RemoveTypes, 1 << 3),
+            (GAIN_ARTIFACT, 0) => (layer::L4, Op::AddTypes, 1),
+            (STEAL, 0) => (layer::L2, Op::Control, Part::EFFECT_CONTROLLER),
+            _ => return None,
+        };
+        Some(Part {
+            layer,
+            op,
+            arg,
+            p: 0,
+            t: 0,
+            from_regs: false,
+            cda: false,
+            filter: Filter::SELF,
+        })
     }
 }
 
@@ -476,5 +502,148 @@ fn combat_a_phased_out_attacker_leaves_combat() {
     assert!(
         removed < end,
         "506.4: removed at {removed}, end of combat at {end}"
+    );
+}
+
+impl W {
+    /// Declares `a` (a permanent of the active seat) an attacker of seat
+    /// `target`, as the declare-attackers frame's fold does (508.1a).
+    fn attack(&mut self, a: ObjRef, target: u8) {
+        self.em(Event::new(K::DeclareAttacker, 1)
+            .with_a(a.to_u32())
+            .with_b(u32::from(target)));
+    }
+
+    /// Declares `b` a blocker of attacker `a` (509.1a).
+    fn block(&mut self, b: ObjRef, a: ObjRef) {
+        self.em(Event::new(K::DeclareBlocker, 1)
+            .with_a(b.to_u32())
+            .with_b(a.to_u32()));
+    }
+
+    /// One `CeAdd` through `act`, the way a resolving effect writes it: the
+    /// record's routine `routine`, scope and source `o`, controller `ctl`.
+    /// Returns the log row of the `CeAdd` and runs armed (zero allocations).
+    fn effect(&mut self, o: ObjRef, routine: u16, ctl: u8) -> usize {
+        let k = (0..self.g.ce.len())
+            .find(|&k| self.g.ce_free[k / 32] & (1 << (k % 32)) != 0)
+            .expect("a free effect record");
+        let mut r = CeRecord {
+            src: o.to_u32(),
+            scope: o.to_u32(),
+            routine,
+            dur_kind: dur::END_OF_TURN,
+            ..CeRecord::ZERO
+        };
+        r.set_controller(ctl);
+        r.set_flags(ce_flag::LOCKED);
+        let mut payload = [0u16; RECORD_WORDS];
+        assert!(record_to_words(&r, &mut payload));
+        let ev = Event::new(K::CeAdd, 0).with_a(0).with_c(k as u32);
+        let from = self.log.n;
+        let mut pcx = PullCx::new(&PROG, &mut *self.x);
+        let armed = gx_alloc::check::arm();
+        let r = act::act::<Full, Log, St>(
+            &mut self.g,
+            &mut self.d,
+            &mut *self.log,
+            &mut pcx,
+            &[ev],
+            &[],
+            &payload,
+        );
+        assert_eq!(armed.disarm(), 0, "act allocated");
+        r.unwrap();
+        (from..self.log.n)
+            .find(|&i| self.log.ev[i].event_kind() == Some(K::CeAdd))
+            .expect("the CeAdd was logged")
+    }
+
+    /// Combatant rows still live (removed rows are zeroed, not compacted).
+    fn live_combatants(&mut self) -> usize {
+        self.g
+            .regions()
+            .combatants
+            .iter()
+            .filter(|c| c.obj != 0)
+            .count()
+    }
+
+    /// The batch id of the first `RemoveFromCombat` for `o` since row `from`.
+    fn removed_in(&self, from: usize, o: ObjRef) -> Option<u16> {
+        self.rows(from, K::RemoveFromCombat)
+            .find(|e| e.a == o.to_u32())
+            .map(|e| e.batch)
+    }
+}
+
+/// CR 506.4, 613.1d (REVIEW-main-c078104 F26; 10 "Combat check"): an
+/// attacker that stops being a creature through a continuous effect is
+/// removed from combat by the check at the end of the `act` batch that
+/// wrote the effect, in that same batch. The effect's own row is a `CeAdd`,
+/// whose fold touches no combat byte, so only the check can remove it. An
+/// effect that leaves it a creature removes nothing. No `StepBegin`, damage
+/// or end of combat runs between the write and the assertion.
+#[test]
+fn the_act_check_removes_an_attacker_that_stops_being_a_creature() {
+    let mut w = W::new(3);
+    let a = w.active();
+    let def = next(a);
+    let bear = w.create(BEAR, a, 0);
+    let other = w.create(BEAR, a, 0);
+    w.attack(bear, def);
+    w.attack(other, def);
+    assert_eq!(w.live_combatants(), 2);
+    // Still a creature: nothing to remove.
+    let at = w.effect(bear, GAIN_ARTIFACT, a);
+    assert_eq!(w.removed_in(at, bear), None);
+    assert_eq!(w.live_combatants(), 2);
+    // No longer a creature: removed in the CeAdd's own batch.
+    let at = w.effect(bear, LOSE_CREATURE, a);
+    let ce = w.log.ev[at].batch;
+    assert_eq!(w.removed_in(at, bear), Some(ce), "same batch as the CeAdd");
+    assert_eq!(w.removed_in(at, other), None);
+    assert_eq!(w.live_combatants(), 1);
+    assert_eq!(w.g.slots[bear.slot as usize].status & status::ATTACKING, 0);
+    assert_ne!(w.g.slots[other.slot as usize].status & status::ATTACKING, 0);
+}
+
+/// CR 506.4, 509.1a, 613.1b (REVIEW-main-c078104 F26; 10 "Combat check"): a
+/// blocker whose controller changes to another *defending* seat leaves
+/// combat. The first check (a controller that is not defending at all) does
+/// not catch it, since the new controller is attacked too; only the check
+/// against the seat the blocker defends does. Four seats: the active seat
+/// attacks two opponents, one blocks for itself, then the other takes
+/// control of that blocker by a layer-2 effect (no `ControlChange` row). The
+/// attacker it blocked stays blocked (509.1h).
+#[test]
+fn the_act_check_removes_a_blocker_taken_by_another_defender() {
+    let mut w = W::new(5);
+    let a = w.active();
+    let (x, y) = {
+        let mut o = (0..4u8).filter(|&s| s != a);
+        (o.next().unwrap(), o.next().unwrap())
+    };
+    let atk_x = w.create(BEAR, a, 0);
+    let atk_y = w.create(BEAR, a, 0);
+    let wall = w.create(BEAR, x, 0);
+    w.attack(atk_x, x);
+    w.attack(atk_y, y);
+    w.block(wall, atk_x);
+    assert_eq!(w.live_combatants(), 3);
+    // A change that leaves the controller alone changes nothing.
+    let at = w.effect(wall, GAIN_ARTIFACT, x);
+    assert_eq!(w.removed_in(at, wall), None);
+    // Seat y takes the blocker: y defends too, but not the attacker it blocks.
+    let at = w.effect(wall, STEAL, y);
+    let ce = w.log.ev[at].batch;
+    assert_eq!(w.removed_in(at, wall), Some(ce), "same batch as the CeAdd");
+    assert_eq!(w.live_combatants(), 2);
+    assert_eq!(w.g.slots[wall.slot as usize].status & status::BLOCKING, 0);
+    assert_ne!(w.g.slots[atk_x.slot as usize].status & status::ATTACKING, 0);
+    assert_eq!(
+        w.removed_in(at, atk_x),
+        None,
+        "its attacker stays in combat"
     );
 }
