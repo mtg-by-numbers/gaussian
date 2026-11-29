@@ -28,12 +28,13 @@
 
 use core::mem::offset_of;
 
-use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
 use gx_state::store::d04_control_stack::{FrameGame, FrameHeader, FrameTurn};
 
 use super::step::{self, BASE, PHASE, id, steps_of};
-use super::{Ctx, Flow, FrameRef, StepError, priority};
+use super::{Ctx, Flow, FrameRef, GameStore, StepError, priority};
 
 const ACTIVE: usize = offset_of!(FrameTurn, active);
 const FLAGS: usize = offset_of!(FrameTurn, flags);
@@ -237,8 +238,8 @@ pub fn plan_next(pos: &mut Pos, p: &Plan) -> Next {
     Next::End
 }
 
-fn read_pos<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+fn read_pos<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Pos {
     let r = cx.read(f.at as usize + RESERVE, 2) as u16;
@@ -250,8 +251,8 @@ fn read_pos<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     }
 }
 
-fn write_pos<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+fn write_pos<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     old: Pos,
     pos: Pos,
@@ -266,8 +267,8 @@ fn write_pos<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     Ok(())
 }
 
-fn read_plan<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+fn read_plan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Plan {
     let turn_no = cx.read(f.at as usize + TURN_NO, 4) as u32;
@@ -286,8 +287,8 @@ fn read_plan<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     }
 }
 
-fn clear_skip<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+fn clear_skip<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     bit: u8,
 ) -> Result<(), StepError> {
@@ -304,8 +305,8 @@ fn clear_skip<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 /// (500.11) drops an ordinary turn instead: the bit clears and the frame
 /// passes to the next live seat in turn order, as though the skipped turn
 /// did not exist (no `TurnBegin`, the turn number unchanged).
-fn begin<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     fl: u8,
 ) -> Result<Flow, StepError> {
@@ -337,8 +338,8 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 }
 
 /// The `Turn` frame's handler.
-pub fn run<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
@@ -373,8 +374,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 /// after `step`, and that step's `Step` frame with its turn-based actions
 /// treated as done, so the next `step` gives priority (or ends the step,
 /// for untap and cleanup). The store must have no frames.
-pub fn enter<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+pub fn enter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     step_id: u8,
 ) -> Result<(), StepError> {
     if cx.g.regions().control.depth != 0 {

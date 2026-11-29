@@ -1,0 +1,56 @@
+//! `gx-core::control::size`: frame sizes (04 frame table, D7).
+
+use gx_state::store::d03_events_journal::Event as EventRow;
+use gx_state::store::d04_control_stack::{
+    FrameChoose, FrameGame, FrameHeader, FramePriority, FrameResolve, FrameStep, FrameTurn,
+};
+use gx_state::store::d05_cast_resolve::CastFrame;
+use gx_state::store::d07_replacement::ReplaceFrame;
+use gx_state::store::d09_sba::SbaFrame;
+use gx_state::store::d15_everything_in::FrameSubgame;
+
+use super::FrameKind;
+
+/// Object SBA checks with one slot bitset each in the `Sba` frame
+/// (09-sba-frame-map.toml, D21).
+pub const SBA_OBJECT_CHECKS: usize = 23;
+/// Seat masks after the `Sba` frame's bitsets (09-sba-frame-map.toml).
+pub const SBA_SEAT_MASKS: usize = 6;
+
+const fn pad8(n: usize) -> usize {
+    n.next_multiple_of(8)
+}
+
+/// Bytes of a frame of `kind`, header included, at slot count `s`; `k` is the
+/// staged-event count of a `Replace` frame and is ignored for every other
+/// kind (04 frame table, D7). Sizes come from the layout records where one
+/// exists; see the handoff's doc conflicts for the four that have none.
+pub const fn frame_size(kind: FrameKind, s: usize, k: usize) -> usize {
+    match kind {
+        FrameKind::Game => FrameGame::SIZE,
+        FrameKind::Turn => FrameTurn::SIZE,
+        FrameKind::Step => FrameStep::SIZE,
+        FrameKind::Priority => FramePriority::SIZE,
+        FrameKind::Cast | FrameKind::Activate => CastFrame::SIZE,
+        FrameKind::Resolve => FrameResolve::SIZE,
+        FrameKind::Choose => FrameChoose::SIZE,
+        // Seat, count, cursor, then one u16 index per pending row (S/4, 01
+        // ledger: 160 at four seats, 320 at eight): 336 at four seats, 656 at
+        // eight (04 frame table; no TOML).
+        FrameKind::TriggerOrder => FrameHeader::SIZE + 8 + 2 * (s / 4),
+        // Head, 23 S-bit sets, 6 seat masks, padded (09-sba-frame-map.toml).
+        FrameKind::Sba => pad8(SbaFrame::SIZE + SBA_OBJECT_CHECKS * (s / 8) + SBA_SEAT_MASKS),
+        // ReplaceFrame is drawn at four seats with k = 1: its two E-bit sets
+        // (E = S/4) scale, the rest does not (07-replace-frame.toml).
+        FrameKind::Replace => {
+            let fixed = ReplaceFrame::SIZE - FrameHeader::SIZE - 2 * (640 / 4 / 8) - EventRow::SIZE;
+            FrameHeader::SIZE + 2 * (s / 4 / 8) + fixed + EventRow::SIZE * k
+        }
+        // 04 frame table (10 owns the payloads; no TOML yet).
+        FrameKind::DeclareAttackers | FrameKind::DeclareBlockers => 32,
+        FrameKind::CombatDamage => 24,
+        FrameKind::Subgame => FrameSubgame::SIZE,
+        // Reserved (15): a header only until its group lands.
+        FrameKind::Melee => FrameHeader::SIZE,
+    }
+}

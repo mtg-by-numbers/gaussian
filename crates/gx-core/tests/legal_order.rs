@@ -5,6 +5,9 @@
 
 gx_alloc::install!();
 
+use gx_core::control::{Env, StoreRng};
+use gx_view::derive::NoProgram;
+
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, DecisionKind, FrameKind, Outcome, step};
 use gx_core::legal::{self, class, code};
@@ -29,48 +32,77 @@ fn fill_and_nth_agree_in_canonical_order() {
     let decks: [&[u16]; 4] = [&DECK, &DECK, &DECK, &DECK];
     {
         let mut log = ();
-        let mut cx = Ctx::<NoJournal, (), St>::new(&mut g, &mut d, &mut log, &mut x.staging);
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &NoProgram, &mut *x);
+        let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
         game::start(
             &mut cx,
             &Setup {
                 decks: &decks,
                 life: 20,
+                format: 0,
             },
         )
         .unwrap();
     }
+    let mut x2 = Box::new(Scratch::ZERO);
     let armed = gx_alloc::check::arm();
-    let Outcome::Decision(dec) =
-        step::<NoJournal, (), St, Scratch>(&mut g, &mut d, &mut (), &mut *x).unwrap()
-    else {
+    let Outcome::Decision(dec) = step::<NoJournal, (), St, StoreRng>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &mut Env::new(&mut StoreRng, &NoProgram, &mut *x),
+    )
+    .unwrap() else {
         panic!("no decision")
     };
-    let posing = {
+    let list = [x.legal[0], x.legal[1]];
+    {
         let mut log = ();
-        let mut st = [0u16; 1];
-        let mut cx = Ctx::<NoJournal, (), St>::new(&mut g, &mut d, &mut log, &mut st);
-        cx.frame(dec.frame).unwrap()
-    };
-    assert_eq!(posing.kind, FrameKind::Game);
-    let (n, disorder) = legal::check(&mut *g, posing, dec.kind);
-    assert_eq!((n, disorder), (dec.count as u32, 0));
-    for i in 0..n {
-        assert_eq!(
-            legal::nth(&mut *g, posing, dec.kind, i),
-            Some(x.legal[i as usize])
-        );
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &NoProgram, &mut *x2);
+        let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+        let posing = cx.frame(dec.frame).unwrap();
+        assert_eq!(posing.kind, FrameKind::Game);
+        let (n, disorder) = legal::check(&mut cx, posing, dec.kind);
+        assert_eq!((n, disorder), (dec.count as u32, 0));
+        for i in 0..n {
+            assert_eq!(
+                legal::nth(&mut cx, posing, dec.kind, i),
+                Some(list[i as usize])
+            );
+        }
+        assert_eq!(legal::nth(&mut cx, posing, dec.kind, n), None);
     }
-    assert_eq!(legal::nth(&mut *g, posing, dec.kind, n), None);
-    assert_eq!(
-        &x.legal[..2],
-        &[code(class::KEEP, 0), code(class::MULLIGAN, 0)]
-    );
-    assert!(legal::hit(&x.legal_tag, legal::store_addr(&*g), dec.tag));
+    assert_eq!(list, [code(class::KEEP, 0), code(class::MULLIGAN, 0)]);
+    let id = legal::Id {
+        addr: legal::store_addr(&*g),
+        generation: dec.tag,
+        frame: dec.frame,
+        seat: dec.seat,
+        kind: dec.kind as u8,
+    };
+    assert!(legal::hit(&x.legal_tag, id, dec.count));
+    let stale = legal::Id {
+        generation: dec.tag + 1,
+        ..id
+    };
+    assert!(!legal::hit(&x.legal_tag, stale, dec.count));
+    // W3-13: another seat's or frame's decision at the same generation misses.
     assert!(!legal::hit(
         &x.legal_tag,
-        legal::store_addr(&*g),
-        dec.tag + 1
+        legal::Id {
+            seat: id.seat ^ 1,
+            ..id
+        },
+        dec.count
     ));
+    assert!(!legal::hit(
+        &x.legal_tag,
+        legal::Id { frame: 8, ..id },
+        dec.count
+    ));
+    assert!(!legal::hit(&x.legal_tag, id, dec.count + 1));
     assert_eq!(armed.disarm(), 0);
     assert_eq!(dec.kind, DecisionKind::Mulligan);
 }
@@ -98,12 +130,19 @@ fn sink_counts_disorder_and_stops_at_nth() {
 /// keeps no tag (04 "Data": `apply` then uses `nth`).
 #[test]
 fn tag_set_clear_and_overflow() {
+    let id = |addr, generation| legal::Id {
+        addr,
+        generation,
+        frame: 0,
+        seat: 1,
+        kind: 5,
+    };
     let mut t = [0u8; 16];
-    legal::set_tag(&mut t, 0x1000, 7, 3, legal::LIST);
-    assert!(legal::hit(&t, 0x1000, 7));
-    assert!(!legal::hit(&t, 0x2000, 7));
+    legal::set_tag(&mut t, id(0x1000, 7), 3, legal::LIST);
+    assert!(legal::hit(&t, id(0x1000, 7), 3));
+    assert!(!legal::hit(&t, id(0x2000, 7), 3));
     legal::clear_tag(&mut t);
-    assert!(!legal::hit(&t, 0x1000, 7));
-    legal::set_tag(&mut t, 0x1000, 7, 2000, legal::LIST);
-    assert!(!legal::hit(&t, 0x1000, 7));
+    assert!(!legal::hit(&t, id(0x1000, 7), 3));
+    legal::set_tag(&mut t, id(0x1000, 7), 2000, legal::LIST);
+    assert!(!legal::hit(&t, id(0x1000, 7), 2000));
 }

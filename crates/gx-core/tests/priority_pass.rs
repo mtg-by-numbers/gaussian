@@ -6,6 +6,9 @@
 
 gx_alloc::install!();
 
+use gx_core::control::{Env, StoreRng};
+use gx_view::derive::NoProgram;
+
 use gx_core::control::choose;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Outcome, apply, step};
@@ -85,12 +88,15 @@ fn started<J: Journal, L: FullLog>(seed: u64, mut log: L) -> World<L> {
     let decks: [&[u16]; 4] = [&DECK, &DECK, &DECK, &DECK];
     let armed = gx_alloc::check::arm();
     {
-        let mut cx = Ctx::<J, L, St>::new(&mut g, &mut d, &mut log, &mut x.staging);
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &NoProgram, &mut *x);
+        let mut cx = Ctx::<J, L, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
         game::start(
             &mut cx,
             &Setup {
                 decks: &decks,
                 life: 40,
+                format: 0,
             },
         )
         .unwrap();
@@ -113,11 +119,15 @@ impl<L: FullLog> World<L> {
     fn drive<J: Journal>(
         &mut self,
         mut stop: impl FnMut(&St, &Decision) -> bool,
-        mut hook: impl FnMut(&mut Ctx<'_, J, L, St>, &Decision),
+        mut hook: impl FnMut(&mut Ctx<'_, '_, J, L, St, StoreRng>, &Decision),
     ) -> Decision {
-        let mut o =
-            step::<J, L, St, Scratch>(&mut self.g, &mut self.d, &mut self.log, &mut *self.x)
-                .unwrap();
+        let mut o = step::<J, L, St, StoreRng>(
+            &mut self.g,
+            &mut self.d,
+            &mut self.log,
+            &mut Env::new(&mut StoreRng, &NoProgram, &mut *self.x),
+        )
+        .unwrap();
         for _ in 0..10_000 {
             let Outcome::Decision(dec) = o else {
                 panic!("expected a decision, got {o:?}");
@@ -126,11 +136,13 @@ impl<L: FullLog> World<L> {
                 return dec;
             }
             {
-                let mut cx = Ctx::<J, L, St>::new(
+                let mut src = StoreRng;
+                let mut env = Env::new(&mut src, &NoProgram, &mut *self.x);
+                let mut cx = Ctx::<J, L, St, StoreRng>::new(
                     &mut self.g,
                     &mut self.d,
                     &mut self.log,
-                    &mut self.x.staging,
+                    &mut env,
                 );
                 hook(&mut cx, &dec);
             }
@@ -139,11 +151,11 @@ impl<L: FullLog> World<L> {
                 DecisionKind::Choose => self.choose += 1,
                 _ => {}
             }
-            o = apply::<J, L, St, Scratch>(
+            o = apply::<J, L, St, StoreRng>(
                 &mut self.g,
                 &mut self.d,
                 &mut self.log,
-                &mut *self.x,
+                &mut Env::new(&mut StoreRng, &NoProgram, &mut *self.x),
                 dec.tag,
                 0,
             )
@@ -153,7 +165,7 @@ impl<L: FullLog> World<L> {
     }
 }
 
-fn emit<J: Journal, L: FullLog>(cx: &mut Ctx<'_, J, L, St>, ev: Event) -> ObjRef {
+fn emit<J: Journal, L: FullLog>(cx: &mut Ctx<'_, '_, J, L, St, StoreRng>, ev: Event) -> ObjRef {
     cx.emit_with(&ev, &[]).unwrap()
 }
 
@@ -186,7 +198,9 @@ fn a_seat_that_left_is_skipped_and_three_passes_end_the_step() {
     let gone = (first.seat + 2) % 4;
     let from = w.log.n;
     {
-        let mut cx = Ctx::<Full, Log, St>::new(&mut w.g, &mut w.d, &mut w.log, &mut w.x.staging);
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &NoProgram, &mut *w.x);
+        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
         let b = cx.batch().unwrap();
         emit(&mut cx, Event::new(K::SeatLeaves, b).with_b(1 << gone));
     }
@@ -217,10 +231,12 @@ fn an_apnap_choice_asks_each_live_seat_in_turn_order() {
     let first = w.drive::<Full>(|_, d| d.kind == DecisionKind::Priority, |_, _| {});
     let from = w.log.n;
     {
-        let mut cx = Ctx::<Full, Log, St>::new(&mut w.g, &mut w.d, &mut w.log, &mut w.x.staging);
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &NoProgram, &mut *w.x);
+        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
         let p = cx.frame(first.frame).unwrap();
         let step_at = p.below;
-        cx.answer(first.frame, p.pc).unwrap();
+        cx.answer(first.frame, 0).unwrap();
         choose::push(
             &mut cx,
             &choose::Spec {

@@ -21,12 +21,13 @@ use core::mem::offset_of;
 
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::{FrameHeader, FrameStep};
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 
-use super::{Ctx, Flow, FrameKind, FrameRef, StepError, choose, priority};
+use super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError, choose, priority};
 
 /// Step ids (the `StepBegin` and `StepEnd` operand; CR 500.1), in base
 /// turn-plan order. The ids follow 16's `STEP` words.
@@ -154,8 +155,8 @@ const BATCH: usize = offset_of!(FrameStep, batch);
 const ACTIVE: usize = offset_of!(SeatHeader, active);
 
 /// Pushes the `Step` frame for `step` at [`pc::BEGIN`].
-pub fn push<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     step: u8,
 ) -> Result<u16, StepError> {
     let mut body = [0u8; FrameStep::SIZE - H];
@@ -182,8 +183,8 @@ pub fn active<G: EmitStore>(g: &mut G) -> u8 {
 }
 
 /// The `Step` frame's handler.
-pub fn run<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
@@ -230,8 +231,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 /// CR 117.3a: the active seat (or, if it has left, the next live seat,
 /// 800.4j) receives priority; the step resumes at [`pc::END`] when the
 /// `Priority` frame pops (500.2).
-fn give_priority<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+fn give_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<(), StepError> {
     cx.set_pc(f.at, pc::END)?;
@@ -244,8 +245,8 @@ fn give_priority<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 }
 
 /// The step's turn-based actions (CR 117.2c, 502.3, 504.1, 514.1).
-fn actions<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+fn actions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     step: u8,
 ) -> Result<(), StepError> {
@@ -268,8 +269,8 @@ fn actions<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 
 /// CR 502.1 phasing: **not built** (no `PhaseOut` or `PhaseIn` fold yet);
 /// nothing phases.
-fn phasing<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    _cx: &mut Ctx<'_, J, L, G>,
+fn phasing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    _cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<(), StepError> {
     Ok(())
 }
@@ -277,8 +278,8 @@ fn phasing<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 /// CR 508.1 declaring attackers: **not built** (10's `DeclareAttackers`
 /// frame); no creature attacks, so the declare blockers and combat damage
 /// steps are skipped (508.8, [`crate::control::turn`]).
-fn declare_attackers<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    _cx: &mut Ctx<'_, J, L, G>,
+fn declare_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    _cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<(), StepError> {
     Ok(())
 }
@@ -291,8 +292,8 @@ pub fn attackers_declared<G: EmitStore>(_g: &mut G) -> bool {
 
 /// CR 514.3a: whether SBAs were performed or abilities triggered during this
 /// cleanup. Stub: the `Sba` and `TriggerOrder` frames are not built.
-fn cleanup_gives_priority<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    _cx: &mut Ctx<'_, J, L, G>,
+fn cleanup_gives_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    _cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> bool {
     false
 }
@@ -317,11 +318,11 @@ fn entry<G: EmitStore>(g: &mut G, z: u8, i: usize) -> Option<(ObjRef, u16, u8, u
 /// CR 502.3: the active seat's tapped permanents untap, simultaneously (one
 /// event batch). Phased-out permanents are treated as though they do not
 /// exist (702.26b). Untap restrictions (chars) are not built.
-fn untap<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     a: usize,
 ) -> Result<(), StepError> {
-    let bf = zone::battlefield(cx.seats());
+    let bf = zone::battlefield(cx.layout_seats());
     let mut b = None;
     let mut i = 0;
     while let Some((o, st, ctl, _)) = entry(cx.g, bf, i) {
@@ -340,8 +341,8 @@ fn untap<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 
 /// CR 504.1: the active seat draws a card (an empty library sets the
 /// drew-from-empty flag, 704.5b).
-fn draw<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+fn draw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     a: usize,
 ) -> Result<(), StepError> {
     let top = entry(cx.g, zone::library(a), 0).map_or(0, |e| e.0.to_u32());
@@ -365,8 +366,8 @@ fn hand_count<G: EmitStore>(g: &mut G, s: usize) -> u32 {
 /// CR 514.1: with more cards than the maximum hand size, the active seat
 /// chooses that many to discard: a `Choose` frame over its hand, each pick
 /// delivered to [`receive`]. The discards share the step's batch.
-fn discard_to_hand_size<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+fn discard_to_hand_size<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     a: usize,
 ) -> Result<(), StepError> {
@@ -394,8 +395,8 @@ fn discard_to_hand_size<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 
 /// A `Choose` pick delivered to a `Step` frame: the cleanup discard (CR
 /// 514.1, 701.9) moves the card to its owner's graveyard in the step's batch.
-pub fn receive<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+pub fn receive<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     dest: FrameRef,
     seat: u8,
     pick: ObjRef,
@@ -413,10 +414,10 @@ pub fn receive<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 
 /// CR 514.2: all damage marked on permanents (phased-out ones included) is
 /// removed, in one batch. "Until end of turn" effects (`CeEnd`) are not built.
-fn wear_off<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<(), StepError> {
-    let bf = zone::battlefield(cx.seats());
+    let bf = zone::battlefield(cx.layout_seats());
     let mut b = None;
     let mut i = 0;
     while let Some((o, st, _, dmg)) = entry(cx.g, bf, i) {
@@ -435,8 +436,8 @@ fn wear_off<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 
 /// CR 500.4: unspent mana empties from each seat's pool as the step ends;
 /// `EmptyPool` is emitted only for a pool that holds something.
-fn empty_pools<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+fn empty_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     b: u16,
 ) -> Result<(), StepError> {
     let n = cx.seats();
@@ -455,8 +456,8 @@ fn empty_pools<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 
 /// The end of the step: pools empty, `StepEnd` (CR 500.2, 500.4); then the
 /// frame pops, or a cleanup that gave priority begins again (514.3a).
-fn end<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     step: u8,
 ) -> Result<(), StepError> {

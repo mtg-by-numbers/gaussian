@@ -24,12 +24,13 @@ use core::mem::offset_of;
 
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::{FrameHeader, FramePriority, FrameResolve};
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone;
 
-use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, StepError};
+use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, class, class_of, code};
 
 const H: usize = FrameHeader::SIZE;
@@ -72,8 +73,8 @@ pub fn holder<G: EmitStore>(g: &mut G) -> u8 {
 /// Pushes a `Priority` frame with the counter at zero, the live seats
 /// recorded, and gives priority to `to` (`PriorityTo` only when the holder
 /// changes; CR 117.3a, 117.3b).
-pub fn push<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     to: u8,
 ) -> Result<u16, StepError> {
     if holder(cx.g) != to {
@@ -87,8 +88,8 @@ pub fn push<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     cx.push(FrameKind::Priority, 0, &body)
 }
 
-fn give<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+fn give<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     to: u8,
 ) -> Result<(), StepError> {
     let b = cx.batch()?;
@@ -102,8 +103,8 @@ fn give<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 /// `TriggerOrder` frames land; then it pushes the `Sba` frame and returns
 /// `Some(Flow::Continue)`. The loop-done flag is already set, so once those
 /// frames pop, the decision follows.
-pub fn before_priority<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+pub fn before_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<Option<Flow>, StepError> {
     if let Some(flow) = sba_hook(cx)? {
         return Ok(Some(flow));
@@ -112,15 +113,15 @@ pub fn before_priority<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 }
 
 /// Hook into the `Sba` frame (09 "Flow"): stub, no SBA is checked yet.
-fn sba_hook<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    _cx: &mut Ctx<'_, J, L, G>,
+fn sba_hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    _cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<Option<Flow>, StepError> {
     Ok(None)
 }
 
 /// Hook into the `TriggerOrder` frame (08): stub, no trigger is pending yet.
-fn trigger_hook<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    _cx: &mut Ctx<'_, J, L, G>,
+fn trigger_hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    _cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<Option<Flow>, StepError> {
     Ok(None)
 }
@@ -142,8 +143,8 @@ fn stack_top<G: EmitStore>(g: &mut G) -> Option<(ObjRef, u8)> {
 /// CR 117.4 with a non-empty stack: the counter resets, the loop runs again
 /// after the resolution (117.5) and a `Resolve` frame is pushed for the top
 /// object (its handler lands with 05; `step` halts at it until then).
-fn resolve_top<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+fn resolve_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     top: ObjRef,
     ctl: u8,
@@ -164,8 +165,8 @@ fn resolve_top<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 }
 
 /// The `Priority` frame's handler (CR 117.4, 117.5, 500.2).
-pub fn run<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
@@ -199,8 +200,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 /// Answers a priority decision. Pass (CR 117.3d): the counter rises by one
 /// and priority moves to the next live seat in turn order. Every other
 /// action class is not offered yet.
-pub fn resume<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     d: Decision,
     action: u32,
@@ -219,7 +220,12 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 /// The priority decision's legal list in canonical order: pass only, which
 /// is always entry 0 (CR 117.3d). Casting, activating and special actions
 /// come with `cast_cand` (05).
-pub fn enumerate<G: EmitStore>(_g: &mut G, _f: FrameRef, kind: DecisionKind, sink: &mut Sink) {
+pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    _cx: &mut Ctx<'_, '_, J, L, G, C>,
+    _f: FrameRef,
+    kind: DecisionKind,
+    sink: &mut Sink,
+) {
     if kind == DecisionKind::Priority {
         sink.push(code(class::PASS, 0));
     }

@@ -5,9 +5,10 @@
 
 gx_alloc::install!();
 
-use gx_core::control::{Ctx, FrameKind, StepError, frame_size, stalls};
+use gx_core::control::{Ctx, Env, FrameKind, StepError, StoreRng, frame_size};
 use gx_state::journal::{Capacity, NoJournal};
 use gx_state::store::{n4, n8};
+use gx_view::derive::NoProgram;
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -47,11 +48,13 @@ fn every_frame_kind_round_trips_push_and_pop() {
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
     let start = *g;
-    let mut staging = [0u16; 16];
+    let mut x = Box::new(gx_state::scratch::n4::Scratch::ZERO);
+    let mut src = StoreRng;
+    let mut env = Env::new(&mut src, &NoProgram, &mut *x);
     let mut log = ();
     let armed = gx_alloc::check::arm();
     {
-        let mut cx = Ctx::<NoJournal, (), St>::new(&mut g, &mut d, &mut log, &mut staging);
+        let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
         let mut ats = [0u16; 16];
         for (i, k) in FrameKind::ALL.iter().enumerate() {
             let size = frame_size(*k, 640, 0);
@@ -90,9 +93,12 @@ fn eight_seat_frames_round_trip() {
     let _s = serial();
     let mut g = Box::new(n8::Store::EMPTY);
     let mut d = Box::new(n8::Derived::ZERO);
-    let mut staging = [0u16; 4];
+    let mut x = Box::new(gx_state::scratch::n8::Scratch::ZERO);
+    let mut src = StoreRng;
+    let mut env = Env::new(&mut src, &NoProgram, &mut *x);
     let mut log = ();
-    let mut cx = Ctx::<NoJournal, (), n8::Store>::new(&mut g, &mut d, &mut log, &mut staging);
+    let armed = gx_alloc::check::arm();
+    let mut cx = Ctx::<NoJournal, (), n8::Store, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
     for k in [
         FrameKind::Game,
         FrameKind::Sba,
@@ -107,6 +113,7 @@ fn eight_seat_frames_round_trip() {
         cx.pop().unwrap();
     }
     assert!(cx.top().is_none());
+    assert_eq!(armed.disarm(), 0);
 }
 
 /// A push past `6 x S` bytes is a capacity stall: counted, returned, and the
@@ -116,11 +123,12 @@ fn a_full_stack_is_a_counted_capacity_stall() {
     let _s = serial();
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
-    let mut staging = [0u16; 4];
+    let mut x = Box::new(gx_state::scratch::n4::Scratch::ZERO);
+    let mut src = StoreRng;
+    let mut env = Env::new(&mut src, &NoProgram, &mut *x);
     let mut log = ();
-    let before = stalls();
     let armed = gx_alloc::check::arm();
-    let mut cx = Ctx::<NoJournal, (), St>::new(&mut g, &mut d, &mut log, &mut staging);
+    let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
     cx.push(FrameKind::Game, 0, &[]).unwrap();
     cx.push(FrameKind::Sba, 0, &[]).unwrap();
     cx.push(FrameKind::Sba, 0, &[]).unwrap();
@@ -136,5 +144,5 @@ fn a_full_stack_is_a_counted_capacity_stall() {
     assert_eq!(cx.g.control.used, used);
     assert_eq!(cx.g.frames, snap);
     assert_eq!(armed.disarm(), 0);
-    assert_eq!(stalls(), before + 1);
+    assert!(gx_core::control::is_stall(&e));
 }

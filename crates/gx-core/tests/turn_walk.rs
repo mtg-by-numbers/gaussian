@@ -7,6 +7,9 @@
 
 gx_alloc::install!();
 
+use gx_core::control::{Env, StoreRng};
+use gx_view::derive::NoProgram;
+
 use gx_core::control::game::{self, Setup};
 use gx_core::control::step::id;
 use gx_core::control::{Ctx, Decision, DecisionKind, Outcome, apply, step};
@@ -86,12 +89,15 @@ fn started<J: Journal, L: FullLog>(seed: u64, mut log: L) -> World<L> {
     let decks: [&[u16]; 4] = [&DECK, &DECK, &DECK, &DECK];
     let armed = gx_alloc::check::arm();
     {
-        let mut cx = Ctx::<J, L, St>::new(&mut g, &mut d, &mut log, &mut x.staging);
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &NoProgram, &mut *x);
+        let mut cx = Ctx::<J, L, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
         game::start(
             &mut cx,
             &Setup {
                 decks: &decks,
                 life: 40,
+                format: 0,
             },
         )
         .unwrap();
@@ -114,11 +120,15 @@ impl<L: FullLog> World<L> {
     fn drive<J: Journal>(
         &mut self,
         mut stop: impl FnMut(&St, &Decision) -> bool,
-        mut hook: impl FnMut(&mut Ctx<'_, J, L, St>, &Decision),
+        mut hook: impl FnMut(&mut Ctx<'_, '_, J, L, St, StoreRng>, &Decision),
     ) -> Decision {
-        let mut o =
-            step::<J, L, St, Scratch>(&mut self.g, &mut self.d, &mut self.log, &mut *self.x)
-                .unwrap();
+        let mut o = step::<J, L, St, StoreRng>(
+            &mut self.g,
+            &mut self.d,
+            &mut self.log,
+            &mut Env::new(&mut StoreRng, &NoProgram, &mut *self.x),
+        )
+        .unwrap();
         for _ in 0..10_000 {
             let Outcome::Decision(dec) = o else {
                 panic!("expected a decision, got {o:?}");
@@ -127,11 +137,13 @@ impl<L: FullLog> World<L> {
                 return dec;
             }
             {
-                let mut cx = Ctx::<J, L, St>::new(
+                let mut src = StoreRng;
+                let mut env = Env::new(&mut src, &NoProgram, &mut *self.x);
+                let mut cx = Ctx::<J, L, St, StoreRng>::new(
                     &mut self.g,
                     &mut self.d,
                     &mut self.log,
-                    &mut self.x.staging,
+                    &mut env,
                 );
                 hook(&mut cx, &dec);
             }
@@ -140,11 +152,11 @@ impl<L: FullLog> World<L> {
                 DecisionKind::Choose => self.choose += 1,
                 _ => {}
             }
-            o = apply::<J, L, St, Scratch>(
+            o = apply::<J, L, St, StoreRng>(
                 &mut self.g,
                 &mut self.d,
                 &mut self.log,
-                &mut *self.x,
+                &mut Env::new(&mut StoreRng, &NoProgram, &mut *self.x),
                 dec.tag,
                 0,
             )
@@ -154,7 +166,7 @@ impl<L: FullLog> World<L> {
     }
 }
 
-fn emit<J: Journal, L: FullLog>(cx: &mut Ctx<'_, J, L, St>, ev: Event) -> ObjRef {
+fn emit<J: Journal, L: FullLog>(cx: &mut Ctx<'_, '_, J, L, St, StoreRng>, ev: Event) -> ObjRef {
     cx.emit_with(&ev, &[]).unwrap()
 }
 
@@ -306,7 +318,9 @@ fn an_extra_turn_and_added_steps_run_from_the_plan() {
     let first = w.drive::<Full>(|_, d| d.kind == DecisionKind::Priority, |_, _| {});
     let s0 = first.seat;
     {
-        let mut cx = Ctx::<Full, Log, St>::new(&mut w.g, &mut w.d, &mut w.log, &mut w.x.staging);
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &NoProgram, &mut *w.x);
+        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
         let b = cx.batch().unwrap();
         emit(&mut cx, Event::new(K::AddTurn, b).with_seat(s0));
         let combat = gx_core::control::step::PHASE | gx_core::control::step::phase::COMBAT;
@@ -349,7 +363,9 @@ fn a_skipped_step_does_not_run() {
     let first = w.drive::<Full>(|_, d| d.kind == DecisionKind::Priority, |_, _| {});
     let s0 = first.seat;
     {
-        let mut cx = Ctx::<Full, Log, St>::new(&mut w.g, &mut w.d, &mut w.log, &mut w.x.staging);
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &NoProgram, &mut *w.x);
+        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
         let b = cx.batch().unwrap();
         for bit in [1u32, 2, 3] {
             emit(
@@ -402,7 +418,15 @@ fn rollback_of_a_mark_taken_mid_turn_restores_the_stack_byte_equal() {
     );
     let snap = *w.g;
     let h = open_mark::<Undo, (), St>(&mut w.g, &()).unwrap();
-    apply::<Undo, (), St, Scratch>(&mut w.g, &mut w.d, &mut (), &mut *w.x, main.tag, 0).unwrap();
+    apply::<Undo, (), St, StoreRng>(
+        &mut w.g,
+        &mut w.d,
+        &mut (),
+        &mut Env::new(&mut StoreRng, &NoProgram, &mut *w.x),
+        main.tag,
+        0,
+    )
+    .unwrap();
     w.drive::<Undo>(
         |g, d| {
             d.kind == DecisionKind::Priority && turn_no(g) == 2 && g.turn_plan.cursor == id::UPKEEP
@@ -438,7 +462,9 @@ fn entering_mid_turn_resumes_the_plan_at_that_step() {
     }
     let armed = gx_alloc::check::arm();
     {
-        let mut cx = Ctx::<Full, Log, St>::new(&mut g, &mut d, &mut log, &mut x.staging);
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &NoProgram, &mut *x);
+        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
         gx_core::control::turn::enter(&mut cx, id::END).unwrap();
     }
     let mut w = World {

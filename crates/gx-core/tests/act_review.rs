@@ -12,7 +12,8 @@ gx_alloc::install!();
 
 use gx_core::act::{self, ActError, Acted};
 use gx_core::control::replace as rframe;
-use gx_core::control::{Ctx, FrameKind};
+use gx_core::control::{Ctx, DecisionKind, Env, FrameKind, StoreRng};
+use gx_core::legal::{self, class, code};
 use gx_core::replace::{self, DECLINE, ReplError, result};
 use gx_state::event::{EmitDerived, Event, EventKind as K, emit, facet};
 use gx_state::journal::NoJournal;
@@ -46,8 +47,11 @@ impl Game {
             x: Box::new(gx_state::scratch::n4::Scratch::ZERO),
             next: 0,
         };
-        let (mut log, mut none) = ((), [0u16; 0]);
-        let mut cx = Ctx::<NoJournal, (), St>::new(&mut t.g, &mut t.d, &mut log, &mut none);
+        let mut log = ();
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &NoProgram, &mut *t.x);
+        let mut cx =
+            Ctx::<NoJournal, (), St, StoreRng>::new(&mut t.g, &mut t.d, &mut log, &mut env);
         cx.push(FrameKind::Melee, 0, &[]).unwrap();
         t
     }
@@ -88,11 +92,11 @@ impl Game {
     /// Answers the open `Replace` frame with `entry` (or `DECLINE | entry`).
     fn answer(&mut self, entry: u16) -> Acted {
         let armed = gx_alloc::check::arm();
-        let r = rframe::answer::<NoJournal, (), St>(
+        let r = rframe::answer::<NoJournal, (), St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut (),
-            &mut PullCx::new(&NoProgram, &mut *self.x),
+            &mut Env::new(&mut StoreRng, &NoProgram, &mut *self.x),
             entry,
         );
         assert_eq!(armed.disarm(), 0, "answer allocated");
@@ -101,9 +105,14 @@ impl Game {
 
     /// The open frame's lowest candidate.
     fn first_choice(&mut self) -> u16 {
-        let f = Ctx::<NoJournal, (), St>::new(&mut self.g, &mut self.d, &mut (), &mut [])
-            .top()
-            .unwrap();
+        let f = Ctx::<NoJournal, (), St, StoreRng>::new(
+            &mut self.g,
+            &mut self.d,
+            &mut (),
+            &mut Env::new(&mut StoreRng, &NoProgram, &mut *self.x),
+        )
+        .top()
+        .unwrap();
         assert_eq!(f.kind, FrameKind::Replace);
         repl_index::first(&rframe::choices(&mut *self.g, f)).unwrap() as u16
     }
@@ -252,6 +261,56 @@ fn a_lone_optional_replacement_asks() {
     );
 }
 
+/// The legal list of a lone optional replacement offers both answers, apply
+/// then decline (`CHOOSE | i`, `CHOOSE | (DECLINE | i)`), in canonical
+/// order; answering with the decline code leaves the draw as it was: one
+/// card from the library, none of the replacement's effect.
+#[test]
+fn a_lone_optional_replacement_offers_apply_and_decline() {
+    let mut t = Game::new();
+    for _ in 0..4 {
+        t.card(7, 0, zone::library(0));
+    }
+    t.bf(stub::MAY_DRAW_TWO, 0);
+    let a = t.act(&[Event::draw(0, 0, 0)]);
+    assert!(matches!(a, Acted::Suspended { .. }), "{a:?}");
+    let e = t.first_choice();
+    let mut out = [0u32; 4];
+    let (n, disorder) = {
+        let mut src = StoreRng;
+        let mut log = ();
+        let mut env = Env::new(&mut src, &NoProgram, &mut *t.x);
+        let mut cx =
+            Ctx::<NoJournal, (), St, StoreRng>::new(&mut t.g, &mut t.d, &mut log, &mut env);
+        let f = cx.top().unwrap();
+        assert_eq!(f.kind, FrameKind::Replace);
+        let mut sink = legal::Sink::all(&mut out);
+        let armed = gx_alloc::check::arm();
+        legal::enumerate(&mut cx, f, DecisionKind::Choose, &mut sink);
+        assert_eq!(armed.disarm(), 0, "enumerate allocated");
+        (sink.count(), sink.disorder())
+    };
+    assert_eq!((n, disorder), (2, 0));
+    assert_eq!(
+        out[..2],
+        [
+            code(class::CHOOSE, u32::from(e)),
+            code(class::CHOOSE, u32::from(DECLINE | e))
+        ]
+    );
+    let lib =
+        t.g.slots
+            .iter()
+            .filter(|s| s.zone == zone::library(0))
+            .count();
+    t.answer((out[1] & 0x00ff_ffff) as u16);
+    let count = |z| t.g.slots.iter().filter(|s| s.zone == z).count();
+    assert_eq!(
+        (count(zone::hand(0)), count(zone::library(0))),
+        (1, lib - 1)
+    );
+}
+
 /// A mandatory entry cannot be declined.
 #[test]
 fn a_mandatory_entry_cannot_be_declined() {
@@ -264,11 +323,11 @@ fn a_mandatory_entry_cannot_be_declined() {
         Acted::Suspended { .. }
     ));
     let e = t.first_choice();
-    let r = rframe::answer::<NoJournal, (), St>(
+    let r = rframe::answer::<NoJournal, (), St, StoreRng>(
         &mut t.g,
         &mut t.d,
         &mut (),
-        &mut PullCx::new(&NoProgram, &mut *t.x),
+        &mut Env::new(&mut StoreRng, &NoProgram, &mut *t.x),
         DECLINE | e,
     );
     assert_eq!(
