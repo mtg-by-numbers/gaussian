@@ -181,7 +181,7 @@ pub fn next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Auto::Pay;
     }
     let prog = cx.env.derive.prog;
-    let mine = act_::controlled(cx, seat);
+    let mine = act_::controlled(cx, seat, true);
     let mut taken = [0u32; SLOT_WORDS];
     let mut low: Option<(u16, u8)> = None;
     let sources: u32 = mine.iter().map(|w| w.count_ones()).sum();

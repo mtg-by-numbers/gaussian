@@ -364,6 +364,10 @@ pub struct Parts<'a> {
     pub repl_index: &'a mut [u8],
     /// The `trig_index` region (08).
     pub trig_index: &'a mut [u8],
+    /// The `mana_potential` region (05): its first `2 x N x S/8` bytes hold
+    /// the per-seat activation sets `sba_cand`'s refresh keeps
+    /// ([`crate::act_sets`]).
+    pub mana_potential: &'a mut [u8],
     /// `chars`: one 48-byte `ChEntry` per slot (06).
     pub chars: &'a mut [u8],
     /// `ce` entries: 32 bytes each, S/2 of them (06).
@@ -386,6 +390,8 @@ pub struct View<'a> {
     pub repl_index: &'a [u8],
     /// The `trig_index` region.
     pub trig_index: &'a [u8],
+    /// The `mana_potential` region (see [`Parts::mana_potential`]).
+    pub mana_potential: &'a [u8],
     /// `chars`.
     pub chars: &'a [u8],
     /// `ce` entries.
@@ -609,6 +615,7 @@ fn check(facts: &Facts<'_>, parts: &Parts<'_>, work: &WorkParts<'_>) -> Result<(
     let ok = facts.n == parts.n
         && facts.slots.len() == s
         && parts.chars.len() == ChEntry::SIZE * s
+        && parts.mana_potential.len() >= crate::act_sets::bytes(facts.n, s)
         && parts.ce_entries.len() == 32 * (s / 2)
         && parts.ce_orders.len() == 14 * (s / 2)
         && crate::sba_cand::region_fits(parts.sba_cand.len(), s)

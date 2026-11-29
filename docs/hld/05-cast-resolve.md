@@ -169,6 +169,20 @@ mana-ability bit (605.1a) are sources in `mana_potential` and are offered in
 the `Cast` stage 6 mana window and by `PAY_COST`. An ability that adds mana but
 whose own cost or effect moves a library card has no bit: it is an ordinary
 activated ability, listed by `legal` only with priority, and it uses the stack.
+**Activation sets (built first).** The listing walks no permanent it does
+not have to. The first 2 x N x (S/8 + 8) bytes of the `mana_potential` region
+(the Hall planes that follow are unbuilt) hold, per seat, two slot sets and
+their word masks: the **activators** (a battlefield permanent that `chars`
+says the seat controls in layer 2, that has not lost all abilities, and whose
+face has an activated ability, CR 602.1, 613.1b, 613.1f) and the **mana
+sources** among them (CR 605.1a). `sba_cand`'s refresh keeps them, re-testing
+the slots whose zone, incarnation, controller, base characteristics or
+`chars` entry moved, and rebuilding every slot on a full refresh, so rollback
+and fork restore them with the view. `activate::list`, `potential` and the
+autopay pick visit the members only; phasing (CR 702.26b) is a store bit and
+is tested at the read. The set is a superset gate: `ready` still decides each
+ability. No byte is added to the ledger.
+
 `mana_potential` keeps a 32-byte header and
 12 planes of 64 `u16` cells per seat (1,568 bytes), each indexed by the
 six-bit producible-type mask. A plane holds the units of one key, a

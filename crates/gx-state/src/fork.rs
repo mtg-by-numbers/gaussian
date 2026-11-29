@@ -9,7 +9,9 @@
 //! `derived` except three kinds of dead bytes: the mark buffer past its head
 //! (`MarkBuffer::fork_from`), control-stack bytes at or above both stores'
 //! `used` (zero in both, D7), and the regions of views not built yet
-//! (`mana_potential`, `cast_cand`, `seat_view`: zero in every `derived`).
+//! (`mana_potential`, `cast_cand`, `seat_view`: zero in every `derived`),
+//! except the first `2 x N x (S/8 + 8)` bytes of `mana_potential`, which hold the
+//! activation sets (gx-view `act_sets`) and are copied.
 //! A const assert holds that the copied and skipped regions sum to each
 //! record's size, so a new region cannot be missed silently.
 
@@ -54,7 +56,11 @@ macro_rules! layout {
         /// The fork of this layout.
         pub mod $m {
             use super::size;
-            use crate::store::$m::{Derived, Store};
+            use crate::store::$m::{Derived, N, S, Store};
+
+            /// Bytes of `mana_potential` the activation sets use (gx-view
+            /// `act_sets::bytes`).
+            const ACT_SETS: usize = 2 * N * (S / 8 + 8);
 
             // Every region is copied or named as skipped (frames, mark
             // buffer; the three unbuilt views).
@@ -85,6 +91,12 @@ macro_rules! layout {
                 dg.mark_buffer.fork_from(&g.mark_buffer);
                 store_fields!(copy!(dg, g;));
                 derived_fields!(copy!(dd, d;));
+                if let (Some(to), Some(from)) = (
+                    dd.mana_potential.get_mut(..ACT_SETS),
+                    d.mana_potential.get(..ACT_SETS),
+                ) {
+                    to.copy_from_slice(from);
+                }
             }
 
             /// Whether two stores hold the same live bytes: every region

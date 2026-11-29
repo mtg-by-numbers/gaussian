@@ -193,7 +193,7 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | padding | next region on 8 bytes | 01 | to 8 B | 4 | 4 | 8-byte regions |
 | `sba_cand` | 23 slot sets, 6 seat masks, legend groups | [09](09-sba.md) | 4 + 23 x S/8 + 6 + 4 x S/8 | 2,170 | 4,330 | [D21](00-decisions.md): one set per object check (CR 704.5) |
 | padding | next region on 8 bytes | 01 | to 8 B | 6 | 6 | 8-byte regions |
-| `mana_potential` | 32-byte header and 12 planes of 64 u16 cells per seat; source per slot | [05](05-cast-resolve.md) | 1,568 B x N + 4 B x S | 8,832 | 17,664 | per seat and per source (CR 106) |
+| `mana_potential` | 32-byte header and 12 planes of 64 u16 cells per seat; source per slot; the first 2 x N x (S/8 + 8) bytes hold the activation sets (no derived byte added: the region is reserved, unbuilt) | [05](05-cast-resolve.md) | 1,568 B x N + 4 B x S | 8,832 | 17,664 | per seat and per source (CR 106) |
 | `cast_cand` | castable and activatable candidates | [05](05-cast-resolve.md) | 32 B x S/2 | 10,240 | 20,480 | half the objects castable or activatable at once (*stated*) |
 | `seat_view` | visible and countable sets | 01 | 128 B x N | 512 | 1,024 | one per seat (CR 400.2) |
 | **total** | | | | **99,496** | **198,616** | |

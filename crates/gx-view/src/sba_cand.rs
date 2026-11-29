@@ -16,6 +16,7 @@
 //! built: 704.6a and 704.6b (no format row has teams) and every other object
 //! check; their sets stay empty.
 
+use crate::act_sets::{self, ActSets};
 use crate::chars;
 use crate::derive::{
     self, Buffer, DeriveError, Facts, Program, Refresh, Source, View, ViewId, Work, seat_bit,
@@ -284,6 +285,7 @@ pub mod ty {
 /// `chars` fields come through the view dependency.
 pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::INCARNATION
+    | facet::CHARS_BASE
     | facet::DAMAGE
     | facet::DEATHTOUCHED
     | facet::COUNTERS
@@ -508,6 +510,32 @@ fn put_slot(sc: &mut [u8], lay: Layout, si: usize, bits: u32) {
     }
 }
 
+/// The activation sets and the program that classifies a slot for them
+/// ([`act_sets`]), kept beside the object sets by the same re-tests.
+struct ActPut<'a, 'p> {
+    sets: Option<ActSets<'a>>,
+    prog: &'p dyn Program,
+}
+
+impl ActPut<'_, '_> {
+    /// Rewrites slot `si`'s membership.
+    fn put(&mut self, f: &Facts<'_>, v: &View<'_>, si: usize) {
+        if let Some(a) = self.sets.as_mut() {
+            a.put(si, act_sets::classify(f, v, self.prog, si));
+        }
+    }
+
+    /// Rebuilds every slot's membership from empty.
+    fn rebuild(&mut self, f: &Facts<'_>, v: &View<'_>, s: usize) {
+        if let Some(a) = self.sets.as_mut() {
+            a.clear();
+            for si in 0..s {
+                a.add(si, act_sets::classify(f, v, self.prog, si));
+            }
+        }
+    }
+}
+
 /// Re-tests the slots that changed since the last refresh (09 "Incremental
 /// behaviour"): those the dirty summary names whose masks meet
 /// [`SLOT_INPUTS`], and the `chars` moves. Takes their dirty bits and
@@ -518,8 +546,7 @@ fn retest_changed(
     dr: &mut gx_state::event::DerivedRegions<'_>,
     take: FacetSet,
     v: &View<'_>,
-    prog: &dyn Program,
-    lay: Layout,
+    (lay, prog, mut act): (Layout, &dyn Program, ActPut<'_, '_>),
 ) -> (u32, bool) {
     let (mut tested, mut legend) = (0u32, false);
     for k in 0..dr.slot_words() {
@@ -536,6 +563,7 @@ fn retest_changed(
             let si = 64 * k + m.trailing_zeros() as usize;
             m &= m - 1;
             put_slot(sc, lay, si, obj_bits(f, v, prog, si));
+            act.put(f, v, si);
             // A changed host re-tests what is attached to it (704.5m to
             // 704.5p): its slot's chain, empty for most slots.
             for x in gx_state::event::emit::chain_of(f.slots, si) {
@@ -561,12 +589,17 @@ fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32
         generations: &[],
         sba_cand: &[],
         repl_index: &[],
+        mana_potential: &[],
         chars: &*r.parts.chars,
         ce_entries: &[],
         trig_index: &[],
         ce_orders: &[],
     };
     let legend_at = lay.seat(SEAT_CHECKS);
+    let mut act = ActPut {
+        sets: ActSets::new(&mut *r.parts.mana_potential, r.parts.n, s),
+        prog: r.prog,
+    };
     let (tested, legend) = if r.full {
         let sc = &mut *r.parts.sba_cand;
         if let Some(sets) = sc.get_mut(lay.obj(0)..lay.obj(OBJ_CHECKS)) {
@@ -583,6 +616,7 @@ fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32
                 }
             }
         }
+        act.rebuild(r.facts, &v, s);
         for k in 0..r.parts.dr.slot_words() {
             r.parts.dr.take_chars_moved(k);
         }
@@ -596,8 +630,7 @@ fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32
             &mut r.parts.dr,
             take,
             &v,
-            r.prog,
-            lay,
+            (lay, r.prog, act),
         );
         // A legendary permanent at the last refresh has a group (09).
         let had = r.parts.sba_cand.get(legend_at + 3).is_some_and(|&c| c != 0);
