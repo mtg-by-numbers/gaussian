@@ -1,0 +1,11 @@
+[record]
+name = "04-frame-resolve-sets"
+title = "Resolve frame set tail: 8 + 80k bytes at four seats, drawn with k = 1"
+size = 88
+fields = [
+  { name = "k", bytes = 1, type = "u8", kind = "stack", note = "set registers in the tail, 1 to 6; the routine's regs high nibble (02)" },
+  { name = "collect", short = "coll", bytes = 1, type = "u8", kind = "control", note = "the set register the running op collects into, 0xFF none (CR 400.7j)" },
+  { name = "pad", bytes = 2, kind = "reserve" },
+  { name = "batch", bytes = 4, type = "u32", kind = "control", note = "the event batch id the collect register accepts" },
+  { name = "set[0]", bytes = 80, type = "[u64; S/64]", kind = "link", note = "one bit per slot; an incarnation bump clears it unless collected (CR 400.7). S/8 bytes: 80 at four seats, 160 at eight; this spec is the four-seat form with one register, and the frame holds k of them" },
+]

@@ -103,6 +103,10 @@ residual routine and its read-sets.
 | Op result | ops write results to a `dst` register; a predicate returns its `RETURN` operand | a condition flag in the frame | a flag must survive a suspension, so it would need frame bytes ([04](04-control-stack.md)); a register already does. |
 | How an ObjRef reaches an op | through a typed register or a context slot (`ctx.self`, `ctx.controller`, target *i*); an operand names the register, never the ObjRef | a 4-byte ObjRef inside the operand | an operand is u16 and the program is immutable, so it can never hold a run-time object; the register holds the 4-byte ObjRef and resolve checks its incarnation ([01](01-store-identity-zones.md)). |
 | Evaluation | flat linear routines over typed registers, applied in order (D14, below) | a pointer tree; a deferred command buffer | CR 608.2c; see *Evaluation model*. |
+| Sets built during one resolution | up to 6 **set registers**, each a bitset of S/8 bytes in the `Resolve` frame's set tail ([Set registers](#set-registers)) | ObjRef lists in a store pool with register handles; views recomputed from the event log or batch ids | measured: no pool ability holds more than 5 sets live at once; 488 B worst case inside the control stack against 5,120 B of new store for lists; the log is gone under `NoJournal` (D6). CR 608.2c, 400.7j |
+| Stale members | every incarnation bump clears the slot's bit in every set register, except the op's collect register, which sets it | store an incarnation per member | one rule with 06's locked sets; a bit then always names the slot's current object. CR 400.7, 400.7j |
+| Multi-object choices | `CHOOSE_OBJS`: one `Choose` decision per pick into a set register, `DONE` after `min` | one decision whose answer is a subset | search branches stay dense integers ([04](04-control-stack.md)); 1,542 cards. CR 601.2c, 608.2d |
+| Sets of players | a seat mask in a scalar register, walked by `FOR_EACH_MASK` | a set register | eight seats fit one byte of a 4-byte register. CR 102.1, 608.2f |
 
 ## LLD
 
@@ -229,6 +233,8 @@ fixed op pattern. Cost is linear in IR nodes; no op runs at compile time.
 | IR construct | Op pattern | CR |
 |---|---|---|
 | receipt (the typed result of an earlier instruction) | a register, its type fixed at compile time | 608.2c |
+| set-valued receipt ("exiled this way", "the chosen cards") | a set register written by a set-producing op (planned, [Set registers](#set-registers)) | 608.2c, 400.7j |
+| "for each" over a receipt | `FOR_EACH_IN` over a set register, then `NEXT` (planned) | 608.2c |
 | `If` | `CALL` of a condition routine into a register, then `JUMP_IF_NOT` | 608.2c |
 | `Optional` ("you may") | `CHOOSE_MAY` into a register, then `JUMP_IF_NOT` | 608.2d |
 | a target | a slot in the ability's target table, chosen by the `Cast` or `Activate` frame; read at resolution with `TARGET i`, which re-tests its filter | 601.2c, 608.2b |
@@ -309,6 +315,142 @@ table compares this with a generic zero-allocation AST evaluator.
 | collections | iterators instead of slices | takes it: `FOR_EACH_*` loops over zone segments and index buckets; counts are maintained, never built | no list to allocate; "for each" is a loop |
 | side effects | a deferred command buffer applied at the end | rejects it: each op calls `act`, which applies its events before the next op | CR 608.2c: later instructions see the results of earlier ones |
 | simultaneity | implicit in the buffer flush | explicit: events that happen at once share an event batch id (D5) | triggers and replacements see one batch ("dies at the same time") without deferring mutation |
+| sets built in one resolution | a list per result | **set registers**: a bitset over slots in the `Resolve` frame's set tail ([Set registers](#set-registers)) | fixed bytes, one-load membership, and the same kill-on-move rule as 06's locked sets |
+
+### Set registers
+
+A **set-valued receipt** ("the cards exiled this way", "the chosen creatures",
+"the tokens created this way") lives in a **set register**: one bit per slot,
+S/8 bytes (80 at four seats, 160 at eight). A routine declares k set registers,
+0 to 6, at compile time; the `Resolve` frame then carries a **set tail** of
+8 + 80k bytes after its 8 registers ([04](04-control-stack.md#data)), and a
+routine with none keeps the 48-byte frame. Every fold that bumps a slot's
+incarnation clears that slot's bit in every set register (CR 400.7), except the
+**collect register** of the op now running, where it sets the bit (400.7j).
+
+```mermaid
+flowchart LR
+  OP["set-producing op"] --> CL["clear dst,<br/>collect = dst"]
+  CL --> ACT["act: batch b"]
+  ACT --> FO["fold bumps<br/>slot s"]
+  FO --> Q{"collect register,<br/>batch b?"}
+  Q -->|yes| ST["set bit s"]
+  Q -->|no| CR["clear bit s"]
+  ST & CR --> UR[("UndoRec if<br/>under a mark")]
+```
+
+**Measured demand.** Over the 57,463 abilities of the 31,597-card Commander
+pool (face release `faces-oracle-20261126100203-s229-g0.8.0-r1`), 3,959
+abilities on 3,861 cards name a set-valued receipt. A receipt is live from the
+instruction that makes it to its last use; the chart counts each ability's
+largest number of receipts live at once. Six registers cover every ability.
+
+```mermaid
+xychart-beta
+  title "Abilities by set receipts live at once"
+  x-axis "live set receipts" [1, 2, 3, 4, 5]
+  y-axis "abilities" 0 --> 3500
+  bar [3396, 540, 15, 4, 2]
+```
+
+| Measure (same pool) | Value |
+|---|---|
+| abilities with no set receipt | 53,504 |
+| distinct set receipts in one ability, largest | 9 (never more than 5 live) |
+| receipts used once / used twice or more | 3,866 / 1,691 |
+| `ChooseObjects` bounds: one object / a constant 2 to 12 / an expression / any number | 1,324 / 178 / 168 / 128 abilities |
+| set compositions: `Take`, `Matching`, `InZone`, `Union`, `Difference` | 1,406 / 1,147 / 2,019 / 704 / 574 uses |
+
+**Designs compared.**
+
+| Criterion | (a) bitset set registers in the `Resolve` frame (chosen) | (b) ObjRef lists in a store pool, register handles | (c) views over the event log or batch ids |
+|---|---|---|---|
+| where it lives | the frame's set tail, inside the control stack's 6 x S bytes | a new store row, lists of 4-byte ObjRefs | nothing per set; a 4-byte batch id per slot, or the log |
+| bytes, worst case at four seats | 488 (6 live sets of any size) | a pool of 5,120 (two sets of S members), stalls beyond | 2,560 (one u32 per slot) |
+| new store bytes against D17's 8,576 B left | 0 | 5,120 | 2,560, or 4 of the slot's 5 reserve bytes (D8) |
+| membership test | 1 load, shift, and: about 3 instructions | a scan: about 2n | 1 compare of the slot's batch id |
+| iterate m members | S/64 word loads plus 4 per member: 58 for m = 12 | 3 per member: 36 | a scan of every slot: about 1,280 |
+| stale objects (400.7) | the incarnation fold clears the bit, as for locked sets (06) | native: the ObjRef's incarnation fails to resolve | native for moved-this-way; nothing for chosen sets |
+| order | slot order; library order and casting order are decisions at the op (401.4, 608.2g) | list order | batch order |
+| undo and rollback | frame bytes: a write below the mark's `used` saves its prior bytes ([04](04-control-stack.md)) | store writes, journalled | store writes, journalled |
+| suspension, fork | in the frame, so in the store: `memcpy` | in the store | `NoJournal` keeps no log after the mark closes (D6), so only the per-slot id works |
+| L1 blob | a CIx bitset per register | a CIx list per handle | the batch ids, renumbered |
+| covers | every receipt kind | every receipt kind | `Transition`, `MovedBy`, `Observed`, `Created` only; not `Selected`, `Take`, `Union`, `Difference` (4,734 cards, summed per kind) |
+| verdict | chosen | rejected: 10 times the bytes and a new ledger row | rejected: covers 2,691 of those 7,425 card counts and pays a slot scan per loop |
+
+```mermaid
+xychart-beta
+  title "Worst-case bytes at four seats, by design"
+  x-axis ["a bitsets", "b list pool", "c per-slot id"]
+  y-axis "bytes" 0 --> 5500
+  bar [488, 5120, 2560]
+```
+
+```mermaid
+xychart-beta
+  title "Instructions to iterate 12 members, by design"
+  x-axis ["a bitsets", "b list pool", "c per-slot id"]
+  y-axis "instructions" 0 --> 1400
+  bar [58, 36, 1280]
+```
+
+(b) iterates fastest, but costs ten times the bytes and a linear membership
+test; (a) loses 22 instructions per 12-member loop and wins everything else.
+
+**Register model.** A routine has up to 8 scalar registers (`r0` to `r7`, 4
+bytes each) and up to 6 set registers (`s0` to `s5`); the routine record's
+`regs` byte holds both counts ([02-routine](#data)). A set register's type is
+fixed at compile time: an **object set** (one bit per slot) or a **tally** (4-byte
+vote rows, [Vote](#planned-ops)). A set of players is a seat mask in a scalar
+register (bit i is seat i, CR 102.1), so it needs no set register.
+
+![Resolve frame set tail, 88 bytes at four seats with one set](img/04-frame-resolve-sets.svg)
+
+**Algorithm.**
+
+```text
+set_op_first_entry(op, dst):                     // MOVE_SET, CREATE_TOKENS, TAKE_TOP, CHOOSE_OBJS
+  stage the op's proposals from dst's members    // Scratch, or the Replace frame once suspended (D2)
+  FrameSet dst words to 0; FrameSet tail.collect = dst; tail.batch = next batch id
+  act(batch)                                     // may suspend; the op restarts at its pc (D4)
+  FrameSet tail.collect = NONE
+
+fold(event e bumping slot s's incarnation):      // ZoneMove, Draw, Shuffle, PushSpell, PushAbility, PopStack
+  t = innermost Resolve frame with a tail        // walk `below` from top, once per batch
+  for i in 0 .. t.k:
+      want = (i == t.collect and e.batch == t.batch)
+      if bit(t.set[i], s) != want: FrameSet the word   // UndoRec when below an open mark's used
+```
+
+| Case | CR | Handling |
+|---|---|---|
+| a member moved by a later op | 400.7 | its bit is cleared; the old object is gone from every other set |
+| a member moved by the op that collects | 400.7j | the bit stays set and now names the new object in the same slot |
+| a replacement sends a member elsewhere ("exile it instead") | 614.1a, 400.7j | still in the result; a later `SET_FILTER` by zone keeps "put into a graveyard this way" exact |
+| a member regenerated or indestructible | 701.19, 702.12 | no `ZoneMove`, so not in "destroyed this way" |
+| Before-phase read ("the power it had") | 608.2h | `GET` on a member reads the LKI record of the slot's previous incarnation; the `Resolve` frame holds a reference on each such record until it pops (D17) |
+| a token's slot freed and reused | 111.7, 400.7 | the leave clears the bit before the slot is free, so reuse never inherits it |
+| more than 6 live sets | none | `gx-compile` refuses the card, kind `sets` (no pool card measured needs it) |
+
+**Order.** Iteration runs in slot order, which is canonical. The rules that ask
+for an order make it a decision at the op: cards put into a library together are
+ordered by their owner (401.4, a `Choose` of kind `order`) or at random (a
+`Shuffle`-style `Chance`), and several spells cast during one resolution go in
+the caster's order (608.2g). `TAKE_TOP` reads library order once, when it builds
+the set.
+
+**Undo, suspension, fork and blob.** The tail is frame bytes in the store, so
+a suspended routine, a fork and an L1 blob all carry it ([D7](00-decisions.md),
+[D10](00-decisions.md)). A sweep write under a `Cast` mark (a spell cast during
+resolution moves its card to the stack) lies below the mark's `used`, so it saves
+its prior word and rollback restores it ([04](04-control-stack.md#decisions), D6).
+An L1 blob writes each object set as a CIx bitset, which a fresh store with slots
+in CIx order reads unchanged ([12](12-state-blob.md)).
+
+**Budget.** No store bytes move, so D17's 122,496 B and its 8,576 B margin stand.
+The tail uses control-stack capacity: at k = 2 a resolution's frame is 216 B,
+and the staged batch that fits beside it at a replacement choice falls from 223
+events to 213 at four seats.
 
 ### Op catalogue
 
@@ -573,6 +715,102 @@ appear elsewhere and mean a catalogue op.
 | `ENCODE` | [702-b-zones](../rules/702-b-zones.md) | `EXILE`, then `LINK` | the encoded card is a linked-ability record (CR 702.99, 607) |
 | "the destroy op", "block-propagation op" | [702-a-static](../rules/702-a-static.md), [702-a-combat-damage](../rules/702-a-combat-damage.md) | `DESTROY`; a `control::combat` step | prose, not names |
 
+### Planned ops
+
+These rows are designed, not built: `gx-prog::op` has none of them, so they sit
+outside the parsed catalogue and move into it, with the bar chart, when their
+code lands ([Code impact](#code-impact)). Opcodes come from each op group's free
+codes first, then 0xA0 (the catalogue's rule above). Operand slot **`set`** is
+new: an immediate set register index, 0 to 5, written `s0` to `s5`.
+
+| Op | Code | a | b | c | Reads | Emits | Owner | Named |
+|---|---|---|---|---|---|---|---|---|
+| `FOR_EACH_IN` | 0x0C | `dst` object | `set` | `pc` exit | `ZONE` | none | [02](#set-registers) | new |
+| `FOR_EACH_MASK` | 0x0D | `dst` seat | `val` seat mask | `pc` exit | `SEAT_STATUS`, `TURN` | none | [02](#set-registers) | new |
+| `SET_OP` | 0x1E | `set` left, written | `set` right | `index` clear, copy, union, difference, intersection | none | `FrameSet` | [02](#set-registers) | new |
+| `SET_ADD` | 0x1F | `set` | `obj` | `index` add or remove | none | `FrameSet` | [02](#set-registers) | new |
+| `COUNT_SET` | 0x2E | `dst` | `set` | `filter`, 0 for every member | `ZONE` | none | [02](#set-registers) | new |
+| `SET_FILTER` | 0x2F | `set` written | `set` source, or `#all` for every object | `filter` | `ZONE`, `ORDER` | `FrameSet` | [02](#set-registers) | new |
+| `CHOOSE_OBJS` | 0x37 | `set` written | `filter` | `val` bounds word: min, max, source set, chooser register | `ZONE`, `ORDER`, `CONTROL` | `ChoiceMade` | [04](04-control-stack.md) | new |
+| `VOTE` | 0x38 | `set` tally, written | `choice` ballot row | `obj` first voter | `SEAT_STATUS`, `CONTROL` | `ChoiceMade` | [701](../rules/701-choices-and-faces.md) | [701](../rules/701-choices-and-faces.md) |
+| `CHANGE_TARGETS` | 0x39 | `obj` stack object | `index` mode | `obj` chooser, or the fixed new target | `STACK`, `ZONE`, `CONTROL` | `ChoiceMade`, `StackWord` (planned) | [115](../rules/115-targets.md) | new |
+| `TAKE_TOP` | 0x4F | `set` written | `obj` library owner | `val` count; bit 15 takes from the bottom | `ZONE`, `ORDER` | `FrameSet` | [02](#set-registers) | new |
+| `MOVE_SET` | 0x56 | `set` moved, then the result | `zone`, positions 3 owner orders and 4 random added | `cause` move, destroy, sacrifice, discard, exile, put | `ZONE`, `ORDER`, `CHARS_BASE`, `CHARS_ABILITIES`, `CHARS_CONTROLLER` | `ZoneMove`, `LibraryOrder`, `Chance` | [400](../rules/400-408-zones.md) | new |
+| `CREATE_TOKENS` | 0x57 | `set` written | `card` | `val` count | `ZONE` | `ZoneMove` | [111](../rules/109-111-objects-permanents-tokens.md) | new |
+| `CAST` | 0x58 | `set` candidates | `index` flags: free, may, copy, any number | `val` mana value cap, `#0xFFFF` none | `ZONE`, `STACK`, `CONTROL` | `ChoiceMade`; the `Cast` frame's own | [05](05-cast-resolve.md) | [608](../rules/608-resolving.md) |
+| `IN_SET` | 0xA0 | `dst` | `set` | `obj` | none | none | [02](#set-registers) | new |
+| `TARGET_SHARE` | 0xA1 | `dst` | `index` target | - | `STACK` | none | [05](05-cast-resolve.md) | new |
+| `TALLY` | 0xA2 | `dst` | `set` tally | `val` option; `#0xFFFF` asks for the winner | none | none | [701](../rules/701-choices-and-faces.md) | new |
+
+```mermaid
+xychart-beta
+  title "Ops per op group: built, and with the planned rows"
+  x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
+  y-axis "ops" 0 --> 26
+  bar [14, 16, 16, 10, 25, 11, 12, 7, 11, 3]
+  line [12, 14, 14, 7, 21, 11, 12, 7, 11, 0]
+```
+
+The bars are the 125 ops with the planned rows; the line is today's 109.
+
+**Planned semantics.**
+
+- The set-producing ops (`MOVE_SET`, `CREATE_TOKENS`, `TAKE_TOP`,
+  `CHOOSE_OBJS`, `SET_FILTER`) write their result into their `set` operand by
+  the [collect rule](#set-registers); `MOVE_SET` runs one event batch, so "destroy
+  all" stays simultaneous (608.2c, D4). Single-object effects on a set (tap,
+  counters, damage) are a `FOR_EACH_IN` loop inside `BATCH_OPEN` and
+  `BATCH_CLOSE`.
+- `CHOOSE_OBJS` pushes `Choose` with kind objects; each pick sets one bit in the
+  destination set (`reg` 8 + i), `DONE` is offered once `min` picks are made,
+  and an already picked object is not offered again ([04](04-control-stack.md#algorithms)).
+  Bounds above 255 clamp to 255, which no measured card reaches.
+- `VOTE` pushes `Choose` with kind vote, voters in turn order from `c`
+  (701.38a); a seat with extra votes casts them at once, one decision each
+  (701.38d). Each vote adds to one **tally row** of the tally register: option
+  code u16, count u8, voters seat mask u8 (20 rows at four seats, 40 at eight).
+  The ballot row names words, seats or a filter for objects (701.38b).
+  `TALLY` returns votes in bits 0 to 7 and voters in bits 8 to 15, or the winning
+  option, 0xFFFF on a tie.
+- `CHANGE_TARGETS` modes: change the targets (115.7a), change a target (115.7b),
+  change any targets (115.7c), choose new targets (115.7d, 707.10c), and a fixed
+  new target (707.10e). It pushes `Choose` with kind targets, one decision per
+  target index, tests only the final set (115.7e), and writes each kept change to
+  the targets pool by a `StackWord` event; the division shares keep their target
+  index, so they never move (115.7f).
+- `CAST` pushes a `Cast` frame above the `Resolve` frame for one candidate at a
+  time ([05](05-cast-resolve.md#algorithms)); with flag `may` or several
+  candidates it first pushes `Choose` (pick one, or `DONE`). The cast card leaves
+  the candidate set by the collect rule's sweep; the op restarts until it is
+  done, so several spells go in the caster's order (608.2g).
+- `TARGET_SHARE` reads target i's announced share of a divided effect (601.2d)
+  from the stack object's choice pool cells.
+
+### Code impact
+
+Every change is additive (D23, D24): no record shrinks, no opcode or event kind
+moves, and a routine with no set register runs exactly as today. Rows in the
+order an implementing agent meets them; w4-cast needs the rows marked **cast**.
+
+| Crate | File | Change | Needed by |
+|---|---|---|---|
+| `gx-core` | `src/control/mod.rs` | `frame_size(Resolve, s, k)`: 48 when k = 0, else 56 + k x s/8 (k is already a parameter, used by `Replace`) | **cast** |
+| `gx-core` | `src/control/priority.rs` | the `Resolve` push sizes the body from the routine's k and zeroes the tail | **cast** |
+| `gx-core` | `src/control/cast.rs`, `src/control/resolve.rs` (stubs today) | a `Cast` frame whose `below` is a `Resolve` frame: no 601.3 timing test, `CastCommitted` pops back to `Resolve` with no `PriorityTo` (608.2g); stage 3 divides (601.2d) | **cast** |
+| `gx-core` | `src/control/choose.rs` | `deliver` to `reg` 8 + i sets a bit; kinds vote and targets; never offer a picked object | **cast** (targets), sets |
+| `gx-core` | `src/exec.rs` | `Regs` gains a borrowed view of the set tail; the 16 planned ops; the collect byte around a set op's `act` | sets |
+| `gx-core` | `src/act.rs` | `MOVE_SET` and `CREATE_TOKENS` stage one batch from a set; `LibraryOrder` and `Chance` for positions 3 and 4 | sets |
+| `gx-core` | `src/verify.rs` | every set bit names a slot in a zone; the tail is zero when no op collects; recompute a set from the batch and compare | sets |
+| `gx-state` | `src/store.rs` (the folds of `ZoneMove`, `Draw`, `Shuffle`, `PushSpell`, `PushAbility`, `PopStack`) | the sweep: find the innermost `Resolve` tail, clear or collect the slot's bit; the same place that clears locked-set bits (06) | sets, **cast** (the cast card leaves its set) |
+| `gx-state` | `src/journal.rs` | nothing new: a sweep write below an open mark's `used` saves its prior word by the existing frame-write rule; `verify`'s "bytes below the marking frame do not change" check exempts swept tail words | **cast** |
+| `gx-state` | `docs/hld/spec/events.toml`, `tools/gen/events.py` output | planned event `StackWord` (kind 64, the first free ordinary kind): a stack object, b value, c pool (targets or choices) and index; for 601.2b, 601.2c, 601.2d, 115.7 and 707.10c alike | **cast** |
+| `gx-prog` | `src/op.rs`, `src/op/enc.rs`, `src/op/text.rs` | the 16 opcodes, slot `set`, text `s0` to `s5`; `FREE` starts at 0xA3 | sets |
+| `gx-prog` | `tests/op_catalogue.rs`, `tests/op_golden.rs` | the planned rows move into the parsed catalogue and the bar chart; golden opcodes appended | sets |
+| `gx-prog` | `src/card.rs` | the routine's `regs` byte: high nibble k, load check k at most 6 | sets |
+| `gx-compile` | routine compile | set registers allocated by liveness like scalar ones; more than 6 live refuses, kind `sets` | front end |
+| `gx-front` | `ogram` lowering | `ObjectSet::Selected`, `Take`, `Observed`, `Created`, `Union`, `Difference`, `Recorded`, `EarlierObjects::*` to set registers; `TargetSpec.distribute` to stage 3 | front end |
+| `gx-blob` | L1 export and import | a `Resolve` tail as k CIx bitsets; a tally register as rows with CIx option codes | blob |
+
 ### Keyword actions (CR 701)
 
 Each CR 701 keyword action is one op, a routine of ops, a frame, or a cost leg.
@@ -605,7 +843,8 @@ The rule map rows stay in the 701 rules docs; this table only names the ops.
 | 701.65 | airbend | `EXILE`, then `ADD_EFFECT` of a cast permission |
 | 701.69 | heal | `REMOVE_DAMAGE` |
 | 701.4, 701.16, 701.30, 701.34, 701.36, 701.37, 701.39, 701.41, 701.44, 701.46, 701.47, 701.48, 701.50, 701.53, 701.56, 701.57, 701.61, 701.62, 701.63, 701.66, 701.68, 701.70, 701.71 | behold, investigate, clash, proliferate, populate, monstrosity, bolster, support, explore, adapt, amass, learn, connive, incubate, time travel, discover, forage, manifest dread, endure, earthbend, blight, recruit, empower | a `gx-compile::keyword` routine of the ops above |
-| 701.2, 701.5, 701.18, 701.38, 701.49, 701.55 | activate, cast, play, vote, venture, villainous choice | frames of [04](04-control-stack.md) and [05](05-cast-resolve.md), not ops |
+| 701.2, 701.5, 701.18, 701.49, 701.55 | activate, cast, play, venture, villainous choice | frames of [04](04-control-stack.md) and [05](05-cast-resolve.md); a cast or play during resolution is the planned `CAST` op, which pushes the `Cast` frame (608.2g) |
+| 701.38 | vote | the planned `VOTE` op, which pushes a `Choose` frame of kind vote and fills a tally register; read by `TALLY` ([Planned ops](#planned-ops)) |
 | 701.59, 701.67 | collect evidence, waterbend | `PAY_COST` cost legs ([05](05-cast-resolve.md)) |
 | 701.31, 701.32, 701.33, 701.45, 701.51, 701.52 | planeswalk, set in motion, abandon, assemble, open an Attraction, roll to visit | deferred blocks 0xD8 to 0xEF |
 
@@ -743,8 +982,21 @@ hand-written and its `Effect` and `TargetFilter` trees are walked at run time.
 | phase.rs | [`parse_oracle_text`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/phase-parser/src/parser/oracle.rs#L9390), [`matches_target_filter`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/filter.rs#L4627), [`coverage.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/coverage.rs#L6036) | A hand-written parser (785,065 lines of `.rs` in `phase-parser` and `phase-ast` at the pin, counted with `find crates/phase-parser crates/phase-ast -name '*.rs' \| xargs cat \| wc -l`; 233,716 of them in test files) turns Oracle text into `phase-ast` enums. Filters are trees walked per test. Text it cannot read becomes `Effect::Unimplemented`, which `coverage.rs` reports as a gap. | partial | The same input as ours (Oracle text) and a typed AST, but one parser with no refusal or multiple-reading discipline, a tree walk per filter test, and keywords synthesised into abilities in several places (for example [`keywords.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/keywords.rs#L518)). Whether a card with a gap can enter a game is not established. |
 | oracle-grammar | [`Refusal`](https://github.com/vishvananda/oracle-grammar/blob/727c7c64b2752e993db0732716b2c7beeebfe95c/src/engine.rs#L152), [`Parsed`](https://github.com/vishvananda/oracle-grammar/blob/727c7c64b2752e993db0732716b2c7beeebfe95c/src/engine.rs#L160), [`UnifiedCard`](https://github.com/vishvananda/oracle-grammar/blob/727c7c64b2752e993db0732716b2c7beeebfe95c/crates/oracle-ir/src/ir/cards.rs#L8) | An EBNF grammar with one meaning per production. Every distinct reading is returned, refusals are explicit, the IR is versioned and frozen per schema, and the grammar prints IR back to Oracle text. | our front end | Not a rules engine, by its own scope ([SPEC](https://github.com/vishvananda/oracle-grammar/blob/727c7c64b2752e993db0732716b2c7beeebfe95c/SPEC.md#L3)); it gives us the reading, we own the execution. |
 
+How each engine holds a set built during one resolution ("the cards exiled
+this way"):
+
+| Engine | Where | Approach | Verdict | Evidence |
+|---|---|---|---|---|
+| gorge | [`Object.Remembered`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/state/object.go#L1255), [`Target`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/state/object.go#L25) | a growing slice of `Target` on the stack object, carried from trigger to resolution; division is a second slice beside it (`Division`, two lines above) | partial | `Target` holds a stable `ObjID` with no incarnation, so CR 400.7 needs the `RememberedStackBase` length cut beside it; the slice allocates. |
+| Forge | [`Card.addRemembered`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/card/Card.java#L1235) | an insertion-ordered set of objects on the host card, filled by `RememberObjects` and read by `Defined$ Remembered` | partial | One set per card, not per receipt, so a second receipt in the same ability shares or clears it; stale members depend on each effect cleaning up. |
+| XMage | [`FixedTargets`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/target/targetpointer/FixedTargets.java#L21) | a list of `MageObjectReference` (id and zone-change counter) handed to the next effect as its target pointer | correct for 400.7 | The counter makes a moved member stale, as our incarnation does; each list is a Java allocation, and one effect sees one list. |
+| phase.rs | not read at the pin | | not established | |
+
 ## What we take and what we avoid
 
+- Take from XMage: a set member is an object, not a card, so a move makes it
+  stale (`FixedTargets`); we get the same from the incarnation sweep without a
+  list.
 - Take from oracle-grammar: refusals and multiple readings as first-class
   results; frozen, versioned schemas; a print-back check that the IR says what
   the card says.
@@ -771,6 +1023,10 @@ hand-written and its `Effect` and `TargetFilter` trees are walked at run time.
 | A split card off the stack: mana value is the sum; on the stack, the half cast | face table, 202.3d |
 | A card whose readings differ and have no selection entry is refused and listed | front refusal, multiple readings |
 | Ward triggers when an opponent's ability targets the permanent, not when its controller's does | keyword expansion to a triggered ability, 702.21 |
+| Planned: destroy all creatures, one regenerates; "for each creature destroyed this way" counts the others and reads each one's LKI controller | `MOVE_SET` collect, 701.19, 400.7j, 608.2h |
+| Planned: exile the top three cards, choose two of them, then a third op moves one chosen card; the other set no longer holds it | `CHOOSE_OBJS`, the sweep, 400.7 |
+| Planned: fork and export an L1 blob while `CHOOSE_OBJS` waits on its second pick; both resume with the same set | set tail in the store, D10 |
+| Planned: a cast during resolution rolls back; the exiled set holds the card again | sweep under a `Cast` mark, 734, 608.2g |
 
 ## Epics and stories
 
@@ -786,6 +1042,7 @@ hand-written and its `Effect` and `TargetFilter` trees are walked at run time.
 | Keyword expansion contract | story | area/compile | the contract table type exists and the first 20 evergreen keywords fill it |
 | Card layout and face tables | story | area/compile | every layout in the table above compiles; mana value cases of CR 202.3 pass |
 | Name table for CR 201.4 | story | area/prog | choosing a card name offers every Oracle name and nothing else |
+| Set registers and the planned ops | story | area/core | the [Code impact](#code-impact) rows marked sets land; the four planned set scenarios pass at four and eight seats |
 
 ## Open questions
 
@@ -801,6 +1058,16 @@ hand-written and its `Effect` and `TargetFilter` trees are walked at run time.
 4. Is a game's program linked per game (locality) or shared across all games of
    a server process (one copy)? Both are immutable; the choice is cache against
    memory.
+5. A trigger's event group ("the creatures that died at the same time",
+   `ObjectSet::EventGroup`, `Observed`) must cross from the pending row to the
+   `Resolve` frame, and a 24-byte pending row holds no set. Recommendation: the
+   pending row names one of 06's locked sets, and the `Resolve` push copies it
+   into `s0`; it needs a lead decision because it changes 08's pending row.
+6. Set registers in replacement routines and mana-ability routines: the sweep
+   finds the innermost `Resolve` tail only, so `gx-compile` refuses a set there
+   for now. None was measured; confirm with the census before G0.
+7. Secret ballots (`Operation::Vote` with `secret`, 2 cards): the tally is in
+   the store, so each seat's view must hide it until the vote ends ([12](12-state-blob.md) seat views).
 
 ## Glossary additions
 
@@ -823,6 +1090,12 @@ hand-written and its `Effect` and `TargetFilter` trees are walked at run time.
 - **operand mode**: the 2 bits per operand saying where its value comes from: register, immediate, constant or context slot.
 - **context slot**: one of 8 values a routine reads from its context, not its registers (`ctx.self`, `ctx.controller`, `ctx.x`, ...).
 - **op group**: a range of opcodes for one kind of op (control, register, query, choice, zone, status, amount, effect, turn); not a family (D13).
+- **set register**: one of up to 6 routine registers of S/8 bytes in the `Resolve` frame's set tail, typed at compile time as an object set (one bit per slot) or a tally; written `s0` to `s5`.
+- **set tail**: the part of a `Resolve` frame after its 8 registers: k, the collect register, the collect batch id, then k set registers.
+- **set-valued receipt**: an IR receipt naming several objects built during one resolution ("the cards exiled this way").
+- **collect register**: the set register into which the running set-producing op gathers the objects its own event batch moved or created (CR 400.7j).
+- **sweep**: the fold step that clears a slot's bit in every set register when its incarnation bumps, or sets it in the collect register.
+- **tally row**: 4 bytes of a tally register: option code, vote count, voters seat mask (CR 701.38).
 - **op table**: `gx-prog::op`'s const table of every op's name, operand slots, read facets and emitted kinds, kept equal to the [Op catalogue](#op-catalogue).
 
 ## Module map additions
