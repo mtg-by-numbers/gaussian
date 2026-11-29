@@ -113,6 +113,11 @@ impl<P: Program> Shared<P> {
         self.gate.open()
     }
 
+    /// Socket reads begun by requests so far (refused ones too).
+    pub fn reads(&self) -> usize {
+        self.gate.reads()
+    }
+
     /// Event streams open now.
     pub fn streams(&self) -> usize {
         self.lock().subs.len()
@@ -136,7 +141,7 @@ pub fn serve<P: Program + Send + 'static>(listener: TcpListener, shared: Arc<Sha
 
 fn handle<P: Program>(mut s: TcpStream, sh: &Shared<P>, pass: Pass) {
     let _ = s.set_write_timeout(Some(sh.limits.head_timeout));
-    let req = match http::read(&s, &sh.limits) {
+    let req = match http::read(&s, &sh.limits, &sh.gate) {
         Ok(r) => r,
         Err(http::Bad(code)) => {
             http::error(&mut s, code, "bad_request", http::reason(code));
