@@ -1,0 +1,147 @@
+# CR 100 to 105 General, golden rules, players, starting and ending the game, colours
+
+These groups set the frame every other rule runs in. Seat count is a const of the
+store, colours are bits of the signature, golden rules 101.2 and 101.4 are how
+`legal` and `control::choose` order their work, and starting and ending the game
+is the `Game` frame in `gx-core::control::game`. Mechanisms:
+[store](../hld/01-store-identity-zones.md), [control stack](../hld/04-control-stack.md),
+[multiplayer](../hld/13-multiplayer.md), [layers](../hld/06-layers.md).
+Terms: [glossary](../glossary.md).
+
+## Mechanism
+
+No core topic draws the `Game` frame's start and end, so it is here.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Deal: decks and seat count N from the host (100.1, 100.2)
+  Deal --> Starter: rng picks who chooses; that seat chooses (103.1)
+  Starter --> Extra: sideboard, commanders to command zone (103.2)
+  Extra --> Shuffle: Shuffle each library (103.3)
+  Shuffle --> Life: starting life by variant (103.4)
+  Life --> Mulligan: draw 7, mulligan decisions in turn order (103.5)
+  Mulligan --> Opening: opening-hand actions (103.6)
+  Opening --> Turn: push Turn frame; first player skips draw in two-player (103.8)
+  Turn --> Check: each Sba frame checks loss conditions (104.3b to 104.3d, 104.3j)
+  Check --> Turn: nobody lost
+  Check --> Leave: a seat lost or conceded (104.5)
+  Leave --> Turn: two or more seats remain
+  Leave --> Over: one seat remains (104.2a) or none (104.4a)
+  Turn --> Over: an effect wins, draws or restarts (104.2b, 104.4c, 104.6)
+  Over --> [*]
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `LIFE`, `POISON`, commander damage | by the `Sba` loss checks | by their own events |
+| seat `flags` (lost, conceded, drew from empty library, left) | by `control::game` | `SeatLeaves{reason}`; `Draw` from an empty library sets the flag events |
+| header `over`, `winner`, `draw` | by `step()` (returns at once) | `GameOver` event |
+
+Cost per transition: the loss checks are four compares per seat inside the `Sba`
+frame's existing pass (`sba_cand` lists only seats whose `LIFE` or `COUNTERS` are dirty).
+No allocation.
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 100 | Group title | none | `definition` | none |
+| 100.1-100.1b | Two-player and multiplayer games | `gx-core::store` const seat count N (2 to 8) | `table` | follows: 2 to 8 seats |
+| 100.2-100.2d | Decks: constructed, limited, Commander, supplementary | `gx-core::control::game` takes decks from the host; legality is the host's | `frame` | follows: deck supplied by host |
+| 100.3 | Coins and dice | `gx-core::rng` | `op` | follows: seeded rng |
+| 100.4-100.4d | Sideboards | `gx-prog::table` sideboard list per seat | `table` | follows |
+| 100.5-100.7 | Deck size, tournaments, casual-only cards | none | `out-of-scope` | n/a |
+| 101 | Group title | none | `definition` | none |
+| 101.1 | Card text overrides the rules it contradicts | `gx-compile::routine` (the card's routine replaces the rule's default step) | `compile` | unknown: general principle |
+| 101.2 | "Can't" beats "can" | `gx-core::legal` restriction checks run after permissions | `check` | follows |
+| 101.2a | Adding and removing abilities is not "can't" | `gx-view::ce` layer 6 | `view` | follows |
+| 101.3 | Impossible parts of an instruction are ignored | `gx-core::exec` ops do nothing on an unresolvable operand | `op` | partial: per-player effects |
+| 101.4-101.4e | Simultaneous choices in APNAP order; hidden choices; one player's several choices | `gx-core::control::choose` APNAP sequence of `Choose` frames | `decision` | partial: only sacrifice and discard |
+| 102 | Group title | none | `definition` | none |
+| 102.1 | Players, active player, opponents | `gx-core::store` seats and header `active` | `table` | follows |
+| 102.2 | Two-player opponent | `gx-compile::filter` `Opponents` operand | `compile` | follows |
+| 102.3-102.4 | Teams, teammates, "your team" | `gx-core::store` seat `team` field (designed in [13](../hld/13-multiplayer.md)) | `table` | n/a: no team modes |
+| 103 | Group title | none | `definition` | none |
+| 103.1 | Who chooses the starting player | `gx-core::control::game` with `gx-core::rng` | `frame` | follows |
+| 103.1a-103.1c | Starting team, archenemy, Power Play | `gx-core::control::game` | `frame` | n/a |
+| 103.2-103.2a | Extra steps; sideboards set aside | `gx-core::control::game` | `frame` | follows |
+| 103.2b | Revealing a card with a deck-condition ability from outside the game | `gx-core::control::game` reveal decision | `decision` | not-impl: no reveal |
+| 103.2c | Commanders to the command zone | `gx-core::control::game` | `frame` | follows |
+| 103.2d-103.2e | Sticker sheets, conspiracies | none | `out-of-scope` | n/a |
+| 103.3-103.3a | Shuffle decks and supplementary decks | `gx-core::zone` `Shuffle` in the `Game` frame | `event` | follows |
+| 103.4 | Starting life 20 | `gx-core::control::game` | `frame` | follows |
+| 103.4a-103.4e | Starting life by variant | `gx-core::control::game` life table by variant | `frame` | n/a except 103.4c (follows) |
+| 103.5 | Opening hand and mulligans | `gx-core::control::game` mulligan decisions | `frame` | deviates: allowance cap |
+| 103.5a | Vanguard hand size | `gx-core::control::game` | `frame` | n/a |
+| 103.5b | Actions "any time you could mulligan" | `gx-core::control::game` mulligan decision lists them | `decision` | not-impl |
+| 103.5c | Free first mulligan in multiplayer and Brawl | `gx-core::control::game` | `frame` | deviates: counts toward the allowance |
+| 103.5d | Mulligans with shared team turns | `gx-core::control::game` | `frame` | n/a |
+| 103.6-103.6c | Opening-hand actions | `gx-core::control::game` | `frame` | follows |
+| 103.7 | Planechase: starting plane | `gx-core::control::game` | `frame` | deviates: every seat reveals a plane |
+| 103.8 | The starting player takes the first turn | `gx-core::control::game` pushes `Turn` | `frame` | follows |
+| 103.8a | Two-player: first player skips the first draw | `gx-core::control::turn` | `frame` | follows |
+| 103.8b | Two-Headed Giant: first team skips the first draw | `gx-core::control::turn` | `frame` | n/a |
+| 103.8c | Other multiplayer: no skip | `gx-core::control::turn` | `frame` | follows |
+| 104 | Group title | none | `definition` | none |
+| 104.1 | The game ends at a win, a draw or a restart | `gx-core::control::game` `GameOver` | `frame` | follows |
+| 104.2-104.2b | Winning: opponents all gone; an effect says so | `gx-core::control::game` | `frame` | follows |
+| 104.2c-104.2d | Team and Emperor wins | `gx-core::control::game` | `frame` | n/a |
+| 104.3 | Ways to lose | `gx-core::control::game` | `frame` | partial |
+| 104.3a | Concession at any time | `gx-core::control::game` concede action at every decision | `decision` | partial: only at priority |
+| 104.3b | Life 0 or less | `gx-core::control::sba` | `check` | follows |
+| 104.3c | Drawing from an empty library | `gx-core::control::sba` on the seat's drew-from-empty flag | `check` | follows |
+| 104.3d | Ten poison counters | `gx-core::control::sba` | `check` | follows |
+| 104.3e | An effect says a player loses | `gx-core::exec` `LOSE_GAME` op | `op` | follows |
+| 104.3f | Win and lose at once: lose | `gx-core::control::game` resolves losses first | `frame` | unknown: not reached |
+| 104.3g-104.3i | Team, range of influence and Emperor losses | `gx-core::control::game` | `frame` | n/a |
+| 104.3j | 21 combat damage from one commander | `gx-core::control::sba` | `check` | follows |
+| 104.3k | Judge penalty | none | `out-of-scope` | n/a |
+| 104.4-104.4a | Draws; all remaining lose at once | `gx-core::control::game` | `frame` | follows |
+| 104.4b | Mandatory loop with no way out is a draw | `gx-core::control::game` loop detection over journal store hashes | `check` | deviates: aborts the game |
+| 104.4c | An effect says the game is a draw | `gx-core::exec` `DRAW_GAME` op | `op` | unknown: not reached |
+| 104.4d-104.4h | Team, range of influence and Emperor draws | `gx-core::control::game` | `frame` | n/a |
+| 104.4i | Intentional draw in a tournament | none | `out-of-scope` | n/a |
+| 104.5 | Losers and draws leave the game | `gx-core::control::game` departure | `frame` | follows |
+| 104.6 | Restarting the game | `gx-core::control::game` `Restart` | `frame` | follows |
+| 105 | Group title | none | `definition` | none |
+| 105.1-105.2c | Five colours; monocoloured, multicoloured, colourless | `gx-prog::table` colour bits in the signature | `table` | follows |
+| 105.3 | Effects change colour | `gx-view::ce` layer 5 | `view` | follows |
+| 105.4 | Choosing a colour: one of five | `gx-core::control::choose` | `decision` | follows |
+| 105.5 | Colour pairs | `gx-prog::table` the ten pairs | `table` | unknown: not reached |
+
+## How the reference engines do it
+
+```mermaid
+xychart-beta
+  title "CR 100 to 105: rule ids each engine's source names"
+  x-axis ["100", "101", "102", "103", "104", "105"]
+  y-axis "rule ids" 0 --> 35
+  bar [20, 11, 5, 33, 31, 9]
+  line [11, 7, 3, 17, 16, 7]
+```
+
+Bars are ids per group; the line is phase.rs citations, the densest of the
+three (Forge names 7 ids here, XMage 10).
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | coverage rows in `engine/rules/crcoverage/` | follows 52 of 109, partial 9, deviates 5, not-impl 2, unknown 4 | 103.5 and 103.5c deviate (mulligan allowance), 104.4b aborts on a mandatory loop instead of a draw, concession only at priority. |
+| Forge | [`MulliganService`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/mulligan/MulliganService.java#L37) | 103.5c correct; others not established | The first mulligan is free when there are more than two players or the game is Brawl. |
+| XMage | [`Mulligan`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/mulligan/Mulligan.java#L12) | 103.5c partial; others not established | The number of free mulligans is a table option passed in, not derived from seat count, so a multiplayer table can be set up without one. |
+| phase.rs | [`format.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/format.rs#L2798), [`loop_check.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/analysis/loop_check.rs#L41) | 103.5c correct; 104.4b not established | Free first mulligan for three or more seats, plus Commander-format duels. A loop checker names 104.4b; its use in play was not read. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Four-seat game: each seat's first mulligan keeps seven cards | 103.5c |
+| Two-seat game: the starting player's first turn has no draw; four-seat: it has one | 103.8a, 103.8c |
+| A seat at 0 life and another drawing from an empty library in one SBA pass: both lose; the game ends in a draw if no seat remains | 104.3b, 104.3c, 104.4a |
+| Concede while an opponent is choosing targets | 104.3a |
+| Two mandatory triggers that loop forever with no choice: the game is a draw | 104.4b |
+| "Each player sacrifices a creature": active player chooses first, the rest see earlier choices | 101.4, 101.4b |
+| An effect allows a play the opponent's "can't" forbids: it can't be done | 101.2 |
+
+## Glossary additions
+
+None: the game events are `SeatLeaves`, `GameOver` and `Restart` of [03](../hld/03-events-journal.md).

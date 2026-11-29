@@ -1,0 +1,83 @@
+# CR 109 to 111 Objects, permanents, tokens
+
+An object is a slot at one incarnation; a permanent is a slot whose `zone` is the
+battlefield; a token is a slot with the `token` status bit and a program-side
+token definition instead of a card. Controller lives in the slot and is valid only
+on the battlefield and the stack; characteristics are the `chars` view; status is
+four bits reset at every entry (CR 110.5b). Tokens outside the battlefield cease
+to exist at the next state-based action check and free their slot. Mechanisms:
+[store, identity and zones](../hld/01-store-identity-zones.md),
+[layers](../hld/06-layers.md), [state-based actions](../hld/09-sba.md).
+Terms: [glossary](../glossary.md).
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 109 | Group title | none | `definition` | none |
+| 109.1 | What an object is | `gx-core::store` slot at an incarnation | `table` | follows |
+| 109.2-109.2d | A card-type word means a permanent; "card", "spell", "source", "this scheme" widen it | `gx-compile::filter` default zone and object-kind operand | `compile` | follows (109.2); no rows for 109.2a-109.2d |
+| 109.3 | An object's characteristics | `gx-view::chars` | `view` | follows |
+| 109.4 | Only stack and battlefield objects have a controller | `gx-core::store` slot `controller`, valid by zone | `table` | follows |
+| 109.4a | A mana ability's controller, as if on the stack | `gx-core::control::activate` mana path | `frame` | follows |
+| 109.4b | A triggered ability waiting to go on the stack | `gx-core::control::trigger` pending record `controller` | `frame` | follows |
+| 109.4c | An emblem's controller | `gx-core::store` slot `controller` set by `ZoneMove{cause Create}` into the command zone | `table` | follows |
+| 109.4d-109.4g | Planes, vanguards, schemes, conspiracies: controlled by their owner or the planar controller | `gx-core::store` slot `controller` for command-zone cards | `table` | follows |
+| 109.5 | "You" means the controller, or the owner when there is none | `gx-compile::filter` `ctx.controller` operand with owner fallback | `compile` | follows |
+| 110 | Group title | none | `definition` | none |
+| 110.1 | A permanent is a card or token on the battlefield | `gx-core::store` zone `BATTLEFIELD` | `table` | follows |
+| 110.2 | Owner of a permanent | `gx-core::store` slot `owner` | `table` | follows |
+| 110.2a | Put onto the battlefield under a player's control | `gx-core::zone` `ZoneMove` controller operand | `event` | follows |
+| 110.2b | A permanent spell whose control changed enters under that control | `gx-core::zone` carry table (controller kept, stack to battlefield) | `event` | follows |
+| 110.3 | A nontoken permanent's characteristics: printed, then effects | `gx-view::chars` | `view` | follows |
+| 110.4-110.4c | Permanent types; "permanent card", "permanent spell"; a permanent with no types stays | `gx-prog::table` permanent-type mask; `gx-compile::filter` | `table` | unknown: not reached |
+| 110.5-110.5d | Status: tapped, flipped, face down, phased out; not a characteristic; defaults at entry; only permanents | `gx-core::store` slot `status` bits, reset by `ZoneMove` | `table` | follows |
+| 111 | Group title | none | `definition` | none |
+| 111.1 | Effects create tokens | `gx-core::zone` `ZoneMove{cause Create}` from zone `NONE` | `event` | follows |
+| 111.2 | The creator owns the token; it enters under the creator's control | `gx-core::zone` `ZoneMove{cause Create}` owner and controller | `event` | follows |
+| 111.3-111.4 | The effect sets the token's characteristics, name and subtypes | `gx-compile::routine` token definitions in the program | `compile` | follows |
+| 111.5 | A token that can't be created isn't | `gx-core::replace` probe on `ZoneMove{cause Create}` | `index` | follows |
+| 111.6 | Tokens are permanents for every effect | `gx-view::chars` (no token special case) | `view` | follows |
+| 111.7 | A token outside the battlefield ceases to exist | `gx-core::control::sba` `ZoneMove{cause Cease}` to zone `NONE` | `check` | follows |
+| 111.8 | A token that left the battlefield can't move or return | `gx-core::zone` `ZoneMove` eligibility | `check` | follows |
+| 111.9 | Legendary tokens | `gx-compile::routine` token definition supertype | `compile` | unknown: not reached |
+| 111.10-111.10x | Predefined tokens (Treasure, Food, Clue, Roles and the rest) | `gx-prog::table` predefined token definitions | `table` | unknown: not reached |
+| 111.11 | A token created by name only | `gx-prog::table` token-by-name lookup | `table` | unknown: not reached |
+| 111.12 | A token copy of a nonexistent object uses its LKI | `gx-core::exec` `CREATE_TOKEN_COPY` op reading the LKI record | `op` | unknown: not reached |
+| 111.13 | A copy of a permanent spell becomes a token on resolution | `gx-core::control::resolve` | `frame` | unknown: not reached |
+
+## How the reference engines do it
+
+```mermaid
+xychart-beta
+  title "CR 109 to 111: gorge follows per group of its ids"
+  x-axis ["109 (17 ids)", "110 (15 ids)", "111 (36 ids)"]
+  y-axis "rule ids" 0 --> 36
+  bar [17, 15, 36]
+  line [12, 10, 8]
+```
+
+Bars are ids per group, the line gorge follows. 111 is mostly unknown: 27 of
+its ids are predefined tokens and copy edge cases that gorge's pools never reach.
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | coverage rows | follows 30 of 68, unknown 31, no row for 4 (and 3 group titles) | Status bits and token ceasing follow; 111.8 notes that ceasing is not a zone change, so no zone-change trigger reads it. |
+| Forge | [`GameAction.changeZone`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameAction.java#L122) | 111.8 correct; others not established | A token that is not on the battlefield or the stack stays where it is when an effect would move it, except a spell permanent cast through a play effect. |
+| XMage | [`ZonesHandler.moveCard`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/ZonesHandler.java#L32) | not established | Tokens are a separate class (`PermanentToken`) and a separate set in the group zone-change event; the 111.7 and 111.8 paths were not read. |
+| phase.rs | [`zones.rs` 111.8 guard](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/zones.rs#L1598) | 111.8 correct | The zone mover refuses to move a token that has left the battlefield, with the stack excepted for spell copies; the SBA then removes it (111.7). |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Exile a token and return it in one resolution: it stays in exile and ceases to exist | 111.7, 111.8 |
+| A token dies: "whenever a creature dies" triggers; the token then ceases to exist | 111.6, 111.7 |
+| A creature with a Treasure-making attack trigger creates a Treasure the attacker's controller owns | 111.2, 111.10a |
+| Steal a creature spell on the stack: it enters under the new controller | 110.2b |
+| A face-down creature flickered returns face up and untapped | 110.5b |
+| Copy of a creature that was sacrificed as the cost uses its last known characteristics | 111.12 |
+
+## Glossary additions
+
+- **token definition**: a program entry like a card definition, built by compile from the token-creating effect or from the predefined-token table (CR 111.10).

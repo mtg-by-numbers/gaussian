@@ -1,0 +1,80 @@
+# CR 107 to 108 Numbers and symbols, cards
+
+Numbers are integers in fixed-width store fields; symbols are compiled once into
+program tables (mana symbols to cost cells, chapter and level symbols to
+abilities), so exec never parses a symbol. X is a register: chosen in the `Cast`
+or `Activate` frame, held on the stack object as `cast_x`, carried to the
+permanent by the zone move's carry table, and 0 anywhere else. Ownership and
+control are slot fields. Mechanisms: [IR, program and filters](../hld/02-ir-program-filters.md),
+[casting and resolving](../hld/05-cast-resolve.md),
+[store, identity and zones](../hld/01-store-identity-zones.md).
+Terms: [glossary](../glossary.md).
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 107 | Group title | none | `definition` | none |
+| 107.1-107.1c | Integers only; no negatives in choices; "any number" | `gx-core::store` integer fields; `gx-core::control::choose` number decisions bounded at 0 | `table` | follows |
+| 107.2 | A number that can't be determined is 0 | `gx-core::exec` value ops yield 0 on an unresolvable operand | `op` | unknown: not reached |
+| 107.3-107.3e | X: announced while casting or activating, in costs and special-action costs | `gx-core::control::cast`, `control::activate` X decision (601.2b) | `frame` | follows |
+| 107.3f | X defined by the text | `gx-compile::routine` value expression | `compile` | follows |
+| 107.3g | X is 0 for a card not on the stack | `gx-view::chars` mana value | `view` | follows |
+| 107.3h | Paying a mana cost with X as an effect directs | `gx-core::cost` | `op` | follows |
+| 107.3i-107.3j | Every X on an object is the same; a granted ability's X is its own or 0 | `gx-compile::routine` X register per ability | `compile` | follows |
+| 107.3k | X in an activation cost | `gx-core::control::activate` | `frame` | follows |
+| 107.3m-107.3n | Enters and delayed triggers read the X that was paid | `gx-core::zone` carry table keeps `cast_x`; delayed trigger record copies it | `event` | follows |
+| 107.3p | Y follows X | `gx-compile::routine` | `compile` | follows |
+| 107.4-107.4d | Mana symbols, generic, colourless, zero | `gx-prog::table` cost cells | `table` | follows |
+| 107.4e-107.4h | Hybrid, Phyrexian, {H}, snow | `gx-core::mana` payment alternatives | `op` | follows |
+| 107.5 | Tap symbol | `gx-core::cost` | `op` | follows |
+| 107.6 | Untap symbol | `gx-core::cost` | `op` | follows |
+| 107.7 | Loyalty symbols | `gx-core::cost` | `op` | follows |
+| 107.8-107.8b | Level symbols | `gx-compile::keyword` level-up statics | `compile` | unknown: not in pools |
+| 107.9-107.10 | Tombstone and type icons (no rules meaning) | none | `definition` | unknown |
+| 107.11-107.12 | Planeswalker and chaos die faces | `gx-core::rng` planar die | `op` | unknown |
+| 107.13 | Colour indicator | `gx-prog::card` face colour | `table` | unknown |
+| 107.14 | Energy symbol | `gx-core::store` seat energy count; `gx-core::cost` | `table` | follows |
+| 107.15-107.15b | Saga chapter symbols | `gx-compile::keyword` chapter triggers | `compile` | follows |
+| 107.16-107.16a | Class level bars | `gx-compile::keyword` level abilities | `compile` | follows |
+| 107.17-107.17a | Ticket symbol and cost | none | `out-of-scope` | n/a |
+| 107.18 | Pawprint modes | `gx-compile::routine` modal budget | `compile` | follows |
+| 108 | Group title | none | `definition` | none |
+| 108.1 | Oracle wording governs | `gx-front::ogram` | `front` | n/a |
+| 108.2-108.2b | "Card" means a card; tokens are not cards | `gx-compile::filter` card predicate (token status bit clear) | `compile` | n/a |
+| 108.3-108.3b | The owner of a card | `gx-core::store` slot `owner` | `table` | follows |
+| 108.4-108.4a | Cards without a controller; asking for one gives the owner | `gx-core::store` slot `controller` valid on battlefield and stack; reads fall back to `owner` | `table` | follows |
+| 108.5 | Nontraditional cards start in the command zone | `gx-core::control::game` | `frame` | n/a |
+| 108.6 | See section 2 | none | `definition` | n/a |
+
+## How the reference engines do it
+
+```mermaid
+xychart-beta
+  title "CR 107 and 108: rule ids each engine's source names"
+  x-axis ["gorge rows", "phase.rs cites", "XMage cites", "Forge cites"]
+  y-axis "rule ids" 0 --> 62
+  bar [60, 33, 13, 4]
+```
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | coverage rows | follows 43 of 62, unknown 9, n/a the rest | X and mana symbols follow; level, tombstone, die and indicator ids never reached. |
+| Forge | [`AbilityUtils` X](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/ability/AbilityUtils.java#L1633), [`GameEntity.addCounter`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameEntity.java#L338) | 107.3i, 107.3m and 107.1b correct; others not established | A copied ability on another card reads X as 0; an enters trigger reads the X paid for the spell unless the permanent is no longer linked to that cast. Adding zero or fewer counters does nothing. Its comment still cites 107.3k for the enters rule, which is 107.3m at this CR. |
+| XMage | [`AbilityImpl.activate`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/AbilityImpl.java#L358) | 107.3a correct; others not established | X is announced before Phyrexian choices, in 601.2b order. |
+| phase.rs | cites 33 ids | not established | No behaviour read for this doc. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| A creature cast with X = 3 has mana value 3 on the stack and its base value with X = 0 in a graveyard | 107.3g |
+| An enters trigger "with X +1/+1 counters" reads the X paid | 107.3m |
+| A copy of an X creature made by another effect enters with X = 0 | 107.3i, 107.3m |
+| "Put -2 +1/+1 counters": nothing happens | 107.1b |
+| Paying a Phyrexian cost with 2 life | 107.4f |
+| A card the opponent controls on the battlefield returns to its owner's hand | 108.3, 108.4 |
+
+## Glossary additions
+
+None.

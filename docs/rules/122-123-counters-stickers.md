@@ -1,0 +1,101 @@
+# CR 122 to 123 Counters, stickers
+
+Counters live in the slot: three inline 32-bit cells (kind 8 bits, count 24 bits)
+and a spill index into the store's counter pool for a fourth kind and beyond; a
+player's counters live in its seat record. Every change is an `AddCounters` or
+`RemoveCounters` event with write-set `COUNTERS`, so `chars` (layer 7c and keyword
+counters), `sba_cand` (122.3, 704.5q) and `repl_index` (shield, stun, finality)
+refresh only for the slot written. A zone move resets the cells (CR 122.2).
+Stickers (CR 123) are out of scope. Mechanisms:
+[store, identity and zones](../hld/01-store-identity-zones.md), [layers](../hld/06-layers.md),
+[replacement](../hld/07-replacement.md), [state-based actions](../hld/09-sba.md).
+Terms: [glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+flowchart LR
+  op["ADD_COUNTERS op<br/>(obj or seat, kind, n)"] --> r{repl_index:<br/>CountersWouldBePut}
+  r --> e[emit AddCounters]
+  e --> c{"kind in an<br/>inline cell?"}
+  c -- yes --> i["cell count += n"]
+  c -- no --> f{free inline cell?}
+  f -- yes --> i2[claim cell]
+  f -- no --> s[link a counter-pool cell<br/>from counter_spill]
+  i & i2 & s --> d[dirty COUNTERS of the slot]
+  d --> v1["chars: layer 7c P/T,<br/>keyword counters (122.1a, b)"]
+  d --> v2["sba_cand: +1/+1 and -1/-1<br/>pair, loyalty 0, defense 0"]
+  d --> v3["repl_index: shield, stun,<br/>finality (122.1c, d, h)"]
+  d --> v4["trig_index: Nth counter<br/>thresholds (122.7)"]
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `COUNTERS` of the slot or seat | by `chars`, `sba_cand`, `repl_index`, `trig_index` entries that name a counter kind | `AddCounters`, `RemoveCounters`, `MoveCounters` |
+| counter pool free list | by `AddCounters` on spill | `AddCounters`, `RemoveCounters` |
+
+Cost per transition: one `repl_index` probe and one cell update per counter event;
+a scan of at most three cells before the spill list. No allocation: the counter pool
+is a fixed 256-cell store region.
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 122 | Group title | none | `definition` | none |
+| 122.1 | A counter is a marker on an object or player | `gx-core::store` slot counter cells, seat counters | `table` | follows |
+| 122.1a | +X/+Y counters change P/T | `gx-view::chars` layer 7c | `view` | follows |
+| 122.1b | Keyword counters grant their keyword | `gx-view::chars` layer 6 | `view` | follows |
+| 122.1c | Shield counters: one replacement for destruction and damage | `gx-view::repl_index` rule-defined shield entry | `index` | follows |
+| 122.1d | Stun counters: one replacement for untapping | `gx-view::repl_index` rule-defined stun entry | `index` | follows |
+| 122.1e | Loyalty counters | `gx-core::store` counter cell, kind loyalty | `table` | follows |
+| 122.1f | Ten poison counters lose the game | `gx-core::control::sba` | `check` | follows |
+| 122.1g | Defense counters | `gx-core::store` counter cell, kind defense | `table` | follows |
+| 122.1h | Finality counters: exile instead of the graveyard | `gx-view::repl_index` rule-defined finality entry | `index` | follows |
+| 122.1i | Rad counters trigger at the precombat main phase | `gx-view::trig_index` rule-defined rad trigger | `index` | follows |
+| 122.1j | Hone counters on an Equipment pump the equipped creature | `gx-view::chars` layer 7c via `attached` | `view` | follows |
+| 122.2 | Counters are not kept across zone moves | `gx-core::zone` `ZoneMove` resets the cells | `event` | unknown: not line-checked |
+| 122.3 | +1/+1 and -1/-1 counters cancel in pairs | `gx-core::control::sba` (704.5q) | `check` | follows |
+| 122.4 | "Can't have more than N" counters: the excess is removed | `gx-core::control::sba` (704.5r) | `check` | not-impl |
+| 122.5 | Moving a counter | `gx-core::exec` `MOVE_COUNTERS` op (remove then put, one event each) | `op` | partial: exotic shapes |
+| 122.6-122.6a | Counters "put on" include entering with counters | `gx-core::zone` `ZoneMove` enters-with list emits `AddCounters` | `event` | follows |
+| 122.7 | "When the Nth counter is put on" triggers | `gx-core::trigger` threshold match on the before and after counts | `index` | unknown: not reached |
+| 122.8 | A trigger puts a departed object's counters on another: uses LKI | `gx-core::exec` counter read from the LKI record | `op` | unknown: not reached |
+| 122.9 | An activated ability puts its source's counters on another: uses LKI | `gx-core::exec` counter read from the LKI record | `op` | unknown: not reached |
+| 123-123.9 | Stickers | none | `out-of-scope` | n/a: no sticker mechanic |
+
+## How the reference engines do it
+
+```mermaid
+xychart-beta
+  title "CR 122: gorge statuses (21 ids)"
+  x-axis ["follows", "unknown", "partial", "not-impl", "group title"]
+  y-axis "rule ids" 0 --> 16
+  bar [14, 4, 1, 1, 1]
+```
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | coverage rows | follows 14 of 21, partial 1, not-impl 1, unknown 4 | 122.4 has no static for a counter maximum; counter moves of unusual shapes are only noted. |
+| Forge | [`stateBasedAction704_5q`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameAction.java#L1845) | 122.3 correct | Removes the smaller count of each kind, and skips when an effect forbids removing either kind. |
+| XMage | [`checkStateBasedActions`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L2905) | 122.3 correct | Removes the minimum of the two counts from each permanent that has both. |
+| phase.rs | [`sba.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/sba.rs#L2426) | 122.3 correct | Removes pairs up to the smaller count. |
+
+None of the three cites CR 123; all three treat stickers as absent.
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| A creature with two +1/+1 and three -1/-1 counters ends with one -1/-1 | 122.3 |
+| Shield counter: destroy is replaced and the counter removed; a second destroy succeeds | 122.1c |
+| Stunned creature stays tapped during untap and loses the counter | 122.1d |
+| A creature with five counter kinds keeps all five (spill pool) | 122.1 |
+| A creature with +1/+1 counters bounced and recast has none | 122.2 |
+| Creature enters with counters: "whenever counters are put on" triggers | 122.6a |
+| Move a counter from a creature that dies in response: nothing moves | 122.5 |
+
+## Glossary additions
+
+- **counter cell**: a 32-bit slot field holding one counter kind and its count.
+- **counter pool**: the store region of spill cells for objects with more than three counter kinds.
