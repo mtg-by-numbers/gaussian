@@ -1,0 +1,304 @@
+//! Zone folds: `ZoneMove`, `Draw`, `PushSpell`, `PushAbility`, `PopStack`.
+
+use super::*;
+
+impl Regions<'_> {
+    // ------------------------------------------------ zone moves
+
+    /// Validates a move as `Parts::move_slot` will, and finds its segment edit.
+    pub(super) fn plan_move(
+        &self,
+        slot: u16,
+        from: u8,
+        to: u8,
+        pos: Pos,
+    ) -> Result<MovePlan, EmitError> {
+        let si = slot as usize;
+        if si >= self.slots.len() {
+            return Err(MoveError::BadSlot.into());
+        }
+        if self.slots[si].zone != from {
+            return Err(MoveError::NotInZone.into());
+        }
+        let hf = zone::header_of(self.index, from);
+        let ht = zone::header_of(self.index, to);
+        if (from != zone::NONE && hf.is_none()) || (to != zone::NONE && ht.is_none()) {
+            return Err(MoveError::BadZone.into());
+        }
+        if from == zone::NONE && !zone::bit(self.free, si) {
+            return Err(MoveError::NotFree.into());
+        }
+        if self.slots[si].incarnation == u16::MAX {
+            return Err(incarnation_wrap());
+        }
+        let mut plan = MovePlan {
+            slot,
+            from,
+            to,
+            hf: None,
+            pf: 0,
+            ht: None,
+            pt: 0,
+        };
+        let same = from == to;
+        if !same || zone::repositions(from, self.n) {
+            if let Some(h) = hf {
+                plan.pf =
+                    zone::position(self.order, self.zones, h, slot).ok_or(MoveError::NotInZone)?;
+                plan.hf = Some(h);
+            }
+            if let Some(h) = ht {
+                let len = self.zones[h].len as usize - same as usize;
+                plan.pt = match pos {
+                    Pos::Top => 0,
+                    Pos::Bottom => len,
+                    Pos::FromTop(k) => (k as usize).min(len),
+                };
+                plan.ht = Some(h);
+            }
+        }
+        Ok(plan)
+    }
+
+    /// Journals every field the move will write (D6).
+    pub(super) fn journal_move(&mut self, p: &MovePlan, ev: u16) -> Result<(), EmitError> {
+        if !self.mb.is_open() {
+            return Ok(());
+        }
+        let si = p.slot as usize;
+        self.save_slot(si, 0, SLOT_BYTES, ev)?;
+        if p.hf.is_some() || p.ht.is_some() {
+            let flags = if p.hf.is_some() { ORDER_REMOVED } else { 0 }
+                | if p.ht.is_some() { ORDER_INSERTED } else { 0 };
+            let pf = (p.pf as u16).to_le_bytes();
+            let pt = (p.pt as u16).to_le_bytes();
+            let rec = [
+                flags,
+                p.hf.unwrap_or(0) as u8,
+                pf[0],
+                pf[1],
+                p.ht.unwrap_or(0) as u8,
+                0,
+                pt[0],
+                pt[1],
+            ];
+            self.save(region::ORDER, p.slot, 0, &rec, ev)?;
+        }
+        if p.from == zone::NONE || p.to == zone::NONE {
+            self.save_word(pool::FREE, si / 32, ev)?;
+        }
+        if p.to != zone::NONE {
+            self.save_header(header_at::NEXT_TS, 4, ev)?;
+        }
+        let mut cell = self.slots[si].spill;
+        let mut steps = 0;
+        while cell != END
+            && (cell as usize) < self.counter_spill.len()
+            && steps < self.counter_spill.len()
+        {
+            self.save_cell(cell as usize, ev)?;
+            self.save_word(pool::COUNTER_FREE, cell as usize / 32, ev)?;
+            cell = self.counter_spill[cell as usize].next;
+            steps += 1;
+        }
+        let words = self.locked.len() / 16;
+        for set in 0..16 {
+            let w = set * words + si / 32;
+            if self.locked[w] & (1 << (si % 32)) != 0 {
+                self.save_word(pool::LOCKED, w, ev)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn fold_zone_move(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let k = K::ZoneMove;
+        let cause = Cause::from_u8(ev.cause).ok_or(EmitError::BadOperand(k))?;
+        let (to, pos) = zone::unpack_dest(ev.c());
+        let create = cause == Cause::Create;
+        let si = if create {
+            let r = ObjRef::from_u32(ev.a);
+            r.slot as usize
+        } else {
+            self.live(ev.a)?
+        };
+        if si >= self.slots.len() {
+            return Err(MoveError::BadSlot.into());
+        }
+        let from = if create {
+            zone::NONE
+        } else {
+            self.slots[si].zone
+        };
+        if (from == zone::NONE) != create || (to == zone::NONE) != (cause == Cause::Cease) {
+            return Err(MoveError::BadCause.into());
+        }
+        let (card, face, owner) = (ev.b as u16, (ev.b >> 16) as u8, (ev.b >> 24) as u8);
+        if create && owner as usize >= self.n {
+            return Err(EmitError::BadOperand(k));
+        }
+        let plan = self.plan_move(si as u16, from, to, pos)?;
+        self.journal_move(&plan, ev.batch)?;
+        let made = (
+            ev.flags() & CREATE_TOKEN != 0,
+            ev.flags() & CREATE_COPY != 0,
+        );
+        if !create && (made.0 || made.1) {
+            return Err(EmitError::BadOperand(k));
+        }
+        if create {
+            self.slots[si].card = card;
+            self.slots[si].face = face;
+            self.slots[si].set_owner(owner);
+        }
+        let r = self.parts().zone_move(si as u16, from, to, pos, cause)?;
+        if made.0 || made.1 {
+            // D20, CR 111.4, 707.10: what the object is; a zone move carries both.
+            let sl = &mut self.slots[si];
+            sl.status |=
+                if made.0 { status::TOKEN } else { 0 } | if made.1 { status::COPY } else { 0 };
+            sl.base = (ev.a >> 16) | (face as u32) << 16;
+        }
+        Ok((
+            r,
+            Touched {
+                slot: Some(si as u16),
+                ..Touched::default()
+            },
+        ))
+    }
+
+    pub(super) fn fold_draw(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let k = K::Draw;
+        let s = self.seat(ev, k)?;
+        let lib = zone::library(s);
+        let top = zone::segment(self.order, self.zones, self.index, lib)
+            .first()
+            .copied();
+        let t = Touched {
+            seats: 1 << s,
+            ..Touched::default()
+        };
+        match top {
+            None => {
+                if ev.a != 0 {
+                    return Err(EmitError::Stale(ev.a));
+                }
+                self.save_seat(s, seat_at::FLAGS, 1, ev.batch)?;
+                self.parts().draw(s)?;
+                Ok((ObjRef::NONE, t))
+            }
+            Some(slot) => {
+                let want = ObjRef {
+                    slot,
+                    incarnation: self.slots[slot as usize].incarnation,
+                };
+                if ev.a != want.to_u32() {
+                    return Err(EmitError::Stale(ev.a));
+                }
+                let plan = self.plan_move(slot, lib, zone::hand(s), Pos::Bottom)?;
+                self.journal_move(&plan, ev.batch)?;
+                self.save_tally(s, tally::DRAWS, ev.batch)?;
+                let r = self.parts().draw(s)?.unwrap_or(ObjRef::NONE);
+                self.history[s][tally::DRAWS] = self.history[s][tally::DRAWS].saturating_add(1);
+                Ok((
+                    r,
+                    Touched {
+                        slot: Some(slot),
+                        ..t
+                    },
+                ))
+            }
+        }
+    }
+
+    pub(super) fn fold_push_spell(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let si = self.live(ev.a)?;
+        let from = self.slots[si].zone;
+        let plan = self.plan_move(si as u16, from, zone::stack(self.n), Pos::Top)?;
+        self.journal_move(&plan, ev.batch)?;
+        let r = self.parts().push_spell(si as u16)?;
+        Ok((
+            r,
+            Touched {
+                slot: Some(si as u16),
+                ..Touched::default()
+            },
+        ))
+    }
+
+    /// `PushAbility` (CR 602.2a, 603.3): slot `a` (free) becomes a new
+    /// ability object on top of the stack, controlled by `seat` (an ability has
+    /// no owner; CR 113.8),
+    /// with `stack_source` `b` and `stack_ability` `c` (the ability ordinal).
+    pub(super) fn fold_push_ability(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let k = K::PushAbility;
+        let s = self.seat(ev, k)?;
+        let si = ObjRef::from_u32(ev.a).slot as usize;
+        if si >= self.slots.len() || ev.c() > 0xffff {
+            return Err(EmitError::BadOperand(k));
+        }
+        let stack = zone::stack(self.n);
+        let plan = self.plan_move(si as u16, zone::NONE, stack, Pos::Top)?;
+        self.journal_move(&plan, ev.batch)?;
+        let r = self
+            .parts()
+            .move_slot(si as u16, zone::NONE, stack, Pos::Top)?;
+        let sl = &mut self.slots[si];
+        sl.set_controller(s as u8);
+        sl.stack_source = ev.b;
+        sl.stack_ability = ev.c() as u16;
+        Ok((
+            r,
+            Touched {
+                slot: Some(si as u16),
+                ..Touched::default()
+            },
+        ))
+    }
+
+    /// `PopStack` (CR 608.2n, 701.6): ability object `a` leaves the stack
+    /// and ceases to exist; `cause` is `Resolve` or `Counter`. A spell leaves
+    /// by `ZoneMove`.
+    pub(super) fn fold_pop_stack(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let k = K::PopStack;
+        let cause = Cause::from_u8(ev.cause).ok_or(EmitError::BadOperand(k))?;
+        if !matches!(cause, Cause::Resolve | Cause::Counter) {
+            return Err(EmitError::BadOperand(k));
+        }
+        let si = self.live(ev.a)?;
+        let stack = zone::stack(self.n);
+        if self.slots[si].zone != stack {
+            return Err(MoveError::NotInZone.into());
+        }
+        let plan = self.plan_move(si as u16, stack, zone::NONE, Pos::Top)?;
+        self.journal_move(&plan, ev.batch)?;
+        self.parts()
+            .move_slot(si as u16, stack, zone::NONE, Pos::Top)?;
+        Ok((
+            ObjRef::NONE,
+            Touched {
+                slot: Some(si as u16),
+                ..Touched::default()
+            },
+        ))
+    }
+}
+
+/// `ZoneMove` cause `Create`, `flags` bit 0: the new object is a token (CR
+/// 111.1); its `base` card is `a`'s high 16 bits, its face `b`'s face byte.
+pub const CREATE_TOKEN: u8 = 1;
+/// `ZoneMove` cause `Create`, `flags` bit 1: the new object is a copy of a
+/// card or spell (CR 707.10); `base` as for a token.
+pub const CREATE_COPY: u8 = 2;
+
+/// A slot whose u16 incarnation would wrap: a counted capacity stall (01
+/// "Failure modes"), so an old ObjRef never resolves again (CR 400.7).
+pub(super) fn incarnation_wrap() -> EmitError {
+    CapacityExceeded {
+        what: Capacity::Incarnation,
+        need: 1,
+        free: 0,
+    }
+    .into()
+}

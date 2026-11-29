@@ -1,7 +1,7 @@
 # Store, identity and zones (HLD to LLD)
 
 A game is {program, store, derived}, run with a per-thread `Scratch`. The
-store is one flat, pointer-free `Copy` buffer of 63,552 bytes at four seats
+store is one flat, pointer-free `Copy` buffer of 63,616 bytes at four seats
 (512 slots of 64 bytes plus fixed regions, 64-byte aligned) holding only canonical rules state:
 what the state blob exports, what hashing covers and what undo restores
 ([D1](00-decisions.md)). Every view, dirty bit and generation lives in
@@ -149,7 +149,7 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | LKI | last known information, freed by reference count (D17) | 01 | 64 B x S/8 | 4,104 | 8,208 |
 | LKI spill pool | spill entries an LKI copy owns (D17) | [06](06-layers.md) | 8 B + 16 B x S/8 | 1,032 | 2,056 |
 | padding | control starts on a 64-byte line | 01 | to 64 B | 60 | 36 |
-| control | 04 control header and the frame byte stack | [04](04-control-stack.md) | 16 B + 6 B x S | 3,088 | 6,160 |
+| control | 04 control header, the 40-byte turn plan (CR 500.7 to 500.11, 04 "Data") and the frame byte stack (D7) | [04](04-control-stack.md) | 16 B + 40 B + 6 B x S | 3,128 | 6,200 |
 | undo mark buffer | `UndoRec`s since the open marks, mark stack of four (control header and decision record in each mark) | [03](03-events-journal.md) | 4,096 B + 4 x 16 B | 4,160 | 4,160 |
 | pending | triggers waiting for the stack | [08](08-triggers.md) | 24 B x S/8 | 1,544 | 3,088 |
 | delayed triggers | delayed records | [08](08-triggers.md) | 24 B x S/16 | 776 | 1,544 |
@@ -168,8 +168,8 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | pile pool | merged and melded permanents | [11](11-copy-faces.md) | 48 B x S/32 | 776 | 1,544 |
 | sticker pool | reserved: stickers on permanents (CR 123, [D24](00-decisions.md)) | [15](15-everything-in.md) | 16 B x 8N + mask | 516 | 1,032 |
 | history | this-turn tallies (`Tally`) | [03](03-events-journal.md) | 2 B x 64 x N | 512 | 1,024 |
-| padding | total a whole number of lines | 01 | to 64 B | 8 | 24 |
-| **total** | | | | **63,552** | **122,688** |
+| padding | total a whole number of lines | 01 | to 64 B | 32 | 48 |
+| **total** | | | | **63,616** | **122,752** |
 
 **derived**
 
@@ -215,9 +215,9 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 
 | Buffer | 4 seats | 8 seats | Against |
 |---|---:|---:|---|
-| store | 63,552 | 122,688 | 65,536 at four seats (97.0%, 1,984 B free); eight seats measured ([D17](00-decisions.md)) |
+| store | 63,616 | 122,752 | 131,072 at four seats (operator, 2026-11-29; 48.5%); eight seats measured ([D17](00-decisions.md)) |
 | `derived` | 77,840 | 155,296 | no target; copied by every fork |
-| fork (store + `derived`) | 141,392 | 277,984 | one store-slab block ([14](14-speed-alloc.md)) |
+| fork (store + `derived`) | 141,456 | 278,048 | one store-slab block ([14](14-speed-alloc.md)) |
 | `Scratch` | 111,024 | 215,248 | one per thread, never forked |
 
 **Against 64 KB.** Summed with LKI at S/4 rows (128 at four seats, the first
@@ -237,11 +237,12 @@ bits come from reserve bytes, so they add nothing.
 | undo mark 4 B to 16 B, four marks (control header and decision record restored by rollback) | +48 | added ([03](03-events-journal.md)) | A rolled-back cast must return its frame bytes. |
 | control stack 4 x S to 6 x S (2,048 to 3,072 B; 6,144 at eight) | +1,024 | added ([04](04-control-stack.md)) | A `Sba` frame plus a `Replace` frame now holds an 86-event staged batch at four seats, not 22. |
 | seat, header and slot carves; slot `cmdr` bits | 0 | carved ([15](15-everything-in.md), [13](13-multiplayer.md)) | Reserve bytes renamed in place. |
-| padding rows: slots and control on lines, total a whole number of lines | +100 | added (giving 63,552) | Hot regions on 64-byte lines ([14](14-speed-alloc.md#hot-region-layout)); no packed struct. 60 B at eight seats. |
-| 3. mark buffer 4 KB to 2 KB | -2,048 | proposed to [03](03-events-journal.md) if G0 shows casts under 2 KB | A cast's records are about 24 B per event; 03 measures at G0. |
+| padding rows: slots and control on lines, total a whole number of lines | +100 | added (giving 63,616) | Hot regions on 64-byte lines ([14](14-speed-alloc.md#hot-region-layout)); no packed struct. 60 B at eight seats. |
+| turn plan, 40 B between the control header and the frames | +64 | added ([04](04-control-stack.md), CR 500.7 to 500.11) | 40 B and 24 B more end padding, giving 63,616. |
+| 3. mark buffer 4 KB to 2 KB | -2,048 | not taken | Measured: a zone move journals 104 B (the whole 64-byte slot), so 4,088 B hold 39 moves under one mark; a 99-card shuffle takes 3,208 B. Halving it would stall an `Undo` transition sooner. |
 
-The four-seat store is 63,552 B: 1,984 B (3.0%) under 64 KB. At eight seats
-it is 122,688 B, not the 88 KB first estimated: slots alone are 64 KB and every
+The four-seat store is 63,616 B: 1,920 B under 64 KB, within the 128 KB ceiling (operator, 2026-11-29). At eight seats
+it is 122,752 B, not the 88 KB first estimated: slots alone are 64 KB and every
 S-scaled table doubles. [D17](00-decisions.md) makes the eight-seat target what
 it measures; cut 3 would save 2,048 B at either seat count.
 
@@ -272,8 +273,8 @@ each reservation is for. The ledger above already counts them.
 
 ![Sticker record, 16 bytes](img/15-sticker.svg)
 
-With every reservation and padding row the four-seat store is 63,552 B:
-1,984 B (3.0%) under 64 KB. Cut 3 above would add 2,048 B of headroom if a landing needs more.
+With every reservation and padding row the four-seat store is 63,616 B:
+1,920 B under 64 KB, within the 128 KB ceiling (operator, 2026-11-29). Cut 3 above would add 2,048 B of headroom if a landing needs more.
 
 ### Records
 
@@ -449,7 +450,7 @@ their read-set includes `ZONE` counts (for example "for each card in your gravey
 | resolve ObjRef | 1 load, 1 compare | none |
 | ZoneMove | about 300 instructions, 2 `memmove` of at most 2 KB, 1 LKI write of 64 B | none |
 | Shuffle of 60 cards | about 1,000 instructions | none |
-| fork | `memcpy` of store 63,552 B and derived 77,840 B (four seats) | one game slab block from `gx-alloc` pool `store_slab` (sign-off `search.fork`) |
+| fork | `memcpy` of store 63,616 B and derived 77,840 B (four seats) | one game slab block from `gx-alloc` pool `store_slab` (sign-off `search.fork`) |
 | `UndoRec` | 8 B header + old bytes of each store field written (a ZoneMove's slot bytes plus one 8-byte segment edit, remove at one zone index and insert at another, which rollback inverts; about 130 B in all); rollback then sets the restored facets dirty in `derived` | none: the mark buffer is a store region ([D6](00-decisions.md)); overflow is a capacity stall |
 
 ### Invariants and verify
@@ -532,7 +533,7 @@ xychart-beta
 | Item | Kind | Label | Done when |
 |---|---|---|---|
 | Store layout and ObjRef | epic | area/store | the four-seat store is under 64 KB in a size test and pointer-free in a layout test |
-| `Store<N, S>` regions and size test | story | area/store | `size_of` tests pin every ledger row and the totals (store 63,552 B, derived 77,840 B at N=4; 122,688 B and 155,296 B at N=8), the padding rows and the 64-byte lines of the hot regions |
+| `Store<N, S>` regions and size test | story | area/store | `size_of` tests pin every ledger row and the totals (store 63,616 B, derived 77,840 B at N=4; 122,752 B and 155,296 B at N=8), the padding rows and the 64-byte lines of the hot regions |
 | ObjRef resolve and incarnation | story | area/store | stale-reference scenarios pass |
 | zone segments, ZoneMove, carry table | story | area/zone | the CR 400.7 scenarios pass under `verify` |
 | LKI table, LKI spill pool, `FOLLOW` op, reference counts over holders | story | area/zone | 400.7e to k scenarios pass; table occupancy reported per game |
@@ -542,7 +543,7 @@ xychart-beta
 
 ## Open questions
 
-1. Eight seats: the store measures 122,688 B, not the 88 KB [D17](00-decisions.md) expected. Accept it, or shrink the slot to 48 bytes by moving the stack fields (`stack_source`, `cast_x`, `cast_flags`, `stack_ability`, `targets_at`, `choice_at`: 14 bytes) to a stack-object side table, which would save 16 KB at eight seats?
+1. Eight seats: the store measures 122,752 B, not the 88 KB [D17](00-decisions.md) expected. Accept it, or shrink the slot to 48 bytes by moving the stack fields (`stack_source`, `cast_x`, `cast_flags`, `stack_ability`, `targets_at`, `choice_at`: 14 bytes) to a stack-object side table, which would save 16 KB at eight seats?
 2. Cuts 2 and 3 of the ledger: [10](10-combat.md) measures the largest corpus combat at G0 to confirm cut 2 (taken), and [03](03-events-journal.md) measures the largest cast before taking cut 3.
 3. Determinisation prior: the store gives the hidden slots; who supplies the candidate card pool for a seat that has not seen an opponent's list? gorge assumes the true multiset ([determinize.go](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/state/determinize.go#L72)).
 4. Settled: an LKI copy copies its spill entries into the store's LKI spill pool ([D17](00-decisions.md), [06](06-layers.md)); `derived` keeps no spill reference counts.

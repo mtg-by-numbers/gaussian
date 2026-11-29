@@ -61,6 +61,10 @@ pub mod region {
     /// The `Full` journal mark saved beside an undo mark: one 16-byte
     /// [`FullMark`](super::FullMark) body, never restored as bytes (03, `Full` journal mark).
     pub const FULL: u8 = 12;
+    /// A kept `Shuffle`'s order: u16 words after a `keep` record (03 "Keep
+    /// records", CR 733.1); `target` is the event's index in its keep
+    /// record, `offset` the first word's index in the order.
+    pub const KEEP_DATA: u8 = 13;
 }
 
 /// Pool ids: an `UndoRec`'s `target` under region [`region::POOLS`]; its
@@ -182,6 +186,12 @@ pub enum Capacity {
     KeepOut,
     /// The counter spill pool (01, "counter cell": a fourth kind past the inline cells).
     Counters,
+    /// The control stack's `6 x S` frame bytes, or its depth (04, D7).
+    Frames,
+    /// The turn plan's eight inserted steps or eight queued extra turns (04, CR 500.7 to 500.10).
+    TurnPlan,
+    /// A slot's u16 incarnation would wrap, so an old ObjRef would resolve again (01 "Failure modes", CR 400.7).
+    Incarnation,
 }
 
 /// A capacity stall: counted and shown to the gate, never a fork (D6).
@@ -492,6 +502,43 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         Ok(true)
     }
 
+    /// Pushes a slice of a kept `Shuffle`'s order (at most 127 words) after
+    /// its keep record: `index` is the event's index in that record, `offset`
+    /// the slice's first word in the order. Ok(false) when no mark is open.
+    pub fn push_keep_data(
+        &mut self,
+        index: u16,
+        offset: u16,
+        words: &[u16],
+    ) -> Result<bool, CapacityExceeded> {
+        if !self.is_open() {
+            return Ok(false);
+        }
+        let len = 2 * words.len();
+        if len > MAX_PRIOR {
+            return Err(CapacityExceeded {
+                what: Capacity::Record,
+                need: len as u32,
+                free: MAX_PRIOR as u32,
+            });
+        }
+        let at = self.reserve(UndoRec::SIZE + pad8(len))?;
+        let h = UndoRec {
+            region: region::KEEP_DATA,
+            len: len as u8,
+            target: index,
+            offset,
+            event: 0,
+        };
+        self.write_header(at, &h);
+        for (i, w) in words.iter().enumerate() {
+            let p = at + UndoRec::SIZE + 2 * i;
+            self.rec_mut()[p..p + 2].copy_from_slice(&w.to_le_bytes());
+        }
+        self.set_head(at + UndoRec::SIZE + pad8(len));
+        Ok(true)
+    }
+
     /// Pushes the `Full` journal mark right after the newest mark opened, so
     /// rollback can hand it back ([`MarkBuffer::full_mark`]). Ok(false) when no
     /// mark is open. Overflow changes nothing.
@@ -546,7 +593,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
             pad8(h.len as usize)
         };
         let size = UndoRec::SIZE + body;
-        (h.region <= region::FULL && at + size <= end).then_some(size)
+        (h.region <= region::KEEP_DATA && at + size <= end).then_some(size)
     }
 
     fn resolve(&self, h: MarkHandle) -> Result<usize, MarkError> {
@@ -592,12 +639,26 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         target: &mut T,
         keeps: &mut [Event],
     ) -> Result<(MarkState, usize), MarkError> {
+        self.rollback_kept(h, target, keeps, &mut [])
+    }
+
+    /// [`MarkBuffer::rollback`], also copying each kept `Shuffle`'s order
+    /// ([`region::KEEP_DATA`]) into `words` and pointing that keep event's
+    /// `c` at it, so the order survives the decision that `Scratch` does not
+    /// (D2). A short `words` fails before any byte is restored.
+    pub fn rollback_kept<T: UndoTarget>(
+        &mut self,
+        h: MarkHandle,
+        target: &mut T,
+        keeps: &mut [Event],
+        words: &mut [u16],
+    ) -> Result<(MarkState, usize), MarkError> {
         let i = self.resolve(h)?;
         let start = self.marks[i].buffer_at as usize;
         let end = self.head();
 
         // Validate and count keep events.
-        let (mut at, mut nkeep) = (start, 0usize);
+        let (mut at, mut nkeep, mut nwords) = (start, 0usize, 0usize);
         while at < end {
             let size = self
                 .record_size(at, end)
@@ -606,7 +667,18 @@ impl<const LEN: usize> MarkBuffer<LEN> {
             if hd.region == region::KEEP {
                 nkeep += hd.len as usize;
             }
+            if hd.region == region::KEEP_DATA {
+                nwords += hd.len as usize / 2;
+            }
             at += size;
+        }
+        if nwords > words.len() {
+            let ce = CapacityExceeded {
+                what: Capacity::KeepOut,
+                need: nwords as u32,
+                free: words.len() as u32,
+            };
+            return Err(MarkError::Capacity(ce));
         }
         if nkeep > keeps.len() {
             let ce = CapacityExceeded {
@@ -645,13 +717,25 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         }
 
         // Keep events, oldest first.
-        let (mut at, mut k) = (start, 0usize);
+        let (mut at, mut k, mut base, mut w) = (start, 0usize, 0usize, 0usize);
         while at < end {
             let size = self
                 .record_size(at, end)
                 .ok_or(MarkError::Corrupt(at as u16))?;
             let hd = self.read_header(at);
+            if hd.region == region::KEEP_DATA {
+                let e = base + hd.target as usize;
+                if hd.offset == 0 && e < k {
+                    keeps[e] = keeps[e].with_c(w as u32);
+                }
+                for j in 0..hd.len as usize / 2 {
+                    let p = at + UndoRec::SIZE + 2 * j;
+                    words[w] = u16::from_le_bytes([self.rec()[p], self.rec()[p + 1]]);
+                    w += 1;
+                }
+            }
             if hd.region == region::KEEP {
+                base = k;
                 for j in 0..hd.len as usize {
                     let p = at + UndoRec::SIZE + j * KEEP_BYTES;
                     let mut row = [0u8; KEEP_BYTES];

@@ -157,7 +157,7 @@ their bytes and the store header's `batch_next` counter.
 
 | Field | Codes |
 |---|---|
-| `UndoRec.region` | slot 0, seat 1, header 2, order 3, lki 4, pools 5, control 6, ce 7, pending 8, combat 9, history 10, keep 11, full 12 (a `Full` journal mark follows) |
+| `UndoRec.region` | slot 0, seat 1, header 2, order 3, lki 4, pools 5, control 6 (target 1 turn plan, 2 frame bytes), ce 7, pending 8, combat 9, history 10, keep 11, full 12 (a `Full` journal mark follows), keep data 13 (a kept shuffle's order) |
 | `ZoneMove.c` | destination zone in the low byte, position in the high 16 bits: 0 the top, k with k objects above it, `0xFFFF` the bottom; the from-zone is the slot's zone |
 | `Chance` source (`flags`) | `Rng` 0, `Tape` 1, `Search` 2 |
 | `Chance` purpose (`cause`) | coin 0, die 1, pick 2, planar 3, seating 4, reroll 5 (CR 706.8b) |
@@ -189,7 +189,7 @@ regeneration.
 
 | # | Event group | Kind | Payload (a, b, c, cause, flags) | Write-set | CR actions and names used elsewhere |
 |---:|---|---|---|---|---|
-| 0 | zone | `ZoneMove` | a obj, c to zone and position, cause | MOVE | destroy (701.8), sacrifice (701.21), exile (701.13), discard (701.9), mill (701.17), counter (701.6), return, put onto the battlefield; `Destroy`, `Discard`, `Sacrifice`, `CeaseToExist` |
+| 0 | zone | `ZoneMove` | a obj (with cause `Create`: slot in the low 16 bits, `base` card in the high 16), b with cause `Create`: card (bits 0 to 15), face (16 to 23), owner (24 to 31), c to zone and position, cause, flags with cause `Create`: token 1, copy 2 (D20) | MOVE | destroy (701.8), sacrifice (701.21), exile (701.13), discard (701.9), mill (701.17), counter (701.6), return, put onto the battlefield; `Destroy`, `Discard`, `Sacrifice`, `CeaseToExist` |
 | 1 | zone | `Draw` | seat, a obj (none when the library is empty) | MOVE, `DRAW_TALLY`, `SEAT_STATUS` | draw (121); from an empty library it moves nothing and sets the seat's drew-from-empty flag (704.5b) |
 | 2 | zone | `Shuffle` | seat, c payload offset of the new order, flags source | `ORDER`, `KNOWN`, `CHARS_BASE`, `INCARNATION`, `RNG` | shuffle (701.24); `Shuffled` |
 | 3 | zone | `LibraryOrder` | seat, c payload offset of the chosen order | `ORDER`, `KNOWN` | scry (701.22), surveil (701.25) order part |
@@ -212,28 +212,28 @@ regeneration.
 | 20 | counter | `RemoveCounters` | a obj or seat, c counter id and n | `COUNTERS` or `SEAT_COUNTERS` | remove counters |
 | 21 | life | `GainLife` | seat, b n, a source | `LIFE`, `LIFE_TALLY` | gain life (119) |
 | 22 | life | `LoseLife` | seat, b n, a source | `LIFE`, `LIFE_TALLY` | lose life, pay life (119.4) |
-| 23 | damage | `MarkDamage` | a obj, b source, c n | `DAMAGE`, `DEATHTOUCHED` | damage to a creature or battle (120.3) |
+| 23 | damage | `MarkDamage` | a obj, b source, c n, flags deathtouch 1 | `DAMAGE`, `DEATHTOUCHED` | damage to a creature or battle (120.3) |
 | 24 | damage | `ClearDamage` | a obj | `DAMAGE`, `DEATHTOUCHED` | cleanup (514.2), regeneration (701.19) |
 | 25 | damage | `DamageDealt` | a source, b recipient, c n, flags combat | `CMDR_DAMAGE`, `TALLY` | the occurrence triggers read (120.9, 120.10); commander damage (903.10a) |
 | 26 | mana | `AddMana` | seat, c mana word | `POOL` | add mana (106) |
 | 27 | mana | `SpendMana` | seat, c mana word | `POOL` | pay mana (601.2h) |
 | 28 | mana | `EmptyPool` | seat | `POOL` | 500.4 |
 | 29 | stack | `PushSpell` | a obj, b routine | MOVE | cast (601.2a); copy of a spell (707.10) |
-| 30 | stack | `PushAbility` | a new obj, b source, c ability ordinal | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `TIMESTAMP`, `ACT_LOG` | activate (602), trigger put (603.3) |
-| 31 | stack | `PopStack` | a ability obj, cause resolved or countered | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `PENDING` | an ability leaves the stack; a spell leaves by `ZoneMove` |
+| 30 | stack | `PushAbility` | seat controller, a new obj (a free slot), b source, c ability ordinal | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `TIMESTAMP`, `ACT_LOG`, `KNOWN`, `CONTROLLER` | activate (602), trigger put (603.3) |
+| 31 | stack | `PopStack` | a ability obj, cause `Resolve` or `Counter` | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `PENDING`, `KNOWN`, `CONTROLLER`, `TIMESTAMP` | an ability leaves the stack; a spell leaves by `ZoneMove` |
 | 32 | stack | `CastCommitted` | a obj, cause cast zone | `CAST_TALLY` | 601.2i, 602.2b; commander tax count (903.8); `CommanderCast`, `BecameTarget` |
-| 33 | choice | `ChoiceMade` | b value, c frame offset | `CONTROL` | vote (701.38), choose |
-| 34 | choice | `SetDecision` | c decision record | `CONTROL` | the decision `step()` returns ([04](04-control-stack.md)) |
-| 35 | control | `FramePush` | c frame header | `CONTROL` | none |
+| 33 | choice | `ChoiceMade` | b value, c frame-byte offset of the 4-byte register; clears the pending flag | `CONTROL` | vote (701.38), choose |
+| 34 | choice | `SetDecision` | a seat, answerer, decision kind, decision flags (one byte each), b posing frame offset (low 16) and action count (high 16); sets the pending flag | `CONTROL` | the decision `step()` returns ([04](04-control-stack.md)) |
+| 35 | control | `FramePush` | c frame kind (bits 0 to 7), size in 8-byte units (8 to 19), header flags (20 to 23); a payload offset of the body, or `0xFFFFFFFF` for a zero body; b pc | `CONTROL` | none |
 | 36 | control | `FramePop` | none | `CONTROL` | none |
-| 37 | control | `FrameSet` | c register and value | `CONTROL` | pass counter (117.4) |
-| 38 | turn | `TurnBegin` | seat | `TURN`, `CONTROL` | 500.1; `BeginTurn` |
-| 39 | turn | `StepBegin` | c step id | `TURN` | 500.1; `BeginPhase`, `BeginStep` |
-| 40 | turn | `StepEnd` | c step id | `TURN` | 500.2 |
-| 41 | turn | `PriorityTo` | seat | `CONTROL` | 117.3 |
-| 42 | turn | `AddTurn` | seat | `TURN_PLAN` | 500.7 |
-| 43 | turn | `AddStep` | c step id | `TURN_PLAN` | 500.8 |
-| 44 | turn | `SkipNext` | seat, c step id | `TURN_PLAN` | 500.11 |
+| 37 | control | `FrameSet` | c frame-byte offset (bits 0 to 15) and width (16 to 17: 1, 2, 4 or 8 bytes), b value, a the high word of an 8-byte value | `CONTROL` | pass counter (117.4) |
+| 38 | turn | `TurnBegin` | seat, flags 1 = the newest queued extra turn | `TURN`, `CONTROL`, `TURN_PLAN` | 500.1; `BeginTurn` |
+| 39 | turn | `StepBegin` | c step id (the plan's cursor) | `TURN`, `TURN_PLAN` | 500.1; `BeginPhase`, `BeginStep` |
+| 40 | turn | `StepEnd` | c step id (no store bytes; the step is the `Step` frame's) | `TURN` | 500.2 |
+| 41 | turn | `PriorityTo` | seat | `CONTROL`, `TURN` | 117.3 |
+| 42 | turn | `AddTurn` | seat, flags (queued newest first; eight at most) | `TURN_PLAN` | 500.7 |
+| 43 | turn | `AddStep` | c step id (bits 0 to 7) and the step it follows (8 to 15); eight at most | `TURN_PLAN` | 500.8 |
+| 44 | turn | `SkipNext` | seat, c skip bit (0 untap, 1 upkeep, 2 draw, 3 combat, 4 turn), flags 1 clears it | `TURN_PLAN` | 500.11 |
 | 45 | combat | `DeclareAttacker` | a attacker, b target, flags entered | `COMBAT`, `HISTORY` | 508.1; `AttackDeclared`; flag entered is 506.3 and 508.4 (put onto the battlefield attacking, not declared), `EnterAttacking` |
 | 46 | combat | `DeclareBlocker` | a blocker, b attacker, flags first pair, entered | `COMBAT`, `HISTORY` | 509.1; `BecomeBlocked`, `BecomeBlocking`; flag entered is 509.4, `EnterBlocking` |
 | 47 | combat | `RemoveFromCombat` | a obj | `COMBAT` | 506.4 explicit removals: an effect, type loss (the combat check), phasing, regeneration; a zone move or control change clears combat in its own fold |
@@ -454,8 +454,7 @@ flowchart TB
 
 A coin, a die or a random pick is one `Chance` with its bound, value and
 purpose; a die's natural result is value + 1 (CR 706.2). `Search` takes each
-result from a **picker** that `gx-search` supplies. A **tape** is a stream of
-u32 words read in order: one per `Chance` value, one per shuffle position. A shuffle is one `Shuffle` whose staged order is the random result:
+result from a **picker** that `gx-search` supplies. A **tape** is a stream of u32 words read in order: a `Chance` is three words (a header naming the kind and purpose, the bound, the value) and a `Shuffle` is two words (a header, the library length) then one word per position. A shuffle is one `Shuffle` whose staged order is the random result:
 `Rng` draws it internally, `Tape` reads the order, and `Full` records the
 order, not the draws, so a replay from another engine's order works.
 
@@ -481,10 +480,7 @@ decision record. Rollback walks the records backwards, restores each prior
 byte range, then restores the whole control header and decision record from
 the mark, which drops the marking frame and every frame above it and returns
 their bytes, so a rolled-back cast leaks no control-stack bytes. It then sets
-dirty bits for the restored facets and bumps their generations again. Frame
-events therefore save no prior bytes: no frame below the marking frame is
-written while the mark is open ([04](04-control-stack.md)), and everything
-above it goes with the restore (D6, D17). Under `Full`, opening a mark also
+dirty bits for the restored facets and bumps their generations again. Frame bytes above `used` are always zero (a pop zeroes its frame). While a mark is open, a frame write saves (region `control`, 6) the prior bytes of the part of its range below the newest open mark's `used`, and rollback zeroes the frame bytes from the mark's `used` up. Under a `Cast` mark no frame below the marking frame is written, so nothing is saved ([04](04-control-stack.md)); under a caller's `Undo` mark the pass counter and popped frames below it are, so a whole transition rolls back in place (D6, D17). The turn plan is saved whole before each write under a mark. Under `Full`, opening a mark also
 pushes a `Full` journal mark (the ring tail and the rolling chain hash)
 into the mark buffer as a region `full` record, so `gx-log` needs no mark stack;
 rollback truncates the ring to that tail and restores the hash, so no event
@@ -500,7 +496,7 @@ shuffled a library or revealed library cards, plus the earlier mana abilities
 of the cast when a kept one paid a mana cost ([05](05-cast-resolve.md)). A hand
 reveal is reversible and is undone. Rollback skips `keep` records while it
 restores bytes, then re-emits them in order through `emit` and the after-write
-probe, without a second replacement probe. The mark itself never moves.
+probe, without a second replacement probe. The mark itself never moves. A kept random result stays as it was: a kept `Shuffle`'s order (staged in `payload` at keep time, whatever its source) is copied into the mark buffer as region `keep data` (13) records beside its keep record, and rollback re-emits every kept `Chance` and `Shuffle` as a `Tape` row with its recorded result. The generator is never redrawn: it stays as the mark restored it, so an un-kept `Chance` rolled back draws the same value again.
 
 | Mode | Keeps beyond the open mark | Cost with no mark open |
 |---|---|---|
@@ -688,13 +684,12 @@ flowchart LR
 
 ## Open questions
 
-1. How big must the mark buffer be? Its 4,088 B of records hold, per mark, about 30 zone moves (about 130 B each: slot bytes and an 8-byte segment edit) or one shuffle of about 60 cards (32 B per card). Measure the largest cast at G0 before fixing it.
+1. How big must the mark buffer be? Measured (`mark_buffer_capacity_measured`): a zone move journals 104 B (the whole 64-byte slot, an 8-byte segment edit, pool words and the timestamp), so 4,088 B hold 39 zone moves under one mark; a 99-card shuffle takes 3,208 B. A four-seat board wipe of 40 permanents under `Undo` stalls. Size it from the largest four-seat transition at G0 (the ledger pass).
 2. Closed: the chain hash is `gxchain64` v1 ("Chain hash" above).
 3. Bucket capacity: 60 of the 64 bucket ids are used, and the reserved-for-deferred kinds have none. Landing them needs about 8 more, past the limit: widen the id space or merge buckets before the first deferred kind lands ([15](15-everything-in.md)).
 
 Frame events (`FramePush`, `FramePop`, `FrameSet`) are recorded in the `Full`
-journal only (D17); an open mark saves no prior bytes for them, because
-rollback truncates the control stack to the mark's pointer (D6).
+journal (D17); an open mark saves prior bytes for them only below its `used` ("Undo marks").
 
 ## Glossary additions
 

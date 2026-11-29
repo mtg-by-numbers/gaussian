@@ -284,6 +284,8 @@ pub enum MoveError {
     BadCause,
     /// `Create` on a slot that is not free.
     NotFree,
+    /// A seat at or above N (`Draw`'s seat nibble, 15 = none, included).
+    BadSeat,
 }
 
 /// Slot `status` bits, in 01's order ("Records").
@@ -447,6 +449,18 @@ pub const FREE_CELL: CounterCell = CounterCell {
     slot: 0,
 };
 
+/// Whether a `ZoneMove` from zone `z` back into `z` moves the object within
+/// the segment: the library, a graveyard and the stack are ordered, so the
+/// position applies (CR 401.4, 404.1, 405.1); in every other zone the order
+/// means nothing and only the incarnation changes (CR 400.8 to 400.10).
+pub const fn repositions(z: u8, n: usize) -> bool {
+    z != NONE
+        && matches!(
+            kind(z, n),
+            ZoneKind::Library | ZoneKind::Graveyard | ZoneKind::Stack
+        )
+}
+
 /// A new incarnation: one more, skipping 0, so an all-zero ObjRef never
 /// resolves (01, "Failure modes": incarnation wrap).
 pub const fn next_incarnation(i: u16) -> u16 {
@@ -557,8 +571,9 @@ impl Parts<'_> {
         if from == NONE && !bit(self.free, si) {
             return Err(MoveError::NotFree);
         }
-        // Segments: unlink from the source, link into the destination.
-        if from != to {
+        // Segments: unlink from the source, link into the destination; a
+        // same-zone move repositions in an ordered zone (01 "Algorithms").
+        if from != to || repositions(from, self.n) {
             if let Some(h) = hf {
                 // The slot's zone byte names this segment (verify), so it is found.
                 let p = position(self.order, self.zones, h, slot).ok_or(MoveError::NotInZone)?;
@@ -621,6 +636,9 @@ impl Parts<'_> {
     /// an empty library nothing moves and the seat's drew-from-empty flag is
     /// set (CR 704.5b); the result is then `None`.
     pub fn draw(&mut self, seat: usize) -> Result<Option<ObjRef>, MoveError> {
+        if seat >= self.n || seat >= self.seats.len() {
+            return Err(MoveError::BadSeat);
+        }
         let lib = library(seat);
         let top = segment(self.order, self.zones, self.index, lib)
             .first()

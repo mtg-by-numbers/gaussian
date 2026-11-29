@@ -36,7 +36,7 @@ ordinal = 0
 name = "ZoneMove"
 group = "zone"
 writes = ["MOVE"]
-payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "c", width = 24, means = "to zone and position" }, { operand = "cause", width = 8, means = "" }]
+payload = [{ operand = "a", width = 32, means = "obj; with Create, slot (low 16) and base card (high 16)" }, { operand = "b", width = 32, means = "with Create: card, face, owner" }, { operand = "c", width = 24, means = "to zone and position" }, { operand = "cause", width = 8, means = "" }, { operand = "flags", width = 4, means = "with Create: token 1, copy 2" }]
 names = "destroy (701.8), sacrifice (701.21), exile (701.13), discard (701.9), mill (701.17), counter (701.6), return, put onto the battlefield; `Destroy`, `Discard`, `Sacrifice`, `CeaseToExist`"
 
 [[kind]]
@@ -220,7 +220,7 @@ ordinal = 23
 name = "MarkDamage"
 group = "damage"
 writes = ["DAMAGE", "DEATHTOUCHED"]
-payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "b", width = 32, means = "source" }, { operand = "c", width = 24, means = "n" }]
+payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "b", width = 32, means = "source" }, { operand = "c", width = 24, means = "n" }, { operand = "flags", width = 4, means = "deathtouch 1" }]
 names = "damage to a creature or battle (120.3)"
 
 [[kind]]
@@ -275,15 +275,15 @@ names = "cast (601.2a); copy of a spell (707.10)"
 ordinal = 30
 name = "PushAbility"
 group = "stack"
-writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "TIMESTAMP", "ACT_LOG"]
-payload = [{ operand = "a", width = 32, means = "new obj" }, { operand = "b", width = 32, means = "source" }, { operand = "c", width = 24, means = "ability ordinal" }]
+writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "TIMESTAMP", "ACT_LOG", "KNOWN", "CONTROLLER"]
+payload = [{ operand = "seat", width = 4, means = "controller" }, { operand = "a", width = 32, means = "new obj" }, { operand = "b", width = 32, means = "source" }, { operand = "c", width = 24, means = "ability ordinal" }]
 names = "activate (602), trigger put (603.3)"
 
 [[kind]]
 ordinal = 31
 name = "PopStack"
 group = "stack"
-writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "PENDING"]
+writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "PENDING", "KNOWN", "CONTROLLER", "TIMESTAMP"]
 payload = [{ operand = "a", width = 32, means = "ability obj" }, { operand = "cause", width = 8, means = "resolved or countered" }]
 names = "an ability leaves the stack; a spell leaves by `ZoneMove`"
 
@@ -300,7 +300,7 @@ ordinal = 33
 name = "ChoiceMade"
 group = "choice"
 writes = ["CONTROL"]
-payload = [{ operand = "b", width = 32, means = "value" }, { operand = "c", width = 24, means = "frame offset" }]
+payload = [{ operand = "b", width = 32, means = "value" }, { operand = "c", width = 24, means = "frame-byte offset of the register" }]
 names = "vote (701.38), choose"
 
 [[kind]]
@@ -308,7 +308,7 @@ ordinal = 34
 name = "SetDecision"
 group = "choice"
 writes = ["CONTROL"]
-payload = [{ operand = "c", width = 24, means = "decision record" }]
+payload = [{ operand = "a", width = 32, means = "seat, answerer, kind, flags" }, { operand = "b", width = 32, means = "frame offset, action count" }]
 names = "the decision `step()` returns (04)"
 
 [[kind]]
@@ -316,7 +316,7 @@ ordinal = 35
 name = "FramePush"
 group = "control"
 writes = ["CONTROL"]
-payload = [{ operand = "c", width = 24, means = "frame header" }]
+payload = [{ operand = "c", width = 24, means = "kind, size / 8, header flags" }, { operand = "a", width = 32, means = "payload offset of the body or 0xFFFFFFFF" }, { operand = "b", width = 32, means = "pc" }]
 names = "none"
 
 [[kind]]
@@ -332,22 +332,22 @@ ordinal = 37
 name = "FrameSet"
 group = "control"
 writes = ["CONTROL"]
-payload = [{ operand = "c", width = 24, means = "register and value" }]
+payload = [{ operand = "c", width = 24, means = "frame-byte offset and width" }, { operand = "b", width = 32, means = "value" }, { operand = "a", width = 32, means = "high word of an 8-byte value" }]
 names = "pass counter (117.4)"
 
 [[kind]]
 ordinal = 38
 name = "TurnBegin"
 group = "turn"
-writes = ["TURN", "CONTROL"]
-payload = [{ operand = "seat", width = 4, means = "" }]
+writes = ["TURN", "CONTROL", "TURN_PLAN"]
+payload = [{ operand = "seat", width = 4, means = "" }, { operand = "flags", width = 4, means = "extra turn from the queue" }]
 names = "500.1; `BeginTurn`"
 
 [[kind]]
 ordinal = 39
 name = "StepBegin"
 group = "turn"
-writes = ["TURN"]
+writes = ["TURN", "TURN_PLAN"]
 payload = [{ operand = "c", width = 24, means = "step id" }]
 names = "500.1; `BeginPhase`, `BeginStep`"
 
@@ -363,7 +363,7 @@ names = "500.2"
 ordinal = 41
 name = "PriorityTo"
 group = "turn"
-writes = ["CONTROL"]
+writes = ["CONTROL", "TURN"]
 payload = [{ operand = "seat", width = 4, means = "" }]
 names = "117.3"
 
@@ -372,7 +372,7 @@ ordinal = 42
 name = "AddTurn"
 group = "turn"
 writes = ["TURN_PLAN"]
-payload = [{ operand = "seat", width = 4, means = "" }]
+payload = [{ operand = "seat", width = 4, means = "" }, { operand = "flags", width = 4, means = "entry flags" }]
 names = "500.7"
 
 [[kind]]
@@ -380,7 +380,7 @@ ordinal = 43
 name = "AddStep"
 group = "turn"
 writes = ["TURN_PLAN"]
-payload = [{ operand = "c", width = 24, means = "step id" }]
+payload = [{ operand = "c", width = 24, means = "step id, after" }]
 names = "500.8"
 
 [[kind]]
@@ -388,7 +388,7 @@ ordinal = 44
 name = "SkipNext"
 group = "turn"
 writes = ["TURN_PLAN"]
-payload = [{ operand = "seat", width = 4, means = "" }, { operand = "c", width = 24, means = "step id" }]
+payload = [{ operand = "seat", width = 4, means = "" }, { operand = "c", width = 24, means = "skip bit" }, { operand = "flags", width = 4, means = "clear" }]
 names = "500.11"
 
 [[kind]]

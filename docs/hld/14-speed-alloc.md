@@ -127,7 +127,7 @@ flowchart TB
 Hot regions come first in each buffer, in the order exec and derive touch them;
 cold regions (LKI, `ce` records, pending, pools, history, mark buffer) follow.
 Every size is in the byte ledger of [01](01-store-identity-zones.md#byte-ledger)
-(store 63,552 B, `derived` 77,840 B at four seats). The store type is
+(store 63,616 B, `derived` 77,840 B at four seats). The store type is
 `#[repr(C, align(64))]` with the ledger's padding rows as named fields; the
 store slab block that holds a fork is 4096-aligned. The region order is the
 ledger's ([D8](00-decisions.md)): header, seat records, commander damage,
