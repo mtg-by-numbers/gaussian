@@ -18,6 +18,7 @@ on:
       - rust-toolchain.toml
       - alloc/**
       - crates/**
+      - web/**
       - tools/gen/**
       - tools/cards/fetch.sh
       - tools/spike/pins.toml
@@ -33,6 +34,7 @@ on:
       - rust-toolchain.toml
       - alloc/**
       - crates/**
+      - web/**
       - tools/gen/**
       - tools/cards/fetch.sh
       - tools/spike/pins.toml
