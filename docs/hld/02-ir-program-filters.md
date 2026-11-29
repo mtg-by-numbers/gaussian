@@ -50,26 +50,35 @@ never allocate.
 ### Flow
 
 ```mermaid
-sequenceDiagram
-  autonumber
-  participant Snap as Oracle snapshot
-  participant OG as oracle-grammar
-  participant Front as gx-front::ogram
-  participant IR as gx-ir (published)
-  participant Comp as gx-compile
-  participant Prog as gx-prog
-  Snap->>OG: name, Oracle text, printed characteristics
-  OG-->>Front: Parsed{readings} or Refusal
-  Front->>Front: lower each reading to gx-ir, canonicalise
-  Front->>Front: dedupe equal readings; more than one left: selection file or refuse
-  Front->>IR: write cards/<id>.gxir with version header
-  IR->>Comp: card IR (deck build or library build)
-  Comp->>Comp: expand keywords (contract table)
-  Comp->>Comp: filters to signature clauses + residual routine, read-sets
-  Comp->>Comp: effects, costs, conditions to routines
-  Comp->>Prog: card definition, faces, abilities, routines, filters
-  Prog->>Prog: link: the game's cards + keyword templates + name table
+flowchart LR
+  subgraph F["front end: once per Oracle update"]
+    OT[("Oracle text")] --> OG["oracle-grammar"]
+    OG -->|readings| LO["lower,<br/>canonicalise"]
+    LO --> ONE{"one reading?"}
+    ONE -->|no| SEL{"selection<br/>file?"}
+  end
+  OG -->|refusal| RF[["refused:<br/>unsupported"]]
+  SEL -->|no| RF
+  ONE -->|yes| IR[("published IR<br/>cards/ID.gxir")]
+  SEL -->|yes| IR
+  subgraph C["compile: once per card"]
+    KW["expand<br/>keywords"] --> FI["filters to<br/>clauses"] --> RO["effects to<br/>routines"]
+  end
+  IR --> KW
+  RO --> CD[("card<br/>definition")]
+  subgraph L["link: once per game"]
+    LK["link"]
+  end
+  CD --> LK
+  KT[("keyword<br/>templates")] --> LK
+  NT[("name table")] --> LK
+  LK --> PG[("program")]
 ```
+
+Data is drawn as cylinders and steps as boxes. A refusal is a result: the card
+reports unsupported. Several readings that survive dedupe need a selection file
+naming the one to keep. Each filter compiles to signature clauses plus a
+residual routine and its read-sets.
 
 ### Decisions
 

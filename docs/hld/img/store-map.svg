@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -4 876 474" width="876" role="img" aria-label="store and derived, bytes by region (first cut, from the tables in 01)"><style>
 .lt{font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--svg-fg,#18202b)}
 .ls{font:11px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--svg-muted,#5a6474)}
+.lty{font:500 11px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--svg-type,#1f5fbf)}
 .lh{font:600 13px system-ui,-apple-system,"Segoe UI",sans-serif;fill:var(--svg-fg,#18202b)}
 .le{stroke:var(--svg-rule,#9aa3b0);stroke-width:1}
 .lg{stroke:var(--svg-rule,#9aa3b0);stroke-width:1;stroke-dasharray:3 3}
@@ -27,7 +28,7 @@
 .lk-indexes{fill:var(--svg-k-indexes,#f8cfbf)}
 .lk-book{fill:var(--svg-k-book,#dedfe3)}
 @media (prefers-color-scheme: dark){
-.lt,.lh{fill:var(--svg-fg,#e3e7ee)}.ls{fill:var(--svg-muted,#9aa4b4)}.le,.lg{stroke:var(--svg-rule,#4a5260)}
+.lt,.lh{fill:var(--svg-fg,#e3e7ee)}.lty{fill:var(--svg-type,#7fb0ff)}.ls{fill:var(--svg-muted,#9aa4b4)}.le,.lg{stroke:var(--svg-rule,#4a5260)}
 .lbg{fill:var(--svg-bg,#171c24)}.ltg{stroke:var(--svg-accent,#ff8f7a)}.lta{fill:var(--svg-accent,#ff8f7a)}
 .lk-identity{fill:var(--svg-k-identity-d,#22345a)}
 .lk-zone{fill:var(--svg-k-zone-d,#1d3d33)}

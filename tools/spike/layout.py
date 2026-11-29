@@ -39,6 +39,7 @@ KINDS = {  # kind: (light fill, dark fill, legend)
 STYLE = """<style>
 .lt{font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--svg-fg,#18202b)}
 .ls{font:11px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--svg-muted,#5a6474)}
+.lty{font:500 11px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--svg-type,#1f5fbf)}
 .lh{font:600 13px system-ui,-apple-system,"Segoe UI",sans-serif;fill:var(--svg-fg,#18202b)}
 .le{stroke:var(--svg-rule,#9aa3b0);stroke-width:1}
 .lg{stroke:var(--svg-rule,#9aa3b0);stroke-width:1;stroke-dasharray:3 3}
@@ -47,7 +48,7 @@ STYLE = """<style>
 .lbg{fill:var(--svg-bg,#ffffff)}
 %s
 @media (prefers-color-scheme: dark){
-.lt,.lh{fill:var(--svg-fg,#e3e7ee)}.ls{fill:var(--svg-muted,#9aa4b4)}.le,.lg{stroke:var(--svg-rule,#4a5260)}
+.lt,.lh{fill:var(--svg-fg,#e3e7ee)}.lty{fill:var(--svg-type,#7fb0ff)}.ls{fill:var(--svg-muted,#9aa4b4)}.le,.lg{stroke:var(--svg-rule,#4a5260)}
 .lbg{fill:var(--svg-bg,#171c24)}.ltg{stroke:var(--svg-accent,#ff8f7a)}.lta{fill:var(--svg-accent,#ff8f7a)}
 %s}
 </style>"""
@@ -131,7 +132,7 @@ def record_svg(spec):
                 ty = y + (h / 2 - 2 if typ and text_fits(typ, w, 6.6) else h / 2 + 4)
                 out.append(f'<text class="lt" x="{x + w / 2:.1f}" y="{ty:.1f}" text-anchor="middle">{esc(name)}</text>')
                 if typ and text_fits(typ, w, 6.6):
-                    out.append(f'<text class="ls" x="{x + w / 2:.1f}" y="{y + h / 2 + 13:.1f}" text-anchor="middle">{esc(typ)}</text>')
+                    out.append(f'<text class="lty" x="{x + w / 2:.1f}" y="{y + h / 2 + 13:.1f}" text-anchor="middle">{esc(typ)}</text>')
     leg, ly = legend(kinds, gx, top + rows * rh + 16, per * cw)
     out += leg
     notes = [f for f in fields if f.get("note")]

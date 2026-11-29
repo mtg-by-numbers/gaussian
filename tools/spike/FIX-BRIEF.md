@@ -25,6 +25,12 @@ How to fix:
   Look at your rendered SVG once: `google-chrome --headless=new --disable-gpu --no-sandbox
   --hide-scrollbars --window-size=900,700 --screenshot=.spike/<name>.png file://$PWD/docs/hld/img/<name>.svg`
   then Read the png.
+- No prose in diagrams (operator, 11-28: "wall of txt?"). Arrow and node labels are at
+  most four words. A participant messaging itself is a step: draw a flowchart, not a
+  sequence diagram. Use a sequence diagram only when three or more participants
+  exchange messages. Draw data as data (cylinders), decisions as diamonds, and
+  cadence or ownership as subgraphs. Detail goes in one to three sentences under the
+  diagram, never in the arrows. Model: the Flow diagram in `docs/hld/02-ir-program-filters.md`.
 - Charts: one series per xychart (several bar series overlap and have no legend); use a
   table when values are of different kinds.
 - Mermaid: quote any label holding parentheses, braces, colons or semicolons

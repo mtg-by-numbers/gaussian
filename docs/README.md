@@ -30,7 +30,7 @@ flowchart LR
 | # | Rule | Check |
 |---|---|---|
 | 1 | **Common terminology.** Use [glossary](glossary.md) terms only. A new term goes in your doc's *Glossary additions* section, never inline as a synonym. | review |
-| 2 | **Pictures before prose.** A mechanism is a Mermaid diagram first (flowchart, sequenceDiagram, stateDiagram-v2, classDiagram), then at most three short sentences per paragraph. | `check.py` counts diagrams in hld/ |
+| 2 | **Pictures before prose, and no prose inside pictures.** A mechanism is a diagram first, then at most three short sentences per paragraph. Labels are at most four words; a self-message is a flowchart step; sequence diagrams only when three or more participants exchange messages; data as cylinders, decisions as diamonds, cadence as subgraphs; byte layouts from `tools/spike/layout.py`. | `check.py` counts diagrams and long labels |
 | 3 | **Comparisons are charts.** a vs b, or a now vs a before: a Mermaid `xychart-beta` chart, or a table when the values are of different kinds. Never a comparison in prose. | review |
 | 4 | **Always references.** Every rule cites its CR id. Every claim about gorge, Forge, XMage or phase.rs links pinned source (`tools/spike/refs.py` prints the links). | `check.py` link pins |
 | 5 | **Judge the competition.** For each reference engine: what it does, where, and a verdict (correct, partial, wrong, absent, not established) with the evidence. | review |

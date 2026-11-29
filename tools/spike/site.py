@@ -149,7 +149,7 @@ document.querySelectorAll('td code, p code, li code').forEach(function (c) {
 def svg_tokens():
     light = ";".join(f"--svg-k-{k}:{v[0]}" for k, v in layout.KINDS.items())
     dark = ";".join(f"--svg-k-{k}:{v[1]};--svg-k-{k}-d:{v[1]}" for k, v in layout.KINDS.items())
-    base = "--svg-fg:var(--fg);--svg-muted:var(--muted);--svg-rule:var(--rule);--svg-bg:var(--panel);--svg-accent:var(--m-check)"
+    base = "--svg-fg:var(--fg);--svg-muted:var(--muted);--svg-rule:var(--rule);--svg-bg:var(--panel);--svg-accent:var(--m-check);--svg-type:var(--accent)"
     return (f":root{{{base};{light}}}"
             f"@media (prefers-color-scheme: dark){{:root:not([data-theme=\"light\"]){{{dark}}}}}"
             f":root[data-theme=\"dark\"]{{{dark}}}"
