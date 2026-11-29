@@ -83,6 +83,8 @@ step analytics python3 tools/analytics/analytics.py --check
 step analytics-tests python3 -m unittest tools/analytics/test_analytics.py
 # Generated bench pages and article figures match their JSON (the site build refuses otherwise).
 step bench-pages python3 tools/bench/page.py --check
+# The bench regression gate's comparison logic, on fixture JSON (no valgrind, no cargo).
+step bench-regress-tests python3 -m unittest tools/bench/test_regress.py
 step gen-tests python3 -m unittest tools/gen/test_gen.py
 # Static checks (tools/static/): pinned tools, then the quick text and policy checks.
 step static-tools tools/static/tools.sh gate
@@ -109,5 +111,10 @@ step doctests tools/static/check.sh doctests
 TIER=ratchet step ratchet python3 tools/static/ratchet.py
 # Each hard and ratchet static check fails its fixture (tools/static/fixtures/).
 step static-fixtures tools/static/fixtures.sh
+# Instruction counts of the gated rows against docs/hld/spec/bench-baseline.json (Callgrind,
+# release profile; tools/bench/regress.py). One-sided: a row over its tolerance fails, a
+# cheaper row passes. Without valgrind it prints a loud skip locally and fails under CI=true.
+# The baseline's gate.mode = "report" prints the table and passes.
+step bench-regress python3 tools/bench/regress.py
 echo "gate: total $((SECONDS - t_start))s"
 echo "gate: PASS"

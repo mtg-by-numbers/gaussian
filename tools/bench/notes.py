@@ -51,7 +51,7 @@ divides the difference by the difference in units, so process start and setup ca
 | one bench by hand | `cargo run --release -p gx-bench --bin gx-bench -- transition 5000 4` |
 | the search sim's JSON | `python3 tools/bench/search_sim.py assemble --gx DIR --dirac DIR --xref DIR --runs A.json B.json` (its docstring lists every input file and the command that makes it), then `python3 tools/bench/page.py` |
 | article 09's numbers | `python3 tools/bench/article_charts.py` (the article's `<!-- gen:... -->` blocks and figures) |
-| new baseline | `run.py --backend perf --out P.json`, then `run.py --fallback P.json --out docs/hld/spec/bench-baseline.json`, then `python3 tools/bench/page.py`; `run.py` does not write `decisions_per_turn` (a property of the pass-only workload, not a count), so carry that key over from the previous baseline |
+| new baseline (owner-approved) | `run.py --backend perf --out P.json`, then `python3 tools/bench/regress.py --refresh --fallback P.json`: it runs the suite, keeps `decisions_per_turn` (a property of the pass-only workload, not a count), the `gate` object and each row's `tolerance_pct`, prints the before/after table of the gated rows for the pull request body and runs `page.py` |
 
 ## Backends
 

@@ -25,7 +25,12 @@ It also runs the static checks in `tools/static/`; each step prints its tier:
   `no-alloc` (no `alloc` or `std` in any core `src/` file), `deny` (`deny.toml`:
   Apache-2.0-compatible licences, crates.io only, an explicit crate allowlist),
   `no-std` (core crates build for `x86_64-unknown-none`), `doctests` (every crate),
-  `static-fixtures` (each hard and ratchet check fails its fixture).
+  `static-fixtures` (each hard and ratchet check fails its fixture),
+  `bench-regress` (last: `tools/bench/regress.py` counts the gated bench rows under
+  Callgrind and fails a row over its tolerance against
+  `docs/hld/spec/bench-baseline.json`; one-sided, so a faster PR edits nothing; the
+  baseline is owner-review only, `--refresh` writes a new one; `gate.mode = "report"`
+  passes while the baseline is stale; without valgrind it skips locally, never in CI).
 - **ratchet** (new violations fail): `ratchet` (`tools/static/ratchet.py`: clippy
   complexity at `clippy.toml`'s thresholds, panic lints in core lib code, files over
   800 lines, cargo-machete's unused dependencies) and `python`'s unused imports.
@@ -97,7 +102,8 @@ crate's `Cargo.toml` and its `BUILD.bazel` together.
 - event kinds and facets: `crates/gx-state/src/event.rs`, `docs/glossary.md` catalogues
 - IR enums: `crates/gx-ir/src/`
 - `alloc/signoffs.toml`
-- the gate (`.github/`, `tools/gate.sh`, `tools/gate/`) and perf bases (`crates/gx-bench/bases/`)
+- the gate (`.github/`, `tools/gate.sh`, `tools/gate/`) and perf bases (`crates/gx-bench/bases/`,
+  `docs/hld/spec/bench-baseline.json`, `tools/bench/regress.py`)
 
 CODEOWNERS names `@mtg-by-numbers/maintainers`, a placeholder: the team must exist
 in the GitHub organisation, with write access, before review is enforced.
