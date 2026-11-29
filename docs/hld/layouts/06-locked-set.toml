@@ -1,7 +1,7 @@
 [record]
 name = "06-locked-set"
-title = "Locked set: the members a resolution effect fixed, S bits (64 bytes at four seats)"
+title = "Locked set: the members a resolution effect fixed, S/32 u32 words (64 bytes at four seats)"
 size = 64
 fields = [
-  { name = "members", bytes = 64, type = "S-bit slot set", kind = "link", note = "one bit per slot; a ZoneMove of a slot clears its bit in every set, so a new object in that slot is never a member (CR 611.2c, 400.7). 128 bytes at eight seats" },
+  { name = "members", bytes = 64, type = "[u32; S/32]", kind = "link", note = "one bit per slot; a ZoneMove of a slot clears its bit in every set, so a new object in that slot is never a member (CR 611.2c, 400.7). S/32 u32 words: 16 at four seats, 32 (128 bytes) at eight. The generator has no S-sized field, so this spec is the four-seat form and the store sizes each set S/32 words" },
 ]

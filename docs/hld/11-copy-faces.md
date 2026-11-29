@@ -134,7 +134,7 @@ needs the store pools below; the ledger in 01 sizes and places them (D8).
 
 | Need | Record | Count | Lifetime owner |
 |---|---|---|---|
-| face state per slot | 6 B (`cast_as`, `down`, `base`) | S | the slot: reset by every `ZoneMove` fold |
+| face state per slot | 6 B (`cast_as`, `down`, `base`) | S | the slot: reset by every `ZoneMove` fold, except `base` of a token or copy, carried until it ceases ([D20](00-decisions.md); CR 111.7, 707.10a) |
 | patch pool | `Patch`, 24 B | 32 to start, measured at G0 | its `refs` count, below |
 | pile pool | `Pile`, 48 B | 16 to start | freed by the `ZoneMove` fold that moves the pile's permanent |
 | day or night | a game designation, 2 bits in the store header (`DESIGNATION`) | 1 | `SetFace{day-night}` |

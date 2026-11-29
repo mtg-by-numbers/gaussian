@@ -1,7 +1,7 @@
 [record]
 name = "10-combat-header"
-title = "CombatHeader (store) at eight seats: 24 bytes"
-size = 24
+title = "CombatHeader (store) at four seats: 16 bytes plus N seat masks, 20 bytes"
+size = 20
 fields = [
   { name = "phase_ix", short = "phase", bytes = 1, type = "u8", kind = "control", note = "combat phases this turn (CR 506.1)" },
   { name = "attacking_seat", short = "atk", bytes = 1, type = "seat", kind = "seats" },
@@ -11,5 +11,5 @@ fields = [
   { name = "n_pairs", short = "n pairs", bytes = 2, type = "u16", kind = "counters" },
   { name = "batch", bytes = 2, type = "u16", kind = "control", note = "event batch of the open declaration" },
   { name = "reserve", bytes = 6, kind = "reserve" },
-  { name = "attacked_seats", short = "attacked", bytes = 8, type = "[seat mask; S]", kind = "seats", note = "per attacking seat, seats attacked this turn; 4 bytes at four seats" },
+  { name = "attacked_seats", short = "attacked", bytes = 4, type = "[seat mask; N]", kind = "seats", note = "one seat mask per seat: seats each seat attacked this turn; N bytes, 8 at eight seats. The generator has no N-sized field, so this spec is the four-seat form and the store sizes the region 16 + N" },
 ]

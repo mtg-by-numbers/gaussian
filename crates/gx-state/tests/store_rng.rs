@@ -1,5 +1,5 @@
 //! The store header's `rng` bytes hold the game's generator, read and written
-//! by value (the store is packed).
+//! by value.
 //!
 //! Design: docs/hld/01-store-identity-zones.md, "store header";
 //! docs/hld/03-events-journal.md (rng); D5 (`Chance` events).

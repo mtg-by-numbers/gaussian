@@ -65,8 +65,9 @@ flowchart LR
 ```
 
 A deferred row names its group here. The landing change draws only on reserved
-capacity, adds table rows and IR variants, and passes the freeze test; then the
-ledger flips the ids from `deferred` to `designed`.
+capacity, adds table rows and IR variants, and passes the freeze test; then its
+rule-map rows flip from `deferred` to `not-impl`, and its passing scenarios flip
+them to `follows` ([16](16-scenarios.md)). The ledger has no `designed` status.
 
 ### Inventory
 
@@ -95,7 +96,7 @@ flowchart TD
   F -->|"layout changed"| STOP
   F -->|pass| GR{"golden replays<br/>unchanged?"}
   GR -->|no| STOP
-  GR -->|yes| FL["flip ids designed"]
+  GR -->|yes| FL["flip ids to not-impl"]
 ```
 
 A landing that needs capacity this page did not reserve stops and amends this page
@@ -649,12 +650,12 @@ targets set by the order, not commitments.
 
 | Item | Kind | Label | Done when |
 |---|---|---|---|
-| Everything in: deferred groups | epic | area/core | every `deferred` id is `designed` |
+| Everything in: deferred groups | epic | area/core | no id is `deferred`; every landed id `follows` |
 | G0 hooks: carved reserves, zone blocks, kind ordinals | story | area/core | the identity defaults pass every Free-for-All scenario |
 | `layout_freeze` and `layouts.lock` | story | area/core | a moved field or renumbered ordinal fails the build |
 | Refusal kind `deferred` with group | story | area/front | the ledger counts refused cards per group per format |
 | Legality word and format rows | story | area/prog | every constructed format's deck check passes its scenarios |
-| One story per group above | story | area/core | its scenarios pass and its ids flip to `designed` |
+| One story per group above | story | area/core | its ids flip from `deferred` to `not-impl`, and its passing scenarios flip them to `follows` |
 | `Nest` and the `Subgame` frame | story | area/core | Shahrazad scenarios pass; fork copies the nest |
 | 16-seat layout family | story | area/core | Grand Melee scenarios pass; N of 8 or less layouts unchanged |
 

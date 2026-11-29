@@ -10,5 +10,5 @@ fields = [
   { name = "b", bytes = 4, type = "ObjRef or i32", kind = "link", note = "second operand: source, host, recipient, or a signed amount" },
   { name = "c", bytes = 3, type = "u24", kind = "counters", note = "amount, zone pair, position, or a payload offset into Scratch (written in phase 3 only)" },
   { name = "seat", bits = 4, type = "u4", kind = "seats", note = "the seat the event names; 15 = none" },
-  { name = "flags", bits = 4, type = "u4", kind = "status", note = "per-kind bits: combat damage, first pair, entered (attacking or blocking), ChanceSource" },
+  { name = "flags", bits = 4, type = "u4", kind = "status", note = "per-kind bits: combat damage, first pair, entered (attacking or blocking), ChanceSource (Rng 0, Tape 1, Search 2)" },
 ]

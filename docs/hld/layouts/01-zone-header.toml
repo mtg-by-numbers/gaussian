@@ -1,0 +1,8 @@
+[record]
+name = "01-zone-header"
+title = "Zone header: 4 bytes"
+size = 4
+fields = [
+  { name = "start", bytes = 2, type = "u16", kind = "link", note = "first order entry of the zone's segment; segments tile the order array in header order with no gaps" },
+  { name = "len", bytes = 2, type = "u16", kind = "counters", note = "slots in the zone" },
+]

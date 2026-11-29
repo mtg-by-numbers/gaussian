@@ -3,7 +3,7 @@
 Every write to the store is one 16-byte **event** passed to `emit`. This page
 is the single event catalogue: 63 kinds in use, each with its payload and
 its static **write-set**. A kind is a u8 and a kind mask a u128; at most 96
-ordinals are used and 96 to 127 are reserved for deferred mechanics, each
+ordinary kinds are used and 96 to 127 are reserved for deferred mechanics, each
 assigned by a landing plan in [15](15-everything-in.md) (D23, D24). `emit` journals the event, folds it into the
 store, sets dirty bits and bumps the **generation** of each facet it wrote;
 dirty bits and generations live in `derived`, never in the store. Every event
@@ -100,7 +100,7 @@ before the write, after-write probes the state after it ([08](08-triggers.md)).
 | Mutation door | one `emit` in `gx-state::event`; folds are private to it | direct field writes with notification events (Forge, XMage, phase.rs) | A missing write-set is a compile error, not a stale view; gorge's [`events.Apply`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/apply.go#L155) proves one door holds in a full engine. |
 | Who probes | `act` in `gx-core`: replace, emit, observe (D4) | probe inside `emit` and suspend it | A suspended `emit` would resume mid-fold; restarting the op at its pc keeps `emit` a straight line. |
 | Event size | 16 bytes fixed, variable payload staged in `Scratch` | an enum of arbitrary size (phase.rs [`GameEvent`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/events.rs#L985)) | Fixed rows journal and hash with no allocation; a shuffle's order is staged in `Scratch` (D2) in phase 3, just before its emit, so no staged payload crosses a decision. |
-| Kind count | a u8 kind, a u128 kind mask; at most 96 used, 96 to 127 reserved for deferred mechanics (D24) | a u64 mask of 64 kinds; an open enum | One AND still tests a mask; 32 reserved ordinals let a deferred rule land without renumbering ([15](15-everything-in.md)). |
+| Kind count | a u8 kind, a u128 kind mask; at most 96 ordinary kinds used, 96 to 127 reserved for deferred mechanics (D24) | a u64 mask of 64 kinds; an open enum | One AND still tests a mask; 32 reserved ordinals let a deferred rule land without renumbering ([15](15-everything-in.md)). |
 | Bucket key | (kind, qualifier): `ZoneMove` splits into zone-move classes by from-zone, to-zone and cause; other kinds use the kind alone | one bucket per kind | Dies, enters, exile and draw listeners would otherwise share one hot `ZoneMove` bucket (D5). |
 | Kind numbering | `#[repr(u8)]`, append-only, ordinals frozen by a test | renumbering per release | Logs and chain hashes stay valid across versions; gorge does the same ([`Kind`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/event.go#L48)). |
 | Keyword actions | `ZoneMove` with a `cause` for moves; own kinds for state changes; one `Act` kind with an action id for notifications that write nothing else | one kind per keyword action | Keeps the catalogue well under 96; "dies" and "leaves" triggers match one zone-move class with a cause mask. |
@@ -151,13 +151,23 @@ moment it opened.
 generations are `derived` regions; [01](01-store-identity-zones.md) holds
 their bytes and the store header's `batch_next` counter.
 
+**Codes.** Each u8 code below is numbered in listing order. The `region` of an
+`UndoRec` is the store region it restores; `flags` of a `Chance` row holds its
+`ChanceSource`; the `cause` of a `Chance` row is its purpose (CR 705, 706).
+
+| Field | Codes |
+|---|---|
+| `UndoRec.region` | slot 0, seat 1, header 2, order 3, lki 4, pools 5, control 6, ce 7, pending 8, combat 9, history 10, keep 11 |
+| `Chance` source (`flags`) | `Rng` 0, `Tape` 1, `Search` 2 |
+| `Chance` purpose (`cause`) | coin 0, die 1, pick 2, planar 3, seating 4, reroll 5 (CR 706.8b) |
+
 | Record | Size | Lives in |
 |---|---|---|
 | `Event` | 16 B, drawn above | journal rows, `Full` ring, a `Replace` frame's staged batch |
-| `UndoRec` | 8 B header plus prior bytes, padded to 8; region `keep` is followed by 16-byte keep records instead | mark buffer |
+| `UndoRec` | 8 B header plus prior bytes; `len` is the exact byte count and the stored bytes are padded to 8; region `keep` is followed by 16-byte keep records instead | mark buffer |
 | undo mark | 16 B, drawn above | mark buffer's mark stack, four deep |
 | `Full` journal mark | 16 B, drawn above: ring tail and chain hash | `gx-log`, beside the ring, one per open undo mark |
-| mark buffer | 4 KB in every mode, sized in [01](01-store-identity-zones.md)'s ledger | store |
+| mark buffer | 4 KB in every mode, sized in [01](01-store-identity-zones.md)'s ledger: the first 8 bytes hold its cursor (head u16, open-mark count u8, 5 zero bytes), so 4,088 B hold records; then the four-mark stack | store |
 | `Full` ring | per game, `alloc_scope!(log.ring)` | `gx-log` |
 | payload staging (a shuffle's order, multi-object lists) | within one transition step, never across a decision | `Scratch` (D2) |
 
@@ -235,7 +245,7 @@ regeneration.
 | 54 | effect | `TriggerPut` | c pending record, cause put or drop | `PENDING` | 603.3; drop is 800.4d and 724.1a (ending the turn removes pending triggers) |
 | 55 | effect | `LinkSet` | a source, c linked-ability record | `LINK` | 607 |
 | 56 | effect | `LinkClear` | c linked-ability record | `LINK` | 607 |
-| 57 | random | `Chance` | a bound, b value, cause purpose: coin, die, pick, planar, seating; flags source | `RNG` | flip a coin (705), roll a die (706), random choice; `CoinFlipped`, `DieRolled`, `DieRerolled`, `RandomChosen` |
+| 57 | random | `Chance` | a bound, b value (0 to bound - 1; die natural result = value + 1), cause purpose: coin, die, pick, planar, seating, reroll; flags source | `RNG` | flip a coin (705), roll a die (706), random choice; `CoinFlipped`, `DieRolled`, `DieRerolled`, `RandomChosen` |
 | 58 | game | `SeatLeaves` | b seat mask, cause reason | `SEAT_STATUS` | concede (104.3a), 800.4a; `PlayerLeft` |
 | 59 | game | `GameOver` | b seat mask of winners | `SEAT_STATUS`, `GAME` | 104.2 |
 | 60 | game | `Restart` | none | `GAME` | restart (727) |
@@ -342,7 +352,8 @@ reserve's team, range and modifier bytes and the header's options), `MARKERS`
 depth and the `Subgame` frame's result).
 
 **Zone numbers** (zone is a u8). Library, hand and graveyard per seat take
-0 to 3N - 1, then battlefield, stack, exile and command ([01](01-store-identity-zones.md)).
+0 to 3N - 1, seat-major (seat `s`: 3s, 3s+1, 3s+2), then battlefield, stack,
+exile and command take 3N to 3N+3; `NONE` is `0xFF` ([01](01-store-identity-zones.md)).
 Reserved for [15](15-everything-in.md): ante 64, subgame held 65, extra
 stacks 66 to 68, then 16-number blocks of one zone per seat from 80 (Attraction
 deck 80 to 95, junkyard 96 to 111, scheme deck 112 to 127, planar deck 128 to
@@ -426,7 +437,7 @@ flowchart TB
   NEED["needs a<br/>random result"] --> SRC{"ChanceSource"}
   SRC -->|Rng| GEN["xoshiro256**,<br/>no modulo bias"]
   SRC -->|Tape| TAPE[("recorded<br/>results")]
-  SRC -->|Search| PICK["gx-search picks"]
+  SRC -->|Search| PICK["picker chooses"]
   TAPE --> CHK{"kind, bound,<br/>purpose match?"}
   CHK -->|no| DIV[["Divergence"]]
   CHK -->|yes| EV
@@ -435,7 +446,9 @@ flowchart TB
 ```
 
 A coin, a die or a random pick is one `Chance` with its bound, value and
-purpose. A shuffle is one `Shuffle` whose staged order is the random result:
+purpose; a die's natural result is value + 1 (CR 706.2). `Search` takes each
+result from a **picker** that `gx-search` supplies. A **tape** is a stream of
+u32 words read in order: one per `Chance` value, one per shuffle position. A shuffle is one `Shuffle` whose staged order is the random result:
 `Rng` draws it internally, `Tape` reads the order, and `Full` records the
 order, not the draws, so a replay from another engine's order works.
 
@@ -530,7 +543,7 @@ generation at zero, which is not a decrease.
 
 - Every fold writes only `WRITES[kind]` (verify: shadow compare of untouched facets).
 - For every kind, `ZONE` in `WRITES[kind]` implies `INCARNATION` in it (CR 400.7; a const test over the table). `Shuffle` is the one kind with `INCARNATION` and no `ZONE`.
-- At most 96 kinds below the reserved range; the ordinal test fails a renumbering, a 97th kind, or a kind at 96 to 127 that no landing plan in [15](15-everything-in.md) names.
+- At most 96 ordinary kinds (every kind outside 96 to 127 counts); the ordinal test fails a renumbering, a 97th kind, or a kind at 96 to 127 that no landing plan in [15](15-everything-in.md) names.
 - Rollback to a mark gives a store byte-identical to the one at the mark (verify compares with a fork taken at the mark); `derived` differs only by higher generations.
 - Every event of one batch carries the same batch id; the batch's look-back probes all run before its first fold, and its after-write probes after its last.
 - `Scratch` holds no staged row, match or LKI copy when `step()` returns a decision; a staged batch at a decision is in a `Replace` frame.
@@ -641,6 +654,8 @@ rollback truncates the control stack to the mark's pointer (D6).
 - **cause**: the byte on a `ZoneMove` that names the keyword action or rule that moved the object (destroy, sacrifice, `Create`, `Cease`, `Meld` and so on). Triggers match on it.
 - **random result**: the value a `Chance` event carries (a flip's bit, a roll's value, a pick) or the order a `Shuffle` carries. A replay feeds random results back instead of a seed.
 - **ChanceSource**: the type parameter that supplies random results: `Rng` live, `Tape` in replay or import, `Search` when determinising.
+- **picker**: what `Search` asks for each random result: a pick below a bound or a shuffle order, supplied by `gx-search`.
+- **tape**: the recorded random results of a game, a stream of u32 words read in order.
 - **undo mark**: a 16-byte record of a mark-buffer offset, the control header and the decision record that a rollback returns the store to; a frame names its mark by a 4-byte handle. The only meaning of "mark".
 - **`Full` journal mark**: the ring tail and chain hash `gx-log` saves beside each open undo mark, restored by rollback.
 - **mark buffer**: the store region that holds the undo records since the oldest open undo mark.

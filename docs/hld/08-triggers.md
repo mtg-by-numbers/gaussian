@@ -141,6 +141,9 @@ eight).
 | `trig_index.by_object` | derived | u16, `0xFFFF` = none | 512 | 1,024 |
 | `trig_index.next` | derived | u16, `0xFFFF` = end | E | E |
 
+The `trig_index` parts sum to 7,730 B at four seats and 15,442 B at eight, its
+row of [01](01-store-identity-zones.md#byte-ledger)'s ledger.
+
 `by_object` is u16 with `0xFFFF` as the sentinel, so no entry id collides with
 it at any seat count. Generations and dirty bits for the index sit in
 `derived`. The `TriggerOrder` frame holds up to 64 pending row indexes (128 at

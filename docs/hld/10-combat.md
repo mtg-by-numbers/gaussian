@@ -114,7 +114,11 @@ combatant has first or double strike, then for the regular step (510.4).
 
 ### Data
 
-![CombatHeader, 24 bytes at eight seats](img/10-combat-header.svg)
+![CombatHeader, 20 bytes at four seats](img/10-combat-header.svg)
+
+The combat header is 16 bytes plus N seat masks: `attacked_seats` holds one
+seat mask per seat, so it is 20 bytes at four seats and 24 at eight. The spec
+above is the four-seat form; the store sizes the region 16 + N.
 
 ![Combatant, 16 bytes](img/10-combatant.svg)
 

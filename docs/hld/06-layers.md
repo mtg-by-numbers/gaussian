@@ -129,6 +129,9 @@ Store records (canonical, D1):
 
 ![Locked set, 64 bytes at four seats](img/06-locked-set.svg)
 
+A locked set is S/32 u32 words, one bit per slot: 16 words at four seats, 32
+at eight. The store holds 16 sets and a free mask ([01](01-store-identity-zones.md#byte-ledger)).
+
 Derived records:
 
 ![CeEntry, 32 bytes](img/06-ce-entry.svg)
