@@ -293,7 +293,7 @@ fn kind_masks_hold_their_members() {
 fn event_row_round_trips_and_constructors_fill_payloads() {
     let armed = gx_alloc::check::arm();
     assert_eq!(core::mem::size_of::<Event>(), 16);
-    let e = Event::zone_move(7, 0x0102_0304, 0x00ab_cdef, 3);
+    let e = Event::zone_move(7, 0x0102_0304, 0x00ab_cdef, gx_state::zone::Cause::Exile);
     assert_eq!(e.event_kind(), Some(EventKind::ZoneMove));
     assert_eq!(
         (e.batch, e.a, e.c(), e.cause, e.seat()),

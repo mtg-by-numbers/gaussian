@@ -221,12 +221,13 @@ impl Event {
         self
     }
 
-    /// `ZoneMove`: `obj` to the zone and position in `to` (24 bits), by `cause`.
-    pub const fn zone_move(batch: u16, obj: u32, to: u32, cause: u8) -> Self {
+    /// `ZoneMove`: `obj` to the zone and position in `to` (24 bits), by `cause`
+    /// (03, "ZoneMove causes"; the one cause type is `zone::Cause`, a u8 on the wire).
+    pub const fn zone_move(batch: u16, obj: u32, to: u32, cause: crate::zone::Cause) -> Self {
         Self::new(EventKind::ZoneMove, batch)
             .with_a(obj)
             .with_c(to)
-            .with_cause(cause)
+            .with_cause(cause as u8)
     }
 
     /// `Draw` for `seat`; `obj` is the drawn card, or none from an empty library (CR 121, 704.5b).

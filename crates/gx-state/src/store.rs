@@ -112,7 +112,8 @@ macro_rules! layout {
         #[doc = concat!("Store and `derived` at N=", stringify!($n), ", S=", stringify!($s), " (01, \"Byte ledger\").")]
         pub mod $m {
             use super::d01_store_identity_zones::{CounterCell, Header, Lki, Seat, Slot};
-            use super::d03_events_journal::Mark;
+            use crate::journal::MarkBuffer;
+            use crate::rng::Xoshiro256;
             use super::d04_control_stack::Control;
             use super::d05_cast_resolve::LinkedAbilityRecord;
             use super::d06_layers::{CeRecord, LkiSpill, LkiSpillPool};
@@ -167,10 +168,9 @@ macro_rules! layout {
                 pub control: Control,
                 /// The frame byte stack (04, D7): 6 B x S.
                 pub frames: [u8; 6 * S],
-                /// Undo mark buffer: `UndoRec`s since the open marks (03, D6): 4,096 B.
-                pub mark_buffer: [u8; 4096],
-                /// The mark stack, four deep (03): 4 x 16 B.
-                pub marks: [Mark; 4],
+                /// Undo mark buffer: `UndoRec`s since the open marks and the
+                /// mark stack of four (03, D6): 4,096 B + 4 x 16 B.
+                pub mark_buffer: MarkBuffer,
                 /// Pending triggers (08): 24 B x S/8.
                 pub pending: [Pending; S / 8],
                 /// Pending free mask.
@@ -267,8 +267,7 @@ macro_rules! layout {
                         lki_spill: [LkiSpill::ZERO; S / 8],
                         control: Control::ZERO,
                         frames: [0; 6 * S],
-                        mark_buffer: [0; 4096],
-                        marks: [Mark::ZERO; 4],
+                        mark_buffer: MarkBuffer::ZERO,
                         pending: [Pending::ZERO; S / 8],
                         pending_free: free_mask(S / 8),
                         delayed: [Delayed::ZERO; S / 16],
@@ -310,6 +309,18 @@ macro_rules! layout {
                 /// Replaces the store header.
                 pub const fn set_header(&mut self, h: Header) {
                     self.header = h;
+                }
+
+                /// The game's generator from the header's `rng` bytes (03), by
+                /// value; `None` while the state is all zero (not yet seeded).
+                pub const fn rng(&self) -> Option<Xoshiro256> {
+                    let b = self.header.rng;
+                    Xoshiro256::from_bytes(&b)
+                }
+
+                /// Writes the generator's state into the header's `rng` bytes.
+                pub const fn set_rng(&mut self, r: &Xoshiro256) {
+                    self.header.rng = r.to_bytes();
                 }
 
                 /// Resolves an ObjRef (01, "Algorithms": resolve; CR 400.7).
