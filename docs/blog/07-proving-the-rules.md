@@ -136,6 +136,10 @@ later not-impl, a number standing for an object).
 | ratchet | clippy complexity, core panic lints, files over 800 lines, unused dependencies, unused Python imports | fails on a **new** violation |
 | report | coverage, cargo-mutants over changed code, advisories | never fails; main only |
 
+The report tier's mutation run copies the source tree to build it, and that copy goes under `target/`
+on disk, never into `/tmp` (RAM on the CI hosts). The script sweeps copies a cancelled run left behind
+at the start of each run and removes its own on exit or SIGTERM.
+
 ```mermaid
 flowchart LR
   V["violation"] --> B{"in baseline?"}
