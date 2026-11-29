@@ -658,6 +658,9 @@ pub fn emit_control<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         seats &= seats - 1;
     }
     if J::RECORDS_EVENTS {
+        if L::STAGED {
+            super::staged::stage(log, &r, kind, ev, payload, None);
+        }
         log.append(ev);
     }
     Ok(ObjRef::NONE)

@@ -31,7 +31,7 @@ fn act(live: &mut St, d: &mut n4::Derived, rec: &mut Record<St>, coin: u32) {
     let top = live.zone_slots(zone::library(0))[0];
     let obj = live.obj(top).unwrap().to_u32();
     emit::<Full, Record<St>, St>(live, d, rec, &Event::draw(turn, 0, obj), &[]).unwrap();
-    rec.push_chance(Purpose::Coin, 2, coin).unwrap();
+    // The record takes the coin from the `Chance` row itself (#371).
     let ch = Event::chance(turn, Purpose::Coin, 2, coin, SourceFlag::Tape);
     emit::<Full, Record<St>, St>(live, d, rec, &ch, &[]).unwrap();
 }

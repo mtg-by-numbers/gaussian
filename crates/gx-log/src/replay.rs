@@ -96,6 +96,10 @@ pub struct Record<St> {
     stamps: [Vec<u64>; 3],
     /// The `Full` journal.
     pub log: FullRing,
+    /// Payload or tape words the game handed this record as its `Full` log
+    /// ([`FullLog::stage`], a `Chance` row) that a full buffer refused: the
+    /// record no longer replays ([`ReplayError::RecordFull`]).
+    lost: bool,
 }
 
 /// Action words a [`Record`] holds: one per `Full` ring row, so the actions of
@@ -137,6 +141,7 @@ impl<St: ReplayStore> Record<St> {
             bodies,
             stamps,
             log: FullRing::new(),
+            lost: false,
         }
     }
 
@@ -260,8 +265,29 @@ impl<St: ReplayStore> Record<St> {
     }
 }
 
+/// The game's own `Full` log (#371): it takes every row's staged payload
+/// from `emit` ([`FullLog::stage`]: a frame body, a `CeAdd` record and its
+/// locked set, a trigger or delayed record and its LKI images into the body
+/// words; a shuffle order onto the tape) and every `Chance` result from its
+/// row, so a record fed by the game alone replays. Each is stamped with the
+/// tail before its row, so a rollback drops it with the row (F32). A full
+/// buffer is never grown: the record is marked lost and its replay refused.
 impl<St: ReplayStore> FullLog for Record<St> {
+    const STAGED: bool = true;
+    fn stage(&mut self, ev: &Event, words: &[u16]) {
+        let ok = if ev.event_kind() == Some(EventKind::Shuffle) {
+            self.push_shuffle(words).is_ok()
+        } else {
+            self.push_body(words).is_ok()
+        };
+        self.lost |= !ok;
+    }
     fn append(&mut self, ev: &Event) {
+        if ev.event_kind() == Some(EventKind::Chance) {
+            let ok =
+                Purpose::from_u8(ev.cause).is_some_and(|p| self.push_chance(p, ev.a, ev.b).is_ok());
+            self.lost |= !ok;
+        }
         self.record(ev);
     }
     fn mark(&self) -> FullMark {
@@ -312,6 +338,9 @@ pub enum ReplayError {
     Hash { recorded: u64, replayed: u64 },
     /// The final store differs from the expected one.
     Store,
+    /// The game handed the record, as its `Full` log, more payload or tape
+    /// words than its buffers hold: the words it refused are missing.
+    RecordFull,
     /// `emit` refused the row for another reason (a capacity stall, a
     /// divergence, a mark error).
     Emit { index: u32, err: EmitError },
@@ -330,6 +359,16 @@ pub struct Replayed<St> {
 /// Re-applies every logged event of `rec` to a copy of its start through
 /// `emit`, with random results from its tape and no seed. Allocates nothing.
 pub fn replay<St: ReplayStore>(rec: &Record<St>) -> Result<Replayed<St>, ReplayError> {
+    replay_with(rec, |_| {})
+}
+
+/// [`replay`], handing `row` each row `emit` logs in the replay (with
+/// replay's rewrites put back), in order: a caller compares them with the
+/// live log's rows. Allocates nothing.
+pub fn replay_with<St: ReplayStore>(
+    rec: &Record<St>,
+    mut row: impl FnMut(&Event),
+) -> Result<Replayed<St>, ReplayError> {
     let mut st = rec.start;
     let mut d = <St::Derived as EmitDerived>::ZERO;
     let mut cx = Cursor {
@@ -340,13 +379,17 @@ pub fn replay<St: ReplayStore>(rec: &Record<St>) -> Result<Replayed<St>, ReplayE
     };
     let mut hash = log::SEED;
     let mut index = 0u32;
+    if rec.lost {
+        return Err(ReplayError::RecordFull);
+    }
     if rec.log.oldest() != 0 {
         return Err(ReplayError::Overwritten {
             oldest: rec.log.oldest(),
         });
     }
-    for row in rec.log.rows() {
-        let logged = apply(&mut st, &mut d, &mut cx, index, &Event::from_bytes(row))?;
+    for r in rec.log.rows() {
+        let logged = apply(&mut st, &mut d, &mut cx, index, &Event::from_bytes(r))?;
+        row(&logged);
         hash = log::step(hash, &logged.to_bytes());
         index += 1;
     }
