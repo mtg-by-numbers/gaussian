@@ -7,6 +7,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The merge queue tests the commit that will land (the queued change on top of main as it
+  # then is), so a green gate is a statement about main's next head, not about an older base.
+  merge_group:
 
 permissions:
   contents: read
@@ -18,7 +21,7 @@ concurrency:
 jobs:
   gate:
     # Never run a fork's code on the self-hosted runners.
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, gaussian]
     timeout-minutes: 60
     steps:
