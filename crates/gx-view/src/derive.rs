@@ -409,7 +409,7 @@ impl<'a> PullCx<'a> {
 mod layouts;
 mod quiet;
 pub use quiet::{CE_RECORDS, CE_SEEN, REPL_SEEN, TRIG_SEEN};
-pub(crate) use quiet::{any_dirty, seen_sum};
+pub(crate) use quiet::{any_dirty, any_owed, seen_sum};
 
 // ---------------------------------------------------------------- stamps
 
@@ -472,10 +472,24 @@ pub fn is_fresh(dr: &DerivedRegions<'_>, v: ViewId) -> bool {
         .all(|&x| need & x.bit() == 0 || own_fresh(dr, x))
 }
 
+/// The owed-set index of view `v` (gx-state `OWED_VIEWS`), if it has one:
+/// `trig_index` 0, `repl_index` 1, `sba_cand` 2.
+pub const fn owed_index(v: ViewId) -> Option<usize> {
+    match v {
+        ViewId::TrigIndex => Some(0),
+        ViewId::ReplIndex => Some(1),
+        ViewId::SbaCand => Some(2),
+        _ => None,
+    }
+}
+
 /// Facets of `inputs` whose slot (`seat` false) or seat (`seat` true) dirty
 /// bits `v` may take now: those no other built view reads on the same side
 /// while stale. A view never built yet does a full refresh from the store
-/// and reads no dirty bit, so it holds none back (F9).
+/// and reads no dirty bit, so it holds none back (F9). A stale view with an
+/// owed set ([`owed_index`]) holds no slot bit back: the take records the
+/// slot in its set (gx-state `DerivedRegions::take_slot`), so a slot it
+/// reads is never re-walked by the views that took its bit.
 pub fn takeable(dr: &DerivedRegions<'_>, v: ViewId, inputs: FacetSet, seat: bool) -> FacetSet {
     let mut t = inputs;
     for w in ViewId::ALL {
@@ -487,6 +501,7 @@ pub fn takeable(dr: &DerivedRegions<'_>, v: ViewId, inputs: FacetSet, seat: bool
         };
         if w != v
             && spec.built
+            && !(!seat && owed_index(w).is_some())
             && reads & t != 0
             && dr.view_generation(w as usize) != 0
             && !own_fresh(dr, w)

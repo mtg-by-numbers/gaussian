@@ -40,7 +40,7 @@ regions = [
 [[map.bars]]
 label = "derived, 4 seats"
 regions = [
-  { name = "dirty, generations", bytes = 5632, kind = "book" },
+  { name = "dirty, generations", bytes = 5872, kind = "book" },
   { name = "chars", bytes = 35840, kind = "effectsg" },
   { name = "ce", bytes = 17280, kind = "effectsg" },
   { name = "indexes", bytes = 21146, kind = "indexes" },
@@ -51,7 +51,7 @@ regions = [
 [[map.bars]]
 label = "derived, 8 seats"
 regions = [
-  { name = "dirty, generations", bytes = 10944, kind = "book" },
+  { name = "dirty, generations", bytes = 11424, kind = "book" },
   { name = "chars", bytes = 71680, kind = "effectsg" },
   { name = "ce", bytes = 34560, kind = "effectsg" },
   { name = "indexes", bytes = 42246, kind = "indexes" },

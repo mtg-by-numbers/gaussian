@@ -610,6 +610,14 @@ fn commit(r: &mut Refresh<'_, '_, '_>, si: usize, work: &ChEntry) -> bool {
     if moved && !r.full {
         r.parts.dr.set_chars_moved(si);
     }
+    // The indexes read one `chars` bit per slot, `LOST_ALL`: a slot that
+    // lost or regained its abilities is owed to both (06 "Incremental
+    // behaviour"). A refresh from zero owes every slot ([`refresh`]).
+    if (old.flags ^ new.flags) & ch_flag::LOST_ALL != 0 {
+        for which in 0..gx_state::event::emit::OWED_VIEWS {
+            r.parts.dr.set_owed(which, si);
+        }
+    }
     moved
 }
 
@@ -629,6 +637,9 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     if r.full {
         // Rebuilt from zero: every entry may differ from what `sba_cand` read.
         r.parts.dr.set_all_chars_moved();
+        for which in 0..gx_state::event::emit::OWED_VIEWS {
+            r.parts.dr.set_all_owed(which);
+        }
     }
     let s = r.parts.dr.s;
     let words = s / 32;

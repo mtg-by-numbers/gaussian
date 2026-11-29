@@ -120,7 +120,9 @@ macro_rules! layout {
                 copy_to(&mut dd.dirty, &d.dirty, 8 * S, d.dirty.len());
                 let sw = 8 * words(dh);
                 copy_to(&mut dd.slot_marks, &d.slot_marks, 0, sw);
-                copy_to(&mut dd.slot_marks, &d.slot_marks, S / 8, S / 8 + sw);
+                for set in 1..5 {
+                    copy_to(&mut dd.slot_marks, &d.slot_marks, set * (S / 8), set * (S / 8) + sw);
+                }
                 derived_fields!(copy!(dd, d;));
                 if let (Some(to), Some(from)) = (
                     dd.mana_potential.get_mut(..ACT_SETS),

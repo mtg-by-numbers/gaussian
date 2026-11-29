@@ -187,7 +187,7 @@ xychart-beta
 | CPU per game, both | about 15 to 46 ms | 137 million at 1 to 3 instructions per cycle, 3 GHz ([how to read](../bench/methods.md#how-to-read-these-numbers)) |
 | resume by replay, engine only | about 3 to 10 ms | 30.5 million instructions; a replay path need not copy per answer |
 | memory per live game | about 222 KB plus `Scratch` and queues | store and `derived` at four seats ([search sim](../bench/methods.md#search-sim)) |
-| live games per GiB | under about 4,800 | 1 GiB / 221,992 B |
+| live games per GiB | under about 4,800 | 1 GiB / 222,232 B |
 
 </details>
 

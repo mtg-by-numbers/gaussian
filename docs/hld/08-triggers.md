@@ -373,13 +373,16 @@ stateDiagram-v2
 Presence depends on the source's zone, abilities, face-down status and
 phasing, or on a delayed record. A pull refreshes the entries of a slot whose
 dirty bits meet those facets, and the delayed entries when `DELAYED` has a new
-generation. **Quiet refresh:** a stale index keeps its bytes when the sum of
-`DELAYED`'s generation and the `chars` output generation equals view word 12
-(that sum at its last build) and no slot the dirty summary names with a dirty
-input was a source then (its per-object head is set) or is one now (on the
-battlefield, not phased out or face down, not stripped of its abilities, with
-a triggered ability). A game of creatures with no triggered abilities pays a
-walk over the dirty summary per zone move, not a memset and a scan of S. The subject filter runs at observe time, so a subject's change of
+generation. **Quiet refresh:** a stale index keeps its bytes when `DELAYED`'s generation equals view word 12
+(its value at the last build) and no slot the dirty summary names with a dirty
+input, or its owed set names ([03](03-events-journal.md#incremental-behaviour):
+a take by another view, or `chars` flipping the slot's `LOST_ALL` flag), was a
+source then (its per-object head is set) or is one now (on the battlefield,
+not phased out or face down, not stripped of its abilities, with a triggered
+ability). A move of a slot that is not and was not a source costs one test; a
+rebuild is a full relink, run only for a source. A game of creatures with no
+triggered abilities pays a walk over the dirty summary per zone move, not a
+memset and a scan of S. The subject filter runs at observe time, so a subject's change of
 controller or type never touches the index.
 
 ### Cost and allocation

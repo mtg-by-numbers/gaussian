@@ -385,9 +385,12 @@ stateDiagram-v2
 
 An entry's presence depends only on the source's zone, abilities and phasing
 (CR 614.4), or on a shield row. **Quiet refresh:** a stale index keeps its
-bytes when the sum of `SHIELDS`' generation and the `chars` output generation
-equals view word 13 (that sum at its last build) and no slot the dirty summary
-names with a dirty input was a source at the last build or is one now; `CE`
+bytes when `SHIELDS`' generation equals view word 13 (its value at the last
+build) and no slot the dirty summary names with a dirty input, or the view's
+owed set names ([03](03-events-journal.md#incremental-behaviour): a take by
+another view, or `chars` flipping the slot's `LOST_ALL` flag), was a source at
+the last build or is one now; a move of a slot that never was a source costs
+one test, and a rebuild runs only for a source. `CE`
 stays in the stamp but not in the sum, since every zone move writes it and no
 entry reads a record. A pull refreshes the entries of a slot whose
 dirty bits meet `{ZONE, CHARS_ABILITIES, PHASING}`, or whose `COUNTERS`

@@ -8,9 +8,12 @@
 //! the dirty summary names is, or was at the last build, one of its
 //! sources. Then it keeps its region and only re-seals; a game with no
 //! statics, triggered or replacement abilities pays a walk over the dirty
-//! summary, not over S. The dirty bits a stale view reads are never taken
+//! summary, not over S. The dirty bits a stale `ce` reads are never taken
 //! by another view ([`takeable`]), so the summary holds every slot that
-//! changed since the view's last build.
+//! changed since its last build. `trig_index` and `repl_index` hold nothing
+//! back: a take of a bit they read records the slot in their **owed set**
+//! (gx-state `DerivedRegions::owed_word`), and their quiet test walks the
+//! summary and that set, so `chars` consumes its own dirty bits at once.
 //!
 //! **Dirty bits** are shared by every view. A refresh takes (clears) a facet's
 //! slot (or seat) dirty bits only when every other built, already-built view
@@ -23,7 +26,7 @@
 //! ([`Work`], D2). Reads go through [`Buffer::view`], a shared borrow (F7).
 //! Views not built yet report [`DeriveError::NotBuilt`]. Nothing here allocates.
 
-use super::{CHARS_OUT, COUNT};
+use super::COUNT;
 use gx_state::event::DerivedRegions;
 use gx_state::event::facet::FacetSet;
 
@@ -37,29 +40,53 @@ pub const CE_RECORDS: usize = gx_state::event::emit::CE_RECORDS;
 pub const CE_SEEN: usize = COUNT + 3;
 
 /// `trig_index`'s seen word (08 "Data", quiet refresh): the `DELAYED`
-/// facet's generation plus [`CHARS_OUT`] at its last build.
+/// facet's generation at its last build.
 pub const TRIG_SEEN: usize = COUNT + 4;
 
 /// `repl_index`'s seen word (07 "Data", quiet refresh): the `SHIELDS`
-/// facet's generation plus [`CHARS_OUT`] at its last build.
+/// facet's generation at its last build.
 pub const REPL_SEEN: usize = COUNT + 5;
 
 /// The sum a view's seen word holds (quiet refresh): the generations of the
-/// store-wide facets `f` (inputs with no slot dirty bit) plus [`CHARS_OUT`]
-/// when `chars` is read. Every term only goes up (D11), so the sum is equal
-/// to the stored one exactly when none of them moved.
-pub(crate) fn seen_sum(dr: &DerivedRegions<'_>, f: FacetSet, chars: bool) -> u32 {
+/// store-wide facets `f` (inputs with no slot dirty bit). Every term only
+/// goes up (D11), so the sum is equal to the stored one exactly when none of
+/// them moved. `chars` is not summed: the indexes read one of its bits per
+/// slot (`LOST_ALL`), and a `chars` refresh that flips it owes the slot to
+/// them ([`crate::chars`]).
+pub(crate) fn seen_sum(dr: &DerivedRegions<'_>, f: FacetSet) -> u32 {
     let mut m = f;
-    let mut sum = if chars {
-        dr.view_generation(CHARS_OUT)
-    } else {
-        0
-    };
+    let mut sum = 0u32;
     while m != 0 {
         sum = sum.wrapping_add(dr.generation(m.trailing_zeros() as usize));
         m &= m - 1;
     }
     sum
+}
+
+/// [`any_dirty`] for a view with an owed set ([`super::owed_index`]): the
+/// slots the summary names, plus the slots owed to `which` (a take by
+/// another view cleared their bit, or `chars` changed their abilities),
+/// each tested once with `hit`. An owed slot is tested whatever its dirty
+/// bits are.
+pub(crate) fn any_owed(
+    dr: &DerivedRegions<'_>,
+    f: FacetSet,
+    which: usize,
+    mut hit: impl FnMut(usize) -> bool,
+) -> bool {
+    for k in 0..dr.slot_words() {
+        let owed = dr.owed_word(which, k);
+        let mut m = dr.summary_word(k) | owed;
+        while m != 0 {
+            let b = m.trailing_zeros();
+            m &= m - 1;
+            let si = 64 * k + b as usize;
+            if ((owed >> b) & 1 != 0 || dr.dirty_slot(si) & f != 0) && hit(si) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// Whether some slot the dirty summary names holds a dirty facet of `f`

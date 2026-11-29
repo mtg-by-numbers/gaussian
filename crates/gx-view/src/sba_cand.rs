@@ -467,6 +467,8 @@ fn put_slot(sc: &mut [u8], lay: Layout, si: usize, bits: u32) {
     }
 }
 
+/// This view's owed set (gx-state `OWED_READS`).
+const OWED: usize = 2;
 /// The activation sets and the program that classifies a slot for them
 /// ([`act_sets`]), kept beside the object sets by the same re-tests.
 struct ActPut<'a, 'p> {
@@ -507,7 +509,8 @@ fn retest_changed(
 ) -> (u32, bool) {
     let (mut tested, mut legend) = (0u32, false);
     for k in 0..dr.slot_words() {
-        let mut m = dr.take_chars_moved(k);
+        // Owed slots (another view took their bit) re-test like dirty ones.
+        let mut m = dr.take_chars_moved(k) | dr.owed_word(OWED, k);
         let mut d = dr.summary_word(k);
         while d != 0 {
             let b = d.trailing_zeros();
@@ -693,9 +696,9 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         r.parts.sba_cand.fill(0);
     }
     let (objs, tested) = refresh_objects(r, lay)?;
-    // The seat dirty bits are taken only once the object refresh, which can
-    // stall, has succeeded: a stalled refresh leaves them for the retry
-    // (REVIEW F15).
+    r.parts.dr.clear_owed(OWED);
+    // Seat dirty bits are taken only once the object refresh, which can
+    // stall, has succeeded: a stalled refresh leaves them (REVIEW F15).
     for (seat, &t) in taken.iter().enumerate().take(n) {
         if t != 0 {
             r.parts.dr.take_seat(seat, t);

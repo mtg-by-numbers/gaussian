@@ -225,7 +225,7 @@ arena when empty, inside scope `search.fork`), then `memcpy` of the store and of
 
 | Fork, four seats | Bytes copied with no mark open |
 |---|---:|
-| whole copy | 221,992 |
+| whole copy | 222,232 |
 | live bytes | about 153,000 |
 
 **Encoder batch**: `arena.reset()`; encode each seat view into rows bumped from the arena;

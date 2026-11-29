@@ -438,6 +438,14 @@ put that word in their stamps instead of `chars`' own generation, so a `chars`
 refresh that moved no field (a tap) leaves them fresh and their fresh-mask bits
 set.
 
+`chars` takes every dirty bit it reads at once; the views that read the same
+bits and are stale are told through their owed sets, not by `chars` leaving the
+bits set ([03](03-events-journal.md#incremental-behaviour), "The owed sets").
+A commit that flips an entry's `LOST_ALL` flag (a removal of abilities, CR
+613.1f, begun or ended) records the slot in the owed set of `trig_index` and
+`repl_index`: they read that one bit of `chars`, so a refresh that moved other
+fields does not rebuild them.
+
 Keyword counters (CR 613.7c) apply in layer 6 at their own timestamps: before
 each non-CDA layer-6 entry, those stamped since the previous one; a CDA, which
 sorts first whatever its timestamp (CR 613.3), moves no window; the last window
