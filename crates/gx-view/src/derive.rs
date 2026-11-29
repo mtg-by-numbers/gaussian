@@ -34,7 +34,10 @@
 
 pub use crate::ce::part::{NoProgram, Program};
 use gx_state::event::facet::FacetSet;
-use gx_state::event::{DerivedRegions, emit::VIEWS};
+use gx_state::event::{
+    DerivedRegions,
+    emit::{FRESH_WORD, VIEW_READS, VIEWS},
+};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{CounterCell, Seat, Slot};
 use gx_state::store::d06_layers::{CeRecord, ChEntry};
@@ -202,9 +205,64 @@ const _: () = {
         assert!(SPECS[i].built || SPECS[i].inputs() == 0);
         i += 1;
     }
-    // View generations and the chars epoch fit the 16 view generations (D11).
-    assert!(CHARS_EPOCH < VIEWS);
+    // View generations, the chars epoch and the fresh mask fit the 16 view
+    // generations (D11) without overlapping.
+    assert!(CHARS_EPOCH < FRESH_WORD && FRESH_WORD < VIEWS);
+    // gx-state's table of what each view reads (the fresh mask's source,
+    // 03 "Incremental behaviour") is exactly these specs' inputs.
+    let (mut reads, mut specs): (&[FacetSet], &[Spec]) = (&VIEW_READS, &SPECS);
+    while let [r, reads_tail @ ..] = reads {
+        let mine = match specs {
+            [s, specs_tail @ ..] => {
+                specs = specs_tail;
+                s.inputs()
+            }
+            [] => 0,
+        };
+        assert!(*r == mine);
+        reads = reads_tail;
+    }
 };
+
+/// The views whose refresh exists, as a [`ViewId::bit`] mask.
+pub const BUILT: u8 = {
+    let mut m = 0u8;
+    let mut rest: &[Spec] = &SPECS;
+    while let [s, tail @ ..] = rest {
+        if s.built {
+            m |= s.id.bit();
+        }
+        rest = tail;
+    }
+    m
+};
+
+/// The views that read view `v`'s output, directly or through others: what
+/// a refresh of `v` makes stale (F1).
+pub const fn dependents(v: usize) -> u8 {
+    let mut m = 0u8;
+    let mut rest: &[Spec] = &SPECS;
+    while let [s, tail @ ..] = rest {
+        if s.id as usize != v && closure(s.id) & (1 << v) != 0 {
+            m |= s.id.bit();
+        }
+        rest = tail;
+    }
+    m
+}
+
+/// The dependents of every view in mask `views`.
+const fn dependents_of(views: u8) -> u8 {
+    let mut m = 0u8;
+    let mut i = 0;
+    while i < COUNT {
+        if views & (1 << i) != 0 {
+            m |= dependents(i);
+        }
+        i += 1;
+    }
+    m
+}
 
 /// Why a pull did nothing.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -354,6 +412,10 @@ pub trait Buffer {
     fn parts(&mut self) -> Parts<'_>;
     /// Its regions, for a read.
     fn view(&self) -> View<'_>;
+    /// The fresh mask (gx-state `FRESH_WORD`): one word load.
+    fn fresh_mask(&self) -> u32 {
+        self.view().view_generation(FRESH_WORD)
+    }
 }
 
 /// The `Scratch` regions the walk uses (D2), borrowed from the caller's buffer.
@@ -413,89 +475,7 @@ impl<'a> PullCx<'a> {
     }
 }
 
-/// Header byte of the seat count (13-seat-header.toml: `n_seats` at byte 0).
-const N_SEATS_AT: usize = 0;
-/// Header byte of the left mask (13-seat-header.toml: `left` at byte 4).
-const LEFT_AT: usize = 4;
-/// Header byte of the active seat (13-seat-header.toml).
-const ACTIVE_AT: usize = 2;
-/// 13-seat-header: `format`, the row of `gx-prog::format`.
-const FORMAT_AT: usize = 6;
-
-macro_rules! layout {
-    ($m:ident, $sc:ident) => {
-        impl Source for gx_state::store::$m::Store {
-            fn facts(&self) -> Facts<'_> {
-                Facts {
-                    n: gx_state::store::$m::N,
-                    n_seats: match self.header.seat_fields[N_SEATS_AT] as usize {
-                        0 => gx_state::store::$m::N,
-                        k => k.min(gx_state::store::$m::N),
-                    },
-                    seats: &self.seats,
-                    cmd_damage: self.cmd_damage.as_flattened(),
-                    left: self.header.seat_fields[LEFT_AT],
-                    active: self.header.seat_fields[ACTIVE_AT],
-                    format: self.header.seat_fields[FORMAT_AT],
-                    slots: &self.slots,
-                    ce: &self.ce,
-                    ce_free: &self.ce_free,
-                    locked: self.locked.as_flattened(),
-                    order: &self.order,
-                    zones: &self.zones,
-                    index: &gx_state::store::$m::ZONE_HEADER_IDX,
-                    shields: &self.shields,
-                    shields_free: &self.shields_free,
-                    delayed: &self.delayed,
-                    delayed_free: &self.delayed_free,
-                    counter_spill: &self.counter_spill,
-                }
-            }
-        }
-        impl Buffer for gx_state::store::$m::Derived {
-            fn parts(&mut self) -> Parts<'_> {
-                Parts {
-                    n: gx_state::store::$m::N,
-                    dr: DerivedRegions {
-                        dirty: &mut self.dirty,
-                        generations: &mut self.generations,
-                        s: gx_state::store::$m::S,
-                    },
-                    sba_cand: &mut self.sba_cand,
-                    repl_index: &mut self.repl_index,
-                    trig_index: &mut self.trig_index,
-                    chars: &mut self.chars,
-                    ce_entries: &mut self.ce_entries,
-                    ce_orders: &mut self.ce_orders,
-                }
-            }
-            fn view(&self) -> View<'_> {
-                View {
-                    n: gx_state::store::$m::N,
-                    s: gx_state::store::$m::S,
-                    generations: &self.generations,
-                    sba_cand: &self.sba_cand,
-                    repl_index: &self.repl_index,
-                    trig_index: &self.trig_index,
-                    chars: &self.chars,
-                    ce_entries: &self.ce_entries,
-                    ce_orders: &self.ce_orders,
-                }
-            }
-        }
-        impl Work for gx_state::scratch::$sc::Scratch {
-            fn work(&mut self) -> WorkParts<'_> {
-                WorkParts {
-                    walk: &mut self.walk,
-                    started: &mut self.walk_started,
-                    sets: self.walk_members.as_flattened_mut(),
-                }
-            }
-        }
-    };
-}
-layout!(n4, n4);
-layout!(n8, n8);
+mod layouts;
 
 // ---------------------------------------------------------------- stamps
 
@@ -545,6 +525,9 @@ fn own_fresh(dr: &DerivedRegions<'_>, v: ViewId) -> bool {
 /// fresh, so [`pull`] of `v` would do nothing (F8).
 pub fn is_fresh(dr: &DerivedRegions<'_>, v: ViewId) -> bool {
     let need = closure(v);
+    if dr.fresh() & u32::from(need) == u32::from(need) {
+        return true;
+    }
     ViewId::ALL
         .iter()
         .all(|&x| need & x.bit() == 0 || own_fresh(dr, x))
@@ -650,17 +633,49 @@ where
     P: Program,
     W: Work + ?Sized,
 {
+    let need = closure(v);
+    // The fresh mask (03 "Incremental behaviour"): one load and a test when
+    // nothing `v` needs was bumped since its last pull.
+    if need & !BUILT == 0 && d.fresh_mask() & u32::from(need) == u32::from(need) {
+        return Ok(Pull::Fresh);
+    }
     let facts = g.facts();
     let mut parts = d.parts();
     let work = w.work();
     check(&facts, &parts, &work)?;
-    let need = closure(v);
     for x in ViewId::ALL {
         if need & x.bit() != 0 && !x.spec().built {
             return Err(DeriveError::NotBuilt(x));
         }
     }
-    let (mut views, mut entries) = (0u8, 0u32);
+    let mut views = 0u8;
+    let res = refresh_closure(&facts, &mut parts, prog, work, need, &mut views);
+    // A refreshed view's dependents are stale (F1); `need` is fresh only
+    // when every view in it refreshed or was fresh.
+    let fresh = parts.dr.fresh() & !u32::from(dependents_of(views));
+    parts.dr.set_fresh(match res {
+        Ok(_) => fresh | u32::from(need),
+        Err(_) => fresh,
+    });
+    let entries = res?;
+    Ok(if views == 0 {
+        Pull::Fresh
+    } else {
+        Pull::Refreshed { views, entries }
+    })
+}
+
+/// Refreshes the stale views of `need` in dependency order, recording each
+/// refreshed view in `views`; returns the entries re-tested.
+fn refresh_closure(
+    facts: &Facts<'_>,
+    parts: &mut Parts<'_>,
+    prog: &dyn Program,
+    work: WorkParts<'_>,
+    need: u8,
+    views: &mut u8,
+) -> Result<u32, DeriveError> {
+    let mut entries = 0u32;
     for x in ViewId::ALL {
         if need & x.bit() == 0 || own_fresh(&parts.dr, x) {
             continue;
@@ -676,8 +691,8 @@ where
             sets: &mut *work.sets,
         };
         let mut r = Refresh {
-            facts: &facts,
-            parts: &mut parts,
+            facts,
+            parts: &mut *parts,
             prog,
             work: &mut wp,
             full,
@@ -693,13 +708,9 @@ where
             other => return Err(DeriveError::NotBuilt(other)),
         };
         set_view_generation(&mut parts.dr, x as usize, sealed(now));
-        views |= x.bit();
+        *views |= x.bit();
     }
-    Ok(if views == 0 {
-        Pull::Fresh
-    } else {
-        Pull::Refreshed { views, entries }
-    })
+    Ok(entries)
 }
 
 /// View `v`'s generation: the sealed stamp of its last refresh, 0 until the

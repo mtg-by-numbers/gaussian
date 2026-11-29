@@ -180,7 +180,7 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | Record | Holds | Owner | Size | 4 seats | 8 seats | Why |
 |---|---|---|---|---:|---:|---|
 | dirty bits | u64 facet mask per slot and per seat | [03](03-events-journal.md) | 8 B x (S + N) | 5,152 | 10,304 | [D11](00-decisions.md): one mask per slot and seat |
-| generations | 64 facets and 16 views, u32 | [03](03-events-journal.md) | 4 B x 80 | 320 | 320 | D11 |
+| generations | 64 facets and 16 views, u32; view word 15 is the fresh mask | [03](03-events-journal.md) | 4 B x 80 | 320 | 320 | D11; the fresh mask uses a free view word, no byte added |
 | `chars` | one `ChEntry` per slot | [06](06-layers.md) | 48 B x S | 30,720 | 61,440 | [D9](00-decisions.md): one entry per object (CR 613) |
 | `chars` spill | long subtype, grant and text lists | [06](06-layers.md) | 16 B x S/2 | 5,120 | 10,240 | half the objects with one long list (*stated*) |
 | `ce` entries | one layer part of one effect | [06](06-layers.md) | 32 B x S/2 | 10,240 | 20,480 | two layer parts per `ce` record (S/4; CR 613.1) |
@@ -188,8 +188,8 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | `ce` orders, pairs, `ReadIndex` | layer orders, dependency candidates, 64 facets x entry bits | [06](06-layers.md) | 2 B + 4 B + 8 B per entry | 4,480 | 8,960 | one each per `ce` entry (CR 613.8) |
 | `repl_index` | replacement entries, buckets, u128 `kinds`, u16 `zq` | [07](07-replacement.md) | 16 B x E + E/8 + 128 x E/8 + 16 + 2 + 2 B x (S + E), E = S/4 | 6,758 | 13,498 | 128 bucket ids (60 used, room for the deferred kinds, D24) |
 | padding | next region on 8 bytes | 01 | to 8 B | 2 | 6 | 8-byte regions |
-| `trig_index` | trigger entries, buckets, u128 `kinds`, u16 `zq` | [08](08-triggers.md) | as `repl_index`, E = S/2 | 12,218 | 24,418 | as `repl_index`; two trigger abilities per four objects (*stated*) |
-| padding | next region on 8 bytes | 01 | to 8 B | 6 | 6 | 8-byte regions |
+| `trig_index` | trigger entries, buckets, u128 `kinds`, u16 `zq`, u16 state-entry count | [08](08-triggers.md) | as `repl_index`, E = S/2, + 2 | 12,220 | 24,420 | as `repl_index`; two trigger abilities per four objects (*stated*); the count lets the CR 603.8 hook read one word (taken from the padding below) |
+| padding | next region on 8 bytes | 01 | to 8 B | 4 | 4 | 8-byte regions |
 | `sba_cand` | 23 slot sets, 6 seat masks, legend groups | [09](09-sba.md) | 4 + 23 x S/8 + 6 + 4 x S/8 | 2,170 | 4,330 | [D21](00-decisions.md): one set per object check (CR 704.5) |
 | padding | next region on 8 bytes | 01 | to 8 B | 6 | 6 | 8-byte regions |
 | `mana_potential` | 32-byte header and 12 planes of 64 u16 cells per seat; source per slot | [05](05-cast-resolve.md) | 1,568 B x N + 4 B x S | 8,832 | 17,664 | per seat and per source (CR 106) |

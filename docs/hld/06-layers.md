@@ -399,7 +399,10 @@ views in the read view's dependency closure in view-id order: `ce` 0, `chars` 1,
 this game epoch) or its **input stamp**, the wrapping sum of its input facets'
 generations, has changed since its last refresh; a fresh view costs one compare.
 The stamp is exact because generations only go up (D11) and every set-dirty in
-`emit` and rollback bumps the same facets.
+`emit` and rollback bumps the same facets. Before any stamp, a pull tests the
+**fresh mask** ([03](03-events-journal.md#incremental-behaviour)): when the
+bits of the whole closure are set it returns at once, with no store read and
+no layout check; the layout checks then run only on the refresh path.
 
 **Shared dirty bits.** One facet's dirty bits can feed several views. A view
 clears a facet's dirty bits only when every other built view that reads that

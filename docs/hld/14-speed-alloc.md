@@ -239,6 +239,13 @@ thread drains it. A full ring blocks the writer (never drops), and the stall is 
 
 ### Incremental behaviour
 
+**Repeated reads cost a test.** A decision reads several views several
+times (about 6.7 pulls per posed decision, AUDIT-perf). Each pull first tests
+`derived`'s fresh mask ([03](03-events-journal.md#incremental-behaviour)):
+the whole dependency closure fresh is one word load and a compare, and only a
+bumped view pays the stamp sums, the layout check and the refresh. The
+bench budgets below follow this rule:
+
 ```mermaid
 stateDiagram-v2
   [*] --> Week1: first batch with gx-bench
@@ -368,6 +375,7 @@ like for like ([D18](00-decisions.md)).
 
 - **sign-off file**: `alloc/signoffs.toml`, the protected list of allocation scope ids with owner, pool and per-transition limits.
 - **scope id**: an entry of the sign-off file; `alloc_scope!(id)` opens it for the current thread.
+- **fresh mask**: one u32 in `derived` with a bit per view, set by a pull that left the view fresh and cleared by every bump of a facet the view reads; a pull whose closure is all set does no work ([03](03-events-journal.md#incremental-behaviour)).
 - **pool**: one of store slab, node slab, bump arena, ring; memory owned by one user with one lifetime.
 - **Scratch**: the per-thread transient working memory of `step()` and `apply()`, owned by the caller, never forked, empty at every decision ([D2](00-decisions.md)).
 - **differenced count**: instructions per transition computed from two run lengths so setup cancels.

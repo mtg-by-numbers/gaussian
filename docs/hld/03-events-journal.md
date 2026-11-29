@@ -549,6 +549,22 @@ stateDiagram-v2
 A facet's dirty bits may feed several views; a refresh consumes a bit only when
 every other built view that reads the facet is fresh ([06](06-layers.md#incremental-behaviour)).
 
+**The fresh mask.** One u32 in `derived` (view-generation word 15, so no
+byte is added) holds a bit per view: set when that view and the views it
+depends on were fresh at its last pull and no facet it reads has been bumped
+since. Every generation bump clears bits: `emit` clears the row
+`STALES[kind]`, a constant table built from `WRITES` and each view's input
+facets (`VIEW_READS`, which gx-view asserts equal to its specs at compile
+time); a bump outside `emit` (rollback, a test's direct write) that meets any
+view's inputs clears the whole mask. A pull whose closure's bits are all set
+is one load and a test; otherwise it runs the stamp compare below, refreshes,
+sets the closure's bits and clears the bits of every view that depends on a
+view it refreshed. A zeroed `derived` (a new epoch, a blob import) has no bit
+set, so every view is re-checked; a fork copies the mask with the rest. The
+mask is a cache of "nothing to do" and never a generation: stamps and the
+decision tag do not read it. No view reads `CONTROL`, so frame and decision
+writes keep every view fresh.
+
 Generations only go up within a game (D11), even on rollback: a view entry
 that cached generation 41 must see 42 after a rollback, not 41 again. Each
 view entry keeps the generations it was built from; a refresh compares them

@@ -563,9 +563,10 @@ macro_rules! layout {
                 pub repl_index: [u8; super::index_bytes(S / 4, S)],
                 /// Padding to 8 bytes after `repl_index` (6 B).
                 pub pad_repl: [u8; PAD_REPL],
-                /// `trig_index` (08): 16 B x S/2 entries plus buckets.
-                pub trig_index: [u8; super::index_bytes(S / 2, S)],
-                /// Padding to 8 bytes after `trig_index` (6 B).
+                /// `trig_index` (08): 16 B x S/2 entries plus buckets, then the u16
+                /// state-entry count.
+                pub trig_index: [u8; super::trig_index_bytes(S)],
+                /// Padding to 8 bytes after `trig_index` (4 B).
                 pub pad_trig: [u8; PAD_TRIG],
                 /// `sba_cand` (09): 4 + 23 x S/8 + 6 + 4 x S/8.
                 pub sba_cand: [u8; SBA_CAND],
@@ -584,7 +585,7 @@ macro_rules! layout {
             /// Padding row after `repl_index` (01 ledger).
             pub const PAD_REPL: usize = super::pad_to(super::index_bytes(S / 4, S), 8);
             /// Padding row after `trig_index` (01 ledger).
-            pub const PAD_TRIG: usize = super::pad_to(super::index_bytes(S / 2, S), 8);
+            pub const PAD_TRIG: usize = super::pad_to(super::trig_index_bytes(S), 8);
             /// Padding row after `sba_cand` (01 ledger).
             pub const PAD_SBA: usize = super::pad_to(SBA_CAND, 8);
 
@@ -609,7 +610,7 @@ macro_rules! layout {
                     ce_orders: [0; 14 * (S / 2)],
                     repl_index: [0; super::index_bytes(S / 4, S)],
                     pad_repl: [0; PAD_REPL],
-                    trig_index: [0; super::index_bytes(S / 2, S)],
+                    trig_index: [0; super::trig_index_bytes(S)],
                     pad_trig: [0; PAD_TRIG],
                     sba_cand: [0; SBA_CAND],
                     pad_sba: [0; PAD_SBA],
@@ -637,6 +638,13 @@ macro_rules! layout {
 /// mask, u16 `by_object` per slot and u16 `next` per entry.
 pub const fn index_bytes(e: usize, s: usize) -> usize {
     16 * e + e / 8 + crate::event::bucket::MAX * (e / 8) + 16 + 2 + 2 * s + 2 * e
+}
+
+/// Bytes of the `trig_index` region at S slots (08 "Data"): an index of
+/// E = S/2 entries, then the u16 count of live state-trigger entries the
+/// hook before priority reads (CR 603.8).
+pub const fn trig_index_bytes(s: usize) -> usize {
+    index_bytes(s / 2, s) + 2
 }
 
 /// Slots per seat: S = 160 x N (01 "Bookkeeping worst cases"). Each seat

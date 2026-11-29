@@ -61,7 +61,7 @@ pub use control::{
     CONTROL_KINDS, DECISION_PENDING, NO_BODY, emit_control, frame, frame_bytes, frame_set,
     set_decision,
 };
-pub use derived::{DerivedRegions, VIEWS};
+pub use derived::{DerivedRegions, FRESH_WORD, STALES, VIEW_READS, VIEWS, stale_of};
 pub use marks::{
     Guard, close_mark, commit_guard, guard, keep, mark_state, open_mark, rollback, undo_guard,
 };
@@ -654,7 +654,9 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         w & !facet::CONTROL
     };
     let mut dr = d.regions();
-    dr.bump(w);
+    // `CONTROL` is no view's input, so the kind's `STALES` row is exact for
+    // the stripped write-set too (derived.rs asserts it).
+    dr.bump_stale(w, STALES.get(kind as usize).copied().unwrap_or(u32::MAX));
     if let Some(s) = t.slot {
         dr.set_dirty_slot(s as usize, w);
     }
