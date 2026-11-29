@@ -151,6 +151,36 @@ pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(filter::test(&spec.filter, &c, &fx))
 }
 
+/// The colours protection reads for stack object `o` (CR 702.16b, 608.2b;
+/// REVIEW-main-f7b03ba F1): a spell's own ([`source_colours`]); an
+/// ability's its source's (CR 113.7a, the stack object itself has none),
+/// read live, or from the LKI image a triggered ability holds once its
+/// source has left (CR 608.2h, D17); 0 when neither is there (an activated
+/// ability holds no image). Cost: one slot read beyond a spell's.
+pub fn stack_colours<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: u32,
+) -> Result<u8, StepError> {
+    use gx_state::event::push_ability::{ACTIVATED, LKI_MASK};
+    let obj = store::resolve(cx.g.regions().slots, ObjRef::from_u32(o))
+        .and_then(|si| cx.g.regions().slots.get(si as usize).copied());
+    let Some(obj) = obj.filter(|s| s.stack_source != 0) else {
+        return source_colours(cx, o);
+    };
+    let src = obj.stack_source;
+    if store::resolve(cx.g.regions().slots, ObjRef::from_u32(src)).is_some() {
+        return source_colours(cx, src);
+    }
+    let row = (obj.cast_flags & ACTIVATED == 0)
+        .then(|| (obj.cast_flags & LKI_MASK).checked_sub(1))
+        .flatten();
+    let r = cx.g.regions();
+    let held = row
+        .and_then(|row| r.lki.get(usize::from(row)))
+        .filter(|l| l.old == src);
+    Ok(held.map_or(0, |l| chars::colours(&chars::from_bytes(&l.chars_copy))))
+}
+
 /// The colours of object `o` (an ObjRef) for [`legal`]'s protection test
 /// (CR 702.16b): its `chars` colours byte; a card `chars` holds no entry
 /// for (one in a hand, about to be cast) reads its face's colours (CR

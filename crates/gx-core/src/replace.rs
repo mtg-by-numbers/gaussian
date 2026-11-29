@@ -20,6 +20,7 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, DeriveError, PullCx, Source, View};
 use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flags, qual, routine};
 
+mod entering;
 mod numbering;
 mod protection;
 pub use numbering::numbering_ok;
@@ -762,6 +763,10 @@ where
     G::Derived: Buffer,
 {
     let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
+    if ev.event_kind() == Some(K::Attach) && !entering::attach_holds(g, rows, cursor, &ev) {
+        rows.remove(cursor);
+        return Ok(cursor);
+    }
     if ev.event_kind() != Some(K::DamageDealt) {
         return Ok(cursor + 1);
     }

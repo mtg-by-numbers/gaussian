@@ -124,8 +124,13 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::Source as usize) {
         *s = source;
     }
-    // `ctx.x`: the X announced at 601.2b (CR 107.3a), kept on the object.
-    let x = si.and_then(|si| cx.g.regions().slots.get(si).map(|s| s.cast_x));
+    // `ctx.x`: the X announced at 601.2b (CR 107.3a), kept on a spell or
+    // an activated ability; a triggered ability's `cast_x` holds its
+    // subject's LKI row (D17), never an X: 0 (REVIEW-main-f7b03ba F3).
+    let triggered = ability && !si.is_some_and(|si| activated(cx.g, si));
+    let x = si
+        .filter(|_| !triggered)
+        .and_then(|si| cx.g.regions().slots.get(si).map(|s| s.cast_x));
     if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::X as usize) {
         *s = u32::from(x.unwrap_or(0));
     }
@@ -233,7 +238,8 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             Some((s.controller(), s.stack_source))
         })
         .unwrap_or((0, 0));
-    let colours = target::source_colours(cx, o.to_u32())?;
+    // CR 702.16b: an ability's colours are its source's (REVIEW F1).
+    let colours = target::stack_colours(cx, o.to_u32())?;
     let (mut live, mut dead) = (0, 0u8);
     for (i, (spec, v)) in spell.targets.iter().zip(t).enumerate() {
         let ok = target::legal(cx, spec, v, by, colours)?;
@@ -421,38 +427,34 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             };
             Event::zone_move(0, o.to_u32(), pack_dest(dest, pos), Cause::Resolve)
         };
-        if super::step::propose_one(cx, f.at, ev)? == super::step::Proposed::Suspended {
+        super::step::stage(cx, 0, ev)?;
+        let n = match host {
+            Some(h) => {
+                super::step::stage(cx, 1, entering_attach(o, h))?;
+                2
+            }
+            None => 1,
+        };
+        if super::step::propose(cx, f.at, n)? == super::step::Proposed::Suspended {
             return mark(cx, f, flag::LEAVING);
-        }
-        if let Some(h) = host {
-            enter_attached(cx, o, dest, h)?;
         }
     }
     done(cx)
 }
 
-/// CR 608.3c: an Aura spell that entered the battlefield becomes attached
-/// to its target as it enters: `Attach` follows its `ZoneMove` before any
-/// player receives priority, so no state-based check sees it unattached.
-/// An Aura whose move a replacement sent elsewhere attaches to nothing.
-fn enter_attached<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    o: ObjRef,
-    dest: u8,
-    host: u32,
-) -> Result<(), StepError> {
-    let now = cx.g.regions().slots.get(usize::from(o.slot)).copied();
-    let Some(s) = now.filter(|s| s.zone == dest && s.incarnation != o.incarnation) else {
-        return Ok(());
-    };
+/// CR 608.3c, 603.6a: an Aura spell becomes attached to its target as it
+/// enters, so `Attach` rides in the entering `ZoneMove`'s batch, right
+/// after it, naming the object the move makes (the slot's next
+/// incarnation, 400.7). Triggers collected after the batch see it attached,
+/// and a batch that waits on a replacement choice keeps the `Attach` with
+/// it (REVIEW-main-f7b03ba F5). A move a replacement sent elsewhere drops
+/// the row (`replace`: the Aura attaches to nothing).
+fn entering_attach(o: ObjRef, host: u32) -> Event {
     let me = ObjRef {
         slot: o.slot,
-        incarnation: s.incarnation,
+        incarnation: zone::next_incarnation(o.incarnation),
     };
-    let b = cx.batch()?;
-    let ev = Event::new(K::Attach, b).with_a(me.to_u32()).with_b(host);
-    cx.emit_with(&ev, &[])?;
-    Ok(())
+    Event::new(K::Attach, 0).with_a(me.to_u32()).with_b(host)
 }
 
 /// Where a resolved spell goes (CR 608.2n, 608.3): a permanent spell (one

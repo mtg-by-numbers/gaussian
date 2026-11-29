@@ -24,6 +24,8 @@ type Dv = n4::Derived;
 type J = NoJournal;
 
 const ROUTINE: u16 = 7;
+/// A card with no spell (a land, CR 305.9).
+const LAND: u16 = 3;
 
 /// Every card is the same spell: `{R}{1}` plus an additional `{1}`, with
 /// eight registers and one set register (`regs` 0x18), and constants the
@@ -82,7 +84,7 @@ impl Program for Book {
         None
     }
     fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
-        Some(self.spell_of(card))
+        (card != LAND).then(|| self.spell_of(card))
     }
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
         (r == ROUTINE || r == ROUTINE + 1).then(|| self.spell_of(if r == ROUTINE { 1 } else { 2 }))
@@ -447,4 +449,39 @@ RET";
     assert_eq!(w.stack_len(), 0);
     assert_eq!(w.g.slots[e.slot as usize].zone, zone::exile(4), "not cast");
     assert_eq!(w.life(caster), life - 1, "the routine went on");
+}
+
+/// `CAST` over a set holding a land and no cap (REVIEW-main-f7b03ba F13,
+/// CR 305.9, 608.2g): a card with no spell is never cast; it stays in exile
+/// and in the set, and the routine goes on: its controller loses one for
+/// the cast check and one per member left. Failed before: the land was
+/// taken as the candidate and left the set.
+#[test]
+fn cast_during_resolution_skips_a_land() {
+    let text = "\
+LOAD r1, k0
+SET_ADD s0, r1, #0
+CAST s0, #1, #65535
+COUNT_SET r2, s0, #0
+LOSE_LIFE ctx.controller, r2
+LOSE_LIFE ctx.controller, #1
+RET";
+    let mut w = World::new(Book::new(text, &[]));
+    let e = w.with(|cx| {
+        let b = cx.batch().unwrap();
+        let to = pack_dest(zone::exile(4), Pos::Top);
+        let ev = Event::zone_move(b, 300, to, Cause::Create).with_b(u32::from(LAND));
+        cx.emit_with(&ev, &[]).unwrap()
+    });
+    w.book.consts = [e.to_u32(), 0, 0, 0];
+    let d = w.until_cast();
+    let caster = d.seat as usize;
+    let life = w.life(caster);
+    let p = decision(w.apply(&d, 1));
+    let armed = gx_alloc::check::arm();
+    let (q, _) = resolve_all(&mut w, p);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(q.kind, DecisionKind::Priority);
+    assert_eq!(w.g.slots[e.slot as usize].zone, zone::exile(4), "not cast");
+    assert_eq!(w.life(caster), life - 2, "the land stayed in the set");
 }
