@@ -2,7 +2,14 @@
 //! 12 "Replication"): the seeded walk of `stream_hash`'s `undo_walk`, run
 //! under the `Full` journal with a `gx_log::replay::Record` as its log, is
 //! rebuilt from its starting blob plus the log alone, and the replayed store
-//! is byte-equal to the live one, with the same rows and chain hash.
+//! is byte-equal to the live one.
+//!
+//! What can fail here: an `emit` error while replaying, and the final store
+//! compare. The row and chain-hash comparisons hold by construction (replay
+//! folds the rows it is given and puts back its own rewrites), so they only
+//! check the harness; `tests/replay_game.rs` is the real game replayed and
+//! compared at every decision, and `tests/replay_branches.rs` the staged
+//! branches. This file's walk logs 12 kinds and its wipe adds `TriggerPend`.
 //!
 //! The record takes every row's staged payload from `emit` (a frame body, a
 //! `CeAdd` record and its locked set, a trigger or delayed record and its LKI
@@ -10,9 +17,9 @@
 //! record fed by the game alone has everything its replay consumes.
 //!
 //! The undo check of `stream_hash` (a chunk rolled back equals its start)
-//! cannot see a fold that writes the store wrongly in a way undo reverses:
-//! the mutation tests here write such a store byte through `emit`, journalled
-//! (so the rollback restores it) but in no logged row, and the replay check
+//! cannot see a store write that undo reverses but no logged row explains:
+//! the mutation tests here make such a write through `emit`, journalled (so
+//! the rollback restores it) but in no logged row, and the replay check
 //! fails where the undo check passes.
 
 gx_alloc::install!();
@@ -181,7 +188,7 @@ macro_rules! drive {
             /// seat, `watchers` of them watching their own death, destroyed
             /// at once) under `Full` with a `Record`, its triggers placed
             /// with answers `asked % count`. The record starts after the
-            /// board is built.
+            /// board is built, from the board's decoded blob.
             pub fn wipe(watchers: usize) -> Run {
                 let mut w = World::blank(N as u8, 1).expect("blank");
                 let mut ev = [Event::ZERO; 10 * N];
@@ -200,7 +207,12 @@ macro_rules! drive {
                         }
                     }
                 }
-                let mut rec = Box::new(Record::new(*w.g));
+                let mut buf = vec![0u8; <St as StoreCodec>::BYTES];
+                let n = w.g.encode(&mut buf).expect("encode");
+                let mut start = Box::new(St::EMPTY);
+                start.decode(&buf[..n]).expect("decode");
+                assert!(*start == *w.g, "the starting blob decodes to the board");
+                let mut rec = Box::new(Record::new(*start));
                 let armed = gx_alloc::check::arm();
                 {
                     let mut pcx = PullCx::new(&w.book, &mut *w.x);
@@ -239,9 +251,11 @@ macro_rules! drive {
                 }
             }
 
-            /// Replays `run`'s record from its start: the rows `emit` logs
-            /// in the replay must be the live log's rows, in order, and
-            /// `verify` must find the same chain hash and a byte-equal store.
+            /// Replays `run`'s record from its start and verifies it. What
+            /// can fail is `verify`'s store compare and an `emit` error; the
+            /// row and hash comparisons below hold by construction (replay
+            /// puts back its own rewrites and hashes the rows it was given),
+            /// so they check the harness, not the game.
             pub fn check(run: &Run) -> Result<u32, ReplayError> {
                 let mut i = 0u64;
                 let mut rows_differ = None;
@@ -251,17 +265,18 @@ macro_rules! drive {
                     }
                     i += 1;
                 })?;
-                assert_eq!(
-                    rows_differ, None,
-                    "a replayed row differs from the live row"
-                );
+                assert_eq!(rows_differ, None, "harness: replayed rows are the rows");
                 assert_eq!(
                     i,
                     run.rec.log.len(),
-                    "the replay logged as many rows as the game"
+                    "harness: the replay logged as many rows as the game"
                 );
                 let r = verify(&run.rec, &run.w.g)?;
-                assert_eq!(r.hash, run.rec.log.hash());
+                assert_eq!(
+                    r.hash,
+                    run.rec.log.hash(),
+                    "harness: the refolded hash is the log's"
+                );
                 Ok(r.events)
             }
         }
@@ -308,7 +323,11 @@ macro_rules! replays {
             });
             let events = r.expect("the walk replays from its log");
             assert_eq!(chunks, 40, "the walk ran every chunk");
-            assert_eq!(u64::from(events), u64::from(kinds[0]));
+            assert_eq!(
+                u64::from(events),
+                u64::from(kinds[0]),
+                "harness: every row was applied"
+            );
             // The payloads the seam carries are on the path: an `Rng`
             // shuffle's order and frame bodies (pending triggers too, when
             // the walk makes any; `trigger_wipe` covers them below).
