@@ -7,9 +7,19 @@ rust-version.workspace = true
 license.workspace = true
 publish = false
 
-# jemalloc (tikv-jemallocator) is the design's backing allocator; not needed yet,
-# so the checking allocator wraps std's System allocator.
+# jemalloc is the binaries' backing allocator (14-speed-alloc, "Allocator in
+# binaries"; operator decision 16): explicit arenas through mallctl give each
+# pool its own memory and its own byte count, which std's System allocator
+# cannot. tikv-jemalloc-sys is the only third-party crate: it builds jemalloc
+# (with stats, for the per-arena byte counts) and binds mallocx, rallocx,
+# sdallocx and mallctl; gx-alloc calls those itself. Optional: test binaries
+# keep the checking allocator over System; a binary turns on `jemalloc`.
 [dependencies]
+tikv-jemalloc-sys = { workspace = true, optional = true }
+
+[features]
+default = []
+jemalloc = ["dep:tikv-jemalloc-sys"]
 
 # gx-alloc implements GlobalAlloc, which needs unsafe, so it cannot take the
 # workspace's `unsafe_code = "forbid"`; it denies unsafe and allows it on the

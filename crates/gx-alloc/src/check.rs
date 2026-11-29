@@ -14,12 +14,29 @@
 //! }
 //! ```
 //!
+//! while a listed id compiles, so the failure above is the id's:
+//!
+//! ```
+//! fn f() {
+//!     gx_alloc::alloc_scope!(alloc.test.ring);
+//!     gx_alloc::alloc_scope!("alloc.test.ring");
+//! }
+//! f();
+//! ```
+//!
 //! Checking is per thread and opt-in: [`arm`] starts it and returns a guard
 //! whose drop panics if any allocation on that thread had no open scope. The
 //! test harness's own threads are never armed, so only the code under test is
-//! checked. jemalloc and per-scope arenas come later; this wraps `System`.
+//! checked.
+//!
+//! The backing allocator is `System`, or jemalloc with the `jemalloc` feature
+//! (binaries; tests keep `System`). Under jemalloc, a pool's allocations go to
+//! the pool's own arena (`pool`), selected by a thread-local arena hint that the
+//! pool sets alongside its scope.
 
-use std::alloc::{GlobalAlloc, Layout, System};
+#[cfg(not(feature = "jemalloc"))]
+use std::alloc::System;
+use std::alloc::{GlobalAlloc, Layout};
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -155,6 +172,22 @@ thread_local! {
     static ARMED: Cell<bool> = const { Cell::new(false) };
     static UNSCOPED: Cell<u32> = const { Cell::new(0) };
     static FIRST_UNSCOPED_SIZE: Cell<usize> = const { Cell::new(0) };
+    static ARENA: Cell<u32> = const { Cell::new(NO_ARENA) };
+}
+
+/// No arena hint: the backing allocator's default arena.
+pub(crate) const NO_ARENA: u32 = u32::MAX;
+
+/// Sets this thread's arena hint; returns the previous one. Only `pool` calls
+/// it, inside a pool's scope; `System` ignores it.
+pub(crate) fn set_arena(a: u32) -> u32 {
+    ARENA.try_with(|c| c.replace(a)).unwrap_or(NO_ARENA)
+}
+
+#[cfg_attr(not(feature = "jemalloc"), allow(dead_code))]
+#[inline]
+fn arena() -> u32 {
+    ARENA.try_with(Cell::get).unwrap_or(NO_ARENA)
 }
 
 static FAILED: AtomicBool = AtomicBool::new(false);
@@ -247,8 +280,9 @@ impl Drop for Armed {
     }
 }
 
-/// The checking global allocator: forwards to `System`, counting per scope and
-/// recording any allocation made on an armed thread with no open scope.
+/// The checking global allocator: forwards to the backing allocator (`System`,
+/// or jemalloc with the `jemalloc` feature), counting per scope and recording
+/// any allocation made on an armed thread with no open scope.
 pub struct Checking;
 
 impl Checking {
@@ -277,6 +311,7 @@ impl Checking {
     }
 }
 
+#[cfg(not(feature = "jemalloc"))]
 #[allow(unsafe_code)]
 // SAFETY: every call forwards to `System` with the caller's arguments; the
 // bookkeeping touches only atomics and const-initialised thread-locals, which
@@ -306,6 +341,44 @@ unsafe impl GlobalAlloc for Checking {
     }
 }
 
+#[cfg(feature = "jemalloc")]
+#[allow(unsafe_code)]
+// SAFETY: every call forwards to jemalloc's mallocx, rallocx or sdallocx with
+// the caller's size and flags derived from the caller's layout (the same flags
+// for a block's allocation and its free, as sdallocx requires); the bookkeeping
+// touches only atomics and const-initialised thread-locals, which never allocate.
+unsafe impl GlobalAlloc for Checking {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        Self::note(layout.size());
+        let f = crate::je::flags(layout.align(), layout.size(), arena());
+        // SAFETY: `GlobalAlloc::alloc` callers pass a non-zero size, which
+        // mallocx requires.
+        unsafe { crate::je::mallocx(layout.size(), f).cast() }
+    }
+
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        Self::note(layout.size());
+        let f = crate::je::flags(layout.align(), layout.size(), arena()) | crate::je::ZERO;
+        // SAFETY: as for `alloc`.
+        unsafe { crate::je::mallocx(layout.size(), f).cast() }
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        Self::note(new_size);
+        let f = crate::je::flags(layout.align(), new_size, arena());
+        // SAFETY: `ptr` came from this allocator with `layout`, and
+        // `new_size` is non-zero (`GlobalAlloc::realloc`'s contract).
+        unsafe { crate::je::rallocx(ptr.cast(), new_size, f).cast() }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        let f = crate::je::flags(layout.align(), layout.size(), arena());
+        // SAFETY: `ptr` came from this allocator with `layout`
+        // (`GlobalAlloc::dealloc`'s contract).
+        unsafe { crate::je::sdallocx(ptr.cast(), layout.size(), f) }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -321,9 +394,37 @@ mod tests {
         assert_eq!(scope_index(SAMPLE, "bad"), None);
     }
 
+    /// The value of `key = "..."` in one sign-off table.
+    fn field<'a>(table: &'a str, key: &str) -> Option<&'a str> {
+        table.lines().find_map(|l| {
+            let (k, v) = l.split_once('=')?;
+            (k.trim() == key).then(|| v.trim().trim_matches('"'))
+        })
+    }
+
     #[test]
-    fn signoff_file_starts_empty() {
-        assert_eq!(SCOPE_COUNT, 0);
+    fn every_signoff_has_its_fields() {
+        let kinds: Vec<&str> = crate::pool::Kind::ALL.iter().map(|k| k.name()).collect();
+        let tables: Vec<&str> = SIGNOFFS.split("\n[scope.").skip(1).collect();
+        assert_eq!(tables.len(), SCOPE_COUNT);
+        for t in tables {
+            let id = t.split('"').nth(1).unwrap();
+            for key in ["crate", "owner", "pool", "reason"] {
+                assert!(
+                    field(t, key).is_some_and(|v| !v.is_empty()),
+                    "{id}: no {key}"
+                );
+            }
+            for key in ["max_allocs_per_transition", "max_bytes_per_transition"] {
+                let v = field(t, key).unwrap_or_else(|| panic!("{id}: no {key}"));
+                assert!(v.parse::<u32>().is_ok(), "{id}: {key} is not a u32");
+            }
+            let pool = field(t, "pool").unwrap();
+            assert!(
+                pool == "default" || kinds.contains(&pool),
+                "{id}: pool {pool}"
+            );
+        }
     }
 
     #[test]

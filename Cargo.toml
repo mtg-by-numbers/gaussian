@@ -34,6 +34,11 @@ edition = "2024"
 rust-version = "1.98"
 license = "Apache-2.0"
 
+# Third-party crates: each is used only where a crate cannot exist without it,
+# with the reason in that crate's Cargo.toml (AGENTS.md).
+[workspace.dependencies]
+tikv-jemalloc-sys = { version = "0.7.1", default-features = false, features = ["stats"] }
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
