@@ -257,7 +257,10 @@ fn a_shuffles_decider_is_its_player() {
     let mut t = Game::new();
     t.g.turn_plan.active = 0;
     let ev = Event::shuffle(0, 1, 0, SourceFlag::Rng);
-    assert_eq!(replace::decider(&mut *t.g, &ev), 1);
+    assert_eq!(
+        replace::decider(&mut *t.g, &gx_view::derive::Buffer::view(&*t.d), &ev),
+        1
+    );
 }
 
 /// 07's pinned entry numbering holds for an index with card entries on two
@@ -270,9 +273,10 @@ fn the_index_follows_the_pinned_numbering() {
     t.card(stub::DRAW_TO_LIFE, 1, zone::battlefield(4));
     let mut pcx = PullCx::new(&NoProgram, &mut *t.x);
     let armed = gx_alloc::check::arm();
-    let idx = repl_index::pull(&*t.g, &mut *t.d, &pcx.prog, &mut pcx.work).unwrap();
-    let ok = replace::numbering_ok(&*t.g, &idx);
+    repl_index::refresh_only(&*t.g, &mut *t.d, &pcx.prog, &mut pcx.work).unwrap();
+    let ok = replace::numbering_ok(&*t.g, &*t.d);
     assert_eq!(armed.disarm(), 0);
     assert!(ok);
+    let idx = repl_index::read(&*t.d).unwrap();
     assert_eq!(repl_index::count(&idx.live()), 2);
 }

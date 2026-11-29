@@ -176,9 +176,14 @@ fn candidates<G: EmitStore + ?Sized>(
     Some(idx.bucket(bucket::id(kind, cl)))
 }
 
-/// The controller of an entry's source: the delayed record's controller, or
-/// the source slot's (pre-batch in phase 2).
-fn controller_of<G: EmitStore + Source + ?Sized>(g: &mut G, e: &TrigEntry) -> u8 {
+/// The controller of an entry's source (CR 603.3a): the delayed record's
+/// controller, or on the battlefield the source's layer-2 controller from
+/// `chars` (D12, CR 613.1b; pre-batch in phase 2), else the slot's.
+fn controller_of<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    e: &TrigEntry,
+) -> u8 {
     if e.flags & flags::DELAYED != 0 {
         return g
             .facts()
@@ -186,9 +191,18 @@ fn controller_of<G: EmitStore + Source + ?Sized>(g: &mut G, e: &TrigEntry) -> u8
             .get(e.row as usize)
             .map_or(0, |d| d.controller);
     }
-    slot_of(g, e.source)
-        .and_then(|si| g.regions().slots.get(si).map(|s| s.controller()))
-        .unwrap_or(0)
+    let Some(si) = slot_of(g, e.source) else {
+        return 0;
+    };
+    let r = g.regions();
+    let bf = zone::battlefield(r.n);
+    r.slots.get(si).map_or(0, |s| {
+        if s.zone == bf {
+            chars::get(&d.view(), si).map_or(s.controller(), |c| c.controller())
+        } else {
+            s.controller()
+        }
+    })
 }
 
 /// The seat an event names: its seat operand, else the active seat (a
@@ -268,14 +282,22 @@ pub fn condition_holds<G: Source + ?Sized, D: Buffer + ?Sized>(
         condition::NONE => true,
         condition::LIFE_10 => f.seats.get(ctl as usize).is_some_and(|s| s.life >= 10),
         condition::NO_CREATURES => {
+            // The battlefield's segment, not every slot (W4B-7); a
+            // phased-out creature does not exist (CR 702.26b, F15).
             let v = d.view();
             let bf = zone::battlefield(f.n);
-            !f.slots.iter().enumerate().any(|(si, s)| {
-                s.zone == bf
-                    && chars::get(&v, si).is_some_and(|ch| {
-                        ch.controller() == ctl && chars::types(&ch) & trig_index::TYPE_CREATURE != 0
-                    })
-            })
+            !zone::segment(f.order, f.zones, f.index, bf)
+                .iter()
+                .any(|&si| {
+                    let si = usize::from(si);
+                    f.slots
+                        .get(si)
+                        .is_some_and(|s| s.status & zone::status::PHASED_OUT == 0)
+                        && chars::get(&v, si).is_some_and(|ch| {
+                            ch.controller() == ctl
+                                && chars::types(&ch) & trig_index::TYPE_CREATURE != 0
+                        })
+                })
         }
         _ => false,
     }
@@ -310,12 +332,11 @@ fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     rows: &[Event],
     batch: u16,
     back: bool,
-    zones: &[u8],
     out: &mut Matches,
 ) -> Result<(), TrigError> {
     let idx = trig_index::read(d).map_err(TrigError::Derive)?;
     for (ri, ev) in rows.iter().enumerate() {
-        let from = zones.get(ri).copied().unwrap_or(zone::NONE);
+        let from = out.zones.get(ri).copied().unwrap_or(zone::NONE);
         let Some(c) = candidates(g, &idx, ev, from) else {
             continue;
         };
@@ -360,7 +381,7 @@ fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     {
         return None;
     }
-    let ctl = controller_of(g, e);
+    let ctl = controller_of(g, d, e);
     if !subject_ok(g, d, e, at, ctl) {
         return None;
     }
@@ -393,13 +414,13 @@ where
     }
     pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
         .map_err(TrigError::Derive)?;
-    let zones = out.zones;
-    collect(g, &*d, rows, batch, true, &zones, out)
+    collect(g, &*d, rows, batch, true, out)
 }
 
 /// Phase 4: pulls the index and `chars` again and emits one `TriggerPend`
-/// per match of the other entries against the new state; `pre` is phase
-/// 2's list, which holds each member's zone before the batch.
+/// per match of the other entries against the new state. `m` is phase 2's
+/// list, pended already: it holds each member's zone before the batch, and
+/// its matches are replaced by phase 4's (one list per batch, W4B-7).
 pub fn after_write<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
@@ -407,16 +428,16 @@ pub fn after_write<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Siz
     pcx: &mut PullCx<'_>,
     rows: &[Event],
     batch: u16,
-    pre: &Matches,
+    m: &mut Matches,
 ) -> Result<(), TrigError>
 where
     G::Derived: Buffer,
 {
     pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
         .map_err(TrigError::Derive)?;
-    let mut m = Matches::EMPTY;
-    collect(g, &*d, rows, batch, false, &pre.zones, &mut m)?;
-    pend::<J, L, G>(g, d, log, rows, batch, &m)
+    m.n = 0;
+    collect(g, &*d, rows, batch, false, m)?;
+    pend::<J, L, G>(g, d, log, rows, batch, m)
 }
 
 /// The staged `TriggerPend` payload: the record, then LKI images.
@@ -450,6 +471,11 @@ fn lki_image<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     let at = 48 * si;
     if let Some(src) = v.chars.get(at..at + 48) {
         rec.chars_copy.copy_from_slice(src);
+    }
+    // The controller as the object last existed (CR 603.10a, 608.2h): the
+    // pre-batch `chars` entry's, not the owner the move reset it to (F14).
+    if let Some(ch) = chars::get(&v, si) {
+        rec.set_controller(ch.controller());
     }
     gx_state::event::emit::lki_to_bytes(&rec)
 }
@@ -491,7 +517,7 @@ fn stage<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
 }
 
 /// The pending record of match `x` of entry `e` on event `ev`.
-fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match) -> Pending {
+pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match) -> Pending {
     let mut fl = 0;
     if e.flags & flags::OPTIONAL != 0 {
         fl |= pflag::OPTIONAL;
@@ -502,8 +528,12 @@ fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match) -> Pending {
     if e.flags & flags::STATE != 0 {
         fl |= pflag::STATE;
     }
+    // 03 catalogue: life in `b`, damage in `c`, a count in `c`'s bits 8 up
+    // (REVIEW-main F14).
     let amount = match ev.event_kind() {
-        Some(K::GainLife | K::LoseLife | K::DamageDealt | K::AddCounters) => ev.b as u16,
+        Some(K::GainLife | K::LoseLife) => ev.b as u16,
+        Some(K::DamageDealt) => ev.c() as u16,
+        Some(K::AddCounters) => (ev.c() >> 8) as u16,
         _ => 0,
     };
     Pending {
@@ -631,7 +661,7 @@ where
             if e.flags & flags::STATE == 0 || on_stack(g, e.source, e.ability) {
                 continue;
             }
-            let ctl = controller_of(g, &e);
+            let ctl = controller_of(g, &*d, &e);
             if condition_holds(g, &*d, e.condition, ctl) {
                 m.push(Match {
                     entry: i as u16,
@@ -657,9 +687,27 @@ pub enum Resolved {
     Removed,
 }
 
+/// The card whose definition a stack ability `source` names (CR 113.7a):
+/// the live object's card, compared by incarnation (CR 400.7). A stale
+/// ObjRef names the same card while its slot holds the object that moved
+/// (the slot keeps its card after a zone change, 01); a slot now holding a
+/// stack ability, a new object, gives none (REVIEW-main F15).
+fn source_card(slots: &[gx_state::store::d01_store_identity_zones::Slot], source: u32) -> u16 {
+    let r = ObjRef::from_u32(source);
+    let Some(s) = slots.get(r.slot as usize) else {
+        return 0;
+    };
+    let live = s.incarnation == r.incarnation;
+    if live || s.stack_source == 0 {
+        s.card
+    } else {
+        0
+    }
+}
+
 /// The intervening "if" of the triggered ability on the stack at slot `si`,
 /// checked again at resolution (CR 603.4): its source's card definition
-/// (the slot keeps its card after a zone change) and its controller.
+/// ([`source_card`]) and its controller.
 pub fn still_holds<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D, si: usize) -> bool {
     let f = g.facts();
     let Some(obj) = f.slots.get(si) else {
@@ -668,8 +716,7 @@ pub fn still_holds<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D, si: usi
     if obj.stack_ability & ABILITY_RECORD != 0 {
         return true;
     }
-    let src = ObjRef::from_u32(obj.stack_source).slot as usize;
-    let card = f.slots.get(src).map_or(0, |s| s.card);
+    let card = source_card(f.slots, obj.stack_source);
     let c = trig_index::stub::def(card, obj.stack_ability).map_or(condition::NONE, |x| x.condition);
     condition_holds(g, d, c, obj.controller())
 }
@@ -719,9 +766,17 @@ fn effect<G: EmitStore + ?Sized>(g: &mut G, si: usize, out: &mut [Event]) -> usi
     let Some(obj) = r.slots.get(si).copied() else {
         return 0;
     };
-    let src = ObjRef::from_u32(obj.stack_source).slot as usize;
-    let card = r.slots.get(src).map_or(0, |s| s.card);
+    let card = source_card(r.slots, obj.stack_source);
     let ctl = obj.controller();
+    // A seat that left the game is no opponent (CR 800.4a, F15).
+    let left = r
+        .seat_fields
+        .get(core::mem::offset_of!(
+            gx_state::store::d13_multiplayer::SeatHeader,
+            left
+        ))
+        .copied()
+        .unwrap_or(0);
     let code = trig_index::stub::def(card, obj.stack_ability).map_or(0, |x| x.effect);
     let mut k = 0;
     let mut put = |e: Event| {
@@ -732,7 +787,7 @@ fn effect<G: EmitStore + ?Sized>(g: &mut G, si: usize, out: &mut [Event]) -> usi
     };
     match code {
         fx::DRAIN_1 => {
-            for s in (0..n as u8).filter(|&s| s != ctl) {
+            for s in (0..n as u8).filter(|&s| s != ctl && left & (1 << (s & 7)) == 0) {
                 put(Event::new(K::LoseLife, 0).with_seat(s).with_b(1));
             }
         }

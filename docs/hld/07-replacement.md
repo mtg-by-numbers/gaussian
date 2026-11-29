@@ -146,7 +146,11 @@ On resume the payload is copied to the front of `Scratch`'s payload staging.
 `ChoiceMade` action code name entries by their `repl_index` number, so the
 number is pinned as a function of the store alone: the battlefield's indexed
 slots in slot order, each slot's definitions in definition order, then the
-live shield rows in row order. A refresh, full or incremental, must produce
+live shield rows in row order. A battlefield slot is indexed when it is
+neither phased out nor face down and its `chars` entry has not lost all
+abilities in layer 6 (CR 613.1f; `chars` is itself a function of the store);
+the numbering and the refresh apply this one test, so a permanent that lost
+its abilities shifts no number. A refresh, full or incremental, must produce
 this numbering; `gx-core::replace::numbering_ok` checks it, and the frame
 refuses an answer (nothing written) when it fails. Keying by source ObjRef and
 definition index instead was not chosen: an ObjRef does not fit the 24-bit

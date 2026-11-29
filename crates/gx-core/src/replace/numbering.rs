@@ -1,0 +1,66 @@
+//! 07's pinned entry numbering (`gx-core::replace`; 07 "Entry numbering").
+
+use gx_state::store::ObjRef;
+use gx_state::zone::{self, status};
+use gx_view::chars::{self, ch_flag};
+use gx_view::derive::{Buffer, Source};
+use gx_view::repl_index::{self, NIL, ReplIndex, stub};
+
+/// Whether the current `repl_index` in `d` follows 07's pinned entry
+/// numbering ("Entry numbering"): the battlefield's indexed slots in slot
+/// order, each slot's definitions in definition order, then the live shield
+/// rows in row order, with nothing else live. A slot is indexed when it is
+/// neither phased out nor face down and its `chars` entry has not lost all
+/// abilities (CR 613.1f; the same test as the refresh, REVIEW-main F2). A
+/// `Replace` frame's sets and a `ChoiceMade` action name entries by this
+/// number, so it must be a function of the store alone (`chars` is one,
+/// D17); the frame checks it before it reads a set back. Pull first.
+pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D) -> bool {
+    let Ok(idx) = repl_index::read(d) else {
+        return false;
+    };
+    let ch = d.view();
+    let f = g.facts();
+    let bf = zone::battlefield(f.n);
+    let hidden = status::PHASED_OUT | status::FACE_DOWN;
+    let lost = |si: usize| chars::get(&ch, si).is_some_and(|e| e.flags & ch_flag::LOST_ALL != 0);
+    let mut i = 0;
+    for (si, slot) in f.slots.iter().enumerate() {
+        if slot.zone != bf || slot.status & hidden != 0 || lost(si) {
+            continue;
+        }
+        let src = ObjRef {
+            slot: si as u16,
+            incarnation: slot.incarnation,
+        }
+        .to_u32();
+        for def in stub::defs(slot.card) {
+            if idx.entry(i) != repl_index::entry_of(def, src, NIL) {
+                return false;
+            }
+            i += 1;
+        }
+    }
+    shields_numbered(g, &idx, i)
+}
+
+/// The shield part of [`numbering_ok`] from entry `first`.
+fn shields_numbered<G: Source + ?Sized>(g: &G, idx: &ReplIndex<'_>, first: usize) -> bool {
+    let f = g.facts();
+    let mut i = first;
+    for (row, sh) in f.shields.iter().enumerate() {
+        let free = f
+            .shields_free
+            .get(row / 32)
+            .is_none_or(|w| w & (1 << (row % 32)) != 0);
+        if free || sh.remaining == 0 {
+            continue;
+        }
+        let e = idx.entry(i);
+        if e.source != sh.recipient || usize::from(e.shield) != row {
+            return false;
+        }
+        i += 1;
+    }
+    repl_index::count(&idx.live()) as usize == i
+}

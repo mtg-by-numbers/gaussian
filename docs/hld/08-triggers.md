@@ -238,6 +238,7 @@ changes zones (CR 603.7c by incarnation, CR 400.7).
 | delayed record | its `expires` turn has passed | `control::turn` at cleanup (`DelayedEnd`) |
 | delayed record | its controller leaves the game (CR 800.4a) | `control::game` (`DelayedEnd`) |
 | trigger record | its source's ObjRef goes stale (CR 400.7) | the `ZoneMove` fold of the source in `gx-state::emit`, which clears every row naming the old ObjRef |
+| trigger record | its ability leaves the stack or its pending row is dropped, holding no `last_turn` (CR 603.8) | the `PopStack` and `TriggerPut` folds in `gx-state::emit`, which clear `on_stack` and free the row |
 | trigger record | it holds only `last_turn` (`on_stack` clear) and a new turn begins (CR 603.2h) | the `TurnBegin` fold in `gx-state::emit`, which clears every row with `on_stack` clear |
 | LKI held by a row | the row is freed | the LKI reference count ([D17](00-decisions.md)) |
 

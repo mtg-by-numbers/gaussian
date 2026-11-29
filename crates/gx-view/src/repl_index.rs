@@ -610,6 +610,12 @@ where
     W: Work + ?Sized,
 {
     derive::pull(g, d, prog, w, ID)?;
+    read(d)
+}
+
+/// Reads the view as it stands, without a pull (pull first): a shared
+/// borrow, so a reader can hold `chars` beside it (07 "Entry numbering").
+pub fn read<D: Buffer + ?Sized>(d: &D) -> Result<ReplIndex<'_>, DeriveError> {
     let v = d.view();
     let lay = Layout::of(v.repl_index.len(), v.s).ok_or(DeriveError::Mismatch)?;
     Ok(ReplIndex {

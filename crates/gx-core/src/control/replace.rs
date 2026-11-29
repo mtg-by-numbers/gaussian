@@ -625,14 +625,14 @@ fn check_numbering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<(), act::ActError> {
-    let idx = repl_index::pull(
+    repl_index::refresh_only(
         &*cx.g,
         &mut *cx.d,
         &cx.env.derive.prog,
         &mut cx.env.derive.work,
     )
     .map_err(|e| act::ActError::Replace(ReplError::Derive(e)))?;
-    if repl::numbering_ok(&*cx.g, &idx) {
+    if repl::numbering_ok(&*cx.g, &*cx.d) {
         Ok(())
     } else {
         Err(act::ActError::Frame(StepError::BadFrame(f.at)))

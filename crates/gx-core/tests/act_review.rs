@@ -351,7 +351,10 @@ fn deciders_of_stack_and_created_objects() {
         pack_dest(zone::battlefield(4), Pos::Top),
         Cause::Resolve,
     );
-    assert_eq!(replace::decider(&mut *t.g, &mv), 1);
+    assert_eq!(
+        replace::decider(&mut *t.g, &gx_view::derive::Buffer::view(&*t.d), &mv),
+        1
+    );
     let new = Event::zone_move(
         0,
         200,
@@ -360,7 +363,10 @@ fn deciders_of_stack_and_created_objects() {
     )
     .with_b(7 | 1 << 24);
     assert_eq!(replace::affected(&new), replace::Affected::Created(1));
-    assert_eq!(replace::decider(&mut *t.g, &new), 1);
+    assert_eq!(
+        replace::decider(&mut *t.g, &gx_view::derive::Buffer::view(&*t.d), &new),
+        1
+    );
     let dealt = Event::new(K::DamageDealt, 0)
         .with_a(s.to_u32())
         .with_b(1)

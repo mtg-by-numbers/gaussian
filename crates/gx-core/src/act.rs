@@ -271,7 +271,10 @@ where
         ev.batch = batch;
         rows.push(ev)?;
     }
-    replace::own_first(g, &mut rows, p.own)?;
+    if !p.own.is_empty() {
+        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+        replace::own_first(g, &d.view(), &mut rows, p.own)?;
+    }
     let at = At {
         batch,
         cursor: 0,
@@ -421,11 +424,12 @@ fn draw_nth<G: EmitStore + ?Sized>(g: &mut G, seat: u8, k: usize) -> u32 {
 /// Phases 2 to 4 over the final rows, each stamped with `batch` (D4, 08
 /// "Flow"). Phase 2 matches the look-back entries of the pre-batch
 /// `trig_index` against every member ([`crate::trigger::look_back`]).
-/// Phase 3 is all or nothing: it runs under an undo mark of its own (as
-/// `emit_batch` does), so a refused row (or a refused `TriggerPend`) rolls
-/// back the batch id and every row before it (F9); its tail emits one
-/// `TriggerPend` per phase-2 match. Phase 4 observes the other entries
-/// ([`crate::trigger::after_write`]). An empty batch writes nothing and
+/// Phases 3 and 4 are all or nothing: they run under one undo mark of
+/// their own (as `emit_batch` does), so a refused row (or a refused
+/// `TriggerPend`, phase 3's or phase 4's) rolls back the batch id and every
+/// row before it (F9, F23); phase 3's tail emits one `TriggerPend` per
+/// phase-2 match, and phase 4 observes the other entries
+/// ([`crate::trigger::after_write`]) into the same match list. An empty batch writes nothing and
 /// takes no id.
 fn commit<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     g: &mut G,
@@ -451,9 +455,16 @@ where
         run.obs.look_back(&ev, lki.as_ref());
     }
     crate::trigger::look_back(g, d, pcx, rows, batch, &mut matches).map_err(ActError::Trigger)?;
+    // Phases 3 and 4 under one mark: a refused phase-4 `TriggerPend` rolls
+    // the batch back with it, so no batch is committed without its
+    // triggers (REVIEW-main F23, W4-12). Phase 4 reuses phase 2's list.
     let m = open_mark::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
     let res = emit_rows::<J, L, G>(g, d, log, rows, batch, run.payload).and_then(|()| {
-        crate::trigger::pend::<J, L, G>(g, d, log, rows, batch, &matches).map_err(ActError::Trigger)
+        crate::trigger::pend::<J, L, G>(g, d, log, rows, batch, &matches)
+            .and_then(|()| {
+                crate::trigger::after_write::<J, L, G>(g, d, log, pcx, rows, batch, &mut matches)
+            })
+            .map_err(ActError::Trigger)
     });
     if let Err(err) = res {
         rollback::<J, L, G>(g, d, log, m, &mut [], &[]).map_err(ActError::Batch)?;
@@ -463,8 +474,7 @@ where
     for ev in rows {
         run.obs.after_write(&stamped(ev));
     }
-    crate::trigger::after_write::<J, L, G>(g, d, log, pcx, rows, batch, &matches)
-        .map_err(ActError::Trigger)
+    Ok(())
 }
 
 /// The most results one damage row stages (CR 120.3): marked damage and
@@ -500,7 +510,21 @@ where
         return Ok(0);
     }
     if to < SEAT_LIMIT {
-        if to as usize >= g.regions().n {
+        // A seat of the game that has not left (CR 800.4a).
+        let r = g.regions();
+        let seats = r
+            .seat_fields
+            .first()
+            .map_or(r.n, |&k| usize::from(k).min(r.n));
+        let left = r
+            .seat_fields
+            .get(core::mem::offset_of!(
+                gx_state::store::d13_multiplayer::SeatHeader,
+                left
+            ))
+            .copied()
+            .unwrap_or(0);
+        if to as usize >= seats || left & (1 << (to & 7)) != 0 {
             return Ok(0);
         }
         if let Some(o) = out.get_mut(0) {
@@ -516,7 +540,10 @@ where
     let Some(si) = si.map(|s| s as usize) else {
         return Ok(0);
     };
-    if g.regions().slots.get(si).is_none_or(|s| s.zone != bf) {
+    // A phased-out permanent is treated as though it does not exist (CR
+    // 702.26b): it is dealt nothing (REVIEW-main F21).
+    let gone = |s: &Slot| s.zone != bf || s.status & zone::status::PHASED_OUT != 0;
+    if g.regions().slots.get(si).is_none_or(gone) {
         return Ok(0);
     }
     pcx.pull(&*g, d, ViewId::Chars)?;

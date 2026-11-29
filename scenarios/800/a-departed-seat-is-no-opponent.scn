@@ -1,0 +1,45 @@
+# Four seats: the third seat concedes, then a creature dies under a
+# watcher whose ability makes each opponent lose 1 life. A player who
+# left the game is no longer an opponent and its objects are gone (CR
+# 800.4a): only the second and fourth seats lose life when it resolves.
+scenario a-departed-seat-is-no-opponent
+cites 800.4a 603.3
+source cr-rule 800.4a
+seats 4
+format duel
+tag multiplayer leave trigger
+
+def "Grave Lantern" enchantment ability "Stub Death Watch"
+def "Marsh Vole" creature 2/2 ability "Stub Vanilla"
+
+[setup]
+card p1 battlefield "Grave Lantern" as @lantern
+card p1 battlefield "Marsh Vole" as @vole
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p3 concede
+p1 op DESTROY @vole
+
+[expect]
+lost p3
+events TriggerPend 1
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+life p1 20
+life p2 19
+life p3 20
+life p4 19
+decision p1 priority main1
