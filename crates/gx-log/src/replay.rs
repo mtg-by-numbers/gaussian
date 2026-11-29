@@ -426,6 +426,10 @@ fn apply<St: ReplayStore>(
     }
     let mut ev = *row;
     let mut payload: &[u16] = &[];
+    // The fields this function rewrote before the emit; only these take the
+    // recorded values back, so any other difference reaches the chain hash
+    // (F32).
+    let (mut own_a, mut own_fc) = (false, false);
     match ev.event_kind() {
         Some(EventKind::Chance) => {
             let purpose = Purpose::from_u8(ev.cause).ok_or(bad)?;
@@ -438,6 +442,7 @@ fn apply<St: ReplayStore>(
                 });
             }
             ev = ev.with_flags(SourceFlag::Tape as u8);
+            own_fc = true;
         }
         Some(EventKind::Shuffle) => {
             let r = st.regions();
@@ -448,6 +453,7 @@ fn apply<St: ReplayStore>(
             cx.tape.shuffle(order).map_err(tape_err)?;
             payload = order;
             ev = ev.with_flags(SourceFlag::Tape as u8).with_c(0);
+            own_fc = true;
         }
         Some(
             EventKind::FramePush
@@ -465,6 +471,7 @@ fn apply<St: ReplayStore>(
             cx.bodies = rest;
             payload = body;
             ev.a = 0;
+            own_a = true;
         }
         _ => {}
     }
@@ -479,7 +486,11 @@ fn apply<St: ReplayStore>(
         err => ReplayError::Emit { index, err },
     })?;
     let mut logged = cap.0.ok_or(bad)?;
-    logged.a = row.a;
-    logged = logged.with_flags(row.flags()).with_c(row.c());
+    if own_a {
+        logged.a = row.a;
+    }
+    if own_fc {
+        logged = logged.with_flags(row.flags()).with_c(row.c());
+    }
     Ok(logged)
 }

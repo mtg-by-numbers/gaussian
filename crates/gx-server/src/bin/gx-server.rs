@@ -4,8 +4,11 @@
 //!
 //! ```text
 //! gx-server [--listen 127.0.0.1:7341] [--seats human,fixed,fixed,random]
-//!           [--seed 3] [--autopay] [--game g1]
+//!           [--seed N] [--autopay] [--game g1]
 //! ```
+//!
+//! Without `--seed` the seed is drawn from the system's random source and
+//! printed; the export after the game carries it.
 //!
 //! The process exits when the game is over and no person is connected.
 
@@ -24,7 +27,7 @@ use gx_server::session::{N, Session, State};
 struct Args {
     listen: String,
     seats: Vec<String>,
-    seed: u64,
+    seed: Option<u64>,
     autopay: bool,
     game: String,
 }
@@ -36,7 +39,7 @@ fn args() -> Result<Args, String> {
             .split(',')
             .map(String::from)
             .collect(),
-        seed: gx_server::real::SEED,
+        seed: None,
         autopay: false,
         game: "g1".into(),
     };
@@ -46,7 +49,7 @@ fn args() -> Result<Args, String> {
         match k.as_str() {
             "--listen" => a.listen = val()?,
             "--seats" => a.seats = val()?.split(',').map(String::from).collect(),
-            "--seed" => a.seed = val()?.parse().map_err(|e| format!("--seed: {e}"))?,
+            "--seed" => a.seed = Some(val()?.parse().map_err(|e| format!("--seed: {e}"))?),
             "--game" => a.game = val()?,
             "--autopay" => a.autopay = true,
             other => return Err(format!("unknown argument {other}")),
@@ -71,7 +74,11 @@ fn token() -> Result<String, String> {
 
 fn run() -> Result<(), String> {
     let a = args()?;
-    let Some((book, names, setup)) = gx_server::real::bench_game(a.seed, a.autopay)? else {
+    let seed = match a.seed {
+        Some(s) => s,
+        None => gx_server::real::fresh_seed()?,
+    };
+    let Some((book, names, setup)) = gx_server::real::bench_game(seed, a.autopay)? else {
         return Err(gx_front_absent());
     };
     let session = Session::new(book, names, setup)?;
@@ -81,7 +88,10 @@ fn run() -> Result<(), String> {
     let mut host = Host::default();
     let gi = host.add(&a.game, session, tokens.clone());
     let shared = Shared::new(host);
-    println!("gx-server: listening on {addr}, game {}", a.game);
+    println!(
+        "gx-server: listening on {addr}, game {}, seed {seed}",
+        a.game
+    );
     let mut humans = Vec::new();
     for (s, kind) in a.seats.iter().enumerate() {
         let seat = s as u8;
@@ -92,8 +102,8 @@ fn run() -> Result<(), String> {
             );
             humans.push(seat);
         } else {
-            let p = Policy::named(kind, a.seed, seat)
-                .ok_or(format!("seat {s}: unknown kind {kind}"))?;
+            let p =
+                Policy::named(kind, seed, seat).ok_or(format!("seat {s}: unknown kind {kind}"))?;
             net::spawn_bot(&shared, gi, seat, p);
         }
     }

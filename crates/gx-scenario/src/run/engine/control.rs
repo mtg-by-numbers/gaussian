@@ -329,7 +329,7 @@ impl<G: Layout> Game<G> {
     /// posed `dec` (`legal::posed`), read once instead of listed again
     /// entry by entry; `None` when the list did not fit the scratch.
     pub(super) fn posed(&self, dec: &ctl::Decision) -> Option<&[u32]> {
-        legal::posed(&*self.walk, &self.g, dec)
+        legal::posed(&*self.walk, &*self.g, dec)
     }
 
     /// Enters the turn if need be, finds the pending decision and answers it.

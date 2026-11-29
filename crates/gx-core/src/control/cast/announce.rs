@@ -178,6 +178,10 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     spell: &Spell<'_>,
     o: ObjRef,
 ) -> u8 {
+    // Cast without paying its mana cost: X is 0 (CR 107.3b, 118.9; F24).
+    if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE != 0 {
+        return 0;
+    }
     let tax = command_tax(cx, f, o);
     let cells = super::super::activate::potential(cx, seat);
     let base = locked_total(spell);

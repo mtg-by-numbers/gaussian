@@ -11,6 +11,19 @@ use crate::session::Setup;
 /// The bench driver's seed (`gx-bench::real_game`).
 pub const SEED: u64 = 3;
 
+/// A game seed from the system's random source, drawn once when a game is
+/// created (W5-13): a constant default would let any client replay the deal
+/// and every shuffle offline. The seed is in the setup, so the export (sent
+/// only after the game) still replays the game exactly.
+pub fn fresh_seed() -> Result<u64, String> {
+    use std::io::Read;
+    let mut b = [0u8; 8];
+    std::fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut b))
+        .map_err(|e| format!("seed: {e}"))?;
+    Ok(u64::from_le_bytes(b))
+}
+
 /// The real-card program, its card names and the bench game's setup;
 /// `Ok(None)` when the release is absent.
 pub fn bench_game(

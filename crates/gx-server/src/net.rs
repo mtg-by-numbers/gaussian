@@ -12,10 +12,11 @@
 //! Design: [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use std::io::{BufRead, BufReader, Write};
-use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::net::{Shutdown, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
+use std::time::Duration;
 
 use gx_view::ce::part::Program;
 
@@ -65,50 +66,191 @@ impl<P: Program> Shared<P> {
     }
 }
 
-/// Accepts connections on `listener` until the process ends.
+/// The server's limits (17, "Failure modes"). Every client is untrusted:
+/// each limit bounds what one connection can make the server hold.
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    /// The longest line read, in bytes, before and after `hello`; a longer
+    /// line is refused and the connection closed.
+    pub line: usize,
+    /// How long a connection may take to send its `hello`.
+    pub hello: Duration,
+    /// Open connections, joined or not; one more is refused and closed.
+    pub connections: usize,
+    /// Lines waiting for one seat; a seat past it is dropped (its waiting
+    /// lines cleared) and joins again to be resynced.
+    pub waiting: usize,
+    /// How long one write to a seat may block before the seat is dropped.
+    pub write: Duration,
+}
+
+impl Limits {
+    /// The defaults: 16 KiB lines, 10 s to `hello`, 64 connections, 1024
+    /// waiting lines, 30 s per write.
+    pub const DEFAULT: Self = Self {
+        line: 16 * 1024,
+        hello: Duration::from_secs(10),
+        connections: 64,
+        waiting: 1024,
+        write: Duration::from_secs(30),
+    };
+}
+
+/// Accepts connections on `listener` until the process ends, under
+/// [`Limits::DEFAULT`].
 pub fn serve<P: Program + Send + 'static>(listener: TcpListener, shared: Arc<Shared<P>>) {
-    for stream in listener.incoming().flatten() {
-        let s = Arc::clone(&shared);
-        thread::spawn(move || connection(stream, &s));
+    serve_with(listener, shared, Limits::DEFAULT);
+}
+
+/// Accepts connections on `listener` until the process ends, under `limits`.
+pub fn serve_with<P: Program + Send + 'static>(
+    listener: TcpListener,
+    shared: Arc<Shared<P>>,
+    limits: Limits,
+) {
+    let open = Arc::new(AtomicUsize::new(0));
+    for mut stream in listener.incoming().flatten() {
+        if open.fetch_add(1, Ordering::SeqCst) >= limits.connections {
+            open.fetch_sub(1, Ordering::SeqCst);
+            let _ = writeln!(stream, "{}", wire::refused(None, "server full"));
+            let _ = stream.shutdown(Shutdown::Both);
+            continue;
+        }
+        let (s, o) = (Arc::clone(&shared), Arc::clone(&open));
+        thread::spawn(move || {
+            let _slot = Release(o);
+            connection(stream, &s, limits);
+        });
     }
 }
 
-fn connection<P: Program + Send + 'static>(stream: TcpStream, shared: &Arc<Shared<P>>) {
+/// Gives back one connection slot when its thread ends, unwinding included.
+struct Release(Arc<AtomicUsize>);
+
+impl Drop for Release {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// A seated connection's end, run however its reader ends (a panic in
+/// [`Host::handle`] included, W5-16): the writer is told to stop, and the
+/// seat leaves, its waiting lines cleared.
+struct Seated<'a, P: Program> {
+    shared: &'a Shared<P>,
+    gi: usize,
+    seat: u8,
+    closed: Arc<AtomicBool>,
+    stream: TcpStream,
+}
+
+impl<P: Program> Drop for Seated<'_, P> {
+    fn drop(&mut self) {
+        self.closed.store(true, Ordering::SeqCst);
+        let _ = self.stream.shutdown(Shutdown::Both);
+        self.shared.lock().leave(self.gi, self.seat);
+        self.shared.changed.notify_all();
+    }
+}
+
+/// One line read, at most `max` bytes.
+enum Line {
+    Text(String),
+    End,
+    TooLong,
+}
+
+/// Reads one line of at most `max` bytes (without its `\n` or `\r\n`),
+/// never holding more than `max` bytes of it.
+fn read_line(r: &mut impl BufRead, max: usize) -> Line {
+    let mut buf = Vec::new();
+    loop {
+        let avail = match r.fill_buf() {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return Line::End,
+        };
+        if avail.is_empty() {
+            return Line::End;
+        }
+        let (part, used, done) = match avail.iter().position(|&b| b == b'\n') {
+            Some(i) => (avail.get(..i).unwrap_or_default(), i + 1, true),
+            None => (avail, avail.len(), false),
+        };
+        if buf.len() + part.len() > max {
+            return Line::TooLong;
+        }
+        buf.extend_from_slice(part);
+        r.consume(used);
+        if done {
+            if buf.last() == Some(&b'\r') {
+                buf.pop();
+            }
+            return String::from_utf8(buf).map_or(Line::End, Line::Text);
+        }
+    }
+}
+
+fn connection<P: Program + Send + 'static>(
+    stream: TcpStream,
+    shared: &Arc<Shared<P>>,
+    limits: Limits,
+) {
     // One line is one message: send it now, not after a delayed ack.
     let _ = stream.set_nodelay(true);
+    let _ = stream.set_write_timeout(Some(limits.write));
     let Ok(read_half) = stream.try_clone() else {
         return;
     };
-    let mut lines = BufReader::new(read_half).lines();
-    let Some(Ok(first)) = lines.next() else {
-        return;
+    let mut reader = BufReader::new(read_half);
+    let refuse = |mut w: &TcpStream, why: &str| {
+        let _ = writeln!(w, "{}", wire::refused(None, why));
+        let _ = w.shutdown(Shutdown::Both);
     };
+    let _ = stream.set_read_timeout(Some(limits.hello));
+    let first = match read_line(&mut reader, limits.line) {
+        Line::Text(t) => t,
+        Line::TooLong => return refuse(&stream, "line too long"),
+        Line::End => return refuse(&stream, "no hello"),
+    };
+    let _ = stream.set_read_timeout(None);
     let joined = shared.lock().hello(&first);
     let (gi, seat) = match joined {
         Ok(x) => x,
-        Err(e) => {
-            let mut w = stream;
-            let _ = writeln!(w, "{}", wire::refused(None, &e));
-            return;
-        }
+        Err(e) => return refuse(&stream, &e),
+    };
+    let Ok(shut) = stream.try_clone() else {
+        shared.lock().leave(gi, seat);
+        return;
     };
     let closed = Arc::new(AtomicBool::new(false));
     let writer = {
         let (s, c) = (Arc::clone(shared), Arc::clone(&closed));
         thread::spawn(move || write_loop(stream, &s, gi, seat, &c))
     };
+    let guard = Seated {
+        shared,
+        gi,
+        seat,
+        closed,
+        stream: shut,
+    };
     shared.changed.notify_all();
-    for line in lines {
-        let Ok(line) = line else { break };
+    // Past `hello` an overlong line, like the end, closes the connection.
+    while let Line::Text(line) = read_line(&mut reader, limits.line) {
         if wire::read(&line).is_ok_and(|v| wire::kind(&v) == "bye") {
             break;
         }
-        shared.lock().handle(gi, seat, &line);
+        let mut g = shared.lock();
+        g.handle(gi, seat, &line);
+        let full = g.waiting(gi, seat) > limits.waiting;
+        drop(g);
         shared.changed.notify_all();
+        if full {
+            break;
+        }
     }
-    closed.store(true, Ordering::SeqCst);
-    shared.lock().leave(gi, seat);
-    shared.changed.notify_all();
+    drop(guard);
     let _ = writer.join();
 }
 
@@ -129,6 +271,9 @@ fn write_loop<P: Program>(
         drop(g);
         for line in out {
             if writeln!(stream, "{line}").is_err() {
+                // A dead or blocked writer drops the seat: the reader sees
+                // the closed socket and leaves.
+                let _ = stream.shutdown(Shutdown::Both);
                 return;
             }
         }

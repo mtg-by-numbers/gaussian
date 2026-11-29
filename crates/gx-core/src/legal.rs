@@ -199,7 +199,8 @@ pub const fn arg_of(code: u32) -> u32 {
 /// Codes the `Scratch` legal list holds (01 ledger, 14).
 pub const LIST: usize = 1024;
 
-/// What a list tag names (W3-13): the store's address, the decision's
+/// What a list tag names (W3-13, W5-3): the store key ([`store_addr`]: the
+/// address folded with the header's generator and timestamp), the decision's
 /// `CONTROL` generation, the posing frame, the seat and the decision kind.
 /// With the count these fill the 16-byte tag, so a list cached for one
 /// decision is not read for another decision of another state that reached
@@ -208,7 +209,7 @@ pub const LIST: usize = 1024;
 /// different state into a store in place still clears the tag (04 "Flow").
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Id {
-    /// The store's address.
+    /// The store key ([`store_addr`]).
     pub addr: u64,
     /// The decision's `CONTROL` generation.
     pub generation: u32,
@@ -236,9 +237,21 @@ impl Id {
     }
 }
 
-/// The store's address, the first part of the list tag (04 "Flow").
-pub fn store_addr<G>(g: &G) -> u64 {
-    core::ptr::from_ref(g).cast::<u8>().addr() as u64
+/// The store key, the first part of the list tag (04 "Flow"): the store's
+/// address folded with a digest of the header's generator state and next
+/// timestamp. A state copied into the buffer from another game, or from a
+/// branch that drew or stamped differently, carries other header bytes and
+/// misses (W5-3). Cost: 36 bytes hashed per pose and per `apply`.
+pub fn store_addr<G: gx_view::derive::Source>(g: &G) -> u64 {
+    let f = g.facts();
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in f.rng.iter().chain(f.next_ts.to_le_bytes().iter()) {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    // Seat and kind take the top 16 bits of the key (`Id::bytes`).
+    let addr = core::ptr::from_ref(g).cast::<u8>().addr() as u64;
+    addr ^ (h & 0x0000_ffff_ffff_ffff) ^ (h >> 48)
 }
 
 /// Tags the list for decision `id` with `count` codes (count + 1 is stored,
@@ -268,7 +281,7 @@ pub fn clear_tag(tag: &mut [u8; 16]) {
 /// `None` when the list did not fit or is not `d`'s (another store or
 /// decision, a fork, a rollback): then [`enumerate`] or [`nth`] lists it. A
 /// slice of the caller's own buffer; nothing is copied or allocated.
-pub fn posed<'x, X: crate::control::CoreScratch + ?Sized, G>(
+pub fn posed<'x, X: crate::control::CoreScratch + ?Sized, G: gx_view::derive::Source>(
     scratch: &'x X,
     g: &G,
     d: &crate::control::Decision,

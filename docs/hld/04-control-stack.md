@@ -125,11 +125,19 @@ flowchart TB
 
 `step()` is the loop from `dispatch` to `return`. At each decision `legal`
 enumerates once, because the decision's count is needed anyway, and keeps the
-list in `Scratch` tagged with the store's address and the decision tag.
+list in `Scratch` tagged with the store key and the decision tag. The
+**store key** is the store's address folded with a digest of the header's
+generator state and next timestamp, so a state of another game, or of a branch
+that drew or stamped differently, copied into the same buffer carries another
+key and misses (W5-3).
 The **decision tag** is the `CONTROL` facet generation in `derived`, read right
 after `SetDecision`; every frame event and every rollback bumps it, so an old tag
 is refused. `apply(tag, i)` then reads entry `i` directly; a fork, an import or
-another game on the same `Scratch` misses the tag and falls back to `nth`.
+another game on the same `Scratch` misses the tag and falls back to `nth`. One
+case the key cannot see: two sibling branches of one state that reach the same
+generation, frame, seat, kind and count without a draw or a timestamp; a caller
+that copies such a sibling into a store in place clears the tag
+(`legal::clear_tag`), as the session's restore does.
 
 <a id="posed-decisions"></a>**What a posed decision tells its caller.** The
 `Decision` that `step` returns carries a `topic` beside its kind: `Plain` when the

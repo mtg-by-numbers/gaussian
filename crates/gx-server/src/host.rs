@@ -111,15 +111,27 @@ impl<P: Program> Host<P> {
         }
     }
 
-    /// The seat's connection closed.
+    /// The seat's connection closed: the seat is free, and every line
+    /// waiting for it is dropped (a seat that joins again is resynced).
     pub fn leave(&mut self, gi: usize, seat: u8) {
-        if let Some(j) = self
-            .games
-            .get_mut(gi)
-            .and_then(|g| g.joined.get_mut(usize::from(seat)))
-        {
+        let Some(g) = self.games.get_mut(gi) else {
+            return;
+        };
+        let si = usize::from(seat);
+        if let Some(j) = g.joined.get_mut(si) {
             *j = false;
         }
+        if let Some(r) = g.replies.get_mut(si) {
+            *r = Vec::new();
+        }
+        g.session.take_out(seat);
+    }
+
+    /// Lines waiting for seat `seat` of game `gi` (the net loop's limit).
+    pub fn waiting(&self, gi: usize, seat: u8) -> usize {
+        self.games.get(gi).map_or(0, |g| {
+            g.replies.get(usize::from(seat)).map_or(0, Vec::len) + g.session.waiting(seat)
+        })
     }
 
     /// Handles one line from seat `seat` of game `gi`.
@@ -156,6 +168,12 @@ impl<P: Program> Host<P> {
                 None,
                 &format!("unknown message type {other:?}"),
             )),
+        }
+        // A seat nobody holds keeps no lines: joining resyncs it.
+        for s in 0..N as u8 {
+            if !g.joined.get(usize::from(s)).copied().unwrap_or(false) {
+                g.session.take_out(s);
+            }
         }
     }
 

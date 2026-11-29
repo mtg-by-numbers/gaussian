@@ -215,7 +215,9 @@ the posed decision: the session never waits on a connection.
 ### Determinism
 
 A session is a pure function of its setup and its answers: the setup's seed
-seeds the store's generator before `game::start`, and every random result is
+(drawn from the system's random source when the game is created, unless the
+host names one, and printed by the server; a constant default would let any
+client replay the deal offline) seeds the store's generator before `game::start`, and every random result is
 drawn from the store ([03](03-events-journal.md)). The session folds every
 event row of the game into one hash; a replay of the export gives the same
 hash, the same answers and the same result (tested).
@@ -257,6 +259,12 @@ the module docs and below; none is on an armed thread.
 | the engine refuses a transition | `refused` with the engine's error, state restored |
 | the engine halts at a frame with no handler | `over` with `halt` |
 | a rollback reaches events already sent (CR 734) | the next `update` carries `rollback`; the client asks for `resync` |
+| a line longer than 16 KiB | before `hello`: `refused`, connection closed; after: connection closed (`net::Limits::line`) |
+| no `hello` within 10 s | `refused` ("no hello"), connection closed (`Limits::hello`) |
+| a 65th open connection | `refused` ("server full"), closed at once (`Limits::connections`) |
+| more than 1,024 lines wait for a seat (it sends and does not read) | the seat is dropped: connection closed, its waiting lines freed; it joins again and is resynced (`Limits::waiting`). Dropping lines instead would leave the client's state wrong without telling it |
+| one write to a seat blocks for 30 s | the seat is dropped as above (`Limits::write`) |
+| a seat's connection ends for any reason (a panic in the handler included) | the seat leaves and every line waiting for it is freed; a seat no connection holds keeps no lines |
 
 ## What a browser client and the reference web client's adapter need
 

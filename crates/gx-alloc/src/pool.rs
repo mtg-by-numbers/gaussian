@@ -407,12 +407,14 @@ impl BumpArena {
         self.home.bytes()
     }
 
-    /// Bumps a zeroed row of `len` bytes aligned to `align` (a power of two,
-    /// relative to the buffer's address); `None` when the arena is full.
+    /// Bumps a zeroed row of `len` bytes at an offset that is a multiple of
+    /// `align` (a power of two) from the arena's start. The offset depends
+    /// only on the requests, never on where the heap put the buffer, so row
+    /// offsets are the same in every run (F35); rows are byte rows, read by
+    /// offset, so no caller needs the address itself aligned.
     pub fn alloc(&mut self, len: usize, align: usize) -> Option<Row> {
         assert!(align.is_power_of_two());
-        let base = self.buf.as_ptr() as usize;
-        let off = (base + self.cursor).next_multiple_of(align) - base;
+        let off = self.cursor.next_multiple_of(align);
         let end = off.checked_add(len)?;
         if end > self.buf.len() {
             return None;
