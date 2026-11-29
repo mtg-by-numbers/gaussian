@@ -1,9 +1,11 @@
-//! `ShieldUse` (CR 615.7; 07 "Shields"): lowers a prevention shield's
+//! `ShieldUse` (CR 615.7; 07 "Shields") lowers a prevention shield's
 //! remaining amount in place and ends a used-up shield by freeing its row.
 //! An "all" shield (`0xFFFF`) keeps its amount; a "once" shield
 //! ([`shield_flag::ONCE`]) ends at its first use (CR 615.8). The prior `remaining` is
 //! journalled to [`pool::SHIELD_REMAINING`] and the free word to
-//! [`pool::SHIELD_FREE`] while a mark is open (D6).
+//! [`pool::SHIELD_FREE`] while a mark is open (D6). `ShieldEnd` (CR 514.2,
+//! 615.1, 800.4a) frees a row whose duration ended, or whose source owner or
+//! recipient left the game, through the same free path (07 "Shield lifetime").
 
 use super::*;
 use crate::store::d07_replacement::Shield;
@@ -58,31 +60,50 @@ impl<B: MarkOps> Regions<'_, B> {
             )?;
         }
         if left == 0 {
-            self.save_word(pool::SHIELD_FREE, k / 32, ev.batch)?;
-            if let Some(w) = self.shields_free.get_mut(k / 32) {
-                *w |= 1 << (k % 32);
-            }
-            // A freed row is all zero, as a never-used one (F22): the blob
-            // and its hash never carry a dead shield's fields.
-            if self.mb.is_open()
-                && let Some(sh) = self.shields.get(k)
-            {
-                let prior = row_bytes(sh);
-                self.save(
-                    region::POOLS,
-                    pool::SHIELD_ROW,
-                    Shield::SIZE * k,
-                    &prior,
-                    ev.batch,
-                )?;
-            }
-            if let Some(sh) = self.shields.get_mut(k) {
-                *sh = Shield::ZERO;
-            }
-            return Ok((ObjRef::NONE, Touched::default()));
+            return self.free_shield(k, ev.batch);
         }
         if let Some(sh) = self.shields.get_mut(k) {
             sh.remaining = left;
+        }
+        Ok((ObjRef::NONE, Touched::default()))
+    }
+
+    /// `ShieldEnd` (CR 514.2, 615.1, 800.4a; 07 "Shield lifetime"): `c` the
+    /// shield row, which must be in use. The whole row is freed and zeroed.
+    pub(super) fn fold_shield_end(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let k = ev.c() as usize;
+        let used = self
+            .shields_free
+            .get(k / 32)
+            .is_some_and(|w| w & (1 << (k % 32)) == 0);
+        if !used || self.shields.get(k).is_none() {
+            return Err(EmitError::BadOperand(K::ShieldEnd));
+        }
+        self.free_shield(k, ev.batch)
+    }
+
+    /// Frees shield row `k`: the free word and the whole row are journalled
+    /// (`SHIELD_FREE`, `SHIELD_ROW`), then the row is zeroed, so the blob and
+    /// its hash never carry a dead shield's fields (F22).
+    fn free_shield(&mut self, k: usize, batch: u16) -> Result<(ObjRef, Touched), EmitError> {
+        self.save_word(pool::SHIELD_FREE, k / 32, batch)?;
+        if self.mb.is_open()
+            && let Some(sh) = self.shields.get(k)
+        {
+            let prior = row_bytes(sh);
+            self.save(
+                region::POOLS,
+                pool::SHIELD_ROW,
+                Shield::SIZE * k,
+                &prior,
+                batch,
+            )?;
+        }
+        if let Some(w) = self.shields_free.get_mut(k / 32) {
+            *w |= 1 << (k % 32);
+        }
+        if let Some(sh) = self.shields.get_mut(k) {
+            *sh = Shield::ZERO;
         }
         Ok((ObjRef::NONE, Touched::default()))
     }

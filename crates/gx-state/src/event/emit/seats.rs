@@ -95,6 +95,42 @@ impl<B: MarkOps> Regions<'_, B> {
         ))
     }
 
+    /// `SbaChecked` (CR 704.5b; 09 "Data"): the state-based check read the
+    /// drew-from-empty flags of the seats in mask `a` and clears them in its
+    /// own batch, whether or not a seat's `SeatLeaves` survives, so a seat
+    /// that could not lose then does not lose later. Every seat is saved
+    /// before any is written.
+    pub(super) fn fold_sba_checked(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let all = (1u32 << self.n) - 1;
+        if ev.a & !all != 0 || ev.a == 0 {
+            return Err(EmitError::BadOperand(K::SbaChecked));
+        }
+        let seats = |mut m: u32| {
+            core::iter::from_fn(move || {
+                (m != 0).then(|| {
+                    let s = m.trailing_zeros() as usize;
+                    m &= m - 1;
+                    s
+                })
+            })
+        };
+        for s in seats(ev.a) {
+            self.save_seat(s, seat_at::FLAGS, 1, ev.batch)?;
+        }
+        for s in seats(ev.a) {
+            if let Some(seat) = self.seats.get_mut(s) {
+                seat.flags &= !zone::DREW_EMPTY;
+            }
+        }
+        Ok((
+            ObjRef::NONE,
+            Touched {
+                seats: ev.a as u16,
+                ..Touched::default()
+            },
+        ))
+    }
+
     pub(super) fn fold_tally(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::Tally;
         let s = self.seat(ev, k)?;

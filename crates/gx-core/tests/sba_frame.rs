@@ -269,7 +269,7 @@ fn sba_lethal_damage_and_zero_toughness() {
 }
 
 /// CR 704.3, D21: every action of a pass is one event batch: a seat at 0
-/// life and a dying creature in one check, plus 704.5h deathtouch, 704.5i
+/// life and a dying creature in one check (the departure tail follows), plus 704.5h deathtouch, 704.5i
 /// loyalty and 704.5q counters, all from one state.
 #[test]
 fn sba_simultaneous_actions_share_one_batch() {
@@ -307,20 +307,24 @@ fn sba_simultaneous_actions_share_one_batch() {
     );
     let left = w.g.regions().seat_fields[4];
     assert_eq!(left & 1 << 3, 1 << 3, "704.5a");
-    // One batch: the first pass's moves, removals and the seat loss, with
-    // seat 3's twelve cards ceasing to exist as it leaves (800.4a).
+    // One batch: the first pass's moves, removals and the seat loss; seat
+    // 3's twelve cards cease to exist as it leaves (800.4a) in the next
+    // batch, staged from the store's left flags (F23).
     let leaves = w.rows(from, K::SeatLeaves).next().copied().unwrap();
-    let cease = w
+    let cease: Vec<u16> = w
         .rows(from, K::ZoneMove)
         .filter(|e| e.cause == Cause::Cease as u8)
-        .count();
-    assert_eq!(cease, 12, "800.4a");
+        .map(|e| e.batch)
+        .collect();
+    assert_eq!(cease.len(), 12, "800.4a");
+    assert!(cease.iter().all(|&b| b > leaves.batch), "{cease:?}");
     let batch: Vec<u16> = w
         .rows(from, K::ZoneMove)
+        .filter(|e| e.cause != Cause::Cease as u8)
         .chain(w.rows(from, K::RemoveCounters))
         .map(|e| e.batch)
         .collect();
-    assert_eq!(batch.len(), 5 + 12);
+    assert_eq!(batch.len(), 5);
     assert!(
         batch.iter().all(|&b| b == leaves.batch),
         "{batch:?} vs {}",

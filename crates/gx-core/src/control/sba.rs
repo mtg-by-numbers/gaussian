@@ -12,12 +12,20 @@
 //! 2. **Choose**: each open 704.5j legend group's controller, in APNAP order
 //!    from the active seat, keeps one; the frame poses that `Choose` decision
 //!    itself and the kept slot's bit is cleared (CR 704.5j, 101.4).
-//! 3. **Propose**: every pending action becomes one event in check then slot
-//!    order, and the whole set goes to `act` as one event batch under 03's
-//!    four phases (CR 704.3, 603.10a; D4, D21). A slot leaves once: a plain
-//!    move (704.5d, 704.5f, 704.5i, 704.5j) or a destroy (704.5g, 704.5h);
-//!    704.5q's counter removal is skipped for a slot that leaves.
-//! 4. **Done**: the frame pops. After a pass that performed anything the
+//! 3. **Propose**: every pending action becomes one event, and the whole set
+//!    goes to `act` as one event batch under 03's four phases (CR 704.3,
+//!    603.10a; D4, D21): the 903.9a clears of the offered commanders, one
+//!    `SbaChecked` when a seat drew from an empty library (704.5b), 704.5n,
+//!    704.5p and 704.5q's rows for every candidate (a slot that also moves
+//!    included, so a replaced destroy still loses its counters), then one
+//!    move per slot in check then slot order: a plain move (704.5d, 704.5f,
+//!    704.5i, 704.5j) or a destroy (704.5g, 704.5h), then one `SeatLeaves`
+//!    for the losing seats (704.5a to 704.5c, 704.6c).
+//! 4. **Leave**: on the frame's next entry, the seats whose left flag the
+//!    batch set (never the staged list: a replacement may drop a
+//!    `SeatLeaves`) get the rest of their departure (800.4a) and, when one
+//!    seat remains, `GameOver`, as a second batch (`leave::tail_batch`).
+//! 5. **Done**: the frame pops. After a pass that performed anything the
 //!    `Priority` frame runs CR 117.5's loop again, which gathers again, until
 //!    a pass performs nothing (704.3); then [`QUIET`] lets the trigger hook run.
 //!
@@ -27,7 +35,7 @@
 
 use core::mem::offset_of;
 
-use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::event::{EmitStore, Event, EventKind as K, designation};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -71,6 +79,11 @@ pub mod stage {
     /// The batch waited on a replacement choice and every row was then
     /// dropped: the pass performed nothing (CR 704.3); the frame pops quiet.
     pub const DROPPED: u8 = 4;
+    /// The batch held `SeatLeaves`: the next entry stages the departure
+    /// tail of the seats that left (800.4a).
+    pub const LEAVE: u8 = 5;
+    /// The departure tail went to `act`; the frame pops.
+    pub const TAIL: u8 = 6;
 }
 
 /// Seat checks whose seats lose the game (CR 704.5a, 704.5b, 704.5c, 704.6c).
@@ -124,18 +137,6 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !any {
         return Ok(false);
     }
-    // 903.9a: the gather clears the pending-return bits it offers (09).
-    let ret = SETS - H + obj::COMMANDER_RETURN * sb;
-    if let Some(set) = body
-        .get(ret..ret + sb)
-        .filter(|b| b.iter().any(|&x| x != 0))
-    {
-        let mut copy = [0u8; MAX_SET];
-        if let Some(c) = copy.get_mut(..sb) {
-            c.copy_from_slice(set);
-        }
-        super::commander::clear_offered(cx, &copy)?;
-    }
     if let Some(b) = body.get_mut(STEP - H) {
         *b = stage::CHOOSE;
     }
@@ -179,6 +180,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             },
         },
         stage::PROPOSE => propose(cx, f),
+        stage::LEAVE => depart(cx, f),
         stage::DROPPED => finish(cx, false),
         _ => finish(cx, true),
     }
@@ -199,7 +201,10 @@ pub fn resumed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     match cx.top() {
         Some(f)
             if f.kind == FrameKind::Sba
-                && cx.read(f.at as usize + STEP, 1) as u8 == stage::DONE =>
+                && matches!(
+                    cx.read(f.at as usize + STEP, 1) as u8,
+                    stage::DONE | stage::LEAVE
+                ) =>
         {
             cx.set(f.at as usize + STEP, 1, u64::from(stage::DROPPED))
         }
@@ -408,66 +413,103 @@ fn action_of(check: usize, owner: usize, n: usize) -> Option<(u32, Cause)> {
     }
 }
 
-/// Stages the pass's events into `env.staged`: one move per leaving slot,
-/// 704.5q's removals for the rest, then one `SeatLeaves` for every losing
-/// seat. Returns the row count.
+/// The pass's batch (module doc, Propose), staged into `out`: the
+/// bookkeeping rows first (the 903.9a `Undesignate` per owner of an offered
+/// commander, read from the frame's decided mask `decided`, and
+/// `SbaChecked`), then 704.5n, 704.5p and 704.5q's rows, then the moves, then
+/// `SeatLeaves` for `losers`. Slots with no zone (a concession between the
+/// choice and the batch), and slots in exile for a check that acts on the
+/// battlefield (the departure exiled them), are skipped. Returns (rows, bookkeeping rows).
 fn stage_rows<G: EmitStore>(
     g: &mut G,
     p: &Pending,
+    decided: u16,
+    losers: u8,
     out: &mut [Event],
-    moved: &mut [u8; MAX_SET],
-) -> Result<usize, StepError> {
-    let losers = losers(p);
+) -> Result<(usize, usize), StepError> {
     let r = g.regions();
     let exile = zone::exile(r.n);
+    let drew = p
+        .seats
+        .get(SeatCheck::DrewEmpty as usize)
+        .copied()
+        .unwrap_or(0);
+    let kept = (0..r.n.min(8))
+        .filter(|&s| decided >> (2 * s) & 3 != 0)
+        .count()
+        + usize::from(drew != 0);
     let mut n = 0usize;
     let mut push = |ev: Event| -> Result<(), StepError> {
         *out.get_mut(n).ok_or(StepError::Stall(full(n)))? = ev;
         n += 1;
         Ok(())
     };
-    for (c, set) in p.sets.iter().enumerate() {
-        for si in 0..r.slots.len() {
-            // A losing seat's objects leave with it (800.4a): the Leave
-            // rows move them, not this pass.
-            // A slot that ceased since the gather (its owner left while a
-            // choice was open: 13 "Leave"), or that the departure exiled
-            // from the battlefield, is not acted on: its candidacy ended.
-            let Some(s) = r.slots.get(si).filter(|s| {
-                has(set, si)
-                    && !has(&moved[..], si)
-                    && u32::from(losers) & (1u32 << (s.owner() & 15)) == 0
-                    && s.zone != zone::NONE
-                    && !(s.zone == exile && !from_elsewhere(c))
-            }) else {
+    // 903.9a: the offered returns are cleared in the batch that answers
+    // them (09 "Pass"), declined ones included, so none is offered again.
+    for seat in 0..r.n.min(8) {
+        let m = u32::from(decided >> (2 * seat) & 3);
+        if m != 0 {
+            push(
+                Event::new(K::Undesignate, 0)
+                    .with_seat(seat as u8)
+                    .with_c(u32::from(designation::CMDR_RETURN) | m << 8),
+            )?;
+        }
+    }
+    // 704.5b: every flag the check read is cleared, whether or not the
+    // seat's `SeatLeaves` survives (09 "Data").
+    if drew != 0 {
+        push(Event::new(K::SbaChecked, 0).with_a(u32::from(drew)))?;
+    }
+    let mut moved = [0u8; MAX_SET];
+    for leaving in [false, true] {
+        for (c, set) in p.sets.iter().enumerate() {
+            let stays = matches!(c, obj::COUNTERS | obj::EQUIPMENT | obj::UNATTACHABLE);
+            if stays == leaving {
                 continue;
-            };
-            let o = ObjRef {
-                slot: si as u16,
-                incarnation: s.incarnation,
             }
-            .to_u32();
-            if c == obj::COUNTERS {
-                let k = sba_cand::counters_in(r.counter_spill, s, counter::PLUS_ONE).min(
-                    sba_cand::counters_in(r.counter_spill, s, counter::MINUS_ONE),
-                );
-                for id in [counter::PLUS_ONE, counter::MINUS_ONE] {
-                    push(
-                        Event::new(K::RemoveCounters, 0)
-                            .with_a(o)
-                            .with_c(id as u32 | k.min(0xFFFF) << 8),
-                    )?;
+            for si in 0..r.slots.len() {
+                // A slot that ceased since the gather (its owner left while a
+                // choice was open: 13 "Leave"), or that the departure exiled
+                // from the battlefield, is not acted on: its candidacy ended.
+                let Some(s) = r.slots.get(si).filter(|s| {
+                    has(set, si)
+                        && !has(&moved, si)
+                        && s.zone != zone::NONE
+                        && !(s.zone == exile && !from_elsewhere(c))
+                }) else {
+                    continue;
+                };
+                let o = ObjRef {
+                    slot: si as u16,
+                    incarnation: s.incarnation,
                 }
-            } else if c == obj::EQUIPMENT || c == obj::UNATTACHABLE {
-                // 704.5n, 704.5p: it becomes unattached and stays put.
-                push(Event::new(K::Unattach, 0).with_a(o))?;
-            } else if let Some((to, cause)) = action_of(c, s.owner() as usize, r.n) {
-                push(Event::zone_move(0, o, to, cause))?;
-                put(&mut moved[..], si);
+                .to_u32();
+                if c == obj::COUNTERS {
+                    let k = sba_cand::counters_in(r.counter_spill, s, counter::PLUS_ONE).min(
+                        sba_cand::counters_in(r.counter_spill, s, counter::MINUS_ONE),
+                    );
+                    for id in [counter::PLUS_ONE, counter::MINUS_ONE] {
+                        push(
+                            Event::new(K::RemoveCounters, 0)
+                                .with_a(o)
+                                .with_c(id as u32 | k.min(0xFFFF) << 8),
+                        )?;
+                    }
+                } else if stays {
+                    // 704.5n, 704.5p: it becomes unattached and stays put.
+                    push(Event::new(K::Unattach, 0).with_a(o))?;
+                } else if let Some((to, cause)) = action_of(c, s.owner() as usize, r.n) {
+                    push(Event::zone_move(0, o, to, cause))?;
+                    put(&mut moved[..], si);
+                }
             }
         }
     }
-    Ok(n)
+    if losers != 0 {
+        push(Event::new(K::SeatLeaves, 0).with_b(u32::from(losers)))?;
+    }
+    Ok((n, kept))
 }
 
 /// Whether check `c` acts on an object that is not on the battlefield
@@ -492,41 +534,54 @@ fn full(n: usize) -> gx_state::journal::CapacityExceeded {
 }
 
 /// Proposes the pass as one event batch through `act` (CR 704.3; D4, D21).
+/// Bookkeeping rows alone are no action: a pass whose batch emitted only
+/// them performed nothing.
 fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     let p = pending(cx.g, f);
-    let mut moved = [0u8; MAX_SET];
-    let mut n = stage_rows(cx.g, &p, cx.env.staged, &mut moved)?;
-    // Losing seats leave the game in the same batch (CR 704.5a with
-    // 800.4a; 13 "Leave"), and the last seat standing wins (104.2a).
     let losers = losers(&p) & cx.live_mask();
-    if losers != 0 {
-        let live = cx.live_mask();
-        let env = &mut *cx.env;
-        let rest = env.staged.get_mut(n..).unwrap_or(&mut []);
-        n += super::game::stage_leave(cx.g, cx.d, &mut env.derive, losers, &moved, rest)?;
-        if let Some(ev) = super::game::game_over_row(live & !losers) {
-            *env.staged.get_mut(n).ok_or(StepError::Stall(full(n)))? = ev;
-            n += 1;
-        }
-    }
+    let sb = cx.g.regions().slots.len() / 8;
+    let decided = cx.read(super::commander::decided_at(f, sb), 2) as u16;
+    let (n, kept) = stage_rows(cx.g, &p, decided, losers, cx.env.staged)?;
     if n == 0 {
         return finish(cx, false);
     }
-    cx.set(f.at as usize + STEP, 1, stage::DONE as u64)?;
+    let next = if losers != 0 {
+        stage::LEAVE
+    } else {
+        stage::DONE
+    };
+    cx.set(f.at as usize + STEP, 1, u64::from(next))?;
     let env = &mut *cx.env;
     let rows = env.staged.get(..n).ok_or(StepError::Derive)?;
     match act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows, &[], &[]) {
-        Ok(Acted::Done { emitted, .. }) => {
-            // A split departure's next batches (13 "Split departure").
-            while losers != 0 && super::leave::leave_rest(cx)? {}
-            finish(cx, emitted > 0)
+        Ok(Acted::Done { emitted, .. }) if losers != 0 && usize::from(emitted) > kept => {
+            depart(cx, f)
         }
+        Ok(Acted::Done { emitted, .. }) => finish(cx, usize::from(emitted) > kept),
         Ok(Acted::Suspended { .. }) => Ok(Flow::Continue),
         Err(e) => Err(act_error(e, f)),
     }
+}
+
+/// The departure tail (module doc, Leave): the pass's losers whose left flag
+/// is now set in the store leave the game as a second batch (CR 800.4a,
+/// 104.2a). A loser whose `SeatLeaves` was dropped is still in the game, so
+/// nothing of it ceases and the game does not end.
+fn depart<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Flow, StepError> {
+    let left = losers(&pending(cx.g, f)) & !cx.live_mask();
+    cx.set(f.at as usize + STEP, 1, u64::from(stage::TAIL))?;
+    // A batch of the tail or of a split departure that waits on a choice
+    // leaves its frame on top: this frame pops (TAIL) when it is top again.
+    if super::leave::tail_batch(cx, left)? || cx.top().map(|t| t.at) != Some(f.at) {
+        return Ok(Flow::Continue);
+    }
+    finish(cx, true)
 }
 
 fn act_error(e: ActError, f: FrameRef) -> StepError {

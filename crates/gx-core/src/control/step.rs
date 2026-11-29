@@ -696,11 +696,9 @@ pub fn discard_row(seat: u8, pick: ObjRef) -> Event {
     )
 }
 
-/// CR 514.2: simultaneously, all damage marked on permanents (phased-out
-/// ones included) is removed and "until end of turn" effects end: one
-/// batch of `ClearDamage`, `DelayedEnd` and `CeEnd` rows through `act`.
-/// An expired delayed record ends too (08 "Lifetimes", F27 (b)). `true` as
-/// [`end_durations`]; the stage then runs again.
+/// CR 514.2: all damage is removed (phased-out permanents too) and "until end of turn"
+/// effects end at once: `ClearDamage`, `DelayedEnd` (08 "Lifetimes"), `ShieldEnd` (07
+/// "Shield lifetime") and `CeEnd` rows in one `act` batch. `true` as [`end_durations`].
 fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: u16,
@@ -717,6 +715,7 @@ fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         n += 1;
     }
     n = super::trigger::expire_delayed(cx, n)?;
+    n = super::leave::stage_shield_ends(cx, n)?;
     end_after(cx, f, n, Point::Cleanup)
 }
 

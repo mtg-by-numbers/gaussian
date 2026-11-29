@@ -384,10 +384,10 @@ fn commander_dies_owner_returns_it_at_the_next_check() {
     assert_eq!((d.kind, d.seat, d.count), (DecisionKind::Choose, 1, 2));
     let dead = w.g.slots[c.slot as usize];
     assert_eq!(dead.zone, zone::graveyard(1), "it died first");
-    assert_eq!(
+    assert_ne!(
         cmdr::flags(&w.g.seats[1]) & cmdr::return_bit(0),
         0,
-        "the gather cleared the offered bit"
+        "the offered bit is cleared in the pass's batch, not before (F23)"
     );
     w.apply(&d, 1);
     assert_eq!(
@@ -395,6 +395,7 @@ fn commander_dies_owner_returns_it_at_the_next_check() {
         zone::command(n4::N),
         "903.9a"
     );
+    assert_eq!(cmdr::flags(&w.g.seats[1]) & cmdr::return_bit(0), 0);
     assert_eq!(armed.disarm(), 0);
 }
 

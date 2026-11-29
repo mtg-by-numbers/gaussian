@@ -10,9 +10,9 @@
 //!   from there adds 2 generic for each earlier one, an additional cost
 //!   counted in the 601.2f total ([`tax`]). `CastCommitted` with cause
 //!   command zone adds one to the count (gx-state's fold, D4).
-//! - **The 903.9a return** (CR 704.6d): the `Sba` frame's gather clears the
-//!   pending-return bits it offers with one `Undesignate` per seat
-//!   ([`clear_offered`]); the choose stage asks each owner in APNAP order,
+//! - **The 903.9a return** (CR 704.6d): the `Sba` frame's batch clears the
+//!   pending-return bits it offered with one `Undesignate` per seat, read
+//!   from the decided mask ([`decided_at`]); the choose stage asks each owner in APNAP order,
 //!   one commander at a time ([`open_return`]), whether it goes to the
 //!   command zone; a declined one's bit leaves the pass's set, so it stays.
 //!   The decided commanders are a 2N-bit mask in the frame's two reserve
@@ -83,7 +83,7 @@ pub fn next_in_command<G: EmitStore>(g: &mut G, seat: u8, last: Option<u16>) -> 
 
 /// The frame byte of the decided-commander mask: the two reserve bytes
 /// after the seat masks (09-sba-frame-map).
-fn decided_at(f: FrameRef, sb: usize) -> usize {
+pub(super) fn decided_at(f: FrameRef, sb: usize) -> usize {
     f.at as usize
         + gx_state::store::d09_sba::SbaFrame::SIZE
         + SBA_OBJECT_CHECKS * sb
@@ -92,39 +92,6 @@ fn decided_at(f: FrameRef, sb: usize) -> usize {
 
 fn set_bit(set: &[u8], i: usize) -> bool {
     set.get(i / 8).is_some_and(|b| b & (1 << (i % 8)) != 0)
-}
-
-/// The gather's 903.9a clear: for every commander in the pass's 704.6d set
-/// (`set`, S bits), one `Undesignate` per owner clears the pending-return
-/// bits it offers, so a declined return is never offered again (09).
-pub fn clear_offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    set: &[u8],
-) -> Result<(), StepError> {
-    let mut masks = [0u8; 8];
-    {
-        let r = cx.g.regions();
-        for (si, s) in r.slots.iter().enumerate() {
-            if !set_bit(set, si) {
-                continue;
-            }
-            if let (Some(k), Some(m)) = (cmdr::index_of(s.cmdr), masks.get_mut(s.owner() as usize))
-            {
-                *m |= 1 << k;
-            }
-        }
-    }
-    for (seat, &m) in masks.iter().enumerate() {
-        if m == 0 {
-            continue;
-        }
-        let b = cx.batch()?;
-        let ev = Event::new(K::Undesignate, b)
-            .with_seat(seat as u8)
-            .with_c(u32::from(designation::CMDR_RETURN) | u32::from(m) << 8);
-        cx.emit_with(&ev, &[])?;
-    }
-    Ok(())
 }
 
 /// The open 903.9a offer of the `Sba` frame `f`: the first commander still
