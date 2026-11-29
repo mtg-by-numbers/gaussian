@@ -69,9 +69,10 @@ pub const VIEW_READS: [FacetSet; VIEWS] = [
         | facet::DESIGNATION
         | facet::SHIELDS
         | facet::CE,
-    // sba_cand (09)
+    // sba_cand (09), which also keeps the activation sets (05)
     facet::ZONE
         | facet::INCARNATION
+        | facet::CHARS_BASE
         | facet::DAMAGE
         | facet::DEATHTOUCHED
         | facet::COUNTERS

@@ -402,3 +402,15 @@ like for like ([D18](00-decisions.md)).
 ## Module map additions
 
 - `gx-state::fork`: the live-bytes fork above. Its home is `gx-search`'s store slab fork; it lives in `gx-state` until `gx-search` takes it, because it names every store and `derived` region.
+
+## Activation sets (audit P4, scaling defect 2)
+
+A decision's legal list used to walk every permanent the seat controls
+(`activate::controlled`, a `chars` decode per permanent) to find activated
+and mana abilities; vanilla creatures have none. `gx_view::act_sets` keeps,
+per seat, the activators and the mana sources as slot sets with word masks
+in the reserved `mana_potential` region (05 "Activation sets"), maintained by
+`sba_cand`'s dirty-slot refresh and restored by rollback and fork with the
+rest of `derived`. A listing reads the members only, in slot order, so the
+option list is the one the full walk gave (`activate_mana.rs`'s reference
+walk, `act_sets_oracle.rs`).

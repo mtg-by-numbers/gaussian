@@ -51,6 +51,7 @@ use crate::act;
 use crate::exec::{Context, Exec, ExecError, Routine, Work};
 use crate::legal::{Sink, code};
 use crate::mana;
+use gx_view::act_sets;
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, ViewId};
 
@@ -65,7 +66,7 @@ const MARK: usize = offset_of!(CastFrame, mark);
 const PLAN: usize = offset_of!(CastFrame, plan);
 
 /// Activated abilities read per face (indices 0 to 7).
-pub const MAX_ABILITIES: u8 = 8;
+pub const MAX_ABILITIES: u8 = act_sets::MAX_ABILITIES;
 
 /// Ops a mana ability's routine may hold: its suspended pc is one byte.
 pub const MAX_MANA_OPS: usize = 255;
@@ -113,39 +114,77 @@ pub(crate) fn ability_of<'p, G: EmitStore>(
 /// Words in a slot bitset at the largest layout.
 pub(crate) const SLOT_WORDS: usize = gx_state::store::n8::S.div_ceil(32);
 
-/// The slots of the permanents that may activate for `seat`, as a bitset
-/// walked in slot order: built from the battlefield's segment (01 "zone
-/// order"), so an enumeration costs the battlefield, not S. A permanent
-/// counts when its layer-2 controller from `chars` is `seat` (D12, CR
-/// 613.1b, 602.2; REVIEW-main F7), it is not phased out (CR 702.26b) and it
-/// has not lost all abilities (CR 613.1f; F9). The eight-seat layout has
-/// the most slots, so every layout's slots fit. An unreadable `chars` view
+/// Calls `f` with each slot that may activate for `seat`, ascending, until
+/// it returns false: `seat`'s activators from `gx_view::act_sets`, or with
+/// `mana` its mana sources. A permanent counts when its layer-2 controller
+/// from `chars` is `seat` (D12, CR 613.1b, 602.2; REVIEW-main F7), it has
+/// not lost all abilities (CR 613.1f; F9) and its face has an activated
+/// ability (a mana ability, for `mana`); `sba_cand`'s refresh keeps those
+/// sets, so an enumeration costs the members, not the battlefield. It is not
+/// phased out (CR 702.26b), which the store alone says. An unreadable view
 /// offers nothing.
+pub(crate) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    mana: bool,
+    mut f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16) -> bool,
+) {
+    if cx.pull(ViewId::SbaCand).is_err() {
+        return;
+    }
+    let mut words = act_sets::set(&cx.d.view(), usize::from(seat), mana).mask();
+    while words != 0 {
+        let k = words.trailing_zeros() as usize;
+        words &= words - 1;
+        let mut live = live_word(cx, seat, mana, k);
+        while live != 0 {
+            let b = live.trailing_zeros() as usize;
+            live &= live - 1;
+            if !f(cx, (32 * k + b) as u16) {
+                return;
+            }
+        }
+    }
+}
+
+/// Word `k` of [`each`]'s set with the slots off the battlefield or phased
+/// out removed.
+fn live_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    mana: bool,
+    k: usize,
+) -> u32 {
+    let mut m = act_sets::set(&cx.d.view(), usize::from(seat), mana).word(k);
+    let r = cx.g.regions();
+    let bf = zone::battlefield(r.n);
+    let mut live = 0u32;
+    while m != 0 {
+        let b = m.trailing_zeros() as usize;
+        m &= m - 1;
+        let on = r
+            .slots
+            .get(32 * k + b)
+            .is_some_and(|s| s.zone == bf && s.status & status::PHASED_OUT == 0);
+        live |= u32::from(on) << b;
+    }
+    live
+}
+
+/// [`each`]'s slots as a bitset (the eight-seat layout has the most slots,
+/// so every layout's slots fit).
 pub(crate) fn controlled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
+    mana: bool,
 ) -> [u32; SLOT_WORDS] {
     let mut set = [0u32; SLOT_WORDS];
-    if cx.pull(ViewId::Chars).is_err() {
-        return set;
-    }
-    let v = cx.d.view();
-    let r = cx.g.regions();
-    let bf = zone::battlefield(r.n);
-    for &slot in zone::segment(r.order, r.zones, r.index, bf) {
-        let on = r
-            .slots
-            .get(slot as usize)
-            .is_some_and(|s| s.zone == bf && s.status & status::PHASED_OUT == 0)
-            && chars::get(&v, slot as usize)
-                .is_some_and(|e| e.controller() == seat && e.flags & ch_flag::LOST_ALL == 0);
-        if !on {
-            continue;
-        }
-        if let Some(w) = set.get_mut(slot as usize / 32) {
+    each(cx, seat, mana, |_, slot| {
+        if let Some(w) = set.get_mut(usize::from(slot) / 32) {
             *w |= 1 << (slot % 32);
         }
-    }
+        true
+    });
     set
 }
 
@@ -255,9 +294,8 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     sink: &mut Sink,
 ) {
     let mana_class = cls == crate::legal::class::MANA;
-    let prog = cx.env.derive.prog;
-    let mine = controlled(cx, seat);
-    for slot in bits(&mine) {
+    each(cx, seat, mana_class, |cx, slot| {
+        let prog = cx.env.derive.prog;
         for i in 0..MAX_ABILITIES {
             let Some(ab) = ability_of(cx.g, prog, slot, i) else {
                 break;
@@ -266,10 +304,11 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 && ready(cx, seat, slot, &ab, false)
                 && !sink.push(code(cls, operand(slot, i)))
             {
-                return;
+                return false;
             }
         }
-    }
+        true
+    });
 }
 
 /// Appends the mana abilities `seat` may activate while paying (CR 601.2g,
@@ -568,11 +607,10 @@ pub fn potential<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     seat: u8,
 ) -> [u32; gx_state::event::mana::CELLS] {
     let mut cells = mana::pool(cx.g, seat);
-    let prog = cx.env.derive.prog;
     // `ready` refuses a slot `seat` does not control on the battlefield, so
-    // only those are asked for their abilities, in slot order.
-    let mine = controlled(cx, seat);
-    for slot in bits(&mine) {
+    // only the mana sources are asked for their abilities, in slot order.
+    each(cx, seat, true, |cx, slot| {
+        let prog = cx.env.derive.prog;
         for i in 0..MAX_ABILITIES {
             let Some(ab) = ability_of(cx.g, prog, slot, i) else {
                 break;
@@ -587,6 +625,7 @@ pub fn potential<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             }
             break;
         }
-    }
+        true
+    });
     cells
 }

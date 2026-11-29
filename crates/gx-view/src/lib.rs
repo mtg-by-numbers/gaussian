@@ -7,6 +7,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod act_sets;
 pub mod cast_cand;
 pub mod ce;
 pub mod chars;
