@@ -1,0 +1,459 @@
+//! Triggered abilities through `act`'s observe step and the `TriggerOrder`
+//! frame (docs/hld/08-triggers.md; CR 603). Every engine call is armed and
+//! allocates nothing.
+//!
+//! - a 40-creature wipe at four seats: look-back over one batch (603.10a),
+//!   placement in APNAP order with each seat ordering its own (603.3b);
+//! - a dies trigger keeps the LKI of its subject and source (603.3a, 603.10a, D17);
+//! - "one or more" triggers once per batch (603.2c);
+//! - an enters trigger is matched after the write (phase 4, 603.6a);
+//! - a delayed trigger fires once and ends (603.7, 603.7b);
+//! - an intervening "if" false at resolution does nothing (603.4);
+//! - a state trigger pends once until it leaves the stack (603.8);
+//! - a reflexive trigger (603.12);
+//! - an undo mark over the wipe and its placement rolls back byte-equal (D6, D1).
+
+gx_alloc::install!();
+
+use gx_core::act;
+use gx_core::control::{self, Ctx, DecisionKind, Env, Outcome, StoreRng};
+use gx_core::trigger::{self, Resolved};
+use gx_state::event::emit::{NO_LKI, pflag};
+use gx_state::event::{Event, EventKind as K, emit, open_mark, rollback};
+use gx_state::journal::{NoJournal, Undo};
+use gx_state::scratch::n4::Scratch;
+use gx_state::store::d08_triggers::Delayed;
+use gx_state::store::{ObjRef, n4};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::derive::PullCx;
+use gx_view::trig_index::stub;
+
+type St = n4::Store;
+type Dv = n4::Derived;
+
+/// "Creature" in the signature's type bits (02-signature).
+const CREATURE: u16 = 1 << 3;
+
+/// Every card is a 3/3 creature but the state watcher.
+struct Prog;
+
+impl Program for Prog {
+    fn face(&self, card: u16, _face: u8) -> Face {
+        if card == stub::NO_CREATURES {
+            return Face::default();
+        }
+        Face {
+            types: CREATURE,
+            power: 3,
+            toughness: 3,
+            name: u32::from(card),
+            ..Face::default()
+        }
+    }
+    fn statics(&self, _: u16, _: u8) -> &[Static] {
+        &[]
+    }
+    fn part(&self, _: u16, _: u8) -> Option<Part> {
+        None
+    }
+}
+
+struct World {
+    g: Box<St>,
+    d: Box<Dv>,
+    x: Box<Scratch>,
+    log: (),
+}
+
+fn world(active: u8) -> World {
+    let mut g = Box::new(St::EMPTY);
+    g.header.seat_fields[0] = 4;
+    g.header.seat_fields[2] = active;
+    World {
+        g,
+        d: Box::new(Dv::ZERO),
+        x: Box::new(Scratch::ZERO),
+        log: (),
+    }
+}
+
+impl World {
+    /// A card for `owner` onto the battlefield (`ZoneMove` cause `Create`) through `act`.
+    fn create(&mut self, owner: u8, card: u16) -> ObjRef {
+        let slot = {
+            let r = gx_state::event::EmitStore::regions(&mut *self.g);
+            (0..r.slots.len())
+                .find(|&i| zone::bit(r.free, i))
+                .expect("a free slot")
+        };
+        let ev = Event::zone_move(
+            0,
+            slot as u32,
+            pack_dest(zone::battlefield(4), Pos::Bottom),
+            Cause::Create,
+        )
+        .with_b(u32::from(card) | u32::from(owner) << 24);
+        self.act(&[ev]);
+        let s = self.g.slots[slot];
+        ObjRef {
+            slot: slot as u16,
+            incarnation: s.incarnation,
+        }
+    }
+
+    fn act(&mut self, evs: &[Event]) {
+        let mut pcx = PullCx::new(&Prog, &mut *self.x);
+        act::act::<NoJournal, (), St>(&mut self.g, &mut self.d, &mut (), &mut pcx, evs, &[], &[])
+            .expect("act");
+    }
+
+    fn pending(&self) -> Vec<gx_state::store::d08_triggers::Pending> {
+        (0..self.g.pending.len())
+            .filter(|&i| self.g.pending_free[i / 32] & (1 << (i % 32)) == 0)
+            .map(|i| self.g.pending[i])
+            .collect()
+    }
+
+    fn n_pending(&self) -> usize {
+        (0..self.g.pending.len())
+            .filter(|&i| self.g.pending_free[i / 32] & (1 << (i % 32)) == 0)
+            .count()
+    }
+}
+
+fn destroy(obj: ObjRef, owner: u8) -> Event {
+    Event::zone_move(
+        0,
+        obj.to_u32(),
+        pack_dest(zone::graveyard(owner as usize), Pos::Top),
+        Cause::Destroy,
+    )
+}
+
+/// The 40-creature board: per seat one "another creature you control dies"
+/// watcher and nine vanilla creatures (allocated before arming).
+fn board(w: &mut World) -> Vec<(ObjRef, u8)> {
+    let mut objs = Vec::with_capacity(40);
+    for seat in 0..4u8 {
+        objs.push((w.create(seat, stub::OWN_DEATH_WATCH), seat));
+        for _ in 0..9 {
+            objs.push((w.create(seat, stub::VANILLA), seat));
+        }
+    }
+    objs
+}
+
+/// CR 603.10a, 603.3b: one batch kills all 40; each watcher (dying too)
+/// sees its nine others through the pre-batch state, and the 36 pending
+/// triggers go on the stack seat by seat from the active seat, each seat
+/// ordering its own through `TriggerOrder` decisions.
+#[test]
+fn trigger_wipe_forty_at_four_seats_apnap() {
+    let mut w = world(1);
+    let objs = board(&mut w);
+    let wipe: Vec<Event> = objs.iter().map(|&(o, s)| destroy(o, s)).collect();
+    let mut seats = [0u8; 64];
+    let mut asked = 0usize;
+    let armed = gx_alloc::check::arm();
+    w.act(&wipe);
+    let n_pend = w.n_pending();
+    {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &Prog, &mut *w.x);
+        {
+            let mut cx =
+                Ctx::<NoJournal, (), St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+            assert!(control::trigger::hook(&mut cx).unwrap().is_some());
+        }
+        let mut out =
+            control::step::<NoJournal, (), St, StoreRng>(&mut w.g, &mut w.d, &mut (), &mut env);
+        while let Ok(Outcome::Decision(dec)) = out {
+            assert_eq!(dec.kind, DecisionKind::TriggerOrder);
+            seats[asked] = dec.seat;
+            asked += 1;
+            out = control::apply::<NoJournal, (), St, StoreRng>(
+                &mut w.g,
+                &mut w.d,
+                &mut (),
+                &mut env,
+                dec.tag,
+                0,
+            );
+        }
+        // The frame popped onto an empty control stack: nothing is left to run.
+        assert_eq!(out, Err(control::StepError::NoGame));
+    }
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(n_pend, 36, "nine others per watcher (603.10a, 'another')");
+    assert_eq!(w.n_pending(), 0);
+    // Eight decisions per seat (the ninth row goes alone), APNAP from seat 1.
+    assert_eq!(asked, 32);
+    let want: Vec<u8> = [1u8, 2, 3, 0].iter().flat_map(|&s| [s; 8]).collect();
+    assert_eq!(&seats[..32], &want[..]);
+    // The stack from the top: the last seat's nine first, the active seat's at the bottom (101.4).
+    let stack = zone::segment(&w.g.order, &w.g.zones, &n4::ZONE_HEADER_IDX, zone::stack(4));
+    let ctl: Vec<u8> = stack
+        .iter()
+        .map(|&s| w.g.slots[s as usize].controller())
+        .collect();
+    let want: Vec<u8> = [0u8, 3, 2, 1].iter().flat_map(|&s| [s; 9]).collect();
+    assert_eq!(ctl, want);
+}
+
+/// CR 603.3a, 603.10a, D17: the pending row keeps LKI images: the dying
+/// subject's pre-batch `chars`, and a dying source's own row.
+#[test]
+fn trigger_dies_reads_the_lki() {
+    let mut w = world(0);
+    let watch = w.create(0, stub::OWN_DEATH_WATCH);
+    let other = w.create(0, stub::VANILLA);
+    let seen = w.d.chars[48 * other.slot as usize..48 * other.slot as usize + 48].to_vec();
+    let armed = gx_alloc::check::arm();
+    w.act(&[destroy(other, 0)]);
+    assert_eq!(armed.disarm(), 0);
+    let p = w.pending();
+    assert_eq!(p.len(), 1);
+    assert_eq!(p[0].subject, other.to_u32());
+    assert_eq!(p[0].source, watch.to_u32());
+    assert_eq!(
+        p[0].source_lki, NO_LKI,
+        "the watcher is still on the battlefield"
+    );
+    let lki = w.g.lki[p[0].subject_lki as usize];
+    assert_eq!(lki.old, other.to_u32());
+    assert_eq!(lki.refs, 1);
+    assert_eq!(&lki.chars_copy[..], &seen[..], "pre-batch chars (608.2h)");
+    assert_eq!(lki.from, zone::battlefield(4));
+    assert_eq!(lki.to, zone::graveyard(0));
+
+    // The watcher dies with another: both LKI rows are held.
+    let other2 = w.create(0, stub::VANILLA);
+    let watch_now = ObjRef {
+        slot: watch.slot,
+        incarnation: w.g.slots[watch.slot as usize].incarnation,
+    };
+    let armed = gx_alloc::check::arm();
+    w.act(&[destroy(watch_now, 0), destroy(other2, 0)]);
+    assert_eq!(armed.disarm(), 0);
+    let p = w.pending();
+    assert_eq!(p.len(), 2);
+    let last = p.iter().find(|r| r.subject == other2.to_u32()).unwrap();
+    assert_ne!(last.source_lki, NO_LKI);
+    assert_eq!(w.g.lki[last.source_lki as usize].old, watch_now.to_u32());
+}
+
+/// CR 603.2c: "one or more" triggers once for the batch.
+#[test]
+fn trigger_one_or_more_once_per_batch() {
+    let mut w = world(0);
+    w.create(0, stub::BATCH_DEATH_WATCH);
+    let a = w.create(1, stub::VANILLA);
+    let b = w.create(1, stub::VANILLA);
+    let c = w.create(2, stub::VANILLA);
+    let armed = gx_alloc::check::arm();
+    w.act(&[destroy(a, 1), destroy(b, 1), destroy(c, 2)]);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(w.n_pending(), 1);
+}
+
+/// CR 603.6a, 603.2: an enters trigger is matched in phase 4, after the write.
+#[test]
+fn trigger_enters_after_write() {
+    let mut w = world(0);
+    w.create(0, stub::ENTER_WATCH);
+    assert_eq!(w.n_pending(), 1, "it sees itself enter");
+    let armed = gx_alloc::check::arm();
+    w.create(3, stub::VANILLA);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(w.n_pending(), 2);
+}
+
+/// CR 603.7, 603.7b: a once-only delayed trigger fires the first time and
+/// its record ends; the second event finds nothing.
+#[test]
+fn trigger_delayed_fires_once() {
+    let mut w = world(0);
+    let src = w.create(0, stub::VANILLA);
+    let rec = Delayed {
+        source: src.to_u32(),
+        named: 0,
+        routine: 0,
+        subject_filter: 0,
+        named_lki: NO_LKI,
+        expires: 0xFFFF,
+        kind: K::GainLife as u8,
+        qualifier: 0,
+        controller: 0,
+        flags: 1,
+        reserve: 0,
+    };
+    let gain = Event::new(K::GainLife, 0).with_seat(0).with_b(1);
+    let armed = gx_alloc::check::arm();
+    trigger::delay::<NoJournal, (), St>(&mut w.g, &mut w.d, &mut (), &rec, 0).unwrap();
+    w.act(&[gain]);
+    w.act(&[gain]);
+    assert_eq!(armed.disarm(), 0);
+    let p = w.pending();
+    assert_eq!(p.len(), 1);
+    assert_ne!(p[0].flags & pflag::DELAYED, 0);
+    assert!(w.g.delayed_free[0] & 1 != 0, "the record ended (603.7b)");
+}
+
+/// CR 603.4: "if you have 10 or more life" triggers at 20 life, then is
+/// false at resolution: the ability is removed and does nothing.
+#[test]
+fn trigger_intervening_if_false_at_resolution() {
+    let mut w = world(0);
+    w.g.seats[0].life = 20;
+    w.create(0, stub::UPKEEP_IF_TEN);
+    let upkeep = Event::new(K::StepBegin, 0).with_c(1).with_seat(15);
+    let armed = gx_alloc::check::arm();
+    w.act(&[upkeep]);
+    let n = w.n_pending();
+    {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &Prog, &mut *w.x);
+        let mut cx =
+            Ctx::<NoJournal, (), St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+        control::trigger::hook(&mut cx).unwrap();
+        let _ = control::step::<NoJournal, (), St, StoreRng>(&mut w.g, &mut w.d, &mut (), &mut env);
+    }
+    w.act(&[Event::new(K::LoseLife, 0).with_seat(0).with_b(15)]);
+    let top = zone::segment(&w.g.order, &w.g.zones, &n4::ZONE_HEADER_IDX, zone::stack(4))[0];
+    let obj = ObjRef {
+        slot: top,
+        incarnation: w.g.slots[top as usize].incarnation,
+    };
+    let hand = zone::segment(&w.g.order, &w.g.zones, &n4::ZONE_HEADER_IDX, zone::hand(0)).len();
+    let mut pcx = PullCx::new(&Prog, &mut *w.x);
+    let r =
+        trigger::resolve::<NoJournal, (), St>(&mut w.g, &mut w.d, &mut (), &mut pcx, obj).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(n, 1, "true at the event");
+    assert_eq!(r, Resolved::Removed);
+    assert_eq!(w.g.seats[0].life, 5);
+    assert_eq!(
+        zone::segment(&w.g.order, &w.g.zones, &n4::ZONE_HEADER_IDX, zone::hand(0)).len(),
+        hand
+    );
+    assert!(zone::segment(&w.g.order, &w.g.zones, &n4::ZONE_HEADER_IDX, zone::stack(4)).is_empty());
+}
+
+/// CR 603.8: "when you control no creatures" pends once; while it is
+/// pending or on the stack it does not pend again; once it leaves the
+/// stack it can.
+#[test]
+fn trigger_state_once_until_it_leaves() {
+    let mut w = world(0);
+    w.create(0, stub::NO_CREATURES);
+    let armed = gx_alloc::check::arm();
+    let state = |w: &mut World| {
+        let mut pcx = PullCx::new(&Prog, &mut *w.x);
+        trigger::check_state::<NoJournal, (), St>(&mut w.g, &mut w.d, &mut (), &mut pcx).unwrap()
+    };
+    let first = state(&mut w);
+    let again = state(&mut w);
+    {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &Prog, &mut *w.x);
+        let mut cx =
+            Ctx::<NoJournal, (), St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+        control::trigger::hook(&mut cx).unwrap();
+        let _ = control::step::<NoJournal, (), St, StoreRng>(&mut w.g, &mut w.d, &mut (), &mut env);
+    }
+    let on_stack = state(&mut w);
+    let top = zone::segment(&w.g.order, &w.g.zones, &n4::ZONE_HEADER_IDX, zone::stack(4))[0];
+    let obj = ObjRef {
+        slot: top,
+        incarnation: w.g.slots[top as usize].incarnation,
+    };
+    let mut pcx = PullCx::new(&Prog, &mut *w.x);
+    trigger::resolve::<NoJournal, (), St>(&mut w.g, &mut w.d, &mut (), &mut pcx, obj).unwrap();
+    let after = state(&mut w);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!((first, again, on_stack, after), (1, 0, 0, 1));
+}
+
+/// CR 603.12: a reflexive trigger pends from the resolving routine.
+#[test]
+fn trigger_reflexive_pends() {
+    let mut w = world(0);
+    let src = w.create(2, stub::VANILLA);
+    let armed = gx_alloc::check::arm();
+    trigger::reflexive::<NoJournal, (), St>(&mut w.g, &mut w.d, &mut (), src.to_u32(), 7, 2)
+        .unwrap();
+    assert_eq!(armed.disarm(), 0);
+    let p = w.pending();
+    assert_eq!(p.len(), 1);
+    assert_eq!(p[0].controller, 2);
+    assert_ne!(p[0].flags & pflag::REFLEXIVE, 0);
+}
+
+/// D6, D1: an undo mark over the wipe, its pending rows, LKI rows and their
+/// placement rolls back to the same store bytes; a delayed record survives
+/// a rollback of later events.
+#[test]
+fn trigger_rollback_byte_equal() {
+    let mut w = world(1);
+    let objs = board(&mut w);
+    let wipe: Vec<Event> = objs.iter().map(|&(o, s)| destroy(o, s)).collect();
+    let before = *w.g;
+    let armed = gx_alloc::check::arm();
+    let m = open_mark::<Undo, (), St>(&mut w.g, &()).unwrap();
+    {
+        let mut pcx = PullCx::new(&Prog, &mut *w.x);
+        act::act::<Undo, (), St>(&mut w.g, &mut w.d, &mut (), &mut pcx, &wipe, &[], &[]).unwrap();
+    }
+    let pended = w.n_pending();
+    {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &Prog, &mut *w.x);
+        {
+            let mut cx =
+                Ctx::<Undo, (), St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+            control::trigger::hook(&mut cx).unwrap();
+        }
+        let mut out =
+            control::step::<Undo, (), St, StoreRng>(&mut w.g, &mut w.d, &mut (), &mut env);
+        while let Ok(Outcome::Decision(dec)) = out {
+            out = control::apply::<Undo, (), St, StoreRng>(
+                &mut w.g,
+                &mut w.d,
+                &mut (),
+                &mut env,
+                dec.tag,
+                0,
+            );
+        }
+    }
+    rollback::<Undo, (), St>(&mut w.g, &mut w.d, &mut (), m, &mut [], &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(pended, 36);
+    assert!(*w.g == before, "rollback is byte-equal");
+
+    // A delayed record made before a mark is kept by its rollback (603.7, D1).
+    let rec = Delayed {
+        source: objs[0].0.to_u32(),
+        named_lki: NO_LKI,
+        expires: 0xFFFF,
+        kind: K::GainLife as u8,
+        ..Delayed::ZERO
+    };
+    let armed = gx_alloc::check::arm();
+    trigger::delay::<Undo, (), St>(&mut w.g, &mut w.d, &mut (), &rec, 0).unwrap();
+    let kept = *w.g;
+    let m = open_mark::<Undo, (), St>(&mut w.g, &()).unwrap();
+    emit::<Undo, (), St>(
+        &mut w.g,
+        &mut w.d,
+        &mut (),
+        &Event::new(K::DelayedEnd, 0).with_c(0),
+        &[],
+    )
+    .unwrap();
+    rollback::<Undo, (), St>(&mut w.g, &mut w.d, &mut (), m, &mut [], &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert!(*w.g == kept);
+    assert_eq!(w.g.delayed[0].kind, K::GainLife as u8);
+}

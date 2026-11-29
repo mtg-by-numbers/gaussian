@@ -590,6 +590,7 @@ fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> bool {
             generations: &[],
             sba_cand: &[],
             repl_index: &[],
+            trig_index: &[],
             chars: &[],
             ce_entries: r.parts.ce_entries,
             ce_orders: r.parts.ce_orders,

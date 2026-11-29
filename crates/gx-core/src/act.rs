@@ -68,6 +68,9 @@ pub enum ActError {
     Batch(EmitError),
     /// The `Replace` frame could not be pushed.
     Frame(StepError),
+    /// Phase 2 or 4 (observe) stopped: `trig_index` could not be pulled or
+    /// a `TriggerPend` was refused (08 "Cost and allocation").
+    Trigger(crate::trigger::TrigError),
 }
 
 impl From<ReplError> for ActError {
@@ -249,7 +252,7 @@ where
                 payload: p.payload,
                 obs,
             };
-            commit::<J, L, G, O>(g, d, log, p.events, batch, run)?;
+            commit::<J, L, G, O>(g, d, log, pcx, p.events, batch, run)?;
             return Ok(Acted::Done {
                 batch,
                 emitted: p.events.len() as u16,
@@ -355,7 +358,7 @@ where
             Ok(Acted::Suspended { frame, batch })
         }
         Phase1::Done => {
-            commit::<J, L, G, O>(g, d, log, rows.rows(), batch, run)?;
+            commit::<J, L, G, O>(g, d, log, pcx, rows.rows(), batch, run)?;
             Ok(Acted::Done {
                 batch,
                 emitted: rows.n as u16,
@@ -375,13 +378,32 @@ fn lki_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> Option<Slot> {
     r.slots.get(si as usize).copied()
 }
 
-/// The library's top card now: a `Draw` row names the card it draws when
-/// it is emitted, so draws an "instead" added draw in order (CR 121.2).
-fn draw_top<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> u32 {
+/// The card row `i` of `rows` draws, known before phase 2 (W4-13): a
+/// `Draw` row is the k-th draw of its seat in the batch, so it names the
+/// k-th card from the library's top as the batch found it; draws an
+/// "instead" added come in order (CR 121.2). Other rows are as proposed.
+fn resolved<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], i: usize, batch: u16) -> Event {
+    let ev = rows.get(i).copied().unwrap_or(Event::ZERO);
+    let mut row = Event { batch, ..ev };
+    if ev.event_kind() == Some(K::Draw) {
+        let seat = ev.seat();
+        let k = rows
+            .get(..i)
+            .unwrap_or(&[])
+            .iter()
+            .filter(|e| e.event_kind() == Some(K::Draw) && e.seat() == seat)
+            .count();
+        row.a = draw_nth(g, seat, k);
+    }
+    row
+}
+
+/// The `k`-th card from the top of `seat`'s library now, or 0 (empty).
+fn draw_nth<G: EmitStore + ?Sized>(g: &mut G, seat: u8, k: usize) -> u32 {
     let r = g.regions();
     let lib = zone::library(seat as usize);
     zone::segment(r.order, r.zones, r.index, lib)
-        .first()
+        .get(k)
         .and_then(|&slot| {
             r.slots.get(slot as usize).map(|s| ObjRef {
                 slot,
@@ -391,39 +413,53 @@ fn draw_top<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> u32 {
         .map_or(0, ObjRef::to_u32)
 }
 
-/// Phases 2 to 4 over the final rows, each stamped with `batch`. Phase 3 is
-/// all or nothing: it runs under an undo mark of its own (as `emit_batch`
-/// does), so a refused row rolls back the batch id and every row before it
-/// (F9). An empty batch writes nothing and takes no id.
-fn commit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized, O>(
+/// Phases 2 to 4 over the final rows, each stamped with `batch` (D4, 08
+/// "Flow"). Phase 2 matches the look-back entries of the pre-batch
+/// `trig_index` against every member ([`crate::trigger::look_back`]).
+/// Phase 3 is all or nothing: it runs under an undo mark of its own (as
+/// `emit_batch` does), so a refused row (or a refused `TriggerPend`) rolls
+/// back the batch id and every row before it (F9); its tail emits one
+/// `TriggerPend` per phase-2 match. Phase 4 observes the other entries
+/// ([`crate::trigger::after_write`]). An empty batch writes nothing and
+/// takes no id.
+fn commit<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
+    pcx: &mut PullCx<'_>,
     rows: &[Event],
     batch: u16,
     run: Run<'_, O>,
 ) -> Result<(), ActError>
 where
+    G::Derived: Buffer,
     O: observe::Observe + ?Sized,
 {
     if rows.is_empty() {
         return Ok(());
     }
-    for ev in rows {
-        let ev = Event { batch, ..*ev };
+    let mut matches = crate::trigger::Matches::EMPTY;
+    let stamped = |ev: &Event| Event { batch, ..*ev };
+    for i in 0..rows.len() {
+        let ev = resolved(g, rows, i, batch);
         let lki = lki_of(g, &ev);
         run.obs.look_back(&ev, lki.as_ref());
     }
+    crate::trigger::look_back(g, d, pcx, rows, batch, &mut matches).map_err(ActError::Trigger)?;
     let m = open_mark::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
-    if let Err(err) = emit_rows::<J, L, G>(g, d, log, rows, batch, run.payload) {
+    let res = emit_rows::<J, L, G>(g, d, log, rows, batch, run.payload).and_then(|()| {
+        crate::trigger::pend::<J, L, G>(g, d, log, rows, batch, &matches).map_err(ActError::Trigger)
+    });
+    if let Err(err) = res {
         rollback::<J, L, G>(g, d, log, m, &mut [], &[]).map_err(ActError::Batch)?;
         return Err(err);
     }
     close_mark(g, m).map_err(|e| ActError::Batch(EmitError::Mark(e)))?;
     for ev in rows {
-        run.obs.after_write(&Event { batch, ..*ev });
+        run.obs.after_write(&stamped(ev));
     }
-    Ok(())
+    crate::trigger::after_write::<J, L, G>(g, d, log, pcx, rows, batch, &matches)
+        .map_err(ActError::Trigger)
 }
 
 /// Phase 3: takes the batch id, then emits every row in order.
@@ -437,9 +473,11 @@ fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 ) -> Result<(), ActError> {
     take_batch(g, batch)?;
     for (i, ev) in rows.iter().enumerate() {
+        // The current top is the k-th card phase 2 named ([`resolved`]):
+        // the batch's earlier draws took the k cards above it.
         let mut row = Event { batch, ..*ev };
         if row.event_kind() == Some(K::Draw) {
-            row.a = draw_top(g, row.seat());
+            row.a = draw_nth(g, row.seat(), 0);
         }
         emit::<J, L, G>(g, d, log, &row, payload)
             .map_err(|err| ActError::Emit { row: i as u16, err })?;

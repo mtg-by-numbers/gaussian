@@ -408,6 +408,7 @@ fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32
         repl_index: &[],
         chars: &*r.parts.chars,
         ce_entries: &[],
+        trig_index: &[],
         ce_orders: &[],
     };
     let sc = &mut *r.parts.sba_cand;

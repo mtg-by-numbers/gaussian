@@ -317,6 +317,7 @@ fn step_error(e: act::ActError, f: FrameRef) -> StepError {
         }
         act::ActError::Replace(_) => StepError::BadFrame(f.at),
         act::ActError::Emit { err, .. } | act::ActError::Batch(err) => err.into(),
+        act::ActError::Trigger(t) => crate::trigger::step_error(t),
     }
 }
 

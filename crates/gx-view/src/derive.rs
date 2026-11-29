@@ -154,11 +154,16 @@ pub const SPECS: [Spec; COUNT] = [
         seat_inputs: 0,
         built: true,
     },
-    stub(
-        ViewId::TrigIndex,
-        "trig_index",
-        ViewId::Ce.bit() | ViewId::Chars.bit(),
-    ),
+    // `trig_index` depends on `ce` and `chars` (08); its sources' triggered
+    // abilities are read through `trig_index::stub` until `chars` carries them.
+    Spec {
+        id: ViewId::TrigIndex,
+        name: "trig_index",
+        deps: ViewId::Ce.bit() | ViewId::Chars.bit(),
+        slot_inputs: crate::trig_index::SLOT_INPUTS,
+        seat_inputs: crate::trig_index::SEAT_INPUTS,
+        built: true,
+    },
     // `repl_index` depends on `ce` and `chars` (07). Its sources' abilities
     // are still read through `repl_index::stub` until `chars` carries them.
     Spec {
@@ -262,6 +267,10 @@ pub struct Facts<'a> {
     pub shields: &'a [Shield],
     /// The shield free mask (set = free).
     pub shields_free: &'a [u32],
+    /// The delayed trigger records (08, D1): `trig_index` sources.
+    pub delayed: &'a [gx_state::store::d08_triggers::Delayed],
+    /// The delayed free mask (set = free).
+    pub delayed_free: &'a [u32],
 }
 
 impl Facts<'_> {
@@ -287,6 +296,8 @@ pub struct Parts<'a> {
     pub sba_cand: &'a mut [u8],
     /// The `repl_index` region (07).
     pub repl_index: &'a mut [u8],
+    /// The `trig_index` region (08).
+    pub trig_index: &'a mut [u8],
     /// `chars`: one 48-byte `ChEntry` per slot (06).
     pub chars: &'a mut [u8],
     /// `ce` entries: 32 bytes each, S/2 of them (06).
@@ -307,6 +318,8 @@ pub struct View<'a> {
     pub sba_cand: &'a [u8],
     /// The `repl_index` region.
     pub repl_index: &'a [u8],
+    /// The `trig_index` region.
+    pub trig_index: &'a [u8],
     /// `chars`.
     pub chars: &'a [u8],
     /// `ce` entries.
@@ -421,6 +434,8 @@ macro_rules! layout {
                     index: &gx_state::store::$m::ZONE_HEADER_IDX,
                     shields: &self.shields,
                     shields_free: &self.shields_free,
+                    delayed: &self.delayed,
+                    delayed_free: &self.delayed_free,
                 }
             }
         }
@@ -435,6 +450,7 @@ macro_rules! layout {
                     },
                     sba_cand: &mut self.sba_cand,
                     repl_index: &mut self.repl_index,
+                    trig_index: &mut self.trig_index,
                     chars: &mut self.chars,
                     ce_entries: &mut self.ce_entries,
                     ce_orders: &mut self.ce_orders,
@@ -447,6 +463,7 @@ macro_rules! layout {
                     generations: &self.generations,
                     sba_cand: &self.sba_cand,
                     repl_index: &self.repl_index,
+                    trig_index: &self.trig_index,
                     chars: &self.chars,
                     ce_entries: &self.ce_entries,
                     ce_orders: &self.ce_orders,
@@ -590,6 +607,7 @@ fn check(facts: &Facts<'_>, parts: &Parts<'_>, work: &WorkParts<'_>) -> Result<(
         && parts.ce_orders.len() == 14 * (s / 2)
         && crate::sba_cand::region_fits(parts.sba_cand.len(), s)
         && crate::repl_index::Layout::of(parts.repl_index.len(), s).is_some()
+        && crate::trig_index::region_fits(parts.trig_index.len(), s)
         && work.walk.len() == s
         && work.started.len() * 64 >= s
         && work.sets.len() == 64 * (s / 32)
@@ -657,6 +675,7 @@ where
             ViewId::Ce => crate::ce::refresh(&mut r)?,
             ViewId::Chars => crate::chars::refresh(&mut r)?,
             ViewId::ReplIndex => crate::repl_index::refresh(&mut r)?,
+            ViewId::TrigIndex => crate::trig_index::refresh(&mut r)?,
             ViewId::SbaCand => crate::sba_cand::refresh(&mut r)?,
             other => return Err(DeriveError::NotBuilt(other)),
         };

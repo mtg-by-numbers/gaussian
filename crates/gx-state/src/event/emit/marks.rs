@@ -281,9 +281,23 @@ impl<B: MarkOps> UndoTarget for Restore<'_, '_, '_, B> {
                 true
             }
             region::CONTROL => self.control(rec.target, off, p),
+            reg => self.records(reg, rec.target, off, p),
+        }
+    }
+}
+
+impl<B: MarkOps> Restore<'_, '_, '_, B> {
+    /// The record regions: `ce` records (06) and the trigger records,
+    /// pending area, delayed records and LKI rows (08, D17).
+    fn records(&mut self, reg: u8, target: u16, off: usize, p: &[u8]) -> bool {
+        match reg {
             region::CE => {
                 self.facets |= facet::CE;
-                super::ce::restore(self.r, self.d, rec.target, off, p)
+                super::ce::restore(self.r, self.d, target, off, p)
+            }
+            region::PENDING | region::LKI => {
+                self.facets |= facet::PENDING | facet::DELAYED | facet::LKI;
+                super::triggers::restore(self.r, reg, target, off, p)
             }
             _ => false,
         }
@@ -442,6 +456,14 @@ fn split_marks<'x, B: ?Sized>(
         locked_free,
         shields,
         shields_free,
+        pending,
+        pending_free,
+        delayed,
+        delayed_free,
+        trig_records,
+        trig_free,
+        lki,
+        lki_free,
         history,
         control,
         turn_plan,
@@ -469,6 +491,14 @@ fn split_marks<'x, B: ?Sized>(
         locked_free,
         shields,
         shields_free,
+        pending,
+        pending_free,
+        delayed,
+        delayed_free,
+        trig_records,
+        trig_free,
+        lki,
+        lki_free,
         history,
         control,
         turn_plan,

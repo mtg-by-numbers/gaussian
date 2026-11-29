@@ -147,11 +147,12 @@ fn sba_hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Some(Flow::Continue))
 }
 
-/// Hook into the `TriggerOrder` frame (08): stub, no trigger is pending yet.
+/// Hook into the `TriggerOrder` frame (08 "Placement"): state triggers
+/// pend, then pending triggers go on the stack in APNAP order (CR 603.3b).
 fn trigger_hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    _cx: &mut Ctx<'_, '_, J, L, G, C>,
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<Option<Flow>, StepError> {
-    Ok(None)
+    super::trigger::hook(cx)
 }
 
 /// The top object of the stack (CR 117.7, 405.5).
