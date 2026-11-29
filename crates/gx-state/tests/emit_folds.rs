@@ -1,0 +1,465 @@
+//! `emit`: every folded kind writes only its write-set, sets dirty and bumps
+//! generations; unsupported kinds and bad operands change nothing; batches,
+//! zone-move classes and the `Full` log interface (docs/hld/03-events-journal.md
+//! "Algorithms", "Event batches", "Bucket keys", "Invariants and verify"; D4, D5, D11).
+
+gx_alloc::install!();
+
+use gx_state::event::verify::StoreFacets;
+use gx_state::event::{
+    self, Event, EventKind, Purpose, SourceFlag, WRITES, bucket, counter, designation, emit,
+    emit_batch, facet, next_batch, open_mark, rollback, tally,
+};
+use gx_state::journal::{Full, FullLog, FullMark, NoJournal, Undo};
+use gx_state::rng::{ChanceSource, Rng, Xoshiro256};
+use gx_state::store::{ObjRef, n4};
+use gx_state::zone::{self, Cause, Pos, ZoneClass, pack_dest, status};
+
+type St = n4::Store;
+type Dv = n4::Derived;
+
+fn boxed() -> (Box<St>, Box<Dv>) {
+    let mut g = Box::new(St::EMPTY);
+    g.set_rng(&Xoshiro256::from_seed(7));
+    (g, Box::new(Dv::ZERO))
+}
+
+/// Emits under `NoJournal` and checks the write-set: no facet outside `WRITES[kind]` changed,
+/// and an error changed nothing.
+fn checked(g: &mut St, d: &mut Dv, ev: Event, payload: &[u16]) -> Result<ObjRef, event::EmitError> {
+    let before = *g;
+    let r = emit::<NoJournal, (), St>(g, d, &mut (), &ev, payload);
+    match r {
+        Ok(_) => {
+            let t = before.touched(g);
+            assert_eq!(
+                t & !WRITES[ev.kind as usize],
+                0,
+                "kind {} wrote {t:#x}",
+                ev.kind
+            );
+        }
+        Err(_) => assert!(before == *g, "a failed emit changed the store"),
+    }
+    r
+}
+
+fn create(g: &mut St, d: &mut Dv, slot: u16, card: u16, owner: u8, to: u8, pos: Pos) -> ObjRef {
+    let ev = Event::zone_move(0, slot as u32, pack_dest(to, pos), Cause::Create)
+        .with_b(card as u32 | (owner as u32) << 24);
+    checked(g, d, ev, &[]).unwrap()
+}
+
+/// A four-seat game: 10 cards in each library, 2 in each hand, 3 creatures on the battlefield.
+fn game() -> (Box<St>, Box<Dv>) {
+    let (mut g, mut d) = boxed();
+    let mut slot = 0;
+    for s in 0..4u8 {
+        for _ in 0..10 {
+            create(
+                &mut g,
+                &mut d,
+                slot,
+                100 + slot,
+                s,
+                zone::library(s as usize),
+                Pos::Bottom,
+            );
+            slot += 1;
+        }
+        for _ in 0..2 {
+            create(
+                &mut g,
+                &mut d,
+                slot,
+                100 + slot,
+                s,
+                zone::hand(s as usize),
+                Pos::Bottom,
+            );
+            slot += 1;
+        }
+    }
+    for _ in 0..3 {
+        create(
+            &mut g,
+            &mut d,
+            slot,
+            100 + slot,
+            0,
+            zone::battlefield(4),
+            Pos::Bottom,
+        );
+        slot += 1;
+    }
+    (g, d)
+}
+
+fn obj(g: &St, slot: u16) -> u32 {
+    g.obj(slot).unwrap().to_u32()
+}
+
+/// Every folded kind keeps to its write-set and sets dirty its subject (03 "Algorithms").
+#[test]
+fn each_fold_writes_only_its_write_set() {
+    let (mut g, mut d) = game();
+    let creature = 48;
+    let armed = gx_alloc::check::arm();
+    let a = obj(&g, creature);
+    checked(&mut g, &mut d, Event::tap(1, a), &[]).unwrap();
+    assert_ne!(g.slots[creature as usize].status & status::TAPPED, 0);
+    checked(&mut g, &mut d, Event::untap(1, a), &[]).unwrap();
+    let dmg = Event::new(EventKind::MarkDamage, 1)
+        .with_a(a)
+        .with_c(3)
+        .with_flags(1);
+    checked(&mut g, &mut d, dmg, &[]).unwrap();
+    assert_eq!(g.slots[creature as usize].damage, 3);
+    assert_ne!(g.slots[creature as usize].status & status::DEATHTOUCHED, 0);
+    checked(
+        &mut g,
+        &mut d,
+        Event::new(EventKind::ClearDamage, 1).with_a(a),
+        &[],
+    )
+    .unwrap();
+    assert_eq!(g.slots[creature as usize].damage, 0);
+    checked(&mut g, &mut d, Event::gain_life(1, 2, 5, 0), &[]).unwrap();
+    checked(&mut g, &mut d, Event::lose_life(1, 2, 2, 0), &[]).unwrap();
+    assert_eq!({ g.seats[2].life }, 3);
+    assert_eq!(g.history[2][tally::LIFE_GAINED], 5);
+    assert_eq!(g.history[2][tally::LIFE_LOST], 2);
+    // Four counter kinds: three inline cells, the fourth in the spill pool (01 "counter cell").
+    for id in 1..=4u32 {
+        let ev = Event::new(EventKind::AddCounters, 1)
+            .with_a(a)
+            .with_c(id | 2 << 8);
+        checked(&mut g, &mut d, ev, &[]).unwrap();
+    }
+    let sp = g.slots[creature as usize].spill;
+    assert_ne!(sp, zone::END);
+    assert_eq!(g.counter_spill[sp as usize].cell, 4 | 2 << 8);
+    let rm = Event::new(EventKind::RemoveCounters, 1)
+        .with_a(a)
+        .with_c(4 | 5 << 8);
+    checked(&mut g, &mut d, rm, &[]).unwrap();
+    assert_eq!(g.slots[creature as usize].spill, zone::END);
+    let poison = Event::new(EventKind::AddCounters, 1)
+        .with_seat(1)
+        .with_c(counter::POISON as u32 | 3 << 8);
+    checked(&mut g, &mut d, poison, &[]).unwrap();
+    assert_eq!(g.seats[1].poison, 3);
+    let mon = Event::new(EventKind::Designate, 1)
+        .with_seat(3)
+        .with_c(designation::MONARCH as u32);
+    checked(&mut g, &mut d, mon, &[]).unwrap();
+    assert_eq!(g.seats[3].designations, 1);
+    let tl = Event::new(EventKind::Tally, 1)
+        .with_seat(0)
+        .with_c(tally::FIRST as u32 | 1 << 8);
+    checked(&mut g, &mut d, tl, &[]).unwrap();
+    let left = Event::new(EventKind::SeatLeaves, 1).with_b(0b1000);
+    checked(&mut g, &mut d, left, &[]).unwrap();
+    assert_eq!({ g.header.seat_fields }[4], 0b1000);
+    // A cast from hand: PushSpell bumps the incarnation; the old ref is stale (CR 400.7, 601.2a).
+    let card = obj(&g, 10);
+    let spell = checked(
+        &mut g,
+        &mut d,
+        Event::new(EventKind::PushSpell, 1).with_a(card),
+        &[],
+    )
+    .unwrap();
+    assert_eq!(g.zone_slots(zone::stack(4)), &[10]);
+    assert_ne!(spell.to_u32(), card);
+    assert_eq!(
+        checked(&mut g, &mut d, Event::tap(1, card), &[]),
+        Err(event::EmitError::Stale(card))
+    );
+    // Destroy: battlefield to graveyard.
+    let die = Event::zone_move(
+        1,
+        a,
+        pack_dest(zone::graveyard(0), Pos::Top),
+        Cause::Destroy,
+    );
+    checked(&mut g, &mut d, die, &[]).unwrap();
+    assert_eq!(g.zone_slots(zone::graveyard(0)), &[creature]);
+    assert_eq!(armed.disarm(), 0);
+    let dv = d.regions_dirty(creature as usize);
+    assert_eq!(
+        dv & WRITES[EventKind::ZoneMove as usize],
+        WRITES[EventKind::ZoneMove as usize]
+    );
+}
+
+trait DirtyOf {
+    fn regions_dirty(&mut self, slot: usize) -> u64;
+    fn generation_of(&mut self, bit: u8) -> u32;
+}
+impl DirtyOf for Dv {
+    fn regions_dirty(&mut self, slot: usize) -> u64 {
+        event::EmitDerived::regions(self).dirty_slot(slot)
+    }
+    fn generation_of(&mut self, bit: u8) -> u32 {
+        event::EmitDerived::regions(self).generation(bit as usize)
+    }
+}
+
+/// Draw moves the library's top card to the hand as a new object; an empty
+/// library moves nothing and sets the drew-from-empty flag (CR 121.1, 704.5b).
+#[test]
+fn draw_moves_the_top_card_or_flags_an_empty_library() {
+    let (mut g, mut d) = game();
+    let top = g.zone_slots(zone::library(1))[0];
+    let ev = Event::draw(1, 1, obj(&g, top));
+    let gen_before = d.generation_of(facet::bit::DRAW_TALLY);
+    checked(&mut g, &mut d, ev, &[]).unwrap();
+    assert_eq!(*g.zone_slots(zone::hand(1)).last().unwrap(), top);
+    assert_eq!(g.history[1][tally::DRAWS], 1);
+    assert_eq!(d.generation_of(facet::bit::DRAW_TALLY), gen_before + 1);
+    // Wrong card named: stale, nothing changes.
+    let o = obj(&g, top);
+    assert!(checked(&mut g, &mut d, Event::draw(1, 1, o), &[]).is_err());
+    let (mut e, mut de) = boxed();
+    checked(&mut e, &mut de, Event::draw(1, 0, 0), &[]).unwrap();
+    assert_eq!(e.seats[0].flags & zone::DREW_EMPTY, zone::DREW_EMPTY);
+}
+
+/// `Chance` from `Rng` folds the store's own generator forward and checks the
+/// value; `Shuffle` permutes the library's card identities and bumps every
+/// incarnation (CR 701.24a, 705, 706; D20).
+#[test]
+fn chance_and_shuffle_write_the_generator_back() {
+    let (mut g, mut d) = game();
+    let mut r = Rng::new(g.rng().unwrap());
+    let v = r.chance(Purpose::Die, 20).unwrap();
+    let wrong = Event::chance(1, Purpose::Die, 20, (v + 1) % 20, SourceFlag::Rng);
+    assert_eq!(
+        checked(&mut g, &mut d, wrong, &[]),
+        Err(event::EmitError::Divergence(EventKind::Chance))
+    );
+    checked(
+        &mut g,
+        &mut d,
+        Event::chance(1, Purpose::Die, 20, v, SourceFlag::Rng),
+        &[],
+    )
+    .unwrap();
+    assert_eq!(g.rng(), Some(r.state));
+    let lib: Vec<u16> = g.zone_slots(zone::library(2)).to_vec();
+    let cards: Vec<u16> = lib.iter().map(|&s| g.slots[s as usize].card).collect();
+    let incs: Vec<u16> = lib
+        .iter()
+        .map(|&s| g.slots[s as usize].incarnation)
+        .collect();
+    checked(
+        &mut g,
+        &mut d,
+        Event::shuffle(1, 2, 0, SourceFlag::Rng),
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        g.zone_slots(zone::library(2)),
+        &lib[..],
+        "order entries stay; identities move"
+    );
+    let mut after: Vec<u16> = lib.iter().map(|&s| g.slots[s as usize].card).collect();
+    assert_ne!(after, cards);
+    after.sort();
+    assert_eq!(after, cards);
+    for (i, &s) in lib.iter().enumerate() {
+        assert_eq!(g.slots[s as usize].incarnation, incs[i] + 1);
+        assert_eq!(g.slots[s as usize].known, 0);
+    }
+    // A taped order is applied as given.
+    let order: Vec<u16> = (0..10).rev().collect();
+    let before: Vec<u16> = lib.iter().map(|&s| g.slots[s as usize].card).collect();
+    checked(
+        &mut g,
+        &mut d,
+        Event::shuffle(1, 2, 0, SourceFlag::Tape),
+        &order,
+    )
+    .unwrap();
+    let now: Vec<u16> = lib.iter().map(|&s| g.slots[s as usize].card).collect();
+    assert_eq!(now, before.iter().rev().copied().collect::<Vec<_>>());
+    assert!(
+        checked(
+            &mut g,
+            &mut d,
+            Event::shuffle(1, 2, 0, SourceFlag::Tape),
+            &[0, 0]
+        )
+        .is_err()
+    );
+}
+
+/// Kinds with no fold yet, and undefined kind bytes, are errors that change nothing.
+#[test]
+fn unsupported_and_undefined_kinds_change_nothing() {
+    let (mut g, mut d) = game();
+    let armed = gx_alloc::check::arm();
+    for k in EventKind::ALL {
+        if event::FOLDED & k.mask() == 0 {
+            let a = obj(&g, 48);
+            let r = checked(&mut g, &mut d, Event::new(k, 1).with_a(a), &[]);
+            assert_eq!(r, Err(event::EmitError::Unsupported(k)), "{k:?}");
+        }
+    }
+    let mut bad = Event::new(EventKind::Tap, 1);
+    bad.kind = 63;
+    assert_eq!(
+        checked(&mut g, &mut d, bad, &[]),
+        Err(event::EmitError::Undefined(63))
+    );
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// Generations only go up (D11): each emit bumps every facet of its write-set once.
+#[test]
+fn generations_bump_per_written_facet() {
+    let (mut g, mut d) = game();
+    let t0 = d.generation_of(facet::bit::TAPPED);
+    let l0 = d.generation_of(facet::bit::LIFE);
+    let o = obj(&g, 48);
+    checked(&mut g, &mut d, Event::tap(1, o), &[]).unwrap();
+    let o = obj(&g, 49);
+    checked(&mut g, &mut d, Event::tap(1, o), &[]).unwrap();
+    assert_eq!(d.generation_of(facet::bit::TAPPED), t0 + 2);
+    assert_eq!(d.generation_of(facet::bit::LIFE), l0);
+}
+
+/// A batch is one id from `batch_next`, stamped on every row, emitted in order (CR 603.2c, 704.3; D4).
+#[test]
+fn a_batch_carries_one_id_and_ids_advance() {
+    let (mut g, mut d) = game();
+    let id0 = next_batch(&mut *g).unwrap();
+    let mut rows = [
+        Event::tap(0, obj(&g, 48)),
+        Event::tap(0, obj(&g, 49)),
+        Event::tap(0, obj(&g, 50)),
+    ];
+    let mut out = [ObjRef::NONE; 3];
+    let armed = gx_alloc::check::arm();
+    let id =
+        emit_batch::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut rows, &[], &mut out).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(id, id0.wrapping_add(1));
+    assert!(rows.iter().all(|r| r.batch == id));
+    assert_eq!({ g.header.batch_next }, id.wrapping_add(1));
+    // A bad row stops the batch there.
+    let mut rows = [Event::untap(0, obj(&g, 48)), Event::tap(0, 0xdead)];
+    let e = emit_batch::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut rows, &[], &mut []);
+    assert_eq!(e.unwrap_err().0, 1);
+    assert_eq!(g.slots[48].status & status::TAPPED, 0);
+}
+
+/// Dies, discard, mill, enters and cease listeners get distinct buckets (D5, 03 "Bucket keys").
+#[test]
+fn zone_move_classes_split_buckets() {
+    let n = 4;
+    let bf = zone::battlefield(n);
+    let die = zone::zone_class(Cause::Destroy as u8, bf, zone::graveyard(0), n);
+    let discard = zone::zone_class(Cause::Discard as u8, zone::hand(0), zone::graveyard(0), n);
+    let mill = zone::zone_class(Cause::Mill as u8, zone::library(0), zone::graveyard(0), n);
+    let enter = zone::zone_class(Cause::Create as u8, zone::NONE, bf, n);
+    let cease = zone::zone_class(Cause::Cease as u8, bf, zone::NONE, n);
+    assert_eq!(die, ZoneClass::Die);
+    assert_eq!(discard, ZoneClass::ToGraveyard);
+    assert_eq!(mill, ZoneClass::ToGraveyard);
+    assert_eq!(enter, ZoneClass::Enter);
+    assert_eq!(cease, ZoneClass::Cease);
+    assert_eq!(
+        zone::zone_class(0, zone::exile(n), zone::ANTE, n),
+        ZoneClass::Other
+    );
+    assert_eq!(
+        zone::zone_class(0, bf, zone::command(n), n),
+        ZoneClass::LeaveOther
+    );
+    let (bd, bx) = (
+        bucket::id(EventKind::ZoneMove, die),
+        bucket::id(EventKind::ZoneMove, discard),
+    );
+    assert_ne!(bd, bx);
+    assert_ne!(bd, bucket::NONE);
+    const { assert!(bucket::COUNT <= bucket::MAX) };
+    assert_eq!(
+        bucket::id(EventKind::FramePush, ZoneClass::Enter),
+        bucket::NONE
+    );
+    assert_eq!(
+        bucket::id(EventKind::StickerPut, ZoneClass::Enter),
+        bucket::NONE
+    );
+    // Every bucket id is distinct.
+    let mut seen = [false; 64];
+    for k in EventKind::ALL {
+        for c in 0..ZoneClass::COUNT as u8 {
+            let b = bucket::id(k, ZoneClass::from_u8(c).unwrap());
+            if b != bucket::NONE && (k == EventKind::ZoneMove || c == 0) {
+                assert!(!seen[b as usize], "{k:?} {c}");
+                seen[b as usize] = true;
+            }
+        }
+    }
+}
+
+/// A test double of gx-log's ring: rows and a rolling hash.
+struct Log {
+    rows: [Event; 64],
+    n: u32,
+    hash: u64,
+}
+impl FullLog for Log {
+    fn append(&mut self, ev: &Event) {
+        self.rows[self.n as usize % 64] = *ev;
+        self.n += 1;
+        for b in ev.to_bytes() {
+            self.hash = (self.hash ^ b as u64).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+    fn mark(&self) -> FullMark {
+        FullMark {
+            ring_tail: self.n,
+            reserve: 0,
+            chain_hash: self.hash,
+        }
+    }
+    fn restore(&mut self, m: FullMark) {
+        self.n = m.ring_tail;
+        self.hash = m.chain_hash;
+    }
+}
+
+/// Under `Full` every event goes to the log; a rollback truncates it to the
+/// mark's tail and hash, so no event of the attempt remains (03 "Undo marks", D6).
+#[test]
+fn full_log_appends_and_rolls_back_to_the_mark() {
+    let (mut g, mut d) = game();
+    let mut log = Log {
+        rows: [Event::ZERO; 64],
+        n: 0,
+        hash: 1,
+    };
+    let t = Event::tap(1, obj(&g, 48));
+    emit::<Full, Log, St>(&mut g, &mut d, &mut log, &t, &[]).unwrap();
+    assert_eq!(log.n, 1);
+    let (n0, h0) = (log.n, log.hash);
+    let snap = *g;
+    let armed = gx_alloc::check::arm();
+    let m = open_mark::<Full, Log, St>(&mut g, &log).unwrap();
+    let o = obj(&g, 49);
+    emit::<Full, Log, St>(&mut g, &mut d, &mut log, &Event::tap(2, o), &[]).unwrap();
+    emit::<Full, Log, St>(&mut g, &mut d, &mut log, &Event::gain_life(2, 0, 3, 0), &[]).unwrap();
+    assert_eq!(log.n, 3);
+    rollback::<Full, Log, St>(&mut g, &mut d, &mut log, m, &mut [], &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!((log.n, log.hash), (n0, h0));
+    assert!(*g == snap);
+    // `Undo` keeps nothing in a log; `()` is the no-op log.
+    let o = obj(&g, 49);
+    emit::<Undo, (), St>(&mut g, &mut d, &mut (), &Event::tap(1, o), &[]).unwrap();
+}

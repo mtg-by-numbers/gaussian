@@ -247,6 +247,30 @@ pub enum Cause {
     Meld = 14,
 }
 
+impl Cause {
+    /// The cause with this code, if defined.
+    pub const fn from_u8(v: u8) -> Option<Self> {
+        Some(match v {
+            0 => Self::Effect,
+            1 => Self::Destroy,
+            2 => Self::Sacrifice,
+            3 => Self::Exile,
+            4 => Self::Discard,
+            5 => Self::Mill,
+            6 => Self::Counter,
+            7 => Self::Resolve,
+            8 => Self::Play,
+            9 => Self::Cost,
+            10 => Self::Sba,
+            11 => Self::Leave,
+            12 => Self::Create,
+            13 => Self::Cease,
+            14 => Self::Meld,
+            _ => return None,
+        })
+    }
+}
+
 /// Why a fold did nothing. The store is unchanged when one is returned.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MoveError {
@@ -288,6 +312,9 @@ pub mod status {
     pub const REVEALED: u16 = 1 << 10;
     /// Face down in a pile (CR 406.4).
     pub const PILE_DOWN: u16 = 1 << 11;
+    /// Dealt damage by a source with deathtouch since damage was last cleared
+    /// (CR 704.5h; facet `DEATHTOUCHED`, written by `MarkDamage` and `ClearDamage`).
+    pub const DEATHTOUCHED: u16 = 1 << 12;
     /// The bits a zone move keeps: what the object is, not what happened to
     /// it. A token stays a token until it ceases to exist (CR 111.7, 111.8),
     /// and a spell copy stays a copy (CR 707.10a).
@@ -410,6 +437,14 @@ pub const FREE_SLOT: Slot = {
     s.origin = END;
     s.spill = END;
     s
+};
+
+/// A free counter spill cell: as `Store::EMPTY` lays it, with no next link.
+pub const FREE_CELL: CounterCell = CounterCell {
+    cell: 0,
+    stamp: 0,
+    next: END,
+    slot: 0,
 };
 
 /// A new incarnation: one more, skipping 0, so an all-zero ObjRef never
@@ -574,7 +609,7 @@ impl Parts<'_> {
             && steps < self.counter_spill.len()
         {
             let next = self.counter_spill[cell as usize].next;
-            self.counter_spill[cell as usize] = CounterCell::ZERO;
+            self.counter_spill[cell as usize] = FREE_CELL;
             set_bit(self.counter_free, cell as usize, true);
             cell = next;
             steps += 1;
@@ -609,4 +644,196 @@ impl Parts<'_> {
             .zone;
         self.move_slot(slot, from, stack(self.n), Pos::Top)
     }
+}
+
+// ---------------------------------------------------------------- destinations
+
+/// The position code of [`Pos::Bottom`] in a packed destination.
+pub const POS_BOTTOM: u16 = 0xFFFF;
+
+/// A `ZoneMove` row's `c`: the destination zone in the low byte and the
+/// position in the high 16 bits (top 0, `FromTop(k)` k, bottom 0xFFFF; 03,
+/// `ZoneMove` "c to zone and position").
+pub const fn pack_dest(to: u8, pos: Pos) -> u32 {
+    let p = match pos {
+        Pos::Top => 0,
+        Pos::Bottom => POS_BOTTOM,
+        Pos::FromTop(k) => {
+            if k == POS_BOTTOM {
+                POS_BOTTOM - 1
+            } else {
+                k
+            }
+        }
+    };
+    to as u32 | (p as u32) << 8
+}
+
+/// The destination zone and position of a packed `c` ([`pack_dest`]).
+pub const fn unpack_dest(c: u32) -> (u8, Pos) {
+    let to = (c & 0xff) as u8;
+    let pos = match (c >> 8) as u16 {
+        0 => Pos::Top,
+        POS_BOTTOM => Pos::Bottom,
+        k => Pos::FromTop(k),
+    };
+    (to, pos)
+}
+
+// ---------------------------------------------------------------- zone-move classes
+
+/// A `ZoneMove` event's qualifier (03 "Bucket keys", D5): which class of move
+/// it is, so dies, enters, exile and draw listeners never share one bucket.
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ZoneClass {
+    /// Any zone to the battlefield, `Create` included.
+    Enter = 0,
+    /// Battlefield to graveyard (CR 700.4).
+    Die = 1,
+    /// Battlefield to exile.
+    LeaveExile = 2,
+    /// Battlefield to hand.
+    LeaveHand = 3,
+    /// Battlefield to library.
+    LeaveLibrary = 4,
+    /// Battlefield to the stack or the command zone (not in 03's table).
+    LeaveOther = 5,
+    /// Cause `Cease`, to zone `NONE` (CR 111.7).
+    Cease = 6,
+    /// Any other zone to a graveyard: discard, mill, countered.
+    ToGraveyard = 7,
+    /// Any other zone to exile.
+    ToExile = 8,
+    /// Any other zone to a hand.
+    ToHand = 9,
+    /// Any other zone to a library.
+    ToLibrary = 10,
+    /// To the stack.
+    ToStack = 11,
+    /// To the command zone (CR 903.9).
+    ToCommand = 12,
+    /// To or from a reserved zone (15's landings).
+    Other = 13,
+}
+
+impl ZoneClass {
+    /// Classes defined.
+    pub const COUNT: usize = 14;
+    /// The class with this code, if defined.
+    pub const fn from_u8(v: u8) -> Option<Self> {
+        Some(match v {
+            0 => Self::Enter,
+            1 => Self::Die,
+            2 => Self::LeaveExile,
+            3 => Self::LeaveHand,
+            4 => Self::LeaveLibrary,
+            5 => Self::LeaveOther,
+            6 => Self::Cease,
+            7 => Self::ToGraveyard,
+            8 => Self::ToExile,
+            9 => Self::ToHand,
+            10 => Self::ToLibrary,
+            11 => Self::ToStack,
+            12 => Self::ToCommand,
+            13 => Self::Other,
+            _ => return None,
+        })
+    }
+    /// The class's bit in an index's `zq: u16` mask (03 "Bucket keys").
+    pub const fn bit(self) -> u16 {
+        1 << self as u8
+    }
+}
+
+/// Zone kinds `ZQ` is indexed by ([`ZoneKind`] as usize).
+pub const ZONE_KINDS: usize = 16;
+/// Causes `ZQ` is indexed by (a cause set is one u32, 03).
+pub const CAUSES: usize = 32;
+
+const fn kind_at(i: usize) -> ZoneKind {
+    match i {
+        0 => ZoneKind::Library,
+        1 => ZoneKind::Hand,
+        2 => ZoneKind::Graveyard,
+        3 => ZoneKind::Battlefield,
+        4 => ZoneKind::Stack,
+        5 => ZoneKind::Exile,
+        6 => ZoneKind::Command,
+        7 => ZoneKind::Ante,
+        8 => ZoneKind::SubgameHeld,
+        9 => ZoneKind::AttractionDeck,
+        10 => ZoneKind::Junkyard,
+        11 => ZoneKind::SchemeDeck,
+        12 => ZoneKind::PlanarDeck,
+        13 => ZoneKind::ContraptionDeck,
+        14 => ZoneKind::Scrapheap,
+        _ => ZoneKind::None,
+    }
+}
+
+const fn is_reserved(k: ZoneKind) -> bool {
+    !matches!(
+        k,
+        ZoneKind::Library
+            | ZoneKind::Hand
+            | ZoneKind::Graveyard
+            | ZoneKind::Battlefield
+            | ZoneKind::Stack
+            | ZoneKind::Exile
+            | ZoneKind::Command
+            | ZoneKind::None
+    )
+}
+
+/// The class of a move by `cause` from a `from` zone to a `to` zone (03 "Bucket keys").
+pub const fn classify(cause: u8, from: ZoneKind, to: ZoneKind) -> ZoneClass {
+    use ZoneKind as K;
+    if cause == Cause::Cease as u8 {
+        return ZoneClass::Cease;
+    }
+    if is_reserved(from) || is_reserved(to) {
+        return ZoneClass::Other;
+    }
+    match (from, to) {
+        (_, K::Battlefield) => ZoneClass::Enter,
+        (K::Battlefield, K::Graveyard) => ZoneClass::Die,
+        (K::Battlefield, K::Exile) => ZoneClass::LeaveExile,
+        (K::Battlefield, K::Hand) => ZoneClass::LeaveHand,
+        (K::Battlefield, K::Library) => ZoneClass::LeaveLibrary,
+        (K::Battlefield, _) => ZoneClass::LeaveOther,
+        (_, K::Graveyard) => ZoneClass::ToGraveyard,
+        (_, K::Exile) => ZoneClass::ToExile,
+        (_, K::Hand) => ZoneClass::ToHand,
+        (_, K::Library) => ZoneClass::ToLibrary,
+        (_, K::Stack) => ZoneClass::ToStack,
+        (_, K::Command) => ZoneClass::ToCommand,
+        _ => ZoneClass::Other,
+    }
+}
+
+/// `ZQ[cause][from][to]`: the zone-move class of every (cause, from-kind,
+/// to-kind), as a `ZoneClass` code (03 "Bucket keys"). One load per probe.
+pub static ZQ: [[[u8; ZONE_KINDS]; ZONE_KINDS]; CAUSES] = {
+    let mut t = [[[0u8; ZONE_KINDS]; ZONE_KINDS]; CAUSES];
+    let mut c = 0;
+    while c < CAUSES {
+        let mut f = 0;
+        while f < ZONE_KINDS {
+            let mut z = 0;
+            while z < ZONE_KINDS {
+                t[c][f][z] = classify(c as u8, kind_at(f), kind_at(z)) as u8;
+                z += 1;
+            }
+            f += 1;
+        }
+        c += 1;
+    }
+    t
+};
+
+/// The zone-move class of a move by `cause` from zone number `from` to `to` at `n` seats.
+pub fn zone_class(cause: u8, from: u8, to: u8, n: usize) -> ZoneClass {
+    let q = ZQ[cause as usize % CAUSES][kind(from, n) as usize][kind(to, n) as usize];
+    ZoneClass::from_u8(q).unwrap_or(ZoneClass::Other)
 }

@@ -5,11 +5,22 @@
 //! This module holds the 16-byte event row (`Event`, generated from
 //! `docs/hld/layouts/03-event.toml` into `store::d03_events_journal`), its
 //! typed constructors, the generated catalogue (`EventKind`, `WRITES`, facets)
-//! and the kind masks 07 and 08 cite. `emit` lands with the store (next wave).
+//! and the kind masks 07 and 08 cite; `emit`, its folds, event batches and
+//! rollback ([`emit`](mod@emit)); the facet-to-field map ([`verify`]); the
+//! bucket keys of 07 and 08 ([`bucket`]).
 
 // Event kinds, write-sets, facets and chars fields from docs/hld/spec/
 // (tools/gen/events.py); generated at build time, never committed.
 include!(env!("GX_GEN_EVENTS"));
+
+pub mod bytes;
+pub mod emit;
+pub mod verify;
+
+pub use emit::{
+    DerivedRegions, EmitDerived, EmitError, EmitStore, FOLDED, Regions, close_mark, emit,
+    emit_batch, keep, next_batch, open_mark, rollback,
+};
 
 /// The 16-byte event row (03 "Data"), generated from `docs/hld/layouts/03-event.toml`.
 pub use crate::store::d03_events_journal::Event;
@@ -47,6 +58,137 @@ pub mod kinds {
     pub const K_FACE: u128 = K::TurnFaceUp.mask() | K::TurnFaceDown.mask() | K::SetFace.mask();
     /// The frame events, journalled by `Full` only (D17).
     pub const K_FRAME: u128 = K::FramePush.mask() | K::FramePop.mask() | K::FrameSet.mask();
+}
+
+/// This-turn tally ids: the index into a seat's `history` row (01 ledger,
+/// `history: [[u16; 64]; N]`), and the facet each id belongs to (03 names
+/// `LIFE_TALLY`, `DRAW_TALLY`, `CAST_TALLY`, `TALLY` and `HISTORY` but gives
+/// them no ids; these are this module's).
+pub mod tally {
+    use super::facet::{self, FacetSet};
+    /// Life gained this turn (`GainLife`, CR 119.9 counts).
+    pub const LIFE_GAINED: usize = 0;
+    /// Life lost this turn (`LoseLife`).
+    pub const LIFE_LOST: usize = 1;
+    /// Cards drawn this turn (`Draw`, CR 121).
+    pub const DRAWS: usize = 2;
+    /// Spells cast this turn (`CastCommitted`).
+    pub const CASTS: usize = 3;
+    /// Commander casts (CR 903.8).
+    pub const COMMANDER_CASTS: usize = 4;
+    /// The first id the `Tally` kind may write.
+    pub const FIRST: usize = 5;
+    /// The first `HISTORY` id (combat and `Act` history).
+    pub const HISTORY_FROM: usize = 48;
+    /// Ids per seat.
+    pub const COUNT: usize = 64;
+
+    /// The facet of tally `id`.
+    pub const fn facet_of(id: usize) -> FacetSet {
+        match id {
+            LIFE_GAINED | LIFE_LOST => facet::LIFE_TALLY,
+            DRAWS => facet::DRAW_TALLY,
+            CASTS | COMMANDER_CASTS => facet::CAST_TALLY,
+            FIRST..HISTORY_FROM => facet::TALLY,
+            HISTORY_FROM..COUNT => facet::HISTORY,
+            _ => facet::ALL,
+        }
+    }
+}
+
+/// Seat counter ids: `AddCounters` and `RemoveCounters` on a seat (`seat` set,
+/// `SEAT_COUNTERS`; glossary: poison, rad, energy). Object counter ids are the
+/// program's counter kinds, 1 to 255; 0 is an empty cell.
+pub mod counter {
+    /// Poison (CR 122.1f).
+    pub const POISON: u8 = 1;
+    /// Rad (CR 122.1i).
+    pub const RAD: u8 = 2;
+    /// Energy (CR 122.1g).
+    pub const ENERGY: u8 = 3;
+}
+
+/// Seat designation ids for `Designate` and `Undesignate` (`c` low byte; the
+/// value in bits 8 to 23). Bits 0 to 7 are the seat's `designations` bits.
+pub mod designation {
+    /// The monarch (CR 725).
+    pub const MONARCH: u8 = 0;
+    /// The initiative (CR 726).
+    pub const INITIATIVE: u8 = 1;
+    /// The city's blessing (CR 702.131).
+    pub const CITYS_BLESSING: u8 = 2;
+    /// Speed (CR 702.179): the seat's `speed` byte takes the value.
+    pub const SPEED: u8 = 8;
+}
+
+/// Dense bucket ids for 07's and 08's indexes (03 "Bucket keys", D5): a key
+/// is (kind, qualifier), the qualifier a `ZoneMove`'s zone-move class and
+/// empty for every other kind. Only keys an entry can name get a bucket:
+/// kinds no listener reads (frame bookkeeping, decisions, the trigger, effect
+/// and link records, tallies) and the reserved-for-deferred kinds have none.
+pub mod bucket {
+    use super::EventKind as K;
+    use crate::zone::ZoneClass;
+
+    /// No bucket.
+    pub const NONE: u8 = 0xFF;
+    /// At most this many buckets (03).
+    pub const MAX: usize = 64;
+
+    /// Kinds with no bucket (besides the reserved-for-deferred ones).
+    pub const UNNAMED: u128 = K::FramePush.mask()
+        | K::FramePop.mask()
+        | K::FrameSet.mask()
+        | K::SetDecision.mask()
+        | K::ChoiceMade.mask()
+        | K::PriorityTo.mask()
+        | K::TriggerPend.mask()
+        | K::TriggerPut.mask()
+        | K::Tally.mask()
+        | K::LinkSet.mask()
+        | K::LinkClear.mask()
+        | K::DelayedAdd.mask()
+        | K::DelayedEnd.mask()
+        | K::CeAdd.mask()
+        | K::CeEnd.mask()
+        | K::ShieldUse.mask();
+
+    const fn build() -> ([u8; 128], usize) {
+        let mut t = [NONE; 128];
+        let mut next = 0usize;
+        let mut i = 0;
+        while i < 128 {
+            let bit = 1u128 << i;
+            if super::USED & bit != 0 && super::DEFERRED & bit == 0 && UNNAMED & bit == 0 {
+                t[i] = next as u8;
+                next += if i == K::ZoneMove as usize {
+                    ZoneClass::COUNT
+                } else {
+                    1
+                };
+            }
+            i += 1;
+        }
+        (t, next)
+    }
+
+    /// The first bucket of each kind (`ZoneMove` owns one per class), or [`NONE`].
+    pub const BASE: [u8; 128] = build().0;
+    /// Buckets in use.
+    pub const COUNT: usize = build().1;
+    const _: () = assert!(COUNT <= MAX);
+
+    /// The bucket of key (kind, class); `class` is read for `ZoneMove` only.
+    pub const fn id(kind: K, class: ZoneClass) -> u8 {
+        let b = BASE[kind as usize];
+        if b == NONE {
+            NONE
+        } else if matches!(kind, K::ZoneMove) {
+            b + class as u8
+        } else {
+            b
+        }
+    }
 }
 
 /// Why a kind catalogue breaks 03's invariants ([`check_catalogue`]).
@@ -149,6 +291,8 @@ pub enum Purpose {
     Planar = 3,
     /// Random seating.
     Seating = 4,
+    /// A reroll of a die (CR 706.8b).
+    Reroll = 5,
 }
 
 impl Purpose {
@@ -160,6 +304,7 @@ impl Purpose {
             2 => Some(Self::Pick),
             3 => Some(Self::Planar),
             4 => Some(Self::Seating),
+            5 => Some(Self::Reroll),
             _ => None,
         }
     }
