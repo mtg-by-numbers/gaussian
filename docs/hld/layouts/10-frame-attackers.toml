@@ -1,0 +1,15 @@
+[record]
+name = "10-frame-attackers"
+title = "DeclareAttackers frame: 32 bytes"
+size = 32
+fields = [
+  { name = "header", bytes = 8, type = "frame header", kind = "control" },
+  { name = "seat", bytes = 1, type = "seat", kind = "seats", note = "the attacking seat (CR 508.1)" },
+  { name = "flags", bytes = 1, type = "u8 bits", kind = "control", note = "finished; attackers tapped" },
+  { name = "cursor", bytes = 2, type = "slot u16", kind = "control", note = "the first slot still a candidate (D16: slot order)" },
+  { name = "declared", bytes = 2, type = "u16", kind = "counters", note = "attackers declared by this frame" },
+  { name = "bound", bytes = 2, type = "u16", kind = "counters", note = "requirement maximum M (CR 508.1d), 0 with no requirement" },
+  { name = "mark", bytes = 4, type = "u32", kind = "control", note = "undo mark handle opened at CR 508.1a" },
+  { name = "batch", bytes = 2, type = "u16", kind = "control", note = "event batch of the declaration" },
+  { name = "reserve", bytes = 10, kind = "reserve" },
+]

@@ -1,0 +1,13 @@
+[record]
+name = "10-frame-damage"
+title = "CombatDamage frame: 24 bytes"
+size = 24
+fields = [
+  { name = "header", bytes = 8, type = "frame header", kind = "control" },
+  { name = "step", bytes = 1, type = "u8", kind = "control", note = "0 first-strike step, 1 regular step (CR 510.4)" },
+  { name = "flags", bytes = 1, type = "u8 bits", kind = "control", note = "damage proposed" },
+  { name = "cursor", bytes = 2, type = "row u16", kind = "control", note = "assignment cursor: the combatant row being assigned" },
+  { name = "left", bytes = 2, type = "u16", kind = "counters", note = "damage the row at the cursor has left to assign" },
+  { name = "batch", bytes = 2, type = "u16", kind = "control", note = "event batch of the damage step" },
+  { name = "reserve", bytes = 8, kind = "reserve" },
+]

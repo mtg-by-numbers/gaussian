@@ -39,7 +39,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::{self, Point};
 use gx_view::derive::{Buffer, ViewId};
 
-use super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError, choose, priority};
+use super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError, choose, combat, priority};
 use crate::act::{self, ActError, Acted};
 
 /// Step ids (the `StepBegin` and `StepEnd` operand; CR 500.1), in base
@@ -166,6 +166,9 @@ pub mod flag {
     /// whether it happened (the plan's cursor) and ends the step's
     /// durations, or skips the step.
     pub const PROPOSED: u8 = 16;
+    /// The end of combat's removals were proposed (CR 511.3): the stage
+    /// records it before it proposes, so a suspended batch never repeats.
+    pub const COMBAT_ENDED: u8 = 32;
 }
 
 const H: usize = FrameHeader::SIZE;
@@ -460,7 +463,14 @@ fn actions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
         id::DRAW if here => draw(cx, f.at, a)?,
-        id::ATTACKERS => declare_attackers(cx)?,
+        // CR 508.1, 509.1, 510.1: the combat frames (10).
+        id::ATTACKERS if here => {
+            combat::attack::push(cx, a as u8)?;
+        }
+        id::BLOCKERS => combat::block::push(cx)?,
+        id::DAMAGE => {
+            combat::damage::push(cx)?;
+        }
         _ => {}
     }
     Ok(())
@@ -485,19 +495,10 @@ fn phasing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// CR 508.1 declaring attackers: **not built** (10's `DeclareAttackers`
-/// frame); no creature attacks, so the declare blockers and combat damage
-/// steps are skipped (508.8, [`crate::control::turn`]).
-fn declare_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    _cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> Result<(), StepError> {
-    Ok(())
-}
-
-/// Whether any creature attacks this combat (CR 508.8). Stub: no attack is
-/// ever declared yet.
-pub fn attackers_declared<G: EmitStore>(_g: &mut G) -> bool {
-    false
+/// Whether any creature attacks this combat (CR 508.8): a live attacker
+/// row in the combatant table.
+pub fn attackers_declared<G: EmitStore>(g: &mut G) -> bool {
+    combat::any_attacker(g)
 }
 
 /// CR 514.3a: whether SBAs were performed or abilities triggered during this
@@ -640,6 +641,16 @@ fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     end_after(cx, f, n, Point::Cleanup)
 }
 
+/// CR 511.3: as the combat phase ends, every combatant is removed from
+/// combat and "until end of combat" effects end, in one batch through `act`.
+fn end_combat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: u16,
+) -> Result<(), StepError> {
+    let n = combat::end_rows(cx, 0)?;
+    end_after(cx, f, n, Point::EndOfCombat)
+}
+
 /// CR 500.4: unspent mana empties from each seat's pool as the step ends;
 /// `EmptyPool` is emitted only for a pool that holds something.
 fn empty_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -668,6 +679,11 @@ fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     step: u8,
 ) -> Result<(), StepError> {
     let at = f.at as usize;
+    let fl = cx.read(at + FLAGS, 1) as u8;
+    if step == id::END_COMBAT && fl & flag::COMBAT_ENDED == 0 {
+        cx.set(at + FLAGS, 1, (fl | flag::COMBAT_ENDED) as u64)?;
+        return end_combat(cx, f.at);
+    }
     let b = cx.batch()?;
     empty_pools(cx, b)?;
     cx.emit_with(&Event::new(K::StepEnd, b).with_c(step as u32), &[])?;

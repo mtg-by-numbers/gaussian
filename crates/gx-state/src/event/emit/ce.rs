@@ -73,6 +73,8 @@ pub mod dur {
     pub const WHILE_CONTROLLED: u8 = 4;
     /// Until the record's controller's next turn begins (CR 611.2b).
     pub const UNTIL_YOUR_NEXT_TURN: u8 = 5;
+    /// Until end of combat: ends as the combat phase ends (CR 511.3).
+    pub const END_OF_COMBAT: u8 = 6;
 }
 
 /// u16 words of a staged record.

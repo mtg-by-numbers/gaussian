@@ -1,5 +1,223 @@
 //! `gx-core::control::combat`: DeclareAttackers, DeclareBlockers, CombatDamage (CR 506 to 511).
 //!
 //! Design: [10-combat.md](../../../../../docs/hld/10-combat.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
+//!
+//! The `Step` frame pushes one combat frame per combat step that needs one
+//! ([`attack::push`] in the declare attackers step, [`block::push`] in the
+//! declare blockers step, [`damage::push`] in the combat damage step) and
+//! proposes the end of combat's removals itself ([`end_rows`], CR 511.3).
+//! Declarations are one creature per action (D16): an option is offered only
+//! when it is legal, every declaration is one `act` call with one
+//! `DeclareAttacker` or `DeclareBlocker` row, and the combatant table in the
+//! store is the only combat state.
+//!
+//! What `chars` cannot give yet (02-signature assigns no keyword bits, so
+//! [`gx_view::chars::keywords`] is always 0): haste (CR 702.10, so a
+//! summoning-sick creature never attacks), vigilance (702.20, so every
+//! attacker taps), first and double strike (702.7, 702.4: only the regular
+//! damage step runs), trample (702.19), deathtouch's lethal 1 (702.2c), and
+//! every evasion check of 702 (flying, reach and the rest: any untapped
+//! creature may block any attacker attacking its controller).
 
+use gx_state::event::EmitStore;
+use gx_state::event::emit::{combat_at, combat_role};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::store::d10_combat::{BlockPair, Combatant};
+use gx_state::zone::{self, status};
+use gx_view::chars;
+use gx_view::derive::Buffer;
+use gx_view::derive::ViewId;
+
+use super::{Ctx, GameStore};
+
+pub mod attack;
+pub mod block;
+pub mod damage;
 pub mod solver;
+
+/// Card-type bits of `chars::types` (02-signature order).
+pub mod ty {
+    /// Battle (CR 310).
+    pub const BATTLE: u16 = 1 << 1;
+    /// Creature.
+    pub const CREATURE: u16 = 1 << 3;
+    /// Planeswalker.
+    pub const PLANESWALKER: u16 = 1 << 11;
+}
+
+/// Bits of an attack target operand that name a seat; a target operand of
+/// [`TARGET_OBJ`] or more names the permanent in slot `t - TARGET_OBJ`.
+pub const TARGET_OBJ: u32 = 16;
+
+/// An action operand: a slot in bits 12 to 23 and a 12-bit second operand
+/// (an attack target or an attacker's row).
+pub const fn operand(slot: u16, x: u32) -> u32 {
+    (slot as u32) << 12 | (x & 0xFFF)
+}
+
+/// The slot and second operand of [`operand`].
+pub const fn split(arg: u32) -> (u16, u32) {
+    ((arg >> 12) as u16, arg & 0xFFF)
+}
+
+/// What one battlefield slot is, for a declaration: its current ObjRef,
+/// status, controller (layer 2), card types, power and toughness.
+#[derive(Clone, Copy, Debug)]
+pub struct Unit {
+    /// The object.
+    pub obj: ObjRef,
+    /// Its slot status bits.
+    pub status: u16,
+    /// Its controller after layer 2 (D12).
+    pub controller: u8,
+    /// Card types after layer 4.
+    pub types: u16,
+    /// Power after layer 7.
+    pub power: i16,
+    /// Toughness after layer 7.
+    pub toughness: i16,
+    /// Damage marked.
+    pub damage: u16,
+}
+
+/// Pulls `chars` once for a declaration or a damage step (10: inputs are
+/// read at fixed points). A failed pull leaves the view as it was.
+pub fn pull<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) {
+    let _ = cx.pull(ViewId::Chars);
+}
+
+/// Slot `slot` when it is a live, phased-in battlefield permanent.
+pub fn unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: usize,
+) -> Option<Unit> {
+    let bf = zone::battlefield(cx.layout_seats());
+    let (obj, st, dmg) = {
+        let r = cx.g.regions();
+        let s = r.slots.get(slot)?;
+        if s.zone != bf || s.incarnation == 0 || s.status & status::PHASED_OUT != 0 {
+            return None;
+        }
+        (
+            ObjRef {
+                slot: slot as u16,
+                incarnation: s.incarnation,
+            },
+            s.status,
+            s.damage,
+        )
+    };
+    let v = cx.d.view();
+    let e = chars::get(&v, slot)?;
+    Some(Unit {
+        obj,
+        status: st,
+        controller: e.controller(),
+        types: chars::types(&e),
+        power: e.power,
+        toughness: e.toughness,
+        damage: dmg,
+    })
+}
+
+/// Slots in the store.
+pub fn slots<G: EmitStore>(g: &mut G) -> usize {
+    g.regions().slots.len()
+}
+
+/// Combatant row `i` while it is in use.
+pub fn row<G: EmitStore>(g: &mut G, i: usize) -> Option<Combatant> {
+    let r = g.regions();
+    if i >= rows(&*r.combat) {
+        return None;
+    }
+    r.combatants.get(i).copied()
+}
+
+/// Block pair `i` while it is in use.
+pub fn pair<G: EmitStore>(g: &mut G, i: usize) -> Option<BlockPair> {
+    let r = g.regions();
+    let n = u16_at(&*r.combat, combat_at::N_PAIRS) as usize;
+    if i >= n {
+        return None;
+    }
+    r.block_pairs.get(i).copied()
+}
+
+/// Rows in use (live and removed).
+pub fn rows(header: &[u8]) -> usize {
+    u16_at(header, combat_at::N_COMBATANTS) as usize
+}
+
+/// Rows in use in `g`'s table.
+pub fn n_rows<G: EmitStore>(g: &mut G) -> usize {
+    rows(&*g.regions().combat)
+}
+
+/// Pairs in use in `g`'s table.
+pub fn n_pairs<G: EmitStore>(g: &mut G) -> usize {
+    u16_at(&*g.regions().combat, combat_at::N_PAIRS) as usize
+}
+
+/// The header's defending-seat mask (CR 506.2).
+pub fn defending<G: EmitStore>(g: &mut G) -> u8 {
+    g.regions()
+        .combat
+        .get(combat_at::DEFENDING)
+        .copied()
+        .unwrap_or(0)
+}
+
+fn u16_at(b: &[u8], at: usize) -> u16 {
+    match (b.get(at), b.get(at + 1)) {
+        (Some(&l), Some(&h)) => u16::from_le_bytes([l, h]),
+        _ => 0,
+    }
+}
+
+/// Whether row `c` is a live creature of `role`.
+pub fn is<G: EmitStore>(g: &mut G, c: &Combatant, role: u8) -> bool {
+    c.flags & combat_role::MASK == role
+        && gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(c.obj)).is_some()
+}
+
+/// Whether any creature attacks this combat (CR 508.8).
+pub fn any_attacker<G: EmitStore>(g: &mut G) -> bool {
+    (0..n_rows(g)).any(|i| row(g, i).is_some_and(|c| is(g, &c, combat_role::ATTACKER)))
+}
+
+/// The seat an attack target names: a seat, or the controller of the
+/// attacked permanent (`None` once it is gone, CR 506.4c).
+pub fn target_seat<G: EmitStore>(g: &mut G, n: usize, t: u32) -> Option<u8> {
+    if (t as usize) < n {
+        return Some(t as u8);
+    }
+    let r = g.regions();
+    let s = gx_state::store::resolve(r.slots, ObjRef::from_u32(t))?;
+    r.slots.get(s as usize).map(|x| x.controller())
+}
+
+/// One `RemoveFromCombat` row per live combatant, staged from row `from` of
+/// `env.staged` (CR 511.3); returns the rows staged.
+pub fn end_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    from: usize,
+) -> Result<usize, super::StepError> {
+    let mut k = 0;
+    for i in 0..n_rows(cx.g) {
+        let Some(c) = row(cx.g, i) else { continue };
+        let live = gx_state::store::resolve(cx.g.regions().slots, ObjRef::from_u32(c.obj));
+        if c.obj == 0 || live.is_none() {
+            continue;
+        }
+        let ev = gx_state::event::Event::new(gx_state::event::EventKind::RemoveFromCombat, 0)
+            .with_a(c.obj);
+        super::step::stage(cx, from + k, ev)?;
+        k += 1;
+    }
+    Ok(k)
+}

@@ -292,6 +292,10 @@ impl<B: MarkOps> UndoTarget for Restore<'_, '_, '_, B> {
                 true
             }
             region::CONTROL => self.control(rec.target, off, p),
+            region::COMBAT => {
+                self.facets |= facet::COMBAT;
+                super::combat::restore(self.r, self.d, rec.target, off, p)
+            }
             reg => self.records(reg, rec.target, off, p),
         }
     }
@@ -483,6 +487,9 @@ fn split_marks<'x, B: ?Sized>(
         control,
         turn_plan,
         frames,
+        combat,
+        combatants,
+        block_pairs,
         mb,
     } = r;
     let rest = Regions {
@@ -522,6 +529,9 @@ fn split_marks<'x, B: ?Sized>(
         control,
         turn_plan,
         frames,
+        combat,
+        combatants,
+        block_pairs,
         mb: stub,
     };
     (mb, rest)

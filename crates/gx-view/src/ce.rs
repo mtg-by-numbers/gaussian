@@ -503,6 +503,8 @@ pub enum Point {
     TurnBegins(u8),
     /// Any check: "for as long as" conditions that no longer hold end.
     Check,
+    /// The combat phase ends: "until end of combat" ends (511.3).
+    EndOfCombat,
 }
 
 /// What [`watch`] found.
@@ -524,7 +526,7 @@ fn ends_at(f: &Facts<'_>, v: &View<'_>, rec: &CeRecord, at: Point) -> bool {
         })
     };
     match (rec.dur_kind, at) {
-        (dur::END_OF_TURN, Point::Cleanup) => true,
+        (dur::END_OF_TURN, Point::Cleanup) | (dur::END_OF_COMBAT, Point::EndOfCombat) => true,
         (dur::UNTIL_STEP, Point::StepBegins(code)) => rec.until == code,
         (dur::UNTIL_YOUR_NEXT_TURN, Point::TurnBegins(s)) => rec.controller() == s,
         (dur::WHILE_ON_BATTLEFIELD, _) => on_bf(rec.until).is_none(),

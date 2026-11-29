@@ -1,0 +1,210 @@
+//! `gx-core::control::combat::block`: the `DeclareBlockers` frame (CR 509.1).
+//!
+//! Design: [10-combat.md](../../../../../docs/hld/10-combat.md) "Flow"; D16.
+//!
+//! Each defending seat declares in APNAP order from the active seat (CR
+//! 509.1, 101.4): the frame poses `BLOCK(slot, row)` for every untapped,
+//! phased-in creature the seat controls that is not blocking yet, and every
+//! live attacker attacking that seat or a planeswalker it controls (509.1a),
+//! then `DONE`. Choosing one proposes one `DeclareBlocker` through `act`.
+//! `DONE` passes to the next defending seat; after the last the frame pops.
+//! A creature blocks at most one attacker (no "can block an additional
+//! creature" check records yet, 509.1a). The pinned rules have no damage
+//! assignment order (509 and 510 at the 2026-11-06 release), so blockers
+//! declare nothing more.
+
+use core::mem::offset_of;
+
+use gx_state::event::emit::combat_role;
+use gx_state::event::{Event, EventKind as K};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::d04_control_stack::FrameHeader;
+use gx_state::store::d10_combat::FrameBlockers;
+use gx_state::zone::status;
+
+use super::{Unit, operand, split, ty};
+use crate::control::step::propose_one;
+use crate::control::{
+    Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, priority,
+};
+use crate::legal::{Sink, arg_of, class, class_of, code};
+
+/// The frame's stages (its header `pc`).
+pub mod pc {
+    /// Offer one more blocker for the current seat, or finish it.
+    pub const DECLARE: u16 = 0;
+    /// Pop.
+    pub const POP: u16 = 1;
+}
+
+const H: usize = FrameHeader::SIZE;
+const SEAT: usize = offset_of!(FrameBlockers, seat);
+const DONE: usize = offset_of!(FrameBlockers, done);
+const DECLARED: usize = offset_of!(FrameBlockers, declared);
+
+/// The next defending seat after `done`, in APNAP order from the active seat.
+fn next_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    done: u8,
+) -> Option<u8> {
+    let def = super::defending(cx.g) & cx.live_mask() & !done;
+    let a = crate::control::step::active(cx.g);
+    let n = cx.seats();
+    priority::apnap(a, def, n).next()
+}
+
+/// Pushes the frame at the first defending seat; with none, pushes nothing.
+pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    let Some(seat) = next_seat(cx, 0) else {
+        return Ok(());
+    };
+    let mut body = [0u8; FrameBlockers::SIZE - H];
+    if let Some(b) = body.get_mut(SEAT - H) {
+        *b = seat;
+    }
+    cx.push(FrameKind::DeclareBlockers, pc::DECLARE, &body)?;
+    Ok(())
+}
+
+/// The frame's handler.
+pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Flow, StepError> {
+    if f.pc != pc::DECLARE {
+        cx.pop()?;
+        return Ok(Flow::Continue);
+    }
+    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    let here = cx.live_mask() & (1 << seat) != 0;
+    let mut s = Sink::nth(0);
+    if here {
+        options(cx, f, &mut s);
+    }
+    if s.found().is_some_and(|c| class_of(c) == class::BLOCK) {
+        return Ok(Flow::Decide(Ask {
+            seat,
+            answerer: seat,
+            kind: DecisionKind::DeclareBlockers,
+        }));
+    }
+    finish_seat(cx, f)?;
+    Ok(Flow::Continue)
+}
+
+/// The current seat is done: on to the next defending seat, or pop.
+fn finish_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), StepError> {
+    let at = f.at as usize;
+    let seat = cx.read(at + SEAT, 1) as u8;
+    let done = cx.read(at + DONE, 1) as u8 | 1 << seat;
+    cx.set(at + DONE, 1, done as u64)?;
+    match next_seat(cx, done) {
+        Some(s) => cx.set(at + SEAT, 1, s as u64),
+        None => cx.set_pc(f.at, pc::POP),
+    }
+}
+
+/// The legal list: `BLOCK` codes in blocker slot then attacker row order,
+/// then `DONE`.
+pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    _kind: DecisionKind,
+    sink: &mut Sink,
+) {
+    if options(cx, f, sink) {
+        sink.push(code(class::DONE, 0));
+    }
+}
+
+fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    sink: &mut Sink,
+) -> bool {
+    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    super::pull(cx);
+    let n = super::slots(cx.g);
+    for slot in 0..n {
+        let Some(u) = super::unit(cx, slot) else {
+            continue;
+        };
+        if !blocker(&u, seat) {
+            continue;
+        }
+        for row in 0..super::n_rows(cx.g) {
+            if attacks(cx, row, seat)
+                && super::solver::block_extendable(slot as u16, row as u32)
+                && !sink.push(code(class::BLOCK, operand(slot as u16, row as u32)))
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// CR 509.1a: an untapped creature `seat` controls, not in combat yet.
+fn blocker(u: &Unit, seat: u8) -> bool {
+    u.controller == seat
+        && u.types & ty::CREATURE != 0
+        && u.status & (status::TAPPED | status::ATTACKING | status::BLOCKING) == 0
+}
+
+/// Whether row `row` is a live attacker attacking `seat` or a permanent it
+/// controls.
+fn attacks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    row: usize,
+    seat: u8,
+) -> bool {
+    let Some(c) = super::row(cx.g, row) else {
+        return false;
+    };
+    let n = cx.seats();
+    super::is(cx.g, &c, combat_role::ATTACKER)
+        && super::target_seat(cx.g, n, c.target) == Some(seat)
+}
+
+/// The answer: `BLOCK` proposes one `DeclareBlocker`; `DONE` ends the seat.
+pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    _d: Decision,
+    action: u32,
+) -> Result<(), StepError> {
+    match class_of(action) {
+        class::DONE => finish_seat(cx, f),
+        class::BLOCK => declare(cx, f, arg_of(action)),
+        _ => Err(StepError::OutOfRange),
+    }
+}
+
+fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    arg: u32,
+) -> Result<(), StepError> {
+    let (slot, row) = split(arg);
+    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    super::pull(cx);
+    let u = super::unit(cx, slot as usize).ok_or(StepError::OutOfRange)?;
+    if !blocker(&u, seat) || !attacks(cx, row as usize, seat) {
+        return Err(StepError::OutOfRange);
+    }
+    let c = super::row(cx.g, row as usize).ok_or(StepError::OutOfRange)?;
+    let at = f.at as usize + DECLARED;
+    let k = cx.read(at, 2);
+    cx.set(at, 2, k.saturating_add(1))?;
+    let ev = Event::new(K::DeclareBlocker, 0)
+        .with_a(u.obj.to_u32())
+        .with_b(c.obj);
+    propose_one(cx, f.at, ev)?;
+    Ok(())
+}

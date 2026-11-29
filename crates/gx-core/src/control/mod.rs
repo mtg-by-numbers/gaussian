@@ -616,6 +616,9 @@ fn dispatch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         FrameKind::Cast => cast::run(cx, top),
         FrameKind::Activate => activate::run(cx, top),
         FrameKind::Resolve => resolve::run(cx, top),
+        FrameKind::DeclareAttackers => combat::attack::run(cx, top),
+        FrameKind::DeclareBlockers => combat::block::run(cx, top),
+        FrameKind::CombatDamage => combat::damage::run(cx, top),
         other => Ok(Flow::Halt(other)),
     }
 }
@@ -644,6 +647,12 @@ fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         FrameKind::Sba => sba::resume(cx, posing, d, code).map(|()| Resumed::Kept),
         FrameKind::TriggerOrder => trigger::resume(cx, posing, d, code).map(|()| Resumed::Kept),
         FrameKind::Cast => cast::resume(cx, posing, d, code).map(|()| Resumed::Kept),
+        FrameKind::DeclareAttackers => {
+            combat::attack::resume(cx, posing, d, code).map(|()| Resumed::Kept)
+        }
+        FrameKind::DeclareBlockers => {
+            combat::block::resume(cx, posing, d, code).map(|()| Resumed::Kept)
+        }
         other => Err(StepError::Unbuilt(other)),
     }
 }

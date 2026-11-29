@@ -7,6 +7,7 @@ use gx_state::store::d04_control_stack::{
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::store::d07_replacement::ReplaceFrame;
 use gx_state::store::d09_sba::SbaFrame;
+use gx_state::store::d10_combat::{FrameAttackers, FrameBlockers, FrameDamage};
 use gx_state::store::d15_everything_in::FrameSubgame;
 
 use super::FrameKind;
@@ -47,9 +48,10 @@ pub const fn frame_size(kind: FrameKind, s: usize, k: usize) -> usize {
         // E-bit sets (E = S/4) scale, the rest does not (07-replace-frame.toml).
         // This is the frame with no runs and no payload; `replace_size` adds them.
         FrameKind::Replace => replace_size(s, k, 0, 0),
-        // 04 frame table (10 owns the payloads; no TOML yet).
-        FrameKind::DeclareAttackers | FrameKind::DeclareBlockers => 32,
-        FrameKind::CombatDamage => 24,
+        // 10 owns the payloads (10-frame-*.toml).
+        FrameKind::DeclareAttackers => FrameAttackers::SIZE,
+        FrameKind::DeclareBlockers => FrameBlockers::SIZE,
+        FrameKind::CombatDamage => FrameDamage::SIZE,
         FrameKind::Subgame => FrameSubgame::SIZE,
         // Reserved (15): a header only until its group lands.
         FrameKind::Melee => FrameHeader::SIZE,
