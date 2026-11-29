@@ -548,3 +548,73 @@ fn trigger_rollback_byte_equal() {
     assert!(*w.g == kept);
     assert_eq!(w.g.delayed[0].kind, K::GainLife as u8);
 }
+
+/// REVIEW-main-c078104 F27 (c), D4: a trigger put is all or nothing. One
+/// "another creature you control dies" trigger pends; an undo mark is open
+/// and its buffer filled a record at a time to full. At every fill the
+/// `TriggerOrder` frame runs once: a stall leaves either both the ability
+/// on the stack and its row gone, or neither (never a `PushAbility` with
+/// its row still pending).
+#[test]
+fn trigger_put_stalls_all_or_nothing() {
+    let mut w = world(1);
+    let _watch = w.create(1, stub::OWN_DEATH_WATCH);
+    let dies = w.create(1, stub::VANILLA);
+    let filler = w.create(2, stub::VANILLA);
+    w.act(&[destroy(dies, 1)]);
+    assert_eq!(w.n_pending(), 1);
+    {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &Prog, &mut *w.x);
+        let mut cx =
+            Ctx::<NoJournal, (), St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+        assert!(control::trigger::hook(&mut cx).unwrap().is_some());
+    }
+    open_mark::<Undo, (), St>(&mut w.g, &()).unwrap();
+    let mut tap = false;
+    let mut fill = |g: &mut St, d: &mut Dv| {
+        tap = !tap;
+        let ev = if tap {
+            Event::tap(1, filler.to_u32())
+        } else {
+            Event::new(K::Untap, 1).with_a(filler.to_u32())
+        };
+        emit::<Undo, (), St>(g, d, &mut (), &ev, &[]).is_ok()
+    };
+    while w.g.mark_buffer.free() > 512 {
+        assert!(fill(&mut w.g, &mut w.d));
+    }
+    let stack =
+        |g: &St| zone::segment(&g.order, &g.zones, &n4::ZONE_HEADER_IDX, zone::stack(4)).len();
+    let (mut stalls, mut puts) = (0, 0);
+    loop {
+        let (mut g, mut d) = (Box::new(*w.g), Box::new(*w.d));
+        let armed = gx_alloc::check::arm();
+        let out = {
+            let mut src = StoreRng;
+            let mut env = Env::new(&mut src, &Prog, &mut *w.x);
+            control::step::<Undo, (), St, StoreRng>(&mut g, &mut d, &mut (), &mut env)
+        };
+        assert_eq!(armed.disarm(), 0);
+        let pending = (0..g.pending.len()).any(|i| g.pending_free[i / 32] & (1 << (i % 32)) == 0);
+        let on = stack(&g);
+        match out {
+            Err(control::StepError::Stall(_)) => {
+                stalls += 1;
+                assert!(
+                    !(pending && on == 1),
+                    "a stall at {} B free left the ability on the stack with its row pending",
+                    w.g.mark_buffer.free()
+                );
+            }
+            _ => {
+                puts += 1;
+                assert_eq!((pending, on), (false, 1), "{out:?}");
+            }
+        }
+        if !fill(&mut w.g, &mut w.d) {
+            break;
+        }
+    }
+    assert!(stalls > 0 && puts > 0, "stalls {stalls}, puts {puts}");
+}

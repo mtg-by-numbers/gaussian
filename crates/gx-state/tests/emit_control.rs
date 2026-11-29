@@ -533,3 +533,103 @@ fn a_same_zone_move_repositions_in_an_ordered_zone() {
     rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
     assert!(*g == snap);
 }
+
+/// REVIEW-main-c078104 F19, CR 500.1: `TurnBegin` zeroes every seat's
+/// this-turn tallies (casts, life, draws) and the attacked-seats masks;
+/// the commander casts (CR 903.8, for the game) and the `HISTORY` ids stay.
+/// It writes only its write-set, and an undo mark restores it byte-equal.
+#[test]
+fn turn_begin_resets_this_turn_tallies_and_attacks() {
+    use gx_state::event::tally;
+    use gx_state::store::d10_combat::CombatHeader;
+    let _s = serial();
+    let (mut g, mut d) = game();
+    let at = core::mem::offset_of!(CombatHeader, attacked_seats);
+    g.history[1][tally::CASTS] = 2;
+    g.history[2][tally::LIFE_GAINED] = 5;
+    g.history[3][tally::FIRST] = 1;
+    g.history[0][tally::COMMANDER_CASTS] = 1;
+    g.history[0][tally::HISTORY_FROM] = 7;
+    g.combat[at + 1] = 1 << 2;
+    let snap = *g;
+    let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+    let before = *g;
+    em::<Undo>(
+        &mut g,
+        &mut d,
+        Event::new(K::TurnBegin, 1).with_seat(2),
+        &[],
+    )
+    .unwrap();
+    let t = before.touched(&g);
+    assert_eq!(
+        t & !WRITES[K::TurnBegin as usize],
+        0,
+        "TurnBegin wrote {t:#x}"
+    );
+    assert_eq!(g.history[1][tally::CASTS], 0);
+    assert_eq!(g.history[2][tally::LIFE_GAINED], 0);
+    assert_eq!(g.history[3][tally::FIRST], 0);
+    assert_eq!(
+        g.history[0][tally::COMMANDER_CASTS],
+        1,
+        "903.8: for the game"
+    );
+    assert_eq!(g.history[0][tally::HISTORY_FROM], 7);
+    assert_eq!(g.combat[at + 1], 0, "attacked this turn starts again");
+    rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+    assert!(*g == snap, "byte-equal after the rollback");
+}
+
+/// REVIEW-main-c078104 F19, CR 603.8: an activated ability leaving the
+/// stack does not clear a state trigger's on-the-stack mark that happens
+/// to share its source and number (its `stack_ability` is a routine id).
+#[test]
+fn pop_stack_of_an_activated_ability_keeps_a_state_mark() {
+    use gx_state::event::push_ability::ACTIVATED_FLAG;
+    use gx_state::store::d08_triggers::TrigMark;
+    let _s = serial();
+    let (mut g, mut d) = game();
+    stack(&mut g, &mut d);
+    let src = g.obj(10).unwrap().to_u32();
+    let push = Event::new(K::PushAbility, 1)
+        .with_seat(1)
+        .with_a(300)
+        .with_b(src)
+        .with_c(2)
+        .with_flags(ACTIVATED_FLAG);
+    let ab = em::<NoJournal>(&mut g, &mut d, push, &[]).unwrap();
+    let mut m = TrigMark {
+        source: src,
+        ability: 2,
+        ..TrigMark::ZERO
+    };
+    m.set_on_stack(1);
+    g.trig_records[0] = m;
+    g.trig_free[0] &= !1;
+    let pop = Event::new(K::PopStack, 1)
+        .with_a(ab.to_u32())
+        .with_cause(Cause::Resolve as u8);
+    em::<NoJournal>(&mut g, &mut d, pop, &[]).unwrap();
+    assert!(g.obj(300).is_none());
+    assert_eq!(g.trig_free[0] & 1, 0, "the state mark's row stays taken");
+    assert_eq!(g.trig_records[0].on_stack(), 1, "603.8: still on the stack");
+}
+
+/// REVIEW-main-c078104 F31 (c): under `Full`, a rollback to a handle no
+/// open mark holds (closed already) is `NoMark`, not `Corrupt`, and
+/// changes nothing.
+#[test]
+fn a_full_rollback_to_a_closed_mark_is_no_mark() {
+    use gx_state::event::close_mark;
+    use gx_state::journal::Full;
+    use gx_state::journal::MarkError;
+    let _s = serial();
+    let (mut g, mut d) = game();
+    let h = open_mark::<Full, (), St>(&mut g, &()).unwrap();
+    close_mark(&mut *g, h).unwrap();
+    let before = *g;
+    let r = rollback::<Full, (), St>(&mut g, &mut d, &mut (), h, &mut [], &[]);
+    assert_eq!(r, Err(EmitError::Mark(MarkError::NoMark)));
+    assert!(*g == before);
+}

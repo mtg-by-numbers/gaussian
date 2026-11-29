@@ -173,7 +173,7 @@ impl<B: MarkOps> Regions<'_, B> {
             .position(|c| c.obj != 0 && ObjRef::from_u32(c.obj).slot as usize == si)
     }
 
-    fn save_combat_header(&mut self, ev: u16) -> Result<(), EmitError> {
+    pub(super) fn save_combat_header(&mut self, ev: u16) -> Result<(), EmitError> {
         if !self.mb.is_open() {
             return Ok(());
         }

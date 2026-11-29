@@ -463,6 +463,14 @@ fn rollback_words<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             // A `Full` rollback restores the log too: a mark with no `FULL`
             // record (opened under another mode, or corrupt) is refused
             // rather than leaving rolled-back rows in the log (REVIEW-220 F6).
+            // A handle no open mark holds is `NoMark` first, as the other
+            // modes report it (REVIEW-main-c078104 F31).
+            let held =
+                r.mb.mark((h.0 & 0xff) as usize)
+                    .is_some_and(|m| m.buffer_at == h.0 >> 8);
+            if !held {
+                return Err(EmitError::Mark(MarkError::NoMark));
+            }
             let corrupt = EmitError::Mark(MarkError::Corrupt(h.0 >> 8));
             Some(r.mb.full_mark(h).ok_or(corrupt)?)
         } else {

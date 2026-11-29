@@ -249,7 +249,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         pc::ACTIONS => actions(cx, f, step)?,
         pc::WEAR => {
             cx.set_pc(f.at, pc::CHECK)?;
-            wear_off(cx, f.at)?;
+            if wear_off(cx, f.at)? {
+                cx.set_pc(f.at, pc::WEAR)?;
+            }
         }
         pc::CHECK => cleanup_check(cx, f)?,
         pc::PRIORITY => {
@@ -300,7 +302,11 @@ fn began<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if cx.g.regions().turn_plan.step_no == was {
         return skipped(cx, f);
     }
-    end_durations(cx, f.at, Point::StepBegins(step as u32))?;
+    // F27 (b): the rest end on the next entry, through [`flag::PROPOSED`].
+    if end_durations(cx, f.at, Point::StepBegins(step as u32))? {
+        let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
+        cx.set(f.at as usize + FLAGS, 1, (fl | flag::PROPOSED) as u64)?;
+    }
     Ok(Flow::Continue)
 }
 
@@ -410,34 +416,34 @@ const ENDS: usize = 32;
 
 /// Ends every duration that ends at `at`, one `CeEnd` batch per watch call,
 /// calling again until the watch's `total` equals what it wrote (F11).
+/// `true`: a batch waits in a `Replace` frame with records left past it; the
+/// caller runs this stage again once it pops (F27 (b); an ended record is
+/// not live, so the watch returns only the rest).
 pub fn end_durations<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: u16,
     at: Point,
-) -> Result<(), StepError> {
+) -> Result<bool, StepError> {
     end_after(cx, f, 0, at)
 }
 
-/// [`end_durations`] with `n` rows already staged before the first batch's
-/// `CeEnd` rows (the cleanup's wear-off, CR 514.2: one batch).
+/// [`end_durations`] with `n` rows staged before the first `CeEnd` (514.2).
 fn end_after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: u16,
     mut n: usize,
     at: Point,
-) -> Result<(), StepError> {
+) -> Result<bool, StepError> {
     for _ in 0..MAX_END_ROUNDS {
         let (k, all) = stage_ends(cx, n, at)?;
         let rows = n + k;
-        if rows > 0 && propose(cx, f, rows)? == Proposed::Suspended {
-            return Ok(());
-        }
-        if all || k == 0 {
-            return Ok(());
+        let waits = rows > 0 && propose(cx, f, rows)? == Proposed::Suspended;
+        if waits || all || k == 0 {
+            return Ok(waits && !all);
         }
         n = 0;
     }
-    Ok(())
+    Ok(false)
 }
 
 /// Bound on [`end_after`]'s rounds: every live record, [`ENDS`] at a time.
@@ -692,11 +698,13 @@ pub fn discard_row(seat: u8, pick: ObjRef) -> Event {
 
 /// CR 514.2: simultaneously, all damage marked on permanents (phased-out
 /// ones included) is removed and "until end of turn" effects end: one
-/// batch of `ClearDamage` and `CeEnd` rows through `act`.
+/// batch of `ClearDamage`, `DelayedEnd` and `CeEnd` rows through `act`.
+/// An expired delayed record ends too (08 "Lifetimes", F27 (b)). `true` as
+/// [`end_durations`]; the stage then runs again.
 fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: u16,
-) -> Result<(), StepError> {
+) -> Result<bool, StepError> {
     let bf = zone::battlefield(cx.layout_seats());
     let mut n = 0;
     let mut i = 0;
@@ -708,6 +716,7 @@ fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         stage(cx, n, Event::new(K::ClearDamage, 0).with_a(o.to_u32()))?;
         n += 1;
     }
+    n = super::trigger::expire_delayed(cx, n)?;
     end_after(cx, f, n, Point::Cleanup)
 }
 
@@ -716,7 +725,7 @@ fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn end_combat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: u16,
-) -> Result<(), StepError> {
+) -> Result<bool, StepError> {
     let n = combat::end_rows(cx, 0)?;
     end_after(cx, f, n, Point::EndOfCombat)
 }
@@ -752,7 +761,10 @@ fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let fl = cx.read(at + FLAGS, 1) as u8;
     if step == id::END_COMBAT && fl & flag::COMBAT_ENDED == 0 {
         cx.set(at + FLAGS, 1, (fl | flag::COMBAT_ENDED) as u64)?;
-        return end_combat(cx, f.at);
+        if end_combat(cx, f.at)? {
+            cx.set(at + FLAGS, 1, fl as u64)?;
+        }
+        return Ok(());
     }
     let b = cx.batch()?;
     empty_pools(cx, b)?;

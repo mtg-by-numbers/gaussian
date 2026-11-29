@@ -349,7 +349,9 @@ impl Leavers<'_> {
         Ok(())
     }
 
-    /// 800.4a, last step (800.4d): pending triggers a leaver controls are dropped.
+    /// 800.4a, last step (800.4d): pending triggers a leaver controls are
+    /// dropped, and its delayed records end (`DelayedEnd`; 08 "Lifetimes",
+    /// REVIEW-main-c078104 F27 (b)).
     fn pending<G: GameStore>(&self, g: &mut G, rows: &mut Rows<'_>) -> Result<(), StepError> {
         let r = g.regions();
         for (i, p) in r.pending.iter().enumerate() {
@@ -359,6 +361,11 @@ impl Leavers<'_> {
                         .with_c(i as u32)
                         .with_cause(gx_state::event::emit::trig_put::DROP),
                 )?;
+            }
+        }
+        for (i, d) in r.delayed.iter().enumerate() {
+            if word_used(r.delayed_free, i) && seat_in(self.mask, d.controller) {
+                rows.push(Event::new(EventKind::DelayedEnd, 0).with_c(i as u32))?;
             }
         }
         Ok(())

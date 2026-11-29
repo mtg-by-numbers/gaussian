@@ -452,3 +452,72 @@ fn a_conceding_holder_gives_priority_on_after_the_sba_check() {
     assert_ne!(e.answerer, d.answerer, "the left seat is asked nothing");
     assert_eq!(w.zone(bear), zone::graveyard(2), "704.5g ran first");
 }
+
+/// A delayed record for `ctl` that can trigger until turn `expires`.
+fn delayed(w: &mut W, ctl: u8, expires: u16) -> usize {
+    let rec = gx_state::store::d08_triggers::Delayed {
+        source: ObjRef::NONE.to_u32(),
+        named_lki: gx_state::event::emit::NO_LKI,
+        expires,
+        kind: K::GainLife as u8,
+        controller: ctl,
+        ..gx_state::store::d08_triggers::Delayed::ZERO
+    };
+    let used = |w: &W| -> Vec<usize> {
+        (0..w.g.delayed.len())
+            .filter(|&i| w.g.delayed_free[i / 32] & (1 << (i % 32)) == 0)
+            .collect()
+    };
+    let before = used(w);
+    gx_core::trigger::delay::<Full, Log, St>(&mut w.g, &mut w.d, &mut *w.log, &rec, 0).unwrap();
+    *used(w).iter().find(|i| !before.contains(i)).unwrap()
+}
+
+fn delayed_live(w: &W, row: usize) -> bool {
+    w.g.delayed_free[row / 32] & (1 << (row % 32)) == 0
+}
+
+/// CR 800.4a, 08 "Lifetimes" (REVIEW-main-c078104 F27 (b)): a delayed
+/// record a leaver controls ends in its departure batch (`DelayedEnd`);
+/// another seat's stays.
+#[test]
+fn leave_ends_the_leavers_delayed_records() {
+    let mut w = W::new(14);
+    let mine = delayed(&mut w, 2, 0xFFFF);
+    let theirs = delayed(&mut w, 3, 0xFFFF);
+    let from = w.log.n;
+    let armed = gx_alloc::check::arm();
+    assert!(w.leave(1 << 2));
+    assert_eq!(armed.disarm(), 0);
+    assert!(!delayed_live(&w, mine), "800.4a: the leaver's record ends");
+    assert!(delayed_live(&w, theirs));
+    assert_eq!(w.rows(from, K::DelayedEnd).count(), 1);
+}
+
+/// 08 "Lifetimes", CR 514.2 (REVIEW-main-c078104 F27 (b)): a delayed
+/// record whose `expires` turn is this one ends at this turn's cleanup;
+/// one with no expiry (0xFFFF) and one for a later turn stay.
+#[test]
+fn cleanup_ends_expired_delayed_records() {
+    let mut w = W::new(15);
+    let turn = w.g.turn_plan.turn_no;
+    let now = delayed(&mut w, 0, turn as u16);
+    let later = delayed(&mut w, 0, turn as u16 + 1);
+    let never = delayed(&mut w, 0, 0xFFFF);
+    let armed = gx_alloc::check::arm();
+    let mut o = w.step();
+    for _ in 0..400 {
+        if w.g.turn_plan.turn_no != turn {
+            break;
+        }
+        let Outcome::Decision(d) = o else {
+            panic!("{o:?}")
+        };
+        o = w.apply(&d, 0);
+    }
+    assert_eq!(armed.disarm(), 0);
+    assert_ne!(w.g.turn_plan.turn_no, turn, "the turn ended");
+    assert!(!delayed_live(&w, now), "expired at the cleanup");
+    assert!(delayed_live(&w, later));
+    assert!(delayed_live(&w, never));
+}
