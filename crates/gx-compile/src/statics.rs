@@ -6,7 +6,7 @@
 //! change on the attached object a layer-2 part (CR 613.1b). The scope
 //! becomes the five tests the layer walk's filter has today (`gx-view`
 //! `ce::part::Filter`): the source only, the object it is attached to
-//! (CR 301.5c, 303.4e), card types (one of), the controller relation and
+//! (CR 301.5f, 303.4m), card types (one of), the controller relation and
 //! "other". A program maps a row onto `ce::part::Part` (this crate has no
 //! `gx-view` edge; `gx-bench::real::statics` does it).
 //!
@@ -44,7 +44,7 @@ pub enum Rel {
 pub struct Scope {
     /// Only the source itself.
     pub self_only: bool,
-    /// The object the source is attached to (CR 301.5c, 303.4e).
+    /// The object the source is attached to (CR 301.5f, 303.4m).
     pub attached: bool,
     /// Card type bits (02-signature order) the object must have one of; 0 any.
     pub types_any: u16,

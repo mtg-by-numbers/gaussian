@@ -354,7 +354,7 @@ now attached to `@h`'s live object, `unattached @a` when it is attached to
 nothing live.
 
 `control-enchanted` gives an Aura a static ability, a layer-2 part "the
-effect's controller controls the enchanted permanent" (613.1b, 303.4e).
+effect's controller controls the enchanted permanent" (613.1b, 303.4m).
 `cost` alone makes any card a spell: a permanent with a cost and no effect is a
 permanent spell (110.4), and a card set up on the `stack` resolves with its
 def's spell routine, under the `controller` its flag names (110.2a).
@@ -395,7 +395,7 @@ the compiler numbers a program's. `subtype @h NAME` and `not-subtype @h NAME`
 read the live permanent's subtypes after layer 4. `static pump +P/+T SCOPE`
 gives a static ability one layer-7c part (613.4c) and `static grant KEYWORD
 SCOPE` one layer-6 part (613.1f). The scope is the source (`this`, `self`),
-the object it is attached to (`attached`, 301.5c, 303.4e), or creatures: its
+the object it is attached to (`attached`, 301.5f, 303.4m), or creatures: its
 controller's (`yours`, `your-creatures`), its controller's but itself
 (`others-yours`), an opponent's (`opponents`), every one (`all`,
 `creatures`) or every one but itself (`other-creatures`).

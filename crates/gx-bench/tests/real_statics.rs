@@ -8,9 +8,9 @@
 //! - an anthem for the creatures its controller controls (CR 604.1, 604.2,
 //!   611.3a, 613.4c): its controller's creatures gain, an opponent's do
 //!   not, and its source only when its text does not say "other";
-//! - an Aura's bonus on the enchanted creature (CR 303.4e), gone when the
+//! - an Aura's bonus on the enchanted creature (CR 303.4m), gone when the
 //!   Aura leaves (CR 604.1: it functions only on the battlefield);
-//! - an Equipment's bonus following it to a new creature (CR 301.5c);
+//! - an Equipment's bonus following it to a new creature (CR 301.5f);
 //! - a keyword grant (layer 6, CR 613.1f) that changes a combat result: an
 //!   attacker given flying is no longer blocked by a ground creature
 //!   (702.9b).
@@ -377,7 +377,7 @@ fn an_anthem_pumps_its_controllers_creatures_only() {
     println!("real_statics: lords proved {ran}");
 }
 
-/// CR 303.4e, 604.1: an Aura's static pumps the enchanted creature and
+/// CR 303.4m, 604.1: an Aura's static pumps the enchanted creature and
 /// no other; when the Aura leaves the battlefield the bonus is gone.
 #[test]
 fn an_auras_bonus_is_on_the_enchanted_creature_until_it_leaves() {
@@ -408,7 +408,7 @@ fn an_auras_bonus_is_on_the_enchanted_creature_until_it_leaves() {
     assert_eq!((off.0, off.1), base(plain), "the Aura has left");
 }
 
-/// CR 301.5c: an Equipment's bonus is on the creature it is attached to,
+/// CR 301.5f: an Equipment's bonus is on the creature it is attached to,
 /// and follows it when it is attached to another.
 #[test]
 fn an_equipments_bonus_follows_it_to_a_new_creature() {

@@ -3,7 +3,7 @@
 //!
 //! Lowered: an `Ordinary` static (CR 604.1, 604.2) over objects, whose
 //! subject is its source ("this object"), the object its source is attached
-//! to ("enchanted" or "equipped", CR 301.5c, 303.4e) or an object set
+//! to ("enchanted" or "equipped", CR 301.5f, 303.4m) or an object set
 //! ([`set`], CR 611.3a), and whose changes are power and toughness by fixed
 //! numbers (layer 7c, CR 613.4c), grants of the keywords `gx-ir` has
 //! (layer 6, CR 613.1f) and control by the static's controller (layer 2,

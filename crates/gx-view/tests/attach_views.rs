@@ -3,7 +3,7 @@
 //! attachments (Aura 704.5m, Equipment 704.5n, anything else 704.5p) and
 //! protection's attach ban (702.16c, 702.16d), re-testing a changed host's
 //! attach chain; the incremental views equal a full recompute and nothing
-//! allocates (docs/hld/06-layers.md, 09-sba.md; CR 301.5c, 303.4e, 613.7e).
+//! allocates (docs/hld/06-layers.md, 09-sba.md; CR 301.5f, 303.4m, 613.7e).
 
 gx_alloc::install!();
 
@@ -169,7 +169,7 @@ fn pt(g: &St, d: &mut Dv, s: usize) -> (i16, i16) {
     (e.power, e.toughness)
 }
 
-/// CR 303.4e, 613.7e: the Aura's static affects the creature it enchants,
+/// CR 303.4m, 613.7e: the Aura's static affects the creature it enchants,
 /// and moves with it when it is attached to another.
 #[test]
 fn an_attachment_static_follows_the_link() {

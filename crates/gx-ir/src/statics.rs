@@ -3,7 +3,7 @@
 //! A static ability does its thing all the time while its source is on the
 //! battlefield (CR 604.1, 604.2): here, a list of [`Change`]s over a scope.
 //! The scope is the source itself, the object the source is attached to
-//! ("enchanted", "equipped", CR 301.5c, 303.4e), or every object of a set
+//! ("enchanted", "equipped", CR 301.5f, 303.4m), or every object of a set
 //! ([`ObjSet`], CR 611.3a: whatever its text indicates at each moment).
 //!
 //! [`Change`] (shared with the effects a spell makes) derives no order or
@@ -21,7 +21,7 @@ use crate::keyword::Keyword;
 pub enum Scope {
     /// Its source ("this creature").
     This,
-    /// The object its source is attached to (CR 301.5c, 303.4e).
+    /// The object its source is attached to (CR 301.5f, 303.4m).
     Attached,
     /// Every object of the set, as it stands at each moment (CR 611.3a).
     Objects(ObjSet),
