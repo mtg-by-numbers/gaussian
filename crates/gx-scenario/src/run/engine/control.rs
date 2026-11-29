@@ -26,7 +26,9 @@ impl<G: Layout> Game<G> {
         ) -> Result<R, StepError>,
     ) -> Result<R, Refusal> {
         let armed = gx_alloc::check::arm();
-        self.tape.deal = true;
+        // Only `control::game`'s deal and mulligans read a shuffle of any
+        // seat; afterwards a shuffle is its asker's (F23).
+        self.tape.deal = self.dealing && self.g.regions().turn_plan.turn_no == 0;
         let r = {
             let mut env = Env::new(&mut self.tape, &NoProgram, &mut *self.walk);
             f(&mut self.g, &mut self.d, &mut self.log, &mut env)
@@ -45,8 +47,11 @@ impl<G: Layout> Game<G> {
     /// `start game` (16, CR 103): every `card pN library` line is that seat's
     /// deck, in file order; `control::game` deals from the tape, and the run
     /// stops at the first mulligan decision. A statement's refusal carries
-    /// its line; the deal's, the header's (0).
-    pub(super) fn start_game(&mut self, sc: &Scenario, life: i32) -> Result<(), Lined<Refusal>> {
+    /// its line; the deal's, the header's (0). Starting life is already set
+    /// (CR 103.4 sets it; it is not life gained, 119.1, F11), so `control::game`
+    /// is given none to gain; handles bind after the deal, whose shuffles
+    /// give every library card a new incarnation (CR 400.7, F23).
+    pub(super) fn start_game(&mut self, sc: &Scenario, format: u8) -> Result<(), Lined<Refusal>> {
         let n = sc.seats as usize;
         let mut decks: Vec<Vec<u16>> = vec![Vec::new(); n];
         let mut handles = Vec::new();
@@ -79,14 +84,10 @@ impl<G: Layout> Game<G> {
                 }
             }
         }
-        let format = gx_prog::format::FORMATS
-            .iter()
-            .position(|f| f.name.eq_ignore_ascii_case(&sc.format))
-            .unwrap_or(0) as u8;
         let refs: Vec<&[u16]> = decks.iter().map(Vec::as_slice).collect();
         let setup = ctl::game::Setup {
             decks: &refs,
-            life: u32::try_from(life).unwrap_or(0),
+            life: 0,
             format,
         };
         self.control(|g, d, log, env| {
@@ -94,6 +95,8 @@ impl<G: Layout> Game<G> {
             ctl::game::start(&mut cx, &setup)
         })
         .map_err(at(0))?;
+        self.control(|g, d, log, env| ctl::step::<Full, Counts, G, ScenarioTape>(g, d, log, env))
+            .map_err(at(0))?;
         for (h, card) in handles {
             let r = self.g.regions();
             let slot = (0..r.slots.len())
@@ -105,8 +108,6 @@ impl<G: Layout> Game<G> {
             };
             self.handles.insert(h, Bound { obj, card });
         }
-        self.control(|g, d, log, env| ctl::step::<Full, Counts, G, ScenarioTape>(g, d, log, env))
-            .map_err(at(0))?;
         self.mutate_deal().map_err(at(0))
     }
 

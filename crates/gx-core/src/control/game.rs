@@ -14,7 +14,8 @@
 //! [`start`] runs before the first `step`: it checks the whole setup, then
 //! pushes the frame, records seat count and format (`GameSetup`), brings
 //! every deck card into its owner's library (`ZoneMove` cause `Create`, CR
-//! 103.2) and sets each seat's starting life (103.4). It writes nothing when
+//! 103.2); `GameSetup` also sets each seat's starting life (103.4: a set,
+//! not a `GainLife`, CR 119.1). It writes nothing when
 //! the setup does not fit (Neon-218 F10). All writes go through `emit`.
 //!
 //! The frame's two reserve bytes hold the mulligan stage's kept-seat mask
@@ -104,7 +105,9 @@ pub fn start<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     cx.push(FrameKind::Game, pc::DEAL, &[])?;
     let b = cx.batch()?;
-    cx.emit_with(&game_setup(b, n, 0, setup.format), &[])?;
+    // Starting life is set, not gained (CR 103.4, 119.1): `GameSetup`
+    // writes it, so no `GainLife` row and no `LIFE_GAINED` tally.
+    cx.emit_with(&game_setup(b, n, 0, setup.format, setup.life), &[])?;
     for (s, deck) in setup.decks.iter().enumerate() {
         for &card in deck.iter() {
             let slot = free_slot(cx.g).ok_or_else(no_slot)?;
@@ -117,16 +120,14 @@ pub fn start<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .with_b(card as u32 | (s as u32) << 24);
             cx.emit_with(&ev, &[])?;
         }
-        if setup.life > 0 {
-            cx.emit_with(&Event::gain_life(b, s as u8, setup.life, 0), &[])?;
-        }
     }
     Ok(())
 }
 
-fn game_setup(b: u16, seats: usize, start: u8, format: u8) -> Event {
+fn game_setup(b: u16, seats: usize, start: u8, format: u8, life: u32) -> Event {
     Event::new(gx_state::event::EventKind::GameSetup, b)
         .with_seat(start)
+        .with_b(life)
         .with_c(seats as u32 & 0xff | (format as u32) << 8)
 }
 
@@ -264,7 +265,7 @@ fn deal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .get(HEADER_FORMAT)
             .copied()
             .unwrap_or(0);
-    cx.emit_with(&game_setup(b, n, start as u8, format), &[])?;
+    cx.emit_with(&game_setup(b, n, start as u8, format, 0), &[])?;
     cx.set(at + START, 1, start as u64)?;
     for s in 0..n {
         if live & (1 << s) != 0 {

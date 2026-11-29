@@ -453,3 +453,77 @@ fn eight_seats_refresh() {
     assert_eq!(v.seat_sets(), sba_cand::recompute(&*g));
     assert_eq!(armed.disarm(), 0);
 }
+
+/// CR 704.5a reads players: a two-seat game on the four-seat layout (and a
+/// three-seat game on the eight-seat one) never flags its unused seats, whose
+/// life is 0 (REVIEW-main F5; `GameSetup`, CR 103.1).
+#[test]
+fn unused_seats_never_lose() {
+    let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+    let (mut g8, mut d8) = (Box::new(n8::Store::EMPTY), Box::new(n8::Derived::ZERO));
+    let armed = gx_alloc::check::arm();
+    assert!(em::<NoJournal>(
+        &mut g,
+        &mut d,
+        Event::new(EventKind::GameSetup, 0).with_seat(0).with_c(2)
+    ));
+    for s in 0..2 {
+        assert!(em::<NoJournal>(
+            &mut g,
+            &mut d,
+            Event::gain_life(0, s, 20, 0)
+        ));
+    }
+    let v = sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4()).unwrap();
+    assert_eq!(v.summary(), 0, "seats 2 and 3 are not in the game");
+    assert_eq!(v.seat_sets(), sba_cand::recompute(&*g));
+    assert!(em::<NoJournal>(
+        &mut g,
+        &mut d,
+        Event::lose_life(0, 1, 20, 0)
+    ));
+    let v = sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4()).unwrap();
+    assert_eq!(v.seats(SeatCheck::Life), 0b10);
+
+    let em8 = |g: &mut n8::Store, d: &mut n8::Derived, ev: Event| {
+        emit::<NoJournal, (), n8::Store>(g, d, &mut (), &ev, &[]).is_ok()
+    };
+    assert!(em8(
+        &mut g8,
+        &mut d8,
+        Event::new(EventKind::GameSetup, 0).with_seat(0).with_c(3)
+    ));
+    for s in 0..3 {
+        assert!(em8(&mut g8, &mut d8, Event::gain_life(0, s, 20, 0)));
+    }
+    let v = sba_cand::pull(&*g8, &mut *d8, &NoProgram, &mut *sc8()).unwrap();
+    assert_eq!(v.summary(), 0);
+    assert_eq!(v.seat_sets(), sba_cand::recompute(&*g8));
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 903.10a through the real `DamageDealt` fold: 21 noncombat damage from
+/// a commander is not commander damage; 21 combat damage is (F6).
+#[test]
+fn only_combat_damage_from_a_commander_loses() {
+    let (mut g, mut d) = game(1);
+    let src = (0..n4::S as u16)
+        .find(|&s| {
+            g.slots[s as usize].zone == zone::battlefield(N) && g.slots[s as usize].owner() == 1
+        })
+        .unwrap();
+    g.slots[src as usize].cmdr = 1;
+    let hit = Event::new(EventKind::DamageDealt, 0)
+        .with_a(g.obj(src).unwrap().to_u32())
+        .with_b(2)
+        .with_c(21);
+    let armed = gx_alloc::check::arm();
+    assert!(em::<NoJournal>(&mut g, &mut d, hit));
+    let v = sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4()).unwrap();
+    assert_eq!(v.seats(SeatCheck::CommanderDamage), 0);
+    let combat = hit.with_flags(gx_state::event::emit::DEALT_COMBAT);
+    assert!(em::<NoJournal>(&mut g, &mut d, combat));
+    let v = sba_cand::pull(&*g, &mut *d, &NoProgram, &mut *sc4()).unwrap();
+    assert_eq!(v.seats(SeatCheck::CommanderDamage), 0b100);
+    assert_eq!(armed.disarm(), 0);
+}

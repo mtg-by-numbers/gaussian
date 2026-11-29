@@ -52,11 +52,18 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save_header(header_at::LEFT, 1, ev.batch)?;
         // A seat that has left no longer draws: its drew-from-empty flag
         // (704.5b) is cleared with it, so the Sba pass does not see it again.
+        // Every seat is saved before any is written: a stall part way
+        // leaves the store as it was (REVIEW-main F4).
         let mut m = ev.b;
         while m != 0 {
             let s = m.trailing_zeros() as usize;
             m &= m - 1;
             self.save_seat(s, seat_at::FLAGS, 1, ev.batch)?;
+        }
+        let mut m = ev.b;
+        while m != 0 {
+            let s = m.trailing_zeros() as usize;
+            m &= m - 1;
             if let Some(seat) = self.seats.get_mut(s) {
                 seat.flags &= !zone::DREW_EMPTY;
             }
@@ -90,18 +97,32 @@ impl<B: MarkOps> Regions<'_, B> {
         ))
     }
 
-    /// `GameSetup` (CR 103.1, 103.2): writes the header's seat count (`c`
-    /// low byte, 1 to N), starting seat (`seat`) and format row (`c` bits 8
-    /// to 15), so `control::game` records them through `emit`.
+    /// `GameSetup` (CR 103.1, 103.2, 103.4): writes the header's seat count
+    /// (`c` low byte, 1 to N), starting seat (`seat`) and format row (`c`
+    /// bits 8 to 15), so `control::game` records them through `emit`. A
+    /// nonzero `b` is the starting life every seat of the game begins with
+    /// (103.4): a set, not a gain (119.1), so no `LIFE_GAINED` tally moves;
+    /// 0 leaves life as it is. Every save comes before the first write.
     pub(super) fn fold_game_setup(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::GameSetup;
         let seats = (ev.c() & 0xff) as usize;
         let start = ev.seat() as usize;
-        if seats == 0 || seats > self.n || start >= seats || ev.c() >> 16 != 0 {
+        if seats == 0
+            || seats > self.n
+            || seats > self.seats.len()
+            || start >= seats
+            || ev.c() >> 16 != 0
+        {
             return Err(EmitError::BadOperand(k));
         }
+        let life = i32::try_from(ev.b).map_err(|_| EmitError::BadOperand(k))?;
         self.save_header(header_at::N_SEATS, 2, ev.batch)?;
         self.save_header(header_at::FORMAT, 1, ev.batch)?;
+        if life != 0 {
+            for s in 0..seats {
+                self.save_seat(s, seat_at::LIFE, 4, ev.batch)?;
+            }
+        }
         for (at, v) in [
             (header_at::N_SEATS, seats as u8),
             (header_at::STARTING, start as u8),
@@ -111,6 +132,13 @@ impl<B: MarkOps> Regions<'_, B> {
                 *b = v;
             }
         }
-        Ok((ObjRef::NONE, Touched::default()))
+        let mut touched = Touched::default();
+        if life != 0 {
+            for (s, seat) in self.seats.iter_mut().enumerate().take(seats) {
+                seat.life = life;
+                touched.seats |= 1 << s;
+            }
+        }
+        Ok((ObjRef::NONE, touched))
     }
 }

@@ -213,25 +213,46 @@ impl<B: MarkOps> Regions<'_, B> {
         if pool != stack_word::TARGETS || count == 0 || index >= count {
             return Err(EmitError::BadOperand(k));
         }
+        // Every save comes before the first write, so a stall on the undo
+        // mark leaves the store as it was (all or nothing, REVIEW-main F4).
         if ev.c() & stack_word::RELEASE != 0 {
             if at == 0 {
                 return Err(EmitError::BadOperand(k));
             }
-            self.free_run(at - 1, count, ev.batch)?;
-            self.set_targets_at(si, 0, ev.batch)?;
+            let (first, end) = (at - 1, (at - 1 + count).min(self.targets.len()));
+            for i in first..end {
+                self.save_word(pool::TARGETS, i, ev.batch)?;
+            }
+            self.save_free_words(first, end, ev.batch)?;
+            self.save_slot(si, slot_at::TARGETS_AT, 2, ev.batch)?;
+            for i in first..end {
+                if let Some(t) = self.targets.get_mut(i) {
+                    *t = ObjRef::NONE;
+                }
+                self.put_free(i, true);
+            }
+            self.put_targets_at(si, 0);
         } else {
-            let first = if at == 0 {
-                let f = self.alloc_run(count, ev.batch)?;
-                self.set_targets_at(si, (f + 1) as u16, ev.batch)?;
-                f
+            let (first, fresh) = if at == 0 {
+                (self.find_run(count)?, true)
             } else {
-                at - 1
+                (at - 1, false)
             };
             let e = first + index;
             if e >= self.targets.len() {
                 return Err(EmitError::BadOperand(k));
             }
+            if fresh {
+                self.save_free_words(first, first + count, ev.batch)?;
+                self.save_slot(si, slot_at::TARGETS_AT, 2, ev.batch)?;
+            }
             self.save_word(pool::TARGETS, e, ev.batch)?;
+            if fresh {
+                for i in first..first + count {
+                    self.put_free(i, false);
+                }
+                self.put_targets_at(si, (first + 1) as u16);
+            }
             if let Some(t) = self.targets.get_mut(e) {
                 *t = ObjRef::from_u32(ev.b);
             }
@@ -245,12 +266,10 @@ impl<B: MarkOps> Regions<'_, B> {
         ))
     }
 
-    fn set_targets_at(&mut self, si: usize, v: u16, ev: u16) -> Result<(), EmitError> {
-        self.save_slot(si, slot_at::TARGETS_AT, 2, ev)?;
+    fn put_targets_at(&mut self, si: usize, v: u16) {
         if let Some(sl) = self.slots.get_mut(si) {
             sl.targets_at = v;
         }
-        Ok(())
     }
 
     fn free_bit(&self, i: usize) -> bool {
@@ -259,8 +278,20 @@ impl<B: MarkOps> Regions<'_, B> {
             .is_some_and(|w| w & (1 << (i % 32)) != 0)
     }
 
-    fn set_free(&mut self, i: usize, free: bool, ev: u16) -> Result<(), EmitError> {
-        self.save_word(pool::TARGETS_FREE, i / 32, ev)?;
+    /// Journals each free word that entries `first..end` touch, once.
+    fn save_free_words(&mut self, first: usize, end: usize, ev: u16) -> Result<(), EmitError> {
+        if first >= end {
+            return Ok(());
+        }
+        for w in first / 32..=(end - 1) / 32 {
+            if w < self.targets_free.len() {
+                self.save_word(pool::TARGETS_FREE, w, ev)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn put_free(&mut self, i: usize, free: bool) {
         if let Some(w) = self.targets_free.get_mut(i / 32) {
             if free {
                 *w |= 1 << (i % 32);
@@ -268,32 +299,17 @@ impl<B: MarkOps> Regions<'_, B> {
                 *w &= !(1 << (i % 32));
             }
         }
-        Ok(())
     }
 
-    fn alloc_run(&mut self, count: usize, ev: u16) -> Result<usize, EmitError> {
+    /// The first entry of the lowest free run of `count` entries; writes nothing.
+    fn find_run(&self, count: usize) -> Result<usize, EmitError> {
         let len = self.targets.len();
-        let first = (0..len.saturating_sub(count - 1))
+        (0..len.saturating_sub(count - 1))
             .find(|&f| (f..f + count).all(|i| self.free_bit(i)))
             .ok_or(EmitError::Capacity(CapacityExceeded {
                 what: Capacity::Pool,
                 need: count as u32,
                 free: 0,
-            }))?;
-        for i in first..first + count {
-            self.set_free(i, false, ev)?;
-        }
-        Ok(first)
-    }
-
-    fn free_run(&mut self, first: usize, count: usize, ev: u16) -> Result<(), EmitError> {
-        for i in first..(first + count).min(self.targets.len()) {
-            self.save_word(pool::TARGETS, i, ev)?;
-            if let Some(t) = self.targets.get_mut(i) {
-                *t = ObjRef::NONE;
-            }
-            self.set_free(i, true, ev)?;
-        }
-        Ok(())
+            }))
     }
 }

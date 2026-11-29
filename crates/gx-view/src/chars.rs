@@ -53,9 +53,9 @@ pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::CONTROL_SINCE
     | facet::STACK;
 
-/// Slot-set words the walk holds on its stack for one entry's members
-/// (S at most 1,024; a larger S is a [`DeriveError::Mismatch`]).
-const MAX_WORDS: usize = 32;
+/// Slot-set words the walk holds on its stack for one entry's members: the
+/// eight-seat store's S (D17), the largest layout.
+const MAX_WORDS: usize = gx_state::store::n8::SET_WORDS;
 
 /// `ChEntry.flags` bits (06-ch-entry.toml).
 pub mod ch_flag {
@@ -156,7 +156,7 @@ fn status_bits(slot: &gx_state::store::d01_store_identity_zones::Slot, zone_b: u
 
 // ---------------------------------------------------------------- codec
 
-fn entry_at(b: &[u8], slot: usize) -> ChEntry {
+pub(crate) fn entry_at(b: &[u8], slot: usize) -> ChEntry {
     let at = ChEntry::SIZE * slot;
     let Some(x) = b.get(at..at + ChEntry::SIZE) else {
         return ChEntry::ZERO;

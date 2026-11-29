@@ -717,8 +717,12 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         zq: 0,
     };
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
+    let ch = &*r.parts.chars;
     for (si, slot) in facts.slots.iter().enumerate() {
-        if slot.zone == bf && slot.status & hidden == 0 {
+        // An object that lost all its abilities in layer 6 offers no
+        // replacement (CR 613.1f, 614.4; REVIEW-main F8).
+        let lost = crate::chars::entry_at(ch, si).flags & crate::chars::ch_flag::LOST_ALL != 0;
+        if slot.zone == bf && slot.status & hidden == 0 && !lost {
             let src = ObjRef {
                 slot: si as u16,
                 incarnation: slot.incarnation,

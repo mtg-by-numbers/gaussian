@@ -134,7 +134,12 @@ const _: () = {
 /// The seat checks of one seat that hold now, as a bit per [`SeatCheck`]
 /// (09 "Refresh": the predicate, a pure function of the store).
 pub fn seat_bits(f: &Facts<'_>, seat: usize) -> u8 {
-    if seat >= f.n || seat >= f.seats.len() || seat >= 8 || f.left & seat_bit(seat) != 0 {
+    if seat >= f.n_seats
+        || seat >= f.n
+        || seat >= f.seats.len()
+        || seat >= 8
+        || f.left & seat_bit(seat) != 0
+    {
         return 0;
     }
     let s = &f.seats[seat];
@@ -457,11 +462,14 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let lay = Layout::of(r.parts.sba_cand.len())
         .filter(|l| l.set_bytes * 8 == r.parts.dr.s)
         .ok_or(DeriveError::Mismatch)?;
-    let n = r.facts.n.min(8);
+    let n = r.facts.n_seats.min(r.facts.n).min(8);
+    // Seats past the game's count are never in a mask, whatever they held
+    // before a `GameSetup` (F5).
+    let used = ((1u16 << n) - 1) as u8;
     let mut masks = [0u8; SEAT_CHECKS];
     if !r.full {
         for (c, m) in masks.iter_mut().enumerate() {
-            *m = r.parts.sba_cand.get(lay.seat(c)).copied().unwrap_or(0);
+            *m = r.parts.sba_cand.get(lay.seat(c)).copied().unwrap_or(0) & used;
         }
     }
     let mut entries = 0;

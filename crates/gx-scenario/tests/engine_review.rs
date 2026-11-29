@@ -86,3 +86,22 @@ fn an_empty_library_shuffles_without_a_result() {
     );
     assert_eq!(o, Outcome::Pass);
 }
+
+/// A `start game` duel (REVIEW-main F11, F23): starting life is set once,
+/// 20 from the Standard row that `duel` names (CR 103.4, 119.1), not gained;
+/// a handle bound at the start still resolves after the deal's shuffle; and
+/// an unknown format is refused rather than read as Commander.
+#[test]
+fn start_game_sets_life_once_and_binds_handles_after_the_deal() {
+    let text = "scenario t\ncites 103.4\nsource cr-rule 103.4\nseats 2\nformat duel\nstart game\n\
+        [setup]\ncard p1 library \"Moss Plot\" as @m\ncard p1 library \"Moss Plot\" x 7\ncard p2 library \"Tide Shoal\" x 8\n\
+        tape seating p1\ntape shuffle p1 1 2 3 4 5 6 7 8\ntape shuffle p2 1 2 3 4 5 6 7 8\n\
+        [expect]\nlife p1 20\nlife p2 20\nlive @m\n";
+    let sc = dsl::parse(text).unwrap_or_else(|p| panic!("parse: {p:?}"));
+    let o = run::run(&sc, &Pin::parse("103.4\n"), &mut CoreEngine::new());
+    assert_eq!(o, Outcome::Pass);
+    let bad = text.replace("format duel", "format nowhere");
+    let sc = dsl::parse(&bad).unwrap_or_else(|p| panic!("parse: {p:?}"));
+    let o = run::run(&sc, &Pin::parse("103.4\n"), &mut CoreEngine::new());
+    assert!(matches!(o, Outcome::Fail(_)), "{o:?}");
+}
