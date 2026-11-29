@@ -1,0 +1,23 @@
+# One applicable replacement on a draw is applied with no choice posed:
+# the draw becomes two draws, each drawn in turn.
+scenario one-replacement-applies-without-a-choice
+cites 616.1 616.2
+source cr-rule 616.1
+seats 2
+format duel
+tag replace draw
+
+[setup]
+card p1 battlefield "Stub Draw Two"
+card p1 library "Forest" x5
+card p2 library "Forest" x5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p1 1
+
+[expect]
+count p1 hand 2
+count p1 library 3
+events Draw 2

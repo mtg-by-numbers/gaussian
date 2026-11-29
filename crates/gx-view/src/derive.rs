@@ -29,7 +29,8 @@
 
 use gx_state::event::facet::FacetSet;
 use gx_state::event::{DerivedRegions, emit::VIEWS};
-use gx_state::store::d01_store_identity_zones::Seat;
+use gx_state::store::d01_store_identity_zones::{Seat, Slot};
+use gx_state::store::d07_replacement::Shield;
 
 /// A view, numbered in dependency order (D4): a view depends only on views
 /// with a lower id. The id is also the view's generation index in `derived`.
@@ -130,11 +131,16 @@ pub const SPECS: [Spec; COUNT] = [
         "trig_index",
         ViewId::Ce.bit() | ViewId::Chars.bit(),
     ),
-    stub(
-        ViewId::ReplIndex,
-        "repl_index",
-        ViewId::Ce.bit() | ViewId::Chars.bit(),
-    ),
+    // `repl_index` reads its sources' abilities through `repl_index::stub`
+    // until `chars` is built; it then depends on `ce` and `chars` (07).
+    Spec {
+        id: ViewId::ReplIndex,
+        name: "repl_index",
+        deps: 0,
+        slot_inputs: crate::repl_index::SLOT_INPUTS,
+        seat_inputs: crate::repl_index::SEAT_INPUTS,
+        built: true,
+    },
     Spec {
         id: ViewId::SbaCand,
         name: "sba_cand",
@@ -197,6 +203,12 @@ pub struct Facts<'a> {
     pub cmd_damage: &'a [u8],
     /// The header's left mask (13-seat-header: seats that have left the game).
     pub left: u8,
+    /// The slots (01), for `repl_index` sources.
+    pub slots: &'a [Slot],
+    /// The prevention shields (07, D1).
+    pub shields: &'a [Shield],
+    /// The shield free mask (set = free).
+    pub shields_free: &'a [u32],
 }
 
 /// A store derive reads.
@@ -213,6 +225,8 @@ pub struct Parts<'a> {
     pub dr: DerivedRegions<'a>,
     /// The `sba_cand` region (09).
     pub sba_cand: &'a mut [u8],
+    /// The `repl_index` region (07).
+    pub repl_index: &'a mut [u8],
 }
 
 /// A `derived` buffer derive refreshes.
@@ -233,6 +247,9 @@ macro_rules! layout {
                     seats: &self.seats,
                     cmd_damage: self.cmd_damage.as_flattened(),
                     left: self.header.seat_fields[LEFT_AT],
+                    slots: &self.slots,
+                    shields: &self.shields,
+                    shields_free: &self.shields_free,
                 }
             }
         }
@@ -246,6 +263,7 @@ macro_rules! layout {
                         s: gx_state::store::$m::S,
                     },
                     sba_cand: &mut self.sba_cand,
+                    repl_index: &mut self.repl_index,
                 }
             }
         }
@@ -370,6 +388,7 @@ pub fn pull<G: Source + ?Sized, D: Buffer + ?Sized>(
         };
         entries += match w {
             ViewId::SbaCand => crate::sba_cand::refresh(&mut r),
+            ViewId::ReplIndex => crate::repl_index::refresh(&mut r),
             other => return Err(DeriveError::NotBuilt(other)),
         };
         set_stamp(&mut parts.dr, w, now);

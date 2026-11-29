@@ -1,0 +1,25 @@
+# A "would die, exile it instead" replacement modifies the move: the
+# creature never reaches the graveyard and ends in exile.
+scenario die-replaced-by-exile
+cites 614.1a 614.6
+source cr-rule 614.6
+seats 2
+format duel
+tag replace zone
+
+[setup]
+card p1 battlefield "Stub Die To Exile"
+card p2 battlefield "Grizzly Bears" as @bear
+card p1 library "Forest" x5
+card p2 library "Forest" x5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @bear
+
+[expect]
+stale @bear
+count p2 graveyard 0
+count p2 exile 1
+events ZoneMove 1

@@ -383,7 +383,8 @@ fn views_not_built_report_so() {
         Err(DeriveError::NotBuilt(ViewId::Ce))
     );
     assert!(gx_view::trig_index::pull(&*g, &mut *d).is_err());
-    assert!(gx_view::repl_index::pull(&*g, &mut *d).is_err());
+    // repl_index is built (07): its sources read through `repl_index::stub`.
+    assert!(gx_view::repl_index::pull(&*g, &mut *d).is_ok());
     assert!(gx_view::mana_potential::pull(&*g, &mut *d).is_err());
     assert!(gx_view::cast_cand::pull(&*g, &mut *d).is_err());
     for v in ViewId::ALL {

@@ -21,7 +21,6 @@ machete	gx-client	crates/gx-client/Cargo.toml	gx-alloc
 machete	gx-client	crates/gx-client/Cargo.toml	gx-server
 machete	gx-compile	crates/gx-compile/Cargo.toml	gx-ir
 machete	gx-compile	crates/gx-compile/Cargo.toml	gx-prog
-machete	gx-core	crates/gx-core/Cargo.toml	gx-view
 machete	gx-encode	crates/gx-encode/Cargo.toml	gx-alloc
 machete	gx-encode	crates/gx-encode/Cargo.toml	gx-view
 machete	gx-front	crates/gx-front/Cargo.toml	gx-ir
