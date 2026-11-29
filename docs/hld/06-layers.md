@@ -1,13 +1,16 @@
 # Continuous effects and layers (HLD to LLD)
 
-`chars` is never rebuilt from nothing during play. `derive` runs the CR 613
-layer walk only over a **re-derive set**: the objects whose layer inputs were
-written, closed under the `ce` entries that reach them, and re-walked until the
-set stops growing. A transition that writes no facet any `ce` entry or layer
-reads costs one 64-bit AND. The dependency graph of CR 613.8 is built per
-layer stage from a compile-time candidate test (write-set of one effect meets
-read-set of another), confirmed by trial application, and re-checked after each
-application only for candidate pairs. Terms: [glossary](../glossary.md).
+`chars` is never rebuilt from nothing during play. `chars` has one entry per
+slot and a signature for every slot (D9). `derive` is pull-based (D4): a read of
+`chars` while its inputs are dirty refreshes first, in dependency order `ce`,
+then `chars`, then the indexes. The refresh runs the CR 613 layer walk only over
+a **re-derive set**: the objects whose layer inputs were written, closed under
+the `ce` entries that reach them, and re-walked until the set stops growing. A
+transition that writes no facet any `ce` entry or layer reads costs one 64-bit
+AND. The dependency graph of CR 613.8 is built per layer from a compile-time
+candidate test (write-set of one effect meets read-set of another), confirmed by
+trial application, and re-checked after each application only for candidate
+pairs. Terms: [glossary](../glossary.md).
 
 ## Rules designed here
 
@@ -17,7 +20,7 @@ application only for candidate pairs. Terms: [glossary](../glossary.md).
 | 611 (all) | effects from resolution (store `CeRecord`) and from statics (`ce` view), durations, locked affected sets | [611-612-continuous-and-text](../rules/611-612-continuous-and-text.md) |
 | 612 (all) | text maps in layer 3, text slots in routines and filters | [611-612-continuous-and-text](../rules/611-612-continuous-and-text.md) |
 | 613 (all) | the layer walk, sublayers, timestamps, dependencies, player and rules effects | [613-layers](../rules/613-layers.md) |
-| 707 to 731 (layer 1 inputs) | face state and copy effects feed stage 1a and 1b | [11-copy-faces](11-copy-faces.md) |
+| 707 to 731 (layer 1 inputs) | face state and copy effects feed sublayers 1a and 1b | [11-copy-faces](11-copy-faces.md) |
 
 ## HLD
 
@@ -26,69 +29,69 @@ application only for candidate pairs. Terms: [glossary](../glossary.md).
 ```mermaid
 flowchart LR
   subgraph prog[program]
-    CD[card definitions:<br/>faces, statics, CDAs]
-    FI[filters:<br/>mask + residual + read-sets]
-    RT[routines:<br/>effect parts per layer stage]
+    CD[("card definitions")]
+    FI[("filters")]
+    RT[("layer parts")]
   end
-  subgraph store[store]
-    OB[objects: face, zone,<br/>base controller, counters,<br/>timestamp, attachments]
-    CR[(CeRecord:<br/>effects from resolution)]
-    GN[generations + dirty bits]
+  subgraph store[store: canonical]
+    OB[("objects")]
+    CR[("CeRecords")]
+    LS[("locked sets")]
   end
-  subgraph view["derived buffer (gx-view)"]
-    CE[ce: effect entries,<br/>stage order, dependency edges]
-    CH[chars: ChEntry per<br/>non-trivial object + signature]
-    DS[derive: re-derive set,<br/>layer walk]
+  subgraph derived[derived: gx-state layout]
+    GN[("generations, dirty bits")]
+    CE[("ce entries")]
+    CH[("chars, one per slot")]
+    SP[("spill pool")]
   end
-  EV[gx-core::event emit] -->|write-set| OB & CR & GN
-  CD --> CE
-  CR --> CE
-  OB --> DS
-  GN --> DS
-  CE --> DS --> CH
-  CH -->|CHARS_* generations| TI[trig_index, repl_index,<br/>sba_cand, mana_potential,<br/>cast_cand, seat_view]
-  CH --> CE
+  SC[("Scratch: walk work")]
+  EM["emit"] --> OB & CR & LS & GN
+  DV["gx-view::derive"]
+  CD & FI & RT --> DV
+  OB & CR & LS & GN --> DV
+  SC -.-> DV
+  DV --> CE & CH & SP
+  CH --> IX["indexes"]
 ```
 
-`ce`, `chars` and the walk scratch live in **derived**, the second fixed,
-pointer-free `Copy` buffer that `gx-view` owns; the store holds only canonical
-rules state (`CeRecord`, face state, timestamps, LKI). A game is {program,
-store, derived}: fork copies both buffers, undo restores the store and dirties
-the facets of the undone events, and `verify` rebuilds derived from the store.
+The store holds only canonical rules state: objects with their face state,
+timestamps and the store's `CONTROLLER`, `CeRecord`s and locked sets (D1).
+`ce`, `chars`, the spill pool, generations and dirty bits live in `derived`
+(D1); the walk's working copies live in the caller's per-thread `Scratch` (D2),
+dead between refreshes and never forked. A game is {program, store, derived}:
+fork copies both buffers, undo restores the store and sets dirty the facets of
+the undone events, and `verify` rebuilds `derived` from the store.
 
-The arrow from `chars` back to `ce` is the hard part: a static exists only if
-its ability survives layer 6, and an effect's affected set reads
-characteristics that earlier layers produced. Both are resolved inside one walk,
-not by a refresh order between two views.
+The hard part is that `chars` feeds `ce`: a static exists only if its ability
+survives layer 6, and an effect's affected set reads characteristics that
+earlier layers produced. Both are resolved inside one walk, not by a refresh
+order between two views.
 
 ### Flow
 
 ```mermaid
-sequenceDiagram
-  autonumber
-  participant Ex as gx-core exec
-  participant Ev as gx-core::event
-  participant Ce as gx-view::ce
-  participant Dv as gx-view::derive
-  participant Ch as gx-view::chars
-  Ex->>Ev: emit(ZoneMove creature to battlefield)
-  Ev->>Ev: write ZONE, TIMESTAMP; dirty bit on slot; bump generations
-  Ev->>Ev: duration watch: CeRecords whose condition reads ZONE
-  Ex->>Ch: read chars of any object (filter, legality)
-  Ch->>Dv: generation behind? refresh
-  Dv->>Ce: new statics of the entered object become entries; affected sets for them
-  Dv->>Dv: seed re-derive set R: entered object + members of new entries
-  loop until R stops growing
-    Dv->>Dv: walk stages 1a..7d over R (order per stage, deps)
-    Dv->>Dv: diff work vs cached chars; facets changed per object
-    Dv->>Ce: entries whose read-sets meet the diff: new members join R
-  end
-  Dv->>Ch: commit R; rebuild signatures; bump CHARS_* generations
-  Ch-->>Ex: characteristics
+flowchart TB
+  RD["read chars"] --> DQ{"inputs dirty?"}
+  DQ -- no --> OUT[("chars entry")]
+  DQ -- yes --> ST{"status only?"}
+  ST -- yes --> SG["copy status bits"] --> OUT
+  ST -- no --> CEU["refresh ce"]
+  CEU --> SEED["seed R"]
+  SEED --> WALK["walk layers over R"]
+  WALK --> DIFF["diff against chars"]
+  DIFF --> GROW{"R grows?"}
+  GROW -- yes --> WALK
+  GROW -- no --> COMMIT["commit, bump generations"]
+  COMMIT --> OUT
+  OUT --> IXR["indexes refresh"]
 ```
 
-`derive` is pull-based: a read of `chars` whose view generation lags the store
-refreshes first. Several events in one frame step therefore share one walk.
+A read finds the slot's inputs dirty when `emit` set a layer-input facet since
+the last refresh. Status facets (tapped, attacking, token, phased out) only copy
+into the signature unless a `ce` filter reads them. Otherwise `ce` refreshes
+first (new statics become entries), R is seeded with the dirty objects and the
+members of changed entries, and the walk repeats until R stops growing. Several
+events in one frame step share one walk because nothing refreshes until a read.
 
 ### Decisions
 
@@ -96,13 +99,16 @@ refreshes first. Several events in one frame step therefore share one walk.
 |---|---|---|---|
 | Unit of recomputation | re-derive set R, closed under `ce` reach, walked layer by layer | full rebuild on every check (Forge, XMage); per-object on-demand walk with epoch caches (gorge) | CR 613.1 is a function of the whole board, but most transitions touch one or two objects; a set walk keeps the board-level order (613.8) and touches only R |
 | Where effects live | resolution effects as `CeRecord` in the store; static effects only in the `ce` view | both in the store | 611.3a: a static's effect is a function of the board, so storing it would duplicate state and invite drift; 611.2c makes resolution effects state |
-| Walk direction | stage-major (all of R at stage 1a, then 1b, ...) | object-major (each object through all layers) | 613.8 dependency and 613.6 "started" are properties of an effect across all objects at one stage; object-major walks (gorge) can order one effect pair differently per object |
-| Dependency detection | compile-time candidate mask, confirmed by trial application on the stage's input values | declared dependency tags per effect class (XMage); trial application of every pair (Forge); static kind-vs-filter predicate only (phase.rs) | 613.8a needs an actual change, which only a trial shows; the mask keeps the trial off the common path where no pair can interact |
+| Walk direction | layer-major (all of R at sublayer 1a, then 1b, ...) | object-major (each object through all layers) | 613.8 dependency and 613.6 "started" are properties of an effect across all objects in one layer; object-major walks (gorge) can order one effect pair differently per object |
+| Dependency detection | compile-time candidate mask, confirmed by trial application on the layer's input values | declared dependency tags per effect class (XMage); trial application of every pair (Forge); static kind-vs-filter predicate only (phase.rs) | 613.8a needs an actual change, which only a trial shows; the mask keeps the trial off the common path where no pair can interact |
 | 613.8c re-evaluation | after each application, re-test only candidate pairs among the remaining effects | rebuild the graph after each pick (Forge); fix the graph once (phase.rs, most buckets) | exact, and candidate pairs are rare |
 | Dependency loops | strongly connected components; edges inside a component are dropped, its members keep timestamp order and still wait on outside providers | remove every simple cycle's edges (Forge) | 613.8b; Tarjan is linear in edges and needs no allocation with fixed arrays |
 | Layer 1 inputs | face state in the store (face index, face-down profile, merge pile) plus copy effects; see [11-copy-faces](11-copy-faces.md) | card-state objects swapped in place (Forge, gorge) | one walk owns every characteristic, so copy and face changes are ordinary inputs with timestamps |
-| Text changes | compile marks every replaceable word in routines and filters as a **text slot**; layer 3 yields a small text map per object | rewrite the text and recompile | 612.2 changes words used in a rules role; a text slot is exactly such a word, and swapping operands needs no compiler at run time |
-| Durations | `CeRecord.duration` kinds; turn and step frames emit `CeEnd`; a duration watch in `emit` ends "for as long as" effects | prune inside the layer pass (phase.rs) | the view stays a pure function of the store; ending an effect is a mutation and goes through `emit` (611.2b) |
+| Text changes | compile tags every replaceable word in routines and filters as a **text slot**; layer 3 yields a small text map per object | rewrite the text and recompile | 612.2 changes words used in a rules role; a text slot is exactly such a word, and swapping operands needs no compiler at run time |
+| Durations | `CeRecord.dur_kind`; turn and step frames emit `CeEnd`; the observe step of `act` ends "for as long as" effects | prune inside the layer pass (phase.rs); a watch inside `emit` | the view stays a pure function of the store; ending an effect is a mutation (611.2b); `emit` never probes (D4), so the watch belongs to `act` |
+| `chars` coverage | one 48-byte entry per slot and a signature for every slot, with a spill pool for long lists | entries only for objects an effect reaches (a "trivial object" cap) | D9: the signature carries zone, controller and status bits no face table holds, and a cap turns a large token board into a stall |
+| Scratch | the walk's working copies in the per-thread `Scratch` | in `derived` | D2: dead between refreshes, so forking it is waste |
+| Simultaneous timestamps | APNAP, then each player's chosen order as a decision recorded in the blob | a fixed default | D15: 613.7m leaves the order to players |
 
 ## LLD
 
@@ -110,156 +116,140 @@ refreshes first. Several events in one frame step therefore share one walk.
 
 ```mermaid
 classDiagram
-  class CeRecord {
-    <<store, 36 B>>
-    src: ObjRef 4
-    def: routine u16 + part u8
-    controller: u8
-    ts: u32
-    duration: kind u8 + operand u32
-    flags: u8 locked, rules-only, player-only
-    locked: ObjRef x3 or mask id
-    regs: i16 x2 (X, chosen values, 611.2d)
-  }
-  class CeEntry {
-    <<derived: ce, 48 B>>
-    src: ObjRef 4
-    record: u8 (CeRecord index or none)
-    def: u16 + part u8
-    stage: u8 (1a..7d, player, rules)
-    ts: u32 + order u16
-    filter: u16
-    flags: u8 cda, locked, granted, started, full_walk
-    text_map: u8
-    value: i16
-    affected: 192-bit mask over ChEntry 24
-  }
-  class ChEntry {
-    <<derived: chars, 112 B>>
-    obj: ObjRef 4
-    copy: card u16, face u8, exc u8
-    control: u8
-    text_map: u8
-    name: u16
-    types: card u16, super u8, sub u16 x6, sub_flags u8
-    colours: u8
-    keywords: u64 x2
-    printed_off: u16
-    granted: u16 x6
-    cant_have: u64
-    pt: p, t, base p, base t i16 x4
-    mv: u8
-    signature: u64 x2
-    gen: u32
-  }
-  class StageOrder {
-    <<derived: ce>>
-    start: u16 x12
-    order: u8 x256
-    edges: (from u8, to u8, stage u8) x64
-    candidates: u8 x32 pairs
-  }
-  class ReadIndex {
-    <<derived: ce, 2 KB>>
-    by_facet: 64 x 256-bit
-  }
-  CeRecord "0..64" --> CeEntry : one entry per layer part
-  CeEntry "0..256" --> ChEntry : affected
-  StageOrder --> CeEntry
-  ReadIndex --> CeEntry
+  CeRecord "1" --> "1..*" CeEntry : one per layer part
+  CeRecord --> LockedSet : scope
+  CeEntry --> MemberSet : scope
+  CeEntry --> ChEntry : affects
+  ChEntry --> ChSpill : spill chain
 ```
 
-An object is **trivial** when it has its printed face up, no counters that
-change characteristics and no `ce` entry reaching it. A trivial object has no
-`ChEntry`: its characteristics and signature are the program's per-face table.
-Only non-trivial objects take one of the 192 `ChEntry` slots at four seats.
+Store records (canonical, D1):
 
-| Part | Where | 4 seats | 8 seats |
+![CeRecord, 28 bytes](img/06-ce-record.svg)
+
+![Locked set, 64 bytes at four seats](img/06-locked-set.svg)
+
+Derived records:
+
+![CeEntry, 32 bytes](img/06-ce-entry.svg)
+
+![ChEntry, 48 bytes](img/06-ch-entry.svg)
+
+![ChSpill, 16 bytes](img/06-ch-spill.svg)
+
+| Part | Where | Count | Record |
 |---|---|---|---|
-| `CeRecord` x64 (x96 at 8) | store | 2.3 KB | 3.5 KB |
-| object timestamp u32, keyword-counter stamps (kind u8, ts u32) x4 | store, per object | 12 KB in the object table (counted in 01) | same |
-| `CeEntry` x256 (x384) | derived (`ce`) | 12 KB | 18 KB |
-| `StageOrder`, `ReadIndex` | derived (`ce`) | 2.5 KB | 3.5 KB |
-| text maps x32, 4 pairs of (kind u8, from u16, to u16) | derived (`ce`) | 0.6 KB | 0.6 KB |
-| `ChEntry` x192 (x320) | derived (`chars`) | 21 KB | 35 KB |
-| walk scratch: work copy of R, per-stage started bits | derived (`derive`) | 21 KB | 35 KB |
+| `CeRecord` | store | ledger in [01](01-store-identity-zones.md) | 28 B |
+| locked set | store pool | ledger in 01 | S bits |
+| object timestamp, keyword-counter stamps | store, per slot | ledger in 01 | `timestamp` u32 in the slot; stamps on counter entries |
+| `CeEntry` | derived (`ce`) | ledger in 01 | 32 B |
+| member set (an entry's affected slots) | derived (`ce`) | ledger in 01 | S bits |
+| layer orders, candidate pairs, `ReadIndex` | derived (`ce`) | ledger in 01 | per-layer arrays; `ReadIndex` is 64 facets x a bit per entry |
+| `ChEntry` | derived (`chars`) | exactly S | 48 B |
+| `ChSpill` | derived (`chars`) | ledger in 01; S/2 to start | 16 B |
+| walk work copies, per-layer started bits | `Scratch` (D2) | up to S | 48 B per object in R |
 
-Running out of `ChEntry` or `CeEntry` slots is a declared capacity stall: the
-game stops with a named error and the bench counts it.
+Running out of `CeEntry`, member sets, locked sets or spill entries is a
+declared capacity stall: the game stops with a named error and the gate counts
+it. `ChEntry` cannot run out: every slot has one.
 
 ### Algorithms
 
-**Layer stages.** Each effect part names one stage: `1a` copy, `1b` face-down,
-`2` control, `3` text, `4` type, `5` colour, `6` ability, `7a` CDA P/T, `7b`
-set P/T, `7c` modify P/T and counters, `7d` switch, then `player` (613.10)
-and `rules` (613.11). Stages 2 to 6 apply CDA entries first (613.3).
+**Layers and sublayers.** Each effect part names one layer or sublayer: `1a`
+copy, `1b` face-down, `2` control, `3` text, `4` type, `5` colour, `6` ability,
+`7a` CDA P/T, `7b` set P/T, `7c` modify P/T and counters, `7d` switch, then
+`player` (613.10) and `rules` (613.11). Layers 2 to 6 apply CDA entries first
+(613.3).
 
 ```mermaid
 flowchart TB
-  S1a[1a copy: copy effects,<br/>copy exceptions 707.9] --> S1b[1b face-down profile 708.2]
-  S1b --> CV([copiable values 613.2c])
-  CV --> S2[2 control] --> S3[3 text map] --> S4[4 types] --> S5[5 colours]
-  S5 --> S6[6 abilities: grants, removals,<br/>keyword counters by stamp]
-  S6 --> S7a[7a CDA P/T] --> S7b[7b set P/T] --> S7c[7c modify P/T, counters] --> S7d[7d switch]
-  S7d --> SG[signature rebuild]
-  S6 -.->|statics that now exist<br/>become live at later stages| LV{{live set}}
+  S1a["1a copy"] --> S1b["1b face-down"]
+  S1b --> CV(["copiable values"])
+  CV --> S2["2 control"] --> S3["3 text"] --> S4["4 types"] --> S5["5 colours"]
+  S5 --> S6["6 abilities"]
+  S6 --> S7a["7a CDA P/T"] --> S7b["7b set P/T"] --> S7c["7c modify P/T"] --> S7d["7d switch"]
+  S7d --> SG["signature rebuild"]
+  S6 -.->|statics now exist| LV{{"live set"}}
   LV -.-> S7a
 ```
 
-**The walk over R.** At most 25 lines; `work` is the scratch copy.
+Copy exceptions apply in 1a (707.9) and face-down profiles in 1b (708.2);
+their result is the copiable values (613.2c). Layer 6 applies grants, removals
+and keyword counters by stamp; statics that exist after layer 6 become live at
+later layers (613.6).
+
+**The walk over R.** At most 25 lines; `work` is in `Scratch` (D2).
 
 ```text
 derive_chars(dirty):
-  R  = objects whose dirty facets meet CHAR_INPUTS (ZONE FACE CHARS_BASE COUNTERS TIMESTAMP ATTACH CONTROLLER DESIGNATION)
+  R  = objects whose dirty facets meet CHAR_INPUTS (ZONE FACE CHARS_BASE COUNTERS TIMESTAMP ATTACH CONTROLLER DESIGNATION CE)
   R |= members (old and new) of ce entries added, removed, or whose source's facets meet ctx reads
   R |= dependency clusters that R meets                       # see below
   loop:
     work[o] = layer-0 values of o (face table, or copy source)  for o in R
-    for stage in 1a..7d, player, rules:
-      live = entries at stage whose ability exists in work[src] (or src not in R), or started (613.6)
-      order = stage_order(stage, live)                          # 613.3, 613.7, 613.8
+    for layer in 1a..7d, player, rules:
+      live = entries at layer whose ability exists in work[src] (or src not in R), or started (613.6)
+      order = layer_order(layer, live)                          # 613.3, 613.7, 613.8
       while order not empty:
         e = pick(order)                                         # earliest ready; re-test candidate pairs (613.8c)
         if not e.started: e.affected[R] = filter(e, work) unless e.locked   # 611.3a, 611.2c
         e.started = true
         for o in e.affected & R: apply(e, work[o])
-    diff[o] = CHARS_* facets where work[o] != chars[o]
+    diff[o] = chars fields where work[o] != chars[o]
     grow = members gained or lost by entries whose read-sets meet diff
          | members of entries whose source is in diff and ctx reads meet it
          | all members of entries whose board reads meet any diff
     if grow subset of R: break
     R |= grow
-  commit work[R]; rebuild signatures; bump CHARS_* generations for diff
+  commit work[R]; rebuild signatures; bump gen, set changed = diff[o]
 ```
 
-Cost: one pass is `sum over stages of (live entries + |R| x entries reaching R)`.
-`R` grows monotonically and is bounded by the non-trivial objects, so the loop
-runs at most once per growth; typical transitions converge in one pass.
+Cost: one pass is `sum over layers of (live entries + |R| x entries reaching R)`.
+`R` grows monotonically and is bounded by S, so the loop runs at most once per
+growth; typical transitions converge in one pass.
 
-**Dependency candidates and the order of one stage.**
+**Membership without a scan.** An entry's member set is maintained, not
+recomputed. When an object's chars fields or store facets change, it is
+re-tested only against the live entries whose filter read-sets meet the change:
+O(live entries) signature tests for that object, never a board scan. A lord
+that enters fills its member set once, by iterating the zone segment its
+filter's zone bit names (the battlefield) and testing each signature (about 6
+instructions per object). Later transitions touch the set only through the
+per-object re-test. Entries that affect one object (an Aura's "enchanted
+creature", a locked single target) keep an ObjRef scope and have no set.
+
+**Dependency candidates and the order of one layer.**
 
 ```mermaid
 flowchart TB
-  P[pair A, B at the same stage] --> C1{both CDA or<br/>neither? 613.8a c}
-  C1 -- no --> I[independent]
-  C1 -- yes --> C2{B's write facets meet A's<br/>self, ctx or board reads,<br/>or B removes or rewrites<br/>A's ability 613.8a b?}
+  P["pair A, B"] --> C1{"same CDA class?"}
+  C1 -- no --> I["independent"]
+  C1 -- yes --> C2{"B writes A's reads?"}
   C2 -- no --> I
-  C2 -- yes --> T[candidate: trial-apply B<br/>to stage input of A's scope]
-  T --> C3{A's members, text, existence<br/>or output changed?}
+  C2 -- yes --> T["trial-apply B"]
+  T --> C3{"A changed?"}
   C3 -- no --> I
-  C3 -- yes --> E[edge B to A: A waits]
-  E --> G[stage graph] --> SCC[Tarjan SCC:<br/>drop edges inside a loop 613.8b]
-  SCC --> K[pick earliest-timestamp entry<br/>with no unapplied provider]
-  K --> R2[after each apply: re-trial<br/>candidate pairs among remaining 613.8c]
+  C3 -- yes --> E["edge: A waits"]
+  E --> G[("layer graph")] --> SCC["Tarjan SCC"]
+  SCC --> K["pick earliest ready"]
+  K --> R2["re-trial candidates"]
   R2 --> K
 ```
 
+A pair is a candidate only when both or neither are CDAs (613.8a) and B's write
+facets meet A's self, context or board reads, or B removes or rewrites A's
+ability. The trial applies B to the layer input of A's scope and asks whether
+A's members, text, existence or output changed (613.8a); if so A waits for B.
+Edges inside a strongly connected component are dropped (613.8b); the pick is
+the earliest-timestamp entry with no unapplied provider, and after each
+application the remaining candidate pairs are re-tried (613.8c).
+
 The candidate test reads only the program (write-set of B's routine part, the
-read-sets of A's filter and value, A's ability id) plus the stage. `ce` keeps
-the list of candidate pairs per stage, rebuilt when a stage's live entries
+read-sets of A's filter and value, A's ability id) plus the layer. `ce` keeps
+the list of candidate pairs per layer, rebuilt when a layer's live entries
 change. A **dependency cluster** is the union of the potential scopes of a
-stage's candidate entries; when R meets a cluster, the whole cluster joins R,
-so trial application always sees true stage-input values. Clusters are empty
+layer's candidate entries; when R meets a cluster, the whole cluster joins R,
+so trial application always sees true layer-input values. Clusters are empty
 on most boards.
 
 **Timestamps (613.7).** The store header holds a u32 stamp counter. `emit`
@@ -267,69 +257,87 @@ assigns stamps for zone entry, attachment, turning face up or down,
 transforming or converting, and counters of a keyword kind (613.7c); the
 object's statics take the later of its stamp and the granting effect's
 (613.7a). Simultaneous stamps (613.7m) are assigned in APNAP order, and within
-one player in the order that player chooses (a `Choose` frame); 613.7n puts an
+one player in the order that player chooses: a decision (D15), asked through a
+`Choose` frame and recorded in the blob as a `SetDecision` event's result. The
+decision is offered only when two of that player's stamped objects have entries
+or keyword counters in one layer, where order can change a result; otherwise
+the order is slot order, and the blob records it the same way. 613.7n puts an
 object's own statics before the resolving effect that set it.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Pending: CeRecord written (611.2) or static found live (611.3)
-  Pending --> Active: first stage of the walk reaches it (affected set fixed if locked)
-  Active --> Active: walk re-runs; static members re-evaluated (611.3a)
-  Active --> Ended: CeEnd emitted (duration, source left, 611.2b, 611.3b)
-  Active --> Dormant: static's ability absent before its first stage
+  [*] --> Pending: written or found live
+  Pending --> Active: first layer reached
+  Active --> Active: walk re-runs
+  Active --> Ended: CeEnd
+  Active --> Dormant: ability absent
   Dormant --> Active: ability returns
   Ended --> [*]
 ```
+
+A `CeRecord` is pending once written (611.2), a static once found live (611.3);
+the first layer of the walk that reaches it makes it active and fixes a locked
+set. While active, a static's members are re-evaluated on each walk (611.3a).
+`CeEnd` ends it for a duration or because its source left (611.2b, 611.3b); a
+static whose ability is absent before its first layer stays dormant (613.6).
 
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
-| `ZoneMove` event | none | `ZONE`, `TIMESTAMP`, `CE` (locked members of the moved object cleared) |
+| `ZoneMove` event | none | `ZONE`, `TIMESTAMP`, `CE` (the moved slot's bit cleared in every locked set) |
 | `Attach` event | none | `ATTACH`, `TIMESTAMP` of the attached Aura or Equipment |
-| `TurnFaceUp`, `TurnFaceDown`, `Transform`, `Convert` | none | `FACE`, `TIMESTAMP` |
+| `TurnFaceUp`, `TurnFaceDown`, `SetFace` (transform, convert and the other face-change codes, D5) | none | `FACE`, `CHARS_BASE`, `TIMESTAMP` |
 | `AddCounters`, `RemoveCounters` | none | `COUNTERS`, keyword-counter stamps |
 | `CeAdd` (resolution of a continuous effect) | `chars` of the targets (to lock the set) | `CE` |
 | `CeEnd` | none | `CE` |
-| `ce` refresh | `ZONE`, `CE`, `CHARS_ABILITIES` of sources, `CHARS_TEXT` of sources | `ce` entries, stage orders |
-| `derive` walk | `CHAR_INPUTS` of R, `ce` | `CHARS_COPY`, `CHARS_NAME`, `CHARS_TEXT`, `CHARS_TYPES`, `CHARS_SUBTYPES`, `CHARS_COLORS`, `CHARS_ABILITIES`, `CHARS_PT`, the layer-2 controller (a new `CONTROLLER` generation when it differs from the store's), signatures |
-| an effect part | its filter's `self_reads`, `ctx_reads`, `board_reads`; its value's reads | its stage's chars facet only |
-| duration watch | each "for as long as" condition's reads | emits `CeEnd` |
+| `ce` refresh | `ZONE`, `CE`; chars fields `CHARS_ABILITIES`, `CHARS_TEXT` of sources | `ce` entries, layer orders, member sets |
+| `derive` walk | `CHAR_INPUTS` of R, `ce` | `chars` entries of R: their view generation and changed mask, over the chars fields `CHARS_COPY`, `CHARS_NAME`, `CHARS_TEXT`, `CHARS_TYPES`, `CHARS_SUBTYPES`, `CHARS_COLORS`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER`; no store facet (D12) |
+| an effect part | its filter's `chars_reads`, `self_reads`, `ctx_reads`, `board_reads`; its value's reads | its layer's chars fields only (`chars_writes` in [02](02-ir-program-filters.md)) |
+| duration check in `act` | each "for as long as" condition's reads | emits `CeEnd` through `act` |
 
 ### Incremental behaviour
 
 ```mermaid
 flowchart LR
-  E[event write-set] --> X{meets ReadIndex<br/>or CHAR_INPUTS?}
-  X -- no --> K[chars untouched:<br/>one AND]
-  X -- yes --> S[seed R]
-  S --> W[walk R]
-  W --> D[diff CHARS_* per object]
-  D --> Y{entries reached<br/>by the diff add members?}
+  E[("event write-set")] --> X{"meets inputs?"}
+  X -- no --> K["one AND"]
+  X -- yes --> S["seed R"]
+  S --> W["walk R"]
+  W --> D["diff fields"]
+  D --> Y{"new members?"}
   Y -- yes --> S
-  Y -- no --> C[commit; generations bump;<br/>signature-reading views refresh]
+  Y -- no --> C["commit, bump generations"]
 ```
 
-Status bits in the signature (tapped, attacking, token, phased out) are copied
-from store facets by the event that writes them and never start a walk unless a
-`ce` filter reads them (the `ReadIndex` says so).
+"Inputs" are the `ReadIndex` and `CHAR_INPUTS`; when the write-set meets
+neither, `chars` is untouched at the cost of one AND. After a commit, the views
+that read the changed chars fields refresh when next read.
 
-An effect whose filter or value reads a facet that its own stage or a later
-stage writes, outside a candidate pair, carries `full_walk`: when it is live,
-R is every non-trivial object in its scope. Compile reports each such effect;
-the expected count in real decks is small and is measured.
+Status bits in the signature (tapped, attacking, token, phased out) copy from
+store facets on the next read of the slot and never start a walk unless a `ce`
+filter reads them (the `ReadIndex` says so). `emit` only sets dirty; it never
+writes `chars` (D4).
+
+An effect whose filter or value reads a field that its own layer or a later
+layer writes, outside a candidate pair, carries `full_walk`: when it is live,
+R is every object in its scope. Compile reports each such effect; the expected
+count in real decks is small and is measured.
 
 ### Cost and allocation
 
 | Transition shape | Work |
 |---|---|
 | no write meets `ReadIndex` or `CHAR_INPUTS` (priority pass, mana tap with no tapped-filter effect) | one 64-bit AND |
-| a vanilla creature enters, no effects reach it | R = 1; one walk of 11 stages with no live entries; one signature build |
-| a lord enters | R = 1 + members of its entries; one signature test per object in scope to find members |
+| a vanilla creature enters, no effects reach it | R = 1; one walk of 11 layers with no live entries; one test per live entry whose filter could take it; one signature build |
+| a lord enters | R = 1 + its members; one pass over the battlefield segment (one signature test per object) fills its member set, once |
+| a creature enters under 3 lords | the creature is tested against the live entries (3 hits); no scan |
+| an anthem with 200 tokens on the battlefield | 200 member bits and 200 entries in R; no cap (D9) |
 | an ability-removing effect starts on a board with lords | R grows through `CHARS_ABILITIES`; at most two passes |
-| two type-changing effects in one stage that interact | cluster joins R; one trial per candidate pair per pick |
+| two type-changing effects in one layer that interact | cluster joins R; one trial per candidate pair per pick |
 
-No allocation: every array above is fixed-size inside `gx-view`. Instruction
+No allocation: `ce`, `chars` and the spill pool are fixed arrays in
+`derived`; the walk's work copies come from `Scratch` (D2). Instruction
 counts per transition are measured from day one by `gx-bench` against these
 shapes.
 
@@ -337,56 +345,66 @@ shapes.
 
 Under `verify`, after every transition: rebuild `ce` from a scan of the store
 (records, every object's statics in its zone), set R to every object, compute
-every stage's dependency graph by trial application of **every** pair (not only
+every layer's dependency graph by trial application of **every** pair (not only
 candidates), walk, and compare with the incremental `chars` and `ce` entry by
 entry (members, order, values). A missed edge is reported as an unsound
 candidate mask for the named pair of routine parts.
 
-Undo restores the store only; it marks the facets of every undone event dirty,
-so the next read re-derives R exactly as after a forward event. Asserts: every `ChEntry` belongs to a live ObjRef; a locked entry's members are
-a subset of its record's locked set; stage orders are a permutation of the live
-entries; stamps are unique within one store.
+Undo restores the store only; it sets dirty the facets of every undone event,
+so the next read re-derives R exactly as after a forward event. Asserts: every
+`ChEntry` of an occupied slot is current when read; a locked entry's members are
+a subset of its record's locked set; layer orders are a permutation of the live
+entries; every member set equals a fresh signature scan; stamps are unique
+within one store.
 
 ### Failure modes
 
 | Case | CR | Handling |
 |---|---|---|
-| Ability removed in layer 6 after its effect applied in layer 4 | 613.6 | `started` bit keeps the entry live in later stages for the same members |
-| Ability removed before its first stage | 613.6, 611.3a | entry stays dormant this walk |
+| Ability removed in layer 6 after its effect applied in layer 4 | 613.6 | `started` bit keeps the entry live in later layers for the same members |
+| Ability removed before its first layer | 613.6, 611.3a | entry stays dormant this walk |
 | Dependency loop | 613.8b | SCC; timestamp order inside, outside providers still respected |
-| Text change rewrites the word that defines another effect's scope | 612.2, 613.8a | stage-3 candidate pair (text write meets filter text slot) |
+| Text change rewrites the word that defines another effect's scope | 612.2, 613.8a | layer-3 candidate pair (text write meets filter text slot) |
 | Static on an object in hand or on the stack | 604.5, 604.6 | `ce` refresh includes statics whose zone mask names that zone |
 | Static's source left the zone | 604.7, 611.3b | no LKI: entry disappears with the source |
 | Resolution effect's target leaves and a new object takes the slot | 611.2c, 400.7 | `ZoneMove` clears the bit; ObjRef incarnation fails |
 | X in a resolution effect | 611.2d | value stored in `CeRecord.regs` at resolution |
-| Pool exhausted | none | capacity stall, named and counted |
+| Simultaneous stamps for one player | 613.7m | a decision recorded in the blob (D15) |
+| Pool exhausted (entries, member sets, locked sets, spill) | none | capacity stall, named and counted |
 
 ## How the reference engines do it
 
 ```mermaid
 xychart-beta
-  title "Layer stages ordered by dependency (of 10 that can hold two effects)"
+  title "Layers ordered by dependency, of 10"
   x-axis ["gaussian", "phase.rs", "Forge", "XMage", "gorge"]
-  y-axis "stages" 0 --> 10
+  y-axis "layers" 0 --> 10
   bar [10, 8, 7, 4, 2]
 ```
 
-Stages counted: 1a, 2, 3, 4, 5, 6, 7a, 7b, 7c, 7d. phase.rs omits colour and
+Layers and sublayers counted: 1a, 2, 3, 4, 5, 6, 7a, 7b, 7c, 7d (the ten that
+can hold two effects). phase.rs omits colour and
 switch ([`has_dependency_ordering`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/phase-ast/src/types/layers.rs#L64));
 Forge omits colour, modify and switch ([`CONTINUOUS_LAYERS_WITH_DEPENDENCY`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/staticability/StaticAbilityLayer.java#L47));
 XMage orders layers 3 to 6; gorge orders layers 4 and 6.
 
 ```mermaid
 xychart-beta
-  title "gorge coverage rows: follows of all rows"
+  title "gorge coverage: rows that follow, percent"
   x-axis ["604", "611", "612", "613"]
-  y-axis "rows" 0 --> 42
-  bar [8, 13, 11, 41]
-  bar [6, 9, 5, 22]
+  y-axis "percent" 0 --> 100
+  bar [75, 69, 45, 54]
 ```
 
-Taller bar: rows; shorter: follows. Of 613's 41 rows, 13 are partial
-(`refs.py --stats 6`), including 613.8 to 613.8c.
+| Group | Rows | Follow |
+|---|---:|---:|
+| 604 | 8 | 6 |
+| 611 | 13 | 9 |
+| 612 | 11 | 5 |
+| 613 | 41 | 22 |
+
+Of 613's 41 rows, 13 are partial (`refs.py --stats 6`), including 613.8 to
+613.8c.
 
 | Criterion | gorge | Forge | XMage | phase.rs | gaussian |
 |---|---|---|---|---|---|
@@ -398,16 +416,16 @@ Taller bar: rows; shorter: follows. Of 613's 41 rows, 13 are partial
 | Engine | Where | Approach | Verdict | Evidence |
 |---|---|---|---|---|
 | gorge | [`abilityDependencyOrder`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/chars/derive.go#L899), [layer-4 order](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/chars/types.go#L231), [`Engine.active`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/layers.go#L873) | Derives one object through all layers when asked; the sorted active list is reused while the event log and the continuous version stand still; walk-scoped memos cut repeats | partial | Dependency is simulated against the derived object's own match only, so one effect pair can order differently for different objects; layers 1, 2, 3, 5 and 7 use timestamp only; coverage marks 613.8 to 613.8c, 613.7a and 613.7c partial. |
-| Forge | [`checkStaticAbilities`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameAction.java#L1076), [`findStaticAbilityToApply`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameAction.java#L1273), [cycle removal](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameAction.java#L1363) | Clears every static effect, then per layer repeatedly picks the next static by building a graph: for each pair it applies the other, checks whether the first's existence, affected cards or (control layer only) results changed, then undoes | partial | Dependency by trial is the most faithful test of the four, and the graph is rebuilt before every pick (613.8c). But effects from resolved abilities skip the graph; "what it does" is compared only in the control layer; colour and P/T modify stages have no dependency; every pick costs a trial per pair, and every check redoes all layers. |
+| Forge | [`checkStaticAbilities`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameAction.java#L1076), [`findStaticAbilityToApply`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameAction.java#L1273), [cycle removal](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameAction.java#L1363) | Clears every static effect, then per layer repeatedly picks the next static by building a graph: for each pair it applies the other, checks whether the first's existence, affected cards or (control layer only) results changed, then undoes | partial | Dependency by trial is the most faithful test of the four, and the graph is rebuilt before every pick (613.8c). But effects from resolved abilities skip the graph; "what it does" is compared only in the control layer; colour and P/T modify sublayers have no dependency; every pick costs a trial per pair, and every check redoes all layers. |
 | XMage | [`ContinuousEffects.apply`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/effects/ContinuousEffects.java#L973), [`applyLayer`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/effects/ContinuousEffects.java#L1167), [`isDependentTo`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/effects/ContinuousEffectImpl.java#L404), [`GameState.applyEffects`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameState.java#L674) | Resets every permanent and reapplies all effects after each action; dependency is a match between tags an effect class declares it has and tags it declares it waits for | partial | Tags are written per card class, so an undeclared interaction is silently timestamp-ordered; layer 2 is reapplied until control stops changing rather than ordered; no dependency in layers 1, 2 or 7; 613.8c not re-evaluated in layers 3 to 5. |
-| phase.rs | [`evaluate_all_layers`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/layers.rs#L3685), [`flush_layers`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/layers.rs#L5641), [`order_with_dependencies`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/layers.rs#L10058), [`depends_on`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/layers.rs#L10695) | Resets every battlefield object to base and reapplies all layers, looping while durations lapse; a dirty lattice (clean, entered objects, full) allows an incremental pass only for entering objects after an escalation scan; dependency is a fixed graph from a kind-vs-filter predicate, ordered by Tarjan SCC | partial | The predicate marks a dependency whenever a type or ability writer meets a filter that mentions types or abilities, without checking that the application changes anything, so it can order independent effects out of timestamp order; colour and switch stages are timestamp-only. Its SCC handling of loops (members wait for outside providers) is what we take. |
+| phase.rs | [`evaluate_all_layers`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/layers.rs#L3685), [`flush_layers`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/layers.rs#L5641), [`order_with_dependencies`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/layers.rs#L10058), [`depends_on`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/layers.rs#L10695) | Resets every battlefield object to base and reapplies all layers, looping while durations lapse; a dirty lattice (clean, entered objects, full) allows an incremental pass only for entering objects after an escalation scan; dependency is a fixed graph from a kind-vs-filter predicate, ordered by Tarjan SCC | partial | The predicate marks a dependency whenever a type or ability writer meets a filter that mentions types or abilities, without checking that the application changes anything, so it can order independent effects out of timestamp order; colour and switch sublayers are timestamp-only. Its SCC handling of loops (members wait for outside providers) is what we take. |
 
 ## What we take and what we avoid
 
 Take: Forge's trial application as the definition of "depends on", with its
 graph rebuilt after each pick; phase.rs's SCC loop rule and its dirty lattice
 idea, generalised from entered objects to any re-derive set; XMage's
-mark-then-settle shape for durations. Avoid: full rebuilds per check (Forge,
+flag-then-settle shape for durations. Avoid: full rebuilds per check (Forge,
 XMage, phase.rs full path), declared dependency tags (XMage), state-blind
 predicates without a trial (phase.rs), and per-object dependency order
 (gorge).
@@ -435,7 +453,7 @@ predicates without a trial (phase.rs), and per-object dependency order
 | Layers and continuous effects | epic | area/layers | all scenarios above pass under `verify` and the ledger shows 604, 611, 612, 613 |
 | `CeRecord`, `CeAdd`, `CeEnd`, durations and the duration watch | story | area/layers | 611.2a to 611.2f scenarios pass |
 | `ce` view: entries, read index, static zone masks | story | area/layers | 604 and 611.3 scenarios pass |
-| Stage walk over R with the full-R fallback | story | area/layers | walk equals full recompute on the corpus of scenarios |
+| Layer walk over R with the full-R fallback | story | area/layers | walk equals full recompute on the corpus of scenarios |
 | Dependency candidates, trial, SCC, 613.8c re-test | story | area/layers | 613.8 scenarios pass; `verify` brute-force graph matches |
 | Timestamps and APNAP stamp choice | story | area/layers | 613.7 scenarios pass |
 | Text slots in compile and text maps in layer 3 | story | area/compile | 612 scenarios pass |
@@ -443,33 +461,33 @@ predicates without a trial (phase.rs), and per-object dependency order
 
 ## Open questions
 
-1. Derived size: `ce`, `chars` and the walk scratch are about 57 KB at four
-   seats and 92 KB at eight, all copied by every fork beside the store. Should
-   the walk scratch (21 KB) move out of derived into a per-thread buffer, since
-   it is dead between refreshes? Saves a third of the fork copy; to be measured.
-2. 613.8b reading: does a loop member still wait for a provider outside the
+1. 613.8b reading: does a loop member still wait for a provider outside the
    loop? We follow phase.rs (it waits). Forge's edge removal can let it apply
    first. Needs a scenario that separates the two and a ruling.
-3. 613.7m asks each player to order their own simultaneous stamps. Offering the
-   choice only when the order can matter (a candidate pair or a layer-6
-   counter interaction) keeps decisions rare, but the reference engines never
-   ask; cross-engine replays need a canonical default.
+2. The 613.7m decision (D15) is offered only when order can matter. The
+   reference engines never ask, so a cross-engine replay scripts their fixed
+   order as the decision; whether that order is the same in all three is
+   unmeasured.
 
 ## Glossary additions
 
 - **re-derive set** (R): the objects `derive` walks through the layers in one refresh.
-- **stage**: one layer or sublayer of CR 613 (`1a` to `7d`, `player`, `rules`); an effect part names exactly one.
 - **CeRecord**: a store record of a continuous effect created by a resolving spell or ability (611.2).
-- **CeEntry**: one `ce` view entry: one part of one continuous effect at one stage.
-- **trivial object**: an object whose characteristics are its program face table; it has no `ChEntry`.
+- **CeEntry**: one `ce` entry: one part of one continuous effect in one layer or sublayer.
+- **locked set**: a store pool record of the slots a resolution effect fixed (611.2c).
+- **member set**: a derived record of the slots a `ce` entry affects, maintained by per-object re-tests.
+- **spill pool**: derived entries holding a `chars` entry's overflow (granted abilities, subtypes, text-map pairs); overflow is a capacity stall.
 - **text slot**: a word in a routine or filter that a text-changing effect may replace.
 - **text map**: the per-object list of text-slot replacements after layer 3.
 - **dependency candidate**: a pair of entries whose program read-sets and write-sets allow a dependency; confirmed by trial.
-- **dependency cluster**: the objects a stage's candidate pairs could reach; they are walked together.
+- **dependency cluster**: the objects a layer's candidate pairs could reach; they are walked together.
 - **`board_reads`**: facets a filter or value reads on objects other than the tested one and the source (counts, "for each").
-- Facets: `CHARS_COPY`, `CHARS_TEXT`, `CHARS_COLORS`, `CHARS_ABILITIES`, `CHARS_PT` (chars outputs, beside `CHARS_NAME`, `CHARS_SUBTYPES`, `CHARS_BASE` from [02](02-ir-program-filters.md) and [03](03-events-journal.md)); `TIMESTAMP`, `CE` (store inputs, beside `FACE`, `ATTACH`, `DESIGNATION`, `CONTROLLER` from 03). The store's `CONTROLLER` holds the controller events set; filters read the layer-2 result, which derive publishes under the same facet.
+- Facets (store): `TIMESTAMP`, `CE`, beside `FACE`, `ATTACH`, `DESIGNATION`, `CONTROLLER` from 03.
+- Chars fields (derived, D12): `CHARS_COPY`, `CHARS_NAME`, `CHARS_TEXT`, `CHARS_TYPES`, `CHARS_SUBTYPES`, `CHARS_COLORS`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER`. The store's `CONTROLLER` is the controller events set; `CHARS_CONTROLLER` is the layer-2 result filters read.
+- Removed: **stage** (a frame's position only, D13) and **trivial object** (D9).
 
 ## Module map additions
 
-None. The duration watch is part of `gx-core::event`; the walk, dependency
-order and text maps are `gx-view::derive`, `gx-view::ce` and `gx-view::chars`.
+None. The duration check is part of `gx-core::act`; the `ce`, `chars` and spill
+layouts are `gx-state` (D3); the walk, dependency order and text maps are
+`gx-view::derive`, `gx-view::ce` and `gx-view::chars`.

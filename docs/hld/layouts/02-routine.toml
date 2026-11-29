@@ -1,0 +1,15 @@
+[record]
+name = "02-routine"
+title = "Routine: one linear op sequence, 32 bytes"
+size = 32
+fields = [
+  { name = "op_first", short = "ops", bytes = 4, type = "u32 op id", kind = "link" },
+  { name = "const_first", short = "consts", bytes = 4, type = "u32 offset", kind = "link", note = "its constant pool; operands too wide for 16 bits live here" },
+  { name = "op_count", short = "n", bytes = 2, type = "u16", kind = "link" },
+  { name = "regs", bytes = 1, type = "u8", kind = "stack", note = "register count; each register's type is fixed at compile time" },
+  { name = "flags", bytes = 1, type = "u8 bits", kind = "status", note = "predicate, may suspend, layer part" },
+  { name = "chars_reads", short = "ch reads", bytes = 2, type = "u16 field mask", kind = "chars" },
+  { name = "chars_writes", short = "ch writes", bytes = 2, type = "u16 field mask", kind = "chars", note = "a layer part's output fields; the dependency candidate test reads it" },
+  { name = "reads", bytes = 8, type = "u64 facets", kind = "dirty", note = "union of its ops' read facets" },
+  { name = "events", bytes = 8, type = "u64 kind mask", kind = "dirty", note = "03 event kinds its ops may emit; its write-set is their union" },
+]

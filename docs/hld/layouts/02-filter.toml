@@ -1,0 +1,13 @@
+[record]
+name = "02-filter"
+title = "FilterRec: one filter, 24 bytes"
+size = 24
+fields = [
+  { name = "clause_first", short = "clauses", bytes = 2, type = "u16 clause id", kind = "link" },
+  { name = "clause_count", short = "n", bytes = 1, type = "u8, at most 4", kind = "link" },
+  { name = "patch", bytes = 1, type = "u8 patch kind", kind = "identity", note = "context patch: CTRL_EQ, CTRL_NE, OWNER_EQ, none" },
+  { name = "residual", bytes = 2, type = "u16 routine", kind = "stack" },
+  { name = "chars_reads", short = "chars", bytes = 2, type = "u16 field mask", kind = "chars", note = "chars fields of the candidate it reads (CHARS_TYPES, CHARS_CONTROLLER, ...); derived, not facets (D12)" },
+  { name = "self_reads", bytes = 8, type = "u64 facets", kind = "dirty", note = "store facets of the candidate it reads" },
+  { name = "ctx_reads", bytes = 8, type = "u64 facets", kind = "dirty", note = "store facets of the source or controller it reads" },
+]

@@ -1,0 +1,10 @@
+[record]
+name = "11-face-state"
+title = "Face state needed per slot, beyond the slot's face byte: 6 bytes"
+size = 6
+width = 6
+fields = [
+  { name = "cast_as", bytes = 1, type = "u8 enum", kind = "stack", note = "normal, half, fused, inset, prototype, transformed, face-down; reset to normal off the stack and battlefield" },
+  { name = "down", bytes = 1, type = "u8 profile", kind = "status", note = "face-down profile id, 0 when face up (CR 708.2)" },
+  { name = "base", bytes = 4, type = "CopyVal", kind = "identity", note = "copiable values of a token or a spell copy (CR 111.4, 707.10); zero for a card. The ledger in 01 places these bytes" },
+]

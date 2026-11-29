@@ -1,0 +1,7 @@
+[record]
+name = "06-locked-set"
+title = "Locked set: the members a resolution effect fixed, S bits (64 bytes at four seats)"
+size = 64
+fields = [
+  { name = "members", bytes = 64, type = "S-bit slot set", kind = "link", note = "one bit per slot; a ZoneMove of a slot clears its bit in every set, so a new object in that slot is never a member (CR 611.2c, 400.7). 128 bytes at eight seats" },
+]

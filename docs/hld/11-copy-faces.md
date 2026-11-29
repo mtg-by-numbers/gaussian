@@ -1,19 +1,21 @@
 # Copies, faces and merged permanents (HLD to LLD)
 
-Every card frame in CR 707 to 722, 730 and 731 is **data in the program** (a
-face table per card definition, face-down profiles, keyword expansions) plus a
-few bytes of **face state** in the store. Layer 1 of the `chars` walk turns
-the two into copiable values: a 4-byte **copy value** that a copy effect can
-snapshot by value. No frame has its own code path through `chars`. Mechanism:
-the stage walk in [continuous effects and layers](06-layers.md). Terms:
+Every card frame in CR 707 to 722, 730 and 731 is **data in the program** (the
+`Face` rows of a card definition, owned by [02](02-ir-program-filters.md),
+face-down profiles, keyword expansions) plus a few bytes of **face state** in
+the store. Layer 1 of the `chars` walk turns the two into copiable values: a
+4-byte **copy value** that a copy effect can snapshot by value. No frame has its
+own code path through `chars`. Every face change is one event, `SetFace` with a
+face-change code (D5); a spell copy is a new object created through `act`.
+Mechanism: the layer walk in [continuous effects and layers](06-layers.md). Terms:
 [glossary](../glossary.md).
 
 ## Rules designed here
 
 | CR | Designed here | Rules doc |
 |---|---|---|
-| 707 | copy values, copy effects in stage 1a, copies of spells and abilities, casting copies | [707-copying](../rules/707-copying.md) |
-| 708 | face-down profiles in stage 1b, turning face up and down | [708-face-down](../rules/708-face-down.md) |
+| 707 | copy values, copy effects in sublayer 1a, copies of spells and abilities, casting copies | [707-copying](../rules/707-copying.md) |
+| 708 | face-down profiles in sublayer 1b, turning face up and down | [708-face-down](../rules/708-face-down.md) |
 | 709 to 711 | split halves and Rooms, flip faces, leveler bands | [709-711-split-flip-leveler](../rules/709-711-split-flip-leveler.md) |
 | 712, 713 | double-faced and meld faces, transform and convert, hidden-zone sameness | [712-713-double-faced](../rules/712-713-double-faced.md) |
 | 714 to 722 | Saga, Adventure, Class, Attraction, Prototype, Case, Omen, Station, Preparation frames | [714-722-card-frames](../rules/714-722-card-frames.md) |
@@ -25,57 +27,73 @@ the stage walk in [continuous effects and layers](06-layers.md). Terms:
 
 ```mermaid
 flowchart LR
-  subgraph prog[program, from gx-compile::layout]
-    FT[face table per card:<br/>main, back, flipped, left, right,<br/>inset, prototype, melded]
-    FD[face-down profiles:<br/>morph, manifest, disguise, cloak]
-    KW[keyword expansions:<br/>chapters, level bands, class bars,<br/>station bands, door unlocks]
+  subgraph prog[program]
+    FT[("Face rows, 02")]
+    FD[("face-down profiles")]
+    KW[("band keywords")]
   end
   subgraph store[store]
-    FS[object face state:<br/>face, cast-as, face-down profile,<br/>flipped, base copy value]
-    PL[(pile records:<br/>merged components)]
-    DG[designations: doors, class level,<br/>solved, prepared; game: day, night]
+    FS[("face state")]
+    PL[("piles")]
+    PA[("patches")]
+    DG[("designations")]
   end
-  EV[events: Transform, Convert,<br/>TurnFaceUp, TurnFaceDown, Flip,<br/>Meld, Merge, Unlock, Designate] --> FS & PL & DG
-  FT --> L0[layer-0 values]
-  FS --> L0
-  PL --> L0
-  L0 --> S1a[stage 1a: copy effects]
+  EV["SetFace, ZoneMove"] --> FS & PL & PA
+  DS["Designate"] --> DG
+  FT & FS & PL & PA --> L0["layer 0"]
+  L0 --> S1a["sublayer 1a"]
+  S1a --> S1b["sublayer 1b"]
   FD --> S1b
-  S1a --> S1b[stage 1b: face-down profile] --> CV([copiable values: CHARS_COPY])
-  KW --> CE[ce entries: statics gated on<br/>counters and designations]
-  DG --> CE
-  CV --> L2[stages 2..7d]
-  CE --> L2
+  S1b --> CV(["copiable values"])
+  KW & DG --> CE["ce entries"]
+  CV & CE --> L2["layers 2 to 7d"]
 ```
+
+The program holds every face a card can show (main, back, flipped, left,
+right, inset, prototype, melded) as 02 `Face` rows, plus face-down profiles
+(morph, manifest, disguise, cloak) and band keywords (chapters, level bands,
+class levels, station bands, door unlocks). The store holds which row is up, the
+patches of copy exceptions and the piles of merged permanents; designations
+(class level, solved, prepared) gate statics through `ce`.
 
 ### Flow
 
 ```mermaid
-sequenceDiagram
-  autonumber
-  participant Cast as control::cast
-  participant Ev as gx-core::event
-  participant St as store face state
-  participant Dv as gx-view::derive
-  Cast->>Cast: 601.2a: choose face or alternative (half, inset, prototype, back face)
-  Cast->>Ev: emit(ZoneMove hand to stack, cast-as = inset)
-  Ev->>St: face = inset, cast-as = Adventure; incarnation bump
-  Dv->>Dv: layer 0 reads the inset face only (715.3b)
-  Note over Cast,Dv: resolution: exile instead of graveyard (715.3d), cast-as kept as a designation for the later cast permission
-  Ev->>St: ZoneMove stack to exile: face reset to main (715.4)
-  Cast->>Ev: later, emit(Transform permanent)
-  Ev->>St: face = back, TIMESTAMP new (613.7g); same incarnation (712.18)
-  Dv->>Dv: R = that object; stage 1a reads back face; effects on it continue
+flowchart LR
+  subgraph cast[control::cast]
+    CH{"which face?"} --> MV["act: ZoneMove to stack"]
+  end
+  subgraph resolve[resolution]
+    EX["act: ZoneMove to exile"]
+  end
+  subgraph later[later turn]
+    TR["act: SetFace transform"]
+  end
+  MV --> FS[("face state")]
+  EX --> FS
+  TR --> FS
+  FS --> DV["derive: layer 0"]
+  MV --> EX --> TR
 ```
+
+An Adventurer card cast as its Adventure (601.2a picks the face: a half, the
+inset, a prototype or the back) moves to the stack with `cast_as = inset` and a
+new incarnation; layer 0 then reads only the inset face (715.3b). On resolution
+it goes to exile instead of the graveyard (715.3d), its face state resets to the
+main face (715.4), and a designation keeps the later cast permission. A later
+`SetFace{transform}` on a permanent sets the back face and a new timestamp
+(613.7g) and keeps the incarnation (712.18); R is that object.
 
 ### Decisions
 
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
 | What a frame is | rows of the face table plus keyword expansions; the only run-time state is which row is up and a few designations | a state object per frame (Forge's card states, gorge's faces with flags) | CR 709 to 722 differ only in which characteristics exist in which zone; that is a lookup, not code |
-| Copiable values | `CopyVal` of 4 bytes: card, face, face-down profile, patch id | copy all characteristics into the copy (XMage, phase.rs) | 707.2b needs a by-value snapshot; a face reference plus an exception patch is exactly the copiable values (707.9b), and it fits in a `CeRecord` |
+| Copiable values | `CopyVal` of 4 bytes: card, face or face-down profile, patch id | copy all characteristics into the copy (XMage, phase.rs) | 707.2b needs a by-value snapshot; a face reference plus an exception patch is exactly the copiable values (707.9b), and it fits in a `CeRecord` |
 | Copy exceptions | patch pool in the store: name, types, colours, P/T, mana cost, added abilities; patches chain | flags on the copy effect | 707.9b: exceptions become copiable, so a copy of a copy must carry them |
-| Face changes | events with static write-sets (`FACE`, `TIMESTAMP`); same incarnation unless the object changes zone | swap the object (incarnation bump) | 712.18, 708.8 and 730.2c: the permanent stays the same object |
+| Face changes | one event kind, `SetFace` with a face-change code (transform, convert, flip, meld, merge, unlock, day and night), plus `TurnFaceUp` and `TurnFaceDown` (D5); same incarnation unless the object changes zone | one event kind per frame; swap the object (incarnation bump) | 712.18, 708.8 and 730.2c: the permanent stays the same object; one kind keeps the catalogue under 64 kinds |
+| Spell and ability copies | a new object through `act(ZoneMove{cause Create})`, whose fold copies the stack fields and target records | `memcpy` of the stack record into a free slot | `emit` is the single mutation door: a copy must journal, bump the incarnation, set dirty and be seen by triggers ("whenever you copy") like any other creation (707.10, 707.12) |
+| Patch lifetime | a reference count in the patch, changed only by event folds; the fold that drops it to zero frees it | free by scan; keep forever | 707.9b exceptions live as long as something copies through them; a count in the store survives fork, undo and blob export |
 | Merged permanents | one object plus a pile record listing its components | one object per component with links | 730.2: one permanent, one ObjRef; components matter only for characteristics and leaving the battlefield |
 | Day and night | a header designation with a turn-based check in the untap step | a game-wide effect | 731.1: a designation of the game; 731.2 is a turn-based action |
 
@@ -85,148 +103,156 @@ sequenceDiagram
 
 ```mermaid
 classDiagram
-  class Face {
-    <<program, per face>>
-    kind: u8 main, back, flipped, left, right, inset, prototype, melded
-    name: u16
-    cost: u16 (mana-cost table id)
-    colour_indicator: u8
-    types: card u16, super u8, sub u16 x6
-    pt: i16 x2 (or none)
-    abilities: first u16, count u8
-    sig: u64 x2 (precomputed)
-  }
-  class FaceTable {
-    <<program, per card>>
-    faces: first u16, count u8
-    layout: u8 normal, split, flip, dfc, mdfc, meld, adventure, omen, prepare, prototype, room
-    meld_partner: u16 card, result u8 face
-  }
-  class FaceDownProfile {
-    <<program>>
-    id: u8 plain, morph, manifest, disguise, cloak
-    pt: 2/2, abilities: none or ward-2 routine
-  }
-  class CopyVal {
-    <<4 B>>
-    card: u16
-    face: u8 (or face-down profile, high bit)
-    patch: u8 (0 = none)
-  }
-  class Patch {
-    <<store pool x32, 16 B>>
-    parent: u8
-    kind mask: u8 name, types, colours, pt, cost, abilities
-    operands: 14 B
-  }
-  class ObjectFace {
-    <<store, per object, 8 B>>
-    face: u8
-    cast_as: u8 normal, half, fused, inset, prototype, transformed, face-down
-    down: u8 profile or 0
-    flags: u8 flipped, merged, is-copy
-    base: CopyVal (tokens and copies)
-  }
-  class Pile {
-    <<store pool x16, 50 B>>
-    obj: ObjRef
-    len: u8
-    comps: (card u16, owner u8, flags u8, face u8) x9
-  }
-  FaceTable "1" *-- "1..8" Face
-  ObjectFace --> CopyVal
+  CardDef "1" *-- "1..8" Face
+  FaceState --> CopyVal : base
+  CopyVal --> Face
   CopyVal --> Patch
-  Pile --> ObjectFace
+  Patch --> Patch : parent
+  CeRecord --> CopyVal : copy value
+  Pile --> FaceState
 ```
 
-Store cost at four seats: 8 B per object (4 KB for 512 slots, counted in
-[01](01-store-identity-zones.md)), patches 0.5 KB, piles 0.8 KB, designations
-inside the object's flag word and the header. Eight seats: the same pools,
-sized again at G0.
+`CardDef` and `Face` are [02](02-ir-program-filters.md)'s records; a face-down
+profile is a `Face` row of kind face-down profile (no name, no cost, no colour,
+2/2, its abilities in its ability span). The `CardDef.meld` field links meld
+pieces and the melded card.
+
+![CopyVal, 4 bytes](img/11-copy-value.svg)
+
+![Face state, 6 bytes per slot](img/11-face-state.svg)
+
+![Patch, 24 bytes](img/11-patch.svg)
+
+![Pile, 48 bytes](img/11-pile.svg)
+
+The slot already holds `face` (the row up), `pile` and the status bits flipped,
+face-down, copy and transformed ([01](01-store-identity-zones.md)). This topic
+needs the store pools below; the ledger in 01 sizes and places them (D8).
+
+| Need | Record | Count | Lifetime owner |
+|---|---|---|---|
+| face state per slot | 6 B (`cast_as`, `down`, `base`) | S | the slot: reset by every `ZoneMove` fold |
+| patch pool | `Patch`, 24 B | 32 to start, measured at G0 | its `refs` count, below |
+| pile pool | `Pile`, 48 B | 16 to start | freed by the `ZoneMove` fold that moves the pile's permanent |
+| day and night | 2 bits in the store header | 1 | `SetFace{day-night}` |
+
+**Patch lifetime.** A patch's `refs` counts its holders: `CeRecord`s whose copy
+value names it, slot `base` values that name it, and child patches. Only event
+folds in `gx-state::emit` change it: `CeAdd` and a `ZoneMove{cause Create}`
+whose base names it add one; `CeEnd` of a copy record, a `ZoneMove` of a token
+or copy out of the battlefield or stack (its base cleared), and the freeing of a
+child subtract one. The fold that drops `refs` to zero frees the patch in the
+same event and subtracts one from its parent, so undo restores both together.
 
 ### Algorithms
 
 **Layer-0 values: which face is up.** One lookup per object in R; no branch per
-frame beyond this table.
+frame beyond this table, tested top to bottom.
 
-```mermaid
-flowchart TB
-  Z{zone and state} -->|token or copy| B[base CopyVal]
-  Z -->|merged permanent| P[top component's face 730.2a;<br/>abilities of every component when the merge says so]
-  Z -->|stack, cast as half| H[that half 709.3b]
-  Z -->|stack, fused| F[both halves combined 709.4d]
-  Z -->|stack or battlefield, inset or prototype| I[inset or prototype row 715.3b, 718.3b, 720.3b]
-  Z -->|battlefield or stack, face index set| D[face index: back, flipped, melded 712.8d to g, 710.1b]
-  Z -->|any zone, split card| C[combined halves 709.4]
-  Z -->|otherwise| M[main face 712.8a, 715.4, 720.4, 722.4]
-  B & P & H & F & I & D & C & M --> S1a[stage 1a]
-```
+| Object | Layer-0 values | CR |
+|---|---|---|
+| token or spell copy | its `base` CopyVal | 111.4, 707.10 |
+| merged permanent | the top component's face; abilities of every component | 730.2a |
+| on the stack, cast as a half | that half | 709.3b |
+| on the stack, fused | both halves combined | 709.4d |
+| on the stack or battlefield, cast as inset or prototype | the inset or prototype row | 715.3b, 718.3b, 720.3b |
+| on the stack or battlefield, face index set | that row: back, flipped, melded | 712.8d to 712.8g, 710.1b |
+| a split card in any other zone | combined halves | 709.4 |
+| otherwise | the main face | 712.8a, 715.4, 720.4, 722.4 |
 
-**Stage 1a and 1b.** Copy entries apply in timestamp and dependency order;
+**Sublayers 1a and 1b.** Copy entries apply in timestamp and dependency order;
 each replaces the working `CopyVal` with its snapshot, then applies its own
-patch on top (707.9). Stage 1b replaces the result with the face-down profile
+patch on top (707.9). Sublayer 1b replaces the result with the face-down profile
 when `down` is set (708.2), unless the copy effect copied a face-down object,
 in which case the snapshot already holds the profile (707.2). The result is
 `CHARS_COPY`.
 
 ```text
 copy_snapshot(src):                      # at CeAdd time (707.2b) or as the static applies (707.2c)
-  v = copiable value of src from chars    # stage-1b result of the source
+  v = copiable value of src from chars    # sublayer-1b result of the source
   return v                                # 4 bytes; a later change to src does not reach it
 make_copy_effect(src, exceptions):
   v = copy_snapshot(src)
   if exceptions: v.patch = new Patch(parent = v.patch, exceptions)   # 707.9b
-  emit CeAdd{stage 1a, value v}
+  act(CeAdd{layer 1a, value v})          # CeAdd's fold adds one to v.patch.refs
 ```
 
 Cost: one table lookup for layer 0, one patch walk (rarely more than two links)
-per copy entry. A patch with no live reference is freed when the last
-`CeRecord` or base naming it ends.
+per copy entry. A static copy effect (707.2c) takes its snapshot during the walk
+and stores nothing; its exceptions are program constants, not patches.
+
+**Copying a spell** (707.10). The copy is a new object, never a `memcpy`:
+
+```text
+copy_spell(spell, controller):
+  act(ZoneMove{cause Create, to Stack, copy_of spell, controller})
+    # fold: take a free slot, new incarnation, base = spell's copiable values (707.10),
+    #       copy cast_x, cast_flags, stack_ability, cast_as; duplicate target and
+    #       choice records; set the copy status bit; refs += 1 on base.patch
+  if the copy may choose new targets (707.10c): push Choose; target events write them
+```
+
+The new object goes through journal, dirty bits and trigger observation like
+any other creation, so "whenever you copy a spell" and replacement effects see
+it.
 
 **Face lifecycle of a transforming double-faced permanent.**
 
 ```mermaid
 stateDiagram-v2
-  [*] --> FrontHidden: in library or hand: main face only (712.8a)
-  FrontHidden --> FrontStack: cast front face (712.11)
-  FrontHidden --> BackStack: cast transformed (712.11a)
-  FrontStack --> FrontBF: resolves, same face (712.13)
-  BackStack --> BackBF: resolves back face up
-  FrontHidden --> FrontBF: put onto battlefield (712.14)
-  FrontHidden --> BackBF: put onto battlefield transformed (712.14a)
-  FrontBF --> BackBF: Transform, new stamp (613.7g, 712.18)
-  BackBF --> FrontBF: Transform
-  FrontBF --> FaceDownBF: turn face down refused (712.16)
-  FrontBF --> FrontHidden: leaves: new object, main face (400.7)
+  [*] --> FrontHidden
+  FrontHidden --> FrontStack: cast front
+  FrontHidden --> BackStack: cast transformed
+  FrontStack --> FrontBF: resolves
+  BackStack --> BackBF: resolves
+  FrontHidden --> FrontBF: put onto battlefield
+  FrontHidden --> BackBF: put transformed
+  FrontBF --> BackBF: transform
+  BackBF --> FrontBF: transform
+  FrontBF --> FrontHidden: leaves
   BackBF --> FrontHidden: leaves
 ```
 
-**Legality checks on face events** (each is a test inside the op; a refused
-event emits nothing): transform or convert only a double-faced permanent that
-is not a meld card and not face down, and not into an instant or sorcery face
-(712.9, 712.10, 712.4c, 712.15a); never turn a double-faced or melded permanent
-face down (712.16, 730.2j); a face-down merged permanent holding an instant or
-sorcery stays face down and is revealed (730.2g); flipping is one way (710.4).
+In a library or hand only the main face exists (712.8a). It is cast front face
+up (712.11) or transformed (712.11a), resolves with the same face (712.13), or
+is put onto the battlefield either way (712.14, 712.14a). `SetFace{transform}`
+gives a new timestamp (613.7g, 712.18). Leaving the battlefield makes a new
+object with the main face (400.7). Turning it face down is refused (712.16).
+
+**Legality checks on face events.** Each is a test inside the op; a refused
+event emits nothing.
+
+| Event | Refused when | CR |
+|---|---|---|
+| `SetFace{transform}`, `SetFace{convert}` | the permanent is not double-faced, is a meld card, or is face down | 712.9, 712.10, 712.15a |
+| `SetFace{transform}`, `SetFace{convert}` | the face it would turn to is an instant or sorcery face | 712.4c |
+| `TurnFaceDown` | the permanent is double-faced or melded | 712.16, 730.2j |
+| `TurnFaceUp` of a merged permanent | a component is an instant or sorcery card: it stays face down and is revealed | 730.2g |
+| `SetFace{flip}` | the permanent is already flipped (flipping is one way) | 710.4 |
+| `SetFace{unlock}` | the door is already unlocked | 709.5 |
 
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
-| `Transform`, `Convert` (`SetFace` in [03](03-events-journal.md)) | `FACE`, `ZONE` | `FACE`, `CHARS_BASE`, `TIMESTAMP` |
-| `TurnFaceUp`, `TurnFaceDown` | `FACE`, `CHARS_TYPES` of pile components | `FACE`, `CHARS_BASE`, `TIMESTAMP` |
-| `Flip` | `FACE` | `FACE`, `TIMESTAMP` |
-| `Meld` | `ZONE` of both cards | `ZONE`, `FACE`, `PILE`, `TIMESTAMP` |
-| `Merge` (mutate) | `ZONE` | `PILE`, `FACE`; no `TIMESTAMP` (730.2c) |
-| `Designate` (door, class level, solved, prepared) | none | `DESIGNATION` |
-| `DayNight` | header spell counts of the previous turn | `DAY_NIGHT` |
-| layer 0 and stages 1a, 1b | `FACE`, `ZONE`, `PILE`, `CE` copy records | `CHARS_COPY` |
-| statics from level, station, class and chapter bands | `COUNTERS` (level, charge, lore), `DESIGNATION` | their own stage's facet |
+| `SetFace{transform}`, `SetFace{convert}` | `FACE`, `ZONE` | `FACE`, `CHARS_BASE`, `TIMESTAMP` |
+| `TurnFaceUp`, `TurnFaceDown` | `FACE`, pile components | `FACE`, `CHARS_BASE`, `TIMESTAMP` |
+| `SetFace{flip}` | `FACE` | `FACE`, `TIMESTAMP` |
+| `ZoneMove{cause Meld}` and `SetFace{meld}` in one batch | `ZONE` of both cards | `ZONE`, `INCARNATION`, `FACE`, `PILE`, `TIMESTAMP` |
+| `SetFace{merge}` (mutate) and `ZoneMove{cause Cease}` of the spell | `ZONE` | `PILE`, `FACE`; no `TIMESTAMP` (730.2c) |
+| `SetFace{unlock}` | `DESIGNATION` | `DESIGNATION`, `CHARS_BASE` |
+| `Designate` (class level, solved, prepared) | none | `DESIGNATION` |
+| `SetFace{day-night}` | header spell counts of the previous turn | `DAY_NIGHT` |
+| `ZoneMove{cause Create}` of a spell copy | the copied spell's stack fields | `ZONE`, `INCARNATION`, `TARGETS`, `PATCH` |
+| `CeEnd` of a copy record | none | `CE`, `PATCH` |
+| layer 0 and sublayers 1a, 1b | `FACE`, `ZONE`, `PILE`, `PATCH`, `CE` copy records | chars field `CHARS_COPY` |
+| statics from level, station, class and chapter bands | `COUNTERS` (level, charge, lore), `DESIGNATION` | their own layer's chars fields |
 
 ### Incremental behaviour
 
-A face event dirties `FACE` on one object, so R starts with that object. Its
+A face event sets `FACE` dirty on one object, so R starts with that object. Its
 dependents join R by the usual rule: entries whose filters read
-`CHARS_COPY`-derived facets (name, types, colours) and copy entries whose
+`CHARS_COPY`-derived chars fields (name, types, colours) and copy entries whose
 source is that object, but only for **static** copy effects (707.2c); a
 resolution copy effect holds its snapshot and is not reached (707.2b).
 
@@ -234,9 +260,9 @@ resolution copy effect holds its snapshot and is not reached (707.2b).
 
 A frame adds no work per transition unless its face state changes. Transform,
 flip and face-up cost one walk of R as in [06](06-layers.md). Copying a spell
-is a `memcpy` of its stack record into a new slot with `is-copy` set. No
-allocation: faces and profiles are program tables; patches and piles are
-fixed store pools whose exhaustion is a declared capacity stall.
+is one `ZoneMove{cause Create}` fold plus the copy of its target and choice
+records. No allocation: faces and profiles are program tables; patches and
+piles are fixed store pools whose exhaustion is a declared capacity stall.
 
 ### Invariants and verify
 
@@ -244,7 +270,8 @@ fixed store pools whose exhaustion is a declared capacity stall.
 `CHARS_COPY`. Asserts: an object outside the stack and battlefield has
 `face = main` and `cast_as = normal` (712.8a, 715.4, 720.4); `flipped` never
 clears while the object exists (710.4); a pile's `len` is at least 2; the top
-component's token flag equals the object's token status (730.2d).
+component's token flag equals the object's token status (730.2d); every
+patch's `refs` equals the count of its holders found by a scan.
 
 ### Failure modes
 
@@ -253,8 +280,9 @@ component's token flag equals the object's token status (730.2d).
 | Copy of a copy with exceptions | 707.9b, 707.3 | the snapshot carries the patch chain |
 | Copy effect from a static ability | 707.2c | snapshot taken each walk as the entry applies, not stored |
 | Face-down permanent becomes a copy | 708.10 | 1a replaces the value, 1b reapplies the profile |
+| Patch or pile pool full | none | capacity stall, named and counted |
 | Copy of a melded or transformed permanent | 707.8, 707.8a | snapshot names the face up; a token copy of a double-faced card keeps the card, so it can transform |
-| Merged permanent leaves | 730.3, 712.21 | `ZoneMove` of the object moves every component; order choice is a `Choose` frame |
+| Merged permanent leaves | 730.3, 712.21 | `ZoneMove` of the object moves every component; the owner's order is a decision recorded in the blob (D15) |
 | Effect looks for the object a melded or merged permanent became | 712.21c, 730.3c | the move returns every new ObjRef, and the routine's follow register holds all of them |
 | Room copies | 709.5b | half existence is part of `CopyVal` (face rows), door designations are not |
 
@@ -262,14 +290,18 @@ component's token flag equals the object's token status (730.2d).
 
 ```mermaid
 xychart-beta
-  title "gorge coverage: rows and follows per group"
+  title "gorge coverage: rows that follow, percent"
   x-axis ["707", "708", "709", "710", "711", "712", "714", "715", "716", "718", "719", "720", "721", "722", "730", "731"]
-  y-axis "rows" 0 --> 60
-  bar [33, 14, 22, 8, 9, 58, 13, 12, 8, 10, 6, 12, 7, 12, 18, 6]
-  bar [19, 10, 20, 7, 9, 31, 12, 12, 7, 10, 4, 11, 4, 9, 7, 6]
+  y-axis "percent" 0 --> 100
+  bar [58, 71, 91, 88, 100, 53, 92, 100, 88, 100, 67, 92, 57, 75, 39, 100]
 ```
 
-Taller bar: rows; shorter: follows (`refs.py --stats 7`). 712 has 5 rows that
+| Group | 707 | 708 | 709 | 710 | 711 | 712 | 714 | 715 | 716 | 718 | 719 | 720 | 721 | 722 | 730 | 731 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| rows | 33 | 14 | 22 | 8 | 9 | 58 | 13 | 12 | 8 | 10 | 6 | 12 | 7 | 12 | 18 | 6 |
+| follow | 19 | 10 | 20 | 7 | 9 | 31 | 12 | 12 | 7 | 10 | 4 | 11 | 4 | 9 | 7 | 6 |
+
+Counts from `refs.py --stats 7`. 712 has 5 rows that
 deviate (transform and face-down gates); 730 has 5 not implemented (face-down,
 flip and transform components); 717 has no Attraction support at all.
 
@@ -282,7 +314,7 @@ flip and transform components); 717 has no Attraction support at all.
 
 ## What we take and what we avoid
 
-Take: phase.rs's copy as an ordinary stage-1a effect with a precomputed value,
+Take: phase.rs's copy as an ordinary sublayer-1a effect with a precomputed value,
 and Forge's rule that face-down wins over any copy at the end of layer 1.
 Avoid: per-frame state objects (Forge, gorge) and field-by-field copying
 (XMage). A frame is a row; a copy is four bytes.
@@ -309,7 +341,7 @@ Avoid: per-frame state objects (Forge, gorge) and field-by-field copying
 |---|---|---|---|
 | Faces and copies | epic | area/faces | all scenarios above pass under `verify`; ledger covers 707 to 731 |
 | Face table and layouts in `gx-compile::layout` | story | area/compile | every layout in the corpus lowers to rows |
-| `CopyVal`, patches, stage 1a and 1b | story | area/layers | 707.2 to 707.9 and 708.2 scenarios pass |
+| `CopyVal`, patches, sublayers 1a and 1b | story | area/layers | 707.2 to 707.9 and 708.2 scenarios pass |
 | Face events and their checks | story | area/faces | 712 transform and face-down scenarios pass |
 | Spell and ability copies, casting copies | story | area/cast | 707.10 to 707.12 scenarios pass |
 | Piles: meld and mutate | story | area/faces | 712.21 and 730 scenarios pass |
@@ -322,9 +354,6 @@ Avoid: per-frame state objects (Forge, gorge) and field-by-field copying
    scope list? The rule maps give them homes so the ledger counts them either way.
 2. Patch pool size: 32 is a guess; copy chains with exceptions in real decks
    need measuring before G0.
-3. Meld and merged piles leaving the battlefield: the owner's ordering choice
-   (712.21a, 730.3a) is a decision every reference engine fixes silently. Do we
-   offer it, or fix a canonical order and record a known approximation?
 
 ## Glossary additions
 
@@ -332,12 +361,14 @@ Avoid: per-frame state objects (Forge, gorge) and field-by-field copying
 - **face state**: an object's face index, cast-as mode, face-down profile and flags in the store.
 - **face-down profile**: a program row giving the characteristics of a face-down object (708.2).
 - **copy value** (`CopyVal`): the 4-byte form of copiable values: card, face or profile, patch.
-- **patch**: a store record of copy exceptions (707.9) that chains to an earlier patch.
+- **patch**: a store record of copy exceptions (707.9) that chains to an earlier patch; freed by the fold that drops its `refs` to zero.
+- **face-change code**: the byte on `SetFace` naming the change: transform, convert, flip, meld, merge, unlock, day-night (D5).
 - **pile**: the store record listing the components of a merged or melded permanent.
-- Facets: `PILE`, `DAY_NIGHT`.
+- Facets (store): `PILE`, `PATCH`, `DAY_NIGHT`.
 
 ## Module map additions
 
 None: faces and layouts are `gx-compile::layout`, face events are
-`gx-core::event`, piles move through `gx-core::zone`, layer 0 and stage 1 are
+`gx-state` event kinds applied through `gx-core::act`, piles and patches are
+`gx-state::store` pools changed by event folds, layer 0 and layer 1 are
 `gx-view::chars`.

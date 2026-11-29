@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -4 748 336" width="748" role="img" aria-label="FilterRec: one filter, 24 bytes"><style>
+.lt{font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--svg-fg,#18202b)}
+.ls{font:11px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--svg-muted,#5a6474)}
+.lty{font:500 11px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--svg-type,#1f5fbf)}
+.lh{font:600 13px system-ui,-apple-system,"Segoe UI",sans-serif;fill:var(--svg-fg,#18202b)}
+.le{stroke:var(--svg-rule,#9aa3b0);stroke-width:1}
+.lg{stroke:var(--svg-rule,#9aa3b0);stroke-width:1;stroke-dasharray:3 3}
+.ltg{stroke:var(--svg-accent,#c0392b);stroke-width:1.5;stroke-dasharray:6 4}
+.lta{font:600 11px system-ui,sans-serif;fill:var(--svg-accent,#c0392b)}
+.lbg{fill:var(--svg-bg,#ffffff)}
+.lk-identity{fill:var(--svg-k-identity,#dbe6fb)}
+.lk-zone{fill:var(--svg-k-zone,#d9efe6)}
+.lk-status{fill:var(--svg-k-status,#f6e7c8)}
+.lk-counters{fill:var(--svg-k-counters,#f3dcd0)}
+.lk-stack{fill:var(--svg-k-stack,#e7dcf6)}
+.lk-link{fill:var(--svg-k-link,#d6eef3)}
+.lk-chars{fill:var(--svg-k-chars,#e3e8d2)}
+.lk-control{fill:var(--svg-k-control,#efd8e3)}
+.lk-effects{fill:var(--svg-k-effects,#dde3f0)}
+.lk-seats{fill:var(--svg-k-seats,#ece5da)}
+.lk-index{fill:var(--svg-k-index,#f1e3d3)}
+.lk-dirty{fill:var(--svg-k-dirty,#e1e1e1)}
+.lk-reserve{fill:var(--svg-k-reserve,#f5f6f8)}
+.lk-objects{fill:var(--svg-k-objects,#cddcf8)}
+.lk-effectsg{fill:var(--svg-k-effectsg,#d3ecc4)}
+.lk-procedure{fill:var(--svg-k-procedure,#e2d5f8)}
+.lk-seatsg{fill:var(--svg-k-seatsg,#fae0ab)}
+.lk-indexes{fill:var(--svg-k-indexes,#f8cfbf)}
+.lk-book{fill:var(--svg-k-book,#dedfe3)}
+@media (prefers-color-scheme: dark){
+.lt,.lh{fill:var(--svg-fg,#e3e7ee)}.lty{fill:var(--svg-type,#7fb0ff)}.ls{fill:var(--svg-muted,#9aa4b4)}.le,.lg{stroke:var(--svg-rule,#4a5260)}
+.lbg{fill:var(--svg-bg,#171c24)}.ltg{stroke:var(--svg-accent,#ff8f7a)}.lta{fill:var(--svg-accent,#ff8f7a)}
+.lk-identity{fill:var(--svg-k-identity-d,#22345a)}
+.lk-zone{fill:var(--svg-k-zone-d,#1d3d33)}
+.lk-status{fill:var(--svg-k-status-d,#4a3a1a)}
+.lk-counters{fill:var(--svg-k-counters-d,#4d2c1f)}
+.lk-stack{fill:var(--svg-k-stack-d,#352a4f)}
+.lk-link{fill:var(--svg-k-link-d,#1c3f47)}
+.lk-chars{fill:var(--svg-k-chars-d,#363d22)}
+.lk-control{fill:var(--svg-k-control-d,#47243a)}
+.lk-effects{fill:var(--svg-k-effects-d,#2b3346)}
+.lk-seats{fill:var(--svg-k-seats-d,#3c352b)}
+.lk-index{fill:var(--svg-k-index-d,#45331f)}
+.lk-dirty{fill:var(--svg-k-dirty-d,#333840)}
+.lk-reserve{fill:var(--svg-k-reserve-d,#1a1f27)}
+.lk-objects{fill:var(--svg-k-objects-d,#24375d)}
+.lk-effectsg{fill:var(--svg-k-effectsg-d,#28401f)}
+.lk-procedure{fill:var(--svg-k-procedure-d,#3a2b57)}
+.lk-seatsg{fill:var(--svg-k-seatsg-d,#4d3b14)}
+.lk-indexes{fill:var(--svg-k-indexes-d,#55291c)}
+.lk-book{fill:var(--svg-k-book-d,#383d46)}}
+</style><rect class="lbg" x="-8" y="-4" width="748" height="336" rx="6"/><text class="lh" x="0" y="18">FilterRec: one filter, 24 bytes</text><text class="ls" x="94.0" y="46" text-anchor="middle">+0</text><text class="ls" x="178.0" y="46" text-anchor="middle">+1</text><text class="ls" x="262.0" y="46" text-anchor="middle">+2</text><text class="ls" x="346.0" y="46" text-anchor="middle">+3</text><text class="ls" x="430.0" y="46" text-anchor="middle">+4</text><text class="ls" x="514.0" y="46" text-anchor="middle">+5</text><text class="ls" x="598.0" y="46" text-anchor="middle">+6</text><text class="ls" x="682.0" y="46" text-anchor="middle">+7</text><text class="ls" x="44" y="81.0" text-anchor="end">0x00</text><text class="ls" x="44" y="127.0" text-anchor="end">0x08</text><text class="ls" x="44" y="173.0" text-anchor="end">0x10</text><rect class="lk-link le" x="52.0" y="54" width="168.0" height="46"/><text class="lt" x="136.0" y="75.0" text-anchor="middle">clause_first</text><text class="lty" x="136.0" y="90.0" text-anchor="middle">u16 clause id</text><rect class="lk-link le" x="220.0" y="54" width="84.0" height="46"/><text class="lt" x="262.0" y="81.0" text-anchor="middle">n</text><rect class="lk-identity le" x="304.0" y="54" width="84.0" height="46"/><text class="lt" x="346.0" y="81.0" text-anchor="middle">patch</text><rect class="lk-stack le" x="388.0" y="54" width="168.0" height="46"/><text class="lt" x="472.0" y="75.0" text-anchor="middle">residual</text><text class="lty" x="472.0" y="90.0" text-anchor="middle">u16 routine</text><rect class="lk-chars le" x="556.0" y="54" width="168.0" height="46"/><text class="lt" x="640.0" y="75.0" text-anchor="middle">chars_reads</text><text class="lty" x="640.0" y="90.0" text-anchor="middle">u16 field mask</text><rect class="lk-dirty le" x="52.0" y="100" width="672.0" height="46"/><text class="lt" x="388.0" y="121.0" text-anchor="middle">self_reads</text><text class="lty" x="388.0" y="136.0" text-anchor="middle">u64 facets</text><rect class="lk-dirty le" x="52.0" y="146" width="672.0" height="46"/><text class="lt" x="388.0" y="167.0" text-anchor="middle">ctx_reads</text><text class="lty" x="388.0" y="182.0" text-anchor="middle">u64 facets</text><rect class="lk-link le" x="52" y="208" width="12" height="12" rx="2"/><text class="ls" x="69" y="218">links</text><rect class="lk-identity le" x="121.0" y="208" width="12" height="12" rx="2"/><text class="ls" x="138.0" y="218">identity</text><rect class="lk-stack le" x="209.8" y="208" width="12" height="12" rx="2"/><text class="ls" x="226.8" y="218">stack and choices</text><rect class="lk-chars le" x="358.0" y="208" width="12" height="12" rx="2"/><text class="ls" x="375.0" y="218">characteristics</text><rect class="lk-dirty le" x="493.0" y="208" width="12" height="12" rx="2"/><text class="ls" x="510.0" y="218">dirty and generations</text><text class="ls" x="52.0" y="238"><tspan class="lt">patch</tspan>  context patch: CTRL_EQ, CTRL_NE, OWNER_EQ, none</text><text class="ls" x="52.0" y="256"><tspan class="lt">chars</tspan>  chars fields of the candidate it reads (CHARS_TYPES, CHARS_CONTROLLER, ...); derived, not</text><text class="ls" x="102.4" y="272">facets (D12)</text><text class="ls" x="52.0" y="290"><tspan class="lt">self_reads</tspan>  store facets of the candidate it reads</text><text class="ls" x="52.0" y="308"><tspan class="lt">ctx_reads</tspan>  store facets of the source or controller it reads</text></svg>

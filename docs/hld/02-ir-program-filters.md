@@ -27,20 +27,25 @@ Terms: [glossary](../glossary.md).
 
 ```mermaid
 flowchart LR
-  OT["Oracle text<br/>(snapshot id)"] --> OG["oracle-grammar<br/>parse_card"]
-  OG -->|"readings (1..n)"| FR["gx-front::ogram<br/>lower, dedupe, select"]
-  OG -->|Refusal| RF[("refusals.tsv<br/>card not in pool")]
-  FR --> IR[("gx-ir<br/>published per card")]
+  OT[("Oracle text")] --> OG["oracle-grammar"]
+  OG -->|readings| FR["gx-front::ogram"]
+  OG -->|refusal| RF[("refusals.tsv")]
+  FR --> IR[("gx-ir")]
   IR --> CF["gx-compile::filter"]
   IR --> CR["gx-compile::routine"]
   IR --> CK["gx-compile::keyword"]
   IR --> CL["gx-compile::layout"]
   CK --> CF & CR
-  CF & CR & CL --> PG[("gx-prog program<br/>cards, faces, abilities,<br/>routines, filters, tables")]
+  CF & CR & CL --> PG[("gx-prog program")]
   PG --> EX["gx-core::exec"]
-  PG --> CH["gx-view::chars<br/>(base characteristics,<br/>signature)"]
+  PG --> CH["gx-view::chars"]
   CH --> EX
 ```
+
+`gx-front::ogram` lowers, dedupes and selects readings; a refused card is a
+row in `refusals.tsv`, not a pool member. The program holds cards, faces,
+abilities, routines, filters and tables; `chars` reads its faces for layer 0
+and builds each slot's signature.
 
 Everything left of `gx-prog` runs at build time and may allocate (signed-off
 scopes `front.parse`, `front.lower`, `compile.card`, `compile.link`). The
@@ -92,7 +97,9 @@ residual routine and its read-sets.
 | Context-relative atoms | the signature carries one-hot controller and owner bits, so "you control" and "an opponent controls" patch `mask` and `want` from the context at test time | always residual | "you control" is in most battlefield filters; one OR per patch keeps it in the signature. |
 | Keywords | expanded at compile time into templates in the program; a granted keyword is a template id plus a parameter index | a keyword interpreter at run time | one contract, one place per keyword; grants (CR 613 layer 6) need no new code. |
 | Program scope | per game: the linked cards of every deck and sideboard, all keyword templates, token definitions they create, and the shared name table | the whole card library | locality: about 100 card definitions instead of about 30,000; the name table serves CR 201.4 choices. |
-| Op width | 8 bytes, fixed | variable length; 16 bytes | fixed width decodes with one load; operands that do not fit go to the routine's constant pool. |
+| Op width | 8 bytes, fixed; three u16 operands | variable length; 16 bytes | fixed width decodes with one load; operands that do not fit go to the routine's constant pool. |
+| How an ObjRef reaches an op | through a typed register or a context slot (`ctx.self`, `ctx.controller`, target *i*); an operand names the register, never the ObjRef | a 4-byte ObjRef inside the operand | an operand is u16 and the program is immutable, so it can never hold a run-time object; the register holds the 4-byte ObjRef and resolve checks its incarnation ([01](01-store-identity-zones.md)). |
+| Evaluation | flat linear routines over typed registers, applied in order (D14, below) | a pointer tree; a deferred command buffer | CR 608.2c; see *Evaluation model*. |
 
 ## LLD
 
@@ -100,74 +107,7 @@ residual routine and its read-sets.
 
 ```mermaid
 classDiagram
-  class ProgramHeader {
-    magic u32
-    prog_version u16
-    ir_version u16
-    source_hash 32 bytes
-    section offsets u32 x 12
-  }
-  class CardDef {
-    name u32
-    layout u8
-    face_count u8
-    first_face u16
-    keyword_span u32
-    flags u16
-  }
-  class Face {
-    name u32
-    mana_cost u32 (index into cost table)
-    mana_value u8
-    colors u8
-    color_indicator u8
-    types u16
-    supertypes u8
-    subtype_span u32
-    power i8, toughness i8, pt_star u8
-    loyalty u8, defense u8
-    ability_span u32
-    base_sig u128
-  }
-  class AbilityRec {
-    kind u8
-    zones u8
-    flags u16
-    cost routine u16
-    effect routine u16
-    targets span u16
-    trigger event u16
-    trigger filter u16
-    condition routine u16
-    timing u8, limit u8
-    link_group u8
-  }
-  class FilterRec {
-    clause_first u16
-    clause_count u8
-    patch u8
-    residual routine u16
-    self_reads u64
-    ctx_reads u64
-  }
-  class Clause {
-    mask u128
-    want u128
-  }
-  class Routine {
-    op_first u32
-    op_count u16
-    regs u8
-    const_first u16
-  }
-  class Op {
-    opcode u8
-    modes u8
-    a u16
-    b u16
-    c u16
-  }
-  CardDef "1" *-- "1..4" Face
+  CardDef "1" *-- "1..8" Face
   Face "1" *-- "*" AbilityRec
   AbilityRec --> Routine
   AbilityRec --> FilterRec
@@ -176,32 +116,46 @@ classDiagram
   Routine "1" *-- "*" Op
 ```
 
-Byte budget: `CardDef` 16 B, `Face` 48 B, `AbilityRec` 24 B, `FilterRec` 24 B
-plus 32 B per clause, `Routine` 12 B, `Op` 8 B. A typical card (one face,
-two abilities, two filters of one clause, three routines of 12 ops) is about
-550 B, so a 4-seat game of four 100-card Commander decks with about 350
-distinct cards links to about 190 KB, plus the name table (about 30,000 names,
-about 600 KB, shared by every game). The program does not depend on the seat
-count; only the store does.
+The class diagram shows relationships only; every record's bytes are below.
+This doc is the single owner of the signature layout and of `Face` (D9);
+[06](06-layers.md) and [11](11-copy-faces.md) cite them. Types (blue) name the
+encoding of each field, so a `u32 offset`, a `u16 routine` id and a `u64 facets`
+set read as different things even at the same width.
 
-The **signature** (128 bits, in `chars`, one per slot):
+![Program header, 88 bytes](img/02-program-header.svg)
 
-| Bits | Field | Facet |
-|---|---|---|
-| 0 to 15 | card types (artifact, battle, conspiracy, creature, dungeon, enchantment, instant, kindred, land, phenomenon, plane, planeswalker, scheme, sorcery, vanguard, spare) | `CHARS_TYPES` |
-| 16 to 23 | supertypes (basic, legendary, ongoing, snow, world, 3 spare) | `CHARS_TYPES` |
-| 24 to 31 | colours W, U, B, R, G, colourless, multicoloured, spare | `CHARS_COLORS` |
-| 32 to 39 | controller, one-hot per seat | `CONTROLLER` |
-| 40 to 47 | owner, one-hot per seat | `OWNER` |
-| 48 to 55 | zone, one-hot (library, hand, battlefield, graveyard, stack, exile, command, ante) | `ZONE` |
-| 56 to 71 | status: tapped, flipped, face-down, phased-out, token, copy, transformed, attacking, blocking, blocked, summoning-sick, is spell, is ability, is card, is permanent, spare | `TAPPED`, `STATUS`, `COMBAT`, `ZONE` |
-| 72 to 119 | keyword bits for the 48 keywords filters and checks ask about most (flying, reach, first strike, double strike, deathtouch, lifelink, trample, vigilance, haste, menace, defender, hexproof, shroud, indestructible, infect, wither, flash, changeling, ...) | `CHARS_ABILITIES` |
-| 120 to 127 | spare (assigned by the 702 docs) | |
+![CardDef, 16 bytes](img/02-card-def.svg)
 
-Subtypes are not in the signature: `chars` keeps up to 12 subtype ids inline per
-object plus `ALL_CREATURE_TYPES` (changeling, CR 702.73) and the residual op
-`HAS_SUBTYPE` scans them. Mana value, power, toughness, counters, names and
-history are residual too.
+![Face, 48 bytes](img/02-face.svg)
+
+![AbilityRec, 24 bytes](img/02-ability.svg)
+
+![FilterRec, 24 bytes](img/02-filter.svg)
+
+![Clause, 32 bytes](img/02-clause.svg)
+
+![Routine, 32 bytes](img/02-routine.svg)
+
+![Op, 8 bytes](img/02-op.svg)
+
+A typical card (one face, two abilities, two filters of one clause, three
+routines of 12 ops) is about 600 B, so a 4-seat game of four 100-card
+Commander decks with about 350 distinct cards links to about 210 KB, plus the
+name table (about 30,000 names, about 600 KB, shared by every game). The program
+does not depend on the seat count; only the store does.
+
+The **signature** is 128 bits in `chars`, one for every slot (D9). Its
+characteristic bits come from the layer walk ([06](06-layers.md)) and are
+**chars fields**, published with the slot's view generation; its owner, zone and
+status bits copy store facets. `controller` is the `chars` controller after
+layer 2, not the store's `CONTROLLER` (D12).
+
+![Signature, 16 bytes](img/02-signature.svg)
+
+Subtypes are not in the signature: a `chars` entry keeps four subtype ids
+inline, spills the rest ([06](06-layers.md)), and carries an all-creature-types
+flag (changeling, CR 702.73); the residual op `HAS_SUBTYPE` scans them. Mana
+value, power, toughness, counters, names and history are residual too.
 
 ### Algorithms
 
@@ -209,17 +163,25 @@ history are residual too.
 
 ```mermaid
 flowchart TB
-  A["IR filter tree"] --> B["negation normal form"]
-  B --> C{"DNF has at most 4 clauses?"}
-  C -- no --> R1["1 clause: the signature atoms shared by every branch;<br/>the rest of the tree is residual"]
+  A[("IR filter tree")] --> B["negation normal form"]
+  B --> C{"at most 4 clauses?"}
+  C -- no --> R1["shared atoms only"]
   C -- yes --> D["classify each literal"]
-  D --> E["signature atom: bit, polarity,<br/>optional context patch"]
-  D --> F["residual atom: an op sequence returning a bool"]
-  E --> G["clause mask, want; drop a contradictory clause"]
-  F --> H["one residual routine;<br/>reads the matching clause index in r1"]
-  G & H --> I["self_reads = facets of every atom on the candidate<br/>ctx_reads = facets of every patch and context read"]
+  D --> E["signature atom"]
+  D --> F["residual atom"]
+  E --> G["mask, want, patch"]
+  F --> H["residual routine"]
+  G & H --> I["read-sets"]
   R1 --> I
+  I --> O[("FilterRec, Clauses")]
 ```
+
+A signature atom is a bit, a polarity and an optional context patch; a
+contradictory clause is dropped. Residual atoms become one routine that reads
+the matching clause index in `r1`. When the disjunctive form exceeds four
+clauses, one clause keeps the atoms every branch shares and the rest goes
+residual. `chars_reads` and `self_reads` collect the fields and facets of every
+atom on the candidate, `ctx_reads` those of every patch and context read.
 
 **Filter test** (`gx-core::exec`), per candidate: about 6 instructions per
 clause, plus the residual routine when there is one.
@@ -239,16 +201,22 @@ test(filter f, candidate o, context ctx) -> bool
 
 The scope's example "another creature you control" compiles to one clause
 (creature bit set; controller bit `one-hot(ctx.controller)` set; patch
-`CTRL_EQ`) and a one-op residual `NE r0, ctx.self`. `self_reads` is
-`{CHARS_TYPES, CONTROLLER}`, `ctx_reads` is `{SRC_CONTROLLER, SRC_SELF}`.
+`CTRL_EQ`) and a one-op residual `NE r0, ctx.self`. `chars_reads` is
+`{CHARS_TYPES, CHARS_CONTROLLER}` (the layer-2 controller, D12), `self_reads`
+is `{ZONE}`, `ctx_reads` is `{SRC_CONTROLLER, SRC_SELF}`.
 
 **Routine compile** (`gx-compile::routine`): each IR instruction lowers to a
-fixed op pattern. Oracle-grammar receipts (the typed result of an earlier
-instruction) become registers; `If` becomes a condition routine and a
-conditional jump; `Optional` becomes `CHOOSE_MAY` and a jump; a target becomes
-a slot in the ability's target table, chosen by the `Cast` or `Activate` frame
-(CR 601.2c) and read at resolution with `TARGET i`, which re-tests its filter
-(CR 608.2b). Cost: linear in IR nodes; no op runs at compile time.
+fixed op pattern. Cost is linear in IR nodes; no op runs at compile time.
+
+| IR construct | Op pattern | CR |
+|---|---|---|
+| receipt (the typed result of an earlier instruction) | a register, its type fixed at compile time | 608.2c |
+| `If` | a condition routine, then `JUMP_IF_NOT` | 608.2c |
+| `Optional` ("you may") | `CHOOSE_MAY`, then a conditional jump | 608.2d |
+| a target | a slot in the ability's target table, chosen by the `Cast` or `Activate` frame; read at resolution with `TARGET i`, which re-tests its filter | 601.2c, 608.2b |
+| a set of objects or players ("each opponent") | `FOR_EACH_*` over a zone segment or index bucket, then `NEXT`; no list is built | 608.2c |
+| a number (X, "for each") | constant, register, or a count op reading a maintained count | 107.3 |
+| an object reference | a register or context slot holding the ObjRef | 400.7 |
 
 **Keyword expansion** (`gx-compile::keyword`): the contract every CR 702 doc
 uses. A keyword's row names everything it becomes; nothing else in the engine
@@ -256,7 +224,7 @@ knows the keyword exists.
 
 | Column | Meaning | Example: cycling {2} (702.29) | Example: flying (702.9) | Example: ward {2} (702.21) |
 |---|---|---|---|---|
-| sig bit | signature bit for filters and checks, or none | none | bit 72 | bit 89 |
+| sig bit | signature bit for filters and checks, or none | none | bit 80 | bit 97 |
 | abilities | activated or triggered abilities, as templates with parameter slots | activated, zone hand, cost {2} + discard self, effect draw 1 | none | triggered on `BecameTarget` by an opponent's spell or ability, effect counter unless {2} is paid |
 | statics | continuous effects it creates (a layer, a target set) | none | none | none |
 | replacements | replacement effects (`repl_index` entries) | none | none | none |
@@ -283,14 +251,31 @@ table holds every face the CR treats as a set of characteristics.
 | room | 2 doors | a split layout (CR 709) |
 | dungeon, plane, phenomenon, scheme, vanguard, conspiracy | 1 | command-zone cards, CR 309 to 315 |
 
+### Evaluation model
+
+A routine is executed, never interpreted as a tree (D14): `gx-core::exec` walks
+its ops by program counter; registers live in the `Resolve` frame; constants
+live in the program; working memory comes from the caller's `Scratch` (D2). The
+table compares this with a generic zero-allocation AST evaluator.
+
+| Technique | Generic zero-alloc evaluator | gaussian | Why |
+|---|---|---|---|
+| node storage | flat node pool or reverse-Polish array | takes it: a routine is a flat run of 8-byte ops with jumps | one load per step; no pointers, so the program is a byte slice |
+| identifiers | interned ids | takes it: name ids u32, card, face, subtype and routine ids u16 | compares are integer compares; the program never holds text |
+| values | tagged value union | rejects the run-time tag: registers are 4 bytes, each typed at compile time | the compiler knows every receipt's type; no tag check per op |
+| working memory | caller-provided scratch | takes it: the per-thread `Scratch` (D2) and the frame's registers | `gx-core` has no `alloc`; a suspended routine keeps its state in the frame |
+| collections | iterators instead of slices | takes it: `FOR_EACH_*` loops over zone segments and index buckets; counts are maintained, never built | no list to allocate; "for each" is a loop |
+| side effects | a deferred command buffer applied at the end | rejects it: each op calls `act`, which applies its events before the next op | CR 608.2c: later instructions see the results of earlier ones |
+| simultaneity | implicit in the buffer flush | explicit: events that happen at once share an event batch id (D5) | triggers and replacements see one batch ("dies at the same time") without deferring mutation |
+
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
-| filter signature clause | the facets of its bits (`CHARS_TYPES`, `CHARS_COLORS`, `CHARS_ABILITIES`, `CONTROLLER`, `OWNER`, `ZONE`, `TAPPED`, `STATUS`, `COMBAT`) | none |
+| filter signature clause | chars fields of its bits (`CHARS_TYPES`, `CHARS_COLORS`, `CHARS_ABILITIES`, `CHARS_CONTROLLER`) and store facets (`OWNER`, `ZONE`, `TAPPED`, `STATUS`, `COMBAT`) | none |
 | filter context patch | `SRC_CONTROLLER`, `SRC_SELF` | none |
-| residual atoms | `CHARS_PT`, `CHARS_SUBTYPES`, `CHARS_NAME`, `COUNTERS`, `DAMAGE`, `ATTACH`, `HISTORY`, `TARGETS` as the atom needs | none |
-| routine | declared per routine: the union of its ops' read facets | the union of the write-sets of the event kinds its ops emit |
+| residual atoms | chars fields `CHARS_PT`, `CHARS_SUBTYPES`, `CHARS_NAME`; store facets `COUNTERS`, `DAMAGE`, `ATTACH`, `HISTORY`, `TARGETS` as the atom needs | none |
+| routine | `reads` and `chars_reads`: the union of its ops' reads | the union of the write-sets of the kinds in `events`; a layer part also `chars_writes` |
 | compile and link | IR files | program bytes (build time only) |
 
 ### Incremental behaviour
@@ -298,16 +283,20 @@ table holds every face the CR treats as a set of characteristics.
 ```mermaid
 stateDiagram-v2
   [*] --> Clean
-  Clean --> Stale: emit writes a facet in self_reads of this object
-  Clean --> Stale: a facet in ctx_reads gets a new generation
-  Stale --> Clean: derive re-runs the test for this (filter, object) entry
-  Clean --> Gone: the object's incarnation changes
+  Clean --> Stale: self facet written
+  Clean --> Stale: chars field changed
+  Clean --> Stale: context generation moved
+  Stale --> Clean: derive re-tests
+  Clean --> Gone: incarnation changes
   Gone --> [*]
 ```
 
-Filters are what views cache: `trig_index`, `sba_cand` and `cast_cand` keep
+An entry goes stale when `emit` writes a facet in its `self_reads` for that
+object, when `derive` reports a change to a field in its `chars_reads`, or
+when a facet in its `ctx_reads` gets a new generation. Filters are what views cache: `trig_index`, `sba_cand` and `cast_cand` keep
 (filter, object) results and refresh one only when its `self_reads` meet the
-object's dirty bits or its `ctx_reads` meet the dirty facet generations. The
+object's dirty bits, its `chars_reads` meet the slot's changed fields, or its
+`ctx_reads` meet the dirty facet generations. The
 program itself never changes, so a filter's read-sets are constants the views
 read once at game start.
 
@@ -316,6 +305,7 @@ read once at game start.
 | Work | Cost per transition |
 |---|---|
 | filter test, signature only | 1 load of 16 B, about 6 instructions per clause |
+| register read of an ObjRef | 1 load of 4 B plus the resolve compare |
 | filter test, residual | plus one routine run, usually 1 to 4 ops |
 | op dispatch | 1 load of 8 B, one indirect branch |
 | keyword | no run-time cost beyond the abilities and checks it expanded into |
@@ -330,7 +320,7 @@ slice). Build time: `front.parse`, `front.lower`, `compile.card` and
 - Every filter's compiled form agrees with the IR filter evaluated by a naive
   tree interpreter (`gx-compile` test only) on generated objects: a property
   test over all filters in the library, run in CI.
-- `self_reads` and `ctx_reads` are complete: under `verify`, each cached
+- `chars_reads`, `self_reads` and `ctx_reads` are complete: under `verify`, each cached
   (filter, object) result is recomputed from scratch after every transition; a
   difference means a read-set left out a facet.
 - Every op's read facets are within its routine's declared read-set; asserted
@@ -349,7 +339,7 @@ slice). Build time: `front.parse`, `front.lower`, `compile.card` and
 | the face release schema is not the one `ogram` lowers | none | build fails; `ogram` matches one schema version exactly |
 | an IR construct has no op pattern | none | refuse, kind `no-lowering`, naming the IR variant |
 | a filter's DNF exceeds 4 clauses | none | shared atoms stay in the signature, the rest goes residual (slower, still correct) |
-| an object would carry more than 12 subtypes | 205.3 | the `chars` entry sets an overflow flag and `verify` fails; a capacity limit, counted |
+| an object carries more than 4 subtypes | 205.3 | the rest go to the `chars` spill pool ([06](06-layers.md)); spill overflow is a capacity stall, counted |
 | a keyword has no contract row | 702 | refuse the card, kind `keyword` |
 
 ## How the reference engines do it
@@ -385,26 +375,31 @@ op set must be small enough that `verify` and the scenarios cover every op.
 ```mermaid
 flowchart LR
   subgraph gorge
-    g1["Forge script lines"] --> g2["cards.SA:<br/>API name + param map"] --> g3["effects handlers<br/>by APICode"]
+    g1[("Forge script lines")] --> g2["cards.SA records"] --> g3["handlers by APICode"]
   end
   subgraph Forge
-    f1["card script"] --> f2["AbilityFactory"] --> f3["SpellAbility + ApiType<br/>effect class"]
-    f2 --> f4["Valid strings, read by<br/>CardProperty at run time"]
+    f1[("card script")] --> f2["AbilityFactory"] --> f3["SpellAbility, ApiType"]
+    f2 --> f4[("Valid strings")]
   end
   subgraph XMage
-    x1["one Java class per card"] --> x2["CardImpl constructor<br/>adds Ability objects"] --> x3["Effect and Filter objects<br/>with Predicates"]
+    x1[("Java class per card")] --> x2["CardImpl constructor"] --> x3["Effects, Filters, Predicates"]
   end
   subgraph phase.rs
-    p1["Oracle text"] --> p2["phase-parser<br/>(hand-written)"] --> p3["phase-ast Effect,<br/>TargetFilter"] --> p4["tree walk at run time"]
+    p1[("Oracle text")] --> p2["phase-parser"] --> p3[("phase-ast enums")] --> p4["run-time tree walk"]
   end
 ```
+
+gorge's `cards.SA` record is an API name plus a parameter map. Forge's `Valid`
+strings are read by `CardProperty` on every test. XMage's constructor adds
+`Ability` objects whose effects and filters are classes. phase.rs's parser is
+hand-written and its `Effect` and `TargetFilter` trees are walked at run time.
 
 | Engine | Where | Approach | Verdict | Evidence |
 |---|---|---|---|---|
 | gorge | [`cards.SA`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/cards/ir.go#L11), [`cardc`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/cardc/doc.go), [`OGRAM.lock`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/cardc/OGRAM.lock) | Forge scripts parsed into `SA` records: an API name, a parameter map and a sub-ability link, with a parameter set compiled at load. A typed IR (`cardc/ir`) and an oracle-grammar reader (`cardc/ogram`, schema 193) exist but nothing that plays a game imports them. | partial | Behaviour follows Forge's scripts closely (113.1 to 113.3d follow), but the front end is GPL-3.0 text that cannot be published, filters stay strings, and the typed IR is not yet on the play path. |
 | Forge | [`AbilityFactory.getAbility`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/ability/AbilityFactory.java#L200), [`ApiType`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/ability/ApiType.java#L15), [`CardProperty.cardHasProperty`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/card/CardProperty.java#L42) | Each script line becomes a `SpellAbility` whose `ApiType` names one effect class; sub-abilities chain by SVar name. Filters (`ValidTgts`, `ValidCard`) stay strings and are split and compared on every test, about 297 string branches in a 2,135-line file. | partial | Broad and battle-tested, but every filter test re-reads text, read-sets are unknowable, and wording maps to behaviour only through hand-written scripts. |
 | XMage | [`CardImpl`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/cards/CardImpl.java#L56), [`FilterImpl.match`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/filter/FilterImpl.java#L36), [`CyclingAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/CyclingAbility.java#L17) | One Java class per card builds its abilities in the constructor. A filter is a list of predicate objects ANDed on each test. A keyword is a class that composes an ordinary ability: cycling is an activated ability from the hand with a draw effect. | partial | Typed and precise per card, and its keyword classes are the nearest thing to our expansion contract. But there is no IR: behaviour is code, one class per card. The card classes (`Mage.Sets`) are not in the pinned checkout, so no card class was read. |
-| phase.rs | [`parse_oracle_text`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/phase-parser/src/parser/oracle.rs#L9390), [`matches_target_filter`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/filter.rs#L4627), [`coverage.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/coverage.rs#L6036) | A hand-written parser (about 785,000 lines with tests across `phase-parser` and `phase-ast`) turns Oracle text into `phase-ast` enums. Filters are trees walked per test. Text it cannot read becomes `Effect::Unimplemented`, which `coverage.rs` reports as a gap. | partial | The same input as ours (Oracle text) and a typed AST, but one parser with no refusal or multiple-reading discipline, a tree walk per filter test, and keywords synthesised into abilities in several places (for example [`keywords.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/keywords.rs#L518)). Whether a card with a gap can enter a game is not established. |
+| phase.rs | [`parse_oracle_text`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/phase-parser/src/parser/oracle.rs#L9390), [`matches_target_filter`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/filter.rs#L4627), [`coverage.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/coverage.rs#L6036) | A hand-written parser (785,065 lines of `.rs` in `phase-parser` and `phase-ast` at the pin, counted with `find crates/phase-parser crates/phase-ast -name '*.rs' \| xargs cat \| wc -l`; 233,716 of them in test files) turns Oracle text into `phase-ast` enums. Filters are trees walked per test. Text it cannot read becomes `Effect::Unimplemented`, which `coverage.rs` reports as a gap. | partial | The same input as ours (Oracle text) and a typed AST, but one parser with no refusal or multiple-reading discipline, a tree walk per filter test, and keywords synthesised into abilities in several places (for example [`keywords.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/keywords.rs#L518)). Whether a card with a gap can enter a game is not established. |
 | oracle-grammar | [`Refusal`](https://github.com/vishvananda/oracle-grammar/blob/727c7c64b2752e993db0732716b2c7beeebfe95c/src/engine.rs#L152), [`Parsed`](https://github.com/vishvananda/oracle-grammar/blob/727c7c64b2752e993db0732716b2c7beeebfe95c/src/engine.rs#L160), [`UnifiedCard`](https://github.com/vishvananda/oracle-grammar/blob/727c7c64b2752e993db0732716b2c7beeebfe95c/crates/oracle-ir/src/ir/cards.rs#L8) | An EBNF grammar with one meaning per production. Every distinct reading is returned, refusals are explicit, the IR is versioned and frozen per schema, and the grammar prints IR back to Oracle text. | our front end | Not a rules engine, by its own scope ([SPEC](https://github.com/vishvananda/oracle-grammar/blob/727c7c64b2752e993db0732716b2c7beeebfe95c/SPEC.md#L3)); it gives us the reading, we own the execution. |
 
 ## What we take and what we avoid
@@ -452,8 +447,8 @@ flowchart LR
 
 ## Open questions
 
-1. Subtypes inline (12 per object) or a per-object 512-bit set in `chars`: the
-   set costs 64 B per slot (32 KB per game) but makes `HAS_SUBTYPE` one test.
+1. Subtypes: four inline plus spill, or a per-object 512-bit set: the set
+   costs 64 B per slot but makes `HAS_SUBTYPE` one test.
 2. Which 48 keywords get signature bits: a census of filters and checks over the
    first Standard sets should decide, not this list.
 3. Do we fork oracle-grammar to add constructs it refuses, or file upstream and
@@ -473,6 +468,8 @@ flowchart LR
 - **selection**: a reviewed entry that picks one reading when several remain in `gx-ir`.
 - **face release**: a pinned, immutable oracle-grammar data release (faces, outcomes, manifest) read by `gx-front::ogram`.
 - **keyword template**: a keyword's compiled abilities with parameter slots, shared by every card that has or grants that keyword.
+- **chars field**: one named output of the layer walk (`CHARS_TYPES`, `CHARS_CONTROLLER`, ...); a bit of a 16-bit field mask carried with the slot's view generation, not a store facet (D12).
+- **register**: a 4-byte value slot of a routine in its frame, typed at compile time; the only way an ObjRef reaches an op.
 - **link**: the build step that selects a game's card definitions, templates and tables into one program.
 - **name table**: every Oracle card name with a 32-bit id, shared by all programs (CR 201.4).
 

@@ -1,0 +1,22 @@
+[record]
+name = "02-program-header"
+title = "Program header: 88 bytes at offset 0"
+size = 88
+fields = [
+  { name = "magic", bytes = 4, type = "u32 tag", kind = "seats", note = "the bytes gxpg" },
+  { name = "prog_version", short = "prog ver", bytes = 2, type = "u16 version", kind = "status" },
+  { name = "ir_version", short = "ir ver", bytes = 2, type = "u16 version", kind = "status", note = "the gx-ir schema the cards were compiled from" },
+  { name = "source_hash", bytes = 32, type = "256-bit hash", kind = "identity", note = "hash of the linked IR files and the face release" },
+  { name = "cards", bytes = 4, type = "u32 offset", kind = "index" },
+  { name = "faces", bytes = 4, type = "u32 offset", kind = "index" },
+  { name = "abilities", bytes = 4, type = "u32 offset", kind = "index" },
+  { name = "filters", bytes = 4, type = "u32 offset", kind = "index" },
+  { name = "clauses", bytes = 4, type = "u32 offset", kind = "index" },
+  { name = "routines", bytes = 4, type = "u32 offset", kind = "index" },
+  { name = "ops", bytes = 4, type = "u32 offset", kind = "index" },
+  { name = "constants", bytes = 4, type = "u32 offset", kind = "index" },
+  { name = "templates", bytes = 4, type = "u32 offset", kind = "index", note = "keyword templates" },
+  { name = "costs", bytes = 4, type = "u32 offset", kind = "index", note = "mana-cost table" },
+  { name = "subtypes", bytes = 4, type = "u32 offset", kind = "index" },
+  { name = "text_slots", short = "text", bytes = 4, type = "u32 offset", kind = "index", note = "text slots (CR 612)" },
+]

@@ -1,0 +1,15 @@
+[record]
+name = "02-signature"
+title = "Signature: 128 bits per slot, in chars"
+size = 16
+fields = [
+  { name = "types", bytes = 2, type = "16 bits", kind = "chars", note = "card types: artifact, battle, conspiracy, creature, dungeon, enchantment, instant, kindred, land, phenomenon, plane, planeswalker, scheme, sorcery, vanguard, spare (chars field CHARS_TYPES)" },
+  { name = "supertypes", short = "super", bytes = 1, type = "8 bits", kind = "chars", note = "basic, legendary, ongoing, snow, world, 3 spare (CHARS_TYPES)" },
+  { name = "colours", bytes = 1, type = "8 bits", kind = "chars", note = "W, U, B, R, G, colourless, multicoloured, spare (CHARS_COLORS)" },
+  { name = "controller", short = "ctl", bytes = 1, type = "one-hot", kind = "identity", note = "the chars controller after layer 2 (CHARS_CONTROLLER), one bit per seat" },
+  { name = "owner", short = "own", bytes = 1, type = "one-hot", kind = "identity", note = "store facet OWNER, one bit per seat" },
+  { name = "zone", bytes = 1, type = "one-hot", kind = "zone", note = "store facet ZONE: library, hand, battlefield, graveyard, stack, exile, command, spare (Ante is out of scope and has no zone number)" },
+  { name = "spare", bytes = 1, type = "8 bits", kind = "reserve", note = "bits 56 to 63, assigned by the 702 docs; keywords are bits 80 to 127" },
+  { name = "status", bytes = 2, type = "16 bits", kind = "status", note = "store facets TAPPED, STATUS, COMBAT, ZONE: tapped, flipped, face-down, phased out, token, copy, transformed, attacking, blocking, blocked, summoning sick, is spell, is ability, is card, is permanent, spare" },
+  { name = "keywords", bytes = 6, type = "48 bits", kind = "chars", note = "the 48 keywords filters and checks ask about most (CHARS_ABILITIES)" },
+]

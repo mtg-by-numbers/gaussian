@@ -1,0 +1,8 @@
+[record]
+name = "02-clause"
+title = "Clause: one signature test, 32 bytes"
+size = 32
+fields = [
+  { name = "mask", bytes = 16, type = "u128", kind = "chars", note = "signature bits the clause looks at" },
+  { name = "want", bytes = 16, type = "u128", kind = "chars", note = "their required values; the test is (sig & mask) == want after the context patch" },
+]

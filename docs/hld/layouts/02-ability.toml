@@ -1,0 +1,21 @@
+[record]
+name = "02-ability"
+title = "AbilityRec: one ability, 24 bytes"
+size = 24
+fields = [
+  { name = "kind", bytes = 1, type = "u8 enum", kind = "identity", note = "spell, activated, triggered, static, mana, loyalty (CR 113.3)" },
+  { name = "zones", bytes = 1, type = "zone mask", kind = "zone", note = "zones it functions in (CR 113.6)" },
+  { name = "flags", bytes = 2, type = "u16 bits", kind = "status" },
+  { name = "cost", bytes = 2, type = "u16 routine", kind = "stack" },
+  { name = "effect", bytes = 2, type = "u16 routine", kind = "stack" },
+  { name = "targets", bytes = 2, type = "u16 span", kind = "stack", note = "target specifications, each a filter" },
+  { name = "trig_filter", short = "filter", bytes = 2, type = "u16 filter", kind = "link" },
+  { name = "condition", short = "cond", bytes = 2, type = "u16 routine", kind = "stack" },
+  { name = "text_slots", short = "text", bytes = 2, type = "u16 span", kind = "chars" },
+  { name = "trig_kind", short = "event", bytes = 1, type = "u8 kind", kind = "control", note = "03 event kind it triggers on" },
+  { name = "trig_qual", short = "qual", bytes = 1, type = "u8", kind = "control", note = "cause or zone qualifier on that kind" },
+  { name = "timing", bytes = 1, type = "u8", kind = "control" },
+  { name = "limit", bytes = 1, type = "u8", kind = "control", note = "activations per turn" },
+  { name = "linked", bytes = 1, type = "u8 group", kind = "link", note = "linked-ability record group (CR 607)" },
+  { name = "reserve", bytes = 3, kind = "reserve" },
+]

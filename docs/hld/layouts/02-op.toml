@@ -1,0 +1,11 @@
+[record]
+name = "02-op"
+title = "Op: one instruction, 8 bytes"
+size = 8
+fields = [
+  { name = "opcode", short = "op", bytes = 1, type = "u8", kind = "identity" },
+  { name = "modes", bytes = 1, type = "2 bits x 3", kind = "status", note = "per operand: register, immediate, constant, context slot; ObjRefs reach an op only through a register or context slot" },
+  { name = "a", bytes = 2, type = "u16", kind = "stack" },
+  { name = "b", bytes = 2, type = "u16", kind = "stack" },
+  { name = "c", bytes = 2, type = "u16", kind = "stack" },
+]

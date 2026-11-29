@@ -1,0 +1,10 @@
+[record]
+name = "11-copy-value"
+title = "CopyVal: copiable values by reference, 4 bytes"
+size = 4
+width = 4
+fields = [
+  { name = "card", bytes = 2, type = "u16 card id", kind = "identity" },
+  { name = "face", bytes = 1, type = "u8 face or profile", kind = "identity", note = "index into the card's faces (a 02 Face); the high bit selects a face-down profile instead" },
+  { name = "patch", bytes = 1, type = "u8 patch id", kind = "link", note = "head of the exception chain, 0 for none (CR 707.9b)" },
+]
