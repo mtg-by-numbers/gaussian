@@ -187,7 +187,11 @@ impl<B: MarkOps> Restore<'_, '_, '_, B> {
         let (words, f) = match pool_id {
             pool::FREE => (&mut *self.r.free, facet::ZONE),
             pool::COUNTER_FREE => (&mut *self.r.counter_free, facet::COUNTERS),
-            pool::LOCKED => (&mut *self.r.locked, facet::CE),
+            pool::LOCKED => {
+                // A locked set moves back (derived.rs `CE_RECORDS`).
+                self.d.bump_ce_records();
+                (&mut *self.r.locked, facet::CE)
+            }
             pool::SHIELD_FREE => (&mut *self.r.shields_free, facet::SHIELDS),
             pool::TARGETS_FREE => (&mut *self.r.targets_free, facet::STACK),
             pool::CHOICES => (&mut *self.r.choices, facet::STACK),

@@ -15,6 +15,15 @@ pub const VIEWS: usize = 16;
 /// generation: the decision tag and the stamps never read it.
 pub const FRESH_WORD: usize = VIEWS - 1;
 
+/// The view-generation word that counts **record writes** (06 "Incremental
+/// behaviour", quiet refresh): one more each time `emit` folds a `CeAdd` or
+/// a `CeEnd` and each time rollback restores a `ce` record, its free mask, a
+/// locked set or the locked free mask. It is the `ce` view's only signal
+/// that the effect records moved (the `CE` facet itself is in every zone
+/// move's write-set). Only goes up (D11); a zeroed `derived` starts it at 0.
+/// `gx-view`'s `derive::CE_RECORDS` is this word.
+pub const CE_RECORDS: usize = 10;
+
 /// The store facets each view reads, on slots or seats, by view id (06 to 09;
 /// gx-view's `derive::SPECS` asserts its inputs equal these at compile time).
 /// Views 5 to 15 read nothing yet.
@@ -357,6 +366,11 @@ impl DerivedRegions<'_> {
         }
         let g = self.generation(64 + v).wrapping_add(1);
         self.set_generation(64 + v, g);
+    }
+    /// One more record write ([`CE_RECORDS`]).
+    #[inline]
+    pub fn bump_ce_records(&mut self) {
+        self.bump_view(CE_RECORDS);
     }
     /// The fresh mask ([`FRESH_WORD`]).
     #[inline]

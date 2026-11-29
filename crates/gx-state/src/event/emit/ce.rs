@@ -311,6 +311,8 @@ pub(super) fn restore<B: MarkOps>(
     off: usize,
     p: &[u8],
 ) -> bool {
+    // A record, a free mask or a locked set moves back (derived.rs).
+    d.bump_ce_records();
     if target == CE_FREE_TARGET || target == LOCKED_FREE_TARGET {
         let words = if target == CE_FREE_TARGET {
             &mut *r.ce_free

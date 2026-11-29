@@ -285,7 +285,13 @@ stateDiagram-v2
 Presence depends on the source's zone, abilities, face-down status and
 phasing, or on a delayed record. A pull refreshes the entries of a slot whose
 dirty bits meet those facets, and the delayed entries when `DELAYED` has a new
-generation. The subject filter runs at observe time, so a subject's change of
+generation. **Quiet refresh:** a stale index keeps its bytes when the sum of
+`DELAYED`'s generation and the `chars` output generation equals view word 12
+(that sum at its last build) and no slot the dirty summary names with a dirty
+input was a source then (its per-object head is set) or is one now (on the
+battlefield, not phased out or face down, not stripped of its abilities, with
+a triggered ability). A game of creatures with no triggered abilities pays a
+walk over the dirty summary per zone move, not a memset and a scan of S. The subject filter runs at observe time, so a subject's change of
 controller or type never touches the index.
 
 ### Cost and allocation

@@ -426,6 +426,21 @@ clears a facet's dirty bits only when every other built view that reads that
 facet is fresh, so no reader misses a write. A bit left set is only re-tested at
 the next refresh, which costs a test and changes no result.
 
+**Quiet refresh of `ce`.** A stale `ce` keeps its entries and header when a
+rebuild would write the same bytes: it was built before; no record or locked
+set was written since (view word 10, the **record-write count**, which `emit`
+bumps on `CeAdd` and `CeEnd` and rollback on every record, free-mask or
+locked-set restore, equals view word 11, the count at the last build; the
+`CE` facet cannot say this, being in every zone move's write-set); no static
+entry's source has a dirty input; no slot with a dirty input has a static
+that functions in its zone (CR 604.5, 604.6); and, while some live record has
+a locked scope (CR 611.2c), no slot is dirty at all, since a zone move takes
+the moved slot out of every locked set (CR 400.7) and the header checksum
+reads the sets. The test walks the dirty summary, never S. A game with no
+statics and no resolved effects never rebuilds `ce` after its first build.
+`incremental_oracle` proves the gate against a rebuild from zero, with
+statics, a CDA working in every zone, and plain and locked records.
+
 An effect whose filter or value reads a field that its own layer or a later
 layer writes, outside a candidate pair, carries `full_walk`: when it is live,
 R is every object in its scope. Compile reports each such effect; the expected

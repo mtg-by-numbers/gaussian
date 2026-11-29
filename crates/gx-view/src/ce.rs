@@ -460,9 +460,75 @@ fn record_sum(f: &Facts<'_>, mut h: u32) -> u32 {
     h
 }
 
-/// Rebuilds the entries from the store and program (06 "`ce` refresh").
-/// Returns the entries written.
+/// The record-write count now ([`derive::CE_RECORDS`]).
+fn records(dr: &gx_state::event::DerivedRegions<'_>) -> u32 {
+    dr.view_generation(derive::CE_RECORDS)
+}
+
+/// Whether a rebuild would write the entries and header `ce` holds (06
+/// "Incremental behaviour", quiet refresh): built before; no record or
+/// locked set written since (the record-write count equals
+/// [`derive::CE_SEEN`]); no static entry's source has a dirty input; no
+/// dirty slot holds a functioning face with statics now; and, while a
+/// locked set is in use, no slot is dirty at all (a zone move takes the
+/// moved slot out of every locked set, CR 400.7, which the header's
+/// checksum reads). The dirty bits `ce` reads stay set while it is stale
+/// ([`derive::takeable`]), so every slot changed since the build is in the
+/// summary.
+fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
+    let dr = &r.parts.dr;
+    if r.full || dr.view_generation(derive::CE_SEEN) != records(dr) {
+        return false;
+    }
+    let mut locked = false;
+    for i in 0..count_raw(r.parts.ce_orders) {
+        let e = entry_from_bytes(r.parts.ce_entries.get(CeEntry::SIZE * i..).unwrap_or(&[]));
+        if e.record == NO_RECORD && dr.dirty_slot(e.src as u16 as usize) & SLOT_INPUTS != 0 {
+            return false;
+        }
+        locked |= ce_scope::set(e.scope).is_some();
+    }
+    !derive::any_dirty(dr, SLOT_INPUTS, |si| {
+        locked || functions(r.facts, r.prog, si)
+    })
+}
+
+/// Whether slot `si` is the source of a static entry now: a face that is
+/// not phased out or face down, with a static that functions in its zone
+/// (CR 604.5, 604.6; the same tests as [`add_statics`]).
+fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
+    let hidden = status::PHASED_OUT | status::FACE_DOWN;
+    let Some(slot) = f.slots.get(si) else {
+        return false;
+    };
+    if slot.zone == gx_state::zone::NONE || slot.status & hidden != 0 {
+        return false;
+    }
+    let here = zone_bit_of(slot.zone, f.n);
+    here != 0
+        && prog.statics(slot.card, slot.face).iter().any(|st| {
+            let zones = if st.zones == 0 {
+                zone_bit::BATTLEFIELD
+            } else {
+                st.zones
+            };
+            zones & here != 0
+        })
+}
+
+/// Rebuilds the entries from the store and program (06 "`ce` refresh"),
+/// or keeps them when [`quiet`]. Returns the entries written.
 pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
+    if quiet(r) {
+        return Ok(0);
+    }
+    let seen = records(&r.parts.dr);
+    let n = rebuild(r)?;
+    derive::set_view_generation(&mut r.parts.dr, derive::CE_SEEN, seen);
+    Ok(n)
+}
+
+fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let effects = 32 * r.work.started.len();
     let old_n = u16_at(r.parts.ce_orders, head::COUNT) as usize;
     let old_sum = u32_at(r.parts.ce_orders, head::SUM);
