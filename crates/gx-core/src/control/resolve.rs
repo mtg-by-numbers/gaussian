@@ -26,8 +26,9 @@
 //!    restarts at its pc past every batch it emitted (REVIEW-main F3, audit
 //!    W4-7), so `DRAW n` draws the rest; `DEAL_DAMAGE`, one batch with its
 //!    results (07 "Damage"), is done.
-//! 4. At the end: the targets run is released, the spell goes to its
-//!    owner's graveyard (608.2n) or an ability leaves by `PopStack`, both
+//! 4. At the end: the targets run is released, a permanent spell enters
+//!    the battlefield (608.3, [`destination`]), any other spell goes to its
+//!    owner's graveyard (608.2n), or an ability leaves by `PopStack`, all
 //!    through `act` so replacements and triggers see the move (D4,
 //!    REVIEW-main F8; a choice there sets [`flag::LEAVING`]); the frame pops
 //!    and the active player receives priority (CR 117.3b, REVIEW-main F10).
@@ -191,15 +192,21 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let fl = cx.read(at + FLAGS, 1) as u8;
     // CR 603.4: a triggered ability's intervening "if" is checked again
     // on resolution, before its targets (608.2b); false, it is removed
-    // and does nothing.
-    if ability && !si.is_some_and(|si| crate::trigger::still_holds(&*cx.g, &*cx.d, si)) {
+    // and does nothing. An activated ability (CR 602.2, its stack object's
+    // `ACTIVATED` bit) has none: its `stack_ability` is a routine id, not a
+    // trigger index (REVIEW-main-1b83484 F9).
+    let triggered = ability && !si.is_some_and(|si| activated(cx.g, si));
+    if triggered && !si.is_some_and(|si| crate::trigger::still_holds(&*cx.g, &*cx.d, si)) {
         return finish(cx, f, o, spell.targets.len().min(8)).map(Some);
     }
     let n = spell.targets.len().min(8);
     let t = cast::targets_of(cx.g, o, n);
+    let by = si
+        .and_then(|si| cx.g.regions().slots.get(si).map(|s| s.controller()))
+        .unwrap_or(0);
     let (mut live, mut dead) = (0, 0u8);
     for (i, (spec, v)) in spell.targets.iter().zip(t).enumerate() {
-        let ok = target::legal(cx, spec, v)?;
+        let ok = target::legal(cx, spec, v, by)?;
         live += usize::from(ok);
         dead |= u8::from(!ok) << i;
         if ok {
@@ -215,6 +222,17 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return finish(cx, f, o, n).map(Some);
     }
     Ok(None)
+}
+
+/// Whether the stack object at `si` is an activated ability (its
+/// `cast_flags` [`ACTIVATED`](gx_state::event::push_ability::ACTIVATED)
+/// bit, written by `PushAbility`'s flags; CR 602.2).
+fn activated<G: GameStore>(g: &mut G, si: usize) -> bool {
+    use gx_state::event::push_ability::ACTIVATED;
+    g.regions()
+        .slots
+        .get(si)
+        .is_some_and(|s| s.stack_source != 0 && s.cast_flags & ACTIVATED != 0)
 }
 
 /// The frame's registers and its `dead` mask.
@@ -324,12 +342,24 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     o: ObjRef,
     n: usize,
 ) -> Result<Flow, StepError> {
-    let (live, has_run, ability, owner) = {
+    let (si, has_run, ability, owner) = {
         let r = cx.g.regions();
-        match gx_state::store::resolve(r.slots, o).and_then(|si| r.slots.get(si as usize)) {
-            Some(s) => (true, s.targets_at != 0, s.stack_source != 0, s.owner()),
-            None => (false, false, false, 0),
+        match gx_state::store::resolve(r.slots, o)
+            .and_then(|si| Some((si, r.slots.get(si as usize)?)))
+        {
+            Some((si, s)) => (
+                Some(si as usize),
+                s.targets_at != 0,
+                s.stack_source != 0,
+                s.owner(),
+            ),
+            None => (None, false, false, 0),
         }
+    };
+    let live = si.is_some();
+    let dest = match si.filter(|_| !ability) {
+        Some(si) => destination(cx, si, owner, n)?,
+        None => zone::graveyard(owner as usize),
     };
     if live && has_run && n > 0 {
         let b = cx.batch()?;
@@ -343,14 +373,56 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 .with_a(o.to_u32())
                 .with_cause(Cause::Resolve as u8)
         } else {
-            let to = zone::graveyard(owner as usize);
-            Event::zone_move(0, o.to_u32(), pack_dest(to, Pos::Top), Cause::Resolve)
+            let pos = if dest == zone::graveyard(owner as usize) {
+                Pos::Top
+            } else {
+                Pos::Bottom
+            };
+            Event::zone_move(0, o.to_u32(), pack_dest(dest, pos), Cause::Resolve)
         };
         if super::step::propose_one(cx, f.at, ev)? == super::step::Proposed::Suspended {
             return mark(cx, f, flag::LEAVING);
         }
     }
     done(cx)
+}
+
+/// Where a resolved spell goes (CR 608.2n, 608.3): a permanent spell (one
+/// with a permanent card type, CR 110.4) onto the battlefield, every other
+/// spell to its owner's graveyard. The move is an ordinary `ZoneMove`
+/// through `act`, so enters-the-battlefield replacements and triggers see
+/// it and the fold stamps summoning sickness (302.6).
+///
+/// Refused clearly, as an unbuilt `Resolve` path rather than a wrong move:
+/// - an enchantment spell with a target (an Aura, 608.3b): the store has
+///   no `Attach` fold yet (a mutating spell, 608.3c, has no lowering yet);
+/// - a permanent spell whose controller is not its owner (608.3: it enters
+///   under its controller's control): the `ZoneMove` fold resets the
+///   controller to the owner and `ControlChange` has no fold yet.
+fn destination<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: usize,
+    owner: u8,
+    targets: usize,
+) -> Result<u8, StepError> {
+    use gx_view::derive::Buffer;
+    use gx_view::sba_cand::ty::PERMANENT;
+    cx.pull(gx_view::derive::ViewId::Chars)?;
+    let t = gx_view::chars::get(&cx.d.view(), si).map_or(0, |e| gx_view::chars::types(&e));
+    if t & PERMANENT == 0 {
+        return Ok(zone::graveyard(owner as usize));
+    }
+    let ctl =
+        cx.g.regions()
+            .slots
+            .get(si)
+            .map_or(owner, |s| s.controller());
+    // Enchantment (02-signature bit 5) with a target: an Aura spell.
+    let aura = t & (1 << 5) != 0 && targets > 0;
+    if aura || ctl != owner {
+        return Err(StepError::Unbuilt(super::FrameKind::Resolve));
+    }
+    Ok(zone::battlefield(cx.layout_seats()))
 }
 
 /// CR 117.3b: after a resolution the active player (or the next live seat,

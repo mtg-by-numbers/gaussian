@@ -113,7 +113,8 @@ pub fn seat_to_bytes(s: &Seat) -> [u8; SEAT_BYTES] {
     b[at::RANGE] = s.range;
     b[at::HAND_MOD] = s.hand_mod as u8;
     put(&mut b, at::LIFE_MOD, &s.life_mod.to_le_bytes());
-    put(&mut b, at::RESERVE, &s.reserve.to_le_bytes());
+    b[at::LANDS_PLAYED] = s.lands_played;
+    b[at::RESERVE] = s.reserve;
     b
 }
 
@@ -138,7 +139,8 @@ pub fn seat_from_bytes(b: &[u8; SEAT_BYTES]) -> Seat {
         range: b[at::RANGE],
         hand_mod: b[at::HAND_MOD] as i8,
         life_mod: u16_at(b, at::LIFE_MOD) as i16,
-        reserve: u16_at(b, at::RESERVE),
+        lands_played: b[at::LANDS_PLAYED],
+        reserve: b[at::RESERVE],
     }
 }
 

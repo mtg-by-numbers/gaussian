@@ -96,6 +96,12 @@ pub enum Keyword {
     Horsemanship,
     /// 702.118.
     Skulk,
+    /// 702.8.
+    Flash,
+    /// 702.11.
+    Hexproof,
+    /// 702.18.
+    Shroud,
 }
 
 /// What one target may be (CR 115.1).

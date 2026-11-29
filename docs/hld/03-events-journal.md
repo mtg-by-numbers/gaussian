@@ -178,7 +178,7 @@ Each kind has one write-set, declared beside it in `const WRITES: [FacetSet; 128
 **MOVE** names the full write-set of `ZoneMove`, which this table owns:
 `ZONE`, `INCARNATION`, `ORDER`, `LKI`, `TIMESTAMP`, `CONTROLLER`, `CONTROL_SINCE`, `KNOWN`,
 `TAPPED`, `PHASING`, `FACE_DOWN`, `CHARS_BASE`, `COUNTERS`, `DAMAGE`,
-`DEATHTOUCHED`, `ATTACH`, `DESIGNATION`, `COMBAT`, `STACK`, `CE`, `PILE`, `CONTROL` (the set tail's stale-slot sweep writes frame bytes; 02 "Set registers").
+`DEATHTOUCHED`, `ATTACH`, `DESIGNATION`, `COMBAT`, `STACK`, `CE`, `PILE`, `CONTROL`, `TALLY` (a played land counts toward the seat's lands played this turn, CR 305.2; the set tail's stale-slot sweep writes frame bytes; 02 "Set registers").
 The slot reset (CR 400.7, 110.5b, 122.2, 506.4) writes all of them; `CE` is
 the carry of 400.7a to 400.7d, `CONTROL_SINCE` restarts summoning sickness
 (CR 302.6), and `COMBAT` is the removal from combat, so a zone move needs no
@@ -219,7 +219,7 @@ regeneration.
 | 27 | mana | `SpendMana` | seat, c mana word | `POOL` | pay mana (601.2h) |
 | 28 | mana | `EmptyPool` | seat | `POOL` | 500.4 |
 | 29 | stack | `PushSpell` | a obj, b routine, seat controller (none for the owner) | MOVE | cast (601.2a); copy of a spell (707.10) |
-| 30 | stack | `PushAbility` | seat controller, a new obj (a free slot), b source, c ability ordinal | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `TIMESTAMP`, `ACT_LOG`, `KNOWN`, `CONTROLLER`, `CONTROL` | activate (602), trigger put (603.3) |
+| 30 | stack | `PushAbility` | seat controller, a new obj (a free slot), b source, c ability ordinal, flags activated 1 (602; sets the object's `cast_flags` bit 15), else triggered (603.3) | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `TIMESTAMP`, `ACT_LOG`, `KNOWN`, `CONTROLLER`, `CONTROL` | activate (602), trigger put (603.3) |
 | 31 | stack | `PopStack` | a ability obj, cause `Resolve` or `Counter` | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `PENDING`, `KNOWN`, `CONTROLLER`, `TIMESTAMP`, `CONTROL` | an ability leaves the stack; a spell leaves by `ZoneMove` |
 | 32 | stack | `CastCommitted` | a obj, cause cast zone | `CAST_TALLY` | 601.2i, 602.2b; commander tax count (903.8); `CommanderCast`, `BecameTarget` |
 | 33 | choice | `ChoiceMade` | a the chosen action code (the fold ignores it), b the 4-byte word written, c its frame-byte offset (the register; for a choice with no register, the posing frame's header bytes 4 to 8, so b keeps that frame's pc and below); clears the pending flag | `CONTROL` | vote (701.38), choose |
@@ -227,7 +227,7 @@ regeneration.
 | 35 | control | `FramePush` | c frame kind (bits 0 to 7), size in 8-byte units (8 to 19), header flags (20 to 23); a payload offset of the body, or `0xFFFFFFFF` for a zero body; b pc | `CONTROL` | none |
 | 36 | control | `FramePop` | none | `CONTROL` | none |
 | 37 | control | `FrameSet` | c frame-byte offset (bits 0 to 15) and width (16 to 17: 1, 2, 4 or 8 bytes), b value, a the high word of an 8-byte value | `CONTROL` | pass counter (117.4) |
-| 38 | turn | `TurnBegin` | seat, flags 1 = the newest queued extra turn | `TURN`, `CONTROL`, `TURN_PLAN`, `CONTROL_SINCE` | 500.1; `BeginTurn`; clears summoning sickness of every permanent the seat controls (302.6) |
+| 38 | turn | `TurnBegin` | seat, flags 1 = the newest queued extra turn | `TURN`, `CONTROL`, `TURN_PLAN`, `CONTROL_SINCE`, `TALLY` | 500.1; `BeginTurn`; clears summoning sickness of every permanent the seat controls (302.6) and the seat's `lands_played` (305.2) |
 | 39 | turn | `StepBegin` | c step id (the plan's cursor) | `TURN`, `TURN_PLAN` | 500.1; `BeginPhase`, `BeginStep` |
 | 40 | turn | `StepEnd` | c step id (no store bytes; the step is the `Step` frame's) | `TURN` | 500.2 |
 | 41 | turn | `PriorityTo` | seat | `CONTROL`, `TURN` | 117.3 |

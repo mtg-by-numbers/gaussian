@@ -1,9 +1,8 @@
 // The real-card game at one layout, included by `transition.rs` after
 // `world.rs` (St, Dv, N, Scratch in scope). A fixed deterministic policy
 // plays four decks of real cards (`crate::real`): every seat keeps, plays a
-// land at its first precombat-main priority (a host stand-in: playing a land
-// is not a listed action yet, so the driver moves it with `act`, cause
-// `Play`, and then passes), casts the first castable spell at its
+// land at its first precombat-main priority (the listed `SPECIAL` action,
+// CR 116.2a, 305.1) and then passes, casts the first castable spell at its
 // postcombat-main priority with an empty stack, pays from the mana window
 // in listed order, targets an opponent (a seat, then an object it owns)
 // where it can, attacks with everything and blocks nothing. The policy's
@@ -24,7 +23,7 @@ pub struct RealStats {
     pub decisions: u64,
     /// Spells cast (a `CAST` answered).
     pub casts: u32,
-    /// Lands played (the host stand-in).
+    /// Lands played (a `SPECIAL` answered).
     pub lands: u32,
     /// Attackers declared.
     pub attacks: u32,
@@ -32,8 +31,17 @@ pub struct RealStats {
     pub combat_damage: i64,
     /// The game ended.
     pub over: bool,
+    /// Seats that started with a commander (the Commander game only).
+    pub commanders: u32,
     /// Allocations seen while armed.
     pub allocs: u32,
+    /// The winners' seat mask (13-seat-header `winners`), 0 while the game runs.
+    pub winners: u8,
+    /// Each seat's life at the end.
+    pub life: [i32; 4],
+    /// Decisions by kind: priority, mana window, attackers, blockers,
+    /// target, mulligan, trigger order.
+    pub by_kind: [u64; 7],
 }
 
 /// One real-card game: store, `derived`, `Scratch` and the program.
@@ -58,6 +66,25 @@ impl RealWorld {
     /// A started game of the four real decks, stepped to its first decision.
     /// `Ok(None)` when the release is absent.
     pub fn started() -> Result<Option<(Self, Decision)>, Error> {
+        Self::started_as(false)
+    }
+
+    /// The first legendary creature of deck `k` (CR 903.3: a commander), if any.
+    fn commander_of(&self, k: usize) -> Option<u16> {
+        use gx_compile::poc::types::CREATURE;
+        self.real.decks.get(k)?.iter().copied().find(|&c| {
+            self.real
+                .book
+                .row(c)
+                .is_some_and(|r| r.types & CREATURE != 0 && r.supertypes & 2 != 0)
+        })
+    }
+
+    /// [`Self::started`]; with `commander`, at the Commander row's settings
+    /// (CR 903): the row's multiplayer starting life (40, 903.7) and, for
+    /// each deck that holds a legendary creature, that card as its commander
+    /// in the command zone (taken out of the deck, so it stays 100 cards).
+    pub fn started_as(commander: bool) -> Result<Option<(Self, Decision)>, Error> {
         if N != 4 {
             return Err(Error::at("real_game", "four-seat decks only"));
         }
@@ -78,20 +105,38 @@ impl RealWorld {
             active: u8::MAX,
             stats: RealStats::default(),
         };
-        let decks: [&[u16]; N] = core::array::from_fn(|i| w.real.decks[i % 4].as_slice());
+        let cmdrs: [Option<u16>; N] = core::array::from_fn(|i| if commander { w.commander_of(i % 4) } else { None });
+        let owned: [Vec<u16>; N] = core::array::from_fn(|i| {
+            let d = &w.real.decks[i % 4];
+            match cmdrs[i].and_then(|c| d.iter().position(|&x| x == c)) {
+                Some(p) => d.iter().enumerate().filter(|&(j, _)| j != p).map(|(_, &x)| x).collect(),
+                None => d.clone(),
+            }
+        });
+        let decks: [&[u16]; N] = core::array::from_fn(|i| owned[i].as_slice());
+        let lists: [&[u16]; N] = core::array::from_fn(|i| cmdrs[i].as_slice());
+        w.stats.commanders = cmdrs.iter().filter(|c| c.is_some()).count() as u32;
         {
             let mut src = StoreRng;
             let mut env = Env::new(&mut src, &w.real.book, &mut *w.x);
             let mut log = ();
             let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(&mut w.g, &mut w.d, &mut log, &mut env);
-            game::start(
-                &mut cx,
-                &Setup {
-                    decks: &decks,
-                    life: 20,
-                    format: 0,
-                },
-            )
+            // Format row 0 is Commander (`gx_prog::format::FORMATS`).
+            let life = if commander {
+                gx_core::control::commander::starting_life(0, N).unwrap_or(20)
+            } else {
+                20
+            };
+            let setup = Setup {
+                decks: &decks,
+                life,
+                format: 0,
+            };
+            if commander {
+                gx_core::control::commander::start(&mut cx, &setup, &lists)
+            } else {
+                game::start(&mut cx, &setup)
+            }
             .map_err(Error::of("start"))?;
         }
         let o = w.step().map_err(Error::of("first step"))?;
@@ -129,7 +174,8 @@ impl RealWorld {
         self.g.seats.iter().take(N).map(|s| i64::from(s.life)).sum()
     }
 
-    /// The posing frame's legal list into `out`; returns its length.
+    /// The posing frame's legal list into `out`, one enumeration per
+    /// decision; returns its length.
     fn list(&mut self, d: &Decision, out: &mut [u32; 512]) -> usize {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.real.book, &mut *self.x);
@@ -137,10 +183,27 @@ impl RealWorld {
         let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(&mut self.g, &mut self.d, &mut log, &mut env);
         let Some(f) = cx.frame(d.frame) else { return 0 };
         let n = (u32::from(d.count) as usize).min(out.len());
-        for (i, e) in out.iter_mut().enumerate().take(n) {
-            *e = legal::nth(&mut cx, f, d.kind, i as u32).unwrap_or(0);
-        }
+        let mut sink = legal::Sink::all(&mut out[..n]);
+        legal::enumerate(&mut cx, f, d.kind, &mut sink);
         n
+    }
+
+    /// The decision-kind index of [`RealStats::by_kind`].
+    fn kind_index(d: &Decision, codes: &[u32]) -> usize {
+        match d.kind {
+            DecisionKind::Priority => 0,
+            DecisionKind::Choose => {
+                if codes.iter().any(|&x| matches!(class_of(x), class::DONE | class::MANA)) {
+                    1
+                } else {
+                    4
+                }
+            }
+            DecisionKind::DeclareAttackers => 2,
+            DecisionKind::DeclareBlockers => 3,
+            DecisionKind::Mulligan => 5,
+            DecisionKind::TriggerOrder => 6,
+        }
     }
 
     fn owner_of(&mut self, slot: u32) -> u8 {
@@ -148,35 +211,14 @@ impl RealWorld {
         r.slots.get(slot as usize).map_or(u8::MAX, |s| s.owner())
     }
 
-    /// A land in `seat`'s hand, if any.
-    fn land_in_hand(&mut self, seat: u8) -> Option<ObjRef> {
-        let r = EmitStore::regions(&mut *self.g);
-        let hand = zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat)));
-        hand.iter().copied().find_map(|s| {
-            let sl = r.slots.get(usize::from(s))?;
-            let row = self.real.book.row(sl.card)?;
-            (row.types & gx_compile::poc::types::LAND != 0).then_some(ObjRef {
-                slot: s,
-                incarnation: sl.incarnation,
-            })
-        })
-    }
-
-    fn play_land(&mut self, o: ObjRef) -> Result<(), Error> {
-        let to = pack_dest(zone::battlefield(N), Pos::Bottom);
-        let ev = Event::zone_move(0, o.to_u32(), to, Cause::Play);
-        let mut pcx = PullCx::new(&self.real.book, &mut *self.x);
-        act::act::<NoJournal, (), St>(&mut self.g, &mut self.d, &mut (), &mut pcx, &[ev], &[], &[])
-            .map_err(Error::of("play land"))?;
-        self.stats.lands += 1;
-        Ok(())
-    }
-
     /// The policy's answer to `d`, as an index into its list.
     fn choose(&mut self, d: &Decision) -> Result<u16, Error> {
         let mut codes = [0u32; 512];
         let n = self.list(d, &mut codes);
         let codes = &codes[..n];
+        if let Some(k) = self.stats.by_kind.get_mut(Self::kind_index(d, codes)) {
+            *k += 1;
+        }
         let find = |c: u8| codes.iter().position(|&x| class_of(x) == c);
         let at = |i: Option<usize>| i.map_or(0, |i| i as u16);
         Ok(match d.kind {
@@ -185,12 +227,16 @@ impl RealWorld {
                 let active = self.g.header.seat_fields[2];
                 let empty = World::stack_of(&mut self.g) == 0;
                 let c = self.cursor();
+                let land = find(class::SPECIAL);
                 if d.seat == active && empty && c == stepid::MAIN1 && self.land_turn[usize::from(d.seat)] != self.turn {
                     self.land_turn[usize::from(d.seat)] = self.turn;
-                    if let Some(o) = self.land_in_hand(d.seat) {
-                        self.play_land(o)?;
+                    match land {
+                        Some(i) => {
+                            self.stats.lands += 1;
+                            i as u16
+                        }
+                        None => 0,
                     }
-                    0
                 } else if d.seat == active && empty && c == stepid::MAIN2 {
                     match find(class::CAST) {
                         Some(i) => {
@@ -243,8 +289,10 @@ impl RealWorld {
         if active != self.active {
             self.active = active;
             self.turn += 1;
-            self.stats.turns += 1;
         }
+        // Real turns: the turn plan's count of `TurnBegin`s (the mulligan
+        // round is no turn).
+        self.stats.turns = EmitStore::regions(&mut *self.g).turn_plan.turn_no;
         let i = self.choose(d)?;
         let c0 = self.cursor();
         let before = self.life();
@@ -255,6 +303,10 @@ impl RealWorld {
         }
         if o == Outcome::Over {
             self.stats.over = true;
+        }
+        self.stats.winners = self.g.header.seat_fields[5];
+        for (l, s) in self.stats.life.iter_mut().zip(self.g.seats.iter()) {
+            *l = s.life;
         }
         Ok(o)
     }
@@ -270,7 +322,13 @@ impl World {
 /// Plays the real game for up to `turns` turns under the armed checking
 /// allocator. `Ok(None)` when the release is absent.
 pub fn real_play(turns: u32) -> Result<Option<(RealStats, Real)>, Error> {
-    let Some((mut w, mut d)) = RealWorld::started()? else {
+    real_play_as(turns, false)
+}
+
+/// [`real_play`]; with `commander`, at Commander settings
+/// ([`RealWorld::started_as`]).
+pub fn real_play_as(turns: u32, commander: bool) -> Result<Option<(RealStats, Real)>, Error> {
+    let Some((mut w, mut d)) = RealWorld::started_as(commander)? else {
         return Ok(None);
     };
     let a = gx_alloc::check::arm();

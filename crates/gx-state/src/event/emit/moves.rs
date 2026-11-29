@@ -170,7 +170,18 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             self.commander_move_save(si, to, ev.batch)?
         };
+        // CR 305.2: a land played counts toward its player's lands this turn
+        // (`lands_played`, cleared by that seat's `TurnBegin`).
+        let played = (cause == Cause::Play && to == zone::battlefield(self.n))
+            .then(|| self.slots[si].owner() as usize)
+            .filter(|&s| s < self.n);
+        if let Some(s) = played {
+            self.save_seat(s, seat_at::LANDS_PLAYED, 1, ev.batch)?;
+        }
         let r = self.parts().zone_move(si as u16, from, to, pos, cause)?;
+        if let Some(s) = played {
+            self.seats[s].lands_played = self.seats[s].lands_played.saturating_add(1);
+        }
         self.release_put(si, release);
         self.combat_leave_put(combat);
         let owner_seat = self.commander_move_put(cmdr);
@@ -291,6 +302,10 @@ impl<B: MarkOps> Regions<'_, B> {
             .move_slot(si as u16, zone::NONE, stack, Pos::Top)?;
         let sl = &mut self.slots[si];
         sl.set_controller(s as u8);
+        // CR 602.2 vs 603.3: the stack object says which kind of ability it is.
+        if ev.flags() & crate::event::push_ability::ACTIVATED_FLAG != 0 {
+            sl.cast_flags = crate::event::push_ability::ACTIVATED;
+        }
         // A sourceless ability (an inherent triggered ability, `b` 0) keeps
         // a source that is never live, so the stack can tell it from a spell.
         sl.stack_source = if ev.b == 0 { SOURCELESS } else { ev.b };

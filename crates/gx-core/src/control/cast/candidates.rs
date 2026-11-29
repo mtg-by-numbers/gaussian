@@ -12,11 +12,12 @@ use super::SLOT_BASE;
 use crate::target;
 
 /// Candidate target codes for `spec` in ascending order (seats, then slots),
-/// never the spell itself (CR 115.5).
+/// never the spell itself (CR 115.5), for a spell controlled by `by`.
 pub(super) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &gx_prog::spell::Target,
     me: u16,
+    by: u8,
     mut each: impl FnMut(u32) -> bool,
 ) -> Result<(), StepError> {
     // `target::legal`'s seat test, with the live mask read once: a seat in
@@ -48,7 +49,8 @@ pub(super) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             slot: i as u16,
             incarnation: s.incarnation,
         };
-        if i as u16 != me && target::legal(cx, spec, r.to_u32())? && !each(SLOT_BASE + i as u32) {
+        if i as u16 != me && target::legal(cx, spec, r.to_u32(), by)? && !each(SLOT_BASE + i as u32)
+        {
             return Ok(());
         }
     }
@@ -59,9 +61,10 @@ pub(super) fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &gx_prog::spell::Target,
     me: u16,
+    by: u8,
 ) -> Result<Option<u32>, StepError> {
     let mut found = None;
-    candidates(cx, spec, me, |c| {
+    candidates(cx, spec, me, by, |c| {
         found = Some(c);
         false
     })?;

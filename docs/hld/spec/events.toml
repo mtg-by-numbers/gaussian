@@ -17,7 +17,7 @@ reserved_from = 96
 
 [sets]
 # The full write-set of ZoneMove, owned by 03; Draw and PushSpell share it.
-MOVE = ["ZONE", "INCARNATION", "ORDER", "LKI", "TIMESTAMP", "CONTROLLER", "CONTROL_SINCE", "KNOWN", "TAPPED", "PHASING", "FACE_DOWN", "CHARS_BASE", "COUNTERS", "DAMAGE", "DEATHTOUCHED", "ATTACH", "DESIGNATION", "COMBAT", "STACK", "CE", "PILE", "CONTROL"]
+MOVE = ["ZONE", "INCARNATION", "ORDER", "LKI", "TIMESTAMP", "CONTROLLER", "CONTROL_SINCE", "KNOWN", "TAPPED", "PHASING", "FACE_DOWN", "CHARS_BASE", "COUNTERS", "DAMAGE", "DEATHTOUCHED", "ATTACH", "DESIGNATION", "COMBAT", "STACK", "CE", "PILE", "CONTROL", "TALLY"]
 
 [[free]]
 start = 66
@@ -282,7 +282,7 @@ ordinal = 30
 name = "PushAbility"
 group = "stack"
 writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "TIMESTAMP", "ACT_LOG", "KNOWN", "CONTROLLER", "CONTROL"]
-payload = [{ operand = "seat", width = 4, means = "controller" }, { operand = "a", width = 32, means = "new obj" }, { operand = "b", width = 32, means = "source" }, { operand = "c", width = 24, means = "ability ordinal" }]
+payload = [{ operand = "seat", width = 4, means = "controller" }, { operand = "a", width = 32, means = "new obj" }, { operand = "b", width = 32, means = "source" }, { operand = "c", width = 24, means = "ability ordinal" }, { operand = "flags", width = 4, means = "activated 1 (602; the object's cast_flags ACTIVATED bit), else triggered (603.3)" }]
 names = "activate (602), trigger put (603.3)"
 
 [[kind]]
@@ -345,7 +345,7 @@ names = "pass counter (117.4)"
 ordinal = 38
 name = "TurnBegin"
 group = "turn"
-writes = ["TURN", "CONTROL", "TURN_PLAN", "CONTROL_SINCE"]
+writes = ["TURN", "CONTROL", "TURN_PLAN", "CONTROL_SINCE", "TALLY"]
 payload = [{ operand = "seat", width = 4, means = "" }, { operand = "flags", width = 4, means = "extra turn from the queue" }]
 names = "500.1; `BeginTurn`"
 

@@ -7,12 +7,8 @@
 //! ability's mana word is left to the caller as a [`Mana`] type index
 //! (`gx-state::event::mana::word` is outside this crate's graph edge).
 //!
-//! **Stand-in:** the engine's `Resolve` frame has no permanent-spell branch
-//! yet (CR 608.3: a resolving creature or artifact spell enters the
-//! battlefield); it moves every resolved spell to its owner's graveyard.
-//! Until it does, a permanent spell's routine is `MOVE ctx.self` onto the
-//! battlefield (cause `Resolve`), after which the frame finds the stack
-//! object gone and moves nothing.
+//! A permanent spell's routine is a bare `RET`: the engine's `Resolve`
+//! frame puts a resolved permanent spell onto the battlefield (CR 608.3).
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -117,6 +113,9 @@ fn keyword_bit(k: Keyword) -> u64 {
         K::Shadow => kw::SHADOW,
         K::Horsemanship => kw::HORSEMANSHIP,
         K::Skulk => kw::SKULK,
+        K::Flash => kw::FLASH,
+        K::Hexproof => kw::HEXPROOF,
+        K::Shroud => kw::SHROUD,
     }
 }
 
@@ -181,8 +180,9 @@ pub fn compile(c: &Card) -> Result<Row, Error> {
     } else if let Some(s) = c.spell {
         routine(&format!("{}\nRET", effect(s.effect)))?
     } else {
-        // The 608.3 stand-in (module doc).
-        routine("MOVE ctx.self, #2, #7\nRET")?
+        // A permanent spell has no effect of its own: the `Resolve` frame
+        // puts it onto the battlefield (CR 608.3).
+        routine("RET")?
     };
     let abilities = c
         .taps_for
