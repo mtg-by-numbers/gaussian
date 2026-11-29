@@ -25,6 +25,10 @@ gx_tests(
         "src/lib.rs",
         # tests/op_catalogue.rs parses the Op catalogue against the op table.
         "//:op_catalogue_doc",
+        # tests/format_rules.rs parses every rules doc's rule map and checks
+        # format rows' cites against the CR ids at the pin.
+        "//:rule_docs",
+        "//:cr_ids",
     ],
     lib = ":gx_prog",
 )
