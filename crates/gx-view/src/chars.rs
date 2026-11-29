@@ -210,7 +210,7 @@ pub(crate) fn entry_at(b: &[u8], slot: usize) -> ChEntry {
     e.flags = byte(i + 2);
     e.text_map = byte(i + 3);
     e.granted = byte(i + 4);
-    e.reserve = byte(i + 5);
+    e.protection = byte(i + 5);
     e
 }
 
@@ -237,7 +237,7 @@ fn put_entry(b: &mut [u8], slot: usize, e: &ChEntry) {
         e.flags,
         e.text_map,
         e.granted,
-        e.reserve,
+        e.protection,
     ]);
 }
 
@@ -338,6 +338,9 @@ fn base(f: &Facts<'_>, prog: &dyn Program, si: usize) -> ChEntry {
     set_field(&mut s, sig::STATUS, 16, status_bits(slot, zb));
     set_field(&mut s, sig::KEYWORDS, 48, face.keywords);
     e.signature = s.to_le_bytes();
+    if face.keywords & kw::PROTECTION != 0 {
+        e.protection = face.protection;
+    }
     e.name = face.name;
     e.power = face.power;
     e.toughness = face.toughness;
@@ -390,6 +393,18 @@ impl Walk<'_, '_> {
         }
         let src = e.src as u16 as usize;
         let fl = &p.filter;
+        // "Enchanted" or "equipped": the object the source is attached to
+        // now (CR 301.5c, 303.4e); the link is read each walk, so a move of
+        // the attachment re-walks both hosts (emit dirties them).
+        if fl.attached {
+            return self.f.resolve(e.src).is_some()
+                && self
+                    .f
+                    .slots
+                    .get(src)
+                    .and_then(|x| self.f.resolve(x.attached))
+                    == Some(o);
+        }
         if fl.self_only || p.cda {
             return o == src && self.f.resolve(e.src).is_some();
         }
@@ -515,9 +530,21 @@ fn apply(p: &Part, x: &mut ChEntry, ctl: u8, regs: Option<[i16; 3]>) {
         Op::RemoveTypes => set_field(&mut s, sig::TYPES, 16, types & !p.arg),
         Op::AddColors => set_field(&mut s, sig::COLOURS, 8, colour_byte(col | p.arg)),
         Op::SetColors => set_field(&mut s, sig::COLOURS, 8, colour_byte(p.arg)),
-        Op::AddKeywords => set_field(&mut s, sig::KEYWORDS, 48, kw | p.arg),
-        Op::RemoveKeywords => set_field(&mut s, sig::KEYWORDS, 48, kw & !p.arg),
+        // Protection's quality rides in `arg` bits 48 to 55 (702.16a).
+        Op::AddKeywords => {
+            set_field(&mut s, sig::KEYWORDS, 48, kw | p.arg);
+            if p.arg & self::kw::PROTECTION != 0 {
+                x.protection |= (p.arg >> PROTECTION_ARG) as u8;
+            }
+        }
+        Op::RemoveKeywords => {
+            set_field(&mut s, sig::KEYWORDS, 48, kw & !p.arg);
+            if p.arg & self::kw::PROTECTION != 0 {
+                x.protection = 0;
+            }
+        }
         Op::RemoveAll => {
+            x.protection = 0;
             set_field(&mut s, sig::KEYWORDS, 48, 0);
             x.flags |= ch_flag::LOST_ALL;
         }
@@ -529,6 +556,20 @@ fn apply(p: &Part, x: &mut ChEntry, ctl: u8, regs: Option<[i16; 3]>) {
         Op::Switch => (x.power, x.toughness) = (x.toughness, x.power),
     }
     x.signature = s.to_le_bytes();
+}
+
+/// Where an [`Op::AddKeywords`] part that grants protection holds its
+/// quality: `arg` bits 48 to 55, a colours mask (CR 702.16a).
+pub const PROTECTION_ARG: u32 = 48;
+
+/// The colours entry `e` has protection from (CR 702.16a): its protection
+/// byte while it has the keyword.
+pub fn protection(e: &ChEntry) -> u8 {
+    if has(e, kw::PROTECTION) {
+        e.protection
+    } else {
+        0
+    }
 }
 
 /// The chars fields where `a` and `b` differ (06-ch-entry `changed`).
@@ -545,7 +586,9 @@ fn diff(a: &ChEntry, b: &ChEntry) -> u16 {
             cf::CHARS_COLORS,
         ),
         (
-            field(sa, sig::KEYWORDS, 48) != field(sb, sig::KEYWORDS, 48) || a.flags != b.flags,
+            field(sa, sig::KEYWORDS, 48) != field(sb, sig::KEYWORDS, 48)
+                || a.flags != b.flags
+                || a.protection != b.protection,
             cf::CHARS_ABILITIES,
         ),
         (

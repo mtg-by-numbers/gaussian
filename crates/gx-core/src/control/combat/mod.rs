@@ -90,6 +90,8 @@ pub struct Unit {
     pub kw: u64,
     /// Colours after layer 5 (02-signature `colours`).
     pub colours: u8,
+    /// Colours it has protection from (CR 702.16a; `chars::protection`).
+    pub protection: u8,
 }
 
 impl Unit {
@@ -140,6 +142,7 @@ pub fn unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         damage: dmg,
         kw: chars::keywords(&e),
         colours: chars::colours(&e),
+        protection: chars::protection(&e),
     })
 }
 

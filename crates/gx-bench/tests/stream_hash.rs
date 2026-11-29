@@ -217,12 +217,15 @@ drive!(n8);
 // blob header now carries the pinned rules edition 2026-11-06 (it carried
 // the older one), and the combat header's attackers flag now lasts until the
 // next beginning of combat (CR 508.8).
-const WALK4: (u64, u64, u64) = (34900, 8448903381258207421, 4201473026584709684);
-const WALK8: (u64, u64, u64) = (27546, 14825587645686081878, 13385401527253803912);
-const SEARCH4: u64 = 15328298737876080645;
-const SEARCH8: u64 = 10059738148180427889;
-const WIPE4: (u64, u64, u64) = (601295422194, 16180285801483516462, 12004375848631328536);
-const WIPE8: (u64, u64, u64) = (1202590844386, 2119612953562649851, 5168096337845101421);
+// Re-pinned a third time, rows and row hashes unchanged: the slot record's
+// reserve gave 4 bytes to the attach chain (`attach_head`, `attach_next`;
+// CR 701.3), which moved the blob's slot schema.
+const WALK4: (u64, u64, u64) = (34900, 8448903381258207421, 15838301142803480038);
+const WALK8: (u64, u64, u64) = (27546, 14825587645686081878, 10151414191391409355);
+const SEARCH4: u64 = 4363165993987299181;
+const SEARCH8: u64 = 13706779353522274537;
+const WIPE4: (u64, u64, u64) = (601295422194, 16180285801483516462, 3357736194165392640);
+const WIPE8: (u64, u64, u64) = (1202590844386, 2119612953562649851, 15974485445076265153);
 
 fn check<T: PartialEq + core::fmt::Debug>(name: &str, got: T, want: T) {
     if std::env::var_os("GX_PRINT_HASHES").is_some() {

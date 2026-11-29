@@ -220,7 +220,9 @@ pub fn evasion_allows(a: &Unit, b: &Unit) -> bool {
         !a.any(kw::INTIMIDATE) || b.types & ARTIFACT != 0 || b.colours & a.colours & 0x1f != 0;
     // 702.118b skulk: no creature with greater power.
     let skulk = !a.any(kw::SKULK) || b.power <= a.power;
-    flying && horse && shadow && fear && intim && skulk
+    // 702.16f: not by a creature with a colour it has protection from.
+    let prot = a.protection & b.colours & 0x1f == 0;
+    flying && horse && shadow && fear && intim && skulk && prot
 }
 
 /// Live blockers of attacker row `row`.

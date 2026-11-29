@@ -219,7 +219,7 @@ record! {
         incarnation, card, face, zone, bits_owner, known, status, damage, timestamp,
         attached, stack_source, counters_0, counters_1, counters_2, spill, cast_x,
         cast_flags, stack_ability, targets_at, choice_at, pile, cast_as, down, base,
-        origin, cmdr, reserve
+        origin, cmdr, reserve, attach_head, attach_next
     }
     ZoneHeader = ZoneHeader::ZERO => { start, len }
     ObjRef = ObjRef::NONE => { slot, incarnation }

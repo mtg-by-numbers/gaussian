@@ -67,6 +67,7 @@ pub const VIEW_READS: [FacetSet; VIEWS] = [
         | facet::COUNTERS
         | facet::CONTROLLER
         | facet::PHASING
+        | facet::ATTACH
         | facet::LIFE
         | facet::SEAT_COUNTERS
         | facet::SEAT_STATUS

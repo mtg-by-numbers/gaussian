@@ -178,7 +178,17 @@ impl<B: MarkOps> Regions<'_, B> {
         if let Some(s) = played {
             self.save_seat(s, seat_at::LANDS_PLAYED, 1, ev.batch)?;
         }
+        // CR 701.3, 400.7: an attached object that moves is attached to
+        // nothing; its host's chain skips it (attach.rs).
+        let unchain = if create {
+            None
+        } else {
+            self.unchain_save(si, ev.batch)?
+        };
         let r = self.parts().zone_move(si as u16, from, to, pos, cause)?;
+        if let Some(u) = unchain {
+            self.unchain_put(u);
+        }
         if let Some(s) = played {
             self.seats[s].lands_played = self.seats[s].lands_played.saturating_add(1);
         }

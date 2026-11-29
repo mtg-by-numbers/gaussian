@@ -252,7 +252,7 @@ fn stale_reference_and_unsupported_kind() {
     assert_eq!(replay(&rec).err(), Some(ReplayError::BadRow { index: 1 }));
 
     let mut rec = Record::new(start());
-    rec.record(&Event::new(EventKind::ControlChange, 0).with_a(obj.to_u32()));
+    rec.record(&Event::new(EventKind::TurnFaceUp, 0).with_a(obj.to_u32()));
     assert!(matches!(
         replay(&rec).err(),
         Some(ReplayError::Unsupported { index: 0, .. })

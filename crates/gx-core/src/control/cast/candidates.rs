@@ -35,6 +35,15 @@ pub(super) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         return Ok(());
     }
     let (slots, layout) = (cx.g.regions().slots.len(), cx.layout_seats());
+    // The spell's colours, once, for protection (CR 702.16b).
+    let src = cx.g.regions().slots.get(usize::from(me)).map(|s| ObjRef {
+        slot: me,
+        incarnation: s.incarnation,
+    });
+    let colours = match src {
+        Some(o) => target::source_colours(cx, o.to_u32())?,
+        None => 0,
+    };
     for i in 0..slots {
         let Some(s) = cx.g.regions().slots.get(i).copied() else {
             break;
@@ -49,7 +58,9 @@ pub(super) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             slot: i as u16,
             incarnation: s.incarnation,
         };
-        if i as u16 != me && target::legal(cx, spec, r.to_u32(), by)? && !each(SLOT_BASE + i as u32)
+        if i as u16 != me
+            && target::legal(cx, spec, r.to_u32(), by, colours)?
+            && !each(SLOT_BASE + i as u32)
         {
             return Ok(());
         }

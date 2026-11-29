@@ -319,7 +319,8 @@ carry fields below. A token or a copy keeps its `TOKEN` or `COPY` bit and its
 
 **The slot's 14-byte reserve** ([D8](00-decisions.md)) goes to 11's face state
 (6 bytes: `cast_as`, `down`, `base`), 15's subgame `origin` (2 bytes, physical)
-and 13's commander marker `cmdr` (2 bits, physical); 5 bytes and 6 bits stay in
+and 13's commander marker `cmdr` (2 bits, physical), and the attach chain
+(4 bytes: `attach_head`, `attach_next`, CR 701.3); 1 byte and 6 bits stay in
 reserve.
 
 | Asked by | Bytes | Answer | Reason |
@@ -327,6 +328,7 @@ reserve.
 | [11](11-copy-faces.md) face state | 6 | yes | Canonical, per slot, reset by the same `ZoneMove` fold as the slot; a side array of S x 6 bytes would cost a second cache line per move. |
 | [15](15-everything-in.md) subgame origin | 2 | yes | Physical (D20): the outer game's slot a card came from must survive `Shuffle` and every zone move inside the subgame (CR 730.2, 730.5). |
 | [13](13-multiplayer.md) commander marker `cmdr` | 2 bits | yes | Physical (D20): 903.3d asks about the card in any zone, and a status bit resets on a zone move. |
+| attach chain (`attach_head`, `attach_next`) | 4 | yes | The reverse of `attached`: a host that changes re-tests only its own attachments (704.5m to 704.5p), and a game with none pays nothing, where the alternative is a battlefield scan per changed slot. Keyed by slot, not object, so it outlives the host's move; the `Attach`, `Unattach` and `ZoneMove` folds journal both directions, so undo keeps them equal. |
 | [10](10-combat.md) combat row index | 2 | no | 10 finds a slot's row by scanning a few dozen live rows and its role from the `attacking` and `blocking` status bits. A back-index would duplicate state that `verify` and undo must keep equal, for a scan that is already cheap. |
 | [06](06-layers.md) keyword-counter stamps | 8 to 20 | no | Keyword counters are rare. Every keyword counter goes to the counter spill pool, whose 12-byte cell carries a stamp, so the slot keeps its three inline cells at 4 bytes each. |
 

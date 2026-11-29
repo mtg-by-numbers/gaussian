@@ -204,9 +204,10 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let by = si
         .and_then(|si| cx.g.regions().slots.get(si).map(|s| s.controller()))
         .unwrap_or(0);
+    let colours = target::source_colours(cx, o.to_u32())?;
     let (mut live, mut dead) = (0, 0u8);
     for (i, (spec, v)) in spell.targets.iter().zip(t).enumerate() {
-        let ok = target::legal(cx, spec, v, by)?;
+        let ok = target::legal(cx, spec, v, by, colours)?;
         live += usize::from(ok);
         dead |= u8::from(!ok) << i;
         if ok {

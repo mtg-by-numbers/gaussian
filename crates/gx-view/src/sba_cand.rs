@@ -9,7 +9,8 @@
 //! Built: the seat SBA checks (CR 704.5a, 704.5b, 704.5c, 704.6c, whose
 //! threshold is the format row's) and the object SBA checks of [`obj`] that
 //! [`OBJ_BUILT`] lists (704.5d, 704.5f, 704.5g, 704.5h, 704.5i, 704.5j with
-//! its legend groups, 704.5q), read over `chars` and the store. Seats are
+//! its legend groups, 704.5m, 704.5n, 704.5p, 704.5q), read over `chars`
+//! and the store. Seats are
 //! re-tested per dirty seat; the object checks re-test only the slots the
 //! dirty summary or the `chars` moves name (09 "Incremental behaviour"). Not
 //! built: 704.6a and 704.6b (no format row has teams) and every other object
@@ -22,6 +23,8 @@ use crate::derive::{
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
 use gx_state::zone::{self, DREW_EMPTY, status};
+
+mod attach;
 
 /// Object SBA checks (09 "Data"), in 09's order; summary bits 0 to 22.
 pub const OBJ_CHECKS: usize = 23;
@@ -227,10 +230,12 @@ pub mod obj {
     pub const LOYALTY: usize = 5;
     /// CR 704.5j: two or more legendary permanents of one name and controller.
     pub const LEGEND: usize = 6;
-    /// CR 704.5m: an Aura attached illegally or to nothing (not built).
+    /// CR 704.5m: an Aura attached illegally or to nothing.
     pub const AURA: usize = 8;
-    /// CR 704.5n: an Equipment or Fortification attached illegally (not built).
+    /// CR 704.5n: an Equipment or Fortification attached illegally.
     pub const EQUIPMENT: usize = 9;
+    /// CR 704.5p: a battle, a creature or a non-attachment attached to something.
+    pub const UNATTACHABLE: usize = 10;
     /// CR 704.5q: +1/+1 and -1/-1 counters on one permanent.
     pub const COUNTERS: usize = 11;
     /// CR 704.6d, 903.9a: a commander put into a graveyard or exile since
@@ -245,6 +250,9 @@ pub const OBJ_BUILT: u32 = 1 << obj::TOKEN_GONE
     | 1 << obj::DEATHTOUCH
     | 1 << obj::LOYALTY
     | 1 << obj::LEGEND
+    | 1 << obj::AURA
+    | 1 << obj::EQUIPMENT
+    | 1 << obj::UNATTACHABLE
     | 1 << obj::COUNTERS
     | 1 << obj::COMMANDER_RETURN;
 
@@ -280,7 +288,8 @@ pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::DEATHTOUCHED
     | facet::COUNTERS
     | facet::CONTROLLER
-    | facet::PHASING;
+    | facet::PHASING
+    | facet::ATTACH;
 
 /// The count of counter kind `id` on a slot (CR 122): its inline cells,
 /// then its spill chain in the store's counter pool (01; F16).
@@ -324,7 +333,7 @@ fn on_battlefield(f: &Facts<'_>, s: &Slot) -> bool {
 
 /// The object checks other than 704.5j that slot `si` meets now, a bit per
 /// [`obj`] index (09 "Refresh": a pure function of the store and `chars`).
-pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, si: usize) -> u32 {
+pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u32 {
     let Some(s) = f.slots.get(si) else {
         return 0;
     };
@@ -362,7 +371,7 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, si: usize) -> u32 {
     if counters_of(f, s, counter::PLUS_ONE) > 0 && counters_of(f, s, counter::MINUS_ONE) > 0 {
         b |= 1 << obj::COUNTERS;
     }
-    b
+    b | attach::bits(f, v, prog, si, &e)
 }
 
 /// CR 704.6d, 903.9a: slot `s` is a commander (its physical `cmdr` marker,
@@ -509,6 +518,7 @@ fn retest_changed(
     dr: &mut gx_state::event::DerivedRegions<'_>,
     take: FacetSet,
     v: &View<'_>,
+    prog: &dyn Program,
     lay: Layout,
 ) -> (u32, bool) {
     let (mut tested, mut legend) = (0u32, false);
@@ -525,7 +535,13 @@ fn retest_changed(
         while m != 0 {
             let si = 64 * k + m.trailing_zeros() as usize;
             m &= m - 1;
-            put_slot(sc, lay, si, obj_bits(f, v, si));
+            put_slot(sc, lay, si, obj_bits(f, v, prog, si));
+            // A changed host re-tests what is attached to it (704.5m to
+            // 704.5p): its slot's chain, empty for most slots.
+            for x in gx_state::event::emit::chain_of(f.slots, si) {
+                put_slot(sc, lay, x, obj_bits(f, v, prog, x));
+                tested += 1;
+            }
             legend |= legend_key(f, v, si).is_some();
             dr.take_slot(si, take);
             tested += 1;
@@ -558,7 +574,7 @@ fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32
         }
         // The sets are zero: only the checks a slot meets are written.
         for si in 0..s {
-            let mut m = obj_bits(r.facts, &v, si);
+            let mut m = obj_bits(r.facts, &v, r.prog, si);
             while m != 0 {
                 let c = m.trailing_zeros() as usize;
                 m &= m - 1;
@@ -574,8 +590,15 @@ fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32
         (s as u32, true)
     } else {
         let take = r.take_slot & SLOT_INPUTS;
-        let (tested, now) =
-            retest_changed(r.facts, r.parts.sba_cand, &mut r.parts.dr, take, &v, lay);
+        let (tested, now) = retest_changed(
+            r.facts,
+            r.parts.sba_cand,
+            &mut r.parts.dr,
+            take,
+            &v,
+            r.prog,
+            lay,
+        );
         // A legendary permanent at the last refresh has a group (09).
         let had = r.parts.sba_cand.get(legend_at + 3).is_some_and(|&c| c != 0);
         (tested, now || had)
