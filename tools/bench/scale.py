@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the scaling sweep (docs/bench/scaling.md): how the cost of one decision grows with the board.
+"""Run the scaling sweep (docs/bench/methods.md#scaling-with-the-board): how the cost of one decision grows with the board.
 
 Each op runs at every point of six axes, one axis at a time from a fixed base
 (four seats, 10 creatures per seat, nothing else in play), by the suite's

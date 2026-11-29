@@ -130,7 +130,7 @@ def build():
         f"| gorge | `CloneInto` a spare, then release | {n(gf['callgrind'])} | {n(gf['perf'])} | {gf['allocs']} |", "",
         f"Copy cost follows state size: gaussian's state is {gbytes / df['state_bytes']:.1f} times dirac's and its "
         f"copy costs {cg[('fork', 4)] / df['callgrind']:.0f} times as many Callgrind instructions, "
-        f"{pf[('fork', 4)] / df['perf']:.0f} times on the hardware counter ([comparison](../bench/compare.md))."]
+        f"{pf[('fork', 4)] / df['perf']:.0f} times on the hardware counter ([comparison](../bench/methods.md#reference-engines))."]
     figs["09-copy.svg"] = grouped_bars(
         "Copy one mid-game state, four seats", "instructions",
         [("Callgrind Ir", {"gaussian": cg[("fork", 4)], "dirac": df["callgrind"], "gorge": gf["callgrind"]}),
@@ -220,7 +220,7 @@ def build():
     pc = {c: (simrow(sim, "gaussian", c, 32, "callgrind", "explicit")["per_decision"],
               simrow(sim, "gaussian", c, 32, "perf", "explicit")["per_decision"]) for c in ("mark", "fork")}
     blocks["crossover"] = [
-        f"Measured on the [search sim](../bench/search-sim.md): {len(sim['roots'])} roots of the real-card game, the "
+        f"Measured on the [search sim](../bench/methods.md#search-sim): {len(sim['roots'])} roots of the real-card game, the "
         f"same {sim['sameness']['sims']} simulations at each depth, D counted in common decisions on both engines "
         "(dirac with every decision posed), gaussian with explicit payment. Instructions per simulation:", ""] + lines + [
         "",
@@ -380,7 +380,7 @@ def build():
         f"| cost per real decision | everything | per rollout decision, D = 0 to 32: gaussian mark "
         f"{n(pc['mark'][0])}, dirac {n(simrow(sim, 'dirac', 'fork', 32, 'callgrind')['per_decision'])} | "
         f"gaussian's sim is {bm[0] / bd[0]:.1f} times dirac's; this is the gap (stage tables on the "
-        "[search sim](../bench/search-sim.md) page) |",
+        "[search sim](../bench/methods.md#search-sim) page) |",
         f"| automatic payment | decisions per cast | {k['mana'][0]} of {n(posed_gx)} posed decisions are mana "
         f"windows | {k['mana'][0]} fewer posed decisions per game; a D = 8 sim by mark "
         f"{(inst(a8) - inst(d8m)) / inst(d8m) * 100:+.1f}% |",
@@ -409,7 +409,7 @@ def build():
     blocks["stands"] = [
         "| | Where gaussian stands | Evidence |", "|---|---|---|",
         f"| ahead | trying a move by undo: {n(sm)}, against {n(sd['callgrind'])} (dirac, every decision posed) and "
-        f"{n(sg['callgrind'])} (gorge) for fork, apply, drop | `search_mark`; [comparison](../bench/compare.md) |",
+        f"{n(sg['callgrind'])} (gorge) for fork, apply, drop | `search_mark`; [comparison](../bench/methods.md#reference-engines) |",
         "| ahead | no allocation anywhere in play or search | every bench under the checking allocator |",
         "| ahead | redeal reads per-slot known masks, so revealed cards stay revealed | "
         "[01](../hld/01-store-identity-zones.md), [12](../hld/12-state-blob.md) |",
@@ -438,7 +438,11 @@ def render(text, blocks):
         if name not in blocks:
             raise SystemExit(f"article_charts: no block named {name}")
         missing.discard(name)
-        return mt.group(1) + "\n".join(blocks[name]) + "\n" + mt.group(4)
+        # a table of more than five rows goes in a closed fold named after the section (docs/README.md rule 2)
+        import page  # noqa: E402 (page imports this module lazily)
+        heads = re.findall(r"^#{2,4} (.*)$", text[:mt.start()], re.M)
+        lines = page.fold_tables(blocks[name], head=heads[-1] if heads else "")
+        return mt.group(1) + "\n".join(lines) + "\n" + mt.group(4)
     out = GEN.sub(sub, text)
     if missing:
         raise SystemExit(f"article_charts: the article lacks blocks {sorted(missing)}")

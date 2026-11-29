@@ -55,7 +55,7 @@ on its cards, so the count beside it is the cards that one engine gap unlocks.
 
 ## Bench
 
-Instructions per unit from the committed baseline (commit `4798005`, callgrind); the [results](bench/results.md) page names each unit.
+Instructions per unit from the committed baseline (commit `4798005`, callgrind); the [methods](bench/methods.md) page names each unit.
 
 | Bench | Four seats | Eight seats | Four seats, first row |
 |---|---:|---:|---:|

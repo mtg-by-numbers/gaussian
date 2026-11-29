@@ -3,7 +3,7 @@
 Speed is counted, not timed: Callgrind instruction counts per transition,
 through `tools/bench/run.py` over the `gx-bench` binary, once per merge-queue
 batch. No budget is fixed for the first week. dirac, gorge's fast engine, is the
-yardstick, re-measured rules-only on the [comparison page](../bench/compare.md)
+yardstick, re-measured rules-only on the [comparison page](../bench/methods.md#reference-engines)
 (open question M8): the 1,014,846 and 67,848 once quoted here were older runs of
 dirac's four-seat random-policy gate bench (no bot search) and of a two-seat
 bench ([D18](00-decisions.md)). Allocation is a reviewed act: `gx-state`,
@@ -330,22 +330,22 @@ flowchart LR
   CG & PS --> J[("bench.json<br/>backend per row")]
 ```
 
-The suite and its method are on the [benchmarks pages](../bench/README.md); the
-numbers are on [results](../bench/results.md), generated from the committed
+The suite and its method are on the [benchmarks pages](../bench/methods.md#how-a-number-is-taken); the
+numbers are on [results](../bench/methods.md#bench-results), generated from the committed
 snapshot [`spec/bench-baseline.json`](spec/bench-baseline.json) (D8: one place),
 with the top symbols of `transition` and `search_mark` from
 `callgrind_annotate`. Callgrind `Ir` is the backend; `perf stat -e
 instructions:u` (user-space instructions) is the fallback on a host without
 valgrind, and results from two backends are never compared. Callgrind's two runs
 per count must agree exactly; the fallback's spread over five runs on the
-baseline host is on [results](../bench/results.md#fallback-spread). The
-comparison with gorge and dirac is [its own page](../bench/compare.md).
+baseline host is on [results](../bench/methods.md#fallback-spread). The
+comparison with gorge and dirac is [its own page](../bench/methods.md#reference-engines).
 
 ## How the reference engines do it
 
 dirac's and gorge's instructions per transition, per fork and per search action,
 measured at gorge's pinned commit on gaussian's bench workloads, are on the
-[comparison page](../bench/compare.md), each row with its workload and whether it is
+[comparison page](../bench/methods.md#reference-engines), each row with its workload and whether it is
 like for like ([D18](00-decisions.md)).
 
 | Engine | Where | Hot-loop allocation | Verdict | Evidence |

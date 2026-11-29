@@ -37,7 +37,7 @@ replay to watch) is re-created by running the engine again.
 That is cheap. A whole four-seat game of real cards is about 30 million
 instructions of engine work, a few milliseconds of one core, and its record is at
 most about 14 KB as JSON (estimates from the
-[bench results](../bench/results.md) and the [search sim](../bench/search-sim.md),
+[bench results](../bench/methods.md#bench-results) and the [search sim](../bench/methods.md#search-sim),
 worked in [18](../hld/18-production-service.md#storage)).
 
 ## The catch: an answer means something only on one build
@@ -52,6 +52,9 @@ and the game keeps its old pin.
 
 ## What players will notice
 
+<details>
+<summary>Full table: what players will notice, 8 rows</summary>
+
 | Feature | How it is planned |
 |---|---|
 | sign in, sit, play | an account; a short-lived seat token per seat taken |
@@ -62,6 +65,8 @@ and the game keeps its old pin.
 | concession | a message that becomes the engine's leave procedure (CR 104.3a, 800.4) |
 | spectating | a delayed, seatless view; the full game only after it ends |
 | history | finished games replayed on demand; exports to their players |
+
+</details>
 
 ## The road
 

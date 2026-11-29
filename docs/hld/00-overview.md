@@ -13,40 +13,38 @@ decisions](00-decisions.md) win.
 ## The suite
 
 ```mermaid
-flowchart TB
+flowchart LR
   subgraph build[Build time]
-    front[gx-front] --> ir[gx-ir] --> compile[gx-compile] --> prog[("gx-prog<br/>program")]
+    front[gx-front] --> ir[gx-ir] --> compile[gx-compile] --> prog[("gx-prog<br/>program")]:::store
   end
   subgraph core["Core: no_std, no alloc"]
-    state["gx-state<br/>store, events, journal"]
-    view["gx-view<br/>derive, views"]
-    corec["gx-core<br/>exec, frames, act"]
-    state --> view
+    state["gx-state<br/>store, events, journal"]:::key --> view["gx-view<br/>derive, views"]:::key
+    view --> corec["gx-core<br/>exec, frames, act"]:::key
     state --> corec
-    view --> corec
   end
-  prog --> view
-  prog --> corec
+  prog --> view & corec
+```
+
+The edge crates build on the core; only they may allocate, and only under a signed-off scope.
+
+```mermaid
+flowchart LR
+  state["gx-state"]:::key
+  view["gx-view"]:::key
+  corec["gx-core"]:::key
   subgraph edge[Edge: signed-off allocation only]
-    blob[gx-blob]
-    log[gx-log]
+    blob[gx-blob] --> oracle[gx-oracle]
     enc[gx-encode]
-    scen[gx-scenario]
-    search[gx-search]
-    infer[gx-infer]
-    server[gx-server]
-    client[gx-client]
-    oracle[gx-oracle]
+    log[gx-log]
+    scen[gx-scenario] --> oracle
     bench[gx-bench]
-    galloc[gx-alloc]
+    infer[gx-infer] --> search[gx-search]
+    server[gx-server] --> client[gx-client]
   end
   state --> blob
   view --> enc
-  corec --> log & scen & search & infer & server & bench
-  infer --> search
-  server --> client
-  blob & scen --> oracle
-  galloc -.-> edge
+  corec --> log & scen & bench & infer & search & server
+  galloc[gx-alloc] -.-> edge
 ```
 
 Arrows point from a crate to the crates that use it. The three core crates form

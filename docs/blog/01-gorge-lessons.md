@@ -16,8 +16,8 @@ Abbreviations: **G** = gorge's [invariants.md](https://github.com/adams-shaun/go
 ```mermaid
 flowchart LR
   subgraph gorge_repo[gorge repo]
-    GO["gorge<br/>Go, events.Apply"]
-    DI["dirac<br/>pointer-free State"]
+    GO["gorge<br/>Go, events.Apply"]:::engine
+    DI["dirac<br/>pointer-free State"]:::engine
     GO -->|"lockstep oracle"| DI
   end
   FS[("Forge scripts<br/>GPL-3.0")] -->|"fetched, never committed"| GO
@@ -134,7 +134,7 @@ covers every rule's reserved capacity (D23, D24), so the bars are not a race.
 
 dirac's yardstick of 1,014,846 instructions per four-seat transition was quoted
 from an older commit. Re-measured since this article's pin, on workloads shaped
-like gaussian's own benches, it is on the [comparison page](../bench/compare.md).
+like gaussian's own benches, it is on the [comparison page](../bench/methods.md#reference-engines).
 
 ## Coverage: lockstep, scripted starts and censuses
 

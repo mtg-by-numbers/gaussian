@@ -407,7 +407,7 @@ def text(data):
         b0 = (first.get("bench") or {}).get("rows", {})
         out += ["## Bench", "",
                 f"Instructions per unit from the committed baseline (commit `{bch.get('baseline', '')[:7]}`,"
-                f" {bch.get('backend')}); the [results](bench/results.md) page names each unit.", "",
+                f" {bch.get('backend')}); the [methods](bench/methods.md) page names each unit.", "",
                 "| Bench | Four seats | Eight seats | Four seats, first row |", "|---|---:|---:|---:|"]
         for name in KEY_BENCHES:
             r = bch["rows"]

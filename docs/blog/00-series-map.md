@@ -15,30 +15,23 @@ links to gorge are pinned to
 ```mermaid
 flowchart TB
   subgraph build[Build time]
-    front[gx-front] --> ir[gx-ir] --> compile[gx-compile] --> prog[("gx-prog<br/>program")]
+    front[gx-front] --> ir[gx-ir] --> compile[gx-compile] --> prog[("gx-prog<br/>program")]:::store
   end
   subgraph core["Core: no_std, no alloc"]
-    state["gx-state<br/>store, events"]
-    view["gx-view<br/>views"]
-    corec["gx-core<br/>frames, act"]
-    state --> view
+    state["gx-state<br/>store, events"]:::key --> view["gx-view<br/>views"]:::key --> corec["gx-core<br/>frames, act"]:::key
     state --> corec
-    view --> corec
   end
-  prog --> view
-  prog --> corec
+  prog --> view & corec
   subgraph edge[Edge: signed-off allocation]
-    blob[gx-blob]
+    blob[gx-blob] --> oracle[gx-oracle]
+    scen[gx-scenario] --> oracle
     log[gx-log]
-    scen[gx-scenario]
     search[gx-search]
     server[gx-server]
-    oracle[gx-oracle]
     bench[gx-bench]
   end
   state --> blob
-  corec --> log & scen & search & server & bench
-  blob & scen --> oracle
+  corec --> scen & log & search & server & bench
 ```
 
 Arrows point from a crate to its users. The three core crates form no cycle
