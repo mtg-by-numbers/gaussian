@@ -13,6 +13,7 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
@@ -125,19 +126,43 @@ pub fn serve_with<P: Program + Send + 'static>(
         }
         let (s, o) = (Arc::clone(&shared), Arc::clone(&open));
         thread::spawn(move || {
-            let _slot = Release(o);
+            let _slot = Release {
+                count: o,
+                shared: Arc::clone(&s),
+            };
             connection(stream, &s, limits);
         });
     }
 }
 
-/// Gives back one connection slot when its thread ends, unwinding included.
-struct Release(Arc<AtomicUsize>);
+/// Gives back one connection or bot slot when its thread ends, unwinding
+/// included, and signals the change: a waiter on the counter wakes.
+struct Release<P: Program> {
+    count: Arc<AtomicUsize>,
+    shared: Arc<Shared<P>>,
+}
 
-impl Drop for Release {
+impl<P: Program> Drop for Release<P> {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
+        self.count.fetch_sub(1, Ordering::SeqCst);
+        // Taking the lock first: a waiter that read the old count holds it
+        // until it waits, so the signal cannot fall between the two.
+        drop(self.shared.lock());
+        self.shared.changed.notify_all();
     }
+}
+
+/// Hands `line` to the host. A panic in [`Host::handle`] leaves the game's
+/// state in doubt (the session is restored only on an `Err`, never on
+/// unwind), so the game is closed: its place is freed, and every seat's
+/// thread ends (a bot at once, a connection's writer after telling its
+/// seat). Returns whether the game goes on.
+fn handle<P: Program>(g: &mut Host<P>, gi: Key, seat: u8, line: &str) -> bool {
+    let ok = catch_unwind(AssertUnwindSafe(|| g.handle(gi, seat, line))).is_ok();
+    if !ok {
+        g.games.remove(&gi);
+    }
+    ok
 }
 
 /// A seated connection's end, run however its reader ends (a panic in
@@ -155,6 +180,22 @@ impl<P: Program> Drop for Seated<'_, P> {
     fn drop(&mut self) {
         self.closed.store(true, Ordering::SeqCst);
         let _ = self.stream.shutdown(Shutdown::Both);
+        self.shared.lock().leave(self.gi, self.seat);
+        self.shared.changed.notify_all();
+    }
+}
+
+/// A bot seat's end, run however its thread ends (a panic in
+/// [`Host::handle`] included, W5-16): the seat leaves. Leaving twice, or
+/// a game no longer held, is harmless.
+struct BotSeat<'a, P: Program> {
+    shared: &'a Shared<P>,
+    gi: Key,
+    seat: u8,
+}
+
+impl<P: Program> Drop for BotSeat<'_, P> {
+    fn drop(&mut self) {
         self.shared.lock().leave(self.gi, self.seat);
         self.shared.changed.notify_all();
     }
@@ -262,12 +303,12 @@ fn connection<P: Program + Send + 'static>(
             break;
         }
         let mut g = shared.lock();
-        g.handle(gi, seat, &line);
+        let live = handle(&mut g, gi, seat, &line);
         let full = g.waiting(gi, seat) > limits.waiting;
         drop(g);
         start_bots(shared);
         shared.changed.notify_all();
-        if full {
+        if full || !live {
             break;
         }
     }
@@ -284,6 +325,18 @@ fn write_loop<P: Program>(
 ) {
     let mut g = shared.lock();
     while !closed.load(Ordering::SeqCst) {
+        if !g.has(gi) {
+            // The game was closed under this seat (a handler panicked):
+            // tell it, and end the connection.
+            drop(g);
+            let _ = writeln!(
+                stream,
+                "{}",
+                wire::refused(None, "game closed: the server failed")
+            );
+            let _ = stream.shutdown(Shutdown::Both);
+            return;
+        }
         let out = g.take(gi, seat);
         if out.is_empty() {
             g = shared.wait(g);
@@ -323,9 +376,19 @@ pub fn spawn_bot<P: Program + Send + 'static>(
     shared.lock().join_bot(gi, seat);
     let s = Arc::clone(shared);
     s.bots.fetch_add(1, Ordering::SeqCst);
-    let count = Release(Arc::clone(&s.bots));
+    let count = Release {
+        count: Arc::clone(&s.bots),
+        shared: Arc::clone(&s),
+    };
     thread::spawn(move || {
         let _count = count;
+        // Declared before the lock, so dropped after it: a panic in
+        // `Host::handle` still frees the seat (W5-16).
+        let _seat = BotSeat {
+            shared: &s,
+            gi,
+            seat,
+        };
         let mut g = s.lock();
         loop {
             if !g.has(gi) {
@@ -343,7 +406,10 @@ pub fn spawn_bot<P: Program + Send + 'static>(
                     "decision" => {
                         if let Ok(ask) = wire::read_ask(&v) {
                             let a = policy.choose(&ask);
-                            g.handle(gi, seat, &wire::answer(&a));
+                            if !handle(&mut g, gi, seat, &wire::answer(&a)) {
+                                s.changed.notify_all();
+                                return;
+                            }
                         }
                     }
                     "over" => done = true,
