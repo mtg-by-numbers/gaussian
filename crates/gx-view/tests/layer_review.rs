@@ -33,7 +33,8 @@ const CREATURE: u16 = 1 << 3;
 /// controls become seat 1's; it changes its own controller too); 4 a
 /// two-part self static (layers 4 and 7c); 5 a red-green 1/1.
 /// Routines 100 on are resolution parts: a +X/+X pump from regs (611.2d),
-/// "other creatures get +1/+1", "becomes blue" (layer 5).
+/// "other creatures get +1/+1", "becomes blue" (layer 5), "loses all
+/// abilities" (layer 6), and a layer-6 characteristic-defining keyword grant.
 struct Prog;
 
 const LORD: [Static; 1] = [Static {
@@ -116,6 +117,12 @@ impl Program for Prog {
             },
             (101, 0) => part(layer::L7C, Op::ModPt, 0, 1, OTHERS),
             (102, 0) => part(layer::L5, Op::AddColors, 0b10, 0, Filter::SELF),
+            (103, 0) => part(layer::L6, Op::RemoveAll, 0, 0, Filter::SELF),
+            (105, 0) => part(layer::L2, Op::Control, 1, 0, OTHERS),
+            (104, 0) => Part {
+                cda: true,
+                ..part(layer::L6, Op::AddKeywords, 1 << 5, 0, Filter::SELF)
+            },
             _ => return None,
         })
     }
@@ -583,6 +590,80 @@ macro_rules! suite {
                 );
                 full_equals(&g, &mut d);
                 assert_eq!(chars::power(&d.view(), 2), Some(4));
+                assert_eq!(armed.disarm(), 0);
+            }
+
+            /// REVIEW-main F13 (CR 611.2c, 613.1b): a locked-set control effect
+            /// widens R to every slot when one of its members has a dirty input,
+            /// and a dirty slot whose index equals the set id does not. Failed
+            /// before: the set id was read as a slot index.
+            #[test]
+            fn locked_set_control_widens_on_its_members() {
+                use gx_view::derive::Pull;
+                let mut g = Box::new(St::EMPTY);
+                let mut d = Box::new(Dv::ZERO);
+                let objs = [0, 1, 2, 3, 4].map(|s| create(&mut g, &mut d, s, 1, 0));
+                let mut p = [0u16; RECORD_WORDS + 2 * S / 32];
+                // Set 2 (scope id 3): slots 0 and 2 become seat 1's.
+                let r = record(objs[4], ce_scope::SET + 2, 105, [0; 3], ce_flag::LOCKED);
+                assert!(record_to_words(&r, &mut p));
+                p[RECORD_WORDS] = 0b101;
+                assert!(em::<NoJournal>(
+                    &mut g,
+                    &mut d,
+                    Event::new(EventKind::CeAdd, 0).with_c(4),
+                    &p
+                ));
+                let armed = gx_alloc::check::arm();
+                full_equals(&g, &mut d);
+                assert_eq!(chars::get(&d.view(), 2).unwrap().controller(), 1);
+                let tapped = |g: &mut St, d: &mut Dv, o: u32| {
+                    assert!(em::<NoJournal>(g, d, Event::tap(0, o), &[]));
+                    match chars::pull(&*g, &mut *d, &Prog, &mut *sc()).unwrap() {
+                        Pull::Refreshed { entries, .. } => entries,
+                        Pull::Fresh => 0,
+                    }
+                };
+                assert_eq!(tapped(&mut g, &mut d, objs[3]), 1, "slot 3 is no member");
+                assert_eq!(tapped(&mut g, &mut d, objs[2]), S as u32, "a member");
+                full_equals(&g, &mut d);
+                assert_eq!(armed.disarm(), 0);
+            }
+
+            /// REVIEW-main F14 (CR 613.3, 613.7c): a keyword counter placed after a
+            /// "loses all abilities" effect still grants its keyword, though a
+            /// layer-6 characteristic-defining ability with a later timestamp sorts
+            /// first; a counter stamped `u32::MAX` counts too. Failed before: the CDA
+            /// advanced the counters' window past the removal; a stamp of `u32::MAX`
+            /// was outside every window.
+            #[test]
+            fn keyword_counters_order_past_a_cda() {
+                use gx_state::event::{SEAT_NONE, counter::KEYWORD_FROM};
+                let mut g = Box::new(St::EMPTY);
+                let mut d = Box::new(Dv::ZERO);
+                let a = create(&mut g, &mut d, 0, 1, 0);
+                let armed = gx_alloc::check::arm();
+                let lock = ce_flag::LOCKED;
+                assert!(add(&mut g, &mut d, 0, &record(a, a, 103, [0; 3], lock), 0));
+                let kw = Event::new(EventKind::AddCounters, 0)
+                    .with_seat(SEAT_NONE)
+                    .with_a(a)
+                    .with_c(u32::from(KEYWORD_FROM) + 1 | 1 << 8);
+                assert!(em::<NoJournal>(&mut g, &mut d, kw, &[]));
+                assert!(add(&mut g, &mut d, 1, &record(a, a, 104, [0; 3], lock), 0));
+                full_equals(&g, &mut d);
+                let e = chars::get(&d.view(), 0).unwrap();
+                assert_eq!(chars::keywords(&e) & 0b10, 0b10, "the counter's keyword");
+                // The CDA applied first, so the later removal takes its keyword.
+                assert_eq!(chars::keywords(&e) & 1 << 5, 0, "the CDA's keyword");
+                let cell = usize::from(g.slots[0].spill);
+                g.counter_spill[cell].stamp = u32::MAX;
+                let mut r = EmitDerived::regions(&mut *d);
+                r.set_dirty_slot(0, facet::COUNTERS);
+                r.bump(facet::COUNTERS);
+                full_equals(&g, &mut d);
+                let e = chars::get(&d.view(), 0).unwrap();
+                assert_eq!(chars::keywords(&e) & 0b10, 0b10, "stamp u32::MAX");
                 assert_eq!(armed.disarm(), 0);
             }
 

@@ -50,6 +50,7 @@ macro_rules! layout {
                     dr: DerivedRegions {
                         dirty: &mut self.dirty,
                         generations: &mut self.generations,
+                        marks: &mut self.slot_marks,
                         s: gx_state::store::$m::S,
                     },
                     sba_cand: &mut self.sba_cand,

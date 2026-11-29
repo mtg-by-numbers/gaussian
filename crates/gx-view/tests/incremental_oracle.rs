@@ -60,6 +60,16 @@ macro_rules! oracle {
                     && a.sba_cand == b.sba_cand
             }
 
+            /// The dirty summary names every slot whose mask holds a facet
+            /// some view reads (03 "Incremental behaviour").
+            fn summary_covers(d: &mut Dv) -> bool {
+                let r = gx_state::event::EmitDerived::regions(d);
+                (0..S).all(|si| {
+                    r.dirty_slot(si) & gx_state::event::emit::ANY_READ == 0
+                        || r.summary_word(si / 64) & (1 << (si % 64)) != 0
+                })
+            }
+
             fn random_event(g: &St, rng: &mut Xoshiro256, next: &mut u32) -> Option<Event> {
                 let seat = rng.below(N as u32) as u8;
                 let bf = g.zone_slots(zone::battlefield(N));
@@ -143,6 +153,7 @@ macro_rules! oracle {
                 let mut full = Box::new(Dv::ZERO);
                 let mut w = Box::new(Scratch::ZERO);
                 let (mut fresh_hits, mut refreshes, mut steps) = (0u32, 0u32, 0u32);
+                let mut full_steps = 0u32;
                 for seed in $seeds {
                     *g = St::EMPTY;
                     *d = Dv::ZERO;
@@ -174,6 +185,16 @@ macro_rules! oracle {
                                 }
                             }
                         }
+                        assert!(summary_covers(&mut d), "seed {seed} step {step}: summary");
+                        // Every third step pulls `chars` alone, so the `chars`
+                        // moves gather over several refreshes before
+                        // `sba_cand` reads them (09 "Incremental behaviour").
+                        if step % 3 == 1 {
+                            derive::pull(&*g, &mut *d, &NoProgram, &mut *w, ViewId::Chars)
+                                .expect("chars");
+                            continue;
+                        }
+                        full_steps += 1;
                         if pull_all(&g, &mut d, &mut w) != 0 {
                             refreshes += 1;
                         }
@@ -181,6 +202,7 @@ macro_rules! oracle {
                         if pull_all(&g, &mut d, &mut w) == 0 {
                             fresh_hits += 1;
                         }
+                        assert!(summary_covers(&mut d), "seed {seed} step {step}: summary");
                         *full = Dv::ZERO;
                         pull_all(&g, &mut full, &mut w);
                         assert!(same(&d, &full), "seed {seed} step {step}");
@@ -192,7 +214,8 @@ macro_rules! oracle {
                     assert_eq!(armed.disarm(), 0);
                 }
                 assert!(refreshes > 0);
-                assert_eq!(fresh_hits, steps, "a repeat pull is Fresh");
+                assert!(full_steps > 0 && full_steps < steps);
+                assert_eq!(fresh_hits, full_steps, "a repeat pull is Fresh");
             }
         }
     };

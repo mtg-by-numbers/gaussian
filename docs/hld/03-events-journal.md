@@ -565,6 +565,21 @@ mask is a cache of "nothing to do" and never a generation: stamps and the
 decision tag do not read it. No view reads `CONTROL`, so frame and decision
 writes keep every view fresh.
 
+**The dirty summary.** Beside the masks, `derived` keeps one bit per slot
+(S/8 bytes, the first half of the 01 ledger's "slot summaries" row), set by
+the same marking function that ORs a slot's mask
+(`DerivedRegions::set_dirty_slot`, used by `emit`, rollback and the scenario
+engine alike): one more OR per marking, with no test. A view takes its bits
+through `take_slot` or `take_slots`, which clear a slot's summary bit once its
+mask holds no facet any view reads (`ANY_READ`), so a marking of facets no view
+reads (`ORDER`) leaves the summary at the next take. So the
+summary is always a superset of the slots with a readable dirty bit, and a
+refresh finds its changed slots by walking S/64 summary words by trailing
+zeros instead of reading S masks: a one-slot change reads one word. A direct
+write that zeroes masks (a test) leaves extra summary bits, which cost a test
+and change no result; nothing may set a mask bit except through the marking
+function. A zeroed `derived` has both zero.
+
 Generations only go up within a game (D11), even on rollback: a view entry
 that cached generation 41 must see 42 after a rollback, not 41 again. Each
 view entry keeps the generations it was built from; a refresh compares them

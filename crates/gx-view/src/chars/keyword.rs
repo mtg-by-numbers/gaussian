@@ -35,7 +35,9 @@ impl Walk<'_, '_> {
             for _ in 0..pool.len() {
                 let Some(c) = pool.get(cell) else { break };
                 let id = (c.cell & 0xff) as u8;
-                if c.cell >> 8 != 0 && id >= KEYWORD_FROM && (lo..hi).contains(&c.stamp) {
+                // `hi == u32::MAX` is the last window: it holds `u32::MAX` too (F14).
+                let within = (lo..hi).contains(&c.stamp) || (hi == u32::MAX && c.stamp == hi);
+                if c.cell >> 8 != 0 && id >= KEYWORD_FROM && within {
                     add |= 1u64.checked_shl(u32::from(id - KEYWORD_FROM)).unwrap_or(0);
                 }
                 cell = usize::from(c.next);

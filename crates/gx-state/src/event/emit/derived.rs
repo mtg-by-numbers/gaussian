@@ -115,8 +115,9 @@ pub const STALES: [u32; 128] = {
     t
 };
 
-/// Every facet some view reads.
-const ANY_READ: FacetSet = {
+/// Every facet some view reads: a slot marking that meets it sets the
+/// slot's dirty-summary bit (03 "Incremental behaviour").
+pub const ANY_READ: FacetSet = {
     let mut m = 0;
     let mut rest: &[FacetSet] = &VIEW_READS;
     while let [r, tail @ ..] = rest {
@@ -137,6 +138,10 @@ pub struct DerivedRegions<'a> {
     pub dirty: &'a mut [u8],
     /// u32 generations, LE: 64 facets, then 16 views.
     pub generations: &'a mut [u8],
+    /// Slot summaries (01 ledger): the dirty summary (S bits: a slot whose
+    /// mask may hold an [`ANY_READ`] facet), then the `chars` moves (S bits:
+    /// a slot whose `chars` entry changed since `sba_cand`'s last refresh).
+    pub marks: &'a mut [u8],
     /// Slot count S.
     pub s: usize,
 }
@@ -144,26 +149,97 @@ pub struct DerivedRegions<'a> {
 impl DerivedRegions<'_> {
     #[inline]
     pub(super) fn or_mask(&mut self, i: usize, f: FacetSet) {
-        if let Some(b) = self.dirty.get_mut(8 * i..8 * i + 8) {
-            let mut w = [0u8; 8];
-            w.copy_from_slice(b);
-            b.copy_from_slice(&(u64::from_le_bytes(w) | f).to_le_bytes());
+        if let Some(w) = self.dirty.as_chunks_mut::<8>().0.get_mut(i) {
+            *w = (u64::from_le_bytes(*w) | f).to_le_bytes();
         }
     }
     #[inline]
     pub(super) fn mask(&self, i: usize) -> FacetSet {
+        self.dirty
+            .as_chunks::<8>()
+            .0
+            .get(i)
+            .map_or(0, |w| u64::from_le_bytes(*w))
+    }
+    /// Sets dirty facets `f` of slot `slot`: **the** slot marking function
+    /// (`emit`, rollback, the scenario engine). It ORs the slot's mask and,
+    /// when `f` meets a view's inputs, the slot's dirty-summary bit (03
+    /// "Incremental behaviour"). Nothing else may set a slot's mask bits.
+    /// Its signature is stable: rollback's offset-to-facet table calls it.
+    #[inline]
+    pub fn set_dirty_slot(&mut self, slot: usize, f: FacetSet) {
+        if slot >= self.s {
+            return;
+        }
+        if let Some(w) = self.dirty.as_chunks_mut::<8>().0.get_mut(slot) {
+            *w = (u64::from_le_bytes(*w) | f).to_le_bytes();
+        }
+        // Unconditional: a summary bit is a superset, and the first `take`
+        // of a slot holding no read facet clears it.
+        if let Some(b) = self.marks.get_mut(slot / 8) {
+            *b |= 1 << (slot % 8);
+        }
+    }
+    #[inline]
+    fn put_mark(&mut self, bit: usize, on: bool) {
+        if let Some(b) = self.marks.get_mut(bit / 8) {
+            if on {
+                *b |= 1 << (bit % 8);
+            } else {
+                *b &= !(1 << (bit % 8));
+            }
+        }
+    }
+    /// The 64-bit word `k` of a mark bitmap at byte `at`.
+    #[inline]
+    fn mark_word(&self, at: usize, k: usize) -> u64 {
         let mut w = [0u8; 8];
-        if let Some(b) = self.dirty.get(8 * i..8 * i + 8) {
+        if let Some(b) = self.marks.get(at + 8 * k..at + 8 * k + 8) {
             w.copy_from_slice(b);
         }
         u64::from_le_bytes(w)
     }
-    /// Sets dirty facets `f` of slot `slot`.
     #[inline]
-    pub fn set_dirty_slot(&mut self, slot: usize, f: FacetSet) {
-        if slot < self.s {
-            self.or_mask(slot, f);
+    fn set_mark_word(&mut self, at: usize, k: usize, v: u64) {
+        if let Some(b) = self.marks.get_mut(at + 8 * k..at + 8 * k + 8) {
+            b.copy_from_slice(&v.to_le_bytes());
         }
+    }
+    /// Words of 64 slots in a slot bitmap: S/64.
+    #[inline]
+    pub fn slot_words(&self) -> usize {
+        self.s / 64
+    }
+    /// Dirty-summary word `k`: bit `b` set when slot `64k + b` may hold a
+    /// dirty facet some view reads (a superset; 03 "Incremental behaviour").
+    #[inline]
+    pub fn summary_word(&self, k: usize) -> u64 {
+        self.mark_word(0, k)
+    }
+    /// Records that slot `slot`'s `chars` entry changed (06, 09).
+    #[inline]
+    pub fn set_chars_moved(&mut self, slot: usize) {
+        if slot < self.s {
+            self.put_mark(self.s + slot, true);
+        }
+    }
+    /// Records every slot as `chars`-moved (a `chars` rebuilt from zero).
+    #[inline]
+    pub fn set_all_chars_moved(&mut self) {
+        let at = self.s / 8;
+        if let Some(b) = self.marks.get_mut(at..at + self.s / 8) {
+            b.fill(0xff);
+        }
+    }
+    /// Takes `chars`-moves word `k`: returns it and clears it (09).
+    #[inline]
+    pub fn take_chars_moved(&mut self, k: usize) -> u64 {
+        let at = self.s / 8;
+        let w = self.mark_word(at, k);
+        if w != 0 {
+            self.set_mark_word(at, k, 0);
+        }
+        w
     }
     /// Sets dirty facets `f` of seat `seat`.
     #[inline]
@@ -183,11 +259,17 @@ impl DerivedRegions<'_> {
     /// Facet bit `bit`'s generation.
     #[inline]
     pub fn generation(&self, bit: usize) -> u32 {
-        let mut w = [0u8; 4];
-        if let Some(b) = self.generations.get(4 * bit..4 * bit + 4) {
-            w.copy_from_slice(b);
+        self.generations
+            .as_chunks::<4>()
+            .0
+            .get(bit)
+            .map_or(0, |w| u32::from_le_bytes(*w))
+    }
+    #[inline]
+    fn set_generation(&mut self, bit: usize, g: u32) {
+        if let Some(w) = self.generations.as_chunks_mut::<4>().0.get_mut(bit) {
+            *w = g.to_le_bytes();
         }
-        u32::from_le_bytes(w)
     }
     /// Clears facets `f` of slot `slot` and returns the ones that were set:
     /// a view consumes the dirty bits it refreshed from (03 "Incremental behaviour").
@@ -206,19 +288,43 @@ impl DerivedRegions<'_> {
     #[inline]
     pub(super) fn take(&mut self, i: usize, f: FacetSet) -> FacetSet {
         let had = self.mask(i);
-        if let Some(b) = self.dirty.get_mut(8 * i..8 * i + 8) {
-            b.copy_from_slice(&(had & !f).to_le_bytes());
+        let left = had & !f;
+        if had & f != 0 {
+            if let Some(b) = self.dirty.get_mut(8 * i..8 * i + 8) {
+                b.copy_from_slice(&left.to_le_bytes());
+            }
+            // A slot whose mask keeps no facet a view reads leaves the
+            // summary; a take of nothing leaves it as it was (a superset).
+            if i < self.s && left & ANY_READ == 0 {
+                self.put_mark(i, false);
+            }
         }
         had & f
     }
     /// Clears facets `f` on every slot, seats untouched: [`Self::take_slot`]
-    /// for each slot in one pass over the slot masks.
+    /// for each slot the dirty summary names (a slot outside it holds no
+    /// facet a view reads; 03 "Incremental behaviour").
     #[inline]
     pub fn take_slots(&mut self, f: FacetSet) {
-        let end = (8 * self.s).min(self.dirty.len());
-        if let Some(b) = self.dirty.get_mut(..end) {
-            for w in b.as_chunks_mut::<8>().0 {
-                *w = (u64::from_le_bytes(*w) & !f).to_le_bytes();
+        for k in 0..self.slot_words() {
+            let sw = self.summary_word(k);
+            let (mut m, mut keep) = (sw, sw);
+            while m != 0 {
+                let b = m.trailing_zeros();
+                m &= m - 1;
+                let i = 64 * k + b as usize;
+                let had = self.mask(i);
+                if had & f != 0
+                    && let Some(x) = self.dirty.get_mut(8 * i..8 * i + 8)
+                {
+                    x.copy_from_slice(&(had & !f).to_le_bytes());
+                }
+                if had & !f & ANY_READ == 0 {
+                    keep &= !(1 << b);
+                }
+            }
+            if keep != sw {
+                self.set_mark_word(0, k, keep);
             }
         }
     }
@@ -227,6 +333,11 @@ impl DerivedRegions<'_> {
     pub fn clear_all(&mut self, f: FacetSet) {
         for w in self.dirty.as_chunks_mut::<8>().0 {
             *w = (u64::from_le_bytes(*w) & !f).to_le_bytes();
+        }
+        for si in 0..self.s {
+            if self.mask(si) & ANY_READ == 0 {
+                self.put_mark(si, false);
+            }
         }
     }
     /// View `v`'s generation (16 views after the 64 facets, D11).
@@ -243,11 +354,8 @@ impl DerivedRegions<'_> {
         if v >= VIEWS {
             return;
         }
-        let at = 4 * (64 + v);
         let g = self.generation(64 + v).wrapping_add(1);
-        if let Some(b) = self.generations.get_mut(at..at + 4) {
-            b.copy_from_slice(&g.to_le_bytes());
-        }
+        self.set_generation(64 + v, g);
     }
     /// The fresh mask ([`FRESH_WORD`]).
     #[inline]
@@ -258,10 +366,7 @@ impl DerivedRegions<'_> {
     /// it found or made fresh and clears their dependents' (D4).
     #[inline]
     pub fn set_fresh(&mut self, m: u32) {
-        let at = 4 * (64 + FRESH_WORD);
-        if let Some(b) = self.generations.get_mut(at..at + 4) {
-            b.copy_from_slice(&m.to_le_bytes());
-        }
+        self.set_generation(64 + FRESH_WORD, m);
     }
     /// Clears the fresh bits `views`.
     #[inline]
@@ -295,9 +400,8 @@ impl DerivedRegions<'_> {
         let mut m = f;
         while m != 0 {
             let bit = m.trailing_zeros() as usize;
-            let g = self.generation(bit).wrapping_add(1);
-            if let Some(b) = self.generations.get_mut(4 * bit..4 * bit + 4) {
-                b.copy_from_slice(&g.to_le_bytes());
+            if let Some(w) = self.generations.as_chunks_mut::<4>().0.get_mut(bit) {
+                *w = u32::from_le_bytes(*w).wrapping_add(1).to_le_bytes();
             }
             m &= m - 1;
         }

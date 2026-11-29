@@ -10,8 +10,8 @@
 //! threshold is the format row's) and the object SBA checks of [`obj`] that
 //! [`OBJ_BUILT`] lists (704.5d, 704.5f, 704.5g, 704.5h, 704.5i, 704.5j with
 //! its legend groups, 704.5q), read over `chars` and the store. Seats are
-//! re-tested per dirty seat; the object checks re-test every slot on a
-//! refresh, because `chars` keeps no per-reader change mark (handoff). Not
+//! re-tested per dirty seat; the object checks re-test only the slots the
+//! dirty summary or the `chars` moves name (09 "Incremental behaviour"). Not
 //! built: 704.6a and 704.6b (no format row has teams) and every other object
 //! check; their sets stay empty.
 
@@ -70,7 +70,8 @@ impl SeatCheck {
                 SeatCheck::Life => facet::LIFE,
                 SeatCheck::DrewEmpty => 0,
                 SeatCheck::Poison => facet::SEAT_COUNTERS,
-                SeatCheck::CommanderDamage => facet::CMDR_DAMAGE,
+                // The threshold is the format row's (903.12h; F15).
+                SeatCheck::CommanderDamage => facet::CMDR_DAMAGE | facet::GAME,
                 SeatCheck::TeamLife | SeatCheck::TeamPoison => 0,
             }
     }
@@ -483,8 +484,59 @@ fn put_bit(set: &mut [u8], i: usize, on: bool) {
     }
 }
 
-/// Rebuilds every object set and the legend groups (09 "Refresh"), takes
-/// the slot dirty bits it may, and returns the summary's object bits.
+/// The checks [`obj_bits`] decides, each a slot set a changed slot rewrites.
+const PER_SLOT: u32 = OBJ_BUILT & !(1 << obj::LEGEND | 1 << obj::COMMANDER_RETURN);
+
+/// Writes slot `si`'s bits of the [`PER_SLOT`] sets from `bits`.
+fn put_slot(sc: &mut [u8], lay: Layout, si: usize, bits: u32) {
+    let mut m = PER_SLOT;
+    while m != 0 {
+        let c = m.trailing_zeros() as usize;
+        m &= m - 1;
+        if let Some(set) = sc.get_mut(lay.obj(c)..lay.obj(c + 1)) {
+            put_bit(set, si, bits & (1 << c) != 0);
+        }
+    }
+}
+
+/// Re-tests the slots that changed since the last refresh (09 "Incremental
+/// behaviour"): those the dirty summary names whose masks meet
+/// [`SLOT_INPUTS`], and the `chars` moves. Takes their dirty bits and
+/// returns how many it re-tested and whether one is legendary now.
+fn retest_changed(
+    f: &Facts<'_>,
+    sc: &mut [u8],
+    dr: &mut gx_state::event::DerivedRegions<'_>,
+    take: FacetSet,
+    v: &View<'_>,
+    lay: Layout,
+) -> (u32, bool) {
+    let (mut tested, mut legend) = (0u32, false);
+    for k in 0..dr.slot_words() {
+        let mut m = dr.take_chars_moved(k);
+        let mut d = dr.summary_word(k);
+        while d != 0 {
+            let b = d.trailing_zeros();
+            d &= d - 1;
+            if dr.dirty_slot(64 * k + b as usize) & SLOT_INPUTS != 0 {
+                m |= 1 << b;
+            }
+        }
+        while m != 0 {
+            let si = 64 * k + m.trailing_zeros() as usize;
+            m &= m - 1;
+            put_slot(sc, lay, si, obj_bits(f, v, si));
+            legend |= legend_key(f, v, si).is_some();
+            dr.take_slot(si, take);
+            tested += 1;
+        }
+    }
+    (tested, legend)
+}
+
+/// Brings the object sets and the legend groups current (09 "Refresh"): a
+/// full refresh tests every slot, otherwise only the changed ones. Takes the
+/// slot dirty bits it may and returns the summary's object bits.
 fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32), DeriveError> {
     let s = r.parts.dr.s;
     let v = View {
@@ -498,44 +550,65 @@ fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32
         trig_index: &[],
         ce_orders: &[],
     };
-    let sc = &mut *r.parts.sba_cand;
-    let sets_end = lay.obj(OBJ_CHECKS);
-    if let Some(sets) = sc.get_mut(lay.obj(0)..sets_end) {
-        sets.fill(0);
-    }
-    for si in 0..s {
-        let bits = obj_bits(r.facts, &v, si);
-        let mut m = bits;
-        while m != 0 {
-            let c = m.trailing_zeros() as usize;
-            m &= m - 1;
-            if let Some(set) = sc.get_mut(lay.obj(c)..lay.obj(c + 1)) {
-                put_bit(set, si, true);
+    let legend_at = lay.seat(SEAT_CHECKS);
+    let (tested, legend) = if r.full {
+        let sc = &mut *r.parts.sba_cand;
+        if let Some(sets) = sc.get_mut(lay.obj(0)..lay.obj(OBJ_CHECKS)) {
+            sets.fill(0);
+        }
+        // The sets are zero: only the checks a slot meets are written.
+        for si in 0..s {
+            let mut m = obj_bits(r.facts, &v, si);
+            while m != 0 {
+                let c = m.trailing_zeros() as usize;
+                m &= m - 1;
+                if let Some(set) = sc.get_mut(lay.obj(c)..lay.obj(c + 1)) {
+                    put_bit(set, si, true);
+                }
             }
         }
-    }
+        for k in 0..r.parts.dr.slot_words() {
+            r.parts.dr.take_chars_moved(k);
+        }
+        r.parts.dr.take_slots(r.take_slot & SLOT_INPUTS);
+        (s as u32, true)
+    } else {
+        let take = r.take_slot & SLOT_INPUTS;
+        let (tested, now) =
+            retest_changed(r.facts, r.parts.sba_cand, &mut r.parts.dr, take, &v, lay);
+        // A legendary permanent at the last refresh has a group (09).
+        let had = r.parts.sba_cand.get(legend_at + 3).is_some_and(|&c| c != 0);
+        (tested, now || had)
+    };
+    let sc = &mut *r.parts.sba_cand;
     let ret = lay.obj(obj::COMMANDER_RETURN);
     if let Some(set) = sc.get_mut(ret..ret + lay.set_bytes) {
+        set.fill(0);
         return_set(r.facts, set);
     }
-    let legend_at = lay.seat(SEAT_CHECKS);
-    let (head, groups) = sc.split_at_mut(legend_at.min(sc.len()));
-    let set = head
-        .get_mut(lay.obj(obj::LEGEND)..lay.obj(obj::LEGEND + 1))
-        .ok_or(DeriveError::Mismatch)?;
-    legend_groups(r.facts, &v, groups, set)?;
+    if legend {
+        let (head, groups) = sc.split_at_mut(legend_at.min(sc.len()));
+        let set = head
+            .get_mut(lay.obj(obj::LEGEND)..lay.obj(obj::LEGEND + 1))
+            .ok_or(DeriveError::Mismatch)?;
+        set.fill(0);
+        legend_groups(r.facts, &v, groups, set)?;
+    }
     let mut summary = 0u32;
-    for c in 0..OBJ_CHECKS {
-        if sc
-            .get(lay.obj(c)..lay.obj(c + 1))
-            .is_some_and(|b| b.iter().any(|&x| x != 0))
-        {
+    let mut m = OBJ_BUILT;
+    while m != 0 {
+        let c = m.trailing_zeros() as usize;
+        m &= m - 1;
+        if sc.get(lay.obj(c)..lay.obj(c + 1)).is_some_and(|b| {
+            b.as_chunks::<8>()
+                .0
+                .iter()
+                .any(|w| u64::from_ne_bytes(*w) != 0)
+        }) {
             summary |= 1 << c;
         }
     }
-    let take = r.take_slot & SLOT_INPUTS;
-    r.parts.dr.take_slots(take);
-    Ok((summary, s as u32))
+    Ok((summary, tested))
 }
 
 /// The refresh `derive` runs (09 "Refresh"): per seat whose dirty facets

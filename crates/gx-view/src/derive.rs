@@ -19,7 +19,8 @@
 //! a view's generation does too; it moves by more than one per refresh.
 //! Because the generation holds the stamp, no second slot is spent on it:
 //! of `derived`'s 16 view generations (D11), 8 are views, one is the `chars`
-//! epoch ([`CHARS_EPOCH`], 06 "Data") and 7 are free (F8).
+//! epoch ([`CHARS_EPOCH`], 06 "Data"), one the `chars` output generation
+//! ([`CHARS_OUT`]), one the fresh mask, and 5 are free (F8).
 //!
 //! **Dirty bits** are shared by every view. A refresh takes (clears) a facet's
 //! slot (or seat) dirty bits only when every other built, already-built view
@@ -73,6 +74,12 @@ pub const COUNT: usize = 8;
 /// View-generation index of the `chars` epoch (06 "Data": bumped when a
 /// slot's 16-bit `gen` wraps; readers compare (epoch, `gen`)).
 pub const CHARS_EPOCH: usize = COUNT;
+
+/// View-generation index of the `chars` output generation (06 "Incremental
+/// behaviour"): one more each time a `chars` refresh changes a chars field of
+/// some entry. Views that depend on `chars` stamp this word, not `chars`'
+/// own generation, so a refresh that moved nothing (a tap) leaves them fresh.
+pub const CHARS_OUT: usize = COUNT + 1;
 
 impl ViewId {
     /// Every view, in dependency order.
@@ -208,6 +215,7 @@ const _: () = {
     // View generations, the chars epoch and the fresh mask fit the 16 view
     // generations (D11) without overlapping.
     assert!(CHARS_EPOCH < FRESH_WORD && FRESH_WORD < VIEWS);
+    assert!(CHARS_OUT < FRESH_WORD && CHARS_OUT != CHARS_EPOCH);
     // gx-state's table of what each view reads (the fresh mask's source,
     // 03 "Incremental behaviour") is exactly these specs' inputs.
     let (mut reads, mut specs): (&[FacetSet], &[Spec]) = (&VIEW_READS, &SPECS);
@@ -490,7 +498,12 @@ pub fn stamp(dr: &DerivedRegions<'_>, spec: &Spec) -> u32 {
     }
     let mut deps = spec.deps;
     while deps != 0 {
-        sum = sum.wrapping_add(dr.view_generation(deps.trailing_zeros() as usize));
+        // A `chars` dependent reads what `chars` holds, not when it last ran.
+        let d = match deps.trailing_zeros() as usize {
+            c if c == ViewId::Chars as usize => CHARS_OUT,
+            d => d,
+        };
+        sum = sum.wrapping_add(dr.view_generation(d));
         deps &= deps - 1;
     }
     sum
@@ -649,10 +662,11 @@ where
         }
     }
     let mut views = 0u8;
-    let res = refresh_closure(&facts, &mut parts, prog, work, need, &mut views);
-    // A refreshed view's dependents are stale (F1); `need` is fresh only
-    // when every view in it refreshed or was fresh.
-    let fresh = parts.dr.fresh() & !u32::from(dependents_of(views));
+    let mut moved = 0u8;
+    let res = refresh_closure(&facts, &mut parts, prog, work, need, &mut views, &mut moved);
+    // A view whose output moved makes its dependents stale (F1); `need` is
+    // fresh only when every view in it refreshed or was fresh.
+    let fresh = parts.dr.fresh() & !u32::from(dependents_of(moved));
     parts.dr.set_fresh(match res {
         Ok(_) => fresh | u32::from(need),
         Err(_) => fresh,
@@ -674,6 +688,7 @@ fn refresh_closure(
     work: WorkParts<'_>,
     need: u8,
     views: &mut u8,
+    moved: &mut u8,
 ) -> Result<u32, DeriveError> {
     let mut entries = 0u32;
     for x in ViewId::ALL {
@@ -690,6 +705,7 @@ fn refresh_closure(
             started: &mut *work.started,
             sets: &mut *work.sets,
         };
+        let out = parts.dr.view_generation(CHARS_OUT);
         let mut r = Refresh {
             facts,
             parts: &mut *parts,
@@ -709,6 +725,9 @@ fn refresh_closure(
         };
         set_view_generation(&mut parts.dr, x as usize, sealed(now));
         *views |= x.bit();
+        if x != ViewId::Chars || parts.dr.view_generation(CHARS_OUT) != out {
+            *moved |= x.bit();
+        }
     }
     Ok(entries)
 }

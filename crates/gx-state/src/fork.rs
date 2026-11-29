@@ -38,7 +38,7 @@ macro_rules! store_fields {
 macro_rules! derived_fields {
     ($mac:ident!($($pre:tt)*)) => {
         $mac!($($pre)*
-            dirty, generations, chars, chars_spill, ce_entries, ce_members,
+            dirty, generations, slot_marks, chars, chars_spill, ce_entries, ce_members,
             ce_orders, repl_index, pad_repl, trig_index, pad_trig, sba_cand, pad_sba,
         )
     };
