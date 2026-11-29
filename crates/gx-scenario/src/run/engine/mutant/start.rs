@@ -1,0 +1,60 @@
+//! `gx-scenario::run::engine::mutant::start`: the mutations of the start of the game (CR 103.1, 103.3, 103.5).
+//! A fixture, never a game.
+
+use super::super::{Game, Layout};
+use super::Mutation;
+use gx_state::zone;
+
+family! {
+    Start;
+    /// The starting seat is the one after the seat the tape picks (CR 103.1).
+    SeatingIgnored,
+    /// The libraries are not shuffled at the start: no shuffle result is read (CR 103.3).
+    ShuffleSkipped,
+    /// Each opening hand is one card short (CR 103.5).
+    DealShort,
+}
+
+/// This family's wrong engines, each with the CR ids whose scenarios must
+/// fail on it.
+pub const ALL: &[(M, &[&str])] = &[
+    (M::SeatingIgnored, &["103.1"]),
+    (M::ShuffleSkipped, &["103.3"]),
+    (M::DealShort, &["103.5"]),
+];
+
+impl<G: crate::run::engine::Layout> crate::run::engine::Game<G> {
+    /// A `[setup]` tape result as the mutation reads it.
+    pub(in crate::run::engine) fn mutate_tape(
+        &self,
+        t: &crate::dsl::TapeEntry,
+    ) -> crate::dsl::TapeEntry {
+        use crate::dsl::{Seat, TapeEntry};
+        match (self.mutation, t) {
+            (super::Mutation::SeatingIgnored, TapeEntry::Seating(s)) if self.seats > 0 => {
+                TapeEntry::Seating(Seat((s.0 + 1) % self.seats))
+            }
+            _ => t.clone(),
+        }
+    }
+}
+
+impl<G: Layout> Game<G> {
+    /// Breaks the deal after `control::game` dealt (CR 103.5).
+    pub(in crate::run::engine) fn mutate_deal(&mut self) -> Result<(), crate::run::Refusal> {
+        if self.mutation != Mutation::DealShort {
+            return Ok(());
+        }
+        for s in 0..self.seats as usize {
+            let mut r = self.g.regions();
+            let Some(&slot) = zone::segment(r.order, r.zones, r.index, zone::hand(s)).first()
+            else {
+                continue;
+            };
+            r.parts()
+                .move_slot(slot, zone::hand(s), zone::library(s), zone::Pos::Top)
+                .map_err(|e| super::super::refused(format!("{e:?}")))?;
+        }
+        Ok(())
+    }
+}

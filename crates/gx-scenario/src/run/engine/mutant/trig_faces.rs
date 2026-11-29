@@ -6,6 +6,27 @@
 use super::Mutation;
 use gx_prog::spell::On;
 
+family! {
+    TrigFaces;
+    /// A "whenever you cast" trigger reads as a draw trigger: it never
+    /// triggers when a spell becomes cast (CR 601.2i).
+    CastTriggerIgnored,
+    /// A face-down permanent shows its printed face: the `face-down` setup
+    /// flag writes nothing (CR 708.2, 708.2a).
+    FaceDownShown,
+    /// Cards have one face: every layout reads normal and no `back` or
+    /// `half` face exists (CR 709.3, 709.3b, 712.6d, 716.3, 716.3d).
+    FacesIgnored,
+}
+
+/// This family's wrong engines, each with the CR ids whose scenarios must
+/// fail on it.
+pub const ALL: &[(M, &[&str])] = &[
+    (M::FaceDownShown, &["708.2", "708.2a"]),
+    (M::FacesIgnored, &["709.3", "709.3b", "712.6d", "716.3", "716.3d"]),
+    (M::CastTriggerIgnored, &["601.2i"]),
+];
+
 impl Mutation {
     /// The event a `triggered cast` row listens to: a spell becoming cast
     /// (CR 601.2i), or under [`Mutation::CastTriggerIgnored`] a draw, so it

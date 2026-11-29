@@ -69,7 +69,7 @@ pub(super) fn verdicts(sc: &Scenario, row: u8, mutation: Mutation) -> Vec<String
             f.legality = Legality::ALL_LEGAL;
             if let Some(d) = sc.defs.get(i).map(|d| &d.item) {
                 if mutation != Mutation::DeckIdentityIgnored {
-                    f.identity = Identity::from_bits(d.colours);
+                    f.identity = Identity::from_bits(d.face.colours);
                 }
                 let mut k = 0;
                 if d.supertypes & LEGENDARY != 0 {

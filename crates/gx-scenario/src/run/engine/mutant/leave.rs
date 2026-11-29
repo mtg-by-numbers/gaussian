@@ -23,6 +23,41 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Pos};
 
+family! {
+    Leave;
+    /// A concession changes nothing (CR 104.3a).
+    ConcedeIgnored,
+    /// A concession in a multiplayer game ends it: every other seat but the
+    /// active one leaves too (CR 800.4).
+    LeaveEndsGame,
+    /// A leaving seat's departure is one bare `SeatLeaves`: its objects stay (CR 800.4a).
+    LeaverKeepsObjects,
+    /// Objects a leaver controls but does not own stay on the battlefield (CR 800.4a).
+    StolenStays,
+    /// The last seat's departure writes no `GameOver` (CR 104.2a).
+    NoGameOver,
+    /// A game every seat left names the active seat its winner (CR 104.4a).
+    DrawHasWinner,
+    /// Combat damage is dealt to a seat that left the game (CR 800.4e).
+    DamageToLeaver,
+    /// The active seat's departure ends the turn: priority passes on to the
+    /// next turn (CR 800.4j).
+    ActiveLeaveEndsTurn,
+}
+
+/// This family's wrong engines, each with the CR ids whose scenarios must
+/// fail on it.
+pub const ALL: &[(M, &[&str])] = &[
+    (M::ConcedeIgnored, &["104.3a"]),
+    (M::LeaveEndsGame, &["800.4"]),
+    (M::LeaverKeepsObjects, &["800.4a"]),
+    (M::StolenStays, &["800.4a"]),
+    (M::NoGameOver, &["104.2a"]),
+    (M::DrawHasWinner, &["104.4a"]),
+    (M::DamageToLeaver, &["800.4e"]),
+    (M::ActiveLeaveEndsTurn, &["800.4j"]),
+];
+
 /// The combat damage step's index in `dsl::STEPS`.
 const DAMAGE: u8 = 7;
 /// Passes the 800.4j mutation answers before giving up.

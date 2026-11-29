@@ -6,7 +6,7 @@
 //! frame (07-replace-frame.toml through `ReplaceFrame`); a fixture, never a game.
 
 use super::super::{Counts, Game, Layout, ScenarioTape};
-use super::Mutation;
+use super::{Before, Mutation};
 use crate::run::Refusal;
 use core::mem::offset_of;
 use gx_core::control::{Ctx, FrameKind, replace_run};
@@ -16,12 +16,65 @@ use gx_state::store::d07_replacement::ReplaceFrame;
 use gx_state::zone;
 use gx_view::repl_index::stub;
 
+family! {
+    Replace;
+    /// No card is a replacement or prevention source (CR 614.1, 614.1a,
+    /// 614.6, 614.17c, 615.1, 615.6).
+    NoReplacements,
+    /// Only the first replacement source is one: a modified event meets no
+    /// new replacement (CR 616.2).
+    OneReplacementOnly,
+    /// A replacement choice takes another candidate than the one chosen (CR 616.1, 616.1e).
+    ReplaceChoiceIgnored,
+    /// The waiting rows of a replacement choice lose their applied sets: a
+    /// replacement applies again to an event it already modified (CR 614.5, 616.1f).
+    AppliedSetsDropped,
+    /// A resolving op that suspended at a replacement choice restarts at the
+    /// next op: its remaining batches are lost (CR 608.2c).
+    RestartSkipsOp,
+    /// A replacement that modifies how an event happens is no source; "instead"
+    /// and the other kinds still are (CR 614.1).
+    ModifyIgnored,
+    /// An "instead" replacement is no source (CR 614.1a).
+    InsteadIgnored,
+    /// A "skip" replacement is no source, its "instead" form included (CR 614.10, 614.10b).
+    SkipIgnored,
+    /// A "can't" effect is no source (CR 614.17c).
+    CantIgnored,
+    /// A prevention effect is no source (CR 615.1).
+    PreventionIgnored,
+}
+
+/// This family's wrong engines, each with the CR ids whose scenarios must
+/// fail on it.
+pub const ALL: &[(M, &[&str])] = &[
+    (M::NoReplacements, &["614.6", "615.6"]),
+    (M::OneReplacementOnly, &["616.2"]),
+    (M::ReplaceChoiceIgnored, &["616.1", "616.1e"]),
+    (M::AppliedSetsDropped, &["614.5", "616.1f"]),
+    (M::RestartSkipsOp, &["608.2c"]),
+    (M::ModifyIgnored, &["614.1"]),
+    (M::InsteadIgnored, &["614.1a"]),
+    (M::SkipIgnored, &["614.10", "614.10b"]),
+    (M::CantIgnored, &["614.17c"]),
+    (M::PreventionIgnored, &["615.1"]),
+];
+
 /// A field's place after the applied-set bytes, as `replace::Off` reads it.
 const fn rel(field: usize) -> usize {
     field - offset_of!(ReplaceFrame, decider)
 }
 
 impl<G: Layout> Game<G> {
+    /// After a decision verb, under `AppliedSetsDropped`, the waiting rows
+    /// lose their applied sets.
+    pub(super) fn replace_after(&mut self, b: &Before) -> Result<(), Refusal> {
+        if self.mutation == Mutation::AppliedSetsDropped && b.decided {
+            self.drop_applied()?;
+        }
+        Ok(())
+    }
+
     /// Clears every waiting run's applied set in the top `Replace` frame.
     pub(in crate::run::engine) fn drop_applied(&mut self) -> Result<(), Refusal> {
         if self.mutation != Mutation::AppliedSetsDropped || self.g.regions().control.depth == 0 {

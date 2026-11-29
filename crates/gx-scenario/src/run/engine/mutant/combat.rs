@@ -10,6 +10,52 @@ use gx_state::event::emit::{combat_flag, combat_role};
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, status};
 
+family! {
+    Combat;
+    /// An attack declaration takes another creature of the seat than the
+    /// one chosen (CR 508.1a).
+    AttackerIgnored,
+    /// An attack declaration takes the next opponent, not the one chosen (CR 508.1b).
+    AttackTargetIgnored,
+    /// Declaring attackers taps none of them (CR 508.1f).
+    AttackersStayUntapped,
+    /// A block declaration takes the next legal answer, not the one chosen (CR 509.1a).
+    BlockChoiceIgnored,
+    /// An attacker whose blockers all left the battlefield is unblocked again (CR 509.1h).
+    BlockedFlagCleared,
+    /// A permanent that leaves the battlefield keeps its combat role (CR 506.4).
+    LeaverStaysInCombat,
+    /// Combat damage to a seat changes no life total (CR 510.1a).
+    UnblockedDealsNothing,
+    /// A blocked attacker with no blocker left deals its damage to the seat
+    /// it attacks (CR 510.1c).
+    NoBlockerHitsPlayer,
+    /// Blockers deal no combat damage to the attacker they block (CR 510.1d).
+    BlockersDealNothing,
+    /// Combat damage is dealt one creature at a time: a blocker dealt lethal
+    /// damage is gone before it deals its own (CR 510.2).
+    DamageOneAtATime,
+    /// The end of combat removes nothing from combat (CR 511.3).
+    CombatNeverEnds,
+}
+
+/// This family's wrong engines, each with the CR ids whose scenarios must
+/// fail on it.
+pub const ALL: &[(M, &[&str])] = &[
+    (M::AttackerIgnored, &["508.1a"]),
+    (M::AttackTargetIgnored, &["508.1b"]),
+    (M::AttackersStayUntapped, &["508.1f"]),
+    (M::BlockChoiceIgnored, &["509.1a"]),
+    (M::BlockedFlagCleared, &["509.1h"]),
+    (M::LeaverStaysInCombat, &["506.4"]),
+    (M::UnblockedDealsNothing, &["510.1a"]),
+    (M::NoBlockerHitsPlayer, &["510.1c"]),
+    (M::BlockersDealNothing, &["510.1d"]),
+    (M::DamageOneAtATime, &["510.2"]),
+    (M::CombatNeverEnds, &["511.3"]),
+    (M::AttackTargetIgnored, &["802.3"]),
+];
+
 /// A live combat row: (row, slot, flags).
 type Row = (usize, usize, u8);
 /// A used combat row: (row, slot, flags, live).

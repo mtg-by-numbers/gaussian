@@ -1,4 +1,4 @@
-//! `gx-scenario::dsl::tokens`: the card-table word for token making
+//! `gx-scenario::dsl::words::tokens`: the card-table word for token making
 //! (docs/hld/16-scenarios.md, "Card table"; CR 111.1, 701.7a).
 //!
 //! `token N "NAME"` gives the spell the effect "create N tokens": each a
@@ -7,7 +7,8 @@
 //! `token x "NAME"` creates X of them (CR 107.3). Parsing is tooling: it
 //! allocates.
 
-use super::{Cur, Problem, err};
+use super::Word;
+use crate::dsl::{Cur, Def, Problem, err};
 
 /// A `token` word: how many (None: X) and the def each token is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,7 +20,7 @@ pub struct TokenWords {
 }
 
 /// `token (N | x) "NAME"`, after the word `token`.
-pub(super) fn word(c: &mut Cur<'_>) -> Result<TokenWords, Problem> {
+fn token_words(c: &mut Cur<'_>) -> Result<TokenWords, Problem> {
     let line = c.line;
     let count = if c.peek_word() == Some("x") {
         c.i += 1;
@@ -34,3 +35,15 @@ pub(super) fn word(c: &mut Cur<'_>) -> Result<TokenWords, Problem> {
     let name = c.string("the token's def name")?;
     Ok(TokenWords { count, name })
 }
+
+fn token(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.token = Some(token_words(c)?);
+    Ok(())
+}
+
+/// The token word.
+pub const WORDS: &[Word] = &[Word {
+    name: "token",
+    parse: token,
+    help: "token N|x \"NAME\": create tokens of that def (CR 701.7a)",
+}];

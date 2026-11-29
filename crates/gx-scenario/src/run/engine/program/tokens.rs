@@ -10,7 +10,7 @@
 //! batch under its controller (CR 111.2): N `CREATE_TOKEN` ops, or a loop
 //! counting `ctx.x` down for X.
 
-use super::super::mutant::{Mutation, TokenWord};
+use super::super::mutant::Mutation;
 use super::{ScenarioProgram, routine};
 use crate::dsl::Def;
 
@@ -24,18 +24,14 @@ fn id(row: usize) -> Result<u16, String> {
 
 /// The routine text of a `token` word, as `m` reads it.
 fn text(count: Option<u16>, card: u16, m: Mutation) -> String {
-    let card = if m.is_token(TokenWord::FaceIgnored) {
-        0
-    } else {
-        card
-    };
-    let (who, pre) = if m.is_token(TokenWord::UnderNextSeat) {
+    let card = if m == Mutation::FaceIgnored { 0 } else { card };
+    let (who, pre) = if m == Mutation::UnderNextSeat {
         ("r3", "ADD r3, ctx.controller, #1\n")
     } else {
         ("ctx.controller", "")
     };
     let op = format!("CREATE_TOKEN r0, #{card}, {who}");
-    let count = if m.is_token(TokenWord::CountIgnored) {
+    let count = if m == Mutation::CountIgnored {
         Some(1)
     } else {
         count

@@ -1,0 +1,90 @@
+//! `gx-scenario::run::engine::program::attach`: the attachment words
+//! compiled: `aura` and `equipment` on the face, `equip`'s ability and
+//! `control-enchanted`'s layer-2 static (CR 303.4, 301.5, 702.6a, 613.1b).
+
+use super::super::mutant::Mutation;
+use super::ability::{ABILITIES, AbilityRow};
+use super::{pips, regs_of, routine, statics::STATIC_ROUTINES};
+use crate::dsl::AttachWords;
+use gx_prog::spell::{Target, Timing};
+use gx_view::ce::part::{Face, Part, Static, zone_bit};
+
+/// `control-enchanted`'s one layer part: the effect's controller controls
+/// the object the source is attached to (CR 613.1b, 303.4e).
+pub(super) const CONTROL_PART: Part = Part {
+    layer: gx_view::ce::part::layer::L2,
+    op: gx_view::ce::part::Op::Control,
+    arg: Part::EFFECT_CONTROLLER,
+    p: 0,
+    t: 0,
+    from_regs: false,
+    cda: false,
+    filter: gx_view::ce::part::Filter::ATTACHED,
+};
+
+/// An equip ability (CR 702.6a): `cost`, sorcery timing, one target (a
+/// creature its controller controls) and `ATTACH_TO` the source to it.
+fn equip_row(cost: &str, mutation: Mutation) -> Result<AbilityRow, String> {
+    let does = match mutation {
+        Mutation::AttachIgnored => "RET",
+        Mutation::EquipReattaches => "UNATTACH ctx.self; ATTACH_TO ctx.self, r0; RET",
+        _ => "ATTACH_TO ctx.self, r0; RET",
+    };
+    Ok(AbilityRow {
+        cost: pips(cost, false)?,
+        tap: false,
+        mana: false,
+        targets: vec![Target {
+            zones: zone_bit::BATTLEFIELD | Target::YOURS,
+            types: 1 << 3,
+            players: false,
+            filter: gx_prog::filter::Filter::ANY,
+        }],
+        timing: if mutation == Mutation::EquipAnyTime {
+            Timing::Instant
+        } else {
+            Timing::Sorcery
+        },
+        ops: routine(Some(does))?,
+        consts: Vec::new(),
+        regs: regs_of(None),
+        legs: Vec::new(),
+    })
+}
+
+/// `equip`'s ability, after the activated ones (CR 702.6a).
+pub(super) fn abilities(
+    a: &AttachWords,
+    m: Mutation,
+    out: &mut Vec<AbilityRow>,
+) -> Result<(), String> {
+    if let Some(c) = &a.equip {
+        out.push(equip_row(c, m)?);
+    }
+    Ok(())
+}
+
+/// The face's attachment kind as the mutation reads it. An Aura's enchant
+/// restriction is its target's card types (CR 303.4a).
+pub(super) fn face(face: &mut Face, a: &AttachWords, targets: &[Target], mutation: Mutation) {
+    use gx_view::ce::part::attach;
+    face.attach = match (a.kind, mutation) {
+        (1, Mutation::AuraNotAura) => attach::NONE,
+        (2, Mutation::EquipmentAsAura) | (1, _) => attach::AURA,
+        (2, _) => attach::EQUIPMENT,
+        _ => attach::NONE,
+    };
+    face.enchant = targets.first().map_or(0, |t| t.types);
+}
+
+/// `control-enchanted`'s static, the row's first (routine `i` 0).
+pub(super) fn statics(a: &AttachWords, row: usize) -> Result<Vec<Static>, String> {
+    if !a.control {
+        return Ok(Vec::new());
+    }
+    Ok(vec![Static {
+        routine: STATIC_ROUTINES + u16::try_from(row * ABILITIES).map_err(|e| e.to_string())?,
+        parts: 1,
+        zones: 0,
+    }])
+}

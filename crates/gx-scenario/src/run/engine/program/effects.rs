@@ -6,7 +6,7 @@
 //! lock it (CR 611.2c). Mutations (`mutant::effects`): `EffectNeverEnds`
 //! makes it with no duration, `PumpIgnored` drops its layer-7c parts.
 
-use super::super::mutant::{EffectWord, Mutation};
+use super::super::mutant::Mutation;
 use crate::dsl::{Def, EffectScope, SubEffect, SubOp};
 use gx_view::ce::part::{Filter, Op, Part, Rel, layer};
 
@@ -16,10 +16,9 @@ use gx_view::ce::part::{Filter, Op, Part, Rel, layer};
 pub(super) fn parts(d: &Def, row: usize, m: Mutation) -> Vec<((u16, u8), Part)> {
     let routine = u16::try_from(row + 1).unwrap_or(u16::MAX);
     d.effects
+        .list
         .iter()
-        .filter(|e| {
-            !(m == Mutation::Effects(EffectWord::PumpIgnored) && matches!(e.op, SubOp::Pump(..)))
-        })
+        .filter(|e| !(m == Mutation::PumpIgnored && matches!(e.op, SubOp::Pump(..))))
         .zip(0u8..)
         .map(|(e, i)| ((routine, i), part(e)))
         .collect()
@@ -58,15 +57,11 @@ fn part(e: &SubEffect) -> Part {
 /// The routine that makes the def's effect, when it has `effect` words
 /// and no `does`.
 pub(super) fn text(d: &Def, m: Mutation) -> Option<String> {
-    let first = d.effects.first()?;
+    let first = d.effects.list.first()?;
     if d.does.is_some() {
         return None;
     }
-    let dur = if m == Mutation::Effects(EffectWord::EffectNeverEnds) {
-        0
-    } else {
-        1
-    };
+    let dur = if m == Mutation::EffectNeverEnds { 0 } else { 1 };
     Some(match first.scope {
         EffectScope::Target => format!("ADD_EFFECT #0, r0, #{dur}; RET"),
         EffectScope::EachYours | EffectScope::Each => format!(

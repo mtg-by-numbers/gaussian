@@ -1,0 +1,169 @@
+//! `gx-scenario::run::engine::program::ability`: the `activated` and
+//! `triggered` words compiled to ability and trigger rows (CR 602.1,
+//! 603.1, 605.1a), with their targets, constant pools and cost parts.
+
+use super::super::mutant::Mutation;
+use super::{Ids, pips, regs_of, routine, words};
+use crate::dsl::{Activated, Triggered};
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::spell::{Leg, On, Pips, Target, Timing, mana_bit, seat, this};
+
+/// One triggered ability of a row: event, player relation, object
+/// relation and routine, as `gx-compile::layout::TriggerRow`.
+pub(super) struct TriggerRow {
+    pub(super) on: On,
+    pub(super) seat: u8,
+    pub(super) this: u8,
+    pub(super) ops: Vec<Op>,
+    /// Its targets (CR 115.1d, 603.3d) and constant pool.
+    pub(super) targets: Vec<Target>,
+    pub(super) consts: Vec<u32>,
+}
+
+/// Routine ids of triggered abilities: `TRIGGER_ROUTINES + row * 8 + i`,
+/// above every activated ability's.
+pub(super) const TRIGGER_ROUTINES: u16 = 0x600;
+
+/// A `triggered` ability's row; under `TriggerSourceIgnored` its "this"
+/// test is dropped (CR 603.6a broken).
+fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<TriggerRow, String> {
+    let (on, seat) = match t.on.as_str() {
+        "enters" => (On::Enter, seat::ANY),
+        "dies" => (On::Die, seat::ANY),
+        "upkeep" => (On::Step(1), seat::YOU),
+        "end" => (On::Step(10), seat::YOU),
+        "gain-life" => (On::GainLife, seat::YOU),
+        "draw" => (On::Draw, seat::YOU),
+        // "Whenever you cast a spell" (CR 601.2i).
+        "cast" => (mutation.cast_trigger_on(), seat::YOU),
+        w => return Err(format!("triggered {w:?}")),
+    };
+    let this = if mutation == Mutation::TriggerSourceIgnored {
+        this::ANY
+    } else {
+        t.this
+    };
+    let targets = if mutation == Mutation::TriggerTargetsDropped {
+        Vec::new()
+    } else {
+        words::ability_targets(&t.aim, ids, mutation)
+    };
+    Ok(TriggerRow {
+        on,
+        seat,
+        this,
+        ops: routine(Some(&words::text(&t.does, mutation)))?,
+        consts: words::pool(Vec::new(), &t.aim.filters, ids, mutation),
+        targets,
+    })
+}
+
+/// One activated ability of a row (CR 602.1).
+pub(super) struct AbilityRow {
+    pub(super) cost: Pips,
+    pub(super) tap: bool,
+    pub(super) mana: bool,
+    /// Its targets (an equip ability's creature you control, CR 702.6a).
+    pub(super) targets: Vec<Target>,
+    /// Sorcery timing ("activate only as a sorcery", CR 602.5d).
+    pub(super) timing: Timing,
+    pub(super) ops: Vec<Op>,
+    pub(super) consts: Vec<u32>,
+    pub(super) regs: u8,
+    /// Cost parts past mana and `{T}` (CR 602.2b).
+    pub(super) legs: Vec<Leg>,
+}
+
+/// Routine ids of activated abilities: `ABILITY_ROUTINES + row * 8 + i`,
+/// above every spell row's `row + 1`.
+pub(super) const ABILITY_ROUTINES: u16 = 0x400;
+
+/// Activated abilities per def.
+pub(super) const ABILITIES: usize = 8;
+
+/// One `adds` mana word: a single mana type's units (`{R}`, `{G}{G}`, `{2}`
+/// as colourless), as `gx-state::event::mana::word`.
+pub(super) fn mana_word(m: &str) -> Result<u32, String> {
+    use gx_state::event::mana;
+    let p = pips(m, true)?;
+    let mut kinds = p.iter().enumerate().filter(|(_, n)| **n > 0);
+    match (kinds.next(), kinds.next()) {
+        (Some((ty, &n)), None) if ty < mana::TYPES => {
+            Ok(mana::word(mana::key(0, ty as u8, mana::GENERIC), n))
+        }
+        _ => Err(format!("adds {m}: one mana type per word")),
+    }
+}
+
+/// The 605.1a mana-ability bit of an effect (gx-prog `mana_bit`): no target
+/// (activated abilities have none here), an `ADD_MANA`, no loyalty cost, and
+/// no card moved to or from a library (`DRAW`, `MILL`, `SHUFFLE`, `SEARCH`).
+pub(super) fn mana_ability(ops: &[Op], mutation: Mutation) -> bool {
+    use gx_prog::op::{Instr, Opcode};
+    let codes = || {
+        ops.iter()
+            .filter_map(|o| Instr::decode(*o).ok().map(|i| i.op))
+    };
+    let adds = codes().any(|c| c == Opcode::AddMana);
+    let library = codes().any(|c| {
+        matches!(
+            c,
+            Opcode::Draw | Opcode::Mill | Opcode::Shuffle | Opcode::Search
+        )
+    });
+    match mutation {
+        Mutation::ManaBitIgnored => false,
+        Mutation::AbilityWithoutStack => true,
+        _ => mana_bit(false, adds, false, library),
+    }
+}
+
+fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<AbilityRow, String> {
+    let ops = routine(Some(&words::text(&a.does, mutation)))?;
+    let adds = a
+        .adds
+        .iter()
+        .map(|m| mana_word(m))
+        .collect::<Result<_, _>>()?;
+    let targets = if mutation == Mutation::AbilityTargetsDropped {
+        Vec::new()
+    } else {
+        words::ability_targets(&a.aim, ids, mutation)
+    };
+    Ok(AbilityRow {
+        cost: pips(&a.cost, false)?,
+        tap: a.tap,
+        mana: targets.is_empty() && mana_ability(&ops, mutation),
+        consts: words::pool(adds, &a.aim.filters, ids, mutation),
+        regs: regs_of(Some(&a.does)),
+        ops,
+        legs: words::legs(a, ids, mutation),
+        targets,
+        timing: if a.sorcery && mutation != Mutation::ActivateAnyTime {
+            Timing::Sorcery
+        } else {
+            Timing::Instant
+        },
+    })
+}
+
+/// A def's activated abilities, in printed order.
+pub(super) fn activated(
+    list: &[Activated],
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<Vec<AbilityRow>, String> {
+    list.iter().map(|a| ability_row(a, ids, m)).collect()
+}
+
+/// A def's triggered abilities, at most [`ABILITIES`].
+pub(super) fn triggered(
+    list: &[Triggered],
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<Vec<TriggerRow>, String> {
+    if list.len() > ABILITIES {
+        return Err(format!("at most {ABILITIES} triggered abilities"));
+    }
+    list.iter().map(|t| trigger_row(t, ids, m)).collect()
+}

@@ -4,9 +4,44 @@
 //! of `mutant` unchanged, to keep that file under the line ratchet.
 
 use super::super::{Game, Layout, refused};
-use super::Before;
+use super::{Before, Mutation};
 use crate::run::Refusal;
 use gx_state::zone::{self, Pos, ZoneKind, status};
+
+family! {
+    Moves;
+    /// A draw takes the bottom card of the library (CR 121.1).
+    DrawFromBottom,
+    /// A zone change keeps the old object: its incarnation and its tapped,
+    /// damage and counter fields stay (CR 400.7).
+    MoveKeepsObject,
+    /// A card bound for a library, hand or graveyard goes to its last
+    /// controller's, not its owner's (CR 400.3).
+    MoveToController,
+    /// The draw step draws nothing (CR 504.1).
+    NoTurnDraw,
+    /// The untap step untaps every seat's permanents (CR 502.3).
+    UntapEverySeat,
+    /// Cleanup discards nothing (CR 514.1).
+    NoCleanupDiscard,
+    /// Cleanup removes no damage (CR 514.2).
+    DamageStays,
+    /// A resolved spell goes to exile, not its owner's graveyard (CR 608.2n).
+    SpellExiled,
+}
+
+/// This family's wrong engines, each with the CR ids whose scenarios must
+/// fail on it.
+pub const ALL: &[(M, &[&str])] = &[
+    (M::DrawFromBottom, &["121.1"]),
+    (M::MoveKeepsObject, &["400.7"]),
+    (M::MoveToController, &["400.3"]),
+    (M::NoTurnDraw, &["504.1"]),
+    (M::UntapEverySeat, &["502.3"]),
+    (M::NoCleanupDiscard, &["514.1"]),
+    (M::DamageStays, &["514.2"]),
+    (M::SpellExiled, &["608.2n"]),
+];
 
 /// The kind and seat of a seat-owned zone (library, hand, graveyard).
 fn owned(z: u8, seats: usize) -> Option<(ZoneKind, usize)> {
@@ -31,6 +66,32 @@ fn owned_zone(k: ZoneKind, seat: usize) -> u8 {
 }
 
 impl<G: Layout> Game<G> {
+    /// Breaks the store after an action under a `moves` mutation.
+    pub(super) fn moves_after(&mut self, b: &Before) -> Result<(), Refusal> {
+        match self.mutation {
+            Mutation::MoveKeepsObject => self.keep_objects(b),
+            Mutation::DrawFromBottom => self.draw_from_bottom(b),
+            Mutation::MoveToController => self.move_to_controller(b)?,
+            Mutation::NoTurnDraw if b.decided => {
+                self.undo_moves(b, ZoneKind::Library, ZoneKind::Hand)?;
+            }
+            Mutation::NoCleanupDiscard if b.decided => {
+                self.undo_moves(b, ZoneKind::Hand, ZoneKind::Graveyard)?;
+            }
+            Mutation::DamageStays if b.decided => {
+                for (s, old) in self.g.regions().slots.iter_mut().zip(&b.slots) {
+                    if s.damage == 0 && s.zone == old.zone {
+                        s.damage = old.damage;
+                    }
+                }
+            }
+            Mutation::UntapEverySeat if b.decided => self.untap_all(b),
+            Mutation::SpellExiled if b.decided => self.exile_resolved(b)?,
+            _ => {}
+        }
+        Ok(())
+    }
+
     pub(super) fn keep_objects(&mut self, b: &Before) {
         for (s, old) in self.g.regions().slots.iter_mut().zip(&b.slots) {
             if s.zone != old.zone && old.zone != zone::NONE && s.zone != zone::NONE {

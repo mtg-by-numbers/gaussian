@@ -10,6 +10,87 @@ use gx_state::event::{Event, EventKind, mana};
 use gx_state::zone::{self, status};
 use gx_view::trig_index::stub as trig;
 
+family! {
+    Rules;
+    /// A "one or more" trigger triggers once per object (CR 603.2c).
+    BatchTriggerPerObject,
+    /// An op over several objects emits one batch per object, so a leaving
+    /// watcher no longer looks back at the others (CR 603.10a).
+    BatchSplit,
+    /// State-based actions never see a life total of 0 or less (CR 704.2, 704.5a).
+    SbaSkipped,
+    /// One state-based action per check, not all of them at once (CR 704.3).
+    SbaOneAtATime,
+    /// Lethal damage is ignored (CR 704.5g).
+    LethalIgnored,
+    /// Deathtouch damage is ignored (CR 704.5h).
+    DeathtouchIgnored,
+    /// A creature's toughness reads at least 1 (CR 704.5f).
+    ToughnessFloor,
+    /// No card is legendary: the legend rule is skipped (CR 704.5j).
+    NoLegendRule,
+    /// No card is a planeswalker: 0 loyalty is ignored (CR 704.5i).
+    NoLoyaltyCheck,
+    /// A token outside the battlefield stays (CR 704.5d).
+    TokensStay,
+    /// -1/-1 counters are a kind the checks do not read (CR 704.5q).
+    CountersKept,
+    /// A cast pays nothing: the pool is given back (CR 601.2h).
+    FreeCast,
+    /// The untap step gives priority (CR 502.4, 500.3).
+    PriorityInUntap,
+    /// The cleanup step gives priority (CR 514.3).
+    PriorityInCleanup,
+    /// The upkeep gives no priority: the turn goes on to the draw step (CR 503.1).
+    UpkeepWithoutPriority,
+    /// A compiled trigger's "this" test is dropped: "when this creature
+    /// enters" triggers on any object's move (CR 603.6a).
+    TriggerSourceIgnored,
+    /// A trigger matches the wrong event: a dies trigger reads as an
+    /// enters trigger (CR 603.2).
+    TriggerEventMisread,
+    /// A leaves-the-battlefield trigger does not trigger; other triggers do (CR 603.6c).
+    LeaveTriggersIgnored,
+    /// State-based actions are checked only when the active seat would
+    /// receive priority, not when any seat would (CR 704.2).
+    SbaActiveSeatOnly,
+    /// The cleanup reads no state-based action as performed (its frame's
+    /// `sba` byte ignored): no priority after one, no second cleanup (CR 514.3a).
+    CleanupNoRecheck,
+    /// A departed seat is still in the turn order: each decision verb sees
+    /// it in the game, so it gets priority and its turn begins (CR 800.4k).
+    LeftSeatTakesTurn,
+    /// +1/+1 counters are a kind layer 7c does not read (CR 613.4c).
+    PlusCountersUnread,
+}
+
+/// This family's wrong engines, each with the CR ids whose scenarios must
+/// fail on it.
+pub const ALL: &[(M, &[&str])] = &[
+    (M::BatchTriggerPerObject, &["603.2c"]),
+    (M::BatchSplit, &["603.10a"]),
+    (M::SbaSkipped, &["704.5a"]),
+    (M::SbaOneAtATime, &["704.3"]),
+    (M::LethalIgnored, &["704.5g"]),
+    (M::DeathtouchIgnored, &["704.5h"]),
+    (M::ToughnessFloor, &["704.5f"]),
+    (M::NoLegendRule, &["704.5j"]),
+    (M::NoLoyaltyCheck, &["704.5i"]),
+    (M::TokensStay, &["704.5d", "111.7"]),
+    (M::CountersKept, &["704.5q"]),
+    (M::FreeCast, &["601.2h"]),
+    (M::PriorityInUntap, &["502.4", "500.3"]),
+    (M::PriorityInCleanup, &["514.3"]),
+    (M::UpkeepWithoutPriority, &["503.1"]),
+    (M::TriggerSourceIgnored, &["603.6a"]),
+    (M::LeftSeatTakesTurn, &["800.4k"]),
+    (M::TriggerEventMisread, &["603.2"]),
+    (M::LeaveTriggersIgnored, &["603.6c"]),
+    (M::SbaActiveSeatOnly, &["704.2"]),
+    (M::PlusCountersUnread, &["613.4c"]),
+    (M::CleanupNoRecheck, &["514.3a"]),
+];
+
 /// The upkeep, untap, draw and cleanup indexes of `dsl::STEPS`.
 const UNTAP: u8 = 0;
 const UPKEEP: u8 = 1;
@@ -243,43 +324,6 @@ impl<G: Layout> Game<G> {
                 kind: super::super::verbs::Kind::Verb,
             };
             self.answer(&pass, ans)?;
-        }
-        Ok(())
-    }
-}
-
-impl<G: crate::run::engine::Layout> crate::run::engine::Game<G> {
-    /// A `[setup]` tape result as the mutation reads it.
-    pub(in crate::run::engine) fn mutate_tape(
-        &self,
-        t: &crate::dsl::TapeEntry,
-    ) -> crate::dsl::TapeEntry {
-        use crate::dsl::{Seat, TapeEntry};
-        match (self.mutation, t) {
-            (super::Mutation::SeatingIgnored, TapeEntry::Seating(s)) if self.seats > 0 => {
-                TapeEntry::Seating(Seat((s.0 + 1) % self.seats))
-            }
-            _ => t.clone(),
-        }
-    }
-}
-
-// Moved from `mutant.rs` (w7-token: its line ratchet).
-impl<G: Layout> Game<G> {
-    /// Breaks the deal after `control::game` dealt (CR 103.5).
-    pub(in crate::run::engine) fn mutate_deal(&mut self) -> Result<(), crate::run::Refusal> {
-        if self.mutation != Mutation::DealShort {
-            return Ok(());
-        }
-        for s in 0..self.seats as usize {
-            let mut r = self.g.regions();
-            let Some(&slot) = zone::segment(r.order, r.zones, r.index, zone::hand(s)).first()
-            else {
-                continue;
-            };
-            r.parts()
-                .move_slot(slot, zone::hand(s), zone::library(s), zone::Pos::Top)
-                .map_err(|e| super::super::refused(format!("{e:?}")))?;
         }
         Ok(())
     }
