@@ -1,0 +1,87 @@
+# CR 613 Interaction of Continuous Effects
+
+The layer system is the `gx-view::derive` stage walk: every effect part names
+one stage (`1a` to `7d`, `player`, `rules`), each stage applies CDA entries
+first, then timestamp order corrected by the dependency graph, and the walk
+runs only over the re-derive set. Timestamps are written by `gx-core::event`.
+Mechanism: [continuous effects and layers](../hld/06-layers.md); layer 1
+inputs: [copies, faces and merged permanents](../hld/11-copy-faces.md). Terms:
+[glossary](../glossary.md).
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 613 | Group title | none | `definition` | none |
+| 613.1 | Characteristics start from the object and apply effects layer by layer | `gx-view::derive` stage walk from layer-0 values | `view` | follows |
+| 613.1a | Layer 1: copiable values | `gx-view::chars` stages 1a and 1b | `view` | partial: copy as face swap |
+| 613.1b | Layer 2: control | `gx-view::derive` stage 2, output `CONTROLLER` | `view` | follows |
+| 613.1c | Layer 3: text | `gx-view::derive` stage 3, output text map | `view` | follows |
+| 613.1d | Layer 4: types | `gx-view::derive` stage 4 | `view` | follows |
+| 613.1e | Layer 5: colours | `gx-view::derive` stage 5 | `view` | follows |
+| 613.1f | Layer 6: abilities, keyword counters, can't-have | `gx-view::derive` stage 6; keyword counters as entries stamped by 613.7c | `view` | partial: keyword counters lose regardless of stamp |
+| 613.1g | Layer 7: P/T | `gx-view::derive` stages 7a to 7d | `view` | partial: 7d gaps |
+| 613.2 | Sublayers of layer 1, each in timestamp order | `gx-view::ce` stage order for 1a, 1b | `view` | partial: as-enters copiable P/T unchecked |
+| 613.2a | 1a: copy effects and copiable-value changes | `gx-view::chars` stage 1a over `CopyVal` | `view` | partial |
+| 613.2b | 1b: face-down profile | `gx-view::chars` stage 1b | `view` | follows |
+| 613.2c | After layer 1, the result is the copiable values | `gx-view::chars` `CHARS_COPY` | `view` | follows |
+| 613.3 | Layers 2 to 6: CDAs first, then timestamp order | `gx-view::ce` stage order sort key (cda, ts, order) | `view` | follows |
+| 613.4 | Sublayers of layer 7, each in timestamp order | `gx-view::ce` stage order for 7a to 7d | `view` | partial: 7d gap |
+| 613.4a | 7a: CDA P/T | `gx-view::derive` stage 7a | `view` | follows |
+| 613.4b | 7b: set P/T, base P/T | `gx-view::derive` stage 7b | `view` | follows |
+| 613.4c | 7c: modify P/T and P/T counters | `gx-view::derive` stage 7c; counters as one entry per kind | `view` | follows |
+| 613.4d | 7d: switch | `gx-view::derive` stage 7d | `view` | follows |
+| 613.5 | The system is applied continuously and automatically | `gx-view::derive` pull refresh before any read; `gx-core::verify` | `view` | follows |
+| 613.6 | An effect with parts in several layers applies each in its own; once started it continues to the same objects | `gx-view::derive` `started` bit and fixed members across stages | `view` | partial |
+| 613.7 | Timestamp order within a stage | `gx-view::ce` stage order | `view` | follows |
+| 613.7a | A static's effect takes the later of its object's and its granting effect's stamps | `gx-view::ce` entry stamp; restamp keeps relative order | `view` | partial: grant's own stamp ignored |
+| 613.7b | A resolution effect is stamped when created | `gx-core::event` `CeAdd` | `event` | follows |
+| 613.7c | Counters are stamped; a new counter of a kind already present shares its stamp | `gx-core::event` `AddCounters` keyword-counter stamps | `event` | partial: keyword counters at base |
+| 613.7d | Entering a zone stamps the object | `gx-core::event` `ZoneMove` | `event` | follows |
+| 613.7e | Attaching stamps the Aura, Equipment or Fortification | `gx-core::event` `Attach` | `event` | follows |
+| 613.7f | Turning face up or down stamps the permanent | `gx-core::event` `TurnFaceUp`, `TurnFaceDown` | `event` | follows |
+| 613.7g | Transforming or converting stamps the permanent | `gx-core::event` `Transform`, `Convert` | `event` | follows |
+| 613.7h | Plane, phenomenon and scheme cards are stamped when turned face up | `gx-core::event` `TurnFaceUp` in the command zone | `event` | unknown: variant cards |
+| 613.7i | Vanguard cards are stamped at game start | `gx-core::control::game` start | `event` | unknown |
+| 613.7j | Conspiracies are stamped at game start and again when turned face up | `gx-core::control::game` start; `TurnFaceUp` | `event` | unknown |
+| 613.7k | Stickers are stamped when put on, and again when their object is | `gx-core::event` sticker record stamp | `event` | unknown |
+| 613.7m | Simultaneous stamps: APNAP, each player choosing their own order | `gx-core::control::choose` stamp order decision, then `gx-core::event` | `decision` | unknown |
+| 613.7n | An object's own statics are stamped before a simultaneous resolution effect on it | `gx-core::event` stamp assignment order | `event` | unknown |
+| 613.8 | Dependency can override timestamp order | `gx-view::ce` dependency graph per stage | `view` | partial |
+| 613.8a | What "depends on" means | `gx-view::ce` candidate mask from program read-sets and write-sets, confirmed by trial | `view` | partial |
+| 613.8b | Dependents wait for their providers; loops fall back to timestamp | `gx-view::ce` Tarjan SCC over the stage graph | `view` | partial: loops fall back to timestamp |
+| 613.8c | Re-evaluate after each application | `gx-view::derive` re-trial of candidate pairs after each pick | `view` | partial: layer 6 graph not re-evaluated |
+| 613.9 | One effect can override another by its result | `gx-view::derive` later application wins in the working values | `view` | follows |
+| 613.10 | Effects on players are applied after layers, in timestamp order | `gx-view::derive` `player` stage into seat characteristics | `view` | follows |
+| 613.11 | Effects on game rules, in timestamp order | `gx-view::derive` `rules` stage into the rules record read by checks | `view` | follows |
+
+## How the reference engines do it
+
+```mermaid
+xychart-beta
+  title "CR 613: gorge statuses over 41 rows"
+  x-axis ["follows", "partial", "unknown", "deviates", "not-impl"]
+  y-axis "rows" 0 --> 41
+  bar [22, 13, 6, 0, 0]
+```
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`abilityDependencyOrder`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/chars/derive.go#L899), [layer-4 order](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/chars/types.go#L231) | partial | Dependency is simulated only in layers 4 and 6 and only against the object being derived; 613.8c is not re-evaluated in layer 6 (coverage note); variant-card stamps unknown. |
+| Forge | [`findStaticAbilityToApply`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameAction.java#L1273) | 613.8a partial, 613.8b, 613.8c correct | Each pick tries every other static, applies and undoes it, and checks existence, affected set and, in the control layer only, result; simple cycles' edges are removed and the earliest effect with no remaining dependency applies. |
+| XMage | [`applyLayer`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/effects/ContinuousEffects.java#L1167), [`isDependentTo`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/effects/ContinuousEffectImpl.java#L404) | 613.8a wrong in general | Dependency is a match of tags declared per effect class, not a test of whether applying one changes the other; effects without tags are timestamp-ordered even when they interact. |
+| phase.rs | [`dependency_application_order`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/layers.rs#L10142), [`depends_on`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/layers.rs#L10695) | 613.8b correct; 613.8a partial | Loops via Tarjan SCC with timestamp order inside and outside providers still waited on. The predicate marks a dependency from the effect kind and what the filter mentions, without checking that applying changes anything. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| A land-animating effect and a later "all lands are Forests"-style type change: dependency orders them | 613.8a, 613.8b |
+| Three-effect dependency loop in layer 4 | 613.8b |
+| An effect that becomes independent after another applies changes the order mid-stage | 613.8c |
+| Switch P/T after +1/+1 counters and a pump | 613.4c, 613.4d |
+| Base P/T set by an effect, then a pump, then a counter | 613.4b, 613.4c |
+| Two Auras attached at once by one player in a chosen order | 613.7e, 613.7m |
+| A permanent that enters with a characteristic-setting effect and its own static | 613.7n, 611.2e |
+| Player hexproof granted by a static, then removed | 613.10 |
+| Maximum hand size changed by two effects | 613.11 |

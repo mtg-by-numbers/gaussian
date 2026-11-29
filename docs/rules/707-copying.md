@@ -1,0 +1,65 @@
+# CR 707 Copying Objects
+
+A copy effect is a stage-1a entry whose value is a 4-byte `CopyVal` snapshot of
+the original's copiable values, with copy exceptions as a chained patch; tokens
+and spell copies carry the same `CopyVal` as their base. Copies of spells and
+abilities are new stack objects made by `memcpy` of the stack record.
+Mechanism: [copies, faces and merged permanents](../hld/11-copy-faces.md),
+[continuous effects and layers](../hld/06-layers.md). Terms: [glossary](../glossary.md).
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 707 | Group title | none | `definition` | none |
+| 707.1 | Becoming a copy, token copies, spell and ability copies | `gx-core::exec` copy ops | `op` | follows |
+| 707.2 | A copy takes the copiable values; on the stack, also the choices made | `gx-view::chars` stage 1a `CopyVal`; stack record choices copied | `view` | follows |
+| 707.2a | Colour and abilities come with the copied values, not as a separate copy | `gx-view::chars` colour derived from copied cost and indicator | `view` | follows |
+| 707.2b | Later changes to the original's copiable values do not reach the copy | `gx-core::event` `CeAdd` stores the snapshot | `event` | follows |
+| 707.2c | A copy effect from a static takes its values when it applies | `gx-view::chars` snapshot taken as the static's entry applies each walk | `view` | unknown: not located |
+| 707.3 | The copy's values are the copied information as modified by its status; copies of a copy see the same | `gx-view::chars` `CopyVal` with patch chain | `view` | follows |
+| 707.4 | A permanent that copies something else changes values without changing zone | `gx-core::event` `CeAdd` stage 1a on the same ObjRef | `event` | follows |
+| 707.5 | Entering "as a copy" means it is a copy as it enters | `gx-core::replace` enters-as-copy replacement sets the base before `ZoneMove` | `index` | follows |
+| 707.6 | Choices made for the original are not copied; as-enters choices are made again | `gx-core::control::choose` as-enters choice for the copy | `decision` | follows |
+| 707.7 | Copied linked abilities stay linked on the copy | `gx-compile::routine` links by ability index within a face | `compile` | partial: links per host object |
+| 707.8 | Copying a double-faced or melded permanent uses the face currently up | `gx-view::chars` snapshot names the face up | `view` | follows |
+| 707.8a | A token copy of a double-faced object is double-faced too | `gx-core::exec` token base keeps the card and face | `op` | follows |
+| 707.9 | Copy effects may carry modifications or exceptions | `gx-core::store` patch pool | `table` | follows |
+| 707.9a | An ability gained in the copying is part of the copiable values | patch kind "abilities" | `table` | partial: limited kinds |
+| 707.9b | A modified characteristic becomes part of the copiable values | patch chain on `CopyVal` | `table` | partial: limited kinds |
+| 707.9c, 707.9d | Exceptions that keep original values, including CDAs tied to them | patch kind "keep", which drops the copied CDA for that characteristic | `table` | follows |
+| 707.9e | Additional effects that ride with a copy replacement | `gx-core::replace` rider routine after the copy is set | `index` | partial: no check for a later copy |
+| 707.9f | Conditional exceptions judged on the copy's values | `gx-view::chars` patch condition evaluated after the copy is applied | `view` | partial |
+| 707.9g | Copy replacements linked to triggers in the same paragraph | `gx-compile::routine` link the replacement and trigger (603.11) | `compile` | unknown: not located |
+| 707.10 | Copying a spell or ability puts a copy on the stack; it is not cast or activated | `gx-core::exec` `COPY_STACK_OBJECT` | `op` | partial |
+| 707.10a | Spell copies outside the stack, and card copies outside the stack or battlefield, cease to exist | `gx-core::control::sba` (704.5d) | `check` | follows |
+| 707.10b | An ability copy has the original's source | `gx-core::exec` copy keeps the source ObjRef | `op` | follows |
+| 707.10c | The copy's controller may choose new targets | `gx-core::control::choose` new-targets decision during the copying resolution | `decision` | follows |
+| 707.10d | A copy for each player or object the original could target | `gx-core::exec` loop over `gx-core::target` legal candidates | `op` | partial |
+| 707.10e | A copy with a specified new target | `gx-core::exec` copy with target operand | `op` | partial |
+| 707.10f | A permanent spell copy becomes a token as it resolves | `gx-core::control::resolve` (608.3f) | `frame` | follows |
+| 707.10g | A copy of a double-faced permanent spell is double-faced | `gx-core::exec` copy keeps the card and face | `op` | follows |
+| 707.11 | Effects that refer to a permanent by name keep tracking it | `gx-compile::routine` self-reference by ObjRef, never by name | `compile` | follows |
+| 707.12, 707.12a | Casting a copy follows casting rules; each of several copies chosen separately | `gx-core::control::cast` casting a copy object made in the original's zone | `frame` | partial: copy made in a holding zone |
+| 707.13 | Copy of a card defined by name | `gx-core::exec` token base from the program's card by name | `op` | not-impl |
+| 707.14 | Note a card's name in a graveyard, create a copy later | `gx-core::exec` stores the card id in a `CeRecord` register | `op` | unknown |
+
+## How the reference engines do it
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`Object` copied face](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/state/object.go#L820) | follows 19 of 34, partial 10 | A copy reads a by-value snapshot of the source face; exceptions cover a fixed set of kinds; 707.13 not implemented. |
+| Forge | [`Card.addCloneState`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/card/Card.java#L4243), [`copyCopiableCharacteristics`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/card/CardCopyService.java#L140) | 707.2b, 707.4 correct; others not established | Copy effects push a clone state keyed by timestamp onto the same card, so the latest copy wins and the object does not change zone. |
+| XMage | [`CopyEffect.apply`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/effects/common/CopyEffect.java#L89) | 707.2, 707.2b correct; 707.9 not established | The effect keeps its own copy of the source taken at start and writes name, colour, cost, types and abilities at layer 1a after every reset. |
+| phase.rs | [`become_copy::resolve`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/effects/become_copy.rs#L20) | not established | Copy values are read once through one authority, with last known values when the source has left; installed as a layer-1 modification. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Copy a creature, then pump the original: copy unchanged | 707.2b |
+| Copy a copy that gained flying as an exception: second copy has flying | 707.9a, 707.3 |
+| Copy with "except it isn't legendary" of a legendary creature with a CDA | 707.9b, 707.9d |
+| Copy a spell and choose new targets; the copy is not cast (no cast trigger) | 707.10, 707.10c |
+| Copy a permanent spell: resolves as a token | 707.10f |
+| Token copy of a transformed permanent can transform back | 707.8, 707.8a |

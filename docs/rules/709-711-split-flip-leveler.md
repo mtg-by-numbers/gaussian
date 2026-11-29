@@ -1,0 +1,68 @@
+# CR 709 to 711 Split Cards, Flip Cards and Leveler Cards
+
+Split, Room and flip cards are rows of the face table with a layout tag; which
+row is up is face state, and layer 0 reads it. Room doors and leveler bands are
+keyword expansions: door designations gate statics, level bands are statics
+conditioned on level counters. Mechanism:
+[copies, faces and merged permanents](../hld/11-copy-faces.md). Terms:
+[glossary](../glossary.md).
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 709 | Group title | none | `definition` | none |
+| 709.1, 709.2 | Two faces on one card; it is one card | `gx-compile::layout` split layout, left and right rows | `compile` | follows: one object, two faces |
+| 709.3 | Choose the half before casting | `gx-core::control::cast` 601.2a half choice | `frame` | follows |
+| 709.3a | Only the chosen half is checked for castability and goes on the stack | `gx-view::cast_cand` per-half candidates | `view` | follows |
+| 709.3b | On the stack only the cast half exists | `gx-view::chars` layer 0 reads `cast_as` half | `view` | follows |
+| 709.3c | A cast copy of a split card keeps both halves separately | `gx-core::exec` copy keeps the card | `op` | follows: untested |
+| 709.4 | Outside the stack, both halves combined | `gx-view::chars` layer 0 combined row | `view` | follows |
+| 709.4a | A split card has two names; either can be chosen | `gx-core::control::choose` name choice lists both | `decision` | follows |
+| 709.4b | Combined mana cost; colours and mana value from it | `gx-compile::layout` combined row cost | `compile` | partial: off-stack abilities unverified |
+| 709.4c | Every card type and ability of both halves | `gx-compile::layout` combined row | `compile` | partial |
+| 709.4d | A fused split spell has both halves combined | `gx-view::chars` layer 0, `cast_as` fused | `view` | follows |
+| 709.5 | Shared type line: two statics, one per half | `gx-compile::keyword` Room expansion | `compile` | follows |
+| 709.5a | Each half has the shared types | `gx-compile::layout` Room rows | `compile` | follows |
+| 709.5b | Each half's existence is copiable, even on the stack | `gx-view::chars` `CopyVal` keeps both rows | `view` | follows: copy case unverified |
+| 709.5c | Left and right unlocked are designations | `gx-core::store` `DESIGNATION` bits | `table` | follows |
+| 709.5d | A cast half enters unlocked | `gx-core::zone` `ZoneMove` sets the designation | `event` | follows |
+| 709.5e | Paying a locked half's cost unlocks it, sorcery speed | `gx-core::control::priority` unlock special action (116.2m) | `frame` | follows |
+| 709.5f, 709.5g | Effects that unlock or lock a half | `gx-core::exec` `Designate` op | `op` | follows |
+| 709.5h, 709.5i | Triggers on unlocking a half and on fully unlocking | `gx-core::trigger` on `Designate` | `index` | follows |
+| 709.5j | A door is a half | `gx-compile::filter` door is half | `compile` | follows |
+| 710 | Group title | none | `definition` | none |
+| 710.1 | Flip cards: two-part frame, normal right side up | `gx-compile::layout` flip layout, main and flipped rows | `compile` | follows |
+| 710.1a, 710.1b | Top half normal; bottom half used only when flipped | `gx-compile::layout` flipped row | `compile` | follows |
+| 710.1c | Colour and cost do not change on flipping; external effects still apply | `gx-compile::layout` flipped row repeats the cost | `compile` | follows |
+| 710.2 | Elsewhere, and before flipping, only the normal half | `gx-view::chars` layer 0 | `view` | follows |
+| 710.3 | Physical clarity of flipped status | `gx-view::seat_view` flipped bit shown | `view` | n/a: physical |
+| 710.4 | Flipping is one way; a flipped permanent stays the same object | `gx-core::exec` `Flip` check; flag never clears | `op` | follows |
+| 710.5 | Choosing the alternative name | `gx-core::control::choose` name choice | `decision` | follows |
+| 711 | Group title | none | `definition` | none |
+| 711.1 | Leveler frame: striated text box, three P/T boxes | `gx-compile::keyword` level-up expansion | `compile` | follows |
+| 711.2, 711.2a, 711.2b | Level symbols are statics: band abilities and base P/T while the count is in range | `gx-compile::keyword` statics conditioned on `COUNTERS` level | `compile` | follows |
+| 711.3 | Striations have no other meaning | none | `definition` | follows |
+| 711.4 | Other abilities work normally; level up is activated | `gx-compile::keyword` level up as an activated ability | `compile` | follows |
+| 711.5 | Below the first band: uppermost P/T | `gx-compile::layout` printed P/T row | `compile` | follows |
+| 711.6 | Off the battlefield: uppermost P/T | `gx-compile::layout` printed P/T row | `compile` | follows |
+| 711.7 | Class levels are not level up | `gx-compile::keyword` class bars are separate (716) | `compile` | follows |
+
+## How the reference engines do it
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | 709 to 711 coverage rows | 709 follows 20 of 23; 710 and 711 follow every traced row | Split cards are one object with two faces; Rooms use designations and an unlock special action; 709.4b and c off-stack abilities unverified. |
+| Forge | [`getFaceupCardStateName`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/card/Card.java#L4313) | 710 correct for display | A flipped card shows its flipped state when it has one; other states (halves) are separate named states. |
+| XMage | not read | not established | |
+| phase.rs | [`GameObject.flipped`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/game_object.rs#L744) | not established | A boolean on the object; behaviour not traced. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Discard a split card to "discard a card with mana value 4 or more": combined value counts | 709.4b |
+| Fuse both halves: one spell with both halves' text | 709.4d |
+| Unlock a Room's second door: unlock trigger and full-unlock trigger | 709.5e, 709.5h, 709.5i |
+| Flip a flip card, then bounce it: returns unflipped | 710.2, 710.4 |
+| Leveler at level 4 in a 4 to 7 band, then a level counter removed | 711.2a, 711.5 |
