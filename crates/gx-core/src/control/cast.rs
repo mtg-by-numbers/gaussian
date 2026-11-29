@@ -53,7 +53,7 @@ pub use autopay::autopay_on;
 mod begin;
 mod resolving;
 pub use begin::{Ready, begin, open, prepare};
-use candidates::{candidates, first_candidate};
+use candidates::{candidates, targets_feasible};
 pub use resolving::{begin_resolving, flag};
 
 const H: usize = FrameHeader::SIZE;
@@ -203,14 +203,8 @@ fn castable_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return Ok(false);
     }
-    // 601.2d: each target of a divided spell gets at least one.
-    if spell.divide > 0 && spell.targets.len() > usize::from(spell.divide) {
+    if !targets_feasible(cx, &spell, slot, seat)? {
         return Ok(false);
-    }
-    for t in spell.targets {
-        if first_candidate(cx, t, slot, seat)?.is_none() {
-            return Ok(false);
-        }
     }
     // The locked total depends only on the card and face (cost statics are
     // not read yet), so a copy of the last card has the same answer.
@@ -329,23 +323,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return abandon(cx, f);
     };
     match f.pc {
-        stage::PROPOSE => {
-            let b = cx.batch()?;
-            let ev = Event::new(K::PushSpell, b)
-                .with_a(o.to_u32())
-                .with_b(u32::from(spell.routine))
-                .with_seat(seat);
-            let new = cx.emit_with(&ev, &[])?;
-            cx.set(at + OBJ, 4, u64::from(new.to_u32()))?;
-            cx.set(at + N_TGT, 1, spell.targets.len().min(8) as u64)?;
-            let next = if spell.modes > 0 || spell.x {
-                stage::ANNOUNCE
-            } else {
-                stage::TARGETS
-            };
-            cx.set_pc(f.at, next)?;
-            Ok(Flow::Continue)
-        }
+        stage::PROPOSE => propose(cx, f, o, &spell, seat),
         stage::ANNOUNCE => {
             let part = cx.read(at + PART, 1) as u8;
             if announcing(&spell, part).is_some() {
@@ -422,6 +400,58 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         stage::COMMIT => commit(cx, f, o, seat),
         _ => Err(StepError::BadFrame(f.at)),
     }
+}
+
+/// Stage 0 (601.2a): `PushSpell` through `act`, then the card's new
+/// object on the stack, the target count and the next stage.
+fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    spell: &Spell<'_>,
+    seat: u8,
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    // 601.2a through `act` (D4; REVIEW-main-c078104 F24), so
+    // replacements and triggers see the move. [`flag::PUSHED`] is
+    // set first: a proposal that waits in a `Replace` frame comes
+    // back here and only reads the result.
+    let fl = cx.read(at + FLAGS, 1) as u8;
+    if fl & flag::PUSHED == 0 {
+        cx.set(at + FLAGS, 1, u64::from(fl | flag::PUSHED))?;
+        let ev = Event::new(K::PushSpell, 0)
+            .with_a(o.to_u32())
+            .with_b(u32::from(spell.routine))
+            .with_seat(seat);
+        if super::step::propose_one(cx, f.at, ev)? == super::step::Proposed::Suspended {
+            return Ok(Flow::Continue);
+        }
+    }
+    // The card on the stack is a new object (400.7): its slot's
+    // incarnation now. A move replaced away is no cast.
+    let new = {
+        let r = cx.g.regions();
+        let stack = zone::stack(r.n);
+        r.slots
+            .get(o.slot as usize)
+            .filter(|s| s.zone == stack)
+            .map(|s| ObjRef {
+                slot: o.slot,
+                incarnation: s.incarnation,
+            })
+    };
+    let Some(new) = new else {
+        return abandon(cx, f);
+    };
+    cx.set(at + OBJ, 4, u64::from(new.to_u32()))?;
+    cx.set(at + N_TGT, 1, spell.targets.len().min(8) as u64)?;
+    let next = if spell.modes > 0 || spell.x {
+        stage::ANNOUNCE
+    } else {
+        stage::TARGETS
+    };
+    cx.set_pc(f.at, next)?;
+    Ok(Flow::Continue)
 }
 
 /// The targets of stack object `o` (the targets pool run `targets_at`
@@ -638,25 +668,56 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The mana window's list (CR 601.2g, 605.3a): the caster's mana
-/// abilities, then `DONE` (pay now) when the pool pays the locked total.
+/// abilities, then `DONE` (pay now) when the pool pays the locked total,
+/// or [`ABANDON`] when neither the pool nor the abilities it could still
+/// activate can pay it: a window always has a way out (601.2h, 734.1;
+/// REVIEW-main-c078104 F24).
 fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     sink: &mut Sink,
 ) {
-    let at = f.at as usize;
-    let seat = cx.read(at + SEAT, 1) as u8;
+    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     super::activate::list_paying(cx, seat, sink);
-    let t = cx.read(at + PLAN, 8).to_le_bytes();
-    let cells = mana::pool(cx.g, seat);
-    if mana::plan(&cells, &t, 0).is_some() {
+    if pool_pays(cx, f, seat) {
         sink.push(code(class::DONE, 0));
+    } else if stuck(cx, f, seat) {
+        sink.push(code(class::DONE, ABANDON));
     }
+}
+
+/// The `DONE` operand that abandons a cast the window can never pay: the
+/// payment fails and the cast rolls back to its mark (601.2h, 734.1).
+pub const ABANDON: u32 = 1;
+
+/// Whether neither `seat`'s pool nor the mana abilities it could still
+/// activate pay the frame's locked total (the listing's potential, 601.2g).
+/// Run only when the pool alone cannot pay, so a window that pays costs
+/// nothing more.
+fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> bool {
+    let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+    let cells = super::activate::potential(cx, seat);
+    mana::plan(&cells, &t, 0).is_none()
+}
+
+/// Whether `seat`'s pool pays the frame's locked total now (601.2h).
+fn pool_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> bool {
+    let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+    let cells = mana::pool(cx.g, seat);
+    mana::plan(&cells, &t, 0).is_some()
 }
 
 /// Answers the mana window: a mana ability pushes its `Activate` frame
 /// above this one (CR 605.3b; the window is posed again when it pops);
-/// `DONE` moves on to payment (601.2h).
+/// `DONE` moves on to payment (601.2h); [`ABANDON`] to one that fails.
 fn answer_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -671,11 +732,16 @@ fn answer_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             }
             super::activate::begin(cx, seat, slot, i)
         }
-        // `DONE` only as `window` lists it: once the pool pays (F23).
+        // `DONE` only as `window` lists it: once the pool pays (F23), or
+        // as [`ABANDON`] once nothing can (payment fails, the cast rolls
+        // back; F24).
         class::DONE => {
-            let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
-            let cells = mana::pool(cx.g, seat);
-            if mana::plan(&cells, &t, 0).is_none() {
+            let ok = match arg_of(action) {
+                0 => pool_pays(cx, f, seat),
+                ABANDON => !pool_pays(cx, f, seat) && stuck(cx, f, seat),
+                _ => false,
+            };
+            if !ok {
                 return Err(StepError::OutOfRange);
             }
             cx.set_pc(f.at, stage::PAY)

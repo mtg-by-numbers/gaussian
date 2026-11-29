@@ -57,6 +57,7 @@ fn every_class_decodes_as_encoded() {
     assert_eq!(decode(code(class::CHOOSE, 7)), Action::Choose { n: 7 });
     assert_eq!(decode(code(class::ORDER, 1)), Action::Order { row: 1 });
     assert_eq!(decode(code(class::DONE, 0)), Action::Done);
+    assert_eq!(decode(code(class::DONE, 1)), Action::Abandon);
     assert_eq!(target(OBJECT_BASE - 1), Ref::Seat(15));
     assert_eq!(target(OBJECT_BASE + 400), Ref::Object(400));
     assert_eq!(combat::TARGET_OBJ, OBJECT_BASE);

@@ -440,3 +440,41 @@ fn combat_removing_the_only_attacker_keeps_the_combat_steps() {
         "the fold's BEGIN_COMBAT"
     );
 }
+
+/// CR 506.4, 702.26b (REVIEW-main-c078104 F26): an attacker that phases out
+/// is removed from combat by the combat check before damage; it deals no
+/// damage and is not attacking when it phases in again.
+#[test]
+fn combat_a_phased_out_attacker_leaves_combat() {
+    let mut w = W::new(7);
+    let a = w.active();
+    let def = next(a);
+    let bear = w.create(BIG, a, 0);
+    let d = w.to(DecisionKind::DeclareAttackers);
+    let from = w.log.n;
+    let o = w.apply(&d, 0);
+    let o = w.until(o, |_, d| d.kind == DecisionKind::Priority);
+    let Outcome::Decision(p) = o else {
+        panic!("{o:?}")
+    };
+    assert_ne!(w.g.slots[bear.slot as usize].status & status::ATTACKING, 0);
+    w.g.slots[bear.slot as usize].status |= status::PHASED_OUT;
+    let armed = gx_alloc::check::arm();
+    let o = w.apply(&p, 0);
+    let _ = w.until(o, |w, _| w.rows_in_combat() == 0);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(w.rows(from, K::DamageDealt).count(), 0);
+    assert_eq!(w.life(def as usize), 20);
+    // Removed by the check before damage, not by the end of combat (511.3).
+    let pos = |w: &W, f: &dyn Fn(&Event) -> bool| (from..w.log.n).find(|&i| f(&w.log.ev[i]));
+    let removed = pos(&w, &|e| {
+        e.event_kind() == Some(K::RemoveFromCombat) && e.a == bear.to_u32()
+    })
+    .expect("removed from combat");
+    let end =
+        pos(&w, &|e| e.event_kind() == Some(K::StepBegin) && e.c() == 8).unwrap_or(usize::MAX);
+    assert!(
+        removed < end,
+        "506.4: removed at {removed}, end of combat at {end}"
+    );
+}

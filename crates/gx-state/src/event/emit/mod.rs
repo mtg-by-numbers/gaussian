@@ -75,6 +75,7 @@ pub use marks::{
 pub use moves::{CREATE_COPY, CREATE_TOKEN, SOURCELESS};
 pub use objects::DEALT_COMBAT;
 pub use sets::{COLLECT_NONE, MAX_SETS, RESOLVE_KIND, tail as set_tail};
+pub use shields::shield_flag;
 pub use triggers::{
     LKI_WORDS as TRIG_LKI_WORDS, NO_LKI, RECORD_WORDS as TRIG_RECORD_WORDS, bytes_to_words,
     delayed_from_bytes, delayed_to_bytes, lki_from_bytes, lki_to_bytes, pend, pending_from_bytes,

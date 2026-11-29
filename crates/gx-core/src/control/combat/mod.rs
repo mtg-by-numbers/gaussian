@@ -313,15 +313,16 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         };
         let o = ObjRef::from_u32(c.obj);
-        let Some(u) = unit(cx, o.slot as usize).filter(|u| u.obj == o) else {
-            continue;
-        };
-        let creature = u.types & ty::CREATURE != 0;
-        let gone = match c.flags & combat_role::MASK {
-            combat_role::ATTACKER => !creature || u.controller != active,
-            combat_role::BLOCKER => !creature || def & (1u8 << (u.controller & 7)) == 0,
-            combat_role::ATTACKED => u.types & (ty::PLANESWALKER | ty::BATTLE) == 0,
-            _ => false,
+        // A phased-out combatant is treated as though it does not exist
+        // and leaves combat (CR 506.4, 702.26b; REVIEW-main-c078104 F26):
+        // `unit` reads it as absent, so it is tested first.
+        let gone = if phased_out(cx.g, o) {
+            true
+        } else {
+            let Some(u) = unit(cx, o.slot as usize).filter(|u| u.obj == o) else {
+                continue;
+            };
+            leaves(&u, c.flags, active, def)
         };
         if gone {
             let ev = gx_state::event::Event::new(gx_state::event::EventKind::RemoveFromCombat, 0)
@@ -331,6 +332,27 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     super::step::propose(cx, at, k)
+}
+
+/// Whether live object `o` is phased out (CR 702.26b).
+fn phased_out<G: EmitStore>(g: &mut G, o: ObjRef) -> bool {
+    g.regions()
+        .slots
+        .get(o.slot as usize)
+        .is_some_and(|s| s.incarnation == o.incarnation && s.status & status::PHASED_OUT != 0)
+}
+
+/// Whether combatant `u` with row flags `flags` leaves combat (CR 506.4,
+/// 506.4d, 506.4e): not a creature, a controller change, or an attacked
+/// permanent no longer a planeswalker or battle.
+fn leaves(u: &Unit, flags: u8, active: u8, def: u8) -> bool {
+    let creature = u.types & ty::CREATURE != 0;
+    match flags & combat_role::MASK {
+        combat_role::ATTACKER => !creature || u.controller != active,
+        combat_role::BLOCKER => !creature || def & (1u8 << (u.controller & 7)) == 0,
+        combat_role::ATTACKED => u.types & (ty::PLANESWALKER | ty::BATTLE) == 0,
+        _ => false,
+    }
 }
 
 /// One `RemoveFromCombat` row per live combatant, staged from row `from` of

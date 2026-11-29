@@ -226,6 +226,17 @@ pub fn start<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     setup: &super::game::Setup<'_>,
     commanders: &[&[u16]],
 ) -> Result<(), StepError> {
+    start_with(cx, setup, commanders, super::game::Options::DEFAULT)
+}
+
+/// [`start`] with game options (05 "Automatic payment"; F34: a Commander
+/// game keeps them, as [`super::game::start_with`] does).
+pub fn start_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    setup: &super::game::Setup<'_>,
+    commanders: &[&[u16]],
+    options: super::game::Options,
+) -> Result<(), StepError> {
     let has_rule = gx_prog::format::format(setup.format).is_some_and(|f| f.commander.is_some());
     let want: usize = commanders.iter().map(|c| c.len()).sum();
     let free = {
@@ -240,7 +251,7 @@ pub fn start<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return Err(StepError::BadSetup);
     }
-    super::game::start(cx, setup)?;
+    super::game::start_with(cx, setup, options)?;
     let n = cx.g.regions().n;
     for (seat, list) in commanders.iter().enumerate() {
         for (k, &card) in list.iter().enumerate() {

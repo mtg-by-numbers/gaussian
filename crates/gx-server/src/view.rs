@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 
 use gx_core::control::Topic;
 use gx_core::legal::operand::{self, Action, Ref};
-use gx_core::legal::{class, class_of};
+use gx_core::legal::{self, class, class_of};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::zone::{self, ZoneKind};
 use gx_view::ce::part::Program;
@@ -373,7 +373,12 @@ pub const fn act_name(c: u8) -> &'static str {
 pub fn write_option(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, code: u32, topic: Topic) {
     o.obj();
     o.int("id", i64::from(code));
-    o.str("act", act_name(class_of(code)));
+    let name = if code == legal::code(class::DONE, gx_core::control::cast::ABANDON) {
+        "abandon"
+    } else {
+        act_name(class_of(code))
+    };
+    o.str("act", name);
     match operand::decode(code) {
         Action::PlayLand { slot } | Action::Cast { slot } => {
             src(o, f, slot);

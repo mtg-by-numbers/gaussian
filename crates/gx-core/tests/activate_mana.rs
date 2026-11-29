@@ -39,6 +39,14 @@ const STONE_ROUTINE: u16 = 20;
 const IDOL_ROUTINE: u16 = 21;
 const RED: u32 = mana::word(mana::key(0, 3, mana::GENERIC), 1);
 const CONSTS: [u32; 1] = [RED];
+/// "Ember Sieve": `{R}`: add `{G}`. A mana ability with a mana cost, no tap.
+const SIEVE: u16 = 5;
+/// "Moss Font": add `{G}`, no cost at all: always activatable.
+const FONT: u16 = 6;
+const SIEVE_ROUTINE: u16 = 23;
+const FONT_ROUTINE: u16 = 24;
+const GREEN: u32 = mana::word(mana::key(0, 4, mana::GENERIC), 1);
+const GREEN_CONSTS: [u32; 1] = [GREEN];
 
 struct Book {
     spell: [Op; 2],
@@ -78,16 +86,19 @@ impl Book {
             STONE => (&self.stone, STONE_ROUTINE, false),
             IDOL => (&self.idol, IDOL_ROUTINE, true),
             LENS => (&self.idol, LENS_ROUTINE, true),
+            SIEVE => (&self.stone, SIEVE_ROUTINE, false),
+            FONT => (&self.stone, FONT_ROUTINE, false),
             _ => return None,
         };
-        let red = u8::from(card == LENS);
+        let red = u8::from(card == LENS || card == SIEVE);
+        let green = matches!(card, SIEVE | FONT);
         Some(Ability {
             cost: [0, 0, 0, red, 0, 0, 0, 0],
-            tap: true,
+            tap: !green,
             mana: mana_bit(false, true, false, library),
             effect: Spell {
                 ops,
-                consts: &CONSTS,
+                consts: if green { &GREEN_CONSTS } else { &CONSTS },
                 routine,
                 ..Spell::EMPTY
             },
@@ -120,6 +131,8 @@ impl Program for Book {
             STONE_ROUTINE => self.ability_of(STONE),
             IDOL_ROUTINE => self.ability_of(IDOL),
             LENS_ROUTINE => self.ability_of(LENS),
+            SIEVE_ROUTINE => self.ability_of(SIEVE),
+            FONT_ROUTINE => self.ability_of(FONT),
             _ => None,
         }
     }
@@ -585,5 +598,64 @@ fn a_posed_decision_names_its_topic_and_lends_its_list() {
     assert_eq!(legal::posed(&*w.x, &*w.g, &win), Some(&[code][..]));
     let _ = w.apply(&win, 0);
     assert_eq!(legal::posed(&*w.x, &*w.g, &win), None, "answered: stale");
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// The window's code for `slot`'s mana ability, if listed.
+fn mana_code(w: &mut World, d: &Decision, slot: u16) -> Option<u16> {
+    (0..d.count).find(|&i| {
+        let c = w.code(d, i);
+        class_of(c) == class::MANA && activate::split(legal::arg_of(c)).0 == slot
+    })
+}
+
+/// No dead end in the mana window (CR 601.2g, 601.2h, 734.1; 05 "no dead
+/// end"; REVIEW-main-c078104 F24): the stone's `{R}` spent on the sieve
+/// leaves only `{G}` and a cost-free font, so the pool can never pay the
+/// `{R}` spell. The window offers `DONE` `ABANDON`, which abandons the cast: the
+/// stone untaps, the spell is back in hand and the caster has priority.
+#[test]
+fn a_mana_window_that_cannot_pay_offers_to_abandon() {
+    let (mut w, stones) = world_with(STONE);
+    let mut extra = [ObjRef::NONE; 2];
+    for (k, card) in [SIEVE, FONT].into_iter().enumerate() {
+        for s in 0..4u8 {
+            let o = w.with(|cx| {
+                let b = cx.batch().unwrap();
+                let to = pack_dest(zone::battlefield(4), Pos::Bottom);
+                let slot = 310 + 4 * k as u32 + u32::from(s);
+                let ev = Event::zone_move(b, slot, to, Cause::Create).with_b(u32::from(card));
+                cx.emit_with(&ev, &[]).unwrap()
+            });
+            w.g.slots[o.slot as usize].set_controller(s);
+            if s == 0 {
+                extra[k] = o;
+            }
+        }
+    }
+    let armed = gx_alloc::check::arm();
+    let mut d = w.until_action();
+    while d.seat != 0 {
+        d = decision(w.apply(&d, 0));
+        while d.kind != DecisionKind::Priority || d.count < 2 {
+            d = decision(w.apply(&d, 0));
+        }
+    }
+    let hand = w.hand(0);
+    let cast = w.find(&d, class::CAST).expect("castable through the stone");
+    let win = decision(w.apply(&d, cast));
+    let at = mana_code(&mut w, &win, stones[0].slot).expect("the stone");
+    let win = decision(w.apply(&win, at));
+    let at = mana_code(&mut w, &win, extra[0].slot).expect("the sieve, with {R} in the pool");
+    let win = decision(w.apply(&win, at));
+    assert_eq!(win.kind, DecisionKind::Choose, "the window again");
+    let pass = (0..win.count)
+        .find(|&i| w.code(&win, i) == legal::code(class::DONE, gx_core::control::cast::ABANDON))
+        .expect("a way out of the window");
+    let p = decision(w.apply(&win, pass));
+    assert_eq!((p.kind, p.seat), (DecisionKind::Priority, 0));
+    assert_eq!(w.stack_len(), 0);
+    assert_eq!(w.hand(0), hand);
+    assert!(!tapped(&w, stones[0]), "the cast rolled back");
     assert_eq!(armed.disarm(), 0);
 }

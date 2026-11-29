@@ -14,6 +14,8 @@ path = "src/bin/gx-server.rs"
 [dependencies]
 gx-core = { path = "../gx-core" }
 gx-state = { path = "../gx-state" }
+# The event-stream hash, `gxchain64` (F34).
+gx-log = { path = "../gx-log" }
 gx-view = { path = "../gx-view" }
 gx-alloc = { path = "../gx-alloc" }
 # The JSON reader the wire shares (no dependency cycle: gx-front needs only gx-ir).

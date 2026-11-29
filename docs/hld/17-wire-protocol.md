@@ -171,7 +171,7 @@ An option is its stable `id` plus a structured description: what it does
 | Member | Holds |
 |---|---|
 | `id` | the stable option id: the engine's action code |
-| `act` | `pass`, `keep`, `mulligan`, `play_land`, `mana`, `cast`, `activate`, `choose`, `order`, `attack`, `block` or `done` |
+| `act` | `pass`, `keep`, `mulligan`, `play_land`, `mana`, `cast`, `activate`, `choose`, `order`, `attack`, `block`, `done` or `abandon` (a mana window that can never pay gives up the cast, CR 601.2h, 734.1) |
 | `src` | the source object: `o` (slot), `card` when visible, `own`, `ctl`, `st`, `dmg` |
 | `cost` | a spell's mana cost in pip-vector order (W, U, B, R, G, C, snow, generic) |
 | `target` | `{"seat":s}` or an object, for an attack and for a target of a spell or ability being cast or activated (115.1) |

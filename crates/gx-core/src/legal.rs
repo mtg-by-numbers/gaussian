@@ -139,8 +139,11 @@ pub mod operand {
             /// The attacker's row.
             attacker_row: u32,
         },
-        /// Finish a declaration.
+        /// Finish a declaration, or pay now in a mana window.
         Done,
+        /// Abandon a cast its mana window can never pay (CR 601.2h, 734.1;
+        /// `DONE` with operand [`crate::control::cast::ABANDON`]).
+        Abandon,
         /// A class this build does not list.
         Other,
     }
@@ -175,6 +178,7 @@ pub mod operand {
                 let (slot, attacker_row) = crate::control::combat::split(arg);
                 Action::Block { slot, attacker_row }
             }
+            class::DONE if arg == crate::control::cast::ABANDON => Action::Abandon,
             class::DONE => Action::Done,
             _ => Action::Other,
         }

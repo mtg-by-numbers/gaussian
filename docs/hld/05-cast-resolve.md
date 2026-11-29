@@ -181,6 +181,15 @@ the `Cast` stage 6 mana window and by `PAY_COST`. An ability that adds mana but
 whose own cost or effect moves a library card has no bit: it is an ordinary
 activated ability, listed by `legal` only with priority, and it uses the stack.
 
+The stage 6 window lists the caster's mana abilities, then `DONE` (operand 0,
+pay now) once the pool pays the locked total. A caster can spend mana the
+total needed (a filter that turns `{R}` into `{G}`): when neither the pool nor
+the abilities it could still activate (the listing's potential) can pay, the
+window lists `DONE` with operand 1, *abandon*, instead; payment fails and the
+cast rolls back to its mark (601.2h, 734.1; REVIEW-main-c078104 F24). The
+potential is computed only when the pool alone cannot pay, so a window that
+pays costs nothing more.
+
 #### Activation sets
 
 Built first. The listing walks no permanent it does

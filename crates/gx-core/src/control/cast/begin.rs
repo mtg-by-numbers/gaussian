@@ -10,7 +10,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
 
-use super::{FROM, H, MARK, OBJ, SEAT, put, stage};
+use super::{FLAGS, FROM, H, MARK, OBJ, SEAT, put, stage};
 use crate::control::{Ctx, FrameKind, GameStore, StepError};
 use crate::target;
 
@@ -34,6 +34,9 @@ pub struct Ready {
     seat: u8,
     obj: ObjRef,
     from: u8,
+    /// The frame's first `flags` (05-cast-frame.toml), written with the
+    /// frame so no write follows the mark (F24).
+    pub(super) flags: u8,
 }
 
 /// [`begin`]'s checks, writing nothing: every refusal of [`begin`] that is
@@ -51,7 +54,12 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         slot: obj,
         incarnation,
     };
-    Ok(Ready { seat, obj, from })
+    Ok(Ready {
+        seat,
+        obj,
+        from,
+        flags: 0,
+    })
 }
 
 /// [`begin`]'s writes: the undo mark, then the `Cast` frame. Its only
@@ -66,6 +74,7 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     put(&mut body, SEAT - H, &[r.seat]);
     put(&mut body, MARK - H, &h.0.to_le_bytes());
     put(&mut body, FROM - H, &[r.from]);
+    put(&mut body, FLAGS - H, &[r.flags]);
     if let Err(e) = cx.push(FrameKind::Cast, stage::PROPOSE, &body) {
         rollback::<J, L, G>(cx.g, cx.d, cx.log, h, &mut [], &[])?;
         return Err(e);
