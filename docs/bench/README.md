@@ -4,7 +4,9 @@ gaussian counts speed in instructions, never in wall time
 ([14](../hld/14-speed-alloc.md)). This section holds the bench suite's method; the numbers are on
 [results](results.md), and the reference engines are on [comparison](compare.md). Both pages are
 generated from [`bench-baseline.json`](../hld/spec/bench-baseline.json), so a number lives in one place.
-The [comparison](compare.md) opens with one engine-to-engine table; [results](results.md) describes every
+The [search sim](search-sim.md) page defines one search simulation on the real-card game, runs it on gaussian and
+on dirac, and shows each engine's path stage by stage (generated from
+[`bench-search-sim.json`](../hld/spec/bench-search-sim.json)). The [comparison](compare.md) opens with one engine-to-engine table; [results](results.md) describes every
 bench in a player's words, grouped by what it stands for.
 
 ## How to read these numbers
@@ -82,6 +84,8 @@ host's, and are advisory only.
 | `derive_full` | `derived` zeroed, then `chars` (and `ce`) rebuilt by a pull | 4, 8 |
 | `legal` | enumerate the legal list at a main-phase priority with casts listed | 4, 8 |
 | `blob` | encode the store's blob and decode it into a second store | 4, 8 |
+| `real_game` | one posed decision of the four-seat real-card game (policy, `apply`, step); skips with no card data | 4 |
+| `search_sim_d{0,8,32}_{mark,fork}` | one [search sim](search-sim.md) from a real-game root at rollout depth D, child by undo mark or by live-bytes fork; skips with no card data | 4 |
 
 Every bench also runs once in `crates/gx-bench/tests/suite.rs` under the checking allocator: its body
 must allocate nothing, and a `waiting` bench must still fail, so it is noticed when it starts to pass.

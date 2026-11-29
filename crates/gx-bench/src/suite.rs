@@ -88,12 +88,18 @@ macro_rules! rows {
             Bench { name: "legal", seats: $seats, per: 1, unit: "enumerate the legal list at a main-phase priority", run: $m::legal, waiting: "" },
             Bench { name: "blob", seats: $seats, per: 1, unit: "encode + decode the state blob", run: $m::blob, waiting: "" },
             Bench { name: "real_game", seats: $seats, per: 1, unit: "one posed decision of a four-seat game of real cards (policy, apply, step); skips with no release", run: $m::real_game, waiting: $real_waiting },
+            Bench { name: "search_sim_d0_mark", seats: $seats, per: 1, unit: "one search sim at D = 0 from a real-game root: mark the root, apply, roll out, read the leaf, roll back, re-pose; skips with no release", run: $m::search_sim_d0_mark, waiting: $real_waiting },
+            Bench { name: "search_sim_d0_fork", seats: $seats, per: 1, unit: "one search sim at D = 0 from a real-game root: fork the root, apply, roll out, read the leaf, discard; skips with no release", run: $m::search_sim_d0_fork, waiting: $real_waiting },
+            Bench { name: "search_sim_d8_mark", seats: $seats, per: 1, unit: "one search sim at D = 8 from a real-game root: mark the root, apply, roll out, read the leaf, roll back, re-pose; skips with no release", run: $m::search_sim_d8_mark, waiting: $real_waiting },
+            Bench { name: "search_sim_d8_fork", seats: $seats, per: 1, unit: "one search sim at D = 8 from a real-game root: fork the root, apply, roll out, read the leaf, discard; skips with no release", run: $m::search_sim_d8_fork, waiting: $real_waiting },
+            Bench { name: "search_sim_d32_mark", seats: $seats, per: 1, unit: "one search sim at D = 32 from a real-game root: mark the root, apply, roll out, read the leaf, roll back, re-pose; skips with no release", run: $m::search_sim_d32_mark, waiting: $real_waiting },
+            Bench { name: "search_sim_d32_fork", seats: $seats, per: 1, unit: "one search sim at D = 32 from a real-game root: fork the root, apply, roll out, read the leaf, discard; skips with no release", run: $m::search_sim_d32_fork, waiting: $real_waiting },
         ]
     };
 }
 
-static N4: [Bench; 16] = rows!(n4, 4, "");
-static N8: [Bench; 16] = rows!(n8, 8, "four-seat decks only");
+static N4: [Bench; 22] = rows!(n4, 4, "");
+static N8: [Bench; 22] = rows!(n8, 8, "four-seat decks only");
 
 /// Every bench at four seats, then at eight.
 pub fn all() -> impl Iterator<Item = &'static Bench> {

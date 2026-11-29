@@ -123,6 +123,30 @@
    "callgrind": 1849108,
    "perf": 1601688,
    "allocs": 236
+  },
+  {
+   "id": "real_game",
+   "engine": "dirac",
+   "workload": "real-card four-seat game: gaussian's four 100-card decks (60 singleton nonland + 40 basics), life 20, gaussian's deal as a scripted start, gaussian's fixed policy, every decision posed (NoElide); the identical 23-turn game on all three engines",
+   "seats": 4,
+   "callgrind": 12025,
+   "perf": 10158,
+   "per_game": 12060667,
+   "decisions_per_game": 1003,
+   "allocs": 0.038,
+   "command": "cd dirac && GODEBUG=asyncpreemptoff=1 GOGC=off GOMAXPROCS=1 valgrind --tool=callgrind ../xref/bin/pocgame -engine dirac -noelide -n {1,5} (untracked driver copy)"
+  },
+  {
+   "id": "real_game",
+   "engine": "gorge",
+   "workload": "real-card four-seat game: gaussian's four 100-card decks (60 singleton nonland + 40 basics), life 20, gaussian's deal as a scripted start, gaussian's fixed policy, every decision posed (NoElide); the identical 23-turn game on all three engines; land plays and taps posed as priority actions, attackers in one declaration",
+   "seats": 4,
+   "callgrind": 136501,
+   "perf": 136083,
+   "per_game": 137729548,
+   "decisions_per_game": 1009,
+   "allocs": 7.24,
+   "command": "GODEBUG=asyncpreemptoff=1 GOGC=off GOMAXPROCS=1 valgrind --tool=callgrind xref/bin/pocgame -engine gorge -n {1,5} (untracked driver copy)"
   }
  ],
  "history": {
@@ -159,5 +183,9 @@
     "search_mark": 49187.0
    }
   ]
+ },
+ "gaussian_real_game": {
+  "decisions_per_game": 1053,
+  "note": "posed decisions in one real_game game at four seats (65 mana-window, 4 mulligan); the game is the same 23 turns, 28 casts, 89 combat damage and winner as on the references; gx-bench tests/real_game.rs"
  }
 }

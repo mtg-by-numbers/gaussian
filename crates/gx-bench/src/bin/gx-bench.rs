@@ -26,6 +26,42 @@ fn main() -> ExitCode {
         }
         return ExitCode::SUCCESS;
     }
+    if args.first().map(String::as_str) == Some("--random-game") {
+        let seed = args.get(1).and_then(|x| x.parse().ok()).unwrap_or(1);
+        let games = args.get(2).and_then(|x| x.parse().ok()).unwrap_or(1);
+        let mut trace = String::new();
+        return match gx_bench::transition::n4::random_games(seed, games, 40, &mut trace) {
+            Ok(Some(s)) => {
+                eprint!("{trace}");
+                println!("random seed={seed} games={games} last: {s:?}");
+                ExitCode::SUCCESS
+            }
+            Ok(None) => {
+                println!("random_game: SKIP: {}", gx_bench::transition::n4::absent());
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("gx-bench: random game failed at {}: {}", e.at, e.what);
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if args.first().map(String::as_str) == Some("--search-sim") {
+        return match gx_bench::transition::n4::search_sim_report() {
+            Ok(Some(r)) => {
+                print!("{r}");
+                ExitCode::SUCCESS
+            }
+            Ok(None) => {
+                println!("search_sim: SKIP: {}", gx_bench::transition::n4::absent());
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("gx-bench: search sim failed at {}: {}", e.at, e.what);
+                ExitCode::FAILURE
+            }
+        };
+    }
     let (Some(name), Some(n)) = (
         args.first(),
         args.get(1).and_then(|n| n.parse::<u64>().ok()),

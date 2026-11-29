@@ -1,0 +1,1217 @@
+{
+ "schema": 1,
+ "gaussian_commit": "ref: refs/heads/search-sim",
+ "gorge_commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+ "definition": {
+  "every": 50,
+  "per_root": 16,
+  "attack_from": 500,
+  "depths": [
+   0,
+   8,
+   32
+  ],
+  "turn_cap": 40,
+  "n_small": 336,
+  "n_large": 672
+ },
+ "game": {
+  "turns": 23,
+  "lands": 19,
+  "casts": 28,
+  "attacks": 48,
+  "combat_damage": 89,
+  "winner": 3,
+  "posed": [
+   1053,
+   1003
+  ],
+  "common": 984,
+  "counts": {
+   "mulligan": [
+    4,
+    0
+   ],
+   "priority_pass": [
+    870,
+    870
+   ],
+   "land": [
+    19,
+    19
+   ],
+   "cast": [
+    28,
+    28
+   ],
+   "target": [
+    2,
+    2
+   ],
+   "mana": [
+    65,
+    0
+   ],
+   "attackers": [
+    48,
+    48
+   ],
+   "blockers": [
+    17,
+    17
+   ],
+   "order": [
+    0,
+    0
+   ]
+  }
+ },
+ "roots": [
+  {
+   "at": 8,
+   "kind": "priority",
+   "turn": 1,
+   "n": 3
+  },
+  {
+   "at": 63,
+   "kind": "priority",
+   "turn": 2,
+   "n": 4
+  },
+  {
+   "at": 101,
+   "kind": "priority",
+   "turn": 3,
+   "n": 3
+  },
+  {
+   "at": 160,
+   "kind": "priority",
+   "turn": 5,
+   "n": 2
+  },
+  {
+   "at": 208,
+   "kind": "priority",
+   "turn": 6,
+   "n": 5
+  },
+  {
+   "at": 261,
+   "kind": "priority",
+   "turn": 7,
+   "n": 5
+  },
+  {
+   "at": 308,
+   "kind": "priority",
+   "turn": 8,
+   "n": 8
+  },
+  {
+   "at": 352,
+   "kind": "priority",
+   "turn": 9,
+   "n": 2
+  },
+  {
+   "at": 404,
+   "kind": "priority",
+   "turn": 10,
+   "n": 3
+  },
+  {
+   "at": 454,
+   "kind": "priority",
+   "turn": 11,
+   "n": 7
+  },
+  {
+   "at": 506,
+   "kind": "priority",
+   "turn": 12,
+   "n": 7
+  },
+  {
+   "at": 515,
+   "kind": "declare attackers",
+   "turn": 12,
+   "n": 7
+  },
+  {
+   "at": 551,
+   "kind": "priority",
+   "turn": 13,
+   "n": 2
+  },
+  {
+   "at": 604,
+   "kind": "priority",
+   "turn": 14,
+   "n": 5
+  },
+  {
+   "at": 653,
+   "kind": "priority",
+   "turn": 15,
+   "n": 5
+  },
+  {
+   "at": 707,
+   "kind": "priority",
+   "turn": 16,
+   "n": 6
+  },
+  {
+   "at": 750,
+   "kind": "priority",
+   "turn": 17,
+   "n": 6
+  },
+  {
+   "at": 801,
+   "kind": "declare blockers",
+   "turn": 18,
+   "n": 5
+  },
+  {
+   "at": 850,
+   "kind": "priority",
+   "turn": 19,
+   "n": 2
+  },
+  {
+   "at": 903,
+   "kind": "priority",
+   "turn": 21,
+   "n": 3
+  },
+  {
+   "at": 953,
+   "kind": "priority",
+   "turn": 22,
+   "n": 3
+  }
+ ],
+ "rows": [
+  {
+   "engine": "gaussian",
+   "label": "mark",
+   "commit": "ref: refs/heads/search-sim",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "explicit",
+   "child": "mark",
+   "depth": 0,
+   "counter": "callgrind",
+   "instructions": 194494.4,
+   "per_decision": null,
+   "decisions_per_sim": 0.0,
+   "posed_per_sim": 0.708,
+   "allocs": 0,
+   "bytes_note": "240 saved in the mark buffer",
+   "command": "python3 tools/bench/run.py --backend callgrind --only search_sim_d0_mark@4"
+  },
+  {
+   "engine": "gaussian",
+   "label": "mark",
+   "commit": "ref: refs/heads/search-sim",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "explicit",
+   "child": "mark",
+   "depth": 8,
+   "counter": "callgrind",
+   "instructions": 607069.5,
+   "per_decision": 51571.9,
+   "decisions_per_sim": 8.0,
+   "posed_per_sim": 8.89,
+   "allocs": 0,
+   "bytes_note": "1,517 saved in the mark buffer",
+   "command": "python3 tools/bench/run.py --backend callgrind --only search_sim_d8_mark@4"
+  },
+  {
+   "engine": "gaussian",
+   "label": "mark",
+   "commit": "ref: refs/heads/search-sim",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "explicit",
+   "child": "mark",
+   "depth": 32,
+   "counter": "callgrind",
+   "instructions": 2219646.9,
+   "per_decision": 63688.8,
+   "decisions_per_sim": 31.798,
+   "posed_per_sim": 34.232,
+   "allocs": 0,
+   "bytes_note": "7,228 saved in the mark buffer",
+   "command": "python3 tools/bench/run.py --backend callgrind --only search_sim_d32_mark@4"
+  },
+  {
+   "engine": "gaussian",
+   "label": "fork",
+   "commit": "ref: refs/heads/search-sim",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "explicit",
+   "child": "fork",
+   "depth": 0,
+   "counter": "callgrind",
+   "instructions": 241503.5,
+   "per_decision": null,
+   "decisions_per_sim": 0.0,
+   "posed_per_sim": 0.708,
+   "allocs": 0,
+   "bytes_note": "221,832 (whole store + `derived`; the live-bytes copy is less)",
+   "command": "python3 tools/bench/run.py --backend callgrind --only search_sim_d0_fork@4"
+  },
+  {
+   "engine": "gaussian",
+   "label": "fork",
+   "commit": "ref: refs/heads/search-sim",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "explicit",
+   "child": "fork",
+   "depth": 8,
+   "counter": "callgrind",
+   "instructions": 603571.9,
+   "per_decision": 45258.6,
+   "decisions_per_sim": 8.0,
+   "posed_per_sim": 8.89,
+   "allocs": 0,
+   "bytes_note": "221,832 (whole store + `derived`; the live-bytes copy is less)",
+   "command": "python3 tools/bench/run.py --backend callgrind --only search_sim_d8_fork@4"
+  },
+  {
+   "engine": "gaussian",
+   "label": "fork",
+   "commit": "ref: refs/heads/search-sim",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "explicit",
+   "child": "fork",
+   "depth": 32,
+   "counter": "callgrind",
+   "instructions": 1976356.1,
+   "per_decision": 54559.2,
+   "decisions_per_sim": 31.798,
+   "posed_per_sim": 34.232,
+   "allocs": 0,
+   "bytes_note": "221,832 (whole store + `derived`; the live-bytes copy is less)",
+   "command": "python3 tools/bench/run.py --backend callgrind --only search_sim_d32_fork@4"
+  },
+  {
+   "engine": "gaussian",
+   "label": "mark",
+   "commit": "ref: refs/heads/search-sim",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "explicit",
+   "child": "mark",
+   "depth": 0,
+   "counter": "perf",
+   "instructions": 165681.8,
+   "per_decision": null,
+   "decisions_per_sim": 0.0,
+   "posed_per_sim": 0.708,
+   "allocs": 0,
+   "bytes_note": "240 saved in the mark buffer",
+   "command": "python3 tools/bench/run.py --backend perf --only search_sim_d0_mark@4"
+  },
+  {
+   "engine": "gaussian",
+   "label": "mark",
+   "commit": "ref: refs/heads/search-sim",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "explicit",
+   "child": "mark",
+   "depth": 8,
+   "counter": "perf",
+   "instructions": 546650.0,
+   "per_decision": 47621.0,
+   "decisions_per_sim": 8.0,
+   "posed_per_sim": 8.89,
+   "allocs": 0,
+   "bytes_note": "1,517 saved in the mark buffer",
+   "command": "python3 tools/bench/run.py --backend perf --only search_sim_d8_mark@4"
+  },
+  {
+   "engine": "gaussian",
+   "label": "mark",
+   "commit": "ref: refs/heads/search-sim",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "explicit",
+   "child": "mark",
+   "depth": 32,
+   "counter": "perf",
+   "instructions": 2015835.2,
+   "per_decision": 58185.3,
+   "decisions_per_sim": 31.798,
+   "posed_per_sim": 34.232,
+   "allocs": 0,
+   "bytes_note": "7,228 saved in the mark buffer",
+   "command": "python3 tools/bench/run.py --backend perf --only search_sim_d32_mark@4"
+  },
+  {
+   "engine": "gaussian",
+   "label": "fork",
+   "commit": "ref: refs/heads/search-sim",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "explicit",
+   "child": "fork",
+   "depth": 0,
+   "counter": "perf",
+   "instructions": 128056.9,
+   "per_decision": null,
+   "decisions_per_sim": 0.0,
+   "posed_per_sim": 0.708,
+   "allocs": 0,
+   "bytes_note": "221,832 (whole store + `derived`; the live-bytes copy is less)",
+   "command": "python3 tools/bench/run.py --backend perf --only search_sim_d0_fork@4"
+  },
+  {
+   "engine": "gaussian",
+   "label": "fork",
+   "commit": "ref: refs/heads/search-sim",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "explicit",
+   "child": "fork",
+   "depth": 8,
+   "counter": "perf",
+   "instructions": 461480.8,
+   "per_decision": 41678.0,
+   "decisions_per_sim": 8.0,
+   "posed_per_sim": 8.89,
+   "allocs": 0,
+   "bytes_note": "221,832 (whole store + `derived`; the live-bytes copy is less)",
+   "command": "python3 tools/bench/run.py --backend perf --only search_sim_d8_fork@4"
+  },
+  {
+   "engine": "gaussian",
+   "label": "fork",
+   "commit": "ref: refs/heads/search-sim",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "explicit",
+   "child": "fork",
+   "depth": 32,
+   "counter": "perf",
+   "instructions": 1696511.5,
+   "per_decision": 49326.2,
+   "decisions_per_sim": 31.798,
+   "posed_per_sim": 34.232,
+   "allocs": 0,
+   "bytes_note": "221,832 (whole store + `derived`; the live-bytes copy is less)",
+   "command": "python3 tools/bench/run.py --backend perf --only search_sim_d32_fork@4"
+  },
+  {
+   "engine": "dirac",
+   "label": "every decision posed",
+   "elision": "none",
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "automatic",
+   "child": "fork",
+   "depth": 0,
+   "counter": "callgrind",
+   "instructions": 25258.6,
+   "per_decision": null,
+   "decisions_per_sim": 0.0,
+   "posed_per_sim": null,
+   "allocs": 0,
+   "bytes_note": "30,688 copied (`CopyFrom`: core, live permanents, cold buffer)",
+   "command": "cd dirac && GODEBUG=asyncpreemptoff=1 GOGC=off GOMAXPROCS=1 valgrind --tool=callgrind xref/bin/searchsim -sims {336,672} -depth 0 (main.measured inclusive) (untracked driver copy)"
+  },
+  {
+   "engine": "dirac",
+   "label": "every decision posed",
+   "elision": "none",
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "automatic",
+   "child": "fork",
+   "depth": 8,
+   "counter": "callgrind",
+   "instructions": 108267.0,
+   "per_decision": 10376.1,
+   "decisions_per_sim": 8.0,
+   "posed_per_sim": null,
+   "allocs": 0,
+   "bytes_note": "30,688 copied (`CopyFrom`: core, live permanents, cold buffer)",
+   "command": "cd dirac && GODEBUG=asyncpreemptoff=1 GOGC=off GOMAXPROCS=1 valgrind --tool=callgrind xref/bin/searchsim -sims {336,672} -depth 8 (main.measured inclusive) (untracked driver copy)"
+  },
+  {
+   "engine": "dirac",
+   "label": "every decision posed",
+   "elision": "none",
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "automatic",
+   "child": "fork",
+   "depth": 32,
+   "counter": "callgrind",
+   "instructions": 403154.1,
+   "per_decision": 11884.4,
+   "decisions_per_sim": 31.798,
+   "posed_per_sim": null,
+   "allocs": 0,
+   "bytes_note": "30,688 copied (`CopyFrom`: core, live permanents, cold buffer)",
+   "command": "cd dirac && GODEBUG=asyncpreemptoff=1 GOGC=off GOMAXPROCS=1 valgrind --tool=callgrind xref/bin/searchsim -sims {336,672} -depth 32 (main.measured inclusive) (untracked driver copy)"
+  },
+  {
+   "engine": "dirac",
+   "label": "default elision",
+   "elision": "default",
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "automatic",
+   "child": "fork",
+   "depth": 0,
+   "counter": "callgrind",
+   "instructions": 53259.9,
+   "per_decision": null,
+   "decisions_per_sim": 4.054,
+   "posed_per_sim": null,
+   "allocs": 0,
+   "bytes_note": "30,688 copied (`CopyFrom`: core, live permanents, cold buffer)",
+   "command": "cd dirac && GODEBUG=asyncpreemptoff=1 GOGC=off GOMAXPROCS=1 valgrind --tool=callgrind xref/bin/searchsim -elide -sims {336,672} -depth 0 (main.measured inclusive) (untracked driver copy)"
+  },
+  {
+   "engine": "dirac",
+   "label": "default elision",
+   "elision": "default",
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "automatic",
+   "child": "fork",
+   "depth": 8,
+   "counter": "callgrind",
+   "instructions": 153823.8,
+   "per_decision": 11181.2,
+   "decisions_per_sim": 13.048,
+   "posed_per_sim": null,
+   "allocs": 0,
+   "bytes_note": "30,688 copied (`CopyFrom`: core, live permanents, cold buffer)",
+   "command": "cd dirac && GODEBUG=asyncpreemptoff=1 GOGC=off GOMAXPROCS=1 valgrind --tool=callgrind xref/bin/searchsim -elide -sims {336,672} -depth 8 (main.measured inclusive) (untracked driver copy)"
+  },
+  {
+   "engine": "dirac",
+   "label": "default elision",
+   "elision": "default",
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "automatic",
+   "child": "fork",
+   "depth": 32,
+   "counter": "callgrind",
+   "instructions": 469808.4,
+   "per_decision": 11677.0,
+   "decisions_per_sim": 39.726,
+   "posed_per_sim": null,
+   "allocs": 0,
+   "bytes_note": "30,688 copied (`CopyFrom`: core, live permanents, cold buffer)",
+   "command": "cd dirac && GODEBUG=asyncpreemptoff=1 GOGC=off GOMAXPROCS=1 valgrind --tool=callgrind xref/bin/searchsim -elide -sims {336,672} -depth 32 (main.measured inclusive) (untracked driver copy)"
+  },
+  {
+   "engine": "dirac",
+   "label": "every decision posed",
+   "elision": "none",
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "automatic",
+   "child": "fork",
+   "depth": 0,
+   "counter": "perf",
+   "instructions": 20915.0,
+   "per_decision": null,
+   "decisions_per_sim": 0.0,
+   "posed_per_sim": null,
+   "allocs": 0,
+   "bytes_note": "30,688 copied (`CopyFrom`: core, live permanents, cold buffer)",
+   "command": "cd dirac && GODEBUG=asyncpreemptoff=1 GOGC=off GOMAXPROCS=1 perf stat -e instructions:u xref/bin/searchsim -sims {336,3360} -depth 0, 3 runs each (untracked driver copy)"
+  },
+  {
+   "engine": "dirac",
+   "label": "every decision posed",
+   "elision": "none",
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "automatic",
+   "child": "fork",
+   "depth": 8,
+   "counter": "perf",
+   "instructions": 98760.2,
+   "per_decision": 9730.6,
+   "decisions_per_sim": 8.0,
+   "posed_per_sim": null,
+   "allocs": 0,
+   "bytes_note": "30,688 copied (`CopyFrom`: core, live permanents, cold buffer)",
+   "command": "cd dirac && GODEBUG=asyncpreemptoff=1 GOGC=off GOMAXPROCS=1 perf stat -e instructions:u xref/bin/searchsim -sims {336,3360} -depth 8, 3 runs each (untracked driver copy)"
+  },
+  {
+   "engine": "dirac",
+   "label": "every decision posed",
+   "elision": "none",
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "automatic",
+   "child": "fork",
+   "depth": 32,
+   "counter": "perf",
+   "instructions": 368759.7,
+   "per_decision": 10939.3,
+   "decisions_per_sim": 31.798,
+   "posed_per_sim": null,
+   "allocs": 0,
+   "bytes_note": "30,688 copied (`CopyFrom`: core, live permanents, cold buffer)",
+   "command": "cd dirac && GODEBUG=asyncpreemptoff=1 GOGC=off GOMAXPROCS=1 perf stat -e instructions:u xref/bin/searchsim -sims {336,3360} -depth 32, 3 runs each (untracked driver copy)"
+  },
+  {
+   "engine": "dirac",
+   "label": "default elision",
+   "elision": "default",
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "automatic",
+   "child": "fork",
+   "depth": 0,
+   "counter": "perf",
+   "instructions": 47002.9,
+   "per_decision": null,
+   "decisions_per_sim": 4.054,
+   "posed_per_sim": null,
+   "allocs": 0,
+   "bytes_note": "30,688 copied (`CopyFrom`: core, live permanents, cold buffer)",
+   "command": "cd dirac && GODEBUG=asyncpreemptoff=1 GOGC=off GOMAXPROCS=1 perf stat -e instructions:u xref/bin/searchsim -elide -sims {336,3360} -depth 0, 3 runs each (untracked driver copy)"
+  },
+  {
+   "engine": "dirac",
+   "label": "default elision",
+   "elision": "default",
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "automatic",
+   "child": "fork",
+   "depth": 8,
+   "counter": "perf",
+   "instructions": 138132.8,
+   "per_decision": 10132.2,
+   "decisions_per_sim": 13.048,
+   "posed_per_sim": null,
+   "allocs": 0,
+   "bytes_note": "30,688 copied (`CopyFrom`: core, live permanents, cold buffer)",
+   "command": "cd dirac && GODEBUG=asyncpreemptoff=1 GOGC=off GOMAXPROCS=1 perf stat -e instructions:u xref/bin/searchsim -elide -sims {336,3360} -depth 8, 3 runs each (untracked driver copy)"
+  },
+  {
+   "engine": "dirac",
+   "label": "default elision",
+   "elision": "default",
+   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
+   "format": "plain",
+   "policy": "fixed",
+   "payment": "automatic",
+   "child": "fork",
+   "depth": 32,
+   "counter": "perf",
+   "instructions": 427669.2,
+   "per_decision": 10671.1,
+   "decisions_per_sim": 39.726,
+   "posed_per_sim": null,
+   "allocs": 0,
+   "bytes_note": "30,688 copied (`CopyFrom`: core, live permanents, cold buffer)",
+   "command": "cd dirac && GODEBUG=asyncpreemptoff=1 GOGC=off GOMAXPROCS=1 perf stat -e instructions:u xref/bin/searchsim -elide -sims {336,3360} -depth 32, 3 runs each (untracked driver copy)"
+  }
+ ],
+ "sameness": {
+  "sims": 336,
+  "per_depth": [
+   {
+    "depth": 0,
+    "gaussian": "199a3612e41f50fb",
+    "dirac": "8b6e7de796d4fa3e",
+    "differ": 11,
+    "roots": [
+     17
+    ]
+   },
+   {
+    "depth": 8,
+    "gaussian": "874c8d2c5cebdf46",
+    "dirac": "07d928fc6149bbdc",
+    "differ": 12,
+    "roots": [
+     17
+    ]
+   },
+   {
+    "depth": 32,
+    "gaussian": "3a0b560b3cf5db0b",
+    "dirac": "6d7f3c87b96d5931",
+    "differ": 18,
+    "roots": [
+     11,
+     17
+    ]
+   }
+  ],
+  "elided_progress": [
+   4.053571428571429,
+   13.047619047619047,
+   39.726190476190474
+  ],
+  "list_differences": [
+   762,
+   801
+  ],
+  "why": "both come from one seat's defender mana creature. At two blocker decisions (common decisions 762 and 801) dirac lists it as a blocker and gaussian does not: gaussian's fixed policy paid an earlier cast from the mana window's first listed mana ability, which tapped that creature, while dirac's automatic payment tapped lands. The creature stays tapped through the opponents' turns on gaussian only. Root 17 is one of those decisions (so its action lists differ), and the three root-11 rollouts at D = 32 reach the same blocks. A payment-policy difference, not a rules difference; the other 984 common decisions match option for option.",
+  "elided_roots": "with default elision roots 0 to 15 are the same positions; roots 16 to 20 move, because elided progress also counts the skipped lone closing `Done` decisions"
+ },
+ "stages": {
+  "gaussian mark": {
+   "total": 607068,
+   "stages": [
+    {
+     "label": "make child",
+     "instructions": 26,
+     "top": [
+      [
+       "gx_bench::transition::n4::sim_child_mark",
+       26
+      ]
+     ],
+     "share": 0.0
+    },
+    {
+     "label": "advance the game",
+     "instructions": 68353,
+     "top": [
+      [
+       "gx_state::event::emit::control::emit_control::",
+       15504
+      ],
+      [
+       "__memcpy_avx_unaligned_erms",
+       6258
+      ],
+      [
+       "::push",
+       5712
+      ]
+     ],
+     "share": 11.3
+    },
+    {
+     "label": "SBA and triggers",
+     "instructions": 13202,
+     "top": [
+      [
+       "gx_core::control::sba::stage_rows::",
+       9129
+      ],
+      [
+       "gx_core::act::commit::",
+       894
+      ],
+      [
+       "gx_core::control::sba::check::",
+       560
+      ]
+     ],
+     "share": 2.2
+    },
+    {
+     "label": "view or cache refresh",
+     "instructions": 299535,
+     "top": [
+      [
+       "__memset_avx2_unaligned_erms",
+       63356
+      ],
+      [
+       "gx_view::sba_cand::refresh",
+       48221
+      ],
+      [
+       "gx_view::sba_cand::obj_bits",
+       34764
+      ]
+     ],
+     "share": 49.3
+    },
+    {
+     "label": "legal option generation",
+     "instructions": 180905,
+     "top": [
+      [
+       "gx_core::control::combat::unit::",
+       47994
+      ],
+      [
+       "gx_core::control::activate::list::",
+       26571
+      ],
+      [
+       "gx_core::control::activate::controlled::",
+       23120
+      ]
+     ],
+     "share": 29.8
+    },
+    {
+     "label": "policy read",
+     "instructions": 3765,
+     "top": [
+      [
+       "::play_j::",
+       1128
+      ],
+      [
+       "::choose",
+       750
+      ],
+      [
+       "::list",
+       676
+      ]
+     ],
+     "share": 0.6
+    },
+    {
+     "label": "undo and savepoints",
+     "instructions": 41271,
+     "top": [
+      [
+       "::read_header",
+       20144
+      ],
+      [
+       "::rollback_kept::",
+       10000
+      ],
+      [
+       "::restore",
+       5660
+      ]
+     ],
+     "share": 6.8
+    },
+    {
+     "label": "read leaf",
+     "instructions": 11,
+     "top": [
+      [
+       "::sim_leaf",
+       11
+      ]
+     ],
+     "share": 0.0
+    }
+   ]
+  },
+  "gaussian fork": {
+   "total": 603600,
+   "stages": [
+    {
+     "label": "make child",
+     "instructions": 104904,
+     "top": [
+      [
+       "__memcpy_avx_unaligned_erms",
+       104584
+      ],
+      [
+       "gx_state::fork::n4::fork",
+       284
+      ],
+      [
+       "gx_bench::transition::n4::sim_child_fork",
+       36
+      ]
+     ],
+     "share": 17.4
+    },
+    {
+     "label": "advance the game",
+     "instructions": 58056,
+     "top": [
+      [
+       "gx_state::event::emit::control::emit_control::",
+       15659
+      ],
+      [
+       "::push",
+       3444
+      ],
+      [
+       "gx_core::control::step::end_after::",
+       3433
+      ]
+     ],
+     "share": 9.6
+    },
+    {
+     "label": "SBA and triggers",
+     "instructions": 13104,
+     "top": [
+      [
+       "gx_core::control::sba::stage_rows::",
+       9129
+      ],
+      [
+       "gx_core::act::commit::",
+       885
+      ],
+      [
+       "gx_core::control::sba::check::",
+       560
+      ]
+     ],
+     "share": 2.2
+    },
+    {
+     "label": "view or cache refresh",
+     "instructions": 242808,
+     "top": [
+      [
+       "__memset_avx2_unaligned_erms",
+       51922
+      ],
+      [
+       "gx_view::sba_cand::refresh",
+       40507
+      ],
+      [
+       "gx_view::sba_cand::obj_bits",
+       29164
+      ]
+     ],
+     "share": 40.2
+    },
+    {
+     "label": "legal option generation",
+     "instructions": 177794,
+     "top": [
+      [
+       "gx_core::control::combat::unit::",
+       47986
+      ],
+      [
+       "gx_core::control::activate::list::",
+       26571
+      ],
+      [
+       "gx_core::control::activate::controlled::",
+       23120
+      ]
+     ],
+     "share": 29.5
+    },
+    {
+     "label": "policy read",
+     "instructions": 3717,
+     "top": [
+      [
+       "::play_j::",
+       1128
+      ],
+      [
+       "::choose",
+       750
+      ],
+      [
+       "::list",
+       676
+      ]
+     ],
+     "share": 0.6
+    },
+    {
+     "label": "undo and savepoints",
+     "instructions": 3206,
+     "top": [
+      [
+       "::save_frames",
+       2868
+      ],
+      [
+       "::rollback_kept::",
+       121
+      ],
+      [
+       "::read_header",
+       95
+      ]
+     ],
+     "share": 0.5
+    },
+    {
+     "label": "read leaf",
+     "instructions": 11,
+     "top": [
+      [
+       "::sim_leaf",
+       11
+      ]
+     ],
+     "share": 0.0
+    }
+   ]
+  },
+  "dirac": {
+   "total": 109687,
+   "stages": [
+    {
+     "label": "make child",
+     "instructions": 3994,
+     "top": [
+      [
+       "dirac.State.CopyFrom",
+       3631
+      ],
+      [
+       "runtime.memmove",
+       337
+      ],
+      [
+       "dirac.(*Rollout).Fork",
+       14
+      ]
+     ],
+     "share": 3.6
+    },
+    {
+     "label": "advance the game",
+     "instructions": 18109,
+     "top": [
+      [
+       "dirac.State.stepRaw",
+       991
+      ],
+      [
+       "dirac.State.Apply",
+       876
+      ],
+      [
+       "dirac.State.applyPriority",
+       740
+      ]
+     ],
+     "share": 16.5
+    },
+    {
+     "label": "SBA and triggers",
+     "instructions": 48993,
+     "top": [
+      [
+       "dirac.State.leaveGame",
+       23631
+      ],
+      [
+       "dirac.State.legendGroup",
+       11048
+      ],
+      [
+       "dirac.State.sba",
+       4025
+      ]
+     ],
+     "share": 44.7
+    },
+    {
+     "label": "view or cache refresh",
+     "instructions": 5802,
+     "top": [
+      [
+       "dirac.State.battlefieldHasCDAPT",
+       1131
+      ],
+      [
+       "dirac.State.refreshTy",
+       1037
+      ],
+      [
+       "dirac.State.talliesKeep",
+       722
+      ]
+     ],
+     "share": 5.3
+    },
+    {
+     "label": "legal option generation",
+     "instructions": 31375,
+     "top": [
+      [
+       "dirac.(*quietRead).battle",
+       3271
+      ],
+      [
+       "dirac.(*quietRead).hand",
+       1950
+      ],
+      [
+       "dirac.State.plan",
+       1862
+      ]
+     ],
+     "share": 28.6
+    },
+    {
+     "label": "policy read",
+     "instructions": 1356,
+     "top": [
+      [
+       "main.pick",
+       591
+      ],
+      [
+       "main.sim",
+       463
+      ],
+      [
+       "main.policy",
+       130
+      ]
+     ],
+     "share": 1.2
+    },
+    {
+     "label": "undo and savepoints",
+     "instructions": 0,
+     "top": [],
+     "share": 0.0
+    },
+    {
+     "label": "read leaf",
+     "instructions": 58,
+     "top": [
+      [
+       "main.readLeaf",
+       58
+      ]
+     ],
+     "share": 0.1
+    }
+   ]
+  }
+ },
+ "meaning": [
+  "View or cache refresh is the widest gap: 299,535 instructions per simulation on gaussian against 5,802 on dirac (52x). gaussian keeps `derived` views (`chars`, `ce`, `sba_cand`, the trigger and replacement indexes) and rebuilds a view over all slots whenever a generation it reads moves; dirac has no derived views, only small type and grant caches. Open work: change-driven refresh (AUDIT-perf P1, landing on main as the changed-slot refresh), `sba_cand` per dirty slot (P2), no index memset per rebuild (P13).",
+  "Legal option generation: 180,905 against 31,375 (5.8x). gaussian rebuilds the list at every posed decision, its combat options decode each slot's characteristics (`combat::unit`), and `activate::controlled` walks the battlefield several times per listing; its policy then lists the options again, since a decision carries only their count. Open work: the designed `cast_cand` and `mana_potential` caches and one `controlled` per listing (P4).",
+  "Advancing the game: 68,353 against 18,109 (3.8x). Every control write is an emitted event (frame sets, priority passes, decisions) with its journal record under a mark. Open work: coalesced control writes (P5 b) and the byte-offset undo record (P10), which also cuts the 41,271 of rollback and re-pose.",
+  "gaussian is cheaper at state-based actions and triggers (13,202 against 48,993): dirac's check rescans for seats leaving the game and legend groups at every pass, where gaussian reads its candidate sets.",
+  "Making the child: a mark costs 26 instructions (the cost moves into undo records) and gaussian's live-bytes fork 104,904 under Callgrind, which counts every copied word; dirac's copy is 3,994 because its state is about 30 KB, not 222 KB. On the hardware counter gaussian's fork is cheaper than its mark at every depth (results table)."
+ ],
+ "payment": {
+  "posed_share": 10.011248593925766,
+  "instr_share": 15.010205140623379
+ },
+ "random": {
+  "seed": 1,
+  "definition": "Seeded uniform-random policy: at every posed decision, seat s answers option `below(n)` of the engine's own listed options (in the engine's order), drawing from its own Xoshiro256** stream seeded through splitmix64 from `seed << 8 | s` (the deal's generator); seed 1, the fixed game's deal, a 40-turn cap. Random play is compared per engine only: the two engines' option lists differ in content or order at some decisions, so the games part at once.",
+  "rows": [
+   {
+    "engine": "gaussian",
+    "payment": "explicit",
+    "counter": "perf",
+    "posed": 1834,
+    "turns": 40,
+    "over": false,
+    "per_game": 82573664.5,
+    "per_decision": 45023.80834242094
+   },
+   {
+    "engine": "dirac",
+    "payment": "automatic",
+    "counter": "perf",
+    "elision": "every decision posed",
+    "posed": 1809,
+    "turns": 40,
+    "over": false,
+    "per_game": 12096874.05,
+    "per_decision": 6687.050331674959
+   },
+   {
+    "engine": "dirac",
+    "payment": "automatic",
+    "counter": "perf",
+    "elision": "default elision (206 posed, 1,693 skipped)",
+    "posed": 206,
+    "turns": 40,
+    "over": false,
+    "per_game": 14757391.25,
+    "per_decision": 71637.82160194175
+   }
+  ],
+  "first_difference": "decision 0, a mulligan: gaussian poses each seat's London mulligan (and the random policy takes some), while the reference engine is started with mulligans off and poses none. From there the games differ; with mulligans aligned, the fixed game shows the next class of difference, the blocker lists after an explicit payment (above).",
+  "gate": "dirac's own gate bench is also random play, on real four-seat Commander pods, at 584,002 instructions per transition with default elision. It is not this workload: its decks are 100-card Commander decks of real cards with commanders and 40 life (these are 60 plain singleton cards plus 40 basics at 20 life), and a transition there runs through every elided single-option decision to the next posed one. Here dirac costs about 12 million instructions per 40-turn random game; per posed decision with elision the two figures are of the same kind."
+ },
+ "commander": {
+  "definition": "The Commander variant: four seats, format row 0 (Commander), 40 life (CR 903.7), each seat's commander in the command zone with commander tax and commander damage, 99 other cards singleton.",
+  "status": [
+   [
+    "What gaussian can build",
+    "the same four decks, with the first lowerable legendary creature of a deck as its commander: two of the four decks have one, so two seats have a commander and two have none (their 100 cards stay in the library)"
+   ],
+   [
+    "What blocks a full pod",
+    "a lowerable legendary creature for the other two colours; most legendary creatures need triggered abilities, statics or continuous effects lowered first (the census's leading refusals: object filters, `Ability::Triggered`, `Ability::Static`)"
+   ],
+   [
+    "Fixed policy on it (gaussian)",
+    "plays: 30 turns, 1,353 posed decisions, the game ends (gx-bench `four_real_decks_play_at_commander_settings`); search sim not run"
+   ],
+   [
+    "Random policy, search sim, reference engines",
+    "not run (budget); the reference engines support full Commander pods, but the same two-commander decks were not built there"
+   ]
+  ]
+ },
+ "not_run": [
+  [
+   "plain, fixed, automatic payment, gaussian, any child, D = 0, 8, 32",
+   "autopay: to be measured once gaussian's engine has its automatic-payment option (switch `SIM_AUTOPAY`, off)"
+  ],
+  [
+   "plain, random policy, any child, D = 0, 8, 32 (search sim)",
+   "random play is measured as whole games only; random rollouts need agreeing option lists to compare"
+  ],
+  [
+   "Commander, fixed or random, any payment, any child, any D",
+   "the Commander variant is defined above; budget"
+  ],
+  [
+   "gorge (the first reference engine), every cell",
+   "optional in the brief; skipped as not cheap (its copy is a pointer-graph clone)"
+  ],
+  [
+   "dirac, default elision: the same leaves",
+   "not comparable by construction (later leaf positions); measured, hashes differ"
+  ]
+ ],
+ "api_findings": [
+  "Rollback re-bumps the generations it restores, so the root decision's tag is stale and every mark simulation must re-pose the root with `step` (counted in undo and savepoints); a rollback that restored generations would save the re-pose.",
+  "A `Decision` carries the option count but not the options, so a policy (or a search ordering actions) lists them again with `legal::enumerate` after the engine has already counted them.",
+  "A mana-window decision and a target decision are both `Choose`; telling them apart needs a full listing, so the driver lists each `Choose` once more.",
+  "Block options name the attacker by combat row, not by object; an engine-independent action key needs `combat::row` to recover the attacker.",
+  "No engine-side automatic payment: every cast's payment is several posed decisions, which also makes the payment a policy choice (above).",
+  "The real game's state is private to the bench crate's included module, so the search sim lives there rather than in `gx-search`."
+ ]
+}
