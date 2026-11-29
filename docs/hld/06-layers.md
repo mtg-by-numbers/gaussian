@@ -144,12 +144,19 @@ wrap past 65,535 resets to zero and bumps the `chars` view's u32 epoch in
 a game ([D11](00-decisions.md)) and no reader mistakes a wrapped count for an
 unchanged slot.
 
-A `ChSpill` entry of kind *can't have* lists the abilities an object can't have
-or gain (CR 113.11, "can't have or gain flying"). Layer 6 gathers these first,
-from every live layer-6 entry that prohibits an ability, whatever its timestamp;
-each grant or keyword counter applied in layer 6 then tests the list and fails
-for a listed ability, and layer 6 ends by removing any listed ability the object
-still has. The list commits with the entry, so LKI copies carry it.
+**Can't have or gain** (CR 113.11, "can't have or gain flying"). Each object in
+R gets a 16-byte can't-have mask in `Scratch` for the layer-6 part of the walk:
+a u64 over the signature's keyword bits and four u16 template ids for any other
+named ability (a fifth is a capacity stall). Layer 6 fills the mask first, from
+every live layer-6 entry that prohibits an ability, whatever its timestamp; each
+grant or keyword counter applied in layer 6 then tests the mask and fails for a
+listed ability, so a later grant respects an earlier prohibition and an earlier
+grant a later one; layer 6 ends by removing any listed ability the object still
+has. The mask is not committed: `ChSpill` has no can't-have kind. Every grant is
+applied inside layer 6, so once the walk ends the committed abilities already
+show the result; the next walk rebuilds the mask from the live entries, and an
+LKI copy needs only the result. A committed list would cost a spill entry per
+prohibited object that `verify` must match, for no reader.
 
 Store records for last known information (D17): an LKI record copies the
 48-byte `chars` entry, and the departing object's spill chain is copied into
@@ -173,9 +180,9 @@ returns its chain to the pool's free list.
 | `ChEntry` | derived (`chars`) | exactly S | 48 B |
 | `ChSpill` | derived (`chars`) | ledger in 01; S/2 to start | 16 B |
 | LKI spill pool | store | S/8 entries (64 at four seats, 128 at eight) after an 8-byte header | 16 B; 1,032 B at four seats, 2,056 at eight |
-| walk work copies, started bits per effect id, walk-made entries | `Scratch` (D2) | up to S objects; one bit per effect id; up to 64 walk-made entries | 48 B per object in R; 32 B per walk-made entry |
+| walk work copies, started bits per effect id, walk-made entries, walk member sets, can't-have masks | `Scratch` (D2) | up to S objects; one bit per effect id; up to 64 walk-made entries; up to 64 effects started per walk | 48 B and 16 B per object in R; 32 B per walk-made entry; S bits per started effect |
 
-Running out of `CeEntry`, member sets, locked sets, spill or LKI spill entries, or walk-made entries, is a
+Running out of `CeEntry`, member sets, locked sets, spill or LKI spill entries, walk-made entries, walk member sets or can't-have template ids, is a
 declared capacity stall: the game stops with a named error and the gate counts
 it. `ChEntry` cannot run out: every slot has one.
 
@@ -236,6 +243,7 @@ derive_chars(dirty):
     for layer in 1a..7d, player, rules:
       live = entries at layer whose ability exists in work[src] (or src not in R), or started[e.effect] (613.6)
       order = layer_order(layer, live)                          # 613.3, 613.7, 613.8
+      if layer == 6: cant[o] = prohibitions in live, for o in R  # 113.11, before any grant
       while order not empty:
         e = pick(order)                                         # earliest ready; re-test candidate pairs (613.8c)
         if not started[e.effect]: members[e.effect] = filter(e, work) unless e.locked   # 611.3a, 611.2c
@@ -539,7 +547,7 @@ predicates without a trial (phase.rs), and per-object dependency order
 - **locked set**: a store pool record of the slots a resolution effect fixed (611.2c).
 - **member set**: a derived record of the slots a `ce` entry affects, maintained by per-object re-tests.
 - **spill pool**: derived entries holding a `chars` entry's overflow (granted abilities, can't-have abilities, subtypes, text-map pairs); overflow is a capacity stall.
-- **can't-have list**: a spill entry kind listing abilities an object can't have or gain (CR 113.11); layer 6 tests grants against it.
+- **can't-have mask**: a 16-byte `Scratch` set per object in R of the abilities it can't have or gain (CR 113.11), built and tested in layer 6 of one walk and never committed.
 - **chars epoch**: the `chars` view's u32 counter in `derived`, bumped when a slot's 16-bit `gen` wraps; readers compare (epoch, `gen`).
 - **text slot**: a word in a routine or filter that a text-changing effect may replace.
 - **text map**: the per-object list of text-slot replacements after layer 3.

@@ -8,7 +8,7 @@ A spec holds either a [record] (a byte grid, 8 bytes per row, like an RFC packet
 diagram) or a [map] (proportional bars of a buffer's regions). Docs embed the SVG
 with ![alt](img/<name>.svg). Field kinds pick the colour; the legend lists them.
 """
-import glob, html, os, sys, textwrap, tomllib
+import glob, html, os, re, sys, textwrap, tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SPECS = os.path.join(ROOT, "docs/hld/layouts")
@@ -91,6 +91,19 @@ def record_svg(spec):
         fields.append(dict(f, off=bit, nbits=nbits))
         bit += nbits
     size = r["size"]
+    for f in fields:  # natural alignment: Rust #[repr(C)] would pad a misaligned field
+        nb = f.get("bytes", 0)
+        typ = f.get("type", "")
+        if nb >= 2 and "bits" not in f:
+            m = re.search(r"\b([iu])(8|16|32|64)\b|\bObjRef\b|\bf(32|64)\b", typ)
+            if m:
+                align = 2 if m.group(0) == "ObjRef" else int(m.group(2) or m.group(3)) // 8
+            elif "[" in f["name"] or nb not in (2, 4, 8):
+                align = 1  # byte arrays and untyped multi-byte blobs
+            else:
+                align = nb
+            if f["off"] % (8 * align):
+                sys.exit(f"{r['name']}: field {f['name']} ({nb} bytes) at byte {f['off'] // 8} is not {align}-byte aligned")
     if bit != size * 8:
         sys.exit(f"{r['name']}: fields total {bit / 8} bytes, size says {size}")
     rows = (size + per - 1) // per

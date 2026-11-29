@@ -12,7 +12,7 @@ regions = [
   { name = "slots", bytes = 32768, kind = "objects" },
   { name = "zones", bytes = 1268, kind = "objects" },
   { name = "LKI, spill", bytes = 5136, kind = "objects" },
-  { name = "control, marks", bytes = 6224, kind = "procedure" },
+  { name = "control, marks", bytes = 7248, kind = "procedure" },
   { name = "triggers, shields", bytes = 3360, kind = "procedure" },
   { name = "effects", bytes = 4632, kind = "effectsg" },
   { name = "combat", bytes = 2580, kind = "procedure" },
@@ -26,7 +26,7 @@ regions = [
   { name = "slots", bytes = 65536, kind = "objects" },
   { name = "zones", bytes = 2500, kind = "objects" },
   { name = "LKI, spill", bytes = 10264, kind = "objects" },
-  { name = "control, marks", bytes = 8272, kind = "procedure" },
+  { name = "control, marks", bytes = 10320, kind = "procedure" },
   { name = "triggers, shields", bytes = 6704, kind = "procedure" },
   { name = "effects", bytes = 9256, kind = "effectsg" },
   { name = "combat", bytes = 5144, kind = "procedure" },
@@ -37,7 +37,7 @@ regions = [
 label = "derived, 4 seats"
 regions = [
   { name = "dirty, generations", bytes = 4448, kind = "book" },
-  { name = "chars", bytes = 28928, kind = "effectsg" },
+  { name = "chars", bytes = 28672, kind = "effectsg" },
   { name = "ce", bytes = 13824, kind = "effectsg" },
   { name = "indexes", bytes = 13834, kind = "indexes" },
   { name = "cast views", bytes = 17024, kind = "indexes" },
@@ -47,7 +47,7 @@ regions = [
 label = "derived, 8 seats"
 regions = [
   { name = "dirty, generations", bytes = 8576, kind = "book" },
-  { name = "chars", bytes = 57856, kind = "effectsg" },
+  { name = "chars", bytes = 57344, kind = "effectsg" },
   { name = "ce", bytes = 27648, kind = "effectsg" },
   { name = "indexes", bytes = 27642, kind = "indexes" },
   { name = "cast views", bytes = 34048, kind = "indexes" },
@@ -56,15 +56,15 @@ regions = [
 [[map.bars]]
 label = "Scratch, 4 seats"
 regions = [
-  { name = "layer walk", bytes = 25376, kind = "effectsg" },
+  { name = "layer walk", bytes = 39712, kind = "effectsg" },
   { name = "combat solver", bytes = 55296, kind = "procedure" },
-  { name = "decisions", bytes = 7952, kind = "indexes" },
+  { name = "decisions, batches", bytes = 16016, kind = "indexes" },
 ]
 
 [[map.bars]]
 label = "Scratch, 8 seats"
 regions = [
-  { name = "layer walk", bytes = 50752, kind = "effectsg" },
+  { name = "layer walk", bytes = 77376, kind = "effectsg" },
   { name = "combat solver", bytes = 110592, kind = "procedure" },
-  { name = "decisions", bytes = 11536, kind = "indexes" },
+  { name = "decisions, batches", bytes = 27280, kind = "indexes" },
 ]

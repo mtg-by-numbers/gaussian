@@ -1,6 +1,6 @@
 # Open questions
 
-Seventeen questions are open: one needs the operator, four need a rules ruling,
+Sixteen questions are open: four need a rules ruling,
 eight are settled by measurement at G0, and four are design calls for the lead.
 Everything else the agents and reviews raised is decided in
 [lead decisions](hld/00-decisions.md). Each row names the doc that changes
@@ -8,18 +8,10 @@ when it is answered.
 
 ```mermaid
 flowchart LR
-  OP["operator: 1"] --> SC["scope and dates"]
   RU["rulings: 4"] --> SN["a scenario<br/>settles each"]
   ME["measurements: 8"] --> G0["G0 bench on<br/>Commander corpus"]
   LD["lead: 4"] --> NW["next fix wave"]
 ```
-
-## For the operator
-
-| # | Question | Recommendation | Changes | Needed by |
-|---|---|---|---|---|
-
-| O6 | When does Phase 0 end and the repo go to GitHub? | When the rules sweep is done, `check.py` and the render check are clean, and you have read the core topics. | README | now |
 
 ## Decided
 
@@ -28,6 +20,7 @@ flowchart LR
 | O2 | Un-set mechanics and hidden agenda | Deferred, not dropped: everything gets in, each deferred rule with a landing plan that only adds (operator, 11-28; D23, D24). |
 | O4 | What happens to gorge and dirac? | gorge goes to maintenance, fixes only; dirac keeps trickling along (operator, 11-28). |
 | O5 | Gate dates | G0 on 2026-11-29; something mostly playable by 2026-12-31 (operator, 11-28). |
+| O6 | When does Phase 0 end and the repo go to GitHub? | Ended 2026-11-28: every check clean and the docs pushed to `mtg-by-numbers/gaussian` as the checked-in HLD (operator, 11-28). |
 | O1 | Is Two-Headed Giant (CR 810, two teams of two sharing a life total and turns) in scope? | Deferred (operator unfamiliar with it, 11-28); under D23 it lands later through the reserved team field (D24) and the shared-turn rules of CR 805. |
 
 ## Rulings needed
@@ -51,7 +44,7 @@ exceeds is a capacity stall, counted and gated, never silent.
 |---|---|---|---|
 | M1 | Index entry caps at four seats | 128 replacement, 256 trigger | [07](hld/07-replacement.md), [08](hld/08-triggers.md) |
 | M2 | Coupled mana sources per seat (filter lands, one colour for several mana, side costs) | 6 | [05](hld/05-cast-resolve.md) |
-| M3 | Combatants and block pairs at eight seats | 255 and 256 | [10](hld/10-combat.md) |
+| M3 | Combatant and block-pair rows | S/4 each: 128 at four seats, 256 at eight | [10](hld/10-combat.md) |
 | M4 | `chars` spill pool, undo mark buffer, control-stack depth | spill per ledger; 16 KB; 48 frames | [01](hld/01-store-identity-zones.md), [03](hld/03-events-journal.md), [04](hld/04-control-stack.md) |
 | M5 | Four-seat store against 64 KB after the ledger rebuild | being rebuilt now | [01](hld/01-store-identity-zones.md) |
 | M6 | Is replaying Forge and XMage from game start with scripted chance results fast enough deep in eight-seat games, or do they need blob importers? | replay first | [12](hld/12-state-blob.md) |

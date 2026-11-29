@@ -1,7 +1,7 @@
 [map]
 name = "04-stack-map"
 title = "control stack bytes at four moments, four seats"
-target = 2048
+target = 3072
 target_label = "cap"
 tick = 1024
 
@@ -45,6 +45,6 @@ regions = [
   { name = "Turn", bytes = 16, kind = "procedure" },
   { name = "Step", bytes = 16, kind = "procedure" },
   { name = "Sba", bytes = 1496, kind = "procedure" },
-  { name = "Replace, 20 events", bytes = 376, kind = "procedure" },
+  { name = "Replace, 80 events", bytes = 1336, kind = "procedure" },
   { name = "Choose", bytes = 24, kind = "procedure" },
 ]

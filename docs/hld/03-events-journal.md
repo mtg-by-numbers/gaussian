@@ -264,8 +264,8 @@ Rows 96 to 103 are **reserved-for-deferred**: their names, payloads and
 write-sets are fixed now so the ordinal test freezes them, but no routine emits
 them until the group's landing in [15](15-everything-in.md).
 
-`Shuffle` swaps `(card, face)` between the library's slots as well as their
-order, so a slot number reveals nothing ([01](01-store-identity-zones.md)); it
+`Shuffle` swaps the whole physical slice `(card, face, owner, cmdr, origin)`
+([D20](00-decisions.md)) between the library's slots as well as their order, so a slot number reveals nothing ([01](01-store-identity-zones.md)); it
 therefore writes `CHARS_BASE` and bumps each library slot's incarnation.
 `SetFace` with code day and night and no object sets the game's day or night
 designation (CR 731); with an object it turns a daybound or nightbound

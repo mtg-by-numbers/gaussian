@@ -99,12 +99,12 @@ remains (104.2a, 104.4a).
 | Leaving | one `Leave` procedure in `control::game`, CR 800.4a steps in order, simultaneous leavers in one mask | per-player sequential removal | phase.rs departs simultaneous leavers together ([`eliminate_players`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/elimination.rs#L199)); sequential removal lets one leaver's exile trigger see another's objects |
 | APNAP | `apnap(start) = seats from start in turn order, minus the left mask`, a rotate and mask, no list | a sorted list per call | 101.4, 603.3b and 802.4 call it every turn; it costs a few instructions |
 | Attack target | per attacker: a player, a planeswalker or a battle (CR 802.3), stored as a CIx-free u16 (seat or ObjRef slot) | one defending player per combat | Commander uses attack multiple players (CR 903.2, 806.2b) |
-| Commander marker | a 2-bit physical `cmdr` field in the slot (none, commander 0, commander 1), set at setup from the seat's `cmd_card[2]`; physical like card and owner, so `ZoneMove` keeps it and `Shuffle` permutes it with card, face and owner as one unit ([D20](00-decisions.md)); a token or a copy never has it | a transient status bit; an ObjRef; a test of (owner, card id) | status bits reset on a zone move and an ObjRef changes on every zone change (CR 400.7); 903.3d asks about the physical card in any zone; a field travels with the card even where card ids repeat (non-singleton casual variants), which a card-id test does not |
+| Commander marker | a 2-bit physical `cmdr` field in the slot (none, commander 0, commander 1), set at setup from the seat's `cmd_card[2]`; physical like card and owner, so `ZoneMove` keeps it and `Shuffle` permutes it with card, face, owner and origin as one unit ([D20](00-decisions.md)); a token or a copy never has it | a transient status bit; an ObjRef; a test of (owner, card id) | status bits reset on a zone move and an ObjRef changes on every zone change (CR 400.7); 903.3d asks about the physical card in any zone; a field travels with the card even where card ids repeat (non-singleton casual variants), which a card-id test does not |
 | Pass counter | one counter in the `Priority` frame ([04](04-control-stack.md)), not the store header | a header byte; a pass mask | the counter lives as long as the priority round it counts; D7 |
 | Two-Headed Giant | deferred (D23); the seat record reserves a `team` byte (01, D24) that defaults to the seat itself, so every team query works before teams exist (15) | team records added later | a shared life total, shared turns and team priority (CR 810) land on the reserved field without changing any record format |
 | Commander damage | matrix `cmd_damage[victim][commander index]`, u8, `N x 2N` cells, written by `DamageDealt` | a watcher log | 704.6c reads one cell; 32 bytes at four seats, 128 at eight |
 | Commander tax | `cmd_casts[2]` per seat, counted by `CastCommitted` when the spell was cast from the command zone; cost adds 2 generic per cast (CR 903.8) | count from the event log | the cost total must not read history |
-| 903.9a return | a `Choose` in the `Sba` frame, offered for each commander put into graveyard or exile since the last check | a replacement effect | the rule is a state-based choice, not a replacement, so dies triggers see the commander die (CR 903.9a) |
+| 903.9a return | an owner's `Choose` in the `Sba` frame (704.6d in its choose list), offered for each commander put into graveyard or exile since the last check; the edge is a pending-return bit per commander in the seat's `cmdr_flags`, set by the `ZoneMove` fold of a `cmdr`-marked slot into a graveyard or exile and cleared when the `Sba` pass offers the choice ([09](09-sba.md)) | a replacement effect; a pure zone test | the rule is a state-based choice, not a replacement, so dies triggers see the commander die (CR 903.9a); a pure zone test would re-offer a declined return at every check and could not pass `verify` |
 | 903.9b return | a rules replacement in `repl_index`, one entry per commander | special case in zone moves | it is a replacement effect and must order with others (CR 616) |
 | Format numbers | `gx-prog::format` table: starting life, deck size, singleton, commander damage threshold, first mulligan free, starting player draws | constants in code | Commander, Brawl and plain multiplayer differ only in these numbers (CR 903.7, 903.12d, 903.12f, 903.12h, 800.6, 800.7) |
 | Range of influence | deferred (D23) | a seat mask per seat | 801.10 changes every effect, 801.14 and 801.15 make a win or draw partial; no supported format uses it (806.2a) |
@@ -174,7 +174,7 @@ command zone increments `cmd_casts[k]` at CR 601.2i.
 | commander damage | `DESIGNATION` (the slot's physical `cmdr` marker), `CHARS_BASE` of the source | `CMDR_DAMAGE` (through `DamageDealt`) |
 | 704.6c check | `CMDR_DAMAGE` | `SEAT_STATUS` through `Leave` |
 | tax | `CAST_TALLY`, `ZONE` of the spell before the cast | `CAST_TALLY` (through `CastCommitted`) |
-| 903.9a offer | `ZONE`, `DESIGNATION`, the zone-move batches since the last `Sba` | MOVE |
+| 903.9a offer | `ZONE`, `DESIGNATION` (the seat's pending-return bits) | `DESIGNATION` (`Undesignate` clears the offered bits), MOVE for an accepted return |
 | 903.9b replacement | `DESIGNATION` | the replaced `ZoneMove` destination |
 
 ### Incremental behaviour
@@ -308,7 +308,8 @@ says only that damage is not assigned).
 - **APNAP order**: the seats from a starting seat in turn order, minus the left mask (CR 101.4).
 - **commander marker**: the slot's 2-bit physical `cmdr` field (none, commander 0, commander 1) of the owner's commanders; it travels through `ZoneMove` and `Shuffle` with the card (CR 903.3, D20).
 - **team field**: the seat record's reserved `team` byte for Two-Headed Giant (CR 810), deferred under D23 (D24).
-- **pass counter**: the header's count of seats that passed priority in succession (CR 117.4); any action resets it.
+- **pass counter**: the `Priority` frame's count of seats that passed priority in succession (CR 117.4); any action resets it.
+- **pending-return bit**: one bit per commander in the seat's `cmdr_flags`, the CR 903.9a edge: set when the commander is put into a graveyard or exile, cleared by `Undesignate` (designation `CMDR_RETURN`) when the `Sba` pass offers the return.
 - **commander index**: 0 or 1, a seat's commander (two with partner); indexes the damage matrix and the tax.
 - **format table**: the `gx-prog::format` row that fixes starting life, deck size, singleton, commander damage threshold and the multiplayer mulligan and draw rules.
 

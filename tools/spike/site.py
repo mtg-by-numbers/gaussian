@@ -112,7 +112,9 @@ def render(rel, known):
         if full in known:
             return f"[{label}](#{doc_id(full)})"
         return f"[{label}](#pending-{doc_id(full)})"
-    text = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", relink, text)
+    # Relink only prose: fenced code blocks and inline code keep their text exactly.
+    parts = re.split(r"(```.*?```|`[^`\n]*`)", text, flags=re.S)
+    text = "".join(p if i % 2 else re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", relink, p) for i, p in enumerate(parts))
     body = markdown.markdown(text, extensions=["tables", "fenced_code", "sane_lists"])
     for i, b in enumerate(blocks):
         body = body.replace(f"<p>MERMAIDBLOCK{i}</p>", f'<div class="dia" id="dia-{doc_id(rel)}-{i}"><pre class="mermaid">{html.escape(b)}</pre></div>')
