@@ -58,6 +58,9 @@ impl Pending {
         if seq != self.seq {
             return Err(Bad::Stale);
         }
+        if self.kind == "trigger_order" {
+            return self.permutation(choices).map(|ids| (ids, None));
+        }
         let multi = matches!(self.kind, "attackers" | "blockers");
         if !multi && choices.len() != 1 {
             return Err(Bad::Choice(format!(
@@ -81,6 +84,34 @@ impl Pending {
     }
 }
 
+impl Pending {
+    /// A `trigger_order` answer: `choices` must name every shown index
+    /// once (the reference client's permutation, first on the stack
+    /// first); the session ids in that order. Each is still checked by
+    /// `Session::answer` when it is sent (CR 603.3b).
+    fn permutation(&self, choices: &[i64]) -> Result<Vec<u32>, Bad> {
+        let mut seen = vec![false; self.ids.len()];
+        let mut out = Vec::with_capacity(choices.len());
+        for &c in choices {
+            let i = usize::try_from(c).ok().filter(|&i| i < self.ids.len());
+            let fresh = i.and_then(|i| seen.get_mut(i)).filter(|s| !**s);
+            let (Some(i), Some(s)) = (i, fresh) else {
+                return Err(Bad::Choice(format!("choice {c} is not a fresh index")));
+            };
+            *s = true;
+            out.extend(self.ids.get(i).copied());
+        }
+        if out.len() != self.ids.len() {
+            return Err(Bad::Choice(format!(
+                "a permutation of {} triggers wanted, {} given",
+                self.ids.len(),
+                out.len()
+            )));
+        }
+        Ok(out)
+    }
+}
+
 /// What a decision is translated with.
 pub struct Cx<'a> {
     /// Names and ids.
@@ -89,6 +120,9 @@ pub struct Cx<'a> {
     pub seats: &'a [String],
     /// The attacking objects' slots by attacker row, this combat.
     pub attackers: &'a [u16],
+    /// The answering seat's mana pool (W, U, B, R, G, C), as the session
+    /// last sent it.
+    pub pool: &'a [i64],
 }
 
 impl Cx<'_> {
@@ -110,27 +144,49 @@ impl Cx<'_> {
 
 /// The reference kind of a session decision kind; `target` when any option
 /// names a target.
-fn kind(k: &str, opts: &[Value]) -> &'static str {
-    match k {
-        "priority" => "priority",
-        "mulligan" => "mulligan",
-        "declare_attackers" => "attackers",
-        "declare_blockers" => "blockers",
+fn kind(k: &str, ask: &str, opts: &[Value]) -> &'static str {
+    match (k, ask) {
+        ("priority", _) => "priority",
+        ("mulligan", _) => "mulligan",
+        ("declare_attackers", _) => "attackers",
+        ("declare_blockers", _) => "blockers",
+        ("trigger_order", _) => "trigger_order",
+        (_, "mode") => "modes",
         _ if opts.iter().any(|o| o.get("target").is_some()) => "target",
         _ => "choose",
     }
 }
 
-fn prompt(kind: &str, turn: i64) -> String {
-    let what = match kind {
+/// What a `choose` asks beyond its kind: the session's `ask` (`x`, `mode`,
+/// `share`), `pay` for the mana window (CR 601.2g), else `""`.
+fn ask_of(d: &Value) -> &str {
+    if d.get("pay").is_some() {
+        return "pay";
+    }
+    d.get("ask").and_then(Value::str).unwrap_or("")
+}
+
+fn prompt(kind: &str, ask: &str, turn: i64) -> String {
+    let what = match (kind, ask) {
+        (_, "pay") => "pay mana",
+        (_, "x") => "announce X",
+        (_, "share") => "divide",
+        _ => prompt_of(kind),
+    };
+    format!("turn {turn} \u{2014} {what}")
+}
+
+fn prompt_of(kind: &str) -> &'static str {
+    match kind {
         "priority" => "your priority",
         "mulligan" => "keep or mulligan",
         "attackers" => "declare attackers",
         "blockers" => "declare blockers",
         "target" => "choose a target",
+        "trigger_order" => "order your triggers",
+        "modes" => "choose a mode",
         _ => "choose one",
-    };
-    format!("turn {turn} \u{2014} {what}")
+    }
 }
 
 /// Translates the session's `decision` message `d` (the human seat's) into
@@ -138,7 +194,8 @@ fn prompt(kind: &str, turn: i64) -> String {
 pub fn pending(d: &Value, cx: &Cx<'_>, seq: i64, turn: i64) -> Pending {
     let opts = d.get("options").and_then(Value::arr).unwrap_or_default();
     let sk = d.get("kind").and_then(Value::str).unwrap_or("");
-    let kind = kind(sk, opts);
+    let ask = ask_of(d);
+    let kind = kind(sk, ask, opts);
     let seat = d
         .get("answerer")
         .and_then(Value::int)
@@ -154,7 +211,7 @@ pub fn pending(d: &Value, cx: &Cx<'_>, seq: i64, turn: i64) -> Pending {
             .unwrap_or(0),
         seat,
         kind,
-        prompt: prompt(kind, turn),
+        prompt: prompt(kind, ask, turn),
         ..Pending::default()
     };
     let mut w = W::new();
@@ -175,23 +232,55 @@ pub fn pending(d: &Value, cx: &Cx<'_>, seq: i64, turn: i64) -> Pending {
             p.done = Some(id);
             continue;
         }
-        option(&mut w, cx, o, act, p.ids.len(), seat);
+        option(&mut w, cx, o, (act, ask), p.ids.len(), seat);
         p.ids.push(id);
     }
     w.end_arr();
-    let (min, max) = if declaration {
-        (0, p.ids.len())
-    } else {
-        (1, 1)
+    let (min, max) = match kind {
+        "attackers" | "blockers" => (0, p.ids.len()),
+        "trigger_order" => (p.ids.len(), p.ids.len()),
+        _ => (1, 1),
     };
     w.int("min", min as i64).int("max", max as i64);
+    if let Some(pay) = d.get("pay") {
+        mana_payment(&mut w, cx, pay);
+    }
     w.end_obj();
     p.json = w.finish();
     p
 }
 
-/// Writes one reference `Option` (index `index`) for session option `o`.
-fn option(w: &mut W, cx: &Cx<'_>, o: &Value, act: &str, index: usize, seat: u8) {
+/// Writes the reference `ManaPaymentWindow` from the session's `pay`
+/// readout (the engine's locked total and what the pool leaves owed, in
+/// pip order W, U, B, R, G, C, snow, generic) and the seat's pool.
+fn mana_payment(w: &mut W, cx: &Cx<'_>, pay: &Value) {
+    let pips = |k: &str| -> Vec<i64> {
+        pay.get(k)
+            .and_then(Value::arr)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(Value::int)
+            .collect()
+    };
+    let cost = |w: &mut W, k: &str| {
+        let p = pips(k);
+        w.obj_at(k);
+        w.int("generic", p.get(7).copied().unwrap_or(0));
+        w.ints("mana", (0..6).map(|i| p.get(i).copied().unwrap_or(0)));
+        w.end_obj();
+    };
+    w.obj_at("mana_payment");
+    let card = pay.get("obj").and_then(Obj::read);
+    w.int("card", card.map_or(0, |o| cx.names.id(o.slot)));
+    cost(w, "cost");
+    cost(w, "owed");
+    w.ints("pool", (0..6).map(|i| cx.pool.get(i).copied().unwrap_or(0)));
+    w.end_obj();
+}
+
+/// Writes one reference `Option` (index `index`) for session option `o`
+/// of action `act`, in a decision that asks `ask`.
+fn option(w: &mut W, cx: &Cx<'_>, o: &Value, (act, ask): (&str, &str), index: usize, seat: u8) {
     let src = o.get("src").and_then(Obj::read);
     let name = cx.obj_name(src.as_ref());
     w.obj();
@@ -206,8 +295,12 @@ fn option(w: &mut W, cx: &Cx<'_>, o: &Value, act: &str, index: usize, seat: u8) 
         "mana" => ("mana", format!("Tap {name} for mana")),
         "attack" => ("attacker", attack_label(cx, o, &name)),
         "block" => ("block", block_label(cx, o, &name)),
-        "order" => ("order", format!("Put trigger {} first", int(o, "n"))),
+        "order" => ("trigger", format!("{name}: triggered ability")),
+        "done" if ask == "pay" => ("done", "Pay".to_owned()),
         "done" => ("done", "Done".to_owned()),
+        "choose" if ask == "x" => ("x", format!("X = {}", int(o, "n"))),
+        "choose" if ask == "mode" => ("mode", format!("Mode {}", int(o, "n") + 1)),
+        "choose" if ask == "share" => ("choose", format!("{}", int(o, "n"))),
         "choose" => choose_label(cx, o),
         other => ("choose", other.to_owned()),
     };
@@ -217,6 +310,9 @@ fn option(w: &mut W, cx: &Cx<'_>, o: &Value, act: &str, index: usize, seat: u8) 
         w.int("obj", cx.names.id(s.slot));
     }
     match act {
+        "choose" if matches!(ask, "x" | "share") => {
+            w.int("amount", int(o, "n"));
+        }
         "attack" | "choose" => {
             if let Some(t) = o.get("target") {
                 player = target(w, cx, t, act == "choose").unwrap_or(player);

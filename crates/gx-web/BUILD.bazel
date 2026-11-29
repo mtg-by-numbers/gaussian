@@ -4,7 +4,9 @@ load("//tools/build:tests.bzl", "gx_tests")
 DEPS = [
     "//crates/gx-alloc:gx_alloc",
     "//crates/gx-front:gx_front",
+    "//crates/gx-scenario:gx_scenario",
     "//crates/gx-server:gx_server",
+    "//crates/gx-state:gx_state",
     "//crates/gx-view:gx_view",
 ]
 
@@ -26,6 +28,7 @@ rust_binary(
         ":gx_web",
         "//crates/gx-alloc:gx_alloc",
         "//crates/gx-server:gx_server",
+        "//crates/gx-view:gx_view",
     ],
     visibility = ["//visibility:public"],
 )

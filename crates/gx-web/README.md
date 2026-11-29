@@ -25,8 +25,9 @@ cargo run --release -p gx-web -- --web /path/to/client-dist
 
 Options: `--listen ADDR` (`127.0.0.1:0` picks a free port), `--seed N`
 (the session's seed, default the bench's), `--bots fixed|random`,
-`--no-autopay` (pay mana by hand; the client's payment window is not mapped
-yet), `--game ID`.
+`--no-autopay` (pay mana by hand in the client's payment window), `--game
+ID`, `--demo` (a table of invented cards, `src/demo.rs`, showing counters,
+an Aura, X and ordered triggers; it needs no card release).
 
 The URL's token is the seat's credential; anyone holding it plays seat 0.
 Art is off: the client draws its placeholder for every card.

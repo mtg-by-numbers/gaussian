@@ -15,6 +15,7 @@
 
 pub mod ask;
 pub mod board;
+pub mod demo;
 pub mod frames;
 pub mod http;
 pub mod out;

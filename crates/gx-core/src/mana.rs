@@ -196,31 +196,66 @@ impl Match {
     }
 }
 
+/// The pip index of demand group `g` (coloured and colourless types, then
+/// `{S}`, then generic).
+const fn pip_of(g: usize) -> usize {
+    match g {
+        G_SNOW => SNOW,
+        G_GENERIC => GENERIC,
+        _ => g,
+    }
+}
+
+impl Match {
+    /// The pool `cells` with only the units `admit` lets pay, nothing taken.
+    fn of(cells: &[u32; mana::CELLS], admit: u64) -> Self {
+        let mut m = Match {
+            keys: [0; mana::CELLS],
+            left: [0; mana::CELLS],
+            take: [[0; mana::CELLS]; GROUPS],
+        };
+        for ((k, l), c) in m.keys.iter_mut().zip(m.left.iter_mut()).zip(cells) {
+            *k = mana::key_of(*c);
+            if admits(admit, *k) {
+                *l = mana::count(*c);
+            }
+        }
+        m
+    }
+}
+
+/// What `pips` still owes after the pool `cells` pays all it can: per pip,
+/// the units no payment from the pool covers (the CR 601.2g window's
+/// readout; zero everywhere iff [`plan`] pays). The same matching as
+/// [`plan`], which is maximum (a pip that finds no augmenting path finds
+/// none later), so the total owed is the least any payment leaves; coloured
+/// pips are matched first, so what stays owed leans generic. Read only; a
+/// session calls it once per mana window it writes, never per event.
+pub fn owed(cells: &[u32; mana::CELLS], pips: &Pips, admit: u64) -> Pips {
+    let mut m = Match::of(cells, admit);
+    let mut out = [0u8; 8];
+    for g in 0..GROUPS {
+        let i = pip_of(g);
+        for _ in 0..pips.get(i).copied().unwrap_or(0) {
+            if !m.augment(g)
+                && let Some(o) = out.get_mut(i)
+            {
+                *o = o.saturating_add(1);
+            }
+        }
+    }
+    out
+}
+
 /// Units to spend from each cell to pay `pips`, or None when the pool
 /// cannot pay them (CR 601.2g, 601.2h, 107.4h). Exact: coloured pips take
 /// units of their type, `{S}` pips snow units, generic pips generic-able
 /// units, matched by augmenting paths, so no cell order makes a payable
 /// cost look unpayable (REVIEW-main-1b83484 F12).
 pub fn plan(cells: &[u32; mana::CELLS], pips: &Pips, admit: u64) -> Option<[u16; mana::CELLS]> {
-    let mut m = Match {
-        keys: [0; mana::CELLS],
-        left: [0; mana::CELLS],
-        take: [[0; mana::CELLS]; GROUPS],
-    };
-    for ((k, l), c) in m.keys.iter_mut().zip(m.left.iter_mut()).zip(cells) {
-        *k = mana::key_of(*c);
-        if admits(admit, *k) {
-            *l = mana::count(*c);
-        }
-    }
-    let pip = |i: usize| pips.get(i).copied().unwrap_or(0);
+    let mut m = Match::of(cells, admit);
     for g in 0..GROUPS {
-        let n = match g {
-            G_SNOW => pip(SNOW),
-            G_GENERIC => pip(GENERIC),
-            _ => pip(g),
-        };
-        for _ in 0..n {
+        for _ in 0..pips.get(pip_of(g)).copied().unwrap_or(0) {
             if !m.augment(g) {
                 return None;
             }

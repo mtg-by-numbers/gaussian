@@ -17,10 +17,16 @@ use std::collections::BTreeSet;
 use gx_core::control::Topic;
 use gx_core::legal::operand::{self, Action, Ref};
 use gx_core::legal::{self, class, class_of};
+use gx_state::event::stack_word;
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::store::ObjRef;
 use gx_state::zone::{self, ZoneKind};
 use gx_view::ce::part::Program;
+use gx_view::chars;
+use gx_view::derive::View as DView;
 use gx_view::seat_view;
+
+use crate::posed::Posed;
 
 use crate::json::Out;
 use crate::session::{N, St};
@@ -154,6 +160,13 @@ fn segment(g: &mut St, z: u8) -> Vec<u16> {
 /// hand; no library and no other seat's hand, whose counts are in the seat
 /// rows).
 pub fn write_view(o: &mut Out, f: &mut For<'_>) {
+    write_view_with(o, f, None);
+}
+
+/// [`write_view`], each listed object followed by its board facts
+/// ([`board_facts`]); `ch` is the `derived` view with `chars` pulled
+/// current, `None` when the pull failed (no derived numbers are sent).
+pub fn write_view_with(o: &mut Out, f: &mut For<'_>, ch: Option<&DView<'_>>) {
     o.obj_at("view");
     let (fields, cursor, turn_no) = {
         let r = EmitStore::regions(f.g);
@@ -192,6 +205,7 @@ pub fn write_view(o: &mut Out, f: &mut For<'_>) {
         for slot in slots {
             o.obj();
             object(o, f, usize::from(slot));
+            board_facts(o, f, usize::from(slot), ch);
             o.end_obj();
         }
         o.end_arr();
@@ -199,6 +213,128 @@ pub fn write_view(o: &mut Out, f: &mut For<'_>) {
     }
     o.end_arr();
     o.end_obj();
+}
+
+/// An object's board facts after its `object` members: counters
+/// `"ctr":[kind,n,...]` (inline cells, then the spill chain; public, CR
+/// 122), the host it is attached to `"att":slot` (CR 701.3, public), its
+/// targets `"tg":[..]` while on the stack (CR 601.2c, announced), and,
+/// only when the seat knows the object and it is on the battlefield, the
+/// derived power, toughness and keyword bits after layer 7 (`"pt"`,
+/// `"kw"`; CR 613.4). Nothing is computed here: counts and links are
+/// store fields, numbers are `chars` entries. Cost: a read of the slot,
+/// its spill chain and one `chars` entry, per object listed in a view.
+fn board_facts(o: &mut Out, f: &mut For<'_>, slot: usize, ch: Option<&DView<'_>>) {
+    let vis = visible(f.g, slot, f.seat);
+    let bf = zone::battlefield(N);
+    let (s, ctr, att, tg) = {
+        let r = EmitStore::regions(f.g);
+        let Some(s) = r.slots.get(slot).copied() else {
+            return;
+        };
+        let mut ctr: Vec<i64> = Vec::new();
+        for c in [s.counters_0, s.counters_1, s.counters_2] {
+            if c != 0 && c >> 8 != 0 {
+                ctr.extend([i64::from(c & 0xff), i64::from(c >> 8)]);
+            }
+        }
+        let mut cell = s.spill;
+        for _ in 0..r.counter_spill.len() {
+            let Some(c) = r.counter_spill.get(usize::from(cell)) else {
+                break;
+            };
+            if c.cell != 0 && c.cell >> 8 != 0 {
+                ctr.extend([i64::from(c.cell & 0xff), i64::from(c.cell >> 8)]);
+            }
+            cell = c.next;
+        }
+        let att = gx_state::store::resolve(r.slots, ObjRef::from_u32(s.attached));
+        let mut tg: Vec<u32> = Vec::new();
+        if let Some((first, n)) = stack_word::run(s.targets_at) {
+            tg.extend(
+                (first..first + n)
+                    .filter_map(|i| r.targets.get(i))
+                    .map(|t| t.to_u32()),
+            );
+        }
+        (s, ctr, att, tg)
+    };
+    if !ctr.is_empty() {
+        o.ints("ctr", ctr);
+    }
+    if let Some(h) = att {
+        o.int("att", i64::from(h));
+    }
+    if s.zone == zone::stack(N) && !tg.is_empty() {
+        o.arr_at("tg");
+        for t in tg.into_iter().filter(|&t| t != ObjRef::NONE.to_u32()) {
+            o.obj();
+            if t < SEAT_LIMIT {
+                o.int("seat", i64::from(t));
+            } else {
+                object(o, f, usize::from(t as u16));
+            }
+            o.end_obj();
+        }
+        o.end_arr();
+    }
+    if let Some(e) = ch
+        .filter(|_| vis && s.zone == bf)
+        .and_then(|v| chars::get(v, slot))
+    {
+        o.ints("pt", [i64::from(e.power), i64::from(e.toughness)]);
+        let kw = chars::keywords(&e);
+        if kw != 0 {
+            o.int("kw", kw as i64);
+        }
+    }
+}
+
+/// Writes what a decision asks beyond its kind (17, "Adapter to the
+/// reference web client"): `"topic"`, and for a cast frame's ask
+/// (`gx_core::control::cast::asked`) `"ask"`: `"x"`, `"mode"` or `"share"`,
+/// or for the mana window (CR 601.2g) `"pay"`: the spell, the locked total
+/// (601.2f) and what the pool leaves owed (`gx_core::mana::owed`), each
+/// in pip order (W, U, B, R, G, C, snow, generic). Cost: one frame read per
+/// decision line, and one matching over 12 pool cells for a mana window.
+pub fn write_ask(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, p: &Posed) {
+    use gx_core::control::cast::{self, Asked};
+    let name = match p.topic {
+        Topic::Plain => "plain",
+        Topic::Mana => "mana",
+        Topic::Target => "target",
+        Topic::Announce => "announce",
+        Topic::Hand => "hand",
+        Topic::Permanent => "permanent",
+        Topic::YesNo => "yes_no",
+        Topic::Replacement => "replacement",
+        Topic::StateBased => "state_based",
+    };
+    o.str("topic", name);
+    if !matches!(p.topic, Topic::Mana | Topic::Announce) {
+        return;
+    }
+    match cast::asked(f.g, prog, p.decision.frame) {
+        Some(Asked::Mana(spell, seat, total)) => {
+            let pool = gx_core::mana::pool(f.g, seat);
+            let owed = gx_core::mana::owed(&pool, &total, 0);
+            o.obj_at("pay");
+            obj_ref(o, f, "obj", obj_of(spell.to_u32()));
+            o.ints("cost", total.iter().map(|&n| i64::from(n)));
+            o.ints("owed", owed.iter().map(|&n| i64::from(n)));
+            o.end_obj();
+        }
+        Some(Asked::X) => {
+            o.str("ask", "x");
+        }
+        Some(Asked::Mode) => {
+            o.str("ask", "mode");
+        }
+        Some(Asked::Share) => {
+            o.str("ask", "share");
+        }
+        _ => {}
+    }
 }
 
 fn seat_row(o: &mut Out, g: &mut St, s: usize) {
@@ -401,6 +537,13 @@ pub fn write_option(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, code: u32,
         Action::Choose { n } => choose(o, f, n, topic),
         Action::Order { row } => {
             o.int("n", i64::from(row));
+            let src = EmitStore::regions(f.g)
+                .pending
+                .get(row as usize)
+                .map(|p| p.source);
+            if let Some(v) = src {
+                obj_ref(o, f, "src", obj_of(v));
+            }
         }
         _ => {}
     }

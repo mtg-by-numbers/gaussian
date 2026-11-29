@@ -65,6 +65,26 @@ pub struct Obj {
     pub st: i64,
     /// Marked damage.
     pub dmg: i64,
+    /// Counters: (kind id, count), as the session lists them (CR 122).
+    pub ctr: Vec<(i64, i64)>,
+    /// The slot of the object it is attached to (CR 701.3).
+    pub att: Option<u16>,
+    /// Power and toughness after layer 7, when the session sent them (the
+    /// engine's `chars`, CR 613.4).
+    pub pt: Option<(i64, i64)>,
+    /// Keyword bits after layer 6 (02 "Keyword bits").
+    pub kw: i64,
+    /// A stack object's targets (CR 601.2c).
+    pub tg: Vec<Target>,
+}
+
+/// A stack object's target as the session wrote it.
+#[derive(Clone, Debug)]
+pub enum Target {
+    /// A seat.
+    Seat(u8),
+    /// An object (its slot and controller).
+    Obj(u16, u8),
 }
 
 impl Obj {
@@ -78,8 +98,82 @@ impl Obj {
             ctl: i("ctl").and_then(|c| u8::try_from(c).ok()).unwrap_or(0),
             st: i("st").unwrap_or(0),
             dmg: i("dmg").unwrap_or(0),
+            ctr: ints(v, "ctr")
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|&[k, n]| (k, n))
+                .collect(),
+            att: i("att").and_then(|a| u16::try_from(a).ok()),
+            pt: match ints(v, "pt").as_slice() {
+                [p, t] => Some((*p, *t)),
+                _ => None,
+            },
+            kw: i("kw").unwrap_or(0),
+            tg: v
+                .get("tg")
+                .and_then(Value::arr)
+                .unwrap_or_default()
+                .iter()
+                .filter_map(target)
+                .collect(),
         })
     }
+}
+
+fn ints(v: &Value, k: &str) -> Vec<i64> {
+    v.get(k)
+        .and_then(Value::arr)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(Value::int)
+        .collect()
+}
+
+fn target(v: &Value) -> Option<Target> {
+    if let Some(s) = v.get("seat").and_then(Value::int) {
+        return u8::try_from(s).ok().map(Target::Seat);
+    }
+    let o = v.get("o").and_then(Value::int)?;
+    let ctl = v.get("ctl").and_then(Value::int).unwrap_or(0);
+    Some(Target::Obj(
+        u16::try_from(o).ok()?,
+        u8::try_from(ctl).unwrap_or(0),
+    ))
+}
+
+/// The reference client's name of counter kind `k` (its counter map keys:
+/// `P1P1`, `M1M1`, `LOYALTY`; a keyword counter by its keyword, CR
+/// 122.1b; any other kind `C<k>`).
+pub fn counter_name(k: i64) -> String {
+    use gx_state::event::counter::KEYWORD_FROM;
+    use gx_view::sba_cand::counter as c;
+    match u8::try_from(k).unwrap_or(0) {
+        c::PLUS_ONE => "P1P1".into(),
+        c::MINUS_ONE => "M1M1".into(),
+        c::LOYALTY => "LOYALTY".into(),
+        x if x >= KEYWORD_FROM => gx_view::chars::kw::NAMES
+            .get(usize::from(x - KEYWORD_FROM))
+            .map_or_else(|| format!("C{k}"), |n| n.to_uppercase()),
+        _ => format!("C{k}"),
+    }
+}
+
+/// Keyword names of keyword bits `kw` (02 "Keyword bits"), as the client
+/// shows them: `first_strike` is `First strike`.
+pub fn keyword_names(kw: i64) -> Vec<String> {
+    gx_view::chars::kw::NAMES
+        .iter()
+        .enumerate()
+        .filter(|(b, _)| kw & (1i64 << b) != 0)
+        .map(|(_, n)| {
+            let n = n.replace('_', " ");
+            let mut c = n.chars();
+            c.next()
+                .map(|f| f.to_uppercase().chain(c).collect())
+                .unwrap_or_default()
+        })
+        .collect()
 }
 
 /// One seat's public numbers.
@@ -212,6 +306,9 @@ pub fn step_phase(step: i64) -> (&'static str, &'static str) {
     (name, phase)
 }
 
+/// The creature type bit (02-signature order).
+const CREATURE: i64 = 1 << 3;
+
 /// A type line from type bits (02-signature order).
 pub fn type_line(t: i64) -> String {
     const NAMES: [(i64, &str); 8] = [
@@ -304,10 +401,32 @@ pub fn card_view(w: &mut W, n: &Names<'_>, o: &Obj) {
     if o.st & status::COPY != 0 {
         w.bool("is_copy", true);
     }
-    let (p, t) = def.map_or((0, 0), |d| d.pt);
+    let printed = def.map_or((0, 0), |d| d.pt);
+    let (p, t) = o.pt.unwrap_or(printed);
     w.bool("tapped", o.st & status::TAPPED != 0);
     w.int("power", p).int("toughness", t).int("damage", o.dmg);
+    if def.is_some_and(|d| d.types & CREATURE != 0) {
+        w.str("printed_pt", &format!("{}/{}", printed.0, printed.1));
+    }
     w.bool("attacking", o.st & status::ATTACKING != 0);
+    if !o.ctr.is_empty() {
+        w.obj_at("counters");
+        for (k, n) in &o.ctr {
+            w.int(&counter_name(*k), *n);
+        }
+        w.end_obj();
+    }
+    let kws = keyword_names(o.kw);
+    if !kws.is_empty() {
+        w.arr_at("keywords");
+        for k in &kws {
+            w.item_str(k);
+        }
+        w.end_arr();
+    }
+    if let Some(h) = o.att {
+        w.int("attached_to", n.id(h));
+    }
     w.int("controller", i64::from(o.ctl));
     w.int("owner", i64::from(o.own));
     w.bool("summon_sick", o.st & status::SICK != 0);
@@ -384,7 +503,21 @@ fn stack(w: &mut W, n: &Names<'_>, b: &Board) {
         w.str("name", if name.is_empty() { "Ability" } else { name });
         w.str("text", "");
         w.int("controller", i64::from(o.ctl));
-        w.arr_at("targets").end_arr();
+        w.arr_at("targets");
+        for t in &o.tg {
+            w.obj();
+            match *t {
+                Target::Seat(s) => {
+                    w.int("player", i64::from(s)).bool("is_player", true);
+                }
+                Target::Obj(slot, ctl) => {
+                    w.int("obj", n.id(slot)).int("player", i64::from(ctl));
+                    w.bool("is_player", false);
+                }
+            }
+            w.end_obj();
+        }
+        w.end_arr();
         w.bool("optional", false);
         w.end_obj();
     }

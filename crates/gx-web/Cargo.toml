@@ -15,6 +15,8 @@ path = "src/bin/gx-web.rs"
 gx-server = { path = "../gx-server" }
 gx-front = { path = "../gx-front" }
 gx-view = { path = "../gx-view" }
+gx-state = { path = "../gx-state" }
+gx-scenario = { path = "../gx-scenario" }
 gx-alloc = { path = "../gx-alloc" }
 
 [dev-dependencies]

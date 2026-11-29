@@ -183,7 +183,9 @@ dependencies = [
  "gx-alloc",
  "gx-bench",
  "gx-front",
+ "gx-scenario",
  "gx-server",
+ "gx-state",
  "gx-view",
 ]
 

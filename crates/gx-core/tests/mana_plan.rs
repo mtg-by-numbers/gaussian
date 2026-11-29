@@ -4,7 +4,7 @@
 
 gx_alloc::install!();
 
-use gx_core::mana::plan;
+use gx_core::mana::{owed, plan};
 use gx_prog::spell::{GENERIC, Pips, SNOW};
 use gx_state::event::mana;
 
@@ -52,4 +52,29 @@ fn short_pool_is_refused() {
     pips[W as usize] = 1;
     pips[GENERIC] = 1;
     assert_eq!(plan(&pool, &pips, 0), None);
+}
+
+/// `owed` is what no payment from the pool covers (the CR 601.2g window's
+/// readout): nothing when `plan` pays; else, with coloured pips matched
+/// first, the coloured pip the pool lacks and the generic left over.
+#[test]
+fn owed_is_what_the_pool_leaves() {
+    const U: usize = 1;
+    const G: u8 = 4;
+    let pool = cells(&[(G, mana::GENERIC, 2)]);
+    let mut pips: Pips = [0; 8];
+    pips[G as usize] = 1;
+    pips[U] = 1;
+    pips[GENERIC] = 2;
+    let armed = gx_alloc::check::arm();
+    let left = owed(&pool, &pips, 0);
+    assert_eq!(armed.disarm(), 0);
+    let mut want: Pips = [0; 8];
+    want[U] = 1;
+    want[GENERIC] = 1;
+    assert_eq!(left, want);
+    pips[U] = 0;
+    pips[GENERIC] = 1;
+    assert!(plan(&pool, &pips, 0).is_some());
+    assert_eq!(owed(&pool, &pips, 0), [0; 8]);
 }

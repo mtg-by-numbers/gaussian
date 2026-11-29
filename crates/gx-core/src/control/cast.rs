@@ -750,6 +750,9 @@ fn answer_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     }
 }
 
+mod asked;
+pub use asked::{Asked, asked};
+
 /// A `Choose`-class decision for the caster, posed by this frame.
 fn ask(seat: u8) -> Flow {
     Flow::Decide(Ask {

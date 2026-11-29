@@ -4,8 +4,12 @@
 //!
 //! ```text
 //! gx-web --web DIR [--listen 127.0.0.1:7342] [--seed 3] [--bots fixed]
-//!        [--no-autopay] [--game g1]
+//!        [--no-autopay] [--game g1] [--demo]
 //! ```
+//!
+//! `--demo` seats the invented-card table of `gx_web::demo` instead of the
+//! real cards (counters, an Aura, X, ordered triggers); it needs no card
+//! release.
 //!
 //! `DIR` holds the client's built files (its `index.html` and `assets/`);
 //! they are served as they are and never kept in this repository. The join
@@ -19,6 +23,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use gx_server::session::Session;
+use gx_view::ce::part::Program;
 use gx_web::http::Limits;
 use gx_web::serve::{self, Shared};
 use gx_web::table::{Config, Table};
@@ -30,6 +35,7 @@ struct Args {
     bots: String,
     autopay: bool,
     game: String,
+    demo: bool,
 }
 
 fn args() -> Result<Args, String> {
@@ -40,6 +46,7 @@ fn args() -> Result<Args, String> {
         bots: "fixed".into(),
         autopay: true,
         game: "g1".into(),
+        demo: false,
     };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
@@ -51,6 +58,7 @@ fn args() -> Result<Args, String> {
             "--bots" => a.bots = val()?,
             "--game" => a.game = val()?,
             "--no-autopay" => a.autopay = false,
+            "--demo" => a.demo = true,
             other => return Err(format!("unknown argument {other}")),
         }
     }
@@ -72,13 +80,21 @@ fn run() -> Result<(), String> {
     if let Some(w) = a.web.as_ref().filter(|w| !w.join("index.html").is_file()) {
         return Err(format!("--web {}: no index.html there", w.display()));
     }
+    if a.demo {
+        let (prog, names, setup) = gx_web::demo::game(a.seed, a.autopay)?;
+        return seat(&a, Session::new(prog, names, setup)?);
+    }
     let Some((book, names, setup)) = gx_server::real::bench_game(a.seed, a.autopay)? else {
         return Err(
             "the card release is absent: put it in .cards/oracle-grammar/ at the workspace root"
                 .into(),
         );
     };
-    let session = Session::new(book, names, setup)?;
+    seat(&a, Session::new(book, names, setup)?)
+}
+
+/// Seats `session` and serves it until the process ends.
+fn seat<P: Program + Send + 'static>(a: &Args, session: Session<P>) -> Result<(), String> {
     let cfg = Config {
         id: a.game.clone(),
         human: 0,
@@ -93,7 +109,10 @@ fn run() -> Result<(), String> {
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
     println!("gx-web: listening on {addr}, game {}", a.game);
     println!("seat 0: http://{addr}{join}");
-    serve::serve(listener, Shared::new(table, a.web, Limits::default()));
+    serve::serve(
+        listener,
+        Shared::new(table, a.web.clone(), Limits::default()),
+    );
     Ok(())
 }
 

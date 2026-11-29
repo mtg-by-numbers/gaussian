@@ -148,7 +148,7 @@ next `decision`; `over` ends the game and `replay` answers `export`.
 |---|---|---|
 | `welcome` | `v`, `game`, `seat`, `seats` | after a good `hello` |
 | `update` | `v`, `seq`, `events`, `defs`, `rollback` when a rollback undid events already sent (CR 734) | after a transition, to each seat that may see at least one of its events |
-| `decision` | `v`, `seq`, `tag`, `seat`, `answerer`, `kind`, `multi`, `stack`, `options`, `view`, `defs` | to the answering seat of the posed decision |
+| `decision` | `v`, `seq`, `tag`, `seat`, `answerer`, `kind`, `multi`, `stack`, `topic`, `ask` or `pay` when a cast frame asks, `options`, `view`, `defs` | to the answering seat of the posed decision |
 | `view` | `v`, `seq`, `view`, `defs` | the answer to `resync` and to `hello` |
 | `over` | `v`, `seq`, `winners` (seat mask), `life`, `turns`, `decisions`, `halt` when the engine stopped | to every seat when the game ends |
 | `refused` | `v`, `tag` when it was an answer, `reason` | after an answer or request the server did not take |
@@ -158,7 +158,13 @@ next `decision`; `over` ends the game and `replay` answers `export`.
 
 `kind` is one of `priority`, `choose`, `trigger_order`,
 `declare_attackers`, `declare_blockers` and `mulligan`; `multi` is true for
-the two declarations.
+the two declarations. `topic` names which choice a `choose` is (`plain`,
+`mana`, `target`, `announce`, `hand`, `permanent`, `yes_no`,
+`replacement`, `state_based`). A cast frame's announcement adds `ask`: `x`,
+`mode` or `share` (CR 601.2b, 601.2d). The mana window (CR 601.2g) adds
+`pay`: `obj` (the spell), `cost` (the locked total of 601.2f) and `owed` (what
+the pool cannot pay, `gx-core::mana::owed`), both in pip-vector order (W, U,
+B, R, G, C, snow, generic).
 
 ### An option
 
@@ -177,6 +183,7 @@ An option is its stable `id` plus a structured description: what it does
 | `target` | `{"seat":s}` or an object, for an attack and for a target of a spell or ability being cast or activated (115.1) |
 | `ability`, `attacker_row` | an activation's ability index; a block's attacker row |
 | `n`, `own` | a `choose` option's operand, and the owner of slot `n - 16` when `n` is at least 16 |
+| `src` on `order` | the pending trigger's source object (CR 603.3b) |
 
 </details>
 
@@ -188,6 +195,16 @@ step list), one row per seat (`life`, and counts of `hand`, `library`,
 every graveyard, the battlefield, the stack, exile and the command zone, each
 object written as an option's `src` is. No library and no other seat's hand
 is listed; their counts are in the seat rows.
+
+After those members a listed object carries its board facts, each only when
+present: `ctr` (counter kind and count pairs, CR 122; public), `att` (the
+slot it is attached to, CR 701.3; public), `tg` (a stack object's targets,
+seats or objects, CR 601.2c), and, only for a battlefield object the seat
+knows, `pt` (power and toughness after layer 7) and `kw` (keyword bits after
+layer 6), read from `chars` (CR 613.4). The session pulls `chars` before
+writing a view; when a layer it does not build is live the pull fails and
+no `pt` or `kw` is sent. Nothing is computed for the wire: counts and links
+are store fields, numbers are `chars` entries.
 
 Every object reference is written with `o` first and `card` right after it,
 and `card` only when visible: a hidden slot can never appear as
@@ -420,14 +437,17 @@ a seated page applies frames in [`match.svelte.ts`](https://github.com/adams-sha
 | `decision` | `DecisionBody`: `player`, `kind`, `prompt` | seat 0's `decision`; each also adds a `decision_ask` event whose number is the `Decision.seq` | mapped |
 | `match_end` | `result`, `winner`, `head` | `over`: `winners` (one seat: `win`; none: `draw`), `halt` gives `aborted` | mapped |
 | `GET .../matches/1/view?seq&seat&token` | `View`: `viewer`, `visibility`, `turn`, `step`, `phase`, `active`, `priority`, `over`, `winner`, `players` (`PlayerView`), `stack` (`StackView`), `pending`, `decision` | the `view` member: seat rows give life and counts, zones give hand (own only), battlefield by controller, graveyards, exile and command by owner, stack | mapped; `seq` is ignored (the current view) |
-| `CardView` | `id`, `name`, `types`, `mana_cost`, `printing.name`, `tapped`, `power`, `toughness`, `damage`, `attacking`, `controller`, `owner`, `summon_sick`, `face_down` | object `o`, `card` (when visible), `own`, `ctl`, `st` bits, `dmg`; `defs` give name, type bits, printed power and toughness, cost | mapped; power and toughness are printed values, keywords and counters are not sent |
+| `CardView` | `id`, `name`, `types`, `mana_cost`, `printing.name`, `tapped`, `power`, `toughness`, `printed_pt`, `damage`, `attacking`, `counters`, `keywords`, `attached_to`, `controller`, `owner`, `summon_sick`, `face_down` | object `o`, `card` (when visible), `own`, `ctl`, `st` bits, `dmg`, `ctr`, `att`, `pt`, `kw`; `defs` give name, type bits, printed power and toughness, cost | mapped; counters keyed `P1P1`, `M1M1`, `LOYALTY`, a keyword counter by its keyword |
+| `StackView.targets` | `TargetView`: `obj` or `player`, `is_player` | `tg` | mapped |
 | object ids | stable per object | slot reused after an object leaves (CR 400.7): `id = moves of the slot * 65536 + slot + 1` | mapped |
 | `GET .../events?since&seat&token` | `EventBody[]` from `since` | the adapter's event list | mapped |
 | `GET .../pending?seat&token` | `Decision` or 409 | the posed decision of seat 0 | mapped |
-| `Decision` | `seq`, `player`, `kind`, `prompt`, `min`, `max`, `options` (`index`, `kind`, `label`, `obj`, `player`, `attacker`, `ability`) | options with stable ids (17 "An option"): `pass`, `keep`, `mulligan`, `play_land`, `cast`, `activate` (as `ability`), `mana`, `attack` (as `attacker`, `player` = target seat), `block` (`attacker` from the combat's `attack` events in row order), `choose` (as `player` or `obj` for a target, else `choose`), `order`, `done` | mapped; kinds `priority`, `mulligan`, `attackers`, `blockers`, `target`, `choose` |
-| `POST .../matches/1/intent` (Bearer token) | `Intent`: `seq`, `player`, `choices` (option indexes) | indexes to option ids; a declaration's ids go as one answer (D16), then `done` while the session still poses the declaration; every other kind takes one index | mapped; `payment` and `announce` are not read (autopay) |
+| `Decision` | `seq`, `player`, `kind`, `prompt`, `min`, `max`, `options` (`index`, `kind`, `label`, `obj`, `player`, `attacker`, `ability`) | options with stable ids (17 "An option"): `pass`, `keep`, `mulligan`, `play_land`, `cast`, `activate` (as `ability`), `mana`, `attack` (as `attacker`, `player` = target seat), `block` (`attacker` from the combat's `attack` events in row order), `choose` (as `player` or `obj` for a target, else `choose`), `order`, `done` | mapped; kinds `priority`, `mulligan`, `attackers`, `blockers`, `target`, `choose`, `modes`, `trigger_order` |
+| `Decision.mana_payment` | `ManaPaymentWindow`: `card`, `cost` and `owed` (`generic`, `mana`), `pool` | `pay` and the seat row's `pool` | mapped; options `mana` (by source) and `done` (`Pay`) |
+| X and modes | `choose` with options `x` (`label` `X = n`, `amount`); `modes` with options `mode` | `ask` `x` or `mode`, options `choose` `n` | mapped |
+| `POST .../matches/1/intent` (Bearer token) | `Intent`: `seq`, `player`, `choices` (option indexes) | indexes to option ids; a declaration's ids go as one answer (D16), then `done` while the session still poses the declaration; a `trigger_order` takes one permutation of every index; every other kind takes one index | mapped; `payment` and `announce` are not read: a manual payment is the window's own options |
 | `GET /api/tables`, `/api/tables/<t>/matches` | `TableInfo[]`, `MatchInfo[]` | the one table and its one match | mapped |
-| `GET /api/capabilities` | `events`, `engine`, `manual_mana`, `paired_bots` | constant: no draft events, no manual mana, no paired bot | mapped |
+| `GET /api/capabilities` | `events`, `engine`, `manual_mana`, `paired_bots` | no draft events, no paired bot; `manual_mana` is true for a `--no-autopay` table | mapped |
 | `rewind`, `POST .../undo` | in-place rewind | none: answers are final in a session | 409, gap |
 | `overflow`, `table_halted`, `table_state`, `widget` | lobby and recovery frames | none needed: frames are kept and resent from the stream's cursor | not sent |
 | spectator overview (`mode` `overview`, unseated view) | a whole-table view | a spectator would need its own seat view; none exists | refused (401), the client lives without it |
@@ -435,6 +455,50 @@ a seated page applies frames in [`match.svelte.ts`](https://github.com/adams-sha
 | art (`/art/named`, [`images.ts`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/lib/images.ts#L123)) | a same-origin art lookup | none: art is off | 404, the client draws its placeholder |
 
 </details>
+
+### Board facts, payment and trigger order
+
+```mermaid
+flowchart LR
+  ST[("store slot: counters, attached, targets_at")]:::data --> SV["session seat view: ctr, att, tg"]
+  CH[("derived chars: layer 7 power and toughness, keyword bits")]:::data --> SV2["session seat view: pt, kw, only for a known battlefield object"]
+  CF[("cast frame: locked total")]:::data --> ASK["decision: pay (cost, owed), ask x or mode"]
+  SV --> CV["CardView and StackView"]:::key
+  SV2 --> CV
+  ASK --> MP["Decision.mana_payment, x and mode options"]
+  P["client permutation"] --> CHK{"every shown index once?"}
+  CHK -->|yes| SA["one Session::answer per id, while the session still poses trigger_order"]
+  CHK -->|no| R400["400, nothing reaches the session"]
+```
+
+The adapter copies; the engine computes. Power and toughness are the
+`chars` entry (CR 613.4), so a token with two +1/+1 counters reads two more
+than printed because layer 7c put them there, and `printed_pt` comes from the
+card's definition. Redaction stays in the core seat view: `pt` and `kw` are
+written only for an object the seat knows, and counters and attachments are
+public (CR 122, 701.3).
+
+A table started with `--no-autopay` pays by hand. Casting goes to the
+engine's mana window (CR 601.2g), a `choose` whose options are the caster's
+mana abilities and, once the pool pays the locked total, `done`. The
+client's `mana_payment` readout is the engine's: `cost` is the frame's total
+and `owed` is `gx-core::mana::owed`, the same exact matching `plan` uses,
+counting the pips no unit covers (zero everywhere exactly when `done` is
+listed). An X (CR 107.3a) is the window before it: options `x` labelled
+`X = n` up to the engine's largest payable X.
+
+A seat with several triggers to put on the stack (CR 603.3b) is asked once:
+`trigger_order` with one option per pending trigger, named by its source, and
+`min = max =` the count. The client's permutation is checked whole; its ids
+then go to the session one decision at a time, each only while the session
+still poses that seat's `trigger_order` listing it (the engine puts the last
+row itself), and each is checked by `Session::answer`.
+
+Costs: one `chars` pull per decision line and resync (a cache the engine
+pulls anyway; nothing when no session runs), and per listed object a slot
+read, its counter spill chain and one `chars` entry. A decision line reads
+one frame header; a mana window adds one matching over twelve pool cells.
+Nothing runs per event, and a game with no session pays nothing.
 
 ### Cards in the browser
 
@@ -456,14 +520,28 @@ and that oversized, unauthorised, stale and path-escaping requests are
 refused. The fixed policy answered from the client's side gives the
 driver's result (seat 3 wins, life -3, -7, -1, 5, 23 turns).
 
+`manual_payment_and_board_facts` plays a real-card game with `--no-autopay`:
+every spell is paid through the window, `Pay` is listed only when `owed` is
+zero, and stack targets and keywords are shown. The real-card release has no
+counters, Auras, X spells or triggers yet, so
+`the_demo_table_shows_counters_attachments_targets_x_and_trigger_order`
+plays `gx-web --demo`'s invented cards (`gx_web::demo`) until the board has
+shown each: power and toughness equal printed plus +1/+1 counters, an Aura's
+`attached_to` naming a permanent on the battlefield, a target on the stack,
+an X announced, and a trigger order answered as one permutation.
+`a_trigger_order_must_be_a_permutation` checks the refusals.
+
 ### Gaps
 
 1. No undo or rewind, and `View` ignores `seq` (no history scrubbing).
-2. `CardView` power and toughness are printed values; keywords, counters,
-   attachments, blockers and targets on the stack are not filled.
-3. Mana payment runs with autopay; the client's manual payment window
-   (`mana_payment`) and announce (`X`, kicker) are not mapped.
-4. `trigger_order` is asked one row at a time, not as one permutation.
+2. `blocked_by` and a stack object's `source` and `kind` `trigger` are not
+   filled; mode labels are `Mode n` (no card text).
+3. The window offers no `autofill`, `undo_tap` or `cancel_cast`: the engine
+   has none. `{S}` pips are not shown in `cost` or `owed` (the client's
+   `PaymentCost` has no snow), and mana options are labelled by source, not
+   by what they add.
+4. Optional additional costs (kicker) are not asked: the engine has no
+   optional additional cost yet.
 5. A spectator view, the lobby's game creation, draft and art are not
    offered.
 
@@ -518,6 +596,7 @@ transport it would inform.
 | `gx-client` | `term` | the terminal client | `decision` |
 | `gx-web` | `serve`, `http` | the reference web client's routes, its event stream, request limits, its static files | `decision` |
 | | `table`, `ask`, `board`, `frames`, `out` | one session with bot seats; the human seat's lines as the client's frames, views and decisions; its answers as option ids | `table` |
+| | `demo` | an invented-card table (scenario `def` lines served by `gx-scenario`'s `ScenarioProgram`) for `--demo`; gx-web is the one non-test crate depending on `gx-scenario` | `table` |
 
 ## Open questions
 
