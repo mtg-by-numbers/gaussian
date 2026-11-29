@@ -1,0 +1,10 @@
+# A fixture for tools/static/fixtures.sh: a core-crate stand-in that uses std, so
+# the gate's no-std build (`no-std`) must fail on it. Never built by the workspace.
+[package]
+name = "gx-fixture-nostd"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[workspace]

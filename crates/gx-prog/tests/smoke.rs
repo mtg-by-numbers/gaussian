@@ -1,20 +1,12 @@
-//! Smoke test for `gx-prog`: the crate is `no_std` without `alloc`, and using
-//! it allocates nothing under the checking allocator.
+//! Smoke test for `gx-prog`: using it allocates nothing under the checking
+//! allocator. That the crate is `no_std` without `alloc` is checked by the gate
+//! (`tools/gate.sh` steps `no-std` and `no-alloc`), over every file of `src/`.
 //!
 //! Design: docs/hld/14-speed-alloc.md, "Invariants and verify".
 
 gx_alloc::install!();
 
 use std::hint::black_box;
-
-const LIB: &str = include_str!("../src/lib.rs");
-
-#[test]
-fn crate_is_no_std_without_alloc() {
-    assert!(LIB.lines().any(|l| l.trim() == "#![no_std]"));
-    assert!(!LIB.contains("extern crate alloc"));
-    assert!(!LIB.contains("extern crate std"));
-}
 
 #[test]
 fn use_allocates_nothing() {

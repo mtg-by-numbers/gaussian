@@ -3,7 +3,7 @@
 # core-crate fixture with disallowed_types. A tools/gate.sh step.
 # Design: docs/hld/14-speed-alloc.md, "Invariants and verify"; story #121.
 set -uo pipefail
-cd "$(dirname "$0")/../../.."
+cd "$(dirname "$0")/../../.." || exit 1
 out=$(cargo clippy --quiet --manifest-path crates/gx-alloc/lint/core-hashmap/Cargo.toml \
 	--target-dir target/lint-fixture -- -D warnings 2>&1)
 rc=$?

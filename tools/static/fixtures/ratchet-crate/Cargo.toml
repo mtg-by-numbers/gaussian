@@ -1,0 +1,15 @@
+# A fixture for tools/static/fixtures.sh: one violation of each ratchet check, so
+# tools/static/ratchet.py must report each as new against an empty baseline.
+# fixtures.sh copies it under target/ and adds a long file and a long, complex fn.
+# Never built by the workspace.
+[package]
+name = "gx-fixture-ratchet"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+gx-fixture-unused = { path = "unused" }
+
+[workspace]

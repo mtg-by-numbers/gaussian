@@ -1,0 +1,13 @@
+# A fixture for tools/static/fixtures.sh: a GPL licence, a crate not on deny.toml's
+# allowlist, and a dependency it never uses. `deny` and `ratchet` (machete) must
+# fail on it. Never built by the workspace.
+[package]
+name = "gx-fixture-bad-deps"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-only"
+
+[dependencies]
+gx-fixture-unused = { path = "unused" }
+
+[workspace]

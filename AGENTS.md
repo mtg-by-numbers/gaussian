@@ -18,6 +18,26 @@ script (`.github/workflows/gate.yml`, self-hosted runners, never on fork PRs).
 It runs the spike checks, the generator tests, `bazelisk test //...`, clippy and
 `cargo fmt --check`, and fetches the pinned bazelisk into `.bin/` if missing.
 
+It also runs the static checks in `tools/static/`; each step prints its tier:
+
+- **hard** (must pass): `shell` (pinned shellcheck over `tools/**/*.sh` and
+  `crates/*/lint/*.sh`), `python` (`py_compile` and undefined names in `tools/`),
+  `no-alloc` (no `alloc` or `std` in any core `src/` file), `deny` (`deny.toml`:
+  Apache-2.0-compatible licences, crates.io only, an explicit crate allowlist),
+  `no-std` (core crates build for `x86_64-unknown-none`), `doctests` (every crate),
+  `static-fixtures` (each hard and ratchet check fails its fixture).
+- **ratchet** (new violations fail): `ratchet` (`tools/static/ratchet.py`: clippy
+  complexity at `clippy.toml`'s thresholds, panic lints in core lib code, files over
+  800 lines, cargo-machete's unused dependencies) and `python`'s unused imports.
+  Baselines in `tools/static/baseline/` are keyed by crate, file and item. Fix new
+  violations in the code; never add a baseline line. A line the code no longer has
+  prints `stale, remove me`: delete it in any PR.
+- **report** (never fails, not in the gate): `tools/static/report.sh` (coverage per
+  crate, cargo-mutants over the changed code, advisories), the `report` CI job.
+
+A new third-party crate needs a `bans.allow` entry in `deny.toml`; a new workspace
+crate does too.
+
 ## Run
 
 ```sh

@@ -1,0 +1,71 @@
+# Dependency policy, checked by cargo-deny (`tools/gate.sh` step `deny`, hard):
+#
+#   cargo deny --all-features check bans licenses sources
+#
+# Third-party crates come in only where a crate cannot exist without one (AGENTS.md).
+# Today that is tikv-jemalloc-sys (gx-alloc's `jemalloc` feature) and what it pulls
+# in; a new one is added to `bans.allow` below with the reason, in the same PR as
+# its Cargo.toml line. Advisories need the network and run in tools/static/report.sh.
+
+[graph]
+all-features = true
+
+[licenses]
+# Apache-2.0 and the permissive licenses it can carry. Workspace crates are
+# `publish = false` and Apache-2.0 by `[workspace.package]`.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.9
+# The list is the policy, not today's usage: an unused entry is fine.
+unused-allowed-license = "allow"
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+allow-wildcard-paths = true
+deny = []
+# The only crates allowed. Any crate not listed fails `bans`.
+allow = [
+    # Workspace crates (the module map, docs/hld/00-overview.md); a new crate adds its line.
+    { crate = "gx-state", reason = "workspace" },
+    { crate = "gx-prog", reason = "workspace" },
+    { crate = "gx-view", reason = "workspace" },
+    { crate = "gx-core", reason = "workspace" },
+    { crate = "gx-ir", reason = "workspace" },
+    { crate = "gx-front", reason = "workspace" },
+    { crate = "gx-compile", reason = "workspace" },
+    { crate = "gx-alloc", reason = "workspace" },
+    { crate = "gx-blob", reason = "workspace" },
+    { crate = "gx-log", reason = "workspace" },
+    { crate = "gx-encode", reason = "workspace" },
+    { crate = "gx-scenario", reason = "workspace" },
+    { crate = "gx-search", reason = "workspace" },
+    { crate = "gx-infer", reason = "workspace" },
+    { crate = "gx-server", reason = "workspace" },
+    { crate = "gx-client", reason = "workspace" },
+    { crate = "gx-oracle", reason = "workspace" },
+    { crate = "gx-bench", reason = "workspace" },
+    # gx-alloc's checking allocator over jemalloc arenas (crates/gx-alloc/Cargo.toml).
+    { crate = "tikv-jemalloc-sys", reason = "gx-alloc jemalloc arenas" },
+    { crate = "libc", reason = "tikv-jemalloc-sys" },
+    { crate = "cc", reason = "tikv-jemalloc-sys build script" },
+    { crate = "find-msvc-tools", reason = "cc" },
+    { crate = "shlex", reason = "cc" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
