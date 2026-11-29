@@ -163,11 +163,20 @@ fn ask_of(d: &Value) -> &str {
     if d.get("pay").is_some() {
         return "pay";
     }
+    // CR 903.9a (a state-based offer) and 903.9b (a replacement): a
+    // commander's move to the command zone, asked as yes or no.
+    if d.get("offer").and_then(Value::str) == Some("commander") {
+        return match d.get("topic").and_then(Value::str) {
+            Some("replacement") => "cmdr_repl",
+            _ => "cmdr_sba",
+        };
+    }
     d.get("ask").and_then(Value::str).unwrap_or("")
 }
 
 fn prompt(kind: &str, ask: &str, turn: i64) -> String {
     let what = match (kind, ask) {
+        (_, "cmdr_sba" | "cmdr_repl") => "commander: move to the command zone?",
         (_, "pay") => "pay mana",
         (_, "x") => "announce X",
         (_, "share") => "divide",
@@ -196,6 +205,7 @@ pub fn pending(d: &Value, cx: &Cx<'_>, seq: i64, turn: i64) -> Pending {
     let sk = d.get("kind").and_then(Value::str).unwrap_or("");
     let ask = ask_of(d);
     let kind = kind(sk, ask, opts);
+    let offer = matches!(ask, "cmdr_sba" | "cmdr_repl");
     let seat = d
         .get("answerer")
         .and_then(Value::int)
@@ -218,6 +228,13 @@ pub fn pending(d: &Value, cx: &Cx<'_>, seq: i64, turn: i64) -> Pending {
     w.obj();
     w.int("seq", seq).int("player", i64::from(seat));
     w.str("kind", kind).str("prompt", &p.prompt);
+    if offer {
+        w.str("topic", "commander");
+        let o = d.get("obj").and_then(Obj::read);
+        if let Some(o) = &o {
+            w.int("obj", cx.names.id(o.slot));
+        }
+    }
     w.arr_at("options");
     for o in opts {
         let Some(id) = o
@@ -285,26 +302,11 @@ fn option(w: &mut W, cx: &Cx<'_>, o: &Value, (act, ask): (&str, &str), index: us
     let name = cx.obj_name(src.as_ref());
     w.obj();
     w.int("index", index as i64);
-    let (kind, label) = match act {
-        "pass" => ("pass", "Pass priority".to_owned()),
-        "keep" => ("keep", "keep".to_owned()),
-        "mulligan" => ("mulligan", "mulligan".to_owned()),
-        "play_land" => ("play_land", format!("Play {name}")),
-        "cast" => ("cast", format!("Cast {name}")),
-        "activate" => ("ability", format!("Activate {name}")),
-        "mana" => ("mana", format!("Tap {name} for mana")),
-        "attack" => ("attacker", attack_label(cx, o, &name)),
-        "block" => ("block", block_label(cx, o, &name)),
-        "order" => ("trigger", format!("{name}: triggered ability")),
-        "done" if ask == "pay" => ("done", "Pay".to_owned()),
-        "done" => ("done", "Done".to_owned()),
-        "choose" if ask == "x" => ("x", format!("X = {}", int(o, "n"))),
-        "choose" if ask == "mode" => ("mode", format!("Mode {}", int(o, "n") + 1)),
-        "choose" if ask == "share" => ("choose", format!("{}", int(o, "n"))),
-        "choose" => choose_label(cx, o),
-        other => ("choose", other.to_owned()),
-    };
+    let (kind, label) = label_of(cx, o, (act, ask), &name);
     w.str("kind", kind).str("label", &label);
+    if act == "cast" && from_command(o) {
+        w.str("zone", "command");
+    }
     let mut player = i64::from(seat);
     if let Some(s) = &src {
         w.int("obj", cx.names.id(s.slot));
@@ -330,6 +332,36 @@ fn option(w: &mut W, cx: &Cx<'_>, o: &Value, (act, ask): (&str, &str), index: us
     }
     w.int("player", player);
     w.end_obj();
+}
+
+/// An option's reference kind and label.
+fn label_of(
+    cx: &Cx<'_>,
+    o: &Value,
+    (act, ask): (&str, &str),
+    name: &str,
+) -> (&'static str, String) {
+    match act {
+        "pass" => ("pass", "Pass priority".to_owned()),
+        "keep" => ("keep", "keep".to_owned()),
+        "mulligan" => ("mulligan", "mulligan".to_owned()),
+        "play_land" => ("play_land", format!("Play {name}")),
+        "cast" if from_command(o) => ("cast", command_label(o, name)),
+        "cast" => ("cast", format!("Cast {name}")),
+        "activate" => ("ability", format!("Activate {name}")),
+        "mana" => ("mana", format!("Tap {name} for mana")),
+        "attack" => ("attacker", attack_label(cx, o, name)),
+        "block" => ("block", block_label(cx, o, name)),
+        "order" => ("trigger", format!("{name}: triggered ability")),
+        "done" if ask == "pay" => ("done", "Pay".to_owned()),
+        "done" => ("done", "Done".to_owned()),
+        "choose" if ask == "x" => ("x", format!("X = {}", int(o, "n"))),
+        "choose" if ask == "mode" => ("mode", format!("Mode {}", int(o, "n") + 1)),
+        "choose" if ask == "share" => ("choose", format!("{}", int(o, "n"))),
+        "choose" if matches!(ask, "cmdr_sba" | "cmdr_repl") => yes_no(ask, int(o, "n")),
+        "choose" => choose_label(cx, o),
+        other => ("choose", other.to_owned()),
+    }
 }
 
 fn int(o: &Value, k: &str) -> i64 {
@@ -379,5 +411,42 @@ fn choose_label(cx: &Cx<'_>, o: &Value) -> (&'static str, String) {
             None => ("obj", cx.obj_name(Obj::read(t).as_ref())),
         },
         None => ("choose", format!("Choose {}", int(o, "n"))),
+    }
+}
+
+/// Whether a `cast` option begins in the command zone (CR 903.8).
+fn from_command(o: &Value) -> bool {
+    o.get("from").and_then(Value::str) == Some("command")
+}
+
+/// A command-zone cast's label: the cost as listed, the commander tax
+/// already in its generic part (CR 903.8), and the tax.
+fn command_label(o: &Value, name: &str) -> String {
+    let cost: Vec<i64> = o
+        .get("cost")
+        .and_then(Value::arr)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(Value::int)
+        .collect();
+    let text = crate::board::cost_text(&cost);
+    match int(o, "tax") {
+        0 => format!("Cast {name} from the command zone for {text}"),
+        t => format!("Cast {name} from the command zone for {text} (tax {{{t}}})"),
+    }
+}
+
+/// A commander offer's option as yes or no: the state-based offer lists
+/// stay (0) and go (1) (CR 903.9a); the replacement lists apply, then
+/// decline with the top operand bit set (CR 903.9b, 614.1).
+fn yes_no(ask: &str, n: i64) -> (&'static str, String) {
+    let yes = match ask {
+        "cmdr_repl" => n & 0x8000 == 0,
+        _ => n == 1,
+    };
+    if yes {
+        ("yes", "Yes: to the command zone".to_owned())
+    } else {
+        ("no", "No: it stays".to_owned())
     }
 }

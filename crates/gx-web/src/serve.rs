@@ -31,6 +31,18 @@ use crate::table::Table;
 /// Bot answers run under one hold of the table's lock.
 pub const SLICE: usize = 64;
 
+/// The largest `POST /api/table` body, in bytes.
+pub const TABLE_BODY: usize = 4 * 1024;
+
+/// The most card names a `POST /api/table` deck may carry (its main lines
+/// and commanders together).
+pub const TABLE_NAMES: usize = 100;
+
+/// Makes a new table for the seat's token from an optional deck request
+/// (`{"main": [...], "commanders": [...]}`, the names and `[name, count]`
+/// pairs of 17's `deck` message); `Err` is the refusal's text.
+pub type Maker<P> = Box<dyn FnMut(Option<&Value>) -> Result<Table<P>, String> + Send>;
+
 /// One stream connection's subscription. Every stream showed the human
 /// seat's token; one closed by a newer stream is removed from the hub.
 #[derive(Clone, Copy, Debug, Default)]
@@ -45,6 +57,11 @@ pub struct Hub<P: Program> {
     pub table: Table<P>,
     subs: BTreeMap<u64, Sub>,
     next: u64,
+    /// Makes the next table (`POST /api/table`); `None` for a table that
+    /// takes no deck (the demo).
+    maker: Option<Maker<P>>,
+    /// Tables made so far: a stream whose table was replaced is primed again.
+    epoch: u64,
 }
 
 /// What every connection shares.
@@ -59,11 +76,23 @@ pub struct Shared<P: Program> {
 impl<P: Program> Shared<P> {
     /// Shares `table`, serving the client's files from `web` when given.
     pub fn new(table: Table<P>, web: Option<PathBuf>, limits: Limits) -> Arc<Self> {
+        Self::with_maker(table, web, limits, None)
+    }
+
+    /// [`Shared::new`] with a maker for `POST /api/table`.
+    pub fn with_maker(
+        table: Table<P>,
+        web: Option<PathBuf>,
+        limits: Limits,
+        maker: Option<Maker<P>>,
+    ) -> Arc<Self> {
         Arc::new(Self {
             hub: Mutex::new(Hub {
                 table,
                 subs: BTreeMap::new(),
                 next: 1,
+                maker,
+                epoch: 0,
             }),
             changed: Condvar::new(),
             web,
@@ -148,6 +177,8 @@ fn api<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
             );
             http::json(s, 200, &c);
         }
+        ("POST", ["concede"]) => concede(s, sh, req),
+        ("POST", ["table"]) => make_table(s, sh, req),
         (m, ["tables", t, rest @ ..]) => table_route(s, sh, req, m, t, rest),
         _ => http::error(s, 404, "not_found", "no such route"),
     }
@@ -264,6 +295,84 @@ fn bots<P: Program>(sh: &Shared<P>) {
     }
 }
 
+/// The seat's token from `?token=` or the bearer header.
+fn token_of(req: &Request) -> Option<String> {
+    req.param("token").or_else(|| req.bearer.clone())
+}
+
+/// `POST /api/concede`: the seated token's concession (CR 104.3a), through
+/// the session's own; the bots then play to the end, and the stream gets
+/// the last frame. 401 without the token, before anything is read.
+fn concede<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
+    let mut hub = sh.lock();
+    if !hub.table.token_ok(token_of(req).as_deref()) {
+        drop(hub);
+        return http::error(s, 401, "unauthorized", "this seat's token is required");
+    }
+    let out = hub.table.concede();
+    drop(hub);
+    sh.changed.notify_all();
+    if out.is_ok() {
+        bots(sh);
+    }
+    match out {
+        Ok(()) => http::json(s, 200, "{}"),
+        Err((st, c, m)) => http::error(s, st, c, &m),
+    }
+}
+
+/// The deck request's card names: main lines and commanders together.
+fn names_in(v: &Value) -> usize {
+    ["main", "commanders"]
+        .iter()
+        .map(|k| v.get(k).and_then(Value::arr).map_or(0, <[Value]>::len))
+        .sum()
+}
+
+/// `POST /api/table`: a new table for the seat's token, with an optional
+/// `deck` for the human seat, checked by the maker (`table::read_deck`,
+/// then `format::deck::check`). Bounded before it is parsed: the token
+/// first (401), then at most [`TABLE_BODY`] bytes (413), then at most
+/// [`TABLE_NAMES`] names (400).
+fn make_table<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
+    if !sh.lock().table.token_ok(token_of(req).as_deref()) {
+        return http::error(s, 401, "unauthorized", "this seat's token is required");
+    }
+    if req.body.len() > TABLE_BODY {
+        return http::error(s, 413, "too_large", "a deck request is at most 4 KiB");
+    }
+    let v = if req.body.iter().all(u8::is_ascii_whitespace) {
+        Value::Null
+    } else {
+        match body(req) {
+            Some(v) => v,
+            None => return http::error(s, 400, "bad_request", "the request is not JSON"),
+        }
+    };
+    let deck = v.get("deck");
+    if deck.map_or(0, names_in) > TABLE_NAMES {
+        return http::error(s, 400, "too_many", "a deck request names at most 100 cards");
+    }
+    let mut hub = sh.lock();
+    let Some(maker) = hub.maker.as_mut() else {
+        drop(hub);
+        return http::error(s, 409, "unsupported", "this table takes no deck");
+    };
+    let out = maker(deck);
+    let out = out.map(|t| {
+        let info = frames::table_info(&t);
+        hub.table = t;
+        hub.epoch += 1;
+        info
+    });
+    drop(hub);
+    sh.changed.notify_all();
+    match out {
+        Ok(info) => http::json(s, 200, &info),
+        Err(m) => http::error(s, 400, "refused", &m),
+    }
+}
+
 fn subscribe<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request, on: bool) {
     let v = body(req).unwrap_or(Value::Null);
     let session = v.get("session").and_then(Value::str).unwrap_or("");
@@ -342,10 +451,15 @@ enum Next {
 fn follow<P: Program>(s: &mut TcpStream, sh: &Shared<P>, id: u64) {
     let mut cursor: Option<usize> = None;
     let mut idle = 0u32;
+    let mut epoch = sh.lock().epoch;
     loop {
         let next = {
             let mut hub = sh.lock();
             loop {
+                if hub.epoch != epoch {
+                    epoch = hub.epoch;
+                    cursor = None;
+                }
                 let Some(sub) = hub.subs.get(&id).copied() else {
                     break Next::Close;
                 };

@@ -76,6 +76,8 @@ pub struct Obj {
     pub kw: i64,
     /// A stack object's targets (CR 601.2c).
     pub tg: Vec<Target>,
+    /// A commander, wherever it is (CR 903.3; the session's `cmdr`).
+    pub cmdr: bool,
 }
 
 /// A stack object's target as the session wrote it.
@@ -117,6 +119,7 @@ impl Obj {
                 .iter()
                 .filter_map(target)
                 .collect(),
+            cmdr: i("cmdr").is_some_and(|c| c != 0),
         })
     }
 }
@@ -185,6 +188,21 @@ pub struct SeatRow {
     pub counts: [i64; 3],
     /// The mana pool (W, U, B, R, G, C first).
     pub pool: Vec<i64>,
+    /// Its commanders' card ids (CR 903.3), empty outside Commander.
+    pub cmdrs: Vec<u16>,
+    /// Casts of each commander from the command zone (CR 903.8).
+    pub casts: Vec<i64>,
+    /// Commander damage taken, one cell per (seat, commander) in seat
+    /// order (CR 903.10a); empty when none.
+    pub cmd_dmg: Vec<i64>,
+}
+
+impl SeatRow {
+    /// Whether some one commander has dealt this seat 21 or more combat
+    /// damage (CR 704.6c).
+    pub fn commander_lethal(&self) -> bool {
+        self.cmd_dmg.iter().any(|&d| d >= 21)
+    }
 }
 
 /// The seat's board.
@@ -228,13 +246,13 @@ fn seat_row(v: &Value) -> SeatRow {
     SeatRow {
         life: i("life"),
         counts: [i("hand"), i("library"), i("graveyard")],
-        pool: v
-            .get("pool")
-            .and_then(Value::arr)
-            .unwrap_or_default()
-            .iter()
-            .filter_map(Value::int)
+        pool: ints(v, "pool"),
+        cmdrs: ints(v, "cmdrs")
+            .into_iter()
+            .filter_map(|c| u16::try_from(c).ok())
             .collect(),
+        casts: ints(v, "cmd_casts"),
+        cmd_dmg: ints(v, "cmd_dmg"),
     }
 }
 
@@ -374,7 +392,7 @@ pub fn card_view(w: &mut W, n: &Names<'_>, o: &Obj) {
     let face_down = o.card.is_none() || o.st & status::FACE_DOWN != 0;
     let name = n.name(o.card);
     w.obj();
-    w.int("id", n.id(o.slot));
+    w.int("id", if o.slot == u16::MAX { 0 } else { n.id(o.slot) });
     w.str(
         "name",
         if name.is_empty() {
@@ -430,6 +448,9 @@ pub fn card_view(w: &mut W, n: &Names<'_>, o: &Obj) {
     w.int("controller", i64::from(o.ctl));
     w.int("owner", i64::from(o.own));
     w.bool("summon_sick", o.st & status::SICK != 0);
+    if o.cmdr {
+        w.bool("commander", true);
+    }
     w.end_obj();
 }
 
@@ -442,7 +463,7 @@ fn cards<'a>(w: &mut W, n: &Names<'_>, k: &str, objs: impl Iterator<Item = &'a O
 }
 
 /// Writes one `PlayerView` as an element.
-fn player(w: &mut W, n: &Names<'_>, b: &Board, s: u8, seat_name: &str) {
+fn player(w: &mut W, n: &Names<'_>, b: &Board, end: &End, s: u8, seat_name: &str) {
     let row = b.seats.get(usize::from(s)).cloned().unwrap_or_default();
     let left = b.head[2] & (1 << s) != 0;
     w.obj();
@@ -486,9 +507,69 @@ fn player(w: &mut W, n: &Names<'_>, b: &Board, s: u8, seat_name: &str) {
         "command",
         b.zone("command", None).filter(|o| o.own == s),
     );
-    w.arr_at("commanders").end_arr();
+    commanders(w, n, b, s);
     w.int("completed_dungeons", 0);
-    w.arr_at("commander_casts").end_arr();
+    w.ints("commander_casts", row.casts.iter().copied());
+    cmd_damage(w, n, b, &row);
+    if let Some(c) = end.lost.get(usize::from(s)).copied().flatten() {
+        w.str("lost_to", c.name());
+    }
+    w.end_obj();
+}
+
+/// The object of seat `s`'s commander card `card` in the seat's board
+/// (any listed zone), if the seat may see it.
+fn commander_obj(b: &Board, s: u8, card: u16) -> Option<&Obj> {
+    b.zones
+        .iter()
+        .flat_map(|(_, _, o)| o.iter())
+        .find(|o| o.cmdr && o.own == s && o.card == Some(card))
+}
+
+/// `commanders`: seat `s`'s roster (CR 903.3), each as its object where it
+/// is now; a commander out of the seat's sight (a library, another hand) is
+/// written from its definition alone, id 0.
+fn commanders(w: &mut W, n: &Names<'_>, b: &Board, s: u8) {
+    let row = b.seats.get(usize::from(s));
+    w.arr_at("commanders");
+    for &card in row.map_or(&[][..], |r| r.cmdrs.as_slice()) {
+        match commander_obj(b, s, card) {
+            Some(o) => card_view(w, n, o),
+            None => {
+                let o = Obj {
+                    slot: u16::MAX,
+                    card: Some(card),
+                    own: s,
+                    ctl: s,
+                    cmdr: true,
+                    ..Obj::default()
+                };
+                card_view(w, n, &o);
+            }
+        }
+    }
+    w.end_arr();
+}
+
+/// `cmd_damage`: commander damage this seat has taken (CR 903.10a), keyed
+/// by each commander's object id; absent when none.
+fn cmd_damage(w: &mut W, n: &Names<'_>, b: &Board, row: &SeatRow) {
+    if row.cmd_dmg.iter().all(|&d| d == 0) {
+        return;
+    }
+    w.obj_at("cmd_damage");
+    for (cell, &d) in row.cmd_dmg.iter().enumerate().filter(|(_, d)| **d != 0) {
+        let (src, k) = ((cell / 2) as u8, cell % 2);
+        let card = b
+            .seats
+            .get(usize::from(src))
+            .and_then(|r| r.cmdrs.get(k))
+            .copied();
+        let id = card
+            .and_then(|c| commander_obj(b, src, c))
+            .map_or_else(|| format!("seat{src}:{k}"), |o| n.id(o.slot).to_string());
+        w.int(&id, d);
+    }
     w.end_obj();
 }
 
@@ -524,13 +605,45 @@ fn stack(w: &mut W, n: &Names<'_>, b: &Board) {
     w.end_arr();
 }
 
-/// The game's end as the reference view states it: (over, winner seat).
+/// Why a seat lost (CR 104.3a, 704.5a, 704.5b, 704.6c), as the adapter
+/// reads it from the seat's own messages.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cause {
+    /// Life 0 or less (CR 704.5a).
+    Life,
+    /// 21 or more combat damage from one commander (CR 704.6c).
+    CommanderDamage,
+    /// Drew from an empty library (CR 704.5b).
+    EmptyLibrary,
+    /// Conceded (CR 104.3a).
+    Conceded,
+    /// Left for a reason the seat's messages do not show.
+    Other,
+}
+
+impl Cause {
+    /// The wire name.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Life => "life",
+            Self::CommanderDamage => "commander_damage",
+            Self::EmptyLibrary => "empty_library",
+            Self::Conceded => "conceded",
+            Self::Other => "other",
+        }
+    }
+}
+
+/// The game's end as the reference view states it: (over, winner seat),
+/// and each seat's cause of loss once it has left.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct End {
     /// The game is over.
     pub over: bool,
     /// The winners' seat mask.
     pub winners: u8,
+    /// Each seat's cause of loss, `None` while it plays.
+    pub lost: [Option<Cause>; N],
 }
 
 impl End {
@@ -562,7 +675,7 @@ pub fn view(
     w.arr_at("players");
     for s in 0..b.seats.len().max(N) as u8 {
         let nm = names.get(usize::from(s)).map_or("", String::as_str);
-        player(&mut w, n, b, s, nm);
+        player(&mut w, n, b, &end, s, nm);
     }
     w.end_arr();
     stack(&mut w, n, b);

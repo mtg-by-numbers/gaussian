@@ -14,12 +14,13 @@ use std::collections::BTreeMap;
 
 use gx_front::json::Value;
 use gx_server::bot::Policy;
+use gx_server::real::{RealBook, RealCmdr};
 use gx_server::session::{N, Session, State};
 use gx_server::wire;
 use gx_view::ce::part::Program;
 
 use crate::ask::{self, Bad, Pending};
-use crate::board::{self, Board, Def, End, Names, Obj};
+use crate::board::{self, Board, Cause, Def, End, Names, Obj};
 use crate::frames;
 use crate::out::W;
 
@@ -75,6 +76,59 @@ impl Seeds {
     }
 }
 
+/// A Commander session over `r` (`gx_server::real::commander_setup`):
+/// the four decks, one commander each, 40 life; with `deck`, the person's
+/// deck request for seat 0 instead, read by `gx_server::table::read_deck`
+/// against format row 0 and checked by `format::deck::check` (CR 903.5),
+/// card names from the request only. `Err` is the refusal's text.
+pub fn commander_session(
+    r: &'static RealCmdr,
+    seed: u64,
+    autopay: bool,
+    deck: Option<&Value>,
+) -> Result<Session<&'static RealBook>, String> {
+    let mut setup = gx_server::real::commander_setup(r, seed);
+    setup.autopay = autopay;
+    if let Some(d) = deck {
+        let lobby = gx_server::real::commander_lobby(r, None, false);
+        let c = gx_server::table::read_deck(&lobby, setup.format, d)?;
+        if let Some(x) = setup.decks.first_mut() {
+            *x = c.cards;
+        }
+        if let Some(x) = setup.commanders.first_mut() {
+            *x = c.commanders;
+        }
+    }
+    Session::new(&r.book, r.names.clone(), setup)
+}
+
+/// The maker of `gx-web`'s Commander tables (`serve::Maker`): each new
+/// table is [`commander_session`] under `cfg`'s id, seat and token, with
+/// its own [`Seeds`] drawn from `fresh` (W6-4: never a constant; the game
+/// seed is shown only after the game, 17 "Export").
+pub fn commander_maker(
+    r: &'static RealCmdr,
+    cfg: Config,
+    mut fresh: impl FnMut() -> Result<u64, String> + Send + 'static,
+) -> crate::serve::Maker<&'static RealBook> {
+    Box::new(move |deck| {
+        let seeds = Seeds::draw(None, &mut fresh)?;
+        let s = commander_session(r, seeds.game, cfg.autopay, deck)?;
+        Table::new(
+            s,
+            Config {
+                id: cfg.id.clone(),
+                human: cfg.human,
+                token: cfg.token.clone(),
+                policy: cfg.policy.clone(),
+                seed: seeds.game,
+                bot_seed: seeds.bots,
+                autopay: cfg.autopay,
+            },
+        )
+    })
+}
+
 /// An HTTP-level refusal: status, code and message.
 pub type Refused = (u16, &'static str, String);
 
@@ -98,6 +152,13 @@ pub struct Table<P: Program> {
     bot_left: usize,
     /// Stream frames, in order (`gx-web::frames`).
     frames: Vec<String>,
+    /// Seats seen drawing from an empty library (CR 704.5b; a public
+    /// `draw` event with no card).
+    drew_empty: u8,
+    /// Seats that conceded through this table (CR 104.3a).
+    conceded: u8,
+    /// The game ended and its `match_end` waits for the final board.
+    ending: bool,
 }
 
 impl<P: Program> Table<P> {
@@ -133,6 +194,9 @@ impl<P: Program> Table<P> {
             halt: None,
             bot_left: BOT_BUDGET,
             frames: Vec::new(),
+            drew_empty: 0,
+            conceded: 0,
+            ending: false,
         };
         while !t.drain_some(BOT_BUDGET) {}
         Ok(t)
@@ -198,7 +262,64 @@ impl<P: Program> Table<P> {
     /// The reference `View` for the human seat.
     pub fn view(&self) -> String {
         let d = self.pending.as_ref().map(|p| p.json.as_str());
-        board::view(&self.names(), &self.board, &self.seat_names, self.end, d)
+        board::view(&self.names(), &self.board, &self.seat_names, self.end(), d)
+    }
+
+    /// The end as the view states it, with each left seat's cause of loss
+    /// read from the seat's own messages, in this order: a concession
+    /// through this table (CR 104.3a), life 0 or less (704.5a), 21 combat
+    /// damage from one commander (704.6c), a draw from an empty library
+    /// (704.5b), else `other`.
+    pub fn end(&self) -> End {
+        let mut e = self.end;
+        let left = u8::try_from(self.board.head[2]).unwrap_or(0);
+        for (s, c) in e.lost.iter_mut().enumerate() {
+            let bit = 1u8 << s;
+            if left & bit == 0 {
+                continue;
+            }
+            let row = self.board.seats.get(s);
+            *c = Some(if self.conceded & bit != 0 {
+                Cause::Conceded
+            } else if row.is_some_and(|r| r.life <= 0) {
+                Cause::Life
+            } else if row.is_some_and(board::SeatRow::commander_lethal) {
+                Cause::CommanderDamage
+            } else if self.drew_empty & bit != 0 {
+                Cause::EmptyLibrary
+            } else {
+                Cause::Other
+            });
+        }
+        e
+    }
+
+    /// Whether this is a Commander game (a seat row names a commander).
+    pub fn commander(&self) -> bool {
+        self.board.seats.iter().any(|r| !r.cmdrs.is_empty())
+    }
+
+    /// The board as last read (tests).
+    pub fn board(&self) -> &Board {
+        &self.board
+    }
+
+    /// The human seat concedes (CR 104.3a) through `Session::concede` (the
+    /// session's leave; the engine withdraws a left seat's decisions). The
+    /// bots have not played yet: [`Table::drain_some`] runs them on to the
+    /// game's end, as after an intent. Refused when the game is over or the
+    /// seat has already left.
+    pub fn concede(&mut self) -> Result<(), Refused> {
+        if self.end.over {
+            return Err((409, "over", "the game is over".into()));
+        }
+        self.session
+            .concede(self.cfg.human)
+            .map_err(|r| (409, "refused", r.reason()))?;
+        self.conceded |= 1 << self.cfg.human;
+        self.pending = None;
+        self.bot_left = BOT_BUDGET;
+        Ok(())
     }
 
     /// The pending `Decision` text, if one is posed to the human seat.
@@ -318,6 +439,12 @@ impl<P: Program> Table<P> {
         if let Some(f) = frames::decision(self) {
             self.frames.push(f);
         }
+        // The last frame is written from the final board, so it carries
+        // every seat's cause of loss.
+        if core::mem::take(&mut self.ending) {
+            let f = frames::match_end(self);
+            self.frames.push(f);
+        }
     }
 
     fn stop(&mut self, why: String) {
@@ -391,6 +518,12 @@ impl<P: Program> Table<P> {
             }
         }
         match (k, &obj) {
+            ("draw", None) => {
+                let s = e.get("seat").and_then(Value::int).unwrap_or(-1);
+                if let Ok(s) = u32::try_from(s) {
+                    self.drew_empty |= 1u8.checked_shl(s).unwrap_or(0);
+                }
+            }
             ("turn", _) => {
                 self.attackers.clear();
                 self.turn_starts.push(self.head() + 1);
@@ -438,6 +571,7 @@ impl<P: Program> Table<P> {
 
     fn over_line(&mut self, v: &Value) {
         self.end = End {
+            lost: self.end.lost,
             over: true,
             winners: v
                 .get("winners")
@@ -447,8 +581,7 @@ impl<P: Program> Table<P> {
         };
         self.halt = v.get("halt").and_then(Value::str).map(str::to_owned);
         self.pending = None;
-        let f = frames::match_end(self);
-        self.frames.push(f);
+        self.ending = true;
     }
 
     /// Seat names, the human seat's `You`.

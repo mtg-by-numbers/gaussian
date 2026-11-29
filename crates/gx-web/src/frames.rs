@@ -73,6 +73,22 @@ pub fn match_end<P: Program>(t: &Table<P>) -> String {
     let winner = (winners.count_ones() == 1).then(|| i64::from(winners.trailing_zeros()));
     w.opt("winner", winner);
     w.str("head", &t.head().to_string());
+    // Beyond `MatchEnd`: every winner, each losing seat's cause (17,
+    // "Commander at the table"), and the seed, revealed only now.
+    w.ints(
+        "winners",
+        (0..8).filter(|s| winners & (1 << s) != 0).map(i64::from),
+    );
+    w.arr_at("losses");
+    for (s, c) in t.end().lost.iter().enumerate() {
+        if let Some(c) = c {
+            w.obj();
+            w.int("seat", s as i64).str("cause", c.name());
+            w.end_obj();
+        }
+    }
+    w.end_arr();
+    w.int("seed", public_seed(t));
     w.end_obj();
     next(t, "match_end", t.head(), &w.finish())
 }
@@ -206,7 +222,14 @@ pub fn seat_infos<P: Program>(t: &Table<P>) -> String {
     for (s, name) in t.seat_names().iter().enumerate() {
         w.obj();
         w.str("name", name)
-            .str("deck", "bench deck")
+            .str(
+                "deck",
+                if t.commander() {
+                    "commander deck"
+                } else {
+                    "bench deck"
+                },
+            )
             .str("colour", "");
         w.bool("human", s == usize::from(t.config().human));
         w.end_obj();
@@ -224,7 +247,12 @@ pub fn table_info<P: Program>(t: &Table<P>) -> String {
     w.int("seats", 4).str("spectator", "seat");
     w.str("state", if t.over() { "idle" } else { "live" });
     w.int("match", MATCH).bool("perpetual", false);
-    w.str("format", "constructed").str("bot_policy", &c.policy);
+    let format = if t.commander() {
+        "commander"
+    } else {
+        "constructed"
+    };
+    w.str("format", format).str("bot_policy", &c.policy);
     w.arr_at("seat_names");
     for n in t.seat_names() {
         w.item_str(n);

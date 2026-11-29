@@ -17,6 +17,7 @@ use std::collections::BTreeSet;
 use gx_core::control::Topic;
 use gx_core::legal::operand::{self, Action, Ref};
 use gx_core::legal::{self, class, class_of};
+use gx_state::event::emit::commander as cmdr;
 use gx_state::event::stack_word;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
@@ -112,6 +113,11 @@ fn object(o: &mut Out, f: &mut For<'_>, slot: usize) {
             o.int("face", i64::from(s.face));
         }
         f.defs.saw(s.card);
+        // A commander is marked wherever it is (CR 903.3), only where the
+        // seat knows the object: a hidden slot's marker is redacted.
+        if cmdr::index_of(s.cmdr).is_some() {
+            o.int("cmdr", 1);
+        }
     }
     o.int("own", i64::from(s.owner()));
     o.int("ctl", i64::from(s.controller()));
@@ -180,7 +186,7 @@ pub fn write_view_with(o: &mut Out, f: &mut For<'_>, ch: Option<&DView<'_>>) {
     o.int("step", i64::from(cursor));
     o.arr_at("seats");
     for s in 0..N {
-        seat_row(o, f.g, s);
+        seat_row(o, f, s);
     }
     o.end_arr();
     o.arr_at("zones");
@@ -311,6 +317,12 @@ pub fn write_ask(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, p: &Posed) {
         Topic::StateBased => "state_based",
     };
     o.str("topic", name);
+    // CR 903.9a, 903.9b: a commander's move offer, named so a client can
+    // ask it as yes or no (`Posed::commander`).
+    if let Some(slot) = p.commander {
+        o.str("offer", "commander");
+        obj_ref(o, f, "obj", obj_of(u32::from(slot)));
+    }
     if !matches!(p.topic, Topic::Mana | Topic::Announce) {
         return;
     }
@@ -337,7 +349,8 @@ pub fn write_ask(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, p: &Posed) {
     }
 }
 
-fn seat_row(o: &mut Out, g: &mut St, s: usize) {
+fn seat_row(o: &mut Out, f: &mut For<'_>, s: usize) {
+    let g = &mut *f.g;
     let count = |g: &mut St, z: u8| segment(g, z).len() as i64;
     let hand = count(g, zone::hand(s));
     let library = count(g, zone::library(s));
@@ -353,7 +366,57 @@ fn seat_row(o: &mut Out, g: &mut St, s: usize) {
     if pool.iter().any(|&c| c != 0) {
         o.ints("pool", pool.iter().map(|&c| i64::from(c)));
     }
+    commander_row(o, f, s);
     o.end_obj();
+}
+
+/// A seat row's Commander members, each only when present (zero bytes in a
+/// game without commanders): `cmdrs`, the seat's commander card ids
+/// (`cmd_card`, CR 903.3; public); `cmd_casts`, casts of each from the
+/// command zone so far (CR 903.8; the tax is twice that); `cmd_dmg`, the
+/// combat damage this seat has taken from each commander, one cell per
+/// (seat, commander) in seat order (CR 903.10a, 704.6c). Cost: per seat
+/// row, four bytes of the seat record and 2N bytes of the damage matrix.
+fn commander_row(o: &mut Out, f: &mut For<'_>, s: usize) {
+    use core::mem::offset_of;
+    use gx_state::store::d13_multiplayer::SeatCmdr;
+    const CARD: usize = offset_of!(SeatCmdr, cmd_card_0);
+    let (cards, casts, dmg) = {
+        let r = EmitStore::regions(f.g);
+        let Some(seat) = r.seats.get(s) else {
+            return;
+        };
+        let card = |k: usize| {
+            let at = CARD + 2 * k;
+            match seat.commander.get(at..at + 2) {
+                Some(&[a, b]) => u16::from_le_bytes([a, b]),
+                _ => 0,
+            }
+        };
+        let cards: Vec<u16> = (0..2).map(card).filter(|&c| c != 0).collect();
+        let casts: Vec<i64> = (0..cards.len())
+            .map(|k| i64::from(cmdr::casts(seat, k)))
+            .collect();
+        let row = 2 * r.n;
+        let dmg: Vec<i64> = r
+            .cmd_damage
+            .get(s * row..(s + 1) * row)
+            .unwrap_or_default()
+            .iter()
+            .map(|&c| i64::from(c))
+            .collect();
+        (cards, casts, dmg)
+    };
+    if !cards.is_empty() {
+        o.ints("cmdrs", cards.iter().map(|&c| i64::from(c)));
+        o.ints("cmd_casts", casts);
+        for c in cards {
+            f.defs.saw(c);
+        }
+    }
+    if dmg.iter().any(|&c| c != 0) {
+        o.ints("cmd_dmg", dmg);
+    }
 }
 
 /// The wire name of an event kind seats are sent, `None` for the kinds no
@@ -519,7 +582,7 @@ pub fn write_option(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, code: u32,
         Action::PlayLand { slot } | Action::Cast { slot } => {
             src(o, f, slot);
             if class_of(code) == class::CAST {
-                cost(o, f.g, prog, usize::from(slot));
+                cost(o, f.g, prog, slot);
             }
         }
         Action::Mana { slot, ability } | Action::Activate { slot, ability } => {
@@ -583,13 +646,35 @@ fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
     }
 }
 
-fn cost(o: &mut Out, g: &mut St, prog: &dyn Program, slot: usize) {
-    let r = EmitStore::regions(g);
-    let Some(s) = r.slots.get(slot).copied() else {
-        return;
+/// A cast option's `cost` (pip order, generic last); for a cast from the
+/// command zone also `"from":"command"` and `"tax"`, the commander tax
+/// added to the generic part (CR 903.8). Cost: one slot read per cast
+/// option, and one seat byte for a commander in the command zone.
+fn cost(o: &mut Out, g: &mut St, prog: &dyn Program, slot: u16) {
+    let (s, command) = {
+        let r = EmitStore::regions(g);
+        let Some(s) = r.slots.get(usize::from(slot)).copied() else {
+            return;
+        };
+        (s, s.zone == zone::command(r.n))
     };
+    let tax = if command {
+        gx_core::control::commander::tax(g, slot)
+    } else {
+        0
+    };
+    if command {
+        o.str("from", "command");
+    }
     if let Some(sp) = prog.spell(s.card, s.face) {
-        o.ints("cost", sp.cost.iter().map(|&p| i64::from(p)));
+        let mut pips: Vec<i64> = sp.cost.iter().map(|&p| i64::from(p)).collect();
+        if let Some(generic) = pips.last_mut().filter(|_| tax > 0) {
+            *generic += i64::from(tax);
+        }
+        o.ints("cost", pips);
+    }
+    if tax > 0 {
+        o.int("tax", i64::from(tax));
     }
 }
 
