@@ -1,23 +1,23 @@
 # How fast is gaussian
 
-The same work counted in machine instructions on gaussian and on the two reference engines, dirac and gorge. Fewer is faster; every bar carries its count and its ratio to the best. Numbers from: gaussian commit `4798005593`, release profile (fat link-time optimisation, 1 codegen unit); gorge and dirac at gorge commit `28d54c578e`. How they are taken: [methods and data](methods.md).
+The same work counted in machine instructions on gaussian and on the two reference engines, dirac and gorge. Fewer is faster; every bar carries its count and its ratio to the best. Numbers from: gaussian commit `cc0b55dbb8`, release profile (fat link-time optimisation, 1 codegen unit); gorge and dirac at gorge commit `28d54c578e`. How they are taken: [methods and data](methods.md).
 
-<div class="stats"><a class="stat" href="#what-does-one-decision-cost"><span class="stat-q">One decision</span><span class="stat-v">14,756</span><span class="stat-u">instructions, pass-only game</span><span class="stat-c">1.2x fewer than dirac, 10x fewer than gorge</span></a><a class="stat" href="#what-does-trying-a-move-cost"><span class="stat-q">Try a move, take it back</span><span class="stat-v">39,493</span><span class="stat-u">instructions, by undo</span><span class="stat-c">20x fewer than dirac, 47x fewer than gorge</span></a><a class="stat" href="#what-does-a-whole-game-cost"><span class="stat-q">One whole game</span><span class="stat-v">30.5M</span><span class="stat-u">instructions, 23 turns of real cards</span><span class="stat-c">2.4x more than dirac, 4.5x fewer than gorge</span></a><a class="stat" href="#what-does-trying-a-move-cost"><span class="stat-q">One search sim, depth 8</span><span class="stat-v">367k</span><span class="stat-u">instructions, real-card roots</span><span class="stat-c">3.4x more than dirac</span></a></div>
+<div class="stats"><a class="stat" href="#what-does-one-decision-cost"><span class="stat-q">One decision</span><span class="stat-v">11,630</span><span class="stat-u">instructions, pass-only game</span><span class="stat-c">1.5x fewer than dirac, 13x fewer than gorge</span></a><a class="stat" href="#what-does-trying-a-move-cost"><span class="stat-q">Try a move, take it back</span><span class="stat-v">34,501</span><span class="stat-u">instructions, by undo</span><span class="stat-c">23x fewer than dirac, 54x fewer than gorge</span></a><a class="stat" href="#what-does-a-whole-game-cost"><span class="stat-q">One whole game</span><span class="stat-v">18.4M</span><span class="stat-u">instructions, 23 turns of real cards</span><span class="stat-c">1.5x more than dirac, 7.5x fewer than gorge</span></a><a class="stat" href="#what-does-trying-a-move-cost"><span class="stat-q">One search sim, depth 8</span><span class="stat-v">216k</span><span class="stat-u">instructions, real-card roots</span><span class="stat-c">2.0x more than dirac</span></a></div>
 
-Per decision gaussian sits below both reference engines, trying a move is the cheapest of the three (20x below the next) because gaussian undoes instead of copying, and its copy costs 22x dirac's under Callgrind (8x on the hardware counter) because its state is 5.2x larger, though it stays below gorge's pointer-graph copy; the real-game and search-sim rows put the engines on the identical game of real cards, while the pass-only rows still run stub cards on gaussian.
+Per decision gaussian sits below both reference engines, trying a move is the cheapest of the three (23x below the next) because gaussian undoes instead of copying, and its copy costs 16x dirac's under Callgrind (7x on the hardware counter) because its state is 5.2x larger, though it stays below gorge's pointer-graph copy; the real-game and search-sim rows put the engines on the identical game of real cards, while the pass-only rows still run stub cards on gaussian.
 
 ## What does one decision cost?
 
-**gaussian answers a pass in 14,756 instructions: 1.2x fewer than dirac, 10x fewer than gorge.**
+**gaussian answers a pass in 11,630 instructions: 1.5x fewer than dirac, 13x fewer than gorge.**
 
-![One pass-only decision: gaussian 14,756; dirac 17,823; gorge 149,243](img/one-pass-only-decision.svg)
+![One pass-only decision: gaussian 11,630; dirac 17,823; gorge 149,243](img/one-pass-only-decision.svg)
 
 <details>
 <summary>How it is measured: the pass-only game, per turn, allocations</summary>
 
 One posed decision of a four-seat game where every seat passes: same pass-only workload, but stub cards against compiled cards; Callgrind `Ir`. A pass-only turn is that times decisions per turn (32.9 / 32.9 / 32.8). Allocations are allocation calls per posed decision of the same pass-only game.
 
-![One pass-only turn: gaussian 485,476; dirac 586,377; gorge 4,895,170](img/one-pass-only-turn.svg)
+![One pass-only turn: gaussian 382,611; dirac 586,377; gorge 4,895,170](img/one-pass-only-turn.svg)
 
 ![Allocations per pass-only decision: gaussian 0; dirac 0; gorge 12](img/allocations-per-pass-only-decision.svg)
 
@@ -25,28 +25,28 @@ One posed decision of a four-seat game where every seat passes: same pass-only w
 
 ## What does trying a move cost?
 
-**Undo makes a search step cheap: 39,493 instructions to try one move and take it back, 20x fewer than dirac's copy-and-drop.** Copying is where gaussian pays: its state is larger, so a whole search sim still costs more than dirac's.
+**Undo makes a search step cheap: 34,501 instructions to try one move and take it back, 23x fewer than dirac's copy-and-drop.** Copying is where gaussian pays: its state is larger, so a whole search sim still costs more than dirac's.
 
-![Per action tried, Callgrind Ir: dirac fork 804,365; gaussian mark 39,493; gaussian fork 110,370; gorge fork 1,849,108](img/per-action-tried-callgrind-ir.svg)
+![Per action tried, Callgrind Ir: dirac fork 804,365; gaussian mark 34,501; gaussian fork 90,459; gorge fork 1,849,108](img/per-action-tried-callgrind-ir.svg)
 
 <details>
 <summary>How it is measured: copy cost, state size, the search sim at depth 8</summary>
 
-One action tried at a main-phase priority, four seats: gaussian undoes, the references copy then drop; dirac with every decision posed (`NoElide`). Copying one state: same operation on states of different sizes; Callgrind counts every copied word (hardware counter: 8,342 / 1,031 / 309,199). Bytes: gaussian is store + `derived` (`Scratch` is per thread), dirac its fixed state; gorge has no fixed size, so this is what one full clone allocates, event log included. Search sim: the same roots, actions and rollouts on the real game ([search sim](methods.md#search-sim)); gaussian by mark and rollback with explicit payment, dirac by fork, every decision posed; gorge not run.
+One action tried at a main-phase priority, four seats: gaussian undoes, the references copy then drop; dirac with every decision posed (`NoElide`). Copying one state: same operation on states of different sizes; Callgrind counts every copied word (hardware counter: 7,146 / 1,031 / 309,199). Bytes: gaussian is store + `derived` (`Scratch` is per thread), dirac its fixed state; gorge has no fixed size, so this is what one full clone allocates, event log included. Search sim: the same roots, actions and rollouts on the real game ([search sim](methods.md#search-sim)); gaussian by mark and rollback with explicit payment, dirac by fork, every decision posed; gorge not run.
 
-![Copy one mid-game state: gaussian 100,800; dirac 4,590; gorge 390,470](img/copy-one-mid-game-state.svg)
+![Copy one mid-game state: gaussian 73,989; dirac 4,590; gorge 390,470](img/copy-one-mid-game-state.svg)
 
-![Bytes of one game: gaussian 221,992; dirac 42,576; gorge 758,768](img/bytes-of-one-game.svg)
+![Bytes of one game: gaussian 222,232; dirac 42,576; gorge 758,768](img/bytes-of-one-game.svg)
 
-![One search sim at depth 8: gaussian 367,375; dirac 108,267; gorge waiting](img/one-search-sim-at-depth-8.svg)
+![One search sim at depth 8: gaussian 215,912; dirac 108,267; gorge waiting](img/one-search-sim-at-depth-8.svg)
 
 </details>
 
 ## What does a whole game cost?
 
-**On the identical 23-turn game of real cards, gaussian spends 30.5M instructions: 2.4x more than dirac, 4.5x fewer than gorge.**
+**On the identical 23-turn game of real cards, gaussian spends 18.4M instructions: 1.5x more than dirac, 7.5x fewer than gorge.**
 
-![One real game on the same decks: gaussian 30,450,128; dirac 12,461,146; gorge 137,729,548](img/one-real-game-on-the-same-decks.svg)
+![One real game on the same decks: gaussian 18,372,639; dirac 12,461,146; gorge 137,729,548](img/one-real-game-on-the-same-decks.svg)
 
 <details>
 <summary>How it is measured: the same game on three engines</summary>
@@ -57,9 +57,9 @@ All three play the identical 23-turn game (the same lands, casts, attackers, com
 
 ## How does cost grow with the board?
 
-**A pass on gaussian grows by 455.8 instructions per added permanent, dirac's by 27.1: on today's code the gap widens with the board.** The growth is bookkeeping that runs though nothing changed; the [scaling sweep](methods.md#scaling-with-the-board) names it.
+**A pass on gaussian grows by 555.7 instructions per added permanent, dirac's by 27.1: on today's code the gap widens with the board.** The growth is bookkeeping that runs though nothing changed; the [scaling sweep](methods.md#scaling-with-the-board) names it.
 
-![Pass at priority as permanents grow: gaussian 24,061, 33,160, 51,392, 87,862; dirac 3,490, 4,030, 5,248, 7,270](img/pass-at-priority-as-permanents-grow.svg)
+![Pass at priority as permanents grow: gaussian 24,369, 35,469, 57,669, 102,169; dirac 3,490, 4,030, 5,248, 7,270](img/pass-at-priority-as-permanents-grow.svg)
 
 <details>
 <summary>How it is measured: one axis swept from a fixed base</summary>
@@ -77,20 +77,20 @@ Eight questions, each number with its ratio to the best of the three.
 
 | Question | gaussian | dirac | gorge | Comparable? |
 |---|---:|---:|---:|---|
-| One pass-only decision | 14,756&nbsp;(best) | 17,823&nbsp;(1.2x) | 149,243&nbsp;(10.1x) | partly [1] |
-| One pass-only turn | 485,476&nbsp;(best) | 586,377&nbsp;(1.2x) | 4,895,170&nbsp;(10.1x) | partly [2] |
-| Copy one mid-game state | 100,800&nbsp;(22.0x) | 4,590&nbsp;(best) | 390,470&nbsp;(85.1x) | partly [3] |
-| Try one move, take it back | 39,493&nbsp;(best) | 804,365&nbsp;(20.4x) | 1,849,108&nbsp;(46.8x) | partly [4] |
-| Bytes of one game | 221,992&nbsp;(5.2x) | 42,576&nbsp;(best) | 758,768&nbsp;(17.8x) | partly [5] |
+| One pass-only decision | 11,630&nbsp;(best) | 17,823&nbsp;(1.5x) | 149,243&nbsp;(12.8x) | partly [1] |
+| One pass-only turn | 382,611&nbsp;(best) | 586,377&nbsp;(1.5x) | 4,895,170&nbsp;(12.8x) | partly [2] |
+| Copy one mid-game state | 73,989&nbsp;(16.1x) | 4,590&nbsp;(best) | 390,470&nbsp;(85.1x) | partly [3] |
+| Try one move, take it back | 34,501&nbsp;(best) | 804,365&nbsp;(23.3x) | 1,849,108&nbsp;(53.6x) | partly [4] |
+| Bytes of one game | 222,232&nbsp;(5.2x) | 42,576&nbsp;(best) | 758,768&nbsp;(17.8x) | partly [5] |
 | Allocations per decision | 0&nbsp;(best) | 0&nbsp;(best) | 11.5&nbsp;(best is 0) | yes [6] |
-| One real game, same decks | 30,450,128&nbsp;(2.4x) | 12,461,146&nbsp;(best) | 137,729,548&nbsp;(11.1x) | partly [7] |
-| One search sim, depth 8 | 367,375&nbsp;(3.4x) | 108,267&nbsp;(best) | to be measured | yes [8] |
+| One real game, same decks | 18,372,639&nbsp;(1.5x) | 12,461,146&nbsp;(best) | 137,729,548&nbsp;(11.1x) | partly [7] |
+| One search sim, depth 8 | 215,912&nbsp;(2.0x) | 108,267&nbsp;(best) | to be measured | yes [8] |
 
 Why each row is or is not like for like:
 
 1. same pass-only workload, but stub cards against compiled cards; Callgrind `Ir`.
 2. the row above times decisions per turn (32.9 / 32.9 / 32.8); a pass-only turn, not a played one.
-3. same operation on states of different sizes; Callgrind counts every copied word (hardware counter: 8,342 / 1,031 / 309,199).
+3. same operation on states of different sizes; Callgrind counts every copied word (hardware counter: 7,146 / 1,031 / 309,199).
 4. gaussian undoes, the references copy then drop; dirac with every decision posed (`NoElide`).
 5. gaussian is store + `derived` (`Scratch` is per thread), dirac its fixed state; gorge has no fixed size, so this is what one full clone allocates, event log included.
 6. allocation calls per posed decision of the same pass-only game.

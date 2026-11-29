@@ -392,11 +392,9 @@ def text(data):
             "that scenario ([16](hld/16-scenarios.md)). The line is the history; the table splits today's",
             "row by CR section.", "", "![CR ledger: rule ids that follow](img/analytics-ledger.svg)", ""]
     if led.get("sections"):
-        out += ["| Section | " + " | ".join(STATUSES) + " |", "|---|" + "---:|" * len(STATUSES)]
-        for k in sorted(led["sections"]):
-            s = led["sections"][k]
-            out.append(f"| {k}xx {SECTIONS.get(k, '')} | " + " | ".join(num(s.get(st, 0)) for st in STATUSES) + " |")
-        out.append("")
+        out += fold("Full numbers: rule ids by CR section", ["Section"] + STATUSES,
+                    [[f"{k}xx {SECTIONS.get(k, '')}"] + [num(led["sections"][k].get(st, 0)) for st in STATUSES]
+                     for k in sorted(led["sections"])])
     out += ["## Card reach", "",
             "How much of the pool the front end lowers and the compiler takes. A sole kind is the only gap",
             "on its cards, so the count beside it is the cards that one engine gap unlocks.", "",

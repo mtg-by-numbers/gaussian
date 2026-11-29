@@ -197,17 +197,34 @@ def render(doc, image):
             out += axis_chart(doc, image, axis, "pass") + [""]
     out += axis_chart(doc, image, "effects", "change") + [""]
     out += axis_chart(doc, image, "perms", "turn") + ["", "</details>", ""]
+    found = findings(doc)
+    still = [t for t in found if not t[0].get("fixed_by")]
+    gone = sorted((t for t in found if t[0].get("fixed_by")), key=lambda t: t[0]["rank"])
     out += ["## Where gaussian's cost grows though nothing changed", "",
             f"Each row names the functions whose self cost grows along an axis in a decision that does not change "
             f"what they compute, from Callgrind profiles at the axis's two ends ({g}); ranked by their cost at "
-            "the far end. Proposals only: no engine code was changed.", "",
+            "the far end. Proposals only: the fix column is not yet built.", "",
             "| Rank | Growth | Bench | Functions | Their cost, near end to far end | Structural fix |",
             "|---:|---|---|---|---|---|"]
-    for i, (f, p, lo, hi) in enumerate(findings(doc), 1):
+    for i, (f, p, lo, hi) in enumerate(still, 1):
         bench = f"`scale_{doc['ops']['gaussian'][f['op']]}`, {AXIS[f['axis']][0].lower()} " \
                 f"{p['from']} to {p['to']}" if p else f["op"]
         fns = ", ".join(f"`{s}`" for s in f["symbols"])
         out.append(f"| {i} | {f['what']} | {bench} | {fns} | {num(lo)} to {num(hi)} | {f['fix']} |")
+    if gone:
+        out += ["", "### Fixed since the first sweep", "",
+                "Growth the first sweep named that the merged changes removed, each with the fitted number that "
+                "shows it, then and now: a slope is instructions per added unit of the axis, an intercept the "
+                "cost on an empty axis.", "",
+                f"FOLD: Full numbers: the {len(gone)} fixed growths, then and now",
+                "| Growth | Shown by | Then | Now | Fixed by |", "|---|---|---:|---:|---|"]
+        for f, _, _, _ in gone:
+            was = f["was"]
+            now = fit_of(doc, "gaussian", was["axis"], was["op"])
+            by = ", ".join(f"#{n}" for n in f["fixed_by"])
+            out.append(f"| {f['what']} | {OP[was['op']][0]}, {AXIS[was['axis']][0].lower()}, {was['field']} | "
+                       f"{num(was['value'], 1)} at `{short(was['commit'])}` | "
+                       f"{num(now and now[was['field']], 1)} | {by} |")
     pod = doc.get("pod")
     if pod:
         tot = pod["per_transition"]

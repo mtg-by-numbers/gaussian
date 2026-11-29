@@ -270,6 +270,26 @@
     "transition": 24864.6,
     "cast_resolve": 547693.4,
     "search_mark": 49187.0
+   },
+   {
+    "pr": 276,
+    "date": "2026-11-29",
+    "change": "perf: views refresh only changed slots; transition 26% down",
+    "commit": "9a06f75a5515e4f910751462020069f25a351f12",
+    "seats": 4,
+    "transition": 15982.4,
+    "cast_resolve": 395610.2,
+    "search_mark": 37641.1
+   },
+   {
+    "pr": 283,
+    "date": "2026-11-29",
+    "change": "build: a release profile (fat LTO, one codegen unit); the bench baseline re-measured",
+    "commit": "47980055931103c7099f98a3a00aaead173f59d1",
+    "seats": 4,
+    "transition": 14756.1,
+    "cast_resolve": 393574.1,
+    "search_mark": 39493.0
    }
   ]
  },
