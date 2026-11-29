@@ -30,7 +30,11 @@ name = "gx-bench"
 version = "0.0.0"
 dependencies = [
  "gx-alloc",
+ "gx-blob",
  "gx-core",
+ "gx-prog",
+ "gx-state",
+ "gx-view",
 ]
 
 [[package]]
