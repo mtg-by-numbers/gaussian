@@ -3,32 +3,36 @@
 //! Design: [04-control-stack.md](../../../../docs/hld/04-control-stack.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 //! Rules: [100 to 105](../../../../docs/rules/100-105-general.md).
 //!
-//! The `Game` frame is always the bottom frame. Its `pc` walks four stages:
+//! The `Game` frame is always the bottom frame. Its `pc` walks three stages:
 //!
 //! | pc | stage | does |
 //! |---|---|---|
-//! | [`pc::DEAL`] | deal | starting seat by a `Chance` (CR 103.1), every library shuffled (103.3), seven cards drawn (103.5) |
-//! | [`pc::MULLIGAN`] | mulligans | one keep-or-mulligan decision per seat in turn order from the starting seat, round after round (103.5) |
+//! | [`pc::DEAL`] | deal | starting seat by a `Chance` from the env's chance source (CR 103.1), every library shuffled through it (103.3), seven cards drawn (103.5) |
+//! | [`pc::MULLIGAN`] | mulligans | one keep-or-mulligan decision per seat in turn order from the starting seat, round after round; a keep after `k` mulligans bottoms `k` cards through a `Choose` (London mulligan, 103.5), one fewer when the format row makes the first mulligan free (103.5c) |
 //! | [`pc::PLAYING`] | turns | whenever `Game` is the top frame, pushes the next `Turn` frame (103.8, 500.7) |
 //!
-//! [`start`] runs before the first `step`: it pushes the frame, brings every
-//! deck card into its owner's library (`ZoneMove` cause `Create`, CR 103.2)
-//! and sets each seat's starting life (103.4). All writes go through `emit`.
+//! [`start`] runs before the first `step`: it checks the whole setup, then
+//! pushes the frame, records seat count and format (`GameSetup`), brings
+//! every deck card into its owner's library (`ZoneMove` cause `Create`, CR
+//! 103.2) and sets each seat's starting life (103.4). It writes nothing when
+//! the setup does not fit (Neon-218 F10). All writes go through `emit`.
 //!
 //! The frame's two reserve bytes hold the mulligan stage's kept-seat mask
-//! (low byte) and cursor (high byte); 04-frame-game.toml names neither (doc
-//! conflict in the handoff).
+//! (low byte) and cursor (high byte), cleared at [`pc::PLAYING`]; once turns
+//! begin, `start` holds the seat of the latest normal turn, so turn order
+//! resumes after an extra turn from that seat (500.7). 04-frame-game.toml
+//! names neither use (doc conflict in the handoff).
 
 use core::mem::offset_of;
 
-use gx_state::event::{EmitStore, Event, Purpose, SourceFlag};
+use gx_state::event::{EmitStore, Event, Purpose, SourceFlag, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::{ChanceSource, Rng, Xoshiro256};
 use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::{FrameGame, FrameHeader, FrameTurn};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
-use super::{Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, StepError};
+use super::{Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, class, class_of, code};
 
 /// The `Game` frame's stages (its header `pc`).
@@ -56,30 +60,46 @@ const KEPT: usize = offset_of!(FrameGame, reserve);
 /// What the host supplies to start a game (CR 100.2: the deck is the host's).
 #[derive(Clone, Copy, Debug)]
 pub struct Setup<'a> {
-    /// One deck per seat, in seat order: card ids, top of the library first
-    /// (shuffled at deal, CR 103.3).
+    /// One deck per seat, in seat order (2 to N seats): card ids, top of the
+    /// library first (shuffled at deal, CR 103.3).
     pub decks: &'a [&'a [u16]],
     /// Starting life (CR 103.4; the format row's number).
     pub life: u32,
+    /// The format row (`gx_prog::format::FORMATS` index): its free first
+    /// mulligan (103.5c) is read at each keep.
+    pub format: u8,
 }
 
-/// Starts a game: pushes the `Game` frame at [`pc::DEAL`], creates every
-/// deck card in its owner's library and sets starting life. The store's
-/// generator must be seeded (the deal draws from it). A store that already
-/// has frames is refused.
-pub fn start<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+/// Starts a game: checks the setup (seat count, slots for every card),
+/// then pushes the `Game` frame at [`pc::DEAL`], emits `GameSetup`, creates
+/// every deck card in its owner's library and sets starting life. A store
+/// that already has frames, or a setup that does not fit, is refused with
+/// nothing written (Neon-218 F10).
+pub fn start<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     setup: &Setup<'_>,
 ) -> Result<(), StepError> {
-    let n = cx.seats();
+    let n = setup.decks.len();
     if cx.g.regions().control.depth != 0 {
         return Err(StepError::Started);
     }
-    if setup.decks.len() != n {
+    if !(2..=cx.layout_seats()).contains(&n) || gx_prog::format::format(setup.format).is_none() {
+        return Err(StepError::BadSetup);
+    }
+    let cards: usize = setup.decks.iter().map(|d| d.len()).sum();
+    let free = {
+        let r = cx.g.regions();
+        (0..r.slots.len()).filter(|&i| zone::bit(r.free, i)).count()
+    };
+    if cards > free {
+        return Err(no_slot());
+    }
+    if i32::try_from(setup.life).is_err() {
         return Err(StepError::BadSetup);
     }
     cx.push(FrameKind::Game, pc::DEAL, &[])?;
     let b = cx.batch()?;
+    cx.emit_with(&game_setup(b, n, 0, setup.format), &[])?;
     for (s, deck) in setup.decks.iter().enumerate() {
         for &card in deck.iter() {
             let slot = free_slot(cx.g).ok_or_else(no_slot)?;
@@ -99,12 +119,13 @@ pub fn start<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     Ok(())
 }
 
+fn game_setup(b: u16, seats: usize, start: u8, format: u8) -> Event {
+    Event::new(gx_state::event::EventKind::GameSetup, b)
+        .with_seat(start)
+        .with_c(seats as u32 & 0xff | (format as u32) << 8)
+}
+
 fn no_slot() -> StepError {
-    super::stall(gx_state::journal::CapacityExceeded {
-        what: gx_state::journal::Capacity::Slots,
-        need: 1,
-        free: 0,
-    });
     StepError::NoSlot
 }
 
@@ -116,175 +137,261 @@ fn free_slot<G: EmitStore>(g: &mut G) -> Option<u16> {
 }
 
 /// Whether the game has begun turns (the bottom `Game` frame is at
-/// [`pc::PLAYING`]); before that a lone live seat does not end the game.
-pub fn begun<J: Journal, L: FullLog + ?Sized, G: EmitStore>(cx: &mut Ctx<'_, J, L, G>) -> bool {
+/// [`pc::PLAYING`]).
+pub fn begun<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
     cx.frame(0)
         .is_some_and(|f| f.kind == FrameKind::Game && f.pc >= pc::PLAYING)
 }
 
-fn top_of_library<G: EmitStore>(g: &mut G, s: usize) -> u32 {
+fn first_of<G: EmitStore>(g: &mut G, z: u8) -> Option<ObjRef> {
     let r = g.regions();
-    let top = zone::segment(r.order, r.zones, r.index, zone::library(s))
-        .first()
-        .copied();
-    top.map_or(0, |slot| {
-        ObjRef {
-            slot,
-            incarnation: r.slots[slot as usize].incarnation,
-        }
-        .to_u32()
-    })
+    let slot = *zone::segment(r.order, r.zones, r.index, z).first()?;
+    let incarnation = r.slots.get(slot as usize)?.incarnation;
+    Some(ObjRef { slot, incarnation })
 }
 
-fn draw_hand<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+fn draw_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     b: u16,
     s: usize,
 ) -> Result<(), StepError> {
     for _ in 0..OPENING_HAND {
-        let top = top_of_library(cx.g, s);
+        let top = first_of(cx.g, zone::library(s)).map_or(0, ObjRef::to_u32);
         cx.emit_with(&Event::draw(b, s as u8, top), &[])?;
     }
     Ok(())
 }
 
-fn shuffle<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+/// Shuffles seat `s`'s library through the env's chance source (CR 103.3,
+/// 701.24a): `Rng` lets the fold draw from the store's generator; any other
+/// source writes its order into `Env::staging` and the event carries it.
+fn shuffle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     b: u16,
     s: usize,
 ) -> Result<(), StepError> {
-    cx.emit_with(&Event::shuffle(b, s as u8, 0, SourceFlag::Rng), &[])?;
+    if C::FLAG == SourceFlag::Rng {
+        cx.emit_with(&Event::shuffle(b, s as u8, 0, SourceFlag::Rng), &[])?;
+        return Ok(());
+    }
+    let len = {
+        let r = cx.g.regions();
+        zone::segment(r.order, r.zones, r.index, zone::library(s)).len()
+    };
+    let env = &mut *cx.env;
+    let order = env.staging.get_mut(..len).ok_or(StepError::BadSetup)?;
+    env.chance.shuffle(order).map_err(StepError::Chance)?;
+    let ev = Event::shuffle(b, s as u8, 0, C::FLAG);
+    emit::<J, L, G>(
+        cx.g,
+        cx.d,
+        cx.log,
+        &ev,
+        cx.env.staging.get(..len).unwrap_or(&[]),
+    )?;
     Ok(())
 }
 
+/// The starting seat: a random result through the env's source (CR 103.1).
+fn seating<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    n: usize,
+) -> Result<u32, StepError> {
+    if C::FLAG == SourceFlag::Rng {
+        // The generator is read from a copy and the fold checks the same
+        // value (03 "Randomness").
+        let state = Xoshiro256::from_bytes(cx.g.regions().rng)
+            .ok_or(StepError::Emit(gx_state::event::EmitError::Unseeded))?;
+        Rng::new(state)
+            .chance(Purpose::Seating, n as u32)
+            .map_err(StepError::Chance)
+    } else {
+        cx.env
+            .chance
+            .chance(Purpose::Seating, n as u32)
+            .map_err(StepError::Chance)
+    }
+}
+
+/// The first live seat at or after `from` in seat order (CR 800.4j).
+fn live_from(from: usize, live: u8, n: usize) -> Option<usize> {
+    (0..n)
+        .map(|k| (from + k) % n)
+        .find(|&s| live & (1 << s) != 0)
+}
+
 /// The `Game` frame's handler.
-pub fn run<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Flow, StepError> {
-    let at = f.at as usize;
     match f.pc {
-        pc::DEAL => {
-            let n = cx.seats();
-            let live = cx.live_mask();
-            let b = cx.batch()?;
-            // CR 103.1: a random seat. The generator is read from a copy and
-            // the fold checks the same value (03 "Randomness").
-            let state = {
-                let r = cx.g.regions();
-                Xoshiro256::from_bytes(r.rng)
-            }
-            .ok_or(StepError::Emit(gx_state::event::EmitError::Unseeded))?;
-            let start = Rng::new(state)
-                .chance(Purpose::Seating, n as u32)
-                .map_err(|_| StepError::BadSetup)?;
-            cx.emit_with(
-                &Event::chance(b, Purpose::Seating, n as u32, start, SourceFlag::Rng),
-                &[],
-            )?;
-            cx.set(at + START, 1, start as u64)?;
-            for s in 0..n {
-                if live & (1 << s) != 0 {
-                    shuffle(cx, b, s)?;
-                    draw_hand(cx, b, s)?;
-                }
-            }
-            cx.set_pc(f.at, pc::MULLIGAN)?;
-            Ok(Flow::Continue)
-        }
-        pc::MULLIGAN => {
-            let n = cx.seats();
-            let live = cx.live_mask();
-            let start = cx.read(at + START, 1) as usize;
-            let mut round = cx.read(at + MULL, 1) as u8;
-            let w = cx.read(at + KEPT, 2) as u16;
-            let (kept, mut cur) = ((w & 0xff) as u8, (w >> 8) as usize);
-            let (r0, c0) = (round, cur);
-            let next = loop {
-                if kept & live == live {
-                    break None;
-                }
-                if cur >= n {
-                    cur = 0;
-                    round = round.saturating_add(1);
-                    continue;
-                }
-                let s = (start + cur) % n;
-                if live & !kept & (1 << s) != 0 {
-                    break Some(s as u8);
-                }
-                cur += 1;
-            };
-            if round != r0 {
-                cx.set(at + MULL, 1, round as u64)?;
-            }
-            if cur != c0 {
-                cx.set(at + KEPT, 2, (kept as u16 | (cur as u16) << 8) as u64)?;
-            }
-            match next {
-                Some(seat) => Ok(Flow::Decide(super::Ask {
-                    seat,
-                    answerer: seat,
-                    kind: DecisionKind::Mulligan,
-                })),
-                None => {
-                    cx.set_pc(f.at, pc::PLAYING)?;
-                    Ok(Flow::Continue)
-                }
-            }
-        }
+        pc::DEAL => deal(cx, f),
+        pc::MULLIGAN => mulligans(cx, f),
         pc::PLAYING => {
-            push_next_turn(cx, at)?;
+            push_next_turn(cx, f.at as usize)?;
             Ok(Flow::Continue)
         }
         _ => Err(StepError::BadFrame(f.at)),
     }
 }
 
+fn deal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    let n = cx.seats();
+    let live = cx.live_mask();
+    let b = cx.batch()?;
+    let start = seating(cx, n)?;
+    cx.emit_with(
+        &Event::chance(b, Purpose::Seating, n as u32, start, C::FLAG),
+        &[],
+    )?;
+    let format =
+        cx.g.regions()
+            .seat_fields
+            .get(HEADER_FORMAT)
+            .copied()
+            .unwrap_or(0);
+    cx.emit_with(&game_setup(b, n, start as u8, format), &[])?;
+    cx.set(at + START, 1, start as u64)?;
+    for s in 0..n {
+        if live & (1 << s) != 0 {
+            shuffle(cx, b, s)?;
+            draw_hand(cx, b, s)?;
+        }
+    }
+    cx.set_pc(f.at, pc::MULLIGAN)?;
+    Ok(Flow::Continue)
+}
+
+/// The seat header's format byte (13-seat-header.toml, `GameSetup`).
+const HEADER_FORMAT: usize = 6;
+
+fn mulligans<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    let n = cx.seats();
+    let live = cx.live_mask();
+    let start = cx.read(at + START, 1) as usize;
+    let mut round = cx.read(at + MULL, 1) as u8;
+    let w = cx.read(at + KEPT, 2) as u16;
+    let (kept, mut cur) = ((w & 0xff) as u8, (w >> 8) as usize);
+    let (r0, c0) = (round, cur);
+    let next = loop {
+        if kept & live == live {
+            break None;
+        }
+        if cur >= n {
+            cur = 0;
+            round = round.saturating_add(1);
+            continue;
+        }
+        let s = (start + cur) % n;
+        if live & !kept & (1 << s) != 0 {
+            break Some(s as u8);
+        }
+        cur += 1;
+    };
+    if round != r0 {
+        cx.set(at + MULL, 1, round as u64)?;
+    }
+    if cur != c0 {
+        cx.set(at + KEPT, 2, (kept as u16 | (cur as u16) << 8) as u64)?;
+    }
+    match next {
+        Some(seat) => Ok(Flow::Decide(super::Ask {
+            seat,
+            answerer: seat,
+            kind: DecisionKind::Mulligan,
+        })),
+        None => {
+            // Neon-218 F6: the mulligan bytes do not outlive the stage.
+            cx.set(at + KEPT, 2, 0)?;
+            cx.set(at + MULL, 1, 0)?;
+            cx.set_pc(f.at, pc::PLAYING)?;
+            Ok(Flow::Continue)
+        }
+    }
+}
+
 /// Pushes the next `Turn` frame (CR 103.8, 500.7): the newest queued extra
-/// turn's seat, else the next live seat after the turn plan's active seat in
-/// seat order, else (the first turn) the starting seat. The frame carries the
-/// turn number the turn plan will hold after its `TurnBegin`, and its flags
-/// bit 0 marks an extra turn; the `Turn` handler emits `TurnBegin`.
-fn push_next_turn<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+/// turn's seat, else the next live seat after the latest normal turn's seat
+/// (the frame's `start` byte once turns begin, so an extra turn does not move
+/// the order: 500.7), else (the first turn) the first live seat from the
+/// starting seat (800.4j). A normal turn records its seat in `start`. The
+/// frame carries the turn number the turn plan will hold after its
+/// `TurnBegin`, and its flags bit 0 marks an extra turn.
+fn push_next_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
 ) -> Result<(), StepError> {
     let n = cx.seats();
     let live = cx.live_mask();
-    let start = cx.read(at + START, 1) as u8;
-    let (turn_no, active, extra) = {
+    let last = cx.read(at + START, 1) as usize;
+    let (turn_no, extra) = {
         let r = cx.g.regions();
         let p = &*r.turn_plan;
         let extra = (p.n_extra() > 0).then_some(p.extra_turns[0]);
-        (p.turn_no, p.active, extra)
+        (p.turn_no, extra)
     };
     let (seat, flags) = match extra {
         Some(s) => (s, 1u8),
-        None if turn_no == 0 => (start, 0),
         None => {
-            let next = (1..=n)
-                .map(|k| (active as usize + k) % n)
-                .find(|&s| live & (1 << s) != 0)
-                .unwrap_or(active as usize);
-            (next as u8, 0)
+            let from = if turn_no == 0 { last } else { last + 1 };
+            let s = live_from(from % n.max(1), live, n).unwrap_or(last);
+            if s != last {
+                cx.set(at + START, 1, s as u64)?;
+            }
+            (s as u8, 0)
         }
     };
     let mut body = [0u8; FrameTurn::SIZE - FrameHeader::SIZE];
     let h = FrameHeader::SIZE;
     let t = offset_of!(FrameTurn, turn_no) - h;
-    body[t..t + 4].copy_from_slice(&turn_no.wrapping_add(1).to_le_bytes());
-    body[offset_of!(FrameTurn, active) - h] = seat;
-    body[offset_of!(FrameTurn, flags) - h] = flags;
+    if let Some(x) = body.get_mut(t..t + 4) {
+        x.copy_from_slice(&turn_no.wrapping_add(1).to_le_bytes());
+    }
+    if let Some(x) = body.get_mut(offset_of!(FrameTurn, active) - h) {
+        *x = seat;
+    }
+    if let Some(x) = body.get_mut(offset_of!(FrameTurn, flags) - h) {
+        *x = flags;
+    }
     cx.push(FrameKind::Turn, 0, &body)?;
     Ok(())
 }
 
+/// Mulligans the seat took before keeping that it bottoms: the round, one
+/// fewer when the format row makes the first mulligan free (CR 103.5c).
+fn to_bottom<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    round: u8,
+) -> u8 {
+    let n = cx.seats() as u8;
+    let format =
+        cx.g.regions()
+            .seat_fields
+            .get(HEADER_FORMAT)
+            .copied()
+            .unwrap_or(0);
+    let free = gx_prog::format::format(format).is_some_and(|f| f.first_mulligan_free(n));
+    round.saturating_sub(u8::from(free))
+}
+
 /// Answers the `Game` frame's mulligan decision (CR 103.5): keep marks the
-/// seat kept; a mulligan puts the hand on the bottom of the library, shuffles
-/// and draws seven. Either moves the cursor to the next seat.
-pub fn resume<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+/// seat kept and, after `k` mulligans, pushes a `Choose` of `k` hand cards
+/// to put on the bottom of the library (London mulligan; [`receive`]); a
+/// mulligan puts the hand on the bottom, shuffles and draws seven. Either
+/// moves the cursor to the next seat.
+pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     d: Decision,
     action: u32,
@@ -293,21 +400,16 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     let s = d.seat as usize;
     let w = cx.read(at + KEPT, 2) as u16;
     let (mut kept, cur) = ((w & 0xff) as u8, (w >> 8) as u8);
+    let round = cx.read(at + MULL, 1) as u8;
+    let mut bottom = 0;
     match class_of(action) {
-        class::KEEP => kept |= 1 << s,
+        class::KEEP => {
+            kept |= 1 << s;
+            bottom = to_bottom(cx, round);
+        }
         class::MULLIGAN => {
             let b = cx.batch()?;
-            loop {
-                let first = {
-                    let r = cx.g.regions();
-                    zone::segment(r.order, r.zones, r.index, zone::hand(s))
-                        .first()
-                        .map(|&slot| ObjRef {
-                            slot,
-                            incarnation: r.slots[slot as usize].incarnation,
-                        })
-                };
-                let Some(o) = first else { break };
+            while let Some(o) = first_of(cx.g, zone::hand(s)) {
                 let ev = Event::zone_move(
                     b,
                     o.to_u32(),
@@ -322,20 +424,57 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
         _ => return Err(StepError::OutOfRange),
     }
     cx.set(at + KEPT, 2, (kept as u16 | (cur as u16 + 1) << 8) as u64)?;
+    if bottom > 0 {
+        let spec = super::choose::Spec {
+            kind: super::choose::kind::HAND,
+            seat: d.seat,
+            min: bottom,
+            max: bottom,
+            apnap: false,
+            dest: f.at,
+            reg: 0,
+        };
+        super::choose::push(cx, &spec)?;
+    }
+    Ok(())
+}
+
+/// Takes one bottomed card from a `Choose` (CR 103.5): it goes to the
+/// bottom of its owner's library.
+pub fn receive<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    o: ObjRef,
+) -> Result<(), StepError> {
+    let b = cx.batch()?;
+    let ev = Event::zone_move(
+        b,
+        o.to_u32(),
+        pack_dest(zone::library(seat as usize), Pos::Bottom),
+        Cause::Effect,
+    );
+    cx.emit_with(&ev, &[])?;
     Ok(())
 }
 
 /// The mulligan decision's legal list, in canonical order: keep, then
-/// mulligan while fewer than [`MAX_MULLIGANS`] rounds have passed.
-pub fn enumerate<G: EmitStore>(g: &mut G, f: FrameRef, kind: DecisionKind, sink: &mut Sink) {
+/// mulligan while fewer than [`MAX_MULLIGANS`] rounds have passed (one more
+/// with a free first mulligan).
+pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    kind: DecisionKind,
+    sink: &mut Sink,
+) {
     if kind != DecisionKind::Mulligan {
         return;
     }
-    let round = g.regions().frames[f.at as usize + MULL];
+    let round = cx.read(f.at as usize + MULL, 1) as u8;
+    let limit = MAX_MULLIGANS.saturating_add(round - to_bottom(cx, round));
     if !sink.push(code(class::KEEP, 0)) {
         return;
     }
-    if round < MAX_MULLIGANS {
+    if round < limit {
         sink.push(code(class::MULLIGAN, 0));
     }
 }

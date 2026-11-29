@@ -1,0 +1,237 @@
+//! CoreEngine's decision verbs through `gx-core::control` (W3-1): `start
+//! game`, `pass`, `keep`, `mulligan` and `choose` run `step` and `apply`
+//! over one `Env` on the scenario tape (docs/hld/16-scenarios.md, 04).
+
+use super::{Bound, Counts, Game, Layout, ScenarioTape, not_impl, refused};
+use crate::dsl::{Action, Arg, Scenario, Setup, Verb, Zone};
+use crate::run::Refusal;
+use gx_core::control::{self as ctl, Ctx, Env, FrameKind, Outcome, StepError};
+use gx_core::legal::{self, class, code};
+use gx_state::journal::Full;
+use gx_state::store::ObjRef;
+use gx_state::zone;
+use gx_view::derive::NoProgram;
+use gx_view::repl_index;
+
+impl<G: Layout> Game<G> {
+    /// Runs `f` over the store with an [`Env`] on the scenario tape and the
+    /// walk `Scratch`, armed: an allocation refuses the action.
+    pub(super) fn control<R>(
+        &mut self,
+        f: impl FnOnce(
+            &mut G,
+            &mut G::Derived,
+            &mut Counts,
+            &mut Env<'_, ScenarioTape>,
+        ) -> Result<R, StepError>,
+    ) -> Result<R, Refusal> {
+        let armed = gx_alloc::check::arm();
+        self.tape.deal = true;
+        let r = {
+            let mut env = Env::new(&mut self.tape, &NoProgram, &mut *self.walk);
+            f(&mut self.g, &mut self.d, &mut self.log, &mut env)
+        };
+        self.tape.deal = false;
+        let allocs = armed.disarm();
+        if allocs != 0 {
+            return Err(refused(format!("control allocated {allocs} times")));
+        }
+        r.map_err(|e| match e {
+            StepError::Unbuilt(k) => not_impl(format!("the {k:?} frame needs gx-core::control")),
+            other => refused(format!("{other:?}")),
+        })
+    }
+
+    /// `start game` (16, CR 103): every `card pN library` line is that seat's
+    /// deck, in file order; `control::game` deals from the tape, and the run
+    /// stops at the first mulligan decision.
+    pub(super) fn start_game(&mut self, sc: &Scenario, life: i32) -> Result<(), Refusal> {
+        let n = sc.seats as usize;
+        let mut decks: Vec<Vec<u16>> = vec![Vec::new(); n];
+        let mut handles = Vec::new();
+        for st in &sc.setup {
+            match &st.item {
+                Setup::Card {
+                    owner,
+                    zone: Zone::Library,
+                    name,
+                    copies,
+                    handle,
+                    flags,
+                } if flags.is_empty() => {
+                    for i in 0..(*copies).max(1) {
+                        let id = u16::try_from(self.names.len() + 1)
+                            .ok()
+                            .filter(|&id| id < gx_view::repl_index::stub::FIRST)
+                            .ok_or_else(|| refused("too many cards"))?;
+                        self.names.push(name.clone());
+                        decks
+                            .get_mut(owner.0 as usize)
+                            .ok_or_else(|| refused("seat past the game"))?
+                            .push(id);
+                        if let (0, Some(h)) = (i, handle) {
+                            handles.push((h.clone(), id));
+                        }
+                    }
+                }
+                Setup::Tape(_) => {}
+                other => {
+                    return Err(not_impl(format!(
+                        "start game with {other:?}: only library cards and tape"
+                    )));
+                }
+            }
+        }
+        let format = gx_prog::format::FORMATS
+            .iter()
+            .position(|f| f.name.eq_ignore_ascii_case(&sc.format))
+            .unwrap_or(0) as u8;
+        let refs: Vec<&[u16]> = decks.iter().map(Vec::as_slice).collect();
+        let setup = ctl::game::Setup {
+            decks: &refs,
+            life: u32::try_from(life).unwrap_or(0),
+            format,
+        };
+        self.control(|g, d, log, env| {
+            let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            ctl::game::start(&mut cx, &setup)
+        })?;
+        for (h, card) in handles {
+            let r = self.g.regions();
+            let slot = (0..r.slots.len())
+                .find(|&i| !zone::bit(r.free, i) && r.slots[i].card == card)
+                .ok_or_else(|| refused("handle card not created"))?;
+            let obj = ObjRef {
+                slot: slot as u16,
+                incarnation: r.slots[slot].incarnation,
+            };
+            self.handles.insert(h, Bound { obj, card });
+        }
+        self.control(|g, d, log, env| ctl::step::<Full, Counts, G, ScenarioTape>(g, d, log, env))?;
+        Ok(())
+    }
+
+    /// The action code a decision verb names (04 action classes).
+    fn code_for(&mut self, a: &Action) -> Result<u32, Refusal> {
+        Ok(match a.verb {
+            Verb::Pass => code(class::PASS, 0),
+            Verb::Keep => code(class::KEEP, 0),
+            Verb::Mulligan => code(class::MULLIGAN, 0),
+            Verb::Choose => match a.args.first() {
+                Some(Arg::Handle(h)) => {
+                    let slot = self
+                        .live_slot(h)
+                        .ok_or_else(|| refused(format!("@{h} is gone")))?;
+                    code(class::CHOOSE, slot as u32)
+                }
+                Some(Arg::Int(i)) => code(class::CHOOSE, u32::try_from(*i).unwrap_or(u32::MAX)),
+                Some(Arg::Word(w)) if w == "yes" => code(class::CHOOSE, 1),
+                Some(Arg::Word(w)) if w == "no" => code(class::CHOOSE, 0),
+                Some(Arg::Word(w)) if w == "done" => code(class::DONE, 0),
+                other => return Err(refused(format!("choose {other:?}"))),
+            },
+            other => {
+                return Err(not_impl(format!(
+                    "the {other:?} verb needs gx-core::control frames"
+                )));
+            }
+        })
+    }
+
+    /// A decision verb through `control`: a game set up at a position enters
+    /// it on the first decision verb (`turn::enter`); the pending decision
+    /// must be the acting seat's, and its legal list must hold the verb's
+    /// code (04 "Algorithms": `step`, `apply`).
+    pub(super) fn decide(&mut self, a: &Action) -> Result<u32, Refusal> {
+        let want = self.code_for(a)?;
+        if self.g.regions().control.depth == 0 {
+            let cursor = self.g.regions().turn_plan.cursor;
+            self.control(|g, d, log, env| {
+                let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+                ctl::turn::enter(&mut cx, cursor)
+            })?;
+        }
+        let o = self
+            .control(|g, d, log, env| ctl::step::<Full, Counts, G, ScenarioTape>(g, d, log, env))?;
+        let dec = match o {
+            Outcome::Decision(dec) => dec,
+            Outcome::Halt(k) => {
+                return Err(not_impl(format!("the {k:?} frame needs gx-core::control")));
+            }
+            Outcome::Over => return Err(refused("the game is over")),
+        };
+        if dec.answerer != a.seat.0 {
+            return Err(refused(format!(
+                "p{} acts but p{} decides",
+                a.seat.0 + 1,
+                dec.answerer + 1
+            )));
+        }
+        // `choose @h` at a `Replace` frame names the replacement whose source
+        // is `@h` (CR 616.1): its code is the candidate entry, not the slot.
+        let source = match (a.verb, a.args.first()) {
+            (Verb::Choose, Some(Arg::Handle(h))) => self.live_slot(h),
+            _ => None,
+        };
+        let index = self.control(|g, d, log, env| {
+            let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            let posing = cx.frame(dec.frame).ok_or(StepError::BadFrame(dec.frame))?;
+            let want = match (posing.kind, source) {
+                (FrameKind::Replace, Some(slot)) => match entry_of_source(&mut cx, posing, slot)? {
+                    Some(i) => code(class::CHOOSE, i as u32),
+                    None => return Ok(None),
+                },
+                _ => want,
+            };
+            Ok((0..u32::from(dec.count))
+                .find(|&i| legal::nth(&mut cx, posing, dec.kind, i) == Some(want)))
+        })?;
+        let index = index.ok_or_else(|| {
+            refused(format!(
+                "{:?} is not legal at this {:?} decision",
+                a.verb, dec.kind
+            ))
+        })?;
+        // A replacement choice an `op` met at a written position (no turn
+        // entered) is the only frame on the stack: once it is answered the
+        // stack is empty again, which `apply`'s next step reports as
+        // `NoGame`. The answer is written by then; the next decision verb
+        // enters the turn as at any written position.
+        let lone = self.g.regions().control.depth == 1;
+        self.control(|g, d, log, env| {
+            let posing = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env)
+                .frame(dec.frame)
+                .map(|f| f.kind);
+            match ctl::apply::<Full, Counts, G, ScenarioTape>(g, d, log, env, dec.tag, index as u16)
+            {
+                Err(StepError::NoGame) if lone && posing == Some(FrameKind::Replace) => Ok(()),
+                r => r.map(|_| ()),
+            }
+        })?;
+        Ok(1)
+    }
+}
+
+/// The candidate entry of the open `Replace` frame `f` whose source is the
+/// object in `slot`; `None` when no candidate comes from it (a refusal).
+fn entry_of_source<G: Layout>(
+    cx: &mut Ctx<'_, '_, Full, Counts, G, ScenarioTape>,
+    f: ctl::FrameRef,
+    slot: usize,
+) -> Result<Option<usize>, StepError> {
+    let mut m = ctl::replace::choices(&mut *cx.g, f);
+    let idx = repl_index::pull(
+        &*cx.g,
+        &mut *cx.d,
+        &cx.env.derive.prog,
+        &mut cx.env.derive.work,
+    )
+    .map_err(|_| StepError::BadFrame(f.at))?;
+    while let Some(i) = repl_index::first(&m) {
+        repl_index::remove(&mut m, i);
+        if usize::from(ObjRef::from_u32(idx.entry(i).source).slot) == slot {
+            return Ok(Some(i));
+        }
+    }
+    Ok(None)
+}

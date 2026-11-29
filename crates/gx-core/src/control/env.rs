@@ -1,0 +1,187 @@
+//! `gx-core::control::env`: the caller's environment for one game (W3-1)
+//! and the one `FramePush` writer.
+//!
+//! Design: [04-control-stack.md](../../../../docs/hld/04-control-stack.md) "Algorithms"; D2, D5, D7.
+
+use gx_state::event::emit::{NO_BODY, frame, frame_bytes};
+use gx_state::event::{EmitStore, Event, EventKind as K, emit};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_view::derive::{Program, PullCx, WorkParts};
+
+use super::{FrameKind, MAX_FLAGS, StepError};
+
+/// The caller's working environment for one game (D2, D5, W3-1): the
+/// chance source every random result is drawn from, the program and the
+/// whole `Scratch` split into its regions. One `Env` is passed by `&mut` to
+/// [`step`] and [`apply`]; every frame handler reaches it through
+/// [`Ctx::env`]. Nothing in it outlives the caller's buffers.
+pub struct Env<'a, C> {
+    /// Random results (03 "Randomness"): `Rng` reads the store's own
+    /// generator, `Tape` and `Search` supply them.
+    pub chance: &'a mut C,
+    /// The legal list (04 "Data").
+    pub legal: &'a mut [u32],
+    /// The legal list's tag.
+    pub legal_tag: &'a mut [u8; 16],
+    /// Payload staging: shuffle orders, multi-object lists (03).
+    pub staging: &'a mut [u16],
+    /// Batch phase 1 staged rows (03): exec's `Work`.
+    pub staged: &'a mut [Event],
+    /// Loop-check ranks (04).
+    pub ranks: &'a mut [u32],
+    /// The program and the derive walk regions: views are pulled through it.
+    pub derive: PullCx<'a>,
+    /// Capacity stalls this environment met (04 "Failure modes", W3-9).
+    pub stalls: u32,
+}
+
+impl<'a, C: ChanceSource> Env<'a, C> {
+    /// An environment over `chance`, `prog` and the caller's `Scratch`.
+    pub fn new<X: CoreScratch + ?Sized>(
+        chance: &'a mut C,
+        prog: &'a dyn Program,
+        scratch: &'a mut X,
+    ) -> Self {
+        scratch.env(chance, prog)
+    }
+}
+
+/// Live play's chance source: `Rng`, drawn from the store's own generator
+/// (03 "Randomness"), so a live run and its fold agree. Its own methods are
+/// never reached: every `Rng`-flag path reads the store header.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct StoreRng;
+
+impl ChanceSource for StoreRng {
+    const FLAG: gx_state::event::SourceFlag = gx_state::event::SourceFlag::Rng;
+    fn chance(
+        &mut self,
+        _purpose: gx_state::event::Purpose,
+        _bound: u32,
+    ) -> Result<u32, gx_state::rng::ChanceError> {
+        Err(gx_state::rng::ChanceError::BadResult { draw: 0 })
+    }
+    fn shuffle(&mut self, _order: &mut [u16]) -> Result<(), gx_state::rng::ChanceError> {
+        Err(gx_state::rng::ChanceError::BadResult { draw: 0 })
+    }
+}
+
+/// A `Scratch` the control stack works in (D2): both seat-count layouts.
+pub trait CoreScratch {
+    /// Splits the buffer into an [`Env`]'s regions.
+    fn env<'a, C>(&'a mut self, chance: &'a mut C, prog: &'a dyn Program) -> Env<'a, C>;
+}
+
+macro_rules! core_scratch {
+    ($m:ident) => {
+        impl CoreScratch for gx_state::scratch::$m::Scratch {
+            fn env<'a, C>(&'a mut self, chance: &'a mut C, prog: &'a dyn Program) -> Env<'a, C> {
+                Env {
+                    chance,
+                    legal: &mut self.legal,
+                    legal_tag: &mut self.legal_tag,
+                    staging: &mut self.staging,
+                    staged: &mut self.staged,
+                    ranks: &mut self.ranks,
+                    derive: PullCx {
+                        prog,
+                        work: WorkParts {
+                            walk: &mut self.walk,
+                            started: &mut self.walk_started,
+                            sets: self.walk_members.as_flattened_mut(),
+                        },
+                    },
+                    stalls: 0,
+                }
+            }
+        }
+    };
+}
+core_scratch!(n4);
+core_scratch!(n8);
+
+/// A frame push: kind, bytes (header included), stage and header flags.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Push {
+    /// Its kind.
+    pub kind: FrameKind,
+    /// Bytes, header included (padded to 8).
+    pub size: usize,
+    /// Its first stage.
+    pub pc: u16,
+    /// Header flags, at most [`MAX_FLAGS`].
+    pub flags: u8,
+}
+
+/// Pushes frame `p` with `body` packed into `words` (the caller's staging,
+/// D2): the one `FramePush` writer, for [`Ctx::push_sized`] and callers with
+/// no [`Env`] (`replace::suspend` from `act`). Flags above [`MAX_FLAGS`], a
+/// body past the frame or past `words`, or a size past the header's 12 bits
+/// are refused before anything is written (Neon-218 F1, F9).
+pub fn push_frame<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    words: &mut [u16],
+    p: Push,
+    body: &[u8],
+) -> Result<u16, StepError> {
+    let used = g.regions().control.used;
+    let size = p
+        .size
+        .max(frame::HEADER)
+        .checked_next_multiple_of(8)
+        .filter(|&z| z / 8 <= 0xfff)
+        .ok_or(StepError::BadFrame(used))?;
+    let n = size - frame::HEADER;
+    if body.len() > n || p.flags > MAX_FLAGS {
+        return Err(StepError::BadFrame(used));
+    }
+    let ev = Event::new(K::FramePush, 0)
+        .with_b(p.pc as u32)
+        .with_c(frame_bytes(p.kind as u8, size, p.flags));
+    if body.is_empty() {
+        emit::<J, L, G>(g, d, log, &ev.with_a(NO_BODY), &[])?;
+    } else {
+        let ev = ev.with_a(0);
+        match words.get_mut(..n / 2) {
+            Some(w) => {
+                pack(w, body);
+                emit::<J, L, G>(g, d, log, &ev, w)?;
+            }
+            None => push_big::<J, L, G>(g, d, log, &ev, body, n / 2)?,
+        }
+    }
+    Ok(g.regions().control.top)
+}
+
+fn pack(w: &mut [u16], body: &[u8]) {
+    for (i, x) in w.iter_mut().enumerate() {
+        let lo = body.get(2 * i).copied().unwrap_or(0);
+        let hi = body.get(2 * i + 1).copied().unwrap_or(0);
+        *x = u16::from_le_bytes([lo, hi]);
+    }
+}
+
+/// Largest frame body in u16 words: the whole stack at eight seats.
+const BIG_WORDS: usize = 6 * gx_state::store::n8::S / 2;
+
+/// A body larger than the caller's staging (an `Sba` frame past S words):
+/// the one stack buffer, kept out of every common push (Neon-218 F9).
+#[inline(never)]
+fn push_big<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    ev: &Event,
+    body: &[u8],
+    words: usize,
+) -> Result<(), StepError> {
+    let used = g.regions().control.used;
+    let mut buf = [0u16; BIG_WORDS];
+    let w = buf.get_mut(..words).ok_or(StepError::BadFrame(used))?;
+    pack(w, body);
+    emit::<J, L, G>(g, d, log, ev, w)?;
+    Ok(())
+}

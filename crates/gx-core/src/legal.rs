@@ -12,14 +12,17 @@
 //! ([`Sink::disorder`]) and tests fail on it.
 //!
 //! The list lives in `Scratch` ([D2](../../../docs/hld/00-decisions.md)): 1,024
-//! codes and a 16-byte tag (store address, the decision's `CONTROL`
-//! generation, the count). A decision with more actions keeps no list and
+//! codes and a 16-byte tag ([`Id`]: store address, the decision's `CONTROL`
+//! generation, posing frame, seat, kind and the count). A decision with more actions keeps no list and
 //! `apply` uses `nth` (04 "Data"). Reads `CONTROL`, `TURN` and the posing
 //! frame (04 "Read-sets"); writes only `Scratch`. No allocation.
 
-use gx_state::event::EmitStore;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
 
-use crate::control::{DecisionKind, FrameKind, FrameRef, choose, game, priority};
+use crate::control::{
+    Ctx, DecisionKind, FrameKind, FrameRef, GameStore, choose, game, priority, replace,
+};
 
 /// Action classes: bits 24 to 31 of an action code. Canonical order sorts by
 /// class first, so a pass is always entry 0 of a priority decision.
@@ -68,48 +71,62 @@ pub const fn arg_of(code: u32) -> u32 {
 /// Codes the `Scratch` legal list holds (01 ledger, 14).
 pub const LIST: usize = 1024;
 
-/// The `Scratch` regions `step` and `apply` use: the legal list, its tag and
-/// the payload staging area (D2). Implemented for both seat-count layouts.
-pub trait LegalScratch {
-    /// The legal list, its tag and the staging words, borrowed apart.
-    fn parts(&mut self) -> (&mut [u32], &mut [u8; 16], &mut [u16]);
+/// What a list tag names (W3-13): the store's address, the decision's
+/// `CONTROL` generation, the posing frame, the seat and the decision kind.
+/// With the count these fill the 16-byte tag, so a list cached for one
+/// decision is not read for another decision of another state that reached
+/// the same buffer at the same generation (a search sibling), unless that
+/// decision has the same frame, seat, kind and count. A caller that copies a
+/// different state into a store in place still clears the tag (04 "Flow").
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Id {
+    /// The store's address.
+    pub addr: u64,
+    /// The decision's `CONTROL` generation.
+    pub generation: u32,
+    /// The posing frame's offset.
+    pub frame: u16,
+    /// Whose decision it is.
+    pub seat: u8,
+    /// The decision kind.
+    pub kind: u8,
 }
 
-macro_rules! scratch {
-    ($m:ident) => {
-        impl LegalScratch for gx_state::scratch::$m::Scratch {
-            fn parts(&mut self) -> (&mut [u32], &mut [u8; 16], &mut [u16]) {
-                (&mut self.legal, &mut self.legal_tag, &mut self.staging)
-            }
-        }
-    };
+impl Id {
+    fn bytes(self, count: u16) -> [u8; 16] {
+        // User-space addresses fit 48 bits; seat and kind take the top 16.
+        let a = self.addr ^ ((self.seat as u64) << 56 | (self.kind as u64) << 48);
+        let mut t = [0u8; 16];
+        let (head, tail) = t.split_at_mut(8);
+        head.copy_from_slice(&a.to_le_bytes());
+        let (g, rest) = tail.split_at_mut(4);
+        g.copy_from_slice(&self.generation.to_le_bytes());
+        let (c, f) = rest.split_at_mut(2);
+        c.copy_from_slice(&count.wrapping_add(1).to_le_bytes());
+        f.copy_from_slice(&self.frame.to_le_bytes());
+        t
+    }
 }
-scratch!(n4);
-scratch!(n8);
 
 /// The store's address, the first part of the list tag (04 "Flow").
 pub fn store_addr<G>(g: &G) -> u64 {
     core::ptr::from_ref(g).cast::<u8>().addr() as u64
 }
 
-/// Tags the list: address, `CONTROL` generation, count + 1 (so an all-zero
-/// tag never matches). A count over the list's `cap` keeps no list.
-pub fn set_tag(tag: &mut [u8; 16], addr: u64, generation: u32, count: u16, cap: usize) {
-    if count as usize > cap {
+/// Tags the list for decision `id` with `count` codes (count + 1 is stored,
+/// so an all-zero tag never matches). A count over the list's `cap` keeps no
+/// list.
+pub fn set_tag(tag: &mut [u8; 16], id: Id, count: u16, cap: usize) {
+    if count as usize > cap || count == u16::MAX {
         clear_tag(tag);
         return;
     }
-    tag[0..8].copy_from_slice(&addr.to_le_bytes());
-    tag[8..12].copy_from_slice(&generation.to_le_bytes());
-    tag[12..14].copy_from_slice(&(count as u32 + 1).to_le_bytes()[..2]);
-    tag[14..16].copy_from_slice(&[0, 0]);
+    *tag = id.bytes(count);
 }
 
-/// Whether the list is this store's list for the decision at `generation`.
-pub fn hit(tag: &[u8; 16], addr: u64, generation: u32) -> bool {
-    tag[12..14] != [0, 0]
-        && tag[0..8] == addr.to_le_bytes()
-        && tag[8..12] == generation.to_le_bytes()
+/// Whether the list is the list of decision `id` with `count` codes.
+pub fn hit(tag: &[u8; 16], id: Id, count: u16) -> bool {
+    count != u16::MAX && *tag != [0; 16] && *tag == id.bytes(count)
 }
 
 /// Forgets the list (the decision it served was answered).
@@ -186,36 +203,59 @@ impl<'a> Sink<'a> {
     }
 }
 
-/// Runs the posing frame's enumerator. Frame kinds with no enumerator yet
-/// enumerate nothing.
-pub fn enumerate<G: EmitStore>(g: &mut G, posing: FrameRef, kind: DecisionKind, sink: &mut Sink) {
+/// Runs the posing frame's enumerator over the whole context: the store,
+/// `derived` (views pulled through `cx.pull`) and the env (W3-1). Frame
+/// kinds with no enumerator yet enumerate nothing.
+pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    posing: FrameRef,
+    kind: DecisionKind,
+    sink: &mut Sink,
+) {
     match posing.kind {
-        FrameKind::Game => game::enumerate(g, posing, kind, sink),
-        FrameKind::Priority => priority::enumerate(g, posing, kind, sink),
-        FrameKind::Choose => choose::enumerate(g, posing, kind, sink),
+        FrameKind::Game => game::enumerate(cx, posing, kind, sink),
+        FrameKind::Priority => priority::enumerate(cx, posing, kind, sink),
+        FrameKind::Choose => choose::enumerate(cx, posing, kind, sink),
+        FrameKind::Replace => replace::enumerate(cx, posing, kind, sink),
         _ => {}
     }
 }
 
-/// Enumerates the whole list into `out` (as much as fits) and returns the
-/// count (04 "Algorithms": `legal::fill`).
-pub fn fill<G: EmitStore>(g: &mut G, posing: FrameRef, kind: DecisionKind, out: &mut [u32]) -> u32 {
+/// Enumerates the whole list into `cx.env.legal` (as much as fits) and
+/// returns the count (04 "Algorithms": `legal::fill`).
+pub fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    posing: FrameRef,
+    kind: DecisionKind,
+) -> u32 {
+    let out = core::mem::take(&mut cx.env.legal);
     let mut s = Sink::all(out);
-    enumerate(g, posing, kind, &mut s);
-    s.count()
+    enumerate(cx, posing, kind, &mut s);
+    let n = s.count();
+    cx.env.legal = s.out;
+    n
 }
 
 /// Rebuilds entry `i` of the list (04: `legal::nth`): one enumeration up to `i`.
-pub fn nth<G: EmitStore>(g: &mut G, posing: FrameRef, kind: DecisionKind, i: u32) -> Option<u32> {
+pub fn nth<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    posing: FrameRef,
+    kind: DecisionKind,
+    i: u32,
+) -> Option<u32> {
     let mut s = Sink::nth(i);
-    enumerate(g, posing, kind, &mut s);
+    enumerate(cx, posing, kind, &mut s);
     s.found()
 }
 
 /// Enumerates the whole list and returns (count, disorder): for tests and
 /// `verify`, which re-enumerates at every `apply` (04 "Invariants").
-pub fn check<G: EmitStore>(g: &mut G, posing: FrameRef, kind: DecisionKind) -> (u32, u32) {
+pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    posing: FrameRef,
+    kind: DecisionKind,
+) -> (u32, u32) {
     let mut s = Sink::all(&mut []);
-    enumerate(g, posing, kind, &mut s);
+    enumerate(cx, posing, kind, &mut s);
     (s.count(), s.disorder())
 }

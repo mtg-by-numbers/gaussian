@@ -25,12 +25,14 @@ use core::mem::offset_of;
 
 use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::{FrameChoose, FrameHeader};
 use gx_state::zone;
 
 use super::{
-    Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, StepError, priority, step,
+    Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, priority,
+    step,
 };
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
@@ -86,8 +88,8 @@ pub enum Pick {
 }
 
 /// Pushes a `Choose` frame for `spec`.
-pub fn push<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Spec,
 ) -> Result<u16, StepError> {
     let mut body = [0u8; FrameChoose::SIZE - H];
@@ -143,8 +145,8 @@ fn byte<G: EmitStore>(g: &mut G, at: usize) -> u8 {
 /// The `Choose` frame's handler: the next pick's decision, or the seat is
 /// done (its picks made, or no candidate left) and the next APNAP seat
 /// chooses, or the frame pops.
-pub fn run<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
@@ -182,10 +184,10 @@ fn apnap_done(start: u8, seat: u8, next: u8, n: usize) -> bool {
     next == seat || rel(next) <= rel(seat)
 }
 
-/// Hands a pick to the destination frame. Only the `Step` frame (cleanup
-/// discard) receives picks today; every other destination is `Unbuilt`.
-pub fn deliver<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+/// Hands a pick to the destination frame. The `Step` frame (cleanup
+/// discard) and the `Game` frame (mulligan bottoming) receive picks; every other destination is `Unbuilt`.
+pub fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     dest: u16,
     seat: u8,
     _reg: u8,
@@ -194,14 +196,15 @@ pub fn deliver<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     let d = cx.frame(dest).ok_or(StepError::BadFrame(dest))?;
     match (d.kind, pick) {
         (FrameKind::Step, Pick::Obj(o)) => step::receive(cx, d, seat, o),
+        (FrameKind::Game, Pick::Obj(o)) => super::game::receive(cx, seat, o),
         (other, _) => Err(StepError::Unbuilt(other)),
     }
 }
 
 /// Answers a choice: `DONE` ends the seat's picks; `CHOOSE | x` delivers
 /// the object in slot `x` (or yes/no) and counts the pick.
-pub fn resume<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     d: Decision,
     action: u32,
@@ -233,7 +236,13 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 }
 
 /// The choice's legal list in canonical order (see the module docs).
-pub fn enumerate<G: EmitStore>(g: &mut G, f: FrameRef, dk: DecisionKind, sink: &mut Sink) {
+pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    dk: DecisionKind,
+    sink: &mut Sink,
+) {
+    let g = &mut *cx.g;
     if dk != DecisionKind::Choose {
         return;
     }

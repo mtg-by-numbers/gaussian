@@ -11,6 +11,7 @@ gx_alloc::install!();
 use gx_core::act::{self, Acted, Proposal, observe::Recorder};
 use gx_core::control::replace as rframe;
 use gx_core::control::{Ask, Ctx, DecisionKind, Flow, FrameKind, frame_size};
+use gx_core::control::{Env, StoreRng};
 use gx_core::replace::{OwnRepl, result};
 use gx_state::event::{EmitDerived, Event, EventKind as K, emit, facet, open_mark, rollback};
 use gx_state::journal::{Journal, NoJournal, Undo};
@@ -46,8 +47,11 @@ impl Game {
             x: Box::new(gx_state::scratch::n4::Scratch::ZERO),
             next: 0,
         };
-        let (mut log, mut none) = ((), [0u16; 0]);
-        let mut cx = Ctx::<NoJournal, (), St>::new(&mut t.g, &mut t.d, &mut log, &mut none);
+        let mut log = ();
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &NoProgram, &mut *t.x);
+        let mut cx =
+            Ctx::<NoJournal, (), St, StoreRng>::new(&mut t.g, &mut t.d, &mut log, &mut env);
         cx.push(FrameKind::Melee, 0, &[]).unwrap();
         t
     }
@@ -127,10 +131,16 @@ impl Game {
     /// The open `Replace` frame's candidate entries, ascending, and the
     /// seat it asks (07 "Replace frame step").
     fn open(&mut self) -> ([usize; 8], usize, u8) {
-        let (mut log, mut none) = ((), [0u16; 0]);
+        let mut log = ();
         let (f, flow) = {
-            let mut cx =
-                Ctx::<NoJournal, (), St>::new(&mut self.g, &mut self.d, &mut log, &mut none);
+            let mut src = StoreRng;
+            let mut env = Env::new(&mut src, &NoProgram, &mut *self.x);
+            let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(
+                &mut self.g,
+                &mut self.d,
+                &mut log,
+                &mut env,
+            );
             let f = cx.top().unwrap();
             (f, rframe::run(&mut cx, f).unwrap())
         };
@@ -159,11 +169,11 @@ impl Game {
         let (c, n, _) = self.open();
         assert!(nth < n);
         let armed = gx_alloc::check::arm();
-        let r = rframe::answer::<J, (), St>(
+        let r = rframe::answer::<J, (), St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut (),
-            &mut PullCx::new(&NoProgram, &mut *self.x),
+            &mut Env::new(&mut StoreRng, &NoProgram, &mut *self.x),
             c[nth] as u16,
         );
         assert_eq!(armed.disarm(), 0, "answer allocated");
@@ -201,9 +211,14 @@ fn two_draw_replacements_the_player_orders_them() {
     let Acted::Suspended { frame, .. } = a else {
         panic!("expected a choice, got {a:?}");
     };
-    let top = Ctx::<NoJournal, (), St>::new(&mut t.g, &mut t.d, &mut (), &mut [])
-        .top()
-        .unwrap();
+    let top = Ctx::<NoJournal, (), St, StoreRng>::new(
+        &mut t.g,
+        &mut t.d,
+        &mut (),
+        &mut Env::new(&mut StoreRng, &NoProgram, &mut *t.x),
+    )
+    .top()
+    .unwrap();
     assert_eq!((top.kind, top.at), (FrameKind::Replace, frame));
     assert_eq!(top.size as usize, frame_size(FrameKind::Replace, n4::S, 1));
     let (_, n, seat) = t.open();

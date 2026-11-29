@@ -1,0 +1,29 @@
+# From game start: the tape picks the second seat to start, each library
+# shuffles in the order the tape gives, both seats keep seven, and the
+# starting seat's first turn reaches its upkeep without a draw.
+scenario tape-seating-deals-and-both-keep
+cites 103.1 103.3 103.5
+source cr-rule 103.5
+seats 2
+format duel
+start game
+tag game mulligan
+
+[setup]
+card p1 library "Forest" x 8
+card p2 library "Island" x 8
+tape seating p2
+tape shuffle p1 8 7 6 5 4 3 2 1
+tape shuffle p2 1 2 3 4 5 6 7 8
+
+[actions]
+p2 keep
+p1 keep
+
+[expect]
+count p1 hand 7
+count p2 hand 7
+count p1 library 1
+count p2 library 1
+events Shuffle 0
+tape-empty

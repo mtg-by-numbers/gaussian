@@ -6,6 +6,9 @@
 
 gx_alloc::install!();
 
+use gx_core::control::{Env, StoreRng};
+use gx_view::derive::NoProgram;
+
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{
     Ctx, DecisionKind, FrameKind, Outcome, StepError, apply, control_generation, step,
@@ -43,12 +46,15 @@ fn started<J: Journal>(seed: u64) -> (Box<St>, Box<Dv>, Box<Scratch>) {
     let armed = gx_alloc::check::arm();
     {
         let mut log = ();
-        let mut cx = Ctx::<J, (), St>::new(&mut g, &mut d, &mut log, &mut x.staging);
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &NoProgram, &mut *x);
+        let mut cx = Ctx::<J, (), St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
         game::start(
             &mut cx,
             &Setup {
                 decks: &decks,
                 life: 40,
+                format: 0,
             },
         )
         .unwrap();
@@ -73,7 +79,13 @@ fn deal_then_keep_hands_off_to_the_first_turn() {
     let _s = serial();
     let (mut g, mut d, mut x) = started::<NoJournal>(7);
     let armed = gx_alloc::check::arm();
-    let mut o = step::<NoJournal, (), St, Scratch>(&mut g, &mut d, &mut (), &mut *x).unwrap();
+    let mut o = step::<NoJournal, (), St, StoreRng>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &mut Env::new(&mut StoreRng, &NoProgram, &mut *x),
+    )
+    .unwrap();
     let first = decision(o);
     let start = first.seat;
     let mut seen = 0;
@@ -85,8 +97,15 @@ fn deal_then_keep_hands_off_to_the_first_turn() {
         assert_eq!(dec.seat as usize, (start as usize + seen) % 4);
         assert_eq!(dec.count, 2);
         assert_eq!(class_of(x.legal[0]), class::KEEP);
-        o = apply::<NoJournal, (), St, Scratch>(&mut g, &mut d, &mut (), &mut *x, dec.tag, 0)
-            .unwrap();
+        o = apply::<NoJournal, (), St, StoreRng>(
+            &mut g,
+            &mut d,
+            &mut (),
+            &mut Env::new(&mut StoreRng, &NoProgram, &mut *x),
+            dec.tag,
+            0,
+        )
+        .unwrap();
         seen += 1;
     }
     assert_eq!(armed.disarm(), 0);
@@ -116,26 +135,68 @@ fn deal_then_keep_hands_off_to_the_first_turn() {
 fn stale_and_out_of_range_answers_are_refused() {
     let _s = serial();
     let (mut g, mut d, mut x) = started::<NoJournal>(3);
-    let dec =
-        decision(step::<NoJournal, (), St, Scratch>(&mut g, &mut d, &mut (), &mut *x).unwrap());
+    let dec = decision(
+        step::<NoJournal, (), St, StoreRng>(
+            &mut g,
+            &mut d,
+            &mut (),
+            &mut Env::new(&mut StoreRng, &NoProgram, &mut *x),
+        )
+        .unwrap(),
+    );
     let snap = *g;
     let armed = gx_alloc::check::arm();
-    let again =
-        decision(step::<NoJournal, (), St, Scratch>(&mut g, &mut d, &mut (), &mut *x).unwrap());
+    let again = decision(
+        step::<NoJournal, (), St, StoreRng>(
+            &mut g,
+            &mut d,
+            &mut (),
+            &mut Env::new(&mut StoreRng, &NoProgram, &mut *x),
+        )
+        .unwrap(),
+    );
     assert_eq!(again, dec);
-    let e = apply::<NoJournal, (), St, Scratch>(&mut g, &mut d, &mut (), &mut *x, dec.tag + 1, 0);
+    let e = apply::<NoJournal, (), St, StoreRng>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &mut Env::new(&mut StoreRng, &NoProgram, &mut *x),
+        dec.tag + 1,
+        0,
+    );
     assert_eq!(e, Err(StepError::Stale));
-    let e =
-        apply::<NoJournal, (), St, Scratch>(&mut g, &mut d, &mut (), &mut *x, dec.tag, dec.count);
+    let e = apply::<NoJournal, (), St, StoreRng>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &mut Env::new(&mut StoreRng, &NoProgram, &mut *x),
+        dec.tag,
+        dec.count,
+    );
     assert_eq!(e, Err(StepError::OutOfRange));
     assert_eq!(armed.disarm(), 0);
     assert!(*g == snap);
     // The old tag is stale once the decision is answered.
     let next = decision(
-        apply::<NoJournal, (), St, Scratch>(&mut g, &mut d, &mut (), &mut *x, dec.tag, 0).unwrap(),
+        apply::<NoJournal, (), St, StoreRng>(
+            &mut g,
+            &mut d,
+            &mut (),
+            &mut Env::new(&mut StoreRng, &NoProgram, &mut *x),
+            dec.tag,
+            0,
+        )
+        .unwrap(),
     );
     assert_ne!(next.tag, dec.tag);
-    let e = apply::<NoJournal, (), St, Scratch>(&mut g, &mut d, &mut (), &mut *x, dec.tag, 0);
+    let e = apply::<NoJournal, (), St, StoreRng>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &mut Env::new(&mut StoreRng, &NoProgram, &mut *x),
+        dec.tag,
+        0,
+    );
     assert_eq!(e, Err(StepError::Stale));
 }
 
@@ -147,12 +208,28 @@ fn stale_and_out_of_range_answers_are_refused() {
 fn an_undo_mark_rolls_back_apply_and_step_byte_equal() {
     let _s = serial();
     let (mut g, mut d, mut x) = started::<Undo>(11);
-    let dec = decision(step::<Undo, (), St, Scratch>(&mut g, &mut d, &mut (), &mut *x).unwrap());
+    let dec = decision(
+        step::<Undo, (), St, StoreRng>(
+            &mut g,
+            &mut d,
+            &mut (),
+            &mut Env::new(&mut StoreRng, &NoProgram, &mut *x),
+        )
+        .unwrap(),
+    );
     let snap = *g;
     let armed = gx_alloc::check::arm();
     let h = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
     let next = decision(
-        apply::<Undo, (), St, Scratch>(&mut g, &mut d, &mut (), &mut *x, dec.tag, 1).unwrap(),
+        apply::<Undo, (), St, StoreRng>(
+            &mut g,
+            &mut d,
+            &mut (),
+            &mut Env::new(&mut StoreRng, &NoProgram, &mut *x),
+            dec.tag,
+            1,
+        )
+        .unwrap(),
     );
     assert_ne!(next.seat, dec.seat);
     assert!(*g != snap);
@@ -160,7 +237,15 @@ fn an_undo_mark_rolls_back_apply_and_step_byte_equal() {
     rollback::<Undo, (), St>(&mut g, &mut d, &mut (), h, &mut keeps, &[]).unwrap();
     assert_eq!(armed.disarm(), 0);
     assert!(*g == snap, "store differs after rollback");
-    let back = decision(step::<Undo, (), St, Scratch>(&mut g, &mut d, &mut (), &mut *x).unwrap());
+    let back = decision(
+        step::<Undo, (), St, StoreRng>(
+            &mut g,
+            &mut d,
+            &mut (),
+            &mut Env::new(&mut StoreRng, &NoProgram, &mut *x),
+        )
+        .unwrap(),
+    );
     assert_eq!(
         (back.seat, back.kind, back.count),
         (dec.seat, dec.kind, dec.count)
@@ -168,9 +253,24 @@ fn an_undo_mark_rolls_back_apply_and_step_byte_equal() {
     assert_eq!(back.tag, control_generation(&mut *d));
     assert_ne!(back.tag, dec.tag);
     // The old tag is stale after the rollback; the new one answers by `nth`.
-    let e = apply::<Undo, (), St, Scratch>(&mut g, &mut d, &mut (), &mut *x, dec.tag, 0);
+    let e = apply::<Undo, (), St, StoreRng>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &mut Env::new(&mut StoreRng, &NoProgram, &mut *x),
+        dec.tag,
+        0,
+    );
     assert_eq!(e, Err(StepError::Stale));
-    apply::<Undo, (), St, Scratch>(&mut g, &mut d, &mut (), &mut *x, back.tag, 0).unwrap();
+    apply::<Undo, (), St, StoreRng>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &mut Env::new(&mut StoreRng, &NoProgram, &mut *x),
+        back.tag,
+        0,
+    )
+    .unwrap();
 }
 
 /// A fork (a copy of store and `derived` at another address) misses the
@@ -180,14 +280,42 @@ fn an_undo_mark_rolls_back_apply_and_step_byte_equal() {
 fn a_fork_answers_through_nth() {
     let _s = serial();
     let (mut g, mut d, mut x) = started::<NoJournal>(5);
-    let dec =
-        decision(step::<NoJournal, (), St, Scratch>(&mut g, &mut d, &mut (), &mut *x).unwrap());
+    let dec = decision(
+        step::<NoJournal, (), St, StoreRng>(
+            &mut g,
+            &mut d,
+            &mut (),
+            &mut Env::new(&mut StoreRng, &NoProgram, &mut *x),
+        )
+        .unwrap(),
+    );
     let mut g2 = Box::new(*g);
     let mut d2 = Box::new(*d);
-    assert!(!legal::hit(&x.legal_tag, legal::store_addr(&*g2), dec.tag));
+    let id = legal::Id {
+        addr: legal::store_addr(&*g2),
+        generation: dec.tag,
+        frame: dec.frame,
+        seat: dec.seat,
+        kind: dec.kind as u8,
+    };
+    assert!(!legal::hit(&x.legal_tag, id, dec.count));
     let armed = gx_alloc::check::arm();
-    let a = apply::<NoJournal, (), St, Scratch>(&mut g2, &mut d2, &mut (), &mut *x, dec.tag, 1);
-    let b = apply::<NoJournal, (), St, Scratch>(&mut g, &mut d, &mut (), &mut *x, dec.tag, 1);
+    let a = apply::<NoJournal, (), St, StoreRng>(
+        &mut g2,
+        &mut d2,
+        &mut (),
+        &mut Env::new(&mut StoreRng, &NoProgram, &mut *x),
+        dec.tag,
+        1,
+    );
+    let b = apply::<NoJournal, (), St, StoreRng>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &mut Env::new(&mut StoreRng, &NoProgram, &mut *x),
+        dec.tag,
+        1,
+    );
     assert_eq!(armed.disarm(), 0);
     assert_eq!(a, b);
     assert!(*g == *g2);
@@ -200,17 +328,25 @@ fn no_game_and_second_start_are_refused() {
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
     let mut x = Box::new(Scratch::ZERO);
-    let e = step::<NoJournal, (), St, Scratch>(&mut g, &mut d, &mut (), &mut *x);
+    let e = step::<NoJournal, (), St, StoreRng>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &mut Env::new(&mut StoreRng, &NoProgram, &mut *x),
+    );
     assert_eq!(e, Err(StepError::NoGame));
     let (mut g, mut d, mut x) = started::<NoJournal>(1);
     let decks: [&[u16]; 4] = [&DECK, &DECK, &DECK, &DECK];
     let mut log = ();
-    let mut cx = Ctx::<NoJournal, (), St>::new(&mut g, &mut d, &mut log, &mut x.staging);
+    let mut src = StoreRng;
+    let mut env = Env::new(&mut src, &NoProgram, &mut *x);
+    let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
     let e = game::start(
         &mut cx,
         &Setup {
             decks: &decks,
             life: 20,
+            format: 0,
         },
     );
     assert_eq!(e, Err(StepError::Started));

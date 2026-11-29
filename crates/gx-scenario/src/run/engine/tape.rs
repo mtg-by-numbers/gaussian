@@ -6,7 +6,7 @@
 //! [16-scenarios.md](../../../../../docs/hld/16-scenarios.md) ("Failure modes":
 //! the engine refuses the action; CR 705.1, 706.1).
 
-use super::{Refusal, not_impl};
+use super::Refusal;
 use crate::dsl::TapeEntry;
 use gx_state::event::{Purpose, SourceFlag};
 use gx_state::rng::{Ask, ChanceError, ChanceSource};
@@ -25,7 +25,7 @@ pub(super) enum Rec {
 
 impl Rec {
     /// The record of a `tape` statement.
-    pub(super) fn of(t: &TapeEntry) -> Result<Rec, Refusal> {
+    pub(super) fn of(t: &TapeEntry, seats: u8) -> Result<Rec, Refusal> {
         Ok(match t {
             // CR 705.1: heads is result 0.
             TapeEntry::Coin(heads) => Rec::Chance {
@@ -48,7 +48,12 @@ impl Rec {
                 seat: seat.0,
                 order: order.iter().map(|p| p.saturating_sub(1) as u16).collect(),
             },
-            TapeEntry::Seating(_) => return Err(not_impl("seating needs gx-core::control::game")),
+            // CR 103.1: the starting seat, one result among the game's seats.
+            TapeEntry::Seating(s) => Rec::Chance {
+                purpose: Purpose::Seating,
+                bound: u32::from(seats),
+                value: u32::from(s.0),
+            },
         })
     }
 
@@ -69,6 +74,9 @@ pub struct ScenarioTape {
     /// The seat whose library the running op shuffles; `None` when the op
     /// shuffles no library the engine can name, so any shuffle diverges.
     pub(super) asker: Option<u8>,
+    /// While `control::game` deals or mulligans, the shuffled library is
+    /// the record's seat (the deal shuffles in seat order, CR 103.3).
+    pub(super) deal: bool,
 }
 
 impl ScenarioTape {
@@ -119,7 +127,7 @@ impl ChanceSource for ScenarioTape {
         let r = self.next(expected)?;
         match r {
             Rec::Shuffle { seat, order: o }
-                if o.len() == order.len() && self.asker == Some(*seat) =>
+                if o.len() == order.len() && (self.asker == Some(*seat) || self.deal) =>
             {
                 order.copy_from_slice(o);
                 self.at += 1;

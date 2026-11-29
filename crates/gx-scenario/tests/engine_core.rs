@@ -291,19 +291,14 @@ fn six_seats_run_on_the_eight_seat_layout() {
 /// What `CoreEngine` cannot run yet stops the run as not-impl, never pass.
 #[test]
 fn unbuilt_paths_are_not_impl_or_unknown() {
+    // `pass` and `tape seating` run through gx-core::control now (W3-1).
     let (o, _) = go(TURN, "[actions]\np1 pass\n[expect]\nlife p1 20\n");
-    assert!(matches!(o, Outcome::NotImpl(_)), "{o:?}");
-    let (o, _) = go(TURN, "[actions]\ntape seating p1\n[expect]\nlife p1 20\n");
-    assert!(matches!(o, Outcome::NotImpl(_)), "{o:?}");
+    assert!(!matches!(o, Outcome::NotImpl(_)), "{o:?}");
     let (o, _) = go(
         &format!("card p1 battlefield \"Bear\" as @b\n{TURN}"),
         "[expect]\npower @b 2\nlife p1 20\n",
     );
     assert_eq!(o, Outcome::Dry);
-    let text = "scenario t\ncites 119.5\nsource cr-rule 119.5\nseats 2\nstart game\n[setup]\n[expect]\nlife p1 20\n";
-    let sc = dsl::parse(text).expect("parses");
-    assert!(matches!(
-        run::run(&sc, &pin(), &mut CoreEngine::new()),
-        Outcome::NotImpl(_)
-    ));
+    let (o, _) = go(TURN, "[actions]\np1 concede\n[expect]\nlife p1 20\n");
+    assert!(matches!(o, Outcome::NotImpl(_)), "{o:?}");
 }

@@ -137,6 +137,22 @@ pub struct Work<'a> {
     pub derive: PullCx<'a>,
 }
 
+impl<'w> Work<'w> {
+    /// The working memory of an [`Env`](crate::control::Env): its staged
+    /// rows, payload staging and derive walk (REVIEW-219 F19: exec works in
+    /// the caller's `Scratch`, the same regions every control frame uses).
+    pub fn from_env<C>(env: &'w mut crate::control::Env<'_, C>) -> Self {
+        Self {
+            staged: &mut *env.staged,
+            payload: &mut *env.staging,
+            derive: PullCx {
+                prog: env.derive.prog,
+                work: gx_view::derive::Work::work(&mut env.derive.work),
+            },
+        }
+    }
+}
+
 /// How a run ended.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Done {
@@ -343,18 +359,34 @@ impl<'w> Exec<'w> {
             let op = *routine.ops.get(pc as usize).ok_or(ExecError::Pc(pc))?;
             let ins = Instr::decode(op).map_err(|err| ExecError::Decode { pc, err })?;
             self.pc = pc.wrapping_add(1);
-            if let Some(result) = self.step::<J, L, G, C>(g, d, log, chance, routine, &ins, pc)? {
-                if self.open {
-                    return Err(ExecError::BatchOpenAtEnd);
-                }
-                return Ok(Done {
-                    result,
-                    steps,
-                    batches: self.batches,
+            let r = self
+                .step::<J, L, G, C>(g, d, log, chance, routine, &ins, pc)
+                .and_then(|done| {
+                    if done.is_none() && !self.open {
+                        self.flush::<J, L, G>(g, d, log, pc)?;
+                    }
+                    Ok(done)
                 });
-            }
-            if !self.open {
-                self.flush::<J, L, G>(g, d, log, pc)?;
+            match r {
+                Ok(Some(result)) => {
+                    if self.open {
+                        return Err(ExecError::BatchOpenAtEnd);
+                    }
+                    return Ok(Done {
+                        result,
+                        steps,
+                        batches: self.batches,
+                    });
+                }
+                Ok(None) => {}
+                // The op did not complete: the pc stays on it, so the run
+                // restarts there once the `Replace` frame finishes
+                // (REVIEW-219 F19, REVIEW-229 F10; D4).
+                Err(e @ ExecError::Suspended { .. }) => {
+                    self.pc = pc;
+                    return Err(e);
+                }
+                Err(e) => return Err(e),
             }
         }
     }

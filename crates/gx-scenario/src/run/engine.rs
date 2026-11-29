@@ -19,6 +19,7 @@
 //! move or shuffle; no card definitions are loaded yet. Verbs other than `op`,
 //! and ops `exec` does not run, are [`Refusal::NotImpl`].
 
+mod control;
 mod mutant;
 mod observe;
 mod tape;
@@ -72,7 +73,7 @@ pub trait Layout: EmitStore<Derived: gx_view::derive::Buffer> + gx_view::derive:
     /// A boxed zero `derived`.
     fn fresh_derived() -> Box<Self::Derived>;
     /// The `Scratch` the derive walk works in (D2).
-    type Walk: gx_view::derive::Work;
+    type Walk: gx_view::derive::Work + gx_core::control::CoreScratch;
     /// A boxed zero walk `Scratch`.
     fn fresh_walk() -> Box<Self::Walk>;
 }
@@ -301,11 +302,8 @@ impl<G: Layout> Game<G> {
         let mut gm = Self::new(sc, mutation);
         for st in &sc.setup {
             if let Setup::Tape(t) = &st.item {
-                gm.tape.push(Rec::of(t)?);
+                gm.tape.push(Rec::of(t, sc.seats)?);
             }
-        }
-        if sc.start == dsl::Start::Game {
-            return Err(not_impl("start game needs gx-core::control::game"));
         }
         if !(1..=gm.n()).contains(&(sc.seats as usize)) {
             return Err(refused(format!(
@@ -320,6 +318,11 @@ impl<G: Layout> Game<G> {
         gm.touched(None, None, facet::TURN | facet::CONTROL);
         for s in 0..sc.seats as usize {
             gm.set_life(s, life);
+        }
+        if sc.start == dsl::Start::Game {
+            gm.start_game(sc, life)?;
+            gm.log = Counts([0; 128]);
+            return Ok(gm);
         }
         let mut priority = None;
         let mut commanders = [0u8; 8];
@@ -574,9 +577,11 @@ impl<G: Layout> Game<G> {
                 "gx-core::exec does not run {} yet",
                 op.name()
             ))),
-            Err(ExecError::Suspended { .. }) => Err(not_impl(
-                "a replacement choice needs the Replace frame wired into control and the choose verb",
-            )),
+            // A replacement choice (CR 616.1): the batch waits in the
+            // `Replace` frame `act` pushed, and the decision it poses is the
+            // next verb's (`choose`, through control). The one-op routine
+            // ends with that batch, so nothing is left to restart.
+            Err(ExecError::Suspended { .. }) => Ok(1),
             Err(e) => Err(refused(format!("{name}: {e:?}"))),
         }
     }
@@ -617,7 +622,8 @@ impl<G: Layout> Game<G> {
     }
 
     fn tape(&mut self, t: &TapeEntry) -> Result<(), Refusal> {
-        self.tape.push(Rec::of(t)?);
+        let seats = self.seats;
+        self.tape.push(Rec::of(t, seats)?);
         Ok(())
     }
 }
@@ -701,10 +707,7 @@ impl Engine for CoreEngine {
     }
     fn apply(&mut self, action: &Action) -> Result<u32, Refusal> {
         if action.verb != Verb::Op {
-            return Err(not_impl(format!(
-                "the {:?} verb needs gx-core::control frames",
-                action.verb
-            )));
+            return each!(self, g => g.decide(action), Err(refused("no game")));
         }
         each!(self, g => g.op(action), Err(refused("no game")))
     }

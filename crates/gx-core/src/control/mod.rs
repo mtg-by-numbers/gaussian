@@ -13,7 +13,13 @@
 //! reaches a frame with no handler yet ([`Outcome::Halt`]). [`apply`] answers
 //! the current decision with an index into the legal list ([`crate::legal`])
 //! and steps again. A full stack, a full mark buffer or a full turn plan is a
-//! capacity stall: counted ([`stalls`]) and returned, never a panic.
+//! capacity stall: counted in the caller's [`Env`] (`Env::stalls`) and
+//! returned, never a panic.
+//!
+//! Every frame handler takes one [`Ctx`]: the store, its `derived`, the `Full`
+//! log and the caller's [`Env`] (the chance source, the program and every
+//! `Scratch` region: the legal list, payload staging, exec's staged rows and
+//! the derive walk; D2, D5). Views are pulled through `Env::derive`.
 
 pub mod game;
 
@@ -42,25 +48,23 @@ pub mod combat;
 pub mod subgame;
 
 use core::marker::PhantomData;
-use core::sync::atomic::{AtomicU32, Ordering};
 
-use gx_state::event::emit::{
-    DECISION_PENDING, NO_BODY, frame, frame_bytes, frame_set, set_decision,
-};
+use gx_state::event::emit::{DECISION_PENDING, frame, frame_set, set_decision};
 use gx_state::event::{EmitDerived, EmitError, EmitStore, Event, EventKind as K, emit, facet};
 use gx_state::journal::{CapacityExceeded, FullLog, Journal};
+use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_state::store::d03_events_journal::Event as EventRow;
-use gx_state::store::d04_control_stack::{
-    FrameChoose, FrameGame, FrameHeader, FramePriority, FrameResolve, FrameStep, FrameTurn,
-};
-use gx_state::store::d05_cast_resolve::CastFrame;
-use gx_state::store::d07_replacement::ReplaceFrame;
-use gx_state::store::d09_sba::SbaFrame;
 use gx_state::store::d13_multiplayer::SeatHeader;
-use gx_state::store::d15_everything_in::FrameSubgame;
 
-use crate::legal::{self, LegalScratch};
+use gx_view::derive::{Buffer, Source};
+
+use crate::legal;
+
+/// A store `control` runs: it emits (03) and its views can be pulled (gx-view
+/// derive), so handlers, `act` and the Replace frame share one bound.
+pub trait GameStore: EmitStore<Derived: Buffer> + Source {}
+
+impl<T: EmitStore<Derived: Buffer> + Source> GameStore for T {}
 
 /// Placeholder so the smoke test has a type to touch.
 pub struct Placeholder;
@@ -145,69 +149,28 @@ impl FrameKind {
                 | Self::Priority
                 | Self::Choose
                 | Self::TriggerOrder
+                | Self::Replace
                 | Self::DeclareAttackers
                 | Self::DeclareBlockers
         )
     }
 }
 
-/// Object SBA checks with one slot bitset each in the `Sba` frame
-/// (09-sba-frame-map.toml, D21).
-pub const SBA_OBJECT_CHECKS: usize = 23;
-/// Seat masks after the `Sba` frame's bitsets (09-sba-frame-map.toml).
-pub const SBA_SEAT_MASKS: usize = 6;
-
-const fn pad8(n: usize) -> usize {
-    n.next_multiple_of(8)
-}
-
-/// Bytes of a frame of `kind`, header included, at slot count `s`; `k` is the
-/// staged-event count of a `Replace` frame and is ignored for every other
-/// kind (04 frame table, D7). Sizes come from the layout records where one
-/// exists; see the handoff's doc conflicts for the four that have none.
-pub const fn frame_size(kind: FrameKind, s: usize, k: usize) -> usize {
-    match kind {
-        FrameKind::Game => FrameGame::SIZE,
-        FrameKind::Turn => FrameTurn::SIZE,
-        FrameKind::Step => FrameStep::SIZE,
-        FrameKind::Priority => FramePriority::SIZE,
-        FrameKind::Cast | FrameKind::Activate => CastFrame::SIZE,
-        FrameKind::Resolve => FrameResolve::SIZE,
-        FrameKind::Choose => FrameChoose::SIZE,
-        // Seat, count, cursor, then one u16 index per pending row (S/4, 01
-        // ledger: 160 at four seats, 320 at eight): 336 at four seats, 656 at
-        // eight (04 frame table; no TOML).
-        FrameKind::TriggerOrder => FrameHeader::SIZE + 8 + 2 * (s / 4),
-        // Head, 23 S-bit sets, 6 seat masks, padded (09-sba-frame-map.toml).
-        FrameKind::Sba => pad8(SbaFrame::SIZE + SBA_OBJECT_CHECKS * (s / 8) + SBA_SEAT_MASKS),
-        // ReplaceFrame is drawn at four seats with k = 1: its two E-bit sets
-        // (E = S/4) scale, the rest does not (07-replace-frame.toml).
-        FrameKind::Replace => {
-            let fixed = ReplaceFrame::SIZE - FrameHeader::SIZE - 2 * (640 / 4 / 8) - EventRow::SIZE;
-            FrameHeader::SIZE + 2 * (s / 4 / 8) + fixed + EventRow::SIZE * k
-        }
-        // 04 frame table (10 owns the payloads; no TOML yet).
-        FrameKind::DeclareAttackers | FrameKind::DeclareBlockers => 32,
-        FrameKind::CombatDamage => 24,
-        FrameKind::Subgame => FrameSubgame::SIZE,
-        // Reserved (15): a header only until its group lands.
-        FrameKind::Melee => FrameHeader::SIZE,
-    }
-}
+pub mod size;
+pub use size::{SBA_OBJECT_CHECKS, SBA_SEAT_MASKS, frame_size};
 
 // ---------------------------------------------------------------- stalls
 
-static STALLS: AtomicU32 = AtomicU32::new(0);
-
-/// Capacity stalls seen by `control` in this process (04 "Failure modes";
-/// glossary "capacity stall": counted and visible to the gate).
-pub fn stalls() -> u32 {
-    STALLS.load(Ordering::Relaxed)
+/// A capacity stall as an error; `step` and `apply` count it in
+/// `Env::stalls` (04 "Failure modes"; glossary "capacity stall"). No
+/// process-wide counter: every game counts its own (W3-9).
+fn stall(c: CapacityExceeded) -> StepError {
+    StepError::Stall(c)
 }
 
-fn stall(c: CapacityExceeded) -> StepError {
-    STALLS.fetch_add(1, Ordering::Relaxed);
-    StepError::Stall(c)
+/// Whether `e` is a capacity stall (counted by `step` and `apply`).
+pub const fn is_stall(e: &StepError) -> bool {
+    matches!(e, StepError::Stall(_) | StepError::NoSlot)
 }
 
 // ---------------------------------------------------------------- errors, outcomes
@@ -238,6 +201,10 @@ pub enum StepError {
     NoSlot,
     /// A setup that does not fit the store (deck count, empty seat).
     BadSetup,
+    /// The chance source could not supply a result (tape out, wrong kind).
+    Chance(gx_state::rng::ChanceError),
+    /// A view pull failed (gx-view derive).
+    Derive,
 }
 
 impl From<EmitError> for StepError {
@@ -355,68 +322,85 @@ pub struct FrameRef {
     pub below: u16,
 }
 
-fn u16_at(b: &[u8], at: usize) -> u16 {
-    u16::from_le_bytes([b[at], b[at + 1]])
+fn u16_at(b: &[u8], at: usize) -> Option<u16> {
+    let x = b.get(at..at.checked_add(2)?)?;
+    Some(u16::from_le_bytes([*x.first()?, *x.get(1)?]))
 }
 
-/// Reads the frame at `at` from `frames` (bounds and kind checked).
+/// Reads the frame at `at` from `frames` (bounds, alignment and kind
+/// checked; D7: frames are 8-byte multiples). Never panics (Neon-218 F1).
 pub fn frame_at(frames: &[u8], used: u16, at: u16) -> Option<FrameRef> {
     let a = at as usize;
-    if a + frame::HEADER > used as usize {
+    let used = used as usize;
+    if used > frames.len() || a.checked_add(frame::HEADER)? > used {
         return None;
     }
-    let kind = FrameKind::from_u8(frames[a + frame::KIND])?;
-    let size = u16_at(frames, a + frame::SIZE);
-    if (size as usize) < frame::HEADER || a + size as usize > used as usize {
+    let kind = FrameKind::from_u8(*frames.get(a + frame::KIND)?)?;
+    let size = u16_at(frames, a + frame::SIZE)?;
+    if (size as usize) < frame::HEADER
+        || !(size as usize).is_multiple_of(8)
+        || a + size as usize > used
+    {
         return None;
     }
     Some(FrameRef {
         at,
         kind,
-        flags: frames[a + frame::FLAGS],
+        flags: *frames.get(a + frame::FLAGS)?,
         size,
-        pc: u16_at(frames, a + frame::PC),
-        below: u16_at(frames, a + frame::BELOW),
+        pc: u16_at(frames, a + frame::PC)?,
+        below: u16_at(frames, a + frame::BELOW)?,
     })
 }
 
-/// Largest frame body in u16 words: the whole stack at eight seats.
-const BODY_WORDS: usize = 6 * gx_state::store::n8::S / 2;
+/// Header flags a frame may carry: the header packs them in four bits.
+pub const MAX_FLAGS: u8 = 0x0f;
+
+pub mod env;
+pub use env::{CoreScratch, Env, StoreRng};
 
 /// One transition's working context: the store, its `derived`, the `Full`
-/// log and the payload staging area of `Scratch` (D2). Frame handlers take it.
-pub struct Ctx<'a, J, L: ?Sized, G: EmitStore> {
+/// log and the caller's [`Env`]. Frame handlers take it.
+pub struct Ctx<'a, 'e, J, L: ?Sized, G: EmitStore, C> {
     /// The store.
     pub g: &'a mut G,
     /// Its `derived`.
     pub d: &'a mut G::Derived,
     /// The `Full` log (`()` under `NoJournal` and `Undo`).
     pub log: &'a mut L,
-    /// `Scratch` payload staging (shuffle orders, multi-object lists).
-    pub payload: &'a mut [u16],
+    /// The chance source, program and `Scratch` regions.
+    pub env: &'a mut Env<'e, C>,
     j: PhantomData<J>,
 }
 
-impl<'a, J: Journal, L: FullLog + ?Sized, G: EmitStore> Ctx<'a, J, L, G> {
+impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
+    Ctx<'a, 'e, J, L, G, C>
+{
     /// A context over one store.
     pub fn new(
         g: &'a mut G,
         d: &'a mut G::Derived,
         log: &'a mut L,
-        payload: &'a mut [u16],
+        env: &'a mut Env<'e, C>,
     ) -> Self {
         Self {
             g,
             d,
             log,
-            payload,
+            env,
             j: PhantomData,
         }
     }
 
-    /// Emits `ev` with the staged payload; a capacity stall is counted.
+    /// Emits `ev` with the staged payload.
     pub fn emit(&mut self, ev: &Event) -> Result<ObjRef, StepError> {
-        Ok(emit::<J, L, G>(self.g, self.d, self.log, ev, self.payload)?)
+        Ok(emit::<J, L, G>(
+            self.g,
+            self.d,
+            self.log,
+            ev,
+            self.env.staging,
+        )?)
     }
 
     /// Emits `ev` with an explicit payload.
@@ -429,8 +413,16 @@ impl<'a, J: Journal, L: FullLog + ?Sized, G: EmitStore> Ctx<'a, J, L, G> {
         Ok(gx_state::event::next_batch(self.g)?)
     }
 
-    /// Seat count N.
+    /// Seats in this game: the seat header's `n_seats`, clamped to the
+    /// layout's N (REVIEW-224 F2: a two-seat game on the four-seat layout).
     pub fn seats(&mut self) -> usize {
+        let r = self.g.regions();
+        let n = r.seat_fields.first().copied().unwrap_or(0) as usize;
+        if (1..=r.n).contains(&n) { n } else { r.n }
+    }
+
+    /// The layout's seat count N (zone numbering).
+    pub fn layout_seats(&mut self) -> usize {
         self.g.regions().n
     }
 
@@ -449,20 +441,26 @@ impl<'a, J: Journal, L: FullLog + ?Sized, G: EmitStore> Ctx<'a, J, L, G> {
         frame_at(r.frames, r.control.used, at)
     }
 
-    /// Reads `width` (1, 2, 4 or 8) little-endian bytes at frame byte `at`.
+    /// Reads `width` (1, 2, 4 or 8) little-endian bytes at frame byte `at`;
+    /// zero for any other width or a range past the frames.
     pub fn read(&mut self, at: usize, width: usize) -> u64 {
         let r = self.g.regions();
         let mut b = [0u8; 8];
-        if let Some(src) = r.frames.get(at..at + width) {
-            b[..width].copy_from_slice(src);
+        if matches!(width, 1 | 2 | 4 | 8)
+            && let Some(end) = at.checked_add(width)
+            && let Some(src) = r.frames.get(at..end)
+            && let Some(dst) = b.get_mut(..width)
+        {
+            dst.copy_from_slice(src);
         }
         u64::from_le_bytes(b)
     }
 
     /// Pushes a frame of `kind` and `size` bytes with stage `pc`; `body` is
     /// the payload after the header (shorter is zero-padded, empty is all
-    /// zero). Returns the new frame's offset. A full stack is a counted
-    /// capacity stall (04 "Failure modes").
+    /// zero). The body is packed into `Env::staging` (D2; no stack buffer).
+    /// Returns the new frame's offset. A full stack is a counted capacity
+    /// stall (04 "Failure modes"); flags above [`MAX_FLAGS`] are refused.
     pub fn push_sized(
         &mut self,
         kind: FrameKind,
@@ -471,30 +469,13 @@ impl<'a, J: Journal, L: FullLog + ?Sized, G: EmitStore> Ctx<'a, J, L, G> {
         flags: u8,
         body: &[u8],
     ) -> Result<u16, StepError> {
-        let size = pad8(size.max(frame::HEADER));
-        let n = size - frame::HEADER;
-        if body.len() > n || size / 8 > 0xfff {
-            return Err(StepError::BadFrame(self.g.regions().control.used));
-        }
-        let ev = Event::new(K::FramePush, 0)
-            .with_b(pc as u32)
-            .with_c(frame_bytes(kind as u8, size, flags));
-        if body.is_empty() {
-            self.emit_with(&ev.with_a(NO_BODY), &[])?;
-        } else {
-            let mut w = [0u16; BODY_WORDS];
-            let words = n / 2;
-            if words > BODY_WORDS {
-                return Err(StepError::BadFrame(0));
-            }
-            for (i, x) in w.iter_mut().enumerate().take(words) {
-                let lo = body.get(2 * i).copied().unwrap_or(0);
-                let hi = body.get(2 * i + 1).copied().unwrap_or(0);
-                *x = u16::from_le_bytes([lo, hi]);
-            }
-            self.emit_with(&ev.with_a(0), &w[..words])?;
-        }
-        Ok(self.g.regions().control.top)
+        let p = Push {
+            kind,
+            size,
+            pc,
+            flags,
+        };
+        push_frame::<J, L, G>(self.g, self.d, self.log, self.env.staging, p, body)
     }
 
     /// Pushes a frame of `kind` at its table size (a `Replace` frame with no
@@ -529,42 +510,81 @@ impl<'a, J: Journal, L: FullLog + ?Sized, G: EmitStore> Ctx<'a, J, L, G> {
     }
 
     /// Records the answer to the pending decision and clears its flag: one
-    /// `ChoiceMade` over the posing frame's `pc` and `below` (bytes 4 to 8 of
-    /// its header), writing `pc` and keeping `below`.
-    pub fn answer(&mut self, at: u16, pc: u16) -> Result<(), StepError> {
+    /// `ChoiceMade` whose `a` is the chosen action `code` (W3-12, F8) and
+    /// whose `b`/`c` rewrite the posing frame's `pc` and `below` (bytes 4 to
+    /// 8 of its header: 03's form for a choice with no register) with the
+    /// values they hold. `apply` emits it before the posing frame's `resume`
+    /// runs, so the log shows the answer before its effects and a `resume`
+    /// may pop its own frame.
+    pub fn answer(&mut self, at: u16, code: u32) -> Result<(), StepError> {
         let f = self.frame(at).ok_or(StepError::BadFrame(at))?;
         let ev = Event::new(K::ChoiceMade, 0)
-            .with_b(pc as u32 | (f.below as u32) << 16)
+            .with_a(code)
+            .with_b(f.pc as u32 | (f.below as u32) << 16)
             .with_c(at as u32 + frame::PC as u32);
         self.emit_with(&ev, &[])?;
         Ok(())
     }
 
-    /// The pending decision, if any.
-    pub fn decision(&mut self) -> Option<Decision> {
+    /// The pending decision, if any. A pending flag over an unknown decision
+    /// kind is a bad frame, not "no decision" (Neon-218 F12).
+    pub fn decision(&mut self) -> Result<Option<Decision>, StepError> {
         let tag = control_generation(self.d);
         let r = self.g.regions();
         let c = &*r.control;
         if c.flags & DECISION_PENDING == 0 {
-            return None;
+            return Ok(None);
         }
-        Some(Decision {
+        let kind = DecisionKind::from_u8(c.dkind).ok_or(StepError::BadFrame(c.frame))?;
+        Ok(Some(Decision {
             seat: c.seat,
             answerer: c.answerer,
-            kind: DecisionKind::from_u8(c.dkind)?,
+            kind,
             frame: c.frame,
             count: c.count,
             tag,
-        })
+        }))
     }
 
     /// Seats in the game: not in the header's left mask.
     pub fn live_mask(&mut self) -> u8 {
+        let n = self.seats();
         let r = self.g.regions();
-        let all = ((1u16 << r.n) - 1) as u8;
-        all & !r.seat_fields[core::mem::offset_of!(SeatHeader, left)]
+        let all = ((1u16 << n) - 1) as u8;
+        all & !r
+            .seat_fields
+            .get(core::mem::offset_of!(SeatHeader, left))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// Whether the game is over (04 "Algorithms": checked first in `step`'s
+    /// loop): the header's `game_over` flag (CR 104.2b, 104.4) or at most one
+    /// live seat (CR 104.2a, 104.3a), mulligans included (Neon-218 F4).
+    pub fn game_over(&mut self) -> bool {
+        let flags = {
+            let r = self.g.regions();
+            r.seat_fields
+                .get(core::mem::offset_of!(SeatHeader, flags))
+                .copied()
+                .unwrap_or(0)
+        };
+        flags & GAME_OVER_FLAG != 0 || self.live_mask().count_ones() <= 1
+    }
+
+    /// Pulls view `v` through the env's program and walk (gx-view derive).
+    pub fn pull(&mut self, v: gx_view::derive::ViewId) -> Result<gx_view::derive::Pull, StepError> {
+        self.env
+            .derive
+            .pull(&*self.g, &mut *self.d, v)
+            .map_err(|_| StepError::Derive)
     }
 }
+
+pub use env::{Push, push_frame};
+
+/// The seat header's `flags` bit set by `GameOver` (13-seat-header.toml).
+pub const GAME_OVER_FLAG: u8 = 1 << 1;
 
 /// The `CONTROL` facet's generation in `derived`: every frame and decision
 /// event and every rollback bumps it (03, D11).
@@ -575,8 +595,8 @@ pub fn control_generation<D: EmitDerived>(d: &mut D) -> u32 {
 
 // ---------------------------------------------------------------- dispatch
 
-fn dispatch<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+fn dispatch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     top: FrameRef,
 ) -> Result<Flow, StepError> {
     match top.kind {
@@ -585,112 +605,167 @@ fn dispatch<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
         FrameKind::Step => step::run(cx, top),
         FrameKind::Priority => priority::run(cx, top),
         FrameKind::Choose => choose::run(cx, top),
+        FrameKind::Replace => replace::run(cx, top),
         other => Ok(Flow::Halt(other)),
     }
 }
 
-fn resume<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    cx: &mut Ctx<'_, J, L, G>,
+/// What a frame's `resume` left: its frame in place, or gone (it popped
+/// itself; W3-12).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Resumed {
+    /// The posing frame is still on the stack.
+    Kept,
+    /// The posing frame popped itself.
+    Gone,
+}
+
+fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     posing: FrameRef,
     d: Decision,
     code: u32,
-) -> Result<(), StepError> {
+) -> Result<Resumed, StepError> {
     match posing.kind {
-        FrameKind::Game => game::resume(cx, posing, d, code),
-        FrameKind::Priority => priority::resume(cx, posing, d, code),
-        FrameKind::Choose => choose::resume(cx, posing, d, code),
+        FrameKind::Game => game::resume(cx, posing, d, code).map(|()| Resumed::Kept),
+        FrameKind::Priority => priority::resume(cx, posing, d, code).map(|()| Resumed::Kept),
+        FrameKind::Choose => choose::resume(cx, posing, d, code).map(|()| Resumed::Kept),
+        FrameKind::Replace => replace::resume(cx, posing, d, code).map(|()| Resumed::Gone),
         other => Err(StepError::Unbuilt(other)),
     }
 }
 
 /// Runs the top frame until a decision, the game's end, or a frame with no
-/// handler (04 "Algorithms"). With a decision already pending it returns that
-/// decision and does nothing. At a new decision it enumerates the legal list
-/// once into `scratch`, emits `SetDecision` and tags the list (04 "Flow").
-pub fn step<J: Journal, L: FullLog + ?Sized, G: EmitStore, X: LegalScratch>(
+/// handler (04 "Algorithms"). The game's end is checked first, before a
+/// pending decision is returned (Neon-218 F4); with a decision pending it
+/// returns that decision and does nothing else. At a new decision it
+/// enumerates the legal list once into `env.legal`, emits `SetDecision` and
+/// tags the list (04 "Flow"). A capacity stall is counted in `env.stalls`.
+pub fn step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
-    scratch: &mut X,
+    env: &mut Env<'_, C>,
 ) -> Result<Outcome, StepError> {
-    let (list, tag, staging) = scratch.parts();
-    let mut cx = Ctx::<J, L, G>::new(g, d, log, staging);
+    let r = run_step(&mut Ctx::<J, L, G, C>::new(g, d, log, env));
+    count(env, r)
+}
+
+fn count<T, C>(env: &mut Env<'_, C>, r: Result<T, StepError>) -> Result<T, StepError> {
+    if let Err(e) = &r
+        && is_stall(e)
+    {
+        env.stalls = env.stalls.saturating_add(1);
+    }
+    r
+}
+
+fn run_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<Outcome, StepError> {
     loop {
-        if let Some(dec) = cx.decision() {
-            return Ok(Outcome::Decision(dec));
+        if cx.g.regions().control.depth == 0 {
+            return Err(StepError::NoGame);
         }
-        let top = match cx.top() {
-            Some(t) => t,
-            None if cx.g.regions().control.depth == 0 => return Err(StepError::NoGame),
-            None => return Err(StepError::BadFrame(cx.g.regions().control.top)),
-        };
-        if cx.live_mask().count_ones() <= 1 && game::begun(&mut cx) {
+        if cx.game_over() {
             return Ok(Outcome::Over);
         }
-        match dispatch(&mut cx, top)? {
+        if let Some(dec) = cx.decision()? {
+            return Ok(Outcome::Decision(dec));
+        }
+        let top = cx
+            .top()
+            .ok_or_else(|| StepError::BadFrame(cx.g.regions().control.top))?;
+        match dispatch(cx, top)? {
             Flow::Continue => {}
             Flow::Over => return Ok(Outcome::Over),
             Flow::Halt(k) => return Ok(Outcome::Halt(k)),
-            Flow::Decide(ask) => {
-                let n = legal::fill(cx.g, top, ask.kind, list);
-                let count = u16::try_from(n).map_err(|_| {
-                    stall(CapacityExceeded {
-                        what: gx_state::journal::Capacity::Record,
-                        need: n,
-                        free: u16::MAX as u32,
-                    })
-                })?;
-                let (a, b) = set_decision(ask.seat, ask.answerer, ask.kind as u8, 0, top.at, count);
-                cx.emit_with(&Event::new(K::SetDecision, 0).with_a(a).with_b(b), &[])?;
-                let generation = control_generation(cx.d);
-                legal::set_tag(tag, legal::store_addr(cx.g), generation, count, list.len());
-                // Loop once more: `decision()` now returns it.
-            }
+            Flow::Decide(ask) => pose(cx, top, ask)?,
         }
     }
 }
 
+fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    top: FrameRef,
+    ask: Ask,
+) -> Result<(), StepError> {
+    let n = legal::fill(cx, top, ask.kind);
+    let count = u16::try_from(n).map_err(|_| {
+        stall(CapacityExceeded {
+            what: gx_state::journal::Capacity::Record,
+            need: n,
+            free: u16::MAX as u32,
+        })
+    })?;
+    let (a, b) = set_decision(ask.seat, ask.answerer, ask.kind as u8, 0, top.at, count);
+    cx.emit_with(&Event::new(K::SetDecision, 0).with_a(a).with_b(b), &[])?;
+    let generation = control_generation(cx.d);
+    let cap = cx.env.legal.len();
+    let id = legal::Id {
+        addr: legal::store_addr(cx.g),
+        generation,
+        frame: top.at,
+        seat: ask.seat,
+        kind: ask.kind as u8,
+    };
+    legal::set_tag(cx.env.legal_tag, id, count, cap);
+    Ok(())
+}
+
 /// Answers the current decision with entry `index` of its legal list, then
 /// steps (04 "Algorithms"). `tag` must be the decision's tag and `index`
-/// below its count, or nothing happens. The list comes from `scratch` when
+/// below its count, or nothing happens. The list comes from `env.legal` when
 /// its tag matches this store and decision, else from [`legal::nth`] (a
 /// fork, an import, a rollback or another game on the same `Scratch`).
-pub fn apply<J: Journal, L: FullLog + ?Sized, G: EmitStore, X: LegalScratch>(
+/// `ChoiceMade` (the action code in `a`) is emitted before the posing
+/// frame's `resume`, so its effects follow the answer in the log (F8).
+pub fn apply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
-    scratch: &mut X,
+    env: &mut Env<'_, C>,
     tag: u32,
     index: u16,
 ) -> Result<Outcome, StepError> {
-    {
-        let (list, ltag, staging) = scratch.parts();
-        let mut cx = Ctx::<J, L, G>::new(g, d, log, staging);
-        let dec = cx.decision().ok_or(StepError::NoDecision)?;
-        if dec.tag != tag {
-            return Err(StepError::Stale);
-        }
-        if index >= dec.count {
-            return Err(StepError::OutOfRange);
-        }
-        let posing = cx.frame(dec.frame).ok_or(StepError::BadFrame(dec.frame))?;
-        let code = if legal::hit(ltag, legal::store_addr(cx.g), tag) {
-            list.get(index as usize).copied()
-        } else {
-            None
-        };
-        let code = match code {
-            Some(c) => c,
-            None => {
-                legal::nth(cx.g, posing, dec.kind, index as u32).ok_or(StepError::OutOfRange)?
-            }
-        };
-        legal::clear_tag(ltag);
-        resume(&mut cx, posing, dec, code)?;
-        if cx.decision().is_some() {
-            let pc = cx.frame(dec.frame).map_or(posing.pc, |f| f.pc);
-            cx.answer(dec.frame, pc)?;
-        }
+    let r = {
+        let mut cx = Ctx::<J, L, G, C>::new(g, d, log, env);
+        answer_decision(&mut cx, tag, index).and_then(|()| run_step(&mut cx))
+    };
+    count(env, r)
+}
+
+fn answer_decision<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    tag: u32,
+    index: u16,
+) -> Result<(), StepError> {
+    let dec = cx.decision()?.ok_or(StepError::NoDecision)?;
+    if dec.tag != tag {
+        return Err(StepError::Stale);
     }
-    step::<J, L, G, X>(g, d, log, scratch)
+    if index >= dec.count {
+        return Err(StepError::OutOfRange);
+    }
+    let posing = cx.frame(dec.frame).ok_or(StepError::BadFrame(dec.frame))?;
+    let id = legal::Id {
+        addr: legal::store_addr(cx.g),
+        generation: tag,
+        frame: dec.frame,
+        seat: dec.seat,
+        kind: dec.kind as u8,
+    };
+    let code = if legal::hit(cx.env.legal_tag, id, dec.count) {
+        cx.env.legal.get(index as usize).copied()
+    } else {
+        None
+    };
+    let code = match code {
+        Some(c) => c,
+        None => legal::nth(cx, posing, dec.kind, index as u32).ok_or(StepError::OutOfRange)?,
+    };
+    legal::clear_tag(cx.env.legal_tag);
+    cx.answer(dec.frame, code)?;
+    resume(cx, posing, dec, code)?;
+    Ok(())
 }
