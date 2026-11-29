@@ -9,22 +9,28 @@
 //! entry and pushes one `Step` frame for it ([`super::step`]); with nothing
 //! left it pops itself and `Game` pushes the next turn.
 //!
-//! **Plan walk.** The base list is [`step::BASE`] (CR 500.1). After a step
-//! or an inserted entry completes, the inserted entries (`AddStep`, CR 500.8
-//! to 500.10) placed after it run first, newest first; an entry with
-//! [`step::PHASE`] set runs every step of that phase. Then the next base
-//! step. The plan's skip bits (500.11) drop the next untap, upkeep, draw or
-//! combat phase, or the next turn, and are cleared as they are used.
-//! Declare blockers and combat damage are skipped when no creature attacks
-//! (508.8); the starting seat skips the first draw at two seats (103.8a).
+//! **Plan walk.** The base list is [`step::BASE`] (CR 500.1). Each
+//! inserted entry (`AddStep`, CR 500.8 to 500.10) hangs off one plan node:
+//! the newest older entry whose run completes the id it follows, else the
+//! base plan ([`parent`]). After a node completes (a base step, an inserted
+//! step, a step of an inserted phase, or an inserted phase as a whole) the
+//! entries hanging off it run, newest first, each followed by its own, and
+//! then the walk goes back up; an entry with [`step::PHASE`] set runs every
+//! step of that phase. The active seat's skip bits (500.11) drop its next
+//! untap, upkeep or draw step or combat phase, base or inserted, or its next
+//! turn, and clear as they are used; a skipped or dropped step leaves the
+//! position where it was, so nothing queued after it runs. Declare blockers
+//! and combat damage are dropped when no creature attacks (508.8); the
+//! starting seat skips the first draw at two seats (103.8a).
 //!
 //! **Position.** The frame's `pc` holds the next base index (low byte) and
-//! the last completed entry (high byte: a step id, [`ENTRY`] plus an
-//! inserted index, or [`LAST_NONE`]). Its two reserve bytes hold the mask of
-//! inserted entries already run (low) and the phase entry in progress (high:
-//! entry index + 1 in the high nibble, next step offset in the low). Flags
-//! bit 1 marks `TurnBegin` done. 04-frame-turn.toml names none of these
-//! (handoff, doc conflicts).
+//! the last completed node (high byte: a step id, [`ENTRY`] plus an
+//! inserted index, [`PSTEP`] plus a phase entry and its step, or
+//! [`LAST_NONE`]). Its `taken` byte holds the mask of inserted entries
+//! already taken and `phase_at` the phase entry in progress (entry index +
+//! 1 in the high nibble, next step offset in the low), read as one u16.
+//! Flags bit 1 marks `TurnBegin` done. 04's prose does not describe the
+//! `pc` encoding yet (handoff, doc conflicts).
 
 use core::mem::offset_of;
 
@@ -32,13 +38,14 @@ use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d04_control_stack::{FrameGame, FrameHeader, FrameTurn};
+use gx_state::store::d13_multiplayer::SeatHeader;
 
 use super::step::{self, BASE, PHASE, id, steps_of};
 use super::{Ctx, Flow, FrameRef, GameStore, StepError, priority};
 
 const ACTIVE: usize = offset_of!(FrameTurn, active);
 const FLAGS: usize = offset_of!(FrameTurn, flags);
-const RESERVE: usize = offset_of!(FrameTurn, reserve);
+const RESERVE: usize = offset_of!(FrameTurn, taken);
 const TURN_NO: usize = offset_of!(FrameTurn, turn_no);
 
 /// `Turn` frame flag bits (04-frame-turn.toml `flags`).
@@ -65,17 +72,29 @@ pub mod skip {
 
 /// The position's "last completed" byte before any step has run.
 pub const LAST_NONE: u8 = 0xFF;
-/// The position's "last completed" byte for inserted entry `e` is `ENTRY | e`.
+/// The "last completed" byte for inserted entry `e`, run to its end, is
+/// `ENTRY | e`.
 pub const ENTRY: u8 = 0x40;
+/// The "last completed" byte for step `s` of the inserted phase entry `j`
+/// in progress is `PSTEP | j << 4 | s`; step [`BEGUN`] marks the phase begun
+/// with no step run yet.
+pub const PSTEP: u8 = 0x80;
+/// The step nibble of a phase entry begun with no step run.
+pub const BEGUN: u8 = 0x0E;
+/// The owner of a plan node that is the base plan, not an inserted entry.
+const OWNER_BASE: u8 = 0xFF;
+/// No owner (nothing completed yet).
+const OWNER_NONE: u8 = 0xFE;
 
 /// Where the walk is (the frame's `pc` and reserve bytes).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Pos {
     /// Index of the next base step.
     pub base: u8,
-    /// The last completed entry.
+    /// The last completed plan node: a base step id, [`ENTRY`] `| e`,
+    /// [`PSTEP`] `| j << 4 | s`, or [`LAST_NONE`].
     pub last: u8,
-    /// Inserted entries already run (bit per entry).
+    /// Inserted entries already taken (bit per entry).
     pub done: u8,
     /// The phase entry in progress: `(e + 1) << 4 | next step offset`, or 0.
     pub prog: u8,
@@ -84,7 +103,7 @@ pub struct Pos {
 /// The turn plan as the walk reads it.
 #[derive(Clone, Copy, Debug)]
 pub struct Plan {
-    /// Skip bits (CR 500.11).
+    /// The active seat's skip bits (CR 500.11).
     pub skips: u8,
     /// Inserted entries in use.
     pub n_ins: u8,
@@ -115,49 +134,86 @@ fn ins(p: &Plan, e: u8) -> (u8, u8) {
     )
 }
 
-/// The ids that completing `last` completes: a step, and its phase when it
-/// is the phase's last step; or an inserted entry's own id.
-fn ids(last: u8, p: &Plan) -> [u8; 2] {
+fn n_ins(p: &Plan) -> u8 {
+    p.n_ins.min(8)
+}
+
+/// Whether running entry `j` completes id `x`: a step entry its step; a
+/// phase entry its phase and each step of it.
+fn covers(p: &Plan, j: u8, x: u8) -> bool {
+    let id = ins(p, j).0;
+    if id & PHASE == 0 || x & PHASE != 0 {
+        return id == x;
+    }
+    x <= id::CLEANUP && step::phase_of(x) == id & !PHASE
+}
+
+/// The plan node entry `e` hangs off (CR 500.8, 500.9): the newest older
+/// entry whose run completes the id `e` follows, else the base plan. So the
+/// main phase of a "combat, then main" pair follows its own combat, never
+/// another pair's (REVIEW-224 F5).
+pub fn parent(p: &Plan, e: u8) -> u8 {
+    let after = ins(p, e).1;
+    (0..e)
+        .rev()
+        .find(|&j| covers(p, j, after))
+        .unwrap_or(OWNER_BASE)
+}
+
+/// The owner whose children follow node `last`, and the ids `last`
+/// completes (a step, then its phase when the step closes it).
+fn node(last: u8, p: &Plan) -> (u8, [u8; 2]) {
+    const NONE: u8 = LAST_NONE;
     if last == LAST_NONE {
-        return [LAST_NONE; 2];
+        return (OWNER_NONE, [NONE; 2]);
+    }
+    if last & PSTEP != 0 {
+        let s = last & 0x0f;
+        let ids = if s == BEGUN { NONE } else { s };
+        return ((last >> 4) & 7, [ids, NONE]);
     }
     if last & ENTRY != 0 {
-        return [ins(p, last & 7).0, LAST_NONE];
+        let e = last & 7;
+        return (e, [ins(p, e).0, NONE]);
     }
     let ph = step::phase_of(last);
     let closes = steps_of(ph).1 == last;
-    [last, if closes { PHASE | ph } else { LAST_NONE }]
+    (OWNER_BASE, [last, if closes { PHASE | ph } else { NONE }])
 }
 
-fn after_done_entry(after: u8, pos: &Pos, p: &Plan) -> bool {
-    (0..p.n_ins.min(8)).any(|j| pos.done & (1 << j) != 0 && ins(p, j).0 == after)
-}
-
-/// The next inserted entry to run: newest first among those after the last
-/// completed entry, else newest among those after the last base step or an
-/// entry already run (CR 500.8, 500.9).
-pub fn pick(pos: &Pos, p: &Plan) -> Option<u8> {
-    let near = ids(pos.last, p);
-    let base_last = pos
-        .base
-        .checked_sub(1)
-        .and_then(|i| BASE.get(i as usize).copied())
-        .map_or([LAST_NONE; 2], |s| ids(s, p));
-    let mut any = None;
-    for e in (0..p.n_ins.min(8)).rev() {
-        if pos.done & (1 << e) != 0 {
-            continue;
-        }
-        let after = ins(p, e).1;
-        if after != LAST_NONE && near.contains(&after) {
-            return Some(e);
-        }
-        let eligible = base_last.contains(&after) || after_done_entry(after, pos, p);
-        if any.is_none() && after != LAST_NONE && eligible {
-            any = Some(e);
+/// The next inserted entry to run right after node `pos.last`: one not yet
+/// taken that hangs off it, newest first (CR 500.8, 500.9), the entries
+/// after the step before those after its phase.
+pub fn child(pos: &Pos, p: &Plan) -> Option<u8> {
+    let (owner, ids) = node(pos.last, p);
+    for want in ids.into_iter().filter(|&w| w != LAST_NONE) {
+        let hit = (0..n_ins(p))
+            .rev()
+            .find(|&e| pos.done & (1 << e) == 0 && ins(p, e).1 == want && parent(p, e) == owner);
+        if hit.is_some() {
+            return hit;
         }
     }
-    any
+    None
+}
+
+/// The node to return to once entry `e` and everything after it has run:
+/// the step it hung off inside a phase entry in progress, that phase entry,
+/// or the last base step run.
+fn up(pos: &Pos, p: &Plan, e: u8) -> u8 {
+    match parent(p, e) {
+        OWNER_BASE => pos
+            .base
+            .checked_sub(1)
+            .and_then(|i| BASE.get(i as usize).copied())
+            .unwrap_or(LAST_NONE),
+        j if pos.prog >> 4 == j + 1 => {
+            let first = steps_of(ins(p, j).0 & !PHASE).0;
+            let off = (pos.prog & 0x0f).saturating_sub(1);
+            PSTEP | j << 4 | (first + off)
+        }
+        j => ENTRY | j,
+    }
 }
 
 /// Whether step `s` is dropped without a skip bit: 508.8 (no attackers) and
@@ -170,69 +226,111 @@ fn dropped(s: u8, p: &Plan) -> bool {
     }
 }
 
-/// The skip bit that drops base step `s`, if set (CR 500.11).
+/// The skip bit that drops step or phase id `s`, if set (CR 500.11: the
+/// seat's next untap, upkeep or draw step, or its next combat phase, base
+/// or inserted).
 fn skip_bit(s: u8, p: &Plan) -> Option<u8> {
     let bit = match s {
         id::UNTAP => skip::UNTAP,
         id::UPKEEP => skip::UPKEEP,
         id::DRAW => skip::DRAW,
         id::BEGIN_COMBAT => skip::COMBAT,
+        x if x == PHASE | step::phase::COMBAT => skip::COMBAT,
         _ => return None,
     };
     (p.skips & (1 << bit) != 0).then_some(bit)
 }
 
-/// Steps through a phase entry in progress; `Some` when it yields a step.
-fn phase_step(pos: &mut Pos, p: &Plan) -> Option<u8> {
+/// Steps through the phase entry in progress: `Some` when it yields a step
+/// or uses a skip bit, `None` when the phase is over (the walk then stands
+/// at `ENTRY | e`).
+fn phase_step(pos: &mut Pos, p: &Plan) -> Option<Next> {
     let e = (pos.prog >> 4).wrapping_sub(1) & 7;
     let (first, last) = steps_of(ins(p, e).0 & !PHASE);
     loop {
-        let s = first + (pos.prog & 0xf);
+        let s = first + (pos.prog & 0x0f);
         if s > last {
             pos.prog = 0;
             pos.last = ENTRY | e;
             return None;
         }
         pos.prog += 1;
+        if s != id::BEGIN_COMBAT
+            && let Some(bit) = skip_bit(s, p)
+        {
+            return Some(Next::Skip(bit));
+        }
         if p.attackers || !matches!(s, id::BLOCKERS | id::DAMAGE) {
-            return Some(s);
+            pos.last = PSTEP | e << 4 | s;
+            return Some(Next::Push(s));
         }
     }
 }
 
-/// One move of the plan walk (pure: reads `p`, advances `pos`).
+/// Takes inserted entry `e`: a step is pushed, a phase begins, a skipped or
+/// dropped entry is passed over with the walk's position unchanged
+/// (CR 500.11: as though it did not exist; 508.8).
+fn take(pos: &mut Pos, p: &Plan, e: u8) -> Option<Next> {
+    pos.done |= 1 << e;
+    let entry = ins(p, e).0;
+    if let Some(bit) = skip_bit(entry, p) {
+        return Some(Next::Skip(bit));
+    }
+    if entry & PHASE != 0 {
+        // A phase hung off a step of a phase in progress is not run (one
+        // phase in progress at a time; handoff).
+        if pos.prog == 0 {
+            pos.prog = (e + 1) << 4;
+            pos.last = PSTEP | e << 4 | BEGUN;
+        }
+        return None;
+    }
+    if matches!(entry, id::BLOCKERS | id::DAMAGE) && !p.attackers {
+        return None;
+    }
+    pos.last = ENTRY | e;
+    Some(Next::Push(entry))
+}
+
+/// The next base step: pushed, or skipped or dropped with the position's
+/// last node unchanged, so nothing queued after a step that did not happen
+/// runs (CR 500.11, 508.8; REVIEW-224 F5).
+fn base_step(pos: &mut Pos, p: &Plan) -> Option<Next> {
+    let Some(&s) = BASE.get(pos.base as usize) else {
+        return Some(Next::End);
+    };
+    pos.base += 1;
+    if let Some(bit) = skip_bit(s, p) {
+        if bit == skip::COMBAT {
+            pos.base = id::MAIN2;
+        }
+        return Some(Next::Skip(bit));
+    }
+    if dropped(s, p) {
+        return None;
+    }
+    pos.last = s;
+    Some(Next::Push(s))
+}
+
+/// One move of the plan walk (pure: reads `p`, advances `pos`). After each
+/// node (a base step, an inserted step, a step of an inserted phase, an
+/// inserted phase as a whole) the entries hanging off it run, newest first,
+/// each followed by its own; then the walk returns to the node's owner.
 pub fn plan_next(pos: &mut Pos, p: &Plan) -> Next {
     for _ in 0..64 {
-        if pos.prog != 0 {
-            if let Some(s) = phase_step(pos, p) {
-                return Next::Push(s);
-            }
-            continue;
-        }
-        if let Some(e) = pick(pos, p) {
-            pos.done |= 1 << e;
-            let entry = ins(p, e).0;
-            if entry & PHASE != 0 {
-                pos.prog = (e + 1) << 4;
-                continue;
-            }
-            pos.last = ENTRY | e;
-            return Next::Push(entry);
-        }
-        let Some(&s) = BASE.get(pos.base as usize) else {
-            return Next::End;
+        let next = if let Some(e) = child(pos, p) {
+            take(pos, p, e)
+        } else if pos.last & PSTEP != 0 && pos.last != LAST_NONE {
+            phase_step(pos, p)
+        } else if pos.last & ENTRY != 0 && pos.last != LAST_NONE {
+            pos.last = up(pos, p, pos.last & 7);
+            None
+        } else {
+            base_step(pos, p)
         };
-        pos.base += 1;
-        pos.last = s;
-        if let Some(bit) = skip_bit(s, p) {
-            if bit == skip::COMBAT {
-                pos.base = id::MAIN2;
-                pos.last = id::END_COMBAT;
-            }
-            return Next::Skip(bit);
-        }
-        if !dropped(s, p) {
-            return Next::Push(s);
+        if let Some(n) = next {
+            return n;
         }
     }
     Next::End
@@ -303,8 +401,11 @@ fn clear_skip<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Starts the turn: `TurnBegin` (CR 500.1, 500.7). A set skip-turn bit
 /// (500.11) drops an ordinary turn instead: the bit clears and the frame
-/// passes to the next live seat in turn order, as though the skipped turn
-/// did not exist (no `TurnBegin`, the turn number unchanged).
+/// pops with no `TurnBegin`, so the `Game` frame takes the next turn from
+/// the seat after, as though the skipped turn did not exist (the turn
+/// number unchanged). An extra turn is not skipped: dropping it from the
+/// queue without `TurnBegin` needs an event `gx-state` does not fold yet
+/// (handoff).
 fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -322,9 +423,7 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .unwrap_or(0);
     if !extra && skips & (1 << skip::TURN) != 0 {
         clear_skip(cx, seat, skip::TURN)?;
-        let live = cx.live_mask();
-        let n = cx.seats();
-        cx.set(at + ACTIVE, 1, priority::next_live(seat, live, n) as u64)?;
+        cx.pop()?;
         return Ok(Flow::Continue);
     }
     let b = cx.batch()?;
@@ -372,8 +471,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// `game::pc::PLAYING` (starting seat = the plan's active seat), a begun
 /// `Turn` frame for the plan's turn number and active seat positioned just
 /// after `step`, and that step's `Step` frame with its turn-based actions
-/// treated as done, so the next `step` gives priority (or ends the step,
-/// for untap and cleanup). The store must have no frames.
+/// done. A step with priority gets its `Priority` frame at once, for the
+/// holder the header names (a scenario's `priority p2`), and the `Step`
+/// frame waits at its end stage; untap and cleanup end at the next `step`.
+/// The store must have no frames, and the header's active seat must be the
+/// plan's (REVIEW-224 F10: the frames, the header and the plan agree, so
+/// nothing reads a stale active seat or turn number).
 pub fn enter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     step_id: u8,
@@ -385,10 +488,19 @@ pub fn enter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .iter()
         .position(|&s| s == step_id)
         .ok_or(StepError::BadSetup)?;
-    let (turn_no, active) = {
+    let (turn_no, active, header_active, holder) = {
         let r = cx.g.regions();
-        (r.turn_plan.turn_no.max(1), r.turn_plan.active)
+        let at = |o: usize| r.seat_fields.get(o).copied().unwrap_or(0);
+        (
+            r.turn_plan.turn_no,
+            r.turn_plan.active,
+            at(offset_of!(SeatHeader, active)),
+            at(offset_of!(SeatHeader, priority)),
+        )
     };
+    if header_active != active || active as usize >= cx.seats() {
+        return Err(StepError::BadSetup);
+    }
     let h = FrameHeader::SIZE;
     let mut game = [0u8; FrameGame::SIZE - FrameHeader::SIZE];
     let gs = offset_of!(FrameGame, start) - h;
@@ -409,5 +521,11 @@ pub fn enter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let pc = (base as u16 + 1) | (step_id as u16) << 8;
     cx.push(super::FrameKind::Turn, pc, &body)?;
     let at = step::push(cx, step_id)?;
-    cx.set_pc(at, step::pc::PRIORITY)
+    step::mark_actions_done(cx, at)?;
+    if !step::has_priority(step_id) {
+        return cx.set_pc(at, step::pc::PRIORITY);
+    }
+    cx.set_pc(at, step::pc::END)?;
+    priority::push(cx, holder)?;
+    Ok(())
 }

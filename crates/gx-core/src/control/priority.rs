@@ -3,22 +3,30 @@
 //! Design: [04-control-stack.md](../../../../docs/hld/04-control-stack.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 //! Rules: [116, 117](../../../../docs/rules/116-117-special-actions-priority.md); APNAP from [13](../../../../docs/hld/13-multiplayer.md).
 //!
-//! The `Priority` frame runs CR 117.5's loop, then poses the holder's
-//! decision:
+//! The `Priority` frame's handler, in order:
 //!
-//! 1. With the frame's loop-done flag clear: set it, then run the SBA hook
-//!    and the trigger-placing hook ([`before_priority`]; both stubs until
-//!    the `Sba` and `TriggerOrder` frames land, which they push).
-//! 2. A holder that has left the game hands priority on (800.4).
-//! 3. When the pass counter reaches the live seat count (117.4): with an
+//! 1. **Departures** (CR 117.4, 800.4): a seat that left since the frame
+//!    last looked is taken out of the frame's `live` mask, and the pass
+//!    counter drops by one if that seat had passed in this run of passes
+//!    (the `passes` seats before the holder in turn order). So a seat that
+//!    passed and then left never ends the round early (REVIEW-224 F6).
+//! 2. When the pass counter reaches the live seat count (117.4): with an
 //!    empty stack the frame pops and the step ends (500.2); otherwise the
 //!    counter resets and a `Resolve` frame is pushed for the top object.
-//! 4. Otherwise a `Priority` decision for the holder (the store header's
-//!    `priority` byte, written by `PriorityTo`).
+//!    This is checked before the holder is replaced, so a departed holder
+//!    at the end of a round costs no `PriorityTo` (F14).
+//! 3. A holder that has left the game hands priority on (800.4).
+//! 4. With the loop-done flag clear, CR 117.5's loop ([`before_priority`]):
+//!    a hook that pushes a frame (`Sba`, `TriggerOrder`) returns its flow,
+//!    and the hooks run again when that frame pops; only when both are
+//!    idle is the flag set (704.3, 603.3).
+//! 5. A `Priority` decision for the holder (the store header's `priority`
+//!    byte, written by `PriorityTo`).
 //!
-//! A pass adds one to the counter and moves priority to the next live seat
-//! in turn order (117.3d). The counter is kept as passes, never a per-seat
-//! set, so a seat that leaves just lowers the live count (04 "Decisions").
+//! A pass adds one to the counter, clears the loop-done flag (117.5 runs
+//! before every priority) and moves priority to the next live seat in turn
+//! order (117.3d): one 4-byte `FrameSet` and one `PriorityTo`. The counter
+//! is kept as passes, never a per-seat set (04 "Decisions").
 
 use core::mem::offset_of;
 
@@ -37,6 +45,9 @@ const H: usize = FrameHeader::SIZE;
 const PASSES: usize = offset_of!(FramePriority, passes);
 const LIVE: usize = offset_of!(FramePriority, live);
 const FLAGS: usize = offset_of!(FramePriority, flags);
+// `passes`, `live` and `flags` are written as one word from `passes`
+// (04-frame-priority.toml): a layout change that breaks that fails here.
+const _: [(); 1] = [(); (LIVE == PASSES + 1 && FLAGS == PASSES + 2) as usize];
 const HOLDER: usize = offset_of!(SeatHeader, priority);
 
 /// `Priority` frame flag bits (04-frame-priority.toml `flags`).
@@ -98,11 +109,10 @@ fn give<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// CR 117.5, run before each priority: SBAs (704.3), then triggered
-/// abilities put on the stack (603.3), repeated until neither happens.
-/// **Stub hooks:** returns `None` (nothing to do) until the `Sba` and
-/// `TriggerOrder` frames land; then it pushes the `Sba` frame and returns
-/// `Some(Flow::Continue)`. The loop-done flag is already set, so once those
-/// frames pop, the decision follows.
+/// abilities put on the stack (603.3), repeated until neither happens. A
+/// hook that has work pushes its frame and returns `Some(flow)`; the
+/// `Priority` frame then runs this again when that frame pops, and sets its
+/// loop-done flag only when both hooks return `None` (REVIEW-224 F6).
 pub fn before_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<Option<Flow>, StepError> {
@@ -164,31 +174,82 @@ fn resolve_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// The `Priority` frame's handler (CR 117.4, 117.5, 500.2).
+/// Whether `seat` is in `mask` (no shift past the width, REVIEW-224 F8).
+fn has(mask: u8, seat: u8) -> bool {
+    super::choose::has(mask, seat)
+}
+
+/// The pass counter after the seats in `gone` left: each departed seat
+/// among the `passes` seats before the holder `h` in turn order (over the
+/// round's `live`) had passed, and no longer counts (CR 117.4, 800.4).
+pub fn passes_after(passes: u8, live: u8, gone: u8, h: u8, n: usize) -> u8 {
+    let n = n.max(1);
+    let mut left = passes;
+    let mut lost = 0u8;
+    let mut s = h as usize % n;
+    for _ in 0..n {
+        if left == 0 {
+            break;
+        }
+        s = (s + n - 1) % n;
+        if has(live, s as u8) {
+            left -= 1;
+            lost += u8::from(has(gone, s as u8));
+        }
+    }
+    passes.saturating_sub(lost)
+}
+
+/// Step 1 of the handler: brings the frame's `live` and pass counter up to
+/// date with seats that left; returns the counter.
+fn departures<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    live: u8,
+    h: u8,
+) -> Result<u8, StepError> {
+    let passes = cx.read(at + PASSES, 1) as u8;
+    let was = cx.read(at + LIVE, 1) as u8;
+    let gone = was & !live;
+    if gone == 0 {
+        return Ok(passes);
+    }
+    let n = cx.seats();
+    let p = passes_after(passes, was, gone, h, n);
+    let w = cx.read(at + PASSES, 4) as u32;
+    let w = (w & !0xffff) | u32::from(p) | u32::from(live) << 8;
+    cx.set(at + PASSES, 4, w as u64)?;
+    Ok(p)
+}
+
+/// The `Priority` frame's handler (CR 117.4, 117.5, 500.2); the steps are
+/// in the module docs.
 pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
-    let fl = cx.read(at + FLAGS, 1) as u8;
-    if fl & flag::LOOP_DONE == 0 {
-        cx.set(at + FLAGS, 1, (fl | flag::LOOP_DONE) as u64)?;
-        return Ok(before_priority(cx)?.unwrap_or(Flow::Continue));
-    }
     let live = cx.live_mask();
-    let n = cx.seats();
     let h = holder(cx.g);
-    if (u32::from(live) >> h) & 1 == 0 {
-        give(cx, next_live(h, live, n))?;
-        return Ok(Flow::Continue);
-    }
-    let passes = cx.read(at + PASSES, 1) as u32;
-    if passes >= live.count_ones() {
+    let passes = departures(cx, at, live, h)?;
+    if u32::from(passes) >= live.count_ones() {
         match stack_top(cx.g) {
             Some((top, ctl)) => resolve_top(cx, f, top, ctl)?,
             None => cx.pop()?,
         }
         return Ok(Flow::Continue);
+    }
+    if !has(live, h) {
+        let n = cx.seats();
+        give(cx, next_live(h, live, n))?;
+        return Ok(Flow::Continue);
+    }
+    let fl = cx.read(at + FLAGS, 1) as u8;
+    if fl & flag::LOOP_DONE == 0 {
+        if let Some(flow) = before_priority(cx)? {
+            return Ok(flow);
+        }
+        cx.set(at + FLAGS, 1, (fl | flag::LOOP_DONE) as u64)?;
     }
     Ok(Flow::Decide(Ask {
         seat: h,
@@ -197,8 +258,10 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }))
 }
 
-/// Answers a priority decision. Pass (CR 117.3d): the counter rises by one
-/// and priority moves to the next live seat in turn order. Every other
+/// Answers a priority decision. Pass (CR 117.3d): the counter rises by one,
+/// the loop-done flag clears (117.5 runs again before the next seat's
+/// priority) and priority moves to the next live seat in turn order; the
+/// counter, `live` and flags go in one 4-byte `FrameSet`. Every other
 /// action class is not offered yet.
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -210,8 +273,15 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(StepError::OutOfRange);
     }
     let at = f.at as usize;
-    let passes = cx.read(at + PASSES, 1) as u8;
-    cx.set(at + PASSES, 1, passes.saturating_add(1) as u64)?;
+    let w = cx.read(at + PASSES, 4) as u32;
+    let passes = (w & 0xff) as u8;
+    let fl = ((w >> 16) & 0xff) as u8 & !flag::LOOP_DONE;
+    let live = (w >> 8) as u8;
+    let w = (w & 0xff00_0000)
+        | u32::from(passes.saturating_add(1))
+        | u32::from(live) << 8
+        | u32::from(fl) << 16;
+    cx.set(at + PASSES, 4, w as u64)?;
     let live = cx.live_mask();
     let n = cx.seats();
     give(cx, next_live(d.seat, live, n))

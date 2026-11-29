@@ -11,7 +11,8 @@ fields = [
   { name = "filter", bytes = 2, type = "u16", kind = "stack", note = "filter id in the program" },
   { name = "dest", bytes = 2, type = "u16", kind = "control", note = "byte offset of the frame that receives the answer" },
   { name = "reg", bytes = 1, type = "u8", kind = "control", note = "destination register in that frame; 8 + i names set register i (planned)" },
-  { name = "picked", bytes = 1, type = "u8", kind = "stack" },
+  { name = "picked", bytes = 1, type = "u8", kind = "stack", note = "picks so far by the seat choosing; the pick set (a slot bitset, S bits padded to 8 bytes) follows the record" },
   { name = "out", bytes = 2, type = "u16", kind = "stack", note = "choice pool index; multi-object answers go to a set register instead (planned)" },
-  { name = "reserve", bytes = 4, kind = "reserve" },
+  { name = "start", bytes = 1, type = "u8", kind = "seats", note = "first seat of an APNAP round (CR 101.4)" },
+  { name = "reserve", bytes = 3, kind = "reserve" },
 ]

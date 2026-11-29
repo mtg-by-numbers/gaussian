@@ -144,6 +144,9 @@ pub mod flag {
     pub const ACTIONS_DONE: u8 = 2;
     /// This cleanup gave priority, so another cleanup follows (CR 514.3a).
     pub const REPEAT: u8 = 4;
+    /// The cleanup discard's batch is taken (CR 514.1: one batch however
+    /// many `Choose` rounds a very large hand needs).
+    pub const DISCARDING: u8 = 8;
 }
 
 const H: usize = FrameHeader::SIZE;
@@ -197,13 +200,14 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set_pc(f.at, pc::ACTIONS)?;
         }
         pc::ACTIONS => {
-            let next = if step == id::CLEANUP {
-                pc::WEAR
-            } else {
-                pc::PRIORITY
-            };
-            cx.set_pc(f.at, next)?;
-            actions(cx, f, step)?;
+            if actions(cx, f, step)? {
+                let next = if step == id::CLEANUP {
+                    pc::WEAR
+                } else {
+                    pc::PRIORITY
+                };
+                cx.set_pc(f.at, next)?;
+            }
         }
         pc::WEAR => {
             wear_off(cx)?;
@@ -244,27 +248,53 @@ fn give_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     Ok(())
 }
 
-/// The step's turn-based actions (CR 117.2c, 502.3, 504.1, 514.1).
+/// The step's turn-based actions (CR 117.2c, 502.3, 504.1, 514.1); `true`
+/// once they are done. The active seat's actions are skipped once it has
+/// left the game: its turn goes on without it (CR 800.4j; REVIEW-224 F7).
+/// The cleanup discard returns `false` while its `Choose` is open: the
+/// frame stays at [`pc::ACTIONS`] and checks the hand again when the
+/// `Choose` pops, so a hand over 255 cards above the maximum discards in
+/// further rounds of the same batch, and [`flag::ACTIONS_DONE`] is set only
+/// after the discard (REVIEW-224 F9).
 fn actions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     step: u8,
-) -> Result<(), StepError> {
-    let a = active(cx.g) as usize;
+) -> Result<bool, StepError> {
+    let a = active(cx.g);
+    let here = super::choose::has(cx.live_mask(), a);
+    let a = a as usize;
     match step {
         id::UNTAP => {
             phasing(cx)?;
-            untap(cx, a)?;
+            if here {
+                untap(cx, a)?;
+            }
         }
-        id::DRAW => draw(cx, a)?,
-        id::CLEANUP => discard_to_hand_size(cx, f, a)?,
+        id::DRAW if here => draw(cx, a)?,
+        id::CLEANUP if here => {
+            if discard_to_hand_size(cx, f, a)? {
+                return Ok(false);
+            }
+        }
         id::ATTACKERS => declare_attackers(cx)?,
         _ => {}
     }
     let at = f.at as usize;
     let fl = cx.read(at + FLAGS, 1) as u8;
     cx.set(at + FLAGS, 1, (fl | flag::ACTIONS_DONE) as u64)?;
-    Ok(())
+    Ok(true)
+}
+
+/// Sets the `Step` frame at `at`'s turn-based-actions-done flag (a host
+/// entering mid-step, [`super::turn::enter`]).
+pub fn mark_actions_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+) -> Result<(), StepError> {
+    let a = at as usize + FLAGS;
+    let fl = cx.read(a, 1) as u8;
+    cx.set(a, 1, (fl | flag::ACTIONS_DONE) as u64)
 }
 
 /// CR 502.1 phasing: **not built** (no `PhaseOut` or `PhaseIn` fold yet);
@@ -364,19 +394,26 @@ fn hand_count<G: EmitStore>(g: &mut G, s: usize) -> u32 {
 }
 
 /// CR 514.1: with more cards than the maximum hand size, the active seat
-/// chooses that many to discard: a `Choose` frame over its hand, each pick
-/// delivered to [`receive`]. The discards share the step's batch.
+/// chooses that many to discard: a `Choose` frame over its hand, whose
+/// picks are delivered to [`receive`] together when it pops. The discards
+/// share one batch, taken at the first round ([`flag::DISCARDING`]).
+/// Returns whether a `Choose` was pushed.
 fn discard_to_hand_size<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     a: usize,
-) -> Result<(), StepError> {
+) -> Result<bool, StepError> {
     let over = hand_count(cx.g, a).saturating_sub(max_hand(cx.g, a));
     if over == 0 {
-        return Ok(());
+        return Ok(false);
     }
-    let b = cx.batch()?;
-    cx.set(f.at as usize + BATCH, 4, b as u64)?;
+    let at = f.at as usize;
+    let fl = cx.read(at + FLAGS, 1) as u8;
+    if fl & flag::DISCARDING == 0 {
+        let b = cx.batch()?;
+        cx.set(at + BATCH, 4, b as u64)?;
+        cx.set(at + FLAGS, 1, (fl | flag::DISCARDING) as u64)?;
+    }
     let n = over.min(u8::MAX as u32) as u8;
     choose::push(
         cx,
@@ -390,7 +427,7 @@ fn discard_to_hand_size<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             reg: 0,
         },
     )?;
-    Ok(())
+    Ok(true)
 }
 
 /// A `Choose` pick delivered to a `Step` frame: the cleanup discard (CR
