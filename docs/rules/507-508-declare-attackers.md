@@ -1,0 +1,110 @@
+# CR 507 to 508 Beginning of Combat and Declare Attackers
+
+Declaring attackers is the `DeclareAttackers` frame: one `Choose` per
+candidate creature in slot order, whose options are only the targets that
+keep the declaration extendable to the requirement maximum. Attack costs are
+paid through the same cost and mana code as casting. Design:
+[combat](../hld/10-combat.md); triggers: [triggered abilities](../hld/08-triggers.md).
+Terms: [glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+stateDiagram-v2
+  [*] --> ChooseDefender: multiplayer, one defender (507.1)
+  [*] --> Scan
+  ChooseDefender --> Scan
+  Scan --> PerCreature: candidates in slot order (508.1a)
+  PerCreature --> PerCreature: Choose no attack, a target, or finish (508.1b-d)
+  PerCreature --> Bands: any banding chosen (508.1e)
+  PerCreature --> Costs
+  Bands --> Costs
+  Costs --> Pay: optional costs chosen, total locked (508.1g-h)
+  Pay --> Commit: mana window, pay all (508.1i-j)
+  Costs --> Commit: no costs
+  Commit --> [*]: Tap, DeclareAttackers batch, triggers (508.1f, k, m)
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `CHARS_TYPES`, `CHARS_ABILITIES` (haste, vigilance, banding, defender) | yes, through signatures | no |
+| `TAPPED`, `CONTROL_SINCE`, `CONTROLLER` | yes | `Tap` writes `TAPPED` |
+| `COMBAT` | yes | `DeclareAttackers` |
+| `HISTORY` (seats attacked this turn) | yes | `DeclareAttackers` |
+
+Cost per transition: one option list per candidate, each option one O(1)
+extendability test when no count or alone check is active, otherwise one flow.
+No allocation.
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 507 | Group title | none | `definition` | none |
+| 507.1 | Active player chooses the defending player when opponents do not all defend | `DeclareAttackers` prelude `Choose` (skipped under attack-multiple-players) | `decision` | n/a: gorge: every opponent is a defending player (no choice) |
+| 507.2 | Active player gets priority | `gx-core::control::priority` | `frame` | follows |
+| 508 | Group title | none | `definition` | none |
+| 508.1 | Declaring attackers is a turn-based action in ordered steps; illegal declarations are reversed | `DeclareAttackers` frame (legal by construction, so no reversal path) | `frame` | follows |
+| 508.1a | Choose attackers: untapped, not battles, haste or continuous control | `DeclareAttackers` candidate filter: signature mask plus `CONTROL_SINCE` | `filter` | follows |
+| 508.1b | Announce the player, planeswalker or battle each attacks | per-creature `Choose` options, one per legal target | `decision` | follows |
+| 508.1c | Restrictions must be obeyed | `AttackForbid`, `CountBound`, `Alone` checks in the solver | `check` | partial: per-source "can't attack a player it already attacked this turn"... |
+| 508.1d | Obey the maximum number of requirements without paying costs | solver requirement maximum M; extendable options only | `check` | partial: RequiredQuota counts creatures, not requirements |
+| 508.1e | Announce bands | `Choose` after targets when any chosen creature has banding (702.22c) | `decision` | not-impl: LOUD: banding unregistered |
+| 508.1f | Tap the chosen creatures (not a cost) | `DeclareAttackers` emits `Tap` for creatures without vigilance | `event` | follows |
+| 508.1g | Choose optional attack costs | `Choose` over optional `AttackCost` checks | `decision` | follows |
+| 508.1h | Total cost to attack is locked in | `gx-core::cost` total over chosen `AttackCost` checks | `op` | follows |
+| 508.1i | Mana abilities may be activated | `gx-core::mana` payment window, as in casting | `frame` | follows |
+| 508.1j | Pay all costs; no partial payment | `gx-core::cost` payment, all or nothing | `op` | follows |
+| 508.1k | Chosen creatures become attacking creatures | `DeclareAttackers` event writes combatant rows | `event` | follows |
+| 508.1m | Attack triggers trigger | `DeclareAttackers` event matched by `gx-core::trigger` with `gx-view::trig_index` | `index` | follows |
+| 508.2 | Active player gets priority | `gx-core::control::priority` | `frame` | follows |
+| 508.2a | Attack triggers only at declaration, not on later characteristic changes | `gx-core::trigger` with `gx-view::trig_index` matches the event, never the `COMBAT` state | `index` | follows |
+| 508.2b | Declaration triggers go on the stack before priority, any order of triggering | `gx-core::control::trigger` before the `Priority` push | `frame` | follows |
+| 508.3 | Attack trigger conditions vary | `gx-ir::ability` trigger conditions over `DeclareAttackers` | `front` | follows |
+| 508.3a | "Whenever [a creature] attacks [target]"; not when entering attacking | trigger filter on the declared pair; `EnterAttacking` is a different event kind | `index` | follows |
+| 508.3b | "Whenever [a player or permanent] is attacked" | trigger filter on targets of the batch, once per target | `index` | follows |
+| 508.3c-508.3d | "Whenever [a player] attacks (with a creature)" | trigger filter on the batch's attacking seat | `index` | follows |
+| 508.3e | "Whenever [a player] attacks [another player]" | trigger filter on seat targets of the batch only | `index` | follows |
+| 508.3f | "Attacks and isn't blocked" triggers in declare blockers | `DeclareBlockers` event (509.3g) | `index` | follows |
+| 508.4 | Entering attacking: controller chooses what it attacks, or the effect says | `gx-core::zone` enter-attacking path with a `Choose` over legal targets | `decision` | partial: enters tapped only when its text says so; the controller does not... |
+| 508.4a | Named player gone or permanent gone: enters, not attacking | enter-attacking path target resolve (`ObjRef` stale or seat left) | `check` | follows |
+| 508.4b | Effect stating a creature is attacking a gone target: does not attack | `BecomeAttacking` op target resolve | `check` | follows |
+| 508.4c | Entering attacking ignores declaration requirements and restrictions | enter-attacking path does not call the solver | `op` | follows |
+| 508.4d | Entering attacking after declare attackers: unblocked | `EnterAttacking` sets `forced_unblocked` when blockers are declared | `event` | follows |
+| 508.5 | "Defending player" of an attacker is the player it attacks or that player's permanent's controller | `gx-ir::value` `DefendingPlayer(obj)` reads `Combatant.target` | `op` | partial: triggers bind attacked seat (Attacking survives removal); non-trigger... |
+| 508.5a | Multiplayer: one defending player per attacker | `DefendingPlayer(obj)` is evaluated per attacker | `op` | partial: triggers bind attacked seat (Attacking survives removal); non-trigger... |
+| 508.6 | "Attacking a player" and "attacked a player" | `COMBAT` for attacking; `attacked_seats_turn` history for attacked | `filter` | follows |
+| 508.7 | Reselecting what a creature attacks | `Reselect` op: rewrites `Combatant.target` | `op` | partial: D12: no planeswalker reselect; AttackingBattle kept (partly LOUD) |
+| 508.7a | Not removed, not attacking again; still counts as attacking the first target | `declared_target` unchanged | `event` | partial: D12: no planeswalker reselect; AttackingBattle kept (partly LOUD) |
+| 508.7b | Reselection ignores requirements and restrictions | `Reselect` op does not call the solver | `op` | partial: D12: no planeswalker reselect; AttackingBattle kept (partly LOUD) |
+| 508.7c-508.7e | Reselected target must be an opponent's, the chosen defender's, within range of influence | `Reselect` target filter (range of influence: CR 801) | `filter` | partial: D12: no planeswalker reselect; AttackingBattle kept (partly LOUD) |
+| 508.8 | No attackers: skip declare blockers and combat damage | `gx-core::control::step` reads `CombatHeader.n_combatants` after declare attackers | `frame` | partial: D8: creatures put onto battlefield attacking don't stop the skip |
+
+## How the reference engines do it
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`askAttackers`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/combat.go#L64), [`validateAttackDeclarationChosen`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/combat.go#L902), [`RequiredQuota`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/decision/required.go#L311) | 508.1d partial; 508.7 partial; others mostly correct | Coverage: 26 of 42 follow, 12 partial. The attack quota counts required creatures by an ascending-price greedy, not requirement units (508.1d note). Banding is unregistered (508.1e). Planeswalker reselection is absent (508.7). |
+| Forge | [`AttackConstraints.getLegalAttackers`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/combat/AttackConstraints.java#L77), [`CombatUtil.validateAttackers`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/combat/CombatUtil.java#L83) | 508.1c-d correct | Enumerates attack maps built from the sorted requirement list, counts violations of each and accepts a declaration with no more violations than the best map. "Only alone" creatures are tried as one-creature attacks first. |
+| XMage | [`Combat.checkAttackRequirements`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/combat/Combat.java#L474), [`checkAttackRestrictions`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/combat/Combat.java#L599) | 508.1d partial | Forces each required creature to attack a forced defender in turn; a requirement on a player who has left returns early from the whole check, which its own comment flags as a bug. |
+| phase.rs | [`validate_attackers`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/combat.rs#L1751), [`AttackDeclarationConstraints`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/combat.rs#L5315) | not established | The attack side mirrors the block-side exact model (see [combat](../hld/10-combat.md#how-the-reference-engines-do-it)); its search was not read for this doc. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Summoning-sick creature without haste is not offered | 508.1a |
+| "Attacks each combat if able" plus "can't attack alone", no other creature able: not attacking is legal | 508.1c, 508.1d |
+| Two "attacks if able" creatures and "no more than one creature can attack": either alone is legal, none is not | 508.1d |
+| Attack tax of {2} per creature, three requirements, two mana: declaring none is legal | 508.1d, 508.1h |
+| Vigilance attacker is not tapped; others are tapped before attack triggers resolve | 508.1f, 508.2b |
+| "Whenever a player attacks you" does not trigger for a creature put onto the battlefield attacking | 508.3e |
+| Ninjutsu creature enters attacking the planeswalker its returned creature attacked | 508.4 |
+| Creature enters attacking a player who left: enters, not attacking | 508.4a |
+| Reselected attacker still counts as having attacked the first player | 508.7a |
+| No attackers: the game goes from declare attackers to end of combat | 508.8 |
+
+## Glossary additions
+
+- **extendable**, **requirement maximum**: see [combat](../hld/10-combat.md#glossary-additions).
+- **CONTROL_SINCE** (facet): the turn an object last came under its controller's control (haste rules, 302.6).

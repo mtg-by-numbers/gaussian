@@ -1,0 +1,123 @@
+# CR 702 (static family) Keyword General Rules and Static Keyword Templates
+
+The group header, 702.1's general rules, and nine keywords that compile to
+statics a core check or view reads: targeting bans (hexproof, shroud,
+protection), destruction bans (indestructible), attachment rules (enchant),
+a casting ban (split second), a characteristic-defining ability (changeling),
+the phasing status, and ward, a triggered ability that belongs with
+targeting. Design: [IR, program and filters](../hld/02-ir-program-filters.md),
+[continuous effects and layers](../hld/06-layers.md),
+[replacement and prevention](../hld/07-replacement.md). Terms:
+[glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+flowchart LR
+  IR[keyword in IR] --> CO["gx-compile::keyword"]
+  CO --> TF["TargetForbid check<br/>hexproof, shroud, protection"]
+  CO --> AT["attach filter<br/>enchant, protection"]
+  CO --> RP["prevention replacement<br/>protection"]
+  CO --> BF["BlockForbid<br/>protection"]
+  CO --> TR["trigger<br/>ward"]
+  CO --> LG["legal check<br/>split second"]
+  CO --> CDA["layer 4 CDA<br/>changeling"]
+  CO --> ST["status + untap TBA<br/>phasing"]
+  TF --> TG[gx-core::target]
+  AT --> SB[control::sba 704.5m, n]
+  RP --> RI[repl_index]
+  TR --> TI[trig_index]
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `CHARS_ABILITIES` and quality operands | yes | no |
+| `STATUS` phased-out bit | yes, by every filter | `PhaseOut`, `PhaseIn` |
+| stack-zone keyword count (split second) | yes | stack push and pop |
+
+Cost per transition: a targeting check is one mask test per candidate per
+`TargetForbid`; protection's prevention is one `repl_index` probe per damage
+pair (CR 120). No allocation.
+
+## Keywords
+
+Each *Expands to* entry is written in the columns of the keyword expansion contract in [IR, program and filters](../hld/02-ir-program-filters.md): sig bit, abilities, statics, replacements, checks, cast options, instances (`independent` or `redundant`, CR 113.2c) and events. A check named here as `AttackForbid`, `BlockForbid` or `TargetForbid` is the kind of the contract's named check (for flying, `BLOCK_EVASION_FLYING` is a `BlockForbid`).
+
+| Keyword | Expands to (`gx-compile::keyword`) | Forge `Keyword` | XMage class |
+|---|---|---|---|
+| Enchant (702.5) | target filter for the Aura spell plus an attach-legality filter read by 303.4 and the 704.5m check | [`ENCHANT`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L67) | [`EnchantAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/EnchantAbility.java) |
+| Hexproof (702.11) | `TargetForbid(self, source controlled by an opponent [with quality])` | [`HEXPROOF`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L102) | [`HexproofAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/HexproofAbility.java) |
+| Indestructible (702.12) | flag read by the destroy op and by 704.5g and 704.5h | [`INDESTRUCTIBLE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L109) | [`IndestructibleAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/IndestructibleAbility.java) |
+| Protection (702.16) | four checks for one quality filter: `TargetForbid`, attach forbid (state-based), a damage prevention replacement, `BlockForbid` | [`PROTECTION`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L148) | [`ProtectionAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ProtectionAbility.java) |
+| Shroud (702.18) | `TargetForbid(self, any)` | [`SHROUD`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L170) | [`ShroudAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ShroudAbility.java) |
+| Ward (702.21) | a triggered ability on "becomes the target of an opponent's spell or ability": counter it unless its controller pays | [`WARD`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L207) | [`WardAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/WardAbility.java) |
+| Phasing (702.26) | a turn-based action in the untap step plus the phased-out status bit; every view treats phased-out objects as absent | [`PHASING`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L145) | [`PhasingAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/PhasingAbility.java) |
+| Split Second (702.61) | a `legal` check: while a split-second spell is on the stack, no spells and no non-mana activated abilities | [`SPLIT_SECOND`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L179) | [`SplitSecondAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/SplitSecondAbility.java) |
+| Changeling (702.73) | a characteristic-defining ability: every creature type, in layer 4 and in every zone | [`CHANGELING`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L36) | [`ChangelingAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ChangelingAbility.java) |
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 702 | Group title | none | `definition` | none |
+| 702.1 | Keywords name abilities defined in the rules | `gx-compile::keyword` expansion table | `compile` | follows |
+| 702.1a | "[Keyword] cost" means only that keyword's variable costs | `gx-ir::cost` keyword-cost tag on the expanded cost | `front` | follows |
+| 702.1b | A granted keyword's variable is reevaluated continuously | `gx-view::chars` keyword operands as live values (no snapshot) | `view` | unknown: variable-in-granted-keyword reevaluation unchecked |
+| 702.1c | "The same is true for" lists of keywords with variants or counters | `gx-ir::ability` list grant expanded per keyword | `front` | unknown: variable-in-granted-keyword reevaluation unchecked |
+| 702.1d | "With [keyword]" means with that ability | signature keyword bit in `gx-compile::filter` | `compile` | follows |
+| 702.5-702.5b | Enchant: restricts what an Aura targets and can be attached to | `gx-compile::keyword` Aura target and attach filters | `compile` | follows |
+| 702.5c | Enchant: several instances all apply | attach filter is the conjunction of instances | `compile` | n/a: no corpus face prints two enchant instances |
+| 702.5d | Enchant: player Auras target and attach only to players | attach filter object kind | `filter` | follows |
+| 702.11-702.11a | Hexproof: a static ability | `gx-compile::keyword` sig bit | `compile` | none |
+| 702.11b-702.11d | Hexproof: permanents, players, "hexproof from [quality]" | `gx-core::target` `TargetForbid` check | `check` | none |
+| 702.11e | Hexproof: losing hexproof loses every "hexproof from" | `gx-view::chars` ability-removal rule (layer 6) removes the family | `view` | unknown: losing hexproof removes hexproof-from: removal path unchecked |
+| 702.11f-702.11h | Hexproof: shorthand forms and redundancy | `gx-compile::keyword` expands to one check per quality | `compile` | none |
+| 702.12-702.12c | Indestructible: not destroyed by effects or lethal damage; redundant instances | `gx-core::exec` `DESTROY` and `control::sba` read the keyword bit | `check` | follows |
+| 702.16-702.16a | Protection: a static ability "from [quality]" | `gx-compile::keyword` with a quality filter operand | `compile` | none |
+| 702.16b | Protection: can't be targeted by matching spells or abilities | `gx-core::target` `TargetForbid` check | `check` | none |
+| 702.16c-702.16d | Protection: matching Auras, Equipment, Fortifications can't attach and fall off | attach filter, enforced by `gx-core::control::sba` (704.5m, 704.5n) | `check` | none |
+| 702.16e | Protection: damage from matching sources is prevented | `gx-core::replace` prevention entry in `gx-view::repl_index` | `index` | none |
+| 702.16f | Protection: can't be blocked by matching creatures | `BlockForbid` check in the combat solver | `check` | none |
+| 702.16g-702.16k | Protection: shorthand forms, "from everything", "from a player" | `gx-compile::keyword` expands to one quality filter each | `compile` | unknown: protection from a player not located |
+| 702.16m | Protection: redundant instances | one check per distinct quality | `compile` | none |
+| 702.16n-702.16p | Protection: "this effect doesn't remove" exceptions for Auras and other permanents | attach filter exception operand | `filter` | unknown: "doesn't remove" Auras not located |
+| 702.18-702.18b | Shroud: can't be the target of spells or abilities; redundant instances | `gx-core::target` `TargetForbid` check | `check` | follows |
+| 702.21-702.21b | Ward: triggered counter-unless-paid on becoming a target; ward cost timing | `gx-core::trigger` `BecameTarget` entry in `gx-view::trig_index` | `index` | follows 1 of 3; unknown 702.21b: ward {X} timing not located |
+| 702.26-702.26a | Phasing: untap-step phase in and out | `gx-core::control::step` untap prelude emits `PhaseOut` and `PhaseIn` | `frame` | follows |
+| 702.26b-702.26c | Phasing: phased-out status; treated as nonexistent | status bit in the object; `gx-view::chars` and every filter skip it | `view` | follows |
+| 702.26d | Phasing: no zone change or control change | `PhaseOut` write-set excludes `ZONE` and `CONTROLLER`; no incarnation bump | `event` | follows |
+| 702.26e-702.26f | Phasing: continuous effects still apply on return; may expire meanwhile | `gx-view::ce` keeps the affected set; durations expire normally | `view` | follows 1 of 2; unknown 702.26f: (helper) |
+| 702.26g-702.26i | Phasing: attachments phase out indirectly and return attached | `PhaseOut` cascades to attachments with an indirect flag | `event` | follows |
+| 702.26j | Phasing: no attach or unattach triggers | `PhaseOut` and `PhaseIn` are not attach events for `trig_index` | `index` | follows |
+| 702.26k | Phasing: a departing owner's phased-out permanents leave too | `gx-core::control::game` player departure | `frame` | unknown: (helper) |
+| 702.26m | Phasing: a skipped untap step skips phasing | untap prelude runs only inside the untap step | `frame` | follows |
+| 702.26n | Phasing: multiplayer departures may exile phased-out permanents | `gx-core::control::game` departure rules (CR 800.4) | `frame` | unknown: (helper) |
+| 702.26p | Phasing: redundant instances | sig bit, instances `redundant` | `compile` | follows |
+| 702.61-702.61c | Split second: no casting or non-mana activation while it is on the stack; triggers and special actions still happen | `gx-core::legal` stack check over a stack-zone keyword count | `check` | follows |
+| 702.73-702.73a | Changeling: has every creature type in all zones | `gx-view::chars` layer 4 characteristic-defining entry in `ce` | `view` | follows |
+
+## How the reference engines do it
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`crcoverage/702-keyword-abilities.md`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/crcoverage/702-keyword-abilities.md) | mostly correct; some not established | Coverage: hexproof's "from" removal path and protection from a player are not located (702.11e, 702.16k notes); phasing helpers unchecked (702.26f, k, n). |
+| Forge | `Keyword` entries in the table | not established | Keywords are enum entries whose behaviour is spread over targeting, attachment and damage code; not read for this doc. |
+| XMage | ability classes in the table | not established | Each keyword is a static ability class consulted by targeting and damage code; not read for this doc. |
+| phase.rs | `Keyword` enum on objects | not established | Not read for this doc. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Hexproof creature targeted by its controller's spell: legal; by an opponent's: not offered | 702.11b |
+| Losing hexproof also loses hexproof from blue | 702.11e |
+| Protection from red: red Aura falls off as a state-based action; red damage prevented; red creature can't block it | 702.16c, 702.16e, 702.16f |
+| Indestructible creature with lethal damage stays | 702.12b |
+| Phased-out creature: its Aura phases out with it and returns attached; no attach trigger | 702.26g, 702.26i, 702.26j |
+| Split second on the stack: only mana abilities and triggers | 702.61b |
+| Changeling card in the library counts as a Goblin for a search | 702.73a |
+| Ward {2} triggered by an opponent's targeted spell, unpaid: spell countered | 702.21a |
+
+## Glossary additions
+
+- **TargetForbid**, **AttackForbid**, **BlockForbid**: check kinds; see [combat](../hld/10-combat.md#algorithms).

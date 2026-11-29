@@ -1,0 +1,88 @@
+# CR 506 Combat Phase
+
+The combat phase is five `Step` frames, and its state is the combatant table
+under the `COMBAT` facet. Who may attack whom is the solver's pair graph;
+removal from combat is one event, `RemoveFromCombat`, emitted inside every
+event that causes it. Design: [combat](../hld/10-combat.md); step frames:
+[turn, priority and the control stack](../hld/04-control-stack.md). Terms:
+[glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+flowchart LR
+  ZM[ZoneMove] --> R
+  CC[ChangeControl or protector change] --> R
+  PO[PhaseOut] --> R
+  RG[Regenerate] --> R
+  FX["effect: remove from combat"] --> R
+  TL["derive: attacked planeswalker or battle<br/>lost its type; combatant stopped being a creature"] --> R
+  R["RemoveFromCombat obj"] --> A[clear combat_ix, drop BlockPairs]
+  A --> B{was it attacked?}
+  B -- yes --> C["its attackers: target = none (506.4c)"]
+  R --> D["blocked flags unchanged (509.1h)"]
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `COMBAT` | yes | `RemoveFromCombat`, `DeclareAttackers`, `DeclareBlockers`, `EndCombat` |
+| `CHARS_TYPES` of combatants | yes, at `derive` | no |
+| `CONTROLLER`, `ZONE` | yes | by the causing event |
+
+Cost per transition: removal is O(pairs of that combatant), at most 256. No
+allocation.
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 506 | Group title | none | `definition` | none |
+| 506.1 | Five steps; blockers and damage skipped with no attackers; a second damage step with first strike | `gx-core::control::step` step list | `frame` | follows |
+| 506.2 | Attacking player is the active player; who may be attacked in two-player games | `gx-core::control::combat` defender set in `CombatHeader.defending_mask` | `frame` | follows |
+| 506.2a | Multiplayer defending players: all opponents, or one chosen (507.1) | `gx-core::control::game` variant flags, read by `gx-core::control::combat` | `frame` | follows |
+| 506.2b | Shared team turns: attacking and defending teams | `gx-core::control::game` team variant (CR 805), read by `gx-core::control::combat` | `frame` | n/a: shared team turns not offered |
+| 506.3 | Only creatures attack or block; only players, planeswalkers, battles are attacked | `gx-core::control::combat` solver pair graph node kinds | `check` | follows |
+| 506.3a | Noncreature put onto the battlefield attacking or blocking is never a combatant | `gx-core::zone` enter-attacking path: no combatant row | `check` | follows |
+| 506.3b | Entering attacking under a non-attacking player: not attacking | `gx-core::zone` enter-attacking path | `check` | partial: non-active controller's enters-attacking not rejected |
+| 506.3c | Entering attacking a gone player or permanent: not attacking | `gx-core::zone` enter-attacking path, target resolve | `check` | follows |
+| 506.3d | Entering attacking after declare attackers: unblocked | `gx-core::event` `EnterAttacking` sets `forced_unblocked` | `event` | follows |
+| 506.3e | Entering blocking an attacker not attacking that player: not blocking | `gx-core::zone` enter-blocking path | `check` | follows |
+| 506.3f-506.3g | A battle never becomes an attacking or blocking creature | `gx-core::zone` enter paths and `gx-core::control::combat` `BecomeCombatant` guard | `check` | not-impl: SILENT but unreachable: no printed creature battle; a battle becomes... |
+| 506.4 | Removal from combat: leaves, control or protector change, phase out, effect, type loss, regenerate | `gx-core::event` `RemoveFromCombat`, emitted inside `ZoneMove`, `ChangeControl`, `PhaseOut`, `Regenerate` | `event` | partial: attacked planeswalker stays attacked after control change or type loss |
+| 506.4a | Restrictions read only at declaration; later effects do not remove | solver runs only in declaration frames | `check` | follows |
+| 506.4b | Tapping or untapping a combatant changes nothing | `Tap` write-set excludes `COMBAT` | `event` | follows |
+| 506.4c | Attacker of a removed planeswalker or battle stays attacking nothing | `RemoveFromCombat` sets attackers' `target` to none | `event` | follows |
+| 506.4d-506.4e | Blocker-planeswalker and planeswalker-battle double roles leave only when both roles end | `derive` type refresh on combatant rows, then `RemoveFromCombat` | `view` | partial: blocker half via noncreature scan; attacked type loss not modelled |
+| 506.5 | Attacks alone, is attacking alone, blocks alone | `gx-ir::filter` predicates over `COMBAT` | `filter` | follows |
+| 506.6 | Attacks a player alone | `gx-ir::filter` predicates over `COMBAT` | `filter` | follows |
+| 506.7 | Had to attack: requirement active at declaration | `Combatant.had_to_attack`, set by `DeclareAttackers` | `event` | follows |
+| 506.8 | Cast or activate only before or after a combat point | `gx-core::legal` timing check over `CombatHeader.flags` | `check` | follows |
+| 506.8a-506.8b | Before or after attackers or blockers are declared means the turn-based action | `legal` timing check reads the step, not the declaration count | `check` | follows |
+| 506.8c-506.8d | Several combat phases: "during combat" any; otherwise the first | `legal` timing check reads `CombatHeader.phase_ix` | `check` | follows |
+| 506.8e-506.8f | Skipped declare blockers: before means before declare attackers ends; after-blockers spells cannot be cast | `legal` timing check reads the 508.8 skip flag | `check` | follows 1 of 2; deviates 506.8f: D13: after-blockers window admitted in end of... |
+| 506.8g | Same timing rules for abilities | `gx-core::legal` shares the check with `control::activate` | `check` | follows |
+
+## How the reference engines do it
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`removeNoncreatureCombatants`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/combat_removal.go), [`apply_zone.go#move`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/apply_zone.go) | partial | Coverage: 21 of 30 follow. 506.4 partial: an attacked planeswalker stays attacked after a control change or type loss. 506.8f deviates: an after-blockers window opens in end of combat when blockers were skipped. |
+| Forge | [`Combat.removeFromCombat`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/combat/Combat.java#L602), [`removeAbsentCombatants`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/combat/Combat.java#L641) | 506.4 partial; others not established | Removal is a sweep for cards no longer on the battlefield or no longer creatures, run at fixed points, not at the moment of the change. |
+| XMage | [`Combat.removeFromCombat`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/combat/Combat.java#L1619), [`checkForRemoveFromCombat`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/combat/Combat.java#L171) | 506.4 partial; others not established | Explicit removal plus a check that drops combatants that stopped being creatures; the attacked-permanent type-loss cases (506.4d, 506.4e) were not found. |
+| phase.rs | [`prune_object_from_combat`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/combat.rs#L801), [`type_changed_attacked_permanents`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/combat.rs#L962) | 506.4 correct; others not established | Pruning is called from the zone and control paths, and attacked permanents whose type changed are listed and retired, which covers 506.4's type-loss clauses. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Attacking creature regenerates: removed from combat, deals no damage | 506.4 |
+| Attacked planeswalker changes control: removed; attacker stays attacking, deals no damage unblocked | 506.4, 506.4c |
+| Blocking animated planeswalker that is also attacked stops being a creature: still attacked, no longer blocking | 506.4d |
+| Tapping a blocker after blocks: still blocks, still deals damage | 506.4b |
+| Token put onto the battlefield attacking under an opponent's control: not attacking | 506.3b |
+| Second combat phase: "cast only before blockers" spell legal only in the first | 506.8d |
+| Blockers skipped: "only after blockers are declared" spell not castable | 506.8f |
+
+## Glossary additions
+
+- **combatant** and **COMBAT**: see [combat](../hld/10-combat.md#glossary-additions).

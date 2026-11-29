@@ -1,0 +1,104 @@
+# CR 702 (costs family) Alternative, Additional and Reducing Costs
+
+Fourteen keywords change what a spell costs or how it is paid. Each compiles
+to one or more **cast options** that the `Cast` frame lists at CR 601.2b,
+plus, where the keyword says so, a flag on the stack object, a cast trigger
+or an enters trigger. No keyword here adds a frame: the 601.2b, 601.2f and
+601.2h stages of `Cast` are the only places they act. Design:
+[casting, activating and resolving](../hld/05-cast-resolve.md),
+[IR, program and filters](../hld/02-ir-program-filters.md). Terms:
+[glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+flowchart LR
+  IR[keyword in IR] --> CO["gx-compile::keyword"]
+  CO --> ALT["alternative-cost cast option<br/>evoke, prowl, overload, morph"]
+  CO --> ADD["additional-cost cast option<br/>buyback, kicker, entwine, replicate,<br/>conspire, splice"]
+  CO --> RED["cost reduction<br/>affinity, offering"]
+  CO --> PAY["payment option<br/>convoke, delve"]
+  ALT & ADD --> B["Cast 601.2b: Choose options"]
+  RED --> F["Cast 601.2f: total cost"]
+  PAY --> H["Cast 601.2h: payment"]
+  ADD --> FL["stack object flags:<br/>kicked, replicate count, buyback"]
+  FL --> R[conditions and triggers read flags]
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `ZONE` of the card, `HISTORY` (prowl) | yes | no |
+| `TAPPED` (convoke, conspire), graveyard (delve) | yes | by the payment events |
+| stack object option flags | yes, by conditions | `Cast` 601.2b |
+
+Cost per transition: one `Choose` per option offered at 601.2b; `cast_cand`
+lists a card once per cast option it can use. No allocation.
+
+## Keywords
+
+Each *Expands to* entry is written in the columns of the keyword expansion contract in [IR, program and filters](../hld/02-ir-program-filters.md): sig bit, abilities, statics, replacements, checks, cast options, instances (`independent` or `redundant`, CR 113.2c) and events. A check named here as `AttackForbid`, `BlockForbid` or `TargetForbid` is the kind of the contract's named check (for flying, `BLOCK_EVASION_FLYING` is a `BlockForbid`).
+
+| Keyword | Expands to (`gx-compile::keyword`) | Forge `Keyword` | XMage class |
+|---|---|---|---|
+| Buyback (702.27) | additional-cost cast option; resolution routine ends with "to hand" instead of "to graveyard" | [`BUYBACK`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L32) | [`BuybackAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/BuybackAbility.java) |
+| Kicker (702.33) | additional-cost cast options (one per kicker cost, multikicker a count); a `kicked` flag per cost on the stack object read by conditions | [`KICKER`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L113) | [`KickerAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/KickerAbility.java) |
+| Morph (702.37) | an alternative-cost cast option "face down" (CR 708) plus a special action to turn face up for the morph cost; megamorph adds a +1/+1 counter | [`MORPH`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L131) | [`MorphAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/MorphAbility.java) |
+| Affinity (702.41) | a cost reduction static over a filter count | [`AFFINITY`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L12) | [`AffinityAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/AffinityAbility.java) |
+| Entwine (702.42) | additional-cost cast option that selects every mode | [`ENTWINE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L70) | [`EntwineAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/EntwineAbility.java) |
+| Splice (702.47) | a cast option on another spell: reveal and add this card’s text and cost while it stays in hand | [`SPLICE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L178) | [`SpliceAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/SpliceAbility.java) |
+| Offering (702.48) | a flash-like permission plus an alternative cost reduction by sacrificing a matching permanent | [`OFFERING`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L138) | [`OfferingAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/OfferingAbility.java) |
+| Convoke (702.51) | a payment option: tapping untapped creatures pays generic or a matching colour | [`CONVOKE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L42) | [`ConvokeAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ConvokeAbility.java) |
+| Replicate (702.56) | additional-cost cast option paid any number of times, then a cast trigger copies the spell per payment | [`REPLICATE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L163) | [`ReplicateAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ReplicateAbility.java) |
+| Delve (702.66) | a payment option: exiling cards from the graveyard pays generic mana | [`DELVE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L52) | [`DelveAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/DelveAbility.java) |
+| Evoke (702.74) | an alternative-cost cast option plus an enters trigger "if evoked, sacrifice" | [`EVOKE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L76) | [`EvokeAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/EvokeAbility.java) |
+| Prowl (702.76) | an alternative-cost cast option gated by a turn history test (a matching creature dealt combat damage to a player) | [`PROWL`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L152) | [`ProwlAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ProwlAbility.java) |
+| Conspire (702.78) | additional-cost cast option (tap two untapped creatures sharing a colour) plus a cast trigger that copies | [`CONSPIRE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L41) | [`ConspireAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ConspireAbility.java) |
+| Overload (702.96) | an alternative-cost cast option that rewrites "target" to "each" in the routine | [`OVERLOAD`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L140) | [`OverloadAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/OverloadAbility.java) |
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 702.27-702.27a | Buyback: optional additional cost; the spell returns to hand as it resolves | `gx-core::control::cast` cast option at 601.2b; `control::resolve` destination | `op` | follows |
+| 702.33-702.33c | Kicker: optional additional costs, "and/or", multikicker | `gx-core::control::cast` cast options at 601.2b, counted for multikicker | `decision` | follows |
+| 702.33d-702.33g | Kicker: kicked status, linked abilities, targets only when kicked | `gx-ir::value` `Kicked(cost)` read by conditions; targets chosen at 601.2c only when kicked | `op` | follows |
+| 702.33h | Kicker: sticker kicker | `gx-compile::keyword` kicker plus an additional-cost static | `compile` | unknown: sticker kicker (Unfinity) not checked |
+| 702.37-702.37d | Morph and megamorph: casting face down as a 2/2 for {3} | `gx-core::control::cast` face-down cast option (CR 708.4) | `frame` | follows |
+| 702.37e-702.37g | Morph: turning face up as a special action; X in the morph cost | `gx-core::legal` special action, `TurnFaceUp` event | `event` | follows 2 of 3; n/a 702.37g: cross-reference to 708 |
+| 702.41-702.41b | Affinity: costs {1} less for each matching permanent; instances are cumulative | `gx-core::cost` total, reduction step 601.2f | `op` | follows |
+| 702.42-702.42b | Entwine: pay to choose all modes of a modal spell | `gx-core::control::cast` mode choice 601.2b with an entwine cost | `decision` | follows |
+| 702.47-702.47e | Splice: splice onto a subtype: reveal, pay, add the effect; the card stays in hand | `gx-core::control::cast` splice step at 601.2b; spliced routine appended | `frame` | follows |
+| 702.48-702.48c | Offering: cast any time you could cast an instant by sacrificing a matching permanent, reducing the cost | `gx-core::control::cast` cast option with a sacrifice cost and a reduction | `op` | follows |
+| 702.51-702.51d | Convoke: tap creatures to help pay; convoked creatures are recorded | `gx-core::cost` payment step 601.2h with creature taps; `mana_potential` counts them | `op` | follows |
+| 702.56-702.56b | Replicate: pay any number of times; copy once per payment | `gx-core::control::cast` counted cast option plus a cast trigger in `trig_index` | `index` | follows |
+| 702.66-702.66c | Delve: exile graveyard cards to pay generic mana; not an additional cost | `gx-core::cost` payment step 601.2h | `op` | follows |
+| 702.74-702.74a | Evoke: alternative cost; sacrificed on entering when evoked | `gx-core::control::cast` cast option plus an enters trigger | `frame` | follows |
+| 702.76-702.76a | Prowl: alternative cost if a creature of a shared type dealt combat damage to a player this turn | `gx-core::control::cast` cast option with a `HISTORY` condition | `check` | follows |
+| 702.78-702.78b | Conspire: tap two creatures sharing a colour as you cast; copy the spell | `gx-core::control::cast` cast option plus a cast trigger in `trig_index` | `index` | follows |
+| 702.96-702.96c | Overload: alternative cost; the text’s "target" becomes "each" | `gx-core::control::cast` cast option selecting the overloaded routine compiled beside the normal one | `compile` | follows |
+
+## How the reference engines do it
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`crcoverage/702-keyword-abilities.md`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/crcoverage/702-keyword-abilities.md) | mostly correct | Coverage: every id of these keywords that gorge rows follows except sticker kicker (702.33h, unknown) and the overload subrules gorge has no row for. |
+| Forge | `Keyword` entries in the table | not established | Costs are `SpellAbility` variants built from keyword strings; not read for this doc. |
+| XMage | ability classes in the table | not established | Alternative costs are `AlternativeSourceCosts` classes, additional costs `OptionalAdditionalCost`; not read for this doc. |
+| phase.rs | `Keyword` enum | not established | Not read for this doc. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Kicked spell with a kicked-only target: target chosen only when kicked | 702.33g |
+| Multikicker paid three times: the count is read at resolution | 702.33c |
+| Morph creature turned face up in response: special action, no stack | 702.37e |
+| Affinity for artifacts with three artifacts: {3} less, never below the colored part | 702.41a |
+| Convoke with a green creature pays {G} | 702.51a |
+| Delve exiles two cards: the spell's mana value is unchanged | 702.66a |
+| Evoked creature: enters, sacrifice trigger, its enters trigger also resolves | 702.74a |
+| Overloaded spell has no targets and affects each matching object | 702.96 |
+
+## Glossary additions
+
+- **cast option**: an alternative cost, additional cost or permission that the `Cast` frame offers at CR 601.2b, or a payment method it offers at 601.2h. A keyword expands into cast options.

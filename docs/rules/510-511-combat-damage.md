@@ -1,0 +1,88 @@
+# CR 510 to 511 Combat Damage and End of Combat
+
+Combat damage is the `CombatDamage` frame: it picks this step's
+participants from the first-strike snapshot, asks for divisions only where a
+choice exists, and hands every assignment to one `DEAL_DAMAGE` as one batch.
+The end of combat clears the `COMBAT` facet with one event. Design:
+[combat](../hld/10-combat.md); damage: [CR 120](120-damage.md). Terms:
+[glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+sequenceDiagram
+  participant St as Step (CombatDamage)
+  participant CD as CombatDamage frame
+  participant Ch as control::choose
+  participant Op as DEAL_DAMAGE
+  participant Sba as Sba frame
+  St->>CD: push; first step if snapshot is not empty (510.4)
+  loop attackers, then each defender's blockers (510.1)
+    CD->>CD: amount = power; skip if 0 or less (510.1a)
+    alt one recipient, no trample, no option
+      CD->>CD: assign all (510.1b-d)
+    else a choice exists
+      CD->>Ch: amount for recipient i, bounded (702.19b lethal first)
+    end
+  end
+  CD->>Op: all assignments, batch id (510.2)
+  Op-->>Sba: DAMAGE, LIFE, COUNTERS dirty
+  Sba-->>St: triggers, then Priority (510.3, 510.3a)
+  St->>CD: push the regular step when the first step ran
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `COMBAT`, `first_strike_snap` | yes | snapshot at the first step |
+| `CHARS_PT`, `CHARS_ABILITIES` (first strike, double strike, trample, deathtouch, banding) | yes | no |
+| `DAMAGE` (for lethal, 702.19b) | yes | through `DEAL_DAMAGE` |
+| `COMBAT` at end of combat | no | `EndCombat` |
+
+Cost per transition: O(combatants) to collect, one `Choose` per split, one
+`DEAL_DAMAGE` (CR 120 cost). The assignment buffer is the batch record in
+the store's pending area (256 entries). No allocation.
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 510 | Group title | none | `definition` | none |
+| 510.1 | Active player assigns attackers' damage, then defending players blockers'; no stack | `CombatDamage` frame: attackers in slot order, then defending players in APNAP order | `frame` | follows |
+| 510.1a | Assign damage equal to power; 0 or less assigns nothing | `CombatDamage` reads `chars` power; skips power <= 0 | `frame` | follows |
+| 510.1b | Unblocked: to what it attacks; attacking nothing assigns nothing | `CombatDamage` reads `Combatant.target` | `frame` | follows |
+| 510.1c | Blocked: to its blockers; none left assigns nothing; one gets all; several divided as chosen | per-recipient amount `Choose` when blockers > 1 | `decision` | partial: D5: trample assignment automatic |
+| 510.1d | Blocking: to the attackers it blocks, divided as chosen when several | per-recipient amount `Choose` when blocked attackers > 1 | `decision` | follows |
+| 510.1e | The total assignment is checked; illegal assignment is reversed | bounded remainders make every assignment legal; `verify` rechecks the total | `check` | follows |
+| 510.2 | All assigned combat damage is dealt at once; no priority in between | one `DEAL_DAMAGE` with one batch id (CR 120.4) | `op` | partial: D14: replacement-order ask splits the pass with SBAs between |
+| 510.3 | Active player gets priority | `gx-core::control::priority` after the frame pops | `frame` | follows |
+| 510.3a | Damage and state-based action triggers go on the stack first | `Sba` frame, then `TriggerOrder`, then `Priority` | `frame` | follows |
+| 510.4 | First or double strike at step start: a first damage step for them, then a second for the rest and double strikers | `CombatHeader.first_strike_snap`; `Step` pushes two `CombatDamage` frames | `frame` | partial: D7: one gorge step; StepChange does not name the first-strike step,... |
+| 511 | Group title | none | `definition` | none |
+| 511.1 | End of combat has no turn-based action; priority | `gx-core::control::step` EndCombat | `frame` | follows |
+| 511.2 | "At end of combat" triggers; "until end of combat" ends with the phase | step-begin event for triggers; `ce` duration `EndOfCombat` expires at `EndCombat` | `event` | partial: continuous effects follow; UntilEndOfCombat delayed triggers still... |
+| 511.3 | All combatants removed from combat as the step ends; postcombat main follows | `EndCombat` event clears `COMBAT` | `event` | follows |
+
+## How the reference engines do it
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`damageStep`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/combat.go#L2309), [`actsThisDamageStep`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/combat.go#L2222) | 510.4 partial; 510.1c partial; others correct | Coverage: 9 of 15 follow, 4 partial. Assignments are computed against the pre-step state and applied together. Trample's excess goes to the player automatically (510.1c note), and the two damage steps share one gorge step value (510.4 note). |
+| Forge | [`Combat.assignAttackersDamage`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/combat/Combat.java#L761), [`dealAssignedDamage`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/combat/Combat.java#L928) | 510.1, 510.2, 510.4 correct | Damage goes into one damage table that is dealt in a single call. A blocked attacker with no blockers left assigns nothing unless it tramples. An optional legacy ordering of blockers survives behind a flag. |
+| XMage | [`CombatDamageStep.beginStep`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/turn/CombatDamageStep.java#L54), [`CombatGroup.dealsDamageThisStep`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/combat/CombatGroup.java#L234) | 510.2, 510.4 correct | All groups assign, then all apply, then the simultaneous damage batch fires before state-based actions. The first damage step is skipped when no combatant has first or double strike. |
+| phase.rs | [`resolve_combat_damage`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/combat_damage.rs#L118), [`deals_in_substep`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/combat_damage.rs#L479) | 510.4 correct; others not established | The first-strike participants are fixed once and stored; the regular sub-step admits creatures outside that set and current double strikers. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Blocked 0-power attacker: no damage event at all | 510.1a |
+| Attacker blocked by two: its controller divides 3 as 2 and 1 | 510.1c |
+| Blocker blocking two attackers divides its damage | 510.1d |
+| Lifelink attacker and blocker: two life gains in one batch, one trigger batch | 510.2, 702.15e |
+| First striker kills its blocker; the blocker deals no damage | 510.4 |
+| "Until end of combat" pump ends before the postcombat main phase | 511.2 |
+| A creature that left and returned during combat is not a combatant at end of combat | 511.3 |
+
+## Glossary additions
+
+- **first-strike snapshot**: see [combat](../hld/10-combat.md#glossary-additions).

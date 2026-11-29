@@ -1,0 +1,119 @@
+# CR 702 (zone family) Activated Keywords and Cast-From-Zone Permissions
+
+Twenty-one keywords grant an activated ability, a permission to cast from a
+zone other than the hand, or a replacement that moves the card into such a
+zone. All of them compile to ordinary activated abilities, cast permissions
+read by `cast_cand`, triggers and replacements: none needs a frame of its
+own. What they share is a zone gate: the ability or permission exists only
+while the card is in a given zone. Design:
+[casting, activating and resolving](../hld/05-cast-resolve.md),
+[triggered abilities](../hld/08-triggers.md),
+[replacement and prevention](../hld/07-replacement.md). Terms:
+[glossary](../glossary.md).
+
+## Mechanism
+
+```mermaid
+flowchart TB
+  IR[keyword in IR] --> CO["gx-compile::keyword"]
+  CO --> AA["activated ability with a zone gate<br/>hand: cycling, transmute, forecast, ninjutsu, reinforce<br/>graveyard: unearth, scavenge<br/>battlefield: equip, fortify, level up, aura swap, transfigure"]
+  CO --> CP["cast permission with a zone gate<br/>graveyard: flashback, retrace; exile: madness, suspend, rebound<br/>timing: flash"]
+  CO --> RP["replacement<br/>flashback exile, madness discard, dredge draw, rebound"]
+  CO --> TR["trigger<br/>recover, miracle, suspend, rebound"]
+  AA & CP --> CC["cast_cand: per zone, refreshed when ZONE is dirty"]
+  RP --> RI[repl_index]
+  TR --> TI[trig_index]
+```
+
+| Facet | Read | Written |
+|---|---|---|
+| `ZONE` | yes: the zone gate | no |
+| `COUNTERS` (suspend, level up) | yes | by the routines |
+| `HISTORY` (first card drawn, cast from hand) | yes | draw and cast events |
+
+Cost per transition: `cast_cand` refreshes a card's entries only when its
+`ZONE` or a read facet is dirty. No allocation.
+
+## Keywords
+
+Each *Expands to* entry is written in the columns of the keyword expansion contract in [IR, program and filters](../hld/02-ir-program-filters.md): sig bit, abilities, statics, replacements, checks, cast options, instances (`independent` or `redundant`, CR 113.2c) and events. A check named here as `AttackForbid`, `BlockForbid` or `TargetForbid` is the kind of the contract's named check (for flying, `BLOCK_EVASION_FLYING` is a `BlockForbid`).
+
+| Keyword | Expands to (`gx-compile::keyword`) | Forge `Keyword` | XMage class |
+|---|---|---|---|
+| Equip (702.6) | an activated ability, sorcery timing, "attach to target creature you control"; variants change the target filter | [`EQUIP`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L72) | [`EquipAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/EquipAbility.java) |
+| Flash (702.8) | a timing permission: cast any time you could cast an instant | [`FLASH`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L87) | [`FlashAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/FlashAbility.java) |
+| Cycling (702.29) | an activated ability that works only in hand: pay, discard this card, draw; typecycling searches instead | [`CYCLING`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L46) | [`CyclingAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/CyclingAbility.java) |
+| Flashback (702.34) | a cast permission from the graveyard with an alternative cost, plus a replacement exiling it instead of any other zone change | [`FLASHBACK`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L88) | [`FlashbackAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/FlashbackAbility.java) |
+| Madness (702.35) | a replacement (discard to exile), a trigger, and a cast permission from exile with the madness cost | [`MADNESS`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L121) | [`MadnessAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/MadnessAbility.java) |
+| Ninjutsu (702.49) | an activated ability from hand: return an unblocked attacker, put this onto the battlefield tapped and attacking | [`NINJUTSU`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L136) | [`NinjutsuAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/NinjutsuAbility.java) |
+| Dredge (702.52) | a replacement of a draw: mill N and return this card instead | [`DREDGE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L63) | [`DredgeAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/DredgeAbility.java) |
+| Transmute (702.53) | an activated ability from hand, sorcery timing: search for a card with the same mana value | [`TRANSMUTE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L197) | [`TransmuteAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/TransmuteAbility.java) |
+| Forecast (702.57) | an activated ability from hand, only in its owner’s upkeep, once per turn, revealing the card | none | [`ForecastAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ForecastAbility.java) |
+| Recover (702.59) | a trigger from the graveyard when a creature goes there: pay or exile this | [`RECOVER`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L158) | [`RecoverAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/RecoverAbility.java) |
+| Suspend (702.62) | a special action from hand (exile with time counters), an upkeep trigger removing a counter, and a trigger casting it without paying when the last is removed | [`SUSPEND`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L190) | [`SuspendAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/SuspendAbility.java) |
+| Aura Swap (702.65) | an activated ability: exchange this Aura with an Aura card in hand | [`AURA_SWAP`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L20) | [`AuraSwapAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/AuraSwapAbility.java) |
+| Fortify (702.67) | an activated ability, sorcery timing, "attach to target land you control" | [`FORTIFY`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L92) | [`FortifyAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/FortifyAbility.java) |
+| Transfigure (702.71) | an activated ability, sorcery timing: sacrifice, search for a creature with the same mana value | [`TRANSFIGURE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L196) | none |
+| Reinforce (702.77) | an activated ability from hand: discard, put +1/+1 counters on a creature | [`REINFORCE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L161) | [`ReinforceAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ReinforceAbility.java) |
+| Retrace (702.81) | a cast permission from the graveyard with an additional cost of discarding a land | [`RETRACE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L164) | [`RetraceAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/RetraceAbility.java) |
+| Unearth (702.84) | an activated ability from the graveyard, sorcery timing: return with haste, exile at end step or when it would leave | [`UNEARTH`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L203) | [`UnearthAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/UnearthAbility.java) |
+| Level Up (702.87) | an activated ability, sorcery timing: add a level counter; level bands are statics conditioned on counters | [`LEVEL_UP`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L117) | [`LevelUpAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/LevelUpAbility.java) |
+| Rebound (702.88) | a replacement (resolving from hand: exile instead of graveyard) plus a delayed upkeep trigger to cast it free | [`REBOUND`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L157) | [`ReboundAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ReboundAbility.java) |
+| Miracle (702.94) | a static on the first card drawn in a turn: reveal, trigger, cast for the miracle cost | [`MIRACLE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L127) | [`MiracleAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/MiracleAbility.java) |
+| Scavenge (702.97) | an activated ability from the graveyard, sorcery timing: exile it, counters equal to its power | [`SCAVENGE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L168) | [`ScavengeAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ScavengeAbility.java) |
+
+## Rule map
+
+| CR | Subject | Home | Mechanism | gorge |
+|---|---|---|---|---|
+| 702.6-702.6e | Equip: attach to a creature you control, sorcery speed; restrictions, several equip abilities, equip planeswalker | `gx-core::control::activate` activated ability with sorcery timing; `Attach` op | `op` | follows |
+| 702.8-702.8b | Flash: cast at instant speed | `gx-view::cast_cand` timing test | `check` | follows |
+| 702.29-702.29b | Cycling: activated from hand; the ability exists in every zone | `gx-core::control::activate` zone-gated activated ability listed by `gx-view::cast_cand` | `view` | follows |
+| 702.29c-702.29d | Cycling: "when you cycle" and "cycles or discards" triggers | `gx-core::trigger` `Cycled` and `Discard` events in one batch | `index` | follows |
+| 702.29e-702.29f | Cycling: typecycling is cycling | `gx-compile::keyword` typecycling expands to a cycling ability with a search routine | `compile` | follows 1 of 2; partial 702.29f: Activated.Cycling matchers skip typecycling... |
+| 702.34-702.34a | Flashback: cast from the graveyard for the flashback cost; exiled when it would leave the stack | `gx-view::cast_cand` graveyard permission plus a `repl_index` exile replacement | `index` | follows |
+| 702.35-702.35c | Madness: discard into exile, trigger, cast for the madness cost; left in exile otherwise | `gx-view::repl_index` discard replacement plus a `trig_index` entry | `index` | follows 1 of 4; partial 702.35a: mandatory exile; granted madness ignored (printed...; unknown 702.35c: (helper) |
+| 702.49-702.49d | Ninjutsu: return an unblocked attacker you control; enters tapped and attacking the same target | `gx-core::control::activate` hand-zone activated ability, `EnterAttacking` (508.4) | `op` | follows |
+| 702.52-702.52b | Dredge: instead of drawing, mill N and return this card; only with N cards in library | `gx-view::repl_index` draw replacement | `index` | follows |
+| 702.53-702.53b | Transmute: pay, discard, search for a card with equal mana value; sorcery speed | `gx-core::control::activate` hand-zone activated ability | `op` | follows |
+| 702.57-702.57b | Forecast: reveal from hand during your upkeep, once each turn | `gx-core::control::activate` hand-zone ability with an upkeep and once-per-turn check | `check` | not-impl: SILENT: upkeep/once/hand gate unmodelled |
+| 702.59-702.59a | Recover: when a creature goes to your graveyard, pay to return this card or exile it | `gx-core::trigger` graveyard-zone entry in `trig_index` | `index` | follows |
+| 702.62-702.62b | Suspend: three abilities; what "suspended" means | `gx-compile::keyword` special action, upkeep trigger, last-counter trigger | `compile` | deviates: the action, the upkeep tick and the final-counter cast are turn... |
+| 702.62c | Suspend: prohibitions on casting checked as you suspend | `gx-core::legal` special action check reads casting prohibitions | `check` | deviates: the action, the upkeep tick and the final-counter cast are turn... |
+| 702.62d | Suspend: casting it follows alternative cost rules | `gx-core::control::cast` cast option "without paying" (601.2b, 601.2f-h) | `frame` | deviates: the action, the upkeep tick and the final-counter cast are turn... |
+| 702.65-702.65b | Aura Swap: exchange this Aura with an Aura card in your hand | `gx-core::control::activate` activated ability; `Exchange` op | `op` | not-impl: LOUD (1) |
+| 702.67-702.67c | Fortify: attach to a land you control, sorcery speed | `gx-core::control::activate` activated ability; `Attach` op | `op` | follows |
+| 702.71-702.71a | Transfigure: sacrifice this, search for a creature card with equal mana value | `gx-core::control::activate` activated ability | `op` | not-impl: LOUD (1) |
+| 702.77-702.77b | Reinforce: discard this card to put counters on target creature, instant speed | `gx-core::control::activate` hand-zone activated ability | `op` | follows |
+| 702.81-702.81a | Retrace: cast from the graveyard by discarding a land card as an additional cost | `gx-view::cast_cand` graveyard permission with an additional cost | `check` | follows |
+| 702.84-702.84a | Unearth: return from the graveyard with haste; exiled at the next end step or instead of leaving | `gx-core::control::activate` graveyard ability, delayed trigger and exile replacement | `op` | follows |
+| 702.87-702.87c | Level Up: add a level counter at sorcery speed; level-symbol abilities | `gx-core::control::activate` activated ability; level bands as `ce` statics with a counter condition | `view` | follows |
+| 702.88-702.88c | Rebound: cast from hand: exile on resolution, cast free at your next upkeep | `gx-view::repl_index` resolution destination plus a delayed trigger | `index` | follows |
+| 702.94-702.94b | Miracle: reveal as the first card drawn this turn; cast for its miracle cost from the trigger | `gx-core::trigger` draw entry with a first-draw `HISTORY` condition | `index` | follows |
+| 702.97-702.97a | Scavenge: exile from the graveyard to put +1/+1 counters equal to its power on target creature | `gx-core::control::activate` graveyard ability, sorcery timing | `op` | follows |
+
+## How the reference engines do it
+
+| Engine | Where | Verdict | Evidence |
+|---|---|---|---|
+| gorge | [`crcoverage/702-keyword-abilities.md`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/crcoverage/702-keyword-abilities.md) | mostly correct; suspend deviates; forecast absent | Coverage: suspend's pieces are turn actions rather than triggers (702.62 deviates), forecast is unmodelled (702.57), aura swap and transfigure are unregistered, madness ignores granted madness (702.35a partial). |
+| Forge | `Keyword` entries in the table | not established | Not read for this doc. |
+| XMage | ability classes in the table | not established | Forecast and transfigure have no XMage class at the pin (see the table); not read further. |
+| phase.rs | `Keyword` enum | not established | Not read for this doc. |
+
+## Scenarios
+
+| Scenario | Proves |
+|---|---|
+| Flashback spell countered: exiled, not put into the graveyard | 702.34a |
+| Madness card discarded: exiled, trigger, cast for the madness cost; if not cast, it goes to the graveyard | 702.35a |
+| Ninjutsu: the new creature attacks the planeswalker the returned creature attacked and is unblocked | 702.49a, 508.4 |
+| Dredge with fewer cards in the library than N: not offered | 702.52b |
+| Suspend: last time counter removed, cast without paying; a creature gains haste | 702.62a |
+| Unearthed creature would be bounced: exiled instead | 702.84a |
+| Miracle: second card drawn this turn cannot be revealed | 702.94a |
+| Equip at instant speed is not offered | 702.6a |
+
+## Glossary additions
+
+- **zone gate**: the zone a keyword ability or cast permission functions in; part of the ability's entry in the program.
