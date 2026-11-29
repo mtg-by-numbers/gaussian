@@ -10,8 +10,8 @@ start game
 tag game mulligan
 
 [setup]
-card p1 library "Forest" x 8
-card p2 library "Island" x 8
+card p1 library "Moss Plot" x 8
+card p2 library "Tide Shoal" x 8
 tape seating p2
 tape shuffle p1 8 7 6 5 4 3 2 1
 tape shuffle p2 1 2 3 4 5 6 7 8

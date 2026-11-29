@@ -13,7 +13,7 @@ use gx_scenario::run::{self, Engine, Observed, Outcome, Refusal};
 struct Stub;
 
 impl Engine for Stub {
-    fn setup(&mut self, _sc: &Scenario) -> Result<(), Refusal> {
+    fn setup(&mut self, _sc: &Scenario) -> Result<(), dsl::Lined<Refusal>> {
         Ok(())
     }
     fn tape(&mut self, _e: &TapeEntry) -> Result<(), Refusal> {

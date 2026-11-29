@@ -7,10 +7,10 @@ seats 2
 format duel
 
 [setup]
-card p1 library "Forest" as @first
-card p1 library "Island" as @second
-card p1 library "Swamp" as @third
-card p2 library "Forest" x 3
+card p1 library "Moss Plot" as @first
+card p1 library "Tide Shoal" as @second
+card p1 library "Fen Patch" as @third
+card p2 library "Moss Plot" x 3
 turn p1 main1
 priority p1
 

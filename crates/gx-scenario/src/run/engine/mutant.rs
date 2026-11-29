@@ -1,16 +1,21 @@
 //! `gx-scenario::run::engine::mutant`: deliberately wrong engines for the
-//! mutation check (AUDIT-w3 W3-7, REVIEW-219 F20). A scenario that passes must
-//! prove its rule, so each [`Mutation`] breaks one rule and the corpus test
-//! asserts that every passing scenario citing that rule fails on it.
+//! mutation check (AUDIT-w3 W3-7, REVIEW-219 F20, REVIEW-228 F4). A scenario
+//! that passes must prove each rule it cites: each [`Mutation`] breaks what
+//! its CR ids say, the corpus test asserts that every passing scenario citing
+//! one of them fails on it, and the ledger counts a passing scenario toward
+//! `follows` only for the ids a mutation it fails on names ([`super::super::prove`]).
 //!
-//! A mutation edits the action's operands before `exec` runs, or the store
-//! after it, outside `emit`: the wrong engine is a test fixture, never a game.
+//! A mutation edits the action's operands or setup before `exec` or
+//! `control` runs, or the store after it, outside `emit`: the wrong engine
+//! is a test fixture, never a game.
 
-use super::{Game, Layout};
-use crate::dsl::Zone;
+use super::{Game, Layout, refused};
+use crate::dsl::{Seat, TapeEntry, Verb};
+use crate::run::Refusal;
 use gx_prog::op::Opcode;
 use gx_state::store::d01_store_identity_zones::Slot;
-use gx_state::zone;
+use gx_state::zone::{self, Pos, ZoneKind, status};
+use gx_view::repl_index::stub;
 
 /// One way to break `CoreEngine`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -18,97 +23,316 @@ pub enum Mutation {
     /// The real engine.
     #[default]
     None,
-    /// Life ops act on the acting seat, not their seat operand (CR 119.3, 119.5).
-    LifeOnActor,
+    /// A life gain or loss changes no life total; its event still happens (CR 119.3).
+    LifeUnchanged,
+    /// Setting a life total writes it, with no loss or gain event (CR 119.5).
+    SetLifeSilent,
+    /// A draw takes the bottom card of the library (CR 121.1).
+    DrawFromBottom,
     /// A zone change keeps the old object: its incarnation and its tapped,
     /// damage and counter fields stay (CR 400.7).
     MoveKeepsObject,
-    /// A draw takes the bottom card of the library (CR 121.1).
-    DrawFromBottom,
+    /// A card bound for a library, hand or graveyard goes to its last
+    /// controller's, not its owner's (CR 400.3).
+    MoveToController,
+    /// The starting seat is the one after the seat the tape picks (CR 103.1).
+    SeatingIgnored,
+    /// The libraries are not shuffled at the start: no shuffle result is read (CR 103.3).
+    ShuffleSkipped,
+    /// Each opening hand is one card short (CR 103.5).
+    DealShort,
+    /// A pass changes nothing: priority stays, the step never ends (CR 117.3d, 117.4, 500.2).
+    PassIgnored,
+    /// The draw step draws nothing (CR 504.1).
+    NoTurnDraw,
+    /// The untap step untaps every seat's permanents (CR 502.3).
+    UntapEverySeat,
+    /// Cleanup discards nothing (CR 514.1).
+    NoCleanupDiscard,
+    /// Cleanup removes no damage (CR 514.2).
+    DamageStays,
+    /// No card is a replacement or prevention source (CR 614.1, 614.1a,
+    /// 614.6, 614.17c, 615.1, 615.6).
+    NoReplacements,
+    /// Only the first replacement source is one: a modified event meets no
+    /// new replacement (CR 616.2).
+    OneReplacementOnly,
+    /// A replacement choice takes another candidate than the one chosen (CR 616.1, 616.1e).
+    ReplaceChoiceIgnored,
 }
 
 impl Mutation {
-    /// Every wrong engine, with the CR id groups whose scenarios must fail on it.
-    pub const ALL: [(Mutation, &'static [&'static str]); 3] = [
-        (Mutation::LifeOnActor, &["119.3", "119.5"]),
-        (Mutation::MoveKeepsObject, &["400.7"]),
+    /// Every wrong engine, with the CR ids whose scenarios must fail on it.
+    pub const ALL: [(Mutation, &'static [&'static str]); 16] = [
+        (Mutation::LifeUnchanged, &["119.3"]),
+        (Mutation::SetLifeSilent, &["119.5"]),
         (Mutation::DrawFromBottom, &["121.1"]),
+        (Mutation::MoveKeepsObject, &["400.7"]),
+        (Mutation::MoveToController, &["400.3"]),
+        (Mutation::SeatingIgnored, &["103.1"]),
+        (Mutation::ShuffleSkipped, &["103.3"]),
+        (Mutation::DealShort, &["103.5"]),
+        (Mutation::PassIgnored, &["117.3d", "117.4", "500.2"]),
+        (Mutation::NoTurnDraw, &["504.1"]),
+        (Mutation::UntapEverySeat, &["502.3"]),
+        (Mutation::NoCleanupDiscard, &["514.1"]),
+        (Mutation::DamageStays, &["514.2"]),
+        (
+            Mutation::NoReplacements,
+            &["614.1", "614.1a", "614.6", "614.17c", "615.1", "615.6"],
+        ),
+        (Mutation::OneReplacementOnly, &["616.2"]),
+        (Mutation::ReplaceChoiceIgnored, &["616.1", "616.1e"]),
     ];
 }
 
-/// What a mutation saw before `exec` ran.
+/// What a mutation saw before an action ran.
 pub(super) struct Before {
     slots: Vec<Slot>,
+    lives: Vec<i32>,
     /// The drawing seat's library, top first.
     library: Vec<u16>,
+    /// The action was a decision verb (`control`), not an `op`.
+    decided: bool,
+}
+
+/// The kind and seat of a seat-owned zone (library, hand, graveyard).
+fn owned(z: u8, seats: usize) -> Option<(ZoneKind, usize)> {
+    (0..seats).find_map(|s| {
+        [
+            (ZoneKind::Library, zone::library(s)),
+            (ZoneKind::Hand, zone::hand(s)),
+            (ZoneKind::Graveyard, zone::graveyard(s)),
+        ]
+        .into_iter()
+        .find(|(_, n)| *n == z)
+        .map(|(k, _)| (k, s))
+    })
+}
+
+fn owned_zone(k: ZoneKind, seat: usize) -> u8 {
+    match k {
+        ZoneKind::Library => zone::library(seat),
+        ZoneKind::Hand => zone::hand(seat),
+        _ => zone::graveyard(seat),
+    }
 }
 
 impl<G: Layout> Game<G> {
-    /// Rewrites the operands of the action, before `exec`.
-    pub(super) fn mutate_operands(&self, code: Opcode, actor: u8, regs: &mut [u32; 8]) {
-        let life = matches!(
-            code,
-            Opcode::GainLife | Opcode::LoseLife | Opcode::SetLife | Opcode::PayLife
-        );
-        if self.mutation == Mutation::LifeOnActor && life && regs[0] < 8 {
-            regs[0] = u32::from(actor);
+    /// The stub id a card name keeps, as the mutation allows (07's stubs).
+    pub(super) fn stub_id(&mut self, name: &str) -> Option<u16> {
+        let id = stub::by_name(name)?;
+        let first = match self.mutation {
+            Mutation::NoReplacements => return None,
+            Mutation::OneReplacementOnly => {
+                let r = self.g.regions();
+                !(0..r.slots.len()).any(|i| {
+                    !zone::bit(r.free, i) && r.slots.get(i).is_some_and(|s| s.card >= stub::FIRST)
+                })
+            }
+            _ => true,
+        };
+        first.then_some(id)
+    }
+
+    /// A `[setup]` tape result as the mutation reads it.
+    pub(super) fn mutate_tape(&self, t: &TapeEntry) -> TapeEntry {
+        match (self.mutation, t) {
+            (Mutation::SeatingIgnored, TapeEntry::Seating(s)) if self.seats > 0 => {
+                TapeEntry::Seating(Seat((s.0 + 1) % self.seats))
+            }
+            _ => t.clone(),
         }
     }
 
-    /// The store as the mutation needs it, before `exec`.
-    pub(super) fn before(&mut self, code: Opcode, regs: &[u32; 8]) -> Option<Before> {
+    /// Breaks the deal after `control::game` dealt (CR 103.5).
+    pub(super) fn mutate_deal(&mut self) -> Result<(), Refusal> {
+        if self.mutation != Mutation::DealShort {
+            return Ok(());
+        }
+        for s in 0..self.seats as usize {
+            let mut r = self.g.regions();
+            let Some(&slot) = zone::segment(r.order, r.zones, r.index, zone::hand(s)).first()
+            else {
+                continue;
+            };
+            r.parts()
+                .move_slot(slot, zone::hand(s), zone::library(s), Pos::Top)
+                .map_err(|e| refused(format!("{e:?}")))?;
+        }
+        Ok(())
+    }
+
+    /// Runs an `op` the mutation replaces: `Some` when it did, instead of `exec`.
+    pub(super) fn mutate_op(&mut self, code: Opcode, regs: &[u32; 8]) -> Option<u32> {
+        if self.mutation != Mutation::SetLifeSilent || code != Opcode::SetLife {
+            return None;
+        }
+        let seat = usize::try_from(regs[0]).ok()?;
+        let life = regs[1] as i32;
+        self.set_life(seat, life);
+        Some(1)
+    }
+
+    /// A decision verb the mutation answers itself: `Some` when it did.
+    pub(super) fn mutate_decide(&self, verb: Verb) -> Option<u32> {
+        (self.mutation == Mutation::PassIgnored && verb == Verb::Pass).then_some(1)
+    }
+
+    /// The legal index answered for the chosen `index` of `count` at a
+    /// replacement choice (CR 616.1).
+    pub(super) fn mutate_choice(&self, index: u32, count: u32) -> u32 {
+        if self.mutation == Mutation::ReplaceChoiceIgnored && count > 1 {
+            (index + 1) % count
+        } else {
+            index
+        }
+    }
+
+    /// The store as the mutation needs it, before an action.
+    pub(super) fn before(&mut self, code: Option<Opcode>, regs: &[u32; 8]) -> Option<Before> {
         if self.mutation == Mutation::None {
             return None;
         }
         let seat = regs[0] as usize;
-        let library = if code == Opcode::Draw && seat < self.seats as usize {
-            let zn = self.zone_number(Zone::Library, seat);
+        let library = if code == Some(Opcode::Draw) && seat < self.seats as usize {
+            let zn = zone::library(seat);
             let r = self.g.regions();
             zone::segment(r.order, r.zones, r.index, zn).to_vec()
         } else {
             Vec::new()
         };
+        let r = self.g.regions();
         Some(Before {
-            slots: self.g.regions().slots.to_vec(),
+            slots: r.slots.to_vec(),
+            lives: r.seats.iter().map(|s| s.life).collect(),
             library,
+            decided: code.is_none(),
         })
     }
 
-    /// Breaks the store after `exec`.
-    pub(super) fn after(&mut self, b: Option<Before>) {
-        let Some(b) = b else { return };
-        let r = self.g.regions();
+    /// Breaks the store after an action.
+    pub(super) fn after(&mut self, b: Option<Before>) -> Result<(), Refusal> {
+        let Some(b) = b else { return Ok(()) };
         match self.mutation {
-            Mutation::MoveKeepsObject => {
-                for (s, old) in r.slots.iter_mut().zip(&b.slots) {
-                    if s.zone != old.zone && old.zone != zone::NONE && s.zone != zone::NONE {
-                        s.incarnation = old.incarnation;
-                        s.status = old.status;
+            Mutation::LifeUnchanged if !b.decided => {
+                for (s, l) in self.g.regions().seats.iter_mut().zip(&b.lives) {
+                    s.life = *l;
+                }
+            }
+            Mutation::MoveKeepsObject => self.keep_objects(&b),
+            Mutation::DrawFromBottom => self.draw_from_bottom(&b),
+            Mutation::MoveToController => self.move_to_controller(&b)?,
+            Mutation::NoTurnDraw if b.decided => {
+                self.undo_moves(&b, ZoneKind::Library, ZoneKind::Hand)?;
+            }
+            Mutation::NoCleanupDiscard if b.decided => {
+                self.undo_moves(&b, ZoneKind::Hand, ZoneKind::Graveyard)?;
+            }
+            Mutation::DamageStays if b.decided => {
+                for (s, old) in self.g.regions().slots.iter_mut().zip(&b.slots) {
+                    if s.damage == 0 && s.zone == old.zone {
                         s.damage = old.damage;
-                        s.counters_0 = old.counters_0;
-                        s.counters_1 = old.counters_1;
-                        s.counters_2 = old.counters_2;
                     }
                 }
             }
-            Mutation::DrawFromBottom => {
-                // The drawn card takes the identity of the library's bottom card.
-                let (Some(&top), Some(&bottom)) = (b.library.first(), b.library.last()) else {
-                    return;
-                };
-                let (t, m) = (top as usize, bottom as usize);
-                if t == m || t >= r.slots.len() || m >= r.slots.len() {
-                    return;
-                }
-                let (a, c) = (r.slots[t], r.slots[m]);
-                for (i, from) in [(t, c), (m, a)] {
-                    let s = &mut r.slots[i];
-                    s.card = from.card;
-                    s.face = from.face;
-                    s.cmdr = from.cmdr;
-                }
+            Mutation::UntapEverySeat if b.decided => self.untap_all(&b),
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn keep_objects(&mut self, b: &Before) {
+        for (s, old) in self.g.regions().slots.iter_mut().zip(&b.slots) {
+            if s.zone != old.zone && old.zone != zone::NONE && s.zone != zone::NONE {
+                s.incarnation = old.incarnation;
+                s.status = old.status;
+                s.damage = old.damage;
+                s.counters_0 = old.counters_0;
+                s.counters_1 = old.counters_1;
+                s.counters_2 = old.counters_2;
             }
-            Mutation::None | Mutation::LifeOnActor => {}
+        }
+    }
+
+    /// The drawn card takes the identity of the library's bottom card.
+    fn draw_from_bottom(&mut self, b: &Before) {
+        let (Some(&top), Some(&bottom)) = (b.library.first(), b.library.last()) else {
+            return;
+        };
+        let r = self.g.regions();
+        let (t, m) = (top as usize, bottom as usize);
+        let (Some(&a), Some(&c)) = (r.slots.get(t), r.slots.get(m)) else {
+            return;
+        };
+        if t == m {
+            return;
+        }
+        for (i, from) in [(t, c), (m, a)] {
+            if let Some(s) = r.slots.get_mut(i) {
+                s.card = from.card;
+                s.face = from.face;
+                s.cmdr = from.cmdr;
+            }
+        }
+    }
+
+    /// Moves every card that went into its owner's library, hand or
+    /// graveyard from under another seat's control into that seat's instead.
+    fn move_to_controller(&mut self, b: &Before) -> Result<(), Refusal> {
+        let seats = self.seats as usize;
+        for (i, old) in b.slots.iter().enumerate() {
+            let mut r = self.g.regions();
+            let Some(now) = r.slots.get(i).copied() else {
+                continue;
+            };
+            let (ctl, own) = (usize::from(old.controller()), usize::from(now.owner()));
+            if now.zone == old.zone || ctl == own || ctl >= seats {
+                continue;
+            }
+            if let Some((k, _)) = owned(now.zone, seats) {
+                r.parts()
+                    .move_slot(i as u16, now.zone, owned_zone(k, ctl), Pos::Top)
+                    .map_err(|e| refused(format!("{e:?}")))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Puts back every card that went from a `from` zone to a `to` zone.
+    fn undo_moves(&mut self, b: &Before, from: ZoneKind, to: ZoneKind) -> Result<(), Refusal> {
+        let seats = self.seats as usize;
+        for (i, old) in b.slots.iter().enumerate() {
+            let mut r = self.g.regions();
+            let Some(z) = r.slots.get(i).map(|s| s.zone) else {
+                continue;
+            };
+            let (Some((fk, _)), Some((tk, _))) = (owned(old.zone, seats), owned(z, seats)) else {
+                continue;
+            };
+            if fk == from && tk == to {
+                r.parts()
+                    .move_slot(i as u16, z, old.zone, Pos::Top)
+                    .map_err(|e| refused(format!("{e:?}")))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// When the action untapped anything, every permanent untaps.
+    fn untap_all(&mut self, b: &Before) {
+        let n = self.n();
+        let r = self.g.regions();
+        let untapped = r.slots.iter().zip(&b.slots).any(|(s, o)| {
+            o.status & status::TAPPED != 0 && s.status & status::TAPPED == 0 && s.zone == o.zone
+        });
+        if !untapped {
+            return;
+        }
+        for s in r.slots.iter_mut() {
+            if s.zone == zone::battlefield(n) {
+                s.status &= !status::TAPPED;
+            }
         }
     }
 }
