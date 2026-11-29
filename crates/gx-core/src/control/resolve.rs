@@ -223,8 +223,11 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let n = spell.targets.len().min(8);
     let t = cast::targets_of(cx.g, o, n);
     let by = si
-        .and_then(|si| cx.g.regions().slots.get(si).map(|s| s.controller()))
-        .unwrap_or(0);
+        .and_then(|si| {
+            let s = cx.g.regions().slots.get(si)?;
+            Some((s.controller(), s.stack_source))
+        })
+        .unwrap_or((0, 0));
     let colours = target::source_colours(cx, o.to_u32())?;
     let (mut live, mut dead) = (0, 0u8);
     for (i, (spec, v)) in spell.targets.iter().zip(t).enumerate() {

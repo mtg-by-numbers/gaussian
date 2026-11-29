@@ -33,7 +33,7 @@ use gx_prog::op::REGS;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 
-use crate::filter::{self, Refusal, Site};
+use crate::filter::{self, Refusal, Site, Subtypes};
 
 /// Object counter ids (`gx-view::sba_cand::counter`, the ids state-based
 /// checks read; gx-bench's family test holds them equal).
@@ -68,12 +68,14 @@ pub struct Compiled {
 
 /// Routine text under construction: lines (one op each, so a line's index
 /// is its pc) and the next free register.
-struct Text {
+struct Text<'s> {
     lines: Vec<String>,
     next: u8,
+    /// The program's subtype ids (02 "Subtypes in faces and filters").
+    st: &'s Subtypes,
 }
 
-impl Text {
+impl Text<'_> {
     fn reg(&mut self) -> Result<u8, Refusal> {
         let r = self.next;
         if u16::from(r) >= REGS {
@@ -96,8 +98,8 @@ fn obj(o: ObjRef) -> String {
 
 /// A placeholder for filter words at `off` in [`Compiled::words`]; the
 /// immediate is fixed once the mana words are counted.
-fn filter_ref(c: &mut Compiled, f: &Filter) -> Result<String, Refusal> {
-    let pf = filter::compile(f, Site::Other)?;
+fn filter_ref(c: &mut Compiled, f: &Filter, st: &Subtypes) -> Result<String, Refusal> {
+    let pf = filter::compile(f, Site::Other, st)?;
     let off = c.words.len();
     c.words.resize(off + pf.words(), 0);
     if let Some(w) = c.words.get_mut(off..) {
@@ -151,7 +153,7 @@ fn subject(s: &ObjSet) -> Subject {
     }
 }
 
-fn player(p: &PlayerRef, t: &mut Text) -> Result<String, Refusal> {
+fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(match p {
         PlayerRef::You => "ctx.controller".into(),
         PlayerRef::Target(i) => format!("r{i}"),
@@ -168,7 +170,7 @@ fn player(p: &PlayerRef, t: &mut Text) -> Result<String, Refusal> {
     })
 }
 
-fn amount(v: &Value, c: &mut Compiled, t: &mut Text) -> Result<String, Refusal> {
+fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     match v {
         Value::Fixed(n) => u16::try_from(*n)
             .map(|n| format!("#{n}"))
@@ -182,7 +184,7 @@ fn amount(v: &Value, c: &mut Compiled, t: &mut Text) -> Result<String, Refusal> 
             if other {
                 return Err("engine:COUNT other".into());
             }
-            let f = filter_ref(c, &f)?;
+            let f = filter_ref(c, &f, t.st)?;
             let r = t.reg()?;
             t.lines.push(format!("COUNT r{r}, {f}"));
             Ok(format!("r{r}"))
@@ -194,7 +196,7 @@ fn amount(v: &Value, c: &mut Compiled, t: &mut Text) -> Result<String, Refusal> 
 /// every member of a set.
 fn each_obj(
     s: &ObjSet,
-    t: &mut Text,
+    t: &mut Text<'_>,
     c: &mut Compiled,
     op: impl Fn(&str) -> String,
 ) -> Result<(), Refusal> {
@@ -202,7 +204,7 @@ fn each_obj(
         Subject::One(o) => t.lines.push(op(&o)),
         Subject::Each(set) => {
             let (f, other) = set_filter(&set)?;
-            let f = filter_ref(c, &f)?;
+            let f = filter_ref(c, &f, t.st)?;
             let r = t.reg()?;
             t.lines.push("BATCH_OPEN".into());
             let head = t.pc();
@@ -239,7 +241,7 @@ fn each_obj(
 fn each_seat(
     p: &PlayerSet,
     alone: bool,
-    t: &mut Text,
+    t: &mut Text<'_>,
     op: impl Fn(&str) -> String,
 ) -> Result<(), Refusal> {
     let code = match p {
@@ -274,7 +276,7 @@ fn mana_index(m: Mana) -> u8 {
     m as u8
 }
 
-fn line(e: &Effect, c: &mut Compiled, t: &mut Text) -> Result<(), Refusal> {
+fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
         Effect::Damage { to, amount: n } => {
             let n = amount(n, c, t)?;
@@ -358,7 +360,7 @@ pub fn assemble_text(text: &str) -> Result<Vec<Op>, Refusal> {
 
 /// Compiles a body's effects (its targets are the caller's); registers past
 /// the body's targets hold loop members and computed values.
-pub fn compile(b: &Body) -> Result<Compiled, Refusal> {
+pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
     let mut c = Compiled {
         targets: used_targets(b),
         ..Compiled::default()
@@ -366,6 +368,7 @@ pub fn compile(b: &Body) -> Result<Compiled, Refusal> {
     let mut t = Text {
         lines: Vec::new(),
         next: c.targets.max(b.targets.len().min(8) as u8),
+        st,
     };
     for e in &b.effects {
         line(e, &mut c, &mut t)?;

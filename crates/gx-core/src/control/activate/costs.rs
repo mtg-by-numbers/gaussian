@@ -17,7 +17,7 @@
 
 use core::mem::offset_of;
 
-use gx_prog::filter::{self as pf, Candidate, FilterCx};
+use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{Ability, Leg, leg};
 use gx_state::event::Event;
 use gx_state::journal::{FullLog, Journal};
@@ -50,10 +50,19 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if l.kind == leg::SACRIFICE_OTHER && si == usize::from(me) {
         return false;
     }
-    let (z, st) = {
+    let (z, st, obj, src) = {
         let r = cx.g.regions();
+        let at = |i: usize| {
+            r.slots.get(i).map_or(0, |s| {
+                ObjRef {
+                    slot: i as u16,
+                    incarnation: s.incarnation,
+                }
+                .to_u32()
+            })
+        };
         match r.slots.get(si) {
-            Some(s) => (s.zone, s.status),
+            Some(s) => (s.zone, s.status, at(si), at(usize::from(me))),
             None => return false,
         }
     };
@@ -73,13 +82,12 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if l.kind != leg::DISCARD && e.controller() != seat {
         return false;
     }
-    let c = Candidate {
-        sig: u128::from_le_bytes(e.signature),
-        power: e.power,
-        toughness: e.toughness,
-        mana_value: e.mana_value,
+    let c = gx_view::chars::candidate(cx.env.derive.prog, &e, obj, &l.filter);
+    let fx = FilterCx {
+        controller: seat,
+        source: src,
     };
-    pf::test(&l.filter, &c, &FilterCx { controller: seat })
+    pf::test(&l.filter, &c, &fx)
 }
 
 /// Calls `f` with each slot that may pay leg `l` for `seat`, ascending,

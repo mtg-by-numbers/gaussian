@@ -484,7 +484,7 @@ fn targets_legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let by = controller(cx.g, o);
     let colours = target::source_colours(cx, o.to_u32())?;
     for (spec, v) in spell.targets.iter().zip(t) {
-        if !target::legal(cx, spec, v, by, colours)? {
+        if !target::legal(cx, spec, v, (by, o.to_u32()), colours)? {
             return Ok(false);
         }
     }
@@ -597,7 +597,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     };
     if let Some(spec) = spell.targets.get(i) {
         let by = controller(cx.g, o);
-        let _ = candidates(cx, spec, o.slot, by, |c| {
+        let _ = candidates(cx, spec, o.slot, (by, 0), |c| {
             sink.push(code(class::CHOOSE, c));
             true
         });
@@ -655,7 +655,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let by = controller(cx.g, o);
     let colours = target::source_colours(cx, o.to_u32())?;
-    if !target::legal(cx, &spec, v, by, colours)? {
+    if !target::legal(cx, &spec, v, (by, o.to_u32()), colours)? {
         return Err(StepError::OutOfRange);
     }
     let b = cx.batch()?;

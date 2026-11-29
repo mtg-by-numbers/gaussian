@@ -96,7 +96,21 @@ pub mod atom {
     pub const TOUGHNESS: u8 = 2;
     /// Mana value (CR 202.3).
     pub const MANA_VALUE: u8 = 3;
+    /// Has subtype `value` (CR 205.3): `EQ` has it, `NE` lacks it. The
+    /// value is a program subtype id, never 0 ([`Candidate::subtypes`]).
+    pub const SUBTYPE: u8 = 4;
+    /// Is the source of the ability (`value` 1): `NE` is "another" (CR
+    /// 115.1 family, 109.2), read against [`FilterCx::source`](super::FilterCx::source).
+    pub const SOURCE: u8 = 5;
 }
+
+/// Subtype id cells a face or a changed `chars` entry carries (CR 205.3):
+/// no card of the pinned release prints more than four; 0 is an empty
+/// cell (02 "Subtypes in faces and filters").
+pub const SUBTYPE_CELLS: usize = 4;
+
+/// One object's subtype ids, empty cells 0.
+pub type Subtypes = [u16; SUBTYPE_CELLS];
 
 /// Comparisons of a residual atom (CR 107.1 numbers).
 pub mod cmp {
@@ -173,6 +187,16 @@ impl Filter {
         self.n == 0 && self.atoms_n == 0
     }
 
+    /// Whether an atom tests a subtype, so the candidate's subtype cells
+    /// must be filled ([`Candidate::subtypes`]): a filter with no atom pays
+    /// one compare, and a decoded filter (no read-sets) answers too.
+    pub fn reads_subtypes(&self) -> bool {
+        self.atoms
+            .iter()
+            .take(usize::from(self.atoms_n))
+            .any(|a| a.kind == atom::SUBTYPE)
+    }
+
     /// The read-sets of the bits in `mask` and of the atoms, as 02
     /// "Read-sets and write-sets" lists them: the compiler calls it once.
     pub fn with_reads(mut self) -> Self {
@@ -211,10 +235,13 @@ impl Filter {
             }
         }
         for a in self.atoms.iter().take(usize::from(self.atoms_n)) {
-            chars |= match a.kind {
-                atom::MANA_VALUE => cf::CHARS_COPY,
-                _ => cf::CHARS_PT,
-            };
+            match a.kind {
+                atom::MANA_VALUE => chars |= cf::CHARS_COPY,
+                // The face's cells are read through the copy value.
+                atom::SUBTYPE => chars |= cf::CHARS_SUBTYPES | cf::CHARS_COPY,
+                atom::SOURCE => ctx |= f::ZONE,
+                _ => chars |= cf::CHARS_PT,
+            }
         }
         self.chars_reads = chars;
         self.self_reads = own;
@@ -241,14 +268,23 @@ pub struct Candidate {
     pub toughness: i16,
     /// Mana value.
     pub mana_value: u8,
+    /// Its subtype ids (CR 205.3), filled only for a filter that
+    /// [reads them](Filter::reads_subtypes); empty cells 0.
+    pub subtypes: Subtypes,
+    /// The candidate as an object reference (`ObjRef::to_u32`), which a
+    /// [`atom::SOURCE`] atom compares with [`FilterCx::source`].
+    pub obj: u32,
 }
 
-/// The context a filter's patches read: the seat that controls the
-/// ability (CR 109.5: "you").
+/// The context a filter's patches and its source atom read: the seat that
+/// controls the ability (CR 109.5: "you") and its source.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct FilterCx {
     /// The ability's controller.
     pub controller: u8,
+    /// The ability's source as an object reference (CR 113.7), 0 for none:
+    /// a filter with no [`atom::SOURCE`] atom never reads it.
+    pub source: u32,
 }
 
 const fn one_hot(seat: u8, at: u32) -> u128 {
@@ -278,20 +314,27 @@ pub const fn patched(c: &Clause, cx: &FilterCx) -> (u128, u128) {
     (m, w)
 }
 
-const fn holds(a: &Atom, c: &Candidate) -> bool {
-    let v = match a.kind {
-        atom::POWER => c.power,
-        atom::TOUGHNESS => c.toughness,
-        atom::MANA_VALUE => c.mana_value as i16,
+fn holds(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
+    // A membership atom compares "is a member" (1) with 1.
+    let (v, k) = match a.kind {
+        atom::POWER => (c.power, a.value),
+        atom::TOUGHNESS => (c.toughness, a.value),
+        atom::MANA_VALUE => (c.mana_value as i16, a.value),
+        // An id is never 0, the empty cell.
+        atom::SUBTYPE => (
+            i16::from(a.value != 0 && c.subtypes.contains(&(a.value as u16))),
+            1,
+        ),
+        atom::SOURCE => (i16::from(cx.source != 0 && c.obj == cx.source), 1),
         _ => return false,
     };
     match a.cmp {
-        cmp::EQ => v == a.value,
-        cmp::NE => v != a.value,
-        cmp::LT => v < a.value,
-        cmp::LE => v <= a.value,
-        cmp::GT => v > a.value,
-        cmp::GE => v >= a.value,
+        cmp::EQ => v == k,
+        cmp::NE => v != k,
+        cmp::LT => v < k,
+        cmp::LE => v <= k,
+        cmp::GT => v > k,
+        cmp::GE => v >= k,
         _ => false,
     }
 }
@@ -326,7 +369,7 @@ pub fn test(f: &Filter, c: &Candidate, cx: &FilterCx) -> bool {
     f.atoms
         .iter()
         .take(usize::from(f.atoms_n))
-        .all(|a| (!every && a.clauses & bit == 0) || holds(a, c))
+        .all(|a| (!every && a.clauses & bit == 0) || holds(a, c, cx))
 }
 
 /// Words of the longest encoded filter: a count word, nine per clause and

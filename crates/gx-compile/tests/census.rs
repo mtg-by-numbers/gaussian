@@ -68,7 +68,20 @@ fn family(l: &lower::Lowered, r: &gx_compile::layout::Row) -> &'static str {
             _ => {}
         }
     }
-    if r.triggers.iter().any(|t| !t.targets.is_empty()) {
+    let kinds = |k: &[&str]| k.iter().any(|k| l.kinds.contains(*k));
+    if kinds(&["ObjectFilter::Subtype", "Filter::Subtype"]) {
+        "subtype filter"
+    } else if format!("{:?}", l.card.abilities).contains("Not(SameObject(Source))") {
+        "another, or the source itself"
+    } else if r
+        .targets
+        .iter()
+        .chain(r.abilities.iter().flat_map(|a| a.targets.iter()))
+        .chain(r.triggers.iter().flat_map(|t| t.targets.iter()))
+        .any(|t| t.players && !t.filter.is_any())
+    {
+        "player or filtered object target"
+    } else if r.triggers.iter().any(|t| !t.targets.is_empty()) {
         "trigger with targets"
     } else if r.abilities.iter().any(|a| !a.legs.is_empty()) {
         "cost part past mana"
@@ -116,8 +129,9 @@ fn census_ratchet() {
     }
     let mut compiled = 0;
     let mut families = std::collections::BTreeMap::<&str, usize>::new();
+    let st = gx_compile::filter::Subtypes::default();
     for l in &cards {
-        match gx_compile::layout::compile(&l.card) {
+        match gx_compile::layout::compile(&l.card, &st) {
             Ok(r) => {
                 compiled += 1;
                 *families.entry(family(l, &r)).or_default() += 1;

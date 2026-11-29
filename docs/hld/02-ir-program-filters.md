@@ -254,10 +254,54 @@ compare. Three readings of the design above, fixed here:
   against a constant, CR 107.1), each tagged with the clauses it applies to:
   target legality runs where no `Resolve` frame exists (601.2c, 608.2b), and
   each atom is what the two-op residual routine would compute. A residual
-  that needs ops (subtypes: the program's faces carry none yet; a number that
-  is not a constant) refuses the card with an `engine:` kind.
+  that needs ops (a number that is not a constant) refuses the card with an
+  `engine:` kind.
 - **"Another" in a spell's target** (`Not(SameObject(Source))`) compiles to
   no literal: the spell is on the stack and cannot target itself (CR 115.5).
+  Anywhere else (an ability's target, a set, a cost) it is a `SOURCE` atom
+  (`NE`, value 1) read against `FilterCx::source`, the ability's source as an
+  `ObjRef` (CR 109.2, 115.1 family). An ability's candidates exclude only the
+  ability itself (115.5); its source is excluded only by this atom.
+- **Player or object** (`TargetKind::Any` with a filter, "target player or
+  planeswalker"): players, or a battlefield creature, planeswalker or battle
+  that passes the filter (CR 115.4, 115.1).
+
+**Subtypes in faces and filters** (decision, 2026-11-29, wave 6 front end;
+CR 205.3, 613.1d). Three places, one id space:
+
+```mermaid
+flowchart LR
+  T[("compiler table<br/>name to id, from 1")]:::key --> F["face cells<br/>Program::subtypes, 4 x u16"]
+  T --> A["filter atom SUBTYPE<br/>EQ has, NE lacks"]
+  F --> C{"chars entry flag<br/>SUBTYPES set?"}
+  L["layer-4 part<br/>AddSubtypes, RemoveSubtypes, SetSubtypes"] --> E["entry's 4 cells<br/>+ flag"]
+  E --> C
+  C -- yes --> K["entry cells"]
+  C -- no --> FC["face cells via the copy value"]
+  K & FC --> A
+```
+
+- **Ids.** `gx_compile::filter::Subtypes` numbers the card data's own subtype
+  words from 1 in the order the program's cards first name them; one table per
+  program, so faces and filters agree. The program holds ids only; the store
+  never holds a name. No card of the pinned release prints more than four
+  subtypes, so a face has four `u16` cells (0 empty); a fifth refuses the card
+  (`engine:subtypes past four`).
+- **Derived.** A `chars` entry's four `subtypes` cells (06-ch-entry) hold a set
+  only after a layer-4 part changed it, marked by `ch_flag::SUBTYPES`; otherwise
+  the face's cells apply, read through the entry's copy value (layer 1 carries
+  them, 707.2; a face-down profile has none, 708.2). More ids than the cells
+  hold is a capacity stall (the spill pool is not built). `diff` reports
+  `CHARS_SUBTYPES` when the cells or the flag change.
+- **Cost.** Layer 0 writes nothing for subtypes, so a refresh in a game with no
+  subtype-changing effect costs nothing more; a slot a layer-4 subtype part
+  reaches costs one program lookup and at most four compares per id. A filter
+  test fills the candidate's cells only when the filter has a `SUBTYPE` atom
+  (`Filter::reads_subtypes`, a compare per atom): one program lookup per
+  candidate, and none for any other filter.
+- **Not built.** Changeling and "all creature types" (702.73a; the front end
+  does not lower them), and 205.3d's removal of subtypes that no longer fit a
+  changed card type.
 
 A presentation label (an ability word or reminder, CR 207.2c) is lowered
 through and not kept. What the engine cannot run yet refuses the card with an
@@ -1191,7 +1235,7 @@ slice). Build time: `front.parse`, `front.lower`, `compile.card` and
 | the face release schema is not the one `ogram` lowers | none | build fails; `ogram` matches one schema version exactly |
 | an IR construct has no op pattern | none | refuse, kind `no-lowering`, naming the IR variant |
 | a filter's DNF exceeds 4 clauses | none | shared atoms stay in the signature, the rest goes residual (slower, still correct) |
-| an object carries more than 4 subtypes | 205.3 | the rest go to the `chars` spill pool ([06](06-layers.md)); spill overflow is a capacity stall, counted |
+| an object carries more than 4 subtypes | 205.3 | a face with more refuses its card at compile (`engine:subtypes past four`); a layer-4 change past four is a capacity stall, counted, until the `chars` spill pool ([06](06-layers.md)) is built |
 | a keyword has no contract row | 702 | refuse the card, kind `keyword` |
 
 </details>

@@ -63,12 +63,14 @@ pub(crate) fn code_of(z: u8, n: usize) -> Option<u8> {
 /// target for `spec` now, for a spell or ability controlled by seat `by`
 /// (CR 115.1, 608.2b; hexproof and shroud, 702.11, 702.18). `colours` are
 /// the source's colours (its `chars` colours byte, [`source_colours`]):
-/// protection from one of them forbids the target (702.16b).
+/// protection from one of them forbids the target (702.16b). `source` is
+/// the spell's or ability's source as an `ObjRef` (0 for none), which a
+/// filter's "another" atom reads (CR 115.1 family).
 pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Target,
     v: u32,
-    by: u8,
+    (by, source): (u8, u32),
     colours: u8,
 ) -> Result<bool, StepError> {
     if v < SEAT_LIMIT {
@@ -138,13 +140,15 @@ pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if spec.filter.is_any() {
         return Ok(true);
     }
-    let c = e.map_or(Candidate::default(), |e| Candidate {
-        sig: u128::from_le_bytes(e.signature),
-        power: e.power,
-        toughness: e.toughness,
-        mana_value: e.mana_value,
+    let prog = cx.env.derive.prog;
+    let c = e.map_or(Candidate::default(), |e| {
+        chars::candidate(prog, &e, v, &spec.filter)
     });
-    Ok(filter::test(&spec.filter, &c, &FilterCx { controller: by }))
+    let fx = FilterCx {
+        controller: by,
+        source,
+    };
+    Ok(filter::test(&spec.filter, &c, &fx))
 }
 
 /// The colours of object `o` (an ObjRef) for [`legal`]'s protection test

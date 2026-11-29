@@ -188,7 +188,7 @@ fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     // CR 603.3d: a trigger with a target that has no legal choice is
     // removed; one with targets chooses them once it is on the stack.
-    if !targets::viable(cx, p.ability, p.controller)? {
+    if !targets::viable(cx, p.ability, (p.controller, p.source))? {
         return drop_row(cx, row);
     }
     let slot = slot.ok_or(StepError::Stall(gx_state::journal::CapacityExceeded {

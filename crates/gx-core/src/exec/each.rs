@@ -16,7 +16,7 @@
 //! Cost: only routines that hold these ops reach this module; a loop costs
 //! one zone compare per slot and a filter test per slot in its zones.
 
-use gx_prog::filter::{self as pf, Candidate, FilterCx, prop, seats as seat_set};
+use gx_prog::filter::{self as pf, FilterCx, prop, seats as seat_set};
 use gx_prog::op::{Arg, Ctx, Instr, Opcode};
 use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
@@ -61,7 +61,9 @@ impl Exec<'_> {
         let _ = self.work.derive.pull(&*g, d, ViewId::Chars);
         let cx = FilterCx {
             controller: self.ctx_of(Ctx::Controller) as u8,
+            source: self.ctx_of(Ctx::Source),
         };
+        let prog = self.work.derive.prog;
         let v = d.view();
         let r = g.regions();
         let free = zone::NONE;
@@ -72,18 +74,13 @@ impl Exec<'_> {
             let Some(e) = gx_view::chars::get(&v, si) else {
                 continue;
             };
-            let c = Candidate {
-                sig: u128::from_le_bytes(e.signature),
-                power: e.power,
-                toughness: e.toughness,
-                mana_value: e.mana_value,
-            };
-            if pf::test(f, &c, &cx) {
-                let o = ObjRef {
-                    slot: si as u16,
-                    incarnation: s.incarnation,
-                };
-                return Some(o.to_u32());
+            let o = ObjRef {
+                slot: si as u16,
+                incarnation: s.incarnation,
+            }
+            .to_u32();
+            if pf::test(f, &gx_view::chars::candidate(prog, &e, o, f), &cx) {
+                return Some(o);
             }
         }
         None

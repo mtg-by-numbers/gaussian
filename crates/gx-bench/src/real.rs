@@ -136,6 +136,9 @@ impl RealBook {
 }
 
 impl Program for RealBook {
+    fn subtypes(&self, card: u16, _: u8) -> gx_prog::filter::Subtypes {
+        self.row(card).map_or([0; 4], |r| r.subtypes)
+    }
     fn face(&self, card: u16, _: u8) -> Face {
         self.row(card).map_or_else(Face::default, |r| Face {
             types: r.types,
@@ -396,8 +399,10 @@ impl RealBook {
         let mut words = Vec::new();
         let mut spell_words = Vec::new();
         let word = |&(t, n): &(u8, u8)| mana::word(mana::key(0, t, mana::GENERIC), n);
+        // One subtype table for the program: faces and filters agree.
+        let st = gx_compile::filter::Subtypes::default();
         for l in cards {
-            let r = compile(&l.card)?;
+            let r = compile(&l.card, &st)?;
             let pool = |adds: &[(u8, u8)], raw: &[u32]| -> Vec<u32> {
                 adds.iter().map(word).chain(raw.iter().copied()).collect()
             };

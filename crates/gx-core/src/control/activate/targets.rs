@@ -65,10 +65,21 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if ab.effect.timing == Timing::Sorcery && !sorcery_now(cx.g, seat) {
         return false;
     }
+    if ab.effect.targets.is_empty() {
+        return true;
+    }
+    // The ability is not on the stack yet: only "another" bars the source.
+    let src = cx.g.regions().slots.get(usize::from(slot)).map_or(0, |s| {
+        ObjRef {
+            slot,
+            incarnation: s.incarnation,
+        }
+        .to_u32()
+    });
     ab.effect
         .targets
         .iter()
-        .all(|t| matches!(first_candidate(cx, t, slot, seat), Ok(Some(_))))
+        .all(|t| matches!(first_candidate(cx, t, u16::MAX, (seat, src)), Ok(Some(_))))
 }
 
 /// The frame's ability stack object.
@@ -89,7 +100,8 @@ pub(super) fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 }
 
 /// The target decision's list: every legal candidate for the target at
-/// the cursor, ascending (seats, then slots + 16), never the source.
+/// the cursor, ascending (seats, then slots + 16), never the ability itself
+/// (CR 115.5); the source only when the filter says "another".
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -110,8 +122,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let Some(ab) = super::ability_of(cx.g, prog, src.slot, i_ab) else {
         return;
     };
+    let me = stack_obj(cx, f).slot;
     if let Some(spec) = ab.effect.targets.get(i) {
-        let _ = candidates(cx, spec, src.slot, seat, |c| {
+        let _ = candidates(cx, spec, me, (seat, src.to_u32()), |c| {
             sink.push(code(class::CHOOSE, c));
             true
         });
@@ -137,8 +150,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (i, n) = (cx.read(at + CURSOR, 1) as u8, cx.read(at + N_TGT, 1) as u8);
     let a = arg_of(action);
     let seats = cx.seats() as u32;
-    // 115.5 through 602.2b: a listed candidate, never the source itself.
-    if (a < SLOT_BASE && a >= seats) || a == SLOT_BASE + u32::from(src.slot) {
+    // 115.5 through 602.2b: a listed candidate, never the ability itself.
+    let me = stack_obj(cx, f).slot;
+    if (a < SLOT_BASE && a >= seats) || a == SLOT_BASE + u32::from(me) {
         return Err(StepError::OutOfRange);
     }
     let v = if a < SLOT_BASE {
@@ -163,7 +177,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .and_then(|ab| ab.effect.targets.get(usize::from(i)).copied())
         .ok_or(StepError::OutOfRange)?;
     let colours = target::source_colours(cx, src.to_u32())?;
-    if !target::legal(cx, &spec, v, seat, colours)? {
+    if !target::legal(cx, &spec, v, (seat, src.to_u32()), colours)? {
         return Err(StepError::OutOfRange);
     }
     let o = stack_obj(cx, f);
