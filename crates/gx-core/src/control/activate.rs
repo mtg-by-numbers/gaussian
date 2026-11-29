@@ -27,6 +27,7 @@
 //! | 2 | targets, one decision each | 602.2b, 601.2c |
 //! | 5 | total: the cost into the cost plan | 602.2b, 601.2f |
 //! | 7 | pay: mana from the pool, then `{T}` (else rollback) | 602.2b, 601.2h |
+//! | 6 | costs, after pay: sacrifice, discard, life, a decision per chosen object | 602.2b, 601.2h |
 //! | 8 | activated: close the mark, priority to the activator | 602.2e, 117.3c |
 //!
 //! A mana ability starts at stage 5 and runs its effect at stage 8 through
@@ -58,8 +59,8 @@ use gx_view::act_sets;
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, ViewId};
 
+mod costs;
 mod targets;
-pub use targets::{enumerate, resume};
 
 const H: usize = FrameHeader::SIZE;
 const OBJ: usize = offset_of!(CastFrame, obj);
@@ -91,6 +92,10 @@ pub mod stage {
     pub const TARGETS: u16 = 2;
     /// 602.2b, 601.2f.
     pub const TOTAL: u16 = 5;
+    /// 602.2b, 601.2h: cost parts past mana and `{T}`, a `Choose` decision
+    /// per chosen object ([`super::costs`]); it runs after [`PAY`] (the
+    /// number predates it).
+    pub const COSTS: u16 = 6;
     /// 602.2b, 601.2h.
     pub const PAY: u16 = 7;
     /// 602.2e (605.3b: a mana ability's effect).
@@ -295,6 +300,10 @@ pub(crate) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if cx.g.regions().slots.get(slot as usize).is_none() || (ab.tap && !can_tap(cx, slot)) {
         return false;
     }
+    // CR 602.2b, 118.3: every other cost part can be paid.
+    if !ab.costs.is_empty() && !costs::payable(cx, seat, slot, ab) {
+        return false;
+    }
     let cells = mana::pool(cx.g, seat);
     mana::plan(&cells, &ab.cost, 0).is_some()
 }
@@ -344,6 +353,49 @@ pub fn any_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut s = Sink::nth(0);
     list_paying(cx, seat, &mut s);
     s.count() > 0
+}
+
+/// The ability of an `Activate` frame, if its source still exists.
+fn frame_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'p, J, L, G, C>,
+    f: FrameRef,
+) -> Option<Ability<'p>> {
+    let at = f.at as usize;
+    let src = ObjRef::from_u32(cx.read(at + OBJ, 4) as u32);
+    let i = cx.read(at + ABILITY, 2) as u8;
+    let prog = cx.env.derive.prog;
+    ability_of(cx.g, prog, src.slot, i)
+}
+
+/// An `Activate` frame's decision list: a target (stage 2) or an object
+/// for a cost part (stage 6).
+pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    kind: super::DecisionKind,
+    sink: &mut Sink,
+) {
+    if f.pc != stage::COSTS {
+        return targets::enumerate(cx, f, kind, sink);
+    }
+    if kind == super::DecisionKind::Choose
+        && let Some(ab) = frame_ability(cx, f)
+    {
+        costs::enumerate(cx, f, &ab, sink);
+    }
+}
+
+/// Answers an `Activate` frame's decision (see [`enumerate`]).
+pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    action: u32,
+) -> Result<(), StepError> {
+    if f.pc != stage::COSTS {
+        return targets::resume(cx, f, action);
+    }
+    let ab = frame_ability(cx, f).ok_or(StepError::OutOfRange)?;
+    costs::resume(cx, f, &ab, action)
 }
 
 /// Starts activating ability `i` of the permanent in `slot` for `seat`
@@ -457,7 +509,10 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let i = cx.read(at + ABILITY, 2) as u8;
     let prog = cx.env.derive.prog;
     let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
-    let Some(ab) = ability_of(cx.g, prog, src.slot, i).filter(|_| live) else {
+    // CR 113.7a: once activated, the ability exists apart from its source,
+    // so only the proposal needs it (a sacrifice cost moves it, 602.2b).
+    let Some(ab) = ability_of(cx.g, prog, src.slot, i).filter(|_| live || f.pc > stage::PROPOSE)
+    else {
         return abandon(cx, f, no_stack);
     };
     match f.pc {
@@ -481,11 +536,16 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set(at + PLAN, 8, u64::from_le_bytes(ab.cost))?;
             cx.set_pc(f.at, stage::PAY).map(|()| Flow::Continue)
         }
+        stage::COSTS => match costs::run(cx, f, src, &ab)? {
+            costs::Paid::Done => cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue),
+            costs::Paid::On(flow) => Ok(flow),
+            costs::Paid::Fail => abandon(cx, f, no_stack),
+        },
         stage::PAY => {
             if !pay(cx, f, seat, src, &ab)? {
                 return abandon(cx, f, no_stack);
             }
-            cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue)
+            cx.set_pc(f.at, after_pay(&ab)).map(|()| Flow::Continue)
         }
         stage::COMMIT if no_stack => effect(cx, f, seat, src, &ab),
         stage::COMMIT => commit(cx, f, seat),
@@ -542,13 +602,24 @@ fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // `{T}` goes through `act` (D4, CR 603.2): tap replacements and
         // "becomes tapped" triggers see it. The frame moves to commit first,
         // so a tap suspended on a replacement choice resumes there (F17).
-        cx.set_pc(f.at, stage::COMMIT)?;
+        cx.set_pc(f.at, after_pay(ab))?;
         let env = &mut *cx.env;
         let ev = [Event::tap(0, src.to_u32())];
         act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, &ev, &[], &[])
             .map_err(|e| super::replace::step_error(e, f))?;
     }
     Ok(true)
+}
+
+/// The stage after the mana and `{T}`: the other cost parts, if any
+/// (they come last, so `{T}` and the mana are paid while the source is
+/// still there, CR 601.2h), else the commit.
+fn after_pay(ab: &Ability<'_>) -> u16 {
+    if ab.costs.is_empty() {
+        stage::COMMIT
+    } else {
+        stage::COSTS
+    }
 }
 
 /// 605.3b: a mana ability's effect runs in the frame, from the op in
@@ -673,7 +744,7 @@ pub fn potential<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             let Some(ab) = ability_of(cx.g, prog, slot, i) else {
                 break;
             };
-            if ab.cost != [0; 8] || !ready(cx, seat, slot, &ab, true) {
+            if ab.cost != [0; 8] || !ab.costs.is_empty() || !ready(cx, seat, slot, &ab, true) {
                 continue;
             }
             for &op in ab.effect.ops {

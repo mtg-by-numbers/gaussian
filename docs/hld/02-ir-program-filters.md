@@ -261,6 +261,43 @@ through and not kept. What the engine cannot run yet refuses the card with an
 `crates/gx-compile/tests/census.rs` counts them and pins the lowered and
 compiled counts in `census.counts`, which may only rise.
 
+**Filters in routines** (decision of 2026-11-29, wave 6 gaps). An op's
+`filter` operand is an immediate: the index in the routine's constant pool
+of the filter's first word. `gx_prog::filter::Filter::encode` writes a
+count word (clauses, atoms << 8), nine words per clause (mask, want, patch)
+and two per atom; the compiler appends them after the `ADD_MANA` words, so
+no `Program` table and no new record are needed (D14: constants in the
+program). The ops built on it, in `gx-core::exec::each`:
+
+- `FOR_EACH_OBJ dst, filter, exit` loads the first object in **slot order**
+  that passes the filter (its zone is a signature literal of the filter),
+  and `NEXT` the first after the loop register's slot. Slot order, not
+  segment order, is decided here: a loop reads each slot once (S compares,
+  not n squared) and a member that left its zone keeps its place.
+  Phased-out objects are never members (702.26b).
+- `FOR_EACH_SEAT dst, seats, exit`: `seats` is `gx_prog::filter::seats`
+  (0 every seat still in the game, 1 every opponent of `ctx.controller`),
+  visited in turn order from `ctx.active` (101.4).
+- `COUNT dst, filter` counts the matches (107.3a); `GET dst, obj, prop`
+  reads `gx_prog::filter::prop` (power, toughness, mana value, layer-2
+  controller, owner); a gone object leaves `dst` dead (608.2b).
+
+The compiler wraps an object or player loop in `BATCH_OPEN` and
+`BATCH_CLOSE` so its events happen at once (608.2c, D4), except draws and
+mills (121.2). "Other" in a set's filter compiles to an `EQ` with
+`ctx.self` and a `JUMP_IF` past the body. Registers past the targets hold
+loop members and computed values; `regs` counts them.
+
+**Activated abilities: targets, costs, timing** (decision of 2026-11-29).
+An activated ability's targets compile at `Site::Other` into
+`Spell::targets` of its effect (05 "Activated abilities with targets");
+"only as a sorcery" sets the effect's `timing` to `Sorcery` (602.5d).
+Sacrifice, discard and life cost parts become `gx_prog::spell::Leg`s in
+the new `Ability::costs` slice (kinds: sacrifice this, sacrifice chosen,
+sacrifice another, discard chosen, pay life); 05 "Activation cost parts"
+says how they are paid. Discard at random, `{Q}`, counter removal and a
+life amount that is not a constant still refuse.
+
 **Triggered abilities** (decision of 2026-11-29). The IR's
 `Ability::Triggered` holds a `TriggerEvent` (a zone change with optional
 from-zone, to-zone and object filter; leaves the battlefield; a step's
@@ -273,8 +310,9 @@ intervening "if" or a per-turn limit refuses by shape for now.
 and "another" (its negation) off the top of the object filter into the
 row's object relation, compiles the rest at `Site::Other`, maps the
 player set to a relation (you, an opponent, any) and compiles the body as
-a routine. A trigger with targets refuses `engine:trigger targets`, a
-triggered mana ability `engine:triggered mana ability`, a zone change the
+a routine. Its targets compile like an activated ability's (`Site::Other`)
+and are chosen as it is put on the stack (08 "Compiled triggered
+abilities"). A triggered mana ability `engine:triggered mana ability`, a zone change the
 engine does not bucket `engine:zone change trigger`. How the engine reads
 the row is 08's "Compiled triggered abilities".
 

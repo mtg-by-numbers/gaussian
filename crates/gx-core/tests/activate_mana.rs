@@ -91,6 +91,7 @@ impl Book {
                 routine,
                 ..Spell::EMPTY
             },
+            costs: &[],
         })
     }
 }

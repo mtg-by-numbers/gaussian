@@ -583,7 +583,8 @@ fn dead_registers_skip() {
 }
 
 /// Ops whose events emit does not fold yet, and control ops that need
-/// filters, routines or frames, are `Unsupported`.
+/// routines or frames, are `Unsupported` (`COUNT` and the loops read their
+/// filter from the constant pool now: `real_gaps`, the scenarios).
 #[test]
 fn other_ops_are_unsupported() {
     let mut t = Game::new();
@@ -591,7 +592,6 @@ fn other_ops_are_unsupported() {
     for (text, op) in [
         ("CREATE_EMBLEM #1, ctx.controller", Opcode::CreateEmblem),
         ("SCRY ctx.controller, #1, ctx.controller", Opcode::Scry),
-        ("COUNT r0, #1", Opcode::Count),
         ("CHOOSE_MAY r0, ctx.controller", Opcode::ChooseMay),
         ("WIN_GAME ctx.controller", Opcode::WinGame),
     ] {

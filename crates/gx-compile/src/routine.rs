@@ -14,20 +14,26 @@
 //! | draw, gain, lose, mill for one player | `DRAW p, n`, `GAIN_LIFE`, `LOSE_LIFE`, `MILL` | 121.1, 119.3, 701.17 |
 //! | add mana | `ADD_MANA ctx.controller, kI` | 106.3 |
 //!
-//! An effect over every object of a zone, every player or opponent, or a
-//! counted number needs an op the engine does not run yet (`FOR_EACH_OBJ`,
-//! `FOR_EACH_SEAT`, `COUNT`, `GET`): it refuses with `engine:<op>`, the
-//! count the next engine brief reads.
+//! An effect over every object of a set is a `FOR_EACH_OBJ` loop over its
+//! compiled filter (zone, whose, what; "other" skips the source), over
+//! every player or opponent a `FOR_EACH_SEAT` loop, each between
+//! `BATCH_OPEN` and `BATCH_CLOSE` so the events happen at once (608.2c,
+//! D4) except draws and mills (121.2: each draw is its own batch). A
+//! counted number is `COUNT` into a free register, the controller or owner
+//! of an object `GET` (02 "Filters in routines"). Filters live in the
+//! constant pool after the mana words ([`Compiled::words`]).
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use gx_ir::effect::{Body, Counter, Destination, Effect, Mana, Recipient};
-use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation};
 use gx_ir::value::Value;
+use gx_prog::filter::{prop, seats};
+use gx_prog::op::REGS;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 
-use crate::filter::Refusal;
+use crate::filter::{self, Refusal, Site};
 
 /// Object counter ids (`gx-view::sba_cand::counter`, the ids state-based
 /// checks read; gx-bench's family test holds them equal).
@@ -39,20 +45,46 @@ pub mod counter {
 }
 
 /// A compiled routine: its ops (`RET` last), the mana it adds (one constant
-/// `kI` per entry: type WUBRG C as 0 to 5, amount), and what the 605.1a
-/// bit reads.
+/// `kI` per entry: type WUBRG C as 0 to 5, amount), the filter words after
+/// them, and what the 605.1a bit reads.
 #[derive(Clone, Debug, Default)]
 pub struct Compiled {
     /// The ops.
     pub ops: Vec<Op>,
     /// One `ADD_MANA` constant per entry: (mana type, amount).
     pub adds: Vec<(u8, u8)>,
+    /// Constant words after the mana words: the encoded filters
+    /// (`gx_prog::filter::Filter::encode`) its `filter` operands name.
+    pub words: Vec<u32>,
     /// A card moves to or from a library (CR 605.1a).
     pub library: bool,
     /// It reads `ctx.x`.
     pub x: bool,
     /// Target registers it reads: one past the highest `ri`.
     pub targets: u8,
+    /// Scalar registers it uses: targets, then loop and value registers.
+    pub regs: u8,
+}
+
+/// Routine text under construction: lines (one op each, so a line's index
+/// is its pc) and the next free register.
+struct Text {
+    lines: Vec<String>,
+    next: u8,
+}
+
+impl Text {
+    fn reg(&mut self) -> Result<u8, Refusal> {
+        let r = self.next;
+        if u16::from(r) >= REGS {
+            return Err("compile:registers".into());
+        }
+        self.next += 1;
+        Ok(r)
+    }
+    fn pc(&self) -> usize {
+        self.lines.len()
+    }
 }
 
 fn obj(o: ObjRef) -> String {
@@ -62,61 +94,205 @@ fn obj(o: ObjRef) -> String {
     }
 }
 
-fn one(s: &ObjSet) -> Result<String, Refusal> {
-    match s {
-        ObjSet::One(o) => Ok(obj(*o)),
-        ObjSet::Zone { .. } => Err("engine:FOR_EACH_OBJ".into()),
+/// A placeholder for filter words at `off` in [`Compiled::words`]; the
+/// immediate is fixed once the mana words are counted.
+fn filter_ref(c: &mut Compiled, f: &Filter) -> Result<String, Refusal> {
+    let pf = filter::compile(f, Site::Other)?;
+    let off = c.words.len();
+    c.words.resize(off + pf.words(), 0);
+    if let Some(w) = c.words.get_mut(off..) {
+        pf.encode(w);
     }
+    Ok(format!("#@F{off}"))
 }
 
-fn player(p: &PlayerSet) -> Result<String, Refusal> {
-    match p {
-        PlayerSet::One(PlayerRef::You) => Ok("ctx.controller".into()),
-        PlayerSet::One(PlayerRef::Target(i)) => Ok(format!("r{i}")),
-        PlayerSet::One(PlayerRef::ControllerOf(_) | PlayerRef::OwnerOf(_)) => {
-            Err("engine:GET".into())
+/// A set's object filter: its zone, whose, and what, with "other" ("not
+/// the source") split off as a skip (CR 109.2).
+fn set_filter(s: &ObjSet) -> Result<(Filter, bool), Refusal> {
+    let ObjSet::Zone {
+        zone,
+        players,
+        filter,
+    } = s
+    else {
+        return Err("compile:one object as a set".into());
+    };
+    let me = |x: &Filter| *x == Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
+    let (other, rest) = match filter {
+        x if me(x) => (true, Filter::Any),
+        Filter::AllOf(v) if v.iter().any(me) => (
+            true,
+            Filter::AllOf(v.iter().filter(|x| !me(x)).cloned().collect()),
+        ),
+        x => (false, x.clone()),
+    };
+    let mut all = vec![Filter::Zone(*zone), rest];
+    match players {
+        None | Some(PlayerSet::All) => {}
+        Some(PlayerSet::One(PlayerRef::You)) => all.push(Filter::Owner(Relation::You)),
+        Some(PlayerSet::Opponents(PlayerRef::You)) => {
+            all.push(Filter::Owner(Relation::Opponent));
         }
-        PlayerSet::All | PlayerSet::Opponents(_) => Err("engine:FOR_EACH_SEAT".into()),
+        Some(_) => return Err("engine:set of another player's zone".into()),
+    }
+    Ok((Filter::AllOf(all), other))
+}
+
+/// One object's operand, or a set to loop over.
+enum Subject {
+    One(String),
+    Each(ObjSet),
+}
+
+fn subject(s: &ObjSet) -> Subject {
+    match s {
+        ObjSet::One(o) => Subject::One(obj(*o)),
+        set => Subject::Each(set.clone()),
     }
 }
 
-fn amount(v: &Value, x: &mut bool) -> Result<String, Refusal> {
+fn player(p: &PlayerRef, t: &mut Text) -> Result<String, Refusal> {
+    Ok(match p {
+        PlayerRef::You => "ctx.controller".into(),
+        PlayerRef::Target(i) => format!("r{i}"),
+        PlayerRef::ControllerOf(o) | PlayerRef::OwnerOf(o) => {
+            let k = if matches!(p, PlayerRef::OwnerOf(_)) {
+                prop::OWNER
+            } else {
+                prop::CONTROLLER
+            };
+            let r = t.reg()?;
+            t.lines.push(format!("GET r{r}, {}, #{k}", obj(*o)));
+            format!("r{r}")
+        }
+    })
+}
+
+fn amount(v: &Value, c: &mut Compiled, t: &mut Text) -> Result<String, Refusal> {
     match v {
         Value::Fixed(n) => u16::try_from(*n)
             .map(|n| format!("#{n}"))
             .map_err(|_| "compile:negative amount".into()),
         Value::X => {
-            *x = true;
+            c.x = true;
             Ok("ctx.x".into())
         }
-        Value::Count(_) => Err("engine:COUNT".into()),
+        Value::Count(s) => {
+            let (f, other) = set_filter(s)?;
+            if other {
+                return Err("engine:COUNT other".into());
+            }
+            let f = filter_ref(c, &f)?;
+            let r = t.reg()?;
+            t.lines.push(format!("COUNT r{r}, {f}"));
+            Ok(format!("r{r}"))
+        }
     }
+}
+
+/// Emits `op` once for one object, or in a batched `FOR_EACH_OBJ` loop over
+/// every member of a set.
+fn each_obj(
+    s: &ObjSet,
+    t: &mut Text,
+    c: &mut Compiled,
+    op: impl Fn(&str) -> String,
+) -> Result<(), Refusal> {
+    match subject(s) {
+        Subject::One(o) => t.lines.push(op(&o)),
+        Subject::Each(set) => {
+            let (f, other) = set_filter(&set)?;
+            let f = filter_ref(c, &f)?;
+            let r = t.reg()?;
+            t.lines.push("BATCH_OPEN".into());
+            let head = t.pc();
+            // The exit is patched once the loop's length is known.
+            t.lines.push(String::new());
+            let skip = if other {
+                let k = t.reg()?;
+                t.lines.push(format!("EQ r{k}, r{r}, ctx.self"));
+                let at = t.pc();
+                t.lines.push(String::new());
+                Some((k, at))
+            } else {
+                None
+            };
+            t.lines.push(op(&format!("r{r}")));
+            let next = t.pc();
+            t.lines.push(format!("NEXT #{head}"));
+            let end = t.pc();
+            t.lines.push("BATCH_CLOSE".into());
+            if let Some(l) = t.lines.get_mut(head) {
+                *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
+            }
+            if let Some((k, at)) = skip
+                && let Some(l) = t.lines.get_mut(at)
+            {
+                *l = format!("JUMP_IF r{k}, #{next}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// [`each_obj`] for players: one seat, or a `FOR_EACH_SEAT` loop.
+fn each_seat(
+    p: &PlayerSet,
+    alone: bool,
+    t: &mut Text,
+    op: impl Fn(&str) -> String,
+) -> Result<(), Refusal> {
+    let code = match p {
+        PlayerSet::One(r) => {
+            let s = player(r, t)?;
+            t.lines.push(op(&s));
+            return Ok(());
+        }
+        PlayerSet::All => seats::ALL,
+        PlayerSet::Opponents(PlayerRef::You) => seats::OPPONENTS,
+        PlayerSet::Opponents(_) => return Err("engine:opponents of another player".into()),
+    };
+    let r = t.reg()?;
+    if !alone {
+        t.lines.push("BATCH_OPEN".into());
+    }
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(op(&format!("r{r}")));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_SEAT r{r}, #{code}, #{end}");
+    }
+    if !alone {
+        t.lines.push("BATCH_CLOSE".into());
+    }
+    Ok(())
 }
 
 fn mana_index(m: Mana) -> u8 {
     m as u8
 }
 
-fn line(e: &Effect, c: &mut Compiled) -> Result<String, Refusal> {
-    let x = &mut c.x;
-    Ok(match e {
+fn line(e: &Effect, c: &mut Compiled, t: &mut Text) -> Result<(), Refusal> {
+    match e {
         Effect::Damage { to, amount: n } => {
-            let to = match to {
-                Recipient::Target(i) => format!("r{i}"),
-                Recipient::Objects(s) => one(s)?,
-                Recipient::Players(p) => player(p)?,
-            };
-            format!("DEAL_DAMAGE ctx.self, {to}, {}", amount(n, x)?)
+            let n = amount(n, c, t)?;
+            let op = |o: &str| format!("DEAL_DAMAGE ctx.self, {o}, {n}");
+            match to {
+                Recipient::Target(i) => t.lines.push(op(&format!("r{i}"))),
+                Recipient::Objects(s) => each_obj(s, t, c, op)?,
+                Recipient::Players(p) => each_seat(p, false, t, op)?,
+            }
         }
-        Effect::Destroy(s) => format!("DESTROY {}", one(s)?),
-        Effect::Tap(s) => format!("TAP {}", one(s)?),
-        Effect::Untap(s) => format!("UNTAP {}", one(s)?),
+        Effect::Destroy(s) => each_obj(s, t, c, |o| format!("DESTROY {o}"))?,
+        Effect::Tap(s) => each_obj(s, t, c, |o| format!("TAP {o}"))?,
+        Effect::Untap(s) => each_obj(s, t, c, |o| format!("UNTAP {o}"))?,
         Effect::Move(s, d) => {
-            let o = one(s)?;
-            match d {
-                Destination::Exile => format!("EXILE {o}"),
-                Destination::Hand => format!("MOVE {o}, #1, #0"),
-                Destination::Graveyard => format!("MOVE {o}, #3, #0"),
+            let op = match d {
+                Destination::Exile => "EXILE {o}".to_owned(),
+                Destination::Hand => "MOVE {o}, #1, #0".to_owned(),
+                Destination::Graveyard => "MOVE {o}, #3, #0".to_owned(),
                 Destination::LibraryTop | Destination::LibraryBottom => {
                     c.library = true;
                     let pos = if *d == Destination::LibraryTop {
@@ -124,9 +300,10 @@ fn line(e: &Effect, c: &mut Compiled) -> Result<String, Refusal> {
                     } else {
                         256
                     };
-                    format!("MOVE {o}, #{pos}, #0")
+                    format!("MOVE {{o}}, #{pos}, #0")
                 }
-            }
+            };
+            each_obj(s, t, c, |o| op.replace("{o}", o))?;
         }
         Effect::AddCounters {
             on,
@@ -137,31 +314,37 @@ fn line(e: &Effect, c: &mut Compiled) -> Result<String, Refusal> {
                 Counter::PlusOne => counter::PLUS_ONE,
                 Counter::MinusOne => counter::MINUS_ONE,
             };
-            format!("ADD_COUNTERS {}, #{id}, {}", one(on)?, amount(count, x)?)
+            let n = amount(count, c, t)?;
+            each_obj(on, t, c, |o| format!("ADD_COUNTERS {o}, #{id}, {n}"))?;
         }
-        Effect::Draw(p, n) => {
+        Effect::Draw(p, n) | Effect::Mill(p, n) => {
             c.library = true;
-            format!("DRAW {}, {}", player(p)?, amount(n, &mut c.x)?)
+            let name = if matches!(e, Effect::Draw(..)) {
+                "DRAW"
+            } else {
+                "MILL"
+            };
+            let n = amount(n, c, t)?;
+            each_seat(p, true, t, |s| format!("{name} {s}, {n}"))?;
         }
-        Effect::Mill(p, n) => {
-            c.library = true;
-            format!("MILL {}, {}", player(p)?, amount(n, &mut c.x)?)
+        Effect::GainLife(p, n) | Effect::LoseLife(p, n) => {
+            let name = if matches!(e, Effect::GainLife(..)) {
+                "GAIN_LIFE"
+            } else {
+                "LOSE_LIFE"
+            };
+            let n = amount(n, c, t)?;
+            each_seat(p, false, t, |s| format!("{name} {s}, {n}"))?;
         }
-        Effect::GainLife(p, n) => format!("GAIN_LIFE {}, {}", player(p)?, amount(n, x)?),
-        Effect::LoseLife(p, n) => format!("LOSE_LIFE {}, {}", player(p)?, amount(n, x)?),
         Effect::AddMana(list) => {
-            let mut s = String::new();
             for &(m, n) in list {
                 let k = c.adds.len();
                 c.adds.push((mana_index(m), n));
-                if !s.is_empty() {
-                    s.push('\n');
-                }
-                s.push_str(&format!("ADD_MANA ctx.controller, k{k}"));
+                t.lines.push(format!("ADD_MANA ctx.controller, k{k}"));
             }
-            s
         }
-    })
+    }
+    Ok(())
 }
 
 /// Assembles op text into a routine ending in `RET`.
@@ -173,20 +356,52 @@ pub fn assemble_text(text: &str) -> Result<Vec<Op>, Refusal> {
     Ok(ops)
 }
 
-/// Compiles a body's effects (its targets are the caller's).
+/// Compiles a body's effects (its targets are the caller's); registers past
+/// the body's targets hold loop members and computed values.
 pub fn compile(b: &Body) -> Result<Compiled, Refusal> {
-    let mut c = Compiled::default();
-    let mut text = String::new();
+    let mut c = Compiled {
+        targets: used_targets(b),
+        ..Compiled::default()
+    };
+    let mut t = Text {
+        lines: Vec::new(),
+        next: c.targets.max(b.targets.len().min(8) as u8),
+    };
     for e in &b.effects {
-        text.push_str(&line(e, &mut c)?);
+        line(e, &mut c, &mut t)?;
+    }
+    t.lines.push("RET".into());
+    let base = c.adds.len();
+    let mut text = String::new();
+    for l in &t.lines {
+        let l = match l.find("#@F") {
+            Some(at) => {
+                let end = l[at + 3..]
+                    .find(|ch: char| !ch.is_ascii_digit())
+                    .map_or(l.len(), |k| at + 3 + k);
+                let off: usize = l[at + 3..end].parse().map_err(|_| "compile:filter ref")?;
+                format!("{}#{}{}", &l[..at], base + off, &l[end..])
+            }
+            None => l.clone(),
+        };
+        text.push_str(&l);
         text.push('\n');
     }
-    text.push_str("RET");
-    for w in text.split(|ch: char| !ch.is_ascii_alphanumeric()) {
-        if let Some(i) = w.strip_prefix('r').and_then(|d| d.parse::<u8>().ok()) {
-            c.targets = c.targets.max(i.saturating_add(1));
+    c.regs = t.next.max(1);
+    c.ops = assemble_text(text.trim_end())?;
+    Ok(c)
+}
+
+/// One past the highest target index the effects name (CR 115.1).
+fn used_targets(b: &Body) -> u8 {
+    let text = format!("{:?}", b.effects);
+    let mut hi = 0u8;
+    for (at, _) in text.match_indices("Target(") {
+        let rest = &text[at + 7..];
+        let end = rest.find(')').unwrap_or(0);
+        if let Ok(i) = rest[..end].parse::<u8>() {
+            hi = hi.max(i.saturating_add(1));
         }
     }
-    c.ops = assemble_text(&text)?;
-    Ok(c)
+    hi
 }

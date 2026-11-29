@@ -484,6 +484,7 @@ impl ScenarioProgram {
                 routine,
                 ..Spell::EMPTY
             },
+            costs: &[],
         })
     }
 }

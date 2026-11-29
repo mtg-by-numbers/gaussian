@@ -74,6 +74,16 @@ pub struct AbilityRow {
     pub ops: Vec<Op>,
     /// One `ADD_MANA` constant per entry: (mana type WUBRG C as 0 to 5, amount).
     pub adds: Vec<(u8, u8)>,
+    /// Constant words after the mana words (encoded filters).
+    pub words: Vec<u32>,
+    /// Target specifications (CR 602.2b, 601.2c).
+    pub targets: Vec<spell::Target>,
+    /// Scalar registers its routine uses.
+    pub regs: u8,
+    /// Activated only as a sorcery (CR 602.5d).
+    pub sorcery: bool,
+    /// Cost parts past mana and `{T}` (CR 602.2b, 118.3).
+    pub legs: Vec<spell::Leg>,
 }
 
 /// One triggered ability row (CR 603.1; `gx_prog::spell::Trigger`).
@@ -89,6 +99,12 @@ pub struct TriggerRow {
     pub filter: gx_prog::filter::Filter,
     /// Its routine.
     pub ops: Vec<Op>,
+    /// Its routine's constant words (encoded filters).
+    pub words: Vec<u32>,
+    /// Target specifications, chosen as it is put on the stack (CR 603.3d).
+    pub targets: Vec<spell::Target>,
+    /// Scalar registers its routine uses.
+    pub regs: u8,
 }
 
 /// One card's program rows.
@@ -120,6 +136,8 @@ pub struct Row {
     pub ops: Vec<Op>,
     /// The spell routine's `ADD_MANA` constants.
     pub adds: Vec<(u8, u8)>,
+    /// The spell routine's constant words after them (encoded filters).
+    pub words: Vec<u32>,
     /// The spell routine's scalar registers (`regs` low nibble).
     pub regs: u8,
     /// Activated abilities, in order.
@@ -157,7 +175,7 @@ pub fn keyword_bit(k: Keyword) -> u64 {
     }
 }
 
-fn target(t: &IrTarget) -> Result<spell::Target, Refusal> {
+fn target(t: &IrTarget, site: Site) -> Result<spell::Target, Refusal> {
     use types::{BATTLE, CREATURE, PLANESWALKER};
     let battlefield = 1u8 << zone_code(gx_ir::filter::Zone::Battlefield);
     Ok(match t.kind {
@@ -167,7 +185,7 @@ fn target(t: &IrTarget) -> Result<spell::Target, Refusal> {
         }
         TargetKind::Player | TargetKind::Any => return Err("compile:player target filter".into()),
         TargetKind::Object(z) => spell::Target {
-            filter: filter::compile(&t.filter, Site::SpellTarget)?,
+            filter: filter::compile(&t.filter, site)?,
             ..spell::Target::plain(1 << zone_code(z), 0, false)
         },
     })
@@ -184,21 +202,75 @@ fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
     p
 }
 
+/// One cost part past mana and `{T}` as an engine leg (CR 118.3).
+fn leg(part: &CostPart) -> Result<spell::Leg, Refusal> {
+    use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
+    use spell::leg;
+    let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
+    Ok(match part {
+        CostPart::Sacrifice {
+            set: ObjSet::One(ObjRef::Source),
+            ..
+        } => spell::Leg {
+            kind: leg::SACRIFICE_SELF,
+            n: 1,
+            filter: gx_prog::filter::Filter::ANY,
+        },
+        CostPart::Sacrifice {
+            set:
+                ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players: None | Some(PlayerSet::One(PlayerRef::You)),
+                    filter: f,
+                },
+            count,
+        } => {
+            // "Another": the source is not a candidate.
+            let (kind, rest) = match f {
+                x if *x == other => (leg::SACRIFICE_OTHER, Filter::Any),
+                Filter::AllOf(v) if v.contains(&other) => (
+                    leg::SACRIFICE_OTHER,
+                    Filter::AllOf(v.iter().filter(|x| **x != other).cloned().collect()),
+                ),
+                x => (leg::SACRIFICE, x.clone()),
+            };
+            spell::Leg {
+                kind,
+                n: u16::from(*count),
+                filter: filter::compile(&rest, Site::Other)?,
+            }
+        }
+        CostPart::Sacrifice { .. } => return Err("engine:cost sacrifice".into()),
+        CostPart::Discard {
+            count,
+            filter: f,
+            random: false,
+        } => spell::Leg {
+            kind: leg::DISCARD,
+            n: u16::from(*count),
+            filter: filter::compile(f, Site::Other)?,
+        },
+        CostPart::Discard { .. } => return Err("engine:cost discard at random".into()),
+        CostPart::PayLife(gx_ir::value::Value::Fixed(n)) => spell::Leg {
+            kind: leg::LIFE,
+            n: u16::try_from(*n).map_err(|_| "compile:life".to_owned())?,
+            filter: gx_prog::filter::Filter::ANY,
+        },
+        CostPart::PayLife(_) => return Err("engine:cost life".into()),
+        _ => return Err("engine:cost part".into()),
+    })
+}
+
 fn ability_row(
     cost: &gx_ir::cost::Cost,
     limits: gx_ir::ability::Limits,
     body: &Body,
 ) -> Result<AbilityRow, Refusal> {
-    if !body.targets.is_empty() {
-        return Err("engine:activated targets".into());
-    }
-    if limits.sorcery {
-        return Err("engine:activate as a sorcery".into());
-    }
     if limits.once_each_turn {
         return Err("engine:activate once each turn".into());
     }
     let (mut p, mut tap): (Pips, bool) = ([0; 8], false);
+    let mut legs = Vec::new();
     for part in &cost.parts {
         match part {
             CostPart::Mana(m) if m.x > 0 => return Err("engine:activated X".into()),
@@ -209,26 +281,38 @@ fn ability_row(
             }
             CostPart::Tap => tap = true,
             CostPart::Untap => return Err("engine:cost untap".into()),
-            CostPart::Sacrifice { .. } => return Err("engine:cost sacrifice".into()),
-            CostPart::Discard { .. } => return Err("engine:cost discard".into()),
-            CostPart::PayLife(_) => return Err("engine:cost life".into()),
             CostPart::RemoveCounters { .. } => return Err("engine:cost counters".into()),
+            other => legs.push(leg(other)?),
         }
     }
+    if body.targets.len() > MAX_TARGETS {
+        return Err("compile:targets".into());
+    }
+    let targets = body
+        .targets
+        .iter()
+        .map(|t| target(t, Site::Other))
+        .collect::<Result<Vec<_>, _>>()?;
     let c = routine::compile(body)?;
-    if c.targets > 0 {
-        return Err("engine:activated targets".into());
+    if usize::from(c.targets) > targets.len() {
+        return Err("compile:target register".into());
     }
     if c.x {
         return Err("engine:activated X".into());
     }
-    let mana = spell::mana_bit(false, !c.adds.is_empty(), false, c.library);
+    let library = c.library;
+    let mana = spell::mana_bit(!targets.is_empty(), !c.adds.is_empty(), false, library);
     Ok(AbilityRow {
         cost: p,
         tap,
         mana,
         ops: c.ops,
         adds: c.adds,
+        words: c.words,
+        regs: c.regs.max(targets.len() as u8).max(1),
+        targets,
+        sorcery: limits.sorcery,
+        legs,
     })
 }
 
@@ -318,14 +402,19 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body) -> Result<TriggerRow, Refusal
         T::GainsLife(p) => (On::GainLife, seat_of(p)?, &any),
         T::LosesLife(p) => (On::LoseLife, seat_of(p)?, &any),
     };
-    if !body.targets.is_empty() {
-        return Err("engine:trigger targets".into());
+    if body.targets.len() > MAX_TARGETS {
+        return Err("compile:targets".into());
     }
+    let targets = body
+        .targets
+        .iter()
+        .map(|t| target(t, Site::Other))
+        .collect::<Result<Vec<_>, _>>()?;
     let (this, rest) = this_of(objects);
     let filter = filter::compile(&rest, Site::Other)?;
     let c = routine::compile(body)?;
-    if c.targets > 0 {
-        return Err("engine:trigger targets".into());
+    if usize::from(c.targets) > targets.len() {
+        return Err("compile:target register".into());
     }
     if c.x {
         return Err("compile:X in a trigger".into());
@@ -339,6 +428,9 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body) -> Result<TriggerRow, Refusal
         this,
         filter,
         ops: c.ops,
+        words: c.words,
+        regs: c.regs.max(targets.len() as u8).max(1),
+        targets,
     })
 }
 
@@ -380,6 +472,7 @@ pub fn compile(c: &Card) -> Result<Row, Refusal> {
         targets: Vec::new(),
         ops: Vec::new(),
         adds: Vec::new(),
+        words: Vec::new(),
         regs: 1,
         abilities: Vec::new(),
         triggers: Vec::new(),
@@ -407,7 +500,11 @@ pub fn compile(c: &Card) -> Result<Row, Refusal> {
         if b.targets.len() > MAX_TARGETS {
             return Err("compile:targets".into());
         }
-        row.targets = b.targets.iter().map(target).collect::<Result<_, _>>()?;
+        row.targets = b
+            .targets
+            .iter()
+            .map(|t| target(t, Site::SpellTarget))
+            .collect::<Result<_, _>>()?;
         let r = routine::compile(b)?;
         if usize::from(r.targets) > row.targets.len() {
             return Err("compile:target register".into());
@@ -417,11 +514,108 @@ pub fn compile(c: &Card) -> Result<Row, Refusal> {
         }
         row.ops = r.ops;
         row.adds = r.adds;
-        row.regs = row.targets.len().max(1) as u8;
+        row.words = r.words;
+        row.regs = r.regs.max(row.targets.len() as u8).max(1);
     } else if t & types::LAND == 0 {
         // A permanent spell has no effect of its own: the `Resolve` frame
         // puts it onto the battlefield (CR 608.3).
         row.ops = routine::assemble_text("RET")?;
     }
     Ok(row)
+}
+
+/// The basic land types among a face's subtypes, WUBRG bits (CR 205.3i,
+/// 305.6).
+fn land_types(c: &Card) -> u8 {
+    ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| c.subtypes.iter().any(|s| s == *t))
+        .fold(0, |m, (i, _)| m | 1 << i)
+}
+
+/// The WUBRG bits of a mana cost's coloured symbols.
+fn cost_colours(m: &gx_ir::cost::ManaCost) -> u8 {
+    m.pips
+        .iter()
+        .take(5)
+        .enumerate()
+        .filter(|(_, p)| **p > 0)
+        .fold(0, |b, (i, _)| b | 1 << i)
+}
+
+/// Whether ability `a` is the intrinsic mana ability of one of the basic
+/// land types in `lands` (CR 305.6): `{T}` for one mana of that type's
+/// colour, which is reminder text and gives no identity (CR 903.4c).
+fn intrinsic(a: &Ability, lands: u8) -> bool {
+    use gx_ir::effect::Effect;
+    let Ability::Activated { cost, body, .. } = a else {
+        return false;
+    };
+    match body.effects.as_slice() {
+        [Effect::AddMana(v)] if cost.parts == [CostPart::Tap] => match v.as_slice() {
+            [(m, 1)] => (*m as u8) < 5 && lands & 1 << (*m as u8) != 0,
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// The mana colours a face's abilities could add, WUBRG bits, past its
+/// basic land types' intrinsic abilities (the deck check's `produces`, CR
+/// 903.5d).
+fn produced(c: &Card) -> u8 {
+    use gx_ir::effect::Effect;
+    let lands = land_types(c);
+    let mut out = 0u8;
+    for a in c.abilities.iter().filter(|a| !intrinsic(a, lands)) {
+        if let Ability::Activated { body, .. } | Ability::Triggered { body, .. } = a {
+            for e in &body.effects {
+                if let Effect::AddMana(v) = e {
+                    out |= v
+                        .iter()
+                        .filter(|(m, _)| (*m as u8) < 5)
+                        .fold(0, |b, (m, _)| b | 1 << (*m as u8));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// One face's colour identity, WUBRG bits (CR 903.4): the colours of its
+/// mana cost and of every mana symbol its rules text prints, which in the
+/// IR are its abilities' mana costs and the mana they add, never a basic
+/// land type's intrinsic ability (903.4c). A colour indicator would add
+/// its colours (903.4); the lowering refuses faces with one, so a lowered
+/// face has none.
+pub fn identity(c: &Card) -> u8 {
+    let mut id = c.cost.as_ref().map_or(0, cost_colours);
+    for a in &c.abilities {
+        if let Ability::Activated { cost, .. } = a {
+            for p in &cost.parts {
+                if let CostPart::Mana(m) = p {
+                    id |= cost_colours(m);
+                }
+            }
+        }
+    }
+    id | produced(c)
+}
+
+/// A card's colour identity over its faces (CR 903.4d): their union.
+pub fn identity_of(faces: &[&Card]) -> u8 {
+    faces.iter().fold(0, |m, c| m | identity(c))
+}
+
+/// The deck check's facts of a card from its faces (CR 903.4, 903.5d):
+/// identity, the colours it could produce and its basic land types; the
+/// rest is left as [`gx_prog::card::DeckFacts::new`] sets it.
+pub fn deck_facts(name: gx_prog::table::NameId, faces: &[&Card]) -> gx_prog::card::DeckFacts {
+    use gx_prog::card::{DeckFacts, Identity, LandTypes};
+    let mut f = DeckFacts::new(name);
+    f.identity = Identity::from_bits(identity_of(faces));
+    f.produces = Identity::from_bits(faces.iter().fold(0, |m, c| m | produced(c)));
+    f.land_types = LandTypes::from_bits(faces.iter().fold(0, |m, c| m | land_types(c)));
+    f
 }
