@@ -11,14 +11,15 @@
 # For each item, in order: prep.sh onto $ORCH_BASE (commit, rebase, tests, gate; with --onto the
 # sha in $ORCH_STATE/bases/NAME when that file exists, for a branch built on an unmerged one),
 # push, open the pull request (title = the commit subject, body = the PR file) or reuse an open
-# one, queue auto-merge ($ORCH_MERGE), then land.sh until it merges. Run ONE train at a time.
+# one, queue auto-merge ($ORCH_MERGE), then land.sh until it merges; a merged item's worktree is
+# then reaped (reap.sh). Run ONE train at a time. trainp.sh is the pipelined variant.
 #
 # A failed item (prep, push, no pull request, not merged) is reported, its log named, and skipped;
 # the rest still land. --stop-on-fail stops at the first failure instead.
 # The last line is `train: done; landed: A B; failed: C(prep) D(merge)` (or `failed: none`).
 # Exit status: 0 none failed; 1 some failed; 2 usage or environment.
-# Logs: $ORCH_STATE/logs/{prep,land}-NAME.log. Test seams: ORCH_PREP and ORCH_LAND name the
-# prep and land scripts (default: this directory's). Settings: tools/orch/lib.sh.
+# Logs: $ORCH_STATE/logs/{prep,land}-NAME.log. Test seams: ORCH_PREP, ORCH_LAND and ORCH_REAP name
+# the prep, land and reap scripts (default: this directory's). Settings: tools/orch/lib.sh.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=tools/orch/lib.sh
@@ -41,6 +42,7 @@ orch_init || exit 2
 orch_repo || exit 2
 prep=${ORCH_PREP:-$HERE/prep.sh}
 land=${ORCH_LAND:-$HERE/land.sh}
+reap=${ORCH_REAP:-$HERE/reap.sh}
 logs=$ORCH_STATE/logs
 mkdir -p "$logs"
 branch=$(orch_branch "$ORCH_BASE")
@@ -81,6 +83,7 @@ for item in "$@"; do
 	[ "$st" = MERGED ] || { failure "$n" merge "#$pr $st: $(tail -2 "$logs/land-$n.log" | tr '\n' ' ')"; continue; }
 	echo "train: merged #$pr $n"
 	landed="$landed $n"
+	"$reap" "$n" 2>&1 | tail -1
 done
 echo "train: done; landed:${landed:- none}; failed:${failed:- none}"
 [ -z "$failed" ]

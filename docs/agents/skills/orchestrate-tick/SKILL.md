@@ -76,4 +76,4 @@ Ask one question at a time, with a recommendation and what you will do meanwhile
 
 ## Scripts
 
-`tools/orch/train.sh`, `land.sh`, `prep.sh` (landing), `collide.py` (lanes), `pub-prep.sh` (publish rounds). Each prints its usage with `--help`; settings are in `tools/orch/lib.sh`.
+`tools/orch/train.sh`, `trainp.sh`, `land.sh`, `prep.sh`, `reap.sh` (landing), `collide.py` (lanes), `pub-prep.sh` (publish rounds). Each prints its usage with `--help`; settings are in `tools/orch/lib.sh`.

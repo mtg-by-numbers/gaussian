@@ -45,12 +45,14 @@ Each skill is `skills/<name>/SKILL.md`: a front-matter block (`name`, `descripti
 All live in [`tools/orch/`](../../tools/orch/); each has a usage header and `--help`, and takes its settings from environment variables with discovered defaults (`tools/orch/lib.sh`). Their tests run without network: `python3 -m unittest tools/orch/tests/test_orch.py` (not yet a gate step).
 
 <details>
-<summary>Full numbers: the scripts, 7 rows</summary>
+<summary>Full numbers: the scripts, 9 rows</summary>
 
 | Script | Does |
 |---|---|
 | `prep.sh NAME [BASE] [MSG]` | commit, rebase, set up, test, gate one worktree; exit code names the failure |
 | `train.sh NAME:MSG ...` | land worktrees one after another; a failed item is skipped and reported |
+| `trainp.sh NAME:MSG ...` | the same train, pipelined: the next item is prepared while the last is in CI |
+| `reap.sh NAME ... \| --sweep` | remove merged worktrees with their build output and branch; keeps any with a reason |
 | `land.sh PR:WORKTREE ...` | wait for queued pull requests to merge, rebasing any that fall behind |
 | `conflicts.py both\|main [FILE]` | resolve conflict hunks by keeping both sides, or main's side |
 | `collide.py BRIEF ...` | check that briefs running together own disjoint files |
