@@ -78,6 +78,8 @@ step toolchain toolchain
 step spike-check python3 tools/spike/check.py
 step layout-check python3 tools/spike/layout.py --check
 step roadmap python3 tools/site/roadmap.py --check
+# Generated bench pages and article figures match their JSON (the site build refuses otherwise).
+step bench-pages python3 tools/bench/page.py --check
 step gen-tests python3 -m unittest tools/gen/test_gen.py
 # Static checks (tools/static/): pinned tools, then the quick text and policy checks.
 step static-tools tools/static/tools.sh gate
