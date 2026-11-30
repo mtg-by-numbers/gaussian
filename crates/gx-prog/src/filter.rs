@@ -340,32 +340,32 @@ fn holds(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
 }
 
 /// Whether candidate `c` passes filter `f` in context `cx` (02 "filter
-/// test"): the first clause that matches picks the atoms that apply.
+/// test"): some clause matches the signature (and its "other" test) and
+/// every atom that applies to that clause holds. A union of clauses with
+/// one signature and different atoms passes a candidate that fits any one.
 pub fn test(f: &Filter, c: &Candidate, cx: &FilterCx) -> bool {
-    let mut hit: u8 = 0xff;
     if f.n == 0 {
-        hit = 0;
-    } else {
-        for (k, cl) in f.clauses.iter().take(usize::from(f.n)).enumerate() {
-            let (m, w) = patched(cl, cx);
-            // CTRL_NE and OWNER_NE need some other seat's bit: an object
-            // with no controller is controlled by no opponent.
-            let other = match cl.patch {
-                patch::CTRL_NE => c.sig & (0xffu128 << sig::CTL) & !m != 0,
-                patch::OWNER_NE => c.sig & (0xffu128 << sig::OWNER) & !m != 0,
-                _ => true,
-            };
-            if c.sig & m == w && other {
-                hit = k as u8;
-                break;
-            }
+        return atoms_hold(f, c, cx, 0xff, true);
+    }
+    for (k, cl) in f.clauses.iter().take(usize::from(f.n)).enumerate() {
+        let (m, w) = patched(cl, cx);
+        // CTRL_NE and OWNER_NE need some other seat's bit: an object
+        // with no controller is controlled by no opponent.
+        let other = match cl.patch {
+            patch::CTRL_NE => c.sig & (0xffu128 << sig::CTL) & !m != 0,
+            patch::OWNER_NE => c.sig & (0xffu128 << sig::OWNER) & !m != 0,
+            _ => true,
+        };
+        if c.sig & m == w && other && atoms_hold(f, c, cx, 1u8 << (k & 7), false) {
+            return true;
         }
     }
-    if hit == 0xff {
-        return false;
-    }
-    let every = f.n == 0;
-    let bit = 1u8 << (hit & 7);
+    false
+}
+
+/// Whether every atom that applies to the clause with `bit` holds; with
+/// `every` (a filter with no clause) every atom applies.
+fn atoms_hold(f: &Filter, c: &Candidate, cx: &FilterCx, bit: u8, every: bool) -> bool {
     f.atoms
         .iter()
         .take(usize::from(f.atoms_n))

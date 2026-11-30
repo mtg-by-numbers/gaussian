@@ -229,14 +229,13 @@ clause, plus the residual routine when there is one.
 ```text
 test(filter f, candidate o, context ctx) -> bool
   sig = chars.signature[o.slot]                  // o already resolved: incarnation checked
-  hit = NONE
   for k in 0 .. f.clause_count:
       c = program.clause[f.clause_first + k]
       (mask, want) = patch(c, f.patch, ctx)      // OR in one-hot(ctx.controller) etc.
-      if sig & mask == want: hit = k; break
-  if hit == NONE: return false
-  if f.residual == NONE: return true
-  return exec.run_predicate(f.residual, r0 = o, r1 = hit, ctx)
+      if sig & mask != want: continue
+      if f.residual == NONE: return true
+      if exec.run_predicate(f.residual, r0 = o, r1 = k, ctx): return true
+  return false                                   // no clause matched both
 ```
 
 The scope's example "another creature you control" compiles to one clause
@@ -260,10 +259,12 @@ compare. Three readings of the design above:
   with no controller is controlled by no opponent.
 - **Residual atoms, not a routine, at target legality.** The residual of a
   target filter is up to four predicate atoms (power, toughness, mana value
-  against a constant, CR 107.1), each tagged with the clauses it applies to:
-  target legality runs where no `Resolve` frame exists (601.2c, 608.2b), and
-  each atom is what the two-op residual routine would compute. A residual
-  that needs ops (a number that is not a constant) refuses the card with an
+  against a constant, CR 107.1), each tagged with the clauses it applies to. A candidate passes when some
+  clause matches its signature and every atom tagged for that clause holds, so
+  a union of clauses with one signature passes a candidate that fits any one
+  of them. Target legality runs where no `Resolve` frame exists (601.2c,
+  608.2b), and each atom is what the two-op residual routine would compute. A
+  residual that needs ops (a number that is not a constant) refuses the card with an
   `engine:` kind.
 - **"Another" in a spell's target** (`Not(SameObject(Source))`) compiles to
   no literal: the spell is on the stack and cannot target itself (CR 115.5).
