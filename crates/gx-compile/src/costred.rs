@@ -2,20 +2,74 @@
 //! (CR 601.2f, 118.7) as the face's cost modifier rows
 //! (`gx_prog::costmod::CostMod`).
 //!
-//! A stub: an `Ability::CostMod` refuses `engine:cost modifier` until the
-//! costred family brief fills this file (the lowering lowers none yet, so
-//! no card reaches it), and [`Rows`] stays empty.
+//! One [`gx_ir::costred::CostMod`] becomes one row: whose spells (`YOU`,
+//! `OPPONENTS` or both, `flag`), the pips moved, and the spell filter
+//! compiled like any other (`crate::filter::compile`, subtypes numbered
+//! with the program's). A face has at most [`MAX_PER_FACE`] rows, else
+//! `engine:cost modifiers`; a filter on the spell itself ("this spell") is
+//! refused `engine:cost modifier of the spell itself`: a row is read from
+//! the battlefield.
 
-use crate::filter::{Refusal, Subtypes};
-use gx_ir::costred::CostMod;
+use crate::filter::{Refusal, Site, Subtypes, compile};
+use gx_ir::costred::{CostMod, Who};
+use gx_ir::effect::Mana;
+use gx_prog::costmod::{self, flag};
+use gx_prog::filter::atom;
+use gx_prog::spell::{GENERIC, Pips};
 
-/// A face's cost modifier rows; empty until the costred family fills them.
+pub use costmod::MAX_PER_FACE;
+
+/// A face's cost modifier rows, in printed order.
 #[derive(Clone, Debug, Default)]
-pub struct Rows {}
+pub struct Rows {
+    /// The rows (at most [`MAX_PER_FACE`]).
+    pub mods: Vec<costmod::CostMod>,
+}
 
-/// Compiles the cost modifier `m` into `rows`; refused
-/// `engine:cost modifier` for now.
+/// The [`Pips`] index of a coloured type: W U B R G C.
+const fn lane(m: Mana) -> usize {
+    match m {
+        Mana::W => 0,
+        Mana::U => 1,
+        Mana::B => 2,
+        Mana::R => 3,
+        Mana::G => 4,
+        Mana::C => 5,
+    }
+}
+
+/// Compiles the cost modifier `m` into `rows`.
 pub fn row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
-    let _ = (m, st, rows);
-    Err("engine:cost modifier".into())
+    if rows.mods.len() >= MAX_PER_FACE {
+        return Err("engine:cost modifiers".into());
+    }
+    let mut pips: Pips = [0; 8];
+    for &(colour, n) in &m.pips {
+        let at = colour.map_or(GENERIC, lane);
+        let p = pips
+            .get_mut(at)
+            .ok_or_else(|| "engine:cost modifiers".to_owned())?;
+        *p = p.saturating_add(n);
+    }
+    let who = match m.who {
+        Who::You => flag::YOU,
+        Who::Opponents => flag::OPPONENTS,
+        Who::All => flag::YOU | flag::OPPONENTS,
+    };
+    let filter = compile(&m.spells, Site::Other, st)?;
+    // A row is read from the battlefield, where "this spell" is no spell.
+    if filter
+        .atoms
+        .iter()
+        .take(usize::from(filter.atoms_n))
+        .any(|a| a.kind == atom::SOURCE)
+    {
+        return Err("engine:cost modifier of the spell itself".into());
+    }
+    rows.mods.push(costmod::CostMod {
+        flags: who | if m.increase { flag::INCREASE } else { 0 },
+        pips,
+        filter,
+    });
+    Ok(())
 }

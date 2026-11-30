@@ -1,13 +1,36 @@
 //! `gx-ir::costred`: the typed IR: spell cost increases and reductions (CR 601.2f, 118.7).
 //!
-//! A placeholder: the costred family replaces [`CostMod`]'s one field with its
-//! design. Nothing lowers to it yet, so no card reaches it.
+//! A [`CostMod`] is one static ability of a permanent that makes the spells
+//! of some players cost more or less: "spells of a kind you cast cost {N}
+//! less", "spells your opponents cast cost {N} more". Its amounts are
+//! constants; an amount that counts something is refused when lowering.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-/// A static ability's change to the cost of spells (CR 601.2f).
+use crate::effect::Mana;
+use crate::filter::Filter;
+
+/// Whose spells a [`CostMod`] changes, relative to the ability's controller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Who {
+    /// "You" (CR 109.5): spells its controller casts.
+    You,
+    /// "Your opponents": spells any other seat casts (CR 102.3).
+    Opponents,
+    /// Every player's spells.
+    All,
+}
+
+/// A static ability's change to the cost of spells (CR 601.2f, 118.7).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CostMod {
-    /// Reserved until the family's design replaces it.
-    pub reserved: u8,
+    /// Whose spells it changes.
+    pub who: Who,
+    /// What each changed spell must be (CR 109.2).
+    pub spells: Filter,
+    /// The change: `None` is generic mana, `Some` a coloured type; counts
+    /// are constants.
+    pub pips: Vec<(Option<Mana>, u8)>,
+    /// Costs more (CR 118.7a to 118.7d apply to a reduction only) rather than less.
+    pub increase: bool,
 }

@@ -10,7 +10,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, stall};
-use super::{FLAGS, PLAN, X_AT, announce, flag, locked_total, stage};
+use super::{FLAGS, PLAN, X_AT, announce, costmods, flag, stage};
 use crate::cost;
 
 /// Stage `TOTAL` (CR 601.2f): the locked total with the commander tax and
@@ -24,11 +24,11 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let at = f.at as usize;
     // 118.9: cast without paying its mana cost; additional costs stay.
     let free = cx.read(at + FLAGS, 1) as u8 & flag::FREE != 0;
-    let mut t = if free {
-        cost::total(&[0; 8], &[spell.additional], &[0; 8], &[0; 8])
-    } else {
-        locked_total(spell)
-    };
+    // 601.2f, 118.7: increases and reductions from the battlefield, for
+    // the spell's characteristics on the stack, locked with the total.
+    let (inc, red) = costmods::at_total(cx, o)?;
+    let base = if free { [0; 8] } else { spell.cost };
+    let mut t = cost::total(&base, &[spell.additional], &inc, &red);
     // 903.8: the commander tax, an additional cost that stays
     // when the spell is cast without paying its mana cost (118.9).
     t = with_generic(t, announce::command_tax(cx, f, o));
