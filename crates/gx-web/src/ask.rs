@@ -152,7 +152,7 @@ fn kind(k: &str, ask: &str, opts: &[Value]) -> &'static str {
         ("declare_blockers", _) => "blockers",
         ("trigger_order", _) => "trigger_order",
         (_, "mode") => "modes",
-        (_, "start") => "target",
+        (_, "start") => "starting_player",
         _ if opts.iter().any(|o| o.get("target").is_some()) => "target",
         _ => "choose",
     }
@@ -186,7 +186,7 @@ fn ask_of(d: &Value, turn: i64) -> &str {
 
 fn prompt(kind: &str, ask: &str, turn: i64) -> String {
     if ask == "start" {
-        return "You won the toss: choose who takes the first turn".to_owned();
+        return "You won the toss. Who goes first?".to_owned();
     }
     let what = match (kind, ask) {
         (_, "cmdr_sba" | "cmdr_repl") => "commander: move to the command zone?",

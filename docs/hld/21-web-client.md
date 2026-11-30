@@ -115,7 +115,7 @@ stateDiagram-v2
   Dropped --> [*]: its link now answers 404 gone
 ```
 
-A table asks the toss winner who takes the first turn (CR 103.1) before any hand is dealt: when the winner is the person, the first decision is a target-a-player choice over the four seats (prompt "You won the toss: choose who takes the first turn"); a bot that wins answers by its own policy and the person is not asked.
+A table asks the toss winner who takes the first turn (CR 103.1) before any hand is dealt: when the winner is the person, the first decision is its own `starting_player` prompt, headed "You won the toss. Who goes first?", with one button per seat; a bot that wins answers by its own policy and the person is not asked.
 
 Commander is always four seats. The lobby offers one person and three bots; seats for
 more people at one table are not built yet, and the server refuses any other count.

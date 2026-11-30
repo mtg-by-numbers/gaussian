@@ -27,7 +27,7 @@ fn table(seed: u64) -> Table<gx_scenario::run::engine::ScenarioProgram> {
 
 fn asked_start(t: &Table<gx_scenario::run::engine::ScenarioProgram>) -> bool {
     t.pending()
-        .is_some_and(|p| p.contains("who takes the first turn"))
+        .is_some_and(|p| p.contains("Who goes first?"))
 }
 
 /// Seed 2: the person (seat 0) wins the toss.
@@ -53,10 +53,11 @@ fn the_person_who_wins_the_toss_chooses_who_starts() {
     );
     let p = pending(&t);
     let text = |k: &str| p.get(k).and_then(Value::str).unwrap_or("").to_owned();
-    assert_eq!(text("kind"), "target");
+    assert_eq!(text("kind"), "starting_player");
     assert_eq!(
         text("prompt"),
-        "You won the toss: choose who takes the first turn"
+        "You won the toss. Who goes first?",
+        "its own heading, not the generic target prompt"
     );
     let opts = p.get("options").and_then(Value::arr).unwrap_or_default();
     let seats: Vec<(String, i64)> = opts
