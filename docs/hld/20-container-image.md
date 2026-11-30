@@ -145,7 +145,8 @@ flowchart LR
 
 The probes ask `/api/capabilities`, the same token-free route as the image's health check. Art is
 served only when a directory is mounted at `/art` and holds a file; the entrypoint then adds
-`--art /art`.
+`--art /art`; the mounted directory may carry an `index.tsv` that maps card names to the
+images in it ([21](21-web-client.md)).
 
 ### Publishing
 

@@ -22,7 +22,7 @@
 //! Design: [docs/hld/21-web-client.md](../../../docs/hld/21-web-client.md), "Lobby API".
 
 use std::net::TcpStream;
-use std::path::{Component, Path, PathBuf};
+use std::path::PathBuf;
 
 use gx_front::json::{self, Value};
 use gx_view::ce::part::Program;
@@ -50,6 +50,8 @@ pub struct Lobby {
     pub pool: Option<&'static Pool>,
     /// A local art directory the operator enabled (`--art DIR`).
     pub art: Option<PathBuf>,
+    /// The art directory's `index.tsv`, read at start ([`crate::art`]).
+    pub art_index: crate::art::Index,
 }
 
 impl Lobby {
@@ -67,11 +69,13 @@ impl Lobby {
         if pool.is_some() {
             std::thread::spawn(pool::rules_text);
         }
+        let art_index = art.as_deref().map(crate::art::load).unwrap_or_default();
         Self {
             store,
             db,
             pool,
             art,
+            art_index,
         }
     }
 
@@ -495,28 +499,4 @@ fn unplayable(d: &Deck, name: impl Fn(&str) -> String) -> String {
         d.check.unsupported_cards(),
         shown.join(", ")
     )
-}
-
-/// `GET /art/<set>/<number>`: a local art file, only when the operator
-/// enabled an art directory; otherwise 404 and the client draws its
-/// placeholder.
-pub fn art(s: &mut TcpStream, root: Option<&Path>, path: &str) {
-    let Some(root) = root else {
-        return http::error(s, 404, "not_found", "no art: placeholders only");
-    };
-    let rel = Path::new(path.trim_start_matches("/art/"));
-    let parts = rel.components().count();
-    if parts != 2 || rel.components().any(|c| !matches!(c, Component::Normal(_))) {
-        return http::error(s, 404, "not_found", "no such art");
-    }
-    for (ext, kind) in [
-        ("jpg", "image/jpeg"),
-        ("png", "image/png"),
-        ("webp", "image/webp"),
-    ] {
-        if let Ok(b) = std::fs::read(root.join(rel).with_extension(ext)) {
-            return http::respond(s, 200, kind, &b);
-        }
-    }
-    http::error(s, 404, "not_found", "no such art")
 }

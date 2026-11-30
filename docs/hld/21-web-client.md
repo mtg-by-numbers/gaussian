@@ -208,7 +208,9 @@ flowchart LR
 | `POST /api/tables/<id>/matches/1/intent` | an answer, by bearer token |
 | `POST /api/tables/<id>/matches/1/undo` | 409: undo is not offered |
 | `GET /api/stream`, `POST /api/subscribe`, `/api/unsubscribe` | the event stream and its focus |
-| `GET /art/named?exact=` | 404: no card images; the client draws its placeholder |
+| `GET /art/named?exact=` | with `--art DIR`: `{"name","image_uris":{"normal":"/art/blob/<stem>.jpg"}}` when `DIR/index.tsv` names the card and `DIR/<stem>.jpg` exists, else 404 (also 404 without `--art`); the index holds one `<card name>\t<stem>` line per name, read once at start, the first line for a name wins and a stem is 64 lowercase hex characters |
+| `GET /art/blob/<stem>.jpg` | the image, `image/jpeg` with a year-long `Cache-Control`; 404 for any stem that is not 64 lowercase hex characters or has no file |
+| `GET /art/token?...` | 404: the client draws its token placeholder |
 
 </details>
 

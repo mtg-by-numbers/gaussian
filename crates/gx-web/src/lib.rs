@@ -13,6 +13,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod art;
 pub mod ask;
 pub mod board;
 pub mod book;
