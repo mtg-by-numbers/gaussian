@@ -67,7 +67,8 @@ pub struct Caps {
     /// Answers and leaves in one game; an answer past it is refused, and
     /// the game is held as it is (its record replays to that point).
     pub answers: usize,
-    /// How many later `create` requests (refused ones included) a table
+    /// How many later `create` requests that made a table (a refused one
+    /// is not counted) a table
     /// may wait for its decks before it is freed. Counted, not timed: the
     /// server reads no wall clock.
     pub table: u64,

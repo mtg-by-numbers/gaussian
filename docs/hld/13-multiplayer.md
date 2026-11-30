@@ -164,31 +164,45 @@ apnap(start, left, N) -> u8 iterator:
 ```text
 leave(mask):
   if any seat's cast or activation is open: rollback to its mark   # 601.2, 602.2
-  batch_open()
-  emit SeatLeaves{mask}                          # SEAT_STATUS
-  for o in objects where owner in mask:          # any zone, stack included
-      emit ZoneMove{o, cause Cease}              # MOVE: slot freed, incarnation bump
-  for e in ce where e grants control to a seat in mask:
-      emit CeEnd{e}                              # CE
-  if a CeEnd or a cease above, and a seat in mask controls another's object:
-      emit TailOwed{1}                           # SEAT_STATUS: the rest is owed
-      batch_close(); batch_open()                # 800.4a "then": chars read again
-  for o in objects where controller in mask:     # layer 2, owned by someone else
-      emit ZoneMove{o, Exile, cause Leave}       # MOVE
-  for a in abilities on the stack where controller in mask:
-      emit PopStack{a, cause Cease}              # releases its LKI rows (D17)
-  for p in pending where controller in mask:
-      emit TriggerPut{p, cause drop}             # PENDING (800.4d)
-  for d in delayed where controller in mask:
-      emit DelayedEnd{d}                         # delayed records end
-  for s in shields tied to mask:
-      emit ShieldEnd{s}                          # 615.1
-  if the departure was split: emit TailOwed{0}   # SEAT_STATUS: nothing owed
-  batch_close()
+  loop over batches until none is owed:          # the rest runs at once
+    batch_open()
+    first batch only: emit SeatLeaves{mask}      # SEAT_STATUS
+    for o in objects where owner in mask, outside the owner's library, hand, graveyard:
+        emit ZoneMove{o, cause Cease}            # MOVE: slot freed, incarnation bump
+    then = (a CeEnd or such a cease is staged) and a leaver controls another's object
+    for o in the leavers' own library, hand, graveyard cards, as many as fit:
+        emit ZoneMove{o, cause Cease}
+    if then:                                     # 800.4a "then": chars read again
+        for e in ce where e grants control to a seat in mask:
+            emit CeEnd{e}                        # CE
+        emit TailOwed{1} if the bit is clear     # SEAT_STATUS
+        batch_close(); continue                  # the second batch re-reads layer 2
+    if the rest does not fit:
+        emit TailOwed{1} if the bit is clear; batch_close(); continue
+    for e in ce where e grants control to a seat in mask:
+        emit CeEnd{e}                            # CE
+    for o in objects where layer-2 controller in mask, owner outside mask:
+        emit ZoneMove{o, Exile, cause Leave}     # MOVE (a token or copy on the stack: cause Cease)
+    for a in abilities on the stack where controller in mask:
+        emit PopStack{a, cause Cease}            # STACK, LKI: releases its LKI rows (D17)
+    for p in pending where controller in mask:
+        emit TriggerPut{p, cause drop}           # PENDING (800.4d)
+    for d in delayed where controller in mask:
+        emit DelayedEnd{d}                       # DELAYED, LKI
+    for s in shields tied to mask:
+        emit ShieldEnd{s}                        # SHIELDS (615.1)
+    if no other seat's tail is still owed and the bit is set: emit TailOwed{0}
+    if at most one seat remains: emit GameOver   # last batch only
+    batch_close()
   if a decision is pending:
       emit ChoiceMade{code WITHDRAWN}            # CONTROL: the frame runs again
       retire the cached legal list
 ```
+
+The objects and abilities of the controlled step are walked in slot order, so
+their `ZoneMove` and `PopStack` rows interleave. A batch that does not fit
+(S/2 rows, one kept for `GameOver`) leaves its rest to the next batch the same
+way, with no control ends in it unless the "then" is owed.
 
 `leave` does not touch the turn: a departed active player's turn going on
 without them (800.4j) is handled by the turn and step code, not by this
@@ -325,7 +339,7 @@ command zone increments `cmd_casts[k]` at CR 601.2i.
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
 | `apnap` | `SEAT_STATUS`, `TURN` | none |
-| `Leave` procedure | `ZONE`, `CONTROLLER`, `CE`, `PENDING` | `SEAT_STATUS`, MOVE, `CE`, `PENDING` |
+| `Leave` procedure | `ZONE`, `CONTROLLER`, `CE`, `PENDING`, `DELAYED`, `SHIELDS`, `SEAT_STATUS` (the tail-owed bit and the left mask), the derived `chars` view (the layer-2 controller) | `SEAT_STATUS` (`SeatLeaves`, `TailOwed`, `GameOver`), `GAME`, MOVE (`ZoneMove`), `STACK` and `LKI` (`PopStack`, `DelayedEnd`, `TriggerPut`), `CE` (`CeEnd`), `PENDING`, `DELAYED`, `SHIELDS` (`ShieldEnd`) |
 | 800.4b control-change check | `SEAT_STATUS` of the new controller | none (the event is dropped) |
 | 800.4e combat damage check | `SEAT_STATUS` of the attack target | none |
 | commander damage | `DESIGNATION` (the slot's physical `cmdr` marker), `CHARS_BASE` of the source | `CMDR_DAMAGE` (through `DamageDealt`) |

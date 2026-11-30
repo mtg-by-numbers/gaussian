@@ -9,18 +9,30 @@
 //! `gx_state::event::bucket`), the u128 kind mask (D24), the u16 zone-move
 //! class mask, `by_object` per slot and `next` per entry. E is S/4.
 //!
-//! Sources: every live slot whose definition carries replacement entries, and
-//! every used shield row of the store (CR 615.7). Until the layer agent lands
-//! `chars`, a source's abilities are read through [`stub`]: a fixed table of
-//! hand-built definitions keyed by card id, standing in for the program.
+//! Sources: every slot whose definition carries replacement entries (a
+//! visible battlefield card, or a commander outside the command zone, which
+//! carries the 903.9b rules entry), and every used shield row of the store
+//! (CR 615.7). A source's abilities are read through [`stub`], a table of
+//! hand-built definitions keyed by the reserved card ids from [`stub::FIRST`]
+//! up. It is still the only source of slot entries: [`stub::defs`] returns
+//! none for any other card id, so a real card lists no entry here. Only the
+//! `chars` layer-6 flag (abilities lost) and the slot's zone, phasing and
+//! face-down status are read besides.
 //!
-//! A refresh is a full rebuild from the store: one pass over the slots and
-//! the shield rows. Presence depends only on a source's zone, abilities and
+//! A refresh is quiet (nothing written) when no shield row moved and no slot
+//! the dirty summary or the owed set names is, or was, a source. Otherwise it
+//! rebuilds in one of three forms (`build.rs`): full (a view never built, a
+//! rebuild owed, or the game's commander test changed) zeroes the region and
+//! visits every slot and shield row; the shields form, when only shield rows
+//! moved, keeps the slot entries and writes the shield tail again; the slots
+//! form updates the kept source-slot set for the dirty and owed slots only
+//! and writes the entries again from its set bits. All three write the same
+//! bytes. Presence depends only on a source's zone, abilities and
 //! phasing (CR 614.4): a phased-out permanent is treated as though it does
 //! not exist (CR 702.26b) and a face-down one has no abilities (CR 708.2a),
 //! so neither is indexed; a used-up shield (remaining 0) is not either.
-//! Filters and qualifier rows run at probe time (gx-core `replace`). A full
-//! index is [`DeriveError::Capacity`], never a dropped entry (07 "Failure
+//! Filters and qualifier rows run at probe time (gx-core `replace`). An
+//! index with no room left is [`DeriveError::Capacity`], never a dropped entry (07 "Failure
 //! modes").
 
 use crate::derive::{self, Buffer, DeriveError, Program, Pull, Source, ViewId, Work};

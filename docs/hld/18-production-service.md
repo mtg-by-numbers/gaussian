@@ -70,7 +70,7 @@ pool, at most `--tables N` of them.
 | Record format | JSON lines, one file per game, the event hash after every entry, the result as the last line | binary; one hash at the end | a resume compares at every entry, so a divergence names its entry; a torn tail is one line |
 | Durability | `sync_data` after each append by default; `--no-sync` writes to the operating system only | always sync | a process crash loses nothing either way; only a power loss needs the sync |
 | Seat tokens of a recorded game | a `<game>.seats` file beside the record, owner-only | in the record; new tokens at resume | the record holds no secret and is exported; a resumed seat joins with its old token |
-| Freeing | a game over with no person seated is freed (its record stays); a table not started within 30 minutes is freed; both checked at each `create` and each leave | a timer thread | no clock thread; nothing grows without a `create` |
+| Freeing | a game over with no person seated is freed (its record stays); a table still waiting for its decks after 256 later tables were made (`host::Caps::table`, counted, never timed) is freed; both checked at each `create` and each leave | a timer thread | no clock thread; nothing grows without a `create` |
 
 </details>
 
@@ -335,7 +335,7 @@ needs a second kind of entry in the record and a new export version.
 | JSON nesting limit | yes, 512 | [`gx-front::json`](../../crates/gx-front/src/json.rs) |
 | a cap on line length | yes, 16 KiB, then close | `net::Limits::line` |
 | a cap on ids per answer | yes: at most the options listed | `host::answer` |
-| a cap on answers per game, games held, a table's wait | yes: 20,000, 64, 30 minutes | `host::Caps`; `gx-web` takes 20,000 human answers per table too ([`table::ANSWERS`](../../crates/gx-web/src/table.rs)) |
+| a cap on answers per game, games held, a table's wait | yes: 20,000, 64, 256 later tables (counted) | `host::Caps`; `gx-web` takes 20,000 human answers per table too ([`table::ANSWERS`](../../crates/gx-web/src/table.rs)) and frees an idle lobby table after 256 requests to its hub with no use of its own (`serve::IDLE_REQUESTS`, only when the table limit is reached) |
 | rate limits per connection, account and address | no | proposed, at the front door |
 | a bounded queue per seat | yes: past 1,024 waiting lines the seat is cut off and resyncs | `net::Limits::waiting` |
 | the seed and decks never come from a client in a running game | yes: the seed is drawn at start; a deck is card names, checked before the game | `Host::start`, `table::read_deck` |
