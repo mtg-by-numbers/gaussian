@@ -294,7 +294,10 @@ it is split across batches in the same fixed order:
   (`control::leave::leave_rest`) before its game-over check, whenever the
   bit is set, no decision is pending and no `Replace` frame waits on its
   choice. So no seat gets priority, and no decision is posed, while the
-  tail is owed; a game-ending departure finishes its batches before
+  tail is owed. The game-over check waits for an owed rest too: its
+  live-seat clause does not hold while the bit is set, so a rest batch
+  waiting on a replacement choice still poses it (to a seat still in the
+  game, CR 616.1, 800.4h) before the game ends (#682); a game-ending departure finishes its batches before
   `GameOver`; and the departure lands in one transition under the caller's
   one undo mark.
 - The lose-the-game op stages the first batch inside its op's batch and
