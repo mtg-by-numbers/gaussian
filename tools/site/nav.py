@@ -62,6 +62,7 @@ TITLES = {
     "hld/21-web-client.md": "Web client",
     "hld/22-encoders.md": "Encoders",
     "hld/23-merge-queue.md": "Merge queue",
+    "hld/24-queue-runbook.md": "Queue runbook",
     "blog/README.md": "All articles",
     "blog/00-series-map.md": "The crate map",
     "blog/01-gorge-lessons.md": "Lessons from gorge",
@@ -87,7 +88,7 @@ HLD_GROUPS = [
     ("Rules machinery", ["06", "07", "08", "09", "10", "11", "13", "15"]),
     ("Proof and speed", ["12", "14", "16", "19"]),
     ("Serving", ["17", "18", "20", "21", "22"]),
-    ("Landing", ["23"]),
+    ("Landing", ["23", "24"]),
 ]
 # Groups that start closed unless they hold the page being read.
 CLOSED = {"Contributing", "Dev agent feedback"}

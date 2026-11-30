@@ -409,6 +409,27 @@ Terms of the scenario, wire protocol, service, analytics and encoder docs.
 
 </details>
 
+## Landing
+
+Terms of the merge queue docs: how a change reaches main.
+
+<details>
+<summary>Landing terms: 9 rows</summary>
+
+| Term | Meaning | Not | Owner |
+|---|---|---|---|
+| **gate** | The checks a change passes before it reaches main, run by `tools/gate.sh`. | CI, the build | [23](hld/23-merge-queue.md) |
+| **gate group** | One part of the gate that runs as one job: `static`, `lint`, `test`, `bench`. | stage, tier | [23](hld/23-merge-queue.md) |
+| **shard (of a gate group)** | One of the K jobs a gate group is split into; the shards are disjoint and cover the group. | slice, part | [23](hld/23-merge-queue.md) |
+| **queue batch** | The pull requests the merge queue tests together on one branch and merges together. | batch (alone, where an event batch could be meant), train | [23](hld/23-merge-queue.md) |
+| **pr check** | A pull request's own short run of the gate: `static`, `lint` and the tests of the crates it touches. | precheck, fast gate | [23](hld/23-merge-queue.md) |
+| **verdict** | The one status a gate run posts from all its groups: `pr` on a pull request, `gate` on a queue batch. | result, summary check | [23](hld/23-merge-queue.md) |
+| **culprit** | The pull request a split finds to have made a queue batch red. | offender, bad unit | [23](hld/23-merge-queue.md) |
+| **intersection (of pull requests)** | Two pull requests intersect when landing one can change the other's result; graded textual, shared file or shared crate. | conflict (alone: that is the textual grade only) | [23](hld/23-merge-queue.md) |
+| **runner pool** | The runners one kind of job may use, named by a repository variable. | fleet, runner group | [23](hld/23-merge-queue.md) |
+
+</details>
+
 ## Facet catalogue
 
 Every store facet, as named in the write-sets of [03](hld/03-events-journal.md): 41 of 64 in use, and 5 reserved for deferred groups (46).

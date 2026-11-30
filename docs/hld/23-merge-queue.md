@@ -1,9 +1,11 @@
 # The batched merge queue
 
-How a change lands on main: a pull request passes a short check, joins a batch of up to
-eight, and the batch pays for the full gate once. No test is cut to go faster, and no
-job runs for more than ten minutes. Status: **design approved by the owner on 11-30
-(L1, L4, L9, L11 and the lab), not yet live**; today's queue is under
+How a change lands on main: a pull request passes a short check, joins a **queue batch**
+of up to eight (a batch, on this page), and the batch pays for the full gate once. No
+test is cut to go faster, and no job runs for more than ten minutes. Terms:
+[glossary](../glossary.md#landing); day-to-day commands: [runbook](24-queue-runbook.md).
+
+**Status:** design approved by the owner on 11-30, not yet live. Today's queue is under
 [What it replaces](#what-it-replaces).
 
 ```mermaid
@@ -42,16 +44,16 @@ they sit beside the lead decisions D1 to D24, which they never override.
 <!-- main-table -->
 | # | Decision | Alternative, and why not |
 |---|---|---|
-| L1 | **Engine.** The Mergify app's queue replaces the native `merge_queue` rule. It builds one branch for a batch, runs checks once on it, and splits a red batch itself. | The native queue with a larger group size still dispatches one build per entry. A queue written here would repeat a year of incidents others have already paid for. |
+| L1 | **Engine.** The Mergify app's queue replaces the native `merge_queue` rule. It builds one branch for a batch, runs checks once on it, and splits a red batch itself. | The native queue with a larger group size still dispatches one build per entry. A queue written here would be a second product to build, test and keep. |
 | L2 | **Two steps.** A pull request's own check, `pr`, admits it to the queue; the batch's check, `gate`, decides the merge. A push to main is not gated again: its tree is the batch's tree. | One step (the full gate on every pull request) is what costs three runs per merge today. |
 | L3 | **Batch size 8, wait 2 minutes, one batch tested at a time.** Batches are cumulative and in queue order (`serial` mode). | Size 10 gains under 10% at the expected red rate and makes a split one round longer. Speculative batches need a second suite's worth of runners (L9). |
 | L4 | **Entry is explicit.** `tools/ci/queue.sh add` posts the queue command and the label `queue` on a non-draft pull request to main whose `pr` check is green. A pull request touching a protected path also needs the label `owner-ok`. Removing `queue` takes it out. | Queueing every green pull request would land work that waits on an owner decision. |
 | L5 | **Intersection has three grades** ([below](#intersecting-pull-requests)). Textual: never in one batch. Shared file: fixed in the file's shape, so it stops conflicting. Shared crate: allowed in a batch, measured per batch. | Keeping every crate-sharing pair apart would leave batches of one: most engine changes reach `gx-core`. |
 | L6 | **The gate is groups, one job each.** `static`, `lint`, `test` and `bench`; `test` and `bench` take a shard count, a repository variable. A group is split when its 95th-percentile time passes 6 minutes. Every job has `timeout-minutes: 10` and an inner deadline of 9 that prints a verdict. | One job cannot stay under ten minutes as the suite grows. Raising a timeout is never the fix. |
-| L7 | **One verdict.** A last job posts the status (`pr` on a pull request, `gate` and `pr` on a batch): `success` only when every group ran and passed, `failure` on any failed check. A group may be skipped only by a rule that prints its reason. | An aggregate that accepts a skipped job as green has let untested batches merge elsewhere. |
+| L7 | **One verdict.** A last job posts the status (`pr` on a pull request, `gate` and `pr` on a batch): `success` only when every group ran and passed, `failure` on any failed check. A group may be skipped only by a rule that prints its reason. | An aggregate that accepts a skipped job as green lets an untested batch merge. |
 | L8 | **A timeout is not a red test.** A job that timed out or lost its runner is re-run once, alone; the status stays pending meanwhile. A failed check is never re-run. The queue's own whole-batch retry is off. | Retrying whole batches doubles the cost of every real failure. Not retrying sends a lost runner into a split that ejects the batch's last member unheard. |
 | L9 | **Two runner pools, named by repository variables.** `GX_BATCH_RUNS_ON` and `GX_PR_RUNS_ON` hold the label lists the batch jobs and the `pr` jobs run on; changing a pool is a settings change, never a pull request. A low-priority runner on a shared machine serves `pr` only. Each runner states its core budget, `GX_JOBS`, and every build obeys it. | One pool let draft and stacked pull requests hold the queue's runners, and let a starved runner time out batches. |
-| L10 | **Hotfix.** A `hotfix/*` branch goes to the front of the next batch. Only the label `hotfix` interrupts a running batch, and only when main is red. | Letting every hotfix branch interrupt cancelled more batches than it merged in another project's queue. |
+| L10 | **Hotfix.** A `hotfix/*` branch goes to the front of the next batch. Only the label `hotfix` interrupts a running batch, and only when main is red. | If every hotfix branch interrupts, a run of small fixes cancels more batches than it lands. |
 | L11 | **Bench: every gated row, in the batch.** `Ir` only, rows across the `bench` shards, skipped when the batch's diff touches no benchmarked path. The five-row `queue` list and the after-merge run go away. | Five rows in the queue and the rest after the merge finds a regression only once it is on main. |
 | L12 | **Squash, one commit per pull request, in batch order.** After a batch merges, main's tree must equal the gated tree; the monitor checks it. | One merge commit per batch keeps the tested commit itself but loses the one-commit-per-change history. |
 | L13 | **Never fix forward on the queue.** A queued pull request is not pushed to. A culprit leaves, is fixed and checked on its own, and is queued again; one that leaves twice stops for a person. | Pushing to a queued pull request restarts every batch that holds it. |
@@ -243,4 +245,4 @@ judged on the same rows.
 
 </details>
 
-The runbook is [`ops/queue/README.md`](../../ops/queue/README.md).
+Commands for each of these are in the [runbook](24-queue-runbook.md).
