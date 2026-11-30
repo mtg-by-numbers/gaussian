@@ -332,7 +332,7 @@ impl<B: MarkOps> Regions<'_, B> {
     /// its owner (601.2a: a player casting another's card from exile).
     ///
     /// As every zone move (CR 400.7), the move carries the card's faces (a
-    /// card cast from its adventure in exile leaves it, 715.4: its owner's
+    /// card cast from its adventure in exile leaves it, 716.3d: its owner's
     /// `adventures` count drops) and frees the trigger records naming the
     /// card (B-F24). The face carry returns at once off the stack, the
     /// battlefield and exile; the sweep is the one a `ZoneMove` pays.

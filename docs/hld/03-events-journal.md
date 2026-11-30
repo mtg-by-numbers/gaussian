@@ -245,7 +245,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 26 | mana | `AddMana` | seat, c mana word | `POOL` | add mana (106) |
 | 27 | mana | `SpendMana` | seat, c mana word | `POOL` | pay mana (601.2h) |
 | 28 | mana | `EmptyPool` | seat | `POOL` | 500.4 |
-| 29 | stack | `PushSpell` | a obj, b routine, c the face cast (low 8) and cast-as mode (bits 8 to 15), seat controller (none for the owner) | MOVE, `PENDING` | cast (601.2a), with the face chosen (709.3, 712.8b, 716.3); as any move (400.7) it leaves an adventure (715.4) and frees the trigger records naming the card; a copy of a spell is `CopyStack` |
+| 29 | stack | `PushSpell` | a obj, b routine, c the face cast (low 8) and cast-as mode (bits 8 to 15), seat controller (none for the owner) | MOVE, `PENDING` | cast (601.2a), with the face chosen (709.3, 712.8b, 716.3); as any move (400.7) it leaves an adventure (716.3d) and frees the trigger records naming the card; a copy of a spell is `CopyStack` |
 | 30 | stack | `PushAbility` | seat controller, a new obj (a free slot), b source, c ability ordinal, flags activated 1 (602; sets the object's `cast_flags` bit 15), else triggered (603.3) | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `TIMESTAMP`, `ACT_LOG`, `KNOWN`, `CONTROLLER`, `CONTROL` | activate (602), trigger put (603.3) |
 | 31 | stack | `PopStack` | a ability obj, cause `Resolve`, `Counter`, or `Cease` (its controller left the game, 800.4a) | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `PENDING`, `KNOWN`, `CONTROLLER`, `TIMESTAMP`, `CONTROL`, `LKI` | an ability leaves the stack and releases the LKI rows it held (D17); a spell leaves by `ZoneMove` |
 | 32 | stack | `CastCommitted` | a obj, cause cast zone | `CAST_TALLY` | 601.2i, 602.2b; commander tax count (903.8); `CommanderCast`, `BecameTarget` |
@@ -914,7 +914,7 @@ flowchart LR
 
 1. Closed: the mark buffer is sized from the measured mass reshuffle (`tests/store_worst_cases.rs`): a zone move journals 104 B, a draw 120 B, a 99-card shuffle 3,208 B, so each seat's share is 10,288 B. With the spell, the control stack below the mark and four `Full` marks it is 45,464 B at four seats and 90,576 B at eight; a 40-permanent wipe measures 36,448 B plus the 4,024 B control stack ([01](01-store-identity-zones.md#bookkeeping-worst-cases)). A replay that starts from a checkpoint needs no mark older than the ring: rollback refuses a `Full` mark the ring has passed (`MarkError::FullLog`) before it restores any store byte.
 2. Closed: the chain hash is `gxchain64` v1 ("Chain hash" above).
-3. Closed: bucket ids are 128 (`event::bucket::MAX`); 60 are used and the deferred kinds take theirs from the other 68 ([15](15-everything-in.md)); `repl_index` and `trig_index` count 128 buckets in [01](01-store-identity-zones.md)'s ledger.
+3. Closed: bucket ids are 128 (`event::bucket::MAX`); 67 are used today (`bucket::COUNT`, computed from the catalogue), the top five (123 to 127) hold `repl_index`'s kept words ([07](07-replacement.md#incremental-behaviour)), and the deferred kinds take theirs from the remaining 56 ([15](15-everything-in.md)); `repl_index` and `trig_index` count 128 buckets in [01](01-store-identity-zones.md)'s ledger.
 
 Frame events (`FramePush`, `FramePop`, `FrameSet`) are recorded in the `Full`
 journal (D17); an open mark saves prior bytes for them only below its `used` ("Undo marks").

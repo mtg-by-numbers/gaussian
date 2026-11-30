@@ -168,9 +168,12 @@ not lost all abilities in layer 6 (CR 613.1f; `chars` is itself a function of
 the store); the numbering and the refresh apply this one test, so a permanent
 that lost its abilities shifts no number.
 
-A refresh, full or incremental, must produce this numbering;
-`gx-core::replace::numbering_ok` checks it, and the frame refuses an answer
-(nothing written) when it fails. Keying by source ObjRef and definition index
+A refresh, in any of its three forms ("Incremental behaviour"), must produce
+this numbering. Answering a frame pulls the index first, and every form writes
+the slot entries in slot order and then the shield rows in row order, so no
+check follows the pull: the frame never refuses an answer for its numbering.
+`gx-core::replace::numbering_ok` is the tests' oracle of the order, not a
+runtime gate. Keying by source ObjRef and definition index
 instead was not chosen: an ObjRef does not fit the 24-bit action operand, and
 every set would become a variable-length list. A departure renumbers the
 entries under an open frame ([13](13-multiplayer.md#algorithms), CR 800.4a):
@@ -190,7 +193,7 @@ per-slot arrays have one element per slot
 |---|---|---|
 | `entries` | `ReplEntry`, 16 B | E |
 | `live` | E bits | 1 |
-| `bucket` | E bits | 128 dense bucket ids, one per bucket key in use (03): 60 used, the rest for the deferred kinds (D24) |
+| `bucket` | E bits | 128 dense bucket ids: one per bucket key in use (03; 67 today, `bucket::COUNT`), the top five (123 to 127) hold the refresh's kept words ("Incremental behaviour"), the rest are for the deferred kinds (D24) |
 | `kinds` | u128: OR of the live entries' kind bits | 1 |
 | `zq` | u16: OR of the live entries' zone-move classes | 1 |
 | `by_object` | u16, first entry of a slot, `0xFFFF` = none | one per slot |
@@ -381,7 +384,7 @@ colours are not read.
 | probe | `repl_index` (view); signature of the affected object and of the source (`CHARS_TYPES`, `CHARS_ABILITIES`, `CONTROLLER`, `ZONE` bits) plus each filter's `ctx_reads`; `SHIELDS` | none |
 | `Replace` frame | `CONTROLLER`, `OWNER` (decider), `TURN` (APNAP order) | `CONTROL` (frame push with the staged batch, registers, pop) |
 | entry routine | the routine's compiled read-set | the write-set of the events it emits |
-| shield create, use, end (`CeAdd`, `ShieldUse`, `CeEnd`) | `SHIELDS` | `SHIELDS` |
+| shield use, end (`ShieldUse`, `ShieldEnd`; `CeAdd` and `CeEnd` write `CE` only) | `SHIELDS` | `SHIELDS` |
 | index refresh for a slot | `ZONE`, `CHARS_ABILITIES`, `PHASING`, `COUNTERS` (shield and finality counters only), `CE`, `SHIELDS` | `repl_index` (view) |
 
 ### Incremental behaviour
@@ -407,11 +410,31 @@ another view, or `chars` flipping the slot's `LOST_ALL` flag), was a source at
 the last build or is one now; a move of a slot that never was a source costs
 one test, and a rebuild runs only for a source. `CE`
 stays in the stamp but not in the sum, since every zone move writes it and no
-entry reads a record. A pull refreshes the entries of a slot whose
-dirty bits meet `{ZONE, CHARS_ABILITIES, PHASING}`, or whose `COUNTERS`
-changed when the slot has a counter-sourced entry; a `SHIELDS` write refreshes
-the shield entries. Filters are not part of presence: they run at probe time,
-so a change of controller or type never touches the index.
+entry reads a record. Filters are not part of presence: they run at probe
+time, so a change of controller or type never touches the index.
+
+**Three rebuild forms.** When the quiet test fails, the refresh picks the
+cheapest form that writes the same bytes as a rebuild from zero (the numbering
+above holds in all three). Three facts choose: whether the view was ever
+built (and whether the game's commander test is unchanged since), whether a
+slot that is or was a source is dirty or owed, and whether only the shield
+rows moved.
+
+```mermaid
+flowchart TD
+  Q{{"quiet test fails"}} --> A{"never built, rebuild owed,<br/>or commander test changed?"}
+  A -->|yes| F["Full: zero the region,<br/>visit every slot and shield row"]
+  A -->|no| B{"a source slot<br/>dirty or owed?"}
+  B -->|yes| S["Slots: update the kept source set<br/>for those slots, write entries again"]
+  B -->|no| H["Shields: keep slot entries,<br/>write the shield tail again"]
+```
+
+The kept words are what make the two cheaper forms possible. They sit in the
+top five bucket sets (ids 123 to 127, which no bucket key uses): the
+source-slot set takes four (S bits, one per slot that has entries) and the
+counts take one (the slot-entry count, then a byte recording whether the build
+tested commanders). **Slots** costs O(sources + S/64) and never O(S);
+**Shields** never reads a slot.
 
 ### Cost and allocation
 
@@ -574,5 +597,5 @@ N objects:
 - `gx-core` | `control::replace` | the `Replace` frame (CR 616.1 order, choices) |
   `frame`, `decision`. `gx-core::replace` keeps the probe, `act`'s replacement
   step and the entry routines.
-- Facets `SHIELDS` (store shield table, written by `CeAdd`, `ShieldUse` and `CeEnd`) and
+- Facets `SHIELDS` (store shield table, written by `ShieldUse` and `ShieldEnd`) and
   `PHASING` if not already listed.
