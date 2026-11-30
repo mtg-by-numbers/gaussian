@@ -467,6 +467,50 @@ reductions touch only generic and never `{S}` (107.4h), coloured reductions
 beyond the coloured part reduce generic (118.7c), and so on. One routine, run
 once, locked.
 
+A spell cast with flashback (CR 702.34a) has the flashback cost as its base in
+place of the mana cost (CR 118.9); additional costs, increases and reductions
+apply on top as for any other spell. The base is `cast::origin::base`, read
+from the program's casting record of the card (`Program::casting`) when the
+stack object's `cast_as` byte is the flashback mode. **Stage 5 does not call it
+yet**: `cast/total.rs` locks `spell.cost`, so `gx_compile::casting::TOTAL_HOOK`
+is false and a flashback cost written on the card is refused at compile
+(`engine:flashback cost`, 57 pool cards at the pin) instead of mispriced.
+Cutting the hook is one line in `total.rs` (the base of the `free` branch) and
+the same read in `announce::x_max`; the casting handoff holds the patch and the
+test that waits for it.
+
+#### Cast from another zone
+
+A card whose face has a flashback record (`Program::casting`, set by
+`gx_compile::casting`) is offered from its owner's graveyard by
+`cast::origin::list`, after the printed casts of `cast::list`. One walk of the
+seat's graveyard (ascending by slot, no allocation) tests each card with a
+record for what the printed cast tests: timing (117.1a, 307.5), a legal
+candidate for every target (601.2c) and a total the pool and the mana the seat
+could make pay (601.2g), the total being the permission's cost under the
+battlefield's cost modifiers. The cast operand carries the cast-as mode 8 in
+its mode nibble; `PushSpell` writes it to the stack object's `cast_as` byte,
+and `origin::leave_to` reads it where `resolve::finish` moves a spell to its
+owner's graveyard (resolved, fizzled or removed), naming exile (702.34a). A
+copy of the spell carries no mode into exile (707.10). The walk is skipped
+when the program has no casting record (one program read per listing); a
+per-seat bit "the graveyard holds a card with a record", kept by the
+`ZoneMove` fold, would also skip it when the graveyard holds none.
+
+```mermaid
+flowchart LR
+  L["cast::list"] --> H["hand: printed casts"]
+  L --> O["origin::list"]
+  O --> G{"program has<br/>casting records?"}
+  G -->|no| X["nothing: one read"]
+  G -->|yes| W["walk the graveyard"]:::key
+  W --> T["timing, targets,<br/>permission cost payable"]
+  T --> C["CAST code, mode 8"]
+  C --> F["Cast frame: PushSpell<br/>sets cast_as = 8"]
+  F --> R["resolve::finish"]
+  R --> E["origin::leave_to: exile"]
+```
+
 #### Payment order (601.2h)
 
 Mana parts and every part that moves no library

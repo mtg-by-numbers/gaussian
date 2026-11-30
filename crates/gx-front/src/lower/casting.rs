@@ -1,24 +1,223 @@
-//! `gx-front::lower::casting`: the casting lowering family: alternative and additional ways to cast a spell (CR 601.2b, 118.9).
+//! `gx-front::lower::casting`: the casting lowering family: ways to cast a spell other than the printed one (CR 601.2b, 601.2f, 118.9, 702.34a).
 //!
-//! A stub that lowers nothing: [`KINDS`] is empty and every hook returns
-//! `None`, so each caller keeps today's path and today's refusal. The
-//! casting family brief fills it and bumps [`VERSION`] (only its own: the
-//! cache key hashes every family's, `super::families::key`).
+//! Lowered, to [`Casting`]:
+//!
+//! - a `Permission` of origin `Flashback` from the card's owner's graveyard,
+//!   for an instant or sorcery, whose spell is exiled when it leaves the
+//!   stack (CR 702.34a), at a cost that is mana only (`Mana`) or the card's
+//!   own mana cost (`ManaCostOf` the source);
+//! - a `ReduceCost` of the spell itself by constant amounts, generic or one
+//!   colour (CR 601.2f, 118.7);
+//! - an `AdditionalCost` that is mana only, once and not optional.
+//!
+//! Refused by shape, each counted under its own name:
+//! `shape:additional cost parts` (a sacrifice, a discard or a tap as a cast
+//! cost needs a cost-parts stage in the `Cast` frame), `shape:conditional
+//! cast cost` (`CastingRule::If`, `Ability::CostBranch`), `shape:cast
+//! permission` (another origin, another zone, another player, a rider that
+//! is not the flashback exile), `shape:flashback cost` (a cost with a part
+//! that is not mana), `shape:cost amount` (an amount that counts),
+//! `shape:cost symbol` and `shape:alternative cost` (an alternative cost
+//! carries a rider the engine cannot yet tell the spell's effect about).
+//! Any other `CastingRule` (flash, spend as any type, ...) returns `None`:
+//! today's refusal by its kind.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::Refusal;
+use super::filter::colour;
+use super::{Refusal, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
+use gx_ir::casting::{Casting, FlashCost, Pips};
+use gx_ir::effect::Mana;
+use gx_ir::filter::Colour;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[];
+pub const KINDS: &[&str] = &[
+    "Ability::Casting",
+    "Ability::CostBranch",
+    "CastingOrigin::Flashback",
+    "CastingRule::Permission",
+    "CastingRule::AlternativeCost",
+    "CastingRule::ReduceCost",
+    "CastingRule::AdditionalCost",
+    "CastingRule::If",
+    "CostRepetition::Once",
+    // The permission's `leave_stack`, checked to be exile (CR 702.34a).
+    "Destination::Exile",
+];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "casting/0";
+pub const VERSION: &str = "casting/1";
+
+/// The key of a one-entry object, and its value.
+fn only(v: &Value) -> Option<(&str, &Value)> {
+    match v.obj()? {
+        [(k, x)] => Some((k.as_str(), x)),
+        _ => None,
+    }
+}
+
+fn mana_of(c: Colour) -> Mana {
+    match c {
+        Colour::W => Mana::W,
+        Colour::U => Mana::U,
+        Colour::B => Mana::B,
+        Colour::R => Mana::R,
+        Colour::G => Mana::G,
+    }
+}
+
+fn amount(v: &Value) -> Result<u8, Refusal> {
+    let n = if kind(v) == Some("Constant") {
+        v.get("args").and_then(Value::int)
+    } else {
+        None
+    };
+    n.and_then(|n| u8::try_from(n).ok())
+        .ok_or_else(|| shape("cost amount"))
+}
+
+/// The symbols of a mana cost: generic counts and single colours.
+fn symbols(syms: &Value) -> Result<Pips, Refusal> {
+    let mut out = Vec::new();
+    for s in syms.arr().ok_or_else(|| shape("cost symbol"))? {
+        match only(s) {
+            Some(("Generic", n)) => out.push((
+                None,
+                n.int()
+                    .and_then(|n| u8::try_from(n).ok())
+                    .ok_or_else(|| shape("cost symbol"))?,
+            )),
+            Some(("Color", c)) => out.push((
+                Some(mana_of(
+                    c.str()
+                        .and_then(colour)
+                        .ok_or_else(|| shape("cost symbol"))?,
+                )),
+                1,
+            )),
+            _ => return Err(shape("cost symbol")),
+        }
+    }
+    Ok(out)
+}
+
+/// The parts of a cost: `[Mana]` is its symbols, `[ManaCostOf Source]` the
+/// card's own cost (`None`); any other part is `why`.
+fn mana_cost(cost: &Value, why: &str) -> Result<Option<Pips>, Refusal> {
+    let parts = cost
+        .get("parts")
+        .and_then(Value::arr)
+        .ok_or_else(|| shape(why))?;
+    match parts {
+        [p] => match only(p) {
+            Some(("Mana", syms)) => symbols(syms).map(Some),
+            Some(("ManaCostOf", of)) if kind(of) == Some("Source") => Ok(None),
+            _ => Err(shape(why)),
+        },
+        _ => Err(shape(why)),
+    }
+}
+
+/// A flashback permission (CR 702.34a): from the owner's graveyard, to be cast
+/// by the owner, an instant or sorcery, exiled on leaving the stack.
+fn permission(p: &Value) -> Result<Casting, Refusal> {
+    let bad = || shape("cast permission");
+    if p.get("origin").and_then(Value::str) != Some("Flashback")
+        || p.get("leave_stack").and_then(Value::str) != Some("Exile")
+    {
+        return Err(bad());
+    }
+    let owner = |v: Option<&Value>| {
+        v.is_some_and(|v| {
+            kind(v) == Some("OwnerOf") && v.get("args").is_some_and(|s| kind(s) == Some("Source"))
+        })
+    };
+    let from = p
+        .get("from")
+        .and_then(|f| f.get("Players"))
+        .ok_or_else(bad)?;
+    let one = from.get("players").ok_or_else(bad)?;
+    if from.get("zone").and_then(Value::str) != Some("Graveyard")
+        || kind(one) != Some("One")
+        || !owner(one.get("args"))
+        || !owner(p.get("player"))
+    {
+        return Err(bad());
+    }
+    // CR 702.34a: flashback is of an instant or sorcery card.
+    let req = p.get("require").ok_or_else(bad)?;
+    let types = req.get("args").and_then(Value::arr).ok_or_else(bad)?;
+    let named = |t: &str| {
+        types
+            .iter()
+            .any(|x| kind(x) == Some("CardType") && x.get("args").and_then(Value::str) == Some(t))
+    };
+    if kind(req) != Some("AnyOf") || types.len() != 2 || !named("Instant") || !named("Sorcery") {
+        return Err(bad());
+    }
+    let cost = p.get("cost").ok_or_else(|| shape("flashback cost"))?;
+    Ok(Casting::Flashback(
+        match mana_cost(cost, "flashback cost")? {
+            Some(pips) => FlashCost::Mana(pips),
+            None => FlashCost::Printed,
+        },
+    ))
+}
+
+/// "This spell costs {N} less": constants, generic or one colour that spills
+/// into generic (CR 118.7c).
+fn reduce(rs: &Value) -> Result<Casting, Refusal> {
+    let mut out = Vec::new();
+    for r in rs.arr().ok_or_else(|| shape("cost amount"))? {
+        let n = amount(r.get("amount").unwrap_or(&Value::Null))?;
+        let c = match r.get("color").and_then(Value::str) {
+            None => None,
+            Some(c) => Some(mana_of(colour(c).ok_or_else(|| shape("cost symbol"))?)),
+        };
+        out.push((c, n));
+    }
+    Ok(Casting::ReduceSelf(out))
+}
+
+/// An additional cost that is mana only, once and required (CR 601.2b).
+fn additional(a: &Value) -> Result<Casting, Refusal> {
+    let cost = a.get("cost").unwrap_or(&Value::Null);
+    let once = a.get("repetition").and_then(Value::str) == Some("Once")
+        && a.get("optional") == Some(&Value::Bool(false));
+    let parts = cost.get("parts").and_then(Value::arr).unwrap_or(&[]);
+    let mana = parts
+        .iter()
+        .all(|p| only(p).is_some_and(|(k, _)| k == "Mana"));
+    if !once || !mana || parts.is_empty() {
+        return Err(shape("additional cost parts"));
+    }
+    let mut pips = Vec::new();
+    for p in parts {
+        if let Some((_, syms)) = only(p) {
+            pips.extend(symbols(syms)?);
+        }
+    }
+    Ok(Casting::AdditionalMana(pips))
+}
 
 /// The ability a `Casting` or `CostBranch` ability's arguments `x` lower to, or `None` for today's `Ability::<kind>` refusal (`super::ability::ability`).
 pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
-    let _ = x;
-    None
+    let Some((k, v)) = only(x) else {
+        // A bare rule (`SpendAsThoughAnyType`) or a `CostBranch`'s own shape.
+        return x
+            .obj()
+            .is_some()
+            .then(|| Err(shape("conditional cast cost")));
+    };
+    let c = match k {
+        "Permission" => permission(v),
+        "ReduceCost" => reduce(v),
+        "AdditionalCost" => additional(v),
+        "AlternativeCost" => Err(shape("alternative cost")),
+        "If" => Err(shape("conditional cast cost")),
+        _ => return None,
+    };
+    Some(c.map(|c| Ability::Casting(Box::new(c))))
 }

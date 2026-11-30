@@ -31,11 +31,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 601.1a | "Playing a card": play a land or cast a spell | `gx-ir::effect` play lowers to land play or cast | `front` | n/a |
 | 601.2 | Casting: stack, then costs; the steps in order | `gx-core::control::cast` | `frame` | follows: step machine |
 | 601.2a | Propose: move to the stack, become the top object | `control::cast` stage 0, `PushSpell` with the proposal flag | `frame` | follows |
-| 601.2b | Modes, splice, alternative and additional costs, X, hybrid and Phyrexian splits | `control::cast` stage 1 via `control::choose` | `frame` | follows |
+| 601.2b | Modes, splice, alternative and additional costs, X, hybrid and Phyrexian splits | `control::cast` stage 1 via `control::choose`; the cast-as mode of the operand names the way (flashback, `cast::origin`) | `frame` | follows 1 of 2; partial 601.2b: no alternative or additional cost is chosen at stage 1 yet (lowered, refused at compile: `shape:alternative cost`, `shape:additional cost parts`) |
 | 601.2c | Targets announced | `control::cast` stage 2; `gx-core::target` | `frame` | follows |
 | 601.2d | Division of an effect among targets | `control::cast` stage 3 | `frame` | partial: damage only |
 | 601.2e | Legality check; illegal returns to before the proposal | `control::cast` stage 4, roll back to the undo mark (D6) | `check` | follows |
-| 601.2f | Total cost determined and locked | `gx-core::cost` total, stage 5, with the spell cost statics `gx-core::control::cast::costmods` collects | `op` | follows |
+| 601.2f | Total cost determined and locked | `gx-core::cost` total, stage 5, with the spell cost statics `gx-core::control::cast::costmods` collects; the base of a flashback cast is `cast::origin::base` | `op` | follows 1 of 2; partial 601.2f: stage 5 locks the printed base (`origin::base` is not called), and a spell's own cost reduction and mana-only additional cost are lowered but refused at compile (`engine:cost of the spell itself`, `engine:additional mana cost`) |
 | 601.2g | Mana abilities may be activated | `control::cast` stage 6 mana window | `decision` | partial: window gated, no manual mana |
 | 601.2h | Total cost paid, random and library parts last | `control::cast` stage 7, `PAY_COST` | `op` | partial: object choice order |
 | 601.2i | "As cast" effects apply; the spell becomes cast | `control::cast` stage 8, `CastCommitted` event | `event` | follows |

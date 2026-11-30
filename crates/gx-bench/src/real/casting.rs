@@ -1,8 +1,7 @@
-//! `gx-bench::real::casting`: the real-card program's ways to cast (CR 601.2b, 118.9)
+//! `gx-bench::real::casting`: the real-card program's ways to cast (CR 601.2b, 118.9, 702.34a)
 //! as `Program::has_casting` and `Program::casting` of [`super::RealBook`] read them.
 //!
-//! An empty table until the casting family fills it from each row's
-//! `Row.casting``: no card has one.
+//! Built from each row's `Row.casting` records (`gx_compile::casting`).
 //!
 //! Cost: built once with the program; a read is one flag or vector index.
 
@@ -16,12 +15,11 @@ pub struct Castings {
 }
 
 impl Castings {
-    /// The records of `rows` (card id = index + 1): none yet.
+    /// The records of `rows` (card id = index + 1).
     pub fn of(rows: &[Row]) -> Self {
-        Self {
-            by_card: vec![Vec::new(); rows.len()],
-            any: false,
-        }
+        let by_card: Vec<Vec<Casting>> = rows.iter().map(|r| r.casting.records.clone()).collect();
+        let any = by_card.iter().any(|v| !v.is_empty());
+        Self { by_card, any }
     }
 
     /// Whether some card has one (`Program::has_casting`).
