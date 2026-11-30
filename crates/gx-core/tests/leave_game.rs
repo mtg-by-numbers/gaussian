@@ -233,8 +233,8 @@ impl W {
 /// seat 2; seat 3's creature is exiled (cause `Leave`). The store
 /// controller has followed layer 2 first (`follow::sync` in the SBA hook,
 /// B-F41), as in play. 800.4a's "then" is a batch boundary (B-F1): the
-/// first batch holds `SeatLeaves`, the ceases (one own-zone card held
-/// back) and `CeEnd`; the second the last cease and the exile.
+/// first batch holds `SeatLeaves`, every cease and `CeEnd`, and sets the
+/// tail-owed bit (nothing is held back, #584); the second the exile.
 #[test]
 fn leave_runs_800_4a_steps_in_rule_order() {
     let mut w = W::new(11);
@@ -283,16 +283,16 @@ fn leave_runs_800_4a_steps_in_rule_order() {
         .count();
     assert_eq!(ceases, 13, "twelve deck cards and one creature");
     let ce = kinds.iter().position(|&(k, _, _)| k == K::CeEnd as u8);
-    assert_eq!(ce, Some(ceases), "CeEnd after the first batch's ceases");
-    let (first, second) = (kinds[0].2, kinds[ceases + 1].2);
-    assert!(kinds[..=ceases].iter().all(|&(_, _, b)| b == first));
+    assert_eq!(ce, Some(ceases + 1), "CeEnd after the first batch's ceases");
+    let (first, second) = (kinds[0].2, kinds[ceases + 2].2);
+    assert!(kinds[..=ceases + 1].iter().all(|&(_, _, b)| b == first));
     assert!(second > first, "800.4a's then: a second batch");
     assert_eq!(kinds.len(), ceases + 3, "{kinds:?}");
     let exile = kinds
         .iter()
         .position(|&(k, c, _)| k == K::ZoneMove as u8 && c == Cause::Leave as u8);
     assert_eq!(exile, Some(ceases + 2), "the exile last");
-    assert!(kinds[ceases + 1..].iter().all(|&(_, _, b)| b == second));
+    assert!(kinds[ceases + 2..].iter().all(|&(_, _, b)| b == second));
     assert_eq!(w.rows(from, K::GameOver).count(), 0, "three seats remain");
 }
 

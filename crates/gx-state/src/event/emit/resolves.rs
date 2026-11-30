@@ -118,6 +118,7 @@ impl<B: MarkOps> Regions<'_, B> {
             | K::LinkClear
             | K::Chance
             | K::SeatLeaves
+            | K::TailOwed
             | K::GameOver
             | K::Restart
             | K::Tally

@@ -689,6 +689,11 @@ fn run_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if cx.g.regions().control.depth == 0 {
             return Err(StepError::NoGame);
         }
+        // A split departure's owed rest (the seat header's tail-owed bit)
+        // lands before anything else, so a game-ending one finishes before
+        // the game-over check and no decision is posed while it is owed
+        // (13 "Split departure", #584). One header byte while none is owed.
+        leave::leave_rest(cx)?;
         if cx.game_over() {
             return Ok(Outcome::Over);
         }

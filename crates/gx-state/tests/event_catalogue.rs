@@ -12,7 +12,7 @@ use gx_state::event::{
 
 /// Every ordinal and name, written out from 03's catalogue. Renumbering,
 /// renaming or inserting a kind fails here (03 "Kind numbering").
-const GOLDEN: [(u8, &str); 79] = [
+const GOLDEN: [(u8, &str); 80] = [
     (0, "ZoneMove"),
     (1, "Draw"),
     (2, "Shuffle"),
@@ -84,6 +84,7 @@ const GOLDEN: [(u8, &str); 79] = [
     (80, "ShieldEnd"),
     (81, "SbaChecked"),
     (82, "EmptyBatch"),
+    (83, "TailOwed"),
     (96, "StickerPut"),
     (97, "StickerRemove"),
     (98, "OwnerChange"),
@@ -112,7 +113,7 @@ fn golden_ordinals_pin_every_kind() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// 71 kinds are in use below the reserved range, each with a non-empty write-set (D24).
+/// 72 kinds are in use below the reserved range, each with a non-empty write-set (D24).
 #[test]
 fn sixty_three_kinds_in_use_each_with_a_write_set() {
     let armed = gx_alloc::check::arm();
@@ -120,8 +121,8 @@ fn sixty_three_kinds_in_use_each_with_a_write_set() {
         .iter()
         .filter(|k| k.ordinal() < EventKind::RESERVED_FROM)
         .count();
-    assert_eq!(below, 71);
-    assert_eq!((USED & ((1u128 << 96) - 1)).count_ones(), 71);
+    assert_eq!(below, 72);
+    assert_eq!((USED & ((1u128 << 96) - 1)).count_ones(), 72);
     for k in EventKind::ALL {
         assert_ne!(k.writes(), 0, "{} has no write-set", k.name());
         assert_eq!(
@@ -256,7 +257,7 @@ fn reserved_kinds_match_everything_in() {
             (66, 69, false),
             (71, 75, false),
             (77, 79, false),
-            (83, 95, false),
+            (84, 95, false),
             (104, 127, true)
         ]
     );

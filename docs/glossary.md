@@ -168,7 +168,7 @@ flowchart LR
 ## Seats and players
 
 <details>
-<summary>Full numbers: seats and players, 9 rows</summary>
+<summary>Full numbers: seats and players, 10 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -176,6 +176,7 @@ flowchart LR
 | **seat** | A player's index in the store (`N` up to 8), and the decision-maker attached to it (a human, a bot, a test). | player | [13](hld/13-multiplayer.md) |
 | **APNAP order** | The seats from a starting seat in turn order, minus the left mask (CR 101.4). | | [13](hld/13-multiplayer.md) |
 | **left mask** | The u8 of seats that have left the game. | | [13](hld/13-multiplayer.md) |
+| **tail-owed bit** | Bit 3 of the seat header's `flags`: a split departure's rest is owed (CR 800.4a). `TailOwed` 1 in the departure's first batch sets it, `TailOwed` 0 in its last clears it; while it is set the rest runs before any decision. | a held-back card | [13](hld/13-multiplayer.md) |
 | **answering seat** | The seat that answers a decision; differs from the decision's seat while one player controls another (CR 724). | | [04](hld/04-control-stack.md) |
 | **commander marker** | The slot's 2-bit physical `cmdr` field (none, commander 0, commander 1), set at setup from the seat's `cmd_card`; it travels through `ZoneMove` and `Shuffle` with the card, and a token or copy never has it (CR 903.3, [D20](hld/00-decisions.md)). | a seat's `cmd_card` id alone | [13](hld/13-multiplayer.md) |
 | **commander index** | 0 or 1: which of a seat's commanders; indexes the damage matrix and the tax. | | [13](hld/13-multiplayer.md) |
@@ -533,7 +534,7 @@ The catalogue in [03](hld/03-events-journal.md), by event group: 63 kinds (0 to 
 | combat | `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat` |
 | effect | `CeAdd`, `CeEnd`, `ShieldUse`, `DelayedAdd`, `DelayedEnd`, `TriggerPend`, `TriggerPut`, `LinkSet`, `LinkClear` |
 | random | `Chance` |
-| game | `SeatLeaves`, `GameOver`, `Restart` |
+| game | `SeatLeaves`, `GameOver`, `Restart`, `TailOwed` |
 | history | `Tally`, `Act` |
 | deferred (reserved, 96 to 103) | `StickerPut`, `StickerRemove`, `OwnerChange`, `SeatSetup`, `SubgameBegin`, `SubgameEnd`, `MarkerPass`, `MarkerDrop` |
 

@@ -95,6 +95,24 @@ impl<B: MarkOps> Regions<'_, B> {
         ))
     }
 
+    /// `TailOwed` (CR 800.4a; 13 "Split departure"): `b` 1 sets the seat
+    /// header's departure-tail-owed bit, in the first batch of a split
+    /// departure; `b` 0 clears it, in the last. Setting a set bit or
+    /// clearing a clear one is refused, so each split pairs one of each.
+    pub(super) fn fold_tail_owed(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let k = K::TailOwed;
+        let flags = self.seat_fields.get(header_at::FLAGS).copied();
+        let owed = flags.ok_or(EmitError::BadOperand(k))? & verify::TAIL_OWED != 0;
+        if ev.b > 1 || (ev.b == 1) == owed {
+            return Err(EmitError::BadOperand(k));
+        }
+        self.save_header(header_at::FLAGS, 1, ev.batch)?;
+        if let Some(fl) = self.seat_fields.get_mut(header_at::FLAGS) {
+            *fl ^= verify::TAIL_OWED;
+        }
+        Ok((ObjRef::NONE, Touched::default()))
+    }
+
     /// `SbaChecked` (CR 704.5b; 09 "Data"): the state-based check read the
     /// drew-from-empty flags of the seats in mask `a` and clears them in its
     /// own batch, whether or not a seat's `SeatLeaves` survives, so a seat
