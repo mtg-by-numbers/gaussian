@@ -25,9 +25,11 @@
 //!    ties by lowest slot, with its lowest-index mechanical ability. A
 //!    source is chosen at most once (one `{T}`).
 //! 3. When no source is left to choose, a mana ability whose only extra
-//!    cost is sacrificing its own source is activated if the total stays
-//!    payable by the pool, what it adds and the other sources (lowest slot,
-//!    then lowest index); else the rule does not pay and the window is
+//!    cost is sacrificing its own source, with constant `ADD_MANA` ops only
+//!    (rule 1's op check), is activated if the pool, the mechanical
+//!    sources and what it adds pay the total (lowest slot, then lowest
+//!    index), else if the total stays payable by the pool, what it adds and
+//!    the other sources and its type is one the remaining cost needs; else the rule does not pay and the window is
 //!    posed as without the option.
 //!
 //! The rule reads only the store, so the same state gives the same plan.
@@ -77,15 +79,19 @@ pub fn autopay_on<G: EmitStore + ?Sized>(g: &mut G) -> bool {
 /// The mana types (bit t for type t) a mechanical mana ability adds; 0
 /// when `ab` is not mechanical (see the module doc, rule 1).
 pub fn mechanical(ab: &Ability<'_>) -> u8 {
-    use gx_prog::op::{Instr, Opcode};
     // Rule 1: `{T}` and no other cost, so no life, sacrifice or discard
     // part (REVIEW-main-f7b03ba F6).
-    if !ab.mana
-        || !ab.tap
-        || ab.cost != [0; 8]
-        || !ab.costs.is_empty()
-        || !ab.effect.targets.is_empty()
-    {
+    if !ab.mana || !ab.tap || ab.cost != [0; 8] || !ab.costs.is_empty() {
+        return 0;
+    }
+    pure_ops(ab)
+}
+
+/// The mana types (bit t for type t) `ab` adds when its effect is constant
+/// `ADD_MANA` ops only with no target; 0 otherwise (rule 1's op check).
+pub fn pure_ops(ab: &Ability<'_>) -> u8 {
+    use gx_prog::op::{Instr, Opcode};
+    if !ab.effect.targets.is_empty() {
         return 0;
     }
     let mut types = 0u8;
@@ -101,6 +107,26 @@ pub fn mechanical(ab: &Ability<'_>) -> u8 {
         }
     }
     types
+}
+
+/// Whether adding a unit of one of the types in `mask` to `cells` helps pay
+/// `pips`: when some type has fewer unrestricted units than pips, only such
+/// a type does; with none short, any type does (the generic pips).
+pub fn useful(cells: &[u32; unit::CELLS], pips: &Pips, mask: u8) -> bool {
+    let short = |t: u8| {
+        let have: u32 = cells
+            .iter()
+            .filter(|&&c| {
+                let k = unit::key_of(c);
+                unit::class(k) == 0 && unit::ty(k) == t
+            })
+            .map(|&c| u32::from(unit::count(c)))
+            .sum();
+        pips.get(usize::from(t))
+            .is_some_and(|&n| u32::from(n) > have)
+    };
+    let any = (0..unit::TYPES as u8).any(short);
+    (0..unit::TYPES as u8).any(|t| mask & (1 << t) != 0 && (!any || short(t)))
 }
 
 /// The source the rule chooses among the untaken slots of `mine`: the

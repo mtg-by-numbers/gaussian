@@ -24,7 +24,9 @@ use crate::mana::{self, Supply};
 
 /// Whether activating `ab` (of the permanent in `slot`) leaves `total`
 /// payable: the pool and its yield, plus every other source's potential.
-/// An ability with no cost leg is always fine (a tap is not final). The
+/// An ability that does not sacrifice its source is always fine (a tap, a
+/// life payment or a chosen sacrifice is no final loss of this source;
+/// CR 605.3a). The
 /// `reserved` source of an activation's own `{T}` is left out of the
 /// potential with the sacrificed one, as the listing and the window's `stuck`
 /// leave it out (CR 601.2h, 602.5a).
@@ -36,7 +38,7 @@ fn keeps_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     ab: &gx_prog::spell::Ability<'_>,
     total: &[u8; 8],
 ) -> bool {
-    if ab.costs.is_empty() {
+    if !super::costs::sacrifices_self(ab) {
         return true;
     }
     let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
@@ -86,17 +88,24 @@ pub fn list_paying_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     });
 }
 
-/// Automatic payment's last resort: the lowest slot and index of a
-/// self-sacrificing mana ability that [`keeps_payable`], once the
-/// mechanical sources cannot pay alone (a player keeps the artifact when
-/// lands suffice).
+/// Automatic payment's last resort, once the mechanical sources cannot pay
+/// alone (a player keeps the artifact when lands suffice): a self-sacrificing
+/// mana ability with constant `ADD_MANA` ops only (the op check of
+/// `autopay::mechanical`), lowest slot and index first. One that makes the
+/// total payable with the pool and the sources that sacrifice nothing wins;
+/// else the first that [`keeps_payable`] and adds a type the remaining cost
+/// needs. A source is never spent for a type the plan does not need.
 pub fn first_sacrificing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     bar: Bar,
     total: &[u8; 8],
 ) -> Option<(u16, u8)> {
-    let mut found = None;
+    let pool = mana::pool(cx.g, seat);
+    let all = [u32::MAX; super::SLOT_WORDS];
+    let mut base = Supply::of([0; gx_state::event::mana::CELLS]);
+    potential_into_without(cx, seat, ([bar.reserved(), None], Some(&all)), &mut base);
+    let (mut closes, mut needed) = (None, None);
     walk(cx, seat, true, true, |cx, slot, mut want| {
         if bar.reserved() == Some(slot) {
             return true;
@@ -108,18 +117,32 @@ pub fn first_sacrificing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
                 break;
             };
-            if ab.mana
+            let mask = crate::control::cast::autopay::pure_ops(&ab);
+            if !(ab.mana
                 && !ab.costs.is_empty()
                 && free(&ab)
+                && mask != 0
                 && !bar.bars(slot, &ab)
-                && ready(cx, seat, slot, &ab, true)
+                && ready(cx, seat, slot, &ab, true))
+            {
+                continue;
+            }
+            let kept = base.cells;
+            merge_all(&mut base.cells, &ab);
+            let pays = mana::pays(&base, total, 0);
+            base.cells = kept;
+            if pays {
+                closes = Some((slot, i));
+                return false;
+            }
+            if needed.is_none()
+                && crate::control::cast::autopay::useful(&pool, total, mask)
                 && keeps_payable(cx, seat, slot, &bar, &ab, total)
             {
-                found = Some((slot, i));
-                return false;
+                needed = Some((slot, i));
             }
         }
         true
     });
-    found
+    closes.or(needed)
 }
