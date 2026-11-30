@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod bot;
+pub mod deal;
 pub mod host;
 pub mod json;
 pub mod net;

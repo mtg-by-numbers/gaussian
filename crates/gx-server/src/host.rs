@@ -221,6 +221,20 @@ impl<P: Program> Host<P> {
                 });
             }
         }
+        // A deal is checked against every deck known now (the bot seats);
+        // a person's deck is checked when the table starts.
+        let deal = c
+            .deal
+            .as_ref()
+            .map(|r| table::resolve_deal(lobby, r))
+            .transpose()?;
+        if let Some(d) = &deal {
+            for (s, (deck, lib)) in decks.iter().zip(&d.libraries).enumerate() {
+                if let Some(deck) = deck {
+                    crate::deal::check_seat(s, &deck.cards, lib, &lobby.names)?;
+                }
+            }
+        }
         if let Some(dir) = &lobby.records {
             table::write_tokens(dir, &id, &tokens)?;
         }
@@ -230,6 +244,8 @@ impl<P: Program> Host<P> {
             format: c.format,
             autopay: c.autopay,
             decks,
+            start_choice: c.start_choice,
+            deal,
         });
         let k = self.insert(g);
         if let Err(e) = self.start(k) {

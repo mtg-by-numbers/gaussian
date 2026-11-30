@@ -16,6 +16,7 @@ use std::path::PathBuf;
 use gx_prog::card::{CardId, DeckFacts, Identity};
 use gx_prog::format::deck::{self, Deck, Entry};
 
+use crate::deal::Deal;
 use crate::json::Out;
 use crate::record::Pins;
 use crate::session::{N, Setup, VERSION};
@@ -98,6 +99,21 @@ pub struct Table {
     pub autopay: bool,
     /// Each seat's deck once checked.
     pub decks: [Option<Checked>; N],
+    /// The toss winner chooses the starting seat (CR 103.1).
+    pub start_choice: bool,
+    /// The fixed deal, by card id.
+    pub deal: Option<Deal>,
+}
+
+/// A `create` message's `deal`, by card name (17 "Fixed deal").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DealReq {
+    /// The seed of the generator behind every later result.
+    pub seed: u64,
+    /// The seat that wins the toss.
+    pub toss: u8,
+    /// Each seat's library by card name, top first.
+    pub libraries: Vec<Vec<String>>,
 }
 
 /// A `create` message, read.
@@ -109,6 +125,10 @@ pub struct Create {
     pub seats: [String; N],
     /// The automatic-payment option.
     pub autopay: bool,
+    /// The toss winner chooses the starting seat (CR 103.1); default true.
+    pub start_choice: bool,
+    /// A fixed deal, if the table has one.
+    pub deal: Option<DealReq>,
 }
 
 /// Seat kinds a table accepts.
@@ -145,6 +165,65 @@ pub fn read_create(v: &Value) -> Result<Create, String> {
         format,
         seats,
         autopay: matches!(v.get("autopay"), Some(Value::Bool(true))),
+        start_choice: !matches!(v.get("start_choice"), Some(Value::Bool(false))),
+        deal: v.get("deal").map(read_deal).transpose()?,
+    })
+}
+
+/// Reads a `create` message's `deal`: a seed, the toss winner's seat and
+/// four libraries of card names.
+fn read_deal(d: &Value) -> Result<DealReq, String> {
+    let seed = wire::int(d, "seed").ok_or("create: deal: no seed")? as u64;
+    let toss = wire::int(d, "toss")
+        .and_then(|t| u8::try_from(t).ok())
+        .filter(|&t| usize::from(t) < N)
+        .ok_or("create: deal: toss is a seat")?;
+    let libs = d
+        .get("libraries")
+        .and_then(Value::arr)
+        .filter(|l| l.len() == N)
+        .ok_or("create: deal: four libraries")?;
+    let libraries = libs
+        .iter()
+        .map(|l| {
+            l.arr()
+                .filter(|l| l.len() <= DECK_MAX)
+                .ok_or("create: deal: a library is a list of at most 100 names")?
+                .iter()
+                .map(|n| n.str().map(String::from).ok_or("create: deal: a card name"))
+                .collect::<Result<Vec<String>, _>>()
+                .map_err(String::from)
+        })
+        .collect::<Result<_, String>>()?;
+    Ok(DealReq {
+        seed,
+        toss,
+        libraries,
+    })
+}
+
+/// A deal's names as card ids; an unknown name is refused with its seat.
+pub fn resolve_deal<P>(lobby: &Lobby<P>, r: &DealReq) -> Result<Deal, String> {
+    let libraries = r
+        .libraries
+        .iter()
+        .enumerate()
+        .map(|(s, l)| {
+            l.iter()
+                .map(|n| {
+                    lobby
+                        .ids
+                        .get(n)
+                        .copied()
+                        .ok_or_else(|| format!("deal: seat {s}: unknown card {n:?}"))
+                })
+                .collect::<Result<Vec<u16>, String>>()
+        })
+        .collect::<Result<_, String>>()?;
+    Ok(Deal {
+        seed: r.seed,
+        toss: r.toss,
+        libraries,
     })
 }
 
@@ -268,6 +347,8 @@ pub fn setup(t: &Table, seed: u64) -> Option<Setup> {
         format: t.format,
         seed,
         autopay: t.autopay,
+        start_choice: t.start_choice,
+        deal: t.deal.clone(),
     })
 }
 

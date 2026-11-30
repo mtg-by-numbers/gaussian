@@ -119,8 +119,18 @@ pub fn write_setup(o: &mut Out, s: &Setup) {
         .int("life", i64::from(s.life))
         .int("format", i64::from(s.format));
     o.bool("autopay", s.autopay);
+    if s.start_choice {
+        o.bool("start_choice", true);
+    }
     lists(o, "decks", &s.decks);
     lists(o, "commanders", &s.commanders);
+    if let Some(d) = &s.deal {
+        o.obj_at("deal")
+            .int("seed", d.seed as i64)
+            .int("toss", i64::from(d.toss));
+        lists(o, "libraries", &d.libraries);
+        o.end_obj();
+    }
     o.end_obj();
 }
 
@@ -180,6 +190,17 @@ pub fn read_setup(s: &Value) -> Result<Setup, String> {
             .ok_or("replay: format")?,
         seed: int(s, "seed").ok_or("replay: seed")? as u64,
         autopay: matches!(s.get("autopay"), Some(Value::Bool(true))),
+        start_choice: matches!(s.get("start_choice"), Some(Value::Bool(true))),
+        deal: match s.get("deal") {
+            Some(d) => Some(crate::deal::Deal {
+                seed: int(d, "seed").ok_or("replay: deal seed")? as u64,
+                toss: int(d, "toss")
+                    .and_then(|x| u8::try_from(x).ok())
+                    .ok_or("replay: deal toss")?,
+                libraries: read_lists(d.get("libraries"))?,
+            }),
+            None => None,
+        },
     })
 }
 

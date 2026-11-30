@@ -134,6 +134,7 @@ fn session(deck: Vec<u16>, seed: u64) -> Session<RealBook> {
         format: 0,
         seed,
         autopay: false,
+        ..Default::default()
     };
     Session::new(book(), vec![String::new(); 3], setup).unwrap_or_else(|e| panic!("{e}"))
 }

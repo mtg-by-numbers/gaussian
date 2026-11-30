@@ -204,6 +204,28 @@ pub fn start_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     commanders: &[&[u16]],
     options: super::game::Options,
 ) -> Result<(), StepError> {
+    start_inner(cx, setup, commanders, options, false)
+}
+
+/// [`start_with`] where the winner of the random result chooses the
+/// starting seat (CR 103.1), as [`super::game::start_choosing`] does; the
+/// commanders are created the same way.
+pub fn start_choosing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    setup: &super::game::Setup<'_>,
+    commanders: &[&[u16]],
+    options: super::game::Options,
+) -> Result<(), StepError> {
+    start_inner(cx, setup, commanders, options, true)
+}
+
+fn start_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    setup: &super::game::Setup<'_>,
+    commanders: &[&[u16]],
+    options: super::game::Options,
+    ask: bool,
+) -> Result<(), StepError> {
     let has_rule = gx_prog::format::format(setup.format).is_some_and(|f| f.commander.is_some());
     let want: usize = commanders.iter().map(|c| c.len()).sum();
     let free = {
@@ -218,7 +240,11 @@ pub fn start_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     {
         return Err(StepError::BadSetup);
     }
-    super::game::start_with(cx, setup, options)?;
+    if ask {
+        super::game::start_choosing(cx, setup, options)?;
+    } else {
+        super::game::start_with(cx, setup, options)?;
+    }
     let n = cx.g.regions().n;
     for (seat, list) in commanders.iter().enumerate() {
         for (k, &card) in list.iter().enumerate() {
