@@ -2,9 +2,9 @@
 //! identities (CR 903.4) as `Program::identity` of [`super::RealBook`]
 //! reads them.
 //!
-//! An empty table until the cmdr family fills it from each row's
-//! `identity` (`gx_compile::layout::Row::identity`, which the family's
-//! `gx_compile::cmdr::identity` fills): every card answers 0.
+//! Filled from each row's `identity` (`gx_compile::layout::Row::identity`,
+//! which `gx_compile::cmdr::identity` fills); a card id past the table
+//! answers 0.
 //!
 //! Cost: built once with the program; a read is one vector index.
 
@@ -16,11 +16,10 @@ pub struct Identities {
 }
 
 impl Identities {
-    /// The identities of `rows` (card id = index + 1): none yet.
+    /// The identities of `rows` (card id = index + 1).
     pub fn of(rows: &[Row]) -> Self {
-        let _ = rows;
         Self {
-            by_card: Vec::new(),
+            by_card: rows.iter().map(|r| r.identity).collect(),
         }
     }
 

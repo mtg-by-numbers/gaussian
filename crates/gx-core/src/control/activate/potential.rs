@@ -171,8 +171,10 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let k = usize::from(ab.tap);
         // The cache holds the answer for an instant-speed, targetless
         // ability only; any other ability neither reads nor writes it.
-        let plain =
-            ab.effect.targets.is_empty() && ab.effect.timing == gx_prog::spell::Timing::Instant;
+        // An identity ability's answer is its own (CR 903.4).
+        let plain = ab.effect.targets.is_empty()
+            && ab.effect.timing == gx_prog::spell::Timing::Instant
+            && ab.identity == 0;
         let r = match ok.get(k).copied().flatten().filter(|_| plain) {
             Some(r) => r,
             None => {

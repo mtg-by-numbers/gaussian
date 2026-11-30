@@ -60,6 +60,7 @@ use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, ViewId};
 
 mod costs;
+mod identity;
 mod potential;
 mod targets;
 mod walk;
@@ -248,6 +249,10 @@ pub(crate) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     paying: bool,
 ) -> bool {
     if paying && !ab.mana {
+        return false;
+    }
+    // CR 903.4, 903.4f: a mana ability limited to the commander's identity.
+    if !identity::identity_ok(cx.g, seat, ab.identity) {
         return false;
     }
     // CR 602.5d, 702.6a: timing; CR 601.2c through 602.2b: a candidate
