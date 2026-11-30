@@ -57,7 +57,9 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 702.3-702.3a | Defender: a static ability | `gx-compile::keyword` sig bit | `compile` | follows |
 | 702.3b | Defender: can't attack | `AttackForbid` check in `gx-core::control::combat::solver` | `check` | follows |
@@ -115,7 +117,3 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | Vigilance attacker stays untapped and can block next turn | 702.20b |
 
 </details>
-
-## Glossary additions
-
-None beyond the [glossary](../glossary.md).

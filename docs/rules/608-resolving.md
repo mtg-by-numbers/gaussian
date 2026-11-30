@@ -43,7 +43,9 @@ the routine's ops. LKI is a fixed pool in the store; no allocation.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 608 | Group title | none | `definition` | none |
 | 608.1 | The top object resolves when all pass in succession | `gx-core::control::priority` pushes `Resolve` | `frame` | follows |
@@ -89,7 +91,3 @@ the routine's ops. LKI is a fixed pool in the store; no allocation.
 | "Each player sacrifices a creature" in a four-seat game: choices in APNAP order | 608.2f, 608.2e |
 | An Aura spell whose target became illegal goes to the graveyard | 608.3b, 608.3e |
 | "When this spell resolves" trigger | 608.2p |
-
-## Glossary additions
-
-None beyond the [glossary](../glossary.md).

@@ -39,7 +39,9 @@ object's record (up to 16 ObjRefs; more is a counted capacity limit).
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 115 | Group title | none | `definition` | none |
 | 115.1 | Some spells and abilities need targets, chosen as they are put on the stack | `gx-compile::routine` target slots; `gx-core::control::cast` | `frame` | partial: depth-2 and deeper chain targets are asked at resolution |
@@ -102,7 +104,3 @@ xychart-beta
 | A target that left and returned is illegal at resolution | 115.1, 608.2b |
 
 </details>
-
-## Glossary additions
-
-- **target slot**: one target requirement of an ability record: filter, count range, uniqueness group.

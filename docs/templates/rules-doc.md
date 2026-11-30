@@ -12,11 +12,13 @@ facet table (read, written) and the cost per transition. Omit the section otherw
 
 ## Rule map
 
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
 <!-- Every CR id of the group exactly once: a row per id or per range (601.2a-601.2c).
 Home = a module from docs/hld/00-overview.md#module-map. Mechanism = one glossary
-mechanism. gorge = its coverage status from tools/spike/refs.py, with the note's point. -->
+mechanism. Reference status = the reference engine's status, with the note's point (tools/spike/refs.py). -->
 
-| CR | Subject | Home | Mechanism | gorge |
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 
 ## How the reference engines do it
@@ -32,4 +34,4 @@ wrong, absent, not established. Evidence = a pinned link plus what the code does
 | Scenario | Proves |
 |---|---|
 
-## Glossary additions
+<!-- New terms go to docs/glossary.md, one row each; a rules doc has no glossary section. -->

@@ -43,7 +43,9 @@ program plus a fixed per-object grant list.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 113 | Group title | none | `definition` | none |
 | 113.1 | An ability is one of three things | `gx-ir::ability` | `definition` | follows: ability IR categories |
@@ -120,7 +122,3 @@ xychart-beta
 | A spell that counters activated abilities cannot target a spell | 113.9 |
 
 </details>
-
-## Glossary additions
-
-- **zone mask**: an ability record's set of zones it functions in, compiled from CR 113.6.

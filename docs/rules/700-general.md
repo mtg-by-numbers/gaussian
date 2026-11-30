@@ -10,7 +10,9 @@ the cast frame. Mechanisms: [events](../hld/03-events-journal.md),
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 700 | Group title | none | `definition` | none |
 | 700.1 | Events, and several events at once as one event batch | `gx-state::event` event-batch id | `event` | follows |
@@ -82,7 +84,3 @@ xychart-beta
 | A creature with a +1/+1 counter is modified; one with an internal marker is not | 700.9 |
 
 </details>
-
-## Glossary additions
-
-None.

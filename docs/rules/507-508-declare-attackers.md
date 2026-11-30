@@ -45,7 +45,9 @@ No allocation.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 507 | Group title | none | `definition` | none |
 | 507.1 | Active player chooses the defending player when opponents do not all defend | `DeclareAttackers` prelude `Choose` (skipped under attack-multiple-players) | `decision` | n/a: gorge: every opponent is a defending player (no choice) |
@@ -116,8 +118,3 @@ No allocation.
 | No attackers: the game goes from declare attackers to end of combat | 508.8 |
 
 </details>
-
-## Glossary additions
-
-- **extendable**, **requirement maximum**: see the [glossary](../glossary.md).
-- **CONTROL_SINCE** (facet): the turn an object last came under its controller's control (haste rules, 302.6).

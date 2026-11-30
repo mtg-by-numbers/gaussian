@@ -89,7 +89,9 @@ choice suspends it ([D2](../hld/00-decisions.md), [D7](../hld/00-decisions.md)).
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 120 | Group title | none | `definition` | none |
 | 120.1 | What can be dealt damage; the source is the object dealing it | `gx-core::exec` `DEAL_DAMAGE` | `op` | follows |
@@ -152,7 +154,3 @@ case fall out of the structure without a special case.
 | Prevent all damage from a source with lifelink: no life gained, no damage trigger | 120.4b, 120.8 |
 | Two attackers deal combat damage to one creature; "excess damage" trigger counts the event batch total | 120.9, 120.10 |
 | Damage to a noncreature artifact from an effect that names it: nothing marked | 120.1a |
-
-## Glossary additions
-
-- **results stage**: the third part of `DEAL_DAMAGE` (120.4c).

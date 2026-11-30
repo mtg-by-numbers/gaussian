@@ -47,7 +47,9 @@ dirty object. Designations live in the `DESIGNATION` facet; no allocation.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 701.3-701.3d | Attach, unattach, illegal and same-bearer attaches | `gx-state::event` `Attach`; `gx-core::target` legality | `event` | follows 2, partial 2: non-attachment objects not checked; player-leaves unattach |
 | 701.10-701.10g | Double: life, counters, power and toughness, mana, damage | `gx-compile::routine` lowering per doubled quantity | `compile` | follows |
@@ -98,8 +100,3 @@ dirty object. Designations live in the `DESIGNATION` facet; no allocation.
 | Earthbended land dies: returns under the earthbender's control | 701.66a |
 
 </details>
-
-## Glossary additions
-
-- **designation** (glossary term, used for the retired "mark"): goaded, exerted, detained, suspected, monstrous, harnessed, ring-bearer, each with an expiry, set by `Designate` in `DESIGNATION` and tested through the signature.
-- Event kinds used, by their names in [03](../hld/03-events-journal.md): `AddCounters`, `RemoveCounters`, `Designate`, `Undesignate`, `Tap`, `Untap`, `Attach`, `Unattach`, `ControlChange`, `GainLife`, `LoseLife`, `MarkDamage`, `DamageDealt`, `ClearDamage`, `CeAdd`, `DelayedAdd`, `Tally`, `ZoneMove` cause Create. Exchange is a pair of these kinds after one all-or-nothing check, never a kind of its own. Designation ids proposed: goaded, exerted, detained, suspected, monstrous, harnessed, ring-bearer.

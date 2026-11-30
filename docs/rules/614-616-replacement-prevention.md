@@ -10,7 +10,9 @@ parts: [CR 120](120-damage.md). Terms: [glossary](../glossary.md).
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 614 | Group title | none | `definition` | none |
 | 614.1 | Some continuous effects are replacement effects | `gx-core::replace` | `index` | follows |
@@ -111,7 +113,3 @@ xychart-beta
 | Regeneration replaces destruction from lethal damage | 614.8, 704.5g |
 
 </details>
-
-## Glossary additions
-
-None beyond those in [07](../hld/07-replacement.md).

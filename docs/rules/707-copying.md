@@ -9,7 +9,9 @@ Mechanism: [copies, faces and merged permanents](../hld/11-copy-faces.md),
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 707 | Group title | none | `definition` | none |
 | 707.1 | Becoming a copy, token copies, spell and ability copies | `gx-core::exec` copy ops | `op` | follows |

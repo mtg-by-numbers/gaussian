@@ -38,7 +38,9 @@ allocation: stored results are a fixed four-entry array on the object record.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 705 | Group title | none | `definition` | none |
 | 705.1 | A coin flip is a two-sided random object | `gx-state::rng` `FLIP` op | `op` | follows: seeded stream |
@@ -96,7 +98,3 @@ xychart-beta
 | The same seed and actions produce the same flips | 705.1 |
 
 </details>
-
-## Glossary additions
-
-- **`FLIP` op**, **`ROLL` op**: the rng-backed ops for CR 705 and 706.

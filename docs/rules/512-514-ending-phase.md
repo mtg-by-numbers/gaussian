@@ -39,7 +39,9 @@ permanent, a `ce` expiry probe by duration. No allocation.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 512 | Group title | none | `definition` | none |
 | 512.1 | Ending phase: end and cleanup | `gx-prog::table` base turn plan | `table` | follows |
@@ -70,7 +72,3 @@ permanent, a `ce` expiry probe by duration. No allocation.
 | A creature with 3 damage and a +3/+3 until end of turn: both end at once; it survives | 514.2 |
 | A discard in cleanup triggers a madness-style ability: priority, then another cleanup | 514.3a |
 | A permanent with "at the beginning of the end step" enters during the end step: no trigger this turn | 513.2 |
-
-## Glossary additions
-
-None.

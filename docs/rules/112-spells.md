@@ -10,7 +10,9 @@ copiable values) comes from the program. The `Cast` frame moves it there
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 112 | Group title | none | `definition` | none |
 | 112.1 | A spell is a card on the stack, from the first step of casting until it resolves, is countered or leaves | `gx-core::control::cast` (moves the card, 601.2a), `gx-state::zone` | `frame` | follows: spell on stack |
@@ -37,7 +39,3 @@ copiable values) comes from the program. The `Cast` frame moves it there
 | Copy a spell an opponent cast: the copy's owner and controller are the copier | 112.1a, 112.2 |
 | An effect makes a creature spell blue while on the stack; the permanent stays blue | 112.4 |
 | Cast a copy of a card from exile: it is a spell and can be countered | 112.1b, 112.2a |
-
-## Glossary additions
-
-None.

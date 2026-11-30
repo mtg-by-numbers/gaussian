@@ -35,7 +35,9 @@ Cost per transition: one filter test per restricted ability in `cast_cand`;
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 602 | Group title | none | `definition` | none |
 | 602.1 | Activated ability shape: cost, colon, effect, instructions | `gx-ir::ability` activated | `front` | follows |
@@ -75,7 +77,3 @@ Cost per transition: one filter test per restricted ability in `cast_cand`;
 | Two permanents each granting the same restricted ability to one creature: each tallies separately | 602.5c |
 | A creature with haste-less tap ability the turn it entered: not offered | 602.5a |
 | "Activate only as a sorcery" with a spell on the stack: not offered | 602.5d |
-
-## Glossary additions
-
-None beyond the [glossary](../glossary.md).

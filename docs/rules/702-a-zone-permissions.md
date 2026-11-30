@@ -65,10 +65,12 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 
 ## Rule map
 
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
 <details>
 <summary>Rule map, every rule id to its home: 25 rows</summary>
 
-| CR | Subject | Home | Mechanism | gorge |
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 702.6-702.6e | Equip: attach to a creature you control, sorcery speed; restrictions, several equip abilities, equip planeswalker | `gx-core::control::activate` activated ability with sorcery timing; `Attach` op | `op` | follows |
 | 702.8-702.8b | Flash: cast at instant speed | `gx-view::cast_cand` timing test | `check` | follows |
@@ -124,7 +126,3 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | Equip at instant speed is not offered | 702.6a |
 
 </details>
-
-## Glossary additions
-
-None: **zone mask** is in the glossary.

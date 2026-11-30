@@ -42,7 +42,9 @@ global byte each. No allocation, except `Restart`, which reuses the store.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 724 | Group title | none | `definition` | none |
 | 724.1 | Controlling another player's next turn | `gx-core::control::turn` applies a pending player-control effect at `TurnBegin` of the affected seat | `frame` | follows |
@@ -136,7 +138,3 @@ xychart-beta
 | Karn restart with an exempted card: new game, card not in the deck, restarter's controller starts | 728.1a, 728.5 |
 
 </details>
-
-## Glossary additions
-
-- **inherent triggered ability**: a sourceless triggered ability the rules attach to a designation or counter (monarch, initiative, rad), stored once in the program's tables.

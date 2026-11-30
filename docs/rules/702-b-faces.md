@@ -62,7 +62,9 @@ fixed store records.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 702.102 | Fuse: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.102a | Fuse: cast both halves of a split card from the hand | `gx-core::control::cast` 601.2a face choice `fused`, hand only | `decision` | follows |
@@ -131,7 +133,3 @@ layer 1 change would read wrongly.
 | Disguise face-down 2/2 targeted by an opponent: ward {2} triggers | 702.168b |
 
 </details>
-
-## Glossary additions
-
-None beyond the [glossary](../glossary.md).

@@ -42,7 +42,9 @@ Cost: one `repl_index` probe and one event per card drawn. No allocation.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 121 | Group title | none | `definition` | none |
 | 121.1 | Drawing moves the top library card to hand; the draw step draw | `gx-state::event` `Draw` | `event` | follows |
@@ -95,7 +97,3 @@ xychart-beta
 | Seat at "can't draw more than one each turn" told to draw two: draws one | 121.2b |
 
 </details>
-
-## Glossary additions
-
-None.

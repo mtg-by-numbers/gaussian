@@ -43,7 +43,9 @@ value is computed by `chars` when the object's face, zone or X changes.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 200 | Group title | none | `definition` | none |
 | 200.1 | The parts of a card | `gx-prog::card` face fields | `definition` | n/a |
@@ -193,8 +195,3 @@ xychart-beta
 | A Vehicle with printed P/T that is not a creature has no power for "power 3 or greater" | 208.3 |
 
 </details>
-
-## Glossary additions
-
-- **name table**: see the [glossary](../glossary.md).
-- **alias class**: the group of interchangeable names (CR 201.3) that compare equal.

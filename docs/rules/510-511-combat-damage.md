@@ -49,7 +49,9 @@ frame, since a `Choose` may suspend between them; the event batch is staged in
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 510 | Group title | none | `definition` | none |
 | 510.1 | Active player assigns attackers' damage, then defending players blockers'; no stack | `CombatDamage` frame: attackers in slot order, then defending players in APNAP order | `frame` | follows |
@@ -92,7 +94,3 @@ frame, since a `Choose` may suspend between them; the event batch is staged in
 | A creature that left and returned during combat is not a combatant at end of combat | 511.3 |
 
 </details>
-
-## Glossary additions
-
-- **first-strike snapshot**: see the [glossary](../glossary.md).

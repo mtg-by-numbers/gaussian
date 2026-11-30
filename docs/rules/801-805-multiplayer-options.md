@@ -38,7 +38,9 @@ APNAP rotate per declaration round. No allocation: each declaration is a
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 801-801.18 | Limited range of influence option (every id) | `gx-view::seat_view` range mask per seat, read by `gx-compile::filter` player operands; partial wins in `gx-core::control::game` ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: host offers no such option |
 | 802 | Group title | none | `definition` | none |
@@ -81,7 +83,3 @@ xychart-beta
 | "Must attack if able" with one opponent's planeswalker attacked: requirement met | 802.3a |
 | A defender's blocker cannot block an attacker of another player | 802.4b |
 | Two defenders' damage assignment orders: the active player's then the next seat's | 802.5 |
-
-## Glossary additions
-
-None.

@@ -34,7 +34,9 @@ Cost per transition: one histogram cell per unit added or spent; a pool has
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 106 | Group title | none | `definition` | none |
 | 106.1 | Mana is the resource that pays costs | `gx-core::mana` | `definition` | follows |
@@ -76,8 +78,3 @@ Cost per transition: one histogram cell per unit added or spent; a pool has
 | A land that adds one mana of any type a land you control could produce, with only a Plains and a Wastes | 106.7 |
 | Unspent mana empties at the end of the step | 106.4 |
 | Adding `{W/U}`: the seat chooses white or blue | 106.8 |
-
-## Glossary additions
-
-- **mana unit**, **restriction class**: see the [glossary](../glossary.md).
-- **rider**: an effect attached to a mana unit that applies when it is spent (CR 106.6), such as "that spell can't be countered".

@@ -52,7 +52,9 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 702.38-702.38b | Amplify: as it enters, reveal matching cards from hand for N counters each; instances separate | `gx-core::replace` with `gx-view::repl_index`, `ZoneMove` to battlefield | `index` | follows |
 | 702.44-702.44b | Sunburst: counters per colour spent, +1/+1 on creatures, charge otherwise | `gx-core::replace` with `gx-view::repl_index`, reads the spent-mana colours recorded on the stack object | `index` | follows |
@@ -86,7 +88,3 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | Two umbras on one creature that would be destroyed: its controller picks which umbra is destroyed | 702.89a, 616.1 |
 
 </details>
-
-## Glossary additions
-
-None.

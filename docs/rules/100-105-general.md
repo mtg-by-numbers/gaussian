@@ -49,7 +49,9 @@ No allocation.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 100 | Group title | none | `definition` | none |
 | 100.1-100.1b | Two-player and multiplayer games | `gx-state::store` const seat count N (2 to 8) | `table` | follows: 2 to 8 seats |
@@ -154,7 +156,3 @@ three (Forge names 7 ids here, XMage 10).
 | An effect allows a play the opponent's "can't" forbids: it can't be done | 101.2 |
 
 </details>
-
-## Glossary additions
-
-None: the game events are `SeatLeaves`, `GameOver` and `Restart` of [03](../hld/03-events-journal.md).

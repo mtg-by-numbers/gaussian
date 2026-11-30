@@ -65,7 +65,9 @@ core; proposals live in `gx-server` under `alloc_scope!(server.shortcut)`.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 733 | Group title | none | `definition` | none |
 | 733.1 | Players use shortcuts instead of naming each choice | `gx-core::control::priority` `apply_run` | `frame` | n/a: engine poses each choice |
@@ -108,7 +110,3 @@ core; proposals live in `gx-server` under `alloc_scope!(server.shortcut)`.
 | A loop where one seat may pay to stop it: never forced to pay | 733.5, 733.6 |
 
 </details>
-
-## Glossary additions
-
-None beyond [04](../hld/04-control-stack.md) (run).

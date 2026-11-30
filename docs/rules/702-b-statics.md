@@ -59,7 +59,9 @@ entering object. No allocation.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 702.98 | Unleash: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.98a | Unleash: optional counter on entry; can't block while it has a +1/+1 counter | `gx-core::replace` entry counters; `BlockForbid` in `gx-core::control::combat` solver reading `COUNTERS` | `index` | follows |
@@ -129,7 +131,3 @@ add. gaussian keeps that and moves the count into the solver's pair graph.
 | Two toxic instances (1 and 2): combat damage gives three poison | 702.164b-c |
 
 </details>
-
-## Glossary additions
-
-None beyond the [glossary](../glossary.md).
