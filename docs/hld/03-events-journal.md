@@ -1,4 +1,4 @@
-# Events, journal and determinism (HLD to LLD)
+# Events, journal and determinism
 
 Every write to the store is one 16-byte event passed to `emit`, which journals it, folds it and dirties what it wrote. This page is the single event catalogue and owns the four-phase batch contract.
 

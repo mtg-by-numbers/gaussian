@@ -1,4 +1,4 @@
-# What it lowers to: the program
+# What it lowers to
 
 The compiler's output is a **program**: immutable, pointer-free bytes that every
 fork of a game shares. It holds card definitions, faces, abilities, routines of
@@ -149,7 +149,7 @@ flowchart LR
 
 A new op goes to its group's range first, then the free block. 0xC0 to 0xFF is
 held in eight-opcode blocks for deferred rules (stickers, ante, subgames,
-Planechase, Archenemy, Attractions, Conspiracy, Grand Melee); article 04 lists them.
+Planechase, Archenemy, Attractions, Conspiracy, Grand Melee); [Why effects are routines](04-effects-are-routines.md) lists them.
 
 ## Filters: four clauses and a residual
 
@@ -209,7 +209,7 @@ bits or residual ops.
 | gaussian | clauses plus residual, compiled once | yes: `chars_reads`, `self_reads`, `ctx_reads` |
 
 Read-sets matter because views cache (filter, object) results and refresh one
-only when its read-set meets a dirty bit (article 05).
+only when its read-set meets a dirty bit ([One door](05-one-door.md)).
 
 ## Keyword templates
 

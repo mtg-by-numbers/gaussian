@@ -1,4 +1,4 @@
-# Everything in: deferred rules and their landing plans (HLD to LLD)
+# Everything in: deferred rules and their landing plans
 
 Nothing is out of scope forever ([D23](00-decisions.md)). The 365 CR ids that
 the rules docs mark `out-of-scope` today become 331 `deferred` ids in 16 groups,

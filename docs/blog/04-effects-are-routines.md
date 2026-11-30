@@ -1,10 +1,9 @@
-# Why effects are routines ("scripting")
+# Why effects are routines
 
-People ask whether gaussian "scripts" its cards. It does not, in the sense of a
-hand-written script per card. Some abilities become **data**: records and filters
-the views read. Others become **programs**: flat routines of ops the interpreter
-runs. This article draws the line, says why each side is where it is, and shows
-what happens to a card the grammar cannot lower.
+gaussian has no script per card. Some abilities become **data**: records and filters
+the views read. Others become **programs**: flat routines of ops the interpreter runs.
+Below: where the line falls, why each side is where it is, and what happens to a card the
+grammar cannot lower.
 
 Sources: [02](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/02-ir-program-filters.md)
 (program, evaluation model), [06](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/06-layers.md)
@@ -110,11 +109,10 @@ If an opponent lost life this way, you may draw a card."
 
 </details>
 
-Our listing for illustration, not compiler output: the compiler is planned for
-wave 6. A real lowering would read the life lost from the `LoseLife` events
-rather than a flag (a replacement could make an amount 0). Ten ops are 80
-bytes. The suspension at pc 6 costs no heap: the pc and the three registers sit
-in the `Resolve` frame in the store (article 06).
+An illustration, not compiler output: a real lowering reads the life lost from the
+`LoseLife` events rather than a flag (a replacement could make an amount 0). Ten ops
+are 80 bytes. The suspension at pc 6 costs no heap: the pc and the three registers sit
+in the `Resolve` frame in the store ([Frames, not call stacks](06-frames.md)).
 
 ```mermaid
 sequenceDiagram
@@ -170,12 +168,12 @@ flowchart LR
 | XMage | a Java class per card | precise, but behaviour is code; no IR to check |
 | Forge | a script of `ApiType` lines and `Valid` strings | broad, but filters re-read text on every test |
 | gorge | Forge scripts compiled to `SA` records: an API name plus a parameter map | follows Forge closely; GPL text it cannot publish; filters stay strings |
-| phase.rs | a typed AST from Oracle text, walked per test | same input as ours; unread text becomes a placeholder effect |
+| phase.rs | a typed AST from Oracle text, walked per test | same input as gaussian's; unread text becomes a placeholder effect |
 | gaussian | data plus routines compiled from `gx-ir` | every card goes through one compiler and one interpreter |
 
 Source: 02 [How the reference engines do it](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/02-ir-program-filters.md#how-the-reference-engines-do-it).
 gorge's lesson: a parameter map read by a handler per API name grows one handler
-per wording, and its census tables only shrink with work (article 01). With one
+per wording, and its census tables only shrink with work ([Lessons from gorge and dirac](01-gorge-lessons.md)). With one
 compiler, a fix to a lowering fixes every card that uses the construct.
 
 ## A card the grammar cannot lower

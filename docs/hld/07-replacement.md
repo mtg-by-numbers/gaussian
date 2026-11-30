@@ -1,4 +1,4 @@
-# Replacement and prevention (HLD to LLD)
+# Replacement and prevention
 
 Every event batch is tested against `repl_index` before any member is written, so the common event pays one AND and one branch. At a choice the staged batch moves into a `Replace` frame.
 

@@ -1,4 +1,4 @@
-# Continuous effects and layers (HLD to LLD)
+# Continuous effects and layers
 
 `chars` is refreshed, never rebuilt: only the re-derive set is walked through the CR 613 layers, in dependency order. A transition that writes nothing a layer reads costs one AND.
 

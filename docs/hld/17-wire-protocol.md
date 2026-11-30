@@ -1,4 +1,4 @@
-# Sessions and the wire protocol (HLD to LLD)
+# Sessions and the wire protocol
 
 A person plays gaussian through a **session**: one seated game held by
 `gx-server`, stepped by the engine and spoken to over a small versioned

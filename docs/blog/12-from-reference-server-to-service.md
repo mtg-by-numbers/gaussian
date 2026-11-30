@@ -1,11 +1,10 @@
-# From reference server to service: what changes when there are users
+# From server to service
 
-The reference server ([article 11](11-anatomy-of-a-reference-server.md)) plays one
-game for four seats on one machine and forgets it when the process ends. A
-service has accounts, many tables, games that survive a crash, and a history
-people come back to. This article summarises the plan for getting there; the
-plan itself, with every decision and its alternatives, is design topic
-[18](../hld/18-production-service.md). Everything below is a proposal unless it
+The [reference server](11-anatomy-of-a-reference-server.md) plays one game for four
+seats on one machine and forgets it when the process ends. A service has accounts, many
+tables, games that survive a crash, and a history people come back to. One idea carries
+most of the way there; the plan, with every decision and its alternatives, is design
+doc [18](../hld/18-production-service.md). Everything below is a proposal unless it
 says built.
 
 | Kept as it is | Added around it |

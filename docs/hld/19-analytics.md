@@ -1,4 +1,4 @@
-# Analytics: the measures kept per commit (planning)
+# Analytics: the measures kept per commit
 
 This page plans what gaussian measures on every merge to main, where each number comes
 from and where its history lives. The target is rule coverage, so the CR ledger leads;
@@ -211,12 +211,6 @@ file, backfill over the working tree through its tree seam).
 ## Module map additions
 
 None: the tool is under `tools/`, outside the crates.
-
-## Open questions
-
-1. Should the refresh be a scheduled job that opens the pull request, or stay an owner-run command?
-2. Which fix record names a finding: the commit message, the PR body, or a field added to each report's findings table?
-3. Should bench rows be stored only when the baseline commit changes, once the file passes 1 MB?
 
 ## References
 

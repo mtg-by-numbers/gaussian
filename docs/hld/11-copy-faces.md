@@ -1,4 +1,4 @@
-# Copies, faces and merged permanents (HLD to LLD)
+# Copies, faces and merged permanents
 
 Every card frame in CR 707 to 723, 731 and 732 is **data in the program** (the
 `Face` rows of a card definition, owned by [02](02-ir-program-filters.md),

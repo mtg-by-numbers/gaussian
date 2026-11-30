@@ -1,4 +1,4 @@
-# Combat (HLD to LLD)
+# Combat
 
 Combat is five step frames under one `Turn` frame, plus a `CombatDamage` frame
 that runs once or twice. Declarations are **legal by construction**: a seat
@@ -581,14 +581,6 @@ partial).
 | Instruction counts for a 10 against 10 combat | story | area/speed | measured and recorded in `gx-bench` |
 
 </details>
-
-## Open questions
-
-1. The combat check runs at the end of the `act` that changed a type, so a
-   later op of the same routine sees the removal. Is there a card whose
-   resolution reads "attacking" inside the same `act` that changed the type?
-2. 128 combatant rows at four seats (S/4): measure the largest token combat in
-   the corpus before fixing the const.
 
 ## Glossary additions
 

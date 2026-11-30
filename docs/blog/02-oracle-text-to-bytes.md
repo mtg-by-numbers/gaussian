@@ -1,4 +1,4 @@
-# From oracle text to bytes
+# From Oracle text to bytes
 
 A card reaches gaussian's engine through one path. oracle-grammar parses its
 Oracle text, `gx-front` lowers each reading into `gx-ir`, `gx-compile` turns the
@@ -9,7 +9,7 @@ Status: the path is designed in
 [02-ir-program-filters.md](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/02-ir-program-filters.md)
 (cited below as **02**). The `gx-prog` op table and encoding are built (#211);
 the front-end crates exist as stubs, and the front end is planned for wave 6
-(article 08).
+([Building with agents](08-building-with-agents.md)).
 
 ## The pipeline
 
@@ -58,7 +58,7 @@ own `gx-ir` rather than reading it directly.
 | Keeps | receipts, spellings, `Named` forms ([`cards.rs`](https://github.com/vishvananda/oracle-grammar/blob/727c7c64b2752e993db0732716b2c7beeebfe95c/crates/oracle-ir/src/ir/cards.rs#L36)) | only what changes the game |
 | Schema churn | version 229, with 50 frozen versions since 180 ([`ir.rs`](https://github.com/vishvananda/oracle-grammar/blob/727c7c64b2752e993db0732716b2c7beeebfe95c/crates/oracle-ir/src/ir.rs#L9)) | one version constant; enums are protected paths |
 | Who absorbs a schema change | every reader | one module, `gx-front::ogram` |
-| One-shot effect kinds | 161 `Operation` variants | lowered to 109 ops (article 03) |
+| One-shot effect kinds | 161 `Operation` variants | lowered to 109 ops ([What it lowers to](03-what-it-lowers-to.md)) |
 
 ```mermaid
 xychart-beta

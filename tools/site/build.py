@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
 """Build the GitHub Pages site from docs/: one HTML page per markdown file.
 
-  python3 tools/site/build.py OUT_DIR        # build the site; exit 1 on a broken link or anchor
+  python3 tools/site/build.py OUT_DIR        # build the site; exit 1 on any failed check below
   python3 tools/site/build.py --write-index  # refresh docs/reports/README.md's generated table and chart
 
-Four sections: the design docs (docs/ but reports/, blog/ and bench/), the
-reports (docs/reports/), the articles (docs/blog/) and the benchmarks
-(docs/bench/: two generated pages that must match the bench JSON,
-tools/bench/page.py --check; the retired bench pages are redirects, MOVED). Markdown, Mermaid fences and
-byte-layout SVGs go through tools/spike/site.py's renderer; Mermaid renders in
-the browser from one pinned CDN build (MERMAID_URL, MERMAID_SRI). The reports
-index (table and chart) is generated from the report files on every build, so
-adding a report is a file drop: see docs/reports/README.md.
+Five sections, in the top bar's order (tools/site/nav.py holds them, their groups and every
+page's short nav title): Design (docs/hld, the glossary, the contributor pages and the dev
+agent feedback of docs/reports/), Compliance (docs/compliance.md and the rule groups of
+docs/rules/), Roadmap, Articles (docs/blog/) and Benchmarks (docs/bench/: two generated pages
+that must match the bench JSON, tools/bench/page.py --check; the retired bench pages are
+redirects, MOVED). Markdown, Mermaid fences and byte-layout SVGs go through
+tools/spike/site.py's renderer; Mermaid renders in the browser from one pinned CDN build
+(MERMAID_URL, MERMAID_SRI). Generated on every build: the reports index (table and chart, so
+adding a report is a file drop: see docs/reports/README.md), and the compliance page's tiles,
+chart and roadmap dates (from docs/hld/spec/analytics.json and docs/roadmap.json).
+
+The build fails on a broken link or anchor, a table cell too wide for its box, a nav title
+over nav.NAV_MAX characters, a `<details>` and `<summary>` written on one line, and a `## `
+heading of a page with no `<h2 id>` in its built page (nav.py has the last three).
 """
 import glob, html, importlib.util, json, os, re, shutil, sys
 
@@ -19,6 +25,9 @@ import markdown
 from markdown.extensions.toc import TocExtension
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import nav  # noqa: E402  (sections, nav titles and the menu checks; standard library only)
+
 ROOT = os.path.dirname(os.path.dirname(HERE))
 DOCS = os.path.join(ROOT, "docs")
 ASSETS = os.path.join(HERE, "assets")
@@ -217,24 +226,97 @@ def write_index():
 # ---------------------------------------------------------------- pages
 
 
-def plan():
-    """Sections, each a list of (group heading, [rel...]), in reading order."""
-    def rels(pattern):
-        return sorted(os.path.relpath(p, DOCS) for p in glob.glob(os.path.join(DOCS, pattern)))
-    hld = rels("hld/*.md")
-    start = [r for r in ("README.md", "roadmap.md", "analytics.md", "glossary.md", "open-questions.md") if os.path.exists(os.path.join(DOCS, r))]
-    docs = [("Start", start), ("Decisions and overview", [r for r in hld if os.path.basename(r).startswith("00-")]),
-            ("Core topics", [r for r in hld if not os.path.basename(r).startswith("00-")]),
-            ("Rule groups", rels("rules/*.md")), ("Templates", rels("templates/*.md"))]
-    placed = {r for _, g in docs for r in g}
-    other = [r for r in rels("**/*.md") if r not in placed and not r.startswith(("reports/", "blog/", "bench/"))]
-    if other:
-        docs.append(("Other", other))
-    rep = [("Reports", ["reports/README.md"] + [m["rel"] for m in reports()])]
-    blog = [("Articles", ["blog/README.md"] + [r for r in rels("blog/*.md") if not r.endswith("README.md")])]
-    bench = [("Benchmarks", ["bench/README.md"] + [r for r in rels("bench/*.md") if not r.endswith("README.md")])]
-    return [("docs", "Design docs", [(h, g) for h, g in docs if g]), ("reports", "Reports", rep), ("blog", "Articles", blog),
-            ("bench", "Benchmarks", bench)]
+def all_titles():
+    """{rel: `# ` title} for every page (nav.pages: docs/*.md and one directory down)."""
+    return {rel: title_of(read(rel), rel) for rel in nav.pages(DOCS)}
+
+
+def plan(titles, metas):
+    """The five sections of nav.py, over the pages that exist."""
+    return nav.plan(lambda r: r in titles, titles, [m["rel"] for m in metas])
+
+
+# ---------------------------------------------------------------- compliance page
+
+ANALYTICS = os.path.join(DOCS, "hld", "spec", "analytics.json")
+ROADMAP = os.path.join(DOCS, "roadmap.json")
+COMPLIANCE_TILES, COMPLIANCE_CHART = "<!-- compliance:tiles -->", "<!-- compliance:chart -->"
+LEDGER_STATES = [("follows", "follow"), ("partial", "partial"), ("n/a", "n/a: definitions"),
+                 ("deferred", "deferred, with a landing plan"), ("not-impl", "not yet proven")]
+
+
+def ledger_row():
+    """The newest row of analytics.json (tools/analytics/analytics.py writes it; rows[-1] is the newest)."""
+    with open(ANALYTICS, encoding="utf-8") as f:
+        rows = json.load(f)["rows"]
+    return rows[-1]
+
+
+def stat(q, v, u, href):
+    return (f'<a class="stat" href="{href}"><span class="stat-q">{html.escape(q)}</span>'
+            f'<span class="stat-v">{html.escape(v)}</span><span class="stat-u">{html.escape(u)}</span></a>')
+
+
+def compliance_tiles(row, analytics_href):
+    """Four tiles from the newest analytics row, and the line that names its commit."""
+    led = row["ledger"]
+    tiles = [stat("Rule ids that follow", f"{led['follows']:,}", f"of {led['ids']:,} at the CR pin", "#where-the-ledger-stands"),
+             stat("Scenarios", f"{row['scenarios']:,}", "small games that can fail", "#how-a-rule-is-proved"),
+             stat("Mutants", f"{row['mutants']:,}", "deliberately wrong engines", "#how-a-rule-is-proved"),
+             stat("Deferred", f"{led['deferred']:,}", "rule ids, each with a landing plan", "#statuses")]
+    return (f'<div class="stats">{"".join(tiles)}</div>\n<p class="asof">Counts at commit <code>{html.escape(row["commit"])}</code>, '
+            f'from the newest row of the <a href="{analytics_href}">measures</a>.</p>')
+
+
+def compliance_chart(row):
+    """Rule ids by CR section: one stacked bar per section, follows first, each segment titled."""
+    secs = row["ledger"]["sections"]
+    names = nav.CR_SECTIONS
+    lw, bw, rh, top = 168, 470, 30, 48
+    total = {k: sum(secs[k].get(s, 0) for s, _ in LEDGER_STATES) for k in secs}
+    scale = bw / max(list(total.values()) + [1])
+    height = top + rh * len(names) + 8
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {lw + bw + 120} {height}" role="img" '
+           'aria-label="CR ledger: rule ids by CR section and status" class="ledchart">']
+    x = 0
+    for i, (st, word) in enumerate(LEDGER_STATES):
+        out.append(f'<rect class="l{i}" x="{x}" y="6" width="12" height="12" rx="2"/><text class="lt" x="{x + 17}" y="16">{word}</text>')
+        x += 17 + 7.2 * len(word) + 18
+    for j, (k, name) in enumerate(names.items()):
+        y = top + j * rh
+        row_ = secs.get(k, {})
+        out.append(f'<text class="lt" x="{lw - 10}" y="{y + 15}" text-anchor="end">{k}xx {html.escape(name)}</text>')
+        x = lw
+        for i, (st, word) in enumerate(LEDGER_STATES):
+            n = row_.get(st, 0)
+            if not n:
+                continue
+            w = max(n * scale, 1.5)
+            out.append(f'<rect class="l{i}" x="{x:.1f}" y="{y + 2}" width="{w:.1f}" height="{rh - 10}"><title>{k}xx {name}: '
+                       f'{n:,} {st}</title></rect>')
+            x += w
+        out.append(f'<text class="lm" x="{x + 8:.1f}" y="{y + 15}"><tspan class="lf">{row_.get("follows", 0):,}</tspan> of {total[k]:,}</text>')
+    out.append("</svg>")
+    return "".join(out)
+
+
+def roadmap_rows():
+    with open(ROADMAP, encoding="utf-8") as f:
+        data = json.load(f)
+    return {r["name"]: r for sec in data["sections"] for r in sec["rows"]}
+
+
+def roadmap_dates(text):
+    """`<!-- roadmap:NAME -->` becomes that roadmap row's state and dates, so no date is typed by hand."""
+    rows = roadmap_rows()
+
+    def one(m):
+        r = rows.get(m.group(1).strip())
+        if r is None:
+            raise SystemExit(f"site: docs/compliance.md names roadmap row {m.group(1)!r}, which docs/roadmap.json lacks")
+        state = {"done": "done", "active": "in work", "planned": "planned"}.get(r["state"], r["state"])
+        return f" is {state}: {r['start'][:10]} to {r['end'][:10]}"
+    return re.sub(r"<!-- roadmap:([^>]+?) -->", one, text)
 
 
 def out_path(rel):
@@ -250,15 +332,45 @@ def mask_code(text):
     return re.sub(r"```.*?```|`(?:[^`\n]|\n(?![ \t]*\n))*`", lambda m: re.sub(r"[^\n]", " ", m.group(0)), text, flags=re.S)
 
 
+def tiles(body):
+    """An ordered list right after a `<!-- tiles -->` line renders as numbered tiles (the invariants
+    page). Item n gets the anchor `i<n>`, so a decision or the home page can point at it; an item
+    whose check covers only part of its rule ("Enforced in part") gets the class `part`."""
+    def one(m):
+        n = [0]
+
+        def li(t):
+            n[0] += 1
+            part = ' class="part"' if "Enforced in part" in t.group(1) else ""
+            return f'<li id="i{n[0]}"{part}>{t.group(1)}</li>'
+        inner = re.sub(r"<li>(.*?)</li>", li, m.group(1), flags=re.S)
+        # A code span stays on one line, but a long test name breaks after its underscores.
+        inner = re.sub(r"<code>([^<]{25,})</code>", lambda c: '<code class="long">' + c.group(1).replace("_", "_<wbr>") + "</code>", inner)
+        return '<ol class="tiles">' + inner + "</ol>"
+    return re.sub(r"<!-- tiles -->\s*<ol>(.*?)</ol>", one, body, flags=re.S)
+
+
+def invariants():
+    """The bold line of each invariant, in order, from docs/hld/00-invariants.md."""
+    path = os.path.join(DOCS, "hld", "00-invariants.md")
+    if not os.path.exists(path):
+        return []
+    text = open(path, encoding="utf-8").read()
+    return [re.sub(r"[`*]", "", m.group(1)).rstrip(".") for m in re.finditer(r"^\d+\. \*\*(.+?)\*\*", text, re.M)]
+
+
 class Site:
     def __init__(self, out):
         self.out = out
-        self.sections = plan()
-        self.pages = [r for _, _, groups in self.sections for _, g in groups for r in g]
+        self.metas = reports()
+        self.titles = all_titles()
+        self.sections = plan(self.titles, self.metas)
+        self.items = {i.rel: i for sec in self.sections for i in sec.items()}
+        self.pages = list(self.items)
         self.known = set(self.pages)
         self.errors, self.anchor_checks, self.anchors = [], [], {}
-        self.titles, self.headings = {}, {}
-        self.metas = reports()
+        self.headings = {}
+        self.errors += nav.long_titles(self.sections)
 
     def href(self, src, full, frag):
         """The href for a link in docs/src to `full` (relative to docs/), or None if broken."""
@@ -301,11 +413,19 @@ class Site:
         if rel == "reports/README.md":
             text = with_index(text, self.metas, CHART_MARK)
             chart = chart_svg(self.metas, False)
+        if rel == "compliance.md":
+            text = roadmap_dates(text)
+        self.errors += nav.one_line_folds(rel, text)
         self.scan_links(rel, text)
         md = markdown.Markdown(extensions=["tables", "fenced_code", "sane_lists", TocExtension(slugify=gh_slug)])
         body = spike.render(rel, self.known, link=lambda full, frag: self.href(rel, full, frag) or "#broken", md=md, text=text)
         if chart:
             body = body.replace(f"<p>{CHART_MARK}</p>", f'<figure class="chart">{chart}</figure>')
+        if rel == "compliance.md":
+            row = ledger_row()
+            body = body.replace(COMPLIANCE_TILES, compliance_tiles(row, out_path("analytics.md")))
+            body = body.replace(COMPLIANCE_CHART, f'<figure class="chart">{compliance_chart(row)}</figure>')
+        body = tiles(body)
         body = re.sub(r'<div class="tw"><table>(.*?)</table></div>', self.table, body, flags=re.S)
         for run in unbreakable(body):
             self.errors.append(f"docs/{rel}: a table cell holds a run of over {CELL_RUN} characters with no break "
@@ -314,7 +434,7 @@ class Site:
             sev = "|".join(SEVERITIES)
             body = re.sub(rf"<td>(?:<strong>)?({sev})(?:</strong>)?</td>", r'<td><span class="sev sev-\1">\1</span></td>', body)
         self.anchors[rel] = set(re.findall(r'\bid="([^"]+)"', body))
-        self.titles[rel] = title_of(text, rel)
+        self.errors += nav.missing_h2(rel, text, body)
         toc = []
 
         def walk(tokens):
@@ -343,43 +463,58 @@ class Site:
     # --------------------------------------------------------- chrome
 
     def section_of(self, rel):
-        for key, name, groups in self.sections:
-            if any(rel in g for _, g in groups):
-                return key, name, groups
+        for sec in self.sections:
+            if any(i.rel == rel for i in sec.items()):
+                return sec
+        raise KeyError(rel)
+
+    def group_of(self, rel):
+        for g in self.section_of(rel).groups:
+            if rel in g.rels():
+                return g
         raise KeyError(rel)
 
     def nav(self, rel):
+        """The left menu: the five sections as a switcher (shown on phones, where the top bar has no
+        room for them), then the current section's groups. A group is a fold; it starts open unless
+        it is long and secondary (nav.CLOSED, the rule sections) and does not hold this page."""
         here = os.path.dirname(out_path(rel))
-        cur_key = self.section_of(rel)[0] if rel else None
-        out = []
-        for key, name, groups in self.sections:
-            first = groups[0][1][0]
-            link = os.path.relpath(out_path(first), here)
-            open_ = " open" if key == cur_key else ""
-            out.append(f'<details class="sec"{open_}><summary><a href="{link}">{name}</a></summary>')
-            for heading, group in groups:
-                inner = "".join(
-                    f'<li><a href="{os.path.relpath(out_path(r), here)}"'
-                    + (' aria-current="page"' if r == rel else "")
-                    + f">{html.escape(self.titles[r])}</a></li>" for r in group)
-                if len(groups) == 1:
-                    out.append(f"<ul>{inner}</ul>")
-                else:
-                    gopen = " open" if rel in group else ""
-                    out.append(f'<details class="grp"{gopen}><summary>{heading} <span class="n">{len(group)}</span></summary><ul>{inner}</ul></details>')
-            out.append("</details>")
+        cur = self.section_of(rel)
+
+        def link(r):
+            return os.path.relpath(out_path(r), here)
+        secs = "".join(f'<a href="{link(sec.first())}"' + (' aria-current="true"' if sec is cur else "") + f">{sec.name}</a>"
+                       for sec in self.sections)
+        out = [f'<nav class="secs" aria-label="Sections">{secs}</nav>',
+               f'<nav class="tree" aria-label="{cur.name}"><a class="tree-h" href="{link(cur.first())}">{cur.name}</a>']
+        for g in cur.groups:
+            lis = []
+            for i in g.items:
+                num = f'<span class="num">{html.escape(i.num)}</span>' if i.num else ""
+                lis.append(f'<li{" class=numbered" if i.num else ""}><a href="{link(i.rel)}"'
+                           + (' aria-current="page"' if i.rel == rel else "")
+                           + f'>{num}<span class="t">{html.escape(i.title)}</span></a></li>')
+            kind = "nums cr" if any(len(i.num) > 2 for i in g.items) else "nums" if any(i.num for i in g.items) else "dots"
+            ul = f'<ul class="{kind}">{"".join(lis)}</ul>'
+            if g.heading is None:
+                out.append(ul)
+                continue
+            shut = g.closed and rel not in g.rels()
+            count = f'<span class="n" aria-label="{len(g.items)} pages">{len(g.items)}</span>' if g.closed else ""
+            out.append(f'<details class="grp"{"" if shut else " open"}><summary><span class="gh">{html.escape(g.heading)}</span>'
+                       f"{count}</summary>{ul}</details>")
+        out.append("</nav>")
         return "".join(out)
 
     def pager(self, rel):
-        _, _, groups = self.section_of(rel)
-        seq = [r for _, g in groups for r in g]
+        seq = [i.rel for i in self.section_of(rel).items()]
         i = seq.index(rel)
         here = os.path.dirname(out_path(rel))
         parts = []
         for j, cls, word in ((i - 1, "prev", "Previous"), (i + 1, "next", "Next")):
             if 0 <= j < len(seq):
                 parts.append(f'<a class="{cls}" href="{os.path.relpath(out_path(seq[j]), here)}" rel="{cls}">'
-                             f'<span>{word}</span>{html.escape(self.titles[seq[j]])}</a>')
+                             f'<span>{word}</span>{html.escape(self.items[seq[j]].label())}</a>')
             else:
                 parts.append("<span></span>")
         return f'<nav class="pager" aria-label="Previous and next">{"".join(parts)}</nav>'
@@ -391,7 +526,8 @@ class Site:
             items = "".join(f'<li class="l{lv}"><a href="#{i}">{html.escape(t)}</a></li>' for lv, i, t in toc)
             toc_html = f'<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul>{items}</ul></aside>'
         side = "" if wide else (f'<aside class="side" aria-label="Site"><details class="navwrap" open>'
-                                f'<summary>Contents</summary>{self.nav(rel)}</details></aside>')
+                                f'<summary><span class="mn">Menu</span><span class="here">{html.escape(self.items[rel].label())}</span></summary>'
+                                f'{self.nav(rel)}</details></aside>')
         src = (f'<p class="src">Source: <a href="{REPO}/blob/main/docs/{source}"><code>docs/{html.escape(source)}</code></a></p>'
                if source else "")
         scripts = f'<script src="{root}assets/site.js"></script>'
@@ -399,15 +535,15 @@ class Site:
             scripts += (f'<script src="{MERMAID_URL}" integrity="{MERMAID_SRI}" crossorigin="anonymous"></script>'
                         f'<script src="{root}assets/diagrams.js"></script>')
         tabs = "".join(
-            f'<a href="{root}{out_path(groups[0][1][0])}"' + (' aria-current="true"' if rel and self.section_of(rel)[0] == key else "")
-            + f">{name}</a>" for key, name, groups in self.sections)
+            f'<a href="{root}{out_path(sec.first())}"' + (' aria-current="true"' if rel and self.section_of(rel) is sec else "")
+            + f">{sec.name}</a>" for sec in self.sections)
         return f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{html.escape(title)} · gaussian</title>
-<meta name="description" content="gaussian: a rules-first Magic: The Gathering engine suite in Rust. Design docs, reports and articles.">
+<meta name="description" content="gaussian: a rules-first Magic: The Gathering engine suite in Rust. Design, compliance, roadmap, articles and benchmarks.">
 <link rel="stylesheet" href="{root}assets/site.css">
 <script>try{{var t=localStorage.getItem('gx-theme');if(t)document.documentElement.setAttribute('data-theme',t)}}catch(e){{}}</script>
 </head>
@@ -429,44 +565,44 @@ class Site:
 """
 
     def landing(self):
-        def count(key):
-            return sum(len(g) for k, _, groups in self.sections if k == key for _, g in groups)
-        hld_core = len([r for r in self.pages if r.startswith("hld/") and not os.path.basename(r).startswith("00-")])
-        rules = len([r for r in self.pages if r.startswith("rules/")])
-        latest = self.metas[0] if self.metas else None
-        blog = [r for r in self.pages if r.startswith("blog/") and not r.endswith("README.md")]
-        cards = [
-            (out_path("roadmap.md"), "Roadmap", "we are here",
-             "One chart of the whole buildout: what is done, what is in work, what is planned, "
-             "and the counts that say how complete each part is.",
-             [(out_path("roadmap.md"), "Open the chart")]),
-            (out_path("analytics.md"), "Analytics", "measures over time",
-             "The CR ledger, scenarios and mutants, card reach, bench rows and review findings, "
-             "one row per commit, with their trends.",
-             [(out_path("analytics.md"), "Open the trends"), (out_path("hld/19-analytics.md"), "Design")]),
-            ("docs.html", "Design docs", f"{count('docs')} pages",
-             f"The glossary, the lead decisions, {hld_core} core topics from HLD down to LLD, and {rules} rule-group docs that give every CR rule id one home.",
-             [("docs.html", "Start here"), ("glossary.html", "Glossary"), ("hld/00-decisions.html", "Decisions")]),
-            ("reports/index.html", "Reports", f"{len(self.metas)} reports",
-             "Independent reviews of each pull request and wave audits of main: every finding with its severity, evidence and suggested fix."
-             + (f" Latest: {html.escape(report_label(latest))}, {html.escape(latest['verdict'])}." if latest else ""),
-             [("reports/index.html", "All reports")] + ([(out_path(latest["rel"]), "Latest report")] if latest else [])),
-            ("blog/index.html", "Articles", f"{len(blog)} articles",
-             "How gaussian is designed and built: from Oracle text to bytes, the one door into the store, frames instead of call stacks, and proving the rules.",
-             [("blog/index.html", "Series index")] + ([(out_path(blog[0]), "Start the series")] if blog else [])),
-            (out_path("bench/README.md"), "Benchmarks", f"{count('bench')} pages",
-             "How fast gaussian is against the reference engines, one chart per question, and every method and "
-             "number behind it: instructions counted by Callgrind and differenced.",
-             [(out_path("bench/README.md"), "How fast is gaussian"), (out_path("bench/methods.md"), "Methods and data")]),
+        """The home page: what gaussian is, the invariants it keeps, and the five sections."""
+        def n(key):
+            return sum(len(sec.items()) for sec in self.sections if sec.key == key)
+        inv = invariants()
+        inv_html = "".join(f'<li><a href="{out_path("hld/00-invariants.md")}#i{i}"><span class="num">{i}</span>'
+                           f'<span class="t">{html.escape(t)}</span></a></li>' for i, t in enumerate(inv, 1))
+        led = ledger_row()["ledger"]
+        hld = len([r for r in self.pages if r.startswith("hld/") and not os.path.basename(r).startswith("00-")])
+        rows = [
+            ("design", "Design", f"The invariants, the lead decisions and {hld} design docs, from the store's bytes to the web "
+             "client; how the docs are written; the reviews and audits of every change.",
+             [("hld/00-invariants.md", "Invariants"), ("hld/00-decisions.md", "Decisions"), ("glossary.md", "Glossary")]),
+            ("compliance", "Compliance", f"{led['follows']:,} of {led['ids']:,} rule ids proven by a scenario a wrong engine fails. "
+             "How a rule is proved, the CR ledger, and the rule groups that give every rule id one home.",
+             [("compliance.md", "How rules are proved")]),
+            ("roadmap", "Roadmap", "What is done, what is in work and what is planned, and the measures kept on every merge.",
+             [("roadmap.md", "Where the build is"), ("analytics.md", "Measures over time")]),
+            ("articles", "Articles", f"{n('articles') - 1} articles for readers outside the project: why the design looks "
+             "the way it does, what it costs, and how it works.",
+             [("blog/README.md", "All articles")]),
+            ("bench", "Benchmarks", "How fast gaussian is against the reference engines, counted in instructions, and every "
+             "method and number behind it.",
+             [("bench/README.md", "How fast is gaussian"), ("bench/methods.md", "Methods and data")]),
         ]
-        def card(href, name, meta, blurb, links):
-            more = " ".join(f'<a href="{h}">{t}</a>' for h, t in links)
-            return (f'<section class="card"><h2><a href="{href}">{name}</a></h2><p class="meta">{meta}</p>'
-                    f'<p>{blurb}</p><p class="links">{more}</p></section>')
-        cards_html = "".join(card(*c) for c in cards)
+        secs = []
+        for key, name, blurb, links in rows:
+            if not any(sec.key == key for sec in self.sections):
+                continue
+            more = "".join(f'<a href="{out_path(r)}">{t}</a>' for r, t in links if r in self.known)
+            first = next(sec.first() for sec in self.sections if sec.key == key)
+            secs.append(f'<li><h2><a href="{out_path(first)}">{name}</a></h2><p>{blurb}</p><p class="links">{more}</p></li>')
         body = (f'<div class="hero"><h1>gaussian</h1><p class="lede">A rules-first Magic: The Gathering engine suite in Rust. '
-                f'Every rule of the Comprehensive Rules has exactly one home in the engine, and every design decision is written down before the code.</p></div>'
-                f'<div class="cards">{cards_html}</div>')
+                f'Every rule of the Comprehensive Rules has one home in the engine, and counts as followed only when it has '
+                f'a passing scenario that a deliberately wrong engine fails.</p></div>'
+                f'<section class="home-inv" aria-labelledby="inv-h"><h2 id="inv-h"><a href="{out_path("hld/00-invariants.md")}">'
+                f'The invariants</a></h2><p>What every change keeps, and the check that fails when one is broken.</p>'
+                f'<ol class="invlist">{inv_html}</ol></section>'
+                f'<ul class="home-secs">{"".join(secs)}</ul>')
         return self.page(None, "gaussian", body, "", wide=True)
 
     def build(self):
@@ -480,7 +616,7 @@ class Site:
         if self.errors:
             for e in self.errors:
                 print(e)
-            raise SystemExit(f"site: {len(self.errors)} broken links or anchors")
+            raise SystemExit(f"site: {len(self.errors)} failed checks (links, anchors, tables, nav titles, folds, headings)")
         real = os.path.realpath(self.out)
         if real in (os.path.realpath(ROOT), os.path.realpath(DOCS)) or os.path.realpath(ROOT).startswith(real + os.sep):
             raise SystemExit(f"site: refusing to replace {self.out}: pick an output directory of its own")
@@ -495,8 +631,10 @@ class Site:
         for rel in self.pages:
             dst = out_path(rel)
             root = "../" * dst.count("/")
-            key, name, _ = self.section_of(rel)
-            crumbs = f'<p class="crumbs"><a href="{root}{out_path(self.section_of(rel)[2][0][1][0])}">{name}</a></p>'
+            sec, grp = self.section_of(rel), self.group_of(rel)
+            name = sec.name
+            crumbs = (f'<p class="crumbs"><a href="{root}{out_path(sec.first())}">{name}</a>'
+                      + (f'<span>{html.escape(grp.heading)}</span>' if grp.heading else "") + "</p>")
             os.makedirs(os.path.dirname(os.path.join(self.out, dst)), exist_ok=True)
             with open(os.path.join(self.out, dst), "w", encoding="utf-8") as f:
                 f.write(self.page(rel, self.titles[rel], bodies[rel], root, self.headings[rel], crumbs, rel))
