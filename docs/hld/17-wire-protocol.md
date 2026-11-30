@@ -10,7 +10,7 @@ Terms: [glossary](../glossary.md); decisions [D1 to D24](00-decisions.md) win ov
 
 | At a glance | |
 |---|---|
-| Messages | 5 from a client, 7 from the server; one JSON object per line over TCP, a version in each |
+| Messages | 8 from a client, 9 from the server (pinned by `crates/gx-server/tests/golden/wire.txt`); one JSON object per line over TCP, a version in each |
 | An option's id | the engine's action code: the same action has the same id every time it is listed |
 | Hidden information | a card goes to a seat only when the slot's `known` mask holds that seat (CR 400.2, 708.2) |
 | Limits | a 16 KiB line, 10 s to `hello`, 64 open connections, 1,024 waiting lines per seat |
@@ -162,6 +162,8 @@ sequenceDiagram
 | `bye` | `v` | the connection closes; the seat may join again |
 
 </details>
+
+The message set, each kind's member names and its direction are pinned by the golden file [`wire.txt`](../../crates/gx-server/tests/golden/wire.txt), checked by [`wire_golden`](../../crates/gx-server/tests/wire_golden.rs) (`GX_BLESS=1` rewrites it).
 
 ### Messages from the server
 

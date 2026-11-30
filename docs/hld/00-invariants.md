@@ -68,7 +68,7 @@ broken; an amber number means the check covers only part of the rule. The
 13. **Event kinds and the wire are append-only.**
     A new kind or message takes the next number; nothing is renumbered.
 
-    Enforced in part: [`event_catalogue`](../../crates/gx-state/tests/event_catalogue.rs) pins every kind's ordinal; no test pins the wire's message set.
+    Enforced by: [`event_catalogue`](../../crates/gx-state/tests/event_catalogue.rs) pins every kind's ordinal; [`wire_golden`](../../crates/gx-server/tests/wire_golden.rs) pins the wire's message kinds and their members against `tests/golden/wire.txt`.
 
 14. **Published costs are measured and reproducible.**
     A published cost is an instruction count on the release build, tagged with its commit.

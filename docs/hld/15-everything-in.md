@@ -152,6 +152,21 @@ to 95 stay free for ordinary growth; 96 to 127 are held for the deferred groups.
 
 </details>
 
+**Reserved bucket ids** (`repl_index` and `trig_index` keep 128 dense ids,
+`event::bucket::MAX`; D24). The refresh keeps its own words in the top five:
+
+| Ids | Holder | What it holds |
+|---|---|---|
+| 0 to `bucket::COUNT` - 1 (67 today) | bucket keys in use | the entries whose kind a key names |
+| `COUNT` to 122 | the deferred kinds and their extra classes | free; a deferred landing takes the next id and changes no record format (D23) |
+| 123 to 126 | `repl_index` source-slot set | four E-bit sets, S bits: bit `si` is set when slot `si` has entries |
+| 127 | `repl_index` kept counts | the slot-entry count (u16), then the commander byte (1, plus whether the build tested commanders) |
+
+`const _: () = assert!(bucket::COUNT + KEPT <= bucket::MAX)` in
+`repl_index/build.rs` guards the overlap: the day the deferred kinds push
+`COUNT` past 123 the build breaks and the region layout is changed at that
+point ([01](01-store-identity-zones.md), byte ledger).
+
 Every other action a group needs reuses a kind: a planeswalk is `ZoneMove` plus
 `TurnFaceUp` plus an `Act` id; setting a scheme in motion is the same; ante is
 `ZoneMove` with a new cause; the planar die is `Chance` with purpose planar; a

@@ -76,11 +76,7 @@ pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, v: u32) {
 /// Whether some `ce` entry is a layer-1a copy effect (CR 613.2a): the
 /// header bit `ce`'s build writes, so a game with none reads one u16.
 pub fn copies(ce_orders: &[u8]) -> bool {
-    let at = crate::ce::head::SPECIAL;
-    ce_orders
-        .get(at..at + 2)
-        .and_then(|b| <[u8; 2]>::try_from(b).ok())
-        .is_some_and(|b| u16::from_le_bytes(b) & 4 != 0)
+    crate::ce::special(ce_orders) & crate::ce::head::special::COPY != 0
 }
 
 /// The card and face whose activated and triggered abilities the object in
