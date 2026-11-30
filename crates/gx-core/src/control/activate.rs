@@ -28,7 +28,7 @@
 //! | 5 | total: the cost into the cost plan | 602.2b, 601.2f |
 //! | 7 | pay: mana from the pool, then `{T}` (else rollback) | 602.2b, 601.2h |
 //! | 6 | costs, after pay: sacrifice, discard, life, a decision per chosen object | 602.2b, 601.2h |
-//! | 8 | activated: close the mark, priority to the activator | 602.2e, 117.3c |
+//! | 8 | activated: close the mark, priority to the activator | 602.2b, 601.2i, 117.3c |
 //!
 //! A mana ability starts at stage 5 and runs its effect at stage 8 through
 //! `exec`; a suspension keeps the op's pc in `cursor` and its batch count in
@@ -119,7 +119,7 @@ pub mod stage {
     pub const COSTS: u16 = 6;
     /// 602.2b, 601.2h.
     pub const PAY: u16 = 7;
-    /// 602.2e (605.3b: a mana ability's effect).
+    /// 602.2b, 601.2i (605.3b: a mana ability's effect).
     pub const COMMIT: u16 = 8;
 }
 
@@ -778,7 +778,7 @@ fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Flow::Continue)
 }
 
-/// 602.2e: the ability is activated; the mark closes, the frame pops, and
+/// 602.2b, 601.2i: the ability is activated; the mark closes, the frame pops, and
 /// the activator receives priority with the pass count reset (CR 117.3c).
 fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

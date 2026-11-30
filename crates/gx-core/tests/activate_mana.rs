@@ -354,7 +354,7 @@ fn an_ability_that_draws_uses_the_stack() {
     assert_eq!(
         (p.kind, p.seat),
         (DecisionKind::Priority, seat),
-        "602.2e, 117.3c"
+        "602.2b, 601.2i, 117.3c"
     );
     assert!(
         tapped(&w, idols[seat as usize]),
@@ -551,10 +551,10 @@ fn an_activated_ability_is_flagged_on_the_stack() {
     let lens = lenses[seat as usize];
     let hand = w.hand(seat);
     let p = decision(begin_lens(&mut w, &d, lens, |_| {}));
-    assert_eq!((p.kind, p.seat), (DecisionKind::Priority, seat), "602.2e");
+    assert_eq!((p.kind, p.seat), (DecisionKind::Priority, seat), "601.2i");
     assert!(tapped(&w, lens), "602.2b: the tap paid");
     assert_eq!(w.pool_units(seat as usize), 0, "602.2b: the red paid");
-    assert_eq!(open_marks(&mut w), 0, "602.2e: the mark closed");
+    assert_eq!(open_marks(&mut w), 0, "601.2i: the mark closed");
     let top = *w.g.zone_slots(zone::stack(4)).first().expect("the ability");
     let flags = w.g.slots[top as usize].cast_flags;
     assert_ne!(flags & push_ability::ACTIVATED, 0, "an activated ability");

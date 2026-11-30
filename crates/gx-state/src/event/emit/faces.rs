@@ -128,7 +128,7 @@ pub mod cast_as {
     pub const FUSED: u8 = 2;
     /// Cast as the inset, an Adventure (CR 716.3).
     pub const INSET: u8 = 3;
-    /// Cast as a prototype (CR 721.3).
+    /// Cast as a prototype (CR 719.3).
     pub const PROTOTYPE: u8 = 4;
     /// Cast transformed (CR 712.8a).
     pub const TRANSFORMED: u8 = 5;

@@ -57,7 +57,7 @@ pub mod status {
     pub const ATTACKING: u32 = 7;
     /// Blocking (CR 506.4).
     pub const BLOCKING: u32 = 8;
-    /// A card (CR 108.1): not a token, copy or ability.
+    /// A card (CR 108.2): not a token, copy or ability.
     pub const CARD: u32 = 13;
     /// A permanent (CR 110.1): on the battlefield.
     pub const PERMANENT: u32 = 14;

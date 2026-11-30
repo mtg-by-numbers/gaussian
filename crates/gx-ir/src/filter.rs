@@ -192,7 +192,7 @@ pub enum Filter {
     Blocking,
     /// A token (CR 111.1).
     Token,
-    /// A card, not a token or copy (CR 108.1).
+    /// A card, not a token or copy (CR 108.2).
     Card,
     /// A permanent (CR 110.1).
     Permanent,
