@@ -1,13 +1,43 @@
 //! `gx-ir::arith`: the typed IR: arithmetic over numbers (CR 107.1).
 //!
-//! A placeholder: the arith family replaces [`Expr`]'s one field with its
-//! design. Nothing lowers to it yet, so no card reaches it.
+//! An [`Expr`] is a number computed from other numbers, the greatest or the
+//! total of a characteristic over a set of objects, a count of players, or a
+//! player's life total. It sits behind `Value::Expr`, so a computed number
+//! is an operand wherever an amount is (an effect's amount, a comparison).
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use crate::filter::{ObjSet, PlayerRef, PlayerSet, Prop};
+use crate::value::Value;
+
+/// How a division rounds a fraction (CR 107.1a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Round {
+    /// Toward the lower whole number; the default when the text names none.
+    Down,
+    /// Toward the higher whole number ("rounded up").
+    Up,
+}
+
 /// A number computed from other numbers (CR 107.1).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Expr {
-    /// Reserved until the family's design replaces it.
-    pub reserved: u8,
+pub enum Expr {
+    /// The product of two numbers ("twice X").
+    Mul(Value, Value),
+    /// The sum of two numbers.
+    Add(Value, Value),
+    /// The first minus the second; a negative result in an amount is 0 (CR 107.1b).
+    Sub(Value, Value),
+    /// The first divided by the second, rounded as stated (CR 107.1a); a
+    /// division by zero is 0 (CR 107.2).
+    Div(Value, Value, Round),
+    /// The greatest value of a characteristic among a set of objects; 0 for
+    /// none.
+    Most(Prop, ObjSet),
+    /// The total of a characteristic over a set of objects.
+    Sum(Prop, ObjSet),
+    /// The number of players in a set (CR 102.1).
+    Players(PlayerSet),
+    /// A player's life total (CR 119.1).
+    Life(PlayerRef),
 }

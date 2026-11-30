@@ -457,6 +457,8 @@ pub mod prop {
     pub const CONTROLLER: u8 = 4;
     /// Its owner (CR 108.3).
     pub const OWNER: u8 = 5;
+    /// A seat's life total (CR 119.1); the operand is a seat.
+    pub const LIFE: u8 = 6;
 }
 
 /// `FOR_EACH_SEAT`'s `filter` codes: which seats the loop visits, in turn
