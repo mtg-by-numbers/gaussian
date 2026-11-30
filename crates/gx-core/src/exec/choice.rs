@@ -31,6 +31,7 @@ use gx_prog::op::{Arg, Ctx as Slot, Instr, Opcode};
 use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
 use gx_state::zone::status;
 use gx_view::derive::{Buffer, Source, ViewId};
 
@@ -239,8 +240,13 @@ fn flow_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 
 // ---------------------------------------------------------------- library
 
-/// The library family's choice in a resolution (a search's finds, a scry or
-/// surveil split; CR 701.23, 701.22): today's refusal.
+/// The library family's choice in a resolution (a search's finds; CR
+/// 701.23): the `Resolve` frame suspends at the op after `SEARCH`, the set
+/// register `reg` is emptied, and a `LIBRARY` `Choose` frame above it asks
+/// the searcher to pick among the cards of its library that pass the
+/// search's filter (`choose::library::begin`). The `SEARCH` op, at `last`,
+/// names the filter in the routine's constants; the picks go into set
+/// register `reg` and the routine runs on from there.
 fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -249,8 +255,69 @@ fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     kept: [u64; 2],
     last: u16,
 ) -> Result<Flow, StepError> {
-    let _ = (cx, f, regs, kept);
-    Err(exec_error(e, last))
+    use gx_state::store::d04_control_stack::FrameResolve;
+    let ExecError::Choose {
+        pc,
+        kind,
+        seat,
+        min,
+        max,
+        reg,
+    } = e
+    else {
+        return Err(exec_error(e, last));
+    };
+    let at = usize::from(f.at);
+    let o = ObjRef::from_u32(cx.read(at + core::mem::offset_of!(FrameResolve, obj), 4) as u32);
+    let ctl = cx.read(at + core::mem::offset_of!(FrameResolve, ctl), 1) as u8;
+    let prog = cx.env.derive.prog;
+    let found = {
+        let r = cx.g.regions();
+        gx_state::store::resolve(r.slots, o)
+            .and_then(|si| r.slots.get(usize::from(si)))
+            .map(|s| (crate::control::resolve::effect_of(prog, s), s.stack_source))
+    };
+    let Some((Some(spell), src)) = found else {
+        return Err(exec_error(e, last));
+    };
+    let ins = spell
+        .ops
+        .get(usize::from(last))
+        .and_then(|op| gx_prog::op::Instr::decode(*op).ok());
+    let Some(Instr {
+        op: Opcode::Search,
+        args: [_, Arg::Imm(k), _],
+    }) = ins
+    else {
+        return Err(exec_error(e, last));
+    };
+    let Some(filter) = spell
+        .consts
+        .get(usize::from(k)..)
+        .and_then(pf::Filter::decode)
+    else {
+        return Err(exec_error(e, last));
+    };
+    // A spell is its own source; an ability's is its source (CR 113.7a).
+    let source = if src != 0 { src } else { o.to_u32() };
+    crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+    let spec = crate::control::choose::Spec {
+        kind,
+        seat,
+        min,
+        max,
+        apnap: false,
+        dest: f.at,
+        reg,
+    };
+    let frame = crate::control::choose::push(cx, &spec)?;
+    crate::control::resolve::put_set(cx, f.at, reg, None)?;
+    let fcx = FilterCx {
+        controller: ctl,
+        source,
+    };
+    crate::control::choose::library::begin(cx, frame, seat, &filter, &fcx)?;
+    Ok(Flow::Continue)
 }
 
 /// The library family's choice in a mana ability's activation: today's

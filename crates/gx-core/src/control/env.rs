@@ -53,9 +53,12 @@ impl<'a, C: ChanceSource> Env<'a, C> {
     }
 }
 
-/// Live play's chance source: `Rng`, drawn from the store's own generator
-/// (03 "Randomness"), so a live run and its fold agree. Its own methods are
-/// never reached: every `Rng`-flag path reads the store header.
+/// Live play's chance source: drawn from the store's own generator
+/// (03 "Randomness"), so a live run and its fold agree and replay verifies.
+/// It holds no state: it reports no generator of its own, so `exec` draws
+/// through an `Rng` over the store header's generator (or the open batch's
+/// advance of it) and commits the state after. Its own methods are never
+/// reached: a draw with no store to read is refused.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct StoreRng;
 

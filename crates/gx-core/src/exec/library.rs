@@ -1,17 +1,46 @@
-//! `gx-core::exec` library ops (CR 701.23, 701.22): `SEARCH`, `SCRY`, `SURVEIL` and `PUT_ONTO_BATTLEFIELD`.
+//! `gx-core::exec` library ops (CR 701.23, 400.6): `SEARCH` and
+//! `PUT_ONTO_BATTLEFIELD`; `SCRY` and `SURVEIL` are [`ExecError::Unsupported`]
+//! (not built: they need `emit` to fold `LibraryOrder`, a `gx-state` change
+//! outside this family's files).
 //!
-//! A stub: each op is [`ExecError::Unsupported`] until the library family
-//! brief builds it here (the same shape as `attach`), so a routine that
-//! names one stops exactly as before this file existed.
+//! - `SEARCH rN, #filter, seat`: `rN` holds the search's counts on entry,
+//!   `max | min << 8` (a `LOAD` before the op), and is not written. The op
+//!   stops the run with [`ExecError::Choose`] of kind `LIBRARY` for `seat`
+//!   (the searcher) at the op after it: the `Resolve` frame suspends and
+//!   `exec::choice::library_resolve` poses the choice over the cards of that
+//!   seat's library that pass the filter. The picks, `min` to `max` of them,
+//!   land in set register `s0` (`control::choose::library`); a search for a
+//!   quality may find nothing even when a card could (CR 701.23b), so
+//!   `min` is 0 unless the search names no quality and an exact count.
+//! - `PUT_ONTO_BATTLEFIELD o, seat, #flags`: one `ZoneMove` of `o` onto the
+//!   battlefield by an effect (CR 400.6, cause `Effect`) under `seat`'s
+//!   control (CR 110.2a). Flag bit 0: it enters tapped (CR 614.1d: the
+//!   move's `b` carries `enter_face::TAPPED`, so it never "becomes
+//!   tapped"). It goes through `act` like every move, so the entering
+//!   object's own entry and any replacement see it. A card enters under its
+//!   owner's control: a `seat` that is not the owner is not built
+//!   (`Unsupported`; the lowering never emits one). A dead or stale object,
+//!   or one already on the battlefield, does nothing.
 //!
-//! Cost: none; these ops run only when a routine names them, and no
-//! compiled card does yet.
+//! Cost: none when absent (a routine without these ops); present, a
+//! `SEARCH` is one error return to the `Resolve` frame and a `PUT` one
+//! staged row.
 
-use gx_prog::op::Instr;
-use gx_state::event::EmitStore;
+use gx_prog::op::{Arg, Instr, Opcode};
+use gx_state::event::emit::enter_face;
+use gx_state::event::{EmitStore, Event};
+use gx_state::store::ObjRef;
+use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, Source};
 
-use super::{Exec, ExecError, Routine};
+use super::{Exec, ExecError, Routine, live};
+use crate::control::choose::kind;
+
+/// `PUT_ONTO_BATTLEFIELD`'s flag bits (`c`).
+pub mod put_flag {
+    /// It enters tapped (CR 614.1d).
+    pub const TAPPED: u16 = 1;
+}
 
 impl Exec<'_> {
     /// Runs `SEARCH`, `SCRY`, `SURVEIL` or `PUT_ONTO_BATTLEFIELD`.
@@ -26,7 +55,98 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        let _ = (g, d, routine, pc);
-        Err(ExecError::Unsupported(ins.op))
+        let _ = d;
+        match ins.op {
+            Opcode::Search => self.search(g, routine, ins, pc),
+            Opcode::PutOntoBattlefield => self.put_onto_battlefield(g, routine, ins, pc),
+            other => Err(ExecError::Unsupported(other)),
+        }
+    }
+
+    /// `SEARCH`: stops the run with the `LIBRARY` choice.
+    fn search<G: EmitStore>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let op = ins.op;
+        let [a, _, c] = ins.args;
+        let bad = ExecError::Operand { pc, op };
+        let Arg::Reg(_) = a else {
+            return Err(bad);
+        };
+        let counts = self.val(routine, a, pc, op)?.ok_or(bad)?;
+        let (max, min) = (counts as u8, (counts >> 8) as u8);
+        if min > max || counts > 0xffff {
+            return Err(bad);
+        }
+        // A suspension inside an open batch would split it (D4).
+        if self.open {
+            return Err(ExecError::BatchNested(pc));
+        }
+        let Some(s) = self.val(routine, c, pc, op)? else {
+            return Ok(());
+        };
+        let seat = Self::seat(g, s, pc, op)?;
+        if max == 0 {
+            return Ok(());
+        }
+        Err(ExecError::Choose {
+            pc: pc.wrapping_add(1),
+            kind: kind::LIBRARY,
+            seat,
+            min,
+            max,
+            reg: 0,
+        })
+    }
+
+    /// `PUT_ONTO_BATTLEFIELD`: stages the move.
+    fn put_onto_battlefield<G: EmitStore>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let op = ins.op;
+        let [a, b, c] = ins.args;
+        let bad = ExecError::Operand { pc, op };
+        let Some(si) = self.val(routine, a, pc, op)?.and_then(|o| live(g, o)) else {
+            return Ok(());
+        };
+        let Some(s) = self.val(routine, b, pc, op)? else {
+            return Ok(());
+        };
+        let seat = Self::seat(g, s, pc, op)?;
+        let flags = Self::imm(c);
+        if flags & !put_flag::TAPPED != 0 {
+            return Err(bad);
+        }
+        let n = g.regions().n;
+        let sl = g.regions().slots.get(si).copied().ok_or(bad)?;
+        // A card enters under its owner's control (CR 110.2a); the control
+        // of another seat is a continuous effect, not built.
+        if usize::from(sl.owner()) != usize::from(seat) {
+            return Err(ExecError::Unsupported(op));
+        }
+        let bf = zone::battlefield(n);
+        if sl.zone == bf {
+            return Ok(());
+        }
+        let o = ObjRef {
+            slot: si as u16,
+            incarnation: sl.incarnation,
+        };
+        let face = if flags & put_flag::TAPPED != 0 {
+            enter_face::TAPPED
+        } else {
+            0
+        };
+        let ev =
+            Event::zone_move(0, o.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect).with_b(face);
+        self.stage(ev, pc)
     }
 }

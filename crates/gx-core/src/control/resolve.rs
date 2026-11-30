@@ -394,6 +394,31 @@ pub(super) fn put_reg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Ok(())
 }
 
+/// Writes set register `reg` of the `Resolve` frame at `at` (a choice's
+/// answer, CR 608.2c; `choose::library`): `src` is the frame byte offset of
+/// a slot bitset to copy in whole, or `None` to empty the register. A
+/// register past the frame's `k` is a bad frame.
+pub(crate) fn put_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    reg: u8,
+    src: Option<usize>,
+) -> Result<(), StepError> {
+    let tail = usize::from(at) + FrameResolve::SIZE;
+    if usize::from(reg) >= cx.read(tail + set_tail::K, 1) as usize {
+        return Err(StepError::BadFrame(at));
+    }
+    let len = cx.g.regions().slots.len() / 8;
+    let dst = tail + set_tail::SETS + usize::from(reg) * len;
+    for w in (0..len).step_by(8) {
+        let v = src.map_or(0, |s| cx.read(s + w, 8));
+        if cx.read(dst + w, 8) != v {
+            cx.set(dst + w, 8, v)?;
+        }
+    }
+    Ok(())
+}
+
 /// 608.2n: releases the targets run, moves a spell to its owner's
 /// graveyard (an ability leaves by `PopStack`) through `act` (D4, F8), pops
 /// the frame and gives the active player priority (117.3b). A leave that

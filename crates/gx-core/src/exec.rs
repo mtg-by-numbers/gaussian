@@ -30,7 +30,7 @@ use gx_state::event::{
     EmitStore, Event, EventKind as K, Purpose, SourceFlag, counter, tally, verify,
 };
 use gx_state::journal::{FullLog, Journal};
-use gx_state::rng::{ChanceError, ChanceSource, MAX_SHUFFLE, Xoshiro256};
+use gx_state::rng::{ChanceError, ChanceSource, MAX_SHUFFLE, Rng, Xoshiro256};
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, PullCx, Source};
@@ -505,15 +505,40 @@ impl<'w> Exec<'w> {
         bound: u32,
         pc: u16,
     ) -> Result<(u32, Option<Xoshiro256>), ExecError> {
-        self.sync(g, src, pc)?;
-        let v = src
-            .chance(purpose, bound)
-            .map_err(|err| ExecError::Chance { pc, err })?;
+        let (v, next) = if let Some(mut store) = self.store_draw(g, src, pc)? {
+            let v = store
+                .chance(purpose, bound)
+                .map_err(|err| ExecError::Chance { pc, err })?;
+            (v, Some(store.state))
+        } else {
+            self.sync(g, src, pc)?;
+            let v = src
+                .chance(purpose, bound)
+                .map_err(|err| ExecError::Chance { pc, err })?;
+            (v, Self::after(src))
+        };
         if v >= bound {
             let err = ChanceError::BadResult { draw: 0 };
             return Err(ExecError::Chance { pc, err });
         }
-        Ok((v, Self::after(src)))
+        Ok((v, next))
+    }
+
+    /// For an `Rng`-flagged source that holds no generator of its own
+    /// (`StoreRng`), a live [`Rng`] over the run's generator (the header's,
+    /// or the one the open batch has advanced): the draw is made from the
+    /// store's own state, and the caller commits the state after it.
+    fn store_draw<G: EmitStore + ?Sized, C: ChanceSource>(
+        &mut self,
+        g: &mut G,
+        src: &mut C,
+        pc: u16,
+    ) -> Result<Option<Rng>, ExecError> {
+        if C::FLAG == SourceFlag::Rng && src.generator().is_none() {
+            Ok(Some(Rng::new(self.generator(g, pc)?)))
+        } else {
+            Ok(None)
+        }
     }
 
     /// Sets an `Rng`-flagged source's generator to the run's.
@@ -576,15 +601,25 @@ impl<'w> Exec<'w> {
         if len > MAX_SHUFFLE {
             return Err(ExecError::Staging(pc));
         }
-        self.sync(g, src, pc)?;
+        let store = self.store_draw(g, src, pc)?;
+        if store.is_none() {
+            self.sync(g, src, pc)?;
+        }
         let order = self
             .work
             .payload
             .get_mut(at..at + len)
             .ok_or(ExecError::Staging(pc))?;
-        src.shuffle(order)
-            .map_err(|err| ExecError::Chance { pc, err })?;
-        let next = Self::after(src);
+        let next = if let Some(mut store) = store {
+            store
+                .shuffle(order)
+                .map_err(|err| ExecError::Chance { pc, err })?;
+            Some(store.state)
+        } else {
+            src.shuffle(order)
+                .map_err(|err| ExecError::Chance { pc, err })?;
+            Self::after(src)
+        };
         self.stage(Event::shuffle(0, seat, at as u32, C::FLAG), pc)?;
         self.commit(len, next);
         Ok(())
