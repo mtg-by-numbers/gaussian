@@ -564,7 +564,9 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 
     /// Whether the game is over (04 "Algorithms": checked first in `step`'s
     /// loop): the header's `game_over` flag (CR 104.2b, 104.4) or at most one
-    /// live seat (CR 104.2a, 104.3a), mulligans included (Neon-218 F4).
+    /// live seat (CR 104.2a, 104.3a), mulligans included (Neon-218 F4). The
+    /// live-seat clause waits while a departure's rest is owed (the tail-owed
+    /// bit): the game ends after the departure's last batch (CR 800.4a, #682).
     pub fn game_over(&mut self) -> bool {
         let flags = {
             let r = self.g.regions();
@@ -573,7 +575,9 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
                 .copied()
                 .unwrap_or(0)
         };
-        flags & GAME_OVER_FLAG != 0 || self.live_mask().count_ones() <= 1
+        flags & GAME_OVER_FLAG != 0
+            || (self.live_mask().count_ones() <= 1
+                && flags & gx_state::event::verify::TAIL_OWED == 0)
     }
 
     /// Pulls view `v` through the env's program and walk (gx-view derive).
