@@ -9,7 +9,6 @@
 //! | Refusal | Stops |
 //! |---|---|
 //! | `engine:scoped mana` | a mana ability from a hand (CR 605.1a) |
-//! | `engine:scoped identity` | a cost colour the card's own cost and abilities do not show (CR 903.4): `layout::identity`, a shared function, has no arm for a scoped ability |
 //! | `engine:scoped tokens`, `engine:scoped effects` | a body that makes a token or a continuous effect: those tables are row-aligned by the caller and a scoped row has no slot in them yet |
 //!
 //! The program reads the rows back as a mask per card ([`hand_mask`]).
@@ -48,13 +47,6 @@ pub fn row(x: &Scoped, st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
     }
     if one.effects.abilities.iter().any(|t| !t.is_empty()) {
         return Err("engine:scoped effects".into());
-    }
-    // CR 903.4: a coloured symbol in the ability's cost is in the card's
-    // identity. `layout::identity` (the deck check's) does not read a scoped
-    // ability yet, so a colour the card does not already show is refused
-    // rather than compiled with a wrong identity.
-    if crate::layout::identity(&face) & !row.identity != 0 {
-        return Err("engine:scoped identity".into());
     }
     let [mut a] = <[AbilityRow; 1]>::try_from(one.abilities)
         .map_err(|_| Refusal::from("engine:scoped ability"))?;

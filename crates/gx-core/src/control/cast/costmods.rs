@@ -244,6 +244,25 @@ pub(super) fn at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
 ) -> Result<(Pips, Pips), StepError> {
+    let (inc, mut red) = battlefield_at_total(cx, o)?;
+    // 601.2f: the spell's own "costs {N} less" joins the battlefield's.
+    let prog = cx.env.derive.prog;
+    if prog.has_casting()
+        && let Some(s) = cx.g.regions().slots.get(usize::from(o.slot))
+    {
+        let own = super::origin::self_reduction(prog, s.card, s.face);
+        for (r, p) in red.iter_mut().zip(own) {
+            *r = r.saturating_add(p);
+        }
+    }
+    Ok((inc, red))
+}
+
+/// [`at_total`]'s modifiers of the battlefield's statics alone.
+fn battlefield_at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+) -> Result<(Pips, Pips), StepError> {
     let prog = cx.env.derive.prog;
     if !prog.has_cost_mods() {
         return Ok(([0; 8], [0; 8]));
@@ -297,13 +316,18 @@ pub(super) fn pays<
         0
     };
     let base = super::total::with_generic(spell.cost, tax);
+    // 601.2f: the spell's own "costs {N} less" joins the battlefield's.
+    let own = super::origin::self_reduction(prog, card, face);
     let total = match memo.active.as_ref().filter(|a| !a.is_empty()) {
         Some(active) => {
             let c = active.face_candidate(prog, seat, (card, face));
-            let (inc, red) = active.apply(prog, &c);
+            let (inc, mut red) = active.apply(prog, &c);
+            for (r, p) in red.iter_mut().zip(own) {
+                *r = r.saturating_add(p);
+            }
             crate::cost::total(&base, &[spell.additional], &inc, &red)
         }
-        None => crate::cost::total(&base, &[spell.additional], &[0; 8], &[0; 8]),
+        None => crate::cost::total(&base, &[spell.additional], &[0; 8], &own),
     };
     let admit = super::super::admit::listing(cx, seat, slot, None);
     let ok = mana::pays(&memo.pot, &total, admit);

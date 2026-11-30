@@ -124,7 +124,7 @@ impl RealBook {
         let consts = self.spell_words.get(usize::from(card).checked_sub(1)?)?;
         Some(Spell {
             cost: r.cost,
-            additional: [0; 8],
+            additional: self.casting.additional(card),
             targets: &r.targets,
             timing: r.timing,
             ops: &r.ops,

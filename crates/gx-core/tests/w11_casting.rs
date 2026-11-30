@@ -9,6 +9,7 @@
 //! - "Stub Plain Snap": an instant costing {2} with no flashback.
 //! - "Stub Bear": a creature. "Stub Stone": `{T}`: add `{R}`.
 //! - "Stub Night Patron": instant spells you cast cost {1} less.
+//! - "Stub Cheap Snap": an instant costing {3}; this spell costs {2} less.
 //!
 //! Every engine call runs armed with zero allocations.
 
@@ -44,6 +45,7 @@ const PLAIN: u16 = 5;
 const BEAR: u16 = 6;
 const STONE: u16 = 7;
 const PATRON: u16 = 8;
+const CHEAP: u16 = 9;
 const STONE_R: u16 = 40;
 
 const CREATURE: u16 = 1 << 3;
@@ -55,6 +57,8 @@ const FLASHBACK: u8 = 8;
 
 /// `{2}` and `{R}{1}`.
 const TWO: Pips = [0, 0, 0, 0, 0, 0, 0, 2];
+/// `{3}`.
+const THREE: Pips = [0, 0, 0, 0, 0, 0, 0, 3];
 const RED_ONE: Pips = [0, 0, 0, 1, 0, 0, 0, 1];
 
 struct Book {
@@ -63,6 +67,7 @@ struct Book {
     flash_echo: [Casting; 1],
     flash_snap: [Casting; 1],
     flash_strike: [Casting; 1],
+    reduce_cheap: [Casting; 1],
     strike: [Target; 1],
     patron: [CostMod; 1],
     mods: bool,
@@ -91,6 +96,10 @@ impl Book {
                 flags: flag::FLASHBACK | flag::PRINTED,
                 pips: [0; 8],
             }],
+            reduce_cheap: [Casting {
+                flags: flag::REDUCE,
+                pips: [0, 0, 0, 0, 0, 0, 0, 2],
+            }],
             strike: [Target::plain(1 << 2, CREATURE, false)],
             patron: [CostMod {
                 flags: mflag::YOU,
@@ -104,6 +113,7 @@ impl Book {
         let (cost, timing, targets): (Pips, Timing, &[Target]) = match card {
             ECHO => (RED_ONE, Timing::Sorcery, &[]),
             SNAP | PLAIN => (TWO, Timing::Instant, &[]),
+            CHEAP => (THREE, Timing::Instant, &[]),
             STRIKE => (TWO, Timing::Instant, &self.strike),
             _ => return None,
         };
@@ -176,6 +186,7 @@ impl Program for Book {
             ECHO => &self.flash_echo,
             SNAP => &self.flash_snap,
             STRIKE => &self.flash_strike,
+            CHEAP => &self.reduce_cheap,
             _ => &[],
         }
     }
@@ -405,8 +416,8 @@ fn a_flashback_card_is_listed_from_its_owners_graveyard_only() {
     let h = w.hand(1, 0, SNAP);
     assert_eq!(
         w.casts(1),
-        [hand_code(h), flash_code(own)],
-        "the hand's printed cast, then the graveyard's"
+        [flash_code(own), hand_code(h)],
+        "by slot: the graveyard's (400s) before the hand's (480s)"
     );
 }
 
@@ -421,7 +432,7 @@ fn a_flashback_cast_is_payable_at_the_permissions_cost() {
     w.pool(1, 2);
     assert_eq!(w.casts(1), [hand_code(hand)], "{{2}} pays the printed cost");
     w.pool(1, 1);
-    assert_eq!(w.casts(1), [hand_code(hand), flash_code(snap)], "{{3}}");
+    assert_eq!(w.casts(1), [flash_code(snap), hand_code(hand)], "{{3}}");
 }
 
 /// CR 118.9: a permission at the card's own cost is the printed cost.
@@ -492,10 +503,8 @@ fn a_flashback_spell_is_exiled_when_it_resolves() {
 }
 
 /// CR 118.9, 601.2f: the cast locks and pays the permission's cost, {3}, not
-/// the printed {2}. Owed until `cast/total.rs` locks `origin::base`
-/// (the casting handoff names the line): run it with `--ignored`.
+/// the printed {2}. `cast/total.rs` locks `origin::base`.
 #[test]
-#[ignore = "needs the one line in cast/total.rs that calls origin::base"]
 fn the_flashback_cast_pays_the_permissions_cost() {
     let mut w = World::new(true, false);
     let mut graves = [0u32; 4];
@@ -577,4 +586,56 @@ fn a_flashback_cast_rolls_back_byte_equal() {
     rollback::<J, (), St>(&mut w.g, &mut w.d, &mut (), h, &mut keeps, &[]).unwrap();
     assert_eq!(armed.disarm(), 0);
     assert!(*w.g == *snap, "store differs after rollback");
+}
+
+/// CR 601.2f, 118.7: "this spell costs {2} less" lowers the cost the listing
+/// tests, with and without cost modifiers in the program.
+#[test]
+fn a_spells_own_reduction_applies_to_the_hand_listing() {
+    for mods in [false, true] {
+        let mut w = World::new(false, mods);
+        let cheap = w.hand(1, 0, CHEAP);
+        assert!(w.casts(1).is_empty(), "nothing in the pool");
+        w.pool(1, 1);
+        assert_eq!(w.casts(1), [hand_code(cheap)], "{{3}} less {{2}} is {{1}}");
+    }
+}
+
+/// CR 601.2f: stage `TOTAL` locks the printed {3} less {2}: one source is
+/// tapped, not three.
+#[test]
+fn a_spells_own_reduction_is_locked_into_the_total() {
+    let mut w = World::new(true, false);
+    let mut hands = [0u32; 4];
+    let mut stones = Vec::new();
+    for s in 0..4u8 {
+        stones.push(w.board(s, &[STONE, STONE, STONE]));
+        hands[usize::from(s)] = w.hand(s, 0, CHEAP);
+    }
+    let d = w.until_cast();
+    let seat = usize::from(d.seat);
+    w.cast(&d, hand_code(hands[seat]));
+    let tapped = stones[seat]
+        .iter()
+        .filter(|o| w.g.slots[usize::from(o.slot)].status & zone::status::TAPPED != 0)
+        .count();
+    assert_eq!(tapped, 1, "{{1}} paid");
+}
+
+/// 04 "Decisions": the cast list is strictly ascending, so a flashback from
+/// a graveyard slot below a hand slot comes before the hand's cast.
+#[test]
+fn flashback_and_hand_casts_merge_in_slot_order() {
+    let mut w = World::new(false, false);
+    let grave = w.grave(1, 0, SNAP);
+    let hand = w.hand(1, 0, SNAP);
+    w.pool(1, 4);
+    let mut out = [0u32; 16];
+    let (n, disorder) = w.with(|cx| {
+        let mut sink = Sink::all(&mut out);
+        cast::list(cx, 1, &mut sink);
+        (sink.count() as usize, sink.disorder())
+    });
+    assert_eq!(out[..n], [flash_code(grave), hand_code(hand)]);
+    assert_eq!(disorder, 0);
 }

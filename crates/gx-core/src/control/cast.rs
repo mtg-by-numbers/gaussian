@@ -41,7 +41,7 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone;
 
 use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
-use crate::legal::{Sink, arg_of, class, class_of, code};
+use crate::legal::{Held, Sink, arg_of, class, class_of, code};
 use crate::{cost, mana, target};
 
 mod announce;
@@ -143,8 +143,9 @@ fn main_phase<G: EmitStore>(g: &mut G) -> bool {
 
 /// The cost `spell` locks at 601.2f: its mana cost plus its additional
 /// cost, before the increases and reductions of cost statics (`costmods`).
-pub fn locked_total(spell: &Spell<'_>) -> Pips {
-    cost::total(&spell.cost, &[spell.additional], &[0; 8], &[0; 8])
+/// `red` is the spell's own reduction ([`origin::self_reduction`]).
+pub fn locked_total(spell: &Spell<'_>, red: &Pips) -> Pips {
+    cost::total(&spell.cost, &[spell.additional], &[0; 8], red)
 }
 
 /// Whether `seat` may cast the card in `slot` now: in its hand, a spell,
@@ -264,6 +265,8 @@ fn castable_card<
         memo.has_pot = true;
     }
     let cells = &memo.pot;
+    // 601.2f: the spell's own "costs {N} less".
+    let red = origin::self_reduction(prog, card, face);
     // 903.8: a commander cast from the command zone pays its tax, so its
     // answer is its own and is never shared with a copy in hand.
     if command {
@@ -271,7 +274,7 @@ fn castable_card<
         let tax = super::commander::tax(cx.g, slot);
         return Ok(mana::pays(
             cells,
-            &total::with_generic(locked_total(&spell), tax),
+            &total::with_generic(locked_total(&spell, &red), tax),
             admit,
         ));
     }
@@ -279,9 +282,9 @@ fn castable_card<
     // (one flag read in `Env`), so the matching is built without it.
     let ok = if cx.env.restricted_mana {
         let admit = super::admit::listing(cx, seat, slot, None);
-        mana::pays(cells, &locked_total(&spell), admit)
+        mana::pays(cells, &locked_total(&spell, &red), admit)
     } else {
-        mana::pays(cells, &locked_total(&spell), 0)
+        mana::pays(cells, &locked_total(&spell, &red), 0)
     };
     memo.paid = Some((card, face, ok));
     Ok(ok)
@@ -299,15 +302,29 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     sink: &mut Sink,
 ) {
+    // Casts by another way or from another zone (CR 601.2b): the casting
+    // family's, merged into the printed ones by slot (canonical order).
+    let mut other = cx.env.derive.prog.has_casting().then(Held::new);
+    let merged = other
+        .as_mut()
+        .is_some_and(|h| h.fill(|s| origin::list(cx, seat, s)));
+    let held = other.as_mut().filter(|_| merged);
     // 601.2f, 118.7: one copy of the listing for a program with cost
     // modifiers, one for a program with none (one program read).
-    if cx.env.derive.prog.has_cost_mods() {
-        list_with(cx, seat, sink, Listing::<true>::new());
+    let more = if cx.env.derive.prog.has_cost_mods() {
+        list_with(cx, seat, sink, Listing::<true>::new(), held)
     } else {
-        list_with(cx, seat, sink, Listing::<false>::new());
+        list_with(cx, seat, sink, Listing::<false>::new(), held)
+    };
+    match other {
+        Some(mut h) if merged => {
+            if more {
+                h.flush(u32::MAX, sink);
+            }
+        }
+        Some(_) => origin::list(cx, seat, sink),
+        None => {}
     }
-    // Casts by another way or from another zone (CR 601.2b): the casting family's.
-    origin::list(cx, seat, sink);
 }
 
 /// [`list`] over `memo`.
@@ -317,7 +334,8 @@ fn list_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, con
     seat: u8,
     sink: &mut Sink,
     mut memo: Listing<MODS>,
-) {
+    mut held: Option<&mut Held>,
+) -> bool {
     // A program with no multi-faced card lists exactly as before faces
     // existed: one read of the program fact per listing (11, third build).
     let faced = cx.env.derive.prog.has_faces();
@@ -331,6 +349,11 @@ fn list_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, con
         faces::adventures(cx.g, seat, &mut walk);
     }
     while let Some(slot) = walk.pop() {
+        if let Some(h) = held.as_deref_mut()
+            && !h.flush(code(class::CAST, operand(slot, 0, 0)), sink)
+        {
+            return false;
+        }
         let more = if faced {
             faces::list_card(cx, seat, slot, sink, &mut memo)
         } else {
@@ -338,9 +361,10 @@ fn list_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, con
                 || sink.push(code(class::CAST, operand(slot, 0, 0)))
         };
         if !more {
-            return;
+            return false;
         }
     }
+    true
 }
 
 /// The slots a listing visits, taken back least first (B-F17, B-F52): a

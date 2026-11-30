@@ -338,6 +338,7 @@ fn yes_pays_through_the_window_and_the_effect_follows() {
     assert_eq!((q.kind, q.seat), (DecisionKind::Choose, seat));
     assert_eq!(w.posing(&q), Some(FrameKind::Choose));
     assert_eq!(q.count, 2, "no and yes");
+    assert_eq!(q.topic, Topic::YesNo, "the payment is a yes or no question");
     assert_eq!(w.code(&q, 0), code(class::CHOOSE, 0));
     assert_eq!(w.code(&q, 1), code(class::CHOOSE, 1));
     let win = decision(w.apply(&q, 1));

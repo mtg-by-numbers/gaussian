@@ -493,6 +493,10 @@ pub const CREATE_TOKEN: u8 = 1;
 /// `ZoneMove` cause `Create`, `flags` bit 1: the new object is a copy of a
 /// card or spell (CR 707.10); `base` as for a token.
 pub const CREATE_COPY: u8 = 2;
+/// `ZoneMove` cause `Discard`, `flags` bit 2: the card was discarded as the
+/// cost of its own cycling (CR 702.29a, 702.29c, 702.29d), so "when you
+/// cycle" and "whenever you cycle or discard" tell it from any discard.
+pub const CYCLED: u8 = 4;
 
 /// A slot whose u16 incarnation would wrap: a counted capacity stall (01
 /// "Failure modes"), so an old ObjRef never resolves again (CR 400.7).

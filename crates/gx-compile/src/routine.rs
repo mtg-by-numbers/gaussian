@@ -85,6 +85,9 @@ pub(crate) struct Text<'s> {
     next: u8,
     /// The program's subtype ids (02 "Subtypes in faces and filters").
     st: &'s Subtypes,
+    /// The register of each for-each-player binding in scope
+    /// ([`PlayerRef::Bound`]): (binding, register), innermost last.
+    bound: Vec<(u8, u8)>,
 }
 
 impl Text<'_> {
@@ -169,8 +172,12 @@ fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(match p {
         PlayerRef::You => "ctx.controller".into(),
         PlayerRef::Target(i) => format!("r{i}"),
-        // The bound player of a for-each-player instruction: its family's.
-        PlayerRef::Bound(_) => return Err("engine:players".into()),
+        // The bound player of a for-each-player instruction: the register
+        // its loop (`routine::players`) walks the seats in.
+        PlayerRef::Bound(k) => match t.bound.iter().rev().find(|b| b.0 == *k) {
+            Some(&(_, r)) => format!("r{r}"),
+            None => return Err("engine:players".into()),
+        },
         PlayerRef::ControllerOf(o) | PlayerRef::OwnerOf(o) => {
             let k = if matches!(p, PlayerRef::OwnerOf(_)) {
                 prop::OWNER
@@ -455,6 +462,7 @@ pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
         lines: Vec::new(),
         next: c.targets.max(b.targets.len().min(8) as u8),
         st,
+        bound: Vec::new(),
     };
     for e in &b.effects {
         line(e, &mut c, &mut t)?;
@@ -463,13 +471,15 @@ pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
     let base = c.adds.len();
     let mut text = String::new();
     for l in &t.lines {
-        let l = match l.find("#@F") {
+        // `#@F<off>` is a filter immediate, `k@F<off>` a constant operand
+        // (a raw word, `routine::mana`); both name `words[off]`.
+        let l = match l.find("@F").filter(|&at| at > 0) {
             Some(at) => {
-                let end = l[at + 3..]
+                let end = l[at + 2..]
                     .find(|ch: char| !ch.is_ascii_digit())
-                    .map_or(l.len(), |k| at + 3 + k);
-                let off: usize = l[at + 3..end].parse().map_err(|_| "compile:filter ref")?;
-                format!("{}#{}{}", &l[..at], base + off, &l[end..])
+                    .map_or(l.len(), |k| at + 2 + k);
+                let off: usize = l[at + 2..end].parse().map_err(|_| "compile:filter ref")?;
+                format!("{}{}{}", &l[..at], base + off, &l[end..])
             }
             None => l.clone(),
         };

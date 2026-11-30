@@ -70,7 +70,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 118.8b | Optional additional costs | `gx-core::control::cast` stage 1 choice | `decision` | follows |
 | 118.8c | "If able" with a mandatory additional cost | `gx-core::legal` cast-if-able test reads payability | `check` | follows |
 | 118.8d | Additional costs do not change the mana cost | `gx-view::chars` mana value read from the card, never the cost plan | `view` | follows |
-| 118.9 | Alternative costs defined | `gx-ir::cost` alternative list; a flashback permission's cost replaces the mana cost in `gx-core::control::cast::origin` (listing) | `front` | follows 1 of 2; partial 118.9: the frame locks the printed cost until `cast/total.rs` calls `origin::base`; an alternative cost of a spell is refused by shape (`shape:alternative cost`) |
+| 118.9 | Alternative costs defined | `gx-ir::cost` alternative list; a flashback permission's cost replaces the mana cost in `gx-core::control::cast::origin` (listing) | `front` | follows 1 of 2; partial 118.9: an alternative cost of a spell is refused by shape (`shape:alternative cost`) |
 | 118.9a | Only one alternative cost per spell | `gx-core::cost` cost plan `alt` field | `check` | follows |
 | 118.9b | Alternative costs are usually optional | `gx-core::control::cast` stage 1 choice | `decision` | follows |
 | 118.9c | Alternative costs do not change the mana cost | `gx-view::chars` | `view` | follows |

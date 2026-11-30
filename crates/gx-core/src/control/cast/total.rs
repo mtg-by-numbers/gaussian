@@ -27,7 +27,11 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // 601.2f, 118.7: increases and reductions from the battlefield, for
     // the spell's characteristics on the stack, locked with the total.
     let (inc, red) = costmods::at_total(cx, o)?;
-    let mut base = if free { [0; 8] } else { spell.cost };
+    let mut base = if free {
+        [0; 8]
+    } else {
+        super::origin::base(cx, o, spell)
+    };
     // 601.2f: the total is the mana cost plus additional costs and
     // increases, minus reductions; X counts in it as generic (107.3) and the
     // commander tax is an additional cost (903.8) that stays when the spell

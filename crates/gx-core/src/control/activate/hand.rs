@@ -20,12 +20,8 @@
 //! The cycled flag: an ability row's `zone` is `1` for a hand ability and has
 //! bit `0x80` set for cycling (`gx_compile::cycling::{HAND, CYCLING}`), so a
 //! frame's `Ability.zone & 0x80 != 0` says the discard it pays is a cycling
-//! (CR 702.29c). Nothing here reads it: the cost stage that emits the discard
-//! (`activate/costs.rs`) is shared, and the handoff names the line.
-//!
-//! Limits, stated: with a copy effect in the game ([`chars::copies`]) no hand
-//! ability is offered, because `super::ability_of` reads a copy's face for a
-//! slot and a card in a hand has none (the handoff names the line).
+//! (CR 702.29c): the cost stage (`activate/costs.rs`) marks the discard it
+//! emits with `gx_state::event::emit::CYCLED`.
 //!
 //! Cost: a program with none pays one bool. With some, one walk over the
 //! seat's hand segment per priority listing (seven cards typically), one
@@ -36,13 +32,22 @@
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone;
-use gx_view::chars;
-use gx_view::derive::{Buffer, ViewId};
+use gx_view::derive::ViewId;
 
 use super::{Afford, operand, ready_in};
+
+/// `Ability.zone` bit for cycling (`gx_compile::cycling::CYCLING`): the
+/// discard the ability's cost pays is a cycling (CR 702.29c).
+pub(super) const CYCLING: u8 = 1 << 7;
+
+/// Whether `zone` is a player's hand (a zone code below the battlefield's
+/// whose index is 1 mod 3, `gx_state::zone`).
+pub(super) fn in_hand(zone: u8, bf: u8) -> bool {
+    zone < bf && zone % 3 == 1
+}
 use crate::control::cast::SlotWalk;
 use crate::control::{Ctx, GameStore};
-use crate::legal::{Sink, class, code};
+use crate::legal::{Held, Sink, class, code};
 
 /// The printed card and face of the card in `slot` when it is in `seat`'s
 /// hand and the program gives it hand abilities (a bit per index), else
@@ -67,7 +72,17 @@ fn printed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> bool {
-    cx.pull(ViewId::Chars).is_ok() && !chars::copies(cx.d.view().ce_orders)
+    cx.pull(ViewId::Chars).is_ok()
+}
+
+/// Fills `held` with `seat`'s hand codes (the same as [`list`]); false when
+/// they do not fit, and nothing is held.
+pub(super) fn collect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    held: &mut Held,
+) -> bool {
+    held.fill(|s| walk_hand(cx, seat, s))
 }
 
 /// Appends `seat`'s activations from its hand, as `class::ACTIVATE` codes in

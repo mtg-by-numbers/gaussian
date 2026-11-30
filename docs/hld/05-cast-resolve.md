@@ -245,9 +245,13 @@ flowchart LR
 ```
 
 A battlefield permanent that carries the same ability decodes it in its
-activator masks but never pays it: the compile accepts a hand ability only when
-its cost discards the source itself, and a permanent on the battlefield is no
-candidate for a discard from a hand.
+activator masks but never pays it: `ready_in` offers an ability only from the
+zone its row names (a hand ability from a hand, any other from the
+battlefield). A card in a hand has no copy value, so a copy effect elsewhere in
+the game does not hide its hand abilities (`ability_of` reads its own card and
+face). The discard that pays a cycling cost is marked with the cycled flag
+(`emit::CYCLED`, `ZoneMove` flags bit 2 under cause `Discard`, CR 702.29c), and
+the hand's codes merge into the battlefield's by slot (`legal::Held`).
 
 `mana_potential` keeps a 32-byte header and
 12 planes of 64 `u16` cells per seat (1,568 bytes), each indexed by the
@@ -534,13 +538,13 @@ A spell cast with flashback (CR 702.34a) has the flashback cost as its base in
 place of the mana cost (CR 118.9); additional costs, increases and reductions
 apply on top as for any other spell. The base is `cast::origin::base`, read
 from the program's casting record of the card (`Program::casting`) when the
-stack object's `cast_as` byte is the flashback mode. **Stage 5 does not call it
-yet**: `cast/total.rs` locks `spell.cost`, so `gx_compile::casting::TOTAL_HOOK`
-is false and a flashback cost written on the card is refused at compile
-(`engine:flashback cost`, 57 pool cards at the pin) instead of mispriced.
-Cutting the hook is one line in `total.rs` (the base of the `free` branch) and
-the same read in `announce::x_max`; the casting handoff holds the patch and the
-test that waits for it.
+stack object's `cast_as` byte is the flashback mode; stage 5 (`cast/total.rs`)
+and `announce::x_max` both read it. A spell's own "costs {N} less" is a
+casting record too (`origin::self_reduction`): it joins the battlefield's
+reductions at the listing (`cast.rs`, `costmods::pays`) and at stage 5
+(`costmods::at_total`), and a required additional cost of mana is the
+program's `Spell.additional`. The listing merges the casting family's casts
+into the printed ones by slot (`legal::Held`), so the list stays ascending.
 
 #### Cast from another zone
 

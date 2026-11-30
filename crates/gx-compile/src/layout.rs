@@ -23,6 +23,7 @@
 
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
+use gx_ir::casting::{Casting, FlashCost};
 use gx_ir::cost::CostPart;
 use gx_ir::effect::{Body, Target as IrTarget, TargetKind};
 use gx_ir::filter::Filter;
@@ -733,19 +734,35 @@ fn produced(c: &Card, choices: bool) -> u8 {
 pub fn identity(c: &Card) -> u8 {
     let mut id = c.cost.as_ref().map_or(0, cost_colours);
     for a in &c.abilities {
-        match a {
-            Ability::Activated { cost, .. } => {
-                for p in &cost.parts {
-                    if let CostPart::Mana(m) = p {
-                        id |= cost_colours(m);
-                    }
-                }
-            }
-            Ability::Keyword(Keyword::Equip(m) | Keyword::Fortify(m)) => id |= cost_colours(m),
-            _ => {}
-        }
+        id |= ability_colours(a);
     }
     id | produced(c, false)
+}
+
+/// The colours of the mana symbols in an ability's cost (CR 903.4): an
+/// activated one's, an equip or fortify cost, and a scoped ability's own
+/// (cycling from a hand).
+fn ability_colours(a: &Ability) -> u8 {
+    match a {
+        Ability::Activated { cost, .. } => cost.parts.iter().fold(0, |id, p| match p {
+            CostPart::Mana(m) => id | cost_colours(m),
+            _ => id,
+        }),
+        Ability::Keyword(Keyword::Equip(m) | Keyword::Fortify(m)) => cost_colours(m),
+        Ability::Scoped(x) => ability_colours(&x.ability),
+        // CR 903.4: a flashback cost, an additional cost or a reduction of
+        // mana prints its symbols too.
+        Ability::Casting(x) => match &**x {
+            Casting::Flashback(FlashCost::Mana(m))
+            | Casting::ReduceSelf(m)
+            | Casting::AdditionalMana(m) => m
+                .iter()
+                .filter_map(|(c, _)| c.filter(|m| (*m as u8) < 5))
+                .fold(0, |b, m| b | 1 << (m as u8)),
+            Casting::Flashback(FlashCost::Printed) => 0,
+        },
+        _ => 0,
+    }
 }
 
 /// A card's colour identity over its faces (CR 903.4d): their union.

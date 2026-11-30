@@ -2,20 +2,11 @@
 //!
 //! One [`gx_ir::casting::Casting`] becomes one [`gx_prog::casting::Casting`]
 //! record in [`Rows::records`], at most [`MAX_PER_FACE`] a face. The engine
-//! takes flashback (CR 702.34a): the listing offers the cast from the
-//! graveyard at the permission's cost. The cost the `Cast` frame locks at
-//! stage `TOTAL` is the printed one until `cast/total.rs` asks the casting
-//! family for its base (`origin::base`), so a flashback cost written on the
-//! card compiles only when [`TOTAL_HOOK`] says that line is cut; until then
-//! it is refused `engine:flashback cost`, counted. The rest lower in the
-//! front end and stop here, each under its own name:
-//!
-//! - `engine:cost of the spell itself`: "this spell costs {N} less" changes
-//!   the listing's and the frame's total in the hand (`cast.rs`,
-//!   `cast/total.rs`), where a cost modifier row (read from the battlefield)
-//!   does not reach;
-//! - `engine:additional mana cost`: the program's `Spell.additional` is
-//!   written by the real-card program (`real.rs`).
+//! takes flashback (CR 702.34a: the listing offers the cast from the
+//! graveyard at the permission's cost, which stage `TOTAL` locks through
+//! `origin::base`), a spell's own "costs {N} less" (`origin::self_reduction`,
+//! joined to the battlefield's reductions at the listing and at `TOTAL`) and
+//! a required additional cost of mana (the program's `Spell.additional`).
 //!
 //! Design: [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md#total-cost-6012f); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -30,7 +21,7 @@ pub use prog::MAX_PER_FACE;
 /// Whether `cast/total.rs` locks the cost a flashback permission names
 /// (`origin::base`). False: the frame would charge the printed cost, so a
 /// permission at another cost is refused instead of mispriced.
-pub const TOTAL_HOOK: bool = false;
+pub const TOTAL_HOOK: bool = true;
 
 /// A face's casting rows, in printed order.
 #[derive(Clone, Debug, Default)]
@@ -77,8 +68,14 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             flags: flag::FLASHBACK,
             pips: pips_of(m)?,
         },
-        Casting::ReduceSelf(_) => return Err("engine:cost of the spell itself".into()),
-        Casting::AdditionalMana(_) => return Err("engine:additional mana cost".into()),
+        Casting::ReduceSelf(m) => prog::Casting {
+            flags: flag::REDUCE,
+            pips: pips_of(m)?,
+        },
+        Casting::AdditionalMana(m) => prog::Casting {
+            flags: flag::ADDITIONAL,
+            pips: pips_of(m)?,
+        },
     };
     if rows.records.len() >= MAX_PER_FACE {
         return Err("engine:casting records".into());
