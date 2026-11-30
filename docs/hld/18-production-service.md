@@ -343,6 +343,8 @@ needs a second kind of entry in the record and a new export version.
 
 </details>
 
+The web adapter's doors follow the same rule. A deck import answers an owner token, and a delete needs it. A stream session id is random and is the only credential a subscribe takes; an unknown session answers 404 `no_session`. `net::Limits::hello` is the total time for a connection's first line, so a byte at a time holds nothing. Only a create that made a table counts toward `Caps::table`; a refused create does not. The server holds no per-address limit: that is the gateway's job.
+
 Timing is a side channel no check closes: how long a player thinks, and whether
 an `update` arrives, are visible to the table. Spectator delay is the defence for
 viewers; players see what they would at a real table.
