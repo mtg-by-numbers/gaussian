@@ -139,9 +139,10 @@ impl Alts {
 }
 
 /// One source's share of [`potential`] when the program has flexible
-/// sources. The face is read once; `ready` runs once per `{T}` shape, as
-/// every cost-free mana ability of one source has no target (605.1a) and
-/// instant timing, so only its `{T}` part can differ.
+/// sources. The face is read once; `ready` runs once per `{T}` shape for the
+/// abilities with no target and instant timing (the answer then depends on
+/// the `{T}` part alone). A sorcery-timed or targeted one is asked on its
+/// own and leaves the cache as it was.
 fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -168,17 +169,19 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         }
         let k = usize::from(ab.tap);
-        let fresh = !ab.effect.targets.is_empty()
-            || ab.effect.timing != gx_prog::spell::Timing::Instant
-            || ok.get(k).copied().flatten().is_none();
-        let r = if fresh {
-            let r = ready(cx, seat, slot, &ab, true);
-            if let Some(o) = ok.get_mut(k) {
-                *o = Some(r);
+        // The cache holds the answer for an instant-speed, targetless
+        // ability only; any other ability neither reads nor writes it.
+        let plain =
+            ab.effect.targets.is_empty() && ab.effect.timing == gx_prog::spell::Timing::Instant;
+        let r = match ok.get(k).copied().flatten().filter(|_| plain) {
+            Some(r) => r,
+            None => {
+                let r = ready(cx, seat, slot, &ab, true);
+                if let (true, Some(o)) = (plain, ok.get_mut(k)) {
+                    *o = Some(r);
+                }
+                r
             }
-            r
-        } else {
-            ok.get(k).copied().flatten().unwrap_or(false)
         };
         if !r {
             continue;
