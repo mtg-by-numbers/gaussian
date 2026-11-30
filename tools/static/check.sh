@@ -5,7 +5,7 @@
 #   tools/static/check.sh no-std   [MANIFEST]  # core crates build for x86_64-unknown-none (no std there)
 #   tools/static/check.sh doctests [MANIFEST]  # cargo test --doc, every crate
 #   tools/static/check.sh deny     [MANIFEST]  # deny.toml: licences, crates.io only, crate allowlist
-#   tools/static/check.sh shell    [FILE...]   # shellcheck tools/**/*.sh and crates/*/lint/*.sh
+#   tools/static/check.sh shell    [FILE...]   # shellcheck tools/**/*.sh, ops/runner/*.sh and crates/*/lint/*.sh
 #
 # With no MANIFEST the check covers the workspace. Design: docs/hld/14-speed-alloc.md,
 # "Invariants and verify".
@@ -51,7 +51,7 @@ shell() {
 	local files=("$@")
 	if [ ${#files[@]} -eq 0 ]; then
 		mapfile -t files < <(find tools -path tools/static/fixtures -prune -o -name '*.sh' -print | sort)
-		files+=(crates/*/lint/*.sh)
+		files+=(ops/runner/*.sh crates/*/lint/*.sh)
 	fi
 	.bin/shellcheck "${files[@]}" || return 1
 	echo "shell: ${#files[@]} scripts pass shellcheck $(.bin/shellcheck --version | sed -n 's/^version: //p') [tier: hard]"
