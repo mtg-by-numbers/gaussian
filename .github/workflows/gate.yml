@@ -1,14 +1,15 @@
 # The gate (tools/gate.sh) on the self-hosted gaussian runners. A PR merges only
 # on a green gate (AGENTS.md). The review page (tools/spike/site.py) is not built
-# in CI.
+# in CI. A run killed without a verdict, or ending `gate: TIMEOUT`, is re-run once by
+# retry.yml.
 name: gate
 
 on:
-  push:
-    branches: [main]
+  # On a pull request the gate skips bench-regress (GATE_EVENT below): the queue runs it.
   pull_request:
   # The merge queue tests the commit that will land (the queued change on top of main as it
   # then is), so a green gate is a statement about main's next head, not about an older base.
+  # Main's head IS that commit, so a push to main is not gated again.
   merge_group:
 
 permissions:
@@ -44,4 +45,6 @@ jobs:
         run: |
           tools/cards/fetch.sh || echo "::error title=card data missing::tools/cards/fetch.sh failed (download or checksum): rows on real cards will not run and fail the bench-regress gate once armed. See the step log."
       - name: gate
+        env:
+          GATE_EVENT: ${{ github.event_name }}
         run: tools/gate.sh

@@ -34,9 +34,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The gate's Python version (tools/toolchain.toml), from setup-python on this hosted runner.
+      - name: python version
+        id: pin
+        run: |
+          echo "python=$(sed -n '/^\[python\]$/,/^\[/s/^version = "\(.*\)"$/\1/p' tools/toolchain.toml)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: ${{ steps.pin.outputs.python }}
       - name: deps
         run: python3 -m pip install --require-hashes --no-deps -r tools/site/requirements.txt
       - name: build

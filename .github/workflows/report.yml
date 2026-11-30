@@ -1,13 +1,13 @@
 # Report-only static checks (tools/static/report.sh): coverage per crate, mutants
-# over the last merge's changed code, dependency advisories. They print and never
-# fail, and this job is not a required check; the `gate` job (gate.yml) is.
-# It runs on main only, one run at a time (a newer merge cancels an older run), so
-# it never holds the self-hosted runners that pull requests' gates are queued for.
+# over the code main changed in the last three hours, dependency advisories, and the
+# bench table. They print and never fail, and this job is not a required check; the
+# `gate` job (gate.yml) is. It runs every three hours on main and on demand, one run
+# at a time; a newer run waits and none is cancelled, so no run's work is thrown away.
 name: report
 
 on:
-  push:
-    branches: [main]
+  schedule:
+    - cron: "17 */3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: report
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   report:
@@ -27,10 +27,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      # The gate's pinned Python and Node (tools/toolchain.toml).
+      - name: toolchain
+        run: tools/toolchain.sh fetch
       - name: report
-        env:
-          BASE: HEAD~1
-        run: tools/static/report.sh
+        run: |
+          eval "$(tools/toolchain.sh env)"
+          BASE=$(git rev-list -1 --before='3 hours ago' HEAD)
+          BASE=${BASE:-HEAD~1} tools/static/report.sh
       - name: remove mutation scratch copies
         if: always()
         run: rm -rf target/mutants-scratch
@@ -40,4 +44,5 @@ jobs:
       - name: bench
         continue-on-error: true
         run: |
+          eval "$(tools/toolchain.sh env)"
           PATH="$HOME/.cargo/bin:$PATH" python3 tools/bench/run.py --compare docs/hld/spec/bench-baseline.json --out .spike/bench/bench.json || echo "bench report failed (report-only)"

@@ -13,13 +13,13 @@ measurements) are indexed in [`docs/agents/README.md`](docs/agents/README.md).
 ## Before a PR
 
 ```sh
-tools/gate.sh                                   # the gate: last line `gate: PASS` or `gate: FAIL <step>`
+tools/gate.sh                                   # the gate: last line `gate: PASS`, `gate: FAIL <step>` or `gate: TIMEOUT <what>`
 ```
 
 Run it before opening a PR. A PR merges only on a green gate: CI runs the same
 script (`.github/workflows/gate.yml`, self-hosted runners, never on fork PRs).
-It runs the spike checks, the generator tests, `bazelisk test //...`, clippy and
-`cargo fmt --check`, and fetches the pinned bazelisk into `.bin/` if missing.
+It runs the spike checks, the generator tests, the reference client's checks,
+`bazelisk test //...`, clippy and `cargo fmt --check`.
 
 Add, check or remove a CI worker box with `ops/runner/worker.sh` ([`ops/runner/README.md`](ops/runner/README.md)).
 
@@ -31,7 +31,7 @@ It also runs the static checks in `tools/static/`; each step prints its tier:
   Apache-2.0-compatible licences, crates.io only, an explicit crate allowlist),
   `no-std` (core crates build for `x86_64-unknown-none`), `doctests` (every crate),
   `static-fixtures` (each hard and ratchet check fails its fixture),
-  `bench-regress` (last: `tools/bench/regress.py` counts the gated bench rows under
+  `bench-regress` (last, not on a pull request: `tools/bench/regress.py` counts the gated bench rows under
   Callgrind and fails a row over its tolerance against
   `docs/hld/spec/bench-baseline.json`; one-sided, so a faster PR edits nothing; the
   baseline is owner-review only, `--refresh` writes a new one; `gate.mode = "report"`
@@ -42,11 +42,47 @@ It also runs the static checks in `tools/static/`; each step prints its tier:
   Baselines in `tools/static/baseline/` are keyed by crate, file and item. Fix new
   violations in the code; never add a baseline line. A line the code no longer has
   prints `stale, remove me`: delete it in any PR.
-- **report** (never fails, not in the gate): `tools/static/report.sh` (coverage per
-  crate, cargo-mutants over the changed code, advisories), the `report` CI job.
+- **report** (never fails): `test-times` in the gate (`tools/static/test_times.py`:
+  timed-out tests, then tests over half their Bazel timeout); outside it,
+  `tools/static/report.sh` (coverage per crate, cargo-mutants over the changed code,
+  advisories), the `report` CI job.
 
 A new third-party crate needs a `bans.allow` entry in `deny.toml`; a new workspace
 crate does too.
+
+### CI and the gate
+
+`tools/toolchain.toml` pins Python, Node and bazelisk by version and sha256. The
+gate's first step (`toolchain-pin`, `tools/toolchain.sh`) fetches them once per box into
+`~/.cache/gaussian/tools` (`GX_TOOLS`), links them from `.bin/`, puts them first on
+`PATH` and checks the versions, so a box's own `python3` or `node` never matters. A
+workflow step that runs a tool script does the same (`eval "$(tools/toolchain.sh env)"`).
+The `web-client` step builds and tests the reference client on that Node; a pass is
+remembered in the tools cache, so it reruns only when the pin, the overlay or Node change.
+
+A landing gates its tree twice. On `pull_request` the gate skips `bench-regress`; in the
+merge queue (`merge_group`) it runs every step; a push to main runs nothing, since main's
+head is the commit the queue just gated. The `report` job (coverage, mutants, the bench
+table) runs every three hours on the same runners, over the last three hours' changes,
+never cancelled; the docs site and the demo image build on GitHub-hosted runners.
+
+```mermaid
+flowchart LR
+  subgraph before["before: three gates per landing"]
+    P1["pull_request: whole gate"] --> Q1["merge_group: whole gate"] --> M1["push to main: whole gate"]
+  end
+  subgraph after["after: two"]
+    P2["pull_request: no bench-regress"] --> Q2["merge_group: whole gate"] --> M2["push to main: none"]
+  end
+```
+
+A timeout is not a red test: when every failed step or test only timed out (exit 124,
+137 or 143, or Bazel's `TIMEOUT`), the gate goes on and ends `gate: TIMEOUT <what>`, listed
+in the job summary and at the top of the `test-times` report; any other failure still ends
+it `gate: FAIL`. `retry.yml` re-runs a gate run's failed job once when it ended
+`gate: TIMEOUT` or with no verdict at all (killed, its runner lost); never `gate: FAIL`, a
+second attempt, a merge-queue run or a run a newer push replaced (`tools/ci/retry_decide.py`
+decides and writes its reason to the job summary). Drain a runner before restarting it.
 
 ## Run
 
@@ -59,8 +95,9 @@ cargo clippy --workspace --all-targets -- -D warnings
 python3 tools/spike/check.py                    # every CR id has one home; diagrams; pinned links
 ```
 
-`tools/gate.sh` fetches bazelisk into `.bin/` (gitignored), pinned by version and checksum,
-and installs `rust-toolchain.toml`'s Rust for the Cargo steps; it must equal MODULE.bazel's.
+`tools/gate.sh` links the pinned bazelisk, Python and Node from `.bin/` (gitignored; see
+"CI and the gate"), and installs `rust-toolchain.toml`'s Rust for the Cargo steps when it is
+missing; it must equal MODULE.bazel's.
 Generated code is never committed: `tools/gen/` turns `docs/hld/layouts/*.toml` and
 `docs/hld/spec/*.toml` into the records and event tables of `gx-state`, `gx-prog` and
 `gx-blob`, through `gx_gen` (`tools/gen/gen.bzl`) under Bazel and each crate's `build.rs`
