@@ -98,6 +98,7 @@ impl Book {
                 },
                 costs: &[],
                 identity: 0,
+                zone: 0,
             }),
             _ => None,
         }

@@ -476,6 +476,65 @@ pub trait Program {
         let _ = routine;
         gx_prog::spell::Cond::NONE
     }
+    /// Whether some face has an ability activated from a hand
+    /// ([`hand_abilities`](Self::hand_abilities)): a fact of the program, so
+    /// the hand is not walked when false (the w11-cycling brief fills it; CR
+    /// 702.29). False by default.
+    fn has_hand_abilities(&self) -> bool {
+        false
+    }
+    /// The activated abilities of face `face` of card `card` that work from a
+    /// hand, as a bit per ability index (CR 702.29; the w11-cycling brief
+    /// fills it). 0 by default.
+    fn hand_abilities(&self, card: u16, face: u8) -> u8 {
+        let _ = (card, face);
+        0
+    }
+    /// Whether some face has a characteristic-defining ability
+    /// ([`cda`](Self::cda)): a fact of the program, so the layer walk reads
+    /// none when false (the w11-cda brief fills it; CR 604.3). False by
+    /// default.
+    fn has_cda(&self) -> bool {
+        false
+    }
+    /// The characteristic-defining abilities of face `face` of card `card`
+    /// (CR 604.3, 613.3; the w11-cda brief fills it). None by default.
+    fn cda(&self, card: u16, face: u8) -> &[gx_prog::cda::Cda] {
+        let _ = (card, face);
+        &[]
+    }
+    /// The synthetic cost ability whose routine is `routine`, run to pay a
+    /// cost an instruction makes (CR 118.1; the w11-pay brief fills it). None
+    /// by default.
+    fn cost_ability(&self, routine: u16) -> Option<gx_prog::spell::Ability<'_>> {
+        let _ = routine;
+        None
+    }
+    /// Whether some face has a way to cast it besides the printed one
+    /// ([`casting`](Self::casting)): a fact of the program (the w11-casting
+    /// brief fills it; CR 601.2b). False by default.
+    fn has_casting(&self) -> bool {
+        false
+    }
+    /// The ways to cast face `face` of card `card` besides the printed one
+    /// (CR 601.2b, 118.9; the w11-casting brief fills it). None by default.
+    fn casting(&self, card: u16, face: u8) -> &[gx_prog::casting::Casting] {
+        let _ = (card, face);
+        &[]
+    }
+    /// Whether any mana a program produces carries a restriction on how it
+    /// may be spent (CR 106.12; the w11-mana brief fills it). False by
+    /// default.
+    fn has_restricted_mana(&self) -> bool {
+        false
+    }
+    /// Whether any static changes a rule of the game
+    /// ([`ce::rules`](crate::ce::rules)): a fact of the program, so the layer
+    /// walk runs no rule step when false (the w11-rule brief fills it; CR
+    /// 613.11). False by default.
+    fn has_rules(&self) -> bool {
+        false
+    }
 }
 
 /// Forwards every [`Program`] method to the program `$inner` names, so a
@@ -571,6 +630,33 @@ macro_rules! forward_program {
         }
         fn trigger_cond(&$s, routine: u16) -> gx_prog::spell::Cond {
             $inner.trigger_cond(routine)
+        }
+        fn has_hand_abilities(&$s) -> bool {
+            $inner.has_hand_abilities()
+        }
+        fn hand_abilities(&$s, card: u16, face: u8) -> u8 {
+            $inner.hand_abilities(card, face)
+        }
+        fn has_cda(&$s) -> bool {
+            $inner.has_cda()
+        }
+        fn cda(&$s, card: u16, face: u8) -> &[gx_prog::cda::Cda] {
+            $inner.cda(card, face)
+        }
+        fn cost_ability(&$s, routine: u16) -> Option<gx_prog::spell::Ability<'_>> {
+            $inner.cost_ability(routine)
+        }
+        fn has_casting(&$s) -> bool {
+            $inner.has_casting()
+        }
+        fn casting(&$s, card: u16, face: u8) -> &[gx_prog::casting::Casting] {
+            $inner.casting(card, face)
+        }
+        fn has_restricted_mana(&$s) -> bool {
+            $inner.has_restricted_mana()
+        }
+        fn has_rules(&$s) -> bool {
+            $inner.has_rules()
         }
     };
 }

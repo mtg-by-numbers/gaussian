@@ -75,7 +75,9 @@ fn change(c: &Value) -> Result<Change, Refusal> {
             Some("AbilityController") => Ok(Change::Control),
             other => Err(format!("PlayerRef::{}", other.unwrap_or("?"))),
         },
-        other => Err(format!("Change::{}", other.unwrap_or("?"))),
+        other => super::cda::change(c)
+            .or_else(|| super::rule::change(c))
+            .unwrap_or_else(|| Err(format!("Change::{}", other.unwrap_or("?")))),
     }
 }
 

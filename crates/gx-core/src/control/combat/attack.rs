@@ -121,7 +121,7 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(u) = super::unit(cx, slot) else {
             continue;
         };
-        if !candidate(&u, seat) {
+        if !candidate(cx, &u, seat) {
             continue;
         }
         if !targets(cx, seat, u.obj.slot, &walkers, sink) {
@@ -157,7 +157,15 @@ fn walkers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// CR 508.1a: an untapped creature `seat` controls that is not attacking,
 /// has no defender (702.3b) and is not summoning sick unless it has haste
 /// (302.6, 702.10b).
-fn candidate(u: &Unit, seat: u8) -> bool {
+fn candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+    seat: u8,
+) -> bool {
+    // CR 508.1, 613.11: a rule that keeps it from attacking (the rule family's).
+    if !super::rule::may_attack(cx, u, seat) {
+        return false;
+    }
     let sick = u.status & status::SICK != 0 && !u.any(kw::HASTE);
     u.controller == seat
         && u.types & ty::CREATURE != 0
@@ -211,7 +219,7 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     super::pull(cx);
     let live = cx.live_mask();
     if (slot as usize) < from
-        || !super::unit(cx, slot as usize).is_some_and(|u| candidate(&u, seat))
+        || !super::unit(cx, slot as usize).is_some_and(|u| candidate(cx, &u, seat))
     {
         return false;
     }

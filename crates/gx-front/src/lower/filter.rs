@@ -140,7 +140,8 @@ pub fn player_ref(v: &Value) -> Result<PlayerRef, Refusal> {
         Some("Target") => target_index(args(v)).map(PlayerRef::Target),
         Some("ControllerOf") => obj_ref(args(v)).map(PlayerRef::ControllerOf),
         Some("OwnerOf") => obj_ref(args(v)).map(PlayerRef::OwnerOf),
-        _ => refuse("PlayerRef", v),
+        // A bound or affected player: the players family, else today's refusal.
+        _ => super::players::player(v).unwrap_or_else(|| refuse("PlayerRef", v)),
     }
 }
 

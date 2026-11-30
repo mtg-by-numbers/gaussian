@@ -118,6 +118,9 @@ pub enum PlayerRef {
     ControllerOf(ObjRef),
     /// The owner of an object (CR 108.3).
     OwnerOf(ObjRef),
+    /// The player an enclosing "for each player" instruction is at
+    /// (CR 608.2c), by the order it names them.
+    Bound(u8),
 }
 
 /// A set of players (CR 102.1, 102.3).

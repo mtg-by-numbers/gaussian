@@ -62,7 +62,10 @@ use gx_view::derive::{Buffer, ViewId};
 
 mod afford;
 mod bar;
+mod consts;
+mod cost_only;
 mod costs;
+mod hand;
 mod identity;
 mod potential;
 mod targets;
@@ -70,6 +73,7 @@ mod walk;
 
 use afford::Afford;
 pub use bar::{Bar, barred, frame_bar};
+pub use consts::{flag, stage};
 pub(crate) use potential::{one_unit, yield_of};
 pub use potential::{potential, potential_except, potential_into, potential_into_except};
 use walk::walk;
@@ -93,48 +97,6 @@ pub const MAX_ABILITIES: u8 = act_sets::MAX_ABILITIES;
 
 /// Ops a mana ability's routine may hold: its suspended pc is one byte.
 pub const MAX_MANA_OPS: usize = 255;
-
-/// `Activate` frame flag bits (05-cast-frame.toml `flags`).
-pub mod flag {
-    /// A mana ability: no stack (CR 605.3b); no undo mark unless
-    /// [`MARKED`].
-    pub const NO_STACK: u8 = 1;
-    /// A mana ability with a cost part past mana and `{T}` (life, a
-    /// sacrifice, a discard): it pays under an undo mark, so a part that
-    /// fails after `{T}` or another part is paid rolls the whole activation
-    /// back (CR 734.1, 602.2b; REVIEW-main-f7b03ba F6). A mana ability
-    /// with no such part writes nothing before its last check, so it needs
-    /// none.
-    pub const MARKED: u8 = 2;
-
-    /// Whether an `Activate` frame with flags `fl` pays under an undo
-    /// mark: every stack ability's, and a [`MARKED`] mana ability's.
-    pub const fn marked(fl: u8) -> bool {
-        fl & NO_STACK == 0 || fl & MARKED != 0
-    }
-}
-
-/// Stage numbers in the frame header's pc.
-pub mod stage {
-    /// 602.2a.
-    pub const PROPOSE: u16 = 0;
-    /// 602.2b, 601.2c: the targets, one `Choose` decision each.
-    pub const TARGETS: u16 = 2;
-    /// 602.2b, 601.2f.
-    pub const TOTAL: u16 = 5;
-    /// 602.2b, 601.2g: the mana window, for a non-mana ability whose total
-    /// the pool does not pay ([`super::pay`], shared with the `Cast` frame).
-    /// A new number, so no earlier frame changes meaning.
-    pub const MANA: u16 = 9;
-    /// 602.2b, 601.2h: cost parts past mana and `{T}`, a `Choose` decision
-    /// per chosen object ([`super::costs`]); it runs after [`PAY`] (the
-    /// number predates it).
-    pub const COSTS: u16 = 6;
-    /// 602.2b, 601.2h.
-    pub const PAY: u16 = 7;
-    /// 602.2b, 601.2i (605.3b: a mana ability's effect).
-    pub const COMMIT: u16 = 8;
-}
 
 /// The action operand of ability `i` of the permanent in `slot`: the slot
 /// in bits 8 to 23, the index in bits 0 to 7, so slot order then index
@@ -179,9 +141,17 @@ fn may_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if cx.pull(ViewId::Chars).is_err() {
         return false;
     }
-    let v = cx.d.view();
+    // An ability worked from a hand (CR 702.29): the cycling family's.
     let r = cx.g.regions();
     let bf = zone::battlefield(r.n);
+    if r.slots
+        .get(slot as usize)
+        .is_some_and(|s| s.zone < bf && s.zone % 3 == 1)
+    {
+        return hand::may_activate(cx, seat, slot);
+    }
+    let v = cx.d.view();
+    let r = cx.g.regions();
     r.slots
         .get(slot as usize)
         .is_some_and(|s| s.zone == bf && s.status & status::PHASED_OUT == 0)
@@ -305,6 +275,10 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     sink: &mut Sink,
 ) {
     list_except(cx, seat, cls, Bar::NONE, sink);
+    // Abilities worked from a hand (CR 702.29): the cycling family's.
+    if cls == crate::legal::class::ACTIVATE {
+        hand::list(cx, seat, sink);
+    }
 }
 
 /// [`list`] leaving out what `bar` bars.
@@ -386,6 +360,10 @@ pub(super) fn frame_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     f: FrameRef,
 ) -> Option<Ability<'p>> {
     let routine = cx.read(f.at as usize + ABILITY, 2) as u16;
+    // A frame that pays a cost an instruction makes (CR 118.1): the pay family's.
+    if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::COST_ONLY != 0 {
+        return cost_only::ability(cx, f);
+    }
     cx.env.derive.prog.ability_by_routine(routine)
 }
 
@@ -665,7 +643,8 @@ fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
-    if !mana::pay(cx, seat, &t, 0)? {
+    let admit = super::admit::admit(cx, f);
+    if !mana::pay(cx, seat, &t, admit)? {
         return Ok(false);
     }
     if ab.tap {

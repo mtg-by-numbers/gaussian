@@ -145,6 +145,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
             acc
         }
         C::OnEvent(_) => return Err("compile:event condition in a routine".into()),
+        C::Paid(n) => return super::pay::cond(*n, c, t),
     })
 }
 
@@ -189,6 +190,7 @@ fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::All(_) => "All",
         C::Any(_) => "Any",
         C::OnEvent(_) => "OnEvent",
+        C::Paid(_) => "Paid",
     };
     Err(format!("engine:intervening if {name}"))
 }

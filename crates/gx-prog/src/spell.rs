@@ -155,6 +155,12 @@ pub enum On {
     GainLife,
     /// A player loses life (CR 119.3).
     LoseLife,
+    /// Damage is dealt (CR 603.2, 120.1). Appended, unused: no program has
+    /// a trigger row with it yet (the dmgtrig family's).
+    Damage,
+    /// A player discards a card (CR 701.9, 603.2). Appended, unused (the
+    /// discard family's).
+    Discard,
 }
 
 impl On {
@@ -276,6 +282,9 @@ pub struct Ability<'a> {
     /// The colour bit, WUBRG, this mana ability needs in its controller's
     /// commander identity (CR 903.4f); 0 for none.
     pub identity: u8,
+    /// The zone it is activated from; 0, the battlefield, for every ability
+    /// but a scoped one such as cycling (CR 702.29), which a hand lists.
+    pub zone: u8,
 }
 
 /// One cost part of an activated ability past mana and `{T}` (CR 118.3,

@@ -6,7 +6,7 @@ pub enum Amount {
     X,
 }
 /// One change a continuous effect makes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Change {
     /// Layer 7c: power and toughness change by these amounts.
     Pump { power: Amount, toughness: Amount },
@@ -14,4 +14,8 @@ pub enum Change {
     GrantKeyword(Keyword),
     /// Layer 2: the effect's controller controls the object.
     Control,
+    /// A characteristic-defining ability's change (CR 604.3; `crate::cda`).
+    Cda(Box<crate::cda::Cda>),
+    /// A change to a rule of the game (CR 613.11; `crate::rule`).
+    Rule(Box<crate::rule::Rule>),
 }

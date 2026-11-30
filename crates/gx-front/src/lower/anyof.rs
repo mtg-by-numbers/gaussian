@@ -89,6 +89,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::Draws(_) => Class::Other(4),
         T::GainsLife(_) => Class::Other(5),
         T::LosesLife(_) => Class::Other(6),
+        T::Damage(_) => Class::Other(7),
+        T::Discards(_) => Class::Other(8),
     }
 }
 

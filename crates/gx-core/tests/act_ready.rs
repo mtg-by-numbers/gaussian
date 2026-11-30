@@ -60,6 +60,7 @@ fn ab(mana: bool, tap: bool, red: u8) -> Ability<'static> {
         },
         costs: &[],
         identity: 0,
+        zone: 0,
     }
 }
 

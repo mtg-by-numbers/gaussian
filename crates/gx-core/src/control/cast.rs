@@ -49,6 +49,7 @@ pub mod autopay;
 pub(super) mod candidates;
 mod costmods;
 mod faces;
+pub(super) mod origin;
 mod total;
 use announce::{announce_answer, announce_list};
 pub use announce::{mode_of, share_of};
@@ -263,6 +264,7 @@ fn castable_card<
         memo.has_pot = true;
     }
     let cells = &memo.pot;
+    let admit = super::admit::listing(cx, seat, slot, None);
     // 903.8: a commander cast from the command zone pays its tax, so its
     // answer is its own and is never shared with a copy in hand.
     if command {
@@ -270,10 +272,10 @@ fn castable_card<
         return Ok(mana::pays(
             cells,
             &total::with_generic(locked_total(&spell), tax),
-            0,
+            admit,
         ));
     }
-    let ok = mana::pays(cells, &locked_total(&spell), 0);
+    let ok = mana::pays(cells, &locked_total(&spell), admit);
     memo.paid = Some((card, face, ok));
     Ok(ok)
 }
@@ -297,6 +299,8 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         list_with(cx, seat, sink, Listing::<false>::new());
     }
+    // Casts by another way or from another zone (CR 601.2b): the casting family's.
+    origin::list(cx, seat, sink);
 }
 
 /// [`list`] over `memo`.
@@ -427,6 +431,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     match f.pc {
         stage::PROPOSE => propose(cx, f, o, &spell, seat),
         stage::ANNOUNCE => {
+            if let Some(flow) = origin::announce(cx, f, o, &spell)? {
+                return Ok(flow);
+            }
             let part = cx.read(at + PART, 1) as u8;
             if announcing(&spell, part).is_some() {
                 return Ok(ask(seat));
@@ -470,7 +477,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         stage::MANA => pay::open(cx, f, seat),
         stage::PAY => {
             let t = cx.read(at + PLAN, 8).to_le_bytes();
-            if !mana::pay(cx, seat, &t, 0)? {
+            let admit = super::admit::admit(cx, f);
+            if !mana::pay(cx, seat, &t, admit)? {
                 return abandon(cx, f);
             }
             cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue)
@@ -527,7 +535,7 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     cx.set(at + OBJ, 4, u64::from(new.to_u32()))?;
     cx.set(at + N_TGT, 1, spell.targets.len().min(8) as u64)?;
-    let next = if spell.modes > 0 || spell.x {
+    let next = if spell.modes > 0 || spell.x || origin::wants_announce(cx, o) {
         stage::ANNOUNCE
     } else {
         stage::TARGETS

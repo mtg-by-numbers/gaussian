@@ -87,6 +87,9 @@ pub struct AbilityRow {
     /// The colour bit, WUBRG, its controller's commander identity must
     /// have (CR 903.4f; [`routine::mana_choices`]); 0 for none.
     pub identity: u8,
+    /// The zone it is activated from: 0, the battlefield, for every ability
+    /// but a scoped one ([`crate::cycling`]).
+    pub zone: u8,
 }
 
 /// One triggered ability row (CR 603.1; `gx_prog::spell::Trigger`).
@@ -168,6 +171,10 @@ pub struct Row {
     /// Its colour identity as a commander, WUBRG bits (CR 903.4;
     /// [`crate::cmdr::identity`]); 0 until the cmdr family fills it.
     pub identity: u8,
+    /// Its ways to cast (CR 601.2b; [`crate::casting`]).
+    pub casting: crate::casting::Rows,
+    /// Its synthetic cost entries (CR 118.1; [`crate::pay`]).
+    pub cost_rows: crate::pay::Rows,
 }
 
 /// The signature keyword mask of a keyword.
@@ -356,6 +363,7 @@ fn ability_row(
         sorcery: limits.sorcery,
         legs,
         identity,
+        zone: 0,
     })
 }
 
@@ -444,6 +452,8 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         T::Draws(p) => (On::Draw, seat_of(p)?, &any),
         T::GainsLife(p) => (On::GainLife, seat_of(p)?, &any),
         T::LosesLife(p) => (On::LoseLife, seat_of(p)?, &any),
+        T::Damage(x) => crate::dmgtrig::row(x)?,
+        T::Discards(x) => crate::discard::row(x)?,
     };
     if body.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
@@ -556,6 +566,12 @@ fn abilities<'a>(c: &'a Card, st: &Subtypes, row: &mut Row) -> Result<Option<&'a
             }
             Ability::Enter(x) => crate::enter::row(x, st, &mut row.enter)?,
             Ability::CostMod(x) => crate::costred::row(x, st, &mut row.cost_mods)?,
+            Ability::Casting(x) => crate::casting::row(x, st, &mut row.casting)?,
+            Ability::Scoped(x) => {
+                crate::cycling::row(x, st, row)?;
+                ta.resize(row.abilities.len(), Vec::new());
+                ea.resize(row.abilities.len(), Vec::new());
+            }
         }
     }
     row.tokens.abilities = ta;
@@ -621,8 +637,11 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
         enter: crate::enter::Rows::default(),
         cost_mods: crate::costred::Rows::default(),
         identity: crate::cmdr::identity(c),
+        casting: crate::casting::Rows::default(),
+        cost_rows: crate::pay::Rows::default(),
     };
     let spell_body = abilities(c, st, &mut row)?;
+    crate::pay::row(c, st, &mut row.cost_rows)?;
     if let Some(b) = spell_body {
         spell_routine(&mut row, b, st)?;
     } else if t & types::LAND == 0 {

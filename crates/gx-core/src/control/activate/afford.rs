@@ -47,8 +47,9 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     ab: &Ability<'_>,
     af: &mut Afford,
 ) -> bool {
+    let admit = crate::control::admit::listing(cx, seat, slot, Some(ab));
     let cells = mana::pool(cx.g, seat);
-    if mana::plan(&cells, &ab.cost, 0).is_some() {
+    if mana::plan(&cells, &ab.cost, admit).is_some() {
         return true;
     }
     if ab.mana {
@@ -57,13 +58,13 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if ab.tap && is_source(cx, seat, slot) {
         let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
         potential_except(cx, seat, slot, &mut s);
-        return mana::pays(&s, &ab.cost, 0);
+        return mana::pays(&s, &ab.cost, admit);
     }
     if !af.has {
         potential_into(cx, seat, &mut af.pot);
         af.has = true;
     }
-    mana::pays(&af.pot, &ab.cost, 0)
+    mana::pays(&af.pot, &ab.cost, admit)
 }
 
 /// Whether the permanent in `slot` is one of `seat`'s mana sources.

@@ -111,6 +111,7 @@ impl Book {
             },
             costs: &SAC_SELF,
             identity: 0,
+            zone: 0,
         }
     }
 }

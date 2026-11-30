@@ -423,10 +423,15 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let live = si.is_some();
     let dead = cx.read(f.at as usize + DEAD, 1) as u8;
-    let (dest, host) = match si.filter(|_| !ability && !removed) {
+    let (mut dest, host) = match si.filter(|_| !ability && !removed) {
         Some(si) => destination(cx, si, owner, n, dead)?,
         None => (zone::graveyard(owner as usize), None),
     };
+    // CR 608.2n: the way a spell was cast may send it elsewhere than its
+    // owner's graveyard (the casting family's).
+    if live && !ability && dest == zone::graveyard(owner as usize) {
+        dest = super::cast::origin::leave_to(cx, o).unwrap_or(dest);
+    }
     // CR 608.3c: the Aura's target, read before the targets run is released.
     let host = host.map(|()| cast::targets_of(cx.g, o, 1)[0]);
     if live && has_run && n > 0 {

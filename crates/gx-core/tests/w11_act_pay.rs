@@ -101,6 +101,7 @@ impl Book {
             },
             costs: &[],
             identity: 0,
+            zone: 0,
         }
     }
     /// A stack ability: `cost`, `{T}` when `tap`, then `costs`; it draws.
@@ -118,6 +119,7 @@ impl Book {
             },
             costs,
             identity: 0,
+            zone: 0,
         }
     }
     fn ability_of(&self, card: u16, i: u8) -> Option<Ability<'_>> {

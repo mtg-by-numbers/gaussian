@@ -153,6 +153,9 @@ pub(crate) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         ExecError::Choose {
             kind: kind::MODAL, ..
         } => modal_resolve(cx, f, e, regs, kept, last),
+        ExecError::Choose {
+            kind: kind::PAY, ..
+        } => super::pay::pay_resolve(cx, f, e, regs, kept, last),
         _ => Err(exec_error(e, last)),
     }
 }
@@ -176,6 +179,9 @@ pub(crate) fn activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         ExecError::Choose {
             kind: kind::MODAL, ..
         } => modal_activate(cx, f, e, pc),
+        ExecError::Choose {
+            kind: kind::PAY, ..
+        } => super::pay::pay_activate(cx, f, e, pc),
         _ => Err(exec_error(e, pc)),
     }
 }

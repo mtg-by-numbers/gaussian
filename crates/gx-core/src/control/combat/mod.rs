@@ -43,6 +43,7 @@ pub mod assign;
 pub mod attack;
 pub mod block;
 pub mod damage;
+mod rule;
 pub mod solver;
 
 /// Card-type bits of `chars::types` (02-signature order).

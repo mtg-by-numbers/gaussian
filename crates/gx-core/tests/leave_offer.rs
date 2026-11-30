@@ -121,6 +121,7 @@ impl Program for Book {
             },
             costs,
             identity: 0,
+            zone: 0,
         })
     }
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {

@@ -1571,6 +1571,29 @@ order an implementing agent meets them; w4-cast needs the rows marked **cast**.
 
 </details>
 
+**Wave 11 lowering families: 9 more, 17 in all.** Each registers in `gx-front`'s `lower/families.rs` with
+no kinds and version `<family>/0`; every hook it needs is cut once, as a stub that changes nothing, so a
+family edits only its own files. The hooks are the same shape as wave 10's: a front hook that returns
+`None` (today's refusal stays), a placeholder IR type, a compile hook that refuses by `engine:<family>`
+or adds nothing, a defaulted `Program` method, and an engine hook that is false, zero or nothing.
+
+<details>
+<summary>Full numbers: the nine wave 11 families and where each hooks in</summary>
+
+| Family | Front hook (`gx-front` `lower/`) | IR placeholder (`gx-ir`) | Compile (`gx-compile`) | Program and engine (`gx-prog`, `gx-view`, `gx-bench`, `gx-core`) |
+|---|---|---|---|---|
+| `cycling` | `cycling::ability`, at the `Scoped` arm | `Ability::Scoped` | `cycling::row`; `AbilityRow.zone` | `Ability.zone`, `has_hand_abilities`, `hand_abilities`; `activate/hand.rs` |
+| `cda` | `cda::change`, before a change refuses | `Change::Cda` | `cda::part` | `has_cda`, `cda`; `chars/cda.rs` at layers 4, 5, 7a |
+| `pay` | `pay::takes`, `effect`, `cond` | `Effect::Pay`, `Cond::Paid` | `routine/pay.rs`; `Row.cost_rows` | `cost_ability`; `exec/pay.rs`, Choose kind `PAY`, `COST_ONLY` |
+| `casting` | `casting::ability`, at `Casting`, `CostBranch` | `Ability::Casting` | `casting::row`; `Row.casting` | `has_casting`, `casting`; `cast/origin.rs` |
+| `players` | `players::instruction`, `player` | `Effect::ForEachPlayer`, `PlayerRef::Bound` | `routine/players.rs` | none |
+| `mana` | `mana::production`, `restriction` | `Effect::AddManaMore` | `routine/mana.rs` | `has_restricted_mana`; `exec/mana.rs`, `control/admit.rs` |
+| `dmgtrig` | `dmgtrig::event` | `TriggerEvent::Damage` | `dmgtrig::row`; `On::Damage` | `trigger/dmgtrig.rs` |
+| `discard` | `discard::effect`, `event` | `Effect::Discard`, `TriggerEvent::Discards` | `routine/discard.rs`, `discard::row`; `On::Discard` | `exec/discard.rs` |
+| `rule` | `rule::change`, before a change refuses | `Change::Rule` | `rule::part` | `has_rules`; `ce/rules.rs`, `combat/rule.rs` |
+
+</details>
+
 ### Keyword actions (CR 701)
 
 Each CR 701 keyword action is one op, a routine of ops, a frame, or a cost leg.
