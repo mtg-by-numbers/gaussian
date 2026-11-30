@@ -57,7 +57,9 @@ The default table is a Commander table. `gx-web` seats the four decks of
 `POST /api/table` (17 "Commander at the table"), read by the same
 `table::read_deck`. A lobby's bot seats hold their commanders: `Lobby`
 carries `bot_commanders` by seat, which `real::commander_lobby` fills and
-`Host::create` seats. The browser's lobby ([21](21-web-client.md)) starts
+`Host::create` seats for a format row with the commander rule only (a
+constructed row starts a plain game); a table that cannot start is released
+at once, not left to age out. The browser's lobby ([21](21-web-client.md)) starts
 tables beside the default one: a deck by id (built in or imported), one
 person and three bots, each table with its own program linked from the card
 pool, at most `--tables N` of them.

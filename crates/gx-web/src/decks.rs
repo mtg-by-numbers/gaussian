@@ -306,6 +306,27 @@ impl Store {
             .collect()
     }
 
+    /// Deletes saved deck `id` (and its file). `Ok(false)` when no deck
+    /// has that id; `Err` for a built-in deck or a failed file removal.
+    pub fn delete(&mut self, id: &str) -> Result<bool, String> {
+        let Some(i) = self.decks.iter().position(|d| d.id == id) else {
+            return Ok(false);
+        };
+        if self.decks.get(i).is_some_and(|d| d.source != Source::Saved) {
+            return Err("a built-in deck cannot be deleted".into());
+        }
+        if let Some(dir) = &self.dir {
+            let f = dir.join("decks").join(format!("{id}.deck"));
+            match std::fs::remove_file(&f) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(format!("data directory: {e}")),
+            }
+        }
+        self.decks.remove(i);
+        Ok(true)
+    }
+
     /// Saves a deck under a fresh id (written to the data directory when
     /// there is one); `Err` when the store is full or the write fails.
     pub fn save(&mut self, mut d: Deck) -> Result<&Deck, String> {

@@ -204,13 +204,20 @@ impl<P: Program> Host<P> {
                 *t = (lobby.token)()?;
             }
         }
+        // Bot commanders only where the format row has the commander rule
+        // (CR 903.3): a constructed row's session refuses a commander list.
+        let cmdr = gx_prog::format::format(c.format).is_some_and(|f| f.commander.is_some());
         let mut decks: [Option<table::Checked>; N] = Default::default();
         for (s, (d, k)) in decks.iter_mut().zip(&c.seats).enumerate() {
             if k != "human" {
                 let cards = lobby.bot_decks.get(s).cloned().ok_or("no bot deck")?;
                 *d = Some(table::Checked {
                     cards,
-                    commanders: lobby.bot_commanders.get(s).cloned().unwrap_or_default(),
+                    commanders: if cmdr {
+                        lobby.bot_commanders.get(s).cloned().unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    },
                 });
             }
         }
@@ -225,7 +232,11 @@ impl<P: Program> Host<P> {
             decks,
         });
         let k = self.insert(g);
-        self.start(k)?;
+        if let Err(e) = self.start(k) {
+            // A table that cannot start is not held.
+            self.games.remove(&k);
+            return Err(e);
+        }
         let shown: Vec<Option<String>> = tokens
             .into_iter()
             .map(|t| (!t.is_empty()).then_some(t))

@@ -32,6 +32,7 @@ use crate::http::{self, Request};
 use crate::out::W;
 use crate::pool::{self, List, Pool};
 use crate::serve::Shared;
+use crate::table::Refused;
 
 /// The largest `POST /api/decks` body, in bytes.
 pub const DECK_BODY: usize = 16 * 1024;
@@ -100,6 +101,12 @@ impl Lobby {
 
     /// A deck's summary object.
     fn summary(&self, w: &mut W, d: &Deck) {
+        self.summary_open(w, d);
+        w.end_obj();
+    }
+
+    /// A deck's summary object, left open for more fields.
+    fn summary_open(&self, w: &mut W, d: &Deck) {
         w.obj();
         w.str("id", &d.id).str("name", &d.name);
         w.str(
@@ -124,7 +131,6 @@ impl Lobby {
         if let Some(p) = &d.check.illegal {
             w.str("problem", p);
         }
-        w.end_obj();
     }
 
     /// One card's facts object (`count` and `commander` when in a deck).
@@ -174,12 +180,29 @@ impl Lobby {
     }
 }
 
-/// The lobby routes under `/api/` that `serve` does not answer itself.
+/// Refuses a state-changing request that is not the page's own (403).
+fn guard(req: &Request) -> Result<(), Refused> {
+    req.same_origin().map_err(|(c, m)| (403, c, m.to_owned()))
+}
+
+/// The lobby routes under `/api/` that `serve` does not answer itself. The
+/// answer is built under the lobby's lock and written after it is let go.
 pub fn route<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request, m: &str, rest: &[&str]) {
+    match answer(sh, req, m, rest) {
+        Ok(b) => http::json(s, 200, &b),
+        Err((st, c, msg)) => http::error(s, st, c, &msg),
+    }
+}
+
+fn answer<P: Program>(
+    sh: &Shared<P>,
+    req: &Request,
+    m: &str,
+    rest: &[&str],
+) -> Result<String, Refused> {
     let started = sh.lock().started();
-    let Some(lobby) = sh.lobby() else {
-        return http::error(s, 404, "not_found", "no such route");
-    };
+    let not_found = || (404, "not_found", "no such route".to_owned());
+    let mut lobby = sh.lobby().ok_or_else(not_found)?;
     match (m, rest) {
         ("GET", ["lobby"]) => {
             let mut w = W::new();
@@ -195,7 +218,7 @@ pub fn route<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request, m: &s
             w.int("tables", started as i64)
                 .int("table_cap", sh.table_cap as i64);
             w.end_obj();
-            http::json(s, 200, &w.finish());
+            Ok(w.finish())
         }
         ("GET", ["decks"]) => {
             let mut w = W::new();
@@ -204,11 +227,11 @@ pub fn route<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request, m: &s
                 lobby.summary(&mut w, d);
             }
             w.end_arr();
-            http::json(s, 200, &w.finish());
+            Ok(w.finish())
         }
         ("GET", ["decks", id]) => {
             let Some(d) = lobby.store.as_ref().and_then(|st| st.get(id)) else {
-                return http::error(s, 404, "unknown_deck", &format!("no deck {id:?}"));
+                return Err((404, "unknown_deck", format!("no deck {:?}", cut(id))));
             };
             let mut w = W::new();
             w.obj().raw("deck", &{
@@ -224,7 +247,7 @@ pub fn route<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request, m: &s
                 lobby.card(&mut w, c, Some((*n, false)));
             }
             w.end_arr().end_obj();
-            http::json(s, 200, &w.finish());
+            Ok(w.finish())
         }
         ("GET", ["card"]) => {
             let name = req.param("name").unwrap_or_default();
@@ -233,42 +256,55 @@ pub fn route<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request, m: &s
                 .as_ref()
                 .and_then(|d| d.oracle_of(&name))
                 .or_else(|| lobby.pool.and_then(|p| p.oracle_of(&name)))
-                .map(str::to_owned);
-            match id {
-                Some(id) => {
-                    let mut w = W::new();
-                    lobby.card(&mut w, &id, None);
-                    http::json(s, 200, &w.finish());
-                }
-                None => http::error(s, 404, "unknown_card", "no card of that name"),
-            }
+                .map(str::to_owned)
+                .ok_or((404, "unknown_card", "no card of that name".to_owned()))?;
+            let mut w = W::new();
+            lobby.card(&mut w, &id, None);
+            Ok(w.finish())
         }
         ("POST", ["decks"]) => {
-            drop(lobby);
-            import(s, sh, req);
+            guard(req)?;
+            import(&mut lobby, req)
         }
-        _ => http::error(s, 404, "not_found", "no such route"),
+        ("DELETE", ["decks", id]) => {
+            guard(req)?;
+            let st = lobby.store.as_mut().ok_or((
+                503,
+                "no_cards",
+                "the card release is absent".to_owned(),
+            ))?;
+            match st.delete(id) {
+                Ok(true) => Ok("{}".to_owned()),
+                Ok(false) => Err((404, "unknown_deck", format!("no deck {:?}", cut(id)))),
+                Err(e) if e.starts_with("a built-in") => Err((403, "built_in", e)),
+                Err(e) => Err((409, "store", e)),
+            }
+        }
+        _ => Err(not_found()),
     }
 }
 
-/// `POST /api/decks`: reads, resolves, checks and saves a visitor's list.
-fn import<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
+/// `s` cut to 80 characters, for an error text that echoes the client.
+fn cut(s: &str) -> String {
+    s.chars().take(80).collect()
+}
+
+/// `POST /api/decks`: reads, resolves, checks and saves a visitor's list. A
+/// list that fails the deck check is answered with its reasons and not
+/// saved (`"saved":false`).
+fn import(lobby: &mut Lobby, req: &Request) -> Result<String, Refused> {
     if req.body.len() > DECK_BODY {
-        return http::error(s, 413, "too_large", "a deck import is at most 16 KiB");
+        return Err((413, "too_large", "a deck import is at most 16 KiB".into()));
     }
     let Some(v) = json::parse(&req.body).ok() else {
-        return http::error(s, 400, "bad_request", "the request is not JSON");
-    };
-    let Some(mut lobby) = sh.lobby() else {
-        return http::error(s, 404, "not_found", "no such route");
+        return Err((400, "bad_request", "the request is not JSON".into()));
     };
     let (Some(db), Some(pool)) = (&lobby.db, lobby.pool) else {
-        return http::error(
-            s,
+        return Err((
             409,
             "no_carddb",
-            "card details are unavailable on this server, so card names cannot be read",
-        );
+            "card details are unavailable on this server, so card names cannot be read".into(),
+        ));
     };
     let text = |k: &str| {
         v.get(k)
@@ -278,16 +314,14 @@ fn import<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
             .to_owned()
     };
     let name: String = text("name").chars().take(80).collect();
-    let list = match resolve(db, &text("commander"), &text("list")) {
-        Ok(l) => l,
-        Err(e) => return http::error(s, 400, "bad_deck", &e),
-    };
+    let list =
+        resolve(db, &cut(&text("commander")), &text("list")).map_err(|e| (400, "bad_deck", e))?;
     let banned = |id: &str| db.commander(id) == "banned";
     let check = decks::check(pool, &list, &banned);
-    let id = match gx_server::table::random_hex() {
-        Ok(h) => format!("s{}", h.get(..12).unwrap_or("0")),
-        Err(e) => return http::error(s, 500, "random", &e),
-    };
+    let playable = check.playable();
+    let id = gx_server::table::random_hex()
+        .map(|h| format!("s{}", h.get(..12).unwrap_or("0")))
+        .map_err(|e| (500, "random", e))?;
     let d = Deck {
         id,
         name: if name.is_empty() {
@@ -299,18 +333,20 @@ fn import<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
         list,
         check,
     };
-    let out = match lobby.store.as_mut() {
+    let mut w = W::new();
+    if !playable {
+        lobby.summary_open(&mut w, &d);
+        w.bool("saved", false).end_obj();
+        return Ok(w.finish());
+    }
+    let d = match lobby.store.as_mut() {
         Some(st) => st.save(d).cloned(),
         None => Err("the card release is absent".into()),
-    };
-    match out {
-        Ok(d) => {
-            let mut w = W::new();
-            lobby.summary(&mut w, &d);
-            http::json(s, 200, &w.finish());
-        }
-        Err(e) => http::error(s, 409, "store", &e),
     }
+    .map_err(|e| (409, "store", e))?;
+    lobby.summary_open(&mut w, &d);
+    w.bool("saved", true).end_obj();
+    Ok(w.finish())
 }
 
 /// A list from a commander name and list text; every name must resolve.
@@ -362,15 +398,19 @@ fn resolve(db: &CardDb, commander: &str, text: &str) -> Result<List, String> {
 /// `POST /api/tables`: `{"deck": id, "bots": 3}`; answers the table, its
 /// id, the seat token and the join path.
 pub fn start<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
+    if let Err((st, c, m)) = guard(req) {
+        return http::error(s, st, c, &m);
+    }
     let Some(v) = json::parse(&req.body).ok() else {
         return http::error(s, 400, "bad_request", "the request is not JSON");
     };
     let deck = v.get("deck").and_then(Value::str).unwrap_or("").to_owned();
-    let bots = v
-        .get("bots")
-        .and_then(Value::int)
-        .unwrap_or(i64::from(BOTS));
-    if bots != i64::from(BOTS) {
+    // `bots` is the integer 3 or absent; a string or a fraction is no 3.
+    let bots = match v.get("bots") {
+        None => Some(i64::from(BOTS)),
+        Some(b) => b.int(),
+    };
+    if bots != Some(i64::from(BOTS)) {
         return http::error(
             s,
             400,
@@ -383,7 +423,7 @@ pub fn start<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
         Some(l) => match l.store.as_ref() {
             None => Err((503, "no_cards", "the card release is absent".into())),
             Some(st) => match st.get(&deck) {
-                None => Err((400, "unknown_deck", format!("no deck {deck:?}"))),
+                None => Err((400, "unknown_deck", format!("no deck {:?}", cut(&deck)))),
                 Some(d) if !d.check.playable() => {
                     Err((400, "unplayable", unplayable(d, |id| l.name_of(id))))
                 }
@@ -438,8 +478,8 @@ fn unplayable(d: &Deck, name: impl Fn(&str) -> String) -> String {
 /// `GET /art/<set>/<number>`: a local art file, only when the operator
 /// enabled an art directory; otherwise 404 and the client draws its
 /// placeholder.
-pub fn art(s: &mut TcpStream, lobby: Option<&Lobby>, path: &str) {
-    let Some(root) = lobby.and_then(|l| l.art.as_ref()) else {
+pub fn art(s: &mut TcpStream, root: Option<&Path>, path: &str) {
+    let Some(root) = root else {
         return http::error(s, 404, "not_found", "no art: placeholders only");
     };
     let rel = Path::new(path.trim_start_matches("/art/"));

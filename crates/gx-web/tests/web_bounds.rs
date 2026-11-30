@@ -359,3 +359,26 @@ fn the_seed_is_drawn_unless_the_host_names_one() {
     assert_ne!(a.game, gx_server::real::SEED);
     assert_ne!(a.game, a.bots);
 }
+
+/// S9: a table takes a bounded number of answers, then halts: the events
+/// and frames of one table cannot grow without end.
+#[test]
+fn a_table_halts_past_its_answer_cap() {
+    let mut t = table(31);
+    t.set_answer_cap(1);
+    let seq = |t: &Table<ScenarioProgram>| {
+        let p = t.pending().map(str::to_owned).unwrap_or_default();
+        gx_front::json::parse(p.as_bytes())
+            .ok()
+            .and_then(|v| v.get("seq").and_then(gx_front::json::Value::int))
+            .unwrap_or(0)
+    };
+    let first = seq(&t);
+    assert_eq!(t.answer(first, 0, &[0]).map_err(|e| e.1), Ok(()));
+    while !t.drain_some(64) {}
+    let second = seq(&t);
+    let out = t.answer(second, 0, &[0]);
+    assert_eq!(out.map_err(|e| e.1), Err("limit"));
+    assert!(t.over(), "the table halted");
+    assert!(t.halted().is_some_and(|h| h.contains("answer limit")));
+}
