@@ -26,8 +26,7 @@ fn table(seed: u64) -> Table<gx_scenario::run::engine::ScenarioProgram> {
 }
 
 fn asked_start(t: &Table<gx_scenario::run::engine::ScenarioProgram>) -> bool {
-    t.pending()
-        .is_some_and(|p| p.contains("Who goes first?"))
+    t.pending().is_some_and(|p| p.contains("Who goes first?"))
 }
 
 /// Seed 2: the person (seat 0) wins the toss.
