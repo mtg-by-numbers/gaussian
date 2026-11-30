@@ -225,7 +225,7 @@ pub struct Opt {
     pub act: String,
     /// A `choose` option's operand.
     pub n: Option<i64>,
-    /// The owner of slot `n - 16`, for a `choose` operand at or above 16.
+    /// The owner of the object a `choose` option names (a target, or a hand or permanent choice); absent when it names none.
     pub own: Option<i64>,
     /// The target seat, when the target is a seat.
     pub target_seat: Option<i64>,

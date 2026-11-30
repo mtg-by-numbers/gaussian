@@ -630,11 +630,23 @@ fn ref_of(o: &mut Out, f: &mut For<'_>, k: &str, r: Ref) {
 
 /// A `CHOOSE` option: its operand `n`, and for a target (topic `Target`,
 /// CR 601.2c) the seat or object it names. `own` is the owner of the
-/// object an operand at or above `OBJECT_BASE` would name (every seat knows
-/// owners), as the bench's fixed policy reads it.
+/// object the option names, which every seat knows: a target's object
+/// (`operand::target`), or for a hand or permanent choice (CR 701.9,
+/// 701.21) the slot the operand carries. An option that names no object (a
+/// seat, an amount, a mode, an answer) has no `own`.
 fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
     o.int("n", i64::from(n));
-    if let Ref::Object(slot) = operand::target(n) {
+    let slot = match topic {
+        Topic::Target => match operand::target(n) {
+            Ref::Object(slot) => Some(slot),
+            Ref::Seat(_) => None,
+        },
+        Topic::Hand | Topic::Permanent => n
+            .checked_sub(object_base(f.g, topic))
+            .and_then(|s| u16::try_from(s).ok()),
+        _ => None,
+    };
+    if let Some(slot) = slot {
         let own = EmitStore::regions(f.g)
             .slots
             .get(usize::from(slot))
@@ -643,6 +655,25 @@ fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
     }
     if topic == Topic::Target {
         ref_of(o, f, "target", operand::target(n));
+    }
+}
+
+/// What the engine adds to a slot to make a hand or permanent operand: 0
+/// for a `Choose` frame (`control/choose.rs`), `operand::OBJECT_BASE` for
+/// the cost stage of an `Activate` frame (`control/activate/costs.rs`).
+/// Cost: one frame header read.
+fn object_base(g: &mut St, topic: Topic) -> u32 {
+    use gx_core::control::{FrameKind, frame_at};
+    if topic != Topic::Permanent {
+        return 0;
+    }
+    let r = EmitStore::regions(g);
+    let top = (r.control.depth != 0)
+        .then(|| frame_at(r.frames, r.control.used, r.control.top))
+        .flatten();
+    match top {
+        Some(f) if f.kind == FrameKind::Activate => operand::OBJECT_BASE,
+        _ => 0,
     }
 }
 
