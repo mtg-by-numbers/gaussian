@@ -410,8 +410,11 @@ fn handle<P: Program>(mut s: TcpStream, sh: &Shared<P>, pass: Pass) {
     } else if req.path.starts_with("/api/") {
         api(&mut s, sh, &req);
     } else if req.path.starts_with("/art/") {
-        let root = sh.lobby().and_then(|l| l.art.clone());
-        lobby::art(&mut s, root.as_deref(), &req.path);
+        let (root, index) = sh
+            .lobby()
+            .map(|l| (l.art.clone(), l.art_index.clone()))
+            .unwrap_or_default();
+        crate::art::serve(&mut s, root.as_deref(), &index, &req);
     } else if req.method == "GET" {
         crate::files::serve(&mut s, sh.web.as_deref(), &req.path);
     } else {

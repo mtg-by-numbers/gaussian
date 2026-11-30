@@ -547,7 +547,7 @@ a seated page applies frames in [`match.svelte.ts`](https://github.com/adams-sha
 | `overflow`, `table_halted`, `table_state`, `widget` | lobby and recovery frames | none needed: frames are kept and resent from the stream's cursor | not sent |
 | spectator overview (`mode` `overview`, unseated view) | a whole-table view | a spectator would need its own seat view; none exists | refused (401), the client lives without it |
 | draft (`event_state`, `draft_pack`, `pod_progress`, `series_update`), play-vs-bot lobby (`POST /api/games`, decks, bot tiers), paired-bot advice, review | lobby and draft surfaces | none | 404; the client lives without them |
-| art (`/art/named`, [`images.ts`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/lib/images.ts#L123)) | a same-origin art lookup | none: art is off | 404, the client draws its placeholder |
+| art (`/art/named`, [`images.ts`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/lib/images.ts#L123)) | a same-origin art lookup | with `--art DIR`, the directory's `index.tsv` names the image (doc 21 "Lobby API"); `/art/token` and every name not in it are 404 | mapped; a 404 draws the placeholder |
 
 </details>
 
