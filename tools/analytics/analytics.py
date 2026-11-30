@@ -732,6 +732,21 @@ def write_page(data):
     manifest.update(entries)
 
 
+def row_problems(r):
+    """What is wrong inside one stored row (the cross-row checks are in `check`)."""
+    out = []
+    cen = r.get("census") or {}
+    run = cen.get("run") or {}
+    if "top" in run:
+        out.append(f"analytics: row {r.get('commit')!r} stores census.run.top; the rows are in census.top")
+    pairs = lambda k: sum(n for _, n in run.get(k) or [])  # noqa: E731
+    compiled = cen.get("compiled")
+    if compiled is not None and pairs("families") > compiled:
+        out.append(f"analytics: row {r.get('commit')!r}: the families count {pairs('families')} cards, "
+                   f"more than the {compiled} that compile")
+    return out
+
+
 def check():
     data = load()
     problems = []
@@ -742,6 +757,7 @@ def check():
         if r.get("commit") in seen:
             problems.append(f"analytics: commit {r['commit']} has two rows")
         seen.add(r.get("commit"))
+        problems += row_problems(r)
     if os.path.exists(DATA) and open(DATA).read() != dump(data):
         problems.append("analytics: docs/hld/spec/analytics.json is not in the writer's form; run the tool")
     out, entries = generate(data)
