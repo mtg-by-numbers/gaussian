@@ -207,3 +207,52 @@ fn list_lines_parse() {
     assert_eq!(l, vec![("abc".to_string(), 2), ("def".to_string(), 1)]);
     assert!(real_cmdr::lists::parse("abc two").is_err());
 }
+
+/// The WUBRG bits of a release record's `source.color_identity`, with its
+/// `source.name` (kept in memory only, to join the decks' names).
+fn release_identity(line: &[u8]) -> Option<(String, u8)> {
+    let v = gx_front::json::parse(line).expect("a face line parses");
+    let src = v.get("source")?;
+    let name = src.get("name")?.str()?.to_string();
+    let ids = src.get("color_identity")?.arr()?;
+    let bits = ids
+        .iter()
+        .filter_map(|c| c.str())
+        .fold(0, |b, c| b | "WUBRG".find(c).map_or(0, |i| 1u8 << i));
+    Some((name, bits))
+}
+
+/// CR 903.4, 903.5c: no card of a built-in deck has a release colour
+/// identity outside its commander's. A spell's own mana symbols count in
+/// identity (`layout::produced` walks the spell), so the five-colour spell
+/// the third deck used to hold is not eligible for it. Counts only.
+#[test]
+fn no_deck_card_is_off_its_commanders_release_identity() {
+    let c = match real_cmdr::load() {
+        Ok(c) => c,
+        Err(gx_bench::real::Missing::Absent) => return skip(),
+        Err(gx_bench::real::Missing::Broken(e)) => panic!("{e}"),
+    };
+    let dir = gx_front::ogram::default_dir().expect(gx_front::ogram::ABSENT);
+    let rel = gx_front::ogram::Release::open(&dir).expect("the pinned release checks");
+    let mut release: BTreeMap<String, u8> = BTreeMap::new();
+    rel.faces(|f, line| {
+        if f.pool && f.face_index == 0 {
+            release.extend(release_identity(line));
+        }
+    })
+    .expect("the faces decode");
+    let of = |card: u16| {
+        let name = c.names.get(usize::from(card) - 1).expect("a card's name");
+        *release.get(name).expect("a deck card is in the release")
+    };
+    for k in 0..4 {
+        let ci = of(c.commanders[k]);
+        let off = c.decks[k].iter().filter(|&&d| of(d) & !ci != 0).count();
+        println!(
+            "real_commander: deck {k} cards off the commander's release identity={off} (commander identity {ci:#07b})"
+        );
+        assert_eq!(off, 0, "deck {k}: cards outside the commander's identity");
+        c.check(k).unwrap_or_else(|e| panic!("deck {k}: {e:?}"));
+    }
+}
