@@ -153,6 +153,17 @@ impl Exec<'_> {
         Ok(())
     }
 
+    /// `GET` of `LIFE` (CR 119.1): the life total of seat `v`; 0 for a seat
+    /// that has left the game (CR 800.4a); no value for a non-seat.
+    fn life_of<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<u32> {
+        let s = usize::try_from(v).ok().filter(|&s| s < seats(g))?;
+        let left = u32::from(g.regions().seat_fields.get(LEFT_AT).copied().unwrap_or(0));
+        if left & (1 << s) != 0 {
+            return Some(0);
+        }
+        g.regions().seats.get(s).map(|x| x.life as u32)
+    }
+
     /// `GET`: property `p` of the object `v` names.
     fn get<G: EmitStore + Source + ?Sized>(
         &mut self,
@@ -164,6 +175,9 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
+        if p == prop::LIFE {
+            return Self::life_of(g, v);
+        }
         let si = live(g, v)?;
         if p == prop::OWNER {
             return g.regions().slots.get(si).map(|s| u32::from(s.owner()));

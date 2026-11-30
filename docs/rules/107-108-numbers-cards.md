@@ -17,8 +17,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 107 | Group title | none | `definition` | none |
-| 107.1-107.1c | Integers only; no negatives in choices; "any number" | `gx-state::store` integer fields; `gx-core::control::choose` number decisions bounded at 0 | `table` | follows |
-| 107.2 | A number that can't be determined is 0 | `gx-core::exec` value ops yield 0 on an unresolvable operand | `op` | unknown: not reached |
+| 107.1-107.1c | Integers only; no negatives in choices; "any number"; a computed number (`Expr`: product, sum, difference, quotient rounded as stated, greatest or total of a characteristic, count of players, life total) is integer arithmetic, a quotient rounds down unless the text says up (107.1a) and a negative result in an amount is 0 (107.1b) | `gx-state::store` integer fields; `gx-core::control::choose` number decisions bounded at 0; `gx-ir::arith`, `gx-front::lower::arith`, `gx-compile::routine::arith` (`MUL`, `ADD`, `SUB` then `MAX #0`, `DIV`, `DIV_UP`) | `table` | follows |
+| 107.2 | A number that can't be determined is 0 | `gx-core::exec` value ops yield 0 on an unresolvable operand; a division the routine cannot take (divisor 0) gives 0 by the guard `gx-compile::routine::arith` emits (`EQ`, `JUMP_IF`), never a `DivideByZero` stall; an empty set's greatest or total is 0 | `op` | unknown: not reached |
 | 107.3-107.3e | X: announced while casting or activating, in costs and special-action costs | `gx-core::control::cast`, `control::activate` X decision (601.2b) | `frame` | follows |
 | 107.3f | X defined by the text | `gx-compile::routine` value expression | `compile` | follows |
 | 107.3g | X is 0 for a card not on the stack | `gx-view::chars` mana value | `view` | follows |

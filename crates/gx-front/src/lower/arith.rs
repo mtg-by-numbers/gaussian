@@ -1,25 +1,140 @@
 //! `gx-front::lower::arith`: the arith lowering family: numbers computed from other numbers (CR 107.1).
 //!
-//! A stub that lowers nothing: [`KINDS`] is empty and every hook returns
-//! `None`, so each caller keeps today's path and today's refusal. The
-//! arith family brief fills it and bumps [`VERSION`] (only its own: the
-//! cache key hashes every family's, `super::families::key`).
+//! | Parser kind | IR | CR |
+//! |---|---|---|
+//! | `Multiply`, `Add`, `Subtract` | `Expr::Mul`, `Add`, `Sub` over two numbers | 107.1 |
+//! | `Divide` | `Expr::Div`, `Rounding::Up` or `Down` (none given: down) | 107.1a |
+//! | `Aggregate` of `Maximum` or `Sum` | `Expr::Most`, `Sum` over a set of a power, toughness or mana value | 208.1, 202.3 |
+//! | `CountPlayers` of all players or the opponents of you | `Expr::Players` | 102.1 |
+//! | `PlayerNumber` `Life` of a player the lowering names | `Expr::Life` | 119.1 |
+//!
+//! Operands lower through `super::filter::number`, so a number nests; a
+//! tree deeper than [`DEPTH`] refuses `shape:expression depth`. Any other
+//! `Expr::` kind, and a set or player this family does not take, give
+//! `None`: today's refusal by the kind.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::Refusal;
+use super::filter::{number as operand, player_ref, player_set, set};
+use super::{Refusal, args, kind, shape};
 use crate::json::Value;
+use gx_ir::arith::{Expr, Round};
+use gx_ir::filter::{PlayerSet, Prop};
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[];
+pub const KINDS: &[&str] = &[
+    "Expr::Multiply",
+    "Expr::Add",
+    "Expr::Subtract",
+    "Expr::Divide",
+    "Rounding::Down",
+    "Rounding::Up",
+    "Expr::Aggregate",
+    "Aggregation::Maximum",
+    "Aggregation::Sum",
+    "Expr::CountPlayers",
+    "Expr::PlayerNumber",
+    "PlayerNumber::Life",
+];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/0";
+pub const VERSION: &str = "arith/1";
+
+/// The deepest nesting of computed numbers a card may use.
+pub const DEPTH: usize = 4;
 
 /// The number an `Expr` `v` lowers to, or `None` for today's refusal by
 /// its `Expr::` kind (`super::filter::number`, its last arm).
 pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
-    let _ = v;
-    None
+    let e = match kind(v)? {
+        k @ ("Multiply" | "Add" | "Subtract") => pair(k, args(v)),
+        "Divide" => divide(args(v)),
+        "Aggregate" => aggregate(args(v))?,
+        "CountPlayers" => match player_set(args(v)) {
+            Ok(p @ (PlayerSet::All | PlayerSet::Opponents(gx_ir::filter::PlayerRef::You))) => {
+                Ok(Expr::Players(p))
+            }
+            _ => return None,
+        },
+        "PlayerNumber" => {
+            let a = args(v);
+            if a.get("number").and_then(Value::str) != Some("Life") {
+                return None;
+            }
+            let p = player_ref(a.get("player").unwrap_or(&Value::Null)).ok()?;
+            Ok(Expr::Life(p))
+        }
+        _ => return None,
+    };
+    Some(e.and_then(|e| {
+        let n = Num::Expr(Box::new(e));
+        if depth(&n) > DEPTH {
+            Err(shape("expression depth"))
+        } else {
+            Ok(n)
+        }
+    }))
+}
+
+/// `Multiply`, `Add` or `Subtract` of two numbers.
+fn pair(k: &str, a: &Value) -> Result<Expr, Refusal> {
+    let [l, r] = a.arr().unwrap_or(&[]) else {
+        return Err(shape("operands"));
+    };
+    let (l, r) = (operand(l)?, operand(r)?);
+    Ok(match k {
+        "Multiply" => Expr::Mul(l, r),
+        "Add" => Expr::Add(l, r),
+        _ => Expr::Sub(l, r),
+    })
+}
+
+/// `Divide`: numerator over denominator, rounded as the text says (CR 107.1a).
+fn divide(a: &Value) -> Result<Expr, Refusal> {
+    let round = match a.get("rounding") {
+        None | Some(Value::Null) => Round::Down,
+        Some(r) => match r.str() {
+            Some("Down") => Round::Down,
+            Some("Up") => Round::Up,
+            other => return Err(format!("Rounding::{}", other.unwrap_or("?"))),
+        },
+    };
+    let n = operand(a.get("numerator").unwrap_or(&Value::Null))?;
+    let d = operand(a.get("denominator").unwrap_or(&Value::Null))?;
+    Ok(Expr::Div(n, d, round))
+}
+
+/// `Aggregate`: the greatest or the total of a characteristic over a set;
+/// any other aggregation or property gives `None`.
+fn aggregate(a: &Value) -> Option<Result<Expr, Refusal>> {
+    let p = match a.get("property").and_then(Value::str)? {
+        "Power" => Prop::Power,
+        "Toughness" => Prop::Toughness,
+        "ManaValue" => Prop::ManaValue,
+        _ => return None,
+    };
+    let most = match a.get("aggregation").and_then(Value::str)? {
+        "Maximum" => true,
+        "Sum" => false,
+        _ => return None,
+    };
+    Some(set(a.get("objects").unwrap_or(&Value::Null)).map(|s| {
+        if most {
+            Expr::Most(p, s)
+        } else {
+            Expr::Sum(p, s)
+        }
+    }))
+}
+
+/// The nesting of computed numbers in `n`: 0 for a plain number.
+fn depth(n: &Num) -> usize {
+    let Num::Expr(e) = n else { return 0 };
+    1 + match &**e {
+        Expr::Mul(a, b) | Expr::Add(a, b) | Expr::Sub(a, b) | Expr::Div(a, b, _) => {
+            depth(a).max(depth(b))
+        }
+        _ => 0,
+    }
 }
