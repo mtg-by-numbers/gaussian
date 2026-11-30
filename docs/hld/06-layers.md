@@ -409,7 +409,7 @@ An effect from a resolution does not use this: its members are fixed once at
 resolution (CR 611.2c).
 
 <details>
-<summary>Full numbers: the atoms a static scope may use, 7 rows</summary>
+<summary>Full numbers: the atoms a static scope may use, 8 rows</summary>
 
 | Atom | Read from | Re-walked when it changes | Decision |
 |---|---|---|---|
@@ -419,6 +419,7 @@ resolution (CR 611.2c).
 | owner, same object, card | fixed for the object's life | not needed | built |
 | tapped, attacking, blocking | signature status bits, patched without a walk (`chars/patch.rs`: no layer reads them) | no | refused (`engine:static filter tapped`, `attacking`) |
 | power, toughness compare | the entry's power and toughness while layer 7 applies | a dependency (CR 613.8), not built | refused (`engine:static filter compare`) |
+| keyword filter on a keyword grant | the entry's signature; the grant is layer 6 and writes the same field | a dependency (CR 613.8a), not built | refused (`engine:static filter keyword`) |
 | more than four clauses | | | refused (`compile:filter clauses`) |
 
 </details>

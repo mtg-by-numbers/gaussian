@@ -207,6 +207,20 @@ fn scope(s: &IrScope, st: &Subtypes) -> Result<Scope, Refusal> {
 /// program filter (06 "Static scopes").
 pub fn row(s: &StaticAbility, st: &Subtypes) -> Result<StaticRow, Refusal> {
     let sc = scope(&s.scope, st)?;
+    // A keyword grant is layer 6 and a keyword filter reads layer 6: the
+    // dependency order (CR 613.8a) is not built, so the pair refuses.
+    let grants = s
+        .changes
+        .iter()
+        .any(|c| matches!(c, Change::GrantKeyword(_)));
+    if grants
+        && sc
+            .prog
+            .as_ref()
+            .is_some_and(|p| p.chars_reads & cf::CHARS_ABILITIES != 0)
+    {
+        return Err(atom("keyword"));
+    }
     let parts = s
         .changes
         .iter()
