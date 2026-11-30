@@ -70,7 +70,7 @@ pub struct Setup {
 pub struct Answer {
     /// The decision's tag, as sent.
     pub tag: u32,
-    /// Option ids, applied in order.
+    /// Option ids; a declaration's are applied in option-list order.
     pub ids: Vec<u32>,
 }
 
@@ -446,13 +446,23 @@ impl<P: Program> Session<P> {
         let mut rows = Vec::with_capacity(groups.iter().map(Vec::len).sum());
         let mut applied = 0;
         for (k, ids) in groups.iter().enumerate() {
+            let ids = self
+                .posed()
+                .map_or_else(|| Ok(ids.clone()), |p| p.declaration_order(seat, ids));
+            let ids = match ids {
+                Ok(v) => v,
+                Err(id) => {
+                    self.restore(snap);
+                    return Err(Refusal::NotListed { id });
+                }
+            };
             let asked = ids
                 .first()
                 .is_some_and(|&id| self.asks(seat, first.kind, id));
             if k > 0 && !asked {
                 break;
             }
-            for &id in ids {
+            for &id in &ids {
                 if let Err(e) = self.apply_one(seat, first.kind, id) {
                     self.restore(snap);
                     return Err(e);

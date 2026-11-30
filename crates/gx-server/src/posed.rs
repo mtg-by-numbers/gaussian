@@ -12,7 +12,7 @@
 //!
 //! Design: [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use gx_core::control::{Ctx, Decision, Env, StoreRng, Topic};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, StoreRng, Topic};
 use gx_core::legal::{self, Sink};
 use gx_state::journal::NoJournal;
 use gx_view::ce::part::Program;
@@ -42,6 +42,28 @@ impl Posed {
             .iter()
             .position(|&c| c == id)
             .and_then(|i| u16::try_from(i).ok())
+    }
+
+    /// `ids` of an answer from seat `seat`: for its attack or block
+    /// declaration, sorted into option-list order, as a declaration is a set
+    /// (CR 508.1, 509.1) and each id applied moves the cursor past the
+    /// options before it; the first id not listed is the error. Any other
+    /// decision keeps the order given.
+    pub fn declaration_order(&self, seat: u8, ids: &[u32]) -> Result<Vec<u32>, u32> {
+        let dec = self.decision;
+        let decl = matches!(
+            dec.kind,
+            DecisionKind::DeclareAttackers | DecisionKind::DeclareBlockers
+        );
+        if !decl || dec.answerer != seat {
+            return Ok(ids.to_vec());
+        }
+        let mut keyed = Vec::with_capacity(ids.len());
+        for &id in ids {
+            keyed.push((self.index_of(id).ok_or(id)?, id));
+        }
+        keyed.sort_by_key(|&(i, _)| i);
+        Ok(keyed.into_iter().map(|(_, id)| id).collect())
     }
 }
 
