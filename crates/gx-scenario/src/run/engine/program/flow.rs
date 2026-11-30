@@ -1,0 +1,196 @@
+//! `gx-scenario::run::engine::program::flow`: the card-table words `if`,
+//! `may` and `intervening` compiled for the engine (docs/hld/16-scenarios.md,
+//! "Card table"; CR 608.2c, 608.2d, 603.4), in the shapes
+//! `gx-compile::routine::flow` emits.
+//!
+//! A word wraps the routine its def already has (its `does`, or what another
+//! group made), whose jumps move by the ops put before it:
+//!
+//! - `may`: `CHOOSE_MAY r7, ctx.controller`, `JUMP_IF_NOT r7, #end`, the
+//!   routine, `end: RET`;
+//! - `if count "F" CMP N`: `COUNT r6, #F`, the compare into `r7`,
+//!   `JUMP_IF_NOT r7, #end`, the routine (with its `may`), `end: RET`;
+//! - `intervening count "F" CMP N`: the same test, `JUMP_IF r7, #next`,
+//!   `RET`, then the routine (603.4: false on resolution, nothing), and the
+//!   trigger's [`Cond`] (`Program::trigger_cond`) the same count, tested
+//!   when the event occurs.
+//!
+//! Each filter takes a `MAX_WORDS` slot after the routine's pool. Under the
+//! `mutant::flow` engines the shape is wrong: `IfIgnored` drops the jump,
+//! `MayForced` the question, `InterveningOnResolveOnly` the trigger's
+//! condition and `InterveningOnEventOnly` the routine's test.
+
+use super::super::mutant::Mutation;
+use super::words::{self, Ids};
+use super::{ScenarioProgram, TRIGGER_ROUTINES};
+use crate::dsl::{CountWords, Def, Owner, RoutineFlow, Where};
+use gx_prog::filter::{Filter, MAX_WORDS, cmp};
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::op::{Arg, Instr, Slot, assemble};
+use gx_prog::spell::{Cond, cond};
+use gx_view::ce::part::zone_bit;
+
+/// The register a test leaves 1 or 0 in, and the count's.
+const TEST: &str = "r7";
+const COUNT: &str = "r6";
+
+/// The counted filter of `w`, on the battlefield.
+fn filter(w: &CountWords, ids: &mut Ids, m: Mutation) -> Result<Filter, String> {
+    let ws: Vec<&Where> = w.filter.wheres.iter().collect();
+    words::filter(w.filter.types, &ws, zone_bit::BATTLEFIELD, ids, m)
+}
+
+/// Appends `f` to `pool` in a slot of its own; its first word's index.
+fn put(pool: &mut Vec<u32>, f: &Filter) -> usize {
+    let at = pool.len();
+    pool.resize(at + MAX_WORDS, 0);
+    if let Some(tail) = pool.get_mut(at..) {
+        f.encode(tail);
+    }
+    at
+}
+
+/// The lines that leave 1 in [`TEST`] when the count of the filter at `k`
+/// compares with `n` by `c`.
+fn test(k: usize, c: u8, n: i16) -> Result<Vec<String>, String> {
+    let n = u16::try_from(n).map_err(|_| "a flow count compares with 0 or more")?;
+    let (name, x, y) = match c {
+        cmp::LT => ("LT", COUNT.to_owned(), format!("#{n}")),
+        cmp::LE => ("LE", COUNT.to_owned(), format!("#{n}")),
+        cmp::GT => ("LT", format!("#{n}"), COUNT.to_owned()),
+        cmp::GE => ("LE", format!("#{n}"), COUNT.to_owned()),
+        cmp::EQ => ("EQ", COUNT.to_owned(), format!("#{n}")),
+        _ => ("NE", COUNT.to_owned(), format!("#{n}")),
+    };
+    Ok(vec![
+        format!("COUNT {COUNT}, #{k}"),
+        format!("{name} {TEST}, {x}, {y}"),
+    ])
+}
+
+/// `lines` assembled, then `body` with each pc operand moved past them,
+/// then `tail` assembled at the end.
+fn wrap(lines: &[String], body: &[Op], tail: &[&str]) -> Result<Vec<Op>, String> {
+    let asm = |t: &str| -> Result<Vec<Op>, String> {
+        if t.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut ops = vec![Op::ZERO; t.lines().count() + 1];
+        let n = assemble(t, &mut ops).map_err(|e| format!("flow: {e:?}"))?;
+        ops.truncate(n);
+        Ok(ops)
+    };
+    let mut out = asm(&lines.join("\n"))?;
+    let by = u16::try_from(out.len()).map_err(|_| "flow: routine too long")?;
+    for op in body {
+        let mut i = Instr::decode(*op).map_err(|e| format!("flow: {e:?}"))?;
+        let slots = i.op.info().slots;
+        for (a, s) in i.args.iter_mut().zip(slots) {
+            if let (Arg::Imm(v), Slot::Pc) = (*a, s) {
+                *a = Arg::Imm(v + by);
+            }
+        }
+        out.push(i.encode().map_err(|e| format!("flow: {e:?}"))?);
+    }
+    out.extend(asm(&tail.join("\n"))?);
+    Ok(out)
+}
+
+/// The routine `ops` (with its pool `pool`) under `f`'s words, as `m`
+/// reads them, and the trigger-time condition of its `intervening`.
+fn compile(
+    f: &RoutineFlow,
+    ops: &[Op],
+    pool: &mut Vec<u32>,
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<(Vec<Op>, Cond), String> {
+    // The body without its zero terminator; `end` is the op after it.
+    let body = ops.strip_suffix(&[Op::ZERO]).unwrap_or(ops);
+    let mut cur = body.to_vec();
+    let len = |v: &[Op], k: usize| u16::try_from(v.len() + k).unwrap_or(u16::MAX);
+    if f.may && m != Mutation::MayForced {
+        let end = len(&cur, 2);
+        let head = [
+            format!("CHOOSE_MAY {TEST}, ctx.controller"),
+            format!("JUMP_IF_NOT {TEST}, #{end}"),
+        ];
+        cur = wrap(&head, &cur, &["RET"])?;
+    }
+    if let Some(w) = &f.cond {
+        let k = put(pool, &filter(w, ids, m)?);
+        let mut head = test(k, w.cmp, w.n)?;
+        if m != Mutation::IfIgnored {
+            let end = len(&cur, head.len() + 1);
+            head.push(format!("JUMP_IF_NOT {TEST}, #{end}"));
+        }
+        cur = wrap(&head, &cur, &["RET"])?;
+    }
+    let mut at_event = Cond::NONE;
+    if let Some(w) = &f.intervening {
+        let fl = filter(w, ids, m)?;
+        let k = put(pool, &fl);
+        if m != Mutation::InterveningOnEventOnly {
+            let mut head = test(k, w.cmp, w.n)?;
+            let next = head.len() + 2;
+            head.push(format!("JUMP_IF {TEST}, #{next}"));
+            head.push("RET".into());
+            cur = wrap(&head, &cur, &[])?;
+        }
+        if m != Mutation::InterveningOnResolveOnly {
+            at_event = Cond {
+                kind: cond::COUNT,
+                filter: fl,
+                cmp: w.cmp,
+                value: w.n,
+            };
+        }
+    }
+    cur.push(Op::ZERO);
+    Ok((cur, at_event))
+}
+
+/// Compiles every def's flow words into its rows, and records each
+/// trigger's condition by routine.
+pub(super) fn link(
+    p: &mut ScenarioProgram,
+    defs: &[&Def],
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<(), (usize, String)> {
+    for (i, d) in defs.iter().enumerate() {
+        for (owner, f) in &d.flow.list {
+            let Some(row) = p.rows.get_mut(i) else {
+                continue;
+            };
+            let e = |e: String| (i, e);
+            match *owner {
+                Owner::Spell => {
+                    let (ops, _) = compile(f, &row.ops, &mut row.consts, ids, m).map_err(e)?;
+                    row.ops = ops;
+                    row.regs = row.regs & 0xf0 | 8;
+                }
+                Owner::Triggered(j) => {
+                    let t = row
+                        .triggers
+                        .get_mut(j)
+                        .ok_or((i, format!("no triggered ability {j}")))?;
+                    let (ops, c) = compile(f, &t.ops, &mut t.consts, ids, m).map_err(e)?;
+                    t.ops = ops;
+                    t.regs = t.regs & 0xf0 | 8;
+                    let r = u16::try_from(i * super::ABILITIES + j)
+                        .ok()
+                        .and_then(|k| TRIGGER_ROUTINES.checked_add(k))
+                        .ok_or((i, "too many triggered abilities".to_owned()))?;
+                    if c.kind != cond::NONE {
+                        p.conds.insert(r, c);
+                    }
+                }
+                Owner::Activated(_) => {
+                    return Err((i, "flow words on an activated ability are not built".into()));
+                }
+            }
+        }
+    }
+    Ok(())
+}

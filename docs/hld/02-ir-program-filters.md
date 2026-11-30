@@ -429,7 +429,7 @@ fixed op pattern. Cost is linear in IR nodes; no op runs at compile time.
 | receipt (the typed result of an earlier instruction) | a register, its type fixed at compile time | 608.2c |
 | set-valued receipt ("exiled this way", "the chosen cards") | a set register written by a set-producing op (planned, [Set registers](#set-registers)) | 608.2c, 400.7j |
 | "for each" over a receipt | `FOR_EACH_IN` over a set register, then `NEXT` (planned) | 608.2c |
-| `If` | `CALL` of a condition routine into a register, then `JUMP_IF_NOT` | 608.2c |
+| `If` | the condition's ops into a register (below), then `JUMP_IF_NOT` | 608.2c |
 | `Optional` ("you may") | `CHOOSE_MAY` into a register, then `JUMP_IF_NOT` | 608.2d |
 | a target | a slot in the ability's target table, chosen by the `Cast` or `Activate` frame; read at resolution with `TARGET i`, which re-tests its filter | 601.2c, 608.2b |
 | a target you control | the same, with `Target::YOURS` (bit 7 of the spec's `zones`, which no zone code uses) set: the object's layer-2 controller must be the source's controller; kept in `zones` so the spec's fields and every literal of it stay as they are (w5-attach2) | 702.6a, 115.1 |
@@ -438,6 +438,50 @@ fixed op pattern. Cost is linear in IR nodes; no op runs at compile time.
 | an object reference | a register or context slot holding the ObjRef | 400.7 |
 
 </details>
+
+**Flow shapes** (w7-flow; `gx-front::lower::flow`, `gx-compile::routine::flow`).
+A condition, a "you may" and an intervening "if" lower to `gx-ir::flow::Cond`
+and three effects, and compile inline: no condition routine, no `CALL`.
+
+```mermaid
+flowchart LR
+  C["If's Cond"] --> T["test into rD"]:::key
+  M["May"] --> Q["CHOOSE_MAY into rD"]
+  T --> J{"rD is 1?"}
+  Q --> J
+  J -->|yes| S["then, or the steps"]
+  J -->|no| O["otherwise, or skip"]
+  V["Intervening"] --> T
+  V --> R[("trigger row Cond")]
+```
+
+<details>
+<summary>Full numbers: flow shapes, 8 rows</summary>
+
+| IR | Ops | CR |
+|---|---|---|
+| `Compare(a, cmp, b)` | `a`, `b` through `amount` (fixed, X, `COUNT`), then `LT`/`LE`/`EQ`/`NE rD, a, b`; `Gt`, `Ge` swap the operands | 107.1 |
+| `Is(o, f)` | `TEST rD, #f, o`: a dead register, a player or a gone object gives 0 | 608.2b |
+| `Not(c)`, `All(v)`, `Any(v)` | `EQ rC, rC, #0`; `MIN` over the parts; `MAX` | |
+| `If { cond, then, otherwise }` | cond, `JUMP_IF_NOT rD, #else`, then, `JUMP #end`, else: otherwise, end | 608.2c |
+| `May(steps)` | `CHOOSE_MAY rD, ctx.controller`, `JUMP_IF_NOT rD, #end`, steps, end | 608.2d |
+| `Intervening(c)`, first effect only | cond, `JUMP_IF rD, #next`, `RET`, next: (false on resolution, nothing) | 603.4, 608.2a |
+| `Intervening(OnEvent(c))`, a trigger event's own condition | no op: the trigger row's `Cond` alone, never retested | 603.2 |
+| the trigger row's `Cond` | a count of objects passing a filter against a constant (either side), or a filter on the source; `Not`, `All`, `Any` folded into one; else `engine:intervening if <kind>` | 603.4 |
+
+</details>
+
+A `then` branch that is a set loop keeps its own `BATCH_OPEN` and
+`BATCH_CLOSE`. Conditions lower from `Compare` (a number and a `Compare`
+test), `Controls` ("you control N or more X": a count of permanents you
+control, at least N), `ObjectMatches` (the source or a target), `Not`,
+`AllOf` and `AnyOf`; every other condition refuses by its `Condition::`
+kind, an `Optional` whose decider is not the controller by `shape:optional
+decider`, and a condition testing the source on a trigger whose event moves
+its subject off the battlefield by `shape:source test on a look-back
+trigger` (the source is gone on resolution, and the test reads no last
+known information, 608.2h). Cost: a routine pays only the ops it has; a
+trigger row with no condition holds `Cond::NONE`.
 
 **Keyword expansion** (`gx-compile::keyword`): the contract every CR 702 doc
 uses. A keyword's row names everything it becomes; nothing else in the engine

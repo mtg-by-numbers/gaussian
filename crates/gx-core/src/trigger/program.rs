@@ -10,15 +10,21 @@
 //! controller and the row's compiled filter on the object's `chars` (the
 //! pre-batch entry for a look-back event, so a creature that died is seen
 //! as it last existed, CR 603.10a; the entry on the battlefield for an
-//! enters event, CR 603.6a).
+//! enters event, CR 603.6a). Then the row's trigger-time condition
+//! (`Program::trigger_cond`: an intervening "if", CR 603.4, or the event's
+//! own condition, 603.2) is tested through `super::cond::holds`, with the
+//! state as the event saw it (the pre-batch store for a look-back event,
+//! 603.10a).
 //!
-//! Cost: one program row lookup per candidate entry; a candidate is an
-//! entry already in the event's bucket, so an event nothing listens to
-//! never reaches here (08 "Per-event cost").
+//! Cost: one program row lookup per candidate entry, and one condition
+//! lookup and one kind compare per entry whose subject passed; a row with
+//! no condition pays nothing more. A candidate is an entry already in the
+//! event's bucket, so an event nothing listens to never reaches here (08
+//! "Per-event cost").
 
 use super::{Seen, event_seat, slot_of};
 use gx_prog::filter::{self as pf, FilterCx};
-use gx_prog::spell::{seat, this};
+use gx_prog::spell::{cond, seat, this};
 use gx_state::event::{EmitStore, EventKind as K};
 use gx_state::store::d08_triggers::TrigEntry;
 use gx_view::chars;
@@ -51,6 +57,25 @@ pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let Some(t) = prog.trigger_by_routine(e.ability) else {
         return false;
     };
+    if !event_ok(g, d, prog, &t, e, at, ctl) {
+        return false;
+    }
+    // CR 603.4, 603.2: the trigger-time condition, when the row has one.
+    let c = prog.trigger_cond(e.ability);
+    c.kind == cond::NONE || super::cond::holds(g, d, prog, &c, ctl, e.source)
+}
+
+/// The event and subject tests of row `t` (everything before its
+/// condition).
+fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    t: &gx_prog::spell::Trigger<'_>,
+    e: &TrigEntry,
+    at: &Seen<'_>,
+    ctl: u8,
+) -> bool {
     let ev = at.ev;
     match ev.event_kind() {
         Some(K::Draw | K::GainLife | K::LoseLife | K::StepBegin) => {

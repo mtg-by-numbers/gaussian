@@ -375,6 +375,25 @@ pub(crate) fn suspend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Ok(Flow::Continue)
 }
 
+/// Writes `v` into register `reg` of the `Resolve` frame at `at` (a
+/// choice's answer, CR 608.2d; `choose::flow`): the frame runs on with it.
+/// A register past the frame's is a bad frame.
+pub(super) fn put_reg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    reg: u8,
+    v: u32,
+) -> Result<(), StepError> {
+    if u16::from(reg) >= gx_prog::op::REGS {
+        return Err(StepError::BadFrame(at));
+    }
+    let off = usize::from(at) + reg_at(usize::from(reg));
+    if cx.read(off, 4) as u32 != v {
+        cx.set(off, 4, u64::from(v))?;
+    }
+    Ok(())
+}
+
 /// 608.2n: releases the targets run, moves a spell to its owner's
 /// graveyard (an ability leaves by `PopStack`) through `act` (D4, F8), pops
 /// the frame and gives the active player priority (117.3b). A leave that

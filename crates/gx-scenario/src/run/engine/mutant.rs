@@ -128,6 +128,7 @@ groups! {
     tokens::Tokens,
     effects::Effects,
     mana::Mana,
+    flow::Flow,
 }
 
 impl fmt::Debug for Mutation {

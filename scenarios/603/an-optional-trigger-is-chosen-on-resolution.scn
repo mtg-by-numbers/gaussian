@@ -1,0 +1,39 @@
+# "When this creature enters, you may draw a card": the ability goes on the
+# stack when it triggers, whether or not its controller means to draw, and
+# the choice is made as it resolves (603.5). No, and nothing is drawn.
+scenario an-optional-trigger-is-chosen-on-resolution
+cites 603.5
+source cr-rule 603.5
+seats 2
+format duel
+tag trigger flow decision
+def "Shore Herald" creature 1/1 triggered enters this "DRAW ctx.controller, #1; RET" may
+
+[setup]
+card p1 hand "Shore Herald" as @h
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @h battlefield
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+count p1 hand 0
+
+[actions]
+p1 choose no
+
+[expect]
+count p1 hand 0
+count p1 library 5
+decision p1 priority main1

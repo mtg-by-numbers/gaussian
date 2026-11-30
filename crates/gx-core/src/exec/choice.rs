@@ -2,28 +2,39 @@
 //! 608.2d): the ops `TEST dst, filter, obj` and `CHOOSE_MAY dst, seat`, and
 //! where a choice an op asks for ([`ExecError::Choose`]) goes.
 //!
-//! Stubs. Each op is [`ExecError::Unsupported`] until the flow family
-//! builds it here (the same shape as `attach`), so a routine that names one
-//! stops exactly as before this file existed. A `Choose` that reaches the
-//! `Resolve` frame ([`resolve`]) or a mana ability's activation
-//! ([`activate`]) goes to the handler of its kind's family
-//! (`control::choose::kind::{FLOW, LIBRARY, MODAL}`): one function per
-//! family and site, each today's refusal (`control::exec_error`), so no two
-//! families write the same arm. Every other error maps as it did before.
-//! A handler that suspends the resolution calls `control::resolve::suspend`
-//! with the registers and `[iter, aux]` words it is handed, then pushes its
-//! `Choose` frame.
+//! - `TEST dst, filter, obj`: 1 when the object passes the filter (the
+//!   routine's constant pool, as `COUNT` reads it) on its `chars` entry for
+//!   the ability's controller and source, else 0. A dead register (an
+//!   illegal target), a player, a gone object (CR 608.2b) or a phased-out
+//!   one (702.26b) gives 0.
+//! - `CHOOSE_MAY dst, seat`: zeroes `dst` and stops the run with
+//!   [`ExecError::Choose`] of kind `FLOW` (one pick, yes or no) at the op
+//!   after it. The `Resolve` frame ([`resolve`], `flow_resolve`) suspends
+//!   there with the registers and pushes a `FLOW` `Choose` frame whose
+//!   answer lands in `dst` (`control::choose::flow`): 1 yes, 0 no; a seat
+//!   that left first leaves it 0 (CR 608.2d, 800.4a). It refuses inside an
+//!   open batch, which a suspension would split (D4).
 //!
-//! Cost: none; these ops run only when a routine names them, no compiled
-//! card does yet, and the routing runs only on a run's error path.
+//! A `Choose` that reaches the `Resolve` frame ([`resolve`]) or a mana
+//! ability's activation ([`activate`]) goes to the handler of its kind's
+//! family (`control::choose::kind::{FLOW, LIBRARY, MODAL}`): one function
+//! per family and site, so no two families write the same arm. A "you
+//! may" inside a mana ability is not built (today's refusal). Every other
+//! error maps as it did before.
+//!
+//! Cost: none when absent; these ops run only when a routine names them,
+//! and the routing runs only on a run's error path. `TEST` is one `chars`
+//! pull and one filter test; `CHOOSE_MAY` one frame push and one decision.
 
-use gx_prog::op::Instr;
+use gx_prog::filter::{self as pf, FilterCx};
+use gx_prog::op::{Arg, Ctx as Slot, Instr, Opcode};
 use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_view::derive::{Buffer, Source};
+use gx_state::zone::status;
+use gx_view::derive::{Buffer, Source, ViewId};
 
-use super::{Exec, ExecError, Regs, Routine};
+use super::{Exec, ExecError, Regs, Routine, live};
 use crate::control::choose::kind;
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
@@ -40,8 +51,82 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        let _ = (g, d, routine, pc);
-        Err(ExecError::Unsupported(ins.op))
+        let op = ins.op;
+        let [a, b, c] = ins.args;
+        match op {
+            Opcode::Test => {
+                let k = usize::from(Self::imm(b));
+                let f = routine
+                    .consts
+                    .get(k..)
+                    .and_then(pf::Filter::decode)
+                    .ok_or(ExecError::Operand { pc, op })?;
+                // A dead register (CR 608.2b) reads as no object.
+                let o = self.val(routine, c, pc, op)?.unwrap_or(0);
+                let yes = self.passes(g, d, &f, o);
+                self.set(a, u32::from(yes));
+            }
+            Opcode::ChooseMay => {
+                let Arg::Reg(reg) = a else {
+                    return Err(ExecError::Operand { pc, op });
+                };
+                // A suspension inside an open batch would split it (D4).
+                if self.open {
+                    return Err(ExecError::BatchNested(pc));
+                }
+                let s = self
+                    .val(routine, b, pc, op)?
+                    .ok_or(ExecError::Operand { pc, op })?;
+                let seat = Self::seat(g, s, pc, op)?;
+                // No answer yet is "no": a seat that leaves first declines.
+                self.set(a, 0);
+                return Err(ExecError::Choose {
+                    pc: pc.wrapping_add(1),
+                    kind: kind::FLOW,
+                    seat,
+                    min: 1,
+                    max: 1,
+                    reg,
+                });
+            }
+            other => return Err(ExecError::Unsupported(other)),
+        }
+        Ok(())
+    }
+
+    /// Whether object `o` exists now (CR 400.7), is phased in (702.26b) and
+    /// passes `f` on its `chars` entry for the ability's controller and
+    /// source; a player or a gone object does not (608.2b).
+    fn passes<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        f: &pf::Filter,
+        o: u32,
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
+        let Some(si) = live(g, o) else {
+            return false;
+        };
+        if g.regions()
+            .slots
+            .get(si)
+            .is_none_or(|s| s.status & status::PHASED_OUT != 0)
+        {
+            return false;
+        }
+        let _ = self.work.derive.pull(&*g, d, ViewId::Chars);
+        let slot = |k: Slot| self.ctx.slots.get(k as usize).copied().unwrap_or(0);
+        let cx = FilterCx {
+            controller: slot(Slot::Controller) as u8,
+            source: slot(Slot::Source),
+        };
+        let prog = self.work.derive.prog;
+        let v = d.view();
+        gx_view::chars::get(&v, si)
+            .is_some_and(|e| pf::test(f, &gx_view::chars::candidate(prog, &e, o, f), &cx))
     }
 }
 
@@ -97,8 +182,11 @@ pub(crate) fn activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 
 // ---------------------------------------------------------------- flow
 
-/// The flow family's choice in a resolution ("you may", CR 608.2d): today's
-/// refusal.
+/// The flow family's choice in a resolution ("you may", CR 608.2d): the
+/// `Resolve` frame suspends at the op after `CHOOSE_MAY` with its
+/// registers, and a `FLOW` `Choose` frame above it asks the seat; its
+/// answer goes into register `reg` of this frame (`choose::flow::deliver`)
+/// and the routine runs on from there.
 fn flow_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -107,8 +195,29 @@ fn flow_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     kept: [u64; 2],
     last: u16,
 ) -> Result<Flow, StepError> {
-    let _ = (cx, f, regs, kept);
-    Err(exec_error(e, last))
+    let ExecError::Choose {
+        pc,
+        kind,
+        seat,
+        min,
+        max,
+        reg,
+    } = e
+    else {
+        return Err(exec_error(e, last));
+    };
+    crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+    let spec = crate::control::choose::Spec {
+        kind,
+        seat,
+        min,
+        max,
+        apnap: false,
+        dest: f.at,
+        reg,
+    };
+    crate::control::choose::push(cx, &spec)?;
+    Ok(Flow::Continue)
 }
 
 /// The flow family's choice in a mana ability's activation: today's refusal.

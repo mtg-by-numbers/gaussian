@@ -33,6 +33,7 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, DeriveError, Program, PullCx, Source, ViewId};
 use gx_view::trig_index::{self, ABILITY_RECORD, Bits, TrigIndex, condition, filter, flags};
 
+pub(crate) mod cond;
 mod program;
 mod resolving;
 pub use resolving::{Resolved, resolve, still_holds};

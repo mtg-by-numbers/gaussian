@@ -13,6 +13,7 @@ pub mod attach;
 pub mod effects;
 pub mod face;
 pub mod faces;
+pub mod flow;
 pub mod mana;
 pub mod spell;
 pub mod statics;
@@ -85,6 +86,11 @@ pub const WORD_GROUPS: &[WordGroup] = &[
     WordGroup {
         name: "mana",
         words: mana::WORDS,
+        check: no_check,
+    },
+    WordGroup {
+        name: "flow",
+        words: flow::WORDS,
         check: no_check,
     },
 ];

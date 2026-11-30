@@ -1,0 +1,143 @@
+//! `gx-scenario::dsl::words::flow`: the card-table words for conditions,
+//! "you may" and intervening "if" (w7-flow; docs/hld/16-scenarios.md, "Card
+//! table"; CR 608.2c, 608.2d, 603.4).
+//!
+//! Each word applies to the routine the last ability word opened (the
+//! spell's before any): `if count "FILTER" CMP N` runs it only when the
+//! number of battlefield objects passing FILTER compares with N (CMP is
+//! `ge`, `gt`, `le`, `lt`, `eq` or `ne`); `may` runs it only when its
+//! controller answers yes; `intervening count "FILTER" CMP N`, after a
+//! `triggered` word only, is that trigger's intervening "if", tested when
+//! the event occurs and again on resolution. A routine takes each word at
+//! most once. Parsing is tooling: it allocates.
+
+use super::Word;
+use super::ability::{FilterWords, Owner, filter_words};
+use crate::dsl::{Cur, Def, Problem, err};
+
+/// A comparison word's `gx_prog::filter::cmp` code.
+fn cmp_code(w: &str) -> Option<u8> {
+    use gx_prog::filter::cmp;
+    Some(match w {
+        "eq" => cmp::EQ,
+        "ne" => cmp::NE,
+        "lt" => cmp::LT,
+        "le" => cmp::LE,
+        "gt" => cmp::GT,
+        "ge" => cmp::GE,
+        _ => return None,
+    })
+}
+
+/// `count "FILTER" CMP N`: the number of battlefield objects passing the
+/// filter, compared with `n`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CountWords {
+    pub filter: FilterWords,
+    /// A `gx_prog::filter::cmp` code.
+    pub cmp: u8,
+    pub n: i16,
+}
+
+/// The flow words of one routine.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct RoutineFlow {
+    /// `if count ...`.
+    pub cond: Option<CountWords>,
+    /// `may`.
+    pub may: bool,
+    /// `intervening count ...` (a triggered ability's only).
+    pub intervening: Option<CountWords>,
+}
+
+/// Every routine's flow words, by the routine they apply to.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct FlowWords {
+    pub list: Vec<(Owner, RoutineFlow)>,
+}
+
+impl FlowWords {
+    /// The flow words of `o`, if any.
+    pub fn of(&self, o: Owner) -> Option<&RoutineFlow> {
+        self.list.iter().find(|(x, _)| *x == o).map(|(_, f)| f)
+    }
+    fn at(&mut self, o: Owner) -> &mut RoutineFlow {
+        let i = match self.list.iter().position(|(x, _)| *x == o) {
+            Some(i) => i,
+            None => {
+                self.list.push((o, RoutineFlow::default()));
+                self.list.len() - 1
+            }
+        };
+        &mut self.list[i].1
+    }
+}
+
+/// `count "FILTER" CMP N`, after the word that names it.
+fn count_words(c: &mut Cur<'_>) -> Result<CountWords, Problem> {
+    let line = c.line;
+    if c.word("count")? != "count" {
+        return err(line, "expected `count \"FILTER\" CMP N`");
+    }
+    let filter = filter_words(line, &c.string("the counted filter")?)?;
+    let w = c.word("a comparison (ge, gt, le, lt, eq, ne)")?;
+    let Some(cmp) = cmp_code(w) else {
+        return err(line, format!("comparison {w:?}: ge, gt, le, lt, eq or ne"));
+    };
+    let n = c.int("the number compared with")?;
+    let Ok(n) = i16::try_from(n) else {
+        return err(line, "the number compared with does not fit");
+    };
+    Ok(CountWords { filter, cmp, n })
+}
+
+fn if_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let w = count_words(c)?;
+    let f = d.flow.at(d.last);
+    if f.cond.replace(w).is_some() {
+        return err(line, "one `if` per routine");
+    }
+    Ok(())
+}
+
+fn may_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let f = d.flow.at(d.last);
+    if std::mem::replace(&mut f.may, true) {
+        return err(line, "one `may` per routine");
+    }
+    Ok(())
+}
+
+fn intervening_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    if !matches!(d.last, Owner::Triggered(_)) {
+        return err(line, "`intervening` follows a `triggered` word (CR 603.4)");
+    }
+    let w = count_words(c)?;
+    let f = d.flow.at(d.last);
+    if f.intervening.replace(w).is_some() {
+        return err(line, "one `intervening` per triggered ability");
+    }
+    Ok(())
+}
+
+/// The flow words.
+pub const WORDS: &[Word] = &[
+    Word {
+        name: "if",
+        parse: if_word,
+        help: "if count \"FILTER\" ge|gt|le|lt|eq|ne N: the routine runs only when the count compares (CR 608.2c)",
+    },
+    Word {
+        name: "may",
+        parse: may_word,
+        help: "may: the routine runs only when its controller answers yes (CR 608.2d)",
+    },
+    Word {
+        name: "intervening",
+        parse: intervening_word,
+        help: "intervening count \"FILTER\" CMP N: the trigger's intervening if, at the event and on resolution (CR 603.4)",
+    },
+];

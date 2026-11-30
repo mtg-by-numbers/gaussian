@@ -592,7 +592,6 @@ fn other_ops_are_unsupported() {
     for (text, op) in [
         ("CREATE_EMBLEM #1, ctx.controller", Opcode::CreateEmblem),
         ("SCRY ctx.controller, #1, ctx.controller", Opcode::Scry),
-        ("CHOOSE_MAY r0, ctx.controller", Opcode::ChooseMay),
         ("WIN_GAME ctx.controller", Opcode::WinGame),
     ] {
         assert_eq!(
@@ -601,6 +600,18 @@ fn other_ops_are_unsupported() {
             "{text}"
         );
     }
+    // CHOOSE_MAY is built (CR 608.2d): it stops the run with its choice,
+    // the controller's yes or no into its register (`tests/flow.rs`).
+    assert!(matches!(
+        t.run("CHOOSE_MAY r0, ctx.controller", &[b.to_u32()]),
+        Err(ExecError::Choose {
+            pc: 1,
+            reg: 0,
+            min: 1,
+            max: 1,
+            ..
+        })
+    ));
     // ADD_MANA is built (CR 106.4): a word with no count adds nothing (106.5).
     assert!(t.run("ADD_MANA ctx.controller, #1", &[b.to_u32()]).is_ok());
     const { assert!(SEAT_LIMIT > 8) };

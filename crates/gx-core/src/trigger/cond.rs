@@ -1,0 +1,91 @@
+//! The condition a triggered ability compiled from card text tests when
+//! its event occurs (08 "Observe"; CR 603.4 intervening "if", 603.2 a
+//! trigger event's own condition): [`holds`], one evaluator for every
+//! reader of a [`Cond`] (`program::subject_ok`, and an "enters tapped
+//! unless" test).
+//!
+//! A [`cond::COUNT`] counts the objects in any zone passing the row's
+//! filter (its zone literal names the battlefield for "you control N or
+//! more X") on their `chars` entries, phased-out permanents excepted (CR
+//! 702.26b), and compares the count with the row's value. A
+//! [`cond::SOURCE`] tests the source's own entry. The filter reads the
+//! context's controller and source (`FilterCx`), so "you control" and
+//! "another" are the ability's.
+//!
+//! Cost: nothing for [`cond::NONE`] (the caller tests the kind first). A
+//! count reads every slot once and tests the filter on those in use; a
+//! source test one entry. `chars` must be pulled by the caller, as the
+//! observe step does before it tests a subject.
+
+use gx_prog::filter::{self as pf, FilterCx, cmp};
+use gx_prog::spell::{Cond, cond};
+use gx_state::event::EmitStore;
+use gx_state::store::ObjRef;
+use gx_state::zone::{self, status};
+use gx_view::chars;
+use gx_view::derive::{Buffer, Program};
+
+/// Whether `n cmp value` holds (a `gx_prog::filter::cmp` code).
+fn compare(n: i32, c: u8, value: i16) -> bool {
+    let v = i32::from(value);
+    match c {
+        cmp::EQ => n == v,
+        cmp::NE => n != v,
+        cmp::LT => n < v,
+        cmp::LE => n <= v,
+        cmp::GT => n > v,
+        cmp::GE => n >= v,
+        _ => false,
+    }
+}
+
+/// Whether condition `c` holds now for an ability controlled by `ctl`
+/// whose source is the object `source` (an ObjRef): [`cond::NONE`] always,
+/// a count or source test as the module says, an unknown kind never.
+pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    c: &Cond,
+    ctl: u8,
+    source: u32,
+) -> bool {
+    let cx = FilterCx {
+        controller: ctl,
+        source,
+    };
+    let v = d.view();
+    match c.kind {
+        cond::NONE => true,
+        cond::COUNT => {
+            let r = g.regions();
+            let mut n = 0i32;
+            for (si, s) in r.slots.iter().enumerate() {
+                if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
+                    continue;
+                }
+                let Some(e) = chars::get(&v, si) else {
+                    continue;
+                };
+                let o = ObjRef {
+                    slot: si as u16,
+                    incarnation: s.incarnation,
+                }
+                .to_u32();
+                if pf::test(&c.filter, &chars::candidate(prog, &e, o, &c.filter), &cx) {
+                    n += 1;
+                }
+            }
+            compare(n, c.cmp, c.value)
+        }
+        cond::SOURCE => {
+            let si = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(source));
+            si.and_then(|si| chars::get(&v, usize::from(si)))
+                .is_some_and(|e| {
+                    let k = chars::candidate(prog, &e, source, &c.filter);
+                    pf::test(&c.filter, &k, &cx)
+                })
+        }
+        _ => false,
+    }
+}

@@ -407,11 +407,22 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     if !null(l.get("per_turn")) || !null(l.get("total")) {
         return Err(shape("trigger limits"));
     }
+    // A trigger event with a condition (CR 603.2): the flow family's
+    // leading effect, tested only when the event occurs.
+    let (ev, lead) = match super::flow::filtered(ev) {
+        None => (ev, lead),
+        Some(_) if lead.is_some() => return Err(shape("filtered event with an intervening if")),
+        Some(r) => {
+            let (inner, e) = r?;
+            (inner, Some(e))
+        }
+    };
     let event = trigger_event(ev)?;
     let mut b = body(x.get("body"), announcement(x.get("announcement"))?)?;
     if let Some(e) = lead {
         b.effects.insert(0, e);
     }
+    super::flow::check_event(&event, &b.effects)?;
     Ok(Ability::Triggered { event, body: b })
 }
 
