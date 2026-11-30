@@ -196,3 +196,54 @@ fn other_rows_name_nothing() {
         );
     }
 }
+
+/// Every kind, walked: a row whose operands name a ceased object (and a free
+/// pool row) resolves false for exactly the kinds that name an object or a
+/// pool row, and true for the rest. A new kind has no entry in `NAMING`
+/// until someone classifies it, so this test and the exhaustive match in
+/// `operands_resolve` move together.
+#[test]
+fn only_kinds_with_an_object_or_pool_operand_fail_on_a_ceased_one() {
+    const NAMING: [K; 30] = [
+        K::ZoneMove,
+        K::Tap,
+        K::Untap,
+        K::ClearDamage,
+        K::Unattach,
+        K::ControlChange,
+        K::TurnFaceUp,
+        K::TurnFaceDown,
+        K::SetFace,
+        K::PushSpell,
+        K::PopStack,
+        K::RemoveFromCombat,
+        K::CastCommitted,
+        K::StackWord,
+        K::Designate,
+        K::Undesignate,
+        K::AddCounters,
+        K::RemoveCounters,
+        K::MarkDamage,
+        K::DamageDealt,
+        K::Attach,
+        K::DeclareAttacker,
+        K::DeclareBlocker,
+        K::CombatSnap,
+        K::CopyStack,
+        K::CeEnd,
+        K::ShieldUse,
+        K::ShieldEnd,
+        K::DelayedEnd,
+        K::TriggerPut,
+    ];
+    let mut w = World::new();
+    let o = w.put();
+    w.cease(o);
+    for k in K::ALL {
+        let r = row(k)
+            .with_a(o.to_u32())
+            .with_b(o.to_u32())
+            .with_cause(Cause::Discard as u8);
+        assert_eq!(w.ok(&r, None), !NAMING.contains(&k), "{k:?}");
+    }
+}

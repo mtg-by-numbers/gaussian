@@ -82,13 +82,64 @@ impl<B: MarkOps> Regions<'_, B> {
                     && !free(self.pending_free, k)
                     && (ev.cause != put::PUT || ev.a == 0 || live(ev.a))
             }
-            _ => true,
+            // No object or pool operand: nothing to resolve. Listed by name so
+            // a new kind does not compile until it is classified above or here.
+            K::Draw
+            | K::Shuffle
+            | K::LibraryOrder
+            | K::Reveal
+            | K::LookAt
+            | K::Conceal
+            | K::PhaseOut
+            | K::PhaseIn
+            | K::GainLife
+            | K::LoseLife
+            | K::AddMana
+            | K::SpendMana
+            | K::EmptyPool
+            | K::PushAbility
+            | K::ChoiceMade
+            | K::SetDecision
+            | K::FramePush
+            | K::FramePop
+            | K::FrameSet
+            | K::TurnBegin
+            | K::StepBegin
+            | K::StepEnd
+            | K::PriorityTo
+            | K::AddTurn
+            | K::AddStep
+            | K::SkipNext
+            | K::DropTurn
+            | K::CeAdd
+            | K::DelayedAdd
+            | K::TriggerPend
+            | K::LinkSet
+            | K::LinkClear
+            | K::Chance
+            | K::SeatLeaves
+            | K::GameOver
+            | K::Restart
+            | K::Tally
+            | K::Act
+            | K::GameSetup
+            | K::SbaChecked
+            | K::StickerPut
+            | K::StickerRemove
+            | K::OwnerChange
+            | K::SeatSetup
+            | K::SubgameBegin
+            | K::SubgameEnd
+            | K::MarkerPass
+            | K::MarkerDrop => true,
         }
     }
 
     /// Whether `prev` is a `ZoneMove` onto the battlefield whose moved slot,
-    /// one incarnation later, is object `v` (CR 608.3c).
-    fn makes(&self, prev: Option<&Event>, v: u32) -> bool {
+    /// one incarnation later, is object `v` (CR 608.3c). The one definition
+    /// of an Aura spell entering attached: `operands_resolve` and the
+    /// replacement pass's `Attach` check both ask it.
+    pub fn makes(&self, prev: Option<&Event>, v: u32) -> bool {
         let Some(mv) = prev.filter(|m| m.event_kind() == Some(K::ZoneMove)) else {
             return false;
         };
