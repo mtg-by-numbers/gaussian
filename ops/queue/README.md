@@ -69,20 +69,26 @@ for the whole of a cutover or rollback. A fix for a red main lands from a `hotfi
 branch, which goes to the front; add the label `hotfix` only if the batch in test
 cannot pass without it.
 
-## Add a runner
+## Add a runner, change a pool
 
 ```sh
 ops/runner/worker.sh check BOX
-ops/runner/worker.sh bootstrap BOX --runners N --role batch    # or --role pr
+ops/runner/worker.sh bootstrap BOX --runners N --labels gaussian-batch   # or gaussian-pr
 ops/runner/worker.sh status BOX
+gh variable set GX_BATCH_RUNS_ON --body '["self-hosted","gaussian-batch"]'
+gh variable set GX_PR_RUNS_ON    --body '["self-hosted","gaussian-pr"]'
+gh variable set GX_TEST_SHARDS   --body 2
 ```
 
-- `--role batch` gives the label `gaussian-batch`; `--role pr` gives `gaussian-pr`. A
-  machine that is shared, or runs at low priority, is `pr` only.
+- The pools and the shard counts are repository variables: no pull request, and the next
+  run reads the new value. `gh variable list` shows what is set.
+- A machine that is shared, or runs at low priority, carries the `pr` label only.
 - `bootstrap` sets each runner's core budget (`GX_JOBS`: the machine's cores over its
   runner count) and builds once before the runner goes online, so its first job is warm.
+- Raise a shard count when that group's 95th-percentile job time passes 6 minutes
+  (`queue_stats.py` prints it). Never raise a timeout.
 - At eight or more batch runners, raise `max_parallel_checks` to 2 in `.mergify.yml`
-  (owner review): the halves of a split then run side by side.
+  (a pull request, owner review): the halves of a split then run side by side.
 
 ## Cutover and rollback (owner)
 

@@ -2,8 +2,9 @@
 
 How a change lands on main: a pull request passes a short check, joins a batch of up to
 eight, and the batch pays for the full gate once. No test is cut to go faster, and no
-job runs for more than ten minutes. Status: **design, not yet live**; the queue in use
-today is described under [What it replaces](#what-it-replaces).
+job runs for more than ten minutes. Status: **design approved by the owner on 11-30
+(L1, L4, L9, L11 and the lab), not yet live**; today's queue is under
+[What it replaces](#what-it-replaces).
 
 ```mermaid
 flowchart LR
@@ -46,15 +47,15 @@ they sit beside the lead decisions D1 to D24, which they never override.
 | L3 | **Batch size 8, wait 2 minutes, one batch tested at a time.** Batches are cumulative and in queue order (`serial` mode). | Size 10 gains under 10% at the expected red rate and makes a split one round longer. Speculative batches need a second suite's worth of runners (L9). |
 | L4 | **Entry is explicit.** The label `queue` on a non-draft pull request to main whose `pr` check is green. A pull request touching a protected path also needs the label `owner-ok`. Removing `queue` takes it out. | Queueing every green pull request would land work that waits on an owner decision. |
 | L5 | **Intersection has three grades** ([below](#intersecting-pull-requests)). Textual: never in one batch. Shared file: fixed in the file's shape, so it stops conflicting. Shared crate: allowed in a batch, measured per batch. | Keeping every crate-sharing pair apart would leave batches of one: most engine changes reach `gx-core`. |
-| L6 | **The gate is groups, one job each.** `static`, `lint`, `test` and `bench`; `test` and `bench` take a shard count. A group is split when its 95th-percentile time passes 6 minutes. Every job has `timeout-minutes: 10` and an inner deadline of 9 that prints a verdict. | One job cannot stay under ten minutes as the suite grows. Raising a timeout is never the fix. |
+| L6 | **The gate is groups, one job each.** `static`, `lint`, `test` and `bench`; `test` and `bench` take a shard count, a repository variable. A group is split when its 95th-percentile time passes 6 minutes. Every job has `timeout-minutes: 10` and an inner deadline of 9 that prints a verdict. | One job cannot stay under ten minutes as the suite grows. Raising a timeout is never the fix. |
 | L7 | **One verdict.** A last job posts the status `gate`: `success` only when every group ran and passed, `failure` on any failed check. A group may be skipped only by a rule that prints its reason. | An aggregate that accepts a skipped job as green has let untested batches merge elsewhere. |
 | L8 | **A timeout is not a red test.** A job that timed out or lost its runner is re-run once, alone; the status stays pending meanwhile. A failed check is never re-run. The queue's own whole-batch retry is off. | Retrying whole batches doubles the cost of every real failure. Not retrying sends a lost runner into a split that ejects the batch's last member unheard. |
-| L9 | **Runners carry a role.** Label `gaussian-batch` runs batch jobs; `gaussian-pr` runs `pr` jobs. A low-priority runner on a shared machine is `gaussian-pr` only. Each runner states its core budget, `GX_JOBS`, and every build obeys it. | One pool let draft and stacked pull requests hold the queue's runners, and let a starved runner time out batches. |
+| L9 | **Two runner pools, named by repository variables.** `GX_BATCH_RUNS_ON` and `GX_PR_RUNS_ON` hold the label lists the batch jobs and the `pr` jobs run on; changing a pool is a settings change, never a pull request. A low-priority runner on a shared machine serves `pr` only. Each runner states its core budget, `GX_JOBS`, and every build obeys it. | One pool let draft and stacked pull requests hold the queue's runners, and let a starved runner time out batches. |
 | L10 | **Hotfix.** A `hotfix/*` branch goes to the front of the next batch. Only the label `hotfix` interrupts a running batch, and only when main is red. | Letting every hotfix branch interrupt cancelled more batches than it merged in another project's queue. |
 | L11 | **Bench: every gated row, in the batch.** `Ir` only, rows across the `bench` shards, skipped when the batch's diff touches no benchmarked path. The five-row `queue` list and the after-merge run go away. | Five rows in the queue and the rest after the merge finds a regression only once it is on main. |
 | L12 | **Squash, one commit per pull request, in batch order.** After a batch merges, main's tree must equal the gated tree; the monitor checks it. | One merge commit per batch keeps the tested commit itself but loses the one-commit-per-change history. |
 | L13 | **Never fix forward on the queue.** A queued pull request is not pushed to. A culprit leaves, is fixed and checked on its own, and is queued again; one that leaves twice stops for a person. | Pushing to a queued pull request restarts every batch that holds it. |
-| L14 | **Cutover and rollback are settings, not code.** One repository variable picks which status a pull request needs, and one ruleset edit swaps the queues ([Migration](#migration-and-rollback)). The gate workflow serves both queues at all times. | A cutover that needs a workflow change cannot be undone inside one batch's time. |
+| L14 | **Tuning, cutover and rollback are settings, not code.** Pools and shard counts are repository variables ([below](#settings)). One variable picks which status a pull request needs, and one ruleset edit swaps the queues ([Migration](#migration-and-rollback)). The gate workflow serves both queues at all times. | A cutover that needs a workflow change cannot be undone inside one batch's time. |
 
 ## Intersecting pull requests
 
@@ -108,8 +109,8 @@ flowchart LR
 
 `tools/gate.sh --group NAME [--shard I/K]` runs one group and ends with the same verdict
 line as today. With no argument it runs the `pr` set, which is what a contributor runs
-before opening a pull request. The shard counts live in `tools/ci/plan.json`; a test
-proves the shards of a group are disjoint and cover it.
+before opening a pull request. The shard counts are repository variables; a test proves
+that for any count the shards of a group are disjoint and cover it.
 
 | Group | Steps of today's gate | Measured, one job | In `pr` |
 |---|---|---|---|
@@ -169,6 +170,21 @@ jobs: two suites on one pool halve each other and neither finishes sooner. With 
 batch runners the setting becomes two, which lets the two halves of a split run side by
 side. Runner hosts are added with `ops/runner/worker.sh`; their names stay in local
 configuration.
+
+### Settings
+
+Everything an operator tunes is a repository variable, read by the workflows at run
+time. Unset, each falls back to today's behaviour, so the workflows can land before any
+variable exists. Only the batch size, the wait and the parallel-check count live in the
+queue's own configuration file and change by pull request.
+
+| Variable | Holds | Unset means |
+|---|---|---|
+| `GX_BATCH_RUNS_ON` | label list for batch jobs, as JSON | `["self-hosted","gaussian"]` |
+| `GX_PR_RUNS_ON` | label list for `pr` jobs, as JSON | `["self-hosted","gaussian"]` |
+| `GX_TEST_SHARDS` | number of `test` jobs | 1 |
+| `GX_BENCH_SHARDS` | number of `bench` jobs | 1 |
+| `QUEUE_ENGINE` | `native` or `batch` | `native` |
 
 ## Migration and rollback
 
