@@ -667,10 +667,9 @@ fn a_real_protection_creature_cannot_be_enchanted_by_its_colour() {
 /// on the stack and how many `Attach` events the journal window holds
 /// (CR 303.4f, 701.3a, 702.6a). Every game still ends with a winner and no
 /// allocation (asserted by `tests/real_commander.rs`; counted here).
-#[test]
-fn commander_games_cast_and_attach_real_attachments() {
+fn commander_games(seeds: std::ops::RangeInclusive<u64>) {
     const FAMILY: &str = "Aura or Equipment";
-    for seed in 1..=8u64 {
+    for seed in seeds {
         let Some(r) = gx_bench::transition::n4::real_cmdr_play(seed, 240).expect("the game runs")
         else {
             println!("real_attached: SKIP: {}", ogram::ABSENT);
@@ -700,4 +699,25 @@ fn commander_games_cast_and_attach_real_attachments() {
             ring.oldest()
         );
     }
+}
+
+/// The eight seeds in four tests of two (Bazel runs them as two targets).
+#[test]
+fn commander_games_cast_and_attach_real_attachments_seeds_1_2_shard_a() {
+    commander_games(1..=2);
+}
+
+#[test]
+fn commander_games_cast_and_attach_real_attachments_seeds_3_4_shard_a() {
+    commander_games(3..=4);
+}
+
+#[test]
+fn commander_games_cast_and_attach_real_attachments_seeds_5_6_shard_b() {
+    commander_games(5..=6);
+}
+
+#[test]
+fn commander_games_cast_and_attach_real_attachments_seeds_7_8_shard_b() {
+    commander_games(7..=8);
 }

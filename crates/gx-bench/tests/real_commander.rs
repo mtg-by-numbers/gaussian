@@ -19,8 +19,6 @@ use gx_bench::transition::n4;
 
 /// Turns a game may take before the test calls it stuck.
 const TURNS: u32 = 240;
-/// The seeds played.
-const SEEDS: [u64; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
 
 fn skip() {
     println!("real_commander: SKIP: {}", gx_front::ogram::ABSENT);
@@ -65,110 +63,128 @@ fn the_four_decks_are_legal_commander_decks() {
     }
 }
 
-/// Eight seeds, each played to its end: zero allocations while armed, zero
-/// counted stalls, four commanders, a winner (CR 104.2a), and the same
-/// chain hash for the same seed (no pinned number).
-#[test]
-fn eight_commander_games_end_with_a_winner() {
-    let mut fam_cards: BTreeMap<&str, (usize, usize, usize, usize)> = BTreeMap::new();
+/// One seed played to its end: zero allocations while armed, zero counted
+/// stalls, four commanders, a winner (CR 104.2a). Returns the chain hash,
+/// or `None` when the release is absent. The eight seeds are one test
+/// function each (`seed_tests!`), so Bazel runs them as separate targets.
+fn commander_game(seed: u64) -> Option<u64> {
+    let Some(r) = n4::real_cmdr_play(seed, TURNS).unwrap_or_else(|e| panic!("seed {seed}: {e:?}"))
+    else {
+        skip();
+        return None;
+    };
+    let s = &r.stats;
+    let tax = r
+        .casts
+        .iter()
+        .flatten()
+        .map(|&c| u32::from(c.saturating_sub(1)) * 2)
+        .max()
+        .unwrap_or(0);
+    let from_command: u32 = r.casts.iter().flatten().map(|&c| u32::from(c)).sum();
+    let dealt: u32 = r.cmd_damage.iter().map(|d| d.0).sum();
+    println!(
+        "real_commander: seed {seed} turns={} decisions={} casts={} commander_casts={from_command} highest_tax={tax} activations={} commander_damage={dealt} trigger_puts={} trigger_drops={} over={} winners={:#06b} life={:?}",
+        s.turns,
+        s.decisions,
+        s.casts,
+        r.cmdr.activations,
+        r.reach.puts,
+        r.reach.drops,
+        s.over,
+        s.winners,
+        s.life
+    );
+    println!(
+        "real_commander: seed {seed} by_kind[priority,mana,attackers,blockers,choose,mulligan,order]={:?} by_topic[plain,mana,target,announce,hand,permanent,yesno,replacement,state]={:?}",
+        s.by_kind, r.cmdr.by_topic
+    );
+    // Each loser by cause: life (704.5a), commander damage (704.6c),
+    // poison (704.5c), an empty library (704.5b), else other.
     let mut lost = [0usize; 5];
-    let mut first_hash = None;
-    for (i, &seed) in SEEDS.iter().enumerate() {
-        let Some(r) =
-            n4::real_cmdr_play(seed, TURNS).unwrap_or_else(|e| panic!("seed {seed}: {e:?}"))
-        else {
-            return skip();
+    for seat in 0..4 {
+        if s.winners & (1 << seat) != 0 {
+            continue;
+        }
+        let cause = if s.life[seat] <= 0 {
+            0
+        } else if r.cmd_damage[seat].1 >= 21 {
+            1
+        } else if r.poison[seat] >= 10 {
+            2
+        } else if r.drew_empty & (1 << seat) != 0 {
+            3
+        } else {
+            4
         };
-        let s = &r.stats;
-        let tax = r
-            .casts
-            .iter()
-            .flatten()
-            .map(|&c| u32::from(c.saturating_sub(1)) * 2)
-            .max()
-            .unwrap_or(0);
-        let from_command: u32 = r.casts.iter().flatten().map(|&c| u32::from(c)).sum();
-        let dealt: u32 = r.cmd_damage.iter().map(|d| d.0).sum();
-        println!(
-            "real_commander: seed {seed} turns={} decisions={} casts={} commander_casts={from_command} highest_tax={tax} activations={} commander_damage={dealt} trigger_puts={} trigger_drops={} over={} winners={:#06b} life={:?}",
-            s.turns,
-            s.decisions,
-            s.casts,
-            r.cmdr.activations,
-            r.reach.puts,
-            r.reach.drops,
-            s.over,
-            s.winners,
-            s.life
-        );
-        println!(
-            "real_commander: seed {seed} by_kind[priority,mana,attackers,blockers,choose,mulligan,order]={:?} by_topic[plain,mana,target,announce,hand,permanent,yesno,replacement,state]={:?}",
-            s.by_kind, r.cmdr.by_topic
-        );
-        // Each loser by cause: life (704.5a), commander damage (704.6c),
-        // poison (704.5c), an empty library (704.5b), else other.
-        for seat in 0..4 {
-            if s.winners & (1 << seat) != 0 {
-                continue;
-            }
-            let cause = if s.life[seat] <= 0 {
-                0
-            } else if r.cmd_damage[seat].1 >= 21 {
-                1
-            } else if r.poison[seat] >= 10 {
-                2
-            } else if r.drew_empty & (1 << seat) != 0 {
-                3
-            } else {
-                4
-            };
-            lost[cause] += 1;
+        lost[cause] += 1;
+    }
+    assert_eq!(s.allocs, 0, "seed {seed}: the engine allocated while armed");
+    assert_eq!(r.cmdr.stalls, 0, "seed {seed}: capacity stalls");
+    assert_eq!(s.commanders, 4, "seed {seed}: every seat has a commander");
+    assert!(
+        s.over && s.winners != 0,
+        "seed {seed}: the game ended with a winner"
+    );
+    let mut fam_cards: BTreeMap<&str, (usize, usize, usize, usize)> = BTreeMap::new();
+    for fam in &r.families {
+        fam_cards.entry(fam).or_default().0 += 1;
+    }
+    for (k, fam) in r.families.iter().enumerate() {
+        let id = k + 1;
+        let e = fam_cards.entry(fam).or_default();
+        if r.reach.counts.cast[id] > 0 {
+            e.1 += 1;
         }
-        assert_eq!(s.allocs, 0, "seed {seed}: the engine allocated while armed");
-        assert_eq!(r.cmdr.stalls, 0, "seed {seed}: capacity stalls");
-        assert_eq!(s.commanders, 4, "seed {seed}: every seat has a commander");
-        assert!(
-            s.over && s.winners != 0,
-            "seed {seed}: the game ended with a winner"
-        );
-        if i == 0 {
-            for fam in &r.families {
-                fam_cards.entry(fam).or_default().0 += 1;
-            }
+        if r.reach.counts.activated[id] > 0 {
+            e.2 += 1;
         }
-        for (k, fam) in r.families.iter().enumerate() {
-            let id = k + 1;
-            let e = fam_cards.entry(fam).or_default();
-            if r.reach.counts.cast[id] > 0 {
-                e.1 += 1;
-            }
-            if r.reach.counts.activated[id] > 0 {
-                e.2 += 1;
-            }
-            if r.reach.counts.triggered[id] > 0 {
-                e.3 += 1;
-            }
-        }
-        if i == 0 {
-            first_hash = Some(r.reach.hash());
+        if r.reach.counts.triggered[id] > 0 {
+            e.3 += 1;
         }
     }
-    // Determinism: the first seed again gives the same chain hash.
-    let again = n4::real_cmdr_play(SEEDS[0], TURNS)
-        .unwrap_or_else(|e| panic!("{e:?}"))
-        .map(|r| r.reach.hash());
-    assert_eq!(again, first_hash, "the same seed gives the same chain hash");
     println!(
-        "real_commander: losers life={} commander_damage={} poison={} empty_library={} other={}",
+        "real_commander: seed {seed} losers life={} commander_damage={} poison={} empty_library={} other={}",
         lost[0], lost[1], lost[2], lost[3], lost[4]
     );
     println!(
-        "real_commander: family\tcards\tcast_seeds\tactivated_seeds\ttriggered_seeds (card-seeds over {} seeds)",
-        SEEDS.len()
+        "real_commander: seed {seed} family\tcards\tcast\tactivated\ttriggered (cards of the seed's four decks)"
     );
     for (f, (n, c, a, t)) in &fam_cards {
-        println!("real_commander: family {f}\t{n}\t{c}\t{a}\t{t}");
+        println!("real_commander: seed {seed} family {f}\t{n}\t{c}\t{a}\t{t}");
     }
+    Some(r.reach.hash())
+}
+
+macro_rules! seed_tests {
+    ($($name:ident: $seed:expr,)*) => {
+        $(
+            #[test]
+            fn $name() {
+                commander_game($seed);
+            }
+        )*
+    };
+}
+
+seed_tests! {
+    a_commander_game_ends_with_a_winner_seed_1_shard_a: 1,
+    a_commander_game_ends_with_a_winner_seed_2_shard_a: 2,
+    a_commander_game_ends_with_a_winner_seed_3_shard_a: 3,
+    a_commander_game_ends_with_a_winner_seed_4_shard_b: 4,
+    a_commander_game_ends_with_a_winner_seed_5_shard_b: 5,
+    a_commander_game_ends_with_a_winner_seed_6_shard_b: 6,
+    a_commander_game_ends_with_a_winner_seed_7_shard_c: 7,
+    a_commander_game_ends_with_a_winner_seed_8_shard_c: 8,
+}
+
+/// Determinism: a seed played twice gives the same chain hash (no pinned
+/// number).
+#[test]
+fn the_same_seed_gives_the_same_chain_hash_shard_c() {
+    let first = commander_game(1);
+    let again = commander_game(1);
+    assert_eq!(again, first, "the same seed gives the same chain hash");
 }
 
 /// The deck-list report: per list in `.cards/oracle-grammar/decks/`, the

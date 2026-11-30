@@ -38,4 +38,7 @@ gx_tests(
     lib = ":gx_server",
     compile_data = ["src/lib.rs", "tests/golden/wire.txt"],
     deps = DEPS,
+    shards = {
+        "record": ["a", "b", "c"],
+    },
 )

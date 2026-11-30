@@ -8,9 +8,12 @@ gx_alloc::install!();
 
 use gx_bench::suite;
 
-#[test]
-fn every_bench_runs_with_zero_allocations() {
-    for b in suite::all() {
+/// Every `PARTS`th bench from `part`: the benches are run in parts (one
+/// test function each, so Bazel runs them as separate targets).
+const PARTS: usize = 9;
+
+fn run_part(part: usize) {
+    for b in suite::all().skip(part).step_by(PARTS) {
         let r = (b.run)(3);
         if b.waiting.is_empty() {
             let r = r.unwrap_or_else(|e| panic!("{}@{}: {e:?}", b.name, b.seats));
@@ -24,6 +27,51 @@ fn every_bench_runs_with_zero_allocations() {
             );
         }
     }
+}
+
+#[test]
+fn every_bench_runs_with_zero_allocations_part_0_shard_a() {
+    run_part(0);
+}
+
+#[test]
+fn every_bench_runs_with_zero_allocations_part_1_shard_a() {
+    run_part(1);
+}
+
+#[test]
+fn every_bench_runs_with_zero_allocations_part_2_shard_a() {
+    run_part(2);
+}
+
+#[test]
+fn every_bench_runs_with_zero_allocations_part_3_shard_b() {
+    run_part(3);
+}
+
+#[test]
+fn every_bench_runs_with_zero_allocations_part_4_shard_b() {
+    run_part(4);
+}
+
+#[test]
+fn every_bench_runs_with_zero_allocations_part_5_shard_b() {
+    run_part(5);
+}
+
+#[test]
+fn every_bench_runs_with_zero_allocations_part_6_shard_c() {
+    run_part(6);
+}
+
+#[test]
+fn every_bench_runs_with_zero_allocations_part_7_shard_c() {
+    run_part(7);
+}
+
+#[test]
+fn every_bench_runs_with_zero_allocations_part_8_shard_c() {
+    run_part(8);
 }
 
 /// The checks behind each work count: no transition run restarts its game
