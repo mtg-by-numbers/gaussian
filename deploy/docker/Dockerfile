@@ -1,11 +1,13 @@
-# The gaussian demo image: gx-web serving gaussian's own browser client (web/).
+# The gaussian demo image: gx-web serving the reference web client, restyled.
 #
 #   docker build -f deploy/docker/Dockerfile -t gaussian .
 #   docker compose -f deploy/docker/compose.yaml up --build
 #
 # Three stages:
 #   server  builds gx-web with the repository's release profile (rust-toolchain.toml's Rust, --locked)
-#   client  builds the browser client from this repository's web/ (npm ci from its lockfile)
+#   client  builds the reference project's web client at GORGE_REF (tools/spike/pins.toml's
+#           [gorge] sha) with gaussian's overlay (deploy/client/overlay) copied over it;
+#           tools/web/client.sh does the same outside Docker
 #   final   a small pinned base, a non-root user, the binary, the built client, the entrypoint
 #
 # Card data is never baked in: entrypoint.sh fetches the pinned release into the
@@ -38,13 +40,22 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
  && install -D target/release/gx-web /out/gx-web
 
 FROM ${NODE_IMAGE} AS client
-WORKDIR /src/web
-COPY web/package.json web/package-lock.json ./
-RUN npm ci --no-audit --no-fund
-COPY web/index.html web/vite.config.ts web/svelte.config.js web/tsconfig.json ./
-COPY web/public public
-COPY web/src src
-RUN npm run build
+# The pinned commit of the reference project whose web/ is the browser client.
+ARG GORGE_REF=28d54c578e2addac839f9cc5b159087290a9160e
+ADD https://codeload.github.com/adams-shaun/gorge/tar.gz/${GORGE_REF} /tmp/gorge.tar.gz
+WORKDIR /src
+RUN tar -xzf /tmp/gorge.tar.gz --strip-components=1 --wildcards '*/web' \
+ && rm /tmp/gorge.tar.gz \
+ && mkdir -p server/gorged
+# The overlay replaces only the files replaced.sha256 names, and only while the
+# pinned originals are the ones it was written against; then the client's own build
+# (vite.config.ts writes the bundle to ../server/gorged/webdist).
+COPY deploy/client/replaced.sha256 /src/replaced.sha256
+RUN cd web && sha256sum -c /src/replaced.sha256
+COPY deploy/client/overlay/ web/
+RUN cd web \
+ && npm ci --no-audit --no-fund \
+ && npm run build
 
 FROM ${BASE_IMAGE} AS final
 # curl and ca-certificates: tools/cards/fetch.sh downloads the card release over HTTPS.
@@ -56,7 +67,9 @@ RUN apt-get update \
  && mkdir -p /gaussian/.cards /app/web /data \
  && chown 10001:10001 /gaussian/.cards /data
 COPY --from=server /out/gx-web /usr/local/bin/gx-web
-COPY --from=client /src/web/dist/ /app/web/
+COPY --from=client /src/server/gorged/webdist/ /app/web/
+# The client is the reference project's (Apache-2.0); its notice travels with it.
+COPY NOTICE LICENSE /usr/share/doc/gaussian/
 # What fetch.sh reads to find the pin; ogram.rs also makes crates/gx-front/ exist,
 # which the binary's compiled-in card path passes through.
 COPY crates/gx-front/src/ogram.rs /gaussian/crates/gx-front/src/ogram.rs

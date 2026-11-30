@@ -1,0 +1,15 @@
+gaussian
+Copyright 2026 the gaussian contributors
+
+This product includes software developed as part of the gorge project
+(https://github.com/adams-shaun/gorge), licensed under the Apache License,
+Version 2.0. The demo image's browser client is gorge's web client (web/),
+downloaded and built at the commit tools/spike/pins.toml pins; its source is not
+kept in this repository. The files under deploy/client/overlay/ that replace
+files of that client (listed in deploy/client/replaced.sha256) are modified
+copies of them, and each says so in its first lines.
+
+From gorge's NOTICE, as it pertains to that client:
+
+Magic: The Gathering and its card names are trademarks of Wizards of the Coast.
+gorge is not affiliated with or endorsed by Wizards of the Coast.

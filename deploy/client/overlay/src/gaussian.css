@@ -1,0 +1,211 @@
+/* gaussian's facelift for the reference web client (deploy/client/overlay).
+   Loaded after the client's own app.css; it only re-points the client's tokens
+   at gaussian's site palette (tools/site/assets/site.css) and adds a few rules
+   for states and the play surface. Dark is the default, as on the site; light
+   follows the system unless ?theme= pins one (src/main.ts). */
+
+:root {
+  /* type: the site's stacks, no downloaded fonts */
+  --font-ui: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif;
+  --font-data: ui-monospace, 'SF Mono', SFMono-Regular, 'Cascadia Mono', 'Roboto Mono', Menlo, Consolas, monospace;
+  --font-serif: 'Iowan Old Style', Charter, 'Bitstream Charter', 'Palatino Linotype', Palatino, Georgia, serif;
+  --radius: 6px;
+  --radius-card: 7px;
+
+  /* dark: the site's dark palette */
+  --felt: #111417;
+  --felt-lit: #1a1f24;
+  --felt-raised: #171b20;
+  --felt-sunk: #0b0d10;
+  --edge-felt: #2a3036;
+  --instrument: #161a1e;
+  --instrument-raised: #1d2228;
+  --edge-inst: #353c43;
+  --ink: #e4e8ec;
+  --ink-inst: #d3d9de;
+  --ink-dim: #9aa3ad;
+  --ink-faint: #6d7680;
+  /* you and the primary action: the site's accent; a legal choice: its
+     decision amber; attack and damage: a red that reads on both grounds */
+  --gilt: #5ec4bc;
+  --verdigris: #e0a640;
+  --ember: #ef6a55;
+  --shadow-lift: 0 12px 32px rgb(0 0 0 / 0.55);
+  --gx-focus: #8ad8d1;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    --felt: #f3f1ec;
+    --felt-lit: #fbfaf7;
+    --felt-raised: #ffffff;
+    --felt-sunk: #f8f7f4;
+    --edge-felt: #ddd8ce;
+    --instrument: #ffffff;
+    --instrument-raised: #f0eee8;
+    --edge-inst: #cfcac0;
+    --ink: #1c2128;
+    --ink-inst: #2a3038;
+    --ink-dim: #5d6570;
+    --ink-faint: #7d848d;
+    --gilt: #0b6e69;
+    --verdigris: #9a5f00;
+    --ember: #c2412f;
+    --shadow-lift: 0 10px 26px rgb(28 33 40 / 0.22);
+    --gx-focus: #0b6e69;
+    color-scheme: light;
+  }
+}
+
+:root[data-theme='light'] {
+  --felt: #f3f1ec;
+  --felt-lit: #fbfaf7;
+  --felt-raised: #ffffff;
+  --felt-sunk: #f8f7f4;
+  --edge-felt: #ddd8ce;
+  --instrument: #ffffff;
+  --instrument-raised: #f0eee8;
+  --edge-inst: #cfcac0;
+  --ink: #1c2128;
+  --ink-inst: #2a3038;
+  --ink-dim: #5d6570;
+  --ink-faint: #7d848d;
+  --gilt: #0b6e69;
+  --verdigris: #9a5f00;
+  --ember: #c2412f;
+  --shadow-lift: 0 10px 26px rgb(28 33 40 / 0.22);
+  --gx-focus: #0b6e69;
+  color-scheme: light;
+}
+
+/* The client paints its prompt dock and its stack tiles on fixed dark grounds
+   (it has no light theme of its own), so in the light theme those two keep the
+   dark tokens: a dark card on the light table, readable in both. */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) :is(.prompt-dock, .stack-tile) {
+    --felt: #111417;
+    --felt-lit: #1a1f24;
+    --felt-raised: #171b20;
+    --felt-sunk: #0b0d10;
+    --edge-felt: #2a3036;
+    --instrument: #161a1e;
+    --instrument-raised: #1d2228;
+    --edge-inst: #353c43;
+    --ink: #e4e8ec;
+    --ink-inst: #d3d9de;
+    --ink-dim: #9aa3ad;
+    --ink-faint: #6d7680;
+    --gilt: #5ec4bc;
+    --verdigris: #e0a640;
+    --ember: #ef6a55;
+    color-scheme: dark;
+  }
+}
+:root[data-theme='light'] :is(.prompt-dock, .stack-tile) {
+  --felt: #111417;
+  --felt-lit: #1a1f24;
+  --felt-raised: #171b20;
+  --felt-sunk: #0b0d10;
+  --edge-felt: #2a3036;
+  --instrument: #161a1e;
+  --instrument-raised: #1d2228;
+  --edge-inst: #353c43;
+  --ink: #e4e8ec;
+  --ink-inst: #d3d9de;
+  --ink-dim: #9aa3ad;
+  --ink-faint: #6d7680;
+  --gilt: #5ec4bc;
+  --verdigris: #e0a640;
+  --ember: #ef6a55;
+  color-scheme: dark;
+}
+
+body {
+  background: var(--felt);
+  color: var(--ink);
+  text-rendering: optimizeLegibility;
+}
+
+/* states: one focus ring, a pointer only where something happens, a dimmed
+   disabled control, and a quiet progress cursor while the client waits */
+:where(a, button, select, input, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--gx-focus);
+  outline-offset: 2px;
+}
+button:not(:disabled),
+select:not(:disabled),
+label:has(> input[type='radio']) {
+  cursor: pointer;
+}
+button,
+select,
+input,
+textarea {
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, opacity 120ms ease;
+}
+button:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+[aria-busy='true'] {
+  cursor: progress;
+}
+
+/* the lobby: the site's serif masthead and panel cards */
+.masthead h1 {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+[data-testid='playvsbot'] {
+  border-radius: 10px;
+  box-shadow: 0 1px 0 var(--edge-inst), 0 8px 24px rgb(0 0 0 / 0.12);
+}
+[data-testid='playvsbot'] h2 {
+  font-family: var(--font-serif);
+  font-size: var(--t-20);
+}
+[data-testid='playvsbot'] select,
+[data-testid='playvsbot'] textarea {
+  border-radius: var(--radius);
+}
+[data-testid='playvsbot'] select:hover:not(:disabled),
+[data-testid='playvsbot'] textarea:hover:not(:disabled) {
+  border-color: var(--gilt);
+}
+[data-testid='playvsbot'] > button:last-of-type:not(:disabled):hover {
+  filter: brightness(1.08);
+}
+.site-footer {
+  line-height: 1.5;
+}
+
+/* feedback is not collected by this server (POST /api/feedback answers 404),
+   so its badge is not offered */
+[data-feedback-button] {
+  display: none !important;
+}
+
+/* the lobby at phone width: the feed rail goes under the play panel instead of
+   taking the width beside it (the table's own layout at phone width is the
+   reference client's; see docs/hld/21-web-client.md, "The client") */
+@media (max-width: 720px) {
+  main.overview {
+    display: block !important;
+    height: auto !important;
+  }
+  main.overview > .rail {
+    position: static !important;
+    width: auto !important;
+    max-height: none !important;
+    border-left: 0 !important;
+    border-top: 1px solid var(--edge-inst);
+  }
+  main.overview .playstrip,
+  [data-testid='playvsbot'] {
+    max-width: none;
+  }
+}

@@ -252,6 +252,13 @@ pub fn pending(d: &Value, cx: &Cx<'_>, seq: i64, turn: i64) -> Pending {
         option(&mut w, cx, o, (act, ask), p.ids.len(), seat);
         p.ids.push(id);
     }
+    // The reference client concedes by answering a `concede` option; it
+    // has no session id (`crate::reference::concede` answers it).
+    if !matches!(kind, "attackers" | "blockers" | "trigger_order") {
+        w.obj().int("index", p.ids.len() as i64);
+        w.str("kind", "concede").str("label", "Concede");
+        w.int("player", i64::from(seat)).end_obj();
+    }
     w.end_arr();
     let (min, max) = match kind {
         "attackers" | "blockers" => (0, p.ids.len()),
