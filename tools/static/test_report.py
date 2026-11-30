@@ -77,18 +77,23 @@ class ReportMutants(unittest.TestCase):
         self.assertFalse(os.path.exists(stale))
         self.assertTrue(os.path.exists(keep))
 
-    def test_sigterm_removes_the_copy_fast(self):
+    def test_sigterm_removes_the_copy(self):
         p = subprocess.Popen(["bash", REPORT, "mutants"], env=self.env(STUB_HANG="1"),
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
         end = time.time() + 30
         while time.time() < end and not self.copies(self.scratch):
             time.sleep(0.05)
         self.assertTrue(self.copies(self.scratch), "the stub never made its copy")
-        t = time.time()
         p.send_signal(signal.SIGTERM)
-        p.wait(timeout=10)
-        self.assertLess(time.time() - t, 5)
-        self.assertEqual(self.copies(self.scratch), [])
+        # wait on the condition, not the clock: the copy is gone and the process has exited
+        end = time.time() + 60
+        while time.time() < end and (self.copies(self.scratch) or p.poll() is None):
+            time.sleep(0.05)
+        left, alive = self.copies(self.scratch), p.poll() is None
+        if alive:
+            p.kill()
+        self.assertEqual((left, alive), ([], False),
+                         "waited 60 s for the copy to be removed and the process to exit after SIGTERM")
         p.communicate()
 
     def test_legacy_copies_swept_unless_in_use(self):

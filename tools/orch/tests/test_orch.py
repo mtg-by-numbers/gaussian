@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ORCH = os.path.dirname(HERE)
@@ -40,6 +41,9 @@ def quiet(fn, *args):
         return fn(*args)
 
 
+ENV_ALLOW = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "CARGO_HOME", "RUSTUP_HOME")
+
+
 def write_exe(path, body):
     with open(path, "w") as f:
         f.write(body)
@@ -58,11 +62,15 @@ class Sandbox(unittest.TestCase):
         self.wts = os.path.join(self.tmp, "wt")
         for d in (self.bin, self.state, self.wts, os.path.join(self.state, "pr"), os.path.join(self.state, "bases")):
             os.makedirs(d, exist_ok=True)
-        self.env = dict(os.environ, PATH=self.bin + os.pathsep + os.environ["PATH"], ORCH_ROOT=self.tmp,
-                        ORCH_WORKTREES=self.wts, ORCH_STATE=self.state, ORCH_GH_REPO="owner/repo", ORCH_POLL="0",
-                        ORCH_TRIES="3", CALLS=os.path.join(self.tmp, "calls"))
-        for k in ("ORCH_BASE", "ORCH_REMOTE", "ORCH_RUN", "ORCH_SLICE", "ORCH_GIT_NAME", "ORCH_GIT_EMAIL"):
-            self.env.pop(k, None)
+        self.env = self.sandbox_env()
+
+    def sandbox_env(self):
+        """An allowlist, never the caller's environment: an ORCH_* name set outside must not reach a script."""
+        env = {k: os.environ[k] for k in ENV_ALLOW if k in os.environ}
+        env.update(PATH=self.bin + os.pathsep + os.environ["PATH"], ORCH_ROOT=self.tmp,
+                   ORCH_WORKTREES=self.wts, ORCH_STATE=self.state, ORCH_GH_REPO="owner/repo", ORCH_POLL="0",
+                   ORCH_TRIES="3", CALLS=os.path.join(self.tmp, "calls"))
+        return env
 
     def run_script(self, name, *args, **env):
         return subprocess.run([os.path.join(ORCH, name), *args], capture_output=True, text=True,
@@ -519,6 +527,12 @@ class PrepData(GitSandbox):
             f.write("{}")
 
     def test_fails_early_without_the_manifest(self):
+        # a card-data directory set in the caller's environment must not reach the script
+        data = os.path.join(self.tmp, "caller-data")
+        self.manifest(data)
+        with unittest.mock.patch.dict(os.environ, {"ORCH_CARD_DATA": data}):
+            self.env = dict(self.sandbox_env(), ORCH_SETUP="none")
+        self.assertNotIn("ORCH_CARD_DATA", self.env)
         r = self.run_script("prep.sh", "--no-gate", "p1")
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         self.assertIn("CARD DATA MISSING", r.stdout)

@@ -3,8 +3,8 @@
 
 The design is docs/hld/19-analytics.md. A row holds counts and kind names only, never card
 names or text. Sources, all in the repo: the CR ledger (gx-ledger's .spike/ledger.tsv), the
-scenario files and the mutation catalogue, the card census floors
-(crates/gx-compile/tests/census.counts), the bench baseline (docs/hld/spec/bench-baseline.json)
+scenario files and the mutation catalogue, the card census (the test run's counts; the floors in
+crates/gx-compile/tests/census.counts when no run), the bench baseline (docs/hld/spec/bench-baseline.json)
 and the review reports (docs/reports/*.md).
 
   python3 -I tools/analytics/analytics.py snapshot [--no-run] [--commit SHA] [--date ISO] [--pr N]
@@ -147,18 +147,40 @@ def ledger_from_roadmap(text):
     return {"source": "roadmap.json", "ids": n(m.group(2)), "follows": n(m.group(1))}
 
 
-def census(text, run=None):
-    """The census floors: card, lowered and compiled counts. The top refusing kinds are not
-    pinned (the file holds floors only); they come from the census run's printed lines."""
+COUNTS = ("cards", "lowered", "compiled")
+
+
+def census_counts(stdout):
+    """The three live counts the census test prints under its `census:` line, or None."""
+    got = {}
+    for line in stdout.split("\n"):
+        m = re.fullmatch(r"(cards|lowered|compiled)\t(\d+)", line)
+        if m:
+            got[m.group(1)] = int(m.group(2))
+    return got if len(got) == len(COUNTS) else None
+
+
+def census(text, run=None, counts=None):
+    """The census row: card, lowered and compiled counts. With `counts` (a run's printed lines)
+    they are the live counts, `source` is "run", and the pinned floors are kept as `floors` only
+    when they differ; without, the floors file's counts stand and `source` is "floors". The top
+    refusing kinds are not pinned (the file holds floors only); they come from the run's lines."""
     if not text:
         return None
     out = {"top": []}
     for line in text.strip().split("\n"):
         w = line.split("\t")
-        if w[0] in ("cards", "lowered", "compiled"):
+        if w[0] in COUNTS:
             out[w[0]] = int(w[1])
         elif w[0] == "top" and len(out["top"]) < TOP:
             out["top"].append([w[1], int(w[2])])
+    out["source"] = "floors"
+    if counts:
+        floors = {k: out.get(k) for k in COUNTS}
+        out.update(counts)
+        out["source"] = "run"
+        if floors != counts:
+            out["floors"] = floors
     if run:
         # `top` lives in census.top only (doc 19); the rest of the run is kept when it has rows
         if not out["top"]:
@@ -321,13 +343,13 @@ def scenarios(tree):
     return len([r for r in tree.list("scenarios") if r.endswith(".scn")])
 
 
-def row(tree, commit, date=None, pr=None, ledger=None, census_extra=None):
+def row(tree, commit, date=None, pr=None, ledger=None, census_extra=None, counts=None):
     """One row of measures for a tree."""
     if ledger is None:
         ledger = ledger_from_roadmap(tree.read("docs/roadmap.json"))
     return {"commit": commit, "date": date, "pr": pr, "ledger": ledger,
             "scenarios": scenarios(tree), "mutants": mutants(tree),
-            "census": census(tree.read(CENSUS), census_extra), "bench": bench(tree.read(BENCH)),
+            "census": census(tree.read(CENSUS), census_extra, counts), "bench": bench(tree.read(BENCH)),
             "reviews": reviews(tree)}
 
 
@@ -368,7 +390,7 @@ def put(data, new, replace):
                 new["pr"] = new["pr"] or r.get("pr")
                 # a --no-run measurement keeps the census run of the same pinned counts
                 old, cur = r.get("census") or {}, new.get("census") or {}
-                same = all(old.get(k) == cur.get(k) for k in ("cards", "lowered", "compiled"))
+                same = all(old.get(k) == cur.get(k) for k in COUNTS)
                 if cur and "run" not in cur and "run" in old and same:
                     cur["run"] = old["run"]
                 if cur and not cur.get("top") and old.get("top") and same:
@@ -419,14 +441,30 @@ def picture(rows):
     return out
 
 
-def delta(now, before, unit=""):
-    """The change since the previous row, as words; empty-safe."""
+def against(rows, get):
+    """(value, short commit) of the newest row in `rows` that carries the measure `get` reads, else None."""
+    for r in reversed(rows):
+        v = get(r)
+        if v is not None:
+            return v, r["commit"][:7]
+    return None
+
+
+def delta(now, before, bare=False):
+    """The change since the newest earlier row that carries the measure, as words. `before` is
+    `against`'s pair; `bare` leaves the commit off (a second figure sharing the first's)."""
     if now is None or before is None:
-        return "no earlier row to compare"
-    d = now - before
-    if d == 0:
-        return "unchanged since the previous row"
-    return f"{'+' if d > 0 else '-'}{abs(d):,}{unit} since the previous row"
+        return "no earlier row"
+    d, short = now - before[0], f" since <code>{before[1]}</code>"
+    if bare:
+        short = ""
+    return ("unchanged" if d == 0 else f"{'+' if d > 0 else '-'}{abs(d):,}") + short
+
+
+def pair(a, b, label):
+    """Two figures' deltas as one phrase; the commit is named once when both compare with the same row."""
+    same = a[1] is not None and b[1] is not None and a[1][1] == b[1][1]
+    return f"{delta(*a)}; {label} {delta(*b, bare=same)}"
 
 
 def bench4(r):
@@ -434,33 +472,35 @@ def bench4(r):
     return round(v) if v else None
 
 
-def tiles(now, prev):
-    """Stat tiles for the headline measures of the newest row: raw HTML the site styles (.stats)."""
+def tiles(now, earlier):
+    """Stat tiles for the headline measures of the newest row: raw HTML the site styles (.stats).
+    `earlier` is the rows before it; each tile compares with the newest of them that has its measure."""
     g = lambda r, k, sub: ((r or {}).get(k) or {}).get(sub)  # noqa: E731
-    p = prev or {}
-    rev, rev0 = now.get("reviews") or {}, p.get("reviews") or {}
-    blk, blk0 = (rev.get("findings") or {}).get("blocker"), (rev0.get("findings") or {}).get("blocker")
+    gk = lambda k, sub: (lambda r: g(r, k, sub))  # noqa: E731
+    rv = lambda r: (r.get("reviews") or {})  # noqa: E731
+    blocker = lambda r: (rv(r).get("findings") or {}).get("blocker")  # noqa: E731
+    cmp_ = lambda value, get: (value, against(earlier, get))  # noqa: E731
+    sc, mu = cmp_(now.get("scenarios"), lambda r: r.get("scenarios")), cmp_(now.get("mutants"), lambda r: r.get("mutants"))
+    rp, bl = cmp_(rv(now).get("reports"), lambda r: rv(r).get("reports")), cmp_(blocker(now), blocker)
     items = [
         ("Rule ids that follow", num(g(now, "ledger", "follows")), f"of {num(g(now, 'ledger', 'ids'))} rule ids",
-         delta(g(now, "ledger", "follows"), g(p, "ledger", "follows")), "rule-ledger"),
+         delta(*cmp_(g(now, "ledger", "follows"), gk("ledger", "follows"))), "rule-ledger"),
         ("Scenarios", num(now.get("scenarios")), f"and {num(now.get('mutants'))} mutants",
-         delta(now.get("scenarios"), p.get("scenarios")) + "; mutants " +
-         delta(now.get("mutants"), p.get("mutants")).replace(" since the previous row", ""), "rule-ledger"),
+         pair(sc, mu, "mutants"), "rule-ledger"),
         ("Pool cards that lower", num(g(now, "census", "lowered")), f"of {num(g(now, 'census', 'cards'))} pool cards",
-         delta(g(now, "census", "lowered"), g(p, "census", "lowered")), "card-reach"),
+         delta(*cmp_(g(now, "census", "lowered"), gk("census", "lowered"))), "card-reach"),
         ("Pool cards that compile", num(g(now, "census", "compiled")), "of the cards that lower",
-         delta(g(now, "census", "compiled"), g(p, "census", "compiled")), "card-reach"),
+         delta(*cmp_(g(now, "census", "compiled"), gk("census", "compiled"))), "card-reach"),
         ("Instructions per decision", num(bench4(now)), "four seats, bench baseline",
-         delta(bench4(now), bench4(prev)), "bench"),
-        ("Review reports", num(rev.get("reports")), f"{num(blk)} blockers filed",
-         delta(rev.get("reports"), rev0.get("reports")) + "; blockers " +
-         delta(blk, blk0).replace(" since the previous row", ""), "reviews"),
+         delta(*cmp_(bench4(now), bench4)), "bench"),
+        ("Review reports", num(rv(now).get("reports")), f"{num(blocker(now))} blockers filed",
+         pair(rp, bl, "blockers"), "reviews"),
     ]
     out = ['<div class="stats cols3">']
-    for q, v, unit, cmp_, href in items:
+    for q, v, unit, change, href in items:
         out.append(f'<a class="stat" href="#{href}"><span class="stat-q">{q}</span>'
                    f'<span class="stat-v">{v}</span><span class="stat-u">{unit}</span>'
-                   f'<span class="stat-c">{cmp_}</span></a>')
+                   f'<span class="stat-c">{change}</span></a>')
     out.append("</div>")
     return ["".join(out)]
 
@@ -476,8 +516,8 @@ def table_fold(now, first):
         ["Rule ids n/a, deferred", f"{num(led.get('n/a'))}, {num(led.get('deferred'))}", f"{num(led0.get('n/a'))}, {num(led0.get('deferred'))}", "`gx-ledger`"],
         ["Multiplayer ids still needing a four-seat pass", num(led.get('four_seat_needed')), num(led0.get('four_seat_needed')), "`gx-ledger`"],
         ["Scenarios, mutants", f"{num(now.get('scenarios'))}, {num(now.get('mutants'))}", f"{num(first.get('scenarios'))}, {num(first.get('mutants'))}", "`scenarios/`, mutation catalogue"],
-        ["Pool cards that lower", f"{num(cen.get('lowered'))} of {num(cen.get('cards'))}", num(cen0.get('lowered')), "census pin"],
-        ["Pool cards that compile", num(cen.get('compiled')), num(cen0.get('compiled')), "census pin"],
+        ["Pool cards that lower", f"{num(cen.get('lowered'))} of {num(cen.get('cards'))}", num(cen0.get('lowered')), "census run"],
+        ["Pool cards that compile", num(cen.get('compiled')), num(cen0.get('compiled')), "census run"],
         ["Instructions per decision, four seats", num(bench4(now)), num(b0), "bench baseline"],
         ["Review reports, blockers filed", f"{num(rev.get('reports'))}, {num((rev.get('findings') or {}).get('blocker'))}",
          f"{num(rev0.get('reports'))}, {num((rev0.get('findings') or {}).get('blocker'))}", "`docs/reports/`"],
@@ -540,6 +580,10 @@ def reach(cen):
             "  change frees by itself.",
             "- One change usually delivers several kinds together (\"if\", its comparison and \"you may\"),",
             "  so cards lacking two or three related kinds are freed in one step.", ""]
+    fl = cen.get("floors")
+    if fl:
+        out += [f"The pinned floors are {num(fl.get('cards'))}, {num(fl.get('lowered'))}, {num(fl.get('compiled'))};"
+                " the next re-pin raises them.", ""]
     return out
 
 
@@ -561,8 +605,7 @@ def text(data):
     out += [f"Latest row: commit {stamp}; {len(rows)} row{'s' if len(rows) != 1 else ''} of history since "
             f"`{first['commit'][:7]}`.", "",
             ""]
-    prev = rows[-2] if len(rows) > 1 else None
-    out += tiles(now, prev)
+    out += tiles(now, rows[:-1])
     out += [""]
     out += table_fold(now, first)
     out += ["## Rule ledger", "",
@@ -606,8 +649,7 @@ def text(data):
         f = rev.get("findings") or {}
         out += ["## Reviews", "",
                 "Findings filed in every [report](reports/README.md), by severity, and the latest review of main.", "",
-                "| Severity | " + " | ".join(SEVERITIES) + " |", "|---|" + "---:|" * len(SEVERITIES),
-                "| Findings filed | " + " | ".join(num(f.get(s, 0)) for s in SEVERITIES) + " |", ""]
+                "| Severity | Findings filed |", "|---|---:|"] + [f"| {s} | {num(f.get(s, 0))} |" for s in SEVERITIES] + [""]
         if latest:
             out += [f"Latest review of main: [{latest['report']}](reports/{latest['report']}.md), filed {latest['filed']}:"
                     f" {latest['blocker']} blockers, {latest['fix-soon']} fix-soon.", ""]
@@ -691,7 +733,7 @@ def snapshot(args):
     if not commit:
         print("analytics: no commit: pass --commit")
         return 2
-    extra = None
+    extra = counts = None
     if "--no-run" not in args:
         led = cargo("run", "-q", "-p", "gx-scenario", "--bin", "gx-ledger", "--", "--out", LEDGER_TSV)
         print(led.stdout.strip())
@@ -702,11 +744,14 @@ def snapshot(args):
         if cen.returncode or "census: SKIP" in cen.stdout:
             print("analytics: the census failed or skipped: no row written")
             return cen.returncode or 1
-        extra = census_run(cen.stdout)
+        extra, counts = census_run(cen.stdout), census_counts(cen.stdout)
+        if not counts:
+            print("analytics: the census printed no counts: no row written")
+            return 1
     ledger = ledger_from_tsv(WorkTree().read(os.path.relpath(LEDGER_TSV, ROOT)))
     data = load()
     put(data, row(WorkTree(), commit, opt["--date"], int(opt["--pr"]) if opt["--pr"] else None,
-                  ledger, extra), replace=True)
+                  ledger, extra, counts), replace=True)
     finish(data)
     print(f"analytics: {commit[:12]}: {len(data['rows'])} rows")
     return 0
