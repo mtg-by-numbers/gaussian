@@ -25,7 +25,11 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     } else {
         match announcing(&spell, cx.read(at + PART, 1) as u8) {
             Some(Announce::Mode) => (0, u32::from(spell.modes).min(MAX_MODES) - 1),
-            Some(Announce::X) => (0, u32::from(x_max(cx, f, seat, &spell, o))),
+            Some(Announce::X) => match x_max(cx, f, seat, &spell, o) {
+                Ok(m) => (0, u32::from(m)),
+                // A stalled bound offers nothing, as a stalled listing does.
+                Err(_) => return,
+            },
             None => return,
         }
     };
@@ -76,7 +80,7 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             }
             Some(Announce::X) => {
                 let seat = cx.read(at + SEAT, 1) as u8;
-                if v > u32::from(x_max(cx, f, seat, &spell, o)) {
+                if v > u32::from(x_max(cx, f, seat, &spell, o)?) {
                     return Err(StepError::OutOfRange);
                 }
                 cx.set(at + X_AT, 2, u64::from(v))?;
@@ -170,21 +174,24 @@ pub(super) fn command_tax<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 /// The largest X `seat` can pay on top of `spell`'s total and the commander
 /// tax (CR 107.3a, 601.2f, 903.8; 05 "X max"): payability is monotone in the
 /// generic count, so a binary search over the units the pool and its mana
-/// abilities could make.
+/// abilities could make. The total is the one stage `TOTAL` locks, with the
+/// battlefield's cost increases and reductions at X = 0 (CR 118.7); a
+/// seventeenth modifier is the same counted stall.
 pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
     spell: &Spell<'_>,
     o: ObjRef,
-) -> u8 {
+) -> Result<u8, StepError> {
     // Cast without paying its mana cost: X is 0 (CR 107.3b, 118.9; F24).
     if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE != 0 {
-        return 0;
+        return Ok(0);
     }
     let tax = command_tax(cx, f, o);
     let cells = super::super::activate::potential(cx, seat);
-    let base = locked_total(spell);
+    let (inc, red) = super::costmods::at_total(cx, o)?;
+    let base = crate::cost::total(&spell.cost, &[spell.additional], &inc, &red);
     let generic = base
         .get(gx_prog::spell::GENERIC)
         .copied()
@@ -207,5 +214,5 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             hi = mid - 1;
         }
     }
-    lo
+    Ok(lo)
 }
