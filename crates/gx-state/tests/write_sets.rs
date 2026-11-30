@@ -429,6 +429,7 @@ const UNREACHED: &[(K, &[&str])] = &[
     // The row names a batch id `next_batch` already took (its `batch_next`
     // is a `CONTROL` field); the fold itself changes nothing (#486).
     (K::EmptyBatch, &["CONTROL"]),
+    (K::DeathtouchSeen, &["DEATHTOUCHED"]),
 ];
 
 #[test]

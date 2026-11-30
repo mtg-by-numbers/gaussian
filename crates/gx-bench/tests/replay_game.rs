@@ -89,6 +89,7 @@ const NEVER_LOGGED: &[&str] = &[
     "SbaChecked",
     "EmptyBatch",
     "TailOwed",
+    "DeathtouchSeen",
 ];
 
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());

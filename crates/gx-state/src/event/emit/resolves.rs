@@ -45,6 +45,7 @@ impl<B: MarkOps> Regions<'_, B> {
             K::Tap
             | K::Untap
             | K::ClearDamage
+            | K::DeathtouchSeen
             | K::Unattach
             | K::ControlChange
             | K::TurnFaceUp

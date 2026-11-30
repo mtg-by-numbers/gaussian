@@ -525,7 +525,7 @@ The catalogue in [03](hld/03-events-journal.md), by event group: 63 kinds (0 to 
 | status | `Tap`, `Untap`, `PhaseOut`, `PhaseIn`, `TurnFaceUp`, `TurnFaceDown`, `SetFace`, `Attach`, `Unattach`, `ControlChange`, `Designate`, `Undesignate` |
 | counter | `AddCounters`, `RemoveCounters` |
 | life | `GainLife`, `LoseLife` |
-| damage | `MarkDamage`, `ClearDamage`, `DamageDealt` |
+| damage | `MarkDamage`, `ClearDamage`, `DamageDealt`, `DeathtouchSeen` |
 | mana | `AddMana`, `SpendMana`, `EmptyPool` |
 | stack | `PushSpell`, `PushAbility`, `PopStack`, `CastCommitted` |
 | choice | `ChoiceMade`, `SetDecision` |

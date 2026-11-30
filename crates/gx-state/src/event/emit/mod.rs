@@ -8,9 +8,8 @@
 //! the attempt pushed are dropped. Nothing panics and nothing allocates.
 //!
 //! Journal records are prior bytes of a record range ([`journal::region`]),
-//! with one compact exception: a zone fold's segment edit is one 8-byte
-//! `ORDER` record (remove at (header, index), insert at (header, index)),
-//! which rollback inverts, instead of the order array's moved bytes.
+//! but a zone fold's segment edit is one 8-byte `ORDER` record (remove and
+//! insert, each at (header, index)) that rollback inverts.
 
 use super::bytes::{self, CELL_BYTES, SLOT_BYTES, seat_at, slot_at};
 use super::facet::{self, FacetSet};
@@ -517,6 +516,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::Untap => self.fold_tap(ev, false),
             K::MarkDamage => self.fold_damage(ev, true),
             K::ClearDamage => self.fold_damage(ev, false),
+            K::DeathtouchSeen => self.fold_deathtouch_seen(ev),
             K::GainLife => self.fold_life(ev, true),
             K::LoseLife => self.fold_life(ev, false),
             K::AddCounters => self.fold_counters(ev, true),
@@ -572,8 +572,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::TurnFaceDown => self.fold_turn_face_down(ev),
             K::SetFace => self.fold_set_face(ev),
             K::CopyStack => self.fold_copy_stack(ev),
-            // An id taken with no row to carry it (03 `EmptyBatch`, #486):
-            // the row names it; `next_batch` already advanced the counter.
+            // 03 `EmptyBatch` (#486): the row names an id already taken.
             K::EmptyBatch => Ok((ObjRef::NONE, Touched::default())),
             other => Err(EmitError::Unsupported(other)),
         }
@@ -594,6 +593,7 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::Untap.mask()
     | K::MarkDamage.mask()
     | K::ClearDamage.mask()
+    | K::DeathtouchSeen.mask()
     | K::DamageDealt.mask()
     | K::GainLife.mask()
     | K::LoseLife.mask()

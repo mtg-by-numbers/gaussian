@@ -25,6 +25,9 @@ group! {
     LethalIgnored,
     /// Deathtouch damage is ignored (CR 704.5h).
     DeathtouchIgnored,
+    /// The deathtouch mark is not consumed by the check that reads it: it
+    /// stays while damage stays (CR 704.5h, 702.2b).
+    DeathtouchSticks,
     /// A creature's toughness reads at least 1 (CR 704.5f).
     ToughnessFloor,
     /// No card is legendary: the legend rule is skipped (CR 704.5j).
@@ -73,6 +76,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SbaOneAtATime, &["704.3"]),
     (M::LethalIgnored, &["704.5g"]),
     (M::DeathtouchIgnored, &["704.5h"]),
+    (M::DeathtouchSticks, &["702.12a"]),
     (M::ToughnessFloor, &["704.5f"]),
     (M::NoLegendRule, &["704.5j"]),
     (M::NoLoyaltyCheck, &["704.5i"]),
@@ -102,6 +106,8 @@ const CLEANUP: u8 = 11;
 pub(in crate::run::engine) struct Hidden {
     /// (slot, damage, status bits) hidden.
     slots: Vec<(usize, u16, u16)>,
+    /// Slots holding a deathtouch mark before the verb (DeathtouchSticks).
+    sticky: Vec<usize>,
     /// (seat, life) hidden.
     lives: Vec<(usize, i32)>,
     /// Departed seats' bits of the left mask (13-seat-header byte 4) hidden.
@@ -158,6 +164,23 @@ impl<G: Layout> Game<G> {
             }
             Mutation::LethalIgnored => (true, 0),
             Mutation::DeathtouchIgnored => (false, status::DEATHTOUCHED),
+            Mutation::DeathtouchSticks => {
+                // The check's clear is not staged: marks seen before the verb
+                // are put back after it, where damage is still marked.
+                let marked: Vec<usize> = {
+                    let r = self.g.regions();
+                    (0..r.slots.len())
+                        .filter(|&i| !zone::bit(r.free, i))
+                        .filter(|&i| {
+                            r.slots
+                                .get(i)
+                                .is_some_and(|s| s.status & status::DEATHTOUCHED != 0)
+                        })
+                        .collect()
+                };
+                h.sticky = marked;
+                return h;
+            }
             Mutation::TokensStay => (false, status::TOKEN),
             _ => return h,
         };
@@ -235,6 +258,12 @@ impl<G: Layout> Game<G> {
                 x.damage = x.damage.saturating_add(d);
                 x.status |= b;
             });
+        }
+        for &si in &h.sticky {
+            let marked = self.g.regions().slots.get(si).is_some_and(|x| x.damage != 0);
+            if marked {
+                self.write_slot(si, |x| x.status |= status::DEATHTOUCHED);
+            }
         }
         for &(s, l) in &h.lives {
             if self.g.regions().seats.get(s).is_some_and(|x| x.life == 1) {

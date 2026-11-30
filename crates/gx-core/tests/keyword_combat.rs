@@ -556,8 +556,9 @@ fn damage_infect_poisons_and_wither_shrinks() {
     );
 }
 
-/// CR 702.12b, 702.2b: indestructible survives lethal damage; a deathtouch
-/// source marks `DEATHTOUCHED`.
+/// CR 702.12b, 702.2b, 704.5h: indestructible survives lethal damage; a
+/// deathtouch source marks `DEATHTOUCHED`, which the check that read it
+/// consumed (the damage stays marked).
 #[test]
 fn damage_indestructible_survives_lethal_damage() {
     let mut w = W::new(14);
@@ -569,6 +570,7 @@ fn damage_indestructible_survives_lethal_damage() {
     let o = w.block(o, 0);
     w.finish(o);
     assert_eq!(w.zone(s), zone::battlefield(n4::N));
-    assert_ne!(w.g.slots[s.slot as usize].status & status::DEATHTOUCHED, 0);
+    assert_eq!(w.g.slots[s.slot as usize].status & status::DEATHTOUCHED, 0);
+    assert_ne!(w.g.slots[s.slot as usize].damage, 0);
     assert_eq!(w.life(def as usize), 16);
 }

@@ -196,6 +196,7 @@ choose:  704.5j legends whose controller changed since the gather (a departure e
 propose: batch = Undesignate(owner, CMDR_RETURN) per seat with a decided commander   # 903.9a
                + SbaChecked(seats with the drew-from-empty flag)                     # 704.5b
                + 704.5n, 704.5p, 704.5q rows for every set bit, a moving slot included
+               + DeathtouchSeen(slot) per 704.5h mark read, indestructible or not   # clears the mark
                + one move per set bit, in check then slot order (no zone: skipped)
                + SeatLeaves(losers)
          #   set bits: built checks only, each set read in place in the frame, a u64 word
@@ -205,6 +206,18 @@ leave:   left = losers whose left flag is set in the store                    # 
          act(800.4a tail of left + GameOver when one seat remains)            # a second batch
 done:    loop to gather while the pass performed anything (the first two rows are no action)
 ```
+
+**The deathtouch mark is read once** (704.5h, 702.2b). The `DEATHTOUCHED` status
+bit says a deathtouch source dealt damage since the last check. The refresh sets
+a separate check bit for every creature on the battlefield that carries it,
+destroyed or not (an indestructible creature has no 704.5h destroy candidate but
+has this one), and the pass stages one `DeathtouchSeen` row per such creature,
+before the moves of the same batch, so a destroy and the clear land together
+(704.3). The fold clears the bit and leaves the marked damage; damage dealt
+after the check sets it again. A creature that survives the check (indestructible,
+or its destroy replaced) is thus never destroyed later by a mark it already
+spent. The check takes index 7, the unused 704.5k slot, so the frame keeps its 23
+sets; the rows are bookkeeping, so a pass with only them performs nothing.
 
 The propose stage never copies the frame: it walks each built check's set
 where it lies in the frame, one u64 word at a time, and stops at the slot
@@ -248,7 +261,7 @@ controller follow; the new group is then open and its controller chooses
 Seat losses (704.5a to 704.5c, 704.6c) become one `SeatLeaves` row in the
 batch. The batch holds `Undesignate`, `SbaChecked`, `ZoneMove` (cause `Destroy`
 for 704.5g and 704.5h, a plain move to the graveyard for 704.5f),
-`RemoveCounters`, `Unattach` and `SeatLeaves`. The departure (800.4a: owned
+`RemoveCounters`, `Unattach`, `DeathtouchSeen` and `SeatLeaves`. The departure (800.4a: owned
 objects cease, control ends, controlled objects exiled, triggers and shields
 end) is a second batch on the frame's next entry, for the seats whose
 `SeatLeaves` the first batch emitted: a replacement that drops a `SeatLeaves`
@@ -442,6 +455,7 @@ cards in all zones:
 | Two legends with the same name: the controller keeps one; the other goes to the graveyard | 704.5j |
 | Toughness 0 with a regeneration shield: dies anyway | 704.5f |
 | Deathtouch 1 damage to a 5/5: dies; the deathtouch mark is cleared | 704.5h |
+| An indestructible creature dealt deathtouch damage survives; once it loses indestructible with the damage still marked, the next check leaves it alive | 704.5h, 702.2b |
 | A creature with two +1/+1 and one -1/-1 counter: one of each removed | 704.5q |
 | Both players at 0 life after one effect: draw | 704.5a, 104.4a |
 | A 10-pass chain (each death shrinks the next creature): all ten die | 704.3 |

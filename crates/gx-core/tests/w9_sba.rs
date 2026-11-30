@@ -150,6 +150,17 @@ fn reference(p: &Snap) -> Vec<Event> {
     if drew != 0 {
         out.push(Event::new(K::SbaChecked, 0).with_a(u32::from(drew)));
     }
+    if let Some(set) = p.sets.get(obj::DEATHTOUCH_SEEN) {
+        for (si, s) in p.slots.iter().enumerate() {
+            if set.get(si / 8).is_some_and(|b| b & (1 << (si % 8)) != 0) && s.zone != zone::NONE {
+                let o = ObjRef {
+                    slot: si as u16,
+                    incarnation: s.incarnation,
+                };
+                out.push(Event::new(K::DeathtouchSeen, 0).with_a(o.to_u32()));
+            }
+        }
+    }
     let exile = zone::exile(p.n);
     let has = |set: &[u8], i: usize| set.get(i / 8).is_some_and(|b| b & (1 << (i % 8)) != 0);
     let mut moved = vec![0u8; p.slots.len() / 8];
