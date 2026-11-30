@@ -33,6 +33,7 @@ pub mod lists;
 pub mod names;
 pub mod playable;
 mod reach;
+pub mod standins;
 
 pub use reach::{Reach, ReachCounts};
 

@@ -7,7 +7,7 @@
 //! <replacements> <yard>` runs one scaling op at one board point
 //! (docs/bench/scaling.md); `--list-scale` lists the registered base points.
 //! `gx-bench --decks <list>... [--play N] [--turns T] [--json <path>]
-//! [--counts] [--top K]` reports whether each Commander deck list (names,
+//! [--counts] [--top K] [--strip | --standins]` reports whether each Commander deck list (names,
 //! pasted form) is playable and why not, and plays the first four at one
 //! table (`gx_bench::real_cmdr::names::run`).
 
@@ -90,7 +90,7 @@ fn main() -> ExitCode {
         args.get(1).and_then(|n| n.parse::<u64>().ok()),
     ) else {
         eprintln!(
-            "usage: gx-bench <bench> <n> [seats] | --list | --decks <list>... [--play N] [--json <path>]"
+            "usage: gx-bench <bench> <n> [seats] | --list | --decks <list>... [--play N] [--json <path>] [--strip | --standins]"
         );
         return ExitCode::from(2);
     };

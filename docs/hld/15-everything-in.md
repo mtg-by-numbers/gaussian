@@ -732,6 +732,33 @@ and a list with two commanders is refused for play with the line "two
 commanders are not supported yet" (the report still covers it). Lists and reports stay outside the repository; the JSON path is
 refused inside it.
 
+**Real lists with stand-ins** (`gx-bench --decks <list>... --standins [--play N]`):
+until the classes behind the blocked cards land, a real list plays with each
+card the engine cannot run replaced, and every seat says so ("real list, N
+stand-ins"). The report keeps counting the real measure (`compiled=N/100`); the
+stand-in line follows it: `stood in: N cards (commander: yes|no); playable:
+yes|no`, then the stand-ins as Oracle id pairs (blocked, stand-in, primary
+type), never names.
+
+```mermaid
+flowchart LR
+  B["blocked card<br/>release facts"] --> F{"compiling pool cards<br/>same primary type<br/>identity inside the commander's<br/>Commander-legal, not in the list"}
+  F --> P["pick: closest mana value,<br/>then lowest Oracle id"]:::key
+  F -->|none| X["no stand-in: type, identity<br/>list not playable"]
+  C["blocked commander"] --> E{"legendary creature,<br/>identity exactly the commander's"}
+  E --> P
+  E -->|none| X
+```
+
+The primary type is the first of land, creature, planeswalker, battle, artifact,
+enchantment, instant, sorcery that the card has (CR 903.5b singleton, 903.5c
+identity; a commander is stood in by an exact identity, CR 903.3, 903.4). A land
+stands in for a land and its basic land types and mana stay inside the identity
+(CR 903.5d). A blocked card has no compiled row, so its type, mana value and
+identity come from the release's own record. `--standins` and `--strip` are
+refused together; lists with two commanders still report the deck check's
+verdict and are not seated.
+
 <details>
 <summary>Full numbers: card coverage by format, 8 rows</summary>
 
