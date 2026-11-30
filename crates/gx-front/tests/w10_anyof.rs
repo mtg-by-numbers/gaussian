@@ -4,6 +4,7 @@
 
 gx_alloc::install!();
 
+use gx_front::ir::ability::{Ability, TriggerEvent};
 use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, anyof};
 
@@ -15,25 +16,114 @@ fn refusal<T>(r: Result<T, String>) -> String {
     r.err().unwrap_or_default()
 }
 
-#[test]
-fn anyof_registers_no_kinds_yet() {
-    assert!(anyof::KINDS.is_empty());
-    assert_eq!(anyof::VERSION, "anyof/0");
+const SRC: &str = r#"{"kind":"SameObject","args":{"kind":"Source"}}"#;
+const BODY: &str = r#"{"instructions":[{"kind":"Effect","args":{"operation":{"kind":"Draw",
+    "args":{"players":{"kind":"All"},"amount":{"kind":"Constant","args":1}}}}}]}"#;
+
+fn enters(objects: &str) -> String {
+    format!(r#"{{"ZoneChange":{{"from":null,"to":"Battlefield","objects":{objects}}}}}"#)
+}
+
+fn attacks(objects: &str) -> String {
+    format!(r#"{{"Object":{{"event":"Attacks","objects":{objects}}}}}"#)
+}
+
+fn trigger(events: &[String]) -> Value {
+    json(&format!(
+        r#"{{"kind":"Triggered","args":{{"intervening_if":null,"limits":{{}},
+            "announcement":{{"modes":null,"targets":[]}},"body":{BODY},
+            "event":{{"AnyOf":[{}]}}}}}}"#,
+        events.join(",")
+    ))
 }
 
 #[test]
-fn anyof_hook_is_a_stub() {
-    let a = json(r#"{"kind":"Triggered","args":{"event":{"AnyOf":[]}}}"#);
-    assert!(anyof::abilities(&a).is_none());
+fn anyof_registers_its_kind() {
+    assert_eq!(anyof::KINDS, ["EventSpec::AnyOf"]);
+    assert_eq!(anyof::VERSION, "anyof/1");
+}
+
+/// CR 603.2: "whenever this enters or attacks" is two triggered abilities
+/// with one body.
+#[test]
+fn two_alternatives_are_two_abilities_with_equal_bodies() {
+    let a = trigger(&[enters(SRC), attacks(SRC)]);
+    let abs = anyof::abilities(&a).expect("taken").expect("lowers");
+    assert_eq!(abs.len(), 2);
+    let (
+        Ability::Triggered {
+            event: e0,
+            body: b0,
+        },
+        Ability::Triggered {
+            event: e1,
+            body: b1,
+        },
+    ) = (&abs[0], &abs[1])
+    else {
+        panic!("two triggered abilities");
+    };
+    assert!(matches!(e0, TriggerEvent::ZoneChange { .. }));
+    assert!(matches!(e1, TriggerEvent::Attacks(_)));
+    assert_eq!(b0, b1);
+    // The ability hook stays the single-event path: it still refuses.
+    assert_eq!(refusal(ability::ability(&a)), "EventSpec::AnyOf");
+}
+
+/// CR 603.2c: "this" and "another" cannot match one occurrence.
+#[test]
+fn this_and_another_are_disjoint() {
+    let other = format!(r#"{{"kind":"Not","args":{SRC}}}"#);
+    let a = trigger(&[attacks(SRC), attacks(&other)]);
+    let abs = anyof::abilities(&a).expect("taken").expect("lowers");
+    assert_eq!(abs.len(), 2);
+}
+
+/// CR 603.2c: two enters events that both admit the source would trigger
+/// one ability twice for one occurrence.
+#[test]
+fn overlapping_alternatives_refuse() {
+    let a = trigger(&[enters(SRC), enters(r#"{"kind":"Any"}"#)]);
+    let r = anyof::abilities(&a).expect("taken");
+    assert_eq!(refusal(r), "shape:any of overlap");
+}
+
+/// An alternative that does not lower refuses with its own kind.
+#[test]
+fn an_unlowered_alternative_refuses_by_its_kind() {
+    let bad = r#"{"Object":{"event":"Dies","objects":{"kind":"Any"}}}"#.to_string();
+    let a = trigger(&[enters(SRC), bad]);
+    let r = anyof::abilities(&a).expect("taken");
+    assert_eq!(refusal(r), "ObjectEvent::Dies");
 }
 
 #[test]
-fn anyof_site_keeps_todays_refusal() {
+fn limits_and_other_abilities_are_not_the_hooks() {
     let a = json(
-        r#"{"kind":"Triggered","args":{"intervening_if":null,"limits":{},
+        r#"{"kind":"Triggered","args":{"intervening_if":null,"limits":{"per_turn":1},
             "event":{"AnyOf":[]}}}"#,
     );
-    assert_eq!(refusal(ability::ability(&a)), "EventSpec::AnyOf");
+    assert!(anyof::abilities(&a).is_none());
+    let k = json(r#"{"kind":"Keyword","args":{"kind":"Flying"}}"#);
+    assert!(anyof::abilities(&k).is_none());
+    let one = json(r#"{"kind":"Triggered","args":{"event":{"Turn":{}}}}"#);
+    assert!(anyof::abilities(&one).is_none());
+}
+
+#[test]
+fn trigger_limits_refuse_as_before() {
+    // A printed limit is refused by `triggered`, as without the split.
+    let lim = json(&format!(
+        r#"{{"kind":"Triggered","args":{{"intervening_if":null,"limits":{{"per_turn":1}},
+            "announcement":{{"modes":null,"targets":[]}},"body":{BODY},
+            "event":{{"AnyOf":[{},{}]}}}}}}"#,
+        enters(SRC),
+        attacks(SRC)
+    ));
+    assert_eq!(
+        refusal(anyof::abilities(&lim).expect("taken")),
+        "shape:trigger limits"
+    );
 }
 
 /// Every ability of every face that lowers today and uses none of this
