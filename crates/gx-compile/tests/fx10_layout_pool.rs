@@ -12,6 +12,7 @@ use gx_compile::{effects, routine, tokens};
 use gx_front::{lower, ogram};
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
+use gx_ir::filter::CardType;
 use gx_ir::keyword::Keyword;
 
 /// How many ability rows `a` compiles to, and whether it is a keyword that
@@ -109,6 +110,17 @@ fn every_row_carries_its_own_ability_tables() {
                 if let Some(&want) = release.get(&l.oracle_id) {
                     let now = identity(&l.card);
                     off_after += usize::from(now != want);
+                    // CR 903.4c: reminder text is ignored, so a land whose
+                    // only off colours are its basic land types' reminder
+                    // text is the release's count, not a compile bug.
+                    if now != want {
+                        let reminder = basic_type_colours(&l.card.subtypes);
+                        assert!(
+                            l.card.types.contains(&CardType::Land) && now | reminder == want,
+                            "{}: identity {now:05b}, release {want:05b}: not reminder text alone",
+                            l.oracle_id
+                        );
+                    }
                     // The identity before the fix also took every choice's colours.
                     off_before += usize::from(now | choice_bits(&l.card) != want);
                 }
@@ -135,12 +147,23 @@ fn every_row_carries_its_own_ability_tables() {
         "identity got worse against the release"
     );
     // Every face still off is a land with a basic land type whose reminder
-    // text names mana (CR 903.4c ignores it; the release counts it): 10 basic
-    // lands and 20 two-type lands, none a compile bug.
-    assert_eq!(
-        off_after, 30,
-        "faces off the release, all reminder-text lands"
-    );
+    // text names mana (CR 903.4c ignores it; the release counts it), checked
+    // face by face above; the count grows as more lands compile.
     assert!(faces > 0, "no face compiled");
     assert_eq!(bad, 0, "faces whose row tables are not their ability's");
+}
+
+/// The WUBRG bits of the basic land types in `subtypes` (CR 305.6): the
+/// colours a basic land type's reminder text names.
+fn basic_type_colours(subtypes: &[String]) -> u8 {
+    subtypes.iter().fold(0, |b, t| {
+        b | match t.as_str() {
+            "Plains" => 1,
+            "Island" => 2,
+            "Swamp" => 4,
+            "Mountain" => 8,
+            "Forest" => 16,
+            _ => 0,
+        }
+    })
 }
