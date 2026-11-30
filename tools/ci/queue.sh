@@ -14,7 +14,15 @@
 # status is read-only. add refuses a draft, a pull request that is not open, one whose `pr`
 # check is not success, and one that changes a protected path (a prefix or file named in
 # .github/CODEOWNERS, or .mergify.yml) without the label owner-ok. It prints one line per pull
-# request, `queued #N` or `refused #N: why`, and exits 1 when any was refused.
+# request, `queued #N` or `refused #N: why`, and exits 1 when any was refused. status also prints
+# whether the ruleset restricts updates of the branch and who may bypass.
+#
+# Entry is by the queue app's comment command: after its refusals pass, add puts the label and
+# then posts the comment `@mergifyio queue` on the pull request. When the newest comment by the
+# current user is already that command and the label is already on, add does nothing and prints
+# `queued #N (already)`. remove takes the label off, and the app takes the pull request out of
+# the queue when the label goes. release enters the recorded pull requests through the same path
+# (label, then comment).
 #
 # hold writes the state file (a reason line, then one `number<TAB>time` line per pull request, in
 # the order the label was added) and then removes the label; it refuses when the file exists.
@@ -39,14 +47,16 @@
 # keys), so they are described here:
 #   - ruleset-native.json restores today's rules: the merge_queue rule and the required status
 #     `gate`, no bypass actors.
-#   - ruleset-batch.json is the same without the merge_queue rule, and lets the queue app (app id
-#     10562) bypass. The required status stays `gate`. Under the batch engine only batch commits
-#     carry `gate`, so a pull request's own head never satisfies it and only the queue app, which
-#     bypasses, can merge.
+#   - ruleset-batch.json has no merge_queue rule. Its required status is `pr` (the app adds the base
+#     branch's required status to its own conditions, and `gate` is a batch's status, which the
+#     pull request itself never has), and a second rule, `update`, restricts updates of the branch
+#     to bypass actors. The queue app (app id 10562) is the one bypass actor, so only it can move
+#     the branch; a hand merge is refused.
 #
 # Settings (environment variables, each with a discovered default):
 #   GX_REPO          OWNER/NAME (default: the origin remote's)
 #   GX_QUEUE_LABEL   the queue label (default: queue)
+#   GX_QUEUE_COMMAND the comment that queues a pull request (default: @mergifyio queue)
 #   GX_QUEUE_STATE   the hold's state file, never in the repository (default: $HOME/.config/gaussian/queue-hold.tsv)
 #   GX_RULESET_ID    the ruleset to edit (default: the one targeting the default branch that
 #                    carries a required_status_checks rule)
@@ -74,13 +84,14 @@ init() {
 		case "$GX_REPO" in */*) ;; *) die "cannot discover the repository; set GX_REPO=OWNER/NAME" ;; esac
 	fi
 	GX_QUEUE_LABEL=${GX_QUEUE_LABEL:-queue}
+	GX_QUEUE_COMMAND=${GX_QUEUE_COMMAND:-@mergifyio queue}
 	GX_QUEUE_STATE=${GX_QUEUE_STATE:-$HOME/.config/gaussian/queue-hold.tsv}
 	GX_CODEOWNERS=${GX_CODEOWNERS:-$ROOT/.github/CODEOWNERS}
 	GX_OWNER_LABEL=${GX_OWNER_LABEL:-owner-ok}
 	GX_PR_CHECK=${GX_PR_CHECK:-pr}
 	GX_BRANCH=${GX_BRANCH:-main}
 	GX_RELEASE_GAP=${GX_RELEASE_GAP:-1}
-	export GX_REPO GX_QUEUE_LABEL GX_QUEUE_STATE GX_CODEOWNERS GX_OWNER_LABEL GX_PR_CHECK GX_BRANCH GX_RELEASE_GAP
+	export GX_REPO GX_QUEUE_COMMAND GX_QUEUE_LABEL GX_QUEUE_STATE GX_CODEOWNERS GX_OWNER_LABEL GX_PR_CHECK GX_BRANCH GX_RELEASE_GAP
 }
 
 # ruleset_id: sets GX_RULESET_ID, finding the ruleset on the default branch with a required status.
@@ -97,6 +108,8 @@ ruleset_id() {
 	fi
 	export GX_RULESET_ID
 }
+
+ruleset_jq() { ghq api "repos/$GX_REPO/rulesets/$GX_RULESET_ID" --jq "$1"; }
 
 has_merge_queue() { # prints true or false
 	ghq api "repos/$GX_REPO/rulesets/$GX_RULESET_ID" --jq '[.rules[].type]|index("merge_queue")!=null'
@@ -147,6 +160,22 @@ protected_hit() {
 	return 0
 }
 
+# enter N: the label, then the queue command as a comment. Prints why and returns 1 on failure.
+enter() {
+	ghq pr edit "$1" --repo "$GX_REPO" --add-label "$GX_QUEUE_LABEL" >/dev/null || { echo "refused #$1: gh could not add the label"; return 1; }
+	ghq pr comment "$1" --repo "$GX_REPO" --body "$GX_QUEUE_COMMAND" >/dev/null || { echo "refused #$1: gh could not post the queue command"; return 1; }
+}
+
+# already_queued N: the label is on and the newest comment by the current user is the command.
+already_queued() {
+	local me newest
+	ghq pr view "$1" --repo "$GX_REPO" --json labels --jq '.labels[].name' | grep -qx "$GX_QUEUE_LABEL" || return 1
+	me=$(ghq api user --jq .login) || return 1
+	newest=$(ghq pr view "$1" --repo "$GX_REPO" --json comments --jq \
+		"[.comments[]|select(.author.login==\"$me\")|.body]|last // \"\"") || return 1
+	[ "$newest" = "$GX_QUEUE_COMMAND" ]
+}
+
 # try_add N: prints one line; returns 1 when refused.
 try_add() {
 	local n=$1 st dr why="" base engine check labels files hit
@@ -179,7 +208,11 @@ try_add() {
 		echo "refused #$n: $why"
 		return 1
 	fi
-	ghq pr edit "$n" --repo "$GX_REPO" --add-label "$GX_QUEUE_LABEL" >/dev/null || { echo "refused #$n: gh could not add the label"; return 1; }
+	if already_queued "$n"; then
+		echo "queued #$n (already)"
+		return 0
+	fi
+	enter "$n" || return 1
 	echo "queued #$n"
 }
 
@@ -235,7 +268,7 @@ cmd_release() {
 		fi
 		[ "$first" = 1 ] || sleep "$GX_RELEASE_GAP"
 		first=0
-		if ghq pr edit "$n" --repo "$GX_REPO" --add-label "$GX_QUEUE_LABEL" >/dev/null; then echo "released #$n"; else echo "failed to relabel #$n"; rc=1; fi
+		if enter "$n" >/dev/null; then echo "released #$n"; else echo "failed to relabel #$n"; rc=1; fi
 	done <"$GX_QUEUE_STATE"
 	[ "$rc" = 0 ] || { echo "queue: some labels failed; the hold file is kept" >&2; return 1; }
 	rm -f "$GX_QUEUE_STATE"
@@ -248,6 +281,7 @@ cmd_status() {
 	echo "engine: ${engine:-native}"
 	ruleset_id
 	echo "ruleset: $GX_RULESET_ID, merge_queue rule: $(has_merge_queue)"
+	echo "updates restricted: $(ruleset_jq '[.rules[].type]|index("update")!=null'), bypass: $(ruleset_jq '[.bypass_actors[]|.actor_type+" "+(.actor_id|tostring)+" ("+.bypass_mode+")"]|join(", ")' | sed 's/^$/none/')"
 	echo "queued (in order of labelling):"
 	local rows
 	rows=$(queued)
@@ -310,6 +344,15 @@ run_steps() { # run_steps: the first failure stops the tool and prints the rest
 	done
 }
 
+# rs_check MQ UPDATE CONTEXT: text of a check that the ruleset has (or lacks) the merge_queue rule,
+# has (or lacks) the update rule, and requires exactly that status context.
+rs_check() {
+	local api="gh api repos/$GX_REPO/rulesets/$GX_RULESET_ID --jq"
+	printf '%s' "test \"\$($api '[.rules[].type]|index(\"merge_queue\")!=null')\" = $1" \
+		" && test \"\$($api '[.rules[].type]|index(\"update\")!=null')\" = $2" \
+		" && test \"\$($api '[.rules[]|select(.type==\"required_status_checks\")|.parameters.required_status_checks[].context]|join(\",\")')\" = $3"
+}
+
 plan_cutover() {
 	local n nq cfg autos
 	nq="test \"\$(gh api graphql -f query='{repository(owner:\"${GX_REPO%/*}\",name:\"${GX_REPO#*/}\"){mergeQueue(branch:\"$GX_BRANCH\"){entries{totalCount}}}}' --jq '.data.repository.mergeQueue.entries.totalCount // 0')\" = 0"
@@ -319,9 +362,9 @@ plan_cutover() {
 	step "hold the queue" '@Q@ hold "cutover"' "test -e \"$GX_QUEUE_STATE\""
 	step "the batch engine" "gh variable set QUEUE_ENGINE --body batch --repo $GX_REPO" \
 		"test \"\$(gh variable get QUEUE_ENGINE --repo $GX_REPO)\" = batch"
-	step "the ruleset: no merge_queue rule, the queue app may bypass" \
+	step "the ruleset: no merge_queue rule, updates of $GX_BRANCH only by the queue app, the required status pr" \
 		"gh api -X PUT repos/$GX_REPO/rulesets/$GX_RULESET_ID --input ops/queue/ruleset-batch.json" \
-		"test \"\$(gh api repos/$GX_REPO/rulesets/$GX_RULESET_ID --jq '[.rules[].type]|index(\"merge_queue\")!=null')\" = false"
+		"$(rs_check false true pr)"
 	autos=$(ghq pr list --repo "$GX_REPO" --state open --limit 200 --json number,autoMergeRequest --jq '.[]|select(.autoMergeRequest!=null)|.number') || autos=""
 	for n in $autos; do
 		step "pull request #$n: auto-merge off, label on" "gh pr merge $n --disable-auto --repo $GX_REPO && @Q@ add $n" \
@@ -337,9 +380,9 @@ plan_rollback() {
 	step "hold the queue" '@Q@ hold "rollback"' "test -e \"$GX_QUEUE_STATE\""
 	step "the native engine" "gh variable set QUEUE_ENGINE --body native --repo $GX_REPO" \
 		"test \"\$(gh variable get QUEUE_ENGINE --repo $GX_REPO)\" = native"
-	step "the ruleset: the merge_queue rule back, no bypass" \
+	step "the ruleset: the merge_queue rule back, no bypass, the required status gate" \
 		"gh api -X PUT repos/$GX_REPO/rulesets/$GX_RULESET_ID --input ops/queue/ruleset-native.json" \
-		"test \"\$(gh api repos/$GX_REPO/rulesets/$GX_RULESET_ID --jq '[.rules[].type]|index(\"merge_queue\")!=null')\" = true"
+		"$(rs_check true false gate)"
 	for n in $rows; do
 		step "pull request #$n: label off, auto-merge on" "@Q@ remove $n && gh pr merge $n --auto --squash --repo $GX_REPO" \
 			"test \"\$(gh pr view $n --repo $GX_REPO --json autoMergeRequest --jq '.autoMergeRequest!=null')\" = true"

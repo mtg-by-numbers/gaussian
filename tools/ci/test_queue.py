@@ -23,7 +23,8 @@ LIVE = os.path.join(ROOT, ".spike", "ruleset-live.json")
 # Throwaway state lives under the checkout's untracked .spike/, never in a shared temp dir.
 SCRATCH = os.path.join(ROOT, ".spike", "queue-test")
 ENV_ALLOW = ("PATH", "LANG", "LC_ALL")
-WRITE = re.compile(r"^gh (pr edit|pr merge|variable set|api -X)")
+WRITE = re.compile(r"^gh (pr edit|pr comment|pr merge|variable set|api -X)")
+COMMAND = "@mergifyio queue"
 
 FAKE_GH = r'''#!%(py)s
 import json, os, sys
@@ -61,6 +62,9 @@ elif a[:2] == ["pr", "view"]:
         print(p["check"])
     elif field == "labels":
         print("\n".join(p["labels"]))
+    elif field == "comments":
+        mine = [c["body"] for c in p.get("comments", []) if c["login"] == S["user"]]
+        print(mine[-1] if mine else "")
     elif field == "baseRefName":
         print(p["base"])
     elif field == "autoMergeRequest":
@@ -75,6 +79,9 @@ elif a[:2] == ["pr", "edit"]:
     elif lab in p["labels"]:
         p["labels"].remove(lab)
     save()
+elif a[:2] == ["pr", "comment"]:
+    pr(a[2]).setdefault("comments", []).append({"login": S["user"], "body": opt("--body")})
+    save()
 elif a[:2] == ["pr", "merge"]:
     pr(a[2])["auto"] = "--auto" in a
     save()
@@ -88,19 +95,33 @@ elif a[:2] == ["variable", "set"]:
         save()
 elif a[:3] == ["api", "-X", "PUT"]:
     body = json.load(open(opt("--input")))
-    S["mq"] = any(r["type"] == "merge_queue" for r in body["rules"])
+    types = [r["type"] for r in body["rules"]]
+    S["mq"] = "merge_queue" in types
+    S["update"] = "update" in types
+    S["context"] = ",".join(c["context"] for r in body["rules"] if r["type"] == "required_status_checks"
+                            for c in r["parameters"]["required_status_checks"])
+    S["bypass"] = ", ".join("%%s %%s (%%s)" %% (b["actor_type"], b["actor_id"], b["bypass_mode"])
+                            for b in body["bypass_actors"])
     save()
 elif a[:2] == ["api", "graphql"]:
     print(S["queue_count"])
+elif a[:2] == ["api", "user"]:
+    print(S["user"])
 elif a[0] == "api":
     path = a[1].split("/", 3)[3]
     if path == "rulesets":
         print("11\n28358698")
     elif path.startswith("rulesets/"):
         rid, jq = path.split("/")[1], opt("--jq")
-        if "required_status_checks" in jq:
+        if "select(.target" in jq:
             if rid == "28358698":
                 print(rid)
+        elif "parameters" in jq:
+            print(S["context"])
+        elif "bypass_actors" in jq:
+            print(S["bypass"])
+        elif 'index("update")' in jq:
+            print(str(S["update"]).lower())
         else:
             print(str(S["mq"]).lower())
     elif path == "contents/.mergify.yml":
@@ -125,6 +146,10 @@ CODEOWNERS = """# comment
 def read(path):
     with open(path) as f:
         return f.read()
+
+
+def run_text(*cmd):
+    return subprocess.run(cmd, capture_output=True, text=True).stdout
 
 
 def pull(**kw):
@@ -153,6 +178,7 @@ class Sandbox(unittest.TestCase):
         self.env.update(PATH=self.bin + os.pathsep + os.environ["PATH"], HOME=self.tmp, FAKE=self.tmp,
                         GX_REPO="owner/repo", GX_QUEUE_STATE=self.hold, GX_CODEOWNERS=co, GX_RELEASE_GAP="0")
         self.state = {"prs": {}, "vars": {}, "mq": True, "queue_count": 0, "clock": 0,
+                      "user": "me", "update": False, "context": "gate", "bypass": "",
                       "config": "queue_rules:\n  - name: default\npull_request_rules:\n  - name: q\n    base=main\n"}
         self.state["vars"] = {"QUEUE_ENGINE": "batch"}
 
@@ -201,9 +227,33 @@ class Add(Sandbox):
         self.assertIn("refused #6: changes protected path .mergify.yml", out[5])
         self.assertIn("refused #7: changes protected path docs/glossary.md", out[6])
         self.assertEqual(out[7], "refused #8: not open (MERGED)")
-        adds = [c for c in self.writes() if "--add-label queue" in c]
-        self.assertEqual(adds, ["gh pr edit 4 --repo owner/repo --add-label queue",
-                                "gh pr edit 5 --repo owner/repo --add-label queue"])
+        self.assertEqual(self.writes(), [
+            "gh pr edit 4 --repo owner/repo --add-label queue",
+            "gh pr comment 4 --repo owner/repo --body " + COMMAND,
+            "gh pr edit 5 --repo owner/repo --add-label queue",
+            "gh pr comment 5 --repo owner/repo --body " + COMMAND])
+
+    def test_add_labels_then_comments_and_a_second_add_does_nothing(self):
+        self.put({1: pull()})
+        r = self.run_queue("add", "1")
+        self.assertEqual((r.returncode, r.stdout), (0, "queued #1\n"), r.stderr)
+        p = self.load()["prs"]["1"]
+        self.assertEqual(p["labels"], ["queue"])
+        self.assertEqual(p["comments"], [{"login": "me", "body": COMMAND}])
+        n = len(self.writes())
+        r = self.run_queue("add", "1")
+        self.assertEqual((r.returncode, r.stdout), (0, "queued #1 (already)\n"), r.stderr)
+        self.assertEqual(len(self.writes()), n)
+
+    def test_add_again_when_the_label_is_gone_or_the_comment_is_not_the_command(self):
+        self.put({1: pull(comments=[{"login": "me", "body": COMMAND}]),
+                  2: pull(labels=["queue"], comments=[{"login": "me", "body": COMMAND},
+                                                      {"login": "me", "body": "thanks"}]),
+                  3: pull(labels=["queue"], comments=[{"login": "me", "body": "x"},
+                                                      {"login": "other", "body": COMMAND}])})
+        r = self.run_queue("add", "1", "2", "3")
+        self.assertEqual(r.stdout.splitlines(), ["queued #1", "queued #2", "queued #3"], r.stderr)
+        self.assertEqual(len([c for c in self.writes() if c.startswith("gh pr comment")]), 3)
 
     def test_native_engine_refuses_the_default_branch_but_not_another_base(self):
         self.put({1: pull(), 2: pull(base="queue-lab")}, vars={})
@@ -222,6 +272,8 @@ class Add(Sandbox):
         r = self.run_queue("remove", "2")
         self.assertEqual((r.returncode, r.stdout), (0, "removed #2\n"), r.stderr)
         self.assertEqual(self.load()["prs"]["2"]["labels"], [])
+        self.assertEqual(len([c for c in self.writes() if "comment" in c]), 1)  # add's; remove posts none
+        self.assertIn("the app takes the pull request out of\nthe queue when the label goes", run_text(QUEUE, "--help"))
 
     def test_a_missing_pr_check_is_a_refusal(self):
         self.put({1: pull(check="none")})
@@ -260,7 +312,10 @@ class Hold(Sandbox):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("skipped #9: MERGED", r.stdout)
         self.assertEqual([c for c in self.writes()],
-                         ["gh pr edit 8 --repo owner/repo --add-label queue", "gh pr edit 7 --repo owner/repo --add-label queue"])
+                         ["gh pr edit 8 --repo owner/repo --add-label queue",
+                          "gh pr comment 8 --repo owner/repo --body " + COMMAND,
+                          "gh pr edit 7 --repo owner/repo --add-label queue",
+                          "gh pr comment 7 --repo owner/repo --body " + COMMAND])
         self.assertFalse(os.path.exists(self.hold))
         s = self.load()["prs"]
         self.assertLess(s["8"]["labeled"], s["7"]["labeled"])
@@ -298,7 +353,7 @@ class Hold(Sandbox):
         self.save()
         r = self.run_queue("status")
         self.assertEqual(r.returncode, 0, r.stderr)
-        for want in ("engine: native", "merge_queue rule: true", "#1  labelled 2026-01-01T00:00:05Z", "hold: none",
+        for want in ("engine: native", "merge_queue rule: true", "updates restricted: false, bypass: none", "#1  labelled 2026-01-01T00:00:05Z", "hold: none",
                      "GX_TEST_SHARDS: 2", "GX_BATCH_RUNS_ON: (unset)"):
             self.assertIn(want, r.stdout)
         self.assertEqual(self.writes(), [])
@@ -324,6 +379,14 @@ class Switch(Sandbox):
                      "tools/ci/queue.sh release", "check:"):
             self.assertIn(want, r.stdout)
         self.assertEqual(self.load(), self.state)
+
+    def test_cutover_checks_the_update_rule_and_pr_context_and_rollback_the_reverse(self):
+        out = self.run_queue("cutover").stdout
+        self.assertIn('index("update")!=null\')" = true', out)
+        self.assertIn('\')" = pr', out)
+        out = self.run_queue("rollback").stdout
+        self.assertIn('index("update")!=null\')" = false', out)
+        self.assertIn('\')" = gate', out)
 
     def test_rollback_without_apply_makes_no_write_call(self):
         r = self.run_queue("rollback")
@@ -387,6 +450,8 @@ class Switch(Sandbox):
         s = self.load()
         self.assertEqual(s["vars"]["QUEUE_ENGINE"], "batch")
         self.assertFalse(s["mq"])
+        self.assertTrue(s["update"])
+        self.assertEqual((s["context"], s["bypass"]), ("pr", "Integration 10562 (always)"))
         self.assertFalse(s["prs"]["20"]["auto"])
         for n in ("20", "21", "22"):
             self.assertIn("queue", s["prs"][n]["labels"], n)
@@ -400,6 +465,7 @@ class Switch(Sandbox):
         s = self.load()
         self.assertEqual(s["vars"]["QUEUE_ENGINE"], "native")
         self.assertTrue(s["mq"])
+        self.assertEqual((s["update"], s["context"], s["bypass"]), (False, "gate", ""))
         for n in ("21", "22"):
             self.assertTrue(s["prs"][n]["auto"], n)
             self.assertEqual(s["prs"][n]["labels"], [], n)
@@ -434,11 +500,19 @@ class Rulesets(unittest.TestCase):
         self.native = json.loads(read(NATIVE))
         self.batch = json.loads(read(BATCH))
 
-    def test_same_conditions_and_required_status(self):
+    def test_same_conditions_and_the_required_contexts_differ_by_design(self):
+        def context(body):
+            return rules(body)["required_status_checks"]["parameters"]["required_status_checks"]
+
         self.assertEqual(self.native["conditions"], self.batch["conditions"])
-        self.assertEqual(rules(self.native)["required_status_checks"], rules(self.batch)["required_status_checks"])
-        self.assertEqual(rules(self.native)["required_status_checks"]["parameters"]["required_status_checks"],
-                         [{"context": "gate"}])
+        self.assertEqual(context(self.native), [{"context": "gate"}])
+        self.assertEqual(context(self.batch), [{"context": "pr"}])
+        self.assertEqual(rules(self.native)["required_status_checks"]["parameters"]["strict_required_status_checks_policy"],
+                         rules(self.batch)["required_status_checks"]["parameters"]["strict_required_status_checks_policy"])
+
+    def test_batch_restricts_updates_native_does_not(self):
+        self.assertEqual(rules(self.batch)["update"], {"type": "update"})
+        self.assertNotIn("update", rules(self.native))
 
     def test_merge_queue_in_exactly_one(self):
         self.assertIn("merge_queue", rules(self.native))
