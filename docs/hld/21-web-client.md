@@ -125,7 +125,7 @@ four Commander decks the bench builds (`c1` to `c4`) and the four 20-life bench 
 (`b1` to `b4`, shown as not Commander decks). A visitor imports a deck as card names,
 which the server resolves through the card data set. A deck is offered for play only if
 every card is one the engine seats (it lowers and compiles) and it passes the Commander
-deck check (CR 903.5: one commander, 100 cards, no card the release or the card data lists as not legal or
+deck check (CR 903.5: one commander, 100 cards, no card the release lists as not legal or
 banned in Commander, copies, colour identity); otherwise the lobby shows why: how many cards the engine cannot
 play and which, or the deck check's reason in words. A list that fails either check is
 answered with those reasons and is not saved, so failed imports never fill the store (at
