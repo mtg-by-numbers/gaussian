@@ -74,7 +74,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.15e | Lifelink: simultaneous sources give separate life gain events | one `GainLife` per source in the event batch | `event` | follows |
 | 702.15f | Lifelink: redundant instances | sig bit, instances `redundant` | `compile` | none |
 | 702.19-702.19a | Trample: a static ability for attacking creatures' combat damage only | `gx-compile::keyword` sig bit | `compile` | follows |
-| 702.19b | Trample: lethal to every blocker first, then excess as chosen; lethal counts marked and same-step damage | amount `Choose` bounds in `CombatDamage` | `decision` | partial: excess split is never a choice: all to player |
+| 702.19b | Trample: lethal to every blocker first, then excess as chosen; lethal counts marked and same-step damage | `gx-core::control::combat` (its `assign`): amount `Choose` bounds (lethal before any damage passes the blockers; none past them once one is short) | `decision` | partial: excess split is never a choice: all to player |
 | 702.19c | Trample over planeswalkers: excess past the planeswalker's loyalty to its controller | amount `Choose` bounds with the planeswalker as a recipient | `decision` | deviates: Thrasta treated as plain trample; silent |
 | 702.19d | Trample: blocked with no blockers left assigns as though all were dealt lethal | `CombatDamage` recipient list | `frame` | follows |
 | 702.19e-702.19f | Trample over planeswalkers: removed planeswalker; without the ability none goes to the player | `CombatDamage` recipient list reads `Combatant.target` | `frame` | follows 1 of 2; deviates 702.19e: Thrasta treated as plain trample; silent |
@@ -105,11 +105,13 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 7 rows</summary>
+<summary>Full numbers: scenarios, 9 rows</summary>
 
 | Scenario | Proves |
 |---|---|
-| Deathtouch trampler 4 power, two 3-toughness blockers: 1 each, 2 to the player | 702.2c, 702.19b |
+| Deathtouch trampler 4 power, two 3-toughness blockers: 1 and 2 on them, 1 to the player (`702/trample-deathtouch-assigns-one.scn`) | 702.2c, 702.19b |
+| Trampler 6 power, one 2/2 blocker: all 6 on the blocker (`702/trample-puts-more-than-lethal-on-its-blocker.scn`) | 702.19b |
+| Trampler 6 power attacking a planeswalker, one 2/2 blocker: 5 on the blocker, 1 on the planeswalker (`702/trample-excess-goes-to-the-attacked-planeswalker.scn`) | 702.19b |
 | Double striker loses double strike after the first step: no second hit | 702.4c |
 | First striker given double strike after the first step: hits again | 702.4d |
 | Two lifelink sources in one event batch: two life gain events | 702.15e |

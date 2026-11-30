@@ -32,12 +32,12 @@
 
 use core::mem::offset_of;
 
-use gx_core::control::{Decision, DecisionKind, FrameKind, Topic, activate, frame_at};
+use gx_core::control::{Decision, DecisionKind, FrameKind, Topic, activate, choose, frame_at};
 use gx_core::legal::operand::{self, Action, Ref};
 use gx_core::legal::{class, class_of};
 use gx_state::event::{EmitStore, mana};
 use gx_state::store::d01_store_identity_zones::{Seat, Slot};
-use gx_state::store::d04_control_stack::TurnPlan;
+use gx_state::store::d04_control_stack::{FrameChoose, TurnPlan};
 use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::d09_sba::SbaFrame;
 use gx_state::store::{ObjRef, resolve};
@@ -63,6 +63,8 @@ const COST_BASE: u32 = 16;
 /// The `Sba` frame's open check byte (`crates/gx-core/src/control/sba.rs`
 /// `CHOICE`): [`obj::LEGEND`] or [`obj::COMMANDER_RETURN`].
 const SBA_CHOICE: usize = offset_of!(SbaFrame, choice);
+/// A `Choose` frame's choice byte (`control/choose.rs`).
+const CKIND: usize = offset_of!(FrameChoose, ckind);
 
 /// A read-only borrow of one store's regions and, when pulled current, its
 /// `chars` (06): what a hidden encoder reads, and what a [`SeatView`]
@@ -281,7 +283,9 @@ pub enum Operand {
     /// A seat by its absolute number: the starting-seat choice of the
     /// `Game` frame (`control/game.rs`, CR 103.1).
     Seat,
-    /// A plain number: a mode, X or divided share (`Topic::Announce`), no
+    /// A plain number: a mode, X or divided share (`Topic::Announce`), an
+    /// amount of combat damage (a `Choose` frame of `kind::DAMAGE`,
+    /// `control/combat/assign.rs`), no
     /// or yes (`Topic::YesNo`; the 903.9a offer of an `Sba` frame,
     /// `control/commander.rs`), a replacement-index entry with its decline
     /// bit (`Topic::Replacement`, `control/replace.rs`).
@@ -642,6 +646,17 @@ impl<'a> SeatView<'a> {
                 }
             }
             (Topic::Plain, FrameKind::Game) => Operand::Seat,
+            // An amount of combat damage (`control/combat/assign.rs`, CR 510.1c).
+            (Topic::Plain, FrameKind::Choose)
+                if self
+                    .b
+                    .frames
+                    .get(usize::from(f.at) + CKIND)
+                    .map(|&c| c & 0x0f)
+                    == Some(choose::kind::DAMAGE) =>
+            {
+                Operand::Number
+            }
             _ => Operand::Unknown,
         }
     }

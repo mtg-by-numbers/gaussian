@@ -265,3 +265,35 @@ fn the_cast_mutations_fail_at_the_fact_they_break() {
         assert!(msg.contains(want), "{m:?} {file}: {msg}");
     }
 }
+
+/// The damage division mutation (an engine that divides a blocked
+/// attacker's damage itself, CR 510.1c, 702.19b) kills each division
+/// scenario at the fact the chosen division fixes, not by a refusal.
+#[test]
+fn the_damage_division_mutation_fails_at_the_division() {
+    use run::engine::Mutation as M;
+    let root = ledger::root().expect("repo root");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+    let cases: [(&str, &str); 4] = [
+        ("510/blocked-attackers-divide-as-chosen.scn", "Zone"),
+        (
+            "702/trample-puts-more-than-lethal-on-its-blocker.scn",
+            "Life",
+        ),
+        (
+            "702/trample-excess-goes-to-the-attacked-planeswalker.scn",
+            "Counter",
+        ),
+        ("702/trample-deathtouch-assigns-one.scn", "Life"),
+    ];
+    for (file, want) in cases {
+        let path = root.join("scenarios").join(file);
+        let good = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, run::Outcome::Pass, "{file}");
+        let m = M::DamageAutoDivided;
+        let r = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::mutant(m));
+        let msg = format!("{:?}", r.outcome);
+        assert!(matches!(r.outcome, run::Outcome::Fail(_)), "{file}: {msg}");
+        assert!(msg.contains(want), "{file}: {msg}");
+    }
+}

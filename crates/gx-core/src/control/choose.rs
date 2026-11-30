@@ -47,7 +47,9 @@ use crate::legal::{Sink, arg_of, class, class_of, code};
 use gx_view::chars;
 use gx_view::derive::{Buffer, View, ViewId};
 
-// The families' kinds, one file each (`kind::FLOW`, `LIBRARY`, `MODAL`).
+// The families' kinds, one file each (`kind::FLOW`, `LIBRARY`, `MODAL`,
+// `DAMAGE`).
+mod damage;
 mod flow;
 mod library;
 mod modal;
@@ -69,6 +71,10 @@ macro_rules! family {
             }
             kind::MODAL => {
                 use self::modal as $m;
+                $e
+            }
+            kind::DAMAGE => {
+                use self::damage as $m;
                 $e
             }
             _ => $other,
@@ -108,8 +114,11 @@ pub mod kind {
     /// A choice the modal family poses (a mode, CR 700.2a): routed by
     /// `exec::choice`, handled in `choose/modal.rs`.
     pub const MODAL: u8 = 5;
+    /// An amount of combat damage for one recipient (CR 510.1c, 702.19b):
+    /// handled in `choose/damage.rs`, over `combat::assign`.
+    pub const DAMAGE: u8 = 6;
     /// The last kind: [`push`](super::push) refuses any past it.
-    pub const LAST: u8 = MODAL;
+    pub const LAST: u8 = DAMAGE;
 }
 
 /// `ckind` bit: every live seat chooses, in APNAP order.
@@ -331,6 +340,9 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let dest = cx.read(at + DEST, 2) as u16;
     let reg = byte(cx.g, at + REG);
     let n = cx.seats();
+    if k == kind::DAMAGE {
+        return damage::deliver_amount(cx, f).map(|()| 0);
+    }
     if answers(k) {
         let (asked, yes) = (byte(cx.g, at + SET), byte(cx.g, at + SET + 1));
         let start = byte(cx.g, at + START);
@@ -416,6 +428,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = f.at as usize;
     let max = byte(cx.g, at + MAX);
     let k = byte(cx.g, at + CKIND) & 0x0f;
+    if k == kind::DAMAGE {
+        return damage::answer(cx, f, action);
+    }
     pull_chars(cx)?;
     match class_of(action) {
         // `DONE` is legal only once `min` picks are made or nothing is left
@@ -468,6 +483,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 ) {
     if dk != DecisionKind::Choose || pull_chars(cx).is_err() {
         return;
+    }
+    if ckind(cx, f) & 0x0f == kind::DAMAGE {
+        return damage::list(cx, f, sink);
     }
     let v = cx.d.view();
     let g = &mut *cx.g;
