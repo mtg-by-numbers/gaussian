@@ -308,8 +308,14 @@ flowchart LR
   types" compiles to one mana ability per type, W U B R G then C order,
   each with the source ability's cost and the 605.1a bit (CR 106.1,
   605.1a); choosing the ability chooses the type, so there is no choice op
-  and no decision kind. A face holds at most 8 abilities; more is refused
-  `engine:ability count`.
+  and no decision kind. Only a mana ability splits: a choice in an ability
+  that is not one (a target, a library move) is refused `engine:mana choice
+  outside an ability` until a run-time choice op exists. A split ability's
+  token and effect tables are repeated on each of its rows, and a keyword
+  row (equip, fortify) has empty ones, so the tables stay row-aligned. A
+  choice of types prints no mana symbol, so it adds nothing to colour
+  identity (CR 903.4); named mana and equip and fortify costs do. A face
+  holds at most 8 abilities; more is refused `engine:ability count`.
 - **Flexible units.** A source whose two or more cost-free ready mana
   abilities each add one unit of the same class and attributes is one
   unit with a type mask; one with a single such ability adds fixed units
