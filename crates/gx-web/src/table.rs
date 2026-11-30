@@ -201,8 +201,12 @@ pub struct Table<P: Program> {
     /// Human answers taken so far, and the most the table takes.
     taken: usize,
     answer_cap: usize,
-    /// Stream frames, in order (`gx-web::frames`).
+    /// Stream frames not yet dropped, in order (`gx-web::frames`): frame
+    /// number `base + k` is at `k`. The hub drops those no open stream
+    /// still needs ([`Table::drop_frames_below`]).
     frames: Vec<String>,
+    /// How many frames came before `frames[0]`.
+    base: usize,
     /// Seats seen drawing from an empty library (CR 704.5b; a public
     /// `draw` event with no card).
     drew_empty: u8,
@@ -247,6 +251,7 @@ impl<P: Program> Table<P> {
             taken: 0,
             answer_cap: ANSWERS,
             frames: Vec::new(),
+            base: 0,
             drew_empty: 0,
             conceded: 0,
             ending: false,
@@ -300,14 +305,30 @@ impl<P: Program> Table<P> {
         self.session.hidden_from(self.cfg.human)
     }
 
-    /// The stream frames from index `from` on.
-    pub fn frames_from(&self, from: usize) -> &[String] {
-        self.frames.get(from..).unwrap_or_default()
+    /// The stream frames from number `from` on; `None` when `from` is
+    /// below the frames kept (they were dropped: the reader starts again
+    /// from the primer, as a new stream does).
+    pub fn frames_from(&self, from: usize) -> Option<&[String]> {
+        let k = from.checked_sub(self.base)?;
+        Some(self.frames.get(k..).unwrap_or_default())
     }
 
-    /// Frames so far.
+    /// Frames so far, dropped ones included: the number the next frame has.
     pub fn frame_count(&self) -> usize {
+        self.base + self.frames.len()
+    }
+
+    /// Frames still held in memory.
+    pub fn frames_held(&self) -> usize {
         self.frames.len()
+    }
+
+    /// Drops the frames numbered below `to` (at most all of them): the
+    /// oldest open stream's cursor, or the count when none is open.
+    pub fn drop_frames_below(&mut self, to: usize) {
+        let n = to.saturating_sub(self.base).min(self.frames.len());
+        self.frames.drain(..n);
+        self.base += n;
     }
 
     /// The last event's sequence number (0 before any).

@@ -83,6 +83,9 @@ struct Sub {
     ever: bool,
     /// Its place in the order streams were opened (the hub's counter).
     n: u64,
+    /// The number of the next frame it is owed, once primed; the table
+    /// keeps no frame below the smallest of these.
+    cursor: Option<usize>,
 }
 
 /// One table and its open streams.
@@ -93,9 +96,6 @@ pub struct Slot<P: Program> {
     /// The hub's request count at the last use of this table (or at its
     /// start): its age is counted from it.
     seen: u64,
-    /// Tables made in this slot so far: a stream whose table was replaced
-    /// (`POST /api/table`) is primed again.
-    epoch: u64,
     /// Makes the slot's next table (`POST /api/table`); `None` for a table
     /// that takes no deck.
     maker: Option<Maker<P>>,
@@ -103,13 +103,24 @@ pub struct Slot<P: Program> {
 
 impl<P: Program> Slot<P> {
     fn new(table: Table<P>, maker: Option<Maker<P>>) -> Self {
-        Self {
+        let mut s = Self {
             table,
             subs: BTreeMap::new(),
             seen: 0,
-            epoch: 0,
             maker,
-        }
+        };
+        s.trim();
+        s
+    }
+
+    /// Drops the table's frames no open stream still needs: those below
+    /// the oldest cursor, or all of them when no stream is primed (a new
+    /// stream starts from the primer, which is the board and not the
+    /// frames). Keeps a table's frames bounded by the slice just played
+    /// and the slowest stream's lag.
+    fn trim(&mut self) {
+        let to = self.subs.values().filter_map(|s| s.cursor).min();
+        self.table.drop_frames_below(to.unwrap_or(usize::MAX));
     }
 }
 
@@ -542,10 +553,11 @@ fn intent<P: Program>(t: &mut Table<P>, req: &Request) -> Result<(), crate::tabl
 /// done.
 pub fn bots<P: Program>(sh: &Shared<P>, id: &str) {
     loop {
-        let done = sh
-            .lock()
-            .by_id(id)
-            .is_none_or(|s| s.table.drain_some(SLICE));
+        let done = sh.lock().by_id(id).is_none_or(|s| {
+            let done = s.table.drain_some(SLICE);
+            s.trim();
+            done
+        });
         sh.changed.notify_all();
         if done {
             return;
@@ -630,7 +642,11 @@ fn make_table<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
     let out = out.map(|t| {
         let info = frames::table_info(&t);
         slot.table = t;
-        slot.epoch += 1;
+        // Every stream is primed again from the new table's board.
+        for sub in slot.subs.values_mut() {
+            sub.cursor = None;
+        }
+        slot.trim();
         info
     });
     drop(hub);

@@ -124,9 +124,7 @@ enum Next {
 }
 
 fn follow<P: Program>(s: &mut TcpStream, sh: &Shared<P>, id: &str) {
-    let mut cursor: Option<usize> = None;
     let mut idle = 0u32;
-    let mut epoch = sh.lock().by_sub(id).map_or(0, |s| s.epoch);
     loop {
         let next = {
             let mut hub = sh.lock();
@@ -134,14 +132,12 @@ fn follow<P: Program>(s: &mut TcpStream, sh: &Shared<P>, id: &str) {
                 let Some(slot) = hub.by_sub(id) else {
                     break hub.farewell.remove(id).map_or(Next::Close, Next::Last);
                 };
-                if slot.epoch != epoch {
-                    epoch = slot.epoch;
-                    cursor = None;
-                }
-                let Some(sub) = slot.subs.get(id).copied() else {
+                let Some(sub) = slot.subs.get_mut(id) else {
                     break Next::Close;
                 };
-                let out = pending_frames(&slot.table, sub, &mut cursor);
+                let out = pending_frames(&slot.table, sub);
+                let sub = *sub;
+                slot.trim();
                 if !out.is_empty() {
                     break Next::Frames(out);
                 }
@@ -187,20 +183,18 @@ fn follow<P: Program>(s: &mut TcpStream, sh: &Shared<P>, id: &str) {
     }
 }
 
-/// What stream `sub` is owed: the primer once, then frames past `cursor`.
-fn pending_frames<P: Program>(t: &Table<P>, sub: Sub, cursor: &mut Option<usize>) -> String {
+/// What stream `sub` is owed: the primer once, then the frames past its
+/// cursor. A cursor below the frames the table kept (or none) starts again
+/// with the primer, as a new stream does.
+fn pending_frames<P: Program>(t: &Table<P>, sub: &mut Sub) -> String {
     if !sub.focused {
         return String::new();
     }
-    match cursor {
-        None => {
-            *cursor = Some(t.frame_count());
-            frames::primer(t)
-        }
-        Some(c) => {
-            let out: String = t.frames_from(*c).concat();
-            *c = t.frame_count();
-            out
-        }
-    }
+    let kept = sub.cursor.and_then(|c| t.frames_from(c));
+    let out = match kept {
+        Some(f) => f.concat(),
+        None => frames::primer(t),
+    };
+    sub.cursor = Some(t.frame_count());
+    out
 }

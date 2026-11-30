@@ -103,7 +103,7 @@ ping, a re-subscribe or an idle stream is not. The dropped table is conceded fir
 streams get a last `match_end` frame (`aborted`, reason `inactivity`), and its link
 answers 404 afterwards. A tab closed on a table therefore cannot lock the lobby; a table
 in play, or one started a moment ago, is never taken, so a server whose every table is
-fresh answers 429. A table also takes at most 20,000 answers, then halts.
+fresh answers 429. A table also takes at most 20,000 answers, then halts. A table keeps its stream frames only from the oldest open stream's cursor on (none when no stream is open, since a stream starts from the board's primer, not from past frames); a stream whose cursor was dropped starts again from the primer.
 
 ```mermaid
 stateDiagram-v2

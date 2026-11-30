@@ -455,7 +455,10 @@ pub fn import_line(line: &str) -> Option<Result<(u16, String), String>> {
         return Some(Err("a card name is too long".into()));
     }
     if count == 0 || count > 99 {
-        return Some(Err(format!("{name}: count {count} is out of range")));
+        return Some(Err(format!(
+            "{:?}: count {count} is out of range",
+            crate::http::cut(name)
+        )));
     }
     Some(Ok((count, name.to_owned())))
 }

@@ -29,7 +29,7 @@ use gx_view::ce::part::Program;
 
 use crate::carddb::CardDb;
 use crate::decks::{self, Deck, Source, Store};
-use crate::http::{self, Request};
+use crate::http::{self, Request, cut};
 use crate::out::W;
 use crate::pool::{self, List, Pool};
 use crate::serve::{Shared, token_of};
@@ -299,11 +299,6 @@ fn answer<P: Program>(
     }
 }
 
-/// `s` cut to 80 characters, for an error text that echoes the client.
-fn cut(s: &str) -> String {
-    s.chars().take(80).collect()
-}
-
 /// `POST /api/decks`: reads, resolves, checks and saves a visitor's list. A
 /// list that fails the deck check is answered with its reasons and not
 /// saved (`"saved":false`).
@@ -400,7 +395,11 @@ fn resolve(db: &CardDb, commander: &str, text: &str) -> Result<List, String> {
         }
     }
     if !unknown.is_empty() {
-        let shown: Vec<String> = unknown.iter().take(10).map(|n| format!("{n:?}")).collect();
+        let shown: Vec<String> = unknown
+            .iter()
+            .take(10)
+            .map(|n| format!("{:?}", cut(n)))
+            .collect();
         return Err(format!(
             "{} card names are not known: {}",
             unknown.len(),
