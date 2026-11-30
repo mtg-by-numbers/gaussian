@@ -10,12 +10,5 @@
   "search_mark@8",
   "derive_dirty1@8",
   "real_cmdr_game@4"
- ],
- "queue": [
-  "legal@4",
-  "real_game@4",
-  "real_cmdr_game@4",
-  "transition@4",
-  "cast_resolve@4"
  ]
 }

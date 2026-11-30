@@ -19,6 +19,7 @@ TEXTUAL, 2 on a usage error, else 0.
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -105,15 +106,21 @@ def _run(cmd, cwd):
 
 
 def merge_conflicts(base, a_ref, b_ref, cwd=ROOT):
-    """Conflicted paths of merging `b_ref` onto `a_ref` over `base`; [] when clean. Raises on a git error."""
+    """Conflicted paths of merging `b_ref` onto `a_ref` over `base`; [] when clean. Raises on a git error.
+
+    Every ref is checked first, and a conflict is believed only when git also printed the merged
+    tree: an older git answers a bad ref with the same exit status as a conflict."""
+    for ref in (base, a_ref, b_ref):
+        if _run(["git", "rev-parse", "--verify", "--quiet", ref + "^{commit}"], cwd).returncode != 0:
+            raise RuntimeError(f"git merge-tree {a_ref} {b_ref}: {ref} is not a commit")
     p = _run(["git", "merge-tree", "--write-tree", "--name-only", "--merge-base", base, a_ref, b_ref], cwd)
     if p.returncode == 0:
         return []
-    if p.returncode != 1:
-        raise RuntimeError(f"git merge-tree {a_ref} {b_ref}: {p.stderr.strip()[-200:]}")
-    lines = p.stdout.splitlines()[1:]
+    lines = p.stdout.splitlines()
+    if p.returncode != 1 or not lines or not re.fullmatch(r"[0-9a-f]{40,64}", lines[0].strip()):
+        raise RuntimeError(f"git merge-tree {a_ref} {b_ref}: {(p.stderr or p.stdout).strip()[-200:]}")
     out = []
-    for ln in lines:
+    for ln in lines[1:]:
         if not ln.strip():
             break
         out.append(ln)

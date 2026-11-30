@@ -44,7 +44,7 @@ flowchart LR
 
 </details>
 
-The whole gate, as CI runs it: `tools/gate.sh` (last line `gate: PASS`, `gate: FAIL <step>` or `gate: TIMEOUT <what>`). Read its step list in the script itself; it is the source. What runs on a pull request, in the merge queue and on a schedule: AGENTS.md, "CI and the gate".
+The gate, as CI runs it: `tools/gate.sh --group static|lint|test|bench` (no argument: the pull request set; last line `gate: PASS`, `gate: FAIL <step>`, `gate: SKIP <reason>` or `gate: TIMEOUT <what>`). Read its step lists in the script itself; it is the source. What runs on a pull request, in the merge queue and on a schedule: AGENTS.md, "CI and the gate".
 
 ## Additive or sign-off?
 

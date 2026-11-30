@@ -17,7 +17,7 @@ TARGET = "gx-bench"
 EXTRA = (
     "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/",
     "tools/gen/", "alloc/", "tools/cards/", "tools/bench/", "docs/hld/spec/bench-baseline.json",
-    "tools/gate.sh", ".github/workflows/gate.yml", ".github/workflows/bench-main.yml",
+    "tools/gate.sh", "tools/ci/", ".github/workflows/gate.yml",
 )
 INCLUDE = re.compile(r'include(?:_str|_bytes)?!\(\s*(?:concat!\([^)]*\)|"([^"]+)")')
 

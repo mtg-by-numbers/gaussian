@@ -13,13 +13,20 @@ measurements) are indexed in [`docs/agents/README.md`](docs/agents/README.md).
 ## Before a PR
 
 ```sh
-tools/gate.sh                                   # the gate: last line `gate: PASS`, `gate: FAIL <step>` or `gate: TIMEOUT <what>`
+tools/gate.sh                                   # the pull request set: static, lint, test over the changed crates
 ```
 
-Run it before opening a PR. A PR merges only on a green gate: CI runs the same
-script (`.github/workflows/gate.yml`, self-hosted runners, never on fork PRs).
-It runs the spike checks, the generator tests, the reference client's checks,
-`bazelisk test //...`, clippy and `cargo fmt --check`.
+Run it before opening a PR; it says that it is the pull request set and that the queue runs
+the rest. The last line is `gate: PASS`, `gate: FAIL <step>`, `gate: SKIP <reason>` or
+`gate: TIMEOUT <what>`. The gate is four groups, each one CI job
+(`.github/workflows/gate.yml`, self-hosted runners, never on fork PRs):
+`tools/gate.sh --group static|lint|test|bench [--shard I/K] [--base SHA] [--pr]`.
+
+- `static`: the spike checks, every Python test, the generator tests, the reference client's
+  checks, shell, python, deny, no-alloc.
+- `lint`: clippy, `cargo fmt --check`, no-std, doctests, ratchet, fixtures.
+- `test`: `bazelisk test` over the shard's crates (`--pr`: only the crates the diff touches).
+- `bench`: `bench-regress` over the shard's gated rows (not in the pull request set).
 
 Add, check or remove a CI worker box with `ops/runner/worker.sh` ([`ops/runner/README.md`](ops/runner/README.md)).
 
@@ -31,7 +38,7 @@ It also runs the static checks in `tools/static/`; each step prints its tier:
   Apache-2.0-compatible licences, crates.io only, an explicit crate allowlist),
   `no-std` (core crates build for `x86_64-unknown-none`), `doctests` (every crate),
   `static-fixtures` (each hard and ratchet check fails its fixture),
-  `bench-regress` (last, not on a pull request: `tools/bench/regress.py` counts the gated bench rows under
+  `bench-regress` (the `bench` group, in the queue only: `tools/bench/regress.py` counts the gated bench rows under
   Callgrind and fails a row over its tolerance against
   `docs/hld/spec/bench-baseline.json`; one-sided, so a faster PR edits nothing; the
   baseline is owner-review only, `--refresh` writes a new one; `gate.mode = "report"`
@@ -60,29 +67,57 @@ workflow step that runs a tool script does the same (`eval "$(tools/toolchain.sh
 The `web-client` step builds and tests the reference client on that Node; a pass is
 remembered in the tools cache, so it reruns only when the pin, the overlay or Node change.
 
-A landing gates its tree twice. On `pull_request` the gate skips `bench-regress`; in the
-merge queue (`merge_group`) it runs every step; a push to main runs nothing, since main's
-head is the commit the queue just gated. The `report` workflow (four jobs: coverage, mutants, advisories, bench; each capped at
-10 minutes) runs every three hours on the pool `GX_REPORT_RUNS_ON` names, over the last three
-hours' changes, never cancelled; the docs site and the demo image build on GitHub-hosted runners.
+A landing is gated twice, by two statuses. The pull request check, `pr`, runs on a non-draft
+pull request to main from this repository: `static`, `lint` and the tests of the changed crates
+(a diff of the gate's own machinery runs every test). A draft, a stacked pull request and a
+fork run nothing. The batch's check, `gate`, runs all four groups once for the whole batch,
+and every gated bench row (instruction counts only, dealt over the `bench` shards; a batch
+that touches no benchmarked path skips them with the reason printed). A last job,
+`tools/ci/verdict.py`, joins the jobs into the one status: `success` only when every group ran
+and passed; a skipped group is never green. A push to main runs nothing, since main's head is
+the commit the queue just gated. The `report` workflow (four jobs: coverage, mutants, advisories, bench; each
+capped at 10 minutes) runs every three hours on the pool `GX_REPORT_RUNS_ON` names, over the
+last three hours' changes, never cancelled; the docs site and the demo image build on
+GitHub-hosted runners. The design is
+`docs/hld/23-merge-queue.md`.
 
 ```mermaid
 flowchart LR
-  subgraph before["before: three gates per landing"]
-    P1["pull_request: whole gate"] --> Q1["merge_group: whole gate"] --> M1["push to main: whole gate"]
+  subgraph pr["pull request: status pr"]
+    direction LR
+    P1["static"] & P2["lint"] & P3["test: changed crates"] --> PV{{"verdict"}}
   end
-  subgraph after["after: two"]
-    P2["pull_request: no bench-regress"] --> Q2["merge_group: whole gate"] --> M2["push to main: none"]
+  subgraph q["merge queue: status gate"]
+    direction LR
+    Q1["static"] & Q2["lint"] & Q3["test 1..K"] & Q4["bench 1..B"] --> QV{{"verdict"}}
   end
+  pr --> q --> M["push to main: nothing"]
 ```
 
+Every job has `timeout-minutes: 10`, and runs its group under `timeout --signal=TERM --kill-after=20 540`:
+on that inner deadline `gate.sh` stops its step and ends `gate: TIMEOUT <group> deadline (in step <name>)`.
+Raising a timeout is never the fix: split the group (more shards) or the test. Tuning is a
+repository variable, never a pull request:
+
+| Variable | Holds | Unset means |
+|---|---|---|
+| `GX_BATCH_RUNS_ON` | label list for batch jobs, as JSON | `["self-hosted","gaussian"]` |
+| `GX_PR_RUNS_ON` | label list for `pr` jobs, as JSON | `["self-hosted","gaussian"]` |
+| `GX_TEST_SHARDS` | number of `test` jobs (1 to 8) | 1 |
+| `GX_BENCH_SHARDS` | number of `bench` jobs (1 to 8) | 1 |
+| `QUEUE_ENGINE` | `native` or `batch` | `native` |
+
+A runner states its core budget in `GX_JOBS`; the Bazel and Cargo steps obey it.
+
 A timeout is not a red test: when every failed step or test only timed out (exit 124,
-137 or 143, or Bazel's `TIMEOUT`), the gate goes on and ends `gate: TIMEOUT <what>`, listed
+137 or 143, or Bazel's `TIMEOUT`), the group goes on and ends `gate: TIMEOUT <what>`, listed
 in the job summary and at the top of the `test-times` report; any other failure still ends
-it `gate: FAIL`. `retry.yml` re-runs a gate run's failed job once when it ended
-`gate: TIMEOUT` or with no verdict at all (killed, its runner lost); never `gate: FAIL`, a
-second attempt, a merge-queue run or a run a newer push replaced (`tools/ci/retry_decide.py`
-decides and writes its reason to the job summary). Drain a runner before restarting it.
+it `gate: FAIL`. `retry.yml` re-runs a gate run's failed jobs once when no failed job's log
+holds `gate: FAIL`: a job that ended `gate: TIMEOUT` or with no verdict at all (killed, its
+runner lost), in a merge-queue run too (the `gate` status stays pending meanwhile; a second
+timeout fails it). Never a `gate: FAIL`, a second attempt or a run a newer push replaced
+(`tools/ci/retry_decide.py` decides and writes its reason to the job summary). Drain a runner
+before restarting it.
 
 ## Run
 

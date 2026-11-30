@@ -1,20 +1,27 @@
 #!/usr/bin/env python3
 """Whether to re-run a finished gate run's failed jobs (.github/workflows/retry.yml): once, and
-only when the gate gave no failure verdict of its own.
+only when no failed job gave a failure verdict of its own.
 
     python3 tools/ci/retry_decide.py CONCLUSION ATTEMPT EVENT LOG_FILE [--superseded]
 
 Prints one line, `rerun: <reason>` or `skip: <reason>`; the exit status is 0 either way.
-tools/gate.sh always ends `gate: PASS`, `gate: FAIL <step>` or `gate: TIMEOUT <steps or tests>`.
-A failed run without a verdict was killed, lost its runner or ran out of time, and a TIMEOUT is
-a test too slow for a loaded box: both are re-run once. `gate: FAIL` never is, nor a merge-queue
-run (the queue re-forms its batches), nor a run a newer push to the branch cancelled
-(--superseded: re-running it would cancel the newer run in turn).
+Every gate job ends `gate: PASS`, `gate: FAIL <step>`, `gate: SKIP <reason>` or
+`gate: TIMEOUT <what>` (tools/gate.sh); LOG_FILE is the failed jobs' log, many jobs' lines in one.
+A failed run whose logs hold no `gate: FAIL` was killed, lost a runner or ran out of time (a job
+with no verdict, or a TIMEOUT): it is re-run once, merge-queue and batch runs too (their status
+stays pending meanwhile, tools/ci/verdict.py). A `gate: FAIL` anywhere is never re-run, nor is a
+second attempt, nor a run a newer push to the branch cancelled (--superseded: re-running it would
+cancel the newer run in turn). The classification of a verdict is verdict.kind, shared with the
+verdict job.
 """
+import os
 import re
 import sys
 
-VERDICT = re.compile(r"\bgate: (PASS|FAIL \S+|TIMEOUT \S.*?)\s*$", re.M)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from verdict import kind  # noqa: E402
+
+VERDICT = re.compile(r"\bgate: (PASS|FAIL \S+.*?|SKIP \S.*?|TIMEOUT \S.*?)\s*$", re.M)
 
 
 def decide(conclusion, attempt, event, log, superseded=False):
@@ -23,16 +30,16 @@ def decide(conclusion, attempt, event, log, superseded=False):
         return "skip", f"conclusion {conclusion}"
     if attempt != "1":
         return "skip", f"attempt {attempt}: a run is retried once"
-    if event == "merge_group":
-        return "skip", "merge_group: the queue re-forms its batches"
     if superseded:
         return "skip", "a newer gate run on this branch replaced it"
     verdicts = VERDICT.findall(log)
-    if not verdicts:
-        return "rerun", "no gate verdict: killed, runner lost or out of time"
-    if verdicts[-1].startswith("TIMEOUT"):
-        return "rerun", f"gate: {verdicts[-1]}"
-    return "skip", f"gate: {verdicts[-1]}"
+    failed = [v for v in verdicts if kind(v) == "fail"]
+    if failed:
+        return "skip", f"gate: {failed[0]}"
+    timed = [v for v in verdicts if kind(v) == "timeout"]
+    if timed:
+        return "rerun", f"gate: {timed[0]}"
+    return "rerun", "no gate verdict: killed, runner lost or out of time"
 
 
 def main(argv):

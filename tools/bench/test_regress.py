@@ -14,7 +14,6 @@ import unittest.mock
 from contextlib import redirect_stdout
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import issue  # noqa: E402
 import paths  # noqa: E402
 import regress as r  # noqa: E402
 
@@ -197,6 +196,10 @@ class Main(unittest.TestCase):
 
 
 class Measure(unittest.TestCase):
+    def test_the_five_row_queue_list_is_gone(self):
+        self.assertNotIn("queue", json.load(open(r.GATE_ROWS)))
+        self.assertFalse(hasattr(r, "load_queue_rows"))
+
     def test_the_measured_program_runs_in_a_fixed_environment(self):
         self.assertEqual(sorted(r.run.MEASURE_ENV), ["PATH"])
 
@@ -270,24 +273,10 @@ class GateRows(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(r.ROOT, p.lstrip("/"))), f"CODEOWNERS names {p}, which is absent")
 
 
-QUEUE = ["legal@4", "real_game@4", "real_cmdr_game@4", "transition@4", "cast_resolve@4"]
-
-
-class QueueRows(unittest.TestCase):
-    def test_the_committed_queue_is_the_five_rows_and_all_gated(self):
-        queue = r.load_queue_rows(r.GATE_ROWS)
-        self.assertEqual(sorted(queue), sorted(QUEUE))
-        _, _, gated = r.gate_config(r.load(r.BASELINE), r.load_gate_rows(r.GATE_ROWS))
-        self.assertEqual(r.select_rows(gated, queue), [k for k in gated if k in QUEUE])
-        self.assertGreater(len(gated), len(queue))
-
-    def test_select_keeps_gated_order_and_refuses_an_ungated_row(self):
-        self.assertEqual(r.select_rows(["a@4", "b@4", "c@4"], ["c@4", "a@4"]), ["a@4", "c@4"])
-        with self.assertRaises(ValueError):
-            r.select_rows(["a@4"], ["z@4"])
-
-    def test_no_file_no_queue(self):
-        self.assertEqual(r.load_queue_rows("/nonexistent/gate-rows.json"), [])
+class Measure(unittest.TestCase):
+    def test_the_five_row_queue_list_is_gone(self):
+        self.assertNotIn("queue", json.load(open(r.GATE_ROWS)))
+        self.assertFalse(hasattr(r, "load_queue_rows"))
 
     def test_the_gate_measures_without_cache_simulation(self):
         self.assertTrue(r.run.CACHE_SIM)
@@ -359,33 +348,6 @@ class Skip(unittest.TestCase):
             self.assertTrue(hit(tgt), f"{src} includes {tgt}, which the skip does not watch")
         self.assertTrue(paths.skip_reason(["docs/hld/01-store-identity-zones.md", "web/x"], paths.prefixes(meta)))
         self.assertIsNone(paths.skip_reason(["crates/gx-core/src/lib.rs"], paths.prefixes(meta)))
-
-
-class Issue(unittest.TestCase):
-    def doc(self, t=1300.0):
-        return {"commit": "abc", "verdicts": r.compare(base(), now(t=t), rows=["transition@4", "legal@4"])}
-
-    def test_a_clean_run_writes_nothing(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            v = os.path.join(tmp, "v.json")
-            json.dump(self.doc(t=1000.0), open(v, "w"))
-            with redirect_stdout(io.StringIO()):
-                self.assertEqual(issue.main([v, "--head", "f" * 40, "--out", os.path.join(tmp, "o")]), 0)
-            self.assertFalse(os.path.exists(os.path.join(tmp, "o")))
-
-    def test_the_issue_names_the_row_the_range_and_the_numbers(self):
-        title, body = issue.render(self.doc(), "b" * 40, "a" * 40, "o/r")
-        self.assertIn("transition@4", title)
-        self.assertNotIn("legal@4", title)
-        self.assertIn("aaaaaaaaaa..bbbbbbbbbb", body)
-        self.assertIn("o/r/compare/" + "a" * 40 + "..." + "b" * 40, body)
-        self.assertIn("1,000.0", body)
-        self.assertIn("1,300.0", body)
-        self.assertIn("+30.00%", body)
-
-    def test_no_earlier_passing_run(self):
-        _, body = issue.render(self.doc(), "b" * 40)
-        self.assertIn("no earlier passing run", body)
 
 
 class Refresh(unittest.TestCase):
