@@ -234,6 +234,7 @@ fn mana_with(effects: Vec<Effect>, targeted: bool) -> Card {
         vec![Target {
             kind: TargetKind::Object(Zone::Battlefield),
             filter: Filter::Any,
+            players: Players::All,
         }]
     } else {
         Vec::new()
