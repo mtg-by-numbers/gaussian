@@ -39,7 +39,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 106 | Group title | none | `definition` | none |
-| 106.1 | Mana is the resource that pays costs | `gx-core::mana` | `definition` | follows |
+| 106.1 | Mana is the resource that pays costs; a count of mana of one chosen type | `gx-core::mana`; `gx-front::lower::mana` `Repeat` (a count made once) | `definition` | follows |
 | 106.1a | Five colours of mana | `gx-prog::table` mana types | `table` | follows |
 | 106.1b | Six types of mana, colourless included | `gx-prog::table` mana types (3-bit type) | `table` | follows |
 | 106.2 | Mana symbols represent mana and costs | `gx-ir::cost` pip kinds | `front` | follows |
@@ -48,8 +48,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 106.4a | Mana left after paying a cost is announced | `gx-core::control::cast` stage 7 reports the pool in its decision | `decision` | follows |
 | 106.4b | Mana in the pool is announced on passing priority | `gx-core::control::priority` pass decision shows the pool | `decision` | follows |
 | 106.5 | Mana of an undefined type is not produced | `ADD_MANA` with an empty type set adds nothing | `op` | partial: a mana ability under an unevaluated condition adds nothing |
-| 106.6 | Spending restrictions and riders on produced mana | `gx-core::mana` restriction class and rider on each unit; `gx-view::mana_potential` per class | `check` | partial: LOUD; restricted mana once priced as unrestricted |
-| 106.6a | Extra mana from a replacement keeps the restrictions | `gx-core::replace` copies class and rider to the added units | `index` | partial: same LOUD row |
+| 106.6 | Spending restrictions and riders on produced mana | `gx-core::mana` restriction class and rider on each unit; `gx-view::mana_potential` per class | `check` | partial: restricted units pay by class (`control::admit`); the compile of a restricted production waits on a constant operand |
+| 106.6a | Extra mana from a replacement keeps the restrictions; a restriction names the spells and abilities it admits | `gx-core::replace` copies class and rider to the added units; `gx-core::control::admit` reads the class's uses | `index` | partial: same row |
 | 106.7 | Mana a permanent "could produce" | `gx-view::mana_potential` source producible mask, read by the op | `view` | unknown: not reached |
 | 106.8 | Adding hybrid mana: the player chooses a half | `ADD_MANA` with a `control::choose` type choice | `decision` | unknown: not reached |
 | 106.9 | Adding Phyrexian mana adds its colour | `gx-compile::routine` lowers to a coloured `ADD_MANA` | `compile` | unknown: not reached |

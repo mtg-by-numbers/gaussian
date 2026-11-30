@@ -1,18 +1,214 @@
-//! The mana family's stub (`gx_front::lower::mana`): it is registered, lowers no
-//! kinds and is at version `mana/0`. The mana family edits this file alone.
+//! The mana family (`gx_front::lower::mana`): repeated productions of a
+//! constant count (CR 106.1, 106.4) and mana with a restriction on how it is
+//! spent (CR 106.6, 106.6a) lower; the rest refuse by name. The mana family
+//! edits this file alone.
 
 gx_alloc::install!();
 
-use gx_front::lower::{families, mana};
+use gx_front::json::{Value, parse};
+use gx_front::lower::{ability, families, mana};
+use gx_ir::effect::{Effect, Mana};
+use gx_ir::mana::{ManaMore, Use};
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+fn lower(mana: &str, restriction: &str) -> Result<Effect, String> {
+    ability::effect(&json(&format!(
+        r#"{{"kind":"AddMana","args":{{"players":{{"kind":"One","args":{{"kind":"AbilityController"}}}},
+        "restriction":{restriction},"mana":{mana}}}}}"#
+    )))
+}
+
+fn amount(colour: &str, n: u8) -> String {
+    format!(r#"{{"Amount":{{"amount":{{"kind":"Constant","args":{n}}},"color":"{colour}"}}}}"#)
+}
+
+fn any_colour() -> String {
+    let xs: Vec<String> = ["White", "Blue", "Black", "Red", "Green"]
+        .iter()
+        .map(|c| amount(c, 1))
+        .collect();
+    format!(r#"{{"ChooseOne":[{}]}}"#, xs.join(","))
+}
+
+fn repeat(choice: &str, n: &str, production: &str) -> String {
+    format!(r#"{{"Repeat":{{"amount":{n},"choice":"{choice}","production":{production}}}}}"#)
+}
+
+fn constant(n: u8) -> String {
+    format!(r#"{{"kind":"Constant","args":{n}}}"#)
+}
+
+fn five(amount: u8) -> Effect {
+    Effect::AddManaChoice {
+        colours: vec![Mana::W, Mana::U, Mana::B, Mana::R, Mana::G],
+        amount,
+        identity: false,
+    }
+}
+
+fn more(mana: &[(Mana, u8)], spell: Use, ability: Use) -> Effect {
+    Effect::AddManaMore(Box::new(ManaMore {
+        mana: mana.to_vec(),
+        spell,
+        ability,
+    }))
+}
+
+const CREATURE: &str = r#"{"kind":"CardType","args":"Creature"}"#;
+const ARTIFACT: &str = r#"{"kind":"CardType","args":"Artifact"}"#;
+
+fn cast(filter: &str) -> String {
+    format!(r#"{{"CastSpell":{filter}}}"#)
+}
+
+fn activate(filter: &str) -> String {
+    format!(r#"{{"ActivateAbility":{{"permanents_only":true,"sources":{filter}}}}}"#)
+}
 
 #[test]
-fn mana_registers_no_kinds_yet() {
-    assert!(mana::KINDS.is_empty());
-    assert_eq!(mana::VERSION, "mana/0");
+fn mana_registers_its_kinds() {
+    assert_eq!(
+        mana::KINDS,
+        [
+            "ManaProduction::Repeat",
+            "ManaChoiceTiming::Once",
+            "ManaChoiceTiming::EachUnit",
+            "ManaUse::CastSpell",
+            "ManaUse::ActivateAbility",
+            "ManaUse::Either",
+        ]
+    );
+    assert_eq!(mana::VERSION, "mana/1");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "mana")
         .expect("the family is registered");
-    assert!(f.kinds.is_empty());
-    assert_eq!(f.version, "mana/0");
+    assert_eq!(f.kinds, mana::KINDS);
+    assert_eq!(f.version, "mana/1");
+    assert!(families::lowered("ManaUse::Either"));
+    assert!(!families::lowered("ManaProduction::CouldProduce"));
+    assert!(!families::lowered("SpendAs::AnyColor"));
+}
+
+/// CR 106.1, 106.4: "add three mana of any one colour" is one choice of type
+/// for all three units; a fixed type is the type's amount.
+#[test]
+fn a_repeat_made_once_is_one_choice_of_n_units() {
+    let m = repeat("Once", &constant(3), &any_colour());
+    assert_eq!(lower(&m, "null"), Ok(five(3)));
+    let m = repeat("Once", &constant(2), &amount("Green", 1));
+    assert_eq!(lower(&m, "null"), Ok(Effect::AddMana(vec![(Mana::G, 2)])));
+    // A production of two units per repeat counts both.
+    let m = repeat("Once", &constant(3), &amount("Colorless", 2));
+    assert_eq!(lower(&m, "null"), Ok(Effect::AddMana(vec![(Mana::C, 6)])));
+}
+
+/// CR 106.1: a choice for each unit is one choice per unit, which no ability
+/// per type can make: refused by name (one unit is the same as once).
+#[test]
+fn a_choice_for_each_unit_refuses() {
+    let m = repeat("EachUnit", &constant(2), &any_colour());
+    assert_eq!(lower(&m, "null"), Err("shape:mana each unit".into()));
+    let m = repeat("EachUnit", &constant(1), &any_colour());
+    assert_eq!(lower(&m, "null"), Ok(five(1)));
+    let m = repeat("EachUnit", &constant(3), &amount("Red", 1));
+    assert_eq!(lower(&m, "null"), Ok(Effect::AddMana(vec![(Mana::R, 3)])));
+}
+
+#[test]
+fn a_count_that_is_not_a_constant_refuses() {
+    let m = repeat("Once", r#"{"kind":"AnnouncedX"}"#, &amount("Red", 1));
+    assert_eq!(lower(&m, "null"), Err("shape:mana repeat amount".into()));
+    let m = repeat("Once", &constant(0), &amount("Red", 1));
+    assert_eq!(lower(&m, "null"), Err("shape:mana repeat amount".into()));
+    let m = repeat("Once", &constant(200), &amount("Red", 2));
+    assert_eq!(lower(&m, "null"), Err("shape:mana amount".into()));
+}
+
+/// CR 106.6, 106.6a: mana spent only on creature spells, on artifact spells
+/// and abilities of artifacts, on non-creature spells, on instants and sorceries.
+#[test]
+fn a_restriction_of_the_set_lowers() {
+    let two = amount("Colorless", 2);
+    let c = &[(Mana::C, 2)];
+    assert_eq!(
+        lower(&two, &cast(CREATURE)),
+        Ok(more(c, Use::Creature, Use::None))
+    );
+    let either = format!(
+        r#"{{"Either":[{},{}]}}"#,
+        cast(ARTIFACT),
+        activate(ARTIFACT)
+    );
+    assert_eq!(
+        lower(&two, &either),
+        Ok(more(c, Use::Artifact, Use::Artifact))
+    );
+    let not = format!(r#"{{"kind":"Not","args":{CREATURE}}}"#);
+    assert_eq!(
+        lower(&two, &cast(&not)),
+        Ok(more(c, Use::NonCreature, Use::None))
+    );
+    let any_of = format!(
+        r#"{{"kind":"AnyOf","args":[{},{}]}}"#,
+        r#"{"kind":"CardType","args":"Sorcery"}"#, r#"{"kind":"CardType","args":"Instant"}"#
+    );
+    assert_eq!(
+        lower(&two, &cast(&any_of)),
+        Ok(more(c, Use::InstantOrSorcery, Use::None))
+    );
+    assert_eq!(
+        lower(&two, &activate(r#"{"kind":"Any"}"#)),
+        Ok(more(c, Use::None, Use::Any))
+    );
+    // Repeated, made once, still colourless.
+    let r = repeat("Once", &constant(3), &amount("Colorless", 1));
+    assert_eq!(
+        lower(&r, &cast(CREATURE)),
+        Ok(more(&[(Mana::C, 3)], Use::Creature, Use::None))
+    );
+}
+
+#[test]
+fn a_restriction_outside_the_set_refuses_by_name() {
+    let two = amount("Colorless", 2);
+    let dragon = r#"{"kind":"Subtype","args":"Dragon"}"#;
+    assert_eq!(
+        lower(&two, &cast(dragon)),
+        Err("shape:mana restriction filter".into())
+    );
+    // Two clauses on one side are a union the set has no member for.
+    let both = format!(r#"{{"Either":[{},{}]}}"#, cast(CREATURE), cast(ARTIFACT));
+    assert_eq!(lower(&two, &both), Err("shape:mana restriction".into()));
+    let spent = r#"{"WhenSpent":{"abilities":false,"body":null}}"#;
+    assert_eq!(lower(&two, spent), Err("shape:mana when spent".into()));
+    assert_eq!(
+        lower(&two, r#"{"Persists":"EndOfTurn"}"#),
+        Err("shape:mana persists".into())
+    );
+    // A colour is a printed symbol the colour identity reads; a choice has
+    // no ability per type to carry the class.
+    assert_eq!(
+        lower(&amount("Red", 2), &cast(CREATURE)),
+        Err("shape:mana restricted colour".into())
+    );
+    assert_eq!(
+        lower(&any_colour(), &cast(CREATURE)),
+        Err("shape:mana restricted choice".into())
+    );
+}
+
+/// Mana for another player, or a restriction with no controller, keeps
+/// today's refusal.
+#[test]
+fn another_players_mana_keeps_todays_refusal() {
+    let e = json(
+        r#"{"kind":"AddMana","args":{"players":{"kind":"All"},"restriction":{"CastSpell":{"kind":"Any"}},
+        "mana":{"Amount":{"amount":{"kind":"Constant","args":1},"color":"Colorless"}}}}"#,
+    );
+    assert_eq!(ability::effect(&e), Err("shape:add mana".into()));
+    assert!(mana::production(&json(r#""CouldProduce""#)).is_none());
 }
