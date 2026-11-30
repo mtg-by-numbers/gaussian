@@ -1,0 +1,203 @@
+{
+ "note": "trimmed real replies from the native queue, 2026-11-30; runner names neutral",
+ "runs": [
+  {
+   "conclusion": "success",
+   "created_at": "2026-11-30T18:09:53Z",
+   "event": "merge_group",
+   "head_branch": "gh-readonly-queue/main/pr-703-576925a35c6d0d320aa4f107e94661417def1823",
+   "head_sha": "1c48e1f9293d223eb57358d4afe62ef16fc50ae5",
+   "id": 46481265784,
+   "name": "gate",
+   "run_attempt": 1,
+   "run_started_at": "2026-11-30T18:09:53Z",
+   "status": "completed",
+   "updated_at": "2026-11-30T18:24:36Z"
+  },
+  {
+   "conclusion": "success",
+   "created_at": "2026-11-30T18:08:51Z",
+   "event": "merge_group",
+   "head_branch": "gh-readonly-queue/main/pr-709-fc8b21925c0f1c77ba1ce7ade8c44e2a35d9d424",
+   "head_sha": "c73542d6f3496485006b4a8f1280e2349b73e076",
+   "id": 46481083780,
+   "name": "gate",
+   "run_attempt": 1,
+   "run_started_at": "2026-11-30T18:08:51Z",
+   "status": "completed",
+   "updated_at": "2026-11-30T18:32:28Z"
+  },
+  {
+   "conclusion": "cancelled",
+   "created_at": "2026-11-30T18:08:15Z",
+   "event": "merge_group",
+   "head_branch": "gh-readonly-queue/main/pr-697-95827f4da9051302943b008f01cfea5ef444e459",
+   "head_sha": "885204409083da5ae7c4f54b851ae159d2ef1d9a",
+   "id": 46480975671,
+   "name": "gate",
+   "run_attempt": 1,
+   "run_started_at": "2026-11-30T18:08:15Z",
+   "status": "completed",
+   "updated_at": "2026-11-30T18:22:44Z"
+  },
+  {
+   "conclusion": "success",
+   "created_at": "2026-11-30T18:07:32Z",
+   "event": "merge_group",
+   "head_branch": "gh-readonly-queue/main/pr-709-14d0cd08c45793389f7706767789f7a17ab3ec42",
+   "head_sha": "1e405f048c9c15c7cb6e806753bc9ed8f3043d5b",
+   "id": 46480842159,
+   "name": "gate",
+   "run_attempt": 1,
+   "run_started_at": "2026-11-30T18:07:32Z",
+   "status": "completed",
+   "updated_at": "2026-11-30T18:19:40Z"
+  },
+  {
+   "conclusion": "failure",
+   "created_at": "2026-11-30T18:07:31Z",
+   "event": "merge_group",
+   "head_branch": "gh-readonly-queue/main/pr-703-fc8b21925c0f1c77ba1ce7ade8c44e2a35d9d424",
+   "head_sha": "14d0cd08c45793389f7706767789f7a17ab3ec42",
+   "id": 46480839514,
+   "name": "gate",
+   "run_attempt": 1,
+   "run_started_at": "2026-11-30T18:07:31Z",
+   "status": "completed",
+   "updated_at": "2026-11-30T18:08:20Z"
+  }
+ ],
+ "jobs": {
+  "46481265784": [
+   {
+    "completed_at": "2026-11-30T18:24:36Z",
+    "conclusion": "success",
+    "created_at": "2026-11-30T18:09:54Z",
+    "id": 142068912298,
+    "name": "gate",
+    "run_attempt": 1,
+    "runner_name": "runner-b",
+    "started_at": "2026-11-30T18:14:16Z",
+    "status": "completed"
+   }
+  ],
+  "46481083780": [
+   {
+    "completed_at": "2026-11-30T18:32:27Z",
+    "conclusion": "success",
+    "created_at": "2026-11-30T18:08:52Z",
+    "id": 142068252016,
+    "name": "gate",
+    "run_attempt": 1,
+    "runner_name": "runner-c",
+    "started_at": "2026-11-30T18:19:59Z",
+    "status": "completed"
+   }
+  ],
+  "46480975671": [
+   {
+    "completed_at": "2026-11-30T18:22:43Z",
+    "conclusion": "cancelled",
+    "created_at": "2026-11-30T18:08:16Z",
+    "id": 142067871678,
+    "name": "gate",
+    "run_attempt": 1,
+    "runner_name": "",
+    "started_at": "2026-11-30T18:08:16Z",
+    "status": "completed"
+   }
+  ],
+  "46480842159": [
+   {
+    "completed_at": "2026-11-30T18:19:40Z",
+    "conclusion": "success",
+    "created_at": "2026-11-30T18:07:33Z",
+    "id": 142067403466,
+    "name": "gate",
+    "run_attempt": 1,
+    "runner_name": "runner-d",
+    "started_at": "2026-11-30T18:07:36Z",
+    "status": "completed"
+   }
+  ],
+  "46480839514": [
+   {
+    "completed_at": "2026-11-30T18:08:20Z",
+    "conclusion": "failure",
+    "created_at": "2026-11-30T18:07:32Z",
+    "id": 142067392331,
+    "name": "gate",
+    "run_attempt": 1,
+    "runner_name": "runner-a",
+    "started_at": "2026-11-30T18:07:33Z",
+    "status": "completed"
+   }
+  ]
+ },
+ "pr_info": {
+  "709": {
+   "mergedAt": "2026-11-30T18:32:52Z",
+   "mergeCommit": "c73542d6f3496485006b4a8f1280e2349b73e076",
+   "events": [
+    {
+     "type": "ADDED_TO_MERGE_QUEUE_EVENT",
+     "at": "2026-11-30T17:02:55Z",
+     "label": null
+    },
+    {
+     "type": "ADDED_TO_MERGE_QUEUE_EVENT",
+     "at": "2026-11-30T17:36:20Z",
+     "label": null
+    }
+   ]
+  },
+  "703": {
+   "mergedAt": "2026-11-30T18:36:44Z",
+   "mergeCommit": "1c48e1f9293d223eb57358d4afe62ef16fc50ae5",
+   "events": [
+    {
+     "type": "ADDED_TO_MERGE_QUEUE_EVENT",
+     "at": "2026-11-30T16:43:32Z",
+     "label": null
+    },
+    {
+     "type": "ADDED_TO_MERGE_QUEUE_EVENT",
+     "at": "2026-11-30T17:19:28Z",
+     "label": null
+    },
+    {
+     "type": "ADDED_TO_MERGE_QUEUE_EVENT",
+     "at": "2026-11-30T18:09:31Z",
+     "label": null
+    }
+   ]
+  },
+  "697": {
+   "mergedAt": "2026-11-30T18:36:44Z",
+   "mergeCommit": "576925a35c6d0d320aa4f107e94661417def1823",
+   "events": [
+    {
+     "type": "ADDED_TO_MERGE_QUEUE_EVENT",
+     "at": "2026-11-30T16:43:29Z",
+     "label": null
+    },
+    {
+     "type": "ADDED_TO_MERGE_QUEUE_EVENT",
+     "at": "2026-11-30T17:18:00Z",
+     "label": null
+    },
+    {
+     "type": "ADDED_TO_MERGE_QUEUE_EVENT",
+     "at": "2026-11-30T18:07:57Z",
+     "label": null
+    }
+   ]
+  }
+ },
+ "trees": {
+  "1c48e1f9293d223eb57358d4afe62ef16fc50ae5": "51faa8dd36a8fb71d386acdb4d2ba0b3e8058462",
+  "c73542d6f3496485006b4a8f1280e2349b73e076": "635e385c1c24c9c087717ad2645e9da17f826edb",
+  "576925a35c6d0d320aa4f107e94661417def1823": "c1627cf2e220f8efc74613e7306427d9f12c6f53",
+  "1e405f048c9c15c7cb6e806753bc9ed8f3043d5b": "88aa8303bd80be49e6f9d74a8eca4591b76d7d1f"
+ }
+}

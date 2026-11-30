@@ -1,0 +1,700 @@
+{
+ "note": "hand-written: a red batch of eight split 4+4, 2+2, 1+1; member 208 ejected",
+ "runs": [
+  {
+   "id": 5001,
+   "name": "gate",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "failure",
+   "head_branch": "mergify/merge-queue/r8",
+   "head_sha": "72387238723872387238723872387238",
+   "created_at": "2026-12-01T10:00:00Z",
+   "run_attempt": 1
+  },
+  {
+   "id": 5002,
+   "name": "gate",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "success",
+   "head_branch": "mergify/merge-queue/r4a",
+   "head_sha": "7234617234617234617234617234617234617234",
+   "created_at": "2026-12-01T10:05:00Z",
+   "run_attempt": 1
+  },
+  {
+   "id": 5003,
+   "name": "gate",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "failure",
+   "head_branch": "mergify/merge-queue/r4b",
+   "head_sha": "7234627234627234627234627234627234627234",
+   "created_at": "2026-12-01T10:10:20Z",
+   "run_attempt": 1
+  },
+  {
+   "id": 5004,
+   "name": "gate",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "success",
+   "head_branch": "mergify/merge-queue/r2a",
+   "head_sha": "7232617232617232617232617232617232617232",
+   "created_at": "2026-12-01T10:15:40Z",
+   "run_attempt": 1
+  },
+  {
+   "id": 5005,
+   "name": "gate",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "failure",
+   "head_branch": "mergify/merge-queue/r2b",
+   "head_sha": "7232627232627232627232627232627232627232",
+   "created_at": "2026-12-01T10:21:00Z",
+   "run_attempt": 1
+  },
+  {
+   "id": 5006,
+   "name": "gate",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "success",
+   "head_branch": "mergify/merge-queue/r1a",
+   "head_sha": "7231617231617231617231617231617231617231",
+   "created_at": "2026-12-01T10:26:20Z",
+   "run_attempt": 1
+  },
+  {
+   "id": 5007,
+   "name": "gate",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "failure",
+   "head_branch": "mergify/merge-queue/r1b",
+   "head_sha": "7231627231627231627231627231627231627231",
+   "created_at": "2026-12-01T10:31:40Z",
+   "run_attempt": 1
+  }
+ ],
+ "jobs": {
+  "5001": [
+   {
+    "id": 50010,
+    "name": "static",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:00:20Z",
+    "completed_at": "2026-12-01T10:01:20Z",
+    "runner_name": "runner-a",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:00:10Z"
+   },
+   {
+    "id": 50011,
+    "name": "lint",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:00:20Z",
+    "completed_at": "2026-12-01T10:01:30Z",
+    "runner_name": "runner-b",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:00:10Z"
+   },
+   {
+    "id": 50012,
+    "name": "test (1/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:00:20Z",
+    "completed_at": "2026-12-01T10:03:40Z",
+    "runner_name": "runner-c",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:00:10Z"
+   },
+   {
+    "id": 50013,
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "failure",
+    "started_at": "2026-12-01T10:00:20Z",
+    "completed_at": "2026-12-01T10:02:20Z",
+    "runner_name": "runner-a",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:00:10Z"
+   },
+   {
+    "id": 50014,
+    "name": "bench (1/1)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:00:20Z",
+    "completed_at": "2026-12-01T10:04:00Z",
+    "runner_name": "runner-b",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:00:10Z"
+   }
+  ],
+  "5002": [
+   {
+    "id": 50020,
+    "name": "static",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:05:20Z",
+    "completed_at": "2026-12-01T10:06:20Z",
+    "runner_name": "runner-a",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:05:10Z"
+   },
+   {
+    "id": 50021,
+    "name": "lint",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:05:20Z",
+    "completed_at": "2026-12-01T10:06:30Z",
+    "runner_name": "runner-b",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:05:10Z"
+   },
+   {
+    "id": 50022,
+    "name": "test (1/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:05:20Z",
+    "completed_at": "2026-12-01T10:08:40Z",
+    "runner_name": "runner-c",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:05:10Z"
+   },
+   {
+    "id": 50023,
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:05:20Z",
+    "completed_at": "2026-12-01T10:09:20Z",
+    "runner_name": "runner-a",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:05:10Z"
+   },
+   {
+    "id": 50024,
+    "name": "bench (1/1)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:05:20Z",
+    "completed_at": "2026-12-01T10:09:00Z",
+    "runner_name": "runner-b",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:05:10Z"
+   }
+  ],
+  "5003": [
+   {
+    "id": 50030,
+    "name": "static",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:10:40Z",
+    "completed_at": "2026-12-01T10:11:40Z",
+    "runner_name": "runner-a",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:10:30Z"
+   },
+   {
+    "id": 50031,
+    "name": "lint",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:10:40Z",
+    "completed_at": "2026-12-01T10:11:50Z",
+    "runner_name": "runner-b",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:10:30Z"
+   },
+   {
+    "id": 50032,
+    "name": "test (1/2)",
+    "status": "completed",
+    "conclusion": "failure",
+    "started_at": "2026-12-01T10:10:40Z",
+    "completed_at": "2026-12-01T10:12:20Z",
+    "runner_name": "runner-c",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:10:30Z"
+   },
+   {
+    "id": 50033,
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:10:40Z",
+    "completed_at": "2026-12-01T10:14:40Z",
+    "runner_name": "runner-a",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:10:30Z"
+   },
+   {
+    "id": 50034,
+    "name": "bench (1/1)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:10:40Z",
+    "completed_at": "2026-12-01T10:14:20Z",
+    "runner_name": "runner-b",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:10:30Z"
+   }
+  ],
+  "5004": [
+   {
+    "id": 50040,
+    "name": "static",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:16:00Z",
+    "completed_at": "2026-12-01T10:17:00Z",
+    "runner_name": "runner-a",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:15:50Z"
+   },
+   {
+    "id": 50041,
+    "name": "lint",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:16:00Z",
+    "completed_at": "2026-12-01T10:17:10Z",
+    "runner_name": "runner-b",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:15:50Z"
+   },
+   {
+    "id": 50042,
+    "name": "test (1/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:16:00Z",
+    "completed_at": "2026-12-01T10:19:20Z",
+    "runner_name": "runner-c",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:15:50Z"
+   },
+   {
+    "id": 50043,
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:16:00Z",
+    "completed_at": "2026-12-01T10:20:00Z",
+    "runner_name": "runner-a",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:15:50Z"
+   },
+   {
+    "id": 50044,
+    "name": "bench (1/1)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:16:00Z",
+    "completed_at": "2026-12-01T10:19:40Z",
+    "runner_name": "runner-b",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:15:50Z"
+   }
+  ],
+  "5005": [
+   {
+    "id": 50050,
+    "name": "static",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:21:20Z",
+    "completed_at": "2026-12-01T10:22:20Z",
+    "runner_name": "runner-a",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:21:10Z"
+   },
+   {
+    "id": 50051,
+    "name": "lint",
+    "status": "completed",
+    "conclusion": "failure",
+    "started_at": "2026-12-01T10:21:20Z",
+    "completed_at": "2026-12-01T10:21:55Z",
+    "runner_name": "runner-b",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:21:10Z"
+   },
+   {
+    "id": 50052,
+    "name": "test (1/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:21:20Z",
+    "completed_at": "2026-12-01T10:24:40Z",
+    "runner_name": "runner-c",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:21:10Z"
+   },
+   {
+    "id": 50053,
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:21:20Z",
+    "completed_at": "2026-12-01T10:25:20Z",
+    "runner_name": "runner-a",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:21:10Z"
+   },
+   {
+    "id": 50054,
+    "name": "bench (1/1)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:21:20Z",
+    "completed_at": "2026-12-01T10:25:00Z",
+    "runner_name": "runner-b",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:21:10Z"
+   }
+  ],
+  "5006": [
+   {
+    "id": 50060,
+    "name": "static",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:26:40Z",
+    "completed_at": "2026-12-01T10:27:40Z",
+    "runner_name": "runner-a",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:26:30Z"
+   },
+   {
+    "id": 50061,
+    "name": "lint",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:26:40Z",
+    "completed_at": "2026-12-01T10:27:50Z",
+    "runner_name": "runner-b",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:26:30Z"
+   },
+   {
+    "id": 50062,
+    "name": "test (1/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:26:40Z",
+    "completed_at": "2026-12-01T10:30:00Z",
+    "runner_name": "runner-c",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:26:30Z"
+   },
+   {
+    "id": 50063,
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:26:40Z",
+    "completed_at": "2026-12-01T10:30:40Z",
+    "runner_name": "runner-a",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:26:30Z"
+   },
+   {
+    "id": 50064,
+    "name": "bench (1/1)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:26:40Z",
+    "completed_at": "2026-12-01T10:30:20Z",
+    "runner_name": "runner-b",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:26:30Z"
+   }
+  ],
+  "5007": [
+   {
+    "id": 50070,
+    "name": "static",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:32:00Z",
+    "completed_at": "2026-12-01T10:33:00Z",
+    "runner_name": "runner-a",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:31:50Z"
+   },
+   {
+    "id": 50071,
+    "name": "lint",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:32:00Z",
+    "completed_at": "2026-12-01T10:33:10Z",
+    "runner_name": "runner-b",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:31:50Z"
+   },
+   {
+    "id": 50072,
+    "name": "test (1/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:32:00Z",
+    "completed_at": "2026-12-01T10:35:20Z",
+    "runner_name": "runner-c",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:31:50Z"
+   },
+   {
+    "id": 50073,
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "failure",
+    "started_at": "2026-12-01T10:32:00Z",
+    "completed_at": "2026-12-01T10:34:00Z",
+    "runner_name": "runner-a",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:31:50Z"
+   },
+   {
+    "id": 50074,
+    "name": "bench (1/1)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:32:00Z",
+    "completed_at": "2026-12-01T10:35:40Z",
+    "runner_name": "runner-b",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:31:50Z"
+   }
+  ]
+ },
+ "prs": [
+  {
+   "number": 1001,
+   "headRefName": "mergify/merge-queue/r8",
+   "headRefOid": "72387238723872387238723872387238",
+   "baseRefName": "main",
+   "body": "Queue batch\n\n- #201 change\n- https://github.com/owner/repo/pull/202\n- #203 change\n- https://github.com/owner/repo/pull/204\n- #205 change\n- https://github.com/owner/repo/pull/206\n- #207 change\n- https://github.com/owner/repo/pull/208\n",
+   "createdAt": "2026-12-01T10:00:00Z",
+   "closedAt": "2026-12-01T10:04:25Z",
+   "mergedAt": null,
+   "state": "CLOSED"
+  },
+  {
+   "number": 1002,
+   "headRefName": "mergify/merge-queue/r4a",
+   "headRefOid": "7234617234617234617234617234617234617234",
+   "baseRefName": "main",
+   "body": "Queue batch\n\n- #201 change\n- https://github.com/owner/repo/pull/202\n- #203 change\n- https://github.com/owner/repo/pull/204\n",
+   "createdAt": "2026-12-01T10:05:00Z",
+   "closedAt": "2026-12-01T10:09:45Z",
+   "mergedAt": null,
+   "state": "CLOSED"
+  },
+  {
+   "number": 1003,
+   "headRefName": "mergify/merge-queue/r4b",
+   "headRefOid": "7234627234627234627234627234627234627234",
+   "baseRefName": "main",
+   "body": "Queue batch\n\n- #205 change\n- https://github.com/owner/repo/pull/206\n- #207 change\n- https://github.com/owner/repo/pull/208\n",
+   "createdAt": "2026-12-01T10:10:20Z",
+   "closedAt": "2026-12-01T10:15:05Z",
+   "mergedAt": null,
+   "state": "CLOSED"
+  },
+  {
+   "number": 1004,
+   "headRefName": "mergify/merge-queue/r2a",
+   "headRefOid": "7232617232617232617232617232617232617232",
+   "baseRefName": "main",
+   "body": "Queue batch\n\n- #205 change\n- https://github.com/owner/repo/pull/206\n",
+   "createdAt": "2026-12-01T10:15:40Z",
+   "closedAt": "2026-12-01T10:20:25Z",
+   "mergedAt": null,
+   "state": "CLOSED"
+  },
+  {
+   "number": 1005,
+   "headRefName": "mergify/merge-queue/r2b",
+   "headRefOid": "7232627232627232627232627232627232627232",
+   "baseRefName": "main",
+   "body": "Queue batch\n\n- #207 change\n- https://github.com/owner/repo/pull/208\n",
+   "createdAt": "2026-12-01T10:21:00Z",
+   "closedAt": "2026-12-01T10:25:45Z",
+   "mergedAt": null,
+   "state": "CLOSED"
+  },
+  {
+   "number": 1006,
+   "headRefName": "mergify/merge-queue/r1a",
+   "headRefOid": "7231617231617231617231617231617231617231",
+   "baseRefName": "main",
+   "body": "Queue batch\n\n- #207 change\n",
+   "createdAt": "2026-12-01T10:26:20Z",
+   "closedAt": "2026-12-01T10:31:05Z",
+   "mergedAt": null,
+   "state": "CLOSED"
+  },
+  {
+   "number": 1007,
+   "headRefName": "mergify/merge-queue/r1b",
+   "headRefOid": "7231627231627231627231627231627231627231",
+   "baseRefName": "main",
+   "body": "Queue batch\n\n- #208 change\n",
+   "createdAt": "2026-12-01T10:31:40Z",
+   "closedAt": "2026-12-01T10:36:05Z",
+   "mergedAt": null,
+   "state": "CLOSED"
+  }
+ ],
+ "pr_info": {
+  "201": {
+   "mergedAt": "2026-12-01T10:09:30Z",
+   "mergeCommit": "7234612d6d3230317234612d6d3230317234612d",
+   "events": [
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:53:21Z",
+     "label": "queue"
+    },
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:38:21Z",
+     "label": "owner-ok"
+    }
+   ]
+  },
+  "202": {
+   "mergedAt": "2026-12-01T10:09:31Z",
+   "mergeCommit": "7234612d6d3230327234612d6d3230327234612d",
+   "events": [
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:53:22Z",
+     "label": "queue"
+    },
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:38:22Z",
+     "label": "owner-ok"
+    }
+   ]
+  },
+  "203": {
+   "mergedAt": "2026-12-01T10:09:32Z",
+   "mergeCommit": "7234612d6d3230337234612d6d3230337234612d",
+   "events": [
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:53:23Z",
+     "label": "queue"
+    },
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:38:23Z",
+     "label": "owner-ok"
+    }
+   ]
+  },
+  "204": {
+   "mergedAt": "2026-12-01T10:09:33Z",
+   "mergeCommit": "7234612d6d3230347234612d6d3230347234612d",
+   "events": [
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:53:24Z",
+     "label": "queue"
+    },
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:38:24Z",
+     "label": "owner-ok"
+    }
+   ]
+  },
+  "205": {
+   "mergedAt": "2026-12-01T10:20:10Z",
+   "mergeCommit": "7232612d6d3230357232612d6d3230357232612d",
+   "events": [
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:53:25Z",
+     "label": "queue"
+    },
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:38:25Z",
+     "label": "owner-ok"
+    }
+   ]
+  },
+  "206": {
+   "mergedAt": "2026-12-01T10:20:11Z",
+   "mergeCommit": "7232612d6d3230367232612d6d3230367232612d",
+   "events": [
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:53:26Z",
+     "label": "queue"
+    },
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:38:26Z",
+     "label": "owner-ok"
+    }
+   ]
+  },
+  "207": {
+   "mergedAt": "2026-12-01T10:30:50Z",
+   "mergeCommit": "7231612d6d3230377231612d6d3230377231612d",
+   "events": [
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:53:27Z",
+     "label": "queue"
+    },
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:38:27Z",
+     "label": "owner-ok"
+    }
+   ]
+  },
+  "208": {
+   "mergedAt": null,
+   "mergeCommit": null,
+   "events": [
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:53:28Z",
+     "label": "queue"
+    },
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:38:28Z",
+     "label": "owner-ok"
+    }
+   ]
+  }
+ },
+ "trees": {
+  "7234617234617234617234617234617234617234": "747265652d723461747265652d72346174726565",
+  "7234612d6d3230347234612d6d3230347234612d": "747265652d723461747265652d72346174726565",
+  "7232617232617232617232617232617232617232": "747265652d723261747265652d72326174726565",
+  "7232612d6d3230367232612d6d3230367232612d": "747265652d723261747265652d72326174726565",
+  "7231617231617231617231617231617231617231": "747265652d723161747265652d72316174726565",
+  "7231612d6d3230377231612d6d3230377231612d": "747265652d723161747265652d72316174726565"
+ }
+}

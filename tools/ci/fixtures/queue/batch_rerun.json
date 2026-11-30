@@ -1,0 +1,158 @@
+{
+ "note": "hand-written: a green batch of four with one re-run job (attempt 2)",
+ "runs": [
+  {
+   "id": 5001,
+   "name": "gate",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "success",
+   "head_branch": "mergify/merge-queue/rr4",
+   "head_sha": "7272347272347272347272347272347272347272",
+   "created_at": "2026-12-01T10:00:00Z",
+   "run_attempt": 1
+  }
+ ],
+ "jobs": {
+  "5001": [
+   {
+    "id": 50010,
+    "name": "static",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:00:20Z",
+    "completed_at": "2026-12-01T10:01:20Z",
+    "runner_name": "runner-a",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:00:10Z"
+   },
+   {
+    "id": 50011,
+    "name": "lint",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:00:20Z",
+    "completed_at": "2026-12-01T10:01:30Z",
+    "runner_name": "runner-b",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:00:10Z"
+   },
+   {
+    "id": 50012,
+    "name": "test (1/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:00:20Z",
+    "completed_at": "2026-12-01T10:04:10Z",
+    "runner_name": "runner-c",
+    "run_attempt": 2,
+    "created_at": "2026-12-01T10:00:10Z"
+   },
+   {
+    "id": 50013,
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:00:20Z",
+    "completed_at": "2026-12-01T10:04:20Z",
+    "runner_name": "runner-a",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:00:10Z"
+   },
+   {
+    "id": 50014,
+    "name": "bench (1/1)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T10:00:20Z",
+    "completed_at": "2026-12-01T10:04:00Z",
+    "runner_name": "runner-b",
+    "run_attempt": 1,
+    "created_at": "2026-12-01T10:00:10Z"
+   }
+  ]
+ },
+ "prs": [
+  {
+   "number": 1001,
+   "headRefName": "mergify/merge-queue/rr4",
+   "headRefOid": "7272347272347272347272347272347272347272",
+   "baseRefName": "main",
+   "body": "Queue batch\n\n- #301 change\n- https://github.com/owner/repo/pull/302\n- #303 change\n- https://github.com/owner/repo/pull/304\n",
+   "createdAt": "2026-12-01T10:00:00Z",
+   "closedAt": "2026-12-01T10:04:45Z",
+   "mergedAt": null,
+   "state": "CLOSED"
+  }
+ ],
+ "pr_info": {
+  "301": {
+   "mergedAt": "2026-12-01T10:04:30Z",
+   "mergeCommit": "7272342d6d3330317272342d6d3330317272342d",
+   "events": [
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:56:40Z",
+     "label": "queue"
+    },
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:41:40Z",
+     "label": "owner-ok"
+    }
+   ]
+  },
+  "302": {
+   "mergedAt": "2026-12-01T10:04:31Z",
+   "mergeCommit": "7272342d6d3330327272342d6d3330327272342d",
+   "events": [
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:56:40Z",
+     "label": "queue"
+    },
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:41:40Z",
+     "label": "owner-ok"
+    }
+   ]
+  },
+  "303": {
+   "mergedAt": "2026-12-01T10:04:32Z",
+   "mergeCommit": "7272342d6d3330337272342d6d3330337272342d",
+   "events": [
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:56:40Z",
+     "label": "queue"
+    },
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:41:40Z",
+     "label": "owner-ok"
+    }
+   ]
+  },
+  "304": {
+   "mergedAt": "2026-12-01T10:04:33Z",
+   "mergeCommit": "7272342d6d3330347272342d6d3330347272342d",
+   "events": [
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:56:40Z",
+     "label": "queue"
+    },
+    {
+     "type": "LABELED_EVENT",
+     "at": "2026-12-01T09:41:40Z",
+     "label": "owner-ok"
+    }
+   ]
+  }
+ },
+ "trees": {
+  "7272347272347272347272347272347272347272": "747265652d727234747265652d72723474726565",
+  "7272342d6d3330347272342d6d3330347272342d": "747265652d727234747265652d72723474726565"
+ }
+}
