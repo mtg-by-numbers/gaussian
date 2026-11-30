@@ -28,7 +28,7 @@ use gx_front::json::{self, Value};
 use gx_view::ce::part::Program;
 
 use crate::carddb::CardDb;
-use crate::decks::{self, Deck, Source, Store};
+use crate::decks::{self, Deck, Source, Standing, Store};
 use crate::http::{self, Request, cut};
 use crate::out::W;
 use crate::pool::{self, List, Pool};
@@ -59,8 +59,11 @@ impl Lobby {
     /// directory, each optional.
     pub fn open(db: Option<CardDb>, data: Option<PathBuf>, art: Option<PathBuf>) -> Self {
         let pool = Pool::get().ok().flatten();
-        let banned = |id: &str| db.as_ref().is_some_and(|d| d.commander(id) == "banned");
-        let store = pool.map(|p| Store::open(p, data, &banned));
+        let standing = |id: &str| {
+            db.as_ref()
+                .map_or(Standing::Legal, |d| Standing::of(d.commander(id)))
+        };
+        let store = pool.map(|p| Store::open(p, data, &standing));
         // Read the printings now, and the release's rules text on a thread
         // of its own, so the first deck view does not wait on either.
         if let Some(d) = &db {
@@ -330,8 +333,8 @@ fn import(lobby: &mut Lobby, req: &Request, now: u64) -> Result<String, Refused>
     let name: String = text("name").chars().take(80).collect();
     let list =
         resolve(db, &cut(&text("commander")), &text("list")).map_err(|e| (400, "bad_deck", e))?;
-    let banned = |id: &str| db.commander(id) == "banned";
-    let check = decks::check(pool, &list, &banned);
+    let standing = |id: &str| Standing::of(db.commander(id));
+    let check = decks::check(pool, &list, &standing);
     let playable = check.playable();
     let id = gx_server::table::random_hex()
         .map(|h| format!("s{}", h.get(..12).unwrap_or("0")))
