@@ -143,6 +143,14 @@ fn census_ratchet() {
     for (k, n) in sole.into_iter().take(TOP) {
         println!("census: sole {k}\t{n}");
     }
+    // Every reason, for the measures page's full list: the cards it refuses,
+    // and the cards on which it is the only gap.
+    for (k, n) in &c.refusing {
+        println!("census: kind {k}\t{n}");
+    }
+    for (k, n) in &front.sole {
+        println!("census: alone {k}\t{n}");
+    }
     for (k, n) in c
         .refusing
         .iter()

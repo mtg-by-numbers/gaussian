@@ -47,14 +47,14 @@ As of 2026-11-29 21:35 UTC.
 | Rules machinery | Attachments, control change, protection | in work | Nov 29 13:40 | Nov 30 | parts 1, 2, control change in |
 | Rules machinery | Copies, faces, the remaining keywords | in work | Nov 29 13:50 | Dec 31 and on | parts 1 to 3 in; keywords pending |
 | Cards | Front end: proof of concept | done | Nov 29 11:30 | Nov 29 12:21 | parser release read |
-| Cards | Lowering card text, family by family | in work | Nov 29 12:21 | Dec 31 and on | 2,864 of 31,593 cards compile |
+| Cards | Lowering card text, family by family | in work | Nov 29 12:21 | Dec 31 and on | 4,791 of 31,593 cards compile |
 | Cards | Triggered abilities from real cards | done | Nov 29 14:29 | Nov 29 15:01 | through the trigger path |
 | Cards | Ability targets and costs | done | Nov 29 15:08 | Nov 29 15:09 | sacrifice, discard, life costs |
 | Cards | Subtypes in faces, filters, layer 4 | done | Nov 29 15:41 | Nov 29 15:47 | another-target filters in |
 | Cards | Static abilities from card text | done | Nov 29 16:45 | Nov 29 17:31 | pump and keyword grants |
 | Cards | Token making from card text | done | Nov 29 19:20 | Nov 29 19:34 | fixed, counted and X recipes |
 | Cards | Continuous effects a spell makes | done | Nov 29 19:34 | Nov 29 19:53 | until end of turn, targets |
-| Proof | Scenario ledger: rules proven by mutants | in work | Nov 29 05:54 | Dec 31 and on | 206 of 3,329 rule ids |
+| Proof | Scenario ledger: rules proven by mutants | in work | Nov 29 05:54 | Dec 31 and on | 209 of 3,329 rule ids |
 | Proof | Reviews and audits of main | in work | Nov 29 08:00 | Dec 31 and on | review and audit fixes |
 | Proof | Cross-engine state comparison | planned | Dec 03 | Dec 17 | blob codec in |
 | Proof | Analytics: ledger, reach, speed over time | in work | Nov 29 14:40 | Dec 02 | first slice in work |
