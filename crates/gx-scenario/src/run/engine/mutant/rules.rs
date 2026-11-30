@@ -1,4 +1,4 @@
-//! `gx-scenario::run::engine::mutant::rules`: the rule-family mutations
+//! `gx-scenario::run::engine::mutant::rules`: the rule-group mutations
 //! (603 triggers, 704 state-based actions, 601 casting, the priority checks
 //! of 500 to 514). Each emulates a wrong engine around one decision verb:
 //! a fact hidden from the verb and restored after it, a stub read as
@@ -10,7 +10,7 @@ use gx_state::event::{Event, EventKind, mana};
 use gx_state::zone::{self, status};
 use gx_view::trig_index::stub as trig;
 
-family! {
+group! {
     Rules;
     /// A "one or more" trigger triggers once per object (CR 603.2c).
     BatchTriggerPerObject,
@@ -64,7 +64,7 @@ family! {
     PlusCountersUnread,
 }
 
-/// This family's wrong engines, each with the CR ids whose scenarios must
+/// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::BatchTriggerPerObject, &["603.2c"]),

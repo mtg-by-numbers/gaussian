@@ -16,7 +16,7 @@ use gx_state::store::{self, ObjRef};
 use gx_state::zone;
 use gx_view::ce::part::Program;
 
-family! {
+group! {
     Cast;
     /// A pass changes nothing: priority stays, the step never ends (CR 117.3d, 117.4, 500.2).
     PassIgnored,
@@ -47,7 +47,7 @@ family! {
     SorceryAnyTime,
 }
 
-/// This family's wrong engines, each with the CR ids whose scenarios must
+/// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::PassIgnored, &["117.4"]),

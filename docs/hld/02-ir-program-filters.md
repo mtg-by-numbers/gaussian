@@ -379,8 +379,9 @@ the row is 08's "Compiled triggered abilities".
 for "enchanted" or "equipped", CR 301.5f, 303.4m, or `Objects(ObjSet)`,
 CR 611.3a) and a list of `gx-ir::change::Change`, the change type shared
 with the effects a spell makes. Only `Ordinary` statics over objects
-lower, with pumps by constants (7c) and grants of the keywords `gx-ir` has
-(6); every other static kind, subject, change or amount refuses by its
+lower, with pumps by constants (7c), grants of the keywords `gx-ir` has
+(6) and a control change on the attached object (layer 2, CR 613.1b, the
+"you control enchanted creature" of an Aura); every other static kind, subject, change or amount refuses by its
 kind name. `gx-compile::statics` makes one part row per change and maps
 the scope onto the five tests the layer walk's `ce::part::Filter` has
 (source only, attached, card types any of, controller relation, other);

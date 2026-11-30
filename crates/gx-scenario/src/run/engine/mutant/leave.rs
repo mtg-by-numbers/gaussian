@@ -23,7 +23,7 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Pos};
 
-family! {
+group! {
     Leave;
     /// A concession changes nothing (CR 104.3a).
     ConcedeIgnored,
@@ -45,7 +45,7 @@ family! {
     ActiveLeaveEndsTurn,
 }
 
-/// This family's wrong engines, each with the CR ids whose scenarios must
+/// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::ConcedeIgnored, &["104.3a"]),

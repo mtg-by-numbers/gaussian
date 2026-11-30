@@ -3,7 +3,7 @@
 //! choice of colours: one that counts only its first ability, and one that
 //! adds every colour from a single ability. A fixture, never a game.
 
-family! {
+group! {
     Mana;
     /// No flexible source; each counts its first ability (CR 106.1).
     FlexCountsFirstOnly,
@@ -17,7 +17,7 @@ family! {
     AbilityWithoutStack,
 }
 
-/// This family's wrong engines, each with the CR ids whose scenarios must
+/// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::ManaBitIgnored, &["605.3a", "601.2g"]),

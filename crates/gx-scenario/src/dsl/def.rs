@@ -108,7 +108,8 @@ pub struct Def {
     pub filters: Vec<FilterWords>,
     /// The routine the last ability word opened.
     pub last: Owner,
-    // One struct per family of words (`words::<family>`).
+    // One field per group of words (`words::<group>`): its struct, or for
+    // `token` the `tokens` group's own.
     /// `keywords`, `colour`, `protection`, `landwalk`.
     pub face: FaceWords,
     /// `aura`, `equipment`, `equip`, `control-enchanted`.
@@ -153,43 +154,6 @@ pub(super) fn def(c: &mut Cur<'_>) -> Result<Def, Problem> {
     }
     if d.types == 0 {
         return err(line, format!("def {:?} has no card type", d.name));
-    }
-    // An Aura spell has a cost and its enchant target (CR 303.4a).
-    // A permanent card with a `cost` and nothing else spell-like is a
-    // permanent spell (CR 608.3).
-    let permanent = d.cost.is_some()
-        && d.does.is_none()
-        && d.targets.is_empty()
-        && !d.x
-        && d.modes == 0
-        && d.divide == 0;
-    let spell = d.types & (1 << 6 | 1 << 13) != 0 || d.attach.kind == 1 || permanent;
-    if d.attach.kind == 1 && d.types & (1 << 5) == 0 {
-        return err(line, "an aura is an enchantment");
-    }
-    if (d.attach.kind == 2 || d.attach.equip.is_some()) && d.types & 1 == 0 {
-        return err(line, "equipment and equip belong to an artifact");
-    }
-    if d.attach.equip.is_some() && d.attach.kind != 2 {
-        return err(line, "equip belongs to equipment");
-    }
-    if d.attach.control && d.attach.kind != 1 {
-        return err(line, "control-enchanted belongs to an aura");
-    }
-    // A cost alone makes any card a spell: a permanent spell (CR 110.4)
-    // resolves onto the battlefield with no effect of its own.
-    let spellish = d.does.is_some() || !d.targets.is_empty();
-    if (spellish || d.x || d.modes > 0 || d.divide > 0) && !spell {
-        return err(
-            line,
-            "target, does, x, modes and divide belong to an instant, sorcery or aura",
-        );
-    }
-    if d.divide > 0 && (d.targets.is_empty() || usize::from(d.divide) < d.targets.len()) {
-        return err(line, "divide needs a target and at least one per target");
-    }
-    if d.targets.len() > 4 {
-        return err(line, "a def has at most 4 targets");
     }
     words::check(line, &d)?;
     Ok(d)

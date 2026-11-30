@@ -10,17 +10,26 @@ use gx_prog::spell::{Target, Timing};
 use gx_view::ce::part::{Face, Part, Static, zone_bit};
 
 /// `control-enchanted`'s one layer part: the effect's controller controls
-/// the object the source is attached to (CR 613.1b, 303.4m).
-pub(super) const CONTROL_PART: Part = Part {
-    layer: gx_view::ce::part::layer::L2,
-    op: gx_view::ce::part::Op::Control,
-    arg: Part::EFFECT_CONTROLLER,
-    p: 0,
-    t: 0,
-    from_regs: false,
-    cda: false,
-    filter: gx_view::ce::part::Filter::ATTACHED,
-};
+/// the object the source is attached to (CR 613.1b, 303.4m). Under
+/// `AttachedBonusOnSource` it reads "attached" as the source itself, as
+/// the `static` words do (`program::statics`).
+pub(super) fn control_part(m: Mutation) -> Part {
+    use gx_view::ce::part::Filter;
+    Part {
+        layer: gx_view::ce::part::layer::L2,
+        op: gx_view::ce::part::Op::Control,
+        arg: Part::EFFECT_CONTROLLER,
+        p: 0,
+        t: 0,
+        from_regs: false,
+        cda: false,
+        filter: if m == Mutation::AttachedBonusOnSource {
+            Filter::SELF
+        } else {
+            Filter::ATTACHED
+        },
+    }
+}
 
 /// An equip ability (CR 702.6a): `cost`, sorcery timing, one target (a
 /// creature its controller controls) and `ATTACH_TO` the source to it.

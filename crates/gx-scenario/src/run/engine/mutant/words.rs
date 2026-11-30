@@ -3,7 +3,7 @@
 //! targets of activated and triggered abilities, subtypes and layer-4
 //! subtype statics, "player or planeswalker", what a target word means
 //! and "each opponent". Most are the card table read wrongly
-//! (`program::words`); `PaidToExile` breaks the store after an
+//! (`program::words`, `program::statics`); `PaidToExile` breaks the store after an
 //! action and `CostChoiceIgnored` misreads a cost choice. A
 //! fixture, never a game.
 
@@ -13,7 +13,7 @@ use crate::run::Refusal;
 use gx_state::event::facet;
 use gx_state::zone::{self, Pos};
 
-family! {
+group! {
     Words;
     /// The card table drops every cost part past mana and `{T}` (CR 602.2b).
     CostLegsDropped,
@@ -50,16 +50,9 @@ family! {
     /// A target filter's residual atoms are dropped: "with power 2 or less"
     /// holds for any power (CR 115.1).
     FilterResidualIgnored,
-    /// A spell's stack target is offered a candidate besides the other
-    /// objects on the stack, as if the spell were a legal target for
-    /// itself: cast alone it is castable, and with another spell on the
-    /// stack it has two candidates (CR 115.5). The scenario crate cannot
-    /// reach `gx-core`'s own self check, so the extra candidate is the
-    /// seats, which a `target spell` spec never takes.
-    SpellTargetsItself,
 }
 
-/// This family's wrong engines, each with the CR ids whose scenarios must
+/// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::FilterPatchIgnored, &["109.5"]),
@@ -78,8 +71,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TargetZonesWidened, &["115.2", "109.2"]),
     (M::OpponentsAreEveryone, &["102.2"]),
     (M::FilterPatchIgnored, &["108.3", "110.2"]),
-    // fx8-after-w7-static (REVIEW-328 F1).
-    (M::SpellTargetsItself, &["115.5"]),
 ];
 
 

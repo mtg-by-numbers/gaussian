@@ -24,7 +24,7 @@ pub use words::ability::{Aim, FilterWords, LegWord, Owner};
 pub use words::effects::{EffectScope, EffectWords, SubEffect};
 pub use words::statics::{Scope, StaticWords, SubOp, SubStatic};
 pub use words::tokens::TokenWords;
-pub use words::{FAMILIES, Family, Word, attach::AttachWords, face::FaceWords};
+pub use words::{WORD_GROUPS, Word, WordGroup, attach::AttachWords, face::FaceWords};
 pub use words::{faces::FaceNames, mana::ManaWords};
 
 /// A parse or check problem at a line of a scenario file (line 0: the whole file).

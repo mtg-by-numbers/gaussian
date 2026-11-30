@@ -56,6 +56,49 @@ class Readers(unittest.TestCase):
         self.assertEqual(m["counts"], {"blocker": 1, "fix-soon": 1})
 
 
+class _Files:
+    """A tree of in-memory files, as `mutants` reads one."""
+
+    def __init__(self, files):
+        self.files = files
+
+    def read(self, rel):
+        return self.files.get(rel)
+
+    def list(self, rel):
+        return sorted(f for f in self.files if f.startswith(rel + "/"))
+
+
+GROUP = "crates/gx-scenario/src/run/engine/mutant"
+HEAD = "//! the groups\n"
+TABLE = "pub const ALL: &[(M, &[&str])] = &[\n"
+
+
+class Mutants(unittest.TestCase):
+    def count(self, **groups):
+        files = {a.MUTANTS: HEAD}
+        files.update({f"{GROUP}/{k}.rs": v for k, v in groups.items()})
+        return a.mutants(_Files(files))
+
+    def test_multi_line_single_line_and_wrapped_tables(self):
+        multi = TABLE + '    (M::A, &["1.1"]),\n    (M::B, &["1.2", "1.3"]),\n];\n'
+        single = 'pub const ALL: &[(M, &[&str])] = &[(M::C, &["2.1"]), (M::D, &["2.2"])];\n'
+        wrapped = TABLE + '    (\n        M::E,\n        &["3.1"],\n    ),\n];\nconst X: &[u8] = &[(M::F, 1)];\n'
+        self.assertEqual(self.count(multi=multi), 2)
+        self.assertEqual(self.count(single=single), 2)
+        self.assertEqual(self.count(wrapped=wrapped), 1)
+        # code after a single-line table is never read as rows
+        self.assertEqual(self.count(single=single + "fn f() { (M::G, 1); }\n"), 2)
+        self.assertEqual(self.count(multi=multi, single=single, wrapped=wrapped), 5)
+
+    def test_an_empty_directory_is_none_and_a_file_without_rows_is_an_error(self):
+        self.assertIsNone(self.count())
+        with self.assertRaises(SystemExit):
+            self.count(bare="pub const X: u8 = 1;\n")
+        with self.assertRaises(SystemExit):
+            self.count(open_=TABLE + "    (M::A, &[]),\n")
+
+
 class History(unittest.TestCase):
     def test_put_keys_by_commit(self):
         data = {"rows": []}

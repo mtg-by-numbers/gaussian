@@ -4,7 +4,7 @@
 //! token created under the next seat, or the token created with no face.
 //! A fixture, never a game.
 
-family! {
+group! {
     Tokens;
     /// "Create N tokens" creates one (CR 111.1, 701.7a: the specified
     /// number).
@@ -17,7 +17,7 @@ family! {
     FaceIgnored,
 }
 
-/// This family's wrong engines, each with the CR ids whose scenarios must
+/// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::CountIgnored, &["111.1", "701.7a"]),

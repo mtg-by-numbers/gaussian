@@ -84,6 +84,33 @@ fn divide(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+/// The spell's words after the whole line: a card with any of them is a
+/// spell (an instant, a sorcery, an Aura or a permanent spell, CR 608.3,
+/// 110.4), and its targets and shares fit the engine's tables (CR 115.1,
+/// 601.2d).
+pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
+    const INSTANT: u16 = 1 << 6;
+    const SORCERY: u16 = 1 << 13;
+    // A cost alone makes any card a spell: a permanent spell resolves onto
+    // the battlefield with no effect of its own.
+    let spellish = d.does.is_some() || !d.targets.is_empty();
+    let permanent = d.cost.is_some() && !spellish && !d.x && d.modes == 0 && d.divide == 0;
+    let spell = d.types & (INSTANT | SORCERY) != 0 || d.attach.kind == 1 || permanent;
+    if (spellish || d.x || d.modes > 0 || d.divide > 0) && !spell {
+        return err(
+            line,
+            "target, does, x, modes and divide belong to an instant, sorcery or aura",
+        );
+    }
+    if d.divide > 0 && (d.targets.is_empty() || usize::from(d.divide) < d.targets.len()) {
+        return err(line, "divide needs a target and at least one per target");
+    }
+    if d.targets.len() > 4 {
+        return err(line, "a def has at most 4 targets");
+    }
+    Ok(())
+}
+
 /// The spell's words.
 pub const WORDS: &[Word] = &[
     Word {

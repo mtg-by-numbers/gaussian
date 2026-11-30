@@ -16,7 +16,7 @@ use gx_state::zone::{self, DREW_EMPTY, Pos, status};
 use gx_view::ce::part::{Program, attach};
 use gx_view::chars::kw;
 
-family! {
+group! {
     Owed;
     /// A cast leaves the card where it was: it never moves to the stack (CR 601.2a).
     CastLeavesNoStack,
@@ -64,7 +64,7 @@ family! {
     StubSpellStays,
 }
 
-/// This family's wrong engines, each with the CR ids whose scenarios must
+/// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::CastLeavesNoStack, &["601.2a"]),

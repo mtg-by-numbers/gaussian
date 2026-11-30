@@ -5,7 +5,7 @@ use super::super::{Game, Layout};
 use super::Mutation;
 use gx_state::zone;
 
-family! {
+group! {
     Start;
     /// The starting seat is the one after the seat the tape picks (CR 103.1).
     SeatingIgnored,
@@ -15,7 +15,7 @@ family! {
     DealShort,
 }
 
-/// This family's wrong engines, each with the CR ids whose scenarios must
+/// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::SeatingIgnored, &["103.1"]),

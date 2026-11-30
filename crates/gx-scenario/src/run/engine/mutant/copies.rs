@@ -1,7 +1,7 @@
 //! `gx-scenario::run::engine::mutant::copies`: the mutations of copies (CR 707.2, 707.10).
 //! A fixture, never a game.
 
-family! {
+group! {
     Copies;
     /// A token copy takes none of the copiable values: the card table's
     /// `CREATE_TOKEN_COPY` makes a blank token (CR 707.2).
@@ -11,7 +11,7 @@ family! {
     SpellCopyLost,
 }
 
-/// This family's wrong engines, each with the CR ids whose scenarios must
+/// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::CopyValuesLost, &["707.2"]),

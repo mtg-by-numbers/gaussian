@@ -163,8 +163,9 @@ pub enum Expect {
     /// decision lists casting the handle's card (CR 117.1a, 307.1).
     Castable(String, bool),
     /// `offered VERB ARG...`, `not-offered VERB ARG...`: whether the pending
-    /// decision lists that answer: `attack @h SEAT|@w`, `block @b @a` or
-    /// `activate @h [N]` (CR 302.6, 508.1a, 509.1a, 702).
+    /// decision lists that answer: `attack @h SEAT|@w`, `block @b @a`,
+    /// `activate @h [N]` or `target @h`, a candidate of the pending target
+    /// decision (CR 302.6, 508.1a, 509.1a, 702, 115.1, 115.5).
     Offered(bool, Verb, Vec<Arg>),
     /// `poison SEAT N`: the seat's poison counters (CR 122.1f, 120.3b).
     Poison(Seat, u32),

@@ -7,7 +7,7 @@ use super::super::{Game, Layout};
 use super::{Before, Mutation};
 use gx_state::zone;
 
-family! {
+group! {
     Control;
     /// The store controller does not follow layer 2: a permanent whose
     /// controller changed in place gets its old one back (CR 613.1b).
@@ -21,7 +21,7 @@ family! {
     ControlBaseLost,
 }
 
-/// This family's wrong engines, each with the CR ids whose scenarios must
+/// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::ControlNotFollowed, &["613.1b"]),

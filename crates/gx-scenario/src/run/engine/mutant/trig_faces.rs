@@ -6,7 +6,7 @@
 use super::Mutation;
 use gx_prog::spell::On;
 
-family! {
+group! {
     TrigFaces;
     /// A "whenever you cast" trigger reads as a draw trigger: it never
     /// triggers when a spell becomes cast (CR 601.2i).
@@ -19,7 +19,7 @@ family! {
     FacesIgnored,
 }
 
-/// This family's wrong engines, each with the CR ids whose scenarios must
+/// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::FaceDownShown, &["708.2", "708.2a"]),

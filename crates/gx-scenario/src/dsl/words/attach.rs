@@ -42,6 +42,27 @@ fn equip(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+/// The attachment words belong to the card types that carry them (CR 303.4,
+/// 301.5, 702.6a).
+pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
+    const ARTIFACT: u16 = 1;
+    const ENCHANTMENT: u16 = 1 << 5;
+    let a = &d.attach;
+    if a.kind == 1 && d.types & ENCHANTMENT == 0 {
+        return err(line, "an aura is an enchantment");
+    }
+    if (a.kind == 2 || a.equip.is_some()) && d.types & ARTIFACT == 0 {
+        return err(line, "equipment and equip belong to an artifact");
+    }
+    if a.equip.is_some() && a.kind != 2 {
+        return err(line, "equip belongs to equipment");
+    }
+    if a.control && a.kind != 1 {
+        return err(line, "control-enchanted belongs to an aura");
+    }
+    Ok(())
+}
+
 /// The attachment words.
 pub const WORDS: &[Word] = &[
     Word {

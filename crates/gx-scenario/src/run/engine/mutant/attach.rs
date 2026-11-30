@@ -9,7 +9,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone::{self, Pos};
 use gx_view::ce::part::{Program, attach};
 
-family! {
+group! {
     Attach;
     /// The card table's equip ability attaches nothing (CR 701.3a).
     AttachIgnored,
@@ -37,7 +37,7 @@ family! {
     EquipReattaches,
 }
 
-/// This family's wrong engines, each with the CR ids whose scenarios must
+/// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::AttachIgnored, &["701.3a"]),
@@ -50,6 +50,15 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::IllegalAuraEnters, &["608.3e"]),
     (M::EquipReattaches, &["701.3c"]),
     (M::AuraTargetNotRechecked, &["608.3b"]),
+];
+
+/// The module each declared wrong engine breaks (`Mutation::homes`); where
+/// a rule's row names no module, its mechanism.
+pub const HOMES: &[(M, &str)] = &[
+    // The Aura spell's enchant target slot is dropped (`program`).
+    (M::AuraUntargeted, "gx-compile::keyword"),
+    // The Aura spell's `Attach` is undone as it enters (`attach_after`).
+    (M::AuraEntersUnattached, "event"),
 ];
 
 impl<G: Layout> Game<G> {

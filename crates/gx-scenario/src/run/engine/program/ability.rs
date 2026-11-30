@@ -1,6 +1,11 @@
 //! `gx-scenario::run::engine::program::ability`: the `activated` and
 //! `triggered` words compiled to ability and trigger rows (CR 602.1,
 //! 603.1, 605.1a), with their targets, constant pools and cost parts.
+//! A `triggered` word names `enters`, `dies`, `upkeep`, `end`, `gain-life`,
+//! `draw` or `cast` (a spell its controller casts, CR 601.2i). Activated
+//! and triggered abilities' `target` words (CR 115.1c, 115.1d) compile here
+//! through `program::words`; a spell's own targets (CR 115.1a), which may
+//! name a spell on the stack, compile in `program`.
 
 use super::super::mutant::Mutation;
 use super::{Ids, pips, regs_of, routine, words};
@@ -65,7 +70,9 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
     })
 }
 
-/// One activated ability of a row (CR 602.1).
+/// One activated ability of a row (CR 602.1): its cost, its effect and
+/// its targets (CR 115.1c), which an `equip` ability and a def's
+/// `activated ... target` word both fill.
 pub(super) struct AbilityRow {
     pub(super) cost: Pips,
     pub(super) tap: bool,
@@ -103,9 +110,10 @@ pub(super) fn mana_word(m: &str) -> Result<u32, String> {
 }
 
 /// The 605.1a mana-ability bit of an effect (gx-prog `mana_bit`): no target
-/// (activated abilities have none here), an `ADD_MANA`, no loyalty cost, and
-/// no card moved to or from a library (`DRAW`, `MILL`, `SHUFFLE`, `SEARCH`).
-pub(super) fn mana_ability(ops: &[Op], mutation: Mutation) -> bool {
+/// (`targets`: the ability has some; a targeted ability is never one), an
+/// `ADD_MANA`, no loyalty cost, and no card moved to or from a library
+/// (`DRAW`, `MILL`, `SHUFFLE`, `SEARCH`).
+pub(super) fn mana_ability(ops: &[Op], targets: bool, mutation: Mutation) -> bool {
     use gx_prog::op::{Instr, Opcode};
     let codes = || {
         ops.iter()
@@ -120,8 +128,8 @@ pub(super) fn mana_ability(ops: &[Op], mutation: Mutation) -> bool {
     });
     match mutation {
         Mutation::ManaBitIgnored => false,
-        Mutation::AbilityWithoutStack => true,
-        _ => mana_bit(false, adds, false, library),
+        Mutation::AbilityWithoutStack => !targets,
+        _ => mana_bit(targets, adds, false, library),
     }
 }
 
@@ -140,7 +148,7 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
     Ok(AbilityRow {
         cost: pips(&a.cost, false)?,
         tap: a.tap,
-        mana: targets.is_empty() && mana_ability(&ops, mutation),
+        mana: mana_ability(&ops, !targets.is_empty(), mutation),
         consts: words::pool(adds, &a.aim.filters, ids, mutation)?,
         regs: regs_of(Some(&a.does)),
         ops,

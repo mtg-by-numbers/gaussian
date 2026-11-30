@@ -40,32 +40,85 @@ fn refused(defs: &str) -> String {
 const WARD: &str = "def \"Hush Ward\" instant cost {U} target spell does \"EXILE r0; RET\"\n\
      def \"Spark Jab\" instant cost {R} target player does \"LOSE_LIFE r0, #3; RET\"";
 
-const WARD_BODY: &str = "[expect]\nnot-castable @ward\n[actions]\np1 pass\np2 cast @jab target p1\np2 pass\n\
-     [expect]\ncastable @ward\n[actions]\np1 cast @ward target @jab\np1 pass\np2 pass\n\
-     [expect]\nzone @jab exile\nlife p1 20\n";
-
-/// F1 (CR 115.5): an instant that targets a spell is not castable alone,
-/// and is with another spell on the stack; under `SpellTargetsItself` the
-/// first check fails.
+/// F1 (CR 115.5): with another spell on the stack, the instant's target
+/// decision lists that spell and not the instant itself (`offered target`,
+/// `not-offered target`); the opposite expectation fails. The scenario
+/// crate has no mutant for the engine's own self check (the ledger marks
+/// 115.5 partial), so this is what keeps the word honest.
 #[test]
 fn a_spell_is_not_its_own_target() {
     let setup = "card p1 hand \"Hush Ward\" as @ward\ncard p2 hand \"Spark Jab\" as @jab\n\
                  mana p1 {U}\nmana p2 {R}\n";
+    let body = |ward: &str| {
+        format!(
+            "[actions]\np1 pass\np2 cast @jab target p1\np2 pass\n\
+             [actions]\np1 cast @ward\n[expect]\noffered target @jab\n{ward} target @ward\n\
+             [actions]\np1 choose target @jab\n[expect]\ndecision p1 priority main1\n"
+        )
+    };
+    let o = go("115.5", WARD, setup, &body("not-offered"), Mutation::None);
+    assert_eq!(o, Outcome::Pass, "{o:?}");
+    let o = go("115.5", WARD, setup, &body("offered"), Mutation::None);
+    assert!(refusal(&o).contains("offered"), "{o:?}");
+}
+
+/// The first problem of a failed run.
+fn refusal(o: &Outcome) -> String {
+    match o {
+        Outcome::Fail(ps) => ps.first().map(|p| p.msg.clone()).unwrap_or_default(),
+        other => format!("{other:?}"),
+    }
+}
+
+/// An `activate` resolves the face the engine resolves (CR 712.6d): a
+/// transformed permanent whose front has no ability runs its back's, and an
+/// index past the card's one ability is the engine's refusal, not a dry stop.
+#[test]
+fn activate_reads_the_face_shown() {
+    let defs = "def \"Dusk Herald\" creature 1/1 back \"Night Herald\" layout transforming\n\
+         def \"Night Herald\" creature 3/3 activated {T} \"GAIN_LIFE ctx.controller, #2; RET\"\n\
+         def \"Moon Rite\" sorcery cost {G} target creature does \"SET_FACE r0, #1, #0; RET\"";
+    let setup = "card p1 battlefield \"Dusk Herald\" as @h\ncard p1 hand \"Moon Rite\" as @rite\n\
+                 mana p1 {G}\n";
+    let cast = "[actions]\np1 cast @rite target @h\np1 pass\np2 pass\n";
+    let body = format!("{cast}[actions]\np1 activate @h\np1 pass\np2 pass\n[expect]\nlife p1 22\n");
     assert_eq!(
-        go("115.5", WARD, setup, WARD_BODY, Mutation::None),
+        go("712.6d", defs, setup, &body, Mutation::None),
         Outcome::Pass
     );
-    let o = go(
-        "115.5",
-        WARD,
-        setup,
-        WARD_BODY,
-        Mutation::SpellTargetsItself,
-    );
-    let Outcome::Fail(ps) = o else {
-        panic!("{o:?}")
-    };
-    assert!(ps.iter().any(|p| p.msg.contains("castable")), "{ps:?}");
+    let body = format!("{cast}[actions]\np1 activate @h ability 5\n[expect]\nlife p1 22\n");
+    let o = go("712.6d", defs, setup, &body, Mutation::None);
+    assert!(refusal(&o).contains("not legal"), "{o:?}");
+    let one =
+        "def \"Spark Adept\" creature 1/4 activated {1} \"GAIN_LIFE ctx.controller, #1; RET\"";
+    let setup = "card p1 battlefield \"Spark Adept\" as @adept\nmana p1 {1}\n";
+    let body = "[actions]\np1 activate @adept ability 5\n[expect]\nlife p1 21\n";
+    let o = go("602.2", one, setup, body, Mutation::None);
+    assert!(refusal(&o).contains("not legal"), "{o:?}");
+}
+
+/// 16 "Handles": a handle follows its card to the stack or exile only; a
+/// target naming a card that moved elsewhere is refused (CR 400.7), and
+/// `choose target` takes exactly one argument.
+#[test]
+fn targets_name_live_objects_and_one_argument() {
+    let defs = "def \"Spark Jab\" instant cost {R} target player does \"LOSE_LIFE r0, #3; RET\"";
+    let setup = "card p1 battlefield \"Bramble Cub\" as @cub\ncard p1 hand \"Spark Jab\" as @jab\n\
+                 mana p1 {R}\n";
+    let gone = "[actions]\np1 op MOVE @cub graveyard\n[expect]\nzone @cub graveyard\n";
+    let body = format!("{gone}[actions]\np1 cast @jab target @cub\n");
+    let o = go("400.7", defs, setup, &body, Mutation::None);
+    assert!(refusal(&o).contains("@cub is gone"), "{o:?}");
+    let body =
+        format!("{gone}[actions]\np1 cast @jab target p2\n[expect]\ndecision p1 priority main1\n");
+    let o = go("400.7", defs, setup, &body, Mutation::None);
+    assert_eq!(o, Outcome::Pass, "{o:?}");
+    for rest in ["p2 p2", "@jab @jab", "@jab p2"] {
+        let body =
+            format!("[actions]\np1 cast @jab\np1 choose target {rest}\n[expect]\nlife p2 20\n");
+        let o = go("115.1", defs, setup, &body, Mutation::None);
+        assert!(refusal(&o).contains("choose target"), "{rest}: {o:?}");
+    }
 }
 
 /// F4: a cost part chooses 1 to 15 objects, and an ability has at most 15

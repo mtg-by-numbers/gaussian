@@ -1,8 +1,8 @@
 //! `gx-scenario::run::engine::program::words`: the scen-words card-table
 //! words compiled for the engine (docs/hld/16-scenarios.md, "Card table"):
 //! filters in words, cost parts ([`Leg`]), ability and trigger targets,
-//! constant-pool filters, face subtypes and statics (layer-4 subtypes,
-//! layer-7c pumps, layer-6 keyword grants).
+//! and constant-pool filters. Face subtypes and statics are
+//! `program::statics`.
 //!
 //! Subtype ids are numbered from 1 in the order the scenario's `def` lines
 //! first name them, one table per scenario, as `gx-compile`'s `Subtypes`
@@ -145,10 +145,8 @@ pub(super) fn target(k: TargetKind, m: Mutation) -> Target {
         TargetKind::Permanent => (bf, 0, false),
         TargetKind::Any => (bf, CREATURE | PLANESWALKER | BATTLE, true),
         TargetKind::PlayerOrPlaneswalker => (bf, PLANESWALKER, true),
-        // A spell or ability on the stack (CR 115.1a). Under
-        // `SpellTargetsItself` the spec offers a candidate the stack does
-        // not hold, as an engine that lists the spell itself does (CR 115.5).
-        TargetKind::Spell => (zone_bit::STACK, 0, m == Mutation::SpellTargetsItself),
+        // A spell or ability on the stack (CR 115.1a).
+        TargetKind::Spell => (zone_bit::STACK, 0, false),
     };
     Target {
         zones,

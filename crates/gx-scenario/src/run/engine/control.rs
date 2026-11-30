@@ -147,8 +147,10 @@ impl<G: Layout> Game<G> {
         self.mutate_deal().map_err(at(0))
     }
 
-    /// A target handle's code operand: its slot + 16, as `cast`'s, following
-    /// the card to the stack or exile (16 "Handles"; REVIEW-328 F7).
+    /// A target handle's code operand: its slot + 16, as `cast`'s. The
+    /// handle follows its card only to the stack or exile (`slot_of`; 16
+    /// "Handles", REVIEW-328 F7); a card that died or moved elsewhere is
+    /// a new object, and a target naming it is refused (CR 400.7).
     fn target_slot(&mut self, h: &str) -> Result<u32, Refusal> {
         self.slot_of(h).map(|s| s + 16)
     }
@@ -161,9 +163,11 @@ impl<G: Layout> Game<G> {
             Verb::Mulligan => code(class::MULLIGAN, 0),
             // `choose target @h|SEAT`: a triggered ability's target (603.3d).
             Verb::Choose if matches!(a.args.first(), Some(Arg::Word(w)) if w == "target") => {
-                match a.args.get(1) {
-                    Some(Arg::Handle(h)) => code(class::CHOOSE, self.target_slot(h)?),
-                    Some(Arg::Seat(s)) => code(class::CHOOSE, u32::from(s.0)),
+                // Exactly one argument: a trailing one is refused, as the
+                // `pass-to` and combat verbs refuse theirs.
+                match a.args.get(1..).unwrap_or(&[]) {
+                    [Arg::Handle(h)] => code(class::CHOOSE, self.target_slot(h)?),
+                    [Arg::Seat(s)] => code(class::CHOOSE, u32::from(s.0)),
                     other => return Err(refused(format!("choose target {other:?}"))),
                 }
             }

@@ -1,8 +1,8 @@
 # A spell or ability on the stack is not a legal target for itself, and
 # only for itself. An instant that targets a spell, alone in its owner's
 # hand with nothing on the stack, cannot be cast: the only spell it could
-# target would be itself. With another spell on the stack it can be cast,
-# and that spell is its target. An activated ability may still target its
+# target would be itself. With another spell on the stack it can be cast;
+# its target decision lists that spell and not the instant itself. An activated ability may still target its
 # own source: the source is a permanent, not the ability.
 scenario a-spell-is-not-its-own-target
 cites 115.5
@@ -55,7 +55,15 @@ decision p1 priority main1
 castable @ward
 
 [actions]
-p1 cast @ward target @jab
+p1 cast @ward
+
+[expect]
+decision p1 choose
+offered target @jab
+not-offered target @ward
+
+[actions]
+p1 choose target @jab
 p1 pass
 p2 pass
 

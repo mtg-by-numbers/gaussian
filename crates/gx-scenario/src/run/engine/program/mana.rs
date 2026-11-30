@@ -33,7 +33,7 @@ fn choice_rows(mask: u8, mutation: Mutation) -> Result<Vec<AbilityRow>, String> 
         out.push(AbilityRow {
             cost: [0; 8],
             tap: true,
-            mana: mana_ability(&ops, mutation),
+            mana: mana_ability(&ops, false, mutation),
             targets: Vec::new(),
             timing: Timing::Instant,
             consts: g.iter().map(|m| mana_word(m)).collect::<Result<_, _>>()?,

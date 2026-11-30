@@ -7,29 +7,33 @@
 //!
 //! A mutation edits the action's operands or setup before `exec` or
 //! `control` runs, or the store after it, outside `emit`: the wrong engine
-//! is a test fixture, never a game. The rule-family mutations of `rules`
+//! is a test fixture, never a game. The rule-group mutations of `rules`
 //! (603, 704, 601, the priority checks of 500 to 514) emulate a wrong
 //! engine the same way: a fact hidden from one decision verb and restored
 //! after it, a card table read wrongly, or the turn left in another step.
 //!
-//! Families (scen-split, B40): each file under `mutant/` owns its `enum M`
-//! (made by [`family!`]), its `ALL` rows and the hooks that match on its
-//! variants. A new mutant is a variant and a row in one family file; a new
-//! family is one `file::Variant` pair in [`families!`] below. Every variant
+//! Groups (scen-split, B40): each file under `mutant/` owns its `enum M`
+//! (made by [`group!`]), its `ALL` rows and the hooks that match on its
+//! variants. A new mutant is a variant and a row in one group file; a new
+//! group is one `file::Variant` pair in [`groups!`] below. Every variant
 //! is also an associated const of [`Mutation`] under its bare name
 //! (`Mutation::NoHaste`), so call sites and patterns read as before.
 
 use std::fmt;
 
-/// One family's `enum M`, and an associated const of [`Mutation`] per
+/// One group's `enum M`, and an associated const of [`Mutation`] per
 /// variant under its bare name, usable in `==` and in patterns.
-macro_rules! family {
+macro_rules! group {
     ($var:ident; $($(#[$doc:meta])* $v:ident,)*) => {
-        /// One wrong engine of this family.
+        /// One wrong engine of this group.
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum M {
             $($(#[$doc])* $v,)*
         }
+
+        /// Every variant declared above, whether or not an `ALL` row names
+        /// it (`Mutation::variants`; `tests/groups.rs` compares the two).
+        pub const VARIANTS: &[M] = &[$(M::$v,)*];
 
         #[allow(non_upper_case_globals)]
         impl super::Mutation {
@@ -38,13 +42,13 @@ macro_rules! family {
     };
 }
 
-/// The family files, [`Mutation`] with one variant each, its name, parse
-/// and [`Mutation::all`] (rows in this order, each family's in its own).
-macro_rules! families {
-    ($($file:ident :: $var:ident),* $(,)?) => {
+/// The group files, [`Mutation`] with one variant each, its name, parse
+/// and [`Mutation::all`] (rows in this order, each group's in its own).
+macro_rules! groups {
+    ($($file:ident :: $var:ident $(+ $homes:ident)?),* $(,)?) => {
         $(pub mod $file;)*
 
-        /// One way to break `CoreEngine`: the real engine, or one family's.
+        /// One way to break `CoreEngine`: the real engine, or one group's.
         #[derive(Clone, Copy, Default, PartialEq, Eq)]
         pub enum Mutation {
             /// The real engine.
@@ -60,8 +64,30 @@ macro_rules! families {
                     $(.chain($file::ALL.iter().map(|&(m, ids)| (Mutation::$var(m), ids))))*
             }
 
-            /// The family file that owns this wrong engine (`none` for the real one).
-            pub fn family(self) -> &'static str {
+            /// The wrong engines whose group file declares a `HOMES` row
+            /// (the `+ HOMES` mark below): the module of the rule-map `Home`
+            /// column, or the `Mechanism` where the row names no module, that
+            /// the mutation breaks. `corpus/cite_homes.rs` checks the rule-map
+            /// rows of the ids its scenarios cite against it.
+            pub fn homes() -> impl Iterator<Item = (Mutation, &'static str)> {
+                std::iter::empty()
+                    $($(.chain($file::$homes.iter().map(|&(m, h)| (Mutation::$var(m), h))))?)*
+            }
+
+            /// Every wrong engine a group file declares, in each file's
+            /// declaration order, whether or not an `ALL` row names it.
+            pub fn variants() -> impl Iterator<Item = Mutation> {
+                std::iter::empty()
+                    $(.chain($file::VARIANTS.iter().map(|&m| Mutation::$var(m))))*
+            }
+
+            /// The group files, in [`Mutation::all`] order.
+            pub fn group_names() -> &'static [&'static str] {
+                &[$(stringify!($file),)*]
+            }
+
+            /// The group file that owns this wrong engine (`none` for the real one).
+            pub fn group(self) -> &'static str {
                 match self {
                     Mutation::None => "none",
                     $(Mutation::$var(_) => stringify!($file),)*
@@ -69,7 +95,7 @@ macro_rules! families {
             }
         }
 
-        /// The bare variant name (`NoHaste`), unique across families.
+        /// The bare variant name (`NoHaste`), unique across groups.
         impl fmt::Display for Mutation {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 match self {
@@ -81,7 +107,7 @@ macro_rules! families {
     };
 }
 
-families! {
+groups! {
     life::Life,
     moves::Moves,
     start::Start,
@@ -94,11 +120,11 @@ families! {
     copies::Copies,
     trig_faces::TrigFaces,
     commander::Commander,
-    attach::Attach,
+    attach::Attach + HOMES,
     owed::Owed,
     control::Control,
     words::Words,
-    statics::Statics,
+    statics::Statics + HOMES,
     tokens::Tokens,
     effects::Effects,
     mana::Mana,
@@ -225,7 +251,7 @@ impl<G: Layout> Game<G> {
         })
     }
 
-    /// Breaks the store after an action: each family's hook, in turn.
+    /// Breaks the store after an action: each group's hook, in turn.
     pub(super) fn after(&mut self, b: Option<Before>) -> Result<(), Refusal> {
         let Some(b) = b else { return Ok(()) };
         self.unhide(&b.hidden);
