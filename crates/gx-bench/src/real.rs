@@ -79,9 +79,8 @@ pub struct Real {
     pub spells: [usize; 4],
     /// The deck check's facts by card id (index 0 unused): identity, the
     /// colours a card could produce and its basic land types from its faces
-    /// (`gx_compile::layout::deck_facts`), its kinds from its row, legal in
-    /// every field (the release is already the legal paper pool; the
-    /// program carries no legality word).
+    /// (`gx_compile::layout::deck_facts`), its kinds from its row, its
+    /// legality word from the release's statuses (15 "Legality word").
     pub facts: Vec<gx_prog::card::DeckFacts>,
 }
 
@@ -513,18 +512,61 @@ fn faces(rows: &[Row], tokens: &[u32]) -> Vec<Face> {
         .collect()
 }
 
+/// A card's legality word from the release's status codes
+/// ([`ogram::Release::legalities`], field order), [`Legality::NONE`] for a
+/// card the release does not list (15 "Legality word").
+///
+/// [`Legality::NONE`]: gx_prog::format::Legality::NONE
+pub fn legality_of(codes: Option<&[u8; 7]>) -> gx_prog::format::Legality {
+    use gx_prog::format::{FIELDS, Legality, Status};
+    let mut w = Legality::NONE;
+    for ((field, _), &c) in FIELDS.iter().zip(codes.into_iter().flatten()) {
+        w = w.with(*field, Status::from_bits(u16::from(c)));
+    }
+    w
+}
+
+/// The release's legality status codes by Oracle id
+/// ([`ogram::Release::legalities`]), read and parsed once per process per
+/// release directory: the snapshot is large, and a game's load runs many
+/// times in one process (C6). Same codes as the direct read.
+///
+/// # Errors
+/// The release's own read error, never cached.
+pub fn legalities(
+    rel: &ogram::Release,
+) -> Result<std::sync::Arc<std::collections::BTreeMap<String, [u8; 7]>>, ogram::Error> {
+    use std::sync::{Arc, Mutex};
+    type Memo = Vec<(
+        std::path::PathBuf,
+        Arc<std::collections::BTreeMap<String, [u8; 7]>>,
+    )>;
+    static MEMO: Mutex<Memo> = Mutex::new(Vec::new());
+    let mut m = MEMO.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, v)) = m.iter().find(|(d, _)| d == rel.dir()) {
+        return Ok(Arc::clone(v));
+    }
+    let v = Arc::new(rel.legalities()?);
+    m.push((rel.dir().to_path_buf(), Arc::clone(&v)));
+    Ok(v)
+}
+
 /// The deck check's facts per card id (see [`Real::facts`]); a name's
-/// first id is its name id, so copies of one name count together.
-pub(crate) fn deck_facts(cards: &[&lower::Lowered], rows: &[Row]) -> Vec<gx_prog::card::DeckFacts> {
+/// first id is its name id, so copies of one name count together; the
+/// legality word from `legal` by Oracle id ([`legality_of`]).
+pub(crate) fn deck_facts(
+    cards: &[&lower::Lowered],
+    rows: &[Row],
+    legal: &std::collections::BTreeMap<String, [u8; 7]>,
+) -> Vec<gx_prog::card::DeckFacts> {
     use gx_prog::card::{DeckFacts, Kinds};
-    use gx_prog::format::Legality;
     use gx_prog::table::NameId;
     let mut first = std::collections::BTreeMap::new();
     let mut v = vec![DeckFacts::new(NameId(0))];
     for (i, (l, r)) in cards.iter().zip(rows).enumerate() {
         let name = *first.entry(l.name.as_str()).or_insert(i as u32 + 1);
         let mut f = gx_compile::layout::deck_facts(NameId(name), &[&l.card]);
-        f.legality = Legality::ALL_LEGAL;
+        f.legality = legality_of(legal.get(&l.oracle_id));
         let mut k = 0;
         if r.supertypes & 2 != 0 {
             k |= Kinds::LEGENDARY.0;
@@ -610,7 +652,8 @@ pub fn load() -> Result<Real, Missing> {
         decks[k] = d;
         colours[k] = c;
     }
-    let facts = deck_facts(&cards, rows);
+    let legal = legalities(&rel).map_err(|e| broken(&e))?;
+    let facts = deck_facts(&cards, rows, &legal);
     Ok(Real {
         facts,
         book,

@@ -5,15 +5,17 @@
 //! line, `<oracle id> <count>` separated by white space (a missing count is
 //! 1); blank lines and lines starting with `#` are skipped. [`report`]
 //! says per list how many cards compile and, for each card that does not,
-//! the refusal that blocks it (the front end's refusal kinds, the
+//! the refusal that blocks it ([`Pool::reasons`], the one reason table
+//! [`super::link::link`] reads too: the front end's refusal kinds, the
 //! compiler's `engine:` or `compile:` kind, or `pool:absent` for an id not
 //! in the release's legal pool), counted by reason, ids only.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use gx_front::{lower, ogram};
+use gx_front::ogram;
 
+use super::link::{ID_SPACE, Pool};
 use crate::real::Missing;
 
 /// One deck list's report.
@@ -36,9 +38,6 @@ pub struct ListReport {
     /// routine id space (1,023 cards): the deck can be seated.
     pub seatable: bool,
 }
-
-/// The routine id space of [`crate::real::RealBook`], in cards.
-const ID_SPACE: usize = 1_023;
 
 /// The list directory of the release at `release`.
 pub fn dir_of(release: &Path) -> PathBuf {
@@ -82,15 +81,7 @@ pub fn report() -> Result<Vec<ListReport>, Missing> {
     if files.is_empty() {
         return Ok(Vec::new());
     }
-    let rel = ogram::Release::open(&release).map_err(|e| broken(&e))?;
-    let verdicts = lower::verdicts(&rel).map_err(|e| broken(&e))?;
-    let lowered = lower::cached(&rel).map_err(|e| broken(&e))?;
-    let st = gx_compile::filter::Subtypes::default();
-    let mut why: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    for l in &lowered {
-        let r = gx_compile::layout::compile(&l.card, &st).err();
-        why.insert(l.oracle_id.as_str(), r.into_iter().collect());
-    }
+    let pool = Pool::load()?;
     let mut out = Vec::new();
     for f in files {
         let text = std::fs::read_to_string(&f).map_err(|e| broken(&e))?;
@@ -108,11 +99,7 @@ pub fn report() -> Result<Vec<ListReport>, Missing> {
         r.distinct = ids.len();
         for (id, n) in &list {
             r.cards += n;
-            let reasons: Vec<String> = match (why.get(id.as_str()), verdicts.get(id)) {
-                (Some(v), _) => v.clone(),
-                (None, Some(ks)) if !ks.is_empty() => ks.clone(),
-                _ => vec!["pool:absent".to_string()],
-            };
+            let reasons = pool.reasons(pool.resolve(id).unwrap_or(id));
             if reasons.is_empty() {
                 r.compiled += n;
                 continue;

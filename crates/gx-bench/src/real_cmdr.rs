@@ -23,10 +23,12 @@
 //! The program holds only the cards in the four decks, numbered densely
 //! ([`RealBook::of`]). Card names stay in memory for gitignored lists only.
 //! [`lists`] reads deck lists by Oracle id from the gitignored card
-//! directory and reports what blocks them.
+//! directory and reports what blocks them; [`link`] links one game's
+//! program from its deck lists.
 //!
 //! Design: [14-speed-alloc.md](../../../docs/hld/14-speed-alloc.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+pub mod link;
 pub mod lists;
 mod reach;
 
@@ -102,7 +104,8 @@ pub fn build(excluded: &[&str]) -> Result<RealCmdr, Missing> {
         })
         .collect();
     let picked = pick(&pool, excluded)?;
-    assemble(&pool, &picked)
+    let legal = rel.legalities().map_err(|e| broken(&e))?;
+    assemble(&pool, &picked, &legal)
 }
 
 /// One deck as pool indexes: (commander, spells, basic land).
@@ -204,7 +207,11 @@ fn spells_of(pool: &[PoolCard<'_>], c: u8, cmdr: usize, excluded: &[&str]) -> Ve
 }
 
 /// The program of the picked cards, ids dense in pool (Oracle id) order.
-fn assemble(pool: &[PoolCard<'_>], picked: &[Picked; 4]) -> Result<RealCmdr, Missing> {
+fn assemble(
+    pool: &[PoolCard<'_>],
+    picked: &[Picked; 4],
+    legal: &BTreeMap<String, [u8; 7]>,
+) -> Result<RealCmdr, Missing> {
     let mut used: Vec<usize> = picked
         .iter()
         .flat_map(|(c, s, b)| core::iter::once(*c).chain(s.iter().copied()).chain([*b]))
@@ -214,7 +221,7 @@ fn assemble(pool: &[PoolCard<'_>], picked: &[Picked; 4]) -> Result<RealCmdr, Mis
     let id = |i: usize| -> u16 { used.binary_search(&i).map_or(0, |k| k as u16 + 1) };
     let cards: Vec<&lower::Lowered> = used.iter().map(|&i| pool[i].l).collect();
     let book = RealBook::of(&cards).map_err(Missing::Broken)?;
-    let facts = deck_facts(&cards, &book.rows);
+    let facts = deck_facts(&cards, &book.rows, legal);
     let decks: [Vec<u16>; 4] = core::array::from_fn(|k| {
         let (_, s, b) = &picked[k];
         let mut d: Vec<u16> = s.iter().map(|&i| id(i)).collect();

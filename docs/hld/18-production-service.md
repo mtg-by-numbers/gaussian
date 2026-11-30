@@ -74,8 +74,8 @@ connection counters are back to zero.
 
 | Decision | Chosen | Alternatives | Why |
 |---|---|---|---|
-| The program of a table | one program of the whole lowerable release, loaded once per process; decks are card names of it | a program linked per game from its deck lists | `gx-compile::link` is empty; the release program already holds every card a deck can name |
-| Deck facts | identity, produced colours and land types from each card's faces (`gx-compile::layout::deck_facts`), kinds from its row, legal in every field | legality per format | the compiled program carries no legality word; the release is already the legal paper pool. A known approximation |
+| The program of a table | one program of the whole lowerable release, loaded once per process; decks are card names of it | a program linked per game from its deck lists | phase 1 as built. The link now exists: `gx-bench::real_cmdr::link` (`Pool::load` once per process, `link` per table from its lists, `Linked::check` per deck); wiring it into tables is brief lobby-cmdr |
+| Deck facts | identity, produced colours and land types from each card's faces (`gx-compile::layout::deck_facts`), kinds from its row, the legality word from the release's statuses ([15](15-everything-in.md) "Legality word") | legal in every field (the first phase 1 build) | a constructed row's check refuses a card banned or not legal in its field (CR 100.2a); every pool card is Commander-legal |
 | Deck size | at most 100 cards per seat on this server | the format row only | the four-seat store keeps 160 slots per seat; a format with no maximum must not fill them |
 | Bot seats' decks | the server's default decks (the bench's four), by seat | a deck in `create` | a bot makes no deck choice; a person's deck is the one checked |
 | Who may create | any connection, before `hello` (friends on a LAN) | accounts | accounts are phase 2; the games cap bounds what one connection can make the server hold |
