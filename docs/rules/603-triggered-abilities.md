@@ -26,7 +26,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 603.2d | An ability that triggers additional times | `gx-core::trigger` repeat count from `ce` | `index` | follows |
 | 603.2e | "Becomes" triggers fire only on the change | `gx-state::event` status-change events only on a real change | `event` | follows |
 | 603.2f | Hidden objects do not trigger unless revealed | `gx-core::trigger` probe skips entries whose source was never public | `check` | unknown: no gate found |
-| 603.2g | Prevented or replaced events do not trigger | `gx-core::trigger` probes run on written events only | `index` | follows |
+| 603.2g | Prevented or replaced events do not trigger | `gx-core::trigger` probes run on written events only; an occurrence of 0 damage matches no damage row (`trigger::dmgtrig`) | `index` | follows |
 | 603.2h | "Do this only once each turn" | `gx-core::trigger` `last_turn` stamp, kept in the store ([D1](../hld/00-decisions.md)) | `index` | partial: reserved at queue |
 | 603.3 | Put on the stack the next time a player would get priority | `gx-core::control::trigger` | `frame` | follows |
 | 603.3a | Controller is the source's controller when it triggered | `gx-core::trigger` pending controller | `index` | partial: post-change controller |

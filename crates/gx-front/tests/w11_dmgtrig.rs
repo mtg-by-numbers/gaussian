@@ -1,18 +1,200 @@
-//! The dmgtrig family's stub (`gx_front::lower::dmgtrig`): it is registered, lowers no
-//! kinds and is at version `dmgtrig/0`. The dmgtrig family edits this file alone.
+//! The dmgtrig family (`gx_front::lower::dmgtrig`): "whenever this deals combat damage
+//! to a player" and its relatives lower to a damage event (CR 603.2, 510.2, 120.3).
+//! The family edits this file alone.
 
 gx_alloc::install!();
 
-use gx_front::lower::{dmgtrig, families};
+use gx_front::ir::ability::{Ability, TriggerEvent};
+use gx_front::ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
+use gx_front::ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet};
+use gx_front::json::{Value, parse};
+use gx_front::lower::{ability, dmgtrig, families};
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+const SRC: &str = r#"{"kind":"SameObject","args":{"kind":"Source"}}"#;
+const ANY: &str = r#"{"kind":"Any"}"#;
+const PLAYERS: &str = r#"{"Players":{"kind":"All"}}"#;
+const BODY: &str = r#"{"instructions":[{"kind":"Effect","args":{"operation":{"kind":"Draw",
+    "args":{"players":{"kind":"All"},"amount":{"kind":"Constant","args":1}}}}}]}"#;
+
+/// A damage `EventSpec` with the given members.
+fn spec(sources: &str, recipients: &str, kind: &str, grouping: &str, subject: &str) -> String {
+    format!(
+        r#"{{"Damage":{{"grouping":"{grouping}","kind":"{kind}","recipients":{recipients},
+        "source_kind":"Permanent","sources":{sources},"subject":"{subject}"}}}}"#
+    )
+}
+
+fn lower(ev: &str) -> Result<DamageEvent, String> {
+    match dmgtrig::event(&json(ev)).expect("taken")? {
+        TriggerEvent::Damage(d) => Ok(*d),
+        e => panic!("not a damage event: {e:?}"),
+    }
+}
+
+fn refusal(ev: &str) -> String {
+    lower(ev).expect_err("refused")
+}
 
 #[test]
-fn dmgtrig_registers_no_kinds_yet() {
-    assert!(dmgtrig::KINDS.is_empty());
-    assert_eq!(dmgtrig::VERSION, "dmgtrig/0");
+fn registers_its_kinds_and_version() {
+    assert_eq!(dmgtrig::VERSION, "dmgtrig/2");
+    assert!(dmgtrig::KINDS.contains(&"EventSpec::Damage"));
+    assert!(dmgtrig::KINDS.contains(&"DamageRecipients::Players"));
     let f = families::ALL
         .iter()
         .find(|f| f.name == "dmgtrig")
         .expect("the family is registered");
-    assert!(f.kinds.is_empty());
-    assert_eq!(f.version, "dmgtrig/0");
+    assert_eq!(f.kinds, dmgtrig::KINDS);
+    assert_eq!(f.version, "dmgtrig/2");
+}
+
+/// CR 603.2, 510.2: "whenever this deals combat damage to a player".
+#[test]
+fn this_deals_combat_damage_to_a_player() {
+    let d = lower(&spec(SRC, PLAYERS, "Combat", "SourceRecipient", "Source")).unwrap();
+    assert_eq!(
+        d,
+        DamageEvent {
+            sources: Filter::SameObject(ObjRef::Source),
+            recipients: Recipients::Players(PlayerSet::All),
+            combat_only: true,
+            subject: Subject::Source,
+            per: Per::SourceRecipient,
+        }
+    );
+}
+
+/// "Whenever a creature you control deals damage to an opponent" and "to a creature".
+#[test]
+fn any_damage_to_an_opponent_and_to_objects() {
+    let opp = r#"{"Players":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}"#;
+    let d = lower(&spec(
+        r#"{"kind":"CardType","args":"Creature"}"#,
+        opp,
+        "Any",
+        "SourceRecipient",
+        "Source",
+    ))
+    .unwrap();
+    assert!(!d.combat_only);
+    assert_eq!(d.sources, Filter::Type(CardType::Creature));
+    assert_eq!(
+        d.recipients,
+        Recipients::Players(PlayerSet::Opponents(PlayerRef::You))
+    );
+    let o = r#"{"Objects":{"kind":"CardType","args":"Creature"}}"#;
+    let d = lower(&spec(SRC, o, "Combat", "SourceRecipient", "Source")).unwrap();
+    assert_eq!(
+        d.recipients,
+        Recipients::Objects(Filter::Type(CardType::Creature))
+    );
+}
+
+/// "Whenever this is dealt damage" is the recipient's side of the same event.
+#[test]
+fn this_is_dealt_damage() {
+    let o = format!(r#"{{"Objects":{SRC}}}"#);
+    let d = lower(&spec(ANY, &o, "Any", "SourceRecipient", "Recipient")).unwrap();
+    assert_eq!(d.subject, Subject::Recipient);
+    assert_eq!(d.sources, Filter::Any);
+    assert_eq!(
+        d.recipients,
+        Recipients::Objects(Filter::SameObject(ObjRef::Source))
+    );
+}
+
+#[test]
+fn any_recipient_is_either() {
+    let d = lower(&spec(SRC, r#""Any""#, "Any", "SourceRecipient", "Source")).unwrap();
+    assert_eq!(d.recipients, Recipients::Either);
+    let both = r#"{"ObjectsAndPlayers":{"objects":{"kind":"Any"},"players":{"kind":"All"}}}"#;
+    let d = lower(&spec(SRC, both, "Any", "SourceRecipient", "Source")).unwrap();
+    assert_eq!(d.recipients, Recipients::Either);
+}
+
+/// Refusals by name: grouped by recipient (counted for the later engine design), a chosen
+/// target, an event object, other kinds and groupings.
+#[test]
+fn refusals_by_shape() {
+    assert_eq!(
+        refusal(&spec(SRC, PLAYERS, "Combat", "Recipient", "Source")),
+        "shape:damage grouped by recipient"
+    );
+    assert_eq!(
+        refusal(&spec(SRC, PLAYERS, "Combat", "Batch", "Source")),
+        "shape:damage grouping"
+    );
+    assert_eq!(
+        refusal(&spec(SRC, PLAYERS, "Excess", "SourceRecipient", "Source")),
+        "shape:damage kind"
+    );
+    assert_eq!(
+        refusal(&spec(
+            SRC,
+            r#"{"Target":{"index":0,"slot":0}}"#,
+            "Any",
+            "SourceRecipient",
+            "Recipient"
+        )),
+        "shape:damage refers to event"
+    );
+    let cand = r#"{"kind":"SameObject","args":{"kind":"Candidate"}}"#;
+    assert!(
+        refusal(&spec(
+            ANY,
+            &format!(r#"{{"Objects":{cand}}}"#),
+            "Any",
+            "SourceRecipient",
+            "Recipient"
+        ))
+        .contains("ObjectRef")
+    );
+    let partial = r#"{"ObjectsAndPlayers":{"objects":{"kind":"CardType","args":"Creature"},"players":{"kind":"All"}}}"#;
+    assert_eq!(
+        refusal(&spec(SRC, partial, "Any", "SourceRecipient", "Source")),
+        "shape:damage recipients"
+    );
+    // A spell or a card as the source, with a test on it, is not a permanent's.
+    let spell = spec(
+        r#"{"kind":"Color","args":"Red"}"#,
+        PLAYERS,
+        "Any",
+        "SourceRecipient",
+        "Source",
+    )
+    .replace("Permanent", "Spell");
+    assert_eq!(refusal(&spell), "shape:damage source kind");
+    let any = spec(ANY, PLAYERS, "Any", "SourceRecipient", "Source").replace("Permanent", "Any");
+    assert!(lower(&any).is_ok(), "an untested source of any kind");
+}
+
+#[test]
+fn other_events_are_left_alone() {
+    assert!(
+        dmgtrig::event(&json(
+            r#"{"Object":{"event":"Attacks","objects":{"kind":"Any"}}}"#
+        ))
+        .is_none()
+    );
+}
+
+/// A whole triggered ability lowers through `ability::ability` to a `Damage` event.
+#[test]
+fn the_ability_lowers_end_to_end() {
+    let ev = spec(SRC, PLAYERS, "Combat", "SourceRecipient", "Source");
+    let a = json(&format!(
+        r#"{{"kind":"Triggered","args":{{"intervening_if":null,"limits":{{}},
+            "announcement":{{"modes":null,"targets":[]}},"body":{BODY},"event":{ev}}}}}"#
+    ));
+    match ability::ability(&a).expect("lowers") {
+        Ability::Triggered {
+            event: TriggerEvent::Damage(d),
+            ..
+        } => assert!(d.combat_only),
+        a => panic!("{a:?}"),
+    }
 }
