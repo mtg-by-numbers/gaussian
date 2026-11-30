@@ -33,7 +33,8 @@ use std::path::{Path, PathBuf};
 use gx_front::ogram;
 
 use super::link::{List, Pool};
-use super::playable::{Reporter, SeedRun, Summary, json, play, render, unfit};
+use super::playable::{DeckReport, Reporter, SeedRun, Summary, json, play, render, unfit};
+use super::standins;
 use crate::real::Missing;
 
 /// Where a list line belongs.
@@ -396,11 +397,14 @@ pub struct Cli {
     /// of the cards that do compile; a blocked commander leaves its seat
     /// without one).
     pub strip: bool,
+    /// Stand in for every card that does not compile, per list
+    /// ([`super::standins`]); refused with `--strip`.
+    pub standins: bool,
 }
 
 impl Cli {
     /// Parses `<list>... [--play N] [--turns T] [--json PATH] [--counts]
-    /// [--top K] [--strip]`.
+    /// [--top K] [--strip | --standins]`.
     pub fn parse(args: &[String]) -> Result<Cli, String> {
         let mut c = Cli {
             turns: 240,
@@ -420,9 +424,13 @@ impl Cli {
                 "--top" => c.top = usize::try_from(num("--top")?).unwrap_or(usize::MAX),
                 "--counts" => c.counts = true,
                 "--strip" => c.strip = true,
+                "--standins" => c.standins = true,
                 "--json" => c.json = Some(it.next().ok_or("--json wants a path")?.into()),
                 f => c.files.extend(expand(Path::new(f))?),
             }
+        }
+        if c.strip && c.standins {
+            return Err("--standins and --strip together are refused".into());
         }
         if c.files.is_empty() {
             return Err("no deck list given".into());
@@ -484,6 +492,11 @@ fn run_with(cli: &Cli) -> Result<bool, String> {
     };
     let pool = Pool::load().map_err(missing)?;
     let names = Names::load().map_err(missing)?;
+    let stock = if cli.standins {
+        Some(standins::Stock::load(&pool).map_err(missing)?)
+    } else {
+        None
+    };
     let mut rep = Reporter::new(&pool);
     let mut decks = Vec::new();
     let mut table: Vec<(String, List)> = Vec::new();
@@ -491,17 +504,10 @@ fn run_with(cli: &Cli) -> Result<bool, String> {
         let (stem, lines) = read_list(&names, f)?;
         let d = rep.report(&stem, &lines);
         print!("{}", render(&d, !cli.counts));
-        match unfit(&d, cli.strip).filter(|_| cli.play > 0) {
+        let (played, head, kept) = seat_of(cli, &pool, &mut rep, stock.as_ref(), &d, &lines);
+        match unfit(&played, cli.strip).filter(|_| cli.play > 0) {
             Some(why) => println!("not played: list {}: {why}", d.name),
-            None => {
-                let kept: Vec<Resolved> = lines
-                    .iter()
-                    .zip(&d.cards)
-                    .filter(|(_, c)| !cli.strip || c.reasons.is_empty())
-                    .map(|(l, _)| l.clone())
-                    .collect();
-                table.push((d.name.clone(), list_of(&kept)));
-            }
+            None => table.push((head, list_of(&kept))),
         }
         decks.push(d);
     }
@@ -545,6 +551,42 @@ fn run_with(cli: &Cli) -> Result<bool, String> {
         write_outside(p, &json(&decks, &s, &runs))?;
     }
     Ok(fail)
+}
+
+/// One list's seat: the report to judge fitness by, its table name and the
+/// lines seated. With stand-ins, the list is stood in and re-reported (the
+/// stand-in line and its Oracle id pairs print); with `--strip`, only the
+/// compiling lines stay.
+fn seat_of(
+    cli: &Cli,
+    pool: &Pool,
+    rep: &mut Reporter<'_>,
+    stock: Option<&standins::Stock>,
+    d: &DeckReport,
+    lines: &[Resolved],
+) -> (DeckReport, String, Vec<Resolved>) {
+    let Some(st) = stock else {
+        let kept = lines
+            .iter()
+            .zip(&d.cards)
+            .filter(|(_, c)| !cli.strip || c.reasons.is_empty())
+            .map(|(l, _)| l.clone())
+            .collect();
+        return (d.clone(), d.name.clone(), kept);
+    };
+    let s = standins::stand_in(lines, pool, st);
+    let after = rep.report(&d.name, &s.lines);
+    let ok = s.complete() && after.playable();
+    println!("{}", s.line(ok));
+    print!("{}", s.render_pairs());
+    for f in &s.failures {
+        println!("  {f}");
+    }
+    if !ok {
+        println!("  after stand-ins: {}", after.why().join("; "));
+    }
+    let head = format!("{} ({})", d.name, s.headline());
+    (after, head, s.lines)
 }
 
 /// Refuses a path inside the repository; else writes `text` there.
