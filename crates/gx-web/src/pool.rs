@@ -16,7 +16,7 @@
 //! Design: [docs/hld/21-web-client.md](../../../docs/hld/21-web-client.md), "Decks".
 
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use gx_compile::layout::{compile, types};
 use gx_front::{json, lower, ogram};
@@ -44,6 +44,9 @@ pub struct Pool {
     verdicts: BTreeMap<String, Verdict>,
     /// Lower-cased name to Oracle id (lowered cards).
     names: BTreeMap<String, String>,
+    /// The release's legality status codes by Oracle id
+    /// ([`gx_bench::real::legalities`], the codes the bench's own linking reads).
+    legal: Arc<BTreeMap<String, [u8; 7]>>,
 }
 
 /// A linked table program: the program, its card names (index = id - 1),
@@ -124,6 +127,7 @@ impl Pool {
                 (id, Verdict { at: None, refused })
             })
             .collect();
+        let legal = gx_bench::real::legalities(&rel).map_err(|e| format!("release: {e:?}"))?;
         let st = gx_compile::filter::Subtypes::default();
         let mut kinds = Vec::with_capacity(cards.len());
         let mut names = BTreeMap::new();
@@ -149,6 +153,7 @@ impl Pool {
             kinds,
             verdicts,
             names,
+            legal,
         }))
     }
 
@@ -234,8 +239,10 @@ impl Pool {
     }
 
     /// The deck check's facts for the cards at `used` (ids dense from 1);
-    /// a name's first id is its name id. Every card is legal: the release
-    /// is the legal paper pool.
+    /// a name's first id is its name id. The legality word is the release's,
+    /// by [`gx_bench::real::legality_of`] (a card the release does not list
+    /// is not legal), so the deck check refuses `not legal` and `banned`
+    /// each with its own reason.
     pub fn facts(&self, used: &[usize]) -> Vec<DeckFacts> {
         let mut first: BTreeMap<&str, u32> = BTreeMap::new();
         let mut v = vec![DeckFacts::new(NameId(0))];
@@ -245,11 +252,16 @@ impl Pool {
             };
             let name = *first.entry(l.name.as_str()).or_insert(k as u32 + 1);
             let mut f = gx_compile::layout::deck_facts(NameId(name), &[&l.card]);
-            f.legality = Legality::ALL_LEGAL;
+            f.legality = self.legality(&l.oracle_id);
             f.kinds = Kinds(bits);
             v.push(f);
         }
         v
+    }
+
+    /// The release's legality word of Oracle id `id`.
+    pub fn legality(&self, id: &str) -> Legality {
+        gx_bench::real::legality_of(self.legal.get(id))
     }
 
     /// The pool index of a seatable Oracle id.
