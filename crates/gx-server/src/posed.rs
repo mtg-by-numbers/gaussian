@@ -12,6 +12,7 @@
 //!
 //! Design: [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use gx_core::control::combat::split;
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, StoreRng, Topic};
 use gx_core::legal::{self, Sink};
 use gx_state::journal::NoJournal;
@@ -44,25 +45,36 @@ impl Posed {
             .and_then(|i| u16::try_from(i).ok())
     }
 
-    /// `ids` of an answer from seat `seat`: for its attack or block
-    /// declaration, sorted into option-list order, as a declaration is a set
-    /// (CR 508.1, 509.1) and each id applied moves the cursor past the
-    /// options before it; the first id not listed is the error. Any other
-    /// decision keeps the order given.
+    /// `ids` of an answer from seat `seat`: a declaration is a set (CR
+    /// 508.1, 509.1), so its ids are put in the order the engine takes
+    /// them; the first id not listed is the error. An attack declaration
+    /// sorts into option-list order (each id applied moves the cursor past
+    /// the options before it). A block declaration sorts by attacker row,
+    /// then blocker slot: block options carry no cursor, and while a menace
+    /// attacker is owed its second blocker every other row is unlisted
+    /// (CR 702.111b, 509.1b), so one attacker's blockers must be adjacent.
+    /// Any other decision keeps the order given.
     pub fn declaration_order(&self, seat: u8, ids: &[u32]) -> Result<Vec<u32>, u32> {
         let dec = self.decision;
-        let decl = matches!(
-            dec.kind,
-            DecisionKind::DeclareAttackers | DecisionKind::DeclareBlockers
-        );
-        if !decl || dec.answerer != seat {
+        let blocks = dec.kind == DecisionKind::DeclareBlockers;
+        let attacks = dec.kind == DecisionKind::DeclareAttackers;
+        if !(attacks || blocks) || dec.answerer != seat {
             return Ok(ids.to_vec());
         }
         let mut keyed = Vec::with_capacity(ids.len());
         for &id in ids {
-            keyed.push((self.index_of(id).ok_or(id)?, id));
+            let at = self.index_of(id).ok_or(id)?;
+            let key = if !blocks {
+                (0, 0, at)
+            } else if legal::class_of(id) == legal::class::BLOCK {
+                let (slot, row) = split(legal::arg_of(id));
+                (row, u32::from(slot), at)
+            } else {
+                (u32::MAX, 0, at)
+            };
+            keyed.push((key, id));
         }
-        keyed.sort_by_key(|&(i, _)| i);
+        keyed.sort_by_key(|&(k, _)| k);
         Ok(keyed.into_iter().map(|(_, id)| id).collect())
     }
 }
