@@ -8,7 +8,7 @@ use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::{Ctx, GameStore, MAX_ABILITIES, ability_of, each, ready};
+use super::{Ctx, GameStore, MAX_ABILITIES, ability_of, each, mana_mask, ready};
 use crate::mana::{self, Supply};
 use gx_view::chars;
 use gx_view::derive::Buffer;
@@ -115,7 +115,10 @@ pub fn potential_into_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
                 return true;
             }
             let prog = cx.env.derive.prog;
-            for i in 0..MAX_ABILITIES {
+            let mut want = mana_mask(cx, slot);
+            while want != 0 {
+                let i = want.trailing_zeros() as u8;
+                want &= want - 1;
                 let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
                     break;
                 };
@@ -181,6 +184,7 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return;
     };
     let (mut first, mut n) = (None, 0u8);
+    let want = mana_mask(cx, slot);
     let mut alt = Alts {
         mask: 0,
         rest: None,
@@ -189,6 +193,9 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // `ready` by `{T}` part: untapped-only and not.
     let mut ok: [Option<bool>; 2] = [None; 2];
     for i in 0..MAX_ABILITIES {
+        if want & (1 << i) == 0 {
+            continue;
+        }
         let Some(ab) = prog.ability(card, face, i) else {
             break;
         };

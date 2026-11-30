@@ -73,7 +73,7 @@ pub use bar::{Bar, barred, frame_bar};
 pub(crate) use potential::{one_unit, yield_of};
 pub use potential::{potential, potential_except, potential_into, potential_into_except};
 use walk::walk;
-pub(crate) use walk::{controlled, each};
+pub(crate) use walk::{controlled, each, mana_mask};
 
 const H: usize = FrameHeader::SIZE;
 const OBJ: usize = offset_of!(CastFrame, obj);

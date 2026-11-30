@@ -316,6 +316,8 @@ flowchart LR
   F & X --> M["exact matching:<br/>cells + units vs pips"]
 ```
 
+A tapped source's `{T}` abilities are skipped on one status read before any decode (`activate::mana_mask`), by the potential and by automatic payment alike.
+
 - **A choice is several abilities.** "Add one mana of any one of these
   types" compiles to one mana ability per type, W U B R G then C order,
   each with the source ability's cost and the 605.1a bit (CR 106.1,

@@ -112,3 +112,22 @@ pub(crate) fn controlled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     });
     set
 }
+
+/// The mana abilities of the permanent in `slot` worth decoding: its mana
+/// mask less the `{T}` ones when the store says it is tapped (CR 602.5a),
+/// one status read before any decode. Every ability left out would fail
+/// `ready` on `can_tap`; the view unread offers all (as before).
+pub(crate) fn mana_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> u8 {
+    if cx.pull(ViewId::SbaCand).is_err() {
+        return u8::MAX;
+    }
+    let tapped =
+        cx.g.regions()
+            .slots
+            .get(usize::from(slot))
+            .is_some_and(|s| s.status & status::TAPPED != 0);
+    act_sets::to_decode(&cx.d.view(), usize::from(slot), true, tapped)
+}

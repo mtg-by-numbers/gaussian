@@ -120,7 +120,11 @@ fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         }
         let (mut all, mut first) = (0u8, None);
+        let want_mask = act_::mana_mask(cx, slot);
         for i in 0..MAX_ABILITIES {
+            if want_mask & (1 << i) == 0 {
+                continue;
+            }
             let Some(ab) = act_::ability_of(cx.g, &*cx.d, prog, slot, i) else {
                 break;
             };
@@ -208,7 +212,11 @@ fn mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         rest: None,
         first: None,
     };
+    let want = act_::mana_mask(cx, slot);
     for i in 0..MAX_ABILITIES {
+        if want & (1 << i) == 0 {
+            continue;
+        }
         let Some(ab) = act_::ability_of(cx.g, &*cx.d, prog, slot, i) else {
             break;
         };
