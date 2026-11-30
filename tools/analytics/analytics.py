@@ -735,6 +735,8 @@ def write_page(data):
 def row_problems(r):
     """What is wrong inside one stored row (the cross-row checks are in `check`)."""
     out = []
+    if not re.fullmatch(r"[0-9a-f]{40}", r.get("commit") or ""):
+        out.append(f"analytics: a row without a full commit sha: {r.get('commit')!r}")
     cen = r.get("census") or {}
     run = cen.get("run") or {}
     if "top" in run:
@@ -744,6 +746,12 @@ def row_problems(r):
     if compiled is not None and pairs("families") > compiled:
         out.append(f"analytics: row {r.get('commit')!r}: the families count {pairs('families')} cards, "
                    f"more than the {compiled} that compile")
+    lowered = cen.get("lowered")
+    if compiled is not None and lowered is not None:
+        for kind, n in run.get("compile") or []:
+            if n > lowered - compiled:
+                out.append(f"analytics: row {r.get('commit')!r}: compile refusal {kind!r} counts {n} cards, "
+                           f"more than the {lowered - compiled} that lower and do not compile")
     return out
 
 
@@ -752,8 +760,6 @@ def check():
     problems = []
     seen = set()
     for r in data.get("rows", []):
-        if not re.fullmatch(r"[0-9a-f]{7,40}", r.get("commit", "")):
-            problems.append(f"analytics: a row without a commit sha: {r.get('commit')!r}")
         if r.get("commit") in seen:
             problems.append(f"analytics: commit {r['commit']} has two rows")
         seen.add(r.get("commit"))

@@ -179,7 +179,7 @@ default.
 | `python3 -I tools/analytics/analytics.py snapshot` | runs `gx-ledger` and the census test, puts HEAD's row, writes the page, charts and roadmap |
 | `... snapshot --no-run` | the same from the existing `.spike/ledger.tsv`, no build |
 | `... backfill --git-log main` | a row per merge on main, from git, read only; existing rows keep their measures |
-| `... --check` | the gate step: page and charts match the data; the file is in the writer's form |
+| `... --check` | the gate step: page and charts match the data; the file is in the writer's form; a row's commit is 40 lowercase hex characters, the sha of a commit on main; each compile refusal counts at most `lowered - compiled` cards (one card can sit under several reasons, so the reasons are not summed) |
 | `... support [OUT]` | per-card rows in carddb's `support` shape under `OUT` (default `.spike/carddb`, gitignored) |
 
 ### Card facts and carddb
