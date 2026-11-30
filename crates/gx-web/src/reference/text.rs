@@ -10,7 +10,7 @@
 //!
 //! Design: [docs/hld/21-web-client.md](../../../../docs/hld/21-web-client.md), "Reference client routes".
 
-use crate::decks::{self, Check, Standing};
+use crate::decks::{self, Check};
 use crate::lobby::Lobby;
 use crate::out::W;
 use crate::pool::List;
@@ -115,11 +115,8 @@ fn add(l: &Lobby, out: &mut Read, at: Section, n: u16, name: String) {
 /// `None` without the release's pool.
 pub fn check(l: &Lobby, r: &Read) -> Option<Check> {
     let pool = l.pool?;
-    let standing = |id: &str| {
-        l.db.as_ref()
-            .map_or(Standing::Legal, |d| Standing::of(d.commander(id)))
-    };
-    Some(decks::check(pool, &r.list, &standing))
+    let banned = |id: &str| l.db.as_ref().is_some_and(|d| d.commander(id) == "banned");
+    Some(decks::check(pool, &r.list, &banned))
 }
 
 /// Whether the list may be played: every name known, no problem read, and

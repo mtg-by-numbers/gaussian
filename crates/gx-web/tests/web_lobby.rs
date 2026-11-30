@@ -270,7 +270,6 @@ fn fixture(a: SocketAddr, root: &std::path::Path) -> (String, Vec<(i64, String)>
     let mut rows = String::from(
         "#carddb cards v1\noracle_id\tname\tlayout\tmana_cost\tmana_value\ttype_line\tcolors\tcolor_identity\tkeywords\toracle_sha\tfirst_released\tfirst_set\tpaper\n",
     );
-    let mut legal = String::from("#carddb legality v1\noracle_id\tformat\tstatus\n");
     let mut cmd = String::new();
     let mut main = Vec::new();
     for c in cards {
@@ -278,7 +277,6 @@ fn fixture(a: SocketAddr, root: &std::path::Path) -> (String, Vec<(i64, String)>
         rows.push_str(&format!(
             "{id}\t{name}\tnormal\t-\t0\tCard\t-\t-\t-\t-\t-\t-\ttrue\n"
         ));
-        legal.push_str(&format!("{id}\tcommander\tlegal\n"));
         if b(c, "commander") == Some(true) {
             name.clone_into(&mut cmd);
         } else {
@@ -291,17 +289,6 @@ fn fixture(a: SocketAddr, root: &std::path::Path) -> (String, Vec<(i64, String)>
     let cd = root.join("public/cards");
     std::fs::create_dir_all(&cd).unwrap_or_else(|e| panic!("{e}"));
     std::fs::write(cd.join("00.tsv"), rows).unwrap_or_else(|e| panic!("{e}"));
-    // The bot decks need the rest of the pool listed legal too.
-    if let Ok(Some(pool)) = gx_web::pool::Pool::get() {
-        for l in &pool.cards {
-            if !legal.contains(&l.oracle_id) {
-                legal.push_str(&format!("{}\tcommander\tlegal\n", l.oracle_id));
-            }
-        }
-    }
-    let ld = root.join("public/legality");
-    std::fs::create_dir_all(&ld).unwrap_or_else(|e| panic!("{e}"));
-    std::fs::write(ld.join("00.tsv"), legal).unwrap_or_else(|e| panic!("{e}"));
     (cmd, main)
 }
 
