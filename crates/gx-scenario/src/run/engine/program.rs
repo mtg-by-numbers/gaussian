@@ -13,6 +13,7 @@ mod attach;
 mod effects;
 mod face;
 mod faces;
+mod flow;
 mod mana;
 mod statics;
 mod tokens;
@@ -83,6 +84,9 @@ pub struct ScenarioProgram {
     /// Whether any row has two or more cost-free mana abilities
     /// (`Program::has_flex_mana`), set once when the table is built.
     flex: bool,
+    /// Trigger-time conditions of `intervening` words, by trigger routine
+    /// (`Program::trigger_cond`, `program::flow`).
+    conds: BTreeMap<u16, gx_prog::spell::Cond>,
 }
 
 /// A mana cost's pips (WUBRG C, snow, generic): `{N}` is generic.
@@ -183,6 +187,7 @@ impl ScenarioProgram {
         }
         faces::link(&mut p, defs, mutation)?;
         tokens::link(&mut p, defs, mutation)?;
+        flow::link(&mut p, defs, &mut ids, mutation)?;
         p.flex = mana::flex(&p, mutation);
         p.ids = ids;
         Ok(p)
@@ -413,6 +418,12 @@ impl Program for ScenarioProgram {
         (routine < STATIC_ROUTINES)
             .then(|| self.trigger_row(k / ABILITIES, k % ABILITIES))
             .flatten()
+    }
+    fn trigger_cond(&self, routine: u16) -> gx_prog::spell::Cond {
+        self.conds
+            .get(&routine)
+            .copied()
+            .unwrap_or(gx_prog::spell::Cond::NONE)
     }
 }
 

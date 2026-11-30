@@ -2,24 +2,38 @@
 # waits on a replacement choice. After each choice the op restarts past
 # the batches it emitted (608.2c), and the register still holds -1 (a dead
 # register is a mask in the frame, not a value; audit W4B-4):
-# 20 + 1 + 1 (the two replaced draws) + 4 = 26.
+# 20 + 1 + 1 (the two replaced draws) + 4 = 26. First a spell whose one
+# instruction is "if you control a creature, gain 5 life" resolves with
+# no creature: the instruction is followed as written, so no life.
 scenario a-minus-one-register-lives-through-a-choice
 cites 608.2c
 source cr-rule 608.2c
 seats 2
 format duel
 tag resolve register restart
+def "Odd Doubt" instant cost {U} if count "creature you-control" ge 1 does "GAIN_LIFE ctx.controller, #5; RET"
 def "Odd Math" instant cost {U} target player does "SUB r1, #0, #1; DRAW ctx.controller, #2; ADD r2, r1, #5; GAIN_LIFE ctx.controller, r2; RET"
 
 [setup]
 card p1 hand "Odd Math" as @s
+card p1 hand "Odd Doubt" as @doubt
 card p1 battlefield "Stub Draw Two" as @two
 card p1 battlefield "Stub Draw To Life" as @life
-mana p1 {U}
+mana p1 {U}{U}
 card p1 library "Filler Card" x 9
 card p2 library "Filler Card" x 9
 turn p1 main1
 priority p1
+
+[actions]
+p1 cast @doubt
+p1 pass
+p2 pass
+
+[expect]
+life p1 20
+zone @doubt graveyard
+decision p1 priority main1
 
 [actions]
 p1 cast @s target p2

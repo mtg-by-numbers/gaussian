@@ -1,24 +1,283 @@
 //! `gx-compile::routine::flow`: conditions, "if" and "you may" (CR 608.2c, 608.2d, 603.4) as routine ops.
 //!
-//! A stub: every flow effect refuses `engine:flow` until the flow
-//! family brief fills this file (the lowering lowers none yet, so no card
-//! reaches it).
+//! | IR | Ops | CR |
+//! |---|---|---|
+//! | `Compare(a, cmp, b)` | `a` and `b` through `routine::amount`, then `LT`/`LE`/`EQ`/`NE rD, a, b` (`Gt`, `Ge`: `LT`, `LE` with the operands swapped) | 107.1 |
+//! | `Is(o, f)` | `TEST rD, #filter, o` (a gone object gives 0) | 608.2b |
+//! | `Not(c)`, `All(v)`, `Any(v)` | `EQ rD, rC, #0`; `MIN` over the parts; `MAX` | |
+//! | `If { cond, then, otherwise }` | `cond`, `JUMP_IF_NOT rD, #else`, `then`, `JUMP #end`, else: `otherwise`, end | 608.2c |
+//! | `May(steps)` | `CHOOSE_MAY rD, ctx.controller`, `JUMP_IF_NOT rD, #end`, `steps`, end | 608.2d |
+//! | `Intervening(c)` | `cond`, `JUMP_IF rD, #next`, `RET`, next: (first in the routine) | 603.4 |
+//!
+//! A `then` branch that is a set loop keeps its own `BATCH_OPEN` and
+//! `BATCH_CLOSE`. An intervening "if" is also tested when the trigger's
+//! event occurs: [`cond`] gives the trigger row's `Cond` (a count of
+//! battlefield objects passing a filter compared with a number, or a
+//! filter on the source), and an intervening "if" of another shape
+//! refuses `engine:intervening if <kind>`. A trigger event's own condition
+//! (`Cond::OnEvent`, CR 603.2) gives only the row's `Cond` and no op.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md) "Routine compile"; module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Compiled, Text};
-use crate::filter::{Refusal, Subtypes};
+use super::{Compiled, Text, amount, filter_ref, obj, set_filter};
+use crate::filter::{self, Refusal, Site, Subtypes};
 use gx_ir::effect::{Body, Effect};
-use gx_prog::spell::Cond;
+use gx_ir::filter::{Filter, ObjRef, ObjSet};
+use gx_ir::flow::Cond as C;
+use gx_ir::value::{Cmp, Value};
+use gx_prog::filter::cmp;
+use gx_prog::spell::{Cond, cond};
 
-/// Compiles an `If`, `May` or `Intervening` effect `e` into `t`; refused `engine:flow` for now.
+/// Compiles an `If`, `May` or `Intervening` effect `e` into `t`.
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let _ = (e, c, t);
-    Err("engine:flow".into())
+    match e {
+        Effect::If {
+            cond: k,
+            then,
+            otherwise,
+        } => {
+            let d = test(k, c, t)?;
+            let jump = hole(t);
+            for x in then {
+                super::line(x, c, t)?;
+            }
+            let skip = (!otherwise.is_empty()).then(|| hole(t));
+            let other = t.pc();
+            for x in otherwise {
+                super::line(x, c, t)?;
+            }
+            let end = t.pc();
+            fill(t, jump, format!("JUMP_IF_NOT {d}, #{other}"));
+            if let Some(at) = skip {
+                fill(t, at, format!("JUMP #{end}"));
+            }
+        }
+        // CR 608.2d: the controller chooses; no, and the steps are skipped.
+        Effect::May(steps) => {
+            // A mana ability (CR 605.1a) resolves in its activation, where
+            // no choice is posed (`exec::choice::flow_activate`).
+            let mana = |e: &&Effect| matches!(e, Effect::AddMana(_) | Effect::AddManaChoice { .. });
+            if !c.adds.is_empty() || crate::walk::all(steps).iter().any(mana) {
+                return Err("engine:may in a mana ability".into());
+            }
+            let d = t.reg()?;
+            t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
+            let jump = hole(t);
+            for x in steps {
+                super::line(x, c, t)?;
+            }
+            let end = t.pc();
+            fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));
+        }
+        // CR 603.2: a trigger event's condition is the row's alone.
+        Effect::Intervening(C::OnEvent(_)) if t.pc() == 0 => {}
+        // CR 603.4: false on resolution, the ability does nothing.
+        Effect::Intervening(k) if t.pc() == 0 => {
+            let d = test(k, c, t)?;
+            let next = t.pc() + 2;
+            t.lines.push(format!("JUMP_IF {d}, #{next}"));
+            t.lines.push("RET".into());
+        }
+        Effect::Intervening(_) => return Err("compile:intervening if not first".into()),
+        _ => return Err("engine:flow".into()),
+    }
+    Ok(())
+}
+
+/// A placeholder line, filled once the jump's target is known.
+fn hole(t: &mut Text<'_>) -> usize {
+    let at = t.pc();
+    t.lines.push(String::new());
+    at
+}
+
+fn fill(t: &mut Text<'_>, at: usize, l: String) {
+    if let Some(x) = t.lines.get_mut(at) {
+        *x = l;
+    }
+}
+
+/// A register operand of `v`'s own, or a new register.
+fn dst(v: &[&str], t: &mut Text<'_>) -> Result<String, Refusal> {
+    match v.iter().find(|s| s.starts_with('r')) {
+        Some(r) => Ok((*r).to_owned()),
+        None => Ok(format!("r{}", t.reg()?)),
+    }
+}
+
+/// The ops that leave 1 in a register when `k` holds, else 0; the register.
+fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    Ok(match k {
+        C::Compare(l, op, r) => {
+            let (a, b) = (amount(l, c, t)?, amount(r, c, t)?);
+            let d = dst(&[&a, &b], t)?;
+            let (name, x, y) = match op {
+                Cmp::Lt => ("LT", &a, &b),
+                Cmp::Le => ("LE", &a, &b),
+                Cmp::Gt => ("LT", &b, &a),
+                Cmp::Ge => ("LE", &b, &a),
+                Cmp::Eq => ("EQ", &a, &b),
+                Cmp::Ne => ("NE", &a, &b),
+            };
+            t.lines.push(format!("{name} {d}, {x}, {y}"));
+            d
+        }
+        C::Is(o, f) => {
+            let f = filter_ref(c, f, t.st)?;
+            let d = t.reg()?;
+            t.lines.push(format!("TEST r{d}, {f}, {}", obj(*o)));
+            format!("r{d}")
+        }
+        C::Not(x) => {
+            let r = test(x, c, t)?;
+            t.lines.push(format!("EQ {r}, {r}, #0"));
+            r
+        }
+        C::All(v) | C::Any(v) => {
+            let name = if matches!(k, C::All(_)) { "MIN" } else { "MAX" };
+            let Some((first, rest)) = v.split_first() else {
+                // An empty "all" holds, an empty "any" does not.
+                let d = t.reg()?;
+                let one = u8::from(matches!(k, C::All(_)));
+                t.lines.push(format!("LOAD r{d}, #{one}"));
+                return Ok(format!("r{d}"));
+            };
+            let acc = test(first, c, t)?;
+            for x in rest {
+                let r = test(x, c, t)?;
+                t.lines.push(format!("{name} {acc}, {acc}, {r}"));
+            }
+            acc
+        }
+        C::OnEvent(_) => return Err("compile:event condition in a routine".into()),
+    })
+}
+
+/// A condition the trigger row tests when the event occurs, folded to one
+/// count or one source test.
+enum Fold {
+    /// Battlefield objects of the set, compared with a number.
+    Count(ObjSet, Cmp, i32),
+    /// The source passes the filter.
+    Source(Filter),
+}
+
+/// `cmp` with its operands swapped (`a < b` is `b > a`).
+fn swap(c: Cmp) -> Cmp {
+    match c {
+        Cmp::Lt => Cmp::Gt,
+        Cmp::Le => Cmp::Ge,
+        Cmp::Gt => Cmp::Lt,
+        Cmp::Ge => Cmp::Le,
+        x => x,
+    }
+}
+
+/// The negation of `cmp` (`a < b` fails exactly when `a >= b`).
+fn negate(c: Cmp) -> Cmp {
+    match c {
+        Cmp::Lt => Cmp::Ge,
+        Cmp::Le => Cmp::Gt,
+        Cmp::Gt => Cmp::Le,
+        Cmp::Ge => Cmp::Lt,
+        Cmp::Eq => Cmp::Ne,
+        Cmp::Ne => Cmp::Eq,
+    }
+}
+
+/// The refusal for an intervening "if" of kind `k` the row cannot test.
+fn refuse<T>(k: &C) -> Result<T, Refusal> {
+    let name = match k {
+        C::Compare(..) => "Compare",
+        C::Is(..) => "Is",
+        C::Not(_) => "Not",
+        C::All(_) => "All",
+        C::Any(_) => "Any",
+        C::OnEvent(_) => "OnEvent",
+    };
+    Err(format!("engine:intervening if {name}"))
+}
+
+/// `k` folded into one row test: a count compared with a fixed number
+/// (either side), a source test, and `Not`, `All`, `Any` of source tests
+/// or `Not` of a count; anything else refuses by its kind.
+fn fold(k: &C) -> Result<Fold, Refusal> {
+    Ok(match k {
+        C::Compare(Value::Count(s), op, Value::Fixed(n)) => Fold::Count((**s).clone(), *op, *n),
+        C::Compare(Value::Fixed(n), op, Value::Count(s)) => {
+            Fold::Count((**s).clone(), swap(*op), *n)
+        }
+        C::Is(ObjRef::Source, f) => Fold::Source(f.clone()),
+        C::Not(x) => match fold(x).or_else(|_| refuse(k))? {
+            Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
+            Fold::Source(f) => Fold::Source(Filter::Not(Box::new(f))),
+        },
+        C::All(v) | C::Any(v) => {
+            if let [one] = v.as_slice() {
+                return fold(one).or_else(|_| refuse(k));
+            }
+            let mut fs = Vec::with_capacity(v.len());
+            for x in v {
+                match fold(x) {
+                    Ok(Fold::Source(f)) => fs.push(f),
+                    _ => return refuse(k),
+                }
+            }
+            Fold::Source(if matches!(k, C::All(_)) {
+                Filter::AllOf(fs)
+            } else {
+                Filter::AnyOf(fs)
+            })
+        }
+        C::OnEvent(x) => fold(x)?,
+        _ => return refuse(k),
+    })
+}
+
+/// The `gx_prog::filter::cmp` code of `c`.
+fn code(c: Cmp) -> u8 {
+    match c {
+        Cmp::Eq => cmp::EQ,
+        Cmp::Ne => cmp::NE,
+        Cmp::Lt => cmp::LT,
+        Cmp::Le => cmp::LE,
+        Cmp::Gt => cmp::GT,
+        Cmp::Ge => cmp::GE,
+    }
 }
 
 /// The trigger-time test of a triggered ability's body `b` (its leading
-/// `Effect::Intervening`, CR 603.4), for `routine::trigger_cond`:
-/// [`Cond::NONE`] until the flow family builds it.
+/// `Effect::Intervening`, CR 603.4, or a trigger event's condition,
+/// 603.2), for `routine::trigger_cond`: [`Cond::NONE`] for a body with
+/// none.
 pub(super) fn cond(b: &Body, st: &Subtypes) -> Result<Cond, Refusal> {
-    let _ = (b, st);
-    Ok(Cond::NONE)
+    let Some(Effect::Intervening(k)) = b.effects.first() else {
+        return Ok(Cond::NONE);
+    };
+    Ok(match fold(k)? {
+        Fold::Count(s, op, n) => {
+            let (f, other) = set_filter(&s)?;
+            // "Another": the source is not counted (CR 109.2).
+            let f = if other {
+                Filter::AllOf(vec![
+                    f,
+                    Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+                ])
+            } else {
+                f
+            };
+            Cond {
+                kind: cond::COUNT,
+                filter: filter::compile(&f, Site::Other, st)?,
+                cmp: code(op),
+                value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
+            }
+        }
+        Fold::Source(f) => Cond {
+            kind: cond::SOURCE,
+            filter: filter::compile(&f, Site::Other, st)?,
+            cmp: 0,
+            value: 0,
+        },
+    })
 }

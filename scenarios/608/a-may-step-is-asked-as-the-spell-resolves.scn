@@ -1,0 +1,47 @@
+# "You may gain 3 life": the choice is the controller's, made as the spell
+# resolves (608.2d). Yes and the life is gained; no and it is not; either
+# way the spell finishes and goes to the graveyard.
+scenario a-may-step-is-asked-as-the-spell-resolves
+cites 608.2d
+source cr-rule 608.2d
+seats 2
+format duel
+tag resolve flow decision
+def "Tidal Gift" instant cost {U} may does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 hand "Tidal Gift" as @yes
+card p1 hand "Tidal Gift" as @no
+mana p1 {U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @yes
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+life p1 20
+
+[actions]
+p1 choose yes
+
+[expect]
+life p1 23
+zone @yes graveyard
+decision p1 priority main1
+
+[actions]
+p1 cast @no
+p1 pass
+p2 pass
+p1 choose no
+
+[expect]
+life p1 23
+zone @no graveyard
+decision p1 priority main1

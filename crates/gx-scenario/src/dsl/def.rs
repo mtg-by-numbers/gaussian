@@ -124,6 +124,8 @@ pub struct Def {
     pub token: Option<super::TokenWords>,
     /// `mana-choice`.
     pub mana: ManaWords,
+    /// `if`, `may`, `intervening`.
+    pub flow: super::words::flow::FlowWords,
 }
 
 fn pt(w: &str) -> Option<(i16, i16)> {

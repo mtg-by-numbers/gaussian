@@ -533,6 +533,23 @@ an op that needs a value reads `chars`, or LKI when its ObjRef is stale
 (608.2h). Last, the final ZoneMove (608.2n) and the `PopStack` event that
 `trig_index` matches (608.2p).
 
+**A yes or no inside a resolution** (608.2d; w7-flow):
+
+- `CHOOSE_MAY rD, seat` zeroes `rD` and stops the run with `ExecError::Choose`
+  of kind `FLOW` at the op after it.
+- The `Resolve` frame suspends there, registers saved, and pushes a `FLOW`
+  `Choose` frame: one answer, `CHOOSE | 0` no or `CHOOSE | 1` yes (topic
+  `YesNo`).
+- The answer goes into `rD` (`resolve::put_reg`) and the routine runs on;
+  nothing is redone.
+- A seat that leaves first is never asked again, so `rD` stays 0: no
+  (800.4a).
+- Refused: `CHOOSE_MAY` in an open batch (a suspension would split it, D4),
+  and a "you may" in a mana ability (`engine:may in a mana ability`).
+
+Cost: one frame push and one decision per question; nothing for a routine
+without one.
+
 **Sets during resolution (planned).** A routine that declares k set registers
 gets a `Resolve` frame with a set tail of 8 + k x S/8 bytes
 ([04](04-control-stack.md#data)); the push zeroes it and the pop drops it.

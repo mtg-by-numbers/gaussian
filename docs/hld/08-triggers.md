@@ -223,9 +223,28 @@ the routine, so the `Resolve` frame runs it like an activated ability's.
 `Program::has_triggers` is a flag the program keeps: a game whose program
 has no triggered ability never asks for a row in the rebuild or the quiet
 test. Not yet compiled: triggers with targets (placement poses no target
-choice yet, CR 603.3d), intervening "if" conditions, "only once each
-turn" limits, triggered mana abilities, and the event's object or amount
-as a value in the effect.
+choice yet, CR 603.3d), intervening "if" conditions the trigger row
+cannot fold (below), "only once each turn" limits, triggered mana
+abilities, and the event's object or amount as a value in the effect.
+
+**The trigger-time condition** (CR 603.4, 603.2; w7-flow).
+`Program::trigger_cond(routine)` gives a compiled trigger's intervening
+"if", or its event's own condition, as a `gx_prog::spell::Cond`:
+
+| kind | holds when |
+|---|---|
+| `NONE` | always |
+| `COUNT` | the objects passing its filter (on `chars`, phased-out left out) compare with its value |
+| `SOURCE` | the source passes its filter |
+
+The program entry's subject test calls `trigger::cond::holds` last, with
+the ability's controller and source; false, the ability does not trigger.
+A look-back event counts the pre-batch state (603.10a). An intervening "if"
+is also the routine's first test, so it is checked again on resolution
+(608.2a); an event's own condition is not.
+
+Cost: one condition lookup and one kind compare per program entry whose
+subject passed; a count reads every slot once.
 
 ### Algorithms
 

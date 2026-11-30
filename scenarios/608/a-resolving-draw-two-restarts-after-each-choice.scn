@@ -4,7 +4,10 @@
 # The spell's op restarts after the choice and the second draw does the
 # same: two choices, eight cards. The two draw-two cards are alike, so
 # the scenario proves the restart (608.2c: every instruction in order),
-# not which replacement is chosen.
+# not which replacement is chosen. First a spell whose one instruction is
+# "if you control a creature, draw two cards" resolves with no creature:
+# the instruction is followed as written, so nothing is drawn and no
+# replacement is asked about.
 scenario a-resolving-draw-two-restarts-after-each-choice
 cites 608.2c
 source cr-rule 608.2c
@@ -12,16 +15,28 @@ seats 2
 format duel
 tag replace draw restart
 def "Deep Study" sorcery cost {U} does "DRAW ctx.controller, #2; RET"
+def "Idle Study" sorcery cost {U} if count "creature you-control" ge 1 does "DRAW ctx.controller, #2; RET"
 
 [setup]
 card p1 hand "Deep Study" as @study
+card p1 hand "Idle Study" as @idle
 card p1 battlefield "Stub Draw Two" as @a
 card p1 battlefield "Stub Draw Two" as @b
-mana p1 {U}
+mana p1 {U}{U}
 card p1 library "Filler Card" x 12
 card p2 library "Filler Card" x 5
 turn p1 main1
 priority p1
+
+[actions]
+p1 cast @idle
+p1 pass
+p2 pass
+
+[expect]
+zone @idle graveyard
+count p1 hand 1
+decision p1 priority main1
 
 [actions]
 p1 cast @study

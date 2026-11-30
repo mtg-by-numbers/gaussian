@@ -1,0 +1,37 @@
+# "At the beginning of your end step, if you control two or more artifacts,
+# you gain 2 life": the condition holds when the end step begins, so the
+# ability triggers; one artifact leaves before it resolves, so the "if" is
+# false on resolution and the ability does nothing (608.2a).
+scenario an-intervening-if-false-on-resolution-does-nothing
+cites 608.2a
+source cr-rule 608.2a
+seats 2
+format duel
+tag trigger flow resolve
+def "Herd Warden" enchantment triggered end "GAIN_LIFE ctx.controller, #2; RET" intervening count "artifact you-control" ge 2
+def "Iron Idol" artifact
+
+[setup]
+card p1 battlefield "Herd Warden"
+card p1 battlefield "Iron Idol" as @v
+card p1 battlefield "Iron Idol"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+decision p1 priority end
+events TriggerPend 1
+
+[actions]
+p1 op MOVE @v graveyard
+p1 pass
+p2 pass
+
+[expect]
+life p1 20
+zone @v graveyard

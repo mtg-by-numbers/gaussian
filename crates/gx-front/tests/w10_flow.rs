@@ -1,11 +1,18 @@
-//! The flow family's stubs (`gx_front::lower::flow`): its hooks return `None`, so a
-//! body instruction that is not an effect and a trigger's intervening "if" refuse as
-//! before (CR 608.2c, 603.4). The flow family edits this file alone.
+//! The flow family's lowering (`gx_front::lower::flow`): an `If` instruction to
+//! `Effect::If` (CR 608.2c), an `Optional` one to `Effect::May` (608.2d), a
+//! triggered ability's intervening "if" to a leading `Effect::Intervening`
+//! (603.4), and a trigger event's own condition to the same leading effect
+//! wrapped in `Cond::OnEvent` (603.2). The flow family edits this file alone.
 
 gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, flow};
+use gx_ir::ability::Ability;
+use gx_ir::effect::Effect;
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Relation, Zone};
+use gx_ir::flow::Cond;
+use gx_ir::value::{Cmp, Value as Num};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -15,31 +22,174 @@ fn refusal<T>(r: Result<T, String>) -> String {
     r.err().unwrap_or_default()
 }
 
-#[test]
-fn flow_registers_no_kinds_yet() {
-    assert!(flow::KINDS.is_empty());
-    assert_eq!(flow::VERSION, "flow/0");
+const DRAW: &str = r#"{"kind":"Effect","args":{"operation":{"kind":"Draw","args":{
+    "amount":{"kind":"Constant","args":1},
+    "players":{"kind":"One","args":{"kind":"AbilityController"}}}},"result":0}}"#;
+
+const CONTROLS: &str = r#"{"kind":"Controls","args":{"filter":{"kind":"CardType","args":"Creature"},
+    "minimum":2,"player":{"kind":"AbilityController"}}}"#;
+
+fn creatures_you_control() -> Num {
+    Num::Count(Box::new(ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![
+            Filter::Permanent,
+            Filter::Type(CardType::Creature),
+            Filter::Controller(Relation::You),
+        ]),
+    }))
 }
 
 #[test]
-fn flow_hooks_are_stubs() {
-    let i = json(r#"{"kind":"If","args":{}}"#);
-    assert!(flow::instruction(&i).is_none());
-    assert!(flow::intervening(&i).is_none());
+fn flow_registers_its_kinds() {
+    for k in [
+        "Instruction::If",
+        "Instruction::Optional",
+        "Condition::Compare",
+        "Condition::Controls",
+        "Condition::ObjectMatches",
+        "Condition::Not",
+        "Condition::AllOf",
+        "Condition::AnyOf",
+        "EventSpec::Filtered",
+    ] {
+        assert!(flow::KINDS.contains(&k), "{k}");
+    }
+    assert_eq!(flow::VERSION, "flow/1");
 }
 
+/// CR 608.2c: "if you control two or more creatures, draw a card" with no
+/// `otherwise`.
 #[test]
-fn flow_sites_keep_todays_refusals() {
-    // An `If` instruction (CR 608.2c): `Instruction::If`.
+fn an_if_lowers_its_condition_and_branches() {
+    let i = json(&format!(
+        r#"{{"kind":"If","args":{{"condition":{CONTROLS},
+            "then":{{"instructions":[{DRAW}]}},"otherwise":{{"instructions":[]}}}}}}"#
+    ));
+    let Some(Ok(Effect::If {
+        cond,
+        then,
+        otherwise,
+    })) = flow::instruction(&i)
+    else {
+        panic!("an If lowers");
+    };
+    assert_eq!(
+        cond,
+        Cond::Compare(creatures_you_control(), Cmp::Ge, Num::Fixed(2))
+    );
+    assert_eq!(then.len(), 1);
+    assert!(otherwise.is_empty());
+}
+
+/// CR 608.2d: "you may draw a card"; a decider other than the controller
+/// refuses by its shape.
+#[test]
+fn an_optional_step_of_its_controller_lowers_to_may() {
+    let may = |who: &str| {
+        json(&format!(
+            r#"{{"kind":"Optional","args":{{"body":{{"instructions":[{DRAW}]}},
+                "decider":{{"kind":"{who}"}}}}}}"#
+        ))
+    };
+    assert!(matches!(
+        flow::instruction(&may("AbilityController")),
+        Some(Ok(Effect::May(v))) if v.len() == 1
+    ));
+    assert_eq!(
+        refusal(flow::instruction(&may("EachOpponent")).unwrap()),
+        "shape:optional decider"
+    );
+}
+
+/// Every condition kind outside the family's refuses by its kind; an object
+/// test names the source or a target.
+#[test]
+fn conditions_lower_or_refuse_by_kind() {
+    let c = json(
+        r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},
+            "filter":{"kind":"CardType","args":"Creature"}}}"#,
+    );
+    assert_eq!(
+        flow::condition(&c),
+        Ok(Cond::Is(ObjRef::Source, Filter::Type(CardType::Creature)))
+    );
+    let not = json(&format!(r#"{{"kind":"Not","args":{CONTROLS}}}"#));
+    assert!(matches!(flow::condition(&not), Ok(Cond::Not(_))));
+    let paid = json(r#"{"kind":"PaymentChosen","args":0}"#);
+    assert_eq!(refusal(flow::condition(&paid)), "Condition::PaymentChosen");
+    let other = json(
+        r#"{"kind":"ObjectMatches","args":{"object":{"kind":"EventSubject"},
+            "filter":{"kind":"Any"}}}"#,
+    );
+    assert_eq!(refusal(flow::condition(&other)), "ObjectRef::EventSubject");
+}
+
+fn triggered(intervening: &str, event: &str) -> Value {
+    json(&format!(
+        r#"{{"kind":"Triggered","args":{{"intervening_if":{intervening},
+            "limits":{{"per_turn":null,"total":null}},"event":{event},
+            "announcement":{{"modes":null,"targets":[]}},
+            "body":{{"instructions":[{DRAW}]}}}}}}"#
+    ))
+}
+
+const UPKEEP: &str = r#"{"Turn":{"point":"UpkeepBegins","players":{"kind":"One","args":{"kind":"AbilityController"}}}}"#;
+
+/// CR 603.4: an intervening "if" is the body's leading effect.
+#[test]
+fn an_intervening_if_leads_the_body() {
+    let Ok(Ability::Triggered { body, .. }) = ability::ability(&triggered(CONTROLS, UPKEEP)) else {
+        panic!("the trigger lowers");
+    };
+    assert!(matches!(
+        body.effects.first(),
+        Some(Effect::Intervening(Cond::Compare(..)))
+    ));
+    assert_eq!(body.effects.len(), 2);
+}
+
+/// CR 603.2: a trigger event's own condition is the same leading effect,
+/// wrapped so it is tested only when the event occurs; with an intervening
+/// "if" as well it refuses by its shape.
+#[test]
+fn a_filtered_event_leads_with_an_event_condition() {
+    let ev = format!(r#"{{"Filtered":{{"condition":{CONTROLS},"event":{UPKEEP}}}}}"#);
+    let Ok(Ability::Triggered { body, .. }) = ability::ability(&triggered("null", &ev)) else {
+        panic!("the trigger lowers");
+    };
+    assert!(matches!(
+        body.effects.first(),
+        Some(Effect::Intervening(Cond::OnEvent(_)))
+    ));
+    assert_eq!(
+        refusal(ability::ability(&triggered(CONTROLS, &ev))),
+        "shape:filtered event with an intervening if"
+    );
+}
+
+/// CR 603.10a, 608.2h: a dies trigger that tests its source refuses (the
+/// source is gone on resolution and an object test on a gone object fails).
+#[test]
+fn a_source_test_on_a_look_back_trigger_refuses() {
+    let src = r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},
+        "filter":{"kind":"CardType","args":"Creature"}}}"#;
+    let dies = r#"{"ZoneChange":{"from":"Battlefield","to":"Graveyard",
+        "objects":{"kind":"SameObject","args":{"kind":"Source"}}}}"#;
+    assert_eq!(
+        refusal(ability::ability(&triggered(src, dies))),
+        "shape:source test on a look-back trigger"
+    );
+    assert!(ability::ability(&triggered(src, UPKEEP)).is_ok());
+}
+
+/// A body instruction of another kind keeps today's refusal.
+#[test]
+fn other_instructions_keep_todays_refusal() {
     let a = json(
         r#"{"kind":"Spell","args":{"announcement":{"modes":null,"targets":[]},
-            "body":{"instructions":[{"kind":"If","args":{}}]}}}"#,
+            "body":{"instructions":[{"kind":"ForEachPlayer","args":{}}]}}}"#,
     );
-    assert_eq!(refusal(ability::ability(&a)), "Instruction::If");
-    // An intervening "if" (CR 603.4): `shape:intervening if`.
-    let a = json(
-        r#"{"kind":"Triggered","args":{"intervening_if":{"kind":"Compare","args":{}},
-            "limits":{},"event":{"Turn":{}}}}"#,
-    );
-    assert_eq!(refusal(ability::ability(&a)), "shape:intervening if");
+    assert_eq!(refusal(ability::ability(&a)), "Instruction::ForEachPlayer");
 }

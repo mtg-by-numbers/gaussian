@@ -1,9 +1,11 @@
 //! `gx-ir::flow`: the typed IR: conditions an instruction or a trigger
 //! tests (CR 608.2c, 603.4).
 //!
-//! A [`Cond`] is read by `Effect::If` (which branch runs), by
-//! `Effect::Intervening` (an intervening "if", tested when the event
-//! occurs and again on resolution, CR 603.4), and by nothing else yet.
+//! A [`Cond`] is read by `Effect::If` (which branch runs, CR 608.2c) and
+//! by `Effect::Intervening` (an intervening "if", tested when the event
+//! occurs and again on resolution, CR 603.4; or, wrapped in
+//! [`Cond::OnEvent`], a condition of the trigger event itself, tested only
+//! when the event occurs, CR 603.2).
 //! The lowering and the routine shapes are the flow family's
 //! (`gx-front::lower::flow`, `gx-compile::routine::flow`).
 //!
@@ -28,4 +30,9 @@ pub enum Cond {
     All(Vec<Cond>),
     /// At least one condition holds.
     Any(Vec<Cond>),
+    /// A condition of a trigger event ("whenever a land enters, if it is
+    /// your turn" read as one event, CR 603.2): tested when the event
+    /// occurs and never again on resolution. Only as the whole condition
+    /// of a triggered ability's leading `Effect::Intervening`.
+    OnEvent(Box<Cond>),
 }

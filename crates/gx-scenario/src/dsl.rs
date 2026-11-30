@@ -22,6 +22,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 pub use words::ability::{Aim, FilterWords, LegWord, Owner};
 pub use words::effects::{EffectScope, EffectWords, SubEffect};
+pub use words::flow::{CountWords, FlowWords, RoutineFlow};
 pub use words::statics::{Scope, StaticWords, SubOp, SubStatic};
 pub use words::tokens::TokenWords;
 pub use words::{WORD_GROUPS, Word, WordGroup, attach::AttachWords, face::FaceWords};
