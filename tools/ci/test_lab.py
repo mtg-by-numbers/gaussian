@@ -72,6 +72,9 @@ elif a[:3] == ["api", "-X", "POST"] and a[3].endswith("/rulesets"):
     S["rulesets"]["77"] = body
     save()
     print("77")
+elif a[:2] == ["api", "repos/owner/repo/rulesets"]:
+    want = opt("--jq").split('==\"')[1].split('\"')[0]
+    print("\n".join(i for i, b in S["rulesets"].items() if b.get("name") == want))
 elif a[:3] == ["api", "-X", "DELETE"]:
     S["rulesets"].pop(a[3].rsplit("/", 1)[1], None)
     save()
@@ -413,6 +416,16 @@ class Ruleset(Lab):
         self.assertEqual(self.load()["rulesets"], {})
         self.assertFalse(os.path.exists(os.path.join(self.labdir, "ruleset-id")))
         self.assertEqual(self.lab("ruleset", "--delete", "--apply").returncode, 1)
+
+    def test_apply_twice_reports_the_existing_ruleset(self):
+        self.assertEqual(self.lab("ruleset", "--apply").returncode, 0)
+        os.remove(os.path.join(self.labdir, "ruleset-id"))
+        n = len(self.writes())
+        r = self.lab("ruleset", "--apply")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("ruleset: already exists, id 77", r.stdout)
+        self.assertEqual(len(self.writes()), n)
+        self.assertEqual(read(os.path.join(self.labdir, "ruleset-id")).strip(), "77")
 
 
 class Usage(Lab):
