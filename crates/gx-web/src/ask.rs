@@ -152,6 +152,7 @@ fn kind(k: &str, ask: &str, opts: &[Value]) -> &'static str {
         ("declare_blockers", _) => "blockers",
         ("trigger_order", _) => "trigger_order",
         (_, "mode") => "modes",
+        (_, "start") => "target",
         _ if opts.iter().any(|o| o.get("target").is_some()) => "target",
         _ => "choose",
     }
@@ -159,9 +160,18 @@ fn kind(k: &str, ask: &str, opts: &[Value]) -> &'static str {
 
 /// What a `choose` asks beyond its kind: the session's `ask` (`x`, `mode`,
 /// `share`), `pay` for the mana window (CR 601.2g), else `""`.
-fn ask_of(d: &Value) -> &str {
+fn ask_of(d: &Value, turn: i64) -> &str {
     if d.get("pay").is_some() {
         return "pay";
+    }
+    // CR 103.1: the toss winner's choice of who takes the first turn is
+    // the one plain `choose` posed before any turn exists.
+    if turn <= 0
+        && d.get("kind").and_then(Value::str) == Some("choose")
+        && d.get("topic").and_then(Value::str) == Some("plain")
+        && d.get("ask").is_none()
+    {
+        return "start";
     }
     // CR 903.9a (a state-based offer) and 903.9b (a replacement): a
     // commander's move to the command zone, asked as yes or no.
@@ -175,6 +185,9 @@ fn ask_of(d: &Value) -> &str {
 }
 
 fn prompt(kind: &str, ask: &str, turn: i64) -> String {
+    if ask == "start" {
+        return "You won the toss: choose who takes the first turn".to_owned();
+    }
     let what = match (kind, ask) {
         (_, "cmdr_sba" | "cmdr_repl") => "commander: move to the command zone?",
         (_, "pay") => "pay mana",
@@ -203,7 +216,7 @@ fn prompt_of(kind: &str) -> &'static str {
 pub fn pending(d: &Value, cx: &Cx<'_>, seq: i64, turn: i64) -> Pending {
     let opts = d.get("options").and_then(Value::arr).unwrap_or_default();
     let sk = d.get("kind").and_then(Value::str).unwrap_or("");
-    let ask = ask_of(d);
+    let ask = ask_of(d, turn);
     let kind = kind(sk, ask, opts);
     let offer = matches!(ask, "cmdr_sba" | "cmdr_repl");
     let seat = d
@@ -322,6 +335,9 @@ fn option(w: &mut W, cx: &Cx<'_>, o: &Value, (act, ask): (&str, &str), index: us
         "choose" if matches!(ask, "x" | "share") => {
             w.int("amount", int(o, "n"));
         }
+        "choose" if ask == "start" => {
+            player = int(o, "n");
+        }
         "attack" | "choose" => {
             if let Some(t) = o.get("target") {
                 player = target(w, cx, t, act == "choose").unwrap_or(player);
@@ -365,6 +381,7 @@ fn label_of(
         "choose" if ask == "x" => ("x", format!("X = {}", int(o, "n"))),
         "choose" if ask == "mode" => ("mode", format!("Mode {}", int(o, "n") + 1)),
         "choose" if ask == "share" => ("choose", format!("{}", int(o, "n"))),
+        "choose" if ask == "start" => ("player", cx.seat(int(o, "n"))),
         "choose" if matches!(ask, "cmdr_sba" | "cmdr_repl") => yes_no(ask, int(o, "n")),
         "choose" => choose_label(cx, o),
         other => ("choose", other.to_owned()),
