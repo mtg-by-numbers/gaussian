@@ -91,6 +91,7 @@ class History(unittest.TestCase):
         r = out["data"]["rows"][0]
         self.assertEqual((r["commit"], r["pr"]), ("c" * 40, 7))
         self.assertGreater(r["census"]["cards"], 0)
+        self.assertEqual(r["census"]["source"], "floors")
         self.assertGreater(r["scenarios"], 0)
         self.assertGreater(r["mutants"], 0)
         self.assertGreater(r["reviews"]["reports"], 0)
@@ -98,6 +99,35 @@ class History(unittest.TestCase):
         # the page renders from any history, and the dump round-trips
         self.assertIn("Merges per day", a.text(out["data"]))
         self.assertIn('"rows": [', a.dump(out["data"]))
+
+
+RUN = ("census:\ncards\t200\nlowered\t60\ncompiled\t50\n"
+       "census: top K\t5\n")
+
+
+class Census(unittest.TestCase):
+    FLOORS = "cards\t200\nlowered\t50\ncompiled\t40\n"
+
+    def test_a_run_stores_the_printed_counts_and_the_floors(self):
+        c = a.census(self.FLOORS, a.census_run(RUN), a.census_counts(RUN))
+        self.assertEqual((c["cards"], c["lowered"], c["compiled"], c["source"]), (200, 60, 50, "run"))
+        self.assertEqual(c["floors"], {"cards": 200, "lowered": 50, "compiled": 40})
+
+    def test_equal_floors_are_not_stored(self):
+        out = RUN.replace("60", "50").replace("compiled\t50", "compiled\t40")
+        c = a.census(self.FLOORS, None, a.census_counts(out))
+        self.assertEqual((c["source"], "floors" in c), ("run", False))
+
+    def test_no_run_reads_the_floors_and_says_so(self):
+        c = a.census(self.FLOORS)
+        self.assertEqual((c["lowered"], c["source"], "floors" in c), (50, "floors", False))
+        self.assertIsNone(a.census_counts("census: top K\t5\ncards\t1\n"))
+
+    def test_the_page_uses_live_counts_and_names_the_floors(self):
+        c = a.census(self.FLOORS, a.census_run(RUN), a.census_counts(RUN))
+        text = "\n".join(a.reach(c))
+        self.assertIn("| Lowered by the front end | 60 |", text)
+        self.assertIn("The pinned floors are 200, 50, 40; the next re-pin raises them.", text)
 
 
 class _Done:
@@ -150,10 +180,26 @@ class Page(unittest.TestCase):
         page = a.text({"rows": [_row("a", 10, 20), _row("b", 14, 20)]})
         self.assertLess(page.index('<div class="stats'), page.index("Full numbers: every measure"))
         self.assertEqual(page.count('class="stat"'), 6)
-        self.assertIn("+4 since the previous row", page)
-        self.assertIn("unchanged since the previous row", page)
+        self.assertIn("+4 since <code>aaaaaaa</code>", page)
+        self.assertIn("unchanged since <code>aaaaaaa</code>", page)
         self.assertIn("<details>\n<summary>Full numbers: every measure: 9 rows", page)
         self.assertNotIn("<!-- main-table -->", page)
+
+    def test_a_tile_compares_with_the_newest_row_that_has_its_measure(self):
+        mid = dict(_row("b", 0, 25), ledger=None)
+        page = a.text({"rows": [_row("a", 10, 20), mid, _row("c", 14, 30)]})
+        tile = lambda q: next(t for t in page.split("</a>") if q in t)  # noqa: E731
+        self.assertIn("+4 since <code>aaaaaaa</code>", tile("Rule ids that follow"))
+        self.assertIn("+5 since <code>bbbbbbb</code>", tile("Pool cards that lower"))
+        self.assertNotIn("previous row", page)
+        # no earlier row carries the measure
+        none = dict(_row("a", 10, 20), ledger=None)
+        page = a.text({"rows": [none, _row("c", 14, 30)]})
+        self.assertIn("no earlier row", tile("Rule ids that follow"))
+
+    def test_reviews_table_is_one_column_of_values(self):
+        page = a.text({"rows": [_row("a", 10, 20)]})
+        self.assertIn("| Severity | Findings filed |\n|---|---:|\n| blocker | 1 |\n| fix-soon | 0 |", page)
 
     def test_first_row_has_no_comparison(self):
         self.assertIn("no earlier row", a.text({"rows": [_row("a", 10, 20)]}))

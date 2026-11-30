@@ -5,10 +5,10 @@ rule coverage: the [CR ledger](hld/16-scenarios.md) leads, and card counts measu
 data is [`analytics.json`](hld/spec/analytics.json), one row per commit; the design is
 [analytics](hld/19-analytics.md).
 
-Latest row: commit `b8f12d7`, 2026-11-30 01:20; 151 rows of history since `23ab2a7`.
+Latest row: commit `88d6387`, 2026-11-30 01:47; 152 rows of history since `23ab2a7`.
 
 
-<div class="stats cols3"><a class="stat" href="#rule-ledger"><span class="stat-q">Rule ids that follow</span><span class="stat-v">209</span><span class="stat-u">of 3,329 rule ids</span><span class="stat-c">+3 since the previous row</span></a><a class="stat" href="#rule-ledger"><span class="stat-q">Scenarios</span><span class="stat-v">172</span><span class="stat-u">and 176 mutants</span><span class="stat-c">+5 since the previous row; mutants +26</span></a><a class="stat" href="#card-reach"><span class="stat-q">Pool cards that lower</span><span class="stat-v">5,170</span><span class="stat-u">of 31,593 pool cards</span><span class="stat-c">+2,086 since the previous row</span></a><a class="stat" href="#card-reach"><span class="stat-q">Pool cards that compile</span><span class="stat-v">4,791</span><span class="stat-u">of the cards that lower</span><span class="stat-c">+1,927 since the previous row</span></a><a class="stat" href="#bench"><span class="stat-q">Instructions per decision</span><span class="stat-v">11,630</span><span class="stat-u">four seats, bench baseline</span><span class="stat-c">unchanged since the previous row</span></a><a class="stat" href="#reviews"><span class="stat-q">Review reports</span><span class="stat-v">23</span><span class="stat-u">133 blockers filed</span><span class="stat-c">unchanged since the previous row; blockers unchanged</span></a></div>
+<div class="stats cols3"><a class="stat" href="#rule-ledger"><span class="stat-q">Rule ids that follow</span><span class="stat-v">209</span><span class="stat-u">of 3,329 rule ids</span><span class="stat-c">unchanged since <code>b8f12d7</code></span></a><a class="stat" href="#rule-ledger"><span class="stat-q">Scenarios</span><span class="stat-v">172</span><span class="stat-u">and 176 mutants</span><span class="stat-c">unchanged since <code>b8f12d7</code>; mutants unchanged</span></a><a class="stat" href="#card-reach"><span class="stat-q">Pool cards that lower</span><span class="stat-v">5,170</span><span class="stat-u">of 31,593 pool cards</span><span class="stat-c">unchanged since <code>b8f12d7</code></span></a><a class="stat" href="#card-reach"><span class="stat-q">Pool cards that compile</span><span class="stat-v">4,791</span><span class="stat-u">of the cards that lower</span><span class="stat-c">unchanged since <code>b8f12d7</code></span></a><a class="stat" href="#bench"><span class="stat-q">Instructions per decision</span><span class="stat-v">11,630</span><span class="stat-u">four seats, bench baseline</span><span class="stat-c">unchanged since <code>b8f12d7</code></span></a><a class="stat" href="#reviews"><span class="stat-q">Review reports</span><span class="stat-v">23</span><span class="stat-u">133 blockers filed</span><span class="stat-c">unchanged since <code>b8f12d7</code>; blockers unchanged</span></a></div>
 
 <details>
 <summary>Full numbers: every measure: 9 rows</summary>
@@ -20,8 +20,8 @@ Latest row: commit `b8f12d7`, 2026-11-30 01:20; 151 rows of history since `23ab2
 | Rule ids n/a, deferred | 218, 331 | n/a, n/a | `gx-ledger` |
 | Multiplayer ids still needing a four-seat pass | 221 | n/a | `gx-ledger` |
 | Scenarios, mutants | 172, 176 | 0, n/a | `scenarios/`, mutation catalogue |
-| Pool cards that lower | 5,170 of 31,593 | n/a | census pin |
-| Pool cards that compile | 4,791 | n/a | census pin |
+| Pool cards that lower | 5,170 of 31,593 | n/a | census run |
+| Pool cards that compile | 4,791 | n/a | census run |
 | Instructions per decision, four seats | 11,630 | n/a | bench baseline |
 | Review reports, blockers filed | 23, 133 | 0, 0 | `docs/reports/` |
 
@@ -2822,9 +2822,13 @@ Instructions per unit from the committed baseline (commit `cc0b55d`, callgrind);
 
 Findings filed in every [report](reports/README.md), by severity, and the latest review of main.
 
-| Severity | blocker | fix-soon | later | nit | perf |
-|---|---:|---:|---:|---:|---:|
-| Findings filed | 133 | 210 | 89 | 37 | 55 |
+| Severity | Findings filed |
+|---|---:|
+| blocker | 133 |
+| fix-soon | 210 |
+| later | 89 |
+| nit | 37 |
+| perf | 55 |
 
 Latest review of main: [review-main-870b6c6](reports/review-main-870b6c6.md), filed 2026-11-29 17:06 UTC: 21 blockers, 17 fix-soon.
 
@@ -2834,7 +2838,7 @@ Latest review of main: [review-main-870b6c6](reports/review-main-870b6c6.md), fi
 |---|---:|
 | 2026-11-28 | 1 |
 | 2026-11-29 | 107 |
-| 2026-11-30 | 1 |
+| 2026-11-30 | 2 |
 
 ## Keeping it current
 
