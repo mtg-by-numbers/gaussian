@@ -412,7 +412,7 @@ fn abandoned_tables_make_room_for_a_new_one() {
     assert_eq!(view(a, &t3), 200);
 }
 
-/// S1: a table that is asked about is not stale.
+/// S1: a table whose person answers is not stale.
 #[test]
 fn a_table_in_use_is_not_dropped() {
     let Some((_, a)) = start(2, None, None) else {
@@ -421,7 +421,29 @@ fn a_table_in_use_is_not_dropped() {
     let body = r#"{"deck":"c1","bots":3}"#;
     let (_, t1) = post(a, "/api/tables", body);
     let (_, t2) = post(a, "/api/tables", body);
-    for _ in 0..serve::IDLE_REQUESTS {
+    // Reads do not keep a table alive; an answer does (612).
+    for _ in 0..serve::IDLE_REQUESTS / 2 {
+        assert_eq!(view(a, &t2), 200);
+    }
+    let (id, tok) = (s(&t2, "id"), s(&t2, "token"));
+    let (_, v) = get(
+        a,
+        &format!("/api/tables/{id}/matches/1/view?seat=0&token={tok}"),
+    );
+    let seq = v
+        .get("decision")
+        .and_then(|d| d.get("seq"))
+        .and_then(Value::int)
+        .unwrap_or(0);
+    let head =
+        format!("POST /api/tables/{id}/matches/1/intent HTTP/1.1\r\nAuthorization: Bearer {tok}");
+    let (st, _) = http(
+        a,
+        &head,
+        &format!(r#"{{"seq":{seq},"player":0,"choices":[0]}}"#),
+    );
+    assert_eq!(st, 200);
+    for _ in 0..serve::IDLE_REQUESTS / 2 {
         assert_eq!(view(a, &t2), 200);
     }
     let (st, _) = post(a, "/api/tables", body);
@@ -615,14 +637,23 @@ fn a_saved_deck_is_deleted_with_its_file() {
     let (st, v) = post(a, "/api/decks", &good);
     assert_eq!(st, 200, "{v:?}");
     let id = s(&v, "id").to_owned();
+    let owner = s(&v, "owner").to_owned();
     assert!(data.join(format!("decks/{id}.deck")).is_file());
-    let (st, _) = http(a, &format!("DELETE /api/decks/{id} HTTP/1.1"), "");
+    let (st, _) = http(
+        a,
+        &format!("DELETE /api/decks/{id}?token={owner} HTTP/1.1"),
+        "",
+    );
     assert_eq!(st, 200);
     assert_eq!(get(a, &format!("/api/decks/{id}")).0, 404);
     assert!(
         !data.join(format!("decks/{id}.deck")).exists(),
         "file removed"
     );
-    let (st, _) = http(a, &format!("DELETE /api/decks/{id} HTTP/1.1"), "");
+    let (st, _) = http(
+        a,
+        &format!("DELETE /api/decks/{id}?token={owner} HTTP/1.1"),
+        "",
+    );
     assert_eq!(st, 404, "twice is unknown");
 }

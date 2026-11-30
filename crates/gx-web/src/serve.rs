@@ -6,9 +6,14 @@
 //! the lobby starts is added beside it, each with its own id, seat token
 //! and streams, up to [`Shared::table_cap`] of them. At the limit a new
 //! table takes the place of a finished one, one whose person has left, or
-//! the stalest one with no open stream that has had no request showing
-//! its token for [`IDLE_REQUESTS`] requests to the hub (a counted age,
-//! never a clock): a table whose tab was closed cannot lock the lobby.
+//! the stalest one that has had no use for [`IDLE_REQUESTS`] requests to
+//! the hub, open streams or not (a counted age, never a clock): a table
+//! whose tab was closed, or whose streams are only kept open, cannot lock
+//! the lobby. Use is a request with the table's token that changes or reads
+//! its game for a person: a create, a seated answer, a concession and a
+//! stream's first subscribe; a ping, a re-subscribe or an idle stream is
+//! none. A stream of a table freed this way is sent a last `match_end`
+//! frame saying so.
 //!
 //! One thread per connection, admitted through [`Gate`]; every request is
 //! read under [`Limits`]. A request without the seat's token for a route
@@ -24,7 +29,6 @@
 //! Design: [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md), "Adapter to the reference web client".
 
 use std::collections::BTreeMap;
-use std::io::Write;
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -32,6 +36,8 @@ use std::thread;
 
 use gx_front::json::{self, Value};
 use gx_view::ce::part::Program;
+
+mod stream;
 
 use crate::frames;
 use crate::http::{self, Gate, Limits, Pass, Request};
@@ -72,15 +78,20 @@ pub type Maker<P> = Box<dyn FnMut(Option<&Value>) -> Result<Table<P>, String> + 
 struct Sub {
     /// The client subscribed to the table.
     focused: bool,
+    /// The client has subscribed at least once: only the first counts as
+    /// use of the table.
+    ever: bool,
+    /// Its place in the order streams were opened (the hub's counter).
+    n: u64,
 }
 
 /// One table and its open streams.
 pub struct Slot<P: Program> {
     /// The table.
     pub table: Table<P>,
-    subs: BTreeMap<u64, Sub>,
-    /// The hub's request count at the last request that showed this
-    /// table's token (or at its start): its age is counted from it.
+    subs: BTreeMap<String, Sub>,
+    /// The hub's request count at the last use of this table (or at its
+    /// start): its age is counted from it.
     seen: u64,
     /// Tables made in this slot so far: a stream whose table was replaced
     /// (`POST /api/table`) is primed again.
@@ -111,9 +122,17 @@ pub struct Hub<P: Program> {
     next: u64,
     /// Requests to `/api/` so far: the counted age of every table.
     clock: u64,
+    /// The last frame of each stream whose table was freed, by session,
+    /// until the stream has written it.
+    farewell: BTreeMap<String, String>,
 }
 
 impl<P: Program> Hub<P> {
+    /// Requests to `/api/` so far: the counted age of every table.
+    pub fn clock(&self) -> u64 {
+        self.clock
+    }
+
     /// The pre-made table.
     pub fn table(&self) -> &Table<P> {
         &self.first.table
@@ -149,8 +168,8 @@ impl<P: Program> Hub<P> {
         self.slots_mut().find(|s| s.table.token_ok(token))
     }
 
-    fn by_sub(&mut self, sub: u64) -> Option<&mut Slot<P>> {
-        self.slots_mut().find(|s| s.subs.contains_key(&sub))
+    fn by_sub(&mut self, sub: &str) -> Option<&mut Slot<P>> {
+        self.slots_mut().find(|s| s.subs.contains_key(sub))
     }
 
     /// Streams open over every table.
@@ -165,8 +184,8 @@ impl<P: Program> Hub<P> {
     /// `Some(None)` when there is room, `Some(Some(i))` when table `i`
     /// may be dropped, `None` when every table is in play. Dropped first:
     /// the oldest finished table with no open stream, any finished one, one
-    /// whose person has left; then the stalest table with no open stream
-    /// that has had no request of its own for [`IDLE_REQUESTS`] requests.
+    /// whose person has left; then the stalest table, open streams or not,
+    /// that has had no use for [`IDLE_REQUESTS`] requests.
     fn victim(&self, cap: usize) -> Option<Option<usize>> {
         if self.more.len() < cap {
             return Some(None);
@@ -176,7 +195,7 @@ impl<P: Program> Hub<P> {
             .more
             .iter()
             .enumerate()
-            .filter(|(_, s)| s.subs.is_empty() && self.clock - s.seen >= IDLE_REQUESTS)
+            .filter(|(_, s)| self.clock - s.seen >= IDLE_REQUESTS)
             .min_by_key(|(_, s)| s.seen)
             .map(|(i, _)| i);
         find(&|s| s.table.over() && s.subs.is_empty())
@@ -194,6 +213,10 @@ impl<P: Program> Hub<P> {
             Some(Some(i)) => {
                 let mut gone = self.more.remove(i);
                 let _ = gone.table.concede();
+                let last = frames::closed(&gone.table, "inactivity");
+                for k in gone.subs.keys() {
+                    self.farewell.insert(k.clone(), last.clone());
+                }
                 true
             }
             Some(None) => true,
@@ -253,6 +276,7 @@ impl<P: Program> Shared<P> {
                 more: Vec::new(),
                 next: 1,
                 clock: 0,
+                farewell: BTreeMap::new(),
             }),
             changed: Condvar::new(),
             web,
@@ -339,6 +363,9 @@ impl<P: Program> Shared<P> {
         let mut slot = Slot::new(t, None);
         slot.seen = hub.clock;
         hub.more.push(slot);
+        drop(hub);
+        // A stream of the table that made room is sent its last frame.
+        self.changed.notify_all();
         Ok(out)
     }
 }
@@ -368,7 +395,7 @@ fn handle<P: Program>(mut s: TcpStream, sh: &Shared<P>, pass: Pass) {
         }
     };
     if req.method == "GET" && req.path.trim_end_matches('/') == "/api/stream" {
-        stream(&mut s, sh, &req, pass);
+        stream::stream(&mut s, sh, &req, pass);
     } else if req.path.starts_with("/api/") {
         api(&mut s, sh, &req);
     } else if req.path.starts_with("/art/") {
@@ -390,8 +417,8 @@ fn api<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
     let parts: Vec<&str> = req.path.trim_end_matches('/').split('/').skip(2).collect();
     match (req.method.as_str(), parts.as_slice()) {
         _ if crate::reference::route(s, sh, req, &parts) => {}
-        ("POST", ["subscribe"]) => subscribe(s, sh, req, true),
-        ("POST", ["unsubscribe"]) => subscribe(s, sh, req, false),
+        ("POST", ["subscribe"]) => stream::subscribe(s, sh, req, true),
+        ("POST", ["unsubscribe"]) => stream::subscribe(s, sh, req, false),
         ("GET", ["tables"]) => {
             let t: Vec<String> = sh.lock().tables().map(frames::table_info).collect();
             http::json(s, 200, &format!("[{}]", t.join(",")));
@@ -434,9 +461,6 @@ fn table_route<P: Program>(
         drop(hub);
         return http::error(s, 401, "unauthorized", "this seat's token is required");
     }
-    if rest != ["matches"] {
-        slot.seen = now;
-    }
     match (method, rest) {
         ("GET", ["matches"]) => {
             let m = frames::match_infos(&slot.table);
@@ -452,6 +476,7 @@ fn table_route<P: Program>(
             }
         }
         ("POST", ["matches", "1", "intent"]) => {
+            slot.seen = now;
             let out = intent(&mut slot.table, req);
             let id = slot.table.config().id.clone();
             drop(hub);
@@ -529,7 +554,7 @@ pub fn bots<P: Program>(sh: &Shared<P>, id: &str) {
 }
 
 /// The seat's token from `?token=` or the bearer header.
-fn token_of(req: &Request) -> Option<String> {
+pub(crate) fn token_of(req: &Request) -> Option<String> {
     req.param("token").or_else(|| req.bearer.clone())
 }
 
@@ -613,162 +638,5 @@ fn make_table<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
     match out {
         Ok(info) => http::json(s, 200, &info),
         Err(m) => http::error(s, 400, "refused", &m),
-    }
-}
-
-fn subscribe<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request, on: bool) {
-    let v = body(req).unwrap_or(Value::Null);
-    let session = v.get("session").and_then(Value::str).unwrap_or("");
-    let table = v.get("table").and_then(Value::str).unwrap_or("");
-    let id = session
-        .strip_prefix('s')
-        .and_then(|x| x.parse::<u64>().ok());
-    let mut hub = sh.lock();
-    let found = match id.and_then(|i| hub.by_sub(i).map(|s| (i, s))) {
-        Some((i, slot)) => {
-            let mine = slot.table.config().id == table;
-            if let Some(sub) = slot.subs.get_mut(&i).filter(|_| mine) {
-                sub.focused = on;
-            }
-            true
-        }
-        None => false,
-    };
-    drop(hub);
-    sh.changed.notify_all();
-    if found {
-        http::json(s, 200, "{}");
-    } else {
-        http::error(s, 404, "not_found", "no such stream session");
-    }
-}
-
-/// The event stream: `hello`, then once subscribed `match_start`,
-/// `snapshot` and every frame after. Only for the seat's token (W6-3): any
-/// other request is answered 401 and closed before it holds anything. The
-/// gate's place is given back, and the stream counted under the token's own
-/// cap instead: past [`Limits::streams`] the oldest stream is closed, so a
-/// reloading page never locks its seat out.
-fn stream<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request, pass: Pass) {
-    let token = req.param("token").or_else(|| req.bearer.clone());
-    let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: keep-alive\r\n\r\n";
-    let (id, hello) = {
-        let mut hub = sh.lock();
-        let (id, now) = (hub.next, hub.clock);
-        let Some(slot) = hub.by_token(token.as_deref()) else {
-            drop(hub);
-            return http::error(s, 401, "unauthorized", "this seat's token is required");
-        };
-        slot.seen = now;
-        while slot.subs.len() >= sh.limits.streams.max(1) {
-            let Some(oldest) = slot.subs.keys().next().copied() else {
-                break;
-            };
-            slot.subs.remove(&oldest);
-        }
-        slot.subs.insert(id, Sub { focused: false });
-        let hello = frames::hello(&slot.table, &format!("s{id}"));
-        hub.next += 1;
-        (id, hello)
-    };
-    drop(pass);
-    sh.changed.notify_all();
-    let ok = s
-        .write_all(head.as_bytes())
-        .and_then(|()| s.write_all(hello.as_bytes()));
-    if ok.and_then(|()| s.flush()).is_ok() {
-        follow(s, sh, id);
-    }
-    if let Some(slot) = sh.lock().by_sub(id) {
-        slot.subs.remove(&id);
-    }
-}
-
-/// What one wait of a stream gave.
-enum Next {
-    /// Frames to write.
-    Frames(String),
-    /// A keep-alive comment.
-    Ping,
-    /// The stream is closed: a newer one took its place, or it waited too
-    /// long.
-    Close,
-}
-
-fn follow<P: Program>(s: &mut TcpStream, sh: &Shared<P>, id: u64) {
-    let mut cursor: Option<usize> = None;
-    let mut idle = 0u32;
-    let mut epoch = sh.lock().by_sub(id).map_or(0, |s| s.epoch);
-    loop {
-        let next = {
-            let mut hub = sh.lock();
-            loop {
-                let Some(slot) = hub.by_sub(id) else {
-                    break Next::Close;
-                };
-                if slot.epoch != epoch {
-                    epoch = slot.epoch;
-                    cursor = None;
-                }
-                let Some(sub) = slot.subs.get(&id).copied() else {
-                    break Next::Close;
-                };
-                let out = pending_frames(&slot.table, sub, &mut cursor);
-                if !out.is_empty() {
-                    break Next::Frames(out);
-                }
-                let bound = if sub.focused {
-                    sh.limits.idle_pings
-                } else {
-                    sh.limits.unfocused_pings
-                };
-                if idle >= bound {
-                    break Next::Close;
-                }
-                let (h, w) = sh
-                    .changed
-                    .wait_timeout(hub, sh.limits.ping)
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                hub = h;
-                if w.timed_out() {
-                    break Next::Ping;
-                }
-            }
-        };
-        let out = match next {
-            Next::Close => return,
-            Next::Ping => {
-                idle += 1;
-                ": ping\n\n".to_owned()
-            }
-            Next::Frames(f) => {
-                idle = 0;
-                f
-            }
-        };
-        if s.write_all(out.as_bytes())
-            .and_then(|()| s.flush())
-            .is_err()
-        {
-            return;
-        }
-    }
-}
-
-/// What stream `sub` is owed: the primer once, then frames past `cursor`.
-fn pending_frames<P: Program>(t: &Table<P>, sub: Sub, cursor: &mut Option<usize>) -> String {
-    if !sub.focused {
-        return String::new();
-    }
-    match cursor {
-        None => {
-            *cursor = Some(t.frame_count());
-            frames::primer(t)
-        }
-        Some(c) => {
-            let out: String = t.frames_from(*c).concat();
-            *c = t.frame_count();
-            out
-        }
     }
 }

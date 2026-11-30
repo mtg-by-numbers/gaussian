@@ -267,12 +267,12 @@ impl<P: Program> Table<P> {
 
     /// Whether `seat` and `token` are the human seat's.
     pub fn authorised(&self, seat: Option<i64>, token: Option<&str>) -> bool {
-        seat == Some(i64::from(self.cfg.human)) && token == Some(self.cfg.token.as_str())
+        seat == Some(i64::from(self.cfg.human)) && self.token_ok(token)
     }
 
     /// Whether `token` is the human seat's.
     pub fn token_ok(&self, token: Option<&str>) -> bool {
-        token == Some(self.cfg.token.as_str())
+        token.is_some_and(|t| gx_server::host::same(t, &self.cfg.token))
     }
 
     /// The game is over (or halted).

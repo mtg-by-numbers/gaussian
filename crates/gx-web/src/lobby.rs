@@ -8,7 +8,8 @@
 //! | `GET /api/lobby` | what this server offers (card data, saved decks kept, tables, art) |
 //! | `GET /api/decks` | every deck, with playability |
 //! | `GET /api/decks/<id>` | one deck's cards with their card facts |
-//! | `POST /api/decks` | import a deck: `{"name","commander","list"}`, names resolved through the card data |
+//! | `POST /api/decks` | import a deck: `{"name","commander","list"}`, names resolved through the card data; the answer carries the deck's `owner` token |
+//! | `DELETE /api/decks/<id>` | delete a saved deck; needs its owner token (`?token=` or bearer) |
 //! | `GET /api/card?name=` | one card's facts, by a name the seat can see |
 //! | `POST /api/tables` | start a table: `{"deck","bots"}` |
 //!
@@ -31,7 +32,7 @@ use crate::decks::{self, Deck, Source, Store};
 use crate::http::{self, Request};
 use crate::out::W;
 use crate::pool::{self, List, Pool};
-use crate::serve::Shared;
+use crate::serve::{Shared, token_of};
 use crate::table::Refused;
 
 /// The largest `POST /api/decks` body, in bytes.
@@ -200,7 +201,10 @@ fn answer<P: Program>(
     m: &str,
     rest: &[&str],
 ) -> Result<String, Refused> {
-    let started = sh.lock().started();
+    let (started, now) = {
+        let hub = sh.lock();
+        (hub.started(), hub.clock())
+    };
     let not_found = || (404, "not_found", "no such route".to_owned());
     let mut lobby = sh.lobby().ok_or_else(not_found)?;
     match (m, rest) {
@@ -264,7 +268,7 @@ fn answer<P: Program>(
         }
         ("POST", ["decks"]) => {
             guard(req)?;
-            import(&mut lobby, req)
+            import(&mut lobby, req, now)
         }
         ("DELETE", ["decks", id]) => {
             guard(req)?;
@@ -273,6 +277,17 @@ fn answer<P: Program>(
                 "no_cards",
                 "the card release is absent".to_owned(),
             ))?;
+            match st.get(id) {
+                None => return Err((404, "unknown_deck", format!("no deck {:?}", cut(id)))),
+                Some(d) if d.source == Source::Saved && !d.owned_by(token_of(req).as_deref()) => {
+                    return Err((
+                        401,
+                        "unauthorized",
+                        "this deck's owner token is required".to_owned(),
+                    ));
+                }
+                Some(_) => {}
+            }
             match st.delete(id) {
                 Ok(true) => Ok("{}".to_owned()),
                 Ok(false) => Err((404, "unknown_deck", format!("no deck {:?}", cut(id)))),
@@ -292,7 +307,7 @@ fn cut(s: &str) -> String {
 /// `POST /api/decks`: reads, resolves, checks and saves a visitor's list. A
 /// list that fails the deck check is answered with its reasons and not
 /// saved (`"saved":false`).
-fn import(lobby: &mut Lobby, req: &Request) -> Result<String, Refused> {
+fn import(lobby: &mut Lobby, req: &Request, now: u64) -> Result<String, Refused> {
     if req.body.len() > DECK_BODY {
         return Err((413, "too_large", "a deck import is at most 16 KiB".into()));
     }
@@ -322,6 +337,7 @@ fn import(lobby: &mut Lobby, req: &Request) -> Result<String, Refused> {
     let id = gx_server::table::random_hex()
         .map(|h| format!("s{}", h.get(..12).unwrap_or("0")))
         .map_err(|e| (500, "random", e))?;
+    let owner = gx_server::table::random_hex().map_err(|e| (500, "random", e))?;
     let d = Deck {
         id,
         name: if name.is_empty() {
@@ -332,6 +348,8 @@ fn import(lobby: &mut Lobby, req: &Request) -> Result<String, Refused> {
         source: Source::Saved,
         list,
         check,
+        owner: playable.then(|| owner.clone()),
+        last_used: now,
     };
     let mut w = W::new();
     if !playable {
@@ -340,12 +358,12 @@ fn import(lobby: &mut Lobby, req: &Request) -> Result<String, Refused> {
         return Ok(w.finish());
     }
     let d = match lobby.store.as_mut() {
-        Some(st) => st.save(d).cloned(),
+        Some(st) => st.save(d, now).cloned(),
         None => Err("the card release is absent".into()),
     }
     .map_err(|e| (409, "store", e))?;
     lobby.summary_open(&mut w, &d);
-    w.bool("saved", true).end_obj();
+    w.bool("saved", true).str("owner", &owner).end_obj();
     Ok(w.finish())
 }
 
@@ -447,6 +465,11 @@ pub fn start<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
     });
     match out {
         Ok((info, id, token)) => {
+            // The deck was used now: it is the last the store gives up.
+            let now = sh.lock().clock();
+            if let Some(st) = sh.lobby().as_mut().and_then(|l| l.store.as_mut()) {
+                st.touch(&deck, now);
+            }
             let mut w = W::new();
             w.obj().raw("table", &info).str("id", &id).int("seat", 0);
             w.str("token", &token);

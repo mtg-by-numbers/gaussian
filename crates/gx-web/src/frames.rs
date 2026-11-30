@@ -93,6 +93,20 @@ pub fn match_end<P: Program>(t: &Table<P>) -> String {
     next(t, "match_end", t.head(), &w.finish())
 }
 
+/// The last frame of a table freed before its game ended: a `match_end`
+/// that is `aborted`, with the `reason` (`inactivity`) and a readable
+/// `message`.
+pub fn closed<P: Program>(t: &Table<P>, why: &str) -> String {
+    let mut w = W::new();
+    w.obj();
+    w.str("result", "aborted").opt("winner", None);
+    w.str("head", &t.head().to_string());
+    w.str("reason", why);
+    w.str("message", &format!("this table was closed for {why}"));
+    w.end_obj();
+    next(t, "match_end", t.head(), &w.finish())
+}
+
 /// The `EventBody` of the `decision_ask` event that asks `p`.
 pub fn ask_body(seq: i64, p: &Pending) -> String {
     let mut w = W::new();

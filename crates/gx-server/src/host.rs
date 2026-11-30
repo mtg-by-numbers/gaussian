@@ -88,7 +88,7 @@ pub struct Host<P: Program> {
     /// The games and tables by key.
     pub games: BTreeMap<Key, Game<P>>,
     next: Key,
-    /// `create` requests seen, refused ones included.
+    /// `create` requests that made a table (refused ones are not counted).
     creates: u64,
     /// What makes games from tables; `None`: games are added by the host
     /// process only.
@@ -112,7 +112,7 @@ impl<P: Program> Default for Host<P> {
 }
 
 /// Equal in time independent of where the strings first differ.
-fn same(a: &str, b: &str) -> bool {
+pub fn same(a: &str, b: &str) -> bool {
     let (a, b) = (a.as_bytes(), b.as_bytes());
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
@@ -190,7 +190,6 @@ impl<P: Program> Host<P> {
         if wire::kind(&v) != "create" || wire::int(&v, "v") != Some(crate::session::VERSION) {
             return Err("expected a version 1 create".into());
         }
-        self.creates += 1;
         let c = table::read_create(&v)?;
         self.reap();
         if self.games.len() >= self.caps.games {
@@ -237,6 +236,8 @@ impl<P: Program> Host<P> {
             self.games.remove(&k);
             return Err(e);
         }
+        // Only a create that made a table counts toward `Caps::table`.
+        self.creates += 1;
         let shown: Vec<Option<String>> = tokens
             .into_iter()
             .map(|t| (!t.is_empty()).then_some(t))

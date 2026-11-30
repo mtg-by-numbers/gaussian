@@ -181,8 +181,12 @@ fn person(l: &Lobby, v: &Value) -> Result<(List, String), (Refused, Option<Strin
     }
 }
 
-/// The four lists of a new table: the person's, then the bots'.
-fn lists<P: Program>(sh: &Shared<P>, v: &Value) -> Result<Vec<List>, (Refused, Option<String>)> {
+/// The four lists of a new table: the person's, then the bots'; and the
+/// store id of the person's deck (`""` for a pasted list).
+fn lists<P: Program>(
+    sh: &Shared<P>,
+    v: &Value,
+) -> Result<(Vec<List>, String), (Refused, Option<String>)> {
     let policy = sh.lock().table().config().policy.clone();
     offered(v, &policy).map_err(|e| (e, None))?;
     let l = sh.lobby().ok_or((
@@ -199,7 +203,7 @@ fn lists<P: Program>(sh: &Shared<P>, v: &Value) -> Result<Vec<List>, (Refused, O
         let m = "fewer than three bot decks are playable".to_owned();
         return Err(((503, "no_cards", m), None));
     }
-    Ok(out)
+    Ok((out, id))
 }
 
 /// `POST /api/games`: a new four-seat Commander table; answers the
@@ -209,7 +213,15 @@ pub fn create<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
         Ok(v) => v,
         Err(e) => return refuse(s, e, None),
     };
-    let started = lists(sh, &v).and_then(|l| sh.start(&l).map_err(|e| (e, None)));
+    let started = lists(sh, &v).and_then(|(l, deck)| {
+        let t = sh.start(&l).map_err(|e| (e, None))?;
+        // The deck was used now: the store gives it up last.
+        let now = sh.lock().clock();
+        if let Some(st) = sh.lobby().as_mut().and_then(|l| l.store.as_mut()) {
+            st.touch(&deck, now);
+        }
+        Ok(t)
+    });
     match started {
         Ok((_, id, token)) => {
             let join = format!("/t/{id}?seat=0&token={token}");

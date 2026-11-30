@@ -382,3 +382,29 @@ fn a_table_halts_past_its_answer_cap() {
     assert!(t.over(), "the table halted");
     assert!(t.halted().is_some_and(|h| h.contains("answer limit")));
 }
+
+/// The seat's token is compared in constant time (`gx_server::host::same`):
+/// an equal token passes; one of the same length that differs at the end,
+/// at the start, a prefix, an extension and none do not.
+#[test]
+fn the_seats_token_is_compared_whole() {
+    let t = table(3);
+    assert!(t.token_ok(Some(TOKEN)));
+    assert!(t.authorised(Some(0), Some(TOKEN)));
+    let last = TOKEN.len() - 1;
+    let (head, tail) = (
+        TOKEN.get(..last).unwrap_or(""),
+        TOKEN.get(1..).unwrap_or(""),
+    );
+    for bad in [
+        format!("{head}X"),
+        format!("X{tail}"),
+        head.to_owned(),
+        format!("{TOKEN}0"),
+    ] {
+        assert!(!t.token_ok(Some(&bad)), "{bad}");
+        assert!(!t.authorised(Some(0), Some(&bad)), "{bad}");
+    }
+    assert!(!t.token_ok(None));
+    assert!(!t.authorised(Some(1), Some(TOKEN)), "the wrong seat");
+}
