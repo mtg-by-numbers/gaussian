@@ -62,7 +62,9 @@ creatures, refreshed when `TAPPED` or `CHARS_PT` is dirty. No allocation.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 702.107 | Outlast: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.107a | Outlast: [cost], {T}: a +1/+1 counter, sorcery timing | `gx-core::control::activate` activated ability | `frame` | follows |
@@ -139,7 +141,3 @@ of one power-sum leg kind.
 | Power-up on the turn it entered: cost reduced by its mana cost | 702.193a |
 
 </details>
-
-## Glossary additions
-
-- **power-sum leg**: an object leg that taps creatures whose total power meets N (crew, saddle, teamwork).

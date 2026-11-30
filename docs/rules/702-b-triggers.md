@@ -71,10 +71,12 @@ fixed pending area.
 
 ## Rule map
 
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
 <details>
 <summary>Rule map, every rule id to its home: 65 rows</summary>
 
-| CR | Subject | Home | Mechanism | gorge |
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 702.100 | Evolve: group title | `gx-compile::keyword` trigger template | `compile` | none |
 | 702.100a | Evolve: entering creature with greater power or toughness; one counter | `gx-view::trig_index` entry on `ZoneMove`; intervening if in `gx-core::control::resolve` (608.2a) | `index` | partial |
@@ -184,8 +186,3 @@ evolve's comparison.
 | Increment on a noncreature permanent (e.g. an unanimated Vehicle): no trigger | 702.191a |
 
 </details>
-
-## Glossary additions
-
-None beyond the [glossary](../glossary.md) and
-**keyword template** ([02](../hld/02-ir-program-filters.md)).

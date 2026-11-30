@@ -9,7 +9,9 @@ the departed seat's blob form: [state blob](../hld/12-state-blob.md). Terms: [gl
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 800 | Group title | none | `definition` | none |
 | 800.1 | A multiplayer game begins with more than two players | `gx-state::store` const seat count `N` | `table` | follows: 2 to 8 seats |
@@ -67,7 +69,3 @@ xychart-beta
 | Four-seat game: first mulligan puts no card on the bottom; starting player draws | 800.6, 800.7 |
 
 </details>
-
-## Glossary additions
-
-None beyond the [glossary](../glossary.md).

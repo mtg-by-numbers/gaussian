@@ -57,7 +57,9 @@ kind, one `trig_index` probe for the step's beginning. No allocation.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 500 | Group title | none | `definition` | none |
 | 500.1 | Five phases in order; steps within them | `gx-prog::table` base turn plan | `table` | follows |
@@ -135,7 +137,3 @@ xychart-beta
 | Saga gets a lore counter in precombat main only, not in an extra main | 505.4, 505.1a |
 
 </details>
-
-## Glossary additions
-
-None beyond [04](../hld/04-control-stack.md) (turn plan).

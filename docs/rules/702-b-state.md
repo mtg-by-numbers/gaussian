@@ -78,7 +78,9 @@ for the game). Gated entries refresh only on their bit. No allocation.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 702.131 | Ascend: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.131a | Ascend on an instant or sorcery: blessing on resolution at ten permanents | `gx-compile::routine` head op `DESIGNATE` (the city's blessing) with the count condition | `op` | follows |
@@ -165,9 +167,3 @@ no source object, so "the source of the ability" filters never match it.
 | Storied with two artifacts and a legendary Saga: enduring story | 702.195a |
 
 </details>
-
-## Glossary additions
-
-- **seat check**: a check the `Sba` frame runs per seat (ascend, storied, start your engines!) that writes a player designation or the seat's speed.
-- **immediate pass**: a check run at the `Sba` frame's points that is not a CR 704 action (daybound and nightbound transforms, space sculptor sectors).
-- Speed is a seat designation: `Designate` carries the value (0 to 4) into `DESIGNATION`; it has no event kind or facet of its own (see the glossary's retired words).

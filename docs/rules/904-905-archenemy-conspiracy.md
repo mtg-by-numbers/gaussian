@@ -12,7 +12,9 @@ Terms: [glossary](../glossary.md).
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 904-904.11 | Archenemy: teams, scheme deck, setting schemes in motion | `gx-prog::format` Archenemy row; scheme deck zone, team field and the scheme routine in `gx-core::control::step` ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: host offers no such variant |
 | 904.12-904.12c | Supervillain Rumble option | `gx-prog::format` option row over the scheme deck zone ([15](../hld/15-everything-in.md)) | `deferred` | not-impl |
@@ -43,7 +45,3 @@ xychart-beta
 | Until the landing, a game requested with an Archenemy or Conspiracy format is refused at build time with the variant named | 904, 905 deferred |
 | Archenemy: the archenemy sets a scheme in motion in the precombat main phase and its effect resolves | 904.9 |
 | Archenemy Commander option: the team loses together at 0 shared life | 904.13 |
-
-## Glossary additions
-
-None.

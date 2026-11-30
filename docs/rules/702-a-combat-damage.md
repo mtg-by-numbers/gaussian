@@ -52,7 +52,9 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 702.2-702.2a | Deathtouch: a static ability | `gx-compile::keyword` sig bit | `compile` | follows |
 | 702.2b | Deathtouch: creature dealt damage by it is destroyed as a state-based action | `gx-core::control::sba` 704.5h over `DEATHTOUCHED` | `check` | deviates: flag outlives the SBA check (other engines same) |
@@ -116,7 +118,3 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | Infect damage to a player from a source in the graveyard (LKI): poison counters | 702.90e |
 
 </details>
-
-## Glossary additions
-
-- **band**: an attacking band (702.22c), stored as `Combatant.band`.

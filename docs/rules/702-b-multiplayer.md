@@ -45,7 +45,9 @@ core; the deck check runs in `gx-prog`, outside the core crates.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 702.106 | Hidden agenda: group title | `gx-compile::keyword` keyword row ([904-905](904-905-archenemy-conspiracy.md), [15](../hld/15-everything-in.md)) | `deferred` | not-impl |
 | 702.106a-702.106f | Hidden agenda and double agenda: face-down conspiracy, a secretly chosen name, the reveal special action, linked abilities, reveal on leaving | `gx-compile::keyword` face-down command-zone conspiracy, a hidden named-card choice, a reveal special action in `gx-core::legal` ([15](../hld/15-everything-in.md)) | `deferred` | not-impl |
@@ -101,12 +103,3 @@ outside-the-game slot that no in-game filter can see.
 | Companion put into the hand for {3} at sorcery timing, then discarded: it is in the graveyard, a game object | 702.139a, 702.139c |
 
 </details>
-
-## Glossary additions
-
-- **pairing kind**: the partner variant a card definition carries (partner, partner with text, partner with a name, background, doctor's companion), compared by the deck check.
-- **outside-the-game slot**: a per-seat store slot holding a revealed companion; not a zone filters can see.
-
-## Module map additions
-
-- `gx-prog::format`: deck construction checks (also proposed by [903](903-commander.md)).

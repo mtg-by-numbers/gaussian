@@ -43,7 +43,9 @@ is a fixed 256-cell store region.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 122 | Group title | none | `definition` | none |
 | 122.1 | A counter is a marker on an object or player | `gx-state::store` slot counter cells, seat counters | `table` | follows |
@@ -102,8 +104,3 @@ None of the three cites CR 123; all three treat stickers as absent.
 | Move a counter from a creature that dies in response: nothing moves | 122.5 |
 
 </details>
-
-## Glossary additions
-
-- **counter cell**: a 32-bit slot field holding one counter kind and its count.
-- **counter spill pool**: the store region of spill cells for objects with more than three counter kinds.

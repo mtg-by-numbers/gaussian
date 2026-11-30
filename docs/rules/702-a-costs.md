@@ -62,7 +62,9 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 702.27-702.27a | Buyback: optional additional cost; the spell returns to hand as it resolves | `gx-core::control::cast` cast option at 601.2b; `control::resolve` destination | `op` | follows |
 | 702.33-702.33c | Kicker: optional additional costs, "and/or", multikicker | `gx-core::control::cast` cast options at 601.2b, counted for multikicker | `decision` | follows |
@@ -108,7 +110,3 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | Overloaded spell has no targets and affects each matching object | 702.96 |
 
 </details>
-
-## Glossary additions
-
-- **cast option**: an alternative cost, additional cost or permission that the `Cast` frame offers at CR 601.2b, or a payment method it offers at 601.2h. A keyword expands into cast options.

@@ -39,7 +39,9 @@ allocation.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 506 | Group title | none | `definition` | none |
 | 506.1 | Five steps; blockers and damage skipped with no attackers; a second damage step with first strike | `gx-core::control::step` step list | `frame` | follows |
@@ -92,7 +94,3 @@ allocation.
 | Blockers skipped: "only after blockers are declared" spell not castable | 506.8f |
 
 </details>
-
-## Glossary additions
-
-- **combatant** and **COMBAT**: see the [glossary](../glossary.md).

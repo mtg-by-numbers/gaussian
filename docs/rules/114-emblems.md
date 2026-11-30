@@ -10,7 +10,9 @@ Terms: [glossary](../glossary.md).
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 114 | Group title | none | `definition` | none |
 | 114.1 | Effects put emblems into the command zone | `gx-state::zone` `ZoneMove{cause Create}` into the command zone | `event` | follows |
@@ -35,7 +37,3 @@ Terms: [glossary](../glossary.md).
 | A planeswalker's ultimate gives an emblem; the emblem's trigger fires the next upkeep after the planeswalker is gone | 114.1, 114.4 |
 | "Destroy target permanent" can't target an emblem; "exile target card" can't either | 114.5 |
 | An emblem has no colour, so "protection from white" doesn't stop its damage | 114.3 |
-
-## Glossary additions
-
-- **emblem definition**: a program entry holding only an emblem's abilities, built by compile from the emblem-creating effect.

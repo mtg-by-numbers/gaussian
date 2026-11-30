@@ -42,7 +42,9 @@ Cost: one `repl_index` probe and one event per change; an exchange is two.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 119 | Group title | none | `definition` | none |
 | 119.1 | Starting life 20; variants differ | `gx-core::control::game` Start stage, from the format table | `table` | follows |
@@ -81,7 +83,3 @@ Cost: one `repl_index` probe and one event per change; an exchange is two.
 | Pay 0 life at 0 life with a can't-pay-life effect: legal | 119.4b |
 | Lifelink creature and spell gain in one turn: two gain events, two triggers | 119.9 |
 | Commander game: each seat starts at 40 | 119.1c |
-
-## Glossary additions
-
-None.

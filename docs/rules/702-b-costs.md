@@ -95,10 +95,12 @@ records are fixed store slots.
 
 ## Rule map
 
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
 <details>
 <summary>Rule map, every rule id to its home: 69 rows</summary>
 
-| CR | Subject | Home | Mechanism | gorge |
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 702.109 | Dash: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.109a | Dash: alternative cost; haste and return to hand at the next end step | `gx-core::control::cast` 601.2b alternative cost choice; `gx-core::trigger` delayed trigger | `decision` | follows |
@@ -213,8 +215,3 @@ row, the spell is one object).
 | Assist in a four-player game: the caster chooses one payer | 702.132a |
 
 </details>
-
-## Glossary additions
-
-- **cast option**: a keyword's row in the expansion contract that the `Cast` frame offers at 601.2b: an alternative cost index, an additional cost bit or a payment rule (02's contract column "cast options").
-- **object leg**: a cost part that names objects (sacrifice, tap, return, exile), already in 05's `CostPlan.legs`.

@@ -11,7 +11,9 @@ Terms: [glossary](../glossary.md).
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 603 | Group title | none | `definition` | none |
 | 603.1 | Trigger condition and effect; "when", "whenever", "at" | `gx-front::ogram` to `gx-ir::ability` trigger | `front` | follows |
@@ -97,8 +99,3 @@ xychart-beta
 | Control-loss trigger read with the original controller | 603.10d |
 
 </details>
-
-## Glossary additions
-
-- **`DELAY` op**, **`REFLEX` op**: the routine ops that create a delayed record
-  (CR 603.7) and append a reflexive trigger (CR 603.12).

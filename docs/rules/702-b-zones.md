@@ -79,7 +79,9 @@ allocation.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 702.99 | Cipher: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.99a | Cipher: the encode spell ability and the encoded creature's cast-a-copy trigger | `gx-compile::routine` tail ops `EXILE` then `LINK`; trigger template in `gx-core::trigger` | `compile` | follows |
@@ -167,8 +169,3 @@ string-keyed game state values for the turn.
 | Embalm token is white, a Zombie, has no mana cost | 702.128a |
 
 </details>
-
-## Glossary additions
-
-- **zone permission**: a `cast_cand` row a keyword adds that lets a card be cast or played from a zone other than the hand, with its timing, cost and earliest turn.
-- **designation**: a named marker on an object or player with no other rules meaning (foretold, plotted, warped, renowned, saddled, the city's blessing, speed), held in the `DESIGNATION` facet ([11](../hld/11-copy-faces.md) uses the facet already).

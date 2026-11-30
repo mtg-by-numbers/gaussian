@@ -10,7 +10,9 @@ Terms: [glossary](../glossary.md).
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 900 | Group title | none | `definition` | none |
 | 900.1 | Casual variant rules are optional and not comprehensive | `gx-prog::format` one row per supported variant | `definition` | n/a: descriptive |
@@ -42,7 +44,3 @@ xychart-beta
 | Until the landing, a game requested with a Planechase or Vanguard format is refused at build time with the variant named | 901, 902 deferred |
 | Planechase: rolling the chaos symbol triggers the plane's chaos ability | 901.9 |
 | Vanguard: starting life and hand size follow the vanguard card's modifiers | 902.2 |
-
-## Glossary additions
-
-None.

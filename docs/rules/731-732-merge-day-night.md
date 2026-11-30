@@ -11,7 +11,9 @@ untap step that reads the previous turn's `CAST_TALLY`. Mechanism:
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 731 | Group title | none | `definition` | none |
 | 731.1 | One keyword merges objects (mutate, 702.140) | `gx-compile::keyword` mutate expansion | `compile` | follows |

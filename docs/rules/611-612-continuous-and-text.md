@@ -32,7 +32,9 @@ identity map (almost all) skip it with one byte test.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 611 | Group title | none | `definition` | none |
 | 611.1 | What a continuous effect modifies; fixed or indefinite length | `gx-view::ce` | `definition` | definition |

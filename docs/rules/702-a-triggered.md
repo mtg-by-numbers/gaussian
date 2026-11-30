@@ -70,10 +70,12 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 
 ## Rule map
 
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
 <details>
 <summary>Rule map, every rule id to its home: 28 rows</summary>
 
-| CR | Subject | Home | Mechanism | gorge |
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 702.23-702.23c | Rampage: whenever it becomes blocked, +N/+N for each blocker beyond the first | `gx-core::trigger` with `gx-view::trig_index`, `DeclareBlocker`; the count read at resolution | `index` | partial: printed K:Rampage expands to one AttackerBlocked trigger per line,... |
 | 702.24-702.24b | Cumulative Upkeep: upkeep: add an age counter, pay the cost per counter or sacrifice | `gx-core::trigger` with `gx-view::trig_index`, step begin (upkeep) | `index` | follows |
@@ -137,7 +139,3 @@ granted instance gets the same `trig_index` entry.
 | Soulbond: the pair ends when either leaves; bonus gone | 702.95 |
 
 </details>
-
-## Glossary additions
-
-None: **linked-ability record** is in the glossary; haunt, champion, hideaway and soulbond use it.

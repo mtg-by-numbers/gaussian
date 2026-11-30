@@ -41,7 +41,9 @@ reduction touches the 8-byte pip vector only. No allocation.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 118 | Group title | none | `definition` | none |
 | 118.1 | What a cost is; paying it | `gx-ir::cost` cost parts | `front` | follows |
@@ -102,7 +104,3 @@ reduction touches the 8-byte pip vector only. No allocation.
 | One creature cannot pay two "sacrifice a creature" costs | 118.10 |
 | "Unless its controller pays `{2}`": the payer may tap lands | 118.12a, 118.2 |
 | Mana of any type pays a `{G}` pip with a blue unit | 118.14 |
-
-## Glossary additions
-
-- **cost part**: one element of a cost (mana pips, tap, untap, life, an object leg, counters, energy), paid by one `PAY_COST` op.

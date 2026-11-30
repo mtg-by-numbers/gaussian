@@ -39,7 +39,9 @@ per turn start. No allocation: planar and scheme decks are ordinary zones.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 311 | Group title | none | `definition` | none |
 | 311.1 | Plane is a Planechase card type | `gx-prog::table` card type | `table` | partial: engine-only planar decks |
@@ -113,7 +115,3 @@ the bars count those rows, none of which follows.
 | Vanguard with +1 hand and -3 life: starting hand and life change, maximum hand size changes | 313.6, 313.7 |
 | A non-ongoing scheme with no trigger pending leaves face up only until the SBA check | 314.6 |
 | A face-down conspiracy is hidden from other seats and visible to its controller | 315.5b, 315.7 |
-
-## Glossary additions
-
-- **planar controller**: the seat that controls face-up planes and phenomena (CR 311.5), held in the store header.

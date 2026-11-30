@@ -71,7 +71,9 @@ frame's decision re-reads `cast_cand` for one seat. No allocation.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 605 | Group title | none | `definition` | none |
 | 605.1 | Some activated and triggered abilities are mana abilities | `gx-compile::routine` mana-ability bit | `compile` | definition |
@@ -119,7 +121,3 @@ frame's decision re-reads `cast_cand` for one seat. No allocation.
 | Loyalty ability, then the permanent's second loyalty ability the same turn: not offered | 606.3 |
 
 </details>
-
-## Glossary additions
-
-None beyond the [glossary](../glossary.md).

@@ -42,7 +42,9 @@ Fisher-Yates over at most 128 slots. No allocation.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 701.4-701.4b | Behold: reveal a card from hand or choose a permanent | `gx-compile::keyword` routine: choice, `Reveal` | `compile` | follows 1, unknown 1 |
 | 701.20-701.20e | Reveal: show cards to all players for a time | `gx-state::event` `Reveal` with a duration | `event` | unknown 1 of 6 |
@@ -76,7 +78,3 @@ Fisher-Yates over at most 128 slots. No allocation.
 | Discover 3 into a land and two expensive spells: the rest go to the bottom in random order | 701.57a |
 | Surveil 2, both to the graveyard: a "whenever you surveil" trigger fires once | 701.25 |
 | Shuffle clears what every seat knew about the library's order | 701.24 |
-
-## Glossary additions
-
-- Event kinds used, by their names in [03](../hld/03-events-journal.md): `Reveal`, `LookAt`, `Conceal`, `LibraryOrder`, `Shuffle`, `Chance`, `Draw`, `ZoneMove`, `AddCounters`, `RemoveCounters`. Facet: `KNOWN`.

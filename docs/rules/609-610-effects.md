@@ -39,7 +39,9 @@ effect; returns that happen together are one zone-move event batch (610.3d). No 
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 609 | Group title | none | `definition` | none |
 | 609.1 | An effect is what a spell or ability does | `gx-compile::routine` | `definition` | follows |
@@ -87,7 +89,3 @@ effect; returns that happen together are one zone-move event batch (610.3d). No 
 | Phased out "until" the next turn: not phased in by the untap step | 610.4a |
 | Mana spent as though it were any colour pays a coloured pip | 609.4b |
 | Destroy all creatures, one is indestructible: the rest are destroyed | 609.3 |
-
-## Glossary additions
-
-None beyond the [glossary](../glossary.md).

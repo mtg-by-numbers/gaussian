@@ -44,7 +44,9 @@ allocation.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 509 | Group title | none | `definition` | none |
 | 509.1 | Declaring blockers is a turn-based action in ordered steps; illegal declarations are reversed | `DeclareBlockers` frame, one pass per defending player in APNAP order | `frame` | follows |
@@ -97,7 +99,3 @@ allocation.
 | Two defending players: two declarations, APNAP order | 509.1 |
 
 </details>
-
-## Glossary additions
-
-None beyond the [glossary](../glossary.md).

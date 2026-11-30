@@ -21,7 +21,9 @@ reachable (the no-dead-end rule), tested against `mana_potential` and
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 600 | Group title: spells, abilities and effects | none | `definition` | none |
 | 601 | Group title | none | `definition` | none |
@@ -86,7 +88,3 @@ xychart-beta
 | Opponent chooses the mode of a spell their opponent casts | 601.7, 601.7a |
 
 </details>
-
-## Glossary additions
-
-None beyond the [glossary](../glossary.md).

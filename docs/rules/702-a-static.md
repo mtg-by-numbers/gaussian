@@ -62,7 +62,9 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 702 | Group title | none | `definition` | none |
 | 702.1 | Keywords name abilities defined in the rules | `gx-compile::keyword` expansion table | `compile` | follows |
@@ -127,7 +129,3 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 | Ward {2} triggered by an opponent's targeted spell, unpaid: spell countered | 702.21a |
 
 </details>
-
-## Glossary additions
-
-- **TargetForbid**, **AttackForbid**, **BlockForbid**: check kinds; see [combat](../hld/10-combat.md#algorithms).

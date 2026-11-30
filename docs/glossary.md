@@ -55,7 +55,7 @@ flowchart LR
 | **format table** | The `gx-prog::format` rows, one per format (Commander, Brawl, Legacy, Vintage, Pauper, Modern, Pioneer, Standard): deck size, copies, sideboard, starting life, hand, commander rules, commander damage threshold, mulligan and draw rules, seat range. Free-for-All and two-player are columns, not rows. | a row per seat count | [15](hld/15-everything-in.md) |
 | **deck facts** | The per-card record deck checks read (`gx-prog::card::DeckFacts`, one per card definition at the same `CardId`): name id, colour identity, mana produced, basic land types, legality word, kinds, pairing kind. | the card definition | [15](hld/15-everything-in.md) |
 | **zone mask** | An ability's set of zones it functions in (CR 113.6), including a keyword's or cast permission's zone. | zone gate | [113](rules/113-abilities.md) |
-| **pairing kind** | The partner variant a card definition carries (partner, partner with, background, doctor's companion). | | [702-b](rules/702-b-multiplayer.md) |
+| **pairing kind** | The partner variant a card definition carries (partner, partner with, background, doctor's companion), compared by the deck check. | | [702-b](rules/702-b-multiplayer.md) |
 | **linked-ability id** | A compile-time number naming one pair of linked abilities in a card definition (CR 607). | link id | [05](hld/05-cast-resolve.md) |
 | **target slot** | One target requirement of an ability: filter, count range, uniqueness group. | | [115](rules/115-targets.md) |
 | **text slot** | A word in a routine or filter that a text-changing effect may replace. | | [06](hld/06-layers.md) |

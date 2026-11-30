@@ -12,7 +12,9 @@ Terms: [glossary](../glossary.md).
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 109 | Group title | none | `definition` | none |
 | 109.1 | What an object is | `gx-state::store` slot at an incarnation | `table` | follows |
@@ -82,7 +84,3 @@ its ids are predefined tokens and copy edge cases that gorge's pools never reach
 | Copy of a creature that was sacrificed as the cost uses its last known characteristics | 111.12 |
 
 </details>
-
-## Glossary additions
-
-- **token definition**: a program entry like a card definition, built by compile from the token-creating effect or from the predefined-token table (CR 111.10).

@@ -12,7 +12,9 @@ Terms: [glossary](../glossary.md).
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 107 | Group title | none | `definition` | none |
 | 107.1-107.1c | Integers only; no negatives in choices; "any number" | `gx-state::store` integer fields; `gx-core::control::choose` number decisions bounded at 0 | `table` | follows |
@@ -79,7 +81,3 @@ xychart-beta
 | A card the opponent controls on the battlefield returns to its owner's hand | 108.3, 108.4 |
 
 </details>
-
-## Glossary additions
-
-None.

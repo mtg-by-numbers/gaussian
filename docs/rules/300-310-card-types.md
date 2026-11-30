@@ -42,7 +42,9 @@ abilities cost what any ability costs. No allocation.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 300 | Group title | none | `definition` | none |
 | 300.1 | The card types | `gx-prog::table` card types | `table` | follows |
@@ -220,8 +222,3 @@ Bars: ids gorge follows; line: ids in the group.
 | Venture from the bottom room: the dungeon is completed and a new one starts | 309.5b, 309.6 |
 
 </details>
-
-## Glossary additions
-
-- **type table**: the program's table with one row per card type: timing, resolve destination, intrinsic abilities, checks.
-- **intrinsic ability**: an ability the CR gives a card type or subtype (306.5b, 310.4b, 310.12b, 305.6), compiled into every face of that type.

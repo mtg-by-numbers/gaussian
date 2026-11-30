@@ -43,7 +43,9 @@ moved object; a mill of N cards is one event batch. No allocation.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 701 | Group title | none | `definition` | none |
 | 701.1 | Keyword actions are specialised verbs | `gx-ir::effect` keyword-action vocabulary | `front` | n/a |
@@ -88,7 +90,3 @@ moved object; a mill of N cards is one event batch. No allocation.
 | "Sacrifice target artifact" aimed at an opponent's artifact does nothing | 701.21a |
 | Counter an ability: removed from the stack, no graveyard move | 701.6 |
 | Mill five with a "whenever a card is put into a graveyard" trigger: five triggers from one event batch | 701.17 |
-
-## Glossary additions
-
-- Event kinds used, by their names in [03](../hld/03-events-journal.md): `ZoneMove` with `cause` Destroy, Sacrifice, Exile, Discard, Mill, Counter; `Draw`; `PushSpell`, `PushAbility`, `PopStack`; `CeAdd`, `CeEnd` (regeneration shields); `Tap`; `ClearDamage`; `Chance` (random discard)., `ZoneMove` cause `Create` for token creation and `RemoveFromCombat` (both in 03 by D5).

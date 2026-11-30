@@ -18,7 +18,9 @@ replace.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 712 | Group title | none | `definition` | none |
 | 712.1 | A double-faced card has a full face on each side; two kinds, nonmodal and modal; meld is no longer one | `gx-compile::layout` dfc and mdfc layouts | `compile` | n/a: definitional |

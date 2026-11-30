@@ -51,7 +51,9 @@ exile sets share a 256-entry ObjRef pool. No allocation.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 607 | Group title | none | `definition` | none |
 | 607.1 | Two printed abilities where one acts and the other refers to it | `gx-compile::layout` linked-ability ids; `gx-state::store` linked-ability records | `compile` | partial: links per object, not per pair |
@@ -98,8 +100,3 @@ exile sets share a 256-entry ObjRef pool. No allocation.
 | Two objects each gain the same exile-and-return pair from one effect: each returns only its own cards | 607.5 |
 | The exiling card leaves and returns: the new object has no exiled cards | 607.2a, 400.7 |
 | Champion a creature, then the champion leaves: that creature returns | 607.2k |
-
-## Glossary additions
-
-- **linked-ability id**: a compile-time number naming one pair of linked abilities in a card definition.
-- **linked-ability record**, **exile set**: the stored value of a linked pair, and a set of ObjRefs in exile tagged with a linked-ability instance.

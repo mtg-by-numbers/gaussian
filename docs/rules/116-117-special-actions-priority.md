@@ -45,7 +45,9 @@ actions are one routine each, compiled from the keyword that grants them.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 116 | Group title | none | `definition` | none |
 | 116.1 | Special actions use no stack; not turn-based or state-based actions | `gx-core::legal` special-action rows of the Priority decision | `decision` | follows |
@@ -117,7 +119,3 @@ xychart-beta
 | Plot a card, then later cast it free on a later turn at sorcery timing | 116.2k |
 
 </details>
-
-## Glossary additions
-
-None beyond [04](../hld/04-control-stack.md).

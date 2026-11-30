@@ -11,7 +11,9 @@ existing record format. Two-Headed Giant is open for this year. Mechanism:
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 806 | Group title | none | `definition` | none |
 | 806.1 | Players compete as individuals | `gx-prog::format` multiplayer column (Free-for-All) of every row | `table` | follows |
@@ -50,7 +52,3 @@ xychart-beta
 | Free-for-All game built from a table with seating given as a random result: replay gives the same seats | 806.3 |
 | Any format row's Free-for-All column: attack multiple players, no range of influence, no deploy | 806.2a, 806.2b, 806.2c |
 | Two-Headed Giant: a team at 0 shared life loses together | 810.8, 704.6a |
-
-## Glossary additions
-
-None.

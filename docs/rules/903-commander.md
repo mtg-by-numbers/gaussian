@@ -47,7 +47,9 @@ victim whose `CMDR_DAMAGE` changed. No allocation.
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 903 | Group title | none | `definition` | none |
 | 903.1 | A deck led by a commander | `gx-prog::format` Commander row | `table` | follows |
@@ -127,7 +129,3 @@ xychart-beta
 | Brawl, four seats: life 30, 60-card deck, no commander damage loss | 903.12d, 903.12f, 903.12h |
 
 </details>
-
-## Glossary additions
-
-None beyond the [glossary](../glossary.md).

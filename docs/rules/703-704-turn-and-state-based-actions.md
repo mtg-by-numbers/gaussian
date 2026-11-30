@@ -14,7 +14,9 @@ and repeats until a pass performs nothing. Mechanism:
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 703 | Group title | none | `definition` | none |
 | 703.1 | Turn-based actions happen automatically and do not use the stack | `gx-core::control::step` entry and exit ops | `frame` | follows |
@@ -114,7 +116,3 @@ xychart-beta
 | 21 combat damage from one commander | 704.6c |
 
 </details>
-
-## Glossary additions
-
-None beyond those in [09](../hld/09-sba.md).

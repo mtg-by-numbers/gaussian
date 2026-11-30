@@ -9,7 +9,9 @@ face-down object is `gx-view::seat_view`. Mechanism:
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 708 | Group title | none | `definition` | none |
 | 708.1 | Some cards allow face-down spells and permanents | `gx-prog::table` face-down profiles | `table` | follows |

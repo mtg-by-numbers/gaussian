@@ -9,7 +9,9 @@ Terms: [glossary](../glossary.md).
 
 ## Rule map
 
-| CR | Subject | Home | Mechanism | gorge |
+Reference status is the reference engine's status for the rule; this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+
+| CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 604 | Group title | none | `definition` | none |
 | 604.1 | Statics are statements that are always true; they are not activated or triggered | `gx-compile::routine` static lowering to effect parts | `compile` | follows: statics always on in their zone |
