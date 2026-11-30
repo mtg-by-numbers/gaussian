@@ -80,7 +80,7 @@ not listed here does not exist.
 | `gx-prog` | `op` | the op set and its 8-byte encoding | `op` |
 | | `card`, `table` | card definitions, deck facts, static tables (types, subtypes, counters, colours, names) | `table` |
 | | `filter` | filter records, clauses and read-sets | `filter` |
-| | `format` | format rows (one per format; Free-for-All and two-player are columns), the legality word, deck checks (CR 903.5, 903.12) | `table`, `check` |
+| | `format` | format rows (one per format; Free-for-All and two-player are columns), the legality word, deck checks (a known card, commander count, fit and pairing, deck and sideboard size, copies, legality and bans, colour identity; CR 100.2a, 903.3 to 903.5, 903.12) | `table`, `check` |
 | `gx-state` | `store` | store and `derived` layouts, facets, slots, ObjRef, store records and pools | `table` |
 | | `zone` | zone membership, segments and order (CR 400) | `event` |
 | | `event` | event kinds, write-sets, `emit`, event batches | `event` |
@@ -138,7 +138,7 @@ not listed here does not exist.
 | | `real` | the bench's real-card game as a setup | `table` |
 | | `record`, `table` | the game record (pins, setup, answers, leaves; append, replay, resume); tables, seats and deck checks before a session exists | `table`, `decision` |
 | `gx-client` | `wasm`, `adapter`, `term` | the browser client, the gorge client adapter and the terminal client | `decision` |
-| `gx-web` | `serve`, `http`, `table`, `ask`, `board`, `frames`, `out`, `demo`, `book`, `carddb`, `decks`, `files`, `lobby`, `pool`, `reference` | the reference web client's server over `gx-server` sessions; the lobby routes, the deck store, the card pool a table's program is linked from (`gx-bench`, `gx-compile`) and the card facts read at run time; `demo` serves invented cards through `gx-scenario` | `decision`, `table` |
+| `gx-web` | `serve`, `http`, `table`, `ask`, `board`, `frames`, `out`, `demo`, `book`, `carddb`, `decks`, `files`, `lobby`, `pool`, `reference` | the reference web client's server over `gx-server` sessions; the lobby routes, the deck store (an import answers an owner token that a delete needs), the card pool a table's program is linked from (`gx-bench`, `gx-compile`) and the card facts read at run time; `demo` serves invented cards through `gx-scenario` | `decision`, `table` |
 | `gx-bench` | `transition`, `suite` | instruction counts per transition (differenced counts) | `check` |
 | `gx-alloc` | `check`, `pool` | allocation sign-off, memory pools over jemalloc | `table` |
 

@@ -217,14 +217,6 @@ proxy, and a first-start download of its card scripts into a volume. gaussian co
 None. No rule is designed here; the check is `tools/docker/test_image.py`. A real build and
 start are proven by hand: build, `compose up`, load the page, `compose down`.
 
-## Glossary additions
-
-None.
-
-## Module map additions
-
-None: the image is under `deploy/`, outside the crates.
-
 ## References
 
 - [17 sessions and the wire protocol](17-wire-protocol.md): the adapter the image runs.

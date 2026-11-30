@@ -372,11 +372,13 @@ flowchart LR
 Terms of the scenario, wire protocol, service, analytics and encoder docs.
 
 <details>
-<summary>Scenario, service, analytics and encoder terms: 26 rows</summary>
+<summary>Scenario, service, analytics and encoder terms: 28 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
 | **scenario file** | A `.scn` file under `scenarios/<group>/`, one scenario in the grammar of 16. | | [16](hld/16-scenarios.md) |
+| **word group** | The card-table words of a scenario `def` line that one `crates/gx-scenario/src/dsl/words/<group>.rs` file owns. Not a family: "family" is engine lineage only ([D13](hld/00-decisions.md)). | family | [16](hld/16-scenarios.md) |
+| **mutant group** | The deliberately wrong engines that one `crates/gx-scenario/src/run/engine/mutant/<group>.rs` file owns. Not a family: "family" is engine lineage only ([D13](hld/00-decisions.md)). | family | [16](hld/16-scenarios.md) |
 | **handle** | `@name`, a scenario's name for the object a setup statement creates; it holds that ObjRef, so it goes stale when the object moves (CR 400.7). | | [16](hld/16-scenarios.md) |
 | **outcome** | A run's result: `pass`, `fail`, `dry` (well formed, not executed), `not-impl` (well formed, stopped at a statement the engine cannot run yet; counted as `dry`) or `invalid` (does not parse or fails a static check). | | [16](hld/16-scenarios.md) |
 | **ledger status** | `follows`, `partial`, `not-impl`, `n/a` or `deferred`, computed per CR id by the ledger derivation. | | [16](hld/16-scenarios.md) |
