@@ -388,7 +388,7 @@ impl KitChars {
 }
 
 /// `rows/1`'s option rows say what the view decodes: class, subject and
-/// target (kind, value), ability, value, topic, decision kind.
+/// target (kind, value), ability, face, mode, value, topic, decision kind.
 fn rows1_options_match(w: &mut Game<'_>, p: &Pending<'_>) {
     let mut out = vec![0i32; p.codes.len() * usize::from(gx_encode::rows::OPTION_W)];
     let v = SeatView::new(Board::new(&mut *w.g, None), p.answerer);
@@ -416,11 +416,27 @@ fn rows1_options_match(w: &mut Game<'_>, p: &Pending<'_>) {
             tk,
             tv,
             i32::from(a.ability),
+            i32::from(a.face),
+            i32::from(a.mode),
             a.value,
             p.topic as i32,
             p.kind as i32,
         ];
         assert_eq!(row, want, "rows/1 option row for {a:?}");
+    }
+    // Two distinct legal actions never share an option row: a net could not
+    // tell them apart (a land's or a spell's face and mode included).
+    let w = usize::from(gx_encode::rows::OPTION_W);
+    let rows: Vec<&[i32]> = out.chunks_exact(w).collect();
+    for (i, a) in rows.iter().enumerate() {
+        for (j, b) in rows.iter().enumerate().skip(i + 1) {
+            assert!(
+                a != b || p.codes.get(i) == p.codes.get(j),
+                "actions {:#x} and {:#x} encode to one option row {a:?}",
+                p.codes.get(i).copied().unwrap_or(0),
+                p.codes.get(j).copied().unwrap_or(0),
+            );
+        }
     }
 }
 

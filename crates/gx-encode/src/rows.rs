@@ -16,7 +16,7 @@
 //!   (relative), public status, damage, types, power, toughness, mana
 //!   value, commander marker, three counter cells, attached-to row.
 //! - options (one row per legal action): class, subject and target (kind
-//!   and value), ability, value, topic, decision kind.
+//!   and value), ability, face, mode, value, topic, decision kind.
 //!
 //! No card names or text; a card is its program card id. Cost: one pass
 //! over the listed objects for the state, one pass over the legal list for
@@ -35,7 +35,7 @@ pub const SEAT_W: u16 = 19;
 /// Columns of `objects`.
 pub const OBJECT_W: u16 = 21;
 /// Columns of an option row.
-pub const OPTION_W: u16 = 9;
+pub const OPTION_W: u16 = 11;
 /// The most objects `rows/1` lists; more is [`EncodeError::Capacity`].
 pub const MAX_OBJECTS: u16 = 512;
 
@@ -63,7 +63,7 @@ const BLOCKS: [Block; 3] = [
 /// `rows/1`'s schema.
 pub const ROWS_1: Schema = Schema {
     name: "rows/1",
-    version: 1,
+    version: 2,
     blocks: &BLOCKS,
     options: Block {
         name: "options",
@@ -217,6 +217,8 @@ impl SeatEncoder for Rows1 {
                     tk,
                     tv,
                     i32::from(a.ability),
+                    i32::from(a.face),
+                    i32::from(a.mode),
                     a.value,
                     p.topic as i32,
                     p.kind as i32,

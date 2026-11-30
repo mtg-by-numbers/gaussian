@@ -194,10 +194,10 @@ fn a_legend_choice_names_listed_objects_never_a_slot() {
     assert_eq!(rep.map(|r| r.actions), Ok(2));
     let v = w.view(0);
     // rows/1 writes subject kind 2 (an object) and its position; value -1.
-    let mut rows = vec![0i32; 18];
+    let mut rows = vec![0i32; 22];
     assert_eq!(Rows1.encode_options(&v, &p, &mut rows), Ok(2));
     assert_eq!(rows[1..3], [2, i32::from(want[0])]);
-    assert_eq!(rows[6], -1);
+    assert_eq!(rows[8], -1);
     let mut w = board(4);
     let at = w.pose(FrameKind::Sba, 0, Some(obj::COMMANDER_RETURN));
     let codes = [code(class::CHOOSE, 0), code(class::CHOOSE, 1)];
