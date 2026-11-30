@@ -310,6 +310,9 @@ group_static() {
 }
 
 group_lint() {
+	# The pinned static tools (.bin/shellcheck and the cargo tools): static-fixtures and ratchet use
+	# them, and a clean checkout in this job has not fetched them yet.
+	step static-tools tools/static/tools.sh gate
 	step clippy cargo clippy "${J[@]}" --workspace --all-targets -- -D warnings
 	# gx-alloc's binaries' build (the checking allocator over jemalloc arenas).
 	step clippy-jemalloc cargo clippy "${J[@]}" -p gx-alloc --all-targets --features jemalloc -- -D warnings
