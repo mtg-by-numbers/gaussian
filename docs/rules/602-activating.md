@@ -48,7 +48,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 602.1e | Changes to how an "activation cost" may be paid | `gx-core::cost` total, stage 5 | `op` | unknown: not traced |
 | 602.2 | Activating: stack, then costs | `gx-core::control::activate` | `frame` | follows |
 | 602.2a | Announce; reveal from a hidden zone; the ability goes on the stack | `control::activate` stage 0, `PushAbility`, `Reveal` | `frame` | follows |
-| 602.2b | The rest follows 601.2b to 601.2i | `control::activate` stages 1 to 8 shared with `control::cast` | `frame` | follows |
+| 602.2b | The rest follows 601.2b to 601.2i | `control::activate` stages shared with `control::cast`; listed on pool plus potential (`activate::afford`), paid through the shared mana window (stage 9, `control::pay`) | `frame` | follows |
 | 602.3 | An opponent makes an activation choice | `gx-core::control::choose` chooser register | `decision` | follows |
 | 602.3a | The controller picks which opponent | `control::choose` | `decision` | follows |
 | 602.3b | Controller and another player act at once: controller first | `control::choose` order | `decision` | unknown: not traced |

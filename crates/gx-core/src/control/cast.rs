@@ -467,7 +467,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue)
         }
         stage::TOTAL => total::total(cx, f, o, &spell),
-        stage::MANA => mana_window(cx, f, seat),
+        stage::MANA => pay::open(cx, f, seat),
         stage::PAY => {
             let t = cx.read(at + PLAN, 8).to_le_bytes();
             if !mana::pay(cx, seat, &t, 0)? {
@@ -618,40 +618,6 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Flow::Continue)
 }
 
-/// Stage 6 (601.2g): automatic payment's rule when the game option is set
-/// (05 "Automatic payment"), else the window when the caster has a mana
-/// ability to activate, else straight to pay.
-fn mana_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    seat: u8,
-) -> Result<Flow, StepError> {
-    let at = f.at as usize;
-    // 05 "Automatic payment": the option's rule pays when it can.
-    if autopay_on(cx.g) {
-        let t = cx.read(at + PLAN, 8).to_le_bytes();
-        match autopay::next(cx, seat, &t) {
-            autopay::Auto::Pay => {
-                return cx.set_pc(f.at, stage::PAY).map(|()| Flow::Continue);
-            }
-            autopay::Auto::Activate(slot, i) => {
-                return super::activate::begin(cx, seat, slot, i).map(|()| Flow::Continue);
-            }
-            autopay::Auto::Ask => {}
-        }
-    }
-    // 601.2g: with a mana ability to activate the caster decides
-    // (activate one, or pay); with none the pool pays as it is.
-    if super::activate::any_mana(cx, seat) {
-        return Ok(Flow::Decide(Ask {
-            seat,
-            answerer: seat,
-            kind: DecisionKind::Choose,
-        }));
-    }
-    cx.set_pc(f.at, stage::PAY).map(|()| Flow::Continue)
-}
-
 /// The target decision's list: every legal candidate for the target at the
 /// frame's cursor, ascending (seats, then slots + 16).
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -661,7 +627,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     sink: &mut Sink,
 ) {
     if kind == DecisionKind::Choose && f.pc == stage::MANA {
-        window(cx, f, sink);
+        pay::window(cx, f, sink);
         return;
     }
     if kind == DecisionKind::Choose && matches!(f.pc, stage::ANNOUNCE | stage::DIVIDE) {
@@ -695,7 +661,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     action: u32,
 ) -> Result<(), StepError> {
     if f.pc == stage::MANA {
-        return answer_window(cx, f, action);
+        return pay::answer(cx, f, action);
     }
     if matches!(f.pc, stage::ANNOUNCE | stage::DIVIDE) {
         return announce_answer(cx, f, action);
@@ -749,9 +715,8 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.set(at + CURSOR, 1, u64::from(i) + 1)
 }
 
-mod mana_window;
-pub use mana_window::ABANDON;
-use mana_window::*;
+use super::pay;
+pub use super::pay::ABANDON;
 
 mod asked;
 pub use asked::{Asked, asked};

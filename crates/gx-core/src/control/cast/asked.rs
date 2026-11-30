@@ -29,10 +29,12 @@ pub fn asked<G: EmitStore>(
     prog: &dyn gx_view::derive::Program,
     at: u16,
 ) -> Option<Asked> {
-    let (pc, o, seat, plan, part) = {
+    let (pc, o, seat, plan, part, window) = {
         let r = g.regions();
         let f = super::super::frame_at(r.frames, r.control.used, at)?;
-        if f.kind != FrameKind::Cast {
+        // An `Activate` frame asks only at its mana window (602.2b, 601.2g).
+        let window = f.kind == FrameKind::Activate && f.pc == super::super::activate::stage::MANA;
+        if f.kind != FrameKind::Cast && !window {
             return None;
         }
         let bytes = |off: usize, n: usize| {
@@ -51,8 +53,12 @@ pub fn asked<G: EmitStore>(
             seat,
             plan,
             part,
+            window,
         )
     };
+    if window {
+        return Some(Asked::Mana(o, seat, plan));
+    }
     Some(match pc {
         stage::MANA => Asked::Mana(o, seat, plan),
         stage::DIVIDE => Asked::Share,

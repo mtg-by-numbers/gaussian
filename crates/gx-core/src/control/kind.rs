@@ -143,6 +143,7 @@ pub const fn topic_of(kind: FrameKind, pc: u16, ckind: u8) -> Topic {
         // CR 603.3d: a trigger's targets, chosen as it is put (pc 0x100 up).
         FrameKind::TriggerOrder if pc >= 0x100 => Topic::Target,
         FrameKind::Activate if pc == super::activate::stage::TARGETS => Topic::Target,
+        FrameKind::Activate if pc == super::activate::stage::MANA => Topic::Mana,
         FrameKind::Activate if pc == super::activate::stage::COSTS => Topic::Permanent,
         _ => Topic::Plain,
     }

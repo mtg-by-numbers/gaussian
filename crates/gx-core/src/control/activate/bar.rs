@@ -1,0 +1,84 @@
+//! `gx-core::control::activate::bar`: the sources a payment window must not
+//! offer for an `Activate` frame (CR 601.2h, 602.2b, 602.5a).
+
+use gx_prog::spell::Ability;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::store::d05_cast_resolve::CastFrame;
+
+use super::super::{Ctx, FrameRef, GameStore};
+use super::{SLOT_WORDS, ability_of, costs};
+use core::mem::offset_of;
+
+const OBJ: usize = offset_of!(CastFrame, obj);
+const SEAT: usize = offset_of!(CastFrame, seat);
+
+/// What a payment window must not offer for an `Activate` frame: its own
+/// source when the ability has `{T}` (CR 601.2h, 602.5a), and a source whose
+/// mana ability sacrifices it while a chosen cost leg needs it as a
+/// candidate (CR 602.2b, 601.2h): once sacrificed the leg is short and the
+/// activation can only roll back.
+#[derive(Clone, Copy)]
+pub struct Bar {
+    pub(super) reserved: Option<u16>,
+    lost: Option<[u32; SLOT_WORDS]>,
+}
+
+impl Bar {
+    /// Nothing is barred.
+    pub const NONE: Self = Self {
+        reserved: None,
+        lost: None,
+    };
+
+    /// Only the slot `reserved` is barred.
+    pub const fn slot(reserved: Option<u16>) -> Self {
+        Self {
+            reserved,
+            lost: None,
+        }
+    }
+
+    /// The slot an activation with `{T}` keeps for its own cost.
+    pub const fn reserved(&self) -> Option<u16> {
+        self.reserved
+    }
+
+    /// Whether ability `ab` of the permanent in `slot` is barred.
+    pub(super) fn bars(&self, slot: u16, ab: &Ability<'_>) -> bool {
+        self.reserved == Some(slot)
+            || self.lost.as_ref().is_some_and(|l| {
+                l.get(usize::from(slot) / 32)
+                    .is_some_and(|w| w & (1 << (slot % 32)) != 0)
+                    && costs::sacrifices_self(ab)
+            })
+    }
+}
+
+/// The [`Bar`] of the `Activate` frame `f`.
+pub fn frame_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Bar {
+    let Some(ab) = super::frame_ability(cx, f) else {
+        return Bar::NONE;
+    };
+    let src = ObjRef::from_u32(cx.read(f.at as usize + OBJ, 4) as u32).slot;
+    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    Bar {
+        reserved: ab.tap.then_some(src),
+        lost: costs::lost(cx, seat, src, &ab),
+    }
+}
+
+/// Whether ability `i` of the permanent in `slot` is one `bar` leaves out.
+pub fn barred<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    bar: &Bar,
+    slot: u16,
+    i: u8,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    ability_of(cx.g, &*cx.d, prog, slot, i).is_some_and(|ab| bar.bars(slot, &ab))
+}

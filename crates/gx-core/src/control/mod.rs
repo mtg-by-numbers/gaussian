@@ -36,6 +36,7 @@ pub mod cast;
 pub mod commander;
 
 pub mod activate;
+mod pay;
 
 /// Playing a land, a special action (CR 116.2a, 305).
 pub mod land;

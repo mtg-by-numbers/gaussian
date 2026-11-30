@@ -1,0 +1,78 @@
+//! `gx-core::control::activate::afford`: whether a seat can pay an
+//! ability's mana cost, from its pool or from the mana its sources could
+//! still add (CR 602.2b, 601.2g, 605.3a).
+//!
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
+//!
+//! A cast lists when the pool plus the mana abilities the seat could still
+//! activate pay its total; an activation is listed by the same test
+//! (CR 602.2b applies 601.2b to 601.2i to activation). The potential is
+//! computed once per [`Afford`] and only when an ability's mana cost is
+//! more than the pool pays; an ability with `{T}` whose source is itself a
+//! mana source gets its own potential less that source, since a source
+//! tapped for mana cannot then pay `{T}` (CR 601.2h, 602.5a).
+
+use gx_prog::spell::Ability;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+
+use super::{Ctx, GameStore, SLOT_WORDS, controlled, potential_except, potential_into};
+use crate::mana::{self, Supply};
+
+/// One listing's cached potential: stack only, filled in place and never
+/// copied.
+pub(super) struct Afford {
+    pot: Supply,
+    has: bool,
+}
+
+impl Afford {
+    /// An empty cache: no potential computed yet.
+    pub(super) const fn new() -> Self {
+        Self {
+            pot: Supply::of([0; gx_state::event::mana::CELLS]),
+            has: false,
+        }
+    }
+}
+
+/// Whether `seat` pays `ab`'s mana cost for the permanent in `slot`: the
+/// pool pays it (today's test, first); else, for a non-mana ability only,
+/// the seat's potential pays it (a mana ability's mana cost is paid from the
+/// pool alone: paying it would need a window inside a window).
+pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+    af: &mut Afford,
+) -> bool {
+    let cells = mana::pool(cx.g, seat);
+    if mana::plan(&cells, &ab.cost, 0).is_some() {
+        return true;
+    }
+    if ab.mana {
+        return false;
+    }
+    if ab.tap && is_source(cx, seat, slot) {
+        let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
+        potential_except(cx, seat, slot, &mut s);
+        return mana::pays(&s, &ab.cost, 0);
+    }
+    if !af.has {
+        potential_into(cx, seat, &mut af.pot);
+        af.has = true;
+    }
+    mana::pays(&af.pot, &ab.cost, 0)
+}
+
+/// Whether the permanent in `slot` is one of `seat`'s mana sources.
+fn is_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> bool {
+    let set: [u32; SLOT_WORDS] = controlled(cx, seat, true);
+    set.get(usize::from(slot) / 32)
+        .is_some_and(|w| w & (1 << (slot % 32)) != 0)
+}

@@ -49,6 +49,11 @@ const NIBBLE: usize = 15;
 /// condition is one walk per subset, 2^4 - 1); no compiled card has more.
 const POOL_LEGS: usize = 4;
 
+/// Who pays: the activator, the source slot, whether the source is
+/// sacrificed as "this" (no candidate for another leg), and a slot to
+/// count as already gone ([`lost`]).
+type Who = (u8, u16, bool, Option<u16>);
+
 /// Whether the object in `si` may pay leg `l` for `seat` with source
 /// `me`: a permanent it controls (layer 2) for a sacrifice, never the
 /// source for "another", a card in its hand for a discard, that passes the
@@ -57,9 +62,12 @@ const POOL_LEGS: usize = 4;
 fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
-    (seat, me, no_me): (u8, u16, bool),
+    (seat, me, no_me, gone): Who,
     si: usize,
 ) -> bool {
+    if gone.is_some_and(|g| usize::from(g) == si) {
+        return false;
+    }
     if (no_me || l.kind == leg::SACRIFICE_OTHER) && si == usize::from(me) {
         return false;
     }
@@ -133,7 +141,7 @@ fn pool<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
-    who: (u8, u16, bool),
+    who: Who,
     mut f: impl FnMut(u16) -> bool,
 ) {
     if cx.pull(ViewId::Chars).is_err() {
@@ -153,7 +161,7 @@ const fn chosen(k: u8) -> bool {
 }
 
 /// Whether `ab` sacrifices its source as "this".
-fn sacrifices_self(ab: &Ability<'_>) -> bool {
+pub(super) fn sacrifices_self(ab: &Ability<'_>) -> bool {
     ab.costs.iter().any(|l| l.kind == leg::SACRIFICE_SELF)
 }
 
@@ -161,7 +169,7 @@ fn sacrifices_self(ab: &Ability<'_>) -> bool {
 fn fit_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
-    who: (u8, u16, bool),
+    who: Who,
 ) -> SlotSet {
     let mut set = [0u32; super::SLOT_WORDS];
     each(cx, l, who, |si| {
@@ -181,7 +189,7 @@ fn fit_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 #[inline(never)]
 fn pool_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    who: (u8, u16, bool),
+    who: Who,
     legs: &[Leg],
     discard: bool,
 ) -> bool {
@@ -225,6 +233,18 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     slot: u16,
     ab: &Ability<'_>,
 ) -> bool {
+    payable_without(cx, seat, slot, ab, None)
+}
+
+/// [`payable`] with the permanent in slot `gone` counted as no candidate:
+/// what is left to pay with once a mana ability has sacrificed it.
+fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+    gone: Option<u16>,
+) -> bool {
     if ab.costs.len() > NIBBLE {
         return false;
     }
@@ -241,7 +261,7 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     if life > 0 && have.is_none_or(|h| i64::from(h) < life) {
         return false;
     }
-    let who = (seat, slot, sacrifices_self(ab));
+    let who = (seat, slot, sacrifices_self(ab), gone);
     match picks {
         0 => true,
         1 => ab.costs.iter().filter(|l| chosen(l.kind)).all(|l| {
@@ -254,6 +274,33 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         }),
         _ => pool_ok(cx, who, ab.costs, false) && pool_ok(cx, who, ab.costs, true),
     }
+}
+
+/// The mana sources of `seat` that `ab`'s chosen legs need as candidates: a
+/// source in the set, once sacrificed by a mana ability paid for `ab`'s
+/// activation, leaves a leg short (CR 602.2b, 601.2h). `None` when there are
+/// none, which is every ability with no chosen leg.
+pub(super) fn lost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> Option<SlotSet> {
+    if !ab.costs.iter().any(|l| chosen(l.kind)) {
+        return None;
+    }
+    let mut out = [0u32; super::SLOT_WORDS];
+    let mut any = false;
+    let sources = super::controlled(cx, seat, true);
+    for s in super::bits(&sources) {
+        if !payable_without(cx, seat, slot, ab, Some(s)) {
+            if let Some(w) = out.get_mut(usize::from(s) / 32) {
+                *w |= 1 << (s % 32);
+            }
+            any = true;
+        }
+    }
+    any.then_some(out)
 }
 
 /// What the cost stage did.
@@ -306,6 +353,18 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         }
         _ if u16::from(k) >= l.n => cx.set(at + PART, 1, next(i))?,
         _ => {
+            // A leg with fewer candidates than it still needs cannot be
+            // paid: the activation rolls back, never a decision with no
+            // option (CR 602.2b, 601.2h, 734.1).
+            let need = l.n - u16::from(k);
+            let (mut have, w) = (0u16, who(cx, f, ab));
+            each(cx, l, w, |_| {
+                have += 1;
+                have < need
+            });
+            if have < need {
+                return Ok(Paid::Fail);
+            }
             return Ok(Paid::On(Flow::Decide(Ask {
                 seat,
                 answerer: seat,
@@ -423,8 +482,13 @@ fn who<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     ab: &Ability<'_>,
-) -> (u8, u16, bool) {
+) -> Who {
     let at = f.at as usize;
     let src = ObjRef::from_u32(cx.read(at + OBJ, 4) as u32);
-    (cx.read(at + SEAT, 1) as u8, src.slot, sacrifices_self(ab))
+    (
+        cx.read(at + SEAT, 1) as u8,
+        src.slot,
+        sacrifices_self(ab),
+        None,
+    )
 }
