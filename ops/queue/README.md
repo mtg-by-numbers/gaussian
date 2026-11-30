@@ -1,0 +1,99 @@
+# The merge queue: runbook
+
+One page for whoever lands changes or keeps the queue moving. The design and its reasons
+are [`docs/hld/23-merge-queue.md`](../../docs/hld/23-merge-queue.md). **Status: design.**
+Each command below works from the migration step named in its section; until cutover
+(step 3) main still lands through the native queue.
+
+```mermaid
+flowchart LR
+  A["label queue"] --> B{"pr check<br/>green?"}
+  B -->|no| F["fix, push"] --> B
+  B -->|yes| C[("batch")]
+  C --> G{"gate"}
+  G -->|green| M["merged"]
+  G -->|red| S["split"] --> X["culprit leaves:<br/>fix, then label again"]
+```
+
+## Queue a pull request (from step 3)
+
+```sh
+gh pr ready N                          # a draft runs no checks and cannot queue
+gh pr edit N --add-label queue         # joins the next batch once its `pr` check is green
+gh pr edit N --remove-label queue      # takes it out, wherever it is
+```
+
+- Before queueing several, run `python3 tools/ci/intersect.py N M ...`. A `TEXTUAL` pair
+  cannot share a batch: queue the first, rebase the second when the first has merged.
+- A pull request that touches a protected path (`AGENTS.md`, "Protected paths") also
+  needs the label `owner-ok`. Only the owner adds it.
+- Never push to a queued pull request. Remove the label, push, wait for `pr`, label again.
+- Never turn on auto-merge. Under the batched queue it does nothing useful, and after a
+  rollback it would queue the pull request on the native queue unasked.
+
+## Read a batch (from step 2)
+
+```sh
+python3 tools/ci/queue_stats.py --live                 # the batch in test, its members, each job's state and time
+gh pr list --search 'head:mergify/merge-queue/' --json number,title,statusCheckRollup
+python3 tools/ci/queue_stats.py --since 6h             # one row per finished batch, then the measures
+```
+
+A batch is a draft pull request on a `mergify/merge-queue/<id>` branch; its description
+lists its members in order. Its checks are the gate's groups (`static`, `lint`,
+`test N/K`, `bench N/B`) and the status `gate`, which is the only one the queue reads.
+
+## A red batch
+
+Do nothing first: the queue splits it and finds the culprit in at most three more runs.
+Then:
+
+| What you see | Do |
+|---|---|
+| a pull request left the queue, a step named in its `gate` status | fix it in its worktree, push, wait for `pr`, label `queue` again |
+| it left by elimination (it was last and every other part passed) | rebase it onto main; if `pr` is green, label it once more |
+| the same pull request left twice | stop; read both logs; do not label it a third time without a fix |
+| `gate` pending for more than 12 minutes | a job is waiting for a runner: `ops/runner/worker.sh status` |
+| every batch red on the same step | main is red, or the runners are unwell: hold the queue (below) |
+| a job ended `gate: TIMEOUT` twice | hold the queue; a timeout is a runner or a too-long test, never a reason to raise a limit |
+
+## Hold and release the queue
+
+```sh
+tools/ci/queue.sh hold "why"           # removes `queue` from every queued pull request and records the list
+tools/ci/queue.sh release              # labels them again, in the recorded order
+```
+
+Hold when main is red and the fix is not ready, when runners are being restarted, and
+for the whole of a cutover or rollback. A fix for a red main lands from a `hotfix/*`
+branch, which goes to the front; add the label `hotfix` only if the batch in test
+cannot pass without it.
+
+## Add a runner
+
+```sh
+ops/runner/worker.sh check BOX
+ops/runner/worker.sh bootstrap BOX --runners N --role batch    # or --role pr
+ops/runner/worker.sh status BOX
+```
+
+- `--role batch` gives the label `gaussian-batch`; `--role pr` gives `gaussian-pr`. A
+  machine that is shared, or runs at low priority, is `pr` only.
+- `bootstrap` sets each runner's core budget (`GX_JOBS`: the machine's cores over its
+  runner count) and builds once before the runner goes online, so its first job is warm.
+- At eight or more batch runners, raise `max_parallel_checks` to 2 in `.mergify.yml`
+  (owner review): the halves of a split then run side by side.
+
+## Cutover and rollback (owner)
+
+Both are three settings and take minutes. Hold the queue first, release it after.
+
+| | Cutover to batches | Rollback to the native queue |
+|---|---|---|
+| repository variable `QUEUE_ENGINE` | `batch` | `native` |
+| ruleset on main | `ops/queue/ruleset-batch.json` | `ops/queue/ruleset-native.json` |
+| `.mergify.yml` queue base | `main` | `queue-lab` |
+| open pull requests | auto-merge off, label `queue` | label off, auto-merge on |
+
+`tools/ci/queue.sh cutover` and `tools/ci/queue.sh rollback` print the exact commands and
+check the result; they change nothing without `--apply`.
