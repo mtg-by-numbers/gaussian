@@ -1,9 +1,11 @@
 //! `gx-bench::real::enter`: the real-card program's entries (CR 614.1c,
-//! 614.12) as `Program::has_entries` and `Program::entry` of
+//! 614.1d, 614.12) as `Program::has_entries` and `Program::entry` of
 //! [`super::RealBook`] read them.
 //!
-//! An empty table until the enter family fills it from each row's
-//! `gx_compile::enter::Rows`: every face answers `Entry::NONE`.
+//! Each card's entry comes from its row's `gx_compile::enter::Rows`
+//! (`Row.enter`). A pool card lowers one face (multi-faced layouts refuse
+//! before compile), so the table is by card, its one face; `any` is "some
+//! card has an entry", computed once when the program is built.
 //!
 //! Cost: built once with the program; a read is one vector index.
 
@@ -17,13 +19,11 @@ pub struct Entries {
 }
 
 impl Entries {
-    /// The entries of `rows` (card id = index + 1): none yet.
+    /// The entries of `rows` (card id = index + 1).
     pub fn of(rows: &[Row]) -> Self {
-        let _ = rows;
-        Self {
-            by_card: Vec::new(),
-            any: false,
-        }
+        let by_card: Vec<Entry> = rows.iter().map(|r| r.enter.entry()).collect();
+        let any = by_card.iter().any(Entry::any);
+        Self { by_card, any }
     }
 
     /// Whether some card has an entry (`Program::has_entries`).

@@ -1,9 +1,17 @@
-//! The enter family's stub (`gx_front::lower::enter`): its hook returns `None`, so a
-//! replacement ability (CR 614.1c) refuses as `Ability::Replacement`, as before. The
-//! enter family edits this file alone.
+//! The enter family (`gx_front::lower::enter`): a permanent's own entry
+//! modifiers (CR 614.1c, 614.1d, 614.12, 122.6) lower to `Ability::Enter`, in each
+//! shape the family takes (tapped, with constant counters, with X counters,
+//! both), and the four shapes it leaves for later refuse by name: a
+//! condition, a payment, a choice, a counter amount that is neither a
+//! constant nor X. A replacement from elsewhere keeps today's refusal. The
+//! samples are written by hand in the parser's shape: no card text.
 
 gx_alloc::install!();
 
+use gx_front::ir::ability::Ability;
+use gx_front::ir::effect::Counter;
+use gx_front::ir::enter::Entry;
+use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, enter};
 
@@ -11,23 +19,122 @@ fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
 }
 
-fn refusal<T>(r: Result<T, String>) -> String {
+const SELF_ENTERS: &str = r#"{"Enter":{"objects":{"kind":"SameObject","args":{"kind":"Source"}}}}"#;
+
+fn modify(change: &str) -> String {
+    format!(
+        r#"{{"kind":"Effect","args":{{"operation":{{"kind":"ModifyEvent","args":{{"change":{change}}}}},"result":4294967295}}}}"#
+    )
+}
+
+const TAPPED: &str = r#"{"SetTapped":true}"#;
+
+fn counters(kind: &str, amount: &str) -> String {
+    format!(r#"{{"AddCounters":{{"kind":{kind},"amount":{amount}}}}}"#)
+}
+
+const PLUS: &str = r#"{"PowerToughness":[1,1]}"#;
+const MINUS: &str = r#"{"PowerToughness":[-1,-1]}"#;
+
+/// A replacement ability with `active`, `event` and the instructions `body`.
+fn replacement(active: &str, event: &str, body: &[String]) -> Value {
+    json(&format!(
+        r#"{{"kind":"Replacement","args":{{"active":"{active}","event":{event},"body":{{"instructions":[{}]}}}}}}"#,
+        body.join(",")
+    ))
+}
+
+fn own(body: &[String]) -> Result<Ability, String> {
+    ability::ability(&replacement("SourceEntering", SELF_ENTERS, body))
+}
+
+fn entry(body: &[String]) -> Entry {
+    match own(body) {
+        Ok(Ability::Enter(e)) => *e,
+        other => panic!("not an entry: {other:?}"),
+    }
+}
+
+fn refusal(r: Result<Ability, String>) -> String {
     r.err().unwrap_or_default()
 }
 
 #[test]
-fn enter_registers_no_kinds_yet() {
-    assert!(enter::KINDS.is_empty());
-    assert_eq!(enter::VERSION, "enter/0");
+fn enter_registers_its_kinds() {
+    for k in [
+        "Ability::Replacement",
+        "ReplacementActive::SourceEntering",
+        "ReplacementEvent::Enter",
+        "Operation::ModifyEvent",
+        "EventChange::SetTapped",
+        "EventChange::AddCounters",
+    ] {
+        assert!(enter::KINDS.contains(&k), "{k}");
+    }
+    assert_eq!(enter::VERSION, "enter/1");
 }
 
+/// CR 614.1d: "enters tapped".
 #[test]
-fn enter_hook_is_a_stub() {
-    assert!(enter::ability(&json(r#"{"active":"SourceEntering"}"#)).is_none());
+fn enters_tapped_lowers() {
+    let e = entry(&[modify(TAPPED)]);
+    assert_eq!(
+        e,
+        Entry {
+            tapped: true,
+            counters: vec![]
+        }
+    );
 }
 
+/// CR 122.6: "enters with two +1/+1 counters"; X counters (107.3m); both
+/// changes in one body; a -1/-1 kind.
 #[test]
-fn enter_site_keeps_todays_refusal() {
+fn enters_with_counters_lowers() {
+    let two = r#"{"kind":"Constant","args":2}"#;
+    let x = r#"{"kind":"CastX","args":{"kind":"Source"}}"#;
+    assert_eq!(
+        entry(&[modify(&counters(PLUS, two))]).counters,
+        vec![(Counter::PlusOne, Num::Fixed(2))]
+    );
+    assert_eq!(
+        entry(&[modify(&counters(PLUS, x))]).counters,
+        vec![(Counter::PlusOne, Num::X)]
+    );
+    let both = entry(&[modify(TAPPED), modify(&counters(MINUS, two))]);
+    assert!(both.tapped);
+    assert_eq!(both.counters, vec![(Counter::MinusOne, Num::Fixed(2))]);
+}
+
+/// The four shapes left for later briefs refuse by name.
+#[test]
+fn the_four_named_shapes_refuse() {
+    let cond = r#"{"kind":"If","args":{}}"#.to_owned();
+    assert_eq!(refusal(own(&[cond])), "shape:enter condition");
+    let pay = r#"{"kind":"Effect","args":{"operation":{"kind":"PayCost","args":{}}}}"#;
+    assert_eq!(refusal(own(&[pay.to_owned()])), "shape:enter payment");
+    for choose in ["ChooseValue", "ChooseObjects"] {
+        let c = format!(
+            r#"{{"kind":"Effect","args":{{"operation":{{"kind":"{choose}","args":{{}}}}}}}}"#
+        );
+        assert_eq!(refusal(own(&[c])), "shape:enter choice");
+    }
+    let counted = r#"{"kind":"CountObjects","args":{}}"#;
+    assert_eq!(
+        refusal(own(&[modify(&counters(PLUS, counted))])),
+        "shape:enter counter amount"
+    );
+}
+
+/// A replacement from a permanent on the battlefield, or of another
+/// object's entering, is not this family's.
+#[test]
+fn other_replacements_keep_their_refusals() {
+    let r = replacement("Battlefield", SELF_ENTERS, &[modify(TAPPED)]);
+    assert_eq!(refusal(ability::ability(&r)), "Ability::Replacement");
+    let other = r#"{"Enter":{"objects":{"kind":"Any"}}}"#;
+    let r = replacement("SourceEntering", other, &[modify(TAPPED)]);
+    assert_eq!(refusal(ability::ability(&r)), "shape:enter event");
     let a = json(r#"{"kind":"Replacement","args":{}}"#);
     assert_eq!(refusal(ability::ability(&a)), "Ability::Replacement");
 }

@@ -54,7 +54,7 @@ ordinal = 0
 name = "ZoneMove"
 group = "zone"
 writes = ["MOVE", "PENDING"]
-payload = [{ operand = "a", width = 32, means = "obj; with Create, slot (low 16) and base card (high 16)" }, { operand = "b", width = 32, means = "with Create: card, face, owner; any other move onto the battlefield: the face it enters with (low 4 bits, 0 the main face) and bit 8 transformed (712.9, 712.11a)" }, { operand = "c", width = 24, means = "to zone and position" }, { operand = "cause", width = 8, means = "" }, { operand = "flags", width = 4, means = "with Create: token 1, copy 2" }]
+payload = [{ operand = "a", width = 32, means = "obj; with Create, slot (low 16) and base card (high 16)" }, { operand = "b", width = 32, means = "with Create: card, face, owner; any other move onto the battlefield: the face it enters with (low 4 bits, 0 the main face), bit 8 transformed (712.9, 712.11a) and bit 9 tapped (614.1d)" }, { operand = "c", width = 24, means = "to zone and position" }, { operand = "cause", width = 8, means = "" }, { operand = "flags", width = 4, means = "with Create: token 1, copy 2" }]
 names = "destroy (701.8), sacrifice (701.21), exile (701.13), discard (701.9), mill (701.17), counter (701.6), return, put onto the battlefield; `Destroy`, `Discard`, `Sacrifice`, `CeaseToExist`"
 
 [[kind]]

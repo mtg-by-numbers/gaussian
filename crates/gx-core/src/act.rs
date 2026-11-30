@@ -85,6 +85,7 @@ impl From<ReplError> for ActError {
     }
 }
 
+pub(crate) mod entering;
 /// The observe hook of phases 2 and 4 (08). The caller owns the observer,
 /// so counts are per game, never process-wide (D17); the trigger agent
 /// supplies one that probes `trig_index` and stages `TriggerPend`.
@@ -247,7 +248,8 @@ where
     O: observe::Observe + ?Sized,
 {
     let batch = *g.regions().batch_next;
-    if p.own.is_empty() {
+    let entries = entering::any(g, pcx.prog, p.events); // CR 614.12: own entries stage it
+    if p.own.is_empty() && !entries {
         // The no-listener test first, from the index as it stands: a batch
         // whose kinds the last build, plus the slots dirtied since, cannot
         // hear needs no refresh (03 "No listener"; P6).
@@ -282,11 +284,7 @@ where
         }
     }
     let mut rows = Rows::EMPTY;
-    for ev in p.events {
-        let mut ev = *ev;
-        ev.batch = batch;
-        rows.push(ev)?;
-    }
+    entering::stage(g, pcx.prog, &mut rows, (p.events, batch), entries)?;
     if !p.own.is_empty() {
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
         replace::own_first(g, &d.view(), &mut rows, p.own)?;

@@ -26,7 +26,8 @@ pub(in crate::control) struct Keys {
     key: [u64; repl_index::MAX_E],
     set: Bits,
     /// Bit `i`: row `i` of the frame had every operand live before the
-    /// departure ([`Regions::operands_resolve`]), so a row that does not
+    /// departure (`act::entering::resolves`, [`Regions::operands_resolve`]
+    /// but for rows naming the object a move makes), so a row that does not
     /// now lost one in it; a row that did not was read through last-known
     /// information and stays.
     held: [u64; HELD_WORDS],
@@ -63,9 +64,9 @@ impl Keys {
         let mut rows = Rows::EMPTY;
         load(cx, f, &mut rows)?;
         for i in 0..rows.n {
-            let prev = i.checked_sub(1).and_then(|p| rows.ev.get(p));
-            let ev = rows.ev.get(i).ok_or(StepError::BadFrame(f.at))?;
-            if cx.g.regions().operands_resolve(ev, prev)
+            // An `Attach` or `AddCounters` naming the object a move makes
+            // reads that move (`act::entering::resolves`, CR 608.3c, 614.1c).
+            if crate::act::entering::resolves(cx.g, rows.rows(), i)
                 && let Some(w) = k.held.get_mut(i / 64)
             {
                 *w |= 1 << (i % 64);
@@ -121,23 +122,30 @@ fn result_of(d: &Event, r: &Event) -> bool {
     }
 }
 
-/// Whether row `ev` cannot happen after a departure (CR 800.4a): what it
-/// affects ceased to exist, or it happens to a seat that left. A seat's
-/// turn and steps go on without it (800.4j), so those rows are kept.
-fn gone<G: EmitStore>(g: &mut G, ev: &Event, live: u8) -> bool {
-    use gx_state::event::EventKind as K;
+/// Whether row `at` of `rows` cannot happen after a departure (CR
+/// 800.4a): what it affects ceased to exist, or it happens to a seat that
+/// left. A seat's turn and steps go on without it (800.4j), so those rows
+/// are kept.
+fn gone<G: EmitStore>(g: &mut G, rows: &Rows, at: usize, live: u8) -> bool {
     let left = |s: u8| live & 1u8.checked_shl(u32::from(s)).unwrap_or(0) == 0;
+    let Some(ev) = rows.ev.get(at) else {
+        return false;
+    };
     match repl::affected(ev) {
-        // An `Attach` may name the object the move before it makes, which
-        // does not exist yet: `operands_resolve` decides it, through
-        // `Regions::makes` (the one definition, CR 608.3c).
-        _ if ev.event_kind() == Some(K::Attach) => false,
+        // An `Attach` or `AddCounters` may name the object the nearest move
+        // of its slot makes, which does not exist yet: `resolves` decides
+        // it, through `Regions::makes` (the one definition, CR 608.3c, 614.1c).
+        _ if crate::act::entering::names_made(g, rows.rows(), at) => false,
         repl::Affected::Obj(v) => {
             gx_state::store::resolve(g.regions().slots, gx_state::store::ObjRef::from_u32(v))
                 .is_none()
         }
         repl::Affected::Seat(s) => {
-            left(s) && !matches!(ev.event_kind(), Some(K::TurnBegin | K::StepBegin))
+            left(s)
+                && !matches!(
+                    ev.event_kind(),
+                    Some(EventKind::TurnBegin | EventKind::StepBegin)
+                )
         }
         repl::Affected::Created(s) => left(s),
         repl::Affected::Nothing => false,
@@ -170,10 +178,9 @@ pub(in crate::control) fn rebuilt<
     // `keys`' bits.
     let (mut i, mut o) = (0, 0);
     while let Some(ev) = rows.ev.get(i).filter(|_| i < rows.n).copied() {
-        let prev = i.checked_sub(1).and_then(|p| rows.ev.get(p)).copied();
-        let lost = keys.held(o) && !cx.g.regions().operands_resolve(&ev, prev.as_ref());
+        let lost = keys.held(o) && !crate::act::entering::resolves(cx.g, rows.rows(), i);
         o += 1;
-        if !(lost || gone(cx.g, &ev, live)) {
+        if !(lost || gone(cx.g, &rows, i, live)) {
             i += 1;
             continue;
         }
