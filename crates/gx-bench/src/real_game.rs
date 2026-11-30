@@ -14,11 +14,6 @@ use gx_core::legal::{self, arg_of, class, class_of, code};
 
 use crate::real::{self, Real};
 use crate::real_cmdr::Reach;
-use gx_state::rng::Rng;
-
-/// The live source real games run with: a constant, so a step pays a copy. Its draws
-/// (a `SHUFFLE` after a search, CR 701.24a) use the store header's generator.
-const LIVE: Rng = Rng::new(Xoshiro256::from_seed(1));
 use gx_state::journal::Full;
 
 /// How [`RealWorld`]'s fixed policy plays.
@@ -206,7 +201,7 @@ impl RealWorld {
         let lists: [&[u16]; N] = core::array::from_fn(|i| s.commanders[i].as_slice());
         w.stats.commanders = s.commanders.iter().filter(|c| c.is_some()).count() as u32;
         {
-            let mut src = LIVE;
+            let mut src = StoreRng;
             let mut env = Env::new(&mut src, &w.real.book, &mut *w.x);
             // Format row 0 is Commander (`gx_prog::format::FORMATS`).
             let life = if s.commander {
@@ -222,7 +217,7 @@ impl RealWorld {
             match w.reach.as_deref_mut() {
                 None => {
                     let mut log = ();
-                    let mut cx = Ctx::<NoJournal, (), St, Rng>::new(&mut w.g, &mut w.d, &mut log, &mut env);
+                    let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(&mut w.g, &mut w.d, &mut log, &mut env);
                     if s.commander {
                         gx_core::control::commander::start_with(&mut cx, &setup, &lists, s.options)
                     } else {
@@ -230,7 +225,7 @@ impl RealWorld {
                     }
                 }
                 Some(log) => {
-                    let mut cx = Ctx::<Full, Reach, St, Rng>::new(&mut w.g, &mut w.d, log, &mut env);
+                    let mut cx = Ctx::<Full, Reach, St, StoreRng>::new(&mut w.g, &mut w.d, log, &mut env);
                     if s.commander {
                         gx_core::control::commander::start_with(&mut cx, &setup, &lists, s.options)
                     } else {
@@ -283,23 +278,23 @@ impl RealWorld {
     }
 
     fn step(&mut self) -> Result<Outcome, StepError> {
-        let mut src = LIVE;
+        let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.real.book, &mut *self.x);
         let r = match self.reach.as_deref_mut() {
-            None => step::<NoJournal, (), St, Rng>(&mut self.g, &mut self.d, &mut (), &mut env),
-            Some(log) => step::<Full, Reach, St, Rng>(&mut self.g, &mut self.d, log, &mut env),
+            None => step::<NoJournal, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env),
+            Some(log) => step::<Full, Reach, St, StoreRng>(&mut self.g, &mut self.d, log, &mut env),
         };
         self.cmdr.stalls = self.cmdr.stalls.saturating_add(env.stalls);
         r
     }
 
     fn apply<J: Journal>(&mut self, d: &Decision, i: u16) -> Result<Outcome, StepError> {
-        let mut src = LIVE;
+        let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.real.book, &mut *self.x);
         let r = match self.reach.as_deref_mut() {
-            None => apply::<J, (), St, Rng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i),
+            None => apply::<J, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i),
             Some(log) => {
-                let r = apply::<Full, Reach, St, Rng>(&mut self.g, &mut self.d, log, &mut env, d.tag, i);
+                let r = apply::<Full, Reach, St, StoreRng>(&mut self.g, &mut self.d, log, &mut env, d.tag, i);
                 let slots = &EmitStore::regions(&mut *self.g).slots;
                 log.settle(|slot| slots.get(usize::from(slot)).map_or(0, |s| s.card));
                 r
@@ -339,10 +334,10 @@ impl RealWorld {
             dst.copy_from_slice(codes);
             return codes.len();
         }
-        let mut src = LIVE;
+        let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.real.book, &mut *self.x);
         let mut log = ();
-        let mut cx = Ctx::<NoJournal, (), St, Rng>::new(&mut self.g, &mut self.d, &mut log, &mut env);
+        let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(&mut self.g, &mut self.d, &mut log, &mut env);
         let Some(f) = cx.frame(d.frame) else { return 0 };
         let n = (u32::from(d.count) as usize).min(out.len());
         let mut sink = legal::Sink::all(&mut out[..n]);
