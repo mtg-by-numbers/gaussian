@@ -36,7 +36,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 614.11 | Draw replacements apply with an empty library | `gx-state::event` `Draw` proposed regardless of library size | `event` | follows |
 | 614.11a | A replaced draw within a sequence completes before the next | `gx-core::exec` draw loop, one proposal per draw | `op` | unknown: not audited |
 | 614.11b | Draw plus an action on that card when the draw is replaced | `gx-compile::routine` the action names the drawn card register | `compile` | unknown: not audited |
-| 614.12 | Entering replacements see the permanent as it would exist | `gx-core::replace` ETB projection | `index` | follows |
+| 614.12 | Entering replacements see the permanent as it would exist; a redirected entry drops its own counter rows (122.6) | `gx-core::replace` ETB projection, `replace::entering::attach_holds` | `index` | follows |
 | 614.12a | Choices for entering replacements are made before entering | `gx-core::control::replace` Choose inside the frame | `decision` | follows |
 | 614.12b | Combined costs of several entering choices must be payable | `gx-core::control::replace` joint legality of the choice | `check` | unknown |
 | 614.12c | Enter with a chosen anchor-word ability | `gx-compile::keyword` linked choice stored on the object | `compile` | unknown |

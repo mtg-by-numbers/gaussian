@@ -318,8 +318,9 @@ A row that names the object a move makes (an Aura's `Attach`, an entry's
 `AddCounters`) reads the nearest `ZoneMove` of its slot before it
 (`act::entering::made`, through `Regions::makes`): in the departure rebuild
 for both, so a bystander's concession keeps it and a departure that takes
-the move takes it, and in phase 1 for an `Attach` (phase 1 does not yet
-drop an entry's `AddCounters` whose move a replacement sent elsewhere). What stays for the full projection: an entry from
+the move takes it, and in phase 1 for an `Attach` and an object `AddCounters`, so a
+redirected entry (exile instead of the battlefield) drops its counter rows
+(CR 614.12, 122.6). What stays for the full projection: an entry from
 another permanent or a `ce` (`ReplacementActive::Battlefield`), one with a
 condition, a payment or a choice, and an entry whose result a later
 replacement reads (each refused by name in the lowering). The full

@@ -704,7 +704,14 @@ where
     G::Derived: Buffer,
 {
     let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
-    if ev.event_kind() == Some(K::Attach) && !entering::attach_holds(g, rows, cursor, &ev) {
+    // An `Attach` or an object `AddCounters` row names the object a move
+    // makes; one whose move went elsewhere is dropped (CR 614.12, 122.6).
+    let names_made = match ev.event_kind() {
+        Some(K::Attach) => true,
+        Some(K::AddCounters) => ev.seat() == SEAT_NONE,
+        _ => false,
+    };
+    if names_made && !entering::attach_holds(g, rows, cursor, &ev) {
         rows.remove(cursor);
         return Ok(cursor);
     }
