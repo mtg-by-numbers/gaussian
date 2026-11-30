@@ -5,20 +5,20 @@
 //! One frame per combat damage step. Attackers assign in row (slot) order,
 //! then blockers (CR 510.1): an unblocked attacker deals its power to the
 //! player or planeswalker it attacks (none once that is gone, 506.4c); a
-//! blocked one deals it to its blockers (none once all have left, 509.1h,
-//! 510.1c); a blocker deals its power to the attacker it blocks (510.1d).
-//! Every assignment is one `exec::damage` row with the combat flag, and the
-//! whole step is one `act` call (CR 510.2; gx-d2a8's interface), so damage
-//! prevention, shields and commander damage (903.10a: only combat damage)
-//! apply there. Lethal damage is then the `Sba` frame's, at the step's
-//! priority (510.3).
+//! blocked one divides it among its live blockers, a trampler also onto what
+//! it attacks, as its controller chooses ([`super::assign`]: one `Choose`
+//! per open amount, 510.1c, 702.19b; none once every blocker has left,
+//! 509.1h, 702.19d); a blocker deals its power to the attacker it blocks
+//! (510.1d). Every assignment is one `exec::damage` row with the combat
+//! flag, and the whole step is one `act` call (CR 510.2; gx-d2a8's
+//! interface), so damage prevention, shields and commander damage (903.10a:
+//! only combat damage) apply there. Lethal damage is then the `Sba` frame's,
+//! at the step's priority (510.3).
 //!
-//! **Stand-ins.** With several blockers, the attacker's damage goes to them
-//! in block-pair order, lethal (toughness less damage marked) to each but the
-//! last, the rest to the last: the attacking seat's own division (510.1c, a
-//! `Choose` per recipient in 10) is not built. Only the regular step runs:
-//! first and double strike are unreadable (see [`super`]), so no `fs_snap`
-//! bit is ever set.
+//! The `DEAL` stage walks the step's assignments; at an open amount it
+//! pushes that `Choose` and runs again once it pops (the amounts wait in the
+//! frame), and only a walk with nothing open is staged and proposed, so a
+//! step with no choice emits what it did before the choice existed.
 
 use core::mem::offset_of;
 
@@ -31,6 +31,7 @@ use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::FrameHeader;
 use gx_state::store::d10_combat::{Combatant, FrameDamage};
 
+use super::assign::Walk;
 use super::{Unit, kw};
 use crate::control::step::{Proposed, propose, stage};
 use crate::control::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError};
@@ -67,7 +68,9 @@ pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if let Some(b) = body.get_mut(STEP - H) {
         *b = REGULAR;
     }
-    cx.push(FrameKind::CombatDamage, pc::ASSIGN, &body)
+    // The amount array: one slot per block pair (`assign`), none without one.
+    let size = super::assign::frame_size(super::n_pairs(cx.g));
+    cx.push_sized(FrameKind::CombatDamage, size, pc::ASSIGN, 0, &body)
 }
 
 /// The frame's handler: the stage moves on before a batch is proposed, so
@@ -90,10 +93,14 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set_pc(f.at, pc::DEAL)?;
             snapshot(cx, f)?;
         }
-        pc::DEAL => {
-            cx.set_pc(f.at, pc::POP)?;
-            deal(cx, f)?;
-        }
+        pc::DEAL => match deal(cx, f)? {
+            // 510.1c, 702.19b: an open amount; this stage runs again after it.
+            Walk::Ask(a) => super::assign::ask(cx, f.at, &a)?,
+            Walk::Done(k) => {
+                cx.set_pc(f.at, pc::POP)?;
+                propose(cx, f.at, k)?;
+            }
+        },
         _ => cx.pop()?,
     }
     Ok(Flow::Continue)
@@ -145,7 +152,7 @@ fn snapshot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// Whether row `c` deals damage in step `step` (CR 510.4): in the first
 /// step the snapshot rows; in the regular step the rest, plus every row
 /// with double strike now (702.4b).
-fn deals(c: &Combatant, u: &Unit, step: u8) -> bool {
+pub(super) fn deals(c: &Combatant, u: &Unit, step: u8) -> bool {
     let snap = c.flags & combat_flag::FS_SNAP != 0;
     if step == FIRST {
         snap
@@ -154,12 +161,21 @@ fn deals(c: &Combatant, u: &Unit, step: u8) -> bool {
     }
 }
 
-/// Stages every assignment of this step and proposes them as one batch.
+/// The step (`FIRST` or `REGULAR`) of the damage frame at `at`.
+pub(super) fn step_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+) -> u8 {
+    cx.read(at as usize + STEP, 1) as u8
+}
+
+/// Stages every assignment of this step for one batch, or stops at the
+/// first open amount (attackers in row order).
 fn deal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-) -> Result<(), StepError> {
-    let step = cx.read(f.at as usize + STEP, 1) as u8;
+) -> Result<Walk, StepError> {
+    let step = step_of(cx, f.at);
     super::pull(cx);
     let mut k = 0;
     for i in 0..super::n_rows(cx.g) {
@@ -167,17 +183,19 @@ fn deal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         };
         if super::is(cx.g, &c, combat_role::ATTACKER) {
-            k = attacker(cx, i, &c, k, step)?;
+            match super::assign::attacker(cx, f.at, (i, &c), k, step, true)? {
+                Walk::Done(n) => k = n,
+                ask @ Walk::Ask(_) => return Ok(ask),
+            }
         }
     }
     for p in 0..super::n_pairs(cx.g) {
         k = blocker(cx, p, k, step)?;
     }
-    propose(cx, f.at, k)?;
-    Ok(())
+    Ok(Walk::Done(k))
 }
 
-fn unit_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn unit_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     obj: u32,
 ) -> Option<Unit> {
@@ -185,67 +203,8 @@ fn unit_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     super::unit(cx, s as usize)
 }
 
-/// Stages row `i`'s assignment from staged row `k`; returns the next free
-/// row. Blocked: lethal damage to each blocker but the last in block order
-/// (1 is lethal from a deathtouch source, 702.2c), the rest to the last; with
-/// trample, lethal to every blocker and the rest to what it attacks
-/// (702.19b, 702.19e with no blocker left).
-fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    i: usize,
-    c: &Combatant,
-    mut k: usize,
-    step: u8,
-) -> Result<usize, StepError> {
-    let Some(u) = unit_of(cx, c.obj) else {
-        return Ok(k);
-    };
-    let power = u.power.max(0) as u32;
-    if power == 0 || !deals(c, &u, step) {
-        return Ok(k);
-    }
-    let trample = u.any(kw::TRAMPLE);
-    if c.flags & combat_flag::BLOCKED == 0 {
-        if let Some(to) = recipient(cx, c.target) {
-            stage(cx, k, exec::damage(c.obj, to, power, true))?;
-            k += 1;
-        }
-        return Ok(k);
-    }
-    let mut left = power;
-    let blockers = live_blockers(cx, i);
-    let deathtouch = u.any(kw::DEATHTOUCH);
-    let mut seen = 0;
-    for p in 0..super::n_pairs(cx.g) {
-        let Some((b, obj)) = pair_blocker(cx, p, i) else {
-            continue;
-        };
-        seen += 1;
-        let rest = (b.toughness.max(0) as u32).saturating_sub(b.damage as u32);
-        let lethal = if deathtouch { rest.min(1) } else { rest };
-        let n = if seen == blockers && !trample {
-            left
-        } else {
-            lethal.min(left)
-        };
-        if n > 0 {
-            stage(cx, k, exec::damage(c.obj, obj, n, true))?;
-            k += 1;
-        }
-        left -= n;
-    }
-    if trample
-        && left > 0
-        && let Some(to) = recipient(cx, c.target)
-    {
-        stage(cx, k, exec::damage(c.obj, to, left, true))?;
-        k += 1;
-    }
-    Ok(k)
-}
-
 /// The live blockers of attacker row `i`.
-fn live_blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn live_blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     i: usize,
 ) -> usize {
@@ -256,7 +215,7 @@ fn live_blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 
 /// Pair `p`'s blocker when the pair blocks attacker row `i` and the blocker
 /// is still a live blocking creature.
-fn pair_blocker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn pair_blocker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     p: usize,
     i: usize,
@@ -312,7 +271,7 @@ fn first_pair_of<G: EmitStore>(g: &mut G, row: u16) -> Option<usize> {
 
 /// What an unblocked attacker's target receives damage as: a live seat, or
 /// a planeswalker still on the battlefield (CR 506.4c, 510.1b).
-fn recipient<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn recipient<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     t: u32,
 ) -> Option<u32> {

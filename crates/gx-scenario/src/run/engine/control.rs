@@ -404,6 +404,7 @@ impl<G: Layout> Game<G> {
             ))
         })?;
         let index = self.mutate_choice(index, u32::from(dec.count), source.is_some(), ans.kind);
+        let index = self.mutate_assign(&dec, index)?;
         // A replacement choice an `op` met at a written position (no turn
         // entered) is the only frame on the stack: once it is answered the
         // stack is empty again, which `apply`'s next step reports as

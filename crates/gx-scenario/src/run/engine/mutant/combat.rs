@@ -3,10 +3,14 @@
 //! verb: a declaration read as another, or the store edited after the verb
 //! outside `emit`. A fixture, never a game.
 
-use super::super::{Game, Layout};
+use super::super::{Counts, Game, Layout, ScenarioTape};
 use super::{Before, Mutation};
+use crate::run::Refusal;
 use gx_core::control::combat as cb;
+use gx_core::control::{self as ctl, Ctx, FrameKind};
+use gx_core::legal::{self, class, code};
 use gx_state::event::emit::{combat_flag, combat_role};
+use gx_state::journal::Full;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, status};
 
@@ -37,6 +41,11 @@ group! {
     DamageOneAtATime,
     /// The end of combat removes nothing from combat (CR 511.3).
     CombatNeverEnds,
+    /// A blocked attacker's damage is divided automatically, whatever its
+    /// controller chooses: lethal to each blocker in block order, the rest
+    /// to the last, a trampler's excess to what it attacks (CR 510.1c,
+    /// 702.19b).
+    DamageAutoDivided,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -53,6 +62,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::BlockersDealNothing, &["510.1d"]),
     (M::DamageOneAtATime, &["510.2"]),
     (M::CombatNeverEnds, &["511.3"]),
+    (M::DamageAutoDivided, &["702.19b"]),
     (M::AttackTargetIgnored, &["802.3"]),
 ];
 
@@ -88,6 +98,32 @@ impl<G: Layout> Game<G> {
             }
             _ => (slot, t),
         }
+    }
+
+    /// The legal index a combat damage amount is answered with: under
+    /// `DamageAutoDivided`, the default amount (the automatic division)
+    /// whatever the seat chose (CR 510.1c, 702.19b).
+    pub(in crate::run::engine) fn mutate_assign(
+        &mut self,
+        dec: &ctl::Decision,
+        index: u32,
+    ) -> Result<u32, Refusal> {
+        if self.mutation != Mutation::DamageAutoDivided {
+            return Ok(index);
+        }
+        let auto = self.control(|g, d, log, env| {
+            let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            let Some(f) = cx.frame(dec.frame).filter(|f| f.kind == FrameKind::Choose) else {
+                return Ok(None);
+            };
+            let Some(n) = cb::assign::default_amount(&mut cx, f) else {
+                return Ok(None);
+            };
+            let want = code(class::CHOOSE, n);
+            Ok((0..u32::from(dec.count))
+                .find(|&i| legal::nth(&mut cx, f, dec.kind, i) == Some(want)))
+        })?;
+        Ok(auto.unwrap_or(index))
     }
 
     /// Another untapped creature `seat` controls that is not in combat.

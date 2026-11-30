@@ -20,9 +20,10 @@
 //! step (702.7, 702.4, 510.4), trample assigns the excess to the attacked
 //! player or permanent with deathtouch making 1 lethal (702.19, 702.2c).
 //! Landwalk (702.14c) refuses blockers of a printed landwalker
-//! (`block::can_block`, 10 "Landwalk"). Not built: banding, flanking, and the
-//! attacking seat's own damage division among several blockers (`Choose`):
-//! each blocker but the last gets lethal damage in block order.
+//! (`block::can_block`, 10 "Landwalk"). A blocked attacker's controller
+//! divides its damage among its blockers, and a trampler's past them, one
+//! `Choose` per open amount ([`assign`], 510.1c, 702.19b). Not built:
+//! banding, flanking, trample over planeswalkers (no keyword bit).
 
 use gx_state::event::EmitStore;
 use gx_state::event::emit::{combat_at, combat_header_flag, combat_role};
@@ -38,6 +39,7 @@ use gx_view::derive::ViewId;
 
 use super::{Ctx, GameStore};
 
+pub mod assign;
 pub mod attack;
 pub mod block;
 pub mod damage;

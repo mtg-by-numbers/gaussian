@@ -1,0 +1,54 @@
+# A blocked attacker assigns its damage to its blockers (CR 510.1c): with
+# two, divided as its controller chooses (here 1 and 4, not lethal in block
+# order: the first blocker lives, the second dies); with none left, it
+# assigns nothing.
+scenario blocked-attackers-divide-as-chosen
+cites 510.1c
+source cr-rule 510.1c
+seats 2
+format duel
+tag combat
+def "Filler Giant" creature 5/5
+def "Filler Brute" creature 3/3
+def "Filler Bear" creature 2/2
+def "Filler Ox" creature 4/4
+def "Filler Pup" creature 1/1
+
+[setup]
+card p1 battlefield "Filler Giant" as @giant
+card p1 battlefield "Filler Brute" as @brute
+card p2 battlefield "Filler Bear" as @bear
+card p2 battlefield "Filler Ox" as @ox
+card p2 battlefield "Filler Pup" as @pup
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @giant p2
+p1 attack @brute p2
+p1 pass
+p2 pass
+p2 block @bear @giant
+p2 block @ox @giant
+p2 block @pup @brute
+p1 op MOVE @pup exile
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 1
+p1 pass-to p1 main2
+
+[expect]
+life p2 20
+zone @bear battlefield
+damage @bear 1
+zone @ox graveyard
+zone @giant graveyard
+damage @brute 0

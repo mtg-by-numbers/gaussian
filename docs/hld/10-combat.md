@@ -162,6 +162,12 @@ The three combat frames (04's frame table rows):
 
 ![CombatDamage frame, 24 bytes](img/10-frame-damage.svg)
 
+A `CombatDamage` frame begun with P block pairs carries, after its record,
+one `u16` per pair padded to 8 bytes (none when P is 0): the amount the
+attacking seat chose for that pair's blocker, plus one, 0 while unchosen
+(`control::combat::assign`). The amounts wait there while the step's
+`Choose` decisions are answered, so every assignment is still one batch.
+
 Solver working memory, in `Scratch`:
 
 ![Flow node, 12 bytes](img/10-flow-node.svg)
@@ -320,16 +326,37 @@ flowchart TB
 ```
 
 The first step takes rows with `fs_snap` set; the regular step takes rows
-without it, plus rows with double strike now (510.4). A split is needed when
-power is above 0 and there are several recipients, trample, or an
-assign-as-unblocked option; otherwise all damage goes to the one recipient or
-nowhere (510.1a to 510.1d). Trample's player share is allowed only after each
-blocker has lethal (702.19b). All assignments form one event batch (510.2);
-the step frame then runs the `Sba` frame, triggers and priority (510.3).
+without it, plus rows with double strike now (510.4). A blocked attacker's
+blockers are taken in block-pair order, one amount each, as a `Choose` of
+kind `DAMAGE` that the attacking creature's controller answers with
+`CHOOSE | n`, n from the bound `lo` to `hi`, ascending (at most P+1
+options). A blocker whose bounds leave one amount takes it with no decision,
+so a decision is posed only where there is a real choice: two or more live
+blockers, or a trampler with power above lethal. The bounds
+(`control::combat::assign`):
 
-Lethal for an assignment reads `chars` toughness, the `DAMAGE` facet and the
-running total of this step's earlier assignments to that creature; a
-deathtouch source needs 1 (702.2c). In damage, banding (702.22j, k) changes
+- no trample (510.1c; the pinned rules have no damage assignment order): 0
+  to what is left; the last blocker takes the rest;
+- trample with a live recipient (702.19b): 0 to what is left for each
+  blocker but the last; once a blocker has less than lethal nothing may pass
+  the blockers and the last takes the rest; while each earlier blocker has
+  lethal, the last takes from its lethal (or what is left, if less) to what
+  is left, and the rest goes to the player, planeswalker or battle attacked;
+  with no live blocker all of it goes there (702.19d);
+- trample whose attacked planeswalker or battle has left combat (506.4c,
+  702.19f): as no trample, so no damage is dropped.
+
+The decision's default, the answer of a seat that never answers otherwise,
+is the division before the choice existed: lethal to each blocker in block
+order, the rest to the last, a trampler's excess to what it attacks. All
+assignments form one event batch (510.2); the step frame then runs the
+`Sba` frame, triggers and priority (510.3). Trample over planeswalkers
+(702.19c, 702.19e) has no keyword bit yet and is not built.
+
+Lethal for an assignment reads `chars` toughness and the `DAMAGE` facet; a
+deathtouch source needs 1 (702.2c). The running total of this step's earlier
+assignments to that creature (702.19b) is always 0 today: a creature blocks
+at most one attacker (no "block an additional creature" check records yet). In damage, banding (702.22j, k) changes
 only which seat answers the `Choose`.
 
 **Banding in declare blockers (CR 702.22h, 702.22i).**

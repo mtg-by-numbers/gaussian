@@ -1,16 +1,19 @@
-# Trample with deathtouch: 1 is lethal to the blocker, the rest tramples over.
+# Trample with deathtouch: 1 is lethal to each blocker (CR 702.2c), so once
+# each has 1 the rest may go to the player (702.19b). Its controller puts 1
+# on the first 3/3, 2 on the second and 1 on the player; both blockers die.
 scenario trample-deathtouch-assigns-one
 cites 702.19b 702.2c
 source cr-rule 702.19b
 seats 4
 format duel
 tag combat keyword
-def "Moss Crusher" creature 5/5 keywords trample deathtouch
-def "Filler Bear" creature 2/2
+def "Moss Crusher" creature 4/4 keywords trample deathtouch
+def "Filler Ox" creature 3/3
 
 [setup]
 card p1 battlefield "Moss Crusher" as @crusher
-card p2 battlefield "Filler Bear" as @bear
+card p2 battlefield "Filler Ox" as @ox1
+card p2 battlefield "Filler Ox" as @ox2
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5
@@ -27,9 +30,22 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
-p2 block @bear @crusher
+p2 block @ox1 @crusher
+p2 block @ox2 @crusher
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 1
+p1 choose 2
 p1 pass-to p1 main2
 
 [expect]
-life p2 16
-zone @bear graveyard
+life p2 19
+zone @ox1 graveyard
+zone @ox2 graveyard
