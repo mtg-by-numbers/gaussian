@@ -1,6 +1,8 @@
 //! The lobby's deck check reads each card's Commander status from the card
 //! release (the status the bench's own linking reads), and refuses a card
-//! the card data lists as banned with its own reason; a legal list is kept.
+//! the card data lists as banned, or does not list as legal, with its own
+//! reason; a legal list is kept, and a saved deck whose card later reads as
+//! not legal is reported.
 //! Card data for the import is a small fixture in the test's own directory
 //! (names in memory only). Skips, saying so, when the card release is absent.
 
@@ -104,6 +106,9 @@ fn esc(x: &str) -> String {
 /// One card of the fixture: Oracle id and name.
 type Card = (String, String);
 
+/// The commander's name, the cards of the deck, and its main lines.
+type Fixture = (Vec<Card>, String, Vec<(i64, String)>);
+
 fn write_cards(root: &Path, cards: &[Card]) {
     let mut rows = String::from(
         "#carddb cards v1\noracle_id\tname\tlayout\tmana_cost\tmana_value\ttype_line\tcolors\tcolor_identity\tkeywords\toracle_sha\tfirst_released\tfirst_set\tpaper\n",
@@ -119,10 +124,10 @@ fn write_cards(root: &Path, cards: &[Card]) {
 }
 
 /// The Commander statuses the card data lists: `legal` for all of `ids`,
-/// `banned` for `ban`.
-fn write_legality(root: &Path, ids: &[String], ban: &str) {
+/// `banned` for `ban`, and no row (so `not legal`) for `none`.
+fn write_legality(root: &Path, ids: &[String], ban: &str, none: &str) {
     let mut rows = String::from("#carddb legality v1\noracle_id\tformat\tstatus\n");
-    for id in ids {
+    for id in ids.iter().filter(|i| *i != none) {
         let st = if id == ban { "banned" } else { "legal" };
         rows.push_str(&format!("{id}\tcommander\t{st}\n"));
     }
@@ -159,11 +164,9 @@ fn the_pool_reads_the_releases_commander_status() {
     );
 }
 
-#[test]
-fn a_banned_card_is_refused_and_a_legal_list_kept() {
-    let Some((_, a0)) = start(None, None) else {
-        return;
-    };
+/// The premade deck `c3` as card data: cards, commander name, main lines.
+fn fixture() -> Option<Fixture> {
+    let (_, a0) = start(None, None)?;
     let (_, d) = http(a0, "GET /api/decks/c3 HTTP/1.1", "");
     let mut cards: Vec<Card> = Vec::new();
     let mut cmd = String::new();
@@ -180,21 +183,35 @@ fn a_banned_card_is_refused_and_a_legal_list_kept() {
         }
         cards.push((id, name));
     }
+    Some((cards, cmd, main))
+}
+
+/// The oracle id and name of the first single-copy main line.
+fn single(cards: &[Card], main: &[(i64, String)]) -> (String, String) {
     let one = main
         .iter()
         .position(|(n, _)| *n == 1)
         .unwrap_or_else(|| panic!("the deck has a single-copy line"));
-    // A card the card data lists as banned.
-    let root = dir("banned");
-    write_cards(&root, &cards);
-    let ids: Vec<String> = cards.iter().map(|(i, _)| i.clone()).collect();
     let target = main.get(one).map(|(_, n)| n.clone()).unwrap_or_default();
-    let ban = cards
+    let id = cards
         .iter()
         .find(|(_, n)| *n == target)
         .map(|(i, _)| i.clone())
         .unwrap_or_default();
-    write_legality(&root, &ids, &ban);
+    (id, target)
+}
+
+#[test]
+fn a_banned_card_is_refused_and_a_legal_list_kept() {
+    let Some((cards, cmd, main)) = fixture() else {
+        return;
+    };
+    // A card the card data lists as banned.
+    let root = dir("banned");
+    write_cards(&root, &cards);
+    let ids: Vec<String> = cards.iter().map(|(i, _)| i.clone()).collect();
+    let (ban, target) = single(&cards, &main);
+    write_legality(&root, &ids, &ban, "");
     let Some((_, a)) = start(CardDb::open(&root), Some(dir("data-b"))) else {
         return;
     };
@@ -206,7 +223,7 @@ fn a_banned_card_is_refused_and_a_legal_list_kept() {
     assert!(s(&v, "problem").contains(&want), "{v:?}");
 
     // The same list with nothing banned is kept.
-    write_legality(&root, &ids, "");
+    write_legality(&root, &ids, "", "");
     let Some((_, a)) = start(CardDb::open(&root), Some(dir("data-c"))) else {
         return;
     };
@@ -214,4 +231,51 @@ fn a_banned_card_is_refused_and_a_legal_list_kept() {
     assert_eq!(st, 200, "{v:?}");
     assert_eq!(flag(&v, "playable"), Some(true), "{v:?}");
     assert_eq!(flag(&v, "saved"), Some(true), "{v:?}");
+}
+
+#[test]
+fn a_not_legal_card_is_refused_and_a_saved_deck_is_reported() {
+    let Some((cards, cmd, main)) = fixture() else {
+        return;
+    };
+    let ids: Vec<String> = cards.iter().map(|(i, _)| i.clone()).collect();
+    let (gone, target) = single(&cards, &main);
+    let same: Vec<String> = main.iter().map(|(n, x)| format!("{n} {x}")).collect();
+    let root = dir("notlegal");
+    write_cards(&root, &cards);
+    let want = format!("{target} is not legal in Commander");
+
+    // The card data lists no Commander row for one card: refused, nothing saved.
+    write_legality(&root, &ids, "", &gone);
+    let data = dir("data-n");
+    let Some((_, a)) = start(CardDb::open(&root), Some(data.clone())) else {
+        return;
+    };
+    let (st, v) = http(a, "POST /api/decks HTTP/1.1", &body(&cmd, &same));
+    assert_eq!(st, 200, "{v:?}");
+    assert_eq!(flag(&v, "saved"), Some(false), "{v:?}");
+    assert!(s(&v, "problem").contains(&want), "{v:?}");
+    let kept = std::fs::read_dir(data.join("decks")).map_or(0, Iterator::count);
+    assert_eq!(kept, 0, "nothing saved");
+
+    // A clean list is kept; reopened over card data that no longer lists one
+    // of its cards, the saved deck is reported, not dropped.
+    write_legality(&root, &ids, "", "");
+    let data = dir("data-s");
+    let Some((_, a)) = start(CardDb::open(&root), Some(data.clone())) else {
+        return;
+    };
+    let (_, v) = http(a, "POST /api/decks HTTP/1.1", &body(&cmd, &same));
+    assert_eq!(flag(&v, "saved"), Some(true), "{v:?}");
+    let id = s(&v, "id").to_owned();
+    assert!(!id.is_empty(), "{v:?}");
+    write_legality(&root, &ids, "", &gone);
+    let Some((_, a)) = start(CardDb::open(&root), Some(data)) else {
+        return;
+    };
+    let (st, v) = http(a, &format!("GET /api/decks/{id} HTTP/1.1"), "");
+    assert_eq!(st, 200, "{v:?}");
+    let deck = v.get("deck").unwrap_or(&Value::Null);
+    assert_eq!(flag(deck, "playable"), Some(false), "{v:?}");
+    assert!(s(deck, "problem").contains(&want), "{v:?}");
 }
