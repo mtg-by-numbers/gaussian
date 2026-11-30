@@ -200,18 +200,21 @@ face-down object in a listed zone), shuffled among their slots, as a shuffle doe
 shows too. A seat encoder's state and option bytes must not change. A hidden encoder is
 the negative control: the same permutations must change its output.
 
-`tests/conformance.rs` runs the kit at 48 sampled decisions of two four-seat Commander
-games of real cards (`gx-bench::real_cmdr`'s decks), every seat, over `rows/1`, the
-plug-in and the test hidden encoder.
+`tests/conformance.rs` runs the kit at 24 sampled decisions per four-seat Commander
+game of real cards (`gx-bench::real_cmdr`'s decks), every seat, over `rows/1`, the
+plug-in and the test hidden encoder. It plays seeds from 11, in order, until every
+required kind of position has been seen (the four topics `Plain`, `Target`, `Announce`
+and `StateBased`, a stack, an activation, a non-priority decision, a board of eight
+permanents), and fails naming every kind still unseen if sixteen games do not show them.
 
 <details>
-<summary>Full numbers: one conformance run, 3 rows</summary>
+<summary>Full numbers: one conformance run of one game, 3 rows</summary>
 
 | Encoder | Views | Option lists | Permutations | Cards moved | Changed |
 |---|---|---|---|---|---|
-| `plugin/counts` | 192 | 48 | 576 | 182,722 | 0 |
-| `rows/1` | 192 | 48 | 576 | 182,722 | 0 |
-| `test/omniscient` (hidden) | 192 | 48 | 576 | 182,722 | 192 |
+| `plugin/counts` | 96 | 24 | 288 | 90,742 | 0 |
+| `rows/1` | 96 | 24 | 288 | 90,742 | 0 |
+| `test/omniscient` (hidden) | 96 | 24 | 288 | 90,742 | 96 |
 
 </details>
 

@@ -320,9 +320,13 @@ impl<'c> Game<'c> {
     }
 }
 
-/// Seeds played, decisions between samples (a decision other than
-/// priority is sampled more often), samples per game, the last turn.
-const SEEDS: [u64; 2] = [11, 12];
+/// The first seed, and the most games played: games run from `FIRST_SEED`
+/// until every required property is seen (`unseen`), never past
+/// `FIRST_SEED + MAX_SEEDS`. A bound, not a target. Decisions between
+/// samples (a decision other than priority is sampled more often),
+/// samples per game, the last turn.
+const FIRST_SEED: u64 = 11;
+const MAX_SEEDS: u64 = 16;
 const EVERY: u64 = 37;
 const SAMPLES: usize = 24;
 const TURNS: u32 = 80;
@@ -440,11 +444,53 @@ fn rows1_options_match(w: &mut Game<'_>, p: &Pending<'_>) {
     }
 }
 
-fn play(c: &RealCmdr, reg: &Registry) -> ([Report; 3], Seen) {
+/// The required properties the games so far have not shown: each of the
+/// four topics in the seat encoders' reports, a stack, an activation, a
+/// non-priority decision and a board of eight permanents.
+fn unseen(reports: &[Report; 3], seen: &Seen) -> Vec<String> {
+    let mut out = Vec::new();
+    for (n, r) in reports[..2].iter().enumerate() {
+        for t in [
+            Topic::Plain,
+            Topic::Target,
+            Topic::Announce,
+            Topic::StateBased,
+        ] {
+            if r.topics[t as usize] == 0 {
+                out.push(format!("topic {t:?} in seat encoder {n}"));
+            }
+        }
+    }
+    if seen.with_stack == 0 {
+        out.push("a position with a stack".into());
+    }
+    if seen.activations == 0 {
+        out.push("an activation".into());
+    }
+    if seen.option_kinds[1..].iter().sum::<u32>() == 0 {
+        out.push("a non-priority decision".into());
+    }
+    if seen.max_permanents < 8 {
+        out.push(format!(
+            "a board of 8 permanents (max {})",
+            seen.max_permanents
+        ));
+    }
+    out
+}
+
+/// Plays games until `unseen` is empty or `MAX_SEEDS` are played; returns
+/// the reports, what was seen, and the number of games played.
+fn play(c: &RealCmdr, reg: &Registry) -> ([Report; 3], Seen, u64) {
     let mut reports = [Report::default(); 3];
     let mut seen = Seen::default();
     let mut kc = KitChars::new();
-    for &seed in &SEEDS {
+    let mut games = 0;
+    for seed in FIRST_SEED..FIRST_SEED + MAX_SEEDS {
+        if games > 0 && unseen(&reports, &seen).is_empty() {
+            break;
+        }
+        games += 1;
         let (mut w, mut d) = Game::start(c, seed);
         let mut decisions = 0u64;
         let mut samples = 0;
@@ -493,7 +539,7 @@ fn play(c: &RealCmdr, reg: &Registry) -> ([Report; 3], Seen) {
             decisions += 1;
         }
     }
-    (reports, seen)
+    (reports, seen, games)
 }
 
 /// Every registered encoder passes the kit on every seat of real four-seat
@@ -518,12 +564,20 @@ fn every_encoder_passes_the_kit_on_real_commander_games() {
         .expect("hidden registers");
     let names: Vec<&str> = reg.list().iter().map(|e| e.schema().name).collect();
     assert_eq!(names, ["plugin/counts", "rows/1", "test/omniscient"]);
-    let (reports, seen) = play(&c, &reg);
+    let (reports, seen, games) = play(&c, &reg);
+    println!("conformance: seeds {FIRST_SEED}..{}", FIRST_SEED + games);
+    let missing = unseen(&reports, &seen);
+    assert!(
+        missing.is_empty(),
+        "seeds {FIRST_SEED}..{} (MAX_SEEDS {MAX_SEEDS}) never showed: {}",
+        FIRST_SEED + games,
+        missing.join("; ")
+    );
     for (name, r) in names.iter().zip(&reports) {
         println!("conformance: {name}: {r:?}");
     }
     println!("conformance: positions {seen:?}");
-    let want = (SEEDS.len() * SAMPLES) as u32;
+    let want = (games as usize * SAMPLES) as u32;
     assert_eq!(seen.positions, want, "every game reached its samples");
     assert!(seen.max_permanents >= 8, "a real board: {seen:?}");
     assert!(
