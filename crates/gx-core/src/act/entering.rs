@@ -1,0 +1,191 @@
+//! The entering objects' own entry modifiers (07 "Algorithms", the ETB
+//! projection's narrow case; CR 614.1c, 614.1d, 614.12, 122.6, 107.3m).
+//!
+//! A permanent that enters tapped or with counters by its own ability
+//! applies that self-replacement once, to the proposed batch, before any
+//! probe (614.12: it reads the permanent as it would exist). "Tapped" and
+//! "with N counters" commute with every other replacement, so no CR 616.1
+//! order arises. Each `ZoneMove` onto the battlefield (not a `Create`)
+//! whose card has a `Program::entry` is rewritten: `TAPPED` sets
+//! `enter_face::TAPPED` in its `b` (the fold sets the status, no `Tap`
+//! event), and each counter pair adds an `AddCounters` row naming the
+//! object the move makes, placed after the move and any `Attach` of that
+//! object (the pattern of `control::resolve`'s `entering_attach`).
+//!
+//! Rows that name the object a move makes ([`made`], [`resolves`]) are the
+//! one definition phase 1 (`replace::entering`) and the departure rebuild
+//! (`control::replace::rebuild`) read.
+//!
+//! Cost: [`any`] reads `has_entries()` once per batch and, only when it is
+//! true, one `entry()` per move onto the battlefield; [`apply`] runs only
+//! on a batch [`any`] found one in (one more `entry()` per such move).
+
+use gx_prog::enter::{Entry, flags};
+use gx_state::event::emit::enter_face;
+use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
+use gx_state::store::{self, ObjRef};
+use gx_state::zone::{self, Cause};
+use gx_view::derive::Program;
+
+use crate::replace::{ReplError, Rows};
+
+/// The slot and entry of the object `ev` moves, when `ev` is a `ZoneMove`
+/// onto the battlefield (not a `Create`) of a card with an entry.
+fn entry_of<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ev: &Event,
+) -> Option<(usize, Entry)> {
+    if ev.event_kind() != Some(K::ZoneMove) || ev.cause == Cause::Create as u8 {
+        return None;
+    }
+    let r = g.regions();
+    if zone::unpack_dest(ev.c()).0 != zone::battlefield(r.n) {
+        return None;
+    }
+    let si = store::resolve(r.slots, ObjRef::from_u32(ev.a))? as usize;
+    let s = r.slots.get(si)?;
+    // The face it enters with: the move's, else the slot's (moves.rs
+    // `enter_face_put`; a `b` of `TAPPED` alone names no face).
+    let face = if ev.b & !enter_face::TAPPED != 0 {
+        (ev.b & enter_face::FACE) as u8
+    } else {
+        s.face
+    };
+    let e = prog.entry(s.card, face);
+    e.any().then_some((si, e))
+}
+
+/// Whether the batch `events` must be staged for its entries: the program
+/// has entries (read once) and some row moves a card with one.
+pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: &[Event]) -> bool {
+    prog.has_entries() && events.iter().any(|e| entry_of(g, prog, e).is_some())
+}
+
+/// Inserts `ev` at row `at` with an empty applied set.
+fn insert(rows: &mut Rows, at: usize, ev: Event) -> Result<(), ReplError> {
+    rows.push(ev)?;
+    let end = rows.n;
+    if let Some(t) = rows.ev.get_mut(at..end) {
+        t.rotate_right(1);
+    }
+    if let Some(t) = rows.applied.get_mut(at..end) {
+        t.rotate_right(1);
+    }
+    Ok(())
+}
+
+/// Stages `events` into `rows`, each stamped with `batch`, then rewrites
+/// every move whose card has an entry ([`apply`]); `on` is [`any`]'s answer.
+pub(crate) fn stage<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    rows: &mut Rows,
+    (events, batch): (&[Event], u16),
+    on: bool,
+) -> Result<(), ReplError> {
+    for ev in events {
+        rows.push(Event { batch, ..*ev })?;
+    }
+    if on {
+        apply(g, prog, rows)?;
+    }
+    Ok(())
+}
+
+/// Rewrites every staged move of `rows` whose card has an entry (CR
+/// 614.1c, 614.1d, 122.6), before `replace::own_first` and any probe.
+fn apply<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    rows: &mut Rows,
+) -> Result<(), ReplError> {
+    let mut i = 0;
+    while i < rows.n {
+        let ev = *rows.ev.get(i).ok_or(ReplError::Staging)?;
+        let Some((si, e)) = entry_of(g, prog, &ev) else {
+            i += 1;
+            continue;
+        };
+        if e.flags & flags::TAPPED != 0
+            && let Some(r) = rows.ev.get_mut(i)
+        {
+            r.b |= enter_face::TAPPED;
+        }
+        let from = ObjRef::from_u32(ev.a);
+        let me = ObjRef {
+            slot: from.slot,
+            incarnation: zone::next_incarnation(from.incarnation),
+        }
+        .to_u32();
+        // CR 107.3m: X is the X its spell was cast with, 0 otherwise.
+        let x = g.regions().slots.get(si).map_or(0, |s| s.cast_x);
+        let x = u8::try_from(x).unwrap_or(u8::MAX);
+        let mut at = i + 1;
+        while rows
+            .ev
+            .get(at)
+            .is_some_and(|r| at < rows.n && r.event_kind() == Some(K::Attach) && r.a == me)
+        {
+            at += 1;
+        }
+        for k in 0..2 {
+            if let Some((id, n)) = e.counter(k, x) {
+                let c = u32::from(id) | u32::from(n) << 8;
+                insert(
+                    rows,
+                    at,
+                    Event::new(K::AddCounters, ev.batch).with_a(me).with_c(c),
+                )?;
+                at += 1;
+            }
+        }
+        i = at;
+    }
+    Ok(())
+}
+
+/// Whether object `v` is the one the nearest `ZoneMove` of its slot before
+/// row `at` of `rows` makes on the battlefield (CR 608.3c, 614.1c): an
+/// Aura's `Attach` or an entering permanent's `AddCounters`, named before
+/// the object exists.
+pub(crate) fn made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usize, v: u32) -> bool {
+    let slot = ObjRef::from_u32(v).slot;
+    let mv = rows
+        .get(..at)
+        .unwrap_or(&[])
+        .iter()
+        .rev()
+        .find(|m| m.event_kind() == Some(K::ZoneMove) && ObjRef::from_u32(m.a).slot == slot);
+    mv.is_some() && g.regions().makes(mv, v)
+}
+
+/// Whether row `at` of `rows` has every operand live now
+/// (`Regions::operands_resolve`), an `Attach` or object `AddCounters` row
+/// reading the object the nearest move of its slot makes ([`made`]).
+pub(crate) fn resolves<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usize) -> bool {
+    let Some(ev) = rows.get(at) else {
+        return true;
+    };
+    let live = |g: &mut G, v: u32| store::resolve(g.regions().slots, ObjRef::from_u32(v)).is_some();
+    match ev.event_kind() {
+        Some(K::Attach) => live(g, ev.b) && (live(g, ev.a) || made(g, rows, at, ev.a)),
+        Some(K::AddCounters) if ev.seat() == SEAT_NONE => live(g, ev.a) || made(g, rows, at, ev.a),
+        _ => {
+            let prev = at.checked_sub(1).and_then(|p| rows.get(p));
+            g.regions().operands_resolve(ev, prev)
+        }
+    }
+}
+
+/// Whether row `at` names the object a move before it makes and has no
+/// other operand gone: kept through a departure while the move is
+/// ([`resolves`] decides it), never dropped as gone (CR 800.4a).
+pub(crate) fn names_made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usize) -> bool {
+    rows.get(at).is_some_and(|ev| {
+        matches!(ev.event_kind(), Some(K::Attach))
+            || (ev.event_kind() == Some(K::AddCounters)
+                && ev.seat() == SEAT_NONE
+                && made(g, rows, at, ev.a))
+    })
+}

@@ -1,15 +1,19 @@
-//! `gx-core::replace::entering`: an Aura spell's `Attach` in its entering
-//! batch (05 "Resolve"; CR 608.3c, 603.6a; REVIEW-main-f7b03ba F5).
+//! `gx-core::replace::entering`: rows of an entering batch that name the
+//! object a `ZoneMove` makes (05 "Resolve"; CR 608.3c, 603.6a, 614.1c,
+//! 122.6; REVIEW-main-f7b03ba F5): an Aura spell's `Attach`, an entering
+//! permanent's own `AddCounters` (`crate::act::entering`).
 
 use gx_state::event::{EmitStore, Event};
 
 use super::{Rows, slot_of};
 
-/// Whether `Attach` row `at` can be emitted (CR 608.3c, REVIEW-main-f7b03ba
-/// F5): its object is live now, or it is the one the `ZoneMove` right
-/// before it makes on the battlefield (an Aura spell entering attached). A
-/// move that was replaced elsewhere or dropped leaves nothing to attach:
-/// the row goes. Cost: a slot lookup per `Attach` row, nothing for others.
+/// Whether `Attach` (or object `AddCounters`) row `at` can be emitted (CR
+/// 608.3c, 614.1c, REVIEW-main-f7b03ba F5): its object is live now, or it
+/// is the one the nearest `ZoneMove` of its slot before it makes on the
+/// battlefield (an Aura spell entering attached, a permanent entering with
+/// counters). A move that was replaced elsewhere or dropped leaves nothing
+/// to name: the row goes. Cost: a slot lookup per such row, nothing for
+/// others.
 pub(super) fn attach_holds<G: EmitStore + ?Sized>(
     g: &mut G,
     rows: &Rows,
@@ -20,7 +24,7 @@ pub(super) fn attach_holds<G: EmitStore + ?Sized>(
         return true;
     }
     // The one definition of "the move before it makes the object" is
-    // `Regions::makes` (CR 608.3c).
-    let prev = at.checked_sub(1).and_then(|i| rows.ev.get(i));
-    g.regions().makes(prev, ev.a)
+    // `Regions::makes`, read from the nearest move of the slot
+    // (`act::entering::made`; CR 608.3c).
+    crate::act::entering::made(g, rows.rows(), at, ev.a)
 }

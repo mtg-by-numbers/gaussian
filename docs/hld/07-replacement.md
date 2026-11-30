@@ -290,6 +290,42 @@ definition's ETB entries to the candidate set for this event only. Cost: one
 `chars` computation per entering object whose definition or affecting `ce`
 carries an ETB replacement; otherwise zero.
 
+Built today: the narrow, common case, without the index. An entering card's
+own entry modifiers (`Program::entry`: it enters tapped, CR 614.1d, or with
+counters, 614.1c and 122.6) rewrite its `ZoneMove` once, in `act`, after the batch is
+staged and before `own_first` and any probe (`act::entering`). "Tapped" and
+"with N counters" commute with every other replacement, so no 616.1 order
+arises: they apply first. "Tapped" is bit 9 of the move's `b`: the fold sets
+the status, and no `Tap` event means the permanent never "becomes tapped"
+(701.26a). Each counter kind adds an `AddCounters` row naming the object the
+move makes (the slot's next incarnation, 400.7), after the move and any
+`Attach` of it; its amount is fixed or the X its spell was cast with (107.3m).
+
+```mermaid
+flowchart LR
+  P["proposed batch"] --> H{"has_entries()?"}
+  H -->|no| C["no-listener test"]
+  H -->|yes| M{"a move of a card<br/>with an entry?"}
+  M -->|no| C
+  M -->|yes| S["stage the batch"]
+  S --> R["entry rewrite:<br/>tapped bit, counter rows"]:::key
+  R --> O["own_first, then phase 1"]
+  E[("Program::entry")] -.-> M
+  E -.-> R
+```
+
+A row that names the object a move makes (an Aura's `Attach`, an entry's
+`AddCounters`) reads the nearest `ZoneMove` of its slot before it
+(`act::entering::made`, through `Regions::makes`): in the departure rebuild
+for both, so a bystander's concession keeps it and a departure that takes
+the move takes it, and in phase 1 for an `Attach` (phase 1 does not yet
+drop an entry's `AddCounters` whose move a replacement sent elsewhere). What stays for the full projection: an entry from
+another permanent or a `ce` (`ReplacementActive::Battlefield`), one with a
+condition, a payment or a choice, and an entry whose result a later
+replacement reads (each refused by name in the lowering). The full
+projection replaces the staged copy with candidates in the index, and the
+rewrite becomes the first entries those candidates apply.
+
 **Shields** (CR 615.7 to 615.11): a shield's routine prevents
 `min(amount, remaining)` and the reduced damage continues. A shield is
 created by `CeAdd` (a prevention effect is a continuous effect, CR 615.1a). A

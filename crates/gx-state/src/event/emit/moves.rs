@@ -116,16 +116,23 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// CR 712.9, 712.11a: a move onto the battlefield may name the face the
     /// permanent enters with (`b`, [`enter_face`]; 0 from a `Create`, whose
-    /// `b` is its card); elsewhere `b` is ignored.
+    /// `b` is its card); elsewhere `b` is ignored. With [`enter_face::TAPPED`]
+    /// it enters tapped (CR 614.1d): the status bit, no `Tap` event, so it
+    /// never "becomes tapped" (701.26a). A `b` of that bit alone names no face.
     #[inline]
     fn enter_face_put(&mut self, si: usize, b: u32, to: u8, create: bool) {
         if create || b == 0 || to != zone::battlefield(self.n) {
             return;
         }
         if let Some(sl) = self.slots.get_mut(si) {
-            sl.face = (b & enter_face::FACE) as u8;
+            if b & !enter_face::TAPPED != 0 {
+                sl.face = (b & enter_face::FACE) as u8;
+            }
             if b & enter_face::TRANSFORMED != 0 {
                 sl.status |= status::TRANSFORMED;
+            }
+            if b & enter_face::TAPPED != 0 {
+                sl.status |= status::TAPPED;
             }
         }
     }
@@ -508,4 +515,6 @@ pub mod enter_face {
     pub const FACE: u32 = 0xf;
     /// It enters transformed (the `TRANSFORMED` status, 712.11a).
     pub const TRANSFORMED: u32 = 1 << 8;
+    /// It enters tapped (the `TAPPED` status, 614.1d).
+    pub const TAPPED: u32 = 1 << 9;
 }

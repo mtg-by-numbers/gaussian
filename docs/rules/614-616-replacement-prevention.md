@@ -18,8 +18,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 614.1 | Some continuous effects are replacement effects | `gx-core::replace` | `index` | follows |
 | 614.1a | "Instead" effects are replacement effects | `gx-compile::routine` instead routine | `compile` | follows |
 | 614.1b | "Skip" effects are replacement effects | `gx-compile::routine` skip routine on a begin proposal | `compile` | follows |
-| 614.1c | "Enters with", "as enters", "enters as" are replacements | `gx-compile::keyword` ETB replacement entries | `compile` | partial: some static bonuses stay abilities |
-| 614.1d | "Enters tapped" and "objects enter ..." are replacements | `gx-compile::keyword` ETB replacement entries | `compile` | follows |
+| 614.1c | "Enters with", "as enters", "enters as" are replacements | `gx-core::act::entering`: a card's own "enters with counters" (`Program::entry`) adds `AddCounters` rows to its entering batch before any probe; `gx-compile::keyword` ETB replacement entries | `event` | partial: some static bonuses stay abilities |
+| 614.1d | "Enters tapped" and "objects enter ..." are replacements | `gx-core::act::entering`: a card's own "enters tapped" sets its `ZoneMove`'s `enter_face::TAPPED` bit (no `Tap` event); `gx-compile::keyword` ETB replacement entries | `event` | follows |
 | 614.1e | "As turned face up" is a replacement | `gx-view::repl_index` turn-face-up bucket | `index` | follows |
 | 614.2 | Replacements of damage from a source (see 609.7) | `gx-view::repl_index` damage bucket, source filter | `filter` | follows |
 | 614.3 | No special restriction on casting a replacement source | none: no check exists | `definition` | follows |
