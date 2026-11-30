@@ -1,10 +1,17 @@
-//! The library family's stub (`gx_front::lower::library`): its hook returns `None`, so a
-//! search, shuffle, scry or surveil, and a move onto the battlefield or of selected
-//! objects, refuse as before (CR 701.23, 701.22). The library family edits this file
-//! alone.
+//! The library family (`gx_front::lower::library`): a search of your own
+//! library, a shuffle, and a put of the cards a search found lower to
+//! `Effect::Library` (CR 701.23, 701.24, 400.6, 614.1d); `Scry` and
+//! `Surveil` keep today's refusals (the engine does not fold the order they
+//! write). Every other shape refuses by name. The library family edits this
+//! file alone.
+//!
+//! The samples are written by hand in the parser's shape: no card text.
 
 gx_alloc::install!();
 
+use gx_front::ir::effect::{Destination, Effect};
+use gx_front::ir::filter::{Filter, PlayerRef, PlayerSet, Supertype};
+use gx_front::ir::library::{Chosen, Dest, Library};
 use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, library};
 
@@ -16,31 +23,225 @@ fn refusal<T>(r: Result<T, String>) -> String {
     r.err().unwrap_or_default()
 }
 
-#[test]
-fn library_registers_no_kinds_yet() {
-    assert!(library::KINDS.is_empty());
-    assert_eq!(library::VERSION, "library/0");
+const YOU: &str = r#"{"kind":"AbilityController"}"#;
+
+/// A `Search` with one choice, as text.
+fn search_text(count: &str) -> String {
+    format!(
+        r#"{{"kind":"Search","args":{{"also":[],"choices":[{{"constraints":[],"count":{count},
+        "filter":{{"args":[{{"args":"Basic","kind":"Supertype"}},{{"args":"Land","kind":"CardType"}}],"kind":"AllOf"}}}}],
+        "either":false,"library_owner":{YOU},"outside":false,"searcher":{YOU},"top":null}}}}"#
+    )
 }
 
-#[test]
-fn library_hook_is_a_stub() {
-    let a = json("{}");
-    for k in ["Search", "Shuffle", "Scry", "Surveil", "Move"] {
-        assert!(library::effect(k, &a).is_none(), "{k}");
+fn search(count: &str) -> Value {
+    json(&search_text(count))
+}
+
+fn up_to(n: u8) -> String {
+    format!(r#"{{"UpTo":{{"args":{n},"kind":"Constant"}}}}"#)
+}
+
+fn put(destination: &str, selected: u8) -> Value {
+    json(&format!(
+        r#"{{"kind":"Move","args":{{"objects":{{"kind":"Selected","args":{selected}}},
+        "destination":{destination},"qualifiers":[]}}}}"#
+    ))
+}
+
+const BATTLEFIELD_TAPPED: &str = r#"{"Battlefield":{"arrival":{"controller":null,"counters":[],
+    "states":[],"tapped":true},"controller":{"Player":{"kind":"AbilityController"}}}}"#;
+
+fn lowered(op: &Value) -> Library {
+    match ability::effect(op) {
+        Ok(Effect::Library(l)) => *l,
+        other => panic!("not a library effect: {other:?}"),
     }
 }
 
 #[test]
-fn library_sites_keep_todays_refusals() {
-    for k in ["Search", "Shuffle", "Scry", "Surveil"] {
+fn library_registers_its_kinds() {
+    for k in [
+        "Operation::Search",
+        "Operation::Shuffle",
+        "MovementDestination::Battlefield",
+        "EntryController::Player",
+        "EntryController::Owner",
+        "ObjectSet::Selected",
+        "Count::UpTo",
+    ] {
+        assert!(library::KINDS.contains(&k), "{k}");
+    }
+    assert!(!library::KINDS.contains(&"Operation::Scry"));
+    assert_eq!(library::VERSION, "library/1");
+}
+
+/// CR 701.23a: up to one basic land from your own library, kept in result 0.
+#[test]
+fn a_search_for_up_to_one_card_lowers() {
+    let l = lowered(&search(&up_to(1)));
+    let Library::Search {
+        searcher,
+        owner,
+        filter,
+        max,
+        exact,
+        into,
+    } = l
+    else {
+        panic!("{l:?}");
+    };
+    assert_eq!((searcher, owner), (PlayerRef::You, PlayerRef::You));
+    assert_eq!((max, exact, into), (1, false, 0));
+    let Filter::AllOf(parts) = filter else {
+        panic!("{filter:?}");
+    };
+    assert!(parts.contains(&Filter::Supertype(Supertype::Basic)));
+}
+
+/// CR 701.23b, 701.23d: "exactly N" is exact; "up to N" is not.
+#[test]
+fn exactly_n_is_an_exact_search() {
+    let c = r#"{"Exactly":{"args":2,"kind":"Constant"}}"#;
+    let Library::Search { max, exact, .. } = lowered(&search(c)) else {
+        panic!()
+    };
+    assert_eq!((max, exact), (2, true));
+}
+
+/// CR 701.24a: a shuffle of your library.
+#[test]
+fn a_shuffle_lowers() {
+    let op = json(&format!(
+        r#"{{"kind":"Shuffle","args":{{"excluding":null,"players":{{"args":{YOU},"kind":"One"}}}}}}"#
+    ));
+    assert_eq!(
+        lowered(&op),
+        Library::Shuffle(PlayerSet::One(PlayerRef::You))
+    );
+}
+
+/// CR 400.6, 614.1d, 110.2a: the found card onto the battlefield tapped under
+/// your control, or into your hand or graveyard.
+#[test]
+fn a_put_of_the_found_cards_lowers() {
+    assert_eq!(
+        lowered(&put(BATTLEFIELD_TAPPED, 0)),
+        Library::Put {
+            from: Chosen::Selected(0),
+            to: Dest::Battlefield,
+            tapped: true,
+            controller: PlayerRef::You,
+        }
+    );
+    let untapped = BATTLEFIELD_TAPPED.replace("\"tapped\":true", "\"tapped\":false");
+    let Library::Put { tapped, .. } = lowered(&put(&untapped, 0)) else {
+        panic!()
+    };
+    assert!(!tapped);
+    let owner =
+        BATTLEFIELD_TAPPED.replace(r#"{"Player":{"kind":"AbilityController"}}"#, r#""Owner""#);
+    let Library::Put { controller, .. } = lowered(&put(&owner, 0)) else {
+        panic!()
+    };
+    assert_eq!(controller, PlayerRef::You);
+    let hand = r#"{"OwnersHand":{"counters":[],"states":[]}}"#;
+    let Library::Put { to, .. } = lowered(&put(hand, 0)) else {
+        panic!()
+    };
+    assert_eq!(to, Dest::Zone(Destination::Hand));
+    let gy = r#"{"OwnersGraveyard":{"counters":[],"states":[]}}"#;
+    let Library::Put { to, .. } = lowered(&put(gy, 0)) else {
+        panic!()
+    };
+    assert_eq!(to, Dest::Zone(Destination::Graveyard));
+}
+
+/// Every shape the family leaves refuses by name.
+#[test]
+fn the_shapes_it_leaves_refuse_by_name() {
+    let r = |op: Value| refusal(ability::effect(&op));
+    let var = |from: &str, to: &str| json(&search_text(&up_to(1)).replacen(from, to, 1));
+    assert_eq!(
+        r(var(r#""either":false"#, r#""either":true"#)),
+        "shape:search either"
+    );
+    assert_eq!(
+        r(var(r#""outside":false"#, r#""outside":true"#)),
+        "shape:search outside"
+    );
+    assert_eq!(
+        r(var(
+            r#""top":null"#,
+            r#""top":{"kind":"Constant","args":3}"#
+        )),
+        "shape:search top"
+    );
+    assert_eq!(
+        r(var(r#""also":[]"#, r#""also":[{"kind":"Constant"}]"#)),
+        "shape:search also"
+    );
+    assert_eq!(
+        r(search(r#"{"Any":{"args":1,"kind":"Constant"}}"#)),
+        "shape:search count"
+    );
+    let target = r#"{"kind":"Target","args":{"slot":0,"index":0}}"#;
+    let owner = format!(r#""library_owner":{target}"#);
+    assert_eq!(
+        r(var(&format!(r#""library_owner":{YOU}"#), &owner)),
+        "engine:search another library"
+    );
+    let who = format!(r#""searcher":{target}"#);
+    assert_eq!(
+        r(var(&format!(r#""searcher":{YOU}"#), &who)),
+        "shape:search searcher"
+    );
+    let two = search_text(&up_to(1)).replacen(
+        r#""choices":["#,
+        &format!(
+            r#""choices":[{{"constraints":[],"count":{},"filter":{{"kind":"Any"}}}},"#,
+            up_to(1)
+        ),
+        1,
+    );
+    assert_eq!(r(json(&two)), "shape:search choices");
+    let excl = json(&format!(
+        r#"{{"kind":"Shuffle","args":{{"excluding":{{"kind":"Any"}},"players":{{"args":{YOU},"kind":"One"}}}}}}"#
+    ));
+    assert_eq!(r(excl), "shape:shuffle excluding");
+    // An arrival with a counter, another result, a controller of its own.
+    let counters = BATTLEFIELD_TAPPED.replace(r#""counters":[]"#, r#""counters":[1]"#);
+    assert_eq!(r(put(&counters, 0)), "shape:arrival");
+    assert_eq!(r(put(BATTLEFIELD_TAPPED, 1)), "shape:selected");
+    let theirs = BATTLEFIELD_TAPPED.replace(
+        r#""controller":null"#,
+        r#""controller":{"Player":{"kind":"AbilityController"}}"#,
+    );
+    assert_eq!(r(put(&theirs, 0)), "shape:arrival");
+}
+
+/// The ops it does not take keep today's refusals: scry and surveil, a
+/// move of selected objects to a zone the family does not put into, and a
+/// move onto the battlefield of anything but a search's finds.
+#[test]
+fn what_it_does_not_take_keeps_todays_refusal() {
+    for k in ["Scry", "Surveil"] {
         let e = json(&format!(r#"{{"kind":"{k}","args":{{}}}}"#));
+        assert!(library::effect(k, &e).is_none(), "{k}");
         assert_eq!(refusal(ability::effect(&e)), format!("Operation::{k}"));
     }
-    // A move of selected objects onto the battlefield falls through to
-    // today's `Move` arm and its refusal.
-    let e = json(
-        r#"{"kind":"Move","args":{"objects":{"kind":"Selected","args":0},
-            "destination":{"Battlefield":{"arrival":{}}},"qualifiers":[]}}"#,
+    let exile = r#"{"Exile":{"visibility":"FaceUp"}}"#;
+    assert_eq!(
+        refusal(ability::effect(&put(exile, 0))),
+        "ObjectSet::Selected"
     );
-    assert_eq!(refusal(ability::effect(&e)), "ObjectSet::Selected");
+    let of_target = json(&format!(
+        r#"{{"kind":"Move","args":{{"objects":{{"kind":"One","args":{{"kind":"Source"}}}},
+        "destination":{BATTLEFIELD_TAPPED},"qualifiers":[]}}}}"#
+    ));
+    assert!(library::effect("Move", of_target.get("args").unwrap()).is_none());
+    assert_eq!(
+        refusal(ability::effect(&of_target)),
+        "MovementDestination::Battlefield"
+    );
 }

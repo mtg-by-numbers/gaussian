@@ -51,7 +51,7 @@ use gx_view::derive::{Buffer, View, ViewId};
 // `DAMAGE`).
 mod damage;
 mod flow;
-mod library;
+pub(crate) mod library;
 mod modal;
 
 /// The kind table: runs `$e` with `$m` naming the module of family kind
@@ -155,7 +155,12 @@ pub enum Pick {
 /// Bytes of a `Choose` frame at slot count `s`: the 24-byte record and the
 /// pick set (S bits, padded to 8 bytes; D7).
 pub const fn size(s: usize) -> usize {
-    FrameChoose::SIZE + s.div_ceil(8).next_multiple_of(8)
+    FrameChoose::SIZE + set_bytes(s)
+}
+
+/// Bytes of one slot bitset in a `Choose` frame at slot count `s`.
+const fn set_bytes(s: usize) -> usize {
+    s.div_ceil(8).next_multiple_of(8)
 }
 
 /// Whether `seat` is in `mask` (no shift past the width, REVIEW-224 F8).
@@ -193,7 +198,15 @@ pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         b.copy_from_slice(&spec.dest.to_le_bytes());
     }
     let s = cx.g.regions().slots.len();
-    cx.push_sized(FrameKind::Choose, size(s), 0, 0, &body)
+    // A `LIBRARY` choice keeps a second bitset after the pick set: its
+    // candidates, marked by the family when it poses the choice.
+    let sz = size(s)
+        + if spec.kind == kind::LIBRARY {
+            set_bytes(s)
+        } else {
+            0
+        };
+    cx.push_sized(FrameKind::Choose, sz, 0, 0, &body)
 }
 
 fn byte<G: EmitStore>(g: &mut G, at: usize) -> u8 {
@@ -208,7 +221,8 @@ fn picked_slot<G: EmitStore>(g: &mut G, at: usize, i: usize) -> bool {
 /// Whether slot `i` is a candidate of `k` for `seat`: in its hand, or a
 /// permanent it controls that is phased in (CR 702.26b). The controller is
 /// layer 2's, from `chars` (`v`, pulled by the caller; D12, CR 613.1b,
-/// REVIEW-main F7).
+/// REVIEW-main F7). A `LIBRARY` choice has its own test ([`open`]): its
+/// candidate set is in the frame.
 fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, k: u8, seat: u8, i: usize) -> bool {
     if k > kind::YES_NO {
         return family!(k, m => m::candidate(g, v, seat, i), false);
@@ -233,6 +247,22 @@ fn open<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, k: u8, seat: u8, i: us
     candidate(g, v, k, seat, i) && !picked_slot(g, at, i)
 }
 
+/// A `LIBRARY` candidate not yet picked: the frame's own candidate set. The
+/// per-slot loops choose between this and [`open`] once, before the loop,
+/// so the hand and permanent choices pay nothing for it.
+fn open_library<G: EmitStore>(g: &mut G, at: usize, seat: u8, i: usize) -> bool {
+    library::member(g, at, seat, i) && !picked_slot(g, at, i)
+}
+
+/// [`open`] or [`open_library`] by the kind, for a single slot.
+fn open_one<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, k: u8, seat: u8, i: usize) -> bool {
+    if k == kind::LIBRARY {
+        open_library(g, at, seat, i)
+    } else {
+        open(g, v, at, k, seat, i)
+    }
+}
+
 /// Pulls `chars` for the candidate checks (a refused pull is a derive error).
 fn pull_chars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -254,6 +284,9 @@ fn answers(k: u8) -> bool {
 fn any_left<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, k: u8, seat: u8) -> bool {
     if answers(k) {
         return true;
+    }
+    if k == kind::LIBRARY {
+        return (0..slots(g)).any(|i| open_library(g, at, seat, i));
     }
     (0..slots(g)).any(|i| open(g, v, at, k, seat, i))
 }
@@ -342,6 +375,9 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let n = cx.seats();
     if k == kind::DAMAGE {
         return damage::deliver_amount(cx, f).map(|()| 0);
+    }
+    if k == kind::LIBRARY {
+        return library::deliver_picks(cx, f).map(|()| 0);
     }
     if answers(k) {
         let (asked, yes) = (byte(cx.g, at + SET), byte(cx.g, at + SET + 1));
@@ -462,7 +498,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         let ok = {
             let v = cx.d.view();
-            open(cx.g, &v, at, k, d.seat, x)
+            open_one(cx.g, &v, at, k, d.seat, x)
         };
         if !ok {
             return Err(StepError::OutOfRange);
@@ -498,9 +534,17 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         }
         return;
     }
-    for i in 0..slots(g) {
-        if open(g, &v, at, k, seat, i) && !sink.push(code(class::CHOOSE, i as u32)) {
-            return;
+    if k == kind::LIBRARY {
+        for i in 0..slots(g) {
+            if open_library(g, at, seat, i) && !sink.push(code(class::CHOOSE, i as u32)) {
+                return;
+            }
+        }
+    } else {
+        for i in 0..slots(g) {
+            if open(g, &v, at, k, seat, i) && !sink.push(code(class::CHOOSE, i as u32)) {
+                return;
+            }
         }
     }
     if byte(g, at + PICKED) >= byte(g, at + MIN) {

@@ -48,10 +48,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 701.4-701.4b | Behold: reveal a card from hand or choose a permanent | `gx-compile::keyword` routine: choice, `Reveal` | `compile` | follows 1, unknown 1 |
 | 701.20-701.20e | Reveal: show cards to all players for a time | `gx-state::event` `Reveal` with a duration | `event` | unknown 1 of 6 |
-| 701.22-701.22d | Scry: look at the top N, any to the bottom, rest on top in any order | `gx-core::exec` `SCRY` op: `LookAt`, choice, `LibraryOrder` | `op` | partial: several players scry one after another |
-| 701.23-701.23j | Search: look through a zone for cards, find any number, may fail to find | `gx-core::exec` `SEARCH` op; hidden-quality failure allowed | `op` | follows |
-| 701.24-701.24g | Shuffle: randomise a library; shuffling a library with cards outside it | `gx-state::event` `Shuffle` through `gx-state::rng` | `event` | follows 4, not-impl 2, unknown 1 |
-| 701.25-701.25d | Surveil: top N, any to the graveyard, rest on top in any order | `SURVEIL` op: `LookAt`, choice, `ZoneMove`, `LibraryOrder` | `op` | partial: marker set before the look |
+| 701.22-701.22d | Scry: look at the top N, any to the bottom, rest on top in any order | `gx-core::exec` `SCRY` op: `LookAt`, choice, `LibraryOrder`; **not built**: `emit` folds neither `LibraryOrder` nor `LookAt` (`EmitError::Unsupported`), so the op is `Unsupported` and no card lowers to it | `op` | partial: several players scry one after another |
+| 701.23-701.23j | Search: look through a zone for cards, find any number, may fail to find | `gx-core::exec` `SEARCH` op (`library`): a `LIBRARY` `Choose` over the searcher's own library's cards that pass the filter, `min` 0 unless the search names no quality and an exact count (701.23b), the finds in set register `s0`; the searcher's own library only (`engine:search another library`) | `op` | follows |
+| 701.24-701.24g | Shuffle: randomise a library; shuffling a library with cards outside it | `gx-state::event` `Shuffle` through `gx-state::rng`; `SHUFFLE` after a search runs whatever the search found (701.24a, 701.23b) | `event` | follows 4, not-impl 2, unknown 1 |
+| 701.25-701.25d | Surveil: top N, any to the graveyard, rest on top in any order | `SURVEIL` op: `LookAt`, choice, `ZoneMove`, `LibraryOrder`; **not built**, as scry | `op` | partial: marker set before the look |
 | 701.29-701.29a | Fateseal: scry an opponent's library | `SCRY` op with the library owner operand | `op` | follows |
 | 701.30-701.30d | Clash: each reveals the top card, compare mana values, each may bottom it | `gx-compile::keyword` routine over players in APNAP order | `compile` | partial: no opponent choice, not APNAP |
 | 701.44-701.44d | Explore: reveal top; land to hand, else a counter and may mill | `gx-compile::keyword` routine | `compile` | partial: fixed order, not APNAP |

@@ -184,7 +184,7 @@ enumerated from). The cost is a copy of `count` codes per mark; it touches the
 ### Decisions
 
 <details>
-<summary>Full numbers: decisions, 14 rows</summary>
+<summary>Full numbers: decisions, 15 rows</summary>
 
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
@@ -202,8 +202,24 @@ enumerated from). The cost is a copy of `count` codes per mark; it touches the
 | Sets a routine builds (planned) | a set tail inside the `Resolve` frame, k x S/8 bytes, sized at push from the routine | a store pool of ObjRef lists; one fixed tail of 6 sets in every `Resolve` | no new store bytes ([D17](00-decisions.md)); 93% of abilities have no set and keep 56 bytes ([02](02-ir-program-filters.md#set-registers)). CR 608.2c |
 | Cast during resolution (planned) | the `CAST` op pushes a `Cast` frame above `Resolve`; `CastCommitted` pops back to `Resolve` with no priority | resolve first, then cast at the next priority | CR 608.2g: the spell is cast mid-resolution and the resolution continues; the `Cast` frame reads `below` to know it. |
 | Vote (planned) | the `VOTE` op pushes `Choose` of kind vote, one decision per vote, into a tally register | a vote frame kind of its own | the `Choose` frame already walks seats in turn and delivers each answer; CR 701.38a, 701.38d |
+| A search's finds | one `Choose` kind, `LIBRARY`: the frame holds a second slot bitset after the pick set, the **candidates**, marked once when the choice is posed (each card of the searcher's library through `pf::test`); the picks are delivered whole into set register `s0` of the `Resolve` frame (`resolve::put_set`) | one kind per question ("find", "top N"); a pool of `ObjRef` lists; a filter kept in the frame and re-run for every legal list | a search may find fewer, or none (CR 701.23b), so `min` is 0 unless the search names no quality and an exact count; the legal list is the candidates and `DONE`, no card twice; a seat that left delivers nothing (CR 800.4a). The scry and surveil split would be a second use of the same kind once `emit` folds `LibraryOrder` (not built). CR 701.23, 608.2c |
 
 </details>
+
+**A search inside a resolution** (CR 701.23, 701.24a, 400.6): `SEARCH` stops the run, the `Resolve` frame
+suspends at the next op, and a `LIBRARY` `Choose` frame above it asks the searcher; the picks land in `s0`,
+where the put and the shuffle that follow read them.
+
+```mermaid
+flowchart TB
+  R["Resolve frame<br/>runs the routine"] --> S["SEARCH: counts in rK,<br/>filter, searcher"]
+  S -->|"ExecError::Choose<br/>kind LIBRARY"| P["suspend at the next op,<br/>push Choose frame"]
+  P --> C[("Choose frame:<br/>picks and candidates")]
+  C --> D{"searcher answers:<br/>CHOOSE slot or DONE"}
+  D -->|"picks, whole"| T[("Resolve s0<br/>put_set")]:::key
+  T --> F["FOR_EACH_IN s0:<br/>PUT_ONTO_BATTLEFIELD<br/>tapped, one batch"]
+  F --> H["SHUFFLE:<br/>always, even with nothing found"]:::key
+```
 
 ## LLD
 
