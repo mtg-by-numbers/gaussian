@@ -69,7 +69,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 101.4-101.4e | Simultaneous choices in APNAP order; hidden choices; one player's several choices | `gx-core::control::choose` APNAP sequence of `Choose` frames | `decision` | partial: only sacrifice and discard |
 | 102 | Group title | none | `definition` | none |
 | 102.1 | Players, active player, opponents | `gx-state::store` seats and header `active` | `table` | follows |
-| 102.2 | Two-player opponent | `gx-compile::filter` `Opponents` operand | `compile` | follows |
+| 102.2 | In a multiplayer game an opponent is every other player | `gx-compile::filter` `Opponents` operand, `gx-prog::filter::seats::OPPONENTS` | `compile` | partial: "target opponent" refuses (the target spec holds no player restriction); filters and "each opponent" read every other seat |
 | 102.3-102.4 | Teams, teammates, "your team" | `gx-state::store` seat `team` field (designed in [13](../hld/13-multiplayer.md)) | `table` | n/a: no team modes |
 | 103 | Group title | none | `definition` | none |
 | 103.1 | Who chooses the starting player | `gx-core::control::game` with `gx-state::rng` | `frame` | follows: the random result's winner chooses the starting seat through one `Choose` (`start_choosing`); `start` and `start_with` seat the random result itself; `commander::start_choosing` is its Commander twin, and gx-server tables ask it by default (`start_choice`, test `w11_deal`) |

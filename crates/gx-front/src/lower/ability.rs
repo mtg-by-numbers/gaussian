@@ -137,17 +137,25 @@ fn target(t: &Value, at: usize) -> Result<Target, Refusal> {
     }
     let f = filter(field(t, "filter"))?;
     let tk = field(t, "kind");
+    // The players a target may name: the IR (`Target`) and the program's
+    // target spec hold no player restriction, so only "any player" lowers;
+    // "target opponent" would list the controller too (CR 102.2, 115.1c).
+    let all = t
+        .get("players")
+        .is_none_or(|p| p.is_null() || kind(p) == Some("All"));
     let tkind = match tk.str() {
         Some("Player") => {
-            let all = t
-                .get("players")
-                .is_none_or(|p| p.is_null() || kind(p) == Some("All"));
             if !all || f != Filter::Any {
                 return Err(shape("player target"));
             }
             TargetKind::Player
         }
-        Some("DamageRecipient") => TargetKind::Any,
+        Some("DamageRecipient") => {
+            if !all {
+                return Err(shape("player target"));
+            }
+            TargetKind::Any
+        }
         _ => {
             let obj = tk
                 .get("Object")
