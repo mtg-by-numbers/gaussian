@@ -48,6 +48,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if si >= self.slots.len() || si == src {
             return Err(EmitError::BadOperand(k));
         }
+        let lki = self.copy_lki_rows(src)?;
         let plan = self.plan_move(si as u16, zone::NONE, stack, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
         // The copy's runs: found and journalled before any write.
@@ -73,7 +74,7 @@ impl<B: MarkOps> Regions<'_, B> {
             }
             None => None,
         };
-        let lki = self.copy_lki_save(src, ev.batch)?;
+        self.copy_lki_save(lki, ev.batch)?;
         let r = self
             .parts()
             .move_slot(si as u16, zone::NONE, stack, Pos::Top)?;
@@ -127,20 +128,43 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// CR 707.10, D17: the LKI rows a triggered ability `src` holds, each
     /// with the references the copy takes (two when both fields name one
-    /// row, as `TriggerPut` counts), journalled before any write.
-    fn copy_lki_save(&mut self, src: usize, ev: u16) -> Result<[(u16, u8); 2], EmitError> {
+    /// row, as `TriggerPut` counts). Each must be a row in use with room
+    /// for them below the count other holders may reach (`u8::MAX - 1`, as
+    /// `DelayedAdd` and `lki_find`): checked before anything is journalled
+    /// or written, so a copy past it is refused whole (#501).
+    fn copy_lki_rows(&self, src: usize) -> Result<[(u16, u8); 2], EmitError> {
         let [a, b] = self.ability_lki(src);
         let rows = if a == b {
             [(a, 2), (NO_LKI, 0)]
         } else {
             [(a, 1), (b, 1)]
         };
+        for (row, n) in rows {
+            if row == NO_LKI {
+                continue;
+            }
+            let l = self
+                .lki_used(usize::from(row))
+                .ok_or(EmitError::BadOperand(K::CopyStack))?;
+            if u16::from(l.refs) + u16::from(n) > u16::from(u8::MAX - 1) {
+                return Err(EmitError::Capacity(CapacityExceeded {
+                    what: Capacity::Record,
+                    need: u32::from(n),
+                    free: 0,
+                }));
+            }
+        }
+        Ok(rows)
+    }
+
+    /// Journals the rows [`Self::copy_lki_rows`] found, before any write.
+    fn copy_lki_save(&mut self, rows: [(u16, u8); 2], ev: u16) -> Result<(), EmitError> {
         for (row, _) in rows {
             if row != NO_LKI {
                 self.lki_save(usize::from(row), false, ev)?;
             }
         }
-        Ok(rows)
+        Ok(())
     }
 
     /// The write half of [`Self::copy_lki_save`]: raises each row's `refs`.

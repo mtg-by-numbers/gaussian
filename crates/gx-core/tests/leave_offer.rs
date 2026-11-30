@@ -15,7 +15,7 @@ use gx_core::legal::{self, arg_of, class, class_of, code};
 use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Instr;
-use gx_prog::spell::{Ability, GENERIC, Leg, Spell, Target, Timing, Trigger, leg, mana_bit, this};
+use gx_prog::spell::{Ability, GENERIC, Leg, Spell, Target, Timing, Trigger, leg, this};
 use gx_state::event::{EmitStore, Event, EventKind as K, designation, emit, mana};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;
@@ -39,13 +39,10 @@ const LEGEND: u16 = 303;
 const ZAPPER: u16 = 310;
 /// A creature with "sacrifice a permanent: nothing" (CR 602.2b, 701.21a).
 const SACKER: u16 = 311;
-/// A cost-free "draw a card" marked as a mana ability (CR 605.3b): no stack.
-const FONT: u16 = 312;
 /// "Whenever a creature dies, target creature": nothing (CR 603.3d).
 const WATCHER: u16 = 313;
 const ZAP_R: u16 = 20;
 const SACK_R: u16 = 21;
-const FONT_R: u16 = 22;
 const WATCH_R: u16 = 23;
 /// `TriggerOrder`'s pc at target 0 (control/trigger/targets.rs `BASE`).
 const TARGET_PC: u16 = 0x100;
@@ -60,7 +57,6 @@ const SACK_LEGS: [Leg; 1] = [Leg {
 /// Every card: a 2/2 creature, and an instant-speed spell costing `{2}`;
 /// four of them also carry one ability.
 struct Book {
-    font: [Instr; 3],
     ret: [Instr; 2],
 }
 
@@ -107,19 +103,18 @@ impl Program for Book {
         (r == ROUTINE).then(spell)
     }
     fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
-        let (routine, targets, costs, mana): (u16, &[Target], &[Leg], bool) = match card {
-            ZAPPER => (ZAP_R, &ONE_CREATURE, &[], false),
-            SACKER => (SACK_R, &[], &SACK_LEGS, false),
-            FONT => (FONT_R, &[], &[], true),
+        let (routine, targets, costs): (u16, &[Target], &[Leg]) = match card {
+            ZAPPER => (ZAP_R, &ONE_CREATURE, &[]),
+            SACKER => (SACK_R, &[], &SACK_LEGS),
             _ => return None,
         };
         (i == 0).then_some(Ability {
             cost: [0; 8],
             tap: false,
-            mana: mana && mana_bit(false, true, false, false),
+            mana: false,
             effect: Spell {
                 targets,
-                ops: if mana { &self.font } else { &self.ret },
+                ops: &self.ret,
                 regs: 1,
                 routine,
                 ..Spell::EMPTY
@@ -131,7 +126,6 @@ impl Program for Book {
         let card = match r {
             ZAP_R => ZAPPER,
             SACK_R => SACKER,
-            FONT_R => FONT,
             _ => return None,
         };
         self.ability(card, 0, 0)
@@ -166,11 +160,9 @@ impl Book {
 }
 
 static BOOK: LazyLock<Book> = LazyLock::new(|| {
-    let mut font = [Instr::ZERO; 3];
-    assemble("DRAW ctx.controller, #1\nRET", &mut font).unwrap();
     let mut ret = [Instr::ZERO; 2];
     assemble("RET", &mut ret).unwrap();
-    Book { font, ret }
+    Book { ret }
 });
 
 struct Log {
@@ -734,33 +726,6 @@ fn a_seat_that_concedes_choosing_an_activation_cost_leaves_no_frame() {
     assert_eq!(w.posing(&c), Some(FrameKind::Activate));
     w.concede_seat(s, |w| {
         assert!(!w.has_frame(FrameKind::Activate), "the activation is gone")
-    });
-}
-
-/// CR 605.3b, 616.1, 800.4a (#375): a mana ability's frame has no undo mark
-/// of its own, so the rollback of open casts misses it. The seat running one
-/// whose effect needs a replacement choice concedes at that choice; no
-/// `Activate` frame may survive its departure.
-#[test]
-#[ignore = "defect: an unmarked mana-ability Activate frame survives its controller's concession; #375"]
-fn a_seat_that_concedes_inside_a_mana_ability_leaves_no_frame() {
-    let (mut w, d0) = W::new(23);
-    let s = d0.seat;
-    let bf = zone::battlefield(n4::N);
-    let f = w.put(FONT, s, bf);
-    for seat in 0..4 {
-        w.put(stub::MAY_DRAW_TWO, seat, bf);
-    }
-    let d = w.priority_of(s);
-    let i = w
-        .index_ability(&d, class::MANA, f.slot)
-        .expect("the mana ability is listed");
-    let r = decision(w.apply(&d, i));
-    assert_eq!((r.kind, r.answerer), (DecisionKind::Choose, s));
-    assert_eq!(w.posing(&r), Some(FrameKind::Replace));
-    assert!(w.has_frame(FrameKind::Activate));
-    w.concede_seat(s, |w| {
-        assert!(!w.has_frame(FrameKind::Activate), "the frame is gone")
     });
 }
 

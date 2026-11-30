@@ -589,7 +589,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
     // CR 113.7a: once activated, the ability exists apart from its source,
     // so only the proposal needs it (a sacrifice cost moves it, 602.2b).
-    let Some(ab) = frame_ability(cx, f).filter(|_| live || f.pc > stage::PROPOSE) else {
+    // CR 800.4a: a left seat's unmarked mana ability runs no further (#375).
+    let gone = no_stack && (cx.live_mask() >> seat.min(7)) & 1 == 0 && !marked(cx, f);
+    let Some(ab) = frame_ability(cx, f).filter(|_| !gone && (live || f.pc > stage::PROPOSE)) else {
         return abandon(cx, f, no_stack);
     };
     match f.pc {
