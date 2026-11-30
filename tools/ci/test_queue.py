@@ -23,7 +23,7 @@ LIVE = os.path.join(ROOT, ".spike", "ruleset-live.json")
 # Throwaway state lives under the checkout's untracked .spike/, never in a shared temp dir.
 SCRATCH = os.path.join(ROOT, ".spike", "queue-test")
 ENV_ALLOW = ("PATH", "LANG", "LC_ALL")
-WRITE = re.compile(r"^gh (pr edit|pr comment|pr merge|variable set|api -X)")
+WRITE = re.compile(r"^gh (pr merge|variable set|api -X)")
 COMMAND = "@mergifyio queue"
 
 FAKE_GH = r'''#!%(py)s
@@ -69,18 +69,23 @@ elif a[:2] == ["pr", "view"]:
         print(p["base"])
     elif field == "autoMergeRequest":
         print(str(p["auto"]).lower())
-elif a[:2] == ["pr", "edit"]:
-    p, lab = pr(a[2]), opt("--add-label" if "--add-label" in a else "--remove-label")
-    if "--add-label" in a:
-        if lab not in p["labels"]:
-            p["labels"].append(lab)
-        S["clock"] += 1
-        p["labeled"] = "2026-01-01T00:00:%%02dZ" %% S["clock"]
-    elif lab in p["labels"]:
-        p["labels"].remove(lab)
+elif a[:3] == ["api", "-X", "POST"] and a[3].endswith("/labels"):
+    p = pr(a[3].split("/")[-2])
+    lab = a[a.index("-f") + 1].split("=", 1)[1]
+    if lab not in p["labels"]:
+        p["labels"].append(lab)
+    S["clock"] += 1
+    p["labeled"] = "2026-01-01T00:00:%%02dZ" %% S["clock"]
     save()
-elif a[:2] == ["pr", "comment"]:
-    pr(a[2]).setdefault("comments", []).append({"login": S["user"], "body": opt("--body")})
+elif a[:3] == ["api", "-X", "DELETE"] and "/labels/" in a[3]:
+    parts = a[3].split("/")
+    p, lab = pr(parts[-3]), parts[-1]
+    if lab not in p["labels"]:
+        sys.exit(1)
+    p["labels"].remove(lab)
+    save()
+elif a[:3] == ["api", "-X", "POST"] and a[3].endswith("/comments"):
+    pr(a[3].split("/")[-2]).setdefault("comments", []).append({"login": S["user"], "body": a[a.index("-f") + 1].split("=", 1)[1]})
     save()
 elif a[:2] == ["pr", "merge"]:
     pr(a[2])["auto"] = "--auto" in a
@@ -107,6 +112,8 @@ elif a[:2] == ["api", "graphql"]:
     print(S["queue_count"])
 elif a[:2] == ["api", "user"]:
     print(S["user"])
+elif a[0] == "api" and len(a) > 1 and a[1].endswith("/labels") and "/issues/" in a[1]:
+    print("\n".join(pr(a[1].split("/")[-2])["labels"]))
 elif a[0] == "api":
     path = a[1].split("/", 3)[3]
     if path == "rulesets":
@@ -228,10 +235,10 @@ class Add(Sandbox):
         self.assertIn("refused #7: changes protected path docs/glossary.md", out[6])
         self.assertEqual(out[7], "refused #8: not open (MERGED)")
         self.assertEqual(self.writes(), [
-            "gh pr edit 4 --repo owner/repo --add-label queue",
-            "gh pr comment 4 --repo owner/repo --body " + COMMAND,
-            "gh pr edit 5 --repo owner/repo --add-label queue",
-            "gh pr comment 5 --repo owner/repo --body " + COMMAND])
+            "gh api -X POST repos/owner/repo/issues/4/labels -f labels[]=queue",
+            "gh api -X POST repos/owner/repo/issues/4/comments -f body=" + COMMAND,
+            "gh api -X POST repos/owner/repo/issues/5/labels -f labels[]=queue",
+            "gh api -X POST repos/owner/repo/issues/5/comments -f body=" + COMMAND])
 
     def test_add_labels_then_comments_and_a_second_add_does_nothing(self):
         self.put({1: pull()})
@@ -253,7 +260,7 @@ class Add(Sandbox):
                                                       {"login": "other", "body": COMMAND}])})
         r = self.run_queue("add", "1", "2", "3")
         self.assertEqual(r.stdout.splitlines(), ["queued #1", "queued #2", "queued #3"], r.stderr)
-        self.assertEqual(len([c for c in self.writes() if c.startswith("gh pr comment")]), 3)
+        self.assertEqual(len([c for c in self.writes() if "/comments" in c]), 3)
 
     def test_native_engine_refuses_the_default_branch_but_not_another_base(self):
         self.put({1: pull(), 2: pull(base="queue-lab")}, vars={})
@@ -272,7 +279,7 @@ class Add(Sandbox):
         r = self.run_queue("remove", "2")
         self.assertEqual((r.returncode, r.stdout), (0, "removed #2\n"), r.stderr)
         self.assertEqual(self.load()["prs"]["2"]["labels"], [])
-        self.assertEqual(len([c for c in self.writes() if "comment" in c]), 1)  # add's; remove posts none
+        self.assertEqual(len([c for c in self.writes() if "/comments" in c]), 1)  # add's; remove posts none
         self.assertIn("the app takes the pull request out of\nthe queue when the label goes", run_text(QUEUE, "--help"))
 
     def test_a_missing_pr_check_is_a_refusal(self):
@@ -312,10 +319,10 @@ class Hold(Sandbox):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("skipped #9: MERGED", r.stdout)
         self.assertEqual([c for c in self.writes()],
-                         ["gh pr edit 8 --repo owner/repo --add-label queue",
-                          "gh pr comment 8 --repo owner/repo --body " + COMMAND,
-                          "gh pr edit 7 --repo owner/repo --add-label queue",
-                          "gh pr comment 7 --repo owner/repo --body " + COMMAND])
+                         ["gh api -X POST repos/owner/repo/issues/8/labels -f labels[]=queue",
+                          "gh api -X POST repos/owner/repo/issues/8/comments -f body=" + COMMAND,
+                          "gh api -X POST repos/owner/repo/issues/7/labels -f labels[]=queue",
+                          "gh api -X POST repos/owner/repo/issues/7/comments -f body=" + COMMAND])
         self.assertFalse(os.path.exists(self.hold))
         s = self.load()["prs"]
         self.assertLess(s["8"]["labeled"], s["7"]["labeled"])

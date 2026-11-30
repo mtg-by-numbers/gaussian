@@ -121,6 +121,16 @@ check_numbers() {
 	for n in "$@"; do [[ $n =~ ^[0-9]+$ ]] || die "bad pull request number '$n'"; done
 }
 
+# Labels and the queue command go through the REST API: `gh pr edit` and `gh pr comment` also read
+# the retired classic-projects field of a pull request and fail on this repository.
+label_add() { ghq api -X POST "repos/$GX_REPO/issues/$1/labels" -f "labels[]=$GX_QUEUE_LABEL" >/dev/null; }
+# Removing a label that is not there is a 404 from the API: success, as `gh pr edit --remove-label` was.
+label_remove() {
+	ghq api -X DELETE "repos/$GX_REPO/issues/$1/labels/$GX_QUEUE_LABEL" >/dev/null 2>&1 && return 0
+	! ghq api "repos/$GX_REPO/issues/$1/labels" --jq '.[].name' | grep -qx "$GX_QUEUE_LABEL"
+}
+queue_comment() { ghq api -X POST "repos/$GX_REPO/issues/$1/comments" -f "body=$GX_QUEUE_COMMAND" >/dev/null; }
+
 # queued: the labelled open pull requests, "number<TAB>time", in order of labelling.
 queued() {
 	local n when
@@ -162,8 +172,8 @@ protected_hit() {
 
 # enter N: the label, then the queue command as a comment. Prints why and returns 1 on failure.
 enter() {
-	ghq pr edit "$1" --repo "$GX_REPO" --add-label "$GX_QUEUE_LABEL" >/dev/null || { echo "refused #$1: gh could not add the label"; return 1; }
-	ghq pr comment "$1" --repo "$GX_REPO" --body "$GX_QUEUE_COMMAND" >/dev/null || { echo "refused #$1: gh could not post the queue command"; return 1; }
+	label_add "$1" || { echo "refused #$1: gh could not add the label"; return 1; }
+	queue_comment "$1" || { echo "refused #$1: gh could not post the queue command"; return 1; }
 }
 
 # already_queued N: the label is on and the newest comment by the current user is the command.
@@ -227,7 +237,7 @@ cmd_remove() {
 	local n rc=0
 	check_numbers "$@"
 	for n in "$@"; do
-		if ghq pr edit "$n" --repo "$GX_REPO" --remove-label "$GX_QUEUE_LABEL" >/dev/null; then echo "removed #$n"; else echo "failed #$n"; rc=1; fi
+		if label_remove "$n"; then echo "removed #$n"; else echo "failed #$n"; rc=1; fi
 	done
 	return "$rc"
 }
@@ -247,7 +257,7 @@ cmd_hold() {
 	} >"$GX_QUEUE_STATE" || return 1
 	while IFS=$'\t' read -r n _; do
 		[ -n "$n" ] || continue
-		if ghq pr edit "$n" --repo "$GX_REPO" --remove-label "$GX_QUEUE_LABEL" >/dev/null; then echo "held #$n"; else echo "failed to unlabel #$n"; rc=1; fi
+		if label_remove "$n"; then echo "held #$n"; else echo "failed to unlabel #$n"; rc=1; fi
 	done <<<"$rows"
 	echo "hold: $reason ($GX_QUEUE_STATE)"
 	return "$rc"
