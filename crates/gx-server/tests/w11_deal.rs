@@ -294,3 +294,48 @@ fn a_library_that_is_not_the_deck_is_refused() {
     let e = h.create(&bad).expect_err("refused");
     assert!(e.contains("seat 1") && e.contains("no such card"), "{e}");
 }
+
+/// Issue 719: a deal seed from 2^63 to 2^64 - 1 creates a table, the record
+/// keeps it, and the record resumes with every hash verified; -1 and 1.5
+/// are refused naming the seed.
+#[test]
+fn a_deal_seed_above_i64_is_kept_and_replays() {
+    for seed in [u64::MAX, 1 << 63] {
+        let records = dir(&format!("seed-{seed}"));
+        let Some((mut h, r)) = rig(42, Some(records.clone())) else {
+            return;
+        };
+        let deal = deal_json(&r, 1, reversed).replace(r#""seed":7"#, &format!(r#""seed":{seed}"#));
+        let line = create_line(&format!(r#""start_choice":false,{deal}"#));
+        let out = h.create(&line).unwrap_or_else(|e| panic!("{seed}: {e}"));
+        let id = wire::read(&out)
+            .ok()
+            .and_then(|v| v.get("game").and_then(Value::str).map(String::from))
+            .expect("a game id");
+        let s = session(&mut h);
+        assert_eq!(s.setup().deal.as_ref().map(|d| d.seed), Some(seed));
+        for _ in 0..20 {
+            play_one(s);
+        }
+        let live = s.chain();
+        let export = s.export();
+        assert!(export.contains(&format!(r#""seed":{seed},"#)), "{export}");
+        let rp = gx_server::real::commander().unwrap().unwrap();
+        let again =
+            Session::replay(&rp.book, rp.names.clone(), &export).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(again.chain(), live);
+        let (mut h2, _) = rig(42, Some(records)).expect("release");
+        let k = h2.resume(&id).unwrap_or_else(|e| panic!("{e}"));
+        let resumed = h2.games.get_mut(&k).and_then(|g| g.session.as_mut());
+        assert_eq!(resumed.expect("session").chain(), live);
+    }
+    let Some((mut h, r)) = rig(42, None) else {
+        return;
+    };
+    for bad in ["-1", "1.5"] {
+        let deal = deal_json(&r, 1, reversed).replace(r#""seed":7"#, &format!(r#""seed":{bad}"#));
+        let e = h.create(&create_line(&deal)).expect_err(bad);
+        assert!(e.contains("seed"), "{bad}: {e}");
+    }
+    assert!(h.games.is_empty());
+}

@@ -86,3 +86,22 @@ mod sha256 {
         );
     }
 }
+
+mod json_u64 {
+    use gx_front::json::*;
+
+    #[test]
+    fn an_unsigned_integer_above_i64_keeps_its_value() {
+        let v = parse(b"[18446744073709551615,9223372036854775808,9223372036854775807,-1,1.5,18446744073709551616]")
+            .expect("parses");
+        let a = v.arr().expect("array");
+        assert_eq!(a[0].uint(), Some(u64::MAX));
+        assert_eq!(a[1].uint(), Some(1 << 63));
+        assert_eq!(a[1].int(), None);
+        assert_eq!(a[2].int(), Some(i64::MAX));
+        assert_eq!(a[2].uint(), Some(i64::MAX as u64));
+        assert_eq!(a[3].uint(), None);
+        assert_eq!(a[4].uint(), None);
+        assert_eq!(a[5].uint(), None, "one past u64::MAX is a float");
+    }
+}

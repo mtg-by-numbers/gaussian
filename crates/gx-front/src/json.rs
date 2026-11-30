@@ -3,7 +3,7 @@
 //! The workspace has no JSON crate and the build-time crates take no
 //! third-party one (AGENTS.md), so this is a small hand-written reader:
 //! RFC 8259 values, objects kept in their written order (no hashing, D-rule
-//! "no nondeterminism"), numbers as `f64` with an exact `i64` when integral.
+//! "no nondeterminism"), numbers as `f64` with an exact `i64` (or `u64` above `i64::MAX`) when integral.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -16,6 +16,8 @@ pub enum Value {
     Bool(bool),
     /// An integral number that fits `i64`.
     Int(i64),
+    /// An integral number above `i64::MAX` that fits `u64`.
+    Uint(u64),
     /// Any other number.
     Num(f64),
     /// A string.
@@ -54,6 +56,14 @@ impl Value {
     pub fn int(&self) -> Option<i64> {
         match self {
             Value::Int(i) => Some(*i),
+            _ => None,
+        }
+    }
+    /// The unsigned integer, if this is one in `0..=u64::MAX`.
+    pub fn uint(&self) -> Option<u64> {
+        match self {
+            Value::Int(i) => u64::try_from(*i).ok(),
+            Value::Uint(u) => Some(*u),
             _ => None,
         }
     }
@@ -274,6 +284,9 @@ impl P<'_> {
             .map_err(|_| self.err("a number"))?;
         if integral && let Ok(i) = s.parse::<i64>() {
             return Ok(Value::Int(i));
+        }
+        if integral && let Ok(u) = s.parse::<u64>() {
+            return Ok(Value::Uint(u));
         }
         s.parse::<f64>()
             .map(Value::Num)

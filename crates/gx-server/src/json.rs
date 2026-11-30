@@ -103,6 +103,13 @@ impl Out {
         self
     }
 
+    /// Member `k`: an unsigned integer.
+    pub fn uint(&mut self, k: &str, v: u64) -> &mut Self {
+        self.key(k);
+        let _ = write!(self.s, "{v}");
+        self
+    }
+
     /// Member `k`: a string.
     pub fn str(&mut self, k: &str, v: &str) -> &mut Self {
         self.key(k);

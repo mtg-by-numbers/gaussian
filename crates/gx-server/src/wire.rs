@@ -28,6 +28,17 @@ pub fn int(v: &Value, k: &str) -> Option<i64> {
     v.get(k).and_then(Value::int)
 }
 
+/// Member `k` as an unsigned integer, `0..=u64::MAX`.
+pub fn uint(v: &Value, k: &str) -> Option<u64> {
+    v.get(k).and_then(Value::uint)
+}
+
+/// A seed as a record or `replay` line holds it: unsigned, or (older
+/// writers cast the 64 bits to `i64`) a negative integer of the same bits.
+fn seed(v: &Value, k: &str) -> Option<u64> {
+    uint(v, k).or_else(|| int(v, k).map(|i| i as u64))
+}
+
 /// `hello`: a seat joins game `game` with its token.
 pub fn hello(game: &str, seat: u8, token: &str) -> String {
     let mut o = Out::new();
@@ -115,7 +126,7 @@ fn lists(o: &mut Out, k: &str, l: &[Vec<u16>]) {
 /// The setup object, as the `replay` line and the game record write it.
 pub fn write_setup(o: &mut Out, s: &Setup) {
     o.obj_at("setup");
-    o.int("seed", s.seed as i64)
+    o.uint("seed", s.seed)
         .int("life", i64::from(s.life))
         .int("format", i64::from(s.format));
     o.bool("autopay", s.autopay);
@@ -126,7 +137,7 @@ pub fn write_setup(o: &mut Out, s: &Setup) {
     lists(o, "commanders", &s.commanders);
     if let Some(d) = &s.deal {
         o.obj_at("deal")
-            .int("seed", d.seed as i64)
+            .uint("seed", d.seed)
             .int("toss", i64::from(d.toss));
         lists(o, "libraries", &d.libraries);
         o.end_obj();
@@ -188,12 +199,12 @@ pub fn read_setup(s: &Value) -> Result<Setup, String> {
         format: int(s, "format")
             .and_then(|x| u8::try_from(x).ok())
             .ok_or("replay: format")?,
-        seed: int(s, "seed").ok_or("replay: seed")? as u64,
+        seed: seed(s, "seed").ok_or("replay: seed")?,
         autopay: matches!(s.get("autopay"), Some(Value::Bool(true))),
         start_choice: matches!(s.get("start_choice"), Some(Value::Bool(true))),
         deal: match s.get("deal") {
             Some(d) => Some(crate::deal::Deal {
-                seed: int(d, "seed").ok_or("replay: deal seed")? as u64,
+                seed: seed(d, "seed").ok_or("replay: deal seed")?,
                 toss: int(d, "toss")
                     .and_then(|x| u8::try_from(x).ok())
                     .ok_or("replay: deal toss")?,
