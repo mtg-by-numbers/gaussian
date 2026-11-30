@@ -131,6 +131,7 @@ pub fn lobby_creator(
             format: 0,
             seed: seeds.game,
             autopay: cfg.autopay,
+            ..Default::default()
         };
         let session = Session::new(Book::Own(Box::new(l.book)), l.names, setup).map_err(e500)?;
         let id = hex().map_err(e500)?;

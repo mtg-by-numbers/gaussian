@@ -152,7 +152,7 @@ sequenceDiagram
 
 | `t` | Members | Server's answer |
 |---|---|---|
-| `create` | `v` 1, `format` (a `gx_prog::format` row), `seats` (four of `human`, `fixed`, `random`), `autopay` | `created`, then the connection closes; or `refused` ("server full: games", a bad format or seat kind) |
+| `create` | `v` 1, `format` (a `gx_prog::format` row), `seats` (four of `human`, `fixed`, `random`), `autopay`, `start_choice` (default true), `deal` (optional, see "Fixed deal") | `created`, then the connection closes; or `refused` ("server full: games", a bad format or seat kind) |
 | `hello` | `v` 1, `game`, `seat`, `token` | `welcome`, then `table` while the table waits for decks, else `view` and the `decision` if it is this seat's; or `refused` and the connection closes. A game the server does not hold but has recorded is resumed by replay first |
 | `deck` | `v`, `main` (names, or `[name, count]` pairs), `commanders` (names) | `table` to every person seated; or `refused` naming the first failure: an unknown card, over 100 cards, or the deck check's error (`Size`, `Copies`, `CommanderCount`, ...) |
 | `answer` | `v`, `tag`, `ids` (one id, or several for a declaration) | the next `update`s and `decision`, or `refused` |
@@ -341,6 +341,24 @@ the same event hash at every entry, with concessions at many points (tested,
 (answers only) are still read. The game record of
 [18](18-production-service.md) is the same entries, one line each, with the
 event hash after each.
+
+**Fixed deal.** A `create` may carry `"deal":{"seed":u64,"toss":seat,
+"libraries":[[name,...] x 4]}` for reproducible and cross-engine games. Each
+library lists a seat's cards top first and must be that seat's deck less its
+commanders as a multiset (CR 103.3, 103.5); otherwise the `create` is
+refused naming the seat and the first card that does not match, and a bot
+seat is checked at once, a person's deck when the table starts. `toss` is
+the seat that wins the random result (CR 103.1). A dealt table runs every
+transition with a recorded chance source: the toss, each seat's first
+shuffle (the permutation that makes the named library) and every later
+result (from `seed`) are stored in their events, so a replay never reads a
+generator ([`deal.rs`](../../crates/gx-server/src/deal.rs); tested in
+[`w11_deal.rs`](../../crates/gx-server/tests/w11_deal.rs)). `start_choice`
+(default true) makes the toss winner choose the starting seat through one
+`choose` listing the four seats (CR 103.1) before any hand is dealt; `false`
+makes the toss winner start. Both are part of the setup the record and the
+export carry (`start_choice`, `deal`; absent means off). The reference web
+client's tables still draw the starting seat.
 
 ### Read-sets, costs and allocation
 

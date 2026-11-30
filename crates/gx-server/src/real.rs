@@ -55,6 +55,7 @@ pub fn bench_game(
         format: 0,
         seed,
         autopay,
+        ..Default::default()
     };
     Ok(Some((r.book, r.names, setup)))
 }
@@ -84,6 +85,7 @@ pub fn setup(r: &Real, seed: u64, autopay: bool) -> Setup {
         format: 0,
         seed,
         autopay,
+        ..Default::default()
     }
 }
 
@@ -131,6 +133,7 @@ pub fn commander_setup(r: &RealCmdr, seed: u64) -> Setup {
         format: 0,
         seed,
         autopay: true,
+        ..Default::default()
     }
 }
 

@@ -100,6 +100,7 @@ fn play(cost: u8, seed: u64, mut bots: [Policy; N]) -> (Session<RealBook>, u32) 
         format: 0,
         seed,
         autopay: false,
+        ..Default::default()
     };
     let names = vec![String::new(); 3];
     let mut s = Session::new(book(cost), names, setup).unwrap_or_else(|e| panic!("{e}"));

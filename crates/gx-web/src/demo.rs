@@ -68,6 +68,7 @@ pub fn game(seed: u64, autopay: bool) -> Result<(ScenarioProgram, Vec<String>, S
         format: 0,
         seed,
         autopay,
+        ..Default::default()
     };
     Ok((prog, names, setup))
 }

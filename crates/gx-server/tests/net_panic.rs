@@ -163,6 +163,7 @@ fn hosted() -> (Arc<Shared<Boom>>, Key, u8, Arc<AtomicBool>) {
         format: 0,
         seed: 1,
         autopay: false,
+        ..Default::default()
     };
     let mut s = Session::new(prog, vec![String::new(); 2], setup).unwrap_or_else(|e| panic!("{e}"));
     // Past the mulligans to a priority decision: answering it lists the

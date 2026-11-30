@@ -15,7 +15,7 @@
 //! [13-multiplayer.md](../../../docs/hld/13-multiplayer.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use gx_core::control::game::{self, Options};
-use gx_core::control::{Decision, DecisionKind, Env, Outcome, StepError, StoreRng, apply, step};
+use gx_core::control::{Decision, DecisionKind, Env, Outcome, StepError, StoreRng};
 use gx_core::legal;
 use gx_state::event::{EmitStore, Event};
 use gx_state::journal::Full;
@@ -25,6 +25,7 @@ use gx_state::zone;
 use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
 
+use crate::deal::{Deal, Dealt};
 use crate::json::Out;
 use crate::posed::{self, Posed};
 use crate::record::{self, Collect};
@@ -57,6 +58,11 @@ pub struct Setup {
     pub seed: u64,
     /// The automatic-payment game option (05).
     pub autopay: bool,
+    /// The winner of the random result chooses the starting seat (CR
+    /// 103.1); `false` keeps the random result as the starting seat.
+    pub start_choice: bool,
+    /// A fixed deal (17 "Fixed deal"): every transition runs with it.
+    pub deal: Option<Deal>,
 }
 
 /// A seat's answer: one option id, or several for a declaration.
@@ -141,6 +147,7 @@ struct Snap {
     log: Collect,
     state: State,
     decisions: u64,
+    dealt: Option<Dealt>,
 }
 
 /// One seated game.
@@ -163,6 +170,8 @@ pub struct Session<P: Program> {
     out: [Vec<String>; N],
     seq: u64,
     decisions: u64,
+    /// The fixed deal's source, when the table has one (else the store's).
+    dealt: Option<Dealt>,
 }
 
 /// The wire name of a decision kind.
@@ -194,6 +203,10 @@ impl<P: Program> Session<P> {
         }
         let mut g = Box::new(St::EMPTY);
         g.set_rng(&Xoshiro256::from_seed(setup.seed));
+        let dealt = match &setup.deal {
+            Some(d) => Some(Dealt::new(d, &setup.decks, &names)?),
+            None => None,
+        };
         let mut s = Self {
             g,
             d: Box::new(Dv::ZERO),
@@ -211,6 +224,7 @@ impl<P: Program> Session<P> {
             out: Default::default(),
             seq: 0,
             decisions: 0,
+            dealt,
         };
         s.start().map_err(|e| format!("start: {e:?}"))?;
         let o = s.engine(None).map_err(|e| format!("first step: {e:?}"))?;
@@ -231,40 +245,57 @@ impl<P: Program> Session<P> {
             autopay: self.setup.autopay,
         };
         let cmdr = lists.iter().any(|l| !l.is_empty());
-        let mut src = StoreRng;
-        let mut env = Env::new(&mut src, &self.prog, &mut *self.x);
-        let mut cx = gx_core::control::Ctx::<Full, Collect, St, StoreRng>::new(
-            &mut self.g,
-            &mut self.d,
-            &mut self.log,
-            &mut env,
-        );
-        if cmdr {
-            gx_core::control::commander::start_with(&mut cx, &setup, &lists, options)
-        } else {
-            game::start_with(&mut cx, &setup, options)
+        let ask = self.setup.start_choice;
+        match self.dealt.as_mut() {
+            Some(src) => {
+                let mut env = Env::new(src, &self.prog, &mut *self.x);
+                let mut cx = gx_core::control::Ctx::<Full, Collect, St, Dealt>::new(
+                    &mut self.g,
+                    &mut self.d,
+                    &mut self.log,
+                    &mut env,
+                );
+                crate::deal::begin(&mut cx, &setup, &lists, options, cmdr, ask)
+            }
+            None => {
+                let mut src = StoreRng;
+                let mut env = Env::new(&mut src, &self.prog, &mut *self.x);
+                let mut cx = gx_core::control::Ctx::<Full, Collect, St, StoreRng>::new(
+                    &mut self.g,
+                    &mut self.d,
+                    &mut self.log,
+                    &mut env,
+                );
+                crate::deal::begin(&mut cx, &setup, &lists, options, cmdr, ask)
+            }
         }
     }
 
-    /// One engine transition: `step`, or `apply` of `(tag, index)`.
+    /// One engine transition: `step`, or `apply` of `(tag, index)`; with
+    /// the table's fixed deal as the chance source when it has one.
     fn engine(&mut self, answer: Option<(u32, u16)>) -> Result<Outcome, StepError> {
-        let mut src = StoreRng;
-        let mut env = Env::new(&mut src, &self.prog, &mut *self.x);
-        match answer {
-            None => step::<Full, Collect, St, StoreRng>(
-                &mut self.g,
-                &mut self.d,
-                &mut self.log,
-                &mut env,
-            ),
-            Some((tag, i)) => apply::<Full, Collect, St, StoreRng>(
-                &mut self.g,
-                &mut self.d,
-                &mut self.log,
-                &mut env,
-                tag,
-                i,
-            ),
+        match self.dealt.as_mut() {
+            Some(src) => {
+                let mut env = Env::new(src, &self.prog, &mut *self.x);
+                crate::deal::transition::<Dealt>(
+                    &mut self.g,
+                    &mut self.d,
+                    &mut self.log,
+                    &mut env,
+                    answer,
+                )
+            }
+            None => {
+                let mut src = StoreRng;
+                let mut env = Env::new(&mut src, &self.prog, &mut *self.x);
+                crate::deal::transition::<StoreRng>(
+                    &mut self.g,
+                    &mut self.d,
+                    &mut self.log,
+                    &mut env,
+                    answer,
+                )
+            }
         }
     }
 
@@ -362,6 +393,7 @@ impl<P: Program> Session<P> {
             log: self.log.clone(),
             state: self.state.clone(),
             decisions: self.decisions,
+            dealt: self.dealt.clone(),
         }
     }
 
@@ -373,6 +405,7 @@ impl<P: Program> Session<P> {
         self.log = s.log;
         self.state = s.state;
         self.decisions = s.decisions;
+        self.dealt = s.dealt;
         // A store copied in place clears the legal list's tag (04 "Flow").
         let mut src = StoreRng;
         let env = Env::new(&mut src, &self.prog, &mut *self.x);
