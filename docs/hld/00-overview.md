@@ -44,6 +44,7 @@ flowchart LR
     scen --> web
     log --> server
     bench --> server
+    bench --> web
   end
   state --> blob
   view --> enc
@@ -137,7 +138,7 @@ not listed here does not exist.
 | | `real` | the bench's real-card game as a setup | `table` |
 | | `record`, `table` | the game record (pins, setup, answers, leaves; append, replay, resume); tables, seats and deck checks before a session exists | `table`, `decision` |
 | `gx-client` | `wasm`, `adapter`, `term` | the browser client, the gorge client adapter and the terminal client | `decision` |
-| `gx-web` | `serve`, `http`, `table`, `ask`, `board`, `frames`, `out`, `demo` | the reference web client's server over `gx-server` sessions; `demo` serves invented cards through `gx-scenario` | `decision`, `table` |
+| `gx-web` | `serve`, `http`, `table`, `ask`, `board`, `frames`, `out`, `demo`, `book`, `carddb`, `decks`, `files`, `lobby`, `pool`, `reference` | the reference web client's server over `gx-server` sessions; the lobby routes, the deck store, the card pool a table's program is linked from (`gx-bench`, `gx-compile`) and the card facts read at run time; `demo` serves invented cards through `gx-scenario` | `decision`, `table` |
 | `gx-bench` | `transition`, `suite` | instruction counts per transition (differenced counts) | `check` |
 | `gx-alloc` | `check`, `pool` | allocation sign-off, memory pools over jemalloc | `table` |
 

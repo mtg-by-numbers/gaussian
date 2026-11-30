@@ -3,8 +3,12 @@
 You write design docs for **gaussian**, a fresh rules-first Magic: The Gathering
 engine suite in Rust. Nothing is built yet: you design where each rule of the
 Comprehensive Rules (CR, edition 2026-11-06) lives in the engine, and judge how
-four reference engines handle it. Your docs become the checked-in HLD; epics and
-stories are filed from them, so be concrete.
+four reference engines handle it. Your docs become the checked-in HLD; stories are
+filed as GitHub issues from them, so be concrete. A design doc holds no "Open
+questions", "Epics and stories", "Glossary additions" or "Module map additions"
+section: an open question is a GitHub issue with the `question` label, a story is an
+issue, a new term is a row of `docs/glossary.md`, and a new module is a row of the
+module map in `docs/hld/00-overview.md`.
 
 Worktree (write only here): the spike worktree your lead names.
 
@@ -102,7 +106,8 @@ for bar and line charts (category labels in quotes). One idea per diagram.
 
 - Write only your own files, listed in your assignment, inside the worktree. Never
   edit the README, glossary, overview, templates, tools or another agent's docs:
-  propose changes under *Glossary additions* or *Module map additions* in your doc.
+  name each glossary row and module-map row you need in your final message, for the
+  lead to add to `docs/glossary.md` and `docs/hld/00-overview.md`.
 - Do not run git. The spike lead commits.
 - Copy nothing: no code from any engine, no CR text beyond rule titles, no card text.
 - Mention nothing outside the engine suite in the overview (no private, companion
@@ -115,6 +120,7 @@ for bar and line charts (category labels in quotes). One idea per diagram.
 
 ## Final message (at most 300 words)
 
-Files written; `check.py <your groups>` result line; glossary and module-map
-additions you proposed; the three most important open questions you found; any
-engine verdict you think is surprising.
+Files written; `check.py <your groups>` result line; the glossary rows and module-map
+rows you need (named, for the lead to add); the three most important open questions you
+found, each as a GitHub issue with the `question` label (or its title, when you cannot
+file it); any engine verdict you think is surprising.

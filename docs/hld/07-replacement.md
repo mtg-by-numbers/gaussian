@@ -385,7 +385,7 @@ colours are not read.
 | `Replace` frame | `CONTROLLER`, `OWNER` (decider), `TURN` (APNAP order) | `CONTROL` (frame push with the staged batch, registers, pop) |
 | entry routine | the routine's compiled read-set | the write-set of the events it emits |
 | shield use, end (`ShieldUse`, `ShieldEnd`; `CeAdd` and `CeEnd` write `CE` only) | `SHIELDS` | `SHIELDS` |
-| index refresh for a slot | `ZONE`, `CHARS_ABILITIES`, `PHASING`, `COUNTERS` (shield and finality counters only), `CE`, `SHIELDS` | `repl_index` (view) |
+| index refresh for a slot | `SLOT_INPUTS` (`crates/gx-view/src/repl_index.rs`): `ZONE`, `INCARNATION`, `CHARS_BASE`, `PHASING`, `FACE_DOWN`, `DESIGNATION`; and `SEAT_INPUTS` (same file): `SHIELDS`, `CE` | `repl_index` (view) |
 
 ### Incremental behaviour
 
