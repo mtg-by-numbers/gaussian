@@ -7,8 +7,10 @@
 # the culprit leaves the queue.
 #
 # BASE: this file queues pull requests to `queue-lab` only (the lab of the design's migration
-# step 2). The cutover (step 3, the owner's) changes the two `base=` lines to `main`; rollback
-# changes them back. Nothing here matches a pull request to main until then.
+# step 2). After the go decision a pull request widens the two `base=` lines to main as well; it
+# does nothing by itself, because entry needs the label and tools/ci/queue.sh refuses to label a
+# pull request to main while QUEUE_ENGINE is native. The cutover and the rollback are then
+# settings only (ops/queue/README.md).
 queue_rules:
   - name: default
     queue_conditions:
