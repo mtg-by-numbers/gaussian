@@ -1,0 +1,26 @@
+# The pinned tools the gate runs with. tools/toolchain.sh fetches them into a cache outside the
+# checkout, checks each download against the sha256 here and links it from .bin/. Flat on purpose
+# ([section] and key = "value" lines only): the gate's first step reads it with sed, before any
+# Python exists. Each sha256 is the publisher's, for the Linux x86_64 and aarch64 asset.
+
+# python-build-standalone's install_only build of CPython, from release `release`.
+[python]
+version = "3.12.16"
+release = "20261110"
+sha256_x86_64 = "c2f87d4b4e8db3abddb0f116c6ccfc503d0cbdbb9ee8faacddad1b679ec12e99"
+sha256_aarch64 = "4792f81750282597fb2a3389fe18b945ed2ba6aad5e45ad406d122c58cb33081"
+
+# The reference client's Node line (its own CI runs Node 24), nodejs.org's Linux tarball.
+[node]
+version = "24.22.3"
+sha256_x86_64 = "061ec3e3062115705b56b51fa9cc330ab50d34b6969387d4e4b1a50c6809acc2"
+sha256_aarch64 = "261af2af250dfd7e9f25cf151d1b2713a0adf8f10a9ad116c4947f68627affe8"
+
+[bazelisk]
+version = "v1.30.0"
+sha256_x86_64 = "a248ae2b2b62b5baebb748f6fba7203bff1a27e5d01b55399a8406744cb539e8"
+sha256_aarch64 = "b2bcc040c213b44586b121bda6d983c35df121b917c3a7a66fb16f2fa0df1a4f"
+
+# Not fetched (the gate workflow installs it): `check` fails on an older valgrind on PATH.
+[valgrind]
+min = "3.22"

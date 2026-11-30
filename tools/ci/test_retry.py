@@ -1,0 +1,77 @@
+"""Tests for the gate's re-run decision (tools/ci/retry_decide.py) and for how a bazel-test step
+whose failed tests all timed out is told apart from a failure (tools/static/test_times.py
+--timed-out), on logs and build events written the way GitHub and Bazel write them.
+
+    python3 -m unittest tools/ci/test_retry.py
+"""
+import json, os, subprocess, sys, tempfile, unittest
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.join(ROOT, "tools", "ci"))
+from retry_decide import decide  # noqa: E402
+
+# `gh run view --log-failed` lines: job, step, time, text.
+PREFIX = "gate\tgate\t2026-11-29T10:00:%02d.0000000Z "
+KILLED = [
+    "== toolchain-pin [tier: hard]",
+    "toolchain: python 3.12.16, node 24.22.3, bazelisk v1.30.0, valgrind 3.22.0 (min 3.22)",
+    "== toolchain-pin: rc=0 1s",
+    "== toolchain [tier: hard]",
+    "##[error]The runner has received a shutdown signal. This can happen when the runner service is stopped, or a manually started runner is canceled.",
+    "##[error]Process completed with exit code 143.",
+]
+
+
+def log(*lines):
+    return "\n".join(PREFIX % i + line for i, line in enumerate(lines)) + "\n"
+
+
+def timed_out(*results):
+    """test_times.py --timed-out over build events holding these (label, status) test summaries."""
+    with tempfile.NamedTemporaryFile("w", suffix=".json", dir=os.path.join(ROOT, ".spike"), delete=False) as f:
+        f.write(json.dumps({"id": {"started": {}}, "started": {"uuid": "u"}}) + "\n")
+        for label, status in results:
+            summary = {"totalRunCount": 1} if status == "NO_STATUS" else {"overallStatus": status}
+            f.write(json.dumps({"id": {"testSummary": {"label": label}}, "testSummary": summary}) + "\n")
+    try:
+        p = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "static", "test_times.py"), "--timed-out", f.name],
+                           capture_output=True, text=True, timeout=60)
+    finally:
+        os.remove(f.name)
+    return p.returncode, p.stdout.strip()
+
+
+class Retry(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(os.path.join(ROOT, ".spike"), exist_ok=True)
+
+    def test_killed_without_a_verdict_is_rerun(self):
+        # A runner restart SIGTERMed the job 30 s in: exit 143, no verdict line.
+        verdict, why = decide("failure", "1", "pull_request", log(*KILLED))
+        self.assertEqual(verdict, "rerun", why)
+
+    def test_only_a_timed_out_test_is_a_timeout_and_rerun(self):
+        rc, tests = timed_out(("//crates/gx-a:fast", "PASSED"), ("//crates/gx-a:slow", "TIMEOUT"))
+        self.assertEqual((rc, tests), (0, "//crates/gx-a:slow"))
+        verdict, why = decide("failure", "1", "pull_request", log("gate: total 900s", "gate: TIMEOUT " + tests))
+        self.assertEqual((verdict, why), ("rerun", "gate: TIMEOUT //crates/gx-a:slow"))
+
+    def test_a_timeout_with_an_assertion_failure_fails_and_is_skipped(self):
+        rc, _ = timed_out(("//crates/gx-a:slow", "TIMEOUT"), ("//crates/gx-a:wrong", "FAILED"))
+        self.assertEqual(rc, 1)
+        verdict, _ = decide("failure", "1", "pull_request", log("== bazel-test: rc=3 400s", "gate: FAIL bazel-test"))
+        self.assertEqual(verdict, "skip")
+
+    def test_a_second_attempt_is_skipped(self):
+        self.assertEqual(decide("failure", "2", "pull_request", log("gate: TIMEOUT //crates/gx-a:slow"))[0], "skip")
+        self.assertEqual(decide("failure", "2", "pull_request", log(*KILLED))[0], "skip")
+
+    def test_the_queue_and_a_superseded_run_are_skipped(self):
+        self.assertEqual(decide("failure", "1", "merge_group", log(*KILLED))[0], "skip")
+        self.assertEqual(decide("cancelled", "1", "pull_request", "", superseded=True)[0], "skip")
+        self.assertEqual(decide("success", "1", "pull_request", log("gate: PASS"))[0], "skip")
+
+
+if __name__ == "__main__":
+    unittest.main()

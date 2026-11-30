@@ -30,7 +30,7 @@ A busy runner is left alone unless `--gone`. Tests: `python3 -m unittest ops/run
 
 | requirement | needed |
 |---|---|
-| python3 | 3.11 or newer (`tomllib`: `tools/gen/test_gen.py`, `tools/spike/spec_check.py`); CI runs 3.12 |
+| python3, node | not needed: the gate fetches `tools/toolchain.toml`'s versions itself ([CI and the gate](../../AGENTS.md#ci-and-the-gate)); the row shows what the box has |
 | git, curl | any |
 | C compiler, valgrind | any; `bootstrap` installs them with `sudo -n apt-get` |
 | rustup | `bootstrap` installs it; the gate installs the pinned toolchain itself |

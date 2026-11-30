@@ -145,11 +145,12 @@ class Check(Box):
         self.assertEqual(rc, 0, out)
         self.assertRegex(out, r"valgrind\s+none\s+any\s+will install")
 
-    def test_old_python_fails(self):
+    def test_python_and_node_are_fetched_by_the_gate(self):
         write(os.path.join(self.root, "py"), "3.10\n")
         rc, out = self.worker("check", "local")
-        self.assertEqual(rc, 1, out)
-        self.assertRegex(out, r"python3\s+3\.10.*MISSING")
+        self.assertEqual(rc, 0, out)
+        self.assertRegex(out, r"python3\s+3\.10\s+gate fetches 3\.\d+\.\d+\s+ok")
+        self.assertRegex(out, r"node\s+none\s+gate fetches \d+\.\d+\.\d+\s+ok")
 
     def test_unreachable_group_fails(self):
         write(os.path.join(self.root, "nogroup"), "")
@@ -183,7 +184,7 @@ class Bootstrap(Box):
         self.assertEqual(self.org_names(), ["gaussian-runner-3", "other-7", "gaussian-runner-4", "gaussian-runner-5"])
 
     def test_missing_requirement_changes_nothing(self):
-        write(os.path.join(self.root, "py"), "3.9\n")
+        write(os.path.join(self.root, "nogroup"), "")
         rc, out = self.worker("bootstrap", "local")
         self.assertEqual(rc, 1, out)
         self.assertEqual(self.lines("events.log"), [])

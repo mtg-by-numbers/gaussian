@@ -13,7 +13,7 @@
 # skips the tool install (the tests set it).
 #
 # cargo-mutants copies the whole source tree into $TMPDIR before it builds, and /tmp can be RAM on
-# a CI host; a run cancelled mid-way (the report job cancels in progress) never removes its copy.
+# a CI host; a run cancelled or killed mid-way never removes its copy.
 # So mutants gets a scratch directory on disk under target/ (REPORT_SCRATCH), sweeps what earlier
 # killed runs left there, removes its own copy on exit and on SIGTERM/SIGINT, and sweeps leaked
 # copies in LEGACY_TMP (default /tmp) that no process is using. A SIGKILL leaves its copy for the

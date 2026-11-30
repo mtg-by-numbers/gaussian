@@ -8,14 +8,16 @@
 #   tools/web/client.sh OUT [assemble|check|all]
 #
 #   assemble  OUT/web is the pinned client with the overlay applied, plus the few
-#             files outside web/ its own tests read; then npm ci
+#             files outside web/ its own tests read; then npm ci, and the Chromium its
+#             unit tests launch (Playwright's cache, ~/.cache/ms-playwright)
 #   check     the client's own type check, lint, unit tests and build (the bundle
 #             lands in OUT/server/gorged/webdist, the directory gx-web --web serves)
 #   all       both (the default)
 #
 # The source is downloaded at the pin, or copied from a local checkout of the
 # reference project named by GX_CLIENT_SRC (read only; it must be at the pin).
-# OUT must not be under /tmp; a directory under .spike/ is the usual choice.
+# OUT must not be under /tmp; a directory under .spike/ is the usual choice. Exit status 3:
+# a download (the source, npm packages, Chromium) failed.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -40,6 +42,14 @@ extras=(
 	server/host/manabrewhttp/testdata/golden/2seat.ndjson.gz
 )
 
+# fetched CMD...: a download; when it fails the script exits 3 (tools/gate.sh tells it apart).
+fetched() {
+	"$@" || {
+		echo "client: download failed: $*" >&2
+		exit 3
+	}
+}
+
 assemble() {
 	rm -rf "$out/web"
 	mkdir -p "$out"
@@ -50,7 +60,7 @@ assemble() {
 		local tgz="$out/src.tar.gz" base
 		base=${url#https://github.com/}
 		echo "client: downloading $base at $sha"
-		curl -fsSL "https://codeload.github.com/$base/tar.gz/$sha" -o "$tgz"
+		fetched curl -fsSL "https://codeload.github.com/$base/tar.gz/$sha" -o "$tgz"
 		tar -C "$out" -xzf "$tgz" --strip-components=1 --wildcards '*/web' "${extras[@]/#/*/}"
 		rm -f "$tgz"
 	fi
@@ -59,7 +69,7 @@ assemble() {
 	(cd "$out/web" && sha256sum -c --quiet "$root/deploy/client/replaced.sha256")
 	cp -R "$root/deploy/client/overlay/." "$out/web/"
 	mkdir -p "$out/server/gorged"
-	(cd "$out/web" && npm ci --no-audit --no-fund)
+	(cd "$out/web" && fetched npm ci --no-audit --no-fund && fetched bash ../scripts/ensure-playwright.sh)
 }
 
 check() {

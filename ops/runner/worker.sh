@@ -27,9 +27,8 @@ GROUP=${GAUSSIAN_RUNNER_GROUP:-gaussian}
 WAIT=${WORKER_WAIT:-120}
 POLL=${WORKER_POLL:-3}
 
-# What the gate needs. Python 3.11 for tomllib (tools/gen/test_gen.py, tools/spike/spec_check.py);
-# CI runs 3.12. The sizes are what a gate run uses with room to spare.
-MIN_PY=3.11
+# What the gate needs. Python and Node are not among them: the gate fetches the versions in
+# tools/toolchain.toml itself. The sizes are what a gate run uses with room to spare.
 MIN_WORK_GB=20
 MIN_TMP_GB=4
 MIN_CORES=4
@@ -71,6 +70,7 @@ PROBE=$(
 v() { command -v "$1" >/dev/null 2>&1; }
 ver() { { "$@" 2>&1 || true; } | head -1 | grep -Eo '[0-9]+(\.[0-9]+)+' | head -1 || true; }
 if v python3; then echo "python3=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)"; fi
+if v node; then echo "node=$(ver node --version)"; fi
 if v git; then echo "git=$(ver git --version)"; fi
 if v curl; then echo "curl=$(ver curl --version)"; fi
 for c in cc gcc; do if v $c; then echo "cc=$(ver $c --version)"; break; fi; done
@@ -97,12 +97,13 @@ MISSING=0 APT_PKGS="" NEED_RUSTUP=0 NEED_LINGER=0
 
 req() { printf '%-12s %-22s %-22s %s\n' "$1" "$2" "$3" "$4"; }
 bad() { MISSING=$((MISSING + 1)); }
-ge() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -1)" = "$2" ]; }
 
 # do_check: probe the target, print the requirement table, set MISSING and what bootstrap installs.
 do_check() {
-  local out k v want_rust groups
+  local out k v want_rust want_py want_node groups
   want_rust=$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$ROOT/rust-toolchain.toml")
+  want_py=$(sed -n '/^\[python\]$/,/^\[/s/^version = "\(.*\)"$/\1/p' "$ROOT/tools/toolchain.toml")
+  want_node=$(sed -n '/^\[node\]$/,/^\[/s/^version = "\(.*\)"$/\1/p' "$ROOT/tools/toolchain.toml")
   out=$(boxq "WANT_RUST=$want_rust; $PROBE") || die "$TARGET does not answer"
   P=()
   while IFS='=' read -r k v; do P[$k]=$v; done <<<"$out"
@@ -111,8 +112,8 @@ do_check() {
   [ "${P[sudo]:-no}" = yes ] && [ "${P[apt]:-no}" = yes ] && can_apt=1
 
   req requirement found needed verdict
-  if [ -n "${P[python3]:-}" ] && ge "${P[python3]}" "$MIN_PY"; then req python3 "${P[python3]}" ">=$MIN_PY (tomllib)" ok
-  else req python3 "${P[python3]:-none}" ">=$MIN_PY (tomllib)" MISSING; bad; fi
+  req python3 "${P[python3]:-none}" "gate fetches $want_py" ok
+  req node "${P[node]:-none}" "gate fetches $want_node" ok
   local t
   for t in git curl; do
     if [ -n "${P[$t]:-}" ]; then req "$t" "${P[$t]}" any ok; else req "$t" none any MISSING; bad; fi
