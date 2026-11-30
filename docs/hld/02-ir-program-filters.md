@@ -918,9 +918,9 @@ operand is mode 0 with value 0, so `Op::ZERO` is `RET`.
 | `controller` | 1 | the seat that controls the ability |
 | `owner` | 2 | the seat that owns the source |
 | `active` | 3 | the active seat |
-| `event_a` | 4 | the trigger event's `a` field (the object that died, the source that dealt damage) |
-| `event_b` | 5 | the trigger event's `b` field |
-| `event_n` | 6 | the trigger event's amount |
+| `event_a` | 4 | the trigger event's subject: the object that died, entered, attacked or was cast, the source that dealt damage ([event operands](#event-and-object-operands)) |
+| `event_b` | 5 | the trigger event's seat: the player an event names ([event operands](#event-and-object-operands)) |
+| `event_n` | 6 | the trigger event's amount: damage, life, counters ([event operands](#event-and-object-operands)) |
 | `x` | 7 | the value of X (CR 107.3) |
 
 </details>

@@ -97,8 +97,8 @@ card-data release (see [comparison](compare.md#not-like-for-like)).
 
 ## Cadence and budgets
 
-The gate holds the bench. `tools/gate.sh` ends with `bench-regress` (`tools/bench/regress.py`): on
-every pull request it measures the gated rows under Callgrind on the release profile and fails when a
+The gate holds the bench. Its `bench` group runs `bench-regress` (`tools/bench/regress.py`) in the merge queue, not in the
+pull request set, and skips when the diff touches nothing the bench builds: it measures every gated row under Callgrind (`Ir` only) on the release profile and fails when a
 row is more than its tolerance over the committed baseline (mode `{mode}`, tolerance {tolerance}% on
 every row; the gated rows are the baseline's `gate.rows` and `tools/bench/gate-rows.json`: {rows}).
 It is one-sided: a row that got cheaper passes with no baseline edit, so pages and baseline move only

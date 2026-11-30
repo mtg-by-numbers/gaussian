@@ -5,8 +5,11 @@ of up to eight (a batch, on this page), and the batch pays for the full gate onc
 test is cut to go faster, and no job runs for more than ten minutes. Terms:
 [glossary](../glossary.md#landing); day-to-day commands: [runbook](24-queue-runbook.md).
 
-**Status:** design approved by the owner on 11-30, not yet live. Today's queue is under
-[What it replaces](#what-it-replaces).
+**Status:** the gate in four groups with one verdict (L6, L7), the ten-minute cap (L6),
+the bench in the batch (L11) and the tools (`tools/ci/queue.sh`, `lab.sh`, `queue_stats.py`,
+`scope.py`, `intersect.py`, `shard.py`) are built. The batch queue's configuration is scoped to
+the lab branch `queue-lab`; main's queue is still the native one, described under
+[What it replaces](#what-it-replaces), until the cutover ([Migration](#migration-and-rollback)).
 
 ```mermaid
 flowchart LR

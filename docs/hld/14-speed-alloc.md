@@ -376,8 +376,11 @@ flowchart TB
   B -.->|read| R
 ```
 
-The last gate step, `bench-regress`, builds `gx-bench` on the release profile and
-counts the gated rows under Callgrind, one run per count (counts are exact). A row
+The gate's `bench` group, `bench-regress`, runs in the merge queue and not in the pull request
+set. It builds `gx-bench` on the release profile and counts every gated row under Callgrind
+(`Ir` only, no cache simulation), one run per count (counts are exact), dealt over the `bench`
+shards; it passes without measuring when the diff touches no path the bench builds
+(`tools/bench/paths.py`). A row
 more than its tolerance over the baseline fails with the sentence a contributor
 needs; a cheaper row passes with no edit, so concurrent pull requests never touch
 the file. The baseline is an owner-review path, as are `regress.py`, `run.py`, `gate-rows.json` and `crates/gx-bench/src/`
@@ -387,7 +390,7 @@ the file. The baseline is an owner-review path, as are `regress.py`, `run.py`, `
 |---|---|
 | `gate.mode` | `report` prints the table and passes; `enforce` fails the gate |
 | `gate.rows` | the gated rows, `bench@seats`; `tools/bench/gate-rows.json` adds rows over this list (move them here with one edit, then delete the file) |
-| `gate.tolerance_pct` | default 3.0: counts are exact for one binary and one fixed environment (`run.py` runs it from a fixed-length path with a fixed environment; the environment size alone moved a small row 1.7%); the margin absorbs codegen drift from unrelated edits and the baseline having been taken in another environment |
+| `gate.tolerance_pct` | default 2.0: counts are exact for one binary and one fixed environment (`run.py` runs it from a fixed-length path with a fixed environment; the environment size alone moved a small row 1.7%); the margin absorbs codegen drift from unrelated edits and the baseline having been taken in another environment |
 | `tolerance_pct` on a result row | that row's own tolerance |
 
 <details>
