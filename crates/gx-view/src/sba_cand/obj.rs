@@ -13,6 +13,12 @@ pub const DEATHTOUCH: usize = 4;
 pub const LOYALTY: usize = 5;
 /// CR 704.5j: two or more legendary permanents of one name and controller.
 pub const LEGEND: usize = 6;
+/// CR 704.5h, 702.2b: a creature whose status holds the deathtouch mark,
+/// indestructible or not and whether or not [`DEATHTOUCH`] is also set. The
+/// check consumes the mark (`DeathtouchSeen`), so a later check destroys only
+/// on damage dealt since. It takes the spare index of 704.5k (world rule),
+/// which no card in the pinned corpus needs, so the frame keeps 23 sets.
+pub const DEATHTOUCH_SEEN: usize = 7;
 /// CR 704.5m: an Aura attached illegally or to nothing.
 pub const AURA: usize = 8;
 /// CR 704.5n: an Equipment or Fortification attached illegally.

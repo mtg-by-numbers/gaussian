@@ -53,7 +53,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 704.5e | Copy off the stack or battlefield ceases to exist | `gx-view::sba_cand` object SBA check on `ZONE` | `check` | follows |
 | 704.5f | Toughness 0 or less: to the graveyard, no regeneration | `gx-view::sba_cand` SBA check on `CHARS_PT`; a direct move | `check` | follows |
 | 704.5g | Lethal damage: destroyed | `gx-view::sba_cand` SBA check on `DAMAGE`, `CHARS_PT`; a `ZoneMove` cause Destroy | `check` | follows |
-| 704.5h | Deathtouch damage: destroyed | `gx-view::sba_cand` SBA check on `DEATHTOUCHED` | `check` | follows |
+| 704.5h | Deathtouch damage: destroyed; the mark is read once (`DeathtouchSeen` clears it, damage stays) | `gx-view::sba_cand` SBA checks on `DEATHTOUCHED`; `gx-core::control::sba` | `check` | follows |
 | 704.5i | Planeswalker with 0 loyalty | `gx-view::sba_cand` SBA check on `COUNTERS` | `check` | follows |
 | 704.5j | Legend rule: keep one, the rest to the graveyard | `gx-view::sba_cand` legend groups; `control::choose` | `check` | follows |
 | 704.5k | World rule: newest world stays | `gx-view::sba_cand` SBA check on `CHARS_TYPES`, `TIMESTAMP` | `check` | follows |

@@ -38,7 +38,7 @@ reserved = false
 note = "ordinary growth"
 
 [[free]]
-start = 84
+start = 85
 end = 95
 reserved = false
 note = "ordinary growth; the ordinal test fails a 97th kind"
@@ -706,3 +706,11 @@ group = "game"
 writes = ["SEAT_STATUS"]
 payload = [{ operand = "b", width = 32, means = "1 owed, 0 paid" }]
 names = "800.4a: the departure tail owed bit (seat header `flags` bit 3); set by the first batch of a split departure, cleared by its last, so the rest is a header read"
+
+[[kind]]
+ordinal = 84
+name = "DeathtouchSeen"
+group = "damage"
+writes = ["DEATHTOUCHED"]
+payload = [{ operand = "a", width = 32, means = "obj" }]
+names = "704.5h, 702.2b: the state-based check read the object's deathtouch mark; it clears the mark (damage stays marked), whether or not the destroy happens"

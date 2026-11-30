@@ -60,6 +60,27 @@ impl<B: MarkOps> Regions<'_, B> {
         ))
     }
 
+    /// `DeathtouchSeen` (CR 704.5h, 702.2b): the state-based check read the
+    /// deathtouch mark; it clears the mark and leaves the marked damage, so
+    /// the next check destroys only on damage a deathtouch source dealt since.
+    pub(super) fn fold_deathtouch_seen(
+        &mut self,
+        ev: &Event,
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        let si = self.live(ev.a)?;
+        self.save_slot(si, slot_at::STATUS, 4, ev.batch)?;
+        if let Some(s) = self.slots.get_mut(si) {
+            s.status &= !status::DEATHTOUCHED;
+        }
+        Ok((
+            ObjRef::NONE,
+            Touched {
+                slot: Some(si as u16),
+                ..Touched::default()
+            },
+        ))
+    }
+
     pub(super) fn fold_life(
         &mut self,
         ev: &Event,

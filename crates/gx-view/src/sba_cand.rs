@@ -221,6 +221,7 @@ pub const OBJ_BUILT: u32 = 1 << obj::TOKEN_GONE
     | 1 << obj::TOUGHNESS
     | 1 << obj::LETHAL
     | 1 << obj::DEATHTOUCH
+    | 1 << obj::DEATHTOUCH_SEEN
     | 1 << obj::LOYALTY
     | 1 << obj::LEGEND
     | 1 << obj::AURA
@@ -318,11 +319,13 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
         let t = e.toughness;
         if t <= 0 {
             b |= 1 << obj::TOUGHNESS;
-        } else if !indestructible {
-            if i32::from(s.damage) >= i32::from(t) {
-                b |= 1 << obj::LETHAL;
-            }
-            if s.status & status::DEATHTOUCHED != 0 {
+        } else if !indestructible && i32::from(s.damage) >= i32::from(t) {
+            b |= 1 << obj::LETHAL;
+        }
+        // CR 704.5h: the mark is read by this check, destroyed or not.
+        if s.status & status::DEATHTOUCHED != 0 {
+            b |= 1 << obj::DEATHTOUCH_SEEN;
+            if t > 0 && !indestructible {
                 b |= 1 << obj::DEATHTOUCH;
             }
         }

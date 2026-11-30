@@ -1,0 +1,59 @@
+# Damage from a deathtouch source destroys a plain creature at the next
+# check, but an indestructible creature survives that check and keeps the
+# damage. The check read its deathtouch mark: once an effect ends its
+# indestructible with the damage still marked, the next check leaves it
+# alive, as no deathtouch damage was dealt since.
+scenario a-deathtouch-mark-is-read-once
+cites 704.5h 702.2b 702.12a
+source cr-rule 704.5h
+seats 2
+format duel
+tag sba combat keyword
+def "Stub Needle" creature 1/1 keywords deathtouch
+def "Stub Bulwark" creature 1/4
+def "Stub Fodder" creature 1/4
+def "Stub Ward" enchantment aura static grant indestructible attached
+
+[setup]
+card p1 battlefield "Stub Needle" as @needle
+card p2 battlefield "Stub Bulwark" as @bulwark damage 1 deathtouched
+card p2 battlefield "Stub Fodder" as @marked damage 1 deathtouched
+card p2 battlefield "Stub Fodder" as @blocker
+card p2 battlefield "Stub Ward" as @ward attached @bulwark
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+
+[expect]
+zone @marked graveyard
+zone @bulwark battlefield
+damage @bulwark 1
+
+[actions]
+p2 pass
+p1 attack @needle p2
+p1 pass
+p2 pass
+p2 block @blocker @needle
+p2 block done
+p1 pass
+p2 pass
+
+[expect]
+zone @blocker graveyard
+zone @bulwark battlefield
+damage @bulwark 1
+zone @ward battlefield
+
+[actions]
+p1 pass
+p2 op DESTROY @ward
+p2 pass
+
+[expect]
+zone @ward graveyard
+zone @bulwark battlefield
+damage @bulwark 1

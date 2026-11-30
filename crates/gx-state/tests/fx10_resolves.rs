@@ -204,11 +204,12 @@ fn other_rows_name_nothing() {
 /// `operands_resolve` move together.
 #[test]
 fn only_kinds_with_an_object_or_pool_operand_fail_on_a_ceased_one() {
-    const NAMING: [K; 30] = [
+    const NAMING: [K; 31] = [
         K::ZoneMove,
         K::Tap,
         K::Untap,
         K::ClearDamage,
+        K::DeathtouchSeen,
         K::Unattach,
         K::ControlChange,
         K::TurnFaceUp,

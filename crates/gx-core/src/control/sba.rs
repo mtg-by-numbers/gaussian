@@ -20,7 +20,8 @@
 //!    included, so a replaced destroy still loses its counters), then one
 //!    move per slot in check then slot order: a plain move (704.5d, 704.5f,
 //!    704.5i, 704.5j) or a destroy (704.5g, 704.5h), then one `SeatLeaves`
-//!    for the losing seats (704.5a to 704.5c, 704.6c).
+//!    for the losing seats (704.5a to 704.5c, 704.6c). One `DeathtouchSeen`
+//!    per candidate of 704.5h's mark goes before the moves.
 //! 4. **Leave**: on the frame's next entry, the seats whose left flag the
 //!    batch set (never the staged list: a replacement may drop a
 //!    `SeatLeaves`) get the rest of their departure (800.4a) and, when one
@@ -580,6 +581,10 @@ fn stage_rows<G: EmitStore>(
         hi: usize::from(*r.slot_high),
     };
     let sb = b.slots.len() / 8;
+    // CR 704.5h: the marks this check read are consumed in the same batch,
+    // before the moves (a destroyed slot is stale after its move; a replaced
+    // destroy keeps its creature with the mark clear either way).
+    let seen = b.stage_seen(obj_set(r.frames, f, sb, obj::DEATHTOUCH_SEEN), &mut rows)?;
     let mut moved = [0u64; MAX_WORDS];
     for leaving in [false, true] {
         // Checks not built yet have no candidates (`OBJ_BUILT`).
@@ -592,7 +597,7 @@ fn stage_rows<G: EmitStore>(
     if losers != 0 {
         rows.push(Event::new(K::SeatLeaves, 0).with_b(u32::from(losers)))?;
     }
-    Ok((rows.n, kept))
+    Ok((rows.n, kept + seen))
 }
 
 /// Whether check `c`'s action leaves its object where it is (704.5n,
@@ -674,6 +679,30 @@ impl Board<'_> {
             }
         }
         Ok(())
+    }
+}
+
+impl Board<'_> {
+    /// One `DeathtouchSeen` per candidate of [`obj::DEATHTOUCH_SEEN`], by
+    /// slot (CR 704.5h, 702.2b), staged before the moves: a destroyed slot
+    /// would be stale after its move, and a replaced destroy keeps the
+    /// creature with the mark already clear. The rows always land, so they
+    /// are bookkeeping (a pass that only consumed marks performed nothing,
+    /// 704.3); the count is returned.
+    fn stage_seen(&self, set: &[u8], rows: &mut Rows<'_>) -> Result<usize, StepError> {
+        let mut n = 0;
+        for si in bits(set, self.hi) {
+            let Some(s) = self.slots.get(si).filter(|s| s.zone != zone::NONE) else {
+                continue;
+            };
+            let o = ObjRef {
+                slot: si as u16,
+                incarnation: s.incarnation,
+            };
+            rows.push(Event::new(K::DeathtouchSeen, 0).with_a(o.to_u32()))?;
+            n += 1;
+        }
+        Ok(n)
     }
 }
 
