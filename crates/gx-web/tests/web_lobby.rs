@@ -49,6 +49,16 @@ fn start(
     db: Option<CardDb>,
     data: Option<PathBuf>,
 ) -> Option<(Arc<Shared<Book>>, SocketAddr)> {
+    start_with(cap, db, data, Limits::default())
+}
+
+/// [`start`] under `limits`.
+fn start_with(
+    cap: usize,
+    db: Option<CardDb>,
+    data: Option<PathBuf>,
+    limits: Limits,
+) -> Option<(Arc<Shared<Book>>, SocketAddr)> {
     let Some(r) = gx_server::real::commander().unwrap_or_else(|e| panic!("{e}")) else {
         println!("web_lobby: SKIP: {}", gx_front::ogram::ABSENT);
         return None;
@@ -71,7 +81,7 @@ fn start(
         },
     );
     let lobby = Lobby::open(db, data, None);
-    let shared = Shared::with_lobby(t, None, Limits::default(), None, Some((lobby, make, cap)));
+    let shared = Shared::with_lobby(t, None, limits, None, Some((lobby, make, cap)));
     let listener = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|e| panic!("{e}"));
     let addr = listener.local_addr().unwrap_or_else(|e| panic!("{e}"));
     let sh = Arc::clone(&shared);
@@ -495,6 +505,78 @@ fn state_changing_requests_must_be_same_origin_json() {
         "DELETE /api/decks/s1 HTTP/1.1",
         "Host: 127.0.0.1\r\nContent-Type: application/json\r\nOrigin: http://evil.example",
         "",
+    );
+    assert_eq!((st, code(&v)), (403, "bad_origin"));
+}
+
+/// The `Host` rule: `localhost`, loopback and private-network address
+/// literals and the operator's `--host` names are taken; a public address
+/// or an unlisted name is `bad_host`; a listed name still needs the
+/// page's own `Origin`.
+#[test]
+fn the_host_rule_takes_private_addresses_and_listed_names() {
+    let names: &'static [String] = Box::leak(vec!["play.example".to_owned()].into_boxed_slice());
+    let limits = Limits {
+        hosts: names,
+        ..Limits::default()
+    };
+    let Some((sh, a)) = start_with(16, None, None, limits) else {
+        return;
+    };
+    let body = r#"{"deck":"c1","bots":3}"#;
+    let try_with = |h: &str| {
+        let (st, v) = http_with(
+            a,
+            "POST /api/tables HTTP/1.1",
+            &format!("Host: {h}\r\nContent-Type: application/json"),
+            body,
+        );
+        (st, code(&v).to_owned())
+    };
+    for ok in [
+        "127.0.0.1:7342",
+        "[::1]:7342",
+        "localhost",
+        "10.1.2.3",
+        "172.16.0.1:80",
+        "172.31.255.254",
+        "192.168.1.20:7342",
+        "169.254.9.9",
+        "[fd12:3456::1]:7342",
+        "[fc00::1]",
+        "[fe80::1]:7342",
+        "play.example",
+        "PLAY.Example:8443",
+    ] {
+        assert_eq!(try_with(ok).0, 200, "{ok} is taken");
+    }
+    let before = sh.lock().started();
+    for no in [
+        "8.8.8.8",
+        "172.32.0.1",
+        "172.15.0.1",
+        "192.169.0.1",
+        "169.255.0.1",
+        "11.0.0.1:7342",
+        "[2001:db8::1]:7342",
+        "[fec0::1]",
+        "other.example",
+        "play.example.evil.example",
+        "xplay.example",
+        "",
+    ] {
+        assert_eq!(
+            try_with(no),
+            (403, "bad_host".to_owned()),
+            "{no:?} is refused"
+        );
+    }
+    assert_eq!(sh.lock().started(), before, "a refusal made no table");
+    let (st, v) = http_with(
+        a,
+        "POST /api/tables HTTP/1.1",
+        "Host: play.example\r\nContent-Type: application/json\r\nOrigin: http://evil.example",
+        body,
     );
     assert_eq!((st, code(&v)), (403, "bad_origin"));
 }

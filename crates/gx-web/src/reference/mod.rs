@@ -19,7 +19,8 @@
 //! checked here; a request for what the server does not offer (another
 //! format, seat count, bot policy, paired bot or mulligan allowance) is
 //! refused by name, never silently replaced. The tokenless `POST`s need a
-//! loopback `Host`, a same-host `Origin` if sent, and a JSON body
+//! `Host` that is `localhost`, a loopback or private-network address or a
+//! name given with `--host`, a same-host `Origin` if sent, and a JSON body
 //! ([`Request::same_origin`]).
 //!
 //! Design: [docs/hld/21-web-client.md](../../../../docs/hld/21-web-client.md), "Reference client routes".

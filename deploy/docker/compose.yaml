@@ -33,6 +33,9 @@ services:
       # The card data set, read only; without it the lobby says card details are
       # unavailable. Uncomment and name the host directory holding public/cards/.
       # - /path/to/carddb:/carddb:ro
+      # Card art, read only: the entrypoint adds --art /art when this directory
+      # holds a file. The image and the repository carry none.
+      # - /path/to/art:/art:ro
 
 volumes:
   gaussian-cards:

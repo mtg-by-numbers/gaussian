@@ -8,7 +8,7 @@
 //! ```text
 //! gx-web --web DIR [--listen 127.0.0.1:7342] [--seed N] [--bots fixed]
 //!        [--no-autopay] [--game g1] [--demo | --classic]
-//!        [--data DIR] [--tables N] [--art DIR]
+//!        [--data DIR] [--tables N] [--art DIR] [--host NAME]...
 //! ```
 //!
 //! The Commander server also runs the lobby at `/` (21-web-client.md):
@@ -17,6 +17,10 @@
 //! `--data DIR` or `GX_DATA` (not kept when neither is given), at most
 //! `--tables N` lobby tables (8 by default) besides the pre-made one, and
 //! art only from a local directory the operator names with `--art DIR`.
+//! A state-changing request is taken when its `Host` is `localhost`, a
+//! loopback or private-network address, or a name given with the repeatable
+//! `--host NAME` (the name a gateway serves, without a port; compared
+//! ignoring case): `gx-web --host play.example --host www.play.example`.
 //!
 //! Without `--seed` the game's seed is drawn from the system's random
 //! source (W6-4), and the bot seats' seed from a second draw; the game's
@@ -63,6 +67,7 @@ struct Args {
     data: Option<PathBuf>,
     tables: usize,
     art: Option<PathBuf>,
+    hosts: Vec<String>,
 }
 
 fn args() -> Result<Args, String> {
@@ -78,6 +83,7 @@ fn args() -> Result<Args, String> {
         data: std::env::var_os("GX_DATA").map(PathBuf::from),
         tables: serve::TABLES,
         art: None,
+        hosts: Vec::new(),
     };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
@@ -96,6 +102,7 @@ fn args() -> Result<Args, String> {
                 a.tables = val()?.parse().map_err(|e| format!("--tables: {e}"))?;
             }
             "--art" => a.art = Some(PathBuf::from(val()?)),
+            "--host" => a.hosts.push(val()?),
             other => return Err(format!("unknown argument {other}")),
         }
     }
@@ -206,9 +213,15 @@ fn serve_on<P: Program + Send + 'static>(
     if has_lobby {
         println!("lobby: http://{addr}/");
     }
+    // The names live as long as the process: set once, read by every request.
+    let hosts: &'static [String] = Box::leak(a.hosts.clone().into_boxed_slice());
+    let limits = Limits {
+        hosts,
+        ..Limits::default()
+    };
     serve::serve(
         listener,
-        Shared::with_lobby(table, a.web.clone(), Limits::default(), maker, lobby),
+        Shared::with_lobby(table, a.web.clone(), limits, maker, lobby),
     );
     Ok(())
 }

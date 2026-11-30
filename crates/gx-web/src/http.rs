@@ -49,6 +49,10 @@ pub struct Limits {
     /// Keep-alive comments a stream may wait for its subscribe before it is
     /// closed.
     pub unfocused_pings: u32,
+    /// Names besides addresses that a state-changing request's `Host` may
+    /// carry (the operator's `--host`), set once at start and read by
+    /// every request without a copy.
+    pub hosts: &'static [String],
 }
 
 impl Default for Limits {
@@ -64,6 +68,7 @@ impl Default for Limits {
             ping: Duration::from_secs(15),
             idle_pings: 240,
             unfocused_pings: 4,
+            hosts: &[],
         }
     }
 }
@@ -87,6 +92,8 @@ pub struct Request {
     pub content_type: Option<String>,
     /// The body.
     pub body: Vec<u8>,
+    /// The names the operator allowed for `Host` ([`Limits::hosts`]).
+    pub hosts: &'static [String],
 }
 
 impl Request {
@@ -99,32 +106,50 @@ impl Request {
     }
 }
 
-/// Whether `host` (a `Host` header value, with or without a port) names
-/// a loopback address or `localhost`: the service binds loopback only.
-fn loopback(host: &str) -> bool {
-    let name = match host.strip_prefix('[') {
+/// The name or address in a `Host` header value, without its port.
+fn host_name(host: &str) -> &str {
+    match host.strip_prefix('[') {
         Some(rest) => rest.split(']').next().unwrap_or(""),
         None => host.rsplit_once(':').map_or(host, |(h, _)| h),
-    };
-    name.eq_ignore_ascii_case("localhost")
-        || name
-            .parse::<std::net::IpAddr>()
-            .is_ok_and(|a| a.is_loopback())
+    }
+}
+
+/// Whether `a` is a loopback or private-network address: IPv4 10/8,
+/// 172.16/12, 192.168/16, 169.254/16 and 127/8; IPv6 `::1`, unique-local
+/// (fc00::/7) and link-local (fe80::/10). An address literal cannot be a
+/// name another site controls, so DNS rebinding cannot reach through it.
+fn private_address(a: std::net::IpAddr) -> bool {
+    match a {
+        std::net::IpAddr::V4(v) => v.is_loopback() || v.is_private() || v.is_link_local(),
+        std::net::IpAddr::V6(v) => {
+            let top = v.segments()[0];
+            v.is_loopback() || top & 0xfe00 == 0xfc00 || top & 0xffc0 == 0xfe80
+        }
+    }
 }
 
 impl Request {
+    /// Whether `host` is one this service answers to.
+    fn host_allowed(&self, host: &str) -> bool {
+        let name = host_name(host);
+        name.eq_ignore_ascii_case("localhost")
+            || name.parse::<std::net::IpAddr>().is_ok_and(private_address)
+            || self.hosts.iter().any(|h| h.eq_ignore_ascii_case(name))
+    }
+
     /// Checks a state-changing request (`POST`, `DELETE` on the lobby's
-    /// routes, which take no token): the `Host` is a loopback name, an
+    /// routes, which take no token): the `Host` is `localhost`, a loopback
+    /// or private-network address, or a name the operator listed, an
     /// `Origin` if sent has the request's own host, and the body is
     /// declared JSON (a page on another site cannot send that without a
     /// preflight the server never answers). `Err` is the 403's code and
     /// text.
     pub fn same_origin(&self) -> Result<(), (&'static str, &'static str)> {
         let host = self.host.as_deref().unwrap_or("");
-        if !loopback(host) {
+        if !self.host_allowed(host) {
             return Err((
                 "bad_host",
-                "this service answers on its loopback address only",
+                "this service answers on loopback, private-network addresses and the names given with --host",
             ));
         }
         if let Some(o) = &self.origin {
@@ -239,6 +264,7 @@ pub fn read(s: &TcpStream, lim: &Limits, gate: &Gate) -> Result<Request, Bad> {
         method: method.into(),
         path: path.into(),
         query: query.into(),
+        hosts: lim.hosts,
         ..Request::default()
     };
     let mut length = 0usize;

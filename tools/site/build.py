@@ -424,7 +424,8 @@ class Site:
         if rel == "compliance.md":
             row = ledger_row()
             body = body.replace(COMPLIANCE_TILES, compliance_tiles(row, out_path("analytics.md")))
-            body = body.replace(COMPLIANCE_CHART, f'<figure class="chart">{compliance_chart(row)}</figure>')
+            body = body.replace(COMPLIANCE_CHART, f'<figure class="chart scroll" tabindex="0" role="region" '
+                                 f'aria-label="CR ledger chart (scrolls sideways on a narrow screen)">{compliance_chart(row)}</figure>')
         body = tiles(body)
         body = re.sub(r'<div class="tw"><table>(.*?)</table></div>', self.table, body, flags=re.S)
         for run in unbreakable(body):

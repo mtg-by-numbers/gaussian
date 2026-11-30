@@ -18,6 +18,14 @@ if [ "${1:-}" = gx-web ]; then
 		echo "entrypoint: no card release and no download: starting the invented-card demo table (--demo)" >&2
 		set -- "$@" --demo
 	fi
+	# Art is served only from a directory the operator mounts at /art; the image
+	# carries none.
+	if [ -d /art ] && [ -n "$(ls -A /art 2>/dev/null)" ]; then
+		echo "entrypoint: serving art from /art (--art /art)" >&2
+		set -- "$@" --art /art
+	else
+		echo "entrypoint: no art mounted at /art; the lobby shows no card art" >&2
+	fi
 	[ -n "${GX_SEED:-}" ] && set -- "$@" --seed "$GX_SEED"
 	[ -n "${GX_BOTS:-}" ] && set -- "$@" --bots "$GX_BOTS"
 fi

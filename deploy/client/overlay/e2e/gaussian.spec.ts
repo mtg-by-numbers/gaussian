@@ -27,7 +27,18 @@ async function shot(page: Page, vp: string, name: string, taken: Set<string>, se
   if (taken.has(name)) return;
   taken.add(name);
   if (settle > 0) await page.waitForTimeout(settle);
-  const theme = (t: string) => page.evaluate((v) => (document.documentElement.dataset.theme = v), t);
+  // The page eases colours over 120 ms: switch the easing off for the shot, set the
+  // theme, and wait two animation frames so the new colours are painted before it.
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+  const theme = (t: string) =>
+    page.evaluate(
+      (v) =>
+        new Promise<void>((done) => {
+          document.documentElement.dataset.theme = v;
+          requestAnimationFrame(() => requestAnimationFrame(() => done()));
+        }),
+      t,
+    );
   await theme('light');
   await page.screenshot({ path: `${SHOTS}/${name}-${vp}-light.png` });
   await theme('dark');

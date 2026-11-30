@@ -315,7 +315,9 @@ figure.chart svg { width: 100%; max-width: 760px; height: auto; display: block; 
 .ledchart .l2 { fill: var(--dg-engine); fill-opacity: .55; }
 .ledchart .l3 { fill: var(--dg-data); fill-opacity: .7; }
 .ledchart .l4 { fill: var(--rule-strong); fill-opacity: .7; }
-figure.chart svg.ledchart { max-width: 780px; }
+/* A readable width; the figure scrolls sideways below it, and only the figure does. */
+figure.chart svg.ledchart { max-width: 780px; min-width: 640px; }
+figure.chart.scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 @media (max-width: 1240px) { .shell.has-toc { grid-template-columns: var(--side) minmax(0, 1fr); } .toc { display: none; } }
 @media (max-width: 900px) {

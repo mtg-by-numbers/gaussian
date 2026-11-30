@@ -388,11 +388,16 @@ impl Names<'_> {
 
 /// Writes one `CardView` as an element.
 pub fn card_view(w: &mut W, n: &Names<'_>, o: &Obj) {
+    card_view_as(w, n, o, if o.slot == u16::MAX { 0 } else { n.id(o.slot) });
+}
+
+/// [`card_view`] with the element's `id` given.
+fn card_view_as(w: &mut W, n: &Names<'_>, o: &Obj, id: i64) {
     let def = o.card.and_then(|c| n.defs.get(&c));
     let face_down = o.card.is_none() || o.st & status::FACE_DOWN != 0;
     let name = n.name(o.card);
     w.obj();
-    w.int("id", if o.slot == u16::MAX { 0 } else { n.id(o.slot) });
+    w.int("id", id);
     w.str(
         "name",
         if name.is_empty() {
@@ -526,13 +531,32 @@ fn commander_obj(b: &Board, s: u8, card: u16) -> Option<&Obj> {
         .find(|o| o.cmdr && o.own == s && o.card == Some(card))
 }
 
+/// The first synthetic id: above every id [`Names::id`] writes. That id is
+/// `moves * 65536 + slot + 1` with `moves` a `u32` and `slot` a `u16`, so
+/// it stays below 2^48 + 2^16; this base is 2^50, and 2^50 plus the eight
+/// commander cells stays under 2^53, the last integer a browser number
+/// holds exactly.
+const UNSEEN_BASE: i64 = 1 << 50;
+
+/// The id of seat `src`'s commander number `k` when no object of it is in
+/// the viewer's sight: the roster writes it as the element's `id` and
+/// `cmd_damage` as the key, so the client's `Number(id)` finds the same
+/// commander in both.
+fn unseen_id(src: u8, k: usize) -> i64 {
+    UNSEEN_BASE + i64::from(src) * 2 + k as i64
+}
+
 /// `commanders`: seat `s`'s roster (CR 903.3), each as its object where it
 /// is now; a commander out of the seat's sight (a library, another hand) is
-/// written from its definition alone, id 0.
+/// written from its definition alone, under its [`unseen_id`].
 fn commanders(w: &mut W, n: &Names<'_>, b: &Board, s: u8) {
     let row = b.seats.get(usize::from(s));
     w.arr_at("commanders");
-    for &card in row.map_or(&[][..], |r| r.cmdrs.as_slice()) {
+    for (k, &card) in row
+        .map_or(&[][..], |r| r.cmdrs.as_slice())
+        .iter()
+        .enumerate()
+    {
         match commander_obj(b, s, card) {
             Some(o) => card_view(w, n, o),
             None => {
@@ -544,7 +568,7 @@ fn commanders(w: &mut W, n: &Names<'_>, b: &Board, s: u8) {
                     cmdr: true,
                     ..Obj::default()
                 };
-                card_view(w, n, &o);
+                card_view_as(w, n, &o, unseen_id(s, k));
             }
         }
     }
@@ -552,7 +576,8 @@ fn commanders(w: &mut W, n: &Names<'_>, b: &Board, s: u8) {
 }
 
 /// `cmd_damage`: commander damage this seat has taken (CR 903.10a), keyed
-/// by each commander's object id; absent when none.
+/// by each commander's object id (its [`unseen_id`] when out of sight);
+/// absent when none.
 fn cmd_damage(w: &mut W, n: &Names<'_>, b: &Board, row: &SeatRow) {
     if row.cmd_dmg.iter().all(|&d| d == 0) {
         return;
@@ -567,7 +592,8 @@ fn cmd_damage(w: &mut W, n: &Names<'_>, b: &Board, row: &SeatRow) {
             .copied();
         let id = card
             .and_then(|c| commander_obj(b, src, c))
-            .map_or_else(|| format!("seat{src}:{k}"), |o| n.id(o.slot).to_string());
+            .map_or_else(|| unseen_id(src, k), |o| n.id(o.slot))
+            .to_string();
         w.int(&id, d);
     }
     w.end_obj();
