@@ -2,8 +2,9 @@
 
 How to land a change and keep the [merge queue](23-merge-queue.md) moving: queue a pull
 request, read a queue batch, handle a red one, hold the queue, add a runner. **Status:
-design.** Each section names the migration step its commands work from; until the
-cutover (step 3) main still lands through the native queue. Terms:
+tools built, lab only.** `tools/ci/queue.sh` and `tools/ci/lab.sh` run against the lab
+branch `queue-lab`. Each section names the migration step its commands work from; until
+the cutover (step 3) main still lands through the native queue. Terms:
 [glossary](../glossary.md#landing).
 
 ```mermaid

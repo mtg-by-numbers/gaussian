@@ -1277,8 +1277,8 @@ Rows more than 2% away from the previous baseline (#327, measured at `cc0b55dbb8
 ## Cadence and budgets
 
 
-The gate holds the bench. `tools/gate.sh` ends with `bench-regress` (`tools/bench/regress.py`): on
-every pull request it measures the gated rows under Callgrind on the release profile and fails when a
+The gate holds the bench. Its `bench` group runs `bench-regress` (`tools/bench/regress.py`) in the merge queue, not in the
+pull request set, and skips when the diff touches nothing the bench builds: it measures every gated row under Callgrind (`Ir` only) on the release profile and fails when a
 row is more than its tolerance over the committed baseline (mode `enforce`, tolerance 2.0% on
 every row; the gated rows are the baseline's `gate.rows` and `tools/bench/gate-rows.json`: `transition@4`, `legal@4`, `cast_resolve@4`, `real_game@4`, `search_sim_d8_mark@4`, `derive_dirty1@4`, `undo_1@4`, `search_mark@4`, `trigger_wipe@4`, `replace_choice@4`, `fork@4`, `blob@4`, `transition@8`, `legal@8`, `search_mark@8`, `derive_dirty1@8`, `real_cmdr_game@4`).
 It is one-sided: a row that got cheaper passes with no baseline edit, so pages and baseline move only
