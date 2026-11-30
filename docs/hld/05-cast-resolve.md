@@ -197,18 +197,29 @@ pays costs nothing more.
 #### Activation sets
 
 Built first. The listing walks no permanent it does
-not have to. The first 2 x N x (S/8 + 8) bytes of the `mana_potential` region
-(the Hall planes that follow are unbuilt) hold, per seat, two slot sets and
-their word masks: the **activators** (a battlefield permanent that `chars`
-says the seat controls in layer 2, that has not lost all abilities, and whose
-face has an activated ability, CR 602.1, 613.1b, 613.1f) and the **mana
-sources** among them (CR 605.1a). `sba_cand`'s refresh keeps them, re-testing
-the slots whose zone, incarnation, controller, base characteristics or
-`chars` entry moved, and rebuilding every slot on a full refresh, so rollback
-and fork restore them with the view. `activate::list`, `potential` and the
-autopay pick visit the members only; phasing (CR 702.26b) is a store bit and
-is tested at the read. The set is a superset gate: `ready` still decides each
-ability. No byte is added to the ledger.
+not have to. The first 3 x N x (S/8 + 8) + 3 x S bytes of the `mana_potential`
+region (`act_sets::bytes`; the Hall planes that follow are unbuilt) hold three
+slot sets per seat with their word masks, then three **ability mask** bytes per
+slot:
+
+- the **activators**: a battlefield permanent that `chars` says the seat
+  controls in layer 2, that has not lost all abilities, and whose face has an
+  activated ability (CR 602.1, 613.1b, 613.1f);
+- the **mana sources** among them (CR 605.1a);
+- the activators with a **non-mana** ability.
+
+A slot's three mask bytes say which of its abilities (by index) are not mana
+abilities, which are mana abilities, and which have `{T}` in the cost (CR
+107.5); all three are zero for a slot in no set. `sba_cand`'s refresh keeps the
+sets and masks, re-testing the slots whose zone, incarnation, controller, base
+characteristics or `chars` entry moved, and rebuilding every slot on a full
+refresh, so rollback and fork restore them with the view. `activate::list`,
+`potential` and the autopay pick visit the members of the set for their class
+only. Phasing (CR 702.26b) is a store bit and is tested at the read, as is
+tapped state: a tapped permanent loses the abilities whose cost has `{T}`
+(CR 602.5a). So the listing drops abilities by mask before `ready` runs, and
+decodes only those that remain; `ready` then decides each of them (timing,
+targets, costs, mana). No byte is added to the ledger.
 
 `mana_potential` keeps a 32-byte header and
 12 planes of 64 `u16` cells per seat (1,568 bytes), each indexed by the

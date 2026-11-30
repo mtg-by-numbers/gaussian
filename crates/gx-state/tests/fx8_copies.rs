@@ -1,6 +1,6 @@
 //! A copied triggered ability holds its own references to the LKI rows its
 //! original holds (CR 707.10, D17; REVIEW-main B-F2), and casting an
-//! Adventure's creature from exile ends its adventure (CR 715.4, 400.7;
+//! Adventure's creature from exile ends its adventure (CR 716.3d, 400.7;
 //! B-F24 rest). Every emit runs armed with zero allocations.
 
 gx_alloc::install!();
@@ -131,7 +131,7 @@ fn a_copys_reference_rolls_back() {
     assert!(*g == before, "byte-equal after the rollback");
 }
 
-/// CR 715.4, 400.7 (B-F24 rest): a card on an adventure in exile, cast as
+/// CR 716.3d, 400.7 (B-F24 rest): a card on an adventure in exile, cast as
 /// its creature from there, leaves its adventure: its owner's `adventures`
 /// count goes back to 0. Before the fix `PushSpell` skipped the face carry,
 /// so the count stayed raised.
@@ -155,7 +155,7 @@ fn casting_the_creature_from_exile_ends_the_adventure() {
     );
     let card = em(&mut g, &mut d, away, &[]).unwrap();
     assert_eq!(g.slots[card.slot as usize].cast_as, cast_as::ON_ADVENTURE);
-    assert_eq!(g.seats[0].adventures, 1, "on an adventure (715.4)");
+    assert_eq!(g.seats[0].adventures, 1, "on an adventure (716.3d)");
     let creature = Event::new(K::PushSpell, 3)
         .with_seat(0)
         .with_a(card.to_u32())

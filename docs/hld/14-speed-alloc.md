@@ -504,9 +504,13 @@ like for like ([D18](00-decisions.md)).
 A decision's legal list used to walk every permanent the seat controls
 (`activate::controlled`, a `chars` decode per permanent) to find activated
 and mana abilities; vanilla creatures have none. `gx_view::act_sets` keeps,
-per seat, the activators and the mana sources as slot sets with word masks
-in the reserved `mana_potential` region (05 "Activation sets"), maintained by
+per seat, three slot sets (the activators, the mana sources and the activators
+with a non-mana ability) with word masks, and three ability-mask bytes per slot
+(non-mana, mana, `{T}`), in the reserved `mana_potential` region (05
+"Activation sets"), maintained by
 `sba_cand`'s dirty-slot refresh and restored by rollback and fork with the
-rest of `derived`. A listing reads the members only, in slot order, so the
+rest of `derived`. A listing reads the members only, in slot order, and drops
+by mask the abilities of the wrong class and those that need `{T}` of a tapped
+permanent, before `ready` runs on the rest, so the
 option list is the one the full walk gave (`activate_mana.rs`'s reference
 walk, `act_sets_oracle.rs`).

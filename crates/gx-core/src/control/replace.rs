@@ -595,8 +595,9 @@ fn under_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, T>
 /// Validates `entry`, replaces the rest of the batch from the frame's rows
 /// (phase 1, which writes nothing), then pops the frame and finishes the
 /// batch or pushes the next choice's frame under one undo mark (07 "Flow").
-/// Nothing is written when `entry` is not a candidate, when 07's entry
-/// numbering does not hold, or when phase 1 fails; a refused phase 3 rolls
+/// Nothing is written when `entry` is not a candidate, when the index pull
+/// fails (it is what makes 07's entry numbering hold; it does not check it,
+/// see [`check_numbering`]), or when phase 1 fails; a refused phase 3 rolls
 /// the pop back (W4-11).
 fn answer_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

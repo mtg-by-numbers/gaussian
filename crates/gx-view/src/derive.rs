@@ -287,8 +287,9 @@ pub struct Parts<'a> {
     pub repl_index: &'a mut [u8],
     /// The `trig_index` region (08).
     pub trig_index: &'a mut [u8],
-    /// The `mana_potential` region (05): its first `2 x N x S/8` bytes hold
-    /// the per-seat activation sets `sba_cand`'s refresh keeps
+    /// The `mana_potential` region (05): its first [`crate::act_sets::bytes`]
+    /// bytes hold the per-seat activation sets (three per seat) and the
+    /// three ability-mask bytes per slot that `sba_cand`'s refresh keeps
     /// ([`crate::act_sets`]).
     pub mana_potential: &'a mut [u8],
     /// `chars`: one 48-byte `ChEntry` per slot (06).

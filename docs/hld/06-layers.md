@@ -461,10 +461,12 @@ control enchanted creature", CR 613.1b) is its source's controller *as the
 layers stand when the effect applies*: an effect later in layer 2 that changes
 the source's own controller does not reach back (613.7 timestamp order; 613.8
 dependencies, which could order such a pair otherwise, are not built). Both
-walks read it the same way, from the source's walked entry: a walk over R with
-any member also puts the source of every layer-2 entry in R. Layer-2 entries
-sort before every later layer, so finding them reads layers 1 and 2 only and
-costs nothing when no control effect is in play.
+walks read it the same way, from the source's walked entry. A walk over R with
+any member puts the source of every layer-2 entry in R only when the header's
+`CONTROL_REACHED` bit is set (see "Header bits" below): a source that no other
+control entry can reach keeps the controller it was committed with, so one
+control effect adds nothing. `ce` decides the bit at build, from layers 1 and 2
+only, so it costs nothing when no control effect is in play.
 
 **Rollback.** A rollback sets dirty what the forward event set dirty, from the
 restored bytes: a restored `attached` link sets the host it names before and
@@ -540,6 +542,40 @@ reads the sets. The test walks the dirty summary, never S. A game with no
 statics and no resolved effects never rebuilds `ce` after its first build.
 `incremental_oracle` proves the gate against a rebuild from zero, with
 statics, a CDA working in every zone, and plain and locked records.
+
+**What a rebuild of `ce` tells `chars`.** A rebuild that is not quiet builds
+the new entry list beside the old one and compares them in walk order
+(`ce/delta.rs`). The header's flags then say how much `chars` must walk.
+
+```mermaid
+flowchart TD
+  N["new list beside the old"] --> D{"compare in walk order"}
+  D -->|same entries| K["no flag: chars walks nothing new"]
+  D -->|"only statics added or gone"| R["narrow: reach goes to the delta set"]
+  D -->|"a record added, a record or control<br/>or full-walk entry gone, order unclear"| W["wide: chars walks every slot"]
+```
+
+A **narrow** diff covers statics that were added, or removed ones that change
+no control, remove no abilities, copy nothing and carry no `full_walk`
+(`narrow_gone`). For each, the **delta set** (S bits in the header) gains the
+slots the entry reaches: the host of an attached part, the source of a self or
+characteristic-defining part, else every battlefield slot. A second set
+records sources whose every entry is new, which `chars` has never walked with:
+the seed skips its controller comparison for them (CR 613.1b). The seed adds
+the delta set to R as extra members. A change in the checksum of the live
+records' bytes also makes the diff wide, and a full refresh is always wide.
+`chars` clears the flags and both sets when it consumes them.
+
+<a id="header-bits"></a>**Header bits.** The `SPECIAL` word is written at every
+build, so a refresh tests one u16 and never decodes the list.
+
+| Bit | Value | Set when | Read by |
+|---|---|---|---|
+| `REMOVE_ALL` | 1 | some entry removes all abilities (CR 613.1f) | the seed: R is every slot |
+| `CONTROLS` | 2 | some entry changes control, or a slot's `ctl_base` is away from its base | control follow (`ce::controls`), and the quiet test |
+| `COPY` | 4 | some entry is a layer-1a copy (CR 613.2a) | nothing yet: written at build only |
+| `CONTROL_ENTRY` | 8 | some layer-2 entry changes control | the seed's widening test and the quiet test |
+| `CONTROL_REACHED` | 16 | a static control entry's source can be reached by another control entry | the seed: layer-2 sources join R |
 
 An effect whose filter or value reads a field that its own layer or a later
 layer writes, outside a candidate pair, carries `full_walk`: when it is live,
