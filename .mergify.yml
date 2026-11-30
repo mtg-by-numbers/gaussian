@@ -1,8 +1,11 @@
 # The batched merge queue (docs/hld/23-merge-queue.md, runbook ops/queue/README.md).
 #
-# A pull request enters by the label `queue` once its own check, the status `pr`, is green. Up to
+# A pull request enters by the queue command (`@mergifyio queue` as a comment; tools/ci/queue.sh add
+# posts it and adds the label `queue`) once its own check, the status `pr`, is green. Removing the
+# label takes it out. Up to
 # eight queued pull requests are merged onto one mergify/merge-queue/<id> branch, where the gate
-# (.github/workflows/gate.yml) runs once, in parallel jobs, and posts the status `gate`. A green
+# (.github/workflows/gate.yml) runs once, in parallel jobs, and posts the status `gate` (and `pr`,
+# which the base branch requires and the queue therefore asks of the batch too). A green
 # batch is squashed onto the base one pull request at a time, in order; a red batch is split and
 # the culprit leaves the queue.
 #
@@ -72,12 +75,3 @@ priority_rules:
       - -label=hotfix
     priority: high
     allow_checks_interruption: false
-
-pull_request_rules:
-  - name: queue a labelled pull request
-    conditions:
-      - base=queue-lab
-      - -draft
-      - label=queue
-    actions:
-      queue:
