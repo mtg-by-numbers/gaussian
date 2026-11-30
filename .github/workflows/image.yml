@@ -58,7 +58,7 @@ jobs:
     # A hosted runner: the self-hosted gate runners carry no Docker. A fork's pull request is not built.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 10
     env:
       PUSH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     steps:

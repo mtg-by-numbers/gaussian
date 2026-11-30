@@ -45,7 +45,7 @@ It also runs the static checks in `tools/static/`; each step prints its tier:
 - **report** (never fails): `test-times` in the gate (`tools/static/test_times.py`:
   timed-out tests, then tests over half their Bazel timeout); outside it,
   `tools/static/report.sh` (coverage per crate, cargo-mutants over the changed code,
-  advisories), the `report` CI job.
+  advisories), the `report` CI workflow.
 
 A new third-party crate needs a `bans.allow` entry in `deny.toml`; a new workspace
 crate does too.
@@ -62,9 +62,9 @@ remembered in the tools cache, so it reruns only when the pin, the overlay or No
 
 A landing gates its tree twice. On `pull_request` the gate skips `bench-regress`; in the
 merge queue (`merge_group`) it runs every step; a push to main runs nothing, since main's
-head is the commit the queue just gated. The `report` job (coverage, mutants, the bench
-table) runs every three hours on the same runners, over the last three hours' changes,
-never cancelled; the docs site and the demo image build on GitHub-hosted runners.
+head is the commit the queue just gated. The `report` workflow (four jobs: coverage, mutants, advisories, bench; each capped at
+10 minutes) runs every three hours on the pool `GX_REPORT_RUNS_ON` names, over the last three
+hours' changes, never cancelled; the docs site and the demo image build on GitHub-hosted runners.
 
 ```mermaid
 flowchart LR

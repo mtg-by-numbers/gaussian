@@ -1,8 +1,10 @@
 # Report-only static checks (tools/static/report.sh): coverage per crate, mutants
 # over the code main changed in the last three hours, dependency advisories, and the
-# bench table. They print and never fail, and this job is not a required check; the
-# `gate` job (gate.yml) is. It runs every three hours on main and on demand, one run
-# at a time; a newer run waits and none is cancelled, so no run's work is thrown away.
+# bench table. They print and never fail, and these jobs are not required checks; the
+# `gate` job (gate.yml) is. Each part is its own job, capped at 10 minutes (owner rule 11-30)
+# and under a 9-minute inner deadline, so a slow part ends with a message, not a kill. The jobs
+# run one after another, so the report holds one runner at a time. The workflow runs every three
+# hours on main and on demand, one run at a time; a newer run waits and none is cancelled.
 name: report
 
 on:
@@ -18,9 +20,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  report:
-    runs-on: [self-hosted, gaussian]
-    timeout-minutes: 60
+  coverage:
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The gate's pinned Python and Node (tools/toolchain.toml).
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      - name: coverage
+        run: |
+          eval "$(tools/toolchain.sh env)"
+          timeout --signal=TERM --kill-after=20 540 tools/static/report.sh coverage || { rc=$?; case $rc in 124|137|143) echo "report: coverage stopped at the 9-minute deadline (report-only)" ;; *) echo "report: coverage failed, exit $rc (report-only)" ;; esac; }
+
+  mutants:
+    needs: coverage
+    if: ${{ !cancelled() }}
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,19 +50,51 @@ jobs:
       # The gate's pinned Python and Node (tools/toolchain.toml).
       - name: toolchain
         run: tools/toolchain.sh fetch
-      - name: report
+      - name: mutants
         run: |
           eval "$(tools/toolchain.sh env)"
           BASE=$(git rev-list -1 --before='3 hours ago' HEAD)
-          BASE=${BASE:-HEAD~1} tools/static/report.sh
+          export BASE=${BASE:-HEAD~1}
+          timeout --signal=TERM --kill-after=20 540 tools/static/report.sh mutants || { rc=$?; case $rc in 124|137|143) echo "report: mutants stopped at the 9-minute deadline (report-only)" ;; *) echo "report: mutants failed, exit $rc (report-only)" ;; esac; }
       - name: remove mutation scratch copies
         if: always()
         run: rm -rf target/mutants-scratch
-      # Report-only instruction counts (docs/bench/README.md): Callgrind, or
-      # perf stat where valgrind is missing; prints the table and the change
-      # against the committed baseline, and never fails on a number.
-      - name: bench
-        continue-on-error: true
+
+  advisories:
+    needs: mutants
+    if: ${{ !cancelled() }}
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The gate's pinned Python and Node (tools/toolchain.toml).
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      - name: advisories
         run: |
           eval "$(tools/toolchain.sh env)"
-          PATH="$HOME/.cargo/bin:$PATH" python3 tools/bench/run.py --compare docs/hld/spec/bench-baseline.json --out .spike/bench/bench.json || echo "bench report failed (report-only)"
+          timeout --signal=TERM --kill-after=20 540 tools/static/report.sh advisories || { rc=$?; case $rc in 124|137|143) echo "report: advisories stopped at the 9-minute deadline (report-only)" ;; *) echo "report: advisories failed, exit $rc (report-only)" ;; esac; }
+
+  bench:
+    needs: advisories
+    if: ${{ !cancelled() }}
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The gate's pinned Python and Node (tools/toolchain.toml).
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      - name: bench
+        run: |
+          eval "$(tools/toolchain.sh env)"
+          # Report-only instruction counts (docs/bench/README.md): Callgrind, or perf stat
+          # where valgrind is missing; prints the table and the change against the committed
+          # baseline, and never fails on a number.
+          timeout --signal=TERM --kill-after=20 540 env PATH="$HOME/.cargo/bin:$PATH" python3 tools/bench/run.py --compare docs/hld/spec/bench-baseline.json --out .spike/bench/bench.json || { rc=$?; case $rc in 124|137|143) echo "report: bench stopped at the 9-minute deadline (report-only)" ;; *) echo "report: bench failed, exit $rc (report-only)" ;; esac; }

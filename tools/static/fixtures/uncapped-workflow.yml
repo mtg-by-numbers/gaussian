@@ -1,0 +1,8 @@
+# Fixture for tools/static/fixtures.sh: a job with no timeout-minutes must fail tools/static/workflows.py.
+name: fixture
+on: workflow_dispatch
+jobs:
+  slow:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
