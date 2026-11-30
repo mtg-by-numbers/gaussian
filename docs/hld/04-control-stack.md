@@ -257,7 +257,7 @@ eight seats.
 | `Resolve` | object, routine, 8 registers, the op's batch count `iter` and saved word `aux`; pc is the op index; a set tail of k set registers when the routine declares k > 0 (planned, [02](02-ir-program-filters.md#set-registers)) | 56, or 64 + 80k | 56, or 64 + 160k | no (pushes `Choose`, or `Cast` from the planned `CAST` op) | 04, stages in [05](05-cast-resolve.md) |
 | `Choose` | choice kind, bounds, filter, destination frame and register (8 + i: set register i, planned), then a pick set of one bit per slot | 24 + pad8(S/8) = 104 | 184 | yes | 04 |
 | `TriggerOrder` | the header only: the placing seat, its rows and their order are read from the store's pending area each time, never kept in the frame (D1: a fork or rollback poses the same list); listing finds the seat from one pass of controller bits and `nth` stops at its entry | 8 | 8 | yes | [08](08-triggers.md); no layout TOML, size from this row |
-| `Sba` | batch id, step, count; one slot bitset of pending actions per object SBA check (23, scales), 6 seat masks ([D21](00-decisions.md)) | 1,864 | 3,704 | no (pushes `Choose`) | [09](09-sba.md) |
+| `Sba` | batch id, step, count; one slot bitset of pending actions per object SBA check (24, scales), 6 seat masks ([D21](00-decisions.md)) | 1,944 | 3,864 | no (pushes `Choose`) | [09](09-sba.md) |
 | `Replace` | applied and candidate sets over `repl_index` entries (scales), decider, cursors, then the staged event batch inline, 16 B per event (k events), the waiting rows' applied sets as m runs, and the batch's payload (p words) | 64 + 16k + pad8(24m + 2p) | 104 + 16k + pad8(44m + 2p) | yes: it poses its own replacement choice, since a `Choose` record cannot hold an entry set; pushed only when a replacement choice is needed | [07](07-replacement.md) |
 | `DeclareAttackers` | seat, candidate cursor, requirement bound, batch id, 4-byte undo mark handle (opened at 508.1a, [10](10-combat.md)) | 32 | 32 | yes | [10](10-combat.md); `10-frame-attackers.toml` |
 | `DeclareBlockers` | as `DeclareAttackers`, per defending seat; mark opened at 509.1a | 32 | 32 | yes | [10](10-combat.md); `10-frame-blockers.toml` |
@@ -292,8 +292,8 @@ name the one register the running op gathers into ([02](02-ir-program-filters.md
 Every size is padded to a multiple of 8 bytes, so inline `ObjRef`, u32 and u64
 fields stay aligned ([D7](00-decisions.md)). A pass uses 128 bytes; a cast
 inside a resolution, with a mana ability whose event is replaced and a choice
-open, uses 408; an SBA pass with a legend-rule choice uses 2,000; an SBA pass
-whose 80-event batch waits on a replacement choice uses 3,344. A cascade whose
+open, uses 408; an SBA pass with a legend-rule choice uses 2,080; an SBA pass
+whose 80-event batch waits on a replacement choice uses 3,424. A cascade whose
 routine holds two set registers, casting with a choice open, uses 432 (planned).
 The capacity is 6 x S bytes, 3,840 at four seats and 7,680 at eight, so that a
 board wipe in a Commander game with two replacement effects out fits.
@@ -302,8 +302,8 @@ board wipe in a Commander game with two replacement effects out fits.
 these counts, [D8](00-decisions.md)). A staged batch at a replacement choice is
 bounded twice: by the control stack, and by phase 1's row buffer, `MAX_ROWS` =
 184 rows at every seat count (`gx-core::replace`). Beside the `Sba` frame and
-its `Choose`, the stack has room for 111 events at four seats and 233 at eight,
-so the batch holds at most 111 at four seats and 184 at eight. Inside an
+its `Choose`, the stack has room for 106 events at four seats and 223 at eight,
+so the batch holds at most 106 at four seats and 184 at eight. Inside an
 ordinary resolution the stack has room for 223 at four seats, so the bound is
 184 there too. [01](01-store-identity-zones.md#byte-ledger) holds the store's
 total. A push past capacity is a capacity

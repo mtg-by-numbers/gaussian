@@ -16,9 +16,9 @@ pub const LEGEND: usize = 6;
 /// CR 704.5h, 702.2b: a creature whose status holds the deathtouch mark,
 /// indestructible or not and whether or not [`DEATHTOUCH`] is also set. The
 /// check consumes the mark (`DeathtouchSeen`), so a later check destroys only
-/// on damage dealt since. It takes the spare index of 704.5k (world rule),
-/// which no card in the pinned corpus needs, so the frame keeps 23 sets.
-pub const DEATHTOUCH_SEEN: usize = 7;
+/// on damage dealt since. It has its own index, the 24th set; index 7 stays
+/// reserved for CR 704.5k (the world rule, D23).
+pub const DEATHTOUCH_SEEN: usize = 23;
 /// CR 704.5m: an Aura attached illegally or to nothing.
 pub const AURA: usize = 8;
 /// CR 704.5n: an Equipment or Fortification attached illegally.

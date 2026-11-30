@@ -34,7 +34,7 @@ regions = [
   { name = "Game", bytes = 80, kind = "procedure" },
   { name = "Turn", bytes = 16, kind = "procedure" },
   { name = "Step", bytes = 16, kind = "procedure" },
-  { name = "Sba", bytes = 1864, kind = "procedure" },
+  { name = "Sba", bytes = 1944, kind = "procedure" },
   { name = "Choose", bytes = 24, kind = "procedure" },
 ]
 
@@ -44,7 +44,7 @@ regions = [
   { name = "Game", bytes = 80, kind = "procedure" },
   { name = "Turn", bytes = 16, kind = "procedure" },
   { name = "Step", bytes = 16, kind = "procedure" },
-  { name = "Sba", bytes = 1864, kind = "procedure" },
+  { name = "Sba", bytes = 1944, kind = "procedure" },
   { name = "Replace, 80 events", bytes = 1344, kind = "procedure" },
   { name = "Choose", bytes = 24, kind = "procedure" },
 ]

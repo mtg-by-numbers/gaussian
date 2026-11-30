@@ -56,7 +56,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 704.5h | Deathtouch damage: destroyed; the mark is read once (`DeathtouchSeen` clears it, damage stays) | `gx-view::sba_cand` SBA checks on `DEATHTOUCHED`; `gx-core::control::sba` | `check` | follows |
 | 704.5i | Planeswalker with 0 loyalty | `gx-view::sba_cand` SBA check on `COUNTERS` | `check` | follows |
 | 704.5j | Legend rule: keep one, the rest to the graveyard | `gx-view::sba_cand` legend groups; `control::choose` | `check` | follows |
-| 704.5k | World rule: newest world stays | `gx-view::sba_cand` SBA check on `CHARS_TYPES`, `TIMESTAMP` | `check` | follows |
+| 704.5k | World rule: newest world stays | `gx-view::sba_cand` SBA check on `CHARS_TYPES`, `TIMESTAMP`; index 7 of the object checks is reserved for it (not built; the deathtouch seen set is index 23) | `check` | follows |
 | 704.5m | Aura on an illegal object, or unattached | `gx-view::sba_cand` SBA check on `ATTACH`, `CHARS_ABILITIES` | `check` | follows |
 | 704.5n | Equipment or Fortification on an illegal permanent | `gx-view::sba_cand` SBA check on `ATTACH`, `CHARS_ABILITIES` | `check` | partial: protection ignored |
 | 704.5p | A battle or creature attached to something | `gx-view::sba_cand` SBA check on `ATTACH`, `CHARS_TYPES` | `check` | follows |

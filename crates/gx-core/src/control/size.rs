@@ -14,7 +14,7 @@ use super::FrameKind;
 
 /// Object SBA checks with one slot bitset each in the `Sba` frame
 /// (09-sba-frame-map.toml, D21).
-pub const SBA_OBJECT_CHECKS: usize = 23;
+pub const SBA_OBJECT_CHECKS: usize = 24;
 /// Seat masks after the `Sba` frame's bitsets (09-sba-frame-map.toml).
 pub const SBA_SEAT_MASKS: usize = 6;
 
@@ -41,7 +41,7 @@ pub const fn frame_size(kind: FrameKind, s: usize, k: usize) -> usize {
         // The header only: the placing seat and its rows are read from the
         // pending area each time, never kept (04 frame table, D1; W4B-10).
         FrameKind::TriggerOrder => FrameHeader::SIZE,
-        // Head, 23 S-bit sets, 6 seat masks, padded (09-sba-frame-map.toml).
+        // Head, 24 S-bit sets, 6 seat masks, padded (09-sba-frame-map.toml).
         FrameKind::Sba => pad8(SbaFrame::SIZE + SBA_OBJECT_CHECKS * (s / 8) + SBA_SEAT_MASKS),
         // ReplaceFrame is drawn at four seats with k = 1 and m = 1: its two
         // E-bit sets (E = S/4) scale, the rest does not (07-replace-frame.toml).
