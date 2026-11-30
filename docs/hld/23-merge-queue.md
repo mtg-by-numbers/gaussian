@@ -24,14 +24,14 @@ fails or leaves, every group behind it is rebuilt and gated again.
 
 | Measured on 11-30, 16:40Z to 19:25Z, native queue | Value |
 |---|---|
-| pull requests merged | 12 |
-| merge-group gate runs | 36 |
-| gate runs per merged pull request | 3.0 |
-| run minutes per merged pull request (queued to done) | 50 |
-| pull requests merged per hour | 4.4 |
+| gate runs per merged pull request | 3.08 (37 for 12) |
+| runner minutes per merged pull request | 39.6 |
+| queue to merge, median and 90th percentile | 28.6 and 43.5 minutes |
+| longest job | 1,036 s; 35 runs over 600 s |
+| batch runners busy | 83% to 86% |
 
-Source: `gh run list --workflow gate.yml --event merge_group` and the merged pull
-requests of the same window, main at `cfd86e2`. The gate itself took 700 s to 963 s in
+Source: `python3 tools/ci/queue_stats.py --engine native --since 2026-11-30T16:40:00Z
+--until 2026-11-30T19:25:00Z`, main at `cfd86e2`. The gate itself took 700 s to 963 s in
 one job; `bench-regress` was 553 s to 644 s of that and `bazel-test` up to 243 s.
 
 ## Decisions
@@ -204,13 +204,16 @@ flowchart LR
    Synthetic pull requests ride real batches there: docs-only, single-crate, a pair that
    passes apart and fails together, a textual conflict, a culprit in a batch of eight, a
    forced timeout, a hotfix, a protected path, a draft. Main is not touched.
-3. **Cutover**, when the native queue is empty: the repository variable `QUEUE_ENGINE`
-   becomes `batch`, the ruleset loses its `merge_queue` rule and gains the app as a
-   bypass actor, the configuration's base becomes main, and open pull requests trade
-   auto-merge for the label.
-4. **Rollback** is the same three settings reversed. The gate workflow answers
-   `merge_group` events throughout, so the native queue works the moment its rule is
-   back.
+3. **Cutover**, after the go decision. First a pull request widens the configuration's
+   base to main; it lands through the native queue and does nothing by itself, because no
+   pull request to main can take the label while `QUEUE_ENGINE` is `native`. Then, with
+   the native queue empty, three settings: the variable becomes `batch`, the ruleset
+   loses its `merge_queue` rule and gains the app as a bypass actor, and open pull
+   requests trade auto-merge for the label. `tools/ci/queue.sh cutover` prints and
+   checks each step.
+4. **Rollback** is the same three settings reversed (`tools/ci/queue.sh rollback`). The
+   gate workflow answers `merge_group` events throughout, so the native queue works the
+   moment its rule is back.
 
 Under `batch`, the status `gate` exists only on batch commits. A pull request's own head
 never carries it, so nothing but the queue can merge to main.
@@ -228,11 +231,11 @@ judged on the same rows.
 |---|---|
 | longest job in any run | under 600 s, every run; one breach is a no-go |
 | pull requests per batch, when four or more wait | 4 or more on average |
-| gate runs per merged pull request | 0.5 or fewer (3.0 measured before) |
+| gate runs per merged pull request | 0.5 or fewer (3.08 measured before) |
 | red batches with a real culprit | the culprit left, the rest merged, no other pull request left |
 | forced timeout | re-run once, no split |
 | main's tree after each batch | equal to the gated tree, every batch |
-| queue to merge, median | 15 minutes or less |
+| queue to merge, median | 15 minutes or less (28.6 measured before) |
 | runner use, batch runners | reported; no threshold in the lab |
 
 </details>

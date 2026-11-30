@@ -19,15 +19,16 @@ flowchart LR
 
 ```sh
 gh pr ready N                          # a draft runs no checks and cannot queue
-gh pr edit N --add-label queue         # joins the next batch once its `pr` check is green
-gh pr edit N --remove-label queue      # takes it out, wherever it is
+tools/ci/queue.sh add N M ...          # labels each one `queue`, or says why it refused
+tools/ci/queue.sh remove N             # takes it out, wherever it is
+tools/ci/queue.sh status               # the engine, the queued pull requests in order, the pools
 ```
 
+- `add` refuses a draft, a red `pr` check, and a protected path (`AGENTS.md`, "Protected
+  paths") without the label `owner-ok`. Only the owner adds that label.
 - Before queueing several, run `python3 tools/ci/intersect.py N M ...`. A `TEXTUAL` pair
   cannot share a batch: queue the first, rebase the second when the first has merged.
-- A pull request that touches a protected path (`AGENTS.md`, "Protected paths") also
-  needs the label `owner-ok`. Only the owner adds it.
-- Never push to a queued pull request. Remove the label, push, wait for `pr`, label again.
+- Never push to a queued pull request. `remove`, push, wait for `pr`, `add` again.
 - Never turn on auto-merge. Under the batched queue it does nothing useful, and after a
   rollback it would queue the pull request on the native queue unasked.
 
@@ -50,7 +51,7 @@ Then:
 
 | What you see | Do |
 |---|---|
-| a pull request left the queue, a step named in its `gate` status | fix it in its worktree, push, wait for `pr`, label `queue` again |
+| a pull request left the queue, a step named in its `gate` status | fix it in its worktree, push, wait for `pr`, `queue.sh add` it again |
 | it left by elimination (it was last and every other part passed) | rebase it onto main; if `pr` is green, label it once more |
 | the same pull request left twice | stop; read both logs; do not label it a third time without a fix |
 | `gate` pending for more than 12 minutes | a job is waiting for a runner: `ops/runner/worker.sh status` |
@@ -92,14 +93,18 @@ gh variable set GX_TEST_SHARDS   --body 2
 
 ## Cutover and rollback (owner)
 
-Both are three settings and take minutes. Hold the queue first, release it after.
+Both are three settings and take minutes; neither needs a pull request. The queue
+configuration must already name main as a base (its own pull request, landed earlier);
+`cutover` checks that first and stops if not.
+
+```sh
+tools/ci/queue.sh cutover              # prints every step and its check; changes nothing
+tools/ci/queue.sh cutover --apply      # runs them; the first failed check stops it
+tools/ci/queue.sh rollback --apply     # the reverse
+```
 
 | | Cutover to batches | Rollback to the native queue |
 |---|---|---|
 | repository variable `QUEUE_ENGINE` | `batch` | `native` |
 | ruleset on main | `ops/queue/ruleset-batch.json` | `ops/queue/ruleset-native.json` |
-| `.mergify.yml` queue base | `main` | `queue-lab` |
 | open pull requests | auto-merge off, label `queue` | label off, auto-merge on |
-
-`tools/ci/queue.sh cutover` and `tools/ci/queue.sh rollback` print the exact commands and
-check the result; they change nothing without `--apply`.
