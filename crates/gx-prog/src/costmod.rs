@@ -1,17 +1,47 @@
 //! `gx-prog::costmod`: a face's changes to what spells cost (CR 601.2f,
 //! 118.7), as casting reads them (`gx_view::ce::part::Program::cost_mods`).
 //!
-//! A stub record: the costred family gives it its fields and flags; until
-//! then every face answers no modifier.
+//! One [`CostMod`] is a static ability: which seats' spells it changes
+//! ([`flag::YOU`], [`flag::OPPONENTS`], both for every player), whether it
+//! adds to or takes from the cost ([`flag::INCREASE`]), the pips it moves
+//! and the filter a spell must pass. A face has at most
+//! [`MAX_PER_FACE`] of them.
+//!
+//! Design: [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+
+use crate::filter::Filter;
+use crate::spell::Pips;
+
+/// Bits of [`CostMod::flags`].
+pub mod flag {
+    /// It changes the spells its controller casts.
+    pub const YOU: u8 = 1;
+    /// It changes the spells every other seat casts (CR 102.3).
+    pub const OPPONENTS: u8 = 2;
+    /// It adds to the cost instead of taking from it (CR 118.7).
+    pub const INCREASE: u8 = 4;
+}
+
+/// Most cost modifiers one face has.
+pub const MAX_PER_FACE: usize = 2;
 
 /// One cost modifier of a face.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CostMod {
-    /// Flags the costred family defines; 0 for none.
+    /// [`flag`] bits; 0 changes nothing.
     pub flags: u8,
+    /// The pips it adds or takes, in [`Pips`] order (W, U, B, R, G, C, `{S}`, generic).
+    pub pips: Pips,
+    /// What a spell must be for the change to apply, tested on the spell's
+    /// characteristics with its caster as the controller (CR 601.2f).
+    pub filter: Filter,
 }
 
 impl CostMod {
     /// A modifier that changes nothing.
-    pub const NONE: CostMod = CostMod { flags: 0 };
+    pub const NONE: CostMod = CostMod {
+        flags: 0,
+        pips: [0; 8],
+        filter: Filter::ANY,
+    };
 }

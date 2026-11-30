@@ -1,12 +1,17 @@
-//! The costred family's stub (`gx_front::lower::costred`): its hook runs first on every
-//! `Static` and returns `None`, so every static ability lowers or refuses through the
-//! static lowering as before (CR 601.2f, 604.1). The costred family edits this file
-//! alone.
+//! The costred family (`gx_front::lower::costred`): a static ability that makes
+//! spells cost more or less lowers to `Ability::CostMod` (CR 601.2f, 118.7,
+//! 118.7a, 118.7c). Its hook runs first on every `Static`, so the last test
+//! holds it to `None` for every static of every face that lowers today. The
+//! costred family edits this file alone.
 
 gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, costred, statics};
+use gx_ir::ability::Ability;
+use gx_ir::costred::{CostMod, Who};
+use gx_ir::effect::Mana;
+use gx_ir::filter::{CardType, Filter};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -16,25 +21,149 @@ fn refusal<T>(r: Result<T, String>) -> String {
     r.err().unwrap_or_default()
 }
 
-#[test]
-fn costred_registers_no_kinds_yet() {
-    assert!(costred::KINDS.is_empty());
-    assert_eq!(costred::VERSION, "costred/0");
+const YOU: &str = r#"{"Players":{"args":{"kind":"AbilityController"},"kind":"One"}}"#;
+const OPPONENTS: &str = r#"{"Players":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}}"#;
+const ALL: &str = r#"{"Players":{"kind":"All"}}"#;
+const CREATURE: &str = r#"{"args":"Creature","kind":"CardType"}"#;
+const ANY: &str = r#"{"kind":"Any"}"#;
+
+/// A static whose one change is a spell cost rule.
+fn cost(affected: &str, modifier: &str, spells: &str) -> String {
+    format!(
+        r#"{{"affected":{affected},"changes":[{{"args":{{"SpellCost":{{"modifier":{modifier},"spells":{spells}}}}},"kind":"PlayerRule"}}],"kind":"Ordinary"}}"#
+    )
+}
+
+fn reduce(amount: &str, colour: &str, spill: bool) -> String {
+    format!(
+        r#"{{"Reduce":{{"reductions":[{{"amount":{amount},"color":{colour}}}],"spill_into_generic":{spill}}}}}"#
+    )
+}
+
+fn constant(n: u8) -> String {
+    format!(r#"{{"args":{n},"kind":"Constant"}}"#)
+}
+
+fn lowered(x: &str) -> CostMod {
+    match costred::ability(&json(x)) {
+        Some(Ok(Ability::CostMod(m))) => *m,
+        other => panic!("not a cost modifier: {other:?}"),
+    }
 }
 
 #[test]
-fn costred_hook_is_a_stub() {
-    assert!(costred::ability(&json(r#"{"changes":[]}"#)).is_none());
+fn costred_registers_its_kinds() {
+    for k in [
+        "Change::PlayerRule",
+        "EffectSubjects::Players",
+        "PlayerRule::SpellCost",
+        "SpellCostModifier::Reduce",
+        "SpellCostModifier::Increase",
+    ] {
+        assert!(costred::KINDS.contains(&k), "{k}");
+    }
+    assert_eq!(costred::VERSION, "costred/1");
 }
 
+/// "Creature spells you cast cost {1} less" (CR 601.2f, 118.7).
 #[test]
-fn costred_site_keeps_the_static_path() {
-    let x = r#"{"changes":[{"PlayerRule":{"SpellCost":{}}}]}"#;
-    let a = json(&format!(r#"{{"kind":"Static","args":{x}}}"#));
+fn a_generic_reduction_for_you_lowers() {
+    let x = cost(YOU, &reduce(&constant(1), "null", true), CREATURE);
     assert_eq!(
-        refusal(ability::ability(&a)),
-        refusal(statics::ability(&json(x)))
+        lowered(&x),
+        CostMod {
+            who: Who::You,
+            spells: Filter::Type(CardType::Creature),
+            pips: vec![(None, 1)],
+            increase: false,
+        }
     );
+}
+
+/// "Black spells cost {1}{B} less": a coloured amount (CR 118.7c).
+#[test]
+fn a_coloured_reduction_lowers_with_its_colour() {
+    let x = cost(ALL, &reduce(&constant(2), r#""Black""#, true), ANY);
+    let m = lowered(&x);
+    assert_eq!(
+        (m.who, m.pips, m.spells),
+        (Who::All, vec![(Some(Mana::B), 2)], Filter::Any)
+    );
+}
+
+/// "Spells your opponents cast cost {2} more" and a coloured symbol.
+#[test]
+fn an_increase_for_opponents_lowers() {
+    let up = r#"{"Increase":{"parts":[{"Mana":[{"Generic":2},{"Color":"Black"}]}]}}"#;
+    let m = lowered(&cost(OPPONENTS, up, ANY));
+    assert_eq!(m.who, Who::Opponents);
+    assert!(m.increase);
+    assert_eq!(m.pips, vec![(None, 2), (Some(Mana::B), 1)]);
+}
+
+#[test]
+fn a_cost_that_counts_refuses_by_shape() {
+    let amount = r#"{"args":{"property":"ManaValue"},"kind":"ObjectProperty"}"#;
+    let x = cost(YOU, &reduce(amount, "null", true), ANY);
+    assert_eq!(
+        refusal(costred::ability(&json(&x)).unwrap()),
+        "shape:cost amount"
+    );
+    let x = cost(YOU, &reduce(&constant(1), r#""Red""#, false), ANY);
+    assert_eq!(
+        refusal(costred::ability(&json(&x)).unwrap()),
+        "shape:cost spill"
+    );
+    let life = r#"{"Increase":{"parts":[{"Life":{"args":3,"kind":"Constant"}}]}}"#;
+    let x = cost(YOU, life, ANY);
+    assert_eq!(
+        refusal(costred::ability(&json(&x)).unwrap()),
+        "shape:cost increase"
+    );
+}
+
+#[test]
+fn other_players_and_two_changes_refuse() {
+    let x = cost(
+        r#"{"Players":{"args":{"kind":"Active"},"kind":"OthersThan"}}"#,
+        &reduce(&constant(1), "null", true),
+        ANY,
+    );
+    assert!(costred::ability(&json(&x)).unwrap().is_err());
+    let one = r#"{"args":{"SpellCost":{"modifier":{"Reduce":{"reductions":[{"amount":{"args":1,"kind":"Constant"},"color":null}],"spill_into_generic":true}},"spells":{"kind":"Any"}}},"kind":"PlayerRule"}"#;
+    let x = format!(r#"{{"affected":{YOU},"changes":[{one},{one}],"kind":"Ordinary"}}"#);
+    assert_eq!(
+        refusal(costred::ability(&json(&x)).unwrap()),
+        "shape:cost changes"
+    );
+}
+
+/// A static that is not a spell cost reduction or increase is not this
+/// family's: `None`, so today's path and refusal stand.
+#[test]
+fn everything_else_keeps_the_static_path() {
+    let alt = r#"{"Alternate":{"cost":"Free","limit":null}}"#;
+    for x in [
+        cost(YOU, alt, ANY),
+        r#"{"changes":[]}"#.to_owned(),
+        r#"{"affected":{"Objects":{"args":{"kind":"Source"},"kind":"One"}},"changes":[{"args":{"Prohibit":{}},"kind":"PlayerRule"}],"kind":"Ordinary"}"#.to_owned(),
+    ] {
+        assert!(costred::ability(&json(&x)).is_none());
+        let a = json(&format!(r#"{{"kind":"Static","args":{x}}}"#));
+        assert_eq!(
+            refusal(ability::ability(&a)),
+            refusal(statics::ability(&json(&x)))
+        );
+    }
+}
+
+/// The hook's site: `Static` lowers a cost modifier through
+/// `ability::ability`.
+#[test]
+fn the_static_site_lowers_a_cost_modifier() {
+    let x = cost(YOU, &reduce(&constant(1), "null", true), CREATURE);
+    let a = json(&format!(r#"{{"kind":"Static","args":{x}}}"#));
+    assert!(matches!(ability::ability(&a), Ok(Ability::CostMod(_))));
 }
 
 /// Every static ability of every face that lowers today and uses none of this

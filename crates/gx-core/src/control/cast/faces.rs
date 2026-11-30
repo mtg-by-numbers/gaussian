@@ -95,12 +95,18 @@ pub(super) fn read_card<G: EmitStore>(g: &mut G, seat: u8, slot: u16) -> (u16, b
 /// Appends the cast actions of the card in `slot`, one per castable face;
 /// false when the sink is full. The slot is read once; a normal card in a
 /// hand lists one action exactly as before faces existed.
-pub(super) fn list_card<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn list_card<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
     sink: &mut Sink,
-    memo: &mut Listing,
+    memo: &mut Listing<MODS>,
 ) -> bool {
     let (card, ok, away) = read_card(cx.g, seat, slot);
     let lay = cx.env.derive.prog.layout(card);

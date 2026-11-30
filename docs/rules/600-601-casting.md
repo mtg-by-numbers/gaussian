@@ -35,7 +35,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 601.2c | Targets announced | `control::cast` stage 2; `gx-core::target` | `frame` | follows |
 | 601.2d | Division of an effect among targets | `control::cast` stage 3 | `frame` | partial: damage only |
 | 601.2e | Legality check; illegal returns to before the proposal | `control::cast` stage 4, roll back to the undo mark (D6) | `check` | follows |
-| 601.2f | Total cost determined and locked | `gx-core::cost` total, stage 5 | `op` | follows |
+| 601.2f | Total cost determined and locked | `gx-core::cost` total, stage 5, with the spell cost statics `gx-core::control::cast::costmods` collects | `op` | follows |
 | 601.2g | Mana abilities may be activated | `control::cast` stage 6 mana window | `decision` | partial: window gated, no manual mana |
 | 601.2h | Total cost paid, random and library parts last | `control::cast` stage 7, `PAY_COST` | `op` | partial: object choice order |
 | 601.2i | "As cast" effects apply; the spell becomes cast | `control::cast` stage 8, `CastCommitted` event | `event` | follows |

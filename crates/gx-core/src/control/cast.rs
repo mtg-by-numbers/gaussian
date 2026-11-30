@@ -47,6 +47,7 @@ use crate::{cost, mana, target};
 mod announce;
 pub mod autopay;
 pub(super) mod candidates;
+mod costmods;
 mod faces;
 mod total;
 use announce::{announce_answer, announce_list};
@@ -140,7 +141,7 @@ fn main_phase<G: EmitStore>(g: &mut G) -> bool {
 }
 
 /// The cost `spell` locks at 601.2f: its mana cost plus its additional
-/// cost; increases and reductions from cost statics are not read yet.
+/// cost, before the increases and reductions of cost statics (`costmods`).
 pub fn locked_total(spell: &Spell<'_>) -> Pips {
     cost::total(&spell.cost, &[spell.additional], &[0; 8], &[0; 8])
 }
@@ -154,21 +155,27 @@ pub fn castable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     slot: u16,
 ) -> Result<bool, StepError> {
-    let mut memo = Listing::new();
-    castable_in(cx, seat, slot, 0, &mut memo)
+    // 601.2f, 118.7: a program with cost modifiers has its own listing.
+    if cx.env.derive.prog.has_cost_mods() {
+        castable_in(cx, seat, slot, 0, &mut Listing::<true>::new())
+    } else {
+        castable_in(cx, seat, slot, 0, &mut Listing::<false>::new())
+    }
 }
 
 /// What one listing computes once (audit W4B-3, W4B-5): the seat's mana
 /// potential, and whether the last card's locked total was payable from it,
 /// keyed by its card and face (a hand often holds copies of one card).
-struct Listing {
+struct Listing<const MODS: bool> {
     /// The potential, once `has_pot` is set: filled in place, never copied.
     pot: mana::Supply,
     has_pot: bool,
     paid: Option<(u16, u8, bool)>,
+    /// The battlefield's cost modifiers for the seat, once a card needs them.
+    active: Option<costmods::Active>,
 }
 
-impl Listing {
+impl<const MODS: bool> Listing<MODS> {
     /// Nothing computed yet: a literal, zeroed in place.
     #[inline]
     fn new() -> Self {
@@ -176,6 +183,7 @@ impl Listing {
             pot: mana::Supply::of([0; gx_state::event::mana::CELLS]),
             has_pot: false,
             paid: None,
+            active: None,
         }
     }
 }
@@ -184,12 +192,12 @@ impl Listing {
 /// listing, not once per hand card, and the payability of the same card's
 /// locked total reused ([`Listing`]).
 #[inline]
-fn castable_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn castable_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, const MODS: bool>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
     face: u8,
-    memo: &mut Listing,
+    memo: &mut Listing<MODS>,
 ) -> Result<bool, StepError> {
     let (card, in_hand, _) = faces::read_card(cx.g, seat, slot);
     castable_card(cx, seat, slot, (card, in_hand), face, memo)
@@ -199,13 +207,19 @@ fn castable_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// its seat may cast it from where it is (a hand, or an adventure in exile,
 /// CR 716.3d), so a listing reads the slot once per card.
 #[inline(always)]
-fn castable_card<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn castable_card<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
     at: (u16, bool),
     face: u8,
-    memo: &mut Listing,
+    memo: &mut Listing<MODS>,
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     let (card, in_hand) = at;
@@ -230,13 +244,17 @@ fn castable_card<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if !targets_feasible(cx, &spell, slot, seat)? {
         return Ok(false);
     }
-    // The locked total depends only on the card and face (cost statics are
-    // not read yet), so a copy of the last card has the same answer.
+    // The locked total depends only on the card and face (and the board,
+    // fixed within a listing), so a copy of the last card has the same answer.
     if !command
         && let Some((c, f, ok)) = memo.paid
         && (c, f) == (card, face)
     {
         return Ok(ok);
+    }
+    // 601.2f, 118.7: with cost modifiers the total is the battlefield's.
+    if MODS {
+        return costmods::pays(cx, memo, seat, (slot, card, face), &spell, command);
     }
     // The pool and the mana abilities it could still activate (601.2g).
     // By reference: the supply is read in place, never copied per card.
@@ -272,7 +290,23 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     sink: &mut Sink,
 ) {
-    let mut memo = Listing::new();
+    // 601.2f, 118.7: one copy of the listing for a program with cost
+    // modifiers, one for a program with none (one program read).
+    if cx.env.derive.prog.has_cost_mods() {
+        list_with(cx, seat, sink, Listing::<true>::new());
+    } else {
+        list_with(cx, seat, sink, Listing::<false>::new());
+    }
+}
+
+/// [`list`] over `memo`.
+#[inline(always)]
+fn list_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, const MODS: bool>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    sink: &mut Sink,
+    mut memo: Listing<MODS>,
+) {
     // A program with no multi-faced card lists exactly as before faces
     // existed: one read of the program fact per listing (11, third build).
     let faced = cx.env.derive.prog.has_faces();

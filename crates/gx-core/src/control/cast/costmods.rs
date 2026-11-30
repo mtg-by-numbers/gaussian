@@ -1,0 +1,313 @@
+//! `gx-core::control::cast::costmods`: the cost increases and reductions
+//! of static abilities (CR 601.2f, 118.7), collected once per listing and
+//! once per `TOTAL` stage and applied to each spell's characteristics.
+//!
+//! [`Active::collect`] walks the battlefield's slots once and keeps, for
+//! each permanent whose face has a cost modifier and whose controller's
+//! relation to the caster the modifier names, where to find the modifier
+//! (card, face, index) and the context its filter reads (the permanent's
+//! controller and object). It keeps at most [`MAX_ACTIVE`]: a seventeenth
+//! is a counted capacity stall (D6). [`Active::apply`] tests the spell's
+//! candidate against each and sums the pips of the ones that pass, ready
+//! for [`crate::cost::total`], which applies 118.7a to 118.7d.
+//!
+//! Cost: with no program modifier, `has_cost_mods` is one read and the
+//! walk is skipped. Otherwise one walk of the battlefield per listing, then
+//! one filter test per kept row per listed card.
+//!
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
+
+use gx_prog::costmod::flag;
+use gx_prog::filter::{self as pf, Candidate, FilterCx, sig};
+use gx_prog::spell::{Pips, Spell};
+use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::zone::{self, status};
+use gx_view::chars::{self, ch_flag};
+use gx_view::derive::{Buffer, Program, ViewId, seat_bit};
+
+use super::super::{Ctx, GameStore, StepError, stall};
+use super::Listing;
+use crate::mana;
+
+/// The most modifiers kept for one caster.
+pub(super) const MAX_ACTIVE: usize = 16;
+
+/// The signature `status` bits of a spell on the stack (`chars` layer 0):
+/// a spell, and a card.
+const SPELL_CARD: u64 = 1 << 11 | 1 << pf::status::CARD;
+
+/// Where one active modifier is, and what its filter reads: its permanent's
+/// card, its face and index (`meta`, face in the low nibble) and the
+/// permanent's controller. A row's filter never reads its source (compile
+/// refuses one that does), so the permanent itself is not kept.
+#[derive(Clone, Copy, Default)]
+struct Row {
+    card: u16,
+    meta: u8,
+    ctl: u8,
+}
+
+/// The cost modifiers that apply to one caster's spells.
+pub(super) struct Active {
+    n: usize,
+    rows: [Row; MAX_ACTIVE],
+    /// Some kept filter tests a subtype, so candidates fill them.
+    subtypes: bool,
+}
+
+impl Active {
+    /// No modifier.
+    pub(super) const NONE: Active = Active {
+        n: 0,
+        rows: [Row {
+            card: 0,
+            meta: 0,
+            ctl: 0,
+        }; MAX_ACTIVE],
+        subtypes: false,
+    };
+
+    /// The modifiers that change what `caster` pays (CR 601.2f): those of
+    /// battlefield permanents, not phased out (CR 702.26b), that have not
+    /// lost all abilities (CR 613.1f), whose controller (layer 2) is
+    /// `caster` for a "you" modifier or another seat for an "opponents" one.
+    pub(super) fn collect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        caster: u8,
+        a: &mut Active,
+    ) -> Result<(), StepError> {
+        let prog = cx.env.derive.prog;
+        cx.pull(ViewId::Chars)?;
+        let v = cx.d.view();
+        let copies = chars::copies(v.ce_orders);
+        let r = cx.g.regions();
+        let bf = zone::battlefield(r.n);
+        for &si in zone::segment(r.order, r.zones, r.index, bf) {
+            let Some(s) = r.slots.get(usize::from(si)) else {
+                continue;
+            };
+            if s.status & status::PHASED_OUT != 0 {
+                continue;
+            }
+            let Some((card, face)) = chars::ability_face(copies, s, v.chars, usize::from(si))
+            else {
+                continue;
+            };
+            let mods = prog.cost_mods(card, face);
+            if mods.is_empty() {
+                continue;
+            }
+            let Some(e) = chars::get(&v, usize::from(si)) else {
+                continue;
+            };
+            if e.flags & ch_flag::LOST_ALL != 0 {
+                continue;
+            }
+            let ctl = e.controller();
+            let mine = if ctl == caster {
+                flag::YOU
+            } else {
+                flag::OPPONENTS
+            };
+            for (at, m) in mods.iter().enumerate() {
+                if m.flags & mine == 0 {
+                    continue;
+                }
+                let Some(slot) = a.rows.get_mut(a.n) else {
+                    return Err(stall(CapacityExceeded {
+                        what: Capacity::Pool,
+                        need: a.n as u32 + 1,
+                        free: MAX_ACTIVE as u32,
+                    }));
+                };
+                *slot = Row {
+                    card,
+                    meta: face | (at as u8) << 4,
+                    ctl,
+                };
+                a.n += 1;
+                a.subtypes |= m.filter.reads_subtypes();
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether no modifier applies.
+    pub(super) fn is_empty(&self) -> bool {
+        self.n == 0
+    }
+
+    /// The (increase, reduction) pips of the modifiers whose filter the
+    /// spell `c` passes (CR 601.2f, 118.7).
+    pub(super) fn apply(&self, prog: &dyn Program, c: &Candidate) -> (Pips, Pips) {
+        let (mut inc, mut red): (Pips, Pips) = ([0; 8], [0; 8]);
+        for r in self.rows.iter().take(self.n) {
+            let Some(m) = prog
+                .cost_mods(r.card, r.meta & 15)
+                .get(usize::from(r.meta >> 4))
+            else {
+                continue;
+            };
+            let fx = FilterCx {
+                controller: r.ctl,
+                source: 0,
+            };
+            if !pf::test(&m.filter, c, &fx) {
+                continue;
+            }
+            let to = if m.flags & flag::INCREASE != 0 {
+                &mut inc
+            } else {
+                &mut red
+            };
+            for (t, p) in to.iter_mut().zip(m.pips) {
+                *t = t.saturating_add(p);
+            }
+        }
+        (inc, red)
+    }
+
+    /// The candidate of a spell not yet cast: face `face` of card `card`
+    /// as `caster` would cast it, with the printed characteristics of the
+    /// face (a card in hand has no others, CR 601.2f) and the signature of
+    /// a card spell on the stack under `caster`'s control.
+    pub(super) fn face_candidate(
+        &self,
+        prog: &dyn Program,
+        caster: u8,
+        (card, face): (u16, u8),
+    ) -> Candidate {
+        let f = prog.face(card, face);
+        let at = |v: u64, lo: u32| u128::from(v) << lo;
+        let seat = u64::from(seat_bit(usize::from(caster)));
+        let signature = at(u64::from(f.types), sig::TYPES)
+            | at(u64::from(f.supertypes), sig::SUPER)
+            | at(chars::colour_byte(u64::from(f.colours)), sig::COLOURS)
+            | at(seat, sig::CTL)
+            | at(seat, sig::OWNER)
+            | at(u64::from(gx_view::ce::part::zone_bit::STACK), sig::ZONE)
+            | at(SPELL_CARD, sig::STATUS)
+            | at(f.keywords, sig::KEYWORDS);
+        Candidate {
+            sig: signature,
+            power: f.power,
+            toughness: f.toughness,
+            mana_value: f.mana_value,
+            subtypes: if self.subtypes {
+                prog.subtypes(card, face)
+            } else {
+                [0; gx_prog::filter::SUBTYPE_CELLS]
+            },
+            obj: 0,
+        }
+    }
+
+    /// The candidate of the spell `o` on the stack: its `chars` entry
+    /// (CR 601.2f reads the characteristics it has now).
+    pub(super) fn object_candidate<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        o: ObjRef,
+    ) -> Result<Candidate, StepError> {
+        cx.pull(ViewId::Chars)?;
+        let prog = cx.env.derive.prog;
+        let v = cx.d.view();
+        let Some(e) = chars::get(&v, usize::from(o.slot)) else {
+            return Ok(Candidate::default());
+        };
+        Ok(Candidate {
+            sig: u128::from_le_bytes(e.signature),
+            power: e.power,
+            toughness: e.toughness,
+            mana_value: e.mana_value,
+            subtypes: if self.subtypes {
+                chars::subtypes(prog, &e)
+            } else {
+                [0; gx_prog::filter::SUBTYPE_CELLS]
+            },
+            obj: o.to_u32(),
+        })
+    }
+}
+
+/// The (increase, reduction) pips of the spell `o` on the stack, read at
+/// stage `TOTAL` (CR 601.2f): its controller is the caster. Zero, with one
+/// program read, when the program has no cost modifier.
+pub(super) fn at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+) -> Result<(Pips, Pips), StepError> {
+    let prog = cx.env.derive.prog;
+    if !prog.has_cost_mods() {
+        return Ok(([0; 8], [0; 8]));
+    }
+    let caster =
+        cx.g.regions()
+            .slots
+            .get(usize::from(o.slot))
+            .map_or(0, |s| s.controller());
+    let mut active = Active::NONE;
+    Active::collect(cx, caster, &mut active)?;
+    if active.is_empty() {
+        return Ok(([0; 8], [0; 8]));
+    }
+    let c = active.object_candidate(cx, o)?;
+    Ok(active.apply(prog, &c))
+}
+
+/// Whether `seat` can pay for the card in `slot` (card `card`, face
+/// `face`) under the battlefield's cost modifiers (CR 601.2f, 601.2g,
+/// 118.7), as the tail of `castable_card` answers it for a program with
+/// none: the locked total with the modifiers (collected once per listing
+/// into `memo`), and for a commander cast from the command zone the tax
+/// after them (903.8).
+#[inline(never)]
+pub(super) fn pays<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    spell: &Spell<'_>,
+    command: bool,
+) -> Result<bool, StepError> {
+    let prog = cx.env.derive.prog;
+    if !memo.has_pot {
+        super::super::activate::potential_into(cx, seat, &mut memo.pot);
+        memo.has_pot = true;
+        Active::collect(cx, seat, memo.active.insert(Active::NONE))?;
+    }
+    // 903.8, 601.2f: the commander tax is an additional cost, in the total
+    // before reductions.
+    let tax = if command {
+        super::super::commander::tax(cx.g, slot)
+    } else {
+        0
+    };
+    let base = super::total::with_generic(spell.cost, tax);
+    let total = match memo.active.as_ref().filter(|a| !a.is_empty()) {
+        Some(active) => {
+            let c = active.face_candidate(prog, seat, (card, face));
+            let (inc, red) = active.apply(prog, &c);
+            crate::cost::total(&base, &[spell.additional], &inc, &red)
+        }
+        None => crate::cost::total(&base, &[spell.additional], &[0; 8], &[0; 8]),
+    };
+    let ok = mana::pays(&memo.pot, &total, 0);
+    if !command {
+        memo.paid = Some((card, face, ok));
+    }
+    Ok(ok)
+}

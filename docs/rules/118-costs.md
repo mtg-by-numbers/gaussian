@@ -57,10 +57,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 118.5a | A spell costing zero is still cast | `gx-core::control::cast` same stages | `frame` | follows |
 | 118.6 | No mana cost means unpayable | `gx-core::cost` unpayable flag | `check` | follows |
 | 118.6a | Increases keep it unpayable; an alternative cost replaces it | `gx-core::cost` total, flag sticky except under an alternative | `check` | follows |
-| 118.7 | Effects change or reduce what a cost needs | `gx-core::cost` reduction stage | `op` | follows |
+| 118.7 | Effects change or reduce what a cost needs | `gx-core::control::cast::costmods` collects the battlefield's spell cost statics, `gx-core::cost` reduction stage applies them | `op` | follows |
 | 118.7a | Generic reductions touch only generic | `gx-core::cost` reduction stage | `op` | follows |
 | 118.7b | Reduction by a type the cost lacks | `gx-core::cost` reduction stage | `op` | follows |
-| 118.7c | Coloured reduction beyond the coloured part | `gx-core::cost` reduction stage | `op` | follows |
+| 118.7c | Coloured reduction beyond the coloured part | `gx-core::cost` reduction stage, fed by `costmods` | `op` | follows |
 | 118.7d | Colourless reduction beyond the colourless part | `gx-core::cost` reduction stage | `op` | follows |
 | 118.7e | Hybrid reduction: the payer picks a half | `gx-core::control::choose` at stage 5 | `decision` | follows |
 | 118.7f | Phyrexian reduction reduces its colour | `gx-core::cost` reduction stage | `op` | follows |
