@@ -193,7 +193,7 @@ per-slot arrays have one element per slot
 |---|---|---|
 | `entries` | `ReplEntry`, 16 B | E |
 | `live` | E bits | 1 |
-| `bucket` | E bits | 128 dense bucket ids: one per bucket key in use (03; 67 today, `bucket::COUNT`), the top five (123 to 127) hold the refresh's kept words ("Incremental behaviour"), the rest are for the deferred kinds (D24) |
+| `bucket` | E bits | 128 dense bucket ids: one per bucket key in use (03; 67 today, `bucket::COUNT`), the top five (123 to 127) hold the refresh's kept words ("Incremental behaviour"), ids `COUNT` to 122 (56 today) are free for the deferred kinds (D24; [15](15-everything-in.md)) |
 | `kinds` | u128: OR of the live entries' kind bits | 1 |
 | `zq` | u16: OR of the live entries' zone-move classes | 1 |
 | `by_object` | u16, first entry of a slot, `0xFFFF` = none | one per slot |
