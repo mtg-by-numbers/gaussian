@@ -1,18 +1,150 @@
-//! The cycling family's stub (`gx_front::lower::cycling`): it is registered, lowers no
-//! kinds and is at version `cycling/0`. The cycling family edits this file alone.
+//! The cycling family (`gx_front::lower::cycling`): an activated ability of
+//! the hand lowers to `Ability::Scoped` (CR 113.6b), cycling sets its flag
+//! (CR 702.29a), a search body is typecycling (702.29e), and every other
+//! shape refuses by name. The samples are written by hand in the parser's
+//! shape: no card text.
 
 gx_alloc::install!();
 
-use gx_front::lower::{cycling, families};
+use gx_front::ir::ability::Ability;
+use gx_front::ir::scoped::ScopeZone;
+use gx_front::json::{Value, parse};
+use gx_front::lower::{ability, cycling, families};
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+const MANA2: &str = r#"{"Mana":[{"Generic":2}]}"#;
+const SELF_DISCARD: &str = r#"{"Discard":{"count":{"kind":"Constant","args":1},"filter":{"kind":"SameObject","args":{"kind":"Source"}},"random":false}}"#;
+const DRAW: &str = r#"{"kind":"Effect","args":{"operation":{"kind":"Draw","args":{"amount":{"kind":"Constant","args":1},"players":{"kind":"One","args":{"kind":"AbilityController"}}}},"result":4294967295}}"#;
+
+/// A scoped ability: `zones`, `origin`, the cost parts and body
+/// instructions of the wrapped activated ability, and the scope's condition.
+fn scoped(zones: &str, origin: &str, parts: &[&str], body: &[&str], cond: &str) -> Value {
+    json(&format!(
+        r#"{{"kind":"Scoped","args":{{"zones":{zones},"condition":{cond},"ability":{{"kind":"Activated","args":{{"origin":{origin},"cost":{{"parts":[{}]}},"limits":{{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":false}},"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{}]}}}}}}}}}}"#,
+        parts.join(","),
+        body.join(",")
+    ))
+}
+
+fn cycling_card(origin: &str) -> Value {
+    scoped(
+        r#"["Hand"]"#,
+        origin,
+        &[MANA2, SELF_DISCARD],
+        &[DRAW],
+        "null",
+    )
+}
+
+fn lower(v: &Value) -> Result<Ability, String> {
+    ability::ability(v)
+}
+
+fn refusal(v: &Value) -> String {
+    lower(v).err().unwrap_or_default()
+}
 
 #[test]
-fn cycling_registers_no_kinds_yet() {
-    assert!(cycling::KINDS.is_empty());
-    assert_eq!(cycling::VERSION, "cycling/0");
+fn cycling_registers_its_kinds() {
+    for k in [
+        "Ability::Scoped",
+        "ActivationOrigin::Cycling",
+        "DiscardKind::Cycling",
+    ] {
+        assert!(cycling::KINDS.contains(&k), "{k}");
+    }
+    assert_eq!(cycling::VERSION, "cycling/1");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "cycling")
         .expect("the family is registered");
-    assert!(f.kinds.is_empty());
-    assert_eq!(f.version, "cycling/0");
+    assert_eq!(f.kinds, cycling::KINDS);
+    assert_eq!(f.version, "cycling/1");
+}
+
+/// CR 702.29a: cycling `{2}` is a hand ability that discards the card and
+/// draws; the cycling flag is set and the wrapped ability is the activated
+/// one the shared lowering makes.
+#[test]
+fn cycling_lowers_to_a_hand_ability_with_the_flag() {
+    let Ok(Ability::Scoped(s)) = lower(&cycling_card(r#"{"Cycling":{"search":null}}"#)) else {
+        panic!("not scoped");
+    };
+    assert_eq!(s.zone, ScopeZone::Hand);
+    assert!(s.cycling);
+    assert!(matches!(s.ability, Ability::Activated { .. }));
+}
+
+/// CR 113.6b: an ordinary activated ability the card says works from the
+/// hand lowers the same way, with the cycling flag clear.
+#[test]
+fn an_ordinary_hand_ability_has_no_cycling_flag() {
+    let Ok(Ability::Scoped(s)) = lower(&cycling_card(r#""Ordinary""#)) else {
+        panic!("not scoped");
+    };
+    assert!(!s.cycling);
+}
+
+/// CR 702.29e: typecycling is cycling; its search body is the library
+/// family's, so until that family takes the search the card refuses by the
+/// operation's name, never by the scope.
+#[test]
+fn typecycling_is_cycling_and_refuses_by_its_search() {
+    let search = r#"{"kind":"Effect","args":{"operation":{"kind":"Search","args":{"choices":[]}},"result":0}}"#;
+    let v = scoped(
+        r#"["Hand"]"#,
+        r#"{"Cycling":{"search":{"kind":"Subtype","args":"Plains"}}}"#,
+        &[MANA2, SELF_DISCARD],
+        &[search],
+        "null",
+    );
+    let r = refusal(&v);
+    assert!(!r.starts_with("shape:scoped"), "{r}");
+}
+
+/// The shapes this family leaves for later refuse by their own name.
+#[test]
+fn other_shapes_refuse_by_name() {
+    let c = r#"{"Cycling":{"search":null}}"#;
+    let ord = r#""Ordinary""#;
+    let z = |zones: &str| scoped(zones, c, &[MANA2, SELF_DISCARD], &[DRAW], "null");
+    assert_eq!(refusal(&z(r#"["Graveyard"]"#)), "shape:scoped graveyard");
+    assert_eq!(refusal(&z(r#"["Exile"]"#)), "shape:scoped exile");
+    assert_eq!(refusal(&z(r#"["Hand","Graveyard"]"#)), "shape:scoped zones");
+    let with_cond = scoped(
+        r#"["Hand"]"#,
+        c,
+        &[MANA2, SELF_DISCARD],
+        &[DRAW],
+        r#"{"kind":"Any"}"#,
+    );
+    assert_eq!(refusal(&with_cond), "shape:scoped condition");
+    let no_discard = scoped(r#"["Hand"]"#, ord, &[MANA2], &[DRAW], "null");
+    assert_eq!(
+        refusal(&no_discard),
+        "shape:scoped without discarding itself"
+    );
+    let tap = scoped(
+        r#"["Hand"]"#,
+        ord,
+        &[r#""TapSymbol""#, SELF_DISCARD],
+        &[DRAW],
+        "null",
+    );
+    assert_eq!(refusal(&tap), "shape:scoped tap");
+    let triggered = json(
+        r#"{"kind":"Scoped","args":{"zones":["Hand"],"condition":null,"ability":{"kind":"Triggered","args":{}}}}"#,
+    );
+    assert_eq!(refusal(&triggered), "shape:scoped triggered");
+    let other = scoped(
+        r#"["Hand"]"#,
+        r#"{"Equip":{}}"#,
+        &[MANA2, SELF_DISCARD],
+        &[DRAW],
+        "null",
+    );
+    assert_eq!(refusal(&other), "ActivationOrigin::Equip");
 }
