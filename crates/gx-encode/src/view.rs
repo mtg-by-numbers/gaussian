@@ -650,7 +650,8 @@ impl<'a> SeatView<'a> {
             value: -1,
         };
         match operand::decode(code) {
-            Action::PlayLand { slot } | Action::Cast { slot } => {
+            // The face and mode of a land or cast code are not in the schema yet.
+            Action::PlayLand { slot, .. } | Action::Cast { slot, .. } => {
                 a.subject = self.named_slot(slot);
             }
             Action::Mana { slot, ability } | Action::Activate { slot, ability } => {
