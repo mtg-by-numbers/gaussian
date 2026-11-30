@@ -366,6 +366,14 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// The intervening "if" a triggered ability's body tests when its event
+/// occurs (CR 603.4), for its trigger row (`layout::trigger_row`): the flow
+/// family's (`routine/flow.rs` `cond`), [`gx_prog::spell::Cond::NONE`]
+/// until it builds one.
+pub fn trigger_cond(b: &Body, st: &Subtypes) -> Result<gx_prog::spell::Cond, Refusal> {
+    flow::cond(b, st)
+}
+
 /// Activated abilities a face may have (`gx-core` `MAX_ABILITIES`).
 const ABILITIES: usize = 8;
 

@@ -165,6 +165,9 @@ pub struct Row {
     pub enter: crate::enter::Rows,
     /// Its changes to what spells cost (CR 601.2f; [`crate::costred`]).
     pub cost_mods: crate::costred::Rows,
+    /// Its colour identity as a commander, WUBRG bits (CR 903.4;
+    /// [`crate::cmdr::identity`]); 0 until the cmdr family fills it.
+    pub identity: u8,
 }
 
 /// The signature keyword mask of a keyword.
@@ -462,7 +465,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         words: c.words,
         regs: c.regs.max(targets.len() as u8).max(1),
         targets,
-        cond: spell::Cond::NONE,
+        cond: routine::trigger_cond(body, st)?,
     })
 }
 
@@ -608,6 +611,7 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
         mech: crate::mech::Mech::default(),
         enter: crate::enter::Rows::default(),
         cost_mods: crate::costred::Rows::default(),
+        identity: crate::cmdr::identity(c),
     };
     let spell_body = abilities(c, st, &mut row)?;
     if let Some(b) = spell_body {

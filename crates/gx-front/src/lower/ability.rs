@@ -299,28 +299,12 @@ fn add_mana(a: &Value) -> Result<Effect, Refusal> {
     Ok(Effect::AddMana(list))
 }
 
-/// The library family's hook (`super::library`): a search, shuffle, scry
-/// or surveil, or a move onto the battlefield or of selected objects, goes
-/// there first; `None` keeps today's arm and today's refusal.
-fn library_first(op: &Value, a: &Value) -> Option<Result<Effect, Refusal>> {
-    let k = kind(op)?;
-    let first = match k {
-        "Search" | "Shuffle" | "Scry" | "Surveil" => true,
-        "Move" => {
-            let d = field(a, "destination");
-            d.get("Battlefield").is_some()
-                || d.str() == Some("Battlefield")
-                || kind(field(a, "objects")) == Some("Selected")
-        }
-        _ => false,
-    };
-    first.then(|| super::library::effect(k, a)).flatten()
-}
-
 /// One `Operation`.
 pub fn effect(op: &Value) -> Result<Effect, Refusal> {
     let a = args(op);
-    if let Some(r) = library_first(op, a) {
+    // The library family lowers the ops it takes (`super::library::takes`);
+    // `None` keeps today's arm and today's refusal.
+    if let Some(r) = kind(op).and_then(|k| super::library::effect(k, a)) {
         return r;
     }
     let n = |k: &str| number(field(a, k));

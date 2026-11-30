@@ -1,9 +1,11 @@
 //! A web table's program (`gx_web::book::Book`) answers every `Program`
-//! read as the `RealBook` it holds, the defaulted methods included: a
-//! method `Book` did not forward answered the default, so web tables never
-//! applied landwalk (CR 702.14) or counted a land with a choice of colours
-//! twice in the mana potential (CR 106.1). The program is built from two
-//! invented cards in the IR, so no card release is needed.
+//! read as the `RealBook` it holds, the defaulted methods included. On main
+//! before this change `Book` dropped `has_landwalk`, `has_flex_mana` and
+//! `basic_land_subtypes`, so web tables never applied landwalk in block
+//! legality (CR 702.14) and never counted a land with a choice of colours in
+//! autopay or the mana potential (CR 106.1). The first test is written in
+//! main's API and fails there. The program is two invented cards built in
+//! the IR, so no card release is needed.
 
 gx_alloc::install!();
 
@@ -60,20 +62,36 @@ fn shoal() -> Card {
     }
 }
 
-#[test]
-fn a_web_table_reads_its_program_through() {
+fn build() -> RealBook {
     let cards = [lowered("a", strider()), lowered("b", shoal())];
     let refs: Vec<&Lowered> = cards.iter().collect();
-    let inner: &'static RealBook = Box::leak(Box::new(RealBook::of(&refs).expect("compiles")));
-    // The inner program answers something other than the defaults.
-    assert!(inner.has_landwalk());
-    assert!(inner.has_flex_mana());
-    assert_ne!(inner.basic_land_subtypes(), [0; 5]);
+    RealBook::of(&refs).expect("compiles")
+}
+
+fn program() -> &'static RealBook {
+    Box::leak(Box::new(build()))
+}
+
+/// A web table over a program with an islandwalker and a two-colour land
+/// applies landwalk and counts flex mana (fails on main: `Book` answered
+/// the defaults, false, false and no subtypes).
+#[test]
+fn a_web_table_applies_landwalk_and_flex_mana() {
+    let inner = program();
     let book = Book::Shared(inner);
-    assert_eq!(book.has_landwalk(), inner.has_landwalk());
-    assert_eq!(book.has_flex_mana(), inner.has_flex_mana());
+    assert!(book.has_landwalk(), "landwalk (CR 702.14)");
+    assert!(book.has_flex_mana(), "a choice of colours (CR 106.1)");
+    assert_ne!(book.basic_land_subtypes(), [0; 5]);
     assert_eq!(book.basic_land_subtypes(), inner.basic_land_subtypes());
-    // The wave 10 reads, per card and per routine.
+    let own = Book::Own(Box::new(build()));
+    assert!(own.has_landwalk() && own.has_flex_mana());
+}
+
+/// Every other read answers as the inner program, per card and per routine.
+#[test]
+fn a_web_table_reads_its_program_through() {
+    let inner = program();
+    let book = Book::Shared(inner);
     assert_eq!(book.has_entries(), inner.has_entries());
     assert_eq!(book.has_cost_mods(), inner.has_cost_mods());
     assert_eq!(book.has_part_filters(), inner.has_part_filters());

@@ -2,9 +2,9 @@
 //! identities (CR 903.4) as `Program::identity` of [`super::RealBook`]
 //! reads them.
 //!
-//! An empty table until the cmdr family fills it from each card's
-//! compiled identity (`gx_compile::layout::identity`): every card answers
-//! 0.
+//! An empty table until the cmdr family fills it from each row's
+//! `identity` (`gx_compile::layout::Row::identity`, which the family's
+//! `gx_compile::cmdr::identity` fills): every card answers 0.
 //!
 //! Cost: built once with the program; a read is one vector index.
 

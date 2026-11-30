@@ -478,87 +478,107 @@ pub trait Program {
     }
 }
 
+/// Forwards every [`Program`] method to the program `$inner` names, so a
+/// wrapper answers exactly as the program it holds, the defaulted methods
+/// included (a wrapper that left one out answered its default: gx-web's
+/// tables once never applied landwalk or flex mana). `impl Program for &T`
+/// below and gx-web's table `Book` use it. A new `Program` method is added
+/// here too: `tests/program_forward.rs` holds the trait's methods and this
+/// list equal.
+///
+/// ```ignore
+/// impl Program for Wrapper {
+///     gx_view::forward_program!(self => self.inner());
+/// }
+/// ```
+#[macro_export]
+macro_rules! forward_program {
+    ($s:ident => $inner:expr) => {
+        fn face(&$s, card: u16, face: u8) -> $crate::ce::part::Face {
+            $inner.face(card, face)
+        }
+        fn face_down(&$s, profile: u8) -> $crate::ce::part::Face {
+            $inner.face_down(profile)
+        }
+        fn subtypes(&$s, card: u16, face: u8) -> gx_prog::filter::Subtypes {
+            $inner.subtypes(card, face)
+        }
+        fn statics(&$s, card: u16, face: u8) -> &[$crate::ce::part::Static] {
+            $inner.statics(card, face)
+        }
+        fn layout(&$s, card: u16) -> u8 {
+            $inner.layout(card)
+        }
+        fn has_faces(&$s) -> bool {
+            $inner.has_faces()
+        }
+        fn part(&$s, routine: u16, part: u8) -> Option<$crate::ce::part::Part> {
+            $inner.part(routine, part)
+        }
+        fn spell(&$s, card: u16, face: u8) -> Option<gx_prog::spell::Spell<'_>> {
+            $inner.spell(card, face)
+        }
+        fn spell_by_routine(&$s, routine: u16) -> Option<gx_prog::spell::Spell<'_>> {
+            $inner.spell_by_routine(routine)
+        }
+        fn ability(&$s, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Ability<'_>> {
+            $inner.ability(card, face, i)
+        }
+        fn ability_by_routine(&$s, routine: u16) -> Option<gx_prog::spell::Ability<'_>> {
+            $inner.ability_by_routine(routine)
+        }
+        fn has_triggers(&$s) -> bool {
+            $inner.has_triggers()
+        }
+        fn has_flex_mana(&$s) -> bool {
+            $inner.has_flex_mana()
+        }
+        fn has_landwalk(&$s) -> bool {
+            $inner.has_landwalk()
+        }
+        fn basic_land_subtypes(&$s) -> [u16; 5] {
+            $inner.basic_land_subtypes()
+        }
+        fn trigger(&$s, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Trigger<'_>> {
+            $inner.trigger(card, face, i)
+        }
+        fn trigger_by_routine(&$s, routine: u16) -> Option<gx_prog::spell::Trigger<'_>> {
+            $inner.trigger_by_routine(routine)
+        }
+        fn has_entries(&$s) -> bool {
+            $inner.has_entries()
+        }
+        fn entry(&$s, card: u16, face: u8) -> gx_prog::enter::Entry {
+            $inner.entry(card, face)
+        }
+        fn identity(&$s, card: u16) -> u8 {
+            $inner.identity(card)
+        }
+        fn has_cost_mods(&$s) -> bool {
+            $inner.has_cost_mods()
+        }
+        fn cost_mods(&$s, card: u16, face: u8) -> &[gx_prog::costmod::CostMod] {
+            $inner.cost_mods(card, face)
+        }
+        fn has_part_filters(&$s) -> bool {
+            $inner.has_part_filters()
+        }
+        fn part_filter(&$s, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
+            $inner.part_filter(routine, part)
+        }
+        fn mode_targets(&$s, routine: u16) -> &[u8] {
+            $inner.mode_targets(routine)
+        }
+        fn trigger_cond(&$s, routine: u16) -> gx_prog::spell::Cond {
+            $inner.trigger_cond(routine)
+        }
+    };
+}
+
 /// A borrowed program reads as the program, so callers may hold a
 /// `&dyn Program` (`derive::PullCx`).
 impl<T: Program + ?Sized> Program for &T {
-    fn face(&self, card: u16, face: u8) -> Face {
-        (**self).face(card, face)
-    }
-    fn face_down(&self, profile: u8) -> Face {
-        (**self).face_down(profile)
-    }
-    fn subtypes(&self, card: u16, face: u8) -> gx_prog::filter::Subtypes {
-        (**self).subtypes(card, face)
-    }
-    fn statics(&self, card: u16, face: u8) -> &[Static] {
-        (**self).statics(card, face)
-    }
-    fn layout(&self, card: u16) -> u8 {
-        (**self).layout(card)
-    }
-    fn has_faces(&self) -> bool {
-        (**self).has_faces()
-    }
-    fn part(&self, routine: u16, part: u8) -> Option<Part> {
-        (**self).part(routine, part)
-    }
-    fn spell(&self, card: u16, face: u8) -> Option<gx_prog::spell::Spell<'_>> {
-        (**self).spell(card, face)
-    }
-    fn spell_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Spell<'_>> {
-        (**self).spell_by_routine(routine)
-    }
-    fn ability(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Ability<'_>> {
-        (**self).ability(card, face, i)
-    }
-    fn ability_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Ability<'_>> {
-        (**self).ability_by_routine(routine)
-    }
-    fn has_triggers(&self) -> bool {
-        (**self).has_triggers()
-    }
-    fn has_flex_mana(&self) -> bool {
-        (**self).has_flex_mana()
-    }
-    fn has_landwalk(&self) -> bool {
-        (**self).has_landwalk()
-    }
-    fn basic_land_subtypes(&self) -> [u16; 5] {
-        (**self).basic_land_subtypes()
-    }
-    fn trigger(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Trigger<'_>> {
-        (**self).trigger(card, face, i)
-    }
-    fn trigger_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Trigger<'_>> {
-        (**self).trigger_by_routine(routine)
-    }
-    fn has_entries(&self) -> bool {
-        (**self).has_entries()
-    }
-    fn entry(&self, card: u16, face: u8) -> gx_prog::enter::Entry {
-        (**self).entry(card, face)
-    }
-    fn identity(&self, card: u16) -> u8 {
-        (**self).identity(card)
-    }
-    fn has_cost_mods(&self) -> bool {
-        (**self).has_cost_mods()
-    }
-    fn cost_mods(&self, card: u16, face: u8) -> &[gx_prog::costmod::CostMod] {
-        (**self).cost_mods(card, face)
-    }
-    fn has_part_filters(&self) -> bool {
-        (**self).has_part_filters()
-    }
-    fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
-        (**self).part_filter(routine, part)
-    }
-    fn mode_targets(&self, routine: u16) -> &[u8] {
-        (**self).mode_targets(routine)
-    }
-    fn trigger_cond(&self, routine: u16) -> gx_prog::spell::Cond {
-        (**self).trigger_cond(routine)
-    }
+    crate::forward_program!(self => (**self));
 }
 
 /// A program with no cards: every face is blank and has no statics. Views

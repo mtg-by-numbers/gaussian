@@ -62,9 +62,12 @@ use gx_view::derive::{Buffer, ViewId};
 mod costs;
 mod potential;
 mod targets;
+mod walk;
 
 pub(crate) use potential::{one_unit, yield_of};
 pub use potential::{potential, potential_into};
+use walk::walk;
+pub(crate) use walk::{controlled, each};
 
 const H: usize = FrameHeader::SIZE;
 const OBJ: usize = offset_of!(CastFrame, obj);
@@ -155,105 +158,6 @@ pub(crate) fn ability_of<'p, G: EmitStore, D: Buffer + ?Sized>(
 
 /// Words in a slot bitset at the largest layout.
 pub(crate) const SLOT_WORDS: usize = gx_state::store::n8::S.div_ceil(32);
-
-/// Calls `f` with each slot that may activate for `seat`, ascending, until
-/// it returns false: `seat`'s permanents with a non-mana ability from
-/// `gx_view::act_sets`, or with `mana` its mana sources. A permanent counts
-/// when its layer-2 controller from `chars` is `seat` (D12, CR 613.1b,
-/// 602.2; REVIEW-main F7), it has not lost all abilities (CR 613.1f; F9)
-/// and its face has a non-mana activated ability (a mana ability, for
-/// `mana`; CR 602.1, 605.1a; only [`list`] walks the non-mana set).
-/// `sba_cand`'s refresh keeps those sets, so an enumeration costs the
-/// members, not the battlefield. It is not phased out (CR 702.26b), which
-/// the store alone says. An unreadable view offers nothing.
-pub(crate) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    mana: bool,
-    mut f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16) -> bool,
-) {
-    walk(cx, seat, mana, false, |cx, slot, _| f(cx, slot));
-}
-
-/// [`each`], and with `masked` each slot's `act_sets::to_decode` mask: a
-/// slot with none is skipped.
-fn walk<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    mana: bool,
-    masked: bool,
-    mut f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16, u8) -> bool,
-) {
-    if cx.pull(ViewId::SbaCand).is_err() {
-        return;
-    }
-    let mut words = act_sets::walked(&cx.d.view(), usize::from(seat), mana).mask();
-    if words == 0 {
-        return;
-    }
-    let mut want = [0u8; 32];
-    while words != 0 {
-        let k = words.trailing_zeros() as usize;
-        words &= words - 1;
-        let mut live = live_word(cx, (seat, mana), k, masked.then_some(&mut want));
-        while live != 0 {
-            let b = live.trailing_zeros() as usize;
-            live &= live - 1;
-            if !f(cx, (32 * k + b) as u16, want.get(b).copied().unwrap_or(0)) {
-                return;
-            }
-        }
-    }
-}
-
-/// Word `k` of [`each`]'s set with the slots off the battlefield or phased
-/// out removed; with `want`, less those with no mask (`want[b]`, [`walk`]).
-fn live_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, mana): (u8, bool),
-    k: usize,
-    mut want: Option<&mut [u8; 32]>,
-) -> u32 {
-    let v = cx.d.view();
-    let mut m = act_sets::walked(&v, usize::from(seat), mana).word(k);
-    let r = cx.g.regions();
-    let bf = zone::battlefield(r.n);
-    let mut live = 0u32;
-    while m != 0 {
-        let b = m.trailing_zeros() as usize;
-        m &= m - 1;
-        let si = 32 * k + b;
-        let st = r
-            .slots
-            .get(si)
-            .filter(|s| s.zone == bf)
-            .map_or(status::PHASED_OUT, |s| s.status);
-        let mut on = st & status::PHASED_OUT == 0;
-        if let (true, Some(c)) = (on, want.as_deref_mut().and_then(|w| w.get_mut(b))) {
-            *c = act_sets::to_decode(&v, si, mana, st & status::TAPPED != 0);
-            on = *c != 0;
-        }
-        live |= u32::from(on) << b;
-    }
-    live
-}
-
-/// [`each`]'s slots as a bitset (the eight-seat layout has the most slots,
-/// so every layout's slots fit).
-pub(crate) fn controlled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    mana: bool,
-) -> [u32; SLOT_WORDS] {
-    let mut set = [0u32; SLOT_WORDS];
-    each(cx, seat, mana, |_, slot| {
-        if let Some(w) = set.get_mut(usize::from(slot) / 32) {
-            *w |= 1 << (slot % 32);
-        }
-        true
-    });
-    set
-}
 
 /// Whether the permanent in `slot` may activate for `seat` (the test of
 /// [`controlled`] for one slot).
