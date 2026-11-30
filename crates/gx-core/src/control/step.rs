@@ -190,7 +190,8 @@ pub mod flag {
     pub const COMBAT_ENDED: u8 = 32;
     /// Cleanup (CR 514.3a): an `Sba` frame was pushed from [`pc::CHECK`];
     /// the frame's `sba` byte, which the pass sets when it performs an
-    /// action ([`sba_performed`]), tells the next entry whether it did.
+    /// action ([`sba_performed`]), tells the next entry whether it did, or
+    /// that a seat left the game during it ([`departed`]).
     pub const SBA_PUSHED: u8 = 64;
     /// Cleanup (CR 514.3a): an SBA was performed or a trigger was put on
     /// the stack during this cleanup: priority, then another cleanup.
@@ -505,14 +506,19 @@ fn cleanup_check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let mut fl = cx.read(at + FLAGS, 1) as u8;
     let mut check_sba = true;
     if fl & flag::SBA_PUSHED != 0 {
-        let performed = cx.read(at + SBA, 1) != 0;
-        if performed {
+        // 1: the pass performed an action; 2: a seat left during it
+        // ([`departed`]), so the check repeats without that alone giving
+        // priority (800.4a, 704.3).
+        let v = cx.read(at + SBA, 1);
+        let performed = v == 1;
+        if v != 0 {
             cx.set(at + SBA, 1, 0)?;
         }
         fl = (fl & !flag::SBA_PUSHED) | if performed { flag::ACTED } else { 0 };
         cx.set(at + FLAGS, 1, u64::from(fl))?;
-        // A pass that performed nothing ends the SBA loop (704.3).
-        check_sba = performed;
+        // A pass that performed nothing ends the SBA loop (704.3), unless
+        // a departure changed the game during it.
+        check_sba = v != 0;
     }
     if check_sba && super::sba::check(cx)? {
         return cx.set(at + FLAGS, 1, u64::from(fl | flag::SBA_PUSHED));
@@ -712,4 +718,34 @@ pub fn sba_performed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Ok(());
     }
     cx.set(at + SBA, 1, 1)
+}
+
+/// A seat left the game while the cleanup's 514.3a pass was open (CR
+/// 800.4a, 704.3; #503): the `Step` frame below with [`flag::SBA_PUSHED`]
+/// set gets `sba` 2 unless its pass already performed an action, so
+/// [`cleanup_check`] checks again after the pass pops, even when the
+/// rebuilt pass performed nothing (an Aura the departure left on nothing).
+/// One walk down the frames, on a departure only.
+pub fn departed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    let mut at = cx.top();
+    for _ in 0..u16::from(u8::MAX) {
+        let Some(f) = at else {
+            return Ok(());
+        };
+        if f.kind == FrameKind::Step {
+            let a = f.at as usize;
+            let pushed = cx.read(a + FLAGS, 1) as u8 & flag::SBA_PUSHED != 0;
+            if pushed && cx.read(a + SBA, 1) == 0 {
+                cx.set(a + SBA, 1, 2)?;
+            }
+            return Ok(());
+        }
+        if f.below == gx_state::event::emit::frame::NONE_BELOW {
+            return Ok(());
+        }
+        at = cx.frame(f.below);
+    }
+    Ok(())
 }

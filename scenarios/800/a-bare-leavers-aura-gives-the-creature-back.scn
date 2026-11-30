@@ -1,0 +1,44 @@
+# Four seats: the second seat's Aura gives it control of the first seat's
+# creature. The second seat owns no card in its library, hand or
+# graveyard, so no own-zone card holds its departure open. It concedes: its
+# Aura ceases to exist, the creature is the first seat's again and stays on
+# the battlefield; it is not exiled as something the leaver still controls
+# (CR 800.4a's "then": what a leaver still controls is read after its
+# control effects end, in a batch of its own whatever the leaver owns; 13
+# "Leave"). The third seat's creature the second seat controls by no such
+# effect is exiled.
+scenario a-bare-leavers-aura-gives-the-creature-back
+cites 800.4a
+source cr-rule 800.4a
+seats 4
+format duel
+tag multiplayer leave control attach
+def "Borrowed Leash" enchantment aura cost {U} target creature control-enchanted
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Borrowed Leash" attached @hound as @leash
+card p3 battlefield "Field Hound" controller p2 as @lent
+card p1 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+alive p1
+stale @leash
+count p2 library 0
+count p2 hand 0
+count p2 graveyard 0
+zone @hound battlefield
+controller @hound p1
+zone @lent exile
+events SeatLeaves 1
+events GameOver 0
+decision p1 priority main1

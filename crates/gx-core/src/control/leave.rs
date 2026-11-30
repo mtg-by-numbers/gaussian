@@ -550,8 +550,9 @@ fn header_flags<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// with `GameOver` after the last of them when at most one seat remains
 /// (104.2a, 104.4a), as one event batch through `act`, then the rest of a
 /// split departure at once ([`rest`]). Seats already gone are ignored; a
-/// game already over or a mask of none writes nothing. Returns whether a
-/// batch was proposed.
+/// game already over or a mask of none writes nothing. A cleanup's open
+/// 514.3a pass is told, so the cleanup checks again after it
+/// ([`super::step::departed`], #503). Returns whether a batch was proposed.
 pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     mask: u8,
@@ -567,9 +568,12 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if let Batch::Done(all) = batch(cx, Leavers { mask, skip: &[] }, Some(lead), live & !mask)? {
         rest(cx, !all)?;
         withdraw(cx, &keys)?;
+        super::step::departed(cx)?;
         return drop_mana_abilities(cx).map(|()| true);
     }
-    withdraw(cx, &keys).map(|()| true)
+    withdraw(cx, &keys)?;
+    // A cleanup's open 514.3a pass checks again after it (#503).
+    super::step::departed(cx).map(|()| true)
 }
 
 /// What [`batch`] did.

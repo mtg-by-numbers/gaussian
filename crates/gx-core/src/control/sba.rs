@@ -243,11 +243,14 @@ const MAX_WORDS: usize = MAX_SET.div_ceil(8);
 
 /// The set bits of a slot set below `hi`, ascending, read in place one u64
 /// word at a time; zero words cost one compare (09 "Pass": O(candidates)).
+/// The last word is masked at `hi`, so no bit at or past it is yielded
+/// (#535).
 struct Bits<'a> {
     words: core::slice::Chunks<'a, u8>,
     next: usize,
     base: usize,
     cur: u64,
+    hi: usize,
 }
 
 impl Iterator for Bits<'_> {
@@ -255,9 +258,16 @@ impl Iterator for Bits<'_> {
     fn next(&mut self) -> Option<usize> {
         while self.cur == 0 {
             let w = self.words.next()?;
-            self.cur = match <[u8; 8]>::try_from(w) {
+            let word = match <[u8; 8]>::try_from(w) {
                 Ok(a) => u64::from_le_bytes(a),
                 Err(_) => w.iter().rev().fold(0, |a, &b| a << 8 | u64::from(b)),
+            };
+            // Slots left below `hi` in this word: all 64 but in the last.
+            let left = self.hi.saturating_sub(self.next);
+            self.cur = if left < 64 {
+                word & ((1u64 << left) - 1)
+            } else {
+                word
             };
             self.base = self.next;
             self.next += 64;
@@ -268,15 +278,17 @@ impl Iterator for Bits<'_> {
     }
 }
 
-/// [`Bits`] of `set` up to the slot high-water mark `hi` (no slot at or
-/// past it has ever held an object, so no check has a candidate there).
-fn bits(set: &[u8], hi: usize) -> Bits<'_> {
+/// The set bits of slot set `set` below the slot high-water mark `hi` (no
+/// slot at or past it has ever held an object, so no check has a candidate
+/// there), ascending ([`Bits`]).
+pub fn bits(set: &[u8], hi: usize) -> impl Iterator<Item = usize> + '_ {
     let end = (hi.div_ceil(64) * 8).min(set.len());
     Bits {
         words: set.get(..end).unwrap_or(&[]).chunks(8),
         next: 0,
         base: 0,
         cur: 0,
+        hi,
     }
 }
 

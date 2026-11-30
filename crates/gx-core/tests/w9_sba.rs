@@ -12,6 +12,11 @@
 //!   by the owner's 704.5j choice, not by the pass (issue 348).
 //! - A seat that concedes at its commander offer does not cost the next
 //!   SBA check: the departure's 704.5m Aura goes before priority (issue 386).
+//! - The same in the cleanup, at a 704.5j legend choice: the departure
+//!   marks the cleanup's `Step` frame, so its 514.3a check runs again after
+//!   the emptied pass and the active seat receives priority (#503).
+//! - The pass's set walk yields no bit at or past the slot high-water mark,
+//!   also inside the last word it reads (#535).
 
 gx_alloc::install!();
 
@@ -670,3 +675,92 @@ fn a_concession_at_the_commander_offer_keeps_the_next_check() {
     assert_eq!(w.zone(host), zone::NONE, "800.4a");
     assert_eq!(w.zone(aura), zone::graveyard(2), "704.5m before priority");
 }
+
+/// #503; CR 514.3a, 704.3, 704.5j, 704.5m, 800.4a. In the cleanup, the
+/// 514.3a check asks seat L which of its two legends to keep. L concedes at
+/// that choice: its legends and its creature cease, so the rebuilt pass
+/// performs nothing, and seat O's Aura, which enchanted L's creature, is on
+/// nothing. The cleanup checks again, puts the Aura into O's graveyard and
+/// gives the active seat priority in the cleanup (514.3a), not the next
+/// turn's first priority.
+#[test]
+fn a_concession_at_a_cleanup_legend_choice_keeps_the_next_check() {
+    let mut w = n4::W::new(35, 0);
+    let o = w.step();
+    let o = w.until(o, |w, d| {
+        let a = step::active(&mut *w.g);
+        d.kind == DecisionKind::Priority
+            && w.g.turn_plan.cursor == step::id::END
+            && d.seat == (a + N4 - 1) % N4
+    });
+    let Outcome::Decision(last) = o else {
+        panic!("{o:?}");
+    };
+    let a = step::active(&mut *w.g);
+    let (leaver, other) = ((a + 1) % N4, (a + 2) % N4);
+    let host = w.create(BEAR, leaver);
+    let aura = w.create(AURA, other);
+    w.em(Event::new(K::Attach, 0)
+        .with_a(aura.to_u32())
+        .with_b(host.to_u32()));
+    let pair = [w.create(LEGEND, leaver), w.create(LEGEND, leaver)];
+    let o = w.apply(&last, 0);
+    // Discards to hand size (514.1) answer entry 0.
+    let o = w.until(o, |w, d| w.posing(d) == Some(FrameKind::Sba));
+    let Outcome::Decision(choice) = o else {
+        panic!("{o:?}");
+    };
+    assert_eq!(w.g.turn_plan.cursor, step::id::CLEANUP);
+    assert_eq!(
+        (choice.seat, choice.kind, choice.count),
+        (leaver, DecisionKind::Choose, 2),
+        "704.5j"
+    );
+    let armed = gx_alloc::check::arm();
+    assert!(w.with(|cx| game::leave(cx, 1 << leaver).unwrap()));
+    let o = w.step();
+    assert_eq!(armed.disarm(), 0);
+    let Outcome::Decision(next) = o else {
+        panic!("{o:?}");
+    };
+    assert!(pair.iter().all(|&l| w.zone(l) == zone::NONE), "800.4a");
+    assert_eq!(w.zone(host), zone::NONE, "800.4a");
+    assert_eq!(
+        w.g.turn_plan.cursor,
+        step::id::CLEANUP,
+        "514.3a: priority in the cleanup"
+    );
+    assert_eq!((next.seat, next.kind), (a, DecisionKind::Priority));
+    assert_eq!(w.zone(aura), zone::graveyard(other as usize), "704.5m");
+}
+
+/// #535 item 3: `sba::bits` yields the set bits below `hi` and none at or
+/// past it, also those in the last 64-slot word it reads.
+#[test]
+fn the_set_walk_stops_at_the_high_water_mark() {
+    let mut set = [0u8; 16];
+    for i in [0usize, 5, 63, 64, 69, 70, 100, 127] {
+        set[i / 8] |= 1 << (i % 8);
+    }
+    let walk = |set: &[u8], hi: usize| {
+        let mut out = [usize::MAX; 8];
+        let armed = gx_alloc::check::arm();
+        let mut n = 0;
+        for (o, i) in out.iter_mut().zip(gx_core::control::sba::bits(set, hi)) {
+            *o = i;
+            n += 1;
+        }
+        assert_eq!(armed.disarm(), 0);
+        out[..n].to_vec()
+    };
+    assert_eq!(walk(&set, 70), [0, 5, 63, 64, 69]);
+    assert_eq!(walk(&set, 64), [0, 5, 63]);
+    assert_eq!(walk(&set, 1), [0]);
+    assert!(walk(&set, 0).is_empty());
+    assert_eq!(walk(&set, 128), [0, 5, 63, 64, 69, 70, 100, 127]);
+    // A set whose last word is short (12 bytes).
+    assert_eq!(walk(&set[..12], 96), [0, 5, 63, 64, 69, 70]);
+}
+
+/// Seats at four.
+const N4: u8 = 4;

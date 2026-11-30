@@ -237,6 +237,13 @@ controller follow; the new group is then open and its controller chooses
   the `Priority` frame: the SBA hook clears it, and the loop-done write
   after the hooks never puts it back, so the next action (a land played)
   is checked before priority (CR 117.5).
+- In the cleanup the pass reports to the `Step` frame, not to `Priority`:
+  a departure during a pass the 514.3a check pushed sets that frame's `sba`
+  byte to 2 (unless the pass already set 1). The cleanup then checks again
+  after the pass pops, even when the rebuilt pass performed nothing (an Aura
+  the leaver's creature held is on nothing); the departure alone gives no
+  priority, an action the next check performs does (CR 514.3a, 704.3,
+  800.4a).
 
 Seat losses (704.5a to 704.5c, 704.6c) become one `SeatLeaves` row in the
 batch. The batch holds `Undesignate`, `SbaChecked`, `ZoneMove` (cause `Destroy`
