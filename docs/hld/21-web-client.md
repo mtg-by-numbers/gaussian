@@ -33,9 +33,15 @@ flowchart LR
 
 Every route answers JSON; a refusal is `{"code","message"}` with a status that says
 which kind of refusal it is. Routes that read or act on a table take the seat's token
-(`?token=` or `Authorization: Bearer`); the lobby's routes take none, and are bounded
-instead (request size, list lines, tables). The three that change state without a token
-(`POST /api/tables`, `POST /api/decks`, `DELETE /api/decks/<id>`) refuse a request that is
+(`?token=` or `Authorization: Bearer`, compared in constant time): the table's own
+routes, `POST /api/concede`, `POST /api/table` and the event stream. `POST /api/subscribe` and
+`/api/unsubscribe` take no token: the stream's session id (128 random bits, sent only in its
+`hello`) is the credential, and an unknown session or another table's id is 404 `no_session`
+(the overview's `*` is 200 and changes nothing). The deck
+routes carry the deck's own token: an import answers with an `owner` token, and
+`DELETE /api/decks/<id>` needs it (401 `unauthorized`). The other lobby routes take none, and are bounded
+instead (request size, list lines, tables). The two that change state without a seat's token
+(`POST /api/tables`, `POST /api/decks`) and the delete refuse a request that is
 not the page's own, with 403: the `Host` must be `localhost`, a loopback or
 private-network address (10/8, 172.16/12, 192.168/16, 169.254/16, fc00::/7, fe80::/10) or a
 name the operator gave with `--host NAME` (`bad_host`), an `Origin` if sent must be that same host (`bad_origin`), and the body must
@@ -50,8 +56,8 @@ send without a preflight the server never answers.
 | `GET /api/lobby` | what this server offers: card release, card data, saved decks kept, art, tables in play and the cap |
 | `GET /api/decks` | every deck: id, name, commander, colour identity, card count, `playable`, unsupported count, `problem` |
 | `GET /api/decks/<id>` | one deck and its cards, each with the engine's verdict and the card data's facts; 404 `unknown_deck` |
-| `POST /api/decks` | import `{"name","commander","list"}`: 400 `bad_deck` (unknown names, up to ten shown), 409 `no_carddb`, 413 over 16 KiB; a list that fails the deck check is answered with its reasons and `"saved":false`, and is not kept |
-| `DELETE /api/decks/<id>` | delete an imported deck and its file; 403 `built_in` for a built-in deck, 404 `unknown_deck` |
+| `POST /api/decks` | import `{"name","commander","list"}`: 400 `bad_deck` (unknown names, up to ten shown), 409 `no_carddb`, 413 over 16 KiB; a list that fails the deck check is answered with its reasons and `"saved":false`, and is not kept; a kept deck's answer carries its `owner` token |
+| `DELETE /api/decks/<id>` | delete an imported deck and its file, with its `owner` token; 401 `unauthorized` without it, 403 `built_in` for a built-in deck, 404 `unknown_deck` |
 | `GET /api/card?name=` | one card's facts by a name the seat can already see |
 | `POST /api/tables` | start `{"deck","bots":3}`: 400 `unknown_deck`, `unplayable`, `seats`; 429 `table_limit` (every table is fresh, or in play); gives `id`, `token`, `join` |
 | `GET /api/tables/<id>/matches/1/view` | the seat's view with its pending decision; 401 a wrong token, 404 `gone` |
@@ -69,8 +75,11 @@ removed. A table the lobby starts gets its own id, seat token and seeds, and its
 program: the four decks' cards linked from the card pool, owned by the table and dropped
 with it. At most `--tables N` (8 by default) lobby tables exist. At the limit a new table takes
 the place of a finished table, then of one whose person has conceded, then of the stalest
-table that has had no request showing its token (or open stream) for 256 requests to the
-service: a counted age, never a clock. The dropped table is conceded first, and its link
+table that has had no use for 256 requests to the service, open streams or not: a counted
+age, never a clock. Use is a request with the table's token that changes or reads its game
+for a person: a create, a seated answer, a concession, and a stream's first subscribe; a
+ping, a re-subscribe or an idle stream is not. The dropped table is conceded first, its
+streams get a last `match_end` frame (`aborted`, reason `inactivity`), and its link
 answers 404 afterwards. A tab closed on a table therefore cannot lock the lobby; a table
 in play, or one started a moment ago, is never taken, so a server whose every table is
 fresh answers 429. A table also takes at most 20,000 answers, then halts.
@@ -98,8 +107,12 @@ every card is one the engine seats (it lowers and compiles) and it passes the Co
 deck check (CR 903.5); otherwise the lobby shows why: how many cards the engine cannot
 play and which, or the deck check's reason in words. A list that fails either check is
 answered with those reasons and is not saved, so failed imports never fill the store (at
-most 64 saved decks); a saved deck is removed with `DELETE /api/decks/<id>`, and the lobby
-page offers that for the deck chosen.
+most 64 saved decks); a saved deck is removed with `DELETE /api/decks/<id>` and its owner
+token, and the lobby page offers that for the deck chosen. At 64 saved decks an import
+evicts the deck least recently used to start a table (a deck never used counts from its
+import; a counted age, not a clock) instead of refusing. The owner token is kept in the deck's
+file (`owner` line); a file from before owners has none, and nobody can delete that deck until
+it is evicted.
 
 ```mermaid
 flowchart TB

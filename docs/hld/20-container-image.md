@@ -112,9 +112,12 @@ server for its own layout; gaussian's adapter needs none.
 
 Compose publishes `127.0.0.1:${GX_PORT:-8080}:8080`, so only this machine reaches the game.
 Serving the local network is an explicit edit of that one line to a LAN address; the join
-link's token is the only credential, and there is no TLS, rate limit or account. Nothing here
-is hardened for the internet, and the server's request caps (17) are a safeguard against a
-trickling client, not against an attacker. The root file system is read-only; the only writes
+link's token is the only credential, and there is no TLS, rate limit or account. The server's
+request caps (17) bound what one connection holds (a request, the first line of a `create`
+or `hello`, a table's slot, the deck store), and every route that changes state needs a token
+or a same-origin page. Limits per client address, TLS and accounts belong in the gateway in
+front of the service, which the service does not count itself; behind such a gateway the
+service may be reached beyond loopback. The root file system is read-only; the only writes
 go to the card volume and a `tmpfs` at `/tmp`.
 
 ### On Kubernetes

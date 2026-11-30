@@ -17,7 +17,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gx_view::ce::part::Program;
 
@@ -81,7 +81,8 @@ pub struct Limits {
     /// The longest line read, in bytes, before and after `hello`; a longer
     /// line is refused and the connection closed.
     pub line: usize,
-    /// How long a connection may take to send its `hello`.
+    /// How long a connection may take, in all, to send its first line (the
+    /// `hello` or `create`).
     pub hello: Duration,
     /// Open connections, joined or not; one more is refused and closed.
     pub connections: usize,
@@ -209,10 +210,14 @@ enum Line {
 }
 
 /// Reads one line of at most `max` bytes (without its `\n` or `\r\n`),
-/// never holding more than `max` bytes of it.
-fn read_line(r: &mut impl BufRead, max: usize) -> Line {
+/// never holding more than `max` bytes of it. `more` is asked before each
+/// read of the socket: `false` ends the line (a deadline is spent).
+fn read_line(r: &mut impl BufRead, max: usize, more: &mut dyn FnMut() -> bool) -> Line {
     let mut buf = Vec::new();
     loop {
+        if !more() {
+            return Line::End;
+        }
         let avail = match r.fill_buf() {
             Ok(b) => b,
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
@@ -239,6 +244,16 @@ fn read_line(r: &mut impl BufRead, max: usize) -> Line {
     }
 }
 
+/// The time now, for the deadline of a connection's first line: a socket
+/// timeout is real time, so this is the one place the service reads a clock.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a connection deadline is real time"
+)]
+fn now() -> Instant {
+    Instant::now()
+}
+
 fn connection<P: Program + Send + 'static>(
     stream: TcpStream,
     shared: &Arc<Shared<P>>,
@@ -255,8 +270,14 @@ fn connection<P: Program + Send + 'static>(
         let _ = writeln!(w, "{}", wire::refused(None, why));
         let _ = w.shutdown(Shutdown::Both);
     };
-    let _ = stream.set_read_timeout(Some(limits.hello));
-    let first = match read_line(&mut reader, limits.line) {
+    // `limits.hello` is the whole time for the first line: each read waits
+    // only for what is left of it, so a byte at a time holds nothing.
+    let deadline = now() + limits.hello;
+    let mut left = || {
+        let rest = deadline.saturating_duration_since(now());
+        !rest.is_zero() && stream.set_read_timeout(Some(rest)).is_ok()
+    };
+    let first = match read_line(&mut reader, limits.line, &mut left) {
         Line::Text(t) => t,
         Line::TooLong => return refuse(&stream, "line too long"),
         Line::End => return refuse(&stream, "no hello"),
@@ -298,7 +319,7 @@ fn connection<P: Program + Send + 'static>(
     };
     shared.changed.notify_all();
     // Past `hello` an overlong line, like the end, closes the connection.
-    while let Line::Text(line) = read_line(&mut reader, limits.line) {
+    while let Line::Text(line) = read_line(&mut reader, limits.line, &mut || true) {
         if wire::read(&line).is_ok_and(|v| wire::kind(&v) == "bye") {
             break;
         }

@@ -18,7 +18,12 @@
 //! name<TAB><the visitor's name for it>
 //! commander<TAB><oracle id>
 //! card<TAB><oracle id><TAB><count>
+//! owner<TAB><the importer's token>
 //! ```
+//!
+//! The `owner` line is the token the import answered with; deleting the
+//! deck takes it. A file saved before it existed has none, so nobody can
+//! delete that deck until the store evicts it.
 //!
 //! Design: [docs/hld/21-web-client.md](../../../docs/hld/21-web-client.md), "Decks".
 
@@ -80,6 +85,23 @@ pub struct Deck {
     pub list: List,
     /// Its check.
     pub check: Check,
+    /// The token that may delete it; `None` for a built-in deck and for a
+    /// saved file written before owners existed.
+    pub owner: Option<String>,
+    /// The lobby's request count when a table was last made from it (or
+    /// when it was imported): the least recently used saved deck makes
+    /// room at the store's limit. Counted, never a clock; not saved.
+    pub last_used: u64,
+}
+
+impl Deck {
+    /// Whether `token` is this deck's owner's (compared in constant time).
+    pub fn owned_by(&self, token: Option<&str>) -> bool {
+        match (&self.owner, token) {
+            (Some(o), Some(t)) => gx_server::host::same(o, t),
+            _ => false,
+        }
+    }
 }
 
 /// The store.
@@ -229,6 +251,8 @@ impl Store {
                     source: Source::BuiltIn,
                     check: check(pool, &list, banned),
                     list,
+                    owner: None,
+                    last_used: 0,
                 });
             }
         }
@@ -241,6 +265,8 @@ impl Store {
                     source: Source::BuiltIn,
                     check: check(pool, &list, banned),
                     list,
+                    owner: None,
+                    last_used: 0,
                 });
             }
         }
@@ -268,7 +294,7 @@ impl Store {
             ) else {
                 continue;
             };
-            if let Some((name, list)) = parse_file(&text) {
+            if let Some((name, list, owner)) = parse_file(&text) {
                 let check = check(pool, &list, banned);
                 self.decks.push(Deck {
                     id,
@@ -276,6 +302,8 @@ impl Store {
                     source: Source::Saved,
                     list,
                     check,
+                    owner,
+                    last_used: 0,
                 });
             }
         }
@@ -327,17 +355,25 @@ impl Store {
         Ok(true)
     }
 
-    /// Saves a deck under a fresh id (written to the data directory when
-    /// there is one); `Err` when the store is full or the write fails.
-    pub fn save(&mut self, mut d: Deck) -> Result<&Deck, String> {
-        let saved = self
-            .decks
-            .iter()
-            .filter(|x| x.source == Source::Saved)
-            .count();
-        if saved >= SAVED_MAX {
-            return Err(format!("the server holds at most {SAVED_MAX} saved decks"));
+    /// Notes that a table was made from deck `id` at request count `now`.
+    pub fn touch(&mut self, id: &str, now: u64) {
+        if let Some(d) = self.decks.iter_mut().find(|d| d.id == id) {
+            d.last_used = now;
         }
+    }
+
+    /// Saves a deck under a fresh id (written to the data directory when
+    /// there is one), used as of request count `now`. At [`SAVED_MAX`]
+    /// saved decks the least recently used one is deleted first (the
+    /// oldest on a tie); `Err` when that or the write fails.
+    pub fn save(&mut self, mut d: Deck, now: u64) -> Result<&Deck, String> {
+        let saved = self.decks.iter().filter(|x| x.source == Source::Saved);
+        if saved.clone().count() >= SAVED_MAX
+            && let Some(old) = saved.min_by_key(|x| x.last_used).map(|x| x.id.clone())
+        {
+            self.delete(&old)?;
+        }
+        d.last_used = now;
         if let Some(dir) = &self.dir {
             let dd = dir.join("decks");
             std::fs::create_dir_all(&dd).map_err(|e| format!("data directory: {e}"))?;
@@ -367,27 +403,33 @@ pub fn file_text(d: &Deck) -> String {
     for (c, n) in &d.list.main {
         s.push_str(&format!("card\t{c}\t{n}\n"));
     }
+    if let Some(o) = &d.owner {
+        s.push_str(&format!("owner\t{o}\n"));
+    }
     s
 }
 
-/// A deck file's name and list; `None` when it is not one.
-pub fn parse_file(text: &str) -> Option<(String, List)> {
+/// A deck file's name, list and owner token (none in a file saved before
+/// owners); `None` when it is not a deck file.
+pub fn parse_file(text: &str) -> Option<(String, List, Option<String>)> {
     let mut lines = text.lines();
     if lines.next()? != "#gaussian deck v1" {
         return None;
     }
     let mut name = String::new();
     let mut list = List::default();
+    let mut owner = None;
     for l in lines {
         let f: Vec<&str> = l.split('\t').collect();
         match f.as_slice() {
             ["name", n] => (*n).clone_into(&mut name),
             ["commander", c] => list.commanders.push((*c).to_owned()),
             ["card", c, n] => list.main.push(((*c).to_owned(), n.parse().ok()?)),
+            ["owner", o] if !o.is_empty() => owner = Some((*o).to_owned()),
             _ => {}
         }
     }
-    Some((name, list))
+    Some((name, list, owner))
 }
 
 /// One line of an imported list: `[count[x]] name`, else `None` for a

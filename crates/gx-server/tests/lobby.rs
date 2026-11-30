@@ -462,10 +462,10 @@ fn the_hosts_bounds_hold() {
         Some(6)
     );
 
-    // A table waits through `Caps::table` later creates (refused ones
-    // count): with a wait of one, the next create frees the four-person
-    // table, which never got its decks, and is taken.
-    shared.lock().caps.table = 1;
+    // A table waits through `Caps::table` later creates that made a table
+    // (refused ones do not count): with a wait of none, the next create
+    // frees the four-person table, which never got its decks, and is taken.
+    shared.lock().caps.table = 0;
     create(addr, 2, &["human", "fixed", "fixed", "fixed"]).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(shared.lock().games.len(), 2, "the old table was freed");
     let _ = std::fs::remove_dir_all(&d);

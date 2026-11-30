@@ -50,3 +50,35 @@ fn a_table_that_cannot_start_is_not_held() {
     assert!(h.create(line).is_err());
     assert!(h.games.is_empty(), "the failed table was released");
 }
+
+const WAITING: &str =
+    r#"{"t":"create","v":1,"format":0,"seats":["human","fixed","fixed","fixed"]}"#;
+const BOTS: &str = r#"{"t":"create","v":1,"format":0,"seats":["fixed","fixed","fixed","fixed"]}"#;
+
+fn waiting(h: &Host<&'static gx_server::real::RealBook>) -> usize {
+    h.games.values().filter(|g| g.table.is_some()).count()
+}
+
+/// Only a create that made a table counts toward `Caps::table` (audit
+/// 615): 300 refused creates leave a waiting table where it is, while
+/// successful ones past the wait still free it.
+#[test]
+fn refused_creates_do_not_age_a_waiting_table() {
+    let Some(mut h) = host(false) else {
+        return;
+    };
+    h.caps.table = 3;
+    assert!(h.create(WAITING).is_ok());
+    assert_eq!(waiting(&h), 1, "the table waits for its decks");
+    let bad = r#"{"t":"create","v":1,"format":0,"seats":["human"]}"#;
+    for _ in 0..300 {
+        assert!(h.create(bad).is_err());
+    }
+    assert_eq!(waiting(&h), 1, "refused creates did not reap it");
+    for k in 0..3 {
+        assert!(h.create(BOTS).is_ok(), "create {k}");
+        assert_eq!(waiting(&h), 1, "within its wait");
+    }
+    assert!(h.create(BOTS).is_ok());
+    assert_eq!(waiting(&h), 0, "the creates that made tables freed it");
+}
