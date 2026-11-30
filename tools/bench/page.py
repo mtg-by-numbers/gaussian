@@ -24,6 +24,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import charts  # noqa: E402
+import manifest  # noqa: E402
 import notes  # noqa: E402
 import scaling_page  # noqa: E402
 
@@ -35,13 +36,14 @@ REFERENCE = os.path.join(ROOT, "docs", "hld", "spec", "bench-reference.json")
 SEARCH_SIM = os.path.join(ROOT, "docs", "hld", "spec", "bench-search-sim.json")
 SCALING = os.path.join(ROOT, "docs", "hld", "spec", "bench-scaling.json")
 IMG = os.path.join(ROOT, "docs", "bench", "img")
+GATE_ROWS = os.path.join(ROOT, "tools", "bench", "gate-rows.json")
 # Charts each render writes, {file name: SVG}; filled by the page functions, written or checked by main.
 IMAGES = {}
 GORGE = "https://github.com/adams-shaun/gorge/tree/28d54c578e2addac839f9cc5b159087290a9160e"
 
 ORDER = ["transition", "cast_resolve", "trigger_wipe", "trigger_wipe4", "replace_choice", "fork",
          "search_mark", "search_fork", "undo_1", "undo_16", "undo_256", "derive_dirty1", "derive_full",
-         "legal", "blob", "real_game"]
+         "legal", "blob", "real_game", "real_cmdr_game"]
 
 
 # What each bench is, in a player's words: (heading, what a player would see, what one unit is,
@@ -61,6 +63,10 @@ DESC = {
     "real_game": (PLAYING, "Four seats play a whole game of real cards (four 100-card decks, a fixed policy) to its end.",
                   "one posed decision of that game: the policy reads the legal list, answers, and the engine steps to "
                   "the next decision", "play: a real game, not a pass-only walk"),
+    "real_cmdr_game": (PLAYING, "Four seats play a Commander game of real cards from the compiled pool, each with "
+                       "its commander, to its end or its turn cap.",
+                       "one posed decision of that game (policy, `apply`, step to the next decision; the game is "
+                       "recorded)", "play: a real Commander pod, the design's main case"),
     "replace_choice": (PLAYING, "A player draws; a draw-two and a gain-life-instead effect both apply, and the player picks the order (CR 616.1).",
                        "one draw with its two replacements and the choice", "play: replacement effects"),
     "trigger_wipe": (PLAYING, "A wipe destroys 10 creatures per seat; one watcher per seat triggers on each death, and every trigger goes on the stack in APNAP order.",
@@ -179,7 +185,8 @@ def groups(doc):
 
 
 def trend(doc, ref):
-    """The committed baselines from bench-reference.json's history, with what moved them."""
+    """The committed baselines from bench-reference.json's history, with what moved them and the build each
+    was taken on: rows before the release profile are marked and not comparable with later ones."""
     hist = list(ref.get("history", {}).get("baselines", []))
     if not hist:
         return []
@@ -188,25 +195,48 @@ def trend(doc, ref):
     rows = by_key(doc)
     if hist[-1]["commit"] != doc["commit"]:
         hist.append({"pr": None, "change": "this baseline (not yet in the history)", "commit": doc["commit"],
-                     **{k: rows[(k, 4)]["instructions"] for k, _ in keys if (k, 4) in rows}})
+                     "build": doc.get("build"), **{k: rows[(k, 4)]["instructions"] for k, _ in keys if (k, 4) in rows}})
     out = ["## History", "",
-           "Each committed baseline, the change that moved it (its pull request subject, from the git history of "
-           "`bench-baseline.json`, kept in [`bench-reference.json`](../hld/spec/bench-reference.json)), Callgrind `Ir` "
-           "per unit at four seats.", "",
-           "| Baseline | Change | " + " | ".join(lab for _, lab in keys) + " |", "|---|---|" + "---:|" * len(keys)]
+           "Each committed baseline, the change that moved it (its pull request subject, kept in "
+           "[`bench-reference.json`](../hld/spec/bench-reference.json)), the build it was taken on, and Callgrind `Ir` "
+           "per unit at four seats. Rows before #283 ran cargo's default release settings, not the release profile "
+           "(fat link-time optimisation, one codegen unit): they are not comparable with the rows after it.", "",
+           "| Baseline | Change | Build | " + " | ".join(lab for _, lab in keys) + " |", "|---|---|---|" + "---:|" * len(keys)]
     for h in hist:
         tag = f"#{h['pr']}" if h.get("pr") else f"`{h['commit'][:10]}`"
-        out.append(f"| {tag} | {h['change']} | " + " | ".join(num(h.get(k)) for k, _ in keys) + " |")
-    first = hist[0]
-    out += ["", f"The same, as a share of the first baseline ({'#' + str(first['pr']) if first.get('pr') else 'first'} = 100); "
-            "lines in table order: " + ", ".join(f"`{k}`" for k, _ in keys) + ".", "",
+        b = h.get("build") or "not recorded"
+        mark = "release profile" if b.startswith("release profile") else "default settings (before #283)"
+        out.append(f"| {tag} | {h['change']} | {mark} | " + " | ".join(num(h.get(k)) for k, _ in keys) + " |")
+    first = next((h for h in hist if (h.get("build") or "").startswith("release profile")), hist[0])
+    rel_hist = hist[hist.index(first):]
+    out += ["", f"The same on the release profile only, as a share of its first baseline "
+            f"({'#' + str(first['pr']) if first.get('pr') else 'first'} = 100); lines in table order: "
+            + ", ".join(f"`{k}`" for k, _ in keys) + ".", "",
             ]
-    labels = [f"PR {h['pr']}" if h.get("pr") else "now" for h in hist]
-    series = {k: [round(100 * h[k] / first[k], 1) for h in hist] for k, _ in keys}
-    title = "Instructions per unit, first baseline = 100"
+    labels = [f"PR {h['pr']}" if h.get("pr") else "now" for h in rel_hist]
+    series = {k: [round(100 * h[k] / first[k], 1) for h in rel_hist] for k, _ in keys}
+    title = "Instructions per unit, first release-profile baseline = 100"
     out += image(title, charts.trend(title, "percent of the first baseline", labels, series),
                  f"{title}: " + "; ".join(f"{k} now {v[-1]}" for k, v in series.items()))
     out += [""]
+    prev = next((h for h in reversed(hist) if h["commit"] != doc["commit"] and h.get("rows")), None)
+    if prev:
+        moved = []
+        for r in doc["results"]:
+            k = f"{r['bench']}@{r['seats']}"
+            old, new = prev["rows"].get(k), r.get("instructions")
+            if old is not None and new is not None and old and abs(new - old) / old > 0.02:
+                moved.append((k, old, new, 100 * (new - old) / old))
+        tag = f"#{prev['pr']}" if prev.get("pr") else f"`{prev['commit'][:10]}`"
+        out += ["## Moved since the previous baseline", "",
+                f"Rows more than 2% away from the previous baseline ({tag}, measured at `{prev['commit'][:10]}`), "
+                "Callgrind `Ir` per unit.", ""]
+        if moved:
+            out += ["| Row | Previous | Now | Change |", "|---|---:|---:|---:|"]
+            out += [f"| `{k}` | {num(o)} | {num(n)} | {c:+.1f}% |" for k, o, n, c in sorted(moved, key=lambda m: m[3])]
+        else:
+            out += ["None."]
+        out += [""]
     return out
 
 
@@ -371,7 +401,8 @@ def at_a_glance(doc, ref):
          {"gaussian": val("transition") * dpt, "dirac": p["dirac"]["callgrind"] * p["dirac"]["decisions_per_turn"],
           "gorge": p["gorge"]["callgrind"] * p["gorge"]["decisions_per_turn"]}, 0,
          "partly", f"the row above times decisions per turn ({dpt} / {p['dirac']['decisions_per_turn']} / "
-         f"{p['gorge']['decisions_per_turn']}); a pass-only turn, not a played one"),
+         f"{p['gorge']['decisions_per_turn']}); a pass-only turn, not a played one; gaussian's decisions per turn are "
+         "carried from an earlier count, not re-measured by the refresh"),
         ("Copy one mid-game state", "Copy one mid-game state", "instructions",
          {"gaussian": val("fork"), "dirac": f["dirac"]["callgrind"], "gorge": f["gorge"]["callgrind"]}, 0,
          "partly", "same operation on states of different sizes; Callgrind counts every copied word (hardware counter: "
@@ -406,6 +437,8 @@ def at_a_glance(doc, ref):
         out.append(f"| {q} | " + " | ".join(c.replace(" (", "&nbsp;(") for c in cells) + f" | {cmp} [{i + 1}] |")
     out += ["", "Why each row is or is not like for like:", ""]
     out += [f"{i + 1}. {why}." for i, (_, _, _, _, _, _, why) in enumerate(table)]
+    out += ["", "The dirac and gorge columns are not reproducible from this repository: their drivers are untracked "
+            "copies (each row in [`bench-reference.json`](../hld/spec/bench-reference.json) says so)."]
     # The verdict, worded from the numbers.
     dec, cp, tr, mem = (table[i][3] for i in (0, 2, 3, 4))
     lo, hi = sorted((dec["dirac"], dec["gorge"]))
@@ -434,8 +467,18 @@ def at_a_glance(doc, ref):
             "why": {q: w for q, _, _, _, _, _, w in table}, "charts": figs}
 
 
+def here(r):
+    """Whether a reference row can be re-made from public source: the phrase the pages print beside it."""
+    if r.get("reproducible"):
+        return f"reproducible: `{r['reproduce']['path'].split(' ')[0]}` at the pin"
+    return "not reproducible from this repository"
+
+
 NOT_LIKE = [
-    "- gaussian runs stub cards: every card is one test spell with a vanilla 3/3 face, and no compiled card text yet.",
+    "- gaussian's pass-only, cast, copy and search-step rows run stub cards: every card is one test spell with a "
+    "vanilla 3/3 face. Its real-game, Commander-game and search-sim rows play compiled real cards.",
+    "- Every dirac and gorge number is not reproducible from this repository: their drivers are untracked copies "
+    "([reference engines](methods.md#reference-engines) marks the two gate rows that are).",
     "- Both reference engines still run legal-option generation over real compiled hands on every decision, even "
     "when every seat passes; gaussian's listing scans stub cards.",
     "- gaussian's `transition` is a pass-only game: every seat keeps, passes and discards entry 0. Nothing is cast and "
@@ -465,8 +508,10 @@ def compare_sections(doc, ref):
            "Generated by `tools/bench/page.py` from [`bench-baseline.json`](../hld/spec/bench-baseline.json) "
            f"(commit `{doc['commit'][:10]}`) and [`bench-reference.json`](../hld/spec/bench-reference.json); do not edit "
            "by hand. gorge and dirac (gorge's second engine, under `dirac/`) are public reference engines, measured at "
-           f"gorge commit [`28d54c578e`]({GORGE}) with driver copies of the engines' own bench loops, differenced the same "
-           "way. Every row names its workload; Callgrind is compared only with Callgrind.", ""]
+           f"gorge commit [`{str(ref['commit'])[:10]}`]({GORGE}) with driver copies of the engines' own bench loops, "
+           "differenced the same way. Every row names its workload; Callgrind is compared only with Callgrind. The "
+           "driver copies are untracked, so every reference number below is not reproducible from this repository, "
+           "except the two gate rows whose benchmark source is public at the pin; each table says which.", ""]
 
     dd, gd = pick("pass_decision", "dirac"), pick("pass_decision", "gorge")
     if t4 is not None and dd and gd:
@@ -478,9 +523,9 @@ def compare_sections(doc, ref):
         g_turn = t4 * dpt.get("4", 0)
         out += ["", "| Engine | Workload | Ir per decision | Decisions per turn | Ir per turn | Allocations per transition |",
                 "|---|---|---:|---:|---:|---:|",
-                f"| dirac | {dd['workload']} | {dd['callgrind']:,} | {dd['decisions_per_turn']} | {dd['callgrind'] * dd['decisions_per_turn']:,.0f} | {dd['allocs']} |",
-                f"| gaussian | `transition`: pass-only game, stub cards | {t4:,.0f} | {dpt.get('4')} | {g_turn:,.0f} | {val('transition', 4) and rows[('transition', 4)]['allocs']} |",
-                f"| gorge | {gd['workload']} | {gd['callgrind']:,} | {gd['decisions_per_turn']} | {gd['callgrind'] * gd['decisions_per_turn']:,.0f} | {gd['allocs']} |"]
+                f"| dirac | {dd['workload']}; {here(dd)} | {dd['callgrind']:,} | {dd['decisions_per_turn']} | {dd['callgrind'] * dd['decisions_per_turn']:,.0f} | {dd['allocs']} |",
+                f"| gaussian | `transition`: pass-only game, stub cards | {t4:,.0f} | {dpt.get("4")} (carried) | {g_turn:,.0f} | {val('transition', 4) and rows[('transition', 4)]['allocs']} |",
+                f"| gorge | {gd['workload']}; {here(gd)} | {gd['callgrind']:,} | {gd['decisions_per_turn']} | {gd['callgrind'] * gd['decisions_per_turn']:,.0f} | {gd['allocs']} |"]
         out += ["", "Per turn, four seats:", ""]
         out += chart("Pass-only, per turn", ["dirac", "gaussian", "gorge"],
                      [dd["callgrind"] * dd["decisions_per_turn"], g_turn, gd["callgrind"] * gd["decisions_per_turn"]])
@@ -493,12 +538,12 @@ def compare_sections(doc, ref):
         out += chart("Fork, Callgrind Ir", ["dirac", "gaussian", "gorge"], [df["callgrind"], val("fork", 4), gf["callgrind"]])
         out += ["", "| Engine | Workload | Ir (Callgrind) | instructions:u (perf) | Bytes | Allocations |",
                 "|---|---|---:|---:|---:|---:|",
-                f"| dirac | {df['workload']} | {df['callgrind']:,} | {df['perf']:,} | {df['bytes']:,} copied | {df['allocs']} |",
+                f"| dirac | {df['workload']}; {here(df)} | {df['callgrind']:,} | {df['perf']:,} | {df['bytes']:,} copied | {df['allocs']} |",
                 f"| gaussian | `fork`: store + `derived` | {val('fork', 4):,.0f} | {num(fb.get(('fork', 4)))} | "
                 f"{sz.get('store', 0) + sz.get('derived', 0):,} copied | 0 |"]
         for r in (gf, pick("clone", "gorge")):
             if r:
-                out.append(f"| gorge | {r['workload']} | {r['callgrind']:,} | {r['perf']:,} | {r['bytes']:,} allocated | {r['allocs']} |")
+                out.append(f"| gorge | {r['workload']}; {here(r)} | {r['callgrind']:,} | {r['perf']:,} | {r['bytes']:,} allocated | {r['allocs']} |")
         out += ["", f"State bytes: dirac's state is {df['state_bytes']:,} B; gaussian's four-seat store is {sz.get('store', 0):,} B "
                 f"and `derived` {sz.get('derived', 0):,} B (`Scratch`, {sz.get('scratch', 0):,} B, is never copied); gorge's state "
                 "is heap-linked and has no fixed size."]
@@ -513,7 +558,7 @@ def compare_sections(doc, ref):
         out += chart("Per action tried, Callgrind Ir", ["dirac fork", "gaussian mark", "gaussian fork", "gorge fork"],
                      [ds["callgrind"], sm, sf, gs["callgrind"]])
         out += ["", "| Engine | Workload | Ir per action | Allocations |", "|---|---|---:|---:|"]
-        out += [f"| {r['engine']} | {r['workload']} | {r['callgrind']:,} | {r['allocs']} |"
+        out += [f"| {r['engine']} | {r['workload']}; {here(r)} | {r['callgrind']:,} | {r['allocs']} |"
                 for r in ref["rows"] if r["id"] == "search"]
         out += [f"| gaussian | `search_mark`: mark, apply to the next decision, rollback, re-pose | {sm:,.0f} | 0 |",
                 f"| gaussian | `search_fork`: fork, apply to the next decision, discard | {sf:,.0f} | 0 |"]
@@ -521,22 +566,26 @@ def compare_sections(doc, ref):
     out += ["", "## Cast and resolve (upper references only)", "",
             "Different spells on each engine; the references run real card text. Not comparable, so not charted.", "",
             "| Engine | Workload | Ir per cycle | Allocations |", "|---|---|---:|---:|"]
-    out += [f"| {r['engine']} | {r['workload']} | {r['callgrind']:,} | {r['allocs']} |" for r in ref["rows"] if r["id"] == "cast"]
+    out += [f"| {r['engine']} | {r['workload']}; {here(r)} | {r['callgrind']:,} | {r['allocs']} |" for r in ref["rows"] if r["id"] == "cast"]
     if val("cast_resolve", 4) is not None:
         out.append(f"| gaussian | `cast_resolve`: restore + cast a stub spell + target + resolve | {val('cast_resolve', 4):,.0f} | 0 |")
 
     e4, f2 = pick("gate_edh4", "dirac"), pick("gate_fdn", "dirac")
     if e4 and f2:
         out += ["", "## Open question M8: dirac's rules-only transition", "",
-                f"dirac's gate figure is already rules-only: a random policy with no bot search. Measured today it is "
-                f"{e4['perf']:,} instructions per four-seat transition (`perf`, as the gate counts; {e4['callgrind']:,} under "
-                "Callgrind), where 14 once quoted 1,014,846 from an older commit. It elides single-option decisions, so one "
-                "transition spans several posed decisions; per posed decision (`NoElide`) the yardstick is the pass-only row "
-                f"above. The other old figure, 67,848, was a two-seat run of the gate's FDN bench, which measures "
-                f"{f2['perf']:,} today.", ""]
+                f"dirac's gate figure is already rules-only: a random policy with no bot search. At gorge "
+                f"`{str(e4['commit'])[:10]}` it is {e4['perf']:,} instructions per four-seat transition (`perf`, as the "
+                "gate counts); under Callgrind the same loop is decomposed in "
+                "[Where dirac's Commander-pod cost goes](#where-diracs-commander-pod-cost-goes). 14's older figure for it "
+                "came from an older commit (the row's workload names it). It elides single-option decisions, so one "
+                "transition spans several posed decisions; per posed decision (`NoElide`) the yardstick is the pass-only "
+                f"row above. The gate's two-seat FDN bench measures {f2['perf']:,}. Both gate benches are public at the "
+                "pin, so these two rows can be re-run from source (the command is in the row).", ""]
         out += ["| Engine | Workload | Seats | instructions:u (perf) | Ir (Callgrind) | Elided decisions |",
                 "|---|---|---:|---:|---:|---|"]
-        out += [f"| dirac | {r['workload']} | {r['seats']} | {r['perf']:,} | {r['callgrind']:,} | {r.get('elided', 'not counted')} |"
+        out += [f"| dirac | {r['workload']}; {here(r)} | {r['seats']} | {r['perf']:,} | "
+                f"{'see the pod decomposition' if r.get('callgrind') is None else format(r['callgrind'], ',')} | "
+                f"{r.get('elided', 'not counted')} |"
                 for r in (e4, f2, pick("pass_elided", "dirac"))]
     return out
 
@@ -599,7 +648,7 @@ def cell(r):
     """The matrix cell a number belongs to (rule: no number without its cell)."""
     el = {"none": "every decision posed", "default": "default elision"}.get(r.get("elision", "none"), r.get("elision"))
     return (f"{r['format']}, {r['policy']} policy, {r['payment']} payment, child by {r['child']}, D = {r['depth']}, "
-            f"{r['counter']}" + (f", {el}" if r["engine"] == "dirac" else ""))
+            f"{r['counter']}" + (f", {el}; not reproducible from this repository" if r["engine"] == "dirac" else ""))
 
 
 def mermaid_path(engine, stages):
@@ -624,7 +673,8 @@ def search_sim_sections(sim):
     out = ["From [`bench-search-sim.json`](../hld/spec/bench-search-sim.json) (assembled by "
            "`tools/bench/search_sim.py`). "
            f"Numbers from: gaussian commit `{sim['gaussian_commit'][:10]}`, {sim['gaussian_build']}; dirac at gorge "
-           f"commit [`{sim['gorge_commit'][:10]}`]({GORGE}), {sim['go_build']}, from an untracked driver copy.", "",
+           f"commit [`{sim['gorge_commit'][:10]}`]({GORGE}), {sim['go_build']}, from an untracked driver copy: every "
+           "dirac number in this section is not reproducible from this repository.", "",
            "## What one search sim is", "",
            "A search explores moves without playing them. One **search sim** is the unit of that work, the same on "
            "every engine:", ""]
@@ -748,7 +798,8 @@ def search_sim_sections(sim):
             "Where one simulation at D = 8 spends its instructions, from Callgrind self cost per function, differenced "
             "like the totals and grouped into stages by function name. Rollout decisions break into advance, "
             "state-based actions and triggers, view or cache refresh, legal-option generation and the policy read; "
-            "the grouping is by name pattern, so a stage's figure is close, not exact.", ""]
+            "the grouping is by name pattern, so a stage's figure is close, not exact. dirac's table comes from the "
+            "same untracked driver, so it is not reproducible from this repository.", ""]
     for key, label in (("gaussian mark", "gaussian, child by mark"), ("gaussian fork", "gaussian, child by fork"),
                        ("gaussian mark, automatic payment", "gaussian, child by mark, automatic payment"),
                        ("dirac", "dirac, child by fork, every decision posed")):
@@ -803,7 +854,8 @@ def search_sim_sections(sim):
             "Per decision (posed + elided) |", "|---|---|---:|---:|---:|---|---:|---:|"]
     for r in rnd["rows"]:
         out.append(f"| {r['engine']} | plain, random policy seed {rnd['seed']}, {r['payment']} payment, "
-                   f"{r['counter']}{', ' + r['elision'] if r.get('elision') else ''} | {r['posed']:,} | "
+                   f"{r['counter']}{', ' + r['elision'] if r.get('elision') else ''}"
+                   f"{'; not reproducible from this repository' if r['engine'] == 'dirac' else ''} | {r['posed']:,} | "
                    f"{r.get('elided', 0):,} | {r['turns']} | "
                    f"{'yes' if r['over'] else 'no (turn cap)'} | {num(r.get('per_game'))} | {num(r.get('per_decision'))} |")
     out += ["", "First decision where the two engines' option lists differ: " + rnd["first_difference"], "",
@@ -956,6 +1008,7 @@ def render_speed(doc, ref, sim, scaling):
     if glance is None:
         return "\n".join(out) + "\n"
     v = {q: vals for q, (_, _, vals) in glance["rows"].items()}
+    dpg = ref.get("gaussian_real_game", {}).get("decisions_per_game")
     dec, trymove, game, simd8 = (v["One pass-only decision"], v["Try one move, take it back"],
                                  v["One real game, same decks"], v["One search sim, depth 8"])
 
@@ -965,12 +1018,14 @@ def render_speed(doc, ref, sim, scaling):
         ("One decision", f"{dec['gaussian']:,.0f}", "instructions, pass-only game", vs(dec), "what-does-one-decision-cost"),
         ("Try a move, take it back", f"{trymove['gaussian']:,.0f}", "instructions, by undo", vs(trymove),
          "what-does-trying-a-move-cost"),
-        ("One whole game", short_num(game["gaussian"]), "instructions, 23 turns of real cards", vs(game),
-         "what-does-a-whole-game-cost"),
+        ("One whole game", short_num(game["gaussian"]),
+         f"instructions, 23 turns of real cards (gaussian: per decision x {num(dpg)} posed; references: whole "
+         "runs)", vs(game), "what-does-a-whole-game-cost"),
         ("One search sim, depth 8", short_num(simd8["gaussian"]), "instructions, real-card roots", vs(simd8),
          "what-does-trying-a-move-cost"),
     ])
-    out += ["", glance["verdict"], ""]
+    out += ["", glance["verdict"] + " Every dirac and gorge figure is not reproducible from this repository "
+            "([why](methods.md#method-and-sources)).", ""]
 
     def method(summary, lines):
         return ["<details>", f"<summary>{summary}</summary>", ""] + lines + ["", "</details>", ""]
@@ -1076,15 +1131,45 @@ def render_methods(doc, ref, sim, scaling):
     if scaling:
         text = scaling_page.render(scaling, image).splitlines()
         out += ["", "## Scaling with the board", ""] + demote(text[2:])
-    out += ["", "## Number audit", "", f"*{notes.AUDIT_TITLE}.*", ""] + demote(notes.AUDIT.splitlines())
+    out += ["", "## Number audit", "", f"*Number audit at the baseline measured at `{str(doc['commit'])[:10]}`.*", ""]
+    out += demote(notes.AUDIT.splitlines())
     out += [""] + trend(doc, ref)
-    out += ["## Cadence and budgets", ""] + mp["Cadence and budgets"]
+    g = doc.get("gate") or {}
+    extra = json.load(open(GATE_ROWS))["rows"] if os.path.exists(GATE_ROWS) else []
+    gated = list(g.get("rows", [])) + [k for k in extra if k not in g.get("rows", [])]
+    out += ["## Cadence and budgets", ""] + [ln.format(mode=g.get("mode", "report"), tolerance=g.get("tolerance_pct"),
+                                                         rows=", ".join(f"`{k}`" for k in gated))
+                                             for ln in mp["Cadence and budgets"]]
     return relink("\n".join(fold_tables(out))).rstrip("\n") + "\n"
 
 
+def provenance(ctx):
+    """(counter, commit, build, command) of one number in the bench JSON, from where it sits: gaussian's
+    numbers re-make with the refresh command; a reference engine's name its own command only where
+    `bench-reference.json` marks the row reproducible from the pinned public source."""
+    doc, row, field, path = ctx["doc"], ctx["row"] or {}, ctx["field"], ctx["path"]
+    engine = row.get("engine") or next((x for x in path if x in ("dirac", "gorge", "gaussian")), None) \
+        or ("dirac" if path[:1] == ("pod",) else "gaussian")
+    if ctx["file"].endswith("bench-reference.json") and path[:1] == ("history",):
+        engine = "gaussian"
+    counter = row.get("counter") or row.get("backend") or (doc.get("backend") if path[:1] == ("results",) else None)
+    if path[:1] == ("fallback",):
+        counter = "perf instructions:u"
+    counter = f"{counter} {field}" if counter and field not in ("instructions",) else (counter or field)
+    commits = doc.get("commits") or {}
+    if engine == "gaussian":
+        commit = row.get("commit") or doc.get("gaussian_commit") or commits.get("gaussian") or doc.get("commit")
+        build = row.get("build") or doc.get("gaussian_build") or doc.get("build")
+        return counter, commit, build, manifest.REFRESH
+    commit = row.get("commit") or doc.get("gorge_commit") or commits.get("dirac") or doc.get("commit")
+    build = row.get("build") or doc.get("go_build") or doc.get("build")
+    rep = row.get("reproduce") or {}
+    command = rep.get("command") if row.get("reproducible") else manifest.NOT_REPRODUCIBLE
+    return counter, commit, build, command
+
+
 def load(path):
-    with open(path) as f:
-        return json.load(f)
+    return manifest.load(path, provenance)
 
 
 def optional(path):
@@ -1095,60 +1180,45 @@ PAGES = ((PAGE, lambda doc: render_speed(doc, load(REFERENCE), optional(SEARCH_S
          (METHODS, lambda doc: render_methods(doc, load(REFERENCE), optional(SEARCH_SIM), optional(SCALING))))
 
 
-def build(doc):
-    """{path: text} of every page and chart, generated afresh."""
+def meta(doc, ref):
+    """The footer facts of a bench page: the baseline's commit, date, build and tools."""
+    fb = doc.get("fallback") or {}
+    return {"commit": str(doc.get("commit", "")), "date": doc.get("date"), "build": doc.get("build"),
+            "env": doc.get("env"), "fallback_env": fb.get("env"), "command": manifest.REFRESH, "whole_page": True,
+            "tree": doc.get("tree"), "binary_sha256": doc.get("binary_sha256"),
+            "reference": f"Reference engines: gorge and dirac at gorge `{str(ref['commit'])[:10]}`; their numbers are "
+                         f"{manifest.NOT_REPRODUCIBLE} unless a row says so."}
+
+
+def build(doc, entries=None):
+    """{path: text} of every page and chart, generated afresh; each page's manifest entry goes into
+    `entries` when given."""
     IMAGES.clear()
     out = {}
+    ref = load(REFERENCE)
     for path, make in PAGES:
+        manifest.begin()
         text = make(doc)
-        if text is not None:
-            out[path] = text
+        if text is None:
+            continue
+        m = meta(doc, ref)
+        text = text.rstrip("\n") + "\n" + "\n".join(manifest.footer(m, "../hld/spec/bench-manifest.json")) + "\n"
+        out[path] = text
+        if entries is not None:
+            entries[manifest.rel(path)] = manifest.entry(path, "tools/bench/page.py", text, m)
     for name, svg in sorted(IMAGES.items()):
         out[os.path.join(IMG, name + ".svg")] = svg + "\n"
     return out
 
 
-# Hand-written pages whose typed numbers are checked against the baseline: "`bench` N" must be the
-# baseline's four- or eight-seat figure (Callgrind or the perf fallback) unless the line names the
-# older commit it was measured at. Generated blocks (`<!-- gen:... -->`) are checked by their generator.
-TYPED = [os.path.join(ROOT, "docs", "hld", "14-speed-alloc.md"),
-         os.path.join(ROOT, "docs", "glossary.md")]
-BLOG = os.path.join(ROOT, "docs", "blog")
-GEN_BLOCK = re.compile(r"<!-- gen:(\w+) -->.*?<!-- /gen:\1 -->", re.S)
-
-
-def typed_numbers(doc):
-    """Problems with typed baseline numbers on the hand-written pages, as 'path:line: text'."""
-    vals = {}
-    for r in doc["results"] + doc.get("fallback", {}).get("results", []):
-        if r.get("instructions") is not None:
-            vals.setdefault(r["bench"], set()).add(round(r["instructions"]))
-    pat = re.compile(r"`(" + "|".join(sorted(map(re.escape, vals), key=len, reverse=True)) + r")` (\d[\d,]*(?:\.\d+)?)\b")
-    files = TYPED + sorted(os.path.join(BLOG, f) for f in os.listdir(BLOG) if f.endswith(".md"))
-    out = []
-    for path in files:
-        if not os.path.exists(path):
-            continue
-        with open(path, encoding="utf-8") as f:
-            text = GEN_BLOCK.sub(lambda m_: "\n" * m_.group(0).count("\n"), f.read())
-        for i, line in enumerate(text.splitlines(), 1):
-            if re.search(r"commit|historical", line, re.I):
-                continue
-            for mt in pat.finditer(line):
-                v = round(float(mt.group(2).replace(",", "")))
-                if v not in vals[mt.group(1)]:
-                    out.append(f"{os.path.relpath(path, ROOT)}:{i}: `{mt.group(1)}` {mt.group(2)} is not the baseline's "
-                               f"({', '.join(f'{x:,}' for x in sorted(vals[mt.group(1)]))})")
-    return out
-
-
 def check():
-    """None when the pages and charts match the JSON, else the problem."""
+    """None when the pages, charts and manifest rows match the JSON and every number on the docs pages is
+    a manifest value (manifest.check), else the problem."""
     if not os.path.exists(BASELINE):
         return None
-    with open(BASELINE) as f:
-        doc = json.load(f)
-    want = build(doc)
+    doc = load(BASELINE)
+    entries = {}
+    want = build(doc, entries)
     for path, text in want.items():
         rel = os.path.relpath(path, ROOT)
         if not os.path.exists(path):
@@ -1160,12 +1230,18 @@ def check():
         for name in os.listdir(IMG):
             if os.path.join(IMG, name) not in want:
                 return f"docs/bench/img/{name} is stale: run tools/bench/page.py"
-    typed = typed_numbers(doc)
-    if typed:
-        return "a typed number no longer matches the baseline (regenerate it, or name its commit on the line):\n  " + \
-            "\n  ".join(typed)
-    import article_charts  # noqa: E402 (the article's generated blocks and figures)
-    return article_charts.check()
+    st = manifest.stale(entries)
+    if st:
+        return "\n  ".join(st)
+    import article_charts  # noqa: E402 (the articles' generated blocks and figures)
+    err = article_charts.check()
+    if err:
+        return err
+    problems = manifest.check()
+    if problems:
+        return ("a number on a docs page is not in docs/hld/spec/bench-manifest.json and its line names no commit "
+                "(generate it, or say `measured at <commit>` on its line):\n  " + "\n  ".join(problems))
+    return None
 
 
 def main():
@@ -1176,10 +1252,14 @@ def main():
             return 1
         print("bench page: matches the baseline")
         return 0
-    with open(BASELINE) as f:
-        doc = json.load(f)
+    if sys.argv[1:] == ["--numbers"]:
+        problems = manifest.check()
+        print("\n".join(problems) if problems else "bench page: every number on the docs pages is a manifest value")
+        return 1 if problems else 0
+    doc = load(BASELINE)
     os.makedirs(IMG, exist_ok=True)
-    want = build(doc)
+    entries = {}
+    want = build(doc, entries)
     for name in os.listdir(IMG):
         if os.path.join(IMG, name) not in want:
             os.remove(os.path.join(IMG, name))
@@ -1188,6 +1268,8 @@ def main():
             f.write(text)
         if path.endswith(".md"):
             print(f"bench page: wrote {os.path.relpath(path, ROOT)}")
+    manifest.update(entries)
+    print(f"bench page: wrote {manifest.rel(manifest.PATH)} ({sum(len(e['rows']) for e in entries.values())} rows)")
     return 0
 
 

@@ -10,7 +10,6 @@ article fenced by `<!-- gen:NAME -->` and `<!-- /gen:NAME -->`; the article's ow
 measured number. `page.py --check` runs this check too. Estimates (the worked budget, games per
 core-hour) are arithmetic over measured inputs and are labelled estimates where they appear.
 """
-import json
 import os
 import re
 import sys
@@ -18,18 +17,58 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
+import manifest  # noqa: E402
+import page  # noqa: E402
 from charts import engine_bars, grouped_bars, trend  # noqa: E402
 
 SPEC = os.path.join(ROOT, "docs/hld/spec")
 OUT = os.path.join(ROOT, "docs/blog/img")
 ARTICLE = os.path.join(ROOT, "docs/blog/09-search-copy-undo-playout.md")
+ARTICLE11 = os.path.join(ROOT, "docs/blog/11-anatomy-of-a-reference-server.md")
+ME = "tools/bench/article_charts.py"
 
 # The worked budget's stated choices (not measurements).
-SIMS_PER_MOVE = 100
+SIMS_PER_MOVE = manifest.stated(100, ME, "SIMS_PER_MOVE", "stated budget choice")
 DEPTH = 8
-IPS = (3e9, 9e9)  # 1 to 3 instructions per cycle at 3 GHz (docs/bench "rough time on one core")
-# Design constants the article quotes from the HLD (03, 01): not measurements.
-MARK_BUFFER = 45_496  # bytes for undo records at four seats (03)
+IPC = (manifest.stated(1, ME, "IPC", "stated assumption"), manifest.stated(3, ME, "IPC", "stated assumption"))
+CLOCK = manifest.stated(3e9, ME, "CLOCK", "stated assumption")  # 3 GHz (docs/bench "rough time on one core")
+IPS = (IPC[0] * CLOCK, IPC[1] * CLOCK)
+HIDDEN_CARDS = manifest.stated(360, ME, "HIDDEN_CARDS", "stated estimate")  # four seats' hidden cards
+# Design constants the article quotes from the design pages, not measurements: (value, page, the
+# words that page states it in). `check()` fails when a page no longer says it, so the article
+# cannot keep an old figure after the layout moves (the mark buffer is `store::mark_buffer_bytes`).
+DESIGN = {
+    "MARK_BUFFER": (45_496, "docs/hld/03-events-journal.md", "so 45,496 B (90,616 B) hold records"),
+    "ZONE_MOVE_B": (104, "docs/hld/03-events-journal.md", "a zone move journals 104 B"),
+    "DRAW_B": (120, "docs/hld/03-events-journal.md", "a draw 120 B"),
+    "SHUFFLE99_B": (3_208, "docs/hld/01-store-identity-zones.md", "99-card shuffle 3,208 B (32 B a card"),
+    "CARD_B": (32, "docs/hld/01-store-identity-zones.md", "(32 B a card and 40 B for the generator)"),
+    "SHUFFLE60_I": (1_000, "docs/hld/01-store-identity-zones.md", "about 1,000 instructions for 60 cards"),
+}
+D = {k: manifest.stated(v, page_, k, "design constant") for k, (v, page_, _) in DESIGN.items()}
+MARK_BUFFER = D["MARK_BUFFER"]
+
+
+def design_drift():
+    """Design constants whose page no longer states them, as messages."""
+    out = []
+    for k, (_, path, words) in DESIGN.items():
+        text = open(os.path.join(ROOT, path), encoding="utf-8").read()
+        if words not in re.sub(r"\s+", " ", text):
+            out.append(f"article_charts: {path} no longer says {words!r} ({k}): update DESIGN and the article")
+    return out
+
+
+NR = manifest.NOT_REPRODUCIBLE
+
+
+def share_words(x):
+    """A share of a whole in words: 'a quarter', 'a third', 'half'."""
+    for v, w in ((0.125, "an eighth"), (0.25, "a quarter"), (1 / 3, "a third"), (0.5, "half"), (2 / 3, "two thirds"),
+                 (0.75, "three quarters"), (1.0, "all")):
+        if abs(x - v) <= 0.04:
+            return w
+    return f"{x * 100:.0f}%"
 
 
 def n(v, nd=0):
@@ -45,9 +84,9 @@ def g_(v):
 
 
 def load():
-    base = json.load(open(os.path.join(SPEC, "bench-baseline.json")))
-    ref = json.load(open(os.path.join(SPEC, "bench-reference.json")))
-    sim = json.load(open(os.path.join(SPEC, "bench-search-sim.json")))
+    base = page.load(os.path.join(SPEC, "bench-baseline.json"))
+    ref = page.load(os.path.join(SPEC, "bench-reference.json"))
+    sim = page.load(os.path.join(SPEC, "bench-search-sim.json"))
     cg = {(r["bench"], r["seats"]): r["instructions"] for r in base["results"]}
     pf = {(r["bench"], r["seats"]): r["instructions"] for r in base["fallback"]["results"]}
     rows = {}
@@ -96,7 +135,8 @@ def build():
         f"(../hld/spec/bench-baseline.json) and [`bench-search-sim.json`](../hld/spec/bench-search-sim.json)); "
         f"gorge and dirac at gorge commit `{gorge}` ({sim['go_build']}; [`bench-reference.json`]"
         "(../hld/spec/bench-reference.json)). Every number below is generated from those files by "
-        "`tools/bench/article_charts.py`; Callgrind `Ir` per unit at four seats unless a column says otherwise."]
+        "`tools/bench/article_charts.py`; Callgrind `Ir` per unit at four seats unless a column says otherwise. "
+        "Every gorge and dirac number is not reproducible from this repository: their drivers are untracked copies."]
 
     # ---- 1. what a search needs
     rg = game["per_decision"]
@@ -125,9 +165,9 @@ def build():
         "| Engine | What is copied | Callgrind `Ir` | Hardware counter | Allocations |", "|---|---|---:|---:|---:|",
         f"| gaussian | live bytes of store + `derived` ({n(gbytes)} B whole) | {n(cg[('fork', 4)])} | "
         f"{n(pf[('fork', 4)])} | 0 |",
-        f"| dirac | `State.CopyFrom`, {n(df['bytes'])} B of a {n(df['state_bytes'])} B state | {n(df['callgrind'])} | "
-        f"{n(df['perf'])} | {df['allocs']} |",
-        f"| gorge | `CloneInto` a spare, then release | {n(gf['callgrind'])} | {n(gf['perf'])} | {gf['allocs']} |", "",
+        f"| dirac ({NR}) | `State.CopyFrom`, {n(df['bytes'])} B of a {n(df['state_bytes'])} B state | "
+        f"{n(df['callgrind'])} | {n(df['perf'])} | {df['allocs']} |",
+        f"| gorge ({NR}) | `CloneInto` a spare, then release | {n(gf['callgrind'])} | {n(gf['perf'])} | {gf['allocs']} |", "",
         f"Copy cost follows state size: gaussian's state is {gbytes / df['state_bytes']:.1f} times dirac's and its "
         f"copy costs {cg[('fork', 4)] / df['callgrind']:.0f} times as many Callgrind instructions, "
         f"{pf[('fork', 4)] / df['perf']:.0f} times on the hardware counter ([comparison](../bench/methods.md#reference-engines))."]
@@ -165,8 +205,8 @@ def build():
         f"| mark buffer, bytes for records | {n(MARK_BUFFER)} at four seats | [03](../hld/03-events-journal.md), sized "
         "from the mass reshuffle |",
         "| mark stack | four marks | [01](../hld/01-store-identity-zones.md) byte ledger |",
-        "| largest records | zone move 104 B, draw 120 B, 99-card shuffle 3,208 B | "
-        "[01](../hld/01-store-identity-zones.md#bookkeeping-worst-cases) |"]
+        f"| largest records | zone move {D['ZONE_MOVE_B']} B, draw {D['DRAW_B']} B, 99-card shuffle {n(D['SHUFFLE99_B'])} B | "
+        "[03](../hld/03-events-journal.md), [01](../hld/01-store-identity-zones.md#bookkeeping-worst-cases) |"]
     blocks["fits"] = [
         f"| Line under one mark | Fits the {n(MARK_BUFFER)} B buffer? | Basis |", "|---|---|---|",
         "| one action, a few decisions | yes | `search_mark` runs it with no stall |",
@@ -262,11 +302,12 @@ def build():
     blocks["redeal"] = [
         "| Redeal on | What it costs | Basis |", "|---|---|---|",
         f"| a fork | C, then one write per hidden slot, no journal | `fork` {n(fk)} measured; writes estimated |",
-        "| the root under an undo mark | the writes plus their undo records; a 99-card shuffle journals 3,208 B | "
-        "[01](../hld/01-store-identity-zones.md#bookkeeping-worst-cases) |",
-        "| four seats' hidden cards (about 360) under a mark | about 11,500 B, a quarter of the buffer, before the line "
-        "starts | estimate at 32 B a card, the shuffle's rate |",
-        "| the permutation itself | about 1,000 instructions for 60 cards | 01, a design estimate |",
+        f"| the root under an undo mark | the writes plus their undo records; a 99-card shuffle journals "
+        f"{n(D['SHUFFLE99_B'])} B | [01](../hld/01-store-identity-zones.md#bookkeeping-worst-cases) |",
+        f"| four seats' hidden cards (about {HIDDEN_CARDS}) under a mark | about {n(round(HIDDEN_CARDS * D['CARD_B'], -2))} B, "
+        f"{share_words(HIDDEN_CARDS * D['CARD_B'] / MARK_BUFFER)} of the buffer, before the line starts | estimate at "
+        f"{D['CARD_B']} B a card, the shuffle's rate |",
+        f"| the permutation itself | about {n(D['SHUFFLE60_I'])} instructions for 60 cards | 01, a design estimate |",
         f"| `derived` after the redeal | between one slot's refresh and a full rebuild | `derive_dirty1` "
         f"{n(cg[('derive_dirty1', 4)])} to `derive_full` {n(cg[('derive_full', 4)])}, measured |", "",
         "A redeal can dominate. With many samples and few sims per sample, its price is paid per sim: at the "
@@ -283,13 +324,13 @@ def build():
              "Allocations per decision |", "|---|---:|---:|---:|---:|---:|",
              f"| gaussian, explicit payment | {n(posed_gx)} | 0 | {m(g_game)} | {n(rg['explicit']['callgrind'])} | 0 |",
              f"| gaussian, automatic payment | {n(posed_auto)} | 0 | {m(a_game)} | {n(rg['automatic']['callgrind'])} | 0 |",
-             f"| dirac, every decision posed | {n(rd['decisions_per_game'])} | 0 | {m(rd['per_game'])} | "
+             f"| dirac, every decision posed ({NR}) | {n(rd['decisions_per_game'])} | 0 | {m(rd['per_game'])} | "
              f"{n(rd['callgrind'])} | {rd['allocs']} |"]
     if rde:
-        lines.append(f"| dirac, default elision | {n(rde['decisions_per_game'])} | {n(rde['elided_per_game'])} | "
+        lines.append(f"| dirac, default elision ({NR}) | {n(rde['decisions_per_game'])} | {n(rde['elided_per_game'])} | "
                      f"{m(rde['per_game'])} | {n(rde['per_game'] / (rde['decisions_per_game'] + rde['elided_per_game']))} | "
                      f"{rde['allocs']} |")
-    lines.append(f"| gorge | {n(rgo['decisions_per_game'])} | 0 | {m(rgo['per_game'])} | {n(rgo['callgrind'])} | "
+    lines.append(f"| gorge ({NR}) | {n(rgo['decisions_per_game'])} | 0 | {m(rgo['per_game'])} | {n(rgo['callgrind'])} | "
                  f"{rgo['allocs']} |")
     blocks["runout"] = lines
     el_txt = []
@@ -299,7 +340,8 @@ def build():
             f"steps on. dirac's default elides {n(rde['elided_per_game'])} of "
             f"{n(rde['decisions_per_game'] + rde['elided_per_game'])} decisions: per game it costs "
             f"{m(rde['per_game'])} against {m(rd['per_game'])} with every decision posed "
-            f"({(rde['per_game'] - rd['per_game']) / rd['per_game'] * 100:+.1f}%, inside the driver's run-to-run spread), but it removes "
+            f"({(rde['per_game'] - rd['per_game']) / rd['per_game'] * 100:+.1f}%; the driver's run-to-run spread was not "
+            "recorded, so the sign is not shown to be real), but it removes "
             f"{rde['elided_per_game'] / (rde['decisions_per_game'] + rde['elided_per_game']) * 100:.0f}% of the points "
             "where a policy or a search must run. Per-decision figures above divide by every decision, posed or "
             "elided, so they count the same decisions."]
@@ -334,7 +376,8 @@ def build():
         f"| rollout depth D | {DEPTH} common decisions | a measured depth of the search sim |",
         f"| searched moves per game | {moves} | common decisions with two or more common actions in the measured "
         f"game: {game['searched_moves']} on gaussian, {game['searched_moves_dirac']} on dirac, the same decisions |",
-        "| instructions per second per core | 3G to 9G | 1 to 3 per cycle at 3 GHz |"]
+        f"| instructions per second per core | {IPS[0] / 1e9:.0f}G to {IPS[1] / 1e9:.0f}G "
+        f"| {IPC[0]} to {IPC[1]} per cycle at {CLOCK / 1e9:.0f} GHz |"]
     lines = ["| Engine (child) | Counter | Cost per sim (measured) | Per move | Per game, search + play | "
              "Games per core-hour |", "|---|---|---:|---:|---:|---:|"]
     budget = {}
@@ -369,6 +412,8 @@ def build():
         f"The search is {share:.1f}% of gaussian's game at this budget; the game itself is the rest. Per sim, "
         f"gaussian by mark is {bm[0] / bd[0]:.1f} times dirac under Callgrind; on the hardware counter gaussian's "
         f"cheaper child (fork) is {bfp[0] / bdp[0]:.1f} times dirac. The levers, by how much each moves the budget:"]
+    rel0 = next((b for b in ref["history"]["baselines"] if str(b.get("build", "")).startswith("release profile")),
+                ref["history"]["baselines"][0])
     blocks["levers"] = [
         "| Design choice | What it moves | Measured | Effect on the budget |", "|---|---|---|---|",
         f"| state size | copy cost, cache footprint | {n(gbytes)} B against {n(df['state_bytes'])} B; `fork` {n(fk)} "
@@ -391,18 +436,20 @@ def build():
         f"legal option generation {n(sim['stages']['gaussian mark']['stages'][4]['instructions'])} of a D = 8 sim | "
         "the `cast_cand` and `mana_potential` views are reserved, unbuilt |",
         f"| incremental derived state | apply and rollback | `derive_dirty1` {n(cg[('derive_dirty1', 4)])} against "
-        f"`derive_full` {n(cg[('derive_full', 4)])} | `transition` {n(ref['history']['baselines'][0]['transition'])} "
-        f"to {n(cg[('transition', 4)])}, `search_mark` {n(ref['history']['baselines'][0]['search_mark'])} to "
-        f"{n(sm)} over the committed baselines |",
+        f"`derive_full` {n(cg[('derive_full', 4)])} | `transition` {n(rel0['transition'])} "
+        f"to {n(cg[('transition', 4)])}, `search_mark` {n(rel0['search_mark'])} to "
+        f"{n(sm)} over the release-profile baselines (#{rel0['pr']} on) |",
         f"| zero allocation | allocator and collector time | 0, {rd['allocs']} and {rgo['allocs']} per real "
         f"decision | gorge: {rows[('search', 'gorge')]['allocs']} allocations per action tried |",
         "| determinism | checkable distributed work | Callgrind repeats agree exactly; blob plus actions replays | a "
         "worker's result is verified by re-running its actions |"]
-    hist = ref["history"]["baselines"]
+    hist = [b for b in ref["history"]["baselines"] if str(b.get("build", "")).startswith("release profile")
+            and b["commit"] != base["commit"]]
     figs["09-history.svg"] = trend(
         "gaussian per unit over its baselines, four seats", "Callgrind Ir", [f"#{b['pr']}" for b in hist] + ["now"],
         {"transition": [b["transition"] for b in hist] + [cg[("transition", 4)]],
-         "search_mark": [b["search_mark"] for b in hist] + [cg[("search_mark", 4)]]}, log=True)
+         "search_mark": [b["search_mark"] for b in hist] + [cg[("search_mark", 4)]]}, log=True,
+        note="release profile only; the baselines before #283 ran cargo's default release settings")
 
     # ---- where gaussian stands
     sd, sg = rows[("search", "dirac")], rows[("search", "gorge")]
@@ -424,7 +471,34 @@ def build():
         [("undo (mark, roll back)", {"gaussian": sm}),
          ("copy (fork, drop)", {"gaussian": sf, "dirac": sd["callgrind"], "gorge": sg["callgrind"]})],
         ["gaussian", "dirac", "gorge"], log=True, note="dirac with every decision posed")
-    return figs, blocks
+    foot = manifest.footer(meta(base, ref), "../hld/spec/bench-manifest.json")
+    blocks["provenance"] = foot
+    # ---- article 11: the per-answer copy against the decision it protects
+    rgx, fkx = cg[("real_game", 4)], cg[("fork", 4)]
+    figs["11-answer.svg"] = grouped_bars(
+        "One answer, four seats", "Callgrind Ir",
+        [("engine decision (real_game)", {"gaussian": rgx}), ("store copy (fork)", {"gaussian": fkx})], ["gaussian"],
+        log=False)
+    blocks11 = {
+        "answer_chart": ["![One answer, four seats: the engine's decision against the per-answer copy, Callgrind Ir]"
+                         "(img/11-answer.svg)"],
+        "answer": [
+            f"An estimate from two measured rows: `real_game` ({n(rgx)} instructions per posed decision of a real game, "
+            f"the policy reading the legal list included) and `fork` ({n(fkx)} per copy of the store and `derived`, which "
+            f"the per-answer snapshot is), both Callgrind at four seats on the {base['build']}, measured at `{gx_c}` "
+            "([results](../bench/methods.md#bench-results)). Callgrind counts every copied word, so the copy is overstated "
+            "against wall time; JSON writing is not measured. "
+            + ("Even so, the all-or-none copy costs more than the decision it protects; " if fkx > rgx else
+               "The all-or-none copy costs less than the decision it protects, but it is paid on every answer; ")
+            + f"an undo mark is the engine's own way to take back an attempt (`search_mark`: {n(sm)} per action tried, "
+            "apply included) and is the obvious replacement."],
+        "provenance": foot}
+    return figs, {ARTICLE: blocks, ARTICLE11: blocks11}
+
+
+def meta(base, ref):
+    """The footer facts of the articles' generated blocks: the baseline's commit, date, build and tools."""
+    return page.meta(base, ref) | {"whole_page": False, "command": "python3 tools/bench/article_charts.py"}
 
 
 GEN = re.compile(r"(<!-- gen:(\w+) -->\n)(.*?)(<!-- /gen:\2 -->)", re.S)
@@ -449,18 +523,35 @@ def render(text, blocks):
     return out
 
 
-def check():
-    """None when the article's blocks and figures match the JSON, else the problem."""
-    figs, blocks = build()
-    with open(ARTICLE, encoding="utf-8") as f:
-        text = f.read()
-    if render(text, blocks) != text:
-        return "docs/blog/09-search-copy-undo-playout.md disagrees with the bench JSON: run tools/bench/article_charts.py"
+def generate():
+    """({path: text} of the articles and figures, {page: manifest entry}), generated afresh."""
+    manifest.begin()
+    figs, by_article = build()
+    base, ref = load()[:2]
+    out, entries = {}, {}
+    for path, blocks in by_article.items():
+        with open(path, encoding="utf-8") as f:
+            text = render(f.read(), blocks)
+        out[path] = text
+        entries[manifest.rel(path)] = manifest.entry(path, ME, text, meta(base, ref), generated_only=True)
     for name, svg in figs.items():
-        p = os.path.join(OUT, name)
-        if not os.path.exists(p) or open(p, encoding="utf-8").read() != svg + "\n":
-            return f"docs/blog/img/{name} disagrees with the bench JSON: run tools/bench/article_charts.py"
-    return None
+        out[os.path.join(OUT, name)] = svg + "\n"
+    return out, entries
+
+
+def check():
+    """None when the articles' blocks, figures and manifest rows match the JSON, else the problem."""
+    drift = design_drift()
+    if drift:
+        return "\n  ".join(drift)
+    out, entries = generate()
+    for path, want in out.items():
+        rel = os.path.relpath(path, ROOT)
+        if not os.path.exists(path) or open(path, encoding="utf-8").read() != want:
+            what = "disagrees with the bench JSON" if path.endswith(".md") else "disagrees with the bench JSON"
+            return f"{rel} {what}: run tools/bench/article_charts.py"
+    st = manifest.stale(entries)
+    return "\n  ".join(st) if st else None
 
 
 def main():
@@ -468,16 +559,18 @@ def main():
         err = check()
         print(f"article charts: {err}" if err else "article charts: match the bench JSON")
         return 1 if err else 0
-    figs, blocks = build()
+    drift = design_drift()
+    if drift:
+        print("\n".join(drift))
+        return 1
+    out, entries = generate()
     os.makedirs(OUT, exist_ok=True)
-    for name, svg in figs.items():
-        with open(os.path.join(OUT, name), "w", encoding="utf-8") as f:
-            f.write(svg + "\n")
-    with open(ARTICLE, encoding="utf-8") as f:
-        text = f.read()
-    with open(ARTICLE, "w", encoding="utf-8") as f:
-        f.write(render(text, blocks))
-    print("article charts: wrote docs/blog/09-search-copy-undo-playout.md blocks and", len(figs), "figures")
+    for path, text in out.items():
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+    manifest.update(entries)
+    print(f"article charts: wrote {len([p for p in out if p.endswith('.md')])} articles, "
+          f"{len([p for p in out if p.endswith('.svg')])} figures and their manifest rows")
     return 0
 
 

@@ -29,6 +29,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
 import charts  # noqa: E402  (one chart system)
+import manifest  # noqa: E402  (one row per published number: docs/hld/spec/bench-manifest.json)
 
 DATA = os.path.join(ROOT, "docs", "hld", "spec", "analytics.json")
 PAGE = os.path.join(ROOT, "docs", "analytics.md")
@@ -675,15 +676,51 @@ def text(data):
     return "\n".join(out)
 
 
+SNAPSHOT = "python3 -I tools/analytics/analytics.py snapshot"
+
+
+def provenance(ctx):
+    """(counter, commit, build, command) of a number in analytics.json: a row's own measures re-make with
+    a snapshot at its commit; its bench rows are copies of the bench baseline at the baseline's commit."""
+    row, path = ctx["row"] or {}, ctx["path"]
+    if "bench" in path:
+        b = row.get("bench") or {}
+        return (f"{b.get('backend') or 'callgrind'} (the bench baseline's count)", b.get("baseline"),
+                "release profile", manifest.REFRESH)
+    return ctx["field"], row.get("commit"), "-", SNAPSHOT
+
+
+def meta(data):
+    """The footer facts of the analytics page: its newest row."""
+    now = data["rows"][-1] if data.get("rows") else {}
+    b = (now.get("bench") or {}).get("baseline")
+    return {"commit": str(now.get("commit") or ""), "date": (now.get("date") or "")[:16].replace("T", " ") or None,
+            "build": None, "command": SNAPSHOT, "whole_page": True,
+            "tools": ("counts from gx-ledger, the card census test and the review reports at that commit"
+                      + (f"; instruction counts copied from the bench baseline measured at `{b[:10]}`" if b else ""))}
+
+
+def generate(data):
+    """({path: text} of the page and charts, {page: manifest entry})."""
+    manifest.begin()
+    w = manifest.wrap(data, manifest.rel(DATA), provenance)
+    pics = picture(w["rows"])
+    m = meta(data)
+    page = text(w).rstrip("\n") + "\n" + "\n".join(manifest.footer(m, "hld/spec/bench-manifest.json")) + "\n"
+    return ({PAGE: page, IMG["ledger"]: pics["ledger"], IMG["census"]: pics["census"]},
+            {manifest.rel(PAGE): manifest.entry(PAGE, "tools/analytics/analytics.py", page, m)})
+
+
 def outputs(data):
-    pics = picture(data["rows"])
-    return {PAGE: text(data), IMG["ledger"]: pics["ledger"], IMG["census"]: pics["census"]}
+    return generate(data)[0]
 
 
 def write_page(data):
-    for path, want in outputs(data).items():
+    out, entries = generate(data)
+    for path, want in out.items():
         with open(path, "w") as f:
             f.write(want)
+    manifest.update(entries)
 
 
 def check():
@@ -698,9 +735,11 @@ def check():
         seen.add(r.get("commit"))
     if os.path.exists(DATA) and open(DATA).read() != dump(data):
         problems.append("analytics: docs/hld/spec/analytics.json is not in the writer's form; run the tool")
-    for path, want in outputs(data).items():
+    out, entries = generate(data)
+    for path, want in out.items():
         if not os.path.exists(path) or open(path).read() != want:
             problems.append(f"analytics: {os.path.relpath(path, ROOT)} is stale; run tools/analytics/analytics.py page")
+    problems += [f"analytics: {x}" for x in manifest.stale(entries)]
     for p in problems:
         print(p)
     return 1 if problems else 0

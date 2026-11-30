@@ -23,6 +23,10 @@ a pull request touching the owner-review baseline; to move it there, copy its ro
   python3 tools/bench/regress.py --refresh [--fallback PERF.json] [--from RUN.json]   # owner-approved
 
 Without valgrind it prints a loud skip and exits 0, except under CI=true, where it fails.
+
+Rows run in parallel, at most GX_BENCH_WORKERS at once (default: half the cores, at most 8), each
+Callgrind run stops after GX_BENCH_TIMEOUT seconds, and every file it writes lives under the
+workspace (tools/bench/run.py: `workers`, `timeout`, `scratch`), never /tmp.
 """
 
 import argparse
@@ -175,6 +179,7 @@ def skipped(name, seats):
 
 def measure_rows(keys):
     """Measure the gated rows (one Callgrind run per count; rows in parallel)."""
+    run.pin_binary()
     listed = {key(b): b for b in run.listing()}
     run.CALLGRIND_REPEATS = 1
 
@@ -189,8 +194,7 @@ def measure_rows(keys):
             return k, {"skipped": why}
         return k, run.measure(b, "callgrind")
 
-    workers = max(1, min(len(keys), os.cpu_count() or 1))
-    with ThreadPoolExecutor(max_workers=workers) as ex:
+    with ThreadPoolExecutor(max_workers=run.workers(len(keys))) as ex:
         return {k: r for k, r in ex.map(one, keys) if r is not None}
 
 
@@ -226,7 +230,7 @@ def refresh(a):
     if a.from_file:
         fresh = load(a.from_file)
     else:
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(prefix="refresh", dir=run.scratch()) as tmp:
             out = os.path.join(tmp, "bench.json")
             cmd = [sys.executable, os.path.join(ROOT, "tools", "bench", "run.py"), "--out", out]
             if a.no_build:

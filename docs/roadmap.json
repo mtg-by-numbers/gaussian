@@ -188,7 +188,7 @@
           "start": "2026-11-29T10:32",
           "end": "2026-12-31",
           "state": "active",
-          "measure": "11,688 instr. per decision",
+          "from": "{transition_4:,.0f} instr. per decision",
           "open": true
         },
         {

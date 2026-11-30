@@ -9,13 +9,18 @@ at the same point. Then each axis is fitted (least squares) and the profile of
 the pass and turn ops is differenced between an axis's ends, so a cost that
 grows with the board is named by function.
 
-  python3 tools/bench/scale.py [--engine gaussian,dirac] [--jobs 4] [--no-build]
+  python3 tools/bench/scale.py [--engine gaussian,dirac | --gaussian-only] [--jobs N] [--no-build]
                                [--dirac-bin BIN --dirac-dir DIR --gorge ROOT]
                                [--out docs/hld/spec/bench-scaling.json]
   python3 tools/bench/scale.py --fit-only        # refit and reprofile nothing: rewrite fits from the JSON
 
 dirac runs through the cross-reference driver (`diracbench -mode scale`, built
 from gorge at the commit recorded in the JSON); without it only gaussian runs.
+`--gaussian-only` re-measures gaussian and keeps dirac's sweep, profiles and pod as
+committed: that driver is an untracked copy, so dirac's numbers are not
+reproducible from this repository. gaussian's sweep records its commit, build and
+the SHA-256 of the binary it measured (tools/bench/run.py pins one copy); jobs
+default to run.py's worker cap and Callgrind output lives under the workspace.
 Report-only: it never fails on a number.
 """
 
@@ -73,19 +78,20 @@ def commit_of(root):
 
 def argv(engine, op, n, pt, a):
     if engine == "gaussian":
-        return [R.BIN, "--scale", op, str(n)] + [str(pt[f]) for f in FIELDS]
+        return [R.binary(), "--scale", op, str(n)] + [str(pt[f]) for f in FIELDS]
     return [a.dirac_bin, "-mode", "scale", "-op", op, "-n", str(n), "-point", ",".join(str(pt[f]) for f in FIELDS)]
 
 
 def callgrind(engine, op, n, pt, a, keep=None):
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(prefix="scale", dir=R.scratch()) as tmp:
         out = keep or os.path.join(tmp, "cg.out")
         cmd = ["nice", "-n", "19", "valgrind", "--tool=callgrind", f"--callgrind-out-file={out}"]
         env, cwd = None, ROOT
         if engine == "dirac":
             cmd.append("--toggle-collect=main.scaleMeasured")
             env, cwd = dict(os.environ, **GO_ENV), a.dirac_dir
-        p = subprocess.run(cmd + argv(engine, op, n, pt, a), capture_output=True, text=True, env=env, cwd=cwd)
+        p = subprocess.run(cmd + argv(engine, op, n, pt, a), capture_output=True, text=True, env=env, cwd=cwd,
+                           timeout=R.timeout())
         if p.returncode != 0:
             raise RuntimeError(f"{engine} {op} {pt}: {(p.stderr.strip().splitlines() or ['failed'])[-1]}")
         with open(out) as f:
@@ -148,7 +154,7 @@ def profile(engine, op, axis, a):
     lo_pt, hi_pt = dict(BASE, **{axis: vals[0]}), dict(BASE, **{axis: vals[-1]})
     lo, hi = COUNTS.get(op, DEFAULT_COUNT)
     per = {}
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(prefix="profile", dir=R.scratch()) as tmp:
         for tag, pt in (("lo", lo_pt), ("hi", hi_pt)):
             base = os.path.join(tmp, tag)
             per_unit(engine, op, pt, a, keep=base)
@@ -288,7 +294,8 @@ def pod(lo_path, hi_path, lo, hi):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--engine", default="gaussian,dirac")
-    ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--gaussian-only", action="store_true", help="re-measure gaussian; keep dirac's values as committed")
+    ap.add_argument("--jobs", type=int, default=0, help="Callgrind runs at once (default: run.py's worker cap)")
     ap.add_argument("--no-build", action="store_true")
     ap.add_argument("--no-profile", action="store_true")
     ap.add_argument("--fit-only", action="store_true")
@@ -300,6 +307,9 @@ def main():
     ap.add_argument("--gorge", help="the gorge checkout the driver was built from (its commit is recorded)")
     ap.add_argument("--out", default=OUT)
     a = ap.parse_args()
+    if a.gaussian_only:
+        a.engine = "gaussian"
+    a.jobs = a.jobs or R.workers()
     doc = {}
     if os.path.exists(a.out):
         with open(a.out) as f:
@@ -320,6 +330,7 @@ def main():
             return 0
         if not a.no_build:
             subprocess.run(["cargo", "build", "--release", "-q", "-p", "gx-bench"], cwd=ROOT, check=True)
+        digest = R.pin_binary()
         engines = a.engine.split(",")
         if "dirac" in engines and not (a.dirac_bin and a.dirac_dir and a.gorge):
             print("scale: dirac skipped (needs --dirac-bin, --dirac-dir and --gorge)", file=sys.stderr)
@@ -335,10 +346,16 @@ def main():
         for e in engines:
             doc["sweeps"][e] = sweep(e, a)
             doc["commits"][e] = commit_of(ROOT) if e == "gaussian" else commit_of(a.gorge)
+            if e == "gaussian":
+                doc.setdefault("builds", {})["gaussian"] = R.build_profile()
+                doc.setdefault("binary_sha256", {})["gaussian"] = digest
             if not a.no_profile:
                 for op, axis in PROFILE:
                     profiles.append(profile(e, op, axis, a))
         doc["profiles"] = profiles
+        if "gaussian" in engines and R.sha256(R.binary()) != digest:
+            print("scale: the measured binary changed during the run; nothing written")
+            return 1
     doc["fits"] = fits(doc)
     doc["crossover"] = crossover(doc)
     with open(a.out, "w") as f:

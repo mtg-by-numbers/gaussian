@@ -16,7 +16,9 @@
    "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
    "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
    "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
-   "provenance": "confirmed by binary build info and commit (driver re-checks reproduce the search and fork rows within 0.5%); not re-taken"
+   "provenance": "confirmed by binary build info and commit (driver re-checks reproduce the search and fork rows within 0.5%); not re-taken",
+   "reproducible": false,
+   "not_reproducible": "its driver is an untracked copy (pocgame, diracbench or searchsim) whose source is not in this repository nor in the reference repository at the pin"
   },
   {
    "id": "pass_decision",
@@ -30,7 +32,9 @@
    "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
    "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
    "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
-   "provenance": "confirmed by binary build info and commit (driver re-checks reproduce the search and fork rows within 0.5%); not re-taken"
+   "provenance": "confirmed by binary build info and commit (driver re-checks reproduce the search and fork rows within 0.5%); not re-taken",
+   "reproducible": false,
+   "not_reproducible": "its driver is an untracked copy (pocgame, diracbench or searchsim) whose source is not in this repository nor in the reference repository at the pin"
   },
   {
    "id": "pass_elided",
@@ -44,21 +48,31 @@
    "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
    "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
    "elided": "30.0 per turn: 2.9 posed of 32.9 decisions per turn, so 10.3 elided per posed decision",
-   "provenance": "confirmed by binary build info and commit; not re-taken (a whole-transition figure, never compared per decision)"
+   "provenance": "confirmed by binary build info and commit; not re-taken (a whole-transition figure, never compared per decision)",
+   "reproducible": false,
+   "not_reproducible": "its driver is an untracked copy (pocgame, diracbench or searchsim) whose source is not in this repository nor in the reference repository at the pin"
   },
   {
    "id": "gate_edh4",
    "engine": "dirac",
    "workload": "gate BenchmarkTransitionEDH4: random policy, rules only, no search (the source of 14's old 1,014,846, measured at an older commit)",
    "seats": 4,
-   "callgrind": 613070,
+   "callgrind": null,
    "perf": 584002,
    "allocs": 0,
    "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
    "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
    "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
    "elided": "not counted (default elision: one transition spans every elided decision to the next posed one)",
-   "provenance": "confirmed by binary build info and commit; not re-taken (whole transitions, never compared per decision)"
+   "provenance": "confirmed by binary build info and commit; not re-taken (whole transitions, never compared per decision)",
+   "reproducible": true,
+   "reproduce": {
+    "pin": "[gorge] in tools/spike/pins.toml, 28d54c578e2addac839f9cc5b159087290a9160e",
+    "path": "dirac/benchedh_test.go (BenchmarkTransitionEDH4); the instruction step of scripts/dirac-gate.sh",
+    "command": "git clone https://github.com/adams-shaun/gorge && cd gorge && git checkout 28d54c578e && make fetch-cards dirac-tables && go test -c -o dirac.test ./dirac/ && cd dirac && GOGC=off GOMAXPROCS=1 perf stat -x, -e instructions:u ../dirac.test -test.run XXX -test.bench '^BenchmarkTransitionEDH4$' -test.benchtime {100000,500000}x, differenced over 400,000",
+    "note": "the pinned gate script's own method; this row's value was not re-taken with it here, so a re-run is a check of the row, not its source"
+   },
+   "callgrind_note": "removed: 613,070 came from a driver run whose counts were not recorded and disagreed by 1.3% with the decomposition of the same loop at the same commit in bench-scaling.json `pod` (621,301, Callgrind differenced at 200 and 1000 transitions), which states its counts"
   },
   {
    "id": "gate_fdn",
@@ -72,7 +86,14 @@
    "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
    "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
    "elided": "not counted (default elision: one transition spans every elided decision to the next posed one)",
-   "provenance": "confirmed by binary build info and commit; not re-taken (whole transitions, never compared per decision)"
+   "provenance": "confirmed by binary build info and commit; not re-taken (whole transitions, never compared per decision)",
+   "reproducible": true,
+   "reproduce": {
+    "pin": "[gorge] in tools/spike/pins.toml, 28d54c578e2addac839f9cc5b159087290a9160e",
+    "path": "dirac/fdn_soak_test.go (BenchmarkTransitionFDN); the instruction step of scripts/dirac-gate.sh",
+    "command": "git clone https://github.com/adams-shaun/gorge && cd gorge && git checkout 28d54c578e && make fetch-cards dirac-tables && go test -c -o dirac.test ./dirac/ && cd dirac && GOGC=off GOMAXPROCS=1 perf stat -x, -e instructions:u ../dirac.test -test.run XXX -test.bench '^BenchmarkTransitionFDN$' -test.benchtime {100000,500000}x, differenced over 400,000",
+    "note": "the pinned gate script's own method; this row's value was not re-taken with it here, so a re-run is a check of the row, not its source"
+   }
   },
   {
    "id": "cast",
@@ -85,7 +106,9 @@
    "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
    "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
    "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
-   "provenance": "confirmed by binary build info and commit (driver re-checks reproduce the search and fork rows within 0.5%); not re-taken"
+   "provenance": "confirmed by binary build info and commit (driver re-checks reproduce the search and fork rows within 0.5%); not re-taken",
+   "reproducible": false,
+   "not_reproducible": "its driver is an untracked copy (pocgame, diracbench or searchsim) whose source is not in this repository nor in the reference repository at the pin"
   },
   {
    "id": "cast",
@@ -98,7 +121,9 @@
    "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
    "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
    "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
-   "provenance": "confirmed by binary build info and commit (driver re-checks reproduce the search and fork rows within 0.5%); not re-taken"
+   "provenance": "confirmed by binary build info and commit (driver re-checks reproduce the search and fork rows within 0.5%); not re-taken",
+   "reproducible": false,
+   "not_reproducible": "its driver is an untracked copy (pocgame, diracbench or searchsim) whose source is not in this repository nor in the reference repository at the pin"
   },
   {
    "id": "fork",
@@ -113,7 +138,9 @@
    "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
    "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
    "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
-   "provenance": "confirmed by binary build info and commit (driver re-checks reproduce the search and fork rows within 0.5%); not re-taken"
+   "provenance": "confirmed by binary build info and commit (driver re-checks reproduce the search and fork rows within 0.5%); not re-taken",
+   "reproducible": false,
+   "not_reproducible": "its driver is an untracked copy (pocgame, diracbench or searchsim) whose source is not in this repository nor in the reference repository at the pin"
   },
   {
    "id": "fork",
@@ -127,7 +154,9 @@
    "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
    "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
    "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
-   "provenance": "confirmed: re-taken 2026-11-29, 390,613 under Callgrind (+0.04%)"
+   "provenance": "confirmed: re-taken 2026-11-29, 390,613 under Callgrind (+0.04%)",
+   "reproducible": false,
+   "not_reproducible": "its driver is an untracked copy (pocgame, diracbench or searchsim) whose source is not in this repository nor in the reference repository at the pin"
   },
   {
    "id": "clone",
@@ -141,7 +170,9 @@
    "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
    "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
    "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
-   "provenance": "confirmed by binary build info and commit (driver re-checks reproduce the search and fork rows within 0.5%); not re-taken"
+   "provenance": "confirmed by binary build info and commit (driver re-checks reproduce the search and fork rows within 0.5%); not re-taken",
+   "reproducible": false,
+   "not_reproducible": "its driver is an untracked copy (pocgame, diracbench or searchsim) whose source is not in this repository nor in the reference repository at the pin"
   },
   {
    "id": "search",
@@ -155,21 +186,9 @@
    "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
    "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
    "elided": 0,
-   "provenance": "re-taken 2026-11-29 with NoElide (diracbench driver, -mode search -noelide -n {200,1000}, --toggle-collect=main.measured; perf median of 3); with default elision the same driver measures 804,224, the 804,547 first recorded"
-  },
-  {
-   "id": "search",
-   "engine": "dirac",
-   "workload": "fork + apply + step to the next posed decision, priority root (3 options), every decision posed (NoElide)",
-   "seats": 4,
-   "callgrind": 804365,
-   "perf": 778157,
-   "allocs": 0,
-   "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
-   "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
-   "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
-   "elided": 0,
-   "provenance": "re-taken 2026-11-29 with NoElide (diracbench driver, -mode search -noelide -n {200,1000}, --toggle-collect=main.measured; perf median of 3); with default elision the same driver measures 804,224, the 804,547 first recorded"
+   "provenance": "re-taken 2026-11-29 with NoElide (diracbench driver, -mode search -noelide -n {200,1000}, --toggle-collect=main.measured; perf median of 3); with default elision the same driver measures 804,224, the 804,547 first recorded",
+   "reproducible": false,
+   "not_reproducible": "its driver is an untracked copy (pocgame, diracbench or searchsim) whose source is not in this repository nor in the reference repository at the pin"
   },
   {
    "id": "search",
@@ -182,7 +201,9 @@
    "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
    "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
    "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
-   "provenance": "confirmed by binary build info and commit (driver re-checks reproduce the search and fork rows within 0.5%); not re-taken"
+   "provenance": "confirmed by binary build info and commit (driver re-checks reproduce the search and fork rows within 0.5%); not re-taken",
+   "reproducible": false,
+   "not_reproducible": "its driver is an untracked copy (pocgame, diracbench or searchsim) whose source is not in this repository nor in the reference repository at the pin"
   },
   {
    "id": "real_game",
@@ -200,7 +221,9 @@
    "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
    "per_game_perf": 11615685,
    "elided": 0,
-   "provenance": "re-taken 2026-11-29: the first figure (12,060,667 per game, -n {1,5}) did not reproduce; the driver's one-time setup varies by up to a few million instructions run to run, so 4 games were too few to difference"
+   "provenance": "re-taken 2026-11-29: the first figure (12,060,667 per game, -n {1,5}) did not reproduce; the driver's one-time setup varies by up to a few million instructions run to run, so 4 games were too few to difference",
+   "reproducible": false,
+   "not_reproducible": "its driver is an untracked copy (pocgame, diracbench or searchsim) whose source is not in this repository nor in the reference repository at the pin"
   },
   {
    "id": "real_game_elided",
@@ -219,7 +242,9 @@
    "per_game_perf": 11549575,
    "elided": 833,
    "provenance": "re-taken 2026-11-29 (the article's earlier 11.6M per game came from notes with no committed command); allocations per decision, posed or elided",
-   "elided_per_game": 833
+   "elided_per_game": 833,
+   "reproducible": false,
+   "not_reproducible": "its driver is an untracked copy (pocgame, diracbench or searchsim) whose source is not in this repository nor in the reference repository at the pin"
   },
   {
    "id": "real_game",
@@ -235,11 +260,13 @@
    "commit": "28d54c578e2addac839f9cc5b159087290a9160e",
    "build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1",
    "counters": "callgrind: Callgrind Ir; perf: perf stat -e instructions:u",
-   "provenance": "confirmed: re-taken 2026-11-29 with the same driver and decks, 137,772,204 per game under Callgrind (+0.03%), 137,132,633 on perf"
+   "provenance": "confirmed: re-taken 2026-11-29 with the same driver and decks, 137,772,204 per game under Callgrind (+0.03%), 137,132,633 on perf",
+   "reproducible": false,
+   "not_reproducible": "its driver is an untracked copy (pocgame, diracbench or searchsim) whose source is not in this repository nor in the reference repository at the pin"
   }
  ],
  "history": {
-  "source": "git log of docs/hld/spec/bench-baseline.json: each committed baseline, its pull request and subject; Callgrind Ir per unit, four seats",
+  "source": "each committed baseline, its pull request and subject (the git history of docs/hld/spec/bench-baseline.json up to #327; from then on tools/bench/refresh.py appends the outgoing baseline); Callgrind Ir per unit, four seats; `rows` holds every measured row where kept",
   "baselines": [
    {
     "pr": 252,
@@ -249,7 +276,8 @@
     "seats": 4,
     "transition": 58509.2,
     "cast_resolve": 1204525.0,
-    "search_mark": 277378.5
+    "search_mark": 277378.5,
+    "build": "cargo's default release settings, before the release profile of #283 (not comparable with later rows)"
    },
    {
     "pr": 256,
@@ -259,7 +287,8 @@
     "seats": 4,
     "transition": 29262.0,
     "cast_resolve": 681015.4,
-    "search_mark": 73063.6
+    "search_mark": 73063.6,
+    "build": "cargo's default release settings, before the release profile of #283 (not comparable with later rows)"
    },
    {
     "pr": 266,
@@ -269,7 +298,8 @@
     "seats": 4,
     "transition": 24864.6,
     "cast_resolve": 547693.4,
-    "search_mark": 49187.0
+    "search_mark": 49187.0,
+    "build": "cargo's default release settings, before the release profile of #283 (not comparable with later rows)"
    },
    {
     "pr": 276,
@@ -279,7 +309,8 @@
     "seats": 4,
     "transition": 15982.4,
     "cast_resolve": 395610.2,
-    "search_mark": 37641.1
+    "search_mark": 37641.1,
+    "build": "cargo's default release settings, before the release profile of #283 (not comparable with later rows)"
    },
    {
     "pr": 283,
@@ -289,7 +320,65 @@
     "seats": 4,
     "transition": 14756.1,
     "cast_resolve": 393574.1,
-    "search_mark": 39493.0
+    "search_mark": 39493.0,
+    "build": "release profile (fat link-time optimisation, 1 codegen unit)"
+   },
+   {
+    "pr": 327,
+    "date": "2026-11-29",
+    "change": "bench: the baseline re-measured at cc0b55dbb8 (optimised build); every page re-audited against it",
+    "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
+    "seats": 4,
+    "transition": 11629.5,
+    "cast_resolve": 312429.2,
+    "search_mark": 34500.6,
+    "build": "release profile (fat link-time optimisation, 1 codegen unit)",
+    "rows": {
+     "transition@4": 11629.5,
+     "cast_resolve@4": 312429.2,
+     "trigger_wipe@4": 829233.2,
+     "trigger_wipe4@4": 2422281.0,
+     "replace_choice@4": 50078.0,
+     "fork@4": 73989.0,
+     "search_mark@4": 34500.6,
+     "search_fork@4": 90458.8,
+     "undo_1@4": 1421.0,
+     "undo_16@4": 923.2,
+     "undo_256@4": 989.0,
+     "derive_dirty1@4": 3300.0,
+     "derive_full@4": 136922.3,
+     "legal@4": 3129.0,
+     "blob@4": 2959177.0,
+     "real_game@4": 17447.9,
+     "search_sim_d0_mark@4": 68929.7,
+     "search_sim_d0_fork@4": 120855.9,
+     "search_sim_d8_mark@4": 215911.8,
+     "search_sim_d8_fork@4": 237017.9,
+     "search_sim_d32_mark@4": 856834.8,
+     "search_sim_d32_fork@4": 707258.8,
+     "real_game_autopay@4": 18921.6,
+     "search_sim_d0_mark_autopay@4": 69344.6,
+     "search_sim_d0_fork_autopay@4": 121524.7,
+     "search_sim_d8_mark_autopay@4": 216413.6,
+     "search_sim_d8_fork_autopay@4": 237846.9,
+     "search_sim_d32_mark_autopay@4": 859129.7,
+     "search_sim_d32_fork_autopay@4": 710656.8,
+     "transition@8": 8718.6,
+     "cast_resolve@8": 570793.2,
+     "trigger_wipe@8": 1910572.1,
+     "trigger_wipe4@8": 6662945.3,
+     "replace_choice@8": 62988.0,
+     "fork@8": 195313.0,
+     "search_mark@8": 43663.8,
+     "search_fork@8": 215075.9,
+     "undo_1@8": 1421.0,
+     "undo_16@8": 923.2,
+     "undo_256@8": 989.0,
+     "derive_dirty1@8": 4468.0,
+     "derive_full@8": 270971.3,
+     "legal@8": 3108.0,
+     "blob@8": 5889235.0
+    }
    }
   ]
  },

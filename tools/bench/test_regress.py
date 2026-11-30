@@ -197,6 +197,41 @@ class Measure(unittest.TestCase):
     def test_the_measured_program_runs_in_a_fixed_environment(self):
         self.assertEqual(sorted(r.run.MEASURE_ENV), ["PATH"])
 
+    def setUp(self):
+        self.saved = {k: os.environ.pop(k, None) for k in (r.run.WORKERS_ENV, r.run.TIMEOUT_ENV, r.run.SCRATCH_ENV)}
+
+    def tearDown(self):
+        for k, v in self.saved.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+
+    def test_workers_default_to_half_the_cores_at_most_eight(self):
+        want = max(1, min(8, (os.cpu_count() or 2) // 2))
+        self.assertEqual(r.run.workers(), want)
+        self.assertEqual(r.run.workers(1), 1)
+        os.environ[r.run.WORKERS_ENV] = "3"
+        self.assertEqual(r.run.workers(), 3)
+        self.assertEqual(r.run.workers(2), 2)
+        os.environ[r.run.WORKERS_ENV] = "0"
+        self.assertEqual(r.run.workers(), 1)
+
+    def test_timeout_has_a_default_and_an_override(self):
+        self.assertEqual(r.run.timeout(), r.run.DEFAULT_TIMEOUT)
+        os.environ[r.run.TIMEOUT_ENV] = "90"
+        self.assertEqual(r.run.timeout(), 90.0)
+
+    def test_scratch_is_under_the_workspace_never_tmp(self):
+        d = r.run.scratch()
+        self.assertTrue(d.startswith(os.path.abspath(r.ROOT) + os.sep), d)
+        self.assertFalse(d.startswith("/tmp"), d)
+
+    def test_the_environment_record_names_no_cpu_vendor(self):
+        env = r.run.environment("callgrind")
+        for k in ("counter", "compiler", "libc", "cpu", "kernel"):
+            self.assertIn(k, env)
+        self.assertNotIn("model name", str(env.get("cpu")))
+
 
 class GateRows(unittest.TestCase):
     def test_merge_keeps_baseline_order_and_dedupes(self):
