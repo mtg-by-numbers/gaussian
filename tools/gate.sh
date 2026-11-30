@@ -91,6 +91,8 @@ step gen-tests python3 -m unittest tools/gen/test_gen.py
 # The landing helpers (tools/orch) and the report script, on fixtures with stubbed git, gh and cargo (no network).
 step orch-tests python3 -m unittest tools/orch/tests/test_orch.py
 step report-tests python3 -m unittest tools/static/test_report.py
+# The CI worker script (ops/runner), on a fake box with faked gh and ssh.
+step runner-tests python3 -m unittest ops/runner/test_worker.py
 # Static checks (tools/static/): pinned tools, then the quick text and policy checks.
 step static-tools tools/static/tools.sh gate
 step shell tools/static/check.sh shell
