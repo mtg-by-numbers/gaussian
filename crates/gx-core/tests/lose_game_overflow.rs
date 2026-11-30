@@ -1,10 +1,10 @@
 //! `LOSE_GAME` whose departure overflows exec's staged rows (CR 104.3,
 //! 800.4a; docs/hld/13-multiplayer.md "Split departure"; REVIEW F4). The op
-//! stages `SeatLeaves` and as many own-zone cards as the staged buffer
-//! holds, keeping one own-zone card back so the owed rest is read from the
-//! store, never scanned for; the `Priority` frame's SBA hook finishes the
-//! departure (the rest of the ceases, then the other 800.4a steps) before
-//! any seat gets priority, in the same `apply` that resolved the spell.
+//! stages `SeatLeaves`, as many own-zone cards as the staged buffer holds
+//! and `TailOwed` 1, so the owed rest is read from the header's tail-owed
+//! bit, never scanned for; `control::step` finishes the departure (the
+//! rest of the ceases, then the other 800.4a steps) before any seat gets
+//! priority, in the same `apply` that resolved the spell (#584).
 //! Every run armed: zero allocations.
 
 gx_alloc::install!();

@@ -290,7 +290,8 @@ effect, type loss (the combat check), phasing and regeneration.
 | 80 | effect | `ShieldEnd` | c shield record | `SHIELDS` | 514.2, 615.1, 800.4a: a prevention shield's duration ends (cleanup) or its source's owner, its recipient or its recipient's owner leaves; the row is freed and zeroed |
 | 81 | control | `SbaChecked` | a seat mask | `SEAT_STATUS` | 704.5b: the state-based check read the seats' drew-from-empty flags; it clears them, whether or not the loss happens |
 | 82 | control | `EmptyBatch` | none | `CONTROL` | a batch id taken with no row to carry it: a `Replace` batch that waited on a choice and whose every row was then dropped (614.6, 616.1); it names the id (the header's `batch_next`, a `CONTROL` field, which `next_batch` already advanced) and folds nothing else, so a replay takes the ids the live game took |
-| 83 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
+| 83 | game | `TailOwed` | b 1 owed, 0 paid | `SEAT_STATUS` | 800.4a: the departure tail owed bit (the seat header's `flags` bit 3); the first batch of a split departure sets it and its last clears it, so the owed rest is a header read ([13](13-multiplayer.md)) |
+| 84 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
 | 96 | deferred | `StickerPut` | a obj, c sticker record | `STICKERS` | reserved for Stickers (123.3, 123.3d), [15](15-everything-in.md) |
 | 97 | deferred | `StickerRemove` | c sticker record | `STICKERS` | reserved for Stickers (123.5) |
 | 98 | deferred | `OwnerChange` | a obj, seat | `OWNER`, `CHARS_BASE` | reserved for Ante (407.4, 800.4n) |

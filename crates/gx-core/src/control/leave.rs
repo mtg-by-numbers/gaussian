@@ -29,11 +29,14 @@
 //! `chars` again and exiles only what a leaver still controls, then drops
 //! its triggers and ends its shields. [`leave`], the `Sba` pass and the SBA
 //! hook propose that next batch as soon as the first finishes, whatever the
-//! leaver owns (#499). A first batch with an own-zone card to spare also
-//! holds one back, so the rest of a first batch that waits on a choice is
-//! found later ([`owed`]). A departure with no such permanent is one batch,
-//! as before. `GameOver` follows the departure's last batch (CR 104.2a;
+//! leaver owns (#499). A departure with no such permanent is one batch, as
+//! before. `GameOver` follows the departure's last batch (CR 104.2a;
 //! REVIEW-485 F2, #500).
+//!
+//! The first batch of a split departure sets the seat header's tail-owed
+//! bit (`TailOwed` 1) and its last clears it (`TailOwed` 0), so the owed
+//! rest is one header read ([`owed`]), whoever staged the first batch: a
+//! concession, the `Sba` pass or the lose-the-game op (#584).
 //!
 //! A loss the `Sba` pass finds (CR 704.5a to 704.5c, 704.6c) puts only
 //! `SeatLeaves` in the pass's batch; the departure is staged on the frame's
@@ -41,14 +44,16 @@
 //! so a `SeatLeaves` a replacement drops ceases nothing and ends nothing.
 //!
 //! Each batch is atomic. [`leave`] and the `Sba` pass run the next batches
-//! at once, and the `Priority` frame's SBA hook runs any still owed before a
-//! seat gets priority, so the whole departure lands in one transition, under
-//! the caller's one undo mark. The owed rest is found from the store, never
-//! a scan: a left seat with a card in its own library, hand or graveyard
-//! (three zone-header lengths per left seat; none while no seat has left).
+//! at once; `control::step`'s loop runs any still owed ([`leave_rest`])
+//! before its game-over check and before any decision, so the whole
+//! departure lands in one transition, under the caller's one undo mark, and
+//! a game-ending one finishes before `GameOver`. The owed rest is found from
+//! the store, never a scan: the header's flags byte.
 
 use core::mem::offset_of;
 
+use gx_state::event::emit::DECISION_PENDING;
+use gx_state::event::verify::TAIL_OWED;
 use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -156,12 +161,11 @@ fn grantees(
 /// leaver once the leavers' control effects have ended (800.4a's "then"):
 /// a departure that ends any, or ceases a leaver's object, while a leaver
 /// controls another's permanent is two batches (module doc), the second
-/// read after a `chars` pull and found from a held-back own-zone card.
-/// This function serves a caller that proposes no next batch itself (the
-/// lose-game op): with no own-zone card to hold back the departure stays
-/// one batch, and a `ce` record scoped to the object stands in
-/// ([`Leavers::returns`], the known approximation; [`leave`], the `Sba`
-/// pass and the SBA hook never take it).
+/// read after a `chars` pull. This form splits there only when a leaver
+/// owns an own-zone card: with none the departure stays one batch, and a
+/// `ce` record scoped to the object stands in ([`Leavers::returns`], the
+/// known approximation; no engine path takes it: the lose-the-game op
+/// stages through [`stage_first`]).
 pub fn stage_leave<G: GameStore>(
     g: &mut G,
     d: &mut G::Derived,
@@ -170,22 +174,53 @@ pub fn stage_leave<G: GameStore>(
     skip: &[u8],
     out: &mut [Event],
 ) -> Result<usize, StepError> {
+    stage(g, d, pcx, Leavers { mask, skip }, out, false).map(|(n, _)| n)
+}
+
+/// [`stage_leave`] for the lose-the-game op (CR 104.3, 800.4a; #584): the
+/// first batch of the departure, split at 800.4a's "then" whatever the
+/// leaver owns, as a concession's. Returns the rows written and whether
+/// they hold the whole departure: the caller stages `GameOver` only then;
+/// otherwise the batch sets the tail-owed bit and `control::step` runs the
+/// rest ([`leave_rest`]) once the op's batch is done.
+pub fn stage_first<G: GameStore>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut gx_view::derive::PullCx<'_>,
+    mask: u8,
+    out: &mut [Event],
+) -> Result<(usize, bool), StepError> {
+    stage(g, d, pcx, Leavers { mask, skip: &[] }, out, true)
+}
+
+/// `SeatLeaves` and [`stage_steps`] for `lv` into `out`: the rows written
+/// and whether they hold the whole departure.
+fn stage<G: GameStore>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut gx_view::derive::PullCx<'_>,
+    lv: Leavers<'_>,
+    out: &mut [Event],
+    next: bool,
+) -> Result<(usize, bool), StepError> {
     let mut rows = Rows {
         out,
         n: 0,
         count_only: false,
     };
-    rows.push(Event::new(EventKind::SeatLeaves, 0).with_b(u32::from(mask)))?;
-    stage_steps(g, d, pcx, Leavers { mask, skip }, &mut rows, false)?;
-    Ok(rows.n)
+    rows.push(Event::new(EventKind::SeatLeaves, 0).with_b(u32::from(lv.mask)))?;
+    let all = stage_steps(g, d, pcx, lv, &mut rows, next)?;
+    Ok((rows.n, all))
 }
 
 /// The 800.4a steps after `SeatLeaves` for `lv`: owned objects outside the
 /// leavers' own zones, then own-zone cards while they fit, then (only when
 /// every one fitted and no "then" boundary is owed) the rest of the steps.
-/// Returns whether it staged all. `next` says the caller proposes the next
-/// batch as soon as this one finishes ([`rest`]), so the "then" needs no
-/// own-zone card to hold back.
+/// Returns whether it staged all, of every departure: a batch that leaves a
+/// rest stages `TailOwed` 1 when the bit is clear, and the batch that ends
+/// the last owed departure stages `TailOwed` 0. `next` says the "then"
+/// splits whatever the leavers own; without it a leaver must own an
+/// own-zone card ([`stage_leave`]).
 fn stage_steps<G: GameStore>(
     g: &mut G,
     d: &mut G::Derived,
@@ -215,32 +250,53 @@ fn stage_steps<G: GameStore>(
     // controls another's permanent, what it still controls is read after
     // they ended, in the next batch (B-F1, #499).
     let split = (own > 0 || next) && (ends > 0 || shared > 0) && lv.holds(g, d);
+    // The tail-owed bit, and the left mask: a seat outside `lv` that left
+    // may owe a tail this batch does not end.
+    let (owed, left) = tail_state(g);
+    let last = owed && left & !lv.mask == 0;
     // One row stays free for the caller's `GameOver` (104.2a).
     let room = rows.room().saturating_sub(1);
-    if !split && own + tail <= room {
+    if !split && own + tail + usize::from(last) <= room {
         lv.owned(g, rows, Place::Own, usize::MAX)?;
         lv.tail(g, d, pcx.prog, rows)?;
-        return Ok(true);
+        if last {
+            rows.push(tail_owed(false))?;
+        }
+        return Ok(!owed || last);
     }
-    // A batch that waits on a choice leaves its rest to the SBA hook, which
-    // reads it from the own zones ([`owed`]): so one own-zone card, when
-    // there is one, waits for the batch that holds the tail (REVIEW F4).
-    // A split with no card to spread or hold back, or a tail that never
-    // fits one batch, is a counted capacity stall, never a dropped step.
-    if (own == 0 && !split) || tail >= rows.out.len().saturating_sub(1) || (split && ends > room) {
+    // The rest is found from the bit, so nothing is held back (#584). A
+    // tail that never fits one batch beside its `TailOwed` and `GameOver`,
+    // or a first batch with no room for its control ends and its bit, is a
+    // counted capacity stall, never a dropped step.
+    let ends = if split { ends } else { 0 };
+    let mark = usize::from(!owed);
+    if tail + 2 > rows.out.len() || ends + mark > room {
         return Err(StepError::Stall(full(rows.n + own + tail)));
     }
-    let ends = if split { ends } else { 0 };
-    lv.owned(
-        g,
-        rows,
-        Place::Own,
-        (room - ends).min(own.saturating_sub(1)),
-    )?;
+    lv.owned(g, rows, Place::Own, (room - ends - mark).min(own))?;
     if split {
         lv.control_ends(g, pcx.prog, rows)?;
     }
+    if !owed {
+        rows.push(tail_owed(true))?;
+    }
     Ok(false)
+}
+
+/// The `TailOwed` row: `owed` sets the tail-owed bit, else clears it.
+fn tail_owed(owed: bool) -> Event {
+    Event::new(EventKind::TailOwed, 0).with_b(u32::from(owed))
+}
+
+/// The header's tail-owed bit and left mask (13-seat-header.toml).
+fn tail_state<G: GameStore>(g: &mut G) -> (bool, u8) {
+    use gx_state::store::d13_multiplayer::SeatHeader;
+    let r = g.regions();
+    let byte = |at: usize| r.seat_fields.get(at).copied().unwrap_or(0);
+    (
+        byte(offset_of!(SeatHeader, flags)) & TAIL_OWED != 0,
+        byte(offset_of!(SeatHeader, left)),
+    )
 }
 
 /// Which owned objects one [`Leavers::owned`] walk stages.
@@ -428,11 +484,12 @@ impl Leavers<'_> {
 
     /// Whether object `obj` goes back to a seat still in the game when the
     /// `ce` records giving a leaver control end ([`Leavers::control_ends`])
-    /// in this same batch: one of them is scoped to it. Only a departure
-    /// with no own-zone card to hold back keeps them in one batch (the
-    /// known approximation: a static such as an Aura's is not walked);
-    /// otherwise those records ended in the batch before, and this finds
-    /// none. One pass over the records, for an object a leaver controls.
+    /// in this same batch: one of them is scoped to it. Only
+    /// [`stage_leave`] for a leaver with no own-zone card keeps them in one
+    /// batch (the known approximation: a static such as an Aura's is not
+    /// walked); otherwise those records ended in the batch before, and this
+    /// finds none. One pass over the records, for an object a leaver
+    /// controls.
     fn returns<G: GameStore>(
         &self,
         g: &G,
@@ -565,8 +622,8 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     abandon_casts(cx)?;
     let keys = super::replace::Keys::before(cx)?;
     let lead = Event::new(EventKind::SeatLeaves, 0).with_b(u32::from(mask));
-    if let Batch::Done(all) = batch(cx, Leavers { mask, skip: &[] }, Some(lead), live & !mask)? {
-        rest(cx, !all)?;
+    if let Batch::Done(_) = batch(cx, Leavers { mask, skip: &[] }, Some(lead), live & !mask)? {
+        rest(cx)?;
         withdraw(cx, &keys)?;
         super::step::departed(cx)?;
         return drop_mana_abilities(cx).map(|()| true);
@@ -628,25 +685,24 @@ fn batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// The rest of a departure, proposed at once (module doc): while the batch
-/// before held only part of it (`more`: an 800.4a "then" or a full batch)
-/// or [`owed`] finds a held-back own-zone card, one more batch of every
-/// left seat (for a seat whose departure was whole it finds nothing), the
-/// last with `GameOver` when at most one seat remains. Nothing of the rest
-/// depends on what a leaver owns (#499). Returns whether a batch waits on a
-/// choice: its `Replace` frame poses it, and the SBA hook finds the rest.
+/// The rest of a departure, proposed at once (module doc): while the
+/// tail-owed bit is set ([`owed`]), one more batch of every left seat (for
+/// a seat whose departure was whole it finds nothing), the last clearing
+/// the bit and, when at most one seat remains, with `GameOver`. Nothing of
+/// the rest depends on what a leaver owns (#499). Returns whether a batch
+/// waits on a choice: its `Replace` frame poses it, and [`leave_rest`]
+/// finds the rest once it is answered.
 fn rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    mut more: bool,
 ) -> Result<bool, StepError> {
     for _ in 0..=u8::MAX {
-        if !more && owed(cx) == 0 {
+        if !owed(cx) {
             return Ok(false);
         }
         let live = cx.live_mask();
         let mask = ((1u16 << cx.seats()) - 1) as u8 & !live;
         match batch(cx, Leavers { mask, skip: &[] }, None, live)? {
-            Batch::Done(all) => more = !all,
+            Batch::Done(_) => {}
             Batch::Empty => return Ok(false),
             Batch::Waits => return Ok(true),
         }
@@ -654,32 +710,14 @@ fn rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Err(StepError::Stall(full(0)))
 }
 
-/// The left seats that still own a card in their own library, hand or
-/// graveyard: the owed rest of a split departure whose batch waited on a
-/// choice, for the SBA hook (module doc; [`rest`] needs no read for a batch
-/// that finished). One store view: the header's left mask and flags, then
-/// three zone-header lengths per left seat; nothing while no seat has left
-/// or the game is over (#378).
+/// Whether a split departure's rest is owed: the seat header's tail-owed
+/// bit, set by the departure's first batch and cleared by its last (module
+/// doc; #584), while the game is not over. One header byte, no scan.
 pub fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> u8 {
-    use gx_state::store::d13_multiplayer::SeatHeader;
-    let n = cx.seats();
-    let r = cx.g.regions();
-    let byte = |at: usize| r.seat_fields.get(at).copied().unwrap_or(0);
-    let left = ((1u16 << n) - 1) as u8 & byte(offset_of!(SeatHeader, left));
-    if left == 0 || byte(offset_of!(SeatHeader, flags)) & super::GAME_OVER_FLAG != 0 {
-        return 0;
-    }
-    (0..n as u8)
-        .filter(|&s| seat_in(left, s))
-        .filter(|&s| {
-            let s = usize::from(s);
-            [zone::library(s), zone::hand(s), zone::graveyard(s)]
-                .iter()
-                .any(|&z| !zone::segment(r.order, r.zones, r.index, z).is_empty())
-        })
-        .fold(0, |m, s| m | 1 << s)
+) -> bool {
+    let flags = header_flags(cx);
+    flags & TAIL_OWED != 0 && flags & super::GAME_OVER_FLAG == 0
 }
 
 /// The departure tail of seats `mask`, whose `SeatLeaves` the `Sba` pass's
@@ -700,7 +738,7 @@ pub fn tail_batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let live = cx.live_mask();
     let waits = match batch(cx, Leavers { mask, skip: &[] }, None, live)? {
         Batch::Empty => return Ok(false),
-        Batch::Done(all) => rest(cx, !all)?,
+        Batch::Done(_) => rest(cx)?,
         // A choice the batch poses to a seat that just left is withdrawn
         // (800.4h), as after a concession ([`leave`]).
         Batch::Waits => true,
@@ -711,15 +749,22 @@ pub fn tail_batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     Ok(waits)
 }
 
-/// The rest of a split departure owed after a batch that waited on a
-/// choice (module doc), for the `Priority` frame's SBA hook: when [`owed`]
-/// finds a left seat's held-back own-zone card, [`rest`] proposes the next
-/// batches at once. Returns whether a batch was proposed.
+/// The rest of a split departure still owed (module doc): after the
+/// lose-the-game op's first batch, or after a batch that waited on a
+/// choice. `control::step`'s loop calls it before its game-over check, and
+/// the `Priority` frame's SBA hook before priority: when [`owed`] finds the
+/// bit, no decision is pending and no `Replace` frame (a batch waiting on
+/// its choice) is on top, [`rest`] proposes the next batches at once.
+/// Returns whether a batch was proposed. Costs one header byte while
+/// nothing is owed.
 pub fn leave_rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<bool, StepError> {
-    if owed(cx) == 0 {
+    if !owed(cx) || cx.g.regions().control.flags & DECISION_PENDING != 0 {
         return Ok(false);
     }
-    rest(cx, true).map(|_| true)
+    if cx.top().is_none_or(|t| t.kind == super::FrameKind::Replace) {
+        return Ok(false);
+    }
+    rest(cx).map(|_| true)
 }

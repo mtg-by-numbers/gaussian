@@ -526,6 +526,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::Designate => self.fold_designate(ev, true),
             K::Undesignate => self.fold_designate(ev, false),
             K::SeatLeaves => self.fold_seat_leaves(ev),
+            K::TailOwed => self.fold_tail_owed(ev),
             K::DamageDealt => self.fold_damage_dealt(ev),
             K::GameSetup => self.fold_game_setup(ev),
             K::GameOver => self.fold_game_over(ev),
@@ -603,6 +604,7 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::Designate.mask()
     | K::Undesignate.mask()
     | K::SeatLeaves.mask()
+    | K::TailOwed.mask()
     | K::GameSetup.mask()
     | K::GameOver.mask()
     | K::Restart.mask()

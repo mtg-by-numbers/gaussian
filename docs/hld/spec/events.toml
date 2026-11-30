@@ -38,7 +38,7 @@ reserved = false
 note = "ordinary growth"
 
 [[free]]
-start = 83
+start = 84
 end = 95
 reserved = false
 note = "ordinary growth; the ordinal test fails a 97th kind"
@@ -698,3 +698,11 @@ group = "control"
 writes = ["CONTROL"]
 payload = []
 names = "a batch id taken with no row to carry it: a `Replace` batch that waited on a choice and whose every row was then dropped (614.6, 616.1); it names the id (the header's `batch_next`, a `CONTROL` field, which `next_batch` already advanced) and folds nothing else, so a replay takes the ids the live game took"
+
+[[kind]]
+ordinal = 83
+name = "TailOwed"
+group = "game"
+writes = ["SEAT_STATUS"]
+payload = [{ operand = "b", width = 32, means = "1 owed, 0 paid" }]
+names = "800.4a: the departure tail owed bit (seat header `flags` bit 3); set by the first batch of a split departure, cleared by its last, so the rest is a header read"

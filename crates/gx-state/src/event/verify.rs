@@ -271,6 +271,12 @@ pub const GAME_OVER: u8 = 1 << 1;
 /// written once by `GameSetup` (GAME facet).
 pub const AUTOPAY: u8 = 1 << 2;
 
+/// Bit of the seat header's `flags` byte that says a split departure's
+/// tail is owed (13-seat-header.toml; CR 800.4a): set by `TailOwed` 1 in
+/// the departure's first batch, cleared by `TailOwed` 0 in its last
+/// (`SEAT_STATUS`).
+pub const TAIL_OWED: u8 = 1 << 3;
+
 /// Facets whose fields differ between two store headers.
 pub fn header_facets(a: &Header, b: &Header) -> FacetSet {
     let mut f = 0;
