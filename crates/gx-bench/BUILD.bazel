@@ -39,4 +39,9 @@ gx_tests(
     lib = ":gx_bench",
     deps = DEPS,
     compile_data = ["src/lib.rs", "tests/stream_hash.pins"],
+    shards = {
+        "real_attached": ["a", "b"],
+        "real_commander": ["a", "b", "c"],
+        "suite": ["a", "b", "c"],
+    },
 )

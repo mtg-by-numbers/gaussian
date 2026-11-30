@@ -15,6 +15,14 @@ use gx_server::record::{self, Entry, FileSink, Header, Pins, Row, Sink};
 use gx_server::session::{N, Refusal, Session, State};
 use gx_server::wire;
 
+/// The floors each part asserts. The whole games asserted at least 3 decision
+/// kinds (first test), and at least 30 concessions and 3 kinds (second test)
+/// across all parts; the parts' floors add up to those (the kinds are
+/// reached together, in the part named by the 3).
+const KINDS_1: [usize; PARTS] = [2, 3, 2];
+const KINDS_2: [usize; PARTS] = [2, 3, 1];
+const LEAVES_2: [usize; PARTS] = [5, 10, 15];
+
 fn game(seed: u64) -> Option<(Session<RealBook>, RealBook, Vec<String>)> {
     let (book, names, setup) =
         gx_server::real::bench_game(seed, false).unwrap_or_else(|e| panic!("{e}"))?;
@@ -71,8 +79,7 @@ fn header<P: gx_view::ce::part::Program>(game: &str, s: &Session<P>, names: &[St
 /// still in the game; the export carries the leave at its place and
 /// replays to the same event hash. The first 30 decisions are all sampled:
 /// the mulligan bottoms come after every seat has kept (CR 103.5).
-#[test]
-fn a_concession_at_any_decision_is_recorded_and_replays() {
+fn concessions_at_every_kind(part: usize) {
     let Some((_, book, names)) = game(11) else {
         println!("record: SKIP: {}", gx_front::ogram::ABSENT);
         return;
@@ -82,6 +89,7 @@ fn a_concession_at_any_decision_is_recorded_and_replays() {
     for (k, at) in (0..30u64)
         .chain((0..24u64).map(|i| i * i + i / 3))
         .enumerate()
+        .filter(|(k, _)| k % PARTS == part)
     {
         let Some((setup, _)) = gx_server::real::bench_game(11, false)
             .ok()
@@ -123,8 +131,27 @@ fn a_concession_at_any_decision_is_recorded_and_replays() {
         assert_eq!((r.chain(), r.entries()), (s.chain(), s.entries()));
         assert_eq!(r.export(), line);
     }
-    println!("record: conceded at decision kinds {kinds:?}");
-    assert!(kinds.len() >= 3, "{kinds:?}");
+    println!("record: part {part} conceded at decision kinds {kinds:?}");
+    assert!(kinds.len() >= KINDS_1[part], "{kinds:?}");
+}
+
+/// The concession game is played in `PARTS` interleaved parts (one test
+/// function each, so Bazel runs them as separate targets).
+const PARTS: usize = 3;
+
+#[test]
+fn a_concession_at_any_decision_is_recorded_and_replays_part_0_shard_a() {
+    concessions_at_every_kind(0);
+}
+
+#[test]
+fn a_concession_at_any_decision_is_recorded_and_replays_part_1_shard_b() {
+    concessions_at_every_kind(1);
+}
+
+#[test]
+fn a_concession_at_any_decision_is_recorded_and_replays_part_2_shard_c() {
+    concessions_at_every_kind(2);
 }
 
 /// 18 "Crash recovery": the record file of a game with a concession, read
@@ -256,8 +283,7 @@ fn concede_one<P: gx_view::ce::part::Program>(s: &mut Session<P>, from: u8) -> O
 /// decision goes to a left seat. A replay of the record reaches the same
 /// event hash at every entry, and a resume from the record file equals the
 /// live game.
-#[test]
-fn concessions_at_many_points_replay_to_the_same_hash_at_every_entry() {
+fn concessions_at_many_points(part: u64) {
     let Some((_, book, names)) = game(13) else {
         println!("record: SKIP: {}", gx_front::ogram::ABSENT);
         return;
@@ -265,7 +291,7 @@ fn concessions_at_many_points_replay_to_the_same_hash_at_every_entry() {
     let book: &'static RealBook = Box::leak(Box::new(book));
     let mut kinds = std::collections::BTreeSet::new();
     let mut leaves = 0;
-    for k in 0..18u64 {
+    for k in (0..18u64).filter(|k| k % PARTS as u64 == part) {
         let seed = 13 + k % 4;
         let Some((_, _, setup)) = gx_server::real::bench_game(seed, false).ok().flatten() else {
             return;
@@ -319,8 +345,26 @@ fn concessions_at_many_points_replay_to_the_same_hash_at_every_entry() {
             s.posed().map(|p| p.decision.tag)
         );
     }
-    println!("record: {leaves} concessions at decision kinds {kinds:?}");
-    assert!(leaves >= 30 && kinds.len() >= 3, "{leaves} {kinds:?}");
+    println!("record: part {part}: {leaves} concessions at decision kinds {kinds:?}");
+    assert!(
+        leaves >= LEAVES_2[part as usize] && kinds.len() >= KINDS_2[part as usize],
+        "{leaves} {kinds:?}"
+    );
+}
+
+#[test]
+fn concessions_at_many_points_replay_to_the_same_hash_at_every_entry_part_0_shard_a() {
+    concessions_at_many_points(0);
+}
+
+#[test]
+fn concessions_at_many_points_replay_to_the_same_hash_at_every_entry_part_1_shard_b() {
+    concessions_at_many_points(1);
+}
+
+#[test]
+fn concessions_at_many_points_replay_to_the_same_hash_at_every_entry_part_2_shard_c() {
+    concessions_at_many_points(2);
 }
 
 struct Failing;
