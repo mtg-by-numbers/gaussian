@@ -1,8 +1,9 @@
-# Re-runs a finished gate run's failed jobs once when the gate gave no failure verdict: the job
+# Re-runs a finished gate run's failed jobs once when no failed job gave a failure verdict: a job
 # was killed (a runner restart, a lost runner) or ended `gate: TIMEOUT`. tools/ci/retry_decide.py
-# decides from the run's conclusion, attempt, event and failed-job log, and never re-runs
-# `gate: FAIL`, a second attempt, a merge-queue run or a run a newer push replaced. The decision
-# line goes to the job summary. A GitHub-hosted runner: it never holds the gate's runners.
+# decides from the run's conclusion, attempt, event and the failed jobs' logs, and never re-runs
+# when any log holds `gate: FAIL`, on a second attempt or for a run a newer push replaced; merge-queue
+# and batch runs are re-run too (the `gate` status stays pending meanwhile, tools/ci/verdict.py).
+# The decision line goes to the job summary. A GitHub-hosted runner: it never holds the gate's runners.
 name: retry
 
 on:

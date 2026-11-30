@@ -1,0 +1,201 @@
+"""Tests for tools/ci/verdict.py (one status from all jobs) and for tools/gate.sh's group runner:
+verdict lines, GITHUB_OUTPUT and the inner deadline, on stand-in steps (GATE_STEPS_FILE).
+
+    python3 -m unittest tools/ci/test_verdict.py
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+import verdict as v  # noqa: E402
+
+
+def needs(mode="pr", **jobs):
+    """A `needs` document: passing static, lint and test (2 shards) and, in full mode, bench (2 shards)."""
+    n = {"plan": {"result": "success", "outputs": {"mode": mode, "test": '["1/2","2/2"]', "bench": '["1/2","2/2"]'}},
+         "static": {"result": "success", "outputs": {"verdict": "PASS"}},
+         "lint": {"result": "success", "outputs": {"verdict": "PASS"}},
+         "test": {"result": "success", "outputs": {"v1": "PASS", "v2": "PASS"}}}
+    if mode == "full":
+        n["bench"] = {"result": "success", "outputs": {"v1": "PASS", "v2": "PASS"}}
+    else:
+        n["bench"] = {"result": "skipped", "outputs": {}}
+    n.update(jobs)
+    return n
+
+
+class Decide(unittest.TestCase):
+    def test_all_pass(self):
+        self.assertEqual(v.decide(needs("full"), 1), ("success", "PASS 6 jobs", False))
+        self.assertEqual(v.decide(needs("pr"), 1)[0:2], ("success", "PASS 4 jobs"))
+
+    def test_a_fail_names_job_and_step_and_counts_the_rest(self):
+        n = needs("full", lint={"result": "failure", "outputs": {"verdict": "FAIL clippy"}},
+                  test={"result": "failure", "outputs": {"v1": "FAIL bazel-test", "v2": "PASS"}})
+        self.assertEqual(v.decide(n, 1), ("failure", "FAIL lint: clippy (+1 more)", False))
+
+    def test_a_fail_beats_a_timeout(self):
+        n = needs("pr", static={"result": "failure", "outputs": {"verdict": "TIMEOUT static deadline (in step deny)"}},
+                  lint={"result": "failure", "outputs": {"verdict": "FAIL fmt"}})
+        self.assertEqual(v.decide(n, 1)[0], "failure")
+
+    def test_a_timeout_is_rerun_once_then_fails(self):
+        n = needs("pr", static={"result": "failure", "outputs": {"verdict": "TIMEOUT static deadline (in step deny)"}})
+        state, desc, rerun = v.decide(n, 1)
+        self.assertEqual((state, rerun), ("pending", True))
+        self.assertIn("re-running static once", desc)
+        self.assertEqual(v.decide(n, 2), ("failure", "TIMEOUT static twice", False))
+        self.assertEqual(v.decide(n, 3)[0], "failure")
+
+    def test_no_verdict_with_a_failed_or_cancelled_job_is_a_timeout(self):
+        for result in ("failure", "cancelled"):
+            n = needs("pr", test={"result": result, "outputs": {"v1": "PASS"}})
+            state, desc, rerun = v.decide(n, 1)
+            self.assertEqual((state, rerun), ("pending", True), result)
+            self.assertIn("test 2/2", desc)
+            self.assertEqual(v.decide(n, 2)[0], "failure")
+
+    def test_a_skipped_job_is_never_green(self):
+        n = needs("pr", lint={"result": "skipped", "outputs": {}})
+        self.assertEqual(v.decide(n, 1), ("failure", "not run: lint", False))
+
+    def test_a_job_with_a_skip_verdict_is_green_and_says_why(self):
+        n = needs("full", bench={"result": "success", "outputs": {"v1": "SKIP no benchmarked path changed: 3 files", "v2": "SKIP no benchmarked path changed: 3 files"}})
+        state, desc, _ = v.decide(n, 1)
+        self.assertEqual(state, "success")
+        self.assertIn("SKIP bench 1/2: no benchmarked path changed", desc)
+
+    def test_bench_is_required_in_full_mode_and_absent_in_pr_mode(self):
+        n = needs("full", bench={"result": "skipped", "outputs": {}})
+        self.assertEqual(v.decide(n, 1), ("failure", "not run: bench", False))
+        del n["bench"]
+        self.assertEqual(v.decide(n, 1), ("failure", "not run: bench", False))
+        self.assertEqual(v.decide(needs("pr"), 1)[0], "success")
+
+    def test_success_without_a_verdict_is_not_green(self):
+        n = needs("pr", static={"result": "success", "outputs": {}})
+        self.assertEqual(v.decide(n, 1), ("failure", "not run: static", False))
+
+    def test_description_is_cut_for_the_status(self):
+        calls = []
+        with mock.patch.object(v.subprocess, "run", side_effect=lambda cmd, **k: calls.append(cmd) or mock.Mock(returncode=0)):
+            v.post(["gate"], "failure", "x" * 300, "abc", "o/r", "http://u")
+        self.assertEqual(len(calls[0][calls[0].index("description=" + "x" * 140)]), 12 + 140)
+
+
+class Cli(unittest.TestCase):
+    def run_cli(self, mode, engine, doc, attempt="1", event="pull_request"):
+        posted = []
+        env = {"NEEDS_JSON": json.dumps(doc), "GITHUB_RUN_ATTEMPT": attempt, "MODE": mode, "QUEUE_ENGINE": engine, "EVENT": event,
+               "SHA": "abc", "GITHUB_REPOSITORY": "o/r", "RUN_URL": "http://run"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(
+                v.subprocess, "run", side_effect=lambda cmd, **k: posted.append(cmd) or mock.Mock(returncode=0)):
+            rc = v.main(["--post"])
+        return rc, [[a for a in c if a.startswith("context=")][0][8:] for c in posted], posted
+
+    def test_contexts(self):
+        for engine in ("native", "batch", ""):
+            self.assertEqual(self.run_cli("full", engine, needs("full"), event="merge_group")[:2], (0, ["gate"]))
+            self.assertEqual(self.run_cli("full", engine, needs("full"), event="pull_request")[:2], (0, ["gate", "pr"]))
+        self.assertEqual(self.run_cli("pr", "native", needs("pr"))[:2], (0, ["pr", "gate"]))
+        self.assertEqual(self.run_cli("pr", "batch", needs("pr"))[:2], (0, ["pr"]))
+        self.assertEqual(self.run_cli("pr", "", needs("pr"))[:2], (0, ["pr", "gate"]))
+
+    def test_exit_status(self):
+        bad = needs("pr", lint={"result": "failure", "outputs": {"verdict": "FAIL fmt"}})
+        rc, _, posted = self.run_cli("pr", "native", bad)
+        self.assertEqual(rc, 1)
+        self.assertIn("state=failure", posted[0])
+        slow = needs("pr", static={"result": "cancelled", "outputs": {}})
+        rc, _, posted = self.run_cli("pr", "native", slow)
+        self.assertEqual(rc, 0)
+        self.assertIn("state=pending", posted[0])
+        self.assertIn("target_url=http://run", posted[0])
+
+    def test_kind_is_shared_with_the_retry_decision(self):
+        import retry_decide
+        self.assertIs(retry_decide.kind, v.kind)
+
+
+class GateScript(unittest.TestCase):
+    """tools/gate.sh with GATE_STEPS_FILE: the group runner, its verdict lines and its deadline."""
+
+    def gate(self, steps, *args, wait=30, term_after=None):
+        with tempfile.TemporaryDirectory(dir=os.path.join(ROOT, ".spike")) as d:
+            stub, out = os.path.join(d, "steps.sh"), os.path.join(d, "out")
+            open(stub, "w").write(steps)
+            env = dict(os.environ, GATE_STEPS_FILE=stub, GITHUB_OUTPUT=out)
+            p = subprocess.Popen(["bash", os.path.join(ROOT, "tools", "gate.sh"), *args], cwd=ROOT, env=env,
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            if term_after:
+                time.sleep(term_after)
+                p.send_signal(signal.SIGTERM)
+            text, _ = p.communicate(timeout=wait)
+            written = open(out).read() if os.path.exists(out) else ""
+        return p.returncode, text, written
+
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(os.path.join(ROOT, ".spike"), exist_ok=True)
+
+    def test_pass_fail_and_skip_verdicts(self):
+        rc, text, out = self.gate("group_static() { step ok true; }\n", "--group", "static")
+        self.assertEqual(rc, 0)
+        self.assertEqual(text.strip().splitlines()[-1], "gate: PASS")
+        self.assertEqual(out, "verdict=PASS\n")
+        rc, text, out = self.gate("group_lint() { step ok true; step bad false; step never true; }\n", "--group", "lint")
+        self.assertEqual((rc, text.strip().splitlines()[-1], out), (1, "gate: FAIL bad", "verdict=FAIL bad\n"))
+        self.assertNotIn("never", text)
+        rc, text, out = self.gate('group_test() { SKIP_REASON="no crate changed"; }\n', "--group", "test", "--shard", "2/3")
+        self.assertEqual((rc, text.strip().splitlines()[-1]), (0, "gate: SKIP no crate changed"))
+        self.assertEqual(out, "verdict=SKIP no crate changed\nv2=SKIP no crate changed\n")
+
+    def test_a_timed_out_step_goes_on_and_ends_in_a_timeout(self):
+        rc, text, out = self.gate("group_static() { step slow bash -c 'exit 124'; step after true; }\n", "--group", "static")
+        self.assertEqual(rc, 1)
+        self.assertEqual(text.strip().splitlines()[-1], "gate: TIMEOUT slow")
+        self.assertIn("== after: rc=0", text)
+        self.assertEqual(out, "verdict=TIMEOUT slow\n")
+
+    def test_term_prints_the_deadline_and_stops_the_step(self):
+        t0 = time.time()
+        rc, text, out = self.gate("group_lint() { step ok true; step sleeper sleep 60; }\n", "--group", "lint", term_after=2)
+        self.assertEqual(rc, 124)
+        self.assertLess(time.time() - t0, 20)
+        self.assertEqual(text.strip().splitlines()[-1], "gate: TIMEOUT lint deadline (in step sleeper)")
+        self.assertEqual(out, "verdict=TIMEOUT lint deadline (in step sleeper)\n")
+
+    def test_the_wrapper_deadline_works_the_same(self):
+        with tempfile.TemporaryDirectory(dir=os.path.join(ROOT, ".spike")) as d:
+            stub = os.path.join(d, "steps.sh")
+            open(stub, "w").write("group_static() { step sleeper sleep 60; }\n")
+            env = dict(os.environ, GATE_STEPS_FILE=stub)
+            p = subprocess.run(["timeout", "--signal=TERM", "--kill-after=20", "2", "bash", "tools/gate.sh", "--group", "static"],
+                               cwd=ROOT, env=env, capture_output=True, text=True, timeout=40)
+        self.assertEqual(p.returncode, 124)
+        self.assertIn("gate: TIMEOUT static deadline (in step sleeper)", p.stdout)
+
+    def test_pr_mode_is_visible_to_steps(self):
+        rc, text, _ = self.gate('group_static() { step mode bash -c \'echo mode=$GATE_MODE\'; }\n', "--group", "static", "--pr", "--base", "x")
+        self.assertIn("mode=pr", text)
+        rc, text, _ = self.gate('group_static() { step mode bash -c \'echo mode=$GATE_MODE\'; }\n', "--group", "static")
+        self.assertIn("mode=full", text)
+
+    def test_bad_arguments(self):
+        p = subprocess.run(["bash", "tools/gate.sh", "--group", "nope"], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 2)
+        p = subprocess.run(["bash", "tools/gate.sh", "--group", "test", "--shard", "x"], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

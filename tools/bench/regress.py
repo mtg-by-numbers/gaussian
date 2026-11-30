@@ -19,14 +19,14 @@ too (a name already in the baseline's list counts once). It lets the row list gr
 a pull request touching the owner-review baseline; to move it there, copy its rows into
 `gate.rows` in the baseline and delete the file.
 
-The queue gates a subset, the `queue` list of gate-rows.json (`--queue`; `--rows a,b` names one by hand);
-the whole gated list runs after the merge (.github/workflows/bench-main.yml, `--report --json`). The gate
-compares `Ir` only, so Callgrind runs without cache simulation (run.py `CACHE_SIM`; the same counts, faster).
+The merge queue's gate runs every gated row, dealt over the `bench` shards (`--rows a,b` names a shard's
+rows; tools/ci/shard.py bench). The gate compares `Ir` only, so Callgrind runs without cache simulation
+(run.py `CACHE_SIM`; the same counts, faster).
 `--changed-since REF` passes without measuring when the diff REF..HEAD touches no path the bench builds
 (tools/bench/paths.py: the cargo graph of gx-bench plus its few outside inputs).
 
   python3 tools/bench/regress.py [--baseline FILE] [--gate-rows FILE] [--from RUN.json] [--no-build]
-                                 [--queue | --rows a@4,b@4] [--changed-since REF] [--report] [--json OUT]
+                                 [--rows a@4,b@4] [--changed-since REF] [--report] [--json OUT]
   python3 tools/bench/regress.py --refresh [--fallback PERF.json] [--from RUN.json]   # owner-approved
 
 Without valgrind it prints a loud skip and exits 0, except under CI=true, where it fails.
@@ -71,16 +71,6 @@ def load_gate_rows(path):
     rows = json.load(open(path)).get("rows", [])
     if not isinstance(rows, list) or not all(isinstance(k, str) and "@" in k for k in rows):
         raise ValueError(f"{path}: rows must be a list of 'bench@seats' names")
-    return rows
-
-
-def load_queue_rows(path):
-    """The `queue` row keys of a gate-rows file: the rows the merge queue gates (a subset of the gated list)."""
-    if not path or not os.path.exists(path):
-        return []
-    rows = json.load(open(path)).get("queue", [])
-    if not isinstance(rows, list) or not all(isinstance(k, str) and "@" in k for k in rows):
-        raise ValueError(f"{path}: queue must be a list of 'bench@seats' names")
     return rows
 
 
@@ -289,7 +279,6 @@ def main(argv=None):
     ap.add_argument("--gate-rows", default=GATE_ROWS, help="rows merged over the baseline's gate.rows "
                     "(default tools/bench/gate-rows.json; absent is fine)")
     ap.add_argument("--no-build", action="store_true")
-    ap.add_argument("--queue", action="store_true", help="gate only the `queue` rows of the gate-rows file")
     ap.add_argument("--rows", help="gate only these rows (comma-separated bench@seats, all gated)")
     ap.add_argument("--changed-since", metavar="REF", help="pass without measuring when REF..HEAD changes "
                     "no benchmarked path (an unreadable diff measures)")
@@ -305,8 +294,6 @@ def main(argv=None):
     extra = load_gate_rows(a.gate_rows)
     mode, _, gated = gate_config(base, extra)
     try:
-        if a.queue:
-            gated = select_rows(gated, load_queue_rows(a.gate_rows))
         if a.rows:
             gated = select_rows(gated, [k for k in a.rows.split(",") if k])
     except ValueError as e:

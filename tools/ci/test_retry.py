@@ -67,8 +67,24 @@ class Retry(unittest.TestCase):
         self.assertEqual(decide("failure", "2", "pull_request", log("gate: TIMEOUT //crates/gx-a:slow"))[0], "skip")
         self.assertEqual(decide("failure", "2", "pull_request", log(*KILLED))[0], "skip")
 
-    def test_the_queue_and_a_superseded_run_are_skipped(self):
-        self.assertEqual(decide("failure", "1", "merge_group", log(*KILLED))[0], "skip")
+    def test_the_queue_is_rerun_like_a_pull_request(self):
+        self.assertEqual(decide("failure", "1", "merge_group", log(*KILLED))[0], "rerun")
+        self.assertEqual(decide("failure", "1", "merge_group", log("gate: FAIL clippy"))[0], "skip")
+
+    def test_one_fail_among_timeouts_is_not_rerun(self):
+        many = log("gate: TIMEOUT test 1/2 deadline (in step bazel-test)", "gate: FAIL ratchet",
+                   "gate: TIMEOUT bench deadline (in step bench-regress)")
+        verdict, why = decide("failure", "1", "merge_group", many)
+        self.assertEqual((verdict, why), ("skip", "gate: FAIL ratchet"))
+
+    def test_many_timeouts_and_no_fail_are_rerun(self):
+        many = log("gate: TIMEOUT static deadline (in step web-client)", "gate: TIMEOUT //crates/gx-a:slow")
+        self.assertEqual(decide("failure", "1", "merge_group", many)[0], "rerun")
+
+    def test_a_job_without_a_verdict_among_passes_is_rerun(self):
+        self.assertEqual(decide("failure", "1", "pull_request", log("gate: PASS", *KILLED))[0], "rerun")
+
+    def test_a_superseded_run_is_skipped(self):
         self.assertEqual(decide("cancelled", "1", "pull_request", "", superseded=True)[0], "skip")
         self.assertEqual(decide("success", "1", "pull_request", log("gate: PASS"))[0], "skip")
 

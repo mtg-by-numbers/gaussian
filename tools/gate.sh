@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
-# The gate: run before opening a PR; a PR merges only on a green gate (AGENTS.md).
-# CI runs this same script (.github/workflows/gate.yml).
+# The gate: run the pull request set before opening a PR; a PR merges only on a green gate (AGENTS.md).
+# CI runs this same script, one group per job (.github/workflows/gate.yml).
 #
-#   tools/gate.sh                    # every step, in order; stops at the first failure, not a timeout
+#   tools/gate.sh                       # the pull request set: static, lint, then test --pr against origin/main
+#   tools/gate.sh --group static|lint|test|bench [--shard I/K] [--base SHA] [--pr]
 #
-# The last line is `gate: PASS`, `gate: FAIL <step>`, or `gate: TIMEOUT <steps or tests>` when
-# every failure was a timeout; the exit status is 0 on PASS, 1 otherwise.
-# The first step fetches the pinned Python, Node and bazelisk (tools/toolchain.toml) into the
-# tools cache and puts them first on PATH; the static checks' tools are pinned too
-# (tools/static/tools.sh). GATE_EVENT=pull_request (gate.yml) skips bench-regress: the merge
-# queue runs it (five rows, Ir only, skipped when nothing benchmarked changed).
+# The queue runs all four groups (test and bench in shards) and one verdict job joins them
+# (tools/ci/verdict.py). `--pr` runs `test` over the crates the diff since --base touches (a diff
+# of the gate's own machinery runs the whole list); `bench` is not part of the pull request set.
+# Every group first runs toolchain-pin and toolchain (cheap, cached): the pinned Python, Node and
+# bazelisk (tools/toolchain.toml) and the static checks' tools (tools/static/tools.sh).
+#
+# The last lines are `gate: total Ns`, then `gate: PASS`, `gate: FAIL <step>`, `gate: SKIP <reason>`
+# (the group had nothing to run) or `gate: TIMEOUT <what>`; the exit status is 0 on PASS and SKIP,
+# 1 otherwise. With GITHUB_OUTPUT set the verdict is also appended as `verdict=...` (and `vI=...`
+# for shard I). CI runs a group under `timeout --signal=TERM --kill-after=20 540`: on TERM the
+# script stops its step, prints `gate: TIMEOUT <group> deadline (in step <name>)` and exits 124.
+# GATE_MODE (pr or full) is exported to the steps.
 #
 # Each step prints its tier: `hard` must pass; `ratchet` fails only on a violation
 # not in its baseline (tools/static/baseline/); `report` never fails. Report-only checks
@@ -20,10 +27,81 @@ cd "$(dirname "$0")/.." || exit 1
 export PATH="$HOME/.cargo/bin:$PATH"
 export GX_TOOLS=${GX_TOOLS:-$HOME/.cache/gaussian/tools}
 
+GROUP="" SHARD="" BASE="" PR=0
+usage() {
+	echo "usage: tools/gate.sh [--group static|lint|test|bench [--shard I/K] [--base SHA] [--pr]]" >&2
+	exit 2
+}
+while [ $# -gt 0 ]; do
+	case $1 in
+	--group) [ $# -ge 2 ] || usage; GROUP=$2; shift 2 ;;
+	--shard) [ $# -ge 2 ] || usage; SHARD=$2; shift 2 ;;
+	--base) [ $# -ge 2 ] || usage; BASE=$2; shift 2 ;;
+	--pr) PR=1; shift ;;
+	*) usage ;;
+	esac
+done
+case $GROUP in
+"" | static | lint | test | bench) ;;
+*) usage ;;
+esac
+if [ -n "$SHARD" ] && ! [[ $SHARD =~ ^([0-9]+)/([0-9]+)$ ]]; then usage; fi
+SHARD_I=${BASH_REMATCH[1]:-}
+RUN=("$GROUP")
+if [ -z "$GROUP" ]; then
+	RUN=(static lint test)
+	PR=1
+	echo "gate: the pull request set (static, lint, test over the changed crates); the merge queue runs the rest (test in full, bench)"
+fi
+if [ "$PR" = 1 ]; then
+	export GATE_MODE=pr
+	[ -n "$BASE" ] || BASE=origin/main
+else
+	export GATE_MODE=full
+fi
+
+mkdir -p .spike
+TMO_FILE=$PWD/.spike/gate-timeouts.$$
+SKIP_FILE=$PWD/.spike/gate-skip.$$
+: >"$TMO_FILE"
+: >"$SKIP_FILE"
+trap 'rm -f "$TMO_FILE" "$SKIP_FILE"' EXIT
+
+t_start=$SECONDS
+CUR_STEP=""
+CUR_PID=""
+J=()
+[ -z "${GX_JOBS:-}" ] || J=(-j "$GX_JOBS")
+
+# verdict TEXT: the verdict goes to GITHUB_OUTPUT for the verdict job.
+verdict() {
+	[ -z "${GITHUB_OUTPUT:-}" ] || {
+		echo "verdict=$1"
+		[ -z "$SHARD_I" ] || echo "v$SHARD_I=$1"
+	} >>"$GITHUB_OUTPUT"
+}
+
 fail() {
+	echo "gate: total $((SECONDS - t_start))s"
 	echo "gate: FAIL $1"
+	verdict "FAIL $1"
 	exit 1
 }
+
+on_term() {
+	if [ -n "$CUR_PID" ]; then
+		pkill -TERM -P "$CUR_PID" 2>/dev/null
+		kill -TERM "$CUR_PID" 2>/dev/null
+		wait "$CUR_PID" 2>/dev/null
+	fi
+	local what="${GROUP:-pull request set} deadline (in step ${CUR_STEP:-none})"
+	echo
+	echo "gate: total $((SECONDS - t_start))s"
+	echo "gate: TIMEOUT $what"
+	verdict "TIMEOUT $what"
+	exit 124
+}
+trap on_term TERM
 
 # Fetch, put on PATH, check: every later python3, node and npm is the manifest's.
 toolchain_pin() {
@@ -50,64 +128,43 @@ toolchain() {
 	rustc --version
 }
 
-# [TIER=ratchet] step NAME CMD...: runs CMD, prints its tier and time. A timeout (exit 124, or
-# 137 or 143: killed) is recorded in TIMEOUTS (CMD may record the tests itself) and in the job
-# summary, and the gate goes on; any other failure prints the verdict and exits.
+# [TIER=ratchet] [FG=1] step NAME CMD...: runs CMD, prints its tier and time. A timeout (exit 124,
+# or 137 or 143: killed) is recorded in TIMEOUTS (CMD may record the tests itself, one per line in
+# $TMO_FILE) and in the job summary, and the gate goes on; any other failure prints the verdict and
+# exits. CMD runs in the background so a TERM reaches the trap at once; FG=1 keeps it in this shell
+# (the step sets PATH).
 TIMEOUTS=()
 step() {
-	local name=$1 t0 rc n=${#TIMEOUTS[@]}
+	local name=$1 t0 rc n new=()
 	shift
+	n=$(wc -l <"$TMO_FILE")
 	echo "== $name [tier: ${TIER:-hard}]"
+	CUR_STEP=$name
 	t0=$SECONDS
-	"$@"
-	rc=$?
+	if [ "${FG:-}" = 1 ]; then
+		"$@"
+		rc=$?
+	else
+		"$@" &
+		CUR_PID=$!
+		wait "$CUR_PID"
+		rc=$?
+		CUR_PID=""
+	fi
 	echo "== $name: rc=$rc $((SECONDS - t0))s"
 	case $rc in
 	0) ;;
 	124 | 137 | 143)
-		[ "${#TIMEOUTS[@]}" -gt "$n" ] || TIMEOUTS+=("$name")
+		mapfile -t new < <(tail -n +$((n + 1)) "$TMO_FILE")
+		[ "${#new[@]}" -gt 0 ] || new=("$name")
+		TIMEOUTS+=("${new[@]}")
 		echo "== $name: TIMEOUT; the gate goes on, and any other failure still fails it"
-		[ -z "${GITHUB_STEP_SUMMARY:-}" ] || printf -- '- timed out: %s\n' "${TIMEOUTS[@]:$n}" >>"$GITHUB_STEP_SUMMARY"
+		[ -z "${GITHUB_STEP_SUMMARY:-}" ] || printf -- '- timed out: %s\n' "${new[@]}" >>"$GITHUB_STEP_SUMMARY"
 		;;
 	*) fail "$name" ;;
 	esac
 }
 
-t_start=$SECONDS
-step toolchain-pin toolchain_pin
-step toolchain toolchain
-step spike-check python3 tools/spike/check.py
-step layout-check python3 tools/spike/layout.py --check
-step roadmap python3 tools/site/roadmap.py --check
-# The analytics page and charts match docs/hld/spec/analytics.json (tools/analytics).
-step analytics python3 tools/analytics/analytics.py --check
-step analytics-tests python3 -m unittest tools/analytics/test_analytics.py
-# The demo image's files agree with the sources they name (no Docker needed).
-step docker-image python3 -m unittest tools/docker/test_image.py
-# Generated bench pages and article figures match their JSON (the site build refuses otherwise).
-step bench-pages python3 tools/bench/page.py --check
-# The bench regression gate's comparison logic, on fixture JSON (no valgrind, no cargo).
-step bench-regress-tests python3 -m unittest tools/bench/test_regress.py
-# The chart code that draws every bench, blog and analytics figure (a 0 label, label spacing, colours, view box, tick order).
-step chart-tests python3 -m unittest tools/bench/test_charts.py
-step gen-tests python3 -m unittest tools/gen/test_gen.py
-# The landing helpers (tools/orch) and the report script, on fixtures with stubbed git, gh and cargo (no network).
-step orch-tests python3 -m unittest tools/orch/tests/test_orch.py
-step report-tests python3 -m unittest tools/static/test_report.py
-# The CI worker script (ops/runner), on a fake box with faked gh and ssh.
-step runner-tests python3 -m unittest ops/runner/test_worker.py
-step toolchain-tests python3 -m unittest tools/static/test_toolchain.py
-# The re-run decision for a gate run killed without a verdict or timed out (.github/workflows/retry.yml).
-step retry-tests python3 -m unittest tools/ci/test_retry.py
-step site-tests python3 -m unittest tools/site/test_nav.py
-# Static checks (tools/static/): pinned tools, then the quick text and policy checks.
-step static-tools tools/static/tools.sh gate
-step shell tools/static/check.sh shell
-# py_compile and undefined names are hard; unused imports are a ratchet.
-step python python3 tools/static/pycheck.py
-step workflows python3 tools/static/workflows.py
-step no-alloc tools/static/no_alloc.sh
-step deny tools/static/check.sh deny
 # The reference client at its pin with the overlay (tools/web/client.sh all: type check, lint,
 # unit tests in the Chromium it installs, bundle) on the pinned Node. A pass is remembered in the
 # tools cache under a key of everything it reads, so an unchanged client costs nothing. client.sh
@@ -132,16 +189,18 @@ web_client() {
 	[ "$rc" -eq 0 ] || return "$rc"
 	touch "$GX_TOOLS/client-$key.ok"
 }
-step web-client web_client
+
 # The card-data tests (census floors, real-card games and sessions) read the pinned release
 # through GX_ORACLE_DIR, the only way a sandboxed test can find it. The gate names it here, so
 # every host runs them the same way; with the release linked a missing or broken file fails
 # the test. Without the link they skip locally (said out loud) and the step fails under CI=true.
 # Bazel's exit 3 is failed tests; when every one of them timed out (the build events say), the
-# tests go into TIMEOUTS and the step is a timeout, not a failure.
+# tests go into the timeout list and the step is a timeout, not a failure. TARGETS are the
+# patterns of this shard; GX_JOBS is the runner's core budget.
 BEP=$PWD/.spike/bazel-test.bep.json
+TARGETS=()
 bazel_test() {
-	local dir args=(test //... "--build_event_json_file=$BEP") rc t
+	local dir args=(test "--build_event_json_file=$BEP") rc t
 	if dir=$(realpath -e .cards/oracle-grammar 2>/dev/null); then
 		args+=("--test_env=GX_ORACLE_DIR=$dir" --test_env=GX_ORACLE_REQUIRE=1)
 	elif [ "${CI:-}" = true ]; then
@@ -150,57 +209,172 @@ bazel_test() {
 	else
 		echo "gate: SKIP card-data tests: .cards/oracle-grammar is not linked (tools/cards/fetch.sh)"
 	fi
-	mkdir -p .spike && .bin/bazelisk "${args[@]}"
+	[ -z "${GX_JOBS:-}" ] || args+=("--jobs=$GX_JOBS" "--local_test_jobs=$GX_JOBS")
+	args+=(-- "${TARGETS[@]}")
+	.bin/bazelisk "${args[@]}"
 	rc=$?
 	if [ "$rc" -eq 3 ] && t=$(python3 tools/static/test_times.py --timed-out "$BEP"); then
 		read -ra t <<<"$t"
-		TIMEOUTS+=("${t[@]}")
+		printf '%s\n' "${t[@]}" >>"$TMO_FILE"
 		return 124
 	fi
 	return "$rc"
 }
-step bazel-test bazel_test
-# Timed-out tests, then tests over half their Bazel timeout (test XML); prints, never fails.
-TIER=report step test-times python3 tools/static/test_times.py "$BEP"
-step clippy cargo clippy --workspace --all-targets -- -D warnings
-# gx-alloc's binaries' build (the checking allocator over jemalloc arenas).
-step clippy-jemalloc cargo clippy -p gx-alloc --all-targets --features jemalloc -- -D warnings
-# Every crates/*/{tests,benches}/*.rs starts with gx_alloc::install!(); the scan
-# needs the source tree, which a Bazel test sandbox lacks, so it runs here.
-step install-check cargo test -q -p gx-alloc --test install
-# clippy.toml's disallowed-types rejects a HashMap in a core-crate fixture.
-step lint-fixture crates/gx-alloc/lint/check.sh
-step fmt cargo fmt --check
-# The core crates build for a target without std; every crate's doctests pass.
-step no-std tools/static/check.sh no-std
-step doctests tools/static/check.sh doctests
-# Complexity, panic freedom in core, file length, unused deps (clippy.toml thresholds).
-TIER=ratchet step ratchet python3 tools/static/ratchet.py
-# Each hard and ratchet static check fails its fixture (tools/static/fixtures/).
-step static-fixtures tools/static/fixtures.sh
-# Instruction counts of the gated rows against docs/hld/spec/bench-baseline.json (Callgrind,
-# release profile; tools/bench/regress.py). One-sided: a row over its tolerance fails, a
-# cheaper row passes. Without valgrind it prints a loud skip locally and fails under CI=true.
-# The baseline's gate.mode = "report" prints the table and passes.
-if [ "${GATE_EVENT:-}" = pull_request ]; then
-	echo "== bench-regress: SKIP on pull_request (the merge queue runs it)"
-else
-	# The queue gates its five rows (gate-rows.json `queue`) on Ir alone, and passes with no
-	# measuring when nothing the bench builds changed since the merge group's base commit
-	# (GITHUB_EVENT_PATH's merge_group.base_sha, fetched shallow; an unreadable diff measures).
-	# Every gated row runs after the merge (.github/workflows/bench-main.yml).
-	bench_args=(--queue)
-	if [ "${GATE_EVENT:-}" = merge_group ] && [ -n "${GITHUB_EVENT_PATH:-}" ]; then
-		base_sha=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["merge_group"]["base_sha"])' "$GITHUB_EVENT_PATH" 2>/dev/null)
-		if [ -n "$base_sha" ] && git fetch -q --depth=1 origin "$base_sha" 2>/dev/null; then
-			bench_args+=(--changed-since "$base_sha")
+
+# The Bazel patterns of this shard into TARGETS. With --pr only the crates the diff since BASE
+# touches, unless the diff touches the gate's own machinery (then the whole list, said out loud).
+test_targets() {
+	local spec=${SHARD:-1/1} files="" n=0 pat=$PWD/.spike/test-patterns.$$ out
+	if [ "$PR" = 1 ]; then
+		if ! files=$(git diff --name-only --no-renames "$BASE" HEAD); then
+			echo "gate: cannot read the diff since $BASE: running the full test list"
+			PR_FULL=1
+		elif grep -qE '^(tools/gate\.sh|tools/ci/|\.github/workflows/gate\.yml|tools/static/test_times\.py)' <<<"$files"; then
+			echo "gate: the diff touches the gate's own machinery: running the full test list"
+			PR_FULL=1
 		fi
+		n=$(grep -c . <<<"$files")
+		if [ "${PR_FULL:-0}" = 1 ]; then
+			out=$(python3 tools/ci/shard.py test "$spec") || return 1
+		else
+			python3 tools/ci/scope.py --since "$BASE" --bazel-tests own >"$pat" || return 1
+			out=$(python3 tools/ci/shard.py test "$spec" --only "$pat") || return 1
+			rm -f "$pat"
+		fi
+	else
+		out=$(python3 tools/ci/shard.py test "$spec") || return 1
+		n=0
 	fi
-	step bench-regress python3 tools/bench/regress.py "${bench_args[@]}"
+	mapfile -t TARGETS < <(grep . <<<"$out")
+	if [ "${#TARGETS[@]}" -eq 0 ]; then
+		SKIP_REASON="no crate changed in this shard ($n files in the diff)"
+		echo "== bazel-test: SKIP (no crate changed: $n files)"
+	fi
+	return 0
+}
+
+# Instruction counts of this shard's gated rows against docs/hld/spec/bench-baseline.json
+# (Callgrind, release profile; tools/bench/regress.py). One-sided: a row over its tolerance fails,
+# a cheaper row passes. With --base the shard passes without measuring when nothing the bench
+# builds changed since BASE. Without valgrind it prints a loud skip locally and fails under CI=true.
+# The baseline's gate.mode = "report" prints the table and passes.
+BENCH_ROWS=""
+bench_regress() {
+	local out=$PWD/.spike/bench-regress.$$.out rc args=(--rows "$BENCH_ROWS")
+	[ -z "$BASE" ] || args+=(--changed-since "$BASE")
+	python3 tools/bench/regress.py "${args[@]}" 2>&1 | tee "$out"
+	rc=${PIPESTATUS[0]}
+	grep -m1 '^bench-regress: SKIP (' "$out" | sed 's/^bench-regress: SKIP //' >"$SKIP_FILE"
+	rm -f "$out"
+	return "$rc"
+}
+
+group_static() {
+	step spike-check python3 tools/spike/check.py
+	step layout-check python3 tools/spike/layout.py --check
+	step roadmap python3 tools/site/roadmap.py --check
+	# The analytics page and charts match docs/hld/spec/analytics.json (tools/analytics).
+	step analytics python3 tools/analytics/analytics.py --check
+	step analytics-tests python3 -m unittest tools/analytics/test_analytics.py
+	# The demo image's files agree with the sources they name (no Docker needed).
+	step docker-image python3 -m unittest tools/docker/test_image.py
+	# Generated bench pages and article figures match their JSON (the site build refuses otherwise).
+	step bench-pages python3 tools/bench/page.py --check
+	# The bench regression gate's comparison logic, on fixture JSON (no valgrind, no cargo).
+	step bench-regress-tests python3 -m unittest tools/bench/test_regress.py
+	# The chart code that draws every bench, blog and analytics figure (a 0 label, label spacing, colours, view box, tick order).
+	step chart-tests python3 -m unittest tools/bench/test_charts.py
+	step gen-tests python3 -m unittest tools/gen/test_gen.py
+	# The landing helpers (tools/orch) and the report script, on fixtures with stubbed git, gh and cargo (no network).
+	step orch-tests python3 -m unittest tools/orch/tests/test_orch.py
+	step report-tests python3 -m unittest tools/static/test_report.py
+	# The CI worker script (ops/runner), on a fake box with faked gh and ssh.
+	step runner-tests python3 -m unittest ops/runner/test_worker.py
+	step toolchain-tests python3 -m unittest tools/static/test_toolchain.py
+	# The re-run decision for a gate run killed without a verdict or timed out (.github/workflows/retry.yml).
+	step retry-tests python3 -m unittest tools/ci/test_retry.py
+	step site-tests python3 -m unittest tools/site/test_nav.py
+	# The queue's scope, intersection, shard and verdict logic (tools/ci), and the group script's deadline.
+	step ci-tests python3 -m unittest tools/ci/test_scope.py tools/ci/test_intersect.py tools/ci/test_shard.py tools/ci/test_verdict.py
+	# Static checks (tools/static/): pinned tools, then the quick text and policy checks.
+	step static-tools tools/static/tools.sh gate
+	step shell tools/static/check.sh shell
+	# py_compile and undefined names are hard; unused imports are a ratchet.
+	step python python3 tools/static/pycheck.py
+	step workflows python3 tools/static/workflows.py
+	step no-alloc tools/static/no_alloc.sh
+	step deny tools/static/check.sh deny
+	# Only on the queue lab branch; see docs/hld/23-merge-queue.md, Migration.
+	[ -f tools/ci/lab/test_lab.py ] && step lab-tests python3 -m unittest tools/ci/lab/test_lab.py
+	step web-client web_client
+}
+
+group_lint() {
+	step clippy cargo clippy "${J[@]}" --workspace --all-targets -- -D warnings
+	# gx-alloc's binaries' build (the checking allocator over jemalloc arenas).
+	step clippy-jemalloc cargo clippy "${J[@]}" -p gx-alloc --all-targets --features jemalloc -- -D warnings
+	# Every crates/*/{tests,benches}/*.rs starts with gx_alloc::install!(); the scan
+	# needs the source tree, which a Bazel test sandbox lacks, so it runs here.
+	step install-check cargo test "${J[@]}" -q -p gx-alloc --test install
+	# clippy.toml's disallowed-types rejects a HashMap in a core-crate fixture.
+	step lint-fixture crates/gx-alloc/lint/check.sh
+	step fmt cargo fmt --check
+	# The core crates build for a target without std; every crate's doctests pass.
+	step no-std tools/static/check.sh no-std
+	step doctests tools/static/check.sh doctests
+	# Complexity, panic freedom in core, file length, unused deps (clippy.toml thresholds).
+	TIER=ratchet step ratchet python3 tools/static/ratchet.py
+	# Each hard and ratchet static check fails its fixture (tools/static/fixtures/).
+	step static-fixtures tools/static/fixtures.sh
+}
+
+group_test() {
+	CUR_STEP=test-targets
+	test_targets || fail test-targets
+	[ -z "${SKIP_REASON:-}" ] || return 0
+	step bazel-test bazel_test
+	# Timed-out tests, then tests over half their Bazel timeout (test XML); prints, never fails.
+	TIER=report step test-times python3 tools/static/test_times.py "$BEP"
+}
+
+group_bench() {
+	CUR_STEP=bench-rows
+	BENCH_ROWS=$(python3 tools/ci/shard.py bench "${SHARD:-1/1}") || fail bench-rows
+	if [ -z "$BENCH_ROWS" ]; then
+		SKIP_REASON="no gated row in this shard"
+		return 0
+	fi
+	step bench-regress bench_regress
+	[ ! -s "$SKIP_FILE" ] || SKIP_REASON=$(cat "$SKIP_FILE")
+}
+
+# A test or a stand-in for the steps: GATE_STEPS_FILE redefines group_* and skips the toolchain.
+# shellcheck disable=SC1090
+[ -z "${GATE_STEPS_FILE:-}" ] || . "$GATE_STEPS_FILE"
+
+if [ -z "${GATE_STEPS_FILE:-}" ]; then
+	FG=1 step toolchain-pin toolchain_pin
+	step toolchain toolchain
 fi
+SKIPS=()
+for g in "${RUN[@]}"; do
+	SKIP_REASON=""
+	"group_$g"
+	if [ -n "$SKIP_REASON" ]; then
+		echo "gate: $g SKIP $SKIP_REASON"
+		SKIPS+=("$SKIP_REASON")
+	fi
+done
 echo "gate: total $((SECONDS - t_start))s"
 if [ ${#TIMEOUTS[@]} -gt 0 ]; then
 	echo "gate: TIMEOUT ${TIMEOUTS[*]}"
+	verdict "TIMEOUT ${TIMEOUTS[*]}"
 	exit 1
 fi
+if [ ${#RUN[@]} -eq 1 ] && [ ${#SKIPS[@]} -eq 1 ]; then
+	echo "gate: SKIP ${SKIPS[0]}"
+	verdict "SKIP ${SKIPS[0]}"
+	exit 0
+fi
 echo "gate: PASS"
+verdict PASS

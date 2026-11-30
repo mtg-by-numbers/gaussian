@@ -1,15 +1,24 @@
-# The gate (tools/gate.sh) on the self-hosted gaussian runners. A PR merges only
-# on a green gate (AGENTS.md). The review page (tools/spike/site.py) is not built
-# in CI. A run killed without a verdict, or ending `gate: TIMEOUT`, is re-run once by
-# retry.yml.
+# The gate (tools/gate.sh) in four groups, one job each, and one verdict. A PR merges only on a green
+# `gate` status (AGENTS.md); the review page (tools/spike/site.py) is not built in CI.
+#
+#   plan     decides the mode and the runner pools from repository variables, and whether anything runs
+#   static, lint, test (shards), bench (shards, full mode only)
+#   verdict  tools/ci/verdict.py posts the commit status: `pr` and `gate` in pr mode, `gate` in full mode
+#
+# Full mode is the merge queue (merge_group) and a pull request from a queue branch
+# (mergify/merge-queue/*): all four groups. Pr mode is a non-draft pull request to main or queue-lab
+# from this repository: static, lint and the tests of the crates the diff touches. A draft, a stacked
+# pull request and a fork run nothing. Every job has timeout-minutes 10 and runs its group under an
+# inner deadline of 9 minutes that prints a verdict (tools/gate.sh); a job that times out or loses its
+# runner is re-run once by retry.yml, and the status stays pending meanwhile. A push to main is not
+# gated again: its tree is the batch's tree. Pools and shard counts are repository variables
+# (docs/hld/23-merge-queue.md, Settings): GX_BATCH_RUNS_ON, GX_PR_RUNS_ON, GX_TEST_SHARDS,
+# GX_BENCH_SHARDS, QUEUE_ENGINE.
 name: gate
 
 on:
-  # On a pull request the gate skips bench-regress (GATE_EVENT below): the queue runs it.
   pull_request:
-  # The merge queue tests the commit that will land (the queued change on top of main as it
-  # then is), so a green gate is a statement about main's next head, not about an older base.
-  # Main's head IS that commit, so a push to main is not gated again.
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
 
 permissions:
@@ -17,34 +26,226 @@ permissions:
 
 concurrency:
   group: gate-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'mergify/merge-queue/') }}
 
 jobs:
-  gate:
-    # Never run a fork's code on the self-hosted runners.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, gaussian]
+  plan:
+    # Never run a fork's code on the self-hosted runners; a draft or a stacked pull request runs nothing.
+    if: >-
+      github.event_name == 'merge_group' ||
+      (github.event.pull_request.head.repo.full_name == github.repository && (
+        startsWith(github.head_ref, 'mergify/merge-queue/') ||
+        (github.event.pull_request.draft == false && (github.base_ref == 'main' || github.base_ref == 'queue-lab'))))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      base: ${{ steps.plan.outputs.base }}
+      sha: ${{ steps.plan.outputs.sha }}
+      runs_on: ${{ steps.plan.outputs.runs_on }}
+      test: ${{ steps.plan.outputs.test }}
+      bench: ${{ steps.plan.outputs.bench }}
+    steps:
+      - name: plan
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          MG_BASE: ${{ github.event.merge_group.base_sha }}
+          MG_HEAD: ${{ github.event.merge_group.head_sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BATCH_RUNS_ON: ${{ vars.GX_BATCH_RUNS_ON }}
+          PR_RUNS_ON: ${{ vars.GX_PR_RUNS_ON }}
+          TEST_SHARDS: ${{ vars.GX_TEST_SHARDS }}
+          BENCH_SHARDS: ${{ vars.GX_BENCH_SHARDS }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          e = os.environ
+          full = e["EVENT"] == "merge_group" or e["HEAD_REF"].startswith("mergify/merge-queue/")
+
+          def shards(name):
+              try:
+                  k = int(e.get(name) or 1)
+              except ValueError:
+                  k = 1
+              k = max(1, min(8, k))
+              return json.dumps(["%d/%d" % (i, k) for i in range(1, k + 1)])
+
+          merge = e["EVENT"] == "merge_group"
+          pool = (e.get("BATCH_RUNS_ON") if full else e.get("PR_RUNS_ON")) or '["self-hosted","gaussian"]'
+          out = {
+              "mode": "full" if full else "pr",
+              "base": (e["MG_BASE"] if merge else e["PR_BASE"]),
+              "sha": (e["MG_HEAD"] if merge else e["PR_HEAD"]),
+              "runs_on": pool,
+              "test": shards("TEST_SHARDS"),
+              "bench": shards("BENCH_SHARDS"),
+          }
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              for k, v in out.items():
+                  fh.write("%s=%s\n" % (k, v))
+          print(json.dumps(out, indent=1))
+          PY
+
+  static:
+    needs: plan
+    runs-on: ${{ fromJSON(needs.plan.outputs.runs_on) }}
     timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    outputs:
+      verdict: ${{ steps.g.outputs.verdict }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The gate's bench-regress step counts instructions with Callgrind and fails
-      # under CI=true when valgrind is missing; install it on a runner that lacks it.
+      # The card data, linked as in the test job, so every group runs in the tree a contributor has.
+      - name: card data
+        run: |
+          tools/cards/fetch.sh || echo "::error title=card data missing::tools/cards/fetch.sh failed (download or checksum). See the step log."
+      - name: static
+        id: g
+        env:
+          MODE: ${{ needs.plan.outputs.mode }}
+        run: |
+          args=(--group static)
+          [ "$MODE" != pr ] || args+=(--pr)
+          timeout --signal=TERM --kill-after=20 540 tools/gate.sh "${args[@]}"
+
+  lint:
+    needs: plan
+    runs-on: ${{ fromJSON(needs.plan.outputs.runs_on) }}
+    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    outputs:
+      verdict: ${{ steps.g.outputs.verdict }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The card data, linked as in the test job, so every group runs in the tree a contributor has.
+      - name: card data
+        run: |
+          tools/cards/fetch.sh || echo "::error title=card data missing::tools/cards/fetch.sh failed (download or checksum). See the step log."
+      - name: lint
+        id: g
+        env:
+          MODE: ${{ needs.plan.outputs.mode }}
+        run: |
+          args=(--group lint)
+          [ "$MODE" != pr ] || args+=(--pr)
+          timeout --signal=TERM --kill-after=20 540 tools/gate.sh "${args[@]}"
+
+  test:
+    needs: plan
+    runs-on: ${{ fromJSON(needs.plan.outputs.runs_on) }}
+    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.test) }}
+    # Each leg sets only its own shard's key: the verdict job reads v1..v8.
+    outputs:
+      v1: ${{ steps.g.outputs.v1 }}
+      v2: ${{ steps.g.outputs.v2 }}
+      v3: ${{ steps.g.outputs.v3 }}
+      v4: ${{ steps.g.outputs.v4 }}
+      v5: ${{ steps.g.outputs.v5 }}
+      v6: ${{ steps.g.outputs.v6 }}
+      v7: ${{ steps.g.outputs.v7 }}
+      v8: ${{ steps.g.outputs.v8 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Tests on real cards need the pinned oracle-grammar release in .cards/oracle-grammar/, which is
+      # gitignored and so removed by a clean checkout. tools/cards/fetch.sh downloads it once into the
+      # runner's cache ($GX_CARD_DATA, default ~/.cache/gaussian/oracle-grammar/<tag>), checks it, and
+      # links it. A failed download or checksum is an error annotation and the step carries on: the
+      # test step then fails under CI=true.
+      - name: card data
+        run: |
+          tools/cards/fetch.sh || echo "::error title=card data missing::tools/cards/fetch.sh failed (download or checksum): the card-data tests fail under CI. See the step log."
+      - name: base commit
+        env:
+          BASE: ${{ needs.plan.outputs.base }}
+        run: git fetch -q --depth=1 origin "$BASE"
+      - name: test
+        id: g
+        env:
+          MODE: ${{ needs.plan.outputs.mode }}
+          BASE: ${{ needs.plan.outputs.base }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          args=(--group test --shard "$SHARD" --base "$BASE")
+          [ "$MODE" != pr ] || args+=(--pr)
+          timeout --signal=TERM --kill-after=20 540 tools/gate.sh "${args[@]}"
+
+  bench:
+    needs: plan
+    if: needs.plan.outputs.mode == 'full'
+    runs-on: ${{ fromJSON(needs.plan.outputs.runs_on) }}
+    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.bench) }}
+    outputs:
+      v1: ${{ steps.g.outputs.v1 }}
+      v2: ${{ steps.g.outputs.v2 }}
+      v3: ${{ steps.g.outputs.v3 }}
+      v4: ${{ steps.g.outputs.v4 }}
+      v5: ${{ steps.g.outputs.v5 }}
+      v6: ${{ steps.g.outputs.v6 }}
+      v7: ${{ steps.g.outputs.v7 }}
+      v8: ${{ steps.g.outputs.v8 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The bench step counts instructions with Callgrind and fails under CI=true when valgrind is
+      # missing; install it on a runner that lacks it.
       - name: valgrind
         run: |
           command -v valgrind >/dev/null || { sudo -n apt-get update -q && sudo -n apt-get install -y -q valgrind; }
           valgrind --version
-      # Rows on real cards (real_game, search_sim_*) need the pinned oracle-grammar release in
-      # .cards/oracle-grammar/, which is gitignored and so removed by a clean checkout.
-      # tools/cards/fetch.sh downloads it once into the runner's cache ($GX_CARD_DATA, default
-      # ~/.cache/gaussian/oracle-grammar/<tag>), checks it, and links it. A failed download or checksum
-      # is an error annotation and the step carries on: those rows then report "not run", which
-      # the bench-regress step fails under CI=true once gate.mode is "enforce".
+      # Rows on real cards (real_game, search_sim_*) need the pinned oracle-grammar release; see the
+      # test job. Those rows then report "not run", which the bench step fails under CI=true.
       - name: card data
         run: |
-          tools/cards/fetch.sh || echo "::error title=card data missing::tools/cards/fetch.sh failed (download or checksum): rows on real cards will not run and fail the bench-regress gate once armed. See the step log."
-      - name: gate
+          tools/cards/fetch.sh || echo "::error title=card data missing::tools/cards/fetch.sh failed (download or checksum): rows on real cards will not run and fail the bench gate. See the step log."
+      - name: base commit
         env:
-          GATE_EVENT: ${{ github.event_name }}
-        run: tools/gate.sh
+          BASE: ${{ needs.plan.outputs.base }}
+        run: git fetch -q --depth=1 origin "$BASE"
+      - name: bench
+        id: g
+        env:
+          BASE: ${{ needs.plan.outputs.base }}
+          SHARD: ${{ matrix.shard }}
+        run: timeout --signal=TERM --kill-after=20 540 tools/gate.sh --group bench --shard "$SHARD" --base "$BASE"
+
+  # One status from every job. No job is named `gate`: the required check `gate` is the commit
+  # status this job posts (`pr` too in pr mode). A job that timed out is re-run once by retry.yml.
+  verdict:
+    needs: [plan, static, lint, test, bench]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ci
+      - name: verdict
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          MODE: ${{ needs.plan.outputs.mode }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          QUEUE_ENGINE: ${{ vars.QUEUE_ENGINE }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 tools/ci/verdict.py --post
