@@ -1087,7 +1087,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `PUT_ONTO_BATTLEFIELD` | 0x41 | `obj` | `obj` controller | `index` flags | `ZONE`, `ORDER` | `ZoneMove` | [400](../rules/400-408-zones.md) | new |
 | `DESTROY` | 0x42 | `obj` | - | - | `ZONE`, `CHARS_ABILITIES` | `ZoneMove` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
 | `SACRIFICE` | 0x43 | `obj` | - | - | `ZONE`, `CHARS_CONTROLLER` | `ZoneMove` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
-| `DISCARD` | 0x44 | `obj` | - | - | `ZONE` | `ZoneMove` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
+| `DISCARD` | 0x44 | `obj` card or seat | `val` count (a seat's) | `index` flags (0) | `ZONE` | `ZoneMove` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
 | `MILL` | 0x45 | `obj` seat | `val` count | - | `ZONE`, `ORDER` | `ZoneMove` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
 | `EXILE` | 0x46 | `obj` | - | - | `ZONE` | `ZoneMove` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
 | `COUNTER` | 0x47 | `obj` | - | - | `ZONE`, `STACK` | `ZoneMove`, `PopStack` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
@@ -1637,7 +1637,7 @@ The rule map rows stay in the 701 rules docs; this table only names the ops.
 | 701.6 | counter | `COUNTER` |
 | 701.7 | create a token | `CREATE_TOKEN` |
 | 701.8 | destroy | `DESTROY` |
-| 701.9 | discard | `DISCARD`; at random through `CHOOSE_RANDOM` |
+| 701.9 | discard | `DISCARD seat, n, #0` for a player (the discarding player picks `min(n, hand)` cards through a `HAND` `Choose` frame, or the whole hand goes with no choice); `DISCARD o, #0, #0` for one card; at random through `CHOOSE_RANDOM` (not built) |
 | 701.10, 701.11 | double, triple | `GET`, `MUL`, then the op of the quantity |
 | 701.12 | exchange | `EXCHANGE_CONTROL`, `EXCHANGE_LIFE`; zones as `MOVE` pairs in one event batch |
 | 701.13 | exile | `EXILE` |

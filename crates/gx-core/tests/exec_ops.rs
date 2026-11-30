@@ -312,7 +312,7 @@ fn exile() {
 fn discard() {
     let mut t = Game::new();
     let h = t.card(1, zone::hand(1));
-    t.run("DISCARD r0\nRET", &[h.to_u32()]).unwrap();
+    t.run("DISCARD r0, #0, #0\nRET", &[h.to_u32()]).unwrap();
     assert_eq!(t.zone(h), zone::graveyard(1));
 }
 
