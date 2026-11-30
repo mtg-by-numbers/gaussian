@@ -95,6 +95,7 @@ pub fn commander_session(
 ) -> Result<Session<Book>, String> {
     let mut setup = gx_server::real::commander_setup(r, seed);
     setup.autopay = autopay;
+    setup.start_choice = true;
     if let Some(d) = deck {
         let lobby = gx_server::real::commander_lobby(r, None, false);
         let c = gx_server::table::read_deck(&lobby, setup.format, d)?;
@@ -131,6 +132,7 @@ pub fn lobby_creator(
             format: 0,
             seed: seeds.game,
             autopay: cfg.autopay,
+            start_choice: true,
             ..Default::default()
         };
         let session = Session::new(Book::Own(Box::new(l.book)), l.names, setup).map_err(e500)?;
