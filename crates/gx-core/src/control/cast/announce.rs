@@ -3,6 +3,8 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
+use gx_prog::spell::GENERIC;
+
 use super::*;
 
 /// Stage 1 and stage 3's lists: a mode index, a value of X (0 to
@@ -25,7 +27,11 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     } else {
         match announcing(&spell, cx.read(at + PART, 1) as u8) {
             Some(Announce::Mode) => (0, u32::from(spell.modes).min(MAX_MODES) - 1),
-            Some(Announce::X) => (0, u32::from(x_max(cx, f, seat, &spell, o))),
+            Some(Announce::X) => match x_max(cx, f, seat, &spell, o) {
+                Ok(m) => (0, u32::from(m)),
+                // A stalled bound offers nothing, as a stalled listing does.
+                Err(_) => return,
+            },
             None => return,
         }
     };
@@ -76,7 +82,7 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             }
             Some(Announce::X) => {
                 let seat = cx.read(at + SEAT, 1) as u8;
-                if v > u32::from(x_max(cx, f, seat, &spell, o)) {
+                if v > u32::from(x_max(cx, f, seat, &spell, o)?) {
                     return Err(StepError::OutOfRange);
                 }
                 cx.set(at + X_AT, 2, u64::from(v))?;
@@ -170,35 +176,50 @@ pub(super) fn command_tax<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 /// The largest X `seat` can pay on top of `spell`'s total and the commander
 /// tax (CR 107.3a, 601.2f, 903.8; 05 "X max"): payability is monotone in the
 /// generic count, so a binary search over the units the pool and its mana
-/// abilities could make.
+/// abilities could make. The total is the one stage `TOTAL` locks, with the
+/// battlefield's cost increases and reductions at X = 0 (CR 118.7); a
+/// seventeenth modifier is the same counted stall.
 pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
     spell: &Spell<'_>,
     o: ObjRef,
-) -> u8 {
+) -> Result<u8, StepError> {
     // Cast without paying its mana cost: X is 0 (CR 107.3b, 118.9; F24).
     if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE != 0 {
-        return 0;
+        return Ok(0);
     }
     let tax = command_tax(cx, f, o);
     let cells = super::super::activate::potential(cx, seat);
-    let base = locked_total(spell);
-    let generic = base
-        .get(gx_prog::spell::GENERIC)
+    let (inc, red) = super::costmods::at_total(cx, o)?;
+    // As stage `TOTAL` locks it (601.2f): X and the commander tax join the
+    // base as generic before increases and reductions apply.
+    let generic = spell
+        .cost
+        .get(GENERIC)
         .copied()
         .unwrap_or(0)
         .saturating_add(tax);
     let units = cells.units();
     let pays = |x: u8| {
-        let mut t = base;
-        if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
+        let mut b = spell.cost;
+        if let Some(g) = b.get_mut(GENERIC) {
             *g = generic.saturating_add(x);
         }
+        let t = crate::cost::total(&b, &[spell.additional], &inc, &red);
         mana::pays(&cells, &t, 0)
     };
-    let (mut lo, mut hi) = (0u8, units.min(u32::from(u8::MAX - generic)) as u8);
+    // Reductions let X pass the mana the seat can make: the generic one and
+    // each coloured one (118.7c) can remove a unit each. The bound is the
+    // most they can remove on top of `units`; the search is the judge.
+    let removed = red
+        .iter()
+        .take(5)
+        .chain(red.get(GENERIC))
+        .fold(0u32, |a, &r| a.saturating_add(u32::from(r)));
+    let cap = u32::from(u8::MAX - generic);
+    let (mut lo, mut hi) = (0u8, units.saturating_add(removed).min(cap) as u8);
     while lo < hi {
         let mid = lo + (hi - lo).div_ceil(2);
         if pays(mid) {
@@ -207,5 +228,5 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             hi = mid - 1;
         }
     }
-    lo
+    Ok(lo)
 }
