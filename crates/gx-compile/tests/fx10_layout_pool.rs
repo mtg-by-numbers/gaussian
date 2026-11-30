@@ -1,0 +1,139 @@
+//! Layout fixes over the pool (fx10, real data): every compiled face keeps
+//! each ability row's token and effect tables equal to its source ability's
+//! (B2), and the counts of faces the colour-choice (#441, CR 605.1a) and
+//! equip-cost identity (#450, CR 903.4) fixes move are printed. Fails, never
+//! skips, when the release is absent.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::layout::{compile, identity};
+use gx_compile::{effects, routine, tokens};
+use gx_front::{lower, ogram};
+use gx_ir::ability::Ability;
+use gx_ir::card::Card;
+use gx_ir::keyword::Keyword;
+
+/// How many ability rows `a` compiles to, and whether it is a keyword that
+/// adds one (equip, fortify).
+fn rows_of(a: &Ability) -> usize {
+    match a {
+        Ability::Keyword(Keyword::Equip(_) | Keyword::Fortify(_)) => 1,
+        Ability::Activated { body, .. } => routine::mana_choices(body)
+            .expect("compiled")
+            .map_or(1, |v| v.len()),
+        _ => 0,
+    }
+}
+
+/// The tables each row must carry, in row order, as text: empty for a
+/// keyword row, the source ability's for an activated one.
+fn expected(c: &Card, st: &Subtypes) -> Vec<(String, String)> {
+    let tok = tokens::rows(c, st).expect("compiled");
+    let eff = effects::rows(c).expect("compiled");
+    let (mut t, mut e) = (tok.abilities.iter(), eff.abilities.iter());
+    let mut out = Vec::new();
+    for a in &c.abilities {
+        let own = match a {
+            Ability::Activated { .. } => (
+                format!("{:?}", t.next().expect("a token table")),
+                format!("{:?}", e.next().expect("an effect table")),
+            ),
+            _ => (
+                format!("{:?}", Vec::<()>::new()),
+                format!("{:?}", Vec::<()>::new()),
+            ),
+        };
+        out.extend(std::iter::repeat_n(own, rows_of(a)));
+    }
+    out
+}
+
+/// The WUBRG bits of a release record's `source.color_identity`.
+fn release_identity(line: &[u8]) -> Option<u8> {
+    let v = gx_front::json::parse(line).expect("a face line parses");
+    let ids = v
+        .get("source")
+        .and_then(|s| s.get("color_identity"))
+        .and_then(|c| c.arr())?;
+    Some(
+        ids.iter()
+            .filter_map(|c| c.str())
+            .fold(0, |b, c| b | "WUBRG".find(c).map_or(0, |i| 1u8 << i)),
+    )
+}
+
+/// The colours of every colour choice in `c`'s abilities, WUBRG bits.
+fn choice_bits(c: &Card) -> u8 {
+    use gx_ir::effect::Effect;
+    c.abilities
+        .iter()
+        .filter_map(|a| match a {
+            Ability::Activated { body, .. } | Ability::Triggered { body, .. } => Some(body),
+            _ => None,
+        })
+        .flat_map(|b| &b.effects)
+        .filter_map(|e| match e {
+            Effect::AddManaChoice { colours, .. } => Some(colours),
+            _ => None,
+        })
+        .flatten()
+        .filter(|m| (**m as u8) < 5)
+        .fold(0, |b, m| b | 1u8 << (*m as u8))
+}
+
+#[test]
+fn every_row_carries_its_own_ability_tables() {
+    let dir = ogram::default_dir().expect(ogram::ABSENT);
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let (_, cards) = lower::census(&rel).expect("the faces decode");
+    let st = Subtypes::default();
+    let mut release = std::collections::BTreeMap::new();
+    rel.faces(|f, line| {
+        if f.pool && f.face_index == 0 {
+            release.extend(release_identity(line).map(|b| (f.oracle_id.clone(), b)));
+        }
+    })
+    .expect("the faces decode");
+    let (mut off_before, mut off_after) = (0, 0);
+    let (mut faces, mut bad, mut choice, mut moved) = (0, 0, 0, 0);
+    for l in &cards {
+        let mut bare = l.card.clone();
+        bare.abilities
+            .retain(|a| !matches!(a, Ability::Keyword(Keyword::Equip(_) | Keyword::Fortify(_))));
+        moved += usize::from(identity(&bare) != identity(&l.card));
+        match compile(&l.card, &st) {
+            Err(k) => choice += usize::from(k == "engine:mana choice outside an ability"),
+            Ok(row) => {
+                faces += 1;
+                if let Some(&want) = release.get(&l.oracle_id) {
+                    let now = identity(&l.card);
+                    off_after += usize::from(now != want);
+                    // The identity before the fix also took every choice's colours.
+                    off_before += usize::from(now | choice_bits(&l.card) != want);
+                }
+                let want = expected(&l.card, &st);
+                let got: Vec<(String, String)> = row
+                    .tokens
+                    .abilities
+                    .iter()
+                    .zip(&row.effects.abilities)
+                    .map(|(t, e)| (format!("{t:?}"), format!("{e:?}")))
+                    .collect();
+                let aligned = row.tokens.abilities.len() == row.abilities.len()
+                    && row.effects.abilities.len() == row.abilities.len()
+                    && got == want;
+                bad += usize::from(!aligned);
+            }
+        }
+    }
+    println!(
+        "fx10: faces {faces}, misaligned {bad}, choice refusals {choice}, identity moved {moved}, off the release: before {off_before}, after {off_after}"
+    );
+    assert!(
+        off_after <= off_before,
+        "identity got worse against the release"
+    );
+    assert!(faces > 0, "no face compiled");
+    assert_eq!(bad, 0, "faces whose row tables are not their ability's");
+}

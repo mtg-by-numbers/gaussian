@@ -477,6 +477,64 @@ fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<(), Refusal> 
     Ok(())
 }
 
+/// Compiles a face's keyword, activated, triggered and static abilities
+/// into `row` and returns its spell body. The token and effect tables stay
+/// row-aligned with `row.abilities`: a row a keyword adds (equip, fortify)
+/// has empty tables, and each row of a split ability has the ability's own.
+fn abilities<'a>(c: &'a Card, st: &Subtypes, row: &mut Row) -> Result<Option<&'a Body>, Refusal> {
+    let mut tok = core::mem::take(&mut row.tokens.abilities).into_iter();
+    let mut eff = core::mem::take(&mut row.effects.abilities).into_iter();
+    let (mut ta, mut ea) = (Vec::new(), Vec::new());
+    let mut spell_body = None;
+    for a in &c.abilities {
+        match a {
+            Ability::Keyword(k) => {
+                crate::mech::keyword(*k, c, row)?;
+                ta.resize(row.abilities.len(), Vec::new());
+                ea.resize(row.abilities.len(), Vec::new());
+            }
+            Ability::Spell(b) => spell_body = Some(b),
+            Ability::Activated { cost, limits, body } => {
+                // A choice of mana types is one ability per type (106.1),
+                // but only a mana ability may be split: anywhere else the
+                // choice is made at resolution (CR 605.1a, 608.2d).
+                let split = routine::mana_choices(body)?;
+                let (t, e) = (
+                    tok.next().unwrap_or_default(),
+                    eff.next().unwrap_or_default(),
+                );
+                for b in split.as_deref().unwrap_or(core::slice::from_ref(body)) {
+                    if row.abilities.len() == MAX_ABILITIES {
+                        return Err("engine:ability count".into());
+                    }
+                    let r = ability_row(cost, *limits, b, st)?;
+                    if split.is_some() && !r.mana {
+                        return Err("engine:mana choice outside an ability".into());
+                    }
+                    row.abilities.push(r);
+                    ta.push(t.clone());
+                    ea.push(e.clone());
+                }
+            }
+            Ability::Triggered { event, body } => {
+                if row.triggers.len() == usize::from(spell::MAX_TRIGGERS) {
+                    return Err("engine:triggers per face".into());
+                }
+                row.triggers.push(trigger_row(event, body, st)?);
+            }
+            Ability::Static(s) => {
+                if row.statics.len() == crate::statics::MAX_STATICS {
+                    return Err("engine:static count".into());
+                }
+                row.statics.push(crate::statics::row(s)?);
+            }
+        }
+    }
+    row.tokens.abilities = ta;
+    row.effects.abilities = ea;
+    Ok(spell_body)
+}
+
 /// Compiles one lowered card, numbering its subtypes in `st` (one table
 /// per program, so every face and filter agrees).
 pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
@@ -533,35 +591,7 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
         effects: crate::effects::rows(c)?,
         mech: crate::mech::Mech::default(),
     };
-    let mut spell_body = None;
-    for a in &c.abilities {
-        match a {
-            Ability::Keyword(k) => crate::mech::keyword(*k, c, &mut row)?,
-            Ability::Spell(b) => spell_body = Some(b),
-            Ability::Activated { cost, limits, body } => {
-                // A choice of mana types is one ability per type (106.1).
-                let split = routine::mana_choices(body)?;
-                for b in split.as_deref().unwrap_or(core::slice::from_ref(body)) {
-                    if row.abilities.len() == MAX_ABILITIES {
-                        return Err("engine:ability count".into());
-                    }
-                    row.abilities.push(ability_row(cost, *limits, b, st)?);
-                }
-            }
-            Ability::Triggered { event, body } => {
-                if row.triggers.len() == usize::from(spell::MAX_TRIGGERS) {
-                    return Err("engine:triggers per face".into());
-                }
-                row.triggers.push(trigger_row(event, body, st)?);
-            }
-            Ability::Static(s) => {
-                if row.statics.len() == crate::statics::MAX_STATICS {
-                    return Err("engine:static count".into());
-                }
-                row.statics.push(crate::statics::row(s)?);
-            }
-        }
-    }
+    let spell_body = abilities(c, st, &mut row)?;
     if let Some(b) = spell_body {
         spell_routine(&mut row, b, st)?;
     } else if t & types::LAND == 0 {
@@ -611,8 +641,9 @@ fn intrinsic(a: &Ability, lands: u8) -> bool {
 
 /// The mana colours a face's abilities could add, WUBRG bits, past its
 /// basic land types' intrinsic abilities (the deck check's `produces`, CR
-/// 903.5d).
-fn produced(c: &Card) -> u8 {
+/// 903.5d). `choices` counts the colours of a choice of mana types, which
+/// are no printed symbol (CR 903.4): identity leaves them out.
+fn produced(c: &Card, choices: bool) -> u8 {
     use gx_ir::effect::{Effect, Mana};
     let lands = land_types(c);
     let mut out = 0u8;
@@ -621,7 +652,7 @@ fn produced(c: &Card) -> u8 {
             for e in &body.effects {
                 let types: Vec<Mana> = match e {
                     Effect::AddMana(v) => v.iter().map(|(m, _)| *m).collect(),
-                    Effect::AddManaChoice { colours, .. } => colours.clone(),
+                    Effect::AddManaChoice { colours, .. } if choices => colours.clone(),
                     _ => continue,
                 };
                 out |= types
@@ -636,22 +667,27 @@ fn produced(c: &Card) -> u8 {
 
 /// One face's colour identity, WUBRG bits (CR 903.4): the colours of its
 /// mana cost and of every mana symbol its rules text prints, which in the
-/// IR are its abilities' mana costs and the mana they add, never a basic
+/// IR are its abilities' mana costs (equip and fortify included) and the
+/// mana they add by name (not a choice of types, which prints no symbol), never a basic
 /// land type's intrinsic ability (903.4c). A colour indicator would add
 /// its colours (903.4); the lowering refuses faces with one, so a lowered
 /// face has none.
 pub fn identity(c: &Card) -> u8 {
     let mut id = c.cost.as_ref().map_or(0, cost_colours);
     for a in &c.abilities {
-        if let Ability::Activated { cost, .. } = a {
-            for p in &cost.parts {
-                if let CostPart::Mana(m) = p {
-                    id |= cost_colours(m);
+        match a {
+            Ability::Activated { cost, .. } => {
+                for p in &cost.parts {
+                    if let CostPart::Mana(m) = p {
+                        id |= cost_colours(m);
+                    }
                 }
             }
+            Ability::Keyword(Keyword::Equip(m) | Keyword::Fortify(m)) => id |= cost_colours(m),
+            _ => {}
         }
     }
-    id | produced(c)
+    id | produced(c, false)
 }
 
 /// A card's colour identity over its faces (CR 903.4d): their union.
@@ -666,7 +702,7 @@ pub fn deck_facts(name: gx_prog::table::NameId, faces: &[&Card]) -> gx_prog::car
     use gx_prog::card::{DeckFacts, Identity, LandTypes};
     let mut f = DeckFacts::new(name);
     f.identity = Identity::from_bits(identity_of(faces));
-    f.produces = Identity::from_bits(faces.iter().fold(0, |m, c| m | produced(c)));
+    f.produces = Identity::from_bits(faces.iter().fold(0, |m, c| m | produced(c, true)));
     f.land_types = LandTypes::from_bits(faces.iter().fold(0, |m, c| m | land_types(c)));
     f
 }
