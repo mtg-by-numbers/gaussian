@@ -24,7 +24,7 @@ flowchart LR
 | Measure | Value |
 |---|---|
 | Client bundle | 640 kB of script, 182 kB of style (199 kB and 30 kB gzipped) |
-| Overlay | 5 replaced files and 1 theme stylesheet; the client's other 600 files as pinned |
+| Overlay | 7 replaced files and 1 theme stylesheet; the client's other 600 files as pinned |
 | Runtime dependencies of the page | none: Svelte compiles away; no font, script or image from the network |
 | Server start with the lobby | about 4 s (the card pool is lowered and compiled once) |
 | Table start (link a program for four decks, run the bots to the first decision) | under 0.1 s on the development machine |
@@ -49,21 +49,42 @@ be declared `application/json` (`bad_content_type`), which a page on another sit
 send without a preflight the server never answers.
 
 <details>
-<summary>Full numbers: every route the client calls, 12 rows</summary>
+<summary>Full numbers: served for the reference client, 8 rows</summary>
+
+The routes the reference client calls that the lobby answers itself, from the shared
+dispatch in `crates/gx-web/src/serve.rs`; the client's other routes are under
+"Reference client routes".
+
+| Route | Answers |
+|---|---|
+| `GET /api/tables` | every table's `TableInfo` |
+| `GET /api/tables/<id>/matches` | the one match; no token; 404 `gone` for a table that ended or a server that restarted |
+| `GET /api/tables/<id>/matches/1/view` | the seat's view with its pending decision; 401 `unauthorized` for a wrong token |
+| `GET /api/tables/<id>/matches/1/events?since=` | the log from a sequence number |
+| `GET /api/tables/<id>/matches/1/pending` | the seat's pending decision; 409 `conflict` when none is pending |
+| `POST /api/tables/<id>/matches/1/intent` | an answer `{"seq","player","choices"}`, by bearer token |
+| `POST /api/tables/<id>/matches/1/undo` | 409 `unsupported`: undo is not offered |
+| `GET /api/stream`, `POST /api/subscribe`, `/api/unsubscribe` | the event stream and its focus (token for the stream, session id for the focus) |
+
+</details>
+
+<details>
+<summary>Full numbers: test and script routes, 9 rows</summary>
+
+The routes the reference client does not call, from `crates/gx-web/src/lobby.rs` and
+`serve.rs`: what a test or a script uses to list, import and check decks, start a table
+and concede.
 
 | Route | Answers |
 |---|---|
 | `GET /api/lobby` | what this server offers: card release, card data, saved decks kept, art, tables in play and the cap |
-| `GET /api/decks` | every deck: id, name, commander, colour identity, card count, `playable`, unsupported count, `problem` |
 | `GET /api/decks/<id>` | one deck and its cards, each with the engine's verdict and the card data's facts; 404 `unknown_deck` |
 | `POST /api/decks` | import `{"name","commander","list"}`: 400 `bad_deck` (unknown names, up to ten shown), 409 `no_carddb`, 413 over 16 KiB; a list that fails the deck check is answered with its reasons and `"saved":false`, and is not kept; a kept deck's answer carries its `owner` token |
 | `DELETE /api/decks/<id>` | delete an imported deck and its file, with its `owner` token; 401 `unauthorized` without it, 403 `built_in` for a built-in deck, 404 `unknown_deck` |
 | `GET /api/card?name=` | one card's facts by a name the seat can already see |
 | `POST /api/tables` | start `{"deck","bots":3}`: 400 `unknown_deck`, `unplayable`, `seats`; 429 `table_limit` (every table is fresh, or in play); gives `id`, `token`, `join` |
-| `GET /api/tables/<id>/matches/1/view` | the seat's view with its pending decision; 401 a wrong token, 404 `gone` |
-| `GET /api/tables/<id>/matches/1/events?since=` | the log from a sequence number |
-| `POST /api/tables/<id>/matches/1/intent` | an answer `{"seq","player","choices"}` |
-| `POST /api/concede?token=` | the seat concedes (CR 104.3a) |
+| `POST /api/table` | a new table for the seat's token with an optional `deck` for the human seat: 401 without the token, 409 `unsupported` when the table takes no deck, 413 over 4 KiB, 400 `too_many` over 100 names or `refused` |
+| `POST /api/concede?token=` | the seat concedes (CR 104.3a); the bots play to the end |
 | `GET /art/<set>/<number>` | a local art file, only with `--art DIR`; otherwise 404 and the page draws its placeholder |
 
 </details>
@@ -206,6 +227,16 @@ the system or `?theme=light`, remembered), and adds one focus ring and the hover
 disabled and busy states. Replaced files: `index.html` (title, no downloaded fonts, the
 card-facts base `/api`), `src/main.ts` (loads the theme), `PlayVsBot.svelte` (reads
 `capabilities.offer`; a pod gets a deck dropdown), `Overview.svelte` (the masthead) and
-`SiteFooter.svelte` (names this engine and says no card images are served). The
-overlay's `e2e/gaussian.spec.ts` drives a real `gx-web` through the lobby and a game
-and takes the screenshots.
+`SiteFooter.svelte` (names this engine and says card images are shown only when the
+server's operator provides them) with its unit test `SiteFooter.svelte.test.ts`, and
+`Transcript.scroll.test.ts`, whose paused-log test waits for the live follow scroll to
+settle before it pauses (#659: the queued scroll to the tail otherwise lands after the
+cursor row was scrolled into view). Under 720 px the stylesheet makes the game table
+one column (the hand in a full-width band under the identity bay and the action cluster,
+the rail below the board) and the hand scrolls sideways inside that band: the cards sit
+side by side at their own width, the band snaps card to card, each card's controls stay
+on the card, and the page never scrolls sideways. It hides the Protocol setting, since
+the server serves Native only. The overlay's `e2e/gaussian.spec.ts` drives a real `gx-web` through the lobby and a game
+and takes the screenshots, at 1280x720 and 390x844; the narrow run holds the hand to
+eight cards and checks the last card's controls. It runs against a `gx-web` with the card
+release, not `--demo`, which serves one table and no lobby.
