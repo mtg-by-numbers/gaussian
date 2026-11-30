@@ -9,6 +9,10 @@
 //! at layer 6 (CR 613.1f), a control change at layer 2 (CR 613.1b), the
 //! scope mapped onto `ce::part::Filter` field by field.
 //!
+//! A part whose scope needs a filter atom past the five tests also holds
+//! a program filter, in a table sorted by (routine, part) (06 "Static
+//! scopes").
+//!
 //! Cost: the `Static` lists are built once with the program; a read is two
 //! vector indexes. A card with no static answers an empty slice, which is
 //! all a program of the proof-of-concept decks ever answers.
@@ -27,6 +31,8 @@ pub const END: u16 = 0x4000;
 /// The statics of every card, by card id - 1.
 pub struct Statics {
     by_card: Vec<Vec<Static>>,
+    /// The program filters of scopes that need one, by (routine, part).
+    filters: Vec<(u16, u8, gx_prog::filter::Filter)>,
 }
 
 /// The `gx-view` part of one compiled part row.
@@ -64,6 +70,7 @@ impl Statics {
     /// ids would pass [`END`] is an error (at most 1,023 cards have room).
     pub fn of(rows: &[Row]) -> Result<Self, String> {
         let mut by_card = Vec::with_capacity(rows.len());
+        let mut filters = Vec::new();
         for (k, r) in rows.iter().enumerate() {
             let mut v = Vec::with_capacity(r.statics.len());
             for (i, s) in r.statics.iter().enumerate() {
@@ -72,6 +79,12 @@ impl Statics {
                     .and_then(|x| x.checked_add(usize::from(BASE) + i))
                     .filter(|&x| x < usize::from(END))
                     .ok_or_else(|| format!("card {} has no room for static routine ids", k + 1))?;
+                // Routine ids ascend with (card, i), so the table is sorted.
+                for (k, p) in s.parts.iter().enumerate() {
+                    if let Some(f) = p.scope.prog {
+                        filters.push((routine as u16, k as u8, f));
+                    }
+                }
                 v.push(Static {
                     routine: routine as u16,
                     parts: u8::try_from(s.parts.len()).map_err(|e| e.to_string())?,
@@ -80,7 +93,7 @@ impl Statics {
             }
             by_card.push(v);
         }
-        Ok(Self { by_card })
+        Ok(Self { by_card, filters })
     }
 
     /// The statics of card id `card`, in printed order.
@@ -92,17 +105,20 @@ impl Statics {
     }
 
     /// Whether some static's scope carries a program filter
-    /// (`Program::has_part_filters`): none yet (the w7-filters brief keeps
-    /// the table).
+    /// (`Program::has_part_filters`): a fact of the table, so a program with
+    /// none keeps the layer walk on its five tests.
     pub fn has_part_filters(&self) -> bool {
-        false
+        !self.filters.is_empty()
     }
 
     /// The program filter of part `part` of static routine `routine`
-    /// (`Program::part_filter`): none yet (the w7-filters brief).
+    /// (`Program::part_filter`), by binary search of the sorted table.
     pub fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
-        let _ = (routine, part);
-        None
+        let i = self
+            .filters
+            .binary_search_by_key(&(routine, part), |&(r, p, _)| (r, p))
+            .ok()?;
+        self.filters.get(i).map(|x| &x.2)
     }
 
     /// Part `part` of static routine `routine`.

@@ -19,11 +19,12 @@
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::filter::{Refusal, type_bit};
+use crate::filter::{Refusal, Site, Subtypes, type_bit};
 use crate::layout::keyword_bit;
 use gx_ir::change::{Amount, Change};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation, Zone};
 use gx_ir::statics::{Scope as IrScope, StaticAbility};
+use gx_prog::op::spec::{chars_field as cf, facet as f};
 
 /// Statics a face may have: routine ids are `base + card * 8 + i`.
 pub const MAX_STATICS: usize = 8;
@@ -52,6 +53,11 @@ pub struct Scope {
     pub ctl: Rel,
     /// Excludes the source ("other").
     pub other: bool,
+    /// The whole scope as a program filter, tested beside the five tests
+    /// when the scope needs an atom they lack (06 "Static scopes"). The five
+    /// fields then stay at "any": the filter carries the type, the
+    /// controller relation and "other" too.
+    pub prog: Option<gx_prog::filter::Filter>,
 }
 
 impl Scope {
@@ -61,6 +67,7 @@ impl Scope {
         types_any: 0,
         ctl: Rel::Any,
         other: false,
+        prog: None,
     };
 }
 
@@ -145,8 +152,30 @@ fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// The scope of a battlefield set whose filter has an atom past the walk's
+/// five tests: the whole filter as a program filter, tested on each member
+/// the walk considers (CR 611.3a). An atom whose data changes without a walk
+/// refuses: tapped and attacking (`chars/patch.rs` patches those without
+/// one) and a power or toughness compare (a layer-7 dependency, CR 613.8).
+fn program_scope(filter: &Filter, st: &Subtypes) -> Result<Scope, Refusal> {
+    let pf = crate::filter::compile(filter, Site::Other, st)?;
+    if pf.self_reads & f::TAPPED != 0 {
+        return Err(atom("tapped"));
+    }
+    if pf.self_reads & f::COMBAT != 0 {
+        return Err(atom("attacking"));
+    }
+    if pf.chars_reads & cf::CHARS_PT != 0 {
+        return Err(atom("compare"));
+    }
+    Ok(Scope {
+        prog: Some(pf),
+        ..Scope::SET
+    })
+}
+
 /// The scope of a static on the battlefield (CR 611.3a).
-fn scope(s: &IrScope) -> Result<Scope, Refusal> {
+fn scope(s: &IrScope, st: &Subtypes) -> Result<Scope, Refusal> {
     Ok(match s {
         IrScope::This | IrScope::Objects(ObjSet::One(ObjRef::Source)) => Scope {
             self_only: true,
@@ -163,17 +192,21 @@ fn scope(s: &IrScope) -> Result<Scope, Refusal> {
             filter,
         }) => {
             let mut out = Scope::SET;
-            conjunct(filter, &mut out)?;
-            out
+            match conjunct(filter, &mut out) {
+                Ok(()) => out,
+                // Another zone stays a refusal: the walk is the battlefield's.
+                Err(why) if why == atom("zone") => return Err(why),
+                Err(_) => program_scope(filter, st)?,
+            }
         }
         IrScope::Objects(ObjSet::Zone { .. }) => return Err(atom("zone")),
     })
 }
 
-/// Compiles one static ability. The program's subtype ids are for a
-/// scope's program filter (06 "Static scopes"; unread until then).
-pub fn row(s: &StaticAbility, _st: &crate::filter::Subtypes) -> Result<StaticRow, Refusal> {
-    let sc = scope(&s.scope)?;
+/// Compiles one static ability. The program's subtype ids number a scope's
+/// program filter (06 "Static scopes").
+pub fn row(s: &StaticAbility, st: &Subtypes) -> Result<StaticRow, Refusal> {
+    let sc = scope(&s.scope, st)?;
     let parts = s
         .changes
         .iter()
