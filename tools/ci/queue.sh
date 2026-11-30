@@ -1,0 +1,386 @@
+#!/usr/bin/env bash
+# queue.sh: put pull requests on the merge queue, take them off, hold and release the queue,
+# and print (or, with --apply, run) the cutover to batches and the rollback to the native queue.
+#
+#   tools/ci/queue.sh status
+#   tools/ci/queue.sh add N...         label pull requests for the queue, refusing those not ready
+#   tools/ci/queue.sh remove N...      take the label off
+#   tools/ci/queue.sh hold "why"       record the labelled pull requests, unlabel them
+#   tools/ci/queue.sh release          label the recorded ones again, in the recorded order
+#   tools/ci/queue.sh cutover [--apply]    native queue -> batches; prints the steps, runs none without --apply
+#   tools/ci/queue.sh rollback [--apply]   batches -> native queue; the reverse
+#   tools/ci/queue.sh --help
+#
+# status is read-only. add refuses a draft, a pull request that is not open, one whose `pr`
+# check is not success, and one that changes a protected path (a prefix or file named in
+# .github/CODEOWNERS, or .mergify.yml) without the label owner-ok. It prints one line per pull
+# request, `queued #N` or `refused #N: why`, and exits 1 when any was refused.
+#
+# hold writes the state file (a reason line, then one `number<TAB>time` line per pull request, in
+# the order the label was added) and then removes the label; it refuses when the file exists.
+# release labels the recorded pull requests one second apart (GX_RELEASE_GAP), skips and names
+# any that is closed, merged or draft by then, and deletes the file.
+#
+# add also refuses, while QUEUE_ENGINE is not batch (unset means native), a pull request whose base
+# is the default branch: `refused #N: the batch queue is not live on BRANCH (QUEUE_ENGINE is native)`.
+# A pull request to another base (the lab branch) is not subject to this.
+#
+# cutover and rollback are settings only (a variable, a ruleset, labels, auto-merge); neither has
+# a pull-request step. The queue configuration must already name the default branch as its base
+# before cutover (step 1 checks it). Rollback leaves the configuration as it is: with no labelled
+# pull request and the native rule back, it does nothing.
+#
+# cutover and rollback print each step with the check that follows it, and change nothing
+# unless --apply is given. With --apply each step runs, then its check; the first step or check
+# that fails stops the tool with the remaining steps printed. They are the owner's to run.
+#
+# The two rulesets (ops/queue/ruleset-native.json, ops/queue/ruleset-batch.json) are PUT bodies
+# for the ruleset on the default branch and cannot carry comments (the API rejects unknown
+# keys), so they are described here:
+#   - ruleset-native.json restores today's rules: the merge_queue rule and the required status
+#     `gate`, no bypass actors.
+#   - ruleset-batch.json is the same without the merge_queue rule, and lets the queue app (app id
+#     10562) bypass. The required status stays `gate`. Under the batch engine only batch commits
+#     carry `gate`, so a pull request's own head never satisfies it and only the queue app, which
+#     bypasses, can merge.
+#
+# Settings (environment variables, each with a discovered default):
+#   GX_REPO          OWNER/NAME (default: the origin remote's)
+#   GX_QUEUE_LABEL   the queue label (default: queue)
+#   GX_QUEUE_STATE   the hold's state file, never in the repository (default: $HOME/.config/gaussian/queue-hold.tsv)
+#   GX_RULESET_ID    the ruleset to edit (default: the one targeting the default branch that
+#                    carries a required_status_checks rule)
+#   GX_CODEOWNERS    the protected paths file (default: .github/CODEOWNERS of this checkout)
+#   GX_OWNER_LABEL   the label that clears a protected path (default: owner-ok)
+#   GX_PR_CHECK      the pull request check add requires (default: pr)
+#   GX_BRANCH        the default branch (default: main)
+#   GX_RELEASE_GAP   seconds between the labels release adds (default: 1)
+#
+# Exit status: 0 done; 1 refused or a step failed; 2 usage or environment.
+set -u
+SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+
+usage() { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$SELF"; }
+die() { echo "queue: $*" >&2; exit 2; }
+# ghq: gh that never reads the caller's stdin, so it is safe inside a while-read loop.
+ghq() { gh "$@" </dev/null; }
+
+init() {
+	if [ -z "${GX_REPO:-}" ]; then
+		local url
+		url=$(git -C "$ROOT" remote get-url origin 2>/dev/null) || url=""
+		GX_REPO=$(printf '%s\n' "$url" | sed -E 's#^.*[:/]([^/:]+/[^/]+)$#\1#; s#\.git$##')
+		case "$GX_REPO" in */*) ;; *) die "cannot discover the repository; set GX_REPO=OWNER/NAME" ;; esac
+	fi
+	GX_QUEUE_LABEL=${GX_QUEUE_LABEL:-queue}
+	GX_QUEUE_STATE=${GX_QUEUE_STATE:-$HOME/.config/gaussian/queue-hold.tsv}
+	GX_CODEOWNERS=${GX_CODEOWNERS:-$ROOT/.github/CODEOWNERS}
+	GX_OWNER_LABEL=${GX_OWNER_LABEL:-owner-ok}
+	GX_PR_CHECK=${GX_PR_CHECK:-pr}
+	GX_BRANCH=${GX_BRANCH:-main}
+	GX_RELEASE_GAP=${GX_RELEASE_GAP:-1}
+	export GX_REPO GX_QUEUE_LABEL GX_QUEUE_STATE GX_CODEOWNERS GX_OWNER_LABEL GX_PR_CHECK GX_BRANCH GX_RELEASE_GAP
+}
+
+# ruleset_id: sets GX_RULESET_ID, finding the ruleset on the default branch with a required status.
+ruleset_id() {
+	if [ -z "${GX_RULESET_ID:-}" ]; then
+		local id
+		while read -r id; do
+			[ -n "$id" ] || continue
+			GX_RULESET_ID=$(ghq api "repos/$GX_REPO/rulesets/$id" --jq \
+				'select(.target=="branch" and ((.conditions.ref_name.include // [])|index("~DEFAULT_BRANCH")!=null) and ([.rules[].type]|index("required_status_checks")!=null))|.id') || GX_RULESET_ID=""
+			[ -n "$GX_RULESET_ID" ] && break
+		done < <(ghq api "repos/$GX_REPO/rulesets" --jq '.[]|select(.target=="branch")|.id')
+		[ -n "${GX_RULESET_ID:-}" ] || die "no ruleset on the default branch carries required_status_checks; set GX_RULESET_ID"
+	fi
+	export GX_RULESET_ID
+}
+
+has_merge_queue() { # prints true or false
+	ghq api "repos/$GX_REPO/rulesets/$GX_RULESET_ID" --jq '[.rules[].type]|index("merge_queue")!=null'
+}
+
+check_numbers() {
+	local n
+	[ $# -gt 0 ] || die "usage: queue.sh VERB N..."
+	for n in "$@"; do [[ $n =~ ^[0-9]+$ ]] || die "bad pull request number '$n'"; done
+}
+
+# queued: the labelled open pull requests, "number<TAB>time", in order of labelling.
+queued() {
+	local n when
+	while read -r n; do
+		[ -n "$n" ] || continue
+		when=$(ghq api "repos/$GX_REPO/issues/$n/events" --paginate --jq \
+			".[]|select(.event==\"labeled\" and .label.name==\"$GX_QUEUE_LABEL\")|.created_at" | tail -n 1)
+		printf '%s\t%s\n' "${when:-0}" "$n"
+	done < <(ghq pr list --repo "$GX_REPO" --label "$GX_QUEUE_LABEL" --state open --limit 200 --json number --jq '.[].number') |
+		sort -t$'\t' -k1,1 -k2,2n | awk -F'\t' '{print $2 "\t" $1}'
+}
+
+pr_state() { # prints "STATE isDraft"
+	ghq pr view "$1" --repo "$GX_REPO" --json state,isDraft --jq '.state+" "+(.isDraft|tostring)'
+}
+
+protected_patterns() {
+	[ -r "$GX_CODEOWNERS" ] || die "cannot read $GX_CODEOWNERS"
+	awk '!/^[[:space:]]*(#|$)/ {print $1}' "$GX_CODEOWNERS"
+	echo ".mergify.yml"
+}
+
+# protected_hit FILE...: prints the first file inside a protected path, else nothing.
+protected_hit() {
+	local pats p f
+	pats=$(protected_patterns) || exit 2
+	for f in "$@"; do
+		while read -r p; do
+			[ -n "$p" ] || continue
+			p=${p#/}
+			case "$p" in
+			*/) [[ $f == "$p"* ]] && { echo "$f"; return 0; } ;;
+			*) { [ "$f" = "$p" ] || [[ $f == "$p"/* ]]; } && { echo "$f"; return 0; } ;;
+			esac
+		done <<<"$pats"
+	done
+	return 0
+}
+
+# try_add N: prints one line; returns 1 when refused.
+try_add() {
+	local n=$1 st dr why="" base engine check labels files hit
+	read -r st dr <<<"$(pr_state "$n")"
+	if [ "${st:-}" != OPEN ]; then
+		why="not open (${st:-unknown})"
+	elif [ "$dr" = true ]; then
+		why="draft"
+	else
+		base=$(ghq pr view "$n" --repo "$GX_REPO" --json baseRefName --jq .baseRefName)
+		engine=$(ghq variable get QUEUE_ENGINE --repo "$GX_REPO" 2>/dev/null) || engine=""
+		if [ "${engine:-native}" != batch ] && [ "$base" = "$GX_BRANCH" ]; then
+			why="the batch queue is not live on $GX_BRANCH (QUEUE_ENGINE is ${engine:-native})"
+		fi
+	fi
+	if [ -z "$why" ]; then
+		check=$(ghq pr view "$n" --repo "$GX_REPO" --json statusCheckRollup --jq \
+			"[.statusCheckRollup[]|select((.name // .context)==\"$GX_PR_CHECK\")|(.conclusion // .state)]|first // \"none\"")
+		[ "$check" = SUCCESS ] || why="check $GX_PR_CHECK is ${check:-none}, not success"
+	fi
+	if [ -z "$why" ]; then
+		mapfile -t files < <(ghq api "repos/$GX_REPO/pulls/$n/files" --paginate --jq '.[].filename')
+		hit=$(protected_hit "${files[@]}")
+		if [ -n "$hit" ]; then
+			labels=$(ghq pr view "$n" --repo "$GX_REPO" --json labels --jq '.labels[].name')
+			grep -qx "$GX_OWNER_LABEL" <<<"$labels" || why="changes protected path $hit without the label $GX_OWNER_LABEL"
+		fi
+	fi
+	if [ -n "$why" ]; then
+		echo "refused #$n: $why"
+		return 1
+	fi
+	ghq pr edit "$n" --repo "$GX_REPO" --add-label "$GX_QUEUE_LABEL" >/dev/null || { echo "refused #$n: gh could not add the label"; return 1; }
+	echo "queued #$n"
+}
+
+cmd_add() {
+	local n rc=0
+	check_numbers "$@"
+	for n in "$@"; do try_add "$n" || rc=1; done
+	return "$rc"
+}
+
+cmd_remove() {
+	local n rc=0
+	check_numbers "$@"
+	for n in "$@"; do
+		if ghq pr edit "$n" --repo "$GX_REPO" --remove-label "$GX_QUEUE_LABEL" >/dev/null; then echo "removed #$n"; else echo "failed #$n"; rc=1; fi
+	done
+	return "$rc"
+}
+
+cmd_hold() {
+	[ $# -ge 1 ] && [ -n "$1" ] || die 'usage: queue.sh hold "why"'
+	if [ -e "$GX_QUEUE_STATE" ]; then
+		echo "queue: a hold already exists ($GX_QUEUE_STATE); release it first" >&2
+		return 1
+	fi
+	local reason=${*//[$'\t\n']/ } rows n rc=0
+	rows=$(queued) || return 1
+	mkdir -p "$(dirname "$GX_QUEUE_STATE")" || return 1
+	{
+		printf 'reason\t%s\n' "$reason"
+		[ -z "$rows" ] || printf '%s\n' "$rows"
+	} >"$GX_QUEUE_STATE" || return 1
+	while IFS=$'\t' read -r n _; do
+		[ -n "$n" ] || continue
+		if ghq pr edit "$n" --repo "$GX_REPO" --remove-label "$GX_QUEUE_LABEL" >/dev/null; then echo "held #$n"; else echo "failed to unlabel #$n"; rc=1; fi
+	done <<<"$rows"
+	echo "hold: $reason ($GX_QUEUE_STATE)"
+	return "$rc"
+}
+
+cmd_release() {
+	[ -e "$GX_QUEUE_STATE" ] || { echo "queue: no hold ($GX_QUEUE_STATE)" >&2; return 1; }
+	local n st dr first=1 rc=0
+	while IFS=$'\t' read -r n _; do
+		{ [ -n "$n" ] && [ "$n" != reason ]; } || continue
+		read -r st dr <<<"$(pr_state "$n")"
+		if [ "${st:-}" != OPEN ]; then
+			echo "skipped #$n: ${st:-unknown}"
+			continue
+		elif [ "$dr" = true ]; then
+			echo "skipped #$n: draft"
+			continue
+		fi
+		[ "$first" = 1 ] || sleep "$GX_RELEASE_GAP"
+		first=0
+		if ghq pr edit "$n" --repo "$GX_REPO" --add-label "$GX_QUEUE_LABEL" >/dev/null; then echo "released #$n"; else echo "failed to relabel #$n"; rc=1; fi
+	done <"$GX_QUEUE_STATE"
+	[ "$rc" = 0 ] || { echo "queue: some labels failed; the hold file is kept" >&2; return 1; }
+	rm -f "$GX_QUEUE_STATE"
+	echo "release: done"
+}
+
+cmd_status() {
+	local engine v n t key val
+	engine=$(ghq variable get QUEUE_ENGINE --repo "$GX_REPO" 2>/dev/null) || engine=""
+	echo "engine: ${engine:-native}"
+	ruleset_id
+	echo "ruleset: $GX_RULESET_ID, merge_queue rule: $(has_merge_queue)"
+	echo "queued (in order of labelling):"
+	local rows
+	rows=$(queued)
+	if [ -z "$rows" ]; then echo "  none"; else
+		while IFS=$'\t' read -r n t; do echo "  #$n  labelled $t"; done <<<"$rows"
+	fi
+	if [ -e "$GX_QUEUE_STATE" ]; then
+		echo "hold: $GX_QUEUE_STATE"
+		while IFS=$'\t' read -r key val; do
+			if [ "$key" = reason ]; then echo "  reason: $val"; elif [ -n "$key" ]; then echo "  #$key  labelled $val"; fi
+		done <"$GX_QUEUE_STATE"
+	else
+		echo "hold: none"
+	fi
+	for v in GX_BATCH_RUNS_ON GX_PR_RUNS_ON GX_TEST_SHARDS GX_BENCH_SHARDS; do
+		val=$(ghq variable get "$v" --repo "$GX_REPO" 2>/dev/null) || val=""
+		echo "$v: ${val:-(unset)}"
+	done
+}
+
+# ---- cutover and rollback: a list of steps, each a command and the check that follows it.
+
+STEP_DESC=()
+STEP_CMD=()
+STEP_CHECK=()
+step() { STEP_DESC+=("$1"); STEP_CMD+=("$2"); STEP_CHECK+=("$3"); }
+
+# Commands are text with @Q@ standing for this tool; printed as tools/ci/queue.sh, run as $SELF.
+show() { printf '%s' "${1//@Q@/tools/ci/queue.sh}"; }
+
+print_steps() { # print_steps FROM
+	local i
+	for ((i = $1; i < ${#STEP_DESC[@]}; i++)); do
+		echo "step $((i + 1)): ${STEP_DESC[$i]}"
+		echo "  run:   $(show "${STEP_CMD[$i]}")"
+		echo "  check: $(show "${STEP_CHECK[$i]}")"
+	done
+}
+
+run_steps() { # run_steps: the first failure stops the tool and prints the rest
+	local i cmd
+	cd "$ROOT" || exit 2
+	for ((i = 0; i < ${#STEP_DESC[@]}; i++)); do
+		echo "step $((i + 1)): ${STEP_DESC[$i]}"
+		echo "  run:   $(show "${STEP_CMD[$i]}")"
+		cmd=${STEP_CMD[$i]//@Q@/\"\$SELF\"}
+		if ! eval "$cmd"; then
+			echo "queue: step $((i + 1)) FAILED; stopping. Remaining steps, not run:"
+			print_steps $((i + 1))
+			return 1
+		fi
+		cmd=${STEP_CHECK[$i]//@Q@/\"\$SELF\"}
+		echo "  check: $(show "${STEP_CHECK[$i]}")"
+		if ! eval "$cmd"; then
+			echo "queue: check after step $((i + 1)) FAILED; stopping. Remaining steps, not run:"
+			print_steps $((i + 1))
+			return 1
+		fi
+		echo "  ok"
+	done
+}
+
+plan_cutover() {
+	local n nq cfg autos
+	nq="test \"\$(gh api graphql -f query='{repository(owner:\"${GX_REPO%/*}\",name:\"${GX_REPO#*/}\"){mergeQueue(branch:\"$GX_BRANCH\"){entries{totalCount}}}}' --jq '.data.repository.mergeQueue.entries.totalCount // 0')\" = 0"
+	cfg="gh api repos/$GX_REPO/contents/.mergify.yml -H 'Accept: application/vnd.github.raw' | grep -Eq \"base(=|~=)[^#]*\\b$GX_BRANCH\\b\""
+	step "precondition, read-only: the native queue is empty; no hold exists; the queue configuration on $GX_BRANCH must already name base $GX_BRANCH (if not, land that change first)" \
+		"$nq && test ! -e \"$GX_QUEUE_STATE\" && $cfg" "true"
+	step "hold the queue" '@Q@ hold "cutover"' "test -e \"$GX_QUEUE_STATE\""
+	step "the batch engine" "gh variable set QUEUE_ENGINE --body batch --repo $GX_REPO" \
+		"test \"\$(gh variable get QUEUE_ENGINE --repo $GX_REPO)\" = batch"
+	step "the ruleset: no merge_queue rule, the queue app may bypass" \
+		"gh api -X PUT repos/$GX_REPO/rulesets/$GX_RULESET_ID --input ops/queue/ruleset-batch.json" \
+		"test \"\$(gh api repos/$GX_REPO/rulesets/$GX_RULESET_ID --jq '[.rules[].type]|index(\"merge_queue\")!=null')\" = false"
+	autos=$(ghq pr list --repo "$GX_REPO" --state open --limit 200 --json number,autoMergeRequest --jq '.[]|select(.autoMergeRequest!=null)|.number') || autos=""
+	for n in $autos; do
+		step "pull request #$n: auto-merge off, label on" "gh pr merge $n --disable-auto --repo $GX_REPO && @Q@ add $n" \
+			"gh pr view $n --repo $GX_REPO --json labels --jq '.labels[].name' | grep -qx $GX_QUEUE_LABEL"
+	done
+	step "release the held pull requests" "@Q@ release" "test ! -e \"$GX_QUEUE_STATE\""
+}
+
+plan_rollback() {
+	local n rows
+	rows=$(queued | cut -f1)
+	step "refuse when a hold exists" "test ! -e \"$GX_QUEUE_STATE\"" "test ! -e \"$GX_QUEUE_STATE\""
+	step "hold the queue" '@Q@ hold "rollback"' "test -e \"$GX_QUEUE_STATE\""
+	step "the native engine" "gh variable set QUEUE_ENGINE --body native --repo $GX_REPO" \
+		"test \"\$(gh variable get QUEUE_ENGINE --repo $GX_REPO)\" = native"
+	step "the ruleset: the merge_queue rule back, no bypass" \
+		"gh api -X PUT repos/$GX_REPO/rulesets/$GX_RULESET_ID --input ops/queue/ruleset-native.json" \
+		"test \"\$(gh api repos/$GX_REPO/rulesets/$GX_RULESET_ID --jq '[.rules[].type]|index(\"merge_queue\")!=null')\" = true"
+	for n in $rows; do
+		step "pull request #$n: label off, auto-merge on" "@Q@ remove $n && gh pr merge $n --auto --squash --repo $GX_REPO" \
+			"test \"\$(gh pr view $n --repo $GX_REPO --json autoMergeRequest --jq '.autoMergeRequest!=null')\" = true"
+	done
+	step "drop the hold file without labelling anything again" "rm -f \"$GX_QUEUE_STATE\"" "test ! -e \"$GX_QUEUE_STATE\""
+}
+
+cmd_switch() { # cutover|rollback [--apply]
+	local which=$1 apply=0 a
+	shift
+	for a in "$@"; do
+		case "$a" in
+		--apply) apply=1 ;;
+		*) die "usage: queue.sh $which [--apply]" ;;
+		esac
+	done
+	ruleset_id
+	"plan_$which"
+	if [ "$apply" = 1 ]; then
+		echo "$which: applying"
+		run_steps
+	else
+		echo "$which: the steps, nothing run (add --apply to run them)"
+		print_steps 0
+	fi
+}
+
+case "${1:-}" in
+-h | --help) usage; exit 0 ;;
+"") usage >&2; exit 2 ;;
+esac
+verb=$1
+shift
+command -v gh >/dev/null 2>&1 || die "gh not found"
+init
+case "$verb" in
+status) cmd_status ;;
+add) cmd_add "$@" ;;
+remove) cmd_remove "$@" ;;
+hold) cmd_hold "$@" ;;
+release) cmd_release ;;
+cutover | rollback) cmd_switch "$verb" "$@" ;;
+*) usage >&2; exit 2 ;;
+esac
