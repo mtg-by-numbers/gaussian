@@ -1,13 +1,38 @@
-//! `gx-ir::casting`: the typed IR: alternative and additional ways to cast a spell (CR 601.2b, 118.9).
+//! `gx-ir::casting`: the typed IR: ways to cast a spell other than the printed one (CR 601.2b, 601.2f, 118.9, 702.34a).
 //!
-//! A placeholder: the `casting` family replaces [`Casting`]'s one field with its
-//! design. Nothing lowers to it yet, so no card reaches it.
+//! A [`Casting`] is one ability of a card that changes how it is cast: it
+//! may be cast from its owner's graveyard for another cost and exiled
+//! afterwards (flashback, CR 702.34a), it costs less (CR 601.2f, 118.7), or
+//! it costs more mana (an additional cost, CR 601.2b). Amounts are
+//! constants; an amount that counts something, a cost with a part that is
+//! not mana and a condition on the way to cast are refused when lowering.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-/// One way to cast.
+use crate::effect::Mana;
+
+/// Mana moved by a cost: `None` is generic mana, `Some` a coloured type;
+/// counts are constants (the same shape as a cost modifier's pips).
+pub type Pips = Vec<(Option<Mana>, u8)>;
+
+/// The cost of a flashback permission (CR 702.34a).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Casting {
-    /// Reserved until the family's design replaces it.
-    pub reserved: u8,
+pub enum FlashCost {
+    /// A mana cost written on the card ("Flashback {3}{R}").
+    Mana(Pips),
+    /// The card's own mana cost ("Flashback: its mana cost").
+    Printed,
+}
+
+/// One way to cast, for the card that has it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Casting {
+    /// CR 702.34a: its owner may cast it from their graveyard for `FlashCost`
+    /// and it is exiled when it leaves the stack.
+    Flashback(FlashCost),
+    /// CR 601.2f, 118.7: this spell costs this much less to cast, from
+    /// wherever it is cast.
+    ReduceSelf(Pips),
+    /// CR 601.2b, 601.2f: this spell costs this much more mana to cast.
+    AdditionalMana(Pips),
 }
