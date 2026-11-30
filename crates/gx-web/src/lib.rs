@@ -25,5 +25,6 @@ pub mod http;
 pub mod lobby;
 pub mod out;
 pub mod pool;
+pub mod reference;
 pub mod serve;
 pub mod table;

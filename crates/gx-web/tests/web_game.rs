@@ -509,7 +509,8 @@ fn choose_manual(d: &Value, view: &Value, land_turn: &mut i64, seen: &mut Seen) 
     }
     if opts.iter().any(|o| st(o, "kind") == "x") {
         seen.xs += 1;
-        return vec![opts.iter().map(|o| int(o, "index")).max().unwrap_or(0)];
+        let xs = opts.iter().filter(|o| st(o, "kind") == "x");
+        return vec![xs.map(|o| int(o, "index")).max().unwrap_or(0)];
     }
     choose(d, view, land_turn)
 }

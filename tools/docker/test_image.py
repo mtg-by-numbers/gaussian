@@ -7,8 +7,9 @@ Checks deploy/docker/{Dockerfile,compose.yaml,entrypoint.sh,.env.example} and
 every flag the image passes it exist in gx-web's argument parser, the port is one
 number everywhere, the toolchain pin matches rust-toolchain.toml, the compose port
 binding is loopback, every COPY source exists, the base images are pinned by
-digest, the browser client is built from this repository's web/. A failure names the file
-and line.
+digest, the browser client is the reference project's web client at the commit
+tools/spike/pins.toml pins, with the overlay in deploy/client/ that tools/web/client.sh
+also applies. A failure names the file and line.
 """
 
 import os
@@ -23,6 +24,7 @@ ENV = "deploy/docker/.env.example"
 WORKFLOW = ".github/workflows/image.yml"
 PARSER = "crates/gx-web/src/bin/gx-web.rs"
 SERVE = "crates/gx-web/src/serve.rs"
+REFERENCE = "crates/gx-web/src/reference/mod.rs"  # the reference client's routes, tried first
 PORT = "8080"
 
 
@@ -83,8 +85,9 @@ class ImageFiles(unittest.TestCase):
         n, m = find(DOCKERFILE, r"127\.0\.0\.1:(\d+)(/\S*)")
         self.assertEqual(m.group(1), PORT, f"{DOCKERFILE}:{n}: the healthcheck probes :{m.group(1)}, expected {PORT}")
         leaf = m.group(2).rstrip("/").split("/")[-1]
-        self.assertTrue(f'["{leaf}"]' in read(SERVE) and m.group(2).startswith("/api/"),
-                        f"{DOCKERFILE}:{n}: healthcheck route {m.group(2)} is not a route of {SERVE}")
+        routes = read(SERVE) + read(REFERENCE)
+        self.assertTrue(f'["{leaf}"]' in routes and m.group(2).startswith("/api/"),
+                        f"{DOCKERFILE}:{n}: healthcheck route {m.group(2)} is not a route of {SERVE} or {REFERENCE}")
         n, m = find(ENTRY, r"sed -u")
         self.assertIn(f":{PORT}/", m.string, f"{ENTRY}:{n}: the join-line rewrite does not name :{PORT}")
 
@@ -126,17 +129,23 @@ class ImageFiles(unittest.TestCase):
             if m:
                 self.assertTrue(m.group(1).startswith("${"), f"{DOCKERFILE}:{n}: FROM {m.group(1)} is not a pinned ARG")
 
-    def test_the_client_is_built_from_this_repository(self):
-        n, m = find(DOCKERFILE, r"^COPY\s+web/package\.json\s+web/package-lock\.json")
-        self.assertTrue(os.path.exists(os.path.join(ROOT, "web/package-lock.json")), f"{DOCKERFILE}:{n}: web/package-lock.json is missing")
+    def test_the_client_is_the_pinned_reference_client_with_the_overlay(self):
+        pins = read("tools/spike/pins.toml")
+        want = re.search(r'\[gorge\]\s*\nsha = "([0-9a-f]{40})"', pins).group(1)
+        n, m = find(DOCKERFILE, r"^ARG GORGE_REF=([0-9a-f]+)$")
+        self.assertEqual(m.group(1), want, f"{DOCKERFILE}:{n}: GORGE_REF {m.group(1)} but tools/spike/pins.toml pins {want}")
+        find(DOCKERFILE, r"^ADD https://codeload\.github\.com/\S+/tar\.gz/\$\{GORGE_REF\}")
+        find(DOCKERFILE, r"sha256sum -c /src/replaced\.sha256")
+        find(DOCKERFILE, r"^COPY deploy/client/overlay/ web/$")
         find(DOCKERFILE, r"npm ci")
-        find(DOCKERFILE, r"^COPY --from=client /src/web/dist/ /app/web/")
-        for rel in (DOCKERFILE, COMPOSE, ENV):
-            for n, t in lines(rel):
-                self.assertNotRegex(t, r"GORGE_REF|codeload\.github\.com", f"{rel}:{n}: the client is built from web/, not downloaded")
-        ignore = read(".dockerignore")
-        for need in ("web/node_modules", "web/dist"):
-            self.assertIn(need, ignore, f".dockerignore: does not exclude {need}")
+        find(DOCKERFILE, r"^COPY --from=client /src/server/gorged/webdist/ /app/web/")
+        self.assertFalse(os.path.exists(os.path.join(ROOT, "web")), "web/: the client is not kept in this repository")
+        for line in read("deploy/client/replaced.sha256").splitlines():
+            rel = line.split()[-1]
+            self.assertTrue(os.path.exists(os.path.join(ROOT, "deploy/client/overlay", rel)), f"deploy/client/replaced.sha256: {rel} has no overlay file")
+        script = read("tools/web/client.sh")
+        for need in ("deploy/client/overlay", "replaced.sha256", "tools/spike/pins.toml"):
+            self.assertIn(need, script, f"tools/web/client.sh: does not use {need}")
 
     def test_the_card_fetch_is_the_repositorys(self):
         for src in ("tools/cards/fetch.sh", "crates/gx-front/src/ogram.rs", "tools/spike/pins.toml"):

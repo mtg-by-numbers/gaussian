@@ -1,27 +1,30 @@
 # The browser client and its lobby
 
-gaussian's own browser client lives in `web/` (Svelte, Vite, TypeScript) and is
-served by `gx-web` (`crates/gx-web`). A visitor opens `/`, picks a deck, and starts a
-four-seat Commander table: their seat and three bots, 40 life each (CR 903.7). The
-server is authoritative: the page sends intents (a deck id, a seat count, an answer's
-index) and the server checks every one. Terms: [glossary](../glossary.md); the table
+The browser client is the reference web client (the gorge project's `web/`, Apache-2.0),
+built at the commit `tools/spike/pins.toml` pins with gaussian's facelift overlay
+(`deploy/client/overlay/`) and served by `gx-web` (`crates/gx-web`); none of the
+client's own source is kept here. A visitor opens `/`, picks a deck from the
+dropdown or pastes a list, and starts a four-seat Commander table: their seat and
+three bots, 40 life each (CR 903.7). The server is authoritative: the page sends
+intents (a deck id, a pasted list, an answer's index) and the server checks every one. Terms: [glossary](../glossary.md); the table
 protocol is [17](17-wire-protocol.md), "Adapter to the reference web client"; the
 image is [20](20-container-image.md).
 
 ```mermaid
 flowchart LR
   L["Lobby /"]:::key -->|"GET /api/decks"| D[("deck store")]:::store
-  L -->|"POST /api/tables<br/>deck, bots = 3"| S["gx-web:<br/>check, link, seat"]:::engine
+  L -->|"POST /api/decks/check<br/>a pasted list"| S
+  L -->|"POST /api/games<br/>deck id or list, 4 seats"| S["gx-web:<br/>check, link, seat"]:::engine
   S -->|"join link + seat token"| T["Table /t/id"]:::key
   T -->|"GET view, POST intent"| S
-  L -->|"/decks/id"| V["Deck view"]
-  V -->|"GET /api/decks/id"| D
+  T -->|"GET /api/cards/named"| C
   D -. "card facts" .-> C[("card data set<br/>GX_CARDDB, read only")]:::store
 ```
 
 | Measure | Value |
 |---|---|
-| Client bundle | 90 kB of script, 19 kB of style (32 kB and 5 kB gzipped) |
+| Client bundle | 640 kB of script, 182 kB of style (199 kB and 30 kB gzipped) |
+| Overlay | 5 replaced files and 1 theme stylesheet; the client's other 600 files as pinned |
 | Runtime dependencies of the page | none: Svelte compiles away; no font, script or image from the network |
 | Server start with the lobby | about 4 s (the card pool is lowered and compiled once) |
 | Table start (link a program for four decks, run the bots to the first decision) | under 0.1 s on the development machine |
@@ -127,11 +130,68 @@ from the engine's pinned card release. Facts join the engine's cards by Oracle i
 none is written to a tracked file. The SQLite file is not read: the `public/` files
 carry every fact the client shows.
 
-## The page
+## Reference client routes
 
-The client is plain components over a few shared tokens: a book serif for names and
-numbers, the system sans for the interface, a cool paper ground and a brass mark for
-whose turn it is. Every decision is answerable by keyboard (1 to 9 pick, P passes, Enter
-confirms, arrows move between choices), focus is always visible, every mana symbol has
-its own shape and letter, light and dark follow the system or a chosen theme, and motion
-stops when reduced motion is asked for.
+The client calls the reference project's routes; `gx-web` answers them in that
+client's shapes from a module of their own (`crates/gx-web/src/reference/`) over the
+deck store, the lobby tables and the card data above. A game is always four-seat
+Commander with one person: whatever else the client may ask for (another format or
+seat count, a bot deck, another bot policy, a paired bot, a mulligan allowance,
+substituted cards) is refused by name with 400, never quietly replaced. The tokenless
+`POST`s take the same `Host`, `Origin` and JSON rule as the lobby's own. What gaussian
+cannot supply is said through `GET /api/capabilities`: no draft events, no paired
+bots, and an `offer` (formats, seats, mulligans, whether a pod takes the person's
+deck) that the lobby panel reads to show only those choices.
+
+```mermaid
+flowchart LR
+  P["lobby panel"]:::key -->|"capabilities.offer"| O["Commander, 4 seats,<br/>your deck or a list"]
+  O -->|"POST /api/games"| G{"offered?"}
+  G -- "no: 400, by name" --> P
+  G -- yes --> K{"list playable?"}
+  K -- "no: deck_refused + report" --> P
+  K -- yes --> T["table: id, token, join"]:::engine
+```
+
+<details>
+<summary>Full numbers: the reference client's routes, 15 rows</summary>
+
+| Route | Answers |
+|---|---|
+| `GET /api/capabilities` | `events` false, `engine`, `manual_mana`, `paired_bots` empty, `offer` |
+| `GET /api/decks` | `DeckInfo[]`: `format` (`constructed` for a deck with no commander), `commander`, `refused` with the reason, plus the lobby's summary fields |
+| `GET /api/bot-policies` | the one policy the server runs (`--bots`), as the default |
+| `GET /api/stats/decks` | an empty tally: no bot-only games are played here to count |
+| `GET /api/cards/named?exact=` | name, mana cost and type line (card data set), rules text (card release); 404 `unknown_card` |
+| `POST /api/decks/check` | `DeckReport` on `{"format","text"}`: commanders, identity, `legal`, problems, unknown names, unsupported cards; nothing saved |
+| `POST /api/games` | `{"format":"commander","seats":4,"human_deck"}` or `"decks":[{"seat":0,"text"}]`; no deck draws a playable one; gives `table`, `match`, `seat`, `token`, `join` (the seed is kept back); 400 `deck_refused` with the report, `unknown_deck`, `unplayable`; 429 `table_limit` |
+| `POST /api/feedback` | 404: feedback is not collected (the page hides its badge) |
+| `GET /api/tables` | every table's `TableInfo` |
+| `GET /api/tables/<id>/matches` | the one match |
+| `GET /api/tables/<id>/matches/1/view`, `events`, `pending` | the seat's view, log and decision |
+| `POST /api/tables/<id>/matches/1/intent` | an answer, by bearer token |
+| `POST /api/tables/<id>/matches/1/undo` | 409: undo is not offered |
+| `GET /api/stream`, `POST /api/subscribe`, `/api/unsubscribe` | the event stream and its focus |
+| `GET /art/named?exact=` | 404: no card images; the client draws its placeholder |
+
+</details>
+
+## The client
+
+`tools/web/client.sh OUT` assembles the client: the pinned `web/` (downloaded, or
+copied from a local checkout named by `GX_CLIENT_SRC`) and the few files outside it
+that the client's own tests read, then the overlay, then `npm ci`; `check` runs the
+client's own type check, lint, unit tests and build. The image's client stage does the
+same ([20](20-container-image.md)). An overlay file replaces an upstream file only
+while that file's checksum is the one in `deploy/client/replaced.sha256`, so a pin bump
+that changed it stops the build instead of silently dropping an upstream fix.
+
+The facelift is a theme, not a rewrite: `src/gaussian.css` re-points the client's own
+colour, type and radius tokens at the docs site's palette (dark by default; light with
+the system or `?theme=light`, remembered), and adds one focus ring and the hover,
+disabled and busy states. Replaced files: `index.html` (title, no downloaded fonts, the
+card-facts base `/api`), `src/main.ts` (loads the theme), `PlayVsBot.svelte` (reads
+`capabilities.offer`; a pod gets a deck dropdown), `Overview.svelte` (the masthead) and
+`SiteFooter.svelte` (names this engine and says no card images are served). The
+overlay's `e2e/gaussian.spec.ts` drives a real `gx-web` through the lobby and a game
+and takes the screenshots.

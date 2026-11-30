@@ -140,7 +140,7 @@ impl<P: Program> Hub<P> {
         core::iter::once(&mut self.first).chain(self.more.iter_mut())
     }
 
-    fn by_id(&mut self, id: &str) -> Option<&mut Slot<P>> {
+    pub fn by_id(&mut self, id: &str) -> Option<&mut Slot<P>> {
         self.slots_mut().find(|s| s.table.config().id == id)
     }
 
@@ -389,6 +389,7 @@ fn api<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
     sh.lock().clock += 1;
     let parts: Vec<&str> = req.path.trim_end_matches('/').split('/').skip(2).collect();
     match (req.method.as_str(), parts.as_slice()) {
+        _ if crate::reference::route(s, sh, req, &parts) => {}
         ("POST", ["subscribe"]) => subscribe(s, sh, req, true),
         ("POST", ["unsubscribe"]) => subscribe(s, sh, req, false),
         ("GET", ["tables"]) => {
@@ -396,14 +397,6 @@ fn api<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
             http::json(s, 200, &format!("[{}]", t.join(",")));
         }
         ("POST", ["tables"]) => lobby::start(s, sh, req),
-        ("GET", ["capabilities"]) => {
-            // Manual mana is offered when the table pays by hand (`--no-autopay`).
-            let manual = !sh.lock().table().config().autopay;
-            let c = format!(
-                r#"{{"events":false,"engine":"gaussian","manual_mana":{manual},"paired_bots":[]}}"#
-            );
-            http::json(s, 200, &c);
-        }
         ("POST", ["concede"]) => concede(s, sh, req),
         ("POST", ["table"]) => make_table(s, sh, req),
         (m, ["tables", t, rest @ ..]) => table_route(s, sh, req, m, t, rest),
@@ -522,7 +515,7 @@ fn intent<P: Program>(t: &mut Table<P>, req: &Request) -> Result<(), crate::tabl
 /// per hold of the lock, waking the streams after each slice. No other
 /// intent can start meanwhile: no decision is pending until the bots are
 /// done.
-fn bots<P: Program>(sh: &Shared<P>, id: &str) {
+pub fn bots<P: Program>(sh: &Shared<P>, id: &str) {
     loop {
         let done = sh
             .lock()
