@@ -359,7 +359,7 @@ flex_listing_cost`, 20 sources, one spell): 40,692 with the flag off,
 `payable` is monotone in the generic count, so the largest X is a
 binary search over 0 to `total`: at most 7 calls for 127 units. The `total`
 it searches is the one stage `TOTAL` locks: the spell's cost and additional
-costs under the battlefield's cost increases and reductions at X = 0 (CR 601.2f,
+costs with X and the commander tax as generic, under the battlefield's cost increases and reductions (CR 601.2f,
 118.7), so the largest X offered is one the caster can pay, and a program with no
 cost modifier pays one program read more.
 

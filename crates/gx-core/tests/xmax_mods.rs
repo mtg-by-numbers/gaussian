@@ -332,12 +332,15 @@ fn no_modifier_offers_the_plain_maximum() {
     assert_eq!(offered(BLAZE, &[], &[]), (3, true));
 }
 
-/// CR 601.2f, 118.7: "spells you cast cost {1} less" lowers the generic
-/// part of {X}{1}{R} at X = 0, so one more X is offered: 2 becomes 3.
+/// CR 601.2f, 118.7, 107.3: "spells you cast cost {1} less" reduces the
+/// total with X counted in it as generic, so one more X is offered: {X}{1}{R}
+/// 2 becomes 3, and {X}{R} (no generic but X) 3 becomes 4; the cast at the
+/// new maximum pays.
 #[test]
 fn a_reduction_raises_the_maximum() {
     assert_eq!(offered(SURGE, &[], &[]), (2, true));
     assert_eq!(offered(SURGE, &[PATRON], &[]), (3, true));
+    assert_eq!(offered(BLAZE, &[PATRON], &[]), (4, true));
 }
 
 /// CR 118.7a: "spells your opponents cast cost {1} more" lowers it: 3 becomes 2

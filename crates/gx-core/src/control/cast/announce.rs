@@ -191,18 +191,21 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let tax = command_tax(cx, f, o);
     let cells = super::super::activate::potential(cx, seat);
     let (inc, red) = super::costmods::at_total(cx, o)?;
-    let base = crate::cost::total(&spell.cost, &[spell.additional], &inc, &red);
-    let generic = base
+    // As stage `TOTAL` locks it (601.2f): X and the commander tax join the
+    // base as generic before increases and reductions apply.
+    let generic = spell
+        .cost
         .get(gx_prog::spell::GENERIC)
         .copied()
         .unwrap_or(0)
         .saturating_add(tax);
     let units = cells.units();
     let pays = |x: u8| {
-        let mut t = base;
-        if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
+        let mut b = spell.cost;
+        if let Some(g) = b.get_mut(gx_prog::spell::GENERIC) {
             *g = generic.saturating_add(x);
         }
+        let t = crate::cost::total(&b, &[spell.additional], &inc, &red);
         mana::pays(&cells, &t, 0)
     };
     let (mut lo, mut hi) = (0u8, units.min(u32::from(u8::MAX - generic)) as u8);
