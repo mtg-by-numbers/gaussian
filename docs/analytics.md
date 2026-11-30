@@ -7,7 +7,12 @@ data is [`analytics.json`](hld/spec/analytics.json), one row per commit; the des
 
 Latest row: commit `1ebcbd2`; 150 rows of history since `23ab2a7`.
 
-<!-- main-table -->
+
+<div class="stats cols3"><a class="stat" href="#rule-ledger"><span class="stat-q">Rule ids that follow</span><span class="stat-v">206</span><span class="stat-u">of 3,329 rule ids</span><span class="stat-c">+8 since the previous row</span></a><a class="stat" href="#rule-ledger"><span class="stat-q">Scenarios</span><span class="stat-v">167</span><span class="stat-u">and 150 mutants</span><span class="stat-c">+7 since the previous row; mutants unchanged</span></a><a class="stat" href="#card-reach"><span class="stat-q">Pool cards that lower</span><span class="stat-v">3,084</span><span class="stat-u">of 31,593 pool cards</span><span class="stat-c">unchanged since the previous row</span></a><a class="stat" href="#card-reach"><span class="stat-q">Pool cards that compile</span><span class="stat-v">2,864</span><span class="stat-u">of the cards that lower</span><span class="stat-c">unchanged since the previous row</span></a><a class="stat" href="#bench"><span class="stat-q">Instructions per decision</span><span class="stat-v">11,630</span><span class="stat-u">four seats, bench baseline</span><span class="stat-c">unchanged since the previous row</span></a><a class="stat" href="#reviews"><span class="stat-q">Review reports</span><span class="stat-v">23</span><span class="stat-u">133 blockers filed</span><span class="stat-c">unchanged since the previous row; blockers unchanged</span></a></div>
+
+<details>
+<summary>Full numbers: every measure: 9 rows</summary>
+
 | Measure | Now | First row | Source |
 |---|---|---|---|
 | Rule ids that follow | 206 of 3,329 | n/a | `gx-ledger` |
@@ -19,6 +24,8 @@ Latest row: commit `1ebcbd2`; 150 rows of history since `23ab2a7`.
 | Pool cards that compile | 2,864 | n/a | census pin |
 | Instructions per decision, four seats | 11,630 | n/a | bench baseline |
 | Review reports, blockers filed | 23, 133 | 0, 0 | `docs/reports/` |
+
+</details>
 
 ## Rule ledger
 

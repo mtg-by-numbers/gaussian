@@ -136,5 +136,44 @@ class Snapshot(unittest.TestCase):
         self.assertEqual((code, calls), (3, ["run"]))
 
 
+def _row(c, follows, lowered):
+    return {"commit": c * 40, "date": None, "pr": None, "scenarios": 5, "mutants": 4,
+            "ledger": {"ids": 100, "follows": follows, "partial": 0, "not-impl": 1, "n/a": 0, "deferred": 0,
+                       "four_seat_needed": 2},
+            "census": {"cards": 50, "lowered": lowered, "compiled": 3},
+            "bench": {"baseline": "a" * 40, "backend": "x", "rows": {"transition/4": 1000.0}},
+            "reviews": {"reports": 2, "findings": {"blocker": 1}}}
+
+
+class Page(unittest.TestCase):
+    def test_page_leads_with_tiles_then_a_closed_fold(self):
+        page = a.text({"rows": [_row("a", 10, 20), _row("b", 14, 20)]})
+        self.assertLess(page.index('<div class="stats'), page.index("Full numbers: every measure"))
+        self.assertEqual(page.count('class="stat"'), 6)
+        self.assertIn("+4 since the previous row", page)
+        self.assertIn("unchanged since the previous row", page)
+        self.assertIn("<details>\n<summary>Full numbers: every measure: 9 rows", page)
+        self.assertNotIn("<!-- main-table -->", page)
+
+    def test_first_row_has_no_comparison(self):
+        self.assertIn("no earlier row", a.text({"rows": [_row("a", 10, 20)]}))
+
+    def test_no_open_table_over_five_rows(self):
+        page = a.text({"rows": [_row("a", 10, 20)] + [dict(_row(chr(98 + i), 11, 20), date=f"2026-11-{10 + i}T00:00",
+                                                           pr=i) for i in range(8)]})
+        in_fold, run = False, 0
+        for line in page.split("\n"):
+            in_fold = {"<details>": True, "</details>": False}.get(line, in_fold)
+            run = run + 1 if line.startswith("|") and not in_fold else 0
+            self.assertLessEqual(run, 7, "an open table longer than five rows (plus header and rule)")
+
+    def test_thin_never_crowds_the_last_label(self):
+        for n in range(9, 200):
+            labs = [str(i) for i in range(n)]
+            kept = [i for i, l in enumerate(a.thin(labs)) if l]
+            self.assertEqual(kept[-1], n - 1)
+            self.assertGreaterEqual(kept[-1] - kept[-2], -(-n // 8))
+
+
 if __name__ == "__main__":
     unittest.main()
