@@ -121,6 +121,13 @@ class Box(unittest.TestCase):
         with open(path) as f:
             return f.read().splitlines()
 
+    def recorded(self):
+        path = os.path.join(self.home, ".config", "gaussian", "runners")
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
+            return f.read().splitlines()
+
     def org_names(self):
         return [r.split("\t")[1] for r in self.lines("org")]
 
@@ -183,6 +190,28 @@ class Bootstrap(Box):
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.org_names(), ["gaussian-runner-3", "other-7", "gaussian-runner-4", "gaussian-runner-5"])
 
+    def test_names_are_recorded_on_the_box(self):
+        rc, out = self.worker("bootstrap", "box1", "--runners", "2")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.recorded(), ["gaussian-runner-1", "gaussian-runner-2"])
+        rc, out = self.worker("bootstrap", "box1", "--runners", "2")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.recorded(), ["gaussian-runner-1", "gaussian-runner-2"])
+
+    def test_smaller_count_refuses_and_names_the_remove_command(self):
+        self.worker("bootstrap", "box1", "--runners", "3")
+        rc, out = self.worker("bootstrap", "box1", "--runners", "1", "--prefix", "gaussian-runner")
+        self.assertEqual(rc, 1, out)
+        self.assertRegex(out, r"remove box1 --runners 2")
+        self.assertEqual(self.org_names(), ["gaussian-runner-1", "gaussian-runner-2", "gaussian-runner-3"])
+        self.assertEqual(len(self.recorded()), 3)
+
+    def test_refusal_command_carries_a_custom_prefix(self):
+        self.worker("bootstrap", "box1", "--runners", "2", "--prefix", "ci")
+        rc, out = self.worker("bootstrap", "box1", "--runners", "1", "--prefix", "ci")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("remove box1 --runners 1 --prefix ci", out)
+
     def test_missing_requirement_changes_nothing(self):
         write(os.path.join(self.root, "nogroup"), "")
         rc, out = self.worker("bootstrap", "local")
@@ -244,14 +273,63 @@ class Remove(Box):
         rc, out = self.worker("remove", "box1", "--runners", "1")
         self.assertEqual(rc, 1, out)
         self.assertIn("does not answer", out)
-        rc, out = self.worker("remove", "box1", "--gone", "--runners", "1")
+        rc, out = self.worker("remove", "box1", "--gone", "--names", "gaussian-runner-1")
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.org_names(), [])
 
-    def test_gone_needs_a_count(self):
+    def test_gone_names_removes_only_the_named_of_two_boxes(self):
+        write(os.path.join(self.root, "down"), "")
+        self.org(
+            ("1", "ci-1", "online", "false", "g"), ("2", "ci-2", "online", "false", "g"),
+            ("3", "ci-3", "online", "false", "g"), ("4", "ci-4", "offline", "false", "g"),
+        )
+        rc, out = self.worker("remove", "box2", "--gone", "--prefix", "ci", "--names", "ci-3,ci-4")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.org_names(), ["ci-1", "ci-2"])
+
+    def test_gone_refuses_a_name_outside_the_prefix(self):
+        self.org(("1", "ci-1", "online", "false", "g"), ("2", "other-1", "online", "false", "g"))
+        rc, out = self.worker("remove", "box1", "--gone", "--prefix", "ci", "--names", "ci-1,other-1")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("other-1 does not start with ci-", out)
+        self.assertEqual(self.org_names(), ["ci-1", "other-1"])
+
+    def test_gone_no_longer_takes_a_count(self):
+        self.org(("1", "gaussian-runner-1", "online", "false", "g"))
+        rc, out = self.worker("remove", "box1", "--gone", "--runners", "1")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("--names", out)
+        self.assertEqual(self.org_names(), ["gaussian-runner-1"])
+
+    def test_gone_needs_names(self):
         rc, out = self.worker("remove", "box1", "--gone", "--all")
         self.assertEqual(rc, 1, out)
-        self.assertIn("--runners N", out)
+        self.assertIn("--names", out)
+        rc, out = self.worker("remove", "box1", "--gone")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("--names", out)
+
+    def test_names_without_gone_is_refused(self):
+        rc, out = self.worker("remove", "local", "--names", "gaussian-runner-1")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("--gone", out)
+
+    def test_all_removes_a_recorded_name_whose_directory_is_gone(self):
+        rc, out = self.worker("bootstrap", "box1", "--runners", "2")
+        self.assertEqual(rc, 0, out)
+        shutil.rmtree(os.path.join(self.home, "gaussian-runner", "gaussian-runner-2"))
+        self.assertEqual(self.org_names(), ["gaussian-runner-1", "gaussian-runner-2"])
+        rc, out = self.worker("remove", "box1", "--all")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.org_names(), [])
+        self.assertEqual(self.recorded(), [])
+        self.assertFalse(os.path.exists(os.path.join(self.home, "gaussian-runner", "gaussian-runner-1")))
+
+    def test_runners_n_forgets_only_what_it_removed(self):
+        self.worker("bootstrap", "box1", "--runners", "2")
+        rc, out = self.worker("remove", "box1", "--runners", "1")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.recorded(), ["gaussian-runner-1"])
 
 
 class Status(Box):

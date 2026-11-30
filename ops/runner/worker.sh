@@ -3,13 +3,17 @@
 #
 #   worker.sh check     TARGET                    # the box against what the gate needs; exit 1 if it cannot run it
 #   worker.sh bootstrap TARGET [--runners N] [--prefix NAME]
-#   worker.sh remove    TARGET [--runners N | --all] [--prefix NAME] [--gone]
+#   worker.sh remove    TARGET [--runners N | --all] [--prefix NAME]
+#   worker.sh remove    TARGET --gone --names NAME,NAME... [--prefix NAME]
 #   worker.sh status    [TARGET]
 #
 # TARGET is `local` or an ssh destination (for example an ~/.ssh/config Host); box
 # addresses come from the caller, never from this repo. ORG is --org, $GAUSSIAN_ORG, or
 # the owner of this checkout's `origin`. `gh` runs on the caller's side only and needs
-# admin:org. Tokens travel on stdin, never in argv.
+# admin:org. Tokens travel on stdin, never in argv. Each name bootstrap registers is kept, one
+# per line, in ~/.config/gaussian/runners on the box: bootstrap refuses to shrink below it,
+# and `remove --all` removes those names as well as the runner directories it finds.
+# A box that is gone cannot say which runners were its own: `remove --gone` takes their names.
 #
 # Replaceable commands (tests): GH_CMD (gh), SSH_CMD (ssh -o BatchMode=yes; called as
 # SSH_CMD TARGET CMD), RUN_CMD (a prefix for `local`), WORKER_INSTALLER (the on-box
@@ -28,9 +32,18 @@ WAIT=${WORKER_WAIT:-120}
 POLL=${WORKER_POLL:-3}
 
 # What the gate needs. Python and Node are not among them: the gate fetches the versions in
-# tools/toolchain.toml itself. The sizes are what a gate run uses with room to spare.
+# tools/toolchain.toml itself.
+# Measured with `/usr/bin/time -v bash tools/gate.sh` plus a 5 s sample of `du -sk` over the
+# new top-level /tmp entries, on a warm Bazel disk cache (the Bazel steps hit it): the run took
+# 951 s of CPU (user + system) in 584 s of wall time on a loaded machine, the largest process
+# held 1.66 GB (maximum resident set size), /tmp peaked at 0.10 GB (rounded up with the
+# 1.5 factor: 1 GB), and the work directory held target/ 1.8 GB, Bazel's output base 0.31 GB,
+# the tools cache 0.44 GB and .spike/ 0.20 GB, with the shared cargo registry 2.0 GB.
+# Estimates, kept: the disk (a cold Bazel disk cache grows towards its 60 GB cap, so the warm
+# run does not bound it), the cores (average use 1.6, the peak was not sampled) and the memory
+# (one process's peak, not the sum of the concurrent ones; Bazel's JVM is capped at 4 GB).
 MIN_WORK_GB=20
-MIN_TMP_GB=4
+MIN_TMP_GB=1
 MIN_CORES=4
 MIN_MEM_GB=8
 
@@ -58,6 +71,18 @@ boxq() { box "$1" </dev/null; }
 org_runners() {
   ghc api --paginate "orgs/$ORG/actions/runners" --jq '.runners[] | [.id, .name, .status, .busy, ([.labels[].name] | join(","))] | @tsv' \
     || die "cannot list the runners of $ORG (gh needs admin:org)"
+}
+
+STATE='$HOME/.config/gaussian/runners'
+
+# The names recorded on the target for PREFIX, in number order.
+box_recorded() {
+  boxq "cat \"$STATE\" 2>/dev/null | grep -E '^$PREFIX-[0-9]+\$' | sort -V || true"
+}
+
+# record NAME: remember a registered runner on the target (once).
+record() {
+  boxq "f=\"$STATE\"; mkdir -p \"\${f%/*}\"; grep -qxF '$1' \"\$f\" 2>/dev/null || echo '$1' >> \"\$f\""
 }
 
 # The target's runner directories for PREFIX, in number order.
@@ -158,6 +183,11 @@ cmd_check() {
 cmd_bootstrap() {
   do_check
   [ "$MISSING" -eq 0 ] || die "nothing changed"
+  local recorded
+  mapfile -t recorded < <(box_recorded)
+  if [ "$RUNNERS" -lt "${#recorded[@]}" ]; then
+    die "$TARGET has ${#recorded[@]} recorded runner(s) named $PREFIX-N, more than --runners $RUNNERS; bootstrap does not shrink. Run: $0 remove $TARGET --runners $((${#recorded[@]} - RUNNERS))${PREFIX_ARG}"
+  fi
   if [ -n "$APT_PKGS" ]; then
     say "installing $APT_PKGS"
     boxq "sudo -n apt-get update -q && sudo -n apt-get install -y -q $APT_PKGS"
@@ -174,6 +204,7 @@ cmd_bootstrap() {
 
   local have want next i name token
   mapfile -t have < <(box_runners)
+  for name in "${have[@]}"; do record "$name"; done
   want=$((RUNNERS - ${#have[@]}))
   if [ "$want" -le 0 ]; then
     say "$TARGET already has ${#have[@]} runner(s) named $PREFIX-N"
@@ -188,6 +219,7 @@ cmd_bootstrap() {
     token=$(ghc api -X POST "orgs/$ORG/actions/runners/registration-token" --jq .token) || die "no registration token"
     printf '%s' "$token" | box "GAUSSIAN_RUNNER_GROUP=$GROUP bash \"\$HOME/.cache/gaussian/install-runner.sh\" https://github.com/$ORG $name $LABELS"
     wait_online "$name"
+    record "$name"
   done
 }
 
@@ -201,15 +233,24 @@ wait_online() {
 }
 
 cmd_remove() {
-  local up=1 names=() all n id busy line token left=0 skip=" "
-  if [ "$GONE" = 1 ]; then up=0; elif ! boxq true 2>/dev/null; then die "$TARGET does not answer; if it is gone, add --gone"; fi
-  [ "$ALL" = 1 ] || [ -n "$RUNNERS" ] || die "remove needs --runners N or --all"
-  if [ "$up" = 1 ]; then
-    mapfile -t all < <(box_runners)
-    if [ "$ALL" = 1 ]; then names=("${all[@]}"); elif [ "${#all[@]}" -gt 0 ]; then mapfile -t names < <(printf '%s\n' "${all[@]}" | tail -n "$RUNNERS"); fi
+  local up=1 names=() all rec n id busy line token left=0 skip=" "
+  if [ "$GONE" = 1 ]; then
+    up=0
+    [ -z "$RUNNERS" ] || die "remove --gone does not take --runners (it cannot tell which are the box's): give --names $PREFIX-1,$PREFIX-2"
+    [ "$ALL" = 0 ] || die "remove --gone does not take --all: give --names NAME,NAME..."
+    [ "${#NAMES[@]}" -gt 0 ] || die "remove --gone needs --names NAME,NAME... (the box's registrations, each starting $PREFIX-)"
+    names=("${NAMES[@]}")
   else
-    [ -n "$RUNNERS" ] || die "--gone cannot tell which runners were on the box: give --runners N (the highest $PREFIX-N)"
-    mapfile -t names < <(org_runners | awk -F'\t' '{print $2}' | grep -E "^$PREFIX-[0-9]+\$" | sort -V | tail -n "$RUNNERS")
+    [ "${#NAMES[@]}" -eq 0 ] || die "--names goes with --gone"
+    boxq true 2>/dev/null || die "$TARGET does not answer; if it is gone, add --gone --names NAME,NAME..."
+    [ "$ALL" = 1 ] || [ -n "$RUNNERS" ] || die "remove needs --runners N or --all"
+    mapfile -t all < <(box_runners)
+    if [ "$ALL" = 1 ]; then
+      mapfile -t rec < <(box_recorded)
+      mapfile -t names < <(printf '%s\n' "${all[@]}" "${rec[@]}" | grep . | sort -uV)
+    elif [ "${#all[@]}" -gt 0 ]; then
+      mapfile -t names < <(printf '%s\n' "${all[@]}" | tail -n "$RUNNERS")
+    fi
   fi
   # Deregister first, so no job is routed to a runner being torn down.
   for n in "${names[@]}"; do
@@ -234,7 +275,8 @@ cmd_remove() {
       printf '%s' "$token" | box "d=\"\$HOME/gaussian-runner/$n\"; u=gaussian-runner-$n.service
         systemctl --user disable --now \"\$u\" 2>/dev/null || true
         t=\$(cat); if [ -x \"\$d/config.sh\" ]; then (cd \"\$d\" && ./config.sh remove --token \"\$t\") >/dev/null 2>&1 || true; fi
-        rm -rf \"\$d\" \"\$HOME/.config/systemd/user/\$u\"; systemctl --user daemon-reload"
+        rm -rf \"\$d\" \"\$HOME/.config/systemd/user/\$u\"; systemctl --user daemon-reload
+        f=\"$STATE\"; if [ -e \"\$f\" ]; then grep -vxF '$n' \"\$f\" > \"\$f.new\" || true; mv \"\$f.new\" \"\$f\"; fi"
     done
   fi
   # Nothing of the named runners may be left.
@@ -261,14 +303,15 @@ cmd_status() {
 }
 
 VERB=${1:-}
-[ -n "$VERB" ] || { sed -n '2,8p' "$0"; exit 2; }
+[ -n "$VERB" ] || { sed -n '2,9p' "$0"; exit 2; }
 shift
-TARGET="" ORG=${GAUSSIAN_ORG:-} RUNNERS="" PREFIX=gaussian-runner ALL=0 GONE=0
+TARGET="" ORG=${GAUSSIAN_ORG:-} RUNNERS="" PREFIX=gaussian-runner ALL=0 GONE=0 NAMES=() PREFIX_ARG=""
 while [ $# -gt 0 ]; do
   case $1 in
   --org) ORG=${2:?--org needs a value}; shift ;;
   --runners) RUNNERS=${2:?--runners needs a value}; shift ;;
   --prefix) PREFIX=${2:?--prefix needs a value}; shift ;;
+  --names) IFS=, read -ra NAMES <<<"${2:?--names needs a value}"; shift ;;
   --all) ALL=1 ;;
   --gone) GONE=1 ;;
   -*) die "unknown option $1" ;;
@@ -277,6 +320,11 @@ while [ $# -gt 0 ]; do
   shift
 done
 case "$PREFIX" in *[!A-Za-z0-9_-]* | "") die "--prefix: letters, digits, - and _ only" ;; esac
+[ "$PREFIX" = gaussian-runner ] || PREFIX_ARG=" --prefix $PREFIX"
+for n in "${NAMES[@]}"; do
+  case "$n" in "$PREFIX"-?*) ;; *) die "--names: $n does not start with $PREFIX-" ;; esac
+  case "$n" in *[!A-Za-z0-9_-]*) die "--names: letters, digits, - and _ only" ;; esac
+done
 case "$RUNNERS" in *[!0-9]*) die "--runners takes a number" ;; esac
 [ -n "$ORG" ] || ORG=$(git -C "$ROOT" remote get-url origin 2>/dev/null | sed -n 's#.*[:/]\([^/]*\)/[^/]*$#\1#p')
 [ -n "$ORG" ] || die "no org: give --org or set GAUSSIAN_ORG"
