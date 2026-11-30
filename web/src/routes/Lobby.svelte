@@ -90,6 +90,13 @@
       impMsg = { ok: false, text: r.message };
       return;
     }
+    if (r.data.saved === false) {
+      impMsg = {
+        ok: false,
+        text: `"${r.data.name}" was not kept, because it cannot be played: ${r.data.problem ?? `${r.data.unsupported} cards the engine cannot play`}.`,
+      };
+      return;
+    }
     decks = [...decks, r.data];
     pick = r.data.id;
     impMsg = {
@@ -98,6 +105,16 @@
         ? `Imported "${r.data.name}". It is ready to play.`
         : `Imported "${r.data.name}", but it cannot be played yet: ${r.data.problem ?? `${r.data.unsupported} cards the engine cannot play`}.`,
     };
+  }
+
+  async function remove(d: DeckSummary) {
+    const r = await call<object>(`/api/decks/${encodeURIComponent(d.id)}`, { method: 'DELETE', body: {} });
+    if (r.ok) {
+      decks = decks.filter((x) => x.id !== d.id);
+      pick = decks.find((x) => x.playable)?.id ?? '';
+    } else {
+      startErr = r.message;
+    }
   }
 
   function why(d: DeckSummary): string {
@@ -169,6 +186,7 @@
               <a href="/decks/{chosen.id}" onclick={(e) => { e.preventDefault(); go(`/decks/${chosen.id}`); }}>See the cards</a>
             </p>
             {#if !chosen.playable}<p class="bad">{why(chosen)}.</p>{/if}
+            {#if chosen.source === 'saved'}<button type="button" class="btn" onclick={() => remove(chosen)}>Delete this imported deck</button>{/if}
           {:else}
             <p class="muted">Choose a deck first.</p>
           {/if}

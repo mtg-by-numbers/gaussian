@@ -29,6 +29,11 @@ use crate::out::W;
 /// against a policy that never ends the game).
 const BOT_BUDGET: usize = 200_000;
 
+/// Human answers a table takes before it halts: the same bound as the TCP
+/// host's answers per game (`gx_server::host::Caps::DEFAULT`), so a held
+/// token cannot grow a table's events and frames without end.
+pub const ANSWERS: usize = 20_000;
+
 /// How a table is set up.
 pub struct Config {
     /// The table id the client routes to (`/t/<id>`).
@@ -193,6 +198,9 @@ pub struct Table<P: Program> {
     halt: Option<String>,
     /// Bot answers left before the table halts (reset by each human answer).
     bot_left: usize,
+    /// Human answers taken so far, and the most the table takes.
+    taken: usize,
+    answer_cap: usize,
     /// Stream frames, in order (`gx-web::frames`).
     frames: Vec<String>,
     /// Seats seen drawing from an empty library (CR 704.5b; a public
@@ -236,6 +244,8 @@ impl<P: Program> Table<P> {
             end: End::default(),
             halt: None,
             bot_left: BOT_BUDGET,
+            taken: 0,
+            answer_cap: ANSWERS,
             frames: Vec::new(),
             drew_empty: 0,
             conceded: 0,
@@ -243,6 +253,11 @@ impl<P: Program> Table<P> {
         };
         while !t.drain_some(BOT_BUDGET) {}
         Ok(t)
+    }
+
+    /// Sets the most human answers this table takes (default [`ANSWERS`]).
+    pub fn set_answer_cap(&mut self, n: usize) {
+        self.answer_cap = n;
     }
 
     /// The setup.
@@ -263,6 +278,11 @@ impl<P: Program> Table<P> {
     /// The game is over (or halted).
     pub fn over(&self) -> bool {
         self.end.over
+    }
+
+    /// The human seat has conceded: nobody plays this table any more.
+    pub fn human_left(&self) -> bool {
+        self.conceded & (1 << self.cfg.human) != 0
     }
 
     /// The winners' seat mask.
@@ -409,6 +429,10 @@ impl<P: Program> Table<P> {
         if player != i64::from(self.cfg.human) {
             return Err((403, "forbidden", "the intent names another seat".into()));
         }
+        if self.taken >= self.answer_cap {
+            self.stop("the table's answer limit was reached".into());
+            return Err((409, "limit", "this table has taken its most answers".into()));
+        }
         let (ids, done) = p.answer(seq, choices).map_err(|e| match e {
             Bad::Stale => (409, "stale", format!("decision {seq} is not pending")),
             Bad::Choice(m) => (400, "bad_choice", m),
@@ -430,6 +454,7 @@ impl<P: Program> Table<P> {
             .map_err(|r| (409, "refused", r.reason()))?;
         self.pending = None;
         self.bot_left = BOT_BUDGET;
+        self.taken += 1;
         Ok(())
     }
 

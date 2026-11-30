@@ -19,6 +19,7 @@ pub mod book;
 pub mod carddb;
 pub mod decks;
 pub mod demo;
+pub mod files;
 pub mod frames;
 pub mod http;
 pub mod lobby;

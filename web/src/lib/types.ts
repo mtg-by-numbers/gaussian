@@ -118,6 +118,8 @@ export interface DeckSummary {
   playable: boolean;
   unsupported: number;
   problem?: string;
+  /** Only on an import's answer: false when the list was not kept. */
+  saved?: boolean;
 }
 
 export interface CardFacts {

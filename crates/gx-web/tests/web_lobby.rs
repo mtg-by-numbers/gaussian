@@ -79,10 +79,17 @@ fn start(
     Some((shared, addr))
 }
 
+/// The headers a same-origin page sends.
+const OWN: &str = "Host: 127.0.0.1:7342\r\nContent-Type: application/json";
+
 fn http(addr: SocketAddr, head: &str, body: &str) -> (u16, Value) {
+    http_with(addr, head, OWN, body)
+}
+
+fn http_with(addr: SocketAddr, head: &str, headers: &str, body: &str) -> (u16, Value) {
     let mut s = TcpStream::connect(addr).unwrap_or_else(|e| panic!("{e}"));
     let req = format!(
-        "{head}\r\nHost: t\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "{head}\r\n{headers}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
     s.write_all(req.as_bytes())
@@ -187,7 +194,7 @@ fn refusals_name_their_reason() {
     let (st, v) = post(a, "/api/tables", r#"{"deck":"b1","bots":3}"#);
     assert_eq!((st, code(&v)), (400, "unplayable"));
     assert!(s(&v, "message").contains("not a Commander deck"), "{v:?}");
-    for b in [0, 1, 2, 4] {
+    for b in ["0", "1", "2", "4", "\"3\"", "\"7\"", "3.5", "null"] {
         let (st, v) = post(a, "/api/tables", &format!(r#"{{"deck":"c1","bots":{b}}}"#));
         assert_eq!(
             (st, code(&v)),
@@ -195,6 +202,14 @@ fn refusals_name_their_reason() {
             "Commander is four seats, never a duel"
         );
     }
+    let long = "x".repeat(5000);
+    let (st, v) = post(
+        a,
+        "/api/tables",
+        &format!(r#"{{"deck":"{long}","bots":3}}"#),
+    );
+    assert_eq!((st, code(&v)), (400, "unknown_deck"));
+    assert!(s(&v, "message").len() < 200, "the echoed id is cut");
     let (st, v) = post(a, "/api/tables", "not json");
     assert_eq!((st, code(&v)), (400, "bad_request"));
     let (st, v) = get(a, "/api/decks/zz");
@@ -302,16 +317,21 @@ fn an_imported_deck_is_resolved_checked_kept_and_played() {
         esc(&cmd),
         esc(&list[..3].join("\n"))
     );
+    let before = get(a, "/api/decks").1.arr().map_or(0, <[Value]>::len);
     let (st, v) = post(a, "/api/decks", &short);
     assert_eq!(st, 200);
     assert_eq!(b(&v, "playable"), Some(false));
-    assert!(s(&v, "problem").contains("exactly 100"), "{v:?}");
-    let (st, v) = post(
-        a,
-        "/api/tables",
-        &format!(r#"{{"deck":"{}","bots":3}}"#, s(&v, "id")),
+    assert_eq!(
+        b(&v, "saved"),
+        Some(false),
+        "an unplayable list is not kept"
     );
-    assert_eq!((st, code(&v)), (400, "unplayable"));
+    assert!(s(&v, "problem").contains("exactly 100"), "{v:?}");
+    let after = get(a, "/api/decks").1.arr().map_or(0, <[Value]>::len);
+    assert_eq!(after, before, "nothing was saved");
+    assert_eq!(get(a, &format!("/api/decks/{}", s(&v, "id"))).0, 404);
+    let kept = std::fs::read_dir(data.join("decks")).map_or(0, Iterator::count);
+    assert_eq!(kept, 0, "no file either");
 
     let good = format!(
         r#"{{"name":"mine","commander":{},"list":{}}}"#,
@@ -321,6 +341,7 @@ fn an_imported_deck_is_resolved_checked_kept_and_played() {
     let (st, v) = post(a, "/api/decks", &good);
     assert_eq!(st, 200, "{v:?}");
     assert_eq!(b(&v, "playable"), Some(true), "{v:?}");
+    assert_eq!(b(&v, "saved"), Some(true), "{v:?}");
     let id = s(&v, "id").to_owned();
     assert!(
         data.join(format!("decks/{id}.deck")).is_file(),
@@ -346,4 +367,180 @@ fn an_imported_deck_is_resolved_checked_kept_and_played() {
     };
     let (st, _) = get(b, &format!("/api/decks/{id}"));
     assert_eq!(st, 200);
+}
+
+fn view(a: SocketAddr, t: &Value) -> u16 {
+    let (id, tok) = (s(t, "id"), s(t, "token"));
+    get(
+        a,
+        &format!("/api/tables/{id}/matches/1/view?seat=0&token={tok}"),
+    )
+    .0
+}
+
+/// S1: abandoned tables no longer lock the lobby. The limit's tables are
+/// started and never asked about again; after `IDLE_REQUESTS` requests the
+/// next start succeeds, the stalest table is gone and its token refused.
+#[test]
+fn abandoned_tables_make_room_for_a_new_one() {
+    let Some((sh, a)) = start(2, None, None) else {
+        return;
+    };
+    let body = r#"{"deck":"c1","bots":3}"#;
+    let (_, t1) = post(a, "/api/tables", body);
+    let (_, t2) = post(a, "/api/tables", body);
+    let (st, v) = post(a, "/api/tables", body);
+    assert_eq!((st, code(&v)), (429, "table_limit"), "both are still fresh");
+    for _ in 0..serve::IDLE_REQUESTS {
+        let _ = get(a, "/api/lobby");
+    }
+    let (st, t3) = post(a, "/api/tables", body);
+    assert_eq!(st, 200, "{t3:?}");
+    assert_eq!(sh.lock().started(), 2, "the limit still holds");
+    assert_eq!(view(a, &t1), 404, "the stalest table was dropped");
+    assert_eq!(view(a, &t2), 200, "the other one is kept");
+    assert_eq!(view(a, &t3), 200);
+}
+
+/// S1: a table that is asked about is not stale.
+#[test]
+fn a_table_in_use_is_not_dropped() {
+    let Some((_, a)) = start(2, None, None) else {
+        return;
+    };
+    let body = r#"{"deck":"c1","bots":3}"#;
+    let (_, t1) = post(a, "/api/tables", body);
+    let (_, t2) = post(a, "/api/tables", body);
+    for _ in 0..serve::IDLE_REQUESTS {
+        assert_eq!(view(a, &t2), 200);
+    }
+    let (st, _) = post(a, "/api/tables", body);
+    assert_eq!(st, 200);
+    assert_eq!(view(a, &t1), 404, "the idle one made room");
+    assert_eq!(view(a, &t2), 200, "the one in use stays");
+}
+
+/// S1: guessing a table's id keeps nothing alive; only its token does.
+#[test]
+fn a_request_without_the_token_does_not_age_a_table_back() {
+    let Some((_, a)) = start(1, None, None) else {
+        return;
+    };
+    let (_, t1) = post(a, "/api/tables", r#"{"deck":"c1","bots":3}"#);
+    let id = s(&t1, "id");
+    for _ in 0..serve::IDLE_REQUESTS {
+        let (st, _) = get(
+            a,
+            &format!("/api/tables/{id}/matches/1/view?seat=0&token=x"),
+        );
+        assert_eq!(st, 401);
+    }
+    let (st, _) = post(a, "/api/tables", r#"{"deck":"c1","bots":3}"#);
+    assert_eq!(st, 200, "refused requests do not keep a table alive");
+}
+
+/// S4: the unauthenticated POST routes refuse a request that is not the
+/// page's own.
+#[test]
+fn state_changing_requests_must_be_same_origin_json() {
+    let Some((sh, a)) = start(4, None, None) else {
+        return;
+    };
+    let body = r#"{"deck":"c1","bots":3}"#;
+    let try_with = |h: &str| {
+        let (st, v) = http_with(a, "POST /api/tables HTTP/1.1", h, body);
+        (st, code(&v).to_owned())
+    };
+    let refused = |h: &str, c: &str| assert_eq!(try_with(h), (403, c.to_owned()), "{h}");
+    refused(
+        "Host: 127.0.0.1\r\nContent-Type: text/plain",
+        "bad_content_type",
+    );
+    refused("Host: 127.0.0.1", "bad_content_type");
+    refused(
+        "Host: 127.0.0.1\r\nContent-Type: application/json\r\nOrigin: http://evil.example",
+        "bad_origin",
+    );
+    refused(
+        "Host: 127.0.0.1:7342\r\nContent-Type: application/json\r\nOrigin: http://127.0.0.1:9",
+        "bad_origin",
+    );
+    refused(
+        "Host: 127.0.0.1\r\nContent-Type: application/json\r\nOrigin: null",
+        "bad_origin",
+    );
+    refused(
+        "Host: evil.example\r\nContent-Type: application/json",
+        "bad_host",
+    );
+    refused("Content-Type: application/json", "bad_host");
+    assert_eq!(sh.lock().started(), 0, "every refusal made no table");
+    for ok in [
+        "Host: 127.0.0.1:7342\r\nContent-Type: application/json\r\nOrigin: http://127.0.0.1:7342",
+        "Host: localhost:7342\r\nContent-Type: application/json; charset=utf-8\r\nOrigin: http://localhost:7342",
+        "Host: [::1]:7342\r\nContent-Type: Application/JSON",
+    ] {
+        assert_eq!(try_with(ok).0, 200, "{ok}");
+    }
+    // The import route and the delete route take the same checks.
+    let (st, v) = http_with(
+        a,
+        "POST /api/decks HTTP/1.1",
+        "Host: 127.0.0.1\r\nContent-Type: text/plain",
+        "{}",
+    );
+    assert_eq!((st, code(&v)), (403, "bad_content_type"));
+    let (st, v) = http_with(
+        a,
+        "DELETE /api/decks/s1 HTTP/1.1",
+        "Host: 127.0.0.1\r\nContent-Type: application/json\r\nOrigin: http://evil.example",
+        "",
+    );
+    assert_eq!((st, code(&v)), (403, "bad_origin"));
+}
+
+/// S2: built-in decks are never deleted; an unknown id is 404.
+#[test]
+fn a_built_in_deck_cannot_be_deleted() {
+    let Some((_, a)) = start(1, None, None) else {
+        return;
+    };
+    let (st, v) = http(a, "DELETE /api/decks/c1 HTTP/1.1", "");
+    assert_eq!((st, code(&v)), (403, "built_in"));
+    assert_eq!(get(a, "/api/decks/c1").0, 200);
+    let (st, v) = http(a, "DELETE /api/decks/zz HTTP/1.1", "");
+    assert_eq!((st, code(&v)), (404, "unknown_deck"));
+}
+
+/// S2: a saved deck is deleted with its file; the store has room again.
+#[test]
+fn a_saved_deck_is_deleted_with_its_file() {
+    let Some((_, a0)) = start(2, None, None) else {
+        return;
+    };
+    let root = dir("carddb-del");
+    let (cmd, main) = fixture(a0, &root);
+    let data = dir("data-del");
+    let Some((_, a)) = start(2, CardDb::open(&root), Some(data.clone())) else {
+        return;
+    };
+    let list: Vec<String> = main.iter().map(|(n, x)| format!("{n} {x}")).collect();
+    let good = format!(
+        r#"{{"name":"mine","commander":{},"list":{}}}"#,
+        esc(&cmd),
+        esc(&list.join("\n"))
+    );
+    let (st, v) = post(a, "/api/decks", &good);
+    assert_eq!(st, 200, "{v:?}");
+    let id = s(&v, "id").to_owned();
+    assert!(data.join(format!("decks/{id}.deck")).is_file());
+    let (st, _) = http(a, &format!("DELETE /api/decks/{id} HTTP/1.1"), "");
+    assert_eq!(st, 200);
+    assert_eq!(get(a, &format!("/api/decks/{id}")).0, 404);
+    assert!(
+        !data.join(format!("decks/{id}.deck")).exists(),
+        "file removed"
+    );
+    let (st, _) = http(a, &format!("DELETE /api/decks/{id} HTTP/1.1"), "");
+    assert_eq!(st, 404, "twice is unknown");
 }

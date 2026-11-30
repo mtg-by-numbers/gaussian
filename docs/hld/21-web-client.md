@@ -31,18 +31,25 @@ flowchart LR
 Every route answers JSON; a refusal is `{"code","message"}` with a status that says
 which kind of refusal it is. Routes that read or act on a table take the seat's token
 (`?token=` or `Authorization: Bearer`); the lobby's routes take none, and are bounded
-instead (request size, list lines, tables).
+instead (request size, list lines, tables). The three that change state without a token
+(`POST /api/tables`, `POST /api/decks`, `DELETE /api/decks/<id>`) refuse a request that is
+not the page's own, with 403: the `Host` must be a loopback name or address
+(`bad_host`), an `Origin` if sent must be that same host (`bad_origin`), and the body must
+be declared `application/json` (`bad_content_type`), which a page on another site cannot
+send without a preflight the server never answers.
 
-<details><summary>Full numbers: every route the client calls</summary>
+<details>
+<summary>Full numbers: every route the client calls, 12 rows</summary>
 
 | Route | Answers |
 |---|---|
 | `GET /api/lobby` | what this server offers: card release, card data, saved decks kept, art, tables in play and the cap |
 | `GET /api/decks` | every deck: id, name, commander, colour identity, card count, `playable`, unsupported count, `problem` |
 | `GET /api/decks/<id>` | one deck and its cards, each with the engine's verdict and the card data's facts; 404 `unknown_deck` |
-| `POST /api/decks` | import `{"name","commander","list"}`: 400 `bad_deck` (unknown names, up to ten shown), 409 `no_carddb`, 413 over 16 KiB |
+| `POST /api/decks` | import `{"name","commander","list"}`: 400 `bad_deck` (unknown names, up to ten shown), 409 `no_carddb`, 413 over 16 KiB; a list that fails the deck check is answered with its reasons and `"saved":false`, and is not kept |
+| `DELETE /api/decks/<id>` | delete an imported deck and its file; 403 `built_in` for a built-in deck, 404 `unknown_deck` |
 | `GET /api/card?name=` | one card's facts by a name the seat can already see |
-| `POST /api/tables` | start `{"deck","bots":3}`: 400 `unknown_deck`, `unplayable`, `seats`; 429 `table_limit`; gives `id`, `token`, `join` |
+| `POST /api/tables` | start `{"deck","bots":3}`: 400 `unknown_deck`, `unplayable`, `seats`; 429 `table_limit` (every table is fresh, or in play); gives `id`, `token`, `join` |
 | `GET /api/tables/<id>/matches/1/view` | the seat's view with its pending decision; 401 a wrong token, 404 `gone` |
 | `GET /api/tables/<id>/matches/1/events?since=` | the log from a sequence number |
 | `POST /api/tables/<id>/matches/1/intent` | an answer `{"seq","player","choices"}` |
@@ -56,14 +63,20 @@ instead (request size, list lines, tables).
 The pre-made table (`--game`, its link printed at start) is always first and is never
 removed. A table the lobby starts gets its own id, seat token and seeds, and its own
 program: the four decks' cards linked from the card pool, owned by the table and dropped
-with it. At most `--tables N` (8 by default) lobby tables exist; a finished table makes
-room for a new one, and a live one is never dropped, so a full server answers 429.
+with it. At most `--tables N` (8 by default) lobby tables exist. At the limit a new table takes
+the place of a finished table, then of one whose person has conceded, then of the stalest
+table that has had no request showing its token (or open stream) for 256 requests to the
+service: a counted age, never a clock. The dropped table is conceded first, and its link
+answers 404 afterwards. A tab closed on a table therefore cannot lock the lobby; a table
+in play, or one started a moment ago, is never taken, so a server whose every table is
+fresh answers 429. A table also takes at most 20,000 answers, then halts.
 
 ```mermaid
 stateDiagram-v2
   [*] --> Live: POST /api/tables (room under the cap)
   Live --> Live: intent, bots play to the next decision
   Live --> Over: a seat wins, or the person concedes
+  Live --> Dropped: idle for 256 requests, a new table needs the room
   Over --> Dropped: a new table needs the room
   Dropped --> [*]: its link now answers 404 gone
 ```
@@ -79,7 +92,10 @@ four Commander decks the bench builds (`c1` to `c4`) and the four 20-life bench 
 which the server resolves through the card data set. A deck is offered for play only if
 every card is one the engine seats (it lowers and compiles) and it passes the Commander
 deck check (CR 903.5); otherwise the lobby shows why: how many cards the engine cannot
-play and which, or the deck check's reason in words.
+play and which, or the deck check's reason in words. A list that fails either check is
+answered with those reasons and is not saved, so failed imports never fill the store (at
+most 64 saved decks); a saved deck is removed with `DELETE /api/decks/<id>`, and the lobby
+page offers that for the deck chosen.
 
 ```mermaid
 flowchart TB
@@ -87,13 +103,11 @@ flowchart TB
   R -- no --> X["400: the unknown names"]
   R -- yes --> O["Oracle ids"]:::key
   O --> P{"every card seatable?"}
-  P -- no --> U["kept, not playable:<br/>unsupported cards listed"]
+  P -- no --> U["answered, not kept:<br/>unsupported cards listed"]
   P -- yes --> K{"Commander deck check"}
-  K -- fails --> I["kept, not playable:<br/>the reason"]
+  K -- fails --> I["answered, not kept:<br/>the reason"]
   K -- passes --> OK["playable"]:::engine
-  U --> F[("data dir: decks/id.deck")]:::store
-  I --> F
-  OK --> F
+  OK --> F[("kept: data dir decks/id.deck")]:::store
 ```
 
 Saved decks are files under `<data>/decks/<id>.deck` (`--data DIR` or `GX_DATA`): a

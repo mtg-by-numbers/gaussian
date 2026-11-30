@@ -79,6 +79,12 @@ pub struct Request {
     pub query: String,
     /// The `Authorization: Bearer` token, if any.
     pub bearer: Option<String>,
+    /// The `Host` header, if any.
+    pub host: Option<String>,
+    /// The `Origin` header, if any.
+    pub origin: Option<String>,
+    /// The `Content-Type` header, if any.
+    pub content_type: Option<String>,
     /// The body.
     pub body: Vec<u8>,
 }
@@ -90,6 +96,52 @@ impl Request {
             let (a, b) = kv.split_once('=').unwrap_or((kv, ""));
             (a == k).then(|| decode(b))
         })
+    }
+}
+
+/// Whether `host` (a `Host` header value, with or without a port) names
+/// a loopback address or `localhost`: the service binds loopback only.
+fn loopback(host: &str) -> bool {
+    let name = match host.strip_prefix('[') {
+        Some(rest) => rest.split(']').next().unwrap_or(""),
+        None => host.rsplit_once(':').map_or(host, |(h, _)| h),
+    };
+    name.eq_ignore_ascii_case("localhost")
+        || name
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|a| a.is_loopback())
+}
+
+impl Request {
+    /// Checks a state-changing request (`POST`, `DELETE` on the lobby's
+    /// routes, which take no token): the `Host` is a loopback name, an
+    /// `Origin` if sent has the request's own host, and the body is
+    /// declared JSON (a page on another site cannot send that without a
+    /// preflight the server never answers). `Err` is the 403's code and
+    /// text.
+    pub fn same_origin(&self) -> Result<(), (&'static str, &'static str)> {
+        let host = self.host.as_deref().unwrap_or("");
+        if !loopback(host) {
+            return Err((
+                "bad_host",
+                "this service answers on its loopback address only",
+            ));
+        }
+        if let Some(o) = &self.origin {
+            let own = o.split_once("://").map(|(_, a)| a.trim_end_matches('/'));
+            if !own.is_some_and(|a| a.eq_ignore_ascii_case(host)) {
+                return Err(("bad_origin", "a request from another origin is refused"));
+            }
+        }
+        let json = self.content_type.as_deref().is_some_and(|c| {
+            c.split(';')
+                .next()
+                .is_some_and(|m| m.trim().eq_ignore_ascii_case("application/json"))
+        });
+        if !json {
+            return Err(("bad_content_type", "send the body as application/json"));
+        }
+        Ok(())
     }
 }
 
@@ -206,6 +258,12 @@ pub fn read(s: &TcpStream, lim: &Limits, gate: &Gate) -> Result<Request, Bad> {
             length = v.parse().map_err(|_| Bad(400))?;
         } else if k.eq_ignore_ascii_case("authorization") {
             req.bearer = v.strip_prefix("Bearer ").map(str::to_owned);
+        } else if k.eq_ignore_ascii_case("host") {
+            req.host = Some(v.to_owned());
+        } else if k.eq_ignore_ascii_case("origin") {
+            req.origin = Some(v.to_owned());
+        } else if k.eq_ignore_ascii_case("content-type") {
+            req.content_type = Some(v.to_owned());
         } else if k.eq_ignore_ascii_case("transfer-encoding") {
             return Err(Bad(400));
         }
@@ -228,6 +286,7 @@ pub fn reason(status: u16) -> &'static str {
         204 => "No Content",
         400 => "Bad Request",
         401 => "Unauthorized",
+        403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
         408 => "Request Timeout",

@@ -4,8 +4,11 @@
 //!
 //! Tables: the pre-made table is always first and never removed; a table
 //! the lobby starts is added beside it, each with its own id, seat token
-//! and streams, up to [`Shared::table_cap`] of them (a finished table
-//! makes room; a live one is never dropped).
+//! and streams, up to [`Shared::table_cap`] of them. At the limit a new
+//! table takes the place of a finished one, one whose person has left, or
+//! the stalest one with no open stream that has had no request showing
+//! its token for [`IDLE_REQUESTS`] requests to the hub (a counted age,
+//! never a clock): a table whose tab was closed cannot lock the lobby.
 //!
 //! One thread per connection, admitted through [`Gate`]; every request is
 //! read under [`Limits`]. A request without the seat's token for a route
@@ -23,7 +26,7 @@
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::net::{TcpListener, TcpStream};
-use std::path::{Component, Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 
@@ -45,6 +48,11 @@ pub type Creator<P> =
 
 /// Bot answers run under one hold of the table's lock.
 pub const SLICE: usize = 64;
+
+/// Hub requests a lobby table may go without one of its own before a new
+/// table may take its place when the table limit is reached. Counted, not
+/// timed: the service reads no wall clock.
+pub const IDLE_REQUESTS: u64 = 256;
 
 /// The largest `POST /api/table` body, in bytes.
 pub const TABLE_BODY: usize = 4 * 1024;
@@ -71,6 +79,9 @@ pub struct Slot<P: Program> {
     /// The table.
     pub table: Table<P>,
     subs: BTreeMap<u64, Sub>,
+    /// The hub's request count at the last request that showed this
+    /// table's token (or at its start): its age is counted from it.
+    seen: u64,
     /// Tables made in this slot so far: a stream whose table was replaced
     /// (`POST /api/table`) is primed again.
     epoch: u64,
@@ -84,6 +95,7 @@ impl<P: Program> Slot<P> {
         Self {
             table,
             subs: BTreeMap::new(),
+            seen: 0,
             epoch: 0,
             maker,
         }
@@ -97,6 +109,8 @@ pub struct Hub<P: Program> {
     /// The tables the lobby started, oldest first.
     more: Vec<Slot<P>>,
     next: u64,
+    /// Requests to `/api/` so far: the counted age of every table.
+    clock: u64,
 }
 
 impl<P: Program> Hub<P> {
@@ -147,23 +161,42 @@ impl<P: Program> Hub<P> {
             .sum()
     }
 
-    /// Makes room for one more lobby table under `cap`: drops the oldest
-    /// finished table with no open stream, else the oldest finished one;
-    /// `false` when every table is still being played.
-    fn room(&mut self, cap: usize) -> bool {
+    /// Which table gives way for one more lobby table under `cap`:
+    /// `Some(None)` when there is room, `Some(Some(i))` when table `i`
+    /// may be dropped, `None` when every table is in play. Dropped first:
+    /// the oldest finished table with no open stream, any finished one, one
+    /// whose person has left; then the stalest table with no open stream
+    /// that has had no request of its own for [`IDLE_REQUESTS`] requests.
+    fn victim(&self, cap: usize) -> Option<Option<usize>> {
         if self.more.len() < cap {
-            return true;
+            return Some(None);
         }
-        let quiet = self
+        let find = |f: &dyn Fn(&Slot<P>) -> bool| self.more.iter().position(f);
+        let stale = self
             .more
             .iter()
-            .position(|s| s.table.over() && s.subs.is_empty())
-            .or_else(|| self.more.iter().position(|s| s.table.over()));
-        match quiet {
-            Some(i) => {
-                self.more.remove(i);
+            .enumerate()
+            .filter(|(_, s)| s.subs.is_empty() && self.clock - s.seen >= IDLE_REQUESTS)
+            .min_by_key(|(_, s)| s.seen)
+            .map(|(i, _)| i);
+        find(&|s| s.table.over() && s.subs.is_empty())
+            .or_else(|| find(&|s| s.table.over()))
+            .or_else(|| find(&|s| s.table.human_left()))
+            .or(stale)
+            .map(Some)
+    }
+
+    /// Makes room for one more lobby table under `cap`, conceding and
+    /// dropping the table [`Hub::victim`] names; `false` when every table
+    /// is in play.
+    fn room(&mut self, cap: usize) -> bool {
+        match self.victim(cap) {
+            Some(Some(i)) => {
+                let mut gone = self.more.remove(i);
+                let _ = gone.table.concede();
                 true
             }
+            Some(None) => true,
             None => false,
         }
     }
@@ -219,6 +252,7 @@ impl<P: Program> Shared<P> {
                 first: Slot::new(table, maker),
                 more: Vec::new(),
                 next: 1,
+                clock: 0,
             }),
             changed: Condvar::new(),
             web,
@@ -280,7 +314,7 @@ impl<P: Program> Shared<P> {
         if self.lobby.is_none() {
             return Err((503, "no_lobby", "this server starts no tables".into()));
         }
-        if !self.lock().room(self.table_cap) {
+        if self.lock().victim(self.table_cap).is_none() {
             return Err(full());
         }
         let t = {
@@ -302,7 +336,9 @@ impl<P: Program> Shared<P> {
             t.config().id.clone(),
             t.config().token.clone(),
         );
-        hub.more.push(Slot::new(t, None));
+        let mut slot = Slot::new(t, None);
+        slot.seen = hub.clock;
+        hub.more.push(slot);
         Ok(out)
     }
 }
@@ -336,9 +372,10 @@ fn handle<P: Program>(mut s: TcpStream, sh: &Shared<P>, pass: Pass) {
     } else if req.path.starts_with("/api/") {
         api(&mut s, sh, &req);
     } else if req.path.starts_with("/art/") {
-        lobby::art(&mut s, sh.lobby().as_deref(), &req.path);
+        let root = sh.lobby().and_then(|l| l.art.clone());
+        lobby::art(&mut s, root.as_deref(), &req.path);
     } else if req.method == "GET" {
-        files(&mut s, sh, &req.path);
+        crate::files::serve(&mut s, sh.web.as_deref(), &req.path);
     } else {
         http::error(&mut s, 405, "method", "method not allowed");
     }
@@ -349,6 +386,7 @@ fn body(req: &Request) -> Option<Value> {
 }
 
 fn api<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
+    sh.lock().clock += 1;
     let parts: Vec<&str> = req.path.trim_end_matches('/').split('/').skip(2).collect();
     match (req.method.as_str(), parts.as_slice()) {
         ("POST", ["subscribe"]) => subscribe(s, sh, req, true),
@@ -382,6 +420,7 @@ fn table_route<P: Program>(
     rest: &[&str],
 ) {
     let mut hub = sh.lock();
+    let now = hub.clock;
     let Some(slot) = hub.by_id(table) else {
         drop(hub);
         return http::error(
@@ -401,6 +440,9 @@ fn table_route<P: Program>(
     if !authed {
         drop(hub);
         return http::error(s, 401, "unauthorized", "this seat's token is required");
+    }
+    if rest != ["matches"] {
+        slot.seen = now;
     }
     match (method, rest) {
         ("GET", ["matches"]) => {
@@ -503,10 +545,12 @@ fn token_of(req: &Request) -> Option<String> {
 /// the last frame. 401 without the token, before anything is read.
 fn concede<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
     let mut hub = sh.lock();
+    let now = hub.clock;
     let Some(slot) = hub.by_token(token_of(req).as_deref()) else {
         drop(hub);
         return http::error(s, 401, "unauthorized", "this seat's token is required");
     };
+    slot.seen = now;
     let out = slot.table.concede();
     let id = slot.table.config().id.clone();
     drop(hub);
@@ -554,10 +598,12 @@ fn make_table<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request) {
         return http::error(s, 400, "too_many", "a deck request names at most 100 cards");
     }
     let mut hub = sh.lock();
+    let now = hub.clock;
     let Some(slot) = hub.by_token(tok.as_deref()) else {
         drop(hub);
         return http::error(s, 401, "unauthorized", "this seat's token is required");
     };
+    slot.seen = now;
     let Some(maker) = slot.maker.as_mut() else {
         drop(hub);
         return http::error(s, 409, "unsupported", "this table takes no deck");
@@ -615,11 +661,12 @@ fn stream<P: Program>(s: &mut TcpStream, sh: &Shared<P>, req: &Request, pass: Pa
     let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: keep-alive\r\n\r\n";
     let (id, hello) = {
         let mut hub = sh.lock();
-        let id = hub.next;
+        let (id, now) = (hub.next, hub.clock);
         let Some(slot) = hub.by_token(token.as_deref()) else {
             drop(hub);
             return http::error(s, 401, "unauthorized", "this seat's token is required");
         };
+        slot.seen = now;
         while slot.subs.len() >= sh.limits.streams.max(1) {
             let Some(oldest) = slot.subs.keys().next().copied() else {
                 break;
@@ -730,43 +777,5 @@ fn pending_frames<P: Program>(t: &Table<P>, sub: Sub, cursor: &mut Option<usize>
             *c = t.frame_count();
             out
         }
-    }
-}
-
-fn content_type(p: &Path) -> &'static str {
-    match p.extension().and_then(|e| e.to_str()).unwrap_or("") {
-        "html" => "text/html; charset=utf-8",
-        "js" | "mjs" => "text/javascript",
-        "css" => "text/css",
-        "svg" => "image/svg+xml",
-        "png" => "image/png",
-        "webp" => "image/webp",
-        "ico" => "image/x-icon",
-        "json" | "map" => "application/json",
-        "woff2" => "font/woff2",
-        "txt" => "text/plain; charset=utf-8",
-        _ => "application/octet-stream",
-    }
-}
-
-/// A static file of the client, or its `index.html` for a client route.
-fn files<P: Program>(s: &mut TcpStream, sh: &Shared<P>, path: &str) {
-    let Some(root) = &sh.web else {
-        return http::error(s, 404, "not_found", "no client directory was given");
-    };
-    let rel = Path::new(path.trim_start_matches('/'));
-    if rel.components().any(|c| !matches!(c, Component::Normal(_))) {
-        return http::error(s, 404, "not_found", "no such file");
-    }
-    let mut file = root.join(rel);
-    if !file.is_file() {
-        if rel.extension().is_some() {
-            return http::error(s, 404, "not_found", "no such file");
-        }
-        file = root.join("index.html");
-    }
-    match std::fs::read(&file) {
-        Ok(b) => http::respond(s, 200, content_type(&file), &b),
-        Err(_) => http::error(s, 404, "not_found", "no such file"),
     }
 }
