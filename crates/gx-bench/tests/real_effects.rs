@@ -336,9 +336,10 @@ fn the_pool() -> Option<Vec<Lowered>> {
 fn cast_first(w: &mut World, setup: impl FnOnce(&mut World)) -> u8 {
     let (mut d, mut l, mut ln) = w.until(class::CAST, setup);
     for _ in 0..200 {
-        let at = l[..ln]
-            .iter()
-            .position(|&c| class_of(c) == class::CAST && w.g.slots[arg_of(c) as usize].card == 1);
+        let at = l[..ln].iter().position(|&c| {
+            class_of(c) == class::CAST
+                && w.g.slots[usize::from(gx_core::control::cast::split(arg_of(c)).0)].card == 1
+        });
         if let Some(at) = at {
             w.resolve(&d, at as u16);
             return d.seat;

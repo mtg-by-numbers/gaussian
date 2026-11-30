@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{
-    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng, apply, frame_at, step,
+    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng, apply, cast, frame_at, step,
 };
 use gx_core::legal::{self, arg_of, class, class_of, code};
 use gx_prog::filter::Filter;
@@ -442,7 +442,7 @@ impl W {
             o = self.apply(&d, 0);
         };
         let i = self
-            .index_of(&d, code(class::CAST, u32::from(slot)))
+            .index_of(&d, code(class::CAST, cast::operand(slot, 0, 0)))
             .expect("listed from the command zone");
         self.apply(&d, i)
     }

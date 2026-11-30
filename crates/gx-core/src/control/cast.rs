@@ -52,6 +52,7 @@ mod total;
 use announce::{announce_answer, announce_list};
 pub use announce::{mode_of, share_of};
 pub use autopay::autopay_on;
+pub use faces::{arg as operand, split};
 mod begin;
 mod resolving;
 pub use begin::{Ready, begin, open, prepare, push_spell};
@@ -259,57 +260,90 @@ fn castable_card<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     Ok(ok)
 }
 
-/// Appends `seat`'s cast actions, `code(CAST, slot)` in slot order, to a
-/// priority decision's list (05: `legal` lists from `cast_cand`; this
-/// direct scan stands in until it is built).
+/// Appends `seat`'s cast actions, `code(CAST, operand(slot, face, mode))`
+/// ascending, to a priority decision's list (05: `legal` lists from
+/// `cast_cand`; this direct scan stands in until it is built). One walk in
+/// slot order over the hand, the seat's commanders in the command zone
+/// (903.8) and, with faces, its cards on an adventure in exile (716.3d):
+/// the codes ascend across zones (B-F17), every card is offered however
+/// large the hand (audit W4B-12), and each slot is visited once (B-F52).
 pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
 ) {
-    // Ascending slot order straight from the hand's segment and the
-    // seat's commanders in the command zone (903.8), so every card is
-    // offered however large the hand (audit W4B-12): each round takes the
-    // least slot above the last one.
-    let mut last: Option<u16> = None;
     let mut memo = Listing::new();
     // A program with no multi-faced card lists exactly as before faces
     // existed: one read of the program fact per listing (11, third build).
     let faced = cx.env.derive.prog.has_faces();
-    // The next commander, found again only once it is taken.
+    let mut walk = SlotWalk::hand(cx.g, seat);
     let mut command = super::commander::next_in_command(cx.g, seat, None);
-    loop {
-        let hand = {
-            let r = cx.g.regions();
-            zone::segment(r.order, r.zones, r.index, zone::hand(seat as usize))
-                .iter()
-                .copied()
-                .filter(|&s| last.is_none_or(|l| s > l))
-                .min()
-        };
-        let next = match (hand, command) {
-            (Some(h), Some(c)) => Some(h.min(c)),
-            (h, c) => h.or(c),
-        };
-        if next.is_some() && next == command {
-            command = super::commander::next_in_command(cx.g, seat, next);
-        }
-        let Some(slot) = next else {
-            if faced {
-                faces::list_adventures(cx, seat, sink, &mut memo);
-            }
-            return;
-        };
-        last = Some(slot);
+    while let Some(c) = command {
+        walk.insert(c);
+        command = super::commander::next_in_command(cx.g, seat, Some(c));
+    }
+    if faced {
+        faces::adventures(cx.g, seat, &mut walk);
+    }
+    while let Some(slot) = walk.pop() {
         let more = if faced {
             faces::list_card(cx, seat, slot, sink, &mut memo)
         } else {
             !castable_in(cx, seat, slot, 0, &mut memo).unwrap_or(false)
-                || sink.push(code(class::CAST, u32::from(slot)))
+                || sink.push(code(class::CAST, operand(slot, 0, 0)))
         };
         if !more {
             return;
         }
+    }
+}
+
+/// The slots a listing visits, taken back least first (B-F17, B-F52): a
+/// bit per slot over the largest layout's slots, and the range of words
+/// written, so a listing reads the words its cards touch and no other.
+pub(super) struct SlotWalk {
+    words: [u32; super::activate::SLOT_WORDS],
+    lo: usize,
+    hi: usize,
+}
+
+impl SlotWalk {
+    /// `seat`'s hand, in one pass over its segment.
+    pub(super) fn hand<G: EmitStore>(g: &mut G, seat: u8) -> Self {
+        let mut w = Self {
+            words: [0; super::activate::SLOT_WORDS],
+            lo: super::activate::SLOT_WORDS,
+            hi: 0,
+        };
+        let r = g.regions();
+        for &s in zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat))) {
+            w.insert(s);
+        }
+        w
+    }
+
+    /// Adds `slot`.
+    pub(super) fn insert(&mut self, slot: u16) {
+        let k = usize::from(slot) / 32;
+        if let Some(w) = self.words.get_mut(k) {
+            *w |= 1 << (slot % 32);
+            self.lo = self.lo.min(k);
+            self.hi = self.hi.max(k + 1);
+        }
+    }
+
+    /// Takes the least slot left.
+    pub(super) fn pop(&mut self) -> Option<u16> {
+        while self.lo < self.hi {
+            let w = self.words.get_mut(self.lo)?;
+            if *w != 0 {
+                let b = w.trailing_zeros();
+                *w &= *w - 1;
+                return Some((32 * self.lo as u32 + b) as u16);
+            }
+            self.lo += 1;
+        }
+        None
     }
 }
 

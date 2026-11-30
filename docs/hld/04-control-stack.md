@@ -313,9 +313,9 @@ counted and fails the tests.
 | `PASS` | 0x00 | 0 | `Priority` | 117.3d |
 | `KEEP` | 0x01 | 0 | `Game` (mulligans) | 103.5 |
 | `MULLIGAN` | 0x02 | 0 | `Game` (mulligans) | 103.5 |
-| `SPECIAL` | 0x10 | the object's slot and the special action | `Priority` | 116 |
+| `SPECIAL` | 0x10 | the object's slot (bits 8 to 18) and the face it is played with (0 to 7) | `Priority` | 116 |
 | `MANA` | 0x20 | the source's slot and ability | `Priority` | 605.3a, D17 |
-| `CAST` | 0x30 | the object's slot and mode | `Priority` | 601 |
+| `CAST` | 0x30 | the object's slot (bits 8 to 18), cast-as mode (4 to 7) and face (0 to 3) | `Priority` | 601 |
 | `ACTIVATE` | 0x40 | the source's slot and ability | `Priority` | 602 |
 | `CHOOSE` | 0x50 | the option index | `Choose` | 601.2, 608.2 |
 | `ORDER` | 0x60 | the pending row put next | `TriggerOrder` | 603.3b |
@@ -328,6 +328,17 @@ counted and fails the tests.
 Pass is class 0, so it is always entry 0 of a priority decision. Within a class,
 an operand that holds a slot orders by slot: the order is deterministic within
 one store, and a blob import that renumbers slots enumerates again.
+
+The slot is the operand's high field, so one card's codes sit together and a
+lower slot's come first:
+
+- `CAST`: slot in bits 8 to 18, cast-as mode in 4 to 7, face in 0 to 3.
+  `SPECIAL`: slot, then the face the land is played with. `MANA` and
+  `ACTIVATE`: slot, then the ability index.
+- A modal card's back face (CR 712.8b) lists before the next slot. A card on
+  an adventure in exile (716.3d) lists among the hand by its slot: `cast::list`
+  walks hand, command zone and exile once, in slot order.
+- `legal::operand::decode` returns the face and mode with the slot.
 
 The decision record in the control header holds the seat, the answering seat,
 the decision kind, the posing frame's offset and the count. Decision kinds:

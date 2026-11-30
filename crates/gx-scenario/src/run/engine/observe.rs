@@ -73,7 +73,10 @@ impl<G: Layout> Game<G> {
             Expect::Combat(h, f) => self.combat_fact(h, *f),
             Expect::Castable(h, want) => match self.live_slot(h) {
                 None => Observed::Differs("no live object".into()),
-                Some(si) => match self.listed(code(class::CAST, si as u32)) {
+                Some(si) => match self.listed(code(
+                    class::CAST,
+                    gx_core::control::cast::operand(si as u16, 0, 0),
+                )) {
                     Ok(l) => check(l == *want, format!("castable {l}")),
                     Err(e) => broken("castable", e),
                 },

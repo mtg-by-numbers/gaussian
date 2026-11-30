@@ -377,7 +377,7 @@ fn a_free_cast_announces_x_as_zero() {
     let mut w = World::new(book);
     let d = w.until_cast();
     let seat = d.seat;
-    let slot = arg_of(w.code(&d, 1)) as u16;
+    let slot = gx_core::control::cast::split(arg_of(w.code(&d, 1))).0;
     assert!(w.pool_units(usize::from(seat)) > 1, "mana for an X above 0");
     let armed = gx_alloc::check::arm();
     w.with(|cx| {

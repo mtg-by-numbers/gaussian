@@ -117,9 +117,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         cx.read(at + SEAT, 1) as u8,
     );
     let i = cx.read(at + CURSOR, 1) as usize;
-    let prog = cx.env.derive.prog;
-    let i_ab = cx.read(at + offset_of!(CastFrame, ability), 2) as u8;
-    let Some(ab) = super::ability_of(cx.g, &*cx.d, prog, src.slot, i_ab) else {
+    let Some(ab) = super::frame_ability(cx, f) else {
         return;
     };
     let me = stack_obj(cx, f).slot;
@@ -171,9 +169,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         .to_u32()
     };
-    let prog = cx.env.derive.prog;
-    let i_ab = cx.read(at + offset_of!(CastFrame, ability), 2) as u8;
-    let spec = super::ability_of(cx.g, &*cx.d, prog, src.slot, i_ab)
+    let spec = super::frame_ability(cx, f)
         .and_then(|ab| ab.effect.targets.get(usize::from(i)).copied())
         .ok_or(StepError::OutOfRange)?;
     let colours = target::source_colours(cx, src.to_u32())?;

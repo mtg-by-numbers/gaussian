@@ -429,7 +429,7 @@ fn a_failed_payment_rolls_back_byte_equal() {
         book: Book::new("RET", &[]),
     };
     let armed = gx_alloc::check::arm();
-    let code = gx_core::legal::code(class::CAST, u32::from(slot));
+    let code = gx_core::legal::code(class::CAST, gx_core::control::cast::operand(slot, 0, 0));
     twin.with(|cx| cx.answer(d.frame, code).unwrap());
     let _ = twin.step();
     let o = w.apply(&d, 1);
@@ -644,7 +644,8 @@ fn cast_begin_refusal_leaves_no_mark() {
     let mut w = World::new(Book::new("LOSE_LIFE r0, #3\nRET", &PLAYER));
     let armed = gx_alloc::check::arm();
     for _ in 0..5 {
-        let r = w.with(|cx| gx_core::control::cast::begin(cx, 0, u32::from(u16::MAX)));
+        let past = gx_core::control::cast::operand(u16::MAX, 0, 0);
+        let r = w.with(|cx| gx_core::control::cast::begin(cx, 0, past));
         assert_eq!(r, Err(gx_core::control::StepError::OutOfRange));
     }
     assert_eq!(armed.disarm(), 0);

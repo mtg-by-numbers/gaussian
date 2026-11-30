@@ -153,7 +153,10 @@ impl World {
                     }
                     let (l, n) = self.list(&d);
                     let cast = l[..n].iter().position(|&c| {
-                        class_of(c) == class::CAST && self.g.slots[arg_of(c) as usize].card == 1
+                        class_of(c) == class::CAST
+                            && self.g.slots[usize::from(gx_core::control::cast::split(arg_of(c)).0)]
+                                .card
+                                == 1
                     });
                     if let Some(i) = cast {
                         return (d, i as u16);

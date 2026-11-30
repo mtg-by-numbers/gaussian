@@ -134,8 +134,9 @@ pub mod cast_as {
     pub const TRANSFORMED: u8 = 5;
     /// Cast face down (CR 708.4).
     pub const FACE_DOWN: u8 = 6;
-    /// In exile after resolving as an Adventure: its controller may cast
-    /// it as the creature from there (CR 716.3d). Any later move clears it.
+    /// In exile after resolving as an Adventure: its controller as it
+    /// resolved, which the slot's controller keeps, may cast it as the
+    /// creature from there (CR 716.3d). Any later move clears it.
     pub const ON_ADVENTURE: u8 = 7;
 }
 
@@ -151,8 +152,9 @@ pub(super) struct FaceCarry {
     reveal: bool,
     /// CR 716.3d: a resolved Adventure goes on an adventure in exile.
     adventure: bool,
-    /// The owner whose `adventures` count changes: up for `adventure`,
-    /// down for a card leaving its adventure.
+    /// The seat whose `adventures` count changes, the controller (716.3d):
+    /// up for `adventure`, which also keeps it as the slot's controller in
+    /// exile; down for a card leaving its adventure.
     count: Option<usize>,
 }
 
@@ -190,10 +192,12 @@ impl<B: MarkOps> Regions<'_, B> {
             && to == zone::exile(self.n)
             && s.cast_as == cast_as::INSET;
         let leaves = from == zone::exile(self.n) && s.cast_as == cast_as::ON_ADVENTURE;
-        let owner = s.owner() as usize;
+        // CR 716.3d: the spell's controller as it resolves, or the seat a
+        // card on an adventure was kept for; not its owner.
+        let seat = s.controller() as usize;
         FaceCarry {
             count: (adventure || leaves)
-                .then_some(owner)
+                .then_some(seat)
                 .filter(|&o| o < self.n),
             token: resolves && s.status & status::COPY != 0,
             down: (resolves && down).then_some(s.down),
@@ -224,6 +228,11 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         if c.adventure {
             s.cast_as = cast_as::ON_ADVENTURE;
+            // The move reset the controller to the owner (CR 110.2); the
+            // seat that may cast it stays (the move journalled the slot).
+            if let Some(o) = c.count {
+                s.set_controller(o as u8);
+            }
         }
         if let Some(seat) = c.count.and_then(|o| self.seats.get_mut(o)) {
             seat.adventures = if c.adventure {

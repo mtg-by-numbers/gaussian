@@ -13,8 +13,8 @@ use std::sync::LazyLock;
 
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{
-    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StepError, StoreRng, apply, frame_at,
-    step,
+    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StepError, StoreRng, apply, cast,
+    frame_at, step,
 };
 use gx_core::legal::{self, arg_of, class, class_of, code};
 use gx_core::replace::DECLINE;
@@ -667,7 +667,7 @@ fn priority_with_mana(w: &mut W, c: u8, n: u8) -> Decision {
 /// Seat `c` casts the card in `card` at `d`, targets `target` if it is
 /// asked to, and stops at its payment window (601.2g, 601.2h).
 fn to_payment(w: &mut W, d: &Decision, card: ObjRef, target: Option<ObjRef>) -> Decision {
-    let cast = code(class::CAST, u32::from(card.slot));
+    let cast = code(class::CAST, cast::operand(card.slot, 0, 0));
     let i = w.index_where(d, |c| c == cast).expect("the cast is listed");
     let mut x = decision(w.apply(d, i));
     if let Some(t) = target {
@@ -783,9 +783,8 @@ fn a_concession_retires_a_target_list_naming_the_leavers_objects() {
     let bolt = w.put(BOLT, 0, zone::hand(0));
     let t = w.bf(CARD, 2);
     let d = priority_with_mana(&mut w, 0, 1);
-    let i = w
-        .index_where(&d, |c| c == code(class::CAST, u32::from(bolt.slot)))
-        .unwrap();
+    let cast_bolt = code(class::CAST, cast::operand(bolt.slot, 0, 0));
+    let i = w.index_where(&d, |c| c == cast_bolt).unwrap();
     let x = decision(w.apply(&d, i));
     let want = u32::from(t.slot) + 16;
     let k = w

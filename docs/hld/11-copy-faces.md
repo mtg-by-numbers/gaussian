@@ -318,19 +318,21 @@ These settle points the sections above leave open; the code follows them.
   (707.10f, 608.3f): the `ZoneMove` fold sets `TOKEN` on a `COPY` object
   moving from the stack to the battlefield. 704.5e is the `COPY_GONE`
   object check: a copy that is not a token, off the stack, ceases to exist.
-- **The face cast is the cast action's operand**: slot (bits 0 to 15),
-  face (16 to 19), cast-as mode (20 to 23). The `Cast` frame keeps them in
-  `face` and `cast_as`, and `PushSpell`'s `c` writes them on the stack
-  object. `Program::layout` (02-card-def `layout`) says which faces a card
-  offers: modal both (712.8b), split each half (709.3), Adventurer the
-  creature or the inset (716.3); a normal card lists one action whose code
-  is unchanged.
+- **The face cast is the cast action's operand**: slot (bits 8 to 18),
+  cast-as mode (4 to 7), face (0 to 3), so one card's codes sort together
+  and before the next slot's ([04](04-control-stack.md#data), canonical
+  order). The `Cast` frame keeps them in `face` and `cast_as`, and
+  `PushSpell`'s `c` writes them on the stack object. `Program::layout`
+  (02-card-def `layout`) says which faces a card offers: modal both
+  (712.8b), split each half (709.3), Adventurer the creature or the inset
+  (716.3); a normal card lists one action, face 0 and mode 0.
 - **An Adventure resolves into exile** (716.3d): `destination` sends an
   `INSET` spell to exile, and the `ZoneMove` fold (cause `Resolve`) marks
   it `cast_as = ON_ADVENTURE`, which any later move clears. The permission
-  is its owner's (the rule says its controller; they differ only for a
-  spell cast from another seat's cards). The seat's `adventures` count
-  (01-seat, the last reserve byte) is kept by the same fold, so the cast
+  is the spell's controller as it resolved, not its owner: the fold keeps
+  that seat as the slot's controller in exile, where a move would reset it
+  to the owner. That seat's `adventures` count (01-seat, the last reserve
+  byte) rises with the same fold and falls when the card leaves, so the cast
   listing reads exile only when the count is not 0.
 - **Face state through resolution**: a face-down spell resolves face down
   with its profile (708.4), and a face-down object leaving the stack or

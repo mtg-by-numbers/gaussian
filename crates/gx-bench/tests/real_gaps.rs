@@ -395,7 +395,10 @@ fn a_trigger_chooses_its_target_as_it_is_put() {
     });
     let at = l[..ln]
         .iter()
-        .position(|&c| class_of(c) == class::CAST && w.g.slots[arg_of(c) as usize].card == 1)
+        .position(|&c| {
+            class_of(c) == class::CAST
+                && w.g.slots[usize::from(gx_core::control::cast::split(arg_of(c)).0)].card == 1
+        })
         .expect("the creature is castable");
     let before = w.life(0);
     w.resolve(&d, at as u16);
@@ -435,7 +438,10 @@ fn a_spell_destroys_each_creature() {
     });
     let at = l[..ln]
         .iter()
-        .position(|&c| class_of(c) == class::CAST && w.g.slots[arg_of(c) as usize].card == 1)
+        .position(|&c| {
+            class_of(c) == class::CAST
+                && w.g.slots[usize::from(gx_core::control::cast::split(arg_of(c)).0)].card == 1
+        })
         .expect("the spell is castable");
     w.resolve(&d, at as u16);
     for b in bodies {
@@ -481,7 +487,10 @@ fn a_spell_hurts_each_opponent() {
     let seat = d.seat;
     let at = l[..ln]
         .iter()
-        .position(|&c| class_of(c) == class::CAST && w.g.slots[arg_of(c) as usize].card == 1)
+        .position(|&c| {
+            class_of(c) == class::CAST
+                && w.g.slots[usize::from(gx_core::control::cast::split(arg_of(c)).0)].card == 1
+        })
         .expect("the spell is castable");
     let before: [i32; 4] = core::array::from_fn(|s| w.life(s as u8));
     w.resolve(&d, at as u16);

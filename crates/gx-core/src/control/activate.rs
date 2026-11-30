@@ -68,6 +68,9 @@ pub use potential::{potential, potential_into};
 
 const H: usize = FrameHeader::SIZE;
 const OBJ: usize = offset_of!(CastFrame, obj);
+/// The `ability` field holds the ability's routine id after [`prepare`]
+/// (B-F23): every stage reads the ability it began with by that id, never
+/// by its source's face or copy values (CR 113.7a, 602.2).
 const ABILITY: usize = offset_of!(CastFrame, ability);
 const FLAGS: usize = offset_of!(CastFrame, flags);
 const SEAT: usize = offset_of!(CastFrame, seat);
@@ -411,16 +414,14 @@ pub fn any_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     s.count() > 0
 }
 
-/// The ability of an `Activate` frame, if its source still exists.
+/// The ability an `Activate` frame began with, by the routine id
+/// [`prepare`] stored: one program read, whatever became of its source.
 fn frame_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, 'p, J, L, G, C>,
     f: FrameRef,
 ) -> Option<Ability<'p>> {
-    let at = f.at as usize;
-    let src = ObjRef::from_u32(cx.read(at + OBJ, 4) as u32);
-    let i = cx.read(at + ABILITY, 2) as u8;
-    let prog = cx.env.derive.prog;
-    ability_of(cx.g, &*cx.d, prog, src.slot, i)
+    let routine = cx.read(f.at as usize + ABILITY, 2) as u16;
+    cx.env.derive.prog.ability_by_routine(routine)
 }
 
 /// An `Activate` frame's decision list: a target (stage 2) or an object
@@ -506,7 +507,7 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         incarnation: inc,
     };
     put(&mut body, OBJ - H, &src.to_u32().to_le_bytes());
-    put(&mut body, ABILITY - H, &u16::from(i).to_le_bytes());
+    put(&mut body, ABILITY - H, &ab.effect.routine.to_le_bytes());
     put(&mut body, SEAT - H, &[seat]);
     Ok(Ready {
         body,
@@ -585,14 +586,10 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let seat = cx.read(at + SEAT, 1) as u8;
     let no_stack = cx.read(at + FLAGS, 1) as u8 & flag::NO_STACK != 0;
     let src = ObjRef::from_u32(cx.read(at + OBJ, 4) as u32);
-    let i = cx.read(at + ABILITY, 2) as u8;
-    let prog = cx.env.derive.prog;
     let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
     // CR 113.7a: once activated, the ability exists apart from its source,
     // so only the proposal needs it (a sacrifice cost moves it, 602.2b).
-    let Some(ab) =
-        ability_of(cx.g, &*cx.d, prog, src.slot, i).filter(|_| live || f.pc > stage::PROPOSE)
-    else {
+    let Some(ab) = frame_ability(cx, f).filter(|_| live || f.pc > stage::PROPOSE) else {
         return abandon(cx, f, no_stack);
     };
     match f.pc {

@@ -1,12 +1,13 @@
 //! `legal::operand` decodes every class's operand as its enumerator encodes
-//! it (04 "the legal list"): play land and cast (slot), mana and activate
+//! it (04 "the legal list"): play land (slot, face; CR 305.1, 712.9) and
+//! cast (slot, face, cast-as mode; CR 601.2a, 712.8b), mana and activate
 //! (slot, ability; CR 602, 605), attack (slot, seat or permanent; CR 508.1)
 //! and block (slot, attacker row; CR 509.1), and the seat/object split of a
 //! target answer (CR 601.2c).
 
 gx_alloc::install!();
 
-use gx_core::control::{activate, combat};
+use gx_core::control::{activate, cast, combat, land};
 use gx_core::legal::operand::{Action, OBJECT_BASE, Ref, decode, target};
 use gx_core::legal::{class, code};
 
@@ -15,10 +16,36 @@ fn every_class_decodes_as_encoded() {
     let armed = gx_alloc::check::arm();
     assert_eq!(decode(code(class::PASS, 0)), Action::Pass);
     assert_eq!(
-        decode(code(class::SPECIAL, 300)),
-        Action::PlayLand { slot: 300 }
+        decode(code(class::SPECIAL, land::operand(300, 0))),
+        Action::PlayLand { slot: 300, face: 0 }
     );
-    assert_eq!(decode(code(class::CAST, 1023)), Action::Cast { slot: 1023 });
+    assert_eq!(
+        decode(code(class::SPECIAL, land::operand(1279, 1))),
+        Action::PlayLand {
+            slot: 1279,
+            face: 1
+        }
+    );
+    assert_eq!(
+        decode(code(class::CAST, cast::operand(1023, 0, 0))),
+        Action::Cast {
+            slot: 1023,
+            face: 0,
+            mode: 0
+        }
+    );
+    // The largest layout's last slot, face 2, mode 1 (a split half): every
+    // field survives, and the slot is the high bits (canonical order).
+    assert_eq!(
+        decode(code(class::CAST, cast::operand(1279, 2, 1))),
+        Action::Cast {
+            slot: 1279,
+            face: 2,
+            mode: 1
+        }
+    );
+    assert!(cast::operand(5, 15, 15) < cast::operand(6, 0, 0));
+    assert!(land::operand(5, 1) < land::operand(6, 0));
     assert_eq!(
         decode(code(class::MANA, activate::operand(700, 2))),
         Action::Mana {

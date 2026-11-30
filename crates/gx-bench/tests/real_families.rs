@@ -352,7 +352,10 @@ fn a_filtered_target_offers_only_what_passes_and_resolves() {
     let caster = d.seat;
     let at = l[..ln]
         .iter()
-        .position(|&c| class_of(c) == class::CAST && w.g.slots[arg_of(c) as usize].card == 2)
+        .position(|&c| {
+            class_of(c) == class::CAST
+                && w.g.slots[usize::from(gx_core::control::cast::split(arg_of(c)).0)].card == 2
+        })
         .expect("the spell is castable");
     let t = decision(w.apply(&d, at as u16));
     assert_eq!(t.kind, DecisionKind::Choose);
@@ -411,7 +414,10 @@ fn a_bounce_spell_returns_its_target_to_its_owners_hand() {
     });
     let at = l[..ln]
         .iter()
-        .position(|&c| class_of(c) == class::CAST && w.g.slots[arg_of(c) as usize].card == 2)
+        .position(|&c| {
+            class_of(c) == class::CAST
+                && w.g.slots[usize::from(gx_core::control::cast::split(arg_of(c)).0)].card == 2
+        })
         .unwrap();
     let t = decision(w.apply(&d, at as u16));
     let (buf, n) = w.list(&t);
@@ -464,7 +470,10 @@ fn a_spell_of_several_effects_does_each_in_order() {
     let caster = d.seat;
     let at = l[..ln]
         .iter()
-        .position(|&c| class_of(c) == class::CAST && w.g.slots[arg_of(c) as usize].card == 2)
+        .position(|&c| {
+            class_of(c) == class::CAST
+                && w.g.slots[usize::from(gx_core::control::cast::split(arg_of(c)).0)].card == 2
+        })
         .unwrap();
     let t = decision(w.apply(&d, at as u16));
     let (buf, n) = w.list(&t);
@@ -586,7 +595,10 @@ fn an_enters_trigger_from_card_text_resolves() {
     let seat = d.seat;
     let at = l[..ln]
         .iter()
-        .position(|&c| class_of(c) == class::CAST && w.g.slots[arg_of(c) as usize].card == 1)
+        .position(|&c| {
+            class_of(c) == class::CAST
+                && w.g.slots[usize::from(gx_core::control::cast::split(arg_of(c)).0)].card == 1
+        })
         .expect("the creature is castable");
     let (lc, hc) = (w.life(seat), i32::from(w.hand(seat)));
     w.resolve(&d, at as u16);
@@ -640,7 +652,10 @@ fn a_dies_trigger_from_card_text_looks_back() {
     let seat = d.seat;
     let at = l[..ln]
         .iter()
-        .position(|&c| class_of(c) == class::CAST && w.g.slots[arg_of(c) as usize].card == 2)
+        .position(|&c| {
+            class_of(c) == class::CAST
+                && w.g.slots[usize::from(gx_core::control::cast::split(arg_of(c)).0)].card == 2
+        })
         .expect("the spell is castable");
     let (lc, hc) = (w.life(seat), i32::from(w.hand(seat)));
     let t = decision(w.apply(&d, at as u16));

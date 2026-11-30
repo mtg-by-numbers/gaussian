@@ -4,9 +4,11 @@
 //! creature or as its Adventure (716.3), and an Adventurer card on an
 //! adventure in exile as its creature only (716.3d).
 //!
-//! A cast action's operand is the slot (bits 0 to 15), the face (16 to 19)
-//! and the cast-as mode (20 to 23); a normal card lists one action with
-//! both 0, so its code is the same as before faces existed.
+//! A cast action's operand is the slot (bits 8 to 18), the cast-as mode
+//! (4 to 7) and the face (0 to 3) ([`arg`]): a card's codes sort by its
+//! slot first, so every face of one card lists before the next slot's
+//! (04 "Data": canonical legal order; B-F17). A normal card
+//! lists one action with face and mode 0.
 //!
 //! Cost: one `Program::layout` read per card the listing already visits;
 //! a normal card lists as before. Exile is read only when the seat's
@@ -24,21 +26,23 @@ use gx_state::zone;
 use gx_view::ce::part::layout;
 
 use super::super::{Ctx, GameStore};
-use super::{Listing, castable_card};
+use super::{Listing, SlotWalk, castable_card};
 use crate::legal::{Sink, class, code};
 
-/// A cast operand's slot, face and cast-as mode.
-pub(super) const fn split(arg: u32) -> (u16, u8, u8) {
+/// A cast operand's slot, face and cast-as mode: the inverse of `arg`
+/// (`cast::operand`).
+pub const fn split(arg: u32) -> (u16, u8, u8) {
     (
-        arg as u16,
-        ((arg >> 16) & 0xf) as u8,
-        ((arg >> 20) & 0xf) as u8,
+        (arg >> 8) as u16,
+        (arg & 0xf) as u8,
+        ((arg >> 4) & 0xf) as u8,
     )
 }
 
-/// The cast operand of `slot` cast as `face` in mode `mode`.
-pub(super) const fn arg(slot: u16, face: u8, mode: u8) -> u32 {
-    slot as u32 | ((face & 0xf) as u32) << 16 | ((mode & 0xf) as u32) << 20
+/// The cast operand of `slot` cast as `face` in mode `mode`: `slot << 8 |
+/// mode << 4 | face`, 19 of the 24 operand bits at the largest layout.
+pub const fn arg(slot: u16, face: u8, mode: u8) -> u32 {
+    (slot as u32) << 8 | ((mode & 0xf) as u32) << 4 | (face & 0xf) as u32
 }
 
 /// The spell of face `face` of the card in `slot`.
@@ -52,10 +56,11 @@ pub(super) fn spell_at<'p, G: EmitStore>(
     prog.spell(card, face)
 }
 
-/// Whether `s` is a card on an adventure in exile that `seat` owns (CR
-/// 716.3d; the permission is the owner's, see 11 "Built decisions").
+/// Whether `s` is a card on an adventure in exile that `seat` may cast: the
+/// Adventure's controller as it resolved, which the `Resolve` move into
+/// exile keeps as the slot's controller (CR 716.3d; 11 "Built decisions").
 pub(super) fn on_adventure(s: &Slot, seat: u8, n: usize) -> bool {
-    s.zone == zone::exile(n) && s.cast_as == cast_as::ON_ADVENTURE && s.owner() == seat
+    s.zone == zone::exile(n) && s.cast_as == cast_as::ON_ADVENTURE && s.controller() == seat
 }
 
 /// The faces and modes a card of `lay` may be cast as from a hand (an
@@ -101,7 +106,7 @@ pub(super) fn list_card<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let lay = cx.env.derive.prog.layout(card);
     if lay == layout::NORMAL || away {
         return !castable_card(cx, seat, slot, (card, ok), 0, memo).unwrap_or(false)
-            || sink.push(code(class::CAST, u32::from(slot)));
+            || sink.push(code(class::CAST, arg(slot, 0, 0)));
     }
     for (face, mode) in options(lay).into_iter().flatten() {
         if castable_card(cx, seat, slot, (card, ok), face, memo).unwrap_or(false)
@@ -113,43 +118,23 @@ pub(super) fn list_card<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     true
 }
 
-/// Appends `seat`'s cards on an adventure in exile (CR 716.3d), in slot
-/// order, when its count says it has any.
-pub(super) fn list_adventures<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    sink: &mut Sink,
-    memo: &mut Listing,
-) {
-    let any =
-        cx.g.regions()
-            .seats
-            .get(usize::from(seat))
-            .is_some_and(|s| s.adventures > 0);
-    if !any {
+/// Adds `seat`'s cards on an adventure in exile (CR 716.3d) to the
+/// listing's walk, when its count says it has any: one pass over exile.
+pub(super) fn adventures<G: EmitStore>(g: &mut G, seat: u8, walk: &mut SlotWalk) {
+    let r = g.regions();
+    if !r
+        .seats
+        .get(usize::from(seat))
+        .is_some_and(|s| s.adventures > 0)
+    {
         return;
     }
-    let mut last: Option<u16> = None;
-    loop {
-        let next = {
-            let r = cx.g.regions();
-            zone::segment(r.order, r.zones, r.index, zone::exile(r.n))
-                .iter()
-                .copied()
-                .filter(|&s| last.is_none_or(|l| s > l))
-                .filter(|&s| {
-                    r.slots
-                        .get(usize::from(s))
-                        .is_some_and(|x| on_adventure(x, seat, r.n))
-                })
-                .min()
-        };
-        let Some(slot) = next else {
-            return;
-        };
-        last = Some(slot);
-        if !list_card(cx, seat, slot, sink, memo) {
-            return;
+    for &s in zone::segment(r.order, r.zones, r.index, zone::exile(r.n)) {
+        if r.slots
+            .get(usize::from(s))
+            .is_some_and(|x| on_adventure(x, seat, r.n))
+        {
+            walk.insert(s);
         }
     }
 }

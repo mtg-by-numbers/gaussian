@@ -431,7 +431,7 @@ fn a_refused_cast_code_leaves_the_decision_pending() {
     let d = w.until_cast();
     let at = w.find(&d, class::CAST).unwrap();
     // `step` filled the cache for this decision; poison the cast's entry.
-    w.x.legal[at as usize] = code(class::CAST, 0xFFFF);
+    w.x.legal[at as usize] = code(class::CAST, gx_core::control::cast::operand(0xFFFF, 0, 0));
     let before = Box::new(*w.g);
     let armed = gx_alloc::check::arm();
     let r = {

@@ -53,7 +53,7 @@ pub fn begin_resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     }
     // The flags go into the frame with its push: no write after the mark
     // opens can fail and leave it open (F24).
-    let mut r = begin::prepare(cx, seat, u32::from(card.slot))?;
+    let mut r = begin::prepare(cx, seat, super::faces::arg(card.slot, 0, 0))?;
     if free {
         r.flags = flag::FREE;
     }
