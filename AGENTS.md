@@ -21,6 +21,8 @@ script (`.github/workflows/gate.yml`, self-hosted runners, never on fork PRs).
 It runs the spike checks, the generator tests, `bazelisk test //...`, clippy and
 `cargo fmt --check`, and fetches the pinned bazelisk into `.bin/` if missing.
 
+Add, check or remove a CI worker box with `ops/runner/worker.sh` ([`ops/runner/README.md`](ops/runner/README.md)).
+
 It also runs the static checks in `tools/static/`; each step prints its tier:
 
 - **hard** (must pass): `shell` (pinned shellcheck over `tools/**/*.sh` and
