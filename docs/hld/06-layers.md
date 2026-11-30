@@ -533,8 +533,7 @@ locked-set restore, equals view word 11, the count at the last build; the
 `CE` facet cannot say this, being in every zone move's write-set); no static
 entry's source has a dirty input; no slot with a dirty input has a static
 that functions in its zone (CR 604.5, 604.6); no slot with a dirty
-controller or zone moves the header's control bit (`SPECIAL` bit 1, "Control
-follow"): its `ctl_base` set under a clear bit, or clear under a set bit that
+controller or zone moves the header's control bit (`CONTROLS`, "Header bits"): its `ctl_base` set under a clear bit, or clear under a set bit that
 no layer-2 control entry holds; and, while some live record has
 a locked scope (CR 611.2c), no slot is dirty at all, since a zone move takes
 the moved slot out of every locked set (CR 400.7) and the header checksum
@@ -555,7 +554,7 @@ flowchart TD
   D -->|"a record added, a record or control<br/>or full-walk entry gone, order unclear"| W["wide: chars walks every slot"]
 ```
 
-A **narrow** diff covers statics that were added, or removed ones that change
+A **narrow** diff covers statics that were added, or removed statics (no record) that change
 no control, remove no abilities, copy nothing and carry no `full_walk`
 (`narrow_gone`). For each, the **delta set** (S bits in the header) gains the
 slots the entry reaches: the host of an attached part, the source of a self or
@@ -571,11 +570,11 @@ build, so a refresh tests one u16 and never decodes the list.
 
 | Bit | Value | Set when | Read by |
 |---|---|---|---|
-| `REMOVE_ALL` | 1 | some entry removes all abilities (CR 613.1f) | the seed: R is every slot |
-| `CONTROLS` | 2 | some entry changes control, or a slot's `ctl_base` is away from its base | control follow (`ce::controls`), and the quiet test |
-| `COPY` | 4 | some entry is a layer-1a copy (CR 613.2a) | nothing yet: written at build only |
-| `CONTROL_ENTRY` | 8 | some layer-2 entry changes control | the seed's widening test and the quiet test |
-| `CONTROL_REACHED` | 16 | a static control entry's source can be reached by another control entry | the seed: layer-2 sources join R |
+| `REMOVE_ALL` | 1 | some entry removes all abilities (CR 613.1f) | the seed's widening test: R is every slot, whatever is dirty |
+| `CONTROLS` | 2 | some entry changes control, or a slot's `ctl_base` is away from its base | control follow (`ce::controls`), and the quiet test of `ce` (a dirty slot whose `ctl_base` flips it) |
+| `COPY` | 4 | some entry is a layer-1a copy (CR 613.2a) | `chars::copies`, which `act_sets` and `trig_index` call to decide whether a slot's abilities come from a copied face |
+| `CONTROL_ENTRY` | 8 | some layer-2 entry changes control | the seed's widening test (it decodes only layer-2 entries when set), the quiet test, and the build, which sets `CONTROL_REACHED` only when this bit is set |
+| `CONTROL_REACHED` | 16 | a static control entry's source can be reached by another control entry | the seed: when R is not empty, every layer-2 source joins R |
 
 An effect whose filter or value reads a field that its own layer or a later
 layer writes, outside a candidate pair, carries `full_walk`: when it is live,
@@ -605,7 +604,7 @@ turn begin, removal from combat) see it.
 
 ```mermaid
 flowchart LR
-  B[any batch] --> C{"sba::check:<br/>ce header bit 1?"}
+  B[any batch] --> C{"sba::check:<br/>ce CONTROLS bit?"}
   C -- clear --> S[state-based gather]
   C -- set --> W["walk used slots:<br/>chars controller != store?"]
   W --> E["one batch of ControlChange<br/>(fold: SICK, out of combat, ctl_base)"]
@@ -617,7 +616,7 @@ flowchart LR
   batch that can change a layer-2 result and before any player receives
   priority or the turn moves on. It performs no state-based action, so a
   cleanup that only returns control gives no priority.
-- Gate: `ce`'s header `SPECIAL` bit 1 ([`ce::controls`]), set at build when
+- Gate: `ce`'s header `CONTROLS` bit ([`ce::controls`]), set at build when
   an entry's part is `Op::Control` or a slot's `ctl_base` is set. The store
   cannot keep the count: a static's ops live in the program, which the folds
   do not read.

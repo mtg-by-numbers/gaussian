@@ -380,7 +380,7 @@ Keys map to dense bucket ids through a const table, and only keys some entry can
 name get a bucket. There are 128 bucket ids at most (`event::bucket::MAX`);
 `bucket::COUNT` of them are used, computed from the catalogue. The top five (123
 to 127) hold `repl_index`'s kept words ([07](07-replacement.md#incremental-behaviour)),
-and the deferred kinds take theirs from the rest ([15](15-everything-in.md)).
+and the deferred kinds take theirs from ids `COUNT` to 122, the free ones ([15](15-everything-in.md)).
 `repl_index` and `trig_index` count 128 buckets in [01](01-store-identity-zones.md)'s
 ledger. An entry sits in every bucket its
 kind and qualifier can hit (an over-approximation is allowed, never fewer); a
