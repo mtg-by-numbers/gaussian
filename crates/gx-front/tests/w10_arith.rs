@@ -184,8 +184,8 @@ fn a_count_of_players_lowers_for_all_and_for_opponents() {
     );
 }
 
-/// CR 119.1: a life total of a player the lowering names; another number of
-/// a player is today's refusal.
+/// CR 119.1: a life total of a player the lowering names, a for-each loop's
+/// included; another number of a player is today's refusal.
 #[test]
 fn a_life_total_lowers() {
     let n = |what: &str, p: &str| {
@@ -197,9 +197,10 @@ fn a_life_total_lowers() {
         lower(&n("Life", target)),
         Ok(ex(Expr::Life(PlayerRef::Target(1))))
     );
+    // A for-each loop's player is the players family's (w11-players).
     assert_eq!(
-        refusal(lower(&n("Life", r#"{"kind":"Bound","args":0}"#))),
-        "Expr::PlayerNumber"
+        lower(&n("Life", r#"{"kind":"Bound","args":0}"#)),
+        Ok(ex(Expr::Life(PlayerRef::Bound(0))))
     );
     assert_eq!(refusal(lower(&n("CardsInHand", YOU))), "Expr::PlayerNumber");
 }
