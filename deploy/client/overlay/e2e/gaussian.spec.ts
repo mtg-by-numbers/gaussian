@@ -76,6 +76,9 @@ for (const vp of VIEWPORTS) {
     await expect(deck).toBeVisible();
     await expect(page.locator('input[value="commander"]')).toBeChecked();
     await expect.poll(() => deck.locator('option:not([disabled])').count()).toBeGreaterThan(1);
+    // The Protocol setting is not offered: the server serves the Native wire only.
+    await expect(page.locator('[data-protocol-setting]')).toBeHidden();
+    await expect(page.getByText('Protocol', { exact: true })).toHaveCount(0);
     await shot(page, vp.name, 'lobby', taken);
     // A native select's popup is not painted in a headless screenshot: shown as a list box.
     await deck.evaluate((e: HTMLSelectElement) => (e.size = Math.min(8, e.options.length)));
@@ -113,6 +116,24 @@ for (const vp of VIEWPORTS) {
     // Play: keep, then each turn a land, a spell when one can be paid, attacks
     // when offered, answering every prompt, passing otherwise, until all four
     // seats have had a turn and seat 0 has had two.
+    // At phone width the table is one column: no sideways scroll, the board's
+    // hand and the rail's prompt both reachable by scrolling down.
+    if (vp.width < 720) {
+      await expect(page.locator('main.table')).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      const b = await page.locator('main.table > .board').boundingBox();
+      const r = await page.locator('main.table > .rail').boundingBox();
+      expect(r!.y).toBeGreaterThanOrEqual(b!.y + b!.height - 1);
+      expect(r!.width).toBeGreaterThanOrEqual(vp.width - 2);
+    }
+    // The play options hold no Protocol setting at any width.
+    const opts = page.locator('.rail-options__button').first();
+    if (await opts.isVisible().catch(() => false)) {
+      await opts.click();
+      await expect(page.locator('[data-protocol-setting]')).toBeHidden();
+      await expect(page.getByRole('heading', { name: 'Connection' })).toHaveCount(0);
+      await opts.click();
+    }
     const did = { land: false, spell: false, ask: false, attack: false };
     const deadline = Date.now() + 420_000;
     let state = await turns(page, t);
@@ -147,6 +168,7 @@ for (const vp of VIEWPORTS) {
     }
     console.log(`${vp.name}: turns ${state.turns}, ${JSON.stringify(did)}, shots ${[...taken].join(' ')}`);
     expect(did.land).toBe(true);
+    expect(did.spell).toBe(true);
     expect(state.turns).toBeGreaterThanOrEqual(5);
 
     // Concede through the page's own control, then the result.

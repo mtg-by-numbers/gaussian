@@ -5,7 +5,7 @@
     This site is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards.
     Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
   </p>
-  <p>Rules engine: gaussian (Apache-2.0). Browser client: the gorge web client (Apache-2.0), restyled. Card text comes from this server's card data; no card images are served here, from Scryfall or elsewhere.</p>
+  <p>Rules engine: gaussian (Apache-2.0). Browser client: the gorge web client (Apache-2.0), restyled. Card text comes from this server's card data. Card images are shown only when the server's operator provides them; this project ships none.</p>
 </footer>
 
 <style>

@@ -209,3 +209,85 @@ textarea:disabled {
     max-width: none;
   }
 }
+
+/* the Protocol setting: this server serves only the Native wire, so the
+   setting (a "Connection" section of the play options) is not offered and
+   Native is always used */
+.sec:has(> [data-protocol-setting]),
+[data-protocol-setting] {
+  display: none !important;
+}
+
+/* the game table at phone width (under 720 px): one column. The board takes
+   the first screen, hand and play controls inside it; the rail (the prompt
+   dock, the stack, the seats, the log) follows below at full width and the page
+   scrolls down to it, never sideways. The client's own table is a two-column
+   grid at a fixed viewport height; its rules are scoped, so these override with
+   !important and cover its rail-left, rail-hidden and partner variants. */
+@media (max-width: 720px) {
+  main.table {
+    display: flex !important;
+    flex-direction: column;
+    height: auto !important;
+    min-height: 100svh;
+    overflow-x: clip;
+  }
+  main.table > .board {
+    flex: 0 0 auto;
+    height: 100svh;
+    min-height: 32rem;
+    width: 100%;
+  }
+  main.table > .rail,
+  main.table > .partner {
+    position: static !important;
+    transform: none !important;
+    width: auto !important;
+    height: auto !important;
+    flex: 0 0 auto;
+    box-shadow: none !important;
+    border-left: 0 !important;
+    border-right: 0 !important;
+    border-top: 1px solid var(--edge-inst);
+  }
+  main.table > .rail {
+    order: 1;
+    min-height: 70svh;
+  }
+  main.table > .partner {
+    order: 2;
+  }
+  main.table > .transport-row {
+    order: 3;
+  }
+  main.table .rail-resizer {
+    display: none !important;
+  }
+  /* The board's bottom row is three columns (identity bay, hand, action
+     cluster) that leave the hand no width at 390 px: it measured 0 and the
+     cards ran off the right edge, their play buttons out of reach. The bay
+     and the cluster share one row and the hand takes the full width in a band
+     under it; the band lies in the board's own bottom padding, which the
+     overflow-clipping board keeps in view. */
+  main.table > .board {
+    padding-bottom: 8.5rem;
+    box-sizing: border-box;
+  }
+  main.table .board-stage > .board {
+    overflow-clip-margin: 9rem;
+  }
+  main.table .hand-row {
+    height: auto !important;
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    align-items: start !important;
+  }
+  main.table .hand-row > .hand-slot {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    height: 8.5rem !important;
+  }
+  main.table .hand-row > .action-slot {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
