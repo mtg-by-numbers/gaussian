@@ -14,9 +14,10 @@
       "parameters": {
         "strict_required_status_checks_policy": false,
         "do_not_enforce_on_create": false,
-        "required_status_checks": [{"context": "gate"}]
+        "required_status_checks": [{"context": "pr"}]
       }
-    }
+    },
+    {"type": "update"}
   ],
   "bypass_actors": [
     {"actor_id": 10562, "actor_type": "Integration", "bypass_mode": "always"}
