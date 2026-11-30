@@ -6,9 +6,10 @@
 //! ids, report "playable: yes" and play a seed to a winner with no stall;
 //! an unknown name, a duplicate non-basic (CR 903.5b), an off-identity card
 //! (903.5c) and a refused card each give their report line and "playable:
-//! no". Prints counts only. Skips, saying so, when the release is absent;
-//! the real deck lists are read only from `GX_DECKS_DIR` and skip loudly
-//! when it is unset.
+//! no". An id file matches a line only by its name's id, never by count or
+//! position; `--play` leaves out a list that failed the deck check and one
+//! with two commanders. Prints counts only. Skips, saying so, when the
+//! release is absent. List files are read from a directory the test writes.
 
 gx_alloc::install!();
 
@@ -17,7 +18,9 @@ use std::sync::OnceLock;
 use gx_bench::real::Missing;
 use gx_bench::real_cmdr::link::{List, Pool};
 use gx_bench::real_cmdr::names::{self, Line, Names, Resolved, Section};
-use gx_bench::real_cmdr::playable::{DeckReport, Reporter, Summary, play, render};
+use gx_bench::real_cmdr::playable::{
+    DeckReport, Reporter, Summary, TWO_COMMANDERS, play, render, unfit,
+};
 use gx_bench::real_cmdr::{self, RealCmdr};
 
 /// Turns a game may take (as `real_commander`'s test).
@@ -115,10 +118,11 @@ fn names_resolve_never_guess() {
     assert!(n.resolve("Nothing Like It At All").is_err());
 }
 
-/// An id file in another order resolves each line by id; a line whose name
-/// resolves elsewhere takes the file's unused id of its count and section.
+/// An id file in another order resolves each line by id, matched through
+/// its name; a line whose name matches no id of the file while the file has
+/// an id left over is unresolved, with its line number, not given that id.
 #[test]
-fn id_files_match_lines_in_any_order() {
+fn id_files_match_lines_by_name_in_any_order() {
     let n = Names::of([
         ("id-a".to_owned(), 0, "Alpha Thing".to_owned(), true),
         ("id-b".to_owned(), 0, "Beta Thing".to_owned(), true),
@@ -126,18 +130,95 @@ fn id_files_match_lines_in_any_order() {
     let lines = names::parse("Commander\n1 Alpha Thing\nDeck\n1 Beta Thing\n4 Gamma Thing\n");
     let ids = names::ids_tsv("4\tid-g\tdeck\n1\tid-b\tdeck\n1\tid-a\tcommander\n");
     let r = n.resolve_lines(&lines, Some(&ids));
-    let got: Vec<(Option<&str>, bool, bool)> = r
+    let got: Vec<(Option<&str>, bool, u32)> = r
         .iter()
-        .map(|x| (x.oracle.as_deref(), x.by_name, x.disagree))
+        .map(|x| (x.oracle.as_deref(), x.by_name, x.line.at))
         .collect();
     assert_eq!(
         got,
         [
-            (Some("id-a"), false, false),
-            (Some("id-b"), false, false),
-            (Some("id-g"), false, true)
-        ]
+            (Some("id-a"), false, 2),
+            (Some("id-b"), false, 4),
+            (None, true, 5)
+        ],
+        "the id file's spare id is not given to the unknown name"
     );
+}
+
+/// Two unmatched lines in one section are never paired with the file's two
+/// spare ids, in either order: each is unresolved at its own line, whether
+/// its name resolves elsewhere or not at all, and the report counts both
+/// against the deck.
+#[test]
+fn two_unmatched_lines_do_not_swap_ids() {
+    let n = Names::of([
+        ("id-x".to_owned(), 0, "Xanth Thing".to_owned(), true),
+        ("id-y".to_owned(), 0, "Yorl Thing".to_owned(), true),
+    ]);
+    let lines = names::parse("1 Xanth Thing\n1 Yorl Thing\n1 Zeph Unknown\n");
+    for ids in [
+        "1\tid-q\tdeck\n1\tid-p\tdeck\n1\tid-r\tdeck\n",
+        "1\tid-p\tdeck\n1\tid-q\tdeck\n1\tid-r\tdeck\n",
+    ] {
+        let r = n.resolve_lines(&lines, Some(&names::ids_tsv(ids)));
+        assert!(r.iter().all(|x| x.oracle.is_none()), "{r:?}");
+        let at: Vec<u32> = r.iter().map(|x| x.line.at).collect();
+        assert_eq!(at, [1, 2, 3]);
+        let named: Vec<bool> = r.iter().map(|x| x.disagree).collect();
+        assert_eq!(
+            named,
+            [true, true, false],
+            "the name resolved, the file did not"
+        );
+    }
+    // A file that covers only some lines leaves the rest to their names.
+    let part = names::ids_tsv("1\tid-x\tdeck\n");
+    let r = n.resolve_lines(&lines, Some(&part));
+    let got: Vec<Option<&str>> = r.iter().map(|x| x.oracle.as_deref()).collect();
+    assert_eq!(got, [Some("id-x"), Some("id-y"), None]);
+    assert!(r.iter().all(|x| !x.disagree));
+}
+
+/// The report puts two unmatched lines in `unresolved` with their line
+/// numbers, counts them, and says "playable: no".
+#[test]
+fn unmatched_lines_count_against_the_deck() {
+    let Some((p, n, c)) = data() else {
+        return skip();
+    };
+    let mut lines = names::parse(&text_of(c, 0));
+    // The id file holds every line's id but the last two, which it gives
+    // ids no name has; the last two lines carry names no card has.
+    let mut ids = String::new();
+    let keep = lines.len() - 2;
+    for r in n.resolve_lines(&lines[..keep], None) {
+        let sec = if r.line.section == Section::Commander {
+            "commander"
+        } else {
+            "deck"
+        };
+        ids += &format!(
+            "{}\t{}\t{sec}\n",
+            r.line.count,
+            r.oracle.as_deref().unwrap_or("")
+        );
+    }
+    ids += "1\tid-p\tdeck\n1\tid-q\tdeck\n";
+    for (l, nm) in lines[keep..]
+        .iter_mut()
+        .zip(["Zzyzx Nonesuch Qwop", "Zzyzx Another Qwop"])
+    {
+        l.name = nm.to_owned();
+    }
+    let ids = names::ids_tsv(&ids);
+    let d = report_of(p, "two", &n.resolve_lines(&lines, Some(&ids)));
+    assert_eq!(d.unresolved.len(), 2, "{:?}", d.unresolved);
+    let ats: Vec<u32> = d.unresolved.iter().map(|(a, _, _)| *a).collect();
+    assert_eq!(ats, [lines[keep].at, lines[keep + 1].at]);
+    assert!(!d.playable());
+    let text = render(&d, true);
+    assert!(text.contains("unresolved=2"), "{text}");
+    assert!(text.contains("(line "), "{text}");
 }
 
 /// The four generated decks, pasted by name, resolve to the ids the
@@ -287,50 +368,99 @@ fn refused_card_gives_its_kinds() {
     assert!(text.contains("link: not tried"), "{text}");
 }
 
-/// The real deck lists in `GX_DECKS_DIR` (outside the repository): every
-/// list parses to 100 cards and every line resolves to an id; prints per
-/// list the cards that compile and the top blocking reasons, counts only.
+/// `--play` leaves out a list that failed the deck check, and a list with
+/// two commanders (not seated yet, CR 903.6), saying why; a fit list stays,
+/// and `--strip` keeps a failed one (its lines are cut on purpose) but
+/// never a two-commander one. `play` itself refuses two commanders.
 #[test]
-fn deck_lists_from_the_environment() {
-    let Some(dir) = std::env::var_os("GX_DECKS_DIR") else {
-        println!(
-            "playable: SKIP (LOUD): GX_DECKS_DIR is unset, so no real deck list was read; \
-             set it to a directory of <name>.txt lists to run this test"
-        );
-        return;
-    };
-    let Some((p, n, _)) = data() else {
+fn play_leaves_out_unfit_lists() {
+    let Some((p, n, c)) = data() else {
         return skip();
     };
-    let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)
-        .expect("GX_DECKS_DIR reads")
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|f| f.extension().is_some_and(|x| x == "txt"))
-        .collect();
-    files.sort();
-    assert!(!files.is_empty(), "no lists in GX_DECKS_DIR");
+    let lines = n.resolve_lines(&names::parse(&text_of(c, 0)), None);
+    let fit = report_of(p, "fit", &lines);
+    assert!(fit.playable());
+    assert_eq!(unfit(&fit, false), None);
+    // A 60-card list fails the deck check (903.5a).
+    let short = &lines[..lines.len() - 2];
+    let d = report_of(p, "short", short);
+    assert!(!d.playable());
+    let why = unfit(&d, false).expect("a failed check is not played");
+    assert!(why.starts_with("the deck check failed"), "{why}");
+    assert_eq!(unfit(&d, true), None, "stripped lists are a smoke test");
+    // Two commanders.
+    let mut two = fit.clone();
+    two.commanders = (2, 2);
+    assert_eq!(unfit(&two, false).as_deref(), Some(TWO_COMMANDERS));
+    assert_eq!(unfit(&two, true).as_deref(), Some(TWO_COMMANDERS));
+    let mut list = names::list_of(&lines);
+    let second = list.commanders[0].clone();
+    list.commanders.push(second);
+    let err = play(p, &[list], &[1], TURNS).expect_err("two commanders are refused");
+    assert!(err.contains(TWO_COMMANDERS), "{err}");
+}
+
+/// A scratch directory: Bazel's `TEST_TMPDIR`, else Cargo's per-target one.
+fn scratch(name: &str) -> std::path::PathBuf {
+    let base = std::env::var_os("TEST_TMPDIR")
+        .map(std::path::PathBuf::from)
+        .or_else(|| option_env!("CARGO_TARGET_TMPDIR").map(std::path::PathBuf::from))
+        .expect("TEST_TMPDIR (Bazel) or CARGO_TARGET_TMPDIR (Cargo)");
+    let d = base.join(name);
+    std::fs::remove_dir_all(&d).ok();
+    std::fs::create_dir_all(&d).expect("scratch dir");
+    d
+}
+
+/// A directory of list files, read the way `gx-bench --decks <dir>` reads
+/// real ones: the test writes two lists into its own scratch directory (no
+/// environment variable decides whether it runs). Deck 0 of the generated
+/// decks is a complete list; the second is deck 1 with its last line an
+/// unknown name, so one list resolves fully and one has an unresolved line.
+#[test]
+fn deck_lists_are_read_from_a_directory() {
+    let Some((p, n, c)) = data() else {
+        return skip();
+    };
+    let dir = scratch("playable-lists");
+    let good = text_of(c, 0);
+    let mut bad = text_of(c, 1);
+    let cut = bad.trim_end().rfind('\n').expect("a last line");
+    let count = bad[cut..]
+        .split_whitespace()
+        .next()
+        .unwrap_or("1")
+        .to_owned();
+    bad.truncate(cut + 1);
+    bad += &format!("{count} Zzyzx Nonesuch Qwop\n");
+    std::fs::write(dir.join("a-good.txt"), &good).expect("write");
+    std::fs::write(dir.join("b-bad.txt"), &bad).expect("write");
+    let cli = names::Cli::parse(&[dir.to_string_lossy().into_owned()]).expect("a directory");
+    assert_eq!(cli.files.len(), 2, "its two .txt files, sorted");
     let mut rep = Reporter::new(p);
     let mut decks = Vec::new();
-    for f in &files {
+    for f in &cli.files {
         let (stem, lines) = names::read_list(n, f).unwrap_or_else(|e| panic!("{e}"));
-        let d = rep.report(&stem, &lines);
-        println!(
-            "playable: list {stem} compiled={}/{} by_name={} disagree={} unresolved={}",
-            d.compiled,
-            d.size,
-            d.by_name,
-            d.disagree,
-            d.unresolved.len()
-        );
-        assert_eq!(d.size, 100, "list {stem}");
-        assert!(d.unresolved.is_empty(), "list {stem}: every line resolves");
-        decks.push(d);
+        decks.push(rep.report(&stem, &lines));
     }
+    let [a, b] = &decks[..] else {
+        panic!("two reports")
+    };
+    assert_eq!((a.name.as_str(), b.name.as_str()), ("a-good", "b-bad"));
+    assert_eq!(a.size, 100);
+    assert!(
+        a.unresolved.is_empty() && a.playable(),
+        "{}",
+        render(a, false)
+    );
+    assert_eq!(b.size, 100);
+    assert_eq!(b.unresolved.len(), 1, "{}", render(b, false));
+    assert_eq!(
+        b.unresolved[0].0,
+        bad.lines().count() as u32,
+        "its line number"
+    );
+    assert!(!b.playable());
     let s = Summary::of(&decks);
-    for r in s.rows.iter().take(10) {
-        println!(
-            "playable: reason {} cards={} decks={}",
-            r.reason, r.cards, r.decks
-        );
-    }
+    assert_eq!(s.clear, 1, "the good list needs nothing");
 }

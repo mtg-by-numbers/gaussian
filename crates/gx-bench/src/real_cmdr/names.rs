@@ -14,8 +14,10 @@
 //! common accents folded), a two-faced card by either face or as `A // B`.
 //! A pool card wins a name over a card outside the pool. A name that does
 //! not resolve is reported with up to three nearest names by edit distance,
-//! never guessed. A list may also come with its Oracle ids, one per line in
-//! list order ([`ids_tsv`]); those lines resolve by id, the rest by name.
+//! never guessed. A list may also come with its Oracle ids, in any order
+//! ([`ids_tsv`]); a line takes an id of the file only when its name
+//! resolves to it, and a line that matches none while the file has an id
+//! left over is reported unresolved, never paired by position.
 //!
 //! Names stay in memory and on the player's own screen: the repository
 //! holds no card names.
@@ -31,7 +33,7 @@ use std::path::{Path, PathBuf};
 use gx_front::ogram;
 
 use super::link::{List, Pool};
-use super::playable::{Reporter, SeedRun, Summary, json, play, render, seats};
+use super::playable::{Reporter, SeedRun, Summary, json, play, render, unfit};
 use crate::real::Missing;
 
 /// Where a list line belongs.
@@ -52,6 +54,8 @@ pub struct Line {
     pub name: String,
     /// Its section.
     pub section: Section,
+    /// Its line number in the list text (from 1).
+    pub at: u32,
 }
 
 /// The section a header line opens: `Some(None)` for a sideboard (its
@@ -70,7 +74,7 @@ fn header(line: &str) -> Option<Option<Section>> {
 pub fn parse(text: &str) -> Vec<Line> {
     let mut out = Vec::new();
     let mut section = Some(Section::Main);
-    for raw in text.lines() {
+    for (at, raw) in (1u32..).zip(text.lines()) {
         let line = raw.trim();
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -98,6 +102,7 @@ pub fn parse(text: &str) -> Vec<Line> {
                 count,
                 name,
                 section,
+                at,
             });
         }
     }
@@ -170,8 +175,8 @@ pub struct Resolved {
     pub oracle: Option<String>,
     /// It resolved by name (no Oracle id came with the list for it).
     pub by_name: bool,
-    /// The name alone resolved elsewhere or not at all; the id file's id
-    /// was taken.
+    /// The name resolved, but to no id of the id file while the file had
+    /// an id left over in the section: the line is unresolved.
     pub disagree: bool,
     /// Up to three nearest names, for a name that did not resolve.
     pub nearest: Vec<String>,
@@ -272,10 +277,13 @@ impl Names {
     }
 
     /// Resolves a parsed list by name; with `ids` (from [`ids_tsv`], in
-    /// any order), each line whose name resolves to an id of the file in
-    /// its section is that id, and a line whose name does not (or resolves
-    /// elsewhere) takes the file's next unused id of the same count and
-    /// section (`disagree`). Lines the file does not cover resolve by name.
+    /// any order), a line is matched to an id of the file only by an exact
+    /// key: its name resolves to that id, in the same section. A line
+    /// whose name matches no id of the file while the file still holds an
+    /// id in its section that no line took is `unresolved` (`oracle` is
+    /// `None`, `disagree` when its name did resolve): ids are never paired
+    /// with lines by count, section or position. Lines the file does not
+    /// cover (it holds no spare id in their section) resolve by name.
     pub fn resolve_lines(
         &self,
         lines: &[Line],
@@ -294,14 +302,9 @@ impl Names {
             }
         }
         for r in out.iter_mut().filter(|r| r.by_name) {
-            let hit = left
-                .iter_mut()
-                .find(|x| x.is_some_and(|(n, _, s)| *n == r.line.count && *s == r.line.section));
-            if let Some((_, id, _)) = hit.and_then(Option::take) {
-                r.oracle = Some(id.clone());
-                r.by_name = false;
-                r.disagree = true;
-                r.nearest.clear();
+            let spare = left.iter().flatten().any(|(_, _, s)| *s == r.line.section);
+            if spare {
+                r.disagree = r.oracle.take().is_some();
             }
         }
         out
@@ -330,8 +333,11 @@ pub fn list_of(lines: &[Resolved]) -> List {
     for r in lines {
         match r.line.section {
             Section::Commander => {
+                // Copies past the largest deck add nothing: the list is
+                // refused by size either way, and no count allocates.
+                let copies = r.line.count.min(super::link::MAX_DECK + 1);
                 list.commanders
-                    .extend(core::iter::repeat_n(key(r), r.line.count as usize));
+                    .extend(core::iter::repeat_n(key(r), copies as usize));
             }
             Section::Main => list.main.push((key(r), r.line.count)),
         }
@@ -480,18 +486,23 @@ fn run_with(cli: &Cli) -> Result<bool, String> {
     let names = Names::load().map_err(missing)?;
     let mut rep = Reporter::new(&pool);
     let mut decks = Vec::new();
-    let mut lists = Vec::new();
+    let mut table: Vec<(String, List)> = Vec::new();
     for f in &cli.files {
         let (stem, lines) = read_list(&names, f)?;
         let d = rep.report(&stem, &lines);
         print!("{}", render(&d, !cli.counts));
-        let kept: Vec<Resolved> = lines
-            .iter()
-            .zip(&d.cards)
-            .filter(|(_, c)| !cli.strip || c.reasons.is_empty())
-            .map(|(l, _)| l.clone())
-            .collect();
-        lists.push(list_of(&kept));
+        match unfit(&d, cli.strip).filter(|_| cli.play > 0) {
+            Some(why) => println!("not played: list {}: {why}", d.name),
+            None => {
+                let kept: Vec<Resolved> = lines
+                    .iter()
+                    .zip(&d.cards)
+                    .filter(|(_, c)| !cli.strip || c.reasons.is_empty())
+                    .map(|(l, _)| l.clone())
+                    .collect();
+                table.push((d.name.clone(), list_of(&kept)));
+            }
+        }
         decks.push(d);
     }
     let s = Summary::of(&decks);
@@ -501,23 +512,28 @@ fn run_with(cli: &Cli) -> Result<bool, String> {
     let mut runs = Vec::new();
     let mut fail = false;
     if cli.play > 0 {
+        let lists: Vec<List> = table.iter().map(|(_, l)| l.clone()).collect();
         let seeds: Vec<u64> = (1..=cli.play).collect();
-        let names: Vec<&str> = seats(&lists)
-            .iter()
-            .zip((0..4).map(|i| i % decks.len()))
-            .map(|(_, k)| decks[k].name.as_str())
-            .collect();
         let strip = if cli.strip {
             " (stripped: compiling lines only)"
         } else {
             ""
         };
-        println!("table: {}{strip}", names.join(" "));
-        match play(&pool, &lists, &seeds, cli.turns) {
-            Ok(r) => runs = r,
-            Err(e) => {
-                println!("FAIL play: {e}");
-                fail = true;
+        if lists.is_empty() {
+            println!("FAIL play: no list is fit to play");
+            fail = true;
+        } else {
+            let names: Vec<&str> = (0..4)
+                .filter_map(|i| table.get(i % table.len()))
+                .map(|(n, _)| n.as_str())
+                .collect();
+            println!("table: {}{strip}", names.join(" "));
+            match play(&pool, &lists, &seeds, cli.turns) {
+                Ok(r) => runs = r,
+                Err(e) => {
+                    println!("FAIL play: {e}");
+                    fail = true;
+                }
             }
         }
         for r in &runs {

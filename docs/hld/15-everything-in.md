@@ -693,7 +693,13 @@ set codes and collector numbers are skipped. `real_cmdr::names` resolves each
 name from the release's faces (exact, case-folded, either face of a two-faced
 card, or `A // B`; a pool card and a whole name win a shared name); a name that
 does not resolve is reported with its three nearest names, never guessed. An
-Oracle-id file beside the list (`<stem>.ids.tsv`) resolves its lines by id.
+Oracle-id file beside the list (`<stem>.ids.tsv`, any order) matches a line only
+through its name: the line takes the file's id when its name resolves to it. A
+line that matches none, while the file still holds an id no line took, is
+reported unresolved with its line number and counts against the deck; ids are
+never paired with lines by count, section or position. A list holding more than
+the Commander row's `deck_max` cards is refused by `link` before any deck is
+built, so a huge count is an error, not an allocation.
 `real_cmdr::playable` then reports per deck: size and commanders, unresolved
 names, cards outside the Commander-legal pool, each card's blocking kinds from
 `Pool::reasons`, the link, and the deck check (CR 903.5a size, 903.5b singleton,
@@ -701,10 +707,14 @@ names, cards outside the Commander-legal pool, each card's blocking kinds from
 them. Across many lists it ranks each reason by the decks it alone blocks, the
 decks it touches and the cards it alone blocks, and gives a greedy fix order
 (most further decks, then cards, unblocked per step). `--play N` seats the first
-four lists (fewer repeat), links one program and plays N seeds with the
+four lists that are fit to play (fewer repeat), links one program and plays N
+seeds with the
 Commander policy under the armed allocator: turns, decisions, casts, commander
 casts, winners and how each seat lost, stalls (a failure line each) and census
-families reached. Lists and reports stay outside the repository; the JSON path is
+families reached. A list that failed the deck check is not played (one line
+says why; `--strip` plays the compiling lines of a failed list as a smoke test),
+and a list with two commanders is refused for play with the line "two
+commanders are not supported yet" (the report still covers it). Lists and reports stay outside the repository; the JSON path is
 refused inside it.
 
 <details>

@@ -58,11 +58,12 @@ pub struct DeckReport {
     pub by_id: u32,
     /// See [`Self::by_id`].
     pub by_name: u32,
-    /// Lines whose name alone resolved elsewhere or not at all (the id file
-    /// gave the id).
+    /// Lines whose name resolved, but to no id of the id file that had an
+    /// id left over (the line is also in `unresolved`).
     pub disagree: u32,
-    /// Names that did not resolve, with up to three nearest names.
-    pub unresolved: Vec<(String, Vec<String>)>,
+    /// Lines that did not resolve: list line number, name, and up to three
+    /// nearest names.
+    pub unresolved: Vec<(u32, String, Vec<String>)>,
     /// Cards outside the release's Commander-legal pool (counts summed).
     pub not_legal: u32,
     /// Every line.
@@ -172,7 +173,8 @@ impl<'a> Reporter<'a> {
         for r in lines {
             let c = self.line(&mut d, r);
             for k in &c.reasons {
-                *reasons.entry(k.clone()).or_default() += c.count;
+                let e = reasons.entry(k.clone()).or_default();
+                *e = u32::saturating_add(*e, c.count);
             }
             d.cards.push(c);
         }
@@ -190,24 +192,29 @@ impl<'a> Reporter<'a> {
         let n = r.line.count;
         let commander = r.line.section == Section::Commander;
         let reasons = self.reasons(r);
-        d.size += n;
+        d.size = d.size.saturating_add(n);
         if r.by_name {
-            d.by_name += n;
+            d.by_name = d.by_name.saturating_add(n);
         } else {
-            d.by_id += n;
+            d.by_id = d.by_id.saturating_add(n);
         }
         d.disagree += u32::from(r.disagree);
         match &r.oracle {
-            None => d.unresolved.push((r.line.name.clone(), r.nearest.clone())),
-            Some(id) if !self.legal(id) => d.not_legal += n,
+            None => d
+                .unresolved
+                .push((r.line.at, r.line.name.clone(), r.nearest.clone())),
+            Some(id) if !self.legal(id) => d.not_legal = d.not_legal.saturating_add(n),
             Some(_) => {}
         }
         if reasons.is_empty() {
-            d.compiled += n;
+            d.compiled = d.compiled.saturating_add(n);
         }
         if commander {
-            d.commanders.0 += n;
-            d.commanders.1 += if reasons.is_empty() { n } else { 0 };
+            d.commanders.0 = d.commanders.0.saturating_add(n);
+            d.commanders.1 = d
+                .commanders
+                .1
+                .saturating_add(if reasons.is_empty() { n } else { 0 });
         }
         CardLine {
             name: r.line.name.clone(),
@@ -425,6 +432,25 @@ pub struct SeedRun {
     pub families: Vec<&'static str>,
 }
 
+/// Why a list with two commanders is not played (CR 903.6 puts both in the
+/// command zone; the table seats one per seat).
+pub const TWO_COMMANDERS: &str = "two commanders are not supported yet";
+
+/// Why `--play` leaves a list out of the table, or `None` when it is fit:
+/// two commanders always; a failed check (anything but `playable: yes`)
+/// unless the lines were stripped to the compiling ones (`strip`).
+pub fn unfit(d: &DeckReport, strip: bool) -> Option<String> {
+    if d.commanders.0 > 1 {
+        return Some(TWO_COMMANDERS.to_owned());
+    }
+    if strip || d.playable() {
+        return None;
+    }
+    let why = d.why();
+    let first = why.first().map_or("no reason", String::as_str);
+    Some(format!("the deck check failed ({first})"))
+}
+
 /// The four seats' lists: `lists` in order, repeated.
 pub fn seats(lists: &[List]) -> Vec<List> {
     (0..4)
@@ -443,6 +469,9 @@ pub fn play(
     let four = seats(lists);
     if four.len() != 4 {
         return Err("no lists".into());
+    }
+    if let Some(k) = four.iter().position(|l| l.commanders.len() > 1) {
+        return Err(format!("seat {k}: {TWO_COMMANDERS}"));
     }
     seeds.iter().map(|&s| game(pool, &four, s, turns)).collect()
 }
@@ -487,15 +516,12 @@ fn families_of(pool: &Pool, lists: &[List], l: &link::Linked) -> Vec<&'static st
 }
 
 /// The world's program and seating for a linked four-seat table: each
-/// seat's first commander in the command zone (CR 903.6), any second one
-/// shuffled into its library (two commanders per seat are not seated yet).
+/// seat's commander in the command zone (CR 903.6); [`play`] refuses a
+/// seat with two (they are not seated yet).
 fn seating_of(l: link::Linked, seed: u64) -> (crate::real::Real, crate::transition::n4::Seating) {
     use crate::transition::n4;
-    let libraries: [Vec<u16>; 4] = core::array::from_fn(|k| {
-        let mut d = l.decks.get(k).cloned().unwrap_or_default();
-        d.extend(l.commanders.get(k).into_iter().flatten().skip(1));
-        d
-    });
+    let libraries: [Vec<u16>; 4] =
+        core::array::from_fn(|k| l.decks.get(k).cloned().unwrap_or_default());
     let cmdr = |k: usize| l.commanders.get(k).and_then(|c| c.first()).copied();
     let colours: [u8; 4] = core::array::from_fn(|k| {
         cmdr(k)
@@ -646,8 +672,11 @@ pub fn render(d: &DeckReport, names: bool) -> String {
 
 fn card_lines(d: &DeckReport) -> String {
     let mut o = String::new();
-    for (n, near) in &d.unresolved {
-        o += &format!("  unresolved {n:?} nearest: {}\n", near.join(" | "));
+    for (at, n, near) in &d.unresolved {
+        o += &format!(
+            "  unresolved {n:?} (line {at}) nearest: {}\n",
+            near.join(" | ")
+        );
     }
     for c in d
         .cards
@@ -714,7 +743,10 @@ fn deck_json(d: &DeckReport) -> String {
         d.by_id,
         d.by_name,
         d.disagree,
-        js_list(&d.unresolved, |(n, _)| js(n)),
+        js_list(&d.unresolved, |(at, n, _)| format!(
+            "{{\"line\":{at},\"name\":{}}}",
+            js(n)
+        )),
         d.not_legal,
         d.compiled,
         js_list(&d.by_reason, |(r, n)| format!("[{},{n}]", js(r))),
