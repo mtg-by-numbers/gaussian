@@ -25,6 +25,10 @@ use crate::store::d13_multiplayer::SeatCmdr;
 pub const CASTS_AT: usize = seat_at::COMMANDER + offset_of!(SeatCmdr, cmd_casts_0);
 /// Seat-record byte of the commander part's `cmdr_flags` (13-seat-cmdr).
 pub const FLAGS_AT: usize = seat_at::COMMANDER + offset_of!(SeatCmdr, cmdr_flags);
+/// Seat-record byte of the commander part's `identity` (13-seat-cmdr).
+pub const IDENTITY_AT: usize = seat_at::COMMANDER + offset_of!(SeatCmdr, identity);
+/// Offset of `identity` within the commander part.
+const IDENTITY: usize = offset_of!(SeatCmdr, identity);
 /// Offset of `cmd_casts[0]` within the commander part.
 const CASTS: usize = offset_of!(SeatCmdr, cmd_casts_0);
 /// Offset of `cmdr_flags` within the commander part.
@@ -54,6 +58,12 @@ pub fn casts(seat: &Seat, k: usize) -> u8 {
 /// Seat `s`'s `cmdr_flags` byte (13-seat-cmdr).
 pub fn flags(seat: &Seat) -> u8 {
     seat.commander.get(FLAGS).copied().unwrap_or(0)
+}
+
+/// Seat `s`'s commanders' colour identity, WUBRG bits (13-seat-cmdr; CR
+/// 903.4): 0 for a seat with no commander (CR 903.4f).
+pub fn identity(seat: &Seat) -> u8 {
+    seat.commander.get(IDENTITY).copied().unwrap_or(0)
 }
 
 /// Whether zone `z` is a graveyard or exile at `n` seats (CR 903.9a).
@@ -159,6 +169,12 @@ impl<B: MarkOps> Regions<'_, B> {
         if let Some(i) = index {
             self.save_seat(owner, card_at + 2 * i, 2, ev.batch)?;
         }
+        // CR 903.4: the commander's identity (`c` bits 16 to 20) joins the
+        // owner's; an `Undesignate` leaves it (written at setup only, 903.6).
+        let ident = if on { ((ev.c() >> 16) & 0x1f) as u8 } else { 0 };
+        if ident != 0 {
+            self.save_seat(owner, IDENTITY_AT, 1, ev.batch)?;
+        }
         if let Some(s) = self.slots.get_mut(si) {
             s.cmdr = (s.cmdr & !3) | if on { value } else { 0 };
         }
@@ -167,6 +183,10 @@ impl<B: MarkOps> Regions<'_, B> {
             let at = offset_of!(SeatCmdr, cmd_card_0) + 2 * i;
             self.set_cmdr_byte(owner, at, card[0]);
             self.set_cmdr_byte(owner, at + 1, card[1]);
+        }
+        if ident != 0 {
+            let old = self.seats.get(owner).map_or(0, identity);
+            self.set_cmdr_byte(owner, IDENTITY, old | ident);
         }
         Ok((
             ObjRef::NONE,

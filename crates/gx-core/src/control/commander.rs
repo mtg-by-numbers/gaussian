@@ -236,9 +236,11 @@ pub fn start_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             )
             .with_b(u32::from(card) | (seat as u32) << 24);
             let o = cx.emit_with(&ev, &[])?;
+            // CR 903.4: the card's colour identity rides in bits 16 to 20.
+            let ident = u32::from(cx.env.derive.prog.identity(card) & 0x1f);
             let mark = Event::new(K::Designate, b)
                 .with_a(o.to_u32())
-                .with_c(u32::from(designation::COMMANDER) | (k as u32 + 1) << 8);
+                .with_c(u32::from(designation::COMMANDER) | (k as u32 + 1) << 8 | ident << 16);
             cx.emit_with(&mark, &[])?;
         }
     }
