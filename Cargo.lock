@@ -81,6 +81,10 @@ name = "gx-encode"
 version = "0.0.0"
 dependencies = [
  "gx-alloc",
+ "gx-bench",
+ "gx-core",
+ "gx-front",
+ "gx-state",
  "gx-view",
 ]
 
@@ -98,6 +102,7 @@ version = "0.0.0"
 dependencies = [
  "gx-alloc",
  "gx-core",
+ "gx-encode",
 ]
 
 [[package]]

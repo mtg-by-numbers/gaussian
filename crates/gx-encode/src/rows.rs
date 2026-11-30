@@ -1,3 +1,228 @@
-//! `gx-encode::rows`: seat view to fixed rows.
+//! `gx-encode::rows`: the reference encoder `rows/1`.
 //!
-//! Design: [12-state-blob.md](../../../docs/hld/12-state-blob.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+//! Design: [22-encoders.md](../../../docs/hld/22-encoders.md) ("The
+//! reference encoder"); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+//!
+//! A plain baseline for the contract, not a tuned feature set: what a
+//! [`SeatView`] gives, written as numbers, one column per fact.
+//!
+//! - `game` (1 row): turn, step, active and priority seat (relative),
+//!   seats, stack size, listed objects.
+//! - `seats` (one row per seat, the viewer first, then turn order): life,
+//!   counters, designations, lands played, hand, library and graveyard
+//!   sizes, mana by type, commander damage taken.
+//! - `objects` (one row per listed object, [`SeatView::objects`] order):
+//!   place, zone seat, card id (0 unknown), owner and controller
+//!   (relative), public status, damage, types, power, toughness, mana
+//!   value, commander marker, three counter cells, attached-to row.
+//! - options (one row per legal action): class, subject and target (kind
+//!   and value), ability, value, topic, decision kind.
+//!
+//! No card names or text; a card is its program card id. Cost: one pass
+//! over the listed objects for the state, one pass over the legal list for
+//! the options, plus a scan of one zone per object an action or an
+//! attachment names (the view's zone offset table); rows past a count are
+//! zeroed only when the count shrank since the buffer's last encode.
+
+use crate::encoder::{EncodeError, Out, SeatEncoder, check_options};
+use crate::schema::{Block, Elem, Rows, Schema};
+use crate::view::{Named, Pending, SeatView};
+
+/// Columns of `game`.
+pub const GAME_W: u16 = 7;
+/// Columns of `seats`.
+pub const SEAT_W: u16 = 19;
+/// Columns of `objects`.
+pub const OBJECT_W: u16 = 21;
+/// Columns of an option row.
+pub const OPTION_W: u16 = 9;
+/// The most objects `rows/1` lists; more is [`EncodeError::Capacity`].
+pub const MAX_OBJECTS: u16 = 512;
+
+const BLOCKS: [Block; 3] = [
+    Block {
+        name: "game",
+        elem: Elem::Num,
+        width: GAME_W,
+        rows: Rows::Fixed(1),
+    },
+    Block {
+        name: "seats",
+        elem: Elem::Num,
+        width: SEAT_W,
+        rows: Rows::Max(crate::view::MAX_SEATS as u16),
+    },
+    Block {
+        name: "objects",
+        elem: Elem::Num,
+        width: OBJECT_W,
+        rows: Rows::Max(MAX_OBJECTS),
+    },
+];
+
+/// `rows/1`'s schema.
+pub const ROWS_1: Schema = Schema {
+    name: "rows/1",
+    version: 1,
+    blocks: &BLOCKS,
+    options: Block {
+        name: "options",
+        elem: Elem::Id,
+        width: OPTION_W,
+        rows: Rows::Max(gx_core::legal::LIST as u16),
+    },
+    hidden: false,
+};
+
+/// The reference encoder.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Rows1;
+
+fn named(n: Named) -> (i32, i32) {
+    match n {
+        Named::None => (0, -1),
+        Named::Seat(s) => (1, i32::from(s)),
+        Named::Object(i) => (2, i32::from(i)),
+        Named::Unlisted => (3, -1),
+    }
+}
+
+/// Writes `vals` into `row`, cell by cell; a short row keeps the rest.
+fn put(row: &mut [i32], vals: &[i32]) {
+    for (c, &v) in row.iter_mut().zip(vals) {
+        *c = v;
+    }
+}
+
+impl SeatEncoder for Rows1 {
+    fn schema(&self) -> &Schema {
+        &ROWS_1
+    }
+
+    fn encode(&self, v: &SeatView<'_>, out: &mut Out<'_>) -> Result<(), EncodeError> {
+        let s = &ROWS_1;
+        out.check(s)?;
+        let objects = v.object_count();
+        if objects > usize::from(MAX_OBJECTS) {
+            return Err(EncodeError::Capacity { block: 2 });
+        }
+        let seats = v.seats().min(crate::view::MAX_SEATS);
+        let (game, rest) = out.cells.split_at_mut(s.offset(1));
+        let (seat_cells, obj_cells) = rest.split_at_mut(BLOCKS[1].cells());
+        put(
+            game,
+            &[
+                v.turn() as i32,
+                i32::from(v.step()),
+                i32::from(v.active()),
+                i32::from(v.priority()),
+                seats as i32,
+                v.stack_len() as i32,
+                objects as i32,
+            ],
+        );
+        for (r, row) in seat_cells
+            .chunks_exact_mut(usize::from(SEAT_W))
+            .take(seats)
+            .enumerate()
+        {
+            let f = v.seat_facts(r as u8);
+            let m = f.mana.map(i32::from);
+            put(
+                row,
+                &[
+                    i32::from(f.rel),
+                    i32::from(f.left),
+                    f.life,
+                    i32::from(f.poison),
+                    i32::from(f.rad),
+                    i32::from(f.energy),
+                    i32::from(f.designations),
+                    i32::from(f.lands_played),
+                    i32::from(f.hand),
+                    i32::from(f.library),
+                    i32::from(f.graveyard),
+                    m[0],
+                    m[1],
+                    m[2],
+                    m[3],
+                    m[4],
+                    m[5],
+                    i32::from(f.mana_other),
+                    i32::from(f.commander_damage),
+                ],
+            );
+        }
+        for (o, row) in v
+            .objects()
+            .zip(obj_cells.chunks_exact_mut(usize::from(OBJECT_W)))
+        {
+            let c = o.counters;
+            put(
+                row,
+                &[
+                    o.place as i32,
+                    o.zone_seat.map_or(-1, i32::from),
+                    i32::from(o.card),
+                    i32::from(o.known),
+                    i32::from(o.owner),
+                    i32::from(o.controller),
+                    i32::from(o.status),
+                    i32::from(o.damage),
+                    i32::from(o.types),
+                    i32::from(o.power),
+                    i32::from(o.toughness),
+                    i32::from(o.mana_value),
+                    i32::from(o.commander),
+                    i32::from(c[0].0),
+                    c[0].1 as i32,
+                    i32::from(c[1].0),
+                    c[1].1 as i32,
+                    i32::from(c[2].0),
+                    c[2].1 as i32,
+                    i32::from(o.more_counters),
+                    o.attached.map_or(-1, i32::from),
+                ],
+            );
+        }
+        out.set_rows(s, 0, 1)?;
+        out.set_rows(s, 1, seats)?;
+        out.set_rows(s, 2, objects)?;
+        Ok(())
+    }
+
+    fn encode_options(
+        &self,
+        v: &SeatView<'_>,
+        p: &Pending<'_>,
+        out: &mut [i32],
+    ) -> Result<usize, EncodeError> {
+        let o = v.options(p)?;
+        let n = o.len();
+        if n > ROWS_1.options.rows.max() {
+            return Err(EncodeError::Capacity {
+                block: BLOCKS.len(),
+            });
+        }
+        check_options(&ROWS_1, n, out)?;
+        for (a, row) in o.iter().zip(out.chunks_exact_mut(usize::from(OPTION_W))) {
+            let (sk, sv) = named(a.subject);
+            let (tk, tv) = named(a.target);
+            put(
+                row,
+                &[
+                    i32::from(a.class),
+                    sk,
+                    sv,
+                    tk,
+                    tv,
+                    i32::from(a.ability),
+                    a.value,
+                    p.topic as i32,
+                    p.kind as i32,
+                ],
+            );
+        }
+        Ok(n)
+    }
+}
