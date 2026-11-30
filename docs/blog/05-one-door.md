@@ -1,4 +1,4 @@
-# One door: the byte store, events and undo
+# One door: the store, events and undo
 
 A gaussian game is a shared program plus two flat, pointer-free `Copy` buffers:
 the **store** (canonical rules state) and **derived** (every view, dirty bit and
@@ -72,7 +72,7 @@ order, at its ledger size (D8).
 | LKI | 6,160 | last known information, freed by reference count (D17) |
 | pending | 3,864 | triggered abilities waiting for the stack: a board wipe with several death triggers each |
 | ce records | 3,600 | continuous effects from resolutions (611.2) |
-| control | 3,136 | the control header, the 40-byte turn plan and the frame byte stack (article 06) |
+| control | 3,136 | the control header, the 40-byte turn plan and the frame byte stack ([Frames, not call stacks](06-frames.md)) |
 | padding | 92 | hot regions start on 64-byte lines; no byte is implicit padding |
 
 </details>

@@ -1,4 +1,4 @@
-# Scenarios and the CR ledger (HLD to LLD)
+# Scenarios and the CR ledger
 
 A **scenario** is a data file, never a test function per case: a header with the
 CR ids it proves, a setup, actions at decisions, random results and expected
@@ -723,14 +723,6 @@ show as `dry` against their ids.
 | rules-doc Scenarios tables as files | story | area/scenario | each table row in `rules/` has a `.scn` file citing its ids |
 
 </details>
-
-## Open questions
-
-1. Settled: the ledger has no `designed` status. A landing flips its ids from `deferred` to `not-impl`, and its passing scenarios then flip them to `follows`; [15](15-everything-in.md) says so.
-2. Should the rule maps gain a multiplayer column instead of `scenarios/multiplayer.txt`, once 13's review settles which ids are seat-count sensitive?
-3. Where does the 2 s supervisor live: one process per scenario in the gate, or a watchdog thread in a `gx-ledger run` mode that aborts the process?
-4. Does `n/a` for `definition` rows stay fixed, or should a definition become `follows` when a passing scenario cites it (it does today)?
-5. Should the review page (`site.py`) render `.spike/ledger.tsv`, so the report is published with the docs?
 
 ## Glossary additions
 

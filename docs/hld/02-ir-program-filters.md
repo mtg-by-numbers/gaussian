@@ -1,4 +1,4 @@
-# IR, program and filters (HLD to LLD)
+# IR, program and filters
 
 Oracle text reaches the engine through one path: oracle-grammar parses it,
 `gx-front::ogram` lowers each accepted reading into `gx-ir`, and `gx-compile`
@@ -528,7 +528,7 @@ A granted keyword (CR 613 layer 6) adds `(template id, parameter index)` to the
 object's ability list in `chars`; the parameters (costs, filters, numbers) were
 compiled with the card that grants it.
 
-**Keyword bits** (decision, open question L1, 2026-11-29). The 48 `keywords`
+**Keyword bits** (decision, 2026-11-29). The 48 `keywords`
 bits of the signature go to every keyword a rules check reads at speed (33,
 whatever their count), then to the 15 most used of the rest. The census is the
 front end's IR over the 31,597 Commander-legal paper cards: `cards` counts the
@@ -1514,31 +1514,6 @@ this way"):
 | Set registers and the planned ops | story | area/core | the [Code impact](#code-impact) rows marked sets land; the four planned set scenarios pass at four and eight seats |
 
 </details>
-
-## Open questions
-
-1. Subtypes: four inline plus spill, or a per-object 512-bit set: the set
-   costs 64 B per slot but makes `HAS_SUBTYPE` one test.
-2. Which 48 keywords get signature bits. **Decided 2026-11-29** from the
-   Commander-pool census: see "Keyword bits" ([open questions](../open-questions.md), L1).
-3. Do we fork oracle-grammar to add constructs it refuses, or file upstream and
-   wait? The front-end rule says one front end, ours or a fork; the cost of a
-   fork is re-releasing faces. **Decided 2026-11-29:** fork now and offer the
-   patches upstream; re-evaluate once the first card pool compiles
-   ([open questions](../open-questions.md), L2).
-4. Is a game's program linked per game (locality) or shared across all games of
-   a server process (one copy)? Both are immutable; the choice is cache against
-   memory.
-5. A trigger's event group ("the creatures that died at the same time",
-   `ObjectSet::EventGroup`, `Observed`) must cross from the pending row to the
-   `Resolve` frame, and a 24-byte pending row holds no set. Recommendation: the
-   pending row names one of 06's locked sets, and the `Resolve` push copies it
-   into `s0`; it needs a lead decision because it changes 08's pending row.
-6. Set registers in replacement routines and mana-ability routines: the sweep
-   finds the innermost `Resolve` tail only, so `gx-compile` refuses a set there
-   for now. None was measured; confirm with the census before G0.
-7. Secret ballots (`Operation::Vote` with `secret`, 2 cards): the tally is in
-   the store, so each seat's view must hide it until the vote ends ([12](12-state-blob.md) seat views).
 
 ## Glossary additions
 

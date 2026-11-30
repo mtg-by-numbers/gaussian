@@ -186,11 +186,6 @@ None.
 
 None: the image is under `deploy/`, outside the crates.
 
-## Open questions
-
-1. Should `latest` follow every push to `main`, or only a tagged release?
-2. Should the client's built files be published once as their own artifact, so the image build need not run `npm`?
-
 ## References
 
 - [17 sessions and the wire protocol](17-wire-protocol.md): the adapter the image runs.

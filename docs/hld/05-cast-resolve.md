@@ -1,4 +1,4 @@
-# Casting, activating and resolving (HLD to LLD)
+# Casting, activating and resolving
 
 Casting and activating are one resumable frame of nine stages, and resolving is a second frame that rechecks targets and runs the routine. A legal-completion check over two views replaces any payment simulation.
 

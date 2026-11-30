@@ -1,4 +1,4 @@
-# gaussian HLD: overview and module map
+# Overview and module map
 
 gaussian is a rules-first Magic engine suite in Rust. A game is an immutable
 **program**, a flat **store** and a **control stack** inside the store. Every

@@ -1,4 +1,4 @@
-# Speed and allocation (HLD to LLD)
+# Speed and allocation
 
 Speed is counted, not timed: Callgrind instruction counts per transition,
 through `tools/bench/run.py` over the `gx-bench` binary, once per merge-queue

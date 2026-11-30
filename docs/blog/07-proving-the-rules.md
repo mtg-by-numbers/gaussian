@@ -46,7 +46,7 @@ flowchart TD
 </details>
 
 Source: 16 [Decisions](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/16-scenarios.md#decisions).
-This is gorge's lesson about scripted starts (article 01): a fixed setup and tape
+This is gorge's lesson about scripted starts ([Lessons from gorge and dirac](01-gorge-lessons.md)): a fixed setup and tape
 reach the rule every time; a random game may never get there.
 
 ## The ledger and its status rule

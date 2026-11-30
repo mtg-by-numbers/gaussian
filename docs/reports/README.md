@@ -1,8 +1,8 @@
-# Reports
+# Dev agent feedback
 
-Every change to gaussian is read twice after its gate passes: an **independent
-review** of each pull request at its head, and a **wave audit** of main after
-each wave of pull requests. Reviews do not block a merge; their findings are
+What the review agents found. Every change to gaussian is read twice after its gate
+passes: an **independent review** of each pull request at its head, and a **wave
+audit** of main after each wave of pull requests. Reviews do not block a merge; their findings are
 fixed forward, each reproduced by a failing test first.
 
 | Kind | Reads | When | Output |

@@ -1,13 +1,12 @@
-# gaussian design docs (Phase 0 spike)
+# How the docs work
 
 Read them as a site: <https://mtg-by-numbers.github.io/gaussian/>
-(built by `tools/site/build.py`; also the [reports](reports/README.md) and the
+(built by `tools/site/build.py`, with the [dev agent feedback](reports/README.md) and the
 [articles](blog/README.md)).
 
 Every rule of the game has exactly one home in gaussian. These docs say where,
-why, and how the reference engines handle the same rule. They are written
-before any engine code and become the checked-in HLD when the repo goes to
-GitHub; epics come from `hld/`, stories from `rules/`.
+why, and how the reference engines handle the same rule. Epics come from `hld/`,
+stories from `rules/`.
 
 Pins: CR effective 2026-11-06; source shas in [`tools/spike/pins.toml`](../tools/spike/pins.toml).
 
@@ -27,11 +26,20 @@ every rule id has exactly one home. Epics come from `hld/`, stories from `rules/
 
 ## Reading order
 
-1. [glossary.md](glossary.md): the vocabulary, facet catalogue, chars fields, frames and event kinds. Every doc uses these words and no synonyms.
-2. [hld/00-decisions.md](hld/00-decisions.md): the lead decisions D1 to D24. Where a topic disagrees, the decision wins.
-3. [hld/00-overview.md](hld/00-overview.md): the suite, the module map (the only legal values for a rule's home) and the step loop.
-4. `hld/` core topics: the hard mechanisms, each from HLD down to LLD.
-5. `rules/`: one doc per CR rule group, mapping every rule id to its home.
+1. [hld/00-invariants.md](hld/00-invariants.md): the fourteen invariants every change keeps, and what enforces each.
+2. [glossary.md](glossary.md): the vocabulary, facet catalogue, chars fields, frames and event kinds. Every doc uses these words and no synonyms.
+3. [hld/00-decisions.md](hld/00-decisions.md): the lead decisions D1 to D24. Where a topic disagrees, the decision wins.
+4. [hld/00-overview.md](hld/00-overview.md): the suite, the module map (the only legal values for a rule's home) and the step loop.
+5. `hld/` design docs: the hard mechanisms, each from the overview down to the bytes.
+6. `rules/`: one doc per CR rule group, mapping every rule id to its home ([compliance](compliance.md)).
+
+## Site navigation
+
+The site has five sections: Design, Compliance, Roadmap, Articles and Benchmarks.
+`tools/site/nav.py` places every page in one and gives it a **nav title** of at most
+`NAV_MAX` characters, so every menu item fits one line; a page's `# ` title can be longer.
+The build fails on a nav title over the limit, on a `<details>` and `<summary>`
+written on one line, and on a `## ` heading missing from its built page.
 
 ## Rules for every doc
 

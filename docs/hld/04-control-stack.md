@@ -1,4 +1,4 @@
-# Turn, priority and the control stack (HLD to LLD)
+# Turn, priority and the control stack
 
 The engine's position in the rules procedure is the **control stack**: a byte
 stack inside the store holding variable-size **frames**, each opened by an

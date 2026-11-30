@@ -1,4 +1,4 @@
-# Store, identity and zones (HLD to LLD)
+# Store, identity and zones
 
 A game is one flat, pointer-free store plus a second buffer of views, so a fork is two copies and undo is a rollback. This page holds the byte ledger every other topic cites.
 
@@ -303,7 +303,7 @@ Version 2 sizes each bookkeeping region from the worst cases above.
 | Change | Bytes at 4 seats | Status | Why it is safe |
 |---|---:|---|---|
 | 1. LKI rows S/4 to S/8 (128 to 64) | -4,104 | taken in v1, then raised to 3S/20 (96) | Reference counting ([D17](00-decisions.md)) keeps only records still named; 96 holds the wipe. |
-| 2. combatants and block pairs S/2 to S/4 | -2,560 at S = 512 | taken by [10](10-combat.md) | 160 attackers and 160 blocking pairs at four seats covers token swarms; 10's open question 2 measures the largest corpus combat at G0. |
+| 2. combatants and block pairs S/2 to S/4 | -2,560 at S = 512 | taken by [10](10-combat.md) | 160 attackers and 160 blocking pairs at four seats covers token swarms; the largest corpus combat is not measured yet. |
 | v1 additions: reservations, LKI spill pool, sticker record, zone headers, 16-byte marks, 6S control stack, padding, turn plan | +2,900 | added (giving 63,616) | Each in its owner doc; reserved capacity below. |
 | mark buffer 4 KB to 44,672 B; pending S/8 to 5S/16; LKI S/8 to 3S/16; bucket ids 64 to 128 | +44,928 | v2 at S = 512 (108,544) | The worst cases above. |
 | slots 512 to 640 (S = 160N) | +15,488 | v2 (operator, journal #47) | 400 cards, 160 stacked triggers, 80 tokens and copies. |
@@ -695,14 +695,6 @@ xychart-beta
 | determinise over hidden slots | story | area/search | determinised stores pass `verify`; public bytes unchanged |
 
 </details>
-
-## Open questions
-
-1. Eight seats: the store measures 244,032 B, not the 88 KB [D17](00-decisions.md) first expected. Accept it, or shrink the slot to 48 bytes by moving the stack fields (`stack_source`, `cast_x`, `cast_flags`, `stack_ability`, `targets_at`, `choice_at`: 14 bytes) to a stack-object side table, which would save 16 KB at eight seats?
-2. Cut 2 of the ledger: [10](10-combat.md) measures the largest corpus combat at G0 to confirm it (taken). Cut 3 is closed: the measured reshuffle needs the whole mark buffer. The rows marked *stated* get a corpus measure at G0.
-3. Determinisation prior: the store gives the hidden slots; who supplies the candidate card pool for a seat that has not seen an opponent's list? gorge assumes the true multiset ([determinize.go](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/state/determinize.go#L72)).
-4. Settled: an LKI copy copies its spill entries into the store's LKI spill pool ([D17](00-decisions.md), [06](06-layers.md)); `derived` keeps no spill reference counts.
-5. Settled: the `Replace` frame holds its staged batch inline at 16 B per event, and the control stack is 6 x S bytes; [04](04-control-stack.md#staged-batch-capacity) counts the events that fit beside the `Sba` frame; G0 measures the largest batch.
 
 ## Glossary additions
 

@@ -1,4 +1,4 @@
-# Triggered abilities (HLD to LLD)
+# Triggered abilities
 
 Triggers are found by the observe step of `act`, matched against `trig_index` before and after the batch is written. An event no ability listens to costs one AND.
 
@@ -531,18 +531,6 @@ Probe work per event, on a board with T triggered abilities among N objects:
 | Intervening "if" at both points | story | area/trigger | 603.4 scenarios pass |
 
 </details>
-
-## Open questions
-
-1. If one batch both removes a trigger source and grants a look-back ability
-   elsewhere (rare), is the pre-batch index always the right one? CR 603.10
-   says yes; we need a scenario.
-2. E = S/2 entries at four seats ([01](01-store-identity-zones.md#byte-ledger)): measure the largest Commander board in the corpus
-   before fixing the const.
-3. Does a state trigger's condition always have a static read-set, or can a
-   condition read a count over all objects (then its refresh is a scan)?
-4. Settled: `PopStack` and `TriggerPut` clear a trigger record's `on_stack`, and their write-sets in
-   03 include `PENDING`.
 
 ## Glossary additions
 

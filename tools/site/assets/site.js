@@ -29,10 +29,14 @@
   // Phones: the contents tree starts folded.
   var wrap = document.querySelector('.navwrap');
   if (wrap && window.matchMedia && window.matchMedia('(max-width: 900px)').matches) { wrap.removeAttribute('open'); }
-  var cur = document.querySelector('.side a[aria-current]');
+  var cur = document.querySelector('.tree a[aria-current]');
   if (cur && cur.scrollIntoView && !(window.matchMedia && window.matchMedia('(max-width: 900px)').matches)) {
     var side = document.querySelector('.side');
-    if (side) { side.scrollTop = Math.max(0, cur.offsetTop - side.clientHeight / 3); }
+    // Measured from the boxes: the menu's lists are positioned, so offsetTop is not the menu's.
+    if (side) {
+      var y = cur.getBoundingClientRect().top - side.getBoundingClientRect().top + side.scrollTop;
+      side.scrollTop = Math.max(0, y - side.clientHeight / 3);
+    }
   }
 
   // Search: a small index of page titles and h2 headings, loaded on first use.

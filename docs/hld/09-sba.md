@@ -1,4 +1,4 @@
-# State-based and turn-based actions (HLD to LLD)
+# State-based and turn-based actions
 
 State-based actions are never a scan: `sba_cand` keeps the candidates of each check and a slot is re-tested only when its dirty facets meet the read-set. The common case, nothing to do, is one compare.
 

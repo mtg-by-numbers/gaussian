@@ -1,11 +1,10 @@
-# Copy, undo or play it out: what a search step costs, and why it decides how fast an engine can learn
+# Copy, undo or play it out
 
 A search repeats one small loop thousands of times per move: leave a position, play
 a line, read where it ends, come back. How the engine comes back (copy the state,
-undo the line, or replay it) sets the price of every pass through the loop. This
-article compares the three on measured numbers from gaussian and from the two
-public reference engines, gorge and dirac, then turns those numbers into
-self-play throughput.
+undo the line, or replay it) sets the price of every pass through the loop, and so
+how fast an engine can learn by self-play. The three are compared here on measured
+numbers from gaussian and from two public reference engines, gorge and dirac.
 
 Sources: the bench pages ([method](../bench/methods.md#how-a-number-is-taken), [results](../bench/methods.md#bench-results),
 [comparison](../bench/methods.md#reference-engines), [search sim](../bench/methods.md#search-sim)); the design topics

@@ -1,4 +1,4 @@
-# Multiplayer and Commander (HLD to LLD)
+# Multiplayer and Commander
 
 Commander in four-seat pods is the headline format, and the store is sized for up to eight seats. A player leaving the game is one procedure in `control::leave` that runs CR 800.4a's steps as one batch, or as a few batches in a fixed order when a late departure does not fit one.
 

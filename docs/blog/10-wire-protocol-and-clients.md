@@ -1,10 +1,9 @@
-# Intents in, views out: the wire protocol and what a client is for
+# Intents in, views out
 
 A client of gaussian never decides what is legal. The server lists each
 decision's options with stable ids, the client answers with one of those ids,
-and the server checks the answer before the engine sees it. This article shows
-that protocol, the reasons behind each part of it, and what that leaves a
-client to do.
+and the server checks the answer before the engine sees it. Below: the protocol,
+the reason for each part of it, and what that leaves a client to do.
 
 | A client sends | A client is sent |
 |---|---|
@@ -289,7 +288,7 @@ action checked in turn, and is not built.
 | bot, in the server | built | its seat's lines, answered through the same `Host::handle` | [`net::spawn_bot`](../../crates/gx-server/src/net.rs), [`bot`](../../crates/gx-server/src/bot.rs) |
 | bot, over TCP | built (in a test) | four of them play a whole game | [`tcp_game`](../../crates/gx-server/tests/tcp_game.rs) |
 | test harness | built | a session's lines in process, no socket | [`tests/session.rs`](../../crates/gx-server/tests/session.rs) |
-| browser | planned (`gx-client::wasm`, empty) | the same lines over a WebSocket | [17](../hld/17-wire-protocol.md#what-a-browser-client-and-the-reference-web-clients-adapter-need) |
+| browser | built (`gx-web` and `web/`) | the same decisions over HTTP and server-sent events | [Web client](../hld/21-web-client.md), [17](../hld/17-wire-protocol.md#what-a-browser-client-and-the-reference-web-clients-adapter-need) |
 | spectator | planned | a seatless view behind a delay | [18](../hld/18-production-service.md) |
 
 </details>

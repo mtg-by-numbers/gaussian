@@ -1,4 +1,4 @@
-# Anatomy of a reference server
+# A reference server
 
 `gx-server` is a small program that seats four players at one game and speaks
 the [wire protocol](10-wire-protocol-and-clients.md) to them. It is a reference:

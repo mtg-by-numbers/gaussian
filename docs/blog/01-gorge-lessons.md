@@ -1,10 +1,9 @@
-# What gorge and dirac taught us
+# Lessons from gorge and dirac
 
-gaussian is not a first engine. Its predecessor, [gorge](https://github.com/adams-shaun/gorge),
-is a Go rules engine with a second engine, dirac, that plays in lockstep with it
-for speed. Most of gaussian's lead decisions answer something gorge or dirac did
-the hard way. This article lists them: the problem, the decision, and the test or
-gate step that holds it.
+gaussian's predecessor, [gorge](https://github.com/adams-shaun/gorge), is a Go rules
+engine with a second engine, dirac, that plays in lockstep with it for speed. Most of
+gaussian's lead decisions answer something gorge or dirac did the hard way. Each lesson
+below gives the problem, the decision, and the test or gate step that holds it.
 
 Pins: gorge at [`28d54c5`](https://github.com/adams-shaun/gorge/tree/28d54c578e2addac839f9cc5b159087290a9160e),
 gaussian at [`2eb1c23`](https://github.com/mtg-by-numbers/gaussian/tree/2eb1c23c251d97400f3e1542a61384c8fe13c918).
@@ -31,9 +30,7 @@ gorge's discipline, drops the second engine, and reads Oracle text instead.
 
 ## The lessons table
 
-<details>
-<summary>Full numbers: the lessons table, 14 rows</summary>
-
+<!-- main-table -->
 | # | Seen in gorge or dirac | gaussian decision | Enforced by |
 |---|---|---|---|
 | 1 | One mutation door works: only `events.Apply` writes `state.Game` (G2) | `emit` is the only `&mut` to a store facet; ops reach it through `act` ([D4](#d)) | write-sets are a static table; `verify` snapshots every facet outside `WRITES[kind]` and fails on a touch ([03](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/03-events-journal.md)) |
@@ -50,8 +47,6 @@ gorge's discipline, drops the second engine, and reads Oracle text instead.
 | 12 | A half-cast spell cannot resume from a saved `state.Game`: the pending decision lives on `Engine` ([04 gorge row](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/04-control-stack.md)) | frames live in the store ([D7](#d)); an L1 blob resumes at any decision | the frame table; fork and import both carry the control stack |
 | 13 | gorge's identity is a stable id plus two stamps, `Incarnation` and `ZoneGen`; readers that pick the wrong one are CR 400.7 bugs ([01 gorge row](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/01-store-identity-zones.md)) | one 4-byte `ObjRef` = (slot, incarnation); every `ZONE` write bumps it | const test: `ZONE` in a write-set implies `INCARNATION` |
 | 14 | Replay re-runs intents from the seed, so a generator change or one more draw breaks it ([03 gorge row](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/03-events-journal.md)) | random results are `Chance` events; `Tape` replays the result, not the seed | a tape mismatch is a `Divergence`, never a silent redraw |
-
-</details>
 
 <a id="d"></a>D-rows link to [00-decisions.md](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/00-decisions.md).
 
@@ -125,7 +120,7 @@ xychart-beta
 
 Sources: gorge's 1,600-byte `Object` and dirac's 42,576-byte `State` from
 [01's reference table](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/01-store-identity-zones.md#how-the-reference-engines-do-it);
-gaussian's slot and `chars` sizes from 01's [byte ledger](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/01-store-identity-zones.md#byte-ledger); the store total from the size test [`layout_store.rs`](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/crates/gx-state/tests/layout_store.rs) (article 05 explains why it differs from the doc ledger's 63,616 B).
+gaussian's slot and `chars` sizes from 01's [byte ledger](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/01-store-identity-zones.md#byte-ledger); the store total from the size test [`layout_store.rs`](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/crates/gx-state/tests/layout_store.rs) ([One door](05-one-door.md) explains why it differs from the doc ledger's 63,616 B).
 dirac's state covers its supported cards at fixed capacities; gaussian's store
 covers every rule's reserved capacity (D23, D24), so the bars are not a race.
 
@@ -180,14 +175,14 @@ gorge must fetch Forge's scripts into a gitignored directory and test that none
 are tracked (G6). Its typed IR and oracle-grammar reader exist, but nothing that
 plays a game imports them
 ([02 gorge row](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/02-ir-program-filters.md#how-the-reference-engines-do-it)).
-gaussian starts where gorge was heading: Oracle text in, our own IR, nothing
-copied. Article 02 follows that path.
+gaussian starts where gorge was heading: Oracle text in, its own IR, nothing
+copied. [From Oracle text to bytes](02-oracle-text-to-bytes.md) follows that path.
 
-## What we did not take
+## What gaussian did not take
 
 | gorge habit | Why not | gaussian instead |
 |---|---|---|
 | a second engine for speed | two implementations, one lockstep tax | one engine built for speed from the first commit |
-| pending decision on `Engine` | a saved state cannot resume mid-cast | frames in the store (article 06) |
-| filters as strings (inherited from Forge scripts) | read-sets cannot be stated | compiled clauses plus a residual (article 03) |
+| pending decision on `Engine` | a saved state cannot resume mid-cast | frames in the store ([Frames, not call stacks](06-frames.md)) |
+| filters as strings (inherited from Forge scripts) | read-sets cannot be stated | compiled clauses plus a residual ([What it lowers to](03-what-it-lowers-to.md)) |
 | an exclusion list | each exclusion becomes a special case when it lands | reserved capacity, additive landings (D23, D24) |

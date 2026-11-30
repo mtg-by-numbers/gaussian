@@ -1,4 +1,4 @@
-# State blob and cross-engine replication (HLD to LLD)
+# State blob and cross-engine replication
 
 A game from any engine is one full-information state blob plus the actions and random results after it, so a divergence re-runs from the blob before it. The blob is canonical and at most 32 KB at four seats.
 
@@ -578,15 +578,6 @@ field names are its own. Avoid replays that need the original decks and seed
 | Differ and certification ledger column | story | area/oracle | the ledger shows A, B, C or none per scenario |
 
 </details>
-
-## Open questions
-
-1. Certification levels below A: should B (one non-family engine agrees) count
-   toward a rule's ledger status, or only A?
-
-Settled by D17: Forge and XMage replay from game start with scripted `Chance`
-and `Shuffle` results, and gain importers only if that proves too slow; a new
-history fact bumps the blob's schema version.
 
 ## Glossary additions
 
