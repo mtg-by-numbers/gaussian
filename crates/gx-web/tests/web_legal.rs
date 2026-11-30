@@ -1,0 +1,217 @@
+//! The lobby's deck check reads each card's Commander status from the card
+//! release (the status the bench's own linking reads), and refuses a card
+//! the card data lists as banned with its own reason; a legal list is kept.
+//! Card data for the import is a small fixture in the test's own directory
+//! (names in memory only). Skips, saying so, when the card release is absent.
+
+gx_alloc::install!();
+
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use gx_front::json::{self, Value};
+use gx_prog::format::{LegalityField, Status};
+use gx_web::book::Book;
+use gx_web::carddb::CardDb;
+use gx_web::http::Limits;
+use gx_web::lobby::Lobby;
+use gx_web::pool::Pool;
+use gx_web::serve::{self, Shared};
+use gx_web::table::{self, Config, Table};
+
+fn cfg(token: &str) -> Config {
+    Config {
+        id: "g1".into(),
+        human: 0,
+        token: token.into(),
+        policy: "fixed".into(),
+        seed: 5,
+        bot_seed: 6,
+        autopay: true,
+    }
+}
+
+fn dir(name: &str) -> PathBuf {
+    let base = option_env!("CARGO_TARGET_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+    let d = base.join(format!("gx-web-legal-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap_or_else(|e| panic!("{e}"));
+    d
+}
+
+/// A server with a lobby over card data `db`.
+fn start(db: Option<CardDb>, data: Option<PathBuf>) -> Option<(Arc<Shared<Book>>, SocketAddr)> {
+    let Some(r) = gx_server::real::commander().unwrap_or_else(|e| panic!("{e}")) else {
+        println!("web_legal: SKIP: {}", gx_front::ogram::ABSENT);
+        return None;
+    };
+    let pool = Pool::get().unwrap_or_else(|e| panic!("{e}"))?;
+    let s = table::commander_session(r, 5, true, None).unwrap_or_else(|e| panic!("{e}"));
+    let t = Table::new(s, cfg("premade")).unwrap_or_else(|e| panic!("{e}"));
+    let mut n = 100u64;
+    let make = table::lobby_creator(
+        pool,
+        cfg("unused"),
+        move || {
+            n += 1;
+            Ok(n)
+        },
+        || Ok(format!("{:032x}", 1u128 << 88)),
+    );
+    let lobby = Lobby::open(db, data, None);
+    let shared = Shared::with_lobby(t, None, Limits::default(), None, Some((lobby, make, 2)));
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|e| panic!("{e}"));
+    let addr = listener.local_addr().unwrap_or_else(|e| panic!("{e}"));
+    let sh = Arc::clone(&shared);
+    std::thread::spawn(move || serve::serve(listener, sh));
+    Some((shared, addr))
+}
+
+fn http(addr: SocketAddr, head: &str, body: &str) -> (u16, Value) {
+    let mut s = TcpStream::connect(addr).unwrap_or_else(|e| panic!("{e}"));
+    let req = format!(
+        "{head}\r\nHost: 127.0.0.1:7342\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    s.write_all(req.as_bytes())
+        .unwrap_or_else(|e| panic!("{e}"));
+    let mut out = String::new();
+    let _ = s.read_to_string(&mut out);
+    let status = out.get(9..12).and_then(|x| x.parse().ok()).unwrap_or(0);
+    let b = out.split_once("\r\n\r\n").map_or("", |(_, b)| b);
+    (status, json::parse(b.as_bytes()).unwrap_or(Value::Null))
+}
+
+fn s<'a>(v: &'a Value, k: &str) -> &'a str {
+    v.get(k).and_then(Value::str).unwrap_or("")
+}
+
+fn flag(v: &Value, k: &str) -> Option<bool> {
+    match v.get(k) {
+        Some(Value::Bool(x)) => Some(*x),
+        _ => None,
+    }
+}
+
+fn esc(x: &str) -> String {
+    let mut o = String::new();
+    gx_server::json::string(&mut o, x);
+    o
+}
+
+/// One card of the fixture: Oracle id and name.
+type Card = (String, String);
+
+fn write_cards(root: &Path, cards: &[Card]) {
+    let mut rows = String::from(
+        "#carddb cards v1\noracle_id\tname\tlayout\tmana_cost\tmana_value\ttype_line\tcolors\tcolor_identity\tkeywords\toracle_sha\tfirst_released\tfirst_set\tpaper\n",
+    );
+    for (id, name) in cards {
+        rows.push_str(&format!(
+            "{id}\t{name}\tnormal\t-\t0\tCard\t-\t-\t-\t-\t-\t-\ttrue\n"
+        ));
+    }
+    let cd = root.join("public/cards");
+    std::fs::create_dir_all(&cd).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::write(cd.join("00.tsv"), rows).unwrap_or_else(|e| panic!("{e}"));
+}
+
+/// The Commander statuses the card data lists: `legal` for all of `ids`,
+/// `banned` for `ban`.
+fn write_legality(root: &Path, ids: &[String], ban: &str) {
+    let mut rows = String::from("#carddb legality v1\noracle_id\tformat\tstatus\n");
+    for id in ids {
+        let st = if id == ban { "banned" } else { "legal" };
+        rows.push_str(&format!("{id}\tcommander\t{st}\n"));
+    }
+    let ld = root.join("public/legality");
+    std::fs::create_dir_all(&ld).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::write(ld.join("00.tsv"), rows).unwrap_or_else(|e| panic!("{e}"));
+}
+
+fn body(cmd: &str, lines: &[String]) -> String {
+    format!(
+        r#"{{"name":"mine","commander":{},"list":{}}}"#,
+        esc(cmd),
+        esc(&lines.join("\n"))
+    )
+}
+
+/// The release's Commander word: every pool card the release lists is
+/// legal, and a card it does not list is not (the bench's mapping).
+#[test]
+fn the_pool_reads_the_releases_commander_status() {
+    let Ok(Some(pool)) = Pool::get() else {
+        println!("web_legal: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    };
+    let some = pool.cards.first().unwrap_or_else(|| panic!("a pool card"));
+    assert_eq!(
+        pool.legality(&some.oracle_id).get(LegalityField::Commander),
+        Status::Legal
+    );
+    assert_eq!(
+        pool.legality("no-such-oracle-id")
+            .get(LegalityField::Commander),
+        Status::NotLegal
+    );
+}
+
+#[test]
+fn a_banned_card_is_refused_and_a_legal_list_kept() {
+    let Some((_, a0)) = start(None, None) else {
+        return;
+    };
+    let (_, d) = http(a0, "GET /api/decks/c3 HTTP/1.1", "");
+    let mut cards: Vec<Card> = Vec::new();
+    let mut cmd = String::new();
+    let mut main: Vec<(i64, String)> = Vec::new();
+    for c in d.get("cards").and_then(Value::arr).unwrap_or_default() {
+        let (id, name) = (s(c, "oracle_id").to_owned(), s(c, "name").to_owned());
+        if flag(c, "commander") == Some(true) {
+            cmd.clone_from(&name);
+        } else {
+            main.push((
+                c.get("count").and_then(Value::int).unwrap_or(1),
+                name.clone(),
+            ));
+        }
+        cards.push((id, name));
+    }
+    let one = main
+        .iter()
+        .position(|(n, _)| *n == 1)
+        .unwrap_or_else(|| panic!("the deck has a single-copy line"));
+    // A card the card data lists as banned.
+    let root = dir("banned");
+    write_cards(&root, &cards);
+    let ids: Vec<String> = cards.iter().map(|(i, _)| i.clone()).collect();
+    let target = main.get(one).map(|(_, n)| n.clone()).unwrap_or_default();
+    let ban = cards
+        .iter()
+        .find(|(_, n)| *n == target)
+        .map(|(i, _)| i.clone())
+        .unwrap_or_default();
+    write_legality(&root, &ids, &ban);
+    let Some((_, a)) = start(CardDb::open(&root), Some(dir("data-b"))) else {
+        return;
+    };
+    let same: Vec<String> = main.iter().map(|(n, x)| format!("{n} {x}")).collect();
+    let (st, v) = http(a, "POST /api/decks HTTP/1.1", &body(&cmd, &same));
+    assert_eq!(st, 200, "{v:?}");
+    assert_eq!(flag(&v, "saved"), Some(false), "{v:?}");
+    let want = format!("{target} is banned in Commander");
+    assert!(s(&v, "problem").contains(&want), "{v:?}");
+
+    // The same list with nothing banned is kept.
+    write_legality(&root, &ids, "");
+    let Some((_, a)) = start(CardDb::open(&root), Some(dir("data-c"))) else {
+        return;
+    };
+    let (st, v) = http(a, "POST /api/decks HTTP/1.1", &body(&cmd, &same));
+    assert_eq!(st, 200, "{v:?}");
+    assert_eq!(flag(&v, "playable"), Some(true), "{v:?}");
+    assert_eq!(flag(&v, "saved"), Some(true), "{v:?}");
+}
