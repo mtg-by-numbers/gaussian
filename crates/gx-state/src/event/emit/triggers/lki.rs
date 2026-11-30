@@ -32,6 +32,11 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok(())
     }
 
+    /// LKI row `row` when it is in use (D17), else none.
+    pub(in crate::event::emit) fn lki_used(&self, row: usize) -> Option<&Lki> {
+        self.lki.get(row).filter(|_| !is_free(self.lki_free, row))
+    }
+
     /// Adds `refs` holders to row `row`: a free row takes image `b`.
     pub(in crate::event::emit) fn lki_hold(
         &mut self,

@@ -18,18 +18,22 @@
 //! 1. The first batch holds `SeatLeaves`, every owned object outside the
 //!    leavers' own libraries, hands and graveyards, and as many of their
 //!    own-zone cards as fit with a row kept for `GameOver`.
-//! 2. Each next batch ([`leave_rest`]) holds more of those cards; the batch
+//! 2. Each next batch ([`rest`]) holds more of those cards; the batch
 //!    that ceases the last of them also holds the rest of the steps (control
 //!    ends, controlled objects exiled, pending triggers dropped).
 //!
 //! CR 800.4a's "then" is a batch boundary when it matters (B-F1): when a
 //! batch ends a leaver's control effects (`CeEnd`) or ceases a leaver's
 //! object (an Aura's static) while a leaver controls (layer 2) a permanent
-//! it does not own, that batch holds one own-zone card back and stops after
-//! the `CeEnd` rows; the next ([`leave_rest`], found from that card) reads
+//! it does not own, that batch stops after the `CeEnd` rows; the next reads
 //! `chars` again and exiles only what a leaver still controls, then drops
-//! its triggers and ends its shields. A departure with no such permanent is
-//! one batch, as before.
+//! its triggers and ends its shields. [`leave`], the `Sba` pass and the SBA
+//! hook propose that next batch as soon as the first finishes, whatever the
+//! leaver owns (#499). A first batch with an own-zone card to spare also
+//! holds one back, so the rest of a first batch that waits on a choice is
+//! found later ([`owed`]). A departure with no such permanent is one batch,
+//! as before. `GameOver` follows the departure's last batch (CR 104.2a;
+//! REVIEW-485 F2, #500).
 //!
 //! A loss the `Sba` pass finds (CR 704.5a to 704.5c, 704.6c) puts only
 //! `SeatLeaves` in the pass's batch; the departure is staged on the frame's
@@ -51,7 +55,12 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
-use super::{Ctx, FrameKind, GameStore, StepError};
+use super::{Ctx, GameStore, StepError};
+
+mod withdraw;
+
+pub use withdraw::WITHDRAWN;
+use withdraw::{abandon_casts, drop_mana_abilities, withdraw};
 
 /// The rows of one departure batch, staged into a caller's buffer: the
 /// caller proposes them as one event batch through `act`, alone or after
@@ -147,9 +156,12 @@ fn grantees(
 /// leaver once the leavers' control effects have ended (800.4a's "then"):
 /// a departure that ends any, or ceases a leaver's object, while a leaver
 /// controls another's permanent is two batches (module doc), the second
-/// read after a `chars` pull. With no own-zone card to hold back it stays
+/// read after a `chars` pull and found from a held-back own-zone card.
+/// This function serves a caller that proposes no next batch itself (the
+/// lose-game op): with no own-zone card to hold back the departure stays
 /// one batch, and a `ce` record scoped to the object stands in
-/// ([`Leavers::returns`], the known approximation).
+/// ([`Leavers::returns`], the known approximation; [`leave`], the `Sba`
+/// pass and the SBA hook never take it).
 pub fn stage_leave<G: GameStore>(
     g: &mut G,
     d: &mut G::Derived,
@@ -164,19 +176,23 @@ pub fn stage_leave<G: GameStore>(
         count_only: false,
     };
     rows.push(Event::new(EventKind::SeatLeaves, 0).with_b(u32::from(mask)))?;
-    stage_steps(g, d, pcx, Leavers { mask, skip }, &mut rows)?;
+    stage_steps(g, d, pcx, Leavers { mask, skip }, &mut rows, false)?;
     Ok(rows.n)
 }
 
 /// The 800.4a steps after `SeatLeaves` for `lv`: owned objects outside the
 /// leavers' own zones, then own-zone cards while they fit, then (only when
-/// every one fitted) the rest of the steps. Returns whether it staged all.
+/// every one fitted and no "then" boundary is owed) the rest of the steps.
+/// Returns whether it staged all. `next` says the caller proposes the next
+/// batch as soon as this one finishes ([`rest`]), so the "then" needs no
+/// own-zone card to hold back.
 fn stage_steps<G: GameStore>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut gx_view::derive::PullCx<'_>,
     lv: Leavers<'_>,
     rows: &mut Rows<'_>,
+    next: bool,
 ) -> Result<bool, StepError> {
     pcx.pull(&*g, d, gx_view::derive::ViewId::Chars)
         .map_err(super::derive_error)?;
@@ -197,8 +213,8 @@ fn stage_steps<G: GameStore>(
     // 800.4a's "then": when this batch ends a leaver's control effects or
     // ceases its objects (an Aura's static among them) while a leaver
     // controls another's permanent, what it still controls is read after
-    // they ended, in the next batch (B-F1).
-    let split = own > 0 && (ends > 0 || shared > 0) && lv.holds(g, d);
+    // they ended, in the next batch (B-F1, #499).
+    let split = (own > 0 || next) && (ends > 0 || shared > 0) && lv.holds(g, d);
     // One row stays free for the caller's `GameOver` (104.2a).
     let room = rows.room().saturating_sub(1);
     if !split && own + tail <= room {
@@ -206,16 +222,21 @@ fn stage_steps<G: GameStore>(
         lv.tail(g, d, pcx.prog, rows)?;
         return Ok(true);
     }
-    // The owed rest is read from the own zones ([`owed`]), so one own-zone
-    // card always waits for the batch that holds the tail: ceasing them all
-    // here would leave nothing that says the tail is owed (REVIEW F4). With
-    // no own-zone card to hold back, or a tail that never fits one batch,
-    // the departure is a counted capacity stall, never a dropped step.
-    if own == 0 || tail >= rows.out.len().saturating_sub(1) || (split && ends > room) {
+    // A batch that waits on a choice leaves its rest to the SBA hook, which
+    // reads it from the own zones ([`owed`]): so one own-zone card, when
+    // there is one, waits for the batch that holds the tail (REVIEW F4).
+    // A split with no card to spread or hold back, or a tail that never
+    // fits one batch, is a counted capacity stall, never a dropped step.
+    if (own == 0 && !split) || tail >= rows.out.len().saturating_sub(1) || (split && ends > room) {
         return Err(StepError::Stall(full(rows.n + own + tail)));
     }
     let ends = if split { ends } else { 0 };
-    lv.owned(g, rows, Place::Own, (room - ends).min(own - 1))?;
+    lv.owned(
+        g,
+        rows,
+        Place::Own,
+        (room - ends).min(own.saturating_sub(1)),
+    )?;
     if split {
         lv.control_ends(g, pcx.prog, rows)?;
     }
@@ -525,11 +546,12 @@ fn header_flags<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Seats `mask` leave the game on their own (a concession, CR 104.3a, or
-/// any loss outside the `Sba` pass): [`stage_leave`]'s rows, then
-/// `GameOver` when at most one seat remains (104.2a, 104.4a), as one event
-/// batch through `act`, then the rest of a split departure ([`leave_rest`]).
-/// Seats already gone are ignored; a game already over or a mask of none
-/// writes nothing. Returns whether a batch was proposed.
+/// any loss outside the `Sba` pass): `SeatLeaves` and the 800.4a steps,
+/// with `GameOver` after the last of them when at most one seat remains
+/// (104.2a, 104.4a), as one event batch through `act`, then the rest of a
+/// split departure at once ([`rest`]). Seats already gone are ignored; a
+/// game already over or a mask of none writes nothing. Returns whether a
+/// batch was proposed.
 pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     mask: u8,
@@ -541,148 +563,99 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     abandon_casts(cx)?;
     let keys = super::replace::Keys::before(cx)?;
+    let lead = Event::new(EventKind::SeatLeaves, 0).with_b(u32::from(mask));
+    if let Batch::Done(all) = batch(cx, Leavers { mask, skip: &[] }, Some(lead), live & !mask)? {
+        rest(cx, !all)?;
+        withdraw(cx, &keys)?;
+        return drop_mana_abilities(cx).map(|()| true);
+    }
+    withdraw(cx, &keys).map(|()| true)
+}
+
+/// What [`batch`] did.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Batch {
+    /// Nothing was left to stage: no batch.
+    Empty,
+    /// The batch finished; whether it held the departure's last rows.
+    Done(bool),
+    /// The batch waits on a replacement choice its `Replace` frame poses.
+    Waits,
+}
+
+/// Proposes one departure batch of seats `lv` through `act`: `lead` (a
+/// concession's `SeatLeaves`), [`stage_steps`]' rows and, when they are the
+/// departure's last, `GameOver` once seats `rest` are all that remain (CR
+/// 104.2a, 104.4a; REVIEW-485 F2): a game-ending departure ends the game
+/// after its last batch, never before.
+fn batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    lv: Leavers<'_>,
+    lead: Option<Event>,
+    rest: u8,
+) -> Result<Batch, StepError> {
     let env = &mut *cx.env;
-    let mut n = stage_leave(cx.g, cx.d, &mut env.derive, mask, &[], env.staged)?;
-    if let Some(ev) = game_over_row(live & !mask) {
-        *env.staged.get_mut(n).ok_or(StepError::Stall(full(n)))? = ev;
-        n += 1;
+    let mut rows = Rows {
+        out: env.staged,
+        n: 0,
+        count_only: false,
+    };
+    if let Some(ev) = lead {
+        rows.push(ev)?;
+    }
+    let all = stage_steps(cx.g, cx.d, &mut env.derive, lv, &mut rows, true)?;
+    if let Some(ev) = game_over_row(rest).filter(|_| all) {
+        rows.push(ev)?;
+    }
+    let n = rows.n;
+    if n == 0 {
+        // Owed but nothing fits: a stall, never an empty batch in a loop.
+        return if all {
+            Ok(Batch::Empty)
+        } else {
+            Err(StepError::Stall(full(0)))
+        };
     }
     let rows = env.staged.get(..n).ok_or(StepError::Derive)?;
     match crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows, &[], &[]) {
-        Ok(crate::act::Acted::Done { .. }) => {
-            while leave_rest(cx)? {}
-            withdraw(cx, &keys)?;
-            drop_mana_abilities(cx)?;
-            Ok(true)
-        }
-        Ok(_) => withdraw(cx, &keys).map(|()| true),
+        Ok(crate::act::Acted::Done { .. }) => Ok(Batch::Done(all)),
+        Ok(_) => Ok(Batch::Waits),
         Err(e) => Err(super::game::act_error(e)),
     }
 }
 
-/// CR 605.3b, 800.4a (#375): a mana ability with no cost part past mana and
-/// `{T}` pays under no undo mark, so [`abandon_casts`] cannot roll it back.
-/// Once the departure and the withdrawal ran (a `Replace` frame its effect
-/// waited in was rebuilt without the left seat's rows and finished), each
-/// such `Activate` frame of a left seat on top is popped, so its effect never
-/// runs for a seat that left. One top-frame read on a departure only; an
-/// activation still under another seat's open choice is not reached (Not
-/// done in the w9-step-leave handoff).
-fn drop_mana_abilities<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The rest of a departure, proposed at once (module doc): while the batch
+/// before held only part of it (`more`: an 800.4a "then" or a full batch)
+/// or [`owed`] finds a held-back own-zone card, one more batch of every
+/// left seat (for a seat whose departure was whole it finds nothing), the
+/// last with `GameOver` when at most one seat remains. Nothing of the rest
+/// depends on what a leaver owns (#499). Returns whether a batch waits on a
+/// choice: its `Replace` frame poses it, and the SBA hook finds the rest.
+fn rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> Result<(), StepError> {
-    use gx_state::store::d05_cast_resolve::CastFrame;
-    let (flags_at, seat_at) = (offset_of!(CastFrame, flags), offset_of!(CastFrame, seat));
+    mut more: bool,
+) -> Result<bool, StepError> {
     for _ in 0..=u8::MAX {
-        let Some(f) = cx.top().filter(|f| f.kind == FrameKind::Activate) else {
-            break;
-        };
-        let fl = cx.read(f.at as usize + flags_at, 1) as u8;
-        let seat = cx.read(f.at as usize + seat_at, 1) as u8;
-        if super::activate::flag::marked(fl) || seat_in(cx.live_mask(), seat) {
-            break;
+        if !more && owed(cx) == 0 {
+            return Ok(false);
         }
-        cx.pop()?;
-    }
-    Ok(())
-}
-
-/// `ChoiceMade`'s code for a decision withdrawn because its answerer left
-/// the game: no action of any legal list.
-pub const WITHDRAWN: u32 = u32::MAX;
-
-/// CR 104.3a, 800.4a, 117.5: after a departure every pending decision is
-/// withdrawn, whoever its answerer (one `ChoiceMade` with [`WITHDRAWN`],
-/// the frame unchanged, and the cached legal list retired), so its posing
-/// frame runs again and re-reads the store (13 "Leave", one row per
-/// decision kind): `Priority` clears its loop-done flag and runs CR 117.5's
-/// loop before priority is given (to the same holder, when it is still in
-/// the game); `Choose` skips a left seat (its APNAP turn passes); the `Sba`
-/// pass re-finds its legend and commander choices without the left seats'
-/// objects; the top `Replace` frame is rebuilt ([`super::replace::rebuilt`]:
-/// the rows that cannot happen any more drop, the rest keep their applied
-/// sets in the new entry numbers through `keys`, and the next choice goes
-/// to its decider now); `TriggerOrder` drops a left seat's rows (800.4d)
-/// and, at a target stage, goes back to ordering, since the ability ceased
-/// with its controller; the declarations find nothing of a left seat's to
-/// declare; `Mulligan` passes to the next live seat. One header read when
-/// no decision is pending. A cast's or activation's decisions never reach
-/// here: the frame was rolled back first ([`abandon_casts`]). A `Replace`
-/// frame that is not the top one (a departure batch that waits on a choice
-/// of its own) is left for its turn, never popped from under another.
-fn withdraw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    keys: &super::replace::Keys,
-) -> Result<(), StepError> {
-    let Some(d) = cx.decision()? else {
-        return Ok(());
-    };
-    let left = !seat_in(cx.live_mask(), d.answerer);
-    cx.answer(d.frame, WITHDRAWN)?;
-    crate::legal::clear_tag(cx.env.legal_tag);
-    let top = cx.top().is_some_and(|t| t.at == d.frame);
-    match cx.frame(d.frame) {
-        Some(f) if f.kind == FrameKind::TriggerOrder && left => super::trigger::withdrawn(cx, f),
-        Some(f) if f.kind == FrameKind::Replace && top => super::replace::rebuilt(cx, f, keys),
-        _ => Ok(()),
-    }
-}
-
-/// CR 104.3a, 800.4a, 601.2, 602.2, 734.1: a cast or a stack ability's
-/// activation that any seat is still making is rolled back to its mark
-/// before the departure (the card back where it was, every payment undone;
-/// the caster keeps priority), so the departure is never inside a mark a
-/// later rollback would undo: not the leaver's own, nor another seat's
-/// whose payment or target check the departure makes fail. A leaver's card
-/// then ceases from its zone. The outermost such frame's mark is taken.
-/// Nothing is read while no mark is open; otherwise one walk of the control
-/// stack, on a departure only.
-fn abandon_casts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> Result<(), StepError> {
-    use gx_state::journal::MarkOps;
-    use gx_state::store::d05_cast_resolve::CastFrame;
-    if !cx.g.regions().mb.is_open() {
-        return Ok(());
-    }
-    let (flags_at, mark_at) = (offset_of!(CastFrame, flags), offset_of!(CastFrame, mark));
-    let mut at = cx.top();
-    let mut mark = None;
-    for _ in 0..=u8::MAX {
-        let Some(f) = at else {
-            break;
-        };
-        let base = f.at as usize;
-        let marked = match f.kind {
-            FrameKind::Cast => true,
-            FrameKind::Activate => super::activate::flag::marked(cx.read(base + flags_at, 1) as u8),
-            _ => false,
-        };
-        if marked {
-            mark = Some(cx.read(base + mark_at, 4) as u32);
+        let live = cx.live_mask();
+        let mask = ((1u16 << cx.seats()) - 1) as u8 & !live;
+        match batch(cx, Leavers { mask, skip: &[] }, None, live)? {
+            Batch::Done(all) => more = !all,
+            Batch::Empty => return Ok(false),
+            Batch::Waits => return Ok(true),
         }
-        if f.below == gx_state::event::emit::frame::NONE_BELOW {
-            break;
-        }
-        at = cx.frame(f.below);
     }
-    if let Some(h) = mark {
-        gx_state::event::rollback::<J, L, G>(
-            cx.g,
-            cx.d,
-            cx.log,
-            gx_state::journal::MarkHandle(h),
-            &mut [],
-            &[],
-        )?;
-    }
-    Ok(())
+    Err(StepError::Stall(full(0)))
 }
 
 /// The left seats that still own a card in their own library, hand or
-/// graveyard: a split departure's owed rest (module doc). One store view:
-/// the header's left mask and flags, then three zone-header lengths per left
-/// seat; nothing while no seat has left or the game is over (#378).
+/// graveyard: the owed rest of a split departure whose batch waited on a
+/// choice, for the SBA hook (module doc; [`rest`] needs no read for a batch
+/// that finished). One store view: the header's left mask and flags, then
+/// three zone-header lengths per left seat; nothing while no seat has left
+/// or the game is over (#378).
 pub fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> u8 {
@@ -707,11 +680,12 @@ pub fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The departure tail of seats `mask`, whose `SeatLeaves` the `Sba` pass's
 /// batch already emitted (09 "Pass"; CR 704.5a to 704.5c with 800.4a): the
-/// 800.4a steps after `SeatLeaves` for those seats, then `GameOver` when at
-/// most one seat remains (104.2a, 104.4a), as one batch through `act`, then
-/// the rest of a split departure. Nothing when `mask` is none or the game
-/// is over. A pending decision whose answerer left is then withdrawn, as
-/// after [`leave`]. Returns whether the batch waits in a `Replace` frame.
+/// 800.4a steps after `SeatLeaves` for those seats, with `GameOver` after
+/// the last of them when at most one seat remains (104.2a, 104.4a), as one
+/// batch through `act`, then the rest of a split departure at once
+/// ([`rest`]). Nothing when `mask` is none or the game is over. A pending
+/// decision whose answerer left is then withdrawn, as after [`leave`].
+/// Returns whether a batch waits in a `Replace` frame.
 pub fn tail_batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     mask: u8,
@@ -720,71 +694,28 @@ pub fn tail_batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return Ok(false);
     }
     let live = cx.live_mask();
-    let env = &mut *cx.env;
-    let mut rows = Rows {
-        out: env.staged,
-        n: 0,
-        count_only: false,
-    };
-    let lv = Leavers { mask, skip: &[] };
-    stage_steps(cx.g, cx.d, &mut env.derive, lv, &mut rows)?;
-    if let Some(ev) = game_over_row(live) {
-        rows.push(ev)?;
-    }
-    let n = rows.n;
-    let rows = env.staged.get(..n).ok_or(StepError::Derive)?;
-    if n == 0 {
-        return Ok(false);
-    }
-    match crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows, &[], &[]) {
-        // No `Replace` choice was open before this batch: the `Sba` pass
-        // that staged it runs with nothing pending, so no keys are read.
-        Ok(crate::act::Acted::Done { .. }) => {
-            while leave_rest(cx)? {}
-            withdraw(cx, &super::replace::Keys::NONE)?;
-            Ok(false)
-        }
+    let waits = match batch(cx, Leavers { mask, skip: &[] }, None, live)? {
+        Batch::Empty => return Ok(false),
+        Batch::Done(all) => rest(cx, !all)?,
         // A choice the batch poses to a seat that just left is withdrawn
         // (800.4h), as after a concession ([`leave`]).
-        Ok(_) => withdraw(cx, &super::replace::Keys::NONE).map(|()| true),
-        Err(e) => Err(super::game::act_error(e)),
-    }
+        Batch::Waits => true,
+    };
+    // No `Replace` choice was open before this batch: the `Sba` pass that
+    // staged it runs with nothing pending, so no keys are read.
+    withdraw(cx, &super::replace::Keys::NONE)?;
+    Ok(waits)
 }
 
-/// The next batch of a split departure (module doc): more of the left
-/// seats' own-zone cards cease to exist and, in the batch that ceases the
-/// last of them, the rest of 800.4a's steps run for every left seat (for a
-/// seat whose departure was whole they find nothing). Returns whether a
-/// batch was proposed; none is owed when [`owed`] is 0.
+/// The rest of a split departure owed after a batch that waited on a
+/// choice (module doc), for the `Priority` frame's SBA hook: when [`owed`]
+/// finds a left seat's held-back own-zone card, [`rest`] proposes the next
+/// batches at once. Returns whether a batch was proposed.
 pub fn leave_rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<bool, StepError> {
     if owed(cx) == 0 {
         return Ok(false);
     }
-    let left = ((1u16 << cx.seats()) - 1) as u8 & !cx.live_mask();
-    let env = &mut *cx.env;
-    let mut rows = Rows {
-        out: env.staged,
-        n: 0,
-        count_only: false,
-    };
-    let lv = Leavers {
-        mask: left,
-        skip: &[],
-    };
-    stage_steps(cx.g, cx.d, &mut env.derive, lv, &mut rows)?;
-    let n = rows.n;
-    if n == 0 {
-        // Owed but nothing fits: a stall, never an empty batch in a loop.
-        return Err(StepError::Stall(full(0)));
-    }
-    let rows = env.staged.get(..n).ok_or(StepError::Derive)?;
-    // A batch that waits on a replacement choice ends the loop: its
-    // `Replace` frame poses the choice, and the SBA hook finds the rest.
-    match crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows, &[], &[]) {
-        Ok(crate::act::Acted::Done { .. }) => Ok(true),
-        Ok(_) => Ok(false),
-        Err(e) => Err(super::game::act_error(e)),
-    }
+    rest(cx, true).map(|_| true)
 }

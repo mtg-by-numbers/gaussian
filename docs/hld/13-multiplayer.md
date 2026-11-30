@@ -205,15 +205,25 @@ or activation, not only the leaver's: the departure can make another seat's
 payment or target check fail. A mana ability with no cost part past mana
 and `{T}` pays under no mark (CR 605.3b), so it cannot be rolled back: once
 the departure and the withdrawal ran, such an `Activate` frame of a left
-seat on top of the stack is popped, so its effect never runs for a seat
-that left (800.4a).
+seat on top of the stack is popped, and one that waits under another
+seat's open choice, or under the departure's own batch, stops when it next
+runs: the `Activate` frame's handler pops an unmarked mana ability whose
+seat has left (one live-mask test per step of a mana ability). Its effect
+never runs further for a seat that left (800.4a).
 
 A permanent a leaver controls by a control effect that ends with it goes
 back (800.4a's "then", 613.1b): when the departure ends a control effect or
 ceases a leaver's object while a leaver controls another's object, the
-first batch stops after the `CeEnd` rows, holding one own-zone card back,
-and the next batch (found from that card, as a split departure's) reads the
-layer-2 controller again and exiles only what a leaver still controls.
+first batch stops after the `CeEnd` rows, and the next batch reads the
+layer-2 controller again and exiles only what a leaver still controls. A
+concession, the `Sba` pass and the SBA hook propose that next batch as soon
+as the first finishes, whatever the leaver owns, so a leaver with an empty
+library, hand and graveyard gives the permanent back too. The first batch
+also holds one own-zone card back when there is one, so the rest of a
+first batch that waits on a choice is found as a split departure's. The
+lose-game op's batch proposes no next batch: there, a departure with no
+own-zone card to hold back stays one batch and a control effect scoped to
+the object stands in for the "then" (a known approximation).
 
 <details>
 <summary>Full numbers: what a withdrawn decision does, per kind (8 rows)</summary>
@@ -242,36 +252,49 @@ one more batch.
 **Split departure** (CR 800.4a; decided by the lead for the late
 four-seat game). When one batch's staged rows (S/2, 320 at four seats) cannot
 hold a departure (a leaver's 100-card deck and its tokens: about 400 rows),
-it is split across batches in the same fixed order. The first batch holds
-`SeatLeaves`, every owned object outside the leavers' own libraries, hands and
-graveyards, and as many own-zone cards as fit with one row kept for
-`GameOver`. Each next batch (`control::leave::leave_rest`) holds more of
-those cards; the batch that ceases the last of them also holds the control
-ends, the exiles and the dropped triggers. Each batch is atomic; `leave` and
-the `Sba` pass run the next batches at once, and the `Priority` frame's SBA
-hook runs any still owed before a seat gets priority, so the departure lands
-in one transition under the caller's one undo mark. The owed rest is read,
-never scanned for: a left seat with a card in its own library, hand or
-graveyard (one store view: the header's left mask and flags, then three
-zone-header lengths per left seat; nothing more while no seat has left).
-Between two batches no player has priority, so nothing but the
-departure moves those cards. Because the owed rest is read from the own zones, a
-batch that cannot also hold the tail ceases at most all but one own-zone card:
-that card waits for the batch that holds the tail, so the tail is never
-dropped. A departure whose tail cannot fit a batch beside one card, or that
-must split with no own-zone card to hold back, is a counted capacity stall.
+it is split across batches in the same fixed order:
+
+- The first batch holds `SeatLeaves`, every owned object outside the
+  leavers' own libraries, hands and graveyards, and as many own-zone cards
+  as fit with one row kept for `GameOver`.
+- Each next batch (`control::leave::rest`) holds more of those cards; the
+  batch that ceases the last of them also holds the control ends, the
+  exiles and the dropped triggers.
+- `GameOver` (CR 104.2a, 104.4a) follows the last batch of the departure,
+  never an earlier one, so a game-ending departure finishes before the game
+  ends and the final store holds nothing of the leaver's.
+- Each batch is atomic; `leave` and the `Sba` pass run the next batches at
+  once, and the `Priority` frame's SBA hook (`control::leave::leave_rest`)
+  runs any still owed before a seat gets priority, so the departure lands
+  in one transition under the caller's one undo mark.
+- The rest owed after a batch that waited on a choice is read, never
+  scanned for: a left seat with a card in its own library, hand or
+  graveyard (one store view: the header's left mask and flags, then three
+  zone-header lengths per left seat; nothing more while no seat has left).
+  Between two batches no player has priority, so nothing but the departure
+  moves those cards. So a batch that cannot also hold the tail ceases at
+  most all but one own-zone card: that card waits for the batch that holds
+  the tail, and the tail is never dropped.
+- A departure whose tail cannot fit a batch beside one card, or whose
+  control ends cannot fit the first batch beside its other rows, is a
+  counted capacity stall.
+
 An ability on the stack has no owner (CR 113.8): the leavers' abilities cease
 to exist with the controlled objects, by `PopStack` with cause `Cease`, which
 releases their LKI rows and state-trigger marks (D17), and other seats'
 abilities stay.
 
 ```text
-leave_rest():
-  owed = left seats with a non-empty own library, hand or graveyard
-  if owed == 0 or game over: return false
-  stage own-zone cards of every left seat, as many as fit (one row kept)
-  if all fitted: stage CeEnd, Leave exiles, TriggerPut drops for left seats
-  act(batch); return true
+rest(more):                       # more: the batch before held only part
+  loop:
+    owed = left seats with a non-empty own library, hand or graveyard
+    if not more and (owed == 0 or game over): return
+    stage own-zone cards of every left seat, as many as fit (one row kept)
+    if a "then" is owed: stage CeEnd only
+    else if all fitted: stage CeEnd, Leave exiles, PopStack, TriggerPut
+        drops, DelayedEnd, ShieldEnd, then GameOver if at most one seat is left
+    act(batch); if it waits on a choice: return   # the SBA hook finds the rest
+    more = not (all fitted and no "then" owed)
 ```
 
 **Commander damage** (CR 903.10a): `DEAL_DAMAGE` emits `DamageDealt` with the
