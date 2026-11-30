@@ -28,15 +28,25 @@ use std::collections::BTreeMap;
 
 use gx_front::{lower, ogram};
 use gx_prog::card::{CardId, DeckFacts, Identity};
-use gx_prog::format::{Deck, DeckError, Entry, Format, Legality};
+use gx_prog::format::{Deck, DeckError, Entry, FORMATS, Format, FormatId, Legality};
 
 use crate::real::{Missing, RealBook, deck_facts, legality_of};
 
 /// The most distinct cards one program holds (its routine id space).
 pub const ID_SPACE: usize = 1_023;
 
+/// The most cards one list holds, commanders included: the Commander row's
+/// `deck_max` in the format table (CR 903.5a). A list past it is refused
+/// before any deck is built ([`OVERSIZE`]).
+pub const MAX_DECK: u32 = match FORMATS[FormatId::Commander as usize].deck_max {
+    Some(m) => m as u32,
+    None => 100,
+};
+
 /// The reason for a card the release's pool does not hold.
 pub const ABSENT: &str = "pool:absent";
+/// The reason for a list holding more than [`MAX_DECK`] cards.
+pub const OVERSIZE: &str = "link:deck size";
 /// The reason for lists naming more than [`ID_SPACE`] distinct cards.
 pub const PAST_ID_SPACE: &str = "link:id space";
 /// The reason when the chosen cards compile one by one but not as one
@@ -47,9 +57,9 @@ pub const PROGRAM: &str = "link:program";
 /// verdicts, legality codes, names and Oracle ids.
 pub struct Pool {
     /// Lowered cards in Oracle-id order.
-    lowered: Vec<lower::Lowered>,
+    pub(crate) lowered: Vec<lower::Lowered>,
     /// Oracle id to lowered index.
-    by_id: BTreeMap<String, usize>,
+    pub(crate) by_id: BTreeMap<String, usize>,
     /// Name to lowered index (the first in Oracle-id order).
     by_name: BTreeMap<String, usize>,
     /// Every pool card's front-end refusal kinds, empty when it lowers.
@@ -143,6 +153,19 @@ pub struct List {
     pub commanders: Vec<String>,
 }
 
+impl List {
+    /// The cards the list holds, commanders included; `u32::MAX` when the
+    /// counts overflow a `u32` (checked: no count is trusted).
+    pub fn size(&self) -> u32 {
+        let main = self
+            .main
+            .iter()
+            .try_fold(0u32, |a, (_, n)| a.checked_add(*n));
+        let all = main.and_then(|m| m.checked_add(u32::try_from(self.commanders.len()).ok()?));
+        all.unwrap_or(u32::MAX)
+    }
+}
+
 /// One game's program and its decks as card ids.
 pub struct Linked {
     /// The program: the lists' cards, ids dense from 1 in Oracle-id order.
@@ -179,8 +202,8 @@ impl Refused {
 }
 
 /// Links one game's program from its lists: every card resolved, linkable
-/// and inside [`ID_SPACE`], else [`Refused`] with every blocked card. The
-/// deck check is the caller's ([`Linked::check`]).
+/// and inside [`ID_SPACE`], every list inside [`MAX_DECK`], else [`Refused`]
+/// with every blocked card. The deck check is the caller's ([`Linked::check`]).
 pub fn link(pool: &Pool, lists: &[List]) -> Result<Linked, Refused> {
     let lines = lists
         .iter()
@@ -237,6 +260,9 @@ fn assemble(
     chosen: &[usize],
     lists: &[List],
 ) -> Result<Linked, Refused> {
+    if let Some(n) = lists.iter().map(List::size).find(|&n| n > MAX_DECK) {
+        return Err(Refused::one(OVERSIZE, n as usize, Vec::new()));
+    }
     let cards: Vec<&lower::Lowered> = chosen.iter().filter_map(|&i| pool.lowered.get(i)).collect();
     let book = RealBook::of(&cards)
         .map_err(|e| Refused::one(PROGRAM, 1, vec![(PROGRAM.to_owned(), vec![e])]))?;

@@ -6,6 +6,10 @@
 //! `gx-bench --scale <op> <n> <seats> <perms> <effects> <triggers>
 //! <replacements> <yard>` runs one scaling op at one board point
 //! (docs/bench/scaling.md); `--list-scale` lists the registered base points.
+//! `gx-bench --decks <list>... [--play N] [--turns T] [--json <path>]
+//! [--counts] [--top K]` reports whether each Commander deck list (names,
+//! pasted form) is playable and why not, and plays the first four at one
+//! table (`gx_bench::real_cmdr::names::run`).
 
 gx_alloc::install!();
 
@@ -30,6 +34,9 @@ fn main() -> ExitCode {
             );
         }
         return ExitCode::SUCCESS;
+    }
+    if args.first().map(String::as_str) == Some("--decks") {
+        return ExitCode::from(gx_bench::real_cmdr::names::run(&args[1..]));
     }
     if args.first().map(String::as_str) == Some("--scale") {
         return scale(&args[1..]);
@@ -82,7 +89,9 @@ fn main() -> ExitCode {
         args.first(),
         args.get(1).and_then(|n| n.parse::<u64>().ok()),
     ) else {
-        eprintln!("usage: gx-bench <bench> <n> [seats] | --list");
+        eprintln!(
+            "usage: gx-bench <bench> <n> [seats] | --list | --decks <list>... [--play N] [--json <path>]"
+        );
         return ExitCode::from(2);
     };
     let seats = args.get(2).and_then(|s| s.parse::<u8>().ok()).unwrap_or(4);

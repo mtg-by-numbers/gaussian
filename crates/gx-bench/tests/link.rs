@@ -4,7 +4,8 @@
 //! field it is banned in and passes a row whose field marks it legal; the
 //! four Commander decks still pass; linking their lists by Oracle id plays
 //! the same game; a list with blocked cards is refused card by card; more
-//! cards than the program's id space is refused. Prints Oracle ids and
+//! cards than the program's id space is refused; a list whose counts pass the
+//! largest deck is refused before any deck is built. Prints Oracle ids and
 //! counts only; skips, saying so, when the release is absent.
 
 gx_alloc::install!();
@@ -342,4 +343,38 @@ fn past_the_id_space_is_refused() {
         Some(&(link::ID_SPACE + 1))
     );
     assert!(r.cards.is_empty());
+}
+
+/// A list whose counts pass the largest deck (the Commander row's
+/// `deck_max`) is refused `link:deck size` before a deck is built: a count
+/// of 4,000,000,000 copies is an error at once, not an 8 GB vector, and
+/// two such counts, which overflow a `u32`, are an error too.
+#[test]
+fn a_count_past_the_largest_deck_is_refused() {
+    let Some(p) = pool() else { return skip() };
+    let c = real_cmdr::load().unwrap_or_else(|e| panic!("{e:?}"));
+    let card = oracle_of(p, &c, c.decks[0][0]);
+    let list = |main: Vec<(String, u32)>| link::List {
+        main,
+        commanders: Vec::new(),
+    };
+    assert_eq!(link::MAX_DECK, 100, "the Commander row's deck_max");
+    let huge = list(vec![(card.clone(), 4_000_000_000)]);
+    assert_eq!(huge.size(), 4_000_000_000);
+    let twice = list(vec![
+        (card.clone(), 4_000_000_000),
+        (card.clone(), 4_000_000_000),
+    ]);
+    assert_eq!(twice.size(), u32::MAX, "an overflow is the largest size");
+    for l in [huge, twice] {
+        let r = match link::link(p, &[l]) {
+            Ok(_) => panic!("a four-billion-card list links"),
+            Err(r) => r,
+        };
+        assert!(r.by_reason.contains_key(link::OVERSIZE), "{r:?}");
+        assert!(r.cards.is_empty());
+    }
+    // One card past the largest deck is refused; the deck itself is not.
+    let past = list(vec![(card, link::MAX_DECK + 1)]);
+    assert!(link::link(p, &[past]).is_err_and(|r| r.by_reason.contains_key(link::OVERSIZE)));
 }
