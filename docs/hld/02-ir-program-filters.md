@@ -245,12 +245,12 @@ The scope's example "another creature you control" compiles to one clause
 `{CHARS_TYPES, CHARS_CONTROLLER}` (the layer-2 controller, D12), `self_reads`
 is `{ZONE}`, `ctx_reads` is `{SRC_CONTROLLER, SRC_SELF}`.
 
-**Filters at target legality** (decision, 2026-11-29, wave 6 front end).
+**Filters at target legality.**
 A target specification carries its compiled filter inline
 (`gx_prog::filter::Filter`, `Copy`, no program reference), because the
 `Program` trait has no filter table yet; `gx-core::target::legal` tests it
 last, on the `chars` entry it already loads, so a spec with no filter pays one
-compare. Three readings of the design above, fixed here:
+compare. Three readings of the design above:
 
 - **Patch per clause.** Each clause carries its own patch byte, so
   "you control" and "an opponent controls" can sit in different clauses of one
@@ -275,8 +275,7 @@ compare. Three readings of the design above, fixed here:
   planeswalker"): players, or a battlefield creature, planeswalker or battle
   that passes the filter (CR 115.4, 115.1).
 
-**Subtypes in faces and filters** (decision, 2026-11-29, wave 6 front end;
-CR 205.3, 613.1d). Three places, one id space:
+**Subtypes in faces and filters** (CR 205.3, 613.1d). Three places, one id space:
 
 ```mermaid
 flowchart LR
@@ -320,7 +319,7 @@ through and not kept. What the engine cannot run yet refuses the card with an
 compiled counts as floors in `census.counts`: a count may rise with no edit to
 the file, a fall fails, and the top refusing kinds are printed, never pinned.
 
-**Filters in routines** (decision of 2026-11-29, wave 6 gaps). An op's
+**Filters in routines.** An op's
 `filter` operand is an immediate: the index in the routine's constant pool
 of the filter's first word. `gx_prog::filter::Filter::encode` writes a
 count word (clauses, atoms << 8), nine words per clause (mask, want, patch)
@@ -331,7 +330,7 @@ program). The ops built on it, in `gx-core::exec::each`:
 - `FOR_EACH_OBJ dst, filter, exit` loads the first object in **slot order**
   that passes the filter (its zone is a signature literal of the filter),
   and `NEXT` the first after the loop register's slot. Slot order, not
-  segment order, is decided here: a loop reads each slot once (S compares,
+  segment order: a loop reads each slot once (S compares,
   not n squared) and a member that left its zone keeps its place.
   Phased-out objects are never members (702.26b).
 - `FOR_EACH_SEAT dst, seats, exit`: `seats` is `gx_prog::filter::seats`
@@ -347,7 +346,7 @@ mills (121.2). "Other" in a set's filter compiles to an `EQ` with
 `ctx.self` and a `JUMP_IF` past the body. Registers past the targets hold
 loop members and computed values; `regs` counts them.
 
-**Activated abilities: targets, costs, timing** (decision of 2026-11-29).
+**Activated abilities: targets, costs, timing.**
 An activated ability's targets compile at `Site::Other` into
 `Spell::targets` of its effect (05 "Activated abilities with targets");
 "only as a sorcery" sets the effect's `timing` to `Sorcery` (602.5d).
@@ -357,7 +356,7 @@ sacrifice another, discard chosen, pay life); 05 "Activation cost parts"
 says how they are paid. Discard at random, `{Q}`, counter removal and a
 life amount that is not a constant still refuse.
 
-**Triggered abilities** (decision of 2026-11-29). The IR's
+**Triggered abilities.** The IR's
 `Ability::Triggered` holds a `TriggerEvent` (a zone change with optional
 from-zone, to-zone and object filter; leaves the battlefield; a step's
 beginning for a player set; attacks, blocks, becomes tapped; cast for a
@@ -375,7 +374,7 @@ abilities"). A triggered mana ability `engine:triggered mana ability`, a zone ch
 engine does not bucket `engine:zone change trigger`. How the engine reads
 the row is 08's "Compiled triggered abilities".
 
-**Static abilities** (decision of 2026-11-29, w7-static). The IR's
+**Static abilities.** The IR's
 `Ability::Static` holds a `StaticAbility`: a scope (`This`, `Attached`
 for "enchanted" or "equipped", CR 301.5f, 303.4m, or `Objects(ObjSet)`,
 CR 611.3a) and a list of `gx-ir::change::Change`, the change type shared
@@ -393,7 +392,7 @@ static on a face as `engine:static count`. `gx-compile` has no `gx-view`
 edge, so a program maps the part rows onto `ce::part::Part`
 (`gx-bench::real::statics`: routine ids `0x2000 + card * 8 + i`).
 
-**Token making** (decision of 2026-11-29, w7-token). The IR's
+**Token making.** The IR's
 `Effect::CreateTokens` holds a count (`Value`: fixed, X, or a count), the
 player who creates the tokens (`PlayerRef`: they own and control them,
 CR 111.2) and a `gx-ir::tokens::TokenFace`: the types, supertypes,
@@ -528,7 +527,7 @@ A granted keyword (CR 613 layer 6) adds `(template id, parameter index)` to the
 object's ability list in `chars`; the parameters (costs, filters, numbers) were
 compiled with the card that grants it.
 
-**Keyword bits** (decision, 2026-11-29). The 48 `keywords`
+**Keyword bits.** The 48 `keywords`
 bits of the signature go to every keyword a rules check reads at speed (33,
 whatever their count), then to the 15 most used of the rest. The census is the
 front end's IR over the 31,597 Commander-legal paper cards: `cards` counts the

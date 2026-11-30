@@ -34,7 +34,7 @@ None. This page homes no rule id; the ledger it reads is designed in
 flowchart LR
   L[("ledger.tsv<br/>gx-ledger")] --> T["analytics tool"]
   S[("scenarios and<br/>mutation catalogue")] --> T
-  C[("census floors<br/>census.counts")] --> T
+  C[("census test counts<br/>and census.counts")] --> T
   B[("bench baseline")] --> T
   R[("review reports")] --> T
   G[("main's merges<br/>git log")] --> T
@@ -79,7 +79,7 @@ not go red because main moved.
 | Who writes | a refresh pull request from one writer (local tool or a scheduled job) | a CI step that pushes to main; every PR adds its own row | A push to main bypasses the gate; per-PR rows would make every concurrent PR edit one file (16 rejects a committed ledger for the same reason). |
 | What a row may hold | counts, kind names, shas, dates, PR numbers | card names or ids | Card text is never copied (docs rule 8); card-level rows go to a gitignored directory. |
 | The ledger in history | gx-ledger's counts, overall and by CR section | the full TSV per commit | The TSV is 3,329 rows; the counts answer the trend question. |
-| Census extras | sole kinds, compile refusals, families on the newest row only | on every row | They answer "what next", a question about today; older rows keep the pinned counts. |
+| Census extras | every refusing kind (`census: kind`), the cards one gap alone blocks (`census: alone`), sole kinds, compile refusals and families on the newest row only | on every row | They answer "what next", a question about today; older rows keep the three counts and `top`. |
 | Gate | `analytics.py --check`: page and charts match the data | also require a row for HEAD | A row for HEAD needs a build; the check stays a text comparison. |
 | Roadmap | measures with `from` read the newest row | typed numbers | One number, one place: the roadmap cannot disagree with the ledger. |
 
@@ -90,7 +90,7 @@ not go red because main moved.
 ### The metrics
 
 <details>
-<summary>Every metric: source, computation, storage and question, 14 rows</summary>
+<summary>Every metric: source, computation, storage and question, 16 rows</summary>
 
 | Metric | Source of truth | Computed by | Stored | Question |
 |---|---|---|---|---|
@@ -99,11 +99,13 @@ not go red because main moved.
 | Four-seat debt | the ledger's `four_seat` column | count `needed` | `ledger.four_seat_needed` | Which multiplayer ids still lack a four-seat pass? |
 | Scenarios | `scenarios/**/*.scn` | count files | `scenarios` | Is the proof growing? |
 | Mutants | the mutation catalogue's length | read `Mutation::ALL`'s size | `mutants` | Does each rule have a wrong engine to fail? |
-| Pool cards | `census.counts` | read the floor | `census.cards` | What is the denominator of reach? |
-| Cards that lower, compile | `census.counts` | read the floors | `census.lowered`, `census.compiled` | How far does the front end and the compiler reach? |
+| Pool cards | the census test's `cards` line; `census.counts` on a backfill | read the live count | `census.cards` | What is the denominator of reach? |
+| Cards that lower, compile | the census test's `lowered` and `compiled` lines; `census.counts` on a backfill | read the live counts | `census.lowered`, `census.compiled` | How far does the front end and the compiler reach? |
 | Top refusing kinds | the census test's `top` lines | top 10 of the run | `census.top` | What blocks the most cards? |
 | Cards one gap unlocks | the census test's `sole` lines | top 10 by cards | `census.run.sole` (newest row) | Which engine gap pays most? |
 | Compile refusals | the census test's `compile` lines | top 10 | `census.run.compile` (newest row) | Which lowered cards wait on the compiler or engine? |
+| Every refusing kind | the census test's `kind` lines | all of them, by cards | `census.run.kinds` (newest row) | Why does a card not compile? |
+| Cards one kind alone blocks | the census test's `alone` lines | all of them, by cards | `census.run.alone` (newest row) | Which single gap frees cards by itself? |
 | Bench rows | `bench-baseline.json` | instructions per unit by bench and seats | `bench.rows`, `bench.baseline` | Did a merge cost instructions? |
 | Findings by severity | `docs/reports/*.md` findings tables | count per severity | `reviews.findings` | How much was found? |
 | Latest main review | the newest `review-main-*` report | its blocker and fix-soon counts | `reviews.latest_main` | How healthy is main now? |
@@ -116,6 +118,24 @@ their fixes. The plan is a fix record: a fix names its finding as `<report> F<n>
 (today's code cites `REVIEW-main F4`, which names no report), and the writer counts a
 finding fixed when a merged commit names it. Time to fix is then that merge's date
 minus the report's Filed field.
+
+### The census row
+
+The census test prints its live counts (`cards`, `lowered`, `compiled`), and `snapshot`
+stores them in `census` with `census.source` set to `run`. A row from `backfill` has no
+run: it reads the counts in `crates/gx-compile/tests/census.counts` and sets
+`census.source` to `floors`. `census.floors` holds those pinned counts only when a run's
+live counts differ from them.
+
+The test's `census: kind` and `census: alone` lines are kept whole, every kind, in
+`census.run` on the newest row only; every older row drops `run`. The page's "Every
+reason a card does not compile" folds read them.
+
+### The page's tiles
+
+Each stat tile compares its measure with the newest earlier row that has that measure and
+says so as "since `<short commit>`". When no earlier row has it the tile says "no earlier
+row". The Reviews section is a table with one row per severity.
 
 ### A row
 

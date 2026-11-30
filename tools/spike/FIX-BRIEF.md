@@ -40,9 +40,12 @@ How to fix:
 - Names: event kinds are 03's names plus the additions in D5, exactly as spelled there.
   Facets and terms follow D12 and D13. Modules follow D3 (`gx-state` holds store, zone,
   event, journal, rng; `gx-core` keeps exec, control, act, replace, trigger, legal).
-- Glossary: list any term you add or rename under your doc's *Glossary additions*.
+- Glossary and module map: a term you add or rename is a row of `docs/glossary.md`, and a
+  new module is a row of the module map in `docs/hld/00-overview.md`; both are the lead's
+  files, so name each row in your handoff. Your doc has no "Glossary additions" or
+  "Module map additions" section.
 - Budget: about 90 tool calls. Then stop; if work remains, write
   `.spike/handoff/<agent>.md`.
 
 Final message, at most 250 words: files changed and TOML specs added; findings you could
-not fix and why; any decision you think is wrong, with the reason.
+not fix and why; open questions (each a GitHub issue with the `question` label); any decision you think is wrong, with the reason.

@@ -4,8 +4,11 @@
   python3 tools/spike/issues.py plan                 # write .spike/issues/plan.json and plan.md
   python3 tools/spike/issues.py file OWNER/REPO      # create labels and issues with gh (throttled)
 
-Epics and their stories come from each core topic's "Epics and stories" table
-(docs/hld/NN-*.md). Each rules doc adds one story: its scenarios and ledger rows.
+Nothing in the tree or the gate calls this script. It reads each core topic's
+"## Epics and stories" table (docs/hld/NN-*.md), and no design doc has that section now
+(a story is a GitHub issue, an open question is an issue with the `question` label), so
+`plan` finds no topic epics or stories: it plans only the one rules epic, with one story
+per rules doc (its scenarios and ledger rows).
 Labels: kind/epic or kind/story, the row's area/* label, and deferred for rules
 docs whose rows are all deferred.
 """

@@ -301,8 +301,7 @@ about 3,000 with four, no branch on the board size; the zeta tables are
 
 #### Mana potential
 
-Decision of 2026-11-29 (w7-mana, owner-approved model). What is built
-today is a per-decision scan, `gx-core::control::activate::potential`,
+What is built is a per-decision scan, `gx-core::control::activate::potential`,
 standing in for the `mana_potential` view above, and one exact matching,
 `gx-core::mana::{plan, plan_flex, owed}`, in place of the Hall table:
 
@@ -399,7 +398,7 @@ the object conflicts with every other use.
 
 #### Activation cost parts
 
-Decision of 2026-11-29 (wave 6 gaps). An activated ability's cost parts
+An activated ability's cost parts
 past mana and `{T}` (`gx_prog::spell::Ability::costs`) are paid by the
 `Activate` frame at stage 6, which runs after stage 7 (mana, then `{T}`),
 so `{T}` finds the source still on the battlefield (601.2h allows any
