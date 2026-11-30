@@ -343,7 +343,10 @@ the same event hash at every entry, with concessions at many points (tested,
 event hash after each.
 
 **Fixed deal.** A `create` may carry `"deal":{"seed":u64,"toss":seat,
-"libraries":[[name,...] x 4]}` for reproducible and cross-engine games. Each
+"libraries":[[name,...] x 4]}` for reproducible and cross-engine games. The
+seed is any integer from 0 to 2^64 - 1; a negative or fractional seed is
+refused with a reason that names the seed, and the setup writes the seed
+unsigned. Each
 library lists a seat's cards top first and must be that seat's deck less its
 commanders as a multiset (CR 103.3, 103.5); otherwise the `create` is
 refused naming the seat and the first card that does not match, and a bot

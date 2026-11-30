@@ -173,7 +173,12 @@ pub fn read_create(v: &Value) -> Result<Create, String> {
 /// Reads a `create` message's `deal`: a seed, the toss winner's seat and
 /// four libraries of card names.
 fn read_deal(d: &Value) -> Result<DealReq, String> {
-    let seed = wire::int(d, "seed").ok_or("create: deal: no seed")? as u64;
+    let seed = match d.get("seed") {
+        None => return Err("create: deal: no seed".into()),
+        Some(s) => s
+            .uint()
+            .ok_or("create: deal: seed is an integer from 0 to 2^64 - 1")?,
+    };
     let toss = wire::int(d, "toss")
         .and_then(|t| u8::try_from(t).ok())
         .filter(|&t| usize::from(t) < N)
