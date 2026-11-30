@@ -371,8 +371,12 @@ fn open_legend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// layer 2 only where SBAs are checked, `follow::sync`): each pending legend
 /// whose layer-2 controller differs leaves the set, and the members of its
 /// new group join it when that group has two or more, so the group is open
-/// and its controller chooses. The store controller then follows, so this
-/// runs once per departure.
+/// and its controller chooses. The store controller then follows whenever a
+/// legend moved, even when the set is unchanged (two legends returned
+/// together: REVIEW-422 F2), so this runs once per departure. A departure
+/// can also take a member out of a group (it ceased or was exiled): a
+/// pending legend left with no other of its name and controller leaves the
+/// set, so no one-option choice is posed (F3).
 fn regather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -392,35 +396,40 @@ fn regather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     cx.pull(ViewId::Chars)?;
     let was = set;
+    let mut moved = false;
     {
         let facts = cx.g.facts();
         let v = cx.d.view();
         let key = |si: usize| sba_cand::legend_key(&facts, &v, si);
         for si in bits(&was, hi) {
-            let moved = facts
-                .slots
-                .get(si)
-                .zip(key(si))
-                .filter(|(s, k)| s.controller() != k.1);
-            if let Some((_, k)) = moved {
-                let group = (0..hi).filter(|&y| key(y) == Some(k));
-                let two = group.clone().nth(1).is_some();
+            let Some((s, k)) = facts.slots.get(si).zip(key(si)) else {
+                continue;
+            };
+            let group = (0..hi).filter(|&y| key(y) == Some(k));
+            let two = group.clone().nth(1).is_some();
+            if s.controller() != k.1 {
+                moved = true;
                 put_bit(&mut set, si, false);
                 group.for_each(|y| put_bit(&mut set, y, two));
+            } else if !two {
+                put_bit(&mut set, si, false);
             }
         }
     }
-    if set == was {
-        return Ok(());
-    }
-    let base = f.at as usize + SETS + obj::LEGEND * sb;
-    for (i, (now, then)) in set.chunks(8).zip(was.chunks(8)).enumerate().take(sb / 8) {
-        if now != then {
-            let w = now.iter().rev().fold(0u64, |a, &b| a << 8 | u64::from(b));
-            cx.set(base + 8 * i, 8, w)?;
+    if set != was {
+        let base = f.at as usize + SETS + obj::LEGEND * sb;
+        for (i, (now, then)) in set.chunks(8).zip(was.chunks(8)).enumerate().take(sb / 8) {
+            if now != then {
+                let w = now.iter().rev().fold(0u64, |a, &b| a << 8 | u64::from(b));
+                cx.set(base + 8 * i, 8, w)?;
+            }
         }
     }
-    super::follow::sync(cx)
+    if moved {
+        super::follow::sync(cx)
+    } else {
+        Ok(())
+    }
 }
 
 fn put_bit(set: &mut [u8], i: usize, on: bool) {

@@ -189,6 +189,8 @@ gather:  for chk in set summary bits: frame.obj[chk] = sba_cand.obj_check[chk]  
          frame.seat[i] = sba_cand.seat_check[i]
 choose:  704.5j legends whose controller changed since the gather (a departure ended a
            control effect): clear their bits, set every member of their new group  # 800.4a
+         a pending legend with no other of its name and controller left: clear its bit
+         any legend moved: the store controller follows layer 2                   # 613.1b
          for chk in {704.5j, 704.5u, 704.5y, 704.6d} with bits, APNAP: push Choose; clear kept bits
          #   704.6d: the owner chooses; a declined commander's bit is cleared, so it stays
 propose: batch = Undesignate(owner, CMDR_RETURN) per seat with a decided commander   # 903.9a
@@ -220,8 +222,21 @@ The choose stage reads the store controller, which still holds the gather's
 legend whose layer-2 controller differs it clears the bit, sets the bit of
 every member of the legend's new group of two or more, then lets the store
 controller follow; the new group is then open and its controller chooses
-(CR 704.5j, 800.4a). A departure also clears the `Priority` frame's quiet
-mark, so the 117.5 loop checks again after it (CR 704.3, 800.4a).
+(CR 704.5j, 800.4a).
+
+- The store controller follows whenever a legend moved, even when the set
+  is unchanged (two legends handed back together); otherwise the next entry
+  sees the same move and asks again.
+- A departure can shrink a group: a pending legend whose name and
+  controller no other permanent shares any more leaves the set, so no
+  one-option choice is posed and it stays.
+- A legend handed back after its group was decided (its bit already
+  cleared) is not in the set; the next pass gathers it.
+- A departure clears the `Priority` frame's quiet mark, so the 117.5 loop
+  checks again after it (CR 704.3, 800.4a). The mark lasts one entry of
+  the `Priority` frame: the SBA hook clears it, and the loop-done write
+  after the hooks never puts it back, so the next action (a land played)
+  is checked before priority (CR 117.5).
 
 Seat losses (704.5a to 704.5c, 704.6c) become one `SeatLeaves` row in the
 batch. The batch holds `Undesignate`, `SbaChecked`, `ZoneMove` (cause `Destroy`
