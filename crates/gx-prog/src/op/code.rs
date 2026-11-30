@@ -460,7 +460,7 @@ ops! {
         emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse];
     RemoveDamage = 0x79 "REMOVE_DAMAGE" Amount [Obj Val None] reads [DAMAGE] chars [] emits [ClearDamage];
     AddMana = 0x7A "ADD_MANA" Amount [Obj Val None] reads [POOL] chars [] emits [AddMana];
-    PayCost = 0x7B "PAY_COST" Amount [Index Obj None] reads [POOL TAPPED LIFE ZONE COUNTERS] chars []
+    PayCost = 0x7B "PAY_COST" Amount [Dst Index Filter] reads [POOL TAPPED LIFE ZONE COUNTERS] chars []
         emits [SpendMana Tap Untap LoseLife ZoneMove RemoveCounters ChoiceMade];
 
     AddEffect = 0x80 "ADD_EFFECT" Effect [Effect Obj Index] reads [TIMESTAMP CE] chars [] emits [CeAdd ControlChange];

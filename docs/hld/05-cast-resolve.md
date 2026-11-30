@@ -472,8 +472,9 @@ once, locked.
 Mana parts and every part that moves no library
 card and has no random element, in the seat's order (a decision only when two
 parts read each other's results, otherwise canonical order), then the random
-and library-to-public parts. Each part is one `PAY_COST` op that also serves
-resolution-time costs (118.12).
+and library-to-public parts. A cost an instruction makes while it resolves
+(118.12) is paid through these same stages by a cost-only `Activate` frame
+(below).
 
 **One window for both frames.** An activation the pool does not pay goes
 from its total (stage 5) to the mana window (stage 9, `control::pay`, the
@@ -492,6 +493,34 @@ flowchart LR
   M -->|"DONE ABANDON"| RB["rollback to mark"]
   PAY --> C["stage 6 costs"] --> K["stage 8 commit"]
 ```
+
+**A payment during a resolution (118.12, 608.2c).** "You may pay [cost]; if
+you do, [effect]" compiles to two `PAY_COST` ops over one result register (the
+**ask** and the **pay**) and an `If` on that register. The cost is a
+synthetic cost entry (`Program::cost_ability`, never listed on a face) keyed
+by the resolving routine and the payment's number. The question is asked only
+when the payer can pay now (118.12: a cost that cannot be paid cannot be
+chosen); a yes pays inside an undo mark through an `Activate` frame flagged
+`COST_ONLY`, with no stack object and no priority.
+
+```mermaid
+flowchart LR
+  R["Resolve frame<br/>ASK op"] --> A{"payable now?"}
+  A -->|no| Z["register 0"]
+  A -->|yes| Q["Choose frame (PAY)<br/>yes or no"]
+  Q -->|no| Z
+  Q -->|yes| P["PAY op: open mark,<br/>register = 1"]
+  P --> F["cost-only Activate frame<br/>total, window, pay, costs"]
+  F -->|"payment stands"| K["close mark, pop"]
+  F -->|"abandon or part fails"| RB["rollback: register 0"]
+  K --> N["If on the register"]
+  RB --> N
+  Z --> N
+```
+
+The register is written **inside** the mark, so one rollback undoes the
+payment and the "paid" answer together. The `Resolve` frame is suspended at
+the op after the pay while the frames above it run; nothing in it changes.
 
 **Automatic payment (game option).**
 

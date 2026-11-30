@@ -1099,7 +1099,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `DEAL_DAMAGE` | 0x78 | `obj` source | `obj` recipient | `val` amount | `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse` | [120](../rules/120-damage.md) | [glossary](../glossary.md) |
 | `REMOVE_DAMAGE` | 0x79 | `obj` | `val` amount | - | `DAMAGE` | `ClearDamage` | [701](../rules/701-counters-and-marks.md) | new |
 | `ADD_MANA` | 0x7A | `obj` seat | `val` mana word | - | `POOL` | `AddMana` | [106](../rules/106-mana.md) | [106](../rules/106-mana.md) |
-| `PAY_COST` | 0x7B | `index` cost part | `obj` payer | - | `POOL`, `TAPPED`, `LIFE`, `ZONE`, `COUNTERS` | `SpendMana`, `Tap`, `Untap`, `LoseLife`, `ZoneMove`, `RemoveCounters`, `ChoiceMade` | [118](../rules/118-costs.md) | [glossary](../glossary.md) |
+| `PAY_COST` | 0x7B | `dst` paid (1) or not (0) | `index` payment number (bit 0) and phase (bit 4: 0 asks, 1 pays) | `filter` offset of the cost entry's words | `POOL`, `TAPPED`, `LIFE`, `ZONE`, `COUNTERS` | `SpendMana`, `Tap`, `Untap`, `LoseLife`, `ZoneMove`, `RemoveCounters`, `ChoiceMade` | [118](../rules/118-costs.md) | [glossary](../glossary.md) |
 | `ADD_EFFECT` | 0x80 | `effect` | `obj` affected | `index` duration | `TIMESTAMP`, `CE` | `CeAdd`, `ControlChange` | [611](../rules/611-612-continuous-and-text.md) | new |
 | `DELAY` | 0x81 | `routine` | `filter` | `key` | `DELAYED` | `DelayedAdd` | [603](../rules/603-triggered-abilities.md) | [glossary](../glossary.md) |
 | `REFLEX` | 0x82 | `routine` | - | - | `PENDING` | `TriggerPend` | [603](../rules/603-triggered-abilities.md) | [glossary](../glossary.md) |

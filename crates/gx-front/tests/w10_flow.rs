@@ -117,8 +117,8 @@ fn conditions_lower_or_refuse_by_kind() {
     );
     let not = json(&format!(r#"{{"kind":"Not","args":{CONTROLS}}}"#));
     assert!(matches!(flow::condition(&not), Ok(Cond::Not(_))));
-    let paid = json(r#"{"kind":"PaymentChosen","args":0}"#);
-    assert_eq!(refusal(flow::condition(&paid)), "Condition::PaymentChosen");
+    let did = json(r#"{"kind":"PlayerDid","args":{}}"#);
+    assert_eq!(refusal(flow::condition(&did)), "Condition::PlayerDid");
     let other = json(
         r#"{"kind":"ObjectMatches","args":{"object":{"kind":"EventSubject"},
             "filter":{"kind":"Any"}}}"#,

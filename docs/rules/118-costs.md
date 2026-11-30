@@ -77,7 +77,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 118.9d | Additional costs, increases and reductions apply on top of an alternative | `gx-core::cost` total order | `op` | follows |
 | 118.10 | One payment pays one cost | `gx-core::cost` each part consumes its own units and objects | `check` | unknown: not reached |
 | 118.11 | A modified payment still counts as paid | `gx-core::cost` records the part as paid after replacement | `index` | unknown: not reached |
-| 118.12 | "If you do" and "unless" costs at resolution | `gx-core::exec` `PAY_COST` inside `Resolve` | `op` | unknown: not reached |
+| 118.12 | "If you do" and "unless" costs at resolution | `gx-core::exec` `PAY_COST` (ask, then pay) inside `Resolve`; `gx-core::control::choose::pay`; the cost-only `Activate` frame | `op` | unknown: not reached (scenarios owed: an unpayable cost is not asked, mutant `AskUnpayable`) |
 | 118.12a | "Unless a player pays" | `gx-core::control::choose` payer decision, then `PAY_COST` | `decision` | follows |
 | 118.12b | Search, then act on the found cards, as a cost-like choice | `gx-core::exec` search op with optional follow-up | `op` | unknown: not reached |
 | 118.13 | Pips payable in several ways (hybrid, Phyrexian) | `gx-core::cost` pip split | `op` | follows |
