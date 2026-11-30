@@ -210,7 +210,7 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | `ce` entries | one layer part of one effect | [06](06-layers.md) | 32 B x S/2 | 10,240 | 20,480 | two layer parts per `ce` record (S/4; CR 613.1) |
 | `ce` member sets | affected slots of an entry | [06](06-layers.md) | S bits x 32 | 2,560 | 5,120 | 32 effects with an explicit set (*stated*) |
 | `ce` orders, pairs, `ReadIndex` | layer orders, dependency candidates, 64 facets x entry bits | [06](06-layers.md) | 2 B + 4 B + 8 B per entry | 4,480 | 8,960 | one each per `ce` entry (CR 613.8) |
-| `repl_index` | replacement entries, buckets, u128 `kinds`, u16 `zq` | [07](07-replacement.md) | 16 B x E + E/8 + 128 x E/8 + 16 + 2 + 2 B x (S + E), E = S/4 | 6,758 | 13,498 | 128 bucket ids (67 used, the top five hold the refresh's kept words, room for the deferred kinds, D24) |
+| `repl_index` | replacement entries, buckets, u128 `kinds`, u16 `zq` | [07](07-replacement.md) | 16 B x E + E/8 + 128 x E/8 + 16 + 2 + 2 B x (S + E), E = S/4 | 6,758 | 13,498 | 128 bucket ids (67 used, ids 123 to 127 hold the refresh's kept words, 56 free for the deferred kinds, D24) |
 | padding | next region on 8 bytes | 01 | to 8 B | 2 | 6 | 8-byte regions |
 | `trig_index` | trigger entries, buckets, u128 `kinds`, u16 `zq`, u16 state-entry count | [08](08-triggers.md) | as `repl_index`, E = S/2, + 2 | 12,220 | 24,420 | as `repl_index`; two trigger abilities per four objects (*stated*); the count lets the CR 603.8 hook read one word (taken from the padding below) |
 | padding | next region on 8 bytes | 01 | to 8 B | 4 | 4 | 8-byte regions |
@@ -283,7 +283,7 @@ from arithmetic: 36,448 B at four seats and 72,896 B at eight, replacing the ear
 | `TriggerOrder` frame | | 336 B | 656 B | a u16 index per pending row ([04](04-control-stack.md)) |
 | undo mark buffer | 10,288 B | 45,504 B | 90,624 B | the mass reshuffle: each seat shuffles hand and graveyard into its library and draws seven (60 moves, one shuffle, 7 draws), plus the spell's move and LKI (192 B), the control stack below the mark and four `Full` marks (96 B): 45,464 B and 90,576 B, with the 8-byte cursor rounded up to a line |
 | board wipe under one mark | | 40,472 B | 80,880 B | measured: 10 deaths a seat, 40 `TriggerPend` rows a seat (16 of 120 B, 144 of 192 B at four seats), 5 token ceases a seat: 36,448 B and 72,896 B of records plus the control stack (4,024 B, 7,984 B). Headroom under the reshuffle buffer: 5,024 B at four seats (45,496 B), 9,736 B at eight (90,616 B) |
-| bucket ids | | 128 | 128 | 67 used, 5 kept words (ids 123 to 127, `repl_index` only); the deferred kinds and their extra classes ([D24](00-decisions.md)) |
+| bucket ids | | 128 | 128 | 67 used, 5 kept words (ids 123 to 127, `repl_index` only: the source-slot set, the entry count, the commander byte; `KEPT` and its const assert in `repl_index/build.rs` guard the overlap, [15](15-everything-in.md)); the deferred kinds and their extra classes ([D24](00-decisions.md)) |
 
 </details>
 
