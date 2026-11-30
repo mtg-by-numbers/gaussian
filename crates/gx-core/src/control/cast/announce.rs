@@ -3,6 +3,8 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
+use gx_prog::spell::GENERIC;
+
 use super::*;
 
 /// Stage 1 and stage 3's lists: a mode index, a value of X (0 to
@@ -195,20 +197,29 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // base as generic before increases and reductions apply.
     let generic = spell
         .cost
-        .get(gx_prog::spell::GENERIC)
+        .get(GENERIC)
         .copied()
         .unwrap_or(0)
         .saturating_add(tax);
     let units = cells.units();
     let pays = |x: u8| {
         let mut b = spell.cost;
-        if let Some(g) = b.get_mut(gx_prog::spell::GENERIC) {
+        if let Some(g) = b.get_mut(GENERIC) {
             *g = generic.saturating_add(x);
         }
         let t = crate::cost::total(&b, &[spell.additional], &inc, &red);
         mana::pays(&cells, &t, 0)
     };
-    let (mut lo, mut hi) = (0u8, units.min(u32::from(u8::MAX - generic)) as u8);
+    // Reductions let X pass the mana the seat can make: the generic one and
+    // each coloured one (118.7c) can remove a unit each. The bound is the
+    // most they can remove on top of `units`; the search is the judge.
+    let removed = red
+        .iter()
+        .take(5)
+        .chain(red.get(GENERIC))
+        .fold(0u32, |a, &r| a.saturating_add(u32::from(r)));
+    let cap = u32::from(u8::MAX - generic);
+    let (mut lo, mut hi) = (0u8, units.saturating_add(removed).min(cap) as u8);
     while lo < hi {
         let mid = lo + (hi - lo).div_ceil(2);
         if pays(mid) {

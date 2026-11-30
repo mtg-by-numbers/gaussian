@@ -6,6 +6,7 @@
 //! - "Stub Night Patron": spells you cast cost {1} less.
 //! - "Stub Toll Keeper": spells your opponents cast cost {1} more.
 //! - "Stub Stone": `{T}`: add `{R}`.
+//! - "Stub Chief": a red commander costing {1}.
 //!
 //! Every engine call runs armed with zero allocations.
 
@@ -20,7 +21,7 @@ use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, GENERIC, Pips, Spell, Timing, mana_bit};
-use gx_state::event::{Event, mana};
+use gx_state::event::{EmitStore, Event, EventKind as K, designation, mana};
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
@@ -39,6 +40,7 @@ const SURGE: u16 = 3;
 const STONE: u16 = 5;
 const PATRON: u16 = 6;
 const KEEPER: u16 = 8;
+const CHIEF: u16 = 9;
 /// The stone's mana ability routine.
 const STONE_R: u16 = 40;
 
@@ -50,6 +52,8 @@ const K_RED: [u32; 1] = [ADD_RED];
 /// `{R}` and `{1}{R}`; X is announced on top.
 const RED: Pips = [0, 0, 0, 1, 0, 0, 0, 0];
 const ONE_RED: Pips = [0, 0, 0, 1, 0, 0, 0, 1];
+/// `{1}`.
+const ONE: Pips = [0, 0, 0, 0, 0, 0, 0, 1];
 
 fn modifier(flags: u8, pips: Pips) -> CostMod {
     CostMod {
@@ -85,6 +89,7 @@ impl Book {
         let cost = match card {
             BLAZE => RED,
             SURGE => ONE_RED,
+            CHIEF => ONE,
             _ => return None,
         };
         Some(Spell {
@@ -93,7 +98,7 @@ impl Book {
             ops: &self.ret,
             regs: 1,
             routine: 100 + card,
-            x: true,
+            x: card != CHIEF,
             ..Spell::EMPTY
         })
     }
@@ -118,7 +123,7 @@ impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         let (types, colours) = match card {
             STONE => (1, 0),
-            BLAZE | SURGE | PATRON | KEEPER => (CREATURE, RED_BIT),
+            BLAZE | SURGE | PATRON | KEEPER | CHIEF => (CREATURE, RED_BIT),
             _ => (0, 0),
         };
         Face {
@@ -356,4 +361,56 @@ fn a_tax_lowers_the_maximum_and_the_maximum_pays() {
 #[test]
 fn a_reduction_and_a_tax_cancel() {
     assert_eq!(offered(SURGE, &[PATRON], &[KEEPER]), (2, true));
+}
+
+/// CR 107.3a, 601.2f: reductions worth two let X pass the mana the seat can
+/// make. {X}{R} on four stones under two patrons: X = 5 totals {3}{R}, four
+/// units, so 5 is offered (not 4) and the cast at 5 pays.
+#[test]
+fn two_reductions_raise_the_maximum_past_the_mana() {
+    assert_eq!(offered(BLAZE, &[PATRON, PATRON], &[]), (5, true));
+    assert_eq!(offered(SURGE, &[PATRON, PATRON], &[]), (4, true));
+}
+
+/// CR 903.8, 601.2f: the commander tax joins the total before the reductions.
+/// A commander costing {1} with {2} tax under two patrons totals
+/// 1 + 2 - 2 = {1}; with the tax after them it would be max(1 - 2, 0) + 2 =
+/// {2}, which one stone cannot pay. The second cast is listed with one stone,
+/// pays it, and commits.
+#[test]
+fn the_tax_is_taxed_before_the_reduction() {
+    let mut w = World::new(true);
+    w.board(1, &[STONE, PATRON, PATRON]);
+    let cmd = zone::command(4);
+    let c = w.put(in_hand(1, 0), CHIEF, 1, cmd);
+    let mark = Event::new(K::Designate, 0)
+        .with_a(c.to_u32())
+        .with_c(u32::from(designation::COMMANDER) | 1 << 8);
+    w.em(|_| mark);
+    // The first cast has no tax: 1 - 2 is {0}, and nothing is paid.
+    let d = w.until_cast();
+    assert_eq!(d.seat, 1);
+    let i = w.index_of(&d, cast_code(in_hand(1, 0))).expect("listed");
+    let p = decision(w.apply(&d, i));
+    assert_eq!(p.kind, DecisionKind::Priority);
+    assert_eq!(w.g.history[1][3], 1, "first cast committed");
+    let r = w.g.regions();
+    let s = zone::segment(r.order, r.zones, r.index, zone::stack(4))[0];
+    let spell = ObjRef {
+        slot: s,
+        incarnation: r.slots[usize::from(s)].incarnation,
+    };
+    let back = pack_dest(cmd, Pos::Top);
+    w.em(|b| Event::zone_move(b, spell.to_u32(), back, Cause::Effect));
+    // The tax is {2} now: {1} + {2} - {2} = {1}, one stone.
+    let d = w.until_cast();
+    assert_eq!(d.seat, 1);
+    let i = w
+        .index_of(&d, cast_code(in_hand(1, 0)))
+        .expect("{1} total: listed with one stone");
+    let armed = gx_alloc::check::arm();
+    let p = decision(w.apply(&d, i));
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(p.kind, DecisionKind::Priority, "paid with one land");
+    assert_eq!(w.g.history[1][3], 2, "second cast committed");
 }
