@@ -74,6 +74,10 @@ pub enum TriggerEvent {
     GainsLife(PlayerSet),
     /// A player of a set loses life (CR 119.3).
     LosesLife(PlayerSet),
+    /// Damage is dealt (CR 603.2, 120.1; `crate::dmgtrig`).
+    Damage(Box<crate::dmgtrig::DamageEvent>),
+    /// A player discards (CR 701.9; `crate::discard`).
+    Discards(Box<crate::discard::Discard>),
 }
 
 /// Timing limits of an activated ability (CR 602.5).
@@ -116,4 +120,9 @@ pub enum Ability {
     /// A static ability that changes what spells cost (CR 601.2f;
     /// `crate::costred`).
     CostMod(Box<crate::costred::CostMod>),
+    /// An ability that works from a zone other than the battlefield
+    /// (CR 702.29; `crate::scoped`).
+    Scoped(Box<crate::scoped::Scoped>),
+    /// A way to cast a spell (CR 601.2b; `crate::casting`).
+    Casting(Box<crate::casting::Casting>),
 }

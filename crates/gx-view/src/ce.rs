@@ -20,6 +20,7 @@
 mod delta;
 pub mod part;
 mod quiet;
+pub mod rules;
 pub mod stamp;
 
 use crate::derive::{

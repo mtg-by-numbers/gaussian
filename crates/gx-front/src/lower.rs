@@ -30,6 +30,16 @@ pub mod enter;
 pub mod flow;
 pub mod library;
 pub mod modal;
+// Wave 11.
+pub mod casting;
+pub mod cda;
+pub mod cycling;
+pub mod discard;
+pub mod dmgtrig;
+pub mod mana;
+pub mod pay;
+pub mod players;
+pub mod rule;
 
 use crate::census::{Census, Schema};
 use crate::json::Value;

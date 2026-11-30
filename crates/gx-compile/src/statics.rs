@@ -235,6 +235,9 @@ pub fn row(s: &StaticAbility, st: &Subtypes) -> Result<StaticRow, Refusal> {
                 Change::Pump { .. } | Change::Control => {
                     return Err("engine:static amount".to_owned());
                 }
+                // A characteristic-defining or rule change: its family's part.
+                Change::Cda(ref x) => return crate::cda::part(x, &sc),
+                Change::Rule(ref x) => return crate::rule::part(x, &sc),
             };
             Ok(PartRow { op, scope: sc })
         })

@@ -262,6 +262,13 @@ fn add_mana(a: &Value) -> Result<Effect, Refusal> {
         PlayerSet::One(PlayerRef::You)
     ) || !null(a.get("restriction"))
     {
+        // A restriction on spending the mana: the mana family, else today's
+        // refusal.
+        if !null(a.get("restriction"))
+            && let Some(r) = super::mana::restriction(a)
+        {
+            return r;
+        }
         return Err(shape("add mana"));
     }
     let m = field(a, "mana");
@@ -294,7 +301,7 @@ fn add_mana(a: &Value) -> Result<Effect, Refusal> {
             identity: false,
         });
     } else {
-        if let Some(r) = super::cmdr::mana(m) {
+        if let Some(r) = super::mana::production(m).or_else(|| super::cmdr::mana(m)) {
             return r;
         }
         return Err(format!(
@@ -312,7 +319,12 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
     let a = args(op);
     // The library family lowers the ops it takes (`super::library::takes`);
     // `None` keeps today's arm and today's refusal.
-    if let Some(r) = kind(op).and_then(|k| super::library::effect(k, a)) {
+    // The pay and discard families ask the same way.
+    if let Some(r) = kind(op).and_then(|k| {
+        super::library::effect(k, a)
+            .or_else(|| super::pay::effect(k, a))
+            .or_else(|| super::discard::effect(k, a))
+    }) {
         return r;
     }
     let n = |k: &str| number(field(a, k));
@@ -504,8 +516,15 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
                 objects: objects()?,
             }
         }
-        (k, Some(e)) => return Err(format!("{k}Event::{e}")),
-        (k, None) => return Err(format!("EventSpec::{k}")),
+        (k, e) => {
+            // Damage and discard events: their families, else today's refusal.
+            return super::dmgtrig::event(v)
+                .or_else(|| super::discard::event(v))
+                .unwrap_or_else(|| match e {
+                    Some(e) => Err(format!("{k}Event::{e}")),
+                    None => Err(format!("EventSpec::{k}")),
+                });
+        }
     })
 }
 
@@ -557,6 +576,14 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         // today's refusal.
         Some("Replacement") => {
             super::enter::ability(x).unwrap_or_else(|| Err("Ability::Replacement".into()))
+        }
+        // Abilities of another zone and ways to cast: the cycling and
+        // casting families, else today's refusal by the kind.
+        Some("Scoped") => {
+            super::cycling::ability(x).unwrap_or_else(|| Err("Ability::Scoped".into()))
+        }
+        Some(k @ ("Casting" | "CostBranch")) => {
+            super::casting::ability(x).unwrap_or_else(|| Err(format!("Ability::{k}")))
         }
         other => Err(format!("Ability::{}", other.unwrap_or("?"))),
     }

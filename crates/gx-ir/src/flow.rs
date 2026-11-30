@@ -35,4 +35,6 @@ pub enum Cond {
     /// occurs and never again on resolution. Only as the whole condition
     /// of a triggered ability's leading `Effect::Intervening`.
     OnEvent(Box<Cond>),
+    /// The `n`th payment of the ability was made (CR 118.1, 608.2c).
+    Paid(u8),
 }

@@ -158,6 +158,14 @@ pub enum Effect {
     Library(Box<crate::library::Library>),
     /// A modal spell's modes (CR 700.2a; `crate::modal`).
     Modal(Box<crate::modal::Modal>),
+    /// A payment made as the effect resolves (CR 118.1; `crate::pay`).
+    Pay(Box<crate::pay::Pay>),
+    /// An instruction done for each player in turn (CR 608.2c; `crate::players`).
+    ForEachPlayer(Box<crate::players::ForEach>),
+    /// A mana production beyond the fixed ones (CR 106.1; `crate::mana`).
+    AddManaMore(Box<crate::mana::ManaMore>),
+    /// Discarding cards (CR 701.9; `crate::discard`).
+    Discard(Box<crate::discard::Discard>),
 }
 
 /// An ability's announced targets and its effects in order.

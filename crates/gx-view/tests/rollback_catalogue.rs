@@ -61,6 +61,7 @@ fn ability(mana: bool) -> Ability<'static> {
         effect: Spell::EMPTY,
         costs: &[],
         identity: 0,
+        zone: 0,
     }
 }
 

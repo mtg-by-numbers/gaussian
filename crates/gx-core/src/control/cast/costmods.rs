@@ -305,7 +305,8 @@ pub(super) fn pays<
         }
         None => crate::cost::total(&base, &[spell.additional], &[0; 8], &[0; 8]),
     };
-    let ok = mana::pays(&memo.pot, &total, 0);
+    let admit = super::super::admit::listing(cx, seat, slot, None);
+    let ok = mana::pays(&memo.pot, &total, admit);
     if !command {
         memo.paid = Some((card, face, ok));
     }

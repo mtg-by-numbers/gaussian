@@ -82,6 +82,8 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             return seat_ok(t.seat, event_seat(g, ev), ctl);
         }
         Some(K::DeclareAttacker | K::DeclareBlocker) if ev.flags() & ENTERED != 0 => return false,
+        // CR 603.2, 120.1: damage dealt is the dmgtrig family's.
+        Some(K::DamageDealt) => return super::dmgtrig::matches(g, d, prog, t, e, at, ctl),
         _ => {}
     }
     let same = at.subject == e.source;

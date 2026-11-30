@@ -123,7 +123,12 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
             Ability::Spell(b) => r.spell = body(b, st)?,
             Ability::Activated { body: b, .. } => r.abilities.push(body(b, st)?),
             Ability::Triggered { body: b, .. } => r.triggers.push(body(b, st)?),
-            Ability::Keyword(_) | Ability::Static(_) | Ability::Enter(_) | Ability::CostMod(_) => {}
+            Ability::Keyword(_)
+            | Ability::Static(_)
+            | Ability::Enter(_)
+            | Ability::CostMod(_)
+            | Ability::Scoped(_)
+            | Ability::Casting(_) => {}
         }
     }
     Ok(r)

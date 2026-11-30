@@ -37,11 +37,14 @@ use gx_view::derive::{Buffer, PullCx, Source};
 
 mod attach;
 pub(crate) mod choice;
+mod discard;
 mod each;
 mod effect;
 mod error;
 mod faces;
 mod library;
+mod mana;
+mod pay;
 mod sets;
 pub use error::ExecError;
 pub use sets::{cast_flag, set_op};
@@ -770,6 +773,10 @@ impl<'w> Exec<'w> {
                 }
                 self.moved::<J, L, G>(g, d, log, a, obj, pc)?;
             }
+            // CR 701.9: a player discards (`discard`; the discard family's).
+            Opcode::Discard if matches!(v(a), Ok(Some(x)) if x < SEAT_LIMIT) => {
+                self.discard_step(g, d, routine, ins, pc)?
+            }
             Opcode::Destroy | Opcode::Sacrifice | Opcode::Exile | Opcode::Discard => {
                 let Some(si) = live(g, get!(a)) else {
                     return Ok(None);
@@ -1112,7 +1119,11 @@ impl<'w> Exec<'w> {
             }
             // CR 611.2: a continuous effect from a resolution (`effect`).
             Opcode::AddEffect => self.effect_step(g, routine, ins, pc)?,
-            other => return Err(ExecError::Unsupported(other)),
+            // CR 118.1: a payment an instruction makes (`pay`; the pay family's).
+            Opcode::PayCost => self.pay_step(g, d, routine, ins, pc)?,
+            // Any op no arm routes: the mana family's (`mana`), else
+            // `Unsupported`.
+            _ => self.mana_step(g, d, routine, ins, pc)?,
         }
         Ok(None)
     }

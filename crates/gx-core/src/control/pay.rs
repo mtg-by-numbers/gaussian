@@ -134,7 +134,8 @@ fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
     let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
     activate::potential_into_except(cx, seat, skip, &mut s);
-    !mana::pays(&s, &t, 0)
+    let admit = super::admit::admit(cx, f);
+    !mana::pays(&s, &t, admit)
 }
 
 /// Whether `seat`'s pool pays the frame's locked total now (601.2h).
@@ -145,7 +146,8 @@ pub fn pool_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 ) -> bool {
     let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
     let cells = mana::pool(cx.g, seat);
-    mana::plan(&cells, &t, 0).is_some()
+    let admit = super::admit::admit(cx, f);
+    mana::plan(&cells, &t, admit).is_some()
 }
 
 /// Answers the window: a mana ability pushes its `Activate` frame above this

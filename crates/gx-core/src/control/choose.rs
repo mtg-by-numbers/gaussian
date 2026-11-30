@@ -53,6 +53,7 @@ mod damage;
 mod flow;
 mod library;
 mod modal;
+mod pay;
 
 /// The kind table: runs `$e` with `$m` naming the module of family kind
 /// `$k`, or gives `$other` for a kind no family owns (`HAND`, `PERMANENT`,
@@ -75,6 +76,10 @@ macro_rules! family {
             }
             kind::DAMAGE => {
                 use self::damage as $m;
+                $e
+            }
+            kind::PAY => {
+                use self::pay as $m;
                 $e
             }
             _ => $other,
@@ -117,8 +122,12 @@ pub mod kind {
     /// An amount of combat damage for one recipient (CR 510.1c, 702.19b):
     /// handled in `choose/damage.rs`, over `combat::assign`.
     pub const DAMAGE: u8 = 6;
+    /// A choice the pay family poses while an instruction makes a payment
+    /// (CR 118.1, 608.2c): routed by `exec::choice`, handled in
+    /// `choose/pay.rs`.
+    pub const PAY: u8 = 7;
     /// The last kind: [`push`](super::push) refuses any past it.
-    pub const LAST: u8 = DAMAGE;
+    pub const LAST: u8 = PAY;
 }
 
 /// `ckind` bit: every live seat chooses, in APNAP order.

@@ -99,6 +99,7 @@ fn attach_row(m: &gx_ir::cost::ManaCost, host: u16) -> Result<AbilityRow, Refusa
         sorcery: true,
         legs: Vec::new(),
         identity: 0,
+        zone: 0,
     })
 }
 

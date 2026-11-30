@@ -43,10 +43,14 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Amount::Fixed(n) => i32::from(n),
         Amount::X => i32::MAX,
     };
-    match *c {
-        Change::Pump { power, toughness } => (0, n(power), n(toughness), None),
-        Change::GrantKeyword(k) => (1, 0, 0, Some(k)),
+    match c {
+        Change::Pump { power, toughness } => (0, n(*power), n(*toughness), None),
+        Change::GrantKeyword(k) => (1, 0, 0, Some(*k)),
         Change::Control => (2, 0, 0, None),
+        // The placeholders of the `cda` and `rule` families: ordered by their
+        // one field until a family's design replaces it.
+        Change::Cda(x) => (3, i32::from(x.reserved), 0, None),
+        Change::Rule(x) => (4, i32::from(x.reserved), 0, None),
     }
 }
 

@@ -13,12 +13,18 @@
 //!
 //! Design: [14-speed-alloc.md](../../../docs/hld/14-speed-alloc.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+pub mod casting;
+pub mod cda;
 pub mod cmdr;
 pub mod costred;
+pub mod cycling;
 pub mod effects;
 pub mod enter;
+pub mod mana;
 pub mod mech;
 pub mod modal;
+pub mod pay;
+pub mod rule;
 pub mod statics;
 pub mod tokens;
 
@@ -30,7 +36,6 @@ use gx_front::ir::effect::{Effect, Recipient, TargetKind};
 use gx_front::ir::filter::{CardType, Filter, Zone};
 use gx_front::{lower, ogram};
 use gx_prog::spell::{Ability, Spell, Timing, Trigger};
-use gx_state::event::mana;
 use gx_view::ce::part::{Face, Part, Program, Static};
 
 /// Nonland cards per deck, at most (the rest are basic lands).
@@ -73,6 +78,18 @@ pub struct RealBook {
     cost_mods: costred::CostMods,
     /// Modal spells' target offsets (`Program::mode_targets`).
     modes: modal::Modes,
+    /// Abilities worked from a hand (`Program::has_hand_abilities`).
+    hand: cycling::HandAbilities,
+    /// Characteristic-defining abilities (`Program::has_cda`).
+    cda: cda::Cdas,
+    /// Synthetic cost abilities (`Program::cost_ability`).
+    pay: pay::CostAbilities,
+    /// Ways to cast (`Program::has_casting`).
+    casting: casting::Castings,
+    /// Restricted mana (`Program::has_restricted_mana`).
+    mana: mana::RestrictedMana,
+    /// Rule changes (`Program::has_rules`).
+    rules: rule::Rules,
 }
 
 /// The decks and the program they are built from.
@@ -143,6 +160,7 @@ impl RealBook {
             },
             costs: &a.legs,
             identity: a.identity,
+            zone: a.zone,
         })
     }
 }
@@ -261,6 +279,33 @@ impl Program for RealBook {
     }
     fn trigger_cond(&self, routine: u16) -> gx_prog::spell::Cond {
         self.trigger_cond_of(routine)
+    }
+    fn has_hand_abilities(&self) -> bool {
+        self.hand.any()
+    }
+    fn hand_abilities(&self, card: u16, _: u8) -> u8 {
+        self.hand.of_card(card)
+    }
+    fn has_cda(&self) -> bool {
+        self.cda.any()
+    }
+    fn cda(&self, card: u16, _: u8) -> &[gx_prog::cda::Cda] {
+        self.cda.of_card(card)
+    }
+    fn cost_ability(&self, routine: u16) -> Option<Ability<'_>> {
+        self.pay.of_routine(routine)
+    }
+    fn has_casting(&self) -> bool {
+        self.casting.any()
+    }
+    fn casting(&self, card: u16, _: u8) -> &[gx_prog::casting::Casting] {
+        self.casting.of_card(card)
+    }
+    fn has_restricted_mana(&self) -> bool {
+        self.mana.any()
+    }
+    fn has_rules(&self) -> bool {
+        self.rules.any()
     }
 }
 
@@ -461,7 +506,9 @@ fn poc_shape(c: &Card) -> bool {
             IrAbility::Triggered { .. }
             | IrAbility::Static(_)
             | IrAbility::Enter(_)
-            | IrAbility::CostMod(_) => return false,
+            | IrAbility::CostMod(_)
+            | IrAbility::Scoped(_)
+            | IrAbility::Casting(_) => return false,
         }
     }
     if activated - intrinsic > 1 {
@@ -478,7 +525,10 @@ impl RealBook {
         let mut rows = Vec::new();
         let mut words = Vec::new();
         let mut spell_words = Vec::new();
-        let word = |&(t, n): &(u8, u8)| mana::word(mana::key(0, t, mana::GENERIC), n);
+        let word = |&(t, n): &(u8, u8)| {
+            use gx_state::event::mana as m;
+            m::word(m::key(0, t, m::GENERIC), n)
+        };
         // One subtype table for the program: faces and filters agree.
         let st = gx_compile::filter::Subtypes::default();
         let mut compiled = cards
@@ -506,6 +556,9 @@ impl RealBook {
         let cmdr = cmdr::Identities::of(&rows);
         let cost_mods = costred::CostMods::of(&rows);
         let modes = modal::Modes::of(&rows);
+        let (hand, cda) = (cycling::HandAbilities::of(&rows), cda::Cdas::of(&rows));
+        let (pay, casting) = (pay::CostAbilities::of(&rows), casting::Castings::of(&rows));
+        let (mana, rules) = (mana::RestrictedMana::of(&rows), rule::Rules::of(&rows));
         let faces = faces(&rows, &token_names);
         let mech = mech::Facts::of(&rows, &st)?;
         let flex = rows.iter().any(|r| {
@@ -529,6 +582,12 @@ impl RealBook {
             cmdr,
             cost_mods,
             modes,
+            hand,
+            cda,
+            pay,
+            casting,
+            mana,
+            rules,
         })
     }
 

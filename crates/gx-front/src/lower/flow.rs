@@ -75,7 +75,8 @@ pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
         } else {
             Err(shape("optional decider"))
         }),
-        _ => None,
+        // A for-each-player instruction: the players family, else `None`.
+        _ => super::players::instruction(i),
     }
 }
 
@@ -136,6 +137,7 @@ fn tests_source(e: &Effect) -> bool {
             Cond::Is(..) | Cond::Compare(..) => false,
             // Tested only when the event occurs, while the source exists.
             Cond::OnEvent(_) => false,
+            Cond::Paid(_) => false,
             Cond::Not(x) => cond(x),
             Cond::All(v) | Cond::Any(v) => v.iter().any(cond),
         }
@@ -204,6 +206,10 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
         Some("Not") => Cond::Not(Box::new(condition(a)?)),
         Some("AllOf") => Cond::All(all(a)?),
         Some("AnyOf") => Cond::Any(all(a)?),
-        other => return Err(format!("Condition::{}", other.unwrap_or("?"))),
+        // A payment or what a player did: the pay family, else today's refusal.
+        other => {
+            return super::pay::cond(c)
+                .unwrap_or_else(|| Err(format!("Condition::{}", other.unwrap_or("?"))));
+        }
     })
 }

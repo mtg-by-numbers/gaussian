@@ -173,6 +173,11 @@ fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(a) = attacker_unit(cx, row, seat) else {
         return false;
     };
+    // CR 509.1, 509.1b, 613.11: rules on who may block and what may be
+    // blocked (the rule family's).
+    if !super::rule::may_block(cx, u, seat) || !super::rule::blockable(cx, &a, u) {
+        return false;
+    }
     if !evasion_allows(&a, u) {
         return false;
     }

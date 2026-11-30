@@ -351,6 +351,7 @@ impl ScenarioProgram {
             },
             costs: &a.legs,
             identity: 0,
+            zone: 0,
         })
     }
 }

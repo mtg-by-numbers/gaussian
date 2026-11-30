@@ -39,9 +39,13 @@ mod tokens;
 // The lowering families' routine shapes (`gx-front::lower::families`):
 // stubs that refuse by `engine:<family>` until each family fills its own.
 mod arith;
+mod discard;
 mod flow;
 mod library;
+mod mana;
 mod modal;
+mod pay;
+mod players;
 
 /// Object counter ids (`gx-view::sba_cand::counter`, the ids state-based
 /// checks read; gx-bench's family test holds them equal).
@@ -165,6 +169,8 @@ fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(match p {
         PlayerRef::You => "ctx.controller".into(),
         PlayerRef::Target(i) => format!("r{i}"),
+        // The bound player of a for-each-player instruction: its family's.
+        PlayerRef::Bound(_) => return Err("engine:players".into()),
         PlayerRef::ControllerOf(o) | PlayerRef::OwnerOf(o) => {
             let k = if matches!(p, PlayerRef::OwnerOf(_)) {
                 prop::OWNER
@@ -362,6 +368,10 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::If { .. } | Effect::May(_) | Effect::Intervening(_) => flow::line(e, c, t)?,
         Effect::Library(x) => library::line(x, c, t)?,
         Effect::Modal(x) => modal::line(x, c, t)?,
+        Effect::Pay(x) => pay::line(x, c, t)?,
+        Effect::ForEachPlayer(x) => players::line(x, c, t)?,
+        Effect::AddManaMore(x) => mana::line(x, c, t)?,
+        Effect::Discard(x) => discard::line(x, c, t)?,
     }
     Ok(())
 }

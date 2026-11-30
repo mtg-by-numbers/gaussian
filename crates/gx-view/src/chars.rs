@@ -81,6 +81,7 @@ pub mod ch_flag;
 /// Signature field bit positions, in 02-signature.toml's field order.
 pub mod sig;
 
+mod cda;
 mod copy;
 pub use copy::{ability_face, copies, face_of};
 mod keyword;
@@ -681,6 +682,11 @@ fn walk_layers(
         // Keyword counters are layer-6 effects at their own timestamps (CR
         // 613.1f, 613.7c): those older than an entry apply before it.
         let mut kw_from = 0u32;
+        // Characteristic-defining abilities of layers 4, 5 and 7a go first
+        // within their layer (CR 613.3).
+        if matches!(l, layer::L4 | layer::L5 | layer::L7A) {
+            cda::apply(&mut w, l);
+        }
         while next < n_entries && ce::layer_at(r.parts.ce_entries, next) <= l {
             let at = CeEntry::SIZE * next;
             let e = ce::entry_from_bytes(r.parts.ce_entries.get(at..).unwrap_or(&[]));
@@ -700,6 +706,8 @@ fn walk_layers(
             w.counter_pt();
         }
     }
+    // Rules effects, after the last layer (CR 613.11).
+    ce::rules::step(r, words, rlist);
     Ok(())
 }
 

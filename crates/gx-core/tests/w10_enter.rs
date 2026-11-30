@@ -3,7 +3,6 @@
 //! entering `ZoneMove` before any probe. "Tapped" sets `enter_face::TAPPED`: it enters tapped, no
 //! `Tap` event (it never "becomes tapped"); counters ride in the same batch as `AddCounters` rows
 //! naming the new object. Four seats; every engine call runs armed and allocates nothing.
-
 gx_alloc::install!();
 
 use std::sync::LazyLock;
@@ -121,6 +120,7 @@ impl Program for Book {
             },
             costs: &[],
             identity: 0,
+            zone: 0,
         })
     }
     fn has_triggers(&self) -> bool {

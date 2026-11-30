@@ -64,6 +64,7 @@ impl Program for Prog {
             },
             costs: &[],
             identity: 0,
+            zone: 0,
         })
     }
     fn has_triggers(&self) -> bool {

@@ -93,6 +93,7 @@ impl Book {
             },
             costs,
             identity: 0,
+            zone: 0,
         })
     }
 }

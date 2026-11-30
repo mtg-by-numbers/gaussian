@@ -4,8 +4,13 @@
 
 #![forbid(unsafe_code)]
 
+pub mod casting;
+pub mod cda;
 pub mod cmdr;
 pub mod costred;
+pub mod cycling;
+pub mod discard;
+pub mod dmgtrig;
 pub mod effects;
 pub mod enter;
 pub mod family;
@@ -14,7 +19,9 @@ pub mod keyword;
 pub mod layout;
 pub mod link;
 pub mod mech;
+pub mod pay;
 pub mod routine;
+pub mod rule;
 pub mod statics;
 pub mod tokens;
 pub mod walk;
